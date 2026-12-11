@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { ArrowRight, ArrowUp, Check, Scan } from 'lucide-react';
+import { focusIsInTypingSurface } from '../../../utils/terminal-arrival-focus';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { ArtifactSourceIcon } from './ArtifactCard';
 
@@ -61,7 +62,8 @@ export function ArtifactsIntroCard({ onDismiss }: ArtifactsIntroCardProps) {
   const buttonRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
-    buttonRef.current?.focus();
+    // The view can open on an agent's first save, so the card never takes the keyboard from typing.
+    if (!focusIsInTypingSurface()) buttonRef.current?.focus();
     // An open card is the same shape as an open menu: Escape closes it in
     // capture phase so the same press does not also close the task window.
     const onKeyDown = (event: KeyboardEvent) => {

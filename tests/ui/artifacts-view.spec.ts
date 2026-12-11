@@ -1004,6 +1004,46 @@ test.describe('Artifacts view', () => {
     });
   });
 
+  const agentSavesFirst = (page: Page) => page.evaluate(({ projectId, artifact }) => {
+    (window as unknown as { __mockAgentSavesArtifact: (projectId: string, artifact: unknown) => void }).__mockAgentSavesArtifact(projectId, artifact);
+  }, { projectId: PROJECT_ID, artifact: TWO_ARTIFACTS['task-art'][1] });
+
+  test('an agent\'s first save opens an open task on it once typing stops, and the terminal keeps the keyboard', async () => {
+    test.setTimeout(45_000);
+    const page = await openTaskWindow(false);
+    const windowTerminal = page.getByTestId('task-detail-dialog').locator('.xterm-helper-textarea');
+    await expect(windowTerminal).toBeFocused({ timeout: 10_000 });
+
+    await page.keyboard.press('a');
+    await agentSavesFirst(page);
+    // Typing goes on past the three seconds a pause takes.
+    for (let press = 0; press < 5; press += 1) {
+      await page.keyboard.press('b', { delay: 700 });
+      await expect(page.getByTestId('artifacts-view')).toHaveCount(0);
+    }
+    await expect(page.getByTestId('artifact-version-chip')).toHaveText('v1', { timeout: 10_000 });
+    await expect(page.getByTestId('artifact-agent-drawer-body').locator('.xterm-helper-textarea')).toBeFocused({ timeout: 10_000 });
+
+    // Hidden once, it stays hidden: the next artifact opens nothing.
+    await page.getByTestId('artifacts-view-toggle').click();
+    await expect(page.getByTestId('artifacts-view')).toHaveCount(0);
+    await agentSavesFirst(page);
+    await expect(page.getByTestId('artifacts-view')).toHaveCount(0);
+  });
+
+  test('an agent\'s first save in a closed task opens no window, and the task opens on it', async () => {
+    const page = await bootBoard({});
+    const card = page.locator('[data-task-id="task-art"]').getByText('Artifacts task').first();
+    await card.waitFor();
+    await agentSavesFirst(page);
+    await expect(page.getByTestId('task-detail-dialog')).toHaveCount(0);
+
+    await card.click();
+    await expect(page.getByTestId('artifact-version-chip')).toHaveText('v1');
+    // Nothing had the keyboard, so the agent's terminal stays behind its bar.
+    await expect(page.getByTestId('artifact-agent-drawer-handle')).toHaveAttribute('aria-expanded', 'false');
+  });
+
   test('the Timeline: the keys step through versions, Escape goes back, Enter and the canvas keep, and a new save waits', async () => {
     test.setTimeout(60_000);
     const [pricing] = LOCAL_ARTIFACTS['task-art'];

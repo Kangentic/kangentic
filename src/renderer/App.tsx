@@ -17,6 +17,7 @@ import { boardWorkflowNow, openWorkflowFromToast } from './utils/workflow-refusa
 import { useToastStore } from './stores/toast-store';
 import { useLeftoverProcessesStore } from './stores/leftover-processes-store';
 import { useLocalArtifactsStore } from './stores/local-artifacts-store';
+import { openArtifactsOnFirstSave } from './components/artifacts/artifacts-first-save';
 import { describeLeftoverReport } from './lib/leftover-processes';
 import { showConversationExpiredNotices } from './lib/conversation-expired-toast';
 import { useUpdaterStore } from './stores/updater-store';
@@ -1172,6 +1173,7 @@ export function App() {
     if (window.electronAPI?.localArtifacts?.onChanged) {
       cleanups.push(window.electronAPI.localArtifacts.onChanged((changed) => {
         useLocalArtifactsStore.getState().applyChanged(changed);
+        openArtifactsOnFirstSave(changed);
       }));
     }
     // The list shows an agent nothing has started as its CLI last answered. Main reads an agent

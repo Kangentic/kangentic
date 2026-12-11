@@ -1101,6 +1101,8 @@ export interface LocalArtifactsChangedEvent {
   /** The artifact that changed, or null when every artifact of the task went at once (a Done move under Delete). */
   artifactId: string | null;
   version: number | null;
+  /** An agent made the task's first artifact, so the task's window opens its Artifacts view on it. */
+  opens?: true;
 }
 
 /** One artifact to add: its link, and optionally a name. */

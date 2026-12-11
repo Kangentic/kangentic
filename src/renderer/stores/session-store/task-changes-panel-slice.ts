@@ -207,6 +207,8 @@ export interface TaskChangesPanelSlice {
   /** The local artifact the Artifacts view shows, keyed by task ID. Absent means the overview. */
   artifactsSelected: Record<string, string>;
   toggleArtifactsOpen: (taskId: string) => void;
+  /** Open the Artifacts view on one artifact, for an agent's first save. Never closes it. `projectId` is the task's, which may not be the open one. */
+  openArtifacts: (taskId: string, artifactId: string, projectId: string) => void;
   /** Show one artifact, or the overview with null. */
   setArtifactsSelected: (taskId: string, artifactId: string | null) => void;
   /** Where the view last was in an artifact's canvas, per task. */
@@ -502,6 +504,27 @@ export const createTaskChangesPanelSlice: StateCreator<SessionStore, [], [], Tas
     else next.add(taskId);
     set({ artifactsOpenTasks: next });
     scheduleDetailViewSave(taskId, get);
+  },
+
+  openArtifacts: (taskId, artifactId, projectId) => {
+    const current = get();
+    if (current.artifactsOpenTasks.has(taskId)) return;
+    // The view covers the window's body, so it puts the other views away. A Browser
+    // pane is held, never discarded: the agent that saved may still be driving it.
+    const { [taskId]: _viewMode, ...changesViewMode } = current.changesViewMode;
+    const without = (tasks: Set<string>) => new Set([...tasks].filter((id) => id !== taskId));
+    set({
+      artifactsOpenTasks: new Set(current.artifactsOpenTasks).add(taskId),
+      artifactsSelected: { ...current.artifactsSelected, [taskId]: artifactId },
+      ...(current.changesOpenTasks.has(taskId) ? { changesOpenTasks: without(current.changesOpenTasks), changesViewMode } : {}),
+      ...(current.browserOpenTasks.has(taskId)
+        ? { browserOpenTasks: without(current.browserOpenTasks), browserHeldTasks: new Set(current.browserHeldTasks).add(taskId) }
+        : {}),
+    });
+    current.setShellOpen(taskId, false);
+    // A task not hydrated has the rest of its saved state in the database only, so a save
+    // from here would erase it. Main wrote this change to the row already.
+    if (get().hydratedDetailViewTasks.has(taskId)) scheduleDetailViewSave(taskId, get, projectId);
   },
 
   setArtifactsSelected: (taskId, artifactId) => {

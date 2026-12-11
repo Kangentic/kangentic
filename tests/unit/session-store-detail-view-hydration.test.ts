@@ -122,6 +122,7 @@ function resetSliceState(): void {
     changesHistoryHeight: {},
     dividerRatio: {},
     browserOpenTasks: new Set<string>(),
+    browserHeldTasks: new Set<string>(),
     artifactsOpenTasks: new Set<string>(),
     artifactsSelected: {},
     maximizedTasks: new Set<string>(),
@@ -144,6 +145,45 @@ beforeAll(() => {
 
 afterAll(() => {
   vi.useRealTimers();
+});
+
+// ---------------------------------------------------------------------------
+// An agent's first save opens the Artifacts view (openArtifacts)
+// ---------------------------------------------------------------------------
+
+describe('openArtifacts', () => {
+  beforeEach(() => {
+    resetSliceState();
+  });
+
+  it('opens on the artifact, holds the Browser pane, closes Changes, and saves under the task\'s project', () => {
+    useSessionStore.getState().hydrateDetailViewStateForTasks([
+      makeTask('task-a', JSON.stringify({ dividerRatio: 0.4, changesOpen: true, browserOpen: true })),
+    ]);
+    useSessionStore.getState().openArtifacts('task-a', 'art-1', 'project-other');
+
+    const state = useSessionStore.getState();
+    expect(state.artifactsOpenTasks.has('task-a')).toBe(true);
+    expect(state.changesOpenTasks.has('task-a')).toBe(false);
+    expect(state.browserOpenTasks.has('task-a')).toBe(false);
+    expect(state.browserHeldTasks.has('task-a')).toBe(true);
+    vi.runAllTimers();
+    expect(setDetailViewStateMock).toHaveBeenCalledTimes(1);
+    expect(setDetailViewStateMock).toHaveBeenCalledWith('task-a', { dividerRatio: 0.4, artifactsOpen: true, artifactsSelected: 'art-1' }, 'project-other');
+  });
+
+  it('saves nothing for a task no board has loaded, whose state only the database holds', () => {
+    useSessionStore.getState().openArtifacts('task-far', 'art-1', 'project-other');
+    vi.runAllTimers();
+    expect(setDetailViewStateMock).not.toHaveBeenCalled();
+
+    // The board loads later. Its saved state fills in around the open view.
+    useSessionStore.getState().hydrateDetailViewStateForTasks([
+      makeTask('task-far', JSON.stringify({ dividerRatio: 0.3, artifactsOpen: true, artifactsSelected: 'art-1' })),
+    ]);
+    expect(useSessionStore.getState().artifactsOpenTasks.has('task-far')).toBe(true);
+    expect(useSessionStore.getState().dividerRatio['task-far']).toBe(0.3);
+  });
 });
 
 // ---------------------------------------------------------------------------

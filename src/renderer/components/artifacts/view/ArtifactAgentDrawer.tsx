@@ -25,7 +25,7 @@ import { useTerminalRefit } from '../../../hooks/useTerminalRefit';
 import { useDeferredTerminalInit } from '../../../hooks/useDeferredTerminalInit';
 import { useTerminalFileDrop } from '../../../hooks/useTerminalFileDrop';
 import { startPanelDrag } from '../../../hooks/panel-drag';
-import { mayTakeArrivalFocus, type ArrivalFocusSite } from '../../../utils/terminal-arrival-focus';
+import { isArrivalClaimed, mayTakeArrivalFocus, type ArrivalFocusSite } from '../../../utils/terminal-arrival-focus';
 import { reportRendererFailure } from '../../../utils/renderer-failure';
 import { FileDropOverlay } from '../../terminal/FileDropOverlay';
 import { TerminalFindBar } from '../../terminal/TerminalFindBar';
@@ -109,7 +109,11 @@ export function ArtifactAgentDrawer({ projectId, taskId, designAgent, taskAgent,
   const activityReason = useSessionStore((state) => (session ? state.sessionActivityReason[session.id] : undefined));
   const storedHeight = useConfigStore((state) => state.config.artifacts?.drawerHeight);
   const updateConfig = useConfigStore((state) => state.updateConfig);
-  const [phase, setPhase] = useState<DrawerPhase>('closed');
+  // Closed, unless the view opened by itself over the terminal the owner has the keyboard in.
+  const [phase, setPhase] = useState<DrawerPhase>(() => (session && isArrivalClaimed(session.id) ? 'open' : 'closed'));
+  // One that mounts open is there at once: a terminal still sliding in is out of sight, so it
+  // would not be given the keyboard.
+  const [slides, setSlides] = useState(phase === 'closed');
   // The height a finished drag set, held until the setting it saved comes back.
   const [dragHeight, setDragHeight] = useState<number | null>(null);
   const [resizing, setResizing] = useState(false);
@@ -137,6 +141,7 @@ export function ArtifactAgentDrawer({ projectId, taskId, designAgent, taskAgent,
   const heldSessionId = useHeldTerminal(detached && phase !== 'closed' ? sessionId : null);
 
   const toggle = useCallback(() => {
+    setSlides(true);
     setPhase((current) => (current === 'open' ? 'closing' : 'open'));
   }, []);
 
@@ -181,7 +186,7 @@ export function ArtifactAgentDrawer({ projectId, taskId, designAgent, taskAgent,
   const markLabel = working ? t`Working` : needsYou ? t`Needs you` : t`Idle`;
   const open = phase === 'open';
 
-  const slideClass = phase === 'open' ? 'agent-drawer-in' : phase === 'closing' ? 'agent-drawer-out' : '';
+  const slideClass = !slides ? '' : phase === 'open' ?'agent-drawer-in' : phase === 'closing' ? 'agent-drawer-out' : '';
 
   // The handle rides the drawer's top edge. Opening, the whole drawer slides up from where
   // the closed handle sat (the travel is the terminal's height); closing, it slides back down

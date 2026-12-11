@@ -139,7 +139,7 @@ A task's local artifacts (#1370), read from and deleted on the machine the proje
 | `artifacts:openSettings` | invoke | A popped-out view's Choose agent: bring the main window forward and open Settings > Artifacts there |
 | `artifacts:settingsRequested` | on | Event: the main window opens Settings > Artifacts |
 | `artifacts:liveLinkEscape` | on | Event: Escape was typed into a live link guest. Payload is the guest's webContents id. Main swallows the key at the guest's `before-input-event` and sends this to the guest's host window |
-| `artifacts:changed` | on | Event: an artifact was saved (by an agent's `kangentic_artifact_save`) or deleted, once the task's index is written. Payload `{ projectId, taskId, artifactId, version }` (`version` null for a delete). Sent to the main window and the detached Agent Monitor, which can host a task window; each re-lists only a task it shows |
+| `artifacts:changed` | on | Event: an artifact was saved (by an agent's `kangentic_artifact_save`) or deleted, once the task's index is written. Payload `{ projectId, taskId, artifactId, version, opens? }` (`version` null for a delete; `opens` true when an agent made the task's first artifact, so its window opens the Artifacts view). Sent to the main window and the detached Agent Monitor, which can host a task window; each re-lists only a task it shows |
 
 ## Backlog (13 channels)
 | Channel | Pattern | Purpose |
