@@ -13,7 +13,7 @@ import type {
 } from '../../shared/types';
 import { isLiveSessionStatus } from '../../shared/sessions/session-liveness';
 import { EventType, IdleReason, PromptReason } from '../../shared/types';
-import type { LaunchStartPath, OpeningPromptDelivery, ResumeEvidenceSummary, SessionEvent, SessionIdCreationOutcome, ShellPaneOwner, StartBlockedReason, SuspendedBy } from '../../shared/types';
+import type { LaunchStartPath, OpeningPromptDelivery, ResumeEvidenceSummary, SessionEvent, SessionIdCreationOutcome, ShellPaneOwner, SpawnHookTrust, StartBlockedReason, SuspendedBy } from '../../shared/types';
 import type { LaunchOutputClass } from './launch-output-class';
 import type { HookNodeState } from '../agent/shared/hook-node';
 import type { AgentAccountKind } from '../../shared/agent/agent-accounts';
@@ -177,6 +177,11 @@ export interface ManagedSession {
   reportsAgentStart?: boolean;
   /** The agent's hooks start a bare `node` (`AgentParser.hooksRunNode`, read at spawn). */
   hooksRunNode?: boolean;
+  /**
+   * Whether this session's command passed hooks its agent confirmed it trusts, and why not
+   * (`AgentParser.takeSpawnHookTrust`, taken at spawn). Null for an agent that does not say.
+   */
+  hookTrust?: SpawnHookTrust | null;
   /**
    * Where a bare `node` came from for this session's hooks, stamped at spawn from the
    * hook-node lookup (`hookNodeStateNow`) so the quit's synchronous record has it.

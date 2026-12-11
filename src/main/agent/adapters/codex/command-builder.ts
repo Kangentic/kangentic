@@ -414,7 +414,16 @@ function reviewerAnswersApprovals(options: CodexCommandOptions): boolean {
 }
 
 export class CodexCommandBuilder {
+  /** The command alone, for a caller that does not need `hooksPassed` (the tests and the config probe). */
   buildCodexCommand(options: CodexCommandOptions): string {
+    return this.buildCodexCommandWithHooks(options).command;
+  }
+
+  /**
+   * The command, and whether it passes Kangentic's hooks: false without an events file or a
+   * confirmed trust state, and when the hook script could not be put in the workspace.
+   */
+  buildCodexCommandWithHooks(options: CodexCommandOptions): { command: string; hooksPassed: boolean } {
     const { shell } = options;
 
     // Codex 0.128 redesigned the hook system; the legacy `.codex/hooks.json`
@@ -488,7 +497,8 @@ export class CodexCommandBuilder {
     parts.push(...buildMcpConfigArgs(options));
     parts.push(...buildTaskProcessTagArgs(options));
     parts.push(...buildStartupUpdatePromptArgs(options));
-    parts.push(...buildHookArgs(options));
+    const hookArgs = buildHookArgs(options);
+    parts.push(...hookArgs);
 
     // Prompt as positional argument, on a resume too: `codex resume <id>
     // [PROMPT]` takes one ("Optional user prompt to start the session",
@@ -511,7 +521,7 @@ export class CodexCommandBuilder {
       parts.push(quoteArg(safePrompt, shell, { multiline: true }));
     }
 
-    return parts.join(' ');
+    return { command: parts.join(' '), hooksPassed: hookArgs.length > 0 };
   }
 
   /**

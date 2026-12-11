@@ -8366,6 +8366,13 @@ export interface AgentParser {
    */
   removeHooks(directory: string, sessionId?: string): void;
   /**
+   * Optional: whether the command built for this session passed hooks the agent
+   * itself confirmed it trusts, and why not when it did not. Taken once at spawn
+   * onto the session row; the adapter forgets it there, or at `removeHooks` for a
+   * command never spawned. See `AgentAdapter.takeSpawnHookTrust`.
+   */
+  takeSpawnHookTrust?(sessionId: string): SpawnHookTrust | null;
+  /**
    * Optional: whether closing the agent's console on this platform is itself a
    * graceful exit for it (it runs its own shutdown: hooks, transcript, state),
    * measured, not assumed. When true, ending the session closes the console
@@ -9493,6 +9500,17 @@ export type SessionIdLoginEvidence = 'signed_in' | 'signed_out' | 'unknown';
  * written by the latest spawn there.
  */
 export type SessionIdHookLoadEvidence = 'events' | 'setup' | 'none' | 'replaced' | 'unknown';
+
+/**
+ * Whether a session's command passed hooks its agent confirmed it trusts (`AgentParser.takeSpawnHookTrust`),
+ * read by an agent that asks its CLI before it passes hooks (Codex). `confirmed`: the agent's own answer
+ * trusted them and they were passed. `not_confirmed`: the agent answered without trusting them.
+ * `read_failed`: the read did not run to an answer. `unread`: no answer by the spawn (still running, or never
+ * started). `stale`: the CLI file changed since the read. `setup_failed`: trust was confirmed, but the hook
+ * script could not be put in the session's folder. `no_hooks`: the spawn asked for no hooks.
+ * Every word but `confirmed` means the session ran without the hooks.
+ */
+export type SpawnHookTrust = 'confirmed' | 'not_confirmed' | 'read_failed' | 'unread' | 'stale' | 'setup_failed' | 'no_hooks';
 
 /** Which read of `sessionId.hookLoadEvidence` this is: at the capture window, or when the outcome settles. */
 export type SessionIdHookLoadPhase = 'window' | 'outcome';

@@ -733,6 +733,49 @@ describe('CodexHookTrustCheck', () => {
     expect(Date.now() - startedAt).toBeLessThan(2000);
     expect(check.stateOverrideFor('codex')).toBeNull();
   });
+
+  // Sentry DESKTOP-4C: the launch report's `hook_trust` says why a spawn had no override.
+  describe('trustStateFor, the reason behind stateOverrideFor', () => {
+    it('reads unread with no read started, and while the read is still running past the bound', async () => {
+      const check = new CodexHookTrustCheck(() => new Promise(() => undefined), () => 'stamp');
+      expect(check.trustStateFor('codex')).toBe('unread');
+      check.start('codex');
+      await check.settle(10);
+      expect(check.trustStateFor('codex')).toBe('unread');
+    });
+
+    it('reads confirmed, and stale once the binary file changed since the read', async () => {
+      let stamp = 'v1';
+      const check = new CodexHookTrustCheck(async () => reportedEntries(), () => stamp);
+      check.start('codex');
+      await check.settle(1000);
+      expect(check.trustStateFor('codex')).toBe('confirmed');
+      stamp = 'v2';
+      expect(check.trustStateFor('codex')).toBe('stale');
+      expect(check.stateOverrideFor('codex')).toBeNull();
+    });
+
+    it('tells an answer without the hooks from a read that failed to run', async () => {
+      const answered = new CodexHookTrustCheck(async () => null, () => 'stamp');
+      answered.start('codex');
+      await answered.settle(1000);
+      expect(answered.trustStateFor('codex')).toBe('not_confirmed');
+      const failing = new CodexHookTrustCheck(async () => { throw new Error('boom'); }, () => 'stamp');
+      failing.start('codex');
+      await failing.settle(1000);
+      expect(failing.trustStateFor('codex')).toBe('read_failed');
+    });
+
+    it('answers for a host by its own read', async () => {
+      const place = { kind: 'ssh', hostId: 'host-1', home: '/home/dev', shellName: 'bash', localHome: '', roots: [] } as const;
+      const check = new CodexHookTrustCheck(vi.fn(), () => 'stamp', Date.now, async () => null);
+      expect(check.trustStateForHost('host-1')).toBe('unread');
+      check.startOnHost(place, '0.175.0');
+      await check.settle(1000);
+      expect(check.trustStateForHost('host-1')).toBe('not_confirmed');
+      expect(check.stateOverrideForHost('host-1')).toBeNull();
+    });
+  });
 });
 
 describe('CodexCommandBuilder hook wiring', () => {

@@ -29,6 +29,7 @@ import { CodexSessionHistoryParser } from '../../src/main/agent/adapters/codex/s
 import { resetCodexResultCursorsForTests } from '../../src/main/agent/adapters/codex/transcript-usage';
 import { CodexModelCatalogCache, type CodexModelCatalog } from '../../src/main/agent/adapters/codex/model-catalog';
 import { CodexHelpFeaturesCache, type CodexHelpFeatures } from '../../src/main/agent/adapters/codex/help-features';
+import { CodexHookTrustCheck } from '../../src/main/agent/adapters/codex/hook-trust';
 import type { AgentInfo, SpawnCommandOptions } from '../../src/main/agent/agent-adapter';
 import { cliPathForTarget, type CliPlace } from '../../src/main/agent/shared/cli-target';
 import { SessionIdManager, SessionIdScanner } from '../../src/main/pty/lifecycle/session-id-manager';
@@ -917,6 +918,48 @@ describe('Codex Adapter', () => {
 
       const hooksFile = path.join(tempDir, '.codex', 'hooks.json');
       expect(fs.existsSync(hooksFile)).toBe(false);
+    });
+
+    // Sentry DESKTOP-4C: the launch report says whether the spawn passed hooks Codex confirmed.
+    describe('what a built command\'s hooks came to, for the launch report', () => {
+      /** A trust check whose read confirms every hook it is asked about, without an app-server. */
+      async function confirmingTrust(): Promise<void> {
+        const check = new CodexHookTrustCheck(async (_codexPath, definitions) => definitions.map((_definition, index) => ({
+          key: `/<session-flags>/config.toml:hook_${index}:0:0`,
+          hash: `sha256:${String(index).repeat(64).slice(0, 64)}`,
+        })), () => 'stamp');
+        Object.assign(adapter, { hookTrust: check });
+        check.start('/usr/bin/codex');
+        await check.settle(1000);
+      }
+
+      it('records confirmed for a command that passed the hooks, once, under the session it was built for', async () => {
+        await confirmingTrust();
+        const eventsPath = path.join(tempDir, '.kangentic', 'sessions', 'session-1', 'events.jsonl');
+        const command = adapter.buildCommand(makeOptions({ cwd: tempDir, eventsOutputPath: eventsPath, ptySessionId: 'session-1' }));
+        expect(command).toContain('hooks.state=');
+        expect(adapter.takeSpawnHookTrust('session-1')).toBe('confirmed');
+        expect(adapter.takeSpawnHookTrust('session-1')).toBeNull();
+      });
+
+      it('records the read\'s answer for a command without the hooks', async () => {
+        Object.assign(adapter, { hookTrust: new CodexHookTrustCheck(async () => null, () => 'stamp') });
+        internalsOf(adapter).hookTrust.start('/usr/bin/codex');
+        await internalsOf(adapter).hookTrust.settle(1000);
+        const eventsPath = path.join(tempDir, '.kangentic', 'sessions', 'session-1', 'events.jsonl');
+        const command = adapter.buildCommand(makeOptions({ cwd: tempDir, eventsOutputPath: eventsPath, ptySessionId: 'session-1' }));
+        expect(command).not.toContain('hooks.state=');
+        expect(adapter.takeSpawnHookTrust('session-1')).toBe('not_confirmed');
+      });
+
+      it('records no_hooks for a spawn that asked for none, and forgets a command released unspawned', async () => {
+        await confirmingTrust();
+        adapter.buildCommand(makeOptions({ cwd: tempDir, ptySessionId: 'session-1' }));
+        expect(adapter.takeSpawnHookTrust('session-1')).toBe('no_hooks');
+        adapter.buildCommand(makeOptions({ cwd: tempDir, ptySessionId: 'session-2' }));
+        adapter.removeHooks(tempDir, 'session-2');
+        expect(adapter.takeSpawnHookTrust('session-2')).toBeNull();
+      });
     });
 
     it('does not create .codex/hooks.json when eventsOutputPath is omitted', () => {

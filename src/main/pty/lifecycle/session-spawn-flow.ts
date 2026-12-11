@@ -843,6 +843,8 @@ export async function performSpawn(
     reportsBackgroundCommands: input.agentParser?.backgroundCommands !== undefined,
     reportsAgentStart: input.agentParser?.reportsAgentStart === true,
     hooksRunNode: input.agentParser?.hooksRunNode === true,
+    // The command was built under this session's id (`ptySessionId`), so the adapter's answer for it is keyed by `id`.
+    hookTrust: input.agentParser?.takeSpawnHookTrust?.(id) ?? null,
     nodeOnPathAtSpawn,
     agentParser: input.agentParser,
     agentName: input.agentName ?? 'agent',

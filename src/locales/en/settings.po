@@ -1390,6 +1390,10 @@ msgid "For an agent that failed to start, whether the computer was online and co
 msgstr "For an agent that failed to start, whether the computer was online and could look up names (never which network)"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "For an agent whose start failed or ran late, whether its CLI trusted Kangentic's hooks"
+msgstr "For an agent whose start failed or ran late, whether its CLI trusted Kangentic's hooks"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
 msgid "For dictation that did not finish in time, the engine and model type, a range for how long the hold lasted, and how the dictation process answered (never what was said)"
 msgstr "For dictation that did not finish in time, the engine and model type, a range for how long the hold lasted, and how the dictation process answered (never what was said)"
 

@@ -1719,6 +1719,11 @@ msgstr "Başlatılamayan bir ajan için bilgisayarın çevrimiçi olup olmadığ
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "For an agent whose start failed or ran late, whether its CLI trusted Kangentic's hooks"
+msgstr "Başlatılması başarısız olan veya gecikmeli çalışan bir ajan için CLI'ının Kangentic'in kancalarına güvenip güvenmediği"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For dictation that did not finish in time, the engine and model type, a range for how long the hold lasted, and how the dictation process answered (never what was said)"
 msgstr "Zamanında bitmeyen dikte için motor ve model türü, basılı tutmanın ne kadar sürdüğüne dair bir aralık ve dikte işleminin nasıl yanıt verdiği (söylenenler asla)"
 
