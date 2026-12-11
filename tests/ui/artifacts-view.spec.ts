@@ -868,7 +868,7 @@ test.describe('Artifacts view', () => {
   });
 
   test('the agent bar: its mark and name, a slide open, a drag that every task remembers, then the task agent, then no agent', async () => {
-    test.setTimeout(45_000);
+    test.setTimeout(60_000);
     // A running Design agent for this task: transient, its own task id, named by designAgentFor.
     const designAgentSeed = `
       window.__mockPreConfigure(function (state) {
@@ -894,12 +894,70 @@ test.describe('Artifacts view', () => {
     const handle = page.getByTestId('artifact-agent-drawer-handle');
     const body = page.getByTestId('artifact-agent-drawer-body');
     const mark = page.getByTestId('artifact-agent-drawer-mark');
+    const runsOn = page.getByTestId('artifact-agent-drawer-runs-on');
+    const setActivity = (sessionId: string, activity: string) => page.evaluate(([id, value]) => {
+      const stores = (window as unknown as { __zustandStores: { session: { setState: (update: (state: { sessionActivity: Record<string, string> }) => object) => void } } }).__zustandStores;
+      stores.session.setState((state) => ({ sessionActivity: { ...state.sessionActivity, [id]: value } }));
+    }, [sessionId, activity]);
+    const setDesignAgent = (designAgent: object | null) => page.evaluate((chosen) => {
+      const stores = (window as unknown as { __zustandStores: { config: { setState: (update: (state: { config: { artifacts?: object } }) => object) => void } } }).__zustandStores;
+      stores.config.setState((state) => ({ config: { ...state.config, artifacts: { ...state.config.artifacts, designAgent: chosen } } }));
+    }, designAgent);
 
     await test.step('the handle names the agent and wears the board mark for its state', async () => {
-      await expect(handle).toContainText('Agent');
+      await expect(handle).toContainText('Design agent');
       await expect(handle).toHaveAttribute('aria-expanded', 'false');
       await expect(mark).toHaveAttribute('data-mark', 'agent-working');
       await expect(body).toHaveCount(0);
+    });
+
+    await test.step('a pill says what it runs on: what it was started with, then what it reports', async () => {
+      await setDesignAgent({ agent: 'claude', model: 'haiku', effort: 'low' });
+      await expect(runsOn).toHaveText('Claude, haiku, low');
+      await page.evaluate(() => {
+        const stores = (window as unknown as { __zustandStores: { session: { setState: (update: (state: { sessionUsage: object }) => object) => void } } }).__zustandStores;
+        stores.session.setState((state) => ({
+          sessionUsage: { ...state.sessionUsage, 'sess-design': { model: { id: 'claude-haiku-5-5', displayName: 'Haiku 5.5', effort: 'medium', reportedByAgent: true } } },
+        }));
+      });
+      await expect(runsOn).toHaveText('Claude, Haiku 5.5, medium');
+    });
+
+    await test.step('it works from the moment a message is sent, with no wait on the person before it starts', async () => {
+      await setActivity('sess-design', 'idle');
+      await expect(mark).toHaveAttribute('data-mark', 'agent-idle');
+      await page.evaluate(() => {
+        const target = window as unknown as { __openSendGate: () => void };
+        const gate = new Promise<void>((resolve) => { target.__openSendGate = resolve; });
+        window.electronAPI.localArtifacts.send = async () => {
+          await gate;
+          return { outcome: 'sent', sessionId: 'sess-design' };
+        };
+      });
+      await page.getByTestId('artifact-notes-input').fill('Bigger title');
+      await page.getByTestId('artifact-notes-input').press('Enter');
+      await expect(mark).toHaveAttribute('data-mark', 'agent-working');
+      await expect(mark).toHaveClass(/text-active/);
+      // A question of its own still shows.
+      await setActivity('sess-design', 'permission');
+      await expect(mark).toHaveAttribute('data-mark', 'agent-question');
+      await setActivity('sess-design', 'idle');
+      await expect(mark).toHaveAttribute('data-mark', 'agent-working');
+      // Every mark it draws from here, so one frame of the envelope between the send landing and the turn starting fails.
+      await mark.evaluate((element) => {
+        const target = window as unknown as { __marksSeen: string[] };
+        target.__marksSeen = [];
+        new MutationObserver(() => target.__marksSeen.push(element.getAttribute('data-mark') ?? '')).observe(element, { attributes: true, attributeFilter: ['data-mark'] });
+      });
+      await page.evaluate(() => (window as unknown as { __openSendGate: () => void }).__openSendGate());
+      await expect(page.getByTestId('artifact-notes-sending')).toHaveCount(0);
+      await setActivity('sess-design', 'thinking');
+      await expect(mark).toHaveAttribute('data-mark', 'agent-working');
+      expect(await page.evaluate(() => (window as unknown as { __marksSeen: string[] }).__marksSeen)).toEqual([]);
+      await setActivity('sess-design', 'idle');
+      await expect(mark).toHaveAttribute('data-mark', 'agent-idle');
+      await setActivity('sess-design', 'thinking');
+      await setDesignAgent(null);
     });
 
     const bodyHeight = () => body.evaluate((element) => Math.round(element.getBoundingClientRect().height));
@@ -960,17 +1018,15 @@ test.describe('Artifacts view', () => {
     });
 
     await test.step('the mark follows the agent to a wait', async () => {
-      await page.evaluate(() => {
-        const stores = (window as unknown as { __zustandStores: { session: { setState: (update: (state: { sessionActivity: Record<string, string> }) => object) => void } } }).__zustandStores;
-        stores.session.setState((state) => ({ sessionActivity: { ...state.sessionActivity, 'sess-design': 'permission' } }));
-      });
+      await setActivity('sess-design', 'permission');
       await expect(mark).not.toHaveAttribute('data-mark', 'agent-working');
       await expect(mark).toHaveClass(/text-attention/);
     });
 
     await test.step('when the Design agent ends, the bar is the task agent, closed', async () => {
       await endSession('sess-design');
-      await expect(handle).toContainText('Claude');
+      await expect(handle).toContainText("Task's agent");
+      await expect(runsOn).toHaveText('Claude');
       await expect(handle).toHaveAttribute('aria-expanded', 'false');
       await expect(body).toHaveCount(0);
       await handle.click();
