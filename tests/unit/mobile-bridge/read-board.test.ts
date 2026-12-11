@@ -281,7 +281,7 @@ describe('handleReadBoard', () => {
       // column out. An absent key would read on the phone as an older desktop.
       tasks: [{
         id: 't-1', session_id: 'sess-1', spawn_progress: null, resumable: false, paused: false, paused_session_id: null, paused_by: null, pausable: false, automations_disabled: false, workflow: null,
-        queue_place: null, artifacts: [], start_blocked_reason: null,
+        queue_place: null, artifacts: [], issue_links: [], start_blocked_reason: null,
       }],
       backlog: [{ id: 'b-1' }],
       projectColor: deriveProjectAccentColor('proj-1'),

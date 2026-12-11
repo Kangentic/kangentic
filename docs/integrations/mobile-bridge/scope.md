@@ -235,6 +235,16 @@ A phone's move asks before it deletes unsaved work.
 - Why: both moves delete the task's worktree, and the only check was in the desktop's window, so a phone's move or Archive lost uncommitted work unasked.
 - The phone half (the second tap that sends `confirmUnsavedWork`) is the mobile app's own change, gated on this package publishing.
 
+## Protocol 0.35.0: a task's issue links
+
+A phone draws the issue pill the desktop card draws.
+
+- Protocol: `BoardTaskWire` gains `issue_links?`, a list of `BoardTaskIssueLinkWire` (`url`, `tracker`, `display_id`, `title`), read by `parseBoardTaskIssueLinksWire`, which drops an entry it cannot read. `BOARD_TASK_ISSUE_LINKS_WIRE_MAX` and `BOARD_TASK_ISSUE_LINK_URL_WIRE_MAX_LENGTH` cap it. Additive; `PROTOCOL_VERSION` stays '3'. Null or absent means an older desktop.
+- Desktop: `toTaskIssueLinksWire` maps `Task.issue_links` in the order the card draws them, with a cross-repository pull request among them, filtered as artifacts are ([Data feeds](data-feeds.md)). Every write of a task's issue links already announced a `task-updated` board event but one: `kangentic_link_pr` with a `prUrl` drops an issue link to that same pull request, and when the resolve then changed nothing it never said so. It now announces once however the resolve ends.
+- Grants: none. The field rides the board snapshot a phone already reads.
+- Why: the phone's cards and long-press menu show a task's issues, and the snapshot carried none.
+- The phone half (the pill, the Issues sheet and the menu row) is the mobile app's own change, gated on this package publishing.
+
 ## Out of scope: later phases
 
 - **Bridge Phase 3 remainder:** full desktop static-key rotation and re-provisioning of remaining paired devices on revoke; device grouping beyond rename, revoke and the permission levels.

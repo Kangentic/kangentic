@@ -14,12 +14,20 @@ import {
   toQueuePlaceWire,
   toSpawnProgressLabelWire,
   toTaskArtifactsWire,
+  toTaskIssueLinksWire,
   type BoardTaskSessionFacts,
 } from '../../../src/main/mobile-bridge/handlers/wire-mappers';
-import { BOARD_TASK_ARTIFACT_URL_WIRE_MAX_LENGTH, BOARD_TASK_ARTIFACTS_WIRE_MAX, parseBoardColumnWire, parseBoardTaskWire } from '@kangentic/protocol';
+import {
+  BOARD_TASK_ARTIFACT_URL_WIRE_MAX_LENGTH,
+  BOARD_TASK_ARTIFACTS_WIRE_MAX,
+  BOARD_TASK_ISSUE_LINK_URL_WIRE_MAX_LENGTH,
+  BOARD_TASK_ISSUE_LINKS_WIRE_MAX,
+  parseBoardColumnWire,
+  parseBoardTaskWire,
+} from '@kangentic/protocol';
 import type { JsonValue } from '@kangentic/protocol';
 import { artifactDisplayName } from '../../../src/shared/artifacts/task-artifacts';
-import type { SuspendedBy, Swimlane, Task, TaskArtifact } from '../../../src/shared/types';
+import type { SuspendedBy, Swimlane, Task, TaskArtifact, TaskIssueLink } from '../../../src/shared/types';
 
 function makeTask(overrides: Partial<Task> = {}): Task {
   return {
@@ -181,6 +189,70 @@ describe('toBoardTaskWire', () => {
       { url: 'https://example.com/pages/design-review', name: artifactDisplayName({ url: 'https://example.com/pages/design-review', name: null }) },
     ]);
     expect(toBoardTaskWire(makeTask({ artifacts: [] }), null, notPaused).artifacts).toEqual([]);
+  });
+
+  it("carries a task's issue links through the phone-side parse, and an empty list for a task with none (protocol 0.35.0)", () => {
+    const task = makeTask({
+      issue_links: [
+        { url: 'https://github.com/acme/app/issues/1089', tracker: 'github', issue_id: '1089', display_id: '#1089', repository: 'acme/app', title: 'Crash on save' },
+        { url: 'https://linear.app/acme/issue/ENG-12', tracker: 'linear', issue_id: 'ENG-12', display_id: 'ENG-12', repository: 'acme', title: null },
+      ],
+    });
+    const wire = parseBoardTaskWire(toBoardTaskWire(task, null, notPaused) as unknown as JsonValue);
+    expect(wire.issue_links).toEqual([
+      { url: 'https://github.com/acme/app/issues/1089', tracker: 'github', display_id: '#1089', title: 'Crash on save' },
+      // A title the tracker has not answered yet stays null; the pill shows the id.
+      { url: 'https://linear.app/acme/issue/ENG-12', tracker: 'linear', display_id: 'ENG-12', title: null },
+    ]);
+    // A real empty list, never an absent key, which the phone would read as an older desktop.
+    expect(toBoardTaskWire(makeTask({ issue_links: [] }), null, notPaused).issue_links).toEqual([]);
+    expect(toBoardTaskWire(makeTask(), null, notPaused).issue_links).toEqual([]);
+  });
+});
+
+describe('toTaskIssueLinksWire', () => {
+  const issueAt = (url: string, overrides: Partial<TaskIssueLink> = {}): TaskIssueLink => (
+    { url, tracker: 'github', issue_id: '1', display_id: '#1', repository: 'acme/app', title: 'Issue', ...overrides }
+  );
+
+  it('keeps the order the card draws and sends only what the card and its menu show', () => {
+    const wire = toTaskIssueLinksWire([
+      issueAt('https://gitlab.com/acme/app/-/issues/3', { tracker: 'gitlab', display_id: '#3', title: 'First' }),
+      issueAt('https://acme.atlassian.net/browse/PROJ-4', { tracker: 'jira', display_id: 'PROJ-4', title: 'Second' }),
+    ]);
+    expect(wire).toEqual([
+      { url: 'https://gitlab.com/acme/app/-/issues/3', tracker: 'gitlab', display_id: '#3', title: 'First' },
+      { url: 'https://acme.atlassian.net/browse/PROJ-4', tracker: 'jira', display_id: 'PROJ-4', title: 'Second' },
+    ]);
+    // The tracker's own id and the repository stay on the desktop.
+    expect(Object.keys(wire[0]).sort()).toEqual(['display_id', 'title', 'tracker', 'url']);
+  });
+
+  it('sends a pull request from another repository, stored as an issue link, in its place among the issues', () => {
+    const wire = toTaskIssueLinksWire([
+      issueAt('https://github.com/acme/app/issues/7', { display_id: '#7', title: 'The bug' }),
+      issueAt('https://github.com/other/repo/pull/12', { display_id: '#12', repository: 'other/repo', title: 'Upstream fix' }),
+      issueAt('https://github.com/acme/app/issues/8', { display_id: '#8', title: 'Follow-up' }),
+    ]);
+    expect(wire.map((link) => link.url)).toEqual([
+      'https://github.com/acme/app/issues/7',
+      'https://github.com/other/repo/pull/12',
+      'https://github.com/acme/app/issues/8',
+    ]);
+    expect(wire[1]).toEqual({ url: 'https://github.com/other/repo/pull/12', tracker: 'github', display_id: '#12', title: 'Upstream fix' });
+  });
+
+  it('leaves a link too long to send out whole, rather than cutting it into one that opens the wrong page', () => {
+    const tooLong = `https://example.com/${'a'.repeat(BOARD_TASK_ISSUE_LINK_URL_WIRE_MAX_LENGTH)}`;
+    const wire = toTaskIssueLinksWire([issueAt(tooLong), issueAt('https://github.com/acme/app/issues/2')]);
+    expect(wire.map((link) => link.url)).toEqual(['https://github.com/acme/app/issues/2']);
+  });
+
+  it('stops at the per-task cap, so a board of linked tasks stays inside one frame', () => {
+    const many = Array.from({ length: BOARD_TASK_ISSUE_LINKS_WIRE_MAX + 5 }, (_, index) => issueAt(`https://github.com/acme/app/issues/${index}`));
+    const wire = toTaskIssueLinksWire(many);
+    expect(wire).toHaveLength(BOARD_TASK_ISSUE_LINKS_WIRE_MAX);
+    expect(wire[0].url).toBe('https://github.com/acme/app/issues/0');
   });
 });
 

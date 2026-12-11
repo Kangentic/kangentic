@@ -931,6 +931,12 @@ export const handleLinkPr: CommandHandler = async (
   // Stored cut after its number, so a link copied from the PR's files tab or a
   // comment is the PR itself even when the resolve below cannot reach the host.
   const prUrl = typeof params.prUrl === 'string' ? pullRequestUrlWithoutSuffix(params.prUrl.trim()) : '';
+  // Whether the write below changed what the card draws, and whether the
+  // resolve announced the row since. The resolve announces only a PR it changed
+  // or cleared, so a not-found, a failure or a same-PR answer would otherwise
+  // leave the board and a paired phone on the old PR and issue rows.
+  let wroteLink = false;
+  let announced = false;
   if (prUrl) {
     const prNumber = prNumberFromUrl(prUrl);
     if (prNumber == null || !isConnectorPullRequestUrl(prUrl)) {
@@ -948,10 +954,11 @@ export const handleLinkPr: CommandHandler = async (
         id: task.id, pr_url: prUrl, pr_number: prNumber, pr_state: null, pr_merge_readiness: null, ...NO_PR_HEAD,
         ...(sameAsLink.length > 0 ? { issueLinkChanges: { remove: sameAsLink } } : {}),
       });
+      wroteLink = true;
     }
   }
 
-  let result;
+  let result: Awaited<ReturnType<typeof linkPRForTask>> | undefined;
   try {
     result = await linkPRForTask(task.id, {
       tasks: taskRepo,
@@ -965,7 +972,10 @@ export const handleLinkPr: CommandHandler = async (
       // `kangentic_update_task` prUrl is: the resolve must not undo the write that
       // asked for it. The reply below says it was not found.
       ...(prUrl ? { preserveLinkOnNotFound: true } : {}),
-      onLinked: (linked) => context.onTaskUpdated(linked),
+      onLinked: (linked) => {
+        announced = true;
+        context.onTaskUpdated(linked);
+      },
       // The agent's call is announced above; a re-poll flipping the verdict
       // when CI settles is the app's own reconcile and goes out quietly.
       onRepollLinked: context.onTaskPrLinkChanged,
@@ -973,6 +983,9 @@ export const handleLinkPr: CommandHandler = async (
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     return { success: false, error: `PR resolution failed: ${message}` };
+  } finally {
+    // Once, never beside the resolve's own announce: one toast per call.
+    if (wroteLink && !announced) context.onTaskUpdated(result?.task ?? task);
   }
 
   const linkedTask = result.task;

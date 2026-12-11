@@ -2,6 +2,30 @@
 
 <!-- releases -->
 
+## [Unreleased]
+
+Gives a phone a task's issue links, so its cards can draw the issue pill the
+desktop card draws. A board task gains `issue_links`, a list of
+`BoardTaskIssueLinkWire`: each link's `url`, its `tracker` (for the logo), the
+tracker's own `display_id` (`#1089`, `ENG-12`, `!12`) and its `title`, which is
+null while the desktop could not reach the tracker. The list is in the order the
+desktop card draws it, so the first is the one on the pill. A pull request from
+another repository that the task links to rides here too, as the desktop card
+draws it.
+
+Null or absent means an older desktop; an empty list means the task has none. A
+link added or removed, and a title the desktop looked up later, arrive as a
+`task-updated` board event, so a phone re-reads the snapshot. The desktop sends
+at most `BOARD_TASK_ISSUE_LINKS_WIRE_MAX` links per task and leaves out a link
+longer than `BOARD_TASK_ISSUE_LINK_URL_WIRE_MAX_LENGTH`. `parseBoardTaskWire`
+reads the field through `parseBoardTaskIssueLinksWire`, which drops an entry it
+cannot read rather than failing the board.
+
+Additive on the wire; `PROTOCOL_VERSION` stays '3'.
+
+### Features
+- Send a task's issue links with the board snapshot
+
 ## [protocol-v0.34.0] - 2026-12-10
 
 Gives a phone the Pull request section of the desktop's Changes panel. Two
