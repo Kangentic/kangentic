@@ -622,7 +622,9 @@ function showPicture(value: unknown): void {
     // On the page inside the board's one-pixel border.
     picture.style.left = `${(Number.parseFloat(entry.element.style.left) || 0) + 1}px`;
     picture.style.top = `${(Number.parseFloat(entry.element.style.top) || 0) + BOARD_HEADER_HEIGHT + 1}px`;
-    picture.style.width = `${entry.board.width}px`;
+    // The page is as wide as its board, so the border cuts two pixels off its right edge.
+    picture.style.width = `${entry.board.width - 2}px`;
+    image.style.width = `${entry.board.width}px`;
     picture.style.height = `${entry.growth.height}px`;
     // Swapped once it can be painted, so no step shows an empty board.
     picture.replaceChildren(image);
