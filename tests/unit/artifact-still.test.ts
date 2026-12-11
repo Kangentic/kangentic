@@ -11,6 +11,8 @@ const page = vi.hoisted(() => ({
   stillHeight: undefined as string | undefined,
   resizes: [] as Array<[number, number]>,
   capturedAt: [] as number[],
+  /** Widths a picture was shrunk to. */
+  shrunkTo: [] as number[],
 }));
 
 vi.mock('../../src/main/browser/browser-lane-manager', () => ({
@@ -19,7 +21,7 @@ vi.mock('../../src/main/browser/browser-lane-manager', () => ({
     work: (guest: unknown, resize: (width: number, height: number) => void) => Promise<unknown>,
   ) => {
     page.height = input.height;
-    const image = { isEmpty: () => false, resize: () => image, toJPEG: () => Buffer.from('picture') };
+    const image = { isEmpty: () => false, resize: ({ width }: { width: number }) => { page.shrunkTo.push(width); return image; }, toJPEG: () => Buffer.from('picture') };
     const guest = {
       executeJavaScript: async (script: string) => {
         if (script.includes('dataset.stillHeight')) return Number(page.stillHeight);
@@ -61,6 +63,7 @@ describe('artifactStill', () => {
   beforeEach(() => {
     page.resizes = [];
     page.capturedAt = [];
+    page.shrunkTo = [];
   });
 
   it('takes all of a board taller than the page', async () => {
@@ -79,5 +82,15 @@ describe('artifactStill', () => {
     await takePicture(undefined);
     expect(page.resizes).toEqual([]);
     expect(page.capturedAt).toEqual([700, 700]);
+  });
+
+  // Stretched over its board, a card's small picture was blurry until the version loaded.
+  it('shrinks a picture for a card and never for the Timeline, though both are of one version', async () => {
+    const viewerUrl = async () => () => 'http://127.0.0.1/viewer';
+    await artifactStill('one-artifact', artifact, viewerUrl);
+    expect(page.shrunkTo).toEqual([524]);
+    await artifactStill('one-artifact', artifact, viewerUrl, 1);
+    expect(page.shrunkTo).toEqual([524]);
+    expect(page.capturedAt).toHaveLength(2);
   });
 });
