@@ -50,7 +50,13 @@ import {
 import { openStdinJsonSession } from '../../shared/answer-session/stdin-json-session';
 import { discoverClaudeStaticCapabilities, rescanClaudeModels } from './capability-discovery';
 import { createSlashCommandVerifier } from './slash-command-verifier';
-import { claudeNamesMissingConversation, claudeNamesStartupScreen, describeClaudeStartupFailure, identifyClaudeUserSetupFailure } from './startup-failure';
+import {
+  claudeNamesMissingConversation,
+  claudeNamesStartupScreen,
+  claudePromptHoldingKeys,
+  describeClaudeStartupFailure,
+  identifyClaudeUserSetupFailure,
+} from './startup-failure';
 import type { UserSetupMatch } from '../../../../shared/error-reporting/user-configuration-error';
 import { proveClaudeConversationGone, proveClaudeConversationGoneOnHost } from './conversation-gone';
 import { describeClaudeResumeTranscript } from './resume-transcript';
@@ -491,15 +497,16 @@ export class ClaudeAdapter implements AgentAdapter {
   }
 
   /**
-   * The renderer variables (`CommandBuilder.rendererEnvironment`) and
-   * `FORCE_HYPERLINK` (`CommandBuilder.hyperlinkEnvironment`).
+   * The renderer variables (`CommandBuilder.rendererEnvironment`),
+   * `FORCE_HYPERLINK` (`CommandBuilder.hyperlinkEnvironment`) and the account
+   * prompt's off switch (`CommandBuilder.accountDialogEnvironment`).
    */
-  buildEnv(options: SpawnCommandOptions): Record<string, string> | null {
-    const environment = {
+  buildEnv(options: SpawnCommandOptions): Record<string, string> {
+    return {
       ...this.commandBuilder.rendererEnvironment(options),
       ...this.commandBuilder.hyperlinkEnvironment(options),
+      ...this.commandBuilder.accountDialogEnvironment(options),
     };
-    return Object.keys(environment).length > 0 ? environment : null;
   }
 
   interpolateTemplate(template: string, variables: Record<string, string>): string {
@@ -1197,6 +1204,11 @@ export class ClaudeAdapter implements AgentAdapter {
   /** See `startup-failure.ts`. */
   namesStartupScreen(finalOutput: string): AgentStartupScreen | null {
     return claudeNamesStartupScreen(finalOutput);
+  }
+
+  /** See `startup-failure.ts`. */
+  promptHoldingKeys(screen: string): string | null {
+    return claudePromptHoldingKeys(screen);
   }
 
   /**

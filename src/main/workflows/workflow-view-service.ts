@@ -55,6 +55,7 @@ import {
   parseRunSettingsInput,
   plannedPlanApproval,
   plannedWaitRefusal,
+  startedWaiters,
   removeFromWorkflow,
   requireProfileOnBoard,
   requireWorkflow,
@@ -158,7 +159,7 @@ export function readWorkflowDetail(context: IpcContext, homeProjectId: string, w
       };
     });
     const links = draft.links.map((link): WorkflowViewLink => ({ blockerKey: link.blocker, blockedKey: link.blocked }));
-    return { workflow, homeProjectId, tasks, links, projectNames, boardEnds: ends };
+    return { workflow, homeProjectId, tasks, links, projectNames, boardEnds: ends, startedWaiters: startedWaiters(homeProjectId, draft) };
   }
 
   const { tasks: created, unreadProjectIds } = readWorkflowTasks(context, homeProjectId, workflowId);
@@ -205,7 +206,7 @@ export function readWorkflowDetail(context: IpcContext, homeProjectId: string, w
   const links = linkRows
     .filter((link) => present.has(link.blocker_task_id) && present.has(link.blocked_task_id))
     .map((link): WorkflowViewLink => ({ blockerKey: link.blocker_task_id, blockedKey: link.blocked_task_id }));
-  return { workflow, homeProjectId, tasks, links, projectNames, boardEnds: ends };
+  return { workflow, homeProjectId, tasks, links, projectNames, boardEnds: ends, startedWaiters: [] };
 }
 
 /**

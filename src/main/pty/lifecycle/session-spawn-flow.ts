@@ -499,11 +499,11 @@ export async function performSpawn(
     inheritedWslEnv: process.env.WSLENV,
   });
   // A distro sees a Windows variable only when WSLENV names it, so the
-  // renderer variables this spawn sets are listed too, or the agent in a WSL
+  // agent variables this spawn sets are listed too, or the agent in a WSL
   // shell never reads them.
   if (wslShell) {
-    const rendererKeys = [...SPAWN_SETTABLE_CLAUDE_CODE_KEYS, HYPERLINK_ENV_KEY].filter((key) => spawnEnv[key] !== undefined);
-    spawnEnv = listInWslEnv(spawnEnv, rendererKeys, process.env.WSLENV);
+    const agentKeys = [...SPAWN_SETTABLE_CLAUDE_CODE_KEYS, HYPERLINK_ENV_KEY].filter((key) => spawnEnv[key] !== undefined);
+    spawnEnv = listInWslEnv(spawnEnv, agentKeys, process.env.WSLENV);
     // A CLI installed in the distro gets its whole environment from there, so
     // every variable its adapter set is listed, and the events path is
     // translated (`/up`) to the path the distro sees. A Windows CLI started

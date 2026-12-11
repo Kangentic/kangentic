@@ -51,6 +51,7 @@ src/
     pr/           # PR subsystem (mirrors agent/boards): shared/ contract + errors,
                   #   adapters/github/ connector, pr-registry, linking, refresh, scheduler
     pty/          # PTY session manager, shell resolver
+    running-work-approval/  # The owner's yes, read from the conversation, before an agent resets running tasks
     stop-script/  # A project's Stop script: after an idle pause, before every reap
     workflows/    # Linked tasks that run on their own: pure engine/ core (starts, lock) + main host,
                   #   turn-end step check, operations behind the kangentic_*_workflow MCP tools

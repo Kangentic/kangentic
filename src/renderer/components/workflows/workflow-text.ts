@@ -15,27 +15,6 @@ export function tasksText(taskCount: number): string {
   return i18n._(msg`${plural({ taskCount }, { one: '# task', other: '# tasks' })}`);
 }
 
-/** "Stalled on #412", or "Stalled on 3 tasks". */
-export function stalledLine(stalled: WorkflowSummary['stalledTasks']): string {
-  if (stalled.length === 1) {
-    const displayId = stalled[0].displayId;
-    return i18n._(msg`Stalled on #${{ displayId }}`);
-  }
-  const stalledCount = stalled.length;
-  return i18n._(msg`Stalled on ${plural({ stalledCount }, { one: '# task', other: '# tasks' })}`);
-}
-
-/** Each stalled task and why, for the stalled mark's tooltip. The reasons are whole sentences from main. */
-export function stalledTip(stalled: WorkflowSummary['stalledTasks']): string {
-  const entries = stalled.map((entry) => {
-    const displayId = entry.displayId;
-    const reason = entry.reason;
-    return i18n._(msg`#${{ displayId }}: ${{ reason }}`);
-  });
-  // Unit narrow joins sentences with a space in English and with none where the script has no spaces.
-  return new Intl.ListFormat(i18n.locale, { type: 'unit', style: 'narrow' }).format(entries);
-}
-
 /** "2 in progress, 1 queued, 3 blocked": only the counts above zero. */
 export function countsLine(summary: Pick<WorkflowSummary, 'inProgressCount' | 'queuedCount' | 'blockedCount'>): string {
   const parts: string[] = [];

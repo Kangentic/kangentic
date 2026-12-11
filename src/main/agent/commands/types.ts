@@ -2,6 +2,7 @@ import type Database from 'better-sqlite3';
 import type { BoardPromptChange, BoardPromptChangeResult, BoardPromptFiles } from '../../../shared/board/board-prompts';
 import type { AutomationRunAgainResult, BoardProfile, GitTaskChangesResult, SessionSummary, Task, TaskMoveInput, TaskReport, Swimlane } from '../../../shared/types';
 import type { RunGroupOf } from '../../../shared/sessions/column-run-order';
+import type { ApprovalTask, OwnerApproval } from '../../running-work-approval/owner-approval';
 import type { PRResolveOptions } from '../../pr/shared/pr-connector';
 import type { TaskKnowledge } from '../../retrieval/task-knowledge';
 import type { TaskReportReadOptions } from '../../ipc/helpers/task-report';
@@ -181,11 +182,18 @@ export interface CommandContext {
   /**
    * What ending this task's work would take away, read fresh. The guard asks it
    * before an agent's call ends another task's work (`running-work-guard.ts`).
+   * `ownerProjectId` is the task's board, when it is not this context's.
    * Optional because test suites hand-build a context. An agent's call on a
    * context without it is refused, so a missing callback cannot switch the guard
    * off.
    */
-  readTaskRunningWork?: (task: Task) => Promise<TaskRunningWork>;
+  readTaskRunningWork?: (task: Task, ownerProjectId?: string) => Promise<TaskRunningWork>;
+  /**
+   * Whether the owner has said yes, in the calling session's conversation, to
+   * resetting these tasks (`src/main/running-work-approval/`). Optional because
+   * test suites hand-build a context; without it the reset is refused.
+   */
+  resolveOwnerApproval?: (callerSessionId: string, tasks: readonly ApprovalTask[]) => Promise<OwnerApproval>;
   /**
    * When a session's current turn began as work, never moved by a plan
    * approval (`SessionManager.workTurnStartedAt`), or null when unknown. A

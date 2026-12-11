@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Plural, Trans, useLingui } from '@lingui/react/macro';
 import { Pencil, Play, Workflow as WorkflowIcon } from 'lucide-react';
-import type { Workflow, WorkflowSummary, WorkflowViewTask } from '../../../shared/types';
+import type { Workflow, WorkflowStartedWaiter, WorkflowSummary, WorkflowViewTask } from '../../../shared/types';
 import { BaseDialog } from '../dialogs/BaseDialog';
 import { ConfirmDialog } from '../dialogs/ConfirmDialog';
 import { taskLabel, workflowColor } from './workflow-graph';
@@ -18,12 +18,17 @@ function TintedWorkflowIcon({ summary }: { summary: WorkflowSummary }) {
 }
 
 /**
- * Start: what pressing it does, never a recap of the plan on screen. The
- * second line only for a workflow made from a task still in To Do, since it is
- * the one place the user learns a task of theirs is leaving the board.
+ * Start: what pressing it does, never a recap of the plan on screen. Running
+ * tasks it resets are the one thing it cannot give back, so they take the place
+ * of what it creates. The last line only for a workflow made from a task still
+ * in To Do, since it is the one place the user learns a task of theirs is
+ * leaving the board.
  */
-export function StartWorkflowDialog({ summary, sourceTaskLabel, onConfirm, onCancel }: {
+export function StartWorkflowDialog({ summary, startedWaiters, boardNameOf, sourceTaskLabel, onConfirm, onCancel }: {
   summary: WorkflowSummary;
+  startedWaiters: WorkflowStartedWaiter[];
+  /** The name of a board that is not the workflow's own, since two boards can each hold a #212. */
+  boardNameOf: (projectId: string) => string | null;
   /** "#409" when the workflow was made from a task still in To Do; null otherwise. */
   sourceTaskLabel: string | null;
   onConfirm: () => void;
@@ -32,19 +37,39 @@ export function StartWorkflowDialog({ summary, sourceTaskLabel, onConfirm, onCan
   const { t } = useLingui();
   const workflowTitle = summary.workflow.title;
   const taskCount = summary.taskCount;
+  const resetCount = startedWaiters.length;
   return (
     <ConfirmDialog
       title={t`Start ${workflowTitle}?`}
+      variant={resetCount > 0 ? 'danger' : 'default'}
       icon={<TintedWorkflowIcon summary={summary} />}
       message={(
         <>
-          <p>
-            <Plural
-              value={taskCount}
-              one="Creates # task. It starts automatically."
-              other="Creates # tasks. They start automatically in the order this workflow sets."
-            />
-          </p>
+          {resetCount > 0 ? (
+            <>
+              <p>
+                <Plural
+                  value={resetCount}
+                  one="Resets # running task. Any progress will be lost."
+                  other="Resets # running tasks. Any progress will be lost."
+                />
+              </p>
+              <ul className="list-disc list-inside text-fg space-y-1" data-testid="workflow-start-resets">
+                {startedWaiters.map(({ projectId, taskId, displayId }) => {
+                  const boardName = boardNameOf(projectId);
+                  return <li key={taskId}><Trans>Task #{displayId}</Trans>{boardName && ` (${boardName})`}</li>;
+                })}
+              </ul>
+            </>
+          ) : (
+            <p>
+              <Plural
+                value={taskCount}
+                one="Creates # task. It starts automatically."
+                other="Creates # tasks. They start automatically in the order this workflow sets."
+              />
+            </p>
+          )}
           {sourceTaskLabel && <p className="mt-2.5"><Trans>Task {sourceTaskLabel} moves to Done.</Trans></p>}
         </>
       )}

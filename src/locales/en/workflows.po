@@ -73,6 +73,10 @@ msgstr "{progress}. {counts}."
 msgid "{queuedCount} queued"
 msgstr "{queuedCount} queued"
 
+#: src/renderer/components/workflows/WorkflowDialogs.tsx
+msgid "{resetCount, plural, one {Resets # running task. Any progress will be lost.} other {Resets # running tasks. Any progress will be lost.}}"
+msgstr "{resetCount, plural, one {Resets # running task. Any progress will be lost.} other {Resets # running tasks. Any progress will be lost.}}"
+
 #: src/renderer/components/workflows/WorkflowStrip.tsx
 msgid "{stopName}: done"
 msgstr "{stopName}: done"
@@ -116,10 +120,6 @@ msgstr "{workflowTitle} is complete."
 #: src/renderer/components/workflows/WorkflowHeader.tsx
 msgid "#{displayId} paused while idle in {columnName}. Resume wakes it."
 msgstr "#{displayId} paused while idle in {columnName}. Resume wakes it."
-
-#: src/renderer/components/workflows/workflow-text.ts
-msgid "#{displayId}: {reason}"
-msgstr "#{displayId}: {reason}"
 
 #: src/renderer/components/workflows/NewWorkflowMenu.tsx
 msgid "About the project"
@@ -594,22 +594,6 @@ msgstr "Show the workflow agent"
 msgid "Skip {stepName}"
 msgstr "Skip {stepName}"
 
-#: src/renderer/components/workflows/WorkflowStrip.tsx
-msgid "Stalled"
-msgstr "Stalled"
-
-#: src/renderer/components/workflows/workflow-text.ts
-msgid "Stalled on {stalledCount, plural, one {# task} other {# tasks}}"
-msgstr "Stalled on {stalledCount, plural, one {# task} other {# tasks}}"
-
-#: src/renderer/components/workflows/workflow-text.ts
-msgid "Stalled on #{displayId}"
-msgstr "Stalled on #{displayId}"
-
-#: src/renderer/components/workflows/WorkflowStrip.tsx
-msgid "Stalled: {reason}"
-msgstr "Stalled: {reason}"
-
 #: src/renderer/components/workflows/WorkflowHeader.tsx
 msgctxt "workflow action"
 msgid "Start"
@@ -647,6 +631,10 @@ msgstr "Task"
 #: src/renderer/components/workflows/WorkflowDialogs.tsx
 msgid "Task {sourceTaskLabel} moves to Done."
 msgstr "Task {sourceTaskLabel} moves to Done."
+
+#: src/renderer/components/workflows/WorkflowDialogs.tsx
+msgid "Task #{displayId}"
+msgstr "Task #{displayId}"
 
 #: src/renderer/components/workflows/WorkflowCardMenu.tsx
 msgid "Task moved"

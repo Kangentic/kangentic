@@ -134,7 +134,6 @@ export const WorkflowCanvasCard = React.memo(function WorkflowCanvasCard({ viewT
       steps={viewTask.steps}
       ends={ends}
       place={viewTask.place}
-      stallReason={viewTask.stallReason}
     />
   );
 
@@ -191,6 +190,7 @@ export const WorkflowCanvasCard = React.memo(function WorkflowCanvasCard({ viewT
         density={view.cardDensity}
         hideDisplayId={planned}
         idleFooter={idleFooter}
+        stalled={viewTask.stallReason !== null}
       />
     </div>
   );

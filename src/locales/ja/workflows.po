@@ -89,6 +89,11 @@ msgstr "{progress}。{counts}。"
 msgid "{queuedCount} queued"
 msgstr "キュー待ち {queuedCount}"
 
+#: src/renderer/components/workflows/WorkflowDialogs.tsx
+#, fuzzy
+msgid "{resetCount, plural, one {Resets # running task. Any progress will be lost.} other {Resets # running tasks. Any progress will be lost.}}"
+msgstr "{resetCount, plural, other {実行中のタスク # 件をリセットします。進捗はすべて失われます。}}"
+
 #: src/renderer/components/workflows/WorkflowStrip.tsx
 #, fuzzy
 msgid "{stopName}: done"
@@ -143,11 +148,6 @@ msgstr "{workflowTitle} が完了しました。"
 #, fuzzy
 msgid "#{displayId} paused while idle in {columnName}. Resume wakes it."
 msgstr "#{displayId} は {columnName} でアイドル中に一時停止しました。再開すると再び起動します。"
-
-#: src/renderer/components/workflows/workflow-text.ts
-#, fuzzy
-msgid "#{displayId}: {reason}"
-msgstr "#{displayId}: {reason}"
 
 #: src/renderer/components/workflows/NewWorkflowMenu.tsx
 #, fuzzy
@@ -733,26 +733,6 @@ msgstr "ワークフロー エージェントを表示"
 msgid "Skip {stepName}"
 msgstr "{stepName} をスキップ"
 
-#: src/renderer/components/workflows/WorkflowStrip.tsx
-#, fuzzy
-msgid "Stalled"
-msgstr "停滞中"
-
-#: src/renderer/components/workflows/workflow-text.ts
-#, fuzzy
-msgid "Stalled on {stalledCount, plural, one {# task} other {# tasks}}"
-msgstr "{stalledCount, plural, other {# 件のタスクで停止中}}"
-
-#: src/renderer/components/workflows/workflow-text.ts
-#, fuzzy
-msgid "Stalled on #{displayId}"
-msgstr "#{displayId} で停止中"
-
-#: src/renderer/components/workflows/WorkflowStrip.tsx
-#, fuzzy
-msgid "Stalled: {reason}"
-msgstr "停滞中: {reason}"
-
 #: src/renderer/components/workflows/WorkflowHeader.tsx
 #, fuzzy
 msgctxt "workflow action"
@@ -799,6 +779,11 @@ msgstr "タスク"
 #, fuzzy
 msgid "Task {sourceTaskLabel} moves to Done."
 msgstr "タスク {sourceTaskLabel} は Done に移動します。"
+
+#: src/renderer/components/workflows/WorkflowDialogs.tsx
+#, fuzzy
+msgid "Task #{displayId}"
+msgstr "タスク #{displayId}"
 
 #: src/renderer/components/workflows/WorkflowCardMenu.tsx
 #, fuzzy

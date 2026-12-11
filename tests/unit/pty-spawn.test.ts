@@ -248,6 +248,16 @@ describe('buildSpawnEnv', () => {
     }
   });
 
+  it('keeps the account prompt\'s off switch an adapter set for this spawn, and strips one inherited from main', () => {
+    vi.stubEnv('CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG', '1');
+    try {
+      expect(buildSpawnEnv({ CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG: '0' }).CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG).toBe('0');
+      expect(buildSpawnEnv({ OTHER: 'kept' }).CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG).toBeUndefined();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('keeps a passed renderer variable per key: passing one does not keep the other when it is only inherited', () => {
     const previousDisable = process.env.CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN;
     const previousNoFlicker = process.env.CLAUDE_CODE_NO_FLICKER;

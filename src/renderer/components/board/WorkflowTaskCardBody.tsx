@@ -23,8 +23,9 @@ import { cardStripBleedClass } from './CardStrip';
  * Mounted only for a task in a workflow, so an ordinary card pays for none of
  * these subscriptions.
  *
- * The strip and the footer are memoized on the task row: dnd-kit re-renders
- * every card when a drag starts, and they skip that pass. Measured with
+ * The strip and the footer are memoized on the task row and its workflow:
+ * dnd-kit re-renders every card when a drag starts, and they skip that pass. So
+ * both take `useBoardWorkflow`'s own object, never a copy of it. Measured with
  * `scripts/drag-perf-rig.mjs` (W100 board drag against the same cards with no
  * workflow).
  */
@@ -48,12 +49,12 @@ export function useBoardWorkflow(task: Task): BoardWorkflow | null {
   );
 }
 
-const BoardWorkflowStrip = React.memo(function BoardWorkflowStrip({ task, density, interactive }: {
+const BoardWorkflowStrip = React.memo(function BoardWorkflowStrip({ task, workflow, density, interactive }: {
   task: Task;
+  workflow: BoardWorkflow | null;
   density: AppConfig['cardDensity'];
   interactive: boolean;
 }) {
-  const workflow = useBoardWorkflow(task);
   // Resting on the card shows its workflow links; the strip anchors the card it is in.
   const stripRef = useRef<HTMLDivElement>(null);
   useCardLinksPreview(stripRef, task.id, workflow, interactive);
@@ -86,15 +87,14 @@ const BoardWorkflowStrip = React.memo(function BoardWorkflowStrip({ task, densit
         place={place}
         // The lane the card sits in names its column, so the board keeps the bar.
         currentStep="bar"
-        stallReason={workflow.state === 'running' ? workflow.stallReason : null}
       />
     </div>
   );
 });
 
 /** What a To Do card waits for ("Blocked by #413...", "Queued...", "Paused"). */
-const BoardWorkflowFooter = React.memo(function BoardWorkflowFooter({ task }: { task: Task }) {
-  const waiting = boardWaiting(useBoardWorkflow(task));
+const BoardWorkflowFooter = React.memo(function BoardWorkflowFooter({ workflow }: { workflow: BoardWorkflow | null }) {
+  const waiting = boardWaiting(workflow);
   return waiting ? <WorkflowWaitingBar label={waiting.label} paused={waiting.paused} /> : null;
 });
 
@@ -107,15 +107,17 @@ interface WorkflowTaskCardBodyProps {
 }
 
 export function WorkflowTaskCardBody({ task, view, density, interactive }: WorkflowTaskCardBodyProps) {
+  const workflow = useBoardWorkflow(task);
   const inToDo = useBoardStore((state) => state.swimlanes.find((lane) => lane.id === task.swimlane_id)?.role === 'todo');
   return (
     <>
-      <BoardWorkflowStrip task={task} density={density} interactive={interactive} />
+      <BoardWorkflowStrip task={task} workflow={workflow} density={density} interactive={interactive} />
       <TaskCardBody
         task={task}
         view={view}
         density={density}
-        idleFooter={inToDo ? <BoardWorkflowFooter task={task} /> : undefined}
+        idleFooter={inToDo ? <BoardWorkflowFooter workflow={workflow} /> : undefined}
+        stalled={workflow?.state === 'running' && workflow.stallReason !== null}
       />
     </>
   );

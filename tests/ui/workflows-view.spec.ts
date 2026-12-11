@@ -38,9 +38,16 @@ const RUNNING_TASKS: Array<[number, string, number]> = [
 ];
 const RUNNING_LINKS: Array<[number, number]> = [[411, 413], [412, 414], [413, 415], [413, 416], [414, 417], [415, 418], [416, 418], [417, 418], [419, 418]];
 
-function plannedTask(key: string, title: string): Record<string, unknown> {
+/** Three started tasks on board 1, each planned to wait for a task the workflow creates. */
+const WAITING_TASKS: Array<[number, string, number]> = [
+  [212, 'Import CSV files', 2],
+  [214, 'Map the columns', 2],
+  [215, 'Show import errors', 3],
+];
+
+function plannedTask(key: string, title: string, existingTaskId: string | null = null): Record<string, unknown> {
   return {
-    key, title, description: `${title}, planned by the workflow agent.`, project_id: null, existing_task_id: null,
+    key, title, description: `${title}, planned by the workflow agent.`, project_id: null, existing_task_id: existingTaskId,
     route_start_swimlane_id: null, route_last_swimlane_id: null, skipped_swimlane_ids: [],
     labels: [], priority: 0, canvas_x: null, canvas_y: null,
   };
@@ -58,8 +65,9 @@ const MISSING_PROJECT_ID = 'workflows-view-missing';
  * beside the draft. `across-boards`: the running workflow with one more task,
  * #420, in Done on another board. `all-done`: the running workflow with every
  * task in Done, which has nothing left to run and is still listed.
+ * `waiting-draft`: the draft makes three started tasks wait.
  */
-type Seed = 'running' | 'draft' | 'empty-draft' | 'one-task-draft' | 'two' | 'paused' | 'across-boards' | 'all-done';
+type Seed = 'running' | 'draft' | 'empty-draft' | 'one-task-draft' | 'waiting-draft' | 'two' | 'paused' | 'across-boards' | 'all-done';
 
 /** What a test adds to a seed beyond its workflows; each is off unless asked for. */
 interface SeedExtras {
@@ -102,6 +110,11 @@ function seedScript(seed: Seed, sidebarWidth: number, iconlessColumn: string | n
         ? { tasks: [], links: [] }
         : seed === 'one-task-draft'
         ? { tasks: [plannedTask('task-1', 'Token table')], links: [] }
+        : seed === 'waiting-draft'
+        ? {
+          tasks: [plannedTask('task-1', 'Token table'), ...WAITING_TASKS.map(([number, title]) => plannedTask(`w${number}`, title, `t${number}`))],
+          links: WAITING_TASKS.map(([number]) => ({ blocker: 'task-1', blocked: `w${number}` })),
+        }
         : {
           tasks: [plannedTask('task-1', 'Token table'), plannedTask('task-2', 'Token picker'), plannedTask('task-3', 'Token docs')],
           links: [{ blocker: 'task-1', blocked: 'task-2' }, { blocker: 'task-2', blocked: 'task-3' }],
@@ -158,8 +171,12 @@ function seedScript(seed: Seed, sidebarWidth: number, iconlessColumn: string | n
      });
      state.activityCache['live-${taskId}'] = '${activity}';
      ${activity === 'permission' ? `state.activityReasonCache['live-${taskId}'] = { kind: 'permission', since: Date.now() - 5400000, waitKind: 'question' };` : ''}`).join('\n');
-  const outsideTasks = extras.outsideTasks
-    ? `[[1208, 'Fix the release notes link', 3], [1209, 'Bump the protocol', 6], [1212, 'Tidy the changelog', 0]].forEach(function (row, index) {
+  const outsideRows: Array<[number, string, number]> = [
+    ...(extras.outsideTasks ? [[1208, 'Fix the release notes link', 3], [1209, 'Bump the protocol', 6], [1212, 'Tidy the changelog', 0]] satisfies Array<[number, string, number]> : []),
+    ...(seed === 'waiting-draft' ? WAITING_TASKS : []),
+  ];
+  const outsideTasks = outsideRows.length > 0
+    ? `${JSON.stringify(outsideRows)}.forEach(function (row, index) {
          state.tasks.push({
            id: 't' + row[0], display_id: row[0], title: row[1], description: '',
            swimlane_id: 'lane-' + row[2], position: 100 + index, agent: 'claude', session_id: null, worktree_path: null, branch_name: null,
@@ -231,7 +248,7 @@ async function launch(seed: Seed, options: { width?: number; sidebarWidth?: numb
   await gotoVite(page, VITE_URL);
   await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
   // Opened by title: the list is newest first, so a seed with two workflows would otherwise open on either.
-  const opensDraft = seed === 'draft' || seed === 'empty-draft' || seed === 'one-task-draft';
+  const opensDraft = seed === 'draft' || seed === 'empty-draft' || seed === 'one-task-draft' || seed === 'waiting-draft';
   await openWorkflowOnPage(page, opensDraft ? 'Theme tokens' : 'Usage budgets');
   await page.locator('[data-testid="workflows-view"]').waitFor({ state: 'visible', timeout: 15000 });
   return { browser, page };
@@ -411,6 +428,27 @@ test.describe('Workflows header', () => {
     try {
       await byTestId(page, 'workflow-start').click();
       await expect(byTestId(page, 'workflow-start-confirm')).toContainText('Creates 1 task. It starts automatically.');
+    } finally {
+      await browser.close();
+    }
+  });
+
+  test('Start names the running tasks it resets, and resets them', async () => {
+    const { browser, page } = await launch('waiting-draft');
+    try {
+      await byTestId(page, 'workflow-start').click();
+      const confirm = byTestId(page, 'workflow-start-confirm');
+      await expect(confirm).toContainText('Resets 3 running tasks. Any progress will be lost.');
+      await expect(confirm.getByRole('listitem')).toHaveText(['Task #212', 'Task #214', 'Task #215']);
+      await expect(confirm).not.toContainText('Creates');
+
+      await confirm.getByRole('button', { name: 'Start workflow' }).click();
+      await expect(byTestId(page, 'workflow-pause')).toBeVisible();
+      const columns = await page.evaluate(async () => {
+        const rows = await window.electronAPI.tasks.list();
+        return rows.filter((row) => [212, 214, 215].includes(row.display_id)).map((row) => row.swimlane_id);
+      });
+      expect(columns).toEqual(['lane-0', 'lane-0', 'lane-0']);
     } finally {
       await browser.close();
     }

@@ -1141,6 +1141,15 @@ describe('performSpawn - KANGENTIC_TASK_ID task process tag', () => {
       expect(wslEnvEntries()).toContain('USERPROFILE/p');
     });
 
+    it('lists the account prompt\'s off switch, so a Claude in a WSL shell resumes on another account without stopping', async () => {
+      const context = makeContext();
+      vi.mocked(context.getShell).mockResolvedValue('wsl -d Ubuntu');
+      await performSpawn(makeInput({ taskId: 'task-wsl-account', env: { CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG: '1' } }), context);
+
+      expect(spawnEnvAt(0).CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG).toBe('1');
+      expect(wslEnvEntries()).toContain('CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG/u');
+    });
+
     it('lists FORCE_HYPERLINK, so a Claude in a WSL shell draws links too', async () => {
       const context = makeContext();
       vi.mocked(context.getShell).mockResolvedValue('wsl -d Ubuntu');

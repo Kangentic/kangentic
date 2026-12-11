@@ -19,6 +19,7 @@ import type {
   WorkflowPauseReport,
   WorkflowReopenedTask,
   WorkflowResumeReport,
+  WorkflowStartedWaiter,
   WorkflowStepPlan,
   WorkflowTaskRunSettings,
 } from '../../shared/types';
@@ -272,21 +273,43 @@ function startedRouteRefusal(
 }
 
 /**
- * Why a board task taken in at Start cannot wait for another, or null when it
- * can. Only a task in To Do waits: the engine reads a link only to hold a start
- * from To Do, so a link that makes a started task wait would never hold it.
+ * Why a person cannot draw a link that makes a planned task wait, or null when
+ * they can, as for a task Start creates and one that is gone. Only a task in To
+ * Do waits, and the view resets none. A plan an agent saves may link one that
+ * has started, which Start resets (`startedWaiters`).
  */
-function takenInWaitRefusal(task: Task, lanes: Swimlane[]): string | null {
-  const lane = lanes.find((candidate) => candidate.id === task.swimlane_id);
-  return lane?.role === 'todo' ? null :WORKFLOW_REFUSALS.cannotWait(`#${task.display_id}`);
-}
-
-/** `takenInWaitRefusal` for a planned task, read from its board now; null for a task Start creates. */
 export function plannedWaitRefusal(planned: WorkflowDraftTask, homeProjectId: string): string | null {
   if (!planned.existing_task_id) return null;
   const projectId = planned.project_id ?? homeProjectId;
   const task = boardTask(projectId, planned.existing_task_id);
-  return task ? takenInWaitRefusal(task, safeLanes(projectId)) : null;
+  const lane = task && safeLanes(projectId).find((candidate) => candidate.id === task.swimlane_id);
+  return !task || lane?.role === 'todo' ? null : WORKFLOW_REFUSALS.cannotWait(`#${task.display_id}`);
+}
+
+/**
+ * The started tasks a plan takes in that wait for a task not yet finished.
+ * Only a task in To Do can wait, so Start resets each of these there, once its
+ * caller has confirmed it (#1431).
+ */
+export function startedWaiters(homeProjectId: string, draft: WorkflowDraft): WorkflowStartedWaiter[] {
+  // Every view refresh reads this, so each board's columns are read once.
+  const lanesByProject = new Map<string, Swimlane[]>();
+  const lanesOf = (projectId: string): Swimlane[] => {
+    const lanes = lanesByProject.get(projectId) ?? safeLanes(projectId);
+    lanesByProject.set(projectId, lanes);
+    return lanes;
+  };
+  const takenIn = new Map(draft.tasks.map((planned) => {
+    const projectId = planned.project_id ?? homeProjectId;
+    const task = planned.existing_task_id ? boardTask(projectId, planned.existing_task_id) : null;
+    return [planned.key, task && { projectId, task, place: placeOf({ projectId, task, lanes: lanesOf(projectId) }) }];
+  }));
+  return draft.tasks.flatMap((planned): WorkflowStartedWaiter[] => {
+    const waiter = takenIn.get(planned.key);
+    if (waiter?.place !== 'working') return [];
+    if (!draft.links.some((link) => link.blocked === planned.key && takenIn.get(link.blocker)?.place !== 'done')) return [];
+    return [{ projectId: waiter.projectId, taskId: waiter.task.id, displayId: waiter.task.display_id }];
+  });
 }
 
 export function readWorkflow(context: IpcContext, homeProjectId: string, workflowId: string): WorkflowView {
@@ -872,8 +895,9 @@ function validatePlan(context: IpcContext, homeProjectId: string, previous: Work
 
   const keys = new Set<string>();
   const takenExisting = new Set<string>();
-  // A planned task that takes in a started board task, by key: it cannot be a link's blocked end.
-  const cannotWaitByKey = new Map<string, string>();
+  // The tasks that wait for another. A started one is reset to To Do at Start,
+  // so its route need not hold the column it is in now.
+  const waitingKeys = new Set((Array.isArray(input.links) ? input.links : []).map((link) => link?.blocked));
   const readBoard = boardWaitReader();
   const planned: WorkflowDraftTask[] = input.tasks.map((entry, index) => {
     const label = `Task ${index + 1}${typeof entry?.key === 'string' ? ` ("${entry.key}")` : ''}`;
@@ -901,11 +925,9 @@ function validatePlan(context: IpcContext, homeProjectId: string, previous: Work
     const routeLast = routeColumnId(lanes, entry.routeLast, 'routeLast', label);
     const skipped = (entry.skip ?? []).map((name) => routeColumnId(lanes, name, 'skip', label)!).filter(Boolean);
     refuseReversedRoute(lanes, routeStart, routeLast, label);
-    if (existing) {
+    if (existing && !waitingKeys.has(key)) {
       const routeRefusal = startedRouteRefusal(existing, lanes, { route_start_swimlane_id: routeStart, route_last_swimlane_id: routeLast, skipped_swimlane_ids: skipped });
       if (routeRefusal) throw new WorkflowRequestError(`${label}: ${routeRefusal}`);
-      const waitRefusal = takenInWaitRefusal(existing, lanes);
-      if (waitRefusal) cannotWaitByKey.set(key, waitRefusal);
     }
 
     const plannedRoute = { route_start_swimlane_id: routeStart, route_last_swimlane_id: routeLast, skipped_swimlane_ids: skipped };
@@ -968,8 +990,6 @@ function validatePlan(context: IpcContext, homeProjectId: string, previous: Work
     if (!keys.has(link.blocker)) throw new WorkflowRequestError(`A link names "${link.blocker}", which is not a task key in this plan.`);
     if (!keys.has(link.blocked)) throw new WorkflowRequestError(`A link names "${link.blocked}", which is not a task key in this plan.`);
     if (links.some((existing) => existing.blocker === link.blocker && existing.blocked === link.blocked)) continue;
-    const waitRefusal = cannotWaitByKey.get(link.blocked);
-    if (waitRefusal) throw new WorkflowRequestError(`"${link.blocked}" cannot wait for "${link.blocker}": ${waitRefusal}`);
     const asCore = links.map((existing) => ({ blockerTaskId: existing.blocker, blockedTaskId: existing.blocked }));
     if (wouldCreateCycle(asCore, link.blocker, link.blocked)) {
       throw new WorkflowRequestError(`Linking "${link.blocked}" to wait for "${link.blocker}" closes a loop. A workflow's links cannot go in a circle.`);
@@ -994,12 +1014,25 @@ export interface StartResult {
   countedFinished: WorkflowFinishedTakeIn[];
 }
 
+/** A plan Start can go ahead with. */
+interface StartPlan {
+  workflow: Workflow;
+  draft: WorkflowDraft;
+  /** Its tasks, by board. */
+  byProject: Map<string, WorkflowDraftTask[]>;
+  /** Taken-in tasks already finished, by key, which join as finished. */
+  finishedKeys: Set<string>;
+  countedFinished: WorkflowFinishedTakeIn[];
+  /** The started tasks it has to reset to To Do first. */
+  resets: WorkflowStartedWaiter[];
+}
+
 /**
- * Start a planned workflow: create its tasks in To Do on their boards (or take
- * in the board tasks it named), write its links, and let the engine start what
- * has nothing to wait for. The task it was made from moves to Done.
+ * Check a plan against its boards as they are now, and say what Start would
+ * do. Throws a refusal naming what to fix. It writes nothing but the move of an
+ * older plan's approval onto its tasks (`adoptLegacyPlanApproval`).
  */
-export async function startWorkflow(context: IpcContext, homeProjectId: string, workflowId: string): Promise<StartResult> {
+export function planStart(context: IpcContext, homeProjectId: string, workflowId: string): StartPlan {
   // A legacy whole-workflow value lands on the planned tasks first, so the
   // tasks Start creates carry it.
   const workflow = adoptLegacyPlanApproval(context, homeProjectId, requireWorkflow(homeProjectId, workflowId));
@@ -1010,8 +1043,7 @@ export async function startWorkflow(context: IpcContext, homeProjectId: string, 
   // Re-check everything the plan assumed, now: a board task it takes in may
   // have moved since the plan was saved.
   const byProject = new Map<string, WorkflowDraftTask[]>();
-  // A taken-in task that left To Do since the plan was saved cannot wait for another.
-  const cannotWaitByKey = new Map<string, string>();
+  const resets = startedWaiters(homeProjectId, draft);
   // A taken-in task that reached Done since the plan was saved joins as finished.
   const finishedKeys = new Set<string>();
   const countedFinished: WorkflowFinishedTakeIn[] = [];
@@ -1047,11 +1079,11 @@ export async function startWorkflow(context: IpcContext, homeProjectId: string, 
         ? WORKFLOW_REFUSALS.inAnotherWorkflow(`#${existing.display_id}`)
         : joinRefusal(existing, lanes, projectId);
       if (refusal) throw new WorkflowRequestError(`"${planned.title}" takes in a board task that can no longer join: ${refusal} Save the plan again without it.`);
-      // It may have moved on since the plan was saved.
-      const routeRefusal = startedRouteRefusal(existing, lanes, routeOfDraft(planned));
+      // It may have moved on since the plan was saved. One Start resets begins its route over.
+      const routeRefusal = resets.some((reset) => reset.taskId === existing.id)
+        ? null
+        : startedRouteRefusal(existing, lanes, routeOfDraft(planned));
       if (routeRefusal) throw new WorkflowRequestError(`"${planned.title}": ${routeRefusal} Save the plan again with a route that does.`);
-      const waitRefusal = takenInWaitRefusal(existing, lanes);
-      if (waitRefusal) cannotWaitByKey.set(planned.key, waitRefusal);
     }
     const group = byProject.get(projectId) ?? [];
     group.push(planned);
@@ -1060,11 +1092,30 @@ export async function startWorkflow(context: IpcContext, homeProjectId: string, 
   if (finishedKeys.size === draft.tasks.length) {
     throw new WorkflowRequestError(`"${workflow.title}" has nothing left to run: every task it takes in is already done. Save a plan with a task that still has work to do.`);
   }
-  for (const link of draft.links) {
-    const waitRefusal = cannotWaitByKey.get(link.blocked);
-    if (!waitRefusal) continue;
-    const titleOf = (key: string): string => draft.tasks.find((task) => task.key === key)?.title ?? key;
-    throw new WorkflowRequestError(`"${titleOf(link.blocked)}" cannot wait for "${titleOf(link.blocker)}": ${waitRefusal} Save the plan again without that link.`);
+  return { workflow, draft, byProject, finishedKeys, countedFinished, resets };
+}
+
+/**
+ * Start a planned workflow: create its tasks in To Do on their boards (or take
+ * in the board tasks it named), write its links, and let the engine start what
+ * has nothing to wait for. The task it was made from moves to Done.
+ *
+ * `resetTaskIds` names the started tasks the caller confirmed resetting
+ * (`startedWaiters`). One it left out refuses the Start, before any is reset.
+ */
+export async function startWorkflow(
+  context: IpcContext,
+  homeProjectId: string,
+  workflowId: string,
+  options: { resetTaskIds?: readonly string[] } = {},
+): Promise<StartResult> {
+  const { workflow, draft, byProject, finishedKeys, countedFinished, resets } = planStart(context, homeProjectId, workflowId);
+  if (resets.length > 0) {
+    if (resets.some((reset) => !options.resetTaskIds?.includes(reset.taskId))) {
+      const labels = resets.map((reset) => `#${reset.displayId}`).join(', ');
+      throw new WorkflowRequestError(`Starting "${workflow.title}" resets ${labels}. Start it again to confirm.`);
+    }
+    return resetThenStart(context, homeProjectId, workflow, resets);
   }
 
   // Create, one transaction per board. Start is not one transaction: a board's
@@ -1174,6 +1225,37 @@ export async function startWorkflow(context: IpcContext, homeProjectId: string, 
     supersededSource,
     countedFinished,
   };
+}
+
+/**
+ * Reset the started tasks that wait for another to To Do, then start. Before
+ * they join, since a workflow's lock would hold them. The Start after checks
+ * everything again, because the resets take a while, and refuses a task that
+ * started again meanwhile.
+ */
+async function resetThenStart(
+  context: IpcContext,
+  homeProjectId: string,
+  workflow: Workflow,
+  resets: readonly WorkflowStartedWaiter[],
+): Promise<StartResult> {
+  const done: string[] = [];
+  try {
+    for (const { projectId, taskId, displayId } of resets) {
+      const todo = todoColumn(projectRepos(projectId).lanes);
+      if (!todo) throw new WorkflowRequestError(`#${displayId}'s board has no To Do column.`);
+      const { projectPath } = resolveProjectContext(context, projectId);
+      await handleTaskMove(context, { taskId, targetSwimlaneId: todo.id }, 'workflow', projectId, projectPath, {
+        moveReason: `Reset to wait in ${workflow.title}`,
+      });
+      done.push(`#${displayId}`);
+    }
+    return await startWorkflow(context, homeProjectId, workflow.id);
+  } catch (error) {
+    if (done.length === 0) throw error;
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new Error(`${reason} Already reset to To Do: ${done.join(', ')}.`, { cause: error });
+  }
 }
 
 /** What Start wrote to one board, committed. */
@@ -2063,19 +2145,13 @@ export function removeFromWorkflow(
   return { task: tasks.getById(resolved.task.id)!, ...dependents };
 }
 
-/**
- * Send a started task of a paused workflow back to To Do, keeping its links
- * (#1334): its session ends and its worktree goes, as a To Do move does, and
- * it waits for its blockers again. Only while paused, so no engine start or
- * step races it; the move checks that again under its task lock. Returns the
- * task and its blockers not yet in Done.
- */
-export async function sendWorkflowTaskToTodo(
+/** The task `sendWorkflowTaskToTodo` would send back, and its board's To Do. Throws a refusal when it cannot. */
+export function resolveSendBack(
   context: IpcContext,
   homeProjectId: string,
   workflowId: string,
   input: { task: string; project?: string | null },
-): Promise<{ task: Task; waitsFor: number[] }> {
+): ResolvedWorkflowTask & { workflow: Workflow; todo: Swimlane } {
   const workflow = requireWorkflow(homeProjectId, workflowId);
   const resolved = resolveWorkflowTask(context, homeProjectId, workflow, input.task, input.project);
   const label = `#${resolved.task.display_id}`;
@@ -2089,6 +2165,23 @@ export async function sendWorkflowTaskToTodo(
   if (place === 'done') throw new WorkflowRequestError(`${label} is done, and a done task stays done. Nothing changed.`);
   const todo = todoColumn(resolved.lanes);
   if (!todo) throw new WorkflowRequestError(`${label}'s board has no To Do column.`);
+  return { ...resolved, workflow, todo };
+}
+
+/**
+ * Send a started task of a paused workflow back to To Do, keeping its links
+ * (#1334): its session ends and its worktree goes, as a To Do move does, and
+ * it waits for its blockers again. Only while paused, so no engine start or
+ * step races it; the move checks that again under its task lock. Returns the
+ * task and its blockers not yet in Done.
+ */
+export async function sendWorkflowTaskToTodo(
+  context: IpcContext,
+  homeProjectId: string,
+  workflowId: string,
+  input: { task: string; project?: string | null },
+): Promise<{ task: Task; waitsFor: number[] }> {
+  const { workflow, todo, ...resolved } = resolveSendBack(context, homeProjectId, workflowId, input);
   const { projectPath } = resolveProjectContext(context, resolved.projectId);
   const tasks = new TaskRepository(getProjectDb(resolved.projectId));
   await handleTaskMove(

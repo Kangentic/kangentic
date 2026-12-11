@@ -156,8 +156,10 @@ const KEEPLISTED_CLAUDE_CODE_KEYS: ReadonlySet<string> = new Set([
  * `CLAUDE_CODE_*` keys an adapter may set for its own spawn through
  * `buildEnv`: Claude's renderer variables, `CLAUDE_CODE_NO_FLICKER` (which
  * turns the fullscreen renderer on without arming its boot health check) and
- * `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN` (a user's own opt-out, passed on).
- * See `rendererEnvironment` in the Claude command builder. Kept only when the
+ * `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN` (a user's own opt-out, passed on),
+ * and `CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG`, which keeps a resume on another
+ * account from stopping at a prompt. See `rendererEnvironment` and
+ * `accountDialogEnvironment` in the Claude command builder. Kept only when the
  * caller passed one for this spawn, the same split `NO_COLOR` gets. Inherited
  * from main's environment it is stripped like any other marker: every
  * Kangentic Claude session carries `CLAUDE_CODE_NO_FLICKER=1`, so a Kangentic
@@ -168,6 +170,7 @@ const KEEPLISTED_CLAUDE_CODE_KEYS: ReadonlySet<string> = new Set([
 export const SPAWN_SETTABLE_CLAUDE_CODE_KEYS: ReadonlySet<string> = new Set([
   'CLAUDE_CODE_NO_FLICKER',
   'CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN',
+  'CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG',
 ]);
 
 /**

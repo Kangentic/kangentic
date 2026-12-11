@@ -81,6 +81,11 @@ msgstr "{progress}。{counts}。"
 msgid "{queuedCount} queued"
 msgstr "{queuedCount} 個已排入佇列"
 
+#: src/renderer/components/workflows/WorkflowDialogs.tsx
+#, fuzzy
+msgid "{resetCount, plural, one {Resets # running task. Any progress will be lost.} other {Resets # running tasks. Any progress will be lost.}}"
+msgstr "{resetCount, plural, other {將重設 # 個執行中的任務。所有進度都將遺失。}}"
+
 #: src/renderer/components/workflows/WorkflowStrip.tsx
 msgid "{stopName}: done"
 msgstr "{stopName}：已完成"
@@ -126,10 +131,6 @@ msgstr "{workflowTitle} 已完成。"
 #, fuzzy
 msgid "#{displayId} paused while idle in {columnName}. Resume wakes it."
 msgstr "#{displayId} 在 {columnName} 中閒置時已暫停。按「繼續」可喚醒。"
-
-#: src/renderer/components/workflows/workflow-text.ts
-msgid "#{displayId}: {reason}"
-msgstr "#{displayId}：{reason}"
 
 #: src/renderer/components/workflows/NewWorkflowMenu.tsx
 #, fuzzy
@@ -627,22 +628,6 @@ msgstr "顯示工作流程代理"
 msgid "Skip {stepName}"
 msgstr "略過 {stepName}"
 
-#: src/renderer/components/workflows/WorkflowStrip.tsx
-msgid "Stalled"
-msgstr "已停滯"
-
-#: src/renderer/components/workflows/workflow-text.ts
-msgid "Stalled on {stalledCount, plural, one {# task} other {# tasks}}"
-msgstr "{stalledCount, plural, other {卡在 # 個任務}}"
-
-#: src/renderer/components/workflows/workflow-text.ts
-msgid "Stalled on #{displayId}"
-msgstr "卡在 #{displayId}"
-
-#: src/renderer/components/workflows/WorkflowStrip.tsx
-msgid "Stalled: {reason}"
-msgstr "已停滯：{reason}"
-
 #: src/renderer/components/workflows/WorkflowHeader.tsx
 msgctxt "workflow action"
 msgid "Start"
@@ -682,6 +667,11 @@ msgstr "任務"
 #: src/renderer/components/workflows/WorkflowDialogs.tsx
 msgid "Task {sourceTaskLabel} moves to Done."
 msgstr "任務 {sourceTaskLabel} 將移至已完成。"
+
+#: src/renderer/components/workflows/WorkflowDialogs.tsx
+#, fuzzy
+msgid "Task #{displayId}"
+msgstr "任務 #{displayId}"
 
 #: src/renderer/components/workflows/WorkflowCardMenu.tsx
 msgid "Task moved"

@@ -14,6 +14,7 @@ import { resolveProjectRoot } from '../../../shared/git/git-utils';
 import type { BridgeSession } from '../session/bridge-session';
 import type { SubscriptionRegistry } from '../session/subscription-registry';
 import { resolveKnownProject } from './known-project';
+import { handleReadPullRequestChecks } from './pull-request-checks';
 import { sendEvent } from './send-event';
 import { toWireJson } from './wire-mappers';
 
@@ -53,6 +54,13 @@ export async function handleReadDiff(
   diffWatcher: DiffWatcher,
 ): Promise<CapabilityResponseMessage> {
   const payload = parseCapabilityRequestPayload('read-diff', request.payload);
+
+  // The Changes view's Pull request section. One-shot, and no part of the diff
+  // watch below. The parser refuses the action with no task.
+  if (payload.action === 'pull-request-checks' && payload.taskId !== undefined) {
+    return handleReadPullRequestChecks(request, { projectId: payload.projectId, taskId: payload.taskId }, context);
+  }
+
   const subscriptionKey = subscriptionKeyFor(payload.taskId, payload.projectId);
 
   if (payload.action === 'unsubscribe') {

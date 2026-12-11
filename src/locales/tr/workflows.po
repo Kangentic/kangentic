@@ -89,6 +89,11 @@ msgstr "{progress}. {counts}."
 msgid "{queuedCount} queued"
 msgstr "{queuedCount} sırada"
 
+#: src/renderer/components/workflows/WorkflowDialogs.tsx
+#, fuzzy
+msgid "{resetCount, plural, one {Resets # running task. Any progress will be lost.} other {Resets # running tasks. Any progress will be lost.}}"
+msgstr "{resetCount, plural, one {# çalışan görevi sıfırlar. Tüm ilerleme kaybolur.} other {# çalışan görevi sıfırlar. Tüm ilerleme kaybolur.}}"
+
 #: src/renderer/components/workflows/WorkflowStrip.tsx
 #, fuzzy
 msgid "{stopName}: done"
@@ -143,11 +148,6 @@ msgstr "{workflowTitle} tamamlandı."
 #, fuzzy
 msgid "#{displayId} paused while idle in {columnName}. Resume wakes it."
 msgstr "#{displayId}, {columnName} sütununda boştayken duraklatıldı. Sürdür ile uyandırılır."
-
-#: src/renderer/components/workflows/workflow-text.ts
-#, fuzzy
-msgid "#{displayId}: {reason}"
-msgstr "#{displayId}: {reason}"
 
 #: src/renderer/components/workflows/NewWorkflowMenu.tsx
 #, fuzzy
@@ -733,26 +733,6 @@ msgstr "İş akışı ajanını göster"
 msgid "Skip {stepName}"
 msgstr "{stepName} adımını atla"
 
-#: src/renderer/components/workflows/WorkflowStrip.tsx
-#, fuzzy
-msgid "Stalled"
-msgstr "Takıldı"
-
-#: src/renderer/components/workflows/workflow-text.ts
-#, fuzzy
-msgid "Stalled on {stalledCount, plural, one {# task} other {# tasks}}"
-msgstr "{stalledCount, plural, one {# görevde takıldı} other {# görevde takıldı}}"
-
-#: src/renderer/components/workflows/workflow-text.ts
-#, fuzzy
-msgid "Stalled on #{displayId}"
-msgstr "#{displayId} üzerinde takıldı"
-
-#: src/renderer/components/workflows/WorkflowStrip.tsx
-#, fuzzy
-msgid "Stalled: {reason}"
-msgstr "Takıldı: {reason}"
-
 #: src/renderer/components/workflows/WorkflowHeader.tsx
 #, fuzzy
 msgctxt "workflow action"
@@ -799,6 +779,11 @@ msgstr "Görev"
 #, fuzzy
 msgid "Task {sourceTaskLabel} moves to Done."
 msgstr "{sourceTaskLabel} görevi Tamamlandı sütununa taşınır."
+
+#: src/renderer/components/workflows/WorkflowDialogs.tsx
+#, fuzzy
+msgid "Task #{displayId}"
+msgstr "Görev #{displayId}"
 
 #: src/renderer/components/workflows/WorkflowCardMenu.tsx
 #, fuzzy

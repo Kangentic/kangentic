@@ -446,6 +446,13 @@ export class SimulatedSessionManager extends EventEmitter {
     return this.keysBlocker;
   }
 
+  /** The prompt `SessionManager.automatedKeysScreenBlocker` reads off the screen. Closing it emits nothing. */
+  screenBlocker: string | null = null;
+
+  async automatedKeysScreenBlocker(): Promise<string | null> {
+    return this.screenBlocker;
+  }
+
   setKeysBlocker(reason: string | null): void {
     this.keysBlocker = reason;
     this.emit('activity', this.sessionId, reason ? 'permission' : 'idle');

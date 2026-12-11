@@ -90,7 +90,8 @@ branches and default base branch, its Worktrees setting, its default agent, and 
 Profiles. Choosing another project resets the task's route to every column of that board, and its
 base branch and profile. Start creates the tasks, with those settings, in To Do
 (the ones with nothing to wait for start at once) and moves the To Do task the workflow was made
-from, if any, to Done. A task can go on another project's board; the inspector then names each
+from, if any, to Done. When the plan makes a task wait that has already started, the confirm lists
+it instead, and Start resets it to To Do, which loses its progress. A task can go on another project's board; the inspector then names each
 task's board. Delete removes a workflow that has not started, with its planned tasks; once
 started, its unfinished tasks stay where they are as ordinary tasks. When some of them never
 started (still in To Do, with no session ever, no worktree, and never in another column), the
@@ -151,7 +152,8 @@ work already in flight; from then on the workflow drives it like any of its task
 the same for a task on any board over MCP. A control that would break a rule stays in place,
 disabled, and its tooltip says why (a task that has started cannot get a new blocker; a step it has
 reached cannot change). Before Start, a planned task that takes in a started board task cannot wait
-either: Add blocker and a drawn link stay open on it and refuse with that reason. Remove takes a
+either: Add blocker and a drawn link stay open on it and refuse with that reason. An agent's plan
+can make it wait, and Start then resets it. Remove takes a
 task out of the workflow.
 
 **Moving on.** When a task's agent finishes a turn, the Automation agent (Settings > Workflows)
@@ -275,8 +277,9 @@ you get the stall notice instead. Other agents are not checked for this yet. If 
 Claude Code's limit on a foreground command past 20 minutes, a long command can be interrupted.
 
 When the nudges run out, or a check cannot run for a whole schedule, you get one notice, "Workflow
-stalled", on your desktop and your paired phone. The card and the open workflow's header show
-Stalled with why on hover. Through an outage Kangentic keeps checking every hour, so when the
+stalled", on your desktop and your paired phone. The task's card wears the amber pennant until the
+task moves on, also while its agent is paused or if it never started. A working agent or an open
+prompt shows its own mark instead. Through an outage Kangentic keeps checking every hour, so when the
 service comes back the task moves on by itself. If you answer a stalled task and it stops again
 later, recovery starts over for it, with its own notice. A start that keeps failing for 30
 minutes and a hung turn the interrupt does not end get the notice too. Pausing the workflow
@@ -347,7 +350,8 @@ agent, such as a column message, wait for its Resume. The automation log says so
 While paused, you can also drag a started card back to To Do. It keeps its links, so it waits for
 its blockers again and starts once they are in Done and the workflow runs. The move ends its session
 and removes its worktree like any move to To Do, and the Reset confirm shows only when that would
-lose work. An agent does the same with `kangentic_send_workflow_task_to_todo`. Removing a task from
+lose work. An agent does the same with `kangentic_send_workflow_task_to_todo`, which asks you first
+when it would lose work. Removing a task from
 the workflow instead drops its links, and the tasks that waited only on it stop waiting.
 
 **Reopening a done task.** You can drag a card out of Done even while its workflow runs, to work on

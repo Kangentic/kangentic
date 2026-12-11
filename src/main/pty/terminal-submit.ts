@@ -3,7 +3,7 @@ import type { PasteEngine, PasteOnlyOptions, PasteOptions } from './paste-engine
 import { sanitizeForPty } from '../shared/paths';
 import { EventType, IdleReason, PromptReason, type SessionEvent } from '../../shared/types';
 import { waitForOutputSettle } from './output-settle';
-import { automatedKeysRefusal, waitUntilAutomatedKeysClear } from './automated-keys-guard';
+import { waitUntilAutomatedKeysClear } from './automated-keys-guard';
 import { sessionManagerReporter } from './session-manager-report';
 
 /**
@@ -648,7 +648,6 @@ export class TerminalSubmit {
    * session exited first. An abort throws, as every other wait in a burst does.
    */
   private async clearanceFor(sessionId: string, signal: AbortSignal, source: string): Promise<string | null> {
-    if (automatedKeysRefusal(this.sessionManager, sessionId, source) === null) return null;
     const result = await waitUntilAutomatedKeysClear(this.sessionManager, sessionId, { signal, source });
     if (result === 'clear') return null;
     if (result === 'aborted') throw new Error('aborted');

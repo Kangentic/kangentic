@@ -77,7 +77,8 @@ stops, a person may move it to any column but To Do. A task in To Do stays locke
 workflow starts it. A person may take a task out of Done to any column but To Do. The workflow
 pauses around it and resumes once the task is back in Done. Paused, its cards move by hand to any
 column, To Do included, and keep their links. No agent moves a workflow task into To Do except
-through `kangentic_send_workflow_task_to_todo`, while the workflow is paused.
+through `kangentic_send_workflow_task_to_todo`, while the workflow is paused and once the owner
+approves losing any running work.
 
 A running or paused workflow's task cannot pause its automations: `kangentic_update_task` refuses
 `automationsDisabled: true` and says what to use instead. To review its plan, set `planApproval` to
@@ -187,7 +188,8 @@ rides the agent's command line), and optionally
 `project` (another board, by name), `existingTask` (a task on that board to take in instead of
 creating one, by number or id: in To Do or already started, not in Done, archived or another
 workflow; it joins where it is, so a plan can wait on work already in flight by linking to its key.
-A started one can be a link's `blocker` but not its `blocked` end, since only a task in To Do waits),
+A started one can also be a link's `blocked` end: Start resets it to To Do first, with the owner's
+approval. Its route then starts over, so it need not hold the column the task is in),
 `routeStart`, `routeLast`, `skip` (column names; the `skip` field carries the routing rule in
 [Workflows](#workflows), and a task with neither `routeStart` nor `skip` visits every column), `wait` (column names where the card stops for
 the user, see [Workflows](#workflows); a column that runs in plan mode here means `planApproval`
@@ -258,6 +260,11 @@ A board task the plan takes in that reached Done (or the archive) since the save
 Start. It joins in Done as finished, a link where it waits is dropped, and a link where it blocks
 holds nothing. Start still refuses a take-in that was deleted or finished in another workflow, and a
 plan whose every task is a finished take-in.
+
+A started task the plan takes in that waits for one not finished has to start over, since only a task
+in To Do waits. Start resets each one to To Do before anything joins, and the owner
+[approves that first](task-tools.md#approving-a-reset): the first call changes nothing and returns the
+question. If one reset fails, Start stops and names the tasks already reset.
 
 The answer gives the task count and the links written. It names each take-in counted as
 finished: `Already in Done, counted as finished: #1310.` When a task's route has a plan column, it
@@ -418,7 +425,8 @@ To Do and keep its links, use `kangentic_send_workflow_task_to_todo` instead.
 ## kangentic_send_workflow_task_to_todo
 
 Send a started task of a paused workflow back to To Do and keep its links. The move is an
-ordinary move to To Do: the task's session ends and its worktree is removed. The task then waits
+ordinary move to To Do: the task's session ends and its worktree is removed. For another task with
+running work, the owner [approves it first](task-tools.md#approving-a-reset). The task then waits
 for its blockers again and starts once they are all in Done and the workflow runs. The reply
 names the blockers not yet in Done.
 

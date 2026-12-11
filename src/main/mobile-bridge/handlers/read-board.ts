@@ -312,6 +312,10 @@ export async function handleReadBoard(
     resumeOnOpenOffered: session.capabilities.has('start-session'),
     // This desktop takes uploads (0.32.0), so the paperclip shows on the grant.
     attachmentsOffered: session.capabilities.has('upload-attachment'),
+    // This desktop reads a pull request's checks and sends its problems
+    // (0.34.0). Two grants are involved, so the phone reads those off
+    // `grantedCapabilities` and this says only what the desktop serves.
+    pullRequestChecksOffered: true,
     // The whole grant (0.33.0): the owner can narrow a phone to View only or a
     // Custom set, and the phone hides what it does not hold. A grant-changed
     // board event says to re-read it.

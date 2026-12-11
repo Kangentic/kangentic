@@ -38,7 +38,7 @@ import {
 } from './task-ordering';
 import { columnTasksInOrder, runGroupsForColumn } from './column-task-order';
 import { anchorToRawPosition, idsWithTaskAtAnchor, runDropAt } from '../../../shared/sessions/column-run-order';
-import { needsRunningWorkCheck, refuseRunningWork, teardownOfColumn } from './running-work-guard';
+import { approveRunningWork, needsRunningWorkCheck, refuseRunningWork, teardownOfColumn } from './running-work-guard';
 import { handleCreateBacklogTask, BACKLOG_DESCRIPTION_MAX_LENGTH } from './backlog-commands';
 import { isLabelListOrAbsent, LABELS_NOT_A_LIST, priorityScaleError, priorityScaleOf, splitLabelEntries } from './label-and-priority';
 import { resolveProfileSelector } from './profile-commands';
@@ -1330,7 +1330,7 @@ export const handleMoveTask: CommandHandler = (
   // fire-and-forget would never reach the agent. A task's own agent skips it.
   const teardown = teardownOfColumn(targetSwimlane);
   if (teardown && needsRunningWorkCheck(context, task)) {
-    return refuseRunningWork(context, task, teardown).then((workRefusal) => {
+    return approveRunningWork(context, task, teardown).then((workRefusal) => {
       if (workRefusal) return { success: false, error: workRefusal };
       // Read again: the guard's git reads gave the task time to go, or a workflow
       // time to take it.

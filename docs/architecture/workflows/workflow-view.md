@@ -201,7 +201,7 @@ src/renderer/components/workflows/
   workflow-canvas-context.ts # the workflow a node reads for its link hint
   workflow-graph.ts        # pure: waiting, link and route guards, run order
   workflow-layout.ts       # pure: the layered auto layout
-  workflow-text.ts         # pure: count, stalled and progress sentences, each a whole translated message
+  workflow-text.ts         # pure: count and progress sentences, each a whole translated message
   workflow-aria-labels.ts  # the canvas's screen-reader labels, in the session's language
 src/renderer/components/board/
   WorkflowTaskCardBody.tsx # a workflow task's board card: the strip, and the To Do footer

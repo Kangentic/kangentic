@@ -8634,6 +8634,24 @@
         var row = planned && planned.existing_task_id ? tasks.find(function (task) { return task.id === planned.existing_task_id; }) : null;
         return row && placeOf(row) !== 'todo' ? '#' + row.display_id + ' has started. Only a task in To Do can wait for another.' : null;
       }
+      // The started tasks a plan makes wait for an unfinished one, which Start
+      // resets to To Do. KEEP IN SYNC with startedWaiters in workflow-service.ts.
+      function startedWaitersOf(entry) {
+        var draft = entry.workflow.draft || { tasks: [], links: [] };
+        function takenIn(key) {
+          var planned = draft.tasks.find(function (candidate) { return candidate.key === key; });
+          return planned && planned.existing_task_id ? tasks.find(function (task) { return task.id === planned.existing_task_id; }) : null;
+        }
+        return draft.tasks.filter(function (planned) {
+          var row = takenIn(planned.key);
+          return row && placeOf(row) === 'working' && draft.links.some(function (link) {
+            var blocker = takenIn(link.blocker);
+            return link.blocked === planned.key && !(blocker && placeOf(blocker) === 'done');
+          });
+        }).map(function (planned) {
+          return { projectId: boardOf(entry, planned), taskId: planned.existing_task_id, displayId: takenIn(planned.key).display_id };
+        });
+      }
       function stepsOf(task, place, projectId) {
         var onRoute = routeColumns(task, projectId).map(function (lane) { return lane.id; });
         var current = laneOf(task.swimlane_id);
@@ -8763,6 +8781,7 @@
               };
             }),
             links: draft.links.map(function (link) { return { blockerKey: link.blocker, blockedKey: link.blocked }; }),
+            startedWaiters: startedWaitersOf(entry),
           };
         }
         var created = createdTasks(workflow.id);
@@ -8772,6 +8791,7 @@
           homeProjectId: home,
           projectNames: names,
           boardEnds: boardEnds,
+          startedWaiters: [],
           tasks: created.map(function (task) {
             var place = placeOf(task);
             var taskProjectId = boardOf(entry, task);
@@ -9124,7 +9144,7 @@
           emit(homeOf(entry), workflowId, true);
           return { deleted: doomedIds.length, failed: [] };
         },
-        start: async function (projectId, workflowId) {
+        start: async function (projectId, workflowId, resetTaskIds) {
           var entry = requireEntry(projectId, workflowId);
           var draft = entry.workflow.draft || { tasks: [], links: [] };
           if (entry.workflow.state !== 'draft') throw new Error('"' + entry.workflow.title + '" has already started.');
@@ -9132,11 +9152,13 @@
           // Main's Start re-checks every board task the plan takes in before it
           // writes anything (KEEP IN SYNC with startWorkflow in
           // src/main/workflows/workflow-service.ts): it is still there, can
-          // still join, a started one's route still holds its column, and a
-          // started one is no link's waiting end. One already in Done and in no
-          // other workflow joins as finished (mirrors finishedTakeIn in
-          // workflow-service.ts), and a link where it waits is dropped.
-          var cannotWaitByKey = {};
+          // still join, and a started one's route still holds its column,
+          // unless Start resets it because it waits (startedWaiters). One
+          // already in Done and in no other workflow joins as finished (mirrors
+          // finishedTakeIn in workflow-service.ts), and a link where it waits
+          // is dropped.
+          var resets = startedWaitersOf(entry);
+          function isReset(taskId) { return resets.some(function (reset) { return reset.taskId === taskId; }); }
           var finishedKeys = {};
           var countedFinished = [];
           draft.tasks.forEach(function (planned) {
@@ -9155,20 +9177,23 @@
               : joinRefusalOf(existing, board);
             if (refusal) throw new Error('"' + planned.title + '" takes in a board task that can no longer join: ' + refusal + ' Save the plan again without it.');
             var lane = laneOf(existing.swimlane_id);
-            if (lane && lane.role !== 'todo') {
+            if (lane && lane.role !== 'todo' && !isReset(existing.id)) {
               if (!routeColumns(planned, board).some(function (column) { return column.id === lane.id; })) {
                 throw new Error('"' + planned.title + '": #' + existing.display_id + ' is in ' + lane.name + ', so its route must include ' + lane.name + '. Save the plan again with a route that does.');
               }
             }
-            if (placeOf(existing) !== 'todo') cannotWaitByKey[planned.key] = '#' + existing.display_id + ' has started. Only a task in To Do can wait for another.';
           });
           if (countedFinished.length === draft.tasks.length) {
             throw new Error('"' + entry.workflow.title + '" has nothing left to run: every task it takes in is already done. Save a plan with a task that still has work to do.');
           }
-          draft.links.forEach(function (link) {
-            if (!cannotWaitByKey[link.blocked]) return;
-            var titleOf = function (key) { var found = draft.tasks.find(function (task) { return task.key === key; }); return found ? found.title : key; };
-            throw new Error('"' + titleOf(link.blocked) + '" cannot wait for "' + titleOf(link.blocker) + '": ' + cannotWaitByKey[link.blocked] + ' Save the plan again without that link.');
+          if (resets.some(function (reset) { return (resetTaskIds || []).indexOf(reset.taskId) === -1; })) {
+            var resetLabels = resets.map(function (reset) { return '#' + reset.displayId; }).join(', ');
+            throw new Error('Starting "' + entry.workflow.title + '" resets ' + resetLabels + '. Start it again to confirm.');
+          }
+          resets.forEach(function (reset) {
+            var resetRow = tasks.find(function (task) { return task.id === reset.taskId; });
+            resetRow.swimlane_id = todoLane(reset.projectId).id;
+            resetRow.session_id = null;
           });
           var idByKey = {};
           draft.tasks.forEach(function (planned) {

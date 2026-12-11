@@ -21,8 +21,8 @@ import {
 } from '../../agent/transcript-service';
 import { formatConversationTail } from '../../agent/shared/conversation-tail';
 import { renderStructuredTranscript, type StructuredTranscriptRequest } from '../../agent/commands/structured-transcript';
-import { readFinalReply, readTrail, readTurnUserMessages } from '../../agent/message-trail-read';
-import type { AgentReply, TurnUserMessages } from '../../agent/shared/agent-reply';
+import { readFinalReply, readOwnerReplies, readTrail, readTurnUserMessages } from '../../agent/message-trail-read';
+import type { AgentReply, OwnerReply, TurnUserMessages } from '../../agent/shared/agent-reply';
 import type { TranscriptAnchor } from '../../agent/shared/transcript-anchor';
 import type { MessageTrailReadFacts, TrailRead } from '../../agent/message-trail-tracker';
 import type { CommandResponse } from '../../agent/commands/types';
@@ -143,6 +143,17 @@ export interface TranscriptMethods {
   'transcript.turnUserMessages': {
     params: { facts: MessageTrailReadFacts; since: TranscriptAnchor | null; remoteTargets: RemoteTargets };
     result: TurnUserMessages | null;
+  };
+  /**
+   * What the person said after a tool result the agent got held `marker`
+   * (`readOwnerReplies`): their messages, question box answers and stops, for
+   * an approval read out of the conversation. Null when the marker is not in the
+   * transcript's tail, or the tail cannot be read to its end. Kangentic's own
+   * typed text is still in it; main drops it.
+   */
+  'transcript.ownerReplies': {
+    params: { facts: MessageTrailReadFacts; marker: string; remoteTargets: RemoteTargets };
+    result: OwnerReply[] | null;
   };
   /**
    * The newest turns of a conversation whose file the agent deleted, as plain
@@ -414,6 +425,12 @@ export const transcriptHandlers: TranscriptHandlers = {
     } catch {
       return null;
     }
+  },
+
+  'transcript.ownerReplies': async ({ facts, marker, remoteTargets }) => {
+    adoptRemoteTargets(agentRegistry, remoteTargets);
+    const adapter = agentRegistry.getBySessionType(facts.sessionType);
+    return adapter ? readOwnerReplies(adapter, facts, marker) : null;
   },
 
   'transcript.recapTail': async ({ projectId, agentSessionId, maxChars }, context) => {

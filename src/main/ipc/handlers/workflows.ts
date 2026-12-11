@@ -88,9 +88,9 @@ export function registerWorkflowHandlers(context: IpcContext): void {
     },
   );
 
-  ipcMain.handle(IPC.WORKFLOW_START, async (_, projectId: string, workflowId: string): Promise<WorkflowStartReport> => {
+  ipcMain.handle(IPC.WORKFLOW_START, async (_, projectId: string, workflowId: string, resetTaskIds: string[]): Promise<WorkflowStartReport> => {
     requireWorkflowAgentIdle(context, workflowId);
-    const { countedFinished } = await startWorkflow(context, projectId, workflowId);
+    const { countedFinished } = await startWorkflow(context, projectId, workflowId, { resetTaskIds });
     return { countedFinished };
   });
 

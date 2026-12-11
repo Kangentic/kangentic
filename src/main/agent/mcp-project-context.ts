@@ -15,6 +15,7 @@ import { removeSessionFolders } from '../ipc/helpers/session-folders';
 import { closeTaskWindows } from '../ipc/helpers/task-windows';
 import { endDesignAgentFor } from '../artifacts/design-agent';
 import { readTaskRunningWork } from '../ipc/helpers/task-running-work';
+import { resolveOwnerApproval } from '../running-work-approval/owner-approval';
 import { readRunGroups } from '../ipc/helpers/column-run-groups';
 import { resolveEffectiveBaseBranch } from '../ipc/helpers/task-git';
 import { deliverMessageAfterMove } from '../automations/turn-end/deliver-message';
@@ -479,10 +480,18 @@ export function buildCommandContextForProject(
     readTaskReport: (taskId, options) => readTaskReport(ipcContext, projectId, taskId, options),
     readTaskChanges: (taskId) => readTaskChanges(ipcContext, { projectId, taskId }, { commitWebLinks: false }),
 
-    readTaskRunningWork: (task) => readTaskRunningWork(task, {
+    readTaskRunningWork: (task, ownerProjectId = projectId) => readTaskRunningWork(task, {
       hasLiveOrStartingSession: (taskId) => ipcContext.sessionManager.hasLiveOrStartingSession(taskId),
-      defaultBaseBranchOf: (taskToRead) => resolveEffectiveBaseBranch(ipcContext, taskToRead, projectPath),
+      defaultBaseBranchOf: (taskToRead) => resolveEffectiveBaseBranch(
+        ipcContext,
+        taskToRead,
+        ownerProjectId === projectId ? projectPath : ipcContext.projectRepo.getById(ownerProjectId)?.path ?? projectPath,
+      ),
     }),
+    resolveOwnerApproval: (callerSessionId, tasks) => resolveOwnerApproval({
+      sessions: ipcContext.sessionManager,
+      projectNameOf: (id) => ipcContext.projectRepo.getById(id)?.name ?? null,
+    }, callerSessionId, tasks),
   };
 }
 

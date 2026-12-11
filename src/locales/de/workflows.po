@@ -89,6 +89,11 @@ msgstr "{progress}. {counts}."
 msgid "{queuedCount} queued"
 msgstr "{queuedCount} in Warteschlange"
 
+#: src/renderer/components/workflows/WorkflowDialogs.tsx
+#, fuzzy
+msgid "{resetCount, plural, one {Resets # running task. Any progress will be lost.} other {Resets # running tasks. Any progress will be lost.}}"
+msgstr "{resetCount, plural, one {Setzt # laufende Aufgabe zurück. Jeglicher Fortschritt geht verloren.} other {Setzt # laufende Aufgaben zurück. Jeglicher Fortschritt geht verloren.}}"
+
 #: src/renderer/components/workflows/WorkflowStrip.tsx
 #, fuzzy
 msgid "{stopName}: done"
@@ -143,11 +148,6 @@ msgstr "{workflowTitle} ist abgeschlossen."
 #, fuzzy
 msgid "#{displayId} paused while idle in {columnName}. Resume wakes it."
 msgstr "#{displayId} wurde im Leerlauf in {columnName} pausiert. „Fortsetzen“ weckt ihn auf."
-
-#: src/renderer/components/workflows/workflow-text.ts
-#, fuzzy
-msgid "#{displayId}: {reason}"
-msgstr "#{displayId}: {reason}"
 
 #: src/renderer/components/workflows/NewWorkflowMenu.tsx
 #, fuzzy
@@ -733,26 +733,6 @@ msgstr "Workflow-Agent anzeigen"
 msgid "Skip {stepName}"
 msgstr "{stepName} überspringen"
 
-#: src/renderer/components/workflows/WorkflowStrip.tsx
-#, fuzzy
-msgid "Stalled"
-msgstr "Ins Stocken geraten"
-
-#: src/renderer/components/workflows/workflow-text.ts
-#, fuzzy
-msgid "Stalled on {stalledCount, plural, one {# task} other {# tasks}}"
-msgstr "{stalledCount, plural, one {Hängt bei # Aufgabe} other {Hängt bei # Aufgaben}}"
-
-#: src/renderer/components/workflows/workflow-text.ts
-#, fuzzy
-msgid "Stalled on #{displayId}"
-msgstr "Hängt bei #{displayId}"
-
-#: src/renderer/components/workflows/WorkflowStrip.tsx
-#, fuzzy
-msgid "Stalled: {reason}"
-msgstr "Ins Stocken geraten: {reason}"
-
 #: src/renderer/components/workflows/WorkflowHeader.tsx
 #, fuzzy
 msgctxt "workflow action"
@@ -799,6 +779,11 @@ msgstr "Aufgabe"
 #, fuzzy
 msgid "Task {sourceTaskLabel} moves to Done."
 msgstr "Aufgabe {sourceTaskLabel} wird nach „Erledigt“ verschoben."
+
+#: src/renderer/components/workflows/WorkflowDialogs.tsx
+#, fuzzy
+msgid "Task #{displayId}"
+msgstr "Aufgabe #{displayId}"
 
 #: src/renderer/components/workflows/WorkflowCardMenu.tsx
 #, fuzzy

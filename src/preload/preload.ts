@@ -993,7 +993,7 @@ const api: ElectronAPI = {
     setTaskPlanApproval: (projectId, workflowId, key, planApproval) =>
       ipcRenderer.invoke(IPC.WORKFLOW_SET_TASK_PLAN_APPROVAL, projectId, workflowId, key, planApproval),
     delete: (projectId, workflowId, options) => ipcRenderer.invoke(IPC.WORKFLOW_DELETE, projectId, workflowId, options),
-    start: (projectId, workflowId) => ipcRenderer.invoke(IPC.WORKFLOW_START, projectId, workflowId),
+    start: (projectId, workflowId, resetTaskIds) => ipcRenderer.invoke(IPC.WORKFLOW_START, projectId, workflowId, resetTaskIds),
     pause: (projectId, workflowId) => ipcRenderer.invoke(IPC.WORKFLOW_PAUSE, projectId, workflowId),
     resume: (projectId, workflowId) => ipcRenderer.invoke(IPC.WORKFLOW_RESUME, projectId, workflowId),
     addTask: (projectId, workflowId, input) => ipcRenderer.invoke(IPC.WORKFLOW_ADD_TASK, projectId, workflowId, input),

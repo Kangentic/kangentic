@@ -627,12 +627,13 @@ for what it starts is kept when the launch starts that target directly (`shimSet
 [A command too long to type](#a-command-too-long-to-type)). The shim's `SET` is the user's setting,
 not a leak from main's environment.
 
-Four keys are keeplisted, all renderer flags rather than identity markers, so none can re-parent a
-session. `CLAUDE_CODE_ALT_SCREEN_FULL_REPAINT` and `CLAUDE_CODE_SCROLL_SPEED` are always kept.
-`CLAUDE_CODE_NO_FLICKER` and `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN` are kept only for a spawn that
-passes one (the renderer variables from `rendererEnvironment`, a user's own opt-out included), and a
-WSL shell lists them in `WSLENV`. An explicit value already present in the environment always wins
-for each, and non-Claude agents ignore them.
+Five keys are keeplisted, none an identity marker, so none can re-parent a session.
+`CLAUDE_CODE_ALT_SCREEN_FULL_REPAINT` and `CLAUDE_CODE_SCROLL_SPEED` are always kept. Three are kept
+only for a spawn that passes one, and a WSL shell lists them in `WSLENV`: `CLAUDE_CODE_NO_FLICKER` and
+`CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN` (the renderer variables from `rendererEnvironment`, a user's
+own opt-out included), and `CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG` (`accountDialogEnvironment`, see
+[Claude's account prompt](../integrations/accounts.md#claudes-account-prompt)). An explicit value
+already present in the environment always wins for each, and non-Claude agents ignore them.
 
 `FORCE_HYPERLINK=1` is not a `CLAUDE_CODE_*` key, so nothing strips it. The Claude adapter sets it
 (`hyperlinkEnvironment`), and a WSL shell lists it in `WSLENV` too. A user's own value wins, `0`

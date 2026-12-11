@@ -475,6 +475,14 @@ export interface ReadBoardSnapshotResponsePayload {
    */
   attachmentsOffered?: boolean;
   /**
+   * True when this desktop answers `read-diff` with `pull-request-checks` and
+   * `send-user-message` with `pull-request-problems` (protocol 0.34.0). It says
+   * what the desktop serves, whatever this device holds: read
+   * `grantedCapabilities` for that. Absent from an older desktop, which refuses
+   * both: draw nothing.
+   */
+  pullRequestChecksOffered?: boolean;
+  /**
    * Every verb this device holds right now (protocol 0.33.0). The desktop's
    * owner can narrow a phone to View only or a Custom set, so the phone hides
    * each control whose verb is missing instead of offering a tap the desktop
@@ -658,6 +666,9 @@ export function parseReadBoardResponsePayload(payload: JsonValue): ReadBoardResp
   if (payload.attachmentsOffered !== undefined && typeof payload.attachmentsOffered !== 'boolean') {
     throw new Error('read-board response has a non-boolean "attachmentsOffered"');
   }
+  if (payload.pullRequestChecksOffered !== undefined && typeof payload.pullRequestChecksOffered !== 'boolean') {
+    throw new Error('read-board response has a non-boolean "pullRequestChecksOffered"');
+  }
   if (
     payload.grantedCapabilities !== undefined &&
     (!Array.isArray(payload.grantedCapabilities) || !payload.grantedCapabilities.every((verb) => typeof verb === 'string'))
@@ -693,6 +704,7 @@ export function parseReadBoardResponsePayload(payload: JsonValue): ReadBoardResp
     ...(payload.earlierConversationsOffered !== undefined ? { earlierConversationsOffered: payload.earlierConversationsOffered } : {}),
     ...(payload.resumeOnOpenOffered !== undefined ? { resumeOnOpenOffered: payload.resumeOnOpenOffered } : {}),
     ...(payload.attachmentsOffered !== undefined ? { attachmentsOffered: payload.attachmentsOffered } : {}),
+    ...(payload.pullRequestChecksOffered !== undefined ? { pullRequestChecksOffered: payload.pullRequestChecksOffered } : {}),
     ...(grantedCapabilities !== undefined ? { grantedCapabilities } : {}),
     ...(priorities !== undefined ? { priorities } : {}),
   };
@@ -779,8 +791,17 @@ export interface ReadDiffRequestPayload {
   projectId: string;
   filePath?: string;
   scope?: ReadDiffScope;
-  /** Defaults to 'subscribe' when omitted. Only the file-list watch (no filePath) has a live feed to tear down; a single-file content fetch is always one-shot. */
-  action?: 'subscribe' | 'unsubscribe';
+  /**
+   * Defaults to 'subscribe' when omitted. Only the file-list watch (no filePath)
+   * has a live feed to tear down; a single-file content fetch is always one-shot.
+   *
+   * 'pull-request-checks' (protocol 0.34.0) is a one-shot read of the checks on
+   * the task's pull request, and leaves the diff watch alone. It requires
+   * `taskId` and is answered with a `PullRequestChecksResponsePayload`, never a
+   * diff. Send it only to a desktop whose snapshot carries
+   * `pullRequestChecksOffered`: an older one refuses it.
+   */
+  action?: 'subscribe' | 'unsubscribe' | 'pull-request-checks';
 }
 
 /** The desktop's GitDiffFilesResult mirror (no filePath) or GitFileContentResult mirror (filePath set). */
@@ -790,6 +811,85 @@ export type ReadDiffResponsePayload = DiffFileListWire | DiffFileContentWire;
 export function parseReadDiffResponsePayload(payload: JsonValue): ReadDiffResponsePayload {
   if (!isRecord(payload)) throw new Error('read-diff response must be an object');
   return 'files' in payload ? parseDiffFileListWire(payload) : parseDiffFileContentWire(payload);
+}
+
+/**
+ * How long the desktop answers `pull-request-checks` from its last read of the
+ * pull request's host. A read inside this window costs the host nothing.
+ */
+export const PULL_REQUEST_CHECKS_SHARED_READ_MS = 10_000;
+
+/** How often a phone showing the checks reads them again while one is pending, the desktop's own pace. */
+export const PULL_REQUEST_CHECKS_POLL_MS = 30_000;
+
+/**
+ * The request timeout to pass with `pull-request-checks`, in place of a phone's
+ * usual 10 s. The desktop asks some hosts twice, and waits up to 30 s for each.
+ */
+export const PULL_REQUEST_CHECKS_TIMEOUT_MS = 60_000;
+
+export const PULL_REQUEST_CHECK_STATUSES = ['passed', 'failed', 'pending', 'skipped'] as const;
+
+export type PullRequestCheckStatusWire = (typeof PULL_REQUEST_CHECK_STATUSES)[number];
+
+/** One check on a pull request. Its log never reaches a phone. */
+export interface PullRequestCheckWire {
+  id: string;
+  name: string;
+  /** The workflow or app the check belongs to, or null when the host names none. */
+  group: string | null;
+  /** The check's own page. Empty when the host gives none: draw the row with no link. */
+  url: string;
+  status: PullRequestCheckStatusWire;
+}
+
+export interface PullRequestChecksWire {
+  checks: PullRequestCheckWire[];
+  /** The page that lists them all, or null when the host has none. */
+  checksPageUrl: string | null;
+  /**
+   * Set when the desktop holds no sign-in for the pull request's host, so it
+   * could read no checks. `host` is the server's name as people read it.
+   */
+  signInRequired?: { host: string };
+}
+
+/** The answer to `read-diff` with `action: 'pull-request-checks'` (protocol 0.34.0). */
+export interface PullRequestChecksResponsePayload {
+  /** Null when the task has no pull request, or its host lists no checks. */
+  pullRequestChecks: PullRequestChecksWire | null;
+}
+
+function parsePullRequestCheckWire(value: JsonValue, index: number): PullRequestCheckWire {
+  const malformed = (): Error => new Error(`pull-request-checks response check ${index} is malformed`);
+  if (!isRecord(value)) throw malformed();
+  const { id, name, group, url } = value;
+  const status = PULL_REQUEST_CHECK_STATUSES.find((candidate) => candidate === value.status);
+  if (typeof id !== 'string' || typeof name !== 'string' || typeof url !== 'string' || status === undefined) throw malformed();
+  if (group !== null && typeof group !== 'string') throw malformed();
+  return { id, name, group, url, status };
+}
+
+/** Phone-side narrowing of a `pull-request-checks` answer. Throws on a malformed required field. */
+export function parsePullRequestChecksResponsePayload(payload: JsonValue): PullRequestChecksResponsePayload {
+  if (!isRecord(payload)) throw new Error('pull-request-checks response must be an object');
+  const listed = payload.pullRequestChecks;
+  if (listed === null) return { pullRequestChecks: null };
+  if (!isRecord(listed) || !Array.isArray(listed.checks)) throw new Error('pull-request-checks response is missing "checks"');
+  if (listed.checksPageUrl !== null && typeof listed.checksPageUrl !== 'string') {
+    throw new Error('pull-request-checks response has an invalid "checksPageUrl"');
+  }
+  const signInHost = isRecord(listed.signInRequired) ? listed.signInRequired.host : undefined;
+  if (listed.signInRequired !== undefined && typeof signInHost !== 'string') {
+    throw new Error('pull-request-checks response has an invalid "signInRequired"');
+  }
+  return {
+    pullRequestChecks: {
+      checks: listed.checks.map((check, index) => parsePullRequestCheckWire(check as JsonValue, index)),
+      checksPageUrl: listed.checksPageUrl,
+      ...(typeof signInHost === 'string' ? { signInRequired: { host: signInHost } } : {}),
+    },
+  };
 }
 
 function parseReadDiffRequestPayload(payload: JsonValue): ReadDiffRequestPayload {
@@ -802,8 +902,16 @@ function parseReadDiffRequestPayload(payload: JsonValue): ReadDiffRequestPayload
   if (payload.scope !== undefined && payload.scope !== 'working' && payload.scope !== 'staged' && payload.scope !== 'branch') {
     throw new Error('read-diff payload has an invalid "scope"');
   }
-  if (payload.action !== undefined && payload.action !== 'subscribe' && payload.action !== 'unsubscribe') {
+  if (
+    payload.action !== undefined
+    && payload.action !== 'subscribe'
+    && payload.action !== 'unsubscribe'
+    && payload.action !== 'pull-request-checks'
+  ) {
     throw new Error('read-diff payload has an invalid "action"');
+  }
+  if (payload.action === 'pull-request-checks' && !payload.taskId) {
+    throw new Error('read-diff pull-request-checks payload missing "taskId"');
   }
   return {
     ...(payload.taskId !== undefined ? { taskId: payload.taskId } : {}),
@@ -834,6 +942,58 @@ export interface SendUserMessageRequestPayload {
    * there. Send only to a desktop whose snapshot carries `attachmentsOffered`.
    */
   uploadIds?: string[];
+  /** Never set on a message. It is what tells one from a `SendPullRequestProblemsRequestPayload`. */
+  action?: undefined;
+}
+
+/**
+ * Sends a pull request's problems, its failed checks and any conflict with the
+ * base branch, to the task's agent (protocol 0.34.0). The phone names only the
+ * project and the task. The desktop lists the checks again and writes the
+ * message itself, so any message field here is refused.
+ *
+ * Send it only to a desktop whose snapshot carries `pullRequestChecksOffered`.
+ */
+export interface SendPullRequestProblemsRequestPayload {
+  action: 'pull-request-problems';
+  taskId: string;
+  projectId: string;
+}
+
+/**
+ * The request timeout to pass with `pull-request-problems`. The desktop lists
+ * the checks, reads each failed one's log, then waits for the agent to take the
+ * message, which a slow host can stretch past a minute. A second send joins the
+ * first only while that one is still on its way. One sent after it finished,
+ * its answer lost or late, types the message again.
+ */
+export const PULL_REQUEST_PROBLEMS_TIMEOUT_MS = 150_000;
+
+export interface SendPullRequestProblemsResponsePayload {
+  /** `held` when no agent is running: the task's next agent starts with the message. */
+  outcome: 'sent' | 'held';
+  /** The failed checks, plus one when the pull request conflicts with its base branch. */
+  count: number;
+}
+
+/** Phone-side narrowing of a `pull-request-problems` answer. Throws on a malformed required field. */
+export function parseSendPullRequestProblemsResponsePayload(payload: JsonValue): SendPullRequestProblemsResponsePayload {
+  if (!isRecord(payload)) throw new Error('pull-request-problems response must be an object');
+  if (payload.outcome !== 'sent' && payload.outcome !== 'held') throw new Error('pull-request-problems response has an invalid "outcome"');
+  if (typeof payload.count !== 'number') throw new Error('pull-request-problems response is missing "count"');
+  return { outcome: payload.outcome, count: payload.count };
+}
+
+/** What a message carries, and a `pull-request-problems` send may not. */
+const MESSAGE_FIELDS = ['sessionId', 'text', 'uploadIds'] as const;
+
+function parseSendPullRequestProblemsRequestPayload(payload: Record<string, unknown>): SendPullRequestProblemsRequestPayload {
+  if (payload.action !== 'pull-request-problems') throw new Error('send-user-message payload has an invalid "action"');
+  const unexpectedField = MESSAGE_FIELDS.find((field) => payload[field] !== undefined);
+  if (unexpectedField) throw new Error(`send-user-message pull-request-problems payload must not carry "${unexpectedField}"`);
+  if (typeof payload.taskId !== 'string' || !payload.taskId) throw new Error('send-user-message pull-request-problems payload missing "taskId"');
+  if (typeof payload.projectId !== 'string' || !payload.projectId) throw new Error('send-user-message pull-request-problems payload missing "projectId"');
+  return { action: 'pull-request-problems', taskId: payload.taskId, projectId: payload.projectId };
 }
 
 export interface SendUserMessageResponsePayload {
@@ -846,8 +1006,9 @@ export interface SendUserMessageResponsePayload {
   delivered: boolean;
 }
 
-function parseSendUserMessageRequestPayload(payload: JsonValue): SendUserMessageRequestPayload {
+function parseSendUserMessageRequestPayload(payload: JsonValue): SendUserMessageRequestPayload | SendPullRequestProblemsRequestPayload {
   if (!isRecord(payload)) throw new Error('send-user-message payload must be an object');
+  if (payload.action !== undefined) return parseSendPullRequestProblemsRequestPayload(payload);
   if (typeof payload.sessionId !== 'string') throw new Error('send-user-message payload missing "sessionId"');
   if (typeof payload.text !== 'string') throw new Error('send-user-message payload missing "text"');
   if (payload.uploadIds === undefined) return { sessionId: payload.sessionId, text: payload.text };
@@ -1546,7 +1707,7 @@ export interface CapabilityRequestPayloadMap {
   'read-stream': ReadStreamRequestPayload;
   'read-board': ReadBoardRequestPayload;
   'read-diff': ReadDiffRequestPayload;
-  'send-user-message': SendUserMessageRequestPayload;
+  'send-user-message': SendUserMessageRequestPayload | SendPullRequestProblemsRequestPayload;
   'move-task': MoveTaskRequestPayload;
   'answer-permission-prompt': AnswerPermissionPromptRequestPayload;
   'interactive-terminal': InteractiveTerminalRequestPayload;
@@ -1562,8 +1723,8 @@ export interface CapabilityRequestPayloadMap {
 export interface CapabilityResponsePayloadMap {
   'read-stream': ReadStreamResponsePayload | TranscriptWindowResponsePayload;
   'read-board': ReadBoardResponsePayload;
-  'read-diff': ReadDiffResponsePayload;
-  'send-user-message': SendUserMessageResponsePayload;
+  'read-diff': ReadDiffResponsePayload | PullRequestChecksResponsePayload;
+  'send-user-message': SendUserMessageResponsePayload | SendPullRequestProblemsResponsePayload;
   'move-task': MoveTaskResponsePayload;
   'answer-permission-prompt': AnswerPermissionPromptResponsePayload;
   'interactive-terminal': InteractiveTerminalResponsePayload;

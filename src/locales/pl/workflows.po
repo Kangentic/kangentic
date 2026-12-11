@@ -89,6 +89,11 @@ msgstr "{progress}. {counts}."
 msgid "{queuedCount} queued"
 msgstr "W kolejce: {queuedCount}"
 
+#: src/renderer/components/workflows/WorkflowDialogs.tsx
+#, fuzzy
+msgid "{resetCount, plural, one {Resets # running task. Any progress will be lost.} other {Resets # running tasks. Any progress will be lost.}}"
+msgstr "{resetCount, plural, one {Resetuje # uruchomione zadanie. Cały postęp zostanie utracony.} few {Resetuje # uruchomione zadania. Cały postęp zostanie utracony.} many {Resetuje # uruchomionych zadań. Cały postęp zostanie utracony.} other {Resetuje # uruchomionego zadania. Cały postęp zostanie utracony.}}"
+
 #: src/renderer/components/workflows/WorkflowStrip.tsx
 #, fuzzy
 msgid "{stopName}: done"
@@ -143,11 +148,6 @@ msgstr "{workflowTitle}: ukończono."
 #, fuzzy
 msgid "#{displayId} paused while idle in {columnName}. Resume wakes it."
 msgstr "Zadanie #{displayId} wstrzymano podczas bezczynności w kolumnie {columnName}. Wznów, aby je wybudzić."
-
-#: src/renderer/components/workflows/workflow-text.ts
-#, fuzzy
-msgid "#{displayId}: {reason}"
-msgstr "#{displayId}: {reason}"
 
 #: src/renderer/components/workflows/NewWorkflowMenu.tsx
 #, fuzzy
@@ -733,26 +733,6 @@ msgstr "Pokaż agenta przepływu pracy"
 msgid "Skip {stepName}"
 msgstr "Pomiń {stepName}"
 
-#: src/renderer/components/workflows/WorkflowStrip.tsx
-#, fuzzy
-msgid "Stalled"
-msgstr "Zatrzymano"
-
-#: src/renderer/components/workflows/workflow-text.ts
-#, fuzzy
-msgid "Stalled on {stalledCount, plural, one {# task} other {# tasks}}"
-msgstr "{stalledCount, plural, one {Zatrzymano na # zadaniu} few {Zatrzymano na # zadaniach} many {Zatrzymano na # zadaniach} other {Zatrzymano na # zadania}}"
-
-#: src/renderer/components/workflows/workflow-text.ts
-#, fuzzy
-msgid "Stalled on #{displayId}"
-msgstr "Zatrzymano na zadaniu #{displayId}"
-
-#: src/renderer/components/workflows/WorkflowStrip.tsx
-#, fuzzy
-msgid "Stalled: {reason}"
-msgstr "Zatrzymano: {reason}"
-
 #: src/renderer/components/workflows/WorkflowHeader.tsx
 #, fuzzy
 msgctxt "workflow action"
@@ -799,6 +779,11 @@ msgstr "Zadanie"
 #, fuzzy
 msgid "Task {sourceTaskLabel} moves to Done."
 msgstr "Zadanie {sourceTaskLabel} zostanie przeniesione do kolumny Gotowe."
+
+#: src/renderer/components/workflows/WorkflowDialogs.tsx
+#, fuzzy
+msgid "Task #{displayId}"
+msgstr "Zadanie #{displayId}"
 
 #: src/renderer/components/workflows/WorkflowCardMenu.tsx
 #, fuzzy

@@ -61,6 +61,9 @@ import type { CommandOptions } from '../../agent-adapter';
  */
 const STATUS_LINE_REFRESH_INTERVAL_SECONDS = 10;
 
+/** Claude's off switch for its account prompt. See `CommandBuilder.accountDialogEnvironment`. */
+const ACCOUNT_DIALOG_ENV_KEY = 'CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG';
+
 /**
  * Allow rule injected into every spawned session's merged settings whenever
  * the kangentic MCP server is attached. The bare server-scope form
@@ -334,6 +337,27 @@ export class CommandBuilder {
     const usersOwn = environment[HYPERLINK_ENV_KEY];
     if (!options.cliTarget && usersOwn !== undefined && usersOwn !== '') return null;
     return { [HYPERLINK_ENV_KEY]: '1' };
+  }
+
+  /**
+   * Turns off the prompt Claude opens when a conversation resumes on another account
+   * than the one it ran on ("This session belongs to another account", since 2.1.339).
+   * Its focus starts on "Exit Claude Code" and nothing runs until it is answered, so a
+   * session Kangentic moved to another account stopped there. Claude's own variable,
+   * from anthropics/claude-code#113656. Every session carries it, because any spawn
+   * can be the one that crosses accounts. The cost is that a user who runs `/login`
+   * is not asked either.
+   *
+   * A user's own value comes first, under `rendererEnvironment`'s condition and for
+   * its reasons. `env` in Claude's settings.json also beats this one, as Claude applies
+   * it over its environment.
+   */
+  accountDialogEnvironment(
+    options: Pick<CommandOptions, 'cliTarget'>,
+    environment: NodeJS.ProcessEnv = process.env,
+  ): Record<string, string> {
+    const usersOwn = !options.cliTarget && environment.CLAUDECODE === undefined ? environment[ACCOUNT_DIALOG_ENV_KEY] : undefined;
+    return { [ACCOUNT_DIALOG_ENV_KEY]: usersOwn || '1' };
   }
 
   /**

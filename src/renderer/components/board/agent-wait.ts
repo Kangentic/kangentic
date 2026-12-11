@@ -58,8 +58,9 @@ export function isStoppedReason(reason: ActivityReason | null | undefined): bool
 /**
  * The mark an agent session wears for `activity`: the working ring, or for a
  * session that needs the user the envelope (a finished turn), the pennant (a
- * finished turn the board has stopped on), the speech bubble (a question, or a
- * wait of unknown kind) or the quartered shield (a tool or plan to approve).
+ * finished turn the board has stopped on, or a stalled workflow task with no
+ * running agent, `isStallFlagged`), the speech bubble (a question, or a wait of
+ * unknown kind) or the quartered shield (a tool or plan to approve).
  * Every surface that draws an agent's mark asks this one
  * function, so the board card, the Workflows views and the Agent Monitor
  * cannot draw the same wait two ways.
@@ -109,6 +110,56 @@ export function titleRowMark(
     isIdle,
     toneClass: isThinking ? 'text-active' : 'text-attention',
   };
+}
+
+/**
+ * Does a stalled task in this state wear the pennant? Every state is listed, so
+ * a new one fails typecheck until someone decides. A running agent's mark
+ * already says, through its own reason (`isStoppedReason`), whether the board
+ * has stopped it, and a person who just answered a stalled task sees it working.
+ */
+const STALL_FLAGGED_IN: Record<SessionDisplayState['kind'], boolean> = {
+  none: true,
+  preparing: true,
+  initializing: true,
+  queued: true,
+  suspended: true,
+  exited: true,
+  running: false,
+};
+
+/**
+ * Does a workflow task's card wear the pennant because its running workflow
+ * stalled on it? Only with no agent running, whatever became of it: paused
+ * while idle, exited, or never started.
+ */
+export function isStallFlagged(displayState: SessionDisplayState, stalled: boolean): boolean {
+  return stalled && STALL_FLAGGED_IN[displayState.kind];
+}
+
+/** The reason a stall-flagged card's mark is described by: a stop, so it is named "Stopped" and has no tip. */
+const STALLED_REASON: ActivityReason = { kind: 'idle', since: 0, stopped: true };
+
+/** What a card's title row draws: the mark, the reason it is described by, and whether it draws one at all. */
+export interface CardTitleMark {
+  shown: boolean;
+  mark: AgentActivityMarkName;
+  reason: ActivityReason | undefined;
+}
+
+/**
+ * The mark a card's title row draws once its task's stall is counted: the
+ * pennant while `isStallFlagged`, else `sessionMark`, the one its session gives
+ * it (`titleRowMark`). A session tab has no stall to count, so it asks
+ * `titleRowMark` alone.
+ */
+export function cardTitleMark(
+  displayState: SessionDisplayState,
+  stalled: boolean,
+  sessionMark: CardTitleMark,
+): CardTitleMark {
+  if (!isStallFlagged(displayState, stalled)) return sessionMark;
+  return { shown: true, mark: 'agent-stopped', reason: STALLED_REASON };
 }
 
 /** The mark a permission reason's own tooltip leads with. */

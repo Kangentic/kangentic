@@ -87,7 +87,7 @@ interface WorkflowStore {
   renameWorkflow: (title: string) => Promise<boolean>;
   /** With `deleteNeverStarted`, its tasks that never started go with it. */
   deleteWorkflow: (options?: WorkflowDeleteOptions) => Promise<boolean>;
-  startWorkflow: () => Promise<boolean>;
+  startWorkflow: (resetTaskIds: string[]) => Promise<boolean>;
   pauseWorkflow: () => Promise<boolean>;
   resumeWorkflow: () => Promise<boolean>;
   addTask: (input: WorkflowTaskInput) => Promise<string | null>;
@@ -838,10 +838,13 @@ const workflowStoreInitializer: StateCreator<WorkflowStore> = (set, get) => {
       return result.ok;
     },
 
-    startWorkflow: async () => {
+    startWorkflow: async (resetTaskIds) => {
       const result = await onSelected(msg`Couldn't start the workflow`, (projectId, workflowId) =>
-        window.electronAPI.workflows.start(projectId, workflowId));
+        window.electronAPI.workflows.start(projectId, workflowId, resetTaskIds));
       if (result.ok && result.value.countedFinished.length > 0) reportCountedFinished(result.value.countedFinished);
+      // A refusal can mean a task started since the detail was read, which the
+      // next confirm has to name.
+      if (!result.ok) void get().loadDetail();
       return result.ok;
     },
 

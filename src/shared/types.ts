@@ -8041,6 +8041,13 @@ export interface WorkflowViewLink {
   blockedKey: string;
 }
 
+/** A started task a plan makes wait for another, which Start resets to To Do. */
+export interface WorkflowStartedWaiter {
+  projectId: string;
+  taskId: string;
+  displayId: number;
+}
+
 /** What the Workflows view draws for one workflow. */
 export interface WorkflowDetail {
   workflow: Workflow;
@@ -8055,6 +8062,8 @@ export interface WorkflowDetail {
    * own board's, not the open board's).
    */
   boardEnds: Record<string, WorkflowBoardEnds>;
+  /** The started tasks Start would reset to To Do. Empty once started. */
+  startedWaiters: WorkflowStartedWaiter[];
 }
 
 /** What the Workflows view's agent pane shows: the workflow's own agent, or why it has none. */
@@ -8095,7 +8104,7 @@ export interface WorkflowSummary {
   boardTasks: Record<string, WorkflowBoardTask>;
   /** The workflow's own agent as its picker row names it; null when it has no session. */
   agent: WorkflowAgentSummary | null;
-  /** The tasks a running workflow is stalled on, and why, for the header. Empty otherwise. */
+  /** The tasks a running workflow is stalled on, and why, for the rail's amber mark. Empty otherwise. */
   stalledTasks: WorkflowStalledTask[];
   /** Projects holding its tasks that are hidden because their SSH host was removed: why it is paused and cannot resume. */
   hiddenBoards: string[];
@@ -8686,6 +8695,11 @@ export interface AgentParser {
    * stop it. See `AgentAdapter.startupScreenWaitsOnUser`.
    */
   startupScreenWaitsOnUser?(screen: AgentStartupScreen): boolean;
+  /**
+   * Optional: why Kangentic's own keys must wait, read from the screen the
+   * terminal shows now, or null. See `AgentAdapter.promptHoldingKeys`.
+   */
+  promptHoldingKeys?(screen: string): string | null;
   /**
    * Optional: whether the agent's plan tool approval hook may answer a
    * permission prompt for this tool. The activity gate waits for the hook's
@@ -9548,7 +9562,9 @@ export type TranscriptEntry =
   // plan: the plan an approved plan exit returned, for an agent whose call
   // carried none in its input (Claude 2.1.303 calls ExitPlanMode with `{}` and
   // records the plan on the result line).
-  | { kind: 'tool_result'; uuid: string; ts: number; tsPrecision?: TranscriptTimestampPrecision; toolUseId: string; content: string; isError?: boolean; approval?: TranscriptToolApproval; plan?: string; origin?: TranscriptEntryOrigin }
+  // answers: what the person picked or typed in a question box, on the result of
+  // a call marked `asksUser`.
+  | { kind: 'tool_result'; uuid: string; ts: number; tsPrecision?: TranscriptTimestampPrecision; toolUseId: string; content: string; isError?: boolean; approval?: TranscriptToolApproval; plan?: string; answers?: TranscriptQuestionAnswer[]; origin?: TranscriptEntryOrigin }
   // Non-conversation events surfaced explicitly instead of being rendered as
   // misleading "## User" turns: conversation-compaction boundaries/summaries,
   // slash-command invocations and their local stdout, and (session_boundary)
@@ -9581,7 +9597,20 @@ export type TranscriptSystemSubtype =
 export type TranscriptBlock =
   | { type: 'text'; text: string }
   | { type: 'thinking'; text: string }
-  | { type: 'tool_use'; id: string; name: string; input: unknown };
+  // asksUser: the call puts a question box in front of the person, set by a
+  // parser that can read what they answered (`TranscriptQuestionAnswer`).
+  | { type: 'tool_use'; id: string; name: string; input: unknown; asksUser?: true };
+
+/**
+ * One question of a question box, and what the person answered. `question` is
+ * all the text the box showed for it: its heading, the question and its options.
+ * `answer` is the option they picked, or what they typed instead, and then any
+ * note they added to it.
+ */
+export interface TranscriptQuestionAnswer {
+  question: string;
+  answer: string;
+}
 
 /**
  * One step of an agent's exit sequence: keys to write, or a pause before the
@@ -11772,7 +11801,8 @@ export interface ElectronAPI {
     setTaskPlanApproval: (projectId: string, workflowId: string, key: string, planApproval: PlanApproval | null) => Promise<void>;
     /** Delete a workflow, and with `deleteNeverStarted` its tasks that never started. */
     delete: (projectId: string, workflowId: string, options?: WorkflowDeleteOptions) => Promise<WorkflowDeleteReport>;
-    start: (projectId: string, workflowId: string) => Promise<WorkflowStartReport>;
+    /** `resetTaskIds`: the started tasks the person confirmed resetting (`WorkflowDetail.startedWaiters`). */
+    start: (projectId: string, workflowId: string, resetTaskIds: string[]) => Promise<WorkflowStartReport>;
     /** Pause every agent of the workflow, held tasks' included. */
     pause: (projectId: string, workflowId: string) => Promise<WorkflowPauseReport>;
     /** Bring back every paused agent and start one for each agent-column task that has none. */

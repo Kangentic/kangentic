@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { agentActivityMark, agentWaitKind, titleRowMark, waitMarkForReason } from '../../src/renderer/components/board/agent-wait';
+import { agentActivityMark, agentWaitKind, isStallFlagged, titleRowMark, waitMarkForReason } from '../../src/renderer/components/board/agent-wait';
 import { formatActivityReasonText } from '../../src/renderer/components/board/activity-reason-text';
 import type { ActivityReason, ActivityState, SessionDisplayState } from '../../src/shared/types';
 
@@ -92,6 +92,32 @@ describe('titleRowMark', () => {
     for (const displayState of notRunning) {
       const result = titleRowMark(displayState, question);
       expect(result.isThinking || result.isIdle, displayState.kind).toBe(false);
+    }
+  });
+});
+
+// A stalled workflow task's card wears the pennant for as long as no agent runs (#1432).
+describe('isStallFlagged', () => {
+  const byKind: Record<SessionDisplayState['kind'], { state: SessionDisplayState; flagged: boolean }> = {
+    none: { state: { kind: 'none' }, flagged: true },
+    preparing: { state: { kind: 'preparing', label: 'Creating worktree...' }, flagged: true },
+    initializing: { state: { kind: 'initializing', label: 'Starting agent...' }, flagged: true },
+    queued: { state: { kind: 'queued' }, flagged: true },
+    suspended: { state: { kind: 'suspended', suspendedBy: 'auto' }, flagged: true },
+    exited: { state: { kind: 'exited', exitCode: 0 }, flagged: true },
+    // A running agent's own reason says whether the board stopped it, so its tab and card agree.
+    running: { state: { kind: 'running', activity: 'idle', usage: null }, flagged: false },
+  };
+
+  it('flags a stalled task unless its agent is running', () => {
+    for (const [kind, { state, flagged }] of Object.entries(byKind)) {
+      expect(isStallFlagged(state, true), kind).toBe(flagged);
+    }
+  });
+
+  it('never flags a task that is not stalled', () => {
+    for (const [kind, { state }] of Object.entries(byKind)) {
+      expect(isStallFlagged(state, false), kind).toBe(false);
     }
   });
 });

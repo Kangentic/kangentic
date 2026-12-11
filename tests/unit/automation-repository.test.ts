@@ -934,7 +934,7 @@ describe('AutomationRunRepository', () => {
     expect(runs.listForTask(taskId)).toEqual([]);
   });
 
-  // The board's "Stalled" mark is read from the run log, so it survives a
+  // A stalled card's pennant is read from the run log, so it survives a
   // restart and an automatic pause, and nothing else keeps it in step: it ends
   // when the run log says the task moved on. Every row writes the current time,
   // and the query compares strictly, so each row here is stamped at a second of

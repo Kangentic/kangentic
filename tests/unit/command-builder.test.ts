@@ -40,6 +40,7 @@ import {
 import { interpolateTemplate } from '../../src/main/agent/shared';
 import { extractDetail } from '../../src/main/agent/shared/directive-builders';
 import { ClaudeAdapter, CommandBuilder } from '../../src/main/agent/adapters/claude';
+import type { SshCliPlace } from '../../src/main/agent/shared/cli-target';
 import { BROWSER_POLICY_PROMPT } from '../../src/main/agent/shared/browser-policy-hook';
 import { DESIGN_AGENT_PROMPT } from '../../src/main/artifacts/design-agent-prompt';
 import { slugify } from '../../src/shared/utils/slugify';
@@ -3060,14 +3061,15 @@ describe('Merged Settings -- TUI Fullscreen Default', () => {
 });
 
 // ---------------------------------------------------------------------------
-// ClaudeAdapter.buildEnv is a thin pass-through to CommandBuilder.rendererEnvironment
-// with the real process environment, so its tests neutralize the three variables
-// the answer depends on (this suite may itself run inside a Claude session, which
-// exports CLAUDECODE and NO_FLICKER) and redirect os.homedir() to a temp home.
+// ClaudeAdapter.buildEnv joins three CommandBuilder answers, each read from the real
+// process environment, so its tests neutralize the variables the answers depend on
+// (this suite may itself run inside a Claude session, which exports CLAUDECODE and
+// NO_FLICKER) and redirect os.homedir() to a temp home.
 // ---------------------------------------------------------------------------
 
 describe('ClaudeAdapter.buildEnv renderer environment', () => {
   const NO_FLICKER = { CLAUDE_CODE_NO_FLICKER: '1' };
+  const NO_ACCOUNT_DIALOG = { CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG: '1' };
   let projectDir: string;
   let homeDir: string;
 
@@ -3080,6 +3082,7 @@ describe('ClaudeAdapter.buildEnv renderer environment', () => {
     vi.stubEnv('CLAUDECODE', undefined);
     vi.stubEnv('CLAUDE_CODE_NO_FLICKER', undefined);
     vi.stubEnv('CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN', undefined);
+    vi.stubEnv('CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG', undefined);
     // A user's own value, which keeps the hyperlink default out of these answers.
     // The default has its own block below.
     vi.stubEnv('FORCE_HYPERLINK', '0');
@@ -3094,13 +3097,13 @@ describe('ClaudeAdapter.buildEnv renderer environment', () => {
 
   it('adds FORCE_HYPERLINK beside the renderer variables when the user set none', () => {
     vi.stubEnv('FORCE_HYPERLINK', undefined);
-    expect(new ClaudeAdapter().buildEnv(spawnOptions())).toEqual({ ...NO_FLICKER, FORCE_HYPERLINK: '1' });
+    expect(new ClaudeAdapter().buildEnv(spawnOptions())).toEqual({ ...NO_FLICKER, ...NO_ACCOUNT_DIALOG, FORCE_HYPERLINK: '1' });
   });
 
   it('still carries FORCE_HYPERLINK for a renderer the user chose, which sets no variable', () => {
     vi.stubEnv('FORCE_HYPERLINK', undefined);
     fs.writeFileSync(path.join(projectDir, '.claude', 'settings.json'), JSON.stringify({ tui: 'default' }));
-    expect(new ClaudeAdapter().buildEnv(spawnOptions())).toEqual({ FORCE_HYPERLINK: '1' });
+    expect(new ClaudeAdapter().buildEnv(spawnOptions())).toEqual({ ...NO_ACCOUNT_DIALOG, FORCE_HYPERLINK: '1' });
   });
 
   it('leaves a user\'s own FORCE_HYPERLINK to be inherited, an opt-out included', () => {
@@ -3133,24 +3136,24 @@ describe('ClaudeAdapter.buildEnv renderer environment', () => {
     };
   }
 
-  it('returns the same NO_FLICKER default as rendererEnvironment when nobody chose a renderer', () => {
+  it('carries rendererEnvironment\'s NO_FLICKER default when nobody chose a renderer', () => {
     const { fromAdapter, fromBuilder } = adapterAndBuilderAnswers();
-    expect(fromAdapter).toEqual(fromBuilder);
-    expect(fromAdapter).toEqual(NO_FLICKER);
+    expect(fromBuilder).toEqual(NO_FLICKER);
+    expect(fromAdapter).toEqual({ ...NO_FLICKER, ...NO_ACCOUNT_DIALOG });
   });
 
   it('passes on the user\'s own exported opt-out from the process environment, as rendererEnvironment does', () => {
     vi.stubEnv('CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN', '1');
     const { fromAdapter, fromBuilder } = adapterAndBuilderAnswers();
-    expect(fromAdapter).toEqual(fromBuilder);
-    expect(fromAdapter).toEqual({ CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN: '1' });
+    expect(fromBuilder).toEqual({ CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN: '1' });
+    expect(fromAdapter).toEqual({ CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN: '1', ...NO_ACCOUNT_DIALOG });
   });
 
-  it('returns null, as rendererEnvironment does, for a project that chose the classic renderer', () => {
+  it('sets no renderer variable, as rendererEnvironment does, for a project that chose the classic renderer', () => {
     fs.writeFileSync(path.join(projectDir, '.claude', 'settings.json'), JSON.stringify({ tui: 'default' }));
     const { fromAdapter, fromBuilder } = adapterAndBuilderAnswers();
     expect(fromBuilder).toBeNull();
-    expect(fromAdapter).toBeNull();
+    expect(fromAdapter).toEqual(NO_ACCOUNT_DIALOG);
   });
 
   it('ignores a parent Claude session\'s NO_FLICKER (CLAUDECODE set) the way rendererEnvironment does', () => {
@@ -3160,7 +3163,34 @@ describe('ClaudeAdapter.buildEnv renderer environment', () => {
     vi.stubEnv('CLAUDE_CODE_NO_FLICKER', '1');
     const { fromAdapter, fromBuilder } = adapterAndBuilderAnswers();
     expect(fromBuilder).toBeNull();
-    expect(fromAdapter).toBeNull();
+    expect(fromAdapter).toEqual(NO_ACCOUNT_DIALOG);
+  });
+
+  // Without it a session moved to another account stops at Claude's account prompt,
+  // whose focus is on "Exit Claude Code", and never takes its turn.
+  it('turns the account prompt off, and passes on the value the user exported instead', () => {
+    const builder = new CommandBuilder();
+    expect(builder.accountDialogEnvironment({}, {})).toEqual(NO_ACCOUNT_DIALOG);
+    expect(builder.accountDialogEnvironment({}, { CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG: '0' })).toEqual({ CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG: '0' });
+
+    vi.stubEnv('CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG', '0');
+    expect(new ClaudeAdapter().buildEnv(spawnOptions())).toMatchObject({ CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG: '0' });
+  });
+
+  it('turns the account prompt off over a value that is empty or a parent Claude session\'s', () => {
+    const builder = new CommandBuilder();
+    expect(builder.accountDialogEnvironment({}, { CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG: '' })).toEqual(NO_ACCOUNT_DIALOG);
+    expect(builder.accountDialogEnvironment({}, { CLAUDECODE: '1', CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG: '0' })).toEqual(NO_ACCOUNT_DIALOG);
+  });
+
+  // Nothing of this computer reaches a host, its exported opt-out included.
+  it('turns the account prompt off on an SSH host whatever this computer exports', () => {
+    vi.stubEnv('CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG', '0');
+    const place: SshCliPlace = {
+      kind: 'ssh', hostId: 'host-a', home: '/home/dev', shellName: 'bash', localHome: homeDir, roots: [],
+    };
+    const cliTarget = { ...place, linuxCliPath: 'claude' };
+    expect(new ClaudeAdapter().buildEnv({ ...spawnOptions(), cliTarget })).toMatchObject(NO_ACCOUNT_DIALOG);
   });
 
   it('firstPromptMayBeTyped answers true only for a launch on the fullscreen renderer', () => {
