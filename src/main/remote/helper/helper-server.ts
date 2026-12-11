@@ -23,7 +23,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import type { Duplex } from 'node:stream';
 import { isFishShell, isNushellShell } from '../../../shared/utils/shell-quote';
-import { FileTail } from './file-tail';
+import { FileTail, type StreamRange } from './file-tail';
 import { runHostCommand } from './host-command';
 import { readListeningPorts } from './listening-ports';
 import { HookWatcher } from './hook-watcher';
@@ -43,7 +43,7 @@ import {
 import type { FromPtyHostPortMessage, ToPtyHostPortMessage } from '../../../shared/pty/pty-port-protocol';
 import type { ExitSequenceStep } from '../../../shared/types';
 import { writeExitSteps } from '../../pty/shutdown/exit-sequence';
-import { ResumeEndpoint, type PeerHello, type ResumeEndpointOptions } from '../protocol/resume-endpoint';
+import { ResumeEndpoint, type GapInfo, type PeerHello, type ResumeEndpointOptions } from '../protocol/resume-endpoint';
 import { FrameTooLargeError } from '../protocol/frame-codec';
 import { HostReplyTooLargeError } from '../protocol/host-reply-too-large-error';
 import { JOINS_PARTS_IDENTITY_KEY, MAX_SPLIT_MESSAGE_BYTES, packedMessageBytes, splitMessage } from '../protocol/message-parts';
@@ -146,6 +146,12 @@ export interface HelperServerOptions {
   maxSplitMessageBytes?: number;
 }
 
+/**
+ * The most unacknowledged bytes beside which another piece of a transcript is sent. With one more piece on top,
+ * about 450 KB can be ahead of an answer, which a 2 Mbit link clears in about 2 seconds.
+ */
+export const TAIL_ROOM_BYTES = 256 * 1024;
+
 /** How long a retiring program waits after its answer before it exits, so the frame leaves the socket first. */
 const RETIRE_EXIT_DELAY_MS = 250;
 
@@ -233,6 +239,10 @@ export class HelperServer {
   private ownerBootId: string | null = null;
   /** The app process that was attached when the last attached link dropped, so its return is told from another process's. */
   private detachedFromBootId: string | null = null;
+  /** The part of the stream the link could not be sent again, from the gap until the attach that follows. */
+  private lostRange: StreamRange | null = null;
+  /** Requests being run, so a link that lost their answers can tell a lost one from one still to come. */
+  private runningRequests = new Set<number>();
   private ownerLabel = 'unknown';
   private ownerEpoch = 0;
   private port: FramedPort | null = null;
@@ -249,6 +259,8 @@ export class HelperServer {
   /** Sends each session's transcript across the link as it grows (`file-tail.ts`). */
   private readonly fileTail = new FileTail({
     emit: (event) => this.endpoint.send({ t: 'event', event: { type: 'fileChunk', ...event } } satisfies HelperToLinkMessage),
+    maySend: () => this.endpoint.connected && this.endpoint.stats.retainedBytes < TAIL_ROOM_BYTES,
+    streamOffset: () => this.endpoint.stats.sendOffset,
   });
 
   constructor(private readonly options: HelperServerOptions) {
@@ -258,7 +270,7 @@ export class HelperServer {
         onMessage: (json, raw) => this.onLinkMessage(json, raw),
         onAttached: () => this.onAttached(),
         onDetached: (reason, info) => this.onDetached(reason, info.wasActive),
-        onGap: (info) => this.log(`gap ${info.direction} ${info.cause} ${info.lostFrom} to ${info.lostTo}`),
+        onGap: (info) => this.onGap(info),
         vetPeer: (peer) => this.vetPeer(peer),
         onError: (error) => this.log(`a handler threw: ${String(error)}`),
       },
@@ -291,7 +303,7 @@ export class HelperServer {
       wirePtyId: this.coreToWire.get(entry.corePtyId) ?? null,
       inAltScreen: altScreen.get(entry.sessionId) ?? false,
     }));
-    return { ownerEpoch: this.ownerEpoch, daemonPid: this.options.processId ?? process.pid, daemonStartedAt: this.startedAt, sessions };
+    return { ownerEpoch: this.ownerEpoch, daemonPid: this.options.processId ?? process.pid, daemonStartedAt: this.startedAt, sessions, running: [...this.runningRequests] };
   }
 
   /** Drop the connection and let go of the core's port. PTYs keep running. */
@@ -318,6 +330,19 @@ export class HelperServer {
     return null;
   }
 
+  /**
+   * The link asked for bytes this side no longer keeps. Only noted here: this runs before what is still kept
+   * has been sent, so anything sent from here would reach the link ahead of it. `onAttached` answers it.
+   */
+  private onGap(info: GapInfo): void {
+    this.log(`gap ${info.direction} ${info.cause} ${info.lostFrom} to ${info.lostTo}`);
+    if (info.direction !== 'outgoing') return;
+    // A peer that is ahead counts in a stream from before this process, so of this one it lacks all that is no longer kept.
+    const lost = info.cause === 'retention' ? { from: info.lostFrom, to: info.lostTo } : { from: 0, to: info.lostFrom };
+    // A connection that died before its attach left its own.
+    this.lostRange = this.lostRange ? { from: Math.min(this.lostRange.from, lost.from), to: Math.max(this.lostRange.to, lost.to) } : lost;
+  }
+
   private onAttached(): void {
     this.ownerEpoch += 1;
     this.port = new FramedPort((message) => this.sendPort(message));
@@ -325,7 +350,13 @@ export class HelperServer {
     this.hookWatcher.setHeld(false);
     // The same app process back after a drop goes on from where its transcripts stopped. Another one
     // (a quit, then a launch) never saw those bytes, and starts them over when it asks for its files.
-    if (this.ownerBootId !== null && this.ownerBootId === this.detachedFromBootId) this.fileTail.resumeDetached();
+    // What the drop lost is sent again: each transcript from its start, and the hook records the app never stored.
+    const lostRange = this.lostRange;
+    this.lostRange = null;
+    if (this.ownerBootId !== null && this.ownerBootId === this.detachedFromBootId) {
+      this.fileTail.resumeDetached(lostRange);
+      if (lostRange !== null) this.hookWatcher.resendUnclaimed();
+    }
     this.log(`link attached, owner epoch ${this.ownerEpoch}`);
   }
 
@@ -352,6 +383,8 @@ export class HelperServer {
       // neither does anything kept for the process that is gone: it must not be replayed to this one.
       this.wireToCore.clear();
       this.coreToWire.clear();
+      // A new set, so a request of the old app that ends later cannot take the same id out of this one.
+      this.runningRequests = new Set();
       this.endpoint.discardRetained();
       // The hook files it was handed and never stored are still on disk, and nothing else will send them.
       this.hookWatcher.resendUnclaimed();
@@ -462,8 +495,14 @@ export class HelperServer {
   }
 
   private async answerRequest(id: number, method: string, params: unknown, raw: Buffer): Promise<void> {
+    const running = this.runningRequests;
+    running.add(id);
+    // A new app counts its ids from 1 again (`adoptOwner`), so an answer for the one that is gone would end
+    // whichever request of the new one has the same id.
+    const isForThisApp = (): boolean => running === this.runningRequests;
     try {
       const result = await this.runRequest(method, params, raw);
+      if (!isForThisApp()) return;
       if (typeof result === 'string' && this.linkJoinsParts) {
         // A string (a scrollback ring) rides as UTF-8: escaped in JSON, each ESC would cost six bytes.
         this.sendToLink({ t: 'reply', id, ok: true, rawResult: true } satisfies HelperToLinkMessage, Buffer.from(result, 'utf8'), method);
@@ -473,7 +512,9 @@ export class HelperServer {
     } catch (error) {
       // report-ok: runs on the host, which cannot report; the reply carries the failure to main: a failed
       // run, or an answer too large to send, which `sendToLink` throws as HostReplyTooLargeError.
-      this.endpoint.send({ t: 'reply', id, ok: false, error: toPtyHostError(error) } satisfies HelperToLinkMessage);
+      if (isForThisApp()) this.endpoint.send({ t: 'reply', id, ok: false, error: toPtyHostError(error) } satisfies HelperToLinkMessage);
+    } finally {
+      running.delete(id);
     }
   }
 
@@ -496,7 +537,7 @@ export class HelperServer {
         params.files.map((file) => ({ key: file.key, path: this.homePath(file.path) })),
         (params.searches ?? []).map((search) => ({ ...search, directory: this.homePath(search.directory) })),
       );
-      return { watching: true, sizes: await this.fileTail.sizes(params.sessionId), searching: true };
+      return { watching: true, sizes: await this.fileTail.sizes(params.sessionId), searching: true, restarts: true };
     },
     unwatchFiles: (params) => this.fileTail.unwatch(params.sessionId).then(() => ({ watching: false as const })),
     readFile: (params) => this.readFile(params),

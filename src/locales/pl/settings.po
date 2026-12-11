@@ -1704,6 +1704,11 @@ msgstr "W przypadku folderu zadania, którego nie udało się usunąć, informac
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "For an agent that failed to start on an SSH host, whether a dropped connection lost the host's answer and whether the host had the request (never which host)"
+msgstr "W przypadku agenta, którego nie udało się uruchomić na hoście SSH, informacja, czy zerwane połączenie spowodowało utratę odpowiedzi hosta i czy host otrzymał żądanie (nigdy który host)"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For an agent that failed to start, where its hooks found Node.js and a fixed code for a program the shell could not find (never its name)"
 msgstr "W przypadku agenta, którego nie udało się uruchomić, miejsce, w którym jego hooki znalazły Node.js, oraz stały kod programu, którego powłoka nie mogła znaleźć (nigdy jego nazwa)"
 

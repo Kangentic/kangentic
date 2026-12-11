@@ -1378,6 +1378,10 @@ msgid "For a task folder that could not be removed, whether the app had just sto
 msgstr "For a task folder that could not be removed, whether the app had just stopped a process there and whether what held it was the app's own (never which program)"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "For an agent that failed to start on an SSH host, whether a dropped connection lost the host's answer and whether the host had the request (never which host)"
+msgstr "For an agent that failed to start on an SSH host, whether a dropped connection lost the host's answer and whether the host had the request (never which host)"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
 msgid "For an agent that failed to start, where its hooks found Node.js and a fixed code for a program the shell could not find (never its name)"
 msgstr "For an agent that failed to start, where its hooks found Node.js and a fixed code for a program the shell could not find (never its name)"
 

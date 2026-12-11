@@ -1704,6 +1704,11 @@ msgstr "El nem távolítható feladatmappánál az, hogy az alkalmazás közvetl
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "For an agent that failed to start on an SSH host, whether a dropped connection lost the host's answer and whether the host had the request (never which host)"
+msgstr "SSH-gazdagépen nem induló ágensnél az, hogy egy megszakadt kapcsolat miatt elveszett-e a gazdagép válasza, és hogy a gazdagép megkapta-e a kérést (soha nem az, hogy melyik gazdagép)"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For an agent that failed to start, where its hooks found Node.js and a fixed code for a program the shell could not find (never its name)"
 msgstr "Nem induló ügynöknél az, hogy a hookjai hol találták meg a Node.js-t, és egy rögzített kód a parancsértelmező által nem talált programról (soha nem a neve)"
 

@@ -1704,6 +1704,11 @@ msgstr "Per una cartella di un task che non è stato possibile rimuovere, se l'a
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "For an agent that failed to start on an SSH host, whether a dropped connection lost the host's answer and whether the host had the request (never which host)"
+msgstr "Per un agente che non è riuscito ad avviarsi su un host SSH, se una connessione interrotta ha fatto perdere la risposta dell'host e se l'host aveva ricevuto la richiesta (mai quale host)"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For an agent that failed to start, where its hooks found Node.js and a fixed code for a program the shell could not find (never its name)"
 msgstr "Per un agente che non è riuscito ad avviarsi, dove i suoi hook hanno trovato Node.js e un codice fisso per un programma che la shell non ha trovato (mai il suo nome)"
 

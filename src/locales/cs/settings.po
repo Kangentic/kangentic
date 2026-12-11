@@ -1704,6 +1704,11 @@ msgstr "U složky úkolu, kterou nešlo odebrat, zda v ní aplikace právě ukon
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "For an agent that failed to start on an SSH host, whether a dropped connection lost the host's answer and whether the host had the request (never which host)"
+msgstr "U agenta, jehož spuštění na hostiteli SSH selhalo, zda přerušené spojení ztratilo odpověď hostitele a zda hostitel požadavek obdržel (nikdy který hostitel)"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For an agent that failed to start, where its hooks found Node.js and a fixed code for a program the shell could not find (never its name)"
 msgstr "U agenta, jehož spuštění selhalo, kde jeho hooky našly Node.js, a pevný kód programu, který shell nenašel (nikdy jeho název)"
 

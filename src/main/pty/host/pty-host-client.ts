@@ -44,6 +44,7 @@ import { SPAWN_REQUEST_TIMEOUT_MS } from './root-pid-gate';
 import { sessionManagerReporter } from '../session-manager-report';
 import { ptyHostTimeoutFactsOf, type PtyHostLateAnswer } from './pty-host-request-errors';
 import { LINK_REQUEST_TIMEOUT_MS } from '../../remote/link/link-request-timeout';
+import { noteHostRequestWait } from '../../remote/link/host-request-unanswered-error';
 
 /**
  * How long a spawn main gave up on waits for the host's late answer before its
@@ -93,6 +94,12 @@ export interface PtyHostLifecycleListener {
 
 /** How long past the link's own wait a `remote` request stays open, so the link's answer arrives first. */
 const REMOTE_ANSWER_GRACE_MS = 2_000;
+
+/**
+ * The wait of anything a host answers. It outlasts the link's own, so the link's answer, which says whether the
+ * link was down, comes first. A spawn that waited 15 s here failed first, naming nothing (Sentry DESKTOP-69).
+ */
+const REMOTE_REQUEST_TIMEOUT_MS = LINK_REQUEST_TIMEOUT_MS + REMOTE_ANSWER_GRACE_MS;
 
 /** How one request is waited for. */
 export interface PtyHostRequestOptions<Result> {
@@ -561,6 +568,9 @@ export class PtyHostClient {
         op: 'adopt',
         hostId,
         sessions: made.map((handle) => ({ sessionId: handle.sessionId, ptyId: handle.ptyId })),
+      }, {
+        // The link asks the host for its snapshot, then rebinds every session at once: two of its waits.
+        timeoutMs: 2 * LINK_REQUEST_TIMEOUT_MS + REMOTE_ANSWER_GRACE_MS,
       }) as Array<{ sessionId: string; rejoined: boolean }>;
       for (const handle of made) {
         if (outcomes.find((outcome) => outcome.sessionId === handle.sessionId)?.rejoined) result.set(handle.sessionId, handle);
@@ -599,7 +609,7 @@ export class PtyHostClient {
       // The budget the host sizes a retry of a never-connected ConPTY against,
       // counted from this send.
       result = await this.transport.request('spawn', { ...params, ptyId, sentAtMs }, {
-        timeoutMs: SPAWN_REQUEST_TIMEOUT_MS,
+        timeoutMs: params.hostId === undefined ? SPAWN_REQUEST_TIMEOUT_MS : REMOTE_REQUEST_TIMEOUT_MS,
         // The PTY it started is killed below; the answer only says the host did answer, and when.
         onLateResult: () => settleLateAnswer?.({ outcome: 'late', answeredAfterMs: Date.now() - sentAtMs }),
         onLateLost: () => settleLateAnswer?.({ outcome: 'host_exited', answeredAfterMs: null }),
@@ -615,6 +625,7 @@ export class PtyHostClient {
       // session this is a spawn that failed, and it is reported as one: a
       // throw here skipped the failure path and left a promoted queue row
       // `queued` for good. A timeout's report waits for the late answer.
+      noteHostRequestWait(error, { method: 'spawn', waitedMs: Date.now() - sentAtMs });
       const facts = ptyHostTimeoutFactsOf(error);
       if (facts) {
         facts.lateAnswer = lateAnswer;
@@ -647,23 +658,35 @@ export class PtyHostClient {
     };
   }
 
+  /** The wait of a request about a session on an SSH host, or undefined for the transport's own. */
+  private remoteWait(isItsHandle: (handle: RemotePty) => boolean): { timeoutMs: number } | undefined {
+    for (const handle of this.handles.values()) {
+      if (handle.hostId !== null && isItsHandle(handle)) return { timeoutMs: REMOTE_REQUEST_TIMEOUT_MS };
+    }
+    return undefined;
+  }
+
+  private sessionWait(sessionId: string): { timeoutMs: number } | undefined {
+    return this.remoteWait((handle) => handle.sessionId === sessionId);
+  }
+
   getScrollback(sessionId: string, settle: boolean): Promise<string> {
-    return this.transport.request('getScrollback', { sessionId, settle });
+    return this.transport.request('getScrollback', { sessionId, settle }, this.sessionWait(sessionId));
   }
 
   /** A renderer's replay, answered on its port (`getScrollbackForRenderer` in the core). */
   getScrollbackForRenderer(sessionId: string, settle: boolean, rendererId: number, requestId: number): Promise<ScrollbackInvokeResult> {
-    return this.transport.request('getScrollbackForRenderer', { sessionId, settle, rendererId, requestId });
+    return this.transport.request('getScrollbackForRenderer', { sessionId, settle, rendererId, requestId }, this.sessionWait(sessionId));
   }
 
   /** Resolve once the PTY's write queue has written everything queued so far. */
   drainWrites(ptyId: number): Promise<true> {
-    return this.transport.request('drainWrites', { ptyId });
+    return this.transport.request('drainWrites', { ptyId }, this.remoteWait((handle) => handle.ptyId === ptyId));
   }
 
   /** The host ledger's draft for the session, now (`getPromptDraft` in the core). */
   getPromptDraft(sessionId: string): Promise<string | null> {
-    return this.transport.request('getPromptDraft', { sessionId });
+    return this.transport.request('getPromptDraft', { sessionId }, this.sessionWait(sessionId));
   }
 
   attachRendererPort(rendererId: number, port: RendererPort): void {
@@ -671,31 +694,31 @@ export class PtyHostClient {
   }
 
   getSerializedFrame(sessionId: string, settle: boolean): Promise<string> {
-    return this.transport.request('getSerializedFrame', { sessionId, settle });
+    return this.transport.request('getSerializedFrame', { sessionId, settle }, this.sessionWait(sessionId));
   }
 
   getSeedFrame(sessionId: string, settle: boolean, scrollbackLines?: number): Promise<SeedFrameResult> {
-    return this.transport.request('getSeedFrame', { sessionId, settle, scrollbackLines });
+    return this.transport.request('getSeedFrame', { sessionId, settle, scrollbackLines }, this.sessionWait(sessionId));
   }
 
   /** `tailChars` asks for only the ring's end; a host program from before it sends the whole ring. */
   getRawScrollback(sessionId: string, options: { timeoutMs?: number; tailChars?: number } = {}): Promise<string> {
     const params = options.tailChars === undefined ? { sessionId } : { sessionId, tailChars: options.tailChars };
-    return this.transport.request('getRawScrollback', params, options.timeoutMs === undefined ? undefined : { timeoutMs: options.timeoutMs });
+    return this.transport.request('getRawScrollback', params, options.timeoutMs === undefined ? this.sessionWait(sessionId) : { timeoutMs: options.timeoutMs });
   }
 
   /** The bytes this session's PTY produced, without the ring a respawn carried over. */
   getOwnRawOutput(sessionId: string): Promise<string> {
-    return this.transport.request('getRawScrollback', { sessionId, ownOutputOnly: true });
+    return this.transport.request('getRawScrollback', { sessionId, ownOutputOnly: true }, this.sessionWait(sessionId));
   }
 
   getOutputPeek(sessionId: string): Promise<string[]> {
-    return this.transport.request('getOutputPeek', { sessionId });
+    return this.transport.request('getOutputPeek', { sessionId }, this.sessionWait(sessionId));
   }
 
   /** The find bar's history view (`HistoryViews.open` in the host). */
   openHistoryView(sessionId: string): Promise<HistoryViewOpenResult> {
-    return this.transport.request('openHistoryView', { sessionId });
+    return this.transport.request('openHistoryView', { sessionId }, this.sessionWait(sessionId));
   }
 
   /**

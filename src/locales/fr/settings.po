@@ -1704,6 +1704,11 @@ msgstr "Pour un dossier de tâche qui n'a pas pu être supprimé, si l'app venai
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "For an agent that failed to start on an SSH host, whether a dropped connection lost the host's answer and whether the host had the request (never which host)"
+msgstr "Pour un agent qui n'a pas démarré sur un hôte SSH, si une connexion interrompue a fait perdre la réponse de l'hôte et si l'hôte avait reçu la requête (jamais l'hôte concerné)"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For an agent that failed to start, where its hooks found Node.js and a fixed code for a program the shell could not find (never its name)"
 msgstr "Pour un agent qui n'a pas démarré, où ses hooks ont trouvé Node.js et un code fixe pour un programme que le shell n'a pas pu trouver (jamais son nom)"
 

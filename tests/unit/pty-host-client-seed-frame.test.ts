@@ -34,7 +34,7 @@ describe('PtyHostClient.getSeedFrame', () => {
     const result = await client.getSeedFrame('sess-1', true, 0);
 
     expect(request).toHaveBeenCalledTimes(1);
-    expect(request).toHaveBeenCalledWith('getSeedFrame', { sessionId: 'sess-1', settle: true, scrollbackLines: 0 });
+    expect(request).toHaveBeenCalledWith('getSeedFrame', { sessionId: 'sess-1', settle: true, scrollbackLines: 0 }, undefined);
     expect(result).toEqual(seedResult);
   });
 
@@ -43,7 +43,7 @@ describe('PtyHostClient.getSeedFrame', () => {
 
     await client.getSeedFrame('sess-1', false, 320);
 
-    expect(request).toHaveBeenCalledWith('getSeedFrame', { sessionId: 'sess-1', settle: false, scrollbackLines: 320 });
+    expect(request).toHaveBeenCalledWith('getSeedFrame', { sessionId: 'sess-1', settle: false, scrollbackLines: 320 }, undefined);
   });
 
   it('leaves the depth undefined when none is given, so the host uses its default depth', async () => {
@@ -71,7 +71,7 @@ describe('PtyHostClient.getOwnRawOutput', () => {
 
     const output = await new PtyHostClient(transport).getOwnRawOutput('sess-1');
 
-    expect(request).toHaveBeenCalledWith('getRawScrollback', { sessionId: 'sess-1', ownOutputOnly: true });
+    expect(request).toHaveBeenCalledWith('getRawScrollback', { sessionId: 'sess-1', ownOutputOnly: true }, undefined);
     expect(output).toBe('zsh: no such file or directory: /opt/claude\r\n');
   });
 });

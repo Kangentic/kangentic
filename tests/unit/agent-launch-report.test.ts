@@ -4955,6 +4955,29 @@ describe('reportPreflightFailure', () => {
       });
     });
 
+    // Sentry DESKTOP-7F read `link_state=connected` and no more, so nothing said its answer had been sent and lost.
+    it.each([
+      ['a wait that ran out', 'no_answer', 'HOST_NO_ANSWER', { hostGap: 'no', hostTookRequest: 'yes' }, { host_gap: 'no', host_took_request: 'yes' }],
+      ['an answer a drop lost', 'reply_lost', 'HOST_REPLY_LOST', { hostGap: 'yes', hostTookRequest: 'yes' }, { host_gap: 'yes', host_took_request: 'yes' }],
+    ] as const)('files %s with whether a drop lost part of the stream and whether the host had the request', (_label, reason, errno, facts, sentTags) => {
+      const unanswered = overTheWire(new HostRequestUnansweredError('the host did not answer readFile', reason, facts));
+      noteHostRequestWait(unanswered, { method: 'readFile', waitedMs: 30_000, linkState: 'connected' });
+      reportPreflightFailure({ ...base, cause: 'worktree_other', error: unanswered });
+
+      expect(reportHandledError).toHaveBeenCalledTimes(1);
+      expect(reportHandledError.mock.calls[0][1]).toMatchObject({ errno, host_method: 'readFile', link_state: 'connected', ...sentTags });
+    });
+
+    it('sends neither fact unless it crosses as the fixed word it is', () => {
+      const unanswered = overTheWire(Object.assign(new HostRequestUnansweredError('no answer', 'no_answer'), { hostGap: '/home/dev/acme', hostTookRequest: true }));
+      noteHostRequestWait(unanswered, { method: 'readFile', waitedMs: 30_000 });
+      reportPreflightFailure({ ...base, cause: 'worktree_other', error: unanswered });
+
+      const tags = reportHandledError.mock.calls[0][1];
+      expect(tags).not.toHaveProperty('host_gap');
+      expect(tags).not.toHaveProperty('host_took_request');
+    });
+
     it('sends no link_state tag when the wait was stamped without one', () => {
       const unanswered = overTheWire(new HostRequestUnansweredError('the host did not answer pathPresence within 30 s', 'no_answer'));
       noteHostRequestWait(unanswered, { method: 'pathPresence', waitedMs: 30_000 });

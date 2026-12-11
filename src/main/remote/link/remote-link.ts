@@ -11,6 +11,9 @@
  *   longer holds is reported lost, and a session the helper holds under no id of this link's is
  *   rebound. Events replace what a gap in the stream lost, so nothing depends on every frame
  *   surviving.
+ * - A drop can lose answers: more of the stream went unacknowledged than the host kept. The snapshot that
+ *   follows shows which, and each request that lost one is asked again or fails at once (`repairRequests`),
+ *   rather than wait out its 30 s on a link that is back up.
  * - Terminal output arrives as port messages for one stand-in renderer. The link hands each to
  *   every real renderer port whose visible set holds the session, and routes a scrollback answer
  *   to the renderer that asked.
@@ -32,7 +35,7 @@ import type { PtyHostRequestOptions, PtyHostTransport } from '../../pty/host/pty
 import { HostHandledErrors } from '../../pty/host/host-handled-error';
 import type { FromPtyHostPortMessage, ToPtyHostPortMessage } from '../../../shared/pty/pty-port-protocol';
 import { FRAME_OVERFLOW_MESSAGE, MAX_FRAME_JSON_BYTES, MAX_FRAME_RAW_BYTES } from '../protocol/frame-codec';
-import { ResumeEndpoint, type GapInfo, type ResumeEndpointOptions } from '../protocol/resume-endpoint';
+import { ResumeEndpoint, type GapInfo, type PeerHello, type ResumeEndpointOptions } from '../protocol/resume-endpoint';
 import { HostReplyTooLargeError } from '../protocol/host-reply-too-large-error';
 import { JOINS_PARTS_IDENTITY_KEY, MessagePartJoiner } from '../protocol/message-parts';
 import { HOST_REQUEST_UNANSWERED_ERROR_NAME, HostRequestUnansweredError } from './host-request-unanswered-error';
@@ -51,6 +54,7 @@ import {
   type RemoteRequestResult,
 } from '../protocol/messages';
 import { LINK_REQUEST_TIMEOUT_MS } from './link-request-timeout';
+import { isRepeatSafeRequest } from './repeat-safe-request';
 
 /** The one renderer id the helper's core knows. Real renderers are mapped onto it here. */
 const HELPER_RENDERER_ID = 1;
@@ -88,7 +92,15 @@ export interface RemoteLinkOptions {
 }
 
 interface PendingRequest {
-  method: string;
+  method: RemoteMethod;
+  params: unknown;
+  raw: Buffer | undefined;
+  /** Where the request's frame ends in this side's stream: the host has it once it acknowledged that far. */
+  endOffset: number;
+  /** The host had the request when a later connection began, so nothing replays it. */
+  takenBeforeAttach: boolean;
+  /** A drop lost part of the host's stream while this request waited. */
+  sawGap: boolean;
   resolve(result: unknown): void;
   reject(error: Error): void;
   timer: ReturnType<typeof setTimeout>;
@@ -140,6 +152,15 @@ export class RemoteLink implements PtyHostTransport {
   private handlers: RemoteLinkHandlers = {};
   private nextRequestId = 1;
   private nextScrollbackId = 1;
+  /** Counts the connections that attached. */
+  private attachCount = 0;
+  /** When the program on the host started, as its last hello said. Another value is another process. */
+  private helperStartedAt: string | null = null;
+  /**
+   * The attach after which answers were found lost, until a snapshot asked for since then shows which, and
+   * whether the program on the host restarted, which lost every answer it owed. Null when none were.
+   */
+  private repairOwed: { attach: number; helperRestarted: boolean } | null = null;
   /** The helper's owner epoch as the last snapshot reported it. */
   private ownerEpoch = 0;
   private currentState: RemoteLinkState = 'connecting';
@@ -165,12 +186,16 @@ export class RemoteLink implements PtyHostTransport {
     this.endpoint = new ResumeEndpoint(
       {
         onMessage: (json, raw) => this.onHelperMessage(json, raw),
-        onAttached: () => this.onAttached(),
+        onAttached: ({ peer }) => this.onAttached(peer),
         onDetached: (reason) => this.onDetached(reason),
         onGap: (info) => {
           // A resume goes on where this side stopped, so a message in parts survives a drop. A gap does
           // not: bytes the helper could no longer replay are gone, and with them part of any message.
-          if (info.direction === 'incoming') this.partJoiner.abandon();
+          if (info.direction === 'incoming') {
+            this.partJoiner.abandon();
+            // The first attach always begins with one: the host's stream is longer than a new app has heard.
+            if (this.attachCount > 1) this.oweRepair(false);
+          }
           this.handlers.onGap?.(info);
         },
         onError: (error) => {
@@ -253,26 +278,22 @@ export class RemoteLink implements PtyHostTransport {
     const snapshot = await this.requestHelper('snapshot', {});
     this.ownerEpoch = snapshot.ownerEpoch;
     const held = new Map(snapshot.sessions.map((record) => [record.sessionId, record]));
-    const outcomes: Array<{ sessionId: string; rejoined: boolean }> = [];
-    for (const route of routes) {
+    // All at once, so however many there are this takes two waits at most, which main's own wait allows for.
+    return Promise.all(routes.map(async (route) => {
       const record = held.get(route.sessionId);
-      if (!record || !record.alive) {
-        outcomes.push({ sessionId: route.sessionId, rejoined: false });
-        continue;
-      }
+      if (!record || !record.alive) return { sessionId: route.sessionId, rejoined: false };
       try {
         const answer = await this.requestHelper('rebind', { sessionId: route.sessionId, ptyId: route.ptyId });
         if (answer.ok) this.sessions.set(route.sessionId, { ptyId: route.ptyId, alive: true });
-        outcomes.push({ sessionId: route.sessionId, rejoined: answer.ok });
+        return { sessionId: route.sessionId, rejoined: answer.ok };
       } catch (error) {
         // The agent runs on and the app does not take it back: its task shows no terminal and the
         // record waits for a later attempt. A drop or a slow host is a state, and is not relayed.
         if (!isLinkDrop(error)) this.handledErrors.report('remote_rebind', error);
         this.log(`rejoin of ${route.sessionId.slice(0, 8)} failed: ${error instanceof Error ? error.message : String(error)}`);
-        outcomes.push({ sessionId: route.sessionId, rejoined: false });
+        return { sessionId: route.sessionId, rejoined: false };
       }
-    }
-    return outcomes;
+    }));
   }
 
   private endRetryWait(): void {
@@ -424,8 +445,15 @@ export class RemoteLink implements PtyHostTransport {
     }
   }
 
-  private onAttached(): void {
+  private onAttached(peer: PeerHello): void {
     this.cycleAttached = true;
+    this.attachCount += 1;
+    for (const request of this.pending.values()) {
+      if (this.hostTook(request)) request.takenBeforeAttach = true;
+    }
+    const startedAt = String(peer.identity.startedAt ?? '');
+    if (this.helperStartedAt !== null && startedAt !== this.helperStartedAt) this.oweRepair(true);
+    this.helperStartedAt = startedAt;
     this.everConnected = true;
     this.setState('connected', null);
     // What the helper's core only knows from this link: what is on screen and what a phone streams.
@@ -448,7 +476,43 @@ export class RemoteLink implements PtyHostTransport {
     waiter?.();
   }
 
+  /** Whether the host has said it received this request. */
+  private hostTook(request: PendingRequest): boolean {
+    return request.endOffset <= this.endpoint.stats.acknowledgedOffset;
+  }
+
+  private oweRepair(helperRestarted: boolean): void {
+    this.repairOwed = { attach: this.attachCount, helperRestarted: helperRestarted || this.repairOwed?.helperRestarted === true };
+    for (const request of this.pending.values()) request.sawGap = true;
+  }
+
+  /**
+   * Settle the requests whose answers were lost. Everything the host still had to send came ahead of
+   * `snapshot`, so a request it took on an earlier connection and has not answered is one it is still
+   * running, or one whose answer is gone. One that is safe to run twice is asked again, under its own id,
+   * so whichever answer comes first is the answer. Any other fails now, unless the host says it is running
+   * it. A program that cannot say (`running` is absent) leaves it to its wait, as it always did.
+   */
+  private repairRequests(snapshot: HelperSnapshot, helperRestarted: boolean): void {
+    for (const [id, request] of this.pending) {
+      if (!request.takenBeforeAttach) continue;
+      if (isRepeatSafeRequest(request.method, request.params)) {
+        this.sendRequest(id, request);
+        continue;
+      }
+      if (!helperRestarted && (snapshot.running === undefined || snapshot.running.includes(id))) continue;
+      this.pending.delete(id);
+      clearTimeout(request.timer);
+      request.reject(new HostRequestUnansweredError(
+        `the host's answer to ${request.method} was lost when the link dropped`,
+        'reply_lost',
+        { hostGap: 'yes', hostTookRequest: 'yes' },
+      ));
+    }
+  }
+
   private async reconcile(): Promise<void> {
+    const attach = this.attachCount;
     let snapshot: HelperSnapshot;
     try {
       snapshot = await this.requestHelper('snapshot', {});
@@ -461,6 +525,12 @@ export class RemoteLink implements PtyHostTransport {
       return;
     }
     this.ownerEpoch = snapshot.ownerEpoch;
+    // A snapshot asked for before the loss cannot say what the host has been running since.
+    if (this.repairOwed && attach >= this.repairOwed.attach) {
+      const { helperRestarted } = this.repairOwed;
+      this.repairOwed = null;
+      this.repairRequests(snapshot, helperRestarted);
+    }
     this.handlers.onSnapshot?.(snapshot);
     const held = new Map(snapshot.sessions.map((record) => [record.sessionId, record]));
     const lost: string[] = [];
@@ -518,18 +588,31 @@ export class RemoteLink implements PtyHostTransport {
             ? `the link to the host was down while ${method} waited ${waitedSeconds} s for an answer`
             : `the host did not answer ${method} within ${waitedSeconds} s`,
           reason,
+          request ? { hostGap: request.sawGap ? 'yes' : 'no', hostTookRequest: this.hostTook(request) ? 'yes' : 'no' } : undefined,
         ));
       }, timeoutMs);
-      this.pending.set(id, {
+      const request: PendingRequest = {
         method,
+        params,
+        raw,
+        endOffset: 0,
+        takenBeforeAttach: false,
+        sawGap: false,
         resolve,
         reject,
         timer,
         downSinceMs: this.currentState === 'connected' ? null : Date.now(),
         downMs: 0,
-      });
-      this.endpoint.send({ t: 'request', id, method, params } satisfies LinkToHelperMessage, raw);
+      };
+      this.pending.set(id, request);
+      this.sendRequest(id, request);
     });
+  }
+
+  private sendRequest(id: number, request: PendingRequest): void {
+    request.takenBeforeAttach = false;
+    this.endpoint.send({ t: 'request', id, method: request.method, params: request.params } satisfies LinkToHelperMessage, request.raw);
+    request.endOffset = this.endpoint.stats.sendOffset;
   }
 
   private failPending(error: Error): void {
