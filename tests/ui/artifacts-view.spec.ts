@@ -683,6 +683,21 @@ test.describe('Artifacts view', () => {
       await expect(notes).toHaveCount(0);
     });
 
+    await test.step('one kept for an agent that is not running says so', async () => {
+      await page.evaluate(() => {
+        const target = window as unknown as { __realSend: typeof window.electronAPI.localArtifacts.send };
+        target.__realSend = window.electronAPI.localArtifacts.send;
+        window.electronAPI.localArtifacts.send = async () => ({ outcome: 'held', sessionId: null });
+      });
+      await field.fill('For later');
+      await field.press('Enter');
+      await expect(page.getByText('Held for the next agent').last()).toBeVisible();
+      await expect(notes).toHaveCount(0);
+      await page.evaluate(() => {
+        window.electronAPI.localArtifacts.send = (window as unknown as { __realSend: typeof window.electronAPI.localArtifacts.send }).__realSend;
+      });
+    });
+
     await test.step('a menu over the view keeps Ctrl+Enter', async () => {
       await field.fill('Not yet');
       await page.getByTestId('artifact-version-chip').click();
