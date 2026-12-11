@@ -156,7 +156,7 @@ function useRunsOn(session: Session | null, agentName: string | null): string[] 
 export function ArtifactAgentDrawer({ projectId, taskId, designAgent, taskAgent, detached }: ArtifactAgentDrawerProps) {
   const { t } = useLingui();
   const session = useSessionStore((state) => selectArtifactAgentSession(state.sessions, projectId, taskId, designAgent));
-  const agentName = session?.designAgentFor ? designAgent : taskAgent;
+  const agentName = session?.designAgentFor ? session.designAgentName ?? designAgent : taskAgent;
   const activity = useSessionStore((state) => (session ? state.sessionActivity[session.id] : undefined));
   const activityReason = useSessionStore((state) => (session ? state.sessionActivityReason[session.id] : undefined));
   // A Design agent whose setting was cleared keeps its bar, but the next message is the task agent's.

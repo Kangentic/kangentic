@@ -5182,6 +5182,22 @@ export class SessionManager extends EventEmitter {
   }
 
   /**
+   * Whether this session's agent has exited and only its shell is left, read
+   * from the process table now. The agent-absence sweep notices the same, up
+   * to two minutes later. This is for a caller about to paste, whose text that
+   * shell would run as commands. False where the tree cannot say: under WSL, on
+   * an SSH host, and for a launch that has not shown its agent yet.
+   */
+  async hasAgentLeft(sessionId: string): Promise<boolean> {
+    const session = this.registry.get(sessionId);
+    const shellPid = session?.pty?.pid;
+    if (!session?.agentParser || session.status !== 'running' || !shellPid) return false;
+    if (!this.canTreeJudgeAgent(session)) return false;
+    if (!hasAgentRunEvidence(session) && !this.isAgentAbsenceCandidate(sessionId)) return false;
+    return agentProcessPresenceOf(await this.listProcesses(), shellPid) === 'absent';
+  }
+
+  /**
    * Is this session judged on its launch output alone, where the tree cannot
    * judge it? Only a session on an SSH host whose adapter reports its start
    * (`reportsAgentStart`). For any other adapter a classified line can be the

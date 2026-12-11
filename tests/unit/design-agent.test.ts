@@ -108,6 +108,7 @@ const markIdleAuthoritative = vi.fn();
 const isTaskOpen = vi.fn();
 const getPendingDraft = vi.fn();
 const getOpenWork = vi.fn();
+const hasAgentLeft = vi.fn();
 /** The agent queue: slots left, and sessions waiting for one. */
 let freeSlots: number;
 let waitingForSlot: number;
@@ -141,6 +142,7 @@ function makeContext(): Context {
     remove,
     awaitAgentReady,
     awaitInputReady,
+    hasAgentLeft,
     setStartStalled,
     getRawScrollback,
     markIdleAuthoritative,
@@ -220,7 +222,7 @@ beforeEach(() => {
   conversationWrites = 0;
   listeners = new Map();
 
-  for (const mock of [kill, awaitExit, remove, awaitAgentReady, awaitInputReady, setStartStalled, listSessions, buildCommand, getRawScrollback, markIdleAuthoritative, locateSessionHistoryFile, isTaskOpen, getPendingDraft, getOpenWork]) mock.mockReset();
+  for (const mock of [kill, awaitExit, remove, awaitAgentReady, awaitInputReady, setStartStalled, listSessions, buildCommand, getRawScrollback, markIdleAuthoritative, locateSessionHistoryFile, isTaskOpen, getPendingDraft, getOpenWork, hasAgentLeft]) mock.mockReset();
   for (const mock of Object.values(mocks)) mock.mockReset();
 
   listSessions.mockImplementation(() => [...sessions.values()]);
@@ -229,6 +231,7 @@ beforeEach(() => {
   remove.mockImplementation((sessionId: string) => { sessions.delete(sessionId); });
   awaitAgentReady.mockResolvedValue(true);
   awaitInputReady.mockResolvedValue(true);
+  hasAgentLeft.mockResolvedValue(false);
   setStartStalled.mockImplementation((sessionId: string, stalled: boolean) => {
     const session = sessions.get(sessionId);
     if (session) session.startStalled = stalled;
@@ -366,6 +369,27 @@ describe('designAgentSessionFor', () => {
 
     expect(second).toBe(first);
     expect(spawnInputs).toHaveLength(1);
+  });
+
+  it('starts again, once, on its conversation when its agent exited and left its shell open', async () => {
+    addTask('task-agent-left');
+    const { designAgentSessionFor } = await freshModule();
+    const context = makeContext();
+    const first = await designAgentSessionFor(context, PROJECT_ID, 'task-agent-left');
+    sessions.get(first ?? '')!.hasUserInput = true;
+    keepConversation('task-agent-left');
+    hasAgentLeft.mockImplementation(async (sessionId: string) => sessionId === first);
+
+    const [second, third] = await Promise.all([
+      designAgentSessionFor(context, PROJECT_ID, 'task-agent-left'),
+      designAgentSessionFor(context, PROJECT_ID, 'task-agent-left'),
+    ]);
+
+    expect(second).not.toBe(first);
+    expect(third).toBe(second);
+    expect(kill).toHaveBeenCalledWith(first);
+    expect(spawnInputs).toHaveLength(2);
+    expect(spawnInputs[1]).toMatchObject({ resuming: true, agentSessionId: 'conversation-1' });
   });
 
   it('shares one start between concurrent calls', async () => {
@@ -510,6 +534,7 @@ describe('warmDesignAgent', () => {
   it.each([
     ['its task is closed', () => undefined, true],
     ['its task is open', () => isTaskOpen.mockReturnValue(true), false],
+    ['its task is open and Settings names no Design agent', () => { isTaskOpen.mockReturnValue(true); designAgentConfig = null; }, true],
     ['it was messaged', (sessionId: string) => message(sessionId), false],
   ])('checks each minute, when %s', async (_what, arrange, ends) => {
     const { sessionId } = await warm('task-minute');

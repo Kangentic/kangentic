@@ -159,7 +159,9 @@ export async function designAgentSessionFor(context: IpcContext, projectId: stri
 
   const live = liveDesignAgentOf(context, taskId);
   // One nobody messaged, started on a choice changed since, is replaced.
-  if (live && !(startedOn && startedOn !== chosen && !live.hasUserInput)) {
+  const replaced = live !== undefined && startedOn !== undefined && startedOn !== chosen && !live.hasUserInput;
+  // One that exited and left its shell open is started again, on its conversation.
+  if (live && !replaced && !await context.sessionManager.hasAgentLeft(live.id)) {
     if (live.startStalled) {
       // Never pasted into the screen it is stuck on: the paste's Enter would answer it.
       if (!await context.sessionManager.awaitInputReady(live.id, 0)) throw new RefusalError(START_WAITS_ON_YOU);
@@ -167,7 +169,8 @@ export async function designAgentSessionFor(context: IpcContext, projectId: stri
     }
     return handOver(context, live.id);
   }
-  return beginStart(context, projectId, taskId);
+  // Another start may have begun during the read above.
+  return starting.get(taskId) ?? beginStart(context, projectId, taskId);
 }
 
 function beginStart(context: IpcContext, projectId: string, taskId: string): Promise<string> {
@@ -248,11 +251,13 @@ function endUnused(context: IpcContext, taskId: string, sessionId: string): void
   });
 }
 
-/** End every unused Design agent whose task has closed. */
+/** End every unused Design agent whose task has closed, or that Settings no longer names. */
 function endClosedUnused(context: IpcContext): void {
   for (const taskId of [...warmed.keys()]) {
     const session = endableUnused(context, taskId);
-    if (session && !context.sessionManager.isTaskOpen(session.id)) endUnused(context, taskId, session.id);
+    const wanted = session && context.sessionManager.isTaskOpen(session.id)
+      && warmed.get(taskId) === chosenDesignAgent(context, session.projectId);
+    if (session && !wanted) endUnused(context, taskId, session.id);
     // Ended, messaged, or never came up: nothing left to watch.
     else if (!session && !starting.has(taskId)) warmed.delete(taskId);
   }

@@ -3,7 +3,21 @@
  * second delivery while the first still waits on its agent to start. Two pastes
  * at once would mix in the agent's prompt.
  */
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const held = vi.hoisted(() => ({ messages: [] as string[] }));
+vi.mock('../../src/main/db/database', () => ({ getProjectDb: () => ({}) }));
+vi.mock('../../src/main/db/repositories/sent-session-message-repository', () => ({
+  SentSessionMessageRepository: class { listHeldForTask(): [] { return []; } },
+}));
+vi.mock('../../src/main/held-messages/held-messages', () => ({
+  holdTaskMessage: (_context: unknown, input: { message: string }) => {
+    held.messages.push(input.message);
+    return { status: 'held' };
+  },
+}));
+beforeEach(() => { held.messages.length = 0; });
+
 import { buildVersionFor, noteBuildSave } from '../../src/main/artifacts/local/artifact-builds';
 import { sendArtifactMessage, type ArtifactDeliveryScope } from '../../src/main/artifacts/local/artifact-delivery';
 import { briefInFirstMessage, DESIGN_AGENT_REMINDER } from '../../src/main/artifacts/design-agent-prompt';
@@ -47,6 +61,37 @@ function deferred<T>() {
 }
 
 const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+/** The task's own agent, with no Design agent set. */
+function taskAgentRig(agentLeft: boolean) {
+  const { pasted, context } = rig(() => Promise.resolve());
+  const retired: string[] = [];
+  Object.assign(context.sessionManager, {
+    findLiveSessionByTaskId: () => (retired.length === 0 ? { id: 'session-1' } : undefined),
+    isWritable: () => retired.length === 0,
+    hasAgentLeft: async () => agentLeft,
+    retireAgentlessSession: (sessionId: string) => { retired.push(sessionId); },
+  });
+  return { pasted, context, retired };
+}
+
+describe('a message for the task agent', () => {
+  it('is pasted into the agent while it runs', async () => {
+    const { pasted, context, retired } = taskAgentRig(false);
+    await sendArtifactMessage(context, scopeFor('task-1', () => Promise.resolve(null)), notes('bluer'));
+    expect(pasted).toHaveLength(1);
+    expect(retired).toEqual([]);
+  });
+
+  it('is held, never run in the shell the agent left, once the agent has exited', async () => {
+    const { pasted, context, retired } = taskAgentRig(true);
+    const result = await sendArtifactMessage(context, scopeFor('task-1', () => Promise.resolve(null)), notes('bluer'));
+    expect(result).toEqual({ outcome: 'held', sessionId: null });
+    expect(held.messages).toHaveLength(1);
+    expect(pasted).toEqual([]);
+    expect(retired).toEqual(['session-1']);
+  });
+});
 
 describe('artifact delivery order', () => {
   it('pastes one send at a time, in the order they were asked for', async () => {
