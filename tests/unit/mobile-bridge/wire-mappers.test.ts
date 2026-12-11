@@ -248,6 +248,23 @@ describe('toTaskIssueLinksWire', () => {
     expect(wire.map((link) => link.url)).toEqual(['https://github.com/acme/app/issues/2']);
   });
 
+  it('keeps a link whose url is exactly the longest length it may send', () => {
+    const prefix = 'https://example.com/';
+    const atLimit = `${prefix}${'a'.repeat(BOARD_TASK_ISSUE_LINK_URL_WIRE_MAX_LENGTH - prefix.length)}`;
+    expect(atLimit).toHaveLength(BOARD_TASK_ISSUE_LINK_URL_WIRE_MAX_LENGTH);
+    expect(toTaskIssueLinksWire([issueAt(atLimit)]).map((link) => link.url)).toEqual([atLimit]);
+  });
+
+  it('does not count a link left out for its length toward the per-task cap', () => {
+    const tooLong = `https://example.com/${'a'.repeat(BOARD_TASK_ISSUE_LINK_URL_WIRE_MAX_LENGTH)}`;
+    const skipped = Array.from({ length: 3 }, () => issueAt(tooLong));
+    const valid = Array.from({ length: BOARD_TASK_ISSUE_LINKS_WIRE_MAX + 2 }, (_, index) => issueAt(`https://github.com/acme/app/issues/${index}`));
+    const wire = toTaskIssueLinksWire([...skipped, ...valid]);
+    expect(wire).toHaveLength(BOARD_TASK_ISSUE_LINKS_WIRE_MAX);
+    expect(wire[0].url).toBe('https://github.com/acme/app/issues/0');
+    expect(wire.every((link) => link.url.startsWith('https://github.com/'))).toBe(true);
+  });
+
   it('stops at the per-task cap, so a board of linked tasks stays inside one frame', () => {
     const many = Array.from({ length: BOARD_TASK_ISSUE_LINKS_WIRE_MAX + 5 }, (_, index) => issueAt(`https://github.com/acme/app/issues/${index}`));
     const wire = toTaskIssueLinksWire(many);

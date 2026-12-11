@@ -1,7 +1,7 @@
 ---
 type: Design
 title: Scope and protocol history
-description: What shipped in each bridge phase and protocol release from 0.2.0 to 0.33.0 with the reason for each change, including the derived pairing slot in 0.12.0 and the start, pause and command-terminal verbs, the workflow fields, the task report read, the paused session id, the resume on open and card fields in 0.28.0, who paused a task and the card switches in 0.29.0, the missing push registration flag in 0.30.0, the activity event time in 0.31.0, files from the phone in 0.32.0, the phone's own grant in 0.33.0, and what stays out of scope.
+description: What shipped in each bridge phase and protocol release from 0.2.0 to 0.35.0 with the reason for each change, including the derived pairing slot in 0.12.0 and the start, pause and command-terminal verbs, the workflow fields, the task report read, the paused session id, the resume on open and card fields in 0.28.0, who paused a task and the card switches in 0.29.0, the missing push registration flag in 0.30.0, the activity event time in 0.31.0, files from the phone in 0.32.0, the phone's own grant in 0.33.0, pull request checks and a move that asks first in 0.34.0, a task's issue links in 0.35.0, and what stays out of scope.
 tags: [mobile, protocol, history, roadmap]
 sources:
   - resource: packages/protocol/CHANGELOG.md

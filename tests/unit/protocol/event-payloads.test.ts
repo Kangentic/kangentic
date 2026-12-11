@@ -448,6 +448,7 @@ describe('board row guards', () => {
       const parsed = parseBoardTaskWire(withIssueLinks([
         { url: 'https://github.com/acme/app/issues/1', tracker: 'github', display_id: '#1', title: 42 },
         { url: 'https://github.com/acme/app/issues/2', tracker: 'github' },
+        { url: 'https://github.com/acme/app/issues/4', display_id: '#4', title: 'No tracker' },
         { tracker: 'github', display_id: '#3', title: 'No link' },
         'loose',
       ]));
