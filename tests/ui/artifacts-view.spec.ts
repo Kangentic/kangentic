@@ -143,11 +143,11 @@ async function stubViewer(page: Page): Promise<void> {
         return Promise.resolve({ ok: true });
       }
       if (code.includes('.setLive(null)')) state.setLiveCalls += 1;
-      if (code.includes('.reset()')) {
+      if (code.includes('.reset(')) {
         state.resets += 1;
         return Promise.resolve({ x: 0, y: 0, zoom: 1 });
       }
-      if (code.includes('.fit()')) {
+      if (code.includes('.fit(')) {
         state.fits += 1;
         return Promise.resolve({ x: 0, y: 0, zoom: 0.8, fitted: true });
       }
@@ -818,10 +818,20 @@ test.describe('Artifacts view', () => {
     });
 
     await test.step('Fit view brings every card back, Ctrl+0 goes to 100%, and Ctrl+Plus zooms in', async () => {
-      await page.getByTestId('artifact-fit-view').click();
+      // Each card glides there, from where it was drawn.
+      const before = await boxOf(cards.last());
+      const started = await page.evaluate(() => {
+        (document.querySelector('[data-testid="artifact-fit-view"]') as HTMLElement).click();
+        const all = [...document.querySelectorAll('[data-testid="artifacts-view-card"]')];
+        const last = all[all.length - 1].getBoundingClientRect();
+        return { gliding: all.filter((card) => card.getAnimations().some((animation) => !(animation instanceof CSSTransition))).length, x: last.x, y: last.y };
+      });
+      expect(started.gliding).toBe(10);
+      expect(Math.abs(started.x - before.x)).toBeLessThan(2);
+      expect(Math.abs(started.y - before.y)).toBeLessThan(2);
       await expect(canvas).toHaveAttribute('data-fitted', 'true');
       expect(await zoomOf()).toBeCloseTo(fittedZoom, 2);
-      expect(await insideCanvas(cards.last())).toBe(true);
+      await expect.poll(() => insideCanvas(cards.last())).toBe(true);
       await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
       await page.keyboard.press('Control+0');
       await expect(page.getByTestId('artifact-zoom-value')).toHaveText('100%');

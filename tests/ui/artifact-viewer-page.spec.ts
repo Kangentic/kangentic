@@ -539,7 +539,7 @@ test.describe('Canvas viewer page', () => {
     });
 
     await test.step('zoomBy ignores a factor that is not a positive finite number', async () => {
-      await callViewer(page, 'reset');
+      await callViewer(page, 'reset', [true]);
       expect(await currentView(page)).toEqual(home);
       for (const factor of [0, -2, Number.NaN, Number.POSITIVE_INFINITY, '2']) {
         await callViewer(page, 'zoomBy', [factor]);
@@ -552,7 +552,7 @@ test.describe('Canvas viewer page', () => {
       expect((await currentView(page)).zoom).toBe(MAX_ZOOM);
       await callViewer(page, 'zoomBy', [1 / 1_000_000]);
       expect((await currentView(page)).zoom).toBe(MIN_ZOOM);
-      await callViewer(page, 'reset');
+      await callViewer(page, 'reset', [true]);
       expect(await currentView(page)).toEqual(home);
     });
 
@@ -594,7 +594,7 @@ test.describe('Canvas viewer page', () => {
 
     await test.step('fit answers with the fitted view, centered clear of the controls', async () => {
       expect(home.fitted).toBeUndefined();
-      const fitted = await callViewer(page, 'fit') as ViewerViewState;
+      const fitted = await callViewer(page, 'fit', [true]) as ViewerViewState;
       expect(fitted.zoom).not.toBe(1);
       expect(await currentView(page)).toEqual(fitted);
       await expectFitted();
@@ -629,7 +629,7 @@ test.describe('Canvas viewer page', () => {
       await page.mouse.up();
       expect(await currentView(page)).toEqual({ x: before.x, y: before.y, zoom: before.zoom });
 
-      await callViewer(page, 'fit');
+      await callViewer(page, 'fit', [true]);
       await page.mouse.move(500, 400);
       await page.keyboard.down('Control');
       await page.mouse.wheel(0, 60);
@@ -642,12 +642,62 @@ test.describe('Canvas viewer page', () => {
 
     await test.step('a reset goes back to where the canvas opened, and a kept view comes back fitted', async () => {
       await page.setViewportSize({ width: 1000, height: 700 });
-      await callViewer(page, 'fit');
-      expect(await callViewer(page, 'reset')).toEqual(await currentView(page));
+      await callViewer(page, 'fit', [true]);
+      expect(await callViewer(page, 'reset', [true])).toEqual(await currentView(page));
       expect((await currentView(page)).zoom).toBe(1);
       expect((await currentView(page)).fitted).toBeUndefined();
       expect((await showVersion(page, { version: 1, kind: 'canvas', insets, view: { x: 0, y: 0, zoom: 1, fitted: true } })).ok).toBe(true);
       await expectFitted();
+    });
+  });
+
+  test('Fit view and a reset glide there, unless motion is off or the user moves first', async ({ page }) => {
+    await page.setViewportSize({ width: 1000, height: 700 });
+    await serveViewer(page);
+    await gotoViewer(page, `?a=${TOKEN}`);
+    expect((await showVersion(page, { version: 1, kind: 'canvas' })).ok).toBe(true);
+    const layerZoom = () => page.evaluate(() => new DOMMatrix(getComputedStyle(document.getElementById('layer') as HTMLElement).transform).a);
+    /** Run a command and read the zoom on each frame until it stops changing, so a glide shows as many steps. */
+    const zoomsAfter = (command: 'fit' | 'reset', motionOff: boolean) => page.evaluate(async ([name, off]) => {
+      const viewer = (window as unknown as { __kngViewer: Record<string, (motionOff: boolean) => { zoom: number; fitted?: boolean }> }).__kngViewer;
+      const layer = document.getElementById('layer') as HTMLElement;
+      const zoom = () => new DOMMatrix(getComputedStyle(layer).transform).a;
+      const zooms = [zoom()];
+      const end = viewer[name as string](off as boolean);
+      const giveUp = performance.now() + 5000;
+      do {
+        zooms.push(zoom());
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+      } while (Math.abs(zoom() - end.zoom) > 0.0001 && performance.now() < giveUp);
+      return { zooms, end };
+    }, [command, motionOff] as const);
+
+    await test.step('a command answers with the view it ends at, and the canvas glides there', async () => {
+      for (const command of ['fit', 'reset'] as const) {
+        const { zooms, end } = await zoomsAfter(command, false);
+        // The first frame is where it started: nothing jumps.
+        expect(zooms[1]).toBe(zooms[0]);
+        expect(end.fitted).toBe(command === 'fit' ? true : undefined);
+        await expect.poll(() => currentView(page)).toEqual(end);
+        expect(await layerZoom()).toBeCloseTo(end.zoom, 4);
+      }
+    });
+
+    await test.step('with motion off it is there at once', async () => {
+      const { zooms, end } = await zoomsAfter('fit', true);
+      expect(zooms[1]).toBeCloseTo(end.zoom, 4);
+    });
+
+    await test.step('a zoom of the user\'s own ends the glide', async () => {
+      await callViewer(page, 'reset', [true]);
+      await page.evaluate(() => {
+        const viewer = (window as unknown as { __kngViewer: { fit: (motionOff: boolean) => void; zoomBy: (factor: number) => void } }).__kngViewer;
+        viewer.fit(false);
+        viewer.zoomBy(2);
+      });
+      await page.waitForFunction(() => new Promise((resolve) => { setTimeout(() => resolve(true), 400); }));
+      expect((await currentView(page)).zoom).toBe(2);
+      expect((await currentView(page)).fitted).toBeUndefined();
     });
   });
 
@@ -687,7 +737,7 @@ test.describe('Canvas viewer page', () => {
       for (let turn = 0; turn < 5; turn += 1) await page.mouse.wheel(120, 600);
       for (let turn = 0; turn < 5; turn += 1) await page.mouse.wheel(-120, -600);
       expect(await currentView(page)).toEqual(fitted);
-      await callViewer(page, 'reset');
+      await callViewer(page, 'reset', [true]);
     });
 
     await test.step('a restored view below the boards is held until a board grows into it', async () => {

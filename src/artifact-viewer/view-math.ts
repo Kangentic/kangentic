@@ -116,6 +116,12 @@ export function centeredTop(contentHeight: number, viewportHeight: number, zoom:
   return Math.round(rows.top + (rows.height - (bottom - headerTop)) / 2 - headerTop);
 }
 
+/** The view `progress` of the way from one to another. Every point on the canvas moves in a straight line. */
+export function viewBetween(from: ViewState, to: ViewState, progress: number): ViewState {
+  const between = (start: number, end: number) => start + (end - start) * progress;
+  return { x: between(from.x, to.x), y: between(from.y, to.y), zoom: between(from.zoom, to.zoom) };
+}
+
 /**
  * The view that shows every board at once, centered between the floating
  * controls, past 100% when there is room. Under MIN_FIT_ZOOM it fits the

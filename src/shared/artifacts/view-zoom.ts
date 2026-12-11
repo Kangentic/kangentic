@@ -29,6 +29,9 @@ export function zoomAt(view: ViewerViewState, nextZoom: number, pointerX: number
   };
 }
 
+/** How long Fit view, a reset and a glide to a mark take. */
+export const GLIDE_MS = 300;
+
 type WheelMove = Pick<WheelEvent, 'deltaMode' | 'deltaX' | 'deltaY' | 'shiftKey'>;
 type WheelTurn = Pick<WheelEvent, 'deltaMode' | 'deltaY'>;
 
