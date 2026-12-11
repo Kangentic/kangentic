@@ -108,6 +108,9 @@ const markIdleAuthoritative = vi.fn();
 const isTaskOpen = vi.fn();
 const getPendingDraft = vi.fn();
 const getOpenWork = vi.fn();
+/** The agent queue: slots left, and sessions waiting for one. */
+let freeSlots: number;
+let waitingForSlot: number;
 let activity: Record<string, string>;
 const locateSessionHistoryFile = vi.fn();
 const buildCommand = vi.fn();
@@ -142,6 +145,8 @@ function makeContext(): Context {
     getRawScrollback,
     markIdleAuthoritative,
     isTaskOpen,
+    getFreeAgentSlots: () => freeSlots,
+    get waitingForSlotCount() { return waitingForSlot; },
     getActivityCache: () => activity,
     getPendingDraft,
     getOpenWork,
@@ -242,6 +247,8 @@ beforeEach(() => {
   });
   getRawScrollback.mockResolvedValue('');
   activity = {};
+  freeSlots = 2;
+  waitingForSlot = 0;
   isTaskOpen.mockReturnValue(false);
   getPendingDraft.mockReturnValue(null);
   getOpenWork.mockReturnValue({ backgroundShells: [], toolCalls: [] });
@@ -418,6 +425,120 @@ describe('designAgentSessionFor', () => {
     expect(kill).toHaveBeenCalledWith('stale-session');
     expect(remove).toHaveBeenCalledWith('stale-session');
     expect(sessions.has('stale-session')).toBe(false);
+  });
+});
+
+describe('warmDesignAgent', () => {
+  const settle = () => new Promise<void>((resolve) => { setImmediate(resolve); });
+  /** A task's Design agent, started by opening a canvas and not messaged. */
+  async function warm(taskId: string) {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    addTask(taskId, null, 'planning');
+    const module = await freshModule();
+    const context = makeContext();
+    module.registerDesignAgentLifecycle(context);
+    module.warmDesignAgent(context, PROJECT_ID, taskId);
+    await vi.waitFor(() => expect(spawnInputs).toHaveLength(1));
+    await settle();
+    return { module, context, sessionId: spawnInputs[0].id ?? '' };
+  }
+
+  afterEach(() => { vi.useRealTimers(); });
+
+  it.each([
+    ['no agent slot is free', 'planning', () => { freeSlots = 0; }],
+    ['the task is in To Do', 'todo', () => undefined],
+    ['the task is in Done', 'done', () => undefined],
+    ['no Design agent is set', 'planning', () => { designAgentConfig = undefined; }],
+  ])('starts nothing when %s', async (_why, laneRole, arrange) => {
+    addTask('task-skip', null, laneRole);
+    arrange();
+    const { warmDesignAgent } = await freshModule();
+
+    warmDesignAgent(makeContext(), PROJECT_ID, 'task-skip');
+    await settle();
+
+    expect(mocks.resolveSpawnCli).not.toHaveBeenCalled();
+  });
+
+  it('starts nothing while memory is low', async () => {
+    addTask('task-low', null, 'planning');
+    const { warmDesignAgent } = await freshModule();
+    const { workflowMemoryGate } = await import('../../src/main/workflows/workflow-memory-gate');
+    vi.spyOn(workflowMemoryGate, 'reading').mockReturnValue({ low: true, freeBytes: 1 });
+
+    warmDesignAgent(makeContext(), PROJECT_ID, 'task-low');
+    await settle();
+
+    expect(mocks.resolveSpawnCli).not.toHaveBeenCalled();
+  });
+
+  it('is the start a message joins, and the one it finds running after', async () => {
+    addTask('task-join', null, 'planning');
+    const { warmDesignAgent, designAgentSessionFor } = await freshModule();
+    const context = makeContext();
+
+    warmDesignAgent(context, PROJECT_ID, 'task-join');
+    const joined = await designAgentSessionFor(context, PROJECT_ID, 'task-join');
+    warmDesignAgent(context, PROJECT_ID, 'task-join');
+    const found = await designAgentSessionFor(context, PROJECT_ID, 'task-join');
+
+    expect(found).toBe(joined);
+    expect(spawnInputs).toHaveLength(1);
+  });
+
+  it.each([
+    ['its task is closed', () => undefined, true],
+    ['its task is open', () => isTaskOpen.mockReturnValue(true), false],
+    ['it was messaged', (sessionId: string) => message(sessionId), false],
+  ])('checks each minute, when %s', async (_what, arrange, ends) => {
+    const { sessionId } = await warm('task-minute');
+    arrange(sessionId);
+
+    vi.advanceTimersByTime(60_000);
+
+    expect(kill).toHaveBeenCalledTimes(ends ? 1 : 0);
+  });
+
+  it('leaves one alone whose first message is on its way', async () => {
+    const { module, context } = await warm('task-sending');
+    await module.designAgentSessionFor(context, PROJECT_ID, 'task-sending');
+    waitingForSlot = 1;
+
+    emit('session-changed', 'sess-other');
+    vi.advanceTimersByTime(60_000);
+
+    expect(kill).not.toHaveBeenCalled();
+  });
+
+  it('gives its slot to a session that waits for one, open or not', async () => {
+    const { sessionId } = await warm('task-slot');
+    isTaskOpen.mockReturnValue(true);
+    emit('session-changed', 'sess-other');
+    expect(kill).not.toHaveBeenCalled();
+
+    waitingForSlot = 1;
+    emit('session-changed', 'sess-other');
+
+    expect(kill).toHaveBeenCalledExactlyOnceWith(sessionId);
+  });
+
+  it('starts again on the agent chosen since, unless it was messaged', async () => {
+    const { module, context, sessionId } = await warm('task-changed');
+    designAgentConfig = { agent: 'claude', permissionMode: 'acceptEdits' };
+
+    module.warmDesignAgent(context, PROJECT_ID, 'task-changed');
+    await vi.waitFor(() => expect(spawnInputs).toHaveLength(2));
+    await settle();
+
+    expect(kill).toHaveBeenCalledExactlyOnceWith(sessionId);
+    expect(spawnInputs[1].permissionMode).toBe('acceptEdits');
+
+    const second = await module.designAgentSessionFor(context, PROJECT_ID, 'task-changed');
+    message(second);
+    designAgentConfig = { agent: 'claude', permissionMode: null };
+    module.warmDesignAgent(context, PROJECT_ID, 'task-changed');
+    expect(await module.designAgentSessionFor(context, PROJECT_ID, 'task-changed')).toBe(second);
   });
 });
 

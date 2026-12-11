@@ -30,7 +30,7 @@ export type ProgramUpdateSessionDeps = Pick<
 >;
 
 function kindOf(session: Session): HeldRemoteSession['kind'] {
-  // A Design agent (#1370) ends like a shell: nothing on screen to lose, and the next send starts a new one.
+  // A Design agent (#1370) ends like a shell: nothing on screen to lose, and the task's next one carries its conversation on.
   if (isShellPaneSession(session) || isDesignAgentSession(session)) return 'shell';
   if (isCommandTerminalSession(session)) return 'command-terminal';
   if (isWorkflowAgentSession(session)) return 'workflow';

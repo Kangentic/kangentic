@@ -69,6 +69,7 @@ export const IPC = {
   ARTIFACTS_DELETE_PREVIOUS_VERSIONS: 'artifacts:deletePreviousVersions',
   ARTIFACTS_DELETE: 'artifacts:delete',
   ARTIFACTS_SEND: 'artifacts:send',
+  ARTIFACTS_WARM_AGENT: 'artifacts:warmAgent',
   ARTIFACTS_NEW_CANVAS: 'artifacts:newCanvas',
   ARTIFACTS_STILL: 'artifacts:still',
   ARTIFACTS_IMPORT_FILE: 'artifacts:importFile',

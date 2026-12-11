@@ -156,6 +156,7 @@ Per-column session model (two orthogonal axes; see `src/shared/types.ts` and [Is
 | artifacts | TEXT | NOT NULL | '[]' |
 | dismissed_artifacts | TEXT | NOT NULL | '[]' |
 | local_artifacts | TEXT | NOT NULL | '[]' |
+| design_agent_conversation | TEXT | | NULL |
 | archived_at | TEXT | | NULL |
 | created_at | TEXT | NOT NULL | |
 | updated_at | TEXT | NOT NULL | |
@@ -212,6 +213,14 @@ them. It is not in `update()`'s column list. `TaskRepository.setLocalArtifacts` 
 whether it changed, and leaves `updated_at` alone. `rowToTask` parses it onto `Task.local_artifacts`
 through `parseLocalArtifactSummaries`, which drops a malformed entry. See
 [Artifact tools](../integrations/mcp-server/artifact-tools.md).
+
+`design_agent_conversation` is the conversation the task's Design agent last had (#1370), a JSON
+object `{ agentName, agentSessionId, sessionId, cwd, cliTarget, accountId }`, or NULL. The next
+Design agent for the task resumes it when the same agent in the same place still has it
+(`src/main/artifacts/design-agent-conversation.ts`). Written once the agent has had a message, and
+cleared at Done, a To Do reset and a delete. `setDesignAgentConversation` writes it and leaves
+`updated_at` alone, and it is not on the shared `Task`: main reads it through
+`getDesignAgentConversation`.
 
 `worktree_folder` is the DIRECTORY NAME of the task's worktree, written once and never rewritten
 (`TaskRepository.setWorktreeFolder` guards on `worktree_folder IS NULL`). New tasks get

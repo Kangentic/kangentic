@@ -166,6 +166,16 @@ export function ArtifactsView({ task, projectId, showing, ownsKeys, layout }: Ar
   const artifacts = entry?.artifacts ?? null;
   const selected = artifacts && selectedId ? artifacts.find((artifact) => artifact.id === selectedId) ?? null : null;
 
+  // The Design agent starts while the person looks, so a first message does not wait for it.
+  // The lane is a dep because main skips a task still in To Do.
+  const hasSelected = selected !== null;
+  const designAgent = artifactAgent.designAgent;
+  useEffect(() => {
+    if (!showing || !hasSelected || !designAgent) return;
+    void window.electronAPI.localArtifacts.warmAgent(task.id, projectId)
+      .catch((error: unknown) => { reportRendererFailure('artifacts', 'warm_agent', error); });
+  }, [showing, hasSelected, designAgent, projectId, task.id, task.swimlane_id]);
+
   // A selection that no longer exists (deleted here, by an agent, or in another
   // window) falls back to the overview once the list has answered.
   useEffect(() => {
