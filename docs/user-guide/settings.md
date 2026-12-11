@@ -366,7 +366,7 @@ While it is on, the Kangentic browser is the only browser agents drive. Every ag
 
 ## Artifacts
 
-The Artifacts tab holds two cards. Design agent picks the agent, model, effort and permissions for the notes and messages you send from the Artifacts view. That agent works in the background in the task's worktree, so the task's own agent keeps coding, and its permissions default to Bypass. Its terminal opens from a drawer at the bottom of the Artifacts view. Leave it unset and the task's own agent gets the notes. Artifact versions has one setting, When moved to Done. Keep (the default) leaves a finished task's pages and canvases in the project. Delete removes them when the task moves to Done, on the host for an SSH project. Deleting a task always removes its artifacts, and an archived task keeps them under Keep. See [Artifact tools](../integrations/mcp-server/artifact-tools.md).
+The Artifacts tab holds two cards. Design agent picks the agent, model, effort and permissions for the notes and messages you send from the Artifacts view. That agent works in the background in the task's worktree, so the task's own agent keeps coding, and its permissions default to Bypass. Its terminal opens from a drawer at the bottom of the Artifacts view, and it remembers its conversation across a restart. Leave it unset and the task's own agent gets the notes. Artifact versions has one setting, When moved to Done. Keep (the default) leaves a finished task's pages and canvases in the project. Delete removes them when the task moves to Done, on the host for an SSH project. Deleting a task always removes its artifacts, and an archived task keeps them under Keep. See [Artifact tools](../integrations/mcp-server/artifact-tools.md).
 
 ## Notifications
 

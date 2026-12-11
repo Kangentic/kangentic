@@ -310,6 +310,7 @@ const api: ElectronAPI = {
     newCanvas: (taskId, projectId) => ipcRenderer.invoke(IPC.ARTIFACTS_NEW_CANVAS, taskId, projectId),
     still: (taskId, artifactId, projectId, version) => ipcRenderer.invoke(IPC.ARTIFACTS_STILL, taskId, artifactId, projectId, version),
     send: (taskId, input, projectId) => ipcRenderer.invoke(IPC.ARTIFACTS_SEND, taskId, input, projectId),
+    warmAgent: (taskId, projectId) => ipcRenderer.invoke(IPC.ARTIFACTS_WARM_AGENT, taskId, projectId),
     importFile: (taskId, input, projectId) => ipcRenderer.invoke(IPC.ARTIFACTS_IMPORT_FILE, taskId, input, projectId),
     cancelImport: (importId, projectId) => ipcRenderer.invoke(IPC.ARTIFACTS_CANCEL_IMPORT, importId, projectId),
     onImportProgress: (callback) => {

@@ -3160,17 +3160,23 @@ export class SessionManager extends EventEmitter {
   }
 
   /**
+   * Queued sessions waiting for an agent slot. One waiting on its column claims
+   * none: it could not take a slot if it were free, and counting it would read
+   * the whole app as full.
+   */
+  get waitingForSlotCount(): number {
+    return this.sessionQueue.length - this.sessionQueue.blockedCount;
+  }
+
+  /**
    * Agent slots free right now: the app-wide cap less every running, starting
    * and queued session. The workflow engine starts no more tasks than this, so
-   * To Do stays its durable queue and nothing piles into the in-memory one. An
-   * entry waiting on its column claims no slot: it could not take one if it
-   * were free, and counting it would read the whole app as full. Infinity while
-   * the Agent queue is off (`setMaxConcurrent(null)`): callers only compare and
-   * count down, and it never goes on a wire.
+   * To Do stays its durable queue and nothing piles into the in-memory one.
+   * Infinity while the Agent queue is off (`setMaxConcurrent(null)`): callers
+   * only compare and count down, and it never goes on a wire.
    */
   getFreeAgentSlots(): number {
-    const claimedByQueue = this.sessionQueue.length - this.sessionQueue.blockedCount;
-    return Math.max(0, this.sessionQueue.maxConcurrentSessions - this.activeCount - claimedByQueue);
+    return Math.max(0, this.sessionQueue.maxConcurrentSessions - this.activeCount - this.waitingForSlotCount);
   }
 
   /** Install what the queue asks about a column's agent limit. */

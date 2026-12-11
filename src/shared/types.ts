@@ -10887,6 +10887,8 @@ export interface ElectronAPI {
     still: (taskId: string, artifactId: string, projectId: string, version?: number | 'original') => Promise<string | null>;
     /** Send notes or an Edit to the agent that works on the task's artifacts. */
     send: (taskId: string, input: ArtifactSendInput, projectId: string) => Promise<ArtifactSendResult>;
+    /** Start the task's Design agent ahead of its first message, while there is room for it. */
+    warmAgent: (taskId: string, projectId: string) => Promise<void>;
     /** A dropped image, PDF or HTML page becomes a new artifact's Original. */
     importFile: (taskId: string, input: ArtifactImportFileInput, projectId: string) => Promise<LocalArtifact>;
     /** Stop a dropped file's copy; its `importFile` rejects and nothing is kept. */

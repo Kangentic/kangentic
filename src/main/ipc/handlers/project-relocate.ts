@@ -138,8 +138,8 @@ export async function relocateProject(
   // waits out its exit-sequence grace (SessionManager.kill), awaitExit waits
   // for an agent that outlives its closed shell, and the folder move below
   // cannot start while a process still holds the old path as its cwd.
-  // A Design agent (#1370) ends for good, row and session folder: the next send starts a new one
-  // in the moved folder. Its kill runs with the loop below, and the wait joins theirs.
+  // A Design agent (#1370) ends, row and session folder: the task's next one starts in the moved
+  // folder. Its kill runs with the loop below, and the wait joins theirs.
   const transientExits: Promise<void>[] = [endDesignAgentsOfProject(context, projectId)];
   for (const session of liveSessions) {
     if (!session.transient && session.taskId) continue;

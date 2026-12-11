@@ -3050,6 +3050,11 @@
         if (window.__mockArtifactSendGate) await window.__mockArtifactSendGate;
         return { outcome: 'held', sessionId: null };
       },
+      // Nothing starts in a browser. Each call is logged, so a spec reads when the view asks.
+      warmAgent: async function (taskId, _projectId) {
+        if (!window.__mockArtifactWarms) window.__mockArtifactWarms = [];
+        window.__mockArtifactWarms.push(taskId);
+      },
       importFile: async function (taskId, input, projectId) {
         var fileName = input && typeof input.fileName === 'string' ? input.fileName : 'file';
         var lower = fileName.toLowerCase();

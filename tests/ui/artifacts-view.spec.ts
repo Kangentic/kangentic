@@ -904,6 +904,8 @@ test.describe('Artifacts view', () => {
       await setDesignAgent({ agent: 'claude', model: 'haiku', effort: 'low' });
       await expect(page.getByTestId('artifact-notes-input')).toHaveAttribute('placeholder', 'Send a message to the Design agent');
       await expect(handle).toHaveCount(0);
+      // It was asked for as the canvas opened, before any message.
+      await expect.poll(() => page.evaluate(() => (window as unknown as { __mockArtifactWarms?: string[] }).__mockArtifactWarms)).toEqual(['task-art']);
       await setActivity('sess-design', 'permission');
       await expect(mark).toHaveAttribute('data-mark', 'agent-question');
       await setActivity('sess-design', 'idle');

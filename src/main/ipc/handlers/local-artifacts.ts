@@ -19,7 +19,7 @@ import { isArtifactTaskId, isLocalArtifactId, versionsBefore } from '../../../sh
 import type { ArtifactImportProgress, ArtifactSendResult, LocalArtifact, LocalArtifactUrls, LocalArtifactsChangedEvent } from '../../../shared/types';
 import { sendArtifactMessage } from '../../artifacts/local/artifact-delivery';
 import { linkKind, originalFromAnyLink, originalFromFile, originalFromPath, type OriginalInput } from '../../artifacts/local/artifact-originals';
-import { designAgentSessionFor, registerDesignAgentLifecycle } from '../../artifacts/design-agent';
+import { designAgentSessionFor, registerDesignAgentLifecycle, warmDesignAgent } from '../../artifacts/design-agent';
 import { getProjectDb } from '../../db/database';
 import { TaskRepository } from '../../db/repositories/task-repository';
 import { agentPathsForProject } from '../../remote/host-paths';
@@ -185,6 +185,11 @@ export function registerLocalArtifactHandlers(context: IpcContext): void {
       store: scope.store,
       designAgentSession: () => designAgentSessionFor(context, scope.projectId, scope.taskId),
     }, input);
+  });
+
+  ipcMain.handle(IPC.ARTIFACTS_WARM_AGENT, (_event, taskId: unknown, projectId: unknown): void => {
+    const scope = scopeOf(context, projectId, taskId);
+    warmDesignAgent(context, scope.projectId, scope.taskId);
   });
 
   ipcMain.handle(IPC.ARTIFACTS_IMPORT_FILE, async (event, taskId: unknown, input: unknown, projectId: unknown): Promise<LocalArtifact> => {

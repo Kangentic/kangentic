@@ -44,7 +44,7 @@ export async function suspendProjectForHiding(context: IpcContext, project: Proj
   // A shell pane (#1302) on the host ends outright: nothing resumes a shell.
   await Promise.all(sessions.filter((session) => session.shellFor).map((session) => context.sessionManager.endShellPane(session.id)));
   await endWorkflowAgentsOfProject(context, project.id);
-  // A Design agent (#1370) runs in a task's folder on the host, and nothing resumes it.
+  // A Design agent (#1370) runs in a task's folder on the host. The task's next one carries its conversation on.
   await endDesignAgentsOfProject(context, project.id);
 }
 
