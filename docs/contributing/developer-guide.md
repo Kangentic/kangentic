@@ -324,7 +324,7 @@ The shortcut signs before `npm run dev` installs, so the launch that installs a 
 3. esbuild bundles main + preload + the six utility-process workers (embed, line-count, worktree-copy, dictation, retrieval, pty-host) and three worker threads (the pty host's spawn worker and transcript worker, and the retrieval worker's checkpoint thread), minified.
    A build that uploads fails on any bundle whose sourcemap did not reach the upload
    (`scripts/sentry-upload-gate.js`, see [Error reporting](../telemetry/error-reporting.md#sourcemaps-and-debug-files)), in step 2 as well as here.
-4. Copies the bridge scripts that `EXTERNAL_SCRIPTS` (`scripts/copy-external-scripts.js`) lists to `.vite/build/`: `status-bridge.js`, `event-bridge.js`, `plan-approval-bridge.js`, `background-shell-hint-bridge.js`, `browser-policy-bridge.js`, `mcp-relay-bridge.js`
+4. Copies the bridge scripts that `EXTERNAL_SCRIPTS` (`scripts/copy-external-scripts.js`) lists to `.vite/build/`: `status-bridge.js`, `event-bridge.js`, `plan-approval-bridge.js`, `background-shell-hint-bridge.js`, `browser-policy-bridge.js`, `design-edit-bridge.js`, `mcp-relay-bridge.js`
 5. Uploads node-pty's shipped Windows PDBs to Sentry as debug files (`uploadNativeDebugFiles`):
    Windows leg only, gated on a `KANGENTIC_SENTRY_TOKEN` / `SENTRY_AUTH_TOKEN` upload token and on
    the build being authorized to upload (CI, or a local `KANGENTIC_SENTRY_UPLOAD=1`). A missing

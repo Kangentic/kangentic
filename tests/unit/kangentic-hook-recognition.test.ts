@@ -24,8 +24,9 @@ vi.mock('../../src/main/agent/shared/bridge-utils', async (importOriginal) => {
 
 import { isKangenticHookCommand } from '../../src/main/agent/shared/hook-utils';
 import { buildBackgroundShellHintCommand } from '../../src/main/agent/shared/background-shell-hint-hook';
-import { CLAUDE_BACKGROUND_SHELL_HINT_SPEC, CLAUDE_BRIDGE_SHELL, claudeBrowserPolicySpec } from '../../src/main/agent/adapters/claude/hook-manager';
+import { CLAUDE_BACKGROUND_SHELL_HINT_SPEC, CLAUDE_BRIDGE_SHELL, claudeBrowserPolicySpec, claudeDesignEditSpec } from '../../src/main/agent/adapters/claude/hook-manager';
 import { buildBrowserPolicyCommand } from '../../src/main/agent/shared/browser-policy-hook';
+import { buildDesignEditCommand } from '../../src/main/agent/shared/design-edit-hook';
 
 /** An install directory with no `.kangentic` or `/kangentic/` in it, and not the mocked shipped path. */
 const OTHER_APP_BUILD_DIRECTORY = '/opt/Other/build';
@@ -96,6 +97,16 @@ describe('a browser policy command is recognized by its spec, not by where it po
   it('takes a command at the path this running app ships the bridge at for Kangentic\'s', () => {
     const shipped = `${WINDOWS_BUILD_DIRECTORY}\\browser-policy-bridge.js`.replace(/\\/g, '/');
     expect(isKangenticHookCommand(`node "${shipped}"`)).toBe(true);
+  });
+});
+
+describe('a design edit command is recognized by its spec, not by where it points', () => {
+  const otherAppDesignBridge = `${OTHER_APP_BUILD_DIRECTORY}/design-edit-bridge.js`;
+
+  it('takes a real Kangentic spec for Kangentic\'s, and no other', () => {
+    const spec = claudeDesignEditSpec(['/opt/Other/drawings'], null);
+    expect(isKangenticHookCommand(buildDesignEditCommand(CLAUDE_BRIDGE_SHELL, otherAppDesignBridge, spec))).toBe(true);
+    expect(isKangenticHookCommand(`node '${otherAppDesignBridge}' ${base64Of(JSON.stringify({ reply: 'No edits here.' }))}`)).toBe(false);
   });
 });
 

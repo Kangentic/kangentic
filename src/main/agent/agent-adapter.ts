@@ -351,6 +351,12 @@ export interface CommandOptions {
    */
   systemPrompt?: string;
   /**
+   * The only folders the agent's file tools may write in, the machine's temp folder aside
+   * (`design-edit-hook.ts`), the one it draws in first. Set only for a Design agent. Claude and
+   * Droid hold it with a hook; any other adapter ignores it.
+   */
+  editFolders?: readonly string[];
+  /**
    * Present only when this project's execution mode for this agent is
    * 'remote' (resolved by the spawn chokepoint from `agent.executionServers`
    * + `agent.execution`). Adapters that declare `remoteExecution` read this

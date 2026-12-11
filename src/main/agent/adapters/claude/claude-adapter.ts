@@ -33,7 +33,7 @@ import { ensureRemoteClaudeSpawnConfig } from './remote-trust';
 import { cliPathForTarget, parseWslCliPath, peekCliTarget, placeFromStored, resolveCliTarget, type CliPlace, type CliTarget, type SshCliPlace } from '../../shared/cli-target';
 import { resolveRunTranscriptPath, type RunTranscriptInput } from '../../shared/run-transcript-path';
 import { migrateClaudeProjectData } from './project-relocation';
-import { removeHooks as removeClaudeHooks } from './hook-manager';
+import { CLAUDE_FILE_CHANGE_TOOLS, removeHooks as removeClaudeHooks } from './hook-manager';
 import { mayApproveClaudePlanTool } from './plan-tool-approval';
 import { runWithSubscriptionFallback } from './subscription-fallback';
 import { runCliPrintSummarize, buildSummarizePrompt, SUMMARIZE_JSON_OUTPUT_BUDGET } from '../../shared/auto-name';
@@ -843,12 +843,7 @@ export class ClaudeAdapter implements AgentAdapter {
 
   /** Claude's file-changing tools and the field naming the file, for the
    *  memory index's session changes. */
-  readonly fileChangeTools = [
-    { tool: 'Edit', pathField: 'file_path' },
-    { tool: 'Write', pathField: 'file_path' },
-    { tool: 'MultiEdit', pathField: 'file_path' },
-    { tool: 'NotebookEdit', pathField: 'notebook_path' },
-  ];
+  readonly fileChangeTools = CLAUDE_FILE_CHANGE_TOOLS;
 
   /**
    * Lifetime cumulative tokens from Claude's own session JSONL. Prefers the

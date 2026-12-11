@@ -254,7 +254,7 @@ Kangentic subscribes to 18 Claude Code hook points via the event bridge:
 | `WorktreeCreate` | `worktree_create` | Worktree created |
 | `WorktreeRemove` | `worktree_remove` | Worktree removed |
 
-All event-bridge hooks use blank matchers (fire for every invocation regardless of tool name). Four hooks carry a matcher: the browser policy, a second `PreToolUse` entry whose matcher covers the browser-automation MCP servers (`browserPolicyMatcher`), registered on every spawn, which denies their tools while Browser automation is on (see [`browser-policy-bridge.js`](bridge-scripts.md#browser-policy-bridgejs)); the plan approval hook, a second `PermissionRequest` entry, matcher exactly `ExitPlanMode`, registered on every spawn; the same bridge again on `PermissionRequest`, matcher `mcp__.*`, registered only when the session's allow rules name another server's MCP tool (see [`plan-approval-bridge.js`](bridge-scripts.md#plan-approval-bridgejs)); and the background shell hint, a second `PostToolUse` entry, matcher `Bash|PowerShell`, registered for a session whose MCP URL names it (see [`background-shell-hint-bridge.js`](bridge-scripts.md#background-shell-hint-bridgejs)). See [Activity event types](../../architecture/activity/event-types.md) for the full event-to-state mapping and state derivation logic.
+All event-bridge hooks use blank matchers (fire for every invocation regardless of tool name). Five hooks carry a matcher: the design edit hook, a `PreToolUse` entry for `Edit|Write|MultiEdit|NotebookEdit` registered only for a Design agent (see [`design-edit-bridge.js`](bridge-scripts.md#design-edit-bridgejs)); the browser policy, a second `PreToolUse` entry whose matcher covers the browser-automation MCP servers (`browserPolicyMatcher`), registered on every spawn, which denies their tools while Browser automation is on (see [`browser-policy-bridge.js`](bridge-scripts.md#browser-policy-bridgejs)); the plan approval hook, a second `PermissionRequest` entry, matcher exactly `ExitPlanMode`, registered on every spawn; the same bridge again on `PermissionRequest`, matcher `mcp__.*`, registered only when the session's allow rules name another server's MCP tool (see [`plan-approval-bridge.js`](bridge-scripts.md#plan-approval-bridgejs)); and the background shell hint, a second `PostToolUse` entry, matcher `Bash|PowerShell`, registered for a session whose MCP URL names it (see [`background-shell-hint-bridge.js`](bridge-scripts.md#background-shell-hint-bridgejs)). See [Activity event types](../../architecture/activity/event-types.md) for the full event-to-state mapping and state derivation logic.
 
 ### Paths in hook commands
 
@@ -331,13 +331,13 @@ pattern (`CLI_ENVIRONMENT_REFERENCE`, `tests/unit/helpers/shell-argv-probe.ts`).
 
 ### Hook Identification
 
-A command is a Kangentic hook (`isKangenticHookCommand`) when it names a known bridge (`activity-bridge`, `event-bridge`, `plan-approval-bridge`, `background-shell-hint-bridge` or `browser-policy-bridge`) AND carries one of these markers:
+A command is a Kangentic hook (`isKangenticHookCommand`) when it names a known bridge (`activity-bridge`, `event-bridge`, `plan-approval-bridge`, `background-shell-hint-bridge`, `browser-policy-bridge` or `design-edit-bridge`) AND carries one of these markers:
 - `.kangentic` or `/kangentic/` in a path (a session directory, a workspace bridge copy, a source checkout, a Windows install)
 - the events path named through `env:KANGENTIC_EVENTS_PATH`
-- for a `background-shell-hint-bridge` command, a base64 spec that names `kangentic_mark_background_service`; for a `browser-policy-bridge` command, one that names `kangentic_browser_open_pane`
+- for a `background-shell-hint-bridge` command, a base64 spec that names `kangentic_mark_background_service`; for a `browser-policy-bridge` command, one that names `kangentic_browser_open_pane`; for a `design-edit-bridge` command, one that names `kangentic_artifact_save`
 - the exact path the running app ships that bridge at
 
-The first three hold wherever the app is installed, so they also catch a hook an earlier install wrote from another path. Requiring a bridge name plus a marker prevents false positives on user-defined hooks with similar names. The `activity-bridge` check is for backwards compatibility with older session directories - the current bridge scripts are `event-bridge`, `plan-approval-bridge`, `background-shell-hint-bridge` and `browser-policy-bridge`.
+The first three hold wherever the app is installed, so they also catch a hook an earlier install wrote from another path. Requiring a bridge name plus a marker prevents false positives on user-defined hooks with similar names. The `activity-bridge` check is for backwards compatibility with older session directories - the current bridge scripts are `event-bridge`, `plan-approval-bridge`, `background-shell-hint-bridge`, `browser-policy-bridge` and `design-edit-bridge`.
 
 ### Hook Cleanup
 

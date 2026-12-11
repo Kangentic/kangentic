@@ -68,6 +68,7 @@ Droid reports its turns, tool calls, subagents, the waits on the user (GitHub #4
 |------------|-----------------|
 | `PreToolUse` (`*`) | `tool_start` (tool, command or file path) |
 | `PreToolUse` (browser servers only) | the browser policy's deny (see [Browser policy](#browser-policy)) |
+| `PreToolUse` (`Create`, `Edit`, `ApplyPatch`, a Design agent only) | a deny outside its drawing folder (see [`design-edit-bridge.js`](bridge-scripts.md#design-edit-bridgejs)) |
 | `PostToolUse` (`*`) | `tool_end`, the end of a wait on that tool |
 | `UserPromptSubmit` | `prompt`, which also ends a wait whose tool never ended (a rejected prompt). A Command Terminal's session (`capturePromptText`) also gets the prompt text, to name itself |
 | `Notification` | the permission `idle`, only for `notification_type` `elicitation_dialog` (the AskUser tool's question, `waitKind: 'question'`) or `permission_prompt` (a tool to allow, `'approval'`); every other type (`idle_prompt`, `auth_success`) writes nothing |
