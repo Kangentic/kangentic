@@ -79,6 +79,7 @@ const boardTaskFixture: JsonValue = {
   workflow: null,
   queue_place: null,
   artifacts: [],
+  issue_links: [],
   start_blocked_reason: null,
 };
 
@@ -420,6 +421,41 @@ describe('board row guards', () => {
     it('passes a start-blocked reason through, a value it does not know included', () => {
       expect(parseBoardTaskWire(withField('start_blocked_reason', 'worktree-missing')).start_blocked_reason).toBe('worktree-missing');
       expect(parseBoardTaskWire(withField('start_blocked_reason', 'quota')).start_blocked_reason).toBe('quota');
+    });
+  });
+
+  describe('issue links (protocol 0.35.0)', () => {
+    const withIssueLinks = (value: JsonValue): JsonValue => ({ ...(boardTaskFixture as Record<string, JsonValue>), issue_links: value });
+
+    it('reads a row from a 0.34.0 desktop, which sends no key, as null and still parses the task', () => {
+      const row = { ...(boardTaskFixture as Record<string, JsonValue>) };
+      delete row.issue_links;
+      const parsed = parseBoardTaskWire(row);
+      expect(parsed.id).toBe('t-1');
+      expect(parsed.issue_links).toBeNull();
+    });
+
+    it('passes links through in order, a tracker it does not know included', () => {
+      const links = [
+        { url: 'https://github.com/acme/app/issues/1089', tracker: 'github', display_id: '#1089', title: 'Crash on save' },
+        { url: 'https://tracker.example.com/T-9', tracker: 'youtrack', display_id: 'T-9', title: null },
+      ];
+      expect(parseBoardTaskWire(withIssueLinks(links)).issue_links).toEqual(links);
+      expect(parseBoardTaskWire(withIssueLinks([])).issue_links).toEqual([]);
+    });
+
+    it('drops an entry it cannot read, and reads a title that is not a string as null', () => {
+      const parsed = parseBoardTaskWire(withIssueLinks([
+        { url: 'https://github.com/acme/app/issues/1', tracker: 'github', display_id: '#1', title: 42 },
+        { url: 'https://github.com/acme/app/issues/2', tracker: 'github' },
+        { tracker: 'github', display_id: '#3', title: 'No link' },
+        'loose',
+      ]));
+      expect(parsed.issue_links).toEqual([{ url: 'https://github.com/acme/app/issues/1', tracker: 'github', display_id: '#1', title: null }]);
+    });
+
+    it('reads a value that is not a list as null rather than failing the board', () => {
+      expect(parseBoardTaskWire(withIssueLinks('#1089')).issue_links).toBeNull();
     });
   });
 

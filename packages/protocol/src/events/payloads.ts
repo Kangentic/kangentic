@@ -625,6 +625,26 @@ export interface BoardTaskWire {
    */
   artifacts?: BoardTaskArtifactWire[] | null;
   /**
+   * The tracker issues the task is linked to (protocol 0.35.0), in the order
+   * the desktop card draws them: the card's issue pill shows the first, with a
+   * chevron when there are more, and its menu lists them all. A pull request
+   * from another repository that the task links to rides here too, as the
+   * desktop card draws it. At most `BOARD_TASK_ISSUE_LINKS_WIRE_MAX` per task,
+   * and a link longer than `BOARD_TASK_ISSUE_LINK_URL_WIRE_MAX_LENGTH` is left
+   * out, so a snapshot stays inside one frame.
+   *
+   * Untrusted, like any task text: open `url` only with the platform's own
+   * link handling, never as code. A link added or removed, and a title the
+   * desktop looked up after the link was made, reach the phone as a
+   * `task-updated` board event. Null or absent means a desktop that predates
+   * the field; an empty array means the task has none. The snapshot's
+   * `showTaskIssues` says whether the desktop card shows the pill at all.
+   *
+   * Declared OPTIONAL (`?`) like `workflow`; `parseBoardTaskWire` populates the
+   * key from every real wire response, dropping an entry it cannot read.
+   */
+  issue_links?: BoardTaskIssueLinkWire[] | null;
+  /**
    * Why the task's last start never reached an agent, while its session is
    * paused or ended (protocol 0.28.0). The desktop card draws it in place of
    * "Paused", in its warning tone, with the reason in the tip:
@@ -698,6 +718,34 @@ export const BOARD_TASK_ARTIFACTS_WIRE_MAX = 20;
 
 /** The longest artifact link the desktop sends; a longer one is left out, not cut. */
 export const BOARD_TASK_ARTIFACT_URL_WIRE_MAX_LENGTH = 2048;
+
+/**
+ * One tracker issue a task is linked to (protocol 0.35.0), as the desktop card
+ * and its menu draw it.
+ */
+export interface BoardTaskIssueLinkWire {
+  /** The issue's link. */
+  url: string;
+  /**
+   * Which tracker holds it, for its logo: `github`, `gitlab`, `jira`, `linear`,
+   * `azuredevops`, `bitbucket` or `trello`. A value a client does not know
+   * draws a generic mark.
+   */
+  tracker: string;
+  /** The tracker's own id as the desktop shows it: `#1089`, `ENG-12`, `!12`. */
+  display_id: string;
+  /**
+   * The issue's title, looked up by the desktop. Null while the tracker could
+   * not be reached; the desktop pill then shows `display_id` in its place.
+   */
+  title: string | null;
+}
+
+/** The most issue links the desktop sends per task. */
+export const BOARD_TASK_ISSUE_LINKS_WIRE_MAX = 20;
+
+/** The longest issue link the desktop sends; a longer one is left out, not cut. */
+export const BOARD_TASK_ISSUE_LINK_URL_WIRE_MAX_LENGTH = 2048;
 
 /**
  * A board task's workflow, as its card draws it: the strip (name, color), what
@@ -1112,6 +1160,7 @@ export function parseBoardTaskWire(value: JsonValue): BoardTaskWire {
     workflow: parseBoardTaskWorkflowWire(value.workflow),
     queue_place: parseBoardTaskQueuePlaceWire(value.queue_place),
     artifacts: parseBoardTaskArtifactsWire(value.artifacts),
+    issue_links: parseBoardTaskIssueLinksWire(value.issue_links),
     start_blocked_reason: nullableString(value, 'start_blocked_reason'),
   };
 }
@@ -1145,6 +1194,20 @@ export function parseBoardTaskArtifactsWire(value: JsonValue | undefined): Board
   return value.flatMap((entry): BoardTaskArtifactWire[] =>
     isRecord(entry) && typeof entry.url === 'string' && typeof entry.name === 'string'
       ? [{ url: entry.url, name: entry.name }]
+      : [],
+  );
+}
+
+/**
+ * A task's issue links, or null when absent. An entry without a string `url`,
+ * `tracker` and `display_id` is dropped rather than failing the board; a
+ * `title` that is not a string reads as null.
+ */
+export function parseBoardTaskIssueLinksWire(value: JsonValue | undefined): BoardTaskIssueLinkWire[] | null {
+  if (!Array.isArray(value)) return null;
+  return value.flatMap((entry): BoardTaskIssueLinkWire[] =>
+    isRecord(entry) && typeof entry.url === 'string' && typeof entry.tracker === 'string' && typeof entry.display_id === 'string'
+      ? [{ url: entry.url, tracker: entry.tracker, display_id: entry.display_id, title: typeof entry.title === 'string' ? entry.title : null }]
       : [],
   );
 }

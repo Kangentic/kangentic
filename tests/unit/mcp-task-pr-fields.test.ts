@@ -861,6 +861,67 @@ describe('link-time PR resolve', () => {
     expect(response.error).toContain(pullRequest);
   });
 
+  describe('handleLinkPr: the prUrl write reaches the board however the resolve ends', () => {
+    // The write drops an issue link to the same PR and re-points the PR pill. The
+    // resolve announces only a PR it changed or cleared, so without this the
+    // desktop board and a paired phone kept the old rows after a not-found or a
+    // failure. One announce per call either way.
+    const pullRequest = 'https://github.com/microsoft/winget-pkgs/pull/474339';
+    const written = { id: 'task-uuid-1', display_id: 7, title: 'Existing', pr_url: pullRequest, issue_links: [] };
+
+    beforeEach(() => {
+      mockTaskRepoUpdate.mockReturnValue(written);
+    });
+
+    it.each([
+      ['not-found', { status: 'not-found', task: null }],
+      ['transient-error', { status: 'transient-error', task: null, message: 'busy' }],
+      ['resolver-unavailable', { status: 'resolver-unavailable', task: null }],
+    ])('announces the write once when the resolve ends %s', async (_status, outcome) => {
+      mockLinkPRForTask.mockResolvedValue(outcome);
+      const context = makeContext();
+
+      await handleLinkPr({ taskId: 'task-uuid-1', prUrl: pullRequest }, context);
+
+      expect(context.onTaskUpdated).toHaveBeenCalledTimes(1);
+      expect(context.onTaskUpdated).toHaveBeenCalledWith(written);
+    });
+
+    it('announces the write once when the resolve throws', async () => {
+      mockLinkPRForTask.mockRejectedValue(new Error('gh exploded'));
+      const context = makeContext();
+
+      const response = await handleLinkPr({ taskId: 'task-uuid-1', prUrl: pullRequest }, context);
+
+      expect(response.success).toBe(false);
+      expect(context.onTaskUpdated).toHaveBeenCalledTimes(1);
+      expect(context.onTaskUpdated).toHaveBeenCalledWith(written);
+    });
+
+    it('does not announce twice when the resolve announced the row itself', async () => {
+      const linked = { ...written, pr_state: 'open' };
+      mockLinkPRForTask.mockImplementation(async (_taskId: string, deps: { onLinked: (task: unknown) => void }) => {
+        deps.onLinked(linked);
+        return { status: 'linked', task: linked };
+      });
+      const context = makeContext();
+
+      await handleLinkPr({ taskId: 'task-uuid-1', prUrl: pullRequest }, context);
+
+      expect(context.onTaskUpdated).toHaveBeenCalledTimes(1);
+      expect(context.onTaskUpdated).toHaveBeenCalledWith(linked);
+    });
+
+    it('announces nothing extra when there was no prUrl write', async () => {
+      mockLinkPRForTask.mockResolvedValue({ status: 'not-found', task: null });
+      const context = makeContext();
+
+      await handleLinkPr({ taskId: 'task-uuid-1' }, context);
+
+      expect(context.onTaskUpdated).not.toHaveBeenCalled();
+    });
+  });
+
   it('handleLinkPr: prUrl naming the stored PR writes nothing and still resolves', async () => {
     mockTaskRepoGetById.mockReturnValue({ id: 'task-uuid-1', display_id: 7, title: 'Existing', pr_url: REVIEWED_PR_URL, pr_number: 98 });
 
