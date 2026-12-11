@@ -316,6 +316,14 @@ describe('Droid Adapter', () => {
       expect(on).toContain(BROWSER_POLICY_PROMPT.slice(0, 40));
       expect(off).not.toContain('--append-system-prompt');
     });
+
+    it('joins a Design agent\'s prompt with it into one flag', () => {
+      const command = adapter.buildCommand(makeOptions({
+        cwd: tempDir, projectRoot: tempDir, prompt: 'go', shell: 'bash', browserAutomationEnabled: true, systemPrompt: 'You only draw.\nNever write code.',
+      }));
+      expect(command.match(/--append-system-prompt/g)).toHaveLength(1);
+      expect(command).toContain(`You only draw. Never write code. ${BROWSER_POLICY_PROMPT.slice(0, 40)}`);
+    });
   });
 
   describe('buildCommand - shell-aware quoting', () => {

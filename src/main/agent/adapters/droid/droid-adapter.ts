@@ -105,6 +105,8 @@ export class DroidAdapter implements AgentAdapter {
   // The folder's `.factory/mcp.json` holds a relay that names no session; each session's environment
   // gives its own URL.
   readonly kangenticMcp = 'per-session' as const;
+  /** `--append-system-prompt` (command-builder.ts). */
+  readonly takesSystemPrompt = true;
   /** A Droid installed in a WSL distro runs there (#286). */
   readonly supportsWslCli = true;
   /**

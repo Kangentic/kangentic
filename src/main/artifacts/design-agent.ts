@@ -14,7 +14,8 @@
  *
  * It starts on the first send and starts with no prompt: every message, the
  * first included, is pasted once it is at its input box, the way a message
- * reaches the task's running agent. A set Design agent that cannot start is
+ * reaches the task's running agent. What it may do is its system prompt
+ * (`design-agent-prompt.ts`). A set Design agent that cannot start is
  * refused with its reason, never routed to the task's agent. Nothing resumes it:
  * a quit, a host loss or a crash leaves an exited row the next send replaces.
  * Done, the task's reset or delete, and the project's hide, relocate or delete
@@ -49,6 +50,7 @@ import { reportPreflightFailure } from '../pty/agent-launch-report';
 import { AGENT_READY_CEILING_MS } from '../pty/lifecycle/agent-output-tracker';
 import { awaitQueuedSessionStart, OPENING_INPUT_WAIT_MS } from '../automations/turn-end/agent-message-delivery';
 import { getProjectRepos } from '../ipc/helpers/project-repos';
+import { briefInFirstMessage, DESIGN_AGENT_PROMPT, forgetBriefing } from './design-agent-prompt';
 
 /** A start on its way, per task: a second send waits for it rather than starting another. */
 const starting = new Map<string, Promise<string>>();
@@ -191,6 +193,7 @@ async function startDesignAgent(context: IpcContext, projectId: string, taskId: 
       mcpServerToken: context.mcpServerHandle.token,
       model: choice.model ?? undefined,
       effort: choice.effort ?? undefined,
+      ...(adapter.takesSystemPrompt ? { systemPrompt: DESIGN_AGENT_PROMPT } : {}),
       cliTarget,
       account: cliTarget ? null : await resolveSpawnAccount(adapter.name),
     };
@@ -244,6 +247,7 @@ async function startDesignAgent(context: IpcContext, projectId: string, taskId: 
     };
     const session = await context.sessionManager.spawn(spawnInput);
     hostFiles = null;
+    if (!adapter.takesSystemPrompt) briefInFirstMessage(session.id);
     if (session.status === 'exited') {
       await endDesignAgentSession(context, session.id);
       throw new RefusalError(`The Design agent's shell "${shell}" did not start. Check it in Settings, Terminal.`);
@@ -279,6 +283,7 @@ async function startDesignAgent(context: IpcContext, projectId: string, taskId: 
 export async function endDesignAgentSession(context: IpcContext, sessionId: string): Promise<void> {
   const session = context.sessionManager.getSession(sessionId);
   if (!session?.designAgentFor) return;
+  forgetBriefing(sessionId);
   context.sessionManager.kill(sessionId);
   const exited = context.sessionManager.awaitExit(sessionId);
   context.sessionManager.remove(sessionId);
