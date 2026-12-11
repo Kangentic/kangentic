@@ -365,6 +365,13 @@ export interface FolderAccountSupport extends AccountSupportBase {
    * reads its working folder's settings as a project's, and the account folder has none.
    */
   loginIsInteractive?: boolean;
+  /**
+   * Each home keeps its login apart, keyed to its own folder, so no account's CLI process can
+   * write another home's login. A listed login that reaches a home with no Kangentic sign-in, while
+   * no Kangentic window held the focus, is then a sign-in outside Kangentic: it is counted, not
+   * reported (`outside_sign_in_while_away`). Absent: such a change is reported.
+   */
+  homeLoginsKeptApart?: boolean;
   sharedEntries: readonly SharedEntry[];
   /**
    * Copies what a conversation keeps in a home's own folder (an `own-dir` entry) into the home a
