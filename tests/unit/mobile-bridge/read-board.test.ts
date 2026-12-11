@@ -1170,7 +1170,7 @@ describe('handleReadBoard', () => {
   });
 
   describe('card parity on the snapshot (protocol 0.28.0)', () => {
-    type SnapshotTask = { id: string; queue_place: unknown; start_blocked_reason: unknown; artifacts: unknown };
+    type SnapshotTask = { id: string; queue_place: unknown; start_blocked_reason: unknown; artifacts: unknown; issue_links: unknown };
     const tasksOf = (payload: unknown): Map<string, SnapshotTask> =>
       new Map((payload as { tasks: SnapshotTask[] }).tasks.map((task) => [task.id, task]));
     const queued = (taskId: string, sessionId: string, projectId = 'proj-1') =>
@@ -1251,6 +1251,23 @@ describe('handleReadBoard', () => {
       const response = await handleReadBoard(fakeRequest({ projectId: 'proj-1' }), fakeSession(), boardContext(), new SubscriptionRegistry(), noSpawnProgressFeed, noQueuePlaceFeed, noPushRegistrations);
 
       expect(tasksOf(response.payload).get('t-design')?.artifacts).toEqual([{ url: 'https://example.com/review', name: 'Design review' }]);
+    });
+
+    it("carries a task's issue links in the order its card draws them", async () => {
+      tasksList.mockReturnValue([{
+        id: 't-issues',
+        issue_links: [
+          { url: 'https://github.com/acme/app/issues/42', tracker: 'github', issue_id: '42', display_id: '#42', repository: 'acme/app', title: 'Crash on save' },
+          { url: 'https://github.com/other/repo/pull/12', tracker: 'github', issue_id: '12', display_id: '#12', repository: 'other/repo', title: null },
+        ],
+      }]);
+
+      const response = await handleReadBoard(fakeRequest({ projectId: 'proj-1' }), fakeSession(), boardContext(), new SubscriptionRegistry(), noSpawnProgressFeed, noQueuePlaceFeed, noPushRegistrations);
+
+      expect(tasksOf(response.payload).get('t-issues')?.issue_links).toEqual([
+        { url: 'https://github.com/acme/app/issues/42', tracker: 'github', display_id: '#42', title: 'Crash on save' },
+        { url: 'https://github.com/other/repo/pull/12', tracker: 'github', display_id: '#12', title: null },
+      ]);
     });
 
     it.each(['full', 'sessions'] as const)("the '%s' view offers an open's resume only to a device that holds start-session", async (view) => {
