@@ -202,6 +202,10 @@ msgstr ""
 msgid "Edit"
 msgstr "Modifier"
 
+#: src/renderer/components/artifacts/ArtifactsChip.tsx
+msgid "Edit artifacts"
+msgstr ""
+
 #: src/renderer/components/artifacts/view/ZoomControl.tsx
 #, fuzzy
 msgid "Fit view"
@@ -399,10 +403,6 @@ msgid "Set up an agent to draw or send notes"
 msgstr ""
 
 #: src/renderer/components/artifacts/ArtifactsChip.tsx
-msgid "Show {countLabel}"
-msgstr ""
-
-#: src/renderer/components/artifacts/ArtifactsChip.tsx
 msgid "Show artifacts"
 msgstr ""
 
@@ -471,6 +471,7 @@ msgstr ""
 msgid "Updated {age}"
 msgstr ""
 
+#: src/renderer/components/artifacts/ArtifactsChip.tsx
 #: src/renderer/components/artifacts/view/ArtifactCard.tsx
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 #, fuzzy

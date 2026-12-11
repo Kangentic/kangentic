@@ -222,7 +222,7 @@ nameless rows borrowed the project's name for their link.
 
 | Place | One artifact | Several |
 |---|---|---|
-| Board card | The Wallpaper mark and the name; a click opens the task's window on the Artifacts view | One stacked pill with the Wallpaper mark and the first artifact's name, then a chevron; a click opens the Artifacts view |
+| Board card | The Wallpaper mark and the name; a click opens the task's window on the Artifacts view | One stacked pill with the Wallpaper mark and the first artifact's name, then a chevron; a click opens a menu of the artifacts, newest first, then Edit artifacts |
 | Task window header | The Artifacts button opens the Artifacts view, a card per link and per saved page or canvas; a link card opens its link there as its Original, and Ctrl+click opens the default browser | The same |
 | Completed task strip | The count; a click opens the Artifacts view, on the artifact when it is a local one | The count; a click opens the Artifacts view |
 | Task window actions menu | Show artifacts opens the Artifacts view | The same |
@@ -245,11 +245,15 @@ Every pill on the card, labels included, is the `card` Pill size: 22px tall with
 apart. The artifacts pill (`ArtifactsCardChip`, #1370) counts local pages and canvases and linked
 artifacts together, local ones first as the overview lists them. It shows the Wallpaper mark and
 the first artifact's name, a link named the way the overview names it (`listArtifacts`, so a Figma
-URL reads as its file name). Several add a chevron (`StackChevron`, #1349) and no count. A click
-opens the task's window on the Artifacts view, straight onto the artifact when the task has one
-local artifact and nothing else, and never a menu of links. The tip says "Show artifacts", with the
-count when there are several. The issue pill marks a stack the same way, and its click opens
-`LinkListMenu`. Settings > Task > Cards has a switch for each kind (`showTaskArtifacts`,
+URL reads as its file name). Several add a chevron (`StackChevron`, #1349) and no count. With one
+artifact a click opens the task's window on the Artifacts view, straight onto the artifact when it
+is a local one, and the tip says "Show artifacts". With several the click opens `LinkListMenu`
+(`wide`, 300px growing to 400px) and the tip gives the count. Each row is one artifact, newest
+first by `updatedAt` (a link with no copy by `added_at`): its mark, its name (cut with an ellipsis,
+whole in a tip only when cut), its latest version on a soft tint, and its age. A row opens its own
+artifact in the view (`onSelect`), and a link with no copy here opens in a browser the way a link
+pill does. "Edit artifacts" under a rule opens the view. The issue pill marks a stack the same way,
+and its click opens the same menu. Settings > Task > Cards has a switch for each kind (`showTaskArtifacts`,
 `showTaskIssues`, `showTaskPullRequests`, all on by default), and a card with nothing to show
 draws no row.
 
