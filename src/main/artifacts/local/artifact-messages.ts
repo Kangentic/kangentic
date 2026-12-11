@@ -36,21 +36,57 @@ export function formatNote(note: ArtifactNoteInput): string {
   return `${note.number}. ${place}${note.text.trim()}`;
 }
 
+/** Characters an agent's prompt reads as a command when a message opens with one. */
+const OPENS_A_COMMAND = /^[/!#&]/;
+
+/** The notes of one message: the marked ones, and what the owner typed with no mark. */
+function splitNotes(notes: readonly ArtifactNoteInput[]): { marked: ArtifactNoteInput[]; unmarked: ArtifactNoteInput[]; place: 'above' | 'below' } {
+  const unmarked = notes.filter((note) => note.board === null);
+  return {
+    marked: notes.filter((note) => note.board !== null),
+    unmarked,
+    place: unmarked.length > 0 && OPENS_A_COMMAND.test(unmarked[0].text.trim()) ? 'below' : 'above',
+  };
+}
+
+/**
+ * The owner's own words, then Kangentic's. A column that reads the owner's
+ * message (the Design column's "signed off*") matches it from its start, so
+ * what they typed goes first, as they typed it. The exception is text a CLI
+ * would run as a command, which follows the tag instead.
+ */
+function withOwnersWords(wrapper: readonly string[], { unmarked, place }: ReturnType<typeof splitNotes>): string {
+  if (unmarked.length === 0) return wrapper.join('\n');
+  const words = unmarked.map((note) => note.text.trim()).join('\n\n');
+  return place === 'above' ? `${words}\n\n${wrapper.join('\n')}` : `${wrapper.join('\n')}\n\n${words}`;
+}
+
 /** Notes on one version: make the changes and save the next version. */
 export function buildNotesMessage(artifact: LocalArtifact, version: number | 'original' | null, notes: readonly ArtifactNoteInput[], capturePath: string | null): string {
+  const split = splitNotes(notes);
+  const { marked, unmarked, place } = split;
+  const where = `${versionLabel(version)} of the local artifact "${artifact.name}"`;
+  const saves = `save the result with ${SAVE_TOOL}, taskId "${artifact.taskId}" and artifactId "${artifact.id}", which makes it the next version. Every later save this turn replaces that version, so save as you go. ${STAYS_LOCAL}`;
   const tag = `<artifact name="${attribute(artifact.name)}" id="${artifact.id}" version="${version ?? ''}">`;
   const lines = [
     tag,
-    `The owner left ${notes.length === 1 ? 'a note' : `${notes.length} notes`} on ${versionLabel(version)} of the local artifact "${artifact.name}".`,
-    `Read it with ${READ_TOOL} if you need its files, make the changes, then save the result with ${SAVE_TOOL}, taskId "${artifact.taskId}" and artifactId "${artifact.id}", which makes it the next version. Every later save this turn replaces that version, so save as you go. ${STAYS_LOCAL}`,
+    marked.length === 0
+      ? `The owner wrote the text ${place} about ${where}.`
+      : `The owner left ${marked.length === 1 ? 'a note' : `${marked.length} notes`} on ${where}${unmarked.length > 0 ? `, and wrote the text ${place}` : ''}.`,
+    marked.length === 0
+      ? `If it asks for a change, read the artifact with ${READ_TOOL} if you need its files, make the change, then ${saves}`
+      : `Read it with ${READ_TOOL} if you need its files, make the changes, then ${saves}`,
   ];
   const newest = latestVersion(artifact);
   if (version !== null && newest !== null && version !== newest) {
     lines.push(`Start from the files of ${versionLabel(version)}, not v${newest}. Your save still becomes the newest version.`);
   }
-  if (capturePath) lines.push(`The view with each note's numbered mark: @${capturePath}`);
-  lines.push('', ...notes.map(formatNote), '</artifact>');
-  return lines.join('\n');
+  const otherVersions = [...new Set(unmarked.flatMap((note) => note.version === undefined ? [] : [versionLabel(note.version)]))];
+  if (otherVersions.length > 0) lines.push(`Some of the text ${place} is about ${otherVersions.join(' and ')}.`);
+  if (capturePath) lines.push(marked.length > 0 ? `The view with each note's numbered mark: @${capturePath}` : `The view as the owner saw it: @${capturePath}`);
+  if (marked.length > 0) lines.push('', ...marked.map(formatNote));
+  lines.push('</artifact>');
+  return withOwnersWords(lines, split);
 }
 
 /**
@@ -58,6 +94,8 @@ export function buildNotesMessage(artifact: LocalArtifact, version: number | 'or
  * layout first, before any change. Notes ride along as the first change.
  */
 export function buildEditMessage(artifact: LocalArtifact, notes: readonly ArtifactNoteInput[], capturePath: string | null): string {
+  const split = splitNotes(notes);
+  const { marked, unmarked, place } = split;
   const original = artifact.original;
   const tag = `<artifact name="${attribute(artifact.name)}" id="${artifact.id}" version="original">`;
   // A readable copy is checked first: any kind may carry one, and it is the file the agent can open.
@@ -81,10 +119,12 @@ export function buildEditMessage(artifact: LocalArtifact, notes: readonly Artifa
     `A page is one index.html. Several screens are a canvas: canvas.json plus one HTML file per board. Save it with ${SAVE_TOOL}, taskId "${artifact.taskId}" and artifactId "${artifact.id}", which makes it v1. Save as you go: the owner watches each save arrive, and every save this turn replaces v1, so the build stays one version. ${STAYS_LOCAL}`,
   ];
   if (notes.length > 0) {
-    lines.push('Once it matches, make these changes too:');
-    if (capturePath) lines.push(`The Original with each note's numbered mark: @${capturePath}`);
-    lines.push('', ...notes.map(formatNote));
+    lines.push(marked.length === 0
+      ? `Once it matches, make the changes in the text ${place} too.`
+      : `Once it matches, make ${unmarked.length > 0 ? `the changes in the text ${place} and these` : 'these changes'} too:`);
+    if (capturePath) lines.push(marked.length > 0 ? `The Original with each note's numbered mark: @${capturePath}` : `The Original as the owner saw it: @${capturePath}`);
+    if (marked.length > 0) lines.push('', ...marked.map(formatNote));
   }
   lines.push('</artifact>');
-  return lines.join('\n');
+  return withOwnersWords(lines, split);
 }
