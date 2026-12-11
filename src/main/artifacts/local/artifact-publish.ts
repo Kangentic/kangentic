@@ -31,8 +31,11 @@ import type { LocalArtifactStore } from './local-artifact-store';
 
 /** No link and no turn end by then: the agent is stuck, or answered somewhere we cannot read. */
 export const PUBLISH_DEADLINE_MS = 10 * 60_000;
-/** After the turn ends: a link in the agent's own message is read from its transcript a little later. */
-export const PUBLISH_LINK_GRACE_MS = 20_000;
+/**
+ * After the turn ends. The publish tool's hook lands in the events file ahead of the turn's own
+ * end, so the link is normally there first; this covers a late read of the file.
+ */
+export const PUBLISH_LINK_GRACE_MS = 5_000;
 
 export const NO_PUBLISHING_AGENT = 'Publishing needs a Design agent that can publish. Choose one in Settings > Artifacts.';
 export const ALREADY_PUBLISHING = 'This artifact is already publishing.';
@@ -193,7 +196,8 @@ export function createArtifactPublisher(deps: ArtifactPublisherDeps): ArtifactPu
     },
 
     isPublishLink(sessionId, url) {
-      return pending.has(sessionId) || (bound.get(sessionId)?.has(url) ?? false);
+      // While a Publish runs only a published page is its link; a tracker link the agent names stays the task's.
+      return (pending.has(sessionId) && isPublishedPageLink(url)) || (bound.get(sessionId)?.has(url) ?? false);
     },
 
     onLinks(sessionId, urls) {

@@ -9,7 +9,6 @@ import { IPC } from '../../../shared/ipc-channels';
 import type { ArtifactPublishEndedEvent } from '../../../shared/types';
 import { RefusalError } from '../../../shared/error-reporting/refusal';
 import { agentRegistry } from '../../agent/agent-registry';
-import type { MessageTrailTracker } from '../../agent/message-trail-tracker';
 import { createChokepointReporter } from '../../analytics/handled-report';
 import { getProjectDb } from '../../db/database';
 import { TaskRepository } from '../../db/repositories/task-repository';
@@ -17,7 +16,7 @@ import { translatePasteSubmitError } from '../../ipc/helpers/paste-error-message
 import type { IpcContext } from '../../ipc/ipc-context';
 import { broadcast } from '../../pop-out/window-broadcast';
 import { PasteSubmitError } from '../../pty/terminal-submit';
-import type { TurnEndedPayload } from '../../pty/session-manager';
+import type { TransientTurnEndedPayload } from '../../pty/session-manager';
 import { announceArtifactsChanged } from '../artifact-linking';
 import type { PublishedArtifactLinks } from '../artifact-detection';
 import { designAgentBrief, forgetBriefing } from '../design-agent-prompt';
@@ -57,7 +56,7 @@ async function submitPublish(context: IpcContext, sessionId: string, payload: st
   }
 }
 
-export function registerArtifactPublishing(context: IpcContext, messageTrailTracker: MessageTrailTracker): void {
+export function registerArtifactPublishing(context: IpcContext): void {
   const publisher = createArtifactPublisher({
     now: () => Date.now(),
     setTimer: (run, delayMs) => setTimeout(run, delayMs),
@@ -72,9 +71,11 @@ export function registerArtifactPublishing(context: IpcContext, messageTrailTrac
   });
   setActiveArtifactPublisher(publisher);
 
+  // The publish tool's own hook names the link. The message trail reads no transient session, so
+  // a link only quoted in the Design agent's reply never arrives, and the hook is the one source.
   context.sessionManager.on('artifact-links', (sessionId: string, published: PublishedArtifactLinks) => publisher.onLinks(sessionId, published.urls));
-  messageTrailTracker.on('artifact-links', (sessionId: string, links: string[]) => publisher.onLinks(sessionId, links));
-  context.sessionManager.on('turn-ended', (payload: TurnEndedPayload) => publisher.onTurnEnded(payload.sessionId, payload.turnStartedAt));
+  // A Design agent's session is transient, so its turn ends on the transient event, never 'turn-ended'.
+  context.sessionManager.on('transient-turn-ended', (payload: TransientTurnEndedPayload) => publisher.onTurnEnded(payload.sessionId, payload.turnStartedAt));
   context.sessionManager.on('exit', (sessionId: string) => publisher.onSessionGone(sessionId));
   context.sessionManager.on('session-removed', (sessionId: string) => publisher.onSessionGone(sessionId));
 }

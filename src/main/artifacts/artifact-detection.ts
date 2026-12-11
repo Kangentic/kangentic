@@ -59,7 +59,7 @@ export function publishedArtifacts(published: Pick<PublishedArtifactLinks, 'urls
 
 export function registerArtifactDetection(context: IpcContext, messageTrailTracker: MessageTrailTracker): void {
   // First, so a Publish's link is its artifact's before the writer below sees it (`isArtifactPublishLink`).
-  registerArtifactPublishing(context, messageTrailTracker);
+  registerArtifactPublishing(context);
 
   const guarded = (label: string, run: () => void): void => {
     try {
