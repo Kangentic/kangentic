@@ -153,14 +153,33 @@ export type AccountProblemCountReason =
    * Every failed CLI run in the streak timed out while the pty host's watchdog wrote a `process
    * not scheduled` line: the OS did not run the host (Sentry DESKTOP-4E, a hidden Mac).
    */
-  'run_timed_out_host_not_scheduled';
+  | 'run_timed_out_host_not_scheduled'
+  /**
+   * A stale usage read whose plan check left the account marked refused: the plan ran out, which
+   * is the state the check exists to find (Sentry DESKTOP-4E).
+   */
+  | 'cache_stale_plan_refused'
+  /**
+   * The agent's own home took a login a folder account holds while no Kangentic window held the
+   * focus and no Kangentic sign-in ran, and the folder still holds it: a sign-in outside Kangentic
+   * (Sentry DESKTOP-4R). Only for an agent that keeps each home's login apart
+   * (`homeLoginsKeptApart`), so no account's own process can write it.
+   */
+  | 'outside_sign_in_while_away';
+
+/** The fixed analytics message for each count reason. */
+const COUNT_REASON_MESSAGES: Record<AccountProblemCountReason, string> = {
+  run_timed_out_host_not_scheduled: 'An agent account read timed out while the OS did not run the pty host',
+  cache_stale_plan_refused: 'A stale usage read on an account whose plan check found it refused',
+  outside_sign_in_while_away: 'An agent home took a listed login while the app was away and no Kangentic sign-in ran',
+};
 
 /** Sends an account problem to usage analytics as `app_error`, in place of a Sentry report. */
 export function countAccountProblem(problem: AccountProblem, agent: string, reason: AccountProblemCountReason): void {
   console.log(`[ACCOUNTS] Counting but not reporting ${problem} (${agent}): ${reason}`);
   trackEvent('app_error', {
     source: 'agent_accounts',
-    message: 'An agent account read timed out while the OS did not run the pty host',
+    message: COUNT_REASON_MESSAGES[reason],
     reason,
     account_problem: problem,
     agent,

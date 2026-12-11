@@ -44,6 +44,9 @@ let repointThrows: boolean;
 let repointCount: number;
 /** The service's clock, epoch ms. */
 let clockMs: number;
+/** When the app last gave up the focus (epoch ms), for the service's `appUnfocusedSince`; null: not wired. */
+let appBlurredAtMs: number | null;
+let counts: Array<Parameters<NonNullable<AccountServiceDependencies['countProblem']>>>;
 
 function loginOf(email: string, orgId: string | null = null): AccountIdentity {
   return { signedIn: true, email, orgId, plan: 'Ultra', hasSubscription: true };
@@ -57,9 +60,11 @@ function homeOf(folder: string | null): AccountIdentity | 'no-answer' | undefine
   return homes.get(folder ?? 'own');
 }
 
-function support(): FolderAccountSupport {
+function support(keptApart = true): FolderAccountSupport {
   return {
     kind: 'folder',
+    // Only the outside-sign-in judgment reads it: the agent keeps each home's login apart.
+    ...(keptApart ? { homeLoginsKeptApart: true } : {}),
     accountEnv: (accountFolder) => ({ TEST_AGENT_HOME: accountFolder }),
     homeEnvVars: ['TEST_AGENT_HOME'],
     defaultHome: () => path.join(root, 'home'),
@@ -87,8 +92,8 @@ function support(): FolderAccountSupport {
 /** A second agent on the same stub support, for tests that keep one agent's counts from another's. */
 const OTHER_AGENT = 'other-test-agent';
 
-function service(options: { withoutRepointHandler?: boolean } = {}): AccountService {
-  const adapter = { name: AGENT, accounts: support() } as unknown as AgentAdapter;
+function service(options: { withoutRepointHandler?: boolean; homeLoginsNotKeptApart?: boolean } = {}): AccountService {
+  const adapter = { name: AGENT, accounts: support(!options.homeLoginsNotKeptApart) } as unknown as AgentAdapter;
   return new AccountService({
     repository,
     getAdapter: (agent) => (agent === AGENT || agent === OTHER_AGENT ? adapter : undefined),
@@ -96,6 +101,9 @@ function service(options: { withoutRepointHandler?: boolean } = {}): AccountServ
     readConfig: () => ({ orderMode: 'manual', autoSwitchAtLimit: true }),
     resolveCliPath: async () => '/usr/bin/test-cli',
     reportProblem: (...reportArguments) => { reports.push(reportArguments); },
+    countProblem: (...countArguments) => { counts.push(countArguments); },
+    // The app is unfocused now, and held no focus since `sinceMs` when its last blur came first.
+    appUnfocusedSince: appBlurredAtMs === null ? undefined : (sinceMs) => appBlurredAtMs !== null && appBlurredAtMs <= sinceMs,
     usesRemoteTarget: async () => remoteTarget,
     repointSessions: options.withoutRepointHandler ? undefined : (homeAccountId, toAccountId) => {
       if (repointThrows) throw new Error('repoint failed');
@@ -151,6 +159,8 @@ beforeEach(() => {
   repointThrows = false;
   repointCount = 0;
   clockMs = NOW_MS;
+  appBlurredAtMs = null;
+  counts = [];
 });
 
 afterEach(() => {
@@ -352,6 +362,123 @@ describe('the facts a to-listed report carries', () => {
     await service().refreshIdentity(own.id);
     expect(toListedFacts()).toMatchObject({ listed_home_holds: 'unknown' });
     expect(JSON.stringify(changeReports())).not.toContain('example.com');
+  });
+});
+
+// Sentry DESKTOP-4R: Claude keys each config folder's Keychain item apart (probe P5), so a folder
+// account's own process cannot write the default home's login. A listed login that reached the
+// home with no Kangentic sign-in, while no Kangentic window held the focus, is a sign-in outside
+// Kangentic: counted, not reported. Anything that leaves a Kangentic `/login` possible still reports.
+describe('a to-listed change while the app was away', () => {
+  const MINUTE_MS = 60 * 1000;
+
+  /** The DESKTOP-4R shape: the row read its own login, then its home took the folder's login. */
+  async function swapAfterOwnRead(accountService: AccountService, own: AgentAccount): Promise<void> {
+    await accountService.checkHomeIdentity(own.id);
+    clockMs = NOW_MS + 3 * MINUTE_MS;
+    homes.set('own', loginOf('b@example.com'));
+    await accountService.refreshIdentity(own.id);
+  }
+
+  it('counts the change once and sends no report when the app held no focus since the row read its own login', async () => {
+    const { own, folder } = ownAndFolder('a@example.com', 'b@example.com');
+    repointCount = 1;
+    // Well before the 15 minute margin ahead of the own-login read.
+    appBlurredAtMs = NOW_MS - 30 * MINUTE_MS;
+    const accountService = service();
+    await swapAfterOwnRead(accountService, own);
+    expect(changeReports()).toEqual([]);
+    expect(counts).toEqual([['identity-changed', AGENT, 'outside_sign_in_while_away']]);
+    // The home is still reconciled: the row is set aside and its sessions follow the login.
+    expect(repository.getById(own.id)?.status).toBe('replaced');
+    expect(repoints).toEqual([[own.id, folder.id]]);
+  });
+
+  it('reports when the app held the focus after that read, as a /login finished in the browser leaves it', async () => {
+    const { own } = ownAndFolder('a@example.com', 'b@example.com');
+    appBlurredAtMs = NOW_MS + MINUTE_MS;
+    const accountService = service();
+    await swapAfterOwnRead(accountService, own);
+    expect(toListedFacts()).toMatchObject({ kangentic_sign_in: 'no', listed_home_holds: 'yes' });
+    expect(counts).toEqual([]);
+  });
+
+  // A /login typed in a focused Kangentic session blurs the app for the browser step. A scheduled
+  // own-login read after that blur still finds the old login, so the blur lands before the read.
+  it('reports when the app blurred shortly before the own-login read, as a /login in a focused session leaves it', async () => {
+    const { own } = ownAndFolder('a@example.com', 'b@example.com');
+    appBlurredAtMs = NOW_MS - 2 * MINUTE_MS;
+    const accountService = service();
+    await swapAfterOwnRead(accountService, own);
+    expect(toListedFacts()).toMatchObject({ kangentic_sign_in: 'no', listed_home_holds: 'yes' });
+    expect(counts).toEqual([]);
+  });
+
+  it('reports in the otherwise counted shape when the agent does not keep each home\'s login apart', async () => {
+    const { own } = ownAndFolder('a@example.com', 'b@example.com');
+    appBlurredAtMs = NOW_MS - 30 * MINUTE_MS;
+    const accountService = service({ homeLoginsNotKeptApart: true });
+    await swapAfterOwnRead(accountService, own);
+    expect(toListedFacts()).toMatchObject({ kangentic_sign_in: 'no', listed_home_holds: 'yes' });
+    expect(counts).toEqual([]);
+  });
+
+  it('counts once per agent per run: a second away change is neither counted nor reported, and is still reconciled', async () => {
+    const { own, folder } = ownAndFolder('a@example.com', 'b@example.com');
+    appBlurredAtMs = NOW_MS - 30 * MINUTE_MS;
+    const accountService = service();
+    await swapAfterOwnRead(accountService, own);
+    expect(repository.getById(own.id)?.status).toBe('replaced');
+    // The home takes its own login back, then the folder's login again.
+    homes.set('own', loginOf('a@example.com'));
+    clockMs = NOW_MS + 6 * MINUTE_MS;
+    expect((await accountService.refreshIdentity(own.id))?.status).toBe('ok');
+    homes.set('own', loginOf('b@example.com'));
+    clockMs = NOW_MS + 9 * MINUTE_MS;
+    await accountService.refreshIdentity(own.id);
+    expect(repository.getById(own.id)?.status).toBe('replaced');
+    expect(repoints.at(-1)).toEqual([own.id, folder.id]);
+    expect(counts).toEqual([['identity-changed', AGENT, 'outside_sign_in_while_away']]);
+    expect(changeReports()).toEqual([]);
+  });
+
+  it('reports and counts nothing when the listed row\'s home holds another login now, as a move leaves it', async () => {
+    const { own, folder } = ownAndFolder('a@example.com', 'b@example.com');
+    appBlurredAtMs = NOW_MS - 30 * MINUTE_MS;
+    homes.set(folder.folderPath!, loginOf('c@example.com'));
+    await swapAfterOwnRead(service(), own);
+    expect(toListedFacts()).toMatchObject({ kangentic_sign_in: 'no', listed_home_holds: 'no' });
+    expect(counts).toEqual([]);
+  });
+
+  it('reports and counts nothing when the listed row\'s home gives no answer', async () => {
+    const { own, folder } = ownAndFolder('a@example.com', 'b@example.com');
+    appBlurredAtMs = NOW_MS - 30 * MINUTE_MS;
+    homes.delete(folder.folderPath!);
+    await swapAfterOwnRead(service(), own);
+    expect(toListedFacts()).toMatchObject({ kangentic_sign_in: 'no', listed_home_holds: 'unknown' });
+    expect(counts).toEqual([]);
+  });
+
+  it('reports when a Kangentic sign-in ended since that read', async () => {
+    const { own, folder } = ownAndFolder('a@example.com', 'b@example.com');
+    appBlurredAtMs = NOW_MS - 10 * MINUTE_MS;
+    const accountService = service();
+    await accountService.checkHomeIdentity(own.id);
+    await accountService.completeLogin(folder.id);
+    homes.set('own', loginOf('b@example.com'));
+    await accountService.refreshIdentity(own.id);
+    expect(toListedFacts()).toMatchObject({ kangentic_sign_in: 'yes' });
+    expect(counts).toEqual([]);
+  });
+
+  it('reports when no read this run found the row\'s own login', async () => {
+    const { own } = ownAndFolder('a@example.com', 'b@example.com');
+    appBlurredAtMs = NOW_MS - 10 * MINUTE_MS;
+    homes.set('own', loginOf('b@example.com'));
+    await service().refreshIdentity(own.id);
+    expect(toListedFacts()).toMatchObject({ since_own_read: 'unknown' });
+    expect(counts).toEqual([]);
   });
 });
 

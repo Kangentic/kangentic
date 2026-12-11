@@ -29,7 +29,13 @@ import { RATE_LIMIT_WINDOWS } from './status-parser';
 /**
  * Claude Code accounts (task #1057). `CLAUDE_CONFIG_DIR` is Claude's documented way to stay
  * signed in to several accounts (Authentication, "Log in with multiple accounts"): each folder
- * keeps its own `.credentials.json` and, on macOS, its own Keychain entry.
+ * keeps its own `.credentials.json` and, on macOS, its own Keychain entry. Read from the published
+ * packages (1.0.128, 2.0.77 and 2.1.112, the last with readable source, Sentry DESKTOP-4R): with
+ * `CLAUDE_CONFIG_DIR` set, the item's name ends in the first 8 hex digits of the folder's SHA-256,
+ * so no account's process can write another home's login (`homeLoginsKeptApart`, probe P5 in
+ * `docs/integrations/accounts.md`). That was read from code and docs, not run on a Mac. The one
+ * exception Claude's docs name, a Console sign-in with no API key, is kept outside the folder and has
+ * no plan to track.
  *
  * Measured with three real accounts on Claude Code 2.1.319: a second login in its own folder left
  * the default one signed in; an interactive session wrote its transcript through a `projects`
@@ -763,6 +769,9 @@ export const CLAUDE_ACCOUNT_SUPPORT: FolderAccountSupport = {
   loginEmailArgs: (email) => ['--email', email],
   readHomeIdentity: readClaudeHomeLogin,
   loginFiles: claudeLoginFiles,
+  // Each `CLAUDE_CONFIG_DIR` keeps its own Keychain item and `.credentials.json` (probe P5, read
+  // from the packages and docs, not run on a Mac).
+  homeLoginsKeptApart: true,
   sharedEntries: SHARED_ENTRIES,
   carryConversation: carryClaudePlanFiles,
   identify: identifyClaudeAccount,

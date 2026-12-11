@@ -224,10 +224,15 @@ could see, which is counted here and never sent to Sentry; extras: `reason` (`re
 same shell took to run its line, counted in place of an `abandoned` report; extras: `reason`
 (`stopped_before_shells_usual_line`), `agent`, `shell` (a name from a fixed list), `ended_by`
 (`pause`, `kill`), `platform`),
-`agent_accounts` (a usage or sign-in read whose every failed CLI run in a row timed out while the
-pty host's watchdog said the OS did not run it, counted once per streak in place of a report;
-extras: `reason` (`run_timed_out_host_not_scheduled`), `account_problem` (`usage-read-empty`,
-`identity-read-failed`), `agent`, `platform`),
+`agent_accounts` (an account problem counted in place of a report: a usage or sign-in read whose
+every failed CLI run in a row timed out while the pty host's watchdog said the OS did not run it,
+once per streak; a stale usage read streak whose plan check marked the account refused, once per
+streak; or, for an agent that keeps each home's login apart, its own home that took a listed login
+while no Kangentic window held the focus and no Kangentic sign-in ran, once per agent per run;
+extras: `reason`
+(`run_timed_out_host_not_scheduled`, `cache_stale_plan_refused`, `outside_sign_in_while_away`),
+`account_problem` (`usage-read-empty`, `identity-read-failed`, `identity-changed`), `agent`,
+`platform`),
 `agent_session_id` (an agent's session id that came after the capture window while the pty host's
 watchdog said the OS did not run it between the spawn and the capture, counted once per agent per
 run in place of an `AgentSessionIdCapturedLateError` report; extras: `reason`

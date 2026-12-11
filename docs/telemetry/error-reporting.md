@@ -1651,7 +1651,11 @@ in one Sentry org, one triage surface.
     Its run exited 0 and its own usage fetch refreshed nothing, which a network drop, a refused fetch
     and a sign-in that needs renewing all look like. DESKTOP-4E's one on 0.62.0 was a first read, and
     its cause is not known. It carries `cache_age` (`under_1h`, `1h_to_1d`, `over_1d`, or `unknown`)
-    and `agent_cli_version`, so a cache that never refreshes reads apart from one that missed a pass.
+    and `agent_cli_version`, so a cache that never refreshes reads apart from one that missed a pass,
+    and `plan_check`, what the plan check after the read did (`answered_ok`, `refused`, `no_answer`,
+    `failed`, `pending`, `skipped_recent`, `skipped_marked`). On 0.72.0 DESKTOP-4E's stale reports
+    could not say whether their check had just found the plan ran out. A streak whose check marked
+    the account refused is now counted once (`reason: cache_stale_plan_refused`) and never reported.
     A `no-windows` read carries `agent_cli_version` too. DESKTOP-4E's 0.61.0 event was one with
     no version, and a plan whose windows are all null looked the same as a Claude Code release
     that renamed them. The renamed case now has its own problem: a Claude cache whose
