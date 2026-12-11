@@ -592,6 +592,7 @@ export function toSession(session: ManagedSession): Session {
     commandTerminalRespawn: session.commandTerminalRespawn || undefined,
     hasUserInput: session.hasUserInput || undefined,
     startStalled: session.startStalled || undefined,
+    designAgentName: session.designAgentFor ? session.agentName ?? null : undefined,
     permissionMode: session.permissionMode ?? undefined,
     startBlockedReason: session.startBlockedReason ?? undefined,
     suspendedBy: session.suspendedBy ?? undefined,

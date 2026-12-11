@@ -232,6 +232,34 @@ describe('SessionManager agent-absence wiring', () => {
     callback(sessionId);
   }
 
+  describe('hasAgentLeft, asked before a paste', () => {
+    const SHELL = { pid: 4242, ppid: 1, comm: 'pwsh' };
+    const CLI = { pid: 5000, ppid: 4242, comm: 'claude' };
+
+    function answer(rows: ProcessInfo[]): void {
+      (manager as unknown as { host: { listProcesses: () => Promise<ProcessInfo[]> } }).host.listProcesses = async () => rows;
+    }
+
+    it.each([
+      { label: 'is true for a shell whose agent is gone', rows: [SHELL], overrides: {}, left: true },
+      { label: 'is false while the agent runs', rows: [SHELL, CLI], overrides: {}, left: false },
+      { label: 'is false when the listing cannot say', rows: [], overrides: {}, left: false },
+      { label: 'is false under WSL, whose agent no listing reaches', rows: [SHELL], overrides: { shell: 'wsl -d Ubuntu' }, left: false },
+      { label: 'is false on an SSH host', rows: [SHELL], overrides: { pty: hostPty() }, left: false },
+      { label: 'is false for a launch that has not shown its agent', rows: [SHELL], overrides: { startedAt: new Date().toISOString() }, left: false },
+    ])('$label', async ({ rows, overrides, left }) => {
+      seedSession(overrides);
+      answer(rows);
+      expect(await manager.hasAgentLeft('session-1')).toBe(left);
+    });
+
+    it('is true inside the spawn grace once the agent has shown it ran', async () => {
+      seedSession({ startedAt: new Date().toISOString(), agentStartObservedAt: Date.now() });
+      answer([SHELL]);
+      expect(await manager.hasAgentLeft('session-1')).toBe(true);
+    });
+  });
+
   describe('a launch that ended before its agent showed it ran', () => {
     const ABANDON_MS = 15_000;
 

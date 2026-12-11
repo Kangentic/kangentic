@@ -2146,6 +2146,8 @@ export interface Session {
    * Transient and never shown; its `taskId` is its own. See src/shared/sessions/session-owner.ts.
    */
   designAgentFor?: string | null;
+  /** The agent a Design agent's session runs, which Settings may have changed since. */
+  designAgentName?: string | null;
   /**
    * For a transient session, the durable Command Terminal SLOT id (`slot-1`, ...)
    * main allocated at spawn (honoring the slot a desktop window asked for). Null

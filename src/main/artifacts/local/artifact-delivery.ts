@@ -166,6 +166,13 @@ async function deliverArtifactMessage(context: IpcContext, scope: ArtifactDelive
   if (!sessionId) {
     const live = context.sessionManager.findLiveSessionByTaskId(scope.taskId);
     sessionId = live && context.sessionManager.isWritable(live.id) ? live.id : null;
+    // Its agent exited and left its shell open. It is retired as the absence sweep would, so the
+    // message waits for the task's next agent rather than running in that shell.
+    if (sessionId && await context.sessionManager.hasAgentLeft(sessionId)) {
+      context.sessionManager.retireAgentlessSession(sessionId);
+      if (context.sessionManager.isWritable(sessionId)) throw new RefusalError('The agent just exited. Try again in a minute.');
+      sessionId = null;
+    }
   }
 
   if (!sessionId) {
