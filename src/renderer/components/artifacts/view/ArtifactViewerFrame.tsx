@@ -4,6 +4,7 @@ import { useLingui } from '@lingui/react/macro';
 import { CircleAlert } from 'lucide-react';
 import { PLUGINS_ATTRIBUTE, type WebviewElement } from '../../browser/webview-types';
 import { captureGuestFrame } from '../../browser/guest-capture';
+import { motionReduced } from '../../../utils/motion-reduced';
 import { describeIpcError } from '../../../lib/ipc-error';
 import { reportRendererFailure } from '../../../utils/renderer-failure';
 import {
@@ -86,9 +87,9 @@ export interface ArtifactViewerHandle {
   glideTo: (number: number, reduceMotion: boolean) => void;
   /** What the canvas shows now, as a PNG in base64, or null when the capture failed. */
   capture: () => Promise<string | null>;
-  /** Back to 100%. */
+  /** Glide back to 100%. */
   reset: () => void;
-  /** Fit the canvas to the view, and keep it fitted until a drag or a zoom. */
+  /** Glide to the canvas fitted to the view, and keep it fitted until a drag or a zoom. */
   fit: () => void;
   /** Hand the canvas the keyboard, so its zoom keys work once a note is written. */
   focus: () => void;
@@ -172,7 +173,7 @@ export function ArtifactViewerFrame({
   // The canvas says where it is once it rests. A command's own answer is heard at once, so its
   // control does not change a moment after the click.
   const command = useCallback((name: 'reset' | 'fit') => {
-    webviewRef.current?.executeJavaScript<ViewerViewState | undefined>(`window.${VIEWER_GLOBAL}.${name}()`).then((view) => {
+    webviewRef.current?.executeJavaScript<ViewerViewState | undefined>(`window.${VIEWER_GLOBAL}.${name}(${motionReduced()})`).then((view) => {
       if (view) keepView(view);
     }).catch(() => {
       // report-ok: the viewer reloaded or detached; a new page starts at its own view
@@ -284,6 +285,7 @@ export function ArtifactViewerFrame({
       ...(revision ? { revision } : {}),
       labels: { play: t`Play`, live: t`Live`, recommended: t`Recommended`, original: t`Original` },
       insets: insetsRef.current,
+      reduceMotion: motionReduced(),
       ...(besideOriginal ? { beside: 'original' as const } : {}),
       ...(view ? { view } : {}),
       ...(version === 'original' && pdf ? { pdf } : {}),

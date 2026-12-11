@@ -58,6 +58,8 @@ export interface ViewerShowRequest {
   /** Draw the Original, faded and unmarked, to the right of the boards (#1370 [33]). */
   beside?: 'original';
   insets?: ViewerInsets;
+  /** Motion is off in the app, so the page's own zoom keys jump too. */
+  reduceMotion?: boolean;
 }
 
 /** A PDF file name the viewer may frame without a sandbox: one file in its folder, ending in `.pdf`. */
@@ -163,10 +165,13 @@ export interface ViewerCommands {
   next(): Promise<ViewerEvent[]>;
   getView(): ViewerViewState;
   setView(view: ViewerViewState): boolean;
-  /** Back to 100%, the column centered. Resolves with the view it gave. */
-  reset(): ViewerViewState;
-  /** Fit view: every board at once, and again whenever they or the view change size, until a drag or a zoom. */
-  fit(): ViewerViewState;
+  /** Glide back to 100%, the column centered. Answers with the view it ends at. */
+  reset(reduceMotion: boolean): ViewerViewState;
+  /**
+   * Fit view: glide to every board at once, and fit again whenever they or the view change size,
+   * until a drag or a zoom. Answers with the view it ends at.
+   */
+  fit(reduceMotion: boolean): ViewerViewState;
   /** The floating controls took more or less room. */
   setInsets(insets: ViewerInsets): void;
   zoomBy(factor: number): void;

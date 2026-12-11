@@ -58,12 +58,14 @@ import {
   initialView,
   sanitizeView,
   startingBoardHeight,
+  viewBetween,
   wheelPan,
   wheelZoom,
   zoomAt,
   type BoardGrowth,
   type ViewState,
 } from './view-math';
+import { GLIDE_MS } from '../shared/artifacts/view-zoom';
 
 interface MountedBoard {
   board: CanvasBoard;
@@ -132,6 +134,10 @@ let beside: BesideBoard | null = null;
 /** A pan, zoom or glide has begun and not yet rested. */
 let moving = false;
 let view: ViewState = { x: 0, y: 0, zoom: 1 };
+/** The next frame of a glide, while one runs. Any other move ends it where it is. */
+let glideFrame: number | null = null;
+/** Motion is off. The app says so; opened on its own, the browser's own preference does. */
+let reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 /** Fit view is on. A drag or a zoom turns it off. */
 let fitted = false;
 /** Boards that fit hold still where Fit view centered them, so turning it off moves nothing. A reset ends it. */
@@ -235,12 +241,15 @@ function emitView(): void {
   emit({ type: 'view', ...shownView() });
 }
 
-function applyView(nextView: ViewState, origin: 'user' | 'restore' | 'fit' = 'user'): void {
+function applyView(nextView: ViewState, origin: 'user' | 'restore' | 'fit' | 'glide' = 'user'): void {
+  stopGlide();
   if (stillMode) {
     placeStill();
     return;
   }
-  if (origin !== 'fit') {
+  // Fit view's place and a glide's are already inside the canvas's edge.
+  const placed = origin === 'fit' || origin === 'glide';
+  if (!placed) {
     fitted = false;
     restoreTarget = origin === 'restore' ? { x: nextView.x, y: nextView.y, zoom: nextView.zoom } : null;
   }
@@ -248,8 +257,8 @@ function applyView(nextView: ViewState, origin: 'user' | 'restore' | 'fit' = 'us
     emit({ type: 'moving' });
     moving = true;
   }
-  // A canvas has an edge: the view stops where the boards end. Fit view's own is already inside it.
-  view = origin === 'fit' ? { ...nextView } : heldView(nextView);
+  // A canvas has an edge: the view stops where the boards end.
+  view = placed ? { x: nextView.x, y: nextView.y, zoom: nextView.zoom } : heldView(nextView);
   // The dots are the canvas's own, so they pan with it.
   canvas.style.backgroundPosition = `${view.x}px ${view.y}px`;
   layer.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.zoom})`;
@@ -258,13 +267,42 @@ function applyView(nextView: ViewState, origin: 'user' | 'restore' | 'fit' = 'us
   emitView();
 }
 
-/** Fit the boards again. A view being restored keeps its place, which only the boards' width being fitted uses. */
+function stopGlide(): void {
+  if (glideFrame !== null) window.cancelAnimationFrame(glideFrame);
+  glideFrame = null;
+}
+
+/** Move the view to `target` over GLIDE_MS, or at once with motion off. `whenThere` runs only if nothing ends it first. */
+function glideView(target: ViewState, whenThere?: () => void): void {
+  stopGlide();
+  if (reduceMotion || sameView(target, view)) {
+    applyView(target, 'glide');
+    whenThere?.();
+    return;
+  }
+  const from = { ...view };
+  const startedAt = performance.now();
+  const step = (now: number) => {
+    const progress = easeOutCubic((now - startedAt) / GLIDE_MS);
+    applyView(progress < 1 ? viewBetween(from, target, progress) : target, 'glide');
+    if (progress < 1) glideFrame = window.requestAnimationFrame(step);
+    else whenThere?.();
+  };
+  glideFrame = window.requestAnimationFrame(step);
+}
+
+/** Fit view's place. A view being restored keeps its own, which only the boards' width being fitted uses. */
+function fittedView(): ViewState | null {
+  return fitView(restoreTarget ?? view, contentSize.width, contentSize.height, canvas.clientWidth, canvas.clientHeight, insets);
+}
+
+/** Fit the boards again. */
 function refit(): void {
-  const next = fitView(restoreTarget ?? view, contentSize.width, contentSize.height, canvas.clientWidth, canvas.clientHeight, insets);
+  const next = fittedView();
   if (next && !sameView(next, view)) applyView(next, 'fit');
 }
 
-/** Turn Fit view on. */
+/** Turn Fit view on at once, for a version that opens fitted. */
 function fit(): void {
   if (stillMode || pageShowing()) return;
   fitted = true;
@@ -273,14 +311,28 @@ function fit(): void {
   emitView();
 }
 
-/** Back to where a canvas opens, at 100%. */
-function resetView(): void {
-  if (pageShowing()) return;
-  centered = false;
-  applyView(homeView());
+/** Turn Fit view on and glide there. The view it ends at. */
+function glideToFit(): ViewState {
+  const target = stillMode || pageShowing() ? null : fittedView();
+  if (!target) return shownView();
+  fitted = true;
+  centered = true;
+  glideView(target);
+  return { ...target, fitted };
 }
 
-/** Move the view by a scroll or a glide. One that moves nothing leaves Fit view on. */
+/** Glide back to where a canvas opens, at 100%. The view it ends at. */
+function resetView(): ViewState {
+  if (stillMode || pageShowing()) return shownView();
+  centered = false;
+  fitted = false;
+  restoreTarget = null;
+  const target = heldView(homeView());
+  glideView(target);
+  return target;
+}
+
+/** Move the view by a scroll. One that moves nothing leaves Fit view on. */
 function scrollView(nextView: ViewState): void {
   if (fitted && sameView(heldView(nextView), view)) return;
   applyView(nextView);
@@ -636,6 +688,7 @@ function showPicture(value: unknown): void {
 }
 
 function clearArtifact(): void {
+  stopGlide();
   for (const child of [...layer.children]) {
     if (child !== picture && !leaving.some((element) => element === child)) child.remove();
   }
@@ -917,9 +970,7 @@ function endMarkGesture(event: PointerEvent, cancelled: boolean): boolean {
   return true;
 }
 
-let glideFrame: number | null = null;
-
-function popBadge(badge: HTMLElement, reduceMotion: boolean): void {
+function popBadge(badge: HTMLElement): void {
   const className = reduceMotion ? 'mark-flash' : 'mark-pop';
   badge.classList.remove('mark-pop', 'mark-flash');
   // Read layout so a second pop on the same badge starts its animation over.
@@ -927,35 +978,20 @@ function popBadge(badge: HTMLElement, reduceMotion: boolean): void {
   badge.classList.add(className);
 }
 
-function glideTo(number: unknown, reduceMotion: unknown): boolean {
+function glideTo(number: unknown): boolean {
   if (typeof number !== 'number' || pageShowing()) return false;
   const badge = layer.querySelector<HTMLElement>(`.mark-badge[data-number="${number}"]:not([data-pending])`);
   if (!badge) return false;
   const centerX = Number(badge.dataset.centerX);
   const centerY = Number(badge.dataset.centerY);
   if (!Number.isFinite(centerX) || !Number.isFinite(centerY)) return false;
-  if (glideFrame !== null) window.cancelAnimationFrame(glideFrame);
-  glideFrame = null;
-  const target = viewCenteredOn(view, { x: centerX, y: centerY }, canvas.clientWidth, canvas.clientHeight);
-  if (reduceMotion === true) {
-    scrollView(target);
-    popBadge(badge, true);
-    return true;
+  const target = heldView(viewCenteredOn(view, { x: centerX, y: centerY }, canvas.clientWidth, canvas.clientHeight));
+  // One that moves nothing leaves Fit view on.
+  if (!sameView(target, view)) {
+    fitted = false;
+    restoreTarget = null;
   }
-  const from = { ...view };
-  const startedAt = performance.now();
-  const GLIDE_MS = 300;
-  const step = (now: number) => {
-    const progress = easeOutCubic((now - startedAt) / GLIDE_MS);
-    scrollView({ x: from.x + (target.x - from.x) * progress, y: from.y + (target.y - from.y) * progress, zoom: from.zoom });
-    if (progress < 1) {
-      glideFrame = window.requestAnimationFrame(step);
-      return;
-    }
-    glideFrame = null;
-    popBadge(badge, false);
-  };
-  glideFrame = window.requestAnimationFrame(step);
+  glideView(target, () => popBadge(badge));
   return true;
 }
 
@@ -1038,6 +1074,7 @@ async function show(request: unknown): Promise<ViewerShowResult> {
     else if (request.kind === 'canvas') return fail(version, 'not_found', null);
   }
 
+  hearMotion(request.reduceMotion);
   const wasFitted = fitted;
   keepShownBoards();
   clearArtifact();
@@ -1140,6 +1177,8 @@ canvas.addEventListener('pointermove', (event) => {
     return;
   }
   if (!pan || event.pointerId !== pan.pointerId) return;
+  // A drag that catches a glide goes on from where it caught it.
+  if (glideFrame !== null) pan = { ...pan, startX: event.clientX, startY: event.clientY, viewX: view.x, viewY: view.y };
   applyView({ x: pan.viewX + event.clientX - pan.startX, y: pan.viewY + event.clientY - pan.startY, zoom: view.zoom });
 });
 
@@ -1239,6 +1278,10 @@ function setTheme(theme: unknown, colors?: unknown): void {
   }
 }
 
+function hearMotion(motionOff: unknown): void {
+  if (typeof motionOff === 'boolean') reduceMotion = motionOff;
+}
+
 const initialTheme = new URLSearchParams(location.search).get('theme');
 setTheme(initialTheme);
 
@@ -1247,13 +1290,13 @@ const viewerApi: ViewerCommands = Object.freeze({
   next,
   getView: shownView,
   setView: (value: unknown): boolean => !pageShowing() && restoreView(value),
-  reset: (): ViewState => {
-    resetView();
-    return shownView();
+  reset: (motionOff: unknown): ViewState => {
+    hearMotion(motionOff);
+    return resetView();
   },
-  fit: (): ViewState => {
-    fit();
-    return shownView();
+  fit: (motionOff: unknown): ViewState => {
+    hearMotion(motionOff);
+    return glideToFit();
   },
   setInsets,
   zoomBy: (factor: unknown): void => {
@@ -1278,7 +1321,10 @@ const viewerApi: ViewerCommands = Object.freeze({
     renderAllMarks();
   },
   markPlaces,
-  glideTo,
+  glideTo: (number: unknown, motionOff: unknown): boolean => {
+    hearMotion(motionOff);
+    return glideTo(number);
+  },
 });
 
 Object.defineProperty(window, VIEWER_GLOBAL, { value: viewerApi, writable: false, configurable: false });
