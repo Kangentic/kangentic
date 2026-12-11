@@ -5,6 +5,7 @@
  * the host, it overlaps the capture, it ends with it, and it stays off the one host
  * where it would leak.
  */
+import { EventEmitter } from 'node:events';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 
 vi.mock('electron', () => ({
@@ -14,7 +15,7 @@ vi.mock('electron', () => ({
 
 import { BrowserWindow, type WebContents } from 'electron';
 import { holdGuestRendering } from '../../src/main/browser/cdp/guest-capture-hold';
-import { captureScreenshot, SCREENSHOT_TIMEOUT_MS } from '../../src/main/browser/cdp/cdp';
+import { captureScreenshot, MAX_CAPTURE_RESTARTS, SCREENSHOT_TIMEOUT_MS, ScreenshotNotComposited } from '../../src/main/browser/cdp/cdp';
 
 interface HostState {
   minimized?: boolean;
@@ -39,14 +40,19 @@ function fakeGuest(
 ) {
   const capturePageSpy = vi.fn(capturePage);
   const hostCapturePageSpy = vi.fn(hostCapturePage);
-  const guest = {
+  // An emitter, so a test can commit a new document (`did-navigate`) mid-capture.
+  const events = new EventEmitter();
+  const guest = Object.assign(events, {
     hostWebContents: { isDestroyed: () => false, capturePage: hostCapturePageSpy },
     isDestroyed: () => false,
     capturePage: capturePageSpy,
     debugger: { sendCommand },
-  } as unknown as WebContents;
-  return { guest, capturePageSpy, hostCapturePageSpy };
+  }) as unknown as WebContents;
+  return { guest, events, capturePageSpy, hostCapturePageSpy };
 }
+
+/** A call that never settles, as Chromium leaves a capture it will not answer. */
+const NEVER = (): Promise<never> => new Promise<never>(() => undefined);
 
 afterEach(() => {
   vi.useRealTimers();
@@ -249,6 +255,7 @@ describe('captureScreenshot holds the guest for the capture', () => {
       hostState: 'visible',
       hostHold: 'settled',
       guestHold: 'settled',
+      documentCommits: 'none',
     });
     await vi.advanceTimersByTimeAsync(SCREENSHOT_TIMEOUT_MS);
     await assertion;
@@ -260,11 +267,197 @@ describe('captureScreenshot holds the guest for the capture', () => {
   });
 });
 
+describe('a new document committing mid-capture restarts the capture (DESKTOP-46, 0.71.0 and 0.72.0)', () => {
+  // Measured on Electron 45.6.1: a `Page.captureScreenshot` in flight when the
+  // page commits a new document never answers, on a lane and on a pane, and the
+  // same command sent at the commit answers in under 200 ms. Both Windows lane
+  // events of 0.71.0 and 0.72.0 started their capture as the page loaded again.
+  it('sends the capture again at the commit and answers with it', async () => {
+    vi.useFakeTimers();
+    hostWindow();
+    const sendCommand = vi.fn<() => Promise<unknown>>()
+      .mockImplementationOnce(NEVER)
+      .mockImplementation(async () => ({ data: 'AFTER_COMMIT' }));
+    const { guest, events } = fakeGuest(async () => ({}), sendCommand);
+
+    const pending = captureScreenshot(guest);
+    await vi.advanceTimersByTimeAsync(7);
+    events.emit('did-navigate');
+
+    await expect(pending).resolves.toBe('AFTER_COMMIT');
+    expect(sendCommand).toHaveBeenCalledTimes(2);
+    expect(events.listenerCount('did-navigate')).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('ignores the replaced attempt failing once its document is gone', async () => {
+    vi.useFakeTimers();
+    hostWindow();
+    let failReplaced: (error: Error) => void = () => undefined;
+    const sendCommand = vi.fn<() => Promise<unknown>>()
+      .mockImplementationOnce(() => new Promise((_resolve, reject) => { failReplaced = reject; }))
+      .mockImplementation(async () => ({ data: 'AFTER_COMMIT' }));
+    const { guest, events } = fakeGuest(async () => ({}), sendCommand);
+
+    const pending = captureScreenshot(guest);
+    events.emit('did-navigate');
+    failReplaced(new Error('target closed'));
+
+    await expect(pending).resolves.toBe('AFTER_COMMIT');
+  });
+
+  it('stops restarting past the cap and ends at the bound with nothing left running', async () => {
+    vi.useFakeTimers();
+    hostWindow();
+    const sendCommand = vi.fn(NEVER);
+    const { guest, events, capturePageSpy } = fakeGuest(async () => ({}), sendCommand);
+
+    const pending = captureScreenshot(guest);
+    const settledError = pending.catch((error: unknown) => error);
+    for (let commit = 0; commit < MAX_CAPTURE_RESTARTS + 3; commit += 1) {
+      await vi.advanceTimersByTimeAsync(100);
+      events.emit('did-navigate');
+    }
+    await vi.advanceTimersByTimeAsync(SCREENSHOT_TIMEOUT_MS);
+
+    await expect(settledError).resolves.toMatchObject({
+      name: 'ScreenshotNotComposited',
+      documentCommits: 'over_cap',
+      message: expect.stringMatching(/kept loading new documents/),
+    });
+    expect(sendCommand).toHaveBeenCalledTimes(1 + MAX_CAPTURE_RESTARTS);
+    expect(events.listenerCount('did-navigate')).toBe(0);
+    const atEnd = capturePageSpy.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(100);
+    expect(capturePageSpy).toHaveBeenCalledTimes(atEnd);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('says restarted when a commit was restarted and the capture still got no frame', async () => {
+    vi.useFakeTimers();
+    hostWindow();
+    const { guest, events } = fakeGuest(async () => ({}), NEVER);
+
+    const settledError = captureScreenshot(guest).catch((error: unknown) => error);
+    events.emit('did-navigate');
+    await vi.advanceTimersByTimeAsync(SCREENSHOT_TIMEOUT_MS);
+
+    await expect(settledError).resolves.toMatchObject({ documentCommits: 'restarted' });
+  });
+
+  it('ends the capture with the newest attempt\'s rejection, well before the bound', async () => {
+    vi.useFakeTimers();
+    hostWindow();
+    const detached = new Error('detached');
+    const sendCommand = vi.fn<() => Promise<unknown>>().mockImplementation(() => Promise.reject(detached));
+    const { guest, events } = fakeGuest(async () => ({}), sendCommand);
+
+    const settledError = captureScreenshot(guest).catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(5);
+
+    await expect(settledError).resolves.toBe(detached);
+    expect(events.listenerCount('did-navigate')).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('ends the capture with the restarted attempt\'s rejection while the replaced one is still pending', async () => {
+    vi.useFakeTimers();
+    hostWindow();
+    const secondFailure = new Error('second attempt failed');
+    const sendCommand = vi.fn<() => Promise<unknown>>()
+      .mockImplementationOnce(NEVER)
+      .mockImplementation(() => Promise.reject(secondFailure));
+    const { guest, events } = fakeGuest(async () => ({}), sendCommand);
+
+    const settledError = captureScreenshot(guest).catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(5);
+    events.emit('did-navigate');
+    await vi.advanceTimersByTimeAsync(5);
+
+    await expect(settledError).resolves.toBe(secondFailure);
+    expect(sendCommand).toHaveBeenCalledTimes(2);
+    expect(events.listenerCount('did-navigate')).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('rejects the capture, and throws nothing out of the commit, when the restarted send throws at once', async () => {
+    vi.useFakeTimers();
+    hostWindow();
+    const targetGone = new Error('target gone');
+    const sendCommand = vi.fn<() => Promise<unknown>>()
+      .mockImplementationOnce(NEVER)
+      .mockImplementation(() => { throw targetGone; });
+    const { guest, events } = fakeGuest(async () => ({}), sendCommand);
+
+    const settledError = captureScreenshot(guest).catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(5);
+    // A commit runs `send()` inside an event listener, where a throw would escape the emitter.
+    expect(() => events.emit('did-navigate')).not.toThrow();
+
+    await expect(settledError).resolves.toBe(targetGone);
+    expect(events.listenerCount('did-navigate')).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it.each([
+    { label: 'exactly the cap', commits: MAX_CAPTURE_RESTARTS, expected: 'restarted' },
+    { label: 'one past the cap', commits: MAX_CAPTURE_RESTARTS + 1, expected: 'over_cap' },
+  ] as const)('sends at most 1 + cap times and reports $expected after $label of commits', async ({ commits, expected }) => {
+    vi.useFakeTimers();
+    hostWindow();
+    const sendCommand = vi.fn(NEVER);
+    const { guest, events } = fakeGuest(async () => ({}), sendCommand);
+
+    const settledError = captureScreenshot(guest).catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(5);
+    for (let commit = 0; commit < commits; commit += 1) events.emit('did-navigate');
+    await vi.advanceTimersByTimeAsync(SCREENSHOT_TIMEOUT_MS);
+
+    await expect(settledError).resolves.toMatchObject({ name: 'ScreenshotNotComposited', documentCommits: expected });
+    expect(sendCommand).toHaveBeenCalledTimes(1 + MAX_CAPTURE_RESTARTS);
+  });
+
+  it('tells a lane nothing about a window, since it has none to show', async () => {
+    vi.useFakeTimers();
+    vi.mocked(BrowserWindow.fromWebContents).mockReturnValue(null);
+    const { guest } = fakeGuest(async () => ({}), NEVER);
+    // A lane has no host webContents: the hold passes through and reads `none`.
+    Object.assign(guest, { hostWebContents: undefined });
+
+    const settledError = captureScreenshot(guest).catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(SCREENSHOT_TIMEOUT_MS);
+
+    const error = await settledError;
+    expect(error).toMatchObject({ hold: 'no_host', hostState: 'none', documentCommits: 'none' });
+    expect((error as Error).message).toMatch(/drew no frame/);
+    expect((error as Error).message).not.toMatch(/Kangentic is showing again/);
+  });
+});
+
+describe('a timeout after a document committed blames the loading page first', () => {
+  it.each([
+    { label: 'a minimized host', hostState: 'minimized', cpuSpeedLimit: 'unknown' },
+    { label: 'a visible host under a CPU limit below half', hostState: 'visible', cpuSpeedLimit: '<50' },
+  ] as const)('keeps the navigation message over the window and CPU ones for $label', ({ hostState, cpuSpeedLimit }) => {
+    const error = new ScreenshotNotComposited({
+      hold: 'armed',
+      hostState,
+      hostHold: 'settled',
+      guestHold: 'settled',
+      cpuSpeedLimit,
+      documentCommits: 'restarted',
+    });
+
+    expect(error.message).toMatch(/kept loading new documents/);
+    expect(error.message).toMatch(/Retry once the page has finished navigating/);
+    expect(error.message).not.toMatch(/not being composited|limiting the processor/);
+  });
+});
+
 describe('a capture that timed out says whether the hold was answered (DESKTOP-46)', () => {
   // The second DESKTOP-46 event armed the hold on a visible host and still got no
   // frame. These tell "the host compositor stopped" (the hold's own calls never
   // returned) from "the hold was answered and CDP's capture still hung".
-  const NEVER = (): Promise<unknown> => new Promise(() => undefined);
   const ANSWERED = async (): Promise<unknown> => ({});
 
   /** `hostState: null` is a host with no window to read. */

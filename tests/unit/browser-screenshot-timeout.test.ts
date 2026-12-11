@@ -22,7 +22,7 @@ import { captureScreenshot, ScreenshotNotComposited, SCREENSHOT_TIMEOUT_MS } fro
 
 /** A guest whose `sendCommand` behaves as configured. */
 function fakeGuest(sendCommand: (method: string) => Promise<unknown>): WebContents {
-  return { debugger: { sendCommand } } as unknown as WebContents;
+  return { on: () => undefined, off: () => undefined, debugger: { sendCommand } } as unknown as WebContents;
 }
 
 /**
@@ -38,6 +38,8 @@ function guestInHost(hostWindowState: { minimized: boolean; visible: boolean }):
     hostWebContents: { isDestroyed: () => false, capturePage: async () => ({}) },
     isDestroyed: () => false,
     capturePage: async () => ({}),
+    on: () => undefined,
+    off: () => undefined,
     debugger: { sendCommand: () => new Promise<never>(() => {}) },
   } as unknown as WebContents;
 }
@@ -68,14 +70,16 @@ describe('captureScreenshot timeout', () => {
     await assertion;
   });
 
-  it('names the cause and a next step the agent can act on', async () => {
-    vi.useFakeTimers();
-    const guest = fakeGuest(() => new Promise<never>(() => {}));
+  it('names a next step the agent can act on, and no window, for a surface with no host (a lane)', async () => {
+    // A lane is an offscreen window nobody can show, so telling the agent to wait
+    // for Kangentic to show again was wrong (DESKTOP-46, 0.71.0 and 0.72.0).
+    const error = await timedOutError(fakeGuest(() => new Promise<never>(() => {})));
 
-    const pending = captureScreenshot(guest);
-    const assertion = expect(pending).rejects.toThrow(/not being composited/);
-    await vi.advanceTimersByTimeAsync(SCREENSHOT_TIMEOUT_MS);
-    await assertion;
+    expect(error).toMatchObject({ name: 'ScreenshotNotComposited', hostState: 'none' });
+    const message = (error as Error).message;
+    expect(message).toMatch(/drew no frame/);
+    expect(message).toMatch(/query_dom/);
+    expect(message).not.toMatch(/not showing|is showing again|not being composited/);
   });
 
   it('does not tell the agent Kangentic is out of sight when its window is visible (DESKTOP-46)', async () => {

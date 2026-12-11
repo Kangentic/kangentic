@@ -62,6 +62,16 @@ import { trackGuestCrash } from './guest-crash-state';
  *     These are asymmetric with key events, so keys passing proves nothing.
  *   - Destroying one offscreen window leaves its siblings alive and driveable.
  *
+ * Re-measured on Electron 45.6.1, Windows, 2026-12-11, in a minimized app, after
+ * two Windows lane captures timed out (Sentry DESKTOP-46, 0.71.0 and 0.72.0). An
+ * idle lane still captured in 30 to 160 ms after minutes without a paint, so
+ * offscreen rendering still does not stall. What hung was a capture in flight
+ * when the page committed a new document (a reload, a cross-site load, a client
+ * redirect): it never answered while the lane painted on, and neither a
+ * repeating `capturePage` nor a repeating `invalidate()` changed that. A `<webview>`
+ * pane hung the same way. `captureScreenshot` in `cdp/cdp.ts` now sends the
+ * capture again at each commit; decision 44 has the table.
+ *
  * ## Cost, and why it stays bounded
  *
  * Each lane is a renderer process, which is inherent to any isolation
@@ -98,7 +108,8 @@ import { trackGuestCrash } from './guest-crash-state';
  *
  * Capture itself is unaffected: `Page.captureScreenshot` forces its own frame,
  * and an explicit `invalidate()` before capturing changed nothing (identical
- * byte counts at every frame rate tested).
+ * byte counts at every frame rate tested). On 45.6.1 a repeating `invalidate()`
+ * did not rescue a capture a document commit had cut off either (decision 44).
  */
 export const LANE_FRAME_RATE = 10;
 

@@ -723,7 +723,7 @@ in one Sentry org, one triage surface.
     classes and the attach, capture and composite failures only), `browser_passkey_guard` (tag
     `surface`: `lane`, `drive` or `created`, for a virtual passkey authenticator a guest refused;
     `src/main/browser/passkey-guard.ts`, no new data class). A `ScreenshotNotComposited`
-    report also carries eight fixed tags, so it can say why the capture got no frame (Sentry
+    report also carries nine fixed tags, so it can say why the capture got no frame (Sentry
     DESKTOP-46, a timeout 18 s after an unlock that could not say whether the capture hold armed):
     `surface` (`pane`, `hidden`, `parked`, `popout`, `lane`), `host_window` (`visible`,
     `minimized`, `hidden`, `none`) and `hold` (`armed`, `skipped_hidden`, `no_host`), both read
@@ -764,12 +764,21 @@ in one Sentry org, one triage surface.
     has its answer. The host writes that line only once the OS runs it again, so a host hidden
     outright in that background state waits up to 15 s for it (`CAPTURE_HOST_GAP_WAIT_MS`). A
     focused app, or one holding no activity, reports at once, a lane included.
+    The ninth, `document_commits` (`none`, `restarted`, `over_cap`), says whether the page committed
+    a new document while the capture waited. Two Windows lane events (0.71.0 and 0.72.0, focused
+    and in the background, no limit, no gap) started their capture as the page loaded again, and a
+    capture in flight at a commit never answers, on a lane or a pane (measured on Electron 45.6.1,
+    decision 44). `captureScreenshot` now sends the capture again at each commit, up to
+    `MAX_CAPTURE_RESTARTS`, so a timeout reading `restarted` or `over_cap` is a page that kept
+    navigating, and one reading `none` is another cause. A lane's timeout no longer tells the agent
+    to wait for Kangentic to show again, since a lane has no window to show.
     Every timeout that is still sent carries `host_gap` (`yes`, `no`, or `unknown` with no host
     stderr to read) as a detail tag, outside the latch key. None is a new data class: the `electron`
     breadcrumbs already carry power events and window focus with their timestamps (the
     speed-limit crumb included, until this change), the two hold tags describe Kangentic's own
-    calls, and the display server and the speed-limit bucket are few-value facts about the
-    machine, the same class as `host_window`. A `CaptureExceedsSurface` report carries five, so it
+    calls, the display server and the speed-limit bucket are few-value facts about the
+    machine, the same class as `host_window`, and `document_commits` is a count of the page's
+    own loads, bucketed to three values. A `CaptureExceedsSurface` report carries five, so it
     can say what the refused request looked like (Sentry DESKTOP-48, a refusal that could not say which of the
     bound's inputs was wrong): `surface` as above, `target` (`viewport`, `full_page`, `element`),
     `clipped` (`yes`, `no`), `emulated` (`yes`, `no`, and `unknown` when no CDP session was

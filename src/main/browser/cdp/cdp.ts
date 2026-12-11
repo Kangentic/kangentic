@@ -735,6 +735,35 @@ export interface ScreenshotOptions {
  */
 export const SCREENSHOT_TIMEOUT_MS = 5000;
 
+/**
+ * How many times one capture sends `Page.captureScreenshot` again after a new
+ * document commits in the page, all inside the one `SCREENSHOT_TIMEOUT_MS`.
+ *
+ * A capture in flight when a new main-frame document commits never resolves.
+ * Measured on Electron 45.6.1, Windows, in a minimized app: a reload, a
+ * cross-site load and a client redirect that committed 5 to 40 ms into the
+ * capture hung it to the bound every time, on a lane (16 of 16) and on a
+ * `<webview>` pane (3 of 3), and a raw capture left 25 s never answered. The
+ * page painted on, so no hold cures it: a repeating `capturePage` and a
+ * repeating `invalidate()` around the capture both still timed out. A capture
+ * sent again at the commit answered in 126 to 181 ms (14 of 14). A same-document
+ * `pushState` does not commit and never hung (decision 44).
+ */
+export const MAX_CAPTURE_RESTARTS = 4;
+
+/**
+ * Whether a new document committed in the page while a timed-out capture
+ * waited: none, some (each one restarted the capture), or more than
+ * `MAX_CAPTURE_RESTARTS` (the last ones were not restarted).
+ */
+export type CaptureDocumentCommits = 'none' | 'restarted' | 'over_cap';
+
+/** How a timeout reads the number of document commits its capture saw. */
+function documentCommitsOutcome(commitCount: number): CaptureDocumentCommits {
+  if (commitCount === 0) return 'none';
+  return commitCount <= MAX_CAPTURE_RESTARTS ? 'restarted' : 'over_cap';
+}
+
 /** What the capture hold did, carried to the driver's report (never to the agent). */
 export interface CaptureHoldDiagnostics {
   hold: CaptureHoldOutcome;
@@ -745,6 +774,8 @@ export interface CaptureHoldDiagnostics {
   guestHold: HoldSettlement;
   /** The CPU speed limit the OS last advertised, bucketed, read when the capture timed out. */
   cpuSpeedLimit: CpuSpeedLimitBucket;
+  /** Whether a new document committed in the page while the capture waited. */
+  documentCommits: CaptureDocumentCommits;
 }
 
 /** The agent's pointer to the tools a timed-out capture leaves working. */
@@ -769,6 +800,7 @@ export class ScreenshotNotComposited extends Error {
   readonly hostHold: HoldSettlement;
   readonly guestHold: HoldSettlement;
   readonly cpuSpeedLimit: CpuSpeedLimitBucket;
+  readonly documentCommits: CaptureDocumentCommits;
   /**
    * The pty host's not-scheduled line count when the capture started, so the
    * driver can ask whether the OS left the host unrun inside the capture's
@@ -778,18 +810,23 @@ export class ScreenshotNotComposited extends Error {
 
   constructor(diagnostics: CaptureHoldDiagnostics, hostGapMark: HostSchedulingGapMark = hostSchedulingGap.mark()) {
     // The bound is interpolated, never restated: the agent-facing message, the
-    // race below, and the test all have to move together when it changes.
+    // timer in `captureScreenshot`, and the test all have to move together when it changes.
     const seconds = SCREENSHOT_TIMEOUT_MS / 1000;
     let message: string;
-    // Checked before the plain visible branch, since a CPU-limited timeout is
-    // also on a visible host.
-    if (isCpuLimitedTimeout(diagnostics.hostState, diagnostics.cpuSpeedLimit)) {
+    // Checked first: a page that kept loading new documents is the cause the
+    // capture saw, whatever the window or the CPU were doing.
+    if (diagnostics.documentCommits !== 'none') {
+      message = `The page kept loading new documents while the screenshot waited, and no frame came within ${seconds}s. Retry once the page has finished navigating. ${NON_PIXEL_TOOLS}`;
+    } else if (isCpuLimitedTimeout(diagnostics.hostState, diagnostics.cpuSpeedLimit)) {
+      // Checked before the plain visible branch, since a CPU-limited timeout is
+      // also on a visible host.
       message = `The Browser pane drew no frame within ${seconds}s while the computer was limiting the processor to under half its speed. ${NON_PIXEL_TOOLS}`;
-    } else if (diagnostics.hostState === 'visible') {
-      // On a visible host the message makes no claim about the window. Every
-      // Windows event of DESKTOP-46 timed out with the host on screen, and the agent
-      // told the user to bring back a window already in front of them. Whether a
-      // retry helps there is unknown, so the message promises nothing about one.
+    } else if (diagnostics.hostState === 'visible' || diagnostics.hostState === 'none') {
+      // These make no claim about the window. Every Windows event of DESKTOP-46
+      // timed out with the host on screen, and the agent told the user to bring
+      // back a window already in front of them. A surface with no host window
+      // (a lane, offscreen) has no window to bring back at all. Whether a retry
+      // helps is unknown, so the message promises nothing about one.
       message = `The Browser pane drew no frame within ${seconds}s. ${NON_PIXEL_TOOLS}`;
     } else {
       message = `The Browser pane produced no frame within ${seconds}s, which means its window is not being composited. Retrying will not help until Kangentic is showing again. ${NON_PIXEL_TOOLS}`;
@@ -801,6 +838,7 @@ export class ScreenshotNotComposited extends Error {
     this.hostHold = diagnostics.hostHold;
     this.guestHold = diagnostics.guestHold;
     this.cpuSpeedLimit = diagnostics.cpuSpeedLimit;
+    this.documentCommits = diagnostics.documentCommits;
     Object.defineProperty(this, 'hostGapMark', { value: hostGapMark, enumerable: false });
   }
 }
@@ -810,19 +848,52 @@ export async function captureScreenshot(
   options: ScreenshotOptions = {},
 ): Promise<string | null> {
   let timer: NodeJS.Timeout | undefined;
+  let documentCommits = 0;
+  let onDocumentCommit: (() => void) | undefined;
   // Taken as the capture starts, so a timeout asks only about a gap inside it.
   const hostGapMark = hostSchedulingGap.mark();
   const captureHold = holdGuestRendering(webContents);
+  const params = {
+    format: options.format ?? 'png',
+    quality: options.quality,
+    clip: options.clip
+      ? { ...options.clip, scale: options.clip.scale ?? 1 }
+      : undefined,
+    captureBeyondViewport: options.captureBeyondViewport ?? options.fullPage ?? false,
+  };
   try {
-    const capture = webContents.debugger.sendCommand('Page.captureScreenshot', {
-      format: options.format ?? 'png',
-      quality: options.quality,
-      clip: options.clip
-        ? { ...options.clip, scale: options.clip.scale ?? 1 }
-        : undefined,
-      captureBeyondViewport: options.captureBeyondViewport ?? options.fullPage ?? false,
-    }) as Promise<{ data: string }>;
-    const bounded = new Promise<never>((_resolve, reject) => {
+    const result = await new Promise<{ data: string }>((resolve, reject) => {
+      // Every attempt answers the one promise: the first to resolve wins, and the
+      // newest attempt's rejection (the debugger detached, the guest gone) ends
+      // the capture as it always did. A later answer lands on a settled promise.
+      let latestAttempt = 0;
+      const send = (): void => {
+        latestAttempt += 1;
+        const thisAttempt = latestAttempt;
+        let pending: Promise<{ data: string }>;
+        try {
+          pending = webContents.debugger.sendCommand('Page.captureScreenshot', params) as Promise<{ data: string }>;
+        } catch (error) {
+          // A send that throws at once ends the capture as a rejection would. At
+          // a commit this runs in an event listener, where a throw would escape.
+          reject(error);
+          return;
+        }
+        pending.then(resolve, (error: unknown) => {
+          // report-ok: an attempt a newer one replaced is the document that went away; the newest attempt still answers.
+          if (thisAttempt !== latestAttempt) return;
+          reject(error);
+        });
+      };
+      // `did-navigate` fires for a main-frame document commit only, never for a
+      // same-document navigation, which never hung a capture.
+      onDocumentCommit = (): void => {
+        documentCommits += 1;
+        if (documentCommits <= MAX_CAPTURE_RESTARTS) send();
+        // Past the cap the last attempt stands, and the bound answers.
+      };
+      webContents.on('did-navigate', onDocumentCommit);
+      send();
       timer = setTimeout(() => {
         // Read the settlement now, while the hold is still running: at its start
         // nothing had had time to return.
@@ -833,12 +904,13 @@ export async function captureScreenshot(
           hostHold: settlement.host,
           guestHold: settlement.guest,
           cpuSpeedLimit: cpuSpeedLimitBucket(),
+          documentCommits: documentCommitsOutcome(documentCommits),
         }, hostGapMark));
       }, SCREENSHOT_TIMEOUT_MS);
     });
-    const result = await Promise.race([capture, bounded]);
     return result.data ?? null;
   } finally {
+    if (onDocumentCommit) webContents.off('did-navigate', onDocumentCommit);
     captureHold.end();
     if (timer) clearTimeout(timer);
   }
