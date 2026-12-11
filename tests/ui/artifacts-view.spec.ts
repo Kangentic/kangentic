@@ -483,7 +483,7 @@ test.describe('Artifacts view', () => {
     const notes = page.getByTestId('artifact-note');
     const markField = page.getByTestId('artifact-mark-note-input');
     const taskWindow = page.getByTestId('task-detail-dialog');
-    await expect(field).toHaveAttribute('placeholder', 'Send a message');
+    await expect(field).toHaveAttribute('placeholder', "Send a message to the task's agent");
 
     const push = (event: unknown) => page.evaluate((pushed) => (window as unknown as ViewerStubWindow).__pushViewerEvent(pushed), event);
     /** A click on a still board, which main answers with the element under it. */
@@ -658,7 +658,7 @@ test.describe('Artifacts view', () => {
         target.__mockArtifactSendGate = null;
       });
       await field.fill('');
-      await expect(field).toHaveAttribute('placeholder', 'Send a message');
+      await expect(field).toHaveAttribute('placeholder', "Send a message to the task's agent");
       await expect(notes).toHaveCount(0);
       const sends = await page.evaluate(() => (window as unknown as { __mockArtifactSends: Array<{ input: { notes: Array<{ text: string }> } }> }).__mockArtifactSends);
       expect(sends.slice(3).map((send) => send.input.notes.map((note) => note.text))).toEqual([
@@ -902,7 +902,7 @@ test.describe('Artifacts view', () => {
 
     await test.step('a Design agent nobody messaged shows no bar, unless it waits on a person', async () => {
       await setDesignAgent({ agent: 'claude', model: 'haiku', effort: 'low' });
-      await expect(page.getByTestId('artifact-notes-input')).toBeVisible();
+      await expect(page.getByTestId('artifact-notes-input')).toHaveAttribute('placeholder', 'Send a message to the Design agent');
       await expect(handle).toHaveCount(0);
       await setActivity('sess-design', 'permission');
       await expect(mark).toHaveAttribute('data-mark', 'agent-question');

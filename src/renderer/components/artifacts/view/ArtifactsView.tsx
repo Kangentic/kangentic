@@ -743,6 +743,7 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
             shown={shown}
             text={message}
             onText={setMessage}
+            toDesignAgent={agent.designAgent !== null}
             sending={sending}
             sendable={sendable}
             onRemove={(noteId) => {
