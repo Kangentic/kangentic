@@ -16,9 +16,11 @@ const MAX_PAGE_HEIGHT = 4000;
 /** How long the page may take to lay out again at its board's height. */
 const RESIZE_TIMEOUT_MS = 1_000;
 const RESIZE_POLL_MS = 30;
-/** Twice the widest card, so a picture stays sharp on a high-density screen. */
-const STILL_WIDTH = 524;
-const STILL_JPEG_QUALITY = 82;
+/** A card's picture: twice the widest card, so it stays sharp on a high-density screen. */
+const CARD_STILL_WIDTH = 524;
+const CARD_STILL_JPEG_QUALITY = 82;
+/** The Timeline's: as wide as it was drawn, since it stands in for the board itself. */
+const BOARD_STILL_JPEG_QUALITY = 92;
 /** How long a page may take to say its boards are drawn. */
 const READY_TIMEOUT_MS = 12_000;
 const READY_POLL_MS = 150;
@@ -60,7 +62,7 @@ async function showWholeBoard(guest: WebContents, resize: (width: number, height
   await guest.executeJavaScript('new Promise((drawn) => { setTimeout(() => drawn(true), 500); requestAnimationFrame(() => requestAnimationFrame(() => drawn(true))); })');
 }
 
-async function draw(url: string): Promise<string | null> {
+async function draw(url: string, boardSized: boolean): Promise<string | null> {
   return withArtifactStillPage({ url, width: PAGE_WIDTH, height: PAGE_HEIGHT }, async (guest, resize) => {
     const deadline = Date.now() + READY_TIMEOUT_MS;
     for (;;) {
@@ -72,14 +74,17 @@ async function draw(url: string): Promise<string | null> {
     await showWholeBoard(guest, resize);
     const image = await guest.capturePage();
     if (image.isEmpty()) return null;
-    const still = image.resize({ width: STILL_WIDTH, quality: 'good' });
-    return `data:image/jpeg;base64,${still.toJPEG(STILL_JPEG_QUALITY).toString('base64')}`;
+    const still = boardSized
+      ? image.toJPEG(BOARD_STILL_JPEG_QUALITY)
+      : image.resize({ width: CARD_STILL_WIDTH, quality: 'good' }).toJPEG(CARD_STILL_JPEG_QUALITY);
+    return `data:image/jpeg;base64,${still.toString('base64')}`;
   });
 }
 
 /**
  * The artifact's picture as a data URL, from memory when this save was drawn before. The newest
- * version's, or the Original's before any version, unless `version` names another.
+ * version's, or the Original's before any version, sized for a card. With `version`, that
+ * version's, sized for the Timeline to lay over its board.
  */
 export async function artifactStill(
   artifactKey: string,
@@ -89,14 +94,15 @@ export async function artifactStill(
 ): Promise<string | null> {
   const drawn = drawnVersion(artifact, version);
   if (!drawn) return null;
-  const key = `${artifactKey}:${drawn.query.v}:${drawn.savedAt}`;
+  const boardSized = version !== undefined;
+  const key = `${artifactKey}:${drawn.query.v}:${drawn.savedAt}:${boardSized ? 'board' : 'card'}`;
   const kept = keptStills.get(key);
   if (kept) return kept;
   const running = stillsInFlight.get(key);
   if (running) return running;
   const work = (async () => {
     const urlFor = await viewerUrl();
-    const still = await draw(urlFor({ ...drawn.query, still: '1' }));
+    const still = await draw(urlFor({ ...drawn.query, still: '1' }), boardSized);
     if (still) {
       keptStills.set(key, still);
       const oldest = keptStills.keys().next();

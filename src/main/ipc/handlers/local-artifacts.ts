@@ -111,7 +111,8 @@ export function registerLocalArtifactHandlers(context: IpcContext): void {
     return { viewerUrl: viewerUrl({}) };
   });
 
-  // A card's picture: what the artifact shows now, drawn out of sight once per save.
+  // A picture drawn out of sight once per save: what the artifact shows now for its card, or one
+  // version at its board's size for the Timeline.
   ipcMain.handle(IPC.ARTIFACTS_STILL, async (_event, taskId: unknown, artifactId: unknown, projectId: unknown, version: unknown): Promise<string | null> => {
     const drawn = version === undefined || version === 'original' ? version : versionOf(version);
     const scope = scopeOf(context, projectId, taskId);
