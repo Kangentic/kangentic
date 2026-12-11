@@ -120,6 +120,36 @@ describe('local artifact MCP handlers', () => {
     expect(fs.readFileSync(board(2), 'utf8')).toBe('<h1>Second build</h1>');
   });
 
+  it('opens the task\'s Artifacts view on its first artifact only, and keeps the rest of the window\'s saved state', async () => {
+    const tasks = new TaskRepository(db);
+    const context = makeContext(db, projectPath, task.id);
+    const savedView = () => JSON.parse(tasks.getById(task.id)?.detail_view_state ?? 'null') as unknown;
+    tasks.setDetailViewState(task.id, JSON.stringify({ dividerRatio: 0.4, changesOpen: true, browserOpen: true }));
+
+    const first = await handleArtifactSave({ path: writeCanvas('first', 'Pricing'), name: 'Pricing page' }, context);
+    const artifactId = (first.data as { artifactId: string }).artifactId;
+    expect(events[0].opens).toBe(true);
+    expect(savedView()).toEqual({ dividerRatio: 0.4, artifactsOpen: true, artifactsSelected: artifactId });
+
+    // Hidden since: neither a new version nor a second artifact opens it again.
+    tasks.setDetailViewState(task.id, JSON.stringify({ dividerRatio: 0.4 }));
+    await handleArtifactSave({ path: writeCanvas('again', 'Pricing v2'), artifactId }, context);
+    await handleArtifactSave({ path: writeCanvas('second', 'Checkout'), name: 'Checkout' }, context);
+    expect(events.map((event) => event.opens)).toEqual([true, undefined, undefined]);
+    expect(savedView()).toEqual({ dividerRatio: 0.4 });
+  });
+
+  it('opens a window that has no saved state, and leaves one that does not parse alone', async () => {
+    const tasks = new TaskRepository(db);
+    const answer = await handleArtifactSave({ path: writeCanvas('draft', 'Pricing'), name: 'Pricing' }, makeContext(db, projectPath, task.id));
+    expect(tasks.getById(task.id)?.detail_view_state).toBe(JSON.stringify({ artifactsOpen: true, artifactsSelected: (answer.data as { artifactId: string }).artifactId }));
+
+    const other = tasks.create({ title: 'Other', description: '', swimlane_id: task.swimlane_id });
+    tasks.setDetailViewState(other.id, '{not json');
+    await handleArtifactSave({ path: writeCanvas('other', 'Other'), name: 'Other' }, makeContext(db, projectPath, other.id));
+    expect(tasks.getById(other.id)?.detail_view_state).toBe('{not json');
+  });
+
   it('saves a single HTML file as a page', async () => {
     const file = path.join(root, 'page.html');
     fs.writeFileSync(file, '<p>hello</p>');
@@ -252,7 +282,7 @@ describe('local artifact MCP handlers', () => {
       expect(drawingFolder).toBe(path.join(projectPath, '.kangentic', 'drawings', task.id));
       // The answer is all an agent reads, so both folders and the id are in it.
       for (const value of [artifactId, folder, drawingFolder]) expect(answer.message).toContain(value);
-      expect(events).toEqual([{ projectId: 'project-1', taskId: task.id, artifactId, version: null }]);
+      expect(events).toEqual([{ projectId: 'project-1', taskId: task.id, artifactId, version: null, opens: true }]);
 
       fs.cpSync(folder, drawingFolder, { recursive: true });
       fs.writeFileSync(path.join(drawingFolder, 'index.html'), '<h1>Changed</h1>');

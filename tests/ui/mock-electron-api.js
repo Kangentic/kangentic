@@ -1393,6 +1393,16 @@
     var changed = { projectId: projectId, taskId: taskId, artifactId: artifactId, version: null };
     localArtifactListeners.slice().forEach(function (listener) { listener(changed); });
   }
+  // An agent's save of a new artifact, as main announces it. A test calls it.
+  if (typeof window !== 'undefined') {
+    window.__mockAgentSavesArtifact = function (projectId, artifact) {
+      var first = localArtifactsOf(artifact.taskId).length === 0;
+      localArtifactsOf(artifact.taskId).push(artifact);
+      var changed = { projectId: projectId, taskId: artifact.taskId, artifactId: artifact.id, version: 1 };
+      if (first) changed.opens = true;
+      localArtifactListeners.slice().forEach(function (listener) { listener(changed); });
+    };
+  }
   // A refusal main throws: the version named must be one the artifact holds, as the real handlers check.
   function keepLocalArtifactVersions(projectId, taskId, artifactId, version, keep) {
     var artifact = localArtifactsOf(taskId).find(function (entry) { return entry.id === artifactId; });

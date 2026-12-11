@@ -711,6 +711,16 @@ export function TaskDetailWindow({
     toggleArtifactsOpen(task.id);
   }), [isEditing, formOverArtifacts, artifactsPopOut, changeLayout, artifactsOpen, browserOpen, changesOpen, descriptionPeekOpen, shellOpen, toggleBrowserOpen, toggleChangesOpen, setShellOpen, toggleArtifactsOpen, setWorkflowPanelOpen, task.id]);
 
+  // It also opens by itself, on an agent's first save, so the views this window alone holds go here.
+  const [artifactsWereOpen, setArtifactsWereOpen] = useState(artifactsOpen);
+  if (artifactsOpen !== artifactsWereOpen) {
+    setArtifactsWereOpen(artifactsOpen);
+    if (artifactsOpen) {
+      setDescriptionPeekOpen(false);
+      setWorkflowPanelOpen(false);
+    }
+  }
+
   // The workflow panel is the fourth right-hand view, and as exclusive as the
   // rest: opening it puts the others away, the shell included.
   const handleToggleWorkflow = useCallback(() => changeLayout(() => {
@@ -1130,7 +1140,7 @@ export function TaskDetailWindow({
 
   return (
     <>
-      <div className="flex h-full w-full flex-col overflow-hidden" data-testid="task-detail-dialog">
+      <div className="flex h-full w-full flex-col overflow-hidden" data-testid="task-detail-dialog" data-detail-task-id={task.id}>
         <div
           ref={titleBarRef}
           className="border-b border-edge flex-shrink-0 select-none"

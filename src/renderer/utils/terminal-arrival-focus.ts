@@ -167,11 +167,7 @@ export function resolveArrivalFocus(input: ArrivalFocusInput): ArrivalFocusDecis
   // longer than any mount takes, so a slow arrival is granted rather than raced;
   // see ARRIVAL_CLAIM_TTL_MS.
   const { claim } = input;
-  if (
-    claim
-    && claim.fingerprint === input.windowFocusFingerprint
-    && input.now - claim.at <= ARRIVAL_CLAIM_TTL_MS
-  ) {
+  if (claim && claimIsLive(claim, input.windowFocusFingerprint, input.now)) {
     return claim.sessionId === input.sessionId
       ? { allow: true, reason: 'claim' }
       : { allow: false, reason: 'claim-mismatch' };
@@ -260,6 +256,15 @@ export function claimArrivalFocus(sessionId: string | null): void {
   }
   arrivalClaim = { sessionId, fingerprint: windowFocusFingerprint(), at: Date.now() };
   traceTerminalRenderer(sessionId, 'arrival-claim', { fingerprint: arrivalClaim.fingerprint });
+}
+
+function claimIsLive(claim: NonNullable<ArrivalFocusInput['claim']>, fingerprint: string, now: number): boolean {
+  return claim.fingerprint === fingerprint && now - claim.at <= ARRIVAL_CLAIM_TTL_MS;
+}
+
+/** Whether a gesture's claim on this session's terminal still holds, for a host that shows the terminal only then. */
+export function isArrivalClaimed(sessionId: string): boolean {
+  return arrivalClaim?.sessionId === sessionId && claimIsLive(arrivalClaim, windowFocusFingerprint(), Date.now());
 }
 
 /**

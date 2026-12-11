@@ -12,7 +12,7 @@
 import path from 'node:path';
 import { CANVAS_MANIFEST_FILE, PAGE_ENTRY_FILE, parseCanvasManifest } from '../../../shared/artifacts/canvas-manifest';
 import { cleanArtifactName, isLocalArtifactId, latestVersion } from '../../../shared/artifacts/local-artifacts';
-import type { LocalArtifact, Task } from '../../../shared/types';
+import type { LocalArtifact, Task, TaskDetailViewState } from '../../../shared/types';
 import { TaskRepository } from '../../db/repositories/task-repository';
 import { HostTransferError } from '../../remote/host-transfer';
 import { agentPathsOf } from '../../remote/host-paths';
@@ -92,15 +92,39 @@ async function filesAtAgentPath(context: CommandContext, sourcePath: string): Pr
  * here on, so a failed index write must not tell the agent the save failed, or it
  * saves again and makes a second one. The next list rewrites the index from disk.
  */
-async function announceSave(store: LocalArtifactStore, context: CommandContext, tasks: TaskRepository, taskId: string, artifactId: string, version: number | null): Promise<void> {
+async function announceSave(store: LocalArtifactStore, context: CommandContext, tasks: TaskRepository, taskId: string, saved: { artifactId: string; version: number | null; created: boolean }): Promise<void> {
+  const { artifactId, version } = saved;
+  let opens = false;
   try {
-    await refreshLocalArtifactIndex(store, tasks, taskId);
+    const { artifacts } = await refreshLocalArtifactIndex(store, tasks, taskId);
+    // The task's first artifact, made by an agent: its window opens on it.
+    opens = saved.created && artifacts.length === 1;
+    if (opens) saveArtifactsOpen(tasks, taskId, artifactId);
     const updated = tasks.getById(taskId);
     if (updated) context.onTaskPrLinkChanged?.(updated);
   } catch (error) {
     artifactToolsReporter.report(error, { tags: { stage: 'index_after_save' } });
   }
-  localArtifactEvents.emit('changed', { projectId: context.projectId, taskId, artifactId, version });
+  localArtifactEvents.emit('changed', { projectId: context.projectId, taskId, artifactId, version, ...(opens ? { opens: true as const } : {}) });
+}
+
+/**
+ * Save the task's window as open on this artifact, for a window no renderer has
+ * loaded yet. One that has loaded it hears the change event and saves its own state.
+ */
+function saveArtifactsOpen(tasks: TaskRepository, taskId: string, artifactId: string): void {
+  const saved = tasks.getById(taskId)?.detail_view_state ?? null;
+  let state: unknown = {};
+  try {
+    if (saved !== null) state = JSON.parse(saved);
+  } catch {
+    // report-ok: a state that does not parse is left as it is, and the window ignores it too
+    return;
+  }
+  if (typeof state !== 'object' || state === null || Array.isArray(state)) return;
+  // The view is exclusive, so a Changes panel or Browser pane left open goes away, as it does on a click.
+  const next: TaskDetailViewState = { ...state, artifactsOpen: true, artifactsSelected: artifactId, changesOpen: undefined, browserOpen: undefined };
+  tasks.setDetailViewState(taskId, JSON.stringify(next));
 }
 
 export async function handleArtifactSave(params: Record<string, unknown>, context: CommandContext): Promise<CommandResponse> {
@@ -130,7 +154,7 @@ export async function handleArtifactSave(params: Record<string, unknown>, contex
     const saved = await store.saveVersion({ taskId: task.id, artifactId, name, files, replaceVersion });
     noteBuildSave(context.projectId, task.id, saved.artifact.id, turn, saved.version);
     if (saved.replaced) runningArtifactServer()?.forgetVersion(artifactServerKey(context.projectId, task.id, saved.artifact.id), saved.version);
-    await announceSave(store, context, tasks, task.id, saved.artifact.id, saved.version);
+    await announceSave(store, context, tasks, task.id, { artifactId: saved.artifact.id, version: saved.version, created: saved.created });
     const what = saved.artifact.kind === 'canvas' ? 'canvas' : 'page';
     const lead = saved.created
       ? `Saved "${saved.artifact.name}" as a new ${what}, v1 (artifact ${saved.artifact.id}).`
@@ -177,7 +201,7 @@ export async function handleArtifactOriginal(params: Record<string, unknown>, co
       : captured!;
     const name = (typeof params.name === 'string' ? cleanArtifactName(params.name) : null) ?? source.name;
     const artifact = await store.saveOriginal({ ...source, taskId: task.id, name });
-    await announceSave(store, context, tasks, task.id, artifact.id, null);
+    await announceSave(store, context, tasks, task.id, { artifactId: artifact.id, version: null, created: true });
     const folder = folderForAgent(store, context, task.id, artifact.id, 'original');
     const drawingFolder = paths.toAgent(drawingFolderFor(task, context.getProjectPath()));
     return {
