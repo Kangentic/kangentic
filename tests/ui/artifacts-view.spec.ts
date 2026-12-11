@@ -699,6 +699,9 @@ test.describe('Artifacts view', () => {
     await expect(cards.first().getByTestId('artifact-card-kind')).toHaveText('v3');
     await expect(cards.first().getByTestId('artifact-card-age')).toContainText('Updated');
 
+    // New canvas comes before every artifact, so a long list never pushes it out of view.
+    const overviewTiles = page.locator('[data-testid="artifacts-view-new-canvas"], [data-testid="artifacts-view-card"]');
+    await expect(overviewTiles.first()).toHaveAttribute('data-testid', 'artifacts-view-new-canvas');
     await page.getByTestId('artifacts-view-new-canvas').click();
     await expect(page.getByTestId('artifact-pill')).toContainText('Untitled canvas');
     await expect(page.getByTestId('artifact-version-chip')).toHaveText('v1');
