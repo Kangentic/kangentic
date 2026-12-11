@@ -114,10 +114,12 @@ export function buildServerInstructions(
     `Tools that accept an optional \`project\` argument default to the active project above. Set \`project\` to the target project name whenever the user names a different registered project, however they phrase it. This includes phrase-embedded references, not just the explicit "create a task in X" form: ${PROJECT_TARGETING_PHRASES.map((phrase) => `"${phrase}"`).join(', ')}. Never rely on the active default when the user clearly targeted another project. A create without \`project\` that names another project is still made here, flagged with the kangentic_move_task_to_project call that relocates it; a Backlog or non-To-Do create is refused instead.`,
     '',
     'LABELS WITH A LONG DESCRIPTION (known limitation):',
-    'When a kangentic_create_task or kangentic_update_task call carries both a long description (roughly 1KB or more) and labels, the labels can be dropped before they reach the server. Set them in a separate labels-only kangentic_update_task call afterwards. When a drop happens the tool response says so and names the task. Pass `labels: []` when the task should have no labels. The server then knows nothing was dropped and adds no note.',
+    'When a kangentic_create_task or kangentic_update_task call carries both a long description (roughly 1KB or more) and labels, the labels can be dropped before they reach the server. Set them in a separate labels-only kangentic_update_task call afterwards. Pass `labels: []` when the task should have no labels.',
     '',
     'EDITING A LONG TASK DESCRIPTION:',
-    'For an incremental change to a long task description, prefer kangentic_update_task\'s `descriptionEdits` (exact find/replace, like the file Edit tool) or `appendDescription` over resending the whole `description`. They cost far fewer tokens and cannot silently drop or alter untouched sections. Reserve `description` for a genuine full rewrite.',
+    'For an incremental change to a long task description, prefer kangentic_update_task\'s `descriptionEdits` (exact find/replace, like the file Edit tool) or `appendDescription` over resending the whole `description`. They cost far fewer tokens and cannot silently drop or alter untouched sections.',
+    '',
+    'For a design or a mockup, only draw. Save the app\'s page as it is, then change a copy with kangentic_artifact_save. Never edit code for it.',
   ];
 
   if (browserAutomationEnabled) {
