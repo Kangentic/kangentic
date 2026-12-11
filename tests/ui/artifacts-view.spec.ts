@@ -702,8 +702,11 @@ test.describe('Artifacts view', () => {
     // New canvas comes before every artifact, so a long list never pushes it out of view.
     const overviewTiles = page.locator('[data-testid="artifacts-view-new-canvas"], [data-testid="artifacts-view-card"]');
     await expect(overviewTiles.first()).toHaveAttribute('data-testid', 'artifacts-view-new-canvas');
+    // Pop-out belongs to an open artifact, so no strip stands empty above the cards.
+    await expect(page.getByTestId('pop-out-button-artifacts')).toHaveCount(0);
     await page.getByTestId('artifacts-view-new-canvas').click();
     await expect(page.getByTestId('artifact-pill')).toContainText('Untitled canvas');
+    await expect(page.getByTestId('pop-out-button-artifacts')).toBeVisible();
     await expect(page.getByTestId('artifact-version-chip')).toHaveText('v1');
     await page.getByTestId('artifacts-view-back').click();
     await expect(cards).toHaveCount(2);

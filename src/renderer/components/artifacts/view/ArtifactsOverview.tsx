@@ -241,7 +241,7 @@ export function ArtifactsOverview({ task, projectId, showing, artifacts, failed,
 
   if (artifacts !== null && local.length === 0 && links.length === 0) {
     return (
-      <div ref={rootRef} className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-6 pb-6 pt-14" data-testid="artifacts-view-empty" {...dropProps}>
+      <div ref={rootRef} className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto p-6" data-testid="artifacts-view-empty" {...dropProps}>
         <div className="my-auto flex w-full max-w-[420px] flex-col items-center gap-4 text-center">
           <Wallpaper size={32} className="text-fg-faint" aria-hidden="true" />
           <p className="text-sm font-medium text-fg"><Trans>No artifacts yet</Trans></p>
@@ -303,13 +303,14 @@ export function ArtifactsOverview({ task, projectId, showing, artifacts, failed,
     );
   }
 
+  // 12px all round, where an open artifact's buttons float. The scrollbar's own 8px make up the right side.
   return (
-    <div ref={rootRef} className={`min-h-0 flex-1 overflow-y-auto px-6 pb-6 pt-16 ${dragOver ? 'bg-accent/5' : ''}`} data-testid="artifacts-view-overview" {...dropProps}>
+    <div ref={rootRef} className={`min-h-0 flex-1 overflow-y-auto py-3 pl-3 pr-1 [scrollbar-gutter:stable] ${dragOver ? 'bg-accent/5' : ''}`} data-testid="artifacts-view-overview" {...dropProps}>
       {failed && (
         <p className="mb-3 text-xs text-danger" role="alert"><Trans>Couldn't list this task's artifacts.</Trans></p>
       )}
-      <ImportProgress projectId={projectId} taskId={task.id} className="mb-4 max-w-md" />
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(210px,262px))] gap-4">
+      <ImportProgress projectId={projectId} taskId={task.id} className="mb-3 max-w-md" />
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-3">
         <button
           type="button"
           onClick={() => void newCanvas()}

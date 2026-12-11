@@ -53,6 +53,8 @@ interface ArtifactsViewProps {
 
 /** A control floating over the canvas. */
 const PILL_CLASS = 'pointer-events-auto flex min-w-0 items-center gap-0.5 rounded-[9px] border border-edge bg-surface-raised p-1 shadow-lg';
+/** The two pills at the top stand one height, whichever buttons each holds. */
+const TOP_PILL_HEIGHT = 'min-h-[38px]';
 /** The canvas's dots, under the overview and wherever no artifact shows. */
 const CANVAS_DOTS = { backgroundImage: 'radial-gradient(circle, var(--color-edge) 1px, transparent 1px)', backgroundSize: '22px 22px' };
 /** How far the floating controls reach over the canvas: the pills at the top, the message field at the bottom. */
@@ -73,12 +75,12 @@ function PillDivider() {
   return <span className="mx-0.5 h-4 w-px flex-shrink-0 bg-edge" aria-hidden="true" />;
 }
 
-/** The view's top row over the canvas: the open artifact's pill at the left, the view's own buttons at the right. */
-function FloatingRow({ left = null, right }: { left?: ReactNode; right: ReactNode }) {
+/** The top row over an open artifact: its pill at the left, the view's own buttons at the right. */
+function FloatingRow({ left, right }: { left: ReactNode; right: ReactNode }) {
   return (
     <div className="pointer-events-none absolute inset-x-3 top-3 z-20 flex items-start justify-between gap-2">
       <div className="min-w-0">{left}</div>
-      {right && <div className={`${PILL_CLASS} flex-shrink-0`} data-testid="artifacts-view-corner">{right}</div>}
+      {right && <div className={`${PILL_CLASS} ${TOP_PILL_HEIGHT} flex-shrink-0`} data-testid="artifacts-view-corner">{right}</div>}
     </div>
   );
 }
@@ -265,17 +267,14 @@ export function ArtifactsView({ task, projectId, showing, ownsKeys, layout }: Ar
           agent={artifactAgent}
         />
       ) : (
-        <>
-          <FloatingRow right={corner} />
-          <ArtifactsOverview
-            task={task}
-            projectId={projectId}
-            showing={showing}
-            artifacts={artifacts}
-            failed={entry?.failed ?? false}
-            onOpen={(artifactId) => select(artifactId)}
-          />
-        </>
+        <ArtifactsOverview
+          task={task}
+          projectId={projectId}
+          showing={showing}
+          artifacts={artifacts}
+          failed={entry?.failed ?? false}
+          onOpen={(artifactId) => select(artifactId)}
+        />
       )}
       <ArtifactAgentDrawer
         projectId={projectId}
@@ -591,7 +590,7 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
 
   const pill = (
     <>
-      <div className={PILL_CLASS} data-testid="artifact-pill">
+      <div className={`${PILL_CLASS} ${TOP_PILL_HEIGHT}`} data-testid="artifact-pill">
         <Tooltip label={t`All artifacts`}>
           <button
             type="button"
