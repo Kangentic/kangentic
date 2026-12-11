@@ -113,7 +113,7 @@ sources:
 | `attachment:getDataUrl` | invoke | Get data URL for display |
 | `attachment:open` | invoke | Open attachment in the system default application. Resolves to `''` on success or an error string the renderer surfaces as a toast; races a timeout so the invoke is always answered, and reveals the file in the file manager when no default app handles it |
 
-## Local artifacts (15 channels)
+## Local artifacts (26 channels)
 A task's local artifacts (#1370), read from and deleted on the machine the project's files live on (the host for an SSH project). Every invoke names the project it was made in as its last argument. Handlers in `src/main/ipc/handlers/local-artifacts.ts`; see [Artifact tools](../../integrations/mcp-server/artifact-tools.md).
 
 | Channel | Pattern | Purpose |
@@ -125,6 +125,9 @@ A task's local artifacts (#1370), read from and deleted on the machine the proje
 | `artifacts:delete` | invoke | Delete the whole artifact, its Original included, under the task lock, and drop its server token |
 | `artifacts:send` | invoke | Send a message from the Artifacts view (Edit, or the notes on a version) to the task's agent, or to the Design agent's session when one is set |
 | `artifacts:warmAgent` | invoke | Start the task's Design agent ahead of its first message, as the view opens an artifact. Answers before it has started, and does nothing with none set, no agent slot free, low memory, or the task in To Do or Done or without the worktree it is to get |
+| `artifacts:publish` | invoke | Ask the Design agent to publish one version to the web with its adapter's publish tool (`artifactPublishTool`). A fixed English request, queued behind the task's earlier sends and never saved as a version's prompt. Resolves once the request is in the agent's terminal; the outcome is `artifacts:publishEnded`. Refused with a `RefusalError` when the Design agent cannot publish or none is set, when that artifact is already publishing, when the agent is publishing another, or when the version is gone. A republish passes the artifact's own published page to update, never the link its Original came from |
+| `artifacts:publishing` | invoke | The task's Publishes still running, `{ artifactId, version }[]`. Main holds them, so a window opened later or reloaded shows the spinner |
+| `artifacts:publishEnded` | on | Event: a Publish ended. `{ projectId, taskId, artifactId, version, outcome, url?, failure? }`, with `failure` one of `no-link` (the turn that read the request ended with no link), `agent-exited`, `timed-out` or `not-saved`. Sent to every window. On `published` the link is already in `artifact.json` as `published` and `artifacts:changed` follows |
 | `artifacts:newCanvas` | invoke | Make an artifact with one blank board as its v1, for the overview's New canvas card, and return it |
 | `artifacts:still` | invoke | The picture an artifact's card shows, or one version's for the Timeline, as a JPEG data URL, or null for one with nothing to draw (a PDF, a sound, a plain file). Drawn once per save in a page nobody sees and kept in memory, never on disk |
 | `artifacts:importFile` | invoke | Make a new artifact whose Original is a dropped file, copied into `original/`: `{ fileName, sourcePath, importId? }` for a file on disk, at any size, or `{ fileName, dataBase64 }` for one with no path, up to 25 MB. A Cancel that lands after the copy but before the artifact is made throws the copy away |

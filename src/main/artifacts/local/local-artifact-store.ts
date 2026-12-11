@@ -37,6 +37,7 @@ import {
   isLocalArtifactId,
   isOriginalKind,
   isVersionNumber,
+  parsePublished,
   versionFolder,
   versionOfFolder,
 } from '../../../shared/artifacts/local-artifacts';
@@ -44,6 +45,7 @@ import type {
   LocalArtifact,
   LocalArtifactKind,
   LocalArtifactOriginalKind,
+  LocalArtifactPublished,
   LocalArtifactVersion,
 } from '../../../shared/types';
 import { RefusalError } from '../../../shared/error-reporting/refusal';
@@ -197,6 +199,7 @@ function parseRecord(text: string, taskId: string, artifactId: string): LocalArt
     }
     : null;
   const pendingPrompt = parsePrompt(value.pendingPrompt);
+  const published = parsePublished(value.published);
   return {
     id: artifactId,
     taskId,
@@ -206,6 +209,7 @@ function parseRecord(text: string, taskId: string, artifactId: string): LocalArt
     versions,
     nextVersion: Math.max(value.nextVersion, (versions[versions.length - 1]?.number ?? 0) + 1),
     ...(pendingPrompt ? { pendingPrompt } : {}),
+    ...(published ? { published } : {}),
     createdAt: typeof value.createdAt === 'string' ? value.createdAt : now(),
     updatedAt: typeof value.updatedAt === 'string' ? value.updatedAt : now(),
   };
@@ -669,6 +673,22 @@ export class LocalArtifactStore {
       const { pendingPrompt: before, ...rest } = current;
       const pendingPrompt = change(before ?? []);
       await this.writeRecord(pendingPrompt.length > 0 ? { ...rest, pendingPrompt } : rest);
+    });
+  }
+
+  /**
+   * Keep where the Design agent published the artifact (#1370 [85]). The artifact itself did not
+   * change, so `updatedAt` stays: a publish never reorders the card menu or resets its age.
+   * Null when the artifact is gone.
+   */
+  async setPublished(taskId: string, artifactId: string, published: LocalArtifactPublished): Promise<LocalArtifact | null> {
+    checkIds(taskId, artifactId);
+    return inTurn(taskId, artifactId, async () => {
+      const current = await this.get(taskId, artifactId);
+      if (!current) return null;
+      const artifact: LocalArtifact = { ...current, published };
+      await this.writeRecord(artifact);
+      return artifact;
     });
   }
 

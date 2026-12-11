@@ -514,6 +514,9 @@ export interface AgentDetectionInfo {
   /** True if Kangentic can approve the agent's plans for it (`AgentAdapter.supportsPlanAutoApproval`).
    *  A plan column's Plan approval offers Automatic only for these. */
   supportsPlanAutoApproval?: boolean;
+  /** True if, as the Design agent, it can publish a local artifact (`AgentAdapter.artifactPublishTool`).
+   *  The Artifacts view shows Publish only for these. */
+  publishesArtifacts?: boolean;
   /** Discovered at detection time; absent for adapters that do not implement discovery. */
   capabilities?: AgentCapabilities;
   /** Present when the adapter can attach to a user-run server instead of spawning locally.
@@ -991,8 +994,22 @@ export interface LocalArtifact {
   nextVersion: number;
   /** Notes sent since the last new version, which takes them as its `prompt`. */
   pendingPrompt?: string[];
+  /** Where the Design agent last published it, and which version that was. Absent until a publish. */
+  published?: LocalArtifactPublished;
   createdAt: string;
   updatedAt: string;
+}
+
+/**
+ * A local artifact's page on the web (#1370 [85]). One link per artifact: a republish or a
+ * rollback updates that page in place. The account the publish ran on, by id, never an email.
+ */
+export interface LocalArtifactPublished {
+  url: string;
+  version: number;
+  accountId?: string;
+  /** UTC ISO 8601. */
+  publishedAt: string;
 }
 
 /** One local artifact as the board and the task window list it, read from `Task.local_artifacts`. */
@@ -1005,6 +1022,8 @@ export interface LocalArtifactSummary {
   originalKind: LocalArtifactOriginalKind | null;
   /** The link the Original was copied from, which pairs it with the task's link of that address. */
   originalUrl: string | null;
+  /** Its page on the web and the version there, or null before a publish. */
+  published: LocalArtifactPublished | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -1103,6 +1122,31 @@ export interface LocalArtifactsChangedEvent {
   version: number | null;
   /** An agent made the task's first artifact, so the task's window opens its Artifacts view on it. */
   opens?: true;
+}
+
+/** A Publish the Design agent is working on (#1370 [85]): main holds it, so a reopened view still shows it. */
+export interface ArtifactPublishing {
+  artifactId: string;
+  version: number;
+}
+
+/**
+ * Why a Publish ended with no link. `no-link`: the agent's turn ended without one. `agent-exited`:
+ * its session ended first. `timed-out`: no link and no turn end in time. `not-saved`: the link came
+ * but the artifact's record could not be written.
+ */
+export type ArtifactPublishFailure = 'no-link' | 'agent-exited' | 'timed-out' | 'not-saved';
+
+/** A Publish ended. Pushed to every window; a published one is in the artifact's record as well. */
+export interface ArtifactPublishEndedEvent {
+  projectId: string;
+  taskId: string;
+  artifactId: string;
+  version: number;
+  outcome: 'published' | 'failed';
+  /** The page, when published. */
+  url?: string;
+  failure?: ArtifactPublishFailure;
 }
 
 /** One artifact to add: its link, and optionally a name. */
@@ -10891,6 +10935,15 @@ export interface ElectronAPI {
     send: (taskId: string, input: ArtifactSendInput, projectId: string) => Promise<ArtifactSendResult>;
     /** Start the task's Design agent ahead of its first message, while there is room for it. */
     warmAgent: (taskId: string, projectId: string) => Promise<void>;
+    /**
+     * Ask the Design agent to publish one version. Resolves once the request is in its terminal;
+     * the outcome arrives as `onPublishEnded`. Rejects with the reason it could not be asked.
+     */
+    publish: (taskId: string, artifactId: string, version: number, projectId: string) => Promise<void>;
+    /** The task's Publishes still running. */
+    publishing: (taskId: string, projectId: string) => Promise<ArtifactPublishing[]>;
+    /** A Publish ended, published or failed. */
+    onPublishEnded: (callback: (event: ArtifactPublishEndedEvent) => void) => () => void;
     /** A dropped image, PDF or HTML page becomes a new artifact's Original. */
     importFile: (taskId: string, input: ArtifactImportFileInput, projectId: string) => Promise<LocalArtifact>;
     /** Stop a dropped file's copy; its `importFile` rejects and nothing is kept. */

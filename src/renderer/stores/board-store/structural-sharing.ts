@@ -223,6 +223,9 @@ function sameLocalArtifacts(previous: NonNullable<Task['local_artifacts']>, next
     if (before.id !== after.id || before.name !== after.name || before.kind !== after.kind) return false;
     if (before.latestVersion !== after.latestVersion || before.originalKind !== after.originalKind || before.updatedAt !== after.updatedAt) return false;
     if (before.originalUrl !== after.originalUrl || before.createdAt !== after.createdAt) return false;
+    // A publish changes no `updatedAt`, so the link and its version are compared on their own.
+    if (before.published?.url !== after.published?.url || before.published?.version !== after.published?.version) return false;
+    if (before.published?.accountId !== after.published?.accountId) return false;
   }
   return true;
 }

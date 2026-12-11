@@ -13,7 +13,7 @@ import {
   versionsNewestFirst,
 } from '../../src/renderer/components/artifacts/view/artifacts-view-model';
 import { pairLinksWithCopies, parseLocalArtifactSummaries, summarizeLocalArtifact, versionsBefore } from '../../src/shared/artifacts/local-artifacts';
-import type { LocalArtifact } from '../../src/shared/types';
+import type { ArtifactPublishing, LocalArtifact } from '../../src/shared/types';
 
 function artifact(overrides: Partial<LocalArtifact> = {}): LocalArtifact {
   return {
@@ -119,10 +119,11 @@ describe('artifacts view model', () => {
 
 describe('local artifacts store', () => {
   const list = vi.fn<(taskId: string, projectId: string) => Promise<LocalArtifact[]>>();
+  const publishing = vi.fn<(taskId: string, projectId: string) => Promise<ArtifactPublishing[]>>(async () => []);
 
   beforeEach(() => {
     list.mockReset();
-    vi.stubGlobal('window', { electronAPI: { localArtifacts: { list } } });
+    vi.stubGlobal('window', { electronAPI: { localArtifacts: { list, publishing } } });
     useLocalArtifactsStore.setState({ byKey: {}, requestNumbers: {} });
   });
 
@@ -162,7 +163,7 @@ describe('local artifacts store', () => {
     const retakeOriginal = vi.fn<(taskId: string, artifactId: string, projectId: string) => Promise<void>>(
       () => new Promise<void>((resolve) => { resolvers.push(resolve); }),
     );
-    vi.stubGlobal('window', { electronAPI: { localArtifacts: { list, retakeOriginal } } });
+    vi.stubGlobal('window', { electronAPI: { localArtifacts: { list, publishing, retakeOriginal } } });
     useLocalArtifactsStore.setState({ retaking: {}, retakeAgain: {} });
     const store = useLocalArtifactsStore.getState();
 
@@ -181,6 +182,33 @@ describe('local artifacts store', () => {
     expect(retakeOriginal).toHaveBeenCalledTimes(2);
     expect(useLocalArtifactsStore.getState().retaking['p1:t1:a1']).toBeUndefined();
     expect(useLocalArtifactsStore.getState().retakeAgain['p1:t1:a1']).toBeUndefined();
+  });
+
+  it('shows a Publish as running until it ends, in this window or another, and drops it when the ask fails', async () => {
+    const publish = vi.fn<(taskId: string, artifactId: string, version: number, projectId: string) => Promise<void>>(async () => undefined);
+    vi.stubGlobal('window', { electronAPI: { localArtifacts: { list, publishing, publish } } });
+    useLocalArtifactsStore.setState({ publishing: {} });
+    const store = useLocalArtifactsStore.getState();
+    await store.publish('p1', 't1', 'a1', 2);
+    expect(publish).toHaveBeenCalledWith('t1', 'a1', 2, 'p1');
+    expect(useLocalArtifactsStore.getState().publishing['p1:t1:a1']).toBe(2);
+    // The end of an older Publish leaves a newer one of the same artifact running.
+    store.applyPublishEnded({ projectId: 'p1', taskId: 't1', artifactId: 'a1', version: 1, outcome: 'failed', failure: 'no-link' });
+    expect(useLocalArtifactsStore.getState().publishing['p1:t1:a1']).toBe(2);
+    store.applyPublishEnded({ projectId: 'p1', taskId: 't1', artifactId: 'a1', version: 2, outcome: 'published', url: 'https://example.test/' });
+    expect(useLocalArtifactsStore.getState().publishing['p1:t1:a1']).toBeUndefined();
+
+    publish.mockRejectedValueOnce(new Error('The Design agent is already publishing.'));
+    await expect(store.publish('p1', 't1', 'a1', 3)).rejects.toThrow('already publishing');
+    expect(useLocalArtifactsStore.getState().publishing['p1:t1:a1']).toBeUndefined();
+  });
+
+  it('takes a Publish another window started from main when it lists the task, and drops one that ended', async () => {
+    useLocalArtifactsStore.setState({ publishing: { 'p1:t1:gone': 1, 'p1:t2:other': 4 } });
+    list.mockResolvedValue([artifact()]);
+    publishing.mockResolvedValueOnce([{ artifactId: 'a1', version: 2 }]);
+    await useLocalArtifactsStore.getState().fetchTask('p1', 't1');
+    expect(useLocalArtifactsStore.getState().publishing).toEqual({ 'p1:t1:a1': 2, 'p1:t2:other': 4 });
   });
 
   it('keeps what it had and marks a failed list', async () => {
@@ -239,7 +267,7 @@ describe('local artifacts store', () => {
     const deletePreviousVersions = vi.fn(async () => {});
     const deleteArtifact = vi.fn(async () => {});
     vi.stubGlobal('window', {
-      electronAPI: { localArtifacts: { list, deleteVersion, deletePreviousVersions, delete: deleteArtifact } },
+      electronAPI: { localArtifacts: { list, publishing, deleteVersion, deletePreviousVersions, delete: deleteArtifact } },
     });
     const store = useLocalArtifactsStore.getState();
 

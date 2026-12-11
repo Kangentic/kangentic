@@ -789,6 +789,14 @@ export interface AgentAdapter {
   readonly supportsPlanAutoApproval?: boolean;
 
   /**
+   * The name of the CLI's tool that publishes a page and answers with its link, which the
+   * adapter's hooks report as `SessionEvent.urls` (`extractToolUrls`). As the Design agent it
+   * can then publish a local artifact (#1370), and the request names this tool. Absent: the
+   * Artifacts view shows no Publish for this agent.
+   */
+  readonly artifactPublishTool?: string;
+
+  /**
    * True when the CLI, resumed with no permission-mode flag, starts in the mode
    * the conversation was last in. A resume in the column the session was paused
    * in then leaves the flag off (`keepsSessionPermissionMode`), so a mode the

@@ -143,6 +143,15 @@ function chosenDesignAgent(context: IpcContext, projectId: string): string | nul
   return choice.agent ? JSON.stringify(choice) : null;
 }
 
+/** The publish tool of the Design agent Settings names, or null when none is set or it cannot publish. */
+export function designAgentPublishTool(context: IpcContext, projectId: string): string | null {
+  const project = context.projectRepo.getById(projectId);
+  if (!project) return null;
+  const choice = designAgentChoice(context.configManager.getEffectiveConfig(resolveProjectRoot(project.path)).artifacts);
+  if (!choice.agent) return null;
+  return agentRegistry.get(choice.agent)?.artifactPublishTool ?? null;
+}
+
 /**
  * The running Design agent session for a task, started when there is none;
  * null when no Design agent is set. Throws a `RefusalError` with the reason

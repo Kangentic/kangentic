@@ -141,6 +141,21 @@ describe('LocalArtifactStore', () => {
     expect(read?.versions.map((version) => version.prompt?.length)).toEqual([undefined, 3, undefined]);
   });
 
+  it('keeps where an artifact was published across a restart, later saves and deletes, without moving its age', async () => {
+    const { artifact } = await store.saveVersion({ taskId: TASK_ID, name: 'Board', files: page() });
+    const published = { url: 'https://claude.ai/public/artifacts/0000aaaa-1111-2222-3333-444455556666', version: 1, accountId: 'account-1', publishedAt: '2026-12-10T00:00:00.000Z' };
+    const marked = await store.setPublished(TASK_ID, artifact.id, published);
+    expect(marked?.updatedAt).toBe(artifact.updatedAt);
+    const restarted = new LocalArtifactStore(localArtifactFs(projectPath));
+    expect((await restarted.get(TASK_ID, artifact.id))?.published).toEqual(published);
+    await restarted.addPendingPrompt(TASK_ID, artifact.id, ['Bluer']);
+    await restarted.saveVersion({ taskId: TASK_ID, artifactId: artifact.id, files: page('<p>two</p>') });
+    await restarted.saveVersion({ taskId: TASK_ID, artifactId: artifact.id, files: page('<p>again</p>'), replaceVersion: 2 });
+    await restarted.deleteVersions(TASK_ID, artifact.id, [2]);
+    expect((await store.get(TASK_ID, artifact.id))?.published).toEqual(published);
+    expect(await store.setPublished(TASK_ID, 'zzzzzzzzzzzz', published)).toBeNull();
+  });
+
   it('takes back the notes of a send that failed, and only those', async () => {
     const { artifact } = await store.saveVersion({ taskId: TASK_ID, name: 'Board', files: page() });
     await store.addPendingPrompt(TASK_ID, artifact.id, ['Kept', 'Failed']);

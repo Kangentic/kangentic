@@ -14,7 +14,7 @@ import type { ArtifactNoteInput, LocalArtifact } from '../../src/shared/types';
 vi.mock('../../src/main/browser/browser-lane-manager', () => ({ withSnapshotPage: vi.fn(), DEFAULT_LANE_WIDTH: 1280 }));
 const { parseCanvasManifest } = await import('../../src/shared/artifacts/canvas-manifest');
 
-const { buildEditMessage, buildNotesMessage, formatNote } = await import('../../src/main/artifacts/local/artifact-messages');
+const { buildEditMessage, buildNotesMessage, buildPublishMessage, formatNote } = await import('../../src/main/artifacts/local/artifact-messages');
 const { checkedNotes } = await import('../../src/main/artifacts/local/artifact-delivery');
 const { FIGMA_PICTURE_FILE, figmaOriginal, linkKind, originalFromFile } = await import('../../src/main/artifacts/local/artifact-originals');
 
@@ -79,6 +79,41 @@ describe('a Design agent\'s brief', () => {
     expect(buildNotesMessage(artifact(), 1, [note({ board: 0 })], null, 'Only draw.')).toMatch(/<artifact [^>]*>\nOnly draw\.\n/);
     expect(buildEditMessage(original, [], null, 'Only draw.')).toMatch(/<artifact [^>]*>\nOnly draw\.\n/);
     expect(buildNotesMessage(artifact(), 1, [note({ board: 0 })], null)).not.toContain('Only draw.');
+  });
+});
+
+describe('buildPublishMessage', () => {
+  const published = { url: 'https://claude.ai/public/artifacts/0000aaaa-1111-2222-3333-444455556666', version: 1, publishedAt: '2026-12-10T00:00:00.000Z' };
+
+  it('asks the agent to publish one version of a page with its publish tool, saving nothing', () => {
+    const message = buildPublishMessage(artifact(), 1, 'Artifact');
+    expect(message).toContain('<artifact name="Pricing page" id="art-1" version="1">');
+    expect(message).toContain('publish v1 of the local artifact "Pricing page" to the web with your Artifact tool');
+    expect(message).toContain('kangentic_artifact_read, taskId "task-1", artifactId "art-1" and version 1');
+    expect(message).toContain('.kangentic/drawings/task-1/publish-v1');
+    expect(message).toContain('It is a page: publish index.html');
+    expect(message).toContain('do not save a version with kangentic_artifact_save');
+    expect(message).toContain('Publish it as a new page.');
+    expect(message.trimEnd().endsWith('</artifact>')).toBe(true);
+  });
+
+  it('asks for one page linking a canvas\'s boards, which are whole HTML files', () => {
+    expect(buildPublishMessage(artifact({ kind: 'canvas' }), 1, 'Artifact')).toContain('It is a canvas: canvas.json lists its boards');
+  });
+
+  it('updates the page it published before, and only that one', () => {
+    expect(buildPublishMessage(artifact({ published }), 1, 'Artifact')).toContain(`It was published before, at ${published.url}. Update that page in place`);
+  });
+
+  it('never updates the link an Original came from: Publish always makes a new page', () => {
+    const fromClaude = artifact({ original: { kind: 'claude', url: 'https://claude.ai/public/artifacts/9999bbbb-1111-2222-3333-444455556666', bytes: 1, savedAt: '' } });
+    const message = buildPublishMessage(fromClaude, 1, 'Artifact');
+    expect(message).not.toContain('9999bbbb');
+    expect(message).toContain('Publish it as a new page.');
+  });
+
+  it('carries a Design agent\'s brief inside the tag', () => {
+    expect(buildPublishMessage(artifact(), 1, 'Artifact', 'Only draw.')).toMatch(/<artifact [^>]*>\nOnly draw\.\n/);
   });
 });
 

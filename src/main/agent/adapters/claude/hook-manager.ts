@@ -20,8 +20,11 @@ import { CLAUDE_SUBAGENT_SPAWN_TOOL } from './subagent-usage-parser';
  */
 const CLAUDE_SUBAGENT_LAUNCH_TOOLS = ['Agent', CLAUDE_SUBAGENT_SPAWN_TOOL];
 
+/** The tool that publishes a page to claude.ai, which a local artifact's Publish asks for by name. */
+export const CLAUDE_ARTIFACT_PUBLISH_TOOL = 'Artifact';
+
 /** The tools whose result is something published with a link. */
-const CLAUDE_ARTIFACT_PUBLISH_TOOLS = ['Artifact'];
+const CLAUDE_ARTIFACT_PUBLISH_TOOLS = [CLAUDE_ARTIFACT_PUBLISH_TOOL];
 
 /**
  * Claude's Artifact tool publishes a page and answers with its link. The tool

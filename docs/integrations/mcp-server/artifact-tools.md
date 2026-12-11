@@ -7,6 +7,8 @@ sources:
   - resource: src/main/agent/mcp-http/artifact-tools.ts
   - resource: src/main/agent/commands/artifact-commands.ts
   - resource: src/main/artifacts/local/local-artifact-store.ts
+  - resource: src/main/artifacts/local/artifact-publish.ts
+  - resource: src/main/artifacts/local/artifact-publish-wiring.ts
   - resource: src/main/artifacts/local/artifact-source-files.ts
   - resource: src/main/artifacts/local/pane-original.ts
   - resource: src/main/artifacts/local/artifact-originals.ts
@@ -160,6 +162,19 @@ Notes sent from the Artifacts view are kept in `artifact.json` as `pendingPrompt
 delivered, and taken back when the delivery fails. The next new version takes them as its `prompt`,
 which the view's Timeline shows. A save that replaces a version leaves its prompt alone. Notes that
 could not be written never stop the send.
+
+A version published from the Artifacts view is kept in `artifact.json` as `published`: the page's
+link, the version on it, the account the Design agent ran on, and when. The Design agent publishes
+it with its adapter's publish tool (`artifactPublishTool`), copying the version's files unchanged
+into `.kangentic/drawings/<taskId>/publish-v<N>/` first. A canvas goes up as one page that links
+each board. The request is fixed English, makes no version and is never a `pendingPrompt`. The link
+the agent answers with is bound to that artifact, matched to the request by its session, and is
+never added to the task's links. A republish passes the `published` link as the page to update, so
+the link stays the same. It never passes the link an Original was copied from: Publish always makes
+a page of its own. Writes that save a version or delete one keep `published`, and setting it leaves
+`updatedAt` alone. One Publish runs per Design agent at a time. It fails when the turn that read the
+request ends with no link (after a 20 second grace for a link read from the agent's reply), when the
+agent's session ends, or after 10 minutes.
 
 A task's artifacts are removed when the task is deleted (from the board, in bulk, by an agent's
 `kangentic_delete_task`) and when it is sent back to the Backlog. A move to Done removes them only

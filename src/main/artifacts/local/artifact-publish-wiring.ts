@@ -1,0 +1,80 @@
+/**
+ * Connects the publisher (`artifact-publish.ts`) to the app: the Design agent
+ * session's paste, its links and turn ends, the artifact's record, and the push
+ * that tells every window a Publish ended. Registered once per run, with the
+ * other artifact detection (`artifact-detection.ts`).
+ */
+
+import { IPC } from '../../../shared/ipc-channels';
+import type { ArtifactPublishEndedEvent } from '../../../shared/types';
+import { RefusalError } from '../../../shared/error-reporting/refusal';
+import { agentRegistry } from '../../agent/agent-registry';
+import type { MessageTrailTracker } from '../../agent/message-trail-tracker';
+import { createChokepointReporter } from '../../analytics/handled-report';
+import { getProjectDb } from '../../db/database';
+import { TaskRepository } from '../../db/repositories/task-repository';
+import { translatePasteSubmitError } from '../../ipc/helpers/paste-error-message';
+import type { IpcContext } from '../../ipc/ipc-context';
+import { broadcast } from '../../pop-out/window-broadcast';
+import { PasteSubmitError } from '../../pty/terminal-submit';
+import type { TurnEndedPayload } from '../../pty/session-manager';
+import { announceArtifactsChanged } from '../artifact-linking';
+import type { PublishedArtifactLinks } from '../artifact-detection';
+import { designAgentBrief, forgetBriefing } from '../design-agent-prompt';
+import { createArtifactPublisher, setActiveArtifactPublisher, type BoundPublish } from './artifact-publish';
+import { localArtifactEvents, refreshLocalArtifactIndex } from './local-artifact-service';
+
+const artifactPublishReporter = createChokepointReporter('artifact_publish');
+
+async function bindPublished(context: IpcContext, publish: BoundPublish): Promise<void> {
+  const artifact = await publish.store.setPublished(publish.taskId, publish.artifactId, {
+    url: publish.url,
+    version: publish.version,
+    ...(publish.accountId ? { accountId: publish.accountId } : {}),
+    publishedAt: new Date().toISOString(),
+  });
+  if (!artifact) throw new RefusalError('That artifact is gone.');
+  const { changed } = await refreshLocalArtifactIndex(publish.store, new TaskRepository(getProjectDb(publish.projectId)), publish.taskId);
+  if (changed) announceArtifactsChanged(context, publish.projectId, publish.taskId);
+  localArtifactEvents.emit('changed', { projectId: publish.projectId, taskId: publish.taskId, artifactId: publish.artifactId, version: null });
+}
+
+async function submitPublish(context: IpcContext, sessionId: string, payload: string): Promise<void> {
+  const agentName = context.sessionManager.getSessionAgentName(sessionId);
+  const adapter = agentName ? agentRegistry.get(agentName) : undefined;
+  try {
+    await context.terminalSubmit.submitContent(sessionId, payload, {
+      bracketed: true,
+      source: 'artifact-publish',
+      verifier: adapter?.getSubmissionVerifier?.('paste') ?? undefined,
+    });
+  } catch (caught) {
+    if (caught instanceof PasteSubmitError) {
+      // refusal-wrap-ok: classified as the paste engine's own refusal just above.
+      throw new RefusalError(translatePasteSubmitError(caught), { cause: caught });
+    }
+    throw caught;
+  }
+}
+
+export function registerArtifactPublishing(context: IpcContext, messageTrailTracker: MessageTrailTracker): void {
+  const publisher = createArtifactPublisher({
+    now: () => Date.now(),
+    setTimer: (run, delayMs) => setTimeout(run, delayMs),
+    clearTimer: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+    submit: (sessionId, payload) => submitPublish(context, sessionId, payload),
+    briefFor: designAgentBrief,
+    briefed: forgetBriefing,
+    accountOf: (sessionId) => context.sessionManager.getSession(sessionId)?.accountId ?? null,
+    bind: (publish) => bindPublished(context, publish),
+    ended: (event: ArtifactPublishEndedEvent) => broadcast(context.mainWindow, IPC.ARTIFACTS_PUBLISH_ENDED, event),
+    report: (error, stage) => artifactPublishReporter.report(error, { tags: { stage } }),
+  });
+  setActiveArtifactPublisher(publisher);
+
+  context.sessionManager.on('artifact-links', (sessionId: string, published: PublishedArtifactLinks) => publisher.onLinks(sessionId, published.urls));
+  messageTrailTracker.on('artifact-links', (sessionId: string, links: string[]) => publisher.onLinks(sessionId, links));
+  context.sessionManager.on('turn-ended', (payload: TurnEndedPayload) => publisher.onTurnEnded(payload.sessionId, payload.turnStartedAt));
+  context.sessionManager.on('exit', (sessionId: string) => publisher.onSessionGone(sessionId));
+  context.sessionManager.on('session-removed', (sessionId: string) => publisher.onSessionGone(sessionId));
+}
