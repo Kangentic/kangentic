@@ -112,6 +112,24 @@ inside_within() {
   case "$real/" in "$top"/*) return 0 ;; *) return 1 ;; esac
 }`.trim();
 
+/**
+ * Makes `$target`'s folder, checked before and after. Whether `$within` is there is read once, ahead of the probe:
+ * another file of the same save may make it at any point after, and a probe that stopped above it then would read as
+ * a link that leads out. The check after `mkdir` always runs.
+ */
+const MAKE_PARENT = `
+parent=\${target%/*}
+held=
+{ [ -n "$within" ] && [ -d "$within/" ]; } && held=1
+probe=$parent
+while [ -n "$probe" ] && [ ! -d "$probe/" ]; do probe=\${probe%/*}; done
+inside_home "$probe" || { echo KG:refused; exit 0; }
+[ -z "$held" ] || inside_within "$probe" || { echo KG:refused; exit 0; }
+{ [ -L "$target" ] || [ -d "$target" ]; } && { echo KG:refused; exit 0; }
+mkdir -p "$parent" || { echo KG:error:no-folder; exit 3; }
+inside_home "$parent" || { echo KG:refused; exit 0; }
+inside_within "$parent" || { echo KG:refused; exit 0; }`.trim();
+
 /** Arguments are `path offset length max [within]`. A file past `max` is reported, never read. */
 const READ_SCRIPT = `
 ${GUARD}
@@ -144,15 +162,7 @@ target=$1; id=$2; step=$3; size=$4; within=$5
 case "$id" in ''|*[!0-9a-z]*) echo KG:error:bad-id; exit 3 ;; esac
 case "$size" in ''|*[!0-9]*) echo KG:error:bad-number; exit 3 ;; esac
 case "$target/" in */../*|*/./*) echo KG:refused; exit 0 ;; esac
-parent=\${target%/*}
-probe=$parent
-while [ -n "$probe" ] && [ ! -d "$probe/" ]; do probe=\${probe%/*}; done
-inside_home "$probe" || { echo KG:refused; exit 0; }
-inside_within "$probe" || { echo KG:refused; exit 0; }
-{ [ -L "$target" ] || [ -d "$target" ]; } && { echo KG:refused; exit 0; }
-mkdir -p "$parent" || { echo KG:error:no-folder; exit 3; }
-inside_home "$parent" || { echo KG:refused; exit 0; }
-inside_within "$parent" || { echo KG:refused; exit 0; }
+${MAKE_PARENT}
 staging="$target.$id.tmp"
 case "$step" in
   first) rm -f "$staging"; base64 -d >"$staging" || { rm -f "$staging"; echo KG:error:write; exit 3; } ;;
@@ -322,15 +332,7 @@ sparent=\${source%/*}
 inside_home "$sparent" || { echo KG:refused; exit 0; }
 [ -L "$source" ] && { echo KG:refused; exit 0; }
 [ -f "$source" ] || { echo KG:missing; exit 0; }
-parent=\${target%/*}
-probe=$parent
-while [ -n "$probe" ] && [ ! -d "$probe/" ]; do probe=\${probe%/*}; done
-inside_home "$probe" || { echo KG:refused; exit 0; }
-inside_within "$probe" || { echo KG:refused; exit 0; }
-{ [ -L "$target" ] || [ -d "$target" ]; } && { echo KG:refused; exit 0; }
-mkdir -p "$parent" || { echo KG:error:no-folder; exit 3; }
-inside_home "$parent" || { echo KG:refused; exit 0; }
-inside_within "$parent" || { echo KG:refused; exit 0; }
+${MAKE_PARENT}
 staging="$target.$id.tmp"
 cp -P "$source" "$staging" || { rm -f "$staging"; echo KG:error:copy; exit 3; }
 mv -f "$staging" "$target" || { rm -f "$staging"; echo KG:error:rename; exit 3; }

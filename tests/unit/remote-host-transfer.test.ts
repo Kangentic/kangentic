@@ -386,4 +386,29 @@ describe.runIf(hasPosixShell)('on a real shell', () => {
     expect(fs.existsSync(path.join(home, 'a.bin'))).toBe(false);
     expect(fs.existsSync(path.join(home, 'b.bin'))).toBe(false);
   });
+
+  it('does not refuse a file when another file of the same first save makes the folder it is held to', async () => {
+    const within = path.join(home, 'proj', 'artifacts');
+    let made = 0;
+    // The other file's script, landing at the moment this one has found the deepest folder that exists.
+    const racing: HostCommandAccess = {
+      runCommand: (request) => {
+        const script = request.args[1].replace('inside_home "$probe"', () => {
+          made += 1;
+          return 'mkdir -p "$within"\ninside_home "$probe"';
+        });
+        return host.runCommand({ ...request, args: [request.args[0], script, ...request.args.slice(2)] });
+      },
+    };
+    const source = path.join(home, 'source.bin');
+    fs.writeFileSync(source, 'bytes');
+
+    expect(await copyHostFile(racing, source, path.join(within, 'task', 'copy.bin'), 5, within)).toBe(5);
+    expect(made).toBe(1);
+
+    fs.rmSync(within, { recursive: true, force: true });
+    await writeHostBytes(racing, path.join(within, 'task', 'written.bin'), Buffer.from('bytes'), undefined, within);
+    expect(fs.readFileSync(path.join(within, 'task', 'written.bin'), 'utf8')).toBe('bytes');
+    expect(made).toBeGreaterThan(1);
+  });
 });
