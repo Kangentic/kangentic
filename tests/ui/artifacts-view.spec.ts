@@ -1004,6 +1004,46 @@ test.describe('Artifacts view', () => {
     });
   });
 
+  test('a turn that ends with no save says so, until a version is saved', async () => {
+    const page = await openTaskWindow(LOCAL_ARTIFACTS);
+    await page.getByTestId('artifacts-view-toggle').click();
+    await page.getByTestId('artifacts-view-card').click();
+    const chip = page.getByTestId('artifact-version-chip');
+    const line = page.getByTestId('artifacts-view-no-version');
+    await expect(chip).toHaveText('v3');
+
+    const setActivity = (activity: string) => page.evaluate((value) => {
+      const stores = (window as unknown as { __zustandStores: { session: { setState: (update: (state: { sessionActivity: Record<string, string> }) => object) => void } } }).__zustandStores;
+      stores.session.setState((state) => ({ sessionActivity: { ...state.sessionActivity, 'sess-art': value } }));
+    }, activity);
+
+    await page.evaluate(() => {
+      window.electronAPI.localArtifacts.send = async () => ({ outcome: 'sent', sessionId: 'sess-art' });
+    });
+    await setActivity('thinking');
+    await page.getByTestId('artifact-notes-input').fill('Bigger title');
+    await page.getByTestId('artifact-notes-input').press('Enter');
+    await expect(chip).toContainText('v4');
+    await expect(line).toHaveCount(0);
+
+    await setActivity('idle');
+    await expect(line).toBeVisible();
+
+    // An agent's save, played as the push test above plays it.
+    await page.evaluate(() => {
+      const api = window.electronAPI.localArtifacts;
+      const readList = api.list.bind(api);
+      api.list = async (taskId, projectId) => (await readList(taskId, projectId)).map((artifact) => ({
+        ...artifact,
+        versions: [...artifact.versions, { number: 4, savedAt: '2026-12-05T10:00:00.000Z', bytes: 512 }],
+        nextVersion: 5,
+      }));
+      return api.deleteVersion('task-art', 'art-pricing', 2, 'proj-artifacts-view');
+    });
+    await expect(chip).toHaveText('v4');
+    await expect(line).toHaveCount(0);
+  });
+
   const agentSavesFirst = (page: Page) => page.evaluate(({ projectId, artifact }) => {
     (window as unknown as { __mockAgentSavesArtifact: (projectId: string, artifact: unknown) => void }).__mockAgentSavesArtifact(projectId, artifact);
   }, { projectId: PROJECT_ID, artifact: TWO_ARTIFACTS['task-art'][1] });

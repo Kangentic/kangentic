@@ -352,14 +352,14 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
     lastLatestRef.current = latest;
   }, [latest, timelineOpen]);
 
-  // A turn that ended with no new version says so, in place of the version it promised.
+  // A turn that ended with no new version says so, in place of the version it promised, until one is saved.
   // Adjusted while rendering, when the building state changes, rather than in an effect.
-  const [noVersion, setNoVersion] = useState(false);
+  const [noVersionAfter, setNoVersionAfter] = useState<number | null>(null);
   const [previousBuilding, setPreviousBuilding] = useState(building);
   if (previousBuilding !== building) {
     setPreviousBuilding(building);
-    if (building) setNoVersion(false);
-    else if (previousBuilding && (latest ?? 0) <= (previousBuilding.latestAtSend ?? 0)) setNoVersion(true);
+    if (building) setNoVersionAfter(null);
+    else if (previousBuilding && (latest ?? 0) <= (previousBuilding.latestAtSend ?? 0)) setNoVersionAfter(latest ?? 0);
   }
 
   // Leaving a link's live site copies the Original again, until v1 freezes it (#1370 [41]). One
@@ -628,7 +628,7 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
           />
         )}
       </div>
-      {noVersion && !building && (
+      {noVersionAfter !== null && (latest ?? 0) <= noVersionAfter && !building && (
         <div className={`${PILL_CLASS} mt-1.5 w-fit`}>
           <span className="truncate px-1.5 py-0.5 text-xs text-danger" role="status" data-testid="artifacts-view-no-version">
             <Trans>The agent's turn ended without saving a version.</Trans>
