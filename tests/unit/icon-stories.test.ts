@@ -40,7 +40,6 @@ const ICON_STORIES: Readonly<Record<string, IconStory>> = {
     story: 'the Artifacts view and its settings',
     files: [
       'components/artifacts/ArtifactsChip.tsx',
-      'components/artifacts/view/ArtifactCard.tsx',
       'components/artifacts/view/ArtifactsOverview.tsx',
       'components/dialogs/task-detail/ArtifactsHeaderButton.tsx',
       'components/dialogs/task-detail/TaskDetailHeader.tsx',

@@ -162,10 +162,11 @@ export function ArtifactsIntroCard({ onDismiss }: ArtifactsIntroCardProps) {
             picture={(
               <span className="flex w-[130px] flex-col rounded-md border border-edge-input bg-surface-raised p-1 text-xs">
                 {[5, 4].map((version) => (
-                  <span key={version} className={`flex items-center gap-2 rounded px-1.5 py-0.5 ${version === 5 ? 'bg-surface-hover text-fg' : 'text-fg-muted'}`}>
+                  <span key={version} className={`flex items-center gap-2 rounded px-1.5 py-0.5 ${version === 5 ? 'bg-surface-hover font-semibold text-fg' : 'text-fg-muted'}`}>
+                    {/* The version menu's row: the tick's own slot, the version, then the age at the right. */}
+                    <span className="flex w-[11px] flex-shrink-0 justify-center">{version === 5 && <Check size={11} />}</span>
                     {t`v${version}`}
-                    <TextBar className="w-[44px]" />
-                    {version === 5 && <Check size={11} className="ml-auto text-accent" />}
+                    <TextBar className="ml-auto w-[36px]" />
                   </span>
                 ))}
               </span>

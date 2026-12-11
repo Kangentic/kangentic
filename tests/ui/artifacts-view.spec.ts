@@ -400,6 +400,43 @@ test.describe('Artifacts view', () => {
       await expect(page.getByTestId('task-detail-dialog')).toBeVisible();
     });
 
+    await test.step('the version shown has the tick and the full fill, and hover on another is weaker', async () => {
+      await chip.click();
+      const menu = page.getByTestId('artifact-version-menu');
+      const rows = menu.getByTestId('artifact-version-row');
+      const shownRow = rows.filter({ hasText: 'v3' });
+      const otherRow = rows.filter({ hasText: 'v1' });
+      // One tick, on the version shown, in a slot every row keeps so the labels line up.
+      await expect(menu.getByTestId('artifact-version-tick')).toHaveCount(1);
+      await expect(shownRow.getByTestId('artifact-version-tick')).toHaveCount(1);
+      await expect(shownRow).toHaveAttribute('data-current', 'true');
+      await expect(shownRow.getByTestId('artifact-version-age')).toBeVisible();
+      const labelLefts = await rows.evaluateAll((elements) => elements.map((element) => {
+        const label = Array.from(element.querySelectorAll('span')).find((span) => /^v\d+$/.test(span.textContent ?? ''));
+        return label ? Math.round(label.getBoundingClientRect().left) : Number.NaN;
+      }));
+      expect(new Set(labelLefts).size).toBe(1);
+
+      const fillOf = (locator: typeof shownRow) => locator.evaluate((element) => getComputedStyle(element).backgroundColor);
+      const shownFill = await fillOf(shownRow);
+      expect(shownFill).not.toBe('rgba(0, 0, 0, 0)');
+      await otherRow.getByRole('menuitem').hover();
+      // Wait out the colour transition before reading the hovered fill.
+      await expect.poll(() => fillOf(otherRow)).not.toBe('rgba(0, 0, 0, 0)');
+      await expect.poll(async () => {
+        // rgb(), rgba(), or a space form with "/ alpha" (oklab, color()).
+        const alphaOf = (color: string) => {
+          const slash = /\/\s*([\d.]+)\s*\)$/.exec(color);
+          if (slash) return Number(slash[1]);
+          const parts = color.slice(color.indexOf('(') + 1, -1).split(',');
+          return parts.length === 4 ? Number(parts[3]) : 1;
+        };
+        return alphaOf(await fillOf(otherRow)) < alphaOf(shownFill);
+      }).toBe(true);
+      await page.keyboard.press('Escape');
+      await expect(menu).toHaveCount(0);
+    });
+
     await test.step('picking v1 shows it, and its delete asks first', async () => {
       await chip.click();
       const rows = page.getByTestId('artifact-version-row');
@@ -744,6 +781,8 @@ test.describe('Artifacts view', () => {
     await expect(cards).toHaveCount(1);
     await expect(cards.first().getByTestId('artifact-card-still')).toBeVisible();
     await expect(cards.first().getByTestId('artifact-card-kind')).toHaveText('v3');
+    // The version sits beside the name on a soft tint, so "v3" does not read as part of the name.
+    expect(await cards.first().getByTestId('artifact-card-kind').evaluate((element) => getComputedStyle(element).backgroundColor)).not.toBe('rgba(0, 0, 0, 0)');
     await expect(cards.first().getByTestId('artifact-card-age')).toContainText('Updated');
 
     // New canvas comes before every artifact, so a long list never pushes it out of view.

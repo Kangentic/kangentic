@@ -250,7 +250,12 @@ artifact a click opens the task's window on the Artifacts view, straight onto th
 is a local one, and the tip says "Show artifacts". With several the click opens `LinkListMenu`
 (`wide`, 300px growing to 400px) and the tip gives the count. Each row is one artifact, newest
 first by `updatedAt` (a link with no copy by `added_at`): its mark, its name (cut with an ellipsis,
-whole in a tip only when cut), its latest version on a soft tint, and its age. A row opens its own
+whole in a tip only when cut), its latest version on a soft tint, and its age. The mark is the
+tool's logo for a link and Kangentic's one-color brandmark (`brandmark-mono.svg` through
+`BrandMark mono`) for a page or canvas made here, so no row carries the title bar's amber tip. A
+version beside a name is always the soft-tinted `VersionTag`: on these rows and on the overview
+cards. The version chip and the version menu's own list stay plain, since there the version is the
+whole label. A row opens its own
 artifact in the view (`onSelect`), and a link with no copy here opens in a browser the way a link
 pill does. "Edit artifacts" under a rule opens the view. The issue pill marks a stack the same way,
 and its click opens the same menu. Settings > Task > Cards has a switch for each kind (`showTaskArtifacts`,
