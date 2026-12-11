@@ -14,8 +14,6 @@ import { findSessionForTask } from '../../../stores/session-store/session-index'
 export interface ArtifactAgent {
   /** Whether some agent can take a note. */
   available: boolean;
-  /** The agent the notes go to, or null when it is not known by name. */
-  agent: string | null;
   designAgent: string | null;
   taskAgent: string | null;
 }
@@ -39,7 +37,6 @@ export function resolveArtifactAgent({ designAgent, taskAgent, sessionStatus, sp
     || sessionStatus === 'suspended';
   return {
     available: designAgent !== null || taskAgentAvailable,
-    agent: designAgent ?? taskAgent,
     designAgent,
     taskAgent,
   };

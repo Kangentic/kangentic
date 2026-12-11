@@ -1,11 +1,13 @@
 /**
  * The agent's bar (#1370 [46], [50]): the agent the view's notes go to, and its
- * terminal one press away. The Design agent's while one runs, else the task's
- * own. A handle under the message field names it, says what it runs on in a
- * pill, and shows the board's activity mark. A click slides the drawer up, the handle on its top edge and
- * the terminal under it, to read the output and answer the agent.
+ * terminal one press away. A handle under the message field shows the board's
+ * activity mark, names it, and says what it runs on in pills. A click slides
+ * the drawer up, the handle on its top edge and the terminal under it, to read
+ * the output and answer the agent.
  *
- * It shows only while that agent runs. The height is one global
+ * It shows only while that agent runs, and a Design agent's only once there is
+ * something to see in it: a message was sent to it, or it waits on a person
+ * ([74]). The height is one global
  * value (`config.artifacts.drawerHeight`), set by dragging the drawer's top
  * edge, so every task's drawer opens to the size last chosen. The slide is a
  * keyframe on a composited transform, which the Animations setting zeroes
@@ -17,7 +19,7 @@ import { useLingui } from '@lingui/react/macro';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { isActive, requiresUserInteraction } from '../../../../shared/activity-engine/activity-state';
 import { isLiveSessionStatus } from '../../../../shared/sessions/session-liveness';
-import type { Session } from '../../../../shared/types';
+import { DEFAULT_PERMISSIONS, getPermissionLabel, type Session } from '../../../../shared/types';
 import { designAgentChoice } from '../../../../shared/artifacts/design-agent-choice';
 import { useSessionStore } from '../../../stores/session-store';
 import { useConfigStore } from '../../../stores/config-store';
@@ -63,10 +65,15 @@ export function selectDesignAgentSession(sessions: readonly Session[], projectId
   )) ?? null;
 }
 
-/** Whose terminal the bar opens: the running Design agent's, else the task's own running agent's. */
-export function selectArtifactAgentSession(sessions: readonly Session[], projectId: string, taskId: string): Session | null {
+/**
+ * The running agent the view's messages go to: the Design agent when Settings names one, else
+ * the task's own. A Design agent still running after the setting was cleared keeps its bar.
+ */
+export function selectArtifactAgentSession(
+  sessions: readonly Session[], projectId: string, taskId: string, designAgent: string | null,
+): Session | null {
   const designSession = selectDesignAgentSession(sessions, projectId, taskId);
-  if (designSession) return designSession;
+  if (designSession || designAgent !== null) return designSession;
   const own = findSessionForTask(sessions, taskId);
   return own && own.status === 'running' && own.projectId === projectId ? own : null;
 }
@@ -128,27 +135,31 @@ function useMessageOnItsWay(projectId: string, taskId: string, sessionId: string
 }
 
 /**
- * What the agent runs on, such as "Claude, Haiku, low": its own report once there is one, else
- * what it was started with. A model with no effort levels reports none, so none is named.
+ * What the agent runs on, such as Claude, Haiku, low and Bypass: its own report once there is one,
+ * else what it was started with. A model with no effort levels reports none, so none is named.
  */
-function useRunsOn(session: Session | null, agentName: string | null): string {
+function useRunsOn(session: Session | null, agentName: string | null): string[] {
   const usage = useSessionStore((state) => (session ? state.sessionUsage[session.id] : undefined));
   const choice = designAgentChoice(useConfigStore((state) => state.config.artifacts));
   const modelDisplayNames = useModelDisplayNames(agentName);
+  const permissions = useConfigStore((state) => state.agentList.find((agent) => agent.name === agentName)?.permissions);
   const chosen = session?.designAgentFor ? choice : null;
   const model = usage?.model.displayName || (chosen?.model ? modelRowLabel(chosen.model, modelDisplayNames) : null);
   const effort = usage?.model.effort || (usage?.model.reportedByAgent ? null : chosen?.effort);
-  return [agentShortName(agentName), model, effort].filter(Boolean).join(', ');
+  // "Bypass (Unsafe)" loses its parenthetical, as a completed task's run does.
+  const permission = session?.permissionMode
+    ? getPermissionLabel(permissions ?? DEFAULT_PERMISSIONS, session.permissionMode).replace(/\s*\(.*\)\s*$/, '')
+    : null;
+  return [agentShortName(agentName), model, effort, permission].filter((value): value is string => Boolean(value));
 }
 
 export function ArtifactAgentDrawer({ projectId, taskId, designAgent, taskAgent, detached }: ArtifactAgentDrawerProps) {
   const { t } = useLingui();
-  const session = useSessionStore((state) => selectArtifactAgentSession(state.sessions, projectId, taskId));
+  const session = useSessionStore((state) => selectArtifactAgentSession(state.sessions, projectId, taskId, designAgent));
   const agentName = session?.designAgentFor ? designAgent : taskAgent;
   const activity = useSessionStore((state) => (session ? state.sessionActivity[session.id] : undefined));
   const activityReason = useSessionStore((state) => (session ? state.sessionActivityReason[session.id] : undefined));
-  // While a Design agent is set the view's messages are its own, so the task's agent, which the bar
-  // shows until the Design agent's session is there, has none coming.
+  // A Design agent whose setting was cleared keeps its bar, but the next message is the task agent's.
   const takesMessages = session !== null && Boolean(session.designAgentFor) === (designAgent !== null);
   const messageOnItsWay = useMessageOnItsWay(projectId, taskId, takesMessages ? session.id : null);
   const runsOn = useRunsOn(session, agentName);
@@ -225,9 +236,11 @@ export function ArtifactAgentDrawer({ projectId, taskId, designAgent, taskAgent,
   }, [dragHeight, storedHeight, updateConfig]);
 
   if (!session) return null;
-
   // An agent asking something still says so: the message waits behind its question.
-  const shownActivity = messageOnItsWay && agentWaitKind(activity, activityReason) === null ? 'thinking' : activity;
+  const asking = agentWaitKind(activity, activityReason) !== null;
+  if (session.designAgentFor && !session.hasUserInput && !session.startStalled && !messageOnItsWay && !asking) return null;
+
+  const shownActivity = messageOnItsWay && !asking ? 'thinking' : activity;
   const working = isActive(shownActivity);
   const needsYou = requiresUserInteraction(shownActivity);
   const markLabel = working ? t`Working` : needsYou ? t`Needs you` : t`Idle`;
@@ -284,8 +297,11 @@ export function ArtifactAgentDrawer({ projectId, taskId, designAgent, taskAgent,
               />
             </span>
           </Tooltip>
-          <span className="whitespace-nowrap font-medium">{session.designAgentFor ? t`Design agent` : t`Task's agent`}</span>
-          <span className={`${pill} text-fg-muted`} data-testid="artifact-agent-drawer-runs-on">{runsOn}</span>
+          <span className="whitespace-nowrap text-fg-muted">{session.designAgentFor ? t`Design agent` : t`Task's agent`}</span>
+          <span className="mx-1 h-4 w-px flex-shrink-0 bg-edge" aria-hidden="true" />
+          <span className="flex min-w-0 items-center gap-1.5 overflow-hidden" data-testid="artifact-agent-drawer-runs-on">
+            {runsOn.map((value, index) => <span key={index} className={`${pill} text-fg-muted`}>{value}</span>)}
+          </span>
           <span className="flex-1" />
           {open ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronUp size={14} aria-hidden="true" />}
         </button>

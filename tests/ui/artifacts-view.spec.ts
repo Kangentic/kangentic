@@ -483,7 +483,7 @@ test.describe('Artifacts view', () => {
     const notes = page.getByTestId('artifact-note');
     const markField = page.getByTestId('artifact-mark-note-input');
     const taskWindow = page.getByTestId('task-detail-dialog');
-    await expect(field).toHaveAttribute('placeholder', 'Message Claude about Pricing page');
+    await expect(field).toHaveAttribute('placeholder', 'Send a message');
 
     const push = (event: unknown) => page.evaluate((pushed) => (window as unknown as ViewerStubWindow).__pushViewerEvent(pushed), event);
     /** A click on a still board, which main answers with the element under it. */
@@ -494,17 +494,6 @@ test.describe('Artifacts view', () => {
       await push({ type: 'pick', board: 0, boardTitle: 'Pricing', x: 20, y: 20, frameUrl: 'about:blank' });
       await expect(markField).toBeFocused();
     };
-
-    await test.step('with a Design agent set, the field names the agent the notes go to', async () => {
-      const setDesignAgent = (agent: string | null) => page.evaluate((designAgentId) => {
-        const target = window as unknown as { __zustandStores: { config: { setState: (update: (state: { config: object }) => object) => void } } };
-        target.__zustandStores.config.setState((state) => ({ config: { ...state.config, artifacts: { designAgent: { agent: designAgentId } } } }));
-      }, agent);
-      await setDesignAgent('codex');
-      await expect(field).toHaveAttribute('placeholder', 'Message Codex about Pricing page');
-      await setDesignAgent(null);
-      await expect(field).toHaveAttribute('placeholder', 'Message Claude about Pricing page');
-    });
 
     await stubViewer(page);
 
@@ -528,7 +517,7 @@ test.describe('Artifacts view', () => {
       await expect(notes.nth(1)).toContainText('Drop the third plan');
       // Each added note hands the canvas the keyboard back, so its zoom keys work.
       expect(await page.evaluate(() => (window as unknown as ViewerStubWindow).__viewerStub.focuses)).toBe(2);
-      await expect(field).toHaveAttribute('placeholder', 'Add a message, or just send the notes');
+      await expect(field).toHaveAttribute('placeholder', 'Add a message');
     });
 
     await test.step('Escape drops only the mark being written: the notes and the task window stay', async () => {
@@ -649,7 +638,7 @@ test.describe('Artifacts view', () => {
       await markField.press('Control+Enter');
       await expect(markField).toHaveCount(0);
       await expect(notes).toHaveCount(0);
-      await expect(field).toHaveAttribute('placeholder', 'Sending to Claude');
+      await expect(field).toHaveAttribute('placeholder', 'Sending');
       await expect(page.getByTestId('artifact-notes-sending')).toBeVisible();
 
       await pick('.plan-2');
@@ -669,7 +658,7 @@ test.describe('Artifacts view', () => {
         target.__mockArtifactSendGate = null;
       });
       await field.fill('');
-      await expect(field).toHaveAttribute('placeholder', 'Message Claude about Pricing page');
+      await expect(field).toHaveAttribute('placeholder', 'Send a message');
       await expect(notes).toHaveCount(0);
       const sends = await page.evaluate(() => (window as unknown as { __mockArtifactSends: Array<{ input: { notes: Array<{ text: string }> } }> }).__mockArtifactSends);
       expect(sends.slice(3).map((send) => send.input.notes.map((note) => note.text))).toEqual([
@@ -875,9 +864,9 @@ test.describe('Artifacts view', () => {
         state.sessions.push({
           id: 'sess-design', taskId: 'design-agent-1', projectId: '${PROJECT_ID}', pid: 9200, status: 'running',
           shell: 'bash', cwd: '/mock/artifacts-view', startedAt: new Date().toISOString(), exitCode: null,
-          resuming: false, transient: true, designAgentFor: 'task-art',
+          resuming: false, transient: true, designAgentFor: 'task-art', permissionMode: 'bypassPermissions',
         });
-        state.activityCache['sess-design'] = 'thinking';
+        state.activityCache['sess-design'] = 'idle';
         return {};
       });
     `;
@@ -894,7 +883,7 @@ test.describe('Artifacts view', () => {
     const handle = page.getByTestId('artifact-agent-drawer-handle');
     const body = page.getByTestId('artifact-agent-drawer-body');
     const mark = page.getByTestId('artifact-agent-drawer-mark');
-    const runsOn = page.getByTestId('artifact-agent-drawer-runs-on');
+    const runsOn = page.getByTestId('artifact-agent-drawer-runs-on').locator('span');
     const setActivity = (sessionId: string, activity: string) => page.evaluate(([id, value]) => {
       const stores = (window as unknown as { __zustandStores: { session: { setState: (update: (state: { sessionActivity: Record<string, string> }) => object) => void } } }).__zustandStores;
       stores.session.setState((state) => ({ sessionActivity: { ...state.sessionActivity, [id]: value } }));
@@ -904,28 +893,52 @@ test.describe('Artifacts view', () => {
       stores.config.setState((state) => ({ config: { ...state.config, artifacts: { ...state.config.artifacts, designAgent: chosen } } }));
     }, designAgent);
 
-    await test.step('the handle names the agent and wears the board mark for its state', async () => {
+    const patchDesignSession = (patch: object) => page.evaluate((fields) => {
+      const stores = (window as unknown as { __zustandStores: { session: { setState: (update: (state: { sessions: Array<{ id: string }> }) => object) => void } } }).__zustandStores;
+      stores.session.setState((state) => ({
+        sessions: state.sessions.map((session) => (session.id === 'sess-design' ? { ...session, ...fields } : session)),
+      }));
+    }, patch);
+
+    await test.step('a Design agent nobody messaged shows no bar, unless it waits on a person', async () => {
+      await setDesignAgent({ agent: 'claude', model: 'haiku', effort: 'low' });
+      await expect(page.getByTestId('artifact-notes-input')).toBeVisible();
+      await expect(handle).toHaveCount(0);
+      await setActivity('sess-design', 'permission');
+      await expect(mark).toHaveAttribute('data-mark', 'agent-question');
+      await setActivity('sess-design', 'idle');
+      await expect(handle).toHaveCount(0);
+      await patchDesignSession({ startStalled: true });
+      await expect(handle).toBeVisible();
+      await patchDesignSession({ startStalled: false });
+      await expect(handle).toHaveCount(0);
+    });
+
+    await test.step('once messaged, the handle names the agent and wears the board mark for its state', async () => {
+      await patchDesignSession({ hasUserInput: true });
+      await setActivity('sess-design', 'thinking');
       await expect(handle).toContainText('Design agent');
       await expect(handle).toHaveAttribute('aria-expanded', 'false');
       await expect(mark).toHaveAttribute('data-mark', 'agent-working');
       await expect(body).toHaveCount(0);
     });
 
-    await test.step('a pill says what it runs on: what it was started with, then what it reports', async () => {
-      await setDesignAgent({ agent: 'claude', model: 'haiku', effort: 'low' });
-      await expect(runsOn).toHaveText('Claude, haiku, low');
+    await test.step('a pill each for what it runs on: what it was started with, then what it reports', async () => {
+      await expect(runsOn).toHaveText(['Claude', 'haiku', 'low', 'Bypass']);
       await page.evaluate(() => {
         const stores = (window as unknown as { __zustandStores: { session: { setState: (update: (state: { sessionUsage: object }) => object) => void } } }).__zustandStores;
         stores.session.setState((state) => ({
           sessionUsage: { ...state.sessionUsage, 'sess-design': { model: { id: 'claude-haiku-5-5', displayName: 'Haiku 5.5', effort: 'medium', reportedByAgent: true } } },
         }));
       });
-      await expect(runsOn).toHaveText('Claude, Haiku 5.5, medium');
+      await expect(runsOn).toHaveText(['Claude', 'Haiku 5.5', 'medium', 'Bypass']);
     });
 
-    await test.step('it works from the moment a message is sent, with no wait on the person before it starts', async () => {
+    await test.step('it works from the moment the first message is sent, with no wait on the person before it starts', async () => {
       await setActivity('sess-design', 'idle');
       await expect(mark).toHaveAttribute('data-mark', 'agent-idle');
+      await patchDesignSession({ hasUserInput: false });
+      await expect(handle).toHaveCount(0);
       await page.evaluate(() => {
         const target = window as unknown as { __openSendGate: () => void };
         const gate = new Promise<void>((resolve) => { target.__openSendGate = resolve; });
@@ -949,6 +962,8 @@ test.describe('Artifacts view', () => {
         target.__marksSeen = [];
         new MutationObserver(() => target.__marksSeen.push(element.getAttribute('data-mark') ?? '')).observe(element, { attributes: true, attributeFilter: ['data-mark'] });
       });
+      // Main marks the session messaged as the paste goes in, before the send answers.
+      await patchDesignSession({ hasUserInput: true });
       await page.evaluate(() => (window as unknown as { __openSendGate: () => void }).__openSendGate());
       await expect(page.getByTestId('artifact-notes-sending')).toHaveCount(0);
       await setActivity('sess-design', 'thinking');
@@ -1026,7 +1041,7 @@ test.describe('Artifacts view', () => {
     await test.step('when the Design agent ends, the bar is the task agent, closed', async () => {
       await endSession('sess-design');
       await expect(handle).toContainText("Task's agent");
-      await expect(runsOn).toHaveText('Claude');
+      await expect(runsOn).toHaveText(['Claude']);
       await expect(handle).toHaveAttribute('aria-expanded', 'false');
       await expect(body).toHaveCount(0);
       await handle.click();
@@ -1364,14 +1379,13 @@ test.describe('Artifacts view', () => {
       await expect(field).toHaveValue('Half a thought');
     });
 
-    await test.step('Enter keeps the version and sends nothing, and the field names the older version', async () => {
+    await test.step('Enter keeps the version and sends nothing', async () => {
       await toggle.click();
       await cards.filter({ hasText: 'v1' }).click();
       await page.keyboard.press('Enter');
       await expect(panel).toHaveCount(0);
       await expect(chip).toHaveText('v1');
       await expect(field).toHaveValue('Half a thought');
-      await expect(field).toHaveAttribute('placeholder', 'Message Claude about v1');
     });
 
     await test.step('a version that arrives joins the end and moves nothing, and a click on the canvas keeps', async () => {

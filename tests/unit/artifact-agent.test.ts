@@ -15,12 +15,12 @@ const NO_SESSION: ArtifactAgentInput = { designAgent: null, taskAgent: 'claude',
 
 describe('resolveArtifactAgent', () => {
   it('takes the Design agent over the task\'s own, with or without a session', () => {
-    expect(resolveArtifactAgent({ ...NO_SESSION, designAgent: 'codex' })).toMatchObject({ available: true, agent: 'codex' });
-    expect(resolveArtifactAgent({ ...NO_SESSION, designAgent: 'codex', sessionStatus: 'running' })).toMatchObject({ available: true, agent: 'codex' });
+    expect(resolveArtifactAgent({ ...NO_SESSION, designAgent: 'codex' })).toMatchObject({ available: true, designAgent: 'codex' });
+    expect(resolveArtifactAgent({ ...NO_SESSION, designAgent: 'codex', sessionStatus: 'running' })).toMatchObject({ available: true, designAgent: 'codex' });
   });
 
   it.each(['running', 'queued', 'suspended'] as const)('counts the task\'s own %s agent', (sessionStatus) => {
-    expect(resolveArtifactAgent({ ...NO_SESSION, sessionStatus })).toMatchObject({ available: true, agent: 'claude' });
+    expect(resolveArtifactAgent({ ...NO_SESSION, sessionStatus })).toMatchObject({ available: true, designAgent: null, taskAgent: 'claude' });
   });
 
   it('counts an agent that is still starting', () => {

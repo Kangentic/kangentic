@@ -2191,6 +2191,13 @@ export interface Session {
    */
   hasUserInput?: boolean;
   /**
+   * A Design agent's start met a screen it waits on a person for, such as a sign-in or a folder
+   * trust prompt, so the Artifacts view shows its bar before any message reached it.
+   */
+  startStalled?: boolean;
+  /** The permission mode it spawned under. Absent for a Command Terminal. */
+  permissionMode?: PermissionMode | null;
+  /**
    * Parallel-session discriminator for the terminal badge. Null/undefined (main
    * session, or legacy/transient sessions) shows as "Main"; a swimlane id (the
    * column this session is isolated to) shows as "Isolated". See

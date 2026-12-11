@@ -3761,6 +3761,14 @@ export class SessionManager extends EventEmitter {
     this.emit('session-changed', sessionId, toSession(session));
   }
 
+  /** Record whether a Design agent's start waits on a person (`Session.startStalled`), and announce a change. */
+  setStartStalled(sessionId: string, stalled: boolean): void {
+    const session = this.registry.get(sessionId);
+    if (!session || Boolean(session.startStalled) === stalled) return;
+    session.startStalled = stalled;
+    this.emit('session-changed', sessionId, toSession(session));
+  }
+
   /**
    * Record that Kangentic typed a command into this session as keystrokes
    * (`ManagedSession.hasSystemSubmit`), once. Nothing is announced: the
