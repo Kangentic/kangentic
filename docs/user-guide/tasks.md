@@ -131,8 +131,11 @@ Pages and canvases an agent saves with `kangentic_artifact_save` are not links. 
 artifacts, kept in the project and counted on the same chip. See
 [Artifact tools](../integrations/mcp-server/artifact-tools.md).
 
-The chip shows the first artifact's name, with a chevron when there are more. A click opens the
-task's window on the [Artifacts view](task-detail.md#artifacts-view). There, a click on a link shows
+The chip shows the first artifact's name, with a chevron when there are more. With one artifact, a
+click opens the task's window on the [Artifacts view](task-detail.md#artifacts-view). With more, a
+click opens a menu of them, newest first, each with its latest version and age. A row opens that
+artifact, a link with no copy here opens in your browser, and **Edit artifacts** opens the view.
+In the view, a click on a link shows
 a copy of its page, and Ctrl click (Cmd on macOS) opens it in your default browser.
 
 Links get onto a task three ways:

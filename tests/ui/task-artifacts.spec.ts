@@ -5,8 +5,9 @@
  *
  * The rules (what a name is, what a save does to the list) are unit tests in
  * artifact-draft.test.ts and task-artifacts.test.ts. These pin what only a
- * browser proves: a click on the chip opens the task's Artifacts view and no
- * link, a name keeps its space as it is typed, a paste adds a link, and a save changes the card.
+ * browser proves: a click on one artifact's chip opens the task's Artifacts view and no link, a
+ * chip with several opens a menu whose rows each open their own artifact, a name keeps its space
+ * as it is typed, a paste adds a link, and a save changes the card.
  *
  * What a user loses if this goes: a card click that opens a link or nothing
  * when they meant the task's artifacts, a name typed as "Filterchips", or an
@@ -44,6 +45,8 @@ interface SeedTask {
   archived?: boolean;
   /** Stored rows in place of `artifacts`, for a row with a name, a source, a time or an account. */
   artifactRows?: Array<{ url: string; name: string | null; source: string; added_at: string; name_from?: string; account_id?: string }>;
+  /** Artifacts kept in the project: the card lists them, and the Artifacts view opens them. */
+  localArtifacts?: Array<{ id: string; name: string; versions: number; updatedAt: string }>;
 }
 
 interface Seed {
@@ -58,7 +61,14 @@ interface Seed {
 }
 
 function preConfigScript(seed: Seed): string {
+  // The view reads each local artifact whole; the card reads the summary main keeps on the task row.
+  const localArtifacts = Object.fromEntries(seed.tasks.map((entry) => [entry.id, (entry.localArtifacts ?? []).map((artifact) => ({
+    id: artifact.id, taskId: entry.id, name: artifact.name, kind: 'canvas', original: null,
+    versions: Array.from({ length: artifact.versions }, (_, index) => ({ number: index + 1, savedAt: artifact.updatedAt, bytes: 1024 })),
+    nextVersion: artifact.versions + 1, createdAt: artifact.updatedAt, updatedAt: artifact.updatedAt,
+  }))]));
   return `
+    window.__mockLocalArtifacts = ${JSON.stringify(localArtifacts)};
     if (${JSON.stringify(seed.accountCards ?? null)}) window.__mockAccountCards = ${JSON.stringify(seed.accountCards ?? null)};
     if (${JSON.stringify(seed.removedAccountNames ?? null)}) window.__mockRemovedAccountNames = ${JSON.stringify(seed.removedAccountNames ?? null)};
     window.__mockPreConfigure(function (state) {
@@ -93,6 +103,12 @@ function preConfigScript(seed: Seed): string {
           pr_url: entry.prNumber ? 'https://github.com/owner/repo/pull/' + entry.prNumber : null,
           artifacts: entry.artifactRows || entry.artifacts.map(function (url) {
             return { url: url, name: null, source: 'user', added_at: timestamp };
+          }),
+          local_artifacts: (entry.localArtifacts || []).map(function (artifact) {
+            return {
+              id: artifact.id, name: artifact.name, kind: 'canvas', latestVersion: artifact.versions,
+              originalKind: null, originalUrl: null, createdAt: artifact.updatedAt, updatedAt: artifact.updatedAt,
+            };
           }),
         };
         if (entry.archived) {
@@ -214,21 +230,38 @@ test.describe('Artifacts on a board card', () => {
       expect(measured.chip / measured.row).toBeGreaterThan(0.98);
     });
 
-    await test.step('several artifacts show one pill with the first name, a chevron and no count; a click opens the Artifacts view', async () => {
+    await test.step('several artifacts show one pill with the first name, a chevron and no count; a click opens a menu of them', async () => {
       await expect(many).toHaveText('My File');
       // The chevron is inside the pill: the stack marker is part of the one control.
       await expect(many.locator('[data-stacked-pill]')).toHaveCount(1);
       await expect(many).toHaveAttribute('data-artifact-count', '3');
       await expect(many).not.toContainText('3');
-      await expect(many).toHaveAccessibleDescription('Show 3 artifacts');
+      await expect(many).toHaveAccessibleDescription('3 artifacts');
 
       await trackOpenExternal(page);
       await many.click();
-      // The click opens the task's window on the Artifacts view. It opens no link and no menu.
+      // The click opens a menu on the card, not the task's window.
+      const menu = page.getByTestId('task-card-artifacts-menu');
+      await expect(menu).toBeVisible();
+      await expect(dialog(page)).toHaveCount(0);
+      await expect(many).toHaveAttribute('aria-expanded', 'true');
+      const rows = menu.getByTestId('task-card-artifacts-menu-row');
+      await expect(rows).toHaveCount(3);
+      // A link with no copy here opens in a browser as a link pill does (Ctrl+click: the default one), and the menu closes.
+      await rows.filter({ hasText: 'wiki.example.com' }).click({ modifiers: ['ControlOrMeta'] });
+      await expect.poll(() => openedUrls(page)).toEqual([WIKI]);
+      await expect(menu).toHaveCount(0);
+      await expect(dialog(page)).toHaveCount(0);
+    });
+
+    await test.step('Edit artifacts, the menu\'s last row, opens the Artifacts view', async () => {
+      await many.click();
+      await page.getByTestId('task-card-artifacts-menu-edit').click();
       await expect(dialog(page)).toBeVisible();
       await expect(page.getByTestId('artifacts-view')).toBeVisible();
-      expect(await openedUrls(page)).toEqual([]);
       await expect(linkCards(page)).toHaveCount(3);
+      // The steps below count their own opens.
+      await trackOpenExternal(page);
     });
 
     // Read on the same open view: its cards are the card's links.
@@ -266,6 +299,53 @@ test.describe('Artifacts on a board card', () => {
     });
   });
 
+  test('the card menu lists each artifact newest first with its version and age, and a row opens its own artifact', async () => {
+    test.setTimeout(45_000);
+    const longName = 'Release notes for the checkout redesign and every pricing tier it touches';
+    const page = await openBoard({
+      tasks: [{
+        id: 'task-mixed', title: 'Mixed artifacts', lane: 'Planning', running: true, artifacts: [],
+        artifactRows: [{ url: FIGMA, name: null, source: 'user', added_at: '2026-11-01T10:00:00.000Z' }],
+        localArtifacts: [
+          { id: 'art-pricing', name: 'Pricing page', versions: 3, updatedAt: '2026-12-03T10:00:00.000Z' },
+          { id: 'art-notes', name: longName, versions: 1, updatedAt: '2026-12-04T10:00:00.000Z' },
+        ],
+      }],
+    });
+    const menu = page.getByTestId('task-card-artifacts-menu');
+    const rows = menu.getByTestId('task-card-artifacts-menu-row');
+
+    await test.step('newest first, each local one with its latest version on a tint, the link with none', async () => {
+      await chip(page, 'task-mixed').click();
+      await expect(rows).toHaveCount(3);
+      await expect(rows.nth(0)).toHaveAttribute('data-artifact-id', 'art-notes');
+      await expect(rows.nth(1)).toHaveAttribute('data-artifact-id', 'art-pricing');
+      await expect(rows.nth(2)).toHaveAttribute('data-artifact-url', FIGMA);
+      await expect(rows.nth(1).getByTestId('artifact-menu-version')).toHaveText('v3');
+      await expect(rows.nth(2).getByTestId('artifact-menu-version')).toHaveCount(0);
+    });
+
+    await test.step('the menu grows to 400px at most, and a name it cuts shows whole in its tip', async () => {
+      const box = await menu.boundingBox();
+      expect(box?.width ?? 0).toBeGreaterThan(299);
+      expect(box?.width ?? 0).toBeLessThan(401);
+      const name = rows.nth(0).getByTestId('artifact-menu-name');
+      await name.hover();
+      await expect(page.locator('[role="tooltip"]')).toHaveText(longName, { timeout: 5000 });
+      // A name that fits has no tip.
+      await rows.nth(1).getByTestId('artifact-menu-name').hover();
+      await expect(page.locator('[role="tooltip"]')).toHaveCount(0);
+    });
+
+    await test.step('a row opens the task window on that artifact', async () => {
+      await rows.nth(1).click();
+      await expect(menu).toHaveCount(0);
+      await expect(dialog(page)).toBeVisible();
+      await expect(page.getByTestId('artifacts-view')).toBeVisible();
+      await expect(page.getByTestId('artifact-version-chip')).toHaveText('v3');
+    });
+  });
+
   test('a task with no artifacts renders no chip', async () => {
     const page = await openBoard({
       tasks: [
@@ -285,7 +365,7 @@ test.describe('Artifacts on a board card', () => {
     // Several artifacts show the first one's name. The old "3 artifacts" count and its steps are gone.
     await expect(many).toHaveText('My File');
     await expect(many).not.toHaveAttribute('data-count-step');
-    await expect(many).toHaveAccessibleDescription('Show 3 artifacts');
+    await expect(many).toHaveAccessibleDescription('3 artifacts');
     await expect(many.locator('[data-stacked-pill]')).toHaveCount(1);
 
     const measured = await page.evaluate(() => {
@@ -406,7 +486,7 @@ test.describe('Artifacts on a board card', () => {
     await expect(many).toBeVisible();
     await expect(many).not.toHaveAttribute('data-count-step');
     await expect(many).not.toContainText('3');
-    await expect(many).toHaveAccessibleDescription('Show 3 artifacts');
+    await expect(many).toHaveAccessibleDescription('3 artifacts');
     const heights = await page.evaluate(() => {
       const cardElement = document.querySelector('[data-task-id="task-pr"]') as HTMLElement;
       return {
@@ -490,9 +570,10 @@ test.describe('Editing artifacts', () => {
     // Two artifacts show one stacked pill with the first name ("Filter chips") and no count.
     await expect(chip(page, 'task-edit')).toHaveText('Filter chips');
     await expect(chip(page, 'task-edit')).toHaveAttribute('data-artifact-count', '2');
-    // A save closes the window. The card's click then shows the saved links in the Artifacts view.
+    // A save closes the window. The card's menu then shows the saved links in the Artifacts view.
     await dialog(page).waitFor({ state: 'hidden', timeout: 5000 });
     await chip(page, 'task-edit').click();
+    await page.getByTestId('task-card-artifacts-menu-edit').click();
     await expect(linkCards(page)).toHaveCount(2);
     await expect(linkCards(page).nth(0)).toContainText('Filter chips');
     await expect(linkCards(page).nth(1)).toHaveAttribute('data-artifact-url', PASTED);
@@ -793,6 +874,7 @@ test.describe('Artifacts published from two accounts', () => {
 
     await test.step('the view lists the newer publish first, each with its account, and no tool column', async () => {
       await chip(page, 'task-moved').click();
+      await page.getByTestId('task-card-artifacts-menu-edit').click();
       await expect(page.getByTestId('artifacts-view-overview')).toBeVisible();
       const rows = linkCards(page);
       await expect(rows).toHaveCount(3);
@@ -811,6 +893,7 @@ test.describe('Artifacts published from two accounts', () => {
 
     await test.step('a task whose links came from one account names none', async () => {
       await chip(page, 'task-one-account').click();
+      await page.getByTestId('task-card-artifacts-menu-edit').click();
       await expect(linkCards(page)).toHaveCount(2);
       await expect(page.getByTestId('artifacts-view-overview').getByTestId('artifact-row-account')).toHaveCount(0);
       await closeWindow(page);
@@ -875,6 +958,7 @@ test.describe('Artifacts published from two accounts', () => {
 
     await test.step('the view names an account that was removed from Settings by the name it had', async () => {
       await chip(page, 'task-removed').click();
+      await page.getByTestId('task-card-artifacts-menu-edit').click();
       await expect(page.getByTestId('artifacts-view-overview')).toBeVisible();
       const rows = linkCards(page);
       await expect(rows).toHaveCount(2);

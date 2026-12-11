@@ -195,6 +195,10 @@ msgstr "Drop any file here"
 msgid "Edit"
 msgstr "Edit"
 
+#: src/renderer/components/artifacts/ArtifactsChip.tsx
+msgid "Edit artifacts"
+msgstr "Edit artifacts"
+
 #: src/renderer/components/artifacts/view/ZoomControl.tsx
 msgid "Fit view"
 msgstr "Fit view"
@@ -383,10 +387,6 @@ msgid "Set up an agent to draw or send notes"
 msgstr "Set up an agent to draw or send notes"
 
 #: src/renderer/components/artifacts/ArtifactsChip.tsx
-msgid "Show {countLabel}"
-msgstr "Show {countLabel}"
-
-#: src/renderer/components/artifacts/ArtifactsChip.tsx
 msgid "Show artifacts"
 msgstr "Show artifacts"
 
@@ -454,6 +454,7 @@ msgstr "Turn off to drag the canvas"
 msgid "Updated {age}"
 msgstr "Updated {age}"
 
+#: src/renderer/components/artifacts/ArtifactsChip.tsx
 #: src/renderer/components/artifacts/view/ArtifactCard.tsx
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 msgid "v{version}"
