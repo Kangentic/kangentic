@@ -18,13 +18,13 @@
 
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import type { WebContents, WebFrameMain } from 'electron';
+import type { Session, WebContents, WebFrameMain } from 'electron';
 import { RefusalError } from '../../../shared/error-reporting/refusal';
 import { MAX_ARTIFACT_FILE_BYTES, cleanArtifactName } from '../../../shared/artifacts/local-artifacts';
 import type { LocalArtifactOriginalKind } from '../../../shared/types';
 import type { ArtifactCopySource, ArtifactFileInput } from './local-artifact-store';
 import { DEFAULT_LANE_WIDTH, withSnapshotPage } from '../../browser/browser-lane-manager';
-import { CANVAS_MANIFEST_FILE, MAX_BOARD_TITLE_LENGTH, PAGE_ENTRY_FILE } from '../../../shared/artifacts/canvas-manifest';
+import { CANVAS_MANIFEST_FILE, MAX_BOARD_TITLE_LENGTH, MAX_BOARD_WIDTH, MIN_BOARD_WIDTH, PAGE_ENTRY_FILE } from '../../../shared/artifacts/canvas-manifest';
 import { escapeHtml, wrapperPage } from './file-originals';
 import { convertFileAtReporting, convertFileReporting } from './convert-file-reporting';
 
@@ -36,6 +36,8 @@ export interface OriginalInput {
   files: ArtifactFileInput[];
   /** Which of `files` an agent reads in place of the file itself. */
   readable?: string;
+  /** An agent captured these files, so they are never taken again from `url`. */
+  captured?: true;
 }
 
 /** How long a link's page may take to load and draw before it is saved as it stands. */
@@ -44,14 +46,17 @@ const SNAPSHOT_SETTLE_MS = 1_500;
 const CLAUDE_FRAME_WAIT_MS = 10_000;
 const MAX_SNAPSHOT_IMAGES = 80;
 const MAX_SNAPSHOT_IMAGE_BYTES = 30 * 1024 * 1024;
+/** How long one image may take, so a page whose image never answers still saves. */
+const SNAPSHOT_IMAGE_TIMEOUT_MS = 10_000;
 
 /**
  * A link's Original is one board, so it has a Play that opens the real site
- * (#1370 [41]). The board is as wide as the page the copy was taken in, which is
- * the snapshot window's width.
+ * (#1370 [41]). The board is as wide as the page the copy was taken in: the
+ * snapshot window's width, or a Browser pane's.
  */
-function linkBoardManifest(title: string): ArtifactFileInput {
-  const manifest = { boards: [{ file: PAGE_ENTRY_FILE, title: title.slice(0, MAX_BOARD_TITLE_LENGTH), width: DEFAULT_LANE_WIDTH }] };
+export function linkBoardManifest(title: string, pageWidth: number = DEFAULT_LANE_WIDTH): ArtifactFileInput {
+  const width = Math.min(MAX_BOARD_WIDTH, Math.max(MIN_BOARD_WIDTH, Math.round(pageWidth)));
+  const manifest = { boards: [{ file: PAGE_ENTRY_FILE, title: title.slice(0, MAX_BOARD_TITLE_LENGTH), width }] };
   return { path: CANVAS_MANIFEST_FILE, bytes: Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`, 'utf8') };
 }
 
@@ -164,9 +169,11 @@ export async function originalFromFigma(input: { projectId: string; taskId: stri
 /**
  * Runs in the page being saved: its HTML with scripts and frames dropped, its
  * stylesheets inlined, every canvas made an image, and each image's address
- * replaced by a token main fills with the image's bytes.
+ * replaced by a token main fills with the image's bytes. Kangentic's own marks on
+ * a page open in a Browser pane are left out (`ANNOTATION_LAYER_HOST_ATTRIBUTE`,
+ * `MARK_OUTLINE_ATTRIBUTE` in the renderer's Browser pane).
  */
-const SERIALIZE_PAGE_SCRIPT = `(async () => {
+export const SERIALIZE_PAGE_SCRIPT = `(async () => {
   const absolute = (value) => { try { return new URL(value, document.baseURI).href; } catch { return null; } };
   const styles = [];
   for (const sheet of Array.from(document.styleSheets)) {
@@ -195,6 +202,7 @@ const SERIALIZE_PAGE_SCRIPT = `(async () => {
     else if (live.type === 'checkbox' || live.type === 'radio') { if (live.checked) node.setAttribute('checked', ''); else node.removeAttribute('checked'); }
     else node.setAttribute('value', live.value);
   });
+  clone.querySelectorAll('[data-kangentic-annotations], [data-kangentic-inspector]').forEach((node) => node.remove());
   clone.querySelectorAll('script, noscript, iframe, frame, object, embed, style, link[rel~="stylesheet"], link[rel~="preload"], link[rel~="modulepreload"], link[rel~="prefetch"], base, meta[http-equiv]').forEach((node) => node.remove());
   clone.querySelectorAll('*').forEach((node) => { for (const attribute of Array.from(node.attributes)) { if (/^on/i.test(attribute.name)) node.removeAttribute(attribute.name); } });
   const images = [];
@@ -210,19 +218,21 @@ const SERIALIZE_PAGE_SCRIPT = `(async () => {
   if (!head) { head = document.createElement('head'); clone.insertBefore(head, clone.firstChild); }
   const charset = document.createElement('meta'); charset.setAttribute('charset', 'utf-8'); head.insertBefore(charset, head.firstChild);
   const style = document.createElement('style'); style.textContent = styles.join('\\n'); head.appendChild(style);
-  return { html: '<!doctype html>\\n' + clone.outerHTML, images, title: document.title || '' };
+  return { html: '<!doctype html>\\n' + clone.outerHTML, images, title: document.title || '', width: window.innerWidth };
 })()`;
 
-interface SerializedPage {
+export interface SerializedPage {
   html: string;
   images: string[];
   title: string;
+  /** The page's width in CSS pixels when it was read. */
+  width: number;
 }
 
-function isSerializedPage(value: unknown): value is SerializedPage {
+export function isSerializedPage(value: unknown): value is SerializedPage {
   if (typeof value !== 'object' || value === null) return false;
   const candidate = value as Record<string, unknown>;
-  return typeof candidate.html === 'string' && typeof candidate.title === 'string'
+  return typeof candidate.html === 'string' && typeof candidate.title === 'string' && typeof candidate.width === 'number'
     && Array.isArray(candidate.images) && candidate.images.every((entry) => typeof entry === 'string');
 }
 
@@ -260,16 +270,17 @@ async function contentFrame(guest: WebContents, kind: LocalArtifactOriginalKind)
   return main;
 }
 
-/** Each image the page drew, fetched through the task's jar, as a data URL in place of its token. */
-async function inlineImages(guest: WebContents, page: SerializedPage): Promise<string> {
+/** Each image the page drew, fetched through the page's own jar, as a data URL in place of its token. */
+export async function inlineImages(session: Session, page: SerializedPage): Promise<string> {
   let html = page.html;
   let total = 0;
   const addresses = page.images.slice(0, MAX_SNAPSHOT_IMAGES);
   for (const [index, address] of addresses.entries()) {
     let replacement = '';
     try {
-      const response = await guest.session.fetch(address);
-      if (response.ok) {
+      // A `file:` or `blob:` address is nothing the jar can fetch, and reading a file of this computer into a page is not its business.
+      const response = /^https?:/i.test(address) ? await session.fetch(address, { signal: AbortSignal.timeout(SNAPSHOT_IMAGE_TIMEOUT_MS) }) : null;
+      if (response?.ok) {
         const bytes = Buffer.from(await response.arrayBuffer());
         total += bytes.length;
         if (total <= MAX_SNAPSHOT_IMAGE_BYTES) {
@@ -305,7 +316,7 @@ export async function originalFromLink(input: { projectId: string; taskId: strin
     const frame = await contentFrame(guest, input.kind);
     const result: unknown = await frame.executeJavaScript(SERIALIZE_PAGE_SCRIPT);
     if (!isSerializedPage(result)) throw new Error('The page serializer returned no page');
-    const html = await inlineImages(guest, result);
+    const html = await inlineImages(guest.session, result);
     const bytes = Buffer.from(html, 'utf8');
     if (bytes.length > MAX_ARTIFACT_FILE_BYTES) throw new RefusalError('That page is larger than 25 MB.');
     const name = cleanArtifactName(result.title) ?? cleanArtifactName(input.url.hostname) ?? 'Original';

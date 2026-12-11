@@ -228,8 +228,8 @@ export function registerLocalArtifactHandlers(context: IpcContext): void {
     const validArtifactId = artifactIdOf(artifactId);
     const artifact = await recordedArtifact(scope, validArtifactId);
     const source = artifact.original;
-    // A frozen Original (v1 exists) or one that is not a link: nothing to load.
-    if (!source?.url || artifact.versions.length > 0) return artifact;
+    // A frozen Original (v1 exists, or an agent captured it) or one that is not a link: nothing to load.
+    if (!source?.url || source.captured || artifact.versions.length > 0) return artifact;
     const link = linkKind(source.url);
     // The page loads outside the lock; the store checks again that no version
     // landed meanwhile before it writes.

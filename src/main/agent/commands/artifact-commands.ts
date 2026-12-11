@@ -1,6 +1,7 @@
 /**
  * The local artifact tools (#1370): an agent saves a page or a canvas into the
- * project, lists a task's artifacts, and reads one version's files. Nothing here
+ * project, or the app's own page as an Original, lists a task's artifacts, and
+ * reads one version's files. Nothing here
  * publishes anywhere: the files stay in the project, and on the host for a
  * remote project.
  *
@@ -8,12 +9,15 @@
  * ([[mcp-tool-host-values]]): the host's for a remote project.
  */
 
+import path from 'node:path';
 import { CANVAS_MANIFEST_FILE, PAGE_ENTRY_FILE, parseCanvasManifest } from '../../../shared/artifacts/canvas-manifest';
-import { isLocalArtifactId, latestVersion } from '../../../shared/artifacts/local-artifacts';
+import { cleanArtifactName, isLocalArtifactId, latestVersion } from '../../../shared/artifacts/local-artifacts';
 import type { LocalArtifact, Task } from '../../../shared/types';
 import { TaskRepository } from '../../db/repositories/task-repository';
 import { HostTransferError } from '../../remote/host-transfer';
 import { agentPathsOf } from '../../remote/host-paths';
+import { drawingFolderFor } from '../../artifacts/drawing-folder';
+import type { OriginalInput } from '../../artifacts/local/artifact-originals';
 import { readHostSource, readLocalSource } from '../../artifacts/local/artifact-source-files';
 import { READABLE_COPY_FILE } from '../../artifacts/local/file-originals';
 import { LocalArtifactRefusal, type ArtifactFileInput, type LocalArtifactStore } from '../../artifacts/local/local-artifact-store';
@@ -74,6 +78,31 @@ function folderForAgent(store: LocalArtifactStore, context: CommandContext, task
   return store.location === 'host' ? folder : agentPathsOf(context).toAgent(folder);
 }
 
+/** The files at a path where the agent runs: its host for a remote project, else this computer. */
+async function filesAtAgentPath(context: CommandContext, sourcePath: string): Promise<ArtifactFileInput[]> {
+  if (!agentPathsOf(context).hostId) return readLocalSource(sourcePath);
+  // storeOf already refused a host that is gone; this only narrows the type, in the same words.
+  const access = context.hostAccess?.() ?? null;
+  if (!access) throw hostUnavailableRefusal();
+  return readHostSource(access, sourcePath);
+}
+
+/**
+ * Rewrite the task's index and tell every open view. The files are saved from
+ * here on, so a failed index write must not tell the agent the save failed, or it
+ * saves again and makes a second one. The next list rewrites the index from disk.
+ */
+async function announceSave(store: LocalArtifactStore, context: CommandContext, tasks: TaskRepository, taskId: string, artifactId: string, version: number | null): Promise<void> {
+  try {
+    await refreshLocalArtifactIndex(store, tasks, taskId);
+    const updated = tasks.getById(taskId);
+    if (updated) context.onTaskPrLinkChanged?.(updated);
+  } catch (error) {
+    artifactToolsReporter.report(error, { tags: { stage: 'index_after_save' } });
+  }
+  localArtifactEvents.emit('changed', { projectId: context.projectId, taskId, artifactId, version });
+}
+
 export async function handleArtifactSave(params: Record<string, unknown>, context: CommandContext): Promise<CommandResponse> {
   const sourcePath = typeof params.path === 'string' ? params.path.trim() : '';
   if (sourcePath === '') return { success: false, error: 'Pass path: an .html file or any other single file, or a folder holding a canvas.json or an index.html.' };
@@ -93,15 +122,7 @@ export async function handleArtifactSave(params: Record<string, unknown>, contex
   return answering(async () => {
     const store = storeOf(context);
     const paths = agentPathsOf(context);
-    let files: ArtifactFileInput[];
-    if (paths.hostId) {
-      // storeOf already refused a host that is gone; this only narrows the type, in the same words.
-      const access = context.hostAccess?.() ?? null;
-      if (!access) throw hostUnavailableRefusal();
-      files = await readHostSource(access, sourcePath);
-    } else {
-      files = await readLocalSource(sourcePath);
-    }
+    const files = await filesAtAgentPath(context, sourcePath);
     // One build is one version (#1370 [47]): a save in the turn that already saved
     // this artifact replaces that turn's version.
     const turn = buildTurnOf(context.callerSessionId, (sessionId) => context.getSessionTurnStartedAt?.(sessionId) ?? null);
@@ -109,17 +130,7 @@ export async function handleArtifactSave(params: Record<string, unknown>, contex
     const saved = await store.saveVersion({ taskId: task.id, artifactId, name, files, replaceVersion });
     noteBuildSave(context.projectId, task.id, saved.artifact.id, turn, saved.version);
     if (saved.replaced) runningArtifactServer()?.forgetVersion(artifactServerKey(context.projectId, task.id, saved.artifact.id), saved.version);
-    // The version is saved from here on. A failed index write must not tell the agent
-    // the save failed, or it saves again and makes a second version. The next list
-    // rewrites the index from disk.
-    try {
-      await refreshLocalArtifactIndex(store, tasks, task.id);
-      const updated = tasks.getById(task.id);
-      if (updated) context.onTaskPrLinkChanged?.(updated);
-    } catch (error) {
-      artifactToolsReporter.report(error, { tags: { stage: 'index_after_save' } });
-    }
-    localArtifactEvents.emit('changed', { projectId: context.projectId, taskId: task.id, artifactId: saved.artifact.id, version: saved.version });
+    await announceSave(store, context, tasks, task.id, saved.artifact.id, saved.version);
     const what = saved.artifact.kind === 'canvas' ? 'canvas' : 'page';
     const lead = saved.created
       ? `Saved "${saved.artifact.name}" as a new ${what}, v1 (artifact ${saved.artifact.id}).`
@@ -138,6 +149,44 @@ export async function handleArtifactSave(params: Record<string, unknown>, contex
         folder: folderForAgent(store, context, task.id, saved.artifact.id, saved.version),
         location: paths.location,
       },
+    };
+  });
+}
+
+const SCREENSHOT_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif']);
+
+/** An agent's own capture of the app, as a new artifact's Original: its pane's page, or a screenshot it took. */
+export async function handleArtifactOriginal(params: Record<string, unknown>, context: CommandContext): Promise<CommandResponse> {
+  const sourcePath = typeof params.path === 'string' ? params.path.trim() : '';
+  // A host path is POSIX and a local one this computer's; win32 parses both.
+  const { ext, name: baseName } = path.win32.parse(sourcePath);
+  const captured = context.capturedOriginal;
+  if (sourcePath === '' && !captured) return { success: false, error: 'Open the app\'s page in your Browser pane first, or pass path to a screenshot of the app.' };
+  if (sourcePath !== '' && !SCREENSHOT_EXTENSIONS.has(ext.toLowerCase())) {
+    return { success: false, error: 'path must be a screenshot of the app: a .png, .jpg, .webp or .gif file. kangentic_artifact_save saves any other file.' };
+  }
+  const resolved = taskOf(params, context);
+  if ('success' in resolved) return resolved;
+  const { task, tasks } = resolved;
+
+  return answering(async () => {
+    const store = storeOf(context);
+    const paths = agentPathsOf(context);
+    const source: OriginalInput = sourcePath !== ''
+      ? { name: cleanArtifactName(baseName) ?? 'Original', kind: 'image', captured: true, files: await filesAtAgentPath(context, sourcePath) }
+      : captured!;
+    const name = (typeof params.name === 'string' ? cleanArtifactName(params.name) : null) ?? source.name;
+    const artifact = await store.saveOriginal({ ...source, taskId: task.id, name });
+    await announceSave(store, context, tasks, task.id, artifact.id, null);
+    const folder = folderForAgent(store, context, task.id, artifact.id, 'original');
+    const drawingFolder = paths.toAgent(drawingFolderFor(task, context.getProjectPath()));
+    return {
+      success: true,
+      message: [
+        `Saved the Original of "${artifact.name}" (artifact ${artifact.id}). It is in the project, in the task's Artifacts view, and was not published anywhere. Its files are in ${folder}`,
+        `Copy them to ${drawingFolder}, change the copy, and save it with kangentic_artifact_save and artifactId ${artifact.id}. The Original itself never changes.`,
+      ].join('\n'),
+      data: { artifactId: artifact.id, folder, drawingFolder, location: paths.location },
     };
   });
 }

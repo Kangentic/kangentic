@@ -8,6 +8,7 @@ import type { TaskKnowledge } from '../../retrieval/task-knowledge';
 import type { TaskReportReadOptions } from '../../ipc/helpers/task-report';
 import type { AgentPaths } from '../../remote/host-paths';
 import type { HostAccess } from '../../remote/host-transfer';
+import type { OriginalInput } from '../../artifacts/local/artifact-originals';
 import type { PreparedAttachments } from './attachment-input';
 
 /** What `CommandContext.readAgentSlots` reports: this computer's agent slots, all projects. */
@@ -216,6 +217,12 @@ export interface CommandContext {
    * is enforced in the bridge because `via` is no permission.
    */
   stagedAttachments?: PreparedAttachments['ready'];
+  /**
+   * The page open in the caller's Browser pane, read by the
+   * `kangentic_artifact_original` registration before its handler runs. It is
+   * never a parameter: an agent cannot name what its own pane shows.
+   */
+  capturedOriginal?: OriginalInput;
   /**
    * Tasks were re-sequenced WITHIN one column. Distinct from `onTaskMove`
    * because a reorder changes no task's column, session or worktree. It must

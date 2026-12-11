@@ -203,6 +203,11 @@ describe('LocalArtifactStore', () => {
     // A dropped file has no link to load again.
     const dropped = await store.saveOriginal({ taskId: TASK_ID, name: 'Mock', kind: 'image', files: [{ path: 'mock.png', bytes: Buffer.from([1]) }] });
     expect((await store.retakeOriginal(TASK_ID, dropped.id, page())).retaken).toBe(false);
+
+    // An agent's capture has one, and loading it again would replace the page the agent was on.
+    const captured = await store.saveOriginal({ taskId: TASK_ID, name: 'App', kind: 'web', url: 'http://localhost:3000/', captured: true, files: page('<p>signed in app</p>') });
+    expect((await store.get(TASK_ID, captured.id))?.original?.captured).toBe(true);
+    expect((await store.retakeOriginal(TASK_ID, captured.id, page('<p>sign in</p>'))).retaken).toBe(false);
   });
 
   it('never lets a save still writing put a deleted task folder back', async () => {
@@ -346,6 +351,14 @@ describe.runIf(hasPosixShell)('LocalArtifactStore on a host, through the real sc
       files: [{ path: 'clip.mp4', copyFrom: { place: 'host', path: outside, size: 1 } }, ...page()],
     })).rejects.toThrow();
     expect((await store.list(TASK_ID)).map((listed) => listed.id)).toEqual([artifact.id]);
+  });
+
+  it('removes a task\'s drawings on the host', async () => {
+    const drawings = path.join(hostProject, '.kangentic', 'drawings');
+    fs.mkdirSync(path.join(drawings, TASK_ID, 'boards'), { recursive: true });
+    const files = hostArtifactFs(host, hostProject, 'drawings');
+    await files.removeTree(path.join(drawings, TASK_ID));
+    expect(fs.readdirSync(drawings)).toEqual([]);
   });
 
   it('refuses to remove anything outside the artifacts folder', async () => {

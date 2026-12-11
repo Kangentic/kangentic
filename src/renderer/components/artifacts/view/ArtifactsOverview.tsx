@@ -122,7 +122,7 @@ export function ArtifactsOverview({ task, projectId, showing, artifacts, failed,
     }
     if (artifacts === null || retakenThisOpenRef.current) return;
     retakenThisOpenRef.current = true;
-    const stale = artifacts.filter((artifact) => artifact.original?.url && artifact.versions.length === 0);
+    const stale = artifacts.filter((artifact) => artifact.original?.url && !artifact.original.captured && artifact.versions.length === 0);
     void (async () => {
       for (const artifact of stale) await useLocalArtifactsStore.getState().retakeOriginal(projectId, task.id, artifact.id);
     })();
