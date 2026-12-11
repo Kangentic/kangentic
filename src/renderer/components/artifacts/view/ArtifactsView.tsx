@@ -16,7 +16,7 @@ import { Tooltip } from '../../Tooltip';
 import { PopOutButton } from '../../../pop-out/PopOutButton';
 import { isActive, requiresUserInteraction } from '../../../../shared/activity-engine/activity-state';
 import { THEME_BASES, type ArtifactSendInput, type ArtifactSendResult, type ArtifactsPlace, type LocalArtifact, type Task } from '../../../../shared/types';
-import { MOUSE_BACK_BUTTON, MOUSE_FORWARD_BUTTON, type ArtifactPickedElement, type ViewerInsets, type ViewerMark, type ViewerMarkPlaces, type ViewerPoint, type ViewerVersionRef, type ViewerViewState } from '../../../../shared/artifacts/artifact-viewer-protocol';
+import { MOUSE_BACK_BUTTON, MOUSE_FORWARD_BUTTON, type ArtifactPickedElement, type ViewerInsets, type ViewerMark, type ViewerMarkPlaces, type ViewerPoint, type ViewerTool, type ViewerVersionRef, type ViewerViewState } from '../../../../shared/artifacts/artifact-viewer-protocol';
 import { ArtifactViewerFrame, type ArtifactViewerHandle } from './ArtifactViewerFrame';
 import { ArtifactsOverview } from './ArtifactsOverview';
 import { ArtifactSourceIcon } from './ArtifactCard';
@@ -35,7 +35,8 @@ import { latestVersion, versionRevision, versionsBefore } from '../../../../shar
 import { openInDefaultBrowser } from './open-in-default-browser';
 import { ArtifactsIntroCard } from './ArtifactsIntroCard';
 import { ZoomControl } from './ZoomControl';
-import { CANVAS_DOTS } from './canvas-dots';
+import { ArtifactToolbar } from './ArtifactToolbar';
+import { readArtifactTool, storeArtifactTool } from './artifact-tool-choice';import { CANVAS_DOTS } from './canvas-dots';
 import { reportRendererFailure } from '../../../utils/renderer-failure';
 
 /** How the view sits: over the window body, or in a window of its own. */
@@ -291,6 +292,12 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
   const shownSavedAt = shown === 'original' ? null : artifact.versions.find((entry) => entry.number === shown)?.savedAt ?? null;
   const shownRevision = shownSavedAt ? versionRevision(shownSavedAt) : null;
   const hasAgent = agent.available;
+  // Draw, Select or neither, kept as the person last left it.
+  const [tool, setTool] = useState(readArtifactTool);
+  const chooseTool = useCallback((next: ViewerTool) => {
+    setTool(next);
+    storeArtifactTool(next);
+  }, []);
   const latest = latestVersion(artifact);
   // The view's first place, read once per artifact: later saves of the place must not re-show it.
   const [firstView] = useState(initialView);
@@ -686,6 +693,7 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
           onLiveLinkClosed={onLiveLinkClosed}
           marks={timelineOpen ? NO_MARKS : marks}
           marking={hasAgent}
+          tool={tool}
           viewOnly={timelineOpen}
           picture={timelinePicture}
           onViewClick={timeline.keep}
@@ -749,11 +757,11 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
       )}
       {shown !== null && (
         <div
-          className={`pointer-events-none absolute inset-x-3 bottom-3 z-20 grid grid-cols-[0_minmax(0,1fr)_auto] items-end gap-2 ${
+          className={`pointer-events-none absolute inset-x-3 bottom-3 z-20 grid grid-cols-[auto_minmax(0,1fr)_auto] items-end gap-2 ${
             timelineOpen ? '@[900px]:grid-cols-[1fr_minmax(0,632px)_1fr]' : '@[820px]:grid-cols-[1fr_minmax(0,560px)_1fr]'
           }`}
         >
-          <span />
+          {takesNotes && !pdfShowing ? <ArtifactToolbar tool={tool} onTool={chooseTool} /> : <span />}
           {timelineOpen && <ArtifactTimeline projectId={projectId} artifact={artifact} timeline={timeline} ownsKeys={showing && ownsKeys} short={short} />}
           {/* Kept while the Timeline stands in its place, with what is typed in it. */}
           <div className={timelineOpen ? 'hidden' : 'contents'}>

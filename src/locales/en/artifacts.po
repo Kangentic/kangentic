@@ -88,6 +88,10 @@ msgstr "Building v{building}"
 msgid "Cancel"
 msgstr "Cancel"
 
+#: src/renderer/components/artifacts/view/ArtifactToolbar.tsx
+msgid "Canvas tools"
+msgstr "Canvas tools"
+
 #: src/renderer/components/artifacts/view/ArtifactNoAgentRow.tsx
 msgid "Choose agent"
 msgstr "Choose agent"
@@ -173,6 +177,11 @@ msgstr "Delete v{versionNumber}"
 #: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 msgid "Design agent"
 msgstr "Design agent"
+
+#: src/renderer/components/artifacts/view/ArtifactToolbar.tsx
+msgctxt "canvas tool"
+msgid "Draw"
+msgstr "Draw"
 
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 msgid "Drop a file or paste a link."
@@ -340,6 +349,11 @@ msgstr "Reset zoom to 100%"
 msgid "Resize the agent drawer"
 msgstr "Resize the agent drawer"
 
+#: src/renderer/components/artifacts/view/ArtifactToolbar.tsx
+msgctxt "canvas tool"
+msgid "Select"
+msgstr "Select"
+
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
 msgid "Send a message to the Design agent"
 msgstr "Send a message to the Design agent"
@@ -431,6 +445,10 @@ msgstr "This version's files are gone."
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 msgid "Timeline"
 msgstr "Timeline"
+
+#: src/renderer/components/artifacts/view/ArtifactToolbar.tsx
+msgid "Turn off to drag the canvas"
+msgstr "Turn off to drag the canvas"
 
 #: src/renderer/components/artifacts/view/ArtifactCard.tsx
 msgid "Updated {age}"

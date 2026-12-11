@@ -15,7 +15,8 @@ import {
   withoutNotes,
   type ArtifactNotesDraft,
 } from '../../src/renderer/components/artifacts/view/artifact-notes-model';
-import { appendStrokePoint, clipToBoard, movedPastSlop } from '../../src/artifact-viewer/mark-math';
+import { appendStrokePoint, clipToBoard, movedPastSlop, nearestBoard, strokeBoard } from '../../src/artifact-viewer/mark-math';
+import { nextArtifactTool } from '../../src/renderer/components/artifacts/view/artifact-tool-choice';
 import { VIEWER_MAX_STROKE_POINTS } from '../../src/shared/artifacts/artifact-viewer-protocol';
 
 const button = { selector: 'button.primary', text: 'Buy now', rect: { x: 10, y: 20, width: 100, height: 30 } };
@@ -144,5 +145,26 @@ describe('mark math', () => {
   it('outlines only the part of an element its board shows', () => {
     expect(clipToBoard({ x: 20, y: 30, width: 10, height: 10 }, 400, 300)).toEqual({ x: 20, y: 30, width: 10, height: 10 });
     expect(clipToBoard({ x: -50, y: 250, width: 900, height: 200 }, 400, 300)).toEqual({ x: 0, y: 250, width: 400, height: 50 });
+  });
+
+  it('gives a stroke to the first board its line crosses, else the board nearest its start', () => {
+    const top = { x: 100, y: 0, width: 400, height: 300 };
+    const bottom = { x: 100, y: 340, width: 400, height: 300 };
+    // Starts in the gap nearer the top board, then runs into the bottom one: the bottom one is crossed first.
+    expect(strokeBoard([{ x: 300, y: 310 }, { x: 300, y: 360 }], [top, bottom])).toBe(1);
+    // Crosses nothing: the nearest to where it started.
+    expect(strokeBoard([{ x: 40, y: 330 }, { x: 60, y: 335 }], [top, bottom])).toBe(1);
+    expect(strokeBoard([{ x: 40, y: 20 }, { x: 60, y: 25 }], [top, bottom])).toBe(0);
+    expect(strokeBoard([{ x: 40, y: 20 }], [])).toBe(-1);
+    expect(nearestBoard({ x: 300, y: 650 }, [top, bottom])).toBe(1);
+  });
+});
+
+describe('the canvas toolbar', () => {
+  it('turns the lit tool off and an unlit one on', () => {
+    expect(nextArtifactTool('draw', 'draw')).toBe('none');
+    expect(nextArtifactTool('draw', 'select')).toBe('select');
+    expect(nextArtifactTool('none', 'draw')).toBe('draw');
+    expect(nextArtifactTool('select', 'select')).toBe('none');
   });
 });

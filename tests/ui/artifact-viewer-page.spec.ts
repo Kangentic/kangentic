@@ -340,6 +340,71 @@ test.describe('Canvas viewer page', () => {
     });
   });
 
+  test('Draw, Select and neither: what a press on the canvas does with each tool', async ({ page }) => {
+    test.setTimeout(30_000);
+    await page.setViewportSize({ width: 600, height: 400 });
+    await openViewer(page);
+    await callViewer(page, 'reset', [true]);
+    await takeEvents(page);
+    const seen: ViewerEvent[] = [];
+    const marked = async () => {
+      seen.push(...(await takeEvents(page)).filter((event) => event.type === 'stroke' || event.type === 'pick'));
+      return seen;
+    };
+    const canvas = page.locator('#canvas');
+    const frame = await page.locator('section.board').first().locator('.board-frame').boundingBox();
+    if (!frame) throw new Error('no board');
+    const spot = { x: frame.x + frame.width / 2, y: frame.y + 60 };
+    // A second spot far enough from the first that two clicks never make a double click.
+    const otherSpot = { x: spot.x + 80, y: spot.y };
+    const drag = async (from: { x: number; y: number }, to: { x: number; y: number }) => {
+      await page.mouse.move(from.x, from.y);
+      await page.mouse.down();
+      await page.mouse.move(to.x, to.y, { steps: 6 });
+      await page.mouse.up();
+    };
+
+    await test.step('Draw is on at first: a drag from off every board draws on the board it crosses', async () => {
+      await expect(canvas).toHaveAttribute('data-tool', 'draw');
+      const before = await currentView(page);
+      await drag({ x: frame.x - 40, y: spot.y }, { x: frame.x + 60, y: spot.y });
+      await expect.poll(async () => (await marked()).map((event) => event.type)).toEqual(['stroke']);
+      const stroke = seen[0];
+      if (stroke.type !== 'stroke') throw new Error('not a stroke');
+      expect(stroke.board).toBe(0);
+      // It starts off the board's left edge, in that board's pixels.
+      expect(stroke.points[0].x).toBeLessThan(0);
+      expect(await currentView(page)).toEqual(before);
+    });
+
+    await test.step('Select: a click picks one element and a drag moves the canvas', async () => {
+      seen.length = 0;
+      // Clicked in Draw first: Draw picks nothing, so the one pick that arrives is Select's.
+      await page.mouse.click(spot.x, spot.y);
+      await callViewer(page, 'setTool', ['select']);
+      await expect(canvas).toHaveAttribute('data-tool', 'select');
+      await page.mouse.click(otherSpot.x, otherSpot.y);
+      await expect.poll(marked).toEqual([expect.objectContaining({ type: 'pick', board: 0 })]);
+      const before = await currentView(page);
+      await drag(spot, { x: spot.x, y: spot.y - 60 });
+      await expect.poll(async () => (await currentView(page)).y).toBeLessThan(before.y);
+      expect(await marked()).toHaveLength(1);
+    });
+
+    await test.step('neither: a drag moves the canvas and a click does nothing', async () => {
+      seen.length = 0;
+      await callViewer(page, 'setTool', ['none']);
+      await expect(canvas).toHaveAttribute('data-tool', 'none');
+      const before = await currentView(page);
+      await drag(spot, { x: spot.x, y: spot.y + 40 });
+      await expect.poll(async () => (await currentView(page)).y).toBeGreaterThan(before.y);
+      await page.mouse.click(spot.x, spot.y);
+      await callViewer(page, 'setTool', ['select']);
+      await page.mouse.click(otherSpot.x, otherSpot.y);
+      await expect.poll(marked).toEqual([expect.objectContaining({ type: 'pick' })]);
+    });
+  });
+
   test('a version change keeps the one before on screen until the next one has loaded', async ({ page }) => {
     test.setTimeout(30_000);
     await openViewer(page);
@@ -624,6 +689,8 @@ test.describe('Canvas viewer page', () => {
     });
 
     await test.step('a drag and a zoom turn it off and leave the canvas in place', async () => {
+      // In Draw a drag on empty canvas draws, so the drag that moves the canvas is with neither tool on.
+      await callViewer(page, 'setTool', ['none']);
       const before = await currentView(page);
       await page.mouse.move(20, 500);
       await page.mouse.down();

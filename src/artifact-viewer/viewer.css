@@ -53,6 +53,16 @@ body {
   background: #ffffff;
 }
 
+/* The toolbar's choice: Draw draws from anywhere, Select picks with the arrow,
+   and with neither on a drag moves the canvas. A pan's own cursor wins below. */
+.canvas[data-tool='draw'] {
+  cursor: crosshair;
+}
+
+.canvas[data-tool='none'] {
+  cursor: grab;
+}
+
 .canvas[data-panning='ready'] {
   cursor: grab;
 }
@@ -180,16 +190,10 @@ body {
   border: 0;
 }
 
+/* Covers a still board's page. Its cursor is the canvas's, which says what a press does. */
 .board-shield {
   position: absolute;
   inset: 0;
-  /* A still board is marked: a drag draws, a click picks. */
-  cursor: crosshair;
-}
-
-.canvas[data-marking='off'] .board-shield,
-.canvas[data-panning='ready'] .board-shield,
-.canvas[data-panning='active'] .board-shield {
   cursor: inherit;
 }
 

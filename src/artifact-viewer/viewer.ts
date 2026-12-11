@@ -25,6 +25,7 @@ import {
   VIEWER_MAX_STROKES,
   VIEWER_MAX_STROKE_POINTS,
   isViewerPdfFile,
+  isViewerTool,
   type ViewerCommands,
   type ViewerEvent,
   type ViewerInsets,
@@ -33,13 +34,15 @@ import {
   type ViewerMarkPlace,
   type ViewerMarkPlaces,
   type ViewerPoint,
+  type ViewerRect,
   type ViewerShowFailure,
   type ViewerShowResult,
   type ViewerTheme,
+  type ViewerTool,
   type ViewerVersionRef,
   type ViewerViewKey,
 } from '../shared/artifacts/artifact-viewer-protocol';
-import { appendStrokePoint, clipToBoard, easeOutCubic, markBox, movedPastSlop, viewCenteredOn } from './mark-math';
+import { appendStrokePoint, clipToBoard, easeOutCubic, markBox, movedPastSlop, nearestBoard, strokeBoard, viewCenteredOn } from './mark-math';
 import {
   BOARD_GAP,
   BOARD_HEADER_HEIGHT,
@@ -936,10 +939,14 @@ function boardPoint(entry: MountedBoard, clientX: number, clientY: number): View
 
 interface MarkGesture {
   pointerId: number;
+  /** The board it draws on while it is drawn: the one under the press, or the nearest. */
   board: number;
   startX: number;
   startY: number;
+  /** In that board's CSS pixels. */
   points: ViewerPoint[];
+  /** The same points on the screen, to find the board the finished line passes over. */
+  screenPoints: ViewerPoint[];
   drawing: boolean;
   path: SVGPathElement | null;
 }
@@ -949,6 +956,27 @@ let markGesture: MarkGesture | null = null;
 let marking = true;
 /** On while the Timeline is open: versions are looked at, so nothing on the canvas is marked. */
 let viewOnly = false;
+/** The toolbar's choice. Draw until the renderer says otherwise. */
+let tool: ViewerTool = 'draw';
+
+/** What a left press does now, or null when nothing on the canvas is marked (a drag moves it). */
+function activeTool(): ViewerTool | null {
+  return marking && !viewOnly ? tool : null;
+}
+
+/** Every board's page on the screen, in `mounted` order. */
+function boardRects(): ViewerRect[] {
+  return mounted.map((entry) => {
+    const bounds = entry.frame.getBoundingClientRect();
+    return { x: bounds.left, y: bounds.top, width: bounds.width, height: bounds.height };
+  });
+}
+
+/** The board whose still page is under `target`, or -1. */
+function boardUnder(target: Element): number {
+  const shield = target.closest('.board-shield');
+  return shield ? mounted.findIndex((entry) => entry.frameBox.contains(shield)) : -1;
+}
 /** A click's pick waits out the double-click window: a double click makes the board live instead. */
 let pendingPick: number | null = null;
 const PICK_DELAY_MS = 300;
@@ -959,8 +987,14 @@ function cancelPendingPick(): void {
 }
 
 function updateMarking(): void {
-  if (marking && !viewOnly) delete canvas.dataset.marking;
-  else canvas.dataset.marking = 'off';
+  const active = activeTool();
+  if (active === null) {
+    canvas.dataset.marking = 'off';
+    delete canvas.dataset.tool;
+  } else {
+    delete canvas.dataset.marking;
+    canvas.dataset.tool = active;
+  }
   cancelPendingPick();
 }
 
@@ -973,9 +1007,24 @@ function startMarkGesture(event: PointerEvent, index: number): void {
     startX: event.clientX,
     startY: event.clientY,
     points: [boardPoint(entry, event.clientX, event.clientY)],
+    screenPoints: [{ x: event.clientX, y: event.clientY }],
     drawing: false,
     path: null,
   };
+}
+
+/** A click on a still board picks the element under it, once the double-click window has passed. */
+function queuePick(index: number, clientX: number, clientY: number): void {
+  const entry = mounted[index];
+  if (!entry) return;
+  const point = boardPoint(entry, clientX, clientY);
+  const boardTitle = entry.board.title;
+  const frameUrl = entry.frame.src;
+  cancelPendingPick();
+  pendingPick = window.setTimeout(() => {
+    pendingPick = null;
+    emit({ type: 'pick', board: index, boardTitle, x: point.x, y: point.y, frameUrl });
+  }, PICK_DELAY_MS);
 }
 
 function moveMarkGesture(event: PointerEvent): void {
@@ -991,31 +1040,43 @@ function moveMarkGesture(event: PointerEvent): void {
     ink.append(gesture.path);
     entry.marks.append(ink);
   }
+  const before = gesture.points;
   gesture.points = appendStrokePoint(gesture.points, boardPoint(entry, event.clientX, event.clientY));
+  if (gesture.points !== before) gesture.screenPoints.push({ x: event.clientX, y: event.clientY });
   gesture.path?.setAttribute('d', strokePathData(gesture.points));
 }
 
+/** `points` on board `from`, as board `to` measures them. Every board is drawn at one zoom. */
+function pointsOnBoard(points: readonly ViewerPoint[], from: MountedBoard, to: MountedBoard): ViewerPoint[] {
+  const fromBounds = from.frame.getBoundingClientRect();
+  const toBounds = to.frame.getBoundingClientRect();
+  const shiftX = (fromBounds.left - toBounds.left) / view.zoom;
+  const shiftY = (fromBounds.top - toBounds.top) / view.zoom;
+  return points.map((point) => ({ x: Math.round((point.x + shiftX) * 10) / 10, y: Math.round((point.y + shiftY) * 10) / 10 }));
+}
+
+/** A drag in Draw is a stroke. A click draws nothing: Select is the tool that picks. */
 function endMarkGesture(event: PointerEvent, cancelled: boolean): boolean {
   const gesture = markGesture;
   if (!gesture || event.pointerId !== gesture.pointerId) return false;
   markGesture = null;
   const entry = mounted[gesture.board];
-  if (!entry || cancelled) {
+  if (!entry || cancelled || !gesture.drawing) {
     gesture.path?.remove();
     return true;
   }
-  const boardTitle = entry.board.title;
-  if (gesture.drawing) {
-    // The stroke stays drawn until the renderer's marks replace it.
-    emit({ type: 'stroke', board: gesture.board, boardTitle, points: gesture.points });
-  } else if (event.detail <= 1) {
-    const point = gesture.points[0];
-    const frameUrl = entry.frame.src;
-    pendingPick = window.setTimeout(() => {
-      pendingPick = null;
-      emit({ type: 'pick', board: gesture.board, boardTitle, x: point.x, y: point.y, frameUrl });
-    }, PICK_DELAY_MS);
+  const touched = strokeBoard(gesture.screenPoints, boardRects());
+  const board = touched === -1 ? gesture.board : touched;
+  const owner = mounted[board] ?? entry;
+  const points = owner === entry ? gesture.points : pointsOnBoard(gesture.points, entry, owner);
+  if (owner !== entry && gesture.path) {
+    // The line moves to the board it belongs to, where its note's mark will be drawn.
+    gesture.path.setAttribute('d', strokePathData(points));
+    const ink = gesture.path.parentElement;
+    if (ink) owner.marks.append(ink);
   }
+  // The stroke stays drawn until the renderer's marks replace it.
+  emit({ type: 'stroke', board, boardTitle: owner.board.title, points });
   return true;
 }
 
@@ -1175,6 +1236,8 @@ let pan: {
   viewY: number;
   /** Released without a drag, it is a click the Timeline hears. */
   clicks: boolean;
+  /** In Select, the still board pressed: released without a drag, the click picks on it. */
+  pick: number | null;
 } | null = null;
 
 const VIEW_KEYS: ReadonlyMap<string, ViewerViewKey> = new Map([['ArrowLeft', 'left'], ['ArrowRight', 'right'], ['Enter', 'enter'], ['Escape', 'escape']]);
@@ -1209,21 +1272,26 @@ canvas.addEventListener('pointerdown', (event) => {
   const clicks = viewOnly && event.button === 0 && !spaceHeld && liveBoard === null;
   // A click outside the live board puts it back to a still.
   if (event.button === 0 && liveBoard !== null && !onLiveBoard) setLive(null);
-  // On a still board a left press marks: a drag draws, a click picks. Space
-  // held, the middle button, and a press on empty canvas still pan.
-  const shield = marking && !viewOnly && event.button === 0 && !spaceHeld ? target.closest('.board-shield') : null;
-  const markedBoard = shield ? mounted.findIndex((entry) => entry.frameBox.contains(shield)) : -1;
-  if (markedBoard !== -1) {
-    event.preventDefault();
-    canvas.setPointerCapture(event.pointerId);
-    startMarkGesture(event, markedBoard);
-    return;
+  // In Draw a left drag draws from anywhere but the live board and the Original
+  // beside a version. Space held and the middle button still pan.
+  const active = event.button === 0 && !spaceHeld ? activeTool() : null;
+  const beside = target.closest('.board-beside') !== null;
+  if (active === 'draw' && !onLiveBoard && !beside) {
+    const under = boardUnder(target);
+    const board = under !== -1 ? under : nearestBoard({ x: event.clientX, y: event.clientY }, boardRects());
+    if (board !== -1) {
+      event.preventDefault();
+      canvas.setPointerCapture(event.pointerId);
+      startMarkGesture(event, board);
+      return;
+    }
   }
   const panButton = event.button === 1 || (event.button === 0 && (spaceHeld || !onLiveBoard));
   if (!panButton) return;
   event.preventDefault();
   canvas.setPointerCapture(event.pointerId);
-  pan = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, viewX: view.x, viewY: view.y, clicks };
+  const pick = active === 'select' && !beside ? boardUnder(target) : -1;
+  pan = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, viewX: view.x, viewY: view.y, clicks, pick: pick === -1 ? null : pick };
   updatePanCursor();
 });
 
@@ -1255,13 +1323,16 @@ function endPan(event: PointerEvent): void {
 }
 canvas.addEventListener('pointerup', (event) => {
   if (endMarkGesture(event, false)) return;
-  if (pan?.clicks && event.pointerId === pan.pointerId && !movedPastSlop(pan.startX, pan.startY, event.clientX, event.clientY)) {
+  const clicked = pan !== null && event.pointerId === pan.pointerId && !movedPastSlop(pan.startX, pan.startY, event.clientX, event.clientY);
+  if (clicked && pan?.clicks) {
     // It waits out the double-click window too: a double click makes the board live.
     cancelPendingPick();
     pendingPick = window.setTimeout(() => {
       pendingPick = null;
       emit({ type: 'viewClick' });
     }, PICK_DELAY_MS);
+  } else if (clicked && pan?.pick != null && event.detail <= 1) {
+    queuePick(pan.pick, event.clientX, event.clientY);
   }
   endPan(event);
 });
@@ -1368,6 +1439,11 @@ const viewerApi: ViewerCommands = Object.freeze({
     marking = value !== false;
     updateMarking();
   },
+  setTool: (value: unknown): void => {
+    if (!isViewerTool(value)) return;
+    tool = value;
+    updateMarking();
+  },
   setViewOnly: (value: unknown): void => {
     viewOnly = value === true;
     updateMarking();
@@ -1385,6 +1461,7 @@ const viewerApi: ViewerCommands = Object.freeze({
 });
 
 Object.defineProperty(window, VIEWER_GLOBAL, { value: viewerApi, writable: false, configurable: false });
+updateMarking();
 
 // Opened on its own in the default browser (a Ctrl+click in the Artifacts
 // view), no renderer drives the page, so it shows the version its `v` query

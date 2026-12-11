@@ -117,7 +117,7 @@ async function openTaskWindow(withArtifacts: boolean | Record<string, unknown>, 
   return page;
 }
 
-interface ViewerStub { setLiveCalls: number; shows: number; resets: number; fits: number; focuses: number; glides: string[] }
+interface ViewerStub { setLiveCalls: number; shows: number; resets: number; fits: number; focuses: number; glides: string[]; tools: string[] }
 type ViewerStubWindow = Window & { __viewerStub: ViewerStub; __pushViewerEvent: (event: unknown) => void; __mockArtifactPick: unknown };
 
 /** The mock has no viewer page: stand in for its commands, its event queue, and where its marks are. */
@@ -125,7 +125,7 @@ async function stubViewer(page: Page): Promise<void> {
   await page.getByTestId('artifact-viewer-webview').waitFor({ state: 'attached' });
   await page.evaluate(() => {
     const element = document.querySelector('[data-testid="artifact-viewer-webview"]') as HTMLElement & { executeJavaScript: (code: string) => Promise<unknown>; getWebContentsId: () => number };
-    const state = { queued: [] as unknown[], waiter: null as ((events: unknown[]) => void) | null, setLiveCalls: 0, shows: 0, resets: 0, fits: 0, focuses: 0, glides: [] as string[], marks: [] as { number: number; pending?: boolean }[] };
+    const state = { queued: [] as unknown[], waiter: null as ((events: unknown[]) => void) | null, setLiveCalls: 0, shows: 0, resets: 0, fits: 0, focuses: 0, glides: [] as string[], tools: [] as string[], marks: [] as { number: number; pending?: boolean }[] };
     const host = window as unknown as { __viewerStub: typeof state; __pushViewerEvent: (event: unknown) => void };
     host.__viewerStub = state;
     host.__pushViewerEvent = (event) => {
@@ -152,6 +152,8 @@ async function stubViewer(page: Page): Promise<void> {
         return Promise.resolve({ x: 0, y: 0, zoom: 0.8, fitted: true });
       }
       if (code.includes('.glideTo(')) state.glides.push(code);
+      const tool = /\.setTool\("(\w+)"\)$/.exec(code);
+      if (tool) state.tools.push(tool[1]);
       const marks = /\.setMarks\((.*)\)$/s.exec(code);
       if (marks) state.marks = JSON.parse(marks[1]) as typeof state.marks;
       if (code.includes('.markPlaces()')) {
@@ -544,6 +546,27 @@ test.describe('Artifacts view', () => {
       await notes.nth(0).getByTestId('artifact-note-remove').click();
       await expect(notes).toHaveCount(1);
       await expect(notes.nth(0)).toContainText('Drop the fourth plan');
+    });
+
+    await test.step('the toolbar: Draw is lit first, the lit one turns off, and the canvas hears each choice', async () => {
+      const draw = page.getByTestId('artifact-tool-draw');
+      const select = page.getByTestId('artifact-tool-select');
+      const sentTool = () => page.evaluate(() => (window as unknown as ViewerStubWindow).__viewerStub.tools.at(-1));
+      await expect(draw).toHaveAttribute('aria-pressed', 'true');
+      await expect(select).toHaveAttribute('aria-pressed', 'false');
+      await expect.poll(sentTool).toBe('draw');
+      // Only the lit one has a tip: it says what pressing it again does.
+      await expect(draw).toHaveAccessibleDescription('Turn off to drag the canvas');
+      await expect(select).toHaveAccessibleDescription('');
+      await draw.click();
+      await expect(draw).toHaveAttribute('aria-pressed', 'false');
+      await expect.poll(sentTool).toBe('none');
+      await select.click();
+      await expect(select).toHaveAttribute('aria-pressed', 'true');
+      await expect.poll(sentTool).toBe('select');
+      // Left on Draw, as later tests expect a canvas to open.
+      await draw.click();
+      await expect.poll(sentTool).toBe('draw');
     });
 
     await test.step('the zoom control: the percentage goes to 100%, and Fit view stays lit until a drag or a second click', async () => {
