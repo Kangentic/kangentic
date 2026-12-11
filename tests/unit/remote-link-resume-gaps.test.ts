@@ -1,5 +1,5 @@
 /**
- * Three behaviors of the host link no other test would miss (#913), each run on the real code:
+ * Three behaviors of the host link that no other test pins (#913), each run on the real code:
  *
  * - A reconnect replays every kept frame, and the send-queue cap leaves those bytes out only while they
  *   are queued. Once they have left, a later stall hits the cap alone.
@@ -12,7 +12,7 @@
  * it stalls, a request that is answered with another app's answer, a take-back that waits N times.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { duplexPair, type Duplex } from 'node:stream';
+import { Duplex, duplexPair } from 'node:stream';
 import { ResumeEndpoint } from '../../src/main/remote/protocol/resume-endpoint';
 import { RemoteLink } from '../../src/main/remote/link/remote-link';
 import { PtyHostClient } from '../../src/main/pty/host/pty-host-client';
@@ -68,8 +68,6 @@ describe('the send queue cap after a replay', () => {
     expect(link.received).toBe(KEPT_FRAMES);
     expect(helper.detached).toEqual([]);
     expect(helperStream.writableLength).toBe(0);
-    // A tick has passed with the replay out of the queue (`ackIntervalMs` is its period).
-    await settle(200);
 
     // The peer stops reading, so what the helper sends from here on stays queued.
     linkStream.pause();
@@ -77,6 +75,57 @@ describe('the send queue cap after a replay', () => {
 
     // The peer's own read buffer takes about 16 KiB before anything queues here. With the replay still
     // allowed, the queue could hold the cap plus about 40 KiB more, and 30 frames would not reach it.
+    expect(helper.detached).toEqual([expect.stringContaining('send queue stopped draining')]);
+  });
+
+  it('leaves out what is still queued of a replay, so a slow link is not dropped while the replay is leaving', async () => {
+    const KEPT_FRAMES = 40;
+    const helper = makeSide('helper', { maxWritableBytes: 2_000, ackIntervalMs: 50, retainLimitBytes: 1_000_000, deadAfterMs: 600_000, heartbeatMs: 600_000 });
+    const link = makeSide('link', { ackIntervalMs: 50, deadAfterMs: 600_000, heartbeatMs: 600_000 });
+    for (let index = 0; index < KEPT_FRAMES; index += 1) helper.endpoint.send({ n: index }, Buffer.alloc(1_000, 1));
+
+    // A link that carries as many of the helper's frames as `mayPass` says. The first is its hello.
+    let mayPass = 1;
+    let carryNext: (() => void) | null = null;
+    const helperStream: Duplex = new Duplex({
+      read: () => undefined,
+      write: (chunk: Buffer, _encoding, callback) => {
+        const carry = (): void => {
+          mayPass -= 1;
+          carryNext = null;
+          linkStream.push(chunk);
+          callback();
+        };
+        if (mayPass > 0) carry();
+        else carryNext = carry;
+      },
+    });
+    const linkStream: Duplex = new Duplex({
+      read: () => undefined,
+      write: (chunk: Buffer, _encoding, callback) => {
+        helperStream.push(chunk);
+        callback();
+      },
+    });
+    helper.endpoint.attach(helperStream);
+    link.endpoint.attach(linkStream);
+    await settle(200);
+
+    // All but one frame of the replay gets through, which leaves the queue under its cap.
+    mayPass = KEPT_FRAMES - 1;
+    (carryNext as (() => void) | null)?.();
+    await settle(200);
+    expect(link.received).toBe(KEPT_FRAMES - 1);
+    expect(helperStream.writableLength).toBeGreaterThan(1_000);
+    expect(helperStream.writableLength).toBeLessThan(2_000);
+
+    // Over the cap with the replay's last frame counted, and under it without.
+    helper.endpoint.send({ n: 100 }, Buffer.alloc(1_000, 2));
+    expect(helperStream.writableLength).toBeGreaterThan(2_000);
+    expect(helper.detached).toEqual([]);
+
+    // Two frames that are no replay are over the cap by themselves.
+    helper.endpoint.send({ n: 101 }, Buffer.alloc(1_000, 2));
     expect(helper.detached).toEqual([expect.stringContaining('send queue stopped draining')]);
   });
 });
