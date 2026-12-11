@@ -7,6 +7,7 @@ import { BACKGROUND_SHELL_HINT_TEXT, type BackgroundShellHintSpec } from '../../
 import { BROWSER_POLICY_DENY_TEXT, browserPolicySpec, type BrowserPolicyHookSpec } from '../../shared/browser-policy-hook';
 import { NO_ACTIVITY_HOLD_FLAG } from '../../../../shared/activity-engine/background-shell-hold';
 import { CLAUDE_PLAN_TOOL_APPROVAL_MATCHER } from './plan-tool-approval';
+import { CLAUDE_QUESTION_TOOL } from './question-tool';
 import { CLAUDE_SUBAGENT_SPAWN_TOOL } from './subagent-usage-parser';
 
 /**
@@ -157,12 +158,6 @@ export const CLAUDE_BRIDGE_SHELL: HookShell = 'sh-or-powershell';
 
 /** Claude's plan exit tool, the only non-MCP prompt the plan approval hook answers. */
 const CLAUDE_PLAN_EXIT_TOOL = 'ExitPlanMode';
-
-/**
- * Claude's pick-an-option question tool. Its PermissionRequest is the one
- * wait that is a question rather than an approval.
- */
-export const CLAUDE_QUESTION_TOOL = 'AskUserQuestion';
 
 /**
  * Claude's plan approval reply (code.claude.com/docs/en/hooks, PermissionRequest):

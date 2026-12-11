@@ -117,9 +117,9 @@ describe('Workflows view Pause and Resume channels', () => {
     const countedFinished = [{ projectId: 'proj-2', taskId: 't-7', displayId: 7 }];
     service.startWorkflow.mockResolvedValue({ workflow, linkCount: 2, taskCount: 3, countedFinished });
 
-    const response = await findHandler(IPC.WORKFLOW_START)({}, 'proj-1', 'wf-1');
+    const response = await findHandler(IPC.WORKFLOW_START)({}, 'proj-1', 'wf-1', ['task-212']);
 
-    expect(service.startWorkflow).toHaveBeenCalledWith(context, 'proj-1', 'wf-1');
+    expect(service.startWorkflow).toHaveBeenCalledWith(context, 'proj-1', 'wf-1', { resetTaskIds: ['task-212'] });
     expect(response).toStrictEqual({ countedFinished });
   });
 

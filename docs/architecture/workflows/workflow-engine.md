@@ -78,7 +78,18 @@ src/main/workflows/
   Start's re-check all ask one rule, `joinRefusal`: a task joins unless it is archived, in Done, in
   another workflow, or on a board with no To Do or no Done column. To Do or started does not
   matter to joining. It matters only where the task would wait: only a task in To Do (or planned)
-  can be a link's waiting end, so a started task joins as a blocker.
+  can be a link's waiting end, so a started task joins as a blocker. A saved plan can still make a
+  started task wait, which Start then resets.
+
+  A plan an agent saves may still make a started task wait (#1431). `startedWaiters` is the one
+  definition of those: taken-in tasks in a working column that wait for a task not finished. Start
+  resets each to To Do through `handleTaskMove` (origin `workflow`) and then checks the whole plan
+  again. It does so before they join, since the move lock would hold them after. `startWorkflow`
+  takes the ids its caller confirmed (`resetTaskIds`) and refuses, resetting nothing, when one is
+  missing. The Start dialog confirms them by naming them, and an MCP call by the owner's
+  [approval](../../integrations/mcp-server/task-tools.md#approving-a-reset). A reset that fails stops
+  Start and names the tasks already reset. Adding a link to a started workflow, or drawing one to a
+  started task in the view, is still refused.
 
   Start makes one exception to the Done refusal. A take-in that reached Done or the archive after
   the plan was saved, and is in no other workflow, did the plan's work on its own route, so Start
@@ -634,10 +645,11 @@ src/main/workflows/
 
   A person may move a paused workflow's card into To Do (#1334). The To Do move ends its session
   and removes its worktree as any To Do move does, and never touches `task_links`, so the card waits
-  for its blockers again. `kangentic_send_workflow_task_to_todo` makes the same move for an agent
-  (`sendWorkflowTaskToTodo`): it passes `handleTaskMove` the `workflowSendBack` option, which
-  replaces the lock's answer and holds only while the workflow is still paused and the task still
-  in it, asked again under the task lock, so a Resume that lands first refuses it.
+  for its blockers again. `kangentic_send_workflow_task_to_todo` makes the same move for an agent,
+  once the owner approves losing any running work (`sendWorkflowTaskToTodo`). It passes
+  `handleTaskMove` the `workflowSendBack` option, which replaces the lock's answer and holds only
+  while the workflow is still paused and the task still in it, asked again under the task lock, so a
+  Resume that lands first refuses it.
 - **Reopen** (`workflow-reopen.ts`, #1334). A person's move out of Done into a working column
   (`isReopenMove`) calls `pauseForReopen` before the move, from `handleTaskMove`'s pre-check and
   from `guardRestore`. A running workflow pauses through `pauseWorkflow` with

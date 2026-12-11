@@ -11,7 +11,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type Database from 'better-sqlite3';
 
-const harness = vi.hoisted(() => ({ dbs: new Map<string, unknown>() }));
+const harness = vi.hoisted(() => ({ dbs: new Map<string, unknown>(), runtime: null as unknown }));
 vi.mock('../../src/main/db/database', () => ({
   getExistingProjectDb: (projectId: string) => harness.dbs.get(projectId) ?? null,
   getProjectDb: (projectId: string) => {
@@ -20,9 +20,14 @@ vi.mock('../../src/main/db/database', () => ({
     return db;
   },
 }));
-vi.mock('../../src/main/ipc/handlers/task-move', () => ({ handleTaskMove: vi.fn() }));
+const taskMove = vi.hoisted(() => ({ handleTaskMove: vi.fn() }));
+vi.mock('../../src/main/ipc/handlers/task-move', () => taskMove);
 vi.mock('../../src/main/ipc/handlers/session-pause', () => ({ pauseTaskSession: vi.fn() }));
 vi.mock('../../src/main/ipc/send-to-renderer', () => ({ sendToRenderer: vi.fn() }));
+vi.mock('../../src/main/workflows/workflow-runtime', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/main/workflows/workflow-runtime')>()),
+  requireWorkflowRuntimeContext: () => harness.runtime,
+}));
 
 const { runProjectMigrations } = await import('../../src/main/db/migrations/project-schema');
 const { TaskRepository } = await import('../../src/main/db/repositories/task-repository');
@@ -33,11 +38,11 @@ const service = await import('../../src/main/workflows/workflow-service');
 const view = await import('../../src/main/workflows/workflow-view-service');
 const { setWorkflowWake } = await import('../../src/main/workflows/workflow-wake');
 const { MAX_WORKFLOW_TASKS } = await import('../../src/main/workflows/workflow-limits');
+const { handleSendWorkflowTaskToTodo, handleStartWorkflow } = await import('../../src/main/agent/commands/workflow-commands');
 
 import { openTestDatabase } from './helpers/test-database';
+import type { CommandContext } from '../../src/main/agent/commands/types';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
-
-const STARTED_REFUSAL = 'has started. Only a task in To Do can wait for another.';
 
 describe('a board task joining a workflow where it is', () => {
   let context: IpcContext;
@@ -52,6 +57,7 @@ describe('a board task joining a workflow where it is', () => {
 
   beforeEach(() => {
     harness.dbs.clear();
+    taskMove.handleTaskMove.mockReset();
     database('home');
     database('mobile');
     const projects = [
@@ -223,38 +229,168 @@ describe('a board task joining a workflow where it is', () => {
     });
   });
 
-  describe('only a task in To Do can wait', () => {
-    it('refuses a plan whose taken-in started task is a link\'s blocked end, and accepts the reverse', () => {
-      const inFlight = createTask('home', 'In flight', 'Executing');
-      const tasks = [{ key: 'inflight', title: 'In flight', existingTask: inFlight.id }, { key: 'other', title: 'Other' }];
-      const workflow = service.createWorkflow('home', {});
+  describe('a started task that waits for another', () => {
+    /** A draft where each started task waits for "Release", which Start creates. */
+    function draftWithWaiters(...waiters: Array<{ id: string; title: string; project?: string }>) {
+      return service.createWorkflowWithPlan(context, 'home', {}, {
+        title: 'CSV import',
+        tasks: [
+          { key: 'release', title: 'Release' },
+          ...waiters.map(({ id, title, project }, index) => ({ key: `w${index}`, title, existingTask: id, ...(project ? { project } : {}) })),
+        ],
+        links: waiters.map((_waiter, index) => ({ blocker: 'release', blocked: `w${index}` })),
+      });
+    }
+    const stateOf = (workflowId: string) => new WorkflowRepository(dbOf('home')).getById(workflowId)?.state;
+    /** What a move to To Do does to the row. */
+    const moveRow = async (_context: unknown, input: { taskId: string; targetSwimlaneId: string }, _origin: unknown, projectId: string) => {
+      dbOf(projectId).prepare('UPDATE tasks SET swimlane_id = ? WHERE id = ?').run(input.targetSwimlaneId, input.taskId);
+    };
 
-      expect(() => service.savePlan(context, 'home', workflow.id, { tasks, links: [{ blocker: 'other', blocked: 'inflight' }] }))
-        .toThrow(STARTED_REFUSAL);
-      expect(() => service.createWorkflowWithPlan(context, 'home', {}, { tasks, links: [{ blocker: 'other', blocked: 'inflight' }] }))
-        .toThrow(STARTED_REFUSAL);
+    it('counts only a started task that waits for one not finished', () => {
+      const waiter = createTask('home', 'Waiter', 'Executing');
+      const queued = createTask('home', 'Queued');
+      const blocker = createTask('home', 'Blocker', 'Executing');
+      const behindDone = createTask('home', 'Behind a finished one', 'Executing');
+      const finished = createTask('home', 'Finished', 'Executing');
+      const workflow = service.createWorkflowWithPlan(context, 'home', {}, {
+        tasks: [waiter, queued, blocker, behindDone, finished].map((task) => ({ key: task.title, title: task.title, existingTask: task.id })),
+        links: [
+          { blocker: 'Blocker', blocked: 'Waiter' },
+          { blocker: 'Blocker', blocked: 'Queued' },
+          { blocker: 'Finished', blocked: 'Behind a finished one' },
+        ],
+      });
+      place('home', finished.id, 'Done');
 
-      const saved = service.savePlan(context, 'home', workflow.id, { tasks, links: [{ blocker: 'inflight', blocked: 'other' }] });
-      expect(saved.draft?.links).toEqual([{ blocker: 'inflight', blocked: 'other' }]);
+      expect(service.startedWaiters('home', workflow.draft!)).toEqual([
+        { projectId: 'home', taskId: waiter.id, displayId: waiter.display_id },
+      ]);
+      expect(view.readWorkflowDetail(context, 'home', workflow.id).startedWaiters.map((found) => found.taskId)).toEqual([waiter.id]);
     });
 
-    it('lets Start refuse a link whose taken-in task started after the plan was saved, writing nothing', async () => {
-      const waiter = createTask('home', 'Waiter');
-      const workflow = service.createWorkflow('home', {});
-      service.savePlan(context, 'home', workflow.id, {
-        tasks: [{ key: 'waiter', title: 'Waiter', existingTask: waiter.id }, { key: 'release', title: 'Release' }],
-        links: [{ blocker: 'release', blocked: 'waiter' }],
+    it('refuses a Start that was not told to reset every one, and resets none', async () => {
+      const first = createTask('home', 'First', 'Executing');
+      const second = createTask('home', 'Second', 'Code Review');
+      const workflow = draftWithWaiters(first, second);
+
+      await expect(service.startWorkflow(context, 'home', workflow.id)).rejects.toThrow(
+        `Starting "CSV import" resets #${first.display_id}, #${second.display_id}. Start it again to confirm.`,
+      );
+      await expect(service.startWorkflow(context, 'home', workflow.id, { resetTaskIds: [first.id] })).rejects.toThrow('Start it again to confirm.');
+
+      expect(taskMove.handleTaskMove).not.toHaveBeenCalled();
+      expect(stateOf(workflow.id)).toBe('draft');
+      expect(tasksOf('home').getById(first.id)?.workflow_id).toBeNull();
+    });
+
+    it('moves each to its own board\'s To Do before it joins, then starts', async () => {
+      const first = createTask('home', 'First', 'Executing');
+      const second = createTask('mobile', 'Second', 'Code Review');
+      const workflow = draftWithWaiters(first, { id: second.id, title: second.title, project: 'kangentic-mobile' });
+      const membershipAtMove: Array<string | null | undefined> = [];
+      taskMove.handleTaskMove.mockImplementation(async (...args: Parameters<typeof moveRow>) => {
+        membershipAtMove.push(tasksOf(args[3]).getById(args[1].taskId)?.workflow_id);
+        await moveRow(...args);
       });
-      place('home', waiter.id, 'Executing');
-      const titlesBefore = tasksOf('home').list().map((task) => task.title).sort();
 
-      const start = service.startWorkflow(context, 'home', workflow.id);
+      await service.startWorkflow(context, 'home', workflow.id, { resetTaskIds: [first.id, second.id] });
 
-      await expect(start).rejects.toThrow(/cannot wait for/);
-      await expect(start).rejects.toThrow(/Save the plan again without that link/);
-      expect(new WorkflowRepository(dbOf('home')).getById(workflow.id)?.state).toBe('draft');
-      expect(tasksOf('home').getById(waiter.id)?.workflow_id).toBeNull();
-      expect(tasksOf('home').list().map((task) => task.title).sort()).toEqual(titlesBefore);
+      expect(taskMove.handleTaskMove.mock.calls.map(([, input, origin, projectId]) => [input, origin, projectId])).toEqual([
+        [{ taskId: first.id, targetSwimlaneId: todoLane('home').id }, 'workflow', 'home'],
+        [{ taskId: second.id, targetSwimlaneId: todoLane('mobile').id }, 'workflow', 'mobile'],
+      ]);
+      expect(membershipAtMove).toEqual([null, null]);
+      expect(stateOf(workflow.id)).toBe('running');
+      expect(tasksOf('home').getById(first.id)).toMatchObject({ workflow_id: workflow.id, swimlane_id: todoLane('home').id });
+      expect(workflowLinks(workflow.id)).toHaveLength(2);
+    });
+
+    it('stops at a reset that fails, and names the tasks already reset', async () => {
+      const first = createTask('home', 'First', 'Executing');
+      const second = createTask('home', 'Second', 'Executing');
+      const workflow = draftWithWaiters(first, second);
+      taskMove.handleTaskMove.mockImplementationOnce(moveRow).mockRejectedValueOnce(new Error('The disk is full.'));
+
+      await expect(service.startWorkflow(context, 'home', workflow.id, { resetTaskIds: [first.id, second.id] }))
+        .rejects.toThrow(`The disk is full. Already reset to To Do: #${first.display_id}.`);
+
+      expect(stateOf(workflow.id)).toBe('draft');
+      expect(tasksOf('home').getById(first.id)?.workflow_id).toBeNull();
+    });
+
+    it('resets no task when the plan is refused for another reason', async () => {
+      const waiter = createTask('home', 'Waiter', 'Executing');
+      const gone = createTask('home', 'Gone');
+      const workflow = service.createWorkflowWithPlan(context, 'home', {}, {
+        tasks: [{ key: 'waiter', title: 'Waiter', existingTask: waiter.id }, { key: 'gone', title: 'Gone', existingTask: gone.id }],
+        links: [{ blocker: 'gone', blocked: 'waiter' }],
+      });
+      dbOf('home').prepare('DELETE FROM tasks WHERE id = ?').run(gone.id);
+
+      await expect(service.startWorkflow(context, 'home', workflow.id, { resetTaskIds: [waiter.id] })).rejects.toThrow(/is gone/);
+
+      expect(taskMove.handleTaskMove).not.toHaveBeenCalled();
+    });
+
+    describe('asked for by an agent', () => {
+      const ASK = 'Nothing has changed yet. Ask the user.';
+      const resolveOwnerApproval = vi.fn();
+
+      function agentContext(): CommandContext {
+        harness.runtime = { ...context, boardConfigManager: { getBoardProfiles: () => [] }, sessionManager: { listSessions: () => [] } };
+        return {
+          projectId: 'home',
+          getProjectDb: () => dbOf('home'),
+          callerKind: 'agent',
+          callerTaskId: null,
+          callerSessionId: 'session-terminal',
+          readTaskRunningWork: async () => ({ liveAgent: true, worktree: null }),
+          resolveOwnerApproval,
+        } as unknown as CommandContext;
+      }
+
+      it('asks the owner about every reset in one Start, then starts on their yes', async () => {
+        const first = createTask('home', 'First', 'Executing');
+        const second = createTask('mobile', 'Second', 'Code Review');
+        const workflow = draftWithWaiters(first, { id: second.id, title: second.title, project: 'kangentic-mobile' });
+        taskMove.handleTaskMove.mockImplementation(moveRow);
+        const start = () => handleStartWorkflow({ workflow: workflow.id }, agentContext());
+
+        resolveOwnerApproval.mockResolvedValueOnce({ kind: 'unapproved', reply: ASK });
+        expect(await start()).toEqual({ success: false, error: ASK });
+        expect(resolveOwnerApproval).toHaveBeenCalledWith('session-terminal', [
+          { projectId: 'home', taskId: first.id, displayId: first.display_id },
+          { projectId: 'mobile', taskId: second.id, displayId: second.display_id },
+        ]);
+
+        resolveOwnerApproval.mockResolvedValueOnce({ kind: 'refused' });
+        expect((await start()).error).toContain(`resets running work: #${first.display_id} and #${second.display_id}. Nothing was changed.`);
+        expect(taskMove.handleTaskMove).not.toHaveBeenCalled();
+        expect(stateOf(workflow.id)).toBe('draft');
+
+        resolveOwnerApproval.mockResolvedValueOnce({ kind: 'approved' });
+        const started = await start();
+        expect(started.success, started.error).toBe(true);
+        expect(stateOf(workflow.id)).toBe('running');
+      });
+
+      it('asks the owner before it sends a paused workflow\'s running task back', async () => {
+        const { workflow, api } = await startedWithApi();
+        place('home', api.id, 'Executing');
+        dbOf('home').prepare("UPDATE workflows SET state = 'paused' WHERE id = ?").run(workflow.id);
+        taskMove.handleTaskMove.mockImplementation(moveRow);
+        const sendBack = () => handleSendWorkflowTaskToTodo({ workflow: workflow.id, task: api.id }, agentContext());
+
+        resolveOwnerApproval.mockResolvedValueOnce({ kind: 'unapproved', reply: ASK });
+        expect(await sendBack()).toEqual({ success: false, error: ASK });
+        expect(taskMove.handleTaskMove).not.toHaveBeenCalled();
+
+        resolveOwnerApproval.mockResolvedValueOnce({ kind: 'approved' });
+        const sent = await sendBack();
+        expect(sent.success, sent.error).toBe(true);
+        expect(taskMove.handleTaskMove).toHaveBeenCalledTimes(1);
+      });
     });
 
     it('has the view refuse a link into, and a blocker for, a planned task that takes in a started task', () => {

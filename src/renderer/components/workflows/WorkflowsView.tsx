@@ -420,6 +420,7 @@ export function WorkflowsView() {
     });
   }, [selectedWorkflowId, detached]);
 
+  const startedWaiters = detail && detail.workflow.id === selectedWorkflowId ? detail.startedWaiters : [];
   const menuTask = cardMenu ? findTask(detail, cardMenu.key) : null;
   const removing: WorkflowViewTask | null = dialog?.kind === 'remove' ? findTask(detail, dialog.key) : null;
   const editing: WorkflowViewTask | null = dialog?.kind === 'editPlanned' ? findTask(detail, dialog.key) : null;
@@ -545,8 +546,10 @@ export function WorkflowsView() {
       {dialog?.kind === 'start' && selected && (
         <StartWorkflowDialog
           summary={selected}
+          startedWaiters={startedWaiters}
+          boardNameOf={(projectId) => (projectId === homeProjectId ? null : detail?.projectNames[projectId] ?? null)}
           sourceTaskLabel={sourceTaskLabel}
-          onConfirm={() => { setDialog(null); void startWorkflow(); }}
+          onConfirm={() => { setDialog(null); void startWorkflow(startedWaiters.map((waiter) => waiter.taskId)); }}
           onCancel={() => setDialog(null)}
         />
       )}

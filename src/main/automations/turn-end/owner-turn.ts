@@ -53,11 +53,12 @@ function readWithinBudget(read: Promise<UserMessageRead>, budgetMs: number): Pro
  * passes nothing that decides it.
  *
  * A Command Terminal's move never reaches this read: it is the owner's, by
- * decision (#1150), and the MCP move path says so without asking. No read
- * could tell, since Kangentic records nothing it types into a session with no
- * task (`recordKangenticTyped`) and its session has no `sessions` row, so this
- * would answer false. The owner accepts that another agent can message a
- * Command Terminal (`kangentic_send_session_message`) into moving a task.
+ * decision (#1150), and the MCP move path says so without asking. The read
+ * would answer false, since the terminal has no `sessions` row. The owner
+ * accepts that another agent can message a Command Terminal
+ * (`kangentic_send_session_message`) into moving a task. One that would end
+ * another task's running work still needs the owner's yes
+ * (`src/main/running-work-approval/`).
  *
  * Never rejects. `handleTaskMove` waits on this answer before it commits, and
  * `kangentic_move_task` fires that move without awaiting it, so a throw here

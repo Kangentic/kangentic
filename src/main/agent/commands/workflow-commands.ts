@@ -32,7 +32,9 @@ import {
   pauseWorkflow,
   readWorkflow,
   removeFromWorkflow,
+  planStart,
   resolveProjectId,
+  resolveSendBack,
   resolveWorkflow,
   resumeWorkflow,
   savePlan,
@@ -47,6 +49,7 @@ import {
   type WorkflowRemoval,
   type WorkflowTaskView,
 } from '../../workflows/workflow-service';
+import { approveRunningWork, needsRunningWorkCheck, refuseUnapprovedReset } from './running-work-guard';
 import type { CommandContext, CommandHandler, CommandResponse } from './types';
 import { LABELS_NOT_A_LIST, priorityScaleError, priorityScaleOf, splitLabelEntries } from './label-and-priority';
 import { HEX_LABEL_COLOR } from '../../../shared/board/label-palette';
@@ -429,7 +432,20 @@ export const handleStartWorkflow: CommandHandler = async (params, context) => {
   try {
     const workflow = workflowParam(params, context);
     const runtime = requireWorkflowRuntimeContext();
-    const result = await startWorkflow(runtime, context.projectId, workflow.id);
+    // Every other refusal comes first, so the owner is asked only about a Start that can go ahead.
+    // `startWorkflow` plans again, since their answer can take a while.
+    const { resets } = planStart(runtime, context.projectId, workflow.id);
+    if (resets.length > 0) {
+      const labels = listOf(resets.map((reset) => `#${reset.displayId}`));
+      const refusal = await refuseUnapprovedReset(
+        context,
+        resets,
+        `Refused: starting "${workflow.title}" resets running work: ${labels}. Nothing was changed. `
+          + 'Ask the user what to do. Only they can start it, from the Workflows page. Do not retry this or work around it.',
+      );
+      if (refusal) return { success: false, error: refusal };
+    }
+    const result = await startWorkflow(runtime, context.projectId, workflow.id, { resetTaskIds: resets.map((reset) => reset.taskId) });
     const view = readWorkflow(runtime, context.projectId, workflow.id);
     const total = view.tasks.length;
     const superseded = result.supersededSource ? ` #${result.supersededSource} moved to Done.` : '';
@@ -657,10 +673,14 @@ export const handleRemoveFromWorkflow: CommandHandler = (params, context) => {
 export const handleSendWorkflowTaskToTodo: CommandHandler = async (params, context) => {
   try {
     const workflow = workflowParam(params, context);
-    const { task, waitsFor } = await sendWorkflowTaskToTodo(requireWorkflowRuntimeContext(), context.projectId, workflow.id, {
-      task: stringParam(params, 'task', true),
-      project: stringParam(params, 'taskProject'),
-    });
+    const runtime = requireWorkflowRuntimeContext();
+    const selector = { task: stringParam(params, 'task', true), project: stringParam(params, 'taskProject') };
+    const sendBack = resolveSendBack(runtime, context.projectId, workflow.id, selector);
+    if (needsRunningWorkCheck(context, sendBack.task)) {
+      const refusal = await approveRunningWork(context, sendBack.task, { kind: 'todo', columnName: sendBack.todo.name }, sendBack.projectId);
+      if (refusal) return { success: false, error: refusal };
+    }
+    const { task, waitsFor } = await sendWorkflowTaskToTodo(runtime, context.projectId, workflow.id, selector);
     const waits = waitsFor.length > 0
       ? `It keeps its links and starts once ${displayList(waitsFor)} ${waitsFor.length === 1 ? 'is' : 'are'} in Done and the workflow runs.`
       : 'It keeps its links and starts when the workflow runs.';

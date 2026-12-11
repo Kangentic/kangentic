@@ -73,6 +73,10 @@ msgstr "{progress}. {counts}."
 msgid "{queuedCount} queued"
 msgstr "{queuedCount} queued"
 
+#: src/renderer/components/workflows/WorkflowDialogs.tsx
+msgid "{resetCount, plural, one {Resets # running task. Any progress will be lost.} other {Resets # running tasks. Any progress will be lost.}}"
+msgstr "{resetCount, plural, one {Resets # running task. Any progress will be lost.} other {Resets # running tasks. Any progress will be lost.}}"
+
 #: src/renderer/components/workflows/WorkflowStrip.tsx
 msgid "{stopName}: done"
 msgstr "{stopName}: done"
@@ -627,6 +631,10 @@ msgstr "Task"
 #: src/renderer/components/workflows/WorkflowDialogs.tsx
 msgid "Task {sourceTaskLabel} moves to Done."
 msgstr "Task {sourceTaskLabel} moves to Done."
+
+#: src/renderer/components/workflows/WorkflowDialogs.tsx
+msgid "Task #{displayId}"
+msgstr "Task #{displayId}"
 
 #: src/renderer/components/workflows/WorkflowCardMenu.tsx
 msgid "Task moved"

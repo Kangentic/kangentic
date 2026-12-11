@@ -1,4 +1,5 @@
 import type { Swimlane, Task } from '../../../shared/types';
+import type { ApprovalTask, OwnerApproval } from '../../running-work-approval/owner-approval';
 import type { CommandContext, TaskRunningWork } from './types';
 
 /**
@@ -8,11 +9,15 @@ import type { CommandContext, TaskRunningWork } from './types';
  * had a live agent and its own branch, and both went. The handlers asked nothing
  * but whether the task existed.
  *
- * A refusal is final over MCP. There is no parameter that overrides it, because
- * an agent could set one on its own and nothing on that path can show a person
- * asked. The agent tells the user, and the user's own delete or drag is the
- * confirmation: those reach `deleteTaskWithCleanup` and `handleTaskMove`
+ * No parameter overrides it, because an agent could set one on its own. A delete
+ * and a move to Done are refused outright, and the user's own delete or drag is
+ * the confirmation: those reach `deleteTaskWithCleanup` and `handleTaskMove`
  * directly and never come through here.
+ *
+ * A move to To Do may go ahead once the owner says yes in the conversation the
+ * call came from, which Kangentic reads there itself
+ * (`approveRunningWork`, `src/main/running-work-approval/`, #1431). A caller
+ * that may not ask gets the refusal.
  *
  * This stops a confused agent's tool call. An agent with a shell can still run
  * git.
@@ -97,17 +102,52 @@ export async function refuseRunningWork(
   context: CommandContext,
   task: Task,
   teardown: RunningWorkTeardown,
+  // The task's board, when it is not the call's own.
+  projectId: string = context.projectId,
 ): Promise<string | null> {
   let work: TaskRunningWork;
   try {
     // A context built without the read fails here too, so a missing callback
     // refuses rather than turning the guard off unnoticed.
     if (!context.readTaskRunningWork) throw new Error('This context cannot read a task\'s running work.');
-    work = await context.readTaskRunningWork(task);
+    work = await context.readTaskRunningWork(task, projectId);
   } catch (error) {
-    console.warn(`[RUNNING-WORK] Could not read task ${task.id.slice(0, 8)}, so the call is refused:`, error);
+    console.warn(`[RUNNING-WORK] Could not read task ${task.id.slice(0, 8)}, so it counts as running:`, error);
     // Names the failed read itself: this task may hold no worktree at all.
     return refusalFor(task, ['its running work, which could not be read'], teardown);
   }
   return runningWorkRefusal(task, work, teardown);
+}
+
+/**
+ * `refuseRunningWork` for a call whose reset to To Do the owner can approve.
+ * Any other teardown keeps the refusal.
+ */
+export async function approveRunningWork(
+  context: CommandContext,
+  task: Task,
+  teardown: RunningWorkTeardown,
+  projectId: string = context.projectId,
+): Promise<string | null> {
+  const refusal = await refuseRunningWork(context, task, teardown, projectId);
+  if (refusal === null || teardown.kind !== 'todo') return refusal;
+  return refuseUnapprovedReset(context, [{ taskId: task.id, displayId: task.display_id, projectId }], refusal);
+}
+
+/**
+ * What an agent's call that resets these tasks to To Do gets instead of going
+ * ahead, or null once the owner has said yes: what to ask them, or `refusal`
+ * for a caller that may not ask.
+ */
+export async function refuseUnapprovedReset(
+  context: CommandContext,
+  tasks: readonly ApprovalTask[],
+  refusal: string,
+): Promise<string | null> {
+  const { callerSessionId, resolveOwnerApproval } = context;
+  const approval: OwnerApproval = callerSessionId && resolveOwnerApproval
+    ? await resolveOwnerApproval(callerSessionId, tasks)
+    : { kind: 'refused' };
+  if (approval.kind === 'approved') return null;
+  return approval.kind === 'unapproved' ? approval.reply : refusal;
 }
