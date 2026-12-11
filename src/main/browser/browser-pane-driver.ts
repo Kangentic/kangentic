@@ -13,6 +13,7 @@ import {
   isDebuggerAttached,
   waitForDialogInterception,
   type CaptureHoldDiagnostics,
+  type CaptureDocumentCommits,
 } from './cdp/cdp';
 import type { CaptureEmulation, CaptureRefusalDiagnostics } from './cdp/screenshot';
 import type { HoldSettlement } from './cdp/guest-capture-hold';
@@ -122,6 +123,8 @@ function isOwnKey<Key extends string>(allowed: Record<Key, unknown>, value: unkn
 const HOLD_SETTLEMENTS: Record<HoldSettlement, true> = { settled: true, none: true };
 /** Every CPU speed limit bucket, for the same reason. */
 const CPU_SPEED_LIMITS: Record<CpuSpeedLimitBucket, true> = { '100': true, '75-99': true, '50-74': true, '<50': true, unknown: true };
+/** Every value a timeout's document-commit field may hold, for the same reason. */
+const DOCUMENT_COMMITS: Record<CaptureDocumentCommits, true> = { none: true, restarted: true, over_cap: true };
 
 /** Read structurally, not with `instanceof`: a test may stand in for the whole `cdp` module. */
 function isScreenshotTimeout(error: unknown): error is ScreenshotTimeoutShape {
@@ -131,7 +134,8 @@ function isScreenshotTimeout(error: unknown): error is ScreenshotTimeoutShape {
     && typeof fields.hostState === 'string'
     && isOwnKey(HOLD_SETTLEMENTS, fields.hostHold)
     && isOwnKey(HOLD_SETTLEMENTS, fields.guestHold)
-    && isOwnKey(CPU_SPEED_LIMITS, fields.cpuSpeedLimit);
+    && isOwnKey(CPU_SPEED_LIMITS, fields.cpuSpeedLimit)
+    && isOwnKey(DOCUMENT_COMMITS, fields.documentCommits);
 }
 
 /**
@@ -143,6 +147,11 @@ function isScreenshotTimeout(error: unknown): error is ScreenshotTimeoutShape {
  * (`neededFrameWhileMacOsTreatedAppAsBackground`), or the pty host's own watchdog
  * says the OS did not run it, which is known only once the host runs again,
  * after the agent has its answer.
+ *
+ * `documentCommits` is not read here, on purpose. A timeout whose page committed
+ * a new document on a machine that held the work back is still counted: the
+ * agent's message names the page, the step it can take, and the count names the
+ * machine, which a restarted capture under the same limit would hit again.
  */
 type UnavailableCaptureShape = 'cpu_limited' | 'not_scheduled';
 
@@ -165,8 +174,8 @@ function unavailableCaptureShape(error: unknown, surface: CaptureSurfaceTag): Un
  *   hold is always `no_host` and the armed test above can never see it. The
  *   same reasoning holds: nothing says its compositor drew in that state. The
  *   one macOS lane event (0.71.0) came from an app in the background with the
- *   activity held. Lane rendering was measured on Electron 41, on Windows, in
- *   front, and never on a Mac behind.
+ *   activity held. Lane rendering was measured on Windows (Electron 41 in front,
+ *   45.6.1 minimized) and never on a Mac behind.
  *
  * A focused app, an app holding no activity, and a host hidden outright are
  * not counted here: only a pty host gap line counts them.
@@ -308,8 +317,10 @@ function isCaptureRefusal(error: unknown): error is CaptureRefusalShape {
  * A capture that timed out (DESKTOP-46) says which surface, the host window and the
  * hold as the capture found them, whether any of the hold's calls on the host and
  * on the guest had returned by the timeout, how long since the machine last woke,
- * which display server Chromium draws to (`display-server.ts`), and the latest CPU
- * speed limit the OS advertised, bucketed (`cpu-speed-limit.ts`). A host side at
+ * which display server Chromium draws to (`display-server.ts`), the latest CPU
+ * speed limit the OS advertised, bucketed (`cpu-speed-limit.ts`), and whether a new
+ * document committed in the page while the capture waited (`document_commits`:
+ * `none`, `restarted`, `over_cap`; see `MAX_CAPTURE_RESTARTS`). A host side at
  * `none` with `hold: armed` means its compositor stopped. On Wayland
  * `host_window: visible` also covers a minimized app, which Electron cannot see.
  *
@@ -328,10 +339,11 @@ function isCaptureRefusal(error: unknown): error is CaptureRefusalShape {
  * follows from the host window, so the two make 5 pairs. Only the 2 armed pairs
  * (a visible or minimized host) can carry a settled side, and each takes 4 settlement
  * pairs, so the hold tags make 11 combinations. 5 surfaces x 11 x 5 wake buckets x
- * 5 speed-limit buckets is the bound in principle for a timeout, a handful in
- * practice. On a CPU the OS keeps throttling the speed limit moves often, so it is
- * the tag most likely to spend new keys. The display server is fixed for a run, so
- * it adds no key within one.
+ * 5 speed-limit buckets x 3 document-commit values is the bound in principle for a
+ * timeout, a handful in practice: a capture a commit restarted answers, so
+ * `document_commits` other than `none` should be rare. On a CPU the OS keeps
+ * throttling the speed limit moves often, so it is the tag most likely to spend new
+ * keys. The display server is fixed for a run, so it adds no key within one.
  *
  * A refusal has 4 surfaces (a lane has no bound) and 14 request shapes x 2 size
  * sources, again a handful in practice. The 14 are 9 with a clip (3 targets x 3
@@ -351,6 +363,7 @@ function captureFailureTags(error: unknown, entry: BrowserPaneEntry): Record<str
       since_wake: sinceWakeBucket(),
       display_server: readDisplayServer(),
       cpu_speed_limit: error.cpuSpeedLimit,
+      document_commits: error.documentCommits,
     };
   }
   if (isCaptureRefusal(error)) {

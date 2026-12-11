@@ -18,6 +18,7 @@
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as http from 'node:http';
+import { EventEmitter } from 'node:events';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -126,7 +127,7 @@ vi.mock('../../src/main/browser/cdp/cdp', async (importOriginal) => ({
 }));
 
 import { app, BrowserWindow, webContents } from 'electron';
-import { attachDebugger, getDeviceMetrics, isDebuggerAttached, SCREENSHOT_TIMEOUT_MS } from '../../src/main/browser/cdp/cdp';
+import { attachDebugger, getDeviceMetrics, isDebuggerAttached, MAX_CAPTURE_RESTARTS, SCREENSHOT_TIMEOUT_MS } from '../../src/main/browser/cdp/cdp';
 import { captureScreenshotWithBudget } from '../../src/main/browser/cdp/screenshot';
 import { noteWake, resetWakeClockForTests } from '../../src/main/browser/wake-clock';
 import { noteCpuSpeedLimit, resetCpuSpeedLimitForTests } from '../../src/main/browser/cpu-speed-limit';
@@ -425,7 +426,7 @@ describe('withGuest reports a driver failure', () => {
      * nothing useful, which the capture path already tolerates, so the real
      * `captureScreenshotWithBudget` runs the whole way to the 5 s bound.
      */
-    function uncompositedGuest(withHost: boolean, hostAnswers = true, guestAnswers = true) {
+    function uncompositedGuest(withHost: boolean, hostAnswers = true, guestAnswers = true, events?: EventEmitter) {
       const sendCommand = (method: string): Promise<unknown> => (
         method === 'Page.captureScreenshot' ? new Promise(() => undefined) : Promise.resolve({ result: {} })
       );
@@ -437,6 +438,9 @@ describe('withGuest reports a driver failure', () => {
         id: 7,
         isDestroyed: () => false,
         capturePage: guestAnswers ? async () => ({}) : neverAnswers,
+        // A test that commits documents passes an emitter; the rest keep the no-op stubs.
+        on: events ? events.on.bind(events) : () => undefined,
+        off: events ? events.off.bind(events) : () => undefined,
         debugger: { sendCommand },
         ...(withHost ? { hostWebContents: host } : {}),
       };
@@ -516,6 +520,42 @@ describe('withGuest reports a driver failure', () => {
         host_hold: 'settled',
         guest_hold: 'settled',
         since_wake: 'under_30s',
+      });
+    });
+
+    // A page that commits documents while the capture waits: the report says how the
+    // commits ended, through the real capture path and the real reporter.
+    describe('names what the documents committing mid-capture did (document_commits)', () => {
+      async function timeOutAfterCommits(commitCount: number): Promise<void> {
+        browserPaneRegistry.detachAll();
+        browserPaneRegistry.register({
+          handle: 'pane_s', ownerSessionId: 's', taskId: 't', projectId: 'p', webContentsId: 7, url: null, visibility: 'showing',
+        });
+        const events = new EventEmitter();
+        vi.mocked(webContents.fromId).mockReturnValue(uncompositedGuest(true, true, true, events) as never);
+        vi.mocked(BrowserWindow.fromWebContents).mockReturnValue({ isMinimized: () => false, isVisible: () => true } as never);
+        const pending = withGuest({ ...options, capability: 'observe' }, (guest) =>
+          captureScreenshotWithBudget(guest, { surface: null }),
+        );
+        // Let the capture start and listen before the page commits.
+        await vi.advanceTimersByTimeAsync(100);
+        for (let commit = 0; commit < commitCount; commit += 1) events.emit('did-navigate');
+        await vi.advanceTimersByTimeAsync(SCREENSHOT_TIMEOUT_MS);
+        const result = await pending;
+        expect(result).toMatchObject({ ok: false, error: { kind: 'driver-error' } });
+        expect(result.ok ? '' : result.error.detail).toContain('kept loading new documents');
+        expect(events.listenerCount('did-navigate')).toBe(0);
+      }
+
+      it.each([
+        { label: 'one commit', commitCount: 1, expected: 'restarted' },
+        { label: 'the cap, MAX_CAPTURE_RESTARTS commits', commitCount: MAX_CAPTURE_RESTARTS, expected: 'restarted' },
+        { label: 'one past the cap', commitCount: MAX_CAPTURE_RESTARTS + 1, expected: 'over_cap' },
+      ])('tags $expected after $label', async ({ commitCount, expected }) => {
+        await timeOutAfterCommits(commitCount);
+
+        expect(reportHandledError).toHaveBeenCalledTimes(1);
+        expect(reportedTags()).toMatchObject({ error_name: 'ScreenshotNotComposited', document_commits: expected });
       });
     });
 
@@ -603,6 +643,7 @@ describe('withGuest reports a driver failure', () => {
             hostHold: 'settled',
             guestHold: 'settled',
             cpuSpeedLimit,
+            documentCommits: 'none',
           });
         }
 
@@ -883,6 +924,8 @@ describe('withGuest reports a driver failure', () => {
         expect(reportHandledError).toHaveBeenCalledTimes(1);
         expect(reportedTags()).toMatchObject({
           error_name: 'ScreenshotNotComposited', surface: 'lane', hold: 'no_host', host_hold: 'none', guest_hold: 'none',
+          // No document committed while it waited: the 0.71.0 and 0.72.0 race is restarted, so this is another cause.
+          document_commits: 'none',
         });
       });
 
@@ -1027,9 +1070,11 @@ describe('withGuest reports a driver failure', () => {
     // The error's name is in the reported set, so it still reports. What the guard
     // decides is whether its fields may become tags. A hold settlement outside the
     // fixed set (page or user text) must never ride into a tag.
-    const WELL_FORMED_TIMEOUT = { hold: 'armed', hostState: 'visible', hostHold: 'settled', guestHold: 'settled', cpuSpeedLimit: 'unknown' };
+    const WELL_FORMED_TIMEOUT = { hold: 'armed', hostState: 'visible', hostHold: 'settled', guestHold: 'settled', cpuSpeedLimit: 'unknown', documentCommits: 'none' };
     const WRONG_TIMEOUT_SHAPES: { label: string; fields: Record<string, unknown> }[] = [
       { label: 'a cpuSpeedLimit outside its set', fields: { ...WELL_FORMED_TIMEOUT, cpuSpeedLimit: 'bogus' } },
+      { label: 'a documentCommits outside its set', fields: { ...WELL_FORMED_TIMEOUT, documentCommits: 'bogus' } },
+      { label: 'no documentCommits', fields: { ...WELL_FORMED_TIMEOUT, documentCommits: undefined } },
       { label: 'no cpuSpeedLimit', fields: { ...WELL_FORMED_TIMEOUT, cpuSpeedLimit: undefined } },
       { label: 'a hostHold outside its set', fields: { ...WELL_FORMED_TIMEOUT, hostHold: 'bogus' } },
       { label: 'a guestHold outside its set', fields: { ...WELL_FORMED_TIMEOUT, guestHold: 'bogus' } },
@@ -1101,6 +1146,8 @@ describe('withGuest reports a driver failure', () => {
         isDestroyed: () => false,
         capturePage: async () => ({}),
         getZoomFactor: () => 1,
+        on: () => undefined,
+        off: () => undefined,
         debugger: { sendCommand },
       };
     }

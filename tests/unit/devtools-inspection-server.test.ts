@@ -685,6 +685,7 @@ describe('inspection-server handler behaviors', () => {
       hostHold: 'settled',
       guestHold: 'none',
       cpuSpeedLimit: 'unknown',
+      documentCommits: 'none',
     });
     const captured: ScreenshotResponse = {
       mode: 'file',
