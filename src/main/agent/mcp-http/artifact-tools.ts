@@ -42,7 +42,7 @@ export function registerArtifactTools(
         + 'Omit artifactId for a new artifact (name it); pass it to save the next version. This tool publishes nothing. Put a page on the web only when the owner asks for that.',
       inputSchema: z.object({
         path: z.string().max(4000).describe('Absolute path where you run: an .html file, one file of any other type, or a folder holding a canvas.json or an index.html.'),
-        name: z.string().max(200).optional().describe('A few words a person reads on the card, like "Pricing page". Required for a new artifact; renames an existing one.'),
+        name: z.string().max(200).optional().describe('A short title, not the page\'s heading: two to four words in sentence case that a person finds it by on the card, like "Card links review". 40 characters at most. Required for a new artifact; renames an existing one.'),
         artifactId: z.string().max(40).optional().describe('The artifact to save a new version of, from this tool\'s last answer or kangentic_artifact_list. Omit to make a new artifact.'),
         taskId: z.string().max(80).optional().describe(TASK_ID_DESCRIPTION),
         project: z.string().optional().describe(PROJECT_SELECTOR_DESCRIPTION),
@@ -66,7 +66,7 @@ export function registerArtifactTools(
         + 'Then copy the Original into the folder this answers with, change the copy, and save it with kangentic_artifact_save and this artifactId.',
       inputSchema: z.object({
         path: z.string().max(4000).optional().describe('Absolute path where you run, of a screenshot of the app (.png, .jpg, .webp or .gif). Omit to save the page in your Browser pane.'),
-        name: z.string().max(200).optional().describe('A few words a person reads on the card, like "Pricing page". Omit to use the page\'s title.'),
+        name: z.string().max(200).optional().describe('A short title, not the page\'s heading: two to four words in sentence case that a person finds it by on the card, like "Pricing page". 40 characters at most. Omit to use the page\'s title when that is short enough.'),
         taskId: z.string().max(80).optional().describe(TASK_ID_DESCRIPTION),
         project: z.string().optional().describe(PROJECT_SELECTOR_DESCRIPTION),
       }),

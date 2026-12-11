@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { runProjectMigrations } from '../../src/main/db/migrations/project-schema';
 import { SwimlaneRepository } from '../../src/main/db/repositories/swimlane-repository';
 import { TaskRepository } from '../../src/main/db/repositories/task-repository';
-import { handleArtifactList, handleArtifactOriginal, handleArtifactRead, handleArtifactSave, localArtifactsMoveRefusal } from '../../src/main/agent/commands/artifact-commands';
+import { handleArtifactList, handleArtifactOriginal, handleArtifactRead, handleArtifactSave, localArtifactsMoveRefusal, MAX_CARD_NAME_LENGTH } from '../../src/main/agent/commands/artifact-commands';
 import { LocalArtifactRefusal, LocalArtifactStore } from '../../src/main/artifacts/local/local-artifact-store';
 import { localArtifactEvents } from '../../src/main/artifacts/local/local-artifact-service';
 import { agentPathsForProject } from '../../src/main/remote/host-paths';
@@ -314,6 +314,25 @@ describe('local artifact MCP handlers', () => {
       const refused = await handleArtifactOriginal({ path: page }, context);
       expect(refused.error).toContain('screenshot of the app');
       expect((await handleArtifactOriginal({}, context)).error).toContain('Browser pane');
+    });
+
+    it('asks for a short card name in place of a long page heading, and saves nothing until it has one', async () => {
+      const heading = 'Issues and artifacts on Agents cards, a draft for review';
+      const context: CommandContext = { ...makeContext(db, projectPath, task.id), capturedOriginal: { ...CAPTURED, name: heading } };
+      const untitled = await handleArtifactOriginal({}, context);
+      expect(untitled.success).toBe(false);
+      expect(untitled.error).toContain('too long for the card');
+      expect(untitled.error).toContain('Pass name.');
+      const named = await handleArtifactOriginal({ name: heading }, context);
+      expect(named.error).toContain(`${MAX_CARD_NAME_LENGTH} characters at most`);
+      expect(named.error).not.toContain('Pass name.');
+      const save = await handleArtifactSave({ path: writeCanvas('long', 'Pricing'), name: heading }, context);
+      expect(save.error).toContain('too long for the card');
+      expect(new TaskRepository(db).getById(task.id)?.local_artifacts ?? []).toEqual([]);
+
+      // Control: the same calls with a short name save.
+      expect((await handleArtifactOriginal({ name: 'Card links review' }, context)).success).toBe(true);
+      expect((await handleArtifactSave({ path: writeCanvas('short', 'Pricing'), name: 'Card links review' }, context)).success).toBe(true);
     });
 
     it('reads a remote project\'s screenshot on the host and answers with the host\'s folders', async () => {
