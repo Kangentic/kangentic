@@ -73,6 +73,15 @@ describe('buildNotesMessage', () => {
   });
 });
 
+describe('a Design agent\'s brief', () => {
+  it('goes inside the wrapper of notes and of an Edit, and is absent for the task\'s own agent', () => {
+    const original = artifact({ versions: [], original: { kind: 'image', bytes: 1, savedAt: '' } });
+    expect(buildNotesMessage(artifact(), 1, [note({ board: 0 })], null, 'Only draw.')).toMatch(/<artifact [^>]*>\nOnly draw\.\n/);
+    expect(buildEditMessage(original, [], null, 'Only draw.')).toMatch(/<artifact [^>]*>\nOnly draw\.\n/);
+    expect(buildNotesMessage(artifact(), 1, [note({ board: 0 })], null)).not.toContain('Only draw.');
+  });
+});
+
 describe('buildEditMessage', () => {
   it('asks for v1 rebuilt from the Original as it is, and says how to read each kind', () => {
     const figma = buildEditMessage(artifact({ versions: [], original: { kind: 'figma', url: 'https://www.figma.com/file/x', bytes: 0, savedAt: '' } }), [], null);

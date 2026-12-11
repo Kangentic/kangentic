@@ -61,8 +61,11 @@ function withOwnersWords(wrapper: readonly string[], { unmarked, place }: Return
   return place === 'above' ? `${words}\n\n${wrapper.join('\n')}` : `${wrapper.join('\n')}\n\n${words}`;
 }
 
-/** Notes on one version: make the changes and save the next version. */
-export function buildNotesMessage(artifact: LocalArtifact, version: number | 'original' | null, notes: readonly ArtifactNoteInput[], capturePath: string | null): string {
+/**
+ * Notes on one version: make the changes and save the next version. `brief` is
+ * what a Design agent is told about its job (`design-agent-prompt.ts`).
+ */
+export function buildNotesMessage(artifact: LocalArtifact, version: number | 'original' | null, notes: readonly ArtifactNoteInput[], capturePath: string | null, brief: string | null = null): string {
   const split = splitNotes(notes);
   const { marked, unmarked, place } = split;
   const where = `${versionLabel(version)} of the local artifact "${artifact.name}"`;
@@ -70,6 +73,7 @@ export function buildNotesMessage(artifact: LocalArtifact, version: number | 'or
   const tag = `<artifact name="${attribute(artifact.name)}" id="${artifact.id}" version="${version ?? ''}">`;
   const lines = [
     tag,
+    ...(brief ? [brief] : []),
     marked.length === 0
       ? `The owner wrote the text ${place} about ${where}.`
       : `The owner left ${marked.length === 1 ? 'a note' : `${marked.length} notes`} on ${where}${unmarked.length > 0 ? `, and wrote the text ${place}` : ''}.`,
@@ -93,7 +97,7 @@ export function buildNotesMessage(artifact: LocalArtifact, version: number | 'or
  * The strict v1 instructions (#1370 [34]): rebuild the Original as it is,
  * layout first, before any change. Notes ride along as the first change.
  */
-export function buildEditMessage(artifact: LocalArtifact, notes: readonly ArtifactNoteInput[], capturePath: string | null): string {
+export function buildEditMessage(artifact: LocalArtifact, notes: readonly ArtifactNoteInput[], capturePath: string | null, brief: string | null = null): string {
   const split = splitNotes(notes);
   const { marked, unmarked, place } = split;
   const original = artifact.original;
@@ -114,6 +118,7 @@ export function buildEditMessage(artifact: LocalArtifact, notes: readonly Artifa
               : `Its Original is the file ${original.file ?? ''} (${original.kind}). Read it with ${READ_TOOL}, version "original".`;
   const lines = [
     tag,
+    ...(brief ? [brief] : []),
     `Build v1 of the local artifact "${artifact.name}" from its Original. ${source}`,
     'Match it first: the same sections in the same order, the same sizes, text and colors. v1 is the Original rebuilt as HTML, not a redesign.',
     `A page is one index.html. Several screens are a canvas: canvas.json plus one HTML file per board. Save it with ${SAVE_TOOL}, taskId "${artifact.taskId}" and artifactId "${artifact.id}", which makes it v1. Save as you go: the owner watches each save arrive, and every save this turn replaces v1, so the build stays one version. ${STAYS_LOCAL}`,

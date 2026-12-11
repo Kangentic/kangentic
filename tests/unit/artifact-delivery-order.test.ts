@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildVersionFor, noteBuildSave } from '../../src/main/artifacts/local/artifact-builds';
 import { sendArtifactMessage, type ArtifactDeliveryScope } from '../../src/main/artifacts/local/artifact-delivery';
+import { briefInFirstMessage, DESIGN_AGENT_REMINDER } from '../../src/main/artifacts/design-agent-prompt';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
 import type { LocalArtifact } from '../../src/shared/types';
 
@@ -67,6 +68,19 @@ describe('artifact delivery order', () => {
     await expect(first).resolves.toEqual({ outcome: 'sent', sessionId: 'session-1' });
     await expect(second).resolves.toEqual({ outcome: 'sent', sessionId: 'session-1' });
     expect(pasted[1]).toContain('second');
+  });
+
+  it('tells a Design agent its whole job in the first message that reaches it, then one line', async () => {
+    const { pasted, context } = rig((payload) => (payload.includes('lost') ? Promise.reject(new Error('the terminal closed')) : Promise.resolve()));
+    const scope = scopeFor('task-brief', () => Promise.resolve('session-brief'));
+    briefInFirstMessage('session-brief');
+    await expect(sendArtifactMessage(context, scope, notes('lost'))).rejects.toThrow();
+    await sendArtifactMessage(context, scope, notes('first'));
+    await sendArtifactMessage(context, scope, notes('second'));
+    expect(pasted.map((payload) => payload.includes('You are the Design agent for this task.'))).toEqual([true, true, false]);
+    expect(pasted[2]).toContain(DESIGN_AGENT_REMINDER);
+    // The owner's own words still open the message, so a column that reads them matches.
+    expect(pasted.map((payload) => payload.split('\n')[0])).toEqual(['lost', 'first', 'second']);
   });
 
   it('keeps the notes as the next version\'s prompt before they are pasted, and takes them back when the paste fails', async () => {

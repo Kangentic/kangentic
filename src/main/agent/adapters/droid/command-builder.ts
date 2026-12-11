@@ -8,8 +8,8 @@ import { kangenticMcpRelay, kangenticMcpRelayEnv, mcpRelayState } from '../../sh
 import { KANGENTIC_MCP_TOKEN_ENV } from '../../shared/mcp-relay-env';
 import { resolveBridgeScript } from '../../shared/bridge-utils';
 import { encodeHookSpec } from '../../shared/hook-utils';
+import { appendedSystemPrompt } from '../../shared/appended-system-prompt';
 import {
-  BROWSER_POLICY_PROMPT,
   browserPolicyMatcher,
   buildBrowserPolicyCommand,
 } from '../../shared/browser-policy-hook';
@@ -68,6 +68,8 @@ export interface DroidCommandOptions {
   /** The launch mode: Spec Mode or an autonomy level (`droidPermissionFlags`). */
   permissionMode: PermissionMode;
   projectRoot?: string;
+  /** Text for the system prompt, beside the Agent Browser policy. */
+  systemPrompt?: string;
   sessionId?: string;
   resume?: boolean;
   /** Accepted for parity; the adapter spawns the interactive TUI. */
@@ -205,13 +207,12 @@ export class DroidCommandBuilder {
 
     parts.push(...droidPermissionFlags(options.permissionMode));
 
-    // The browser policy is one line, quoted for the host shell by quoteArg.
-    // It holds no quote, `$`, `%`, `!`, backtick or backslash, the characters
+    // One line, quoted for the host shell by quoteArg. Its only quote is an
+    // apostrophe, and it holds no `$`, `%`, `!`, backtick or backslash, the characters
     // that quoting cannot hold on every shell (pinned in
     // tests/unit/claude-browser-policy.test.ts).
-    if (options.browserAutomationEnabled === true) {
-      parts.push('--append-system-prompt', quoteArg(BROWSER_POLICY_PROMPT, shell));
-    }
+    const systemPrompt = appendedSystemPrompt(options);
+    if (systemPrompt) parts.push('--append-system-prompt', quoteArg(systemPrompt, shell));
 
     if (options.resume && options.sessionId) {
       // `--resume <uuid>` accepts the agent's own session UUID. The

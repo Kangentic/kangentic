@@ -345,6 +345,12 @@ export interface CommandOptions {
    */
   readableDirectories?: readonly string[];
   /**
+   * Text added to the CLI's system prompt, joined with the browser policy into its one flag
+   * (`appendedSystemPrompt`). Set only for a Design agent, and only on an adapter that declares
+   * `takesSystemPrompt`; any other is told in its first message (`design-agent-prompt.ts`).
+   */
+  systemPrompt?: string;
+  /**
    * Present only when this project's execution mode for this agent is
    * 'remote' (resolved by the spawn chokepoint from `agent.executionServers`
    * + `agent.execution`). Adapters that declare `remoteExecution` read this
@@ -919,6 +925,9 @@ export interface AgentAdapter {
    * A workflow agent without it reads only its own project.
    */
   readonly supportsReadableDirectories?: boolean;
+
+  /** True when `buildCommand` honours `CommandOptions.systemPrompt`. */
+  readonly takesSystemPrompt?: boolean;
 
   /** Build the shell command string to spawn the agent. */
   buildCommand(options: SpawnCommandOptions): string;

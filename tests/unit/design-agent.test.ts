@@ -224,6 +224,32 @@ describe('designAgentSessionFor', () => {
     expect(options.cwd).toBe('/work/trees/task-wt');
   });
 
+  it('tells an agent that takes system prompt text its job at the start, so a message only reminds it', async () => {
+    addTask('task-prompted');
+    mocks.agentGet.mockReturnValue({ ...mocks.agentGet(), takesSystemPrompt: true });
+    const { designAgentSessionFor } = await freshModule();
+    const { DESIGN_AGENT_PROMPT, DESIGN_AGENT_REMINDER, designAgentBrief } = await import('../../src/main/artifacts/design-agent-prompt');
+
+    const sessionId = await designAgentSessionFor(makeContext(), PROJECT_ID, 'task-prompted');
+
+    expect(buildCommand.mock.calls[0][0]).toMatchObject({ systemPrompt: DESIGN_AGENT_PROMPT });
+    expect(designAgentBrief(sessionId ?? '')).toBe(DESIGN_AGENT_REMINDER);
+  });
+
+  it('leaves any other agent its job in the first message, and only until the session ends', async () => {
+    addTask('task-told');
+    const { designAgentSessionFor, endDesignAgentFor } = await freshModule();
+    const { DESIGN_AGENT_PROMPT, DESIGN_AGENT_REMINDER, designAgentBrief } = await import('../../src/main/artifacts/design-agent-prompt');
+    const context = makeContext();
+
+    const sessionId = await designAgentSessionFor(context, PROJECT_ID, 'task-told');
+
+    expect(buildCommand.mock.calls[0][0]).not.toHaveProperty('systemPrompt');
+    expect(designAgentBrief(sessionId ?? '')).toBe(DESIGN_AGENT_PROMPT);
+    await endDesignAgentFor(context, 'task-told');
+    expect(designAgentBrief(sessionId ?? '')).toBe(DESIGN_AGENT_REMINDER);
+  });
+
   it('falls back to the default permission mode and the project root without a worktree', async () => {
     addTask('task-root', null);
     const { designAgentSessionFor } = await freshModule();

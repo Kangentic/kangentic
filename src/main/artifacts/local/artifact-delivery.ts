@@ -25,6 +25,7 @@ import { agentRegistry } from '../../agent/agent-registry';
 import { remoteGitRunnerFor } from '../../git/remote-git';
 import { buildEditMessage, buildNotesMessage } from './artifact-messages';
 import { closeArtifactBuild } from './artifact-builds';
+import { designAgentBrief, forgetBriefing } from '../design-agent-prompt';
 import { createChokepointReporter } from '../../analytics/handled-report';
 import type { LocalArtifactStore } from './local-artifact-store';
 
@@ -98,9 +99,9 @@ async function writeCapture(context: IpcContext, projectPath: string, sessionId:
   return { absolutePath, agentPath: pathForAgent(agentCwd, absolutePath).split(path.sep).join('/') };
 }
 
-function messageFor(input: ArtifactSendInput, artifact: LocalArtifact, capturePath: string | null): string {
-  if (input.kind === 'edit') return buildEditMessage(artifact, input.notes, capturePath);
-  return buildNotesMessage(artifact, input.version, input.notes, capturePath);
+function messageFor(input: ArtifactSendInput, artifact: LocalArtifact, capturePath: string | null, brief: string | null): string {
+  if (input.kind === 'edit') return buildEditMessage(artifact, input.notes, capturePath, brief);
+  return buildNotesMessage(artifact, input.version, input.notes, capturePath, brief);
 }
 
 const artifactPromptReporter = createChokepointReporter('local_artifacts');
@@ -160,14 +161,15 @@ async function deliverArtifactMessage(context: IpcContext, scope: ArtifactDelive
   if (input.kind === 'edit' && !artifact.original) throw new RefusalError('That artifact has no Original to build from.');
 
   // The Design agent first, then the task's own running agent.
-  let sessionId = await scope.designAgentSession();
+  const designSessionId = await scope.designAgentSession();
+  let sessionId = designSessionId;
   if (!sessionId) {
     const live = context.sessionManager.findLiveSessionByTaskId(scope.taskId);
     sessionId = live && context.sessionManager.isWritable(live.id) ? live.id : null;
   }
 
   if (!sessionId) {
-    const message = messageFor(input, artifact, null);
+    const message = messageFor(input, artifact, null, null);
     // A second press of Edit before an agent runs asks for the same thing
     // again. The next agent gets one copy, not two.
     const alreadyHeld = new SentSessionMessageRepository(getProjectDb(scope.projectId))
@@ -186,7 +188,7 @@ async function deliverArtifactMessage(context: IpcContext, scope: ArtifactDelive
   const capture = input.capturePngBase64 && !isRemoteProject
     ? await writeCapture(context, scope.projectPath, sessionId, input.capturePngBase64)
     : null;
-  const payload = messageFor(input, artifact, capture?.agentPath ?? null);
+  const payload = messageFor(input, artifact, capture?.agentPath ?? null, designSessionId ? designAgentBrief(designSessionId) : null);
   const agentName = context.sessionManager.getSessionAgentName(sessionId);
   const adapter = agentName ? agentRegistry.get(agentName) : undefined;
   const verifier = adapter?.getSubmissionVerifier?.('paste') ?? undefined;
@@ -212,5 +214,6 @@ async function deliverArtifactMessage(context: IpcContext, scope: ArtifactDelive
     }
     throw caught;
   }
+  if (designSessionId) forgetBriefing(designSessionId);
   return { outcome: 'sent', sessionId };
 }

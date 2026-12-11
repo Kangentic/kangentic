@@ -20,7 +20,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { CommandBuilder } from '../../src/main/agent/adapters/claude';
 import { claudeBrowserPolicySpec } from '../../src/main/agent/adapters/claude/hook-manager';
+import { appendedSystemPrompt } from '../../src/main/agent/shared/appended-system-prompt';
 import { BROWSER_POLICY_PROMPT, browserPolicyMatcher } from '../../src/main/agent/shared/browser-policy-hook';
+import { DESIGN_AGENT_PROMPT } from '../../src/main/artifacts/design-agent-prompt';
 import { encodeHookSpec } from '../../src/main/agent/shared/hook-utils';
 import { wslHookPaths, wslHookReplyCommand } from '../../src/main/agent/shared/wsl-hook-transport';
 import type { CliTarget } from '../../src/main/agent/shared/cli-target';
@@ -184,6 +186,19 @@ describe('Claude browser policy: the system prompt and Claude in Chrome', () => 
 
     expect(command).not.toContain('--append-system-prompt');
     expect(command).not.toContain('--no-chrome');
+  });
+
+  it('joins a Design agent\'s prompt with the policy into one flag, since a second would replace the first', () => {
+    const { command } = build('prompt-design', { browserAutomationEnabled: true, systemPrompt: DESIGN_AGENT_PROMPT });
+    const oneLine = `${DESIGN_AGENT_PROMPT.split('\n').join(' ')} ${BROWSER_POLICY_PROMPT}`;
+    expect(command.match(/--append-system-prompt/g)).toHaveLength(1);
+    expect(command).toContain(`--append-system-prompt ${quoteArg(oneLine, 'bash')}`);
+    expect(appendedSystemPrompt({ systemPrompt: DESIGN_AGENT_PROMPT })).toBe(DESIGN_AGENT_PROMPT.split('\n').join(' '));
+  });
+
+  it('keeps the Design agent\'s prompt to characters every host shell\'s quoting holds', () => {
+    // Its apostrophes are the one exception, and command-builder.test.ts runs them through each shell.
+    expect(DESIGN_AGENT_PROMPT).not.toMatch(/["`$%!\\]/);
   });
 
   it('adds --no-chrome once for a read-only launch, which already carries it', () => {
