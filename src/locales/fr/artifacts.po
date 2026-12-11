@@ -94,6 +94,10 @@ msgstr ""
 msgid "Cancel"
 msgstr "Annuler"
 
+#: src/renderer/components/artifacts/view/ArtifactToolbar.tsx
+msgid "Canvas tools"
+msgstr ""
+
 #: src/renderer/components/artifacts/view/ArtifactNoAgentRow.tsx
 msgid "Choose agent"
 msgstr ""
@@ -178,6 +182,11 @@ msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 msgid "Design agent"
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactToolbar.tsx
+msgctxt "canvas tool"
+msgid "Draw"
 msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
@@ -356,6 +365,11 @@ msgstr "Réinitialiser le zoom à 100 %"
 msgid "Resize the agent drawer"
 msgstr ""
 
+#: src/renderer/components/artifacts/view/ArtifactToolbar.tsx
+msgctxt "canvas tool"
+msgid "Select"
+msgstr ""
+
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
 msgid "Send a message to the Design agent"
 msgstr ""
@@ -447,6 +461,10 @@ msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 msgid "Timeline"
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactToolbar.tsx
+msgid "Turn off to drag the canvas"
 msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactCard.tsx

@@ -160,6 +160,19 @@ export type ViewerEvent =
 
 export type ViewerViewKey = 'left' | 'right' | 'enter' | 'escape';
 
+/**
+ * The canvas toolbar's choice (#1370 [79], [80], [83]). Draw: a drag draws from anywhere and a
+ * click does nothing. Select: a click picks one element and a drag moves the canvas. None: a drag
+ * moves the canvas and a click does nothing.
+ */
+export type ViewerTool = 'draw' | 'select' | 'none';
+
+export const VIEWER_TOOLS: readonly ViewerTool[] = ['draw', 'select', 'none'];
+
+export function isViewerTool(value: unknown): value is ViewerTool {
+  return typeof value === 'string' && (VIEWER_TOOLS as readonly string[]).includes(value);
+}
+
 /** `window.__kngViewer` in the viewer page. */
 export interface ViewerCommands {
   show(request: ViewerShowRequest): Promise<ViewerShowResult>;
@@ -183,6 +196,8 @@ export interface ViewerCommands {
   setMarks(marks: ViewerMark[]): void;
   /** Whether a press on a board draws or picks. Off, it drags the canvas. */
   setMarking(on: boolean): void;
+  /** What a left press does while marking: Draw, Select, or neither (it drags the canvas). */
+  setTool(tool: ViewerTool): void;
   /** While the Timeline is open: a drag moves the canvas and nothing marks it. */
   setViewOnly(on: boolean): void;
   /** A saved picture over the first board until the next version is drawn, or null to take it away. */

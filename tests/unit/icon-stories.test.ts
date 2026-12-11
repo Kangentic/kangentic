@@ -49,6 +49,8 @@ const ICON_STORIES: Readonly<Record<string, IconStory>> = {
     ],
   },
   Tag: { story: 'task labels', files: ['components/dialogs/board-manager/ConditionList.tsx'] },
+  LineSquiggle: { story: 'draw a mark by hand', files: ['components/artifacts/view/ArtifactToolbar.tsx'] },
+  SquareMousePointer: { story: 'pick one element on a page', files: ['components/artifacts/view/ArtifactToolbar.tsx', 'components/browser/annotations/AnnotationComposer.tsx'] },
   Square: { story: 'maximize a window', files: ['components/layout/TitleBar.tsx', 'pop-out/PopOutWindowFrame.tsx'] },
   AppWindow: {
     story: 'an app window',

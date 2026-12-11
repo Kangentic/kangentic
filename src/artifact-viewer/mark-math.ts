@@ -33,6 +33,41 @@ export function viewCenteredOn(view: ViewState, point: ViewerPoint, canvasWidth:
   return { x: canvasWidth / 2 - point.x * view.zoom, y: canvasHeight / 2 - point.y * view.zoom, zoom: view.zoom };
 }
 
+/** How far `point` is from `rect`: zero inside it. */
+function distanceToRect(point: ViewerPoint, rect: ViewerRect): number {
+  const dx = Math.max(rect.x - point.x, 0, point.x - (rect.x + rect.width));
+  const dy = Math.max(rect.y - point.y, 0, point.y - (rect.y + rect.height));
+  return Math.hypot(dx, dy);
+}
+
+/**
+ * The board a stroke belongs to (#1370 [79]): a drag draws from anywhere, so a stroke that starts
+ * off every board belongs to the first board its line passes over, else the board nearest where
+ * it started. Points and boards are in one space (the screen). -1 when there are no boards.
+ */
+export function strokeBoard(points: readonly ViewerPoint[], boards: readonly ViewerRect[]): number {
+  if (boards.length === 0 || points.length === 0) return -1;
+  for (const point of points) {
+    const touched = boards.findIndex((rect) => distanceToRect(point, rect) === 0);
+    if (touched !== -1) return touched;
+  }
+  return nearestBoard(points[0], boards);
+}
+
+/** The board nearest `point`, or -1 when there are none. */
+export function nearestBoard(point: ViewerPoint, boards: readonly ViewerRect[]): number {
+  let nearest = -1;
+  let nearestDistance = Infinity;
+  boards.forEach((rect, index) => {
+    const distance = distanceToRect(point, rect);
+    if (distance < nearestDistance) {
+      nearest = index;
+      nearestDistance = distance;
+    }
+  });
+  return nearest;
+}
+
 /** Ease out, for the glide to a mark. */
 export function easeOutCubic(progress: number): number {
   const clamped = Math.min(Math.max(progress, 0), 1);

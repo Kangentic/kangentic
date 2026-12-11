@@ -22,6 +22,7 @@ import {
   type ViewerTheme,
   type ViewerThemeColors,
   type ViewerVersionRef,
+  type ViewerTool,
   type ViewerViewKey,
   type ViewerViewState,
 } from '../../../../shared/artifacts/artifact-viewer-protocol';
@@ -56,6 +57,8 @@ interface ArtifactViewerFrameProps {
   marks?: ViewerMark[];
   /** Whether a press on a board marks it. Off when no agent could take the note. */
   marking?: boolean;
+  /** While marking: Draw, Select, or neither (a drag moves the canvas). */
+  tool?: ViewerTool;
   /** The Timeline is open: a drag moves the canvas, nothing marks it, and the canvas keeps its zoom and place from version to version. */
   viewOnly?: boolean;
   /** A saved picture of the version the Timeline is sliding past, over the one that is loaded. */
@@ -112,7 +115,7 @@ const PNG_DATA_URL_PREFIX = 'data:image/png;base64,';
  */
 export function ArtifactViewerFrame({
   projectId, taskId, artifactId, version, revision, pdf, theme, themeName, besideOriginal = false, insets, initialView, onView, liveLinkUrl, originalSavedAt, onLiveLinkClosed,
-  marks, marking = true, viewOnly = false, picture = null, onViewClick, onViewKey, onStroke, onPick, onMark, onMoving, onPlaces, onBack, onSend, handleRef,
+  marks, marking = true, tool = 'draw', viewOnly = false, picture = null, onViewClick, onViewKey, onStroke, onPick, onMark, onMoving, onPlaces, onBack, onSend, handleRef,
 }: ArtifactViewerFrameProps) {
   const { t } = useLingui();
   const webviewRef = useRef<WebviewElement | null>(null);
@@ -332,6 +335,14 @@ export function ArtifactViewerFrame({
       // report-ok: the webview detached; the next load sends it again.
     });
   }, [readyGeneration, marking]);
+
+  useEffect(() => {
+    const webview = webviewRef.current;
+    if (!webview || readyGeneration === 0) return;
+    webview.executeJavaScript(`window.${VIEWER_GLOBAL}.setTool(${JSON.stringify(tool)})`).catch(() => {
+      // report-ok: the webview detached; the next load sends it again.
+    });
+  }, [readyGeneration, tool]);
 
   useEffect(() => {
     const webview = webviewRef.current;
