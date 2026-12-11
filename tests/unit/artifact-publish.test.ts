@@ -189,11 +189,24 @@ describe('the link', () => {
     expect(test.ended).toHaveLength(1);
   });
 
-  it('ignores a tracker\'s link, which no publish tool makes', async () => {
+  it('ignores a tracker\'s link, which no publish tool makes, and leaves it to the task', async () => {
     const test = rig();
     await test.publisher.publish(test.request());
-    test.publisher.onLinks('design-1', ['https://github.com/example/project/issues/12']);
+    const issue = 'https://github.com/example/project/issues/12';
+    expect(test.publisher.isPublishLink('design-1', issue)).toBe(false);
+    test.publisher.onLinks('design-1', [issue]);
     expect(test.publisher.publishing('project-1', 'task-1')).toHaveLength(1);
+  });
+
+  it.each([
+    'https://claude.ai/artifact/AbCdEf123456',
+    'https://claude.ai/code/artifact/0000aaaa-1111-2222-3333-444455556666',
+  ])('takes the shape the publish tool answers with: %s', async (link) => {
+    const test = rig();
+    await test.publisher.publish(test.request());
+    test.publisher.onLinks('design-1', [link]);
+    await settled();
+    expect(test.ended).toEqual([expect.objectContaining({ outcome: 'published', url: link })]);
   });
 
   it('keeps the page a republish updated, when the agent reports it with others', async () => {
@@ -226,7 +239,7 @@ describe('a Publish with no link', () => {
     expect(test.ended).toEqual([expect.objectContaining({ outcome: 'failed', failure: 'no-link' })]);
   });
 
-  it('is published by a link read from the agent\'s message within the grace', async () => {
+  it('is published by a link that lands within the grace after the turn end', async () => {
     const test = rig();
     await test.publisher.publish(test.request());
     test.publisher.onTurnEnded('design-1', test.clock.now);

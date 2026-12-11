@@ -136,7 +136,10 @@ Going idle and finishing a turn are different facts, and On agent turn end autom
 second. The engine reports one through `ActivityEngineCallbacks.onTurnEnded(sessionId,
 turnStartedAt, workSerial)`, which `SessionTelemetry` relays and `SessionManager` emits as `'turn-ended'`
 (`TurnEndedPayload`, with the task, project, agent session, isolated column, and the
-`transcriptAnchor` the turn's reply is read from). `'activity'` is
+`transcriptAnchor` the turn's reply is read from). A transient session (a Command Terminal, a
+workflow's or a Design agent's) is no task's agent, so its turn end is `'transient-turn-ended'`
+(`TransientTurnEndedPayload`: the session and when the turn began) instead, which a Publish from
+the Artifacts view waits on. `'activity'` is
 not overloaded for it: that event fires on every state change, and a Stop commits as
 `timer:stability`, the same trigger three watchdogs use.
 

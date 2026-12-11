@@ -173,8 +173,8 @@ never added to the task's links. A republish passes the `published` link as the 
 the link stays the same. It never passes the link an Original was copied from: Publish always makes
 a page of its own. Writes that save a version or delete one keep `published`, and setting it leaves
 `updatedAt` alone. One Publish runs per Design agent at a time. It fails when the turn that read the
-request ends with no link (after a 20 second grace for a link read from the agent's reply), when the
-agent's session ends, or after 10 minutes.
+request ends with no link from the publish tool (after a 5 second grace), when the agent's session
+ends, or after 10 minutes.
 
 A task's artifacts are removed when the task is deleted (from the board, in bulk, by an agent's
 `kangentic_delete_task`) and when it is sent back to the Backlog. A move to Done removes them only

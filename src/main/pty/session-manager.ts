@@ -339,6 +339,17 @@ export interface SessionManagerOptions {
 }
 
 /**
+ * The `'transient-turn-ended'` event's payload: a transient session (a Command Terminal, a
+ * workflow's or a Design agent's) ended a turn. Kept off `'turn-ended'`, whose listeners act
+ * on a task's own agent.
+ */
+export interface TransientTurnEndedPayload {
+  sessionId: string;
+  /** When the turn began (epoch ms), or null when the engine never saw it begin. */
+  turnStartedAt: number | null;
+}
+
+/**
  * The `'turn-ended'` event's payload: a turn the agent itself ended has
  * settled (`ActivityEngineCallbacks.onTurnEnded`). Carries the session that
  * ended the turn, which for an isolated column (Code Review) is that column's
@@ -993,7 +1004,17 @@ export class SessionManager extends EventEmitter {
       // commit, so the emit is guarded.
       onTurnEnded: (sessionId, turnStartedAt, workSerial, heldReported) => {
         const session = this.registry.get(sessionId);
-        if (!session || session.transient) return;
+        if (!session) return;
+        if (session.transient) {
+          // Its own event: the board's turn-end listeners act on a task's agent, and a transient
+          // session is none. A Design agent's Publish waits on its turn end (#1370).
+          try {
+            this.emit('transient-turn-ended', { sessionId, turnStartedAt } satisfies TransientTurnEndedPayload);
+          } catch (error) {
+            sessionManagerReporter.report(error, { tags: { stage: 'transient_turn_ended_listener' } });
+          }
+          return;
+        }
         const payload: TurnEndedPayload = {
           sessionId,
           taskId: session.taskId,
