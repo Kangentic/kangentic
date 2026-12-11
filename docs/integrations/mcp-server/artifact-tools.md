@@ -1,13 +1,16 @@
 ---
 type: Reference
 title: Artifact tools
-description: "MCP tools for local artifacts: kangentic_artifact_save writes an HTML page, any single file, or a canvas.json canvas as a version (one per agent turn) under the project's .kangentic/artifacts folder (on the host for an SSH project), and kangentic_artifact_list and kangentic_artifact_read name its versions and the folder they are in."
+description: "MCP tools for local artifacts: kangentic_artifact_save writes an HTML page, any single file, or a canvas.json canvas as a version (one per agent turn) under the project's .kangentic/artifacts folder (on the host for an SSH project), kangentic_artifact_original saves the app's page from the agent's Browser pane as the Original a design starts from, and kangentic_artifact_list and kangentic_artifact_read name its versions and the folder they are in."
 tags: [mcp, artifacts, canvas]
 sources:
   - resource: src/main/agent/mcp-http/artifact-tools.ts
   - resource: src/main/agent/commands/artifact-commands.ts
   - resource: src/main/artifacts/local/local-artifact-store.ts
   - resource: src/main/artifacts/local/artifact-source-files.ts
+  - resource: src/main/artifacts/local/pane-original.ts
+  - resource: src/main/artifacts/local/artifact-originals.ts
+  - resource: src/main/artifacts/drawing-folder.ts
   - resource: src/main/artifacts/local/file-originals.ts
   - resource: src/main/artifacts/local/office-originals.ts
   - resource: src/main/artifacts/local/convert-file-reporting.ts
@@ -24,13 +27,13 @@ sources:
 ---
 # Artifact tools
 
-Every agent gets these three tools, so a page or a design canvas any of them draws lands in the
+Every agent gets these four tools, so a page or a design canvas any of them draws lands in the
 task's Artifacts view without a publish. They write to the project and put nothing on the web. A
 claude.ai artifact publish counts toward an account's daily cap of 200, and a design canvas
 republishes every round, which is why the Design column saves here instead.
 
 Files live under `<project>/.kangentic/artifacts/<taskId>/<artifactId>/`: `artifact.json`, an
-`original/` folder when the owner started the artifact from a link or a file, and one `v<N>/`
+`original/` folder when the artifact started from the app's own page (`kangentic_artifact_original`) or from a link or a file the owner added, and one `v<N>/`
 folder per build. One agent turn is one build: its first save of an artifact makes the version, and
 each later save in that turn replaces it whole (`artifact-builds.ts` names the turn by the calling
 session and the time its turn began). Notes or Edit sent from the Artifacts view also fix the
@@ -168,6 +171,30 @@ artifacts. A folder under `.kangentic/artifacts/` whose task row is gone is an o
 startup sweep moves it to `.kangentic/set-aside/artifacts/`, where it is deleted after 14 days.
 `kangentic_move_task_to_project` refuses a task that has local artifacts, because they stay in this
 project's folder under this task's id.
+
+## kangentic_artifact_original
+
+Save the app as it is now as a new artifact's Original, the page a design starts from.
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `path` | string | No | Absolute path where the agent runs, of a screenshot of the app (`.png`, `.jpg`, `.webp` or `.gif`). Omit to save the page in the agent's Browser pane |
+| `name` | string | No | A few words a person reads on the card. Omit to use the page's title, or the screenshot's file name |
+| `taskId` | string | No | Task id or `#number`. Defaults to the caller's own task |
+
+With no `path` it reads the page open in the caller's own Browser pane
+(`src/main/artifacts/local/pane-original.ts`), through `withGuest` at the observe tier, so the page is
+not loaded again and the user keeps the pane. The saved page is a still: scripts and frames are
+dropped, styles are inlined and images become data URLs, the same script a pasted link's Original
+runs. Its board is as wide as the page was. With the Agent Browser off, with no page open, or past
+25 MB, the tool refuses. An app with no web page passes `path` instead. A picture the owner pasted is
+a reference for what they want, never the Original.
+
+The answer names the Original's folder and a drawing folder, `.kangentic/drawings/<task id>` in the
+task's worktree, or in the project folder for a task with none. The agent copies the Original there,
+changes the copy and saves it with this `artifactId`. A worktree takes its drawings with it, and the
+ones in the project folder go with the task's artifacts. The Original is marked `captured`, so the
+Artifacts view never loads its address again over it.
 
 ## kangentic_artifact_list
 

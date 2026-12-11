@@ -145,6 +145,7 @@ export const MOBILE_EXCLUDED_BOARD_TOOLS: ReadonlySet<string> = new Set([
   // Local artifacts (#1370). A save names a file where the agent runs, and a
   // list or read answers with folders there, none of which a phone can open.
   'artifact_save',
+  'artifact_original',
   'artifact_list',
   'artifact_read',
 ]);

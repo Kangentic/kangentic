@@ -49,7 +49,7 @@ export interface ArtifactReadHandle {
 
 export interface ArtifactFs {
   location: ValueLocation;
-  /** `<project>/.kangentic/artifacts` on the machine the files live on. */
+  /** `<project>/.kangentic/<folder>` on the machine the files live on: `artifacts`, or `drawings` for a cleanup. */
   root: string;
   join(...parts: string[]): string;
   /** A file's bytes, or null when it is not there. Refuses a file past `maxBytes`. */
@@ -133,9 +133,9 @@ function isMissing(error: unknown): boolean {
   return code === 'ENOENT' || code === 'ENOTDIR';
 }
 
-/** The store's files on this computer. */
-export function localArtifactFs(projectPath: string): ArtifactFs {
-  const root = path.join(projectPath, '.kangentic', ARTIFACTS_FOLDER);
+/** The store's files on this computer. `folder` is the `.kangentic` folder they are in. */
+export function localArtifactFs(projectPath: string, folder: string = ARTIFACTS_FOLDER): ArtifactFs {
+  const root = path.join(projectPath, '.kangentic', folder);
 
   const guard = (target: string): void => {
     if (!isInsideRoot(root, target)) throw new Error(`Refused a path outside the artifacts folder: ${path.basename(target)}`);

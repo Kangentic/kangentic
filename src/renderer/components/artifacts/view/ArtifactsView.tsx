@@ -362,9 +362,10 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
     else if (previousBuilding && (latest ?? 0) <= (previousBuilding.latestAtSend ?? 0)) setNoVersion(true);
   }
 
-  // Leaving a link's live site copies the Original again, until v1 freezes it (#1370 [41]).
+  // Leaving a link's live site copies the Original again, until v1 freezes it (#1370 [41]). One
+  // an agent captured is frozen from the start.
   const artifactId = artifact.id;
-  const originalFrozen = artifact.versions.length > 0;
+  const originalFrozen = artifact.versions.length > 0 || artifact.original?.captured === true;
   const onLiveLinkClosed = useCallback(() => {
     if (originalFrozen) return;
     void useLocalArtifactsStore.getState().retakeOriginal(projectId, task.id, artifactId);

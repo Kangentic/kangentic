@@ -2,9 +2,21 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod/v4';
 import { callHandler, withProject, PROJECT_SELECTOR_DESCRIPTION } from './handler-helpers';
 import { READ_ONLY_ANNOTATIONS, MUTATING_ANNOTATIONS } from './annotations';
+import type { AutomationConfigReader } from './browser-tools';
 import type { RequestResolver } from './project-resolver';
+import { originalFromPane } from '../../artifacts/local/pane-original';
+import type { OriginalInput } from '../../artifacts/local/artifact-originals';
 
 const TASK_ID_DESCRIPTION = 'Task id or #number. Omit to use the task this session belongs to.';
+
+/** What the Original tool needs to read the caller's own Browser pane. */
+export interface ArtifactPaneDependencies {
+  /** The project this connection is bound to, whose panes alone the caller reads. */
+  projectId: string;
+  /** The caller's task id, or its Command Terminal's owner key (`callerBrowserOwner`). */
+  browserOwner: string | undefined;
+  getAutomationConfig: AutomationConfigReader;
+}
 
 /**
  * Register the local artifact tools (#1370). Every agent gets them, so a page
@@ -15,9 +27,10 @@ export function registerArtifactTools(
   server: McpServer,
   resolver: RequestResolver,
   // The task whose agent is calling, resolved from the request's caller segment; null for a caller with no task.
-  callerTaskId: string | null = null,
+  callerTaskId: string | null,
   // The calling session, from the request's caller segment: a save in the turn that already saved an artifact replaces that turn's version.
-  callerSessionId: string | null = null,
+  callerSessionId: string | null,
+  pane: ArtifactPaneDependencies,
 ): void {
   // --- kangentic_artifact_save ---
   server.registerTool(
@@ -42,6 +55,37 @@ export function registerArtifactTools(
       artifactId,
       taskId,
     }, { ...ctx, callerTaskId, callerSessionId }, 'Failed to save the artifact')),
+  );
+
+  // --- kangentic_artifact_original ---
+  server.registerTool(
+    'kangentic_artifact_original',
+    {
+      description: 'Save the app as it is now as a new artifact\'s Original, the page a design starts from. With no path it saves the page open in your Browser pane, so open the app\'s page there first. For an app with no web page, pass path to a screenshot you took of it. '
+        + 'A picture the owner pasted or attached is a reference for what they want. It is never the Original. '
+        + 'Then copy the Original into the folder this answers with, change the copy, and save it with kangentic_artifact_save and this artifactId.',
+      inputSchema: z.object({
+        path: z.string().max(4000).optional().describe('Absolute path where you run, of a screenshot of the app (.png, .jpg, .webp or .gif). Omit to save the page in your Browser pane.'),
+        name: z.string().max(200).optional().describe('A few words a person reads on the card, like "Pricing page". Omit to use the page\'s title.'),
+        taskId: z.string().max(80).optional().describe(TASK_ID_DESCRIPTION),
+        project: z.string().optional().describe(PROJECT_SELECTOR_DESCRIPTION),
+      }),
+      annotations: MUTATING_ANNOTATIONS,
+    },
+    async ({ path, name, taskId, project }) => withProject(resolver, project, async (ctx) => {
+      let capturedOriginal: OriginalInput | undefined;
+      if (path === undefined || path.trim() === '') {
+        const captured = await originalFromPane({
+          projectId: pane.projectId,
+          callerSessionId: callerSessionId ?? undefined,
+          browserOwner: pane.browserOwner,
+          config: pane.getAutomationConfig(),
+        });
+        if (!captured.ok) return { content: [{ type: 'text' as const, text: captured.error.detail }], isError: true };
+        capturedOriginal = captured.data;
+      }
+      return callHandler('artifact_original', { path, name, taskId }, { ...ctx, callerTaskId, callerSessionId, capturedOriginal }, 'Failed to save the Original');
+    }),
   );
 
   // --- kangentic_artifact_list ---

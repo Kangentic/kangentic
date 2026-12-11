@@ -468,7 +468,8 @@ export function buildConfiguredMcpServer(
   registerUsageTools(mcpServer, resolver);
   registerDiagnosticsTools(mcpServer, resolver);
   // Full server only: a workflow agent has no task to save for, and the answer run is search alone.
-  registerArtifactTools(mcpServer, resolver, callerTaskId ?? null, browser.callerSessionId ?? null);
+  // The pane it saves an Original from is the caller's own, by the same owner key the browser tools take.
+  registerArtifactTools(mcpServer, resolver, callerTaskId ?? null, browser.callerSessionId ?? null, { projectId: browser.projectId, browserOwner, getAutomationConfig: getBrowserAutomationConfig });
   if (browserAutomationEnabled) {
     registerBrowserTools(mcpServer, getBrowserAutomationConfig, browser, browserOwner);
   }

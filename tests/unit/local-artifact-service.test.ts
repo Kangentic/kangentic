@@ -135,6 +135,15 @@ describe('removeTaskArtifacts', () => {
     expect(hoisted.report).not.toHaveBeenCalled();
   });
 
+  it('removes the task\'s drawings in the project folder, and leaves another task\'s', async () => {
+    const drawings = path.join(projectDirectory, '.kangentic', 'drawings');
+    fs.mkdirSync(path.join(drawings, TASK_ID, 'boards'), { recursive: true });
+    fs.mkdirSync(path.join(drawings, 'other-task'), { recursive: true });
+    await removeTaskArtifacts(projectDirectory, TASK_ID);
+    expect(fs.readdirSync(drawings)).toEqual(['other-task']);
+    expect(hoisted.report).not.toHaveBeenCalled();
+  });
+
   it('resolves and reports when the removal fails', async () => {
     // A task id the store refuses makes the removal throw.
     await expect(removeTaskArtifacts(projectDirectory, '../escape')).resolves.toBeUndefined();

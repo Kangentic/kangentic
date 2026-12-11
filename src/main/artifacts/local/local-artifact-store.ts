@@ -191,6 +191,7 @@ function parseRecord(text: string, taskId: string, artifactId: string): LocalArt
       ...(typeof value.original.url === 'string' ? { url: value.original.url } : {}),
       ...(typeof value.original.file === 'string' ? { file: value.original.file } : {}),
       ...(typeof value.original.readable === 'string' && isSafeRelativeFile(value.original.readable) ? { readable: value.original.readable } : {}),
+      ...(value.original.captured === true ? { captured: true as const } : {}),
       bytes: typeof value.original.bytes === 'number' ? value.original.bytes : 0,
       savedAt: typeof value.original.savedAt === 'string' ? value.original.savedAt : now(),
     }
@@ -289,6 +290,8 @@ export interface SaveOriginalInput {
   files: readonly ArtifactFileInput[];
   /** Which of `files` is the copy an agent reads, for a file it cannot read. */
   readable?: string;
+  /** An agent captured these files, so a link's copy is never taken again over them. */
+  captured?: true;
 }
 
 export class LocalArtifactStore {
@@ -595,6 +598,7 @@ export class LocalArtifactStore {
           ...(input.url ? { url: input.url } : {}),
           ...(input.files[0] ? { file: input.files[0].path } : {}),
           ...(input.readable && input.files.some((file) => file.path === input.readable) ? { readable: input.readable } : {}),
+          ...(input.captured ? { captured: true as const } : {}),
           bytes,
           savedAt,
         },
@@ -616,7 +620,9 @@ export class LocalArtifactStore {
    * showed before (#1370 [41]). Only while the artifact has no version: once v1
    * exists, it was built from the Original as it stood, so that copy stays, and
    * deleting every version lets it refresh again. Checked inside the artifact's
-   * turn, so an agent's save that lands first wins. `retaken` says which.
+   * turn, so an agent's save that lands first wins. `retaken` says which. Never
+   * over an Original an agent captured: the page it saw may need a sign-in or a
+   * click this load would not have.
    * The artifact's `updatedAt` stays: a copy taken again is no new work, and the
    * overview orders and labels cards by it.
    */
@@ -626,7 +632,7 @@ export class LocalArtifactStore {
     return inTurn(taskId, artifactId, async () => {
       const current = await this.get(taskId, artifactId);
       if (!current) throw new LocalArtifactRefusal('That artifact is already gone.');
-      if (!current.original?.url || current.versions.length > 0 || files.length === 0) return { artifact: current, retaken: false };
+      if (!current.original?.url || current.original.captured || current.versions.length > 0 || files.length === 0) return { artifact: current, retaken: false };
       const bytes = await this.writeFolder(this.artifactFolder(taskId, artifactId), ORIGINAL_FOLDER, files);
       const artifact: LocalArtifact = {
         ...current,

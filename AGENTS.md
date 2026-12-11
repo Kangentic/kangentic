@@ -180,6 +180,7 @@ All runtime data lives under `<project>/.kangentic/`, which ignores itself throu
 - `uploads/<time>-<uploadId>/` - a file a paired phone uploaded, kept a day unused or a week after it is pasted
 - `project-owner.json` - the marker that says which per-project database owns this folder
 - `artifacts/<taskId>/<artifactId>/` - pages and canvases agents saved: `artifact.json`, `original/`, `v<N>/`
+- `drawings/<taskId>/` - where an agent draws an artifact before it saves one (also in a worktree's own `.kangentic/`)
 - `set-aside/<worktrees|tasks|artifacts>/<name>-<timestamp>-<random>/` - orphans the sweep moved aside, kept 14 days
 
 ### Database

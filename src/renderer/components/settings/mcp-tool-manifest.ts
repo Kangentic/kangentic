@@ -78,6 +78,7 @@ export const MCP_TOOL_MANIFEST: McpToolManifestEntry[] = [
   { name: 'kangentic_remove_task_attachment', label: 'Remove Attachment', blurb: 'detach a file from a board task or backlog item by attachment ID', category: 'tasks' },
   // Local artifacts (artifact-tools.ts)
   { name: 'kangentic_artifact_save', label: 'Save Artifact', blurb: 'save an HTML page or a design canvas to the task as a new version, kept in the project and off the web', category: 'tasks' },
+  { name: 'kangentic_artifact_original', label: 'Save Original', blurb: 'save the page in the agent\'s Browser pane, or a screenshot, as the Original a design starts from', category: 'tasks' },
   { name: 'kangentic_artifact_list', label: 'List Artifacts', blurb: 'a task\'s local artifacts with their versions and sizes', category: 'tasks' },
   { name: 'kangentic_artifact_read', label: 'Read Artifact', blurb: 'where one version\'s files are, and the boards a canvas lists', category: 'tasks' },
 

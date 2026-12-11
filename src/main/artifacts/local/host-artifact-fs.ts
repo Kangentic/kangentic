@@ -6,7 +6,8 @@
  * artifacts folder. The folder work the store also needs (list,
  * size, rename, remove) is one fixed `sh` script run over `runCommand`, every
  * value an argument. The script refuses any path that is not strictly inside
- * the project's `.kangentic/artifacts` folder, whose real path must itself lie
+ * the project's `.kangentic/artifacts` folder (or `.kangentic/drawings`, which a
+ * task's delete clears), whose real path must itself lie
  * beneath the home, and refuses a `.` or `..` segment before it touches
  * anything. A host that cannot answer is an error, never an empty folder.
  */
@@ -15,6 +16,7 @@ import path from 'node:path';
 import { ARTIFACTS_FOLDER } from '../../../shared/artifacts/local-artifacts';
 import type { HostCommandRequest } from '../../remote/protocol/messages';
 import { HostTransferError, copyHostFile, readHostBytes, readHostRange, writeHostBytes, writeHostFileFrom, type HostCommandAccess } from '../../remote/host-transfer';
+import { DRAWINGS_FOLDER } from '../drawing-folder';
 import { isInsideRoot, type ArtifactFs, type ArtifactDirEntry } from './artifact-fs';
 
 const HOST_SCRIPT_TIMEOUT_MS = 60_000;
@@ -38,7 +40,7 @@ if [ -n "$second" ]; then check "$second" || { echo KG:refused; exit 0; }; fi
 if [ -d "$root/" ]; then
   realroot=$(cd "$root/" && pwd -P) || { echo KG:error:no-root; exit 3; }
   case "$realroot/" in "$home"/*) ;; *) echo KG:refused; exit 0 ;; esac
-  case "$realroot" in */.kangentic/artifacts) ;; *) echo KG:refused; exit 0 ;; esac
+  case "$realroot" in */.kangentic/${ARTIFACTS_FOLDER}|*/.kangentic/${DRAWINGS_FOLDER}) ;; *) echo KG:refused; exit 0 ;; esac
 fi
 parent_inside() {
   p=\${1%/*}
@@ -126,10 +128,10 @@ async function runFolderScript(access: HostCommandAccess, args: string[], what: 
   return lines;
 }
 
-/** `hostProjectFolder` is the project's folder as the host names it (`remote.path`). */
-export function hostArtifactFs(access: HostCommandAccess, hostProjectFolder: string): ArtifactFs {
+/** `hostProjectFolder` is the project's folder as the host names it (`remote.path`), `folder` the `.kangentic` folder the files are in. */
+export function hostArtifactFs(access: HostCommandAccess, hostProjectFolder: string, folder: string = ARTIFACTS_FOLDER): ArtifactFs {
   const posix = path.posix;
-  const root = posix.join(hostProjectFolder, '.kangentic', ARTIFACTS_FOLDER);
+  const root = posix.join(hostProjectFolder, '.kangentic', folder);
   const guard = (target: string): void => {
     if (!isInsideRoot(root, target, posix)) throw new HostTransferError('Refused a path outside the artifacts folder.');
   };

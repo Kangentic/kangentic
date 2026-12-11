@@ -11,7 +11,8 @@ import { createChokepointReporter } from '../../analytics/handled-report';
 import type { TaskRepository } from '../../db/repositories/task-repository';
 import { agentPathsForProjectPath, type AgentPaths } from '../../remote/host-paths';
 import { hostAccessFor, type HostAccess } from '../../remote/host-transfer';
-import { localArtifactFs } from './artifact-fs';
+import { DRAWINGS_FOLDER } from '../drawing-folder';
+import { localArtifactFs, type ArtifactFs } from './artifact-fs';
 import { hostArtifactFs } from './host-artifact-fs';
 import { LocalArtifactRefusal, LocalArtifactStore } from './local-artifact-store';
 
@@ -38,14 +39,19 @@ export function hostUnavailableRefusal(): LocalArtifactRefusal {
   return new LocalArtifactRefusal('This project\'s host is not available, so its artifacts cannot be reached. Try again once it reconnects.');
 }
 
-/** The store on the machine the project's files live on. A remote project whose host is not reachable is refused. */
-export function artifactStoreFor(place: ArtifactPlace): LocalArtifactStore {
+/** One of the project's `.kangentic` folders, on the machine its files live on. A remote project whose host is not reachable is refused. */
+function artifactFsFor(place: ArtifactPlace, folder?: string): ArtifactFs {
   if (place.agentPaths.hostId) {
     const access = place.hostAccess();
     if (!access) throw hostUnavailableRefusal();
-    return new LocalArtifactStore(hostArtifactFs(access, place.agentPaths.projectFolder));
+    return hostArtifactFs(access, place.agentPaths.projectFolder, folder);
   }
-  return new LocalArtifactStore(localArtifactFs(place.projectPath));
+  return localArtifactFs(place.projectPath, folder);
+}
+
+/** The store on the machine the project's files live on. A remote project whose host is not reachable is refused. */
+export function artifactStoreFor(place: ArtifactPlace): LocalArtifactStore {
+  return new LocalArtifactStore(artifactFsFor(place));
 }
 
 /** Fired after every save and delete, once the task's index is written. The IPC layer forwards it as `ARTIFACTS_CHANGED`. */
@@ -94,11 +100,18 @@ export async function removeTaskArtifacts(projectPath: string | null, taskId: st
   await deleteTaskFolder(projectPath, taskId, 'task_delete');
 }
 
-/** Delete a task's folder. Reports a failure under `stage` and returns the store, or null when the delete failed. */
+/**
+ * Delete a task's folder, and its drawings when it had no worktree to hold them
+ * (`drawingFolderFor`). Reports a failure under `stage` and returns the store, or
+ * null when the delete failed.
+ */
 async function deleteTaskFolder(projectPath: string, taskId: string, stage: string): Promise<LocalArtifactStore | null> {
   try {
-    const store = artifactStoreFor(artifactPlaceFor(projectPath));
+    const place = artifactPlaceFor(projectPath);
+    const store = artifactStoreFor(place);
     await store.deleteTask(taskId);
+    const drawings = artifactFsFor(place, DRAWINGS_FOLDER);
+    await drawings.removeTree(drawings.join(drawings.root, taskId));
     return store;
   } catch (error) {
     localArtifactsReporter.report(error, { tags: { stage } });

@@ -956,6 +956,8 @@ export interface LocalArtifactOriginal {
   file?: string;
   /** A copy an agent can read, beside a file it cannot (a Word, Excel or PowerPoint file): `readable.md`. */
   readable?: string;
+  /** An agent captured it as it stood (`kangentic_artifact_original`), so nothing loads the link over it. */
+  captured?: true;
   /** Bytes in `original/`. */
   bytes: number;
   savedAt: string;

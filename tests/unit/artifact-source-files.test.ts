@@ -113,6 +113,13 @@ describe('readLocalSource', () => {
     expect(files.map((file) => file.path).sort()).toEqual(['boards/a.html', 'index.html']);
   });
 
+  it('reads a drawing folder, which is itself under .kangentic', async () => {
+    const folder = path.join(scratch, '.kangentic', 'drawings', 'task-1');
+    fs.mkdirSync(folder, { recursive: true });
+    fs.writeFileSync(path.join(folder, 'index.html'), '<p>page</p>');
+    expect((await readLocalSource(folder)).map((file) => file.path)).toEqual(['index.html']);
+  });
+
   it('skips a link inside the folder and refuses a link as the path itself', async (context) => {
     const folder = path.join(scratch, 'draft');
     fs.mkdirSync(folder);
@@ -216,6 +223,13 @@ describe.runIf(hasPosixShell)('LIST_SOURCE_SCRIPT through the real shell', () =>
     const lines = run(folder).split('\n').filter((line) => line !== '');
     expect(lines.filter((line) => line.startsWith('KG:file:')).sort()).toEqual(['KG:file:boards/a.html', 'KG:file:index.html']);
     expect(lines).toContain('KG:ok');
+  });
+
+  it('lists a drawing folder, which is itself under .kangentic', () => {
+    const folder = path.join(home, '.kangentic', 'drawings', 'task-1');
+    fs.mkdirSync(folder, { recursive: true });
+    fs.writeFileSync(path.join(folder, 'index.html'), '<p>page</p>');
+    expect(run(folder).split('\n')).toContain('KG:file:index.html');
   });
 
   it.skipIf(runsAsRoot)('reports an error line, not a short list, when a subfolder cannot be read', () => {

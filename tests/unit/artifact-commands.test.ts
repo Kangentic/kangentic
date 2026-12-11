@@ -11,9 +11,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { runProjectMigrations } from '../../src/main/db/migrations/project-schema';
 import { SwimlaneRepository } from '../../src/main/db/repositories/swimlane-repository';
 import { TaskRepository } from '../../src/main/db/repositories/task-repository';
-import { handleArtifactList, handleArtifactRead, handleArtifactSave, localArtifactsMoveRefusal } from '../../src/main/agent/commands/artifact-commands';
+import { handleArtifactList, handleArtifactOriginal, handleArtifactRead, handleArtifactSave, localArtifactsMoveRefusal } from '../../src/main/agent/commands/artifact-commands';
 import { LocalArtifactRefusal, LocalArtifactStore } from '../../src/main/artifacts/local/local-artifact-store';
 import { localArtifactEvents } from '../../src/main/artifacts/local/local-artifact-service';
+import { agentPathsForProject } from '../../src/main/remote/host-paths';
 import type { CommandContext } from '../../src/main/agent/commands/types';
 import type { LocalArtifactsChangedEvent, Task } from '../../src/shared/types';
 
@@ -234,6 +235,85 @@ describe('local artifact MCP handlers', () => {
     // Control: omitting it, or passing null, still reads the latest.
     expect((await handleArtifactRead({ artifactId }, context)).success).toBe(true);
     expect((await handleArtifactRead({ artifactId, version: null }, context)).success).toBe(true);
+  });
+
+  describe('handleArtifactOriginal', () => {
+    const CAPTURED = {
+      name: 'Pricing', kind: 'web' as const, url: 'http://localhost:3000/pricing', captured: true as const,
+      files: [{ path: 'index.html', bytes: Buffer.from('<h1>The real page</h1>') }],
+    };
+
+    it('saves the page its pane showed, names where to draw, and the next save builds v1 on it', async () => {
+      const context: CommandContext = { ...makeContext(db, projectPath, task.id), capturedOriginal: CAPTURED };
+      const answer = await handleArtifactOriginal({}, context);
+      expect(answer.success).toBe(true);
+      const { artifactId, folder, drawingFolder } = answer.data as { artifactId: string; folder: string; drawingFolder: string };
+      expect(fs.readFileSync(path.join(folder, 'index.html'), 'utf8')).toBe('<h1>The real page</h1>');
+      expect(drawingFolder).toBe(path.join(projectPath, '.kangentic', 'drawings', task.id));
+      // The answer is all an agent reads, so both folders and the id are in it.
+      for (const value of [artifactId, folder, drawingFolder]) expect(answer.message).toContain(value);
+      expect(events).toEqual([{ projectId: 'project-1', taskId: task.id, artifactId, version: null }]);
+
+      fs.cpSync(folder, drawingFolder, { recursive: true });
+      fs.writeFileSync(path.join(drawingFolder, 'index.html'), '<h1>Changed</h1>');
+      const saved = await handleArtifactSave({ path: drawingFolder, artifactId }, context);
+      expect(saved.message).toContain('v1');
+      expect(new TaskRepository(db).getById(task.id)?.local_artifacts).toEqual([
+        expect.objectContaining({ id: artifactId, name: 'Pricing', originalKind: 'web', latestVersion: 1 }),
+      ]);
+    });
+
+    it('draws in the task\'s worktree when it has one', async () => {
+      const worktree = path.join(projectPath, '.kangentic', 'worktrees', '7');
+      new TaskRepository(db).update({ id: task.id, worktree_path: worktree });
+      const answer = await handleArtifactOriginal({}, { ...makeContext(db, projectPath, task.id), capturedOriginal: CAPTURED });
+      expect((answer.data as { drawingFolder: string }).drawingFolder).toBe(path.join(worktree, '.kangentic', 'drawings', task.id));
+    });
+
+    it('saves a screenshot under its own name or the one given, and refuses any other file', async () => {
+      const context = makeContext(db, projectPath, task.id);
+      const picture = path.join(root, 'home-screen.png');
+      fs.writeFileSync(picture, Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+      const answer = await handleArtifactOriginal({ path: picture }, context);
+      expect(answer.message).toContain('"home-screen"');
+      expect(fs.existsSync(path.join((answer.data as { folder: string }).folder, 'home-screen.png'))).toBe(true);
+      expect((await handleArtifactOriginal({ path: picture, name: 'Home' }, context)).message).toContain('"Home"');
+
+      const page = path.join(root, 'page.html');
+      fs.writeFileSync(page, '<p>hello</p>');
+      const refused = await handleArtifactOriginal({ path: page }, context);
+      expect(refused.error).toContain('screenshot of the app');
+      expect((await handleArtifactOriginal({}, context)).error).toContain('Browser pane');
+    });
+
+    it('reads a remote project\'s screenshot on the host and answers with the host\'s folders', async () => {
+      const shellFolder = path.join(root, 'shell');
+      const requested: string[] = [];
+      const context: CommandContext = {
+        ...makeContext(db, shellFolder, task.id),
+        agentPaths: () => agentPathsForProject({ path: shellFolder, remote: { hostId: 'host-1', path: '/home/dev/app' } as never }),
+        hostAccess: () => ({
+          runCommand: async (request: { args: string[] }) => {
+            requested.push(...request.args);
+            return { code: 0, stdout: 'KG:missing\n', stderr: '', timedOut: false };
+          },
+        }) as never,
+      };
+      const missing = await handleArtifactOriginal({ path: '/home/dev/shot.png' }, context);
+      expect(missing.error).toContain('Nothing is at /home/dev/shot.png on the host');
+      expect(requested).toContain('/home/dev/shot.png');
+
+      const saveOriginal = vi.spyOn(LocalArtifactStore.prototype, 'saveOriginal').mockImplementation(async (input) => ({ id: 'abcdefghijkl', name: input.name }) as never);
+      try {
+        const answer = await handleArtifactOriginal({}, { ...context, capturedOriginal: CAPTURED });
+        expect(answer.message).toContain(`/home/dev/app/.kangentic/artifacts/${task.id}/abcdefghijkl/original`);
+        expect(answer.message).toContain(`/home/dev/app/.kangentic/drawings/${task.id}`);
+        expect(answer.message).not.toContain(shellFolder);
+        expect((answer.data as { location: string }).location).toBe('host');
+      } finally {
+        saveOriginal.mockRestore();
+      }
+    });
   });
 
   describe('localArtifactsMoveRefusal', () => {
