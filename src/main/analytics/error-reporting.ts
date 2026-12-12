@@ -122,6 +122,16 @@ export function setErrorReportingUser(clientId: string): void {
 export type ErrorReportContexts = Record<string, Record<string, unknown>>;
 
 /**
+ * The level a handled report goes out at. Sentry sets a new issue's priority from
+ * it: `error` is high, which the alert emails, and `warning` is medium, which only
+ * the `/sentry` sweep reads. `error` when the user saw it fail (a toast, a button
+ * that did nothing, a lost change, a failed start). `warning` when the app
+ * recovered or the user saw nothing, said at the call site with
+ * `// report-warning: <reason>` (`.claude/rules/error-reporting.md`).
+ */
+export type HandledReportLevel = 'error' | 'warning';
+
+/**
  * A report of a failure that ran out of file descriptors also says how full
  * main's table was and had been (Sentry DESKTOP-59): the probe's latest and
  * peak readings, a fresh one, the uptime and whether the pty host runs in main,
@@ -178,12 +188,14 @@ export function reportHandledError(
   tags: Record<string, string> = {},
   contexts: ErrorReportContexts = {},
   fingerprint?: string[],
+  level: HandledReportLevel = 'error',
 ): boolean {
   if (!active) return false;
   if (isUserConfigurationError(error)) return false;
   try {
     const allContexts = withEnvironmentContexts(tags, contexts);
     Sentry.withScope((scope) => {
+      scope.setLevel(level);
       for (const [tagKey, tagValue] of Object.entries(tags)) scope.setTag(tagKey, tagValue);
       for (const [contextName, contextValue] of Object.entries(allContexts)) {
         scope.setContext(contextName, contextValue);

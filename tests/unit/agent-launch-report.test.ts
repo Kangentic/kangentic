@@ -1799,6 +1799,8 @@ describe('reportLaunchRecovered', () => {
     const [error, eventTags] = reportHandledError.mock.calls[0];
     expect((error as Error).name).toBe('AgentLaunchRecoveredError');
     expect(eventTags).toMatchObject({ retry: 'recovered', attempt: '2' });
+    // The retry started the agent: the user saw a working start, so it sends as a warning.
+    expect(reportHandledError.mock.calls[0][4]).toBe('warning');
   });
 });
 
@@ -1896,6 +1898,8 @@ describe('the session id capture reports', () => {
     });
     expect(contexts).toEqual({});
     expect(fingerprint).toEqual(['agent-session-id-not-captured', 'codex']);
+    // A later resume cannot find this conversation, so it stays an error.
+    expect(reportHandledError.mock.calls[0][4]).toBe('error');
   });
 
   // Sentry DESKTOP-3A came back from OpenCode 2 on macOS with hook_seen=no, which
@@ -2301,6 +2305,8 @@ describe('the session id capture reports', () => {
     expect(eventTags).not.toHaveProperty('settled_by');
     expect(eventTags).not.toHaveProperty('agent_ran_for_s');
     expect(fingerprint).toEqual(['agent-session-id-captured-late', 'opencode']);
+    // The id arrived and the session runs, so it sends as a warning, which emails no one.
+    expect(reportHandledError.mock.calls[0][4]).toBe('warning');
   });
 
   // Sentry DESKTOP-4J: agy's id came minutes late with `hook_seen=yes`, and that

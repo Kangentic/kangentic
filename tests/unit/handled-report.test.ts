@@ -594,6 +594,47 @@ describe('createChokepointReporter', () => {
     expect(fingerprint).toEqual(['preload-callback', 'method']);
   });
 
+  // A warning makes a medium-priority issue, which emails no one, so the default
+  // must stay `error`: a report that forgets the level still reaches the owner.
+  it('sends at error by default and at warning when asked, through both sends', () => {
+    sendHandledFailure('probe', new TypeError('direct'));
+    sendHandledFailure('probe', new TypeError('direct warning'), {}, {}, undefined, 'warning');
+    createChokepointReporter('ipc').report(new TypeError('chokepoint'));
+    createChokepointReporter('git').report(new TypeError('chokepoint warning'), { level: 'warning' });
+    expect(reportHandledError.mock.calls.map((call) => call[4])).toEqual(['error', 'warning', 'error', 'warning']);
+  });
+
+  // Sentry takes an issue's priority from its first event, and an environment
+  // fingerprint names no source, so a warning sharing one with an error would
+  // hide that error at medium priority.
+  it('gives a warning environment failure its own fingerprint, and leaves an explicit one alone', () => {
+    createChokepointReporter('ipc').report(errnoError('ENOENT'));
+    createChokepointReporter('git_stats').report(errnoError('ENOENT'), { level: 'warning' });
+    createChokepointReporter('accounts').report(errnoError('ENOENT'), { level: 'warning', fingerprint: ['agent-accounts', 'probe'] });
+    sendHandledFailure('probe', errnoError('EBUSY'), {}, {}, undefined, 'warning');
+    expect(reportHandledError.mock.calls.map((call) => call[3])).toEqual([
+      ['handled-env', 'Error', 'ENOENT'],
+      ['handled-env', 'Error', 'ENOENT', 'warning'],
+      ['agent-accounts', 'probe'],
+      ['handled-env', 'Error', 'EBUSY', 'warning'],
+    ]);
+  });
+
+  // Two callers of one throw site share their frames, so stack grouping alone
+  // would put a background warning and a user's error in one issue.
+  it('splits a warning code defect from stack grouping, and leaves an error one to it', () => {
+    sendHandledFailure('probe', new TypeError('shown'));
+    sendHandledFailure('probe', new TypeError('background'), {}, {}, undefined, 'warning');
+    expect(reportHandledError.mock.calls.map((call) => call[3])).toEqual([undefined, ['{{ default }}', 'warning']]);
+  });
+
+  it('keeps the level out of the latch key', () => {
+    const reporter = createChokepointReporter('ipc');
+    const make = (): TypeError => new TypeError('same line');
+    expect(reporter.report(make(), { level: 'warning' })).toBe(true);
+    expect(reporter.report(make())).toBe(false);
+  });
+
   it('does not mark an error the cap turned away, and marks a repeat of a reported key', () => {
     const reporter = createChokepointReporter('ipc', { cap: 1 });
     const make = (): TypeError => new TypeError('same line');

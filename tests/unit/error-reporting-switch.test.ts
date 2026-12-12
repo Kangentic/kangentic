@@ -217,6 +217,18 @@ describe('error reporting runtime behavior (module-state gated)', () => {
       expect(mocks.setContextSpy).not.toHaveBeenCalled();
     });
 
+    // Sentry sets a new issue's priority from the level: error is high and
+    // emails the owner, warning is medium and does not.
+    it('sets the scope level to error by default and to warning when asked', async () => {
+      const errorReporting = await importFreshErrorReporting();
+      errorReporting.initErrorReporting();
+
+      errorReporting.reportHandledError(new Error('shown'), { source: 'pty' });
+      errorReporting.reportHandledError(new Error('recovered'), { source: 'pty' }, {}, undefined, 'warning');
+
+      expect(mocks.setLevelSpy.mock.calls).toEqual([['error'], ['warning']]);
+    });
+
     it('sets each provided context on the scope alongside the tags (content goes in a context, never a tag)', async () => {
       const errorReporting = await importFreshErrorReporting();
       errorReporting.initErrorReporting();

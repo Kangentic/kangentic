@@ -5,6 +5,7 @@ vi.mock('../../src/main/analytics/error-reporting', () => ({
   reportHandledError: (...reportArguments: unknown[]) => reportHandledError(...reportArguments),
 }));
 
+import type { AccountProblem } from '../../src/main/accounts/account-report';
 import { classifyFailureDetail, reportAccountProblem, resetAccountProblemReports, scrubFailureDetail } from '../../src/main/accounts/account-report';
 import { isReported } from '../../src/main/analytics/handled-report';
 
@@ -26,6 +27,37 @@ describe('reportAccountProblem', () => {
     expect(sent.message).not.toContain('dev@example.com');
     expect(sent.message).not.toContain('C:\\Users');
     expect(sent.message).not.toContain('/home/dev');
+  });
+
+  // A warning makes a medium-priority issue, which emails no one, so only a problem
+  // the user never saw fail may send one.
+  it('sends a kept-last-values problem as a warning and a blocked account as an error', () => {
+    reportAccountProblem('usage-read-empty', 'test-agent', { reason: 'run-failed' });
+    reportAccountProblem('folder-link-failed', 'test-agent', { entry: 'projects' });
+    expect(reportHandledError.mock.calls.map((call) => call[4])).toEqual(['warning', 'error']);
+  });
+
+  const PROBLEM_LEVELS: ReadonlyArray<readonly [AccountProblem, 'warning' | 'error']> = [
+    ['folder-link-failed', 'error'],
+    ['folder-entry-user-owned', 'error'],
+    ['folder-entries-kept-aside', 'warning'],
+    ['folder-change-replaced', 'error'],
+    ['spawn-account-unresolved', 'error'],
+    ['sign-in-not-recognized', 'error'],
+    ['session-not-signed-in', 'error'],
+    ['turn-failed-after-move', 'error'],
+    ['conversation-refused', 'error'],
+    ['plan-refused', 'error'],
+    ['usage-read-unreadable', 'warning'],
+    ['usage-read-empty', 'warning'],
+    ['identity-read-failed', 'warning'],
+    ['identity-changed', 'warning'],
+  ];
+
+  it.each(PROBLEM_LEVELS)('sends %s at level %s', (problem, expectedLevel) => {
+    reportAccountProblem(problem, 'test-agent', {});
+    expect(reportHandledError).toHaveBeenCalledTimes(1);
+    expect(reportHandledError.mock.calls[0][4]).toBe(expectedLevel);
   });
 
   it('latches on the problem and agent, whatever the facts, and sends again after a reset', () => {

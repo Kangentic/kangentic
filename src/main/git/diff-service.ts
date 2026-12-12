@@ -746,7 +746,11 @@ function imageSideFromBytes(bytes: Buffer, fingerprint: string): GitImageSide {
  * nothing says the count failed.
  */
 function reportUncountedFile(error: unknown): void {
-  gitWorktreeReporter.report(error, { tags: { stage: 'untracked_count' } });
+  gitWorktreeReporter.report(error, {
+    tags: { stage: 'untracked_count' },
+    // report-warning: the file still lists in Changes; only its line count is missing.
+    level: 'warning',
+  });
 }
 
 /** Branch churn against its base, as `getChurnSummary` counts it. */

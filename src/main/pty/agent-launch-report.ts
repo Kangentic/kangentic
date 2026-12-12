@@ -26,7 +26,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import which from 'which';
 import { trackEvent } from '../analytics/analytics';
-import { reportHandledError } from '../analytics/error-reporting';
+import { reportHandledError, type HandledReportLevel } from '../analytics/error-reporting';
 import { isReported, markReported, pathFreeCopy } from '../analytics/handled-report';
 import { isShuttingDown } from '../shutdown-state';
 import { isAbortError } from '../shared/abort-utils';
@@ -430,6 +430,8 @@ export interface LaunchFailure {
    * late answer, `settledPtyHostTimeoutTags`).
    */
   outcomeTags?: Promise<Record<string, string>> | null;
+  /** `warning` only for a launch the user saw work (`HandledReportLevel`). Defaults to `error`. */
+  level?: HandledReportLevel;
 }
 
 function builtError(stage: LaunchStage, cause: string): Error {
@@ -562,7 +564,7 @@ export function reportLaunchFailure(failure: LaunchFailure): void {
       ? error
       : fixedMessageCopyOf(error, stage, cause);
   sendAtOutcome(failure.outcomeTags ?? null, (outcomeTags) => {
-    reportHandledError(sent, { ...eventTags, ...outcomeTags }, {}, ['agent-launch', stage, cause]);
+    reportHandledError(sent, { ...eventTags, ...outcomeTags }, {}, ['agent-launch', stage, cause], failure.level ?? 'error');
   });
 }
 
@@ -1082,6 +1084,8 @@ export function reportLaunchRecovered(session: ManagedSession): void {
     sessionLabel: session.id.slice(0, 8),
     error,
     messageIsFixed: true,
+    // report-warning: the retry started the agent, so the user saw a working start.
+    level: 'warning',
   });
 }
 
@@ -1146,21 +1150,31 @@ function countLateIdHostNotScheduled(agent: string, sessionId: string): void {
   });
 }
 
-/** What each kind of session-id outcome sends: the latch it spends, its error name and fingerprint head. */
-const SESSION_ID_OUTCOME_REPORTS = {
+/** What each kind of session-id outcome sends: the latch it spends, its error name, fingerprint head and level. */
+const SESSION_ID_OUTCOME_REPORTS: Record<SessionIdCaptureOutcome['kind'], {
+  latch: Set<string>;
+  errorName: string;
+  message: string;
+  fingerprintHead: string;
+  level: HandledReportLevel;
+}> = {
   late: {
     latch: lateSessionIdAgents,
     errorName: 'AgentSessionIdCapturedLateError',
     message: 'Agent session id captured late',
     fingerprintHead: 'agent-session-id-captured-late',
+    // report-warning: the id arrived and the session runs; only its timing was off.
+    level: 'warning',
   },
   never: {
     latch: neverCapturedSessionIdAgents,
     errorName: 'AgentSessionIdNotCapturedError',
     message: 'Agent session id not captured',
     fingerprintHead: 'agent-session-id-not-captured',
+    // A later resume of this session cannot find its conversation.
+    level: 'error',
   },
-} as const;
+};
 
 /** The longest a session-id report waits on the agent's own store check. */
 const STORE_EVIDENCE_WAIT_MS = 2_000;
@@ -2031,6 +2045,7 @@ export function reportSessionIdCaptureOutcome(
       { source: 'agent_session_id', ...captureTags, host_gap: hostGap },
       {},
       [outcomeReport.fingerprintHead, agent],
+      outcomeReport.level,
     );
   }
 

@@ -64,8 +64,19 @@ new report from carrying what a user wrote. The design and every source: [docs/t
   carry a caught `cause` says how it was classified with `// refusal-wrap-ok: <reason>`. A drop
   of an SSH link is expected too: a request the host never answered rejects with
   `HostRequestUnansweredError`, never a plain `Error`.
-- **Fingerprint environment failures, leave code defects to stack grouping.** An errno or
-  `SQLITE_` failure groups as `['handled-env', name, code]`. A code defect gets no custom
+- **Send `error` when the user saw it fail, `warning` when they did not.** Sentry gives a new issue
+  high priority from `error`, and the alert emails it, so `error` is the default for a toast, a
+  button that did nothing, a lost change or a failed start. A failure the app recovered from or
+  that showed nothing (a retry that later worked, a late id, a background cleanup) goes out as
+  `warning`, medium priority, through `level` on a chokepoint report or the last argument of
+  `reportHandledError` and `sendHandledFailure`. When unsure, keep `error`. Each `warning` says why
+  with `// report-warning: <reason>`, and the coverage test fails one without it. A warning never
+  shares an issue with an error, since an issue's priority is its first event's: the default
+  fingerprint gains a `warning` word on its own (`['handled-env', name, code, 'warning']`, or
+  `['{{ default }}', 'warning']` for a code defect), and an explicit one must name what tells the
+  two apart (a stage, a caller's kind, a problem).
+- **Fingerprint environment failures, leave code defects to stack grouping.** At `error`, an errno
+  or `SQLITE_` failure groups as `['handled-env', name, code]`, and a code defect gets no custom
   fingerprint: Sentry groups it on its in-app frames. Never put an IPC channel or a tool name in
   a fingerprint. Three sources are exceptions, because their frames cannot split an issue. A preload
   push callback's error crosses the context bridge with only the preload's frames, so it groups by
@@ -99,7 +110,10 @@ new report from carrying what a user wrote. The design and every source: [docs/t
   than `tests/unit/helpers/error-reporting-unreported-sites.ts` allows, and when a count there is
   higher than the file now has, so the list only shrinks. It pins each name in the reporter set to
   a real declaration and every `createChokepointReporter` binding to a `*Reporter` name, and drives
-  the detector over known source. Runs in CI via `npm run test:unit`.
+  the detector over known source. Runs in CI via `npm run test:unit`. It also fails a `warning`
+  level with no `// report-warning:` reason: a `level` property that can be `'warning'` (outside
+  `addBreadcrumb`) or a reporter argument that can be. A level held in a variable and passed on is
+  out of its reach.
 - **Type system (renderer tags):** `reportRendererFailure` takes `area` and `op` as `FixedWord`,
   a string literal or a union of them, so a plain `string` (a title, a path, text built at run
   time) fails `npm run typecheck`. Main's tags are `Record<string, string>` and have no such

@@ -19,6 +19,7 @@ import { EventEmitter } from 'node:events';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import type { WorktreeRemovalCaller } from '../../src/main/git/worktree-manager';
 import type { AgentParser, CrashRecord, SessionIdStoreEvidence } from '../../src/shared/types';
 
 type SpawnBehavior = { exitCode: number; stderr?: string };
@@ -199,6 +200,51 @@ describe('worktree removal failure report', () => {
     expect(tags).toMatchObject({ caller: 'cleanup', path_class: 'node_modules', syscall: 'unlink' });
     // The path never leaves: it holds the task's folder name.
     expect(JSON.stringify(tags)).not.toContain('task-moderate');
+  });
+
+  // The Done move's background removals happen after the board moved, so no user
+  // sees them fail: they send as warnings, under a fingerprint of their own so they
+  // never set the priority of a user's own removal's EBUSY issue.
+  it('sends a background Done removal as a warning, and a user\'s own removal as an error', async () => {
+    await removeFailingWorktree('moderate', busyError('unlink', path.join(worktreePathFor('moderate'), 'src', 'a.ts')), { caller: 'done_retry_final', reapLeftRunning: false });
+    await removeFailingWorktree('moderate', busyError('unlink', path.join(worktreePathFor('moderate'), 'src', 'b.ts')), { caller: 'cleanup', reapLeftRunning: false });
+
+    const sends = hoisted.reportHandledError.mock.calls.map((call) => ({ caller: (call[1] as Record<string, string>).caller, fingerprint: call[3], level: call[4] }));
+    expect(sends).toEqual([
+      { caller: 'done_retry_final', fingerprint: ['handled-env', 'WorktreeRemovalFailedError', 'EBUSY', 'warning'], level: 'warning' },
+      { caller: 'cleanup', fingerprint: ['handled-env', 'WorktreeRemovalFailedError', 'EBUSY'], level: 'error' },
+    ]);
+  });
+
+  // Every caller in the union, so a new one has to choose a level here too. The error is a
+  // file-level EBUSY with no holder, which reaches the report on every platform (the win32
+  // no-holder count path only takes a folder refusal).
+  const REMOVAL_CALLER_LEVELS: ReadonlyArray<readonly [WorktreeRemovalCaller, 'warning' | 'error']> = [
+    ['done_fallback', 'warning'],
+    ['done_retry_delayed', 'warning'],
+    ['done_retry_final', 'warning'],
+    ['startup_retry', 'warning'],
+    ['done_retry_stop', 'error'],
+    ['done_retry_recheck', 'error'],
+    ['done_retry_late_reap', 'error'],
+    ['cleanup', 'error'],
+    ['stale_cleanup', 'error'],
+    ['mcp_delete', 'error'],
+    ['project_delete', 'error'],
+    ['spare', 'error'],
+    ['create_clear', 'error'],
+    ['other', 'error'],
+  ];
+
+  it.each(REMOVAL_CALLER_LEVELS)('reports a %s removal at level %s', async (caller, expectedLevel) => {
+    await removeFailingWorktree('moderate', busyError('unlink', path.join(worktreePathFor('moderate'), 'src', 'a.ts')), { caller, reapLeftRunning: false });
+
+    expect(hoisted.reportHandledError).toHaveBeenCalledTimes(1);
+    const call = hoisted.reportHandledError.mock.calls[0];
+    expect((call[1] as Record<string, string>).caller).toBe(caller);
+    expect(call[4]).toBe(expectedLevel);
+    const fingerprint = call[3] as string[];
+    expect(fingerprint.includes('warning')).toBe(expectedLevel === 'warning');
   });
 
   it('names the folder itself and its .git apart from the rest', async () => {

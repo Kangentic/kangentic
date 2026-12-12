@@ -94,6 +94,9 @@ const REPORTED_DRIVER_ERROR_NAMES: ReadonlySet<string> = new Set([
   'ObserveTierInputError',
 ]);
 
+/** A capture that got no frame, or was refused as larger than its pane: the agent's call failed, not the user's screen. */
+const CAPTURE_OUTCOME_NAMES: ReadonlySet<string> = new Set(['CaptureExceedsSurface', 'ScreenshotNotComposited']);
+
 export const browserDriverReporter = createChokepointReporter('browser_driver', {
   shouldReport: (error) => error instanceof Error
     && (REPORTED_DRIVER_ERROR_NAMES.has(error.name) || isRuntimeDefect(error)),
@@ -230,6 +233,8 @@ function reportDriverError(
     tags: { capability, kind: 'driver-error', ...failureTags },
     // Sent, and kept out of the latch key, so it spends none of the chokepoint's keys.
     ...(hostGap ? { detailTags: { host_gap: hostGap } } : {}),
+    // report-warning: the agent's tool call got the failed capture; nothing on the user's screen changed.
+    level: error instanceof Error && CAPTURE_OUTCOME_NAMES.has(error.name) ? 'warning' : 'error',
   });
 }
 

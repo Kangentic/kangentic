@@ -408,7 +408,11 @@ const hostMemoryCensusReporter = createChokepointReporter('host_memory_census');
  * its `host_memory_census` code.
  */
 export function reportHostMemoryCensusFailure(error: unknown): void {
-  hostMemoryCensusReporter.report(error, { tags: { stage: 'census_request' } });
+  hostMemoryCensusReporter.report(error, {
+    tags: { stage: 'census_request' },
+    // report-warning: a background diagnostic whose only output is a log line.
+    level: 'warning',
+  });
 }
 
 /** The live requester, for `createHostMemoryCensus`. */
