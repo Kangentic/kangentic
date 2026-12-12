@@ -15,7 +15,7 @@ let database: Database.Database;
 let repository: TaskRepository;
 
 function summary(name: string, latestVersion = 1): LocalArtifactSummary {
-  return { id: 'aaaaaaaaaaaa', name, kind: 'page', latestVersion, originalKind: null, originalUrl: null, createdAt: CREATED_AT, updatedAt: CREATED_AT };
+  return { id: 'aaaaaaaaaaaa', name, kind: 'page', latestVersion, originalKind: null, originalUrl: null, published: null, createdAt: CREATED_AT, updatedAt: CREATED_AT };
 }
 
 function updatedAt(): string {

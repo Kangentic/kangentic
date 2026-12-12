@@ -18,7 +18,7 @@
  */
 import { test, expect, chromium, type Browser, type Page } from '@playwright/test';
 import path from 'node:path';
-import { waitForViteReady, gotoVite } from './helpers';
+import { waitForViteReady, gotoVite, toastCountRightNow } from './helpers';
 
 const MOCK_SCRIPT = path.join(__dirname, 'mock-electron-api.js');
 const VITE_URL = `http://localhost:${process.env.PLAYWRIGHT_VITE_PORT || '5173'}`;
@@ -1297,7 +1297,7 @@ test.describe('Artifacts view', () => {
       await endPublish({ outcome: 'published', url: PAGE });
       await expect(button).toHaveAttribute('data-publish-state', 'published');
       await expect(button).toHaveText('Publishedv3');
-      await expect(toasts).toHaveCount(0);
+      expect(await toastCountRightNow(page)).toBe(0);
       await page.getByTestId('artifact-version-chip').click();
       const rows = page.getByTestId('artifact-version-row');
       await expect(rows.filter({ hasText: 'v3' }).getByTestId('artifact-version-published')).toHaveCount(1);

@@ -478,7 +478,8 @@ describe('shared local artifact helpers', () => {
       { ...summary, id: 'cccccccccccc', name: 7 },
       'not an entry',
     ]));
-    expect(parsed).toEqual([summary]);
+    // An index written before publishing existed reads as never published.
+    expect(parsed).toEqual([{ ...summary, published: null }]);
   });
 
   it('turns an unknown original kind and a non-version latestVersion into null', () => {

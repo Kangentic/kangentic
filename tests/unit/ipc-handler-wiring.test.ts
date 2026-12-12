@@ -131,6 +131,7 @@ vi.mock('../../src/main/agent/adapters/claude/trust-manager', () => ({
 vi.mock('../../src/main/agent/adapters/claude/hook-manager', () => ({
   buildHooks: vi.fn(),
   removeHooks: vi.fn(),
+  CLAUDE_ARTIFACT_PUBLISH_TOOL: 'Artifact',
 }));
 vi.mock('../../src/main/agent/shared', () => ({
   interpolateTemplate: vi.fn((template: string) => template),
