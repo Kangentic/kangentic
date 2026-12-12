@@ -321,6 +321,14 @@ const worktreeRemovalReporter = createChokepointReporter('worktree_removal');
  */
 const NO_HOLDER_COUNTED_CALLERS: ReadonlySet<WorktreeRemovalCaller> = new Set<WorktreeRemovalCaller>(['done_fallback', 'done_retry_delayed', 'startup_retry']);
 
+/**
+ * The callers that remove a folder in the background, after the board already
+ * moved: the Done move's own removal, every scheduled retry and the cold open's
+ * retry. Their failures report as `warning`. A user's own removal (a delete, a
+ * move back that clears the folder) stays `error`.
+ */
+const BACKGROUND_REMOVAL_CALLERS: ReadonlySet<WorktreeRemovalCaller> = new Set<WorktreeRemovalCaller>(['done_fallback', 'done_retry_delayed', 'done_retry_final', 'startup_retry']);
+
 /** Send a failed removal to usage analytics as a count, in place of a Sentry report. */
 function countWorktreeRemovalFailure(
   input: { profile: WorktreeRemovalProfile; caller: WorktreeRemovalCaller },
@@ -455,6 +463,8 @@ function reportWorktreeRemovalFailure(input: {
         ? { stayed_for: stayedForBucket(input.stayedForMs) }
         : {}),
     },
+    // report-warning: the board already moved, and the folder stays on disk for a later retry; no user sees it.
+    level: BACKGROUND_REMOVAL_CALLERS.has(input.caller) ? 'warning' : 'error',
   });
 }
 

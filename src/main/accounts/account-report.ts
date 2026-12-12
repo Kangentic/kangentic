@@ -1,4 +1,4 @@
-import { reportHandledError, type ErrorReportContexts } from '../analytics/error-reporting';
+import { reportHandledError, type ErrorReportContexts, type HandledReportLevel } from '../analytics/error-reporting';
 import { createChokepointReporter, errorCodeOf, errorNameOf, markReported } from '../analytics/handled-report';
 import { trackEvent } from '../analytics/analytics';
 
@@ -54,6 +54,34 @@ export type AccountProblem =
    * sign-in outside Kangentic). Sent with how it was reconciled, never the email.
    */
   | 'identity-changed';
+
+/**
+ * The level each problem reports at (`HandledReportLevel`). Keyed by every problem, so a new one
+ * fails typecheck until it chooses: `error` when the user saw something fail or lost a change,
+ * `warning` when the account kept its last values or was reconciled with nothing shown.
+ * Each value is an object so the `report-warning` scan sees a `level` property.
+ */
+const ACCOUNT_PROBLEM_LEVELS: Record<AccountProblem, { level: HandledReportLevel }> = {
+  'folder-link-failed': { level: 'error' },
+  'folder-entry-user-owned': { level: 'error' },
+  // report-warning: the account's own entries were kept aside, and the account works; nothing failed.
+  'folder-entries-kept-aside': { level: 'warning' },
+  'folder-change-replaced': { level: 'error' },
+  'spawn-account-unresolved': { level: 'error' },
+  'sign-in-not-recognized': { level: 'error' },
+  'session-not-signed-in': { level: 'error' },
+  'turn-failed-after-move': { level: 'error' },
+  'conversation-refused': { level: 'error' },
+  'plan-refused': { level: 'error' },
+  // report-warning: the account kept its last usage values; no failure is shown.
+  'usage-read-unreadable': { level: 'warning' },
+  // report-warning: the account kept its last usage values; no failure is shown.
+  'usage-read-empty': { level: 'warning' },
+  // report-warning: the account kept its last status; no failure is shown.
+  'identity-read-failed': { level: 'warning' },
+  // report-warning: the account was reconciled to the new login with no failure shown.
+  'identity-changed': { level: 'warning' },
+};
 
 export type AccountProblemFacts = Record<string, string | number | boolean | null>;
 
@@ -142,8 +170,10 @@ export function reportAccountProblem(
     // The three fixed tags last, so a caller's tag can never replace one.
     { ...sendableTags(tags), subsystem: 'agent_accounts', account_problem: problem, agent },
     { account: sendableFacts(facts), ...causeContext },
-    // One issue per problem and agent, whatever call path or reason found it.
+    // One issue per problem and agent, whatever call path or reason found it. The problem in it
+    // keeps a warning problem's issue apart from an error problem's.
     ['agent-accounts', problem, agent],
+    ACCOUNT_PROBLEM_LEVELS[problem].level,
   );
 }
 

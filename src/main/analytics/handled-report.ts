@@ -9,6 +9,7 @@
  * Grouping is Sentry's default (source-mapped in-app frames), except for an
  * environment failure (an errno or a SQLite code), which groups on
  * `['handled-env', name, code]` so one cause on many call paths is one issue.
+ * A `warning` adds a `warning` word to either default (`fingerprintOf`).
  *
  * This module imports only `reportHandledError` from `error-reporting.ts`, so a unit
  * test that mocks that one export can load any reporter built on it. The pty host,
@@ -16,7 +17,7 @@
  * main, which reports (`.claude/rules/error-reporting.md`).
  */
 
-import { reportHandledError, type ErrorReportContexts } from './error-reporting';
+import { reportHandledError, type ErrorReportContexts, type HandledReportLevel } from './error-reporting';
 import { isShuttingDown } from '../shutdown-state';
 import { isAbortError } from '../shared/abort-utils';
 import { isUserConfigurationError } from '../../shared/error-reporting/user-configuration-error';
@@ -409,10 +410,21 @@ export function isEnvironmentFailure(error: unknown): boolean {
   return code !== undefined && (/^E[A-Z0-9]{2,}$/.test(code) || code === 'UNKNOWN' || code.startsWith('SQLITE_'));
 }
 
-/** The fingerprint for `error`: environment failures group by name and code, the rest by stack. */
-export function fingerprintOf(error: unknown): string[] | undefined {
-  if (!isEnvironmentFailure(error)) return undefined;
-  return ['handled-env', errorNameOf(error), errorCodeOf(error) ?? 'none'];
+/**
+ * The fingerprint for `error`: environment failures group by name and code, the
+ * rest by stack. A `warning` gains a `warning` word either way, since Sentry sets
+ * an issue's priority from its first event, and a warning that came first in an
+ * issue an error also reports into would hide every later error there at medium
+ * priority. An environment fingerprint names no source, so a churn write's
+ * `ENOENT` (warning) and an IPC handler's (error) would share one; and two
+ * callers of one throw site (a Done move's background worktree removal and a
+ * user's own) share their frames. `{{ default }}` keeps Sentry's stack grouping
+ * and adds the word to it.
+ */
+export function fingerprintOf(error: unknown, level: HandledReportLevel = 'error'): string[] | undefined {
+  if (!isEnvironmentFailure(error)) return level === 'warning' ? ['{{ default }}', 'warning'] : undefined;
+  const fingerprint = ['handled-env', errorNameOf(error), errorCodeOf(error) ?? 'none'];
+  return level === 'warning' ? [...fingerprint, 'warning'] : fingerprint;
 }
 
 /** The first frame of the error's stack, for a latch key only (never sent). */
@@ -434,13 +446,16 @@ export function firstFrameOf(error: unknown): string {
  * whether it did.
  * Does not latch and does not filter: a caller that wants either uses
  * `createChokepointReporter`.
+ * `level` is `error` unless the user saw nothing fail (`HandledReportLevel`). With
+ * no `fingerprint`, the report gets `fingerprintOf(error, level)`.
  */
 export function sendHandledFailure(
   source: string,
   error: unknown,
   tags: Record<string, string> = {},
   contexts: ErrorReportContexts = {},
-  fingerprint: string[] | undefined = fingerprintOf(error),
+  fingerprint?: string[],
+  level: HandledReportLevel = 'error',
 ): boolean {
   const allTags: Record<string, string> = {
     ...processExitTagsOf(error),
@@ -461,7 +476,7 @@ export function sendHandledFailure(
   if (azServerCode) allTags.az_server_code = azServerCode;
   Object.assign(allTags, pasteFactsOf(error));
   markReported(error);
-  const sent = reportHandledError(pathFreeCopy(source, error), allTags, contexts, fingerprint);
+  const sent = reportHandledError(pathFreeCopy(source, error), allTags, contexts, fingerprint ?? fingerprintOf(error, level), level);
   if (sent) markSent(error);
   return sent;
 }
@@ -502,10 +517,18 @@ export interface ChokepointReportOptions {
   /**
    * Only for a source whose frames cannot split an issue (a preload callback,
    * whose error crossed the context bridge and kept only the preload's own
-   * frames). Defaults to the environment fingerprint, or Sentry's stack
-   * grouping for a code defect. Never an IPC channel.
+   * frames). Defaults to `fingerprintOf(error, level)`: the environment
+   * fingerprint, or Sentry's stack grouping for a code defect, each with a
+   * `warning` word for a warning. Never an IPC channel.
    */
   fingerprint?: string[];
+  /**
+   * `warning` only when the user saw nothing fail: the app recovered, or the
+   * failure was in the background. Say why with `// report-warning: <reason>`,
+   * which the coverage scan requires. Defaults to `error`. Per call, since one
+   * chokepoint (the IPC wrap) carries both kinds. Not part of the latch key.
+   */
+  level?: HandledReportLevel;
 }
 
 export interface ChokepointReporter {
@@ -568,7 +591,8 @@ export function createChokepointReporter(source: string, options: ChokepointRepo
           error,
           { ...reportOptions.correlationTags, ...reportOptions.detailTags, ...tags },
           reportOptions.contexts,
-          reportOptions.fingerprint ?? fingerprintOf(error),
+          reportOptions.fingerprint,
+          reportOptions.level,
         );
         if (sent) sentKeys.add(key);
         return true;

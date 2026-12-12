@@ -233,11 +233,19 @@ export function captureGitChurn(
         console.warn(`[GIT_STATS] Churn read failed for task ${task.id.slice(0, 8)}: ${churnFailureLine(error)}`);
         if (churnFolderGone(error, gitDir)) return;
         if (isClosedConnectionError(error)) return;
-        handlerStepReporter.report(error, { tags: { area: 'git_stats', step: 'churn_write' } });
+        handlerStepReporter.report(error, {
+          tags: { area: 'git_stats', step: 'churn_write' },
+          // report-warning: a fire-and-forget capture; only Stats misses the numbers.
+          level: 'warning',
+        });
       });
   } catch (error) {
     // Never break the calling finalization flow. The capture never started, so the
     // task's lines changed never reach Stats.
-    handlerStepReporter.report(error, { tags: { area: 'git_stats', step: 'churn_capture' } });
+    handlerStepReporter.report(error, {
+      tags: { area: 'git_stats', step: 'churn_capture' },
+      // report-warning: a fire-and-forget capture; only Stats misses the numbers.
+      level: 'warning',
+    });
   }
 }

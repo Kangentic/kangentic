@@ -864,6 +864,8 @@ async function pruneDirectory(
           },
         },
         ['orphan-sweep-refused', label],
+        // report-warning: the sweep cleared nothing and showed nothing; the folders stay on disk.
+        'warning',
       );
     }
     return;

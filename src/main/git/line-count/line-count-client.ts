@@ -222,7 +222,11 @@ function reportWorkerCountFailure(relay: RelayedCountFailure): void {
   if (typeof errorCode === 'string') error.code = errorCode;
   if (typeof errno === 'number') error.errno = errno;
   if (typeof syscall === 'string') error.syscall = syscall;
-  gitWorktreeReporter.report(error, { tags: { stage: 'untracked_count_worker' } });
+  gitWorktreeReporter.report(error, {
+    tags: { stage: 'untracked_count_worker' },
+    // report-warning: the file still lists in Changes; only its line count is missing.
+    level: 'warning',
+  });
 }
 
 export const lineCountClient = new LineCountClient();

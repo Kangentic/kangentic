@@ -559,6 +559,28 @@ in one Sentry org, one triage surface.
 
 ## Handled errors and event context
 
+- **A report's level says whether a user saw it fail.** `error`, the default, is for a failure the
+  user saw: a toast, a button that did nothing, a lost change, a start that failed. `warning` is
+  for one the app recovered from or that showed nothing: a launch the retry started, a session id
+  that arrived late, a background cleanup after a Done move, a count Stats missed. `info` is
+  `reportHandledMessage`, which reports no failure at all. Sentry sets a new issue's priority from
+  its first event's level: `error` and `fatal` make it high, `warning` medium, `info` and `debug`
+  low. The default alert emails a new high-priority issue, so an email means a user saw something
+  fail. A `warning` issue stays in the stream for the `/sentry` sweep, and Sentry escalates it to
+  high if it surges. The level is set on the scope (`reportHandledError`'s last argument,
+  `sendHandledFailure`'s, or `level` on a chokepoint report), and each `warning` site says why with
+  `// report-warning: <reason>`, which `error-reporting-coverage.test.ts` requires. A warning's
+  default fingerprint gains a `warning` word, so it never shares an issue with an error: an
+  environment failure goes as `['handled-env', name, code, 'warning']`, and a code defect as
+  `['{{ default }}', 'warning']`, which keeps Sentry's stack grouping and splits it. Without the word
+  a churn write's `ENOENT` and an IPC handler's would share an issue, as would a Done move's
+  background worktree removal and a user's own (one throw site, two callers), and whichever came
+  first would set the priority for both. A caller's explicit fingerprint is left as given, and
+  names its stage, cause or problem.
+- **An issue keeps the priority it was created with.** An issue that existed before the `warning`
+  level shipped stays high. Lowering one by hand turns off its auto-escalation, so old issues are
+  left alone. A warning site on the default fingerprint starts a new medium issue, and its old
+  high issue goes quiet.
 - **One report is not an error: an unrecognised artifact domain** (`reportHandledMessage`, level
   `info`). A task keeps links to its designs and documents
   ([Artifacts](../integrations/artifacts.md)), and Kangentic recognises a fixed list of platforms.
@@ -652,7 +674,7 @@ in one Sentry org, one triage surface.
   Kangentic never adds the folder itself. The base branch picker shows git's own text, which
   names the command to run. An errno,
   libuv's Windows `UNKNOWN` or a `SQLITE_` failure is fingerprinted `['handled-env', name, code]`;
-  a code defect keeps Sentry's stack grouping. The sources:
+  a code defect keeps Sentry's stack grouping. A `warning` adds a `warning` word to either. The sources:
   - `ipc_handler`: every `ipcMain.handle` handler, wrapped once at install
     (`src/main/analytics/ipc-handler-report.ts`, before `installDiagnostics`). The renderer's copy
     of the same rejection (`Error invoking remote method '<channel>': ...`) is dropped by main's
@@ -953,7 +975,8 @@ in one Sentry org, one triage surface.
     removal-failure reap's own walk threw). The Changes panel: `diff_watch`,
     `changes_commits_in_clone`, `changes_branch_log` and `changes_commit_files`, plus
     `untracked_count` and `untracked_count_worker`: an untracked file whose lines could not be
-    counted, in main and in the line-count worker. The file still lists, with no lines. The count
+    counted, in main and in the line-count worker. The file still lists, with no lines, so both are a
+    `warning`. The count
     does not open a path that is not a regular file (a socket, a FIFO or a device, or a symlink to
     one), and gives it no lines, as it does on an SSH host. Sentry DESKTOP-79 and DESKTOP-7A read
     `syscall=open` with no errno, and the best match is macOS refusing to open a unix socket, with a
@@ -1618,7 +1641,8 @@ in one Sentry org, one triage surface.
   - `agent_accounts` is a `subsystem` tag, not a chokepoint source: a named account problem from
     `reportAccountProblem` (`src/main/accounts/account-report.ts`), sent as `Agent account problem:
     <problem> (<agent>)` with the tags `subsystem`, `account_problem` and `agent`, fingerprinted
-    `['agent-accounts', problem, agent]`. The problems, their facts (a context, never a tag) and
+    `['agent-accounts', problem, agent]`. A usage or identity problem and entries kept aside go out as
+    `warning`, the rest as `error`. The problems, their facts (a context, never a tag) and
     what is never sent are in [Agent accounts](../integrations/accounts.md#what-is-reported). It
     reports once per problem, agent and fixed `reason` per run, so a usage read's `cache-stale`
     cannot spend the report a later `run-failed` needs. A `usage-read-empty` whose CLI run failed
@@ -1751,7 +1775,7 @@ in one Sentry org, one triage surface.
   fingerprinted `['updater', name, code]` when the error has a code, else grouped by stack), PTY
   spawn failures (`source: pty_spawn`), an agent history view Kangentic did not recognize
   (`source: history_view`, tags `agent`, `agent_cli_version` (the vetted `cliVersionTag`) and
-  `place` (`local`, `wsl`, `ssh`), fingerprinted `['history-view', agent]`), a failed read of
+  `place` (`local`, `wsl`, `ssh`), fingerprinted `['history-view', agent]`, a `warning`), a failed read of
   the global database (`source: global_db_read`, tag `operation`), a Kangentic utility worker that has crashed past its restart cap
   (`source: utility_process`, with `service`, `exitCode`, `crashCount`, and `cause`, for a
   retrieval ready timeout `spawned` and `ready_timer_late`, and for a retrieval request timeout
@@ -1769,7 +1793,8 @@ in one Sentry org, one triage surface.
   `host_exited`, `host_error`, `wsl_error`), once per stage and code per launch; the message is
   fixed, and only a `reader_load` event carries text, the path-stripped load error in a
   `task_reap` context, since any other failure's text can come from a process scan. The report
-  is fingerprinted `['task-reap', stage, code]`. The three
+  is fingerprinted `['task-reap', stage, code]`. A reap goes out as a `warning`, since it is
+  background cleanup, and a Stop as an `error`, since its row shows `failed`. The three
   host codes are main's request to the pty host failing with no result. `host_timeout`: a running
   host did not answer within the budget, which starts when the request's batch starts running in
   the host, not when main sent it. `host_exited`: the host exited before it answered, or was still
@@ -1801,7 +1826,7 @@ in one Sentry org, one triage surface.
   one that found the process still running after the force kill), an orphan sweep at project open
   that refused to clear most of a folder (`source: orphan_sweep_refused`, `pruneDirectory` in
   `src/main/transition-engine/resource-cleanup.ts`, with `folder` (`worktree`, `session`, `task`),
-  fingerprinted `['orphan-sweep-refused', folder]`, once per folder kind per run, because a refusal
+  fingerprinted `['orphan-sweep-refused', folder]`, a `warning`, once per folder kind per run, because a refusal
   repeats at every open until the folder changes. Its `orphan_sweep` context holds the two counts,
   `orphans` and `directories`, and two buckets that separate a wrong database that passed the
   ownership check from leftovers of the right one, which Sentry DESKTOP-50 could not:
@@ -1978,7 +2003,10 @@ in one Sentry org, one triage surface.
   so each cause opens its own issue whichever call path reported it. `pty_spawn` passes none, because
   its issues are grouped on the lines in `recordSpawnFailure`, which claim the report and keep
   sending from those lines. A retry that worked sends one `AgentLaunchRecoveredError`, tagged
-  `retry: recovered`, so a recovered failure still shows.
+  `retry: recovered`, as a `warning`, so a recovered failure still shows. The `agent_session_id`
+  reports pass their own fingerprint head instead of a stage and cause:
+  `agent-session-id-captured-late` goes as a `warning`, and `agent-session-id-not-captured` as an
+  `error`.
 
   An event carries `stage`, `cause`, `platform`, `agent`, `agent_cli_version`, `place` (`local`,
   `wsl`, `ssh`: where the agent ran, which a host session's report once showed only by what it
@@ -3029,6 +3057,10 @@ this".
   were that shape, and the user chose to keep that process running. After the last step the startup
   retry (`startup_retry`) takes the folder and reports a failure, except the two no-holder shapes
   above, which it counts.
+
+  A failure from the Done move's own removal, its scheduled retries or the startup retry reports as
+  a `warning`, since the board has already moved. Every other caller, a Stop from the list included,
+  reports as an `error`.
 
   What still reports carries three more fixed values to split the rest. `caller` names the path
   that asked: `done_fallback` (a Done move's in-place delete after its move aside failed),

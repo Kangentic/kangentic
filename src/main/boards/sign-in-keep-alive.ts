@@ -39,7 +39,11 @@ export async function runSignInKeepAlivePass(adapters: BoardAdapter[] = boardReg
     try {
       await adapter.keepSignInAlive();
     } catch (error) {
-      keepAliveReporter.report(error, { tags: { provider: adapter.id } });
+      keepAliveReporter.report(error, {
+        tags: { provider: adapter.id },
+        // report-warning: a daily background renewal the user never sees; the sign-in still works until it lapses.
+        level: 'warning',
+      });
     }
   }
 }

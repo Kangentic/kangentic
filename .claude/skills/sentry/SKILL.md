@@ -481,6 +481,24 @@ parallel worktrees and prefers fewer, larger ones, so:
   each get one line in the report with the reason, and no task. They stay unassigned (see the
   assignment rules below), so offer to archive them in Sentry and do it only on the user's OK.
 
+**Read the level as whether a user saw it fail.** A handled report goes out as `error` when the
+user saw it fail and `warning` when the app recovered or showed nothing
+(`docs/telemetry/error-reporting.md`, "Handled errors and event context"). Sentry sets a new
+issue's priority from its first event: `error` is high, and the alert emails it; `warning` is
+medium and emails no one. So an email means a user-visible failure, a regression, an archived
+issue that came back, or an issue that escalated. The sweep still reads every issue, whatever its
+priority: a `warning` issue is a real defect with no symptom, not noise.
+
+- **Archive known noise with a condition, not a memory note.** An issue with no fix in this repo
+  is archived until N more installs see it or until it escalates, offered and done only on the
+  user's OK. The alerts email an archived issue that comes back, so the condition is the tripwire
+  that raises it again, and nothing has to be remembered between sweeps.
+- **Leave an old issue's priority alone.** Priority is set when an issue is created, so issues
+  from before the `warning` level stay high. Changing one by hand turns off its auto-escalation.
+- **A report-only task names the level when it is wrong.** When the report a task touches still
+  sends `error` for an outcome no user sees, moving it to `warning` with its
+  `// report-warning:` reason is part of the fix.
+
 **Give every filed task one public GitHub issue.** One task, one issue, so each fix can be tracked
 from its card to the release notes, which link the issue (`/release` Step 3.5). It holds for a
 sweep's tasks and for the single-issue task below, and for a fix that only improves reports (a
