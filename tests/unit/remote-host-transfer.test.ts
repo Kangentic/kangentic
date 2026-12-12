@@ -411,4 +411,33 @@ describe.runIf(hasPosixShell)('on a real shell', () => {
     expect(fs.readFileSync(path.join(within, 'task', 'written.bin'), 'utf8')).toBe('bytes');
     expect(made).toBeGreaterThan(1);
   });
+
+  it('refuses a folder it is held to that is a link to another folder, and writes nothing through it', async () => {
+    // A cloned repository can carry `.kangentic/artifacts` as a link: the save once wrote through it, and only the list after refused.
+    const elsewhere = path.join(home, 'elsewhere');
+    fs.mkdirSync(elsewhere);
+    fs.mkdirSync(path.join(home, 'proj', '.kangentic'), { recursive: true });
+    const within = path.join(home, 'proj', '.kangentic', 'artifacts');
+    fs.symlinkSync(elsewhere, within);
+    const source = path.join(home, 'source.bin');
+    fs.writeFileSync(source, 'bytes');
+
+    await expect(writeHostBytes(host, path.join(within, 'task', 'index.html'), Buffer.from('x'), undefined, within)).rejects.toThrow(/refused/);
+    await expect(copyHostFile(host, source, path.join(within, 'task', 'copy.bin'), 5, within)).rejects.toThrow(/refused/);
+    fs.writeFileSync(path.join(elsewhere, 'planted.txt'), 'planted');
+    await expect(readHostBytes(host, path.join(within, 'planted.txt'), 1024, within)).rejects.toThrow(/refused/);
+    expect(fs.readdirSync(elsewhere)).toEqual(['planted.txt']);
+  });
+
+  it('still writes through a linked .kangentic whose folder is still named .kangentic/artifacts', async () => {
+    // A person who keeps a project's .kangentic on another disk links it there under the same name.
+    const otherDisk = path.join(home, 'disk', '.kangentic');
+    fs.mkdirSync(path.join(otherDisk, 'artifacts'), { recursive: true });
+    fs.mkdirSync(path.join(home, 'proj'));
+    fs.symlinkSync(otherDisk, path.join(home, 'proj', '.kangentic'));
+    const within = path.join(home, 'proj', '.kangentic', 'artifacts');
+
+    await writeHostBytes(host, path.join(within, 'task', 'index.html'), Buffer.from('x'), undefined, within);
+    expect(fs.readFileSync(path.join(otherDisk, 'artifacts', 'task', 'index.html'), 'utf8')).toBe('x');
+  });
 });
