@@ -103,11 +103,17 @@ ${HOME_CHECK}`.trim();
  * For a caller that holds a path to one folder, not just to the home. With `$within` set and there, `inside_within
  * <folder>` passes only when the folder's real path is that folder's, or beneath it, so a link inside it leads nowhere
  * else. A folder not made yet holds no links, and the home check stands alone.
+ *
+ * `$within` itself may be reached through a link only when its real path still ends in its own last two names
+ * (`.kangentic/artifacts`), the rule the artifact folder script holds a list or a delete to. Without it a save wrote
+ * through an artifacts folder linked elsewhere in the home, and only the list after it refused.
  */
 const WITHIN_CHECK = `
 inside_within() {
   [ -n "$within" ] && [ -d "$within/" ] || return 0
   top=$(cd "$within/" 2>/dev/null && pwd -P) || return 1
+  tail=\${within#"\${within%/*/*}"/}
+  case "$top" in */"$tail") ;; *) return 1 ;; esac
   real=$(cd "$1/" 2>/dev/null && pwd -P) || return 1
   case "$real/" in "$top"/*) return 0 ;; *) return 1 ;; esac
 }`.trim();
