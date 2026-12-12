@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events';
 import { EventType } from '../../shared/types';
 import type { AssistantMessageTrailEntry, Session, SessionEvent, StoredCliTarget } from '../../shared/types';
 import type { TranscriptAnchor, TranscriptPositionSource } from './shared/transcript-anchor';
-import type { NamedArtifactLink } from '../../shared/artifacts/artifact-platforms';
+import { artifactKey, type NamedArtifactLink } from '../../shared/artifacts/artifact-platforms';
 
 /**
  * Keeps the agent message trail every board card shows: the newest few things
@@ -175,8 +175,12 @@ interface TrailState {
   cursor: number | null;
   usesFallback: boolean;
   trail: AssistantMessageTrailEntry[];
-  /** Artifact links already announced for this session, so a whole-tail re-read announces none twice. */
-  announcedArtifactLinks: Set<string>;
+  /**
+   * Artifact links already announced for this session, by key, each with whether it carried a
+   * name. A whole-tail re-read announces none twice, but a link first written bare is announced
+   * again once a later message names it, so the task's row can take that name.
+   */
+  announcedArtifactLinks: Map<string, boolean>;
   lastReadAt: number;
   readInFlight: boolean;
   rereadRequested: boolean;
@@ -308,7 +312,7 @@ export class MessageTrailTracker extends EventEmitter implements TranscriptPosit
       cursor: null,
       usesFallback: false,
       trail: [],
-      announcedArtifactLinks: new Set(),
+      announcedArtifactLinks: new Map(),
       lastReadAt: Number.NEGATIVE_INFINITY,
       readInFlight: false,
       rereadRequested: false,
@@ -409,9 +413,12 @@ export class MessageTrailTracker extends EventEmitter implements TranscriptPosit
    */
   private announceArtifactLinks(sessionId: string, state: TrailState, links: NamedArtifactLink[]): void {
     if (links.length === 0 || this.states.get(sessionId) !== state) return;
-    const fresh = links.filter((link) => !state.announcedArtifactLinks.has(link.url));
+    const fresh = links.filter((link) => {
+      const named = state.announcedArtifactLinks.get(artifactKey(link.url));
+      return named === undefined || (!named && link.name !== undefined);
+    });
     if (fresh.length === 0) return;
-    for (const link of fresh) state.announcedArtifactLinks.add(link.url);
+    for (const link of fresh) state.announcedArtifactLinks.set(artifactKey(link.url), link.name !== undefined);
     this.emit('artifact-links', sessionId, fresh, state.projectId);
   }
 

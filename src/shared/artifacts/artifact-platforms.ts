@@ -440,6 +440,47 @@ export interface NamedArtifactLink {
 /** A Markdown link's text and the address it opens: `[Pricing page](https://...)`. */
 const MARKDOWN_LINK = /\[([^[\]\n]{1,200})\]\(\s*<?(https?:\/\/[^\s<>"'`\p{Cc}]+)/gu;
 
+/** A CommonMark link reference definition: `[label]: https://...`, at most three spaces in. */
+const LINK_DEFINITION = /^ {0,3}\[([^[\]\n]{1,200})\]:[ \t]*<?(https?:\/\/[^\s<>"'`\p{Cc}]+)/gmu;
+
+/**
+ * A reference link: full `[text][label]`, collapsed `[text][]`, or shortcut `[text]`. A bracket
+ * followed by `(` is an inline link and one followed by `:` is a definition, so neither counts.
+ */
+const REFERENCE_LINK = /\[([^[\]\n]{1,200})\](?:\[([^[\]\n]{0,200})\])?(?![(:[])/gu;
+
+/** A link label as CommonMark matches it: case folded, trimmed, inner whitespace collapsed. */
+function normalizeLinkLabel(label: string): string {
+  return label.trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+/** Each written link with its text and where it starts, inline and reference links alike. */
+function markdownLinkMentions(text: string): Array<{ index: number; text: string; url: string }> {
+  const mentions: Array<{ index: number; text: string; url: string }> = [];
+  if (text.includes('](')) {
+    for (const match of text.matchAll(MARKDOWN_LINK)) {
+      mentions.push({ index: match.index, text: match[1], url: trimLinkTail(match[2]) });
+    }
+  }
+  if (text.includes(']:')) {
+    // The first definition of a label is the one that counts.
+    const definitions = new Map<string, string>();
+    for (const match of text.matchAll(LINK_DEFINITION)) {
+      const label = normalizeLinkLabel(match[1]);
+      if (!definitions.has(label)) definitions.set(label, trimLinkTail(match[2]));
+    }
+    if (definitions.size > 0) {
+      for (const match of text.matchAll(REFERENCE_LINK)) {
+        // A collapsed or shortcut link's label is its text.
+        const label = normalizeLinkLabel(match[2] ? match[2] : match[1]);
+        const url = definitions.get(label);
+        if (url !== undefined) mentions.push({ index: match.index, text: match[1], url });
+      }
+    }
+  }
+  return mentions.sort((left, right) => left.index - right.index);
+}
+
 /** Link text that says nothing about the page, compared lowercased with its end punctuation off. */
 const GENERIC_LINK_TEXT = new Set(['here', 'click here', 'link', 'this link', 'the link', 'this', 'that', 'it', 'open', 'open it', 'view', 'view it', 'see', 'url', 'page', 'this page', 'the page']);
 
@@ -476,22 +517,20 @@ function nameFromLinkText(text: string, url: string): string | null {
 
 /**
  * The artifact links in a piece of text, as `findArtifactLinks` finds them, each
- * named by its Markdown link text when it has some that names the page. The
- * first named mention of a link gives its name, marked `link` so a publish's
- * title still replaces it.
+ * named by its Markdown link text when it has some that names the page, inline
+ * (`[Name](url)`) or by reference (`[Name][1]` with `[1]: url`). The first named
+ * mention of a link gives its name, marked `link` so a publish's title still
+ * replaces it.
  */
 export function findNamedArtifactLinks(text: string, options: { documents: boolean }): NamedArtifactLink[] {
   const links = findArtifactLinks(text, options);
   if (links.length === 0) return [];
   const names = new Map<string, string>();
-  if (text.includes('](')) {
-    for (const match of text.matchAll(MARKDOWN_LINK)) {
-      const url = trimLinkTail(match[2]);
-      const key = artifactKey(url);
-      if (names.has(key)) continue;
-      const name = nameFromLinkText(match[1], url);
-      if (name !== null) names.set(key, name);
-    }
+  for (const mention of markdownLinkMentions(text)) {
+    const key = artifactKey(mention.url);
+    if (names.has(key)) continue;
+    const name = nameFromLinkText(mention.text, mention.url);
+    if (name !== null) names.set(key, name);
   }
   return links.map((url) => {
     const name = names.get(artifactKey(url));
