@@ -108,6 +108,7 @@ function preConfigScript(seed: Seed): string {
             return {
               id: artifact.id, name: artifact.name, kind: 'canvas', latestVersion: artifact.versions,
               originalKind: null, originalUrl: null, createdAt: artifact.updatedAt, updatedAt: artifact.updatedAt,
+              published: artifact.published || null,
             };
           }),
         };
@@ -308,7 +309,10 @@ test.describe('Artifacts on a board card', () => {
         artifactRows: [{ url: FIGMA, name: null, source: 'user', added_at: '2026-11-01T10:00:00.000Z' }],
         localArtifacts: [
           { id: 'art-pricing', name: 'Pricing page', versions: 3, updatedAt: '2026-12-03T10:00:00.000Z' },
-          { id: 'art-notes', name: longName, versions: 1, updatedAt: '2026-12-04T10:00:00.000Z' },
+          {
+            id: 'art-notes', name: longName, versions: 1, updatedAt: '2026-12-04T10:00:00.000Z',
+            published: { url: 'https://claude.ai/artifact/AbCdEf123456', version: 1, publishedAt: '2026-12-04T11:00:00.000Z' },
+          },
         ],
       }],
     });
@@ -326,6 +330,16 @@ test.describe('Artifacts on a board card', () => {
       // A local artifact carries Kangentic's one-color mark (a branding asset, not a lucide glyph).
       await expect(rows.nth(1).locator('svg:not(.lucide)')).toHaveCount(1);
       await expect(rows.nth(1).locator('svg.lucide')).toHaveCount(0);
+    });
+
+    await test.step('a share icon marks the one on the web, beside its age, even when its name is cut', async () => {
+      const share = rows.nth(0).getByTestId('artifact-menu-published');
+      await expect(share).toBeVisible();
+      const shareBox = await share.boundingBox();
+      const rowBox = await rows.nth(0).boundingBox();
+      expect((shareBox?.x ?? 0) + (shareBox?.width ?? 0)).toBeLessThanOrEqual((rowBox?.x ?? 0) + (rowBox?.width ?? 0));
+      await expect(rows.nth(1).getByTestId('artifact-menu-published')).toHaveCount(0);
+      await expect(rows.nth(2).getByTestId('artifact-menu-published')).toHaveCount(0);
     });
 
     await test.step('the menu grows to 400px at most, and a name it cuts shows whole in its tip', async () => {

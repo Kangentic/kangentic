@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
-import { Wallpaper } from 'lucide-react';
+import { Share2, Wallpaper } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { plural } from '@lingui/core/macro';
 import { useLinkOpener } from '../../hooks/useLinkOpener';
@@ -82,8 +82,11 @@ function CutName({ name }: { name: string }) {
   );
 }
 
-/** A menu row's text cell: the name, its version on a soft tint, and its age at the right. */
-function ArtifactRowText({ name, version, age }: { name: string; version: number | null; age: string }) {
+/**
+ * A menu row's text cell: the name, its version on a soft tint, a share icon when it is on the
+ * web (#1370 [86]), and its age at the right. The name is what gives way, so the rest always shows.
+ */
+function ArtifactRowText({ name, version, published, age }: { name: string; version: number | null; published: boolean; age: string }) {
   const { t } = useLingui();
   return (
     <span className="flex min-w-0 items-center gap-2">
@@ -91,7 +94,15 @@ function ArtifactRowText({ name, version, age }: { name: string; version: number
       {version !== null && (
         <VersionTag testId="artifact-menu-version">{t`v${version}`}</VersionTag>
       )}
-      <span className="ml-auto flex-shrink-0 pl-3 text-fg-faint">{age}</span>
+      <span className="ml-auto flex flex-shrink-0 items-center gap-2 pl-3 text-fg-faint">
+        {published && (
+          <span className="flex text-fg-muted" data-testid="artifact-menu-published">
+            <Share2 size={12} aria-hidden="true" />
+            <span className="sr-only"><Trans>Published</Trans></span>
+          </span>
+        )}
+        {age}
+      </span>
     </span>
   );
 }
@@ -140,7 +151,7 @@ export function ArtifactsCardChip({ task, testId }: ArtifactsCardChipProps) {
           content: (
             <>
               <span className="flex text-fg-muted"><ArtifactSourceIcon url={artifact.originalUrl} /></span>
-              <ArtifactRowText name={artifact.name} version={artifact.latestVersion} age={formatTimeAgo(artifact.updatedAt)} />
+              <ArtifactRowText name={artifact.name} version={artifact.latestVersion} published={artifact.published !== null} age={formatTimeAgo(artifact.updatedAt)} />
             </>
           ),
           dataAttributes: { 'data-artifact-id': artifact.id },
@@ -159,7 +170,7 @@ export function ArtifactsCardChip({ task, testId }: ArtifactsCardChipProps) {
             content: (
               <>
                 <span className="flex text-fg-muted"><ArtifactSourceIcon url={link.artifact.url} platformId={link.platformId} /></span>
-                <ArtifactRowText name={link.name} version={copy?.latestVersion ?? null} age={formatTimeAgo(time)} />
+                <ArtifactRowText name={link.name} version={copy?.latestVersion ?? null} published={(copy?.published ?? null) !== null} age={formatTimeAgo(time)} />
               </>
             ),
             dataAttributes: { 'data-artifact-url': link.artifact.url },

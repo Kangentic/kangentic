@@ -350,6 +350,7 @@ msgstr ""
 msgid "Publish"
 msgstr ""
 
+#: src/renderer/components/artifacts/ArtifactsChip.tsx
 #: src/renderer/components/artifacts/view/ArtifactPublishButton.tsx
 #: src/renderer/components/artifacts/view/ArtifactVersionMenu.tsx
 msgid "Published"
