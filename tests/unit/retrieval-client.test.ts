@@ -2368,6 +2368,7 @@ describe('RetrievalClient', () => {
           expect.objectContaining({ source: 'retrieval_write_lock_probe', stage: 'call_timeout' }),
           expect.anything(),
           undefined,
+          'error',
         );
       } finally {
         client.dispose();

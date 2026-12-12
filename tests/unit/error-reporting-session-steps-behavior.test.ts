@@ -755,6 +755,8 @@ describe('git_stats steps', () => {
     await vi.waitFor(() => expect(stepReports()).toHaveLength(1));
 
     expectOnlyStepReport('git_stats', 'churn_write');
+    // The board already shows the task's last churn, so nobody saw this write fail.
+    expect(reportHandledError.mock.calls[0][4]).toBe('warning');
     // The usage ledger write sits behind the failed one, so a later capture still fills both.
     expect(usageHistoryRepo.setTaskGitStats).not.toHaveBeenCalled();
   });
@@ -779,6 +781,7 @@ describe('git_stats steps', () => {
     expect(() => captureGitChurn(task as never, sessionRepo as never, usageHistoryRepo as never, 'record-1', '/mock/project', 'main')).not.toThrow();
 
     expectOnlyStepReport('git_stats', 'churn_capture');
+    expect(reportHandledError.mock.calls[0][4]).toBe('warning');
     expect(sessionRepo.setTaskGitStats).not.toHaveBeenCalled();
   });
 });
