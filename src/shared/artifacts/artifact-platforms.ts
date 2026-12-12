@@ -448,11 +448,11 @@ const PLATFORM_NOUNS = new Set(['board', 'canvas', 'deck', 'design', 'diagram', 
 
 /** Text that names only the link's platform (`Figma`, `the Miro board`, `Google Doc`), which the platform's logo already says. */
 function namesOnlyPlatform(lowered: string, platformName: string): boolean {
-  const text = lowered.replace(/^(?:the|a|an|my|our|this)\s+/, '').replace(/s$/, '');
-  const platform = platformName.toLowerCase().replace(/s$/, '');
-  if (!text.startsWith(platform)) return false;
-  const rest = text.slice(platform.length);
-  return rest === '' || (rest.startsWith(' ') && PLATFORM_NOUNS.has(rest.trim()));
+  const text = lowered.replace(/^(?:the|a|an|my|our|this)\s+/, '').trim();
+  // Each word may be plural on its own ("Figma files", "Google Slides deck"), and "canvas" keeps its s.
+  const platform = platformName.toLowerCase().replace(/s$/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const nouns = [...PLATFORM_NOUNS].join('|');
+  return new RegExp(`^${platform}s?(?:\\s+(?:${nouns})(?:e?s)?)?$`).test(text);
 }
 
 /** The longest link text kept as a name. Longer text is a sentence, not a name. */

@@ -284,10 +284,15 @@ describe('findNamedArtifactLinks', () => {
   });
 
   it('leaves a link unnamed when its text names only its platform, which the logo already says', () => {
-    for (const text of ['Figma', 'the Figma file', 'Figma design', 'figma files']) {
+    for (const text of ['Figma', 'the Figma file', 'Figma design', 'figma files', 'Figma canvas', 'Figma canvases']) {
       expect(findNamedArtifactLinks(`See [${text}](${figma})`, { documents: false })).toEqual([{ url: figma }]);
     }
     expect(findNamedArtifactLinks(`See the [Miro board](${miro})`, { documents: false })).toEqual([{ url: miro }]);
+    // A platform whose own name is plural, with a noun after it.
+    const slides = SAMPLE_LINKS.googleslides;
+    for (const text of ['Google Slides', 'the Google Slides deck', 'Google Slide']) {
+      expect(findNamedArtifactLinks(`See [${text}](${slides})`, { documents: true })).toEqual([{ url: slides }]);
+    }
     // The platform's name inside a real name keeps it.
     expect(findNamedArtifactLinks(`See [Figma checkout flow](${figma})`, { documents: false })).toEqual([{ url: figma, name: 'Figma checkout flow', nameFrom: 'link' }]);
   });

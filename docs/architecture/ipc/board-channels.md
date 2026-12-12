@@ -8,6 +8,8 @@ sources:
     title: IPC channel constants
   - resource: src/main/ipc/helpers/task-delete.ts
     title: The task delete TASK_DELETE and a workflow delete share
+  - resource: src/main/artifacts/local/publish-buttons-shown.ts
+    title: Each window's Publish buttons, which artifacts:showPublishButtons reports and artifacts:publishEnded reads
   - resource: src/main/ipc/handlers/sessions.ts
     title: Registers the member-session listener that pushes workflow:changed
   - resource: src/main/ipc/handlers/project-paused-tasks.ts
