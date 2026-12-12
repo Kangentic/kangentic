@@ -20,6 +20,18 @@ export interface SessionOwnerFields {
   workflowId?: string | null;
   /** Set only on a shell pane's session: the task or Command Terminal it belongs to. */
   shellFor?: ShellPaneOwner | null;
+  /**
+   * Set only on a Design agent's session (#1370): the task whose Artifacts view it designs
+   * for. It runs in the background with no terminal shown, under a made-up `taskId` of its own
+   * so the task's spawns never drain it, and is tagged with this task so the task's reap ends
+   * what it started.
+   */
+  designAgentFor?: string | null;
+}
+
+/** The Artifacts view's Design agent: hidden, transient, owned by a task it is not the agent of. */
+export function isDesignAgentSession(session: SessionOwnerFields): boolean {
+  return !!session.designAgentFor;
 }
 
 /** A workflow's own agent (the Workflows view's agent pane). */
@@ -32,9 +44,9 @@ export function isShellPaneSession(session: SessionOwnerFields): boolean {
   return !!session.shellFor;
 }
 
-/** A Command Terminal: transient, and neither a workflow's agent nor a shell pane. */
+/** A Command Terminal: transient, and neither a workflow's agent, a shell pane nor a Design agent. */
 export function isCommandTerminalSession(session: SessionOwnerFields): boolean {
-  return !!session.transient && !session.workflowId && !session.shellFor;
+  return !!session.transient && !session.workflowId && !session.shellFor && !session.designAgentFor;
 }
 
 /** Whether a shell pane belongs to this owner. */

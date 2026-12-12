@@ -1,5 +1,6 @@
 /**
  * Does something other than a surface-level Escape handler own this keystroke?
+ * The Artifacts view's send key asks the same question of Ctrl+Enter.
  *
  * A surface that takes Escape for itself (a pop-out window closing, the Changes
  * panel letting go of a selected commit) yields when any of these holds:

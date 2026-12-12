@@ -9,8 +9,9 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { hostFileSizes, HostTransferError, readHostBytes, writeHostBytes, type HostCommandAccess } from '../../src/main/remote/host-transfer';
+import { copyHostFile, hostFileSizes, HostTransferError, readHostBytes, readHostRange, writeHostBytes, writeHostFileFrom, type HostCommandAccess } from '../../src/main/remote/host-transfer';
 import { runHostCommand } from '../../src/main/remote/helper/host-command';
+import { RefusalError } from '../../src/shared/error-reporting/refusal';
 import type { HostCommandRequest, HostCommandResult } from '../../src/main/remote/protocol/messages';
 
 /** A request or reply must fit a frame's JSON body. */
@@ -116,6 +117,62 @@ describe('a write that runs out of time', () => {
     await expect(writeHostBytes(access, '/home/dev/a.bin', Buffer.alloc(300 * 1024), controller.signal)).rejects.toThrow(/ran out of time/);
 
     expect(steps).toEqual(['first', 'abort']);
+  });
+});
+
+describe('a dropped file sent to a host with progress and a Cancel', () => {
+  let folder: string;
+  let localFile: string;
+  // Three chunks: 144 KiB, 144 KiB, then the 12 KiB left.
+  const FILE_BYTES = 300 * 1024;
+
+  beforeEach(() => {
+    folder = fs.mkdtempSync(path.join(os.tmpdir(), 'kng-host-progress-'));
+    localFile = path.join(folder, 'clip.mp4');
+    fs.writeFileSync(localFile, crypto.randomBytes(FILE_BYTES));
+  });
+  afterEach(() => {
+    fs.rmSync(folder, { recursive: true, force: true });
+  });
+
+  function recordingHost(onStep?: (step: string) => void): { access: HostCommandAccess; steps: string[] } {
+    const steps: string[] = [];
+    return {
+      steps,
+      access: {
+        runCommand: async (request) => {
+          const step = request.args[5] ?? '';
+          steps.push(step);
+          onStep?.(step);
+          return { code: 0, stdout: 'KG:ok\n', stderr: '', timedOut: false };
+        },
+      },
+    };
+  }
+
+  it('reports the bytes across after every chunk, ending at the whole file', async () => {
+    const { access } = recordingHost();
+    const reports: Array<[number, number]> = [];
+    await writeHostFileFrom(access, '/home/dev/clip.mp4', localFile, undefined, undefined, (sent, total) => reports.push([sent, total]));
+    expect(reports).toEqual([[144 * 1024, FILE_BYTES], [288 * 1024, FILE_BYTES], [FILE_BYTES, FILE_BYTES]]);
+  });
+
+  it('throws the Cancel refusal itself, not a timeout, and drops the host staging file', async () => {
+    const controller = new AbortController();
+    const cancel = new RefusalError('Bringing the file in was canceled.');
+    const { access, steps } = recordingHost((step) => { if (step === 'first') controller.abort(cancel); });
+
+    const sending = writeHostFileFrom(access, '/home/dev/clip.mp4', localFile, controller.signal);
+
+    await expect(sending).rejects.toBe(cancel);
+    expect(steps).toEqual(['first', 'abort']);
+  });
+
+  it('still reads a stop with any other reason as running out of time', async () => {
+    const controller = new AbortController();
+    const { access } = recordingHost((step) => { if (step === 'first') controller.abort(new Error('budget spent')); });
+
+    await expect(writeHostFileFrom(access, '/home/dev/clip.mp4', localFile, controller.signal)).rejects.toThrow(/ran out of time/);
   });
 });
 
@@ -287,5 +344,100 @@ describe.runIf(hasPosixShell)('on a real shell', () => {
     };
     await writeHostBytes(linked, path.join(linkedHome, 'a.txt'), Buffer.from('x'));
     expect(await readHostBytes(linked, path.join(linkedHome, 'a.txt'), 1024)).toEqual({ kind: 'bytes', bytes: Buffer.from('x') });
+  });
+
+  it('sends a file from this computer one piece at a time, and reads back any span of it', async () => {
+    const original = crypto.randomBytes(700 * 1024 + 77);
+    const local = path.join(scratch, 'local.bin');
+    fs.writeFileSync(local, original);
+    const target = path.join(home, 'proj', 'clip.mp4');
+
+    expect(await writeHostFileFrom(host, target, local)).toBe(original.length);
+    expect(fs.readFileSync(target).equals(original)).toBe(true);
+    expect(Math.max(...requestSizes)).toBeLessThan(FRAME_JSON_BYTES);
+
+    expect(await readHostRange(host, target, 0, 0)).toEqual({ kind: 'bytes', size: original.length, bytes: Buffer.alloc(0) });
+    const span = await readHostRange(host, target, 300_001, 350_000);
+    expect(span.kind === 'bytes' && span.bytes.equals(original.subarray(300_001, 650_001))).toBe(true);
+    // A span past the end is cut at the end.
+    const tail = await readHostRange(host, target, original.length - 5, 100);
+    expect(tail.kind === 'bytes' && tail.bytes.equals(original.subarray(original.length - 5))).toBe(true);
+    expect(Math.max(...replySizes)).toBeLessThan(FRAME_JSON_BYTES);
+    expect((await readHostRange(host, path.join(home, 'none.bin'), 0, 10)).kind).toBe('missing');
+  });
+
+  it('copies a file on the host without sending it, and refuses a source outside the home or a link', async () => {
+    const original = crypto.randomBytes(300 * 1024);
+    const source = path.join(home, 'source.bin');
+    fs.writeFileSync(source, original);
+    const target = path.join(home, 'proj', 'deep', 'copy.bin');
+
+    expect(await copyHostFile(host, source, target, original.length)).toBe(original.length);
+    expect(fs.readFileSync(target).equals(original)).toBe(true);
+    // One request: the bytes never crossed.
+    expect(requestSizes.length).toBe(1);
+    expect(fs.readdirSync(path.dirname(target))).toEqual(['copy.bin']);
+
+    const outside = path.join(scratch, 'outside.bin');
+    fs.writeFileSync(outside, 'secret');
+    await expect(copyHostFile(host, outside, path.join(home, 'a.bin'), 6)).rejects.toThrow();
+    fs.symlinkSync(outside, path.join(home, 'link.bin'));
+    await expect(copyHostFile(host, path.join(home, 'link.bin'), path.join(home, 'b.bin'), 6)).rejects.toThrow();
+    expect(fs.existsSync(path.join(home, 'a.bin'))).toBe(false);
+    expect(fs.existsSync(path.join(home, 'b.bin'))).toBe(false);
+  });
+
+  it('does not refuse a file when another file of the same first save makes the folder it is held to', async () => {
+    const within = path.join(home, 'proj', 'artifacts');
+    let made = 0;
+    // The other file's script, landing at the moment this one has found the deepest folder that exists.
+    const racing: HostCommandAccess = {
+      runCommand: (request) => {
+        const script = request.args[1].replace('inside_home "$probe"', () => {
+          made += 1;
+          return 'mkdir -p "$within"\ninside_home "$probe"';
+        });
+        return host.runCommand({ ...request, args: [request.args[0], script, ...request.args.slice(2)] });
+      },
+    };
+    const source = path.join(home, 'source.bin');
+    fs.writeFileSync(source, 'bytes');
+
+    expect(await copyHostFile(racing, source, path.join(within, 'task', 'copy.bin'), 5, within)).toBe(5);
+    expect(made).toBe(1);
+
+    fs.rmSync(within, { recursive: true, force: true });
+    await writeHostBytes(racing, path.join(within, 'task', 'written.bin'), Buffer.from('bytes'), undefined, within);
+    expect(fs.readFileSync(path.join(within, 'task', 'written.bin'), 'utf8')).toBe('bytes');
+    expect(made).toBeGreaterThan(1);
+  });
+
+  it('refuses a folder it is held to that is a link to another folder, and writes nothing through it', async () => {
+    // A cloned repository can carry `.kangentic/artifacts` as a link: the save once wrote through it, and only the list after refused.
+    const elsewhere = path.join(home, 'elsewhere');
+    fs.mkdirSync(elsewhere);
+    fs.mkdirSync(path.join(home, 'proj', '.kangentic'), { recursive: true });
+    const within = path.join(home, 'proj', '.kangentic', 'artifacts');
+    fs.symlinkSync(elsewhere, within);
+    const source = path.join(home, 'source.bin');
+    fs.writeFileSync(source, 'bytes');
+
+    await expect(writeHostBytes(host, path.join(within, 'task', 'index.html'), Buffer.from('x'), undefined, within)).rejects.toThrow(/refused/);
+    await expect(copyHostFile(host, source, path.join(within, 'task', 'copy.bin'), 5, within)).rejects.toThrow(/refused/);
+    fs.writeFileSync(path.join(elsewhere, 'planted.txt'), 'planted');
+    await expect(readHostBytes(host, path.join(within, 'planted.txt'), 1024, within)).rejects.toThrow(/refused/);
+    expect(fs.readdirSync(elsewhere)).toEqual(['planted.txt']);
+  });
+
+  it('still writes through a linked .kangentic whose folder is still named .kangentic/artifacts', async () => {
+    // A person who keeps a project's .kangentic on another disk links it there under the same name.
+    const otherDisk = path.join(home, 'disk', '.kangentic');
+    fs.mkdirSync(path.join(otherDisk, 'artifacts'), { recursive: true });
+    fs.mkdirSync(path.join(home, 'proj'));
+    fs.symlinkSync(otherDisk, path.join(home, 'proj', '.kangentic'));
+    const within = path.join(home, 'proj', '.kangentic', 'artifacts');
+
+    await writeHostBytes(host, path.join(within, 'task', 'index.html'), Buffer.from('x'), undefined, within);
+    expect(fs.readFileSync(path.join(otherDisk, 'artifacts', 'task', 'index.html'), 'utf8')).toBe('x');
   });
 });

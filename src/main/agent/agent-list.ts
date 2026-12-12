@@ -386,6 +386,7 @@ function adapterFacts(agentName: string, adapter: AgentAdapter): Omit<AgentDetec
     kangenticMcp: adapter.kangenticMcp,
     supportsWorkflowAgent: canBeWorkflowAgent(adapter),
     supportsPlanAutoApproval: adapter.supportsPlanAutoApproval === true,
+    publishesArtifacts: typeof adapter.artifactPublishTool === 'string',
     remoteExecution: adapter.remoteExecution?.info,
     launchOptions: adapter.launchOptions,
   };

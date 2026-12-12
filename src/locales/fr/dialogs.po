@@ -2026,6 +2026,11 @@ msgstr "Conservé pour le prochain agent"
 msgid "Hex color value"
 msgstr "Valeur hexadécimale de la couleur"
 
+#: src/renderer/components/dialogs/task-detail/ArtifactsHeaderButton.tsx
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+msgid "Hide artifacts"
+msgstr ""
+
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
 msgid "Hide browser"
@@ -2737,6 +2742,10 @@ msgstr "Ouvrir dans l'éditeur"
 #, fuzzy
 msgid "Open in new window"
 msgstr "Ouvrir dans une nouvelle fenêtre"
+
+#: src/renderer/components/dialogs/task-detail/TaskDetailBody.tsx
+msgid "Open in the Artifacts window"
+msgstr ""
 
 #: src/renderer/components/dialogs/task-detail/graph/CommitGraphPanel.tsx
 #, fuzzy
@@ -3514,6 +3523,11 @@ msgstr "Tout afficher"
 msgid "Show all {callCount}"
 msgstr "Afficher les {callCount}"
 
+#: src/renderer/components/dialogs/task-detail/ArtifactsHeaderButton.tsx
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+msgid "Show artifacts"
+msgstr ""
+
 #: src/renderer/components/dialogs/task-detail/changes/DiffViewOptionsMenu.tsx
 #, fuzzy
 msgid "Show blame"
@@ -4074,6 +4088,10 @@ msgstr "Vers {pushRepository}, {pushBranch}"
 msgctxt "column role"
 msgid "To Do"
 msgstr "À faire"
+
+#: src/renderer/components/dialogs/task-detail/ArtifactsHeaderButton.tsx
+msgid "Toggle artifacts"
+msgstr ""
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy

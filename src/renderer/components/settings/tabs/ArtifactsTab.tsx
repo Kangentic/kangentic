@@ -1,0 +1,94 @@
+import { useCallback, useMemo } from 'react';
+import { DraftingCompass, GalleryVerticalEnd } from 'lucide-react';
+import { useLingui } from '@lingui/react/macro';
+import type { AppConfig, ArtifactsOnDone, PermissionMode } from '../../../../shared/types';
+import { DEFAULT_PERMISSIONS } from '../../../../shared/types';
+import { designAgentChoice, designAgentPermission } from '../../../../shared/artifacts/design-agent-choice';
+import { useScopedUpdate } from '../shared';
+import { SettingsCard, CardChoiceRow, CardRow } from '../settings-card';
+import { settingProps } from '../settings-registry';
+import { useConfigStore } from '../../../stores/config-store';
+import { Combobox } from '../../dialogs/Combobox';
+import { AnswerAgentRows, type AnswerAgentPatch } from './answer-agent-rows';
+
+/**
+ * Settings > Artifacts: who designs from the Artifacts view, and what Kangentic keeps of the
+ * pages and canvases agents save (#1370).
+ *
+ * The Design agent card is Agent, Model and Effort like the Workflow agent card, plus
+ * Permissions: its session runs in the background, its terminal one click away in the Artifacts
+ * view's drawer, and the mode defaults to Bypass (`DESIGN_AGENT_DEFAULT_PERMISSION`) so it rarely
+ * stops there to ask. Unset, the
+ * task's own agent designs, so the Agent row clears back to that.
+ */
+export function ArtifactsTab({ globalConfig }: { globalConfig: AppConfig }) {
+  const { t } = useLingui();
+  const updateGlobal = useScopedUpdate('global');
+  const agentList = useConfigStore((state) => state.agentList);
+  // Installed agents that reach Kangentic's MCP server, so they can save with kangentic_artifact_save.
+  const designCapableAgents = useMemo(
+    () => agentList.filter((agent) => agent.found && agent.kangenticMcp !== undefined),
+    [agentList],
+  );
+  const choice = designAgentChoice(globalConfig.artifacts);
+  const chosen = designCapableAgents.find((agent) => agent.name === choice.agent) ?? null;
+  const permissions = chosen?.permissions ?? DEFAULT_PERMISSIONS;
+  const permissionMode = chosen
+    ? designAgentPermission(choice.permissionMode, permissions, chosen.defaultPermission)
+    : null;
+  const updateDesignAgent = useCallback(
+    (patch: AnswerAgentPatch & { permissionMode?: PermissionMode | null }) => updateGlobal({ artifacts: { designAgent: patch } }),
+    [updateGlobal],
+  );
+
+  // The tab carries the feature's Wallpaper glyph. The version card's icon names what it keeps, a stack of versions.
+  return (
+    <div className="space-y-4">
+      <SettingsCard
+        icon={<DraftingCompass size={16} />}
+        {...settingProps('artifacts.designAgentCard')}
+        searchIds={['artifacts.designAgent', 'artifacts.designModel', 'artifacts.designEffort', 'artifacts.designPermission']}
+        testId="settings-card-design-agent"
+      >
+        <AnswerAgentRows
+          choice={choice}
+          capability="interactive"
+          capableAgents={designCapableAgents}
+          // A new agent's own permission list decides the mode, so the stored one goes with the old agent.
+          onChange={(patch) => updateDesignAgent(patch.agent !== undefined ? { ...patch, permissionMode: null } : patch)}
+          settingIds={{ agent: 'artifacts.designAgent', model: 'artifacts.designModel', effort: 'artifacts.designEffort' }}
+          testIdPrefix="design-agent-setting"
+          unsetLabel={t`Task's agent`}
+        />
+        {chosen && permissionMode ? (
+          <CardRow {...settingProps('artifacts.designPermission')}>
+            <Combobox
+              value={permissionMode}
+              onChange={(next) => updateDesignAgent({ permissionMode: next as PermissionMode })}
+              options={permissions.map((entry) => ({ value: entry.mode, label: entry.label }))}
+              allowClear={false}
+              testId="design-agent-setting-permission"
+            />
+          </CardRow>
+        ) : null}
+      </SettingsCard>
+      <SettingsCard
+        icon={<GalleryVerticalEnd size={16} />}
+        label={t`Artifact versions`}
+        description={t`The original and every saved version of a task's artifacts.`}
+        searchIds={['artifacts.onDone']}
+      >
+        <CardChoiceRow<ArtifactsOnDone>
+          {...settingProps('artifacts.onDone')}
+          options={[
+            { value: 'keep', label: t({ message: 'Keep', context: 'artifacts on done' }), tip: t`The task's artifacts stay after it is done` },
+            { value: 'delete', label: t({ message: 'Delete', context: 'artifacts on done' }), tip: t`Deletes the task's artifacts when it reaches Done` },
+          ]}
+          value={globalConfig.artifacts?.onDone ?? 'keep'}
+          onChange={(value) => updateGlobal({ artifacts: { onDone: value } })}
+          testId="artifacts-on-done-choice"
+        />
+      </SettingsCard>
+    </div>
+  );
+}

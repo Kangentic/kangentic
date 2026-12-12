@@ -29,9 +29,9 @@ describe('account resolution runs after ensureTrust', () => {
   const callers = filesCalling(SRC, 'resolveSpawnAccount(')
     .filter((file) => !file.endsWith(path.join('accounts', 'account-service.ts')));
 
-  it('finds the four spawn sites', () => {
+  it('finds the five spawn sites', () => {
     expect(callers.map((file) => path.basename(file)).sort()).toEqual(
-      ['prepare-spawn.ts', 'transient-sessions.ts', 'transition-engine.ts', 'workflow-agent.ts'],
+      ['design-agent.ts', 'prepare-spawn.ts', 'transient-sessions.ts', 'transition-engine.ts', 'workflow-agent.ts'],
     );
   });
 

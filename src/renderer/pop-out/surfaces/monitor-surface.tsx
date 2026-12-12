@@ -1,5 +1,7 @@
 import { deepEqual } from '../../../shared/config/object-utils';
 import { useConfigStore } from '../../stores/config-store';
+import { useLocalArtifactsStore } from '../../stores/local-artifacts-store';
+import { openArtifactsOnFirstSave } from '../../components/artifacts/artifacts-first-save';
 import { useMonitorStore } from '../../stores/monitor-store';
 import { useSessionStore } from '../../stores/session-store';
 import { PopOutMonitorRoot } from '../roots/PopOutMonitorRoot';
@@ -118,6 +120,19 @@ export const monitorSurface: SurfaceDescriptor<'monitor'> = {
     });
     if (unsubscribeCrashed) signal.addEventListener('abort', unsubscribeCrashed);
 
+    // A hosted task detail's Artifacts view lists from this window's own store,
+    // and this renderer never mounts App.tsx, so it follows the push itself
+    // (declared in this surface's `channels`).
+    const unsubscribeArtifacts = window.electronAPI.localArtifacts.onChanged((changed) => {
+      useLocalArtifactsStore.getState().applyChanged(changed);
+      openArtifactsOnFirstSave(changed);
+    });
+    signal.addEventListener('abort', unsubscribeArtifacts);
+    const unsubscribePublishEnded = window.electronAPI.localArtifacts.onPublishEnded((ended) => {
+      useLocalArtifactsStore.getState().applyPublishEnded(ended);
+    });
+    signal.addEventListener('abort', unsubscribePublishEnded);
+
     const unsubscribeConfig = useConfigStore.subscribe((state, previous) => {
       if (deepEqual(state.config.monitor, previous.config.monitor)) return;
       useMonitorStore.getState().hydrateView(state.config.monitor);
@@ -139,6 +154,7 @@ export const monitorSurface: SurfaceDescriptor<'monitor'> = {
     void useSessionStore.getState().loadBrowserOffscreenTasks();
     void useSessionStore.getState().loadBrowserCrashedTasks();
     void useConfigStore.getState().loadAgentList();
+    void useLocalArtifactsStore.getState().loadKnownTasks();
   },
 
   inAppSurface: 'monitor-overlay',

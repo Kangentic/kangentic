@@ -16,6 +16,9 @@ name: SSH hosts against a real sshd
 #     its sign-in, an MCP call across a dropped link and an absent app (answered once, never run late), and a
 #     quit that leaves an agent running, which the next launch (a new boot) must take back with the same pid,
 #     its whole scrollback and every hook record in order. That last one found five of eight records lost.
+#     And a remote project's artifacts (#1370): saves, ranged reads, a large host file copied in place, deletes,
+#     a dropped link mid-send, and the refusals that keep a link out of the artifacts folder. It found a save that
+#     wrote through an artifacts folder linked elsewhere in the home.
 #     The older-host (Debian 10) and ProxyJump variants are run by hand (see .claude/rules/ssh-remote.md).
 #
 # Costs one ubuntu-24.04 job of about 10 minutes (Docker build, an npm ci, a Node tarball from nodejs.org
@@ -34,6 +37,9 @@ on:
       - 'scripts/ssh-removal-rig.client.ts'
       - 'scripts/ssh-mcp-rig.client.ts'
       - 'scripts/ssh-quit-rig.client.ts'
+      - 'scripts/ssh-artifacts-rig.client.ts'
+      - 'src/main/artifacts/local/host-artifact-fs.ts'
+      - 'src/main/artifacts/local/artifact-source-files.ts'
       - 'scripts/ssh-rig-checks.ts'
       - 'scripts/ssh-setup-rig.mjs'
       - 'scripts/ssh-setup-rig.client.ts'
@@ -51,6 +57,9 @@ on:
       - 'scripts/ssh-removal-rig.client.ts'
       - 'scripts/ssh-mcp-rig.client.ts'
       - 'scripts/ssh-quit-rig.client.ts'
+      - 'scripts/ssh-artifacts-rig.client.ts'
+      - 'src/main/artifacts/local/host-artifact-fs.ts'
+      - 'src/main/artifacts/local/artifact-source-files.ts'
       - 'scripts/ssh-rig-checks.ts'
       - 'scripts/ssh-setup-rig.mjs'
       - 'scripts/ssh-setup-rig.client.ts'
@@ -120,6 +129,8 @@ jobs:
         run: node scripts/ssh-link-rig.mjs --client mcp --work "$RUNNER_TEMP/ssh-mcp-rig" --port 2254
       - name: An agent a quit left running is taken back by the next launch
         run: node scripts/ssh-link-rig.mjs --client quit --work "$RUNNER_TEMP/ssh-quit-rig" --port 2255
+      - name: A remote project's artifacts saved, read and deleted on the host
+        run: node scripts/ssh-link-rig.mjs --client artifacts --work "$RUNNER_TEMP/ssh-artifacts-rig" --port 2256
       # Says which containers ran, for a failure that only shows in the container's own log.
       - name: Container logs on failure
         if: ${{ failure() }}

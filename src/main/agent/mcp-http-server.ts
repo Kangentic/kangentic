@@ -57,6 +57,7 @@ import { isAnswerCaller, workflowIdOfCaller } from './mcp-http/caller-url';
 import { scopeServerToWorkflowAgent } from './mcp-http/workflow-agent-scope';
 import { mcpRequestReporter, mcpToolCallerOf, withToolReporting } from './mcp-http/tool-reporting';
 import { registerDiagnosticsTools } from './mcp-http/diagnostics-tools';
+import { registerArtifactTools } from './mcp-http/artifact-tools';
 import { registerUsageTools } from './mcp-http/usage-tools';
 import { resolveMcpCaller, callerBrowserOwner } from './mcp-http/caller-task';
 import { browserCaptureDirectory, captureCopiesFolder, copiesInlineCaptures, deliverCapture, fetchFilesFromHost } from './mcp-http/browser-capture-file';
@@ -223,7 +224,10 @@ export async function startMcpHttpServer(
       // cookie jar is keyed by that owner, so no worktree path lookup is
       // needed here.
       sessions: sessionManager && {
-        getSessionTaskId: (sessionId: string) => sessionManager.getSessionTaskId(sessionId),
+        // A Design agent (#1370) runs under a made-up task id of its own; it acts as the task it
+        // designs for, so its browser surface, port defaults and workflow lock are that task's.
+        getSessionTaskId: (sessionId: string) =>
+          sessionManager.getDesignAgentFor?.(sessionId) ?? sessionManager.getSessionTaskId(sessionId),
         getCommandTerminalSlot: (sessionId: string) => sessionManager.getCommandTerminalSlot?.(sessionId),
         getCommandTerminalName: (projectId: string, slot: string) => sessionManager.getCommandTerminalName?.(projectId, slot),
       },
@@ -463,6 +467,9 @@ export function buildConfiguredMcpServer(
   registerSearchTools(mcpServer, resolver);
   registerUsageTools(mcpServer, resolver);
   registerDiagnosticsTools(mcpServer, resolver);
+  // Full server only: a workflow agent has no task to save for, and the answer run is search alone.
+  // The pane it saves an Original from is the caller's own, by the same owner key the browser tools take.
+  registerArtifactTools(mcpServer, resolver, callerTaskId ?? null, browser.callerSessionId ?? null, { projectId: browser.projectId, browserOwner, getAutomationConfig: getBrowserAutomationConfig });
   if (browserAutomationEnabled) {
     registerBrowserTools(mcpServer, getBrowserAutomationConfig, browser, browserOwner);
   }

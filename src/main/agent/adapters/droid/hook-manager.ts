@@ -5,6 +5,8 @@ import {
   setTypeWhenDetailMatches, setWaitKind, setWaitKindWhen,
 } from '../../shared/directive-builders';
 import { BROWSER_POLICY_DENY_TEXT, browserPolicySpec, type BrowserPolicyHookSpec } from '../../shared/browser-policy-hook';
+import { designEditSpec, type DesignEditHookSpec } from '../../shared/design-edit-hook';
+import type { CliPlace } from '../../shared/cli-target';
 
 /**
  * Droid's hooks: the tool calls, the waits on the user (#452), and the session
@@ -98,6 +100,8 @@ export interface DroidHookOptions {
   capturePromptText?: boolean;
   /** The browser policy hook, registered on PreToolUse with its own matcher. */
   browserPolicy?: { matcher: string; command: string } | null;
+  /** The design edit hook, registered on PreToolUse for `DROID_FILE_CHANGE_TOOLS`. Only a Design agent's. */
+  designEdit?: { matcher: string; command: string } | null;
   /**
    * Builds each event hook's command in place of `node <event-bridge>`: for a
    * Droid installed in a WSL distro, the WSL hook transport's
@@ -169,6 +173,25 @@ export function droidBrowserPolicySpec(servers: string[], configPath: string): B
   });
 }
 
+/** The tools that change a file, and the argument naming it (`DroidAdapter.fileChangeTools`). */
+export const DROID_FILE_CHANGE_TOOLS = [
+  { tool: 'Create', pathField: 'file_path' },
+  { tool: 'Edit', pathField: 'file_path' },
+  { tool: 'ApplyPatch', pathField: 'file_path' },
+];
+
+/** The design edit spec for Droid, refused with the same deny as the browser policy. */
+export function droidDesignEditSpec(editFolders: readonly string[], place: CliPlace | null): DesignEditHookSpec {
+  return designEditSpec({
+    editFolders,
+    place,
+    fileChangeTools: DROID_FILE_CHANGE_TOOLS,
+    reply: (reason) => ({
+      hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason },
+    }),
+  });
+}
+
 /**
  * The settings file Kangentic passes with `--settings`: the hooks above and
  * nothing else, so the user's own settings (models, autonomy) stay theirs.
@@ -192,6 +215,7 @@ export function buildDroidHookSettings(
           extractTool('tool_name'),
           extractDetail(['command', 'file_path', 'path', 'pattern'], { nested: 'tool_input' })), '*'),
         ...(options.browserPolicy ? [entry(options.browserPolicy.command, options.browserPolicy.matcher)] : []),
+        ...(options.designEdit ? [entry(options.designEdit.command, options.designEdit.matcher)] : []),
       ],
       PostToolUse: [entry(command(EventType.ToolEnd, extractTool('tool_name')), '*')],
       UserPromptSubmit: [entry(options.capturePromptText

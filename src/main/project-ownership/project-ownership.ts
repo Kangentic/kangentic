@@ -36,7 +36,7 @@ const PROJECT_OWNER_FILE = 'project-owner.json';
 const OWNER_TOKEN_KEY = 'folder_owner_token';
 
 /** The folders under `.kangentic/` a sweep reads, and so the ones a claim is judged on. */
-const SWEPT_FOLDERS = ['tasks', 'sessions', 'worktrees'] as const;
+const SWEPT_FOLDERS = ['tasks', 'sessions', 'worktrees', 'artifacts'] as const;
 
 export interface ProjectOwnerMarker {
   token: string;
@@ -163,6 +163,7 @@ async function readFolderEvidence(
     tasks: new Set(allTasks.map((task) => task.id)),
     sessions: new Set([...sessions.listAllSessionIds(), ...allTasks.map((task) => task.id)]),
     worktrees: worktreeFoldersOf(allTasks),
+    artifacts: new Set(allTasks.map((task) => task.id)),
   };
   let sharesFolderEntry = false;
   let folderEmpty = true;

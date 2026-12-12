@@ -24,8 +24,8 @@ function buildLiveSessionRows(sessionManager: SessionManager, scope: UsageStatsS
   const rows: LiveSessionRow[] = [];
   for (const session of sessionManager.listSessions()) {
     if (session.status !== 'running' && session.status !== 'queued') continue;
-    // No ledger row behind either: a Command Terminal, or a shell pane (#1302).
-    if (isCommandTerminalSession(session) || isShellPaneSession(session)) continue;
+    // No ledger row behind any: a Command Terminal, a shell pane (#1302), or a Design agent (#1370).
+    if (isCommandTerminalSession(session) || isShellPaneSession(session) || session.designAgentFor) continue;
     if (scope.kind === 'project' && session.projectId !== scope.projectId) continue;
 
     // A just-spawned session may have no usage snapshot yet (status.json

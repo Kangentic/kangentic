@@ -934,6 +934,10 @@ msgstr "删除任务"
 msgid "Describe the task for the agent..."
 msgstr "为智能体描述任务…"
 
+#: src/renderer/hooks/useProjectRelocation.tsx
+msgid "Design agent"
+msgstr ""
+
 #: src/renderer/hooks/useDictation.ts
 msgid "Dictation could not start: {reason}"
 msgstr "听写无法启动：{reason}"
@@ -1928,6 +1932,10 @@ msgstr "此项目已不在 Kangentic 中。"
 #: src/renderer/window-manager/components/WindowContent.tsx
 msgid "This task is no longer available."
 msgstr "此任务已不可用。"
+
+#: src/renderer/pop-out/roots/PopOutArtifactsRoot.tsx
+msgid "This task is no longer on the board"
+msgstr ""
 
 #: src/renderer/hooks/usePromptSender.ts
 #, fuzzy

@@ -188,6 +188,11 @@ msgctxt "spoken language"
 msgid "Arabic"
 msgstr "Arabština"
 
+#: src/shared/pop-out/pop-out.ts
+#, fuzzy
+msgid "Artifacts"
+msgstr "Artefakty"
+
 #: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "At a turn end the turn is over, so it sends at once."
@@ -384,11 +389,6 @@ msgstr "neodpovídá {pattern}"
 msgctxt "task status"
 msgid "Done"
 msgstr "Hotovo"
-
-#: src/shared/keybindings/keybindings.ts
-#, fuzzy
-msgid "Draw on the page"
-msgstr "Kreslit na stránku"
 
 #: src/shared/dictation/dictation-languages.ts
 #, fuzzy
@@ -666,6 +666,10 @@ msgstr "Projdi mé minulé konverzace v tomto projektu a najdi zprávy, které p
 #, fuzzy
 msgid "Main project checkout path. Always the base repo, even when the task has a worktree."
 msgstr "Cesta k hlavnímu checkoutu projektu. Vždy jde o základní úložiště, i když má úloha pracovní strom."
+
+#: src/shared/keybindings/keybindings.ts
+msgid "Mark the page"
+msgstr ""
 
 #: src/shared/automations/final-line-match.ts
 #, fuzzy
@@ -1276,11 +1280,6 @@ msgstr "Prohledat výstup aktivního terminálu. Klávesa se přitom nepředá �
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
-msgid "Select element"
-msgstr "Vybrat prvek"
-
-#: src/shared/keybindings/keybindings.ts
-#, fuzzy
 msgid "Select the next file in the Changes panel."
 msgstr "Vybrat další soubor v panelu Změny."
 
@@ -1293,6 +1292,10 @@ msgstr "Vybrat předchozí soubor v panelu Změny."
 #, fuzzy
 msgid "Send every annotation"
 msgstr "Odeslat všechny anotace"
+
+#: src/shared/keybindings/keybindings.ts
+msgid "Send every note"
+msgstr ""
 
 #: src/shared/automations/automation-manifest.ts
 #, fuzzy
@@ -1367,6 +1370,10 @@ msgstr "Zobrazí nebo skryje prohlížeč Kangentic v okně úkolu."
 #, fuzzy
 msgid "Show or hide the project sidebar."
 msgstr "Zobrazí nebo skryje postranní panel projektu."
+
+#: src/shared/keybindings/keybindings.ts
+msgid "Show or hide the task's artifacts over the task window body."
+msgstr ""
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
@@ -1624,6 +1631,10 @@ msgstr "Název"
 #, fuzzy
 msgid "Toggle Agent Monitor"
 msgstr "Přepnout Monitor agentů"
+
+#: src/shared/keybindings/keybindings.ts
+msgid "Toggle Artifacts view"
+msgstr ""
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy

@@ -16,7 +16,13 @@ import {
   hoverAnnotationLayerScript,
   renderAnnotationLayerScript,
 } from '../../src/renderer/components/browser/annotations/annotationLayerScript';
-import { INSPECT_CANCEL_SCRIPT, INSPECT_SCRIPT } from '../../src/renderer/components/browser/inspectScript';
+import {
+  MARK_CAPTURE_HOLD_SCRIPT,
+  MARK_CAPTURE_RELEASE_SCRIPT,
+  MARK_HOVER_CLEAR_SCRIPT,
+  hoverAtPointScript,
+  pickAtPointScript,
+} from '../../src/renderer/components/browser/inspectScript';
 
 const parses = (source: string): void => {
   // Constructing a Function parses its body and throws a SyntaxError on a slip.
@@ -53,9 +59,15 @@ describe('Browser pane guest scripts', () => {
     expect(ANNOTATION_LAYER_SCROLL_SCRIPT).not.toContain('${');
   });
 
-  it('the Select element script parses, and skips the layer host when it hit-tests', () => {
-    parses(INSPECT_SCRIPT);
-    parses(INSPECT_CANCEL_SCRIPT);
-    expect(INSPECT_SCRIPT).toContain(ANNOTATION_LAYER_HOST_ATTRIBUTE);
+  it('the Mark scripts parse, and skip the layer host when they hit-test', () => {
+    parses(pickAtPointScript(12.5, 40));
+    parses(hoverAtPointScript(12.5, 40));
+    parses(MARK_HOVER_CLEAR_SCRIPT);
+    parses(MARK_CAPTURE_HOLD_SCRIPT);
+    parses(MARK_CAPTURE_RELEASE_SCRIPT);
+    expect(pickAtPointScript(1, 2)).toContain(ANNOTATION_LAYER_HOST_ATTRIBUTE);
+    expect(hoverAtPointScript(1, 2)).toContain(ANNOTATION_LAYER_HOST_ATTRIBUTE);
+    // A point that is not a number never reaches the page as text.
+    expect(pickAtPointScript(Number.NaN, Number.POSITIVE_INFINITY)).toContain('elementAtPoint(0, 0)');
   });
 });

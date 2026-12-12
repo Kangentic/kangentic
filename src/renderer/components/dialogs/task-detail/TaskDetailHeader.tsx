@@ -3,11 +3,12 @@ import { useLingui } from '@lingui/react/macro';
 import { plural } from '@lingui/core/macro';
 import { useCopyDisplayId } from './useCopyDisplayId';
 import type { BrowserCrashKind } from '../../../../shared/browser/browser-crash';
-import { X, Trash2, Pencil, LoaderCircle, ArrowDown, FolderGit2, FolderGit, GitPullRequest, GitCompare, ArrowRightLeft, ChevronRight, ChevronLeft, CirclePause, CirclePlay, CircleStop, Clock, SquareChevronRight, Archive, Inbox, Copy, Check, Globe, RefreshCw, PictureInPicture2, MessageSquare, AlignLeft, Search, Terminal, Workflow as WorkflowIcon, Feather } from 'lucide-react';
+import { X, Trash2, Pencil, LoaderCircle, ArrowDown, FolderGit2, FolderGit, GitPullRequest, GitCompare, ArrowRightLeft, ChevronRight, ChevronLeft, CirclePause, CirclePlay, CircleStop, Clock, SquareChevronRight, Archive, Inbox, Copy, Check, Globe, RefreshCw, PictureInPicture2, MessageSquare, AlignLeft, Search, Terminal, Wallpaper, Workflow as WorkflowIcon, Feather } from 'lucide-react';
 import { usePopoverPosition } from '../../../hooks/usePopoverPosition';
 import { ShortcutGlyph, SwimlaneIcon, shortcutIcon } from '../../../utils/swimlane-icons';
 import { ActivityMark } from '../../ActivityMark';
 import { HeaderActionButton } from '../../HeaderActionButton';
+import { ArtifactsHeaderButton } from './ArtifactsHeaderButton';
 import { Tooltip } from '../../Tooltip';
 import { IconSlot } from '../../IconSlot';
 import { IsolatedBadge } from '../../IsolatedBadge';
@@ -25,9 +26,6 @@ import { isLiveSessionStatus } from '../../../../shared/sessions/session-livenes
 import { prStatePresentation } from '../../../lib/pr-state';
 import { usePrChecks, prFixCount } from '../../../hooks/usePrChecks';
 import { useLinkOpener } from '../../../hooks/useLinkOpener';
-import { ArtifactsChip } from '../../artifacts/ArtifactsChip';
-import { ArtifactsKebabItems } from '../../artifacts/ArtifactsKebabItems';
-import { requestArtifactsFocus } from '../../artifacts/artifacts-focus';
 import { IssueChip } from '../../issue-links/IssueChip';
 import { IssueKebabItems } from '../../issue-links/IssueKebabItems';
 import { requestIssueLinksFocus } from '../../issue-links/issue-links-focus';
@@ -156,6 +154,9 @@ interface TaskDetailHeaderProps {
   canShowBrowser: boolean;
   browserOpen: boolean;
   onToggleBrowser: () => void;
+  /** The Artifacts view covers the window body (#1370). */
+  artifactsOpen: boolean;
+  onToggleArtifacts: () => void;
   /** A Browser pane guest is alive for the task (showing, hidden, or parked). */
   browserAlive: boolean;
   /** That guest's page stopped, and why: the badge turns red and the tip says so. */
@@ -210,6 +211,8 @@ export function TaskDetailHeader({
   canShowBrowser,
   browserOpen,
   onToggleBrowser,
+  artifactsOpen,
+  onToggleArtifacts,
   browserAlive,
   browserCrash,
   browserDriving,
@@ -292,6 +295,9 @@ export function TaskDetailHeader({
   const changesBadge = changesBadgeKind(prFixes, prReady, git.state);
   const changesFacts = useChangesFacts(prFixes, prReady, git.state);
 
+  // Artifacts view toggle (#1370): the task's local pages and canvases, and its
+  // linked artifacts, over the whole window body.
+  const artifactsButton = <ArtifactsHeaderButton open={artifactsOpen} onToggle={onToggleArtifacts} />;
   // Quick-access pills, highest priority collapses LAST. The title is reserved only
   // up to a ~50ch floor (useHeaderPillOverflow); these compete for whatever is left
   // above the floor. Among the built-in defaults the order is Conversation ->
@@ -314,10 +320,15 @@ export function TaskDetailHeader({
     // Escape or Tab hands the keyboard back to the button that opened the menu.
     if (refocusTrigger) promptsAnchorRef.current?.querySelector<HTMLButtonElement>('button')?.focus();
   }, []);
-  const hasArtifacts = (task.artifacts?.length ?? 0) > 0;
   const hasIssues = (task.issue_links?.length ?? 0) > 0;
   const pillSpecs = useMemo<HeaderPillSpec[]>(() => {
     const specs: HeaderPillSpec[] = [];
+    // The Artifacts view (#1370), on every task: it is where an agent's pages
+    // and canvases show, where a person starts one, and where the task's links
+    // are listed. It replaced the header's link menu. It folds after Conversation
+    // and before Browser: on every task, a higher rank takes the room of a button
+    // the task already had.
+    specs.push({ id: 'artifacts-view', priority: 19 });
     if (terminalFind.available) specs.push({ id: 'find', priority: 22 });
     if (task.worktree_path || projectPath) specs.push({ id: 'folder', priority: 40 });
     // A workflow task's route and blockers, kept above Changes: it is the one
@@ -326,9 +337,7 @@ export function TaskDetailHeader({
     if (canShowChanges) specs.push({ id: 'changes', priority: 30 });
     if (canShowShell) specs.push({ id: 'shell', priority: 25 });
     if (canShowBrowser) specs.push({ id: 'browser', priority: 20 });
-    // The task's artifacts: folds after Conversation, into the menu's own Artifacts item.
-    if (hasArtifacts) specs.push({ id: 'artifacts', priority: 19 });
-    // The task's issues (#1317), beside Artifacts and folding with it, into the menu's own issue items.
+    // The task's issues (#1317): folds after Conversation, into the menu's own issue items.
     if (hasIssues) specs.push({ id: 'issues', priority: 19 });
     if (canOpenConversation) specs.push({ id: 'conversation', priority: 18 });
     if (canSendPrompt) specs.push({ id: 'prompts', priority: 17 });
@@ -336,7 +345,7 @@ export function TaskDetailHeader({
       specs.push({ id: `shortcut:${action.id ?? action.label}`, priority: 10 });
     }
     return specs;
-  }, [terminalFind.available, task.worktree_path, projectPath, canShowWorkflow, onToggleWorkflow, canShowChanges, canShowShell, canShowBrowser, hasArtifacts, hasIssues, canOpenConversation, canSendPrompt, headerShortcuts]);
+  }, [terminalFind.available, task.worktree_path, projectPath, canShowWorkflow, onToggleWorkflow, canShowChanges, canShowShell, canShowBrowser, hasIssues, canOpenConversation, canSendPrompt, headerShortcuts]);
 
   const hiddenPillIds = useHeaderPillOverflow(headerRef, leadingRef, trailingRef, titleSpanRef, pillsRef, pillSpecs);
   const showPill = (id: string) => !hiddenPillIds.has(id);
@@ -422,8 +431,14 @@ export function TaskDetailHeader({
           narrows (useHeaderPillOverflow). Hidden for archived tasks; the title then
           fills the row. Each pill is wrapped so the overflow calc can measure it via
           `data-pill-id`. */}
+      {/* A completed task's strip opens the view, which then covers it: the way back. */}
+      {isArchived && artifactsOpen && artifactsButton}
       {!isArchived && (
         <div ref={pillsRef} className="flex items-center gap-3 flex-shrink-0">
+          {showPill('artifacts-view') && (
+            <div data-pill-id="artifacts-view" className="flex-shrink-0">{artifactsButton}</div>
+          )}
+
           {/* Find in terminal: opens the find bar on this task's terminal. Absent
               while the task has no terminal in this window. */}
           {showPill('find') && terminalFind.available && (
@@ -539,20 +554,6 @@ export function TaskDetailHeader({
                 variant="header"
                 onEdit={() => { requestIssueLinksFocus(task.id); setIsEditing(true); }}
                 testId="issues-button"
-              />
-            </div>
-          )}
-
-          {/* Artifacts: the task's designs, diagrams and documents (#1056). One
-              opens on a click; several open a menu. Absent for a task with none.
-              No count badge: the tip gives the count. */}
-          {showPill('artifacts') && hasArtifacts && (
-            <div data-pill-id="artifacts" className="flex-shrink-0">
-              <ArtifactsChip
-                task={task}
-                variant="header"
-                onEdit={() => { requestArtifactsFocus(task.id); setIsEditing(true); }}
-                testId="artifacts-button"
               />
             </div>
           )}
@@ -673,6 +674,8 @@ export function TaskDetailHeader({
               canShowBrowser={canShowBrowser}
               browserOpen={browserOpen}
               onToggleBrowser={onToggleBrowser}
+              artifactsOpen={artifactsOpen}
+              onToggleArtifacts={onToggleArtifacts}
               browserAlive={browserAlive}
               onCloseBrowser={onCloseBrowser}
               git={git}
@@ -759,6 +762,9 @@ interface TaskDetailKebabItemsProps {
   canShowBrowser: boolean;
   browserOpen: boolean;
   onToggleBrowser: () => void;
+  /** The Artifacts view covers the window body (#1370). */
+  artifactsOpen: boolean;
+  onToggleArtifacts: () => void;
   browserAlive: boolean;
   onCloseBrowser: () => void;
   git: GitActions;
@@ -811,6 +817,8 @@ function TaskDetailKebabItems({
   canShowBrowser,
   browserOpen,
   onToggleBrowser,
+  artifactsOpen,
+  onToggleArtifacts,
   browserAlive,
   onCloseBrowser,
   git,
@@ -1132,6 +1140,14 @@ function TaskDetailKebabItems({
         />
       )}
 
+      {/* Artifacts view (parity with the header pill) */}
+      <KebabMenuItem
+        icon={<Wallpaper size={14} />}
+        label={artifactsOpen ? t`Hide artifacts` : t`Show artifacts`}
+        onClick={() => { closeAll(); onToggleArtifacts(); }}
+        data-testid="kebab-toggle-artifacts"
+      />
+
       {/* Changes */}
       {canShowChanges && (
         <KebabMenuItem
@@ -1195,9 +1211,6 @@ function TaskDetailKebabItems({
           data-testid="kebab-toggle-shell"
         />
       )}
-
-      {/* Artifacts (parity with the header button, so the overflow holds it when it folds) */}
-      <ArtifactsKebabItems task={task} close={closeAll} />
 
       {/* Issues (#1317): Link issue..., then Open issue #n, so the overflow holds the header button when it folds. */}
       <IssueKebabItems

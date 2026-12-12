@@ -18,12 +18,22 @@ function setPlatform(platform: NodeJS.Platform): void {
 function fakeWindow(destroyed = false) {
   const handle = Buffer.alloc(8);
   handle.writeBigUInt64LE(0x1234n, 0);
+  const onceListeners = new Map<string, () => void>();
   const window = {
     isDestroyed: vi.fn(() => destroyed),
     minimize: vi.fn(),
+    showInactive: vi.fn(),
     getNativeWindowHandle: vi.fn(() => handle),
+    once: vi.fn((event: string, listener: () => void) => {
+      onceListeners.set(event, listener);
+    }),
   };
-  return { window, asBrowserWindow: window as unknown as BrowserWindow };
+  const emitOnce = (event: string): void => {
+    const listener = onceListeners.get(event);
+    onceListeners.delete(event);
+    listener?.();
+  };
+  return { window, asBrowserWindow: window as unknown as BrowserWindow, emitOnce };
 }
 
 /** A fresh module each time: it caches the koffi load for the life of the process. */
@@ -56,6 +66,29 @@ describe('showMinimizedInactive', () => {
 
     expect(showWindow).toHaveBeenCalledWith(0x1234n, SW_SHOWMINNOACTIVE);
     expect(window.minimize).not.toHaveBeenCalled();
+  });
+
+  it('shows the window through Electron on its first restore, so Chromium draws it', async () => {
+    const { showMinimizedInactive } = await loadModule(() => ({
+      default: { load: () => ({ func: () => () => true }) },
+    }));
+    const { window, asBrowserWindow, emitOnce } = fakeWindow();
+
+    await showMinimizedInactive(asBrowserWindow);
+    expect(window.showInactive).not.toHaveBeenCalled();
+
+    emitOnce('restore');
+    expect(window.showInactive).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves the restore alone when Electron minimized the window itself', async () => {
+    setPlatform('linux');
+    const { showMinimizedInactive } = await loadModule(() => ({ default: { load: vi.fn() } }));
+    const { window, asBrowserWindow } = fakeWindow();
+
+    await showMinimizedInactive(asBrowserWindow);
+
+    expect(window.once).not.toHaveBeenCalled();
   });
 
   it('falls back to minimize() and resolves when koffi cannot load', async () => {

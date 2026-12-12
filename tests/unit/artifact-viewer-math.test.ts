@@ -1,0 +1,230 @@
+/**
+ * The canvas viewer's arithmetic (#1370): a zoom keeps the point under the
+ * pointer still, a canvas opens at 100% with its column centered, and a board
+ * grows from its height reports without running away on viewport-sized content.
+ */
+import { describe, expect, it } from 'vitest';
+import {
+  BOARD_GAP,
+  BOARD_HEADER_HEIGHT,
+  CANVAS_PADDING,
+  MAX_BOARD_GROWTHS,
+  MAX_BOARD_HEIGHT,
+  MAX_ZOOM,
+  MIN_ZOOM,
+  acceptBoardHeight,
+  boardTops,
+  clampPan,
+  fitView,
+  headerScale,
+  insetsAtZoom,
+  initialView,
+  sanitizeView,
+  zoomAt,
+  type BoardGrowth,
+} from '../../src/artifact-viewer/view-math';
+
+describe('zoomAt', () => {
+  it('keeps the canvas point under the pointer where it was on screen', () => {
+    const view = { x: 100, y: 50, zoom: 1 };
+    const zoomed = zoomAt(view, 2, 300, 250);
+    // The canvas point under (300, 250) before: ((300-100)/1, (250-50)/1) = (200, 200).
+    expect((300 - zoomed.x) / zoomed.zoom).toBeCloseTo(200);
+    expect((250 - zoomed.y) / zoomed.zoom).toBeCloseTo(200);
+    expect(zoomed.zoom).toBe(2);
+  });
+
+  it('holds the zoom inside its range', () => {
+    expect(zoomAt({ x: 0, y: 0, zoom: 1 }, 100, 0, 0).zoom).toBe(MAX_ZOOM);
+    expect(zoomAt({ x: 0, y: 0, zoom: 1 }, 0.0001, 0, 0).zoom).toBe(MIN_ZOOM);
+  });
+});
+
+describe('initialView and boardTops', () => {
+  it('opens at 100% with the column centered when it fits, and at the left edge when it does not', () => {
+    const fits = initialView([800, 1200], 2000);
+    expect(fits.zoom).toBe(1);
+    expect(fits.x).toBe((2000 - (1200 + CANVAS_PADDING * 2)) / 2);
+    expect(initialView([3000], 1200)).toEqual({ x: 0, y: 0, zoom: 1 });
+  });
+
+  it('stacks boards top to bottom under their title rows', () => {
+    expect(boardTops([500, 300, 100])).toEqual([
+      CANVAS_PADDING,
+      CANVAS_PADDING + BOARD_HEADER_HEIGHT + 500 + BOARD_GAP,
+      CANVAS_PADDING + (BOARD_HEADER_HEIGHT + BOARD_GAP) * 2 + 800,
+    ]);
+  });
+});
+
+describe('clampPan', () => {
+  it('stops content taller than the view with its edge at the view edge, never past it', () => {
+    // 1000 tall at 100% in a 400 tall view: y runs from -600 to 0.
+    expect(clampPan({ x: 0, y: -5000, zoom: 1 }, 500, 1000, 800, 400).y).toBe(-600);
+    expect(clampPan({ x: 0, y: 300, zoom: 1 }, 500, 1000, 800, 400).y).toBe(0);
+    expect(clampPan({ x: 0, y: -250, zoom: 1 }, 500, 1000, 800, 400).y).toBe(-250);
+  });
+
+  it('holds content that fits still: centered across, at the top', () => {
+    // 500 by 300 in an 800 by 400 view fits both ways, so no pan moves it.
+    for (const asked of [{ x: -40, y: -30 }, { x: 900, y: 90 }, { x: 150, y: 0 }]) {
+      expect(clampPan({ ...asked, zoom: 1 }, 500, 300, 800, 400)).toEqual({ x: 150, y: 0, zoom: 1 });
+    }
+  });
+
+  it('holds still, centered, when the boards fit but their padding does not', () => {
+    // 420 tall with 48 of padding each side in a 400 view: the boards (324) fit, so no pan
+    // moves it, and the 20 pixels of padding that do not fit split top and bottom.
+    for (const y of [-100, -20, 0, 50]) {
+      expect(clampPan({ x: 150, y, zoom: 1 }, 500, 420, 800, 400).y).toBe(-10);
+    }
+    // One pixel more than the padding can hide, and the view pans again.
+    expect(clampPan({ x: 150, y: -1000, zoom: 1 }, 500, 400 + CANVAS_PADDING * 2 + 1, 800, 400).y).toBe(-(CANVAS_PADDING * 2 + 1));
+  });
+
+  it('holds still only the axis that fits', () => {
+    // 500 wide fits 800; 1000 tall does not fit 400.
+    expect(clampPan({ x: -40, y: -250, zoom: 1 }, 500, 1000, 800, 400)).toEqual({ x: 150, y: -250, zoom: 1 });
+  });
+
+  it('measures the content at the view zoom', () => {
+    // 500 by 300 at 4x is 2000 by 1200 in an 800 by 400 view.
+    expect(clampPan({ x: -5000, y: -5000, zoom: 4 }, 500, 300, 800, 400)).toEqual({ x: -1200, y: -800, zoom: 4 });
+  });
+
+  it('leaves the view alone while the content or the view has no size', () => {
+    const view = { x: -900, y: 900, zoom: 1 };
+    expect(clampPan(view, 0, 0, 800, 400)).toEqual(view);
+    expect(clampPan(view, 500, 300, 0, 0)).toEqual(view);
+  });
+
+  it('keeps the boards clear of the view\'s floating controls', () => {
+    const insets = { top: 30, bottom: 50 };
+    // Boards that fit hold still under the top controls.
+    expect(clampPan({ x: 0, y: -200, zoom: 1 }, 500, 300, 800, 400, insets).y).toBe(30);
+    // Taller ones stop below the top controls and above the bottom ones.
+    expect(clampPan({ x: 0, y: 999, zoom: 1 }, 500, 1000, 800, 400, insets).y).toBe(30);
+    expect(clampPan({ x: 0, y: -5000, zoom: 1 }, 500, 1000, 800, 400, insets).y).toBe(400 - 50 - 1000);
+    expect(initialView([500], 800, 30).y).toBe(30);
+  });
+});
+
+describe('fitView', () => {
+  const insets = { top: 28, bottom: 56 };
+  const home = { x: 0, y: 28, zoom: 1 };
+  /** Where the boards sit on screen: the first one's header down to the last one's frame. */
+  const onScreen = (view: { x: number; y: number; zoom: number }, contentWidth: number, contentHeight: number) => {
+    const frameTop = view.y + (CANVAS_PADDING + BOARD_HEADER_HEIGHT) * view.zoom;
+    return {
+      left: view.x + CANVAS_PADDING * view.zoom,
+      right: view.x + (contentWidth - CANVAS_PADDING) * view.zoom,
+      // The header's row and the 8 under it.
+      top: frameTop - 8 * view.zoom - 28 * headerScale(view.zoom) * view.zoom,
+      bottom: view.y + (contentHeight - CANVAS_PADDING) * view.zoom,
+    };
+  };
+
+  it('shows every board between the controls, centered both ways, smaller or larger than 100%', () => {
+    for (const [contentWidth, contentHeight] of [[1700, 1100], [1300, 900], [600, 400]]) {
+      const fitted = fitView(home, contentWidth, contentHeight, 1200, 700, insets);
+      if (!fitted) throw new Error('nothing to fit');
+      const box = onScreen(fitted, contentWidth, contentHeight);
+      // The name pill ends 48 down and the message field starts 56 up.
+      expect(box.top).toBeGreaterThanOrEqual(51);
+      expect(box.bottom).toBeLessThanOrEqual(700 - 63);
+      expect(box.left).toBeGreaterThanOrEqual(23);
+      expect(Math.abs(box.left - (1200 - box.right))).toBeLessThanOrEqual(2);
+      expect(Math.abs((box.top - 52) - (700 - 64 - box.bottom))).toBeLessThanOrEqual(2);
+      // Whichever way is tighter is filled.
+      expect(Math.min(box.left - 24, box.top - 52)).toBeLessThanOrEqual(1);
+    }
+    expect(fitView(home, 600, 400, 1200, 700, insets)?.zoom).toBeGreaterThan(1);
+  });
+
+  it('fits only the width when the whole canvas would be under 50%, and keeps the place', () => {
+    // 1300 by 6000 in 1200 by 700: the whole of it would be about 10%.
+    const middle = { x: 0, y: -2650, zoom: 1 };
+    const fitted = fitView(middle, 1300, 6000, 1200, 700, insets);
+    if (!fitted) throw new Error('nothing to fit');
+    expect(fitted.zoom).toBeCloseTo((1200 - 48) / (1300 - CANVAS_PADDING * 2));
+    const atMiddle = (view: { y: number; zoom: number }) => (350 - view.y) / view.zoom;
+    expect(Math.abs(atMiddle(fitted) - atMiddle(middle))).toBeLessThan(2);
+    // Fitting it again moves nothing.
+    expect(fitView(fitted, 1300, 6000, 1200, 700, insets)).toEqual(fitted);
+  });
+
+  it('never draws a narrow canvas too tall to fit past 100%', () => {
+    // A phone's page: its width alone would fit at about 350%.
+    expect(fitView(home, 390, 3000, 1200, 700, insets)).toMatchObject({ x: Math.round((1200 - 390) / 2), zoom: 1 });
+  });
+
+  it('has nothing to fit while the content or the view has no size', () => {
+    expect(fitView(home, 0, 0, 1200, 700)).toBeNull();
+    expect(fitView(home, 600, 400, 0, 0)).toBeNull();
+  });
+
+  it('holds boards that fit where it centered them, until they no longer fit', () => {
+    // 500 by 300 fits an 800 by 400 view, so it rests where it was put, not at the top.
+    expect(clampPan({ x: 0, y: 0, zoom: 1 }, 500, 300, 800, 400, { top: 0, bottom: 0 }, 37).y).toBe(37);
+    // 1000 tall does not, and pans as usual.
+    expect(clampPan({ x: 0, y: -250, zoom: 1 }, 500, 1000, 800, 400, { top: 0, bottom: 0 }, 37).y).toBe(-250);
+  });
+});
+
+describe('insetsAtZoom', () => {
+  it('leaves 100% and closer alone', () => {
+    expect(insetsAtZoom({ top: 28, bottom: 20 }, 1)).toEqual({ top: 28, bottom: 20 });
+    expect(insetsAtZoom({ top: 28, bottom: 20 }, 2)).toEqual({ top: 28, bottom: 20 });
+  });
+
+  it('keeps the first header on screen and under the controls at every zoom out', () => {
+    for (const zoom of [0.75, 0.5, 0.3, MIN_ZOOM]) {
+      const frameTop = insetsAtZoom({ top: 28, bottom: 20 }, zoom).top + (CANVAS_PADDING + BOARD_HEADER_HEIGHT) * zoom;
+      const headerTop = frameTop - BOARD_HEADER_HEIGHT * headerScale(zoom) * zoom;
+      // The name pill ends 48px down.
+      expect(headerTop).toBeGreaterThanOrEqual(44);
+      expect(frameTop).toBeLessThan(200);
+    }
+  });
+});
+
+describe('sanitizeView', () => {
+  it('takes a finite view and clamps its zoom, and refuses anything else', () => {
+    expect(sanitizeView({ x: 1, y: 2, zoom: 9 })).toEqual({ x: 1, y: 2, zoom: MAX_ZOOM });
+    expect(sanitizeView({ x: Number.NaN, y: 2, zoom: 1 })).toBeNull();
+    expect(sanitizeView({ x: 1, y: 2 })).toBeNull();
+    expect(sanitizeView('view')).toBeNull();
+  });
+});
+
+describe('acceptBoardHeight', () => {
+  const start: BoardGrowth = { height: 500, growths: 0, lastGrowth: 0 };
+
+  it('grows to a taller report and ignores one that is not taller or not a number', () => {
+    expect(acceptBoardHeight(start, 1400)).toEqual({ height: 1400, growths: 1, lastGrowth: 900 });
+    expect(acceptBoardHeight(start, 500)).toBeNull();
+    expect(acceptBoardHeight(start, 300)).toBeNull();
+    expect(acceptBoardHeight(start, '900')).toBeNull();
+    expect(acceptBoardHeight(start, Number.POSITIVE_INFINITY)).toBeNull();
+    expect(acceptBoardHeight(start, 10 ** 9)?.height).toBe(MAX_BOARD_HEIGHT);
+  });
+
+  it('stops for good when a growth repeats the last one: content that follows the frame', () => {
+    // A 100vh hero above 400px of content: every growth asks for 400 more.
+    const first = acceptBoardHeight(start, 900);
+    expect(first).toEqual({ height: 900, growths: 1, lastGrowth: 400 });
+    const second = first ? acceptBoardHeight(first, 1300) : null;
+    expect(second).toEqual({ height: 900, growths: MAX_BOARD_GROWTHS, lastGrowth: 400 });
+    expect(second ? acceptBoardHeight(second, 5000) : 'unreached').toBeNull();
+  });
+
+  it('stops after the growth cap', () => {
+    let growth: BoardGrowth = start;
+    for (let step = 1; step <= MAX_BOARD_GROWTHS; step += 1) {
+      const next = acceptBoardHeight(growth, growth.height + 100 * step);
+      expect(next).not.toBeNull();
+      if (next) growth = next;
+    }
+    expect(acceptBoardHeight(growth, growth.height + 5000)).toBeNull();
+  });
+});

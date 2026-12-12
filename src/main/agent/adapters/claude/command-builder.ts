@@ -6,9 +6,10 @@ import { resolveBridgeScript } from '../../shared/bridge-utils';
 import { interpolateTemplate } from '../../shared/template-utils';
 import { toClaudeModelArgument } from './model-display-name';
 import { peekModelPickerAliasIds } from './model-picker-probe';
-import { buildHooks, CLAUDE_BACKGROUND_SHELL_HINT_SPEC, CLAUDE_BRIDGE_SHELL, CLAUDE_PLAN_APPROVAL_SPEC, claudeBrowserPolicySpec, claudeSessionStartContextReply } from './hook-manager';
+import { buildHooks, CLAUDE_BACKGROUND_SHELL_HINT_SPEC, CLAUDE_BRIDGE_SHELL, CLAUDE_PLAN_APPROVAL_SPEC, claudeBrowserPolicySpec, claudeDesignEditSpec, claudeSessionStartContextReply } from './hook-manager';
+import { appendedSystemPrompt } from '../../shared/appended-system-prompt';
+import { buildDesignEditCommand, designEditMatcher } from '../../shared/design-edit-hook';
 import {
-  BROWSER_POLICY_PROMPT,
   browserPolicyMatcher,
   browserServerToolPrefix,
   buildBrowserPolicyCommand,
@@ -459,14 +460,13 @@ export class CommandBuilder {
     // `claude --help` with no recorded first version, and Claude exits on an
     // unknown option ("error: unknown option", 2.1.317), so a CLI that predates
     // it would fail every spawn. The text is one line with no character a host
-    // shell treats specially (BROWSER_POLICY_PROMPT), quoted like the prompt.
+    // shell treats specially (appendedSystemPrompt), quoted like the prompt.
     // Claude records the system prompt on a conversation's first request, so a
     // resumed conversation keeps the one it started with until it compacts,
     // and a subagent never gets it (probed on 2.1.317). The hook covers both.
-    if (options.browserAutomationEnabled === true) {
-      parts.push('--append-system-prompt', quoteArg(BROWSER_POLICY_PROMPT, shell));
-      if (!options.readOnly) parts.push('--no-chrome');
-    }
+    const systemPrompt = appendedSystemPrompt(options);
+    if (systemPrompt) parts.push('--append-system-prompt', quoteArg(systemPrompt, shell));
+    if (options.browserAutomationEnabled === true && !options.readOnly) parts.push('--no-chrome');
     // Other checkouts the agent may read with no permission prompt (a workflow
     // agent's other projects). One flag per directory: `--add-dir` takes a list,
     // and the prompt, which would otherwise join it, comes after `--` below.
@@ -715,6 +715,17 @@ export class CommandBuilder {
           ? wslHookReplyCommand(wslHooks, place, 'browser-policy', encodeHookSpec(browserPolicySpec))
           : buildBrowserPolicyCommand(CLAUDE_BRIDGE_SHELL, toForwardSlash(resolveBridgeScript('browser-policy-bridge')), browserPolicySpec),
       };
+      // A Design agent only draws, so its edits stay in its drawing folder.
+      let designEdit: { matcher: string; command: string } | undefined;
+      if (options.editFolders) {
+        const designSpec = claudeDesignEditSpec(options.editFolders, place);
+        designEdit = {
+          matcher: designEditMatcher(designSpec),
+          command: wslHooks && place
+            ? wslHookReplyCommand(wslHooks, place, 'design-edit', encodeHookSpec(designSpec))
+            : buildDesignEditCommand(CLAUDE_BRIDGE_SHELL, toForwardSlash(resolveBridgeScript('design-edit-bridge')), designSpec),
+        };
+      }
       // The account notice (task #1248). A local CLI's SessionStart event hook prints it. A WSL or
       // SSH CLI's events go through the transport, which prints nothing, so it gets the notice
       // from a reply request of its own instead.
@@ -738,6 +749,7 @@ export class CommandBuilder {
         planToolApprovalCommand,
         backgroundShellHintCommand,
         browserPolicy,
+        designEdit,
         ...sessionStartHooks,
         ...(wslHooks && place
           ? { eventCommand: (eventType: string, ...directives: string[]) => wslHookEventCommand(wslHooks, place, eventType, ...directives) }

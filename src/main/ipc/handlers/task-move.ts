@@ -26,6 +26,8 @@ import {
 } from '../helpers';
 import { closeTaskWindows } from '../helpers/task-windows';
 import { endTaskShellPanes } from '../../shell-pane/shell-pane-service';
+import { endDesignAgentFor } from '../../artifacts/design-agent';
+import { removeTaskArtifactsOnDone } from '../../artifacts/local/local-artifact-service';
 import { showAutomationNotification } from '../../automations/shared/show-automation-notification';
 import { autoLinkPRForTask } from '../../pr/pr-linking';
 import { forgetPRLinkOnTodoReset } from '../../pr/pr-link-reset';
@@ -1205,6 +1207,8 @@ export async function handleTaskMove(
         // The task's shell pane ends at Done, and before the reap: a live PTY
         // root protects its own tree from it, and the shell holds the worktree.
         await endTaskShellPanes(context, task.id);
+        // Its Design agent too (#1370): it works in the task's folder and carries the task's tag.
+        await endDesignAgentFor(context, resolvedProjectId, task.id);
         // Kill everything the task's agents left running, across every session
         // the task ever ran (a Code Review entry or a Pause suspended earlier
         // ones), before anything tries to delete the worktree. A backgrounded
@@ -1250,6 +1254,11 @@ export async function handleTaskMove(
         // purpose: the task carrying a reason is the one WITHOUT a worktree.
         if (tasks.getById(task.id)) {
           tasks.setWorktreeSkipReason(task.id, null);
+        }
+        // Settings > Artifacts > When moved to Done (#1370). A global setting no
+        // project overrides; after the reap, so no agent is still saving into it.
+        if (context.configManager.getEffectiveConfig(resolvedProjectPath || undefined).artifacts?.onDone === 'delete') {
+          void removeTaskArtifactsOnDone(resolvedProjectId, resolvedProjectPath ?? null, tasks, task.id);
         }
 
         // Done's enter rows run after the suspend and the worktree set-aside,

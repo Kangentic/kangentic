@@ -29,6 +29,7 @@ export const IPC = {
   DEV_SEED_GIT_CHANGES: 'dev:seedGitChanges',
   DEV_SEED_LARGE_CONVERSATION: 'dev:seedLargeConversation',
   DEV_SEED_USAGE_DATA: 'dev:seedUsageData',
+  DEV_SEED_ARTIFACTS: 'dev:seedArtifacts',
   DEV_SIMULATE_LOW_MEMORY: 'dev:simulateLowMemory',
   DEV_SEED_KNOWLEDGE_GRAPH: 'dev:seedKnowledgeGraph',
   DEV_SEED_KNOWLEDGE_GRAPH_REAL: 'dev:seedKnowledgeGraphReal',
@@ -61,6 +62,42 @@ export const IPC = {
   TASK_DELETED_BY_AGENT: 'task:deletedByAgent',
   TASK_SESSION_RESYNC: 'task:sessionResync',
   TASK_PR_LINK_CHANGED: 'task:prLinkChanged',
+  // Local artifacts (#1370)
+  ARTIFACTS_LIST: 'artifacts:list',
+  ARTIFACTS_URLS: 'artifacts:urls',
+  ARTIFACTS_DELETE_VERSION: 'artifacts:deleteVersion',
+  ARTIFACTS_DELETE_PREVIOUS_VERSIONS: 'artifacts:deletePreviousVersions',
+  ARTIFACTS_DELETE: 'artifacts:delete',
+  ARTIFACTS_SEND: 'artifacts:send',
+  ARTIFACTS_WARM_AGENT: 'artifacts:warmAgent',
+  // Publish (#1370 [85]): ask the Design agent, list what runs, and the push that ends one.
+  ARTIFACTS_PUBLISH: 'artifacts:publish',
+  ARTIFACTS_PUBLISHING: 'artifacts:publishing',
+  ARTIFACTS_SHOW_PUBLISH_BUTTONS: 'artifacts:showPublishButtons',
+  ARTIFACTS_PUBLISH_ENDED: 'artifacts:publishEnded',
+  ARTIFACTS_NEW_CANVAS: 'artifacts:newCanvas',
+  ARTIFACTS_STILL: 'artifacts:still',
+  ARTIFACTS_IMPORT_FILE: 'artifacts:importFile',
+  // A dropped file sent to a host: what has crossed, to the window that dropped
+  // it, and the Cancel that stops it.
+  ARTIFACTS_IMPORT_PROGRESS: 'artifacts:importProgress',
+  ARTIFACTS_CANCEL_IMPORT: 'artifacts:cancelImport',
+  ARTIFACTS_SNAPSHOT_ORIGINAL: 'artifacts:snapshotOriginal',
+  ARTIFACTS_RETAKE_ORIGINAL: 'artifacts:retakeOriginal',
+  ARTIFACTS_CHANGED: 'artifacts:changed',
+  // A link's board made live shows the real site in a webview of its own; main
+  // learns its guest so an Escape typed into the site leaves live.
+  ARTIFACTS_LIVE_LINK_GUEST: 'artifacts:liveLinkGuest',
+  ARTIFACTS_PICK_ELEMENT: 'artifacts:pickElement',
+  ARTIFACTS_LIVE_LINK_ESCAPE: 'artifacts:liveLinkEscape',
+  // A popped-out view's drawer reports the terminals it shows, and main tells
+  // the other windows to let go of them: one PTY takes one xterm.
+  ARTIFACTS_HOLD_TERMINALS: 'artifacts:holdTerminals',
+  ARTIFACTS_GET_TERMINALS_ELSEWHERE: 'artifacts:getTerminalsElsewhere',
+  ARTIFACTS_TERMINALS_ELSEWHERE: 'artifacts:terminalsElsewhere',
+  // A popped-out view's Choose agent: Settings > Artifacts, in the main window.
+  ARTIFACTS_OPEN_SETTINGS: 'artifacts:openSettings',
+  ARTIFACTS_SETTINGS_REQUESTED: 'artifacts:settingsRequested',
   TASK_MOVED_BY_MOBILE: 'task:movedByMobile',
   // A move Kangentic made on its own: a Move to column automation at a turn
   // end, or a workflow starting or advancing a task. Quiet: the board reloads,

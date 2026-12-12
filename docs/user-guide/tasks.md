@@ -121,26 +121,31 @@ message once more.
 ## Artifacts
 
 A task keeps links to what it is built from and what it produces: a Figma file, a requirements
-document, a diagram, a page an agent published. They show as a chip on the card, as a button in
-the task window's header, and as a count on a completed task's strip. On the card the chip comes
-after the issue and before the PR. Two pills split the row in halves, and with all three the PR
-takes a second row. A name that fits is centered, and a longer one is cut at the right edge.
+document, a diagram, a page an agent published. They show as a chip on the card, in the Artifacts
+view that the task window's header button opens, and as a count on a completed task's strip. On the
+card the chip comes after the issue and before the PR. Two pills split the row in halves, and with
+all three the PR takes a second row. A name that fits is centered, and a longer one is cut at the
+right edge.
 
-- **One artifact**: the chip shows the tool's logo and the artifact's name, and a click opens it.
-- **Several**: the chip shows a count, and a click opens a menu that lists them. Arrow keys move
-  between rows, Enter opens one, and Escape closes the menu.
+Pages and canvases an agent saves with `kangentic_artifact_save` are not links. They are local
+artifacts, kept in the project and counted on the same chip. See
+[Artifact tools](../integrations/mcp-server/artifact-tools.md).
 
-A click opens your default browser, and Ctrl click (Cmd on macOS) opens the Kangentic browser beside
-the task's terminal while its agent is running. Settings > Behavior > Links swaps the two.
+The chip shows the first artifact's name, with a chevron when there are more. With one artifact, a
+click opens the task's window on the [Artifacts view](task-detail.md#artifacts-view). With more, a
+click opens a menu of them, newest first, each with its latest version and age, and a share icon
+on one you published. A row opens that
+artifact, a link with no copy here opens in your browser, and **Edit artifacts** opens the view.
+In the view, a click on a link shows
+a copy of its page, and Ctrl click (Cmd on macOS) opens it in your default browser.
 
 Links get onto a task three ways:
 
 - **You add them.** Open the task's edit form, click **Add artifact** under the Branch and Pull
   request row, and paste a link. Each artifact is a row there: its name over its link, a pencil that
-  renames it in place and a remove button. The menu's **Edit artifacts** opens the form with the
-  add field ready. When a task's links were published from two agent accounts, the menu and this
-  form also name each link's account and when it was published, and the newer copy of a page comes
-  first.
+  renames it in place and a remove button. When a task's links were published from two agent
+  accounts, this form also names each link's account and when it was published, and the newer copy
+  of a page comes first.
 - **An agent adds them**, with the `kangentic_update_task` tool, when you ask it to or when it has
   one to share.
 - **Kangentic finds them.** A recognised link in the task's description, a page the agent
@@ -169,7 +174,7 @@ A message for a column that runs no agent is held until the task's next agent st
 
 ## Complete a Task
 
-Drag to Done. The worktree directory is moved aside at once and its files are deleted in the background to reclaim disk, never while another task's setup script runs. The session is suspended (not destroyed), the task is archived, and the conversation ID is preserved. The branch is kept. A clean move happens silently; a confirmation dialog appears when the worktree has uncommitted files, which are lost, or, with **git.autoCleanup** on (the default), when the branch has commits on no remote, which stay on it. A branch whose changes are already in its base, such as a squash-merged one, has no such commits. If you later unarchive the task and drag it to an active column, Kangentic recreates the worktree and the agent resumes with full conversation context.
+Drag to Done. The worktree directory is moved aside at once and its files are deleted in the background to reclaim disk, never while another task's setup script runs. The session is suspended (not destroyed), the task is archived, and the conversation ID is preserved. The branch is kept. A clean move happens silently; a confirmation dialog appears when the worktree has uncommitted files, which are lost, or, with **git.autoCleanup** on (the default), when the branch has commits on no remote, which stay on it. A branch whose changes are already in its base, such as a squash-merged one, has no such commits. If you later unarchive the task and drag it to an active column, Kangentic recreates the worktree and the agent resumes with full conversation context. The task's local artifacts stay with it, unless [Settings > Artifacts](settings.md#artifacts) > When moved to Done is Delete, which removes them on the move.
 
 Anything the task's agent left running in its folder, such as a dev server it started in the background, is stopped before the worktree is removed. When that happens a toast gives the counts, and a click on it lists each process with a **Stop** button for any that kept running: a window the agent opened, a tmux server, or a tool other work also uses (another task, or a command running in one of your terminals). A process that exits on its own after that reads **Ended** in the list, and the toast closes once nothing it named is still running. The same happens when a task returns to To Do or is deleted. Turn it off with [Stop Leftover Processes](settings.md#behavior-settings); the toast then lists what kept running and stops nothing.
 
@@ -192,9 +197,9 @@ Right-click any task card on the board to open a context menu with:
 - **Open workflow** - on a task in a workflow (see [Workflows](workflows.md#workflows))
 - **New workflow** - on a To Do task in no workflow: a new workflow with this task as its brief
 - **Move to** - submenu listing all other columns as move targets
-- **Backlog** - send the task back to the backlog (cleans up session and worktree)
+- **Backlog** - send the task back to the backlog (cleans up session and worktree, and removes its local artifacts)
 - **Archive** - move the task to Done and archive it
-- **Delete** - permanently delete the task, session, and worktree
+- **Delete** - permanently delete the task, session, worktree and local artifacts
 
 The last group holds only the actions that take a task off the active board. Everything else that
 acts on the task sits above the bottom divider, and Move to has its own section between the two
@@ -209,4 +214,4 @@ rather than its worktree.
 
 ## Return to To Do
 
-Drag to To Do to reset the task to "not started": the session is killed and its history wiped, what its agent left running is stopped (see [Complete a Task](#complete-a-task)), and the worktree is removed (the branch too, when **git.autoCleanup** is on). A task that did its own work also drops its PR link, so the next run links its own PR. A PR link you typed onto a task that never started stays. When the reset would destroy pending changes, a confirmation dialog warns that the worktree and session history will be lost before anything happens. If you drag back to an active column, a fresh session starts in a fresh worktree.
+Drag to To Do to reset the task to "not started": the session is killed and its history wiped, what its agent left running is stopped (see [Complete a Task](#complete-a-task)), and the worktree is removed (the branch too, when **git.autoCleanup** is on). A task that did its own work also drops its PR link, so the next run links its own PR. A PR link you typed onto a task that never started stays. When the reset would destroy pending changes, a confirmation dialog warns that the worktree and session history will be lost before anything happens. Its local artifacts stay. If you drag back to an active column, a fresh session starts in a fresh worktree.

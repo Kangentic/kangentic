@@ -10,7 +10,7 @@ import { captureSessionIdFromFilesystem, locateSessionFile } from './session-id-
 import { droidTranscriptFilePath, parseDroidTranscript, readDroidTranscriptPage } from './transcript-parser';
 import { migrateDroidProjectData } from './project-relocation';
 import { discoverDroidCapabilities } from './capability-discovery';
-import { DROID_WSL_HOOK_COPY_NAME, parseDroidSessionIdFromHook, parseDroidSessionStart } from './hook-manager';
+import { DROID_FILE_CHANGE_TOOLS, DROID_WSL_HOOK_COPY_NAME, parseDroidSessionIdFromHook, parseDroidSessionStart } from './hook-manager';
 import { parseBridgeEventLine } from '../../shared/hook-utils';
 import { awaitMcpRelayState, mcpRelayState } from '../../shared/kangentic-mcp-server';
 import { runCliPrintSummarize, buildSummarizePrompt } from '../../shared/auto-name';
@@ -105,6 +105,8 @@ export class DroidAdapter implements AgentAdapter {
   // The folder's `.factory/mcp.json` holds a relay that names no session; each session's environment
   // gives its own URL.
   readonly kangenticMcp = 'per-session' as const;
+  /** `--append-system-prompt` (command-builder.ts). */
+  readonly takesSystemPrompt = true;
   /** A Droid installed in a WSL distro runs there (#286). */
   readonly supportsWslCli = true;
   /**
@@ -134,11 +136,7 @@ export class DroidAdapter implements AgentAdapter {
    * (https://docs.factory.com/harness/hooks.md). Not seen in a captured
    * transcript, whose fixture holds only a `Read` call.
    */
-  readonly fileChangeTools = [
-    { tool: 'Create', pathField: 'file_path' },
-    { tool: 'Edit', pathField: 'file_path' },
-    { tool: 'ApplyPatch', pathField: 'file_path' },
-  ] as const;
+  readonly fileChangeTools = DROID_FILE_CHANGE_TOOLS;
 
   private readonly detector = new DroidDetector();
   private readonly commandBuilder = new DroidCommandBuilder();

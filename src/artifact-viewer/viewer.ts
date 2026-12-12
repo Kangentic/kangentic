@@ -1,0 +1,1530 @@
+/**
+ * The canvas viewer page (#1370). The Artifacts view loads it from the loopback
+ * artifact server (`/viewer/index.html?a=<token>`) inside a `<webview>`, and it
+ * lays out one artifact as boards stacked top to bottom in one transformed layer
+ * the user pans and zooms. A page is one board at the view's width, and only a
+ * PDF Original leaves the canvas, for Chromium's own viewer.
+ *
+ * Every board is a frame with `sandbox="allow-scripts"` and no
+ * `allow-same-origin`, so its scripts run in an opaque origin and cannot reach
+ * this page. It posts its height (the reporter the server adds to every HTML
+ * file), and a report is taken only from that board's own frame.
+ *
+ * The renderer drives the page through `webview.executeJavaScript`, calling
+ * `window.__kngViewer.<command>()`, and reads what happened here through the
+ * long poll `__kngViewer.next()`. A guest's `postMessage` never reaches the
+ * embedder, and the webview has no preload, so that poll is the only way out.
+ * Text the page draws is handed in by the renderer (`labels`), translated there.
+ */
+
+import { CANVAS_MANIFEST_FILE, MIN_BOARD_WIDTH, PAGE_ENTRY_FILE, isRecord, parseCanvasManifest, type CanvasBoard } from '../shared/artifacts/canvas-manifest';
+import { ORIGINAL_FOLDER, versionUrlSegment } from '../shared/artifacts/local-artifacts';
+import {
+  MOUSE_BACK_BUTTON,
+  VIEWER_GLOBAL,
+  VIEWER_MAX_STROKES,
+  VIEWER_MAX_STROKE_POINTS,
+  isViewerPdfFile,
+  isViewerTool,
+  type ViewerCommands,
+  type ViewerEvent,
+  type ViewerInsets,
+  type ViewerLabels,
+  type ViewerMark,
+  type ViewerMarkPlace,
+  type ViewerMarkPlaces,
+  type ViewerPoint,
+  type ViewerRect,
+  type ViewerShowFailure,
+  type ViewerShowResult,
+  type ViewerTheme,
+  type ViewerTool,
+  type ViewerVersionRef,
+  type ViewerViewKey,
+} from '../shared/artifacts/artifact-viewer-protocol';
+import { appendStrokePoint, badgeBoxes, clipToBoard, easeOutCubic, markBox, movedPastSlop, nearestBoard, strokeBoard, viewCenteredOn } from './mark-math';
+import {
+  BOARD_GAP,
+  BOARD_HEADER_HEIGHT,
+  CANVAS_PADDING,
+  KEYBOARD_ZOOM_STEP,
+  NO_INSETS,
+  acceptBoardHeight,
+  boardTops,
+  centeredTop,
+  clampPan,
+  clampZoom,
+  columnWidth,
+  fitView,
+  headerScale,
+  insetsAtZoom,
+  initialView,
+  sanitizeView,
+  startingBoardHeight,
+  viewBetween,
+  wheelPan,
+  wheelZoom,
+  zoomAt,
+  type BoardGrowth,
+  type ViewState,
+} from './view-math';
+import { GLIDE_MS } from '../shared/artifacts/view-zoom';
+
+interface MountedBoard {
+  board: CanvasBoard;
+  element: HTMLElement;
+  frame: HTMLIFrameElement;
+  frameBox: HTMLElement;
+  /** The board's marks: over every board, never cut at their own board's edge, taking no pointer. */
+  marks: HTMLElement;
+  action: HTMLButtonElement;
+  growth: BoardGrowth;
+}
+
+const NEXT_POLL_MS = 20000;
+/** How long a loaded board may draw before a card's picture of it is taken. */
+const STILL_SETTLE_MS = 700;
+
+const canvas = document.getElementById('canvas') as HTMLDivElement;
+const layer = document.getElementById('layer') as HTMLDivElement;
+const documentFrame = document.getElementById('document') as HTMLIFrameElement;
+
+// A narrower view (Split, a smaller window) moves the right edge Play is pinned to.
+new ResizeObserver(() => {
+  reclampView();
+  pinActionsInView();
+  announceView();
+}).observe(canvas);
+
+/** A PDF fills the view in Chromium's own viewer, so the canvas keys and view commands do nothing. */
+function pageShowing(): boolean {
+  return !documentFrame.hidden;
+}
+
+/** The widest a page's board is laid out, on a very wide view. */
+const MAX_PAGE_BOARD_WIDTH = 1920;
+/** A page's width when the view has no size yet. */
+const FALLBACK_PAGE_BOARD_WIDTH = 1280;
+
+/**
+ * A page is one board on the canvas, never a frame that scrolls (#1370): it is
+ * laid out at the view's width, as a browser lays a page out to its window, and
+ * grows to its full height like any board, so it pans and zooms with the rest.
+ */
+function pageBoard(): CanvasBoard {
+  const room = canvas.clientWidth - 2 * CANVAS_PADDING;
+  const width = room > 0 ? Math.min(MAX_PAGE_BOARD_WIDTH, Math.max(MIN_BOARD_WIDTH, room)) : FALLBACK_PAGE_BOARD_WIDTH;
+  return { file: PAGE_ENTRY_FILE, title: '', width };
+}
+
+const token = new URLSearchParams(location.search).get('a');
+const baseUrl = token && /^[a-f0-9]{48}$/.test(token) ? `/a/${token}/` : null;
+
+let labels: ViewerLabels = { play: 'Play', live: 'Live', recommended: 'Recommended', original: 'Original' };
+/** Room the Artifacts view's floating controls take. None in the default browser. */
+let insets: ViewerInsets = NO_INSETS;
+/** A card's picture: the first board alone, filling the page, with no view of its own. */
+let stillMode = false;
+
+/** The Original, faded, to the right of the boards while v1 draws itself (#1370 [33]). */
+interface BesideBoard {
+  element: HTMLElement;
+  frame: HTMLIFrameElement;
+  width: number;
+  growth: BoardGrowth;
+}
+let beside: BesideBoard | null = null;
+/** A pan, zoom or glide has begun and not yet rested. */
+let moving = false;
+let view: ViewState = { x: 0, y: 0, zoom: 1 };
+/** The next frame of a glide, while one runs. Any other move ends it where it is. */
+let glideFrame: number | null = null;
+/** Motion is off. The app says so; opened on its own, the browser's own preference does. */
+let reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** Fit view is on. A drag or a zoom turns it off. */
+let fitted = false;
+/** Boards that fit hold still where Fit view centered them, so turning it off moves nothing. A reset ends it. */
+let centered = false;
+/** Nobody has moved the view yet, so a version opens where `openView` puts it. */
+let opens = true;
+/** The pages shown last are still loading, so their heights, and where they open, may change. */
+let opening = false;
+/** A canvas's first boards are out of sight until their pages are drawn, and what they do meanwhile is not told. */
+let waiting = false;
+/** The view the dots were last still at. They pan from there, so opening a canvas does not move them. */
+let dotsFrom = { x: 0, y: 0 };
+let mounted: MountedBoard[] = [];
+let liveBoard: number | null = null;
+let showGeneration = 0;
+/** The marks the renderer last handed over. */
+let marks: ViewerMark[] = [];
+
+// ---------------------------------------------------------------------------
+// Events out, through the long poll
+// ---------------------------------------------------------------------------
+
+const queue: ViewerEvent[] = [];
+let waiter: ((events: ViewerEvent[]) => void) | null = null;
+let waiterTimer: number | null = null;
+let viewRestTimer: number | null = null;
+/** How long a pan or zoom rests before its view is sent. */
+const VIEW_REST_MS = 250;
+
+function settleWaiter(events: ViewerEvent[]): void {
+  const resolve = waiter;
+  waiter = null;
+  if (waiterTimer !== null) window.clearTimeout(waiterTimer);
+  waiterTimer = null;
+  resolve?.(events);
+}
+
+function emit(event: ViewerEvent): void {
+  // Only the newest view matters to a reader that was away.
+  if (event.type === 'view') {
+    const previous = queue.findIndex((queued) => queued.type === 'view');
+    if (previous !== -1) queue.splice(previous, 1);
+  }
+  queue.push(event);
+  // A view changes on every frame of a pan or a zoom. It is sent once the
+  // motion rests a moment, so a drag is one reply, not one per frame, and the
+  // renderer still learns where the user stopped before a window closes.
+  if (event.type !== 'view') {
+    if (viewRestTimer !== null) window.clearTimeout(viewRestTimer);
+    viewRestTimer = null;
+    moving = false;
+    if (waiter) settleWaiter(queue.splice(0));
+    return;
+  }
+  if (viewRestTimer !== null) window.clearTimeout(viewRestTimer);
+  viewRestTimer = window.setTimeout(sendRestedView, VIEW_REST_MS);
+}
+
+/** The view has come to rest: send what is waiting. */
+function sendRestedView(): void {
+  if (viewRestTimer !== null) window.clearTimeout(viewRestTimer);
+  viewRestTimer = null;
+  moving = false;
+  if (waiter && queue.length > 0) settleWaiter(queue.splice(0));
+}
+
+function next(): Promise<ViewerEvent[]> {
+  if (viewRestTimer === null && queue.length > 0) return Promise.resolve(queue.splice(0));
+  // A view in motion waits for its rest, and what else happened does not.
+  const ready = queue.filter((event) => event.type !== 'view');
+  if (ready.length > 0) {
+    queue.splice(0, queue.length, ...queue.filter((event) => event.type === 'view'));
+    return Promise.resolve(ready);
+  }
+  // A second poll replaces the first, which answers empty.
+  if (waiter) settleWaiter([]);
+  return new Promise((resolve) => {
+    waiter = resolve;
+    waiterTimer = window.setTimeout(() => settleWaiter([]), NEXT_POLL_MS);
+  });
+}
+
+// ---------------------------------------------------------------------------
+// The view
+// ---------------------------------------------------------------------------
+
+/** The boards and their padding at 100%, as `layoutBoards` last sized the layer. */
+let contentSize = { width: 0, height: 0 };
+/**
+ * A view the renderer restored. It is set before the boards report their
+ * heights, so the pan limit is taken again from it as they grow, until the
+ * user moves the view.
+ */
+let restoreTarget: ViewState | null = null;
+
+/** `nextView` held to where the boards reach. */
+function heldView(nextView: ViewState): ViewState {
+  const zoom = clampZoom(nextView.zoom);
+  const restTop = centered ? centeredTop(contentSize.height, canvas.clientHeight, zoom, insets) : null;
+  return clampPan({ x: nextView.x, y: nextView.y, zoom }, contentSize.width, contentSize.height, canvas.clientWidth, canvas.clientHeight, insetsAtZoom(insets, zoom), restTop);
+}
+
+function sameView(first: ViewState, second: ViewState): boolean {
+  return first.x === second.x && first.y === second.y && first.zoom === second.zoom;
+}
+
+/** The view as the renderer keeps it. */
+function shownView(): ViewState {
+  return { x: view.x, y: view.y, zoom: view.zoom, ...(fitted ? { fitted } : {}) };
+}
+
+function emitView(): void {
+  if (waiting) return;
+  emit({ type: 'view', ...shownView() });
+}
+
+function applyView(nextView: ViewState, origin: 'user' | 'restore' | 'placed' = 'user'): void {
+  stopGlide();
+  if (stillMode) {
+    placeStill();
+    return;
+  }
+  // A placed view is already inside the canvas's edge, and is not a move the user made.
+  const placed = origin === 'placed';
+  if (!placed) {
+    opens = false;
+    fitted = false;
+    restoreTarget = origin === 'restore' ? { x: nextView.x, y: nextView.y, zoom: nextView.zoom } : null;
+  }
+  if (!moving && !waiting) {
+    emit({ type: 'moving' });
+    moving = true;
+  }
+  // A canvas has an edge: the view stops where the boards end.
+  view = placed ? { x: nextView.x, y: nextView.y, zoom: nextView.zoom } : heldView(nextView);
+  // The dots are the canvas's own, so they pan with it.
+  if (waiting) dotsFrom = { x: view.x, y: view.y };
+  canvas.style.backgroundPosition = `${view.x - dotsFrom.x}px ${view.y - dotsFrom.y}px`;
+  layer.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.zoom})`;
+  layer.style.setProperty('--header-scale', String(headerScale(view.zoom)));
+  pinActionsInView();
+  emitView();
+}
+
+function stopGlide(): void {
+  if (glideFrame !== null) window.cancelAnimationFrame(glideFrame);
+  glideFrame = null;
+}
+
+/** Move the view to `target` over GLIDE_MS, or at once with motion off. `whenThere` runs only if nothing ends it first. */
+function glideView(target: ViewState, whenThere?: () => void): void {
+  stopGlide();
+  if (reduceMotion || sameView(target, view)) {
+    applyView(target, 'placed');
+    whenThere?.();
+    return;
+  }
+  const from = { ...view };
+  const startedAt = performance.now();
+  const step = (now: number) => {
+    const progress = easeOutCubic((now - startedAt) / GLIDE_MS);
+    applyView(progress < 1 ? viewBetween(from, target, progress) : target, 'placed');
+    if (progress < 1) glideFrame = window.requestAnimationFrame(step);
+    else whenThere?.();
+  };
+  glideFrame = window.requestAnimationFrame(step);
+}
+
+/** Fit view's place. A view being restored keeps its own, which only the boards' width being fitted uses. */
+function fittedView(): ViewState | null {
+  return fitView(restoreTarget ?? view, contentSize.width, contentSize.height, canvas.clientWidth, canvas.clientHeight, insets);
+}
+
+/** Fit the boards again. */
+function refit(): void {
+  const next = fittedView();
+  if (next && !sameView(next, view)) applyView(next, 'placed');
+}
+
+/** Turn Fit view on at once, for a version that opens fitted. */
+function fit(): void {
+  if (stillMode || pageShowing()) return;
+  fitted = true;
+  centered = true;
+  refit();
+  emitView();
+}
+
+/** Where a canvas opens: in Fit view, from the top when only its width fits. */
+function openView(): void {
+  const home = homeView();
+  // Beside the Original, home already shows both.
+  const whole = beside ? null : fitView(home, contentSize.width, contentSize.height, canvas.clientWidth, canvas.clientHeight, insets);
+  fitted = whole !== null;
+  centered = fitted;
+  applyView(whole ?? heldView(home), 'placed');
+}
+
+/** Turn Fit view on and glide there. The view it ends at. */
+function glideToFit(): ViewState {
+  const target = stillMode || pageShowing() ? null : fittedView();
+  if (!target) return shownView();
+  opens = false;
+  fitted = true;
+  centered = true;
+  glideView(target);
+  return { ...target, fitted };
+}
+
+/** Glide back to 100%, at the top. The view it ends at. */
+function resetView(): ViewState {
+  if (stillMode || pageShowing()) return shownView();
+  opens = false;
+  centered = false;
+  fitted = false;
+  restoreTarget = null;
+  const target = heldView(homeView());
+  glideView(target);
+  return target;
+}
+
+/** Move the view by a scroll. One that moves nothing leaves Fit view on. */
+function scrollView(nextView: ViewState): void {
+  if (fitted && sameView(heldView(nextView), view)) return;
+  applyView(nextView);
+}
+
+/** Put the view where the renderer kept it. False when it is not a view. */
+function restoreView(value: unknown): boolean {
+  const nextView = sanitizeView(value);
+  if (!nextView) return false;
+  const fit = isRecord(value) && value.fitted === true;
+  centered = fit;
+  applyView(nextView, 'restore');
+  if (fit) {
+    fitted = true;
+    refit();
+    emitView();
+  }
+  return true;
+}
+
+/** Say where the view is after its boards or its size changed without moving it, so the renderer's note field follows its mark. */
+function announceView(): void {
+  if (mounted.length === 0 || stillMode || pageShowing()) return;
+  emitView();
+}
+
+/** The first board's page, its top left at the corner, scaled to the page's width. */
+function placeStill(): void {
+  const entry = mounted[0];
+  if (!entry) return;
+  const zoom = canvas.clientWidth / entry.board.width;
+  const left = Number.parseFloat(entry.element.style.left) || 0;
+  const top = (Number.parseFloat(entry.element.style.top) || 0) + BOARD_HEADER_HEIGHT;
+  layer.style.transform = `translate(${-left * zoom}px, ${-top * zoom}px) scale(${zoom})`;
+}
+
+/** Take the pan limit again after the boards or the view changed size. */
+function reclampView(): void {
+  if (pageShowing()) return;
+  if (opens && opening) {
+    openView();
+    return;
+  }
+  if (fitted) {
+    refit();
+    return;
+  }
+  if (restoreTarget) {
+    applyView(restoreTarget, 'restore');
+    return;
+  }
+  const clamped = heldView(view);
+  if (!sameView(clamped, view)) applyView(clamped, 'placed');
+}
+
+/** Room kept between a pinned Play and the canvas's right edge, in screen pixels. */
+const ACTION_EDGE_MARGIN = 12;
+
+/**
+ * Keep each board's Play on screen. It sits at the board's right edge, and a
+ * board wider than the view opens at 100% with that edge past the canvas
+ * (a link's page is 1280 wide), so Play slides left to the view's right edge,
+ * never past the board's own left.
+ */
+function pinActionsInView(): void {
+  const scale = headerScale(view.zoom);
+  const visibleRight = (canvas.clientWidth - view.x) / view.zoom - ACTION_EDGE_MARGIN / view.zoom;
+  for (const entry of mounted) {
+    const boardLeft = Number.parseFloat(entry.element.style.left) || 0;
+    const overflow = boardLeft + entry.board.width - visibleRight;
+    const room = Math.max(0, entry.board.width - entry.action.offsetWidth * scale);
+    const shift = Math.min(Math.max(0, overflow), room);
+    entry.action.style.transform = shift > 0 ? `translateX(${-shift / scale}px)` : '';
+  }
+}
+
+function homeView(): ViewState {
+  if (beside) {
+    // Both show at once, since watching v1 take the Original's shape is the point.
+    const zoom = clampZoom(Math.min(1, canvas.clientWidth / contentSize.width));
+    return { x: Math.round((canvas.clientWidth - contentSize.width * zoom) / 2), y: insetsAtZoom(insets, zoom).top, zoom };
+  }
+  return initialView(mounted.map((entry) => entry.board.width), canvas.clientWidth, insets.top);
+}
+
+function zoomAroundCenter(factor: number): void {
+  applyView(zoomAt(view, view.zoom * factor, canvas.clientWidth / 2, canvas.clientHeight / 2));
+}
+
+function layoutBoards(): void {
+  const tops = boardTops(mounted.map((entry) => entry.growth.height));
+  const width = columnWidth(mounted.map((entry) => entry.board.width));
+  mounted.forEach((entry, index) => {
+    entry.element.style.top = `${tops[index]}px`;
+    entry.element.style.left = `${CANVAS_PADDING + Math.round((width - entry.board.width) / 2)}px`;
+    entry.frame.style.height = `${entry.growth.height}px`;
+  });
+  const lastIndex = mounted.length - 1;
+  const bottom = lastIndex >= 0 ? tops[lastIndex] + BOARD_HEADER_HEIGHT + mounted[lastIndex].growth.height : 0;
+  let contentWidth = width + CANVAS_PADDING * 2;
+  let contentBottom = bottom;
+  if (beside) {
+    beside.element.style.top = `${CANVAS_PADDING}px`;
+    beside.element.style.left = `${CANVAS_PADDING + width + BOARD_GAP}px`;
+    beside.frame.style.height = `${beside.growth.height}px`;
+    contentWidth += BOARD_GAP + beside.width;
+    contentBottom = Math.max(contentBottom, CANVAS_PADDING + BOARD_HEADER_HEIGHT + beside.growth.height);
+  }
+  contentSize = { width: contentWidth, height: contentBottom + CANVAS_PADDING };
+  // A page reports its height once it loads. Until then the version before it holds the pan limit, so the view stays put.
+  if (leaving.length > 0) contentSize.height = Math.max(contentSize.height, leavingHeight);
+  layer.style.width = `${contentSize.width}px`;
+  layer.style.height = `${contentSize.height}px`;
+  reclampView();
+  pinActionsInView();
+  // A board that grew moves the boards below it, and shows more of an element it cut.
+  renderAllMarks();
+}
+
+function setLive(index: number | null): void {
+  const target = index !== null && index >= 0 && index < mounted.length ? index : null;
+  if (target === liveBoard) return;
+  liveBoard = target;
+  mounted.forEach((entry, entryIndex) => {
+    const live = entryIndex === target;
+    entry.element.dataset.live = String(live);
+    renderAction(entry, live);
+  });
+  // Live and Play are not the same width.
+  pinActionsInView();
+  if (target === null) canvas.focus({ preventScroll: true });
+  emit({ type: 'live', board: target });
+}
+
+// ---------------------------------------------------------------------------
+// Boards
+// ---------------------------------------------------------------------------
+
+const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
+
+function playIcon(): SVGSVGElement {
+  const svg = document.createElementNS(SVG_NAMESPACE, 'svg');
+  svg.setAttribute('viewBox', '0 0 12 12');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS(SVG_NAMESPACE, 'path');
+  path.setAttribute('d', 'M3 1.5v9l7.5-4.5z');
+  svg.append(path);
+  return svg;
+}
+
+function renderAction(entry: MountedBoard, live: boolean): void {
+  entry.action.replaceChildren();
+  if (live) {
+    const key = document.createElement('kbd');
+    key.textContent = 'Esc';
+    entry.action.append(document.createTextNode(labels.live), key);
+  } else {
+    entry.action.append(playIcon(), document.createTextNode(labels.play));
+  }
+}
+
+/** A board's page: sandboxed with no origin of its own. */
+function boardFrame(width: number, title: string, url: string): HTMLIFrameElement {
+  const frame = document.createElement('iframe');
+  frame.setAttribute('sandbox', 'allow-scripts');
+  frame.setAttribute('referrerpolicy', 'no-referrer');
+  // The canvas pans and zooms; a board never scrolls, nor shows a scrollbar while
+  // its height catches up with its page or once the page passes the height cap.
+  frame.setAttribute('scrolling', 'no');
+  frame.title = title;
+  frame.width = String(width);
+  frame.style.width = `${width}px`;
+  frame.src = url;
+  return frame;
+}
+
+/** The Original beside the version being drawn: a still to compare with, never marked or made live. */
+function mountBeside(folderUrl: string): BesideBoard {
+  const { width } = pageBoard();
+  const element = document.createElement('section');
+  element.className = 'board board-beside';
+  element.style.width = `${width}px`;
+  const header = document.createElement('div');
+  header.className = 'board-header';
+  const title = document.createElement('h2');
+  title.className = 'board-title';
+  title.textContent = labels.original;
+  header.append(title);
+  const frameBox = document.createElement('div');
+  frameBox.className = 'board-frame';
+  const frame = boardFrame(width, labels.original, `${folderUrl}${PAGE_ENTRY_FILE}`);
+  // Over its page, so a press pans the canvas. No mark or double click finds it: it is not in `mounted`.
+  const shield = document.createElement('div');
+  shield.className = 'board-beside-shield';
+  frameBox.append(frame, shield);
+  element.append(header, frameBox);
+  layer.append(element);
+  return { element, frame, width, growth: { height: startingBoardHeight(width), growths: 0, lastGrowth: 0 } };
+}
+
+function mountBoard(board: CanvasBoard, index: number, folderUrl: string, onlyBoard: boolean): MountedBoard {
+  const element = document.createElement('section');
+  element.className = 'board';
+  element.dataset.live = 'false';
+  element.style.width = `${board.width}px`;
+
+  const header = document.createElement('div');
+  header.className = 'board-header';
+  // The artifact's name is on the pill, so a canvas of one board shows no
+  // title of its own: only its options and Play (#1370 [41]).
+  if (!onlyBoard) {
+    const title = document.createElement('h2');
+    title.className = 'board-title';
+    title.textContent = board.title;
+    header.append(title);
+  }
+  if (board.options && board.options.length > 0) {
+    const options = document.createElement('div');
+    options.className = 'board-options';
+    for (const option of board.options) {
+      const chip = document.createElement('span');
+      chip.className = 'board-option';
+      chip.dataset.recommended = String(option.recommended === true);
+      chip.textContent = option.label;
+      if (option.recommended) {
+        const mark = document.createElement('span');
+        mark.className = 'board-option-mark';
+        mark.textContent = labels.recommended;
+        chip.append(mark);
+      }
+      options.append(chip);
+    }
+    header.append(options);
+  }
+  const action = document.createElement('button');
+  action.type = 'button';
+  action.className = 'board-action';
+  action.addEventListener('click', (event) => {
+    event.stopPropagation();
+    setLive(liveBoard === index ? null : index);
+  });
+  header.append(action);
+
+  const frameBox = document.createElement('div');
+  frameBox.className = 'board-frame';
+  const frame = boardFrame(board.width, board.title, `${folderUrl}${board.file.split('/').map(encodeURIComponent).join('/')}`);
+  // Covers a still board so the pointer pans the canvas instead of reaching
+  // the page. A double click makes the board live (the canvas listener below:
+  // a pan's pointer capture sends the click to the canvas, not here).
+  const shield = document.createElement('div');
+  shield.className = 'board-shield';
+  const marksLayer = document.createElement('div');
+  marksLayer.className = 'board-marks';
+  frameBox.append(frame, shield);
+
+  element.append(header, frameBox, marksLayer);
+  layer.append(element);
+  const entry: MountedBoard = {
+    board,
+    element,
+    frame,
+    frameBox,
+    marks: marksLayer,
+    action,
+    growth: { height: startingBoardHeight(board.width), growths: 0, lastGrowth: 0 },
+  };
+  renderAction(entry, false);
+  return entry;
+}
+
+/** The version before, drawn until the next one's pages have loaded, so a version change never flashes. */
+let leaving: HTMLElement[] = [];
+let leavingHeight = 0;
+let leavingTimer: number | null = null;
+/** Counts the shows that mounted boards, so a page that loads late ends only its own. */
+let mountGeneration = 0;
+/** A page that never says it loaded holds the last version no longer than this. */
+const LEAVING_MAX_MS = 1500;
+/** A page has loaded a moment before it has painted. */
+const LEAVING_PAINT_MS = 60;
+
+function dropLeaving(): void {
+  for (const element of leaving) element.remove();
+  leaving = [];
+}
+
+/** Keep what is on screen over the version about to load. It is never moved: a frame put elsewhere in the page loads again. */
+function keepShownBoards(): void {
+  mountGeneration += 1;
+  if (leavingTimer !== null) window.clearTimeout(leavingTimer);
+  leavingTimer = null;
+  // Passed before its pages loaded, so what is on screen is still the version before it.
+  if (leaving.length > 0) return;
+  leaving = [...mounted.map((entry) => entry.element), ...(beside ? [beside.element] : [])];
+  leavingHeight = contentSize.height;
+  for (const element of leaving) element.dataset.leaving = '';
+}
+
+/** Let go of the version before, and of the picture over it, once what was just mounted is drawn. */
+function dropLeavingOnceDrawn(): void {
+  const generation = mountGeneration;
+  const drawn = (): void => {
+    if (generation !== mountGeneration) return;
+    if (pictureGeneration < generation) showPicture(null);
+    if (leaving.length > 0) {
+      dropLeaving();
+      layoutBoards();
+    }
+    opening = false;
+    revealBoards();
+  };
+  const frames = [...mounted.map((entry) => entry.frame), ...(beside ? [beside.frame] : [])];
+  let loading = frames.length;
+  for (const frame of frames) {
+    frame.addEventListener('load', () => {
+      loading -= 1;
+      if (loading > 0 || generation !== mountGeneration) return;
+      if (leavingTimer !== null) window.clearTimeout(leavingTimer);
+      leavingTimer = window.setTimeout(drawn, LEAVING_PAINT_MS);
+    }, { once: true });
+  }
+  leavingTimer = window.setTimeout(drawn, LEAVING_MAX_MS);
+}
+
+/** Keep a canvas's first boards out of sight until they are drawn, so it is seen once, where it opens, and never blank or in another place first. */
+function hideBoardsUntilDrawn(): void {
+  waiting = true;
+  layer.style.opacity = '0';
+}
+
+function revealBoards(): void {
+  if (!waiting) return;
+  waiting = false;
+  layer.style.opacity = '';
+  // At once, so the zoom control changes with the canvas.
+  emitView();
+  sendRestedView();
+}
+
+let picture: HTMLDivElement | null = null;
+/** The newest picture asked for, so one that decodes late does not replace it. */
+let pictureRequest = 0;
+/** What was mounted when the picture was asked for: only a version mounted after it takes it away. */
+let pictureGeneration = 0;
+
+/** Draw a saved picture where the first board is, so it keeps the canvas's zoom and place. */
+function showPicture(value: unknown): void {
+  const request = ++pictureRequest;
+  const entry = mounted[0];
+  if (typeof value !== 'string' || !/^data:image\/(png|jpeg);base64,/.test(value) || !entry) {
+    picture?.remove();
+    picture = null;
+    return;
+  }
+  pictureGeneration = mountGeneration;
+  const image = new Image();
+  image.src = value;
+  const place = (): void => {
+    if (request !== pictureRequest) return;
+    picture ??= document.createElement('div');
+    picture.className = 'board-picture';
+    // On the page inside the board's one-pixel border.
+    picture.style.left = `${(Number.parseFloat(entry.element.style.left) || 0) + 1}px`;
+    picture.style.top = `${(Number.parseFloat(entry.element.style.top) || 0) + BOARD_HEADER_HEIGHT + 1}px`;
+    // The page is as wide as its board, so the border cuts two pixels off its right edge.
+    picture.style.width = `${entry.board.width - 2}px`;
+    image.style.width = `${entry.board.width}px`;
+    picture.style.height = `${entry.growth.height}px`;
+    // Swapped once it can be painted, so no step shows an empty board.
+    picture.replaceChildren(image);
+    layer.append(picture);
+  };
+  // report-ok: a page in a guest cannot report; a picture that does not decode leaves the page showing
+  image.decode().then(place, () => undefined);
+}
+
+function clearArtifact(): void {
+  stopGlide();
+  for (const child of [...layer.children]) {
+    if (child !== picture && !leaving.some((element) => element === child)) child.remove();
+  }
+  mounted = [];
+  beside = null;
+  liveBoard = null;
+  contentSize = { width: 0, height: 0 };
+  restoreTarget = null;
+  // The renderer sends the marks for what loads next once it hears `loaded`.
+  marks = [];
+  markGesture = null;
+  cancelPendingPick();
+  documentFrame.hidden = true;
+  documentFrame.removeAttribute('src');
+  canvas.hidden = false;
+}
+
+/** A live board's middle-drag pans and its Ctrl+wheel zooms at the pointer. */
+function applyBoardGesture(entry: MountedBoard, gesture: Record<string, unknown>): void {
+  const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
+  if (gesture.kind === 'pan' && finite(gesture.dx) && finite(gesture.dy)) {
+    applyView({ x: view.x + gesture.dx, y: view.y + gesture.dy, zoom: view.zoom });
+  } else if (gesture.kind === 'zoom' && finite(gesture.deltaY) && finite(gesture.x) && finite(gesture.y)) {
+    // The board's own coordinates are unscaled; its frame is drawn at the canvas zoom.
+    const frameBounds = entry.frameBox.getBoundingClientRect();
+    const canvasBounds = canvas.getBoundingClientRect();
+    const pointerX = frameBounds.left + gesture.x * view.zoom - canvasBounds.left;
+    const pointerY = frameBounds.top + gesture.y * view.zoom - canvasBounds.top;
+    applyView(zoomAt(view, view.zoom * wheelZoom({ deltaMode: WheelEvent.DOM_DELTA_PIXEL, deltaY: gesture.deltaY }, canvas.clientHeight), pointerX, pointerY));
+  } else if (gesture.kind === 'escape') {
+    // A key typed into the live board never reaches this document, so the board sends its Escape.
+    setLive(null);
+  } else if (gesture.kind === 'back') {
+    emit({ type: 'back' });
+  }
+}
+
+// The mouse's back button over the canvas or a still board goes back to the
+// overview. A live board and a page are frames of their own and send theirs.
+window.addEventListener('mouseup', (event) => {
+  if (event.button !== MOUSE_BACK_BUTTON) return;
+  event.preventDefault();
+  emit({ type: 'back' });
+});
+
+window.addEventListener('message', (event) => {
+  if (beside && beside.frame.contentWindow === event.source) {
+    const taller = isRecord(event.data) ? acceptBoardHeight(beside.growth, event.data.kngBoardHeight) : null;
+    if (!taller) return;
+    beside.growth = taller;
+    layoutBoards();
+    return;
+  }
+  const entry = mounted.find((candidate) => candidate.frame.contentWindow === event.source);
+  if (!entry || !isRecord(event.data)) return;
+  if (isRecord(event.data.kngGesture)) {
+    // Only the live board's gestures move the canvas; a still board has the shield over it.
+    if (mounted.indexOf(entry) === liveBoard) applyBoardGesture(entry, event.data.kngGesture);
+    return;
+  }
+  const grown = acceptBoardHeight(entry.growth, event.data.kngBoardHeight);
+  if (!grown) return;
+  entry.growth = grown;
+  layoutBoards();
+  announceView();
+});
+
+// ---------------------------------------------------------------------------
+// Marks (#1370 [17]): a drag on a still board draws, a click picks
+// ---------------------------------------------------------------------------
+
+function strokePathData(points: readonly ViewerPoint[]): string {
+  if (points.length === 0) return '';
+  let data = `M${points[0].x} ${points[0].y}`;
+  for (let index = 1; index < points.length; index++) data += ` L${points[index].x} ${points[index].y}`;
+  // A single point still draws a dot.
+  if (points.length === 1) data += ` L${points[0].x + 0.1} ${points[0].y}`;
+  return data;
+}
+
+function strokePath(points: readonly ViewerPoint[], className: string): SVGPathElement {
+  const path = document.createElementNS(SVG_NAMESPACE, 'path');
+  path.setAttribute('class', className);
+  path.setAttribute('d', strokePathData(points));
+  return path;
+}
+
+function inkLayer(): SVGSVGElement {
+  const svg = document.createElementNS(SVG_NAMESPACE, 'svg');
+  svg.setAttribute('class', 'mark-ink');
+  svg.setAttribute('aria-hidden', 'true');
+  return svg;
+}
+
+/** The mark as its board shows it: an element's box stops where the board cuts the element. */
+function shownMark(entry: MountedBoard, mark: ViewerMark): ViewerMark {
+  if (!mark.rects) return mark;
+  return { ...mark, rects: mark.rects.map((rect) => clipToBoard(rect, entry.board.width, entry.growth.height)) };
+}
+
+function renderBoardMarks(entry: MountedBoard, index: number): void {
+  const ink = inkLayer();
+  const nodes: Node[] = [ink];
+  const boardLeft = Number.parseFloat(entry.element.style.left) || 0;
+  const boardTop = (Number.parseFloat(entry.element.style.top) || 0) + BOARD_HEADER_HEIGHT;
+  for (const drawn of marks) {
+    if (drawn.board !== index) continue;
+    const mark = shownMark(entry, drawn);
+    const pending = mark.pending === true;
+    for (const stroke of mark.strokes ?? []) ink.append(strokePath(stroke, pending ? 'mark-stroke mark-pending' : 'mark-stroke'));
+    for (const rect of mark.rects ?? []) {
+      const outline = document.createElement('div');
+      outline.className = pending ? 'mark-outline mark-pending' : 'mark-outline';
+      outline.style.left = `${rect.x - 2}px`;
+      outline.style.top = `${rect.y - 2}px`;
+      outline.style.width = `${rect.width + 4}px`;
+      outline.style.height = `${rect.height + 4}px`;
+      nodes.push(outline);
+    }
+    const box = markBox(mark);
+    if (!box) continue;
+    // One badge on each picked element and one on the drawing, each on its own
+    // top left corner, past the board's edge when that part is.
+    for (const part of badgeBoxes(mark)) {
+      const badge = document.createElement('div');
+      badge.className = 'mark-badge';
+      badge.textContent = String(mark.number);
+      badge.style.left = `${part.x}px`;
+      badge.style.top = `${part.y}px`;
+      badge.dataset.number = String(mark.number);
+      if (pending) badge.dataset.pending = 'true';
+      // Where the canvas centers to show the whole mark, in layer pixels.
+      badge.dataset.centerX = String(boardLeft + box.x + box.width / 2);
+      badge.dataset.centerY = String(boardTop + box.y + box.height / 2);
+      nodes.push(badge);
+    }
+  }
+  entry.marks.replaceChildren(...nodes);
+}
+
+function renderAllMarks(): void {
+  mounted.forEach((entry, index) => renderBoardMarks(entry, index));
+}
+
+/** Where each drawn mark is on the page now. */
+function markPlaces(): ViewerMarkPlaces {
+  const places: ViewerMarkPlace[] = [];
+  for (const mark of marks) {
+    const entry = mounted[mark.board];
+    const box = entry ? markBox(shownMark(entry, mark)) : null;
+    if (!entry || !box) continue;
+    const bounds = entry.frame.getBoundingClientRect();
+    places.push({
+      number: mark.number,
+      pending: mark.pending === true,
+      x: bounds.left + box.x * view.zoom,
+      y: bounds.top + box.y * view.zoom,
+      width: box.width * view.zoom,
+      height: box.height * view.zoom,
+    });
+  }
+  return { width: canvas.clientWidth, height: canvas.clientHeight, marks: places };
+}
+
+/** The most boxes one mark draws. */
+const MAX_MARK_RECTS = 20;
+
+function takeRect(value: unknown): ViewerMark['rects'] {
+  if (!isRecord(value) || ![value.x, value.y, value.width, value.height].every((part) => Number.isFinite(part))) return [];
+  return [{ x: value.x as number, y: value.y as number, width: value.width as number, height: value.height as number }];
+}
+
+const finitePoint = (value: unknown): value is ViewerPoint => isRecord(value) && Number.isFinite(value.x) && Number.isFinite(value.y);
+
+/** The renderer's marks, checked: the page draws only what it can read. */
+function takeMarks(value: unknown): ViewerMark[] {
+  if (!Array.isArray(value)) return [];
+  const taken: ViewerMark[] = [];
+  for (const entry of value.slice(0, 200)) {
+    if (!isRecord(entry) || !Number.isInteger(entry.number) || !Number.isInteger(entry.board)) continue;
+    const mark: ViewerMark = { number: entry.number as number, board: entry.board as number };
+    if (Array.isArray(entry.rects)) mark.rects = entry.rects.slice(0, MAX_MARK_RECTS).flatMap((rect) => takeRect(rect) ?? []);
+    if (Array.isArray(entry.strokes)) {
+      mark.strokes = entry.strokes.slice(0, VIEWER_MAX_STROKES)
+        .filter((stroke): stroke is unknown[] => Array.isArray(stroke))
+        .map((stroke) => stroke.slice(0, VIEWER_MAX_STROKE_POINTS).filter(finitePoint).map((point) => ({ x: point.x, y: point.y })));
+    }
+    if (entry.pending === true) mark.pending = true;
+    taken.push(mark);
+  }
+  return taken;
+}
+
+/** A pointer position in a board's own CSS pixels. */
+function boardPoint(entry: MountedBoard, clientX: number, clientY: number): ViewerPoint {
+  const bounds = entry.frame.getBoundingClientRect();
+  return { x: (clientX - bounds.left) / view.zoom, y: (clientY - bounds.top) / view.zoom };
+}
+
+interface MarkGesture {
+  pointerId: number;
+  /** The board it draws on while it is drawn: the one under the press, or the nearest. */
+  board: number;
+  startX: number;
+  startY: number;
+  /** In that board's CSS pixels. */
+  points: ViewerPoint[];
+  /** The same points on the screen, to find the board the finished line passes over. */
+  screenPoints: ViewerPoint[];
+  drawing: boolean;
+  path: SVGPathElement | null;
+}
+
+let markGesture: MarkGesture | null = null;
+/** Off while no agent can take a note: a press on a board then drags the canvas. */
+let marking = true;
+/** On while the Timeline is open: versions are looked at, so nothing on the canvas is marked. */
+let viewOnly = false;
+/** The toolbar's choice. Draw until the renderer says otherwise. */
+let tool: ViewerTool = 'draw';
+
+/** What a left press does now, or null when nothing on the canvas is marked (a drag moves it). */
+function activeTool(): ViewerTool | null {
+  return marking && !viewOnly ? tool : null;
+}
+
+/** Every board's page on the screen, in `mounted` order. */
+function boardRects(): ViewerRect[] {
+  return mounted.map((entry) => {
+    const bounds = entry.frame.getBoundingClientRect();
+    return { x: bounds.left, y: bounds.top, width: bounds.width, height: bounds.height };
+  });
+}
+
+/** The board whose still page is under `target`, or -1. */
+function boardUnder(target: Element): number {
+  const shield = target.closest('.board-shield');
+  return shield ? mounted.findIndex((entry) => entry.frameBox.contains(shield)) : -1;
+}
+/** A view-only click waits out the double-click window: a double click makes the board live instead. */
+let pendingPick: number | null = null;
+const PICK_DELAY_MS = 300;
+
+function cancelPendingPick(): void {
+  if (pendingPick !== null) window.clearTimeout(pendingPick);
+  pendingPick = null;
+}
+
+function updateMarking(): void {
+  const active = activeTool();
+  if (active === null) {
+    canvas.dataset.marking = 'off';
+    delete canvas.dataset.tool;
+  } else {
+    delete canvas.dataset.marking;
+    canvas.dataset.tool = active;
+  }
+  cancelPendingPick();
+}
+
+function startMarkGesture(event: PointerEvent, index: number): void {
+  const entry = mounted[index];
+  cancelPendingPick();
+  markGesture = {
+    pointerId: event.pointerId,
+    board: index,
+    startX: event.clientX,
+    startY: event.clientY,
+    points: [boardPoint(entry, event.clientX, event.clientY)],
+    screenPoints: [{ x: event.clientX, y: event.clientY }],
+    drawing: false,
+    path: null,
+  };
+}
+
+let pickSequence = 0;
+/** A Select click on a still board, held from its pointerup to its click event. */
+let clickPick: { board: number; clientX: number; clientY: number } | null = null;
+/** The pick a single click sent. If that click turns into a double click, the pick is taken back. */
+let lastPickId: number | null = null;
+
+/**
+ * A click on a still board picks the element under it at once. Waiting out
+ * the double-click window made every pick feel slow; a double click takes the
+ * pick back instead (`pickWithdrawn`), as it makes the board live.
+ */
+function sendPick(index: number, clientX: number, clientY: number): void {
+  const entry = mounted[index];
+  if (!entry) return;
+  const point = boardPoint(entry, clientX, clientY);
+  cancelPendingPick();
+  pickSequence += 1;
+  lastPickId = pickSequence;
+  emit({ type: 'pick', pickId: pickSequence, board: index, boardTitle: entry.board.title, x: point.x, y: point.y, frameUrl: entry.frame.src });
+}
+
+function moveMarkGesture(event: PointerEvent): void {
+  const gesture = markGesture;
+  if (!gesture || event.pointerId !== gesture.pointerId) return;
+  const entry = mounted[gesture.board];
+  if (!entry) return;
+  if (!gesture.drawing) {
+    if (!movedPastSlop(gesture.startX, gesture.startY, event.clientX, event.clientY)) return;
+    gesture.drawing = true;
+    const ink = inkLayer();
+    gesture.path = strokePath(gesture.points, 'mark-stroke mark-pending');
+    ink.append(gesture.path);
+    entry.marks.append(ink);
+  }
+  const before = gesture.points;
+  gesture.points = appendStrokePoint(gesture.points, boardPoint(entry, event.clientX, event.clientY));
+  if (gesture.points !== before) gesture.screenPoints.push({ x: event.clientX, y: event.clientY });
+  gesture.path?.setAttribute('d', strokePathData(gesture.points));
+}
+
+/** `points` on board `from`, as board `to` measures them. Every board is drawn at one zoom. */
+function pointsOnBoard(points: readonly ViewerPoint[], from: MountedBoard, to: MountedBoard): ViewerPoint[] {
+  const fromBounds = from.frame.getBoundingClientRect();
+  const toBounds = to.frame.getBoundingClientRect();
+  const shiftX = (fromBounds.left - toBounds.left) / view.zoom;
+  const shiftY = (fromBounds.top - toBounds.top) / view.zoom;
+  return points.map((point) => ({ x: Math.round((point.x + shiftX) * 10) / 10, y: Math.round((point.y + shiftY) * 10) / 10 }));
+}
+
+/** A drag in Draw is a stroke. A click draws nothing: Select is the tool that picks. */
+function endMarkGesture(event: PointerEvent, cancelled: boolean): boolean {
+  const gesture = markGesture;
+  if (!gesture || event.pointerId !== gesture.pointerId) return false;
+  markGesture = null;
+  const entry = mounted[gesture.board];
+  if (!entry || cancelled || !gesture.drawing) {
+    gesture.path?.remove();
+    return true;
+  }
+  const touched = strokeBoard(gesture.screenPoints, boardRects());
+  const board = touched === -1 ? gesture.board : touched;
+  const owner = mounted[board] ?? entry;
+  const points = owner === entry ? gesture.points : pointsOnBoard(gesture.points, entry, owner);
+  if (owner !== entry && gesture.path) {
+    // The line moves to the board it belongs to, where its note's mark will be drawn.
+    gesture.path.setAttribute('d', strokePathData(points));
+    const ink = gesture.path.parentElement;
+    if (ink) owner.marks.append(ink);
+  }
+  // The stroke stays drawn until the renderer's marks replace it.
+  emit({ type: 'stroke', board, boardTitle: owner.board.title, points });
+  return true;
+}
+
+function popBadge(badge: HTMLElement): void {
+  const className = reduceMotion ? 'mark-flash' : 'mark-pop';
+  badge.classList.remove('mark-pop', 'mark-flash');
+  // Read layout so a second pop on the same badge starts its animation over.
+  void badge.offsetWidth;
+  badge.classList.add(className);
+}
+
+function glideTo(number: unknown): boolean {
+  if (typeof number !== 'number' || pageShowing()) return false;
+  const badge = layer.querySelector<HTMLElement>(`.mark-badge[data-number="${number}"]:not([data-pending])`);
+  if (!badge) return false;
+  const centerX = Number(badge.dataset.centerX);
+  const centerY = Number(badge.dataset.centerY);
+  if (!Number.isFinite(centerX) || !Number.isFinite(centerY)) return false;
+  const target = heldView(viewCenteredOn(view, { x: centerX, y: centerY }, canvas.clientWidth, canvas.clientHeight));
+  // One that moves nothing leaves Fit view on.
+  if (!sameView(target, view)) {
+    opens = false;
+    fitted = false;
+    restoreTarget = null;
+  }
+  glideView(target, () => popBadge(badge));
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+// Showing a version
+// ---------------------------------------------------------------------------
+
+function isVersionRef(value: unknown): value is ViewerVersionRef {
+  return value === 'original' || (typeof value === 'number' && Number.isInteger(value) && value >= 1);
+}
+
+function takeLabels(value: unknown): void {
+  if (!isRecord(value)) return;
+  const nextLabels = { ...labels };
+  for (const key of ['play', 'live', 'recommended', 'original'] as const) {
+    const label = value[key];
+    if (typeof label === 'string' && label.trim() !== '' && label.length <= 60) nextLabels[key] = label;
+  }
+  labels = nextLabels;
+}
+
+const MAX_INSET = 400;
+
+function takeInsets(value: unknown): ViewerInsets {
+  if (!isRecord(value)) return NO_INSETS;
+  const side = (size: unknown): number => (typeof size === 'number' && Number.isFinite(size) ? Math.min(MAX_INSET, Math.max(0, size)) : 0);
+  return { top: side(value.top), bottom: side(value.bottom) };
+}
+
+function setInsets(value: unknown): void {
+  insets = takeInsets(value);
+  if (pageShowing()) placePdf();
+  else reclampView();
+}
+
+/** A PDF fills the room between the floating controls. */
+function placePdf(): void {
+  documentFrame.style.top = `${insets.top}px`;
+  documentFrame.style.height = `calc(100% - ${insets.top + insets.bottom}px)`;
+}
+
+async function readManifest(folderUrl: string): Promise<{ boards: CanvasBoard[] } | { missing: true } | { failure: ViewerShowFailure; detail: string | null }> {
+  let response: Response;
+  try {
+    response = await fetch(`${folderUrl}${CANVAS_MANIFEST_FILE}`, { cache: 'no-cache' });
+  } catch { // report-ok: a page in a guest cannot report; the renderer hears 'failed' and shows it
+    return { failure: 'load_failed', detail: null };
+  }
+  if (response.status === 404) return { missing: true };
+  if (!response.ok) return { failure: 'load_failed', detail: null };
+  const parsed = parseCanvasManifest(await response.text());
+  if ('error' in parsed) return { failure: 'bad_manifest', detail: parsed.error };
+  return { boards: parsed.manifest.boards };
+}
+
+async function show(request: unknown): Promise<ViewerShowResult> {
+  const generation = ++showGeneration;
+  const fail = (version: ViewerVersionRef | null, reason: ViewerShowFailure, detail: string | null): ViewerShowResult => {
+    if (generation === showGeneration) {
+      showPicture(null);
+      emit({ type: 'failed', version, reason, detail });
+    }
+    return { ok: false, reason, detail };
+  };
+  if (!isRecord(request) || !isVersionRef(request.version)) return fail(null, 'not_found', null);
+  const version = request.version;
+  takeLabels(request.labels);
+  insets = takeInsets(request.insets);
+  if (!baseUrl) return fail(version, 'no_token', null);
+  // A revision names this save of the version, so a version its build replaced loads fresh.
+  const revision = typeof request.revision === 'string' && /^[0-9a-z]{1,12}$/.test(request.revision) ? request.revision : null;
+  const folderUrl = `${baseUrl}${version === 'original' ? ORIGINAL_FOLDER : versionUrlSegment(version, revision)}/`;
+
+  let boards: CanvasBoard[] | null = null;
+  if (request.kind !== 'page') {
+    const manifest = await readManifest(folderUrl);
+    if (generation !== showGeneration) return { ok: false, reason: 'load_failed', detail: null };
+    if ('failure' in manifest) return fail(version, manifest.failure, manifest.detail);
+    if ('boards' in manifest) boards = manifest.boards;
+    else if (request.kind === 'canvas') return fail(version, 'not_found', null);
+  }
+
+  hearMotion(request.reduceMotion);
+  const wasFitted = fitted;
+  keepShownBoards();
+  clearArtifact();
+  if (!boards && isViewerPdfFile(request.pdf)) {
+    dropLeaving();
+    showPicture(null);
+    // Chromium's PDF viewer is a plugin, which a sandboxed board frame cannot run.
+    canvas.hidden = true;
+    documentFrame.hidden = false;
+    placePdf();
+    documentFrame.src = `${folderUrl}${encodeURIComponent(request.pdf)}`;
+    emit({ type: 'loaded', version, kind: 'page', boards: 0 });
+    return { ok: true, kind: 'page', boards: 0 };
+  }
+  const kind = boards ? 'canvas' : 'page';
+  if (!boards) boards = [pageBoard()];
+  const onlyBoard = boards.length === 1;
+  mounted = boards.map((board, index) => mountBoard(board, index, folderUrl, onlyBoard));
+  if (request.beside === 'original' && version !== 'original') beside = mountBeside(`${baseUrl}${ORIGINAL_FOLDER}/`);
+  dropLeavingOnceDrawn();
+  if (leaving.length === 0 && !stillMode) hideBoardsUntilDrawn();
+  opening = true;
+  layoutBoards();
+  if (!restoreView(request.view)) {
+    if (opens) {
+      openView();
+    } else {
+      applyView(homeView());
+      // Every version opens fitted while Fit view is on.
+      if (wasFitted) fit();
+    }
+  }
+  canvas.focus({ preventScroll: true });
+  emit({ type: 'loaded', version, kind, boards: boards.length });
+  return { ok: true, kind, boards: boards.length };
+}
+
+// ---------------------------------------------------------------------------
+// Pointer and keyboard
+// ---------------------------------------------------------------------------
+
+let spaceHeld = false;
+let pan: {
+  pointerId: number;
+  startX: number;
+  startY: number;
+  viewX: number;
+  viewY: number;
+  /** Released without a drag, it is a click the Timeline hears. */
+  clicks: boolean;
+  /** In Select, the still board pressed: released without a drag, the click picks on it. */
+  pick: number | null;
+  /** In Select, a press on no still board: released without a drag, the click misses. */
+  missed: boolean;
+} | null = null;
+
+const VIEW_KEYS: ReadonlyMap<string, ViewerViewKey> = new Map([['ArrowLeft', 'left'], ['ArrowRight', 'right'], ['Enter', 'enter'], ['Escape', 'escape']]);
+
+function updatePanCursor(): void {
+  canvas.dataset.panning = pan ? 'active' : spaceHeld ? 'ready' : '';
+}
+
+canvas.addEventListener('wheel', (event) => {
+  event.preventDefault();
+  if (event.ctrlKey || event.metaKey) {
+    const bounds = canvas.getBoundingClientRect();
+    applyView(zoomAt(view, view.zoom * wheelZoom(event, canvas.clientHeight), event.clientX - bounds.left, event.clientY - bounds.top));
+    return;
+  }
+  const pan = wheelPan(event, canvas.clientHeight);
+  scrollView({ x: view.x - pan.x, y: view.y - pan.y, zoom: view.zoom });
+}, { passive: false });
+
+canvas.addEventListener('pointerdown', (event) => {
+  const onLiveBoard = liveBoard !== null && mounted[liveBoard]?.frameBox.contains(event.target as Node);
+  const target = event.target as Element;
+  if (event.button === 0 && target.closest('.board-action')) return;
+  // A note's own mark opens that note. A press on it starts no new one.
+  const badge = event.button === 0 && !spaceHeld && !viewOnly ? target.closest<HTMLElement>('.mark-badge:not([data-pending])') : null;
+  if (badge) {
+    event.preventDefault();
+    emit({ type: 'mark', number: Number(badge.dataset.number) });
+    return;
+  }
+  if (viewOnly) cancelPendingPick();
+  const clicks = viewOnly && event.button === 0 && !spaceHeld && liveBoard === null;
+  // A click outside the live board puts it back to a still.
+  if (event.button === 0 && liveBoard !== null && !onLiveBoard) setLive(null);
+  // In Draw a left drag draws from anywhere but the live board and the Original
+  // beside a version. Space held and the middle button still pan.
+  const active = event.button === 0 && !spaceHeld ? activeTool() : null;
+  const beside = target.closest('.board-beside') !== null;
+  if (active === 'draw' && !onLiveBoard && !beside) {
+    const under = boardUnder(target);
+    const board = under !== -1 ? under : nearestBoard({ x: event.clientX, y: event.clientY }, boardRects());
+    if (board !== -1) {
+      event.preventDefault();
+      canvas.setPointerCapture(event.pointerId);
+      startMarkGesture(event, board);
+      return;
+    }
+  }
+  const panButton = event.button === 1 || (event.button === 0 && (spaceHeld || !onLiveBoard));
+  if (!panButton) return;
+  event.preventDefault();
+  canvas.setPointerCapture(event.pointerId);
+  const pick = active === 'select' && !beside ? boardUnder(target) : -1;
+  pan = {
+    pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, viewX: view.x, viewY: view.y, clicks,
+    pick: pick === -1 ? null : pick,
+    missed: active === 'select' && pick === -1,
+  };
+  updatePanCursor();
+});
+
+canvas.addEventListener('pointermove', (event) => {
+  if (markGesture) {
+    moveMarkGesture(event);
+    return;
+  }
+  if (!pan || event.pointerId !== pan.pointerId) return;
+  // A drag that catches a glide goes on from where it caught it.
+  if (glideFrame !== null) pan = { ...pan, startX: event.clientX, startY: event.clientY, viewX: view.x, viewY: view.y };
+  applyView({ x: pan.viewX + event.clientX - pan.startX, y: pan.viewY + event.clientY - pan.startY, zoom: view.zoom });
+});
+
+canvas.addEventListener('dblclick', (event) => {
+  cancelPendingPick();
+  // The double click's first click picked an element. The second takes it back.
+  if (lastPickId !== null) emit({ type: 'pickWithdrawn', pickId: lastPickId });
+  lastPickId = null;
+  if ((event.target as Element).closest('.mark-badge')) return;
+  const index = mounted.findIndex((entry) => {
+    const bounds = entry.frameBox.getBoundingClientRect();
+    return event.clientX >= bounds.left && event.clientX <= bounds.right && event.clientY >= bounds.top && event.clientY <= bounds.bottom;
+  });
+  if (index !== -1) setLive(index);
+});
+
+function endPan(event: PointerEvent): void {
+  if (!pan || event.pointerId !== pan.pointerId) return;
+  pan = null;
+  updatePanCursor();
+}
+canvas.addEventListener('pointerup', (event) => {
+  if (endMarkGesture(event, false)) return;
+  const clicked = pan !== null && event.pointerId === pan.pointerId && !movedPastSlop(pan.startX, pan.startY, event.clientX, event.clientY);
+  if (clicked && pan?.clicks) {
+    // It waits out the double-click window too: a double click makes the board live.
+    cancelPendingPick();
+    pendingPick = window.setTimeout(() => {
+      pendingPick = null;
+      emit({ type: 'viewClick' });
+    }, PICK_DELAY_MS);
+  } else if (clicked && pan?.pick != null) {
+    // The click event that follows says whether this is a double click's second click.
+    clickPick = { board: pan.pick, clientX: event.clientX, clientY: event.clientY };
+  } else if (clicked && pan?.missed) {
+    cancelPendingPick();
+    emit({ type: 'pickMissed' });
+  }
+  endPan(event);
+});
+// A pointer event's `detail` is always 0 in Chromium, so the click count is read here.
+canvas.addEventListener('click', (event) => {
+  const waiting = clickPick;
+  clickPick = null;
+  if (event.detail >= 2) return;
+  // Only this click's pick can be taken back by a double click.
+  lastPickId = null;
+  if (waiting) sendPick(waiting.board, waiting.clientX, waiting.clientY);
+});
+canvas.addEventListener('pointercancel', (event) => {
+  if (endMarkGesture(event, true)) return;
+  endPan(event);
+});
+
+window.addEventListener('keydown', (event) => {
+  if (event.key === ' ' && !event.repeat && !(event.target instanceof HTMLButtonElement)) {
+    spaceHeld = true;
+    updatePanCursor();
+    event.preventDefault();
+    return;
+  }
+  if (event.key === 'Escape' && liveBoard !== null) {
+    setLive(null);
+    event.preventDefault();
+    return;
+  }
+  const viewKey = viewOnly && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey ? VIEW_KEYS.get(event.key) : undefined;
+  if (viewKey && !(viewKey === 'enter' && event.target instanceof HTMLButtonElement)) {
+    event.preventDefault();
+    if (!event.repeat || viewKey === 'left' || viewKey === 'right') emit({ type: 'viewKey', key: viewKey });
+    return;
+  }
+  // A key pressed here never reaches the app, so Enter is passed on to send the list. A held
+  // one is not: the press that added a note at its mark lands here once the field has closed.
+  if (event.key === 'Enter' && !event.shiftKey && !event.altKey && !(event.target instanceof HTMLButtonElement)) {
+    event.preventDefault();
+    if (!event.repeat) emit({ type: 'send' });
+    return;
+  }
+  if (!(event.ctrlKey || event.metaKey) || pageShowing()) return;
+  if (event.key === '0') {
+    resetView();
+  } else if (event.key === '=' || event.key === '+') {
+    zoomAroundCenter(KEYBOARD_ZOOM_STEP);
+  } else if (event.key === '-') {
+    zoomAroundCenter(1 / KEYBOARD_ZOOM_STEP);
+  } else {
+    return;
+  }
+  event.preventDefault();
+});
+
+window.addEventListener('keyup', (event) => {
+  if (event.key !== ' ') return;
+  spaceHeld = false;
+  updatePanCursor();
+});
+
+window.addEventListener('blur', () => {
+  spaceHeld = false;
+  updatePanCursor();
+});
+
+// ---------------------------------------------------------------------------
+// The command object the renderer calls
+// ---------------------------------------------------------------------------
+
+function setTheme(theme: unknown, colors?: unknown): void {
+  const value: ViewerTheme = theme === 'light' ? 'light' : 'dark';
+  const root = document.documentElement;
+  root.dataset.theme = value;
+  if (!isRecord(colors)) return;
+  // The app's own theme colors, so the canvas is the window's, whichever theme is picked.
+  for (const [property, color] of [['--viewer-background', colors.background], ['--viewer-dot', colors.dot]] as const) {
+    if (typeof color === 'string' && color.length <= 80 && CSS.supports('color', color)) root.style.setProperty(property, color);
+  }
+}
+
+function hearMotion(motionOff: unknown): void {
+  if (typeof motionOff === 'boolean') reduceMotion = motionOff;
+}
+
+// In the URL, so the page's first paint is already the window's colors.
+const initialQuery = new URLSearchParams(location.search);
+setTheme(initialQuery.get('theme'), { background: initialQuery.get('background'), dot: initialQuery.get('dot') });
+
+const viewerApi: ViewerCommands = Object.freeze({
+  show,
+  next,
+  getView: shownView,
+  setView: (value: unknown): boolean => !pageShowing() && restoreView(value),
+  reset: (motionOff: unknown): ViewState => {
+    hearMotion(motionOff);
+    return resetView();
+  },
+  fit: (motionOff: unknown): ViewState => {
+    hearMotion(motionOff);
+    return glideToFit();
+  },
+  setInsets,
+  zoomBy: (factor: unknown): void => {
+    if (typeof factor !== 'number' || !Number.isFinite(factor) || factor <= 0 || pageShowing()) return;
+    zoomAroundCenter(factor);
+  },
+  setLive: (index: unknown): void => {
+    setLive(typeof index === 'number' && Number.isInteger(index) ? index : null);
+  },
+  setTheme,
+  setMarking: (value: unknown): void => {
+    marking = value !== false;
+    updateMarking();
+  },
+  setTool: (value: unknown): void => {
+    if (!isViewerTool(value)) return;
+    tool = value;
+    updateMarking();
+  },
+  setViewOnly: (value: unknown): void => {
+    viewOnly = value === true;
+    updateMarking();
+  },
+  showPicture,
+  setMarks: (value: unknown): void => {
+    marks = takeMarks(value);
+    renderAllMarks();
+  },
+  markPlaces,
+  glideTo: (number: unknown, motionOff: unknown): boolean => {
+    hearMotion(motionOff);
+    return glideTo(number);
+  },
+});
+
+Object.defineProperty(window, VIEWER_GLOBAL, { value: viewerApi, writable: false, configurable: false });
+updateMarking();
+
+// Opened on its own in the default browser (a Ctrl+click in the Artifacts
+// view), no renderer drives the page, so it shows the version its `v` query
+// names. Inside the view the renderer leaves `v` off and calls `show` itself.
+const standaloneVersion = new URLSearchParams(location.search).get('v');
+if (standaloneVersion !== null) {
+  const version: unknown = standaloneVersion === 'original' ? 'original' : Number(standaloneVersion);
+  const pdf = new URLSearchParams(location.search).get('pdf');
+  const revision = new URLSearchParams(location.search).get('r');
+  // A card's picture (`still=1`): main opens this page out of sight, waits for
+  // `data-still="ready"`, and takes it.
+  stillMode = new URLSearchParams(location.search).get('still') === '1';
+  if (stillMode) document.documentElement.dataset.still = 'pending';
+  const shown = show({ version, ...(pdf !== null ? { pdf } : {}), ...(revision !== null ? { revision } : {}) });
+  if (stillMode) {
+    void shown.then((result) => {
+      const entry = mounted[0];
+      if (!result.ok || !entry) {
+        document.documentElement.dataset.still = 'failed';
+        return;
+      }
+      placeStill();
+      entry.frame.addEventListener('load', () => {
+        // The page's own images, fonts and first video frame come just after its load.
+        window.setTimeout(() => {
+          const entry = mounted[0];
+          // How tall the board is drawn here, so the picture can take all of it.
+          if (entry) document.documentElement.dataset.stillHeight = String(Math.ceil(entry.growth.height * canvas.clientWidth / entry.board.width));
+          document.documentElement.dataset.still = 'ready';
+        }, STILL_SETTLE_MS);
+      }, { once: true });
+    });
+  }
+}

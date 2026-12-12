@@ -62,6 +62,7 @@ src/
     stores/       # Zustand stores (board, config, project, session)
   shared/         # Code two processes run: types.ts, ipc-channels.ts, and one folder per domain
                   #   (agent/, git/, workflows/...), named after its src/main or renderer folder
+  artifact-viewer/  # The canvas viewer page the loopback artifact server serves
   locales/        # Lingui PO catalogs, one per area per locale (lingui.config.ts)
 tests/
   e2e/            # Playwright E2E tests
@@ -179,7 +180,9 @@ All runtime data lives under `<project>/.kangentic/`, which ignores itself throu
 - `browser-annotations/<taskId>/` - a Browser pane's unsent annotations (`draft.json`) and their page captures
 - `uploads/<time>-<uploadId>/` - a file a paired phone uploaded, kept a day unused or a week after it is pasted
 - `project-owner.json` - the marker that says which per-project database owns this folder
-- `set-aside/<worktrees|tasks>/<name>-<timestamp>-<random>/` - orphans the sweep moved aside, kept 14 days
+- `artifacts/<taskId>/<artifactId>/` - pages and canvases agents saved: `artifact.json`, `original/`, `v<N>/`
+- `drawings/<taskId>/` - where an agent draws an artifact before it saves one (also in a worktree's own `.kangentic/`)
+- `set-aside/<worktrees|tasks|artifacts>/<name>-<timestamp>-<random>/` - orphans the sweep moved aside, kept 14 days
 
 ### Database
 - Global DB (`<configDir>/index.db`) for projects list. configDir is `%APPDATA%/kangentic/`

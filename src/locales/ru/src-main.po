@@ -440,6 +440,7 @@ msgid "Command Terminal - {projectName}"
 msgstr "Командный терминал — {projectName}"
 
 #: src/main/index.ts
+#: src/main/text-context-menu.ts
 #, fuzzy
 msgctxt "Action"
 msgid "Copy"
@@ -879,7 +880,7 @@ msgstr "Ошибка рукопожатия при сопряжении во в�
 msgid "Pairing token expired or already used"
 msgstr "Срок действия токена сопряжения истёк, или токен уже использован"
 
-#: src/main/index.ts
+#: src/main/text-context-menu.ts
 #, fuzzy
 msgid "Paste"
 msgstr "Вставить"
@@ -944,6 +945,7 @@ msgid "Running agents are resuming."
 msgstr "Работающие агенты возобновляются."
 
 #: src/main/index.ts
+#: src/main/text-context-menu.ts
 #, fuzzy
 msgid "Select All"
 msgstr "Выделить все"

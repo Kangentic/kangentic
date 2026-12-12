@@ -1,11 +1,12 @@
 import { forwardRef, useRef, useState } from 'react';
-import { GripVertical, Pencil, SquareMousePointer, Undo2 } from 'lucide-react';
+import { GripVertical, Highlighter, Undo2 } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
 import { Tooltip } from '../../Tooltip';
 import { tipLabel } from '../../../utils/tooltip';
 
-// The small bar floating over the page: Select element, Draw and Undo, with a
-// grip that moves it to another corner. The corner is kept per project, as a
+// The small bar floating over the page: Mark and Undo, with a grip that moves
+// it to another corner. Mark is one mode (#1370 [17]): a drag on the page
+// draws and a click picks the element under it. The corner is kept per project, as a
 // per-viewer convenience in localStorage. It fades while a stroke is drawn
 // under it, so the ink stays visible.
 
@@ -51,18 +52,16 @@ const CORNER_CLASS: Record<AnnotationBarCorner, string> = {
 interface AnnotationBarProps {
   corner: AnnotationBarCorner;
   onCornerChange: (corner: AnnotationBarCorner) => void;
-  selectActive: boolean;
-  drawActive: boolean;
+  markActive: boolean;
   canUndo: boolean;
   /** A stroke is being drawn: the bar fades so it never hides the ink. */
   faded: boolean;
-  onToggleSelect: () => void;
-  onToggleDraw: () => void;
+  onToggleMark: () => void;
   onUndo: () => void;
 }
 
 export const AnnotationBar = forwardRef<HTMLDivElement, AnnotationBarProps>(function AnnotationBar(
-  { corner, onCornerChange, selectActive, drawActive, canUndo, faded, onToggleSelect, onToggleDraw, onUndo },
+  { corner, onCornerChange, markActive, canUndo, faded, onToggleMark, onUndo },
   ref,
 ) {
   const { t } = useLingui();
@@ -121,28 +120,16 @@ export const AnnotationBar = forwardRef<HTMLDivElement, AnnotationBarProps>(func
       >
         <GripVertical size={13} />
       </button>
-      <Tooltip label={t`Select element`} keys="browser.inspect">
+      <Tooltip label={t`Click an element or drag to draw`} keys="browser.inspect">
         <button
           type="button"
-          onClick={onToggleSelect}
-          className={buttonClass(selectActive)}
-          aria-label={t`Select element`}
-          aria-pressed={selectActive}
+          onClick={onToggleMark}
+          className={buttonClass(markActive)}
+          aria-label={t({ message: 'Mark', context: 'Browser pane tool that picks elements and draws on the page' })}
+          aria-pressed={markActive}
           data-testid="browser-inspect-toggle"
         >
-          <SquareMousePointer size={15} />
-        </button>
-      </Tooltip>
-      <Tooltip label={t`Draw on the page`} keys="browser.draw">
-        <button
-          type="button"
-          onClick={onToggleDraw}
-          className={buttonClass(drawActive)}
-          aria-label={t`Draw`}
-          aria-pressed={drawActive}
-          data-testid="browser-draw-toggle"
-        >
-          <Pencil size={15} />
+          <Highlighter size={15} />
         </button>
       </Tooltip>
       <Tooltip

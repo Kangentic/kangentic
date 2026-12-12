@@ -110,6 +110,7 @@ export function PrivacyTab() {
             <li><Trans>Agent session starts, exit codes, and duration</Trans></li>
             <li><Trans>Which features get used, as daily counts (never their content)</Trans></li>
             <li><Trans>The domain of an artifact link we do not recognise, once (never the rest of the link)</Trans></li>
+            <li><Trans>When a Design agent publish gets no link or a resume is turned down, the agent and a fixed reason (never the link or the conversation)</Trans></li>
           </ul>
         </CardTile>
         <CardTile>

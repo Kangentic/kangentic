@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Pricing page</title><style>
+*{box-sizing:border-box}body{margin:0;font:16px/1.5 system-ui,sans-serif;background:#f6efe6;color:#22303f}
+header{padding:64px 24px 24px;text-align:center}h1{font:600 40px/1.15 Georgia,serif;color:#1f3a5f;margin:0 0 8px}
+.toggle{margin:20px auto 0;display:inline-flex;background:#e9ddcd;border-radius:999px;padding:4px}
+.toggle button{border:0;background:none;padding:8px 18px;border-radius:999px;font:inherit;cursor:pointer}.toggle [aria-pressed=true]{background:#fff}
+main{max-width:980px;margin:0 auto;padding:24px;display:grid;gap:20px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
+article{background:#fff;border-radius:14px;padding:28px;display:flex;flex-direction:column}article:nth-child(2){outline:2px solid #e8895c}
+.price{font:600 36px/1.2 Georgia,serif;color:#1f3a5f}.price small{font:400 14px system-ui;color:#667}
+ul{padding-left:18px;flex:1}a{background:#1f3a5f;color:#fff;text-align:center;text-decoration:none;padding:12px;border-radius:8px}
+</style></head><body><header><h1>Coffee, your way</h1><div>Change or cancel any time.</div>
+<div class="toggle"><button aria-pressed="true" data-scale="1">Monthly</button><button aria-pressed="false" data-scale="10">Yearly, two months free</button></div></header><main>
+<article><h2>Cup</h2><div class="price" data-price="0">$0 <small>a month</small></div><p>Order ahead and skip the line.</p><ul><li>Pickup orders</li><li>Receipts by email</li></ul><a href="#">Start free</a></article>
+<article><h2>Regular</h2><div class="price" data-price="12">$12 <small>a month</small></div><p>A drink a week, on us.</p><ul><li>Everything in Cup</li><li>One free drink a week</li><li>10% off beans</li></ul><a href="#">Choose Regular</a></article>
+<article><h2>Office</h2><div class="price" data-price="89">$89 <small>a month</small></div><p>Coffee for the whole team.</p><ul><li>Everything in Regular</li><li>Delivery by 9</li><li>One bill a month</li></ul><a href="#">Talk to us</a></article>
+</main><script>
+const buttons=[...document.querySelectorAll('.toggle button')];
+buttons.forEach((button)=>button.onclick=()=>{buttons.forEach((each)=>each.setAttribute('aria-pressed',each===button));
+document.querySelectorAll('.price').forEach((price)=>{const scale=Number(button.dataset.scale);price.innerHTML='$'+price.dataset.price*scale+' <small>a '+(scale===1?'month':'year')+'</small>';});});
+</script></body></html>

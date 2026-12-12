@@ -142,7 +142,7 @@ reveals what that one cannot avoid.
 
   **The guest's own event capture goes with the block.** A `<webview>` does not reliably honour CSS
   stacking, so a scrim on top of it is not enough on its own: the guest's `pointerEvents` has to go
-  to `none` too, exactly as draw mode already does.
+  to `none` too, exactly as Mark mode already does.
 
   This is a correctness fix, not only honesty about the veil. Clicking into the page during a drive
   used to strand the user's typing: the click is a gesture away from the guarded element, so the
@@ -153,7 +153,7 @@ reveals what that one cannot avoid.
 
   The cost is accepted and should stay written down: the page cannot be scrolled while a run is
   open. The toolbar is outside the overlay container and stays live throughout (Close browser, the
-  note input, Draw, Inspect), and a run closes on its own timer, so a stuck veil cannot lock the
+  note input, Mark), and a run closes on its own timer, so a stuck veil cannot lock the
   pane away permanently.
 
   The interception stays as the safety net underneath, so a user who types anyway still lands in

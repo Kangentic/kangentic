@@ -33,12 +33,12 @@ import {
   getLayoutMetrics,
   hoverSelector,
   queryAllElements,
-  runtimeEvaluate,
   scrollBy,
   selectOptionOnSelector,
   setDialogResponse,
   typeText,
 } from '../../browser/cdp/cdp';
+import { boundedEvaluate } from '../../browser/cdp/bounded-evaluate';
 import { parseKeyCombo } from '../../browser/cdp/key-combo';
 import {
   captureScreenshotWithBudget,
@@ -271,45 +271,11 @@ function clampNumber(value: number | undefined, defaultValue: number, max: numbe
   return Math.min(value, max);
 }
 
-/** How long caller-authored JavaScript may hold the guest before it is abandoned. */
-const EVALUATE_TIMEOUT_MS = 20_000;
-
 /** How long a history move waits for its navigation to commit before the URL
  *  is read anyway. A same-document back (a hash change) fires no
  *  `did-navigate` at all, so this bound is the normal path there, not an
  *  error case. */
 const HISTORY_NAVIGATE_TIMEOUT_MS = 3_000;
-
-/**
- * `runtimeEvaluate`, bounded, in the shape that function already returns.
- *
- * A timeout is reported as an ordinary evaluation error rather than thrown, so
- * `kangentic_browser_eval` surfaces `evaluate-failed` exactly as it does for a
- * page exception. Abandons rather than cancels: CDP offers no way to cancel an
- * in-flight `Runtime.evaluate`, so the expression may still settle later - what
- * matters is that the guest's drive lock is released.
- */
-async function boundedEvaluate(
-  webContents: WebContents,
-  expression: string,
-): Promise<{ value: unknown; error: string | null }> {
-  let timer: NodeJS.Timeout | undefined;
-  const bounded = new Promise<{ value: null; error: string }>((resolve) => {
-    timer = setTimeout(
-      () => resolve({
-        value: null,
-        error: `The expression did not settle within ${EVALUATE_TIMEOUT_MS / 1000}s and was abandoned. It probably awaits a promise that never resolves.`,
-      }),
-      EVALUATE_TIMEOUT_MS,
-    );
-    timer.unref?.();
-  });
-  try {
-    return await Promise.race([runtimeEvaluate(webContents, expression), bounded]);
-  } finally {
-    if (timer) clearTimeout(timer);
-  }
-}
 
 export function registerBrowserTools(
   server: McpServer,
@@ -432,7 +398,7 @@ export function registerBrowserTools(
     'kangentic_browser_open_pane',
     {
       description:
-        "Open the embedded Browser pane for YOUR OWN task and load a URL, so you can drive it with the other kangentic_browser_* tools. Say why with `purpose` and `reason`. \"for-user\": a page the user should look at; the pane opens beside the terminal, and a pane the user hid is shown again. \"own-work\": a page you use yourself; the pane opens behind the terminal, where the user can open it to watch, and a pane already showing stays as it is. While you drive the page, its label reads \"Agent is <reason>\". It never opens, raises or focuses a window: with the task's window closed the pane runs out of sight, fully driveable, and `pane.visibility` says so. Returns the surface once it is registered and driveable; `pane.sessionId` is its handle. A task has exactly ONE browser surface: calling again with a different url navigates it, and there is no way to open one for another task or project. If your project is not the one open in Kangentic, the surface comes up OFFSCREEN (`offscreen: true`), fully driveable, and becomes a visible pane by itself once one can mount. " + PASSKEY_NOTE + PANE_LOCK_NOTE,
+        "Open the embedded Browser pane for YOUR OWN task and load a URL, so you can drive it with the other kangentic_browser_* tools. Say why with `purpose` and `reason`. \"for-user\": a page the user should look at; the pane opens beside the terminal, and a pane the user hid is shown again. \"own-work\": a page you use yourself; the pane opens behind the terminal, where the user can open it to watch, and a pane already showing stays as it is. While you drive the page, its label reads \"Agent is <reason>\". It never opens, raises or focuses a window: with the task's window closed the pane runs out of sight, fully driveable, and `pane.visibility` says so. Returns the surface once it is registered and driveable; `pane.sessionId` is its handle. A task has exactly ONE browser surface: calling again with a different url navigates it, and there is no way to open one for another task or project. If your project is not the one open in Kangentic, or your task's own agent is not running, the surface comes up OFFSCREEN (`offscreen: true`), fully driveable, and becomes a visible pane by itself once one can mount. " + PASSKEY_NOTE + PANE_LOCK_NOTE,
       inputSchema: z.object({
         url: z
           .string()

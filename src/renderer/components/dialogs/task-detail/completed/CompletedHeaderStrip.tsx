@@ -8,7 +8,7 @@ import { formatDateTime, formatMonthDay, formatMonthDayTime } from '../../../../
 import { prStatePresentation } from '../../../../lib/pr-state';
 import { Tooltip } from '../../../Tooltip';
 import { useLinkOpener } from '../../../../hooks/useLinkOpener';
-import { ArtifactsChip } from '../../../artifacts/ArtifactsChip';
+import { ArtifactsChip, taskArtifactCount } from '../../../artifacts/ArtifactsChip';
 import { IssueChip } from '../../../issue-links/IssueChip';
 import { elapsedMsOf } from './report-parts';
 import type { Task, TaskReport } from '../../../../../shared/types';
@@ -163,14 +163,14 @@ export function CompletedHeaderStrip({ task, report, gitTotals }: {
       linkMetric: true,
     });
   }
-  // The task's artifacts, after its pull request: a count that opens the same
-  // menu as its card did (one artifact opens on the click). About 40px wide,
-  // so the narrowing steps above hold with it.
-  if ((task.artifacts?.length ?? 0) > 0) {
+  // The task's artifacts, after its pull request: a count that opens the
+  // Artifacts view, as its card's chip does. About 40px wide, so the narrowing
+  // steps above hold with it.
+  if (taskArtifactCount(task) > 0) {
     metrics.push({
       key: 'artifacts',
       label: t({ message: 'Artifacts', context: 'completed task metric' }),
-      value: <ArtifactsChip task={task} variant="metric" testId="completed-artifacts" />,
+      value: <ArtifactsChip task={task} testId="completed-artifacts" />,
       linkMetric: true,
     });
   }

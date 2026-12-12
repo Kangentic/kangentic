@@ -2714,6 +2714,21 @@ function migrateWorkflows(db: Database.Database): void {
       rows INTEGER
     )
   `);
+
+  // A task's local artifacts (task #1370): an index of the folders under
+  // `.kangentic/artifacts/<taskId>/`, as a JSON array of `LocalArtifactSummary`.
+  // The files are the truth; main rewrites this on every save and delete. Empty
+  // for every existing row, so no backfill.
+  if (!taskArtifactColumns.has('local_artifacts')) {
+    db.exec("ALTER TABLE tasks ADD COLUMN local_artifacts TEXT NOT NULL DEFAULT '[]'");
+  }
+
+  // The conversation a task's Design agent is in (task #1370), as JSON, so the
+  // next one carries it on after a restart. Null until one has been messaged,
+  // and main-only (`src/main/artifacts/design-agent-conversation.ts`).
+  if (!taskArtifactColumns.has('design_agent_conversation')) {
+    db.exec('ALTER TABLE tasks ADD COLUMN design_agent_conversation TEXT DEFAULT NULL');
+  }
 }
 
 /**

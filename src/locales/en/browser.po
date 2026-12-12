@@ -65,6 +65,10 @@ msgctxt "Action"
 msgid "Clear"
 msgstr "Clear"
 
+#: src/renderer/components/browser/annotations/AnnotationBar.tsx
+msgid "Click an element or drag to draw"
+msgstr "Click an element or drag to draw"
+
 #: src/renderer/components/browser/BrowserPane.tsx
 msgid "Close browser"
 msgstr "Close browser"
@@ -84,14 +88,6 @@ msgstr "Couldn't send to agent"
 #: src/renderer/components/browser/BrowserPane.tsx
 msgid "Default URL saved"
 msgstr "Default URL saved"
-
-#: src/renderer/components/browser/annotations/AnnotationBar.tsx
-msgid "Draw"
-msgstr "Draw"
-
-#: src/renderer/components/browser/annotations/AnnotationBar.tsx
-msgid "Draw on the page"
-msgstr "Draw on the page"
 
 #: src/renderer/components/browser/BrowserEmptyState.tsx
 msgid "Enter a valid http:// or https:// URL."
@@ -140,6 +136,11 @@ msgstr "Local dev server, staging, production, or any http(s) page. This task re
 #: src/renderer/components/browser/annotations/AnnotationComposer.tsx
 msgid "Made on {madeOn}. Still sent, with the capture taken there."
 msgstr "Made on {madeOn}. Still sent, with the capture taken there."
+
+#: src/renderer/components/browser/annotations/AnnotationBar.tsx
+msgctxt "Browser pane tool that picks elements and draws on the page"
+msgid "Mark"
+msgstr "Mark"
 
 #: src/renderer/components/browser/annotations/AnnotationBar.tsx
 msgid "Move the annotation bar"
@@ -244,10 +245,6 @@ msgstr "Save as project default"
 #: src/renderer/components/browser/BrowserPane.tsx
 msgid "Save as project default for all tasks"
 msgstr "Save as project default for all tasks"
-
-#: src/renderer/components/browser/annotations/AnnotationBar.tsx
-msgid "Select element"
-msgstr "Select element"
 
 #: src/renderer/components/browser/annotations/AnnotationComposer.tsx
 #: src/renderer/components/browser/BrowserPane.tsx

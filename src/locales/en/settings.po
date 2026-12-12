@@ -464,6 +464,12 @@ msgid "Apply a detected kangentic.json change immediately instead of asking to c
 msgstr "Apply a detected kangentic.json change immediately instead of asking to confirm."
 
 #: src/renderer/components/settings/settings-registry.ts
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgid "Artifact versions"
+msgstr "Artifact versions"
+
+#: src/renderer/components/settings/settings-registry.ts
+#: src/renderer/components/settings/settings-tabs.ts
 msgid "Artifacts"
 msgstr "Artifacts"
 
@@ -1102,10 +1108,23 @@ msgstr "Default layout for Git file diffs in the Changes panel: split (side by s
 msgid "Default URL"
 msgstr "Default URL"
 
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgctxt "artifacts on done"
+msgid "Delete"
+msgstr "Delete"
+
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgid "Deletes the task's artifacts when it reaches Done"
+msgstr "Deletes the task's artifacts when it reaches Done"
+
 #: src/renderer/components/settings/tabs/TaskTab.tsx
 msgctxt "card preview"
 msgid "Description"
 msgstr "Description"
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Design agent"
+msgstr "Design agent"
 
 #: src/renderer/components/settings/tabs/NotificationsTab.tsx
 msgctxt "notification table column"
@@ -1669,6 +1688,11 @@ msgid "kangentic.json"
 msgstr "kangentic.json"
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
+msgid "Keep"
+msgstr "Keep"
+
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgctxt "artifacts on done"
 msgid "Keep"
 msgstr "Keep"
 
@@ -2966,6 +2990,10 @@ msgctxt "settings tab group"
 msgid "System"
 msgstr "System"
 
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Takes the Artifacts view's notes instead of the task's agent."
+msgstr "Takes the Artifacts view's notes instead of the task's agent."
+
 #: src/renderer/components/settings/settings-tabs.ts
 msgid "Task"
 msgstr "Task"
@@ -2993,6 +3021,10 @@ msgstr "Task summaries"
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 msgid "Task titles, descriptions, or any user-generated content"
 msgstr "Task titles, descriptions, or any user-generated content"
+
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgid "Task's agent"
+msgstr "Task's agent"
 
 #: src/renderer/components/settings/tabs/KnowledgeGraphTab.tsx
 msgid "Tasks"
@@ -3147,8 +3179,16 @@ msgid "The local model that finds by meaning and draws the map; changing it re-i
 msgstr "The local model that finds by meaning and draws the map; changing it re-indexes in the background."
 
 #: src/renderer/components/settings/settings-registry.ts
+msgid "The model it designs with. Required when the agent takes one."
+msgstr "The model it designs with. Required when the agent takes one."
+
+#: src/renderer/components/settings/settings-registry.ts
 msgid "The model it plans with. Required when the agent takes one."
 msgstr "The model it plans with. Required when the agent takes one."
+
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgid "The original and every saved version of a task's artifacts."
+msgstr "The original and every saved version of a task's artifacts."
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "The phone companion app for checking on agents, answering prompts, and reviewing diffs. Links out to its docs, where the install instructions live."
@@ -3173,6 +3213,10 @@ msgstr "The sign-in did not finish."
 #: src/renderer/components/settings/settings-registry.ts
 msgid "The ssh program on this computer that Kangentic connects with."
 msgstr "The ssh program on this computer that Kangentic connects with."
+
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgid "The task's artifacts stay after it is done"
+msgstr "The task's artifacts stay after it is done"
 
 #: src/renderer/components/settings/tabs/TaskTab.tsx
 msgid "The task's description"
@@ -3419,6 +3463,14 @@ msgid "What happens to sessions when idle, on restart and when done."
 msgstr "What happens to sessions when idle, on restart and when done."
 
 #: src/renderer/components/settings/settings-registry.ts
+msgid "What happens to the task's artifacts."
+msgstr "What happens to the task's artifacts."
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "What it may do without asking; under Bypass, the default, it rarely stops to ask in the Artifacts view's drawer."
+msgstr "What it may do without asking; under Bypass, the default, it rarely stops to ask in the Artifacts view's drawer."
+
+#: src/renderer/components/settings/settings-registry.ts
 msgid "What Quick Find and the Knowledge Graph search."
 msgstr "What Quick Find and the Knowledge Graph search."
 
@@ -3437,6 +3489,10 @@ msgstr "What we don't collect"
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 msgid "When a database write had to wait, a range for how long a background write held the database"
 msgstr "When a database write had to wait, a range for how long a background write held the database"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "When a Design agent publish gets no link or a resume is turned down, the agent and a fixed reason (never the link or the conversation)"
+msgstr "When a Design agent publish gets no link or a resume is turned down, the agent and a fixed reason (never the link or the conversation)"
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "When a plan finishes and the task auto-moves"
@@ -3469,6 +3525,10 @@ msgstr "When idle"
 #: src/renderer/components/settings/tabs/PerformanceTab.tsx
 msgid "When Kangentic pauses agents that are waiting on you."
 msgstr "When Kangentic pauses agents that are waiting on you."
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "When moved to Done"
+msgstr "When moved to Done"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 msgid "When the app holds many file handles, ranges for how many it held, of which kinds, and how long it had been running"
@@ -3509,6 +3569,10 @@ msgstr "Which agent answers your questions and writes the task summaries."
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Which agent CLI to use for new sessions"
 msgstr "Which agent CLI to use for new sessions"
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Which agent gets the Artifacts view's notes and messages. It runs in the background in the task's worktree while the task's agent keeps coding. Unset, the task's own agent designs."
+msgstr "Which agent gets the Artifacts view's notes and messages. It runs in the background in the task's worktree while the task's agent keeps coding. Unset, the task's own agent designs."
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Which agent plans each workflow, in the Workflows page's left pane. No workflow agent starts until one is chosen."

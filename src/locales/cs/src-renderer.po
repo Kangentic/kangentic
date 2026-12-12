@@ -1098,6 +1098,10 @@ msgstr "Odstranit úlohu"
 msgid "Describe the task for the agent..."
 msgstr "Popište úkol pro agenta..."
 
+#: src/renderer/hooks/useProjectRelocation.tsx
+msgid "Design agent"
+msgstr ""
+
 #: src/renderer/hooks/useDictation.ts
 #, fuzzy
 msgid "Dictation could not start: {reason}"
@@ -2277,6 +2281,10 @@ msgstr "Tento projekt už v Kangentic není."
 #, fuzzy
 msgid "This task is no longer available."
 msgstr "Tato úloha již není k dispozici."
+
+#: src/renderer/pop-out/roots/PopOutArtifactsRoot.tsx
+msgid "This task is no longer on the board"
+msgstr ""
 
 #: src/renderer/hooks/usePromptSender.ts
 #, fuzzy

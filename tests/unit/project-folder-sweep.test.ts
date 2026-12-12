@@ -111,6 +111,23 @@ describe('an owner\'s sweep', () => {
     expect(fs.readFileSync(path.join(kangentic, 'set-aside', 'worktrees', worktreeEntry, 'uncommitted.ts'), 'utf-8')).toBe('real data');
   });
 
+  it('sets a deleted task\'s local artifacts aside, then purges them past the retention', async () => {
+    const task = tasks.create({ title: 'Kept', description: '', swimlane_id: swimlaneId });
+    const kept = oldFolder(path.join('artifacts', task.id, 'aaaaaaaaaaaa', 'v1'), 'index.html');
+    const orphan = oldFolder('artifacts/0b8c1c43-1111-4222-8333-444455556666', 'index.html');
+
+    await sweep(ownershipOf(projectPath));
+
+    expect(fs.existsSync(kept)).toBe(true);
+    expect(fs.existsSync(orphan)).toBe(false);
+    const [entry] = setAsideNames('artifacts');
+    expect(fs.readFileSync(path.join(kangentic, 'set-aside', 'artifacts', entry, 'index.html'), 'utf-8')).toBe('real data');
+
+    const movedAt = asideTimeOf(entry) as number;
+    expect(await purgeExpiredSetAside(ownershipOf(projectPath), movedAt + SET_ASIDE_RETENTION_MS)).toBe(1);
+    expect(setAsideNames('artifacts')).toEqual([]);
+  });
+
   it('deletes an orphaned session folder, which holds nothing a person cannot rebuild', async () => {
     const orphan = oldFolder('sessions/dead-session');
 

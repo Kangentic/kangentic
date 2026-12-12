@@ -66,7 +66,7 @@ export const WSL_HOOK_RECORD_VERSION = 'K1';
  * `session-start-context` prints a fixed reply its spec carries: the account a moved session now
  * runs on (task #1248), which the node bridge prints through a `replyJson` directive.
  */
-export type WslHookReplyKind = 'plan-approval' | 'background-shell-hint' | 'browser-policy' | 'session-start-context';
+export type WslHookReplyKind = 'plan-approval' | 'background-shell-hint' | 'browser-policy' | 'design-edit' | 'session-start-context';
 
 /** The head of an `mcp` request, whose argument line is `<token> <url>` and whose body is one JSON-RPC message. */
 export const WSL_MCP_REQUEST_HEAD = 'mcp';

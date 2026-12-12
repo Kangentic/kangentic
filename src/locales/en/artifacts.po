@@ -7,13 +7,33 @@ msgstr ""
 "X-Generator: @lingui/cli\n"
 "Language: en\n"
 
+#: src/renderer/components/artifacts/publish-toasts.ts
+msgid "\"{taskTitle}\""
+msgstr "\"{taskTitle}\""
+
+#: src/renderer/components/artifacts/publish-toasts.ts
+msgid "\"{taskTitle}\" in {projectName}"
+msgstr "\"{taskTitle}\" in {projectName}"
+
 #: src/renderer/components/artifacts/ArtifactsChip.tsx
 msgid "{count, plural, one {# artifact} other {# artifacts}}"
 msgstr "{count, plural, one {# artifact} other {# artifacts}}"
 
+#: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
+msgid "{sent} of {total} sent to the host"
+msgstr "{sent} of {total} sent to the host"
+
+#: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
+msgid "A file not saved on this computer can be at most {limit}. Save it, then drop it from its folder."
+msgstr "A file not saved on this computer can be at most {limit}. Save it, then drop it from its folder."
+
 #: src/renderer/components/artifacts/ArtifactsField.tsx
 msgid "A task keeps at most {limit} artifacts. Remove one to add another."
 msgstr "A task keeps at most {limit} artifacts. Remove one to add another."
+
+#: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
+msgid "Add a message"
+msgstr "Add a message"
 
 #: src/renderer/components/artifacts/ArtifactsField.tsx
 msgid "Add an artifact link"
@@ -23,36 +43,531 @@ msgstr "Add an artifact link"
 msgid "Add artifact"
 msgstr "Add artifact"
 
+#: src/renderer/components/artifacts/view/ArtifactCard.tsx
+msgid "Added {age}"
+msgstr "Added {age}"
+
+#: src/renderer/components/artifacts/view/ArtifactTimeline.tsx
+msgid "Added from {origin}"
+msgstr "Added from {origin}"
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "All artifacts"
+msgstr "All artifacts"
+
+#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
+msgid "All local, every version kept"
+msgstr "All local, every version kept"
+
 #: src/renderer/components/artifacts/ArtifactsField.tsx
 msgid "Artifact name"
 msgstr "Artifact name"
 
 #: src/renderer/components/artifacts/ArtifactsChip.tsx
 #: src/renderer/components/artifacts/ArtifactsField.tsx
-#: src/renderer/components/artifacts/ArtifactsKebabItems.tsx
 msgid "Artifacts"
 msgstr "Artifacts"
 
-#: src/renderer/components/artifacts/ArtifactsMenu.tsx
+#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
+msgid "Ask your agent to publish one."
+msgstr "Ask your agent to publish one."
+
+#: src/renderer/components/artifacts/view/ArtifactCard.tsx
+msgid "Audio"
+msgstr "Audio"
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Back to all artifacts"
+msgstr "Back to all artifacts"
+
+#: src/renderer/components/artifacts/view/LiveLinkPage.tsx
+msgid "Back to the saved copy"
+msgstr "Back to the saved copy"
+
+#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
+msgid "Bring in anything"
+msgstr "Bring in anything"
+
+#: src/renderer/components/artifacts/view/ArtifactVersionMenu.tsx
+msgid "Building v{building}"
+msgstr "Building v{building}"
+
+#: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
+msgid "Cancel"
+msgstr "Cancel"
+
+#: src/renderer/components/artifacts/view/ArtifactToolbar.tsx
+msgid "Canvas tools"
+msgstr "Canvas tools"
+
+#: src/renderer/components/artifacts/view/ArtifactNoAgentRow.tsx
+msgid "Choose agent"
+msgstr "Choose agent"
+
+#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
+msgid "Click or circle it, then type or speak."
+msgstr "Click or circle it, then type or speak."
+
+#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
+msgid "Comment on anything"
+msgstr "Comment on anything"
+
+#: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
+msgid "Couldn't bring it in"
+msgstr "Couldn't bring it in"
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Couldn't delete"
+msgstr "Couldn't delete"
+
+#: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
+msgid "Couldn't list this task's artifacts."
+msgstr "Couldn't list this task's artifacts."
+
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+msgid "Couldn't load this artifact."
+msgstr "Couldn't load this artifact."
+
+#: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
+msgid "Couldn't make a canvas"
+msgstr "Couldn't make a canvas"
+
+#: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Couldn't open the artifact"
+msgstr "Couldn't open the artifact"
+
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+msgid "Couldn't open this artifact."
+msgstr "Couldn't open this artifact."
+
+#: src/renderer/components/artifacts/publish-toasts.ts
+msgid "Couldn't publish {artifactName}"
+msgstr "Couldn't publish {artifactName}"
+
+#: src/renderer/components/artifacts/view/ArtifactPublishButton.tsx
+msgid "Couldn't publish {name}"
+msgstr "Couldn't publish {name}"
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Couldn't send the notes"
+msgstr "Couldn't send the notes"
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Couldn't start the edit"
+msgstr "Couldn't start the edit"
+
+#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
+msgid "Ctrl+wheel zooms. The wheel pans."
+msgstr "Ctrl+wheel zooms. The wheel pans."
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#: src/renderer/components/artifacts/view/ArtifactVersionMenu.tsx
+msgid "Delete"
+msgstr "Delete"
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Delete {name}?"
+msgstr "Delete {name}?"
+
+#: src/renderer/components/artifacts/view/ArtifactVersionMenu.tsx
+msgid "Delete previous versions"
+msgstr "Delete previous versions"
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Delete v{first} through v{last}?"
+msgstr "Delete v{first} through v{last}?"
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Delete v{first}?"
+msgstr "Delete v{first}?"
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Delete v{version}?"
+msgstr "Delete v{version}?"
+
+#: src/renderer/components/artifacts/view/ArtifactVersionMenu.tsx
+msgid "Delete v{versionNumber}"
+msgstr "Delete v{versionNumber}"
+
+#: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
+msgid "Design agent"
+msgstr "Design agent"
+
+#: src/renderer/components/artifacts/view/ArtifactToolbar.tsx
+msgctxt "canvas tool"
+msgid "Draw"
+msgstr "Draw"
+
+#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
+msgid "Drop a file or paste a link."
+msgstr "Drop a file or paste a link."
+
+#: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
+msgid "Drop any file here"
+msgstr "Drop any file here"
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Edit"
+msgstr "Edit"
+
+#: src/renderer/components/artifacts/ArtifactsChip.tsx
 msgid "Edit artifacts"
 msgstr "Edit artifacts"
 
-#: src/renderer/components/artifacts/ArtifactsChip.tsx
-msgid "Open artifact"
-msgstr "Open artifact"
+#: src/renderer/components/artifacts/view/ZoomControl.tsx
+msgid "Fit view"
+msgstr "Fit view"
+
+#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
+msgid "Got it"
+msgstr "Got it"
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Held for the next agent"
+msgstr "Held for the next agent"
+
+#: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
+msgid "Idle"
+msgstr "Idle"
+
+#: src/renderer/components/artifacts/view/ArtifactCard.tsx
+msgid "Image"
+msgstr "Image"
+
+#: src/renderer/components/artifacts/publish-toasts.ts
+msgid "In {projectName}. Its task was deleted."
+msgstr "In {projectName}. Its task was deleted."
+
+#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
+msgid "It fills the task window, so your artifacts get the whole screen."
+msgstr "It fills the task window, so your artifacts get the whole screen."
+
+#: src/renderer/components/artifacts/publish-toasts.ts
+msgid "Its task was deleted."
+msgstr "Its task was deleted."
+
+#: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
+msgid "Link to bring in"
+msgstr "Link to bring in"
+
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+#: src/renderer/components/artifacts/view/LiveLinkPage.tsx
+msgid "Live"
+msgstr "Live"
+
+#: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
+msgid "Message about {artifactName}"
+msgstr "Message about {artifactName}"
+
+#: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
+msgid "Needs you"
+msgstr "Needs you"
+
+#: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
+msgid "New canvas"
+msgstr "New canvas"
+
+#: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
+msgid "No artifacts yet"
+msgstr "No artifacts yet"
+
+#: src/renderer/components/artifacts/publish-toasts.ts
+msgid "No link came back within 10 minutes."
+msgstr "No link came back within 10 minutes."
+
+#: src/renderer/components/artifacts/view/ArtifactTimeline.tsx
+msgid "No prompt"
+msgstr "No prompt"
+
+#: src/renderer/components/artifacts/view/ArtifactVersionMenu.tsx
+msgid "No versions"
+msgstr "No versions"
+
+#: src/renderer/components/artifacts/view/MarkNoteField.tsx
+msgid "Note {number}"
+msgstr "Note {number}"
+
+#: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
+msgid "Notes"
+msgstr "Notes"
+
+#: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
+msgid "Open here"
+msgstr "Open here"
+
+#: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
+#: src/renderer/components/artifacts/view/ArtifactVersionMenu.tsx
+msgid "Open in default browser"
+msgstr "Open in default browser"
+
+#: src/renderer/components/artifacts/view/ArtifactPublishButton.tsx
+msgid "Open the published page"
+msgstr "Open the published page"
+
+#: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
+msgid "or"
+msgstr "or"
+
+#: src/renderer/components/artifacts/view/ArtifactCard.tsx
+#: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
+#: src/renderer/components/artifacts/view/ArtifactTimeline.tsx
+#: src/renderer/components/artifacts/view/ArtifactVersionMenu.tsx
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+msgid "Original"
+msgstr "Original"
+
+#: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
+msgid "Paste a Figma, claude.ai or any link"
+msgstr "Paste a Figma, claude.ai or any link"
 
 #: src/renderer/components/artifacts/ArtifactsField.tsx
 msgid "Paste a link to add an artifact"
 msgstr "Paste a link to add an artifact"
 
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+msgid "Play"
+msgstr "Play"
+
+#: src/renderer/components/artifacts/view/ArtifactTimeline.tsx
+msgid "Prompt"
+msgstr "Prompt"
+
+#: src/renderer/components/artifacts/view/ArtifactPublishButton.tsx
+msgid "Publish"
+msgstr "Publish"
+
+#: src/renderer/components/artifacts/ArtifactsChip.tsx
+#: src/renderer/components/artifacts/view/ArtifactPublishButton.tsx
+#: src/renderer/components/artifacts/view/ArtifactVersionMenu.tsx
+msgid "Published"
+msgstr "Published"
+
+#: src/renderer/components/artifacts/view/ArtifactPublishButton.tsx
+msgid "Published {age}"
+msgstr "Published {age}"
+
+#: src/renderer/components/artifacts/publish-toasts.ts
+msgid "Published {artifactName}"
+msgstr "Published {artifactName}"
+
+#: src/renderer/components/artifacts/view/ArtifactPublishButton.tsx
+msgid "Published from {account}"
+msgstr "Published from {account}"
+
+#: src/renderer/components/artifacts/view/ArtifactPublishButton.tsx
+msgid "Published v{version} {age}"
+msgstr "Published v{version} {age}"
+
+#: src/renderer/components/artifacts/view/ArtifactPublishButton.tsx
+msgid "Published v{version} from {account}"
+msgstr "Published v{version} from {account}"
+
+#: src/renderer/components/artifacts/view/ArtifactPublishButton.tsx
+msgid "Publishing"
+msgstr "Publishing"
+
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+msgid "Recommended"
+msgstr "Recommended"
+
 #: src/renderer/components/artifacts/ArtifactsField.tsx
 msgid "Remove artifact"
 msgstr "Remove artifact"
+
+#: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
+msgid "Remove note"
+msgstr "Remove note"
+
+#: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
+msgid "Remove note {number}"
+msgstr "Remove note {number}"
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Removes every version ({bytes}). This can't be undone."
+msgstr "Removes every version ({bytes}). This can't be undone."
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Removes every version before v{version} ({bytes}). This can't be undone."
+msgstr "Removes every version before v{version} ({bytes}). This can't be undone."
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Removes the original and every version ({bytes}). This can't be undone."
+msgstr "Removes the original and every version ({bytes}). This can't be undone."
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Removes v{first} ({bytes}). This can't be undone."
+msgstr "Removes v{first} ({bytes}). This can't be undone."
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Removes v{version} ({bytes}). This can't be undone."
+msgstr "Removes v{version} ({bytes}). This can't be undone."
 
 #: src/renderer/components/artifacts/ArtifactsField.tsx
 msgid "Rename artifact"
 msgstr "Rename artifact"
 
+#: src/renderer/components/artifacts/view/ZoomControl.tsx
+msgid "Reset zoom"
+msgstr "Reset zoom"
+
+#: src/renderer/components/artifacts/view/ZoomControl.tsx
+msgid "Reset zoom to 100%"
+msgstr "Reset zoom to 100%"
+
+#: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
+msgid "Resize the agent drawer"
+msgstr "Resize the agent drawer"
+
+#: src/renderer/components/artifacts/publish-toasts.ts
+msgid "Retry"
+msgstr "Retry"
+
+#: src/renderer/components/artifacts/view/ArtifactToolbar.tsx
+msgctxt "canvas tool"
+msgid "Select"
+msgstr "Select"
+
+#: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
+msgid "Send a message to the Design agent"
+msgstr "Send a message to the Design agent"
+
+#: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
+msgid "Send a message to the task's agent"
+msgstr "Send a message to the task's agent"
+
+#: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
+msgid "Send all"
+msgstr "Send all"
+
+#: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
+msgid "Send notes to the agent"
+msgstr "Send notes to the agent"
+
+#: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
+msgid "Sending"
+msgstr "Sending"
+
+#: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
+msgid "Sent to the host"
+msgstr "Sent to the host"
+
+#: src/renderer/components/artifacts/view/ArtifactNoAgentRow.tsx
+msgid "Set up an agent to draw or send notes"
+msgstr "Set up an agent to draw or send notes"
+
+#: src/renderer/components/artifacts/ArtifactsChip.tsx
+msgid "Show artifacts"
+msgstr "Show artifacts"
+
+#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
+msgid "Talk to the agent"
+msgstr "Talk to the agent"
+
+#: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
+msgid "Task's agent"
+msgstr "Task's agent"
+
+#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
+msgid "Terminal one click away"
+msgstr "Terminal one click away"
+
+#: src/renderer/components/artifacts/view/ArtifactCard.tsx
+msgid "Text"
+msgstr "Text"
+
 #: src/renderer/components/artifacts/ArtifactsField.tsx
 msgid "That is not a link. Paste one that starts with http or https."
 msgstr "That is not a link. Paste one that starts with http or https."
+
+#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
+msgid "The agent's bar slides it up."
+msgstr "The agent's bar slides it up."
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "The agent's turn ended without saving a version."
+msgstr "The agent's turn ended without saving a version."
+
+#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
+msgid "The Artifacts view"
+msgstr "The Artifacts view"
+
+#: src/renderer/components/artifacts/publish-toasts.ts
+msgid "The Design agent finished without a link."
+msgstr "The Design agent finished without a link."
+
+#: src/renderer/components/artifacts/publish-toasts.ts
+msgid "The Design agent stopped before it published."
+msgstr "The Design agent stopped before it published."
+
+#: src/renderer/components/artifacts/publish-toasts.ts
+msgid "The page was published, but its link could not be saved."
+msgstr "The page was published, but its link could not be saved."
+
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+msgid "The view lost its link to this artifact."
+msgstr "The view lost its link to this artifact."
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "This artifact has no versions left."
+msgstr "This artifact has no versions left."
+
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+msgid "This canvas has a canvas.json the view cannot read."
+msgstr "This canvas has a canvas.json the view cannot read."
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "This task's next agent gets your message first."
+msgstr "This task's next agent gets your message first."
+
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+msgid "This version's files are gone."
+msgstr "This version's files are gone."
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Timeline"
+msgstr "Timeline"
+
+#: src/renderer/components/artifacts/view/ArtifactToolbar.tsx
+msgid "Turn off to drag the canvas"
+msgstr "Turn off to drag the canvas"
+
+#: src/renderer/components/artifacts/view/ArtifactCard.tsx
+msgid "Updated {age}"
+msgstr "Updated {age}"
+
+#: src/renderer/components/artifacts/ArtifactsChip.tsx
+#: src/renderer/components/artifacts/publish-toasts.ts
+#: src/renderer/components/artifacts/view/ArtifactCard.tsx
+#: src/renderer/components/artifacts/view/ArtifactPublishButton.tsx
+#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
+msgid "v{version}"
+msgstr "v{version}"
+
+#: src/renderer/components/artifacts/view/ArtifactVersionMenu.tsx
+msgid "v{versionNumber}"
+msgstr "v{versionNumber}"
+
+#: src/renderer/components/artifacts/view/ArtifactTimeline.tsx
+msgid "Version"
+msgstr "Version"
+
+#: src/renderer/components/artifacts/view/ArtifactCard.tsx
+msgid "Video"
+msgstr "Video"
+
+#: src/renderer/components/artifacts/view/MarkNoteField.tsx
+msgid "What should change here?"
+msgstr "What should change here?"
+
+#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
+msgid "Without leaving the canvas."
+msgstr "Without leaving the canvas."
+
+#: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
+msgid "Working"
+msgstr "Working"
+
+#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
+msgid "Zoom and pan"
+msgstr "Zoom and pan"

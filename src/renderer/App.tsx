@@ -16,6 +16,9 @@ import { useWorkflowStore } from './stores/workflow-store';
 import { boardWorkflowNow, openWorkflowFromToast } from './utils/workflow-refusal';
 import { useToastStore } from './stores/toast-store';
 import { useLeftoverProcessesStore } from './stores/leftover-processes-store';
+import { useLocalArtifactsStore } from './stores/local-artifacts-store';
+import { toastPublishEnded } from './components/artifacts/publish-toasts';
+import { openArtifactsOnFirstSave } from './components/artifacts/artifacts-first-save';
 import { describeLeftoverReport } from './lib/leftover-processes';
 import { showConversationExpiredNotices } from './lib/conversation-expired-toast';
 import { useUpdaterStore } from './stores/updater-store';
@@ -811,6 +814,7 @@ export function App() {
             dialogSessionIds: sessionStore.dialogSessionIds,
             remoteDetailTaskIds: sessionStore.remoteDetailTaskIds,
             mobileTerminalStreamedSessionIds: sessionStore.mobileTerminalStreamedSessionIds,
+            terminalsElsewhere: sessionStore.terminalsElsewhere,
           }).owned;
 
           // Auto-focus: switch the bottom panel to the most recently idle session
@@ -1162,6 +1166,22 @@ export function App() {
         for (const evictedToastId of useLeftoverProcessesStore.getState().addReport(report, toastId)) {
           useToastStore.getState().dismissToast(evictedToastId);
         }
+      }));
+    }
+    // A local artifact was saved or deleted (#1370), by an agent or from a view.
+    // Filtered by project and task inside the store: only a task some view holds
+    // is listed again, under the project the push names.
+    if (window.electronAPI?.localArtifacts?.onChanged) {
+      cleanups.push(window.electronAPI.localArtifacts.onChanged((changed) => {
+        useLocalArtifactsStore.getState().applyChanged(changed);
+        openArtifactsOnFirstSave(changed);
+      }));
+    }
+    if (window.electronAPI?.localArtifacts?.onPublishEnded) {
+      cleanups.push(window.electronAPI.localArtifacts.onPublishEnded((ended) => {
+        useLocalArtifactsStore.getState().applyPublishEnded(ended);
+        // Only this window toasts, so a Publish that ends shows one toast however many windows are open.
+        toastPublishEnded(ended);
       }));
     }
     // The list shows an agent nothing has started as its CLI last answered. Main reads an agent
@@ -1728,6 +1748,8 @@ if (import.meta.hot) {
       void useAccountsStore.getState().loadAccounts();
       // PR sign-ins Pattern B: re-ask which PR links' hosts have no sign-in.
       void usePrSignInStore.getState().loadSignIns();
+      // Local artifacts Pattern B: re-list every task an Artifacts view holds.
+      void useLocalArtifactsStore.getState().loadKnownTasks();
       void useSessionStore.getState().syncQueueSnapshot();
       useSessionStore.getState().syncSessions().then((applied) => {
         if (!applied) return;

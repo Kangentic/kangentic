@@ -139,6 +139,15 @@
         );
       });
     };
+    // Mark mode passes the wheel on as Electron wheel input, whose delta counts the other way
+    // from the DOM's. The guest's own window scrolls by it, as Electron's hit-test would scroll
+    // the page under a pointer that sits over no nested scroll box.
+    node.sendInputEvent = function (event) {
+      var guestWindow = frame.contentWindow;
+      if (!guestWindow || !guestLoaded || !event || event.type !== 'mouseWheel') return Promise.resolve();
+      guestWindow.scrollBy(-(event.deltaX || 0), -(event.deltaY || 0));
+      return Promise.resolve();
+    };
     node.insertCSS = function () { return Promise.resolve(''); };
     // A blank image at the guest's size: Send composites it and hands it to the mock, which keeps
     // nothing. The screenshot the recorded agent reads was the page rendered by the capture rig.

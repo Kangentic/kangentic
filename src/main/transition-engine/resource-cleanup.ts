@@ -659,6 +659,7 @@ export async function retryFailedDoneCleanups(
  *  - `worktrees/<slug>/`  - matched against the folder in task.worktree_path; set aside
  *  - `sessions/<uuid>/`   - matched against task.session_id + active PTY sessions; deleted
  *  - `tasks/<uuid>/`      - matched against task.id; set aside
+ *  - `artifacts/<uuid>/`  - matched against task.id; set aside
  *
  * "No row names it" is a guess, so what a person cannot rebuild goes to
  * `.kangentic/set-aside/` instead of being deleted, and a pass that would clear
@@ -723,6 +724,15 @@ export async function pruneOrphanedDirectories(
     (_dirPath, name) => referencedTaskIds.has(name),
     'task',
     { projectPath, taskCount, setAsideKind: 'tasks' },
+  );
+
+  // Local artifact directories (#1370): one per task id, holding the pages and
+  // canvases its agents saved. They have no other copy, so an orphan is set aside.
+  await pruneDirectory(
+    path.join(kangenticDir, 'artifacts'),
+    (_dirPath, name) => referencedTaskIds.has(name),
+    'artifact',
+    { projectPath, taskCount, setAsideKind: 'artifacts' },
   );
 }
 

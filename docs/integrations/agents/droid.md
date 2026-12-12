@@ -28,14 +28,14 @@ Droid is Factory's coding agent CLI (the `droid` binary). Detection follows the 
 
 ```
 droid --cwd <cwd> [--settings <session dir>/droid-settings.json] [--use-spec | --auto <level>]
-      [--append-system-prompt <browser policy>] [--resume <uuid>] "<prompt>"
+      [--append-system-prompt <text>] [--resume <uuid>] "<prompt>"
 ```
 
 The cwd, resume and prompt shape was validated against Droid 0.109.1 (see `scripts/probe-droid.js`). Every other flag comes from Droid 0.218.0's own `droid --help` and Factory's [CLI reference](https://docs.factory.com/droid-cli/cli-reference.md). `--settings`, `--use-spec` and `--auto` have since run in 1.30.0's TUI on Windows:
 
 - `--settings <path>`: "Path to runtime settings file merged for this process only". The one file Kangentic passes holds its hooks and nothing else (see [Hooks](#hooks)). Model, BYOK `customModels[]` and the rest of the user's `~/.factory/settings.json` stay theirs.
 - `--use-spec` and `--auto <level>`: the column's permission mode (see [Permission Modes](#permission-modes)).
-- `--append-system-prompt <text>`: the browser policy, passed only while Browser automation is on (see [Browser policy](#browser-policy)).
+- `--append-system-prompt <text>`: the browser policy while Browser automation is on (see [Browser policy](#browser-policy)), and a Design agent's prompt before it.
 
 Interactive `droid` 0.218.0 lists no `--model` or `--reasoning-effort` flag; only `droid exec --help` does. So a column's model and effort overrides stay hidden (`supportsModelOverride: false`, `effortLevels` empty), and the user picks the session's model in the TUI (`/model`, Ctrl+N) and its effort with Tab. An effort set for a task another way (the MCP `effortOverride`, which accepts any value for an agent that lists no levels) is not passed on: the interactive command builder has no effort option, so it is dropped. Only the headless runs take `-r` (see [Model list](#model-list)).
 
@@ -68,6 +68,7 @@ Droid reports its turns, tool calls, subagents, the waits on the user (GitHub #4
 |------------|-----------------|
 | `PreToolUse` (`*`) | `tool_start` (tool, command or file path) |
 | `PreToolUse` (browser servers only) | the browser policy's deny (see [Browser policy](#browser-policy)) |
+| `PreToolUse` (`Create`, `Edit`, `ApplyPatch`, a Design agent only) | a deny outside its drawing folder (see [`design-edit-bridge.js`](bridge-scripts.md#design-edit-bridgejs)) |
 | `PostToolUse` (`*`) | `tool_end`, the end of a wait on that tool |
 | `UserPromptSubmit` | `prompt`, which also ends a wait whose tool never ended (a rejected prompt). A Command Terminal's session (`capturePromptText`) also gets the prompt text, to name itself |
 | `Notification` | the permission `idle`, only for `notification_type` `elicitation_dialog` (the AskUser tool's question, `waitKind: 'question'`) or `permission_prompt` (a tool to allow, `'approval'`); every other type (`idle_prompt`, `auth_success`) writes nothing |
@@ -156,7 +157,7 @@ Cleanup runs from the PTY exit and suspend paths, so a hard kill (Task Manager, 
 
 While Browser automation is on, the Kangentic browser is the only browser an agent drives (see [Browser panes](../mcp-server/browser-panes.md#the-only-browser-an-agent-drives)). Droid gets the same two halves Claude does:
 
-- `--append-system-prompt` with `BROWSER_POLICY_PROMPT`, only while the switch is on. The flag is in 0.218.0's `droid --help`.
+- `--append-system-prompt` with `BROWSER_POLICY_PROMPT`, only while the switch is on. A Design agent's prompt shares the flag. The flag is in 0.218.0's `droid --help`.
 - A PreToolUse hook on every spawn, through `browser-policy-bridge.js`, that denies a third-party browser server's tool. The bridge reads the switch on each call. Factory's hooks reference documents the same deny reply Claude reads (`hookSpecificOutput.permissionDecision: "deny"` with a reason), and case-sensitive regex matchers. It gives MCP tool names as `mcp__<server>__<tool>`, but 1.30.0 sends `<server>___<tool>`, so the spec has an empty `toolPrefix` and `___` for its `serverSeparator`. Until 2026-12-10 it had the documented form, which matched no tool, so nothing was denied. `droidBrowserServerNames` finds the browser servers in the user's `~/.factory/mcp.json` and the working directory's `.factory/mcp.json`. Servers from an ancestor folder's `.factory/mcp.json`, a plugin or the org are not read, and the shared name fragments (`playwright`, `puppeteer`, ...) cover the common ones.
 
 Not verified: the hook's matcher keeps Kangentic's own server out with a `(?!kangentic___)` lookahead, which holds only if Droid's matcher regex supports lookahead. If it does not, the bridge still never denies Kangentic's server; the hook just runs for more calls.
@@ -179,7 +180,7 @@ Each extra Droid account in Settings > Accounts is a key file the user owns ([ac
 
 ## WSL
 
-A Droid installed in a WSL distro runs there (`supportsWslCli`) when its CLI path names it (`\\wsl.localhost\<distro>\...`). The session starts Droid's Linux path in a `wsl -d <distro>` shell, with `--cwd` and `--settings` in the distro's form (`/mnt/c/...`). Its hooks run in the distro, so they publish through the WSL hook transport the builder prepares in the session's own folder (`prepareWslHookTransport`, `wslHookEventCommand`, and `wslHookReplyCommand` for the browser policy), and Kangentic does the bridges' work on what they publish. The settings file is per session, so no folder copy of the script is needed. Its session files are in the distro's `~/.factory/sessions/`, under the slug of that cwd (`-mnt-c-...`), and Kangentic reads them over the distro's share for the session id, the transcript and the Conversation viewer. The MCP entry is `{"type": "stdio", "command": "sh", "args": ["<cwd>/.kangentic/droid-wsl-hook.sh", "mcp"]}`, the folder's copy of the transport's script, which relays through the session's own folder and so needs a session with an events file. It is the same on NAT and mirrored networking, and needs no node in the distro. A title summary, a Knowledge Graph answer and the model list run through `wsl.exe`. Not yet run against a Droid installed in a distro.
+A Droid installed in a WSL distro runs there (`supportsWslCli`) when its CLI path names it (`\\wsl.localhost\<distro>\...`). The session starts Droid's Linux path in a `wsl -d <distro>` shell, with `--cwd` and `--settings` in the distro's form (`/mnt/c/...`). Its hooks run in the distro, so they publish through the WSL hook transport the builder prepares in the session's own folder (`prepareWslHookTransport`, `wslHookEventCommand`, and `wslHookReplyCommand` for the browser policy and a Design agent's file edits), and Kangentic does the bridges' work on what they publish. The settings file is per session, so no folder copy of the script is needed. Its session files are in the distro's `~/.factory/sessions/`, under the slug of that cwd (`-mnt-c-...`), and Kangentic reads them over the distro's share for the session id, the transcript and the Conversation viewer. The MCP entry is `{"type": "stdio", "command": "sh", "args": ["<cwd>/.kangentic/droid-wsl-hook.sh", "mcp"]}`, the folder's copy of the transport's script, which relays through the session's own folder and so needs a session with an events file. It is the same on NAT and mirrored networking, and needs no node in the distro. A title summary, a Knowledge Graph answer and the model list run through `wsl.exe`. Not yet run against a Droid installed in a distro.
 
 ## Built from documentation
 

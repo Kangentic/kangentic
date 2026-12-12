@@ -111,6 +111,12 @@ interface SessionTelemetryCallbacks {
    */
   onArtifactPublished?(sessionId: string, urls: string[], title: string | null): void;
   /**
+   * Called when a publish tool ran a publish and its result carried no link
+   * (`SessionEvent.urlsMissing`). A Publish waiting on the session reports it if
+   * it then fails. Optional: only the production wiring cares.
+   */
+  onArtifactPublishedWithoutLink?(sessionId: string): void;
+  /**
    * Called when the agent reports its own session_id (from status.json, a
    * hook, or its output). `conversationMoved` is set when a SessionStart hook
    * moved the live conversation to this id with no status write behind it
@@ -1457,6 +1463,8 @@ export class SessionTelemetry {
       }
       if (Array.isArray(event.urls) && event.urls.length > 0) {
         this.callbacks.onArtifactPublished?.(sessionId, event.urls, event.urlsTitle ?? null);
+      } else if (event.urlsMissing === true) {
+        this.callbacks.onArtifactPublishedWithoutLink?.(sessionId);
       }
 
       // Read before the engine closes the call: a start naming a call still

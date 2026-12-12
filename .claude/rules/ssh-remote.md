@@ -310,7 +310,9 @@ process, a path tested against the wrong disk, an environment that overwrites th
   second container, reached with `ProxyJump` from an ssh config, because OpenSSH applies a command-line
   option to the destination only, never to a jump host). Measured on 2026-11-07: link 20 of 20 drops,
   removal 17 of 17, mcp 12 of 12, quit 11 of 11 on Ubuntu 24.04; link 10 of 10 and quit 11 of 11 on
-  Debian 10; link 10 of 10 and quit 11 of 11 through a jump host.
+  Debian 10; link 10 of 10 and quit 11 of 11 through a jump host. The `artifacts` client (a remote
+  project's artifact store on the host, #1370) passed 24 of 24 on all three on 2026-12-12, and runs in
+  `ssh-rig.yml`.
 - **Tests (spawn):** `tests/unit/session-spawn-flow.test.ts` (the remote block) and
   `tests/unit/remote-spawn.test.ts` pin the shell, cwd, environment, graceful-close platform and
   quoting. `tests/unit/remote-helper-host-ops.test.ts` pins the login-shell flags, the host's own

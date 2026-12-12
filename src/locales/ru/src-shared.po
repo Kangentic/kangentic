@@ -188,6 +188,11 @@ msgctxt "spoken language"
 msgid "Arabic"
 msgstr "Арабский"
 
+#: src/shared/pop-out/pop-out.ts
+#, fuzzy
+msgid "Artifacts"
+msgstr "Артефакты"
+
 #: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "At a turn end the turn is over, so it sends at once."
@@ -384,11 +389,6 @@ msgstr "не совпадает с {pattern}"
 msgctxt "task status"
 msgid "Done"
 msgstr "Готово"
-
-#: src/shared/keybindings/keybindings.ts
-#, fuzzy
-msgid "Draw on the page"
-msgstr "Рисовать на странице"
 
 #: src/shared/dictation/dictation-languages.ts
 #, fuzzy
@@ -666,6 +666,10 @@ msgstr "Найди в моих прошлых разговорах в этом �
 #, fuzzy
 msgid "Main project checkout path. Always the base repo, even when the task has a worktree."
 msgstr "Путь к основной копии проекта. Всегда базовый репозиторий, даже если у задачи есть рабочее дерево."
+
+#: src/shared/keybindings/keybindings.ts
+msgid "Mark the page"
+msgstr ""
 
 #: src/shared/automations/final-line-match.ts
 #, fuzzy
@@ -1276,11 +1280,6 @@ msgstr "Искать в выводе активного терминала. Эт
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
-msgid "Select element"
-msgstr "Выбрать элемент"
-
-#: src/shared/keybindings/keybindings.ts
-#, fuzzy
 msgid "Select the next file in the Changes panel."
 msgstr "Выбрать следующий файл на панели изменений."
 
@@ -1293,6 +1292,10 @@ msgstr "Выбрать предыдущий файл на панели изме�
 #, fuzzy
 msgid "Send every annotation"
 msgstr "Отправить все аннотации"
+
+#: src/shared/keybindings/keybindings.ts
+msgid "Send every note"
+msgstr ""
 
 #: src/shared/automations/automation-manifest.ts
 #, fuzzy
@@ -1367,6 +1370,10 @@ msgstr "Показать или скрыть браузер Kangentic в окн�
 #, fuzzy
 msgid "Show or hide the project sidebar."
 msgstr "Показать или скрыть боковую панель проекта."
+
+#: src/shared/keybindings/keybindings.ts
+msgid "Show or hide the task's artifacts over the task window body."
+msgstr ""
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
@@ -1624,6 +1631,10 @@ msgstr "Заголовок"
 #, fuzzy
 msgid "Toggle Agent Monitor"
 msgstr "Показать или скрыть монитор агентов"
+
+#: src/shared/keybindings/keybindings.ts
+msgid "Toggle Artifacts view"
+msgstr ""
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy

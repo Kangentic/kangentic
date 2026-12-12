@@ -15,7 +15,6 @@ sources:
   - resource: src/renderer/components/StackChevron.tsx
   - resource: src/renderer/components/LinkListMenu.tsx
   - resource: src/renderer/components/board/task-card-view.tsx
-  - resource: src/renderer/components/artifacts/ArtifactsMenu.tsx
   - resource: src/renderer/components/artifacts/ArtifactsField.tsx
   - resource: src/renderer/components/artifacts/artifact-draft.ts
   - resource: src/renderer/components/artifacts/useArtifactAccountNames.ts
@@ -27,11 +26,16 @@ sources:
 
 A task keeps a list of artifacts: links to what it is built from or has produced. A Figma file, a
 requirements document, a diagram, a page an agent published. The list shows on the task's board
-card, in its window's header and on a completed task's strip, and every agent that works the task
-receives it in its opening message.
+card, in the Artifacts view its window's header opens and on a completed task's strip, and every
+agent that works the task receives it in its opening message.
 
-An artifact is a link and nothing more. Kangentic stores the URL, an optional name, who added it
-and when, plus `name_from` when the name is a publish title or borrowed from another task, and
+A page or canvas an agent saves with `kangentic_artifact_save` is a local artifact, not a link. It
+lives as files under `<project>/.kangentic/artifacts/<taskId>/`, indexed in `tasks.local_artifacts`.
+See [Artifact tools](mcp-server/artifact-tools.md), and [Artifact viewer security](artifact-viewer-security.md)
+for how the view keeps such a page contained. The rest of this page is about linked artifacts.
+
+A linked artifact is a link and nothing more. Kangentic stores the URL, an optional name, who added it
+and when, plus `name_from` when the name is a publish title, borrowed from another task or read from link text, and
 `account_id` on a publish (`TaskArtifact`, in the `tasks.artifacts` JSON column). The platform, its
 logo and its display name are read from the URL each time, so a platform added in a later release
 lights up links saved before it.
@@ -83,7 +87,9 @@ Claude's PostToolUse hook carries an `extractToolUrls` directive
 (`action: "publish"`, or no action), the event bridge reads the first link out of the tool's result
 into `SessionEvent.urls`, and the call's `title` into `urlsTitle`. Only the first link: a publish
 from an Artifact type answers with the new artifact and then the type it was made from. A read, a
-list, a delete and a quickstart add nothing.
+list, a delete and a quickstart add nothing. A publish whose result holds no link sets
+`urlsMissing`, so a Publish that then fails can report what the tool did
+([error reporting](../telemetry/error-reporting.md)).
 
 ### Message and terminal detection
 
@@ -184,12 +190,24 @@ pull request or discussion as `owner/repo #12`, a Jira key), then the link cut d
 path. Two links that share a name, such as two frames of one Figma file, are told apart in a list:
 the second adds its `node-id`, or its place (`listArtifacts`).
 
-The stored name comes from one of three places, and the row records the last two in `name_from`:
+The stored name comes from one of four places, and the row records the last three in `name_from`:
 
 - **A chosen name.** A person typed it in the edit form, or an agent set it with `name` on an add
   or with `renameArtifacts`. It carries no `name_from`, and so does every name stored before the
   field existed.
 - **A publish title** (`name_from: 'publish'`), from the publish that linked the page.
+- **Link text** (`name_from: 'link'`). A detected link written as Markdown, `[Checkout flow](https://...)`, takes its text as its name (`findNamedArtifactLinks`). Text that names nothing is skipped: a generic word ("here", "this link"), only the platform's name ("Figma", "the Miro board"), which its logo already shows, the address written out, a bare `host/path`, or anything past 120 characters. A reference link counts too: full `[Checkout flow][1]`, collapsed `[Checkout flow][]` and shortcut `[Checkout flow]`, each with a `[label]: https://...` definition, matched as CommonMark matches labels (case and spacing ignored, the first definition wins). The first named mention of a link, by position, gives its name. A link an agent first wrote bare takes the name a later message gives it: the message trail announces it again once it is named (`MessageTrailTracker`), and the merge fills the empty name.
+
+  The scan follows CommonMark where a name depends on it. Link text keeps one level of balanced
+  brackets (`[Checkout [v2] flow]`). A link in code gives no name, in an inline span or a fenced
+  block, since both are blanked before the scan. Neither does an image (`![...]`) or a link after
+  an escaped `\[`. Each agent message is read as its own document. A fence that never closes is
+  read as text, because a cut message is not a whole document. A terminal's tail that starts
+  inside a code block still reads that block's closing fence as an opening one, so the links up to
+  the next block lose their names. They still attach. An indented code block is not blanked,
+  since a nested list's lines are indented the same way. The scan is linear on purpose. A
+  description and a terminal's tail are read on main, and micromark took about 4 s on 80 KB of
+  repeated `[a](`.
 - **A borrowed name** (`name_from: 'borrowed'`). A link that arrives with no name, from any source,
   takes the name another task in the project already gives it (`TaskRepository.withBorrowedNames`).
   The oldest task that named it wins. So a canvas one task calls "Jira import design" is not a bare
@@ -200,7 +218,7 @@ What an add does to a link the task already holds, by source (`applyArtifactChan
 | Source | An empty name | A name the row already has |
 |---|---|---|
 | `user` (the edit form) | Filled | Replaced, and becomes a chosen name |
-| `publish` | Filled | Replaced only when it was a publish title or borrowed |
+| `publish` | Filled | Replaced only when it was a publish title, borrowed or link text |
 | `agent` (an MCP add) | Filled | Kept |
 | `detected` | Filled | Kept |
 
@@ -218,10 +236,10 @@ nameless rows borrowed the project's name for their link.
 
 | Place | One artifact | Several |
 |---|---|---|
-| Board card | The tool's logo and the name; a click opens it | One stacked pill with the first artifact's logo and name, then a chevron; a click opens the menu |
-| Task window header | An icon button; a click opens it | The same button; a click opens the menu |
-| Completed task strip | The count; a click opens it | The count; a click opens the menu |
-| Task window actions menu | One item that opens it | An Artifacts flyout |
+| Board card | The Wallpaper mark and the name; a click opens the task's window on the Artifacts view | One stacked pill with the Wallpaper mark and the first artifact's name, then a chevron; a click opens a menu of the artifacts, newest first, then Edit artifacts |
+| Task window header | The Artifacts button opens the Artifacts view, a card per link and per saved page or canvas; a link card opens its link there as its Original, and Ctrl+click opens the default browser | The same |
+| Completed task strip | The count; a click opens the Artifacts view, on the artifact when it is a local one | The count; a click opens the Artifacts view |
+| Task window actions menu | Show artifacts opens the Artifacts view | The same |
 
 A board card's link row has one order on every card: issue, artifacts, PR, so it reads as the why,
 the design and the result (#1342, `task-card-view.tsx`). A missing kind leaves no gap. The row is
@@ -238,20 +256,31 @@ whole, beside an artifact too. No text on these pills is trimmed to its cap heig
 number lines up with its icons and with the text in the pill beside it.
 
 Every pill on the card, labels included, is the `card` Pill size: 22px tall with 6px ends, set 6px
-apart. Several artifacts share one stacked pill: the first artifact's logo and name, then a
-chevron (`StackChevron`, #1349), and no count. The chevron is the mark every menu button in the
-app draws, because a stack's click opens its menu where one link's click opens the link. It sits
-inside the pill, so a stacked pill is as wide as the pill it shares a row with. The issue pill
-marks a stack the same way. The count is in its tip. A card pill draws no open-link icon, because
-its tip says what each click opens. Settings > Task > Cards has a switch for each kind (`showTaskArtifacts`,
+apart. The artifacts pill (`ArtifactsCardChip`, #1370) counts local pages and canvases and linked
+artifacts together, local ones first as the overview lists them. It shows the Wallpaper mark and
+the first artifact's name, a link named the way the overview names it (`listArtifacts`, so a Figma
+URL reads as its file name). Several add a chevron (`StackChevron`, #1349) and no count. With one
+artifact a click opens the task's window on the Artifacts view, straight onto the artifact when it
+is a local one, and the tip says "Show artifacts". With several the click opens `LinkListMenu`
+(`wide`, 300px growing to 400px) and the tip gives the count. Each row is one artifact, newest
+first by `updatedAt` (a link with no copy by `added_at`): its mark, its name (cut with an ellipsis,
+whole in a tip only when cut), its latest version on a soft tint, a share icon when it is on the
+web (`published` on its summary, or on the copy a link pairs with), and its age. Only the name gives
+way, so the version, the icon and the age always show. The mark is the
+tool's logo for a link and Kangentic's one-color brandmark (`brandmark-mono.svg` through
+`BrandMark mono`) for a page or canvas made here, so no row carries the title bar's amber tip. A
+version beside a name is always the soft-tinted `VersionTag`: on these rows and on the overview
+cards. The version chip and the version menu's own list stay plain, since there the version is the
+whole label. A row opens its own
+artifact in the view (`onSelect`), and a link with no copy here opens in a browser the way a link
+pill does. "Edit artifacts" under a rule opens the view. The issue pill marks a stack the same way,
+and its click opens the same menu. Settings > Task > Cards has a switch for each kind (`showTaskArtifacts`,
 `showTaskIssues`, `showTaskPullRequests`, all on by default), and a card with nothing to show
-draws no row. The menu is `LinkListMenu`, which the issue pill opens too.
+draws no row.
 
 Compact card density hides the chip, as it hides the PR pill. A task with no artifacts shows
-nothing in any of these places. The menu lists the artifacts in the order added and ends in
-**Edit artifacts**, which opens the edit form at its Artifacts field. It portals to the body, so a
-card at the board's edge does not clip it, and Escape closes the menu and not the window behind it.
-A menu row is the tool's mark and the name; the tool's name is in the row's tip, not on the row.
+nothing in any of these places. The completed strip counts what the Artifacts view's overview shows
+(`taskArtifactCount`), local pages and canvases and links together.
 
 ### Links from two accounts
 
@@ -269,8 +298,8 @@ one account can open each copy (task #1248). When a task's links carry two or mo
 The name comes from the accounts store (`artifactAccountNameFor`), and for an account removed since,
 from `AgentAccountsList.removedNames` ([accounts](accounts.md)). An id neither knows shows no line.
 A link with no account (added by hand, detected, published before this) shows no line and does not
-count toward two. The board card's menu, the header button's menu, the actions menu's flyout and the
-edit form all list through `useArtifactAccountNames`, so they agree.
+count toward two. The board card's pill, the Artifacts view and the edit form
+all list through `useArtifactAccountNames`, so they agree.
 
 The edit form shows every row on two lines: the name over a line with the account and time, when
 they show, then the link. A link with no name of its own shows once, as the name, over its account and time when they show.

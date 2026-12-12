@@ -79,6 +79,10 @@ msgctxt "Action"
 msgid "Clear"
 msgstr "Limpar"
 
+#: src/renderer/components/browser/annotations/AnnotationBar.tsx
+msgid "Click an element or drag to draw"
+msgstr ""
+
 #: src/renderer/components/browser/BrowserPane.tsx
 #, fuzzy
 msgid "Close browser"
@@ -103,16 +107,6 @@ msgstr "Não foi possível enviar ao agente"
 #, fuzzy
 msgid "Default URL saved"
 msgstr "URL padrão salva"
-
-#: src/renderer/components/browser/annotations/AnnotationBar.tsx
-#, fuzzy
-msgid "Draw"
-msgstr "Desenhar"
-
-#: src/renderer/components/browser/annotations/AnnotationBar.tsx
-#, fuzzy
-msgid "Draw on the page"
-msgstr "Desenhar na página"
 
 #: src/renderer/components/browser/BrowserEmptyState.tsx
 #, fuzzy
@@ -173,6 +167,11 @@ msgstr "Servidor de desenvolvimento local, staging, produção ou qualquer pági
 #, fuzzy
 msgid "Made on {madeOn}. Still sent, with the capture taken there."
 msgstr "Feita em {madeOn}. Ainda será enviada, com a captura feita lá."
+
+#: src/renderer/components/browser/annotations/AnnotationBar.tsx
+msgctxt "Browser pane tool that picks elements and draws on the page"
+msgid "Mark"
+msgstr ""
 
 #: src/renderer/components/browser/annotations/AnnotationBar.tsx
 #, fuzzy
@@ -302,11 +301,6 @@ msgstr "Salvar como padrão do projeto"
 #, fuzzy
 msgid "Save as project default for all tasks"
 msgstr "Salvar como padrão do projeto para todas as tarefas"
-
-#: src/renderer/components/browser/annotations/AnnotationBar.tsx
-#, fuzzy
-msgid "Select element"
-msgstr "Selecionar elemento"
 
 #: src/renderer/components/browser/annotations/AnnotationComposer.tsx
 #: src/renderer/components/browser/BrowserPane.tsx

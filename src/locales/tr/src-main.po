@@ -440,6 +440,7 @@ msgid "Command Terminal - {projectName}"
 msgstr "Komut terminali - {projectName}"
 
 #: src/main/index.ts
+#: src/main/text-context-menu.ts
 #, fuzzy
 msgctxt "Action"
 msgid "Copy"
@@ -879,7 +880,7 @@ msgstr "Eşleştirme el sıkışması yanıt gönderilirken başarısız oldu"
 msgid "Pairing token expired or already used"
 msgstr "Eşleştirme belirtecinin süresi dolmuş veya belirteç zaten kullanılmış"
 
-#: src/main/index.ts
+#: src/main/text-context-menu.ts
 #, fuzzy
 msgid "Paste"
 msgstr "Yapıştır"
@@ -944,6 +945,7 @@ msgid "Running agents are resuming."
 msgstr "Çalışan ajanlar sürdürülüyor."
 
 #: src/main/index.ts
+#: src/main/text-context-menu.ts
 #, fuzzy
 msgid "Select All"
 msgstr "Tümünü seç"

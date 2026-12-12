@@ -8,7 +8,7 @@ const MAX_TEXT_HEIGHT_PX = 110;
 const ONE_ROW_HEIGHT_PX = 20;
 
 /** Size the textarea to its text, up to the cap, and return the text's full height. */
-function fitTextarea(textarea: HTMLTextAreaElement): number {
+export function fitTextarea(textarea: HTMLTextAreaElement): number {
   textarea.style.overflowY = 'hidden';
   textarea.style.height = 'auto';
   const contentHeight = textarea.scrollHeight;

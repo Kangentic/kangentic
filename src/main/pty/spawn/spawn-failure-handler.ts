@@ -116,6 +116,7 @@ export function handleSpawnFailure(
     transient: input.transient ?? false,
     workflowId: input.workflowId ?? null,
     shellFor: input.shellFor ?? null,
+    designAgentFor: input.designAgentFor ?? null,
     commandTerminalSlot: input.commandTerminalSlot ?? null,
     commandTerminalBranch: input.commandTerminalBranch ?? null,
     isolatedSwimlaneId: input.isolatedSwimlaneId,

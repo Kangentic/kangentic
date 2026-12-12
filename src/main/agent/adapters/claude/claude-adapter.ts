@@ -33,7 +33,8 @@ import { ensureRemoteClaudeSpawnConfig } from './remote-trust';
 import { cliPathForTarget, parseWslCliPath, peekCliTarget, placeFromStored, resolveCliTarget, type CliPlace, type CliTarget, type SshCliPlace } from '../../shared/cli-target';
 import { resolveRunTranscriptPath, type RunTranscriptInput } from '../../shared/run-transcript-path';
 import { migrateClaudeProjectData } from './project-relocation';
-import { removeHooks as removeClaudeHooks } from './hook-manager';
+import { CLAUDE_FILE_CHANGE_TOOLS } from './file-change-tools';
+import { CLAUDE_ARTIFACT_PUBLISH_TOOL, removeHooks as removeClaudeHooks } from './hook-manager';
 import { mayApproveClaudePlanTool } from './plan-tool-approval';
 import { runWithSubscriptionFallback } from './subscription-fallback';
 import { runCliPrintSummarize, buildSummarizePrompt, SUMMARIZE_JSON_OUTPUT_BUDGET } from '../../shared/auto-name';
@@ -365,6 +366,9 @@ export class ClaudeAdapter implements AgentAdapter {
   // approver never ran for AskUserQuestion, whose dialog still showed. A second
   // entry matched to MCP tools answers an allowed one (plan-tool-approval.ts).
   readonly supportsPlanAutoApproval = true;
+  // The Artifact tool publishes a page to claude.ai and answers with its link, which
+  // PostToolUse reports (hook-manager.ts, CLAUDE_ARTIFACT_PUBLISH_SPEC).
+  readonly artifactPublishTool = CLAUDE_ARTIFACT_PUBLISH_TOOL;
   // The SessionStart hook prints `sessionStartContext` as `additionalContext` (hook-manager.ts; a WSL
   // or SSH launch through the transport's `session-start-context` reply),
   // which a resumed conversation reads with no turn: probed headless (`-p --resume`) on 2.1.332 (task #1248).
@@ -388,6 +392,8 @@ export class ClaudeAdapter implements AgentAdapter {
   // `--add-dir` per directory (command-builder.ts): the CLI's own way to widen
   // what a session may read and search without a prompt.
   readonly supportsReadableDirectories = true;
+  // `--append-system-prompt` (command-builder.ts).
+  readonly takesSystemPrompt = true;
   // Claude streams account-wide rate-limit windows in its status line, so the
   // ContextBar shows the rate-limit pill for any Claude session using the shared
   // global snapshot - even a freshly spawned one that has not reported its own yet.
@@ -848,12 +854,7 @@ export class ClaudeAdapter implements AgentAdapter {
 
   /** Claude's file-changing tools and the field naming the file, for the
    *  memory index's session changes. */
-  readonly fileChangeTools = [
-    { tool: 'Edit', pathField: 'file_path' },
-    { tool: 'Write', pathField: 'file_path' },
-    { tool: 'MultiEdit', pathField: 'file_path' },
-    { tool: 'NotebookEdit', pathField: 'notebook_path' },
-  ];
+  readonly fileChangeTools = CLAUDE_FILE_CHANGE_TOOLS;
 
   /**
    * Lifetime cumulative tokens from Claude's own session JSONL. Prefers the

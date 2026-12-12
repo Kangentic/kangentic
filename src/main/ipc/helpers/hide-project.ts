@@ -1,6 +1,7 @@
 import { gitFetchScheduler } from '../../git/git-fetch-scheduler';
 import { prRefreshScheduler } from '../../pr/pr-refresh-scheduler';
 import { retrievalService } from '../../retrieval/retrieval-service';
+import { endDesignAgentsOfProject } from '../../artifacts/design-agent';
 import { endWorkflowAgentsOfProject } from '../../workflows/workflow-agent';
 import { pauseWorkflowsOfProject } from '../../workflows/workflow-hidden-project';
 import { forgetCommandTerminalRestore } from '../handlers/command-terminal-restore';
@@ -39,10 +40,12 @@ export async function suspendProjectForHiding(context: IpcContext, project: Proj
   })));
   // A Command Terminal and a workflow's own agent run in the project's folder on the host. Ending the terminal
   // tells the window and keeps it in Earlier conversations. It leaves a workflow's agent to the line after.
-  for (const session of sessions) if (session.transient && !isShellPaneSession(session)) context.sessionManager.endCommandTerminal(session.id);
+  for (const session of sessions) if (session.transient && !isShellPaneSession(session) && !session.designAgentFor) context.sessionManager.endCommandTerminal(session.id);
   // A shell pane (#1302) on the host ends outright: nothing resumes a shell.
   await Promise.all(sessions.filter((session) => session.shellFor).map((session) => context.sessionManager.endShellPane(session.id)));
   await endWorkflowAgentsOfProject(context, project.id);
+  // A Design agent (#1370) runs in a task's folder on the host. The task's next one carries its conversation on.
+  await endDesignAgentsOfProject(context, project.id);
 }
 
 /**

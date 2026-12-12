@@ -207,6 +207,8 @@ export async function buildMonitorSnapshot(context: IpcContext, sources: Monitor
     // A workflow's own agent lives only in the Workflows view (the design's
     // call): it is no task and no Command Terminal, so it has no row here.
     if (managed.workflowId) continue;
+    // A Design agent (#1370) runs with no terminal shown; its task's card is what the user sees.
+    if (managed.designAgentFor) continue;
     // A shell pane (#1302) runs no agent: it lives in its owner's window only.
     if (isShellPaneSession(managed)) continue;
 

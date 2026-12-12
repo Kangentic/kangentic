@@ -129,6 +129,28 @@ describe('applyStructuralSharing: issue links (#1317)', () => {
   });
 });
 
+describe('applyStructuralSharing: local artifacts', () => {
+  const saved = (latestVersion: number, published: { url: string; version: number } | null = null): NonNullable<Task['local_artifacts']> => [
+    { id: 'art-pricing', name: 'Pricing', kind: 'page', latestVersion, originalKind: null, originalUrl: null, published: published && { ...published, publishedAt: '' }, createdAt: '2026-12-01T00:00:00.000Z', updatedAt: '2026-12-01T00:00:00.000Z' },
+  ];
+
+  it('keeps the reference for an identical list and takes the new one after a save', () => {
+    const previous = makeTask({ local_artifacts: saved(1) });
+    expect(applyStructuralSharing([previous], [makeTask({ local_artifacts: saved(1) })])[0]).toBe(previous);
+    const next = makeTask({ local_artifacts: saved(2) });
+    expect(applyStructuralSharing([previous], [next])[0]).toBe(next);
+  });
+
+  // A Publish changes no version and no updatedAt, so only its link tells the card it is published.
+  it('takes the new reference when a version is published or published again', () => {
+    const previous = makeTask({ local_artifacts: saved(2) });
+    const published = makeTask({ local_artifacts: saved(2, { url: 'https://example.test/p', version: 2 }) });
+    expect(applyStructuralSharing([previous], [published])[0]).toBe(published);
+    const republished = makeTask({ local_artifacts: saved(2, { url: 'https://example.test/p', version: 1 }) });
+    expect(applyStructuralSharing([published], [republished])[0]).toBe(republished);
+  });
+});
+
 describe('applyStructuralSharing', () => {
   it('reuses previous task reference when fields are identical', () => {
     const previous = makeTask();

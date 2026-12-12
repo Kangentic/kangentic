@@ -17,6 +17,15 @@ import type { BrowserWindow } from 'electron';
  *
  * macOS and Linux have no such state and are unmeasured. There, and if the
  * native call cannot load, this falls back to `minimize()`.
+ *
+ * The raw call skips Electron's own show, and a preview shown that way could
+ * stay a blank window after the user restored it: in front, focused, its page
+ * reporting `visible`, yet no composited frame in 5 s and `requestAnimationFrame`
+ * held at one a second. An in-app restart that showed the same window through
+ * Electron drew at once. So the first restore runs Electron's `showInactive()`,
+ * which turns Chromium's drawing on. The user's own restore already brought the
+ * window forward, so it takes nothing from them, and no agent path restores a
+ * background preview (`src/main/background-preview.ts`).
  */
 const SW_SHOWMINNOACTIVE = 7;
 
@@ -51,6 +60,9 @@ export async function showMinimizedInactive(window: BrowserWindow): Promise<void
     if (showWindow) {
       try {
         showWindow(windowHandleFrom(window.getNativeWindowHandle()), SW_SHOWMINNOACTIVE);
+        window.once('restore', () => {
+          if (!window.isDestroyed()) window.showInactive();
+        });
         return;
       } catch (error) { // report-ok: dev-only path; minimize() below still opens the preview minimized
         console.warn('[background-preview] ShowWindow failed; minimizing through Electron instead:', error);

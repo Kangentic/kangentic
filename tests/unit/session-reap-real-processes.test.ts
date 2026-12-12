@@ -780,11 +780,14 @@ describe.skipIf(reader === null)('task reap against real processes', () => {
     expect(await waitUntilDead([shell!.pid, ping!.pid])).toEqual([]);
   }, 60_000);
 
-  // task-reap-real-processes.yml provisions tmux and a GUI app on every runner
+  // task-reap-real-processes.yml provisions tmux and a GUI app on its runners
   // and sets this flag, so a case that would skip there fails the job instead
-  // of reading as a pass. CI's unit tier has neither and does not set it.
+  // of reading as a pass. CI's unit tier has neither and does not set it. Intel
+  // macOS gets no tmux: Homebrew ships no Intel build, and compiling one runs
+  // past the job's 20 minutes.
   it.runIf(process.env.KANGENTIC_REAP_REQUIRE_ALL_CASES === '1')('ran every case this runner was provisioned for', () => {
-    if (process.platform !== 'win32') expect(hasCommand('tmux'), 'tmux is not installed, so the tmux case skipped').toBe(true);
+    const intelMac = process.platform === 'darwin' && process.arch === 'x64';
+    if (process.platform !== 'win32' && !intelMac) expect(hasCommand('tmux'), 'tmux is not installed, so the tmux case skipped').toBe(true);
     expect(guiLaunch, 'no GUI app could be launched, so the visible-app case skipped').not.toBeNull();
     if (process.platform === 'win32') {
       expect(windowsTerminal, 'KANGENTIC_WINDOWS_TERMINAL is not set, so the Windows Terminal case skipped').not.toBeNull();

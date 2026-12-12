@@ -5,6 +5,7 @@ import type { Event as ElectronEvent } from 'electron';
 import type { GpuGraphicsStatus, LanguageInfo } from '../shared/types';
 import { msg, plural } from '@lingui/core/runtime-macro';
 import { getActiveLocale, initMainI18n, localeArgument, translateText } from './i18n/main-i18n';
+import { showTextContextMenu } from './text-context-menu';
 import { readLanguageInfo, saveLanguageForRestart } from './i18n/language-handlers';
 import path from 'node:path';
 import fs from 'node:fs';
@@ -27,6 +28,7 @@ import { createRendererReloadGate, isRecoverableRendererDeath, formatHostMemoryD
 // Dev-only (dropped from prod via __KANGENTIC_DEV__ dead-code elimination).
 import { createPreviewClone, fillPreviewClone, registerEphemeralProjectDevIpc } from '../devtools/main/ephemeral-projects';
 import { resolvePreviewTaskLabel } from '../devtools/main/preview-task-title';
+import { registerSeedArtifactsDevIpc } from '../devtools/main/seed-artifacts';
 import { registerSeedGitChangesDevIpc } from '../devtools/main/seed-git-changes';
 import { registerSeedLargeConversationDevIpc } from '../devtools/main/seed-large-conversation';
 import { registerSeedUsageDataDevIpc } from '../devtools/main/seed-usage-data';
@@ -36,6 +38,7 @@ import { registerSeedKnowledgeGraphRealDevIpc } from '../devtools/main/seed-know
 import { registerSeedKnowledgeGraphDemoDevIpc } from '../devtools/main/seed-knowledge-graph-demo';
 import { installDevtools } from '../devtools/install';
 import { startMcpHttpServer, type McpHttpServerHandle } from './agent/mcp-http-server';
+import { ARTIFACT_VIEWER_FOLDER, closeArtifactServer, configureArtifactServer } from './artifacts/local/artifact-server';
 import { setMcpRelayServer } from './pty/readers/wsl-mcp-relay';
 import { holdTaskMessage } from './held-messages/held-messages';
 import { recordMcpServerStartFailure } from './agent/mcp-server-start-failure';
@@ -47,6 +50,8 @@ import { setAgentInputSender, isAgentDriving } from './browser/agent-input-signa
 import { setViewportOverrideSender } from './browser/viewport-override-store';
 import { encodeTerminalKey } from './browser/terminal-key-encoding';
 import { guestShortcutFor } from '../shared/browser/browser-pane-guest-shortcuts';
+import { ARTIFACT_VIEWER_PARTITION } from '../shared/artifacts/artifact-viewer-protocol';
+import { forgetLiveLinkGuest, isLiveLinkGuest } from './artifacts/local/live-link-guests';
 import { createRequestResolver } from './agent/mcp-project-context';
 import { IPC, PROJECT_PATH_MISSING_PREFIX } from '../shared/ipc-channels';
 import { ConfigManager } from './config/config-manager';
@@ -766,6 +771,11 @@ app.on('web-contents-created', (_event, contents) => {
   // Why the page stopped, for the `page-crashed` refusal a drive gets (guest-crash-state.ts).
   trackGuestCrash(contents);
 
+  // The Artifacts view's canvas viewer (#1370) is a webview too, but not a
+  // Browser pane: no pane tool shortcut is its, and it zooms its own canvas.
+  // Electron hands back one Session per partition, so identity tells them apart.
+  const isArtifactViewerGuest = contents.session === session.fromPartition(ARTIFACT_VIEWER_PARTITION);
+
   // Drop the `Electron/` token from the guest's user agent, which some web
   // application firewalls reject as a bot (decision 41). This runs at guest
   // construction, before `did-attach` loads the first `src`, so the first
@@ -1002,12 +1012,25 @@ app.on('web-contents-created', (_event, contents) => {
     // they are taking it back, so their passkey sign-ins reach the OS again.
     releaseAgentControl(contents);
 
-    // A Browser pane tool shortcut (Select element, Draw) typed into the page.
+    // A live link board's page in the Artifacts view (#1370 [41]) is no pane:
+    // none of the pane's tools is its, and its Escape leaves live. The key never
+    // reaches the renderer from a guest, so main sends it to the host window.
+    const liveLinkGuest = isLiveLinkGuest(contents.id);
+    if (liveLinkGuest && input.key === 'Escape' && !input.isComposing) {
+      inputEvent.preventDefault();
+      const liveLinkHostWindow = BrowserWindow.fromWebContents(contents.hostWebContents ?? contents);
+      if (liveLinkHostWindow && !liveLinkHostWindow.isDestroyed()) {
+        liveLinkHostWindow.webContents.send(IPC.ARTIFACTS_LIVE_LINK_ESCAPE, contents.id);
+      }
+      return;
+    }
+
+    // The Browser pane Mark shortcut typed into the page.
     // A key the guest holds never reaches the app's document, so the pane's own
-    // listener cannot see it: right after a click in the page, the tools would
-    // not answer their keys. The page never gets it either, so a menu it has
-    // open stays open for the tool to mark.
-    const paneShortcut = guestShortcutFor(input, process.platform);
+    // listener cannot see it: right after a click in the page, Mark would not
+    // answer its key. The page never gets it either, so a menu it has open
+    // stays open to be marked.
+    const paneShortcut = isArtifactViewerGuest || liveLinkGuest ? null : guestShortcutFor(input, process.platform);
     if (paneShortcut) {
       inputEvent.preventDefault();
       const shortcutHostWindow = BrowserWindow.fromWebContents(contents.hostWebContents ?? contents);
@@ -1034,6 +1057,9 @@ app.on('web-contents-created', (_event, contents) => {
   // the toolbar % stays in sync. A pane's popups apply the same step in
   // hardenWebviewPopupWindow (window-open-policy.ts).
   contents.on('zoom-changed', (_zoomEvent, zoomDirection) => {
+    // The viewer zooms its canvas itself; a Ctrl+wheel its page did not take
+    // (over a live board) must not scale the whole viewer.
+    if (isArtifactViewerGuest) return;
     const clampedFactor = wheelZoomTarget(contents.getZoomFactor(), zoomDirection);
     contents.setZoomFactor(clampedFactor);
     // Route the zoom readout to the window that actually HOSTS this webview guest - the
@@ -1068,6 +1094,7 @@ app.on('web-contents-created', (_event, contents) => {
   (contents as NodeJS.EventEmitter).on('close', () => retirePageThatClosedItself(contents.id));
   contents.on('destroyed', () => {
     browserPaneRegistry.unregisterByWebContentsId(contents.id);
+    forgetLiveLinkGuest(contents.id);
     // Release anything still held, for the same reason `mouseLeave` does: a
     // press the guest can no longer report an UP for would otherwise strand
     // dictation recording. `contents.id` is read here already, so it survives
@@ -1249,83 +1276,6 @@ function getCwdArg(): string | null {
 
 // Re-export for external consumers (e.g. updater module)
 export { resolveIconPath } from './window-utils';
-
-// Build and show the standard (non-image) right-click context menu with Copy,
-// Paste, and Select All. When the click lands inside a terminal or a Monaco
-// diff editor, Copy and Select All are dispatched as CustomEvents the
-// renderer's own handlers act on: document.execCommand is unreliable for Copy
-// there (Menu.popup steals document focus before the click handler runs) and
-// simply does not work for Select All (Monaco keeps its own selection model
-// entirely outside the browser's native document Selection, so
-// execCommand('selectAll') is a no-op over it). Everywhere else falls back to
-// the document's native execCommand.
-function showTerminalAwareContextMenu(
-  wc: Electron.WebContents,
-  params: Electron.ContextMenuParams,
-): void {
-  const { x, y } = params;
-
-  const template: Electron.MenuItemConstructorOptions[] = [];
-
-  template.push(
-    {
-      label: translateText(msg({ message: 'Copy', context: 'Action' })),
-      accelerator: 'CmdOrCtrl+C',
-      enabled: params.editFlags.canCopy || true,
-      click: () => {
-        wc.executeJavaScript(`
-          (function() {
-            var el = document.elementFromPoint(${x}, ${y});
-            if (el && el.closest('.xterm')) {
-              window.dispatchEvent(new CustomEvent('terminal-copy', { detail: { x: ${x}, y: ${y} } }));
-            } else if (el && el.closest('.monaco-diff-editor')) {
-              window.dispatchEvent(new CustomEvent('diff-copy', { detail: { x: ${x}, y: ${y} } }));
-            } else {
-              document.execCommand('copy');
-            }
-          })()
-        `);
-      },
-    },
-    {
-      label: translateText(msg`Paste`),
-      accelerator: 'CmdOrCtrl+V',
-      enabled: params.editFlags.canPaste,
-      click: () => {
-        wc.executeJavaScript(`
-          (function() {
-            var el = document.elementFromPoint(${x}, ${y});
-            if (el && el.closest('.xterm')) {
-              window.dispatchEvent(new CustomEvent('terminal-paste', { detail: { x: ${x}, y: ${y} } }));
-            }
-          })()
-        `);
-        wc.paste();
-      },
-    },
-    { type: 'separator' },
-    {
-      label: translateText(msg`Select All`),
-      accelerator: 'CmdOrCtrl+A',
-      click: () => {
-        wc.executeJavaScript(`
-          (function() {
-            var el = document.elementFromPoint(${x}, ${y});
-            if (el && el.closest('.xterm')) {
-              window.dispatchEvent(new CustomEvent('terminal-select-all', { detail: { x: ${x}, y: ${y} } }));
-            } else if (el && el.closest('.monaco-diff-editor')) {
-              window.dispatchEvent(new CustomEvent('diff-select-all', { detail: { x: ${x}, y: ${y} } }));
-            } else {
-              document.execCommand('selectAll');
-            }
-          })()
-        `);
-      },
-    },
-  );
-
-  Menu.buildFromTemplate(template).popup();
-}
 
 const createWindow = () => {
   // Unreachable while the startup gate holds: the call sites are the whenReady
@@ -1728,7 +1678,7 @@ const createWindow = () => {
     }
 
     // Show the standard terminal-aware Copy / Paste / Select All menu.
-    showTerminalAwareContextMenu(wc, params);
+    showTextContextMenu(wc, params);
   });
 
   // Track renderer crashes (OOM, GPU process gone, etc.)
@@ -1838,6 +1788,9 @@ const createWindow = () => {
           // real capture repositories, so the usage dashboard has rich charts
           // to show in an ephemeral preview.
           registerSeedUsageDataDevIpc(getOptionalIpcContext);
+          // The TestHarness "Seed Artifacts" button: one sample artifact per kind
+          // of file, read from the worktree under test.
+          registerSeedArtifactsDevIpc(getOptionalIpcContext, cwd);
           // The TestHarness "Simulate Low Memory" toggle: every sample reads as
           // low memory, so the workflow's memory gate can be watched in a
           // preview without exhausting the machine. Turning it on evaluates the
@@ -2245,6 +2198,11 @@ app.whenReady().then(async () => {
   if (!configFileExistedAtLaunch) {
     windowConfigManager.save({ lastWhatsNewShownVersion: app.getVersion() });
   }
+
+  // The canvas viewer page the Artifacts view loads (#1370), built beside this
+  // bundle by scripts/build-artifact-viewer.js. The loopback server itself
+  // starts only when a view first asks for an artifact's URL.
+  configureArtifactServer({ viewerRoot: () => path.join(__dirname, ARTIFACT_VIEWER_FOLDER) });
 
   // Start the in-process MCP HTTP server BEFORE createWindow so the URL
   // is available when projects.ts writes per-project mcp-config.json
@@ -2943,6 +2901,8 @@ function getShutdownDependencies() {
         mcpServerHandle.close();
         mcpServerHandle = null;
       }
+      // The local artifact server, if a view started it: synchronous, like the MCP server's.
+      closeArtifactServer();
       // Synchronously tear down the mobile bridge: cancels any in-progress
       // pairing ceremony and disposes active sessions. All of its internal
       // timers (the ~2-minute KK re-handshake, the relay client's reconnect

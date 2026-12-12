@@ -79,6 +79,7 @@ vi.mock('../../src/main/agent/adapters/claude/trust-manager', () => ({
 vi.mock('../../src/main/agent/adapters/claude/hook-manager', () => ({
   buildHooks: vi.fn(),
   removeHooks: vi.fn(),
+  CLAUDE_ARTIFACT_PUBLISH_TOOL: 'Artifact',
 }));
 vi.mock('../../src/main/git/worktree-manager', () => ({}));
 vi.mock('../../src/main/git/node-modules-link', () => ({
@@ -243,6 +244,26 @@ describe('pruneStaleResources -- async background cleanup', () => {
     await runWithTimers();
 
     expect(mockMoveIntoSetAside).toHaveBeenCalledWith(PROJECT, 'tasks', path.join(TASKS_DIR, 'dead-task-uuid'));
+    expect(mockRm).not.toHaveBeenCalled();
+    logSpy.mockRestore();
+  });
+
+  it('sets a task\'s local artifacts aside once no row names the task, and keeps a live task\'s', async () => {
+    const artifactsDir = path.join(PROJECT, '.kangentic', 'artifacts');
+    const taskRepo = makeMockTaskRepo([{ id: 'live-task-uuid', worktree_path: null }]);
+    const sessionRepo = makeMockSessionRepo();
+    const sessionManager = makeMockSessionManager();
+
+    setupReaddir({
+      [artifactsDir]: [dirEntry('dead-task-uuid'), dirEntry('live-task-uuid')],
+    });
+
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    await pruneOrphanedDirectories(ownershipOf(PROJECT), taskRepo, sessionRepo, sessionManager);
+    await runWithTimers();
+
+    expect(mockMoveIntoSetAside).toHaveBeenCalledTimes(1);
+    expect(mockMoveIntoSetAside).toHaveBeenCalledWith(PROJECT, 'artifacts', path.join(artifactsDir, 'dead-task-uuid'));
     expect(mockRm).not.toHaveBeenCalled();
     logSpy.mockRestore();
   });

@@ -7,6 +7,7 @@ import { useConfigStore } from '../../renderer/stores/config-store';
 import { useDictationStore } from '../../renderer/stores/dictation-store';
 import { useKnowledgeGraphStore } from '../../renderer/stores/knowledge-graph-store';
 import { useLeftoverProcessesStore } from '../../renderer/stores/leftover-processes-store';
+import { useLocalArtifactsStore } from '../../renderer/stores/local-artifacts-store';
 import { useMobileStore } from '../../renderer/stores/mobile-store';
 import { useMonitorStore } from '../../renderer/stores/monitor-store';
 import { usePopOutStore } from '../../renderer/stores/pop-out-store';
@@ -91,6 +92,8 @@ const PREVIEW_STORES: Record<string, ReadableStore> = {
   // Quoted because the file stem is kebab-case (leftover-processes-store.ts);
   // the completeness test matches the key to the filename stem.
   'leftover-processes': useLeftoverProcessesStore,
+  // Quoted because the file stem is kebab-case (local-artifacts-store.ts).
+  'local-artifacts': useLocalArtifactsStore,
   mobile: useMobileStore,
   monitor: useMonitorStore,
   // Quoted because the file stem is kebab-case (pop-out-store.ts); the

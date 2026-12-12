@@ -605,6 +605,9 @@
     // ESTABLISHED install; a spec that wants that launch seeds a different version
     // via __mockConfigOverrides.
     lastWhatsNewShownVersion: '0.1.0',
+    // An established install has seen the Artifacts view's first-run card; a
+    // spec that wants it seeds false via __mockPreConfigure.
+    artifactsIntroSeen: true,
     skipDeleteConfirm: false,
     // Mirrors DEFAULT_CONFIG.skipBoardConfigConfirm. The board-config-change demo
     // scene overrides it to false so the confirm dialog it shows still opens.
@@ -1348,7 +1351,78 @@
     browserAnnotationDrafts[taskId] = JSON.parse(JSON.stringify(seeds[taskId]));
   }
 
+  // Local artifacts (#1370), by task id. Seeded once from window.__mockLocalArtifacts
+  // ({ taskId: LocalArtifact[] }) when a task is first asked for, then kept here.
+  var localArtifactsByTask = {};
+  var localArtifactListeners = [];
+  var liveLinkEscapeListeners = [];
+  // Dropped files the mock is "sending to a host", by import id, and who hears their progress.
+  var artifactImportsInFlight = {};
+  var artifactImportProgressListeners = [];
+  // Publishes no agent has answered yet, and the windows listening for one to end.
+  var artifactPublishesRunning = [];
+  // The Publish buttons the page reported through showPublishButtons, as main keeps them per window.
+  var artifactPublishButtonsShown = [];
+  var artifactPublishEndedListeners = [];
+  if (typeof window !== 'undefined') {
+    window.__mockLiveLinkEscape = function (webContentsId) {
+      liveLinkEscapeListeners.slice().forEach(function (listener) { listener(webContentsId); });
+    };
+  }
+  function localArtifactsOf(taskId) {
+    if (!Object.prototype.hasOwnProperty.call(localArtifactsByTask, taskId)) {
+      var seeds = typeof window !== 'undefined' ? window.__mockLocalArtifacts : null;
+      var seeded = seeds && typeof seeds === 'object' && Array.isArray(seeds[taskId]) ? seeds[taskId] : [];
+      localArtifactsByTask[taskId] = JSON.parse(JSON.stringify(seeded));
+    }
+    return localArtifactsByTask[taskId];
+  }
+  function addMockOriginal(projectId, taskId, name, original) {
+    var now = new Date().toISOString();
+    var artifact = {
+      id: 'mock-artifact-' + Math.random().toString(36).slice(2, 10),
+      taskId: taskId,
+      name: name,
+      kind: 'page',
+      original: original,
+      versions: [],
+      nextVersion: 1,
+      createdAt: now,
+      updatedAt: now,
+    };
+    localArtifactsOf(taskId).push(artifact);
+    announceLocalArtifactChange(projectId, taskId, artifact.id);
+    return JSON.parse(JSON.stringify(artifact));
+  }
+  function announceLocalArtifactChange(projectId, taskId, artifactId) {
+    var changed = { projectId: projectId, taskId: taskId, artifactId: artifactId, version: null };
+    localArtifactListeners.slice().forEach(function (listener) { listener(changed); });
+  }
+  // An agent's save of a new artifact, as main announces it. A test calls it.
+  if (typeof window !== 'undefined') {
+    window.__mockAgentSavesArtifact = function (projectId, artifact) {
+      var first = localArtifactsOf(artifact.taskId).length === 0;
+      localArtifactsOf(artifact.taskId).push(artifact);
+      var changed = { projectId: projectId, taskId: artifact.taskId, artifactId: artifact.id, version: 1 };
+      if (first) changed.opens = true;
+      localArtifactListeners.slice().forEach(function (listener) { listener(changed); });
+    };
+  }
+  // A refusal main throws: the version named must be one the artifact holds, as the real handlers check.
+  function keepLocalArtifactVersions(projectId, taskId, artifactId, version, keep) {
+    var artifact = localArtifactsOf(taskId).find(function (entry) { return entry.id === artifactId; });
+    if (!artifact) throw new Error('That artifact is gone.');
+    if (!artifact.versions.some(function (entry) { return entry.number === version; })) throw new Error('That version is gone.');
+    var kept = artifact.versions.filter(keep);
+    // Main announces only what it removed: nothing older is no change.
+    if (kept.length === artifact.versions.length) return;
+    artifact.versions = kept;
+    artifact.updatedAt = new Date().toISOString();
+    announceLocalArtifactChange(projectId, taskId, artifactId);
+  }
+
   // Test override conventions consumed below (set via addInitScript before this mock loads):
+  //   - window.__mockLocalArtifacts: local artifacts by task id, served by localArtifacts.list
   //   - window.__mockBoardProfiles: pre-seeded BoardProfile[] for boardConfig.getBoardProfiles()
   //   - window.__mockAgentListOverrides: per-agent override of agents.list() entries
   //   - window.__mockAutomations: pre-seeded automation rows, hydrated on first automations.list()
@@ -2930,6 +3004,222 @@
         }
         var found = tasks.find(function (t) { return t.id === taskId; });
         if (found) found.detail_view_state = state ? JSON.stringify(state) : null;
+      },
+    },
+
+    localArtifacts: {
+      // projectId is taken for parity with the preload: the mock holds one project's artifacts.
+      list: async function (taskId, _projectId) {
+        if (typeof window !== 'undefined') window.__mockLocalArtifactListCalls = (window.__mockLocalArtifactListCalls || 0) + 1;
+        return JSON.parse(JSON.stringify(localArtifactsOf(taskId)));
+      },
+      // No loopback server in a browser: the view's frame shows nothing.
+      urls: async function (_taskId, _artifactId, _projectId) {
+        return { viewerUrl: 'about:blank' };
+      },
+      deleteVersion: async function (taskId, artifactId, version, projectId) {
+        keepLocalArtifactVersions(projectId, taskId, artifactId, version, function (entry) { return entry.number !== version; });
+      },
+      deletePreviousVersions: async function (taskId, artifactId, version, projectId) {
+        keepLocalArtifactVersions(projectId, taskId, artifactId, version, function (entry) { return entry.number >= version; });
+      },
+      newCanvas: async function (taskId, projectId) {
+        var now = new Date().toISOString();
+        var artifact = {
+          id: 'mock-artifact-' + Math.random().toString(36).slice(2, 10),
+          taskId: taskId,
+          name: 'Untitled canvas',
+          kind: 'canvas',
+          original: null,
+          versions: [{ number: 1, savedAt: now, bytes: 400 }],
+          nextVersion: 2,
+          createdAt: now,
+          updatedAt: now,
+        };
+        localArtifactsOf(taskId).push(artifact);
+        announceLocalArtifactChange(projectId, taskId, artifact.id);
+        return JSON.parse(JSON.stringify(artifact));
+      },
+      // A card's picture. A test sets window.__mockArtifactStills = { artifactId: dataUrl }, or
+      // 'artifactId:version' for one version's; with none a card keeps its icon.
+      still: async function (_taskId, artifactId, _projectId, version) {
+        var stills = typeof window !== 'undefined' ? window.__mockArtifactStills : null;
+        return (stills && (stills[artifactId + ':' + version] || stills[artifactId])) || null;
+      },
+      // No agent runs in a browser, so a send is held for the next one, as main does with none running.
+      // Each send is logged on window.__mockArtifactSends, so a spec reads what main would get.
+      send: async function (taskId, input, _projectId) {
+        if (!window.__mockArtifactSends) window.__mockArtifactSends = [];
+        window.__mockArtifactSends.push({ taskId: taskId, input: JSON.parse(JSON.stringify(input)) });
+        // window.__mockArtifactSendGate, a promise, holds the send the way an agent still starting does. One that rejects fails it.
+        if (window.__mockArtifactSendGate) await window.__mockArtifactSendGate;
+        return { outcome: 'held', sessionId: null };
+      },
+      // Nothing starts in a browser. Each call is logged, so a spec reads when the view asks.
+      warmAgent: async function (taskId, _projectId) {
+        if (!window.__mockArtifactWarms) window.__mockArtifactWarms = [];
+        window.__mockArtifactWarms.push(taskId);
+      },
+      // No agent publishes in a browser: a Publish stays running until a spec ends it with
+      // __mockEndArtifactPublish({ artifactId, outcome, url?, failure? }), which writes the link and
+      // pushes the end as main does. Each request is logged on window.__mockArtifactPublishes, and
+      // window.__mockArtifactPublishRefusal, a string, refuses the next one with that reason.
+      publish: async function (taskId, artifactId, version, projectId) {
+        if (window.__mockArtifactPublishRefusal) {
+          var refusal = window.__mockArtifactPublishRefusal;
+          window.__mockArtifactPublishRefusal = null;
+          throw new Error(refusal);
+        }
+        if (!window.__mockArtifactPublishes) window.__mockArtifactPublishes = [];
+        window.__mockArtifactPublishes.push({ taskId: taskId, artifactId: artifactId, version: version });
+        artifactPublishesRunning.push({ projectId: projectId, taskId: taskId, artifactId: artifactId, version: version });
+        window.__mockEndArtifactPublish = function (end) {
+          var index = artifactPublishesRunning.findIndex(function (running) { return running.artifactId === end.artifactId; });
+          if (index < 0) return;
+          var running = artifactPublishesRunning.splice(index, 1)[0];
+          var ended = localArtifactsOf(running.taskId).find(function (entry) { return entry.id === running.artifactId; });
+          var endedTask = tasks.find(function (task) { return task.id === running.taskId; });
+          var event = { projectId: running.projectId, taskId: running.taskId, artifactId: running.artifactId, version: running.version, artifactName: ended ? ended.name : '', taskTitle: endedTask ? endedTask.title : null, buttonShown: artifactPublishButtonsShown.indexOf(running.projectId + ':' + running.taskId + ':' + running.artifactId + ':' + running.version) >= 0, outcome: end.outcome };
+          if (end.outcome === 'published') {
+            var found = localArtifactsOf(running.taskId).find(function (entry) { return entry.id === running.artifactId; });
+            if (found) found.published = { url: end.url, version: running.version, accountId: end.accountId, publishedAt: new Date().toISOString() };
+            event.url = end.url;
+            announceLocalArtifactChange(running.projectId, running.taskId, running.artifactId);
+          } else {
+            event.failure = end.failure || 'no-link';
+          }
+          artifactPublishEndedListeners.forEach(function (listener) { listener(event); });
+        };
+      },
+      // The one window here reports its Publish buttons as main's set, so an end reads buttonShown from it.
+      showPublishButtons: async function (keys) {
+        artifactPublishButtonsShown = keys.slice();
+      },
+      publishing: async function (taskId, projectId) {
+        return artifactPublishesRunning
+          .filter(function (running) { return running.taskId === taskId && running.projectId === projectId; })
+          .map(function (running) { return { artifactId: running.artifactId, version: running.version }; });
+      },
+      onPublishEnded: function (callback) {
+        artifactPublishEndedListeners.push(callback);
+        return function () {
+          artifactPublishEndedListeners = artifactPublishEndedListeners.filter(function (listener) { return listener !== callback; });
+        };
+      },
+      importFile: async function (taskId, input, projectId) {
+        var fileName = input && typeof input.fileName === 'string' ? input.fileName : 'file';
+        var lower = fileName.toLowerCase();
+        // As main does (file-originals.ts): no file is refused, and a type nothing draws is a card.
+        var kind = /\.(html?)$/.test(lower) ? 'web'
+          : /\.pdf$/.test(lower) ? 'pdf'
+          : /\.(png|jpe?g|gif|webp|svg|avif|bmp|ico|jxl)$/.test(lower) ? 'image'
+          : /\.(mp4|m4v|webm|mov|ogv)$/.test(lower) ? 'video'
+          : /\.(mp3|m4a|aac|wav|flac|ogg|oga|opus)$/.test(lower) ? 'audio'
+          : /\.(md|markdown|txt|csv|tsv|json|ya?ml|log|ipynb)$/.test(lower) ? 'text'
+          : /\.(docx|docm|dotx|xlsx|xlsm|xltx|pptx|pptm|potx)$/.test(lower) ? 'document'
+          : 'file';
+        var original = { kind: kind, file: kind === 'web' ? 'index.html' : fileName };
+        if (kind === 'document') original.readable = 'readable.md';
+        // window.__mockArtifactImportToHost = { totalBytes } plays a copy to a remote
+        // project's host: one progress push at a quarter, then it waits. Cancel rejects
+        // it as main does; __mockFinishArtifactImport() lets it land.
+        var toHost = typeof window !== 'undefined' ? window.__mockArtifactImportToHost : null;
+        if (toHost && input.importId) {
+          var importId = input.importId;
+          var totalBytes = toHost.totalBytes;
+          await new Promise(function (resolve, reject) {
+            artifactImportsInFlight[importId] = { resolve: resolve, reject: reject };
+            window.__mockFinishArtifactImport = function () { resolve(); };
+            setTimeout(function () {
+              artifactImportProgressListeners.forEach(function (listener) { listener({ importId: importId, sentBytes: Math.floor(totalBytes / 4), totalBytes: totalBytes }); });
+            }, 0);
+          }).finally(function () { delete artifactImportsInFlight[importId]; });
+        }
+        return addMockOriginal(projectId, taskId, fileName.replace(/\.[^.]+$/, ''), original);
+      },
+      cancelImport: async function (importId, _projectId) {
+        var running = artifactImportsInFlight[importId];
+        if (running) running.reject(new Error('Bringing the file in was canceled.'));
+      },
+      onImportProgress: function (callback) {
+        artifactImportProgressListeners.push(callback);
+        return function () {
+          artifactImportProgressListeners = artifactImportProgressListeners.filter(function (listener) { return listener !== callback; });
+        };
+      },
+      snapshotOriginal: async function (taskId, url, projectId) {
+        var parsed;
+        try { parsed = new URL(url); } catch (_error) { throw new Error('That is not a web address.'); }
+        var host = parsed.hostname.replace(/^www\./, '');
+        var kind = /(^|\.)figma\.com$/.test(host) ? 'figma' : /(^|\.)claude\.ai$/.test(host) ? 'claude' : 'web';
+        return addMockOriginal(projectId, taskId, host, { kind: kind, url: parsed.href, file: 'index.html' });
+      },
+      // No page loads in a browser, so a retake writes nothing; the calls are kept for a spec to read.
+      retakeOriginal: async function (taskId, artifactId, projectId) {
+        if (typeof window !== 'undefined') {
+          if (!window.__mockRetakeOriginalCalls) window.__mockRetakeOriginalCalls = [];
+          window.__mockRetakeOriginalCalls.push({ taskId: taskId, artifactId: artifactId, projectId: projectId });
+        }
+        var found = localArtifactsOf(taskId).find(function (entry) { return entry.id === artifactId; });
+        if (!found) throw new Error('That artifact is gone.');
+        // As main does: a link with no version yet is copied again and announced.
+        if (found.original && found.original.url && found.versions.length === 0) {
+          found.original = Object.assign({}, found.original, { savedAt: new Date().toISOString() });
+          announceLocalArtifactChange(projectId, taskId, artifactId);
+        }
+        return JSON.parse(JSON.stringify(found));
+      },
+      // A live link board's webview. A test reads the ids it marked and sends
+      // an Escape typed into one with __mockLiveLinkEscape(id).
+      markLiveLinkGuest: async function (webContentsId) {
+        if (typeof window !== 'undefined') {
+          if (!window.__mockLiveLinkGuests) window.__mockLiveLinkGuests = [];
+          window.__mockLiveLinkGuests.push(webContentsId);
+        }
+      },
+      // A click on a still board. A test sets window.__mockArtifactPick to the
+      // element it wants found; with none set the point holds nothing.
+      pickElement: async function () {
+        if (typeof window !== 'undefined' && window.__mockArtifactPick) return JSON.parse(JSON.stringify(window.__mockArtifactPick));
+        return null;
+      },
+      // A popped-out view's drawer. A spec reads what one reported, and plays
+      // another window's report with __mockTerminalsElsewhere(sessionIds).
+      holdTerminals: async function (sessionIds) {
+        if (typeof window !== 'undefined') {
+          if (!window.__mockHeldTerminals) window.__mockHeldTerminals = [];
+          window.__mockHeldTerminals.push(sessionIds.slice());
+        }
+      },
+      terminalsElsewhere: async function () { return []; },
+      onTerminalsElsewhere: function (callback) {
+        if (typeof window !== 'undefined') window.__mockTerminalsElsewhere = callback;
+        return function () {};
+      },
+      openSettings: async function () {
+        if (typeof window !== 'undefined') window.__mockArtifactsSettingsOpened = true;
+      },
+      onSettingsRequested: function (callback) {
+        if (typeof window !== 'undefined') window.__mockArtifactsSettingsRequested = callback;
+        return function () {};
+      },
+      onLiveLinkEscape: function (callback) {
+        liveLinkEscapeListeners.push(callback);
+        return function () {
+          liveLinkEscapeListeners = liveLinkEscapeListeners.filter(function (listener) { return listener !== callback; });
+        };
+      },
+      delete: async function (taskId, artifactId, projectId) {
+        var artifacts = localArtifactsOf(taskId);
+        if (!artifacts.some(function (entry) { return entry.id === artifactId; })) throw new Error('That artifact is gone.');
+        localArtifactsByTask[taskId] = artifacts.filter(function (entry) { return entry.id !== artifactId; });
+        announceLocalArtifactChange(projectId, taskId, artifactId);
+      },
+      onChanged: function (callback) {
+        localArtifactListeners.push(callback);
+        return function () {
+          localArtifactListeners = localArtifactListeners.filter(function (listener) { return listener !== callback; });
+        };
       },
     },
 
@@ -5117,6 +5407,8 @@
             ],
             defaultPermission: 'acceptEdits',
             supportsSummarize: true,
+            // Claude's adapter names a publish tool (artifactPublishTool), so it can publish an artifact.
+            publishesArtifacts: true,
             // KEEP IN SYNC with canReadTurnUserMessages: Claude reads a turn's
             // window, so a Text match on the user's message can run (#1078).
             reportsTurnEnd: true,
@@ -9995,8 +10287,8 @@
           if (index >= 0) browserUserKeySubscribers.splice(index, 1);
         };
       },
-      // Main -> renderer push naming a tool shortcut (browser.inspect,
-      // browser.draw) the user pressed while the guest held keyboard focus.
+      // Main -> renderer push naming the Mark shortcut (browser.inspect)
+      // the user pressed while the guest held keyboard focus.
       // Driven via window.__mockBrowser.emitPaneShortcut(webContentsId, actionId).
       onPaneShortcut: function (callback) {
         browserPaneShortcutSubscribers.push(callback);

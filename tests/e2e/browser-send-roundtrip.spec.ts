@@ -267,7 +267,7 @@ test.describe('Claude Agent -- Browser Send round-trip', () => {
     // Before the first stroke, which makes the pane capture the page on its own.
     await standInForGuestCapture(page);
 
-    await page.locator('[data-testid="browser-draw-toggle"]').click();
+    await page.locator('[data-testid="browser-inspect-toggle"]').click();
     const box = await page.locator('[data-testid="browser-overlay"]').boundingBox();
     if (!box) throw new Error('no draw canvas');
     await page.mouse.move(box.x + 60, box.y + 160);

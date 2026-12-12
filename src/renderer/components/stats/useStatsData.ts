@@ -470,6 +470,7 @@ export function selectLiveSessionIds(
     transient?: boolean;
     workflowId?: string | null;
     shellFor?: ShellPaneOwner | null;
+    designAgentFor?: string | null;
   }>,
   options: { includeLive: boolean; scopeKind: UsageStatsScopeKind; effectiveProjectId: string | null },
 ): Set<string> {
@@ -481,6 +482,8 @@ export function selectLiveSessionIds(
       .filter((session) => !isCommandTerminalSession(session))
       // A shell pane (#1302) runs no agent and spends nothing.
       .filter((session) => !isShellPaneSession(session))
+      // A Design agent (#1370) has no ledger row behind it.
+      .filter((session) => !session.designAgentFor)
       .filter((session) => !scopedToProject || session.projectId === options.effectiveProjectId)
       .map((session) => session.id),
   );

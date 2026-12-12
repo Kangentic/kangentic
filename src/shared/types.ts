@@ -29,6 +29,7 @@ import type {
 import type { GuestBrowserShortcut } from './browser/browser-pane-guest-shortcuts';
 import type { BrowserCrashKind } from './browser/browser-crash';
 import type { IssueTracker } from './issue-links/issue-reference';
+import type { ArtifactPickedElement } from './artifacts/artifact-viewer-protocol';
 import { PREVIOUS_TERMINAL_DEFAULTS } from './terminal/terminal-native-defaults';
 import {
   DEFAULT_AGENT_ACCOUNTS_CONFIG,
@@ -513,6 +514,9 @@ export interface AgentDetectionInfo {
   /** True if Kangentic can approve the agent's plans for it (`AgentAdapter.supportsPlanAutoApproval`).
    *  A plan column's Plan approval offers Automatic only for these. */
   supportsPlanAutoApproval?: boolean;
+  /** True if, as the Design agent, it can publish a local artifact (`AgentAdapter.artifactPublishTool`).
+   *  The Artifacts view shows Publish only for these. */
+  publishesArtifacts?: boolean;
   /** Discovered at detection time; absent for adapters that do not implement discovery. */
   capabilities?: AgentCapabilities;
   /** Present when the adapter can attach to a user-run server instead of spawning locally.
@@ -906,11 +910,12 @@ export type TaskArtifactSource = 'user' | 'agent' | 'publish' | 'detected';
 
 /**
  * Where an artifact's name came from, when nobody chose it: a publish's title,
- * or a name another task in the project gave the same link. Either one gives
- * way to a later publish's title. A name a person typed, or one an agent set,
- * carries none and is never replaced by a publish.
+ * a name another task in the project gave the same link, or the Markdown link
+ * text the link was detected in. Each gives way to a later publish's title. A
+ * name a person typed, or one an agent set, carries none and is never replaced
+ * by a publish.
  */
-export type TaskArtifactNameFrom = 'publish' | 'borrowed';
+export type TaskArtifactNameFrom = 'publish' | 'borrowed' | 'link';
 
 /**
  * One link a task keeps as an artifact (#1056): a design, a diagram, a
@@ -936,13 +941,228 @@ export interface TaskArtifact {
   account_id?: string;
 }
 
+/** What a local artifact holds (#1370): one HTML page, or a canvas of boards (`src/shared/artifacts/canvas-manifest.ts`). */
+export type LocalArtifactKind = 'page' | 'canvas';
+
+/**
+ * Where a local artifact's Original came from: a web page or claude.ai link saved as HTML, a Figma
+ * link, or a dropped file by what it holds. `document` is a Word, Excel or PowerPoint file, kept
+ * beside a readable copy. `file` is any type nothing draws, shown as a card.
+ */
+export type LocalArtifactOriginalKind = 'web' | 'claude' | 'figma' | 'pdf' | 'image' | 'video' | 'audio' | 'text' | 'document' | 'file';
+
+/** What a person brought to start an artifact from. Kept in `original/` beside the versions. */
+export interface LocalArtifactOriginal {
+  kind: LocalArtifactOriginalKind;
+  /** The link it was saved from, for a web page, a claude.ai artifact or Figma. */
+  url?: string;
+  /** The file in `original/`, for anything saved there. Figma keeps only its link. */
+  file?: string;
+  /** A copy an agent can read, beside a file it cannot (a Word, Excel or PowerPoint file): `readable.md`. */
+  readable?: string;
+  /** An agent captured it as it stood (`kangentic_artifact_original`), so nothing loads the link over it. */
+  captured?: true;
+  /** Bytes in `original/`. */
+  bytes: number;
+  savedAt: string;
+}
+
+/** One saved version. Never changes once written; its number is never reused. */
+export interface LocalArtifactVersion {
+  number: number;
+  /** UTC ISO 8601. */
+  savedAt: string;
+  /** Bytes in the version folder. */
+  bytes: number;
+  /** What the owner asked for, one entry per note. Absent when nothing was recorded. */
+  prompt?: string[];
+}
+
+/**
+ * A local artifact (#1370), as its `artifact.json` holds it under
+ * `<project>/.kangentic/artifacts/<taskId>/<artifactId>/`. On the host for a
+ * remote project. The files are the truth; `Task.local_artifacts` indexes them.
+ */
+export interface LocalArtifact {
+  id: string;
+  taskId: string;
+  name: string;
+  kind: LocalArtifactKind;
+  original: LocalArtifactOriginal | null;
+  /** Oldest first. */
+  versions: LocalArtifactVersion[];
+  /** The number the next save takes. Only grows, so a deleted number never comes back. */
+  nextVersion: number;
+  /** Notes sent since the last new version, which takes them as its `prompt`. */
+  pendingPrompt?: string[];
+  /** Where the Design agent last published it, and which version that was. Absent until a publish. */
+  published?: LocalArtifactPublished;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/**
+ * A local artifact's page on the web (#1370 [85]). One link per artifact: a republish or a
+ * rollback updates that page in place. The account the publish ran on, by id, never an email.
+ */
+export interface LocalArtifactPublished {
+  url: string;
+  version: number;
+  accountId?: string;
+  /** UTC ISO 8601. */
+  publishedAt: string;
+}
+
+/** One local artifact as the board and the task window list it, read from `Task.local_artifacts`. */
+export interface LocalArtifactSummary {
+  id: string;
+  name: string;
+  kind: LocalArtifactKind;
+  /** The newest version, or null while only the Original exists. */
+  latestVersion: number | null;
+  originalKind: LocalArtifactOriginalKind | null;
+  /** The link the Original was copied from, which pairs it with the task's link of that address. */
+  originalUrl: string | null;
+  /** Its page on the web and the version there, or null before a publish. */
+  published: LocalArtifactPublished | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/**
+ * Where the Artifacts view loads one local artifact from: the viewer page on
+ * Kangentic's loopback server, with a token for this launch in its `a` query.
+ * The viewer reads the artifact's files from `/a/<token>/` on the same origin.
+ */
+export interface LocalArtifactUrls {
+  viewerUrl: string;
+}
+
+/** A rectangle on one board, in the board's own CSS pixels. */
+export interface ArtifactNoteRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** One numbered note a person left on an artifact in the Artifacts view. */
+export interface ArtifactNoteInput {
+  number: number;
+  text: string;
+  /** The board it marks (0-based), or null for a note on the whole artifact or a page. */
+  board: number | null;
+  /** The board's title, as the canvas names it. */
+  boardTitle?: string;
+  /** The element a click picked: a CSS selector and the start of its text. */
+  selector?: string;
+  elementText?: string;
+  /** What a drag drew, or the picked element's box. */
+  rect?: ArtifactNoteRect;
+  /** The version the note was written on, when it is not the one the message names. */
+  version?: number | 'original';
+}
+
+/**
+ * What the Artifacts view sends an agent. The text an agent reads is built in
+ * main, in English: `notes` asks for the next version, and `edit` for v1 from
+ * the Original.
+ */
+export interface ArtifactSendInput {
+  kind: 'notes' | 'edit';
+  /** The artifact the message is about. */
+  artifactId: string;
+  /** The version the notes were written on. */
+  version: number | 'original' | null;
+  notes: ArtifactNoteInput[];
+  /** The view with the marks drawn on it, as PNG base64, when it showed a canvas or page. */
+  capturePngBase64?: string;
+}
+
+export interface ArtifactSendResult {
+  /** Pasted into a running agent, or held for the task's next agent. */
+  outcome: 'sent' | 'held';
+  /** The session that took it, whose turn end ends the view's building state. */
+  sessionId: string | null;
+}
+
+/**
+ * A file dropped on the Artifacts view, brought in as a new artifact's Original.
+ * A file with a place on disk is copied from there, at any size. A file with
+ * none (dragged from a web page) carries its bytes, within the size one file
+ * holds in memory.
+ */
+export type ArtifactImportFileInput =
+  /** `importId` names the copy, for its progress and its Cancel. */
+  | { fileName: string; sourcePath: string; importId?: string }
+  | { fileName: string; dataBase64: string };
+
+/** How much of a dropped file has crossed to a remote project's host. */
+export interface ArtifactImportProgress {
+  importId: string;
+  sentBytes: number;
+  totalBytes: number;
+}
+
+/** The pan and zoom of one artifact's canvas, kept per task so a reopen lands where the user left it. */
+export interface ArtifactsPlace {
+  artifactId: string;
+  x: number;
+  y: number;
+  zoom: number;
+  /** Fit view was on, so the canvas reopens fitted. */
+  fitted?: boolean;
+}
+
+/** A local artifact was saved or deleted. `version` is the one saved, or null for a change that saved none. */
+export interface LocalArtifactsChangedEvent {
+  projectId: string;
+  taskId: string;
+  /** The artifact that changed, or null when every artifact of the task went at once (a Done move under Delete). */
+  artifactId: string | null;
+  version: number | null;
+  /** An agent made the task's first artifact, so the task's window opens its Artifacts view on it. */
+  opens?: true;
+}
+
+/** A Publish the Design agent is working on (#1370 [85]): main holds it, so a reopened view still shows it. */
+export interface ArtifactPublishing {
+  artifactId: string;
+  version: number;
+}
+
+/**
+ * Why a Publish ended with no link. `no-link`: the agent's turn ended without one. `agent-exited`:
+ * its session ended first. `timed-out`: no link and no turn end in time. `not-saved`: the link came
+ * but the artifact's record could not be written.
+ */
+export type ArtifactPublishFailure = 'no-link' | 'agent-exited' | 'timed-out' | 'not-saved';
+
+/** A Publish ended. Pushed to every window; a published one is in the artifact's record as well. */
+export interface ArtifactPublishEndedEvent {
+  projectId: string;
+  taskId: string;
+  artifactId: string;
+  version: number;
+  /** The artifact's name and its task's title (null when the task is gone), for the toast that names them. */
+  artifactName: string;
+  taskTitle: string | null;
+  /** A window the person can see shows the Publish button for this version, so a page that lands needs no toast. */
+  buttonShown: boolean;
+  outcome: 'published' | 'failed';
+  /** The page, when published. */
+  url?: string;
+  failure?: ArtifactPublishFailure;
+}
+
 /** One artifact to add: its link, and optionally a name. */
 export interface TaskArtifactInput {
   url: string;
   name?: string | null;
   /**
-   * Where `name` came from, when nobody chose it. Main sets it only to carry a
-   * row's own mark, as a task moved to another project does. The task window's
+   * Where `name` came from, when nobody chose it. Main sets it to carry a row's
+   * own mark, as a task moved to another project does, and detection sets `link`
+   * for a name read from Markdown link text. The task window's
    * IPC handlers strip it, so a name a person sends is always a chosen one.
    */
   nameFrom?: TaskArtifactNameFrom;
@@ -1008,6 +1228,14 @@ export interface Task {
    * board; an edit a person or an agent asks for is an update like any other.
    */
   artifacts: TaskArtifact[];
+  /**
+   * The task's local artifacts (#1370), oldest first: an index of the folders
+   * under `.kangentic/artifacts/<taskId>/`, written by main on every save and
+   * delete. Optional because a task built outside a row (a create input, a demo
+   * or test fixture) carries none, which reads as none; a row read from the
+   * database always has it, `[]` when the column is empty or unreadable.
+   */
+  local_artifacts?: LocalArtifactSummary[];
   swimlane_id: string;
   position: number;
   agent: string | null;
@@ -1268,6 +1496,17 @@ export interface TaskDetailViewState {
   changesOpen?: boolean;
   /** Browser side panel open. */
   browserOpen?: boolean;
+  /** Artifacts view open (#1370). */
+  artifactsOpen?: boolean;
+  /** The local artifact the Artifacts view shows. Absent means the overview. */
+  artifactsSelected?: string;
+  /** Where the Artifacts view was in the artifact it last showed, restored flat on the next open. */
+  artifactsPlace?: ArtifactsPlace;
+  /**
+   * The notes written but not yet sent, per artifact id (#1370 [27]). Their
+   * shape is the renderer's notes model, which checks it field by field on read.
+   */
+  artifactsNotes?: Record<string, unknown>;
   /** Changes panel split-vs-expanded mode. */
   changesViewMode?: 'split' | 'expanded';
   /** Selected diff file path in the Changes panel. */
@@ -1954,6 +2193,13 @@ export interface Session {
    */
   shellFor?: ShellPaneOwner | null;
   /**
+   * Set on a Design agent's session (#1370): the task whose Artifacts view it designs for.
+   * Transient and never shown; its `taskId` is its own. See src/shared/sessions/session-owner.ts.
+   */
+  designAgentFor?: string | null;
+  /** The agent a Design agent's session runs, which Settings may have changed since. */
+  designAgentName?: string | null;
+  /**
    * For a transient session, the durable Command Terminal SLOT id (`slot-1`, ...)
    * main allocated at spawn (honoring the slot a desktop window asked for). Null
    * for task agents and for a workflow's own agent.
@@ -1997,6 +2243,13 @@ export interface Session {
    * user resumes an earlier conversation from it, and leaves no history row.
    */
   hasUserInput?: boolean;
+  /**
+   * A Design agent's start met a screen it waits on a person for, such as a sign-in or a folder
+   * trust prompt, so the Artifacts view shows its bar before any message reached it.
+   */
+  startStalled?: boolean;
+  /** The permission mode it spawned under. Absent for a Command Terminal. */
+  permissionMode?: PermissionMode | null;
   /**
    * Parallel-session discriminator for the terminal badge. Null/undefined (main
    * session, or legacy/transient sessions) shows as "Main"; a swimlane id (the
@@ -3153,6 +3406,13 @@ export interface SessionEvent {
   urls?: string[];
   /** The title the publish in `urls` was given, when the tool's input carried one. */
   urlsTitle?: string;
+  /**
+   * On a `tool_end`: the publish tool the adapter's hooks name ran a publish and
+   * its result carried no link. A Publish waiting on that session reports it,
+   * since a change to the tool's result is the one cause no test of ours sees.
+   * Undefined means no report. Source: the same `extractToolUrls` directive.
+   */
+  urlsMissing?: boolean;
   /**
    * On a `tool_start`: the call starts a subagent (Claude's Agent tool), so a
    * `subagent_start` may be its own approved call running. The engine closes a
@@ -4523,6 +4783,40 @@ export type ColumnWidth = 'narrow' | 'default' | 'wide' | 'fill';
  *  Kangentic browser beside a task's terminal. */
 export type LinkClickTarget = 'default' | 'kangentic';
 
+/** What a move to Done does with the task's local artifacts (#1370). */
+export type ArtifactsOnDone = 'keep' | 'delete';
+
+/** Settings > Artifacts. Global: it is a choice about this computer's disk, not a project's. */
+export interface ArtifactsConfig {
+  /**
+   * Keep the task's local artifacts on a move to Done, or delete them. Absent reads as `keep`.
+   * Optional so a settings write can name only `designAgent` (`DeepPartial` stops at an
+   * optional object).
+   */
+  onDone?: ArtifactsOnDone;
+  /**
+   * The Design agent: with an agent chosen, the Artifacts view's notes and messages go to a
+   * session of it in the task's worktree, run in the background, its terminal in the view's
+   * drawer, and the task's own agent keeps coding. Unset, the task's own agent designs. Read through
+   * `designAgentChoice` (`src/shared/artifacts/design-agent-choice.ts`).
+   */
+  designAgent?: DesignAgentConfig;
+  /**
+   * The Artifacts view's agent drawer height in px, set by dragging its top edge. One
+   * value for every task. Unset is the default (`AGENT_DRAWER_DEFAULT_HEIGHT`, 280).
+   */
+  drawerHeight?: number | null;
+}
+
+/** Settings > Artifacts > Design agent. Every field optional: an absent one is unset. */
+export interface DesignAgentConfig {
+  agent?: string | null;
+  model?: string | null;
+  effort?: string | null;
+  /** Null or absent runs it at `DESIGN_AGENT_DEFAULT_PERMISSION` where the agent offers that mode. */
+  permissionMode?: PermissionMode | null;
+}
+
 // === Dictation (voice-to-text) ===
 
 /** Concrete transcription engine ids. `stub` is the no-ML test engine. */
@@ -5729,6 +6023,9 @@ export interface AppConfig {
    *  first-time user is not told about an update they never had. (The name
    *  predates the Updates page, when it recorded the What's New dialog.) */
   lastWhatsNewShownVersion: string;
+  /** Whether the Artifacts view's first-run card was dismissed. It shows once per
+   *  computer, on the first open of the view, and never again (#1370). */
+  artifactsIntroSeen: boolean;
   /** Project ids whose onboarding checklist the user has dismissed. Global (per-machine)
    *  memory keyed by project id, like `lastActiveTaskByProject`. `undefined` means the
    *  one-time upgrade backfill (App.tsx, on first hydration) has not run yet; `[]` means
@@ -5790,6 +6087,9 @@ export interface AppConfig {
    * field existed stay valid; readers fall back to `default`.
    */
   linkClickTarget?: LinkClickTarget;
+  /** Local artifacts (#1370). Optional so configs saved before it stay valid;
+   *  readers fall back to `keep`. */
+  artifacts?: ArtifactsConfig;
   /** One-shot marker for the `single` -> `focused` default flip on `windowLightDismiss`.
    *
    *  `ConfigManager.save()` writes the WHOLE merged blob, so every install that ran
@@ -6215,6 +6515,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   hasCompletedFirstRun: false,
   lastSeenReleaseNotesVersion: '',
   lastWhatsNewShownVersion: '',
+  artifactsIntroSeen: false,
   skipDeleteConfirm: false,
   skipBoardConfigConfirm: true,
   autoFocusIdleSession: false,
@@ -6223,6 +6524,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   autoUpdate: true,
   windowLightDismiss: 'focused',
   linkClickTarget: 'default',
+  artifacts: { onDone: 'keep' },
   hasMigratedWindowLightDismissDefault: false,
   hasMigratedNativeTerminalDefaults: false,
   hasMigratedIdleTimeoutDefault: false,
@@ -9450,6 +9752,8 @@ export type LaunchStartPath =
   | 'retry'
   | 'open'
   | 'phone_open'
+  // The Artifacts view's Design agent (#1370), a hidden transient session in a task's worktree.
+  | 'design_agent'
   // A shell pane (#1302). It runs no agent, so no launch report ever carries it.
   | 'shell_pane';
 
@@ -9629,6 +9933,8 @@ export interface SpawnSessionInput {
   workflowId?: string | null;
   /** Set for a shell pane (transient, no agent, never a Command Terminal). See src/shared/sessions/session-owner.ts. */
   shellFor?: ShellPaneOwner | null;
+  /** Set for a Design agent: the task it designs for (transient, hidden, never a Command Terminal). */
+  designAgentFor?: string | null;
   /**
    * The `KANGENTIC_TASK_ID` the PTY is tagged with, when it is not `taskId`. A
    * task's shell pane is tagged with its task, so the Done reap finds what it
@@ -10303,6 +10609,12 @@ export interface DevSeedUsageDataResult {
   projects: number;
 }
 
+/** Summary of a dev test-harness artifacts seed (see DEV_SEED_ARTIFACTS). */
+export interface DevSeedArtifactsResult {
+  /** Artifacts the task holds after the seed. */
+  artifacts: number;
+}
+
 /** Summary of a dev test-harness large-conversation seed (see DEV_SEED_LARGE_CONVERSATION). */
 export interface DevSeedLargeConversationResult {
   /** The throwaway task's Kangentic session record id. */
@@ -10374,6 +10686,12 @@ export interface ElectronAPI {
      * fresh batch.
      */
     seedUsageData: (days: number) => Promise<DevSeedUsageDataResult>;
+    /**
+     * Give a task one sample artifact per kind of file the Artifacts view
+     * draws, plus a canvas with three versions, from the files in
+     * `tests/fixtures/artifact-samples/`.
+     */
+    seedArtifacts: (projectId: string, taskId: string) => Promise<DevSeedArtifactsResult>;
     /**
      * Read every host memory sample as low memory (or stop), so the workflow's
      * memory gate can be watched without exhausting the machine. Turning it
@@ -10628,6 +10946,64 @@ export interface ElectronAPI {
      */
     getSpawnProgress: () => Promise<Record<string, string>>;
     onBulkDeleteProgress: (callback: (progress: TaskBulkDeleteProgress) => void) => () => void;
+  };
+
+  // Local artifacts (#1370): pages and canvases agents save into the project.
+  // Every call names its project, captured when the user acted.
+  localArtifacts: {
+    /** The task's artifacts, read from disk (or the host), with the task's index brought in step. */
+    list: (taskId: string, projectId: string) => Promise<LocalArtifact[]>;
+    /** Where the view loads one artifact from. Starts the loopback server on first use. */
+    urls: (taskId: string, artifactId: string, projectId: string) => Promise<LocalArtifactUrls>;
+    deleteVersion: (taskId: string, artifactId: string, version: number, projectId: string) => Promise<void>;
+    /** Delete every version older than `version`. The Original stays. */
+    deletePreviousVersions: (taskId: string, artifactId: string, version: number, projectId: string) => Promise<void>;
+    delete: (taskId: string, artifactId: string, projectId: string) => Promise<void>;
+    /** A new canvas with one blank board to sketch on. Returns its artifact, at v1. */
+    newCanvas: (taskId: string, projectId: string) => Promise<LocalArtifact>;
+    /** A picture of what the artifact shows now, as a data URL, or null for a kind with nothing to draw. */
+    still: (taskId: string, artifactId: string, projectId: string, version?: number | 'original') => Promise<string | null>;
+    /** Send notes or an Edit to the agent that works on the task's artifacts. */
+    send: (taskId: string, input: ArtifactSendInput, projectId: string) => Promise<ArtifactSendResult>;
+    /** Start the task's Design agent ahead of its first message, while there is room for it. */
+    warmAgent: (taskId: string, projectId: string) => Promise<void>;
+    /**
+     * Ask the Design agent to publish one version. Resolves once the request is in its terminal;
+     * the outcome arrives as `onPublishEnded`. Rejects with the reason it could not be asked.
+     */
+    publish: (taskId: string, artifactId: string, version: number, projectId: string) => Promise<void>;
+    /** The task's Publishes still running. */
+    publishing: (taskId: string, projectId: string) => Promise<ArtifactPublishing[]>;
+    /** The Publish buttons this window shows, the whole set each time, as `projectId:taskId:artifactId:version` keys. */
+    showPublishButtons: (keys: string[]) => Promise<void>;
+    /** A Publish ended, published or failed. */
+    onPublishEnded: (callback: (event: ArtifactPublishEndedEvent) => void) => () => void;
+    /** A dropped image, PDF or HTML page becomes a new artifact's Original. */
+    importFile: (taskId: string, input: ArtifactImportFileInput, projectId: string) => Promise<LocalArtifact>;
+    /** Stop a dropped file's copy; its `importFile` rejects and nothing is kept. */
+    cancelImport: (importId: string, projectId: string) => Promise<void>;
+    /** A dropped file's copy to a host moved on. Sent only to the window that dropped it. */
+    onImportProgress: (callback: (progress: ArtifactImportProgress) => void) => () => void;
+    /** A web page or claude.ai link saved as a page, or a Figma link kept, as a new artifact's Original. */
+    snapshotOriginal: (taskId: string, url: string, projectId: string) => Promise<LocalArtifact>;
+    /** Copy a link's Original again while it has no version; returns the artifact either way. */
+    retakeOriginal: (taskId: string, artifactId: string, projectId: string) => Promise<LocalArtifact>;
+    /** The webview showing a live link board: main forwards an Escape typed into it. */
+    markLiveLinkGuest: (webContentsId: number) => Promise<void>;
+    /** The element under a click on a still board of the viewer guest `webContentsId`, or null. */
+    pickElement: (webContentsId: number, frameUrl: string, x: number, y: number) => Promise<ArtifactPickedElement | null>;
+    /** An Escape was typed into a live link board's page (its guest's id). */
+    onLiveLinkEscape: (callback: (webContentsId: number) => void) => () => void;
+    /** A version was saved or something was deleted, by an agent or by the user. */
+    onChanged: (callback: (event: LocalArtifactsChangedEvent) => void) => () => void;
+    /** The sessions whose terminals this window's drawer shows: the whole set, each time. */
+    holdTerminals: (sessionIds: string[]) => Promise<void>;
+    /** The sessions whose terminals the other windows' drawers show. */
+    terminalsElsewhere: () => Promise<string[]>;
+    onTerminalsElsewhere: (callback: (sessionIds: string[]) => void) => () => void;
+    /** Opens Settings > Artifacts in the main window, for a popped-out view. */
+    openSettings: () => Promise<void>;
+    onSettingsRequested: (callback: () => void) => () => void;
   };
 
   // Attachments
@@ -11991,7 +12367,7 @@ export interface ElectronAPI {
       callback: (webContentsId: number, data: string) => void,
     ) => () => void;
     /**
-     * The user pressed a tool shortcut (`browser.inspect`, `browser.draw`)
+     * The user pressed the Mark shortcut (`browser.inspect`)
      * while this guest held keyboard focus. A key typed into a guest never
      * reaches the app's document, so main matched it, kept it from the page,
      * and names the action here; the pane hosting `webContentsId` runs it.

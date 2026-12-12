@@ -102,6 +102,12 @@ describe('SessionManager idle-sweep wiring', () => {
       expect(isExempt('sess-workflow')).toBe(false);
     });
 
+    it('leaves a Design agent in the sweep: the next one carries its conversation on', () => {
+      register('sess-design', { taskId: 'made-up', transient: true, designAgentFor: 'task-3' });
+
+      expect(isExempt('sess-design')).toBe(false);
+    });
+
     it('exempts an agent that cannot resume: a pause would end its conversation for good', () => {
       register('sess-no-resume', { taskId: 'task-2', idlePauseLosesConversation: true });
 

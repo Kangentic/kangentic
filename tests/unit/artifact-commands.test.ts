@@ -1,0 +1,398 @@
+/**
+ * The local artifact MCP handlers (#1370) on a real project database and a real
+ * project folder: an agent's save lands as a version, the task's index follows,
+ * the board is told, and every refusal says what to fix.
+ */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import Database from 'better-sqlite3';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { runProjectMigrations } from '../../src/main/db/migrations/project-schema';
+import { SwimlaneRepository } from '../../src/main/db/repositories/swimlane-repository';
+import { TaskRepository } from '../../src/main/db/repositories/task-repository';
+import { handleArtifactList, handleArtifactOriginal, handleArtifactRead, handleArtifactSave, localArtifactsMoveRefusal, MAX_CARD_NAME_LENGTH } from '../../src/main/agent/commands/artifact-commands';
+import { LocalArtifactRefusal, LocalArtifactStore } from '../../src/main/artifacts/local/local-artifact-store';
+import { localArtifactEvents } from '../../src/main/artifacts/local/local-artifact-service';
+import { agentPathsForProject } from '../../src/main/remote/host-paths';
+import type { CommandContext } from '../../src/main/agent/commands/types';
+import type { LocalArtifactsChangedEvent, Task } from '../../src/shared/types';
+
+function makeContext(db: Database.Database, projectPath: string, callerTaskId: string | undefined): CommandContext & { onTaskPrLinkChanged: ReturnType<typeof vi.fn> } {
+  return {
+    projectId: 'project-1',
+    getProjectDb: () => db as unknown as ReturnType<CommandContext['getProjectDb']>,
+    getProjectPath: () => projectPath,
+    callerTaskId,
+    onTaskCreated: vi.fn(),
+    onTaskUpdated: vi.fn(),
+    onTaskDeleted: vi.fn(),
+    onTaskMove: vi.fn(async () => {}),
+    onTasksReordered: vi.fn(),
+    onSwimlaneUpdated: vi.fn(),
+    onSwimlaneDeleted: vi.fn(),
+    onBacklogChanged: vi.fn(),
+    onLabelColorsChanged: vi.fn(),
+    onTaskPrLinkChanged: vi.fn(),
+  };
+}
+
+describe('local artifact MCP handlers', () => {
+  let db: Database.Database;
+  let root: string;
+  let projectPath: string;
+  let task: Task;
+  let events: LocalArtifactsChangedEvent[];
+  const listen = (event: LocalArtifactsChangedEvent): void => { events.push(event); };
+
+  beforeEach(() => {
+    db = new Database(':memory:');
+    runProjectMigrations(db);
+    const todo = new SwimlaneRepository(db).list().find((lane) => lane.role === 'todo');
+    if (!todo) throw new Error('Seeded To Do swimlane not found');
+    task = new TaskRepository(db).create({ title: 'Pricing page', description: '', swimlane_id: todo.id });
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'kng-artifact-commands-'));
+    projectPath = path.join(root, 'project');
+    fs.mkdirSync(projectPath);
+    events = [];
+    localArtifactEvents.on('changed', listen);
+  });
+
+  afterEach(() => {
+    localArtifactEvents.off('changed', listen);
+    db.close();
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 3 });
+  });
+
+  function writeCanvas(folderName: string, title: string): string {
+    const folder = path.join(root, folderName);
+    fs.mkdirSync(path.join(folder, 'boards'), { recursive: true });
+    fs.writeFileSync(path.join(folder, 'boards', 'pricing.html'), `<h1>${title}</h1>`);
+    fs.writeFileSync(path.join(folder, 'canvas.json'), JSON.stringify({
+      boards: [{ file: 'boards/pricing.html', title, width: 1280, options: [{ label: '1' }, { label: '2', recommended: true }] }],
+    }));
+    return folder;
+  }
+
+  it('saves a canvas as v1, then v2, keeps the task index in step and tells the board', async () => {
+    const context = makeContext(db, projectPath, task.id);
+    const first = await handleArtifactSave({ path: writeCanvas('draft-1', 'Pricing'), name: 'Pricing page' }, context);
+    expect(first.success).toBe(true);
+    expect(first.message).toContain('new canvas, v1');
+    expect(first.message).toContain('was not published');
+    const artifactId = (first.data as { artifactId: string }).artifactId;
+
+    const second = await handleArtifactSave({ path: writeCanvas('draft-2', 'Pricing v2'), artifactId }, context);
+    expect(second.success).toBe(true);
+    expect(second.message).toContain('Saved v2 of "Pricing page"');
+
+    const stored = new TaskRepository(db).getById(task.id);
+    expect(stored?.local_artifacts).toEqual([
+      expect.objectContaining({ id: artifactId, name: 'Pricing page', kind: 'canvas', latestVersion: 2, originalKind: null }),
+    ]);
+    expect(context.onTaskPrLinkChanged).toHaveBeenCalledTimes(2);
+    expect(events.map((event) => event.version)).toEqual([1, 2]);
+    expect(events[0]).toMatchObject({ projectId: 'project-1', taskId: task.id, artifactId });
+
+    const savedBoard = path.join(projectPath, '.kangentic', 'artifacts', task.id, artifactId, 'v2', 'boards', 'pricing.html');
+    expect(fs.readFileSync(savedBoard, 'utf8')).toBe('<h1>Pricing v2</h1>');
+  });
+
+  it('makes one version per turn: a save in the turn that already saved replaces it, the next turn adds one', async () => {
+    let turnStartedAt = 1000;
+    const context: CommandContext = { ...makeContext(db, projectPath, task.id), callerSessionId: 'session-a', getSessionTurnStartedAt: () => turnStartedAt };
+    const first = await handleArtifactSave({ path: writeCanvas('turn-1a', 'Draft'), name: 'Pricing page' }, context);
+    const artifactId = (first.data as { artifactId: string }).artifactId;
+    expect(first.message).toContain('Until your turn ends');
+
+    const again = await handleArtifactSave({ path: writeCanvas('turn-1b', 'Finished'), artifactId }, context);
+    expect(again.message).toContain('Saved over v1 of "Pricing page"');
+    expect((again.data as { version: number }).version).toBe(1);
+    const board = (version: number) => path.join(projectPath, '.kangentic', 'artifacts', task.id, artifactId, `v${version}`, 'boards', 'pricing.html');
+    expect(fs.readFileSync(board(1), 'utf8')).toBe('<h1>Finished</h1>');
+    // The board hears each save, so the view follows the build.
+    expect(events.map((event) => event.version)).toEqual([1, 1]);
+
+    turnStartedAt = 2000;
+    const nextTurn = await handleArtifactSave({ path: writeCanvas('turn-2', 'Second build'), artifactId }, context);
+    expect(nextTurn.message).toContain('Saved v2 of "Pricing page"');
+    expect(fs.readFileSync(board(1), 'utf8')).toBe('<h1>Finished</h1>');
+    expect(fs.readFileSync(board(2), 'utf8')).toBe('<h1>Second build</h1>');
+  });
+
+  it('opens the task\'s Artifacts view on its first artifact only, and keeps the rest of the window\'s saved state', async () => {
+    const tasks = new TaskRepository(db);
+    const context = makeContext(db, projectPath, task.id);
+    const savedView = () => JSON.parse(tasks.getById(task.id)?.detail_view_state ?? 'null') as unknown;
+    tasks.setDetailViewState(task.id, JSON.stringify({ dividerRatio: 0.4, changesOpen: true, browserOpen: true }));
+
+    const first = await handleArtifactSave({ path: writeCanvas('first', 'Pricing'), name: 'Pricing page' }, context);
+    const artifactId = (first.data as { artifactId: string }).artifactId;
+    expect(events[0].opens).toBe(true);
+    expect(savedView()).toEqual({ dividerRatio: 0.4, artifactsOpen: true, artifactsSelected: artifactId });
+
+    // Hidden since: neither a new version nor a second artifact opens it again.
+    tasks.setDetailViewState(task.id, JSON.stringify({ dividerRatio: 0.4 }));
+    await handleArtifactSave({ path: writeCanvas('again', 'Pricing v2'), artifactId }, context);
+    await handleArtifactSave({ path: writeCanvas('second', 'Checkout'), name: 'Checkout' }, context);
+    expect(events.map((event) => event.opens)).toEqual([true, undefined, undefined]);
+    expect(savedView()).toEqual({ dividerRatio: 0.4 });
+  });
+
+  it('opens a window that has no saved state, and leaves one that does not parse alone', async () => {
+    const tasks = new TaskRepository(db);
+    const answer = await handleArtifactSave({ path: writeCanvas('draft', 'Pricing'), name: 'Pricing' }, makeContext(db, projectPath, task.id));
+    expect(tasks.getById(task.id)?.detail_view_state).toBe(JSON.stringify({ artifactsOpen: true, artifactsSelected: (answer.data as { artifactId: string }).artifactId }));
+
+    const other = tasks.create({ title: 'Other', description: '', swimlane_id: task.swimlane_id });
+    tasks.setDetailViewState(other.id, '{not json');
+    await handleArtifactSave({ path: writeCanvas('other', 'Other'), name: 'Other' }, makeContext(db, projectPath, other.id));
+    expect(tasks.getById(other.id)?.detail_view_state).toBe('{not json');
+  });
+
+  it('saves a single HTML file as a page', async () => {
+    const file = path.join(root, 'page.html');
+    fs.writeFileSync(file, '<p>hello</p>');
+    const answer = await handleArtifactSave({ path: file, name: 'Landing' }, makeContext(db, projectPath, task.id));
+    expect(answer.success).toBe(true);
+    expect(answer.message).toContain('new page, v1');
+  });
+
+  it('lists and reads what was saved, and refuses a version that is not there', async () => {
+    const context = makeContext(db, projectPath, task.id);
+    const saved = await handleArtifactSave({ path: writeCanvas('draft', 'Pricing'), name: 'Pricing page' }, context);
+    const artifactId = (saved.data as { artifactId: string }).artifactId;
+
+    const list = await handleArtifactList({}, context);
+    expect(list.success).toBe(true);
+    expect(list.message).toContain(`${artifactId}: "Pricing page" (canvas), v1`);
+
+    const read = await handleArtifactRead({ artifactId }, context);
+    expect(read.success).toBe(true);
+    expect(read.message).toContain('boards/pricing.html: "Pricing", 1280px wide');
+    expect((read.data as { folder: string }).folder).toBe(path.join(projectPath, '.kangentic', 'artifacts', task.id, artifactId, 'v1'));
+
+    const missing = await handleArtifactRead({ artifactId, version: 9 }, context);
+    expect(missing.success).toBe(false);
+    expect(missing.error).toContain('has no v9');
+  });
+
+  it('names the task by id when the caller has none, and refuses when neither is given', async () => {
+    const noTask = makeContext(db, projectPath, undefined);
+    const refused = await handleArtifactSave({ path: writeCanvas('draft', 'Pricing'), name: 'Pricing page' }, noTask);
+    expect(refused.success).toBe(false);
+    expect(refused.error).toContain('Pass taskId');
+
+    const named = await handleArtifactSave({ path: writeCanvas('draft-2', 'Pricing'), name: 'Pricing page', taskId: `#${task.display_id}` }, noTask);
+    expect(named.success).toBe(true);
+  });
+
+  it('says what to fix for a missing name, an unknown id and a canvas missing a board', async () => {
+    const context = makeContext(db, projectPath, task.id);
+    const noName = await handleArtifactSave({ path: writeCanvas('draft', 'Pricing') }, context);
+    expect(noName.error).toContain('needs a name');
+
+    const unknown = await handleArtifactSave({ path: writeCanvas('draft-2', 'Pricing'), artifactId: 'zzzzzzzzzzzz' }, context);
+    expect(unknown.success).toBe(false);
+    expect(unknown.error).toContain('kangentic_artifact_list');
+
+    const broken = writeCanvas('broken', 'Pricing');
+    fs.rmSync(path.join(broken, 'boards', 'pricing.html'));
+    const missingBoard = await handleArtifactSave({ path: broken, name: 'Broken' }, context);
+    expect(missingBoard.success).toBe(false);
+    expect(missingBoard.error).toContain('boards/pricing.html');
+
+    expect(events).toEqual([]);
+  });
+
+  it('still succeeds, and still tells the board, when the index write fails after the version is saved', async () => {
+    const context = makeContext(db, projectPath, task.id);
+    const failingWrite = vi.spyOn(TaskRepository.prototype, 'setLocalArtifacts').mockImplementation(() => {
+      throw new Error('index write failed');
+    });
+    try {
+      const answer = await handleArtifactSave({ path: writeCanvas('draft', 'Pricing'), name: 'Pricing page' }, context);
+      expect(failingWrite).toHaveBeenCalled();
+      expect(answer.success).toBe(true);
+      const artifactId = (answer.data as { artifactId: string }).artifactId;
+      expect(events).toEqual([expect.objectContaining({ projectId: 'project-1', taskId: task.id, artifactId, version: 1 })]);
+      const savedBoard = path.join(projectPath, '.kangentic', 'artifacts', task.id, artifactId, 'v1', 'boards', 'pricing.html');
+      expect(fs.existsSync(savedBoard)).toBe(true);
+    } finally {
+      failingWrite.mockRestore();
+    }
+  });
+
+  it('lists a task with no artifacts as an empty answer, not an error', async () => {
+    const answer = await handleArtifactList({}, makeContext(db, projectPath, task.id));
+    expect(answer.success).toBe(true);
+    expect(answer.message).toContain('has no local artifacts');
+    expect((answer.data as { artifacts: unknown[] }).artifacts).toEqual([]);
+  });
+
+  it('reads the newest version by default, and refuses the Original and a version that are not there', async () => {
+    const context = makeContext(db, projectPath, task.id);
+    const first = await handleArtifactSave({ path: writeCanvas('draft-1', 'Pricing'), name: 'Pricing page' }, context);
+    const artifactId = (first.data as { artifactId: string }).artifactId;
+    await handleArtifactSave({ path: writeCanvas('draft-2', 'Pricing v2'), artifactId }, context);
+
+    const newest = await handleArtifactRead({ artifactId }, context);
+    expect(newest.success).toBe(true);
+    expect((newest.data as { version: number }).version).toBe(2);
+    expect((newest.data as { folder: string }).folder).toBe(path.join(projectPath, '.kangentic', 'artifacts', task.id, artifactId, 'v2'));
+
+    const noOriginal = await handleArtifactRead({ artifactId, version: 'original' }, context);
+    expect(noOriginal.success).toBe(false);
+    expect(noOriginal.error).toContain('has no Original');
+
+    const missing = await handleArtifactRead({ artifactId, version: 3 }, context);
+    expect(missing.success).toBe(false);
+    expect(missing.error).toContain('has no v3');
+    expect(missing.error).toContain('v1');
+    expect(missing.error).toContain('v2');
+  });
+
+  it('refuses a version given as text instead of reading the latest one', async () => {
+    const context = makeContext(db, projectPath, task.id);
+    const saved = await handleArtifactSave({ path: writeCanvas('draft', 'Pricing'), name: 'Pricing page' }, context);
+    const artifactId = (saved.data as { artifactId: string }).artifactId;
+
+    for (const version of ['2', '1', 'latest', true, {}]) {
+      const answer = await handleArtifactRead({ artifactId, version }, context);
+      expect(answer.success, `version ${JSON.stringify(version)}`).toBe(false);
+      expect(answer.error).toContain('version number');
+    }
+    // Control: omitting it, or passing null, still reads the latest.
+    expect((await handleArtifactRead({ artifactId }, context)).success).toBe(true);
+    expect((await handleArtifactRead({ artifactId, version: null }, context)).success).toBe(true);
+  });
+
+  describe('handleArtifactOriginal', () => {
+    const CAPTURED = {
+      name: 'Pricing', kind: 'web' as const, url: 'http://localhost:3000/pricing', captured: true as const,
+      files: [{ path: 'index.html', bytes: Buffer.from('<h1>The real page</h1>') }],
+    };
+
+    it('saves the page its pane showed, names where to draw, and the next save builds v1 on it', async () => {
+      const context: CommandContext = { ...makeContext(db, projectPath, task.id), capturedOriginal: CAPTURED };
+      const answer = await handleArtifactOriginal({}, context);
+      expect(answer.success).toBe(true);
+      const { artifactId, folder, drawingFolder } = answer.data as { artifactId: string; folder: string; drawingFolder: string };
+      expect(fs.readFileSync(path.join(folder, 'index.html'), 'utf8')).toBe('<h1>The real page</h1>');
+      expect(drawingFolder).toBe(path.join(projectPath, '.kangentic', 'drawings', task.id));
+      // The answer is all an agent reads, so both folders and the id are in it.
+      for (const value of [artifactId, folder, drawingFolder]) expect(answer.message).toContain(value);
+      expect(events).toEqual([{ projectId: 'project-1', taskId: task.id, artifactId, version: null, opens: true }]);
+
+      fs.cpSync(folder, drawingFolder, { recursive: true });
+      fs.writeFileSync(path.join(drawingFolder, 'index.html'), '<h1>Changed</h1>');
+      const saved = await handleArtifactSave({ path: drawingFolder, artifactId }, context);
+      expect(saved.message).toContain('v1');
+      expect(new TaskRepository(db).getById(task.id)?.local_artifacts).toEqual([
+        expect.objectContaining({ id: artifactId, name: 'Pricing', originalKind: 'web', latestVersion: 1 }),
+      ]);
+    });
+
+    it('draws in the task\'s worktree when it has one', async () => {
+      const worktree = path.join(projectPath, '.kangentic', 'worktrees', '7');
+      new TaskRepository(db).update({ id: task.id, worktree_path: worktree });
+      const answer = await handleArtifactOriginal({}, { ...makeContext(db, projectPath, task.id), capturedOriginal: CAPTURED });
+      expect((answer.data as { drawingFolder: string }).drawingFolder).toBe(path.join(worktree, '.kangentic', 'drawings', task.id));
+    });
+
+    it('saves a screenshot under its own name or the one given, and refuses any other file', async () => {
+      const context = makeContext(db, projectPath, task.id);
+      const picture = path.join(root, 'home-screen.png');
+      fs.writeFileSync(picture, Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+      const answer = await handleArtifactOriginal({ path: picture }, context);
+      expect(answer.message).toContain('"home-screen"');
+      expect(fs.existsSync(path.join((answer.data as { folder: string }).folder, 'home-screen.png'))).toBe(true);
+      expect((await handleArtifactOriginal({ path: picture, name: 'Home' }, context)).message).toContain('"Home"');
+
+      const page = path.join(root, 'page.html');
+      fs.writeFileSync(page, '<p>hello</p>');
+      const refused = await handleArtifactOriginal({ path: page }, context);
+      expect(refused.error).toContain('screenshot of the app');
+      expect((await handleArtifactOriginal({}, context)).error).toContain('Browser pane');
+    });
+
+    it('asks for a short card name in place of a long page heading, and saves nothing until it has one', async () => {
+      const heading = 'Issues and artifacts on Agents cards, a draft for review';
+      const context: CommandContext = { ...makeContext(db, projectPath, task.id), capturedOriginal: { ...CAPTURED, name: heading } };
+      const untitled = await handleArtifactOriginal({}, context);
+      expect(untitled.success).toBe(false);
+      expect(untitled.error).toContain('too long for the card');
+      expect(untitled.error).toContain('Pass name.');
+      const named = await handleArtifactOriginal({ name: heading }, context);
+      expect(named.error).toContain(`${MAX_CARD_NAME_LENGTH} characters at most`);
+      expect(named.error).not.toContain('Pass name.');
+      const save = await handleArtifactSave({ path: writeCanvas('long', 'Pricing'), name: heading }, context);
+      expect(save.error).toContain('too long for the card');
+      expect(new TaskRepository(db).getById(task.id)?.local_artifacts ?? []).toEqual([]);
+
+      // Control: the same calls with a short name save.
+      expect((await handleArtifactOriginal({ name: 'Card links review' }, context)).success).toBe(true);
+      expect((await handleArtifactSave({ path: writeCanvas('short', 'Pricing'), name: 'Card links review' }, context)).success).toBe(true);
+    });
+
+    it('reads a remote project\'s screenshot on the host and answers with the host\'s folders', async () => {
+      const shellFolder = path.join(root, 'shell');
+      const requested: string[] = [];
+      const context: CommandContext = {
+        ...makeContext(db, shellFolder, task.id),
+        agentPaths: () => agentPathsForProject({ path: shellFolder, remote: { hostId: 'host-1', path: '/home/dev/app' } as never }),
+        hostAccess: () => ({
+          runCommand: async (request: { args: string[] }) => {
+            requested.push(...request.args);
+            return { code: 0, stdout: 'KG:missing\n', stderr: '', timedOut: false };
+          },
+        }) as never,
+      };
+      const missing = await handleArtifactOriginal({ path: '/home/dev/shot.png' }, context);
+      expect(missing.error).toContain('Nothing is at /home/dev/shot.png on the host');
+      expect(requested).toContain('/home/dev/shot.png');
+
+      const saveOriginal = vi.spyOn(LocalArtifactStore.prototype, 'saveOriginal').mockImplementation(async (input) => ({ id: 'abcdefghijkl', name: input.name }) as never);
+      try {
+        const answer = await handleArtifactOriginal({}, { ...context, capturedOriginal: CAPTURED });
+        expect(answer.message).toContain(`/home/dev/app/.kangentic/artifacts/${task.id}/abcdefghijkl/original`);
+        expect(answer.message).toContain(`/home/dev/app/.kangentic/drawings/${task.id}`);
+        expect(answer.message).not.toContain(shellFolder);
+        expect((answer.data as { location: string }).location).toBe('host');
+      } finally {
+        saveOriginal.mockRestore();
+      }
+    });
+  });
+
+  describe('localArtifactsMoveRefusal', () => {
+    it('refuses a task whose folder holds an artifact even when its index is empty', async () => {
+      const context = makeContext(db, projectPath, task.id);
+      await handleArtifactSave({ path: writeCanvas('draft', 'Pricing'), name: 'Pricing page' }, context);
+      // The index lags a refresh that failed after a save; the disk still has the artifact.
+      new TaskRepository(db).setLocalArtifacts(task.id, []);
+      expect(new TaskRepository(db).getById(task.id)?.local_artifacts).toEqual([]);
+
+      const answer = await localArtifactsMoveRefusal(task.id, context);
+      expect(answer).toContain(`Task #${task.display_id} has local artifacts`);
+      expect(await localArtifactsMoveRefusal(`#${task.display_id}`, context)).toBe(answer);
+    });
+
+    it('answers null for a task with no artifacts and for an unknown task', async () => {
+      const context = makeContext(db, projectPath, task.id);
+      expect(await localArtifactsMoveRefusal(task.id, context)).toBeNull();
+      expect(await localArtifactsMoveRefusal('00000000-0000-4000-8000-000000000000', context)).toBeNull();
+    });
+
+    it('says the artifacts could not be checked when the store refuses', async () => {
+      const refusingList = vi.spyOn(LocalArtifactStore.prototype, 'list').mockRejectedValue(new LocalArtifactRefusal('The host is not available.'));
+      try {
+        const answer = await localArtifactsMoveRefusal(task.id, makeContext(db, projectPath, task.id));
+        expect(answer).toContain('could not be checked');
+        expect(answer).toContain('The host is not available.');
+      } finally {
+        refusingList.mockRestore();
+      }
+    });
+  });
+});

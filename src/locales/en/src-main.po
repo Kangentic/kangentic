@@ -357,6 +357,7 @@ msgid "Command Terminal - {projectName}"
 msgstr "Command Terminal - {projectName}"
 
 #: src/main/index.ts
+#: src/main/text-context-menu.ts
 msgctxt "Action"
 msgid "Copy"
 msgstr "Copy"
@@ -713,7 +714,7 @@ msgstr "Pairing handshake failed while sending the response"
 msgid "Pairing token expired or already used"
 msgstr "Pairing token expired or already used"
 
-#: src/main/index.ts
+#: src/main/text-context-menu.ts
 msgid "Paste"
 msgstr "Paste"
 
@@ -766,6 +767,7 @@ msgid "Running agents are resuming."
 msgstr "Running agents are resuming."
 
 #: src/main/index.ts
+#: src/main/text-context-menu.ts
 msgid "Select All"
 msgstr "Select All"
 

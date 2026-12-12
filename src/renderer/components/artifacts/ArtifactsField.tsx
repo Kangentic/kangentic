@@ -9,7 +9,6 @@ import { artifactKey, artifactNameFromUrl, artifactShortLink } from '../../../sh
 import { listArtifacts, MAX_TASK_ARTIFACTS } from '../../../shared/artifacts/task-artifacts';
 import type { TaskArtifact, TaskArtifactChanges } from '../../../shared/types';
 import { draftAddArtifact, draftNameOf, draftRemoveArtifact, draftRenameArtifact, linksToAdd, previewArtifacts } from './artifact-draft';
-import { hasArtifactsFocusRequest, takeArtifactsFocus } from './artifacts-focus';
 import { useArtifactAccountNames } from './useArtifactAccountNames';
 import { formatPublishTime } from '../../lib/datetime';
 
@@ -48,7 +47,6 @@ const ROW_BUTTON_CLASS = 'rounded p-1.5 text-fg-faint transition-colors hover:bg
 export function ArtifactsField({ taskId, artifacts, changes, onChange }: ArtifactsFieldProps) {
   const { t } = useLingui();
   const opener = useLinkOpener(taskId);
-  const rootRef = useRef<HTMLDivElement>(null);
   const addInputRef = useRef<HTMLInputElement>(null);
   const renameInputRef = useRef<HTMLInputElement>(null);
   const [adding, setAdding] = useState(false);
@@ -61,22 +59,6 @@ export function ArtifactsField({ taskId, artifacts, changes, onChange }: Artifac
   const accountNameOf = useArtifactAccountNames(shown);
   const items = useMemo(() => listArtifacts(shown, accountNameOf), [shown, accountNameOf]);
   const full = shown.length >= MAX_TASK_ARTIFACTS;
-
-  // "Edit artifacts" opened the form to get here: bring the section into view
-  // and open the add field. A frame later: the form focuses its title on
-  // mount, and a parent's effect runs after this one, so focusing now would
-  // lose to it. The request is taken inside the frame, not here: an effect
-  // that runs twice (a dev build does) would spend it on a frame its own
-  // cleanup cancels.
-  useEffect(() => {
-    if (!hasArtifactsFocusRequest(taskId)) return undefined;
-    const frame = requestAnimationFrame(() => {
-      if (!takeArtifactsFocus(taskId)) return;
-      rootRef.current?.scrollIntoView({ block: 'center' });
-      setAdding(true);
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [taskId]);
 
   // Escape threw the typed link away. The field unmounts while it holds focus,
   // and a blur that follows would read the link it still held and add it.
@@ -296,7 +278,7 @@ export function ArtifactsField({ taskId, artifacts, changes, onChange }: Artifac
   );
 
   return (
-    <div ref={rootRef} data-testid="artifacts-field">
+    <div data-testid="artifacts-field">
       {items.length > 0 ? (
         <Field label={t`Artifacts`} error={addError ?? undefined}>{list}</Field>
       ) : (

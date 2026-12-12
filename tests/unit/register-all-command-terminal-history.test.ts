@@ -217,6 +217,7 @@ vi.mock('../../src/main/agent/adapters/claude/trust-manager', () => ({
 vi.mock('../../src/main/agent/adapters/claude/hook-manager', () => ({
   buildHooks: vi.fn(),
   removeHooks: vi.fn(),
+  CLAUDE_ARTIFACT_PUBLISH_TOOL: 'Artifact',
 }));
 // Not importOriginal'd: the real analytics.ts pulls in a package whose own
 // `from 'electron'` bypasses the mock above (see register-all-idempotency.test.ts).

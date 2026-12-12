@@ -188,6 +188,11 @@ msgctxt "spoken language"
 msgid "Arabic"
 msgstr "アラビア語"
 
+#: src/shared/pop-out/pop-out.ts
+#, fuzzy
+msgid "Artifacts"
+msgstr "アーティファクト"
+
 #: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "At a turn end the turn is over, so it sends at once."
@@ -384,11 +389,6 @@ msgstr "{pattern} に一致しない"
 msgctxt "task status"
 msgid "Done"
 msgstr "完了"
-
-#: src/shared/keybindings/keybindings.ts
-#, fuzzy
-msgid "Draw on the page"
-msgstr "ページに描画"
 
 #: src/shared/dictation/dictation-languages.ts
 #, fuzzy
@@ -666,6 +666,10 @@ msgstr "このプロジェクトの過去の会話から、同じまたはほぼ
 #, fuzzy
 msgid "Main project checkout path. Always the base repo, even when the task has a worktree."
 msgstr "メインプロジェクトのチェックアウトパス。タスクにワークツリーがある場合も、常にベースリポジトリです。"
+
+#: src/shared/keybindings/keybindings.ts
+msgid "Mark the page"
+msgstr ""
 
 #: src/shared/automations/final-line-match.ts
 #, fuzzy
@@ -1276,11 +1280,6 @@ msgstr "フォーカス中のターミナルの出力を検索します。この
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
-msgid "Select element"
-msgstr "要素を選択"
-
-#: src/shared/keybindings/keybindings.ts
-#, fuzzy
 msgid "Select the next file in the Changes panel."
 msgstr "変更パネルで次のファイルを選択します。"
 
@@ -1293,6 +1292,10 @@ msgstr "変更パネルで前のファイルを選択します。"
 #, fuzzy
 msgid "Send every annotation"
 msgstr "すべての注釈を送信"
+
+#: src/shared/keybindings/keybindings.ts
+msgid "Send every note"
+msgstr ""
 
 #: src/shared/automations/automation-manifest.ts
 #, fuzzy
@@ -1367,6 +1370,10 @@ msgstr "タスク ウィンドウ内の Kangentic ブラウザーを表示また
 #, fuzzy
 msgid "Show or hide the project sidebar."
 msgstr "プロジェクト サイドバーを表示または非表示にします。"
+
+#: src/shared/keybindings/keybindings.ts
+msgid "Show or hide the task's artifacts over the task window body."
+msgstr ""
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
@@ -1624,6 +1631,10 @@ msgstr "タイトル"
 #, fuzzy
 msgid "Toggle Agent Monitor"
 msgstr "エージェント モニターの切り替え"
+
+#: src/shared/keybindings/keybindings.ts
+msgid "Toggle Artifacts view"
+msgstr ""
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy

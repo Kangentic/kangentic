@@ -22,6 +22,8 @@
  *     (directory already deleted) does NOT block the move
  *   - an attachment that fails to copy -> the newly-created target task is
  *     rolled back and the source task/attachment are left intact
+ *   - a task with a local artifact -> error, whether the row lists it or only
+ *     the disk holds it (the registered tool asks the disk first)
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -34,6 +36,8 @@ import { SwimlaneRepository } from '../../src/main/db/repositories/swimlane-repo
 import { TaskRepository } from '../../src/main/db/repositories/task-repository';
 import { AttachmentRepository } from '../../src/main/db/repositories/attachment-repository';
 import { handleMoveTaskToProject } from '../../src/main/agent/commands/task-commands';
+import { handleArtifactSave } from '../../src/main/agent/commands/artifact-commands';
+import { registerTaskTools } from '../../src/main/agent/mcp-http/task-tools';
 import type { CommandContext } from '../../src/main/agent/commands/types';
 import type { Task } from '../../src/shared/types';
 
@@ -340,6 +344,57 @@ describe('handleMoveTaskToProject', () => {
     expect(staleResponse.success).toBe(true);
     expect(sourceTaskRepo.getById(staleTask.id)).toBeUndefined();
     expect(new TaskRepository(targetDb).list()).toHaveLength(1);
+  });
+
+  // A local artifact lives in the source project's folder under the task's id, and
+  // the move makes a new task, so a task that has one stays where it is (#1370).
+  it('rejects a task whose row lists a local artifact and mutates nothing', () => {
+    const sourceTaskRepo = new TaskRepository(sourceDb);
+    const created = sourceTaskRepo.create({ title: 'Task with an artifact', description: '', swimlane_id: sourceTodo.id });
+    sourceTaskRepo.setLocalArtifacts(created.id, [
+      { id: 'aaaaaaaaaaaa', name: 'Pricing', kind: 'page', latestVersion: 1, originalKind: null, originalUrl: null, createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' },
+    ]);
+
+    const response = handleMoveTaskToProject({ taskId: created.id }, source, target);
+
+    expect(response.success).toBe(false);
+    expect(response.error).toContain('has local artifacts');
+    expect(sourceTaskRepo.getById(created.id)).toBeDefined();
+    expect(new TaskRepository(targetDb).list()).toHaveLength(0);
+    expect(source.onTaskDeleted).not.toHaveBeenCalled();
+  });
+
+  // The row's list can lag the disk (an index write that failed after a save), so
+  // the registered tool asks the disk before it calls the handler above.
+  it('the registered tool rejects a task whose artifact is on disk but not yet on its row', async () => {
+    const sourceTaskRepo = new TaskRepository(sourceDb);
+    const created = sourceTaskRepo.create({ title: 'Task with an unindexed artifact', description: '', swimlane_id: sourceTodo.id });
+    const page = path.join(sourcePath, 'page.html');
+    fs.writeFileSync(page, '<p>draft</p>');
+    const saved = await handleArtifactSave({ path: page, name: 'Draft', taskId: created.id }, source);
+    expect(saved.success).toBe(true);
+    sourceTaskRepo.setLocalArtifacts(created.id, []);
+
+    type ToolResult = { content: Array<{ text: string }>; isError?: boolean };
+    const tools = new Map<string, (args: Record<string, unknown>) => Promise<ToolResult>>();
+    const server = {
+      registerTool: (name: string, _config: unknown, handler: (args: Record<string, unknown>) => Promise<ToolResult>) => {
+        tools.set(name, handler);
+      },
+    };
+    const resolver = {
+      resolveProject: (selector?: string) => (selector === 'target'
+        ? { projectId: 'target', context: target }
+        : { projectId: 'source', context: source }),
+    };
+    registerTaskTools(server as never, resolver as never, {} as never);
+
+    const result = await tools.get('kangentic_move_task_to_project')!({ taskId: created.id, targetProject: 'target' });
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain('has local artifacts');
+    expect(sourceTaskRepo.getById(created.id)).toBeDefined();
+    expect(new TaskRepository(targetDb).list()).toHaveLength(0);
   });
 
   it('rolls back the target task and leaves the source intact when an attachment fails to copy', () => {

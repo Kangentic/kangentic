@@ -20,7 +20,7 @@
  */
 
 import { exposeHyperlinkTargets } from '../../shared/terminal/ansi-strip';
-import { artifactPlatformOf, findArtifactLinks } from '../../shared/artifacts/artifact-platforms';
+import { artifactPlatformOf, findNamedArtifactLinks, type NamedArtifactLink } from '../../shared/artifacts/artifact-platforms';
 import type { TaskArtifactInput, TaskArtifactSource } from '../../shared/types';
 import { agentRegistry } from '../agent/agent-registry';
 import type { MessageTrailTracker } from '../agent/message-trail-tracker';
@@ -28,6 +28,7 @@ import type { IpcContext } from '../ipc/ipc-context';
 import type { TurnEndedPayload } from '../pty/session-manager';
 import { linkArtifacts } from './artifact-linking';
 import { createChokepointReporter } from '../analytics/handled-report';
+import { registerArtifactPublishing } from './local/artifact-publish-wiring';
 
 /** An artifact detection pass that threw: links stop being found with nothing said. */
 const artifactDetectionReporter = createChokepointReporter('artifact_detection');
@@ -57,6 +58,9 @@ export function publishedArtifacts(published: Pick<PublishedArtifactLinks, 'urls
 }
 
 export function registerArtifactDetection(context: IpcContext, messageTrailTracker: MessageTrailTracker): void {
+  // First, so a Publish's link is its artifact's before the writer below sees it (`isArtifactPublishLink`).
+  registerArtifactPublishing(context);
+
   const guarded = (label: string, run: () => void): void => {
     try {
       run();
@@ -72,9 +76,9 @@ export function registerArtifactDetection(context: IpcContext, messageTrailTrack
     });
   });
 
-  messageTrailTracker.on('artifact-links', (sessionId: string, links: string[], projectId: string) => {
+  messageTrailTracker.on('artifact-links', (sessionId: string, links: NamedArtifactLink[], projectId: string) => {
     guarded('linking an artifact from a message', () => {
-      linkArtifacts(context, { sessionId, projectId, artifacts: links.map((url) => ({ url })), source: 'detected' });
+      linkArtifacts(context, { sessionId, projectId, artifacts: links, source: 'detected' });
     });
   });
 
@@ -92,11 +96,11 @@ export function registerArtifactDetection(context: IpcContext, messageTrailTrack
         // The targets go in first: an OSC 8 link's address is not in its text.
         // Sliced again because a host program from before `tailChars` sends the whole ring.
         const text = exposeHyperlinkTargets(scrollback.slice(-TERMINAL_SCAN_TAIL_CHARS));
-        const links = findArtifactLinks(text, { documents: false });
+        const links = findNamedArtifactLinks(text, { documents: false });
         linkArtifacts(context, {
           taskId: payload.taskId,
           projectId: payload.projectId,
-          artifacts: links.map((url) => ({ url })),
+          artifacts: links,
           source: 'detected',
         });
       });

@@ -119,6 +119,7 @@ export function registerBrowserHandlers(context: IpcContext): void {
       }
     },
     commandTerminalLive: (projectId, slot) => isCommandTerminalSlotLive(context, projectId, slot),
+    taskAgentLive: (taskId) => context.sessionManager.hasLiveSessionForTask(taskId),
     browserOverrides: (projectPath) => context.configManager.loadProjectOverrides(projectPath)?.browser ?? null,
     send: (channel, ...args) => {
       if (context.mainWindow.isDestroyed()) return false;

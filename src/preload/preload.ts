@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import { IPC } from '../shared/ipc-channels';
-import type { BrowserPaneOpenPurpose, QueueSnapshot, StopScriptFailedEvent } from '../shared/types';
+import type { ArtifactImportProgress, ArtifactPublishEndedEvent, BrowserPaneOpenPurpose, LocalArtifactsChangedEvent, QueueSnapshot, StopScriptFailedEvent } from '../shared/types';
 import type { ElectronAPI, WorkflowChangedEvent, WorkflowCompletedEvent, WorkflowStalledEvent, WorkflowReopenNoticeEvent, LeftoverProcessReport, LeftoverStopSettled, AutomationInterruptedSummary, AutomationRunFailure, NotificationEventKey, NotificationInput, Project, PtyResizeOrigin, Session, SessionUsage, ActivityState, ActivityReason, AssistantMessageTrailEntry, SessionEvent, UpdateStatus, UsageTimePeriod, UsageStatsScope, UsageDayDrill, UsageCustomWindow, TaskBulkDeleteProgress, ProjectMoveProgress, DictationModelProgress, MobilePairingSasPayload, MobilePairingConfirmedPayload, MobilePairingEndedPayload, MonitorSnapshot, TaskDetailHost, TaskDetailRemoteOwner, AutoCommandResultNotice, ConversationExpiredNotice, BrowserDownloadDone, BrowserViewportOverride, GuestMouseButtonEvent, RendererErrorContext, KnowledgeGraphAnswerStreamPush, KnowledgeGraphBuildProgress, KnowledgeGraphAnswerContext, DevSeedKnowledgeGraphDemoPlan, McpConnectionFailure, SpawnWarningKind, PausedTasksByProject } from '../shared/types';
 import type { AnnouncementsChangedPayload } from '../shared/release/announcements';
 import type { BrowserCrashKind } from '../shared/browser/browser-crash';
@@ -301,6 +301,59 @@ const api: ElectronAPI = {
     },
   },
 
+  localArtifacts: {
+    list: (taskId, projectId) => ipcRenderer.invoke(IPC.ARTIFACTS_LIST, taskId, projectId),
+    urls: (taskId, artifactId, projectId) => ipcRenderer.invoke(IPC.ARTIFACTS_URLS, taskId, artifactId, projectId),
+    deleteVersion: (taskId, artifactId, version, projectId) => ipcRenderer.invoke(IPC.ARTIFACTS_DELETE_VERSION, taskId, artifactId, version, projectId),
+    deletePreviousVersions: (taskId, artifactId, version, projectId) => ipcRenderer.invoke(IPC.ARTIFACTS_DELETE_PREVIOUS_VERSIONS, taskId, artifactId, version, projectId),
+    delete: (taskId, artifactId, projectId) => ipcRenderer.invoke(IPC.ARTIFACTS_DELETE, taskId, artifactId, projectId),
+    newCanvas: (taskId, projectId) => ipcRenderer.invoke(IPC.ARTIFACTS_NEW_CANVAS, taskId, projectId),
+    still: (taskId, artifactId, projectId, version) => ipcRenderer.invoke(IPC.ARTIFACTS_STILL, taskId, artifactId, projectId, version),
+    send: (taskId, input, projectId) => ipcRenderer.invoke(IPC.ARTIFACTS_SEND, taskId, input, projectId),
+    warmAgent: (taskId, projectId) => ipcRenderer.invoke(IPC.ARTIFACTS_WARM_AGENT, taskId, projectId),
+    publish: (taskId, artifactId, version, projectId) => ipcRenderer.invoke(IPC.ARTIFACTS_PUBLISH, taskId, artifactId, version, projectId),
+    publishing: (taskId, projectId) => ipcRenderer.invoke(IPC.ARTIFACTS_PUBLISHING, taskId, projectId),
+    showPublishButtons: (keys) => ipcRenderer.invoke(IPC.ARTIFACTS_SHOW_PUBLISH_BUTTONS, keys),
+    onPublishEnded: (callback) => {
+      const handler = (_event: Electron.IpcRendererEvent, ended: ArtifactPublishEndedEvent) => callback(ended);
+      ipcRenderer.on(IPC.ARTIFACTS_PUBLISH_ENDED, handler);
+      return () => ipcRenderer.removeListener(IPC.ARTIFACTS_PUBLISH_ENDED, handler);
+    },
+    importFile: (taskId, input, projectId) => ipcRenderer.invoke(IPC.ARTIFACTS_IMPORT_FILE, taskId, input, projectId),
+    cancelImport: (importId, projectId) => ipcRenderer.invoke(IPC.ARTIFACTS_CANCEL_IMPORT, importId, projectId),
+    onImportProgress: (callback) => {
+      const handler = (_event: Electron.IpcRendererEvent, progress: ArtifactImportProgress) => callback(progress);
+      ipcRenderer.on(IPC.ARTIFACTS_IMPORT_PROGRESS, handler);
+      return () => ipcRenderer.removeListener(IPC.ARTIFACTS_IMPORT_PROGRESS, handler);
+    },
+    snapshotOriginal: (taskId, url, projectId) => ipcRenderer.invoke(IPC.ARTIFACTS_SNAPSHOT_ORIGINAL, taskId, url, projectId),
+    retakeOriginal: (taskId, artifactId, projectId) => ipcRenderer.invoke(IPC.ARTIFACTS_RETAKE_ORIGINAL, taskId, artifactId, projectId),
+    markLiveLinkGuest: (webContentsId) => ipcRenderer.invoke(IPC.ARTIFACTS_LIVE_LINK_GUEST, webContentsId),
+    pickElement: (webContentsId, frameUrl, x, y) => ipcRenderer.invoke(IPC.ARTIFACTS_PICK_ELEMENT, webContentsId, frameUrl, x, y),
+    holdTerminals: (sessionIds) => ipcRenderer.invoke(IPC.ARTIFACTS_HOLD_TERMINALS, sessionIds),
+    terminalsElsewhere: () => ipcRenderer.invoke(IPC.ARTIFACTS_GET_TERMINALS_ELSEWHERE),
+    onTerminalsElsewhere: (callback) => {
+      const handler = (_event: Electron.IpcRendererEvent, sessionIds: string[]) => callback(sessionIds);
+      ipcRenderer.on(IPC.ARTIFACTS_TERMINALS_ELSEWHERE, handler);
+      return () => ipcRenderer.removeListener(IPC.ARTIFACTS_TERMINALS_ELSEWHERE, handler);
+    },
+    openSettings: () => ipcRenderer.invoke(IPC.ARTIFACTS_OPEN_SETTINGS),
+    onSettingsRequested: (callback) => {
+      const handler = () => callback();
+      ipcRenderer.on(IPC.ARTIFACTS_SETTINGS_REQUESTED, handler);
+      return () => ipcRenderer.removeListener(IPC.ARTIFACTS_SETTINGS_REQUESTED, handler);
+    },
+    onLiveLinkEscape: (callback) => {
+      const handler = (_event: Electron.IpcRendererEvent, webContentsId: number) => callback(webContentsId);
+      ipcRenderer.on(IPC.ARTIFACTS_LIVE_LINK_ESCAPE, handler);
+      return () => ipcRenderer.removeListener(IPC.ARTIFACTS_LIVE_LINK_ESCAPE, handler);
+    },
+    onChanged: (callback) => {
+      const handler = (_event: Electron.IpcRendererEvent, changed: LocalArtifactsChangedEvent) => callback(changed);
+      ipcRenderer.on(IPC.ARTIFACTS_CHANGED, handler);
+      return () => ipcRenderer.removeListener(IPC.ARTIFACTS_CHANGED, handler);
+    },
+  },
   attachments: {
     list: (taskId: string) => ipcRenderer.invoke(IPC.ATTACHMENT_LIST, taskId),
     add: (input: { task_id: string; filename: string; data: string; media_type: string }) => ipcRenderer.invoke(IPC.ATTACHMENT_ADD, input),
@@ -1282,6 +1335,7 @@ if (__KANGENTIC_DEV__) {
     seedGitChanges: (targetPaths: string[]) => ipcRenderer.invoke(IPC.DEV_SEED_GIT_CHANGES, targetPaths),
     seedLargeConversation: (count: number) => ipcRenderer.invoke(IPC.DEV_SEED_LARGE_CONVERSATION, count),
     seedUsageData: (days: number) => ipcRenderer.invoke(IPC.DEV_SEED_USAGE_DATA, days),
+    seedArtifacts: (projectId: string, taskId: string) => ipcRenderer.invoke(IPC.DEV_SEED_ARTIFACTS, projectId, taskId),
     simulateLowMemory: (on: boolean) => ipcRenderer.invoke(IPC.DEV_SIMULATE_LOW_MEMORY, on),
     seedKnowledgeGraph: (options: { documentCount?: number; chunksPerDocument?: number; embeddingBacklog?: number }) =>
       ipcRenderer.invoke(IPC.DEV_SEED_KNOWLEDGE_GRAPH, options),

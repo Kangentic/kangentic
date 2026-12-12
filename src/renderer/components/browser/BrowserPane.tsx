@@ -12,7 +12,9 @@ import { BrowserEmptyState } from './BrowserEmptyState';
 import { BrowserCrashedState } from './BrowserCrashedState';
 import { browserCrashKind, type BrowserCrashKind } from '../../../shared/browser/browser-crash';
 import { useBrowserUrl } from './useBrowserUrl';
-import { INSPECT_CANCEL_SCRIPT, INSPECT_SCRIPT } from './inspectScript';
+import { MARK_HOVER_CLEAR_SCRIPT, hoverAtPointScript, pickAtPointScript } from './inspectScript';
+import { createLatestOnlyRunner } from './latest-only-runner';
+import type { DrawPoint } from './useDrawingOverlay';
 import { useBrowserAnnotations } from './annotations/useBrowserAnnotations';
 import { AnnotationComposer, ANNOTATION_NOTE_ATTRIBUTE, annotationRowsMaxHeight } from './annotations/AnnotationComposer';
 import { AnnotationBar, readBarCorner, writeBarCorner, type AnnotationBarCorner } from './annotations/AnnotationBar';
@@ -240,17 +242,16 @@ function BrowserPaneActive({
   // the task through any worktree path change; the identity jar shares the IdP
   // login across the project. See shared/browser/browser-partition.ts.
   const [partition] = useState(() => browserPartitionForOwner(projectId, taskId));
-  const [drawMode, setDrawMode] = useState(false);
+  // Mark mode (#1370 [17]): on until Esc or the button again. A drag on the
+  // page draws, a click picks the element under it, and either joins the
+  // active annotation.
+  const [markMode, setMarkMode] = useState(false);
   const [note, setNote] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pinning, setPinning] = useState(false);
   const [canGoBack, setCanGoBack] = useState(false);
   const [canGoForward, setCanGoForward] = useState(false);
-  // Select element mode: on until Esc or the button again, and every click on
-  // the page adds that element to the active annotation.
-  const [inspectActive, setInspectActive] = useState(false);
-  const inspectActiveRef = useRef(false);
   const [barCorner, setBarCorner] = useState<AnnotationBarCorner>(() => readBarCorner(projectId));
   const [strokeActive, setStrokeActive] = useState(false);
   // The pane's height, so the annotation list gives way before the page does
@@ -417,10 +418,100 @@ function BrowserPaneActive({
     setStrokeActive(false);
     await addOverlayStroke(stroke);
   }, [addOverlayStroke]);
-  const { canvasRef, strokes, handlers } = useDrawingOverlay({ enabled: drawMode, onStrokeStart, onStrokeEnd });
+  // Page px for a point on the canvas: the canvas is in host px, the page's
+  // `elementFromPoint` in CSS px after the pane's zoom.
+  const zoomFactorRef = useRef(zoomFactor);
   useEffect(() => {
-    if (drawMode) focusNote();
-  }, [drawMode, focusNote, hasAnnotations]);
+    zoomFactorRef.current = zoomFactor;
+  }, [zoomFactor]);
+  // Ctrl+wheel in Mark mode zooms the pane. Set once zoomIn and zoomOut exist, below.
+  const zoomInRef = useRef<() => void>(() => undefined);
+  const zoomOutRef = useRef<() => void>(() => undefined);
+  const pagePoint = useCallback((point: DrawPoint): DrawPoint => {
+    const scale = zoomFactorRef.current > 0 ? zoomFactorRef.current : 1;
+    return { x: point.x / scale, y: point.y / scale };
+  }, []);
+
+  // A click picks the page element under it. Asked of the page through the
+  // renderer's own guest call, never the agent driver.
+  const pickAtPoint = useCallback(async (point: DrawPoint) => {
+    const webview = webviewRef.current;
+    if (!webview) return;
+    const page = pagePoint(point);
+    try {
+      const picked = await webview.executeJavaScript<BrowserPickedElement | null>(pickAtPointScript(page.x, page.y));
+      if (picked) addAnnotationElement(picked);
+    } catch (caught) {
+      // The pick script runs in the guest, so no IPC wrap sees it fail.
+      reportRendererFailure('browser', 'inspect', caught);
+      setError(caught instanceof Error ? rejectionMessage(caught) : i18n._(msg`Inspect failed`));
+    }
+  }, [addAnnotationElement, pagePoint]);
+
+  // The outline on the element a click would pick, one question at a time.
+  // The runner is made on first use, so it outlives every render.
+  const hoverRunnerRef = useRef<((point: DrawPoint | null) => void) | null>(null);
+  const pushHover = useCallback((point: DrawPoint | null) => {
+    hoverRunnerRef.current ??= createLatestOnlyRunner<DrawPoint | null>(async (next) => {
+      const webview = webviewRef.current;
+      if (!webview) return;
+      const scale = zoomFactorRef.current > 0 ? zoomFactorRef.current : 1;
+      // report-ok: the outline is a hint; a guest that navigated or is gone has none to draw.
+      await webview.executeJavaScript(next ? hoverAtPointScript(next.x / scale, next.y / scale) : MARK_HOVER_CLEAR_SCRIPT).catch(() => undefined);
+    });
+    hoverRunnerRef.current(point);
+  }, []);
+
+  // The canvas covers the page, so the wheel and a middle-button drag are
+  // passed on as wheel input, which the page hit-tests and scrolls itself:
+  // a nested scroll box under the pointer scrolls, not only the window.
+  // Ctrl+wheel zooms the pane, as Ctrl+Plus and Ctrl+Minus do.
+  const sendWheel = useCallback((point: DrawPoint, deltaX: number, deltaY: number, shift: boolean) => {
+    const webview = webviewRef.current;
+    if (!webview || typeof webview.sendInputEvent !== 'function') return;
+    void webview.sendInputEvent({
+      type: 'mouseWheel',
+      x: Math.round(point.x),
+      y: Math.round(point.y),
+      deltaX,
+      deltaY,
+      canScroll: true,
+      ...(shift ? { modifiers: ['shift' as const] } : {}),
+    }).catch(() => undefined); // report-ok: a guest that navigated or is gone has nothing to scroll.
+  }, []);
+  const onMarkWheel = useCallback((event: React.WheelEvent<HTMLCanvasElement>, point: DrawPoint) => {
+    if (event.ctrlKey || event.metaKey) {
+      if (event.deltaY < 0) zoomInRef.current();
+      else if (event.deltaY > 0) zoomOutRef.current();
+      return;
+    }
+    // Electron's wheel delta counts the other way from the DOM's.
+    sendWheel(point, -event.deltaX, -event.deltaY, event.shiftKey);
+  }, [sendWheel]);
+  const onMarkMiddleDrag = useCallback((deltaX: number, deltaY: number, point: DrawPoint) => {
+    // The page follows the hand.
+    sendWheel(point, deltaX, deltaY, false);
+  }, [sendWheel]);
+
+  const { canvasRef, strokes, handlers } = useDrawingOverlay({
+    enabled: markMode,
+    onStrokeStart,
+    onStrokeEnd,
+    onClick: (point) => void pickAtPoint(point),
+    onHover: pushHover,
+    onWheel: onMarkWheel,
+    onMiddleDrag: onMarkMiddleDrag,
+  });
+  useEffect(() => {
+    if (markMode) focusNote();
+  }, [markMode, focusNote, hasAnnotations]);
+  // Leaving Mark mode takes the hover outline off the page. A pane that never
+  // had it on has no outline, so a mount sends the page nothing.
+  const wasMarkingRef = useRef(false);
+  useEffect(() => {
+    if (!markMode && wasMarkingRef.current) pushHover(null);
+    wasMarkingRef.current = markMode;
+  }, [markMode, pushHover]);
 
   useEffect(() => {
     const webview = webviewRef.current;
@@ -681,6 +772,10 @@ function BrowserPaneActive({
   const zoomIn = useCallback(() => applyZoom(stepZoom(zoomFactor, +1)), [applyZoom, zoomFactor]);
   const zoomOut = useCallback(() => applyZoom(stepZoom(zoomFactor, -1)), [applyZoom, zoomFactor]);
   const resetZoom = useCallback(() => applyZoom(1.0), [applyZoom]);
+  useEffect(() => {
+    zoomInRef.current = zoomIn;
+    zoomOutRef.current = zoomOut;
+  }, [zoomIn, zoomOut]);
 
   // Ctrl+wheel inside the webview: the main process catches the
   // `zoom-changed` request on the guest webContents, applies the zoom, and
@@ -776,90 +871,16 @@ function BrowserPaneActive({
 
   const matchesProjectDefault = !!projectDefault && currentUrl === projectDefault;
 
-  // Each Select element loop's own number. A loop acts only while it is still
-  // the current run, so turning the mode off and on again fast cannot let the
-  // old loop's late answer add an element or switch the new loop off.
-  const inspectRunRef = useRef(0);
-
-  const cancelInspect = useCallback(() => {
-    // Unconditionally reset state - no closure check on inspectActive,
-    // which avoided the case where a stale closure would early-return
-    // and leave the React button stuck in the active style.
-    inspectRunRef.current += 1;
-    inspectActiveRef.current = false;
-    setInspectActive(false);
-    // Forcibly clean up the webview side, without sending the page anything
-    // (see INSPECT_CANCEL_SCRIPT).
-    // report-ok: a guest that navigated or is gone has no guard left for the cancel to clear.
-    webviewRef.current?.executeJavaScript(INSPECT_CANCEL_SCRIPT).catch(() => undefined);
+  const toggleMark = useCallback(() => {
+    setMarkMode((previous) => !previous);
   }, []);
 
-  // Select element mode: stays on, so every click on the page adds an element
-  // to the active annotation, until Esc or the button again. The guest can
-  // only answer through the script's return value, so the pick script is
-  // injected again after each answer. Mutually exclusive with Draw.
-  const startInspect = useCallback(async () => {
-    const webview = webviewRef.current;
-    if (!webview || inspectActiveRef.current) return;
-    const run = inspectRunRef.current + 1;
-    inspectRunRef.current = run;
-    const isCurrent = () => inspectRunRef.current === run;
-    inspectActiveRef.current = true;
-    setInspectActive(true);
-    setDrawMode(false);
-    try {
-      while (isCurrent()) {
-        const result = await webview.executeJavaScript<BrowserPickedElement | null>(INSPECT_SCRIPT);
-        // Null is Esc in the page, or the mode turned off from here.
-        if (!result || !isCurrent()) break;
-        addAnnotationElement(result);
-      }
-    } catch (caught) {
-      // A navigation ends the page the script was waiting in; that is not an error.
-      if (isCurrent()) {
-        // Select element stops with only an inline line. The pick script runs in the guest,
-        // so no IPC wrap sees it fail.
-        reportRendererFailure('browser', 'inspect', caught);
-        setError(caught instanceof Error ? rejectionMessage(caught) : i18n._(msg`Inspect failed`));
-      }
-    } finally {
-      if (isCurrent()) {
-        inspectRunRef.current += 1;
-        inspectActiveRef.current = false;
-        setInspectActive(false);
-        // The loop ended on its own (Esc in the page, or an error): the page's
-        // presses go back to it.
-        try {
-          // report-ok: a guest that navigated or is gone has no guard left for the cancel to clear.
-          void webview.executeJavaScript(INSPECT_CANCEL_SCRIPT).catch(() => undefined);
-        } catch {
-          // report-ok: a guest that is gone has no guard left to clear.
-        }
-      }
-    }
-  }, [addAnnotationElement]);
-
-  const toggleInspect = useCallback(() => {
-    if (inspectActiveRef.current) cancelInspect();
-    else void startInspect();
-  }, [cancelInspect, startInspect]);
-
-  const toggleDraw = useCallback(() => {
-    // Drawing and inspecting both want pointer events; only one at a time.
-    // Aborting Inspect's loop is what actually stops the script from
-    // intercepting clicks in the webview. Only a running Select is ended:
-    // turning Draw on sends the page nothing.
-    if (inspectActiveRef.current) cancelInspect();
-    setDrawMode((previous) => !previous);
-  }, [cancelInspect]);
-
-  // Esc ends Select element or Draw. Kept as a hand-written CAPTURE-phase
-  // listener (not a registry binding) because it must run BEFORE the parent
-  // TaskDetailWindow's bubble-phase Esc-closes-window handler and call
-  // stopImmediatePropagation so the window does not also close on the same Esc.
-  // Escape is not rebindable.
+  // Esc ends Mark mode. Kept as a hand-written CAPTURE-phase listener (not a
+  // registry binding) because it must run BEFORE the parent TaskDetailWindow's
+  // bubble-phase Esc-closes-window handler and call stopImmediatePropagation so
+  // the window does not also close on the same Esc. Escape is not rebindable.
   useEffect(() => {
-    if (!inspectActive && !drawMode) return;
+    if (!markMode) return;
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key !== 'Escape') return;
       const pane = paneRef.current;
@@ -868,12 +889,11 @@ function BrowserPaneActive({
       event.preventDefault();
       event.stopPropagation();
       event.stopImmediatePropagation();
-      if (inspectActive) cancelInspect();
-      setDrawMode(false);
+      setMarkMode(false);
     };
     document.addEventListener('keydown', onKeyDown, true);
     return () => document.removeEventListener('keydown', onKeyDown, true);
-  }, [cancelInspect, inspectActive, drawMode]);
+  }, [markMode]);
 
   const handleSend = useCallback(async () => {
     const webview = webviewRef.current;
@@ -921,8 +941,7 @@ function BrowserPaneActive({
       // simply be pressed again.
       setNote('');
       clearSentAnnotations(sentIds);
-      if (inspectActiveRef.current) cancelInspect();
-      setDrawMode(false);
+      setMarkMode(false);
     } catch (caught) {
       // The capture, the guest's selection read and the annotation mapping all run in this
       // try beside the IPC call, and a failure in them leaves the agent without the message.
@@ -942,7 +961,7 @@ function BrowserPaneActive({
       setSending(false);
     }
   }, [canvasRef, clearSentAnnotations, currentAnnotationIds, currentUrl, cwd, hasAnnotations, note, projectId, sessionId,
-    strokes, taskId, refreshAnnotationStatus, annotationSendInputs, annotationViewportOf, cancelInspect]);
+    strokes, taskId, refreshAnnotationStatus, annotationSendInputs, annotationViewportOf]);
 
   // Browser-pane shortcuts from the central keybinding registry. Document +
   // capture phase, preventDefault only (no stopPropagation), and skipped when a
@@ -972,14 +991,10 @@ function BrowserPaneActive({
     if (!target || !paneRef.current?.contains(target)) return false;
     return target === noteInputRef.current || target.hasAttribute(ANNOTATION_NOTE_ATTRIBUTE);
   };
-  // Select element and Draw answer in a note too: marking puts focus there, and
-  // the key that turned a mode on has to turn it off. Both carry modifiers, so
-  // they type nothing.
-  useKeybinding('browser.inspect', () => toggleInspect(), {
-    ...browserKeyOptions,
-    when: (event) => isPaneNote(event) || paneActive(event),
-  });
-  useKeybinding('browser.draw', () => toggleDraw(), {
+  // Mark answers in a note too: marking puts focus there, and the key that
+  // turned the mode on has to turn it off. It carries modifiers, so it types
+  // nothing.
+  useKeybinding('browser.inspect', () => toggleMark(), {
     ...browserKeyOptions,
     when: (event) => isPaneNote(event) || paneActive(event),
   });
@@ -1004,18 +1019,17 @@ function BrowserPaneActive({
   useKeybinding('browser.zoomOut', () => zoomOut(), { ...browserKeyOptions, when: paneActive });
   useKeybinding('browser.zoomReset', () => resetZoom(), { ...browserKeyOptions, when: paneActive });
 
-  // Select element and Draw typed INTO the page. The guest keeps its keys, so
-  // the bindings above never see them: main matches them at the guest, keeps
-  // them from the page, and names the action for the pane hosting that guest.
+  // Mark typed INTO the page. The guest keeps its keys, so the binding above
+  // never sees it: main matches it at the guest, keeps it from the page, and
+  // names the action for the pane hosting that guest.
   useEffect(() => {
     const browser = window.electronAPI?.browser;
     if (!browser?.onPaneShortcut) return;
     return browser.onPaneShortcut((webContentsId, actionId) => {
       if (webContentsId !== registeredWebContentsIdRef.current) return;
-      if (actionId === 'browser.inspect') toggleInspect();
-      else if (actionId === 'browser.draw') toggleDraw();
+      if (actionId === 'browser.inspect') toggleMark();
     });
-  }, [toggleInspect, toggleDraw]);
+  }, [toggleMark]);
 
   // Publish this pane as the target for a mouse back/forward gesture. The
   // gesture itself is owned by `useBrowserMouseNavigation`, and by
@@ -1508,12 +1522,12 @@ function BrowserPaneActive({
             width: '100%',
             height: '100%',
             // Inert while an agent drives, for the same mechanical reason as
-            // draw mode: a `<webview>` is a guest process that does not
+            // Mark mode: a `<webview>` is a guest process that does not
             // reliably honour CSS stacking, so a scrim on top of it is not
             // enough on its own and the guest's own event capture has to go.
             // A stopped page is under its cover, and a guest's capture would
             // otherwise reach past it the same way.
-            pointerEvents: drawMode || driveBlocking || crashKind !== null ? 'none' : 'auto',
+            pointerEvents: markMode || driveBlocking || crashKind !== null ? 'none' : 'auto',
           }}
           data-testid="browser-webview"
         />
@@ -1526,12 +1540,12 @@ function BrowserPaneActive({
             inset: 0,
             width: '100%',
             height: '100%',
-            pointerEvents: drawMode ? 'auto' : 'none',
-            cursor: drawMode ? 'crosshair' : 'default',
+            pointerEvents: markMode ? 'auto' : 'none',
+            cursor: markMode ? 'crosshair' : 'default',
           }}
           data-testid="browser-overlay"
         />
-        {/* Select element, Draw and Undo, floating over the page. Always
+        {/* Mark and Undo, floating over the page. Always
             mounted, and AFTER the webview, which stays child 0: anything added
             before it would remount the guest. */}
         <AnnotationBar
@@ -1541,12 +1555,10 @@ function BrowserPaneActive({
             setBarCorner(corner);
             writeBarCorner(projectId, corner);
           }}
-          selectActive={inspectActive}
-          drawActive={drawMode}
+          markActive={markMode}
           canUndo={canUndoLastMark(annotations.session)}
           faded={strokeActive}
-          onToggleSelect={toggleInspect}
-          onToggleDraw={toggleDraw}
+          onToggleMark={toggleMark}
           onUndo={undoAnnotationMark}
         />
         {!pageReady && (
@@ -1692,14 +1704,14 @@ function BrowserPaneActive({
 
       {/* Below the page: the annotations composer once something is marked,
           otherwise today's single note row. Both sit AFTER the page container,
-          so neither can shift the webview's place in the tree. While Draw is
+          so neither can shift the webview's place in the tree. While Mark is
           on, a press on their chrome leaves focus in the note being written;
           clicks still land, only the focus move is stopped. */}
       <div
         className="flex flex-col flex-shrink-0"
-        {...(drawMode ? { [KEEPS_PANE_FOCUS_ATTRIBUTE]: '' } : {})}
+        {...(markMode ? { [KEEPS_PANE_FOCUS_ATTRIBUTE]: '' } : {})}
         onMouseDown={(event) => {
-          if (drawMode && !(event.target instanceof HTMLInputElement)) event.preventDefault();
+          if (markMode && !(event.target instanceof HTMLInputElement)) event.preventDefault();
         }}
       >
         {hasAnnotations ? (
@@ -1707,7 +1719,7 @@ function BrowserPaneActive({
             rows={annotations.rows}
             canStartNext={canStartNext(annotations.session)}
             atCap={annotations.session.annotations.length >= MAX_ANNOTATIONS}
-            modeActive={inspectActive || drawMode}
+            modeActive={markMode}
             rowsMaxHeight={annotationRowsMaxHeight(paneHeight)}
             sending={sending}
             sendableCount={annotations.sendableCount}

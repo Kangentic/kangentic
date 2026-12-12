@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Cart</title><style>
+*{box-sizing:border-box}body{margin:0;padding:36px;font:16px/1.5 system-ui,sans-serif;background:#fff;color:#555}
+h1{margin:0 0 20px;font:600 28px/1.2 system-ui;color:#555}
+.row{display:flex;align-items:center;gap:16px;background:#f3f3f3;border-radius:12px;padding:16px;margin-bottom:12px}.grow{flex:1}
+.thumb{width:56px;height:56px;border-radius:10px;background:#ddd;flex:none}
+.bar{height:14px;border-radius:7px;background:#ddd}button{font:inherit;cursor:pointer}
+.step{width:34px;height:34px;border-radius:8px;border:1px solid #ccc;background:#fff}
+.pay{display:block;width:100%;margin-top:20px;border:0;border-radius:10px;padding:16px;background:#8a8a8a;color:#fff;font-weight:600}
+.field{display:block;width:100%;padding:14px;border:1px solid #ccc;border-radius:8px;font:inherit;margin-bottom:12px;background:#fff}
+.wallets{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:20px}.wallets button{border:1px solid #ccc;border-radius:10px;padding:14px;background:#fff}
+.wallets [aria-pressed=true]{border-color:#8a8a8a;box-shadow:0 0 0 2px #8a8a8a}
+</style></head><body><h1>Your order</h1><div class="row" data-price="4.2"><div class="thumb"></div><div class="grow"><b>Flat white</b><br>Oat milk</div><button class="step" data-by="-1" aria-label="One fewer">-</button><span class="count">2</span><button class="step" data-by="1" aria-label="One more">+</button><b class="line">$8.40</b></div><div class="row" data-price="3.5"><div class="thumb"></div><div class="grow"><b>Almond croissant</b><br>Warmed</div><button class="step" data-by="-1" aria-label="One fewer">-</button><span class="count">1</span><button class="step" data-by="1" aria-label="One more">+</button><b class="line">$3.50</b></div><button class="pay">Pay $11.90</button><script>const money=(value)=>'$'+value.toFixed(2);
+function total(){let sum=0;document.querySelectorAll('.row').forEach((row)=>{const line=row.dataset.price*row.querySelector('.count').textContent;row.querySelector('.line').textContent=money(line);sum+=line;});document.querySelector('.pay').textContent='Pay '+money(sum);}
+document.querySelectorAll('.step').forEach((step)=>step.onclick=()=>{const count=step.parentElement.querySelector('.count');count.textContent=Math.max(0,Number(count.textContent)+Number(step.dataset.by));total();});</script></body></html>

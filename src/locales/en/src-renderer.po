@@ -884,6 +884,10 @@ msgstr "Delete task"
 msgid "Describe the task for the agent..."
 msgstr "Describe the task for the agent..."
 
+#: src/renderer/hooks/useProjectRelocation.tsx
+msgid "Design agent"
+msgstr "Design agent"
+
 #: src/renderer/hooks/useDictation.ts
 msgid "Dictation could not start: {reason}"
 msgstr "Dictation could not start: {reason}"
@@ -1831,6 +1835,10 @@ msgstr "This project is no longer in Kangentic."
 #: src/renderer/window-manager/components/WindowContent.tsx
 msgid "This task is no longer available."
 msgstr "This task is no longer available."
+
+#: src/renderer/pop-out/roots/PopOutArtifactsRoot.tsx
+msgid "This task is no longer on the board"
+msgstr "This task is no longer on the board"
 
 #: src/renderer/hooks/usePromptSender.ts
 msgid "This task's next agent gets the prompt first."

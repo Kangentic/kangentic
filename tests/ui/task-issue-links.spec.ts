@@ -335,6 +335,27 @@ test.describe('Issues on a board card', () => {
       await expect(page.getByTestId('task-card-issues-menu')).toBeHidden();
       await expect(dialog(page)).toHaveCount(0);
     });
+
+    // The one keyboard check of LinkListMenu, which the completed strip's issues open too.
+    await test.step('arrows wrap round the rows, and Enter opens a row, closes the menu and returns focus to the pill', async () => {
+      await trackOpenExternal(page);
+      await pill.focus();
+      await page.keyboard.press('Enter');
+      const menu = page.getByTestId('task-card-issues-menu');
+      await expect(menu).toBeVisible();
+      const items = menu.getByRole('menuitem');
+      await expect(items.first()).toBeFocused();
+      await page.keyboard.press('ArrowUp');
+      await expect(items.last()).toBeFocused();
+      await page.keyboard.press('ArrowDown');
+      await expect(items.first()).toBeFocused();
+      await page.keyboard.press('ArrowDown');
+      await expect(items.nth(1)).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect.poll(() => openedUrls(page)).toEqual([issueLink(8).url]);
+      await expect(menu).toBeHidden();
+      await expect(pill).toBeFocused();
+    });
   });
 
   test('a task with no issues draws no issue pill, and a card with no links draws no row', async () => {

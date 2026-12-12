@@ -11,7 +11,8 @@
  */
 
 import type { Session } from '../../../shared/types';
-import { isCommandTerminalSession, isShellPaneSession, isWorkflowAgentSession } from '../../../shared/sessions/session-owner';
+import { isCommandTerminalSession, isDesignAgentSession, isShellPaneSession, isWorkflowAgentSession } from '../../../shared/sessions/session-owner';
+import { endDesignAgentSession } from '../../artifacts/design-agent';
 import { hasMoveFollowUp, hasPendingMessageDelivery, hasTurnEndGroup } from '../../automations/turn-end/turn-end-passes';
 import { hasHeldDeliveryPending } from '../../held-messages/held-messages';
 import { getInFlightSpawnProgress } from '../../transition-engine/spawn-progress';
@@ -29,7 +30,8 @@ export type ProgramUpdateSessionDeps = Pick<
 >;
 
 function kindOf(session: Session): HeldRemoteSession['kind'] {
-  if (isShellPaneSession(session)) return 'shell';
+  // A Design agent (#1370) ends like a shell: nothing on screen to lose, and the task's next one carries its conversation on.
+  if (isShellPaneSession(session) || isDesignAgentSession(session)) return 'shell';
   if (isCommandTerminalSession(session)) return 'command-terminal';
   if (isWorkflowAgentSession(session)) return 'workflow';
   return 'task';
@@ -77,7 +79,12 @@ export function programUpdateSessionDeps(requireContext: () => IpcContext): Prog
     },
     terminalRestartability: (held) => commandTerminalRestartability(requireContext(), held.sessionId),
     endUnusedTerminal: (held) => { requireContext().sessionManager.endCommandTerminal(held.sessionId); },
-    endShell: (held) => requireContext().sessionManager.endShellPane(held.sessionId),
+    endShell: (held) => {
+      const context = requireContext();
+      const session = context.sessionManager.getSession(held.sessionId);
+      if (session && isDesignAgentSession(session)) return endDesignAgentSession(context, held.sessionId);
+      return context.sessionManager.endShellPane(held.sessionId);
+    },
     endTerminal: (held, stillEligible) => {
       const ended = endCommandTerminalForRestart(requireContext(), held.sessionId, stillEligible);
       if (typeof ended === 'string') return ended;

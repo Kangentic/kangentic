@@ -14,7 +14,10 @@ import { SessionTelemetry } from '../../src/main/activity-engine/session-telemet
 import { EventType, AgentTool } from '../../src/shared/types';
 import type { SessionEvent } from '../../src/shared/types';
 
-function makeTelemetry(onArtifactPublished?: (sessionId: string, urls: string[], title: string | null) => void): SessionTelemetry {
+function makeTelemetry(
+  onArtifactPublished?: (sessionId: string, urls: string[], title: string | null) => void,
+  onArtifactPublishedWithoutLink?: (sessionId: string) => void,
+): SessionTelemetry {
   return new SessionTelemetry(
     {
       onUsageChange: () => {},
@@ -24,6 +27,7 @@ function makeTelemetry(onArtifactPublished?: (sessionId: string, urls: string[],
       onPlanExit: () => {},
       onPRCandidate: () => {},
       onArtifactPublished,
+      onArtifactPublishedWithoutLink,
       requestSuspend: () => {},
       isSessionRunning: () => true,
     },
@@ -80,6 +84,23 @@ describe('SessionTelemetry: a publish event fires onArtifactPublished', () => {
       event({ type: EventType.ToolEnd, tool: 'Artifact', toolId: 'tool-b', urls: [] }),
     ]);
 
+    expect(onArtifactPublished).not.toHaveBeenCalled();
+  });
+
+  // A Publish waiting on the session reports this, the one sign of a changed publish tool result.
+  it('fires onArtifactPublishedWithoutLink for a publish the bridge marked as answering with no link', () => {
+    const onArtifactPublished = vi.fn();
+    const onArtifactPublishedWithoutLink = vi.fn();
+    telemetry = makeTelemetry(onArtifactPublished, onArtifactPublishedWithoutLink);
+    telemetry.initSession('s1');
+
+    telemetry.ingestEvents('s1', [
+      event({ type: EventType.ToolEnd, tool: 'Artifact', toolId: 'tool-a', urlsMissing: true }),
+      event({ type: EventType.ToolEnd, tool: AgentTool.Bash, toolId: 'tool-b' }),
+    ]);
+
+    expect(onArtifactPublishedWithoutLink).toHaveBeenCalledTimes(1);
+    expect(onArtifactPublishedWithoutLink).toHaveBeenCalledWith('s1');
     expect(onArtifactPublished).not.toHaveBeenCalled();
   });
 

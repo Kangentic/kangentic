@@ -1,0 +1,1 @@
+{"shop": "Harbor Coffee", "currency": "USD", "checkout": {"version": 2, "wallets": ["apple-pay", "google-pay"], "guestAllowed": true}, "rollout": {"percent": 10, "startsOn": "2026-01-12"}}

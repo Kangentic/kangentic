@@ -575,6 +575,12 @@ msgid "Apply a detected kangentic.json change immediately instead of asking to c
 msgstr "감지된 kangentic.json 변경 사항을 확인을 묻지 않고 즉시 적용합니다."
 
 #: src/renderer/components/settings/settings-registry.ts
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgid "Artifact versions"
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
+#: src/renderer/components/settings/settings-tabs.ts
 #, fuzzy
 msgid "Artifacts"
 msgstr "아티팩트"
@@ -1362,11 +1368,24 @@ msgstr "변경 내용 패널의 Git 파일 diff 기본 레이아웃: 분할(나�
 msgid "Default URL"
 msgstr "기본 URL"
 
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgctxt "artifacts on done"
+msgid "Delete"
+msgstr ""
+
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgid "Deletes the task's artifacts when it reaches Done"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/TaskTab.tsx
 #, fuzzy
 msgctxt "card preview"
 msgid "Description"
 msgstr "설명"
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Design agent"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/NotificationsTab.tsx
 #, fuzzy
@@ -2068,6 +2087,11 @@ msgstr "kangentic.json"
 #, fuzzy
 msgid "Keep"
 msgstr "유지"
+
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgctxt "artifacts on done"
+msgid "Keep"
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -3667,6 +3691,10 @@ msgctxt "settings tab group"
 msgid "System"
 msgstr "시스템"
 
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Takes the Artifacts view's notes instead of the task's agent."
+msgstr ""
+
 #: src/renderer/components/settings/settings-tabs.ts
 #, fuzzy
 msgid "Task"
@@ -3701,6 +3729,10 @@ msgstr "작업 요약"
 #, fuzzy
 msgid "Task titles, descriptions, or any user-generated content"
 msgstr "작업 제목, 설명 또는 기타 사용자 생성 콘텐츠"
+
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgid "Task's agent"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/KnowledgeGraphTab.tsx
 #, fuzzy
@@ -3891,9 +3923,17 @@ msgid "The local model that finds by meaning and draws the map; changing it re-i
 msgstr "의미로 검색하고 맵을 그리는 로컬 모델입니다. 변경하면 백그라운드에서 다시 인덱싱합니다."
 
 #: src/renderer/components/settings/settings-registry.ts
+msgid "The model it designs with. Required when the agent takes one."
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "The model it plans with. Required when the agent takes one."
 msgstr "계획에 사용하는 모델입니다. 에이전트가 모델을 받는 경우 필수입니다."
+
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgid "The original and every saved version of a task's artifacts."
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -3924,6 +3964,10 @@ msgstr "로그인이 완료되지 않았습니다."
 #, fuzzy
 msgid "The ssh program on this computer that Kangentic connects with."
 msgstr "Kangentic이 연결에 사용하는 이 컴퓨터의 ssh 프로그램입니다."
+
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgid "The task's artifacts stay after it is done"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/TaskTab.tsx
 #, fuzzy
@@ -4228,6 +4272,14 @@ msgid "What happens to sessions when idle, on restart and when done."
 msgstr "유휴, 다시 시작, 완료 시 세션을 처리하는 방식입니다."
 
 #: src/renderer/components/settings/settings-registry.ts
+msgid "What happens to the task's artifacts."
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "What it may do without asking; under Bypass, the default, it rarely stops to ask in the Artifacts view's drawer."
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "What Quick Find and the Knowledge Graph search."
 msgstr "빠른 찾기와 지식 그래프의 검색 대상입니다."
@@ -4251,6 +4303,10 @@ msgstr "수집하지 않는 항목"
 #, fuzzy
 msgid "When a database write had to wait, a range for how long a background write held the database"
 msgstr "데이터베이스 쓰기가 기다려야 했을 때, 백그라운드 쓰기가 데이터베이스를 붙잡고 있던 시간의 범위"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "When a Design agent publish gets no link or a resume is turned down, the agent and a fixed reason (never the link or the conversation)"
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -4291,6 +4347,10 @@ msgstr "유휴 상태일 때"
 #, fuzzy
 msgid "When Kangentic pauses agents that are waiting on you."
 msgstr "Kangentic이 응답 대기 중인 에이전트를 일시 중지하는 시점."
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "When moved to Done"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
@@ -4341,6 +4401,10 @@ msgstr "질문에 답하고 작업 요약을 작성하는 에이전트입니다.
 #, fuzzy
 msgid "Which agent CLI to use for new sessions"
 msgstr "새 세션에 사용할 에이전트 CLI"
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Which agent gets the Artifacts view's notes and messages. It runs in the background in the task's worktree while the task's agent keeps coding. Unset, the task's own agent designs."
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy

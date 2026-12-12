@@ -6,6 +6,8 @@ tags: [sentry, crashes, breadcrumbs, scrubbing]
 sources:
   - resource: src/main/analytics/error-reporting.ts
   - resource: src/main/artifacts/artifact-domain-report.ts
+  - resource: src/main/artifacts/local/artifact-publish-report.ts
+  - resource: src/main/artifacts/design-agent-resume-report.ts
   - resource: src/renderer/error-reporting.ts
   - resource: src/shared/error-reporting/sentry-data-collection.ts
   - resource: src/shared/error-reporting/sentry-breadcrumbs.ts
@@ -579,6 +581,18 @@ in one Sentry org, one triage surface.
   domain once and at most 100 domains, remembered in `analytics-usage.json`, and nothing is sent
   while error reporting is off. A company's own public domain can still name that company, which is
   the cost of this report, and why Settings > Privacy lists it under what is collected.
+- **Two more `info` reports watch an agent CLI contract no test can run** (#1370). Both are fixed
+  messages, sent once per tag set per run, and carry no link, id, path or agent text.
+  - `Artifact publish ended with no link` (`src/main/artifacts/local/artifact-publish-report.ts`): a
+    Publish failed `no-link` or `timed-out`. Tags: `publish_failure`, `agent` (the adapter name),
+    and `publish_tool`, what the Design agent's publish tool did while the Publish waited: `no_link`
+    (it ran and its result held no link, which the bridge marks as `SessionEvent.urlsMissing`),
+    `unrecognised_link` (links to no platform Kangentic knows) or `not_seen`. A Publish reads its
+    link out of Claude's `Artifact` tool result, so a change there shows here first.
+  - `Design agent resume rejected` (`src/main/artifacts/design-agent-resume-report.ts`): a stored
+    conversation passed every check before the spawn and the agent still exited or said it has no
+    such conversation, so the start went on fresh. Tags: `agent`, `resume_cause` (`exited` or
+    `no_conversation`) and `cli_place` (`local`, `wsl` or `ssh`).
 - **Boundary-caught errors** never reach the SDK's global handlers (React swallows them), so the
   one `createRoot` passes `onCaughtError` (`src/renderer/index.tsx`), which reports every catch
   once through `reportCaughtRenderError` (`source: react_boundary`). React hands it the boundary
@@ -1076,7 +1090,7 @@ in one Sentry org, one triage surface.
     `attachment_heal`), `db_open` and
     `db_migration` (tags `database`, `stage`: `open`, `pragma`, `migrate`, `initialize`), `held_messages`, `session_handlers` (tag `stage`),
     `session_transcript_path` (a write of the agent's reported transcript path to its session row
-    that threw; tag `stage`: `status_line`, `session_start_hook`), `accounts`, `agent_list` (a defect in the agent inventory's deferred read of the agents in use; tag `stage`: `in_use_read`), `artifact_detection`, `metrics_snapshot`, `diff_watch_lost` (a Changes panel file watch that
+    that threw; tag `stage`: `status_line`, `session_start_hook`), `accounts`, `agent_list` (a defect in the agent inventory's deferred read of the agents in use; tag `stage`: `in_use_read`), `artifact_detection`, `artifact_server` (the loopback server that serves local artifacts), `local_artifacts` (the store and index behind them; tag `stage`: `prompt` for a send whose notes could not be kept as the next version's prompt), `artifact_file_conversion` (a defect in the reader that draws a Word, Excel or PowerPoint file, or in the thread that turns an HEIC into a PNG, which then shows as its card; tag `file_kind`: `docx`, `xlsx`, `pptx`, `heic`; for the picture thread also `thread_outcome`: `timeout`, `crash`, `failed`, and `thread_error`, the class name of the error the thread hit; nothing of the file is sent), `metrics_snapshot`, `diff_watch_lost` (a Changes panel file watch that
     failed after it was armed, which Node emits as an `'error'` on the watcher, DESKTOP-58, as
     against the `diff_watch` stage of `git_worktree` below, a watch that could not be opened; tag
     `watch`: `tree`, `git_meta`, `git_logs`, and `rearm`: `held` when the watch armed again,
@@ -1983,7 +1997,7 @@ in one Sentry org, one triage surface.
   An event carries `stage`, `cause`, `platform`, `agent`, `agent_cli_version`, `place` (`local`,
   `wsl`, `ssh`: where the agent ran, which a host session's report once showed only by what it
   lacked), `start_path` (`board`,
-  `resume`, `command_terminal`, `workflow`, `phone`, `startup_recovery`, `retry`, `open`, `phone_open`; never `shell_pane`, since a shell pane runs no agent and makes no launch report), `shell`, `attempt`,
+  `resume`, `command_terminal`, `workflow`, `phone`, `startup_recovery`, `retry`, `open`, `phone_open`, `design_agent`; never `shell_pane`, since a shell pane runs no agent and makes no launch report), `shell`, `attempt`,
   `launcher` (`none`, `present`, `missing`), `typed_route` (`typed`, `launcher`, `shim_direct`,
   `none` with no typed line: how the typed line reached its program; `shim_direct` is a `.cmd` head
   the line stepped around, so cmd never read the line), `command_head` (`present`, `missing`, or `unknown`

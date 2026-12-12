@@ -742,6 +742,9 @@ function registerSessionRecoveryHandlers(context: IpcContext): void {
     // card to toast for. Its pane shows it paused, and its own lifecycle
     // (`registerWorkflowAgentLifecycle`) records what it spent.
     if (session?.workflowId) return;
+    // A Design agent (#1370) has no task row of its own either. Its own
+    // lifecycle (`registerDesignAgentLifecycle`) ends it.
+    if (session?.designAgentFor) return;
     // A Command Terminal is never paused: a suspend ends it, and its
     // conversation with it. The sweep never times one out
     // (SessionManager's `isIdleTimeoutExempt`); should a report reach here

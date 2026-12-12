@@ -1403,7 +1403,7 @@ describe('registerAllIpc closures', () => {
       '../../src/main/pty/terminal-submit': () => ({ TerminalSubmit: class { submitContent = vi.fn(); submitKeystrokes = vi.fn(); } }),
       '../../src/main/pty/spawn/shell-resolver': () => ({ ShellResolver: class { resolve = vi.fn(); } }),
       '../../src/main/agent/adapters/claude/trust-manager': () => ({ ensureWorktreeTrust: vi.fn() }),
-      '../../src/main/agent/adapters/claude/hook-manager': () => ({ buildHooks: vi.fn(), removeHooks: vi.fn() }),
+      '../../src/main/agent/adapters/claude/hook-manager': () => ({ buildHooks: vi.fn(), removeHooks: vi.fn(), CLAUDE_ARTIFACT_PUBLISH_TOOL: 'Artifact' }),
       '../../src/main/analytics/analytics': () => ({
         trackEvent: vi.fn(),
         sanitizeErrorMessage: vi.fn((message: string) => message),

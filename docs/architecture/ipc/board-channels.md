@@ -1,13 +1,15 @@
 ---
 type: Reference
 title: Board IPC channels
-description: Every project, project group, task, attachment, backlog, backlog import, workflow, swimlane, automation and board-config IPC channel with its pattern and purpose, including the quiet board-reload pushes (task:movedByAutomation, task:prLinkChanged), spawn-blocked events and Asana, Jira, Linear, Trello and GitLab auth.
+description: Every project, project group, task, attachment, local artifact, backlog, backlog import, workflow, swimlane, automation and board-config IPC channel with its pattern and purpose, including the quiet board-reload pushes (task:movedByAutomation, task:prLinkChanged), spawn-blocked events and Asana, Jira, Linear, Trello and GitLab auth.
 tags: [ipc, channels, board, tasks]
 sources:
   - resource: src/shared/ipc-channels.ts
     title: IPC channel constants
   - resource: src/main/ipc/helpers/task-delete.ts
     title: The task delete TASK_DELETE and a workflow delete share
+  - resource: src/main/artifacts/local/publish-buttons-shown.ts
+    title: Each window's Publish buttons, which artifacts:showPublishButtons reports and artifacts:publishEnded reads
   - resource: src/main/ipc/handlers/sessions.ts
     title: Registers the member-session listener that pushes workflow:changed
   - resource: src/main/ipc/handlers/project-paused-tasks.ts
@@ -18,6 +20,8 @@ sources:
     title: The create steps behind project:create and a folder opened for the first time
   - resource: src/main/ipc/helpers/project-list-changed.ts
     title: notifyProjectListChanged, which pushes project:listChanged
+  - resource: src/main/ipc/handlers/local-artifacts.ts
+    title: The local artifact channels
 ---
 # Board IPC channels
 
@@ -110,6 +114,39 @@ sources:
 | `attachment:remove` | invoke | Delete attachment. Announces as `attachment:add` does |
 | `attachment:getDataUrl` | invoke | Get data URL for display |
 | `attachment:open` | invoke | Open attachment in the system default application. Resolves to `''` on success or an error string the renderer surfaces as a toast; races a timeout so the invoke is always answered, and reveals the file in the file manager when no default app handles it |
+
+## Local artifacts (26 channels)
+A task's local artifacts (#1370), read from and deleted on the machine the project's files live on (the host for an SSH project). Every invoke names the project it was made in as its last argument. Handlers in `src/main/ipc/handlers/local-artifacts.ts`; see [Artifact tools](../../integrations/mcp-server/artifact-tools.md).
+
+| Channel | Pattern | Purpose |
+|---------|---------|---------|
+| `artifacts:list` | invoke | The task's artifacts, read from disk, oldest first. Rewrites the task's `local_artifacts` index from what it read, and announces the board change when the index changed |
+| `artifacts:urls` | invoke | Where the Artifacts view loads one artifact from: the loopback server's origin, the artifact's base URL under its per-launch token, and the viewer page's URL |
+| `artifacts:deleteVersion` | invoke | Delete one version, under the task lock. Refused with a `RefusalError` when the artifact or the version is gone |
+| `artifacts:deletePreviousVersions` | invoke | Delete every version older than the one named, under the task lock. Refused when the named version is not one the artifact holds, so a number past the newest never takes every version |
+| `artifacts:delete` | invoke | Delete the whole artifact, its Original included, under the task lock, and drop its server token |
+| `artifacts:send` | invoke | Send a message from the Artifacts view (Edit, or the notes on a version) to the task's agent, or to the Design agent's session when one is set |
+| `artifacts:warmAgent` | invoke | Start the task's Design agent ahead of its first message, as the view opens an artifact. Answers before it has started, and does nothing with none set, no agent slot free, low memory, or the task in To Do or Done or without the worktree it is to get |
+| `artifacts:publish` | invoke | Ask the Design agent to publish one version to the web with its adapter's publish tool (`artifactPublishTool`). A fixed English request, queued behind the task's earlier sends and never saved as a version's prompt. Resolves once the request is in the agent's terminal; the outcome is `artifacts:publishEnded`. Refused with a `RefusalError` when the Design agent cannot publish or none is set, when that artifact is already publishing, when the agent is publishing another, or when the version is gone. A republish passes the artifact's own published page to update, never the link its Original came from |
+| `artifacts:publishing` | invoke | The task's Publishes still running, `{ artifactId, version }[]`. Main holds them, so a window opened later or reloaded shows the spinner |
+| `artifacts:showPublishButtons` | invoke | A window reports the Publish buttons it shows, as `projectId:taskId:artifactId:version` keys (`publishButtonKey`), the whole set each time (`src/main/artifacts/local/publish-buttons-shown.ts`). Main reads it when a Publish ends. A reload, crash or close clears the window's set |
+| `artifacts:publishEnded` | on | Event: a Publish ended. `{ projectId, taskId, artifactId, version, artifactName, taskTitle, buttonShown, outcome, url?, failure? }`, with `taskTitle` null when the task is gone, `buttonShown` true when a visible, unminimized window shows that version's Publish button (a popped-out Artifacts window counts, so a page that lands there raises no toast), with `failure` one of `no-link` (the turn that read the request ended with no link), `agent-exited`, `timed-out` or `not-saved`. Sent to every window, and only the main window toasts it (`publish-toasts.ts`). On `published` the link is already in `artifact.json` as `published` and `artifacts:changed` follows |
+| `artifacts:newCanvas` | invoke | Make an artifact with one blank board as its v1, for the overview's New canvas card, and return it |
+| `artifacts:still` | invoke | The picture an artifact's card shows, or one version's for the Timeline, as a JPEG data URL, or null for one with nothing to draw (a PDF, a sound, a plain file). Drawn once per save in a page nobody sees and kept in memory, never on disk |
+| `artifacts:importFile` | invoke | Make a new artifact whose Original is a dropped file, copied into `original/`: `{ fileName, sourcePath, importId? }` for a file on disk, at any size, or `{ fileName, dataBase64 }` for one with no path, up to 25 MB. A Cancel that lands after the copy but before the artifact is made throws the copy away |
+| `artifacts:cancelImport` | invoke | Stop the copy of the dropped file `importId` names. A copy to a host stops at its next piece, its staging file is removed, and its `artifacts:importFile` rejects with a `RefusalError`. Ignored when no such copy runs in the project named |
+| `artifacts:importProgress` | on | Event: a dropped file's copy to a host moved on. Payload `{ importId, sentBytes, totalBytes }`, at most four a second plus the last. Sent only to the window that dropped the file. A copy on this computer sends none |
+| `artifacts:snapshotOriginal` | invoke | Make a new artifact whose Original is a link: the page loads in the task's browser jar and is saved into `original/` (a Figma link saves a picture). The load runs outside the task lock |
+| `artifacts:retakeOriginal` | invoke | Copy a link's Original again while the artifact has no version yet. The view asks on each overview open and each time a live link board is left; a frozen Original (v1 exists) or one that is not a link comes back unchanged. Announces `artifacts:changed` only when it wrote |
+| `artifacts:liveLinkGuest` | invoke | Tell main which webview guest shows a link's live board, so an Escape typed into that site can leave live. Refused unless the id names a webview guest of the calling window. The guest is never added to the Browser pane registry, so no `kangentic_browser_*` tool can find it |
+| `artifacts:pickElement` | invoke | Name the element under a click on a board: `{ selector, text, rect }` in the board's own pixels, or null on empty space. The board is a sandboxed frame the viewer cannot reach, so main finds it in the viewer guest by URL and runs `elementFromPoint` there. Refused unless the id names a webview guest of the calling window. Takes no project, since it reads a page and writes nothing |
+| `artifacts:holdTerminals` | invoke | A popped-out Artifacts window reports the sessions whose terminals its drawer shows, the whole set each time (`src/main/artifacts/terminal-holds.ts`). One PTY takes one xterm, so the other windows let go of them. A reload, crash or close gives them back |
+| `artifacts:getTerminalsElsewhere` | invoke | The sessions whose terminals the other windows hold, read once on mount |
+| `artifacts:terminalsElsewhere` | on | Event: that set changed. Each window gets what the others hold |
+| `artifacts:openSettings` | invoke | A popped-out view's Choose agent: bring the main window forward and open Settings > Artifacts there |
+| `artifacts:settingsRequested` | on | Event: the main window opens Settings > Artifacts |
+| `artifacts:liveLinkEscape` | on | Event: Escape was typed into a live link guest. Payload is the guest's webContents id. Main swallows the key at the guest's `before-input-event` and sends this to the guest's host window |
+| `artifacts:changed` | on | Event: an artifact was saved (by an agent's `kangentic_artifact_save`) or deleted, once the task's index is written. Payload `{ projectId, taskId, artifactId, version, opens? }` (`version` null for a delete; `opens` true when an agent made the task's first artifact, so its window opens the Artifacts view). Sent to the main window and the detached Agent Monitor, which can host a task window; each re-lists only a task it shows |
 
 ## Backlog (13 channels)
 | Channel | Pattern | Purpose |

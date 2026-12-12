@@ -1387,6 +1387,16 @@ const SETTINGS_TABS_SCENES: Record<string, { ready: string; alt: string; focus?:
       switchSetting('browserAutomation.restrictNavigationToLocalhost', false),
     ],
   },
+  // When moved to Done set to Delete, then the cut, and back to Keep behind it.
+  artifacts: {
+    ready: '[data-testid="setting-row-artifacts.onDone"]',
+    alt: 'Settings on the Artifacts tab: an Artifact versions card whose one row chooses whether a task\'s artifacts are kept or deleted when it is moved to Done.',
+    choreography: [
+      pickSetting(settingRadio('artifacts.onDone', 'Delete'), 2000),
+      { cut: true },
+      pickSetting(settingRadio('artifacts.onDone', 'Keep')),
+    ],
+  },
   // The pointer over the two guides, each showing its hover. The bridge switch stays off: turning it
   // on starts a pairing a visitor cannot finish, and a guide opens a browser.
   mobile: {
@@ -1902,22 +1912,22 @@ export const SCENES: Record<string, SceneDefinition> = {
   'browser-annotations': {
     name: 'browser-annotations',
     reach: 'state',
-    description: 'The Browser pane with a saved annotation draft open (DEMO_BROWSER_ANNOTATION_DRAFT, served by browser.loadAnnotations from __mockBrowserAnnotationDrafts): three numbered badges on the guest page, the Select element, Draw and Undo bar, and one composer row per annotation above Send. The badges are the renderer\'s own annotation layer, which the shim\'s executeJavaScript runs in the guest as Electron runs it. The session stays working: an idle one would load the browser scene\'s send frame. Send is never pressed, since the one recorded Send carries a note and no annotations.',
-    alt: 'A task window with the Browser pane beside the agent\'s terminal: numbered badges 1 to 3 on the page\'s Cancel button, renewal date and Due invoice, the Select element, Draw and Undo bar over the page, and a note row for each annotation above Send.',
+    description: 'The Browser pane with a saved annotation draft open (DEMO_BROWSER_ANNOTATION_DRAFT, served by browser.loadAnnotations from __mockBrowserAnnotationDrafts): three numbered badges on the guest page, the Mark and Undo bar, and one composer row per annotation above Send. The badges are the renderer\'s own annotation layer, which the shim\'s executeJavaScript runs in the guest as Electron runs it. The session stays working: an idle one would load the browser scene\'s send frame. Send is never pressed, since the one recorded Send carries a note and no annotations.',
+    alt: 'A task window with the Browser pane beside the agent\'s terminal: numbered badges 1 to 3 on the page\'s Cancel button, renewal date and Due invoice, the Mark and Undo bar over the page, and a note row for each annotation above Send.',
     config: { workspaceByProject: { [PROJECT_CONTOSO]: middlewareWindowWorkspace('maximized') } },
     tasks: MIDDLEWARE_BROWSER_OPEN_TASKS,
     seeds: { __mockBrowserAnnotationDrafts: { [TASK_MIDDLEWARE]: DEMO_BROWSER_ANNOTATION_DRAFT } },
     ready: 'body:has([data-testid="browser-webview"] iframe[data-demo-guest-loaded]) [data-testid="annotation-row-3"]',
     // Looking around the draft: two rows hovered (the page shows that annotation's badge alone),
-    // the first made active, Draw switched on and off, and the third active again, as it opened. A
+    // the first made active, Mark switched on and off, and the third active again, as it opened. A
     // row's number focuses its note, so the last click is on the page, which leaves no field
     // focused, as the frame opened.
     choreography: [
       { hover: '[data-testid="annotation-row-1"]', ms: 1400 },
       { hover: '[data-testid="annotation-row-2"]', ms: 1400 },
       { click: '[data-testid="annotation-number-1"]', waitFor: '[data-testid="annotation-row-1"][data-active="true"]', ms: 1600 },
-      { click: '[data-testid="browser-draw-toggle"]', waitFor: '[data-testid="browser-draw-toggle"][aria-pressed="true"]', ms: 1400 },
-      { click: '[data-testid="browser-draw-toggle"]', waitFor: '[data-testid="browser-draw-toggle"][aria-pressed="false"]', ms: 900 },
+      { click: '[data-testid="browser-inspect-toggle"]', waitFor: '[data-testid="browser-inspect-toggle"][aria-pressed="true"]', ms: 1400 },
+      { click: '[data-testid="browser-inspect-toggle"]', waitFor: '[data-testid="browser-inspect-toggle"][aria-pressed="false"]', ms: 900 },
       { click: '[data-testid="annotation-number-3"]', waitFor: '[data-testid="annotation-row-3"][data-active="true"]', ms: 1200 },
       { click: '[data-testid="browser-webview"] iframe', ms: 1200 },
     ],

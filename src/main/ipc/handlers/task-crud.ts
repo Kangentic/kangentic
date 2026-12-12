@@ -23,6 +23,7 @@ import { resolveProjectContext } from '../helpers/project-repos';
 import { announceTaskWrite } from '../helpers/task-write-announce';
 import { handlerStepReporter } from '../helpers/handler-step-report';
 import { deleteTaskWithCleanup, drainAutoNameAskedIds } from '../helpers/task-delete';
+import { removeTaskArtifacts } from '../../artifacts/local/local-artifact-service';
 import { trackEvent } from '../../analytics/analytics';
 import { reportPreflightFailure } from '../../pty/agent-launch-report';
 import { trackMilestone } from '../../analytics/usage';
@@ -463,6 +464,8 @@ export function registerTaskCrudHandlers(context: IpcContext): void {
             attachments.deleteByTaskId(id);
             tasks.delete(id);
           });
+          // Its local artifacts go with it, as in `deleteTaskWithCleanup`. Never rejects.
+          if (deletedTask) void removeTaskArtifacts(resolvedProjectPath, id);
           wakeWorkflowEngine();
           notifyWorkflowOfTask(deletedTask, resolvedProjectId);
 

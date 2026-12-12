@@ -1,11 +1,11 @@
 /**
- * Only the five paths that carry a PERSON's own words pass `origin: 'person'` (#1078).
+ * Only the six paths that carry a PERSON's own words pass `origin: 'person'` (#1078).
  *
  * `TerminalSubmit` records every text it types so a Text match on the user's message can leave out
  * Kangentic's own words. The default origin is Kangentic's. What a user loses if this goes:
  *
  * - a person's dictated or phone "signed off" (or a Browser pane Send of their notes, or a saved
- *   prompt they picked) loses its `origin: 'person'`, is recorded as Kangentic's own text, and is
+ *   prompt they picked, or their notes on an artifact) loses its `origin: 'person'`, is recorded as Kangentic's own text, and is
  *   dropped from their messages, so the row waiting for the sign-off never runs;
  * - a Kangentic caller (a column message, a nudge, a forwarded agent reply) that claims
  *   `origin: 'person'` is left out of the record, so its text reads as the user's and a card moves
@@ -26,6 +26,7 @@ const PERSON_CALLERS = [
   'ipc/handlers/browser.ts',
   'changes-comments/send-comment.ts',
   'board-prompts/send-board-prompt.ts',
+  'artifacts/local/artifact-delivery.ts',
 ];
 
 function listSourceFiles(directory: string): string[] {

@@ -44,7 +44,8 @@ Start a Kangentic dev server for previewing live code changes in the current wor
 - **A preview forces the cheap Claude tier.** Every preview project is seeded with
   `default_agent: claude`, `default_model: haiku`, and `default_effort: low`
   (`src/devtools/main/ephemeral-projects.ts`), so agent-driven preview testing does not bill the
-  developer's subscription at the committed board's Opus tier.
+  developer's subscription at the committed board's Opus tier. The Artifacts view's Design agent
+  starts on the same tier (`scripts/dev.js`), except under `--fresh`, which seeds no settings.
 
   Those are Claude family names, and a model id is adapter-specific, so the project default does
   NOT follow a column or task that overrides the agent: `projectModelDefaultsApply`

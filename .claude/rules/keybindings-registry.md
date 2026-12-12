@@ -40,7 +40,7 @@ the same array.
     pop-out window's own dismissal (`PopOutWindowFrame`'s bubble-phase Escape closes the OS
     window, guarded so open overlays, DOM windows, and focused text fields keep their Escape),
     and a TRANSIENT IN-GESTURE cancel that must beat the dialog dismissal to the event: BrowserPane's
-    Esc-cancels-Inspect, `useWindowDrag`'s Esc-cancels-drag, the Command Terminal panel's move and
+    Esc-ends-Mark, `useWindowDrag`'s Esc-cancels-drag, the Command Terminal panel's move and
     resize (`CommandTerminalPanel.tsx`), its rail's edge drag (`useCommandTerminalRail.ts`) and its
     header swap drag (`swap-drag.ts`), and
     `IntentKeyboardSensor`'s document tracker (`src/renderer/utils/intent-keyboard-sensor.ts`),
@@ -79,6 +79,18 @@ the same array.
     because a focused text field and a terminal are the two places it acts. It acts on a key from
     its own `data-terminal-host` pane, and yields to IME composition and an open
     `[data-dismissable-layer]`. `tests/ui/terminal-find-bar.spec.ts` pins it.
+    A LIVE LINK PAGE in the Artifacts view is the same shape: `LiveLinkPage` adds a capture-phase
+    `document` listener only while the live page shows, leaves live and calls
+    `stopImmediatePropagation`, so the press does not also close the task window. It yields
+    through `escapeOwnedElsewhere`. A key typed into the page itself never reaches the document,
+    so main matches Escape at that guest in `before-input-event` and sends
+    `ARTIFACTS_LIVE_LINK_ESCAPE`. `tests/ui/artifacts-view.spec.ts` pins both.
+    The Artifacts view's TIMELINE is the same shape while it is open: `ArtifactTimeline` takes
+    Escape, Enter and the Left and Right arrows on a capture-phase `document` listener and calls
+    `stopImmediatePropagation`, so Escape does not close the task window and Enter does not send.
+    It yields through `escapeOwnedElsewhere`, and Enter yields to a focused button. A key typed
+    into the canvas reaches it as the viewer's `viewKey` event. `tests/ui/artifacts-view.spec.ts`
+    pins it.
     Escape is registered display-only as
     `dialog.dismiss` and is not rebindable; none of the three shapes adds an entry, since a
     second entry for the same physical key would only invent a phantom conflict.
@@ -118,7 +130,7 @@ Renderer keyboard shortcuts under `src/renderer/`. The xterm clipboard handler a
 dialog Escape handling are the documented exceptions above. Main-process accelerators (the
 global-shortcut availability probe in `handlers/system.ts`) consume the registry's
 `comboToAccelerator` but are not themselves `useKeybinding` consumers. A key typed into a Browser
-pane's page never reaches the app's document, so main matches Select element and Draw at the
+pane's page never reaches the app's document, so main matches Mark at the
 guest (`guestShortcutFor`, `src/shared/browser/browser-pane-guest-shortcuts.ts`) through the renderer's
 own matcher (`src/shared/keybindings/keyboard-combo-match.ts`). It reads no user overrides, so only a
 `rebindable: false` entry may join that list, which `browser-pane-guest-shortcuts.test.ts` pins.

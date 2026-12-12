@@ -65,6 +65,10 @@ msgctxt "Action"
 msgid "Clear"
 msgstr "清除"
 
+#: src/renderer/components/browser/annotations/AnnotationBar.tsx
+msgid "Click an element or drag to draw"
+msgstr ""
+
 #: src/renderer/components/browser/BrowserPane.tsx
 msgid "Close browser"
 msgstr "关闭浏览器"
@@ -84,14 +88,6 @@ msgstr "无法发送给智能体"
 #: src/renderer/components/browser/BrowserPane.tsx
 msgid "Default URL saved"
 msgstr "已保存默认 URL"
-
-#: src/renderer/components/browser/annotations/AnnotationBar.tsx
-msgid "Draw"
-msgstr "绘制"
-
-#: src/renderer/components/browser/annotations/AnnotationBar.tsx
-msgid "Draw on the page"
-msgstr "在页面上绘制"
 
 #: src/renderer/components/browser/BrowserEmptyState.tsx
 msgid "Enter a valid http:// or https:// URL."
@@ -142,6 +138,11 @@ msgstr "本地开发服务器、预发布、生产环境或任意 http(s) 页面
 #: src/renderer/components/browser/annotations/AnnotationComposer.tsx
 msgid "Made on {madeOn}. Still sent, with the capture taken there."
 msgstr "标注于 {madeOn}。仍会发送，并附上当时的截图。"
+
+#: src/renderer/components/browser/annotations/AnnotationBar.tsx
+msgctxt "Browser pane tool that picks elements and draws on the page"
+msgid "Mark"
+msgstr ""
 
 #: src/renderer/components/browser/annotations/AnnotationBar.tsx
 msgid "Move the annotation bar"
@@ -246,10 +247,6 @@ msgstr "保存为项目默认值"
 #: src/renderer/components/browser/BrowserPane.tsx
 msgid "Save as project default for all tasks"
 msgstr "保存为所有任务的项目默认值"
-
-#: src/renderer/components/browser/annotations/AnnotationBar.tsx
-msgid "Select element"
-msgstr "选择元素"
 
 #: src/renderer/components/browser/annotations/AnnotationComposer.tsx
 #: src/renderer/components/browser/BrowserPane.tsx

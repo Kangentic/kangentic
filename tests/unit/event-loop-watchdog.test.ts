@@ -401,11 +401,17 @@ describe('event-loop watchdog', () => {
     // database work off the terminal thread (Sentry DESKTOP-43). Those two load a
     // native module, better-sqlite3, held to that alone by
     // retrieval-out-of-process-boundary.test.ts and pty-host-boundary.test.ts, and
-    // proven under the packaged Electron by the afterPack probes.
+    // proven under the packaged Electron by the afterPack probes. The artifact picture
+    // thread is the one that runs in main's own process: an HEIC decode off main's event
+    // loop, ended after each picture. It loads no native module (libheif's WebAssembly
+    // build), so it can throw but cannot take main down; its imports are pinned by
+    // the picture thread gate in verify-unpacked-worker.test.ts.
     expect(
       sourceFilesContaining(/['"](node:)?worker_threads['"]/),
       'A new worker thread in src/main: see .claude/rules/retrieval-out-of-process.md and pty-host-out-of-process.md before adding one, and update this list if it is deliberate.',
     ).toEqual([
+      'artifacts/local/picture/picture-thread-client.ts',
+      'artifacts/local/picture/picture-thread-entry.ts',
       'pty/host/pty-host-entry.ts',
       'pty/host/spawn-worker/spawn-worker-entry.ts',
       'pty/host/transcript-worker/transcript-worker-entry.ts',

@@ -158,6 +158,11 @@ msgctxt "spoken language"
 msgid "Arabic"
 msgstr "阿拉伯文"
 
+#: src/shared/pop-out/pop-out.ts
+#, fuzzy
+msgid "Artifacts"
+msgstr "產物"
+
 #: src/shared/automations/automation-manifest.ts
 msgid "At a turn end the turn is over, so it sends at once."
 msgstr "輪次結束時，該輪次已結束，因此會立即傳送。"
@@ -320,10 +325,6 @@ msgstr "未讀到 {pattern}"
 msgctxt "task status"
 msgid "Done"
 msgstr "已完成"
-
-#: src/shared/keybindings/keybindings.ts
-msgid "Draw on the page"
-msgstr "在頁面上繪製"
 
 #: src/shared/dictation/dictation-languages.ts
 msgctxt "spoken language"
@@ -559,6 +560,10 @@ msgstr "查看我過去在此專案中的對話，找出我一再傳送、用字
 #: src/shared/templates/task-template-vars.ts
 msgid "Main project checkout path. Always the base repo, even when the task has a worktree."
 msgstr "主要專案簽出路徑。一律為基礎存放庫，即使任務有工作樹也一樣。"
+
+#: src/shared/keybindings/keybindings.ts
+msgid "Mark the page"
+msgstr ""
 
 #: src/shared/automations/final-line-match.ts
 msgid "Matching a message runs on agent turn end only."
@@ -1071,10 +1076,6 @@ msgid "Search the focused terminal's output, taking this key from any program th
 msgstr "搜尋目前焦點終端機的輸出；該快捷鍵會從其中正在讀取它的程式處搶走。"
 
 #: src/shared/keybindings/keybindings.ts
-msgid "Select element"
-msgstr "選取元素"
-
-#: src/shared/keybindings/keybindings.ts
 msgid "Select the next file in the Changes panel."
 msgstr "選取變更面板中的下一個檔案。"
 
@@ -1085,6 +1086,10 @@ msgstr "選取變更面板中的上一個檔案。"
 #: src/shared/keybindings/keybindings.ts
 msgid "Send every annotation"
 msgstr "傳送全部標註"
+
+#: src/shared/keybindings/keybindings.ts
+msgid "Send every note"
+msgstr ""
 
 #: src/shared/automations/automation-manifest.ts
 msgid "Send message to agent"
@@ -1147,6 +1152,10 @@ msgstr "顯示或隱藏任務視窗中的 Kangentic 瀏覽器。"
 #: src/shared/keybindings/keybindings.ts
 msgid "Show or hide the project sidebar."
 msgstr "顯示或隱藏專案側邊欄。"
+
+#: src/shared/keybindings/keybindings.ts
+msgid "Show or hide the task's artifacts over the task window body."
+msgstr ""
 
 #: src/shared/keybindings/keybindings.ts
 msgid "Snap down: restore when maximized, or move a half-snapped window to its bottom corner (Win11 stateful snap)."
@@ -1358,6 +1367,10 @@ msgstr "標題"
 #: src/shared/keybindings/keybindings.ts
 msgid "Toggle Agent Monitor"
 msgstr "切換代理監控"
+
+#: src/shared/keybindings/keybindings.ts
+msgid "Toggle Artifacts view"
+msgstr ""
 
 #: src/shared/keybindings/keybindings.ts
 msgid "Toggle between the board and the backlog view."

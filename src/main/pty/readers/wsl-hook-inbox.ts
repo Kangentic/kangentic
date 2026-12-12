@@ -6,6 +6,7 @@ import { transformHookEvent } from '../../agent/event-bridge';
 import { planApprovalAnswer } from '../../agent/plan-approval-bridge';
 import { backgroundShellHintReply } from '../../agent/background-shell-hint-bridge';
 import { browserPolicyReply } from '../../agent/browser-policy-bridge';
+import { designEditReply } from '../../agent/design-edit-bridge';
 import { planApprovalDecisionPath } from '../../agent/shared/plan-approval-hook';
 import {
   WSL_MCP_REQUEST_HEAD,
@@ -368,6 +369,9 @@ export class WslHookInbox {
       // The spec names Kangentic's config file by this machine's path, which
       // main reads as the node bridge would.
       return browserPolicyReply(record.argument, record.stdin) ?? '';
+    }
+    if (kind === 'design-edit') {
+      return designEditReply(record.argument, record.stdin) ?? '';
     }
     if (kind === 'plan-approval') {
       const decisionPath = planApprovalDecisionPath(this.options.sessionDirectory);

@@ -97,11 +97,11 @@ describe('registerArtifactDetection', () => {
 
   describe('the message trail', () => {
     it('writes the links of an agent\'s messages as detected, with the project they were read in', () => {
-      tracker.emit('artifact-links', 'session-1', [FIGMA, MIRO], 'project-7');
+      tracker.emit('artifact-links', 'session-1', [{ url: FIGMA, name: 'Checkout flow', nameFrom: 'link' }, { url: MIRO }], 'project-7');
       expect(mocks.linkArtifacts.mock.calls[0][1]).toEqual({
         sessionId: 'session-1',
         projectId: 'project-7',
-        artifacts: [{ url: FIGMA }, { url: MIRO }],
+        artifacts: [{ url: FIGMA, name: 'Checkout flow', nameFrom: 'link' }, { url: MIRO }],
         source: 'detected',
       });
     });

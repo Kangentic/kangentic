@@ -339,6 +339,17 @@ export interface SessionManagerOptions {
 }
 
 /**
+ * The `'transient-turn-ended'` event's payload: a transient session (a Command Terminal, a
+ * workflow's or a Design agent's) ended a turn. Kept off `'turn-ended'`, whose listeners act
+ * on a task's own agent.
+ */
+export interface TransientTurnEndedPayload {
+  sessionId: string;
+  /** When the turn began (epoch ms), or null when the engine never saw it begin. */
+  turnStartedAt: number | null;
+}
+
+/**
  * The `'turn-ended'` event's payload: a turn the agent itself ended has
  * settled (`ActivityEngineCallbacks.onTurnEnded`). Carries the session that
  * ended the turn, which for an isolated column (Code Review) is that column's
@@ -993,7 +1004,17 @@ export class SessionManager extends EventEmitter {
       // commit, so the emit is guarded.
       onTurnEnded: (sessionId, turnStartedAt, workSerial, heldReported) => {
         const session = this.registry.get(sessionId);
-        if (!session || session.transient) return;
+        if (!session) return;
+        if (session.transient) {
+          // Its own event: the board's turn-end listeners act on a task's agent, and a transient
+          // session is none. A Design agent's Publish waits on its turn end (#1370).
+          try {
+            this.emit('transient-turn-ended', { sessionId, turnStartedAt } satisfies TransientTurnEndedPayload);
+          } catch (error) {
+            sessionManagerReporter.report(error, { tags: { stage: 'transient_turn_ended_listener' } });
+          }
+          return;
+        }
         const payload: TurnEndedPayload = {
           sessionId,
           taskId: session.taskId,
@@ -1094,6 +1115,10 @@ export class SessionManager extends EventEmitter {
         // A publish tool answered with links. The IPC listener keeps the
         // recognised ones on the task as the agent's publish, named by its title.
         this.emit('artifact-links', sessionId, { urls, title, source: 'publish' });
+      },
+      onArtifactPublishedWithoutLink: (sessionId) => {
+        // A publish tool answered with no link; a Publish waiting on it says so if it fails.
+        this.emit('artifact-publish-no-link', sessionId);
       },
       agentSessionIdOf: (sessionId) => this.registry.get(sessionId)?.agentSessionId ?? null,
       onAgentSessionId: (sessionId, agentReportedId, options) => {
@@ -1219,9 +1244,10 @@ export class SessionManager extends EventEmitter {
       // A Command Terminal is never paused: it has no task record to resume
       // in place, so a suspend ends the terminal the user was looking at (its
       // conversation only survives as an Earlier row). The sweep
-      // skips it before it times anything out. A workflow's own agent is
-      // transient too but stays in the sweep. An agent that cannot resume is
-      // skipped for the same reason: a pause would end its conversation.
+      // skips it before it times anything out. A workflow's own agent and a
+      // Design agent are transient too but stay in the sweep: each resumes.
+      // An agent that cannot resume is skipped for the same reason: a pause
+      // would end its conversation.
       isIdleTimeoutExempt: (sessionId) => {
         // A session launched hidden sits idle at its input box until its
         // task's setup script ends, and has no task record to pause.
@@ -2468,9 +2494,12 @@ export class SessionManager extends EventEmitter {
    */
   isTaskOpen(sessionId: string): boolean {
     const session = this.registry.get(sessionId);
-    // A Command Terminal and a workflow's own agent have no task.
-    if (!session || session.transient) return false;
-    if (this.taskWindowLookup?.(session.projectId, session.taskId)) return true;
+    if (!session) return false;
+    // A Design agent is open while the task it draws for is. A Command Terminal
+    // and a workflow's own agent have no task.
+    const taskId = session.designAgentFor ?? (session.transient ? null : session.taskId);
+    if (taskId === null) return false;
+    if (this.taskWindowLookup?.(session.projectId, taskId)) return true;
     return this.mobileTerminalProbe?.hasStreamSubscriber(sessionId) === true;
   }
 
@@ -3156,17 +3185,23 @@ export class SessionManager extends EventEmitter {
   }
 
   /**
+   * Queued sessions waiting for an agent slot. One waiting on its column claims
+   * none: it could not take a slot if it were free, and counting it would read
+   * the whole app as full.
+   */
+  get waitingForSlotCount(): number {
+    return this.sessionQueue.length - this.sessionQueue.blockedCount;
+  }
+
+  /**
    * Agent slots free right now: the app-wide cap less every running, starting
    * and queued session. The workflow engine starts no more tasks than this, so
-   * To Do stays its durable queue and nothing piles into the in-memory one. An
-   * entry waiting on its column claims no slot: it could not take one if it
-   * were free, and counting it would read the whole app as full. Infinity while
-   * the Agent queue is off (`setMaxConcurrent(null)`): callers only compare and
-   * count down, and it never goes on a wire.
+   * To Do stays its durable queue and nothing piles into the in-memory one.
+   * Infinity while the Agent queue is off (`setMaxConcurrent(null)`): callers
+   * only compare and count down, and it never goes on a wire.
    */
   getFreeAgentSlots(): number {
-    const claimedByQueue = this.sessionQueue.length - this.sessionQueue.blockedCount;
-    return Math.max(0, this.sessionQueue.maxConcurrentSessions - this.activeCount - claimedByQueue);
+    return Math.max(0, this.sessionQueue.maxConcurrentSessions - this.activeCount - this.waitingForSlotCount);
   }
 
   /** Install what the queue asks about a column's agent limit. */
@@ -3317,6 +3352,7 @@ export class SessionManager extends EventEmitter {
         transient: input.transient ?? false,
         workflowId: input.workflowId ?? null,
         shellFor: input.shellFor ?? null,
+        designAgentFor: input.designAgentFor ?? null,
         commandTerminalSlot: input.commandTerminalSlot ?? null,
         commandTerminalBranch: input.commandTerminalBranch ?? null,
         isolatedSwimlaneId: input.isolatedSwimlaneId,
@@ -3757,6 +3793,14 @@ export class SessionManager extends EventEmitter {
     const session = this.registry.get(sessionId);
     if (!session || session.hasUserInput) return;
     session.hasUserInput = true;
+    this.emit('session-changed', sessionId, toSession(session));
+  }
+
+  /** Record whether a Design agent's start waits on a person (`Session.startStalled`), and announce a change. */
+  setStartStalled(sessionId: string, stalled: boolean): void {
+    const session = this.registry.get(sessionId);
+    if (!session || Boolean(session.startStalled) === stalled) return;
+    session.startStalled = stalled;
     this.emit('session-changed', sessionId, toSession(session));
   }
 
@@ -5163,6 +5207,22 @@ export class SessionManager extends EventEmitter {
   }
 
   /**
+   * Whether this session's agent has exited and only its shell is left, read
+   * from the process table now. The agent-absence sweep notices the same, up
+   * to two minutes later. This is for a caller about to paste, whose text that
+   * shell would run as commands. False where the tree cannot say: under WSL, on
+   * an SSH host, and for a launch that has not shown its agent yet.
+   */
+  async hasAgentLeft(sessionId: string): Promise<boolean> {
+    const session = this.registry.get(sessionId);
+    const shellPid = session?.pty?.pid;
+    if (!session?.agentParser || session.status !== 'running' || !shellPid) return false;
+    if (!this.canTreeJudgeAgent(session)) return false;
+    if (!hasAgentRunEvidence(session) && !this.isAgentAbsenceCandidate(sessionId)) return false;
+    return agentProcessPresenceOf(await this.listProcesses(), shellPid) === 'absent';
+  }
+
+  /**
    * Is this session judged on its launch output alone, where the tree cannot
    * judge it? Only a session on an SSH host whose adapter reports its start
    * (`reportsAgentStart`). For any other adapter a classified line can be the
@@ -6545,6 +6605,11 @@ export class SessionManager extends EventEmitter {
    *  `getCommandTerminalSlot` first wherever that matters. */
   getSessionTaskId(sessionId: string): string | undefined {
     return this.registry.getSessionTaskId(sessionId);
+  }
+
+  /** The task a Design agent session designs for (#1370); undefined for any other session. */
+  getDesignAgentFor(sessionId: string): string | undefined {
+    return this.registry.getSession(sessionId)?.designAgentFor ?? undefined;
   }
 
   /** The session's Command Terminal slot, or undefined when the session is

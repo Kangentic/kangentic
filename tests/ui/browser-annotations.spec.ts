@@ -1,9 +1,10 @@
 /**
- * The Browser pane's annotations composer (task #1042): select elements and
- * draw on the page, write a note for each annotation, send them together.
+ * The Browser pane's annotations composer (task #1042): in Mark mode a click
+ * picks an element and a drag draws, a note goes with each annotation, and
+ * Send takes them together.
  *
  * The UI tier has no real guest, so the `<webview>` stand-in gets a scripted
- * `executeJavaScript`: the Select element script answers from a queue of picks,
+ * `executeJavaScript`: the click-to-pick script answers from a queue of picks,
  * the page layer's render answers with an empty status, and everything else
  * resolves. That is enough to drive the composer, the floating bar, the keys,
  * the draft and Send through the real pane.
@@ -20,7 +21,14 @@ import {
   type AnnotationLayerState,
   type AnnotationLayerStatus,
 } from '../../src/renderer/components/browser/annotations/annotationLayerScript';
-import { INSPECT_CANCEL_SCRIPT, INSPECT_SCRIPT } from '../../src/renderer/components/browser/inspectScript';
+import {
+  MARK_CAPTURE_HOLD_SCRIPT,
+  MARK_CAPTURE_RELEASE_SCRIPT,
+  MARK_HOVER_CLEAR_SCRIPT,
+  MARK_OUTLINE_ATTRIBUTE,
+  hoverAtPointScript,
+  pickAtPointScript,
+} from '../../src/renderer/components/browser/inspectScript';
 
 test.describe.configure({ mode: 'parallel' });
 
@@ -100,34 +108,24 @@ async function openPane(): Promise<void> {
     const webview = document.querySelector('[data-testid="browser-webview"]');
     if (!webview) throw new Error('no webview stub');
     const queue: Array<{ selector: string; name: string }> = [];
-    let waiting: ((value: unknown) => void) | null = null;
     const pick = (selector: string, name: string) => ({
       selector, tagName: 'BUTTON', classes: [], role: 'button', accessibleName: name,
       rect: { x: 10, y: 10, width: 80, height: 30 }, computedStyles: {}, outerHTML: '', ancestors: [],
     });
     (window as unknown as { __queuePick: (next: { selector: string; name: string }) => void }).__queuePick = (next) => {
-      if (waiting) {
-        const resolve = waiting;
-        waiting = null;
-        resolve(pick(next.selector, next.name));
-      } else {
-        queue.push(next);
-      }
+      queue.push(next);
     };
+    (window as unknown as { __pendingPicks: () => number }).__pendingPicks = () => queue.length;
     Object.assign(webview, {
       getURL: () => url,
       canGoBack: () => false,
       canGoForward: () => false,
       capturePage: () => Promise.resolve({ toDataURL: () => 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', getSize: () => ({ width: 1, height: 1 }) }),
       executeJavaScript: (code: string) => {
-        if (code.includes('__kangenticInspectActive = true')) {
+        // A Mark click: the element under the point, or nothing there.
+        if (code.includes('captureFingerprint(el) : null')) {
           const next = queue.shift();
-          if (next) return Promise.resolve(pick(next.selector, next.name));
-          return new Promise((resolve) => { waiting = resolve; });
-        }
-        if (code.includes('__kangenticInspectActive = false')) {
-          if (waiting) { const resolve = waiting; waiting = null; resolve(null); }
-          return Promise.resolve();
+          return Promise.resolve(next ? pick(next.selector, next.name) : null);
         }
         if (code.includes('.nextBadgeClick()')) return new Promise(() => undefined);
         if (code.includes('.render(')) {
@@ -140,20 +138,29 @@ async function openPane(): Promise<void> {
   }, PAGE_URL);
 }
 
-async function selectElements(picks: Pick[]): Promise<void> {
+async function markMode(): Promise<void> {
   const toggle = page.locator('[data-testid="browser-inspect-toggle"]');
   if ((await toggle.getAttribute('aria-pressed')) !== 'true') await toggle.click();
   await expect(toggle).toHaveAttribute('aria-pressed', 'true');
-  for (const next of picks) {
+}
+
+/** Clicks the page once per pick, each a press with no movement, which Mark reads as a pick. */
+async function selectElements(picks: Pick[]): Promise<void> {
+  await markMode();
+  const box = await page.locator('[data-testid="browser-overlay"]').boundingBox();
+  if (!box) throw new Error('no mark canvas');
+  for (const [index, next] of picks.entries()) {
     await page.evaluate((value) => (window as unknown as { __queuePick: (next: Pick) => void }).__queuePick(value), next);
+    await page.mouse.click(box.x + 120 + index * 30, box.y + 80);
+    // The click asked the page what is under it, which took this pick.
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __pendingPicks: () => number }).__pendingPicks())).toBe(0);
   }
 }
 
 async function drawStroke(fromX: number, fromY: number): Promise<void> {
-  const draw = page.locator('[data-testid="browser-draw-toggle"]');
-  if ((await draw.getAttribute('aria-pressed')) !== 'true') await draw.click();
+  await markMode();
   const box = await page.locator('[data-testid="browser-overlay"]').boundingBox();
-  if (!box) throw new Error('no draw canvas');
+  if (!box) throw new Error('no mark canvas');
   await page.mouse.move(box.x + fromX, box.y + fromY);
   await page.mouse.down();
   await page.mouse.move(box.x + fromX + 90, box.y + fromY + 40, { steps: 4 });
@@ -513,115 +520,61 @@ test.describe('the page layer, run in a real page', () => {
     }
   });
 
-  test('Select element keeps every press and key from the page, and the pane ends it without a trace', async () => {
+  /** Hit-tests the way the pane does: an `executeJavaScript` that answers at once, nothing dispatched. */
+  const pickAt = (guest: Page, x: number, y: number): Promise<{ testId?: string } | null> =>
+    run<{ testId?: string } | null>(guest, pickAtPointScript(x, y));
+
+  test('a Mark click picks the page element at the point, and the page sees no event', async () => {
     const guest = await page.context().newPage();
     try {
       await guest.setViewportSize({ width: 1000, height: 700 });
       await guest.setContent(GUEST_HTML);
       await countPageEvents(guest);
-      // A page listener on document capture, added before the picker, as a
-      // menu library's outside-press listener is.
-      await guest.evaluate(() => {
-        const holder = window as unknown as { __pageCaptureClicks: number };
-        holder.__pageCaptureClicks = 0;
-        document.addEventListener('click', () => { holder.__pageCaptureClicks += 1; }, true);
-      });
-      const armPicker = () => guest.evaluate((source) => {
-        const holder = window as unknown as { __pick?: unknown };
-        holder.__pick = 'pending';
-        void ((0, eval)(source) as Promise<unknown>).then((value) => { holder.__pick = value; });
-      }, INSPECT_SCRIPT);
-      const pick = () => guest.evaluate(() => (window as unknown as { __pick?: unknown }).__pick);
 
-      // A pick: the element is answered, and no page listener saw the press.
-      await armPicker();
-      await guest.mouse.click(260, 316);
-      await expect.poll(async () => ((await pick()) as { testId?: string } | null)?.testId).toBe('save');
-      expect(await guest.evaluate(() => (window as unknown as { __pageCaptureClicks: number }).__pageCaptureClicks)).toBe(0);
-
-      // The user's Escape ends the mode and goes no further.
-      await armPicker();
-      await guest.keyboard.press('Escape');
-      await expect.poll(pick).toBeNull();
-
-      // The pane ends the next one, as turning Select off or Draw on does.
-      await armPicker();
-      await run(guest, INSPECT_CANCEL_SCRIPT);
-      await expect.poll(pick).toBeNull();
+      expect((await pickAt(guest, 260, 316))?.testId).toBe('save');
+      // The pane's canvas took the press, so the script only reads the page.
       expect(await pageEvents(guest)).toEqual(NOTHING_REACHED_THE_PAGE);
-
-      // Nothing is left behind: the page's next click is its own again.
-      await guest.mouse.click(260, 316);
-      await expect.poll(async () => (await pageEvents(guest)).click).toBe(1);
-      expect(await guest.evaluate(() => (window as unknown as { __pageCaptureClicks: number }).__pageCaptureClicks)).toBe(1);
     } finally {
       await guest.close();
     }
   });
 
-  /** Arms the picker and keeps its answer in the page ('pending' until it resolves). */
-  const armInspectPicker = (guest: Page): Promise<void> => guest.evaluate((source) => {
-    const holder = window as unknown as { __pick?: unknown };
-    holder.__pick = 'pending';
-    void ((0, eval)(source) as Promise<unknown>).then((value) => { holder.__pick = value; });
-  }, INSPECT_SCRIPT);
-  const readInspectPick = (guest: Page): Promise<unknown> =>
-    guest.evaluate(() => (window as unknown as { __pick?: unknown }).__pick);
-
-  test('with a picker armed, a click on a badge picks the page element beneath it, never the layer', async () => {
+  test('a pick on a badge or under the hover outline finds the page element beneath, never Kangentic\'s own', async () => {
     const guest = await page.context().newPage();
     try {
       await guest.setViewportSize({ width: 1000, height: 700 });
       await guest.setContent(GUEST_HTML);
-      await countPageEvents(guest);
       await run(guest, renderAnnotationLayerScript(state));
 
-      await armInspectPicker(guest);
-      // Annotation 1's badge is centred on the button's top-left corner, so the
-      // press lands on the layer's host with the button beneath it.
-      await guest.mouse.click(202, 302);
-      await expect.poll(async () => ((await readInspectPick(guest)) as { testId?: string } | null)?.testId).toBe('save');
-      // The layer took no part in it and the page saw nothing.
-      expect(await pageEvents(guest)).toEqual(NOTHING_REACHED_THE_PAGE);
-    } finally {
-      await guest.close();
-    }
-  });
+      // Annotation 1's badge is centred on the button's top-left corner.
+      expect((await pickAt(guest, 202, 302))?.testId).toBe('save');
 
-  test('between two picks the page still gets no press, and an Escape there ends the mode without reaching the page', async () => {
-    const guest = await page.context().newPage();
-    try {
-      await guest.setViewportSize({ width: 1000, height: 700 });
-      await guest.setContent(GUEST_HTML);
-      await countPageEvents(guest);
+      // The hover outline sits over the button it names and is skipped too.
+      await run(guest, hoverAtPointScript(260, 316));
+      const outline = await guest.evaluate((attribute) => {
+        const element = document.querySelector(`[${attribute}]`) as HTMLElement | null;
+        return element ? { left: element.style.left, top: element.style.top, width: element.style.width } : null;
+      }, MARK_OUTLINE_ATTRIBUTE);
+      expect(outline).toEqual({ left: '200px', top: '300px', width: '120px' });
+      expect((await pickAt(guest, 260, 316))?.testId).toBe('save');
 
-      // One pick resolves. The pane re-injects the script after each answer, and
-      // this test holds that moment open: the mode is on, no picker is armed.
-      await armInspectPicker(guest);
-      await guest.mouse.click(260, 316);
-      await expect.poll(async () => ((await readInspectPick(guest)) as { testId?: string } | null)?.testId).toBe('save');
-      expect(await pageEvents(guest)).toEqual(NOTHING_REACHED_THE_PAGE);
+      const outlineCount = () => guest.evaluate((attribute) => document.querySelectorAll(`[${attribute}]`).length, MARK_OUTLINE_ATTRIBUTE);
 
-      // A click in the gap is still kept from the page, though it picks nothing.
-      await guest.mouse.click(260, 316);
-      // A round trip through the page orders the assertion after the click's events.
-      await guest.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve(null))));
-      expect(await pageEvents(guest)).toEqual(NOTHING_REACHED_THE_PAGE);
+      // A capture holds the outline off, so a pick's capture never shows it,
+      // and a hover while two captures overlap draws nothing until both end.
+      await run(guest, MARK_CAPTURE_HOLD_SCRIPT);
+      await run(guest, MARK_CAPTURE_HOLD_SCRIPT);
+      expect(await outlineCount()).toBe(0);
+      await run(guest, MARK_CAPTURE_RELEASE_SCRIPT);
+      await run(guest, hoverAtPointScript(260, 316));
+      expect(await outlineCount()).toBe(0);
+      await run(guest, MARK_CAPTURE_RELEASE_SCRIPT);
+      await run(guest, hoverAtPointScript(260, 316));
+      expect(await outlineCount()).toBe(1);
 
-      // The user's Escape in the gap goes no further than the guard.
-      await guest.keyboard.press('Escape');
-      await guest.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve(null))));
-      expect(await pageEvents(guest)).toEqual(NOTHING_REACHED_THE_PAGE);
-
-      // The next picker finds the mode ended: it answers null at once and arms nothing.
-      await armInspectPicker(guest);
-      await expect.poll(() => readInspectPick(guest)).toBeNull();
-      expect(await guest.evaluate(() => (window as unknown as { __kangenticInspectActive?: boolean }).__kangenticInspectActive))
-        .toBe(false);
-
-      // The mode is off: the page's next click is its own again.
-      await guest.mouse.click(260, 316);
-      await expect.poll(async () => (await pageEvents(guest)).click).toBe(1);
+      // Clearing leaves nothing behind.
+      await run(guest, MARK_HOVER_CLEAR_SCRIPT);
+      expect(await outlineCount()).toBe(0);
     } finally {
       await guest.close();
     }

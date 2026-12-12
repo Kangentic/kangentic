@@ -180,6 +180,14 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
   { id: 'browserAutomation.restrictNavigationToLocalhost', tabId: 'browserAutomation', label: msg`Only localhost`, description: msg`Only localhost and private hosts, never public sites.`, scope: 'global', keywords: ['localhost', 'private', 'restrict', 'security', 'navigate', 'lan'] },
   { id: 'browserAutomation.allowEval', tabId: 'browserAutomation', label: msg`Allow eval`, description: msg`Run any JavaScript in the page, with its cookies.`, scope: 'global', keywords: ['eval', 'javascript', 'execute', 'runtime', 'arbitrary', 'security', 'kangentic_browser_eval'] },
 
+  // ── Artifacts (local artifacts, #1370) ──
+  { id: 'artifacts.designAgentCard', tabId: 'artifacts', label: msg`Design agent`, description: msg`Takes the Artifacts view's notes instead of the task's agent.`, scope: 'global', keywords: ['artifact', 'artifacts', 'design', 'designer', 'canvas', 'agent', 'notes', 'model', 'effort', 'permission'] },
+  { id: 'artifacts.designAgent', tabId: 'artifacts', label: msg`Agent`, description: msg`Which agent gets the Artifacts view's notes and messages. It runs in the background in the task's worktree while the task's agent keeps coding. Unset, the task's own agent designs.`, scope: 'global', section: msg`Design agent`, keywords: ['artifact', 'artifacts', 'design', 'designer', 'agent', 'canvas', 'notes', 'background'] },
+  { id: 'artifacts.designModel', tabId: 'artifacts', label: msg`Model`, description: msg`The model it designs with. Required when the agent takes one.`, scope: 'global', section: msg`Design agent`, keywords: ['artifact', 'design', 'agent', 'model', 'cost', 'tokens'] },
+  { id: 'artifacts.designEffort', tabId: 'artifacts', label: msg`Effort`, description: msg`Unset runs at the agent's own level.`, scope: 'global', section: msg`Design agent`, keywords: ['artifact', 'design', 'agent', 'effort', 'reasoning'] },
+  { id: 'artifacts.designPermission', tabId: 'artifacts', label: msg`Permissions`, description: msg`What it may do without asking; under Bypass, the default, it rarely stops to ask in the Artifacts view's drawer.`, scope: 'global', section: msg`Design agent`, keywords: ['artifact', 'design', 'agent', 'permission', 'permissions', 'bypass', 'mode', 'approve'] },
+  { id: 'artifacts.onDone', tabId: 'artifacts', label: msg`When moved to Done`, description: msg`What happens to the task's artifacts.`, scope: 'global', section: msg`Artifact versions`, keywords: ['artifact', 'artifacts', 'canvas', 'page', 'version', 'versions', 'done', 'delete', 'keep', 'cleanup', 'disk'] },
+
   // ── Shortcuts ──
   { id: 'shortcuts', tabId: 'shortcuts', label: msg`Shortcuts`, description: msg`Custom commands accessible from the task detail dialog`, scope: 'project', keywords: ['command', 'shortcut', 'tool', 'open', 'launch', 'editor', 'terminal', 'quick action', 'variable', 'team', 'personal'] },
 

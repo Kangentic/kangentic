@@ -179,6 +179,7 @@ function taskContentsMatch(previous: Task, next: Task): boolean {
     && sameStrings(previous.skipped_swimlane_ids ?? [], next.skipped_swimlane_ids ?? [])
     && sameStrings(previous.wait_swimlane_ids ?? [], next.wait_swimlane_ids ?? [])
     && sameArtifacts(previous.artifacts ?? [], next.artifacts ?? [])
+    && sameLocalArtifacts(previous.local_artifacts ?? [], next.local_artifacts ?? [])
     && sameIssueLinks(previous.issue_links ?? [], next.issue_links ?? []);
 }
 
@@ -209,6 +210,22 @@ function sameArtifacts(previous: Task['artifacts'], next: Task['artifacts']): bo
     if (before.url !== after.url || before.name !== after.name || before.source !== after.source || before.added_at !== after.added_at) return false;
     // A re-publish fills a missing account (task #1248), which changes what the menu shows.
     if (before.account_id !== after.account_id) return false;
+  }
+  return true;
+}
+
+/** A task's saved pages and canvases. A save does not bump `updated_at` either. */
+function sameLocalArtifacts(previous: NonNullable<Task['local_artifacts']>, next: NonNullable<Task['local_artifacts']>): boolean {
+  if (previous.length !== next.length) return false;
+  for (let index = 0; index < previous.length; index += 1) {
+    const before = previous[index];
+    const after = next[index];
+    if (before.id !== after.id || before.name !== after.name || before.kind !== after.kind) return false;
+    if (before.latestVersion !== after.latestVersion || before.originalKind !== after.originalKind || before.updatedAt !== after.updatedAt) return false;
+    if (before.originalUrl !== after.originalUrl || before.createdAt !== after.createdAt) return false;
+    // A publish changes no `updatedAt`, so the link and its version are compared on their own.
+    if (before.published?.url !== after.published?.url || before.published?.version !== after.published?.version) return false;
+    if (before.published?.accountId !== after.published?.accountId) return false;
   }
   return true;
 }

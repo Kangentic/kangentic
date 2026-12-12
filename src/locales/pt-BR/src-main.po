@@ -440,6 +440,7 @@ msgid "Command Terminal - {projectName}"
 msgstr "Terminal de comandos - {projectName}"
 
 #: src/main/index.ts
+#: src/main/text-context-menu.ts
 #, fuzzy
 msgctxt "Action"
 msgid "Copy"
@@ -879,7 +880,7 @@ msgstr "O handshake de pareamento falhou ao enviar a resposta"
 msgid "Pairing token expired or already used"
 msgstr "O token de pareamento expirou ou já foi usado"
 
-#: src/main/index.ts
+#: src/main/text-context-menu.ts
 #, fuzzy
 msgid "Paste"
 msgstr "Colar"
@@ -944,6 +945,7 @@ msgid "Running agents are resuming."
 msgstr "Os agentes em execução estão sendo retomados."
 
 #: src/main/index.ts
+#: src/main/text-context-menu.ts
 #, fuzzy
 msgid "Select All"
 msgstr "Selecionar tudo"

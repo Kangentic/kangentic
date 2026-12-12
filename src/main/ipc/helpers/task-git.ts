@@ -131,13 +131,17 @@ export function findLiveSessionInDirectory(
   directory: string,
   options?: { excludeTaskId?: string },
 ): { taskId: string; transient?: boolean } | undefined {
-  return context.sessionManager.listSessions().find((session) =>
-    (options?.excludeTaskId === undefined || session.taskId !== options.excludeTaskId)
+  const occupant = context.sessionManager.listSessions().find((session) =>
+    // A Design agent (#1370) is its task's own: it runs under a made-up task id, so it is
+    // matched by the task it designs for.
+    (options?.excludeTaskId === undefined || (session.designAgentFor ?? session.taskId) !== options.excludeTaskId)
     && !session.workflowId
     && !isShellPaneSession(session)
     && (session.status === 'running' || session.status === 'queued')
     && Boolean(session.cwd)
     && isSameDirectory(session.cwd, directory));
+  if (occupant?.designAgentFor) return { taskId: occupant.designAgentFor };
+  return occupant;
 }
 
 /**

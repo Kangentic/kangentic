@@ -188,6 +188,11 @@ msgctxt "spoken language"
 msgid "Arabic"
 msgstr "Arapça"
 
+#: src/shared/pop-out/pop-out.ts
+#, fuzzy
+msgid "Artifacts"
+msgstr "Yapıtlar"
+
 #: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "At a turn end the turn is over, so it sends at once."
@@ -384,11 +389,6 @@ msgstr "{pattern} içermez"
 msgctxt "task status"
 msgid "Done"
 msgstr "Tamamlandı"
-
-#: src/shared/keybindings/keybindings.ts
-#, fuzzy
-msgid "Draw on the page"
-msgstr "Sayfaya çiz"
 
 #: src/shared/dictation/dictation-languages.ts
 #, fuzzy
@@ -666,6 +666,10 @@ msgstr "Bu projedeki geçmiş konuşmalarımı incele ve aynı ya da neredeyse a
 #, fuzzy
 msgid "Main project checkout path. Always the base repo, even when the task has a worktree."
 msgstr "Ana proje checkout yolu. Görevin çalışma ağacı olsa bile her zaman temel depodur."
+
+#: src/shared/keybindings/keybindings.ts
+msgid "Mark the page"
+msgstr ""
 
 #: src/shared/automations/final-line-match.ts
 #, fuzzy
@@ -1276,11 +1280,6 @@ msgstr "Odaklanılan terminalin çıktısında arar; bu tuşu orada onu okuyan p
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
-msgid "Select element"
-msgstr "Öğe seç"
-
-#: src/shared/keybindings/keybindings.ts
-#, fuzzy
 msgid "Select the next file in the Changes panel."
 msgstr "Değişiklikler panelinde sonraki dosyayı seçer."
 
@@ -1293,6 +1292,10 @@ msgstr "Değişiklikler panelinde önceki dosyayı seçer."
 #, fuzzy
 msgid "Send every annotation"
 msgstr "Tüm açıklamaları gönder"
+
+#: src/shared/keybindings/keybindings.ts
+msgid "Send every note"
+msgstr ""
 
 #: src/shared/automations/automation-manifest.ts
 #, fuzzy
@@ -1367,6 +1370,10 @@ msgstr "Görev penceresindeki Kangentic tarayıcısını gösterir veya gizler."
 #, fuzzy
 msgid "Show or hide the project sidebar."
 msgstr "Proje kenar çubuğunu gösterin veya gizleyin."
+
+#: src/shared/keybindings/keybindings.ts
+msgid "Show or hide the task's artifacts over the task window body."
+msgstr ""
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
@@ -1624,6 +1631,10 @@ msgstr "Başlık"
 #, fuzzy
 msgid "Toggle Agent Monitor"
 msgstr "Ajan İzleyicisi'ni aç/kapat"
+
+#: src/shared/keybindings/keybindings.ts
+msgid "Toggle Artifacts view"
+msgstr ""
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy

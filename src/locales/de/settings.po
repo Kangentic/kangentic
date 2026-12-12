@@ -575,6 +575,12 @@ msgid "Apply a detected kangentic.json change immediately instead of asking to c
 msgstr "Eine erkannte Änderung an kangentic.json sofort übernehmen, ohne Bestätigung."
 
 #: src/renderer/components/settings/settings-registry.ts
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgid "Artifact versions"
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
+#: src/renderer/components/settings/settings-tabs.ts
 #, fuzzy
 msgid "Artifacts"
 msgstr "Artefakte"
@@ -1362,11 +1368,24 @@ msgstr "Standardlayout für Git-Dateidiffs im Bereich „Änderungen“: geteilt
 msgid "Default URL"
 msgstr "Standard-URL"
 
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgctxt "artifacts on done"
+msgid "Delete"
+msgstr ""
+
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgid "Deletes the task's artifacts when it reaches Done"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/TaskTab.tsx
 #, fuzzy
 msgctxt "card preview"
 msgid "Description"
 msgstr "Beschreibung"
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Design agent"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/NotificationsTab.tsx
 #, fuzzy
@@ -2068,6 +2087,11 @@ msgstr "kangentic.json"
 #, fuzzy
 msgid "Keep"
 msgstr "Beibehalten"
+
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgctxt "artifacts on done"
+msgid "Keep"
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -3667,6 +3691,10 @@ msgctxt "settings tab group"
 msgid "System"
 msgstr "System"
 
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Takes the Artifacts view's notes instead of the task's agent."
+msgstr ""
+
 #: src/renderer/components/settings/settings-tabs.ts
 #, fuzzy
 msgid "Task"
@@ -3701,6 +3729,10 @@ msgstr "Aufgabenzusammenfassungen"
 #, fuzzy
 msgid "Task titles, descriptions, or any user-generated content"
 msgstr "Aufgabentitel, Beschreibungen oder andere nutzergenerierte Inhalte"
+
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgid "Task's agent"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/KnowledgeGraphTab.tsx
 #, fuzzy
@@ -3891,9 +3923,17 @@ msgid "The local model that finds by meaning and draws the map; changing it re-i
 msgstr "Das lokale Modell, das nach Bedeutung sucht und die Karte zeichnet; bei Änderung wird im Hintergrund neu indiziert."
 
 #: src/renderer/components/settings/settings-registry.ts
+msgid "The model it designs with. Required when the agent takes one."
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "The model it plans with. Required when the agent takes one."
 msgstr "Das Modell, mit dem er plant. Erforderlich, wenn der Agent eines unterstützt."
+
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgid "The original and every saved version of a task's artifacts."
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -3924,6 +3964,10 @@ msgstr "Die Anmeldung wurde nicht abgeschlossen."
 #, fuzzy
 msgid "The ssh program on this computer that Kangentic connects with."
 msgstr "Das ssh-Programm auf diesem Computer für Kangentic-Verbindungen."
+
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgid "The task's artifacts stay after it is done"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/TaskTab.tsx
 #, fuzzy
@@ -4228,6 +4272,14 @@ msgid "What happens to sessions when idle, on restart and when done."
 msgstr "Was bei Leerlauf, Neustart und Abschluss mit Sitzungen passiert."
 
 #: src/renderer/components/settings/settings-registry.ts
+msgid "What happens to the task's artifacts."
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "What it may do without asking; under Bypass, the default, it rarely stops to ask in the Artifacts view's drawer."
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "What Quick Find and the Knowledge Graph search."
 msgstr "Was Schnellsuche und Wissensgraph durchsuchen."
@@ -4251,6 +4303,10 @@ msgstr "Was wir nicht erfassen"
 #, fuzzy
 msgid "When a database write had to wait, a range for how long a background write held the database"
 msgstr "Wenn ein Datenbank-Schreibvorgang warten musste, ein Bereich dafür, wie lange ein Schreibvorgang im Hintergrund die Datenbank belegte"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "When a Design agent publish gets no link or a resume is turned down, the agent and a fixed reason (never the link or the conversation)"
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -4291,6 +4347,10 @@ msgstr "Bei Inaktivität"
 #, fuzzy
 msgid "When Kangentic pauses agents that are waiting on you."
 msgstr "Wann Kangentic Agents pausiert, die auf Sie warten."
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "When moved to Done"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
@@ -4341,6 +4401,10 @@ msgstr "Welcher Agent Ihre Fragen beantwortet und die Aufgabenzusammenfassungen 
 #, fuzzy
 msgid "Which agent CLI to use for new sessions"
 msgstr "Welche Agent-CLI für neue Sitzungen verwendet wird"
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Which agent gets the Artifacts view's notes and messages. It runs in the background in the task's worktree while the task's agent keeps coding. Unset, the task's own agent designs."
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy

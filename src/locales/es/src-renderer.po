@@ -1098,6 +1098,10 @@ msgstr "Eliminar tarea"
 msgid "Describe the task for the agent..."
 msgstr "Describe la tarea para el agente..."
 
+#: src/renderer/hooks/useProjectRelocation.tsx
+msgid "Design agent"
+msgstr ""
+
 #: src/renderer/hooks/useDictation.ts
 #, fuzzy
 msgid "Dictation could not start: {reason}"
@@ -2277,6 +2281,10 @@ msgstr "Este proyecto ya no está en Kangentic."
 #, fuzzy
 msgid "This task is no longer available."
 msgstr "Esta tarea ya no está disponible."
+
+#: src/renderer/pop-out/roots/PopOutArtifactsRoot.tsx
+msgid "This task is no longer on the board"
+msgstr ""
 
 #: src/renderer/hooks/usePromptSender.ts
 #, fuzzy

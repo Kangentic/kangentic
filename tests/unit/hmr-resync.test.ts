@@ -23,6 +23,7 @@ const EXCLUDED_METHODS = new Set([
   'loadArchivedTasks', // only loaded when archive panel is opened
   'loadProjectOverrides', // called internally by loadConfig
   'loadShortcuts',     // called internally by loadBoard
+  'loadStill',         // one overview card's picture, kept per save and asked for by the card itself
 ]);
 
 /**
@@ -459,6 +460,7 @@ describe('HMR store re-sync', () => {
       { file: 'ssh-store.ts', key: 'sshStore', selfAccepts: true, refreshes: false, noRefreshReason: 'Holds a module-scope request counter and does not call refreshPinnedStore, so an action a merge adds reaches it on the next reload.' },
       { file: 'accounts-store.ts', key: 'accountsStore', selfAccepts: true, refreshes: true },
       { file: 'pr-sign-in-store.ts', key: 'prSignInStore', selfAccepts: true, refreshes: true },
+      { file: 'local-artifacts-store.ts', key: 'localArtifactsStore', selfAccepts: true, refreshes: true },
     ];
     // Blank out comments but keep every newline, so a line number reported below
     // still matches the file and prose that mentions `hot.dispose` is never counted.

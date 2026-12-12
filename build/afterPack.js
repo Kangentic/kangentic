@@ -9,6 +9,7 @@ const {
   verifySpawnWorkerLoads,
   verifyRetrievalCheckpointThreadLoads,
   verifyTranscriptWorkerLoads,
+  verifyPictureThreadLoads,
   DICTATION_WORKER_EXTERNALS,
   DICTATION_WORKER_PROBE_DEPENDENCIES,
   RETRIEVAL_WORKER_EXTERNALS,
@@ -314,6 +315,9 @@ module.exports = async function afterPack(context) {
   // The worker runs its WAL checkpoints on a worker thread that loads
   // better-sqlite3 itself: start it the same way and checkpoint one WAL.
   verifyRetrievalCheckpointThreadLoads({ unpackedRoot, electronBinaryPath });
+  // Main decodes an HEIC added to an artifact on a worker thread that
+  // loads libheif-js from the unpacked tree: start it the same way and decode one.
+  verifyPictureThreadLoads({ unpackedRoot, electronBinaryPath });
 
   // The pty host runs every terminal from the unpacked tree: resolve node-pty
   // there, then spawn a real process with it under the packaged Electron

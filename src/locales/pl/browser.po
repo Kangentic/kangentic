@@ -79,6 +79,10 @@ msgctxt "Action"
 msgid "Clear"
 msgstr "Wyczyść"
 
+#: src/renderer/components/browser/annotations/AnnotationBar.tsx
+msgid "Click an element or drag to draw"
+msgstr ""
+
 #: src/renderer/components/browser/BrowserPane.tsx
 #, fuzzy
 msgid "Close browser"
@@ -103,16 +107,6 @@ msgstr "Nie udało się wysłać do agenta"
 #, fuzzy
 msgid "Default URL saved"
 msgstr "Zapisano domyślny adres URL"
-
-#: src/renderer/components/browser/annotations/AnnotationBar.tsx
-#, fuzzy
-msgid "Draw"
-msgstr "Rysuj"
-
-#: src/renderer/components/browser/annotations/AnnotationBar.tsx
-#, fuzzy
-msgid "Draw on the page"
-msgstr "Rysuj na stronie"
 
 #: src/renderer/components/browser/BrowserEmptyState.tsx
 #, fuzzy
@@ -173,6 +167,11 @@ msgstr "Lokalny serwer deweloperski, środowisko testowe, produkcyjne lub dowoln
 #, fuzzy
 msgid "Made on {madeOn}. Still sent, with the capture taken there."
 msgstr "Utworzono na: {madeOn}. Zostanie wysłana ze zrzutem wykonanym w tamtym miejscu."
+
+#: src/renderer/components/browser/annotations/AnnotationBar.tsx
+msgctxt "Browser pane tool that picks elements and draws on the page"
+msgid "Mark"
+msgstr ""
 
 #: src/renderer/components/browser/annotations/AnnotationBar.tsx
 #, fuzzy
@@ -302,11 +301,6 @@ msgstr "Zapisz jako domyślny dla projektu"
 #, fuzzy
 msgid "Save as project default for all tasks"
 msgstr "Zapisz jako domyślny dla wszystkich zadań projektu"
-
-#: src/renderer/components/browser/annotations/AnnotationBar.tsx
-#, fuzzy
-msgid "Select element"
-msgstr "Zaznacz element"
 
 #: src/renderer/components/browser/annotations/AnnotationComposer.tsx
 #: src/renderer/components/browser/BrowserPane.tsx

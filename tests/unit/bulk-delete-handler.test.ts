@@ -104,6 +104,12 @@ vi.mock('../../src/main/git/node-modules-link', () => ({
   removeNodeModulesPath: vi.fn(),
 }));
 
+// The local artifacts folder removal is fire-and-forget; the test watches the call.
+const mockRemoveTaskArtifacts = vi.fn(async (..._args: unknown[]): Promise<void> => undefined);
+vi.mock('../../src/main/artifacts/local/local-artifact-service', () => ({
+  removeTaskArtifacts: (...args: unknown[]) => mockRemoveTaskArtifacts(...args),
+}));
+
 // task-lifecycle-lock: use the REAL implementation so lock semantics are preserved
 // (the handler wraps each task in withTaskLock)
 
@@ -569,6 +575,38 @@ describe('TASK_BULK_DELETE handler', () => {
   // -------------------------------------------------------------------------
   // The batch reaches the board-changed bus
   // -------------------------------------------------------------------------
+
+  describe('removes the local artifacts of each deleted task (#1370)', () => {
+    function useTasks(taskIds: string[]): void {
+      taskRepo = createMockTaskRepo(taskIds.map((taskId) => createMockTask(taskId)));
+      mockGetProjectRepos.mockReturnValue({
+        tasks: taskRepo,
+        attachments: attachmentRepo,
+        swimlanes: { list: vi.fn(() => []), getById: vi.fn() },
+        actions: { getTransitionsFor: vi.fn(() => []) },
+      });
+    }
+
+    it('calls removeTaskArtifacts once per deleted id with the stamped project path', async () => {
+      useTasks(['task-a', 'task-b']);
+
+      await callBulkDeleteHandler(context, ['task-a', 'task-b'], 'proj-other');
+
+      expect(mockRemoveTaskArtifacts.mock.calls).toEqual([
+        ['/mock/other-project', 'task-a'],
+        ['/mock/other-project', 'task-b'],
+      ]);
+    });
+
+    it('skips an id that names no task, and still removes one whose cleanup failed (its row is deleted)', async () => {
+      useTasks(['task-throws']);
+      mockCleanupTaskResources.mockRejectedValue(new Error('PTY hang on cleanup'));
+
+      await callBulkDeleteHandler(context, ['task-missing', 'task-throws']);
+
+      expect(mockRemoveTaskArtifacts.mock.calls).toEqual([['/mock/project', 'task-throws']]);
+    });
+  });
 
   describe('announces the batch on the board-changed bus', () => {
     // One event for the whole batch, naming every requested id. A failed

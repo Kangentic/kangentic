@@ -1,0 +1,233 @@
+---
+type: Reference
+title: Artifact tools
+description: "MCP tools for local artifacts: kangentic_artifact_save writes an HTML page, any single file, or a canvas.json canvas as a version (one per agent turn) under the project's .kangentic/artifacts folder (on the host for an SSH project), kangentic_artifact_original saves the app's page from the agent's Browser pane as the Original a design starts from, and kangentic_artifact_list and kangentic_artifact_read name its versions and the folder they are in."
+tags: [mcp, artifacts, canvas]
+sources:
+  - resource: src/main/agent/mcp-http/artifact-tools.ts
+  - resource: src/main/agent/commands/artifact-commands.ts
+  - resource: src/main/artifacts/local/local-artifact-store.ts
+  - resource: src/main/artifacts/local/artifact-publish.ts
+  - resource: src/main/artifacts/local/artifact-publish-wiring.ts
+  - resource: src/main/artifacts/local/artifact-source-files.ts
+  - resource: src/main/artifacts/local/pane-original.ts
+  - resource: src/main/artifacts/local/artifact-originals.ts
+  - resource: src/main/artifacts/drawing-folder.ts
+  - resource: src/main/artifacts/local/file-originals.ts
+  - resource: src/main/artifacts/local/office-originals.ts
+  - resource: src/main/artifacts/local/convert-file-reporting.ts
+  - resource: src/main/artifacts/local/artifact-server.ts
+  - resource: src/main/artifacts/local/local-artifact-service.ts
+  - resource: src/shared/artifacts/canvas-manifest.ts
+  - resource: src/artifact-viewer/viewer.ts
+  - resource: src/artifact-viewer/view-math.ts
+  - resource: src/artifact-viewer/mark-math.ts
+  - resource: src/shared/artifacts/artifact-viewer-protocol.ts
+  - resource: src/shared/artifacts/artifact-marks.ts
+  - resource: src/main/artifacts/local/board-pick.ts
+  - resource: src/renderer/components/artifacts/view/artifact-notes-model.ts
+---
+# Artifact tools
+
+Every agent gets these four tools, so a page or a design canvas any of them draws lands in the
+task's Artifacts view without a publish. They write to the project and put nothing on the web. A
+claude.ai artifact publish counts toward an account's daily cap of 200, and a design canvas
+republishes every round, which is why the Design column saves here instead.
+
+Files live under `<project>/.kangentic/artifacts/<taskId>/<artifactId>/`: `artifact.json`, an
+`original/` folder when the artifact started from the app's own page (`kangentic_artifact_original`) or from a link or a file the owner added, and one `v<N>/`
+folder per build. One agent turn is one build: its first save of an artifact makes the version, and
+each later save in that turn replaces it whole (`artifact-builds.ts` names the turn by the calling
+session and the time its turn began). Notes or Edit sent from the Artifacts view also fix the
+version (`closeArtifactBuild`), because an agent can take a message inside the turn it is in, and
+its next save must not overwrite the version the notes were written on. Once the turn ends or notes
+arrive, the version never changes, and its number
+is never reused: delete v3 and the next save is still v5. A replaced version gets a new revision in
+its served address (`v3.r<revision>`), so the view and the browser load its new files. For a project on an SSH host the folder is on the host, and every path a
+tool takes or returns is the host's.
+
+A refusal says what to fix: a missing `name`, an unknown `artifactId`, a canvas that lists a board
+its folder does not hold, or a save past the limits (400 files, 25 MB a file, 80 MB a version, 50
+artifacts a task). The byte limits apply to what Kangentic reads into memory. A single file of any
+size, and a file over 25 MB inside a folder, is copied from where it is instead, so a long video
+saves whole: on the same disk for a local project, and on the host with `cp` for a host's. The copy
+runs before the save takes its turn, so the task's other saves never wait for it.
+
+## kangentic_artifact_save
+
+Save a page or a canvas as a new version.
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `path` | string | Yes | Absolute path where the agent runs: an `.html` file, one file of any other type, or a folder holding a `canvas.json` or an `index.html` |
+| `name` | string | For a new artifact | A short title a person finds it by on the card, not the page's heading: two to four words, 40 characters at most. A longer one is refused with that reason. Renames an existing artifact when given |
+| `artifactId` | string | No | The artifact to save the next version of. Omit to make a new one |
+| `taskId` | string | No | Task id or `#number`. Defaults to the caller's own task |
+
+A single `.html` file is saved as the page's `index.html`. A single file of any other type is kept
+as it is, beside an `index.html` that shows it, the same way a file dropped on the Artifacts view
+becomes an Original (`src/main/artifacts/local/file-originals.ts`):
+
+| File | Shown as |
+|------|----------|
+| PDF | The PDF viewer |
+| PNG, JPEG, GIF, WebP, AVIF, SVG, BMP, ICO, JPEG XL | The picture |
+| HEIC, HEIF | A PNG of its first image, made when it is added, at most 4096 pixels on the longer side |
+| MP4, M4V, WebM, MOV, OGV | A video player that seeks (the server answers range requests) |
+| MP3, M4A, AAC, WAV, FLAC, Ogg, Opus | An audio player |
+| Markdown | Drawn with GitHub tables, task lists and footnotes. Raw HTML in it shows as text |
+| Jupyter notebook | Its cells as Jupyter shows them: Markdown drawn, code with its prompt, and each output (text, pictures, HTML tables, tracebacks) |
+| CSV, TSV | A table of its first 2,000 rows |
+| Word (`.docx`) | Its headings, paragraphs, lists, tables and pictures. Deleted tracked changes and field codes are left out, and so are headers, footers, footnotes and comments |
+| Excel (`.xlsx`) | Each visible sheet in workbook order, as a table of its first 2,000 rows. A cell shows the value Excel last computed, and a date shows as the serial number Excel stores |
+| PowerPoint (`.pptx`) | Each slide in presentation order: its title, text, tables, pictures and speaker notes |
+| Any other UTF-8 text (code, JSON, YAML, logs) | Text. JSON is indented |
+| Anything else, a TIFF included, or a picture or video the app cannot decode | A card with its type, name and size |
+| A text, table, notebook or Office file over 25 MB, or an HEIC over 200 MB or 64 megapixels | The same card: drawing it would hold it all in memory. The file is kept whole beside it |
+
+An agent cannot read a Word, Excel or PowerPoint file, so each also gets `readable.md` beside it: the
+same headings, text, tables and notes as Markdown. Its pictures are files in `pictures/`, which the
+page and `readable.md` both link, so a picture-heavy deck never makes a page past the 25 MB a file
+holds. The Original's record names the copy (`readable`), and
+`kangentic_artifact_read` and the Edit message point the agent at it. The file is read in main with
+no network (`office-originals.ts`), and one that does not open as its format shows as its card.
+
+No browser draws an HEIC, so it is turned into a PNG named after the file
+(`IMG_0042.heic` gets `IMG_0042.png`) when it is added. The page shows the PNG, and the record names
+it as the `readable` copy an agent reads. The decode runs on a worker thread in main, one picture at a
+time, and the thread ends after each one (`src/main/artifacts/local/picture/`).
+libheif-js, a WebAssembly build of libheif under LGPL-3.0, reads it. It ships as its own
+unmodified package, unpacked beside the app and never bundled into Kangentic's code, so it can be
+replaced. A larger picture is scaled down for the PNG, and the Original keeps every pixel. A file
+it cannot read shows as its card, and so does every TIFF, since Kangentic ships no TIFF decoder.
+
+A folder is copied whole, skipping
+links and any `.git`, `node_modules` or `.kangentic` folder in it. A folder with a `canvas.json`
+is a canvas:
+
+```json
+{ "boards": [{ "file": "boards/pricing.html", "title": "Pricing", "width": 1280,
+  "options": [{ "label": "1" }, { "label": "2", "recommended": true }] }] }
+```
+
+Each board is its own HTML file drawn at `width` pixels (240 to 3840). The view stacks them top to
+bottom and measures their heights. At most one option per board is recommended. Pages and boards
+are served sandboxed, with a content security policy that refuses every fetch, connection and
+form post to another origin and opens no window. So styles, scripts and images are inlined or kept
+in the folder. A link can still take its own frame to another page, since CSP does not govern that.
+
+The view is a page of Kangentic's own, `src/artifact-viewer/`, built beside the main bundle by
+`scripts/build-artifact-viewer.js` (from both `npm run build` and `npm start`) and served at
+`/viewer/`. Each board is a frame with `sandbox="allow-scripts"` and no `allow-same-origin`, so the
+viewer cannot read its height. Instead the server adds a short script to every HTML file it serves
+from an artifact, which posts the document's height to the server's origin, and the viewer takes a
+report only from that board's own frame. A board starts at 16 by 10 of its width and only grows.
+Content sized in viewport units grows with its frame, so a growth that repeats the last one, or the
+eighth, stops the growing: a board with a `100vh` section keeps the height it reached, and scrolls
+once it is made live. A board is a still the pointer pans across until Play or a double click makes
+it live; Esc, a click outside it, or its Live button puts it back. The canvas has an edge: a pan
+stops where the boards and their padding end (`clampPan` in `view-math.ts`), so no empty space opens
+past them. Along an axis where the boards fit, the view does not move at all: centered across, at the
+top, and centered when only the padding is cut off, so no pan shows padding alone. A view the renderer restores is taken again as the boards grow, so it lands where the user
+left it once the boards are tall enough, unless the user moves the view first.
+
+The Artifacts view hosts the viewer in a `<webview>` on its own in-memory partition,
+`ARTIFACT_VIEWER_PARTITION`. Main tells that guest from a Browser pane by its session, so two
+things meant for a pane leave it alone: the Mark shortcut, and Ctrl+wheel
+zoom, which on a live board would otherwise scale the whole viewer page.
+
+Marks are drawn by the viewer in a layer inside each board's transformed box, so they pan and zoom
+with the board and a capture of the board shows them. A drag on a still board sends its points to the
+renderer as a stroke, in the board's own pixels. A click, a press that moved under 4 px, becomes a
+pick 300 ms later unless a double click made the board live first. A board is a sandboxed frame the
+viewer page cannot reach, so the renderer asks main (`artifacts:pickElement`) to find that frame in
+the viewer guest and name the element under the point. The renderer keeps the notes
+(`artifact-notes-model.ts`), one waiting mark at a time, and hands the viewer the marks of the
+version on screen. Drafts persist in the task's view state per artifact.
+
+A file name is refused when Windows could not hold it (one of `< > " | ? *`, a device name such as
+`nul.html`, or a name ending in a dot or a space), and two names that differ only in case are one
+file, in a canvas's board list too, so the same save
+opens on every computer.
+
+The version is written into a staging folder and renamed in whole, then `artifact.json` is
+updated, so a reader never sees half a version. Saves of one artifact run one at a time, and a
+task's new artifacts are made one at a time, so the 50-artifact count holds. The answer
+names the artifact id, the version and its folder where the agent runs, and the task's
+`local_artifacts` index is rewritten so the card and an open Artifacts view update. When that index
+write fails after the version is on disk, the save still answers success (a retry would make a
+second version), and the next list rewrites the index from disk.
+
+Notes sent from the Artifacts view are kept in `artifact.json` as `pendingPrompt` before they are
+delivered, and taken back when the delivery fails. The next new version takes them as its `prompt`,
+which the view's Timeline shows. A save that replaces a version leaves its prompt alone. Notes that
+could not be written never stop the send.
+
+A version published from the Artifacts view is kept in `artifact.json` as `published`: the page's
+link, the version on it, the account the Design agent ran on, and when. The Design agent publishes
+it with its adapter's publish tool (`artifactPublishTool`), copying the version's files unchanged
+into `.kangentic/drawings/<taskId>/publish-v<N>/` first. A canvas goes up as one page that links
+each board. The request is fixed English, makes no version and is never a `pendingPrompt`. The link
+the agent answers with is bound to that artifact, matched to the request by its session, and is
+never added to the task's links. A republish passes the `published` link as the page to update, so
+the link stays the same. It never passes the link an Original was copied from: Publish always makes
+a page of its own. Writes that save a version or delete one keep `published`, and setting it leaves
+`updatedAt` alone. One Publish runs per Design agent at a time. It fails when the turn that read the
+request ends with no link from the publish tool (after a 5 second grace), when the agent's session
+ends, or after 10 minutes.
+
+A task's artifacts are removed when the task is deleted (from the board, in bulk, by an agent's
+`kangentic_delete_task`) and when it is sent back to the Backlog. A move to Done removes them only
+when Settings > Artifacts > When moved to Done says Delete (`artifacts.onDone`, default Keep). That
+removal runs after the move's reap, deletes whatever is on disk for the task rather than what its
+index names, empties the archived row's index, and announces the change with `artifactId: null`,
+which tells an open view to read the whole task again. An archived task otherwise keeps its
+artifacts. A folder under `.kangentic/artifacts/` whose task row is gone is an orphan: an owner's
+startup sweep moves it to `.kangentic/set-aside/artifacts/`, where it is deleted after 14 days.
+`kangentic_move_task_to_project` refuses a task that has local artifacts, because they stay in this
+project's folder under this task's id.
+
+## kangentic_artifact_original
+
+Save the app as it is now as a new artifact's Original, the page a design starts from.
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `path` | string | No | Absolute path where the agent runs, of a screenshot of the app (`.png`, `.jpg`, `.webp` or `.gif`). Omit to save the page in the agent's Browser pane |
+| `name` | string | No | A short title for the card, as for `kangentic_artifact_save`. Omit to use the page's title, or the screenshot's file name, when that fits in 40 characters. A longer one is refused and asks for `name` |
+| `taskId` | string | No | Task id or `#number`. Defaults to the caller's own task |
+
+With no `path` it reads the page open in the caller's own Browser pane
+(`src/main/artifacts/local/pane-original.ts`), through `withGuest` at the observe tier, so the page is
+not loaded again and the user keeps the pane. The saved page is a still: scripts and frames are
+dropped, styles are inlined and images become data URLs, the same script a pasted link's Original
+runs. Its board is as wide as the page was. With the Agent Browser off, with no page open, or past
+25 MB, the tool refuses. An app with no web page passes `path` instead. A picture the owner pasted is
+a reference for what they want, never the Original.
+
+The answer names the Original's folder and a drawing folder, `.kangentic/drawings/<task id>` in the
+task's worktree, or in the project folder for a task with none. The agent copies the Original there,
+changes the copy and saves it with this `artifactId`. A worktree takes its drawings with it, and the
+ones in the project folder go with the task's artifacts. The Original is marked `captured`, so the
+Artifacts view never loads its address again over it.
+
+## kangentic_artifact_list
+
+List a task's local artifacts: each one's id, name, kind (`page` or `canvas`), its versions with
+their sizes and save times, and its Original when there is one. Takes `taskId`, defaulting to the
+caller's task.
+
+## kangentic_artifact_read
+
+Find one version of an artifact: the folder its files are in where the agent runs, and for a
+canvas the boards its `canvas.json` lists.
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `artifactId` | string | Yes | From `kangentic_artifact_list` |
+| `version` | number or `"original"` | No | Defaults to the newest version, else the Original |
+| `taskId` | string | No | Defaults to the caller's own task |
+
+The agent reads the files from that folder, copies them to change them, and saves the result with
+`kangentic_artifact_save`. A note the owner sends from the Artifacts view names the version it was
+made on.

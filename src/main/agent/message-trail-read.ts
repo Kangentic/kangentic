@@ -1,7 +1,7 @@
 import { promises as fs } from 'node:fs';
 import type { AgentAdapter } from './agent-adapter';
 import type { AssistantMessageTrailEntry, TranscriptEntry } from '../../shared/types';
-import { findArtifactLinks } from '../../shared/artifacts/artifact-platforms';
+import { artifactKey, findNamedArtifactLinks, type NamedArtifactLink } from '../../shared/artifacts/artifact-platforms';
 import { timeSyncWork } from '../diagnostics/event-loop-lag';
 import { placeFromStored, type CliPlace } from './shared/cli-target';
 import { assistantMessagePreviews } from './shared/message-preview';
@@ -78,7 +78,7 @@ export async function readTrail(
  * Only the agent's own prose is read. A link in a tool result or in what the
  * user typed is not something the agent produced for the task.
  */
-function artifactLinksOf(entries: TranscriptEntry[]): string[] {
+function artifactLinksOf(entries: TranscriptEntry[]): NamedArtifactLink[] {
   if (entries.length === 0) return [];
   return timeSyncWork('transcript:artifact-links', () => {
     const prose: string[] = [];
@@ -89,7 +89,19 @@ function artifactLinksOf(entries: TranscriptEntry[]): string[] {
         if (block.type === 'text' && block.text.includes('://')) prose.push(block.text);
       }
     }
-    return prose.length === 0 ? [] : findArtifactLinks(prose.join('\n'), { documents: false });
+    // Each message is its own Markdown document, as it is shown: a fence or a link
+    // definition in one does not reach the next. A link keeps its first spelling and
+    // the first name any message gives it.
+    const found = new Map<string, NamedArtifactLink>();
+    for (const text of prose) {
+      for (const link of findNamedArtifactLinks(text, { documents: false })) {
+        const key = artifactKey(link.url);
+        const earlier = found.get(key);
+        if (earlier === undefined) found.set(key, link);
+        else if (earlier.name === undefined && link.name !== undefined) found.set(key, { ...earlier, name: link.name, nameFrom: link.nameFrom });
+      }
+    }
+    return [...found.values()];
   });
 }
 

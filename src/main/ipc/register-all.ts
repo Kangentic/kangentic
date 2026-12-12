@@ -68,6 +68,7 @@ import { isRunningWorkflowStepTask, workflowOfTask } from '../workflows/workflow
 import { isSessionInOwnCall } from './handlers/own-call-turn-wait';
 import { registerWorkflowHandlers } from './handlers/workflows';
 import { registerLeftoverProcessHandlers } from './handlers/leftover-processes';
+import { registerLocalArtifactHandlers } from './handlers/local-artifacts';
 import { startMetricsSnapshotTimer } from './handlers/metrics-snapshot-timer';
 import { isCommandTerminalSlotStarting, registerTransientSessionHandlers } from './handlers/transient-sessions';
 import { registerShellPaneHandlers } from './handlers/shell-pane';
@@ -118,6 +119,8 @@ import { registerAccountHandlers } from './handlers/accounts';
 import { canResumeConversationById } from '../agent/shared/workflow-agent-capability';
 import { mayReadPlaceUnattended, placeOfRecord } from '../agent/shared/cli-target';
 import { broadcast } from '../pop-out/window-broadcast';
+import { popOutWindowManager } from '../pop-out/pop-out-window-manager';
+import { popOutInstanceKey } from '../../shared/pop-out/pop-out';
 import { startPlanApprovalWriter } from '../plan-approval/plan-approval-writer';
 import { reapTaskLeftovers } from './helpers/task-cleanup';
 import { isShuttingDown } from '../shutdown-state';
@@ -649,6 +652,7 @@ export function registerAllIpc(mainWindow: BrowserWindow, mcpServerHandle: McpHt
   registerWorkflowEngine(context);
   registerWorkflowHandlers(context);
   registerLeftoverProcessHandlers(context);
+  registerLocalArtifactHandlers(context);
   registerTransientSessionHandlers(context);
   registerShellPaneHandlers(context);
   registerCommandTerminalRestoreHandlers(context);
@@ -673,6 +677,8 @@ export function registerAllIpc(mainWindow: BrowserWindow, mcpServerHandle: McpHt
   // away from (its saved layout).
   sessionManager.setTaskWindowLookup((projectId, taskId) => {
     if (detailOwnerRegistry.ownerOf(projectId, taskId) !== null) return true;
+    // Its Artifacts view in a window of its own is the task open too.
+    if (popOutWindowManager.listOpenKeys().includes(popOutInstanceKey('artifacts', { projectId, taskId }))) return true;
     const { configManager, currentProjectId } = requireContext();
     return isTaskLeftOpenInBackground(configManager.load().workspaceByProject, currentProjectId, projectId, taskId);
   });

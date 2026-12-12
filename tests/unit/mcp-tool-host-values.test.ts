@@ -52,6 +52,11 @@ const TOOLS: Record<string, ToolClass> = {
   kangentic_browser_query_dom: 'host-value',
   kangentic_browser_eval: 'host-value',
   kangentic_browser_drop_files: 'host-value',
+  // Local artifacts (#1370): an input path and the folders a version is in, read and named on the host.
+  kangentic_artifact_save: 'host-value',
+  kangentic_artifact_original: 'host-value',
+  kangentic_artifact_list: 'host-value',
+  kangentic_artifact_read: 'host-value',
 
   // The app's own logs and processes, and the pane's URLs, which are the user's computer wherever the agent runs.
   kangentic_tail_logs: 'local',

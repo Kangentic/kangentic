@@ -1,0 +1,459 @@
+/**
+ * The local artifact store (#1370): version numbers that never come back, whole
+ * versions, races, refusals an agent can act on. The same store runs on a remote
+ * project's host through `hostArtifactFs`, so the last block runs it through the
+ * real scripts on a real shell, and checks the scripts refuse a path outside the
+ * artifacts folder.
+ */
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { ABANDONED_STAGING_MS, localArtifactFs, stagingName } from '../../src/main/artifacts/local/artifact-fs';
+import { hostArtifactFs } from '../../src/main/artifacts/local/host-artifact-fs';
+import { runHostCommand } from '../../src/main/remote/helper/host-command';
+import type { HostCommandAccess } from '../../src/main/remote/host-transfer';
+import { LocalArtifactRefusal, LocalArtifactStore, checkVersionFiles } from '../../src/main/artifacts/local/local-artifact-store';
+import { parseCanvasManifest } from '../../src/shared/artifacts/canvas-manifest';
+import { MAX_ARTIFACT_FILES, MAX_ARTIFACT_VERSION_BYTES, versionsBefore } from '../../src/shared/artifacts/local-artifacts';
+import { readHostSource } from '../../src/main/artifacts/local/artifact-source-files';
+
+const TASK_ID = 'e6c16486-2e84-4348-85f6-a36480245a20';
+
+function page(html = '<h1>Pricing</h1>') {
+  return [{ path: 'index.html', bytes: Buffer.from(html) }];
+}
+
+function canvas() {
+  const manifest = { boards: [{ file: 'boards/a.html', title: 'A', width: 960, options: [{ label: '1' }, { label: '2', recommended: true }] }] };
+  return [
+    { path: 'canvas.json', bytes: Buffer.from(JSON.stringify(manifest)) },
+    { path: 'boards/a.html', bytes: Buffer.from('<p>a</p>') },
+  ];
+}
+
+describe('canvas manifest', () => {
+  it('accepts a board list and refuses what an agent can fix', () => {
+    expect('manifest' in parseCanvasManifest(JSON.stringify({ boards: [{ file: 'a.html', title: 'A', width: 800 }] }))).toBe(true);
+    expect(parseCanvasManifest('nope')).toEqual({ error: 'canvas.json is not valid JSON.' });
+    expect('error' in parseCanvasManifest(JSON.stringify({ boards: [] }))).toBe(true);
+    expect('error' in parseCanvasManifest(JSON.stringify({ boards: [{ file: '../a.html', title: 'A', width: 800 }] }))).toBe(true);
+    expect('error' in parseCanvasManifest(JSON.stringify({ boards: [{ file: 'a.html', title: 'A', width: 10 }] }))).toBe(true);
+    const twoRecommended = { boards: [{ file: 'a.html', title: 'A', width: 800, options: [{ label: '1', recommended: true }, { label: '2', recommended: true }] }] };
+    expect('error' in parseCanvasManifest(JSON.stringify(twoRecommended))).toBe(true);
+  });
+});
+
+describe('checkVersionFiles', () => {
+  it('tells a page from a canvas', () => {
+    expect(checkVersionFiles(page())).toBe('page');
+    expect(checkVersionFiles(canvas())).toBe('canvas');
+  });
+
+  it('refuses a canvas that names a missing board, and a save with no entry file', () => {
+    expect(() => checkVersionFiles([canvas()[0]])).toThrow(LocalArtifactRefusal);
+    expect(() => checkVersionFiles([{ path: 'other.html', bytes: Buffer.from('x') }])).toThrow(/index\.html/);
+    expect(() => checkVersionFiles([{ path: '../index.html', bytes: Buffer.from('x') }])).toThrow(LocalArtifactRefusal);
+  });
+});
+
+describe('LocalArtifactStore', () => {
+  let projectPath: string;
+  let store: LocalArtifactStore;
+
+  beforeEach(() => {
+    projectPath = fs.mkdtempSync(path.join(os.tmpdir(), 'kangentic-artifacts-'));
+    store = new LocalArtifactStore(localArtifactFs(projectPath));
+  });
+
+  afterEach(() => {
+    fs.rmSync(projectPath, { recursive: true, force: true, maxRetries: 3 });
+  });
+
+  it('saves v1 as a new artifact and later saves as the next numbers', async () => {
+    const first = await store.saveVersion({ taskId: TASK_ID, name: 'Pricing page', files: page() });
+    expect(first.version).toBe(1);
+    expect(first.created).toBe(true);
+    const second = await store.saveVersion({ taskId: TASK_ID, artifactId: first.artifact.id, files: page('<h1>v2</h1>') });
+    expect(second.version).toBe(2);
+    expect((await store.readFile(TASK_ID, first.artifact.id, 2, 'index.html'))?.toString()).toBe('<h1>v2</h1>');
+    expect((await store.readFile(TASK_ID, first.artifact.id, 1, 'index.html'))?.toString()).toBe('<h1>Pricing</h1>');
+    const listed = await store.list(TASK_ID);
+    expect(listed.map((artifact) => artifact.versions.map((version) => version.number))).toEqual([[1, 2]]);
+  });
+
+  it('never reuses a deleted version number', async () => {
+    const { artifact } = await store.saveVersion({ taskId: TASK_ID, name: 'Board', files: canvas() });
+    await store.saveVersion({ taskId: TASK_ID, artifactId: artifact.id, files: canvas() });
+    await store.deleteVersions(TASK_ID, artifact.id, [2]);
+    const next = await store.saveVersion({ taskId: TASK_ID, artifactId: artifact.id, files: canvas() });
+    expect(next.version).toBe(3);
+    expect(fs.existsSync(path.join(store.contentFolder(TASK_ID, artifact.id, 2)))).toBe(false);
+  });
+
+  it('deletes previous versions and keeps the open one', async () => {
+    const { artifact } = await store.saveVersion({ taskId: TASK_ID, name: 'Board', files: page() });
+    for (let index = 0; index < 3; index += 1) await store.saveVersion({ taskId: TASK_ID, artifactId: artifact.id, files: page() });
+    const current = await store.get(TASK_ID, artifact.id);
+    expect(current && versionsBefore(current, 3).map((version) => version.number)).toEqual([1, 2]);
+    const after = await store.deleteVersions(TASK_ID, artifact.id, [1, 2]);
+    expect(after.versions.map((version) => version.number)).toEqual([3, 4]);
+  });
+
+  it('gives two saves that race different numbers', async () => {
+    const { artifact } = await store.saveVersion({ taskId: TASK_ID, name: 'Board', files: page() });
+    const results = await Promise.all([1, 2, 3].map(() => store.saveVersion({ taskId: TASK_ID, artifactId: artifact.id, files: page() })));
+    expect(results.map((result) => result.version).sort()).toEqual([2, 3, 4]);
+  });
+
+  it('replaces the latest version for its build, and makes a new one when that version is gone or older', async () => {
+    const { artifact } = await store.saveVersion({ taskId: TASK_ID, name: 'Board', files: page('<p>one</p>') });
+    const replaced = await store.saveVersion({ taskId: TASK_ID, artifactId: artifact.id, files: canvas(), replaceVersion: 1 });
+    expect(replaced).toMatchObject({ version: 1, replaced: true, created: false });
+    expect(replaced.artifact.kind).toBe('canvas');
+    expect(replaced.artifact.versions.map((version) => version.number)).toEqual([1]);
+    expect(replaced.artifact.nextVersion).toBe(2);
+    // The old page is gone from the folder: the version was replaced whole.
+    expect(await store.readFile(TASK_ID, artifact.id, 1, 'index.html')).toBeNull();
+    expect((await store.readFile(TASK_ID, artifact.id, 1, 'boards/a.html'))?.toString()).toBe('<p>a</p>');
+
+    const second = await store.saveVersion({ taskId: TASK_ID, artifactId: artifact.id, files: page('<p>two</p>') });
+    expect(second).toMatchObject({ version: 2, replaced: false });
+    // A build whose version is no longer the latest makes a new version.
+    const stale = await store.saveVersion({ taskId: TASK_ID, artifactId: artifact.id, files: page('<p>three</p>'), replaceVersion: 1 });
+    expect(stale).toMatchObject({ version: 3, replaced: false });
+    await store.deleteVersions(TASK_ID, artifact.id, [3]);
+    const afterDelete = await store.saveVersion({ taskId: TASK_ID, artifactId: artifact.id, files: page('<p>four</p>'), replaceVersion: 3 });
+    expect(afterDelete).toMatchObject({ version: 4, replaced: false });
+  });
+
+  it('gives the next new version the notes sent for it, and keeps them across a restart and a replace', async () => {
+    const { artifact } = await store.saveVersion({ taskId: TASK_ID, name: 'Board', files: page() });
+    await store.addPendingPrompt(TASK_ID, artifact.id, ['Bluer']);
+    await store.addPendingPrompt(TASK_ID, artifact.id, ['Tighter', 'Larger type']);
+    const restarted = new LocalArtifactStore(localArtifactFs(projectPath));
+    const { artifact: saved } = await restarted.saveVersion({ taskId: TASK_ID, artifactId: artifact.id, files: page('<p>two</p>') });
+    expect(saved.versions.map((version) => version.prompt)).toEqual([undefined, ['Bluer', 'Tighter', 'Larger type']]);
+    await restarted.saveVersion({ taskId: TASK_ID, artifactId: artifact.id, files: page('<p>again</p>'), replaceVersion: 2 });
+    await restarted.saveVersion({ taskId: TASK_ID, artifactId: artifact.id, files: page('<p>three</p>') });
+    const read = await store.get(TASK_ID, artifact.id);
+    expect(read?.versions.map((version) => version.prompt?.length)).toEqual([undefined, 3, undefined]);
+  });
+
+  it('keeps where an artifact was published across a restart, later saves and deletes, without moving its age', async () => {
+    const { artifact } = await store.saveVersion({ taskId: TASK_ID, name: 'Board', files: page() });
+    const published = { url: 'https://claude.ai/public/artifacts/0000aaaa-1111-2222-3333-444455556666', version: 1, accountId: 'account-1', publishedAt: '2026-12-10T00:00:00.000Z' };
+    const marked = await store.setPublished(TASK_ID, artifact.id, published);
+    expect(marked?.updatedAt).toBe(artifact.updatedAt);
+    const restarted = new LocalArtifactStore(localArtifactFs(projectPath));
+    expect((await restarted.get(TASK_ID, artifact.id))?.published).toEqual(published);
+    await restarted.addPendingPrompt(TASK_ID, artifact.id, ['Bluer']);
+    await restarted.saveVersion({ taskId: TASK_ID, artifactId: artifact.id, files: page('<p>two</p>') });
+    await restarted.saveVersion({ taskId: TASK_ID, artifactId: artifact.id, files: page('<p>again</p>'), replaceVersion: 2 });
+    await restarted.deleteVersions(TASK_ID, artifact.id, [2]);
+    expect((await store.get(TASK_ID, artifact.id))?.published).toEqual(published);
+    expect(await store.setPublished(TASK_ID, 'zzzzzzzzzzzz', published)).toBeNull();
+  });
+
+  it('takes back the notes of a send that failed, and only those', async () => {
+    const { artifact } = await store.saveVersion({ taskId: TASK_ID, name: 'Board', files: page() });
+    await store.addPendingPrompt(TASK_ID, artifact.id, ['Kept', 'Failed']);
+    await store.addPendingPrompt(TASK_ID, artifact.id, ['Failed']);
+    await store.dropPendingPrompt(TASK_ID, artifact.id, ['Failed']);
+    await store.dropPendingPrompt(TASK_ID, artifact.id, ['Never sent']);
+    expect((await store.get(TASK_ID, artifact.id))?.pendingPrompt).toEqual(['Kept', 'Failed']);
+  });
+
+  it('refuses an unknown artifact id with what to do', async () => {
+    await expect(store.saveVersion({ taskId: TASK_ID, artifactId: 'aaaaaaaaaaaa', files: page() })).rejects.toThrow(/kangentic_artifact_list/);
+    await expect(store.saveVersion({ taskId: TASK_ID, artifactId: '../x', files: page() })).rejects.toThrow(LocalArtifactRefusal);
+  });
+
+  it('clears a version folder a failed save left behind before the next save', async () => {
+    const { artifact } = await store.saveVersion({ taskId: TASK_ID, name: 'Board', files: page() });
+    const stray = store.contentFolder(TASK_ID, artifact.id, 2);
+    fs.mkdirSync(stray, { recursive: true });
+    fs.writeFileSync(path.join(stray, 'index.html'), 'half');
+    const next = await store.saveVersion({ taskId: TASK_ID, artifactId: artifact.id, files: page('<p>whole</p>') });
+    expect(next.version).toBe(2);
+    expect((await store.readFile(TASK_ID, artifact.id, 2, 'index.html'))?.toString()).toBe('<p>whole</p>');
+  });
+
+  it('keeps an Original with no version, then deletes a whole task', async () => {
+    const original = await store.saveOriginal({ taskId: TASK_ID, name: 'Mock', kind: 'image', files: [{ path: 'mock.png', bytes: Buffer.from([1, 2, 3]) }] });
+    expect(original.versions).toEqual([]);
+    expect(original.original?.bytes).toBe(3);
+    expect(await store.contentBytes(TASK_ID, original.id, 'original')).toBe(3);
+    expect(original.original?.readable).toBeUndefined();
+    // A readable copy is kept on the record and read back; one naming a file not saved is dropped.
+    const word = await store.saveOriginal({
+      taskId: TASK_ID,
+      name: 'Plan',
+      kind: 'document',
+      readable: 'readable.md',
+      files: [{ path: 'plan.docx', bytes: Buffer.from([1]) }, { path: 'readable.md', bytes: Buffer.from('# Plan') }, ...page()],
+    });
+    expect(word.original?.file).toBe('plan.docx');
+    expect((await store.get(TASK_ID, word.id))?.original?.readable).toBe('readable.md');
+    const stray = await store.saveOriginal({ taskId: TASK_ID, name: 'Stray', kind: 'document', readable: 'missing.md', files: [{ path: 'x.docx', bytes: Buffer.from([1]) }] });
+    expect(stray.original?.readable).toBeUndefined();
+    await store.deleteTask(TASK_ID);
+    expect(await store.list(TASK_ID)).toEqual([]);
+  });
+
+  it('retakes a link Original only until its first version, and freezes it after', async () => {
+    const linked = await store.saveOriginal({ taskId: TASK_ID, name: 'Checkout', kind: 'web', url: 'https://example.com/checkout', files: page('<p>sign in</p>') });
+    const retaken = await store.retakeOriginal(TASK_ID, linked.id, page('<p>signed in</p>'));
+    expect(retaken.retaken).toBe(true);
+    expect((await store.readFile(TASK_ID, linked.id, 'original', 'index.html'))?.toString()).toBe('<p>signed in</p>');
+    // A copy taken again is no new work: the overview's order and "time ago" stay.
+    expect(retaken.artifact.updatedAt).toBe(linked.updatedAt);
+
+    await store.saveVersion({ taskId: TASK_ID, artifactId: linked.id, files: page('<p>v1</p>') });
+    const frozen = await store.retakeOriginal(TASK_ID, linked.id, page('<p>changed again</p>'));
+    expect(frozen.retaken).toBe(false);
+    expect((await store.readFile(TASK_ID, linked.id, 'original', 'index.html'))?.toString()).toBe('<p>signed in</p>');
+
+    // A dropped file has no link to load again.
+    const dropped = await store.saveOriginal({ taskId: TASK_ID, name: 'Mock', kind: 'image', files: [{ path: 'mock.png', bytes: Buffer.from([1]) }] });
+    expect((await store.retakeOriginal(TASK_ID, dropped.id, page())).retaken).toBe(false);
+
+    // An agent's capture has one, and loading it again would replace the page the agent was on.
+    const captured = await store.saveOriginal({ taskId: TASK_ID, name: 'App', kind: 'web', url: 'http://localhost:3000/', captured: true, files: page('<p>signed in app</p>') });
+    expect((await store.get(TASK_ID, captured.id))?.original?.captured).toBe(true);
+    expect((await store.retakeOriginal(TASK_ID, captured.id, page('<p>sign in</p>'))).retaken).toBe(false);
+  });
+
+  it('never lets a save still writing put a deleted task folder back', async () => {
+    const taskFolder = path.join(projectPath, '.kangentic', 'artifacts', TASK_ID);
+    const { artifact } = await store.saveVersion({ taskId: TASK_ID, name: 'Board', files: page() });
+    // Both saves are copying when the delete is asked for. It waits for the copies, then
+    // removes everything, and each save is refused rather than putting its folder back.
+    const newVersion = store.saveVersion({ taskId: TASK_ID, artifactId: artifact.id, files: page() });
+    const newArtifact = store.saveVersion({ taskId: TASK_ID, name: 'Second', files: page() });
+    const deleted = store.deleteTask(TASK_ID);
+    const [versionResult, artifactResult] = await Promise.allSettled([newVersion, newArtifact, deleted]);
+    for (const result of [versionResult, artifactResult]) {
+      expect(result.status).toBe('rejected');
+      if (result.status === 'rejected') expect(result.reason).toBeInstanceOf(LocalArtifactRefusal);
+    }
+    expect(fs.existsSync(taskFolder)).toBe(false);
+    // A save asked for after the delete waits for it, then lands whole.
+    // (The copy of a save started after the delete runs after it, so it is not refused.)
+    const again = store.deleteTask(TASK_ID);
+    const after = store.saveVersion({ taskId: TASK_ID, name: 'After', files: page() });
+    await Promise.all([again, after]);
+    expect((await store.list(TASK_ID)).map((listed) => listed.name)).toEqual(['After']);
+  });
+
+  it('copies a file named by its path in whole, past the byte limits, and opens it for spans', async () => {
+    const source = path.join(projectPath, 'outside.bin');
+    const size = MAX_ARTIFACT_VERSION_BYTES + 10;
+    // A sparse file: its size is past every limit without writing it out.
+    const descriptor = fs.openSync(source, 'w');
+    fs.writeSync(descriptor, Buffer.from('tail'), 0, 4, size - 4);
+    fs.closeSync(descriptor);
+    const artifact = await store.saveOriginal({ taskId: TASK_ID, name: 'Big', kind: 'file', files: [{ path: 'big.bin', copyFrom: { place: 'local', path: source, size } }] });
+    const handle = await store.openFile(TASK_ID, artifact.id, 'original', 'big.bin');
+    if (!handle) throw new Error('the copied file is not there');
+    try {
+      expect(handle.size).toBe(size);
+      expect((await handle.read(size - 4, 100)).toString('utf8')).toBe('tail');
+    } finally {
+      await handle.close();
+    }
+    expect(await store.openFile(TASK_ID, artifact.id, 'original', '../outside.bin')).toBeNull();
+  });
+
+  it('leaves nothing behind when a staged Original is thrown away', async () => {
+    const staged = await store.stageOriginal({ taskId: TASK_ID, name: 'Dropped', kind: 'file', files: page() });
+    const artifactFolder = path.join(projectPath, '.kangentic', 'artifacts', TASK_ID, staged.artifactId);
+    expect(fs.existsSync(artifactFolder)).toBe(true);
+    await store.discardOriginal(staged);
+    expect(fs.existsSync(artifactFolder)).toBe(false);
+    expect(await store.list(TASK_ID)).toEqual([]);
+  });
+
+  it('sweeps a folder a quit left holding only a day-old copy, and keeps one still copying', async () => {
+    const taskFolder = path.join(projectPath, '.kangentic', 'artifacts', TASK_ID);
+    const twoDaysAgo = Date.now() - 2 * ABANDONED_STAGING_MS;
+    const abandoned = path.join(taskFolder, 'abandoned001', stagingName('save', twoDaysAgo));
+    fs.mkdirSync(abandoned, { recursive: true });
+    fs.writeFileSync(path.join(abandoned, 'clip.mp4'), 'x');
+    // A copy begun a minute ago may be another app's on the same folder (a second computer on one host): it stays.
+    const young = path.join(taskFolder, 'othercopy001', stagingName('save', Date.now() - 60_000));
+    fs.mkdirSync(young, { recursive: true });
+    fs.writeFileSync(path.join(young, 'clip.mp4'), 'x');
+    // A torn record beside a version keeps its folder: only a folder of copies is a quit's leftover.
+    const torn = path.join(taskFolder, 'tornrecord01');
+    fs.mkdirSync(path.join(torn, 'v1'), { recursive: true });
+    fs.writeFileSync(path.join(torn, 'artifact.json'), '{');
+    const staged = await store.stageOriginal({ taskId: TASK_ID, name: 'Copying', kind: 'file', files: page() });
+    expect(await store.list(TASK_ID)).toEqual([]);
+    expect(fs.existsSync(path.join(taskFolder, 'abandoned001'))).toBe(false);
+    expect(fs.existsSync(young)).toBe(true);
+    expect(fs.existsSync(torn)).toBe(true);
+    expect(fs.existsSync(path.join(taskFolder, staged.artifactId))).toBe(true);
+    const artifact = await store.commitOriginal(staged);
+    expect((await store.list(TASK_ID)).map((listed) => listed.id)).toEqual([artifact.id]);
+  });
+});
+
+const hasPosixShell = process.platform !== 'win32'
+  && spawnSync('sh', ['-c', 'exit 0'], { stdio: 'ignore' }).status === 0
+  && spawnSync('base64', ['--version'], { stdio: 'ignore' }).status !== null;
+
+describe.runIf(hasPosixShell)('LocalArtifactStore on a host, through the real scripts', () => {
+  let scratch: string;
+  let home: string;
+  let hostProject: string;
+  let host: HostCommandAccess;
+
+  beforeEach(() => {
+    scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'kangentic-host-artifacts-'));
+    home = path.join(scratch, 'home');
+    hostProject = path.join(home, 'project');
+    fs.mkdirSync(hostProject, { recursive: true });
+    host = {
+      runCommand: (request) => runHostCommand(request, { shellPath: '/bin/sh', cwd: home, baseEnv: { PATH: process.env.PATH, HOME: home } }),
+    };
+  });
+
+  afterEach(() => {
+    fs.rmSync(scratch, { recursive: true, force: true, maxRetries: 3 });
+  });
+
+  it('saves, lists, deletes a version and deletes the task on the host', async () => {
+    const store = new LocalArtifactStore(hostArtifactFs(host, hostProject));
+    const { artifact } = await store.saveVersion({ taskId: TASK_ID, name: 'Board', files: canvas() });
+    const second = await store.saveVersion({ taskId: TASK_ID, artifactId: artifact.id, files: canvas() });
+    expect(second.version).toBe(2);
+    expect((await store.list(TASK_ID)).map((listed) => listed.id)).toEqual([artifact.id]);
+    expect((await store.readFile(TASK_ID, artifact.id, 1, 'boards/a.html'))?.toString()).toBe('<p>a</p>');
+    expect(await store.contentBytes(TASK_ID, artifact.id, 1)).toBeGreaterThan(0);
+    await store.deleteVersions(TASK_ID, artifact.id, [1]);
+    expect(fs.existsSync(path.join(hostProject, '.kangentic', 'artifacts', TASK_ID, artifact.id, 'v1'))).toBe(false);
+    await store.deleteTask(TASK_ID);
+    expect(fs.existsSync(path.join(hostProject, '.kangentic', 'artifacts', TASK_ID))).toBe(false);
+  });
+
+  it('copies a file on the host into an Original and reads any span of it back through a handle', async () => {
+    const store = new LocalArtifactStore(hostArtifactFs(host, hostProject));
+    const clip = path.join(home, 'clip.mp4');
+    const digits = Buffer.from(Array.from({ length: 300_000 }, (_unused, index) => 48 + (index % 10)));
+    fs.writeFileSync(clip, digits);
+    const artifact = await store.saveOriginal({
+      taskId: TASK_ID,
+      name: 'Clip',
+      kind: 'video',
+      files: [{ path: 'clip.mp4', copyFrom: { place: 'host', path: clip, size: digits.length } }, ...page()],
+    });
+    const kept = path.join(hostProject, '.kangentic', 'artifacts', TASK_ID, artifact.id, 'original', 'clip.mp4');
+    expect(fs.readFileSync(kept).equals(digits)).toBe(true);
+    const handle = await store.openFile(TASK_ID, artifact.id, 'original', 'clip.mp4');
+    expect(handle?.size).toBe(digits.length);
+    expect((await handle?.read(200_003, 5))?.toString()).toBe('34567');
+    await handle?.close();
+    expect(await store.openFile(TASK_ID, artifact.id, 'original', 'missing.mp4')).toBeNull();
+    // A file outside the home is refused by the copy script, and nothing is left behind.
+    const outside = path.join(scratch, 'outside.mp4');
+    fs.writeFileSync(outside, 'x');
+    await expect(store.saveOriginal({
+      taskId: TASK_ID,
+      name: 'Outside',
+      kind: 'video',
+      files: [{ path: 'clip.mp4', copyFrom: { place: 'host', path: outside, size: 1 } }, ...page()],
+    })).rejects.toThrow();
+    expect((await store.list(TASK_ID)).map((listed) => listed.id)).toEqual([artifact.id]);
+  });
+
+  it('removes a task\'s drawings on the host', async () => {
+    const drawings = path.join(hostProject, '.kangentic', 'drawings');
+    fs.mkdirSync(path.join(drawings, TASK_ID, 'boards'), { recursive: true });
+    const files = hostArtifactFs(host, hostProject, 'drawings');
+    await files.removeTree(path.join(drawings, TASK_ID));
+    expect(fs.readdirSync(drawings)).toEqual([]);
+  });
+
+  it('refuses to remove anything outside the artifacts folder', async () => {
+    const files = hostArtifactFs(host, hostProject);
+    const outside = path.join(hostProject, 'keep');
+    fs.mkdirSync(outside);
+    // The TypeScript guard stops this before the host is asked.
+    await expect(files.removeTree(outside)).rejects.toThrow();
+    // An artifacts folder that is a link out of the home is refused by the script itself.
+    const linked = path.join(hostProject, '.kangentic', 'artifacts');
+    fs.mkdirSync(path.dirname(linked), { recursive: true });
+    fs.symlinkSync(scratch, linked);
+    await expect(files.removeTree(path.join(linked, TASK_ID))).rejects.toThrow(/refused/);
+    expect(fs.existsSync(outside)).toBe(true);
+  });
+
+  it('refuses a link inside the artifacts folder that leads elsewhere under the home', async () => {
+    const files = hostArtifactFs(host, hostProject);
+    const root = path.join(hostProject, '.kangentic', 'artifacts');
+    fs.mkdirSync(root, { recursive: true });
+    // Under the home, so only the root check (not the home check) can refuse it.
+    const elsewhere = path.join(home, 'elsewhere');
+    fs.mkdirSync(path.join(elsewhere, 'victim'), { recursive: true });
+    fs.writeFileSync(path.join(elsewhere, 'victim', 'keep.txt'), 'keep');
+    fs.symlinkSync(elsewhere, path.join(root, TASK_ID));
+    await expect(files.removeTree(path.join(root, TASK_ID, 'victim'))).rejects.toThrow(/refused/);
+    expect(fs.readFileSync(path.join(elsewhere, 'victim', 'keep.txt'), 'utf8')).toBe('keep');
+    await expect(files.writeFile(path.join(root, TASK_ID, 'written.txt'), Buffer.from('x'))).rejects.toThrow(/refused/);
+    expect(fs.existsSync(path.join(elsewhere, 'written.txt'))).toBe(false);
+    await expect(files.readFile(path.join(root, TASK_ID, 'victim', 'keep.txt'), 100)).rejects.toThrow(/refused/);
+    // Control: a real folder under the root is removed, so the refusals above are the link's doing.
+    fs.mkdirSync(path.join(root, 'real-task', 'sub'), { recursive: true });
+    await files.removeTree(path.join(root, 'real-task'));
+    expect(fs.existsSync(path.join(root, 'real-task'))).toBe(false);
+  });
+
+  it('reads what an agent saves from the host: a folder walk, a single page, and every refusal', async () => {
+    const source = path.join(home, 'canvas');
+    fs.mkdirSync(path.join(source, 'boards'), { recursive: true });
+    fs.mkdirSync(path.join(source, '.git'));
+    fs.mkdirSync(path.join(source, 'node_modules', 'pkg'), { recursive: true });
+    fs.writeFileSync(path.join(source, 'canvas.json'), '{}');
+    fs.writeFileSync(path.join(source, 'boards', 'a.html'), '<p>a</p>');
+    fs.writeFileSync(path.join(source, '.git', 'HEAD'), 'ref');
+    fs.writeFileSync(path.join(source, 'node_modules', 'pkg', 'index.js'), 'x');
+    const walked = await readHostSource(host, source);
+    expect(walked.map((file) => file.path).sort()).toEqual(['boards/a.html', 'canvas.json']);
+    expect(walked.find((file) => file.path === 'boards/a.html')?.bytes.toString()).toBe('<p>a</p>');
+
+    const single = path.join(home, 'page.html');
+    fs.writeFileSync(single, '<p>page</p>');
+    // A page is copied on the host, never sent here.
+    expect(await readHostSource(host, single)).toEqual([{ path: 'index.html', copyFrom: { place: 'host', path: single, size: 11 } }]);
+
+    // A file outside the home, a link, a missing path and a relative one are refused by the script.
+    const outsideFile = path.join(scratch, 'outside.html');
+    fs.writeFileSync(outsideFile, '<p>outside</p>');
+    await expect(readHostSource(host, outsideFile)).rejects.toThrow(/beneath this host's home/);
+    const linkedFolder = path.join(home, 'linked');
+    fs.symlinkSync(scratch, linkedFolder);
+    await expect(readHostSource(host, linkedFolder)).rejects.toThrow(/beneath this host's home/);
+    await expect(readHostSource(host, path.join(home, 'nothing-here'))).rejects.toThrow(/Nothing is at/);
+    await expect(readHostSource(host, 'relative/path')).rejects.toThrow(/beneath this host's home/);
+
+    // Past the file cap is refused, not cut short.
+    const crowded = path.join(home, 'crowded');
+    fs.mkdirSync(crowded);
+    for (let index = 0; index <= MAX_ARTIFACT_FILES; index += 1) fs.writeFileSync(path.join(crowded, `f${index}.html`), 'x');
+    await expect(readHostSource(host, crowded)).rejects.toThrow(/more than/);
+  });
+
+  it('fails loudly on a folder it cannot enter, never answering with an empty list', async () => {
+    if (process.getuid?.() === 0) return; // root enters any folder
+    const locked = path.join(home, 'locked');
+    fs.mkdirSync(locked);
+    fs.chmodSync(locked, 0o000);
+    try {
+      await expect(readHostSource(host, locked)).rejects.toThrow(/could not list/);
+    } finally {
+      fs.chmodSync(locked, 0o755);
+    }
+  });
+});

@@ -1,0 +1,19 @@
+{
+  "boards": [
+    {
+      "file": "cart.html",
+      "title": "Cart",
+      "width": 760
+    },
+    {
+      "file": "payment.html",
+      "title": "Payment",
+      "width": 760
+    },
+    {
+      "file": "receipt.html",
+      "title": "Receipt",
+      "width": 760
+    }
+  ]
+}

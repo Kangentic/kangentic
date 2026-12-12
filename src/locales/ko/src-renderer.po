@@ -1098,6 +1098,10 @@ msgstr "작업 삭제"
 msgid "Describe the task for the agent..."
 msgstr "에이전트에게 맡길 작업을 설명하세요..."
 
+#: src/renderer/hooks/useProjectRelocation.tsx
+msgid "Design agent"
+msgstr ""
+
 #: src/renderer/hooks/useDictation.ts
 #, fuzzy
 msgid "Dictation could not start: {reason}"
@@ -2277,6 +2281,10 @@ msgstr "이 프로젝트는 더 이상 Kangentic에 없습니다."
 #, fuzzy
 msgid "This task is no longer available."
 msgstr "이 작업은 더 이상 사용할 수 없습니다."
+
+#: src/renderer/pop-out/roots/PopOutArtifactsRoot.tsx
+msgid "This task is no longer on the board"
+msgstr ""
 
 #: src/renderer/hooks/usePromptSender.ts
 #, fuzzy

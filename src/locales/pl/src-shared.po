@@ -188,6 +188,11 @@ msgctxt "spoken language"
 msgid "Arabic"
 msgstr "Arabski"
 
+#: src/shared/pop-out/pop-out.ts
+#, fuzzy
+msgid "Artifacts"
+msgstr "Artefakty"
+
 #: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "At a turn end the turn is over, so it sends at once."
@@ -384,11 +389,6 @@ msgstr "nie pasuje do {pattern}"
 msgctxt "task status"
 msgid "Done"
 msgstr "Gotowe"
-
-#: src/shared/keybindings/keybindings.ts
-#, fuzzy
-msgid "Draw on the page"
-msgstr "Rysuj na stronie"
 
 #: src/shared/dictation/dictation-languages.ts
 #, fuzzy
@@ -666,6 +666,10 @@ msgstr "Przejrzyj moje wcześniejsze rozmowy w tym projekcie i znajdź wiadomoś
 #, fuzzy
 msgid "Main project checkout path. Always the base repo, even when the task has a worktree."
 msgstr "Ścieżka głównej kopii roboczej projektu. Zawsze bazowe repozytorium, nawet gdy zadanie ma drzewo robocze."
+
+#: src/shared/keybindings/keybindings.ts
+msgid "Mark the page"
+msgstr ""
 
 #: src/shared/automations/final-line-match.ts
 #, fuzzy
@@ -1276,11 +1280,6 @@ msgstr "Przeszukaj dane wyjściowe aktywnego terminala, przejmując ten klawisz 
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
-msgid "Select element"
-msgstr "Zaznacz element"
-
-#: src/shared/keybindings/keybindings.ts
-#, fuzzy
 msgid "Select the next file in the Changes panel."
 msgstr "Zaznacz następny plik w panelu Zmiany."
 
@@ -1293,6 +1292,10 @@ msgstr "Zaznacz poprzedni plik w panelu Zmiany."
 #, fuzzy
 msgid "Send every annotation"
 msgstr "Wyślij wszystkie adnotacje"
+
+#: src/shared/keybindings/keybindings.ts
+msgid "Send every note"
+msgstr ""
 
 #: src/shared/automations/automation-manifest.ts
 #, fuzzy
@@ -1367,6 +1370,10 @@ msgstr "Pokaż lub ukryj przeglądarkę Kangentic w oknie zadania."
 #, fuzzy
 msgid "Show or hide the project sidebar."
 msgstr "Pokaż lub ukryj pasek boczny projektu."
+
+#: src/shared/keybindings/keybindings.ts
+msgid "Show or hide the task's artifacts over the task window body."
+msgstr ""
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
@@ -1624,6 +1631,10 @@ msgstr "Tytuł"
 #, fuzzy
 msgid "Toggle Agent Monitor"
 msgstr "Przełącz monitor agentów"
+
+#: src/shared/keybindings/keybindings.ts
+msgid "Toggle Artifacts view"
+msgstr ""
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy

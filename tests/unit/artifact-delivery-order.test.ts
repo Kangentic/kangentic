@@ -1,0 +1,170 @@
+/**
+ * The Artifacts view sends without waiting (#1370), so main can be asked for a
+ * second delivery while the first still waits on its agent to start. Two pastes
+ * at once would mix in the agent's prompt.
+ */
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const held = vi.hoisted(() => ({ messages: [] as string[] }));
+vi.mock('../../src/main/db/database', () => ({ getProjectDb: () => ({}) }));
+vi.mock('../../src/main/db/repositories/sent-session-message-repository', () => ({
+  SentSessionMessageRepository: class { listHeldForTask(): [] { return []; } },
+}));
+vi.mock('../../src/main/held-messages/held-messages', () => ({
+  holdTaskMessage: (_context: unknown, input: { message: string }) => {
+    held.messages.push(input.message);
+    return { status: 'held' };
+  },
+}));
+beforeEach(() => { held.messages.length = 0; });
+
+import { buildVersionFor, noteBuildSave } from '../../src/main/artifacts/local/artifact-builds';
+import { sendArtifactMessage, type ArtifactDeliveryScope } from '../../src/main/artifacts/local/artifact-delivery';
+import { briefInFirstMessage, DESIGN_AGENT_REMINDER } from '../../src/main/artifacts/design-agent-prompt';
+import type { IpcContext } from '../../src/main/ipc/ipc-context';
+import type { LocalArtifact } from '../../src/shared/types';
+
+const artifact: LocalArtifact = {
+  id: 'artifact-1', taskId: 'task-1', name: 'Pricing page', kind: 'page', original: null,
+  versions: [{ number: 1, savedAt: '2026-01-01T00:00:00.000Z', bytes: 10 }], nextVersion: 2,
+  createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
+};
+
+const notes = (text: string) => ({ kind: 'notes', artifactId: 'artifact-1', version: 1, notes: [{ number: 1, text, board: null }] });
+
+function rig(submit: (payload: string) => Promise<void>) {
+  const pasted: string[] = [];
+  const context = {
+    sessionManager: { getSessionAgentName: () => undefined },
+    terminalSubmit: {
+      submitContent: async (_sessionId: string, payload: string) => {
+        pasted.push(payload);
+        await submit(payload);
+      },
+    },
+  } as unknown as IpcContext;
+  return { pasted, context };
+}
+
+function scopeFor(taskId: string, designAgentSession: () => Promise<string | null>): ArtifactDeliveryScope {
+  return {
+    projectId: 'project-1', projectPath: 'project', taskId, designAgentSession,
+    store: { get: async () => artifact, addPendingPrompt: async () => {}, dropPendingPrompt: async () => {} } as unknown as ArtifactDeliveryScope['store'],
+  };
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (error: Error) => void;
+  const promise = new Promise<T>((resolveWith, rejectWith) => { resolve = resolveWith; reject = rejectWith; });
+  return { promise, resolve, reject };
+}
+
+const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+/** The task's own agent, with no Design agent set. */
+function taskAgentRig(agentLeft: boolean) {
+  const { pasted, context } = rig(() => Promise.resolve());
+  const retired: string[] = [];
+  Object.assign(context.sessionManager, {
+    findLiveSessionByTaskId: () => (retired.length === 0 ? { id: 'session-1' } : undefined),
+    isWritable: () => retired.length === 0,
+    hasAgentLeft: async () => agentLeft,
+    retireAgentlessSession: (sessionId: string) => { retired.push(sessionId); },
+  });
+  return { pasted, context, retired };
+}
+
+describe('a message for the task agent', () => {
+  it('is pasted into the agent while it runs', async () => {
+    const { pasted, context, retired } = taskAgentRig(false);
+    await sendArtifactMessage(context, scopeFor('task-1', () => Promise.resolve(null)), notes('bluer'));
+    expect(pasted).toHaveLength(1);
+    expect(retired).toEqual([]);
+  });
+
+  it('is held, never run in the shell the agent left, once the agent has exited', async () => {
+    const { pasted, context, retired } = taskAgentRig(true);
+    const result = await sendArtifactMessage(context, scopeFor('task-1', () => Promise.resolve(null)), notes('bluer'));
+    expect(result).toEqual({ outcome: 'held', sessionId: null });
+    expect(held.messages).toHaveLength(1);
+    expect(pasted).toEqual([]);
+    expect(retired).toEqual(['session-1']);
+  });
+});
+
+describe('artifact delivery order', () => {
+  it('pastes one send at a time, in the order they were asked for', async () => {
+    const started = deferred<string>();
+    const firstPaste = deferred<void>();
+    const { pasted, context } = rig((payload) => (payload.includes('first') ? firstPaste.promise : Promise.resolve()));
+    const scope = scopeFor('task-1', () => started.promise);
+    const first = sendArtifactMessage(context, scope, notes('first'));
+    const second = sendArtifactMessage(context, scope, notes('second'));
+    await settle();
+    expect(pasted).toHaveLength(0);
+
+    started.resolve('session-1');
+    await settle();
+    expect(pasted).toHaveLength(1);
+    expect(pasted[0]).toContain('first');
+
+    firstPaste.resolve();
+    await expect(first).resolves.toEqual({ outcome: 'sent', sessionId: 'session-1' });
+    await expect(second).resolves.toEqual({ outcome: 'sent', sessionId: 'session-1' });
+    expect(pasted[1]).toContain('second');
+  });
+
+  it('tells a Design agent its whole job in the first message that reaches it, then one line', async () => {
+    const { pasted, context } = rig((payload) => (payload.includes('lost') ? Promise.reject(new Error('the terminal closed')) : Promise.resolve()));
+    const scope = scopeFor('task-brief', () => Promise.resolve('session-brief'));
+    briefInFirstMessage('session-brief');
+    await expect(sendArtifactMessage(context, scope, notes('lost'))).rejects.toThrow();
+    await sendArtifactMessage(context, scope, notes('first'));
+    await sendArtifactMessage(context, scope, notes('second'));
+    expect(pasted.map((payload) => payload.includes('You are the Design agent for this task.'))).toEqual([true, true, false]);
+    expect(pasted[2]).toContain(DESIGN_AGENT_REMINDER);
+    // The owner's own words still open the message, so a column that reads them matches.
+    expect(pasted.map((payload) => payload.split('\n')[0])).toEqual(['lost', 'first', 'second']);
+  });
+
+  it('keeps the notes as the next version\'s prompt before they are pasted, and takes them back when the paste fails', async () => {
+    const steps: string[] = [];
+    const { context } = rig((payload) => {
+      steps.push('paste');
+      return payload.includes('lost') ? Promise.reject(new Error('the terminal closed')) : Promise.resolve();
+    });
+    const scope = scopeFor('task-1', () => Promise.resolve('session-1'));
+    scope.store.addPendingPrompt = async (_taskId, _artifactId, kept) => { steps.push(`keep ${kept.join()}`); };
+    scope.store.dropPendingPrompt = async (_taskId, _artifactId, dropped) => { steps.push(`drop ${dropped.join()}`); };
+    await sendArtifactMessage(context, scope, notes('bluer'));
+    await expect(sendArtifactMessage(context, scope, notes('lost'))).rejects.toThrow();
+    expect(steps).toEqual(['keep bluer', 'paste', 'keep lost', 'paste', 'drop lost']);
+  });
+
+  it('fixes the version the notes are on before they are pasted, so a fast answer never overwrites it', async () => {
+    const turn = { sessionId: 'session-1', turnStartedAt: 1000 };
+    noteBuildSave('project-1', 'task-1', 'artifact-1', turn, 1);
+    const replacedByAnswer: Array<number | undefined> = [];
+    // The agent saves its answer while main still waits for the paste to be confirmed.
+    const { context } = rig(async () => { replacedByAnswer.push(buildVersionFor('project-1', 'task-1', 'artifact-1', turn)); });
+    await sendArtifactMessage(context, scopeFor('task-1', () => Promise.resolve('session-1')), notes('bluer'));
+    expect(replacedByAnswer).toEqual([undefined]);
+  });
+
+  it('sends the next one after one that failed, and never waits on another task', async () => {
+    const stuck = deferred<string>();
+    const { pasted, context } = rig(() => Promise.resolve());
+    const starts = [stuck.promise, Promise.resolve('session-1')];
+    const scope = scopeFor('task-1', () => starts.shift() ?? Promise.resolve('session-1'));
+    const first = sendArtifactMessage(context, scope, notes('first'));
+    const second = sendArtifactMessage(context, scope, notes('second'));
+    await sendArtifactMessage(context, scopeFor('task-2', () => Promise.resolve('session-2')), notes('other task'));
+    expect(pasted).toHaveLength(1);
+
+    stuck.reject(new Error('no agent'));
+    await expect(first).rejects.toThrow('no agent');
+    await expect(second).resolves.toEqual({ outcome: 'sent', sessionId: 'session-1' });
+    expect(pasted[1]).toContain('second');
+  });
+});

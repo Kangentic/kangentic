@@ -346,6 +346,18 @@ export interface CommandOptions {
    */
   readableDirectories?: readonly string[];
   /**
+   * Text added to the CLI's system prompt, joined with the browser policy into its one flag
+   * (`appendedSystemPrompt`). Set only for a Design agent, and only on an adapter that declares
+   * `takesSystemPrompt`; any other is told in its first message (`design-agent-prompt.ts`).
+   */
+  systemPrompt?: string;
+  /**
+   * The only folders the agent's file tools may write in, the machine's temp folder aside
+   * (`design-edit-hook.ts`), the one it draws in first. Set only for a Design agent. Claude and
+   * Droid hold it with a hook; any other adapter ignores it.
+   */
+  editFolders?: readonly string[];
+  /**
    * Present only when this project's execution mode for this agent is
    * 'remote' (resolved by the spawn chokepoint from `agent.executionServers`
    * + `agent.execution`). Adapters that declare `remoteExecution` read this
@@ -778,6 +790,14 @@ export interface AgentAdapter {
   readonly supportsPlanAutoApproval?: boolean;
 
   /**
+   * The name of the CLI's tool that publishes a page and answers with its link, which the
+   * adapter's hooks report as `SessionEvent.urls` (`extractToolUrls`). As the Design agent it
+   * can then publish a local artifact (#1370), and the request names this tool. Absent: the
+   * Artifacts view shows no Publish for this agent.
+   */
+  readonly artifactPublishTool?: string;
+
+  /**
    * True when the CLI, resumed with no permission-mode flag, starts in the mode
    * the conversation was last in. A resume in the column the session was paused
    * in then leaves the flag off (`keepsSessionPermissionMode`), so a mode the
@@ -920,6 +940,9 @@ export interface AgentAdapter {
    * A workflow agent without it reads only its own project.
    */
   readonly supportsReadableDirectories?: boolean;
+
+  /** True when `buildCommand` honours `CommandOptions.systemPrompt`. */
+  readonly takesSystemPrompt?: boolean;
 
   /** Build the shell command string to spawn the agent. */
   buildCommand(options: SpawnCommandOptions): string;

@@ -1,0 +1,846 @@
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { GalleryThumbnails, Grid2x2, PencilSparkles } from 'lucide-react';
+import { Trans, useLingui } from '@lingui/react/macro';
+import { useKeybinding } from '../../../hooks/useKeybinding';
+import { useSessionStore } from '../../../stores/session-store';
+import { artifactSendKey, artifactStillKey, localArtifactsKey, useLocalArtifactsStore, type ArtifactSendOnItsWay } from '../../../stores/local-artifacts-store';
+import { useConfigStore, shownTheme } from '../../../stores/config-store';
+import { useArtifactAgent, type ArtifactAgent } from './artifact-agent';
+import { ArtifactNoAgentRow } from './ArtifactNoAgentRow';
+import { useToastStore } from '../../../stores/toast-store';
+import { ipcFailureToastFields } from '../../../lib/ipc-error';
+import { formatBytes } from '../../../lib/format-bytes';
+import { ConfirmDialog } from '../../dialogs/ConfirmDialog';
+import { Tooltip } from '../../Tooltip';
+import { PopOutButton } from '../../../pop-out/PopOutButton';
+import { isActive, requiresUserInteraction } from '../../../../shared/activity-engine/activity-state';
+import { THEME_BASES, type ArtifactSendInput, type ArtifactSendResult, type ArtifactsPlace, type LocalArtifact, type Task } from '../../../../shared/types';
+import { MOUSE_BACK_BUTTON, MOUSE_FORWARD_BUTTON, type ArtifactPickedElement, type ViewerInsets, type ViewerMark, type ViewerMarkPlaces, type ViewerPoint, type ViewerTool, type ViewerVersionRef, type ViewerViewState } from '../../../../shared/artifacts/artifact-viewer-protocol';
+import { ArtifactViewerFrame, type ArtifactViewerHandle } from './ArtifactViewerFrame';
+import { ArtifactsOverview } from './ArtifactsOverview';
+import { ArtifactSourceIcon } from './ArtifactCard';
+import { ArtifactAgentDrawer } from './ArtifactAgentDrawer';
+import { ArtifactNotesPanel } from './ArtifactNotesPanel';
+import { ArtifactTimeline } from './ArtifactTimeline';
+import { useArtifactTimeline } from './use-artifact-timeline';
+import { MarkNoteField } from './MarkNoteField';
+import { EMPTY_NOTES_DRAFT, addNote, addStroke, canAddNote, clearPending, notesToSend, notesVersion, pickElement, removeNote, updateNote, viewerMarks, withdrawPick, withoutNotes, type ArtifactNotesDraft } from './artifact-notes-model';
+import { escapeOwnedElsewhere } from '../../../utils/escape-ownership';
+import { motionReduced } from '../../../utils/motion-reduced';
+import { isAnyOverlayOpen } from '../../../utils/overlay-gate';
+import { ArtifactPublishButton, usePublishButtonState } from './ArtifactPublishButton';
+import { ArtifactNameMenu, ArtifactVersionMenu, type ArtifactDeleteRequest } from './ArtifactVersionMenu';
+import { artifactBytes, buildingVersionOf, shownVersion, versionsBytes } from './artifacts-view-model';
+import { latestVersion, versionRevision, versionsBefore } from '../../../../shared/artifacts/local-artifacts';
+import { openInDefaultBrowser } from './open-in-default-browser';
+import { ArtifactsIntroCard } from './ArtifactsIntroCard';
+import { ZoomControl } from './ZoomControl';
+import { ArtifactToolbar } from './ArtifactToolbar';
+import { readArtifactTool, storeArtifactTool } from './artifact-tool-choice';import { CANVAS_DOTS } from './canvas-dots';
+import { reportRendererFailure } from '../../../utils/renderer-failure';
+
+/** How the view sits: over the window body, or in a window of its own. */
+export type ArtifactsViewLayout = 'full' | 'window';
+
+interface ArtifactsViewProps {
+  task: Task;
+  /** The task's own project, for every call: a retained window shows a task the board is not on. */
+  projectId: string;
+  /** The window is on screen. A hidden one drops the viewer and its poll. */
+  showing: boolean;
+  /** The window takes the keyboard's shortcuts: it is the focused one, with nothing over it. */
+  ownsKeys: boolean;
+  layout: ArtifactsViewLayout;
+}
+
+/** A control floating over the canvas. */
+const PILL_CLASS = 'pointer-events-auto flex min-w-0 items-center gap-0.5 rounded-[9px] border border-edge bg-surface-raised p-1 shadow-lg';
+/** The two pills at the top stand one height, whichever buttons each holds. */
+const TOP_PILL_HEIGHT = 'min-h-[38px]';
+/** How far the floating controls reach over the canvas: the pills at the top, the message field at the bottom. */
+const VIEWER_INSETS: ViewerInsets = { top: 28, bottom: 56 };
+/** A PDF is Chromium's own viewer, with its toolbar at the top: it fills the room between the floating controls. */
+const PDF_INSETS: ViewerInsets = { top: 60, bottom: 64 };
+/** While the Timeline is open the canvas ends above it, so it covers nothing. */
+const TIMELINE_BOTTOM = 248;
+/** The Timeline without its pictures, in a view too short for the whole panel and the pill above it. */
+const SHORT_TIMELINE_BOTTOM = 141;
+const SHORT_VIEW_PX = 300;
+const NO_MARKS: ViewerMark[] = [];
+const NO_SENDS: readonly ArtifactSendOnItsWay[] = [];
+const NOTE_FIELD_CLEAR = { top: 56, bottom: 72 };
+const HEADER_BUTTON_CLASS = 'flex flex-shrink-0 items-center gap-1.5 whitespace-nowrap rounded px-2 py-1 text-xs text-fg-tertiary transition-colors hover:bg-surface-hover hover:text-fg';
+
+function PillDivider() {
+  return <span className="mx-0.5 h-4 w-px flex-shrink-0 bg-edge" aria-hidden="true" />;
+}
+
+/** The top row over an open artifact: its pill at the left, the view's own buttons at the right. */
+function FloatingRow({ left, right }: { left: ReactNode; right: ReactNode }) {
+  return (
+    <div className="pointer-events-none absolute inset-x-3 top-3 z-20 flex items-start justify-between gap-2">
+      <div className="min-w-0">{left}</div>
+      {right && <div className={`${PILL_CLASS} ${TOP_PILL_HEIGHT} flex-shrink-0`} data-testid="artifacts-view-corner">{right}</div>}
+    </div>
+  );
+}
+
+/** Which artifact is open and where, in the session store, or for a window of its own in local state. */
+function useArtifactsPlacement(taskId: string, detached: boolean) {
+  const storedSelected = useSessionStore((state) => state.artifactsSelected[taskId] ?? null);
+  const storedPlace = useSessionStore((state) => state.artifactsPlace[taskId] ?? null);
+  const setStoredSelected = useSessionStore((state) => state.setArtifactsSelected);
+  const setStoredPlace = useSessionStore((state) => state.setArtifactsPlace);
+  // A window of its own is another renderer: writing the session store there
+  // would save over the main window's view state for this task.
+  const [localSelected, setLocalSelected] = useState<string | null>(null);
+  const [localPlace, setLocalPlace] = useState<ArtifactsPlace | null>(null);
+  const select = useCallback((artifactId: string | null) => {
+    if (detached) setLocalSelected(artifactId);
+    else setStoredSelected(taskId, artifactId);
+  }, [detached, setStoredSelected, taskId]);
+  const place = useCallback((next: ArtifactsPlace) => {
+    if (detached) setLocalPlace(next);
+    else setStoredPlace(taskId, next);
+  }, [detached, setStoredPlace, taskId]);
+  return {
+    selectedId: detached ? localSelected : storedSelected,
+    savedPlace: detached ? localPlace : storedPlace,
+    select,
+    place,
+  };
+}
+
+/**
+ * Ends the view's building state at the turn end of the session that took the
+ * send: once it has worked and then waits for the person, or once it is gone.
+ */
+function useBuildingEnd(projectId: string, taskId: string) {
+  const key = localArtifactsKey(projectId, taskId);
+  const building = useLocalArtifactsStore((state) => state.building[key] ?? null);
+  const sessionId = building?.sessionId ?? null;
+  const activity = useSessionStore((state) => (sessionId ? state.sessionActivity[sessionId] : undefined));
+  const sessionGone = useSessionStore((state) => {
+    if (!sessionId) return false;
+    const session = state.sessions.find((entry) => entry.id === sessionId);
+    return !session || session.status === 'exited' || session.status === 'suspended';
+  });
+  const workedRef = useRef(false);
+  useEffect(() => {
+    workedRef.current = false;
+  }, [sessionId]);
+  useEffect(() => {
+    if (!building) return;
+    if (isActive(activity)) workedRef.current = true;
+    if (sessionGone || (workedRef.current && requiresUserInteraction(activity))) {
+      useLocalArtifactsStore.getState().endBuilding(projectId, taskId);
+    }
+  }, [activity, building, projectId, sessionGone, taskId]);
+  return building;
+}
+
+/**
+ * A task's artifacts (#1370): the overview of every local page and canvas and
+ * every linked artifact, or one local artifact in the canvas viewer with its
+ * version menu. Over the window body, or in a window of its own.
+ */
+export function ArtifactsView({ task, projectId, showing, ownsKeys, layout }: ArtifactsViewProps) {
+  const key = localArtifactsKey(projectId, task.id);
+  const entry = useLocalArtifactsStore((state) => state.byKey[key]);
+  const detached = layout === 'window';
+  const { selectedId, savedPlace, select, place } = useArtifactsPlacement(task.id, detached);
+  const themeName = useConfigStore(shownTheme);
+  const building = useBuildingEnd(projectId, task.id);
+  const showIntro = useConfigStore((state) => !state.loading && !state.config.artifactsIntroSeen);
+  const artifactAgent = useArtifactAgent(projectId, task);
+  const dismissIntro = useCallback(() => {
+    void useConfigStore.getState().updateConfig({ artifactsIntroSeen: true })
+      .catch((error: unknown) => { reportRendererFailure('artifacts', 'intro_seen', error); });
+  }, []);
+
+  useEffect(() => {
+    const store = useLocalArtifactsStore.getState();
+    void store.fetchTask(projectId, task.id);
+    return () => store.forgetTask(projectId, task.id);
+  }, [projectId, task.id]);
+
+  const artifacts = entry?.artifacts ?? null;
+  const selected = artifacts && selectedId ? artifacts.find((artifact) => artifact.id === selectedId) ?? null : null;
+
+  // The Design agent starts while the person looks, so a first message does not wait for it.
+  // The lane and the worktree are deps because main skips a task in To Do, or one whose worktree is not made yet.
+  const hasSelected = selected !== null;
+  const designAgent = artifactAgent.designAgent;
+  useEffect(() => {
+    if (!showing || !hasSelected || !designAgent) return;
+    void window.electronAPI.localArtifacts.warmAgent(task.id, projectId)
+      .catch((error: unknown) => { reportRendererFailure('artifacts', 'warm_agent', error); });
+  }, [showing, hasSelected, designAgent, projectId, task.id, task.swimlane_id, task.worktree_path]);
+
+  // A selection that no longer exists (deleted here, by an agent, or in another
+  // window) falls back to the overview once the list has answered.
+  useEffect(() => {
+    if (artifacts && selectedId && !selected) select(null);
+  }, [artifacts, selectedId, selected, select]);
+
+  // A new artifact the person brought, or an agent's first save after New canvas, opens.
+  const knownIdsRef = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (!artifacts) return;
+    const ids = new Set(artifacts.map((artifact) => artifact.id));
+    const known = knownIdsRef.current;
+    knownIdsRef.current = ids;
+    if (!known || selectedId) return;
+    const added = artifacts.find((artifact) => !known.has(artifact.id));
+    if (added) select(added.id);
+  }, [artifacts, select, selectedId]);
+
+  // The artifact last gone back from, which the mouse's forward button opens again.
+  const [leftId, setLeftId] = useState<string | null>(null);
+  const goBack = useCallback(() => {
+    setLeftId(selectedId);
+    select(null);
+  }, [select, selectedId]);
+
+  const corner = detached ? null : <PopOutButton kind="artifacts" params={{ taskId: task.id, projectId }} />;
+
+  const rootClass = layout === 'full'
+    ? 'absolute inset-0 z-10 flex flex-col bg-surface'
+    : 'relative flex h-full min-h-0 min-w-0 flex-1 flex-col bg-surface';
+
+  return (
+    <div
+      className={rootClass}
+      style={CANVAS_DOTS}
+      data-testid="artifacts-view"
+      data-layout={layout}
+      onMouseUp={(event) => {
+        // The mouse's back button over the pills or the notes goes back to the overview,
+        // as the canvas does, and its forward button there returns to the artifact just left.
+        // A portaled dialog or menu is in this tree but not this element.
+        if (event.button !== MOUSE_BACK_BUTTON && event.button !== MOUSE_FORWARD_BUTTON) return;
+        if (!event.currentTarget.contains(event.target as Node)) return;
+        event.preventDefault();
+        if (event.button === MOUSE_BACK_BUTTON) {
+          if (selected) goBack();
+        } else if (!selected && artifacts?.some((artifact) => artifact.id === leftId)) {
+          select(leftId);
+        }
+      }}
+    >
+      {selected ? (
+        <ArtifactDetail
+          key={selected.id}
+          task={task}
+          projectId={projectId}
+          artifact={selected}
+          showing={showing}
+          ownsKeys={ownsKeys}
+          themeName={themeName}
+          building={building && building.artifactId === selected.id ? building : null}
+          initialView={savedPlace && savedPlace.artifactId === selected.id ? { x: savedPlace.x, y: savedPlace.y, zoom: savedPlace.zoom, fitted: savedPlace.fitted === true } : null}
+          onView={(view) => place({ artifactId: selected.id, ...view })}
+          onBack={goBack}
+          trailing={corner}
+          agent={artifactAgent}
+        />
+      ) : (
+        <ArtifactsOverview
+          task={task}
+          projectId={projectId}
+          showing={showing}
+          ownsKeys={ownsKeys}
+          artifacts={artifacts}
+          failed={entry?.failed ?? false}
+          onOpen={(artifactId) => select(artifactId)}
+        />
+      )}
+      <ArtifactAgentDrawer
+        projectId={projectId}
+        taskId={task.id}
+        designAgent={artifactAgent.designAgent}
+        taskAgent={artifactAgent.taskAgent}
+        detached={detached}
+      />
+      {showIntro && showing && <ArtifactsIntroCard onDismiss={dismissIntro} />}
+    </div>
+  );
+}
+
+interface ArtifactDetailProps {
+  task: Task;
+  projectId: string;
+  artifact: LocalArtifact;
+  showing: boolean;
+  ownsKeys: boolean;
+  themeName: ReturnType<typeof shownTheme>;
+  building: { latestAtSend: number | null; sessionId: string } | null;
+  initialView: ViewerViewState | null;
+  onView: (view: ViewerViewState) => void;
+  onBack: () => void;
+  trailing: ReactNode;
+  /** Who takes the notes. With no one, the view is for looking: no marks, no Edit, no field. */
+  agent: ArtifactAgent;
+}
+
+function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeName, building, initialView, onView, onBack, trailing, agent }: ArtifactDetailProps) {
+  const { t } = useLingui();
+  const [picked, setPicked] = useState<ViewerVersionRef | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<ArtifactDeleteRequest | null>(null);
+  const shown = shownVersion(artifact, picked);
+  // A build saves over its version until its turn ends (#1370 [47]); each save is a new revision.
+  const shownSavedAt = shown === 'original' ? null : artifact.versions.find((entry) => entry.number === shown)?.savedAt ?? null;
+  const shownRevision = shownSavedAt ? versionRevision(shownSavedAt) : null;
+  const hasAgent = agent.available;
+  // Draw, Select or neither, kept as the person last left it.
+  const [tool, setTool] = useState(readArtifactTool);
+  const chooseTool = useCallback((next: ViewerTool) => {
+    setTool(next);
+    storeArtifactTool(next);
+  }, []);
+  const latest = latestVersion(artifact);
+  // The view's first place, read once per artifact: later saves of the place must not re-show it.
+  const [firstView] = useState(initialView);
+  // Until the canvas says where it opened, no number shows, and Fit view is lit, since one opens fitted.
+  const [zoom, setZoom] = useState<number | null>(initialView?.zoom ?? null);
+  const [fitted, setFitted] = useState(initialView ? initialView.fitted === true : true);
+
+  const timeline = useArtifactTimeline(artifact, shown, setPicked);
+  const timelineStop = timeline.open ? timeline.stops[timeline.index]?.version ?? null : null;
+  // The saved picture of the version the slider is on, until its page is asked for.
+  const timelinePicture = useLocalArtifactsStore((state) => (
+    timelineStop !== null && timelineStop !== shown ? state.stills[artifactStillKey(projectId, artifact, timelineStop)]?.dataUrl ?? null : null
+  ));
+
+  // Whether the Timeline has to leave its pictures out: a tall terminal or a small window.
+  const detailRef = useRef<HTMLDivElement>(null);
+  const [short, setShort] = useState(false);
+  useLayoutEffect(() => {
+    const detail = detailRef.current;
+    if (!detail) return;
+    const measure = () => {
+      // A hidden window has no height to judge by.
+      if (detail.clientHeight > 0) setShort(detail.clientHeight < SHORT_VIEW_PX);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(detail);
+    return () => observer.disconnect();
+  }, []);
+
+  // A new save moves the view to it: an agent answering notes shows its answer. It waits at the
+  // end of an open Timeline instead, which says where the view is.
+  const lastLatestRef = useRef(latest);
+  const timelineOpen = timeline.open;
+  useEffect(() => {
+    if (!timelineOpen && latest !== null && (lastLatestRef.current === null || latest > lastLatestRef.current)) setPicked(null);
+    lastLatestRef.current = latest;
+  }, [latest, timelineOpen]);
+
+  // A turn that ended with no new version says so, in place of the version it promised, until one is saved.
+  // Adjusted while rendering, when the building state changes, rather than in an effect.
+  const [noVersionAfter, setNoVersionAfter] = useState<number | null>(null);
+  const [previousBuilding, setPreviousBuilding] = useState(building);
+  if (previousBuilding !== building) {
+    setPreviousBuilding(building);
+    if (building) setNoVersionAfter(null);
+    else if (previousBuilding && (latest ?? 0) <= (previousBuilding.latestAtSend ?? 0)) setNoVersionAfter(latest ?? 0);
+  }
+
+  // Leaving a link's live site copies the Original again, until v1 freezes it (#1370 [41]). One
+  // an agent captured is frozen from the start.
+  const artifactId = artifact.id;
+  const originalFrozen = artifact.versions.length > 0 || artifact.original?.captured === true;
+  const onLiveLinkClosed = useCallback(() => {
+    if (originalFrozen) return;
+    void useLocalArtifactsStore.getState().retakeOriginal(projectId, task.id, artifactId);
+  }, [originalFrozen, projectId, task.id, artifactId]);
+
+  // The notes written on this artifact and not yet sent, kept per task in the view state [27].
+  const taskId = task.id;
+  const savedDraft = useSessionStore((state) => state.artifactsNotes[taskId]?.[artifactId]) ?? EMPTY_NOTES_DRAFT;
+  // What the view shows leaves out the notes on their way. They stay in the saved draft until
+  // the agent has them, so a send that fails brings them back and a quit loses none.
+  const sendKey = artifactSendKey(projectId, taskId, artifactId);
+  const sends = useLocalArtifactsStore((state) => state.sends[sendKey]) ?? NO_SENDS;
+  const draft = useMemo(() => withoutNotes(savedDraft, sends.flatMap((send) => send.noteIds)), [savedDraft, sends]);
+  // Read from the store, not this render, so a second press before the next render never sends a note twice.
+  const sendsNow = () => useLocalArtifactsStore.getState().sends[sendKey] ?? NO_SENDS;
+  const notYetSent = (full: ArtifactNotesDraft) => withoutNotes(full, sendsNow().flatMap((send) => send.noteIds));
+  const setDraft = useCallback((next: ArtifactNotesDraft) => {
+    useSessionStore.getState().setArtifactNotes(taskId, artifactId, next);
+  }, [taskId, artifactId]);
+  const currentDraft = useCallback(
+    () => useSessionStore.getState().artifactsNotes[taskId]?.[artifactId] ?? EMPTY_NOTES_DRAFT,
+    [taskId, artifactId],
+  );
+  const viewerRef = useRef<ArtifactViewerHandle | null>(null);
+  // A send's marks stay drawn until the picture that goes with it is taken.
+  const pictured = sends.find((send) => send.picturing)?.picturing ?? null;
+  const marks = useMemo(() => (shown === null ? [] : viewerMarks(pictured ?? draft, shown)), [draft, pictured, shown]);
+  // Where the marks are on the canvas, for the note field beside one. None while it moves.
+  const [places, setPlaces] = useState<ViewerMarkPlaces | null>(null);
+  const [moving, setMoving] = useState(false);
+  // The text at the waiting mark, the note its mark reopened, and the message: each its own field.
+  const [markText, setMarkText] = useState('');
+  const [editing, setEditing] = useState<{ noteId: string; text: string } | null>(null);
+  const [markCount, setMarkCount] = useState(0);
+  const [message, setMessage] = useState('');
+  /** The element the newest pick added to the waiting mark, which a double click takes back. */
+  const lastAddedPickRef = useRef<{ board: number; selector: string } | null>(null);
+
+  /** The draft with what is typed at the marks kept: a rewritten note, and the waiting mark's note. */
+  const draftWithTyped = (): ArtifactNotesDraft => {
+    let next = currentDraft();
+    if (editing) next = updateNote(next, editing.noteId, editing.text);
+    if (shown !== null && next.pending && canAddNote(next, markText)) next = addNote(next, markText, shown, crypto.randomUUID());
+    return next;
+  };
+  /** Close whatever field is open at a mark, keeping what was typed in it. */
+  const keepTyped = (): ArtifactNotesDraft => {
+    const next = draftWithTyped();
+    setEditing(null);
+    if (!next.pending) setMarkText('');
+    return next;
+  };
+  // A mark on the waiting mark's board joins its note; one anywhere else starts the next.
+  const draftForMark = (board: number): ArtifactNotesDraft => {
+    const pending = currentDraft().pending;
+    if (editing || (pending && pending.board !== board)) return keepTyped();
+    return currentDraft();
+  };
+  const onStroke = (board: number, boardTitle: string, points: ViewerPoint[]) => {
+    setDraft(addStroke(draftForMark(board), board, boardTitle, points));
+    setMarkCount((count) => count + 1);
+  };
+  const onPick = (board: number, boardTitle: string, element: ArtifactPickedElement) => {
+    const base = draftForMark(board);
+    const alreadyPicked = base.pending?.board === board && base.pending.picks?.some((pick) => pick.selector === element.selector) === true;
+    // Only a pick this click added is one a double click may take back.
+    lastAddedPickRef.current = alreadyPicked ? null : { board, selector: element.selector };
+    setDraft(pickElement(base, board, boardTitle, element));
+    setMarkCount((count) => count + 1);
+  };
+  // A double click makes the board live, so its first click's pick is taken back.
+  const onPickWithdrawn = (board: number, selector: string) => {
+    const added = lastAddedPickRef.current;
+    lastAddedPickRef.current = null;
+    if (added?.board !== board || added.selector !== selector) return;
+    const next = withdrawPick(currentDraft(), board, selector);
+    if (!next.pending) setMarkText('');
+    setDraft(next);
+  };
+  // A click that picks nothing drops the waiting mark, as Escape does, unless a note was typed at it.
+  const onPickMissed = () => {
+    const pending = currentDraft().pending;
+    if (!pending || editing || markText.trim() !== '') return;
+    setMarkText('');
+    setDraft(clearPending(currentDraft()));
+    viewerRef.current?.focus();
+  };
+  const onMark = (number: number) => {
+    const next = clearPending(keepTyped());
+    setMarkText('');
+    setDraft(next);
+    const note = notYetSent(next).notes[number - 1];
+    if (note) setEditing({ noteId: note.id, text: note.text });
+    setMarkCount((count) => count + 1);
+  };
+  const onPlaces = useCallback((next: ViewerMarkPlaces) => {
+    setPlaces(next);
+    setMoving(false);
+  }, []);
+
+  const sending = sends.length > 0;
+  const sendable = hasAgent
+    && (draft.notes.length > 0 || canAddNote(draft, message) || (draft.pending !== null && canAddNote(draft, markText)));
+
+  // Each send takes its picture before the next one goes, so they reach the agent in order.
+  const lastPictureRef = useRef<Promise<unknown>>(Promise.resolve());
+
+  // A sent message shows in the agent's bar. One kept for an agent that is not running shows nowhere.
+  const sayIfHeld = (result: ArtifactSendResult) => {
+    if (result.outcome !== 'held') return;
+    useToastStore.getState().addToast({
+      title: t`Held for the next agent`,
+      message: t`This task's next agent gets your message first.`,
+      variant: 'info',
+    });
+  };
+
+  /** Send these notes in the background. The view has already let go of them. */
+  const sendNotes = async (outgoing: ArtifactNotesDraft, shownAtSend: ViewerVersionRef): Promise<void> => {
+    const store = useLocalArtifactsStore.getState();
+    const version = notesVersion(outgoing, shownAtSend);
+    // Notes on the Original before any version are the first change of v1 [30].
+    const kind = latest === null ? 'edit' : 'notes';
+    const sendId = crypto.randomUUID();
+    const noteIds = outgoing.notes.map((note) => note.id);
+    // The picture shows the marks only while the notes' own version is on screen, and while no
+    // earlier send's are still drawn for theirs.
+    const canvas = version === shownAtSend && !sendsNow().some((send) => send.picturing) ? viewerRef.current : null;
+    store.beginSend(sendKey, { id: sendId, noteIds, picturing: canvas ? outgoing : null });
+    const picture = canvas ? canvas.capture().finally(() => store.endSendPicture(sendKey, sendId)) : Promise.resolve(null);
+    const pictures = Promise.all([lastPictureRef.current, picture]);
+    lastPictureRef.current = pictures;
+    try {
+      const [, capture] = await pictures;
+      const input: ArtifactSendInput = {
+        kind,
+        artifactId: artifact.id,
+        version,
+        notes: notesToSend(outgoing),
+        ...(capture ? { capturePngBase64: capture } : {}),
+      };
+      sayIfHeld(await store.send(projectId, task.id, input));
+      setDraft(withoutNotes(currentDraft(), noteIds));
+    } catch (error) {
+      // report-ok: main's IPC wrap reports a handler's rejection; the notes come back for another try.
+      useToastStore.getState().addToast({ title: t`Couldn't send the notes`, ...ipcFailureToastFields(error), variant: 'error' });
+    } finally {
+      store.endSend(sendKey, sendId);
+    }
+  };
+
+  // A send waits on nothing the person can see: the fields close and clear at once, and the
+  // next note can be written while this one is on its way.
+  const sendAll = () => {
+    if (!sendable || shown === null) return;
+    let complete = draftWithTyped();
+    // The message is a note with no mark, or the note of a mark nothing was typed at.
+    if (canAddNote(complete, message)) complete = addNote(complete, message, shown, crypto.randomUUID());
+    complete = clearPending(complete);
+    const outgoing = notYetSent(complete);
+    if (outgoing.notes.length === 0) return;
+    const markFieldOpen = editing !== null || draft.pending !== null;
+    setDraft(complete);
+    setMessage('');
+    setMarkText('');
+    setEditing(null);
+    void sendNotes(outgoing, shown);
+    if (markFieldOpen) viewerRef.current?.focus();
+  };
+  // Ctrl+Enter sends from anywhere in the view. The note fields take it themselves, the
+  // canvas passes its own on (`onSend`), and a terminal, a menu or a dialog keeps it.
+  useKeybinding('artifacts.sendNotes', sendAll, {
+    enabled: showing && ownsKeys && !timelineOpen,
+    when: (event) => event instanceof KeyboardEvent && !event.repeat && !escapeOwnedElsewhere(event) && !isAnyOverlayOpen(),
+  });
+
+  const edit = async () => {
+    const store = useLocalArtifactsStore.getState();
+    const sendId = crypto.randomUUID();
+    store.beginSend(sendKey, { id: sendId, noteIds: [], picturing: null });
+    try {
+      sayIfHeld(await store.send(projectId, task.id, { kind: 'edit', artifactId: artifact.id, version: 'original', notes: [] }));
+    } catch (error) {
+      // report-ok: main's IPC wrap reports a handler's rejection; the toast says why it failed.
+      useToastStore.getState().addToast({ title: t`Couldn't start the edit`, ...ipcFailureToastFields(error), variant: 'error' });
+    } finally {
+      store.endSend(sendKey, sendId);
+    }
+  };
+
+  const confirmText = (() => {
+    if (!pendingDelete) return null;
+    if (pendingDelete.kind === 'version') {
+      const version = pendingDelete.version;
+      const bytes = formatBytes(artifact.versions.find((entry) => entry.number === version)?.bytes ?? 0);
+      return { title: t`Delete v${version}?`, message: t`Removes v${version} (${bytes}). This can't be undone.` };
+    }
+    if (pendingDelete.kind === 'previous') {
+      const version = pendingDelete.version;
+      const older = versionsBefore(artifact, version);
+      const first = older[0]?.number ?? 0;
+      const last = older[older.length - 1]?.number ?? 0;
+      const bytes = formatBytes(versionsBytes(older));
+      return first === last
+        ? { title: t`Delete v${first}?`, message: t`Removes v${first} (${bytes}). This can't be undone.` }
+        : { title: t`Delete v${first} through v${last}?`, message: t`Removes every version before v${version} (${bytes}). This can't be undone.` };
+    }
+    const name = artifact.name;
+    const bytes = formatBytes(artifactBytes(artifact));
+    return {
+      title: t`Delete ${name}?`,
+      message: artifact.original
+        ? t`Removes the original and every version (${bytes}). This can't be undone.`
+        : t`Removes every version (${bytes}). This can't be undone.`,
+    };
+  })();
+
+  const runDelete = async (request: ArtifactDeleteRequest) => {
+    const store = useLocalArtifactsStore.getState();
+    try {
+      if (request.kind === 'version') await store.deleteVersion(projectId, task.id, artifact.id, request.version);
+      else if (request.kind === 'previous') await store.deletePreviousVersions(projectId, task.id, artifact.id, request.version);
+      else {
+        await store.deleteArtifact(projectId, task.id, artifact.id);
+        setDraft(EMPTY_NOTES_DRAFT);
+      }
+      if (request.kind === 'version' && picked === request.version) setPicked(null);
+    } catch (error) {
+      // report-ok: main's IPC wrap reports a handler's rejection; the toast says why it failed.
+      useToastStore.getState().addToast({ title: t`Couldn't delete`, ...ipcFailureToastFields(error), variant: 'error' });
+    }
+  };
+
+  // One slot after the name [40]: Edit while there is only the Original, then
+  // the version chip, which a version being drawn takes over with a spinner.
+  // Before v1 there is nothing to pick, so there is no chip until a build starts.
+  const buildingVersion = building ? buildingVersionOf(artifact, building.latestAtSend) : null;
+  const editButton = hasAgent && latest === null && artifact.original && !building && !sending ? (
+    <button type="button" onClick={() => void edit()} className={HEADER_BUTTON_CLASS} data-testid="artifacts-view-edit">
+      <PencilSparkles size={14} aria-hidden="true" />
+      <Trans>Edit</Trans>
+    </button>
+  ) : null;
+
+  // v1 draws itself beside what it is drawn from, until its turn ends [33].
+  const besideOriginal = building !== null && building.latestAtSend === null && typeof shown === 'number'
+    && artifact.original !== null && artifact.original.kind !== 'pdf';
+  const pdfShowing = shown === 'original' && artifact.original?.kind === 'pdf';
+  // Looking through versions, nothing is marked or sent.
+  const takesNotes = hasAgent && !timelineOpen;
+  const insets = useMemo(() => {
+    const closed = pdfShowing ? PDF_INSETS : VIEWER_INSETS;
+    return timelineOpen ? { top: closed.top, bottom: short ? SHORT_TIMELINE_BOTTOM : TIMELINE_BOTTOM } : closed;
+  }, [pdfShowing, timelineOpen, short]);
+  const editingNumber = editing ? draft.notes.findIndex((note) => note.id === editing.noteId) + 1 : 0;
+
+  const pill = (
+    <>
+      <div className={`${PILL_CLASS} ${TOP_PILL_HEIGHT}`} data-testid="artifact-pill">
+        <Tooltip label={t`All artifacts`}>
+          <button
+            type="button"
+            onClick={onBack}
+            aria-label={t`Back to all artifacts`}
+            className="flex-shrink-0 rounded p-1.5 text-fg-muted transition-colors hover:bg-surface-hover hover:text-fg"
+            data-testid="artifacts-view-back"
+          >
+            <Grid2x2 size={14} aria-hidden="true" />
+          </button>
+        </Tooltip>
+        <PillDivider />
+        <ArtifactNameMenu
+          name={artifact.name}
+          icon={<ArtifactSourceIcon url={artifact.original?.url ?? null} />}
+          onOpenInBrowser={() => void openInDefaultBrowser(projectId, task.id, artifact, t`Couldn't open the artifact`, shown ?? undefined)}
+          onDelete={() => setPendingDelete({ kind: 'artifact' })}
+          confirming={pendingDelete?.kind === 'artifact'}
+        />
+        {(editButton || artifact.versions.length > 0 || buildingVersion !== null) && <PillDivider />}
+        {editButton}
+        {(artifact.versions.length > 0 || buildingVersion !== null) && (
+          <ArtifactVersionMenu
+            artifact={artifact}
+            shown={shown}
+            onPick={(version) => {
+              const stop = timeline.stops.findIndex((entry) => entry.version === version);
+              if (timelineOpen && stop !== -1) timeline.stepTo(stop);
+              else setPicked(version);
+            }}
+            onDelete={setPendingDelete}
+            confirming={pendingDelete !== null && pendingDelete.kind !== 'artifact'}
+            building={buildingVersion}
+          />
+        )}
+      </div>
+      {noVersionAfter !== null && (latest ?? 0) <= noVersionAfter && !building && (
+        <div className={`${PILL_CLASS} mt-1.5 w-fit`}>
+          <span className="truncate px-1.5 py-0.5 text-xs text-danger" role="status" data-testid="artifacts-view-no-version">
+            <Trans>The agent's turn ended without saving a version.</Trans>
+          </span>
+        </div>
+      )}
+    </>
+  );
+
+  const publishState = usePublishButtonState(projectId, task.id, artifact, shown);
+  const timelineButton = artifact.versions.length > 0 ? (
+    <button
+      type="button"
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={() => {
+        // The field it stands in for would keep the arrow keys.
+        if (document.activeElement instanceof HTMLTextAreaElement) document.activeElement.blur();
+        timeline.toggle();
+      }}
+      aria-pressed={timelineOpen}
+      className={`flex flex-shrink-0 items-center gap-1.5 whitespace-nowrap rounded px-2 py-1 text-xs transition-colors ${
+        timelineOpen ? 'bg-surface-hover text-fg' : 'text-fg-tertiary hover:bg-surface-hover/50 hover:text-fg'
+      }`}
+      data-testid="artifacts-view-timeline"
+    >
+      <GalleryThumbnails size={14} aria-hidden="true" />
+      <Trans>Timeline</Trans>
+    </button>
+  ) : null;
+
+  const publishButton = publishState ? (
+    <ArtifactPublishButton projectId={projectId} taskId={task.id} artifact={artifact} shown={shown} state={publishState} />
+  ) : null;
+
+  return (
+    <div ref={detailRef} className="@container relative flex min-h-0 flex-1 flex-col" data-artifact-detail>
+      <FloatingRow
+        left={pill}
+        right={publishButton || timelineButton || trailing ? (
+          <>
+            {publishButton}
+            {publishButton && (timelineButton || trailing) && <PillDivider />}
+            {timelineButton}
+            {timelineButton && trailing && <PillDivider />}
+            {trailing}
+          </>
+        ) : null}
+      />
+      {shown === null ? (
+        <div className="flex flex-1 items-center justify-center px-6 text-center text-sm text-fg-muted">
+          <Trans>This artifact has no versions left.</Trans>
+        </div>
+      ) : showing ? (
+        <ArtifactViewerFrame
+          key={localArtifactsKey(projectId, artifact.id)}
+          projectId={projectId}
+          taskId={task.id}
+          artifactId={artifact.id}
+          version={shown}
+          revision={shownRevision}
+          pdf={artifact.original?.kind === 'pdf' ? artifact.original.file ?? null : null}
+          theme={THEME_BASES[themeName]}
+          themeName={themeName}
+          besideOriginal={besideOriginal}
+          insets={insets}
+          initialView={firstView}
+          onView={(next) => {
+            setZoom(next.zoom);
+            setFitted(next.fitted === true);
+            onView(next);
+          }}
+          liveLinkUrl={artifact.original?.url ?? null}
+          originalSavedAt={artifact.original?.savedAt ?? null}
+          onLiveLinkClosed={onLiveLinkClosed}
+          marks={timelineOpen ? NO_MARKS : marks}
+          marking={hasAgent}
+          tool={tool}
+          viewOnly={timelineOpen}
+          picture={timelinePicture}
+          onViewClick={timeline.keep}
+          onViewKey={timeline.onKey}
+          onStroke={onStroke}
+          onPick={onPick}
+          onPickMissed={onPickMissed}
+          onPickWithdrawn={onPickWithdrawn}
+          onMark={onMark}
+          onMoving={() => setMoving(true)}
+          onPlaces={onPlaces}
+          onBack={onBack}
+          onSend={timelineOpen ? undefined : sendAll}
+          handleRef={viewerRef}
+        />
+      ) : (
+        <div className="flex-1" />
+      )}
+      {showing && takesNotes && places && draft.pending && !editing && (
+        <MarkNoteField
+          number={draft.notes.length + 1}
+          pending
+          places={places}
+          text={markText}
+          onText={setMarkText}
+          moving={moving}
+          clear={NOTE_FIELD_CLEAR}
+          focusKey={markCount}
+          onSubmit={() => {
+            if (!canAddNote(draft, markText)) return;
+            setDraft(keepTyped());
+            viewerRef.current?.focus();
+          }}
+          onSendAll={sendAll}
+          onCancel={() => {
+            setMarkText('');
+            setDraft(clearPending(currentDraft()));
+            viewerRef.current?.focus();
+          }}
+        />
+      )}
+      {showing && takesNotes && places && editing && editingNumber > 0 && (
+        <MarkNoteField
+          number={editingNumber}
+          pending={false}
+          places={places}
+          text={editing.text}
+          onText={(text) => setEditing({ ...editing, text })}
+          moving={moving}
+          clear={NOTE_FIELD_CLEAR}
+          focusKey={markCount}
+          onSubmit={() => {
+            if (editing.text.trim() === '') return;
+            setDraft(keepTyped());
+            viewerRef.current?.focus();
+          }}
+          onSendAll={sendAll}
+          onCancel={() => {
+            setEditing(null);
+            viewerRef.current?.focus();
+          }}
+        />
+      )}
+      {shown !== null && (
+        <div
+          className={`pointer-events-none absolute inset-x-3 bottom-3 z-20 grid grid-cols-[auto_minmax(0,1fr)_auto] items-end gap-2 ${
+            timelineOpen ? '@[900px]:grid-cols-[1fr_minmax(0,632px)_1fr]' : '@[820px]:grid-cols-[1fr_minmax(0,560px)_1fr]'
+          }`}
+        >
+          {takesNotes && !pdfShowing ? <ArtifactToolbar tool={tool} onTool={chooseTool} /> : <span />}
+          {timelineOpen && <ArtifactTimeline projectId={projectId} artifact={artifact} timeline={timeline} ownsKeys={showing && ownsKeys} short={short} />}
+          {/* Kept while the Timeline stands in its place, with what is typed in it. */}
+          <div className={timelineOpen ? 'hidden' : 'contents'}>
+          {hasAgent ? <ArtifactNotesPanel
+            artifactName={artifact.name}
+            notes={draft.notes}
+            shown={shown}
+            text={message}
+            onText={setMessage}
+            toDesignAgent={agent.designAgent !== null}
+            sending={sending}
+            sendable={sendable}
+            onRemove={(noteId) => {
+              setDraft(removeNote(currentDraft(), noteId));
+              // The row took the focus with it, and Enter on the canvas sends the rest.
+              viewerRef.current?.focus();
+            }}
+            onGlide={(number) => viewerRef.current?.glideTo(number, motionReduced())}
+            onSend={sendAll}
+          /> : <ArtifactNoAgentRow />}
+          </div>
+          {pdfShowing ? <span /> : (
+            <ZoomControl zoom={zoom} fitted={fitted} onReset={() => viewerRef.current?.reset()} onFit={() => viewerRef.current?.fit()} />
+          )}
+        </div>
+      )}
+      {/* Portaled to the body at its own z-50, so the version menu can wait
+          between the task window and the question (the menu's z-[49]). Inline,
+          the dialog would share the window layer's stacking context. */}
+      {pendingDelete && confirmText && createPortal(
+        <ConfirmDialog
+          title={confirmText.title}
+          message={confirmText.message}
+          confirmLabel={t`Delete`}
+          variant="danger"
+          testId="artifact-delete-confirm"
+          focusConfirm
+          onConfirm={() => {
+            const request = pendingDelete;
+            setPendingDelete(null);
+            void runDelete(request);
+          }}
+          onCancel={() => setPendingDelete(null)}
+        />,
+        document.body,
+      )}
+    </div>
+  );
+}

@@ -1098,6 +1098,10 @@ msgstr "Feladat törlése"
 msgid "Describe the task for the agent..."
 msgstr "Írja le a feladatot az ügynöknek..."
 
+#: src/renderer/hooks/useProjectRelocation.tsx
+msgid "Design agent"
+msgstr ""
+
 #: src/renderer/hooks/useDictation.ts
 #, fuzzy
 msgid "Dictation could not start: {reason}"
@@ -2277,6 +2281,10 @@ msgstr "Ez a projekt már nem szerepel a Kangenticben."
 #, fuzzy
 msgid "This task is no longer available."
 msgstr "Ez a feladat már nem érhető el."
+
+#: src/renderer/pop-out/roots/PopOutArtifactsRoot.tsx
+msgid "This task is no longer on the board"
+msgstr ""
 
 #: src/renderer/hooks/usePromptSender.ts
 #, fuzzy

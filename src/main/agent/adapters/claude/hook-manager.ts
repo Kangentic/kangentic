@@ -5,7 +5,10 @@ import { appendBackgroundStop, extractTool, extractToolId, extractSubagentId, ex
 import { PLAN_APPROVAL_MODE, PLAN_APPROVAL_TOOL_INPUT, type PlanApprovalHookSpec } from '../../shared/plan-approval-hook';
 import { BACKGROUND_SHELL_HINT_TEXT, type BackgroundShellHintSpec } from '../../shared/background-shell-hint-hook';
 import { BROWSER_POLICY_DENY_TEXT, browserPolicySpec, type BrowserPolicyHookSpec } from '../../shared/browser-policy-hook';
+import { designEditSpec, type DesignEditHookSpec } from '../../shared/design-edit-hook';
+import type { CliPlace } from '../../shared/cli-target';
 import { NO_ACTIVITY_HOLD_FLAG } from '../../../../shared/activity-engine/background-shell-hold';
+import { CLAUDE_FILE_CHANGE_TOOLS } from './file-change-tools';
 import { CLAUDE_PLAN_TOOL_APPROVAL_MATCHER } from './plan-tool-approval';
 import { CLAUDE_QUESTION_TOOL } from './question-tool';
 import { CLAUDE_SUBAGENT_SPAWN_TOOL } from './subagent-usage-parser';
@@ -17,8 +20,11 @@ import { CLAUDE_SUBAGENT_SPAWN_TOOL } from './subagent-usage-parser';
  */
 const CLAUDE_SUBAGENT_LAUNCH_TOOLS = ['Agent', CLAUDE_SUBAGENT_SPAWN_TOOL];
 
+/** The tool that publishes a page to claude.ai, which a local artifact's Publish asks for by name. */
+export const CLAUDE_ARTIFACT_PUBLISH_TOOL = 'Artifact';
+
 /** The tools whose result is something published with a link. */
-const CLAUDE_ARTIFACT_PUBLISH_TOOLS = ['Artifact'];
+const CLAUDE_ARTIFACT_PUBLISH_TOOLS = [CLAUDE_ARTIFACT_PUBLISH_TOOL];
 
 /**
  * Claude's Artifact tool publishes a page and answers with its link. The tool
@@ -128,6 +134,12 @@ export interface BuildHooksOptions {
    */
   browserPolicy?: { matcher: string; command: string };
   /**
+   * The design edit hook (`buildDesignEditCommand` with `claudeDesignEditSpec`),
+   * registered on PreToolUse for `CLAUDE_FILE_CHANGE_TOOLS`. Passed only for a
+   * Design agent (`CommandOptions.editFolders`).
+   */
+  designEdit?: { matcher: string; command: string };
+  /**
    * Text the model is told as the session starts (`CommandOptions.sessionStartContext`, task
    * #1248): the SessionStart hook's command also prints it as `additionalContext`, which Claude
    * adds to the conversation with no turn. Probed headless (`-p --resume`) on 2.1.332: a resumed conversation
@@ -234,6 +246,18 @@ export function claudeBrowserPolicySpec(servers: string[], configPath: string): 
   });
 }
 
+/** Claude's design edit spec, refused with the same PreToolUse deny as the browser policy. */
+export function claudeDesignEditSpec(editFolders: readonly string[], place: CliPlace | null): DesignEditHookSpec {
+  return designEditSpec({
+    editFolders,
+    place,
+    fileChangeTools: CLAUDE_FILE_CHANGE_TOOLS,
+    reply: (reason) => ({
+      hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason },
+    }),
+  });
+}
+
 /** The SessionStart reply that adds `text` to the model's context (code.claude.com/docs/en/hooks). */
 export function claudeSessionStartContextReply(text: string): Record<string, unknown> {
   return { hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: text } };
@@ -321,6 +345,10 @@ export function buildHooks(
       // event bridge silences stdout for every agent.
       ...(options.browserPolicy
         ? [{ matcher: options.browserPolicy.matcher, hooks: [{ type: 'command', command: options.browserPolicy.command }] }]
+        : []),
+      // A Design agent's file edits, refused outside its drawing folder.
+      ...(options.designEdit
+        ? [{ matcher: options.designEdit.matcher, hooks: [{ type: 'command', command: options.designEdit.command }] }]
         : []),
     ],
     [H.PostToolUse]: [

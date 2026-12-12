@@ -1726,6 +1726,11 @@ msgstr "留給下一個代理"
 msgid "Hex color value"
 msgstr "十六進位色彩值"
 
+#: src/renderer/components/dialogs/task-detail/ArtifactsHeaderButton.tsx
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+msgid "Hide artifacts"
+msgstr ""
+
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 msgid "Hide browser"
 msgstr "隱藏瀏覽器"
@@ -2313,6 +2318,10 @@ msgstr "在編輯器中開啟"
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
 msgid "Open in new window"
 msgstr "在新視窗中開啟"
+
+#: src/renderer/components/dialogs/task-detail/TaskDetailBody.tsx
+msgid "Open in the Artifacts window"
+msgstr ""
 
 #: src/renderer/components/dialogs/task-detail/graph/CommitGraphPanel.tsx
 msgid "Open on {providerName}"
@@ -2969,6 +2978,11 @@ msgstr "顯示全部"
 msgid "Show all {callCount}"
 msgstr "顯示全部 {callCount} 筆"
 
+#: src/renderer/components/dialogs/task-detail/ArtifactsHeaderButton.tsx
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+msgid "Show artifacts"
+msgstr ""
+
 #: src/renderer/components/dialogs/task-detail/changes/DiffViewOptionsMenu.tsx
 msgid "Show blame"
 msgstr "顯示 Blame"
@@ -3438,6 +3452,10 @@ msgstr "至 {pushRepository}，{pushBranch}"
 msgctxt "column role"
 msgid "To Do"
 msgstr "待辦"
+
+#: src/renderer/components/dialogs/task-detail/ArtifactsHeaderButton.tsx
+msgid "Toggle artifacts"
+msgstr ""
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 msgid "Toggle browser"

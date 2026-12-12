@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef } from 'react';
 import type { ElementType } from 'react';
 import { useLingui } from '@lingui/react/macro';
-import { Bell, Bot, Brain, Bug, Feather, FolderCog, Gauge, GitBranch, GitCompare, Globe, Hammer, Keyboard, Languages, Mic, MousePointerClick, Palette, Plug, Server, ShieldCheck, SlidersHorizontal, Smartphone, SquareKanban, StickyNote, Terminal, Users, Workflow as WorkflowIcon } from 'lucide-react';
+import { Bell, Bot, Brain, Bug, Feather, FolderCog, Gauge, GitBranch, GitCompare, Globe, Hammer, Keyboard, Languages, Mic, MousePointerClick, Palette, Plug, Server, ShieldCheck, SlidersHorizontal, Smartphone, SquareKanban, StickyNote, Terminal, Users, Wallpaper, Workflow as WorkflowIcon } from 'lucide-react';
 import { useConfigStore } from '../../stores/config-store';
 import { useToastStore } from '../../stores/toast-store';
 import { ipcFailureToastFields } from '../../lib/ipc-error';
@@ -25,6 +25,7 @@ import { PerformanceTab } from './tabs/PerformanceTab';
 import { DictationTab } from './tabs/DictationTab';
 import { McpServerTab } from './tabs/McpServerTab';
 import { BrowserAutomationTab } from './tabs/BrowserAutomationTab';
+import { ArtifactsTab } from './tabs/ArtifactsTab';
 import { NotificationsTab } from './tabs/NotificationsTab';
 import { MobileDevicesTab } from './tabs/MobileDevicesTab';
 import { SshTab } from './tabs/SshTab';
@@ -97,6 +98,8 @@ const TAB_ICONS: Record<string, ElementType> = {
   hotkeys: Keyboard,
   mcpServer: Plug,
   browserAutomation: MousePointerClick,
+  // The Artifacts view's own glyph (#1370), so the tab and the view read as one feature.
+  artifacts: Wallpaper,
   notifications: Bell,
   mobile: Smartphone,
   ssh: Server,
@@ -265,6 +268,7 @@ export function SettingsContent({ activeTab, isSearching, searchQuery, matchingT
       case 'hotkeys': return <HotkeysTab globalConfig={globalConfig} />;
       case 'mcpServer': return <McpServerTab globalConfig={globalConfig} />;
       case 'browserAutomation': return <BrowserAutomationTab globalConfig={globalConfig} />;
+      case 'artifacts': return <ArtifactsTab globalConfig={globalConfig} />;
       case 'notifications': return <NotificationsTab globalConfig={globalConfig} />;
       case 'mobile': return <MobileDevicesTab globalConfig={globalConfig} />;
       case 'ssh': return <SshTab />;

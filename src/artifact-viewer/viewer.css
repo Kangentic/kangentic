@@ -1,0 +1,345 @@
+:root {
+  --viewer-background: #18181b;
+  --viewer-dot: #3f3f46;
+  --viewer-foreground: #e4e4e7;
+  --viewer-muted: #a1a1aa;
+  --viewer-border: #3f3f46;
+  --viewer-chip: #27272a;
+  --viewer-accent: #60a5fa;
+  color-scheme: dark;
+}
+
+:root[data-theme='light'] {
+  --viewer-background: #f4f4f5;
+  --viewer-dot: #d4d4d8;
+  --viewer-foreground: #18181b;
+  --viewer-muted: #52525b;
+  --viewer-border: #d4d4d8;
+  --viewer-chip: #ffffff;
+  --viewer-accent: #2563eb;
+  color-scheme: light;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--viewer-background);
+  color: var(--viewer-foreground);
+  font: 13px/1.4 system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+.canvas {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  outline: none;
+  cursor: default;
+  touch-action: none;
+  user-select: none;
+  background-image: radial-gradient(circle, var(--viewer-dot) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+/* A card's picture is its page and nothing else. */
+:root[data-still] .board-frame {
+  border: 0;
+  border-radius: 0;
+}
+
+:root[data-still] .layer,
+:root[data-still] .canvas {
+  background: #ffffff;
+}
+
+/* The toolbar's choice: Draw draws from anywhere, Select picks with the arrow,
+   and with neither on a drag moves the canvas. A pan's own cursor wins below. */
+.canvas[data-tool='draw'] {
+  cursor: crosshair;
+}
+
+.canvas[data-tool='none'] {
+  cursor: grab;
+}
+
+.canvas[data-panning='ready'] {
+  cursor: grab;
+}
+
+.canvas[data-panning='active'] {
+  cursor: grabbing;
+}
+
+.layer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+
+.board {
+  position: absolute;
+  left: 0;
+}
+
+.board-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  margin-bottom: 8px;
+  /* Zoomed out, it keeps its size on screen and grows up into the gap over its board. */
+  width: calc(100% / var(--header-scale, 1));
+  transform: scale(var(--header-scale, 1));
+  transform-origin: left bottom;
+}
+
+.board-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.board-options {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.board-option {
+  flex: none;
+  padding: 1px 8px;
+  border: 1px solid var(--viewer-border);
+  border-radius: 999px;
+  background: var(--viewer-chip);
+  color: var(--viewer-muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.board-option[data-recommended='true'] {
+  border-color: var(--viewer-accent);
+  color: var(--viewer-foreground);
+}
+
+.board-option-mark {
+  margin-left: 6px;
+  color: var(--viewer-accent);
+  font-weight: 600;
+}
+
+.board-action {
+  margin-left: auto;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 10px;
+  border: 1px solid var(--viewer-border);
+  border-radius: 6px;
+  background: var(--viewer-chip);
+  color: var(--viewer-foreground);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.board-action:focus-visible {
+  outline: 2px solid var(--viewer-accent);
+  outline-offset: 1px;
+}
+
+.board-action svg {
+  width: 12px;
+  height: 12px;
+  fill: currentColor;
+}
+
+.board[data-live='true'] .board-action {
+  border-color: var(--viewer-accent);
+}
+
+.board-action kbd {
+  font: inherit;
+  font-size: 11px;
+  color: var(--viewer-muted);
+}
+
+.board-frame {
+  position: relative;
+  border: 1px solid var(--viewer-border);
+  border-radius: 4px;
+  overflow: hidden;
+  background: #ffffff;
+}
+
+.board[data-live='true'] .board-frame {
+  border-color: var(--viewer-accent);
+  box-shadow: 0 0 0 1px var(--viewer-accent);
+}
+
+.board-frame iframe {
+  display: block;
+  border: 0;
+}
+
+/* Covers a still board's page. Its cursor is the canvas's, which says what a press does. */
+.board-shield {
+  position: absolute;
+  inset: 0;
+  cursor: inherit;
+}
+
+.board[data-live='true'] .board-shield {
+  display: none;
+}
+
+/* The version before, still drawn until the next one's pages have loaded. */
+.board[data-leaving] {
+  z-index: 1;
+  pointer-events: none;
+}
+
+.board-picture {
+  position: absolute;
+  z-index: 2;
+  overflow: hidden;
+  border-radius: 3px;
+  /* No fill: under a picture shorter than its board, the board shows, not a blank strip. */
+  pointer-events: none;
+}
+
+.board-picture img {
+  display: block;
+  width: 100%;
+}
+
+/* The Original beside a version being drawn: what it is drawn from, out of the way. */
+.board-beside {
+  opacity: 0.45;
+}
+
+.board-beside-shield {
+  position: absolute;
+  inset: 0;
+}
+
+/* Over the page inside its board's 1px border, and over every board: a board clips
+   its page, and a mark, its badge or the ring that leaves it can pass that edge.
+   No board may become a stacking context, or the next one would cover its marks. */
+.board-marks {
+  position: absolute;
+  left: 1px;
+  top: 37px;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.mark-ink {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+}
+
+.mark-stroke {
+  fill: none;
+  stroke: #ff3b3b;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.mark-outline {
+  position: absolute;
+  box-sizing: border-box;
+  border: 2px solid #3b82f6;
+  background: rgba(59, 130, 246, 0.08);
+}
+
+.mark-outline.mark-pending {
+  border-style: dashed;
+}
+
+.mark-stroke.mark-pending {
+  stroke-dasharray: 6 5;
+}
+
+.mark-badge {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  margin: -9px 0 0 -9px;
+  border-radius: 9px;
+  background: #2563eb;
+  color: #ffffff;
+  font: 700 11px/18px system-ui, -apple-system, 'Segoe UI', sans-serif;
+  text-align: center;
+  box-shadow: 0 0 0 2px #ffffff, 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+
+.mark-badge[data-pending='true'] {
+  opacity: 0.6;
+}
+
+.mark-badge:not([data-pending]) {
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+/* A thin ring leaves the badge while it pops, in one 300 ms beat (#1370 [31]). */
+.mark-badge::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border: 1px solid #2563eb;
+  border-radius: 50%;
+  opacity: 0;
+}
+
+.mark-badge.mark-pop {
+  animation: mark-pop 300ms ease-out;
+}
+
+.mark-badge.mark-pop::after {
+  animation: mark-ring 300ms ease-out;
+}
+
+/* Reduce motion: no movement, the number changes color instead. */
+.mark-badge.mark-flash {
+  animation: mark-flash 900ms steps(1, end);
+}
+
+@keyframes mark-flash {
+  0% { background: #f59e0b; }
+  100% { background: #2563eb; }
+}
+
+@keyframes mark-pop {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.35); }
+  100% { transform: scale(1); }
+}
+
+@keyframes mark-ring {
+  0% { transform: scale(1); opacity: 0.9; }
+  100% { transform: scale(2.4); opacity: 0; }
+}
+
+.page {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #ffffff;
+}

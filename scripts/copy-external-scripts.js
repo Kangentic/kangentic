@@ -51,6 +51,13 @@ const EXTERNAL_SCRIPTS = [
   },
   {
     kind: 'bridge',
+    name: 'design-edit-bridge',
+    src: 'src/main/agent/design-edit-bridge.js',
+    destDir: '',
+    destFile: 'design-edit-bridge.js',
+  },
+  {
+    kind: 'bridge',
     name: 'mcp-relay-bridge',
     src: 'src/main/agent/mcp-relay-bridge.js',
     destDir: '',

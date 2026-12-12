@@ -1,7 +1,7 @@
 ---
 type: Guide
 title: Settings
-description: "Every Settings tab in the unified panel: project tabs (General with Move project, Theme, Agent, Git worktree and PR settings, Browser, Shortcuts, Prompts) and shared tabs (Accounts, Board, Task, Changes, Terminal, Behavior, Performance, Hotkeys, Notifications, Language, Workflows, Dictation, Knowledge Graph, MCP Server, Browser automation, Mobile Devices, SSH, Privacy, Developer)."
+description: "Every Settings tab in the unified panel: project tabs (General with Move project, Theme, Agent, Git worktree and PR settings, Browser, Shortcuts, Prompts) and shared tabs (Accounts, Board, Task, Changes, Terminal, Behavior, Performance, Hotkeys, Notifications, Language, Workflows, Dictation, Knowledge Graph, MCP Server, Browser automation, Artifacts, Mobile Devices, SSH, Privacy, Developer)."
 tags: [settings, tabs, git, notifications, dictation]
 sources:
   - resource: src/renderer/components/settings/settings-tabs.ts
@@ -14,7 +14,7 @@ Settings are accessed from two entry points, both opening the same unified panel
 - **App Settings** - click **Settings** at the foot of the app rail. Scoped to the currently active project (or, if none is open, only the shared System tabs appear).
 - **Project Settings** - click the gear icon on a project row in the sidebar. Opens the same panel scoped to that project, with a project switcher dropdown in the header to jump between projects.
 
-Both panels use a VS Code-style layout: a sidebar with tab navigation on the left, and the active settings pane on the right. Tabs above the divider (General, Theme, Agent, Git, Browser, Shortcuts, Prompts) are per-project settings; tabs below it (Accounts, Board, Task, Changes, Terminal, Behavior, Performance, Hotkeys, Notifications, Language, Workflows, Dictation, Knowledge Graph, MCP Server, Browser automation, Mobile Devices, SSH, Privacy, Developer) are shared across all projects. The shared tabs are further grouped into Core (Accounts through Language, unlabeled), Advanced (Workflows through SSH), and Other (Privacy, Developer). The Performance tab holds Graphics acceleration (see [Graphics failures](troubleshooting.md#graphics-failures)) and Animations, which moved there from Board because it applies to the whole app rather than the board. The General tab shows the project's location on disk with a "Move..." button (see [Moving a project](#moving-a-project)); the Theme tab holds the interface color-scheme picker. The Task tab (Card Density, Ticket Numbers, Context Bar) holds settings for how an individual task presents itself, split out from Board and Terminal. Terminal (shell, font, cursor style, colors) is a shared tab, not per-project: nobody wants a different font per project, and the shell setting in particular was never reliably project-scoped under the hood. When no project is open, only the shared tabs appear.
+Both panels use a VS Code-style layout: a sidebar with tab navigation on the left, and the active settings pane on the right. Tabs above the divider (General, Theme, Agent, Git, Browser, Shortcuts, Prompts) are per-project settings; tabs below it (Accounts, Board, Task, Changes, Terminal, Behavior, Performance, Hotkeys, Notifications, Language, Workflows, Dictation, Knowledge Graph, MCP Server, Browser automation, Artifacts, Mobile Devices, SSH, Privacy, Developer) are shared across all projects. The shared tabs are further grouped into Core (Accounts through Language, unlabeled), Advanced (Workflows through SSH), and Other (Privacy, Developer). The Performance tab holds Graphics acceleration (see [Graphics failures](troubleshooting.md#graphics-failures)) and Animations, which moved there from Board because it applies to the whole app rather than the board. The General tab shows the project's location on disk with a "Move..." button (see [Moving a project](#moving-a-project)); the Theme tab holds the interface color-scheme picker. The Task tab (Card Density, Ticket Numbers, Context Bar) holds settings for how an individual task presents itself, split out from Board and Terminal. Terminal (shell, font, cursor style, colors) is a shared tab, not per-project: nobody wants a different font per project, and the shell setting in particular was never reliably project-scoped under the hood. When no project is open, only the shared tabs appear.
 
 ## Moving a project
 
@@ -363,6 +363,10 @@ While it is on, the Kangentic browser is the only browser agents drive. Every ag
 | Allow Navigation | Let agents point the pane at other URLs. Off confines agents to the page you loaded. |
 | Allow Eval | Let agents run arbitrary JavaScript in the loaded page. Off by default. |
 | Restrict Navigation to Localhost | Only allow agents to navigate the pane to localhost / private hosts. Off by default. |
+
+## Artifacts
+
+The Artifacts tab holds two cards. Design agent picks the agent, model, effort and permissions for the notes and messages you send from the Artifacts view. That agent works in the background in the task's worktree, so the task's own agent keeps coding, and its permissions default to Bypass. Its terminal opens from a drawer at the bottom of the Artifacts view, and it remembers its conversation across a restart. Leave it unset and the task's own agent gets the notes. Artifact versions has one setting, When moved to Done. Keep (the default) leaves a finished task's pages and canvases in the project. Delete removes them when the task moves to Done, on the host for an SSH project. Deleting a task always removes its artifacts, and an archived task keeps them under Keep. See [Artifact tools](../integrations/mcp-server/artifact-tools.md).
 
 ## Notifications
 

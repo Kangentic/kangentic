@@ -34,6 +34,8 @@ export interface SteeringSessionLookup {
   getCommandTerminalSlot?(sessionId: string): string | undefined;
   /** The name a project's live Command Terminal in a slot shows (the browser family's `list_panes`). */
   getCommandTerminalName?(projectId: string, slot: string): string | undefined;
+  /** A Design agent's task (#1370), so its made-up task id is never read as a task. */
+  getDesignAgentFor?(sessionId: string): string | undefined;
   getSessionProjectId(sessionId: string): string | undefined;
   /** Whether the session has a PTY to deliver into: running, not suspended, exited or still queued. */
   isWritable(sessionId: string): boolean;

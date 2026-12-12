@@ -26,6 +26,8 @@ export interface ToastAction {
 export interface Toast {
   id: string;
   title: string;
+  /** A short tag after the title on a soft tint, such as an artifact's version ("v4"). */
+  titleTag?: string;
   message: string;
   variant: ToastVariant;
   persistent: boolean;
@@ -53,6 +55,8 @@ export interface Toast {
 interface ToastFields {
   /** What happened, in a few words. */
   title: string;
+  /** A short tag drawn after the title on a soft tint, such as an artifact's version. */
+  titleTag?: string;
   /** The body: the task, the place or the detail, as one sentence. */
   message: string;
   variant?: ToastVariant;
@@ -112,6 +116,7 @@ export function resolveToast(input: ToastInput, id: string, defaultDurationMs: n
   return {
     id,
     title: input.title,
+    titleTag: input.titleTag,
     message: input.message,
     variant: input.variant ?? 'info',
     persistent,

@@ -13,7 +13,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 
 const requireFromHere = createRequire(__filename);
-const BRIDGES = ['event-bridge.js', 'plan-approval-bridge.js', 'background-shell-hint-bridge.js', 'browser-policy-bridge.js'];
+const BRIDGES = ['event-bridge.js', 'plan-approval-bridge.js', 'background-shell-hint-bridge.js', 'browser-policy-bridge.js', 'design-edit-bridge.js'];
 
 describe('loading a hook bridge as a module', () => {
   it.each(BRIDGES)('%s leaves stdout and stdin alone and exports its logic', (bridge) => {

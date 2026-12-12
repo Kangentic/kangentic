@@ -1,10 +1,11 @@
 import { type StateCreator } from 'zustand';
 import { useProjectStore } from '../project-store';
-import type { ChangesFileGroup, ConversationTabRequest, GitDiffScope, Task, TaskDetailViewState } from '../../../shared/types';
+import type { ArtifactsPlace, ChangesFileGroup, ConversationTabRequest, GitDiffScope, Task, TaskDetailViewState } from '../../../shared/types';
 import type { SessionStore } from './types';
 import type { BrowserCrashKind } from '../../../shared/browser/browser-crash';
 import { sharedModuleState } from '../hmr-store-pin';
 import { reportRendererFailure } from '../../utils/renderer-failure';
+import { EMPTY_NOTES_DRAFT, isNotesDraftEmpty, readNotesDraft, type ArtifactNotesDraft } from '../../components/artifacts/view/artifact-notes-model';
 
 /** A completed task view's tabs. */
 export type CompletedTab = 'summary' | 'changes' | 'conversation' | 'usage' | 'description';
@@ -201,6 +202,22 @@ export interface TaskChangesPanelSlice {
    * other setter here.
    */
   setChangesOpen: (taskId: string, open: boolean, projectId?: string) => void;
+  /** Task IDs whose Artifacts view is open (#1370). It covers the window's body, so it pairs with no other view. */
+  artifactsOpenTasks: Set<string>;
+  /** The local artifact the Artifacts view shows, keyed by task ID. Absent means the overview. */
+  artifactsSelected: Record<string, string>;
+  toggleArtifactsOpen: (taskId: string) => void;
+  /** Open the Artifacts view on one artifact, for an agent's first save. Never closes it. `projectId` is the task's, which may not be the open one. */
+  openArtifacts: (taskId: string, artifactId: string, projectId: string) => void;
+  /** Show one artifact, or the overview with null. */
+  setArtifactsSelected: (taskId: string, artifactId: string | null) => void;
+  /** Where the view last was in an artifact's canvas, per task. */
+  artifactsPlace: Record<string, ArtifactsPlace>;
+  setArtifactsPlace: (taskId: string, place: ArtifactsPlace) => void;
+  /** Notes written on a task's artifacts and not yet sent, keyed by task ID, then artifact ID. */
+  artifactsNotes: Record<string, Record<string, ArtifactNotesDraft>>;
+  /** Keep or (with an empty draft) drop the notes on one artifact. */
+  setArtifactNotes: (taskId: string, artifactId: string, draft: ArtifactNotesDraft) => void;
   /** A file and the Working group it was picked from. Leaving `group` out picks it from Changes. */
   setChangesSelectedFile: (taskId: string, filePath: string | null, group?: ChangesFileGroup) => void;
   setChangesScope: (taskId: string, scope: GitDiffScope) => void;
@@ -327,6 +344,13 @@ function buildDetailViewBlob(state: SessionStore, taskId: string): TaskDetailVie
   if (ratio !== undefined) blob.dividerRatio = ratio;
   if (state.changesOpenTasks.has(taskId)) blob.changesOpen = true;
   if (state.browserOpenTasks.has(taskId)) blob.browserOpen = true;
+  if (state.artifactsOpenTasks.has(taskId)) blob.artifactsOpen = true;
+  const selectedArtifact = state.artifactsSelected[taskId];
+  if (selectedArtifact) blob.artifactsSelected = selectedArtifact;
+  const artifactsPlace = state.artifactsPlace[taskId];
+  if (artifactsPlace) blob.artifactsPlace = artifactsPlace;
+  const artifactsNotes = state.artifactsNotes[taskId];
+  if (artifactsNotes && Object.keys(artifactsNotes).length > 0) blob.artifactsNotes = artifactsNotes;
   const selectedCommit = state.changesSelectedCommit[taskId];
   if (selectedCommit) blob.changesSelectedCommit = selectedCommit;
   const historyHeight = state.changesHistoryHeight[taskId];
@@ -393,6 +417,14 @@ function isNonTaskDetailViewId(entityId: string): boolean {
  * user has switched boards, and the ambient read would then write the task's
  * blob into the wrong project's database.
  */
+/** A saved place the blob holds, checked field by field: the blob is JSON from disk. */
+function isArtifactsPlace(value: unknown): value is ArtifactsPlace {
+  if (typeof value !== 'object' || value === null) return false;
+  const place = value as Record<string, unknown>;
+  return typeof place.artifactId === 'string'
+    && [place.x, place.y, place.zoom].every((part) => typeof part === 'number' && Number.isFinite(part));
+}
+
 function scheduleDetailViewSave(taskId: string, get: () => SessionStore, projectIdOverride?: string): void {
   if (isNonTaskDetailViewId(taskId)) return;
   const projectId = projectIdOverride ?? useProjectStore.getState().currentProject?.id ?? null;
@@ -427,6 +459,10 @@ export const createTaskChangesPanelSlice: StateCreator<SessionStore, [], [], Tas
   changesViewedFiles: {},
   changesViewMode: {},
   dividerRatio: {},
+  artifactsOpenTasks: new Set<string>(),
+  artifactsSelected: {},
+  artifactsPlace: {},
+  artifactsNotes: {},
   browserOpenTasks: new Set<string>(),
   browserHeldTasks: new Set<string>(),
   browserGuestTasks: new Map<string, number>(),
@@ -460,6 +496,60 @@ export const createTaskChangesPanelSlice: StateCreator<SessionStore, [], [], Tas
     }
     set({ changesOpenTasks: next, changesViewMode: viewMode });
     scheduleDetailViewSave(taskId, get, projectId);
+  },
+
+  toggleArtifactsOpen: (taskId) => {
+    const next = new Set(get().artifactsOpenTasks);
+    if (next.has(taskId)) next.delete(taskId);
+    else next.add(taskId);
+    set({ artifactsOpenTasks: next });
+    scheduleDetailViewSave(taskId, get);
+  },
+
+  openArtifacts: (taskId, artifactId, projectId) => {
+    const current = get();
+    if (current.artifactsOpenTasks.has(taskId)) return;
+    // The view covers the window's body, so it puts the other views away. A Browser
+    // pane is held, never discarded: the agent that saved may still be driving it.
+    const { [taskId]: _viewMode, ...changesViewMode } = current.changesViewMode;
+    const without = (tasks: Set<string>) => new Set([...tasks].filter((id) => id !== taskId));
+    set({
+      artifactsOpenTasks: new Set(current.artifactsOpenTasks).add(taskId),
+      artifactsSelected: { ...current.artifactsSelected, [taskId]: artifactId },
+      ...(current.changesOpenTasks.has(taskId) ? { changesOpenTasks: without(current.changesOpenTasks), changesViewMode } : {}),
+      ...(current.browserOpenTasks.has(taskId)
+        ? { browserOpenTasks: without(current.browserOpenTasks), browserHeldTasks: new Set(current.browserHeldTasks).add(taskId) }
+        : {}),
+    });
+    current.setShellOpen(taskId, false);
+    // A task not hydrated has the rest of its saved state in the database only, so a save
+    // from here would erase it. Main wrote this change to the row already.
+    if (get().hydratedDetailViewTasks.has(taskId)) scheduleDetailViewSave(taskId, get, projectId);
+  },
+
+  setArtifactsSelected: (taskId, artifactId) => {
+    if ((get().artifactsSelected[taskId] ?? null) === artifactId) return;
+    const artifactsSelected = { ...get().artifactsSelected };
+    if (artifactId) artifactsSelected[taskId] = artifactId;
+    else delete artifactsSelected[taskId];
+    set({ artifactsSelected });
+    scheduleDetailViewSave(taskId, get);
+  },
+
+  setArtifactsPlace: (taskId, place) => {
+    const previous = get().artifactsPlace[taskId];
+    if (previous && previous.artifactId === place.artifactId && previous.x === place.x && previous.y === place.y && previous.zoom === place.zoom && (previous.fitted ?? false) === (place.fitted ?? false)) return;
+    set({ artifactsPlace: { ...get().artifactsPlace, [taskId]: place } });
+    scheduleDetailViewSave(taskId, get);
+  },
+
+  setArtifactNotes: (taskId, artifactId, draft) => {
+    const taskNotes = get().artifactsNotes[taskId] ?? {};
+    if ((taskNotes[artifactId] ?? EMPTY_NOTES_DRAFT) === draft) return;
+    const { [artifactId]: _previous, ...others } = taskNotes;
+    const nextTaskNotes = isNotesDraftEmpty(draft) ? others : { ...others, [artifactId]: draft };
+    set({ artifactsNotes: { ...get().artifactsNotes, [taskId]: nextTaskNotes } });
+    scheduleDetailViewSave(taskId, get);
   },
 
   toggleBrowserOpen: (taskId) => {
@@ -695,6 +785,10 @@ export const createTaskChangesPanelSlice: StateCreator<SessionStore, [], [], Tas
 
     const changesOpenTasks = new Set(get().changesOpenTasks);
     const browserOpenTasks = new Set(get().browserOpenTasks);
+    const artifactsOpenTasks = new Set(get().artifactsOpenTasks);
+    const artifactsSelected = { ...get().artifactsSelected };
+    const artifactsPlace = { ...get().artifactsPlace };
+    const artifactsNotes = { ...get().artifactsNotes };
     const changesSelectedCommit = { ...get().changesSelectedCommit };
     const changesHistoryHeight = { ...get().changesHistoryHeight };
     const changesViewMode = { ...get().changesViewMode };
@@ -718,6 +812,17 @@ export const createTaskChangesPanelSlice: StateCreator<SessionStore, [], [], Tas
       if (blob.dividerRatio !== undefined) dividerRatio[task.id] = blob.dividerRatio;
       if (blob.changesOpen) changesOpenTasks.add(task.id);
       if (blob.browserOpen) browserOpenTasks.add(task.id);
+      if (blob.artifactsOpen) artifactsOpenTasks.add(task.id);
+      if (blob.artifactsSelected) artifactsSelected[task.id] = blob.artifactsSelected;
+      if (isArtifactsPlace(blob.artifactsPlace)) artifactsPlace[task.id] = blob.artifactsPlace;
+      if (typeof blob.artifactsNotes === 'object' && blob.artifactsNotes !== null) {
+        const restored: Record<string, ArtifactNotesDraft> = {};
+        for (const [artifactId, saved] of Object.entries(blob.artifactsNotes)) {
+          const draft = readNotesDraft(saved);
+          if (!isNotesDraftEmpty(draft)) restored[artifactId] = draft;
+        }
+        if (Object.keys(restored).length > 0) artifactsNotes[task.id] = restored;
+      }
       if (blob.changesSelectedCommit !== undefined) changesSelectedCommit[task.id] = blob.changesSelectedCommit;
       if (blob.changesHistoryHeight !== undefined) changesHistoryHeight[task.id] = blob.changesHistoryHeight;
       if (blob.changesViewMode !== undefined) changesViewMode[task.id] = blob.changesViewMode;
@@ -734,6 +839,10 @@ export const createTaskChangesPanelSlice: StateCreator<SessionStore, [], [], Tas
       hydratedDetailViewTasks,
       changesOpenTasks,
       browserOpenTasks,
+      artifactsOpenTasks,
+      artifactsSelected,
+      artifactsPlace,
+      artifactsNotes,
       changesSelectedCommit,
       changesHistoryHeight,
       changesViewMode,
