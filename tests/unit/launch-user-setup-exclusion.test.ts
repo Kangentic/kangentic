@@ -17,7 +17,12 @@ const sentry = vi.hoisted(() => ({
   setContext: vi.fn(),
   captureException: vi.fn(),
   withScope: vi.fn((callback: (scope: Record<string, () => void>) => void) => {
-    callback({ setTag: () => undefined, setContext: () => undefined, setFingerprint: () => undefined });
+    callback({
+      setTag: () => undefined,
+      setContext: () => undefined,
+      setFingerprint: () => undefined,
+      setLevel: () => undefined,
+    });
   }),
 }));
 const trackEvent = vi.hoisted(() => vi.fn());
