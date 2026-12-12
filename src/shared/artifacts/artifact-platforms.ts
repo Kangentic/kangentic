@@ -437,29 +437,146 @@ export interface NamedArtifactLink {
   nameFrom?: 'link';
 }
 
-/** A Markdown link's text and the address it opens: `[Pricing page](https://...)`. */
-const MARKDOWN_LINK = /\[([^[\]\n]{1,200})\]\(\s*<?(https?:\/\/[^\s<>"'`\p{Cc}]+)/gu;
+/**
+ * A Markdown link's text and the address it opens: `[Pricing page](https://...)`. The text
+ * may hold one level of balanced brackets (`[Checkout [v2] flow]`). A bracket after `!` opens
+ * an image and one after `\` is a plain character, so neither starts a link.
+ */
+const MARKDOWN_LINK = /(?<![!\\])\[((?:[^[\]\n]|\[[^[\]\n]*\]){1,200})\]\(\s*<?(https?:\/\/[^\s<>"'`\p{Cc}]+)/gu;
 
-/** A CommonMark link reference definition: `[label]: https://...`, at most three spaces in. */
-const LINK_DEFINITION = /^ {0,3}\[([^[\]\n]{1,200})\]:[ \t]*<?(https?:\/\/[^\s<>"'`\p{Cc}]+)/gmu;
+/** A CommonMark link reference definition: `[label]: https://...`, at most three spaces in, in a block quote too. */
+const LINK_DEFINITION = /^(?:[ \t]*>)*[ \t]{0,3}\[([^[\]\n]{1,200})\]:[ \t]*<?(https?:\/\/[^\s<>"'`\p{Cc}]+)/gmu;
 
 /**
  * A reference link: full `[text][label]`, collapsed `[text][]`, or shortcut `[text]`. A bracket
  * followed by `(` is an inline link and one followed by `:` is a definition, so neither counts.
+ * Nor does one right after `]`: it is the label of the link or image before it (`![Logo][1]`).
+ * The text nests as an inline link's does. A shortcut with brackets in it matches no definition,
+ * since a label holds none.
  */
-const REFERENCE_LINK = /\[([^[\]\n]{1,200})\](?:\[([^[\]\n]{0,200})\])?(?![(:[])/gu;
+const REFERENCE_LINK = /(?<![!\\\]])\[((?:[^[\]\n]|\[[^[\]\n]*\]){1,200})\](?:\[([^[\]\n]{0,200})\])?(?![(:[])/gu;
 
 /** A link label as CommonMark matches it: case folded, trimmed, inner whitespace collapsed. */
 function normalizeLinkLabel(label: string): string {
   return label.trim().replace(/\s+/g, ' ').toLowerCase();
 }
 
+/** A code fence line, inside list indentation or a block quote: three or more backticks or tildes, then the rest. */
+const FENCE_LINE = /^(?:[ \t]*>)*[ \t]*(`{3,}|~{3,})([^\n]*)$/;
+
+/** A blank line: where a paragraph, and so a code span, ends. */
+const BLANK_LINE = /\n[ \t]*\r?\n/g;
+
+/** `text` with its characters from `start` to `end` turned to spaces, newlines kept. */
+function blankRanges(text: string, ranges: Array<[start: number, end: number]>): string {
+  if (ranges.length === 0) return text;
+  const parts: string[] = [];
+  let position = 0;
+  for (const [start, end] of ranges) {
+    parts.push(text.slice(position, start), text.slice(start, end).replace(/[^\n]/g, ' '));
+    position = end;
+  }
+  parts.push(text.slice(position));
+  return parts.join('');
+}
+
+/**
+ * The fenced code blocks: a fence line, up to a closing fence of the same character at
+ * least as long. A fence that never closes is left as text, where CommonMark runs it to
+ * the end, because a cut message is not a whole document and code to the end would take
+ * the name of every link after it. A terminal's tail that starts inside a block still
+ * pairs its closing fence with the next opening one. That costs the names between the
+ * two blocks, never a link.
+ */
+function fencedCodeRanges(text: string): Array<[number, number]> {
+  const ranges: Array<[number, number]> = [];
+  let open: { start: number; character: string; length: number } | null = null;
+  let lineStart = 0;
+  while (lineStart <= text.length) {
+    const newline = text.indexOf('\n', lineStart);
+    const lineEnd = newline === -1 ? text.length : newline;
+    const fence = FENCE_LINE.exec(text.slice(lineStart, lineEnd));
+    if (fence !== null) {
+      const character = fence[1][0];
+      if (open === null) {
+        // A backtick fence's info string holds no backtick: "```js```" is a code span.
+        if (character === '~' || !fence[2].includes('`')) open = { start: lineStart, character, length: fence[1].length };
+      } else if (character === open.character && fence[1].length >= open.length && fence[2].trim() === '') {
+        ranges.push([open.start, lineEnd]);
+        open = null;
+      }
+    }
+    if (newline === -1) break;
+    lineStart = newline + 1;
+  }
+  return ranges;
+}
+
+/**
+ * The inline code spans: a run of backticks up to the next run of the same length in the
+ * same paragraph. A run with no partner is plain text. Each run is read once, so a message
+ * full of stray backticks costs no more than one with none.
+ */
+function codeSpanRanges(text: string): Array<[number, number]> {
+  const runs = [...text.matchAll(/`+/g)].map((match) => ({ start: match.index, end: match.index + match[0].length }));
+  if (runs.length < 2) return [];
+  const blanks = [...text.matchAll(BLANK_LINE)].map((match) => match.index);
+  // The next run of the same length, for each run.
+  const nextSameLength = new Array<number>(runs.length).fill(-1);
+  const latestByLength = new Map<number, number>();
+  for (let index = runs.length - 1; index >= 0; index -= 1) {
+    const length = runs[index].end - runs[index].start;
+    nextSameLength[index] = latestByLength.get(length) ?? -1;
+    latestByLength.set(length, index);
+  }
+  // The first blank line at or after a position, by binary search.
+  const firstBlankFrom = (position: number): number => {
+    let low = 0;
+    let high = blanks.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (blanks[middle] < position) low = middle + 1;
+      else high = middle;
+    }
+    return low < blanks.length ? blanks[low] : Infinity;
+  };
+  const ranges: Array<[number, number]> = [];
+  let index = 0;
+  while (index < runs.length) {
+    const partner = nextSameLength[index];
+    if (partner !== -1 && firstBlankFrom(runs[index].end) > runs[partner].start) {
+      ranges.push([runs[index].start, runs[partner].end]);
+      index = partner + 1;
+    } else {
+      index += 1;
+    }
+  }
+  return ranges;
+}
+
+/**
+ * `text` with its code turned to spaces, so a link written as an example (`` `[Name](url)` ``,
+ * or inside a fenced block) names nothing. Every other character keeps its place.
+ */
+function withoutCode(text: string): string {
+  const fenced = text.includes('```') || text.includes('~~~') ? blankRanges(text, fencedCodeRanges(text)) : text;
+  return fenced.includes('`') ? blankRanges(fenced, codeSpanRanges(fenced)) : fenced;
+}
+
 /** Each written link with its text and where it starts, inline and reference links alike. */
-function markdownLinkMentions(text: string): Array<{ index: number; text: string; url: string }> {
+function markdownLinkMentions(source: string): Array<{ index: number; text: string; url: string }> {
   const mentions: Array<{ index: number; text: string; url: string }> = [];
+  if (!source.includes('](') && !source.includes(']:')) return mentions;
+  const text = withoutCode(source);
+  // A link is found in the text with its code blanked, and its words read back from the
+  // source at the same place, so code inside link text (`` [`checkout-flow`](url) ``) still names it.
+  const writtenText = (match: RegExpExecArray | RegExpMatchArray): string => {
+    const start = (match.index ?? 0) + 1;
+    return source.slice(start, start + match[1].length).replace(/`+/g, '');
+  };
   if (text.includes('](')) {
     for (const match of text.matchAll(MARKDOWN_LINK)) {
-      mentions.push({ index: match.index, text: match[1], url: trimLinkTail(match[2]) });
+      mentions.push({ index: match.index, text: writtenText(match), url: trimLinkTail(match[2]) });
     }
   }
   if (text.includes(']:')) {
@@ -472,9 +589,10 @@ function markdownLinkMentions(text: string): Array<{ index: number; text: string
     if (definitions.size > 0) {
       for (const match of text.matchAll(REFERENCE_LINK)) {
         // A collapsed or shortcut link's label is its text.
-        const label = normalizeLinkLabel(match[2] ? match[2] : match[1]);
+        const written = writtenText(match);
+        const label = normalizeLinkLabel(match[2] ? match[2] : written);
         const url = definitions.get(label);
-        if (url !== undefined) mentions.push({ index: match.index, text: match[1], url });
+        if (url !== undefined) mentions.push({ index: match.index, text: written, url });
       }
     }
   }
@@ -505,7 +623,8 @@ const MAX_LINK_TEXT_NAME = 120;
  * board"), an address (the link written out, or a bare `figma.com/...`), or a sentence.
  */
 function nameFromLinkText(text: string, url: string): string | null {
-  const name = text.replace(/^[*_`\s]+|[*_`\s]+$/g, '').replace(/\s+/g, ' ');
+  // An image inside the link (`[![Logo](logo.png)](url)`) is a picture, not words.
+  const name = text.replace(/!\[[^[\]\n]*\]\([^()\n]*\)/g, '').replace(/^[*_`\s]+|[*_`\s]+$/g, '').replace(/\s+/g, ' ');
   if (name.length === 0 || name.length > MAX_LINK_TEXT_NAME) return null;
   const lowered = name.toLowerCase().replace(/[.,;:!?]+$/, '');
   if (GENERIC_LINK_TEXT.has(lowered)) return null;

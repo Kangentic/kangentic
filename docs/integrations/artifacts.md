@@ -195,6 +195,17 @@ The stored name comes from one of four places, and the row records the last thre
   field existed.
 - **A publish title** (`name_from: 'publish'`), from the publish that linked the page.
 - **Link text** (`name_from: 'link'`). A detected link written as Markdown, `[Checkout flow](https://...)`, takes its text as its name (`findNamedArtifactLinks`). Text that names nothing is skipped: a generic word ("here", "this link"), only the platform's name ("Figma", "the Miro board"), which its logo already shows, the address written out, a bare `host/path`, or anything past 120 characters. A reference link counts too: full `[Checkout flow][1]`, collapsed `[Checkout flow][]` and shortcut `[Checkout flow]`, each with a `[label]: https://...` definition, matched as CommonMark matches labels (case and spacing ignored, the first definition wins). The first named mention of a link, by position, gives its name. A link an agent first wrote bare takes the name a later message gives it: the message trail announces it again once it is named (`MessageTrailTracker`), and the merge fills the empty name.
+
+  The scan follows CommonMark where a name depends on it. Link text keeps one level of balanced
+  brackets (`[Checkout [v2] flow]`). A link in code gives no name, in an inline span or a fenced
+  block, since both are blanked before the scan. Neither does an image (`![...]`) or a link after
+  an escaped `\[`. Each agent message is read as its own document. A fence that never closes is
+  read as text, because a cut message is not a whole document. A terminal's tail that starts
+  inside a code block still reads that block's closing fence as an opening one, so the links up to
+  the next block lose their names. They still attach. An indented code block is not blanked,
+  since a nested list's lines are indented the same way. The scan is linear on purpose. A
+  description and a terminal's tail are read on main, and micromark took about 4 s on 80 KB of
+  repeated `[a](`.
 - **A borrowed name** (`name_from: 'borrowed'`). A link that arrives with no name, from any source,
   takes the name another task in the project already gives it (`TaskRepository.withBorrowedNames`).
   The oldest task that named it wins. So a canvas one task calls "Jira import design" is not a bare

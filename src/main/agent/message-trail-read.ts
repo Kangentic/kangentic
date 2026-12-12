@@ -1,7 +1,7 @@
 import { promises as fs } from 'node:fs';
 import type { AgentAdapter } from './agent-adapter';
 import type { AssistantMessageTrailEntry, TranscriptEntry } from '../../shared/types';
-import { findNamedArtifactLinks, type NamedArtifactLink } from '../../shared/artifacts/artifact-platforms';
+import { artifactKey, findNamedArtifactLinks, type NamedArtifactLink } from '../../shared/artifacts/artifact-platforms';
 import { timeSyncWork } from '../diagnostics/event-loop-lag';
 import { placeFromStored, type CliPlace } from './shared/cli-target';
 import { assistantMessagePreviews } from './shared/message-preview';
@@ -89,7 +89,19 @@ function artifactLinksOf(entries: TranscriptEntry[]): NamedArtifactLink[] {
         if (block.type === 'text' && block.text.includes('://')) prose.push(block.text);
       }
     }
-    return prose.length === 0 ? [] : findNamedArtifactLinks(prose.join('\n'), { documents: false });
+    // Each message is its own Markdown document, as it is shown: a fence or a link
+    // definition in one does not reach the next. A link keeps its first spelling and
+    // the first name any message gives it.
+    const found = new Map<string, NamedArtifactLink>();
+    for (const text of prose) {
+      for (const link of findNamedArtifactLinks(text, { documents: false })) {
+        const key = artifactKey(link.url);
+        const earlier = found.get(key);
+        if (earlier === undefined) found.set(key, link);
+        else if (earlier.name === undefined && link.name !== undefined) found.set(key, { ...earlier, name: link.name, nameFrom: link.nameFrom });
+      }
+    }
+    return [...found.values()];
   });
 }
 
