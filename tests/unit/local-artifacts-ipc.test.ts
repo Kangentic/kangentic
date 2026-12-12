@@ -59,6 +59,8 @@ function context(): IpcContext {
   return {
     mainWindow: mainWindowStub,
     boardEvents: { emitBoardChanged: vi.fn() },
+    // The Design agent's lifecycle listeners register on it; these tests run no agent.
+    sessionManager: { on: vi.fn() },
     projectRepo: {
       getById: (projectId: string) => (projectId === PROJECT_ID ? { id: PROJECT_ID, path: projectDirectory, remote: null } : null),
     },
