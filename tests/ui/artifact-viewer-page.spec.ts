@@ -348,7 +348,7 @@ test.describe('Canvas viewer page', () => {
     await takeEvents(page);
     const seen: ViewerEvent[] = [];
     const marked = async () => {
-      seen.push(...(await takeEvents(page)).filter((event) => event.type === 'stroke' || event.type === 'pick' || event.type === 'pickMissed'));
+      seen.push(...(await takeEvents(page)).filter((event) => event.type === 'stroke' || event.type === 'pick' || event.type === 'pickMissed' || event.type === 'pickWithdrawn'));
       return seen;
     };
     const canvas = page.locator('#canvas');
@@ -394,6 +394,21 @@ test.describe('Canvas viewer page', () => {
       if (!offBoard) throw new Error('no board');
       await page.mouse.click(offBoard.x - 40, offBoard.y + 60);
       await expect.poll(async () => (await marked()).map((event) => event.type)).toEqual(['pick', 'pickMissed']);
+    });
+
+    await test.step('Select: a click picks at once, and a double click takes its pick back as the board goes live', async () => {
+      seen.length = 0;
+      // Sent on the click itself: no wait for the double-click window to pass.
+      await page.mouse.click(spot.x, spot.y);
+      expect((await marked()).map((event) => event.type)).toEqual(['pick']);
+      seen.length = 0;
+      await page.mouse.click(otherSpot.x, otherSpot.y, { clickCount: 2, delay: 20 });
+      await expect.poll(async () => (await marked()).map((event) => event.type)).toEqual(['pick', 'pickWithdrawn']);
+      const [picked, withdrawn] = seen;
+      if (picked.type !== 'pick' || withdrawn.type !== 'pickWithdrawn') throw new Error('not a pick and its withdrawal');
+      expect(withdrawn.pickId).toBe(picked.pickId);
+      await expect(page.locator('section.board[data-live="true"]')).toHaveCount(1);
+      await callViewer(page, 'setLive', [null]);
     });
 
     await test.step('neither: a drag moves the canvas and a click does nothing', async () => {

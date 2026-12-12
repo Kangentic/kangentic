@@ -25,7 +25,7 @@ import { ArtifactNotesPanel } from './ArtifactNotesPanel';
 import { ArtifactTimeline } from './ArtifactTimeline';
 import { useArtifactTimeline } from './use-artifact-timeline';
 import { MarkNoteField } from './MarkNoteField';
-import { EMPTY_NOTES_DRAFT, addNote, addStroke, canAddNote, clearPending, notesToSend, notesVersion, pickElement, removeNote, updateNote, viewerMarks, withoutNotes, type ArtifactNotesDraft } from './artifact-notes-model';
+import { EMPTY_NOTES_DRAFT, addNote, addStroke, canAddNote, clearPending, notesToSend, notesVersion, pickElement, removeNote, updateNote, viewerMarks, withdrawPick, withoutNotes, type ArtifactNotesDraft } from './artifact-notes-model';
 import { escapeOwnedElsewhere } from '../../../utils/escape-ownership';
 import { motionReduced } from '../../../utils/motion-reduced';
 import { isAnyOverlayOpen } from '../../../utils/overlay-gate';
@@ -387,6 +387,8 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
   const [editing, setEditing] = useState<{ noteId: string; text: string } | null>(null);
   const [markCount, setMarkCount] = useState(0);
   const [message, setMessage] = useState('');
+  /** The element the newest pick added to the waiting mark, which a double click takes back. */
+  const lastAddedPickRef = useRef<{ board: number; selector: string } | null>(null);
 
   /** The draft with what is typed at the marks kept: a rewritten note, and the waiting mark's note. */
   const draftWithTyped = (): ArtifactNotesDraft => {
@@ -413,8 +415,21 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
     setMarkCount((count) => count + 1);
   };
   const onPick = (board: number, boardTitle: string, element: ArtifactPickedElement) => {
-    setDraft(pickElement(draftForMark(board), board, boardTitle, element));
+    const base = draftForMark(board);
+    const alreadyPicked = base.pending?.board === board && base.pending.picks?.some((pick) => pick.selector === element.selector) === true;
+    // Only a pick this click added is one a double click may take back.
+    lastAddedPickRef.current = alreadyPicked ? null : { board, selector: element.selector };
+    setDraft(pickElement(base, board, boardTitle, element));
     setMarkCount((count) => count + 1);
+  };
+  // A double click makes the board live, so its first click's pick is taken back.
+  const onPickWithdrawn = (board: number, selector: string) => {
+    const added = lastAddedPickRef.current;
+    lastAddedPickRef.current = null;
+    if (added?.board !== board || added.selector !== selector) return;
+    const next = withdrawPick(currentDraft(), board, selector);
+    if (!next.pending) setMarkText('');
+    setDraft(next);
   };
   // A click that picks nothing drops the waiting mark, as Escape does, unless a note was typed at it.
   const onPickMissed = () => {
@@ -717,6 +732,7 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
           onStroke={onStroke}
           onPick={onPick}
           onPickMissed={onPickMissed}
+          onPickWithdrawn={onPickWithdrawn}
           onMark={onMark}
           onMoving={() => setMoving(true)}
           onPlaces={onPlaces}

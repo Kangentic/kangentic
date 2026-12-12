@@ -73,6 +73,8 @@ interface ArtifactViewerFrameProps {
   onPick?: (board: number, boardTitle: string, element: ArtifactPickedElement) => void;
   /** In Select, a click picked nothing: off every board, or on a board's empty page. */
   onPickMissed?: () => void;
+  /** The click that picked this element became a double click: take the pick back. */
+  onPickWithdrawn?: (board: number, selector: string) => void;
   /** A note's mark was clicked. */
   onMark?: (number: number) => void;
   /** The canvas began to move; `onPlaces` follows once it rests. */
@@ -117,7 +119,7 @@ const PNG_DATA_URL_PREFIX = 'data:image/png;base64,';
  */
 export function ArtifactViewerFrame({
   projectId, taskId, artifactId, version, revision, pdf, theme, themeName, besideOriginal = false, insets, initialView, onView, liveLinkUrl, originalSavedAt, onLiveLinkClosed,
-  marks, marking = true, tool = 'draw', viewOnly = false, picture = null, onViewClick, onViewKey, onStroke, onPick, onPickMissed, onMark, onMoving, onPlaces, onBack, onSend, handleRef,
+  marks, marking = true, tool = 'draw', viewOnly = false, picture = null, onViewClick, onViewKey, onStroke, onPick, onPickMissed, onPickWithdrawn, onMark, onMoving, onPlaces, onBack, onSend, handleRef,
 }: ArtifactViewerFrameProps) {
   const { t } = useLingui();
   const webviewRef = useRef<WebviewElement | null>(null);
@@ -149,6 +151,8 @@ export function ArtifactViewerFrame({
   useEffect(() => { onPickRef.current = onPick; }, [onPick]);
   const onPickMissedRef = useRef(onPickMissed);
   useEffect(() => { onPickMissedRef.current = onPickMissed; }, [onPickMissed]);
+  const onPickWithdrawnRef = useRef(onPickWithdrawn);
+  useEffect(() => { onPickWithdrawnRef.current = onPickWithdrawn; }, [onPickWithdrawn]);
   const onBackRef = useRef(onBack);
   useEffect(() => { onBackRef.current = onBack; }, [onBack]);
   const onSendRef = useRef(onSend);
@@ -376,6 +380,9 @@ export function ArtifactViewerFrame({
     const webview = webviewRef.current;
     if (!webview || readyGeneration === 0) return;
     let stopped = false;
+    /** The newest pick, and the element main found for it once it answers. */
+    let lastPick: { pickId: number; board: number; selector: string | null } | null = null;
+    let withdrawnPickId: number | null = null;
     const handle = (event: ViewerEvent) => {
       if (event.type === 'failed') setFailure({ reason: failureText(event.reason), detail: event.detail });
       else if (event.type === 'loaded') {
@@ -391,13 +398,30 @@ export function ArtifactViewerFrame({
       else if (event.type === 'mark') onMarkRef.current?.(event.number);
       else if (event.type === 'stroke') onStrokeRef.current?.(event.board, event.boardTitle, event.points);
       else if (event.type === 'pickMissed') onPickMissedRef.current?.();
+      else if (event.type === 'pickWithdrawn') {
+        const withdrawn = lastPick;
+        lastPick = null;
+        if (withdrawn?.pickId !== event.pickId) return;
+        // Asked and not answered yet: the answer is dropped when it comes.
+        if (withdrawn.selector === null) withdrawnPickId = event.pickId;
+        else onPickWithdrawnRef.current?.(withdrawn.board, withdrawn.selector);
+      }
       else if (event.type === 'pick') {
-        const { board, boardTitle } = event;
+        const { board, boardTitle, pickId } = event;
+        lastPick = { pickId, board, selector: null };
         window.electronAPI.localArtifacts.pickElement(webview.getWebContentsId(), event.frameUrl, event.x, event.y).then((picked) => {
           if (stopped) return;
+          if (withdrawnPickId === pickId) {
+            withdrawnPickId = null;
+            return;
+          }
           // A board's empty page names no element: a miss, like a click off every board.
-          if (picked) onPickRef.current?.(board, boardTitle, picked);
-          else onPickMissedRef.current?.();
+          if (!picked) {
+            onPickMissedRef.current?.();
+            return;
+          }
+          if (lastPick?.pickId === pickId) lastPick = { pickId, board, selector: picked.selector };
+          onPickRef.current?.(board, boardTitle, picked);
         }).catch(() => {
           // report-ok: main's IPC wrap reports a handler's rejection; the click marks nothing
         });
