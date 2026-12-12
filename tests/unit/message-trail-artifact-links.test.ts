@@ -11,7 +11,8 @@
  *
  * Red-green: let `artifactLinksOf` read user entries and the user-prompt case
  * fails; drop the `announcedArtifactLinks` filter and the once-only case fails;
- * treat every announced link as final and the named-later case fails.
+ * treat every announced link as final and the named-later case fails; join the
+ * messages into one document again and the own-Markdown case fails.
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { EventEmitter } from 'node:events';
@@ -62,6 +63,17 @@ describe('readTrail artifactLinks', () => {
   it('returns a link once and in written order across messages', async () => {
     const transcript = lines.assistantText('a1', `Flow: ${MIRO}`) + lines.assistantText('a2', `Design: ${FIGMA} and again ${MIRO}`);
     expect(await linksFor(transcript)).toEqual([{ url: MIRO }, { url: FIGMA }]);
+  });
+
+  it('reads each message as its own Markdown, and keeps the first name any message gives a link', async () => {
+    // Read as one document, this message's open fence would close on the next one's and hide its link text.
+    const transcript = lines.assistantText('a1', `Board: ${MIRO}\n\n\`\`\`\nnpm start`)
+      + lines.assistantText('a2', `Saved the [Checkout flow](${FIGMA}).\n\n\`\`\`\nnpm test\n\`\`\``)
+      + lines.assistantText('a3', `Also [Launch board](${MIRO}) and the [Old checkout](${FIGMA}).`);
+    expect(await linksFor(transcript)).toEqual([
+      { url: MIRO, name: 'Launch board', nameFrom: 'link' },
+      { url: FIGMA, name: 'Checkout flow', nameFrom: 'link' },
+    ]);
   });
 
   it('does not return a link the user typed', async () => {
