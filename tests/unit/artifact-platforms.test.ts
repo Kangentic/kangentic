@@ -22,6 +22,7 @@ import {
   artifactShortLink,
   findArtifactLinks,
   findLinks,
+  findNamedArtifactLinks,
   isPrivateHost,
   parseArtifactUrl,
 } from '../../src/shared/artifacts/artifact-platforms';
@@ -261,6 +262,31 @@ describe('findArtifactLinks', () => {
   it('trims a run of 200,000 stray closing brackets and still finds the link', () => {
     const link = 'https://www.figma.com/design/AbC123xyz/F';
     expect(findArtifactLinks(link + ')'.repeat(200000), { documents: false })).toEqual([link]);
+  });
+});
+
+describe('findNamedArtifactLinks', () => {
+  const figma = 'https://www.figma.com/design/AbC123xyz/My-File';
+  const miro = SAMPLE_LINKS.miro;
+
+  it('names a link by its Markdown link text, and leaves a bare link unnamed', () => {
+    expect(findNamedArtifactLinks(`Saved the [**Checkout flow**](${figma}). Board: ${miro}`, { documents: false })).toEqual([
+      { url: figma, name: 'Checkout flow', nameFrom: 'link' },
+      { url: miro },
+    ]);
+  });
+
+  it('names nothing from text that is generic, an address, or a sentence', () => {
+    const sentence = 'a'.repeat(121);
+    for (const text of ['here', 'Click here.', 'this link', figma, 'figma.com/design/AbC123xyz', sentence, '  ']) {
+      expect(findNamedArtifactLinks(`See [${text}](${figma})`, { documents: false })).toEqual([{ url: figma }]);
+    }
+  });
+
+  it('takes the first named mention, matched by key, and finds the same links as findArtifactLinks', () => {
+    const text = `[here](${figma}) then [Pricing page](${figma}/) then [Other](${figma})`;
+    expect(findNamedArtifactLinks(text, { documents: false })).toEqual([{ url: figma, name: 'Pricing page', nameFrom: 'link' }]);
+    expect(findNamedArtifactLinks(text, { documents: false }).map((link) => link.url)).toEqual(findArtifactLinks(text, { documents: false }));
   });
 });
 

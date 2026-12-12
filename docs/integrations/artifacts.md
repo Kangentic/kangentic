@@ -35,7 +35,7 @@ See [Artifact tools](mcp-server/artifact-tools.md), and [Artifact viewer securit
 for how the view keeps such a page contained. The rest of this page is about linked artifacts.
 
 A linked artifact is a link and nothing more. Kangentic stores the URL, an optional name, who added it
-and when, plus `name_from` when the name is a publish title or borrowed from another task, and
+and when, plus `name_from` when the name is a publish title, borrowed from another task or read from link text, and
 `account_id` on a publish (`TaskArtifact`, in the `tasks.artifacts` JSON column). The platform, its
 logo and its display name are read from the URL each time, so a platform added in a later release
 lights up links saved before it.
@@ -188,12 +188,13 @@ pull request or discussion as `owner/repo #12`, a Jira key), then the link cut d
 path. Two links that share a name, such as two frames of one Figma file, are told apart in a list:
 the second adds its `node-id`, or its place (`listArtifacts`).
 
-The stored name comes from one of three places, and the row records the last two in `name_from`:
+The stored name comes from one of four places, and the row records the last three in `name_from`:
 
 - **A chosen name.** A person typed it in the edit form, or an agent set it with `name` on an add
   or with `renameArtifacts`. It carries no `name_from`, and so does every name stored before the
   field existed.
 - **A publish title** (`name_from: 'publish'`), from the publish that linked the page.
+- **Link text** (`name_from: 'link'`). A detected link written as Markdown, `[Checkout flow](https://...)`, takes its text as its name (`findNamedArtifactLinks`). Text that names nothing is skipped: a generic word ("here", "this link"), the address written out, a bare `host/path`, or anything past 120 characters. The first named mention of a link gives its name.
 - **A borrowed name** (`name_from: 'borrowed'`). A link that arrives with no name, from any source,
   takes the name another task in the project already gives it (`TaskRepository.withBorrowedNames`).
   The oldest task that named it wins. So a canvas one task calls "Jira import design" is not a bare
@@ -204,7 +205,7 @@ What an add does to a link the task already holds, by source (`applyArtifactChan
 | Source | An empty name | A name the row already has |
 |---|---|---|
 | `user` (the edit form) | Filled | Replaced, and becomes a chosen name |
-| `publish` | Filled | Replaced only when it was a publish title or borrowed |
+| `publish` | Filled | Replaced only when it was a publish title, borrowed or link text |
 | `agent` (an MCP add) | Filled | Kept |
 | `detected` | Filled | Kept |
 

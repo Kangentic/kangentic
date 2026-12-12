@@ -910,11 +910,12 @@ export type TaskArtifactSource = 'user' | 'agent' | 'publish' | 'detected';
 
 /**
  * Where an artifact's name came from, when nobody chose it: a publish's title,
- * or a name another task in the project gave the same link. Either one gives
- * way to a later publish's title. A name a person typed, or one an agent set,
- * carries none and is never replaced by a publish.
+ * a name another task in the project gave the same link, or the Markdown link
+ * text the link was detected in. Each gives way to a later publish's title. A
+ * name a person typed, or one an agent set, carries none and is never replaced
+ * by a publish.
  */
-export type TaskArtifactNameFrom = 'publish' | 'borrowed';
+export type TaskArtifactNameFrom = 'publish' | 'borrowed' | 'link';
 
 /**
  * One link a task keeps as an artifact (#1056): a design, a diagram, a
@@ -1157,8 +1158,9 @@ export interface TaskArtifactInput {
   url: string;
   name?: string | null;
   /**
-   * Where `name` came from, when nobody chose it. Main sets it only to carry a
-   * row's own mark, as a task moved to another project does. The task window's
+   * Where `name` came from, when nobody chose it. Main sets it to carry a row's
+   * own mark, as a task moved to another project does, and detection sets `link`
+   * for a name read from Markdown link text. The task window's
    * IPC handlers strip it, so a name a person sends is always a chosen one.
    */
   nameFrom?: TaskArtifactNameFrom;
