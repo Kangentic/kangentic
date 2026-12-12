@@ -2,7 +2,7 @@
 
 <!-- releases -->
 
-## [Unreleased]
+## [protocol-v0.35.0] - 2026-12-11
 
 Gives a phone a task's issue links, so its cards can draw the issue pill the
 desktop card draws. A board task gains `issue_links`, a list of
@@ -24,7 +24,10 @@ cannot read rather than failing the board.
 Additive on the wire; `PROTOCOL_VERSION` stays '3'.
 
 ### Features
-- Send a task's issue links with the board snapshot
+- Send a task's issue links with the board snapshot (2d27f3b08)
+
+### Other
+- Use a neutral example id for an issue link's display id (14f6aa641)
 
 ## [protocol-v0.34.0] - 2026-12-10
 
