@@ -980,7 +980,7 @@ function boardUnder(target: Element): number {
   const shield = target.closest('.board-shield');
   return shield ? mounted.findIndex((entry) => entry.frameBox.contains(shield)) : -1;
 }
-/** A click's pick waits out the double-click window: a double click makes the board live instead. */
+/** A view-only click waits out the double-click window: a double click makes the board live instead. */
 let pendingPick: number | null = null;
 const PICK_DELAY_MS = 300;
 
@@ -1016,18 +1016,25 @@ function startMarkGesture(event: PointerEvent, index: number): void {
   };
 }
 
-/** A click on a still board picks the element under it, once the double-click window has passed. */
-function queuePick(index: number, clientX: number, clientY: number): void {
+let pickSequence = 0;
+/** A Select click on a still board, held from its pointerup to its click event. */
+let clickPick: { board: number; clientX: number; clientY: number } | null = null;
+/** The pick a single click sent. If that click turns into a double click, the pick is taken back. */
+let lastPickId: number | null = null;
+
+/**
+ * A click on a still board picks the element under it at once. Waiting out
+ * the double-click window made every pick feel slow; a double click takes the
+ * pick back instead (`pickWithdrawn`), as it makes the board live.
+ */
+function sendPick(index: number, clientX: number, clientY: number): void {
   const entry = mounted[index];
   if (!entry) return;
   const point = boardPoint(entry, clientX, clientY);
-  const boardTitle = entry.board.title;
-  const frameUrl = entry.frame.src;
   cancelPendingPick();
-  pendingPick = window.setTimeout(() => {
-    pendingPick = null;
-    emit({ type: 'pick', board: index, boardTitle, x: point.x, y: point.y, frameUrl });
-  }, PICK_DELAY_MS);
+  pickSequence += 1;
+  lastPickId = pickSequence;
+  emit({ type: 'pick', pickId: pickSequence, board: index, boardTitle: entry.board.title, x: point.x, y: point.y, frameUrl: entry.frame.src });
 }
 
 function moveMarkGesture(event: PointerEvent): void {
@@ -1317,6 +1324,9 @@ canvas.addEventListener('pointermove', (event) => {
 
 canvas.addEventListener('dblclick', (event) => {
   cancelPendingPick();
+  // The double click's first click picked an element. The second takes it back.
+  if (lastPickId !== null) emit({ type: 'pickWithdrawn', pickId: lastPickId });
+  lastPickId = null;
   if ((event.target as Element).closest('.mark-badge')) return;
   const index = mounted.findIndex((entry) => {
     const bounds = entry.frameBox.getBoundingClientRect();
@@ -1340,13 +1350,23 @@ canvas.addEventListener('pointerup', (event) => {
       pendingPick = null;
       emit({ type: 'viewClick' });
     }, PICK_DELAY_MS);
-  } else if (clicked && pan?.pick != null && event.detail <= 1) {
-    queuePick(pan.pick, event.clientX, event.clientY);
-  } else if (clicked && pan?.missed && event.detail <= 1) {
+  } else if (clicked && pan?.pick != null) {
+    // The click event that follows says whether this is a double click's second click.
+    clickPick = { board: pan.pick, clientX: event.clientX, clientY: event.clientY };
+  } else if (clicked && pan?.missed) {
     cancelPendingPick();
     emit({ type: 'pickMissed' });
   }
   endPan(event);
+});
+// A pointer event's `detail` is always 0 in Chromium, so the click count is read here.
+canvas.addEventListener('click', (event) => {
+  const waiting = clickPick;
+  clickPick = null;
+  if (event.detail >= 2) return;
+  // Only this click's pick can be taken back by a double click.
+  lastPickId = null;
+  if (waiting) sendPick(waiting.board, waiting.clientX, waiting.clientY);
 });
 canvas.addEventListener('pointercancel', (event) => {
   if (endMarkGesture(event, true)) return;

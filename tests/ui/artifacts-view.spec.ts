@@ -117,7 +117,7 @@ async function openTaskWindow(withArtifacts: boolean | Record<string, unknown>, 
   return page;
 }
 
-interface ViewerStub { setLiveCalls: number; shows: number; resets: number; fits: number; focuses: number; glides: string[]; tools: string[] }
+interface ViewerStub { setLiveCalls: number; shows: number; resets: number; fits: number; focuses: number; glides: string[]; tools: string[]; marks: { number: number; pending?: boolean; rects?: unknown[] }[] }
 type ViewerStubWindow = Window & { __viewerStub: ViewerStub; __pushViewerEvent: (event: unknown) => void; __mockArtifactPick: unknown };
 
 /** The mock has no viewer page: stand in for its commands, its event queue, and where its marks are. */
@@ -585,6 +585,28 @@ test.describe('Artifacts view', () => {
       await markField.press('Escape');
       await expect(markField).toHaveCount(0);
       await expect(notes).toHaveCount(2);
+    });
+
+    await test.step('a double click takes back only the pick its first click added', async () => {
+      // How many elements the waiting mark holds, as the canvas was last told.
+      const pendingSelectors = () => page.evaluate(() => (window as unknown as ViewerStubWindow).__viewerStub.marks
+        .filter((mark) => mark.pending)
+        .flatMap((mark) => mark.rects ?? []).length);
+      await page.evaluate(() => {
+        (window as unknown as ViewerStubWindow).__mockArtifactPick = { selector: 'nav', text: 'nav', rect: { x: 10, y: 10, width: 80, height: 20 } };
+      });
+      await push({ type: 'pick', pickId: 7, board: 0, boardTitle: 'Pricing', x: 20, y: 20, frameUrl: 'about:blank' });
+      await expect(markField).toBeFocused();
+      await page.evaluate(() => {
+        (window as unknown as ViewerStubWindow).__mockArtifactPick = { selector: 'main', text: 'main', rect: { x: 10, y: 60, width: 80, height: 20 } };
+      });
+      await push({ type: 'pick', pickId: 8, board: 0, boardTitle: 'Pricing', x: 20, y: 70, frameUrl: 'about:blank' });
+      await expect.poll(pendingSelectors).toBe(2);
+      await push({ type: 'pickWithdrawn', pickId: 8 });
+      await expect.poll(pendingSelectors).toBe(1);
+      await expect(markField).toHaveCount(1);
+      await markField.press('Escape');
+      await expect(markField).toHaveCount(0);
     });
 
     await test.step('a click on a mark opens its note to rewrite, and a row moves the canvas to its mark', async () => {

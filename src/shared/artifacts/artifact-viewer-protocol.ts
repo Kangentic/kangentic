@@ -150,9 +150,12 @@ export type ViewerEvent =
   | { type: 'stroke'; board: number; boardTitle: string; points: ViewerPoint[] }
   /**
    * A click on a still board, to pick the element under it. `frameUrl` is the
-   * board frame's address, which main uses to find the frame to ask.
+   * board frame's address, which main uses to find the frame to ask. It is
+   * sent on the click itself; `pickId` names it for a `pickWithdrawn`.
    */
-  | { type: 'pick'; board: number; boardTitle: string; x: number; y: number; frameUrl: string }
+  | { type: 'pick'; pickId: number; board: number; boardTitle: string; x: number; y: number; frameUrl: string }
+  /** The click that sent this pick became a double click, which makes the board live: undo the pick. */
+  | { type: 'pickWithdrawn'; pickId: number }
   /** In Select: a click on the canvas off every board, or on the Original beside one. */
   | { type: 'pickMissed' }
   /** While view only: a click that dragged nothing. */

@@ -12,6 +12,7 @@ import {
   removeNote,
   updateNote,
   viewerMarks,
+  withdrawPick,
   withoutNotes,
   type ArtifactNotesDraft,
 } from '../../src/renderer/components/artifacts/view/artifact-notes-model';
@@ -53,6 +54,19 @@ describe('artifact notes model', () => {
       { number: 1, text: 'both', board: 0, boardTitle: 'A', selector: 'h1, button.primary', elementText: 'Buy now', rect: { x: 0, y: 0, width: 110, height: 50 } },
     ]);
     expect(pickElement(draft, 1, 'B', heading).pending).toEqual({ board: 1, boardTitle: 'B', picks: [{ rect: heading.rect, selector: 'h1' }] });
+  });
+
+  it('a pick taken back leaves the mark, and a mark left with nothing goes', () => {
+    const heading = { selector: 'h1', text: '', rect: { x: 0, y: 0, width: 40, height: 10 } };
+    const both = pickElement(pickElement(EMPTY_NOTES_DRAFT, 0, 'A', heading), 0, 'A', button);
+    expect(withdrawPick(both, 0, 'button.primary').pending?.picks?.map((pick) => pick.selector)).toEqual(['h1']);
+    expect(withdrawPick(pickElement(EMPTY_NOTES_DRAFT, 0, 'A', button), 0, 'button.primary').pending).toBeNull();
+    // A drawing keeps the mark once its only pick goes.
+    const drawn = withdrawPick(pickElement(addStroke(EMPTY_NOTES_DRAFT, 0, 'A', [{ x: 1, y: 1 }]), 0, 'A', button), 0, 'button.primary');
+    expect(drawn.pending).toEqual({ board: 0, boardTitle: 'A', strokes: [[{ x: 1, y: 1 }]] });
+    // Another board's mark, or an element it never picked, is left alone.
+    expect(withdrawPick(both, 1, 'h1')).toBe(both);
+    expect(withdrawPick(both, 0, 'footer')).toBe(both);
   });
 
   it('rewrites a note in place, and leaves it for blank text', () => {
