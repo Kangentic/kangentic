@@ -73,6 +73,7 @@ export const IPC = {
   // Publish (#1370 [85]): ask the Design agent, list what runs, and the push that ends one.
   ARTIFACTS_PUBLISH: 'artifacts:publish',
   ARTIFACTS_PUBLISHING: 'artifacts:publishing',
+  ARTIFACTS_SHOW_PUBLISH_BUTTONS: 'artifacts:showPublishButtons',
   ARTIFACTS_PUBLISH_ENDED: 'artifacts:publishEnded',
   ARTIFACTS_NEW_CANVAS: 'artifacts:newCanvas',
   ARTIFACTS_STILL: 'artifacts:still',

@@ -93,6 +93,11 @@ export function parsePublished(value: unknown): LocalArtifactPublished | null {
   };
 }
 
+/** The key a window reports a shown Publish button by, and main matches a Publish end against. */
+export function publishButtonKey(projectId: string, taskId: string, artifactId: string, version: number): string {
+  return `${projectId}:${taskId}:${artifactId}:${version}`;
+}
+
 export function latestVersion(artifact: Pick<LocalArtifact, 'versions'>): number | null {
   return artifact.versions.length > 0 ? artifact.versions[artifact.versions.length - 1].number : null;
 }

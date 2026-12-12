@@ -5,6 +5,7 @@
  * other artifact detection (`artifact-detection.ts`).
  */
 
+import { BrowserWindow, webContents } from 'electron';
 import { IPC } from '../../../shared/ipc-channels';
 import type { ArtifactPublishEndedEvent } from '../../../shared/types';
 import { RefusalError } from '../../../shared/error-reporting/refusal';
@@ -22,6 +23,8 @@ import type { PublishedArtifactLinks } from '../artifact-detection';
 import { designAgentBrief, forgetBriefing } from '../design-agent-prompt';
 import { createArtifactPublisher, setActiveArtifactPublisher, type BoundPublish } from './artifact-publish';
 import { localArtifactEvents, refreshLocalArtifactIndex } from './local-artifact-service';
+import { publishButtonsShown } from './publish-buttons-shown';
+import { publishButtonKey } from '../../../shared/artifacts/local-artifacts';
 
 const artifactPublishReporter = createChokepointReporter('artifact_publish');
 
@@ -36,6 +39,15 @@ async function bindPublished(context: IpcContext, publish: BoundPublish): Promis
   const { changed } = await refreshLocalArtifactIndex(publish.store, new TaskRepository(getProjectDb(publish.projectId)), publish.taskId);
   if (changed) announceArtifactsChanged(context, publish.projectId, publish.taskId);
   localArtifactEvents.emit('changed', { projectId: publish.projectId, taskId: publish.taskId, artifactId: publish.artifactId, version: null });
+}
+
+/** Whether a window the person can see, not minimized or hidden, shows this Publish button. */
+function publishButtonOnScreen(projectId: string, taskId: string, artifactId: string, version: number): boolean {
+  return publishButtonsShown.windowsShowing(publishButtonKey(projectId, taskId, artifactId, version)).some((windowId) => {
+    const contents = webContents.fromId(windowId);
+    const window = contents && !contents.isDestroyed() ? BrowserWindow.fromWebContents(contents) : null;
+    return window !== null && !window.isDestroyed() && window.isVisible() && !window.isMinimized();
+  });
 }
 
 async function submitPublish(context: IpcContext, sessionId: string, payload: string): Promise<void> {
@@ -66,6 +78,7 @@ export function registerArtifactPublishing(context: IpcContext): void {
     briefed: forgetBriefing,
     accountOf: (sessionId) => context.sessionManager.getSession(sessionId)?.accountId ?? null,
     taskTitleOf: (projectId, taskId) => new TaskRepository(getProjectDb(projectId)).getById(taskId)?.title ?? null,
+    buttonShown: publishButtonOnScreen,
     bind: (publish) => bindPublished(context, publish),
     ended: (event: ArtifactPublishEndedEvent) => broadcast(context.mainWindow, IPC.ARTIFACTS_PUBLISH_ENDED, event),
     report: (error, stage) => artifactPublishReporter.report(error, { tags: { stage } }),

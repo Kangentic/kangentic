@@ -1361,6 +1361,8 @@
   var artifactImportProgressListeners = [];
   // Publishes no agent has answered yet, and the windows listening for one to end.
   var artifactPublishesRunning = [];
+  // The Publish buttons the page reported through showPublishButtons, as main keeps them per window.
+  var artifactPublishButtonsShown = [];
   var artifactPublishEndedListeners = [];
   if (typeof window !== 'undefined') {
     window.__mockLiveLinkEscape = function (webContentsId) {
@@ -3077,7 +3079,7 @@
           var running = artifactPublishesRunning.splice(index, 1)[0];
           var ended = localArtifactsOf(running.taskId).find(function (entry) { return entry.id === running.artifactId; });
           var endedTask = tasks.find(function (task) { return task.id === running.taskId; });
-          var event = { projectId: running.projectId, taskId: running.taskId, artifactId: running.artifactId, version: running.version, artifactName: ended ? ended.name : '', taskTitle: endedTask ? endedTask.title : null, outcome: end.outcome };
+          var event = { projectId: running.projectId, taskId: running.taskId, artifactId: running.artifactId, version: running.version, artifactName: ended ? ended.name : '', taskTitle: endedTask ? endedTask.title : null, buttonShown: artifactPublishButtonsShown.indexOf(running.projectId + ':' + running.taskId + ':' + running.artifactId + ':' + running.version) >= 0, outcome: end.outcome };
           if (end.outcome === 'published') {
             var found = localArtifactsOf(running.taskId).find(function (entry) { return entry.id === running.artifactId; });
             if (found) found.published = { url: end.url, version: running.version, accountId: end.accountId, publishedAt: new Date().toISOString() };
@@ -3088,6 +3090,10 @@
           }
           artifactPublishEndedListeners.forEach(function (listener) { listener(event); });
         };
+      },
+      // The one window here reports its Publish buttons as main's set, so an end reads buttonShown from it.
+      showPublishButtons: async function (keys) {
+        artifactPublishButtonsShown = keys.slice();
       },
       publishing: async function (taskId, projectId) {
         return artifactPublishesRunning

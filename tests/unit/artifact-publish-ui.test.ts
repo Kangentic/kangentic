@@ -38,7 +38,7 @@ describe('publishButtonState', () => {
 function ended(overrides: Partial<ArtifactPublishEndedEvent>): ArtifactPublishEndedEvent {
   return {
     projectId: 'p1', taskId: 't1', artifactId: 'a1', version: 4,
-    artifactName: 'Checkout canvas', taskTitle: 'Redesign the checkout',
+    artifactName: 'Checkout canvas', taskTitle: 'Redesign the checkout', buttonShown: false,
     outcome: 'published', url: PAGE,
     ...overrides,
   };
