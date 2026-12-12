@@ -1111,6 +1111,35 @@ describe('withGuest reports a driver failure', () => {
 
       expect(reportedTags()).toMatchObject({ hold: 'armed', host_hold: 'settled', guest_hold: 'settled' });
     });
+
+    // A capture that got no frame, or was refused as larger than its pane, failed the agent's
+    // call and nothing on the user's screen, so it is a warning. Every other reported driver
+    // error stays an error.
+    it.each(['CaptureExceedsSurface', 'ScreenshotNotComposited'])('reports a %s at warning, under a fingerprint of its own', async (errorName) => {
+      await withGuest(options, async () => {
+        throw Object.assign(new Error('capture outcome'), { name: errorName });
+      });
+
+      expect(reportHandledError).toHaveBeenCalledTimes(1);
+      const call = reportHandledError.mock.calls[0];
+      expect(call[4]).toBe('warning');
+      expect(call[3] as string[]).toContain('warning');
+      expect((call[3] as string[]).at(-1)).toBe('warning');
+    });
+
+    it.each([
+      { label: 'a TypeError', build: () => new TypeError('body defect') },
+      { label: 'a named driver error that is not a capture outcome', build: () => Object.assign(new Error('input'), { name: 'ObserveTierInputError' }) },
+    ])('reports $label at error, with no warning word in its fingerprint', async ({ build }) => {
+      await withGuest(options, async () => {
+        throw build();
+      });
+
+      expect(reportHandledError).toHaveBeenCalledTimes(1);
+      const call = reportHandledError.mock.calls[0];
+      expect(call[4]).toBe('error');
+      expect((call[3] as string[] | undefined) ?? []).not.toContain('warning');
+    });
   });
 
   describe('a capture refused as larger than its pane says what its request looked like (DESKTOP-48)', () => {

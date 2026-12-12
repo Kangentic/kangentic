@@ -615,6 +615,7 @@ describe('TASK_CREATE handler', () => {
       expect.objectContaining({ source: 'agent_launch', stage: 'preflight', cause: 'create_spawn', agent: 'default', start_path: 'board' }),
       {},
       ['agent-launch', 'preflight', 'create_spawn'],
+      'error',
     );
     expect(JSON.stringify(mockReportHandledError.mock.calls)).not.toContain('CLI not found');
     const { isReported } = await import('../../src/main/analytics/handled-report');
