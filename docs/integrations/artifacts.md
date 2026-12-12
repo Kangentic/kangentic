@@ -251,7 +251,9 @@ artifact a click opens the task's window on the Artifacts view, straight onto th
 is a local one, and the tip says "Show artifacts". With several the click opens `LinkListMenu`
 (`wide`, 300px growing to 400px) and the tip gives the count. Each row is one artifact, newest
 first by `updatedAt` (a link with no copy by `added_at`): its mark, its name (cut with an ellipsis,
-whole in a tip only when cut), its latest version on a soft tint, and its age. The mark is the
+whole in a tip only when cut), its latest version on a soft tint, a share icon when it is on the
+web (`published` on its summary, or on the copy a link pairs with), and its age. Only the name gives
+way, so the version, the icon and the age always show. The mark is the
 tool's logo for a link and Kangentic's one-color brandmark (`brandmark-mono.svg` through
 `BrandMark mono`) for a page or canvas made here, so no row carries the title bar's amber tip. A
 version beside a name is always the soft-tinted `VersionTag`: on these rows and on the overview
