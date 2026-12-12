@@ -42,6 +42,59 @@ export function boxAround(rects: readonly ViewerRect[]): ViewerRect | null {
   return { x: left, y: top, width: right - left, height: bottom - top };
 }
 
+/** Strokes whose boxes come this close, in board pixels, are one shape. */
+export const SHAPE_JOIN_PX = 12;
+
+function boxesNear(first: ViewerRect, second: ViewerRect): boolean {
+  return first.x - SHAPE_JOIN_PX <= second.x + second.width
+    && second.x - SHAPE_JOIN_PX <= first.x + first.width
+    && first.y - SHAPE_JOIN_PX <= second.y + second.height
+    && second.y - SHAPE_JOIN_PX <= first.y + first.height;
+}
+
+/**
+ * The separate shapes of a drawing, one box each. Strokes that touch are one
+ * shape, so an arrow drawn as a line and a head is one, and two circles apart
+ * are two.
+ */
+export function shapeBoxes(strokes: readonly (readonly ViewerPoint[])[]): ViewerRect[] {
+  const shapes: ViewerRect[] = [];
+  for (const stroke of strokes) {
+    let box = strokesBox([stroke]);
+    if (!box) continue;
+    // Fold in every shape this stroke reaches, which can join two shapes into one.
+    for (let index = shapes.length - 1; index >= 0; index -= 1) {
+      if (!boxesNear(shapes[index], box)) continue;
+      box = boxAround([shapes[index], box]) ?? box;
+      shapes.splice(index, 1);
+    }
+    shapes.push(box);
+  }
+  // A joined box can now reach a shape it passed over, so join until nothing moves.
+  for (let joined = true; joined;) {
+    joined = false;
+    for (let first = 0; first < shapes.length && !joined; first += 1) {
+      for (let second = first + 1; second < shapes.length; second += 1) {
+        if (!boxesNear(shapes[first], shapes[second])) continue;
+        shapes[first] = boxAround([shapes[first], shapes[second]]) ?? shapes[first];
+        shapes.splice(second, 1);
+        joined = true;
+        break;
+      }
+    }
+  }
+  return shapes;
+}
+
+/**
+ * Where a mark's number shows: on each element it picked, and on each shape
+ * it drew. Each box's top left corner holds one badge, so every part of a
+ * note says which note it belongs to.
+ */
+export function badgeBoxes(mark: Pick<ViewerMark, 'rects' | 'strokes'>): ViewerRect[] {
+  return [...(mark.rects ?? []), ...(mark.strokes ? shapeBoxes(mark.strokes) : [])];
+}
+
 /** The box a mark covers: around its elements and its drawing. */
 export function markBox(mark: Pick<ViewerMark, 'rects' | 'strokes'>): ViewerRect | null {
   const drawing = mark.strokes ? strokesBox(mark.strokes) : null;

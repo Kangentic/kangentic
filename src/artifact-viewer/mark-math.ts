@@ -7,7 +7,7 @@
 import { VIEWER_MAX_STROKE_POINTS, type ViewerPoint, type ViewerRect } from '../shared/artifacts/artifact-viewer-protocol';
 import type { ViewState } from './view-math';
 
-export { CLICK_SLOP_PX, markBox, movedPastSlop, strokesBox } from '../shared/artifacts/artifact-marks';
+export { CLICK_SLOP_PX, badgeBoxes, markBox, movedPastSlop, strokesBox } from '../shared/artifacts/artifact-marks';
 
 /** Board pixels between two kept points of a stroke. */
 const STROKE_MIN_STEP = 2;

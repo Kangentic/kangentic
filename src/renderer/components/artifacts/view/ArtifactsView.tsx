@@ -416,6 +416,14 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
     setDraft(pickElement(draftForMark(board), board, boardTitle, element));
     setMarkCount((count) => count + 1);
   };
+  // A click that picks nothing drops the waiting mark, as Escape does, unless a note was typed at it.
+  const onPickMissed = () => {
+    const pending = currentDraft().pending;
+    if (!pending || editing || markText.trim() !== '') return;
+    setMarkText('');
+    setDraft(clearPending(currentDraft()));
+    viewerRef.current?.focus();
+  };
   const onMark = (number: number) => {
     const next = clearPending(keepTyped());
     setMarkText('');
@@ -708,6 +716,7 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
           onViewKey={timeline.onKey}
           onStroke={onStroke}
           onPick={onPick}
+          onPickMissed={onPickMissed}
           onMark={onMark}
           onMoving={() => setMoving(true)}
           onPlaces={onPlaces}

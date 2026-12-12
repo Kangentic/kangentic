@@ -569,6 +569,24 @@ test.describe('Artifacts view', () => {
       expect(await page.evaluate(() => (window as unknown as ViewerStubWindow).__viewerStub.focuses)).toBe(3);
     });
 
+    await test.step('a click that picks nothing drops an empty mark, as Escape does, and keeps one with a note typed', async () => {
+      await pick('aside');
+      await push({ type: 'pickMissed' });
+      await expect(markField).toHaveCount(0);
+      // A board's empty page names no element, which is a miss too.
+      await pick('aside');
+      await page.evaluate(() => { (window as unknown as ViewerStubWindow).__mockArtifactPick = null; });
+      await push({ type: 'pick', board: 0, boardTitle: 'Pricing', x: 5, y: 5, frameUrl: 'about:blank' });
+      await expect(markField).toHaveCount(0);
+      await pick('aside');
+      await markField.fill('Keep me');
+      await push({ type: 'pickMissed' });
+      await expect(markField).toHaveValue('Keep me');
+      await markField.press('Escape');
+      await expect(markField).toHaveCount(0);
+      await expect(notes).toHaveCount(2);
+    });
+
     await test.step('a click on a mark opens its note to rewrite, and a row moves the canvas to its mark', async () => {
       await push({ type: 'mark', number: 2 });
       await expect(markField).toHaveValue('Drop the third plan');
