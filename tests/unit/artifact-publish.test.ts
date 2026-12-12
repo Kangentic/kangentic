@@ -80,6 +80,7 @@ function rig(options: { holdPaste?: boolean; pasteFails?: Error; bindFails?: Err
     briefFor: () => 'Only draw.',
     briefed: () => undefined,
     accountOf: () => 'account-1',
+    taskTitleOf: () => 'Redesign the checkout',
     bind: async (publish) => {
       if (options.bindFails) throw options.bindFails;
       bound.push(publish);
@@ -168,7 +169,7 @@ describe('the link', () => {
     test.publisher.onLinks('design-1', [PAGE]);
     await settled();
     expect(test.bound).toEqual([expect.objectContaining({ artifactId: 'art000000001', version: 2, url: PAGE, accountId: 'account-1' })]);
-    expect(test.ended).toEqual([expect.objectContaining({ outcome: 'published', url: PAGE, version: 2 })]);
+    expect(test.ended).toEqual([expect.objectContaining({ outcome: 'published', url: PAGE, version: 2, artifactName: 'Pricing page', taskTitle: 'Redesign the checkout' })]);
     expect(test.publisher.publishing('project-1', 'task-1')).toEqual([]);
     // The agent's reply quoting the link, read later from its transcript, adds no task link either.
     expect(test.publisher.isPublishLink('design-1', PAGE)).toBe(true);

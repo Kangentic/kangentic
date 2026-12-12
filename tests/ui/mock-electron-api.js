@@ -3075,7 +3075,9 @@
           var index = artifactPublishesRunning.findIndex(function (running) { return running.artifactId === end.artifactId; });
           if (index < 0) return;
           var running = artifactPublishesRunning.splice(index, 1)[0];
-          var event = { projectId: running.projectId, taskId: running.taskId, artifactId: running.artifactId, version: running.version, outcome: end.outcome };
+          var ended = localArtifactsOf(running.taskId).find(function (entry) { return entry.id === running.artifactId; });
+          var endedTask = tasks.find(function (task) { return task.id === running.taskId; });
+          var event = { projectId: running.projectId, taskId: running.taskId, artifactId: running.artifactId, version: running.version, artifactName: ended ? ended.name : '', taskTitle: endedTask ? endedTask.title : null, outcome: end.outcome };
           if (end.outcome === 'published') {
             var found = localArtifactsOf(running.taskId).find(function (entry) { return entry.id === running.artifactId; });
             if (found) found.published = { url: end.url, version: running.version, accountId: end.accountId, publishedAt: new Date().toISOString() };
@@ -5399,6 +5401,8 @@
             ],
             defaultPermission: 'acceptEdits',
             supportsSummarize: true,
+            // Claude's adapter names a publish tool (artifactPublishTool), so it can publish an artifact.
+            publishesArtifacts: true,
             // KEEP IN SYNC with canReadTurnUserMessages: Claude reads a turn's
             // window, so a Text match on the user's message can run (#1078).
             reportsTurnEnd: true,

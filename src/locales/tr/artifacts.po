@@ -7,6 +7,15 @@ msgstr ""
 "X-Generator: @lingui/cli\n"
 "Language: tr\n"
 
+#: src/renderer/components/artifacts/publish-toasts.ts
+#, fuzzy
+msgid "\"{taskTitle}\""
+msgstr "\"{taskTitle}\""
+
+#: src/renderer/components/artifacts/publish-toasts.ts
+msgid "\"{taskTitle}\" in {projectName}"
+msgstr ""
+
 #: src/renderer/components/artifacts/ArtifactsChip.tsx
 #, fuzzy
 msgid "{count, plural, one {# artifact} other {# artifacts}}"
@@ -139,6 +148,14 @@ msgstr ""
 msgid "Couldn't open this artifact."
 msgstr ""
 
+#: src/renderer/components/artifacts/publish-toasts.ts
+msgid "Couldn't publish {artifactName}"
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactPublishButton.tsx
+msgid "Couldn't publish {name}"
+msgstr ""
+
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 msgid "Couldn't send the notes"
 msgstr ""
@@ -228,8 +245,16 @@ msgstr ""
 msgid "Image"
 msgstr ""
 
+#: src/renderer/components/artifacts/publish-toasts.ts
+msgid "In {projectName}. Its task was deleted."
+msgstr ""
+
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 msgid "It fills the task window, so your artifacts get the whole screen."
+msgstr ""
+
+#: src/renderer/components/artifacts/publish-toasts.ts
+msgid "Its task was deleted."
 msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
@@ -258,6 +283,10 @@ msgstr ""
 msgid "No artifacts yet"
 msgstr ""
 
+#: src/renderer/components/artifacts/publish-toasts.ts
+msgid "No link came back within 10 minutes."
+msgstr ""
+
 #: src/renderer/components/artifacts/view/ArtifactTimeline.tsx
 msgid "No prompt"
 msgstr ""
@@ -283,6 +312,10 @@ msgstr ""
 #, fuzzy
 msgid "Open in default browser"
 msgstr "Varsayılan tarayıcıda aç"
+
+#: src/renderer/components/artifacts/view/ArtifactPublishButton.tsx
+msgid "Open the published page"
+msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 msgid "or"
@@ -311,6 +344,39 @@ msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactTimeline.tsx
 msgid "Prompt"
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactPublishButton.tsx
+msgid "Publish"
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactPublishButton.tsx
+#: src/renderer/components/artifacts/view/ArtifactVersionMenu.tsx
+msgid "Published"
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactPublishButton.tsx
+msgid "Published {age}"
+msgstr ""
+
+#: src/renderer/components/artifacts/publish-toasts.ts
+msgid "Published {artifactName}"
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactPublishButton.tsx
+msgid "Published from {account}"
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactPublishButton.tsx
+msgid "Published v{version} {age}"
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactPublishButton.tsx
+msgid "Published v{version} from {account}"
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactPublishButton.tsx
+msgid "Publishing"
 msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
@@ -368,6 +434,11 @@ msgstr "Yakınlaştırmayı %100'e sıfırla"
 #: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 msgid "Resize the agent drawer"
 msgstr ""
+
+#: src/renderer/components/artifacts/publish-toasts.ts
+#, fuzzy
+msgid "Retry"
+msgstr "Yeniden dene"
 
 #: src/renderer/components/artifacts/view/ArtifactToolbar.tsx
 msgctxt "canvas tool"
@@ -439,6 +510,18 @@ msgstr ""
 msgid "The Artifacts view"
 msgstr ""
 
+#: src/renderer/components/artifacts/publish-toasts.ts
+msgid "The Design agent finished without a link."
+msgstr ""
+
+#: src/renderer/components/artifacts/publish-toasts.ts
+msgid "The Design agent stopped before it published."
+msgstr ""
+
+#: src/renderer/components/artifacts/publish-toasts.ts
+msgid "The page was published, but its link could not be saved."
+msgstr ""
+
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
 msgid "The view lost its link to this artifact."
 msgstr ""
@@ -472,7 +555,9 @@ msgid "Updated {age}"
 msgstr ""
 
 #: src/renderer/components/artifacts/ArtifactsChip.tsx
+#: src/renderer/components/artifacts/publish-toasts.ts
 #: src/renderer/components/artifacts/view/ArtifactCard.tsx
+#: src/renderer/components/artifacts/view/ArtifactPublishButton.tsx
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 #, fuzzy
 msgid "v{version}"

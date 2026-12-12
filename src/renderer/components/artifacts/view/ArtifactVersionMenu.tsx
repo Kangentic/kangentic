@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
-import { Check, ChevronDown, ExternalLink, Trash2 } from 'lucide-react';
+import { Check, ChevronDown, ExternalLink, Share2, Trash2 } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { usePopoverPosition } from '../../../hooks/usePopoverPosition';
 import { OverlayPopover } from '../../OverlayPopover';
@@ -59,7 +59,8 @@ const DANGER_ROW_CLASS = 'flex w-full items-center gap-2 px-3 py-1.5 text-left t
  * then it scrolls, each with its own delete; the Original under them; then a
  * red "Delete previous versions" (the artifact's own delete is in the name
  * menu). A version being drawn shows its number on the chip, which still opens. The
- * agent's own mark is in the drawer handle, not here too. Every
+ * agent's own mark is in the drawer handle, not here too. A share icon marks the
+ * version that is on the web, the one the Publish button reads Published for. Every
  * delete is confirmed by the view, which owns the dialog. The menu stays open
  * behind that dialog, below its layer and inert, so a cancel lands back here.
  */
@@ -169,6 +170,12 @@ export function ArtifactVersionMenu({ artifact, shown, onPick, onDelete, confirm
                     <TickSlot current={current} />
                     <span className="flex-shrink-0 font-mono">{versionLabel(versionNumber)}</span>
                     <span className="min-w-0 flex-1" />
+                    {artifact.published?.version === versionNumber && (
+                      <span className="flex flex-shrink-0 text-fg-muted" data-testid="artifact-version-published">
+                        <Share2 size={12} aria-hidden="true" />
+                        <span className="sr-only"><Trans>Published</Trans></span>
+                      </span>
+                    )}
                     <span className="flex-shrink-0 font-normal text-fg-muted" data-testid="artifact-version-age">{formatTimeAgo(version.savedAt)}</span>
                   </button>
                   <Tooltip label={t`Delete v${versionNumber}`}>

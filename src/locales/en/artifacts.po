@@ -7,6 +7,14 @@ msgstr ""
 "X-Generator: @lingui/cli\n"
 "Language: en\n"
 
+#: src/renderer/components/artifacts/publish-toasts.ts
+msgid "\"{taskTitle}\""
+msgstr "\"{taskTitle}\""
+
+#: src/renderer/components/artifacts/publish-toasts.ts
+msgid "\"{taskTitle}\" in {projectName}"
+msgstr "\"{taskTitle}\" in {projectName}"
+
 #: src/renderer/components/artifacts/ArtifactsChip.tsx
 msgid "{count, plural, one {# artifact} other {# artifacts}}"
 msgstr "{count, plural, one {# artifact} other {# artifacts}}"
@@ -133,6 +141,14 @@ msgstr "Couldn't open the artifact"
 msgid "Couldn't open this artifact."
 msgstr "Couldn't open this artifact."
 
+#: src/renderer/components/artifacts/publish-toasts.ts
+msgid "Couldn't publish {artifactName}"
+msgstr "Couldn't publish {artifactName}"
+
+#: src/renderer/components/artifacts/view/ArtifactPublishButton.tsx
+msgid "Couldn't publish {name}"
+msgstr "Couldn't publish {name}"
+
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 msgid "Couldn't send the notes"
 msgstr "Couldn't send the notes"
@@ -219,9 +235,17 @@ msgstr "Idle"
 msgid "Image"
 msgstr "Image"
 
+#: src/renderer/components/artifacts/publish-toasts.ts
+msgid "In {projectName}. Its task was deleted."
+msgstr "In {projectName}. Its task was deleted."
+
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 msgid "It fills the task window, so your artifacts get the whole screen."
 msgstr "It fills the task window, so your artifacts get the whole screen."
+
+#: src/renderer/components/artifacts/publish-toasts.ts
+msgid "Its task was deleted."
+msgstr "Its task was deleted."
 
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 msgid "Link to bring in"
@@ -248,6 +272,10 @@ msgstr "New canvas"
 msgid "No artifacts yet"
 msgstr "No artifacts yet"
 
+#: src/renderer/components/artifacts/publish-toasts.ts
+msgid "No link came back within 10 minutes."
+msgstr "No link came back within 10 minutes."
+
 #: src/renderer/components/artifacts/view/ArtifactTimeline.tsx
 msgid "No prompt"
 msgstr "No prompt"
@@ -272,6 +300,10 @@ msgstr "Open here"
 #: src/renderer/components/artifacts/view/ArtifactVersionMenu.tsx
 msgid "Open in default browser"
 msgstr "Open in default browser"
+
+#: src/renderer/components/artifacts/view/ArtifactPublishButton.tsx
+msgid "Open the published page"
+msgstr "Open the published page"
 
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 msgid "or"
@@ -300,6 +332,39 @@ msgstr "Play"
 #: src/renderer/components/artifacts/view/ArtifactTimeline.tsx
 msgid "Prompt"
 msgstr "Prompt"
+
+#: src/renderer/components/artifacts/view/ArtifactPublishButton.tsx
+msgid "Publish"
+msgstr "Publish"
+
+#: src/renderer/components/artifacts/view/ArtifactPublishButton.tsx
+#: src/renderer/components/artifacts/view/ArtifactVersionMenu.tsx
+msgid "Published"
+msgstr "Published"
+
+#: src/renderer/components/artifacts/view/ArtifactPublishButton.tsx
+msgid "Published {age}"
+msgstr "Published {age}"
+
+#: src/renderer/components/artifacts/publish-toasts.ts
+msgid "Published {artifactName}"
+msgstr "Published {artifactName}"
+
+#: src/renderer/components/artifacts/view/ArtifactPublishButton.tsx
+msgid "Published from {account}"
+msgstr "Published from {account}"
+
+#: src/renderer/components/artifacts/view/ArtifactPublishButton.tsx
+msgid "Published v{version} {age}"
+msgstr "Published v{version} {age}"
+
+#: src/renderer/components/artifacts/view/ArtifactPublishButton.tsx
+msgid "Published v{version} from {account}"
+msgstr "Published v{version} from {account}"
+
+#: src/renderer/components/artifacts/view/ArtifactPublishButton.tsx
+msgid "Publishing"
+msgstr "Publishing"
 
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
 msgid "Recommended"
@@ -352,6 +417,10 @@ msgstr "Reset zoom to 100%"
 #: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 msgid "Resize the agent drawer"
 msgstr "Resize the agent drawer"
+
+#: src/renderer/components/artifacts/publish-toasts.ts
+msgid "Retry"
+msgstr "Retry"
 
 #: src/renderer/components/artifacts/view/ArtifactToolbar.tsx
 msgctxt "canvas tool"
@@ -422,6 +491,18 @@ msgstr "The agent's turn ended without saving a version."
 msgid "The Artifacts view"
 msgstr "The Artifacts view"
 
+#: src/renderer/components/artifacts/publish-toasts.ts
+msgid "The Design agent finished without a link."
+msgstr "The Design agent finished without a link."
+
+#: src/renderer/components/artifacts/publish-toasts.ts
+msgid "The Design agent stopped before it published."
+msgstr "The Design agent stopped before it published."
+
+#: src/renderer/components/artifacts/publish-toasts.ts
+msgid "The page was published, but its link could not be saved."
+msgstr "The page was published, but its link could not be saved."
+
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
 msgid "The view lost its link to this artifact."
 msgstr "The view lost its link to this artifact."
@@ -455,7 +536,9 @@ msgid "Updated {age}"
 msgstr "Updated {age}"
 
 #: src/renderer/components/artifacts/ArtifactsChip.tsx
+#: src/renderer/components/artifacts/publish-toasts.ts
 #: src/renderer/components/artifacts/view/ArtifactCard.tsx
+#: src/renderer/components/artifacts/view/ArtifactPublishButton.tsx
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 msgid "v{version}"
 msgstr "v{version}"

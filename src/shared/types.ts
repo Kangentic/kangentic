@@ -1143,6 +1143,9 @@ export interface ArtifactPublishEndedEvent {
   taskId: string;
   artifactId: string;
   version: number;
+  /** The artifact's name and its task's title (null when the task is gone), for the toast that names them. */
+  artifactName: string;
+  taskTitle: string | null;
   outcome: 'published' | 'failed';
   /** The page, when published. */
   url?: string;

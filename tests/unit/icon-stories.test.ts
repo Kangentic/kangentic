@@ -36,6 +36,10 @@ const ICON_STORIES: Readonly<Record<string, IconStory>> = {
   GitFork: { story: 'a git worktree', files: ['components/settings/tabs/GitTab.tsx', REGISTRY] },
   Gauge: { story: 'performance', files: ['components/settings/AppSettingsPanel.tsx', 'components/settings/tabs/PerformanceTab.tsx'] },
   Braces: { story: 'template variables', files: ['components/TemplateVariablePicker.tsx'] },
+  Share2: {
+    story: 'an artifact published to the web: Publish, and the mark on what is published',
+    files: ['components/artifacts/view/ArtifactPublishButton.tsx', 'components/artifacts/view/ArtifactVersionMenu.tsx'],
+  },
   Wallpaper: {
     story: 'the Artifacts view and its settings',
     files: [
