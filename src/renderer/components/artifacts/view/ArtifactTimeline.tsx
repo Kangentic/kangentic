@@ -17,6 +17,8 @@ const VIEW_KEYS: Readonly<Record<string, ViewerViewKey>> = { ArrowLeft: 'left', 
 
 const PROMPT_ROW_PX = 19;
 const PROMPT_PADDING_PX = 12;
+/** The closed prompt's one line. */
+const PROMPT_CLOSED_PX = 30;
 const MAX_PROMPT_ROWS = 10;
 const MIN_PROMPT_ROWS = 3;
 /** The rest of the panel with its prompt open, and the artifact's pill above it. */
@@ -230,8 +232,14 @@ export function ArtifactTimeline({ projectId, artifact, timeline, ownsKeys, shor
           <Trans>Prompt</Trans>
           <Chevron size={13} aria-hidden="true" />
         </button>
+        {/* The panel stands on its bottom edge, so a height that eases makes it rise as the prompt opens. */}
+        <div
+          className="overflow-hidden transition-[height] duration-200 ease-out motion-reduce:transition-none"
+          style={{ height: promptOpen ? promptRows * PROMPT_ROW_PX + PROMPT_PADDING_PX : PROMPT_CLOSED_PX }}
+          data-testid="artifact-timeline-prompt-body"
+        >
         {promptOpen ? (
-          <div className="py-2 pb-1 pr-1" style={{ height: promptRows * PROMPT_ROW_PX + PROMPT_PADDING_PX }}>
+          <div className="h-full py-2 pb-1 pr-1">
             {/* A new version's prompt starts at its top. */}
             <div
               key={current?.version}
@@ -259,6 +267,7 @@ export function ArtifactTimeline({ projectId, artifact, timeline, ownsKeys, shor
             {prompt.length > 0 ? prompt.join(' ') : noPrompt}
           </p>
         )}
+        </div>
       </div>
     </div>
   );

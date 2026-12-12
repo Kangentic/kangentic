@@ -71,6 +71,8 @@ interface ArtifactViewerFrameProps {
   onStroke?: (board: number, boardTitle: string, points: ViewerPoint[]) => void;
   /** A click on a still board picked this element. */
   onPick?: (board: number, boardTitle: string, element: ArtifactPickedElement) => void;
+  /** In Select, a click picked nothing: off every board, or on a board's empty page. */
+  onPickMissed?: () => void;
   /** A note's mark was clicked. */
   onMark?: (number: number) => void;
   /** The canvas began to move; `onPlaces` follows once it rests. */
@@ -115,7 +117,7 @@ const PNG_DATA_URL_PREFIX = 'data:image/png;base64,';
  */
 export function ArtifactViewerFrame({
   projectId, taskId, artifactId, version, revision, pdf, theme, themeName, besideOriginal = false, insets, initialView, onView, liveLinkUrl, originalSavedAt, onLiveLinkClosed,
-  marks, marking = true, tool = 'draw', viewOnly = false, picture = null, onViewClick, onViewKey, onStroke, onPick, onMark, onMoving, onPlaces, onBack, onSend, handleRef,
+  marks, marking = true, tool = 'draw', viewOnly = false, picture = null, onViewClick, onViewKey, onStroke, onPick, onPickMissed, onMark, onMoving, onPlaces, onBack, onSend, handleRef,
 }: ArtifactViewerFrameProps) {
   const { t } = useLingui();
   const webviewRef = useRef<WebviewElement | null>(null);
@@ -145,6 +147,8 @@ export function ArtifactViewerFrame({
   useEffect(() => { onStrokeRef.current = onStroke; }, [onStroke]);
   const onPickRef = useRef(onPick);
   useEffect(() => { onPickRef.current = onPick; }, [onPick]);
+  const onPickMissedRef = useRef(onPickMissed);
+  useEffect(() => { onPickMissedRef.current = onPickMissed; }, [onPickMissed]);
   const onBackRef = useRef(onBack);
   useEffect(() => { onBackRef.current = onBack; }, [onBack]);
   const onSendRef = useRef(onSend);
@@ -386,10 +390,14 @@ export function ArtifactViewerFrame({
       else if (event.type === 'moving') onMovingRef.current?.();
       else if (event.type === 'mark') onMarkRef.current?.(event.number);
       else if (event.type === 'stroke') onStrokeRef.current?.(event.board, event.boardTitle, event.points);
+      else if (event.type === 'pickMissed') onPickMissedRef.current?.();
       else if (event.type === 'pick') {
         const { board, boardTitle } = event;
         window.electronAPI.localArtifacts.pickElement(webview.getWebContentsId(), event.frameUrl, event.x, event.y).then((picked) => {
-          if (picked && !stopped) onPickRef.current?.(board, boardTitle, picked);
+          if (stopped) return;
+          // A board's empty page names no element: a miss, like a click off every board.
+          if (picked) onPickRef.current?.(board, boardTitle, picked);
+          else onPickMissedRef.current?.();
         }).catch(() => {
           // report-ok: main's IPC wrap reports a handler's rejection; the click marks nothing
         });

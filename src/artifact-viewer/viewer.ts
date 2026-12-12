@@ -42,7 +42,7 @@ import {
   type ViewerVersionRef,
   type ViewerViewKey,
 } from '../shared/artifacts/artifact-viewer-protocol';
-import { appendStrokePoint, clipToBoard, easeOutCubic, markBox, movedPastSlop, nearestBoard, strokeBoard, viewCenteredOn } from './mark-math';
+import { appendStrokePoint, badgeBoxes, clipToBoard, easeOutCubic, markBox, movedPastSlop, nearestBoard, strokeBoard, viewCenteredOn } from './mark-math';
 import {
   BOARD_GAP,
   BOARD_HEADER_HEIGHT,
@@ -862,18 +862,21 @@ function renderBoardMarks(entry: MountedBoard, index: number): void {
     }
     const box = markBox(mark);
     if (!box) continue;
-    const badge = document.createElement('div');
-    badge.className = 'mark-badge';
-    badge.textContent = String(mark.number);
-    // On the mark's top left corner, past the board's edge when the mark is.
-    badge.style.left = `${box.x}px`;
-    badge.style.top = `${box.y}px`;
-    badge.dataset.number = String(mark.number);
-    if (pending) badge.dataset.pending = 'true';
-    // Where the canvas centers to show this mark, in layer pixels.
-    badge.dataset.centerX = String(boardLeft + box.x + box.width / 2);
-    badge.dataset.centerY = String(boardTop + box.y + box.height / 2);
-    nodes.push(badge);
+    // One badge on each picked element and one on the drawing, each on its own
+    // top left corner, past the board's edge when that part is.
+    for (const part of badgeBoxes(mark)) {
+      const badge = document.createElement('div');
+      badge.className = 'mark-badge';
+      badge.textContent = String(mark.number);
+      badge.style.left = `${part.x}px`;
+      badge.style.top = `${part.y}px`;
+      badge.dataset.number = String(mark.number);
+      if (pending) badge.dataset.pending = 'true';
+      // Where the canvas centers to show the whole mark, in layer pixels.
+      badge.dataset.centerX = String(boardLeft + box.x + box.width / 2);
+      badge.dataset.centerY = String(boardTop + box.y + box.height / 2);
+      nodes.push(badge);
+    }
   }
   entry.marks.replaceChildren(...nodes);
 }
@@ -1238,6 +1241,8 @@ let pan: {
   clicks: boolean;
   /** In Select, the still board pressed: released without a drag, the click picks on it. */
   pick: number | null;
+  /** In Select, a press on no still board: released without a drag, the click misses. */
+  missed: boolean;
 } | null = null;
 
 const VIEW_KEYS: ReadonlyMap<string, ViewerViewKey> = new Map([['ArrowLeft', 'left'], ['ArrowRight', 'right'], ['Enter', 'enter'], ['Escape', 'escape']]);
@@ -1291,7 +1296,11 @@ canvas.addEventListener('pointerdown', (event) => {
   event.preventDefault();
   canvas.setPointerCapture(event.pointerId);
   const pick = active === 'select' && !beside ? boardUnder(target) : -1;
-  pan = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, viewX: view.x, viewY: view.y, clicks, pick: pick === -1 ? null : pick };
+  pan = {
+    pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, viewX: view.x, viewY: view.y, clicks,
+    pick: pick === -1 ? null : pick,
+    missed: active === 'select' && pick === -1,
+  };
   updatePanCursor();
 });
 
@@ -1333,6 +1342,9 @@ canvas.addEventListener('pointerup', (event) => {
     }, PICK_DELAY_MS);
   } else if (clicked && pan?.pick != null && event.detail <= 1) {
     queuePick(pan.pick, event.clientX, event.clientY);
+  } else if (clicked && pan?.missed && event.detail <= 1) {
+    cancelPendingPick();
+    emit({ type: 'pickMissed' });
   }
   endPan(event);
 });

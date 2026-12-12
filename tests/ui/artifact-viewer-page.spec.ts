@@ -348,7 +348,7 @@ test.describe('Canvas viewer page', () => {
     await takeEvents(page);
     const seen: ViewerEvent[] = [];
     const marked = async () => {
-      seen.push(...(await takeEvents(page)).filter((event) => event.type === 'stroke' || event.type === 'pick'));
+      seen.push(...(await takeEvents(page)).filter((event) => event.type === 'stroke' || event.type === 'pick' || event.type === 'pickMissed'));
       return seen;
     };
     const canvas = page.locator('#canvas');
@@ -389,6 +389,11 @@ test.describe('Canvas viewer page', () => {
       await drag(spot, { x: spot.x, y: spot.y - 60 });
       await expect.poll(async () => (await currentView(page)).y).toBeLessThan(before.y);
       expect(await marked()).toHaveLength(1);
+      // A click off every board picks nothing, and says so, so the app can drop the waiting mark.
+      const offBoard = await page.locator('section.board').first().locator('.board-frame').boundingBox();
+      if (!offBoard) throw new Error('no board');
+      await page.mouse.click(offBoard.x - 40, offBoard.y + 60);
+      await expect.poll(async () => (await marked()).map((event) => event.type)).toEqual(['pick', 'pickMissed']);
     });
 
     await test.step('neither: a drag moves the canvas and a click does nothing', async () => {
@@ -420,6 +425,30 @@ test.describe('Canvas viewer page', () => {
     release();
     await expect(leaving).toHaveCount(0);
     await expect(page.locator('section.board')).toHaveCount(2);
+  });
+
+  test('a note shows its number on each element it picked and on its drawing', async ({ page }) => {
+    test.setTimeout(30_000);
+    await openViewer(page);
+    await callViewer(page, 'setMarks', [[{
+      number: 1,
+      board: 0,
+      rects: [{ x: 10, y: 10, width: 80, height: 20 }, { x: 10, y: 110, width: 80, height: 20 }],
+      strokes: [[{ x: 150, y: 60 }, { x: 190, y: 80 }]],
+    }]]);
+    const badges = page.locator('.mark-badge[data-number="1"]');
+    await expect(badges).toHaveCount(3);
+    const centers = await badges.evaluateAll((elements) => elements.map((element) => {
+      const bounds = element.getBoundingClientRect();
+      return { x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2 };
+    }));
+    // The two picks share a left edge and sit one above the other; the drawing starts to their right.
+    const [first, second, drawing] = centers;
+    expect(Math.abs(second.x - first.x)).toBeLessThan(1);
+    expect(second.y).toBeGreaterThan(first.y + 20);
+    expect(drawing.x).toBeGreaterThan(first.x + 20);
+    expect(drawing.y).toBeGreaterThan(first.y);
+    expect(drawing.y).toBeLessThan(second.y);
   });
 
   test('a mark past its board\'s edge shows whole, over the next board', async ({ page }) => {

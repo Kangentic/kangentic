@@ -153,6 +153,8 @@ export type ViewerEvent =
    * board frame's address, which main uses to find the frame to ask.
    */
   | { type: 'pick'; board: number; boardTitle: string; x: number; y: number; frameUrl: string }
+  /** In Select: a click on the canvas off every board, or on the Original beside one. */
+  | { type: 'pickMissed' }
   /** While view only: a click that dragged nothing. */
   | { type: 'viewClick' }
   /** While view only: a key the Timeline answers to, pressed with the canvas focused. */
