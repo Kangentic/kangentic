@@ -17,6 +17,7 @@ import { boardWorkflowNow, openWorkflowFromToast } from './utils/workflow-refusa
 import { useToastStore } from './stores/toast-store';
 import { useLeftoverProcessesStore } from './stores/leftover-processes-store';
 import { useLocalArtifactsStore } from './stores/local-artifacts-store';
+import { toastPublishEnded } from './components/artifacts/publish-toasts';
 import { openArtifactsOnFirstSave } from './components/artifacts/artifacts-first-save';
 import { describeLeftoverReport } from './lib/leftover-processes';
 import { showConversationExpiredNotices } from './lib/conversation-expired-toast';
@@ -1179,6 +1180,8 @@ export function App() {
     if (window.electronAPI?.localArtifacts?.onPublishEnded) {
       cleanups.push(window.electronAPI.localArtifacts.onPublishEnded((ended) => {
         useLocalArtifactsStore.getState().applyPublishEnded(ended);
+        // Only this window toasts, so a Publish that ends shows one toast however many windows are open.
+        toastPublishEnded(ended);
       }));
     }
     // The list shows an agent nothing has started as its CLI last answered. Main reads an agent

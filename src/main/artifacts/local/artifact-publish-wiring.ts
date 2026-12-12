@@ -65,6 +65,7 @@ export function registerArtifactPublishing(context: IpcContext): void {
     briefFor: designAgentBrief,
     briefed: forgetBriefing,
     accountOf: (sessionId) => context.sessionManager.getSession(sessionId)?.accountId ?? null,
+    taskTitleOf: (projectId, taskId) => new TaskRepository(getProjectDb(projectId)).getById(taskId)?.title ?? null,
     bind: (publish) => bindPublished(context, publish),
     ended: (event: ArtifactPublishEndedEvent) => broadcast(context.mainWindow, IPC.ARTIFACTS_PUBLISH_ENDED, event),
     report: (error, stage) => artifactPublishReporter.report(error, { tags: { stage } }),

@@ -75,6 +75,8 @@ export interface ArtifactPublisherDeps {
   briefed: (sessionId: string) => void;
   /** The account the session runs on, by id. */
   accountOf: (sessionId: string) => string | null;
+  /** The task's title, for the toast that names it, or null when the task is gone. */
+  taskTitleOf: (projectId: string, taskId: string) => string | null;
   /** Write the link to the artifact's record and announce it. */
   bind: (publish: BoundPublish) => Promise<void>;
   ended: (event: ArtifactPublishEndedEvent) => void;
@@ -86,6 +88,7 @@ interface PendingPublish {
   projectId: string;
   taskId: string;
   artifactId: string;
+  artifactName: string;
   version: number;
   store: LocalArtifactStore;
   previousUrl: string | null;
@@ -132,6 +135,8 @@ export function createArtifactPublisher(deps: ArtifactPublisherDeps): ArtifactPu
     taskId: record.taskId,
     artifactId: record.artifactId,
     version: record.version,
+    artifactName: record.artifactName,
+    taskTitle: deps.taskTitleOf(record.projectId, record.taskId),
   });
 
   const fail = (record: PendingPublish, failure: ArtifactPublishFailure): void => {
@@ -165,6 +170,7 @@ export function createArtifactPublisher(deps: ArtifactPublisherDeps): ArtifactPu
         projectId: request.projectId,
         taskId: request.taskId,
         artifactId: request.artifactId,
+        artifactName: artifact.name,
         version: request.version,
         store: request.store,
         previousUrl: artifact.published?.url ?? null,

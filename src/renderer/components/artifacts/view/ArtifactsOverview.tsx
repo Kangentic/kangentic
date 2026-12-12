@@ -331,6 +331,7 @@ export function ArtifactsOverview({ task, projectId, showing, ownsKeys, artifact
           <ArtifactCard
             key={artifact.id}
             projectId={projectId}
+            taskId={task.id}
             artifact={artifact}
             name={artifact.name}
             url={artifact.original?.url ?? null}
@@ -351,6 +352,7 @@ export function ArtifactsOverview({ task, projectId, showing, ownsKeys, artifact
             <Tooltip key={item.artifact.url} label={item.tool} destination={item.artifact.url} rows={linkClickRows} describe={false}>
               <ArtifactCard
                 projectId={projectId}
+                taskId={task.id}
                 artifact={copy}
                 name={item.name}
                 url={item.artifact.url}

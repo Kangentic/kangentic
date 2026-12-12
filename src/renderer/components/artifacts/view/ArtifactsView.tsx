@@ -29,6 +29,7 @@ import { EMPTY_NOTES_DRAFT, addNote, addStroke, canAddNote, clearPending, notesT
 import { escapeOwnedElsewhere } from '../../../utils/escape-ownership';
 import { motionReduced } from '../../../utils/motion-reduced';
 import { isAnyOverlayOpen } from '../../../utils/overlay-gate';
+import { ArtifactPublishButton, usePublishButtonState } from './ArtifactPublishButton';
 import { ArtifactNameMenu, ArtifactVersionMenu, type ArtifactDeleteRequest } from './ArtifactVersionMenu';
 import { artifactBytes, buildingVersionOf, shownVersion, versionsBytes } from './artifacts-view-model';
 import { latestVersion, versionRevision, versionsBefore } from '../../../../shared/artifacts/local-artifacts';
@@ -633,6 +634,7 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
     </>
   );
 
+  const publishState = usePublishButtonState(projectId, task.id, artifact, shown);
   const timelineButton = artifact.versions.length > 0 ? (
     <button
       type="button"
@@ -653,12 +655,18 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
     </button>
   ) : null;
 
+  const publishButton = publishState ? (
+    <ArtifactPublishButton projectId={projectId} taskId={task.id} artifact={artifact} shown={shown} state={publishState} />
+  ) : null;
+
   return (
     <div ref={detailRef} className="@container relative flex min-h-0 flex-1 flex-col" data-artifact-detail>
       <FloatingRow
         left={pill}
-        right={timelineButton || trailing ? (
+        right={publishButton || timelineButton || trailing ? (
           <>
+            {publishButton}
+            {publishButton && (timelineButton || trailing) && <PillDivider />}
             {timelineButton}
             {timelineButton && trailing && <PillDivider />}
             {trailing}

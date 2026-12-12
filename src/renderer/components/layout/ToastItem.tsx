@@ -7,6 +7,7 @@ import { useNow } from '../../hooks/useNow';
 import { formatTimeAgo } from '../../lib/datetime';
 import { motionReduced } from '../../utils/motion-reduced';
 import { Tooltip } from '../Tooltip';
+import { VersionTag } from '../artifacts/VersionTag';
 
 /** How often a toast's age re-reads the clock; it shows whole minutes. */
 const AGE_TICK_MS = 30_000;
@@ -184,7 +185,8 @@ export function ToastItem({ toast, onDismiss, interactive }: ToastItemProps) {
   // (see the root below), which is the cost this button buys back. Scoped to
   // `error`, because nobody copies "Saved 1 column".
   const reportedLine = t`This issue has been automatically reported to Kangentic`;
-  const copyText = toast.reported ? `${toast.title}\n${toast.message}\n${reportedLine}` : `${toast.title}\n${toast.message}`;
+  const titleLine = toast.titleTag ? `${toast.title} ${toast.titleTag}` : toast.title;
+  const copyText = toast.reported ? `${titleLine}\n${toast.message}\n${reportedLine}` : `${titleLine}\n${toast.message}`;
   const handleCopyClick = useCallback(() => {
     navigator.clipboard.writeText(copyText).then(
       () => setCopied(true),
@@ -246,6 +248,11 @@ export function ToastItem({ toast, onDismiss, interactive }: ToastItemProps) {
             so they stay level with the first line of a wrapped title. */}
         <div className="flex min-w-0 items-center gap-2">
           <span className="min-w-0 [overflow-wrap:anywhere] text-sm font-semibold text-fg" data-testid="toast-title">{toast.title}</span>
+          {toast.titleTag && (
+            <span className="flex h-5 shrink-0 items-center self-start">
+              <VersionTag testId="toast-title-tag">{toast.titleTag}</VersionTag>
+            </span>
+          )}
           {toast.since && (
             <span className="flex h-5 shrink-0 items-center self-start">
               <ToastAge since={toast.since} />

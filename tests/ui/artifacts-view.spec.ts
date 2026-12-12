@@ -910,7 +910,14 @@ test.describe('Artifacts view', () => {
         (document.querySelector('[data-testid="artifact-fit-view"]') as HTMLElement).click();
         const all = [...document.querySelectorAll('[data-testid="artifacts-view-card"]')];
         const last = all[all.length - 1].getBoundingClientRect();
-        return { gliding: all.filter((card) => card.getAnimations().some((animation) => !(animation instanceof CSSTransition))).length, x: last.x, y: last.y };
+        // The canvas animates its grid cells, and a card may sit in a cell of its own (a published one's share button beside it).
+        const layer = document.querySelector('[data-testid="artifacts-overview-canvas"]')?.firstElementChild;
+        const cellOf = (card: Element): Element => {
+          let node = card;
+          while (node.parentElement && node.parentElement !== layer) node = node.parentElement;
+          return node;
+        };
+        return { gliding: all.filter((card) => cellOf(card).getAnimations().some((animation) => !(animation instanceof CSSTransition))).length, x: last.x, y: last.y };
       });
       expect(started.gliding).toBe(10);
       expect(Math.abs(started.x - before.x)).toBeLessThan(2);
@@ -1251,6 +1258,81 @@ test.describe('Artifacts view', () => {
       await expect(page.getByTestId('artifacts-view-overview')).toBeVisible();
       await expect(cards).toHaveCount(1);
       await expect(cards.first()).toContainText('Release notes');
+    });
+  });
+
+  test('Publish: the button names the version on screen, the button is the news, a failure toasts with Retry, and the card opens the page', async () => {
+    test.setTimeout(60_000);
+    const page = await openTaskWindow(true);
+    const PAGE = 'https://claude.ai/artifact/AbCdEf123456';
+    type PublishWindow = Window & {
+      __mockArtifactPublishes?: Array<{ version: number }>;
+      __mockEndArtifactPublish: (end: object) => void;
+      __openedExternalUrls?: string[];
+      __zustandStores: { config: { setState: (update: (state: { config: { artifacts?: object } }) => object) => void } };
+    };
+    const publishesAskedFor = () => page.evaluate(() => ((window as unknown as PublishWindow).__mockArtifactPublishes ?? []).map((entry) => entry.version));
+    const endPublish = (end: object) => page.evaluate((fields) => (window as unknown as PublishWindow).__mockEndArtifactPublish({ artifactId: 'art-pricing', ...fields }), end);
+    await page.getByTestId('artifacts-view-toggle').click();
+    await page.getByTestId('artifacts-view-card').filter({ hasText: 'Pricing page' }).click();
+    const button = page.getByTestId('artifact-publish');
+    const toasts = page.getByTestId('toast');
+
+    await test.step('no button until the Design agent can publish, then it names the version on screen', async () => {
+      await expect(page.getByTestId('artifact-version-chip')).toHaveText('v3');
+      await expect(button).toHaveCount(0);
+      await page.evaluate(() => {
+        (window as unknown as PublishWindow).__zustandStores.config.setState((state) => ({
+          config: { ...state.config, artifacts: { ...state.config.artifacts, designAgent: { agent: 'claude', model: 'haiku', effort: 'low' } } },
+        }));
+      });
+      await expect(button).toHaveAttribute('data-publish-state', 'publish');
+      await expect(button).toHaveText('Publishv3');
+    });
+
+    await test.step('a press publishes that version, and a page that lands while the button shows it raises no toast', async () => {
+      await button.click();
+      await expect(button).toHaveAttribute('data-publish-state', 'publishing');
+      await expect.poll(publishesAskedFor).toEqual([3]);
+      await endPublish({ outcome: 'published', url: PAGE });
+      await expect(button).toHaveAttribute('data-publish-state', 'published');
+      await expect(button).toHaveText('Publishedv3');
+      await expect(toasts).toHaveCount(0);
+      await page.getByTestId('artifact-version-chip').click();
+      const rows = page.getByTestId('artifact-version-row');
+      await expect(rows.filter({ hasText: 'v3' }).getByTestId('artifact-version-published')).toHaveCount(1);
+      await expect(page.getByTestId('artifact-version-published')).toHaveCount(1);
+      await rows.filter({ hasText: 'v2' }).getByRole('menuitem').click();
+      await expect(button).toHaveAttribute('data-publish-state', 'publish');
+      await expect(button).toHaveText('Publishv2');
+    });
+
+    await test.step('a failure toasts its reason with the version, the button goes back, and Retry asks again', async () => {
+      await button.click();
+      await expect.poll(publishesAskedFor).toEqual([3, 2]);
+      await endPublish({ outcome: 'failed', failure: 'no-link' });
+      await expect(button).toHaveAttribute('data-publish-state', 'publish');
+      const failure = toasts.filter({ hasText: "Couldn't publish Pricing page" });
+      await expect(failure.getByTestId('toast-title-tag')).toHaveText('v2');
+      await expect(failure.getByTestId('toast-body')).toContainText('"Artifacts task". The Design agent finished without a link.');
+      await failure.getByTestId('toast-action').click();
+      await expect.poll(publishesAskedFor).toEqual([3, 2, 2]);
+      await expect(button).toHaveAttribute('data-publish-state', 'publishing');
+    });
+
+    await test.step('a page that lands while the button is not on screen toasts, and the card opens the page', async () => {
+      await page.getByTestId('artifacts-view-back').click();
+      const card = page.getByTestId('artifacts-view-card').filter({ hasText: 'Pricing page' });
+      await expect(card).toBeVisible();
+      await endPublish({ outcome: 'published', url: PAGE });
+      const success = toasts.filter({ hasText: 'Published Pricing page' });
+      await expect(success.getByTestId('toast-title-tag')).toHaveText('v2');
+      const share = page.getByTestId('artifact-card-published');
+      await expect(share).toHaveCount(1);
+      await share.click();
+      await expect.poll(() => page.evaluate(() => (window as unknown as PublishWindow).__openedExternalUrls ?? [])).toEqual([PAGE]);
+      // The icon is its own button: its click opened the page, not the artifact.
+      await expect(page.getByTestId('artifacts-view-overview')).toBeVisible();
     });
   });
 
