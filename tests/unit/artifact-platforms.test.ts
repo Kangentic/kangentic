@@ -283,6 +283,15 @@ describe('findNamedArtifactLinks', () => {
     }
   });
 
+  it('leaves a link unnamed when its text names only its platform, which the logo already says', () => {
+    for (const text of ['Figma', 'the Figma file', 'Figma design', 'figma files']) {
+      expect(findNamedArtifactLinks(`See [${text}](${figma})`, { documents: false })).toEqual([{ url: figma }]);
+    }
+    expect(findNamedArtifactLinks(`See the [Miro board](${miro})`, { documents: false })).toEqual([{ url: miro }]);
+    // The platform's name inside a real name keeps it.
+    expect(findNamedArtifactLinks(`See [Figma checkout flow](${figma})`, { documents: false })).toEqual([{ url: figma, name: 'Figma checkout flow', nameFrom: 'link' }]);
+  });
+
   it('takes the first named mention, matched by key, and finds the same links as findArtifactLinks', () => {
     const text = `[here](${figma}) then [Pricing page](${figma}/) then [Other](${figma})`;
     expect(findNamedArtifactLinks(text, { documents: false })).toEqual([{ url: figma, name: 'Pricing page', nameFrom: 'link' }]);

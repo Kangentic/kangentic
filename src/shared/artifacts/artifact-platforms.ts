@@ -443,18 +443,33 @@ const MARKDOWN_LINK = /\[([^[\]\n]{1,200})\]\(\s*<?(https?:\/\/[^\s<>"'`\p{Cc}]+
 /** Link text that says nothing about the page, compared lowercased with its end punctuation off. */
 const GENERIC_LINK_TEXT = new Set(['here', 'click here', 'link', 'this link', 'the link', 'this', 'that', 'it', 'open', 'open it', 'view', 'view it', 'see', 'url', 'page', 'this page', 'the page']);
 
+/** What a link's text may add to its platform's name and still name only the platform: `[Figma file](...)`. */
+const PLATFORM_NOUNS = new Set(['board', 'canvas', 'deck', 'design', 'diagram', 'doc', 'document', 'file', 'link', 'page', 'project', 'prototype', 'sheet', 'site', 'whiteboard']);
+
+/** Text that names only the link's platform (`Figma`, `the Miro board`, `Google Doc`), which the platform's logo already says. */
+function namesOnlyPlatform(lowered: string, platformName: string): boolean {
+  const text = lowered.replace(/^(?:the|a|an|my|our|this)\s+/, '').replace(/s$/, '');
+  const platform = platformName.toLowerCase().replace(/s$/, '');
+  if (!text.startsWith(platform)) return false;
+  const rest = text.slice(platform.length);
+  return rest === '' || (rest.startsWith(' ') && PLATFORM_NOUNS.has(rest.trim()));
+}
+
 /** The longest link text kept as a name. Longer text is a sentence, not a name. */
 const MAX_LINK_TEXT_NAME = 120;
 
 /**
  * A Markdown link's text as a name for its page, or null when it names nothing:
- * empty, generic ("here", "this link"), an address (the link written out, or a
- * bare `figma.com/...`), or a sentence.
+ * empty, generic ("here", "this link"), only the platform's name ("Figma", "Miro
+ * board"), an address (the link written out, or a bare `figma.com/...`), or a sentence.
  */
-function nameFromLinkText(text: string): string | null {
+function nameFromLinkText(text: string, url: string): string | null {
   const name = text.replace(/^[*_`\s]+|[*_`\s]+$/g, '').replace(/\s+/g, ' ');
   if (name.length === 0 || name.length > MAX_LINK_TEXT_NAME) return null;
-  if (GENERIC_LINK_TEXT.has(name.toLowerCase().replace(/[.,;:!?]+$/, ''))) return null;
+  const lowered = name.toLowerCase().replace(/[.,;:!?]+$/, '');
+  if (GENERIC_LINK_TEXT.has(lowered)) return null;
+  const platform = artifactPlatformOf(url);
+  if (platform !== null && namesOnlyPlatform(lowered, platform.name)) return null;
   if (name.includes('://') || (!/\s/.test(name) && /\.[a-z]{2,}(?:[/:?#]|$)/i.test(name))) return null;
   return name;
 }
@@ -471,9 +486,10 @@ export function findNamedArtifactLinks(text: string, options: { documents: boole
   const names = new Map<string, string>();
   if (text.includes('](')) {
     for (const match of text.matchAll(MARKDOWN_LINK)) {
-      const key = artifactKey(trimLinkTail(match[2]));
+      const url = trimLinkTail(match[2]);
+      const key = artifactKey(url);
       if (names.has(key)) continue;
-      const name = nameFromLinkText(match[1]);
+      const name = nameFromLinkText(match[1], url);
       if (name !== null) names.set(key, name);
     }
   }
