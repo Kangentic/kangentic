@@ -195,7 +195,7 @@ other workflow columns, and a value this build does not know reads as NULL.
 
 `artifacts` is the task's artifact list, a JSON array of `{ url, name, source, name_from?, added_at, account_id? }`
 in the order added (`TaskArtifact`; see [Artifacts](../integrations/artifacts.md)). `source` is
-`user`, `agent`, `publish` or `detected`. `name_from` is `publish` or `borrowed` for a name nobody
+`user`, `agent`, `publish` or `detected`. `name_from` is `publish`, `borrowed` or `link` for a name nobody
 chose, and absent for a chosen one. `account_id` is the agent account a publish came from, an id in
 the global `agent_accounts` table (never an email), and absent on any other row. `dismissed_artifacts` is a JSON array of the links a person or an agent took
 off the task, as `artifactKey` strings, so detection never adds one back. Neither is in `update()`'s

@@ -366,7 +366,9 @@ export function artifactShortLink(link: string): string {
 // A control character ends a link: terminal output wraps a coloured or
 // underlined link in escape sequences (`\x1b[4mhttps://...\x1b[0m`), and the
 // closing one would otherwise be read as the link's last characters.
-const URL_IN_TEXT = /https?:\/\/[^\s<>"'`\p{Cc}]+/gu;
+// Stops at `](`, which no link holds, so Markdown that writes the address as its
+// own text (`[https://x](https://x)`) is two mentions of one link, not one glued run.
+const URL_IN_TEXT = /https?:\/\/(?:[^\s<>"'`\p{Cc}\]]|\](?!\())+/gu;
 
 const CLOSING_BRACKET_OPENERS: Record<string, string> = { ')': '(', ']': '[', '}': '{' };
 
@@ -426,6 +428,59 @@ export function findArtifactLinks(text: string, options: { documents: boolean })
     found.push(link);
   }
   return found;
+}
+
+/** A found link, named by its Markdown link text when that names the page (a `TaskArtifactInput`). */
+export interface NamedArtifactLink {
+  url: string;
+  name?: string;
+  nameFrom?: 'link';
+}
+
+/** A Markdown link's text and the address it opens: `[Pricing page](https://...)`. */
+const MARKDOWN_LINK = /\[([^[\]\n]{1,200})\]\(\s*<?(https?:\/\/[^\s<>"'`\p{Cc}]+)/gu;
+
+/** Link text that says nothing about the page, compared lowercased with its end punctuation off. */
+const GENERIC_LINK_TEXT = new Set(['here', 'click here', 'link', 'this link', 'the link', 'this', 'that', 'it', 'open', 'open it', 'view', 'view it', 'see', 'url', 'page', 'this page', 'the page']);
+
+/** The longest link text kept as a name. Longer text is a sentence, not a name. */
+const MAX_LINK_TEXT_NAME = 120;
+
+/**
+ * A Markdown link's text as a name for its page, or null when it names nothing:
+ * empty, generic ("here", "this link"), an address (the link written out, or a
+ * bare `figma.com/...`), or a sentence.
+ */
+function nameFromLinkText(text: string): string | null {
+  const name = text.replace(/^[*_`\s]+|[*_`\s]+$/g, '').replace(/\s+/g, ' ');
+  if (name.length === 0 || name.length > MAX_LINK_TEXT_NAME) return null;
+  if (GENERIC_LINK_TEXT.has(name.toLowerCase().replace(/[.,;:!?]+$/, ''))) return null;
+  if (name.includes('://') || (!/\s/.test(name) && /\.[a-z]{2,}(?:[/:?#]|$)/i.test(name))) return null;
+  return name;
+}
+
+/**
+ * The artifact links in a piece of text, as `findArtifactLinks` finds them, each
+ * named by its Markdown link text when it has some that names the page. The
+ * first named mention of a link gives its name, marked `link` so a publish's
+ * title still replaces it.
+ */
+export function findNamedArtifactLinks(text: string, options: { documents: boolean }): NamedArtifactLink[] {
+  const links = findArtifactLinks(text, options);
+  if (links.length === 0) return [];
+  const names = new Map<string, string>();
+  if (text.includes('](')) {
+    for (const match of text.matchAll(MARKDOWN_LINK)) {
+      const key = artifactKey(trimLinkTail(match[2]));
+      if (names.has(key)) continue;
+      const name = nameFromLinkText(match[1]);
+      if (name !== null) names.set(key, name);
+    }
+  }
+  return links.map((url) => {
+    const name = names.get(artifactKey(url));
+    return name === undefined ? { url } : { url, name, nameFrom: 'link' };
+  });
 }
 
 /** Every http(s) link in a piece of text, recognised or not, for a source that adds any link (an agent's own publish). */

@@ -20,6 +20,7 @@ import { readTrail } from '../../src/main/agent/message-trail-read';
 import { localTrailReader } from '../../src/main/agent/message-trail-read';
 import { MessageTrailTracker } from '../../src/main/agent/message-trail-tracker';
 import type { Session } from '../../src/shared/types';
+import type { NamedArtifactLink } from '../../src/shared/artifacts/artifact-platforms';
 import { claudeTranscriptLines, claudeWindowAdapter } from './helpers/claude-transcript-fixture';
 
 const AGENT_SESSION_ID = 'agent-session-1';
@@ -49,12 +50,16 @@ describe('readTrail artifactLinks', () => {
   }
 
   it('returns a design link the agent wrote in its own text', async () => {
-    expect(await linksFor(lines.assistantText('a1', `The mockup is at ${FIGMA}.`))).toEqual([FIGMA]);
+    expect(await linksFor(lines.assistantText('a1', `The mockup is at ${FIGMA}.`))).toEqual([{ url: FIGMA }]);
+  });
+
+  it('names a link by its Markdown link text', async () => {
+    expect(await linksFor(lines.assistantText('a1', `Saved the [Checkout flow](${FIGMA}).`))).toEqual([{ url: FIGMA, name: 'Checkout flow', nameFrom: 'link' }]);
   });
 
   it('returns a link once and in written order across messages', async () => {
     const transcript = lines.assistantText('a1', `Flow: ${MIRO}`) + lines.assistantText('a2', `Design: ${FIGMA} and again ${MIRO}`);
-    expect(await linksFor(transcript)).toEqual([MIRO, FIGMA]);
+    expect(await linksFor(transcript)).toEqual([{ url: MIRO }, { url: FIGMA }]);
   });
 
   it('does not return a link the user typed', async () => {
@@ -87,7 +92,7 @@ describe('MessageTrailTracker artifact-links', () => {
   let file: string;
   let manager: FakeSessionManager;
   let tracker: MessageTrailTracker;
-  let announced: Array<{ sessionId: string; links: string[]; projectId: string }>;
+  let announced: Array<{ sessionId: string; links: NamedArtifactLink[]; projectId: string }>;
   let trailPushes: number;
 
   beforeEach(() => {
@@ -107,7 +112,7 @@ describe('MessageTrailTracker artifact-links', () => {
       minIntervalMs: MIN_INTERVAL_MS,
       fallbackMinIntervalMs: MIN_INTERVAL_MS,
     });
-    tracker.on('artifact-links', (sessionId: string, links: string[], projectId: string) => {
+    tracker.on('artifact-links', (sessionId: string, links: NamedArtifactLink[], projectId: string) => {
       announced.push({ sessionId, links, projectId });
     });
     tracker.on('trail', () => { trailPushes += 1; });
@@ -130,7 +135,7 @@ describe('MessageTrailTracker artifact-links', () => {
     fs.writeFileSync(file, lines.assistantText('a1', `Mockup: ${FIGMA}`));
     manager.emit('event', 's1', { ts: 1, type: 'idle' });
     await waitUntil(() => announced.length === 1);
-    expect(announced[0]).toEqual({ sessionId: 's1', links: [FIGMA], projectId: 'proj-1' });
+    expect(announced[0]).toEqual({ sessionId: 's1', links: [{ url: FIGMA }], projectId: 'proj-1' });
 
     // A later read sees the same link again, in a new message.
     const pushesBefore = trailPushes;
@@ -148,6 +153,6 @@ describe('MessageTrailTracker artifact-links', () => {
     fs.appendFileSync(file, lines.assistantText('a2', `Now ${FIGMA} and ${MIRO}`));
     manager.emit('event', 's1', { ts: 2, type: 'tool_start', tool: 'Bash' });
     await waitUntil(() => announced.length === 2);
-    expect(announced[1].links).toEqual([MIRO]);
+    expect(announced[1].links).toEqual([{ url: MIRO }]);
   });
 });

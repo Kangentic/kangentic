@@ -63,6 +63,15 @@ describe('TaskRepository artifacts', () => {
     expect(tasks.getById(task.id)?.artifacts).toEqual(task.artifacts);
   });
 
+  it('names a description link by its Markdown text, and keeps it through a reload', () => {
+    const task = tasks.create({ title: 'Linked', description: `Build the [Checkout flow](${FIGMA}) per [here](${GOOGLE_DOC}).`, swimlane_id: laneId });
+    expect(task.artifacts.map((artifact) => [artifact.url, artifact.name, artifact.name_from])).toEqual([
+      [FIGMA, 'Checkout flow', 'link'],
+      [GOOGLE_DOC, null, undefined],
+    ]);
+    expect(tasks.getById(task.id)?.artifacts).toEqual(task.artifacts);
+  });
+
   it('creates a task without a link its dismissedArtifacts already names, and remembers the key', () => {
     const description = `Build ${FIGMA} please`;
     const withoutDismissal = tasks.create({ title: 'Plain', description, swimlane_id: laneId });

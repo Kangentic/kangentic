@@ -1,7 +1,7 @@
 import { v4 as uuidv4 } from 'uuid';
 import type Database from 'better-sqlite3';
 import type { LocalArtifactSummary, Task, TaskArtifact, TaskArtifactChanges, TaskCreateInput, TaskUpdateInput, TaskMoveInput, TaskMoveProvenance, TaskWorkflowMembership, ArchivedTasksPreview, AutoCommandState, WorktreeSkipReason, PlanApproval } from '../../../shared/types';
-import { artifactKey, findArtifactLinks, parseArtifactUrl } from '../../../shared/artifacts/artifact-platforms';
+import { artifactKey, findNamedArtifactLinks, parseArtifactUrl } from '../../../shared/artifacts/artifact-platforms';
 import {
   applyArtifactChanges,
   artifactNamesByKey,
@@ -665,9 +665,9 @@ export class TaskRepository {
    * changes (the dialog, MCP, an import, a promote) is covered by one place.
    */
   private detectDescriptionArtifacts(taskId: string, description: string, now: string): ArtifactMergeResult | null {
-    const links = findArtifactLinks(description ?? '', { documents: true });
+    const links = findNamedArtifactLinks(description ?? '', { documents: true });
     if (links.length === 0) return null;
-    return this.writeArtifactChanges(taskId, { add: links.map((url) => ({ url })), source: 'detected' }, now);
+    return this.writeArtifactChanges(taskId, { add: links, source: 'detected' }, now);
   }
 
   /**

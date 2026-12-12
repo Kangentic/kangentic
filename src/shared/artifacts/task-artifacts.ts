@@ -63,7 +63,7 @@ function withName(artifact: TaskArtifact, name: string | null, nameFrom?: TaskAr
  * Whether a name `source` sends with a link the task already holds replaces
  * the row's name. An empty name is always filled. A person's name always
  * replaces. A publish's title replaces only a name nobody chose (an earlier
- * title, a borrowed name), so a name typed or set over MCP outlives the next
+ * title, a borrowed name, link text), so a name typed or set over MCP outlives the next
  * publish of the same page. An agent's MCP add and detection only fill.
  */
 function nameReplaces(row: TaskArtifact, source: TaskArtifactSource): boolean {
@@ -244,7 +244,7 @@ export function parseStoredArtifacts(raw: string | null | undefined): TaskArtifa
       ? candidate.source
       : 'user';
     const name = typeof candidate.name === 'string' && candidate.name !== '' ? candidate.name : null;
-    const nameFrom = name !== null && (candidate.name_from === 'publish' || candidate.name_from === 'borrowed')
+    const nameFrom = name !== null && (candidate.name_from === 'publish' || candidate.name_from === 'borrowed' || candidate.name_from === 'link')
       ? candidate.name_from
       : undefined;
     const addedAt = typeof candidate.added_at === 'string' ? candidate.added_at : '';
