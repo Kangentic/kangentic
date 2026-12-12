@@ -6,10 +6,12 @@
  * merely cited.
  *
  * `readTrail` decides which text counts; `MessageTrailTracker` announces each
- * link once per session so a re-read does not re-announce it.
+ * link once per session so a re-read does not re-announce it, and once more
+ * when a link first written bare is later named.
  *
  * Red-green: let `artifactLinksOf` read user entries and the user-prompt case
- * fails; drop the `announcedArtifactLinks` filter and the once-only case fails.
+ * fails; drop the `announcedArtifactLinks` filter and the once-only case fails;
+ * treat every announced link as final and the named-later case fails.
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { EventEmitter } from 'node:events';
@@ -154,5 +156,25 @@ describe('MessageTrailTracker artifact-links', () => {
     manager.emit('event', 's1', { ts: 2, type: 'tool_start', tool: 'Bash' });
     await waitUntil(() => announced.length === 2);
     expect(announced[1].links).toEqual([{ url: MIRO }]);
+  });
+
+  it('announces a bare link again once a later message names it, and a named one only once', async () => {
+    fs.writeFileSync(file, lines.assistantText('a1', `Mockup: ${FIGMA}`));
+    manager.emit('event', 's1', { ts: 1, type: 'idle' });
+    await waitUntil(() => announced.length === 1);
+    expect(announced[0].links).toEqual([{ url: FIGMA }]);
+
+    // The same address, now written as a Markdown link with a name.
+    fs.appendFileSync(file, lines.assistantText('a2', `Updated the [Checkout flow](${FIGMA}).`));
+    manager.emit('event', 's1', { ts: 2, type: 'tool_start', tool: 'Bash' });
+    await waitUntil(() => announced.length === 2);
+    expect(announced[1].links).toEqual([{ url: FIGMA, name: 'Checkout flow', nameFrom: 'link' }]);
+
+    // Named already: a later mention, bare or named, announces nothing.
+    const pushesBefore = trailPushes;
+    fs.appendFileSync(file, lines.assistantText('a3', `See ${FIGMA} or the [Checkout redesign](${FIGMA}).`));
+    manager.emit('event', 's1', { ts: 3, type: 'tool_start', tool: 'Bash' });
+    await waitUntil(() => trailPushes > pushesBefore);
+    expect(announced).toHaveLength(2);
   });
 });

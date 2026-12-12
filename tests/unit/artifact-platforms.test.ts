@@ -276,6 +276,21 @@ describe('findNamedArtifactLinks', () => {
     ]);
   });
 
+  it('names a link by reference: full, collapsed and shortcut, the label matched as CommonMark does', () => {
+    const named = (url: string, name: string) => ({ url, name, nameFrom: 'link' });
+    expect(findNamedArtifactLinks(`See the [Checkout flow][1].\n\n[1]: ${figma}`, { documents: false })).toEqual([named(figma, 'Checkout flow')]);
+    expect(findNamedArtifactLinks(`See the [Checkout flow][].\n\n[checkout   FLOW]: <${figma}>`, { documents: false })).toEqual([named(figma, 'Checkout flow')]);
+    expect(findNamedArtifactLinks(`See the [Launch board].\n\n  [launch board]: ${miro} "Miro"`, { documents: false })).toEqual([named(miro, 'Launch board')]);
+    // The first definition of a label counts, and a reference with no definition names nothing.
+    expect(findNamedArtifactLinks(`[Flow][a]\n\n[a]: ${miro}\n[a]: ${figma}`, { documents: false })).toEqual([named(miro, 'Flow'), { url: figma }]);
+    expect(findNamedArtifactLinks(`A [Flow][missing] at ${figma}`, { documents: false })).toEqual([{ url: figma }]);
+  });
+
+  it('takes the name of the first mention by position, inline or by reference', () => {
+    const text = `The [Pricing page][p] and the [Old pricing](${figma}).\n\n[p]: ${figma}`;
+    expect(findNamedArtifactLinks(text, { documents: false })).toEqual([{ url: figma, name: 'Pricing page', nameFrom: 'link' }]);
+  });
+
   it('names nothing from text that is generic, an address, or a sentence', () => {
     const sentence = 'a'.repeat(121);
     for (const text of ['here', 'Click here.', 'this link', figma, 'figma.com/design/AbC123xyz', sentence, '  ']) {
