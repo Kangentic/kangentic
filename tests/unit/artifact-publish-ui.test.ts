@@ -4,7 +4,7 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import { publishButtonState } from '../../src/renderer/components/artifacts/view/publish-button-state';
-import { publishEndedToast } from '../../src/renderer/components/artifacts/publish-toasts';
+import { publishEndedToast, showPublishButton } from '../../src/renderer/components/artifacts/publish-toasts';
 import type { ArtifactPublishEndedEvent } from '../../src/shared/types';
 
 const PAGE = 'https://claude.ai/artifact/AbCdEf123456';
@@ -83,5 +83,33 @@ describe('publishEndedToast', () => {
     const reasons = (['no-link', 'agent-exited', 'timed-out', 'not-saved'] as const)
       .map((failure) => publishEndedToast(ended({ outcome: 'failed', failure }), false, options())?.message);
     expect(new Set(reasons).size).toBe(4);
+  });
+});
+
+// The publisher holds the toast only for a button main knows is on screen, and a production build
+// has no StrictMode remount to send the report again, so the first mount has to reach main itself.
+describe('showPublishButton', () => {
+  it('tells main when a button first shows and once the last one for that version goes', async () => {
+    const showPublishButtons = vi.fn((_keys: string[]) => Promise.resolve());
+    vi.stubGlobal('window', { electronAPI: { localArtifacts: { showPublishButtons } } });
+    try {
+      const removeFirst = showPublishButton('project-1', 'task-1', 'artifact-1', 4);
+      await Promise.resolve();
+      expect(showPublishButtons.mock.calls).toEqual([[['project-1:task-1:artifact-1:4']]]);
+
+      const removeSecond = showPublishButton('project-1', 'task-1', 'artifact-1', 4);
+      await Promise.resolve();
+      expect(showPublishButtons).toHaveBeenCalledTimes(1);
+
+      removeFirst();
+      await Promise.resolve();
+      expect(showPublishButtons).toHaveBeenCalledTimes(1);
+
+      removeSecond();
+      await Promise.resolve();
+      expect(showPublishButtons.mock.calls).toEqual([[['project-1:task-1:artifact-1:4']], [[]]]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
