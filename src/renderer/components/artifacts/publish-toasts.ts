@@ -5,35 +5,49 @@ import { useProjectStore } from '../../stores/project-store';
 import { useToastStore, type ToastInput } from '../../stores/toast-store';
 import { ipcFailureToastFields } from '../../lib/ipc-error';
 import type { ArtifactPublishEndedEvent, ArtifactPublishFailure } from '../../../shared/types';
+import { publishButtonKey } from '../../../shared/artifacts/local-artifacts';
 
 /**
  * The toasts a Publish ends with (#1370 [85]). A page that lands where the person is looking
  * needs none: the button there turns to Published, so a Publish button on screen for that
- * version holds the success toast back (`showPublishButton`). A failure always toasts, since
- * the button only goes back to Publish and cannot say why.
+ * version holds the success toast back. Every window reports the buttons it shows
+ * (`showPublishButton`), and main answers on the end whether a window the person can see shows
+ * one (`buttonShown`), since a popped-out Artifacts window shows it while the main window toasts.
+ * A failure always toasts, since the button only goes back to Publish and cannot say why.
  */
 
 // hmr-safe: each mounted Publish button adds its key again when it mounts, so a reset loses nothing that matters.
 const shownButtons = new Map<string, number>();
+// hmr-safe: only batches this window's next report; a reset sends the whole set again on the next change.
+let reportQueued = false;
 
-function buttonKey(projectId: string, taskId: string, artifactId: string, version: number): string {
-  return `${projectId}:${taskId}:${artifactId}:${version}`;
+/** Send main this window's whole set once the current changes settle. */
+function reportShownButtons(): void {
+  if (reportQueued) return;
+  reportQueued = true;
+  queueMicrotask(() => {
+    reportQueued = false;
+    window.electronAPI.localArtifacts.showPublishButtons([...shownButtons.keys()]).catch(() => {
+      // report-ok: main's IPC wrap reports a handler's rejection; a lost report only lets one extra success toast through
+    });
+  });
 }
 
 /** A Publish button is on screen for this version. Returns its removal. */
 export function showPublishButton(projectId: string, taskId: string, artifactId: string, version: number): () => void {
-  const key = buttonKey(projectId, taskId, artifactId, version);
-  shownButtons.set(key, (shownButtons.get(key) ?? 0) + 1);
+  const key = publishButtonKey(projectId, taskId, artifactId, version);
+  const count = shownButtons.get(key) ?? 0;
+  shownButtons.set(key, count + 1);
+  if (count === 0) reportShownButtons();
   return () => {
-    const count = (shownButtons.get(key) ?? 1) - 1;
-    if (count <= 0) shownButtons.delete(key);
-    else shownButtons.set(key, count);
+    const remaining = (shownButtons.get(key) ?? 1) - 1;
+    if (remaining > 0) {
+      shownButtons.set(key, remaining);
+      return;
+    }
+    shownButtons.delete(key);
+    reportShownButtons();
   };
-}
-
-function publishButtonOnScreen(event: ArtifactPublishEndedEvent): boolean {
-  if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return false;
-  return shownButtons.has(buttonKey(event.projectId, event.taskId, event.artifactId, event.version));
 }
 
 function failureReason(failure: ArtifactPublishFailure | undefined): string {
@@ -107,7 +121,7 @@ export function toastPublishEnded(event: ArtifactPublishEndedEvent): void {
   const projectName = projects.currentProject?.id === event.projectId
     ? null
     : projects.projects.find((project) => project.id === event.projectId)?.name ?? null;
-  const toast = publishEndedToast(event, publishButtonOnScreen(event), {
+  const toast = publishEndedToast(event, event.buttonShown, {
     projectName,
     openPage: (url) => { void window.electronAPI.shell.openExternal(url); },
     retry: () => retryPublish(event),

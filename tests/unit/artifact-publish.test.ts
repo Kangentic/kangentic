@@ -52,7 +52,7 @@ interface Rig {
   request: (overrides?: Partial<PublishRequest>) => PublishRequest;
 }
 
-function rig(options: { holdPaste?: boolean; pasteFails?: Error; bindFails?: Error; stored?: LocalArtifact } = {}): Rig {
+function rig(options: { holdPaste?: boolean; pasteFails?: Error; bindFails?: Error; stored?: LocalArtifact; shownButtons?: string[] } = {}): Rig {
   const clock = { now: 1_000 };
   const timers: { at: number; run: () => void; handle: number }[] = [];
   let nextHandle = 1;
@@ -81,6 +81,7 @@ function rig(options: { holdPaste?: boolean; pasteFails?: Error; bindFails?: Err
     briefed: () => undefined,
     accountOf: () => 'account-1',
     taskTitleOf: () => 'Redesign the checkout',
+    buttonShown: (projectId, taskId, artifactId, version) => (options.shownButtons ?? []).includes(`${projectId}:${taskId}:${artifactId}:${version}`),
     bind: async (publish) => {
       if (options.bindFails) throw options.bindFails;
       bound.push(publish);
@@ -169,11 +170,19 @@ describe('the link', () => {
     test.publisher.onLinks('design-1', [PAGE]);
     await settled();
     expect(test.bound).toEqual([expect.objectContaining({ artifactId: 'art000000001', version: 2, url: PAGE, accountId: 'account-1' })]);
-    expect(test.ended).toEqual([expect.objectContaining({ outcome: 'published', url: PAGE, version: 2, artifactName: 'Pricing page', taskTitle: 'Redesign the checkout' })]);
+    expect(test.ended).toEqual([expect.objectContaining({ outcome: 'published', url: PAGE, version: 2, artifactName: 'Pricing page', taskTitle: 'Redesign the checkout', buttonShown: false })]);
     expect(test.publisher.publishing('project-1', 'task-1')).toEqual([]);
     // The agent's reply quoting the link, read later from its transcript, adds no task link either.
     expect(test.publisher.isPublishLink('design-1', PAGE)).toBe(true);
     expect(test.publisher.isPublishLink('design-1', OTHER_PAGE)).toBe(false);
+  });
+
+  it('says when a window shows the Publish button for that version, so the end raises no toast', async () => {
+    const test = rig({ shownButtons: ['project-1:task-1:art000000001:2'] });
+    await test.publisher.publish(test.request());
+    test.publisher.onLinks('design-1', [PAGE]);
+    await settled();
+    expect(test.ended).toEqual([expect.objectContaining({ outcome: 'published', buttonShown: true })]);
   });
 
   it('counts even when it arrives before the paste is confirmed', async () => {

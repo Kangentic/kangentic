@@ -77,6 +77,8 @@ export interface ArtifactPublisherDeps {
   accountOf: (sessionId: string) => string | null;
   /** The task's title, for the toast that names it, or null when the task is gone. */
   taskTitleOf: (projectId: string, taskId: string) => string | null;
+  /** Whether a window the person can see shows the Publish button for this version, so the end needs no toast. */
+  buttonShown: (projectId: string, taskId: string, artifactId: string, version: number) => boolean;
   /** Write the link to the artifact's record and announce it. */
   bind: (publish: BoundPublish) => Promise<void>;
   ended: (event: ArtifactPublishEndedEvent) => void;
@@ -137,6 +139,7 @@ export function createArtifactPublisher(deps: ArtifactPublisherDeps): ArtifactPu
     version: record.version,
     artifactName: record.artifactName,
     taskTitle: deps.taskTitleOf(record.projectId, record.taskId),
+    buttonShown: deps.buttonShown(record.projectId, record.taskId, record.artifactId, record.version),
   });
 
   const fail = (record: PendingPublish, failure: ArtifactPublishFailure): void => {

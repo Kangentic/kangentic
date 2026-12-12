@@ -19,6 +19,7 @@ import { isArtifactTaskId, isLocalArtifactId, versionsBefore } from '../../../sh
 import type { ArtifactImportProgress, ArtifactPublishing, ArtifactSendResult, LocalArtifact, LocalArtifactUrls, LocalArtifactsChangedEvent } from '../../../shared/types';
 import { inDeliveryOrder, sendArtifactMessage } from '../../artifacts/local/artifact-delivery';
 import { activeArtifactPublisher } from '../../artifacts/local/artifact-publish';
+import { publishButtonsShown } from '../../artifacts/local/publish-buttons-shown';
 import { linkKind, originalFromAnyLink, originalFromFile, originalFromPath, type OriginalInput } from '../../artifacts/local/artifact-originals';
 import { designAgentPublishTool, designAgentSessionFor, registerDesignAgentLifecycle, warmDesignAgent } from '../../artifacts/design-agent';
 import { getProjectDb } from '../../db/database';
@@ -295,8 +296,21 @@ export function registerLocalArtifactHandlers(context: IpcContext): void {
       throw new RefusalError('That is not a list of sessions.');
     }
     const sender = event.sender;
-    watchTerminalHolder(sender);
-    if (terminalHolds.sync(sender.id, sessionIds)) publishTerminalsElsewhere();
+    const senderId = sender.id;
+    watchWindowEnd(sender, watchedTerminalHolders, () => {
+      if (terminalHolds.sync(senderId, [])) publishTerminalsElsewhere();
+    });
+    if (terminalHolds.sync(senderId, sessionIds)) publishTerminalsElsewhere();
+  });
+  // The Publish buttons a window shows, so a page that lands under one raises no toast (#1370 [85]).
+  ipcMain.handle(IPC.ARTIFACTS_SHOW_PUBLISH_BUTTONS, (event, keys: unknown): void => {
+    if (!Array.isArray(keys) || !keys.every((key): key is string => typeof key === 'string')) {
+      throw new RefusalError('That is not a list of Publish buttons.');
+    }
+    const sender = event.sender;
+    const senderId = sender.id;
+    watchWindowEnd(sender, watchedPublishButtonWindows, () => publishButtonsShown.sync(senderId, []));
+    publishButtonsShown.sync(senderId, keys);
   });
   ipcMain.handle(IPC.ARTIFACTS_GET_TERMINALS_ELSEWHERE, (event): string[] => terminalHolds.heldElsewhere(event.sender.id));
 
@@ -316,6 +330,8 @@ export function registerLocalArtifactHandlers(context: IpcContext): void {
 const terminalHolds = new TerminalHolds();
 /** Windows whose end already releases what they hold. */
 const watchedTerminalHolders = new Set<number>();
+/** Windows whose end already clears the Publish buttons they show. */
+const watchedPublishButtonWindows = new Set<number>();
 
 /** Tell each window which terminals the others hold. */
 function publishTerminalsElsewhere(): void {
@@ -326,20 +342,17 @@ function publishTerminalsElsewhere(): void {
   }
 }
 
-/** A window that reloads, crashes or closes gives its terminals back. */
-function watchTerminalHolder(sender: WebContents): void {
-  if (watchedTerminalHolders.has(sender.id)) return;
+/** A window that reloads, crashes or closes gives back what it reported: `release` runs then. */
+function watchWindowEnd(sender: WebContents, watched: Set<number>, release: () => void): void {
+  if (watched.has(sender.id)) return;
   const senderId = sender.id;
-  watchedTerminalHolders.add(senderId);
-  const release = () => {
-    if (terminalHolds.sync(senderId, [])) publishTerminalsElsewhere();
-  };
+  watched.add(senderId);
   sender.on('did-start-navigation', (details) => {
     if (details.isMainFrame && !details.isSameDocument) release();
   });
   sender.on('render-process-gone', release);
   sender.once('destroyed', () => {
-    watchedTerminalHolders.delete(senderId);
+    watched.delete(senderId);
     release();
   });
 }

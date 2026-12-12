@@ -1147,6 +1147,8 @@ export interface ArtifactPublishEndedEvent {
   /** The artifact's name and its task's title (null when the task is gone), for the toast that names them. */
   artifactName: string;
   taskTitle: string | null;
+  /** A window the person can see shows the Publish button for this version, so a page that lands needs no toast. */
+  buttonShown: boolean;
   outcome: 'published' | 'failed';
   /** The page, when published. */
   url?: string;
@@ -10947,6 +10949,8 @@ export interface ElectronAPI {
     publish: (taskId: string, artifactId: string, version: number, projectId: string) => Promise<void>;
     /** The task's Publishes still running. */
     publishing: (taskId: string, projectId: string) => Promise<ArtifactPublishing[]>;
+    /** The Publish buttons this window shows, the whole set each time, as `projectId:taskId:artifactId:version` keys. */
+    showPublishButtons: (keys: string[]) => Promise<void>;
     /** A Publish ended, published or failed. */
     onPublishEnded: (callback: (event: ArtifactPublishEndedEvent) => void) => () => void;
     /** A dropped image, PDF or HTML page becomes a new artifact's Original. */

@@ -313,6 +313,7 @@ const api: ElectronAPI = {
     warmAgent: (taskId, projectId) => ipcRenderer.invoke(IPC.ARTIFACTS_WARM_AGENT, taskId, projectId),
     publish: (taskId, artifactId, version, projectId) => ipcRenderer.invoke(IPC.ARTIFACTS_PUBLISH, taskId, artifactId, version, projectId),
     publishing: (taskId, projectId) => ipcRenderer.invoke(IPC.ARTIFACTS_PUBLISHING, taskId, projectId),
+    showPublishButtons: (keys) => ipcRenderer.invoke(IPC.ARTIFACTS_SHOW_PUBLISH_BUTTONS, keys),
     onPublishEnded: (callback) => {
       const handler = (_event: Electron.IpcRendererEvent, ended: ArtifactPublishEndedEvent) => callback(ended);
       ipcRenderer.on(IPC.ARTIFACTS_PUBLISH_ENDED, handler);
