@@ -988,13 +988,23 @@ describe('a conversation in the agent CLI\'s own background session stops before
     const unhandled: unknown[] = [];
     const onUnhandled = (reason: unknown): void => { unhandled.push(reason); };
     process.on('unhandledRejection', onUnhandled);
-    // setImmediate stays real, so file reads and the checks' microtasks keep running.
+    // setImmediate and performance.now stay real, so file reads and the checks' microtasks keep running.
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const yieldToEventLoop = (): Promise<void> => new Promise((resolve) => { setImmediate(resolve); });
+    /**
+     * Yields until `condition` holds or `limitMs` of real time pass, and returns the real time spent.
+     * Bounded by time, not by a count of turns: each stop reads its record's events from disk first,
+     * and on a loaded CI runner 500 turns ran out before the reads came back.
+     */
+    const yieldUntil = async (condition: () => boolean, limitMs: number): Promise<number> => {
+      const startedAt = performance.now();
+      while (!condition() && performance.now() - startedAt < limitMs) await yieldToEventLoop();
+      return performance.now() - startedAt;
+    };
     try {
       const sessionManager = makeSessionManager();
       const reap = reapTaskLeftovers(makeContext(sessionManager), projectPath, [{ id: 'task-bg-1', worktree_path: null }]);
-      for (let round = 0; round < 500 && stopBackgroundSession.mock.calls.length < 2; round += 1) await yieldToEventLoop();
+      const firstTwoStartedMs = await yieldUntil(() => stopBackgroundSession.mock.calls.length >= 2, 10_000);
       expect(stopBackgroundSession).toHaveBeenCalledTimes(2);
 
       await vi.advanceTimersByTimeAsync(20_000);
@@ -1004,17 +1014,17 @@ describe('a conversation in the agent CLI\'s own background session stops before
 
       // A stop that finishes after the deadline frees a slot. The queued stop must not take it:
       // the reap has already gone ahead, and this would run the CLI against a task it just cleaned up.
-      // As many rounds as the first two took to start, since a started stop reads the record's
-      // events from disk first: a short wait here passes with `queue.clear()` deleted.
+      // Several times as long as the first two took to start, since a started stop reads the
+      // record's events from disk first: a short wait here passes with `queue.clear()` deleted.
       inFlight[0]();
-      for (let round = 0; round < 500 && stopBackgroundSession.mock.calls.length < 3; round += 1) await yieldToEventLoop();
+      await yieldUntil(() => stopBackgroundSession.mock.calls.length >= 3, Math.min(Math.max(4 * firstTwoStartedMs, 250), 5_000));
       expect(stopBackgroundSession).toHaveBeenCalledTimes(2);
       expect(unhandled).toEqual([]);
     } finally {
       vi.useRealTimers();
       process.off('unhandledRejection', onUnhandled);
     }
-  });
+  }, 30_000);
 
   it('detects the CLI once per adapter however many records need a stop', async () => {
     const indexes = [1, 2, 3];
