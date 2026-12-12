@@ -22,6 +22,7 @@ import { announceArtifactsChanged } from '../artifact-linking';
 import type { PublishedArtifactLinks } from '../artifact-detection';
 import { designAgentBrief, forgetBriefing } from '../design-agent-prompt';
 import { createArtifactPublisher, setActiveArtifactPublisher, type BoundPublish } from './artifact-publish';
+import { reportPublishWithoutLink } from './artifact-publish-report';
 import { localArtifactEvents, refreshLocalArtifactIndex } from './local-artifact-service';
 import { publishButtonsShown } from './publish-buttons-shown';
 import { publishButtonKey } from '../../../shared/artifacts/local-artifacts';
@@ -82,12 +83,18 @@ export function registerArtifactPublishing(context: IpcContext): void {
     bind: (publish) => bindPublished(context, publish),
     ended: (event: ArtifactPublishEndedEvent) => broadcast(context.mainWindow, IPC.ARTIFACTS_PUBLISH_ENDED, event),
     report: (error, stage) => artifactPublishReporter.report(error, { tags: { stage } }),
+    reportNoLink: (sessionId, failure, publishTool) => reportPublishWithoutLink({
+      failure,
+      agent: context.sessionManager.getSessionAgentName(sessionId) ?? 'unknown',
+      publishTool,
+    }),
   });
   setActiveArtifactPublisher(publisher);
 
   // The publish tool's own hook names the link. The message trail reads no transient session, so
   // a link only quoted in the Design agent's reply never arrives, and the hook is the one source.
   context.sessionManager.on('artifact-links', (sessionId: string, published: PublishedArtifactLinks) => publisher.onLinks(sessionId, published.urls));
+  context.sessionManager.on('artifact-publish-no-link', (sessionId: string) => publisher.onPublishWithoutLink(sessionId));
   // A Design agent's session is transient, so its turn ends on the transient event, never 'turn-ended'.
   context.sessionManager.on('transient-turn-ended', (payload: TransientTurnEndedPayload) => publisher.onTurnEnded(payload.sessionId, payload.turnStartedAt));
   context.sessionManager.on('exit', (sessionId: string) => publisher.onSessionGone(sessionId));

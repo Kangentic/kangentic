@@ -32,6 +32,7 @@ const mocks = vi.hoisted(() => ({
   mayReadPlaceUnattended: vi.fn(),
   getExistingProjectDb: vi.fn(),
   reportHandled: vi.fn(),
+  reportResumeRejected: vi.fn(),
 }));
 
 vi.mock('../../src/main/agent/agent-registry', () => ({ agentRegistry: { get: mocks.agentGet } }));
@@ -47,6 +48,7 @@ vi.mock('../../src/main/agent/shared/fresh-agent-session-id', () => ({ resolveFr
 vi.mock('../../src/main/browser/browser-automation-config', () => ({ resolveBrowserAutomationConfig: () => ({ enabled: false }) }));
 vi.mock('../../src/main/accounts/account-service', () => ({ resolveSpawnAccount: mocks.resolveSpawnAccount }));
 vi.mock('../../src/main/analytics/handled-report', () => ({ createChokepointReporter: () => ({ report: mocks.reportHandled }) }));
+vi.mock('../../src/main/artifacts/design-agent-resume-report', () => ({ reportDesignAgentResumeRejected: mocks.reportResumeRejected }));
 vi.mock('../../src/main/db/database', () => ({ getExistingProjectDb: mocks.getExistingProjectDb }));
 vi.mock('../../src/main/db/repositories/task-repository', () => ({
   TaskRepository: class {
@@ -762,12 +764,14 @@ describe('the conversation', () => {
     expect(mocks.reportHandled).toHaveBeenCalledTimes(1);
   });
 
+  // The report is how we hear that an agent's resume by id stopped working, since the fresh start hides it.
   it.each([
-    ['its shell shows the refusal', () => { getRawScrollback.mockResolvedValueOnce('No conversation found with session ID: conversation-1'); }],
-    ['it exited', () => { awaitAgentReady.mockImplementationOnce(async (sessionId: string) => { (sessions.get(sessionId) as Session).status = 'exited'; return false; }); }],
-  ])('is dropped for a new one, once, when its resume failed because %s', async (_reason, arrange) => {
+    ['its shell shows the refusal', 'no_conversation', () => { getRawScrollback.mockResolvedValueOnce('No conversation found with session ID: conversation-1'); }],
+    ['it exited', 'exited', () => { awaitAgentReady.mockImplementationOnce(async (sessionId: string) => { (sessions.get(sessionId) as Session).status = 'exited'; return false; }); }],
+  ])('is dropped for a new one, once, when its resume failed because %s', async (_reason, cause, arrange) => {
     addTask('task-dead');
     keepConversation('task-dead');
+    mocks.reportResumeRejected.mockClear();
     arrange();
     const { designAgentSessionFor } = await freshModule();
 
@@ -780,6 +784,7 @@ describe('the conversation', () => {
     expect(kill).toHaveBeenCalledTimes(1);
     expect(kill).toHaveBeenCalledWith(spawnInputs[0].id);
     expect(conversations.has('task-dead')).toBe(false);
+    expect(mocks.reportResumeRejected.mock.calls).toEqual([[{ agent: 'claude', cause, place: 'local' }]]);
   });
 
   it('is kept when the resumed agent waits on a screen of its own', async () => {
