@@ -44,6 +44,8 @@ interface Rig {
   bound: BoundPublish[];
   ended: ArtifactPublishEndedEvent[];
   reports: string[];
+  /** Each failure the publisher reported as ending with no link, with what the publish tool did. */
+  noLinkReports: string[];
   clock: { now: number };
   /** Release the paste the publisher is waiting on. */
   confirmPaste: () => void;
@@ -60,6 +62,7 @@ function rig(options: { holdPaste?: boolean; pasteFails?: Error; bindFails?: Err
   const bound: BoundPublish[] = [];
   const ended: ArtifactPublishEndedEvent[] = [];
   const reports: string[] = [];
+  const noLinkReports: string[] = [];
   let releasePaste: () => void = () => undefined;
   const deps: ArtifactPublisherDeps = {
     now: () => clock.now,
@@ -88,6 +91,7 @@ function rig(options: { holdPaste?: boolean; pasteFails?: Error; bindFails?: Err
     },
     ended: (event) => ended.push(event),
     report: (_error, stage) => reports.push(stage),
+    reportNoLink: (sessionId, failure, publishTool) => noLinkReports.push(`${sessionId} ${failure} ${publishTool}`),
   };
   const store = { get: vi.fn(async () => options.stored ?? artifact()) } as unknown as LocalArtifactStore;
   return {
@@ -96,6 +100,7 @@ function rig(options: { holdPaste?: boolean; pasteFails?: Error; bindFails?: Err
     bound,
     ended,
     reports,
+    noLinkReports,
     clock,
     confirmPaste: () => releasePaste(),
     advance: (ms) => {
@@ -293,6 +298,57 @@ describe('a Publish with no link', () => {
     await test.publisher.publish(test.request());
     test.advance(PUBLISH_DEADLINE_MS);
     expect(test.ended).toEqual([expect.objectContaining({ outcome: 'failed', failure: 'timed-out' })]);
+  });
+
+  // The link comes from Claude's Artifact tool result, a contract no test of ours can run. When it
+  // changes, these reports are how we hear of it: each says what the tool did while the Publish waited.
+  it('reports a no-link failure with what the publish tool did', async () => {
+    const quiet = rig();
+    await quiet.publisher.publish(quiet.request());
+    quiet.publisher.onTurnEnded('design-1', quiet.clock.now);
+    quiet.advance(PUBLISH_LINK_GRACE_MS);
+    expect(quiet.noLinkReports).toEqual(['design-1 no-link not_seen']);
+
+    const ranBare = rig();
+    await ranBare.publisher.publish(ranBare.request());
+    ranBare.publisher.onPublishWithoutLink('design-1');
+    ranBare.publisher.onTurnEnded('design-1', ranBare.clock.now);
+    ranBare.advance(PUBLISH_LINK_GRACE_MS);
+    expect(ranBare.noLinkReports).toEqual(['design-1 no-link no_link']);
+
+    const unknownSite = rig();
+    await unknownSite.publisher.publish(unknownSite.request());
+    unknownSite.publisher.onLinks('design-1', ['https://example.com/page']);
+    unknownSite.advance(PUBLISH_DEADLINE_MS);
+    expect(unknownSite.noLinkReports).toEqual(['design-1 timed-out unrecognised_link']);
+  });
+
+  it('reports nothing for a publish that worked, an agent that exited, or a link it could not save', async () => {
+    const published = rig();
+    await published.publisher.publish(published.request());
+    published.publisher.onPublishWithoutLink('design-1');
+    published.publisher.onLinks('design-1', [PAGE]);
+    await settled();
+    published.advance(PUBLISH_DEADLINE_MS);
+
+    const exited = rig();
+    await exited.publisher.publish(exited.request());
+    exited.publisher.onSessionGone('design-1');
+
+    const unsaved = rig({ bindFails: new Error('disk full') });
+    await unsaved.publisher.publish(unsaved.request());
+    unsaved.publisher.onLinks('design-1', [PAGE]);
+    await settled();
+
+    expect([...published.noLinkReports, ...exited.noLinkReports, ...unsaved.noLinkReports]).toEqual([]);
+  });
+
+  it('marks nothing for a session with no Publish waiting', async () => {
+    const test = rig();
+    test.publisher.onPublishWithoutLink('design-1');
+    await test.publisher.publish(test.request());
+    test.advance(PUBLISH_DEADLINE_MS);
+    expect(test.noLinkReports).toEqual(['design-1 timed-out not_seen']);
   });
 
   it('ends once: a link after a failure binds nothing', async () => {

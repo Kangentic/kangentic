@@ -6,6 +6,8 @@ tags: [sentry, crashes, breadcrumbs, scrubbing]
 sources:
   - resource: src/main/analytics/error-reporting.ts
   - resource: src/main/artifacts/artifact-domain-report.ts
+  - resource: src/main/artifacts/local/artifact-publish-report.ts
+  - resource: src/main/artifacts/design-agent-resume-report.ts
   - resource: src/renderer/error-reporting.ts
   - resource: src/shared/error-reporting/sentry-data-collection.ts
   - resource: src/shared/error-reporting/sentry-breadcrumbs.ts
@@ -579,6 +581,18 @@ in one Sentry org, one triage surface.
   domain once and at most 100 domains, remembered in `analytics-usage.json`, and nothing is sent
   while error reporting is off. A company's own public domain can still name that company, which is
   the cost of this report, and why Settings > Privacy lists it under what is collected.
+- **Two more `info` reports watch an agent CLI contract no test can run** (#1370). Both are fixed
+  messages, sent once per tag set per run, and carry no link, id, path or agent text.
+  - `Artifact publish ended with no link` (`src/main/artifacts/local/artifact-publish-report.ts`): a
+    Publish failed `no-link` or `timed-out`. Tags: `publish_failure`, `agent` (the adapter name),
+    and `publish_tool`, what the Design agent's publish tool did while the Publish waited: `no_link`
+    (it ran and its result held no link, which the bridge marks as `SessionEvent.urlsMissing`),
+    `unrecognised_link` (links to no platform Kangentic knows) or `not_seen`. A Publish reads its
+    link out of Claude's `Artifact` tool result, so a change there shows here first.
+  - `Design agent resume rejected` (`src/main/artifacts/design-agent-resume-report.ts`): a stored
+    conversation passed every check before the spawn and the agent still exited or said it has no
+    such conversation, so the start went on fresh. Tags: `agent`, `resume_cause` (`exited` or
+    `no_conversation`) and `cli_place` (`local`, `wsl` or `ssh`).
 - **Boundary-caught errors** never reach the SDK's global handlers (React swallows them), so the
   one `createRoot` passes `onCaughtError` (`src/renderer/index.tsx`), which reports every catch
   once through `reportCaughtRenderError` (`source: react_boundary`). React hands it the boundary

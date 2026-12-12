@@ -23,6 +23,7 @@ const mocks = vi.hoisted(() => ({
     publishing: vi.fn(() => []),
     isPublishLink: vi.fn(() => false),
     onLinks: vi.fn(),
+    onPublishWithoutLink: vi.fn(),
     onTurnEnded: vi.fn(),
     onSessionGone: vi.fn(),
   },
@@ -85,6 +86,22 @@ describe('a transient session\'s turn end', () => {
 
     expect(boardTurnEnds).toEqual([]);
     expect(transientTurnEnds).toEqual([{ sessionId: session.id, turnStartedAt: 4_000 }]);
+  });
+});
+
+describe('a publish that answered with no link', () => {
+  it('reaches the publisher from the session manager under the name the wiring listens on', () => {
+    mocks.publisher.onPublishWithoutLink.mockClear();
+    const manager = new SessionManager();
+    try {
+      registerArtifactPublishing({ sessionManager: manager } as unknown as IpcContext);
+      const telemetry = (manager as unknown as { telemetry: SessionTelemetry }).telemetry;
+      const callbacks = (telemetry as unknown as { callbacks: { onArtifactPublishedWithoutLink(sessionId: string): void } }).callbacks;
+      callbacks.onArtifactPublishedWithoutLink('design-1');
+      expect(mocks.publisher.onPublishWithoutLink).toHaveBeenCalledWith('design-1');
+    } finally {
+      manager.dispose();
+    }
   });
 });
 

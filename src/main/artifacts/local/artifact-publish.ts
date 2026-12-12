@@ -28,6 +28,7 @@ import { artifactPlatformOf } from '../../../shared/artifacts/artifact-platforms
 import type { ArtifactPublishEndedEvent, ArtifactPublishFailure, ArtifactPublishing } from '../../../shared/types';
 import { buildPublishMessage } from './artifact-messages';
 import type { LocalArtifactStore } from './local-artifact-store';
+import type { PublishToolOutcome } from './artifact-publish-report';
 
 /** No link and no turn end by then: the agent is stuck, or answered somewhere we cannot read. */
 export const PUBLISH_DEADLINE_MS = 10 * 60_000;
@@ -83,6 +84,8 @@ export interface ArtifactPublisherDeps {
   bind: (publish: BoundPublish) => Promise<void>;
   ended: (event: ArtifactPublishEndedEvent) => void;
   report: (error: unknown, stage: string) => void;
+  /** A Publish that waited on the publish tool ended with no link: say what the tool did. */
+  reportNoLink: (sessionId: string, failure: 'no-link' | 'timed-out', publishTool: PublishToolOutcome) => void;
 }
 
 interface PendingPublish {
@@ -98,6 +101,8 @@ interface PendingPublish {
   confirmed: boolean;
   /** A turn that began after the paste ended before the paste was confirmed. */
   turnEndedEarly: boolean;
+  /** What the session's publish tool did since the paste, for the report a failure sends. */
+  publishTool: PublishToolOutcome;
   graceTimer: unknown;
   deadlineTimer: unknown;
 }
@@ -115,6 +120,8 @@ export interface ArtifactPublisher {
   /** True for a link the session made for a Publish: it is the artifact's, not a new task link. */
   isPublishLink: (sessionId: string, url: string) => boolean;
   onLinks: (sessionId: string, urls: readonly string[]) => void;
+  /** The session's publish tool ran a publish and answered with no link. */
+  onPublishWithoutLink: (sessionId: string) => void;
   onTurnEnded: (sessionId: string, turnStartedAt: number | null) => void;
   onSessionGone: (sessionId: string) => void;
 }
@@ -144,6 +151,7 @@ export function createArtifactPublisher(deps: ArtifactPublisherDeps): ArtifactPu
 
   const fail = (record: PendingPublish, failure: ArtifactPublishFailure): void => {
     if (!settle(record)) return;
+    if (failure === 'no-link' || failure === 'timed-out') deps.reportNoLink(record.sessionId, failure, record.publishTool);
     deps.ended({ ...fields(record), outcome: 'failed', failure });
   };
 
@@ -180,6 +188,7 @@ export function createArtifactPublisher(deps: ArtifactPublisherDeps): ArtifactPu
         submittedAt: deps.now(),
         confirmed: false,
         turnEndedEarly: false,
+        publishTool: 'not_seen',
         graceTimer: null,
         deadlineTimer: null,
       };
@@ -213,7 +222,10 @@ export function createArtifactPublisher(deps: ArtifactPublisherDeps): ArtifactPu
       const record = pending.get(sessionId);
       if (!record) return;
       const links = urls.filter(isPublishedPageLink);
-      if (links.length === 0) return;
+      if (links.length === 0) {
+        if (urls.length > 0) record.publishTool = 'unrecognised_link';
+        return;
+      }
       const url = record.previousUrl !== null && links.includes(record.previousUrl) ? record.previousUrl : links[0];
       if (!settle(record)) return;
       const sessionLinks = bound.get(sessionId) ?? new Set<string>();
@@ -226,6 +238,11 @@ export function createArtifactPublisher(deps: ArtifactPublisherDeps): ArtifactPu
           deps.ended({ ...fields(record), outcome: 'failed', failure: 'not-saved' });
         },
       );
+    },
+
+    onPublishWithoutLink(sessionId) {
+      const record = pending.get(sessionId);
+      if (record) record.publishTool = 'no_link';
     },
 
     onTurnEnded(sessionId, turnStartedAt) {

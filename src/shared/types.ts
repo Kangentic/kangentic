@@ -3407,6 +3407,13 @@ export interface SessionEvent {
   /** The title the publish in `urls` was given, when the tool's input carried one. */
   urlsTitle?: string;
   /**
+   * On a `tool_end`: the publish tool the adapter's hooks name ran a publish and
+   * its result carried no link. A Publish waiting on that session reports it,
+   * since a change to the tool's result is the one cause no test of ours sees.
+   * Undefined means no report. Source: the same `extractToolUrls` directive.
+   */
+  urlsMissing?: boolean;
+  /**
    * On a `tool_start`: the call starts a subagent (Claude's Agent tool), so a
    * `subagent_start` may be its own approved call running. The engine closes a
    * permission prompt on a `subagent_start` only when the call it awaited

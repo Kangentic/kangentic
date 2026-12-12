@@ -4294,6 +4294,10 @@ msgstr "Amit nem gyűjtünk"
 msgid "When a database write had to wait, a range for how long a background write held the database"
 msgstr "Ha egy adatbázis-írásnak várnia kellett, egy tartomány arról, mennyi ideig foglalta az adatbázist egy háttérben futó írás"
 
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "When a Design agent publish gets no link or a resume is turned down, the agent and a fixed reason (never the link or the conversation)"
+msgstr ""
+
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "When a plan finishes and the task auto-moves"

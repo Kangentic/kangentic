@@ -40,6 +40,7 @@ import type { IpcContext } from '../ipc/ipc-context';
 import type { Project, Session, SpawnSessionInput, Task } from '../../shared/types';
 import type { SpawnCommandOptions } from '../agent/agent-adapter';
 import { RefusalError } from '../../shared/error-reporting/refusal';
+import { reportDesignAgentResumeRejected, type DesignAgentResumeCause } from './design-agent-resume-report';
 import { resolveProjectRoot } from '../../shared/git/git-utils';
 import { storedWorktreeChoice, taskUsesWorktree } from '../../shared/git/worktree-choice';
 import { requiresUserInteraction } from '../../shared/activity-engine/activity-state';
@@ -112,7 +113,11 @@ const EXITED_AS_IT_STARTED = 'The Design agent exited as it started.';
 const START_WAITS_ON_YOU = 'The Design agent is waiting for an answer in its terminal.';
 
 /** A resumed agent that ended, or said it has no such conversation, before it took a message. */
-class ResumeFailedError extends RefusalError {}
+class ResumeFailedError extends RefusalError {
+  constructor(readonly agentName: string, readonly resumeCause: DesignAgentResumeCause, readonly place: string) {
+    super(EXITED_AS_IT_STARTED);
+  }
+}
 
 /** Resolve with `work`, or reject with a refusal the moment `signal` fires. */
 function untilEnded<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
@@ -356,6 +361,7 @@ async function startDesignAgent(context: IpcContext, projectId: string, taskId: 
   } catch (error) {
     if (!(error instanceof ResumeFailedError)) throw error;
     console.warn(`[DESIGN-AGENT] Resume for task ${taskId.slice(0, 8)} found no conversation; starting a new one.`);
+    reportDesignAgentResumeRejected({ agent: error.agentName, cause: error.resumeCause, place: error.place });
     storeDesignAgentConversation(projectId, taskId, null);
     return launchDesignAgent(context, projectId, taskId, signal, { fresh: true });
   }
@@ -515,13 +521,18 @@ async function launchDesignAgent(
       throw new RefusalError(`The Design agent's shell "${shell}" did not start. Check it in Settings, Terminal.`);
     }
     let stalled = false;
-    /** The resume found no conversation: the agent is gone, or its shell shows its refusal. */
-    const resumeFailed = async (): Promise<boolean> => {
-      if (!resumed) return false;
+    /** Why the resume found no conversation: the agent is gone, or its shell shows its refusal. */
+    const resumeFailure = async (): Promise<DesignAgentResumeCause | null> => {
+      if (!resumed) return null;
       const status = context.sessionManager.getSession(session.id)?.status;
-      if (!status || status === 'exited') return true;
-      if (!adapter.namesMissingConversation) return false;
-      return adapter.namesMissingConversation(await context.sessionManager.getRawScrollback(session.id), resumed.agentSessionId);
+      if (!status || status === 'exited') return 'exited';
+      if (!adapter.namesMissingConversation) return null;
+      const refused = adapter.namesMissingConversation(await context.sessionManager.getRawScrollback(session.id), resumed.agentSessionId);
+      return refused ? 'no_conversation' : null;
+    };
+    const failResume = async (): Promise<void> => {
+      const cause = await untilEnded(resumeFailure(), signal);
+      if (cause) throw new ResumeFailedError(adapter.name, cause, cliTarget?.kind ?? 'local');
     };
     try {
       if (signal.aborted) throw new RefusalError(ENDED_WHILE_STARTING);
@@ -531,9 +542,9 @@ async function launchDesignAgent(
         throw new RefusalError(signal.aborted ? ENDED_WHILE_STARTING : 'The Design agent exited before it started.');
       }
       await untilEnded(context.sessionManager.awaitAgentReady(session.id, AGENT_READY_CEILING_MS), signal);
-      if (await untilEnded(resumeFailed(), signal)) throw new ResumeFailedError(EXITED_AS_IT_STARTED);
+      await failResume();
       const atInput = await untilEnded(context.sessionManager.awaitInputReady(session.id, OPENING_INPUT_WAIT_MS), signal);
-      if (await untilEnded(resumeFailed(), signal)) throw new ResumeFailedError(EXITED_AS_IT_STARTED);
+      await failResume();
       const current = context.sessionManager.getSession(session.id);
       if (!current || current.status === 'exited') throw new RefusalError(EXITED_AS_IT_STARTED);
       if (!atInput) {

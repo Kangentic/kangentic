@@ -87,7 +87,9 @@ Claude's PostToolUse hook carries an `extractToolUrls` directive
 (`action: "publish"`, or no action), the event bridge reads the first link out of the tool's result
 into `SessionEvent.urls`, and the call's `title` into `urlsTitle`. Only the first link: a publish
 from an Artifact type answers with the new artifact and then the type it was made from. A read, a
-list, a delete and a quickstart add nothing.
+list, a delete and a quickstart add nothing. A publish whose result holds no link sets
+`urlsMissing`, so a Publish that then fails can report what the tool did
+([error reporting](../telemetry/error-reporting.md)).
 
 ### Message and terminal detection
 

@@ -1116,6 +1116,10 @@ export class SessionManager extends EventEmitter {
         // recognised ones on the task as the agent's publish, named by its title.
         this.emit('artifact-links', sessionId, { urls, title, source: 'publish' });
       },
+      onArtifactPublishedWithoutLink: (sessionId) => {
+        // A publish tool answered with no link; a Publish waiting on it says so if it fails.
+        this.emit('artifact-publish-no-link', sessionId);
+      },
       agentSessionIdOf: (sessionId) => this.registry.get(sessionId)?.agentSessionId ?? null,
       onAgentSessionId: (sessionId, agentReportedId, options) => {
         // Agent session ID capture covers four cases (the fourth is below):

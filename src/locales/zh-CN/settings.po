@@ -3722,6 +3722,10 @@ msgstr "我们不收集的内容"
 msgid "When a database write had to wait, a range for how long a background write held the database"
 msgstr "数据库写入需要等待时，后台写入占用数据库时长的范围"
 
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "When a Design agent publish gets no link or a resume is turned down, the agent and a fixed reason (never the link or the conversation)"
+msgstr ""
+
 #: src/renderer/components/settings/settings-registry.ts
 msgid "When a plan finishes and the task auto-moves"
 msgstr "计划完成且任务自动移动时"

@@ -113,6 +113,8 @@
  *                                 actions (or absent, with allowNoAction). event.urlsTitle =
  *                                 the string at titlePath. For a tool that publishes
  *                                 something with a link (Claude's Artifact tool).
+ *                                 event.urlsMissing = true when such a call
+ *                                 answered with no link.
  *   replyJson                  { reply }            -> the hook's answer on stdout: the
  *                                 process writes JSON(reply) before it touches the events
  *                                 file, and it is the only stdout the bridge ever writes.
@@ -653,12 +655,15 @@ function transformHookEvent(options) {
           const allowed = Array.isArray(payload.actions) ? payload.actions : [];
           if (action == null ? payload.allowNoAction !== true : !allowed.includes(action)) break;
         }
+        // From here the tool ran a publish. One that answers with no link says so
+        // (`urlsMissing`), so a Publish waiting on it can tell a result it could
+        // not read from a publish that never ran.
         const response = valueAtPath(ctx, payload.responsePath);
-        if (response == null) break;
+        if (response == null) { event.urlsMissing = true; break; }
         let text;
         try {
           text = typeof response === 'string' ? response : JSON.stringify(response);
-        } catch { break; }
+        } catch { event.urlsMissing = true; break; }
         // `limit` keeps the first few: a result names what it published first,
         // and can go on to name other things (the type an artifact was made from).
         const limit = Number.isInteger(payload.limit) && payload.limit > 0 ? Math.min(payload.limit, URL_LIMIT) : URL_LIMIT;
@@ -671,7 +676,7 @@ function transformHookEvent(options) {
           urls.push(url);
           if (urls.length >= limit) break;
         }
-        if (urls.length === 0) break;
+        if (urls.length === 0) { event.urlsMissing = true; break; }
         event.urls = urls;
         const title = valueAtPath(ctx, payload.titlePath);
         if (typeof title === 'string' && title.trim().length > 0) event.urlsTitle = title.trim().slice(0, URL_TITLE_CAP);

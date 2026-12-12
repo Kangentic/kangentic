@@ -157,14 +157,26 @@ describe('extractToolUrls with Claude\'s shipped spec, without a result', () => 
   const directive = claudePublishDirective();
 
 
-  it('adds nothing when the response has no link or no response at all', () => {
-    expect(run([directive], { tool_name: 'Artifact', tool_input: {}, tool_response: 'done' }).event.urls).toBeUndefined();
-    expect(run([directive], { tool_name: 'Artifact', tool_input: {} }).event.urls).toBeUndefined();
+  // A Publish waiting on this tool reports `urlsMissing`, which is how a change to the tool's result reaches us.
+  it('adds no links and says so when a publish answers with no link or no response at all', () => {
+    const noLink = run([directive], { tool_name: 'Artifact', tool_input: {}, tool_response: 'done' }).event;
+    expect(noLink.urls).toBeUndefined();
+    expect(noLink.urlsMissing).toBe(true);
+    const noResponse = run([directive], { tool_name: 'Artifact', tool_input: {} }).event;
+    expect(noResponse.urls).toBeUndefined();
+    expect(noResponse.urlsMissing).toBe(true);
+  });
+
+  it('says nothing is missing for a call that is not a publish, or a publish that carried its link', () => {
+    expect(run([directive], { tool_name: 'Artifact', tool_input: { action: 'read' }, tool_response: 'done' }).event.urlsMissing).toBeUndefined();
+    expect(run([directive], { tool_name: 'WebFetch', tool_input: {}, tool_response: 'done' }).event.urlsMissing).toBeUndefined();
+    expect(run([directive], { tool_name: 'Artifact', tool_input: {}, tool_response: PAGE }).event.urlsMissing).toBeUndefined();
   });
 
   it('is a no-op on a malformed payload', () => {
     const { event, errors } = run([directive], 'this is not json');
     expect(event.urls).toBeUndefined();
+    expect(event.urlsMissing).toBeUndefined();
     expect(event.type).toBe('tool_end');
     expect(errors).toEqual([]);
   });
