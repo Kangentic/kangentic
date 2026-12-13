@@ -41,7 +41,7 @@ vi.mock('../../src/main/browser/browser-lane-manager', () => ({
   },
 }));
 
-const { artifactStill } = await import('../../src/main/artifacts/local/artifact-still');
+const { artifactStill, cropOnPage } = await import('../../src/main/artifacts/local/artifact-still');
 
 const artifact = {
   id: 'aaaaaaaaaaaa',
@@ -92,5 +92,17 @@ describe('artifactStill', () => {
     await artifactStill('one-artifact', artifact, viewerUrl, 1);
     expect(page.shrunkTo).toEqual([524]);
     expect(page.capturedAt).toHaveLength(2);
+  });
+});
+
+describe('cropOnPage', () => {
+  it('cuts a copy to the selection with room around it, inside the page', () => {
+    expect(cropOnPage({ x: 100, y: 50, width: 200, height: 80 }, { width: 1280, height: 900 })).toEqual({ x: 84, y: 34, width: 232, height: 112 });
+    // At the page's edge the room stops there.
+    expect(cropOnPage({ x: 4, y: 870, width: 50, height: 40 }, { width: 1280, height: 900 })).toEqual({ x: 0, y: 854, width: 70, height: 46 });
+  });
+
+  it('copies nothing for a selection off the page', () => {
+    expect(cropOnPage({ x: 2000, y: 50, width: 40, height: 40 }, { width: 1280, height: 900 })).toBeNull();
   });
 });

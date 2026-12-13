@@ -10,6 +10,9 @@ import { artifactPlatformOf } from '../../../../shared/artifacts/artifact-platfo
 import type { LocalArtifact } from '../../../../shared/types';
 import { artifactCardKind, type ArtifactCardKind } from './artifacts-view-model';
 import { PublishedShareButton } from './ArtifactPublishButton';
+import { ArtifactPictureMenu } from './ArtifactPictureMenu';
+import { useArtifactPictureMenu } from './use-artifact-picture-menu';
+import { latestVersion } from '../../../../shared/artifacts/local-artifacts';
 
 /**
  * Where an artifact came from: its tool's own mark, a globe for any other web
@@ -95,6 +98,18 @@ export function ArtifactCard({ projectId, taskId, artifact, name, url, platformI
   const undrawnSize = unversioned && artifact.original?.kind === 'file' ? formatBytes(artifact.original.bytes) : null;
   const ageLabel = age === null ? null : unversioned ? t`Added ${age}` : t`Updated ${age}`;
   const published = artifact?.published ?? null;
+  // A card with a picture copies what it shows, at the first board's own size.
+  const pictureMenu = useArtifactPictureMenu(projectId, taskId);
+  const onContextMenu = (event: MouseEvent<HTMLButtonElement>) => {
+    if (!artifact || !still) return;
+    event.preventDefault();
+    pictureMenu.open(event.clientX, event.clientY, {
+      artifactId: artifact.id,
+      version: latestVersion(artifact) ?? 'original',
+      board: 0,
+      label: kind.type === 'version' ? t`${name} ${label}` : name,
+    });
+  };
   const kindTag = (testId?: string) => (kind.type === 'version' || kind.type === 'original'
     ? <VersionTag testId={testId}>{label}</VersionTag>
     : <span className="flex-shrink-0 text-[11px] text-fg-faint" data-testid={testId}>{label}</span>);
@@ -104,6 +119,7 @@ export function ArtifactCard({ projectId, taskId, artifact, name, url, platformI
         ref={ref}
         type="button"
         onClick={onClick}
+        onContextMenu={onContextMenu}
         className="col-start-1 row-start-1 flex min-w-0 flex-col overflow-hidden rounded-lg border border-edge bg-surface-raised text-left transition-colors hover:border-accent/50"
         data-artifact-id={artifact?.id}
         aria-busy={busy || undefined}
@@ -155,6 +171,7 @@ export function ArtifactCard({ projectId, taskId, artifact, name, url, platformI
           </span>
         </div>
       )}
+      {pictureMenu.menu && <ArtifactPictureMenu menu={pictureMenu.menu} onCopy={pictureMenu.copy} onClose={pictureMenu.close} />}
     </div>
   );
 }

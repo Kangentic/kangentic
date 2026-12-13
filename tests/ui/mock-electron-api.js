@@ -3046,6 +3046,15 @@
         var stills = typeof window !== 'undefined' ? window.__mockArtifactStills : null;
         return (stills && (stills[artifactId + ':' + version] || stills[artifactId])) || null;
       },
+      // No page is drawn in a browser: a copy is recorded for a spec to read, and lands unless a
+      // spec set `__mockArtifactCopyFails`.
+      copyPicture: async function (taskId, artifactId, _projectId, version, board, crop) {
+        if (!window.__mockArtifactCopies) window.__mockArtifactCopies = [];
+        var copy = { taskId: taskId, artifactId: artifactId, version: version, board: board };
+        if (crop) copy.crop = crop;
+        window.__mockArtifactCopies.push(copy);
+        return !window.__mockArtifactCopyFails;
+      },
       // No agent runs in a browser, so a send is held for the next one, as main does with none running.
       // Each send is logged on window.__mockArtifactSends, so a spec reads what main would get.
       send: async function (taskId, input, _projectId) {

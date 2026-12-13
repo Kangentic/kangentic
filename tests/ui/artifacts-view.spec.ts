@@ -525,11 +525,15 @@ test.describe('Artifacts view', () => {
     await expect(field).toHaveAttribute('placeholder', "Send a message to the task's agent");
 
     const push = (event: unknown) => page.evaluate((pushed) => (window as unknown as ViewerStubWindow).__pushViewerEvent(pushed), event);
-    /** A click on a still board, which main answers with the element under it. */
+    /** A click on a still board, which main answers with the element under it. Each element has
+     * a place of its own, since a pick nested in another mark's element joins that mark. */
+    let picks = 0;
     const pick = async (selector: string) => {
-      await page.evaluate((picked) => {
-        (window as unknown as ViewerStubWindow).__mockArtifactPick = { selector: picked, text: picked, rect: { x: 10, y: 10, width: 80, height: 20 } };
-      }, selector);
+      const top = 10 + picks * 40;
+      picks += 1;
+      await page.evaluate(({ picked, y }) => {
+        (window as unknown as ViewerStubWindow).__mockArtifactPick = { selector: picked, text: picked, rect: { x: 10, y, width: 80, height: 20 } };
+      }, { picked: selector, y: top });
       await push({ type: 'pick', board: 0, boardTitle: 'Pricing', x: 20, y: 20, frameUrl: 'about:blank' });
       await expect(markField).toBeFocused();
     };
@@ -593,12 +597,12 @@ test.describe('Artifacts view', () => {
         .filter((mark) => mark.pending)
         .flatMap((mark) => mark.rects ?? []).length);
       await page.evaluate(() => {
-        (window as unknown as ViewerStubWindow).__mockArtifactPick = { selector: 'nav', text: 'nav', rect: { x: 10, y: 10, width: 80, height: 20 } };
+        (window as unknown as ViewerStubWindow).__mockArtifactPick = { selector: 'nav', text: 'nav', rect: { x: 10, y: 400, width: 80, height: 20 } };
       });
       await push({ type: 'pick', pickId: 7, board: 0, boardTitle: 'Pricing', x: 20, y: 20, frameUrl: 'about:blank' });
       await expect(markField).toBeFocused();
       await page.evaluate(() => {
-        (window as unknown as ViewerStubWindow).__mockArtifactPick = { selector: 'main', text: 'main', rect: { x: 10, y: 60, width: 80, height: 20 } };
+        (window as unknown as ViewerStubWindow).__mockArtifactPick = { selector: 'main', text: 'main', rect: { x: 10, y: 450, width: 80, height: 20 } };
       });
       await push({ type: 'pick', pickId: 8, board: 0, boardTitle: 'Pricing', x: 20, y: 70, frameUrl: 'about:blank' });
       await expect.poll(pendingSelectors).toBe(2);
@@ -625,24 +629,41 @@ test.describe('Artifacts view', () => {
       await expect(notes.nth(0)).toContainText('Drop the fourth plan');
     });
 
-    await test.step('the toolbar: Draw is lit first, the lit one turns off, and the canvas hears each choice', async () => {
+    await test.step('the toolbar: Draw is lit first, the lit one turns off, its keys work it, and the canvas hears each choice', async () => {
       const draw = page.getByTestId('artifact-tool-draw');
       const select = page.getByTestId('artifact-tool-select');
       const sentTool = () => page.evaluate(() => (window as unknown as ViewerStubWindow).__viewerStub.tools.at(-1));
       await expect(draw).toHaveAttribute('aria-pressed', 'true');
       await expect(select).toHaveAttribute('aria-pressed', 'false');
       await expect.poll(sentTool).toBe('draw');
-      // Only the lit one has a tip: it says what pressing it again does.
-      await expect(draw).toHaveAccessibleDescription('Turn off to drag the canvas');
-      await expect(select).toHaveAccessibleDescription('');
+      // A tip only teaches the tool's key: the button's icon and word say what it does.
+      await expect(draw).toHaveAccessibleDescription('Hotkey (1)');
+      await expect(select).toHaveAccessibleDescription('Hotkey (2)');
+      // Select took Box's drag, so there is no third tool.
+      await expect(page.getByTestId('artifact-tool-box')).toHaveCount(0);
       await draw.click();
       await expect(draw).toHaveAttribute('aria-pressed', 'false');
       await expect.poll(sentTool).toBe('none');
       await select.click();
       await expect(select).toHaveAttribute('aria-pressed', 'true');
       await expect.poll(sentTool).toBe('select');
+      // 2 turns Select off, and 2 again turns it on. With the keyboard in the canvas, the canvas passes them on.
+      await page.getByTestId('artifacts-view').press('2');
+      await expect(select).toHaveAttribute('aria-pressed', 'false');
+      await page.getByTestId('artifacts-view').press('2');
+      await expect(select).toHaveAttribute('aria-pressed', 'true');
+      await page.getByTestId('artifacts-view').press('1');
+      await expect(draw).toHaveAttribute('aria-pressed', 'true');
+      await page.evaluate(() => (window as unknown as ViewerStubWindow).__pushViewerEvent({ type: 'tool', tool: 'select' }));
+      await expect(select).toHaveAttribute('aria-pressed', 'true');
+      // A digit typed into a field is text, not a tool key.
+      await field.press('1');
+      await expect(field).toHaveValue('1');
+      await expect(select).toHaveAttribute('aria-pressed', 'true');
+      await field.fill('');
+      await field.blur();
       // Left on Draw, as later tests expect a canvas to open.
-      await draw.click();
+      await page.getByTestId('artifacts-view').press('1');
       await expect.poll(sentTool).toBe('draw');
     });
 
@@ -1614,6 +1635,69 @@ test.describe('Artifacts view', () => {
       await page.evaluate(() => (window as unknown as ViewerStubWindow).__pushViewerEvent({ type: 'viewClick' }));
       await expect(panel).toHaveCount(0);
       await expect(chip).toHaveText('v1');
+    });
+  });
+
+  test('Copy image: a card, a Timeline card and a board on the canvas each copy their own board, and Escape closes only the menu', async () => {
+    test.setTimeout(45_000);
+    const page = await openTaskWindow(true, `window.__mockArtifactStills = { 'art-pricing': 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7' };`);
+    const menu = page.getByTestId('artifact-picture-menu');
+    const copies = () => page.evaluate(() => (window as unknown as { __mockArtifactCopies?: unknown[] }).__mockArtifactCopies ?? []);
+    await page.getByTestId('artifacts-view-toggle').click();
+    const card = page.getByTestId('artifacts-view-card').first();
+    await expect(card.getByTestId('artifact-card-still')).toBeVisible();
+
+    await test.step('a card copies its newest version, and the toast says so', async () => {
+      await card.click({ button: 'right' });
+      await expect(menu).toBeVisible();
+      await page.getByTestId('artifact-picture-menu-copy').click();
+      await expect(menu).toHaveCount(0);
+      await expect(page.getByText('Image copied')).toBeVisible();
+      expect(await copies()).toEqual([{ taskId: 'task-art', artifactId: 'art-pricing', version: 3, board: 0 }]);
+    });
+
+    await card.click();
+    await stubViewer(page);
+
+    await test.step('a selection copies its part of the board, Copy the whole board, and a press in the canvas closes the menu', async () => {
+      const pushEvent = (event: unknown) => page.evaluate((pushed) => (window as unknown as ViewerStubWindow).__pushViewerEvent(pushed), event);
+      // A mark on board 1, waiting for its note: number 1.
+      await pushEvent({ type: 'stroke', board: 1, boardTitle: 'Plans', points: [{ x: 10, y: 20 }, { x: 110, y: 70 }], boardWidth: 1280, boardHeight: 800 });
+      await pushEvent({ type: 'boardMenu', board: 1, mark: 1, x: 40, y: 60 });
+      await expect(menu).toBeVisible();
+      await pushEvent({ type: 'boardMenuDismiss' });
+      await expect(menu).toHaveCount(0);
+      // A mark the canvas does not draw opens no menu.
+      await pushEvent({ type: 'boardMenu', board: 0, mark: 1, x: 40, y: 60 });
+      await pushEvent({ type: 'boardMenu', board: 1, mark: 1, x: 40, y: 60 });
+      await expect(menu).toBeVisible();
+      await page.getByTestId('artifact-picture-menu-copy').click();
+      await expect.poll(async () => (await copies()).at(-1)).toEqual({
+        taskId: 'task-art', artifactId: 'art-pricing', version: 3, board: 1, crop: { x: 10, y: 20, width: 100, height: 50 },
+      });
+      await pushEvent({ type: 'copyBoard', board: 0 });
+      await expect.poll(async () => (await copies()).at(-1)).toEqual({ taskId: 'task-art', artifactId: 'art-pricing', version: 3, board: 0 });
+    });
+
+    await test.step('a Timeline card copies its version, and Escape closes the menu before the Timeline', async () => {
+      await page.getByTestId('artifacts-view-timeline').click();
+      const timelineCard = page.locator('[data-testid="artifact-timeline-card"][data-version="2"]');
+      await expect(timelineCard.locator('img')).toBeVisible();
+      await timelineCard.click({ button: 'right' });
+      await expect(menu).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(menu).toHaveCount(0);
+      await expect(page.getByTestId('artifact-timeline')).toBeVisible();
+      await timelineCard.click({ button: 'right' });
+      await page.getByTestId('artifact-picture-menu-copy').click();
+      await expect.poll(async () => (await copies()).at(-1)).toEqual({ taskId: 'task-art', artifactId: 'art-pricing', version: 2, board: 0 });
+    });
+
+    await test.step('a copy that draws nothing says it failed', async () => {
+      await page.evaluate(() => { (window as unknown as { __mockArtifactCopyFails: boolean }).__mockArtifactCopyFails = true; });
+      await page.locator('[data-testid="artifact-timeline-card"][data-version="2"]').click({ button: 'right' });
+      await page.getByTestId('artifact-picture-menu-copy').click();
+      await expect(page.getByText('Couldn\'t copy image')).toBeVisible();
     });
   });
 

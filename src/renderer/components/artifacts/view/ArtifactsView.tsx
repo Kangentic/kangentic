@@ -16,7 +16,7 @@ import { Tooltip } from '../../Tooltip';
 import { PopOutButton } from '../../../pop-out/PopOutButton';
 import { isActive, requiresUserInteraction } from '../../../../shared/activity-engine/activity-state';
 import { THEME_BASES, type ArtifactBoardSize, type ArtifactSendInput, type ArtifactSendResult, type ArtifactsPlace, type LocalArtifact, type Task } from '../../../../shared/types';
-import { MOUSE_BACK_BUTTON, MOUSE_FORWARD_BUTTON, type ArtifactPickedElement, type ViewerInsets, type ViewerMark, type ViewerMarkPlaces, type ViewerPoint, type ViewerTool, type ViewerVersionRef, type ViewerViewState } from '../../../../shared/artifacts/artifact-viewer-protocol';
+import { MOUSE_BACK_BUTTON, MOUSE_FORWARD_BUTTON, type ArtifactPickedElement, type ViewerInsets, type ViewerMark, type ViewerMarkPlaces, type ViewerPoint, type ViewerPressedTool, type ViewerRect, type ViewerTool, type ViewerToolKeys, type ViewerVersionRef, type ViewerViewState } from '../../../../shared/artifacts/artifact-viewer-protocol';
 import { ArtifactViewerFrame, type ArtifactViewerHandle } from './ArtifactViewerFrame';
 import { ArtifactsOverview } from './ArtifactsOverview';
 import { ArtifactSourceIcon } from './ArtifactCard';
@@ -24,8 +24,11 @@ import { ArtifactAgentDrawer } from './ArtifactAgentDrawer';
 import { ArtifactNotesPanel } from './ArtifactNotesPanel';
 import { ArtifactTimeline } from './ArtifactTimeline';
 import { useArtifactTimeline } from './use-artifact-timeline';
+import { ArtifactPictureMenu } from './ArtifactPictureMenu';
+import { copyArtifactPicture, useArtifactPictureMenu, type ArtifactPictureTarget } from './use-artifact-picture-menu';
+import { markBox } from '../../../../shared/artifacts/artifact-marks';
 import { MarkNoteField } from './MarkNoteField';
-import { EMPTY_NOTES_DRAFT, addNote, addStroke, canAddNote, clearPending, notesToSend, notesVersion, pickElement, removeNote, updateNote, viewerMarks, withdrawPick, withoutNotes, type ArtifactNotesDraft } from './artifact-notes-model';
+import { EMPTY_NOTES_DRAFT, addNote, addStroke, canAddNote, clearPending, notesToSend, notePick, notesVersion, placePick, removeNote, updateNote, viewerMarks, withoutNotes, type ArtifactNotesDraft } from './artifact-notes-model';
 import { escapeOwnedElsewhere } from '../../../utils/escape-ownership';
 import { motionReduced } from '../../../utils/motion-reduced';
 import { isAnyOverlayOpen } from '../../../utils/overlay-gate';
@@ -37,7 +40,10 @@ import { openInDefaultBrowser } from './open-in-default-browser';
 import { ArtifactsIntroCard } from './ArtifactsIntroCard';
 import { ZoomControl } from './ZoomControl';
 import { ArtifactToolbar } from './ArtifactToolbar';
-import { readArtifactTool, storeArtifactTool } from './artifact-tool-choice';import { CANVAS_DOTS } from './canvas-dots';
+import { ARTIFACT_TOOL_KEYS, nextArtifactTool, readArtifactTool, storeArtifactTool } from './artifact-tool-choice';
+import { effectiveCombo } from '../../../../shared/keybindings/keybindings';
+import { IS_MAC } from '../../../utils/keybindings';
+import { CANVAS_DOTS } from './canvas-dots';
 import { reportRendererFailure } from '../../../utils/renderer-failure';
 
 /** How the view sits: over the window body, or in a window of its own. */
@@ -307,6 +313,9 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
   const [fitted, setFitted] = useState(initialView ? initialView.fitted === true : true);
 
   const timeline = useArtifactTimeline(artifact, shown, setPicked);
+  // A right-click on a selection copies that part of its board, and a board's Copy the whole
+  // board, of the version on the canvas (#1370 [80]).
+  const pictureMenu = useArtifactPictureMenu(projectId, task.id);
   const timelineStop = timeline.open ? timeline.stops[timeline.index]?.version ?? null : null;
   // The saved picture of the version the slider is on, until its page is asked for.
   const timelinePicture = useLocalArtifactsStore((state) => (
@@ -379,6 +388,22 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
   // A send's marks stay drawn until the picture that goes with it is taken.
   const pictured = sends.find((send) => send.picturing)?.picturing ?? null;
   const marks = useMemo(() => (shown === null ? [] : viewerMarks(pictured ?? draft, shown)), [draft, pictured, shown]);
+  const pictureTarget = (board: number, crop?: ViewerRect): ArtifactPictureTarget | null => {
+    if (shown === null) return null;
+    const artifactName = artifact.name;
+    const versionLabel = shown === 'original' ? t`Original` : `v${shown}`;
+    return { artifactId: artifact.id, version: shown, board, label: t`${artifactName} ${versionLabel}`, ...(crop ? { crop } : {}) };
+  };
+  const onBoardMenu = (board: number, markNumber: number, x: number, y: number) => {
+    const mark = marks.find((entry) => entry.board === board && entry.number === markNumber);
+    const crop = mark ? markBox(mark) : null;
+    const target = crop ? pictureTarget(board, crop) : null;
+    if (target) pictureMenu.open(x, y, target);
+  };
+  const onCopyBoard = (board: number) => {
+    const target = pictureTarget(board);
+    if (target) void copyArtifactPicture(projectId, task.id, target);
+  };
   // Where the marks are on the canvas, for the note field beside one. None while it moves.
   const [places, setPlaces] = useState<ViewerMarkPlaces | null>(null);
   const [moving, setMoving] = useState(false);
@@ -388,7 +413,7 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
   const [markCount, setMarkCount] = useState(0);
   const [message, setMessage] = useState('');
   /** The element the newest pick added to the waiting mark, which a double click takes back. */
-  const lastAddedPickRef = useRef<{ board: number; selector: string } | null>(null);
+  const lastAddedPickRef = useRef<{ board: number; selector: string; before: ArtifactNotesDraft } | null>(null);
 
   /** The draft with what is typed at the marks kept: a rewritten note, and the waiting mark's note. */
   const draftWithTyped = (): ArtifactNotesDraft => {
@@ -414,22 +439,33 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
     setDraft(addStroke(draftForMark(board), board, boardTitle, points, boardSize));
     setMarkCount((count) => count + 1);
   };
-  const onPick = (board: number, boardTitle: string, element: ArtifactPickedElement) => {
+  /** Place a click's or a box's pick. One nested in a note's mark joins that note, so a note typed at the waiting mark is kept first. */
+  const placeOnBoard = (board: number, boardTitle: string, element: ArtifactPickedElement): ArtifactNotesDraft | null => {
+    if (shown === null) return null;
     const base = draftForMark(board);
-    const alreadyPicked = base.pending?.board === board && base.pending.picks?.some((pick) => pick.selector === element.selector) === true;
-    // Only a pick this click added is one a double click may take back.
-    lastAddedPickRef.current = alreadyPicked ? null : { board, selector: element.selector };
-    setDraft(pickElement(base, board, boardTitle, element));
+    let next = placePick(base, board, boardTitle, notePick(element), shown);
+    if (base.pending && !next.pending && markText.trim() !== '') next = placePick(keepTyped(), board, boardTitle, notePick(element), shown);
+    if (!next.pending) setMarkText('');
+    setDraft(next);
     setMarkCount((count) => count + 1);
+    return base;
+  };
+  const onPick = (board: number, boardTitle: string, element: ArtifactPickedElement) => {
+    const before = placeOnBoard(board, boardTitle, element);
+    // A double click may take this pick back, by putting the draft back as it was.
+    lastAddedPickRef.current = before ? { board, selector: element.selector, before } : null;
+  };
+  const onBox = (board: number, boardTitle: string, element: ArtifactPickedElement) => {
+    lastAddedPickRef.current = null;
+    placeOnBoard(board, boardTitle, element);
   };
   // A double click makes the board live, so its first click's pick is taken back.
   const onPickWithdrawn = (board: number, selector: string) => {
     const added = lastAddedPickRef.current;
     lastAddedPickRef.current = null;
     if (added?.board !== board || added.selector !== selector) return;
-    const next = withdrawPick(currentDraft(), board, selector);
-    if (!next.pending) setMarkText('');
-    setDraft(next);
+    if (!added.before.pending) setMarkText('');
+    setDraft(added.before);
   };
   // A click that picks nothing drops the waiting mark, as Escape does, unless a note was typed at it.
   const onPickMissed = () => {
@@ -602,6 +638,25 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
   const pdfShowing = shown === 'original' && artifact.original?.kind === 'pdf';
   // Looking through versions, nothing is marked or sent.
   const takesNotes = hasAgent && !timelineOpen;
+
+  // 1, 2 and 3 work the toolbar while the canvas is up and nothing takes text (#1370 [82]). The
+  // canvas is a page of its own, so it passes on the combos it is sent, which follow a rebind.
+  const toolsUp = showing && ownsKeys && takesNotes && !pdfShowing;
+  const pressTool = (pressed: ViewerPressedTool) => chooseTool(nextArtifactTool(tool, pressed));
+  const toolKeyOptions = {
+    enabled: toolsUp,
+    when: (event: KeyboardEvent | PointerEvent) => event instanceof KeyboardEvent && !event.repeat && !escapeOwnedElsewhere(event) && !isAnyOverlayOpen(),
+  };
+  useKeybinding(ARTIFACT_TOOL_KEYS.draw, () => pressTool('draw'), toolKeyOptions);
+  useKeybinding(ARTIFACT_TOOL_KEYS.select, () => pressTool('select'), toolKeyOptions);
+  const hotkeyOverrides = useConfigStore((state) => state.globalConfig.hotkeyOverrides);
+  const toolKeys = useMemo<ViewerToolKeys>(() => ({
+    combos: toolsUp ? {
+      draw: effectiveCombo(ARTIFACT_TOOL_KEYS.draw, hotkeyOverrides),
+      select: effectiveCombo(ARTIFACT_TOOL_KEYS.select, hotkeyOverrides),
+    } : {},
+    isMac: IS_MAC,
+  }), [toolsUp, hotkeyOverrides]);
   const insets = useMemo(() => {
     const closed = pdfShowing ? PDF_INSETS : VIEWER_INSETS;
     return timelineOpen ? { top: closed.top, bottom: short ? SHORT_TIMELINE_BOTTOM : TIMELINE_BOTTOM } : closed;
@@ -738,11 +793,18 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
           onPlaces={onPlaces}
           onBack={onBack}
           onSend={timelineOpen ? undefined : sendAll}
+          onBoardMenu={onBoardMenu}
+          onCopyBoard={onCopyBoard}
+          onBox={onBox}
+          onToolKey={pressTool}
+          toolKeys={toolKeys}
+          onBoardMenuDismiss={pictureMenu.close}
           handleRef={viewerRef}
         />
       ) : (
         <div className="flex-1" />
       )}
+      {pictureMenu.menu && <ArtifactPictureMenu menu={pictureMenu.menu} onCopy={pictureMenu.copy} onClose={pictureMenu.close} />}
       {showing && takesNotes && places && draft.pending && !editing && (
         <MarkNoteField
           number={draft.notes.length + 1}

@@ -326,6 +326,10 @@ msgctxt "task status"
 msgid "Done"
 msgstr "已完成"
 
+#: src/shared/keybindings/keybindings.ts
+msgid "Draw on the canvas"
+msgstr ""
+
 #: src/shared/dictation/dictation-languages.ts
 msgctxt "spoken language"
 msgid "Dutch"
@@ -1076,6 +1080,10 @@ msgid "Search the focused terminal's output, taking this key from any program th
 msgstr "搜尋目前焦點終端機的輸出；該快捷鍵會從其中正在讀取它的程式處搶走。"
 
 #: src/shared/keybindings/keybindings.ts
+msgid "Select on the canvas"
+msgstr ""
+
+#: src/shared/keybindings/keybindings.ts
 msgid "Select the next file in the Changes panel."
 msgstr "選取變更面板中的下一個檔案。"
 
@@ -1435,10 +1443,18 @@ msgctxt "spoken language"
 msgid "Turkish"
 msgstr "土耳其文"
 
+#: src/shared/keybindings/keybindings.ts
+msgid "Turn Draw on, or off when it is on."
+msgstr ""
+
 #: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "Turn on Run for {columnName} to wait there."
 msgstr "為 {columnName} 開啟執行，才能在該處等待。"
+
+#: src/shared/keybindings/keybindings.ts
+msgid "Turn Select on, or off when it is on."
+msgstr ""
 
 #: src/shared/dictation/dictation-languages.ts
 msgctxt "spoken language"

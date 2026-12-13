@@ -3,7 +3,7 @@
  * drawn once per save in a page nobody sees and kept in memory. Nothing is
  * written to disk, so a remote project's pictures need nothing on its host.
  */
-import type { WebContents } from 'electron';
+import type { NativeImage, WebContents } from 'electron';
 import { withArtifactStillPage } from '../../browser/browser-lane-manager';
 import { latestVersion, versionRevision } from '../../../shared/artifacts/local-artifacts';
 import type { LocalArtifact } from '../../../shared/types';
@@ -13,6 +13,13 @@ const PAGE_WIDTH = 1280;
 const PAGE_HEIGHT = 700;
 /** The most of a tall board a picture holds, so one long page does not cost a huge one. */
 const MAX_PAGE_HEIGHT = 4000;
+/**
+ * A copied image's bounds. It is drawn at its board's own width, so its text reads as it
+ * does on the canvas at 100%, and may be taller than a card's. Chromium refuses a capture past
+ * 16384 pixels on a side.
+ */
+const MAX_COPY_WIDTH = 3840;
+const MAX_COPY_HEIGHT = 12_000;
 /** How long the page may take to lay out again at its board's height. */
 const RESIZE_TIMEOUT_MS = 1_000;
 const RESIZE_POLL_MS = 30;
@@ -45,24 +52,64 @@ function drawnVersion(artifact: LocalArtifact, asked: number | 'original' | unde
   return { query: { v: 'original' }, savedAt: original.savedAt };
 }
 
+/** A number the still page reports on its root, or null when it reported none. */
+async function readNumber(guest: WebContents, field: 'stillHeight' | 'stillWidth'): Promise<number | null> {
+  const reported: unknown = await guest.executeJavaScript(`Number(document.documentElement.dataset.${field})`);
+  return typeof reported === 'number' && Number.isFinite(reported) && reported > 0 ? reported : null;
+}
+
 /**
- * Make the page as tall as its first board. The Timeline lays a picture over the
+ * The page's size for the whole board. A card's and the Timeline's picture keep the page's
+ * width. A copy takes its canvas board's own width, which scales the board's height with it.
+ */
+async function wholeBoardSize(guest: WebContents, purpose: StillPurpose): Promise<{ width: number; height: number }> {
+  const reportedHeight = await readNumber(guest, 'stillHeight') ?? PAGE_HEIGHT;
+  if (purpose !== 'copy') return { width: PAGE_WIDTH, height: Math.min(MAX_PAGE_HEIGHT, Math.max(PAGE_HEIGHT, Math.ceil(reportedHeight))) };
+  const boardWidth = await readNumber(guest, 'stillWidth');
+  const width = boardWidth === null ? PAGE_WIDTH : Math.min(MAX_COPY_WIDTH, Math.round(boardWidth));
+  return { width, height: Math.min(MAX_COPY_HEIGHT, Math.ceil(reportedHeight * width / PAGE_WIDTH)) };
+}
+
+/**
+ * Make the page as big as its board. The Timeline lays a picture over the
  * board while its slider moves, so one cut short would leave the rest uncovered.
  */
-async function showWholeBoard(guest: WebContents, resize: (width: number, height: number) => void): Promise<void> {
-  const reported: unknown = await guest.executeJavaScript('Number(document.documentElement.dataset.stillHeight)');
-  if (typeof reported !== 'number' || !Number.isFinite(reported) || reported <= PAGE_HEIGHT) return;
-  const height = Math.min(MAX_PAGE_HEIGHT, Math.ceil(reported));
-  resize(PAGE_WIDTH, height);
+async function showWholeBoard(guest: WebContents, resize: (width: number, height: number) => void, purpose: StillPurpose): Promise<void> {
+  const { width, height } = await wholeBoardSize(guest, purpose);
+  if (width === PAGE_WIDTH && height === PAGE_HEIGHT) return;
+  resize(width, height);
   const deadline = Date.now() + RESIZE_TIMEOUT_MS;
-  while (Date.now() < deadline && await guest.executeJavaScript('window.innerHeight') !== height) {
+  while (Date.now() < deadline && JSON.stringify(await guest.executeJavaScript('[window.innerWidth, window.innerHeight]')) !== JSON.stringify([width, height])) {
     await new Promise((resolve) => setTimeout(resolve, RESIZE_POLL_MS));
   }
-  // Drawn at the new height. The timer ends it on a page that draws no frame.
+  // Drawn at the new size. The timer ends it on a page that draws no frame.
   await guest.executeJavaScript('new Promise((drawn) => { setTimeout(() => drawn(true), 500); requestAnimationFrame(() => requestAnimationFrame(() => drawn(true))); })');
 }
 
-async function draw(url: string, boardSized: boolean): Promise<string | null> {
+/** A card's picture, the Timeline's board, or a copy for the clipboard. */
+type StillPurpose = 'card' | 'board' | 'copy';
+
+/** A part of a board, in its own pixels: the selection a copy is cut to. */
+export interface PictureCrop {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** Room left around a copied selection, so its edges are not cut flush. */
+const CROP_MARGIN = 16;
+
+/** The crop, widened by the margin and held inside the page. Null when nothing of it is on the page. */
+export function cropOnPage(crop: PictureCrop, page: { width: number; height: number }): PictureCrop | null {
+  const left = Math.max(0, Math.floor(crop.x - CROP_MARGIN));
+  const top = Math.max(0, Math.floor(crop.y - CROP_MARGIN));
+  const right = Math.min(page.width, Math.ceil(crop.x + crop.width + CROP_MARGIN));
+  const bottom = Math.min(page.height, Math.ceil(crop.y + crop.height + CROP_MARGIN));
+  return right > left && bottom > top ? { x: left, y: top, width: right - left, height: bottom - top } : null;
+}
+
+async function capture(url: string, purpose: StillPurpose, crop?: PictureCrop): Promise<NativeImage | null> {
   return withArtifactStillPage({ url, width: PAGE_WIDTH, height: PAGE_HEIGHT }, async (guest, resize) => {
     const deadline = Date.now() + READY_TIMEOUT_MS;
     for (;;) {
@@ -71,14 +118,45 @@ async function draw(url: string, boardSized: boolean): Promise<string | null> {
       if (state === 'failed' || Date.now() > deadline) return null;
       await new Promise((resolve) => setTimeout(resolve, READY_POLL_MS));
     }
-    await showWholeBoard(guest, resize);
-    const image = await guest.capturePage();
-    if (image.isEmpty()) return null;
-    const still = boardSized
-      ? image.toJPEG(BOARD_STILL_JPEG_QUALITY)
-      : image.resize({ width: CARD_STILL_WIDTH, quality: 'good' }).toJPEG(CARD_STILL_JPEG_QUALITY);
-    return `data:image/jpeg;base64,${still.toString('base64')}`;
+    await showWholeBoard(guest, resize, purpose);
+    let rect: PictureCrop | undefined;
+    if (crop) {
+      const pageSize: unknown = await guest.executeJavaScript('[window.innerWidth, window.innerHeight]');
+      const [pageWidth, pageHeight] = Array.isArray(pageSize) ? pageSize.map(Number) : [0, 0];
+      rect = cropOnPage(crop, { width: pageWidth, height: pageHeight }) ?? undefined;
+      if (!rect) return null;
+    }
+    const image = rect ? await guest.capturePage(rect) : await guest.capturePage();
+    return image.isEmpty() ? null : image;
   });
+}
+
+async function draw(url: string, boardSized: boolean): Promise<string | null> {
+  const image = await capture(url, boardSized ? 'board' : 'card');
+  if (!image) return null;
+  const still = boardSized
+    ? image.toJPEG(BOARD_STILL_JPEG_QUALITY)
+    : image.resize({ width: CARD_STILL_WIDTH, quality: 'good' }).toJPEG(CARD_STILL_JPEG_QUALITY);
+  return `data:image/jpeg;base64,${still.toString('base64')}`;
+}
+
+/**
+ * One board of a version, or of the Original, at its own size, for the clipboard. Drawn fresh
+ * each time and kept nowhere: it is asked for once, by a person, and is larger than a still.
+ * With `crop`, only that part of the board, a selection's (#1370 [80]).
+ * Null when there is nothing to draw (a PDF, an audio file, a plain file) or the page failed.
+ */
+export async function artifactPicture(
+  artifact: LocalArtifact,
+  viewerUrl: () => Promise<(query: Record<string, string>) => string>,
+  version: number | 'original',
+  board: number,
+  crop?: PictureCrop,
+): Promise<NativeImage | null> {
+  const drawn = drawnVersion(artifact, version);
+  if (!drawn) return null;
+  const urlFor = await viewerUrl();
+  return capture(urlFor({ ...drawn.query, still: '1', b: String(board) }), 'copy', crop);
 }
 
 /**

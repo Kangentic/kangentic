@@ -77,6 +77,7 @@ export const IPC = {
   ARTIFACTS_PUBLISH_ENDED: 'artifacts:publishEnded',
   ARTIFACTS_NEW_CANVAS: 'artifacts:newCanvas',
   ARTIFACTS_STILL: 'artifacts:still',
+  ARTIFACTS_COPY_PICTURE: 'artifacts:copy-picture',
   ARTIFACTS_IMPORT_FILE: 'artifacts:importFile',
   // A dropped file sent to a host: what has crossed, to the window that dropped
   // it, and the Cancel that stops it.

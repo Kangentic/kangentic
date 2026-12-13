@@ -24,9 +24,12 @@ import {
   VIEWER_GLOBAL,
   VIEWER_MAX_STROKES,
   VIEWER_MAX_STROKE_POINTS,
+  VIEWER_PRESSED_TOOLS,
   isViewerPdfFile,
   isViewerTool,
   type ViewerCommands,
+  type ViewerPressedTool,
+  type ViewerToolKeys,
   type ViewerEvent,
   type ViewerInsets,
   type ViewerLabels,
@@ -42,7 +45,7 @@ import {
   type ViewerVersionRef,
   type ViewerViewKey,
 } from '../shared/artifacts/artifact-viewer-protocol';
-import { appendStrokePoint, badgeBoxes, badgeSpots, boxAround, clipToBoard, easeOutCubic, markBox, movedPastSlop, nearestBoard, strokeBoard, strokesOnBoard, viewCenteredOn, viewShowing } from './mark-math';
+import { appendStrokePoint, badgeBoxes, badgeSpots, boxAround, boxBoard, clipToBoard, easeOutCubic, markBox, movedPastSlop, nearestBoard, strokeBoard, strokesOnBoard, viewCenteredOn, viewShowing } from './mark-math';
 import {
   BOARD_GAP,
   BOARD_HEADER_HEIGHT,
@@ -69,6 +72,7 @@ import {
   type ViewState,
 } from './view-math';
 import { GLIDE_MS } from '../shared/artifacts/view-zoom';
+import { keyStateMatchesCombo } from '../shared/keybindings/keyboard-combo-match';
 
 interface MountedBoard {
   board: CanvasBoard;
@@ -78,6 +82,8 @@ interface MountedBoard {
   /** The board's marks: over every board, never cut at their own board's edge, taking no pointer. */
   marks: HTMLElement;
   action: HTMLButtonElement;
+  /** Copy and Play, kept on screen together. */
+  actions: HTMLElement;
   sizing: BoardSizing;
 }
 
@@ -91,6 +97,11 @@ const documentFrame = document.getElementById('document') as HTMLIFrameElement;
 
 // A narrower view (Split, a smaller window) moves the right edge Play is pinned to.
 new ResizeObserver(() => {
+  // A picture's page is widened to its board's own width for a copy.
+  if (stillMode) {
+    placeStill();
+    return;
+  }
   reclampView();
   pinActionsInView();
   announceView();
@@ -120,11 +131,13 @@ function pageBoard(): CanvasBoard {
 const token = new URLSearchParams(location.search).get('a');
 const baseUrl = token && /^[a-f0-9]{48}$/.test(token) ? `/a/${token}/` : null;
 
-let labels: ViewerLabels = { play: 'Play', live: 'Live', original: 'Original' };
+let labels: ViewerLabels = { play: 'Play', live: 'Live', original: 'Original', copy: 'Copy' };
 /** Room the Artifacts view's floating controls take. None in the default browser. */
 let insets: ViewerInsets = NO_INSETS;
-/** A card's picture: the first board alone, filling the page, with no view of its own. */
+/** A card's picture: one board alone, filling the page, with no view of its own. */
 let stillMode = false;
+/** Which board a picture is of: the first, unless `b` names another for a copy. */
+let stillBoard = 0;
 
 /** The Original, faded, to the right of the boards while v1 draws itself (#1370 [33]). */
 interface BesideBoard {
@@ -391,7 +404,7 @@ function announceView(): void {
 
 /** The first board's page, its top left at the corner, scaled to the page's width. */
 function placeStill(): void {
-  const entry = mounted[0];
+  const entry = mounted[stillBoard];
   if (!entry) return;
   const zoom = canvas.clientWidth / entry.board.width;
   const left = Number.parseFloat(entry.element.style.left) || 0;
@@ -433,9 +446,9 @@ function pinActionsInView(): void {
   for (const entry of mounted) {
     const boardLeft = Number.parseFloat(entry.element.style.left) || 0;
     const overflow = boardLeft + entry.board.width - visibleRight;
-    const room = Math.max(0, entry.board.width - entry.action.offsetWidth * scale);
+    const room = Math.max(0, entry.board.width - entry.actions.offsetWidth * scale);
     const shift = Math.min(Math.max(0, overflow), room);
-    entry.action.style.transform = shift > 0 ? `translateX(${-shift / scale}px)` : '';
+    entry.actions.style.transform = shift > 0 ? `translateX(${-shift / scale}px)` : '';
   }
 }
 
@@ -510,6 +523,20 @@ function playIcon(): SVGSVGElement {
   const path = document.createElementNS(SVG_NAMESPACE, 'path');
   path.setAttribute('d', 'M3 1.5v9l7.5-4.5z');
   svg.append(path);
+  return svg;
+}
+
+/** Lucide's Copy, drawn here since the viewer is a page of its own with no icon library. */
+function copyIcon(): SVGSVGElement {
+  const svg = document.createElementNS(SVG_NAMESPACE, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('class', 'board-action-stroke');
+  const back = document.createElementNS(SVG_NAMESPACE, 'path');
+  back.setAttribute('d', 'M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2');
+  const front = document.createElementNS(SVG_NAMESPACE, 'rect');
+  for (const [name, value] of [['x', '8'], ['y', '8'], ['width', '14'], ['height', '14'], ['rx', '2']]) front.setAttribute(name, value);
+  svg.append(back, front);
   return svg;
 }
 
@@ -589,7 +616,19 @@ function mountBoard(board: CanvasBoard, index: number, folderUrl: string, onCanv
     event.stopPropagation();
     setLive(liveBoard === index ? null : index);
   });
-  header.append(action);
+  // Copy copies the whole board as an image, drawn at its own width with no marks (#1370 [80]).
+  const copy = document.createElement('button');
+  copy.type = 'button';
+  copy.className = 'board-action board-copy';
+  copy.append(copyIcon(), document.createTextNode(labels.copy));
+  copy.addEventListener('click', (event) => {
+    event.stopPropagation();
+    emit({ type: 'copyBoard', board: index });
+  });
+  const actions = document.createElement('div');
+  actions.className = 'board-actions';
+  actions.append(copy, action);
+  header.append(actions);
 
   const frameBox = document.createElement('div');
   frameBox.className = 'board-frame';
@@ -612,6 +651,7 @@ function mountBoard(board: CanvasBoard, index: number, folderUrl: string, onCanv
     frameBox,
     marks: marksLayer,
     action,
+    actions,
     sizing: { height: startingBoardHeight(board.width), changes: 0, lastChange: 0 },
   };
   renderAction(entry, false);
@@ -771,6 +811,54 @@ window.addEventListener('mouseup', (event) => {
   emit({ type: 'back' });
 });
 
+/** Room around a mark's outline, in board pixels, that a right-click on it still finds. */
+const MARK_HIT_SLOP = 6;
+
+/** The number of the note whose mark is under (x, y) on the board, the last drawn first, or null. */
+function markAt(index: number, point: ViewerPoint): number | null {
+  const entry = mounted[index];
+  if (!entry) return null;
+  const inside = (rect: ViewerRect) => point.x >= rect.x - MARK_HIT_SLOP && point.x <= rect.x + rect.width + MARK_HIT_SLOP
+    && point.y >= rect.y - MARK_HIT_SLOP && point.y <= rect.y + rect.height + MARK_HIT_SLOP;
+  for (let markIndex = marks.length - 1; markIndex >= 0; markIndex -= 1) {
+    const mark = marks[markIndex];
+    if (mark.board !== index) continue;
+    if (badgeBoxes(shownMark(entry, mark)).some(inside)) return mark.number;
+  }
+  return null;
+}
+
+// A right-click on a note's mark asks the view for its menu (Copy image), which
+// copies that selection. Anywhere else on the canvas there is no menu. A live
+// board's page is a frame of its own and keeps its own right-click.
+let boardMenuOpen = false;
+canvas.addEventListener('contextmenu', (event) => {
+  if (stillMode || pageShowing()) return;
+  event.preventDefault();
+  const target = event.target instanceof Element ? event.target : null;
+  const board = target ? mounted.findIndex((entry) => entry.element.contains(target)) : -1;
+  const entry = mounted[board];
+  const mark = entry ? markAt(board, boardPoint(entry, event.clientX, event.clientY)) : null;
+  if (mark === null) return;
+  boardMenuOpen = true;
+  emit({ type: 'boardMenu', board, mark, x: event.clientX, y: event.clientY });
+});
+
+// The menu is the view's, and a press or a key in here never reaches the view,
+// since this page keeps the focus. So the next one closes it. Escape does only
+// that, so one press undoes one thing.
+const closeBoardMenu = (event: Event) => {
+  if (!boardMenuOpen) return;
+  boardMenuOpen = false;
+  emit({ type: 'boardMenuDismiss' });
+  if (event instanceof KeyboardEvent && event.key === 'Escape') {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }
+};
+window.addEventListener('pointerdown', closeBoardMenu, true);
+window.addEventListener('keydown', closeBoardMenu, true);
+
 window.addEventListener('message', (event) => {
   if (beside && beside.frame.contentWindow === event.source) {
     const resized = isRecord(event.data) ? acceptBoardHeight(beside.sizing, event.data.kngBoardHeight) : null;
@@ -835,14 +923,15 @@ function renderBoardMarks(entry: MountedBoard, index: number): void {
     if (drawn.board !== index) continue;
     const mark = shownMark(entry, drawn);
     const pending = mark.pending === true;
-    for (const stroke of mark.strokes ?? []) ink.append(strokePath(stroke, pending ? 'mark-stroke mark-pending' : 'mark-stroke'));
+    for (const stroke of mark.strokes ?? []) ink.append(strokePath(stroke, 'mark-stroke'));
     for (const rect of mark.rects ?? []) {
+      // Lifted a little off the element, so the outline never covers its edge.
       const outline = document.createElement('div');
-      outline.className = pending ? 'mark-outline mark-pending' : 'mark-outline';
-      outline.style.left = `${rect.x - 2}px`;
-      outline.style.top = `${rect.y - 2}px`;
-      outline.style.width = `${rect.width + 4}px`;
-      outline.style.height = `${rect.height + 4}px`;
+      outline.className = 'mark-outline';
+      outline.style.left = `${rect.x - 3}px`;
+      outline.style.top = `${rect.y - 3}px`;
+      outline.style.width = `${rect.width + 6}px`;
+      outline.style.height = `${rect.height + 6}px`;
       nodes.push(outline);
     }
     const box = markBox(mark);
@@ -1025,6 +1114,98 @@ function sendPick(index: number, clientX: number, clientY: number): void {
   emit({ type: 'pick', pickId: pickSequence, board: index, boardTitle: entry.board.title, x: point.x, y: point.y, frameUrl: entry.frame.src });
 }
 
+/** A Select drag, which boxes what it holds, from its press to its release. Like Draw, it starts anywhere but the live board. */
+interface BoxGesture {
+  pointerId: number;
+  /** The board the box belongs to. It can change while a box that started off every board grows. */
+  board: number;
+  /** Whether the press was on a still board, so a click there picks as Select does. */
+  pressedOnBoard: boolean;
+  startX: number;
+  startY: number;
+  rect: ViewerRect | null;
+  element: HTMLDivElement | null;
+}
+
+let boxGesture: BoxGesture | null = null;
+
+function startBoxGesture(event: PointerEvent, index: number, pressedOnBoard: boolean): void {
+  cancelPendingPick();
+  boxGesture = {
+    pointerId: event.pointerId,
+    board: index,
+    pressedOnBoard,
+    startX: event.clientX,
+    startY: event.clientY,
+    rect: null,
+    element: null,
+  };
+}
+
+function moveBoxGesture(event: PointerEvent): void {
+  const gesture = boxGesture;
+  if (!gesture || event.pointerId !== gesture.pointerId) return;
+  if (!gesture.element) {
+    if (!movedPastSlop(gesture.startX, gesture.startY, event.clientX, event.clientY)) return;
+    gesture.element = document.createElement('div');
+    gesture.element.className = 'mark-box-drag';
+  }
+  const screenBox = {
+    x: Math.min(gesture.startX, event.clientX),
+    y: Math.min(gesture.startY, event.clientY),
+    width: Math.abs(event.clientX - gesture.startX),
+    height: Math.abs(event.clientY - gesture.startY),
+  };
+  const owner = boxBoard({ x: gesture.startX, y: gesture.startY }, screenBox, boardRects());
+  if (owner !== -1) gesture.board = owner;
+  const entry = mounted[gesture.board];
+  if (!entry) return;
+  if (gesture.element.parentElement !== entry.marks) entry.marks.append(gesture.element);
+  // The box shows where it is dragged, past the board's edge too. What it picks is the part on
+  // the board, since only the board has elements.
+  const start = boardPoint(entry, gesture.startX, gesture.startY);
+  const point = boardPoint(entry, event.clientX, event.clientY);
+  const dragged = {
+    x: Math.min(start.x, point.x),
+    y: Math.min(start.y, point.y),
+    width: Math.abs(point.x - start.x),
+    height: Math.abs(point.y - start.y),
+  };
+  gesture.rect = clipToBoard(dragged, entry.board.width, entry.sizing.height);
+  gesture.element.style.left = `${dragged.x}px`;
+  gesture.element.style.top = `${dragged.y}px`;
+  gesture.element.style.width = `${dragged.width}px`;
+  gesture.element.style.height = `${dragged.height}px`;
+}
+
+/**
+ * A Select drag picks what its box holds. A click with no drag picks the element under it, and a
+ * click off every board is a miss.
+ */
+function endBoxGesture(event: PointerEvent, cancelled: boolean): boolean {
+  const gesture = boxGesture;
+  if (!gesture || event.pointerId !== gesture.pointerId) return false;
+  boxGesture = null;
+  gesture.element?.remove();
+  const entry = mounted[gesture.board];
+  if (!entry || cancelled) return true;
+  if (!gesture.element) {
+    if (!gesture.pressedOnBoard) {
+      cancelPendingPick();
+      emit({ type: 'pickMissed' });
+      return true;
+    }
+    // The click event that follows says whether this is a double click's second click.
+    clickPick = { board: gesture.board, clientX: event.clientX, clientY: event.clientY };
+    return true;
+  }
+  const rect = gesture.rect;
+  if (!rect || rect.width < 1 || rect.height < 1) return true;
+  const rounded = { x: Math.round(rect.x), y: Math.round(rect.y), width: Math.round(rect.width), height: Math.round(rect.height) };
+  emit({ type: 'box', board: gesture.board, boardTitle: entry.board.title, rect: rounded, frameUrl: entry.frame.src });
+  return true;
+}
+
 function moveMarkGesture(event: PointerEvent): void {
   const gesture = markGesture;
   if (!gesture || event.pointerId !== gesture.pointerId) return;
@@ -1034,7 +1215,7 @@ function moveMarkGesture(event: PointerEvent): void {
     if (!movedPastSlop(gesture.startX, gesture.startY, event.clientX, event.clientY)) return;
     gesture.drawing = true;
     const ink = inkLayer();
-    gesture.path = strokePath(gesture.points, 'mark-stroke mark-pending');
+    gesture.path = strokePath(gesture.points, 'mark-stroke');
     ink.append(gesture.path);
     entry.marks.append(ink);
   }
@@ -1147,7 +1328,7 @@ function isVersionRef(value: unknown): value is ViewerVersionRef {
 function takeLabels(value: unknown): void {
   if (!isRecord(value)) return;
   const nextLabels = { ...labels };
-  for (const key of ['play', 'live', 'original'] as const) {
+  for (const key of ['play', 'live', 'original', 'copy'] as const) {
     const label = value[key];
     if (typeof label === 'string' && label.trim() !== '' && label.length <= 60) nextLabels[key] = label;
   }
@@ -1273,6 +1454,28 @@ let pan: {
 
 const VIEW_KEYS: ReadonlyMap<string, ViewerViewKey> = new Map([['ArrowLeft', 'left'], ['ArrowRight', 'right'], ['Enter', 'enter'], ['Escape', 'escape']]);
 
+/** The tools' hotkeys, as the renderer last sent them. None until it does. */
+let toolKeys: ViewerToolKeys = { combos: {}, isMac: false };
+
+function takeToolKeys(value: unknown): void {
+  if (!isRecord(value) || !isRecord(value.combos)) return;
+  const combos: ViewerToolKeys['combos'] = {};
+  for (const tool of VIEWER_PRESSED_TOOLS) {
+    const combo = value.combos[tool];
+    if (typeof combo === 'string' && combo.length > 0 && combo.length <= 40) combos[tool] = combo;
+  }
+  toolKeys = { combos, isMac: value.isMac === true };
+}
+
+/** The tool whose hotkey this press is, while the canvas takes marks, or null. */
+function activeToolKey(event: KeyboardEvent): ViewerPressedTool | null {
+  if (!marking || viewOnly || pageShowing()) return null;
+  return VIEWER_PRESSED_TOOLS.find((candidate) => {
+    const combo = toolKeys.combos[candidate];
+    return combo !== undefined && keyStateMatchesCombo(event, combo, toolKeys.isMac);
+  }) ?? null;
+}
+
 function updatePanCursor(): void {
   canvas.dataset.panning = pan ? 'active' : spaceHeld ? 'ready' : '';
 }
@@ -1317,15 +1520,28 @@ canvas.addEventListener('pointerdown', (event) => {
       return;
     }
   }
+  // In Select a click picks the element under it, and a left drag boxes what it holds, from
+  // anywhere but the live board and the Original beside a version, as Draw draws.
+  if (active === 'select' && !onLiveBoard && !beside) {
+    const under = boardUnder(target);
+    const board = under !== -1 ? under : nearestBoard({ x: event.clientX, y: event.clientY }, boardRects());
+    if (board !== -1) {
+      event.preventDefault();
+      canvas.setPointerCapture(event.pointerId);
+      startBoxGesture(event, board, under !== -1);
+      return;
+    }
+  }
   const panButton = event.button === 1 || (event.button === 0 && (spaceHeld || !onLiveBoard));
   if (!panButton) return;
   event.preventDefault();
   canvas.setPointerCapture(event.pointerId);
+  const picks = active === 'select';
   const pick = active === 'select' && !beside ? boardUnder(target) : -1;
   pan = {
     pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, viewX: view.x, viewY: view.y, clicks,
     pick: pick === -1 ? null : pick,
-    missed: active === 'select' && pick === -1,
+    missed: picks && pick === -1,
   };
   updatePanCursor();
 });
@@ -1333,6 +1549,10 @@ canvas.addEventListener('pointerdown', (event) => {
 canvas.addEventListener('pointermove', (event) => {
   if (markGesture) {
     moveMarkGesture(event);
+    return;
+  }
+  if (boxGesture) {
+    moveBoxGesture(event);
     return;
   }
   if (!pan || event.pointerId !== pan.pointerId) return;
@@ -1361,6 +1581,7 @@ function endPan(event: PointerEvent): void {
 }
 canvas.addEventListener('pointerup', (event) => {
   if (endMarkGesture(event, false)) return;
+  if (endBoxGesture(event, false)) return;
   const clicked = pan !== null && event.pointerId === pan.pointerId && !movedPastSlop(pan.startX, pan.startY, event.clientX, event.clientY);
   if (clicked && pan?.clicks) {
     // It waits out the double-click window too: a double click makes the board live.
@@ -1389,6 +1610,7 @@ canvas.addEventListener('click', (event) => {
 });
 canvas.addEventListener('pointercancel', (event) => {
   if (endMarkGesture(event, true)) return;
+  if (endBoxGesture(event, true)) return;
   endPan(event);
 });
 
@@ -1408,6 +1630,13 @@ window.addEventListener('keydown', (event) => {
   if (viewKey && !(viewKey === 'enter' && event.target instanceof HTMLButtonElement)) {
     event.preventDefault();
     if (!event.repeat || viewKey === 'left' || viewKey === 'right') emit({ type: 'viewKey', key: viewKey });
+    return;
+  }
+  // A tool's hotkey, which never reaches the app from in here, is passed on as the toolbar's.
+  const pressedTool = activeToolKey(event);
+  if (pressedTool) {
+    event.preventDefault();
+    if (!event.repeat) emit({ type: 'tool', tool: pressedTool });
     return;
   }
   // A key pressed here never reaches the app, so Enter is passed on to send the list. A held
@@ -1495,6 +1724,7 @@ const viewerApi: ViewerCommands = Object.freeze({
     tool = value;
     updateMarking();
   },
+  setToolKeys: takeToolKeys,
   setViewOnly: (value: unknown): void => {
     viewOnly = value === true;
     updateMarking();
@@ -1526,11 +1756,13 @@ if (standaloneVersion !== null) {
   // A card's picture (`still=1`): main opens this page out of sight, waits for
   // `data-still="ready"`, and takes it.
   stillMode = new URLSearchParams(location.search).get('still') === '1';
+  const boardParam = new URLSearchParams(location.search).get('b');
+  stillBoard = boardParam !== null && /^\d{1,4}$/.test(boardParam) ? Number(boardParam) : 0;
   if (stillMode) document.documentElement.dataset.still = 'pending';
   const shown = show({ version, ...(pdf !== null ? { pdf } : {}), ...(revision !== null ? { revision } : {}) });
   if (stillMode) {
     void shown.then((result) => {
-      const entry = mounted[0];
+      const entry = mounted[stillBoard];
       if (!result.ok || !entry) {
         document.documentElement.dataset.still = 'failed';
         return;
@@ -1539,9 +1771,12 @@ if (standaloneVersion !== null) {
       entry.frame.addEventListener('load', () => {
         // The page's own images, fonts and first video frame come just after its load.
         window.setTimeout(() => {
-          const entry = mounted[0];
+          const entry = mounted[stillBoard];
           // How tall the board is drawn here, so the picture can take all of it.
           if (entry) document.documentElement.dataset.stillHeight = String(Math.ceil(entry.sizing.height * canvas.clientWidth / entry.board.width));
+          // A canvas board's own width, so a copy is drawn at its real size. A page is laid
+          // out to the view's width, so it has none of its own.
+          if (entry && entry.board.file !== PAGE_ENTRY_FILE) document.documentElement.dataset.stillWidth = String(entry.board.width);
           document.documentElement.dataset.still = 'ready';
         }, STILL_SETTLE_MS);
       }, { once: true });

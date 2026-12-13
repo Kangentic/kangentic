@@ -57,7 +57,7 @@ body {
   background: #ffffff;
 }
 
-/* The toolbar's choice: Draw draws from anywhere, Select picks with the arrow,
+/* The toolbar's choice: Draw draws from anywhere, Select picks and boxes with the arrow,
    and with neither on a drag moves the canvas. A pan's own cursor wins below. */
 .canvas[data-tool='draw'] {
   cursor: crosshair;
@@ -114,8 +114,15 @@ body {
   text-overflow: ellipsis;
 }
 
-.board-action {
+/* Copy and Play, at the right of the title row, kept on screen together. */
+.board-actions {
   margin-left: auto;
+  flex: none;
+  display: flex;
+  gap: 6px;
+}
+
+.board-action {
   flex: none;
   display: inline-flex;
   align-items: center;
@@ -142,7 +149,15 @@ body {
   fill: currentColor;
 }
 
-.board[data-live='true'] .board-action {
+.board-action svg.board-action-stroke {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.board[data-live='true'] .board-action:not(.board-copy) {
   border-color: var(--viewer-accent);
 }
 
@@ -256,36 +271,37 @@ body {
   stroke-linejoin: round;
 }
 
+/* A mark lifts off its page (#1370 [81]): a solid outline with a thin white edge and a shadow,
+   and no fill, so the page under it reads as it is. One waiting for its note looks the same. */
 .mark-outline {
   position: absolute;
   box-sizing: border-box;
   border: 2px solid #3b82f6;
-  background: rgba(59, 130, 246, 0.08);
+  border-radius: 4px;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.85), 0 6px 16px rgba(0, 0, 0, 0.45);
 }
 
-.mark-outline.mark-pending {
-  border-style: dashed;
-}
-
-.mark-stroke.mark-pending {
-  stroke-dasharray: 6 5;
-}
-
+/* The number sits on the outline's corner, round, with a white edge. */
 .mark-badge {
   position: absolute;
-  width: 18px;
-  height: 18px;
-  margin: -9px 0 0 -9px;
-  border-radius: 9px;
+  width: 20px;
+  height: 20px;
+  margin: -10px 0 0 -10px;
+  border-radius: 50%;
   background: #2563eb;
   color: #ffffff;
-  font: 700 11px/18px system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font: 700 11px/20px system-ui, -apple-system, 'Segoe UI', sans-serif;
   text-align: center;
-  box-shadow: 0 0 0 2px #ffffff, 0 1px 4px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 0 0 1px #ffffff, 0 2px 6px rgba(0, 0, 0, 0.4);
 }
 
-.mark-badge[data-pending='true'] {
-  opacity: 0.6;
+/* Box's drag, drawn while it is dragged. */
+.mark-box-drag {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1px solid #3b82f6;
+  border-radius: 2px;
+  background: rgba(59, 130, 246, 0.1);
 }
 
 .mark-badge:not([data-pending]) {

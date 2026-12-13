@@ -22,7 +22,9 @@ import {
   type ViewerTheme,
   type ViewerThemeColors,
   type ViewerVersionRef,
+  type ViewerPressedTool,
   type ViewerTool,
+  type ViewerToolKeys,
   type ViewerViewKey,
   type ViewerViewState,
 } from '../../../../shared/artifacts/artifact-viewer-protocol';
@@ -86,6 +88,18 @@ interface ArtifactViewerFrameProps {
   onBack?: () => void;
   /** Ctrl+Enter was pressed with the canvas focused. */
   onSend?: () => void;
+  /** A note's mark was right-clicked at this point of the window, for its menu. */
+  onBoardMenu?: (board: number, mark: number, x: number, y: number) => void;
+  /** Copy, beside Play on a board's title row, was pressed. */
+  onCopyBoard?: (board: number) => void;
+  /** A Select drag on a still board: the element main found for it, or the box itself when it held none. */
+  onBox?: (board: number, boardTitle: string, element: ArtifactPickedElement) => void;
+  /** A tool's hotkey was pressed with the canvas focused. */
+  onToolKey?: (tool: ViewerPressedTool) => void;
+  /** The tools' hotkeys, which the canvas passes on when it has the keyboard. */
+  toolKeys?: ViewerToolKeys;
+  /** A press or a key in the canvas, which closes that menu. */
+  onBoardMenuDismiss?: () => void;
   /** What the view asks of the canvas: glide to a mark, capture what shows. */
   handleRef?: Ref<ArtifactViewerHandle>;
 }
@@ -120,7 +134,7 @@ const PNG_DATA_URL_PREFIX = 'data:image/png;base64,';
  */
 export function ArtifactViewerFrame({
   projectId, taskId, artifactId, version, revision, pdf, theme, themeName, besideOriginal = false, insets, initialView, onView, liveLinkUrl, originalSavedAt, onLiveLinkClosed,
-  marks, marking = true, tool = 'draw', viewOnly = false, picture = null, onViewClick, onViewKey, onStroke, onPick, onPickMissed, onPickWithdrawn, onMark, onMoving, onPlaces, onBack, onSend, handleRef,
+  marks, marking = true, tool = 'draw', viewOnly = false, picture = null, onViewClick, onViewKey, onStroke, onPick, onPickMissed, onPickWithdrawn, onMark, onMoving, onPlaces, onBack, onSend, onBoardMenu, onBoardMenuDismiss, onCopyBoard, onBox, onToolKey, toolKeys, handleRef,
 }: ArtifactViewerFrameProps) {
   const { t } = useLingui();
   const webviewRef = useRef<WebviewElement | null>(null);
@@ -158,6 +172,16 @@ export function ArtifactViewerFrame({
   useEffect(() => { onBackRef.current = onBack; }, [onBack]);
   const onSendRef = useRef(onSend);
   useEffect(() => { onSendRef.current = onSend; }, [onSend]);
+  const onBoardMenuRef = useRef(onBoardMenu);
+  useEffect(() => { onBoardMenuRef.current = onBoardMenu; }, [onBoardMenu]);
+  const onBoardMenuDismissRef = useRef(onBoardMenuDismiss);
+  useEffect(() => { onBoardMenuDismissRef.current = onBoardMenuDismiss; }, [onBoardMenuDismiss]);
+  const onCopyBoardRef = useRef(onCopyBoard);
+  useEffect(() => { onCopyBoardRef.current = onCopyBoard; }, [onCopyBoard]);
+  const onBoxRef = useRef(onBox);
+  useEffect(() => { onBoxRef.current = onBox; }, [onBox]);
+  const onToolKeyRef = useRef(onToolKey);
+  useEffect(() => { onToolKeyRef.current = onToolKey; }, [onToolKey]);
   const onViewClickRef = useRef(onViewClick);
   useEffect(() => { onViewClickRef.current = onViewClick; }, [onViewClick]);
   const onViewKeyRef = useRef(onViewKey);
@@ -302,7 +326,7 @@ export function ArtifactViewerFrame({
     const request: ViewerShowRequest = {
       version,
       ...(revision ? { revision } : {}),
-      labels: { play: t`Play`, live: t`Live`, original: t`Original` },
+      labels: { play: t`Play`, live: t`Live`, original: t`Original`, copy: t`Copy` },
       insets: insetsRef.current,
       reduceMotion: motionReduced(),
       ...(besideOriginal ? { beside: 'original' as const } : {}),
@@ -359,6 +383,16 @@ export function ArtifactViewerFrame({
     });
   }, [readyGeneration, tool]);
 
+  // Compared by value: the view builds a new object each render.
+  const toolKeysJson = JSON.stringify(toolKeys ?? { combos: {}, isMac: false });
+  useEffect(() => {
+    const webview = webviewRef.current;
+    if (!webview || readyGeneration === 0) return;
+    webview.executeJavaScript(`window.${VIEWER_GLOBAL}.setToolKeys(${toolKeysJson})`).catch(() => {
+      // report-ok: the webview detached; the next load sends them again.
+    });
+  }, [readyGeneration, toolKeysJson]);
+
   useEffect(() => {
     const webview = webviewRef.current;
     if (!webview || readyGeneration === 0) return;
@@ -401,6 +435,23 @@ export function ArtifactViewerFrame({
       else if (event.type === 'send') onSendRef.current?.();
       else if (event.type === 'viewClick') onViewClickRef.current?.();
       else if (event.type === 'viewKey') onViewKeyRef.current?.(event.key);
+      else if (event.type === 'boardMenu') {
+        // The page's own point, moved by where the page sits in the window.
+        const frameBox = webview.getBoundingClientRect();
+        onBoardMenuRef.current?.(event.board, event.mark, frameBox.left + event.x, frameBox.top + event.y);
+      } else if (event.type === 'boardMenuDismiss') onBoardMenuDismissRef.current?.();
+      else if (event.type === 'copyBoard') onCopyBoardRef.current?.(event.board);
+      else if (event.type === 'tool') onToolKeyRef.current?.(event.tool);
+      else if (event.type === 'box') {
+        const { board, boardTitle, rect } = event;
+        window.electronAPI.localArtifacts.pickElement(webview.getWebContentsId(), event.frameUrl, rect.x, rect.y, rect.width, rect.height).then((picked) => {
+          if (stopped) return;
+          // A box that held no element whole is its own mark.
+          onBoxRef.current?.(board, boardTitle, picked ?? { selector: '', text: '', rect });
+        }).catch(() => {
+          // report-ok: main's IPC wrap reports a handler's rejection; the box marks nothing
+        });
+      }
       else if (event.type === 'moving') onMovingRef.current?.();
       else if (event.type === 'mark') onMarkRef.current?.(event.number);
       else if (event.type === 'stroke') onStrokeRef.current?.(event.board, event.boardTitle, event.points, { width: event.boardWidth, height: event.boardHeight });

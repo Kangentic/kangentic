@@ -10984,6 +10984,11 @@ export interface ElectronAPI {
     newCanvas: (taskId: string, projectId: string) => Promise<LocalArtifact>;
     /** A picture of what the artifact shows now, as a data URL, or null for a kind with nothing to draw. */
     still: (taskId: string, artifactId: string, projectId: string, version?: number | 'original') => Promise<string | null>;
+    /**
+     * Copy a picture of one board of a version, or of the Original, to the clipboard as a PNG,
+     * drawn at the board's own size. False when the kind has nothing to draw or the page failed.
+     */
+    copyPicture: (taskId: string, artifactId: string, projectId: string, version: number | 'original', board: number, crop?: { x: number; y: number; width: number; height: number }) => Promise<boolean>;
     /** Send notes or an Edit to the agent that works on the task's artifacts. */
     send: (taskId: string, input: ArtifactSendInput, projectId: string) => Promise<ArtifactSendResult>;
     /** Start the task's Design agent ahead of its first message, while there is room for it. */
@@ -11011,8 +11016,12 @@ export interface ElectronAPI {
     retakeOriginal: (taskId: string, artifactId: string, projectId: string) => Promise<LocalArtifact>;
     /** The webview showing a live link board: main forwards an Escape typed into it. */
     markLiveLinkGuest: (webContentsId: number) => Promise<void>;
-    /** The element under a click on a still board of the viewer guest `webContentsId`, or null. */
-    pickElement: (webContentsId: number, frameUrl: string, x: number, y: number) => Promise<ArtifactPickedElement | null>;
+    /**
+     * The element under a click on a still board of the viewer guest `webContentsId`, or null.
+     * With a width and height, what a Box drag from (x, y) holds: the outermost elements it
+     * holds whole as one selector list, fitted to them, or null when it holds none.
+     */
+    pickElement: (webContentsId: number, frameUrl: string, x: number, y: number, width?: number, height?: number) => Promise<ArtifactPickedElement | null>;
     /** An Escape was typed into a live link board's page (its guest's id). */
     onLiveLinkEscape: (callback: (webContentsId: number) => void) => () => void;
     /** A version was saved or something was deleted, by an agent or by the user. */

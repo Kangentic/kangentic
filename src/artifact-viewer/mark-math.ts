@@ -30,7 +30,7 @@ export function clipToBoard(rect: ViewerRect, boardWidth: number, boardHeight: n
 }
 
 /** A badge's width and height, as `.mark-badge` in viewer.css draws it. */
-export const BADGE_SIZE = 18;
+export const BADGE_SIZE = 20;
 
 function onBoard(point: ViewerPoint, boardWidth: number, boardHeight: number): boolean {
   return point.x >= 0 && point.y >= 0 && point.x <= boardWidth && point.y <= boardHeight;
@@ -57,10 +57,34 @@ function segmentOnBoard(start: ViewerPoint, end: ViewerPoint, boardWidth: number
   return [at(enter), at(leave)];
 }
 
+/** Steps along each segment when looking for a line's point nearest the board, so a sparse line is not read by its ends alone. */
+const NEAREST_STEPS = 8;
+
+/** The point of `stroke` nearest the board, where an arrow drawn short of it points. */
+function pointNearestBoard(stroke: readonly ViewerPoint[], boardWidth: number, boardHeight: number): ViewerPoint {
+  const board = { x: 0, y: 0, width: boardWidth, height: boardHeight };
+  let nearest = stroke[0];
+  let nearestDistance = distanceToRect(nearest, board);
+  for (let index = 1; index < stroke.length; index += 1) {
+    const from = stroke[index - 1];
+    const to = stroke[index];
+    for (let step = 1; step <= NEAREST_STEPS; step += 1) {
+      const fraction = step / NEAREST_STEPS;
+      const point = { x: from.x + (to.x - from.x) * fraction, y: from.y + (to.y - from.y) * fraction };
+      const distance = distanceToRect(point, board);
+      if (distance < nearestDistance) {
+        nearest = point;
+        nearestDistance = distance;
+      }
+    }
+  }
+  return nearest;
+}
+
 /**
  * The part of each stroke its board shows, cut where the line crosses the
- * board's edge. A stroke that never reaches the board is kept whole, so it
- * still has a place.
+ * board's edge. A stroke that never reaches the board is its point nearest the
+ * board, so its number sits on the edge beside what it points at.
  */
 export function strokesOnBoard(strokes: readonly (readonly ViewerPoint[])[], boardWidth: number, boardHeight: number): ViewerPoint[][] {
   return strokes.map((stroke) => {
@@ -69,7 +93,8 @@ export function strokesOnBoard(strokes: readonly (readonly ViewerPoint[])[], boa
       const part = segmentOnBoard(stroke[index - 1], stroke[index], boardWidth, boardHeight);
       if (part) shown.push(...part);
     }
-    return shown.length > 0 ? shown : [...stroke];
+    if (shown.length > 0 || stroke.length === 0) return shown;
+    return [pointNearestBoard(stroke, boardWidth, boardHeight)];
   });
 }
 
@@ -143,6 +168,28 @@ export function strokeBoard(points: readonly ViewerPoint[], boards: readonly Vie
     if (touched !== -1) return touched;
   }
   return nearestBoard(points[0], boards);
+}
+
+/**
+ * The board a Box drag belongs to (#1370 [79]): like Draw, a box starts anywhere, so one that
+ * starts off every board belongs to the board it covers most, else the board nearest its start.
+ * The box and boards are in one space (the screen). -1 when there are no boards.
+ */
+export function boxBoard(start: ViewerPoint, box: ViewerRect, boards: readonly ViewerRect[]): number {
+  const under = boards.findIndex((rect) => distanceToRect(start, rect) === 0);
+  if (under !== -1) return under;
+  let most = -1;
+  let mostArea = 0;
+  boards.forEach((rect, index) => {
+    const width = Math.min(rect.x + rect.width, box.x + box.width) - Math.max(rect.x, box.x);
+    const height = Math.min(rect.y + rect.height, box.y + box.height) - Math.max(rect.y, box.y);
+    const area = width > 0 && height > 0 ? width * height : 0;
+    if (area > mostArea) {
+      most = index;
+      mostArea = area;
+    }
+  });
+  return most !== -1 ? most : nearestBoard(start, boards);
 }
 
 /** The board nearest `point`, or -1 when there are none. */

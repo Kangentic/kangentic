@@ -12,6 +12,8 @@ import { ArtifactSourceIcon } from './ArtifactCard';
 import { dotShows, firstShownCard, stopAt, stopsToDraw, tickAt, timelineLayout, type TimelineStop } from './timeline-model';
 import type { ArtifactTimelineState } from './use-artifact-timeline';
 import { useArtifactStills } from './use-artifact-stills';
+import { ArtifactPictureMenu } from './ArtifactPictureMenu';
+import { useArtifactPictureMenu } from './use-artifact-picture-menu';
 
 const VIEW_KEYS: Readonly<Record<string, ViewerViewKey>> = { ArrowLeft: 'left', ArrowRight: 'right', Enter: 'enter', Escape: 'escape' };
 
@@ -70,6 +72,7 @@ export function ArtifactTimeline({ projectId, artifact, timeline, ownsKeys, shor
   const [width, setWidth] = useState(0);
   const [viewHeight, setViewHeight] = useState(0);
   const stills = useLocalArtifactsStore((state) => state.stills);
+  const pictureMenu = useArtifactPictureMenu(projectId, artifact.taskId);
 
   useLayoutEffect(() => {
     const row = rowRef.current;
@@ -197,6 +200,18 @@ export function ArtifactTimeline({ projectId, artifact, timeline, ownsKeys, shor
                 type="button"
                 onMouseDown={takeKeys}
                 onClick={() => stepTo(stopIndex)}
+                onContextMenu={(event) => {
+                  if (!still) return;
+                  event.preventDefault();
+                  const stopLabel = stopName(stop);
+                  const artifactName = artifact.name;
+                  pictureMenu.open(event.clientX, event.clientY, {
+                    artifactId: artifact.id,
+                    version: stop.version,
+                    board: 0,
+                    label: t`${artifactName} ${stopLabel}`,
+                  });
+                }}
                 aria-pressed={selected}
                 tabIndex={inView ? 0 : -1}
                 className={`flex min-w-0 flex-shrink-0 flex-col overflow-hidden rounded-lg border border-edge bg-surface-raised text-left transition-colors hover:border-accent/50 ${
@@ -269,6 +284,7 @@ export function ArtifactTimeline({ projectId, artifact, timeline, ownsKeys, shor
         )}
         </div>
       </div>
+      {pictureMenu.menu && <ArtifactPictureMenu menu={pictureMenu.menu} onCopy={pictureMenu.copy} onClose={pictureMenu.close} />}
     </div>
   );
 }

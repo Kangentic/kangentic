@@ -2,8 +2,9 @@
  * The notes a person writes on one artifact in the Artifacts view (#1370 [6],
  * [17]), as pure data with every edit a function from one state to the next.
  *
- * One mark waits at a time: a click on a board picks an element, a drag draws,
- * and every one made on that board before its note is written joins it.
+ * One mark waits at a time: a click on a board picks an element, a Select drag
+ * picks what it holds, a drag draws, and every one made on that board before
+ * its note is written joins it. Picks never nest (`placePick`).
  * Enter turns the text typed at the mark into note N. A note with no mark is
  * about the whole artifact. Send carries every note at once.
  *
@@ -70,22 +71,96 @@ export function addStroke(draft: ArtifactNotesDraft, board: number, boardTitle: 
   return { ...draft, pending: { board, boardTitle, strokes: [points], ...size } };
 }
 
+/** How far, in board pixels, one box may stick out of another and still be inside it. */
+const NEST_SLOP_PX = 2;
+
+function holds(outer: ViewerRect, inner: ViewerRect): boolean {
+  return inner.x >= outer.x - NEST_SLOP_PX
+    && inner.y >= outer.y - NEST_SLOP_PX
+    && inner.x + inner.width <= outer.x + outer.width + NEST_SLOP_PX
+    && inner.y + inner.height <= outer.y + outer.height + NEST_SLOP_PX;
+}
+
+/** Two picks nest when one's box holds the other's: the same element picked twice included. */
+function nests(first: ViewerRect, second: ViewerRect): boolean {
+  return holds(first, second) || holds(second, first);
+}
+
+function samePick(first: ArtifactNotePick, second: ArtifactNotePick): boolean {
+  return first.selector !== '' ? first.selector === second.selector : nests(first.rect, second.rect);
+}
+
+/** A mark with these picks, dropping the picks field when none is left. */
+function withPicks(mark: ArtifactNoteMark, picks: ArtifactNotePick[]): ArtifactNoteMark {
+  const { picks: _replaced, ...rest } = mark;
+  return picks.length > 0 ? { ...rest, picks } : rest;
+}
+
+/**
+ * A pick on a board (#1370 [17], [79]): a click's element, or what a Select drag held. Selections
+ * never nest: a pick inside a mark's element, or around one, replaces that element and keeps its
+ * note's number and text. One around the marks of several notes merges them into the lowest
+ * number, keeping each note's text. Otherwise it joins the waiting mark on its board, or starts a
+ * new one. Only marks on the version shown are drawn, so only those are matched.
+ */
+export function placePick(
+  draft: ArtifactNotesDraft,
+  board: number,
+  boardTitle: string,
+  pick: ArtifactNotePick,
+  shown: ViewerVersionRef,
+): ArtifactNotesDraft {
+  const nestedIn = (mark: ArtifactNoteMark | null) => mark?.board === board
+    && (mark.picks ?? []).some((entry) => nests(entry.rect, pick.rect));
+  const hitNotes = draft.notes.flatMap((note, index) => (note.version === shown && nestedIn(note.mark) ? [index] : []));
+  const pending = draft.pending;
+  const hitPending = nestedIn(pending);
+  const keepUnnested = (mark: ArtifactNoteMark) => (mark.picks ?? []).filter((entry) => !nests(entry.rect, pick.rect));
+
+  if (hitNotes.length === 0) {
+    if (pending && pending.board === board) {
+      // The same element picked twice is one pick, and one nested in another replaces it.
+      const picks = (pending.picks ?? []).filter((entry) => !samePick(entry, pick) && !nests(entry.rect, pick.rect));
+      if (!hitPending && picks.length >= MAX_MARK_PICKS) return draft;
+      return { ...draft, pending: withPicks(pending, [...picks, pick]) };
+    }
+    return { ...draft, pending: { board, boardTitle, picks: [pick] } };
+  }
+
+  // The lowest note takes the pick, and every other note it touched folds into it.
+  const [targetIndex, ...mergedIndexes] = hitNotes;
+  const target = draft.notes[targetIndex];
+  const targetMark = target.mark as ArtifactNoteMark;
+  const folded = [...mergedIndexes.map((index) => draft.notes[index]), ...(hitPending && pending ? [{ text: '', mark: pending }] : [])];
+  const picks = [...keepUnnested(targetMark), ...folded.flatMap((note) => (note.mark ? keepUnnested(note.mark) : [])), pick].slice(-MAX_MARK_PICKS);
+  const strokes = [...(targetMark.strokes ?? []), ...folded.flatMap((note) => note.mark?.strokes ?? [])].slice(0, VIEWER_MAX_STROKES);
+  const boardSize = targetMark.boardSize ?? folded.find((note) => note.mark?.boardSize)?.mark?.boardSize;
+  const text = [target.text, ...folded.map((note) => note.text).filter((entry) => entry !== '')].join('\n');
+  const mark: ArtifactNoteMark = {
+    ...withPicks(targetMark, picks),
+    ...(strokes.length > 0 ? { strokes } : {}),
+    ...(boardSize ? { boardSize } : {}),
+  };
+  const notes = draft.notes
+    .filter((_note, index) => !mergedIndexes.includes(index))
+    .map((note) => (note.id === target.id ? { ...note, text, mark } : note));
+  return { notes, pending: hitPending ? null : pending };
+}
+
+/** A picked element, as `placePick` takes it. A box that held no element is its own pick, with no selector. */
+export function notePick(element: { selector: string; text: string; rect: ViewerRect }): ArtifactNotePick {
+  return { rect: element.rect, selector: element.selector, ...(element.text ? { elementText: element.text } : {}) };
+}
+
 /** A picked element joins the waiting mark on its board, or starts a new one. */
 export function pickElement(
   draft: ArtifactNotesDraft,
   board: number,
   boardTitle: string,
   element: { selector: string; text: string; rect: ViewerRect },
+  shown: ViewerVersionRef = 'original',
 ): ArtifactNotesDraft {
-  const pick: ArtifactNotePick = { rect: element.rect, selector: element.selector, ...(element.text ? { elementText: element.text } : {}) };
-  const pending = draft.pending;
-  if (pending && pending.board === board) {
-    // The same element clicked twice is one pick.
-    const picks = (pending.picks ?? []).filter((entry) => entry.selector !== pick.selector);
-    if (picks.length >= MAX_MARK_PICKS) return draft;
-    return { ...draft, pending: { ...pending, picks: [...picks, pick] } };
-  }
-  return { ...draft, pending: { board, boardTitle, picks: [pick] } };
+  return placePick(draft, board, boardTitle, notePick(element), shown);
 }
 
 /** A pick taken back: its element leaves the waiting mark, and a mark left empty goes. */
@@ -191,8 +266,9 @@ export function notesToSend(draft: ArtifactNotesDraft): ArtifactNoteInput[] {
   return draft.notes.map((note, index) => {
     const mark = note.mark;
     const rect = mark ? markRect(mark) : null;
-    // Several elements are one CSS selector list, and their texts one line.
-    const selector = mark?.picks?.map((pick) => pick.selector).join(', ');
+    // Several elements are one CSS selector list, and their texts one line. A box that held no
+    // element has no selector: its rect says where it is.
+    const selector = mark?.picks?.map((pick) => pick.selector).filter(Boolean).join(', ');
     const elementText = mark?.picks?.map((pick) => pick.elementText).filter(Boolean).join('; ');
     // Each shape drawn, whole: a line drawn in from past the board's edge says where it came from.
     const drawn = mark?.strokes ? shapeBoxes(mark.strokes).map(roundedRect) : [];

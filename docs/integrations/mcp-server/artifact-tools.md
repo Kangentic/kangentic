@@ -149,7 +149,8 @@ with the board and a capture of the board shows them. A drag on a still board se
 renderer as a stroke, in the board's own pixels. A click, a press that moved under 4 px, becomes a
 pick 300 ms later unless a double click made the board live first. A board is a sandboxed frame the
 viewer page cannot reach, so the renderer asks main (`artifacts:pickElement`) to find that frame in
-the viewer guest and name the element under the point. The renderer keeps the notes
+the viewer guest and name the element under the point. A drag in Select sends its rectangle the same way,
+and main names the outermost elements it holds whole. The renderer keeps the notes
 (`artifact-notes-model.ts`), one waiting mark at a time, and hands the viewer the marks of the
 version on screen. Drafts persist in the task's view state per artifact.
 

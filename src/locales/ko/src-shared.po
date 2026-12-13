@@ -390,6 +390,10 @@ msgctxt "task status"
 msgid "Done"
 msgstr "완료"
 
+#: src/shared/keybindings/keybindings.ts
+msgid "Draw on the canvas"
+msgstr ""
+
 #: src/shared/dictation/dictation-languages.ts
 #, fuzzy
 msgctxt "spoken language"
@@ -1279,6 +1283,10 @@ msgid "Search the focused terminal's output, taking this key from any program th
 msgstr "포커스된 터미널의 출력을 검색합니다. 터미널에서 실행 중인 프로그램이 이 키를 읽더라도 검색에 사용됩니다."
 
 #: src/shared/keybindings/keybindings.ts
+msgid "Select on the canvas"
+msgstr ""
+
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Select the next file in the Changes panel."
 msgstr "변경 사항 패널에서 다음 파일을 선택합니다."
@@ -1712,10 +1720,18 @@ msgctxt "spoken language"
 msgid "Turkish"
 msgstr "튀르키예어"
 
+#: src/shared/keybindings/keybindings.ts
+msgid "Turn Draw on, or off when it is on."
+msgstr ""
+
 #: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "Turn on Run for {columnName} to wait there."
 msgstr "{columnName}에서 대기하려면 해당 열의 실행을 켜세요."
+
+#: src/shared/keybindings/keybindings.ts
+msgid "Turn Select on, or off when it is on."
+msgstr ""
 
 #: src/shared/dictation/dictation-languages.ts
 #, fuzzy

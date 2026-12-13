@@ -77,4 +77,16 @@ describe('pickBoardElement', () => {
     await expect(pickBoardElement(thisWindow, 7, BOARD_URL, Number.NaN, 1)).rejects.toThrow('That is not a point on a board.');
     await expect(pickBoardElement(thisWindow, 7, null, 1, 1)).rejects.toThrow('That is not a point on a board.');
   });
+
+  it('takes a box as a width and height together, and refuses half of one or an empty one', async () => {
+    const board = frame(BOARD_URL);
+    guests.set(7, guest({ host: thisWindow, board }));
+    await expect(pickBoardElement(thisWindow, 7, BOARD_URL, 10, 10, 200, 100)).resolves.toEqual(PICKED);
+    // A point pick may arrive with the absent size as null.
+    await expect(pickBoardElement(thisWindow, 7, BOARD_URL, 10, 10, null, null)).resolves.toEqual(PICKED);
+    for (const [width, height] of [[200, undefined], [0, 100], [200, -1], [Number.NaN, 100]]) {
+      await expect(pickBoardElement(thisWindow, 7, BOARD_URL, 10, 10, width, height)).rejects.toThrow('That is not a box on a board.');
+    }
+    expect(board.executeJavaScript).toHaveBeenCalledTimes(2);
+  });
 });

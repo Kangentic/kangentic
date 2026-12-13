@@ -16,10 +16,22 @@ msgstr "\"{taskTitle}\""
 msgid "\"{taskTitle}\" in {projectName}"
 msgstr ""
 
+#: src/renderer/components/artifacts/view/ArtifactTimeline.tsx
+msgid "{artifactName} {stopLabel}"
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "{artifactName} {versionLabel}"
+msgstr ""
+
 #: src/renderer/components/artifacts/ArtifactsChip.tsx
 #, fuzzy
 msgid "{count, plural, one {# artifact} other {# artifacts}}"
 msgstr "{count, plural, other {아티팩트 #개}}"
+
+#: src/renderer/components/artifacts/view/ArtifactCard.tsx
+msgid "{name} {label}"
+msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 msgid "{sent} of {total} sent to the host"
@@ -119,8 +131,20 @@ msgstr ""
 msgid "Comment on anything"
 msgstr ""
 
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+msgid "Copy"
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactPictureMenu.tsx
+msgid "Copy image"
+msgstr ""
+
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 msgid "Couldn't bring it in"
+msgstr ""
+
+#: src/renderer/components/artifacts/view/use-artifact-picture-menu.ts
+msgid "Couldn't copy image"
 msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
@@ -237,12 +261,20 @@ msgstr ""
 msgid "Held for the next agent"
 msgstr "다음 에이전트를 위해 보관됨"
 
+#: src/renderer/components/artifacts/view/ArtifactToolbar.tsx
+msgid "Hotkey"
+msgstr ""
+
 #: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 msgid "Idle"
 msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactCard.tsx
 msgid "Image"
+msgstr ""
+
+#: src/renderer/components/artifacts/view/use-artifact-picture-menu.ts
+msgid "Image copied"
 msgstr ""
 
 #: src/renderer/components/artifacts/publish-toasts.ts
@@ -323,6 +355,7 @@ msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactCard.tsx
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
 #: src/renderer/components/artifacts/view/ArtifactTimeline.tsx
 #: src/renderer/components/artifacts/view/ArtifactVersionMenu.tsx
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
@@ -515,6 +548,10 @@ msgstr ""
 msgid "The Design agent stopped before it published."
 msgstr ""
 
+#: src/renderer/components/artifacts/view/use-artifact-picture-menu.ts
+msgid "The page did not finish drawing."
+msgstr ""
+
 #: src/renderer/components/artifacts/publish-toasts.ts
 msgid "The page was published, but its link could not be saved."
 msgstr ""
@@ -541,10 +578,6 @@ msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 msgid "Timeline"
-msgstr ""
-
-#: src/renderer/components/artifacts/view/ArtifactToolbar.tsx
-msgid "Turn off to drag the canvas"
 msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactCard.tsx

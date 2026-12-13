@@ -49,7 +49,14 @@ describe('badge boxes', () => {
 
   it('a shape with no point on its board keeps a badge, on the board edge nearest it', () => {
     const outside = [{ x: -120, y: 40 }, { x: -60, y: 50 }];
-    expect(badgeSpots(badgeBoxes({ strokes: strokesOnBoard([outside], 500, 300) }), 500, 300)).toEqual([{ x: 0, y: 40 }]);
+    expect(badgeSpots(badgeBoxes({ strokes: strokesOnBoard([outside], 500, 300) }), 500, 300)).toEqual([{ x: 0, y: 50 }]);
+  });
+
+  it('an arrow drawn short of the board is numbered on the edge above its head, not above its tail', () => {
+    // Below a 500 by 300 board: a long line up and right, and a head at x 160 that stops at y 340.
+    const line = [{ x: 0, y: 540 }, { x: 160, y: 340 }];
+    const head = [{ x: 110, y: 370 }, { x: 160, y: 340 }, { x: 205, y: 370 }];
+    expect(badgeSpots(badgeBoxes({ strokes: strokesOnBoard([line, head], 500, 300) }), 500, 300)).toEqual([{ x: 160, y: 300 }]);
   });
 
   it('a badge that would cover another of the same note is left out', () => {

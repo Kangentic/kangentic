@@ -6,8 +6,10 @@ import {
   addStroke,
   canSend,
   notesToSend,
+  notePick,
   notesVersion,
   pickElement,
+  placePick,
   readNotesDraft,
   removeNote,
   updateNote,
@@ -16,9 +18,10 @@ import {
   withoutNotes,
   type ArtifactNotesDraft,
 } from '../../src/renderer/components/artifacts/view/artifact-notes-model';
-import { appendStrokePoint, clipToBoard, movedPastSlop, nearestBoard, strokeBoard } from '../../src/artifact-viewer/mark-math';
-import { nextArtifactTool } from '../../src/renderer/components/artifacts/view/artifact-tool-choice';
-import { VIEWER_MAX_STROKE_POINTS } from '../../src/shared/artifacts/artifact-viewer-protocol';
+import { appendStrokePoint, boxBoard, clipToBoard, movedPastSlop, nearestBoard, strokeBoard } from '../../src/artifact-viewer/mark-math';
+import { ARTIFACT_TOOL_KEYS, nextArtifactTool } from '../../src/renderer/components/artifacts/view/artifact-tool-choice';
+import { VIEWER_MAX_STROKE_POINTS, VIEWER_PRESSED_TOOLS } from '../../src/shared/artifacts/artifact-viewer-protocol';
+import { getKeybinding } from '../../src/shared/keybindings/keybindings';
 
 const button = { selector: 'button.primary', text: 'Buy now', rect: { x: 10, y: 20, width: 100, height: 30 } };
 
@@ -184,6 +187,65 @@ describe('mark math', () => {
     expect(strokeBoard([{ x: 40, y: 20 }], [])).toBe(-1);
     expect(nearestBoard({ x: 300, y: 650 }, [top, bottom])).toBe(1);
   });
+
+  it('gives a box to the board it starts on, else the board it covers most, else the board nearest its start', () => {
+    const top = { x: 100, y: 0, width: 400, height: 300 };
+    const bottom = { x: 100, y: 340, width: 400, height: 300 };
+    // Starts on the top board and runs well into the bottom one: still the top board's.
+    expect(boxBoard({ x: 200, y: 280 }, { x: 200, y: 280, width: 100, height: 300 }, [top, bottom])).toBe(0);
+    // Starts left of both and covers more of the bottom one.
+    expect(boxBoard({ x: 40, y: 250 }, { x: 40, y: 250, width: 200, height: 200 }, [top, bottom])).toBe(1);
+    // Covers neither: the nearest to where it started.
+    expect(boxBoard({ x: 20, y: 20 }, { x: 20, y: 20, width: 30, height: 30 }, [top, bottom])).toBe(0);
+    expect(boxBoard({ x: 20, y: 20 }, { x: 20, y: 20, width: 30, height: 30 }, [])).toBe(-1);
+  });
+});
+
+describe('selections never nest', () => {
+  const card = { selector: 'section.card', text: 'Card', rect: { x: 0, y: 0, width: 300, height: 200 } };
+  const title = { selector: 'section.card h2', text: 'Title', rect: { x: 10, y: 10, width: 120, height: 24 } };
+  const footer = { selector: 'footer', text: 'Footer', rect: { x: 0, y: 400, width: 300, height: 60 } };
+  const selectors = (draft: ArtifactNotesDraft) => draft.pending?.picks?.map((pick) => pick.selector);
+
+  it('a pick inside or around the waiting mark replaces it', () => {
+    const outer = pickElement(EMPTY_NOTES_DRAFT, 0, 'A', card, 1);
+    expect(selectors(pickElement(outer, 0, 'A', title, 1))).toEqual(['section.card h2']);
+    expect(selectors(pickElement(pickElement(EMPTY_NOTES_DRAFT, 0, 'A', title, 1), 0, 'A', card, 1))).toEqual(['section.card']);
+    // One beside it joins it, as before.
+    expect(selectors(pickElement(outer, 0, 'A', footer, 1))).toEqual(['section.card', 'footer']);
+  });
+
+  it('a pick nested in a note on the shown version joins that note, keeping its number and text', () => {
+    let draft = addNote(pickElement(EMPTY_NOTES_DRAFT, 0, 'A', footer, 1), 'Shorter footer', 1, 'f');
+    draft = addNote(pickElement(draft, 0, 'A', card, 1), 'Round the card', 1, 'c');
+    draft = pickElement(draft, 0, 'A', title, 1);
+    expect(draft.pending).toBeNull();
+    expect(draft.notes.map((note) => note.id)).toEqual(['f', 'c']);
+    expect(draft.notes[1]).toMatchObject({ text: 'Round the card', mark: { picks: [{ selector: 'section.card h2' }] } });
+    // A note on another version is not drawn, so it is not matched.
+    expect(pickElement(draft, 0, 'A', card, 2).pending?.picks?.map((pick) => pick.selector)).toEqual(['section.card']);
+  });
+
+  it('a box around the marks of two notes merges them into the lower number with both texts', () => {
+    let draft = addNote(pickElement(EMPTY_NOTES_DRAFT, 0, 'A', title, 1), 'Bigger title', 1, 'a');
+    draft = addNote(addStroke(draft, 0, 'A', [{ x: 500, y: 500 }]), 'Drawn note', 1, 'b');
+    const button = { selector: 'section.card button', text: 'Go', rect: { x: 10, y: 150, width: 80, height: 30 } };
+    draft = addNote(pickElement(draft, 0, 'A', button, 1), 'Green button', 1, 'c');
+    const box = { selector: 'section.card', text: 'Card', rect: { x: 0, y: 0, width: 300, height: 200 } };
+    draft = placePick(draft, 0, 'A', notePick(box), 1);
+    expect(draft.notes.map((note) => note.id)).toEqual(['a', 'b']);
+    expect(draft.notes[0].text).toBe('Bigger title\nGreen button');
+    expect(draft.notes[0].mark?.picks?.map((pick) => pick.selector)).toEqual(['section.card']);
+    expect(draft.notes[1].text).toBe('Drawn note');
+  });
+
+  it('a box that held no element is its own mark, sent with no selector', () => {
+    const empty = notePick({ selector: '', text: '', rect: { x: 40, y: 40, width: 60, height: 60 } });
+    const draft = addNote(placePick(EMPTY_NOTES_DRAFT, 0, 'A', empty, 1), 'Add an icon here', 1, 'a');
+    const [sent] = notesToSend(draft);
+    expect(sent.selector).toBeUndefined();
+    expect(sent.rect).toEqual({ x: 40, y: 40, width: 60, height: 60 });
+  });
 });
 
 describe('the canvas toolbar', () => {
@@ -192,5 +254,9 @@ describe('the canvas toolbar', () => {
     expect(nextArtifactTool('draw', 'select')).toBe('select');
     expect(nextArtifactTool('none', 'draw')).toBe('draw');
     expect(nextArtifactTool('select', 'select')).toBe('none');
+  });
+
+  it('numbers its hotkeys 1 and 2 in toolbar order, each a registry entry', () => {
+    expect(VIEWER_PRESSED_TOOLS.map((tool) => getKeybinding(ARTIFACT_TOOL_KEYS[tool])?.defaultCombo)).toEqual(['1', '2']);
   });
 });

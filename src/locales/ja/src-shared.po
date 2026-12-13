@@ -390,6 +390,10 @@ msgctxt "task status"
 msgid "Done"
 msgstr "完了"
 
+#: src/shared/keybindings/keybindings.ts
+msgid "Draw on the canvas"
+msgstr ""
+
 #: src/shared/dictation/dictation-languages.ts
 #, fuzzy
 msgctxt "spoken language"
@@ -1279,6 +1283,10 @@ msgid "Search the focused terminal's output, taking this key from any program th
 msgstr "フォーカス中のターミナルの出力を検索します。このキーを読み取るプログラムが実行中でも、このキーが優先されます。"
 
 #: src/shared/keybindings/keybindings.ts
+msgid "Select on the canvas"
+msgstr ""
+
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Select the next file in the Changes panel."
 msgstr "変更パネルで次のファイルを選択します。"
@@ -1712,10 +1720,18 @@ msgctxt "spoken language"
 msgid "Turkish"
 msgstr "トルコ語"
 
+#: src/shared/keybindings/keybindings.ts
+msgid "Turn Draw on, or off when it is on."
+msgstr ""
+
 #: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "Turn on Run for {columnName} to wait there."
 msgstr "そこで待機するには、{columnName} の実行をオンにしてください。"
+
+#: src/shared/keybindings/keybindings.ts
+msgid "Turn Select on, or off when it is on."
+msgstr ""
 
 #: src/shared/dictation/dictation-languages.ts
 #, fuzzy

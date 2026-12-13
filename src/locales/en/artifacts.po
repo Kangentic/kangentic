@@ -15,9 +15,21 @@ msgstr "\"{taskTitle}\""
 msgid "\"{taskTitle}\" in {projectName}"
 msgstr "\"{taskTitle}\" in {projectName}"
 
+#: src/renderer/components/artifacts/view/ArtifactTimeline.tsx
+msgid "{artifactName} {stopLabel}"
+msgstr "{artifactName} {stopLabel}"
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "{artifactName} {versionLabel}"
+msgstr "{artifactName} {versionLabel}"
+
 #: src/renderer/components/artifacts/ArtifactsChip.tsx
 msgid "{count, plural, one {# artifact} other {# artifacts}}"
 msgstr "{count, plural, one {# artifact} other {# artifacts}}"
+
+#: src/renderer/components/artifacts/view/ArtifactCard.tsx
+msgid "{name} {label}"
+msgstr "{name} {label}"
 
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 msgid "{sent} of {total} sent to the host"
@@ -112,9 +124,21 @@ msgstr "Click or circle it, then type or speak."
 msgid "Comment on anything"
 msgstr "Comment on anything"
 
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+msgid "Copy"
+msgstr "Copy"
+
+#: src/renderer/components/artifacts/view/ArtifactPictureMenu.tsx
+msgid "Copy image"
+msgstr "Copy image"
+
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 msgid "Couldn't bring it in"
 msgstr "Couldn't bring it in"
+
+#: src/renderer/components/artifacts/view/use-artifact-picture-menu.ts
+msgid "Couldn't copy image"
+msgstr "Couldn't copy image"
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 msgid "Couldn't delete"
@@ -227,6 +251,10 @@ msgstr "Got it"
 msgid "Held for the next agent"
 msgstr "Held for the next agent"
 
+#: src/renderer/components/artifacts/view/ArtifactToolbar.tsx
+msgid "Hotkey"
+msgstr "Hotkey"
+
 #: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 msgid "Idle"
 msgstr "Idle"
@@ -234,6 +262,10 @@ msgstr "Idle"
 #: src/renderer/components/artifacts/view/ArtifactCard.tsx
 msgid "Image"
 msgstr "Image"
+
+#: src/renderer/components/artifacts/view/use-artifact-picture-menu.ts
+msgid "Image copied"
+msgstr "Image copied"
 
 #: src/renderer/components/artifacts/publish-toasts.ts
 msgid "In {projectName}. Its task was deleted."
@@ -311,6 +343,7 @@ msgstr "or"
 
 #: src/renderer/components/artifacts/view/ArtifactCard.tsx
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
 #: src/renderer/components/artifacts/view/ArtifactTimeline.tsx
 #: src/renderer/components/artifacts/view/ArtifactVersionMenu.tsx
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
@@ -496,6 +529,10 @@ msgstr "The Design agent finished without a link."
 msgid "The Design agent stopped before it published."
 msgstr "The Design agent stopped before it published."
 
+#: src/renderer/components/artifacts/view/use-artifact-picture-menu.ts
+msgid "The page did not finish drawing."
+msgstr "The page did not finish drawing."
+
 #: src/renderer/components/artifacts/publish-toasts.ts
 msgid "The page was published, but its link could not be saved."
 msgstr "The page was published, but its link could not be saved."
@@ -523,10 +560,6 @@ msgstr "This version's files are gone."
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 msgid "Timeline"
 msgstr "Timeline"
-
-#: src/renderer/components/artifacts/view/ArtifactToolbar.tsx
-msgid "Turn off to drag the canvas"
-msgstr "Turn off to drag the canvas"
 
 #: src/renderer/components/artifacts/view/ArtifactCard.tsx
 msgid "Updated {age}"

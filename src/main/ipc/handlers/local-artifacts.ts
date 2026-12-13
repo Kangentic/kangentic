@@ -8,7 +8,8 @@
  * fire `localArtifactEvents`, which this module forwards as `ARTIFACTS_CHANGED`.
  */
 
-import { BrowserWindow, ipcMain, webContents, type WebContents } from 'electron';
+import { BrowserWindow, clipboard, ClipboardItem, ipcMain, webContents, type WebContents } from 'electron';
+import { writeClipboardImage } from '../helpers/clipboard-image';
 import { previewStaysInBackground } from '../../background-preview';
 import { TerminalHolds } from '../../artifacts/terminal-holds';
 import { markLiveLinkGuest } from '../../artifacts/local/live-link-guests';
@@ -28,7 +29,7 @@ import { TaskRepository } from '../../db/repositories/task-repository';
 import { agentPathsForProject } from '../../remote/host-paths';
 import { announceArtifactsChanged } from '../../artifacts/artifact-linking';
 import { artifactServerKey as serverKey, getArtifactServer, runningArtifactServer } from '../../artifacts/local/artifact-server';
-import { artifactStill } from '../../artifacts/local/artifact-still';
+import { artifactPicture, artifactStill, type PictureCrop } from '../../artifacts/local/artifact-still';
 import { BLANK_CANVAS_NAME, blankCanvasFiles } from '../../artifacts/local/blank-canvas';
 import { artifactPlaceFor, artifactStoreFor, localArtifactEvents, refreshLocalArtifactIndex, type ArtifactPlace } from '../../artifacts/local/local-artifact-service';
 import type { LocalArtifactStore } from '../../artifacts/local/local-artifact-store';
@@ -65,6 +66,17 @@ function artifactIdOf(artifactId: unknown): string {
 function versionOf(version: unknown): number {
   if (typeof version !== 'number' || !Number.isInteger(version) || version < 1) throw new RefusalError('That version is gone.');
   return version;
+}
+
+/** A selection's box on a board, or undefined for the whole board. */
+function cropOf(crop: unknown): PictureCrop | undefined {
+  if (crop === undefined || crop === null) return undefined;
+  const fields = typeof crop === 'object' ? crop as Record<string, unknown> : {};
+  const values = [fields.x, fields.y, fields.width, fields.height];
+  if (!values.every((value) => typeof value === 'number' && Number.isFinite(value))) throw new RefusalError('That selection is not on the board.');
+  const [x, y, width, height] = values as number[];
+  if (x < 0 || y < 0 || width <= 0 || height <= 0) throw new RefusalError('That selection is not on the board.');
+  return { x, y, width, height };
 }
 
 /** The artifact as its record holds it, refused when it or `version` is gone. */
@@ -129,6 +141,22 @@ export function registerLocalArtifactHandlers(context: IpcContext): void {
       () => servedViewerUrl(scope, validArtifactId),
       drawn,
     );
+  });
+
+  // Copy image, from a card's right-click, a board's Copy or a selection's right-click: one board
+  // at its own size, or the part a selection covers, drawn out of sight and put on the clipboard
+  // here, since the renderer's clipboard refuses a page without focus.
+  ipcMain.handle(IPC.ARTIFACTS_COPY_PICTURE, async (_event, taskId: unknown, artifactId: unknown, projectId: unknown, version: unknown, board: unknown, crop: unknown): Promise<boolean> => {
+    const drawn = version === 'original' ? version : versionOf(version);
+    if (typeof board !== 'number' || !Number.isInteger(board) || board < 0) throw new RefusalError('That board is gone.');
+    const validCrop = cropOf(crop);
+    const scope = scopeOf(context, projectId, taskId);
+    const validArtifactId = artifactIdOf(artifactId);
+    const artifact = await recordedArtifact(scope, validArtifactId, drawn === 'original' ? undefined : drawn);
+    const image = await artifactPicture(artifact, () => servedViewerUrl(scope, validArtifactId), drawn, board, validCrop);
+    if (!image) return false;
+    await writeClipboardImage(image, clipboard, (payloads) => new ClipboardItem(payloads));
+    return true;
   });
 
   // New canvas: a blank board to sketch on. Nothing is sent until the person
@@ -287,10 +315,10 @@ export function registerLocalArtifactHandlers(context: IpcContext): void {
     markLiveLinkGuest(webContentsId);
   });
 
-  // A click on a still board names the element under it (#1370 [17]). Only a
-  // viewer guest this window hosts is asked.
-  ipcMain.handle(IPC.ARTIFACTS_PICK_ELEMENT, (event, webContentsId: unknown, frameUrl: unknown, x: unknown, y: unknown) => (
-    pickBoardElement(event.sender, webContentsId, frameUrl, x, y)
+  // A click on a still board names the element under it (#1370 [17]), and a Box
+  // drag the elements it holds whole. Only a viewer guest this window hosts is asked.
+  ipcMain.handle(IPC.ARTIFACTS_PICK_ELEMENT, (event, webContentsId: unknown, frameUrl: unknown, x: unknown, y: unknown, width?: unknown, height?: unknown) => (
+    pickBoardElement(event.sender, webContentsId, frameUrl, x, y, width, height)
   ));
 
   // A popped-out view's drawer, and the terminals it shows (#1370 [50]).

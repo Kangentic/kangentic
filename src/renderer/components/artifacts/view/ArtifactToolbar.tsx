@@ -1,8 +1,8 @@
 import { LineSquiggle, SquareMousePointer, type LucideIcon } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
 import { Tooltip } from '../../Tooltip';
-import type { ViewerTool } from '../../../../shared/artifacts/artifact-viewer-protocol';
-import { nextArtifactTool } from './artifact-tool-choice';
+import type { ViewerPressedTool, ViewerTool } from '../../../../shared/artifacts/artifact-viewer-protocol';
+import { ARTIFACT_TOOL_KEYS, nextArtifactTool } from './artifact-tool-choice';
 
 interface ArtifactToolbarProps {
   tool: ViewerTool;
@@ -12,16 +12,16 @@ interface ArtifactToolbarProps {
 /**
  * Draw and Select on an open canvas (#1370 [79], [80], [83]), at the bottom left, level with the
  * zoom control and drawn like it. Draw: a drag draws from anywhere. Select: a click picks one
- * element. Pressing the lit one turns it off, and a drag then moves the canvas.
+ * element, and a drag from anywhere boxes what it holds. Pressing the lit one turns it off, and a
+ * drag then moves the canvas. Each button's icon and word say what it does, so its tip only teaches its key.
  */
 export function ArtifactToolbar({ tool, onTool }: ArtifactToolbarProps) {
   const { t } = useLingui();
-  const offTip = t`Turn off to drag the canvas`;
-  const button = (pressed: Exclude<ViewerTool, 'none'>, Icon: LucideIcon, word: string, testId: string) => {
+  const hotkeyTip = t`Hotkey`;
+  const button = (pressed: ViewerPressedTool, Icon: LucideIcon, word: string, testId: string) => {
     const lit = tool === pressed;
     return (
-      // A lit button's tip says what pressing it again does. An unlit one shows its word, so it has none.
-      <Tooltip label={lit ? offTip : ''}>
+      <Tooltip label={hotkeyTip} keys={ARTIFACT_TOOL_KEYS[pressed]}>
         <button
           type="button"
           // A click leaves the keyboard where it was, so the canvas keeps its keys.

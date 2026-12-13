@@ -492,6 +492,27 @@ export const KEYBINDINGS: readonly KeybindingDefinition[] = [
     defaultCombo: '',
     rebindable: true,
   },
+  // The canvas tools in the Artifacts view (#1370 [82]), numbered in toolbar order.
+  // Bare digits, so they fire only while nothing takes text: the canvas's own page
+  // passes them on, and a note field or a terminal types them.
+  {
+    id: 'artifacts.toolDraw',
+    label: msg`Draw on the canvas`,
+    description: msg`Turn Draw on, or off when it is on.`,
+    group: 'Task Detail',
+    scope: 'task-dialog',
+    defaultCombo: '1',
+    rebindable: true,
+  },
+  {
+    id: 'artifacts.toolSelect',
+    label: msg`Select on the canvas`,
+    description: msg`Turn Select on, or off when it is on.`,
+    group: 'Task Detail',
+    scope: 'task-dialog',
+    defaultCombo: '2',
+    rebindable: true,
+  },
   {
     id: 'taskDetail.toggleDescription',
     label: msg`Toggle description peek`,

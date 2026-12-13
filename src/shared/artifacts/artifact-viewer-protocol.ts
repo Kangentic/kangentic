@@ -29,6 +29,8 @@ export interface ViewerLabels {
   live: string;
   /** The title over the Original while v1 draws itself beside it. */
   original: string;
+  /** The button beside Play that copies the board as an image. */
+  copy: string;
 }
 
 /** Room the view's own floating controls take, so a board opens and stops clear of them. */
@@ -158,26 +160,52 @@ export type ViewerEvent =
   | { type: 'pick'; pickId: number; board: number; boardTitle: string; x: number; y: number; frameUrl: string }
   /** The click that sent this pick became a double click, which makes the board live: undo the pick. */
   | { type: 'pickWithdrawn'; pickId: number }
+  /**
+   * A Box drag on a still board, in that board's pixels, to pick the outermost elements it holds
+   * whole. `frameUrl` names the board's frame, as a `pick` does.
+   */
+  | { type: 'box'; board: number; boardTitle: string; rect: ViewerRect; frameUrl: string }
+  /** A tool's hotkey was pressed with the canvas focused: the toolbar does what a press on it does. */
+  | { type: 'tool'; tool: ViewerPressedTool }
+  /** Copy, beside Play on a board's title row, was pressed. */
+  | { type: 'copyBoard'; board: number }
   /** In Select: a click on the canvas off every board, or on the Original beside one. */
   | { type: 'pickMissed' }
   /** While view only: a click that dragged nothing. */
   | { type: 'viewClick' }
   /** While view only: a key the Timeline answers to, pressed with the canvas focused. */
-  | { type: 'viewKey'; key: ViewerViewKey };
+  | { type: 'viewKey'; key: ViewerViewKey }
+  /** A note's mark on a board was right-clicked at this point of the page, for its menu (Copy image). */
+  | { type: 'boardMenu'; board: number; mark: number; x: number; y: number }
+  /** A press or a key in the page while that menu was open, which closes it. */
+  | { type: 'boardMenuDismiss' };
 
 export type ViewerViewKey = 'left' | 'right' | 'enter' | 'escape';
 
 /**
  * The canvas toolbar's choice (#1370 [79], [80], [83]). Draw: a drag draws from anywhere and a
- * click does nothing. Select: a click picks one element and a drag moves the canvas. None: a drag
- * moves the canvas and a click does nothing.
+ * click does nothing. Select: a click picks one element and a drag moves the canvas. Box: a drag
+ * picks the outermost elements it holds whole, as one mark, and a click picks as Select does.
+ * None: a drag moves the canvas and a click does nothing.
  */
 export type ViewerTool = 'draw' | 'select' | 'none';
 
+/** A tool a toolbar button or a hotkey turns on. */
+export type ViewerPressedTool = Exclude<ViewerTool, 'none'>;
+
 export const VIEWER_TOOLS: readonly ViewerTool[] = ['draw', 'select', 'none'];
+
+/** The toolbar's buttons, in order. Their hotkeys are numbered the same way. */
+export const VIEWER_PRESSED_TOOLS: readonly ViewerPressedTool[] = ['draw', 'select'];
 
 export function isViewerTool(value: unknown): value is ViewerTool {
   return typeof value === 'string' && (VIEWER_TOOLS as readonly string[]).includes(value);
+}
+
+/** Each tool's hotkey as the person bound it (a canonical combo), and whether Mod is Cmd. */
+export interface ViewerToolKeys {
+  combos: Partial<Record<ViewerPressedTool, string>>;
+  isMac: boolean;
 }
 
 /** `window.__kngViewer` in the viewer page. */
@@ -203,8 +231,10 @@ export interface ViewerCommands {
   setMarks(marks: ViewerMark[]): void;
   /** Whether a press on a board draws or picks. Off, it drags the canvas. */
   setMarking(on: boolean): void;
-  /** What a left press does while marking: Draw, Select, or neither (it drags the canvas). */
+  /** What a left press does while marking: Draw, Select, Box, or none (it drags the canvas). */
   setTool(tool: ViewerTool): void;
+  /** The tools' hotkeys, which a key pressed on the canvas is matched against. */
+  setToolKeys(keys: ViewerToolKeys): void;
   /** While the Timeline is open: a drag moves the canvas and nothing marks it. */
   setViewOnly(on: boolean): void;
   /** A saved picture over the first board until the next version is drawn, or null to take it away. */
