@@ -280,9 +280,12 @@ export interface SaveVersionInput {
   /**
    * The version this save's build is drawing (#1370 [47]): the save replaces it
    * instead of adding one, when it is still the artifact's latest. Anything else,
-   * a deleted version or a newer one, makes a new version as usual.
+   * a deleted version or a newer one, makes a new version as usual. A function is
+   * read inside the artifact's turn, after the copy: the owner's notes can close
+   * the build while a large copy runs, and the save must not replace the version
+   * they were written on.
    */
-  replaceVersion?: number;
+  replaceVersion?: number | (() => number | undefined);
 }
 
 export interface SaveOriginalInput {
@@ -383,13 +386,39 @@ export class LocalArtifactStore {
     return file.bytes.length;
   }
 
+  /**
+   * Rename `source` in as `parent/target`, replacing a folder already there. The old one is
+   * renamed aside first and back again when the rename in fails, so a failure never leaves a
+   * recorded version with half its files: on Windows a file the viewer is reading can refuse
+   * the delete. An aside the delete leaves is a staging folder, which a save's sweep takes a
+   * day later.
+   */
+  private async replaceFolder(source: string, parent: string, target: string): Promise<void> {
+    const destination = this.fileSystem.join(parent, target);
+    const existing = await this.fileSystem.listDir(destination);
+    if (existing === null) {
+      await this.fileSystem.renameFolder(source, destination);
+      return;
+    }
+    const aside = this.fileSystem.join(parent, stagingName(`${target}.old`));
+    await this.fileSystem.renameFolder(destination, aside);
+    try {
+      await this.fileSystem.renameFolder(source, destination);
+    } catch (error) {
+      // report-ok: the rename's own error is thrown next; a failed move back leaves the old files in the aside, swept later
+      await this.fileSystem.renameFolder(aside, destination).catch(() => undefined);
+      throw error;
+    }
+    // report-ok: the new files are in place; the aside is a staging folder the next save's sweep removes
+    await this.fileSystem.removeTree(aside).catch(() => undefined);
+  }
+
   /** Write `files` into a staging folder beside `target`, then rename it in whole. Returns its bytes. */
   private async writeFolder(parent: string, target: string, files: readonly ArtifactFileInput[]): Promise<number> {
     const staging = this.fileSystem.join(parent, stagingName(target));
     try {
       const sizes = await mapInBatches(files, IO_CONCURRENCY, (file) => this.writeInput(staging, file));
-      await this.fileSystem.removeTree(this.fileSystem.join(parent, target));
-      await this.fileSystem.renameFolder(staging, this.fileSystem.join(parent, target));
+      await this.replaceFolder(staging, parent, target);
       return sizes.reduce((total, size) => total + size, 0);
     } catch (error) {
       await this.fileSystem.removeTree(staging).catch(() => undefined); // report-ok: the write's own error is thrown next
@@ -425,9 +454,7 @@ export class LocalArtifactStore {
     if ((taskDeleteCounts.get(staged.taskId) ?? 0) !== staged.deletes) {
       throw new LocalArtifactRefusal('This task was deleted while the files were being saved.');
     }
-    const destination = this.fileSystem.join(parent, target);
-    await this.fileSystem.removeTree(destination);
-    await this.fileSystem.renameFolder(staged.path, destination);
+    await this.replaceFolder(staged.path, parent, target);
     stagingInFlight.delete(staged.path);
   }
 
@@ -443,7 +470,8 @@ export class LocalArtifactStore {
   /** A new artifact's folder after a save of it failed: what it held is the failed save's alone. */
   private async discardNewArtifact(taskId: string, artifactId: string, staged: StagedFolder | null): Promise<void> {
     if (staged) await this.discardStaged(staged);
-    // report-ok: the save's own error is what its caller receives; a folder left with no record is swept by the next list
+    // report-ok: the save's own error is what its caller receives. A folder left with no record lists as no artifact,
+    // and a list removes it once it holds nothing but staging a day old (removeAbandonedArtifact).
     await this.fileSystem.removeTree(this.artifactFolder(taskId, artifactId)).catch(() => undefined);
   }
 
@@ -523,7 +551,8 @@ export class LocalArtifactStore {
       if (!current) throw missing();
       await this.removeUnrecordedVersions(current);
       const latest = current.versions[current.versions.length - 1] ?? null;
-      if (latest && input.replaceVersion === latest.number) {
+      const replaceVersion = typeof input.replaceVersion === 'function' ? input.replaceVersion() : input.replaceVersion;
+      if (latest && replaceVersion === latest.number) {
         // The build's own version: its files are replaced whole, as a save places any version.
         await this.placeStaged(staged, folder, versionFolder(latest.number));
         const savedAt = now();

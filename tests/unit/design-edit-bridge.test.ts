@@ -8,8 +8,9 @@
  * closed, unlike the other bridges: a watched tool whose file it cannot read is
  * refused.
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { claudeDesignEditSpec } from '../../src/main/agent/adapters/claude/hook-manager';
@@ -27,7 +28,12 @@ const CLAUDE = claudeDesignEditSpec([DRAWING], null);
 const call = (tool: string, input: unknown, cwd: string = PROJECT): string => JSON.stringify({ tool_name: tool, tool_input: input, cwd });
 
 function reasonOf(spec: DesignEditHookSpec, payload: string): string | null {
-  const printed = designEditReply(encodeHookSpec(spec), payload);
+  return designEditReplyFor(spec === undefined ? (undefined as unknown as string) : encodeHookSpec(spec), payload);
+}
+
+/** The refusal's reason for an encoded spec, or null when the call runs. */
+function designEditReplyFor(encodedSpec: string, payload: string): string | null {
+  const printed = designEditReply(encodedSpec, payload);
   if (printed === null) return null;
   const output = (JSON.parse(printed) as { hookSpecificOutput: Record<string, string> }).hookSpecificOutput;
   expect(output).toMatchObject({ hookEventName: 'PreToolUse', permissionDecision: 'deny' });
@@ -71,9 +77,12 @@ describe('design-edit-bridge', () => {
     expect(reasonOf(CLAUDE, JSON.stringify({ tool_name: 'Write', tool_input: { file_path: 'index.html' } }))).toMatch(REFUSED);
   });
 
-  it('prints nothing for a spec it cannot read', () => {
-    expect(designEditReply(undefined as unknown as string, call('Write', {}))).toBeNull();
-    expect(designEditReply('%%%', call('Write', {}))).toBeNull();
+  it('refuses every call when it cannot read its spec, which holds the folders', () => {
+    const unchecked = /^Kangentic could not check this edit, so it was refused\./;
+    const inDrawing = call('Write', { file_path: path.join(DRAWING, 'index.html') });
+    expect(reasonOf(undefined as unknown as DesignEditHookSpec, inDrawing)).toMatch(unchecked);
+    expect(designEditReplyFor('%%%', inDrawing)).toMatch(unchecked);
+    expect(designEditReplyFor(encodeHookSpec({ ...CLAUDE, reply: undefined as unknown as DesignEditHookSpec['reply'] }), inDrawing)).toMatch(unchecked);
   });
 
   it('compares Windows paths in any case and either slash', () => {
@@ -100,6 +109,25 @@ describe('design-edit-bridge', () => {
     const project = path.join(os.tmpdir(), 'shop');
     const spec = claudeDesignEditSpec([path.join(project, '.kangentic', 'drawings', 'task-1')], null);
     expect(reasonOf(spec, call('Write', { file_path: path.join(project, 'src', 'app.ts') }, project))).toMatch(REFUSED);
+  });
+
+  it('closes every name of the temp folder to a project kept inside it, as macOS names its by /private', () => {
+    const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'design-edit-alias-')));
+    const realTemp = path.join(root, 'real');
+    const aliasTemp = path.join(root, 'alias');
+    fs.mkdirSync(realTemp);
+    fs.symlinkSync(realTemp, aliasTemp, 'junction');
+    const tmpdir = vi.spyOn(os, 'tmpdir').mockReturnValue(aliasTemp);
+    try {
+      const project = path.join(realTemp, 'shop');
+      const spec = claudeDesignEditSpec([path.join(project, '.kangentic', 'drawings', 'task-1')], null);
+      expect(spec.folders.map((folder) => path.resolve(folder))).not.toContain(path.resolve(aliasTemp));
+      expect(reasonOf(spec, call('Write', { file_path: path.join(aliasTemp, 'shop', 'src', 'app.ts') }, project))).toMatch(REFUSED);
+      expect(reasonOf(spec, call('Write', { file_path: path.join(project, 'src', 'app.ts') }, project))).toMatch(REFUSED);
+    } finally {
+      tmpdir.mockRestore();
+      fs.rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it('watches exactly the file tools each agent declares', () => {

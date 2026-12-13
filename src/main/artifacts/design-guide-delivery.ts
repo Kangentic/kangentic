@@ -18,6 +18,13 @@
  * paste it again. A session whose agent has reported no conversation id yet is kept here in
  * memory until it does. A delivery that cannot be read sends the guide: one more copy costs
  * tokens, a message without it costs the owner's layout.
+ *
+ * Only an agent that reports its compactions (`AgentAdapter.reportsCompaction`) has its delivery
+ * kept past the session. Any other would keep a delivery its conversation summarized away, so it
+ * gets the guide again in each new session, as a restart.
+ *
+ * Known cost: a guide carried by a held message (no agent running) is not recorded, so the next
+ * message to that agent carries it once more. Its tag says it replaces the earlier copy.
  */
 
 import type { IpcContext } from '../ipc/ipc-context';
@@ -39,6 +46,25 @@ interface GuideSent {
 }
 
 const guideSent = new Map<string, GuideSent>();
+
+/** Compactions seen per session, so a delivery checked before one is not recorded after it. */
+const compactions = new Map<string, number>();
+
+/** The conversation a message goes to. */
+export interface GuideConversation {
+  /** The agent's conversation id now, or null when it has reported none. */
+  id: string | null;
+  /** Its agent reports compactions (`AgentAdapter.reportsCompaction`), so the delivery may outlive the session. */
+  reportsCompaction: boolean;
+}
+
+/** What one message does about the guide. */
+export interface GuideDelivery {
+  /** The whole guide, or null when the conversation already has it. */
+  guide: string | null;
+  /** The message is in. Records the guide it carried, unless the conversation compacted meanwhile. */
+  delivered(): void;
+}
 
 const guideDeliveryReporter = createChokepointReporter('local_artifacts');
 
@@ -75,48 +101,68 @@ function remember(sessionId: string, entry: GuideSent): void {
   }
 }
 
-/**
- * The guide this message carries: the whole text, or null when the conversation already has it.
- * `conversation` is the session's agent conversation id now, when it has reported one.
- */
-export function guideToSend(projectId: string, sessionId: string | null, guide: string, conversation: string | null = null): string | null {
-  // A held message is the next agent's opening one, and that agent has nothing yet.
-  if (sessionId === null) return guide;
-  const key = designGuideKey(guide);
-  const sent = guideSent.get(sessionId);
-  const sameConversation = sent !== undefined
-    && (sent.conversation === null || conversation === null || sent.conversation === conversation);
-  if (sent && sameConversation && sent.key === key) {
-    // Its conversation id came after the guide did: keep the delivery past a restart now.
-    if (sent.conversation === null && conversation !== null) {
-      store(projectId, conversation, guide);
-      remember(sessionId, { ...sent, conversation });
-    }
-    return null;
-  }
-  // A conversation carried on from before this session: a restart, or a `/resume`.
-  if (conversation !== null && storedKey(projectId, conversation) === key) {
-    remember(sessionId, { key, conversation, projectId });
-    return null;
-  }
-  return guide;
+const NOTHING_TO_RECORD = (): void => undefined;
+
+/** The id the database keeps the delivery under: none for an agent that cannot say it compacted. */
+function keptConversation(conversation: GuideConversation): string | null {
+  return conversation.reportsCompaction ? conversation.id : null;
 }
 
-/** The conversation has this guide: its message is in. */
-export function noteGuideSent(projectId: string, sessionId: string, guide: string, conversation: string | null = null): void {
-  remember(sessionId, { key: designGuideKey(guide), conversation, projectId });
-  if (conversation !== null) store(projectId, conversation, guide);
+/**
+ * What a message to `sessionId` does about the guide. A null session is a held message, the
+ * next agent's opening one: that agent has nothing yet.
+ */
+export function guideDelivery(projectId: string, sessionId: string | null, guide: string, conversation: GuideConversation): GuideDelivery {
+  if (sessionId === null) return { guide, delivered: NOTHING_TO_RECORD };
+  const key = designGuideKey(guide);
+  const kept = keptConversation(conversation);
+  const sent = guideSent.get(sessionId);
+  const sameConversation = sent !== undefined
+    && (sent.conversation === null || conversation.id === null || sent.conversation === conversation.id);
+  if (sent && sameConversation && sent.key === key) {
+    // Its conversation id came after the guide did: keep the delivery past a restart now.
+    if (sent.conversation === null && conversation.id !== null) {
+      if (kept !== null) store(projectId, kept, guide);
+      remember(sessionId, { ...sent, conversation: conversation.id });
+    }
+    return { guide: null, delivered: NOTHING_TO_RECORD };
+  }
+  // A conversation carried on from before this session: a restart, or a `/resume`.
+  if (kept !== null && storedKey(projectId, kept) === key) {
+    remember(sessionId, { key, conversation: kept, projectId });
+    return { guide: null, delivered: NOTHING_TO_RECORD };
+  }
+  const compactionsAtCheck = compactions.get(sessionId) ?? 0;
+  return {
+    guide,
+    delivered: () => {
+      // A compaction while the message went in may have summarized it with the rest.
+      if ((compactions.get(sessionId) ?? 0) !== compactionsAtCheck) return;
+      remember(sessionId, { key, conversation: conversation.id, projectId });
+      if (kept !== null) store(projectId, kept, guide);
+    },
+  };
 }
 
 /** The session is gone. Its conversation's delivery stays, for a start that carries it on. */
 export function forgetGuide(sessionId: string): void {
   guideSent.delete(sessionId);
+  compactions.delete(sessionId);
 }
 
 /** The session's conversation compacted, so the guide it was sent is summarized away. */
 export function forgetGuideOnCompaction(context: IpcContext, sessionId: string): void {
   const sent = guideSent.get(sessionId);
   guideSent.delete(sessionId);
+  const count = (compactions.get(sessionId) ?? 0) + 1;
+  compactions.delete(sessionId);
+  compactions.set(sessionId, count);
+  // A session dropped here reads 0 again, which a delivery checked at a higher count takes as a compaction.
+  while (compactions.size > MAX_REMEMBERED) {
+    const oldest = compactions.keys().next().value;
+    if (oldest === undefined) break;
+    compactions.delete(oldest);
+  }
   const session = context.sessionManager.getSession(sessionId);
   const projectId = session?.projectId ?? sent?.projectId;
   const conversation = session?.agentSessionId ?? sent?.conversation ?? null;

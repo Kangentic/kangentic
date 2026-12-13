@@ -97,6 +97,12 @@ const startAborts = new Map<string, AbortController>();
 const handedOver = new Set<string>();
 /** The end of each task's last Design agent: its process is still exiting, and the next one waits for it. */
 const ending = new Map<string, Promise<unknown>>();
+/**
+ * Tasks whose Design agents are being ended for good (Done, a reset, a delete, a
+ * project closing), each to how many such ends run. No start begins meanwhile: one
+ * begun while the end waits on an exit would outlive it, since the end has looked.
+ */
+const stopping = new Map<string, number>();
 /** The record last written for each of those, since 'session-changed' fires all the time. */
 const recordedConversations = new Map<string, string>();
 /**
@@ -168,6 +174,7 @@ export async function designAgentSessionFor(context: IpcContext, projectId: stri
   warmed.delete(taskId);
   const chosen = chosenDesignAgent(context, projectId);
   if (!chosen) return null;
+  if (stopping.has(taskId)) throw new RefusalError(ENDED_WHILE_STARTING);
 
   const pending = starting.get(taskId);
   if (pending) return pending;
@@ -228,7 +235,7 @@ function awaitsWorktree(context: IpcContext, project: Project, task: Task): bool
  */
 export function warmDesignAgent(context: IpcContext, projectId: string, taskId: string): void {
   const chosen = chosenDesignAgent(context, projectId);
-  if (!chosen || starting.has(taskId)) return;
+  if (!chosen || starting.has(taskId) || stopping.has(taskId)) return;
   const live = liveDesignAgentOf(context, taskId);
   const startedOn = warmed.get(taskId);
   if (live && (live.hasUserInput || !startedOn || startedOn === chosen)) return;
@@ -382,6 +389,8 @@ async function launchDesignAgent(
   if (!task) throw new RefusalError('That task is gone.');
   const lane = repos.swimlanes.getById(task.swimlane_id);
   if (lane?.role === 'done') throw new RefusalError('This task is done. Move it out of Done to send the Design agent notes.');
+  // A To Do task has no worktree, so the agent would draw against the project's own checkout.
+  if (lane?.role === 'todo') throw new RefusalError('This task is in To Do. Move it out of To Do to send the Design agent notes.');
 
   // An exited row from an earlier run (it exited on its own, or a host was lost) is replaced.
   for (const stale of designAgentSessionsOf(context, taskId)) await endDesignAgentSession(context, stale.id);
@@ -433,6 +442,7 @@ async function launchDesignAgent(
   const eventsOutputPath = path.join(sessionDirectory, 'activity.json');
 
   let hostFiles: HostFileSync | null = null;
+  let spawnCalled = false;
   try {
     hostFiles = await pullHostFilesFor(adapter, cwd, cliTarget);
     await adapter.ensureTrust(cwd, cliTarget);
@@ -512,6 +522,7 @@ async function launchDesignAgent(
       shell,
       cliTarget: toStoredCliTarget(cliTarget),
     };
+    spawnCalled = true;
     const session = await context.sessionManager.spawn(spawnInput);
     hostFiles = null;
     // A resumed one was briefed in the conversation it carries on.
@@ -552,6 +563,12 @@ async function launchDesignAgent(
       await failResume();
       const current = context.sessionManager.getSession(session.id);
       if (!current || current.status === 'exited') throw new RefusalError(EXITED_AS_IT_STARTED);
+      // An agent that exited and left its shell open, as a resume another adapter's CLI refuses does
+      // (only some can name the refusal), would take the first message as a shell command.
+      if (await untilEnded(context.sessionManager.hasAgentLeft(session.id), signal)) {
+        if (resumed) throw new ResumeFailedError(adapter.name, 'exited', cliTarget?.kind ?? 'local');
+        throw new RefusalError(EXITED_AS_IT_STARTED);
+      }
       if (!atInput) {
         // A sign-in or a trust prompt, most often. It stays up, and its bar shows, for the person to answer.
         stalled = true;
@@ -566,7 +583,19 @@ async function launchDesignAgent(
     }
   } catch (error) {
     hostFiles?.abandon();
+    // No agent ran in it. Once a spawn was asked for, a PTY may still be writing there, so
+    // that folder waits for endDesignAgentSession or the prune.
+    if (!spawnCalled) removeSessionFolder(sessionDirectory);
     throw error;
+  }
+}
+
+function removeSessionFolder(sessionDirectory: string): void {
+  try {
+    fs.rmSync(sessionDirectory, { recursive: true, force: true });
+  } catch {
+    // report-ok: a session folder this cannot remove is left for pruneOrphanedDirectories,
+    // which clears unreferenced session folders at a cold open.
   }
 }
 
@@ -594,12 +623,7 @@ export async function endDesignAgentSession(context: IpcContext, sessionId: stri
   }
   const project = context.projectRepo.getById(session.projectId);
   if (!project) return;
-  try {
-    fs.rmSync(path.join(resolveProjectRoot(project.path), '.kangentic', 'sessions', sessionId), { recursive: true, force: true });
-  } catch {
-    // report-ok: a session folder this cannot remove is left for pruneOrphanedDirectories,
-    // which clears unreferenced session folders at a cold open.
-  }
+  removeSessionFolder(path.join(resolveProjectRoot(project.path), '.kangentic', 'sessions', sessionId));
 }
 
 /**
@@ -615,16 +639,22 @@ export async function endDesignAgentFor(context: IpcContext, projectId: string |
 
 /** End a task's Design agent, and stop a start on its way. */
 async function stopDesignAgentsOf(context: IpcContext, taskId: string): Promise<void> {
-  if (!designedTasks.has(taskId)) return;
-  const inFlight = starting.get(taskId);
-  if (inFlight) {
-    startAborts.get(taskId)?.abort();
-    // report-ok: designAgentSessionFor reports a failed start; this only waits for it to settle.
-    await inFlight.catch(() => undefined);
+  stopping.set(taskId, (stopping.get(taskId) ?? 0) + 1);
+  try {
+    if (!designedTasks.has(taskId)) return;
+    const inFlight = starting.get(taskId);
+    if (inFlight) {
+      startAborts.get(taskId)?.abort();
+      // report-ok: designAgentSessionFor reports a failed start; this only waits for it to settle.
+      await inFlight.catch(() => undefined);
+    }
+    await Promise.all(designAgentSessionsOf(context, taskId).map((session) => endDesignAgentSession(context, session.id)));
+    if (!starting.has(taskId)) designedTasks.delete(taskId);
+  } finally {
+    const remaining = (stopping.get(taskId) ?? 1) - 1;
+    if (remaining > 0) stopping.set(taskId, remaining);
+    else stopping.delete(taskId);
   }
-  await Promise.all(designAgentSessionsOf(context, taskId).map((session) => endDesignAgentSession(context, session.id)));
-  // A send while this end ran may have started a new one, which keeps the entry.
-  if (!starting.has(taskId)) designedTasks.delete(taskId);
 }
 
 /** Every Design agent of a project, for its delete, hide or relocate. Each task keeps its conversation. */

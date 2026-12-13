@@ -40,8 +40,15 @@ function openNow(taskId: string, artifactId: string, projectId: string, field: E
   store.openArtifacts(taskId, artifactId, projectId);
 }
 
+/**
+ * Each task's wait for a pause in typing. A newer first save (the first artifact deleted and
+ * another made) replaces it, so the newest one opens and one listener runs per task.
+ */
+const pendingOpens = new Map<string, () => void>();
+
 export function openArtifactsOnFirstSave({ opens, taskId, artifactId, projectId }: LocalArtifactsChangedEvent): void {
   if (!opens || artifactId === null) return;
+  pendingOpens.get(taskId)?.();
   // A terminal's keys are stamped already; another field's are counted from the save on.
   let lastFieldKeyAt = performance.now();
   const openOncePaused = (): boolean => {
@@ -57,9 +64,13 @@ export function openArtifactsOnFirstSave({ opens, taskId, artifactId, projectId 
 
   const noteKey = (): void => { lastFieldKeyAt = performance.now(); };
   window.addEventListener('keydown', noteKey, { capture: true });
-  const timer = window.setInterval(() => {
-    if (!openOncePaused()) return;
+  const stop = (): void => {
     window.clearInterval(timer);
     window.removeEventListener('keydown', noteKey, { capture: true });
+    if (pendingOpens.get(taskId) === stop) pendingOpens.delete(taskId);
+  };
+  const timer = window.setInterval(() => {
+    if (openOncePaused()) stop();
   }, TYPING_CHECK_MS);
+  pendingOpens.set(taskId, stop);
 }

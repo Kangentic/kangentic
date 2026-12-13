@@ -34,6 +34,7 @@ import { artifactPlaceFor, artifactStoreFor, localArtifactEvents, refreshLocalAr
 import type { LocalArtifactStore } from '../../artifacts/local/local-artifact-store';
 import type { IpcContext } from '../ipc-context';
 import { broadcast } from '../../pop-out/window-broadcast';
+import { recordPush } from '../../diagnostics/ipc-recorder';
 import { withTaskLock } from '../task-lifecycle-lock';
 
 interface Scope {
@@ -340,7 +341,10 @@ function publishTerminalsElsewhere(): void {
   for (const browserWindow of BrowserWindow.getAllWindows()) {
     if (browserWindow.isDestroyed() || browserWindow.webContents.isDestroyed()) continue;
     const target = browserWindow.webContents;
-    target.send(IPC.ARTIFACTS_TERMINALS_ELSEWHERE, terminalHolds.heldElsewhere(target.id));
+    // Each window gets its own list, so this is no `broadcast`, which records the push itself.
+    const heldElsewhere = terminalHolds.heldElsewhere(target.id);
+    target.send(IPC.ARTIFACTS_TERMINALS_ELSEWHERE, heldElsewhere);
+    recordPush(IPC.ARTIFACTS_TERMINALS_ELSEWHERE, [heldElsewhere]);
   }
 }
 

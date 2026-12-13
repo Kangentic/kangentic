@@ -64,6 +64,8 @@ export class CodexAdapter implements AgentAdapter {
   // (`rate-limits.ts`), so the context bar shows its own limits on Codex sessions.
   readonly reportsRateLimits = true;
   readonly displayName = 'Codex CLI';
+  // The PreCompact hook (hook-manager.ts).
+  readonly reportsCompaction = true;
   readonly sessionType = 'codex_agent';
   readonly processNames: readonly string[] = ['codex', '@openai/codex'];
   readonly supportsCallerSessionId = false;

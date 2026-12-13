@@ -3194,7 +3194,10 @@
       terminalsElsewhere: async function () { return []; },
       onTerminalsElsewhere: function (callback) {
         if (typeof window !== 'undefined') window.__mockTerminalsElsewhere = callback;
-        return function () {};
+        // An unmounted view stops hearing the push, as the preload's listener does.
+        return function () {
+          if (typeof window !== 'undefined' && window.__mockTerminalsElsewhere === callback) window.__mockTerminalsElsewhere = undefined;
+        };
       },
       openSettings: async function () {
         if (typeof window !== 'undefined') window.__mockArtifactsSettingsOpened = true;

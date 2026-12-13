@@ -330,6 +330,8 @@ export class ClaudeAdapter implements AgentAdapter {
   /** Its hooks start the event bridge as a bare `node` (`AgentAdapter.hooksRunNode`). */
   readonly hooksRunNode = true;
   readonly displayName = 'Claude Code';
+  // The PreCompact hook (hook-manager.ts).
+  readonly reportsCompaction = true;
   readonly sessionType = 'claude_agent';
   readonly processNames: readonly string[] = ['claude', '@anthropic-ai/claude-code'];
   readonly supportsCallerSessionId = true;

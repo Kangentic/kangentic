@@ -23,7 +23,8 @@ export function showTextContextMenu(wc: WebContents, params: ContextMenuParams):
     {
       label: translateText(msg({ message: 'Copy', context: 'Action' })),
       accelerator: 'CmdOrCtrl+C',
-      enabled: params.editFlags.canCopy || true,
+      // Always on: over a terminal's canvas Chromium reports canCopy false while xterm holds a selection.
+      enabled: true,
       click: () => {
         wc.executeJavaScript(`
           (function() {

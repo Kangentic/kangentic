@@ -69,6 +69,8 @@ export class QwenAdapter implements AgentAdapter {
   // Accounts are built (`accounts.ts`, `QWEN_ACCOUNT_SUPPORT`, a key file per account) and not
   // enabled: nothing was run. This adapter declares none until a session is seen using a key file.
   readonly displayName = 'Qwen Code';
+  // The PreCompact hook (hook-manager.ts).
+  readonly reportsCompaction = true;
   readonly sessionType = 'qwen_agent';
   readonly processNames: readonly string[] = ['qwen', '@qwen-code/qwen-code'];
   readonly supportsCallerSessionId = true;

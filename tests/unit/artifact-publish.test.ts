@@ -300,6 +300,22 @@ describe('a Publish with no link', () => {
     expect(test.ended).toEqual([expect.objectContaining({ outcome: 'failed', failure: 'timed-out' })]);
   });
 
+  // The agent may still be publishing the first one, so its link would land on the second artifact.
+  it('takes no other Publish from that agent until the turn it timed out in ends', async () => {
+    const test = rig();
+    await test.publisher.publish(test.request());
+    test.advance(PUBLISH_DEADLINE_MS);
+
+    const second = test.request({ artifactId: 'art000000002' });
+    await expect(test.publisher.publish(second)).rejects.toThrow(AGENT_BUSY_PUBLISHING);
+    test.publisher.onLinks('design-1', [PAGE]);
+    expect(test.bound).toEqual([]);
+
+    test.publisher.onTurnEnded('design-1', test.clock.now - PUBLISH_DEADLINE_MS);
+    await test.publisher.publish(second);
+    expect(test.pastes).toHaveLength(2);
+  });
+
   // The link comes from Claude's Artifact tool result, a contract no test of ours can run. When it
   // changes, these reports are how we hear of it: each says what the tool did while the Publish waited.
   it('reports a no-link failure with what the publish tool did', async () => {

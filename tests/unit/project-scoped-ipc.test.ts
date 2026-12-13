@@ -186,4 +186,27 @@ describe('project-scoped IPC parity', () => {
         + unclassified.join('\n'),
     ).toEqual([]);
   });
+
+  // A task's artifacts live in its project's folder, and a send or a warm-up starts that task's
+  // Design agent, so each ARTIFACTS_* call routes by the project the view showed when it was
+  // made. These act on a window or a guest page instead, and name no task.
+  const ARTIFACTS_WINDOW_CHANNELS = new Set([
+    'ARTIFACTS_SHOW_PUBLISH_BUTTONS',
+    'ARTIFACTS_LIVE_LINK_GUEST',
+    'ARTIFACTS_PICK_ELEMENT',
+    'ARTIFACTS_HOLD_TERMINALS',
+    'ARTIFACTS_GET_TERMINALS_ELSEWHERE',
+    'ARTIFACTS_OPEN_SETTINGS',
+  ]);
+
+  it('every artifacts invoke forwards an explicit projectId, unless it acts on a window', () => {
+    const artifactCalls = [...source.matchAll(/ipcRenderer\.invoke\(\s*IPC\.(ARTIFACTS_[A-Z0-9_]+)((?:,\s*[^)]*)?)\)/g)];
+    expect(artifactCalls.length).toBeGreaterThan(10);
+    const offenders = artifactCalls
+      .filter((match) => !ARTIFACTS_WINDOW_CHANNELS.has(match[1]) && !/\bprojectId\b/.test(match[2] ?? ''))
+      .map((match) => match[1]);
+    expect(offenders, `These artifacts channels name a task but route by the ambient project:\n${offenders.join('\n')}`).toEqual([]);
+    const present = new Set(artifactCalls.map((match) => match[1]));
+    expect([...ARTIFACTS_WINDOW_CHANNELS].filter((channel) => !present.has(channel))).toEqual([]);
+  });
 });

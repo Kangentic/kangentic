@@ -1021,7 +1021,7 @@ app.on('web-contents-created', (_event, contents) => {
     if (liveLinkGuest && input.key === 'Escape' && !input.isComposing) {
       inputEvent.preventDefault();
       const liveLinkHostWindow = BrowserWindow.fromWebContents(contents.hostWebContents ?? contents);
-      if (liveLinkHostWindow && !liveLinkHostWindow.isDestroyed()) {
+      if (liveLinkHostWindow && !liveLinkHostWindow.isDestroyed() && !liveLinkHostWindow.webContents.isDestroyed()) {
         liveLinkHostWindow.webContents.send(IPC.ARTIFACTS_LIVE_LINK_ESCAPE, contents.id);
       }
       return;

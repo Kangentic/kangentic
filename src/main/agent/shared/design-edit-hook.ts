@@ -40,19 +40,19 @@ export function designEditDenyText(drawingFolder: string): string {
   return `You only draw. Write the drawing in ${drawingFolder}, then save it with ${DESIGN_EDIT_SAVE_TOOL}.`;
 }
 
-/** This machine's temp folder, by each name a CLI may know it. */
-function localTempFolders(): string[] {
+/** This machine's temp folders, each with every name a CLI may know it by. */
+function localTempFolders(): string[][] {
   const folders = [os.tmpdir()];
   if (process.platform !== 'win32') folders.push('/tmp');
   // macOS links its temp folders into /private, and Windows may name the user's by its short name.
-  return [...new Set(folders.flatMap((folder) => {
+  return folders.map((folder) => {
     try {
-      return [folder, fs.realpathSync.native(folder)];
+      return [...new Set([folder, fs.realpathSync.native(folder)])];
     } catch {
       // report-ok: a temp folder that is missing holds no scratch files, and its plain name stays listed.
       return [folder];
     }
-  }))];
+  });
 }
 
 function isUnder(folder: string, child: string): boolean {
@@ -74,10 +74,14 @@ export function designEditSpec(input: {
 }): DesignEditHookSpec {
   const { editFolders, place } = input;
   const drawingFolders = editFolders.map((folder) => cliPathForTarget(folder, place));
-  // A project kept inside the temp folder would otherwise be open to every edit.
+  // A project kept inside the temp folder would otherwise be open to every edit. The hook
+  // compares names, so a temp folder holding the drawings goes by all its names.
   const tempFolders = place
     ? ['/tmp'].filter((temp) => !drawingFolders.some((folder) => folder.startsWith(`${temp}/`)))
-    : localTempFolders().filter((temp) => !editFolders.some((folder) => isUnder(temp, folder))).map(toForwardSlash);
+    : [...new Set(localTempFolders()
+      .filter((names) => !names.some((temp) => editFolders.some((folder) => isUnder(temp, folder))))
+      .flat()
+      .map(toForwardSlash))];
   return {
     toolField: 'tool_name',
     inputField: 'tool_input',

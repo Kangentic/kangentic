@@ -181,7 +181,8 @@ function makeContext(): Context {
   } as unknown as Context;
 }
 
-function addTask(taskId: string, worktreePath: string | null = null, laneRole = 'todo'): void {
+/** A task in a lane of that role: a working column unless the test says To Do or Done. */
+function addTask(taskId: string, worktreePath: string | null = null, laneRole = 'planning'): void {
   tasks.set(taskId, { id: taskId, swimlane_id: `lane-${taskId}`, worktree_path: worktreePath });
   laneRoles.set(`lane-${taskId}`, laneRole);
 }
@@ -443,15 +444,48 @@ describe('designAgentSessionFor', () => {
     expect(spawnInputs).toHaveLength(1);
   });
 
-  it('refuses a task in a done lane and spawns nothing', async () => {
-    addTask('task-done', null, 'done');
+  it.each([
+    ['done', 'This task is done.'],
+    // It has no worktree, so the agent would draw against the project's own checkout.
+    ['todo', 'This task is in To Do.'],
+  ])('refuses a task in a %s lane and spawns nothing', async (laneRole, refusal) => {
+    addTask('task-closed-lane', null, laneRole);
     const { designAgentSessionFor } = await freshModule();
 
-    await expect(designAgentSessionFor(makeContext(), PROJECT_ID, 'task-done')).rejects.toMatchObject({
+    await expect(designAgentSessionFor(makeContext(), PROJECT_ID, 'task-closed-lane')).rejects.toMatchObject({
       name: 'RefusalError',
-      message: expect.stringContaining('done'),
+      message: expect.stringContaining(refusal),
     });
     expect(spawnInputs).toHaveLength(0);
+  });
+
+  it('never pastes into the shell an agent left as it started, and resumes fresh after a refused resume', async () => {
+    addTask('task-left', '/work/trees/task-left');
+    keepConversation('task-left', { cwd: '/work/trees/task-left' });
+    // No adapter word for a missing conversation: the CLI just exits and its shell stays.
+    mocks.agentGet.mockReturnValue({ ...mocks.agentGet(), namesMissingConversation: undefined });
+    hasAgentLeft.mockImplementation(async (sessionId: string) => sessionId === spawnInputs[0]?.id);
+    const { designAgentSessionFor } = await freshModule();
+
+    const sessionId = await designAgentSessionFor(makeContext(), PROJECT_ID, 'task-left');
+
+    expect(spawnInputs).toHaveLength(2);
+    expect(spawnInputs[0].agentSessionId).toBe('conversation-1');
+    expect(sessionId).toBe(spawnInputs[1].id);
+    expect(kill).toHaveBeenCalledWith(spawnInputs[0].id);
+    expect(conversations.has('task-left')).toBe(false);
+  });
+
+  it('refuses a fresh start whose agent left its shell, and leaves no session', async () => {
+    addTask('task-left-fresh');
+    hasAgentLeft.mockResolvedValue(true);
+    const { designAgentSessionFor } = await freshModule();
+
+    await expect(designAgentSessionFor(makeContext(), PROJECT_ID, 'task-left-fresh')).rejects.toMatchObject({
+      name: 'RefusalError',
+      message: 'The Design agent exited as it started.',
+    });
+    expect(sessions.size).toBe(0);
   });
 
   it('replaces an exited earlier row with a new start', async () => {
@@ -622,6 +656,26 @@ describe('endDesignAgentFor', () => {
     expect(sessions.has(sessionId as string)).toBe(false);
   });
 
+  it('keeps the session folder until the agent has exited, then removes it', async () => {
+    addTask('task-folder');
+    const { designAgentSessionFor, endDesignAgentFor } = await freshModule();
+    const context = makeContext();
+    const sessionId = await designAgentSessionFor(context, PROJECT_ID, 'task-folder') as string;
+    const sessionFolder = path.join(projectRoot, '.kangentic', 'sessions', sessionId);
+    expect(fs.existsSync(sessionFolder)).toBe(true);
+    let exit: () => void = () => undefined;
+    awaitExit.mockReturnValueOnce(new Promise<void>((resolve) => { exit = resolve; }));
+
+    const ended = endDesignAgentFor(context, PROJECT_ID, 'task-folder');
+    await vi.waitFor(() => expect(remove).toHaveBeenCalledWith(sessionId));
+    // The agent's SessionEnd hook still writes here while it exits.
+    expect(fs.existsSync(sessionFolder)).toBe(true);
+    exit();
+    await ended;
+
+    expect(fs.existsSync(sessionFolder)).toBe(false);
+  });
+
   it('ends nothing and reads no session list for a task never started in this run', async () => {
     const { endDesignAgentFor } = await freshModule();
 
@@ -648,6 +702,39 @@ describe('endDesignAgentFor', () => {
     expect(kill).toHaveBeenCalledWith(startedId);
     expect(remove).toHaveBeenCalledWith(startedId);
     expect(sessions.has(startedId)).toBe(false);
+  });
+
+  it('starts nothing for a send that comes while the end waits on the old agent\'s exit', async () => {
+    addTask('task-race');
+    const { designAgentSessionFor, endDesignAgentFor, warmDesignAgent } = await freshModule();
+    const context = makeContext();
+    await designAgentSessionFor(context, PROJECT_ID, 'task-race');
+    let exit: () => void = () => undefined;
+    awaitExit.mockReturnValueOnce(new Promise<void>((resolve) => { exit = resolve; }));
+
+    const ended = endDesignAgentFor(context, PROJECT_ID, 'task-race');
+    await vi.waitFor(() => expect(awaitExit).toHaveBeenCalled());
+    const send = designAgentSessionFor(context, PROJECT_ID, 'task-race').then(() => 'resolved', (error: unknown) => error);
+    warmDesignAgent(context, PROJECT_ID, 'task-race');
+    exit();
+    await ended;
+
+    expect(await send).toMatchObject({ name: 'RefusalError', message: 'The task moved on before its Design agent started.' });
+    expect(spawnInputs).toHaveLength(1);
+    expect(sessions.size).toBe(0);
+    // Once the end is over, the task can have one again.
+    expect(await designAgentSessionFor(context, PROJECT_ID, 'task-race')).toBe(spawnInputs[1].id);
+  });
+
+  it('leaves no session folder behind when a start fails before its spawn', async () => {
+    addTask('task-trust-fails');
+    mocks.agentGet.mockReturnValue({ ...mocks.agentGet(), ensureTrust: async () => { throw new Error('trust file is read-only'); } });
+    const { designAgentSessionFor } = await freshModule();
+
+    await expect(designAgentSessionFor(makeContext(), PROJECT_ID, 'task-trust-fails')).rejects.toThrow('trust file is read-only');
+
+    expect(spawnInputs).toHaveLength(0);
+    expect(fs.readdirSync(path.join(projectRoot, '.kangentic', 'sessions'))).toEqual([]);
   });
 
   it('aborts a start still queued for a slot and ends the session it started', async () => {

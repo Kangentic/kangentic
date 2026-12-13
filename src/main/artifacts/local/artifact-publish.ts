@@ -130,6 +130,11 @@ export function createArtifactPublisher(deps: ArtifactPublisherDeps): ArtifactPu
   const pending = new Map<string, PendingPublish>();
   /** Links each session bound, kept while it lives, so its message quoting one adds no task link. */
   const bound = new Map<string, Set<string>>();
+  /**
+   * Sessions whose Publish timed out while the agent still worked on it, until that turn ends. Its
+   * link can still come, and a new Publish then would take it for another artifact.
+   */
+  const finishingTimedOut = new Set<string>();
 
   const settle = (record: PendingPublish): boolean => {
     if (pending.get(record.sessionId) !== record) return false;
@@ -151,6 +156,7 @@ export function createArtifactPublisher(deps: ArtifactPublisherDeps): ArtifactPu
 
   const fail = (record: PendingPublish, failure: ArtifactPublishFailure): void => {
     if (!settle(record)) return;
+    if (failure === 'timed-out') finishingTimedOut.add(record.sessionId);
     if (failure === 'no-link' || failure === 'timed-out') deps.reportNoLink(record.sessionId, failure, record.publishTool);
     deps.ended({ ...fields(record), outcome: 'failed', failure });
   };
@@ -172,7 +178,7 @@ export function createArtifactPublisher(deps: ArtifactPublisherDeps): ArtifactPu
       if (!artifact.versions.some((entry) => entry.number === request.version)) throw new RefusalError('That version is gone.');
       const sessionId = await request.designAgentSession();
       if (!sessionId) throw new RefusalError(NO_PUBLISHING_AGENT);
-      if (pending.has(sessionId)) throw new RefusalError(AGENT_BUSY_PUBLISHING);
+      if (pending.has(sessionId) || finishingTimedOut.has(sessionId)) throw new RefusalError(AGENT_BUSY_PUBLISHING);
       // The waits above let another press of Publish in.
       if (inFlight(request.projectId, request.taskId, request.artifactId)) throw new RefusalError(ALREADY_PUBLISHING);
 
@@ -246,6 +252,7 @@ export function createArtifactPublisher(deps: ArtifactPublisherDeps): ArtifactPu
     },
 
     onTurnEnded(sessionId, turnStartedAt) {
+      finishingTimedOut.delete(sessionId);
       const record = pending.get(sessionId);
       if (!record) return;
       // The turn the agent was in when the request arrived: it has not read it yet.
@@ -261,6 +268,7 @@ export function createArtifactPublisher(deps: ArtifactPublisherDeps): ArtifactPu
       const record = pending.get(sessionId);
       if (record) fail(record, 'agent-exited');
       bound.delete(sessionId);
+      finishingTimedOut.delete(sessionId);
     },
   };
 }

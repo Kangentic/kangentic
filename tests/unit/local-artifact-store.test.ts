@@ -128,6 +128,26 @@ describe('LocalArtifactStore', () => {
     expect(afterDelete).toMatchObject({ version: 4, replaced: false });
   });
 
+  it('keeps the version it was replacing whole when the new files cannot be renamed in', async () => {
+    const { artifact } = await store.saveVersion({ taskId: TASK_ID, name: 'Board', files: page('<p>one</p>') });
+    const real = localArtifactFs(projectPath);
+    // As Windows does when the viewer holds a file of the folder open.
+    const refusing = { ...real, renameFolder: async (fromPath: string, toPath: string) => {
+      const newFiles = path.basename(fromPath).startsWith('.save.staging-');
+      if (newFiles && path.basename(toPath) === 'v1') throw Object.assign(new Error('busy'), { code: 'EBUSY' });
+      return real.renameFolder(fromPath, toPath);
+    } };
+    const blocked = new LocalArtifactStore(refusing);
+    await expect(blocked.saveVersion({ taskId: TASK_ID, artifactId: artifact.id, files: page('<p>two</p>'), replaceVersion: 1 })).rejects.toThrow('busy');
+    expect((await store.readFile(TASK_ID, artifact.id, 1, 'index.html'))?.toString()).toBe('<p>one</p>');
+    expect((await store.get(TASK_ID, artifact.id))?.versions.map((version) => version.number)).toEqual([1]);
+
+    // Once the rename goes through, the replace leaves no aside behind.
+    await store.saveVersion({ taskId: TASK_ID, artifactId: artifact.id, files: page('<p>three</p>'), replaceVersion: 1 });
+    expect((await store.readFile(TASK_ID, artifact.id, 1, 'index.html'))?.toString()).toBe('<p>three</p>');
+    expect(fs.readdirSync(path.join(projectPath, '.kangentic', 'artifacts', TASK_ID, artifact.id)).filter((name) => name.startsWith('.'))).toEqual([]);
+  });
+
   it('gives the next new version the notes sent for it, and keeps them across a restart and a replace', async () => {
     const { artifact } = await store.saveVersion({ taskId: TASK_ID, name: 'Board', files: page() });
     await store.addPendingPrompt(TASK_ID, artifact.id, ['Bluer']);

@@ -173,7 +173,12 @@ export function droidBrowserPolicySpec(servers: string[], configPath: string): B
   });
 }
 
-/** The tools that change a file, and the argument naming it (`DroidAdapter.fileChangeTools`). */
+/**
+ * The tools that change a file, and the argument naming it (`DroidAdapter.fileChangeTools`).
+ * ApplyPatch's input has no `file_path` (Factory's hooks docs: it is not aliased to Edit for that
+ * reason), so the design edit hook refuses it in any folder and a Design agent draws with Create
+ * and Edit. Keep it listed: an unlisted tool is one the hook lets run anywhere.
+ */
 export const DROID_FILE_CHANGE_TOOLS = [
   { tool: 'Create', pathField: 'file_path' },
   { tool: 'Edit', pathField: 'file_path' },

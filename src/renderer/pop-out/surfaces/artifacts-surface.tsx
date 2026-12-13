@@ -60,6 +60,8 @@ export const artifactsSurface: SurfaceDescriptor<'artifacts'> = {
     void useConfigStore.getState().loadConfig();
     void useConfigStore.getState().loadAgentList();
     void useSessionStore.getState().syncSessions();
+    // A save pushed while the update applied would otherwise stay missing until the next one.
+    void useLocalArtifactsStore.getState().loadKnownTasks();
   },
 
   inAppSurface: 'artifacts-view',

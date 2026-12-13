@@ -24,8 +24,14 @@
  *
  * A call to a tool that is not watched, or one whose file is inside a listed
  * folder, prints nothing and runs. Anything else is refused: the CLI only runs
- * this for a watched tool, so a payload it cannot read is one too. A spec it
- * cannot read prints nothing, since it holds the refusal.
+ * this for a watched tool, so a payload it cannot read is one too. So is a spec
+ * it cannot read, with a refusal of its own, and a crash exits 2, which Claude
+ * Code and Droid both read as a block. What still lets an edit through is a hook
+ * that never runs (no `node` on the shell's PATH) or one the CLI times out.
+ *
+ * The check is on the path as written, `..` resolved, never on links: a link
+ * already in the drawing folder leads out of it. It keeps a note from talking the
+ * agent into editing code. It is not a sandbox, and a shell command passes it.
  *
  * Main also loads this file, for a CLI in a WSL distro or on an SSH host: there
  * the hook publishes its request to a file (`wsl-hook-transport.ts`) and
@@ -36,6 +42,14 @@ const path = require('node:path');
 
 /** A drawing arrives whole in the payload, its pictures inlined, so this is far over the other bridges' limit. */
 const MAX_STDIN_CHARACTERS = 64 * 1024 * 1024;
+
+/** Why a call is refused when the hook could not check it. */
+const UNCHECKED_TEXT = 'Kangentic could not check this edit, so it was refused. You only draw: write in your drawing folder.';
+
+/** The refusal for a spec it cannot read, in the PreToolUse shape both Claude Code and Droid take. */
+const UNREADABLE_SPEC_REPLY = {
+  hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: UNCHECKED_TEXT },
+};
 
 /** True when a resolved path is inside the folder, and is not the folder itself. */
 function isInside(style, folder, resolved) {
@@ -79,11 +93,11 @@ function mayRun(spec, input) {
 function designEditReply(encodedSpec, input) {
   let spec;
   try {
-    spec = JSON.parse(Buffer.from(encodedSpec, 'base64').toString('utf8'));
+    spec = JSON.parse(Buffer.from(String(encodedSpec), 'base64').toString('utf8'));
   } catch {
-    return null;
+    spec = null;
   }
-  if (!spec || typeof spec !== 'object' || !spec.reply) return null;
+  if (!spec || typeof spec !== 'object' || !spec.reply) return JSON.stringify(UNREADABLE_SPEC_REPLY);
   try {
     return mayRun(spec, input) ? null : JSON.stringify(spec.reply);
   } catch {
@@ -94,6 +108,11 @@ function designEditReply(encodedSpec, input) {
 module.exports = { designEditReply };
 
 if (require.main === module) {
+  // Exit 2 blocks the call. Any other failure would be a non-blocking error, and the edit would run.
+  process.on('uncaughtException', () => {
+    process.stderr.write(`${UNCHECKED_TEXT}\n`);
+    process.exit(2);
+  });
   const [, , encodedSpec] = process.argv;
   const chunks = [];
   let characters = 0;

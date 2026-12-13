@@ -17,7 +17,7 @@ vi.mock('../../src/main/analytics/handled-report', () => ({
 
 import { runProjectMigrations } from '../../src/main/db/migrations';
 import { DesignGuideDeliveryRepository, GUIDE_DELIVERY_KEPT_MS } from '../../src/main/db/repositories/design-guide-delivery-repository';
-import { forgetGuide, guideToSend, noteGuideSent, registerDesignGuideDelivery } from '../../src/main/artifacts/design-guide-delivery';
+import { forgetGuide, guideDelivery, registerDesignGuideDelivery } from '../../src/main/artifacts/design-guide-delivery';
 import { EventType } from '../../src/shared/types';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
 
@@ -42,10 +42,10 @@ afterEach(() => {
 });
 
 /** Deliver a message and say whether it carried the guide, as `artifact-delivery.ts` does. */
-function deliver(sessionId: string, conversation: string | null, guide = GUIDE): boolean {
-  const sent = guideToSend(PROJECT, sessionId, guide, conversation);
-  if (sent) noteGuideSent(PROJECT, sessionId, sent, conversation);
-  return sent !== null;
+function deliver(sessionId: string, conversation: string | null, guide = GUIDE, reportsCompaction = true): boolean {
+  const delivery = guideDelivery(PROJECT, sessionId, guide, { id: conversation, reportsCompaction });
+  delivery.delivered();
+  return delivery.guide !== null;
 }
 
 /** A session manager that only emits, with the sessions it knows. */
@@ -80,6 +80,31 @@ describe('the design guide delivery', () => {
     compact(session);
     forgetGuide(session);
     expect(deliver(newSession(), 'conversation-c')).toBe(true);
+  });
+
+  it('is not recorded when the conversation compacts while its message goes in', () => {
+    const session = newSession();
+    const compact = compactionRig({ [session]: { projectId: PROJECT, agentSessionId: 'conversation-i' } });
+    const delivery = guideDelivery(PROJECT, session, GUIDE, { id: 'conversation-i', reportsCompaction: true });
+    expect(delivery.guide).toBe(GUIDE);
+    compact(session);
+    delivery.delivered();
+    expect(deliver(session, 'conversation-i')).toBe(true);
+  });
+
+  it('goes again in each new session of an agent that cannot say it compacted', () => {
+    const before = newSession();
+    expect([deliver(before, 'conversation-j', GUIDE, false), deliver(before, 'conversation-j', GUIDE, false)]).toEqual([true, false]);
+    forgetGuide(before);
+    expect(deliver(newSession(), 'conversation-j', GUIDE, false)).toBe(true);
+    expect(new DesignGuideDeliveryRepository(database).guideHashFor('conversation-j')).toBeNull();
+  });
+
+  it('goes with a held message, which no session has yet', () => {
+    const held = guideDelivery(PROJECT, null, GUIDE, { id: null, reportsCompaction: true });
+    held.delivered();
+    expect(held.guide).toBe(GUIDE);
+    expect(guideDelivery(PROJECT, null, GUIDE, { id: null, reportsCompaction: true }).guide).toBe(GUIDE);
   });
 
   it('goes again when the terminal moves to a new conversation, as a /clear does', () => {

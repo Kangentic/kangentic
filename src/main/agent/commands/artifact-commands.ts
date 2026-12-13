@@ -166,7 +166,8 @@ export async function handleArtifactSave(params: Record<string, unknown>, contex
     // One build is one version (#1370 [47]): a save in the turn that already saved
     // this artifact replaces that turn's version.
     const turn = buildTurnOf(context.callerSessionId, (sessionId) => context.getSessionTurnStartedAt?.(sessionId) ?? null);
-    const replaceVersion = artifactId ? buildVersionFor(context.projectId, task.id, artifactId, turn) : undefined;
+    // Read once the save has its turn: notes that reach the agent during the copy close the build.
+    const replaceVersion = artifactId ? () => buildVersionFor(context.projectId, task.id, artifactId, turn) : undefined;
     const saved = await store.saveVersion({ taskId: task.id, artifactId, name, files, replaceVersion });
     noteBuildSave(context.projectId, task.id, saved.artifact.id, turn, saved.version);
     if (saved.replaced) runningArtifactServer()?.forgetVersion(artifactServerKey(context.projectId, task.id, saved.artifact.id), saved.version);

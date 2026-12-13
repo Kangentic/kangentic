@@ -945,6 +945,14 @@ export interface AgentAdapter {
   readonly takesSystemPrompt?: boolean;
 
   /**
+   * True when the agent tells Kangentic its conversation compacted: a hook, plugin or wire event
+   * that becomes an `EventType.Compact` session event. Text Kangentic sent once, such as the
+   * design guide (`design-guide-delivery.ts`), is sent again only after that event, so an agent
+   * without it gets such text again in each new session instead.
+   */
+  readonly reportsCompaction?: boolean;
+
+  /**
    * The model a Design agent runs when Settings names none: a floating alias the CLI
    * resolves, so it follows each release. Absent, the CLI's own default runs. Effort is
    * left to the CLI, which picks the model's own default.

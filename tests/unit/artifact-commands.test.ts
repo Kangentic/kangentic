@@ -14,6 +14,7 @@ import { TaskRepository } from '../../src/main/db/repositories/task-repository';
 import { handleArtifactList, handleArtifactOriginal, handleArtifactRead, handleArtifactSave, localArtifactsMoveRefusal, MAX_CARD_NAME_LENGTH } from '../../src/main/agent/commands/artifact-commands';
 import { LocalArtifactRefusal, LocalArtifactStore } from '../../src/main/artifacts/local/local-artifact-store';
 import { localArtifactEvents } from '../../src/main/artifacts/local/local-artifact-service';
+import { closeArtifactBuild } from '../../src/main/artifacts/local/artifact-builds';
 import { agentPathsForProject } from '../../src/main/remote/host-paths';
 import type { CommandContext } from '../../src/main/agent/commands/types';
 import type { LocalArtifactsChangedEvent, Task } from '../../src/shared/types';
@@ -118,6 +119,31 @@ describe('local artifact MCP handlers', () => {
     expect(nextTurn.message).toContain('Saved v2 of "Pricing page"');
     expect(fs.readFileSync(board(1), 'utf8')).toBe('<h1>Finished</h1>');
     expect(fs.readFileSync(board(2), 'utf8')).toBe('<h1>Second build</h1>');
+  });
+
+  it('makes a new version when the owner\'s notes close the build while the save copies its files', async () => {
+    const context: CommandContext = { ...makeContext(db, projectPath, task.id), callerSessionId: 'session-a', getSessionTurnStartedAt: () => 1000 };
+    const first = await handleArtifactSave({ path: writeCanvas('copy-1', 'Draft'), name: 'Pricing page' }, context);
+    const artifactId = (first.data as { artifactId: string }).artifactId;
+    // The store reads the artifact as it stages the copy: the notes land then.
+    const realGet = LocalArtifactStore.prototype.get;
+    let notesSent = false;
+    const get = vi.spyOn(LocalArtifactStore.prototype, 'get').mockImplementation(function (this: LocalArtifactStore, ...args) {
+      if (!notesSent) {
+        notesSent = true;
+        closeArtifactBuild('project-1', task.id, artifactId);
+      }
+      return realGet.apply(this, args);
+    });
+    try {
+      const during = await handleArtifactSave({ path: writeCanvas('copy-2', 'After the notes'), artifactId }, context);
+      expect((during.data as { version: number }).version).toBe(2);
+    } finally {
+      get.mockRestore();
+    }
+    const board = (version: number) => path.join(projectPath, '.kangentic', 'artifacts', task.id, artifactId, `v${version}`, 'boards', 'pricing.html');
+    // The version the notes were written on is left as it was.
+    expect(fs.readFileSync(board(1), 'utf8')).toBe('<h1>Draft</h1>');
   });
 
   it('opens the task\'s Artifacts view on its first artifact only, and keeps the rest of the window\'s saved state', async () => {

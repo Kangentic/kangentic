@@ -27,7 +27,7 @@ import { remoteGitRunnerFor } from '../../git/remote-git';
 import { buildEditMessage, buildNotesMessage, type ArtifactMessageBrief } from './artifact-messages';
 import { closeArtifactBuild } from './artifact-builds';
 import { designAgentBrief, forgetBriefing } from '../design-agent-prompt';
-import { guideToSend, noteGuideSent } from '../design-guide-delivery';
+import { guideDelivery, type GuideConversation } from '../design-guide-delivery';
 import { designGuideText } from '../../../shared/artifacts/design-guide';
 import { createChokepointReporter } from '../../analytics/handled-report';
 import type { LocalArtifactStore } from './local-artifact-store';
@@ -35,6 +35,9 @@ import type { LocalArtifactStore } from './local-artifact-store';
 const MAX_NOTES = 50;
 const MAX_NOTE_CHARS = 4_000;
 const MAX_CAPTURE_BYTES = 20 * 1024 * 1024;
+
+/** A held message's conversation: the next agent's, which exists nowhere yet. */
+const NO_CONVERSATION: GuideConversation = { id: null, reportsCompaction: false };
 
 export interface ArtifactDeliveryScope {
   projectId: string;
@@ -206,7 +209,7 @@ async function deliverArtifactMessage(context: IpcContext, scope: ArtifactDelive
 
   const guide = currentGuide(context);
   if (!sessionId) {
-    const message = messageFor(input, artifact, null, { guide: guideToSend(scope.projectId, null, guide) });
+    const message = messageFor(input, artifact, null, { guide: guideDelivery(scope.projectId, null, guide, NO_CONVERSATION).guide });
     // A second press of Edit before an agent runs asks for the same thing
     // again. The next agent gets one copy, not two.
     const alreadyHeld = new SentSessionMessageRepository(getProjectDb(scope.projectId))
@@ -225,14 +228,16 @@ async function deliverArtifactMessage(context: IpcContext, scope: ArtifactDelive
   const capture = input.capturePngBase64 && !isRemoteProject
     ? await writeCapture(context, scope.projectPath, sessionId, input.capturePngBase64)
     : null;
-  const conversation = context.sessionManager.getSession(sessionId)?.agentSessionId ?? null;
-  const guideNow = guideToSend(scope.projectId, sessionId, guide, conversation);
-  const payload = messageFor(input, artifact, capture?.agentPath ?? null, {
-    brief: designSessionId ? designAgentBrief(designSessionId) : null,
-    guide: guideNow,
-  });
   const agentName = context.sessionManager.getSessionAgentName(sessionId);
   const adapter = agentName ? agentRegistry.get(agentName) : undefined;
+  const guideNow = guideDelivery(scope.projectId, sessionId, guide, {
+    id: context.sessionManager.getSession(sessionId)?.agentSessionId ?? null,
+    reportsCompaction: adapter?.reportsCompaction === true,
+  });
+  const payload = messageFor(input, artifact, capture?.agentPath ?? null, {
+    brief: designSessionId ? designAgentBrief(designSessionId) : null,
+    guide: guideNow.guide,
+  });
   const verifier = adapter?.getSubmissionVerifier?.('paste') ?? undefined;
   // The notes ask for a new version, even when the agent takes them inside the turn it is in.
   // Before the paste, whose confirmation can come after the agent's answering save.
@@ -257,6 +262,6 @@ async function deliverArtifactMessage(context: IpcContext, scope: ArtifactDelive
     throw caught;
   }
   if (designSessionId) forgetBriefing(designSessionId);
-  if (guideNow) noteGuideSent(scope.projectId, session, guideNow, conversation);
+  guideNow.delivered();
   return { outcome: 'sent', sessionId };
 }

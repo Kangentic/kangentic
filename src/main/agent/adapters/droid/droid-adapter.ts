@@ -89,6 +89,8 @@ export class DroidAdapter implements AgentAdapter {
     overridingCredentialEnvVars: [],
   };
   readonly displayName = 'Droid';
+  // The PreCompact hook (hook-manager.ts).
+  readonly reportsCompaction = true;
   readonly sessionType = 'droid_agent';
   readonly processNames: readonly string[] = ['droid'];
   /**

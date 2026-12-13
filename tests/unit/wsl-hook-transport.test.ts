@@ -30,7 +30,9 @@ import {
   wslMcpServerLaunch,
   wslReachesLoopback,
   wslStatusLineCommand,
+  WSL_REPLY_REFUSED_MESSAGE,
   type WslHookPaths,
+  type WslHookReplyKind,
 } from '../../src/main/agent/shared/wsl-hook-transport';
 import { WslHookInbox } from '../../src/main/pty/readers/wsl-hook-inbox';
 import type { McpRelayInput } from '../../src/main/pty/readers/wsl-mcp-relay';
@@ -69,6 +71,12 @@ afterEach(() => {
 });
 
 const shAvailable = spawnSync('sh', ['-c', 'exit 0']).status === 0;
+
+/** The arguments a reply command gives the script, after `sh "<script>"`, from the real builder. */
+function replyArguments(kind: WslHookReplyKind): string[] {
+  const command = wslHookReplyCommand(wslHookPaths('C:\\Users\\dev\\proj\\.kangentic\\sessions\\s1'), PLACE, kind, 'c3BlYw==');
+  return command.slice(command.indexOf(' reply ') + 1).split(' ');
+}
 
 /** Run the session's script under sh with `stdin`, as a CLI runs a hook. */
 function runScript(
@@ -183,6 +191,13 @@ describe('hook commands', () => {
   it('asks for a reply by kind and spec, with no path in the command', () => {
     expect(wslHookReplyCommand(paths, PLACE, 'plan-approval', 'c3BlYw=='))
       .toBe('sh "/mnt/c/Users/dev/proj/.kangentic/sessions/s1/wsl-hooks/wsl-hook.sh" reply plan-approval c3BlYw==');
+  });
+
+  it('asks a design edit to refuse when it gets no answer, and no other kind', () => {
+    expect(replyArguments('design-edit')).toEqual(['reply', 'design-edit', 'c3BlYw==', 'refuse']);
+    for (const kind of ['plan-approval', 'background-shell-hint', 'browser-policy', 'session-start-context'] as const) {
+      expect(replyArguments(kind), kind).toEqual(['reply', kind, 'c3BlYw==']);
+    }
   });
 
   it('points the status line at the status file the distro sees', () => {
@@ -652,6 +667,32 @@ describe.runIf(shAvailable)('the script and the inbox together (needs sh)', () =
     expect(answered).toEqual({ stdout: JSON.stringify({ additionalContext: 'shell abc123' }), code: 0 });
     expect(ignored).toEqual({ stdout: '', code: 0 });
     expect(fs.readdirSync(wslHookPaths(sessionDirectory).responses)).toEqual([]);
+  });
+
+  // A Design agent's edit hook that cannot reach Kangentic must block the edit: printing nothing would let
+  // it run anywhere. Every other reply kind stays silent, so the CLI's own permission flow decides.
+  it.skipIf(!shAvailable)('refuses a design edit it could not ask about, and stays silent for other kinds', async () => {
+    const sessionDirectory = makeSessionDirectory();
+    const paths = prepareWslHookTransport(sessionDirectory);
+    // Nowhere to publish, so the script gives up at once rather than after its wait.
+    fs.rmSync(paths.requests, { recursive: true, force: true });
+    const run = (args: string[], stdin: string): Promise<{ stdout: string; stderr: string; code: number | null }> =>
+      new Promise((resolve, reject) => {
+        const child = spawn('sh', [paths.script, ...args], { stdio: ['pipe', 'pipe', 'pipe'] });
+        let [stdout, stderr] = ['', ''];
+        child.stdout.on('data', (chunk: Buffer) => { stdout += chunk.toString('utf-8'); });
+        child.stderr.on('data', (chunk: Buffer) => { stderr += chunk.toString('utf-8'); });
+        child.on('error', reject);
+        child.on('close', (code) => resolve({ stdout, stderr, code }));
+        child.stdin.end(stdin);
+      });
+
+    const refused = await run(replyArguments('design-edit'), '{"tool_name":"Write"}');
+    const silent = await run(replyArguments('plan-approval'), '{}');
+
+    // The shell says first why it could not publish; the reason the agent reads ends with the refusal.
+    expect({ ...refused, stderr: refused.stderr.trimEnd().split('\n').pop() }).toEqual({ stdout: '', stderr: WSL_REPLY_REFUSED_MESSAGE, code: 2 });
+    expect({ ...silent, stderr: silent.stderr.includes(WSL_REPLY_REFUSED_MESSAGE) }).toEqual({ stdout: '', stderr: false, code: 0 });
   });
 
   // A request can carry the MCP token. On a shared host the default umask (022) would leave it readable by

@@ -60,7 +60,8 @@ case "$op" in
     for entry in "$target"/* "$target"/.[!.]* "$target"/..?*; do
       [ -e "$entry" ] || [ -L "$entry" ] || continue
       name=\${entry##*/}
-      if [ -d "$entry" ] && [ ! -L "$entry" ]; then echo "KG:dir:$name"; else echo "KG:file:$name"; fi
+      # printf, never echo: dash's echo reads a backslash in the name as an escape.
+      if [ -d "$entry" ] && [ ! -L "$entry" ]; then printf 'KG:dir:%s\\n' "$name"; else printf 'KG:file:%s\\n' "$name"; fi
     done
     ;;
   size)
