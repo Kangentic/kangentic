@@ -1407,6 +1407,11 @@
       if (first) changed.opens = true;
       localArtifactListeners.slice().forEach(function (listener) { listener(changed); });
     };
+    // An agent's kangentic_artifact_open, as main announces it. A test calls it.
+    window.__mockAgentShowsArtifact = function (projectId, taskId, artifactId, version) {
+      var changed = { projectId: projectId, taskId: taskId, artifactId: artifactId, version: null, shows: { version: version } };
+      localArtifactListeners.slice().forEach(function (listener) { listener(changed); });
+    };
   }
   // A refusal main throws: the version named must be one the artifact holds, as the real handlers check.
   function keepLocalArtifactVersions(projectId, taskId, artifactId, version, keep) {

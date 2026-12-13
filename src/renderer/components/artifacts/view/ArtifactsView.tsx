@@ -293,6 +293,17 @@ interface ArtifactDetailProps {
 function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeName, building, initialView, onView, onBack, trailing, agent }: ArtifactDetailProps) {
   const { t } = useLingui();
   const [picked, setPicked] = useState<ViewerVersionRef | null>(null);
+  // A version an agent asked to show (kangentic_artifact_open), taken once this artifact is up.
+  const showRequest = useSessionStore((state) => state.artifactsShowVersion[task.id] ?? null);
+  const takeShowRequest = useSessionStore((state) => state.setArtifactsShowVersion);
+  useEffect(() => {
+    if (!showRequest || showRequest.artifactId !== artifact.id) return;
+    const { version } = showRequest;
+    const held = version === null || (version === 'original' ? artifact.original !== null : artifact.versions.some((entry) => entry.number === version));
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- an ask from outside the view, taken once
+    if (held) setPicked(version);
+    takeShowRequest(task.id, null);
+  }, [showRequest, artifact, task.id, takeShowRequest]);
   const [pendingDelete, setPendingDelete] = useState<ArtifactDeleteRequest | null>(null);
   const shown = shownVersion(artifact, picked);
   // A build saves over its version until its turn ends (#1370 [47]); each save is a new revision.

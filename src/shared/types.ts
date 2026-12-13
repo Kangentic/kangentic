@@ -1136,6 +1136,12 @@ export interface LocalArtifactsChangedEvent {
   version: number | null;
   /** An agent made the task's first artifact, so the task's window opens its Artifacts view on it. */
   opens?: true;
+  /**
+   * An agent asked to show this artifact (`kangentic_artifact_open`): the task's window switches
+   * its Artifacts view to it, at `version` when one is named, whether or not the view is open.
+   * No window opens or comes forward.
+   */
+  shows?: { version: number | 'original' | null };
 }
 
 /** A Publish the Design agent is working on (#1370 [85]): main holds it, so a reopened view still shows it. */

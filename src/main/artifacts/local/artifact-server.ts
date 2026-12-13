@@ -20,7 +20,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createChokepointReporter } from '../../analytics/handled-report';
-import { MOUSE_BACK_BUTTON } from '../../../shared/artifacts/artifact-viewer-protocol';
+import { beforeBodyEnd, boardHeightReporter } from '../../../artifact-viewer/board-height-reporter';
 import { isSafeRelativeFile } from '../../../shared/artifacts/canvas-manifest';
 import { MAX_ARTIFACT_FILE_BYTES, versionOfUrlSegment, ORIGINAL_FOLDER } from '../../../shared/artifacts/local-artifacts';
 import { isInsideRoot, type ArtifactReadHandle } from './artifact-fs';
@@ -157,53 +157,11 @@ export const VIEWER_CSP = [
   "frame-ancestors 'none'",
 ].join('; ');
 
-/**
- * Added to every HTML file served from an artifact. A board is a sandboxed
- * frame with an opaque origin, so the viewer cannot read its height; the board
- * posts it instead, to the server's origin only, and the viewer takes it only
- * from that board's own frame. Opened on its own (no parent), it does nothing.
- * The file's policy allows inline script, so this needs nothing more.
- */
-export function boardHeightReporter(origin: string): string {
-  const target = JSON.stringify(origin);
-  // A live board takes the pointer and the keyboard, so it also hands the
-  // canvas what stays the canvas's on a live board (#1370): a middle-button
-  // drag pans, Ctrl+wheel zooms, Escape leaves live, and the mouse's back
-  // button goes back to the overview. A board that forges them moves only the view.
-  const gestures = `const send=(gesture)=>window.parent.postMessage({kngGesture:gesture},${target});`
-    + `addEventListener('keydown',(event)=>{if(event.key==='Escape'&&!event.isComposing)send({kind:'escape'});});`
-    + `addEventListener('mouseup',(event)=>{if(event.button!==${MOUSE_BACK_BUTTON})return;event.preventDefault();send({kind:'back'});});`
-    + `addEventListener('wheel',(event)=>{if(!(event.ctrlKey||event.metaKey))return;event.preventDefault();send({kind:'zoom',deltaY:event.deltaY*(event.deltaMode===1?16:1),x:event.clientX,y:event.clientY});},{passive:false});`
-    + `let panning=false;addEventListener('pointerdown',(event)=>{if(event.button!==1)return;event.preventDefault();panning=true;try{event.target.setPointerCapture(event.pointerId);}catch{}});`
-    + `addEventListener('pointermove',(event)=>{if(!panning)return;send({kind:'pan',dx:event.movementX,dy:event.movementY});});`
-    + `const stop=()=>{panning=false;};addEventListener('pointerup',stop);addEventListener('pointercancel',stop);`;
-  // The height is the lowest bottom of the content, never `scrollHeight`: that
-  // is never less than the frame, so a short drawing kept the frame's empty
-  // space under it. Every element in the body is read, since an absolutely
-  // placed one sits outside the body's box, and the body's own height is not:
-  // agents set `body { height: 620px }` above a 300px drawing. Its bottom
-  // padding and border stay, so the drawing keeps the margin it was given. A
-  // body with nothing measurable in it (a drawing in pseudo-elements) is its
-  // own box. The body is watched too, because its content can change inside a
-  // frame taller than it, which leaves the root's size alone.
-  const measure = 'const measure=()=>{const body=document.body;if(!body)return document.documentElement.scrollHeight;'
-    + 'const style=getComputedStyle(body);let bottom=-1;'
-    + 'for(const element of body.getElementsByTagName(\'*\')){const box=element.getBoundingClientRect();if(box.height>0&&box.bottom>bottom)bottom=box.bottom;}'
-    + 'bottom=bottom<0?body.getBoundingClientRect().bottom:bottom+(parseFloat(style.paddingBottom)||0)+(parseFloat(style.borderBottomWidth)||0);'
-    + 'return bottom+(parseFloat(style.marginBottom)||0)+window.scrollY;};';
-  return `<script>(()=>{if(window.parent===window)return;${measure}let last=-1;const post=()=>{const height=Math.ceil(measure());if(height!==last){last=height;window.parent.postMessage({kngBoardHeight:height},${target});}};const observer=new ResizeObserver(post);observer.observe(document.documentElement);if(document.body)observer.observe(document.body);addEventListener('load',post);post();${gestures}})();</script>`;
-}
+export { boardHeightReporter };
 
-/** The HTML with the reporter before its last `</body>`, or at its end when it has none. */
+/** The HTML with the reporter (`board-height-reporter.ts`) before its last `</body>`, or at its end when it has none. */
 export function withBoardHeightReporter(html: Buffer, origin: string): Buffer {
-  const text = html.toString('utf8');
-  const reporter = boardHeightReporter(origin);
-  // Matched on the text itself: toLowerCase() can change a string's length
-  // (a dotted capital I becomes two code units), which moved the index.
-  let bodyEnd = -1;
-  for (const match of text.matchAll(/<\/body>/gi)) bodyEnd = match.index;
-  const injected = bodyEnd === -1 ? `${text}${reporter}` : `${text.slice(0, bodyEnd)}${reporter}${text.slice(bodyEnd)}`;
-  return Buffer.from(injected, 'utf8');
+  return Buffer.from(beforeBodyEnd(html.toString('utf8'), boardHeightReporter(origin)), 'utf8');
 }
 
 const MAX_CACHE_BYTES = 64 * 1024 * 1024;

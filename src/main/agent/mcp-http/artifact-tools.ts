@@ -6,6 +6,7 @@ import type { AutomationConfigReader } from './browser-tools';
 import type { RequestResolver } from './project-resolver';
 import { originalFromPane } from '../../artifacts/local/pane-original';
 import type { OriginalInput } from '../../artifacts/local/artifact-originals';
+import { writeBrowserCaptureFile, type CaptureDelivery } from './browser-capture-file';
 
 const TASK_ID_DESCRIPTION = 'Task id or #number. Omit to use the task this session belongs to.';
 
@@ -16,6 +17,10 @@ export interface ArtifactPaneDependencies {
   /** The caller's task id, or its Command Terminal's owner key (`callerBrowserOwner`). */
   browserOwner: string | undefined;
   getAutomationConfig: AutomationConfigReader;
+  /** The caller's capture folder inside its working directory, where a picture is written. */
+  captureDirectory?: () => string;
+  /** Copies a written picture to the host for a remote project; names it as it is for a local one. */
+  deliverCapture?: CaptureDelivery;
 }
 
 /**
@@ -122,5 +127,103 @@ export function registerArtifactTools(
       version,
       taskId,
     }, { ...ctx, callerTaskId }, 'Failed to read the artifact')),
+  );
+  // --- kangentic_artifact_picture ---
+  const { captureDirectory, deliverCapture } = pane;
+  server.registerTool(
+    'kangentic_artifact_picture',
+    {
+      description: 'Save a picture of one board of an artifact version, or of the Original, as a PNG file you can read or attach, the way the owner\'s Copy image grabs one. It is drawn at the board\'s own width. '
+        + 'Pass selector to cut it to the element a CSS selector finds on the board, or crop for a box in the board\'s own pixels; omit both for the whole board. It writes a file in a Kangentic captures folder inside your working directory and never touches the clipboard. '
+        + 'Use it for a PR, an issue or a review that needs a picture of the design.',
+      inputSchema: z.object({
+        artifactId: z.string().max(40).describe('The artifact, from kangentic_artifact_list.'),
+        version: z.union([z.number().int().min(1), z.literal('original')]).optional().describe('A version number, or "original". Omit for the newest version.'),
+        board: z.number().int().min(0).optional().describe('Which board of a canvas, counted from 0 in its canvas.json order. Omit for the first. A page has one board.'),
+        selector: z.string().max(500).optional().describe('A CSS selector on the board, like "#pricing .plan-card". The picture is cut to the first element it finds.'),
+        crop: z.object({ x: z.number(), y: z.number(), width: z.number(), height: z.number() }).optional().describe('A box in the board\'s own pixels, its top left at 0, 0.'),
+        taskId: z.string().max(80).optional().describe(TASK_ID_DESCRIPTION),
+        project: z.string().optional().describe(PROJECT_SELECTOR_DESCRIPTION),
+      }),
+      annotations: READ_ONLY_ANNOTATIONS,
+    },
+    async ({ artifactId, version, board, selector, crop, taskId, project }) => withProject(resolver, project, (ctx) => callHandler('artifact_picture', {
+      artifactId,
+      version,
+      board,
+      selector,
+      crop,
+      taskId,
+    }, {
+      ...ctx,
+      callerTaskId,
+      // The prefix keeps pictures under the captures folder's own rolling prune.
+      savePicture: captureDirectory && deliverCapture
+        ? async (png: Buffer) => deliverCapture(await writeBrowserCaptureFile(captureDirectory(), 'artifact', 'png', png))
+        : undefined,
+    }, 'Failed to save the picture')),
+  );
+
+  // --- kangentic_artifact_rename ---
+  server.registerTool(
+    'kangentic_artifact_rename',
+    {
+      description: 'Rename an artifact: the short title its card shows. Its versions do not change.',
+      inputSchema: z.object({
+        artifactId: z.string().max(40).describe('The artifact, from kangentic_artifact_list.'),
+        name: z.string().max(200).describe('Two to four words in sentence case that a person finds it by on the card, like "Card links review". 40 characters at most.'),
+        taskId: z.string().max(80).optional().describe(TASK_ID_DESCRIPTION),
+        project: z.string().optional().describe(PROJECT_SELECTOR_DESCRIPTION),
+      }),
+      annotations: MUTATING_ANNOTATIONS,
+    },
+    async ({ artifactId, name, taskId, project }) => withProject(resolver, project, (ctx) => callHandler('artifact_rename', {
+      artifactId,
+      name,
+      taskId,
+    }, { ...ctx, callerTaskId }, 'Failed to rename the artifact')),
+  );
+
+  // --- kangentic_artifact_delete ---
+  server.registerTool(
+    'kangentic_artifact_delete',
+    {
+      description: 'Delete a whole artifact, one of its versions, or every version before one. It cannot be undone, so delete only what the owner asked you to. '
+        + 'Pass version for one version, olderThan to delete every version before that one, or neither to delete the whole artifact with its Original.',
+      inputSchema: z.object({
+        artifactId: z.string().max(40).describe('The artifact, from kangentic_artifact_list.'),
+        version: z.number().int().min(1).optional().describe('The one version to delete.'),
+        olderThan: z.number().int().min(1).optional().describe('A version the artifact holds: every version before it is deleted, and it stays.'),
+        taskId: z.string().max(80).optional().describe(TASK_ID_DESCRIPTION),
+        project: z.string().optional().describe(PROJECT_SELECTOR_DESCRIPTION),
+      }),
+      annotations: MUTATING_ANNOTATIONS,
+    },
+    async ({ artifactId, version, olderThan, taskId, project }) => withProject(resolver, project, (ctx) => callHandler('artifact_delete', {
+      artifactId,
+      version,
+      olderThan,
+      taskId,
+    }, { ...ctx, callerTaskId }, 'Failed to delete')),
+  );
+
+  // --- kangentic_artifact_open ---
+  server.registerTool(
+    'kangentic_artifact_open',
+    {
+      description: 'Show an artifact, at a version when you name one, in the task\'s Artifacts view, for when the owner asks to see it. The task\'s window switches to it now if the owner has the task open, else when they next open it. It never opens a window or brings Kangentic forward.',
+      inputSchema: z.object({
+        artifactId: z.string().max(40).describe('The artifact, from kangentic_artifact_list.'),
+        version: z.union([z.number().int().min(1), z.literal('original')]).optional().describe('A version number, or "original". Omit for the newest version.'),
+        taskId: z.string().max(80).optional().describe(TASK_ID_DESCRIPTION),
+        project: z.string().optional().describe(PROJECT_SELECTOR_DESCRIPTION),
+      }),
+      annotations: MUTATING_ANNOTATIONS,
+    },
+    async ({ artifactId, version, taskId, project }) => withProject(resolver, project, (ctx) => callHandler('artifact_open', {
+      artifactId,
+      version,
+      taskId,
+    }, { ...ctx, callerTaskId }, 'Failed to show the artifact')),
   );
 }

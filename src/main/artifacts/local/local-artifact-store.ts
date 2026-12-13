@@ -721,6 +721,23 @@ export class LocalArtifactStore {
     });
   }
 
+  /**
+   * Give the artifact a new name, the card's title. Its versions are untouched, so `updatedAt`
+   * stays and the card keeps its place. Null when the artifact is gone.
+   */
+  async rename(taskId: string, artifactId: string, givenName: string): Promise<LocalArtifact | null> {
+    checkIds(taskId, artifactId);
+    const name = cleanArtifactName(givenName);
+    if (name === null) throw new LocalArtifactRefusal('The name is empty. Give the artifact a short name.');
+    return inTurn(taskId, artifactId, async () => {
+      const current = await this.get(taskId, artifactId);
+      if (!current) return null;
+      const artifact: LocalArtifact = { ...current, name };
+      await this.writeRecord(artifact);
+      return artifact;
+    });
+  }
+
   /** Delete some versions. The record lists what is left; the numbers never come back. */
   async deleteVersions(taskId: string, artifactId: string, numbers: readonly number[]): Promise<LocalArtifact> {
     checkIds(taskId, artifactId);

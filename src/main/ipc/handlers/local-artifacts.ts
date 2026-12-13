@@ -16,7 +16,7 @@ import { markLiveLinkGuest } from '../../artifacts/local/live-link-guests';
 import { pickBoardElement } from '../../artifacts/local/board-pick';
 import { IPC } from '../../../shared/ipc-channels';
 import { RefusalError } from '../../../shared/error-reporting/refusal';
-import { isArtifactTaskId, isLocalArtifactId, versionsBefore } from '../../../shared/artifacts/local-artifacts';
+import { isArtifactTaskId, isLocalArtifactId } from '../../../shared/artifacts/local-artifacts';
 import type { ArtifactImportProgress, ArtifactPublishing, ArtifactSendResult, LocalArtifact, LocalArtifactUrls, LocalArtifactsChangedEvent } from '../../../shared/types';
 import { inDeliveryOrder, sendArtifactMessage } from '../../artifacts/local/artifact-delivery';
 import { activeArtifactPublisher } from '../../artifacts/local/artifact-publish';
@@ -28,7 +28,7 @@ import { getProjectDb } from '../../db/database';
 import { TaskRepository } from '../../db/repositories/task-repository';
 import { agentPathsForProject } from '../../remote/host-paths';
 import { announceArtifactsChanged } from '../../artifacts/artifact-linking';
-import { artifactServerKey as serverKey, getArtifactServer, runningArtifactServer } from '../../artifacts/local/artifact-server';
+import { artifactServerKey as serverKey } from '../../artifacts/local/artifact-server';
 import { artifactPicture, artifactStill, type PictureCrop } from '../../artifacts/local/artifact-still';
 import { BLANK_CANVAS_NAME, blankCanvasFiles } from '../../artifacts/local/blank-canvas';
 import { artifactPlaceFor, artifactStoreFor, localArtifactEvents, refreshLocalArtifactIndex, type ArtifactPlace } from '../../artifacts/local/local-artifact-service';
@@ -37,6 +37,7 @@ import type { IpcContext } from '../ipc-context';
 import { broadcast } from '../../pop-out/window-broadcast';
 import { recordPush } from '../../diagnostics/ipc-recorder';
 import { withTaskLock } from '../task-lifecycle-lock';
+import { removeArtifactParts, servedViewerUrl } from '../../artifacts/local/artifact-actions';
 
 interface Scope {
   projectId: string;
@@ -92,18 +93,6 @@ async function afterChange(context: IpcContext, scope: Scope, artifactId: string
   const { changed } = await refreshLocalArtifactIndex(scope.store, scope.tasks, scope.taskId);
   if (changed) announceArtifactsChanged(context, scope.projectId, scope.taskId);
   localArtifactEvents.emit('changed', { projectId: scope.projectId, taskId: scope.taskId, artifactId, version: null });
-}
-
-/** Serve one artifact on the loopback server; returns where its viewer page is, with a query of the caller's. */
-async function servedViewerUrl(scope: Scope, artifactId: string): Promise<(query: Record<string, string>) => string> {
-  const server = await getArtifactServer();
-  // The store is built on each read, so a host that reconnected is reached again.
-  const token = server.register(
-    serverKey(scope.projectId, scope.taskId, artifactId),
-    (version, file) => artifactStoreFor(scope.place).readFile(scope.taskId, artifactId, version, file),
-    (version, file) => artifactStoreFor(scope.place).openFile(scope.taskId, artifactId, version, file),
-  );
-  return (query) => server.viewerUrl({ a: token, ...query });
 }
 
 export function registerLocalArtifactHandlers(context: IpcContext): void {
@@ -173,39 +162,19 @@ export function registerLocalArtifactHandlers(context: IpcContext): void {
   ipcMain.handle(IPC.ARTIFACTS_DELETE_VERSION, async (_event, taskId: unknown, artifactId: unknown, version: unknown, projectId: unknown): Promise<void> => {
     const scope = scopeOf(context, projectId, taskId);
     const validArtifactId = artifactIdOf(artifactId);
-    const number = versionOf(version);
-    await withTaskLock(scope.taskId, async () => {
-      await recordedArtifact(scope, validArtifactId, number);
-      await scope.store.deleteVersions(scope.taskId, validArtifactId, [number]);
-      runningArtifactServer()?.forgetVersion(serverKey(scope.projectId, scope.taskId, validArtifactId), number);
-      await afterChange(context, scope, validArtifactId);
-    });
+    await removeArtifactParts(scope, scope.store, validArtifactId, { kind: 'version', version: versionOf(version) }, () => afterChange(context, scope, validArtifactId));
   });
 
   ipcMain.handle(IPC.ARTIFACTS_DELETE_PREVIOUS_VERSIONS, async (_event, taskId: unknown, artifactId: unknown, version: unknown, projectId: unknown): Promise<void> => {
     const scope = scopeOf(context, projectId, taskId);
     const validArtifactId = artifactIdOf(artifactId);
-    const keepFrom = versionOf(version);
-    await withTaskLock(scope.taskId, async () => {
-      // `keepFrom` must be a version the artifact holds: a number past the newest would take every version.
-      const artifact = await recordedArtifact(scope, validArtifactId, keepFrom);
-      const older = versionsBefore(artifact, keepFrom).map((entry) => entry.number);
-      if (older.length === 0) return;
-      await scope.store.deleteVersions(scope.taskId, validArtifactId, older);
-      const server = runningArtifactServer();
-      for (const number of older) server?.forgetVersion(serverKey(scope.projectId, scope.taskId, validArtifactId), number);
-      await afterChange(context, scope, validArtifactId);
-    });
+    await removeArtifactParts(scope, scope.store, validArtifactId, { kind: 'before', version: versionOf(version) }, () => afterChange(context, scope, validArtifactId));
   });
 
   ipcMain.handle(IPC.ARTIFACTS_DELETE, async (_event, taskId: unknown, artifactId: unknown, projectId: unknown): Promise<void> => {
     const scope = scopeOf(context, projectId, taskId);
     const validArtifactId = artifactIdOf(artifactId);
-    await withTaskLock(scope.taskId, async () => {
-      await scope.store.deleteArtifact(scope.taskId, validArtifactId);
-      runningArtifactServer()?.unregister(serverKey(scope.projectId, scope.taskId, validArtifactId));
-      await afterChange(context, scope, validArtifactId);
-    });
+    await removeArtifactParts(scope, scope.store, validArtifactId, { kind: 'artifact' }, () => afterChange(context, scope, validArtifactId));
   });
 
   ipcMain.handle(IPC.ARTIFACTS_SEND, async (_event, taskId: unknown, input: unknown, projectId: unknown): Promise<ArtifactSendResult> => {

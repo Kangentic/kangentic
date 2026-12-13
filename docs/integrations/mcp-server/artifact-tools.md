@@ -1,7 +1,7 @@
 ---
 type: Reference
 title: Artifact tools
-description: "MCP tools for local artifacts: kangentic_artifact_save writes an HTML page, any single file, or a canvas.json canvas as a version (one per agent turn) under the project's .kangentic/artifacts folder (on the host for an SSH project), kangentic_artifact_original saves the app's page from the agent's Browser pane as the Original a design starts from, and kangentic_artifact_list and kangentic_artifact_read name its versions and the folder they are in."
+description: "MCP tools for local artifacts: kangentic_artifact_save writes an HTML page, any single file, or a canvas.json canvas as a version (one per agent turn) under the project's .kangentic/artifacts folder (on the host for an SSH project), kangentic_artifact_original saves the app's page from the agent's Browser pane as the Original a design starts from, kangentic_artifact_list and kangentic_artifact_read name its versions and the folder they are in, kangentic_artifact_picture writes a PNG of a board or a part of one, kangentic_artifact_rename and kangentic_artifact_delete change or remove one, and kangentic_artifact_open switches the task window's Artifacts view to it."
 tags: [mcp, artifacts, canvas]
 sources:
   - resource: src/main/agent/mcp-http/artifact-tools.ts
@@ -25,11 +25,14 @@ sources:
   - resource: src/shared/artifacts/artifact-viewer-protocol.ts
   - resource: src/shared/artifacts/artifact-marks.ts
   - resource: src/main/artifacts/local/board-pick.ts
+  - resource: src/main/artifacts/local/artifact-actions.ts
+  - resource: src/main/artifacts/local/artifact-still.ts
+  - resource: src/renderer/components/artifacts/artifacts-first-save.ts
   - resource: src/renderer/components/artifacts/view/artifact-notes-model.ts
 ---
 # Artifact tools
 
-Every agent gets these four tools, so a page or a design canvas any of them draws lands in the
+Every agent gets these eight tools, so a page or a design canvas any of them draws lands in the
 task's Artifacts view without a publish. They write to the project and put nothing on the web. A
 claude.ai artifact publish counts toward an account's daily cap of 200, and a design canvas
 republishes every round, which is why the Design column saves here instead.
@@ -240,3 +243,50 @@ canvas the boards its `canvas.json` lists.
 The agent reads the files from that folder, copies them to change them, and saves the result with
 `kangentic_artifact_save`. A note the owner sends from the Artifacts view names the version it was
 made on.
+
+## kangentic_artifact_picture
+
+Save a PNG of one board of a version, or of the Original, the way the owner's Copy image grabs
+one: drawn off screen at the board's own width (`artifactPicture`, `artifact-still.ts`), with a
+16px margin around a cut. It is for a PR, an issue or a review that needs a picture of the design.
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `artifactId` | string | Yes | From `kangentic_artifact_list` |
+| `version` | number or `"original"` | No | Defaults to the newest version, else the Original |
+| `board` | number | No | A canvas board, counted from 0 in `canvas.json` order. Defaults to 0 |
+| `selector` | string | No | Cuts the picture to the first element this CSS selector finds on the board |
+| `crop` | object | No | `x`, `y`, `width` and `height` in the board's own pixels. Not with `selector` |
+| `taskId` | string | No | Defaults to the caller's own task |
+
+The board is a sandboxed frame no page can read, so main asks the frame itself for the element's
+box and places it where the frame is drawn. The file goes to the caller's captures folder inside its
+working directory, named `artifact-<time>-<random>.png` under the same rolling prune as the
+Browser pane's `saveToFile` captures (`browser-capture-file.ts`). For an SSH project it is copied
+to the same place on the host, and the answer names the host's path with `location: 'host'`. The
+owner's clipboard is never touched. A PDF, audio, a plain file, a page that did not draw, or a
+selector that finds nothing is refused with the reason.
+
+## kangentic_artifact_rename
+
+Rename an artifact: `artifactId` and `name`, the card's title, held to the same 40 characters
+`kangentic_artifact_save` holds a new name to. Its versions and its place in the card list do not
+change.
+
+## kangentic_artifact_delete
+
+Delete what the owner asked for, which cannot be undone. With `version`, that one version; with
+`olderThan`, every version before that one, which stays; with neither, the whole artifact and its
+Original. A version that is all the artifact holds is refused, with the whole delete named instead,
+so no empty card is left. It runs the Artifacts view's own delete (`removeArtifactParts`,
+`artifact-actions.ts`): the task's lock, the server forgetting what went, and every open view
+told. Deleted numbers are never used again.
+
+## kangentic_artifact_open
+
+Show an artifact, at `version` when one is named, in the task's Artifacts view, for when the owner
+asks to see it. Main writes the view onto the task's saved window state and sends the change event
+with `shows`. The task's window switches to it now when the owner has the task open, after the
+same pause in their typing a first save waits for, or the next time they open it. A view already
+open on another artifact moves to this one, which a first save never does. It never opens a window,
+raises one, or brings Kangentic forward, since showing a task is the owner's.

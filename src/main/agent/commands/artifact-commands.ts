@@ -21,9 +21,11 @@ import type { OriginalInput } from '../../artifacts/local/artifact-originals';
 import { readHostSource, readLocalSource } from '../../artifacts/local/artifact-source-files';
 import { READABLE_COPY_FILE } from '../../artifacts/local/file-originals';
 import { LocalArtifactRefusal, type ArtifactFileInput, type LocalArtifactStore } from '../../artifacts/local/local-artifact-store';
-import { artifactStoreFor, hostUnavailableRefusal, localArtifactEvents, refreshLocalArtifactIndex } from '../../artifacts/local/local-artifact-service';
+import { artifactStoreFor, hostUnavailableRefusal, localArtifactEvents, refreshLocalArtifactIndex, type ArtifactPlace } from '../../artifacts/local/local-artifact-service';
 import { buildTurnOf, buildVersionFor, noteBuildSave } from '../../artifacts/local/artifact-builds';
 import { artifactServerKey, runningArtifactServer } from '../../artifacts/local/artifact-server';
+import { removeArtifactParts, servedViewerUrl, type ArtifactRemoval } from '../../artifacts/local/artifact-actions';
+import { artifactPicture, PictureSelectorMiss, type PictureTarget } from '../../artifacts/local/artifact-still';
 import { createChokepointReporter } from '../../analytics/handled-report';
 import { resolveTask } from './task-resolver';
 import type { CommandContext, CommandResponse } from './types';
@@ -44,13 +46,41 @@ async function answering(work: () => Promise<CommandResponse>): Promise<CommandR
   }
 }
 
-function storeOf(context: CommandContext): LocalArtifactStore {
-  return artifactStoreFor({
+function placeOf(context: CommandContext): ArtifactPlace {
+  return {
     // host-value-ok: the store maps a remote project to its host folder through agentPaths.
     projectPath: context.getProjectPath(),
     agentPaths: agentPathsOf(context),
     hostAccess: () => context.hostAccess?.() ?? null,
-  });
+  };
+}
+
+function storeOf(context: CommandContext): LocalArtifactStore {
+  return artifactStoreFor(placeOf(context));
+}
+
+/**
+ * The version a call names: a number the artifact holds, "original" when it has one, or the
+ * newest (the Original before any version) when it names none.
+ */
+function versionOf(artifact: LocalArtifact, asked: unknown): { version: number | 'original' } | { error: string } {
+  if (asked === 'original') {
+    return artifact.original ? { version: 'original' } : { error: `"${artifact.name}" has no Original.` };
+  }
+  if (typeof asked === 'number') {
+    return artifact.versions.some((entry) => entry.number === asked)
+      ? { version: asked }
+      : { error: `"${artifact.name}" has no v${asked}. It has ${versionLine(artifact)}.` };
+  }
+  // A phone's call is not checked by the MCP schema, so a version given as text lands here.
+  if (asked !== undefined && asked !== null) return { error: 'Pass version as a version number, or "original". Omit it for the latest version.' };
+  const latest = latestVersion(artifact);
+  if (latest === null && !artifact.original) return { error: `"${artifact.name}" has nothing saved yet.` };
+  return { version: latest ?? 'original' };
+}
+
+function versionLabel(version: number | 'original'): string {
+  return version === 'original' ? 'the Original' : `v${version}`;
 }
 
 /** The task a call names, else the caller's own. */
@@ -295,25 +325,12 @@ export async function handleArtifactRead(params: Record<string, unknown>, contex
     const artifact = await store.get(task.id, artifactId);
     if (!artifact) return { success: false, error: `Task #${task.display_id} has no artifact ${artifactId}. kangentic_artifact_list names its artifacts.` };
 
-    const asked = params.version;
-    let version: number | 'original';
-    if (asked === 'original') {
-      if (!artifact.original) return { success: false, error: `"${artifact.name}" has no Original.` };
-      version = 'original';
-    } else if (typeof asked === 'number') {
-      if (!artifact.versions.some((entry) => entry.number === asked)) return { success: false, error: `"${artifact.name}" has no v${asked}. It has ${versionLine(artifact)}.` };
-      version = asked;
-    } else if (asked !== undefined && asked !== null) {
-      // A phone's call is not checked by the MCP schema, so a version given as text lands here.
-      return { success: false, error: 'Pass version as a version number, or "original". Omit it for the latest version.' };
-    } else {
-      const latest = latestVersion(artifact);
-      version = latest ?? 'original';
-      if (latest === null && !artifact.original) return { success: false, error: `"${artifact.name}" has nothing saved yet.` };
-    }
+    const picked = versionOf(artifact, params.version);
+    if ('error' in picked) return { success: false, error: picked.error };
+    const { version } = picked;
 
     const folder = folderForAgent(store, context, task.id, artifact.id, version);
-    const label = version === 'original' ? 'the Original' : `v${version}`;
+    const label = versionLabel(version);
     const lines = [`"${artifact.name}" (${artifact.kind}), ${label}. Its files are in ${folder}`];
     if (version === 'original' && artifact.original) {
       lines.push(`The Original is ${artifact.original.kind}${artifact.original.url ? ` from ${artifact.original.url}` : ''}${artifact.original.file ? `, file ${artifact.original.file}` : ''}.`);
@@ -334,5 +351,190 @@ export async function handleArtifactRead(params: Record<string, unknown>, contex
     }
     lines.push('Copy the folder somewhere of your own to change it, then save the result with kangentic_artifact_save and this artifactId. A saved version never changes.');
     return { success: true, message: lines.join('\n'), data: { artifactId: artifact.id, version, folder, location: agentPathsOf(context).location } };
+  });
+}
+
+/** The artifact a call names on its task, or the response that says why there is none. */
+async function namedArtifact(
+  params: Record<string, unknown>,
+  store: LocalArtifactStore,
+  task: Task,
+): Promise<{ artifact: LocalArtifact } | CommandResponse> {
+  const artifactId = typeof params.artifactId === 'string' ? params.artifactId.trim() : '';
+  if (!isLocalArtifactId(artifactId)) return { success: false, error: 'Pass artifactId. kangentic_artifact_list names each artifact\'s id.' };
+  const artifact = await store.get(task.id, artifactId);
+  if (!artifact) return { success: false, error: `Task #${task.display_id} has no artifact ${artifactId}. kangentic_artifact_list names its artifacts.` };
+  return { artifact };
+}
+
+/** A canvas version's boards, in order. A page and an Original are one board with no title. */
+async function boardsOf(store: LocalArtifactStore, taskId: string, artifact: LocalArtifact, version: number | 'original'): Promise<Array<{ title: string }>> {
+  if (version === 'original' || artifact.kind !== 'canvas') return [{ title: '' }];
+  const manifestBytes = await store.readFile(taskId, artifact.id, version, CANVAS_MANIFEST_FILE);
+  const parsed = manifestBytes ? parseCanvasManifest(manifestBytes.toString('utf8')) : null;
+  return parsed && 'manifest' in parsed ? parsed.manifest.boards.map((board) => ({ title: board.title })) : [{ title: '' }];
+}
+
+/** A crop in a board's own pixels, the element a selector finds, nothing for the whole board, or the error to return. */
+function pictureTargetOf(params: Record<string, unknown>): { target?: PictureTarget } | { error: string } {
+  const selector = typeof params.selector === 'string' && params.selector.trim() !== '' ? params.selector.trim() : null;
+  const crop = params.crop;
+  if (selector !== null && crop !== undefined && crop !== null) return { error: 'Pass selector or crop, not both.' };
+  if (selector !== null) return { target: { selector } };
+  if (crop === undefined || crop === null) return {};
+  const fields = typeof crop === 'object' ? crop as Record<string, unknown> : {};
+  const values = [fields.x, fields.y, fields.width, fields.height];
+  if (!values.every((value) => typeof value === 'number' && Number.isFinite(value))) return { error: 'crop needs x, y, width and height, in the board\'s own pixels.' };
+  const [x, y, width, height] = values as number[];
+  if (x < 0 || y < 0 || width <= 0 || height <= 0) return { error: 'crop must sit on the board: x and y at 0 or more, width and height above 0.' };
+  return { target: { x, y, width, height } };
+}
+
+export async function handleArtifactPicture(params: Record<string, unknown>, context: CommandContext): Promise<CommandResponse> {
+  const savePicture = context.savePicture;
+  if (!savePicture) return { success: false, error: 'This connection cannot save pictures. Call kangentic_artifact_picture from an agent Kangentic started.' };
+  const targetOf = pictureTargetOf(params);
+  if ('error' in targetOf) return { success: false, error: targetOf.error };
+  const board = params.board ?? 0;
+  if (typeof board !== 'number' || !Number.isInteger(board) || board < 0) return { success: false, error: 'board is a board\'s place on the canvas, counted from 0. Omit it for the first.' };
+  const resolved = taskOf(params, context);
+  if ('success' in resolved) return resolved;
+  const { task } = resolved;
+  return answering(async () => {
+    const store = storeOf(context);
+    const named = await namedArtifact(params, store, task);
+    if ('success' in named) return named;
+    const { artifact } = named;
+    const picked = versionOf(artifact, params.version);
+    if ('error' in picked) return { success: false, error: picked.error };
+    const { version } = picked;
+    const boards = await boardsOf(store, task.id, artifact, version);
+    if (board >= boards.length) {
+      return { success: false, error: `${versionLabel(version)} of "${artifact.name}" has ${boards.length} ${boards.length === 1 ? 'board' : 'boards'}, counted from 0.` };
+    }
+    const scope = { projectId: context.projectId, taskId: task.id, place: placeOf(context) };
+    let image: Awaited<ReturnType<typeof artifactPicture>>;
+    try {
+      image = await artifactPicture(artifact, () => servedViewerUrl(scope, artifact.id), version, board, targetOf.target);
+    } catch (error) {
+      if (error instanceof PictureSelectorMiss) return { success: false, error: `${error.message} kangentic_artifact_read names the version's files, so you can read the board's HTML for a selector.` };
+      throw error;
+    }
+    if (!image) {
+      return { success: false, error: `${versionLabel(version)} of "${artifact.name}" has no picture: it is a PDF, audio or a plain file, its page did not draw, or the crop is off the board.` };
+    }
+    const delivered = await savePicture(image.toPNG());
+    const size = image.getSize();
+    const boardTitle = boards[board]?.title ?? '';
+    const where = boardTitle === '' ? '' : ` board ${board} "${boardTitle}",`;
+    const target = targetOf.target;
+    const part = target === undefined ? 'the whole board' : 'selector' in target ? `the element ${target.selector} finds` : 'the crop you named';
+    return {
+      success: true,
+      message: `Saved a picture of "${artifact.name}" ${versionLabel(version)},${where} ${part}, to ${delivered.filePath} (${size.width}x${size.height} pixels). Read it with your own Read tool, or copy it where you need it. The owner's clipboard was not touched.`,
+      data: {
+        filePath: delivered.filePath,
+        location: delivered.location,
+        ...(delivered.localFilePath ? { localFilePath: delivered.localFilePath } : {}),
+        width: size.width,
+        height: size.height,
+        bytes: delivered.bytes,
+      },
+    };
+  });
+}
+
+export async function handleArtifactRename(params: Record<string, unknown>, context: CommandContext): Promise<CommandResponse> {
+  const name = typeof params.name === 'string' ? cleanArtifactName(params.name) : null;
+  if (name === null) return { success: false, error: `Pass name: ${CARD_NAME_WORDS}.` };
+  const tooLong = longCardNameRefusal(name);
+  if (tooLong) return { success: false, error: tooLong };
+  const resolved = taskOf(params, context);
+  if ('success' in resolved) return resolved;
+  const { task, tasks } = resolved;
+  return answering(async () => {
+    const store = storeOf(context);
+    const named = await namedArtifact(params, store, task);
+    if ('success' in named) return named;
+    const renamed = await store.rename(task.id, named.artifact.id, name);
+    if (!renamed) return { success: false, error: `Task #${task.display_id} has no artifact ${named.artifact.id}. kangentic_artifact_list names its artifacts.` };
+    await announceSave(store, context, tasks, task.id, { artifactId: renamed.id, version: null, created: false });
+    return { success: true, message: `Renamed "${named.artifact.name}" to "${renamed.name}" (artifact ${renamed.id}). Its versions did not change.`, data: { artifactId: renamed.id, name: renamed.name } };
+  });
+}
+
+function isVersionNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1;
+}
+
+export async function handleArtifactDelete(params: Record<string, unknown>, context: CommandContext): Promise<CommandResponse> {
+  const given = (value: unknown) => value !== undefined && value !== null;
+  const { version, olderThan } = params;
+  if (given(version) && given(olderThan)) return { success: false, error: 'Pass version or olderThan, not both.' };
+  if (given(version) && !isVersionNumber(version)) return { success: false, error: 'version is a version number. Omit version and olderThan to delete the whole artifact.' };
+  if (given(olderThan) && !isVersionNumber(olderThan)) return { success: false, error: 'olderThan is a version number: every version before it goes.' };
+  const resolved = taskOf(params, context);
+  if ('success' in resolved) return resolved;
+  const { task, tasks } = resolved;
+  return answering(async () => {
+    const store = storeOf(context);
+    const named = await namedArtifact(params, store, task);
+    if ('success' in named) return named;
+    const { artifact } = named;
+    const missing = (number: number): CommandResponse => ({ success: false, error: `"${artifact.name}" has no v${number}. It has ${versionLine(artifact)}.` });
+    let removal: ArtifactRemoval = { kind: 'artifact' };
+    if (isVersionNumber(version)) {
+      if (!artifact.versions.some((entry) => entry.number === version)) return missing(version);
+      // An artifact with nothing left is an empty card, so its last thing goes with the artifact.
+      if (artifact.versions.length === 1 && !artifact.original) {
+        return { success: false, error: `v${version} is all "${artifact.name}" holds. Omit version to delete the whole artifact.` };
+      }
+      removal = { kind: 'version', version };
+    } else if (isVersionNumber(olderThan)) {
+      if (!artifact.versions.some((entry) => entry.number === olderThan)) return missing(olderThan);
+      removal = { kind: 'before', version: olderThan };
+    }
+    const scope = { projectId: context.projectId, taskId: task.id, place: placeOf(context) };
+    const announce = () => announceSave(store, context, tasks, task.id, { artifactId: artifact.id, version: null, created: false });
+    const removed = await removeArtifactParts(scope, store, artifact.id, removal, announce);
+    if (removed.kind === 'artifact') {
+      const what = artifact.original ? 'every version and its Original' : 'every version';
+      return { success: true, message: `Deleted "${artifact.name}" (artifact ${artifact.id}): ${what}. This cannot be undone.`, data: { artifactId: artifact.id, deleted: 'artifact' } };
+    }
+    if (removed.numbers.length === 0) {
+      return { success: true, message: `"${artifact.name}" has no version before v${String(olderThan)}, so nothing was deleted.`, data: { artifactId: artifact.id, deleted: [] } };
+    }
+    return {
+      success: true,
+      message: `Deleted ${removed.numbers.map((number) => `v${number}`).join(', ')} of "${artifact.name}" (artifact ${artifact.id}). This cannot be undone, and those numbers are never used again.`,
+      data: { artifactId: artifact.id, deleted: removed.numbers },
+    };
+  });
+}
+
+export async function handleArtifactOpen(params: Record<string, unknown>, context: CommandContext): Promise<CommandResponse> {
+  const resolved = taskOf(params, context);
+  if ('success' in resolved) return resolved;
+  const { task, tasks } = resolved;
+  return answering(async () => {
+    const store = storeOf(context);
+    const named = await namedArtifact(params, store, task);
+    if ('success' in named) return named;
+    const { artifact } = named;
+    let version: number | 'original' | null = null;
+    if (params.version !== undefined && params.version !== null) {
+      const picked = versionOf(artifact, params.version);
+      if ('error' in picked) return { success: false, error: picked.error };
+      version = picked.version;
+    }
+    // For a window no renderer has loaded yet; one that has hears the event and switches itself.
+    saveArtifactsOpen(tasks, task.id, artifact.id);
+    localArtifactEvents.emit('changed', { projectId: context.projectId, taskId: task.id, artifactId: artifact.id, version: null, shows: { version } });
+    const shown = version === null ? 'its newest version' : versionLabel(version);
+    return {
+      success: true,
+      message: `Task #${task.display_id}'s window shows "${artifact.name}" (${shown}) in its Artifacts view: now if the owner has the task open, else when they next open it. No window was opened or brought forward.`,
+      data: { artifactId: artifact.id, version },
+    };
   });
 }

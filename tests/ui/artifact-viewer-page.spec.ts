@@ -161,6 +161,35 @@ test.describe('Canvas viewer page', () => {
     await expect.poll(() => page.frames().some((candidate) => candidate.url().includes(`/a/${TOKEN}/v1/`))).toBe(true);
   });
 
+  test('served under a base path, the boards load from beside the page, and it is laid out once each reports a height', async ({ page }) => {
+    test.setTimeout(30_000);
+    // The web demo serves the viewer and its artifact under its own base, never at the origin's root.
+    await page.route(isArtifactHost, async (route) => {
+      const { pathname } = new URL(route.request().url());
+      if (pathname.startsWith('/demo/viewer/')) {
+        const file = path.join(viewerDir, path.basename(pathname));
+        return route.fulfill({ status: 200, contentType: CONTENT_TYPES[path.extname(file)] ?? 'application/octet-stream', body: fs.readFileSync(file) });
+      }
+      if (pathname === `/demo/a/${TOKEN}/v1/canvas.json`) return fulfillManifest(route);
+      if (pathname.startsWith(`/demo/a/${TOKEN}/v1/`)) return route.fulfill({ status: 200, contentType: CONTENT_TYPES['.html'], body: BOARD_HTML });
+      return route.fulfill({ status: 404, body: '' });
+    });
+    await page.goto(`${ORIGIN}/demo/viewer/index.html?a=${TOKEN}`);
+    expect((await showVersion(page, { version: 1, kind: 'canvas' })).ok).toBe(true);
+    const firstBoard = await boardFrame(page, 0);
+    const secondBoard = await boardFrame(page, 1);
+    expect(firstBoard.url()).toBe(`${ORIGIN}/demo/a/${TOKEN}/v1/board-one.html`);
+    const state = page.locator('html');
+    // Both pages have loaded, but these boards carry no reporter, so none has said its height yet.
+    await expect(page.locator('#layer')).toHaveCSS('opacity', '1');
+    await expect(state).toHaveAttribute('data-viewer-state', 'loading');
+    await postFromFrame(firstBoard, { kngBoardHeight: 300 });
+    await expect(state).toHaveAttribute('data-viewer-state', 'loading');
+    // A height equal to where the board started changes nothing, and still counts as said.
+    await postFromFrame(secondBoard, { kngBoardHeight: STARTING_HEIGHT });
+    await expect(state).toHaveAttribute('data-viewer-state', 'laid-out');
+  });
+
   test('a PDF fills the room the floating controls leave, so they never cover its toolbar', async ({ page }) => {
     test.setTimeout(30_000);
     await serveViewer(page);

@@ -129,7 +129,9 @@ function pageBoard(): CanvasBoard {
 }
 
 const token = new URLSearchParams(location.search).get('a');
-const baseUrl = token && /^[a-f0-9]{48}$/.test(token) ? `/a/${token}/` : null;
+// Beside this page, never from the origin: the loopback server serves `/viewer/` and `/a/` side by
+// side, and the web demo serves both under its own base path.
+const baseUrl = token && /^[a-f0-9]{48}$/.test(token) ? new URL(`../a/${token}/`, location.href).href : null;
 
 let labels: ViewerLabels = { play: 'Play', live: 'Live', original: 'Original', copy: 'Copy' };
 /** Room the Artifacts view's floating controls take. None in the default browser. */
@@ -686,6 +688,20 @@ function keepShownBoards(): void {
   for (const element of leaving) element.dataset.leaving = '';
 }
 
+/**
+ * What a host waits on before it looks, on the root as `data-viewer-state`: `loading`, then
+ * `laid-out` once every page has loaded and reported its height at least once, or `timed-out` when
+ * the wait for the pages ran out. The web demo's scenes read it, since they cannot see inside a
+ * board's frame (demo/webview-shim.js).
+ */
+const heardFrames = new WeakSet<HTMLIFrameElement>();
+let framesLoaded = false;
+function markLaidOut(): void {
+  if (!framesLoaded) return;
+  const frames = [...mounted.map((entry) => entry.frame), ...(beside ? [beside.frame] : [])];
+  if (frames.every((frame) => heardFrames.has(frame))) document.documentElement.dataset.viewerState = 'laid-out';
+}
+
 /** Let go of the version before, and of the picture over it, once what was just mounted is drawn. */
 function dropLeavingOnceDrawn(): void {
   const generation = mountGeneration;
@@ -698,6 +714,12 @@ function dropLeavingOnceDrawn(): void {
     }
     opening = false;
     revealBoards();
+    // The wait ran out with a page still loading: said, so a host never takes that as drawn.
+    if (loading > 0) document.documentElement.dataset.viewerState = 'timed-out';
+    else {
+      framesLoaded = true;
+      markLaidOut();
+    }
   };
   const frames = [...mounted.map((entry) => entry.frame), ...(beside ? [beside.frame] : [])];
   let loading = frames.length;
@@ -861,10 +883,13 @@ window.addEventListener('keydown', closeBoardMenu, true);
 
 window.addEventListener('message', (event) => {
   if (beside && beside.frame.contentWindow === event.source) {
+    if (isRecord(event.data) && typeof event.data.kngBoardHeight === 'number') heardFrames.add(beside.frame);
     const resized = isRecord(event.data) ? acceptBoardHeight(beside.sizing, event.data.kngBoardHeight) : null;
-    if (!resized) return;
-    beside.sizing = resized;
-    layoutBoards();
+    if (resized) {
+      beside.sizing = resized;
+      layoutBoards();
+    }
+    markLaidOut();
     return;
   }
   const entry = mounted.find((candidate) => candidate.frame.contentWindow === event.source);
@@ -874,11 +899,14 @@ window.addEventListener('message', (event) => {
     if (mounted.indexOf(entry) === liveBoard) applyBoardGesture(entry, event.data.kngGesture);
     return;
   }
+  if (typeof event.data.kngBoardHeight === 'number') heardFrames.add(entry.frame);
   const resized = acceptBoardHeight(entry.sizing, event.data.kngBoardHeight);
-  if (!resized) return;
-  entry.sizing = resized;
-  layoutBoards();
-  announceView();
+  if (resized) {
+    entry.sizing = resized;
+    layoutBoards();
+    announceView();
+  }
+  markLaidOut();
 });
 
 // ---------------------------------------------------------------------------
@@ -1413,6 +1441,8 @@ async function show(request: unknown): Promise<ViewerShowResult> {
   }
   const kind = boards ? 'canvas' : 'page';
   if (!boards) boards = [pageBoard()];
+  document.documentElement.dataset.viewerState = 'loading';
+  framesLoaded = false;
   mounted = boards.map((board, index) => mountBoard(board, index, folderUrl, kind === 'canvas'));
   if (request.beside === 'original' && version !== 'original') beside = mountBeside(`${baseUrl}${ORIGINAL_FOLDER}/`);
   dropLeavingOnceDrawn();

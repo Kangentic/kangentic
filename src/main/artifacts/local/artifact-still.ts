@@ -109,7 +109,48 @@ export function cropOnPage(crop: PictureCrop, page: { width: number; height: num
   return right > left && bottom > top ? { x: left, y: top, width: right - left, height: bottom - top } : null;
 }
 
-async function capture(url: string, purpose: StillPurpose, crop?: PictureCrop): Promise<NativeImage | null> {
+/** What a picture is cut to: a box in the board's own pixels, or the element a CSS selector finds on it. */
+export type PictureTarget = PictureCrop | { selector: string };
+
+/** Why a selector cut no picture: it is not a selector, or it finds nothing on the board. */
+export class PictureSelectorMiss extends Error {
+  constructor(readonly reason: 'invalid' | 'missing') {
+    super(reason === 'invalid' ? 'That is not a CSS selector.' : 'Nothing on the board matches that selector.');
+    this.name = 'PictureSelectorMiss';
+  }
+}
+
+/**
+ * The page box of the element `selector` finds on the board the still page shows. The board is a
+ * sandboxed frame the page cannot read, so main asks the frame itself, then places its answer
+ * where the frame is drawn: the frame the page shows most of, at the zoom it is scaled to.
+ */
+async function selectorBox(guest: WebContents, selector: string): Promise<PictureCrop> {
+  const framesOnPage: unknown = await guest.executeJavaScript(`JSON.stringify([...document.querySelectorAll('iframe')].map((frame) => {
+    const box = frame.getBoundingClientRect();
+    const shown = Math.max(0, Math.min(box.right, innerWidth) - Math.max(box.left, 0)) * Math.max(0, Math.min(box.bottom, innerHeight) - Math.max(box.top, 0));
+    return { src: frame.src, x: box.left, y: box.top, zoom: frame.offsetWidth > 0 ? box.width / frame.offsetWidth : 1, shown };
+  }))`);
+  const frames = typeof framesOnPage === 'string' ? JSON.parse(framesOnPage) as Array<{ src: string; x: number; y: number; zoom: number; shown: number }> : [];
+  const board = frames.filter((frame) => frame.shown > 0).sort((first, second) => second.shown - first.shown)[0];
+  const frame = board ? guest.mainFrame.framesInSubtree.find((candidate) => candidate !== guest.mainFrame && candidate.url === board.src) : undefined;
+  if (!board || !frame) throw new PictureSelectorMiss('missing');
+  const found: unknown = await frame.executeJavaScript(`(() => {
+    let element;
+    try { element = document.querySelector(${JSON.stringify(selector)}); } catch { return 'invalid'; }
+    if (!element) return null;
+    const box = element.getBoundingClientRect();
+    return [box.left, box.top, box.width, box.height];
+  })()`);
+  if (found === 'invalid') throw new PictureSelectorMiss('invalid');
+  if (!Array.isArray(found) || found.length !== 4 || !found.every((part) => typeof part === 'number' && Number.isFinite(part)) || found[2] <= 0 || found[3] <= 0) {
+    throw new PictureSelectorMiss('missing');
+  }
+  const [left, top, width, height] = found as number[];
+  return { x: board.x + left * board.zoom, y: board.y + top * board.zoom, width: width * board.zoom, height: height * board.zoom };
+}
+
+async function capture(url: string, purpose: StillPurpose, target?: PictureTarget): Promise<NativeImage | null> {
   return withArtifactStillPage({ url, width: PAGE_WIDTH, height: PAGE_HEIGHT }, async (guest, resize) => {
     const deadline = Date.now() + READY_TIMEOUT_MS;
     for (;;) {
@@ -120,7 +161,8 @@ async function capture(url: string, purpose: StillPurpose, crop?: PictureCrop): 
     }
     await showWholeBoard(guest, resize, purpose);
     let rect: PictureCrop | undefined;
-    if (crop) {
+    if (target) {
+      const crop = 'selector' in target ? await selectorBox(guest, target.selector) : target;
       const pageSize: unknown = await guest.executeJavaScript('[window.innerWidth, window.innerHeight]');
       const [pageWidth, pageHeight] = Array.isArray(pageSize) ? pageSize.map(Number) : [0, 0];
       rect = cropOnPage(crop, { width: pageWidth, height: pageHeight }) ?? undefined;
@@ -143,7 +185,8 @@ async function draw(url: string, boardSized: boolean): Promise<string | null> {
 /**
  * One board of a version, or of the Original, at its own size, for the clipboard. Drawn fresh
  * each time and kept nowhere: it is asked for once, by a person, and is larger than a still.
- * With `crop`, only that part of the board, a selection's (#1370 [80]).
+ * With `target`, only that part of the board: a selection's box (#1370 [80]), or the element an
+ * agent's selector finds (`kangentic_artifact_picture`).
  * Null when there is nothing to draw (a PDF, an audio file, a plain file) or the page failed.
  */
 export async function artifactPicture(
@@ -151,12 +194,12 @@ export async function artifactPicture(
   viewerUrl: () => Promise<(query: Record<string, string>) => string>,
   version: number | 'original',
   board: number,
-  crop?: PictureCrop,
+  target?: PictureTarget,
 ): Promise<NativeImage | null> {
   const drawn = drawnVersion(artifact, version);
   if (!drawn) return null;
   const urlFor = await viewerUrl();
-  return capture(urlFor({ ...drawn.query, still: '1', b: String(board) }), 'copy', crop);
+  return capture(urlFor({ ...drawn.query, still: '1', b: String(board) }), 'copy', target);
 }
 
 /**

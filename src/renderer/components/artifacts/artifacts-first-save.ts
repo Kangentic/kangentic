@@ -1,8 +1,9 @@
 /**
- * The Artifacts view opening by itself (#1370 [61]): main marks an agent's save
- * that made a task's first artifact (`opens`), and the task's window switches to
- * it, now or the next time it opens. No window opens or comes forward, and
- * hiding the view later is never undone.
+ * The Artifacts view switching by itself (#1370 [61]), on two asks main sends. An agent's save
+ * that made a task's first artifact (`opens`) opens the view on it. An agent's
+ * `kangentic_artifact_open` (`shows`) opens it, or switches a view already open, to that
+ * artifact and version. The task's window does it now or the next time it opens. No window
+ * opens or comes forward, and either ask waits for a pause in the owner's typing.
  */
 import type { LocalArtifactsChangedEvent } from '../../../shared/types';
 import { designAgentChoice } from '../../../shared/artifacts/design-agent-choice';
@@ -28,9 +29,17 @@ function isTerminal(field: Element): boolean {
   return field.matches('.xterm-helper-textarea');
 }
 
-function openNow(taskId: string, artifactId: string, projectId: string, field: Element | null): void {
+type Shows = LocalArtifactsChangedEvent['shows'];
+
+function openNow(taskId: string, artifactId: string, projectId: string, field: Element | null, shows: Shows): void {
   const store = useSessionStore.getState();
-  if (store.artifactsOpenTasks.has(taskId)) return;
+  // A version is asked for before the view mounts, so the artifact's view finds it on arrival.
+  if (shows) store.setArtifactsShowVersion(taskId, { artifactId, version: shows.version });
+  if (store.artifactsOpenTasks.has(taskId)) {
+    // A first save never moves a view the owner has open. An agent asked to show one does.
+    if (shows) store.setArtifactsSelected(taskId, artifactId);
+    return;
+  }
   if (field && isTerminal(field)) {
     // The terminal leaves the body. The view's agent bar takes it, open and with the keyboard.
     const designAgent = designAgentChoice(useConfigStore.getState().config.artifacts).agent;
@@ -41,15 +50,15 @@ function openNow(taskId: string, artifactId: string, projectId: string, field: E
 }
 
 /**
- * Each task's wait for a pause in typing. A newer first save (the first artifact deleted and
- * another made) replaces it, so the newest one opens and one listener runs per task.
+ * Each task's wait for a pause in typing. A newer ask replaces it, so the newest one opens and
+ * one listener runs per task.
  */
 const pendingOpens = new Map<string, () => void>();
 
-export function openArtifactsOnFirstSave({ opens, taskId, artifactId, projectId }: LocalArtifactsChangedEvent): void {
-  if (!opens || artifactId === null) return;
+export function openArtifactsForAgent({ opens, shows, taskId, artifactId, projectId }: LocalArtifactsChangedEvent): void {
+  if ((!opens && !shows) || artifactId === null) return;
   pendingOpens.get(taskId)?.();
-  // A terminal's keys are stamped already; another field's are counted from the save on.
+  // A terminal's keys are stamped already; another field's are counted from the ask on.
   let lastFieldKeyAt = performance.now();
   const openOncePaused = (): boolean => {
     const field = focusedFieldIn(taskId);
@@ -57,7 +66,7 @@ export function openArtifactsOnFirstSave({ opens, taskId, artifactId, projectId 
       const quietFor = isTerminal(field) ? msSinceTerminalKeydown() : performance.now() - lastFieldKeyAt;
       if (quietFor < TYPING_PAUSE_MS) return false;
     }
-    openNow(taskId, artifactId, projectId, field);
+    openNow(taskId, artifactId, projectId, field, shows);
     return true;
   };
   if (openOncePaused()) return;

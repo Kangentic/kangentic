@@ -1534,6 +1534,27 @@ test.describe('Artifacts view', () => {
     await expect(page.getByTestId('artifact-agent-drawer-handle')).toHaveAttribute('aria-expanded', 'false');
   });
 
+  test('an agent\'s open moves a view already open to the artifact and version it names', async () => {
+    const page = await openTaskWindow(TWO_ARTIFACTS);
+    await page.getByTestId('artifacts-view-toggle').click();
+    const [pricing, second] = TWO_ARTIFACTS['task-art'];
+    const shows = (artifactId: string, version: number | null) => page.evaluate(({ projectId, artifactId: id, version: number }) => {
+      (window as unknown as { __mockAgentShowsArtifact: (projectId: string, taskId: string, artifactId: string, version: number | null) => void })
+        .__mockAgentShowsArtifact(projectId, 'task-art', id, number);
+    }, { projectId: PROJECT_ID, artifactId, version });
+
+    const view = page.getByTestId('artifacts-view');
+    // A first save never moves an open view; an open does, to the newest version when none is named.
+    await shows(second.id, null);
+    await expect(view.getByText(second.name).first()).toBeVisible();
+    await expect(page.getByTestId('artifact-version-chip')).toHaveText('v1');
+    // From one artifact to another, at a version older than its newest.
+    await shows(pricing.id, 2);
+    await expect(view.getByText(pricing.name).first()).toBeVisible();
+    await expect(page.getByTestId('artifact-version-chip')).toHaveText('v2');
+    await expect(page.getByTestId('task-detail-dialog')).toHaveCount(1);
+  });
+
   test('the Timeline: the keys step through versions, Escape goes back, Enter and the canvas keep, and a new save waits', async () => {
     test.setTimeout(60_000);
     const [pricing] = LOCAL_ARTIFACTS['task-art'];

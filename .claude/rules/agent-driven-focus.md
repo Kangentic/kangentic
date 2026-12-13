@@ -35,6 +35,13 @@ rule says so:
   a Monitor window, not the Command Terminal panel, not the app. Showing a task is the user's. The
   one exception is `pop_out`, which an agent asks for by name and which opens inactive. A
   mount-time `autoFocus` never moves focus.
+- Inside a task window the user already has, two agent paths change the view, both by the owner's
+  decision (#1370), and neither opens, raises or focuses a window. An agent's first artifact for a
+  task opens its Artifacts view, and `kangentic_artifact_open` shows the artifact and version the
+  agent names, moving a view already open on another artifact, which a first save never does.
+  Both write the task's saved window state and send `artifacts:changed` (`opens`, `shows`), and
+  both wait for three seconds without a key in that window (`artifacts-first-save.ts`). A
+  terminal that had the keyboard keeps it, in the view's agent bar.
 - A CDP click DOES move focus into the guest, unavoidably: that is how a page gets focused at all,
   and it is the same mechanism a user's own click uses. That case is bounded to the burst, SHOWN
   while it lasts, restored when it ends, and any keystroke the user makes meanwhile is routed to

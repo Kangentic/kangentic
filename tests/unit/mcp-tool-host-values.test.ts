@@ -57,6 +57,12 @@ const TOOLS: Record<string, ToolClass> = {
   kangentic_artifact_original: 'host-value',
   kangentic_artifact_list: 'host-value',
   kangentic_artifact_read: 'host-value',
+  // A picture is written here and copied to the host, and the path it names is where the agent opens it.
+  kangentic_artifact_picture: 'host-value',
+  // Ids, names and version numbers only.
+  kangentic_artifact_rename: 'no-path',
+  kangentic_artifact_delete: 'no-path',
+  kangentic_artifact_open: 'no-path',
 
   // The app's own logs and processes, and the pane's URLs, which are the user's computer wherever the agent runs.
   kangentic_tail_logs: 'local',

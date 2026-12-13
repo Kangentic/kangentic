@@ -1,7 +1,7 @@
 import { deepEqual } from '../../../shared/config/object-utils';
 import { useConfigStore } from '../../stores/config-store';
 import { useLocalArtifactsStore } from '../../stores/local-artifacts-store';
-import { openArtifactsOnFirstSave } from '../../components/artifacts/artifacts-first-save';
+import { openArtifactsForAgent } from '../../components/artifacts/artifacts-first-save';
 import { useMonitorStore } from '../../stores/monitor-store';
 import { useSessionStore } from '../../stores/session-store';
 import { PopOutMonitorRoot } from '../roots/PopOutMonitorRoot';
@@ -125,7 +125,7 @@ export const monitorSurface: SurfaceDescriptor<'monitor'> = {
     // (declared in this surface's `channels`).
     const unsubscribeArtifacts = window.electronAPI.localArtifacts.onChanged((changed) => {
       useLocalArtifactsStore.getState().applyChanged(changed);
-      openArtifactsOnFirstSave(changed);
+      openArtifactsForAgent(changed);
     });
     signal.addEventListener('abort', unsubscribeArtifacts);
     const unsubscribePublishEnded = window.electronAPI.localArtifacts.onPublishEnded((ended) => {

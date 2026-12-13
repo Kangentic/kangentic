@@ -11,13 +11,24 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { runProjectMigrations } from '../../src/main/db/migrations/project-schema';
 import { SwimlaneRepository } from '../../src/main/db/repositories/swimlane-repository';
 import { TaskRepository } from '../../src/main/db/repositories/task-repository';
-import { handleArtifactList, handleArtifactOriginal, handleArtifactRead, handleArtifactSave, localArtifactsMoveRefusal, MAX_CARD_NAME_LENGTH } from '../../src/main/agent/commands/artifact-commands';
+import { handleArtifactDelete, handleArtifactList, handleArtifactOpen, handleArtifactOriginal, handleArtifactPicture, handleArtifactRead, handleArtifactRename, handleArtifactSave, localArtifactsMoveRefusal, MAX_CARD_NAME_LENGTH } from '../../src/main/agent/commands/artifact-commands';
+import { artifactPicture, PictureSelectorMiss } from '../../src/main/artifacts/local/artifact-still';
 import { LocalArtifactRefusal, LocalArtifactStore } from '../../src/main/artifacts/local/local-artifact-store';
 import { localArtifactEvents } from '../../src/main/artifacts/local/local-artifact-service';
 import { closeArtifactBuild } from '../../src/main/artifacts/local/artifact-builds';
 import { agentPathsForProject } from '../../src/main/remote/host-paths';
 import type { CommandContext } from '../../src/main/agent/commands/types';
 import type { LocalArtifactsChangedEvent, Task } from '../../src/shared/types';
+
+// The picture is drawn in a hidden Electron page; here it is a stand-in whose calls are read back.
+vi.mock('../../src/main/artifacts/local/artifact-still', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../src/main/artifacts/local/artifact-still')>(),
+  artifactPicture: vi.fn(),
+}));
+vi.mock('../../src/main/artifacts/local/artifact-actions', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../src/main/artifacts/local/artifact-actions')>(),
+  servedViewerUrl: vi.fn(async () => (query: Record<string, string>) => `http://127.0.0.1/viewer?${new URLSearchParams(query)}`),
+}));
 
 function makeContext(db: Database.Database, projectPath: string, callerTaskId: string | undefined): CommandContext & { onTaskPrLinkChanged: ReturnType<typeof vi.fn> } {
   return {
@@ -419,6 +430,76 @@ describe('local artifact MCP handlers', () => {
       } finally {
         refusingList.mockRestore();
       }
+    });
+  });
+  describe('picture, rename, delete and open', () => {
+    async function savedCanvas(context: CommandContext, versions = 1): Promise<string> {
+      const first = await handleArtifactSave({ path: writeCanvas('draft-1', 'Pricing'), name: 'Pricing page' }, context);
+      const artifactId = (first.data as { artifactId: string }).artifactId;
+      for (let index = 2; index <= versions; index += 1) await handleArtifactSave({ path: writeCanvas(`draft-${index}`, `Pricing ${index}`), artifactId }, context);
+      return artifactId;
+    }
+
+    it('writes the picture through the caller\'s capture hook, passing the board and the selector', async () => {
+      const png = Buffer.from('png-bytes');
+      vi.mocked(artifactPicture).mockResolvedValueOnce({ toPNG: () => png, getSize: () => ({ width: 1280, height: 640 }) } as unknown as Awaited<ReturnType<typeof artifactPicture>>);
+      const savePicture = vi.fn(async (bytes: Buffer) => ({ filePath: '/work/.kangentic/captures/s/artifact-1.png', fileUri: 'file:///work', bytes: bytes.byteLength, location: 'local' as const }));
+      const context: CommandContext = { ...makeContext(db, projectPath, task.id), savePicture };
+      const artifactId = await savedCanvas(context);
+
+      const answer = await handleArtifactPicture({ artifactId, selector: '#plans' }, context);
+      expect(answer.success).toBe(true);
+      expect(answer.message).toContain('/work/.kangentic/captures/s/artifact-1.png');
+      expect(answer.message).toContain('board 0 "Pricing"');
+      expect(answer.data).toMatchObject({ filePath: '/work/.kangentic/captures/s/artifact-1.png', location: 'local', width: 1280, height: 640 });
+      expect(savePicture).toHaveBeenCalledWith(png);
+      expect(vi.mocked(artifactPicture).mock.calls[0]?.slice(2)).toEqual([1, 0, { selector: '#plans' }]);
+    });
+
+    it('refuses a board past the canvas, both a crop and a selector, a missing selector, and a connection with no capture folder', async () => {
+      const context: CommandContext = { ...makeContext(db, projectPath, task.id), savePicture: vi.fn() };
+      const artifactId = await savedCanvas(context);
+      expect((await handleArtifactPicture({ artifactId, board: 1 }, context)).error).toContain('has 1 board');
+      expect((await handleArtifactPicture({ artifactId, selector: 'h1', crop: { x: 0, y: 0, width: 5, height: 5 } }, context)).error).toContain('not both');
+      vi.mocked(artifactPicture).mockRejectedValueOnce(new PictureSelectorMiss('missing'));
+      expect((await handleArtifactPicture({ artifactId, selector: '.gone' }, context)).error).toContain('Nothing on the board matches');
+      expect((await handleArtifactPicture({ artifactId }, makeContext(db, projectPath, task.id))).error).toContain('cannot save pictures');
+    });
+
+    it('renames without a new version, and refuses a name too long for the card', async () => {
+      const context = makeContext(db, projectPath, task.id);
+      const artifactId = await savedCanvas(context);
+      const renamed = await handleArtifactRename({ artifactId, name: 'Plans review' }, context);
+      expect(renamed.success).toBe(true);
+      const stored = new TaskRepository(db).getById(task.id)?.local_artifacts?.[0];
+      expect(stored).toMatchObject({ name: 'Plans review', latestVersion: 1 });
+      expect((await handleArtifactRename({ artifactId, name: 'x'.repeat(MAX_CARD_NAME_LENGTH + 1) }, context)).error).toContain('too long');
+    });
+
+    it('deletes one version, the versions before one, then the whole artifact, and refuses the last version alone', async () => {
+      const context = makeContext(db, projectPath, task.id);
+      const artifactId = await savedCanvas(context, 4);
+      expect((await handleArtifactDelete({ artifactId, version: 2 }, context)).data).toMatchObject({ deleted: [2] });
+      expect((await handleArtifactDelete({ artifactId, olderThan: 4 }, context)).data).toMatchObject({ deleted: [1, 3] });
+      expect((await handleArtifactDelete({ artifactId, version: 4 }, context)).error).toContain('Omit version to delete the whole artifact');
+      expect((await handleArtifactDelete({ artifactId, version: 9 }, context)).error).toContain('has no v9');
+      const whole = await handleArtifactDelete({ artifactId }, context);
+      expect(whole.data).toMatchObject({ deleted: 'artifact' });
+      expect(fs.existsSync(path.join(projectPath, '.kangentic', 'artifacts', task.id, artifactId))).toBe(false);
+      expect(new TaskRepository(db).getById(task.id)?.local_artifacts ?? []).toEqual([]);
+    });
+
+    it('opens the view on an artifact and version by an event, and saves it onto the window\'s state', async () => {
+      const context = makeContext(db, projectPath, task.id);
+      const artifactId = await savedCanvas(context, 2);
+      events = [];
+      const answer = await handleArtifactOpen({ artifactId, version: 1 }, context);
+      expect(answer.success).toBe(true);
+      expect(answer.message).toContain('No window was opened');
+      expect(events).toEqual([expect.objectContaining({ artifactId, shows: { version: 1 } })]);
+      const state = JSON.parse(new TaskRepository(db).getById(task.id)?.detail_view_state ?? '{}');
+      expect(state).toMatchObject({ artifactsOpen: true, artifactsSelected: artifactId });
+      expect((await handleArtifactOpen({ artifactId, version: 7 }, context)).error).toContain('has no v7');
     });
   });
 });

@@ -211,6 +211,13 @@ export interface TaskChangesPanelSlice {
   openArtifacts: (taskId: string, artifactId: string, projectId: string) => void;
   /** Show one artifact, or the overview with null. */
   setArtifactsSelected: (taskId: string, artifactId: string | null) => void;
+  /**
+   * A version an agent asked the view to show (`kangentic_artifact_open`), per task, until the
+   * artifact's view takes it. Kept in memory only: it is a request, not a place.
+   */
+  artifactsShowVersion: Record<string, { artifactId: string; version: number | 'original' | null }>;
+  /** Ask the view to show one version (null: the newest), or with no request take the ask back once shown. */
+  setArtifactsShowVersion: (taskId: string, request: { artifactId: string; version: number | 'original' | null } | null) => void;
   /** Where the view last was in an artifact's canvas, per task. */
   artifactsPlace: Record<string, ArtifactsPlace>;
   setArtifactsPlace: (taskId: string, place: ArtifactsPlace) => void;
@@ -461,6 +468,7 @@ export const createTaskChangesPanelSlice: StateCreator<SessionStore, [], [], Tas
   dividerRatio: {},
   artifactsOpenTasks: new Set<string>(),
   artifactsSelected: {},
+  artifactsShowVersion: {},
   artifactsPlace: {},
   artifactsNotes: {},
   browserOpenTasks: new Set<string>(),
@@ -534,6 +542,14 @@ export const createTaskChangesPanelSlice: StateCreator<SessionStore, [], [], Tas
     else delete artifactsSelected[taskId];
     set({ artifactsSelected });
     scheduleDetailViewSave(taskId, get);
+  },
+
+  setArtifactsShowVersion: (taskId, request) => {
+    const artifactsShowVersion = { ...get().artifactsShowVersion };
+    if (request) artifactsShowVersion[taskId] = request;
+    else if (taskId in artifactsShowVersion) delete artifactsShowVersion[taskId];
+    else return;
+    set({ artifactsShowVersion });
   },
 
   setArtifactsPlace: (taskId, place) => {
