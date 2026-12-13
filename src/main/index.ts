@@ -143,6 +143,7 @@ import { sendToRenderer } from './ipc/send-to-renderer';
 import { setWorktreeRemovedListener, setWorktreeRemovingListener } from './git/worktree-manager';
 import { notifyAdaptersWorktreeRemoved, sweepAdaptersRemovedFolderTrust } from './ipc/helpers/task-cleanup';
 import { writeClipboardImage } from './ipc/helpers/clipboard-image';
+import { showNativeContextMenu } from './native-context-menu';
 import { restoreShellEnv } from './shell-env';
 import { isFirstPartyPermissionAllowed } from './permission-policy';
 import { EXTERNAL_OPEN_SCHEMES, isAllowedExternalUrl } from '../shared/browser/external-url';
@@ -870,6 +871,7 @@ app.on('web-contents-created', (_event, contents) => {
     guestSession: contents.session,
     resolveParentWindow: () => BrowserWindow.fromWebContents(contents.hostWebContents ?? contents),
     hasPopupBudget: () => grantedPopupCount < MAX_LIVE_POPUPS_PER_PANE,
+    isAgentDriving: () => isAgentDriving(contents.id),
     onPopupGranted: () => { grantedPopupCount += 1; },
     onPopupOpened: (popupWindow) => {
       // Released when the window goes, so a user closing a sign-in window frees
@@ -1324,7 +1326,7 @@ function showTerminalAwareContextMenu(
     },
   );
 
-  Menu.buildFromTemplate(template).popup();
+  showNativeContextMenu(Menu.buildFromTemplate(template), 'edit');
 }
 
 const createWindow = () => {
@@ -1723,7 +1725,7 @@ const createWindow = () => {
           click: () => { wc.executeJavaScript(`document.execCommand('selectAll')`); },
         },
       ]);
-      imageMenu.popup();
+      showNativeContextMenu(imageMenu, 'image');
       return;
     }
 

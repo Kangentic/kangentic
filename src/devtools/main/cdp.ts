@@ -39,6 +39,7 @@ export const dispatchKeyEvent = viaWindow(driver.dispatchKeyEvent);
 export const dispatchKeypress = viaWindow(driver.dispatchKeypress);
 export const dispatchMouseEvent = viaWindow(driver.dispatchMouseEvent);
 export const clickAtCenterOfSelector = viaWindow(driver.clickAtCenterOfSelector);
+export const pressAndRelease = viaWindow(driver.pressAndRelease);
 export const dragFromTo = viaWindow(driver.dragFromTo);
 export const dropFilesOnSelector = viaWindow(driver.dropFilesOnSelector);
 
@@ -78,5 +79,6 @@ export type {
   MouseEventType,
   MouseButton,
   MouseEventOptions,
+  ClickButton,
   KeyEventOptions,
 } from '../../main/browser/cdp/cdp';

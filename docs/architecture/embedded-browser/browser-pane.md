@@ -90,6 +90,8 @@ The webview is hardened in `src/main/index.ts`:
     bot (decision 41). The offscreen lane calls it too.
   - `setWindowOpenHandler` allows an http(s) `window.open` / `target=_blank` into a chromed popup
     window on the guest's own session, and denies every other scheme. See decisions 10 to 12.
+    It also denies a `background-tab` request while an agent drives the guest, which is what a
+    middle-click on a link asks for, so an agent's click opens no window (decision 53).
     The popup is a plain `'window'`, so this handler's guest setup never reaches it.
     `hardenWebviewPopupWindow` gives it its own `zoom-changed` handler (the guest's wheel step,
     `wheelZoomTarget` in `src/shared/browser/zoom-steps.ts`), Ctrl/Cmd `=` `-` `0` and F5 / Ctrl+R, and
