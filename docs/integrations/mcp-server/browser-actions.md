@@ -13,6 +13,8 @@ sources:
   - resource: src/shared/browser/browser-crash.ts
   - resource: src/main/browser/dev-server-error.ts
   - resource: src/main/agent/mcp-http/browser-capture-file.ts
+  - resource: src/main/browser/cdp/cdp.ts
+    title: The click helpers, clickAtCenterOfSelector and pressAndRelease
 ---
 # Browser actions
 
@@ -196,9 +198,10 @@ Click an element by selector, or a point by coordinates. Capability tier: `inter
 | `x` | number | No | X coordinate, in viewport CSS pixels unless `coordSpace` is `image`. Use with `y` instead of `selector`. |
 | `y` | number | No | Y coordinate, in viewport CSS pixels unless `coordSpace` is `image`. |
 | `coordSpace` | string | No | `viewport` or `image`, which maps the pixels of a full-viewport screenshot back through the `pixelsPerCssPixel` that screenshot reported when its `scale` is 1. A screenshot shrunk to fit `maxBytes` (`scale` below 1) holds fewer pixels, so divide by its own `pixelsPerCssPixel` and pass viewport coordinates instead. Omitted, x/y are read as viewport and the result carries a `warning`. |
+| `button` | string | No | `left` (default), `right` or `middle`. A right press fires the page's own `contextmenu`, and the pane shows no native menu, so only the page's own menu can open. A middle press on a link (or Ctrl+click) opens no window while the agent drives: the guest's background-tab request is denied (decision 53 in the [decision log](../../architecture/embedded-browser/decision-log.md)). A non-left click names its `button` in the result. |
 | `strict` | boolean | No | Default `true`. See [Selector strictness](#selector-strictness). |
 
-Pass either `selector` or both `x` and `y`. Returns `{ ok: true }`, plus the mapped `dispatched: { x, y }` on the coordinate path. Error modes: `selector-not-found`, `ambiguous-selector`, `missing-target` when neither form is supplied, and `coord-mapping-failed` when `coordSpace: "image"` is used but the screenshot density could not be read.
+Pass either `selector` or both `x` and `y`. Returns `{ ok: true }`, plus `button` for a right or middle click and the mapped `dispatched: { x, y }` on the coordinate path. Error modes: `selector-not-found`, `ambiguous-selector`, `missing-target` when neither form is supplied, and `coord-mapping-failed` when `coordSpace: "image"` is used but the screenshot density could not be read.
 
 x/y without `coordSpace` still click in viewport space, as they always have, and the result adds `warning`, which says how they were read and how to map a screenshot point. A point read off a screenshot taken at more than one pixel per CSS pixel lands somewhere else when read as viewport, and on a modal that is usually the backdrop, which closes it. Passing `coordSpace` either way silences the warning.
 

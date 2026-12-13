@@ -158,6 +158,7 @@ function popupPolicy(overrides: Partial<WebviewPopupPolicy> = {}): WebviewPopupP
     guestSession: GUEST_SESSION,
     resolveParentWindow: () => fakeParentWindow(),
     hasPopupBudget: () => true,
+    isAgentDriving: () => false,
     onPopupGranted: vi.fn(),
     onPopupOpened: vi.fn(),
     showSignInRefusalPrompt: vi.fn(),
@@ -230,6 +231,36 @@ describe('createWebviewWindowOpenHandler - allow and deny', () => {
       // new-window. OAuth providers use both, so any branch on disposition would
       // break sign-in for whichever ones omit features. One behavior for all.
       const result = createWebviewWindowOpenHandler(popupPolicy())({ ...openDetails(), disposition });
+      expect(result.action).toBe('allow');
+    },
+  );
+
+  it('denies the background tab an agent\'s middle-click asks for, and counts no popup', () => {
+    // A middle-click on a link is the one way a guest asks for a background tab.
+    // During a drive that click is the agent's, and the window it would open is
+    // a window on the user's screen they did not ask for.
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const policy = popupPolicy({ isAgentDriving: () => true });
+    const result = createWebviewWindowOpenHandler(policy)({ ...openDetails(), disposition: 'background-tab' });
+    expect(result).toEqual({ action: 'deny' });
+    expect(policy.onPopupGranted).not.toHaveBeenCalled();
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('[WINDOW_OPEN] Denied webview background tab during an agent drive'));
+    warnSpy.mockRestore();
+  });
+
+  it('allows the background tab the user\'s own middle-click asks for when no agent drives', () => {
+    const policy = popupPolicy({ isAgentDriving: () => false });
+    const result = createWebviewWindowOpenHandler(policy)({ ...openDetails(), disposition: 'background-tab' });
+    expect(result.action).toBe('allow');
+    expect(policy.onPopupGranted).toHaveBeenCalledOnce();
+  });
+
+  it.each(['default', 'foreground-tab', 'new-window', 'other'] as const)(
+    'still allows a %s popup while an agent drives',
+    (disposition) => {
+      // A sign-in popup the page opens during a drive is the page's, not a tab
+      // the agent's click asked for, so only background-tab is refused.
+      const result = createWebviewWindowOpenHandler(popupPolicy({ isAgentDriving: () => true }))({ ...openDetails(), disposition });
       expect(result.action).toBe('allow');
     },
   );

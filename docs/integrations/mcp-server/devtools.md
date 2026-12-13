@@ -8,6 +8,10 @@ sources:
   - resource: src/devtools/mcp/preview-tools.ts
   - resource: src/devtools/main/instances.ts
     title: Finding a preview instance
+  - resource: src/devtools/main/inspection-server.ts
+    title: The bridge routes, including click and script
+  - resource: src/main/native-context-menu.ts
+    title: The native menu a right click reports and closes
 ---
 # Dev-only inspection tools
 
@@ -24,7 +28,7 @@ Tool categories:
 - **Typing during a launch:** `node scripts/probe-launch-echo.mjs --out <folder>` is a script over the same bridge, not a tool. It restarts a preview in place (the data folder is kept, so startup recovery resumes every agent on the board), waits for one resumed agent's terminal to reach the alternate screen, and runs `scroll_latency`'s keys drive in back-to-back 11 s windows, since one long window would average away a lag that sits in a launch's first seconds. It saves each report with the launch's `agent:list` and `accounts:list` durations from the IPC log. `--no-restart` gives the idle figure to compare against. A window the OS reports hidden paints nothing, so the script refuses one unless `--allow-hidden` is passed, and then `keyToPainted` reads empty and `host.agentResponse` is the leg to read
 - **Memory:** `memory_census` - one low-memory census now, without a low spell (Windows): the buckets a Sentry census event carries, and each task tag's largest processes by label, whether a live task's earlier session started each and whether its parent is gone. It logs the same `[host-memory] census` lines a spell does and reports nothing ([Error reporting](../../telemetry/error-reporting.md)). It reads the instance's own PTYs and database, so point it at the main checkout to measure the tasks you dogfood on
 - **Console:** `console` - CDP `Console.messageAdded` ring buffer (separate from product `tail_logs`)
-- **Drive (interaction):** `click`, `type`, `keypress`, `drag`, `drop_files`, `wait`, `script` - dispatched via Chrome DevTools Protocol (the `script` `eval` step returns its value and is gated by `developer.previewEvalEnabled`). `drop_files` is the one OS-level input: it dispatches a real file drop (`Input.dispatchDragEvent` with `files`) at the selector's centroid, so the page receives path-backed `File` objects that `webUtils.getPathForFile` resolves, which no in-page `new File()` can fake; every path must exist
+- **Drive (interaction):** `click`, `type`, `keypress`, `drag`, `drop_files`, `wait`, `script` - dispatched via Chrome DevTools Protocol (the `script` `eval` step returns its value and is gated by `developer.previewEvalEnabled`). `drop_files` is the one OS-level input: it dispatches a real file drop (`Input.dispatchDragEvent` with `files`) at the selector's centroid, so the page receives path-backed `File` objects that `webUtils.getPathForFile` resolves, which no in-page `new File()` can fake; every path must exist. `click` (and a `script` click step) takes `button: left | right | middle`. A right press is a real one, so Chromium fires `contextmenu` and main shows its own native menu unless the page called `preventDefault`. The answer's `nativeMenu` says which happened: `opened: false` when the page handled it, or `opened: true` with the menu's `kind` (`image` for an `<img>`, `edit` for Copy, Paste and Select All) and `items`. The call then closes that menu, which no page capture shows and which would take the next click. Main's two menus open through `src/main/native-context-menu.ts` so the bridge can name and close them
 - **Eval:** `eval` - evaluate a JavaScript expression and return its serialized value; gated by `developer.previewEvalEnabled`
 - **Cross-instance:** `run_command` - run a product MCP command inside a specific preview instance
 - **Sessions:** `pty_input`, `inject_session_event`, `capture_trace` - `inject_session_event` and `pty_input` raw bytes are gated additionally by `developer.previewEvalEnabled`

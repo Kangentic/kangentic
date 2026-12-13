@@ -84,9 +84,10 @@ vi.mock('../../src/main/browser/browser-pane-registry', () => ({
 const getOuterHtml = vi.fn();
 const scrollBy = vi.fn();
 const selectOptionOnSelector = vi.fn();
-// dispatchMouseEvent and getLayoutMetrics drive the click body's image-space
-// coordinate mapping tested below.
-const dispatchMouseEvent = vi.fn();
+// pressAndRelease and getLayoutMetrics drive the click body's image-space
+// coordinate mapping tested below. The payloads pressAndRelease sends are
+// pinned against the real cdp.ts in browser-input-focus-emulation.test.ts.
+const pressAndRelease = vi.fn();
 const getLayoutMetrics = vi.fn();
 // clickAtCenterOfSelector and dispatchKeypress drive the keypress body's
 // click-then-press path tested below. Every other CDP call in this file stays
@@ -105,7 +106,7 @@ const runtimeEvaluate = vi.fn();
 const getDeviceMetrics = vi.fn((): { width: number; height: number } | null => null);
 vi.mock('../../src/main/browser/cdp/cdp', () => ({
   clickAtCenterOfSelector: (...args: unknown[]) => clickAtCenterOfSelector(...args),
-  dispatchMouseEvent: (...args: unknown[]) => dispatchMouseEvent(...args),
+  pressAndRelease: (...args: unknown[]) => pressAndRelease(...args),
   dispatchKeyEvent: vi.fn(),
   dispatchKeypress: (...args: unknown[]) => dispatchKeypress(...args),
   dragFromTo: (...args: unknown[]) => dragFromTo(...args),
@@ -1093,8 +1094,7 @@ describe('kangentic_browser_click: image-space coordinate mapping', () => {
     expect(result.structuredContent).not.toHaveProperty('warning');
     // 100 / 0.5 and 200 / 0.5, never 100 / 2 and 200 / 2: dividing by the
     // page's deviceScaleFactor here would land the click on the wrong element.
-    expect(dispatchMouseEvent).toHaveBeenNthCalledWith(1, fakeGuest, { type: 'mousePressed', x: 200, y: 400 });
-    expect(dispatchMouseEvent).toHaveBeenNthCalledWith(2, fakeGuest, { type: 'mouseReleased', x: 200, y: 400 });
+    expect(pressAndRelease).toHaveBeenCalledExactlyOnceWith(fakeGuest, { x: 200, y: 400 }, 'left');
     // The density lookup itself is asked about THIS pane, never an unbounded
     // one - a null surface here would silently widen to the page's own
     // density instead of the capture's, which is exactly the bug this test
@@ -1128,8 +1128,7 @@ describe('kangentic_browser_click: image-space coordinate mapping', () => {
     });
 
     expect(result.isError).toBeUndefined();
-    expect(dispatchMouseEvent).toHaveBeenNthCalledWith(1, fakeGuest, { type: 'mousePressed', x: 50, y: 100 });
-    expect(dispatchMouseEvent).toHaveBeenNthCalledWith(2, fakeGuest, { type: 'mouseReleased', x: 50, y: 100 });
+    expect(pressAndRelease).toHaveBeenCalledExactlyOnceWith(fakeGuest, { x: 50, y: 100 }, 'left');
     await close();
   });
 
@@ -1145,7 +1144,7 @@ describe('kangentic_browser_click: image-space coordinate mapping', () => {
 
     expect(result.isError).toBe(true);
     expect(result.structuredContent).toMatchObject({ error: { kind: 'coord-mapping-failed' } });
-    expect(dispatchMouseEvent).not.toHaveBeenCalled();
+    expect(pressAndRelease).not.toHaveBeenCalled();
     await close();
   });
 
@@ -1159,7 +1158,7 @@ describe('kangentic_browser_click: image-space coordinate mapping', () => {
     const result = await client.callTool({ name: 'kangentic_browser_click', arguments: { x: 100, y: 200 } });
 
     expect(result.isError).toBeUndefined();
-    expect(dispatchMouseEvent).toHaveBeenNthCalledWith(1, fakeGuest, { type: 'mousePressed', x: 100, y: 200 });
+    expect(pressAndRelease).toHaveBeenCalledExactlyOnceWith(fakeGuest, { x: 100, y: 200 }, 'left');
     const structured = result.structuredContent as { warning?: string };
     expect(structured.warning).toContain('coordSpace: "image"');
     expect(structured.warning).toContain('pixelsPerCssPixel');
@@ -1178,6 +1177,55 @@ describe('kangentic_browser_click: image-space coordinate mapping', () => {
 
     expect(result.isError).toBeUndefined();
     expect(result.structuredContent).not.toHaveProperty('warning');
+    // A left click reads as it always did: no button field in the answer.
+    expect(result.structuredContent).not.toHaveProperty('button');
+    await close();
+  });
+});
+
+describe('kangentic_browser_click button', () => {
+  // Without the button reaching the press, a right-click is a left click, and
+  // a component's context menu cannot be opened or checked at all.
+
+  it('presses the right button at a point and says so', async () => {
+    const { client, close } = await connect();
+
+    const result = await client.callTool({
+      name: 'kangentic_browser_click',
+      arguments: { x: 100, y: 200, coordSpace: 'viewport', button: 'right' },
+    });
+
+    expect(result.isError).toBeUndefined();
+    expect(pressAndRelease).toHaveBeenCalledExactlyOnceWith(fakeGuest, { x: 100, y: 200 }, 'right');
+    expect(result.structuredContent).toMatchObject({ ok: true, button: 'right' });
+    await close();
+  });
+
+  it('presses the right button on a selector', async () => {
+    clickAtCenterOfSelector.mockResolvedValue(true);
+    const { client, close } = await connect();
+
+    const result = await client.callTool({
+      name: 'kangentic_browser_click',
+      arguments: { selector: '#card', button: 'right' },
+    });
+
+    expect(result.isError).toBeUndefined();
+    expect(clickAtCenterOfSelector).toHaveBeenCalledExactlyOnceWith(fakeGuest, '#card', { strict: true }, 'right');
+    expect(result.structuredContent).toMatchObject({ ok: true, button: 'right' });
+    await close();
+  });
+
+  it('refuses a button that is not left, right or middle before driving', async () => {
+    const { client, close } = await connect();
+
+    const result = await client.callTool({
+      name: 'kangentic_browser_click',
+      arguments: { x: 1, y: 2, button: 'back' },
+    });
+
+    expect(result.isError).toBe(true);
+    expect(pressAndRelease).not.toHaveBeenCalled();
     await close();
   });
 });
@@ -1195,8 +1243,8 @@ describe('strict selector matching reaches every single-element tool (GitHub #82
     await client.callTool({ name: 'kangentic_browser_click', arguments: { selector: 'text="Save"' } });
     await client.callTool({ name: 'kangentic_browser_click', arguments: { selector: 'text="Save"', strict: false } });
 
-    expect(clickAtCenterOfSelector).toHaveBeenNthCalledWith(1, fakeGuest, 'text="Save"', { strict: true });
-    expect(clickAtCenterOfSelector).toHaveBeenNthCalledWith(2, fakeGuest, 'text="Save"', { strict: false });
+    expect(clickAtCenterOfSelector).toHaveBeenNthCalledWith(1, fakeGuest, 'text="Save"', { strict: true }, 'left');
+    expect(clickAtCenterOfSelector).toHaveBeenNthCalledWith(2, fakeGuest, 'text="Save"', { strict: false }, 'left');
     await close();
   });
 

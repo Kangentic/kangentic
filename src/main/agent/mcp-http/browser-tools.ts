@@ -20,7 +20,7 @@ import { GUEST_DRIVE_WAIT_TIMEOUT_MS } from '../../browser/guest-drive-queue';
 import { detectDevServerError, describeDevServerError, type DevServerError } from '../../browser/dev-server-error';
 import {
   clickAtCenterOfSelector,
-  dispatchMouseEvent,
+  pressAndRelease,
   dispatchKeyEvent,
   dispatchKeypress,
   dragFromTo,
@@ -39,6 +39,7 @@ import {
   setDialogResponse,
   typeText,
 } from '../../browser/cdp/cdp';
+import type { ClickButton } from '../../browser/cdp/cdp';
 import { parseKeyCombo } from '../../browser/cdp/key-combo';
 import {
   captureScreenshotWithBudget,
@@ -167,7 +168,7 @@ const IMPLICIT_COORD_SPACE_WARNING =
   + 'Pass coordSpace: "viewport" to say these are viewport coordinates and silence this warning.';
 
 type ClickOutcome =
-  | { ok: true; dispatched?: { x: number; y: number }; warning?: string }
+  | { ok: true; button?: ClickButton; dispatched?: { x: number; y: number }; warning?: string }
   | { error: 'selector-not-found' | 'coord-mapping-failed' | 'missing-target' };
 
 /** Reads the live automation policy once per call so a Settings flip applies immediately. */
@@ -831,23 +832,27 @@ export function registerBrowserTools(
   server.registerTool(
     'kangentic_browser_click',
     {
-      description: "Click an element (by selector) or a point (by x/y) in the task's Browser pane. A selector must name exactly one visible element unless strict is false. Pass coordSpace with x/y: a point read off a screenshot is in image pixels, not viewport pixels." + PANE_LOCK_NOTE,
+      description: "Click an element (by selector) or a point (by x/y) in the task's Browser pane. A selector must name exactly one visible element unless strict is false. Pass coordSpace with x/y: a point read off a screenshot is in image pixels, not viewport pixels. Pass button: \"right\" to open the page's own context menu." + PANE_LOCK_NOTE,
       inputSchema: z.object({
         ...TARGET_SHAPE,
         selector: z.string().optional().describe('CSS selector (or text=/aria= form, or CSS ending in :has-text("...")) to click at its center.'),
         x: z.number().optional().describe('X, in viewport CSS pixels unless coordSpace is "image". Use with y instead of selector.'),
         y: z.number().optional().describe('Y, in viewport CSS pixels unless coordSpace is "image".'),
         coordSpace: z.enum(['viewport', 'image']).optional().describe('Coordinate space for x/y. Read as viewport when omitted, with a warning in the result. "image" maps pixels of a full-viewport kangentic_browser_screenshot back to the page, through the `pixelsPerCssPixel` that screenshot reported when its `scale` is 1. If the screenshot shrank to fit maxBytes (`scale` below 1), divide by its `pixelsPerCssPixel` yourself and pass viewport coordinates.'),
+        button: z.enum(['left', 'right', 'middle']).optional().describe('Mouse button to press, default left. A right press fires the page\'s own contextmenu event; the pane shows no native menu. A middle press on a link opens no window.'),
         ...STRICT_SHAPE,
       }),
       annotations: MUTATING_ANNOTATIONS,
     },
-    async ({ sessionId, taskId, selector, x, y, coordSpace, strict }) => {
+    async ({ sessionId, taskId, selector, x, y, coordSpace, button, strict }) => {
+      const clickButton = button ?? 'left';
+      // Named in the result only when it is not the default, so a left click reads as it always did.
+      const buttonField = clickButton === 'left' ? {} : { button: clickButton };
       const result = await drive<ClickOutcome>('interact', { sessionId, taskId }, async (webContents, entry) => {
         if (typeof selector === 'string') {
-          const ok = await clickAtCenterOfSelector(webContents, selector, strictness(strict));
+          const ok = await clickAtCenterOfSelector(webContents, selector, strictness(strict), clickButton);
           if (!ok) return { error: 'selector-not-found' as const };
-          return { ok: true };
+          return { ok: true, ...buttonField };
         }
         if (typeof x === 'number' && typeof y === 'number') {
           let targetX = x;
@@ -866,11 +871,13 @@ export function registerBrowserTools(
             targetX = x / density;
             targetY = y / density;
           }
-          await dispatchMouseEvent(webContents, { type: 'mousePressed', x: targetX, y: targetY });
-          await dispatchMouseEvent(webContents, { type: 'mouseReleased', x: targetX, y: targetY });
-          return coordSpace === undefined
-            ? { ok: true, dispatched: { x: targetX, y: targetY }, warning: IMPLICIT_COORD_SPACE_WARNING }
-            : { ok: true, dispatched: { x: targetX, y: targetY } };
+          await pressAndRelease(webContents, { x: targetX, y: targetY }, clickButton);
+          return {
+            ok: true,
+            ...buttonField,
+            dispatched: { x: targetX, y: targetY },
+            ...(coordSpace === undefined ? { warning: IMPLICIT_COORD_SPACE_WARNING } : {}),
+          };
         }
         return { error: 'missing-target' as const };
       });

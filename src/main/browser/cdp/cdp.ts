@@ -1741,10 +1741,46 @@ async function resolveClickPoint(
   return contentCentroid(box);
 }
 
+/** The button a click presses. */
+export type ClickButton = 'left' | 'right' | 'middle';
+
+/** Each button's bit in `PointerEvent.buttons`. */
+const BUTTON_MASK: Record<ClickButton, number> = { left: 1, right: 2, middle: 4 };
+
+/**
+ * Press and release one button at a viewport point.
+ *
+ * A left click sends exactly the two events it always has, with no `button`
+ * or `buttons` field, so every page that worked before sees the same input.
+ * A right or middle press names its button and holds its bit in `buttons`,
+ * and the release names the button with nothing left held, which is what a
+ * real pointer reports. A right press is what makes Chromium fire a real
+ * `contextmenu` (on the press on macOS and Linux, on the release on Windows).
+ */
+export async function pressAndRelease(
+  webContents: WebContents,
+  point: { x: number; y: number },
+  button: ClickButton = 'left',
+): Promise<void> {
+  assertMayActOnPage('pressAndRelease');
+  if (button === 'left') {
+    await dispatchMouseEvent(webContents, { type: 'mousePressed', x: point.x, y: point.y });
+    await dispatchMouseEvent(webContents, { type: 'mouseReleased', x: point.x, y: point.y });
+    return;
+  }
+  await dispatchMouseEvent(webContents, {
+    type: 'mousePressed', x: point.x, y: point.y, button, buttons: BUTTON_MASK[button],
+  });
+  await dispatchMouseEvent(webContents, {
+    type: 'mouseReleased', x: point.x, y: point.y, button, buttons: 0,
+  });
+}
+
 export async function clickAtCenterOfSelector(
   webContents: WebContents,
   selector: string,
   strictness: SelectorStrictness = {},
+  button: ClickButton = 'left',
 ): Promise<boolean> {
   const point = await resolveClickPoint(webContents, selector, strictness);
   if (!point) return false;
@@ -1753,8 +1789,7 @@ export async function clickAtCenterOfSelector(
   // (dropdown menus, hover-revealed action buttons, tooltips) is not open when
   // the press arrives and the click hits whatever is underneath instead.
   await dispatchMouseMoveBounded(webContents, point.x, point.y);
-  await dispatchMouseEvent(webContents, { type: 'mousePressed', x: point.x, y: point.y });
-  await dispatchMouseEvent(webContents, { type: 'mouseReleased', x: point.x, y: point.y });
+  await pressAndRelease(webContents, point, button);
   return true;
 }
 

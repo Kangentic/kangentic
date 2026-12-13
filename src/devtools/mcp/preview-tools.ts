@@ -984,7 +984,7 @@ export function registerDevtoolsPreviewTools(
     'kangentic_devtools_click',
     {
       description:
-        'Dispatch a real mouse click. Either pass `selector` to click the centroid of the matched element, or pass `x` and `y` for absolute coordinates. When picking coords from a screenshot, set `coordSpace: "image"` so the server divides by deviceScaleFactor before dispatching - skips the coord-scaling math the agent would otherwise have to do. For multi-step sequences, prefer kangentic_devtools_script - it cuts MCP overhead by ~10x. Dev-only.',
+        'Dispatch a real mouse click. Either pass `selector` to click the centroid of the matched element, or pass `x` and `y` for absolute coordinates. When picking coords from a screenshot, set `coordSpace: "image"` so the server divides by deviceScaleFactor before dispatching - skips the coord-scaling math the agent would otherwise have to do. Pass `button: "right"` for a real right-click: the result\'s `nativeMenu` says whether one of the app\'s native context menus (the image menu with Copy Image, or the Copy/Paste/Select All menu) opened, lists its items, and the call closes it. `opened: false` means the page handled the contextmenu event itself. For multi-step sequences, prefer kangentic_devtools_script - it cuts MCP overhead by ~10x. Dev-only.',
       inputSchema: z.object({
         selector: z.string().optional().describe('CSS selector to click.'),
         x: z.number().optional().describe('X coordinate (alternative to selector). See coordSpace.'),
@@ -993,16 +993,17 @@ export function registerDevtoolsPreviewTools(
           .enum(['viewport', 'image'])
           .optional()
           .describe('Coordinate space for x/y. "viewport" (default) is CSS pixels matching window.innerWidth. "image" is screenshot pixels - server divides by deviceScaleFactor.'),
+        button: z.enum(['left', 'right', 'middle']).optional().describe('Mouse button to press. Default left.'),
         instanceId: z.string().optional().describe(INSTANCE_ARG_DESCRIPTION),
       }),
       annotations: MUTATING_ANNOTATIONS,
     },
-    async ({ selector, x, y, coordSpace, instanceId }) =>
+    async ({ selector, x, y, coordSpace, button, instanceId }) =>
       toolResult(
         await callBridge({
           method: 'POST',
           path: '/click',
-          body: { selector, x, y, coordSpace },
+          body: { selector, x, y, coordSpace, button },
           instanceId,
         }),
       ),
@@ -1139,6 +1140,7 @@ export function registerDevtoolsPreviewTools(
               toSelector: z.string().optional(),
               ms: z.number().int().positive().optional(),
               expression: z.string().optional(),
+              button: z.enum(['left', 'right', 'middle']).optional().describe('click steps only. A right press reports and closes any native menu in the step\'s `value`.'),
             }),
           )
           .describe('Ordered step list.'),
