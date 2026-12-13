@@ -47,8 +47,11 @@ export interface RemoteLaunchResolver {
   resolveShell(input: Omit<RemoteLaunchInput, 'adapter'>): Promise<SpawnRemote | null>;
 }
 
-/** An agent that has not been made to run on a host yet. */
-export class RemoteAgentUnsupportedError extends Error {
+/**
+ * An agent that has not been made to run on a host yet. The project's agent choice, not a fault,
+ * so it is a refusal and stays out of error reporting, as `RemoteAgentMissingError` does.
+ */
+export class RemoteAgentUnsupportedError extends RefusalError {
   constructor(readonly agentName: string, displayName: string) {
     // No agent is named as the alternative: which adapters run on a host is theirs to declare (`remoteCliName`).
     super(`${displayName} cannot run on a remote host yet. Choose another agent for this project, or run this task on this computer.`);
