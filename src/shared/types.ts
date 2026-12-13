@@ -1046,6 +1046,12 @@ export interface ArtifactNoteRect {
   height: number;
 }
 
+/** A board's width and height, in its own CSS pixels. */
+export interface ArtifactBoardSize {
+  width: number;
+  height: number;
+}
+
 /** One numbered note a person left on an artifact in the Artifacts view. */
 export interface ArtifactNoteInput {
   number: number;
@@ -1059,6 +1065,10 @@ export interface ArtifactNoteInput {
   elementText?: string;
   /** What a drag drew, or the picked element's box. */
   rect?: ArtifactNoteRect;
+  /** Each separate shape the note drew, in the board's pixels. A shape may reach past the board's edges. */
+  drawn?: ArtifactNoteRect[];
+  /** The board's size when the note drew on it, so the message can say what reaches past its edges. */
+  boardSize?: ArtifactBoardSize;
   /** The version the note was written on, when it is not the one the message names. */
   version?: number | 'original';
 }

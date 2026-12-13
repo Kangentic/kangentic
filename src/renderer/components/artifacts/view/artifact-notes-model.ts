@@ -12,8 +12,8 @@
  */
 
 import { VIEWER_MAX_STROKES, type ViewerMark, type ViewerPoint, type ViewerRect, type ViewerVersionRef } from '../../../../shared/artifacts/artifact-viewer-protocol';
-import { boxAround, strokesBox } from '../../../../shared/artifacts/artifact-marks';
-import type { ArtifactNoteInput } from '../../../../shared/types';
+import { boxAround, shapeBoxes, strokesBox } from '../../../../shared/artifacts/artifact-marks';
+import type { ArtifactBoardSize, ArtifactNoteInput } from '../../../../shared/types';
 
 /** The most notes one Send carries, as main keeps (`artifact-delivery.ts`). */
 export const MAX_VIEW_NOTES = 50;
@@ -34,6 +34,8 @@ export interface ArtifactNoteMark {
   boardTitle: string;
   picks?: ArtifactNotePick[];
   strokes?: ViewerPoint[][];
+  /** The board's size when it was last drawn on: a stroke can reach past its edges. */
+  boardSize?: ArtifactBoardSize;
 }
 
 export interface ArtifactViewNote {
@@ -56,15 +58,16 @@ export const EMPTY_NOTES_DRAFT: ArtifactNotesDraft = { notes: [], pending: null 
  * A stroke on the waiting mark's board joins it, so an arrow drawn in two
  * strokes is one mark. A stroke on another board starts a new one.
  */
-export function addStroke(draft: ArtifactNotesDraft, board: number, boardTitle: string, points: ViewerPoint[]): ArtifactNotesDraft {
+export function addStroke(draft: ArtifactNotesDraft, board: number, boardTitle: string, points: ViewerPoint[], boardSize?: ArtifactBoardSize): ArtifactNotesDraft {
   if (points.length === 0) return draft;
   const pending = draft.pending;
+  const size = boardSize ? { boardSize } : {};
   if (pending && pending.board === board) {
     const strokes = pending.strokes ?? [];
     if (strokes.length >= VIEWER_MAX_STROKES) return draft;
-    return { ...draft, pending: { ...pending, strokes: [...strokes, points] } };
+    return { ...draft, pending: { ...pending, strokes: [...strokes, points], ...size } };
   }
-  return { ...draft, pending: { board, boardTitle, strokes: [points] } };
+  return { ...draft, pending: { board, boardTitle, strokes: [points], ...size } };
 }
 
 /** A picked element joins the waiting mark on its board, or starts a new one. */
@@ -177,6 +180,10 @@ export function viewerMarks(draft: ArtifactNotesDraft, shown: ViewerVersionRef):
   return marks;
 }
 
+function roundedRect(rect: ViewerRect): ViewerRect {
+  return { x: Math.round(rect.x), y: Math.round(rect.y), width: Math.round(rect.width), height: Math.round(rect.height) };
+}
+
 /** The notes as main reads them, numbered in order. */
 export function notesToSend(draft: ArtifactNotesDraft): ArtifactNoteInput[] {
   // The message names the first note's version; a note written on another one says its own.
@@ -187,6 +194,8 @@ export function notesToSend(draft: ArtifactNotesDraft): ArtifactNoteInput[] {
     // Several elements are one CSS selector list, and their texts one line.
     const selector = mark?.picks?.map((pick) => pick.selector).join(', ');
     const elementText = mark?.picks?.map((pick) => pick.elementText).filter(Boolean).join('; ');
+    // Each shape drawn, whole: a line drawn in from past the board's edge says where it came from.
+    const drawn = mark?.strokes ? shapeBoxes(mark.strokes).map(roundedRect) : [];
     return {
       number: index + 1,
       text: note.text,
@@ -195,6 +204,8 @@ export function notesToSend(draft: ArtifactNotesDraft): ArtifactNoteInput[] {
       ...(selector ? { selector } : {}),
       ...(elementText ? { elementText } : {}),
       ...(rect ? { rect } : {}),
+      ...(drawn.length > 0 ? { drawn } : {}),
+      ...(drawn.length > 0 && mark?.boardSize ? { boardSize: mark.boardSize } : {}),
       ...(note.version !== messageVersion ? { version: note.version } : {}),
     };
   });
@@ -248,12 +259,22 @@ function readMark(value: unknown): ArtifactNoteMark | null {
   const picks = readPicks(mark.picks);
   const strokes = readStrokes(mark.strokes);
   if (!picks && !strokes) return null;
+  const boardSize = readBoardSize(mark.boardSize);
   return {
     board: mark.board,
     boardTitle: typeof mark.boardTitle === 'string' ? mark.boardTitle : '',
     ...(picks ? { picks } : {}),
     ...(strokes ? { strokes } : {}),
+    ...(boardSize ? { boardSize } : {}),
   };
+}
+
+function readBoardSize(value: unknown): ArtifactBoardSize | undefined {
+  if (typeof value !== 'object' || value === null) return undefined;
+  const size = value as Record<string, unknown>;
+  return isFiniteNumber(size.width) && isFiniteNumber(size.height) && size.width > 0 && size.height > 0
+    ? { width: size.width, height: size.height }
+    : undefined;
 }
 
 /** A saved draft read back, checked field by field: it is JSON from disk. */

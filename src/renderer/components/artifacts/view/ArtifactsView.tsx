@@ -15,7 +15,7 @@ import { ConfirmDialog } from '../../dialogs/ConfirmDialog';
 import { Tooltip } from '../../Tooltip';
 import { PopOutButton } from '../../../pop-out/PopOutButton';
 import { isActive, requiresUserInteraction } from '../../../../shared/activity-engine/activity-state';
-import { THEME_BASES, type ArtifactSendInput, type ArtifactSendResult, type ArtifactsPlace, type LocalArtifact, type Task } from '../../../../shared/types';
+import { THEME_BASES, type ArtifactBoardSize, type ArtifactSendInput, type ArtifactSendResult, type ArtifactsPlace, type LocalArtifact, type Task } from '../../../../shared/types';
 import { MOUSE_BACK_BUTTON, MOUSE_FORWARD_BUTTON, type ArtifactPickedElement, type ViewerInsets, type ViewerMark, type ViewerMarkPlaces, type ViewerPoint, type ViewerTool, type ViewerVersionRef, type ViewerViewState } from '../../../../shared/artifacts/artifact-viewer-protocol';
 import { ArtifactViewerFrame, type ArtifactViewerHandle } from './ArtifactViewerFrame';
 import { ArtifactsOverview } from './ArtifactsOverview';
@@ -410,8 +410,8 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
     if (editing || (pending && pending.board !== board)) return keepTyped();
     return currentDraft();
   };
-  const onStroke = (board: number, boardTitle: string, points: ViewerPoint[]) => {
-    setDraft(addStroke(draftForMark(board), board, boardTitle, points));
+  const onStroke = (board: number, boardTitle: string, points: ViewerPoint[], boardSize: ArtifactBoardSize) => {
+    setDraft(addStroke(draftForMark(board), board, boardTitle, points, boardSize));
     setMarkCount((count) => count + 1);
   };
   const onPick = (board: number, boardTitle: string, element: ArtifactPickedElement) => {

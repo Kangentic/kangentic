@@ -5,7 +5,7 @@
  */
 
 import { latestVersion } from '../../../shared/artifacts/local-artifacts';
-import type { ArtifactNoteInput, LocalArtifact } from '../../../shared/types';
+import type { ArtifactBoardSize, ArtifactNoteInput, ArtifactNoteRect, LocalArtifact } from '../../../shared/types';
 
 /** The MCP tools the messages name, spelled once. */
 const SAVE_TOOL = 'kangentic_artifact_save';
@@ -24,6 +24,25 @@ function versionLabel(version: number | 'original' | null): string {
   return version === null ? 'the newest version' : `v${version}`;
 }
 
+/** How far a drawn shape reaches past each edge of its board, in words, or '' when it stays on it. */
+function pastEdges(shape: ArtifactNoteRect, board: ArtifactBoardSize | undefined): string {
+  if (!board) return '';
+  const reach = [
+    { size: -shape.x, side: 'left of' },
+    { size: -shape.y, side: 'above' },
+    { size: shape.x + shape.width - board.width, side: 'right of' },
+    { size: shape.y + shape.height - board.height, side: 'below' },
+  ].filter((edge) => Math.round(edge.size) >= 1).map((edge) => `${Math.round(edge.size)} px ${edge.side}`);
+  return reach.length > 0 ? ` (reaches ${reach.join(' and ')} the board)` : '';
+}
+
+/** One shape the note drew: the box around it, and what of it is past the board. */
+function formatShape(shape: ArtifactNoteRect, board: ArtifactBoardSize | undefined): string {
+  const left = Math.round(shape.x);
+  const top = Math.round(shape.y);
+  return `drawn at x ${left} to ${left + Math.round(shape.width)}, y ${top} to ${top + Math.round(shape.height)}${pastEdges(shape, board)}`;
+}
+
 /** One note as a line: its number, where it points, then what it says. */
 export function formatNote(note: ArtifactNoteInput): string {
   const where: string[] = [];
@@ -31,9 +50,19 @@ export function formatNote(note: ArtifactNoteInput): string {
   if (note.version !== undefined) where.push(note.version === 'original' ? 'on the Original' : `on v${note.version}`);
   if (note.board !== null) where.push(note.boardTitle ? `board ${note.board + 1} "${note.boardTitle}"` : `board ${note.board + 1}`);
   if (note.selector) where.push(note.elementText ? `element ${note.selector} ("${note.elementText}")` : `element ${note.selector}`);
-  else if (note.rect) where.push(`area x ${Math.round(note.rect.x)}, y ${Math.round(note.rect.y)}, ${Math.round(note.rect.width)} by ${Math.round(note.rect.height)}`);
+  // A drawing goes beside the element it marks, never in its place: a line drawn in from past the board says where it came from.
+  for (const shape of note.drawn ?? []) where.push(formatShape(shape, note.boardSize));
+  if (!note.selector && !note.drawn && note.rect) where.push(`area x ${Math.round(note.rect.x)}, y ${Math.round(note.rect.y)}, ${Math.round(note.rect.width)} by ${Math.round(note.rect.height)}`);
   const place = where.length > 0 ? `[${where.join(', ')}] ` : '';
   return `${note.number}. ${place}${note.text.trim()}`;
+}
+
+/** What a drawn place is measured from, said once when a note drew. */
+const DRAWN_PLACES = 'A drawn place is in the board\'s pixels, from its top left corner. A drawing can reach past the board\'s edges, into the canvas around it.';
+
+function noteLines(marked: readonly ArtifactNoteInput[]): string[] {
+  const drew = marked.some((note) => (note.drawn?.length ?? 0) > 0);
+  return ['', ...(drew ? [DRAWN_PLACES] : []), ...marked.map(formatNote)];
 }
 
 /** Characters an agent's prompt reads as a command when a message opens with one. */
@@ -88,7 +117,7 @@ export function buildNotesMessage(artifact: LocalArtifact, version: number | 'or
   const otherVersions = [...new Set(unmarked.flatMap((note) => note.version === undefined ? [] : [versionLabel(note.version)]))];
   if (otherVersions.length > 0) lines.push(`Some of the text ${place} is about ${otherVersions.join(' and ')}.`);
   if (capturePath) lines.push(marked.length > 0 ? `The view with each note's numbered mark: @${capturePath}` : `The view as the owner saw it: @${capturePath}`);
-  if (marked.length > 0) lines.push('', ...marked.map(formatNote));
+  if (marked.length > 0) lines.push(...noteLines(marked));
   lines.push('</artifact>');
   return withOwnersWords(lines, split);
 }
@@ -164,7 +193,7 @@ export function buildEditMessage(artifact: LocalArtifact, notes: readonly Artifa
       ? `Once it matches, make the changes in the text ${place} too.`
       : `Once it matches, make ${unmarked.length > 0 ? `the changes in the text ${place} and these` : 'these changes'} too:`);
     if (capturePath) lines.push(marked.length > 0 ? `The Original with each note's numbered mark: @${capturePath}` : `The Original as the owner saw it: @${capturePath}`);
-    if (marked.length > 0) lines.push('', ...marked.map(formatNote));
+    if (marked.length > 0) lines.push(...noteLines(marked));
   }
   lines.push('</artifact>');
   return withOwnersWords(lines, split);

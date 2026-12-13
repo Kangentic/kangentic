@@ -13,7 +13,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { IpcContext } from '../../ipc/ipc-context';
-import type { ArtifactNoteInput, ArtifactSendInput, ArtifactSendResult, LocalArtifact } from '../../../shared/types';
+import type { ArtifactBoardSize, ArtifactNoteInput, ArtifactNoteRect, ArtifactSendInput, ArtifactSendResult, LocalArtifact } from '../../../shared/types';
+import { VIEWER_MAX_STROKES } from '../../../shared/artifacts/artifact-viewer-protocol';
 import { RefusalError } from '../../../shared/error-reporting/refusal';
 import { holdTaskMessage } from '../../held-messages/held-messages';
 import { getProjectDb } from '../../db/database';
@@ -46,6 +47,20 @@ function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
 }
 
+function checkedRect(value: unknown): ArtifactNoteRect | undefined {
+  const rect = typeof value === 'object' && value !== null ? value as Record<string, unknown> : null;
+  return rect && isFiniteNumber(rect.x) && isFiniteNumber(rect.y) && isFiniteNumber(rect.width) && isFiniteNumber(rect.height)
+    ? { x: rect.x, y: rect.y, width: rect.width, height: rect.height }
+    : undefined;
+}
+
+function checkedBoardSize(value: unknown): ArtifactBoardSize | undefined {
+  const size = typeof value === 'object' && value !== null ? value as Record<string, unknown> : null;
+  return size && isFiniteNumber(size.width) && isFiniteNumber(size.height) && size.width > 0 && size.height > 0
+    ? { width: size.width, height: size.height }
+    : undefined;
+}
+
 /** The renderer's notes, checked: a malformed note never reaches the agent's prompt. */
 export function checkedNotes(value: unknown): ArtifactNoteInput[] {
   if (!Array.isArray(value)) return [];
@@ -55,10 +70,11 @@ export function checkedNotes(value: unknown): ArtifactNoteInput[] {
     const note = entry as Record<string, unknown>;
     if (typeof note.text !== 'string' || note.text.trim() === '' || !isFiniteNumber(note.number)) continue;
     const board = isFiniteNumber(note.board) && note.board >= 0 ? Math.floor(note.board) : null;
-    const rectSource = typeof note.rect === 'object' && note.rect !== null ? note.rect as Record<string, unknown> : null;
-    const rect = rectSource && isFiniteNumber(rectSource.x) && isFiniteNumber(rectSource.y) && isFiniteNumber(rectSource.width) && isFiniteNumber(rectSource.height)
-      ? { x: rectSource.x, y: rectSource.y, width: rectSource.width, height: rectSource.height }
-      : undefined;
+    const rect = checkedRect(note.rect);
+    const drawn = Array.isArray(note.drawn)
+      ? note.drawn.slice(0, VIEWER_MAX_STROKES).map(checkedRect).filter((shape): shape is ArtifactNoteRect => shape !== undefined)
+      : [];
+    const boardSize = drawn.length > 0 ? checkedBoardSize(note.boardSize) : undefined;
     notes.push({
       number: Math.floor(note.number),
       text: note.text.slice(0, MAX_NOTE_CHARS),
@@ -67,6 +83,8 @@ export function checkedNotes(value: unknown): ArtifactNoteInput[] {
       ...(typeof note.selector === 'string' ? { selector: note.selector.slice(0, 300) } : {}),
       ...(typeof note.elementText === 'string' ? { elementText: note.elementText.slice(0, 120) } : {}),
       ...(rect ? { rect } : {}),
+      ...(drawn.length > 0 ? { drawn } : {}),
+      ...(boardSize ? { boardSize } : {}),
       ...(note.version === 'original' || (isFiniteNumber(note.version) && note.version >= 1) ? { version: note.version === 'original' ? 'original' as const : Math.floor(note.version) } : {}),
     });
   }

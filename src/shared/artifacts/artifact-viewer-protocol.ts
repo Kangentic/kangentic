@@ -146,8 +146,11 @@ export type ViewerEvent =
   | { type: 'mark'; number: number }
   /** A board was made live (its page takes the pointer), or `null` when none is. */
   | { type: 'live'; board: number | null }
-  /** A drag on a still board drew this stroke. */
-  | { type: 'stroke'; board: number; boardTitle: string; points: ViewerPoint[] }
+  /**
+   * A drag drew this stroke, in the pixels of the board it belongs to. A stroke can
+   * reach past that board's edges; `boardWidth` and `boardHeight` say where they are.
+   */
+  | { type: 'stroke'; board: number; boardTitle: string; points: ViewerPoint[]; boardWidth: number; boardHeight: number }
   /**
    * A click on a still board, to pick the element under it. `frameUrl` is the
    * board frame's address, which main uses to find the frame to ask. It is
@@ -210,6 +213,12 @@ export interface ViewerCommands {
   markPlaces(): ViewerMarkPlaces;
   /** Move the canvas to the mark with this number and make it pop. False when no such mark is drawn. */
   glideTo(number: number, reduceMotion: boolean): boolean;
+  /**
+   * Move the canvas at once so every mark shows whole, parts past a board's edge
+   * included, zooming out only as far as that needs. Resolves once the moved view
+   * has painted, true when it moved.
+   */
+  showMarks(): Promise<boolean>;
 }
 
 /** What main found under a click on a board (`ARTIFACTS_PICK_ELEMENT`). */

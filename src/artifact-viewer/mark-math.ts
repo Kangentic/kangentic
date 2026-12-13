@@ -4,10 +4,11 @@
  * canvas moves to show a mark. Pure, so the unit tier runs it.
  */
 
-import { VIEWER_MAX_STROKE_POINTS, type ViewerPoint, type ViewerRect } from '../shared/artifacts/artifact-viewer-protocol';
+import { VIEWER_MAX_STROKE_POINTS, type ViewerInsets, type ViewerPoint, type ViewerRect } from '../shared/artifacts/artifact-viewer-protocol';
+import { clampZoom } from '../shared/artifacts/view-zoom';
 import type { ViewState } from './view-math';
 
-export { CLICK_SLOP_PX, badgeBoxes, markBox, movedPastSlop, strokesBox } from '../shared/artifacts/artifact-marks';
+export { CLICK_SLOP_PX, badgeBoxes, boxAround, markBox, movedPastSlop, strokesBox } from '../shared/artifacts/artifact-marks';
 
 /** Board pixels between two kept points of a stroke. */
 const STROKE_MIN_STEP = 2;
@@ -26,6 +27,96 @@ export function clipToBoard(rect: ViewerRect, boardWidth: number, boardHeight: n
   const x = clamp(rect.x, boardWidth);
   const y = clamp(rect.y, boardHeight);
   return { x, y, width: clamp(rect.x + rect.width, boardWidth) - x, height: clamp(rect.y + rect.height, boardHeight) - y };
+}
+
+/** A badge's width and height, as `.mark-badge` in viewer.css draws it. */
+export const BADGE_SIZE = 18;
+
+function onBoard(point: ViewerPoint, boardWidth: number, boardHeight: number): boolean {
+  return point.x >= 0 && point.y >= 0 && point.x <= boardWidth && point.y <= boardHeight;
+}
+
+/** The part of the segment from `start` to `end` inside the board, or null when it never crosses it (Liang-Barsky). */
+function segmentOnBoard(start: ViewerPoint, end: ViewerPoint, boardWidth: number, boardHeight: number): [ViewerPoint, ViewerPoint] | null {
+  const deltaX = end.x - start.x;
+  const deltaY = end.y - start.y;
+  let enter = 0;
+  let leave = 1;
+  const edges: [number, number][] = [[-deltaX, start.x], [deltaX, boardWidth - start.x], [-deltaY, start.y], [deltaY, boardHeight - start.y]];
+  for (const [direction, room] of edges) {
+    if (direction === 0) {
+      if (room < 0) return null;
+      continue;
+    }
+    const crossing = room / direction;
+    if (direction < 0) enter = Math.max(enter, crossing);
+    else leave = Math.min(leave, crossing);
+    if (enter > leave) return null;
+  }
+  const at = (fraction: number): ViewerPoint => ({ x: start.x + fraction * deltaX, y: start.y + fraction * deltaY });
+  return [at(enter), at(leave)];
+}
+
+/**
+ * The part of each stroke its board shows, cut where the line crosses the
+ * board's edge. A stroke that never reaches the board is kept whole, so it
+ * still has a place.
+ */
+export function strokesOnBoard(strokes: readonly (readonly ViewerPoint[])[], boardWidth: number, boardHeight: number): ViewerPoint[][] {
+  return strokes.map((stroke) => {
+    const shown = stroke.length === 1 ? stroke.filter((point) => onBoard(point, boardWidth, boardHeight)) : [];
+    for (let index = 1; index < stroke.length; index += 1) {
+      const part = segmentOnBoard(stroke[index - 1], stroke[index], boardWidth, boardHeight);
+      if (part) shown.push(...part);
+    }
+    return shown.length > 0 ? shown : [...stroke];
+  });
+}
+
+/**
+ * Where a mark's badges sit: the top left corner of each part (`badgeBoxes`),
+ * kept on the board. A line drawn in from past the board's edge is numbered
+ * where it meets the board, next to what it points at. A badge that would
+ * cover one already placed for the same mark is left out.
+ */
+export function badgeSpots(parts: readonly ViewerRect[], boardWidth: number, boardHeight: number): ViewerPoint[] {
+  const spots: ViewerPoint[] = [];
+  for (const part of parts) {
+    const shown = clipToBoard(part, boardWidth, boardHeight);
+    const covers = spots.some((spot) => Math.abs(spot.x - shown.x) < BADGE_SIZE && Math.abs(spot.y - shown.y) < BADGE_SIZE);
+    if (!covers) spots.push({ x: shown.x, y: shown.y });
+  }
+  return spots;
+}
+
+/** Screen room kept around the marks when the view moves to show them, which a badge's half overhangs. */
+const SHOW_MARGIN = 24;
+
+/**
+ * The view that shows `box` (in layer pixels) whole between the insets, or null
+ * when `view` already does. It zooms out only as far as it must, never in, and
+ * centers the box. The picture sent with notes is taken after it, so the agent
+ * sees every mark, the parts drawn past a board's edge included.
+ */
+export function viewShowing(view: ViewState, box: ViewerRect, viewportWidth: number, viewportHeight: number, insets: ViewerInsets): ViewState | null {
+  const left = SHOW_MARGIN;
+  const right = viewportWidth - SHOW_MARGIN;
+  const top = insets.top + SHOW_MARGIN;
+  const bottom = viewportHeight - insets.bottom - SHOW_MARGIN;
+  if (right <= left || bottom <= top) return null;
+  const shownLeft = view.x + box.x * view.zoom;
+  const shownTop = view.y + box.y * view.zoom;
+  // A pixel of slack: the view this returns is rounded to whole pixels, so a box it fitted
+  // exactly can sit a fraction past an edge, and the next ask would move it again for nothing.
+  const shown = shownLeft >= left - 1 && shownTop >= top - 1
+    && shownLeft + box.width * view.zoom <= right + 1 && shownTop + box.height * view.zoom <= bottom + 1;
+  if (shown) return null;
+  const zoom = clampZoom(Math.min(view.zoom, (right - left) / Math.max(box.width, 1), (bottom - top) / Math.max(box.height, 1)));
+  return {
+    x: Math.round((left + right) / 2 - (box.x + box.width / 2) * zoom),
+    y: Math.round((top + bottom) / 2 - (box.y + box.height / 2) * zoom),
+    zoom,
+  };
 }
 
 /** The view that puts `point` (in layer pixels) at the middle of the canvas, at the current zoom. */

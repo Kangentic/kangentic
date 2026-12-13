@@ -26,6 +26,7 @@ import {
   type ViewerViewKey,
   type ViewerViewState,
 } from '../../../../shared/artifacts/artifact-viewer-protocol';
+import type { ArtifactBoardSize } from '../../../../shared/types';
 
 interface ArtifactViewerFrameProps {
   projectId: string;
@@ -67,8 +68,8 @@ interface ArtifactViewerFrameProps {
   onViewClick?: () => void;
   /** While view only: a key the Timeline answers to was pressed with the canvas focused. */
   onViewKey?: (key: ViewerViewKey) => void;
-  /** A drag on a still board drew this stroke. */
-  onStroke?: (board: number, boardTitle: string, points: ViewerPoint[]) => void;
+  /** A drag drew this stroke, in the pixels of a board of this size. */
+  onStroke?: (board: number, boardTitle: string, points: ViewerPoint[], boardSize: ArtifactBoardSize) => void;
   /** A click on a still board picked this element. */
   onPick?: (board: number, boardTitle: string, element: ArtifactPickedElement) => void;
   /** In Select, a click picked nothing: off every board, or on a board's empty page. */
@@ -203,6 +204,12 @@ export function ArtifactViewerFrame({
     capture: async () => {
       const webview = webviewRef.current;
       if (!webview) return null;
+      // Every mark on screen first, so the picture holds all of each, a line past a board's edge included.
+      try {
+        await webview.executeJavaScript(`window.${VIEWER_GLOBAL}.showMarks()`);
+      } catch {
+        // report-ok: the viewer reloaded or detached; the picture is taken as the canvas shows it
+      }
       try {
         const frame = await captureGuestFrame(webview);
         return frame?.dataUrl.startsWith(PNG_DATA_URL_PREFIX) ? frame.dataUrl.slice(PNG_DATA_URL_PREFIX.length) : null;
@@ -396,7 +403,7 @@ export function ArtifactViewerFrame({
       else if (event.type === 'viewKey') onViewKeyRef.current?.(event.key);
       else if (event.type === 'moving') onMovingRef.current?.();
       else if (event.type === 'mark') onMarkRef.current?.(event.number);
-      else if (event.type === 'stroke') onStrokeRef.current?.(event.board, event.boardTitle, event.points);
+      else if (event.type === 'stroke') onStrokeRef.current?.(event.board, event.boardTitle, event.points, { width: event.boardWidth, height: event.boardHeight });
       else if (event.type === 'pickMissed') onPickMissedRef.current?.();
       else if (event.type === 'pickWithdrawn') {
         const withdrawn = lastPick;

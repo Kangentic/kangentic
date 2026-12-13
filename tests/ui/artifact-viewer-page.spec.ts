@@ -466,29 +466,53 @@ test.describe('Canvas viewer page', () => {
     expect(drawing.y).toBeLessThan(second.y);
   });
 
-  test('a mark past its board\'s edge shows whole, over the next board', async ({ page }) => {
+  test('a mark past its board\'s edge is drawn whole, numbered on the board, and shown whole before a capture', async ({ page }) => {
     test.setTimeout(30_000);
+    await page.setViewportSize({ width: 900, height: 500 });
     await openViewer(page);
-    // The first board is 250 tall and the next starts 36 under the gap, so y 360 is on the second.
-    await callViewer(page, 'setMarks', [[{ number: 1, board: 0, strokes: [[{ x: -20, y: 60 }, { x: 40, y: 60 }]] }, { number: 2, board: 0, strokes: [[{ x: 200, y: 400 }, { x: 240, y: 420 }]] }]]);
-    const badge = page.locator('.mark-badge[data-number="1"]');
+    await callViewer(page, 'reset', [true]);
+    // A line drawn in from 60 px left of the board, and one wholly past its bottom, over the next board
+    // (the first board is 250 tall and the next starts 36 under the gap, so y 360 is on the second).
+    await callViewer(page, 'setMarks', [[{ number: 1, board: 0, strokes: [[{ x: -60, y: 60 }, { x: 40, y: 60 }]] }, { number: 2, board: 0, strokes: [[{ x: 200, y: 400 }, { x: 240, y: 420 }]] }]]);
     const board = await page.locator('section.board').first().locator('.board-frame').boundingBox();
-    const box = await badge.boundingBox();
-    if (!board || !box) throw new Error('the badge or its board has no box');
-    expect(box.x + box.width / 2).toBeLessThan(board.x);
+    const ink = await page.locator('section.board').first().locator('.mark-stroke').first().boundingBox();
+    const box = await page.locator('.mark-badge[data-number="1"]').boundingBox();
+    if (!board || !ink || !box) throw new Error('the badge, its line or its board has no box');
 
-    // What is under each badge's middle is the badge, so nothing cuts or covers it.
-    const badgeOnTop = (number: number) => page.evaluate((badgeNumber) => {
-      const element = document.querySelector(`.mark-badge[data-number="${badgeNumber}"]`) as HTMLElement;
-      const bounds = element.getBoundingClientRect();
-      return document.elementFromPoint(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2) === element;
-    }, number);
-    expect(await badgeOnTop(1)).toBe(true);
-    const nextBoard = await page.locator('section.board').nth(1).locator('.board-frame').boundingBox();
-    const secondBox = await page.locator('.mark-badge[data-number="2"]').boundingBox();
-    if (!nextBoard || !secondBox) throw new Error('the second badge or board has no box');
-    expect(secondBox.y).toBeGreaterThan(nextBoard.y);
-    expect(await badgeOnTop(2)).toBe(true);
+    await test.step('the line shows past the edge, and its number sits where it meets the board', async () => {
+      expect(ink.x).toBeLessThan(board.x - 40);
+      expect(Math.abs(box.x + box.width / 2 - board.x)).toBeLessThan(2);
+    });
+
+    await test.step('nothing cuts or covers a badge, on the board edge or in the gap', async () => {
+      // What is under each badge's middle is the badge.
+      const badgeOnTop = (number: number) => page.evaluate((badgeNumber) => {
+        const element = document.querySelector(`.mark-badge[data-number="${badgeNumber}"]`) as HTMLElement;
+        const bounds = element.getBoundingClientRect();
+        return document.elementFromPoint(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2) === element;
+      }, number);
+      expect(await badgeOnTop(1)).toBe(true);
+      const secondBox = await page.locator('.mark-badge[data-number="2"]').boundingBox();
+      if (!secondBox) throw new Error('the second badge has no box');
+      expect(Math.abs(secondBox.y + secondBox.height / 2 - (board.y + board.height))).toBeLessThan(2);
+      expect(await badgeOnTop(2)).toBe(true);
+    });
+
+    await test.step('before a capture the canvas moves at once to show every mark whole, and stays put when they show', async () => {
+      // Scrolled so the first line is above the view.
+      await callViewer(page, 'setView', [{ x: 0, y: -260, zoom: 1 }]);
+      const lineShows = async () => {
+        const line = await page.locator('section.board').first().locator('.mark-stroke').first().boundingBox();
+        const viewport = page.viewportSize();
+        return line !== null && viewport !== null && line.y >= 0 && line.x >= 0 && line.y + line.height <= viewport.height;
+      };
+      expect(await lineShows()).toBe(false);
+      expect(await callViewer(page, 'showMarks')).toBe(true);
+      expect(await lineShows()).toBe(true);
+      const second = await page.locator('section.board').first().locator('.mark-stroke').nth(1).boundingBox();
+      expect(second !== null && second.y + second.height <= 500).toBe(true);
+      expect(await callViewer(page, 'showMarks')).toBe(false);
+    });
   });
 
   // A page used to fill the view in a frame of its own, which scrolled. Every

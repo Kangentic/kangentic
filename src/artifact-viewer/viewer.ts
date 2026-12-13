@@ -42,7 +42,7 @@ import {
   type ViewerVersionRef,
   type ViewerViewKey,
 } from '../shared/artifacts/artifact-viewer-protocol';
-import { appendStrokePoint, badgeBoxes, clipToBoard, easeOutCubic, markBox, movedPastSlop, nearestBoard, strokeBoard, viewCenteredOn } from './mark-math';
+import { appendStrokePoint, badgeBoxes, badgeSpots, boxAround, clipToBoard, easeOutCubic, markBox, movedPastSlop, nearestBoard, strokeBoard, strokesOnBoard, viewCenteredOn, viewShowing } from './mark-math';
 import {
   BOARD_GAP,
   BOARD_HEADER_HEIGHT,
@@ -862,14 +862,17 @@ function renderBoardMarks(entry: MountedBoard, index: number): void {
     }
     const box = markBox(mark);
     if (!box) continue;
-    // One badge on each picked element and one on the drawing, each on its own
-    // top left corner, past the board's edge when that part is.
-    for (const part of badgeBoxes(mark)) {
+    // One badge on each picked element and one on each drawn shape, at its top
+    // left corner. A shape that reaches past the board is numbered where it is on it.
+    const boardWidth = entry.board.width;
+    const boardHeight = entry.growth.height;
+    const parts = badgeBoxes({ ...mark, ...(mark.strokes ? { strokes: strokesOnBoard(mark.strokes, boardWidth, boardHeight) } : {}) });
+    for (const spot of badgeSpots(parts, boardWidth, boardHeight)) {
       const badge = document.createElement('div');
       badge.className = 'mark-badge';
       badge.textContent = String(mark.number);
-      badge.style.left = `${part.x}px`;
-      badge.style.top = `${part.y}px`;
+      badge.style.left = `${spot.x}px`;
+      badge.style.top = `${spot.y}px`;
       badge.dataset.number = String(mark.number);
       if (pending) badge.dataset.pending = 'true';
       // Where the canvas centers to show the whole mark, in layer pixels.
@@ -1086,7 +1089,7 @@ function endMarkGesture(event: PointerEvent, cancelled: boolean): boolean {
     if (ink) owner.marks.append(ink);
   }
   // The stroke stays drawn until the renderer's marks replace it.
-  emit({ type: 'stroke', board, boardTitle: owner.board.title, points });
+  emit({ type: 'stroke', board, boardTitle: owner.board.title, points, boardWidth: owner.board.width, boardHeight: owner.growth.height });
   return true;
 }
 
@@ -1096,6 +1099,38 @@ function popBadge(badge: HTMLElement): void {
   // Read layout so a second pop on the same badge starts its animation over.
   void badge.offsetWidth;
   badge.classList.add(className);
+}
+
+/** The box around every drawn mark, in layer pixels, or null when none is drawn. */
+function marksBox(): ViewerRect | null {
+  const boxes: ViewerRect[] = [];
+  for (const mark of marks) {
+    const entry = mounted[mark.board];
+    const box = entry ? markBox(shownMark(entry, mark)) : null;
+    if (!entry || !box) continue;
+    const boardLeft = Number.parseFloat(entry.element.style.left) || 0;
+    const boardTop = (Number.parseFloat(entry.element.style.top) || 0) + BOARD_HEADER_HEIGHT;
+    boxes.push({ x: boardLeft + box.x, y: boardTop + box.y, width: box.width, height: box.height });
+  }
+  return boxAround(boxes);
+}
+
+function nextPaint(): Promise<void> {
+  return new Promise((resolve) => window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve())));
+}
+
+/** Before the picture sent with notes: every mark on screen, so the agent sees all of each. */
+async function showMarks(): Promise<boolean> {
+  if (stillMode || pageShowing()) return false;
+  const box = marksBox();
+  const target = box ? viewShowing(view, box, canvas.clientWidth, canvas.clientHeight, insets) : null;
+  if (!target) return false;
+  opens = false;
+  fitted = false;
+  restoreTarget = null;
+  applyView(target, 'placed');
+  await nextPaint();
+  return true;
 }
 
 function glideTo(number: unknown): boolean {
@@ -1490,6 +1525,7 @@ const viewerApi: ViewerCommands = Object.freeze({
     hearMotion(motionOff);
     return glideTo(number);
   },
+  showMarks,
 });
 
 Object.defineProperty(window, VIEWER_GLOBAL, { value: viewerApi, writable: false, configurable: false });

@@ -42,6 +42,23 @@ describe('formatNote', () => {
     expect(formatNote(note({ text: '  trim me  ' }))).toBe('1. trim me');
   });
 
+  it('names a drawing beside the element it marks, and says how far it reaches past the board', () => {
+    // A line drawn in from the canvas left of the board, ending on the Apple Pay button.
+    const pointed = note({
+      board: 2,
+      boardTitle: 'Payment',
+      selector: 'button.apple',
+      elementText: 'Apple Pay',
+      rect: { x: -180, y: 40, width: 400, height: 60 },
+      drawn: [{ x: -180, y: 60, width: 200, height: 35 }],
+      boardSize: { width: 520, height: 330 },
+    });
+    expect(formatNote(pointed)).toBe('1. [board 3 "Payment", element button.apple ("Apple Pay"), drawn at x -180 to 20, y 60 to 95 (reaches 180 px left of the board)] Make the header blue');
+    // Past two edges at once, and a shape that stays on the board says nothing more.
+    const corner = note({ board: 0, drawn: [{ x: 500, y: 300, width: 60, height: 50 }, { x: 10, y: 10, width: 20, height: 20 }], boardSize: { width: 520, height: 330 } });
+    expect(formatNote(corner)).toBe('1. [board 1, drawn at x 500 to 560, y 300 to 350 (reaches 40 px right of and 20 px below the board), drawn at x 10 to 30, y 10 to 30] Make the header blue');
+  });
+
   it('names a version other than the message one, so a mark is read on the version it was drawn on', () => {
     expect(formatNote(note({ version: 2, board: 0, selector: 'h1' }))).toBe('1. [on v2, board 1, element h1] Make the header blue');
     expect(formatNote(note({ version: 'original' }))).toBe('1. [on the Original] Make the header blue');
@@ -65,6 +82,12 @@ describe('buildNotesMessage', () => {
     const three = artifact({ versions: [1, 2, 3].map((number) => ({ number, savedAt, bytes: 10 })), nextVersion: 4 });
     expect(buildNotesMessage(three, 2, [note()], null)).toContain('Start from the files of v2, not v3.');
     expect(buildNotesMessage(three, 3, [note()], null)).not.toContain('Start from');
+  });
+
+  it('says once what a drawn place is measured from, only when a note drew', () => {
+    const drew = buildNotesMessage(artifact(), 1, [note({ board: 0, drawn: [{ x: -40, y: 0, width: 80, height: 10 }] })], null);
+    expect(drew).toContain('A drawn place is in the board\'s pixels, from its top left corner.');
+    expect(buildNotesMessage(artifact(), 1, [note({ board: 0, selector: 'h1' })], null)).not.toContain('A drawn place');
   });
 
   it('escapes a name that would break the tag', () => {
@@ -200,6 +223,16 @@ describe('checkedNotes', () => {
       { number: 4, text: 'no board', board: null },
     ]);
     expect(checkedNotes('not a list')).toEqual([]);
+  });
+
+  it('keeps the drawn shapes and the board size, and drops a malformed shape or size', () => {
+    const [kept, malformed] = checkedNotes([
+      { number: 1, text: 'a', board: 0, drawn: [{ x: -20, y: 0, width: 40, height: 5 }, { x: 'no' }], boardSize: { width: 500, height: 300 } },
+      { number: 2, text: 'b', board: 0, drawn: [{ x: 1, y: 2, width: 3, height: 4 }], boardSize: { width: 0, height: 300 } },
+    ]);
+    expect(kept.drawn).toEqual([{ x: -20, y: 0, width: 40, height: 5 }]);
+    expect(kept.boardSize).toEqual({ width: 500, height: 300 });
+    expect(malformed.boardSize).toBeUndefined();
   });
 
   it('keeps a note version that names a real version, and drops any other', () => {

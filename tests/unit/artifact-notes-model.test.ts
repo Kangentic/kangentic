@@ -51,7 +51,7 @@ describe('artifact notes model', () => {
     expect(draft.pending?.strokes).toHaveLength(1);
     expect(draft.pending?.picks?.map((pick) => pick.selector)).toEqual(['h1', 'button.primary']);
     expect(notesToSend(addNote(draft, 'both', 1, 'a'))).toEqual([
-      { number: 1, text: 'both', board: 0, boardTitle: 'A', selector: 'h1, button.primary', elementText: 'Buy now', rect: { x: 0, y: 0, width: 110, height: 50 } },
+      { number: 1, text: 'both', board: 0, boardTitle: 'A', selector: 'h1, button.primary', elementText: 'Buy now', rect: { x: 0, y: 0, width: 110, height: 50 }, drawn: [{ x: 1, y: 1, width: 0, height: 0 }] },
     ]);
     expect(pickElement(draft, 1, 'B', heading).pending).toEqual({ board: 1, boardTitle: 'B', picks: [{ rect: heading.rect, selector: 'h1' }] });
   });
@@ -87,8 +87,20 @@ describe('artifact notes model', () => {
     draft = addNote(draft, 'second', 3, 'b');
     draft = removeNote(draft, 'a');
     expect(notesToSend(draft)).toEqual([
-      { number: 1, text: 'second', board: 1, boardTitle: 'Hero', rect: { x: 10, y: 20, width: 50, height: 20 } },
+      { number: 1, text: 'second', board: 1, boardTitle: 'Hero', rect: { x: 10, y: 20, width: 50, height: 20 }, drawn: [{ x: 10, y: 20, width: 50, height: 20 }] },
     ]);
+  });
+
+  it('sends each shape whole with the board size, beside the pick, so a line drawn from past the board keeps where it came from', () => {
+    const size = { width: 520, height: 330 };
+    let draft = addStroke(EMPTY_NOTES_DRAFT, 2, 'Payment', [{ x: -180.4, y: 95 }, { x: 20, y: 60.2 }], size);
+    draft = pickElement(draft, 2, 'Payment', button);
+    const [sent] = notesToSend(addNote(draft, 'Bolder name', 1, 'a'));
+    expect(sent.selector).toBe('button.primary');
+    expect(sent.drawn).toEqual([{ x: -180, y: 60, width: 200, height: 35 }]);
+    expect(sent.boardSize).toEqual(size);
+    // A saved draft keeps the size, so a note sent after a restart still says what reaches past the board.
+    expect(readNotesDraft(JSON.parse(JSON.stringify(draft))).pending?.boardSize).toEqual(size);
   });
 
   it('draws only the shown version, plus the waiting mark under the next number', () => {
