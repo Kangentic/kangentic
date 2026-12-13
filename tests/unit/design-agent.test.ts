@@ -96,7 +96,7 @@ let laneRoles: Map<string, string>;
 let conversations: Map<string, string>;
 let conversationWrites: number;
 let listeners: Map<string, Array<(sessionId: string) => void>>;
-let designAgentConfig: { agent: string | null; permissionMode: string | null } | undefined;
+let designAgentConfig: { agent: string | null; permissionMode?: string | null; model?: string | null } | undefined;
 
 const kill = vi.fn();
 const awaitExit = vi.fn();
@@ -335,6 +335,21 @@ describe('designAgentSessionFor', () => {
 
     expect(buildCommand.mock.calls[0][0]).toMatchObject({ systemPrompt: DESIGN_AGENT_PROMPT });
     expect(designAgentBrief(sessionId ?? '')).toBe(DESIGN_AGENT_REMINDER);
+  });
+
+  it('runs the adapter\'s drawing model when Settings names none, and the chosen one when it does', async () => {
+    addTask('task-default-model');
+    addTask('task-chosen-model');
+    mocks.agentGet.mockReturnValue({ ...mocks.agentGet(), designModel: 'opus' });
+    const { designAgentSessionFor } = await freshModule();
+
+    await designAgentSessionFor(makeContext(), PROJECT_ID, 'task-default-model');
+    designAgentConfig = { agent: 'claude', model: 'sonnet' };
+    await designAgentSessionFor(makeContext(), PROJECT_ID, 'task-chosen-model');
+
+    expect(buildCommand.mock.calls[0][0]).toMatchObject({ model: 'opus' });
+    expect(buildCommand.mock.calls[0][0]).toMatchObject({ effort: undefined });
+    expect(buildCommand.mock.calls[1][0]).toMatchObject({ model: 'sonnet' });
   });
 
   it('leaves any other agent its job in the first message, and only until the session ends', async () => {
@@ -731,6 +746,10 @@ describe('the conversation', () => {
     expect(mocks.resolveFreshAgentSessionId).not.toHaveBeenCalled();
     expect(markIdleAuthoritative).toHaveBeenCalledWith(sessionId);
     expect(designAgentBrief(sessionId ?? '')).toBe(DESIGN_AGENT_REMINDER);
+    // Its conversation may predate an edit to the guide, so its next message carries it.
+    const { guideToSend } = await import('../../src/main/artifacts/design-guide-delivery');
+    const { DEFAULT_DESIGN_GUIDE } = await import('../../src/shared/artifacts/design-guide');
+    expect(guideToSend(sessionId, DEFAULT_DESIGN_GUIDE, 'conversation-1')).toBe(DEFAULT_DESIGN_GUIDE);
   });
 
   it.each([

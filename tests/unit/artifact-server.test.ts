@@ -85,6 +85,47 @@ describe('withBoardHeightReporter', () => {
     expect(prevented).toBe(1);
   });
 
+  describe('the height it reports', () => {
+    const box = (bottom: number, height: number) => ({ getBoundingClientRect: () => ({ bottom, height }) });
+    const style = { paddingBottom: '28px', borderBottomWidth: '0px', marginBottom: '0px' };
+
+    /** Runs the reporter in a framed page whose body is `page`, and returns what it posted and watched. */
+    function report(page: object): { posted: unknown[]; observed: unknown[] } {
+      const script = /^<script>([\s\S]*)<\/script>$/.exec(boardHeightReporter(origin))?.[1];
+      if (!script) throw new Error('the reporter is not one script');
+      const posted: unknown[] = [];
+      const observed: unknown[] = [];
+      const run = new Function('window', 'addEventListener', 'ResizeObserver', 'document', 'getComputedStyle', script);
+      run(
+        { parent: { postMessage: (message: unknown) => posted.push(message) }, scrollY: 0 },
+        () => undefined,
+        class { observe(target: unknown): void { observed.push(target); } },
+        { documentElement: { scrollHeight: 800 }, body: page },
+        () => style,
+      );
+      return { posted, observed };
+    }
+
+    it('is the bottom of the content plus the body padding, so a short drawing in a taller frame shrinks its board', () => {
+      // An 800 frame holding a card that ends at 150, a badge placed below it, and an empty script.
+      const page = { ...box(800, 800), getElementsByTagName: () => [box(150, 120), box(196, 20), box(0, 0)] };
+      const { posted, observed } = report(page);
+      expect(posted).toEqual([{ kngBoardHeight: 224 }]);
+      expect(observed).toContain(page);
+    });
+
+    it('ignores a height the drawing set on its body', () => {
+      // An agent's `body { height: 620px }` above a drawing that ends at 300.
+      const page = { ...box(620, 620), getElementsByTagName: () => [box(300, 260)] };
+      expect(report(page).posted).toEqual([{ kngBoardHeight: 328 }]);
+    });
+
+    it('is the body itself when nothing in it has a height', () => {
+      const page = { ...box(400, 400), getElementsByTagName: () => [box(0, 0)] };
+      expect(report(page).posted).toEqual([{ kngBoardHeight: 400 }]);
+    });
+  });
+
   it('posts only to the server origin and only from a framed page', () => {
     const reporter = boardHeightReporter(origin);
     expect(reporter).toContain(`postMessage({kngBoardHeight:height},"${origin}")`);

@@ -24,9 +24,11 @@ import { translatePasteSubmitError } from '../../ipc/helpers/paste-error-message
 import { PasteSubmitError } from '../../pty/terminal-submit';
 import { agentRegistry } from '../../agent/agent-registry';
 import { remoteGitRunnerFor } from '../../git/remote-git';
-import { buildEditMessage, buildNotesMessage } from './artifact-messages';
+import { buildEditMessage, buildNotesMessage, type ArtifactMessageBrief } from './artifact-messages';
 import { closeArtifactBuild } from './artifact-builds';
 import { designAgentBrief, forgetBriefing } from '../design-agent-prompt';
+import { guideToSend, noteGuideSent } from '../design-guide-delivery';
+import { designGuideText } from '../../../shared/artifacts/design-guide';
 import { createChokepointReporter } from '../../analytics/handled-report';
 import type { LocalArtifactStore } from './local-artifact-store';
 
@@ -117,9 +119,14 @@ async function writeCapture(context: IpcContext, projectPath: string, sessionId:
   return { absolutePath, agentPath: pathForAgent(agentCwd, absolutePath).split(path.sep).join('/') };
 }
 
-function messageFor(input: ArtifactSendInput, artifact: LocalArtifact, capturePath: string | null, brief: string | null): string {
-  if (input.kind === 'edit') return buildEditMessage(artifact, input.notes, capturePath, brief);
-  return buildNotesMessage(artifact, input.version, input.notes, capturePath, brief);
+function messageFor(input: ArtifactSendInput, artifact: LocalArtifact, capturePath: string | null, about: ArtifactMessageBrief): string {
+  if (input.kind === 'edit') return buildEditMessage(artifact, input.notes, capturePath, about);
+  return buildNotesMessage(artifact, input.version, input.notes, capturePath, about);
+}
+
+/** The design guide as Settings > Artifacts holds it, or the default. */
+function currentGuide(context: IpcContext): string {
+  return designGuideText(context.configManager.load().artifacts?.designGuide);
 }
 
 const artifactPromptReporter = createChokepointReporter('local_artifacts');
@@ -197,8 +204,9 @@ async function deliverArtifactMessage(context: IpcContext, scope: ArtifactDelive
     }
   }
 
+  const guide = currentGuide(context);
   if (!sessionId) {
-    const message = messageFor(input, artifact, null, null);
+    const message = messageFor(input, artifact, null, { guide: guideToSend(null, guide) });
     // A second press of Edit before an agent runs asks for the same thing
     // again. The next agent gets one copy, not two.
     const alreadyHeld = new SentSessionMessageRepository(getProjectDb(scope.projectId))
@@ -217,7 +225,12 @@ async function deliverArtifactMessage(context: IpcContext, scope: ArtifactDelive
   const capture = input.capturePngBase64 && !isRemoteProject
     ? await writeCapture(context, scope.projectPath, sessionId, input.capturePngBase64)
     : null;
-  const payload = messageFor(input, artifact, capture?.agentPath ?? null, designSessionId ? designAgentBrief(designSessionId) : null);
+  const conversation = context.sessionManager.getSession(sessionId)?.agentSessionId ?? null;
+  const guideNow = guideToSend(sessionId, guide, conversation);
+  const payload = messageFor(input, artifact, capture?.agentPath ?? null, {
+    brief: designSessionId ? designAgentBrief(designSessionId) : null,
+    guide: guideNow,
+  });
   const agentName = context.sessionManager.getSessionAgentName(sessionId);
   const adapter = agentName ? agentRegistry.get(agentName) : undefined;
   const verifier = adapter?.getSubmissionVerifier?.('paste') ?? undefined;
@@ -244,5 +257,6 @@ async function deliverArtifactMessage(context: IpcContext, scope: ArtifactDelive
     throw caught;
   }
   if (designSessionId) forgetBriefing(designSessionId);
+  if (guideNow) noteGuideSent(session, guideNow, conversation);
   return { outcome: 'sent', sessionId };
 }

@@ -48,6 +48,10 @@ body {
   border-radius: 0;
 }
 
+:root[data-still] .board-frame::after {
+  display: none;
+}
+
 :root[data-still] .layer,
 :root[data-still] .canvas {
   background: #ffffff;
@@ -96,42 +100,18 @@ body {
   transform-origin: left bottom;
 }
 
+/* The board's title. Plain text, like a heading, since a chip or a box beside Play reads as a
+   button. It gives way before Play does: a long title ends in an ellipsis, and Play keeps its
+   place at the right. */
 .board-title {
+  flex: 1 1 auto;
+  min-width: 0;
   margin: 0;
   font-size: 14px;
   font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.board-options {
-  display: flex;
-  gap: 6px;
-  min-width: 0;
-  overflow: hidden;
-}
-
-.board-option {
-  flex: none;
-  padding: 1px 8px;
-  border: 1px solid var(--viewer-border);
-  border-radius: 999px;
-  background: var(--viewer-chip);
-  color: var(--viewer-muted);
-  font-size: 12px;
-  white-space: nowrap;
-}
-
-.board-option[data-recommended='true'] {
-  border-color: var(--viewer-accent);
-  color: var(--viewer-foreground);
-}
-
-.board-option-mark {
-  margin-left: 6px;
-  color: var(--viewer-accent);
-  font-weight: 600;
 }
 
 .board-action {
@@ -172,17 +152,34 @@ body {
   color: var(--viewer-muted);
 }
 
+/* The box keeps a transparent 1px border so the page sits where it always did; the edge
+   itself is drawn by ::after. */
 .board-frame {
   position: relative;
-  border: 1px solid var(--viewer-border);
+  border: 1px solid transparent;
   border-radius: 4px;
   overflow: hidden;
   background: #ffffff;
+  background-clip: padding-box;
 }
 
-.board[data-live='true'] .board-frame {
+/* The edge, drawn over the page's outer pixel. Under it, the board's page (a layer of its
+   own, snapped to whole screen pixels) covered a 1px border in patches at a fractional zoom
+   such as 94%. The width grows against the zoom as the header does, so it stays at least one
+   screen pixel. Inside the box, since the box clips what reaches past it. */
+.board-frame::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border: calc(1px * var(--header-scale, 1)) solid var(--viewer-border);
+  border-radius: 3px;
+  pointer-events: none;
+}
+
+.board[data-live='true'] .board-frame::after {
   border-color: var(--viewer-accent);
-  box-shadow: 0 0 0 1px var(--viewer-accent);
+  border-width: calc(2px * var(--header-scale, 1));
 }
 
 .board-frame iframe {

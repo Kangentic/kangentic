@@ -367,10 +367,6 @@ msgstr "Published v{version} from {account}"
 msgid "Publishing"
 msgstr "Publishing"
 
-#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
-msgid "Recommended"
-msgstr "Recommended"
-
 #: src/renderer/components/artifacts/ArtifactsField.tsx
 msgid "Remove artifact"
 msgstr "Remove artifact"

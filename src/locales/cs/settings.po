@@ -938,7 +938,11 @@ msgstr "Zavře všechna otevřená okna úloh"
 msgid "Closes the focused task window"
 msgstr "Zavře aktivní okno úlohy"
 
-#: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgid "Closing now will discard your edits to the design guide."
+msgstr ""
+
+#: src/renderer/components/settings/tabs/WorkflowsTab.tsx
 #, fuzzy
 msgid "Closing now will discard your edits to the workflow agent prompt."
 msgstr "Zavřením nyní zahodíte své úpravy promptu agenta pracovního postupu."
@@ -1387,6 +1391,11 @@ msgstr "Popis"
 msgid "Design agent"
 msgstr ""
 
+#: src/renderer/components/settings/settings-registry.ts
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgid "Design guide"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/NotificationsTab.tsx
 #, fuzzy
 msgctxt "notification table column"
@@ -1450,12 +1459,12 @@ msgstr "Diktování bylo zastaveno po opakovaných pádech. Zkuste to znovu po r
 msgid "Diff view"
 msgstr "Zobrazení rozdílů"
 
-#: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
+#: src/renderer/components/settings/tabs/PromptSettingField.tsx
 #, fuzzy
 msgid "Discard"
 msgstr "Zahodit"
 
-#: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
+#: src/renderer/components/settings/tabs/PromptSettingField.tsx
 #, fuzzy
 msgid "Discard unsaved changes?"
 msgstr "Zahodit neuložené změny?"
@@ -1576,7 +1585,7 @@ msgstr "Vše, včetně toho, co přidají pozdější aktualizace"
 msgid "Execution"
 msgstr "Spouštění"
 
-#: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
+#: src/renderer/components/settings/tabs/PromptSettingField.tsx
 #, fuzzy
 msgid "Expand"
 msgstr "Rozbalit"
@@ -1874,6 +1883,10 @@ msgstr "Klávesové zkratky fungující kdekoli v aplikaci."
 msgid "Hover a tile to try it on the whole app, click to keep it."
 msgstr "Najetím na dlaždici ji vyzkoušíte v celé aplikaci, kliknutím ji ponecháte."
 
+#: src/renderer/components/settings/settings-registry.ts
+msgid "How every agent lays out and draws what it saves."
+msgstr ""
+
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
 msgid "How it works"
@@ -2098,7 +2111,7 @@ msgstr ""
 msgid "Keep capturing briefly after release so the last word is not clipped."
 msgstr "Po uvolnění ještě chvíli nahrávat, aby se neuřízlo poslední slovo."
 
-#: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
+#: src/renderer/components/settings/tabs/PromptSettingField.tsx
 #, fuzzy
 msgid "Keep editing"
 msgstr "Pokračovat v úpravách"
@@ -3163,8 +3176,8 @@ msgstr "Obnovit všechny klávesové zkratky?"
 
 #: src/renderer/components/settings/keybindings/HotkeyRow.tsx
 #: src/renderer/components/settings/tabs/HotkeysTab.tsx
+#: src/renderer/components/settings/tabs/PromptSettingField.tsx
 #: src/renderer/components/settings/tabs/TerminalTab.tsx
-#: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
 #, fuzzy
 msgid "Reset to default"
 msgstr "Obnovit výchozí"
@@ -3266,8 +3279,8 @@ msgid "Runs one short turn to see if {agentName} takes this account again"
 msgstr "Spustí jeden krátký tah a ověří, zda {agentName} tento účet znovu přijme"
 
 #: src/renderer/components/settings/tabs/EditPhoneDialog.tsx
+#: src/renderer/components/settings/tabs/PromptSettingField.tsx
 #: src/renderer/components/settings/tabs/SshTab.tsx
-#: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
 #, fuzzy
 msgid "Save"
 msgstr "Uložit"
@@ -3923,7 +3936,7 @@ msgid "The local model that finds by meaning and draws the map; changing it re-i
 msgstr "Místní model, který hledá podle významu a kreslí mapu; jeho změna spustí přeindexování na pozadí."
 
 #: src/renderer/components/settings/settings-registry.ts
-msgid "The model it designs with. Required when the agent takes one."
+msgid "The model it designs with. Unset runs Opus on Claude, else the agent's own default."
 msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
@@ -4475,7 +4488,7 @@ msgid "Workflow agent"
 msgstr "Agent pracovních postupů"
 
 #: src/renderer/components/settings/settings-registry.ts
-#: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
+#: src/renderer/components/settings/tabs/WorkflowsTab.tsx
 #, fuzzy
 msgid "Workflow agent prompt"
 msgstr "Výzva agenta pracovního postupu"

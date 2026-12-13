@@ -12,7 +12,7 @@ import type { ArtifactNoteInput, LocalArtifact } from '../../src/shared/types';
 
 // The link snapshot opens an offscreen page; nothing here loads one.
 vi.mock('../../src/main/browser/browser-lane-manager', () => ({ withSnapshotPage: vi.fn(), DEFAULT_LANE_WIDTH: 1280 }));
-const { parseCanvasManifest } = await import('../../src/shared/artifacts/canvas-manifest');
+const { boardLetter, optionCode, parseCanvasManifest } = await import('../../src/shared/artifacts/canvas-manifest');
 
 const { buildEditMessage, buildNotesMessage, buildPublishMessage, formatNote } = await import('../../src/main/artifacts/local/artifact-messages');
 const { checkedNotes } = await import('../../src/main/artifacts/local/artifact-delivery');
@@ -35,10 +35,24 @@ function artifact(overrides: Partial<LocalArtifact> = {}): LocalArtifact {
 
 const note = (overrides: Partial<ArtifactNoteInput> = {}): ArtifactNoteInput => ({ number: 1, text: 'Make the header blue', board: null, ...overrides });
 
+describe('choice codes', () => {
+  // The owner answers "A2", so no two choices on a canvas may share a code, past Z too.
+  it('letters boards A to Z, then AA, and gives every option a code no other choice has', () => {
+    expect([0, 1, 25, 26, 27, 51, 52].map(boardLetter)).toEqual(['A', 'B', 'Z', 'AA', 'AB', 'AZ', 'BA']);
+    const codes = new Set<string>();
+    for (let boardIndex = 0; boardIndex < 60; boardIndex += 1) {
+      for (let optionIndex = 0; optionIndex < 12; optionIndex += 1) codes.add(optionCode(boardIndex, optionIndex));
+    }
+    expect(codes.size).toBe(60 * 12);
+    expect(optionCode(0, 1)).toBe('A2');
+    expect(optionCode(26, 0)).toBe('AA1');
+  });
+});
+
 describe('formatNote', () => {
   it('says where a note points: board, element, or drawn area', () => {
-    expect(formatNote(note({ board: 0, boardTitle: 'Plans', selector: 'h1', elementText: 'Pricing' }))).toBe('1. [board 1 "Plans", element h1 ("Pricing")] Make the header blue');
-    expect(formatNote(note({ board: 2, rect: { x: 10.4, y: 20.6, width: 100, height: 50 } }))).toBe('1. [board 3, area x 10, y 21, 100 by 50] Make the header blue');
+    expect(formatNote(note({ board: 0, boardTitle: 'Plans', selector: 'h1', elementText: 'Pricing' }))).toBe('1. [board A "Plans", element h1 ("Pricing")] Make the header blue');
+    expect(formatNote(note({ board: 2, rect: { x: 10.4, y: 20.6, width: 100, height: 50 } }))).toBe('1. [board C, area x 10, y 21, 100 by 50] Make the header blue');
     expect(formatNote(note({ text: '  trim me  ' }))).toBe('1. trim me');
   });
 
@@ -53,14 +67,14 @@ describe('formatNote', () => {
       drawn: [{ x: -180, y: 60, width: 200, height: 35 }],
       boardSize: { width: 520, height: 330 },
     });
-    expect(formatNote(pointed)).toBe('1. [board 3 "Payment", element button.apple ("Apple Pay"), drawn at x -180 to 20, y 60 to 95 (reaches 180 px left of the board)] Make the header blue');
+    expect(formatNote(pointed)).toBe('1. [board C "Payment", element button.apple ("Apple Pay"), drawn at x -180 to 20, y 60 to 95 (reaches 180 px left of the board)] Make the header blue');
     // Past two edges at once, and a shape that stays on the board says nothing more.
     const corner = note({ board: 0, drawn: [{ x: 500, y: 300, width: 60, height: 50 }, { x: 10, y: 10, width: 20, height: 20 }], boardSize: { width: 520, height: 330 } });
-    expect(formatNote(corner)).toBe('1. [board 1, drawn at x 500 to 560, y 300 to 350 (reaches 40 px right of and 20 px below the board), drawn at x 10 to 30, y 10 to 30] Make the header blue');
+    expect(formatNote(corner)).toBe('1. [board A, drawn at x 500 to 560, y 300 to 350 (reaches 40 px right of and 20 px below the board), drawn at x 10 to 30, y 10 to 30] Make the header blue');
   });
 
   it('names a version other than the message one, so a mark is read on the version it was drawn on', () => {
-    expect(formatNote(note({ version: 2, board: 0, selector: 'h1' }))).toBe('1. [on v2, board 1, element h1] Make the header blue');
+    expect(formatNote(note({ version: 2, board: 0, selector: 'h1' }))).toBe('1. [on v2, board A, element h1] Make the header blue');
     expect(formatNote(note({ version: 'original' }))).toBe('1. [on the Original] Make the header blue');
   });
 });
@@ -73,7 +87,7 @@ describe('buildNotesMessage', () => {
     expect(message).toContain('kangentic_artifact_save, taskId "task-1" and artifactId "art-1"');
     expect(message).toContain('Do not publish it');
     expect(message).toContain('@captures/a.png');
-    expect(message).toContain('2. [board 2] Tighten spacing');
+    expect(message).toContain('2. [board B] Tighten spacing');
     expect(message.trimEnd().endsWith('</artifact>')).toBe(true);
   });
 
@@ -99,9 +113,20 @@ describe('buildNotesMessage', () => {
 describe('a Design agent\'s brief', () => {
   it('goes inside the wrapper of notes and of an Edit, and is absent for the task\'s own agent', () => {
     const original = artifact({ versions: [], original: { kind: 'image', bytes: 1, savedAt: '' } });
-    expect(buildNotesMessage(artifact(), 1, [note({ board: 0 })], null, 'Only draw.')).toMatch(/<artifact [^>]*>\nOnly draw\.\n/);
-    expect(buildEditMessage(original, [], null, 'Only draw.')).toMatch(/<artifact [^>]*>\nOnly draw\.\n/);
+    expect(buildNotesMessage(artifact(), 1, [note({ board: 0 })], null, { brief: 'Only draw.' })).toMatch(/<artifact [^>]*>\nOnly draw\.\n/);
+    expect(buildEditMessage(original, [], null, { brief: 'Only draw.' })).toMatch(/<artifact [^>]*>\nOnly draw\.\n/);
     expect(buildNotesMessage(artifact(), 1, [note({ board: 0 })], null)).not.toContain('Only draw.');
+  });
+});
+
+describe('the design guide', () => {
+  it('rides in its own tag after the brief, in notes and in an Edit, and is absent when the session has it', () => {
+    const original = artifact({ versions: [], original: { kind: 'image', bytes: 1, savedAt: '' } });
+    const about = { brief: 'Only draw.', guide: 'One decision per board.\n' };
+    expect(buildNotesMessage(artifact(), 1, [note({ board: 0 })], null, about))
+      .toMatch(/<artifact [^>]*>\nOnly draw\.\n<design_guide>\nOne decision per board\.\n<\/design_guide>\n/);
+    expect(buildEditMessage(original, [], null, about)).toContain('<design_guide>\nOne decision per board.\n</design_guide>');
+    expect(buildNotesMessage(artifact(), 1, [note({ board: 0 })], null, { brief: 'Only draw.', guide: null })).not.toContain('design_guide');
   });
 });
 
@@ -157,13 +182,13 @@ describe('buildEditMessage', () => {
   it('carries notes as the first change once it matches', () => {
     const message = buildEditMessage(artifact({ original: { kind: 'image', bytes: 1, savedAt: '' } }), [note({ board: 0 })], 'c.png');
     expect(message).toContain('Once it matches, make these changes too:');
-    expect(message).toContain('1. [board 1] Make the header blue');
+    expect(message).toContain('1. [board A] Make the header blue');
   });
 
   it('puts what the owner typed with no mark first', () => {
     const message = buildEditMessage(artifact({ original: { kind: 'image', bytes: 1, savedAt: '' } }), [note({ board: 0 }), note({ number: 2, text: 'Keep it short' })], null);
     expect(message.startsWith('Keep it short\n\n<artifact ')).toBe(true);
-    expect(message).toContain('make the changes in the text above and these too:\n\n1. [board 1] Make the header blue');
+    expect(message).toContain('make the changes in the text above and these too:\n\n1. [board A] Make the header blue');
   });
 });
 
@@ -198,7 +223,7 @@ describe('the owner\'s own words', () => {
     const message = buildNotesMessage(three, 3, [note({ text: 'Good overall' }), note({ number: 2, text: 'Too tall', board: 0 }), note({ number: 3, text: 'And warmer' })], null);
     expect(message.startsWith('Good overall\n\nAnd warmer\n\n<artifact ')).toBe(true);
     expect(message).toContain('left a note on v3 of the local artifact "Pricing page", and wrote the text above.');
-    expect(message).toContain('\n2. [board 1] Too tall\n</artifact>');
+    expect(message).toContain('\n2. [board A] Too tall\n</artifact>');
   });
 
   it('follow the tag when they open like a command, so no CLI runs them', () => {

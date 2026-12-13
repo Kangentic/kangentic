@@ -759,7 +759,11 @@ msgstr "Closes every open task window"
 msgid "Closes the focused task window"
 msgstr "Closes the focused task window"
 
-#: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgid "Closing now will discard your edits to the design guide."
+msgstr "Closing now will discard your edits to the design guide."
+
+#: src/renderer/components/settings/tabs/WorkflowsTab.tsx
 msgid "Closing now will discard your edits to the workflow agent prompt."
 msgstr "Closing now will discard your edits to the workflow agent prompt."
 
@@ -1126,6 +1130,11 @@ msgstr "Description"
 msgid "Design agent"
 msgstr "Design agent"
 
+#: src/renderer/components/settings/settings-registry.ts
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgid "Design guide"
+msgstr "Design guide"
+
 #: src/renderer/components/settings/tabs/NotificationsTab.tsx
 msgctxt "notification table column"
 msgid "Desktop"
@@ -1177,11 +1186,11 @@ msgstr "Dictation stopped after repeated crashes. Restart Kangentic to try again
 msgid "Diff view"
 msgstr "Diff view"
 
-#: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
+#: src/renderer/components/settings/tabs/PromptSettingField.tsx
 msgid "Discard"
 msgstr "Discard"
 
-#: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
+#: src/renderer/components/settings/tabs/PromptSettingField.tsx
 msgid "Discard unsaved changes?"
 msgstr "Discard unsaved changes?"
 
@@ -1279,7 +1288,7 @@ msgstr "Everything, including what later updates add"
 msgid "Execution"
 msgstr "Execution"
 
-#: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
+#: src/renderer/components/settings/tabs/PromptSettingField.tsx
 msgid "Expand"
 msgstr "Expand"
 
@@ -1519,6 +1528,10 @@ msgstr "Hotkeys that work anywhere in the app."
 msgid "Hover a tile to try it on the whole app, click to keep it."
 msgstr "Hover a tile to try it on the whole app, click to keep it."
 
+#: src/renderer/components/settings/settings-registry.ts
+msgid "How every agent lays out and draws what it saves."
+msgstr "How every agent lays out and draws what it saves."
+
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 msgid "How it works"
 msgstr "How it works"
@@ -1700,7 +1713,7 @@ msgstr "Keep"
 msgid "Keep capturing briefly after release so the last word is not clipped."
 msgstr "Keep capturing briefly after release so the last word is not clipped."
 
-#: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
+#: src/renderer/components/settings/tabs/PromptSettingField.tsx
 msgid "Keep editing"
 msgstr "Keep editing"
 
@@ -2564,8 +2577,8 @@ msgstr "Reset all hotkeys?"
 
 #: src/renderer/components/settings/keybindings/HotkeyRow.tsx
 #: src/renderer/components/settings/tabs/HotkeysTab.tsx
+#: src/renderer/components/settings/tabs/PromptSettingField.tsx
 #: src/renderer/components/settings/tabs/TerminalTab.tsx
-#: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
 msgid "Reset to default"
 msgstr "Reset to default"
 
@@ -2647,8 +2660,8 @@ msgid "Runs one short turn to see if {agentName} takes this account again"
 msgstr "Runs one short turn to see if {agentName} takes this account again"
 
 #: src/renderer/components/settings/tabs/EditPhoneDialog.tsx
+#: src/renderer/components/settings/tabs/PromptSettingField.tsx
 #: src/renderer/components/settings/tabs/SshTab.tsx
-#: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
 msgid "Save"
 msgstr "Save"
 
@@ -3179,8 +3192,8 @@ msgid "The local model that finds by meaning and draws the map; changing it re-i
 msgstr "The local model that finds by meaning and draws the map; changing it re-indexes in the background."
 
 #: src/renderer/components/settings/settings-registry.ts
-msgid "The model it designs with. Required when the agent takes one."
-msgstr "The model it designs with. Required when the agent takes one."
+msgid "The model it designs with. Unset runs Opus on Claude, else the agent's own default."
+msgstr "The model it designs with. Unset runs Opus on Claude, else the agent's own default."
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "The model it plans with. Required when the agent takes one."
@@ -3630,7 +3643,7 @@ msgid "Workflow agent"
 msgstr "Workflow agent"
 
 #: src/renderer/components/settings/settings-registry.ts
-#: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
+#: src/renderer/components/settings/tabs/WorkflowsTab.tsx
 msgid "Workflow agent prompt"
 msgstr "Workflow agent prompt"
 

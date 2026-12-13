@@ -9,6 +9,7 @@ import { ModelCombobox } from '../../dialogs/ModelCombobox';
 import { Combobox } from '../../dialogs/Combobox';
 import type { AgentJobChoice } from '../../../../shared/retrieval/answer-agent';
 import { effortLevelsForModel } from '../../../../shared/agent/effort-levels';
+import { modelRowLabel } from '../../../utils/format-tokens';
 import type { AgentDetectionInfo } from '../../../../shared/types';
 
 /** What the rows write: any of the three, null clearing it. */
@@ -42,6 +43,11 @@ export interface AnswerAgentRowsProps {
    * cleared back to it. Absent, the row asks for a choice and cannot be cleared.
    */
   unsetLabel?: string;
+  /**
+   * The model the run takes when none is chosen (the Design agent's adapter pick). Given, the
+   * Model row shows it as its placeholder and is optional, like Effort's default.
+   */
+  defaultModel?: string | null;
 }
 
 /**
@@ -60,7 +66,7 @@ export interface AnswerAgentRowsProps {
  * where the run takes a model, are both required: nothing spends on an agent
  * nobody chose, and there is no project fallback.
  */
-export function AnswerAgentRows({ choice, capability = 'answer', capableAgents, onChange, settingIds, testIdPrefix, unsetLabel }: AnswerAgentRowsProps) {
+export function AnswerAgentRows({ choice, capability = 'answer', capableAgents, onChange, settingIds, testIdPrefix, unsetLabel, defaultModel = null }: AnswerAgentRowsProps) {
   const { t } = useLingui();
   // The chosen agent: the configured one when it is installed and capable (the
   // caller's `capableAgents`), so a choice the picker cannot offer reads as
@@ -94,6 +100,10 @@ export function AnswerAgentRows({ choice, capability = 'answer', capableAgents, 
   const takesEffort = chosen !== null && (interactive || chosen.answerCapabilities?.effort === true) && effortLevels.length > 0;
   const recommendedEffort = interactive ? undefined : chosen?.answerCapabilities?.defaultEffort;
   const effortDefault = recommendedEffort && effortLevels.includes(recommendedEffort) ? recommendedEffort : null;
+  // The default model's name as the picker's row shows it ("Opus"), for the placeholder.
+  // The version an alias runs today stays in the picker, so an unset field names
+  // only the family and a pick of one version reads as a choice.
+  const modelDefault = defaultModel ? modelRowLabel(defaultModel, displayNames) : null;
 
   return (
     <>
@@ -121,8 +131,8 @@ export function AnswerAgentRows({ choice, capability = 'answer', capableAgents, 
             value={choice.model ?? ''}
             onChange={(next) => onChange({ model: next === '' ? null : next })}
             availableModels={models}
-            placeholder={t`Choose a model`}
-            placeholderVariant="muted"
+            placeholder={modelDefault ?? t`Choose a model`}
+            placeholderVariant={modelDefault ? 'resolved' : 'muted'}
             testId={`${testIdPrefix}-model`}
             onOpen={() => useConfigStore.getState().rescanModels()}
             contextWindows={contextWindows}

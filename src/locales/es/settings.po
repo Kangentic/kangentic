@@ -938,7 +938,11 @@ msgstr "Cierra todas las ventanas de tarea abiertas"
 msgid "Closes the focused task window"
 msgstr "Cierra la ventana de tarea enfocada"
 
-#: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgid "Closing now will discard your edits to the design guide."
+msgstr ""
+
+#: src/renderer/components/settings/tabs/WorkflowsTab.tsx
 #, fuzzy
 msgid "Closing now will discard your edits to the workflow agent prompt."
 msgstr "Si cierras ahora, se descartarán tus cambios en el prompt del agente de flujo de trabajo."
@@ -1387,6 +1391,11 @@ msgstr "Descripción"
 msgid "Design agent"
 msgstr ""
 
+#: src/renderer/components/settings/settings-registry.ts
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgid "Design guide"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/NotificationsTab.tsx
 #, fuzzy
 msgctxt "notification table column"
@@ -1450,12 +1459,12 @@ msgstr "El dictado se detuvo tras bloqueos repetidos. Reinicia Kangentic para vo
 msgid "Diff view"
 msgstr "Vista de diferencias"
 
-#: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
+#: src/renderer/components/settings/tabs/PromptSettingField.tsx
 #, fuzzy
 msgid "Discard"
 msgstr "Descartar"
 
-#: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
+#: src/renderer/components/settings/tabs/PromptSettingField.tsx
 #, fuzzy
 msgid "Discard unsaved changes?"
 msgstr "¿Descartar los cambios no guardados?"
@@ -1576,7 +1585,7 @@ msgstr "Todo, incluido lo que añadan futuras actualizaciones"
 msgid "Execution"
 msgstr "Ejecución"
 
-#: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
+#: src/renderer/components/settings/tabs/PromptSettingField.tsx
 #, fuzzy
 msgid "Expand"
 msgstr "Expandir"
@@ -1874,6 +1883,10 @@ msgstr "Atajos que funcionan en cualquier parte de la aplicación."
 msgid "Hover a tile to try it on the whole app, click to keep it."
 msgstr "Pasa el cursor sobre un mosaico para probarlo en toda la aplicación y haz clic para conservarlo."
 
+#: src/renderer/components/settings/settings-registry.ts
+msgid "How every agent lays out and draws what it saves."
+msgstr ""
+
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
 msgid "How it works"
@@ -2098,7 +2111,7 @@ msgstr ""
 msgid "Keep capturing briefly after release so the last word is not clipped."
 msgstr "Sigue capturando un momento tras soltar para que no se corte la última palabra."
 
-#: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
+#: src/renderer/components/settings/tabs/PromptSettingField.tsx
 #, fuzzy
 msgid "Keep editing"
 msgstr "Seguir editando"
@@ -3163,8 +3176,8 @@ msgstr "¿Restablecer todos los atajos?"
 
 #: src/renderer/components/settings/keybindings/HotkeyRow.tsx
 #: src/renderer/components/settings/tabs/HotkeysTab.tsx
+#: src/renderer/components/settings/tabs/PromptSettingField.tsx
 #: src/renderer/components/settings/tabs/TerminalTab.tsx
-#: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
 #, fuzzy
 msgid "Reset to default"
 msgstr "Restablecer valor predeterminado"
@@ -3266,8 +3279,8 @@ msgid "Runs one short turn to see if {agentName} takes this account again"
 msgstr "Ejecuta un turno breve para ver si {agentName} vuelve a aceptar esta cuenta"
 
 #: src/renderer/components/settings/tabs/EditPhoneDialog.tsx
+#: src/renderer/components/settings/tabs/PromptSettingField.tsx
 #: src/renderer/components/settings/tabs/SshTab.tsx
-#: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
 #, fuzzy
 msgid "Save"
 msgstr "Guardar"
@@ -3923,7 +3936,7 @@ msgid "The local model that finds by meaning and draws the map; changing it re-i
 msgstr "El modelo local que busca por significado y dibuja el mapa; al cambiarlo se reindexa en segundo plano."
 
 #: src/renderer/components/settings/settings-registry.ts
-msgid "The model it designs with. Required when the agent takes one."
+msgid "The model it designs with. Unset runs Opus on Claude, else the agent's own default."
 msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
@@ -4475,7 +4488,7 @@ msgid "Workflow agent"
 msgstr "Agente de flujo de trabajo"
 
 #: src/renderer/components/settings/settings-registry.ts
-#: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
+#: src/renderer/components/settings/tabs/WorkflowsTab.tsx
 #, fuzzy
 msgid "Workflow agent prompt"
 msgstr "Prompt del agente de flujo de trabajo"

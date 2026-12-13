@@ -72,6 +72,7 @@ import {
   type DesignAgentConversation,
 } from './design-agent-conversation';
 import { briefInFirstMessage, DESIGN_AGENT_PROMPT, forgetBriefing } from './design-agent-prompt';
+import { forgetGuide } from './design-guide-delivery';
 
 /** A start on its way, per task: a second send waits for it rather than starting another. */
 const starting = new Map<string, Promise<string>>();
@@ -453,7 +454,8 @@ async function launchDesignAgent(
       // Names its session, which the MCP server answers as the task it designs for.
       mcpServerUrl: appendCallerSession(context.mcpServerHandle.urlForProject(projectId), sessionId),
       mcpServerToken: context.mcpServerHandle.token,
-      model: choice.model ?? undefined,
+      // Unset, the adapter's own pick for drawing (Claude: Opus), else the CLI's default.
+      model: choice.model ?? adapter.designModel ?? undefined,
       effort: choice.effort ?? undefined,
       ...(adapter.takesSystemPrompt ? { systemPrompt: DESIGN_AGENT_PROMPT } : {}),
       editFolders: [drawingFolderFor(task, project.path)],
@@ -514,6 +516,9 @@ async function launchDesignAgent(
     hostFiles = null;
     // A resumed one was briefed in the conversation it carries on.
     if (!adapter.takesSystemPrompt && !resumed) briefInFirstMessage(session.id);
+    // The design guide is not marked as had: nothing records which text that
+    // conversation saw, and one from before an edit drew to the old guide
+    // (#1370). Its next message carries the guide once.
     // It reloads its conversation with nothing to do, which can read as work.
     if (resumed) context.sessionManager.markIdleAuthoritative(session.id);
     if (session.status === 'exited') {
@@ -577,6 +582,7 @@ export async function endDesignAgentSession(context: IpcContext, sessionId: stri
   handedOver.delete(sessionId);
   recordedConversations.delete(sessionId);
   forgetBriefing(sessionId);
+  forgetGuide(sessionId);
   context.sessionManager.kill(sessionId);
   const exited = context.sessionManager.awaitExit(sessionId);
   context.sessionManager.remove(sessionId);

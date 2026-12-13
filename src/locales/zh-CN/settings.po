@@ -811,7 +811,11 @@ msgstr "关闭所有打开的任务窗口"
 msgid "Closes the focused task window"
 msgstr "关闭当前聚焦的任务窗口"
 
-#: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgid "Closing now will discard your edits to the design guide."
+msgstr ""
+
+#: src/renderer/components/settings/tabs/WorkflowsTab.tsx
 msgid "Closing now will discard your edits to the workflow agent prompt."
 msgstr "现在关闭将放弃你对工作流智能体提示词的编辑。"
 
@@ -1195,6 +1199,11 @@ msgstr "描述"
 msgid "Design agent"
 msgstr ""
 
+#: src/renderer/components/settings/settings-registry.ts
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgid "Design guide"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/NotificationsTab.tsx
 msgctxt "notification table column"
 msgid "Desktop"
@@ -1247,11 +1256,11 @@ msgstr "听写因反复崩溃已停止。请重启 Kangentic 后重试。"
 msgid "Diff view"
 msgstr "差异视图"
 
-#: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
+#: src/renderer/components/settings/tabs/PromptSettingField.tsx
 msgid "Discard"
 msgstr "丢弃"
 
-#: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
+#: src/renderer/components/settings/tabs/PromptSettingField.tsx
 msgid "Discard unsaved changes?"
 msgstr "丢弃未保存的更改？"
 
@@ -1357,7 +1366,7 @@ msgstr "所有权限，包括后续更新新增的权限"
 msgid "Execution"
 msgstr "执行方式"
 
-#: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
+#: src/renderer/components/settings/tabs/PromptSettingField.tsx
 msgid "Expand"
 msgstr "展开"
 
@@ -1618,6 +1627,10 @@ msgstr "整个应用中随处可用的快捷键。"
 msgid "Hover a tile to try it on the whole app, click to keep it."
 msgstr "悬停在色块上可预览整个应用，单击即可保留。"
 
+#: src/renderer/components/settings/settings-registry.ts
+msgid "How every agent lays out and draws what it saves."
+msgstr ""
+
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 msgid "How it works"
 msgstr "工作原理"
@@ -1811,7 +1824,7 @@ msgstr ""
 msgid "Keep capturing briefly after release so the last word is not clipped."
 msgstr "松开后再短暂采集，避免最后一个词被截断。"
 
-#: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
+#: src/renderer/components/settings/tabs/PromptSettingField.tsx
 msgid "Keep editing"
 msgstr "继续编辑"
 
@@ -2730,8 +2743,8 @@ msgstr "重置全部快捷键？"
 
 #: src/renderer/components/settings/keybindings/HotkeyRow.tsx
 #: src/renderer/components/settings/tabs/HotkeysTab.tsx
+#: src/renderer/components/settings/tabs/PromptSettingField.tsx
 #: src/renderer/components/settings/tabs/TerminalTab.tsx
-#: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
 msgid "Reset to default"
 msgstr "重置为默认值"
 
@@ -2817,8 +2830,8 @@ msgid "Runs one short turn to see if {agentName} takes this account again"
 msgstr "运行一个简短轮次，检查 {agentName} 是否重新接受此账户"
 
 #: src/renderer/components/settings/tabs/EditPhoneDialog.tsx
+#: src/renderer/components/settings/tabs/PromptSettingField.tsx
 #: src/renderer/components/settings/tabs/SshTab.tsx
-#: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
 msgid "Save"
 msgstr "保存"
 
@@ -3394,7 +3407,7 @@ msgid "The local model that finds by meaning and draws the map; changing it re-i
 msgstr "按语义检索并绘制图谱的本地模型；更改后会在后台重新索引。"
 
 #: src/renderer/components/settings/settings-registry.ts
-msgid "The model it designs with. Required when the agent takes one."
+msgid "The model it designs with. Unset runs Opus on Claude, else the agent's own default."
 msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
@@ -3883,7 +3896,7 @@ msgid "Workflow agent"
 msgstr "工作流智能体"
 
 #: src/renderer/components/settings/settings-registry.ts
-#: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
+#: src/renderer/components/settings/tabs/WorkflowsTab.tsx
 msgid "Workflow agent prompt"
 msgstr "工作流智能体提示词"
 

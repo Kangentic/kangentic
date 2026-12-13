@@ -302,7 +302,7 @@ export function ArtifactViewerFrame({
     const request: ViewerShowRequest = {
       version,
       ...(revision ? { revision } : {}),
-      labels: { play: t`Play`, live: t`Live`, recommended: t`Recommended`, original: t`Original` },
+      labels: { play: t`Play`, live: t`Live`, original: t`Original` },
       insets: insetsRef.current,
       reduceMotion: motionReduced(),
       ...(besideOriginal ? { beside: 'original' as const } : {}),

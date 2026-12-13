@@ -944,6 +944,13 @@ export interface AgentAdapter {
   /** True when `buildCommand` honours `CommandOptions.systemPrompt`. */
   readonly takesSystemPrompt?: boolean;
 
+  /**
+   * The model a Design agent runs when Settings names none: a floating alias the CLI
+   * resolves, so it follows each release. Absent, the CLI's own default runs. Effort is
+   * left to the CLI, which picks the model's own default.
+   */
+  readonly designModel?: string;
+
   /** Build the shell command string to spawn the agent. */
   buildCommand(options: SpawnCommandOptions): string;
 

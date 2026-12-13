@@ -177,7 +177,21 @@ export function boardHeightReporter(origin: string): string {
     + `let panning=false;addEventListener('pointerdown',(event)=>{if(event.button!==1)return;event.preventDefault();panning=true;try{event.target.setPointerCapture(event.pointerId);}catch{}});`
     + `addEventListener('pointermove',(event)=>{if(!panning)return;send({kind:'pan',dx:event.movementX,dy:event.movementY});});`
     + `const stop=()=>{panning=false;};addEventListener('pointerup',stop);addEventListener('pointercancel',stop);`;
-  return `<script>(()=>{if(window.parent===window)return;let last=-1;const post=()=>{const height=Math.ceil(document.documentElement.scrollHeight);if(height!==last){last=height;window.parent.postMessage({kngBoardHeight:height},${target});}};new ResizeObserver(post).observe(document.documentElement);addEventListener('load',post);post();${gestures}})();</script>`;
+  // The height is the lowest bottom of the content, never `scrollHeight`: that
+  // is never less than the frame, so a short drawing kept the frame's empty
+  // space under it. Every element in the body is read, since an absolutely
+  // placed one sits outside the body's box, and the body's own height is not:
+  // agents set `body { height: 620px }` above a 300px drawing. Its bottom
+  // padding and border stay, so the drawing keeps the margin it was given. A
+  // body with nothing measurable in it (a drawing in pseudo-elements) is its
+  // own box. The body is watched too, because its content can change inside a
+  // frame taller than it, which leaves the root's size alone.
+  const measure = 'const measure=()=>{const body=document.body;if(!body)return document.documentElement.scrollHeight;'
+    + 'const style=getComputedStyle(body);let bottom=-1;'
+    + 'for(const element of body.getElementsByTagName(\'*\')){const box=element.getBoundingClientRect();if(box.height>0&&box.bottom>bottom)bottom=box.bottom;}'
+    + 'bottom=bottom<0?body.getBoundingClientRect().bottom:bottom+(parseFloat(style.paddingBottom)||0)+(parseFloat(style.borderBottomWidth)||0);'
+    + 'return bottom+(parseFloat(style.marginBottom)||0)+window.scrollY;};';
+  return `<script>(()=>{if(window.parent===window)return;${measure}let last=-1;const post=()=>{const height=Math.ceil(measure());if(height!==last){last=height;window.parent.postMessage({kngBoardHeight:height},${target});}};const observer=new ResizeObserver(post);observer.observe(document.documentElement);if(document.body)observer.observe(document.body);addEventListener('load',post);post();${gestures}})();</script>`;
 }
 
 /** The HTML with the reporter before its last `</body>`, or at its end when it has none. */

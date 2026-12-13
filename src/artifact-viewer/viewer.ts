@@ -65,7 +65,7 @@ import {
   wheelPan,
   wheelZoom,
   zoomAt,
-  type BoardGrowth,
+  type BoardSizing,
   type ViewState,
 } from './view-math';
 import { GLIDE_MS } from '../shared/artifacts/view-zoom';
@@ -78,7 +78,7 @@ interface MountedBoard {
   /** The board's marks: over every board, never cut at their own board's edge, taking no pointer. */
   marks: HTMLElement;
   action: HTMLButtonElement;
-  growth: BoardGrowth;
+  sizing: BoardSizing;
 }
 
 const NEXT_POLL_MS = 20000;
@@ -120,7 +120,7 @@ function pageBoard(): CanvasBoard {
 const token = new URLSearchParams(location.search).get('a');
 const baseUrl = token && /^[a-f0-9]{48}$/.test(token) ? `/a/${token}/` : null;
 
-let labels: ViewerLabels = { play: 'Play', live: 'Live', recommended: 'Recommended', original: 'Original' };
+let labels: ViewerLabels = { play: 'Play', live: 'Live', original: 'Original' };
 /** Room the Artifacts view's floating controls take. None in the default browser. */
 let insets: ViewerInsets = NO_INSETS;
 /** A card's picture: the first board alone, filling the page, with no view of its own. */
@@ -131,7 +131,7 @@ interface BesideBoard {
   element: HTMLElement;
   frame: HTMLIFrameElement;
   width: number;
-  growth: BoardGrowth;
+  sizing: BoardSizing;
 }
 let beside: BesideBoard | null = null;
 /** A pan, zoom or glide has begun and not yet rested. */
@@ -453,23 +453,23 @@ function zoomAroundCenter(factor: number): void {
 }
 
 function layoutBoards(): void {
-  const tops = boardTops(mounted.map((entry) => entry.growth.height));
+  const tops = boardTops(mounted.map((entry) => entry.sizing.height));
   const width = columnWidth(mounted.map((entry) => entry.board.width));
   mounted.forEach((entry, index) => {
     entry.element.style.top = `${tops[index]}px`;
     entry.element.style.left = `${CANVAS_PADDING + Math.round((width - entry.board.width) / 2)}px`;
-    entry.frame.style.height = `${entry.growth.height}px`;
+    entry.frame.style.height = `${entry.sizing.height}px`;
   });
   const lastIndex = mounted.length - 1;
-  const bottom = lastIndex >= 0 ? tops[lastIndex] + BOARD_HEADER_HEIGHT + mounted[lastIndex].growth.height : 0;
+  const bottom = lastIndex >= 0 ? tops[lastIndex] + BOARD_HEADER_HEIGHT + mounted[lastIndex].sizing.height : 0;
   let contentWidth = width + CANVAS_PADDING * 2;
   let contentBottom = bottom;
   if (beside) {
     beside.element.style.top = `${CANVAS_PADDING}px`;
     beside.element.style.left = `${CANVAS_PADDING + width + BOARD_GAP}px`;
-    beside.frame.style.height = `${beside.growth.height}px`;
+    beside.frame.style.height = `${beside.sizing.height}px`;
     contentWidth += BOARD_GAP + beside.width;
-    contentBottom = Math.max(contentBottom, CANVAS_PADDING + BOARD_HEADER_HEIGHT + beside.growth.height);
+    contentBottom = Math.max(contentBottom, CANVAS_PADDING + BOARD_HEADER_HEIGHT + beside.sizing.height);
   }
   contentSize = { width: contentWidth, height: contentBottom + CANVAS_PADDING };
   // A page reports its height once it loads. Until then the version before it holds the pan limit, so the view stays put.
@@ -560,10 +560,10 @@ function mountBeside(folderUrl: string): BesideBoard {
   frameBox.append(frame, shield);
   element.append(header, frameBox);
   layer.append(element);
-  return { element, frame, width, growth: { height: startingBoardHeight(width), growths: 0, lastGrowth: 0 } };
+  return { element, frame, width, sizing: { height: startingBoardHeight(width), changes: 0, lastChange: 0 } };
 }
 
-function mountBoard(board: CanvasBoard, index: number, folderUrl: string, onlyBoard: boolean): MountedBoard {
+function mountBoard(board: CanvasBoard, index: number, folderUrl: string, onCanvas: boolean): MountedBoard {
   const element = document.createElement('section');
   element.className = 'board';
   element.dataset.live = 'false';
@@ -571,32 +571,17 @@ function mountBoard(board: CanvasBoard, index: number, folderUrl: string, onlyBo
 
   const header = document.createElement('div');
   header.className = 'board-header';
-  // The artifact's name is on the pill, so a canvas of one board shows no
-  // title of its own: only its options and Play (#1370 [41]).
-  if (!onlyBoard) {
+  // Every canvas board, one board too, is named over it by its title, which says
+  // what the decision is. Its letter is not drawn: the board's own column headings
+  // carry it, in each option's code (A1, A2). A page is no decision, so it has no title.
+  if (onCanvas) {
     const title = document.createElement('h2');
     title.className = 'board-title';
     title.textContent = board.title;
     header.append(title);
   }
-  if (board.options && board.options.length > 0) {
-    const options = document.createElement('div');
-    options.className = 'board-options';
-    for (const option of board.options) {
-      const chip = document.createElement('span');
-      chip.className = 'board-option';
-      chip.dataset.recommended = String(option.recommended === true);
-      chip.textContent = option.label;
-      if (option.recommended) {
-        const mark = document.createElement('span');
-        mark.className = 'board-option-mark';
-        mark.textContent = labels.recommended;
-        chip.append(mark);
-      }
-      options.append(chip);
-    }
-    header.append(options);
-  }
+  // The options are not repeated here: the board heads each column with its code
+  // (A1, A2) and badge, and chips beside Play read as buttons.
   const action = document.createElement('button');
   action.type = 'button';
   action.className = 'board-action';
@@ -627,7 +612,7 @@ function mountBoard(board: CanvasBoard, index: number, folderUrl: string, onlyBo
     frameBox,
     marks: marksLayer,
     action,
-    growth: { height: startingBoardHeight(board.width), growths: 0, lastGrowth: 0 },
+    sizing: { height: startingBoardHeight(board.width), changes: 0, lastChange: 0 },
   };
   renderAction(entry, false);
   return entry;
@@ -730,7 +715,7 @@ function showPicture(value: unknown): void {
     // The page is as wide as its board, so the border cuts two pixels off its right edge.
     picture.style.width = `${entry.board.width - 2}px`;
     image.style.width = `${entry.board.width}px`;
-    picture.style.height = `${entry.growth.height}px`;
+    picture.style.height = `${entry.sizing.height}px`;
     // Swapped once it can be painted, so no step shows an empty board.
     picture.replaceChildren(image);
     layer.append(picture);
@@ -788,9 +773,9 @@ window.addEventListener('mouseup', (event) => {
 
 window.addEventListener('message', (event) => {
   if (beside && beside.frame.contentWindow === event.source) {
-    const taller = isRecord(event.data) ? acceptBoardHeight(beside.growth, event.data.kngBoardHeight) : null;
-    if (!taller) return;
-    beside.growth = taller;
+    const resized = isRecord(event.data) ? acceptBoardHeight(beside.sizing, event.data.kngBoardHeight) : null;
+    if (!resized) return;
+    beside.sizing = resized;
     layoutBoards();
     return;
   }
@@ -801,9 +786,9 @@ window.addEventListener('message', (event) => {
     if (mounted.indexOf(entry) === liveBoard) applyBoardGesture(entry, event.data.kngGesture);
     return;
   }
-  const grown = acceptBoardHeight(entry.growth, event.data.kngBoardHeight);
-  if (!grown) return;
-  entry.growth = grown;
+  const resized = acceptBoardHeight(entry.sizing, event.data.kngBoardHeight);
+  if (!resized) return;
+  entry.sizing = resized;
   layoutBoards();
   announceView();
 });
@@ -838,7 +823,7 @@ function inkLayer(): SVGSVGElement {
 /** The mark as its board shows it: an element's box stops where the board cuts the element. */
 function shownMark(entry: MountedBoard, mark: ViewerMark): ViewerMark {
   if (!mark.rects) return mark;
-  return { ...mark, rects: mark.rects.map((rect) => clipToBoard(rect, entry.board.width, entry.growth.height)) };
+  return { ...mark, rects: mark.rects.map((rect) => clipToBoard(rect, entry.board.width, entry.sizing.height)) };
 }
 
 function renderBoardMarks(entry: MountedBoard, index: number): void {
@@ -865,7 +850,7 @@ function renderBoardMarks(entry: MountedBoard, index: number): void {
     // One badge on each picked element and one on each drawn shape, at its top
     // left corner. A shape that reaches past the board is numbered where it is on it.
     const boardWidth = entry.board.width;
-    const boardHeight = entry.growth.height;
+    const boardHeight = entry.sizing.height;
     const parts = badgeBoxes({ ...mark, ...(mark.strokes ? { strokes: strokesOnBoard(mark.strokes, boardWidth, boardHeight) } : {}) });
     for (const spot of badgeSpots(parts, boardWidth, boardHeight)) {
       const badge = document.createElement('div');
@@ -1089,7 +1074,7 @@ function endMarkGesture(event: PointerEvent, cancelled: boolean): boolean {
     if (ink) owner.marks.append(ink);
   }
   // The stroke stays drawn until the renderer's marks replace it.
-  emit({ type: 'stroke', board, boardTitle: owner.board.title, points, boardWidth: owner.board.width, boardHeight: owner.growth.height });
+  emit({ type: 'stroke', board, boardTitle: owner.board.title, points, boardWidth: owner.board.width, boardHeight: owner.sizing.height });
   return true;
 }
 
@@ -1162,7 +1147,7 @@ function isVersionRef(value: unknown): value is ViewerVersionRef {
 function takeLabels(value: unknown): void {
   if (!isRecord(value)) return;
   const nextLabels = { ...labels };
-  for (const key of ['play', 'live', 'recommended', 'original'] as const) {
+  for (const key of ['play', 'live', 'original'] as const) {
     const label = value[key];
     if (typeof label === 'string' && label.trim() !== '' && label.length <= 60) nextLabels[key] = label;
   }
@@ -1247,8 +1232,7 @@ async function show(request: unknown): Promise<ViewerShowResult> {
   }
   const kind = boards ? 'canvas' : 'page';
   if (!boards) boards = [pageBoard()];
-  const onlyBoard = boards.length === 1;
-  mounted = boards.map((board, index) => mountBoard(board, index, folderUrl, onlyBoard));
+  mounted = boards.map((board, index) => mountBoard(board, index, folderUrl, kind === 'canvas'));
   if (request.beside === 'original' && version !== 'original') beside = mountBeside(`${baseUrl}${ORIGINAL_FOLDER}/`);
   dropLeavingOnceDrawn();
   if (leaving.length === 0 && !stillMode) hideBoardsUntilDrawn();
@@ -1557,7 +1541,7 @@ if (standaloneVersion !== null) {
         window.setTimeout(() => {
           const entry = mounted[0];
           // How tall the board is drawn here, so the picture can take all of it.
-          if (entry) document.documentElement.dataset.stillHeight = String(Math.ceil(entry.growth.height * canvas.clientWidth / entry.board.width));
+          if (entry) document.documentElement.dataset.stillHeight = String(Math.ceil(entry.sizing.height * canvas.clientWidth / entry.board.width));
           document.documentElement.dataset.still = 'ready';
         }, STILL_SETTLE_MS);
       }, { once: true });

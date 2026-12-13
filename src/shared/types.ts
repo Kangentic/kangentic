@@ -507,6 +507,9 @@ export interface AgentDetectionInfo {
   /** How Kangentic's MCP server reaches the agent's sessions (`AgentAdapter.kangenticMcp`):
    *  `'per-session'` or `'shared-folder'`. Absent = not wired. */
   kangenticMcp?: 'per-session' | 'shared-folder';
+  /** The model a Design agent runs when Settings names none (`AgentAdapter.designModel`).
+   *  Absent = the CLI's own default. */
+  designModel?: string;
   /** True if Kangentic can run the agent as a workflow's agent: it reaches Kangentic's MCP
    *  server with a URL of its own, and its conversation can be resumed. The Workflow agent
    *  setting offers only these. */
@@ -4816,6 +4819,14 @@ export interface ArtifactsConfig {
    * value for every task. Unset is the default (`AGENT_DRAWER_DEFAULT_HEIGHT`, 280).
    */
   drawerHeight?: number | null;
+  /**
+   * The design guide: how an agent lays out and draws what it saves to the Artifacts view.
+   * It rides the first notes or Edit message each agent session gets, the Design agent's or the
+   * task's own. Unset (or the default's own text) sends the default, so a later change to the
+   * default reaches everyone who never edited it (`designGuideText`,
+   * `src/shared/artifacts/design-guide.ts`).
+   */
+  designGuide?: string | null;
 }
 
 /** Settings > Artifacts > Design agent. Every field optional: an absent one is unset. */

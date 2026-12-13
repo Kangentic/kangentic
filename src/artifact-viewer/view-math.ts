@@ -1,7 +1,7 @@
 /**
  * The canvas viewer's arithmetic (#1370): where boards sit, how a zoom keeps
  * the point under the pointer still, and which height reports a board is
- * allowed to grow by. Pure, so the unit tier runs it without a page
+ * allowed to take. Pure, so the unit tier runs it without a page
  * (tests/unit/artifact-viewer-math.test.ts).
  */
 
@@ -25,10 +25,10 @@ export const BOARD_HEADER_HEIGHT = 36;
 export const MIN_BOARD_HEIGHT = 40;
 export const MAX_BOARD_HEIGHT = 30000;
 /**
- * A board grows at most this many times. Content sized in viewport units grows
- * with its frame, so every report would ask for more.
+ * A board changes height at most this many times. Content sized in viewport
+ * units changes with its frame, so every report would ask for another height.
  */
-export const MAX_BOARD_GROWTHS = 8;
+export const MAX_BOARD_HEIGHT_CHANGES = 8;
 
 /** A finite view with its zoom in range, or null. */
 export function sanitizeView(value: unknown): ViewState | null {
@@ -182,27 +182,31 @@ export function startingBoardHeight(width: number): number {
   return Math.round(width * 0.625);
 }
 
-export interface BoardGrowth {
+export interface BoardSizing {
   height: number;
-  growths: number;
-  /** The last accepted growth, in pixels. */
-  lastGrowth: number;
+  /** Heights accepted so far, up to `MAX_BOARD_HEIGHT_CHANGES`. */
+  changes: number;
+  /** The last accepted change in pixels: more than 0 grew, less than 0 shrank. */
+  lastChange: number;
 }
 
 /**
- * Apply one height report. A frame's `scrollHeight` is never less than the
- * frame, so a board only grows. A growth that repeats the last one is content
- * following the frame (`100vh`), and stops the growing for good, as does the
- * cap. Returns null when the report changes nothing.
+ * Apply one height report: the bottom of the board's content, which can be
+ * less than its frame, so a board fits a short drawing as well as a tall one.
+ * Content sized in viewport units follows the frame, and two shapes of it stop
+ * the sizing for good. A growth that repeats the last one is a `100vh` block
+ * above other content. A shrink after a shrink is a block sized as a share of
+ * the frame (`50vh`), which would halve the board on every report. The cap
+ * stops anything else. Returns null when the report changes nothing.
  */
-export function acceptBoardHeight(current: BoardGrowth, reported: unknown): BoardGrowth | null {
+export function acceptBoardHeight(current: BoardSizing, reported: unknown): BoardSizing | null {
   if (typeof reported !== 'number' || !Number.isFinite(reported)) return null;
-  if (current.growths >= MAX_BOARD_GROWTHS) return null;
+  if (current.changes >= MAX_BOARD_HEIGHT_CHANGES) return null;
   const height = Math.min(MAX_BOARD_HEIGHT, Math.max(MIN_BOARD_HEIGHT, Math.ceil(reported)));
-  const growth = height - current.height;
-  if (growth <= 1) return null;
-  if (current.lastGrowth > 0 && Math.abs(growth - current.lastGrowth) <= 2) {
-    return { ...current, growths: MAX_BOARD_GROWTHS };
-  }
-  return { height, growths: current.growths + 1, lastGrowth: growth };
+  const change = height - current.height;
+  if (Math.abs(change) <= 1) return null;
+  const repeatsGrowth = change > 0 && current.lastChange > 0 && Math.abs(change - current.lastChange) <= 2;
+  const shrinksAgain = change < 0 && current.lastChange < 0;
+  if (repeatsGrowth || shrinksAgain) return { ...current, changes: MAX_BOARD_HEIGHT_CHANGES };
+  return { height, changes: current.changes + 1, lastChange: change };
 }

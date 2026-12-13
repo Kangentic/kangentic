@@ -40,7 +40,8 @@ const STARTING_HEIGHT = 250;
 const MANIFEST = JSON.stringify({
   boards: [
     { file: 'board-one.html', title: 'Board one', width: BOARD_WIDTH },
-    { file: 'board-two.html', title: 'Board two', width: BOARD_WIDTH },
+    // Options the view does not draw over the board: they are headed on the board itself.
+    { file: 'board-two.html', title: 'Board two', width: BOARD_WIDTH, options: [{ label: 'Compact' }, { label: 'Roomy', recommended: true }] },
   ],
 });
 const ONE_BOARD_MANIFEST = JSON.stringify({
@@ -178,6 +179,10 @@ test.describe('Canvas viewer page', () => {
     await expect(boxes).toHaveCount(2);
     // A canvas of more than one board names each board over it.
     await expect(page.locator('section.board .board-title')).toHaveCount(2);
+    // Only the title: the board's letter and its options' codes (B1, B2) are headed on the
+    // board itself, so nothing over it repeats them.
+    await expect(page.locator('section.board .board-title')).toHaveText(['Board one', 'Board two']);
+    await expect(boxes.nth(1).locator('.board-header')).not.toContainText('B1');
     const firstFrameBox = boxes.nth(0).locator('iframe');
     const secondFrameBox = boxes.nth(1).locator('iframe');
     await expect(firstFrameBox).toHaveCSS('height', `${STARTING_HEIGHT}px`);
@@ -538,6 +543,8 @@ test.describe('Canvas viewer page', () => {
     expect(layout.frames).toHaveLength(1);
     expect(layout.frames[0]).toMatchObject({ file: 'v1/index.html', scrolling: 'no' });
     expect(layout.frames[0].width).toBeLessThanOrEqual(layout.canvasWidth);
+    // A page is no decision, so it carries no title over it.
+    await expect(page.locator('section.board .board-title')).toHaveCount(0);
   });
 
   test('show() names why it failed, in its result and in the event the renderer reads', async ({ page }) => {
@@ -628,9 +635,9 @@ test.describe('Canvas viewer page', () => {
 
     // The slower, older show answered after the newer one drew, and drew nothing.
     await expect(page.locator('section.board')).toHaveCount(1);
-    // The newer show's one board, which carries no title of its own: the pill names the artifact.
+    // The newer show's one board, named over it by its title like any canvas board.
     await expect(page.locator('section.board iframe')).toHaveAttribute('title', 'Only board');
-    await expect(page.locator('section.board .board-title')).toHaveCount(0);
+    await expect(page.locator('section.board .board-title')).toHaveText('Only board');
     const events = await takeEvents(page);
     expect(events.filter((event) => event.type === 'loaded')).toEqual([
       { type: 'loaded', version: 2, kind: 'canvas', boards: 1 },

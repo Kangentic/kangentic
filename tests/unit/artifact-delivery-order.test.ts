@@ -21,6 +21,7 @@ beforeEach(() => { held.messages.length = 0; });
 import { buildVersionFor, noteBuildSave } from '../../src/main/artifacts/local/artifact-builds';
 import { sendArtifactMessage, type ArtifactDeliveryScope } from '../../src/main/artifacts/local/artifact-delivery';
 import { briefInFirstMessage, DESIGN_AGENT_REMINDER } from '../../src/main/artifacts/design-agent-prompt';
+import { DEFAULT_DESIGN_GUIDE } from '../../src/shared/artifacts/design-guide';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
 import type { LocalArtifact } from '../../src/shared/types';
 
@@ -32,10 +33,15 @@ const artifact: LocalArtifact = {
 
 const notes = (text: string) => ({ kind: 'notes', artifactId: 'artifact-1', version: 1, notes: [{ number: 1, text, board: null }] });
 
+/** Settings > Artifacts' design guide as the rigs' config holds it: null is the default. */
+const config = { designGuide: null as string | null };
+beforeEach(() => { config.designGuide = null; });
+
 function rig(submit: (payload: string) => Promise<void>) {
   const pasted: string[] = [];
   const context = {
-    sessionManager: { getSessionAgentName: () => undefined },
+    configManager: { load: () => ({ artifacts: { designGuide: config.designGuide } }) },
+    sessionManager: { getSessionAgentName: () => undefined, getSession: () => undefined },
     terminalSubmit: {
       submitContent: async (_sessionId: string, payload: string) => {
         pasted.push(payload);
@@ -91,6 +97,50 @@ describe('a message for the task agent', () => {
     expect(pasted).toEqual([]);
     expect(retired).toEqual(['session-1']);
   });
+});
+
+describe('the design guide', () => {
+  const guided = (payload: string) => payload.includes('<design_guide>');
+
+  it('reaches the task\'s own agent once, then again only after the owner changes it', async () => {
+    const { pasted, context } = taskAgentRig(false);
+    const scope = scopeFor('task-guide', () => Promise.resolve(null));
+    Object.assign(context.sessionManager, { findLiveSessionByTaskId: () => ({ id: 'session-guide' }) });
+    await sendArtifactMessage(context, scope, notes('first'));
+    await sendArtifactMessage(context, scope, notes('second'));
+    config.designGuide = 'Draw every option side by side on one board.';
+    await sendArtifactMessage(context, scope, notes('third'));
+    expect(pasted.map(guided)).toEqual([true, false, true]);
+    expect(pasted[0]).toContain(DEFAULT_DESIGN_GUIDE.split('\n')[0]);
+    expect(pasted[2]).toContain('Draw every option side by side on one board.');
+  });
+
+  it('is sent again after a paste that failed, since the agent never read it', async () => {
+    const { pasted, context } = rig((payload) => (payload.includes('lost') ? Promise.reject(new Error('the terminal closed')) : Promise.resolve()));
+    const scope = scopeFor('task-guide-lost', () => Promise.resolve('session-guide-lost'));
+    await expect(sendArtifactMessage(context, scope, notes('lost'))).rejects.toThrow();
+    await sendArtifactMessage(context, scope, notes('kept'));
+    expect(pasted.map(guided)).toEqual([true, true]);
+  });
+
+  it('opens a held message, the next agent\'s first', async () => {
+    const { context } = taskAgentRig(true);
+    await sendArtifactMessage(context, scopeFor('task-guide-held', () => Promise.resolve(null)), notes('bluer'));
+    expect(held.messages.map(guided)).toEqual([true]);
+  });
+
+  it('is sent again once the terminal moves to a new conversation, as a /clear does', async () => {
+    const { pasted, context } = rig(() => Promise.resolve());
+    const conversation = { id: 'conversation-a' };
+    Object.assign(context.sessionManager, { getSession: () => ({ agentSessionId: conversation.id }) });
+    const scope = scopeFor('task-guide-clear', () => Promise.resolve('session-clear'));
+    await sendArtifactMessage(context, scope, notes('first'));
+    await sendArtifactMessage(context, scope, notes('second'));
+    conversation.id = 'conversation-b';
+    await sendArtifactMessage(context, scope, notes('third'));
+    expect(pasted.map(guided)).toEqual([true, false, true]);
+  });
+
 });
 
 describe('artifact delivery order', () => {

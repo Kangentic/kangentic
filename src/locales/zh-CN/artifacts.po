@@ -370,10 +370,6 @@ msgstr ""
 msgid "Publishing"
 msgstr ""
 
-#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
-msgid "Recommended"
-msgstr ""
-
 #: src/renderer/components/artifacts/ArtifactsField.tsx
 msgid "Remove artifact"
 msgstr "移除产物"

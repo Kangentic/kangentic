@@ -41,6 +41,26 @@ export interface CanvasManifest {
 
 export type CanvasManifestResult = { manifest: CanvasManifest } | { error: string };
 
+/**
+ * A board's letter, by its place on the canvas: A, B ... Z, then AA, AB. With the option
+ * codes below it gives every choice on a canvas a name of its own, so the owner can answer
+ * "A2" (#1370).
+ */
+export function boardLetter(boardIndex: number): string {
+  let letter = '';
+  let remaining = boardIndex;
+  do {
+    letter = String.fromCharCode(65 + (remaining % 26)) + letter;
+    remaining = Math.floor(remaining / 26) - 1;
+  } while (remaining >= 0);
+  return letter;
+}
+
+/** An option's code: its board's letter, then its place from 1 (A1, A2, B1). */
+export function optionCode(boardIndex: number, optionIndex: number): string {
+  return `${boardLetter(boardIndex)}${optionIndex + 1}`;
+}
+
 /** A Windows device name, which names the device in any folder and with any extension. */
 const WINDOWS_DEVICE_NAME = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?$/i;
 

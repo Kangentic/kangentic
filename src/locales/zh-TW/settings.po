@@ -811,7 +811,11 @@ msgstr "關閉所有開啟的任務視窗"
 msgid "Closes the focused task window"
 msgstr "關閉目前聚焦的任務視窗"
 
-#: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgid "Closing now will discard your edits to the design guide."
+msgstr ""
+
+#: src/renderer/components/settings/tabs/WorkflowsTab.tsx
 msgid "Closing now will discard your edits to the workflow agent prompt."
 msgstr "現在關閉將捨棄你對工作流程代理提示詞的編輯。"
 
@@ -1195,6 +1199,11 @@ msgstr "描述"
 msgid "Design agent"
 msgstr ""
 
+#: src/renderer/components/settings/settings-registry.ts
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgid "Design guide"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/NotificationsTab.tsx
 msgctxt "notification table column"
 msgid "Desktop"
@@ -1247,11 +1256,11 @@ msgstr "聽寫因連續當機而停止。請重新啟動 Kangentic 再試一次�
 msgid "Diff view"
 msgstr "差異檢視"
 
-#: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
+#: src/renderer/components/settings/tabs/PromptSettingField.tsx
 msgid "Discard"
 msgstr "捨棄"
 
-#: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
+#: src/renderer/components/settings/tabs/PromptSettingField.tsx
 msgid "Discard unsaved changes?"
 msgstr "要捨棄未儲存的變更嗎？"
 
@@ -1357,7 +1366,7 @@ msgstr "所有權限，包括日後更新新增的權限"
 msgid "Execution"
 msgstr "執行方式"
 
-#: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
+#: src/renderer/components/settings/tabs/PromptSettingField.tsx
 msgid "Expand"
 msgstr "展開"
 
@@ -1618,6 +1627,10 @@ msgstr "在應用程式各處都適用的快速鍵。"
 msgid "Hover a tile to try it on the whole app, click to keep it."
 msgstr "游標移到圖磚即可在整個應用程式試用，按一下即可保留。"
 
+#: src/renderer/components/settings/settings-registry.ts
+msgid "How every agent lays out and draws what it saves."
+msgstr ""
+
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 msgid "How it works"
 msgstr "運作方式"
@@ -1811,7 +1824,7 @@ msgstr ""
 msgid "Keep capturing briefly after release so the last word is not clipped."
 msgstr "放開後再擷取一下，避免最後一個字被截斷。"
 
-#: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
+#: src/renderer/components/settings/tabs/PromptSettingField.tsx
 msgid "Keep editing"
 msgstr "繼續編輯"
 
@@ -2730,8 +2743,8 @@ msgstr "要重設所有快速鍵嗎？"
 
 #: src/renderer/components/settings/keybindings/HotkeyRow.tsx
 #: src/renderer/components/settings/tabs/HotkeysTab.tsx
+#: src/renderer/components/settings/tabs/PromptSettingField.tsx
 #: src/renderer/components/settings/tabs/TerminalTab.tsx
-#: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
 msgid "Reset to default"
 msgstr "重設為預設值"
 
@@ -2817,8 +2830,8 @@ msgid "Runs one short turn to see if {agentName} takes this account again"
 msgstr "執行一次簡短回合，確認 {agentName} 是否再次接受此帳戶"
 
 #: src/renderer/components/settings/tabs/EditPhoneDialog.tsx
+#: src/renderer/components/settings/tabs/PromptSettingField.tsx
 #: src/renderer/components/settings/tabs/SshTab.tsx
-#: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
 msgid "Save"
 msgstr "儲存"
 
@@ -3394,7 +3407,7 @@ msgid "The local model that finds by meaning and draws the map; changing it re-i
 msgstr "依語意搜尋並繪製地圖的本機模型；變更後會在背景重新建立索引。"
 
 #: src/renderer/components/settings/settings-registry.ts
-msgid "The model it designs with. Required when the agent takes one."
+msgid "The model it designs with. Unset runs Opus on Claude, else the agent's own default."
 msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
@@ -3883,7 +3896,7 @@ msgid "Workflow agent"
 msgstr "工作流程代理"
 
 #: src/renderer/components/settings/settings-registry.ts
-#: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
+#: src/renderer/components/settings/tabs/WorkflowsTab.tsx
 msgid "Workflow agent prompt"
 msgstr "工作流程代理提示詞"
 

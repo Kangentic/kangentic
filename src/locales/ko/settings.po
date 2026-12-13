@@ -938,7 +938,11 @@ msgstr "열려 있는 모든 작업 창을 닫습니다"
 msgid "Closes the focused task window"
 msgstr "포커스된 작업 창을 닫습니다"
 
-#: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgid "Closing now will discard your edits to the design guide."
+msgstr ""
+
+#: src/renderer/components/settings/tabs/WorkflowsTab.tsx
 #, fuzzy
 msgid "Closing now will discard your edits to the workflow agent prompt."
 msgstr "지금 닫으면 워크플로 에이전트 프롬프트의 편집 내용이 삭제됩니다."
@@ -1387,6 +1391,11 @@ msgstr "설명"
 msgid "Design agent"
 msgstr ""
 
+#: src/renderer/components/settings/settings-registry.ts
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgid "Design guide"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/NotificationsTab.tsx
 #, fuzzy
 msgctxt "notification table column"
@@ -1450,12 +1459,12 @@ msgstr "반복된 충돌로 받아쓰기가 중지되었습니다. 다시 시도
 msgid "Diff view"
 msgstr "Diff 보기"
 
-#: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
+#: src/renderer/components/settings/tabs/PromptSettingField.tsx
 #, fuzzy
 msgid "Discard"
 msgstr "삭제"
 
-#: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
+#: src/renderer/components/settings/tabs/PromptSettingField.tsx
 #, fuzzy
 msgid "Discard unsaved changes?"
 msgstr "저장되지 않은 변경 사항을 삭제할까요?"
@@ -1576,7 +1585,7 @@ msgstr "이후 업데이트에서 추가되는 권한을 포함한 모든 권한
 msgid "Execution"
 msgstr "실행"
 
-#: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
+#: src/renderer/components/settings/tabs/PromptSettingField.tsx
 #, fuzzy
 msgid "Expand"
 msgstr "펼치기"
@@ -1874,6 +1883,10 @@ msgstr "앱 어디에서나 작동하는 단축키입니다."
 msgid "Hover a tile to try it on the whole app, click to keep it."
 msgstr "타일에 마우스를 올리면 앱 전체에 미리 적용되고, 클릭하면 유지됩니다."
 
+#: src/renderer/components/settings/settings-registry.ts
+msgid "How every agent lays out and draws what it saves."
+msgstr ""
+
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
 msgid "How it works"
@@ -2098,7 +2111,7 @@ msgstr ""
 msgid "Keep capturing briefly after release so the last word is not clipped."
 msgstr "키를 놓은 후에도 잠시 녹음을 계속해 마지막 단어가 잘리지 않게 합니다."
 
-#: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
+#: src/renderer/components/settings/tabs/PromptSettingField.tsx
 #, fuzzy
 msgid "Keep editing"
 msgstr "계속 편집"
@@ -3163,8 +3176,8 @@ msgstr "모든 단축키를 재설정할까요?"
 
 #: src/renderer/components/settings/keybindings/HotkeyRow.tsx
 #: src/renderer/components/settings/tabs/HotkeysTab.tsx
+#: src/renderer/components/settings/tabs/PromptSettingField.tsx
 #: src/renderer/components/settings/tabs/TerminalTab.tsx
-#: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
 #, fuzzy
 msgid "Reset to default"
 msgstr "기본값으로 재설정"
@@ -3266,8 +3279,8 @@ msgid "Runs one short turn to see if {agentName} takes this account again"
 msgstr "짧은 턴을 한 번 실행하여 {agentName}이(가) 이 계정을 다시 받는지 확인합니다"
 
 #: src/renderer/components/settings/tabs/EditPhoneDialog.tsx
+#: src/renderer/components/settings/tabs/PromptSettingField.tsx
 #: src/renderer/components/settings/tabs/SshTab.tsx
-#: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
 #, fuzzy
 msgid "Save"
 msgstr "저장"
@@ -3923,7 +3936,7 @@ msgid "The local model that finds by meaning and draws the map; changing it re-i
 msgstr "의미로 검색하고 맵을 그리는 로컬 모델입니다. 변경하면 백그라운드에서 다시 인덱싱합니다."
 
 #: src/renderer/components/settings/settings-registry.ts
-msgid "The model it designs with. Required when the agent takes one."
+msgid "The model it designs with. Unset runs Opus on Claude, else the agent's own default."
 msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
@@ -4475,7 +4488,7 @@ msgid "Workflow agent"
 msgstr "워크플로 에이전트"
 
 #: src/renderer/components/settings/settings-registry.ts
-#: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
+#: src/renderer/components/settings/tabs/WorkflowsTab.tsx
 #, fuzzy
 msgid "Workflow agent prompt"
 msgstr "워크플로 에이전트 프롬프트"

@@ -27,7 +27,6 @@ export interface ViewerViewState {
 export interface ViewerLabels {
   play: string;
   live: string;
-  recommended: string;
   /** The title over the Original while v1 draws itself beside it. */
   original: string;
 }

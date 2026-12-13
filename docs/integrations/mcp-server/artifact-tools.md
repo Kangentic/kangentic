@@ -107,11 +107,17 @@ is a canvas:
 
 ```json
 { "boards": [{ "file": "boards/pricing.html", "title": "Pricing", "width": 1280,
-  "options": [{ "label": "1" }, { "label": "2", "recommended": true }] }] }
+  "options": [{ "label": "A1" }, { "label": "A2", "recommended": true }] }] }
 ```
 
 Each board is its own HTML file drawn at `width` pixels (240 to 3840). The view stacks them top to
-bottom and measures their heights. At most one option per board is recommended. Pages and boards
+bottom and measures their heights. At most one option per board is recommended. A board's
+letter is its place in `boards` (A, B ... Z, AA), and an option's code is that letter and its
+place (A1, A2), so every choice on a canvas has a code of its own (`boardLetter` and `optionCode`
+in `src/shared/artifacts/canvas-manifest.ts`). The design guide has the agent head each column
+with its code and label the option with it. The view draws only the board's `title` over it, on
+a canvas of one board too, and a page has none: no letter and no option chips, since the board's
+own headings carry the codes. A note names its board by its letter. Pages and boards
 are served sandboxed, with a content security policy that refuses every fetch, connection and
 form post to another origin and opens no window. So styles, scripts and images are inlined or kept
 in the folder. A link can still take its own frame to another page, since CSP does not govern that.
@@ -120,11 +126,13 @@ The view is a page of Kangentic's own, `src/artifact-viewer/`, built beside the 
 `scripts/build-artifact-viewer.js` (from both `npm run build` and `npm start`) and served at
 `/viewer/`. Each board is a frame with `sandbox="allow-scripts"` and no `allow-same-origin`, so the
 viewer cannot read its height. Instead the server adds a short script to every HTML file it serves
-from an artifact, which posts the document's height to the server's origin, and the viewer takes a
-report only from that board's own frame. A board starts at 16 by 10 of its width and only grows.
-Content sized in viewport units grows with its frame, so a growth that repeats the last one, or the
-eighth, stops the growing: a board with a `100vh` section keeps the height it reached, and scrolls
-once it is made live. A board is a still the pointer pans across until Play or a double click makes
+from an artifact, which posts the bottom of its content to the server's origin, and the viewer takes
+a report only from that board's own frame. A board starts at 16 by 10 of its width, then takes the
+height its content reports, taller or shorter, so a card drawn on a wide board leaves no empty frame
+under it. The script reads every element's bottom rather than `scrollHeight`, which is never less
+than the frame. Content sized in viewport units changes with its frame, so a growth that repeats the
+last one, a shrink after a shrink, or the eighth change stops the sizing: a board with a `100vh`
+section keeps the height it reached, and scrolls once it is made live. A board is a still the pointer pans across until Play or a double click makes
 it live; Esc, a click outside it, or its Live button puts it back. The canvas has an edge: a pan
 stops where the boards and their padding end (`clampPan` in `view-math.ts`), so no empty space opens
 past them. Along an axis where the boards fit, the view does not move at all: centered across, at the

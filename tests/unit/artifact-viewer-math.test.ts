@@ -1,15 +1,17 @@
 /**
  * The canvas viewer's arithmetic (#1370): a zoom keeps the point under the
  * pointer still, a canvas opens at 100% with its column centered, and a board
- * grows from its height reports without running away on viewport-sized content.
+ * fits its height reports, taller or shorter, without running away on
+ * viewport-sized content.
  */
 import { describe, expect, it } from 'vitest';
 import {
   BOARD_GAP,
   BOARD_HEADER_HEIGHT,
   CANVAS_PADDING,
-  MAX_BOARD_GROWTHS,
+  MAX_BOARD_HEIGHT_CHANGES,
   MAX_BOARD_HEIGHT,
+  MIN_BOARD_HEIGHT,
   MAX_ZOOM,
   MIN_ZOOM,
   acceptBoardHeight,
@@ -21,7 +23,7 @@ import {
   initialView,
   sanitizeView,
   zoomAt,
-  type BoardGrowth,
+  type BoardSizing,
 } from '../../src/artifact-viewer/view-math';
 
 describe('zoomAt', () => {
@@ -198,33 +200,51 @@ describe('sanitizeView', () => {
 });
 
 describe('acceptBoardHeight', () => {
-  const start: BoardGrowth = { height: 500, growths: 0, lastGrowth: 0 };
+  const start: BoardSizing = { height: 500, changes: 0, lastChange: 0 };
 
-  it('grows to a taller report and ignores one that is not taller or not a number', () => {
-    expect(acceptBoardHeight(start, 1400)).toEqual({ height: 1400, growths: 1, lastGrowth: 900 });
+  it('takes a taller report and ignores one that is the same height or not a number', () => {
+    expect(acceptBoardHeight(start, 1400)).toEqual({ height: 1400, changes: 1, lastChange: 900 });
     expect(acceptBoardHeight(start, 500)).toBeNull();
-    expect(acceptBoardHeight(start, 300)).toBeNull();
+    expect(acceptBoardHeight(start, 501)).toBeNull();
     expect(acceptBoardHeight(start, '900')).toBeNull();
     expect(acceptBoardHeight(start, Number.POSITIVE_INFINITY)).toBeNull();
     expect(acceptBoardHeight(start, 10 ** 9)?.height).toBe(MAX_BOARD_HEIGHT);
   });
 
+  it('shrinks to a short drawing, so a card on a wide board leaves no empty frame under it', () => {
+    // A 1280 board starts 800 tall; the card drawn on it ends at 180.
+    const card = acceptBoardHeight({ height: 800, changes: 0, lastChange: 0 }, 180);
+    expect(card).toEqual({ height: 180, changes: 1, lastChange: -620 });
+    // An image that loads later still grows it.
+    expect(card ? acceptBoardHeight(card, 420) : null).toEqual({ height: 420, changes: 2, lastChange: 240 });
+    expect(acceptBoardHeight(start, 10)?.height).toBe(MIN_BOARD_HEIGHT);
+  });
+
   it('stops for good when a growth repeats the last one: content that follows the frame', () => {
     // A 100vh hero above 400px of content: every growth asks for 400 more.
     const first = acceptBoardHeight(start, 900);
-    expect(first).toEqual({ height: 900, growths: 1, lastGrowth: 400 });
+    expect(first).toEqual({ height: 900, changes: 1, lastChange: 400 });
     const second = first ? acceptBoardHeight(first, 1300) : null;
-    expect(second).toEqual({ height: 900, growths: MAX_BOARD_GROWTHS, lastGrowth: 400 });
+    expect(second).toEqual({ height: 900, changes: MAX_BOARD_HEIGHT_CHANGES, lastChange: 400 });
     expect(second ? acceptBoardHeight(second, 5000) : 'unreached').toBeNull();
   });
 
-  it('stops after the growth cap', () => {
-    let growth: BoardGrowth = start;
-    for (let step = 1; step <= MAX_BOARD_GROWTHS; step += 1) {
-      const next = acceptBoardHeight(growth, growth.height + 100 * step);
+  it('stops for good on a shrink after a shrink: content sized as a share of the frame', () => {
+    // A 50vh block: an 800 frame reports 400, then the 400 frame reports 200, and so on down.
+    const first = acceptBoardHeight({ height: 800, changes: 0, lastChange: 0 }, 400);
+    expect(first).toEqual({ height: 400, changes: 1, lastChange: -400 });
+    const second = first ? acceptBoardHeight(first, 200) : null;
+    expect(second).toEqual({ height: 400, changes: MAX_BOARD_HEIGHT_CHANGES, lastChange: -400 });
+    expect(second ? acceptBoardHeight(second, 900) : 'unreached').toBeNull();
+  });
+
+  it('stops after the cap on changes', () => {
+    let sizing: BoardSizing = start;
+    for (let step = 1; step <= MAX_BOARD_HEIGHT_CHANGES; step += 1) {
+      const next = acceptBoardHeight(sizing, sizing.height + 100 * step);
       expect(next).not.toBeNull();
-      if (next) growth = next;
+      if (next) sizing = next;
     }
-    expect(acceptBoardHeight(growth, growth.height + 5000)).toBeNull();
+    expect(acceptBoardHeight(sizing, sizing.height + 5000)).toBeNull();
   });
 });

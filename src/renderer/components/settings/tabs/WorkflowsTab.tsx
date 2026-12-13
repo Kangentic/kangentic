@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import { Bot, CircleCheck, Workflow as WorkflowIcon } from 'lucide-react';
+import { useLingui } from '@lingui/react/macro';
 import { useScopedUpdate } from '../shared';
 import { CardTile, SettingsCard } from '../settings-card';
 import { settingProps } from '../settings-registry';
@@ -9,11 +10,7 @@ import { workflowAgentChoice } from '../../../../shared/workflows/workflow-agent
 import { DEFAULT_WORKFLOW_AGENT_PROMPT, workflowAgentPromptTemplate } from '../../../../shared/workflows/workflow-agent-prompt';
 import type { AppConfig } from '../../../../shared/types';
 import { AnswerAgentRows, type AnswerAgentPatch } from './answer-agent-rows';
-import {
-  WorkflowAgentPromptDialog,
-  WorkflowAgentPromptExpandButton,
-  WorkflowAgentPromptSetting,
-} from './WorkflowAgentPromptField';
+import { PromptEditorDialog, PromptExpandButton, PromptSetting, type PromptSettingSpec } from './PromptSettingField';
 
 /**
  * Settings > Workflows (tab id `workflows`). GLOBAL/shared scope, first in the
@@ -68,6 +65,15 @@ export function WorkflowsTab({ globalConfig }: { globalConfig: AppConfig }) {
     updateGlobal({ workflows: { agentPrompt } });
   }, [updateGlobal]);
   const [promptExpanded, setPromptExpanded] = useState(false);
+  const { t } = useLingui();
+  const promptSpec: PromptSettingSpec = {
+    defaultText: DEFAULT_WORKFLOW_AGENT_PROMPT,
+    label: t`Workflow agent prompt`,
+    discardMessage: t`Closing now will discard your edits to the workflow agent prompt.`,
+    icon: <WorkflowIcon size={16} className="text-fg-muted" />,
+    testId: 'workflow-agent-prompt',
+    context: 'workflow',
+  };
 
   return (
     <div className="flex flex-col gap-4">
@@ -90,10 +96,10 @@ export function WorkflowsTab({ globalConfig }: { globalConfig: AppConfig }) {
         icon={<WorkflowIcon size={16} />}
         {...settingProps('workflows.agentPrompt')}
         testId="settings-card-workflow-agent-prompt"
-        headerAction={<WorkflowAgentPromptExpandButton onClick={() => setPromptExpanded(true)} />}
+        headerAction={<PromptExpandButton testId={promptSpec.testId} onClick={() => setPromptExpanded(true)} />}
       >
         <CardTile>
-          <WorkflowAgentPromptSetting key={storedPrompt} stored={storedPrompt} onSave={savePrompt} />
+          <PromptSetting key={storedPrompt} spec={promptSpec} stored={storedPrompt} onSave={savePrompt} />
         </CardTile>
       </SettingsCard>
       <SettingsCard
@@ -111,7 +117,8 @@ export function WorkflowsTab({ globalConfig }: { globalConfig: AppConfig }) {
         />
       </SettingsCard>
       {promptExpanded && (
-        <WorkflowAgentPromptDialog
+        <PromptEditorDialog
+          spec={promptSpec}
           initial={storedPrompt}
           onSave={savePrompt}
           onClose={() => setPromptExpanded(false)}

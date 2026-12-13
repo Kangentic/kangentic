@@ -4,6 +4,7 @@
  * each goes (`artifact-delivery.ts`).
  */
 
+import { boardLetter } from '../../../shared/artifacts/canvas-manifest';
 import { latestVersion } from '../../../shared/artifacts/local-artifacts';
 import type { ArtifactBoardSize, ArtifactNoteInput, ArtifactNoteRect, LocalArtifact } from '../../../shared/types';
 
@@ -48,7 +49,8 @@ export function formatNote(note: ArtifactNoteInput): string {
   const where: string[] = [];
   // Written on another version than the message names, so the place is on that one.
   if (note.version !== undefined) where.push(note.version === 'original' ? 'on the Original' : `on v${note.version}`);
-  if (note.board !== null) where.push(note.boardTitle ? `board ${note.board + 1} "${note.boardTitle}"` : `board ${note.board + 1}`);
+  // By the letter the view shows, so a note's "A2" and its place name the same board.
+  if (note.board !== null) where.push(note.boardTitle ? `board ${boardLetter(note.board)} "${note.boardTitle}"` : `board ${boardLetter(note.board)}`);
   if (note.selector) where.push(note.elementText ? `element ${note.selector} ("${note.elementText}")` : `element ${note.selector}`);
   // A drawing goes beside the element it marks, never in its place: a line drawn in from past the board says where it came from.
   for (const shape of note.drawn ?? []) where.push(formatShape(shape, note.boardSize));
@@ -63,6 +65,22 @@ const DRAWN_PLACES = 'A drawn place is in the board\'s pixels, from its top left
 function noteLines(marked: readonly ArtifactNoteInput[]): string[] {
   const drew = marked.some((note) => (note.drawn?.length ?? 0) > 0);
   return ['', ...(drew ? [DRAWN_PLACES] : []), ...marked.map(formatNote)];
+}
+
+/**
+ * What a message says about its agent's job and how to draw: the Design agent's brief, then the
+ * design guide in its own tag when the session does not have it yet (`design-guide-delivery.ts`).
+ */
+export interface ArtifactMessageBrief {
+  brief?: string | null;
+  guide?: string | null;
+}
+
+function briefLines({ brief, guide }: ArtifactMessageBrief): string[] {
+  return [
+    ...(brief ? [brief] : []),
+    ...(guide ? ['<design_guide>', guide.trim(), '</design_guide>'] : []),
+  ];
 }
 
 /** Characters an agent's prompt reads as a command when a message opens with one. */
@@ -91,10 +109,11 @@ function withOwnersWords(wrapper: readonly string[], { unmarked, place }: Return
 }
 
 /**
- * Notes on one version: make the changes and save the next version. `brief` is
- * what a Design agent is told about its job (`design-agent-prompt.ts`).
+ * Notes on one version: make the changes and save the next version. `about` is
+ * what a Design agent is told about its job (`design-agent-prompt.ts`) and the
+ * design guide.
  */
-export function buildNotesMessage(artifact: LocalArtifact, version: number | 'original' | null, notes: readonly ArtifactNoteInput[], capturePath: string | null, brief: string | null = null): string {
+export function buildNotesMessage(artifact: LocalArtifact, version: number | 'original' | null, notes: readonly ArtifactNoteInput[], capturePath: string | null, about: ArtifactMessageBrief = {}): string {
   const split = splitNotes(notes);
   const { marked, unmarked, place } = split;
   const where = `${versionLabel(version)} of the local artifact "${artifact.name}"`;
@@ -102,7 +121,7 @@ export function buildNotesMessage(artifact: LocalArtifact, version: number | 'or
   const tag = `<artifact name="${attribute(artifact.name)}" id="${artifact.id}" version="${version ?? ''}">`;
   const lines = [
     tag,
-    ...(brief ? [brief] : []),
+    ...briefLines(about),
     marked.length === 0
       ? `The owner wrote the text ${place} about ${where}.`
       : `The owner left ${marked.length === 1 ? 'a note' : `${marked.length} notes`} on ${where}${unmarked.length > 0 ? `, and wrote the text ${place}` : ''}.`,
@@ -162,7 +181,7 @@ export function buildPublishMessage(artifact: LocalArtifact, version: number, pu
  * The strict v1 instructions (#1370 [34]): rebuild the Original as it is,
  * layout first, before any change. Notes ride along as the first change.
  */
-export function buildEditMessage(artifact: LocalArtifact, notes: readonly ArtifactNoteInput[], capturePath: string | null, brief: string | null = null): string {
+export function buildEditMessage(artifact: LocalArtifact, notes: readonly ArtifactNoteInput[], capturePath: string | null, about: ArtifactMessageBrief = {}): string {
   const split = splitNotes(notes);
   const { marked, unmarked, place } = split;
   const original = artifact.original;
@@ -183,7 +202,7 @@ export function buildEditMessage(artifact: LocalArtifact, notes: readonly Artifa
               : `Its Original is the file ${original.file ?? ''} (${original.kind}). Read it with ${READ_TOOL}, version "original".`;
   const lines = [
     tag,
-    ...(brief ? [brief] : []),
+    ...briefLines(about),
     `Build v1 of the local artifact "${artifact.name}" from its Original. ${source}`,
     'Match it first: the same sections in the same order, the same sizes, text and colors. v1 is the Original rebuilt as HTML, not a redesign.',
     `A page is one index.html. Several screens are a canvas: canvas.json plus one HTML file per board. Save it with ${SAVE_TOOL}, taskId "${artifact.taskId}" and artifactId "${artifact.id}", which makes it v1. Save as you go: the owner watches each save arrive, and every save this turn replaces v1, so the build stays one version. ${STAYS_LOCAL}`,

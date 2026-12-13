@@ -394,6 +394,9 @@ export class ClaudeAdapter implements AgentAdapter {
   readonly supportsReadableDirectories = true;
   // `--append-system-prompt` (command-builder.ts).
   readonly takesSystemPrompt = true;
+  // Anthropic draws Claude Design with Opus, and its model guide starts most work there. The
+  // `--model` alias follows each Opus release.
+  readonly designModel = 'opus';
   // Claude streams account-wide rate-limit windows in its status line, so the
   // ContextBar shows the rate-limit pill for any Claude session using the shared
   // global snapshot - even a freshly spawned one that has not reported its own yet.

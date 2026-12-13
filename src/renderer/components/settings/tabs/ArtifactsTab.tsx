@@ -1,11 +1,13 @@
-import { useCallback, useMemo } from 'react';
-import { DraftingCompass, GalleryVerticalEnd } from 'lucide-react';
+import { useCallback, useMemo, useState } from 'react';
+import { Bot, History, NotebookPen } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
 import type { AppConfig, ArtifactsOnDone, PermissionMode } from '../../../../shared/types';
 import { DEFAULT_PERMISSIONS } from '../../../../shared/types';
 import { designAgentChoice, designAgentPermission } from '../../../../shared/artifacts/design-agent-choice';
+import { DEFAULT_DESIGN_GUIDE, designGuideText, storedDesignGuide } from '../../../../shared/artifacts/design-guide';
 import { useScopedUpdate } from '../shared';
-import { SettingsCard, CardChoiceRow, CardRow } from '../settings-card';
+import { SettingsCard, CardChoiceRow, CardRow, CardTile } from '../settings-card';
+import { PromptEditorDialog, PromptExpandButton, PromptSetting, type PromptSettingSpec } from './PromptSettingField';
 import { settingProps } from '../settings-registry';
 import { useConfigStore } from '../../../stores/config-store';
 import { Combobox } from '../../dialogs/Combobox';
@@ -41,11 +43,26 @@ export function ArtifactsTab({ globalConfig }: { globalConfig: AppConfig }) {
     [updateGlobal],
   );
 
-  // The tab carries the feature's Wallpaper glyph. The version card's icon names what it keeps, a stack of versions.
+  // The guide as an agent would get it, stored only when it differs from the default.
+  const storedGuide = designGuideText(globalConfig.artifacts?.designGuide);
+  const saveGuide = useCallback(
+    (next: string) => updateGlobal({ artifacts: { designGuide: storedDesignGuide(next) } }),
+    [updateGlobal],
+  );
+  const [guideExpanded, setGuideExpanded] = useState(false);
+  const guideSpec: PromptSettingSpec = {
+    defaultText: DEFAULT_DESIGN_GUIDE,
+    label: t`Design guide`,
+    discardMessage: t`Closing now will discard your edits to the design guide.`,
+    icon: <NotebookPen size={16} className="text-fg-muted" />,
+    testId: 'design-guide',
+  };
+
+  // The tab carries the feature's Wallpaper glyph. The Design agent card is Bot, as every agent card is, the guide a notebook and pen (written rules you edit), and the version card is History, as a file's past versions are in Changes.
   return (
     <div className="space-y-4">
       <SettingsCard
-        icon={<DraftingCompass size={16} />}
+        icon={<Bot size={16} />}
         {...settingProps('artifacts.designAgentCard')}
         searchIds={['artifacts.designAgent', 'artifacts.designModel', 'artifacts.designEffort', 'artifacts.designPermission']}
         testId="settings-card-design-agent"
@@ -59,6 +76,7 @@ export function ArtifactsTab({ globalConfig }: { globalConfig: AppConfig }) {
           settingIds={{ agent: 'artifacts.designAgent', model: 'artifacts.designModel', effort: 'artifacts.designEffort' }}
           testIdPrefix="design-agent-setting"
           unsetLabel={t`Task's agent`}
+          defaultModel={chosen?.designModel ?? null}
         />
         {chosen && permissionMode ? (
           <CardRow {...settingProps('artifacts.designPermission')}>
@@ -73,7 +91,17 @@ export function ArtifactsTab({ globalConfig }: { globalConfig: AppConfig }) {
         ) : null}
       </SettingsCard>
       <SettingsCard
-        icon={<GalleryVerticalEnd size={16} />}
+        icon={<NotebookPen size={16} />}
+        {...settingProps('artifacts.designGuide')}
+        testId="settings-card-design-guide"
+        headerAction={<PromptExpandButton testId={guideSpec.testId} onClick={() => setGuideExpanded(true)} />}
+      >
+        <CardTile>
+          <PromptSetting key={storedGuide} spec={guideSpec} stored={storedGuide} onSave={saveGuide} />
+        </CardTile>
+      </SettingsCard>
+      <SettingsCard
+        icon={<History size={16} />}
         label={t`Artifact versions`}
         description={t`The original and every saved version of a task's artifacts.`}
         searchIds={['artifacts.onDone']}
@@ -89,6 +117,14 @@ export function ArtifactsTab({ globalConfig }: { globalConfig: AppConfig }) {
           testId="artifacts-on-done-choice"
         />
       </SettingsCard>
+      {guideExpanded && (
+        <PromptEditorDialog
+          spec={guideSpec}
+          initial={storedGuide}
+          onSave={saveGuide}
+          onClose={() => setGuideExpanded(false)}
+        />
+      )}
     </div>
   );
 }
