@@ -746,10 +746,6 @@ describe('the conversation', () => {
     expect(mocks.resolveFreshAgentSessionId).not.toHaveBeenCalled();
     expect(markIdleAuthoritative).toHaveBeenCalledWith(sessionId);
     expect(designAgentBrief(sessionId ?? '')).toBe(DESIGN_AGENT_REMINDER);
-    // Its conversation may predate an edit to the guide, so its next message carries it.
-    const { guideToSend } = await import('../../src/main/artifacts/design-guide-delivery');
-    const { DEFAULT_DESIGN_GUIDE } = await import('../../src/shared/artifacts/design-guide');
-    expect(guideToSend(sessionId, DEFAULT_DESIGN_GUIDE, 'conversation-1')).toBe(DEFAULT_DESIGN_GUIDE);
   });
 
   it.each([

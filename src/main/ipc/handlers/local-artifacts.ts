@@ -22,6 +22,7 @@ import { activeArtifactPublisher } from '../../artifacts/local/artifact-publish'
 import { publishButtonsShown } from '../../artifacts/local/publish-buttons-shown';
 import { linkKind, originalFromAnyLink, originalFromFile, originalFromPath, type OriginalInput } from '../../artifacts/local/artifact-originals';
 import { designAgentPublishTool, designAgentSessionFor, registerDesignAgentLifecycle, warmDesignAgent } from '../../artifacts/design-agent';
+import { registerDesignGuideDelivery } from '../../artifacts/design-guide-delivery';
 import { getProjectDb } from '../../db/database';
 import { TaskRepository } from '../../db/repositories/task-repository';
 import { agentPathsForProject } from '../../remote/host-paths';
@@ -97,6 +98,7 @@ export function registerLocalArtifactHandlers(context: IpcContext): void {
   // To the main window and every pop-out that hosts task windows (the Agent Monitor's).
   localArtifactEvents.on('changed', (event: LocalArtifactsChangedEvent) => broadcast(context.mainWindow, IPC.ARTIFACTS_CHANGED, event));
   registerDesignAgentLifecycle(context);
+  registerDesignGuideDelivery(context);
 
   ipcMain.handle(IPC.ARTIFACTS_LIST, async (_event, taskId: unknown, projectId: unknown): Promise<LocalArtifact[]> => {
     const scope = scopeOf(context, projectId, taskId);

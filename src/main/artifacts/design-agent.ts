@@ -516,9 +516,9 @@ async function launchDesignAgent(
     hostFiles = null;
     // A resumed one was briefed in the conversation it carries on.
     if (!adapter.takesSystemPrompt && !resumed) briefInFirstMessage(session.id);
-    // The design guide is not marked as had: nothing records which text that
-    // conversation saw, and one from before an edit drew to the old guide
-    // (#1370). Its next message carries the guide once.
+    // A resumed conversation keeps the design guide it had: its next message
+    // carries the guide only when the text changed or it compacted since
+    // (`design-guide-delivery.ts`).
     // It reloads its conversation with nothing to do, which can read as work.
     if (resumed) context.sessionManager.markIdleAuthoritative(session.id);
     if (session.status === 'exited') {

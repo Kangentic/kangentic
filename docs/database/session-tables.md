@@ -1,13 +1,16 @@
 ---
 type: Reference
 title: Session tables
-description: Schema and invariants for sessions (status, suspended_by, PTY grid, tool_breakdown), usage_history per-leg cost deltas, transcript chunks, handoffs, session_messages_sent, session_typed_messages, the conversation_turn_usage and turn_spawn_links token ledger, session_activity_intervals, and command_terminal_history.
+description: Schema and invariants for sessions (status, suspended_by, PTY grid, tool_breakdown), usage_history per-leg cost deltas, transcript chunks, handoffs, session_messages_sent, session_typed_messages, design_guide_deliveries, the conversation_turn_usage and turn_spawn_links token ledger, session_activity_intervals, and command_terminal_history.
 tags: [database, schema, sessions, usage]
 sources:
   - resource: src/main/db/migrations/project-schema.ts
     title: session, usage and ledger tables
   - resource: src/main/db/repositories/sent-session-message-repository.ts
   - resource: src/main/db/repositories/session-typed-message-repository.ts
+  - resource: src/main/db/repositories/design-guide-delivery-repository.ts
+  - resource: src/main/artifacts/design-guide-delivery.ts
+    title: when the design guide goes to an agent
   - resource: src/main/held-messages/held-messages.ts
     title: held messages, the log's held rows
   - resource: src/main/retrieval/conversation/conversation-usage-store.ts
@@ -292,6 +295,20 @@ Index: `idx_session_typed_messages_session` on (session_id, created_at).
 `text_hash` is a SHA-256 of the whole text after `normalizeForMatch`, with no length cap, so a line break turned into a space on delivery, a Windows shim's flattened prompt, or a changed case still matches, and a long forwarded reply still matches. `TerminalSubmit` records each Kangentic-origin text before it types it, and a spawn or resume records the prompt it put on the command line once the session row exists (`recordKangenticTypedInProject`). On a fresh spawn that prompt is the whole opening, the column's first message, a blank line and any column message that followed it, so one hash covers them all. A message handed back instead is recorded when it is typed. A text sent with origin `person` (the phone, dictation, a Browser pane Send) is not recorded. A session keeps its newest 50 rows (`TYPED_MESSAGES_KEPT_PER_SESSION`), which is more than one turn types. A write that fails, or one for a session with no row, marks the session unreliable for the rest of the run, and its user messages then read as unreadable. A Command Terminal has no row, so its hashes are kept in memory until its session goes. Rows go with their session through the cascade.
 
 Repository: `SessionTypedMessageRepository` in `src/main/db/repositories/session-typed-message-repository.ts`; the read and the unreliable mark are in `src/main/automations/turn-end/typed-message-ledger.ts`.
+
+## design_guide_deliveries table
+
+Which agent conversations have the design guide, the Settings > Artifacts text every agent gets with its first artifact message (#1370). Each copy stays in the conversation's history for good, so the guide goes once per conversation, and a restart that carries a conversation on must not paste it again. The row is keyed by the agent's own conversation id, not a session, because a resumed conversation runs in a new session row. Only a hash is kept, never the text.
+
+| Column | Type | Constraints | Default |
+|--------|------|-------------|---------|
+| conversation_id | TEXT | PRIMARY KEY | |
+| guide_hash | TEXT | NOT NULL | |
+| sent_at | TEXT | NOT NULL | |
+
+`guide_hash` is a SHA-256 of the trimmed guide as sent. A message carries the guide when the conversation has no row or a different hash, which is what an edit in Settings makes. A compaction deletes the row (the `Compact` event), since it summarizes the message the guide was in, and so the next message carries the guide again. A session whose agent has not reported a conversation id yet is tracked in memory and gets its row once the id arrives. Each insert prunes rows older than 30 days (`GUIDE_DELIVERY_KEPT_MS`). A row that cannot be read sends the guide.
+
+Repository: `DesignGuideDeliveryRepository` in `src/main/db/repositories/design-guide-delivery-repository.ts`; the decision is in `src/main/artifacts/design-guide-delivery.ts`.
 
 ## conversation_turn_usage table
 

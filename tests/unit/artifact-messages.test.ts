@@ -14,7 +14,7 @@ import type { ArtifactNoteInput, LocalArtifact } from '../../src/shared/types';
 vi.mock('../../src/main/browser/browser-lane-manager', () => ({ withSnapshotPage: vi.fn(), DEFAULT_LANE_WIDTH: 1280 }));
 const { boardLetter, optionCode, parseCanvasManifest } = await import('../../src/shared/artifacts/canvas-manifest');
 
-const { buildEditMessage, buildNotesMessage, buildPublishMessage, formatNote } = await import('../../src/main/artifacts/local/artifact-messages');
+const { buildEditMessage, buildNotesMessage, buildPublishMessage, formatNote, GUIDE_REPLACES } = await import('../../src/main/artifacts/local/artifact-messages');
 const { checkedNotes } = await import('../../src/main/artifacts/local/artifact-delivery');
 const { FIGMA_PICTURE_FILE, figmaOriginal, linkKind, originalFromFile } = await import('../../src/main/artifacts/local/artifact-originals');
 
@@ -123,9 +123,11 @@ describe('the design guide', () => {
   it('rides in its own tag after the brief, in notes and in an Edit, and is absent when the session has it', () => {
     const original = artifact({ versions: [], original: { kind: 'image', bytes: 1, savedAt: '' } });
     const about = { brief: 'Only draw.', guide: 'One decision per board.\n' };
-    expect(buildNotesMessage(artifact(), 1, [note({ board: 0 })], null, about))
-      .toMatch(/<artifact [^>]*>\nOnly draw\.\n<design_guide>\nOne decision per board\.\n<\/design_guide>\n/);
-    expect(buildEditMessage(original, [], null, about)).toContain('<design_guide>\nOne decision per board.\n</design_guide>');
+    // A copy can go again after an edit or a compaction, so each one says it replaces what came before.
+    const tagged = `<design_guide>\n${GUIDE_REPLACES}\nOne decision per board.\n</design_guide>`;
+    expect(buildNotesMessage(artifact(), 1, [note({ board: 0 })], null, about)).toMatch(/^<artifact [^>]*>\nOnly draw\.\n<design_guide>\n/m);
+    expect(buildNotesMessage(artifact(), 1, [note({ board: 0 })], null, about)).toContain(`${tagged}\n`);
+    expect(buildEditMessage(original, [], null, about)).toContain(tagged);
     expect(buildNotesMessage(artifact(), 1, [note({ board: 0 })], null, { brief: 'Only draw.', guide: null })).not.toContain('design_guide');
   });
 });

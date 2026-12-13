@@ -206,7 +206,7 @@ async function deliverArtifactMessage(context: IpcContext, scope: ArtifactDelive
 
   const guide = currentGuide(context);
   if (!sessionId) {
-    const message = messageFor(input, artifact, null, { guide: guideToSend(null, guide) });
+    const message = messageFor(input, artifact, null, { guide: guideToSend(scope.projectId, null, guide) });
     // A second press of Edit before an agent runs asks for the same thing
     // again. The next agent gets one copy, not two.
     const alreadyHeld = new SentSessionMessageRepository(getProjectDb(scope.projectId))
@@ -226,7 +226,7 @@ async function deliverArtifactMessage(context: IpcContext, scope: ArtifactDelive
     ? await writeCapture(context, scope.projectPath, sessionId, input.capturePngBase64)
     : null;
   const conversation = context.sessionManager.getSession(sessionId)?.agentSessionId ?? null;
-  const guideNow = guideToSend(sessionId, guide, conversation);
+  const guideNow = guideToSend(scope.projectId, sessionId, guide, conversation);
   const payload = messageFor(input, artifact, capture?.agentPath ?? null, {
     brief: designSessionId ? designAgentBrief(designSessionId) : null,
     guide: guideNow,
@@ -257,6 +257,6 @@ async function deliverArtifactMessage(context: IpcContext, scope: ArtifactDelive
     throw caught;
   }
   if (designSessionId) forgetBriefing(designSessionId);
-  if (guideNow) noteGuideSent(session, guideNow, conversation);
+  if (guideNow) noteGuideSent(scope.projectId, session, guideNow, conversation);
   return { outcome: 'sent', sessionId };
 }

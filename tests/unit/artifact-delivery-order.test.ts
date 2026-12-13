@@ -6,7 +6,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const held = vi.hoisted(() => ({ messages: [] as string[] }));
-vi.mock('../../src/main/db/database', () => ({ getProjectDb: () => ({}) }));
+// No project database is open, so a guide's delivery is kept in memory only.
+vi.mock('../../src/main/db/database', () => ({ getProjectDb: () => ({}), getExistingProjectDb: () => null }));
 vi.mock('../../src/main/db/repositories/sent-session-message-repository', () => ({
   SentSessionMessageRepository: class { listHeldForTask(): [] { return []; } },
 }));
