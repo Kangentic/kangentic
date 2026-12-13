@@ -250,7 +250,7 @@ Template variables available: `{{title}}`, `{{description}}`, `{{task_xml}}`, `{
 
 ### Spawn Flow
 
-1. Check concurrency limit → queue if full (returns placeholder with `status: 'queued'`); a shell pane runs no agent and is never queued
+1. Check concurrency limit → queue if full (returns placeholder with `status: 'queued'`); a shell pane runs no agent and a Design agent runs beside the cap, so neither is ever queued
 2. Drain every existing registry row for the task (kill each PTY, preserve its files, carry scrollback over from the most recently started one) so the registry holds one row per task; the full step list is in [Spawn flow](sessions/spawn-flow.md)
 3. Resolve shell and arguments (platform-specific)
 4. Spawn the PTY in the pty host (a `spawn` request; node-pty runs there, and the reply carries the pid). On Windows node-pty sets the pid after `spawn()` returns, so the host replies once it is set and holds the PTY's output until then; a process that never started replies as a failed spawn (`src/main/pty/host/root-pid-gate.ts`). A ConPTY whose output never connected is spawned once more first, when a second attempt still fits inside main's 15 s spawn budget. node-pty reports that case as an exit carrying -1, from its 5 s connect timeout or an error in its conout worker
@@ -343,7 +343,7 @@ Stale-thinking detection is no longer a `SessionManager` constant. It now lives 
 
 `src/main/pty/session-queue.ts`
 
-Limits concurrent agent sessions (default: 8, configurable via `config.agent.maxConcurrentSessions`). With `config.agent.maxConcurrentSessionsEnabled` off there is no limit: `agentSessionCap` (`src/shared/agent/agent-session-cap.ts`) reads null, and `SessionManager.setMaxConcurrent(null)` hands the queue `Infinity`, which never reaches config or a wire. A shell pane runs no agent, so it takes no slot and never queues. `kangentic_board_summary` reports the slots in use, the queue's length and the cap to agents.
+Limits concurrent agent sessions (default: 8, configurable via `config.agent.maxConcurrentSessions`). With `config.agent.maxConcurrentSessionsEnabled` off there is no limit: `agentSessionCap` (`src/shared/agent/agent-session-cap.ts`) reads null, and `SessionManager.setMaxConcurrent(null)` hands the queue `Infinity`, which never reaches config or a wire. A shell pane runs no agent, so it takes no slot and never queues. A Design agent takes none either (`takesNoAgentSlot` in `src/shared/sessions/session-owner.ts`): it runs beside its task's agent, and the owner decides how many by how many Artifacts views they open. `kangentic_board_summary` reports the slots in use, the queue's length and the cap to agents.
 
 When a session is requested and the limit is reached, it gets a `queued` status placeholder. When a running session exits or suspends, `notifySlotFreed()` promotes the next queued entry. A column's own agent limit (`swimlanes.max_agents`) shares this queue through an injected gate, which holds entries back and picks by card order (see [A column's agent limit](sessions/spawn-flow.md#a-columns-agent-limit)).
 

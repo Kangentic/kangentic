@@ -26,7 +26,7 @@ export const DEFAULT_DESIGN_GUIDE = [
   '',
   'Draw three options wherever a decision has three real ones, and up to five when you find more. Draw more than five only when the owner asks for more. Never draw one per small variation. Give the board one entry in its options for each, in column order, labeled with its code, and mark the one you recommend with "recommended": true. Put a filled "Recommended" badge in the accent color beside the recommended column\'s code.',
   '',
-  'Under every heading, Current included, put one line in a lightly tinted well: what is wrong today under Current, and what each option changes under its code, with why under the recommended one. Give the wells one height, so every drawing starts on the same line below them.',
+  'Under every heading, Current included, put a lightly tinted well that says what the drawing cannot: under Current, what is wrong today; under each option, what it costs, what it trades away, or how it behaves in a state the board does not draw; under the recommended one, why it beats the others. Never describe what the drawing already shows. Keep each to one or two short sentences, and give the wells one height, so every drawing starts on the same line below them.',
   '',
   'The view shows each board\'s title above it, so do not draw the board\'s title again inside it. Give each board a title that names its decision in a few words ("Agent status on the card").',
   '',

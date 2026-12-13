@@ -18,9 +18,11 @@
  * reaches the task's running agent. What it may do is its system prompt
  * (`design-agent-prompt.ts`), and what it may write is its drawing folder
  * (`design-edit-hook.ts`). A set Design agent that cannot start is
- * refused with its reason, never routed to the task's agent. One started by
- * opening a canvas and never messaged never waits in the queue, and ends when
- * its task closes or another agent wants its slot.
+ * refused with its reason, never routed to the task's agent. It takes no agent
+ * slot (`takesNoAgentSlot`): as many run as the owner opens canvases for, and
+ * none waits in the queue. Within a minute of its task closing it ends
+ * (`endClosedDesignAgents`): one never messaged at once, a messaged one once its
+ * turn is over. One at a question or a permission prompt waits for the owner.
  *
  * It carries its conversation on. Once it has had a message, the conversation
  * it is in is kept on the task (`design-agent-conversation.ts`), and the next
@@ -59,7 +61,7 @@ import { pullHostFilesFor, pushHostFilesForSpawn, type HostFileSync } from '../r
 import { releaseCommandHold } from '../pty/lifecycle/adapter-lifecycle';
 import { reportPreflightFailure } from '../pty/agent-launch-report';
 import { AGENT_READY_CEILING_MS } from '../pty/lifecycle/agent-output-tracker';
-import { awaitQueuedSessionStart, OPENING_INPUT_WAIT_MS } from '../automations/turn-end/agent-message-delivery';
+import { OPENING_INPUT_WAIT_MS } from '../automations/turn-end/agent-message-delivery';
 import { worktreeSkipBeforeBase } from '../git/worktree-manager';
 import { getProjectRepos } from '../ipc/helpers/project-repos';
 import { workflowMemoryGate } from '../workflows/workflow-memory-gate';
@@ -85,8 +87,8 @@ const starting = new Map<string, Promise<string>>();
 const designedTasks = new Map<string, string>();
 /**
  * The abort for each start on its way. An end fires it, and every wait in the
- * start (a queue that can run for hours, the agent's boot) gives up at once, so
- * a Done move never waits on a slot freeing up. The start ends what it made.
+ * start (the agent's boot, its input box) gives up at once, so a Done move
+ * never waits on a start. The start ends what it made.
  */
 const startAborts = new Map<string, AbortController>();
 /**
@@ -111,10 +113,9 @@ const recordedConversations = new Map<string, string>();
  * anything else, so one with a message on its way is never ended as unused.
  */
 const warmed = new Map<string, string>();
-/** How often an unused Design agent's task is checked for being closed. */
-const UNUSED_CHECK_MS = 60_000;
-let unusedCheck: NodeJS.Timeout | null = null;
-let makingRoom = false;
+/** How often a Design agent's task is checked for being closed. */
+const CLOSED_CHECK_MS = 60_000;
+let closedCheck: NodeJS.Timeout | null = null;
 const ENDED_WHILE_STARTING = 'The task moved on before its Design agent started.';
 const EXITED_AS_IT_STARTED = 'The Design agent exited as it started.';
 const START_WAITS_ON_YOU = 'The Design agent is waiting for an answer in its terminal.';
@@ -211,6 +212,8 @@ function beginStart(context: IpcContext, projectId: string, taskId: string): Pro
     });
   starting.set(taskId, started);
   designedTasks.set(taskId, projectId);
+  closedCheck ??= setInterval(() => endClosedDesignAgents(context), CLOSED_CHECK_MS);
+  closedCheck.unref?.();
   return started;
 }
 
@@ -230,8 +233,8 @@ function awaitsWorktree(context: IpcContext, project: Project, task: Task): bool
 
 /**
  * Start a task's Design agent ahead of its first message, as a canvas opens.
- * Skipped with no free agent slot or low memory, and for a task in To Do or Done
- * or one whose worktree is not made yet. The first send starts it instead.
+ * Skipped on low memory, and for a task in To Do or Done or one whose worktree
+ * is not made yet. The first send starts it instead.
  */
 export function warmDesignAgent(context: IpcContext, projectId: string, taskId: string): void {
   const chosen = chosenDesignAgent(context, projectId);
@@ -245,25 +248,20 @@ export function warmDesignAgent(context: IpcContext, projectId: string, taskId: 
   if (!project || !task) return;
   const laneRole = repos.swimlanes.getById(task.swimlane_id)?.role;
   if (laneRole === 'todo' || laneRole === 'done' || awaitsWorktree(context, project, task)) return;
-  if (context.sessionManager.getFreeAgentSlots() <= 0 || workflowMemoryGate.reading().low) return;
+  // An unrequested start never risks the machine. A send still starts one.
+  if (workflowMemoryGate.reading().low) return;
 
   warmed.set(taskId, chosen);
-  unusedCheck ??= setInterval(() => endClosedUnused(context), UNUSED_CHECK_MS);
-  unusedCheck.unref?.();
-  beginStart(context, projectId, taskId).then(
-    // One that asked for a slot while this was starting found nothing to end.
-    () => makeRoom(context),
-    () => {
-      // report-ok: beginStart's own catch reported it, and the first send says why to the person.
-    },
-  );
+  beginStart(context, projectId, taskId).catch(() => {
+    // report-ok: beginStart's own catch reported it, and the first send says why to the person.
+  });
 }
 
-/** A task's Design agent nobody has messaged, once it can be ended: running, or still in the queue. */
+/** A task's Design agent nobody has messaged, once its start is over. */
 function endableUnused(context: IpcContext, taskId: string): Session | null {
   const session = liveDesignAgentOf(context, taskId);
-  if (!session || session.hasUserInput) return null;
-  return starting.has(taskId) && session.status !== 'queued' ? null : session;
+  if (!session || session.hasUserInput || starting.has(taskId)) return null;
+  return session;
 }
 
 function endUnused(context: IpcContext, taskId: string, sessionId: string): void {
@@ -273,8 +271,13 @@ function endUnused(context: IpcContext, taskId: string, sessionId: string): void
   });
 }
 
-/** End every unused Design agent whose task has closed, or that Settings no longer names. */
-function endClosedUnused(context: IpcContext): void {
+/**
+ * Each minute while a Design agent runs: end every unused one whose task has
+ * closed, or that Settings no longer names, and every messaged one whose task
+ * has closed once its turn is over. A messaged one costs nothing to end, since
+ * its conversation is kept and the next canvas opened resumes it.
+ */
+function endClosedDesignAgents(context: IpcContext): void {
   for (const taskId of [...warmed.keys()]) {
     const session = endableUnused(context, taskId);
     const wanted = session && context.sessionManager.isTaskOpen(session.id)
@@ -283,30 +286,28 @@ function endClosedUnused(context: IpcContext): void {
     // Ended, messaged, or never came up: nothing left to watch.
     else if (!session && !starting.has(taskId)) warmed.delete(taskId);
   }
-  makeRoom(context);
-  if (warmed.size > 0 || !unusedCheck) return;
-  clearInterval(unusedCheck);
-  unusedCheck = null;
+  for (const taskId of designedTasks.keys()) {
+    const session = liveDesignAgentOf(context, taskId);
+    if (!session?.hasUserInput || starting.has(taskId) || stopping.has(taskId) || !mayEndClosed(context, session.id)) continue;
+    endDesignAgentSession(context, session.id).catch((error: unknown) => {
+      designAgentReporter.report(error, { tags: { stage: 'closed_end' } });
+    });
+  }
+  const anyLive = context.sessionManager.listSessions().some((session) => session.designAgentFor && isLiveSessionStatus(session.status));
+  if (anyLive || warmed.size > 0 || starting.size > 0 || !closedCheck) return;
+  clearInterval(closedCheck);
+  closedCheck = null;
 }
 
-/** End an unused Design agent for each session waiting on an agent slot, one whose task is closed first. */
-function makeRoom(context: IpcContext): void {
-  // Ending one announces a change of its own.
-  if (warmed.size === 0 || makingRoom) return;
-  const { sessionManager } = context;
-  const needed = sessionManager.waitingForSlotCount - ending.size;
-  if (needed <= 0) return;
-  const unused = [...warmed.keys()].flatMap((taskId) => {
-    const session = endableUnused(context, taskId);
-    return session ? [{ taskId, sessionId: session.id, open: sessionManager.isTaskOpen(session.id) }] : [];
-  });
-  unused.sort((left, right) => Number(left.open) - Number(right.open));
-  makingRoom = true;
-  try {
-    for (const { taskId, sessionId } of unused.slice(0, needed)) endUnused(context, taskId, sessionId);
-  } finally {
-    makingRoom = false;
-  }
+/**
+ * A messaged Design agent whose task is closed and whose turn is over, with its
+ * conversation kept, so ending it loses nothing. Not one at a question or a
+ * permission prompt, which waits for the owner to come back and answer it.
+ */
+function mayEndClosed(context: IpcContext, sessionId: string): boolean {
+  if (!recordedConversations.has(sessionId)) return false;
+  // activity-state-ok: only a finished turn ends here. A permission prompt is waiting on the owner's answer.
+  return context.sessionManager.getActivityCache()[sessionId] === 'idle' && mayEndIdle(context, sessionId);
 }
 
 /** Keep a task's Design agent conversation up to date, and end the ones nobody uses. Registered once per run. */
@@ -315,9 +316,6 @@ export function registerDesignAgentLifecycle(context: IpcContext): void {
   // Its first message, and an id it reports later or moves to (a `/clear`).
   context.sessionManager.on('session-changed', record);
   context.sessionManager.on('agent-session-id', record);
-  // Something joined the queue, or a place in it changed.
-  context.sessionManager.on('session-changed', () => makeRoom(context));
-  context.sessionManager.on('queue-changed', () => makeRoom(context));
   // Idle too long, with its task closed. It has no task row to pause, so it
   // ends, and the next one carries its conversation on.
   context.sessionManager.on('idle-timeout', (sessionId: string) => {
@@ -552,11 +550,8 @@ async function launchDesignAgent(
     };
     try {
       if (signal.aborted) throw new RefusalError(ENDED_WHILE_STARTING);
-      // Its first message is pasted, so it waits until the agent is at its input box. A queue
-      // waits for a free slot, and an end gives up on it.
-      if (session.status === 'queued' && !await awaitQueuedSessionStart(context, session.id, signal)) {
-        throw new RefusalError(signal.aborted ? ENDED_WHILE_STARTING : 'The Design agent exited before it started.');
-      }
+      // Its first message is pasted, so it waits until the agent is at its input box. It takes no
+      // agent slot, so it never waits in the queue first.
       await untilEnded(context.sessionManager.awaitAgentReady(session.id, AGENT_READY_CEILING_MS), signal);
       await failResume();
       const atInput = await untilEnded(context.sessionManager.awaitInputReady(session.id, OPENING_INPUT_WAIT_MS), signal);

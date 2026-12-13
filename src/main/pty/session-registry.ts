@@ -19,7 +19,7 @@ import type { HookNodeState } from '../agent/shared/hook-node';
 import type { AgentAccountKind } from '../../shared/agent/agent-accounts';
 import type { AgentProcessPresence } from './host/agent-process-presence';
 import type { TypedLaunchRoute } from './spawn/typed-launch';
-import { isShellPaneSession } from '../../shared/sessions/session-owner';
+import { takesNoAgentSlot } from '../../shared/sessions/session-owner';
 
 /** The first sign that an agent ran (`ManagedSession.agentRanBy`). */
 export type AgentRanSignal = 'alt_screen' | 'hook' | 'synthetic_event' | 'session_id';
@@ -889,13 +889,13 @@ export class SessionRegistry {
   /**
    * Count currently-running sessions (PTY alive). Excludes queued,
    * suspended, and exited. Used by the queue to decide whether to
-   * promote the next waiting session. A shell pane runs no agent, so it
-   * takes no agent slot.
+   * promote the next waiting session. A shell pane and a Design agent take
+   * no agent slot (`takesNoAgentSlot`).
    */
   countRunning(): number {
     let count = 0;
     for (const session of this.sessions.values()) {
-      if (session.status === 'running' && !isShellPaneSession(session)) count++;
+      if (session.status === 'running' && !takesNoAgentSlot(session)) count++;
     }
     return count;
   }

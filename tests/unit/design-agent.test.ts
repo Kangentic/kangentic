@@ -23,7 +23,6 @@ const mocks = vi.hoisted(() => ({
   pushHostFilesForSpawn: vi.fn(),
   resolveShimLaunch: vi.fn(),
   getProjectRepos: vi.fn(),
-  awaitQueuedSessionStart: vi.fn(),
   resolveFreshAgentSessionId: vi.fn(),
   reportPreflightFailure: vi.fn(),
   releaseCommandHold: vi.fn(),
@@ -69,7 +68,6 @@ vi.mock('../../src/main/pty/lifecycle/adapter-lifecycle', () => ({ releaseComman
 vi.mock('../../src/main/pty/agent-launch-report', () => ({ reportPreflightFailure: mocks.reportPreflightFailure }));
 vi.mock('../../src/main/pty/lifecycle/agent-output-tracker', () => ({ AGENT_READY_CEILING_MS: 15_000 }));
 vi.mock('../../src/main/automations/turn-end/agent-message-delivery', () => ({
-  awaitQueuedSessionStart: mocks.awaitQueuedSessionStart,
   OPENING_INPUT_WAIT_MS: 20_000,
 }));
 vi.mock('../../src/main/ipc/helpers/project-repos', () => ({ getProjectRepos: mocks.getProjectRepos }));
@@ -270,7 +268,6 @@ beforeEach(() => {
   mocks.pushHostFilesForSpawn.mockResolvedValue(undefined);
   mocks.resolveShimLaunch.mockResolvedValue({ agentPath: '/bin/claude' });
   mocks.resolveFreshAgentSessionId.mockResolvedValue(null);
-  mocks.awaitQueuedSessionStart.mockResolvedValue(true);
   mocks.getProjectRepos.mockReturnValue({
     tasks: {
       getById: (taskId: string) => tasks.get(taskId),
@@ -522,7 +519,6 @@ describe('warmDesignAgent', () => {
   afterEach(() => { vi.useRealTimers(); });
 
   it.each([
-    ['no agent slot is free', 'planning', () => { freeSlots = 0; }],
     ['the task is in To Do', 'todo', () => undefined],
     ['the task is in Done', 'done', () => undefined],
     ['no Design agent is set', 'planning', () => { designAgentConfig = undefined; }],
@@ -599,24 +595,22 @@ describe('warmDesignAgent', () => {
   it('leaves one alone whose first message is on its way', async () => {
     const { module, context } = await warm('task-sending');
     await module.designAgentSessionFor(context, PROJECT_ID, 'task-sending');
-    waitingForSlot = 1;
 
-    emit('session-changed', 'sess-other');
     vi.advanceTimersByTime(60_000);
 
     expect(kill).not.toHaveBeenCalled();
   });
 
-  it('gives its slot to a session that waits for one, open or not', async () => {
-    const { sessionId } = await warm('task-slot');
-    isTaskOpen.mockReturnValue(true);
-    emit('session-changed', 'sess-other');
-    expect(kill).not.toHaveBeenCalled();
-
+  it('starts with every agent slot taken, and is never ended for a session that waits for one', async () => {
+    freeSlots = 0;
     waitingForSlot = 1;
-    emit('session-changed', 'sess-other');
+    await warm('task-slot');
+    isTaskOpen.mockReturnValue(true);
 
-    expect(kill).toHaveBeenCalledExactlyOnceWith(sessionId);
+    emit('session-changed', 'sess-other');
+    emit('queue-changed', '');
+
+    expect(kill).not.toHaveBeenCalled();
   });
 
   it('starts again on the agent chosen since, unless it was messaged', async () => {
@@ -737,28 +731,6 @@ describe('endDesignAgentFor', () => {
     expect(fs.readdirSync(path.join(projectRoot, '.kangentic', 'sessions'))).toEqual([]);
   });
 
-  it('aborts a start still queued for a slot and ends the session it started', async () => {
-    addTask('task-abort-queue');
-    spawnStatus = 'queued';
-    mocks.awaitQueuedSessionStart.mockImplementation(
-      (_context: unknown, _sessionId: string, signal?: AbortSignal) => new Promise<boolean>((resolve) => {
-        signal?.addEventListener('abort', () => resolve(false), { once: true });
-      }),
-    );
-    const { designAgentSessionFor, endDesignAgentFor } = await freshModule();
-    const context = makeContext();
-
-    const settled = designAgentSessionFor(context, PROJECT_ID, 'task-abort-queue').then(() => 'resolved', (error: unknown) => error);
-    await vi.waitFor(() => expect(mocks.awaitQueuedSessionStart).toHaveBeenCalled());
-    const startedId = spawnInputs[0].id;
-
-    await endDesignAgentFor(context, PROJECT_ID, 'task-abort-queue');
-
-    expect(await settled).toMatchObject({ name: 'RefusalError' });
-    expect(awaitAgentReady).not.toHaveBeenCalled();
-    expect(kill).toHaveBeenCalledWith(startedId);
-    expect(sessions.has(startedId)).toBe(false);
-  });
 });
 
 describe('endDesignAgentsOfProject', () => {
@@ -923,6 +895,56 @@ describe('the conversation', () => {
 
     expect(kill).toHaveBeenCalledTimes(ends ? 1 : 0);
     expect(conversations.has('task-idle')).toBe(true);
+  });
+
+  // A closed task holds no Design agent once its turn is over, whatever the idle timeout says.
+  it.each([
+    ['ends', () => undefined, true],
+    ['stays up while its task is open', () => isTaskOpen.mockReturnValue(true), false],
+    ['stays up while it works', (sessionId: string) => { activity[sessionId] = 'thinking'; }, false],
+    ['stays up at a permission prompt, for the owner to answer', (sessionId: string) => { activity[sessionId] = 'permission'; }, false],
+    ['stays up over text being typed', () => getPendingDraft.mockReturnValue('make it'), false],
+    ['stays up while a background job runs', () => getOpenWork.mockReturnValue({ backgroundShells: [{}], toolCalls: [] }), false],
+  ])('is kept through the minute check after its task closes, at which its agent %s', async (_what, arrange, ends) => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      addTask('task-closed');
+      mocks.resolveFreshAgentSessionId.mockResolvedValue({ agentSessionId: 'minted', sessionIdCreation: 'not_asked' });
+      const { designAgentSessionFor, registerDesignAgentLifecycle } = await freshModule();
+      const context = makeContext();
+      registerDesignAgentLifecycle(context);
+      const sessionId = await designAgentSessionFor(context, PROJECT_ID, 'task-closed') ?? '';
+      message(sessionId);
+      activity[sessionId] = 'idle';
+      arrange(sessionId);
+
+      vi.advanceTimersByTime(60_000);
+
+      expect(kill).toHaveBeenCalledTimes(ends ? 1 : 0);
+      expect(conversations.has('task-closed')).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps a messaged one whose conversation could not be kept, since ending it would lose that', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      addTask('task-unkept');
+      const { designAgentSessionFor, registerDesignAgentLifecycle } = await freshModule();
+      const context = makeContext();
+      registerDesignAgentLifecycle(context);
+      const sessionId = await designAgentSessionFor(context, PROJECT_ID, 'task-unkept') ?? '';
+      message(sessionId);
+      activity[sessionId] = 'idle';
+
+      vi.advanceTimersByTime(60_000);
+
+      expect(conversations.has('task-unkept')).toBe(false);
+      expect(kill).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('is carried on only once the agent before it has exited', async () => {

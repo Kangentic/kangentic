@@ -3,7 +3,7 @@ import { promises as fsPromises } from 'node:fs';
 import path from 'node:path';
 import { v4 as uuidv4 } from 'uuid';
 import { isAbortError } from '../shared/abort-utils';
-import { findLiveCommandTerminalSession, findLiveShellPaneSession, isCommandTerminalSession, isShellPaneSession, isWorkflowAgentSession, shellPaneOwnerMatches } from '../../shared/sessions/session-owner';
+import { findLiveCommandTerminalSession, findLiveShellPaneSession, isCommandTerminalSession, isShellPaneSession, isWorkflowAgentSession, shellPaneOwnerMatches, takesNoAgentSlot } from '../../shared/sessions/session-owner';
 import { translateText } from '../i18n/main-i18n';
 import { commandTerminalDisplayName, normalizeCommandTerminalName } from '../../shared/command-terminal/command-terminal-name';
 
@@ -3367,8 +3367,9 @@ export class SessionManager extends EventEmitter {
     }
 
     // Reserve a slot so concurrent spawn() calls see the correct count. A shell
-    // pane takes no agent slot (`shouldQueue` exempts it), so it reserves none.
-    const reservesSlot = !isShellPaneSession(input);
+    // pane and a Design agent take no agent slot (`shouldQueue` exempts them), so
+    // they reserve none.
+    const reservesSlot = !takesNoAgentSlot(input);
     if (reservesSlot) this.spawningCount++;
     try {
       return await this.doSpawn(input);

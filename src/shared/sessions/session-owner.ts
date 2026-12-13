@@ -44,6 +44,15 @@ export function isShellPaneSession(session: SessionOwnerFields): boolean {
   return !!session.shellFor;
 }
 
+/**
+ * Whether a session runs outside the agent slot cap. A shell pane runs no agent. A Design agent
+ * runs beside its task's agent, and as many run as the owner opens Artifacts views for: it never
+ * waits in the queue and holds no slot another agent waits on.
+ */
+export function takesNoAgentSlot(session: SessionOwnerFields): boolean {
+  return isShellPaneSession(session) || isDesignAgentSession(session);
+}
+
 /** A Command Terminal: transient, and neither a workflow's agent, a shell pane nor a Design agent. */
 export function isCommandTerminalSession(session: SessionOwnerFields): boolean {
   return !!session.transient && !session.workflowId && !session.shellFor && !session.designAgentFor;
