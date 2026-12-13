@@ -42,6 +42,10 @@ let answeringPort: number;
 let closedPort: number;
 let projectPath: string;
 const bridgeRequests: string[] = [];
+/** Each request's body as the bridge received it, in arrival order. */
+const bridgeRequestBodies: Array<{ url: string; body: string }> = [];
+/** Each registered tool's input schema, so a test can run its parse before the handler. */
+const toolInputSchemas = new Map<string, { parse: (input: unknown) => Record<string, unknown> }>();
 /** What the bridge answers, `{}` unless a test sets it. */
 let bridgeBody = '{}';
 /** The status the bridge answers with, 200 unless a test sets it. */
@@ -51,7 +55,10 @@ let bridgeStatus = 200;
 function registeredTools(captureCopyDirectory: string | null = null): Map<string, ToolHandler> {
   const tools = new Map<string, ToolHandler>();
   const mcpServer = {
-    registerTool: (name: string, _config: unknown, handler: ToolHandler) => { tools.set(name, handler); },
+    registerTool: (name: string, config: { inputSchema?: { parse: (input: unknown) => Record<string, unknown> } }, handler: ToolHandler) => {
+      tools.set(name, handler);
+      if (config.inputSchema) toolInputSchemas.set(name, config.inputSchema);
+    },
   };
   const resolver = { defaultContextResolved: () => ({ context: { getProjectPath: () => projectPath } }) };
   registerDevtoolsPreviewTools(mcpServer as unknown as McpServer, resolver as unknown as RequestResolver, () => captureCopyDirectory);
@@ -85,8 +92,13 @@ function listen(target: http.Server): Promise<number> {
 beforeAll(async () => {
   server = http.createServer((request, response) => {
     bridgeRequests.push(request.url ?? '');
-    response.writeHead(request.url === '/info' ? 200 : bridgeStatus);
-    response.end(bridgeBody);
+    const chunks: Buffer[] = [];
+    request.on('data', (chunk: Buffer) => chunks.push(chunk));
+    request.on('end', () => {
+      bridgeRequestBodies.push({ url: request.url ?? '', body: Buffer.concat(chunks).toString('utf8') });
+      response.writeHead(request.url === '/info' ? 200 : bridgeStatus);
+      response.end(bridgeBody);
+    });
   });
   answeringPort = await listen(server);
   const closed = http.createServer();
@@ -102,6 +114,7 @@ beforeEach(() => {
   projectPath = fs.mkdtempSync(path.join(os.tmpdir(), 'kangentic-preview-discovery-'));
   enumerateWorktrees.mockClear();
   bridgeRequests.length = 0;
+  bridgeRequestBodies.length = 0;
   bridgeBody = '{}';
   bridgeStatus = 200;
 });
@@ -173,6 +186,42 @@ describe('a devtools tool called with no instanceId', () => {
     expect(result?.content[0].text).toContain('multiple-instances');
     expect(result?.content[0].text).toContain('task-a');
     expect(bridgeRequests).not.toContain('/terminal-state');
+  });
+});
+
+describe('the click tools carry the mouse button to the bridge', () => {
+  // The bridge decides the press and reports the native menu, but only if the
+  // button reaches it: a schema or body that drops it turns a right-click into
+  // a left one with no error.
+  async function callThroughSchema(name: string, input: Record<string, unknown>) {
+    const handler = registeredTools().get(name);
+    const schema = toolInputSchemas.get(name);
+    if (!handler || !schema) throw new Error(`${name} is not registered with an input schema`);
+    return handler(schema.parse(input));
+  }
+  function postedBody(url: string): unknown {
+    const request = bridgeRequestBodies.find((entry) => entry.url === url);
+    return request ? JSON.parse(request.body) : undefined;
+  }
+
+  it('sends a click\'s button in the /click body', async () => {
+    writeLockfile(projectPath);
+
+    const result = await callThroughSchema('kangentic_devtools_click', { selector: '#card', button: 'right' });
+
+    expect(result?.isError).toBeFalsy();
+    expect(postedBody('/click')).toMatchObject({ selector: '#card', button: 'right' });
+  });
+
+  it('keeps a script click step\'s button through the step schema', async () => {
+    writeLockfile(projectPath);
+
+    const result = await callThroughSchema('kangentic_devtools_script', {
+      steps: [{ type: 'click', selector: '#img', button: 'middle' }],
+    });
+
+    expect(result?.isError).toBeFalsy();
+    expect(postedBody('/script')).toMatchObject({ steps: [{ type: 'click', selector: '#img', button: 'middle' }] });
   });
 });
 
