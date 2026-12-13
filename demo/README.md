@@ -527,15 +527,22 @@ scene that says none:
   steps are `hover`, `click`, `dblclick` (two clicks in place, the second with `detail: 2`, then
   the `dblclick` event a browser sends), `contextmenu`, `drag` (to a target, or `by` a distance as fractions
   of the frame, and with `hold` to stay pressed), and `drop`, which lets go of a pose's held drag
-  where it is, each pointing at a selector's centre or a point as fractions of the frame. The
+  where it is, each pointing at a selector's centre or a point as fractions of the frame. A point
+  over a same-origin frame (the Artifacts view's viewer page) is hit-tested inside it, as a browser
+  does, and its events are built from that frame's window at the frame's own coordinates. A
+  sandboxed board inside the viewer is never reached, so a press there lands on the viewer's
+  shield over it. A selector always resolves in the app's own document. The
   player stamps `data-demo-rest` on whatever is checked, selected or pressed when it reads the
   rest, so a step can name the option the frame opened on (the theme a host passes) as a
   selector. The keyboard steps are `type` (a
   field edited to a text a keystroke at a time, back to what the two share and then on, after a
   click into the field unless it has the focus; `''` clears it), `key` (an arrow key on whatever has
-  the focus; never Escape or Enter), `send` (a recorded request typed into an agent's terminal a
+  the focus; never Escape or Enter, which `send` and `addNote` own), `send` (a recorded request typed into an agent's terminal a
   keystroke at a time and sent with Enter, each key carrying the legacy key code xterm reads, with a
-  keypress where xterm leaves the character to one), `choose` (an option of a native select: the pointer clicks the
+  keypress where xterm leaves the character to one), `addNote` (Enter in the Artifacts view's
+  focused mark note field, `ADD_NOTE_FIELD` in `demo/add-note.ts`, right after a `type` into it:
+  the note goes on the unsent list and nothing is sent, and the cut's click on its remove button
+  takes it back), `choose` (an option of a native select: the pointer clicks the
   field and the value changes with the events a pick sends, since no page can draw the browser's
   own option list), and `hotkeyDown` and `hotkeyUp` (a mouse hotkey held and let
   go through boot.js's own `pressCombo`, balanced within a cycle). `scroll` moves only the box a

@@ -1428,6 +1428,8 @@
 
   // Test override conventions consumed below (set via addInitScript before this mock loads):
   //   - window.__mockLocalArtifacts: local artifacts by task id, served by localArtifacts.list
+  //   - window.__mockArtifactViewers: the served viewer page and token per artifact id, which
+  //     localArtifacts.urls answers with (the web demo's build writes it)
   //   - window.__mockBoardProfiles: pre-seeded BoardProfile[] for boardConfig.getBoardProfiles()
   //   - window.__mockAgentListOverrides: per-agent override of agents.list() entries
   //   - window.__mockAutomations: pre-seeded automation rows, hydrated on first automations.list()
@@ -3018,9 +3020,17 @@
         if (typeof window !== 'undefined') window.__mockLocalArtifactListCalls = (window.__mockLocalArtifactListCalls || 0) + 1;
         return JSON.parse(JSON.stringify(localArtifactsOf(taskId)));
       },
-      // No loopback server in a browser: the view's frame shows nothing.
-      urls: async function (_taskId, _artifactId, _projectId) {
-        return { viewerUrl: 'about:blank' };
+      // No loopback server in a browser. The web demo's build serves the viewer page and a
+      // recorded artifact's files itself, and names them in window.__mockArtifactViewers
+      // ({ artifactId: { page, token } }, page relative to this document); any other artifact's
+      // frame shows nothing.
+      urls: async function (_taskId, artifactId, _projectId) {
+        var viewers = typeof window !== 'undefined' ? window.__mockArtifactViewers : null;
+        var served = viewers && typeof viewers === 'object' ? viewers[artifactId] : null;
+        if (!served || typeof served.page !== 'string' || typeof served.token !== 'string') return { viewerUrl: 'about:blank' };
+        var url = new URL(served.page, window.location.href);
+        url.searchParams.set('a', served.token);
+        return { viewerUrl: url.href };
       },
       deleteVersion: async function (taskId, artifactId, version, projectId) {
         keepLocalArtifactVersions(projectId, taskId, artifactId, version, function (entry) { return entry.number !== version; });

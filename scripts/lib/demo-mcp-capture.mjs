@@ -389,8 +389,12 @@ export async function prepareMcpCapture({ repoRoot, dataset, entry, root }) {
     addTaskWorktree(root, worktree, recordedTask.branch_name);
     const trust = await importTsModule(path.join(repoRoot, 'src', 'main', 'agent', 'adapters', 'claude', 'trust-manager.ts'));
     await trust.ensureWorktreeTrust(worktree);
-    const prompt = recordedTask.description ? `${recordedTask.title}: ${recordedTask.description}` : recordedTask.title;
-    await runPrepare(worktree, prompt);
+    // A review needs a diff to read, so its work is made first. An artifact entry draws from the
+    // task itself and needs none: a run here would only spend a turn.
+    if (!entry.artifact) {
+      const prompt = recordedTask.description ? `${recordedTask.title}: ${recordedTask.description}` : recordedTask.title;
+      await runPrepare(worktree, prompt);
+    }
     launch = writeLaunchFiles(projectResult.mcpUrl, seeded.mcpToken, entry.claudeSettings);
   } catch (error) {
     try {
@@ -400,11 +404,96 @@ export async function prepareMcpCapture({ repoRoot, dataset, entry, root }) {
     }
     throw error;
   }
+  // taskKeys maps each preview task id to the dataset key it was seeded from.
+  const previewTaskId = Object.entries(seeded.projects[0].taskKeys).find(([, key]) => key === recordedTask.id)?.[0];
+  const writeArtifact = entry.artifact
+    ? (outDir, frameClockMs) => writeSavedArtifact({ port, root, entry, projectId: seeded.projects[0].projectId, previewTaskId, datasetTaskId: recordedTask.id, outDir, frameClockMs })
+    : undefined;
   return {
     cwd: worktree,
     args: ['--mcp-config', launch.mcpConfigPath, '--settings', launch.settingsPath, '--scratch-root', root],
+    writeArtifact,
     cleanup: release,
   };
+}
+
+/** Text a saved artifact holds, which the sanitizer reads; anything else is copied as it is. */
+const ARTIFACT_TEXT_FILE = /\.(?:html?|css|js|mjs|json|svg|txt|md)$/i;
+
+/** How long before the frame's clock a recorded artifact was last saved. */
+export const ARTIFACT_SAVED_BEFORE_FRAME_MS = 60_000;
+
+const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/;
+
+/**
+ * A saved artifact's record with every time in it moved by one offset, so its newest time lands
+ * `ARTIFACT_SAVED_BEFORE_FRAME_MS` before `frameClockMs`, the instant every demo frame opens at,
+ * and the gaps between its versions stay as recorded. The recording machine's own clock means
+ * nothing in a frame, and a fixed instant, not a time relative to the seed's now, is what keeps a
+ * version's served folder (`v1.r<savedAt>`) the one the renderer asks for.
+ */
+export function rebaseArtifactTimes(record, frameClockMs) {
+  const times = [];
+  const collect = (value) => {
+    if (typeof value === 'string' && ISO_TIME.test(value)) times.push(Date.parse(value));
+    else if (Array.isArray(value)) value.forEach(collect);
+    else if (value && typeof value === 'object') Object.values(value).forEach(collect);
+  };
+  collect(record);
+  if (times.length === 0) return record;
+  const offset = frameClockMs - ARTIFACT_SAVED_BEFORE_FRAME_MS - Math.max(...times);
+  const shift = (value) => {
+    if (typeof value === 'string' && ISO_TIME.test(value)) return new Date(Date.parse(value) + offset).toISOString();
+    if (Array.isArray(value)) return value.map(shift);
+    if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, shift(item)]));
+    return value;
+  };
+  return shift(record);
+}
+
+/**
+ * The artifact the recorded agent saved, read back for the web build: its `artifact.json` and
+ * every version folder, from the project's `.kangentic/artifacts/` where the save wrote them.
+ * The task id becomes the dataset's, and every text file gets the recording's rewrite. Exactly
+ * one artifact with a version is expected; anything else fails the entry. Writes
+ * `<outDir>/<artifactId>/`, replacing what an earlier recording left there. Runs before the
+ * cleanup, whose project removal deletes `.kangentic/`.
+ */
+async function writeSavedArtifact({ port, root, entry, projectId, previewTaskId, datasetTaskId, outDir, frameClockMs }) {
+  if (!Number.isFinite(frameClockMs)) throw new Error('[mcp] an artifact read back needs the frame clock its times are moved to');
+  if (!previewTaskId) throw new Error('[mcp] the seeded board did not report the recorded task\'s id');
+  const listed = await evaluateInPreview(port, `window.electronAPI.localArtifacts.list(${JSON.stringify(previewTaskId)}, ${JSON.stringify(projectId)})`);
+  const saved = (listed ?? []).filter((artifact) => artifact.versions.length > 0);
+  if (saved.length !== 1) throw new Error(`[mcp] the agent saved ${saved.length} artifacts with a version; the scene needs exactly one`);
+  const artifactId = saved[0].id;
+  const source = path.join(root, '.kangentic', 'artifacts', previewTaskId, artifactId);
+  const record = JSON.parse(fs.readFileSync(path.join(source, 'artifact.json'), 'utf-8'));
+  const sanitizer = buildSanitizer({ project: entry.project, cwd: root });
+  const artifact = rebaseArtifactTimes(sanitizeDeep({ ...record, taskId: datasetTaskId }, sanitizer), frameClockMs);
+  const target = path.join(outDir, artifactId);
+  fs.rmSync(target, { recursive: true, force: true });
+  let fileCount = 0;
+  const copyFolder = (from, to) => {
+    fs.mkdirSync(to, { recursive: true });
+    for (const item of fs.readdirSync(from, { withFileTypes: true })) {
+      const fromPath = path.join(from, item.name);
+      const toPath = path.join(to, item.name);
+      if (item.isDirectory()) { copyFolder(fromPath, toPath); continue; }
+      if (!item.isFile()) continue;
+      fileCount += 1;
+      if (!ARTIFACT_TEXT_FILE.test(item.name)) { fs.copyFileSync(fromPath, toPath); continue; }
+      const text = sanitizer.apply(fs.readFileSync(fromPath, 'utf-8'));
+      sanitizer.assertClean(text, `artifact file ${item.name}`);
+      fs.writeFileSync(toPath, text);
+    }
+  };
+  for (const item of fs.readdirSync(source, { withFileTypes: true })) {
+    if (item.isDirectory()) copyFolder(path.join(source, item.name), path.join(target, item.name));
+  }
+  const recordText = `${JSON.stringify(artifact, null, 2)}\n`;
+  sanitizer.assertClean(recordText, 'artifact.json');
+  fs.writeFileSync(path.join(target, 'artifact.json'), recordText);
+  console.error(`[mcp] the artifact the agent saved: "${artifact.name}", ${artifact.versions.length} version(s), ${fileCount} files, written to ${target}`);
 }
 
 /**

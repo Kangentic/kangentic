@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1280">
+<title>Subscriptions: cards</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    width: 1280px;
+    background: #f6f7f9;
+    color: #1d2330;
+    font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  header.app {
+    height: 56px; padding: 0 40px; display: flex; align-items: center; gap: 32px;
+    background: #ffffff; border-bottom: 1px solid #e3e6eb;
+  }
+  header.app h1 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
+  header.app nav { display: flex; gap: 24px; color: #5b6475; }
+  header.app nav span.on { color: #1d2330; font-weight: 600; }
+  main { padding: 32px 40px 48px; }
+  .title-row { display: flex; align-items: flex-end; justify-content: space-between; margin-bottom: 20px; }
+  .title-row h2 { margin: 0; font-size: 24px; font-weight: 700; letter-spacing: -0.015em; }
+  .title-row p { margin: 4px 0 0; color: #5b6475; }
+  .live { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #2f7a4b; }
+  .live i { width: 8px; height: 8px; border-radius: 50%; background: #2f9e5a; display: inline-block; }
+  .btn { height: 36px; padding: 0 14px; display: inline-flex; align-items: center; border-radius: 6px; border: 1px solid #d5d9e0; background: #fff; color: #1d2330; font-weight: 500; }
+  .btn.primary { background: #2453d4; border-color: #2453d4; color: #fff; }
+
+  .summary { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 24px; }
+  .stat { background: #fff; border: 1px solid #e3e6eb; border-radius: 8px; padding: 14px 16px; border-left-width: 4px; }
+  .stat .k { font-size: 12px; color: #5b6475; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+  .stat .v { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; margin-top: 2px; }
+  .stat.on { border-color: #1d2330; box-shadow: inset 0 0 0 1px #1d2330; }
+  .stat.a { border-left-color: #2f9e5a; } .stat.t { border-left-color: #2453d4; }
+  .stat.p { border-left-color: #d97a10; } .stat.c { border-left-color: #8a93a3; }
+
+  .section-head { display: flex; align-items: baseline; justify-content: space-between; margin: 0 0 12px; }
+  .section-head h3 { margin: 0; font-size: 15px; font-weight: 700; }
+  .section-head span { color: #5b6475; font-size: 13px; }
+
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 32px; }
+  .card { background: #fff; border: 1px solid #e3e6eb; border-radius: 10px; padding: 18px 18px 16px; display: flex; flex-direction: column; gap: 14px; }
+  .card.attn { border-color: #f0c79a; background: #fffdf9; }
+  .card.updated { border-color: #a9c1f5; box-shadow: 0 0 0 3px #e8effd; }
+  .card-top { display: flex; justify-content: space-between; align-items: flex-start; }
+  .plan { font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
+  .cycle { color: #8a93a3; font-size: 13px; }
+  .status { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border-radius: 12px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .status i { width: 6px; height: 6px; border-radius: 50%; display: inline-block; }
+  .s-active { background: #e6f4ec; color: #22693f; } .s-active i { background: #2f9e5a; }
+  .s-trialing { background: #e8effd; color: #1f47b3; } .s-trialing i { background: #2453d4; }
+  .s-past_due { background: #fdf0e1; color: #8f4a07; } .s-past_due i { background: #d97a10; }
+  .s-canceled { background: #eef0f3; color: #5b6475; } .s-canceled i { background: #8a93a3; }
+  .renew { display: flex; align-items: baseline; gap: 8px; }
+  .renew .date { font-size: 15px; font-weight: 600; }
+  .renew .rel { color: #5b6475; font-size: 13px; }
+  .renew .rel.warn { color: #b25d09; font-weight: 600; }
+  .bar { height: 4px; border-radius: 2px; background: #eef0f3; overflow: hidden; }
+  .bar b { display: block; height: 100%; background: #2453d4; }
+  .card.attn .bar b { background: #d97a10; }
+  .meta { display: flex; justify-content: space-between; align-items: center; padding-top: 12px; border-top: 1px solid #eef0f3; font-size: 13px; color: #5b6475; }
+  .id { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 12px; }
+  .link { color: #2453d4; font-weight: 600; }
+  .link.warn { color: #b25d09; }
+  .flag { font-size: 12px; color: #1f47b3; font-weight: 600; }
+  .more { text-align: center; }
+  .more .btn { display: inline-flex; }
+  .note { margin-top: 24px; padding: 14px 16px; border: 1px dashed #c4cad4; border-radius: 8px; color: #5b6475; font-size: 13px; background: #fff; }
+  .note b { color: #1d2330; }
+</style>
+</head>
+<body>
+  <header class="app">
+    <h1>Contoso</h1>
+    <nav><span>Overview</span><span class="on">Subscriptions</span><span>Invoices</span><span>Settings</span></nav>
+  </header>
+  <main>
+    <div class="title-row">
+      <div>
+        <h2>Subscriptions</h2>
+        <p>128 subscriptions &middot; <span class="live"><i></i>Live updates on</span></p>
+      </div>
+      <div style="display:flex;gap:8px"><span class="btn">Search</span><span class="btn primary">New subscription</span></div>
+    </div>
+
+    <div class="summary">
+      <div class="stat a on"><div class="k">Active</div><div class="v">97</div></div>
+      <div class="stat t"><div class="k">Trialing</div><div class="v">14</div></div>
+      <div class="stat p"><div class="k">Past due</div><div class="v">6</div></div>
+      <div class="stat c"><div class="k">Canceled</div><div class="v">11</div></div>
+    </div>
+
+    <div class="section-head"><h3>Needs attention</h3><span>2 past due</span></div>
+    <div class="grid">
+      <div class="card attn">
+        <div class="card-top">
+          <div><div class="plan">Business</div><div class="cycle">Annual, billed yearly &middot; 42 seats</div></div>
+          <span class="status s-past_due"><i></i>Past due</span>
+        </div>
+        <div class="renew"><span class="date">Dec 15, 2026</span><span class="rel warn">in 2 days</span></div>
+        <div class="bar"><b style="width:99%"></b></div>
+        <div class="meta"><span class="id">sub_8KQ2M4</span><span class="link warn">Update card &rsaquo;</span></div>
+      </div>
+      <div class="card attn">
+        <div class="card-top">
+          <div><div class="plan">Business</div><div class="cycle">Monthly &middot; 25 seats</div></div>
+          <span class="status s-past_due"><i></i>Past due</span>
+        </div>
+        <div class="renew"><span class="date">Jan 6, 2027</span><span class="rel warn">retry Dec 16</span></div>
+        <div class="bar"><b style="width:23%"></b></div>
+        <div class="meta"><span class="id">sub_2FD8KY</span><span class="link warn">Retry payment &rsaquo;</span></div>
+      </div>
+      <div class="card updated">
+        <div class="card-top">
+          <div><div class="plan">Team</div><div class="cycle">Monthly &middot; 12 seats</div></div>
+          <span class="status s-active"><i></i>Active</span>
+        </div>
+        <div class="renew"><span class="date">Dec 17, 2026</span><span class="rel">in 4 days</span></div>
+        <div class="bar"><b style="width:87%"></b></div>
+        <div class="meta"><span class="id">sub_3VN7RT</span><span class="flag">Updated just now</span></div>
+      </div>
+    </div>
+
+    <div class="section-head"><h3>Renewing soon</h3><span>Sorted by renewal date</span></div>
+    <div class="grid">
+      <div class="card">
+        <div class="card-top">
+          <div><div class="plan">Starter</div><div class="cycle">Monthly &middot; 3 seats</div></div>
+          <span class="status s-trialing"><i></i>Trialing</span>
+        </div>
+        <div class="renew"><span class="date">Dec 20, 2026</span><span class="rel">trial ends in 7 days</span></div>
+        <div class="bar"><b style="width:50%"></b></div>
+        <div class="meta"><span class="id">sub_1HX9PB</span><span class="link">View &rsaquo;</span></div>
+      </div>
+      <div class="card">
+        <div class="card-top">
+          <div><div class="plan">Enterprise</div><div class="cycle">Annual, invoiced &middot; 250 seats</div></div>
+          <span class="status s-active"><i></i>Active</span>
+        </div>
+        <div class="renew"><span class="date">Dec 31, 2026</span><span class="rel">in 18 days</span></div>
+        <div class="bar"><b style="width:95%"></b></div>
+        <div class="meta"><span class="id">sub_6CJ4WE</span><span class="link">View &rsaquo;</span></div>
+      </div>
+      <div class="card">
+        <div class="card-top">
+          <div><div class="plan">Team</div><div class="cycle">Monthly &middot; 8 seats</div></div>
+          <span class="status s-active"><i></i>Active</span>
+        </div>
+        <div class="renew"><span class="date">Jan 3, 2027</span><span class="rel">in 21 days</span></div>
+        <div class="bar"><b style="width:32%"></b></div>
+        <div class="meta"><span class="id">sub_9TL5ZA</span><span class="link">View &rsaquo;</span></div>
+      </div>
+      <div class="card">
+        <div class="card-top">
+          <div><div class="plan">Starter</div><div class="cycle">Annual, billed yearly &middot; 5 seats</div></div>
+          <span class="status s-active"><i></i>Active</span>
+        </div>
+        <div class="renew"><span class="date">Jan 9, 2027</span><span class="rel">in 27 days</span></div>
+        <div class="bar"><b style="width:93%"></b></div>
+        <div class="meta"><span class="id">sub_7RB3NC</span><span class="link">View &rsaquo;</span></div>
+      </div>
+      <div class="card">
+        <div class="card-top">
+          <div><div class="plan">Team</div><div class="cycle">Monthly &middot; 10 seats</div></div>
+          <span class="status s-trialing"><i></i>Trialing</span>
+        </div>
+        <div class="renew"><span class="date">Jan 10, 2027</span><span class="rel">trial ends in 28 days</span></div>
+        <div class="bar"><b style="width:7%"></b></div>
+        <div class="meta"><span class="id">sub_4MW6GH</span><span class="link">View &rsaquo;</span></div>
+      </div>
+      <div class="card">
+        <div class="card-top">
+          <div><div class="plan">Enterprise</div><div class="cycle">Annual, invoiced &middot; 120 seats</div></div>
+          <span class="status s-active"><i></i>Active</span>
+        </div>
+        <div class="renew"><span class="date">Jan 12, 2027</span><span class="rel">in 30 days</span></div>
+        <div class="bar"><b style="width:92%"></b></div>
+        <div class="meta"><span class="id">sub_0PE2LU</span><span class="link">View &rsaquo;</span></div>
+      </div>
+    </div>
+
+    <div class="more"><span class="btn">Show 22 more renewing this month</span></div>
+
+    <div class="note"><b>Notes.</b> Friendlier and status-first, better for account owners looking after a handful of subscriptions. Past-due subscriptions are pulled into "Needs attention" with their fix right on the card. The bar shows how far through its billing period each subscription is. A card changed by a live update gets a blue ring for a few seconds and stays where it is. Seats and billing cycle are not in the current <code>Subscription</code> type yet.</div>
+  </main>
+</body>
+</html>

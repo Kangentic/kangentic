@@ -805,6 +805,32 @@
     return registerFaces(guestWindow.FontFace, guestDocument.fonts);
   }
 
+  /**
+   * A page the build serves beside the app that a <webview> opens at its own URL: the Artifacts
+   * view's canvas viewer (src/artifact-viewer/). Its stylesheet names system-ui, which draws in a
+   * different face on every OS, so the page gets the demo's faces and a rule that names them, as
+   * the app gets `--font-sans`. A still holds its motion the way the app's is held: the badge pop
+   * a new mark plays would otherwise be shot mid-scale. Resolves once the awaited faces are in.
+   */
+  function dressServedPage(guestDocument) {
+    if (!guestDocument || !guestDocument.head) return Promise.resolve();
+    var css = '';
+    if (demoFonts) {
+      css += 'html, body, button, input, textarea, .mark-badge { font-family: ' + demoFonts.stacks.sans + ' !important; font-synthesis: none; }';
+    }
+    if (still) {
+      css += ' *, *::before, *::after { animation-duration: 0s !important; animation-delay: 0s !important;' +
+        ' transition-duration: 0s !important; transition-delay: 0s !important; }';
+    }
+    if (css) {
+      var style = guestDocument.createElement('style');
+      style.setAttribute('data-demo-style', '');
+      style.textContent = css;
+      guestDocument.head.appendChild(style);
+    }
+    return dressGuestFonts(guestDocument);
+  }
+
   // The microphone is never requested: dictation's capture (src/renderer/audio/audio-capture.ts)
   // opens the mic with getUserMedia and runs it through the app's own worklet, and here the mic
   // is a silent stream from an audio graph, so the renderer's whole pipeline runs with no
@@ -1379,5 +1405,6 @@
     releaseCombo: releaseCombo,
     shieldGuestDocument: shieldGuestDocument,
     dressGuestFonts: dressGuestFonts,
+    dressServedPage: dressServedPage,
   };
 })();

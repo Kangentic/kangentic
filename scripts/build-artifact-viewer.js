@@ -27,6 +27,25 @@ const ARTIFACT_VIEWER = {
 };
 
 /**
+ * The esbuild options for the viewer script, writing to `outfile`. The web demo's build
+ * (demo/vite.config.mts) bundles the same page with these, so the demo runs the viewer the
+ * desktop serves.
+ */
+function artifactViewerBuildOptions(projectDir, outfile, options = {}) {
+  return {
+    entryPoints: [path.join(projectDir, ARTIFACT_VIEWER.sourceDir, ARTIFACT_VIEWER.entry)],
+    outfile,
+    bundle: true,
+    platform: 'browser',
+    format: 'iife',
+    target: 'chrome140',
+    minify: options.minify ?? false,
+    sourcemap: false,
+    logLevel: 'silent',
+  };
+}
+
+/**
  * Build the viewer into `<projectDir>/.vite/build/artifact-viewer/`, or into
  * `options.outDir` (the unit test builds into a temp folder).
  */
@@ -37,21 +56,11 @@ async function buildArtifactViewer(projectDir, options = {}) {
   const sourceDir = path.join(projectDir, ARTIFACT_VIEWER.sourceDir);
   const outDir = options.outDir ?? path.join(projectDir, ARTIFACT_VIEWER.outDir);
   fs.mkdirSync(outDir, { recursive: true });
-  await esbuild.build({
-    entryPoints: [path.join(sourceDir, ARTIFACT_VIEWER.entry)],
-    outfile: path.join(outDir, ARTIFACT_VIEWER.outFile),
-    bundle: true,
-    platform: 'browser',
-    format: 'iife',
-    target: 'chrome140',
-    minify: options.minify ?? false,
-    sourcemap: false,
-    logLevel: 'silent',
-  });
+  await esbuild.build(artifactViewerBuildOptions(projectDir, path.join(outDir, ARTIFACT_VIEWER.outFile), options));
   for (const file of ARTIFACT_VIEWER.staticFiles) {
     fs.copyFileSync(path.join(sourceDir, file), path.join(outDir, file));
   }
   return outDir;
 }
 
-module.exports = { ARTIFACT_VIEWER, buildArtifactViewer };
+module.exports = { ARTIFACT_VIEWER, artifactViewerBuildOptions, buildArtifactViewer };
