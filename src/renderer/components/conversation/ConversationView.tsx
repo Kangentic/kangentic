@@ -394,6 +394,8 @@ export function ConversationView({
     // pattern keeps the row under them in place when a page lands. -1 means the
     // view never counts as at the end, so a card expanding at the bottom does
     // not pin it there. Unset (the defaults) for a conversation held whole.
+    // It also holds that row when paddingStart shrinks with no row changing, as
+    // when an empty page reaches the start and the top loading row goes.
     anchorTo: paging ? 'end' : undefined,
     scrollEndThreshold: paging ? -1 : undefined,
   });
@@ -624,10 +626,6 @@ export function ConversationView({
   useEffect(() => {
     checkPaging();
   }, [rows, topEdge, bottomEdge, checkPaging]);
-
-  // The top loading row lives in the padding, which shrinks with no row changing
-  // when an empty page reaches the start. TanStack Virtual keeps the reader's row
-  // in place on a paddingStart change under anchorTo 'end', which paging sets.
 
   useEffect(() => {
     return () => {

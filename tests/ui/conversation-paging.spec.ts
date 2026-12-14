@@ -372,8 +372,9 @@ test.describe('Conversation Viewer - history paging', () => {
 
       await page.evaluate(() => (window as unknown as { __releasePage: () => void }).__releasePage());
       await expect(page.getByTestId('conversation-edge-top')).toHaveCount(0);
-      // Corrected twice, once by TanStack Virtual and once by hand, the row moves by the
-      // whole 48px loading row. The tolerance is the first test's, for measurement rounding.
+      // Left unanchored, or corrected again on top of TanStack Virtual's own anchoring, the
+      // row moves by the whole 48px loading row. The tolerance is the first test's, for
+      // measurement rounding.
       await expect.poll(async () => Math.abs(((await rowTop(page, readerTurn!)) ?? Infinity) - before!)).toBeLessThanOrEqual(6);
     } finally {
       await browser.close();

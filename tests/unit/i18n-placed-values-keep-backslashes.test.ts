@@ -3,6 +3,7 @@ import { i18n, setupI18n } from '@lingui/core';
 import { compileMessage } from '@lingui/message-utils/compileMessage';
 import { msg } from '@lingui/core/runtime-macro';
 import { englishI18n } from '../../src/shared/i18n/english';
+import { createLocaleI18n } from '../../src/renderer/i18n/catalogs';
 
 // A Windows path or a task title placed in a message keeps its backslashes.
 // Lingui before 6.13 decoded `\xHH` and `\uHHHH` across the whole interpolated
@@ -43,6 +44,33 @@ describe('placed values keep their backslashes', () => {
     const descriptor = msg`Saved`;
     const instance = freshInstance({ [descriptor.id]: 'Gespeichert \\u00e9' });
     expect(instance._(descriptor)).toBe('Gespeichert \u00e9');
+  });
+
+  // The renderer's per-locale instance (createLocaleI18n) is built from a catalog
+  // the build precompiled, with no messages compiler, so it never takes the
+  // runtime-compile path the cases above run through.
+  it('a precompiled catalog instance with no compiler keeps placed values and still decodes its own escape', () => {
+    const projectPath = WINDOWS_PATH;
+    const translatedDescriptor = msg`Moved to ${{ projectPath }}`;
+    const compiledGerman = compileMessage('Verschoben \\u00e9 nach {projectPath}');
+    const instance = setupI18n({
+      locale: 'de',
+      messages: { de: { [translatedDescriptor.id]: compiledGerman } },
+    });
+    const expected = `Verschoben é nach ${WINDOWS_PATH}`;
+    expect(instance._(translatedDescriptor)).toBe(expected);
+    expect(instance.t(translatedDescriptor)).toBe(expected);
+    expect(instance._(translatedDescriptor.id, { projectPath: WINDOWS_PATH })).toBe(expected);
+  });
+
+  it('createLocaleI18n, as the renderer builds it for a shipped locale, keeps a placed backslash path', async () => {
+    const germanInstance = await createLocaleI18n('de');
+    const baseName = WINDOWS_PATH;
+    const frame = 3;
+    const descriptor = msg`${{ baseName }}, frame ${{ frame }}`;
+    // The German catalog translates this message, so the result is German text.
+    expect(germanInstance._(descriptor)).toBe(`${WINDOWS_PATH}, Frame 3`);
+    expect(germanInstance.t(descriptor)).toBe(`${WINDOWS_PATH}, Frame 3`);
   });
 
   it('the session instance and the English instance the app uses keep them too', () => {

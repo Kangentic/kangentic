@@ -250,8 +250,7 @@ describe('the esbuild half', () => {
       'console.log(modules);',
     ].join('\n'));
     const outfile = path.join(fixtureDir, '.vite', 'build', 'modules-bundle.js');
-
-    await runInFixture(() => esbuild.build({
+    const buildOptions: esbuild.BuildOptions = {
       entryPoints: [entry],
       outfile,
       absWorkingDir: fixtureDir,
@@ -259,24 +258,15 @@ describe('the esbuild half', () => {
       platform: 'node',
       format: 'cjs',
       sourcemap: 'external',
-      plugins: [],
       logLevel: 'silent',
-    }).then(async () => {
-      // The same build again with the repo's plugins, so the control above proves the
-      // placeholder survives a plain build and only the plugin could replace it.
+    };
+
+    await runInFixture(async () => {
+      // The control: a plain build keeps the placeholder, so only the plugin could replace it.
+      await esbuild.build({ ...buildOptions, plugins: [] });
       expect(fs.readFileSync(outfile, 'utf8')).toContain('typeof __SENTRY_SERVER_MODULES__');
-      return esbuild.build({
-        entryPoints: [entry],
-        outfile,
-        absWorkingDir: fixtureDir,
-        bundle: true,
-        platform: 'node',
-        format: 'cjs',
-        sourcemap: 'external',
-        plugins: await loadRepoPlugins(),
-        logLevel: 'silent',
-      });
-    }));
+      await esbuild.build({ ...buildOptions, plugins: await loadRepoPlugins() });
+    });
 
     const bundle = fs.readFileSync(outfile, 'utf8');
     // The bare identifier, not a define the plugin put in its place.
