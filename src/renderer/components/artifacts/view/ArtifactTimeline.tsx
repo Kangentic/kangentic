@@ -249,7 +249,7 @@ export function ArtifactTimeline({ projectId, artifact, timeline, ownsKeys, shor
         </button>
         {/* The panel stands on its bottom edge, so a height that eases makes it rise as the prompt opens. */}
         <div
-          className="overflow-hidden transition-[height] duration-200 ease-out motion-reduce:transition-none"
+          className="overflow-hidden transition-[height] duration-200 ease-out motion-reduce:transition-none [.no-motion_&]:transition-none"
           style={{ height: promptOpen ? promptRows * PROMPT_ROW_PX + PROMPT_PADDING_PX : PROMPT_CLOSED_PX }}
           data-testid="artifact-timeline-prompt-body"
         >
