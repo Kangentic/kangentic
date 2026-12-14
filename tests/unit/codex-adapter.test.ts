@@ -1760,6 +1760,64 @@ describe('Codex Adapter', () => {
         await expect(scan).resolves.toBeNull();
       });
 
+      // Codex stamps session_meta with its launch, and it launches when the shell runs the typed
+      // line. A zsh on macOS ran it 30 to 60 s after the spawn, so the stamp fell past a window
+      // measured from the spawn, and the file stayed ruled out for the rest of the scan (Sentry
+      // DESKTOP-36 on 0.72.0, GitHub #1261). The file is seen here before the line's time is known.
+      describe('when the shell runs the typed line late', () => {
+        it('captures a rollout stamped 45 s in, once the line is known to have run at 44 s', async () => {
+          const id = '5e5e5e5e-6f6f-4070-8181-929292929292';
+          const spawnedAt = new Date();
+          let typedLineRanAt: Date | null = null;
+          const scan = CodexSessionHistoryParser.captureSessionIdFromFilesystem({
+            spawnedAt, cwd: '/tmp/task-slow-shell', shouldContinue: () => true, typedLineRanAt: () => typedLineRanAt,
+          });
+          await vi.advanceTimersByTimeAsync(45_000);
+          writeRollout(id, '/tmp/task-slow-shell', new Date(spawnedAt.getTime() + 45_000));
+          await vi.advanceTimersByTimeAsync(1_500);
+          typedLineRanAt = new Date(spawnedAt.getTime() + 44_000);
+          await vi.advanceTimersByTimeAsync(1_500);
+          await expect(scan).resolves.toBe(id);
+        });
+
+        it('never takes a sibling launched after its window, however late its own line ran', async () => {
+          const spawnedAt = new Date();
+          const scan = CodexSessionHistoryParser.captureSessionIdFromFilesystem({
+            spawnedAt, cwd: '/tmp/task-slow-sibling', shouldContinue: () => true,
+            typedLineRanAt: () => new Date(spawnedAt.getTime() + 44_000),
+          });
+          await vi.advanceTimersByTimeAsync(80_000);
+          writeRollout('6f6f6f6f-7070-4181-9292-a3a3a3a3a3a3', '/tmp/task-slow-sibling', new Date(spawnedAt.getTime() + 80_000));
+          await vi.advanceTimersByTimeAsync(5 * 60_000);
+          await expect(scan).resolves.toBeNull();
+        });
+
+        it('keeps the spawn\'s window for a line run at once', async () => {
+          const ownId = '70707070-8181-4292-a3a3-b4b4b4b4b4b4';
+          const spawnedAt = new Date();
+          const scan = CodexSessionHistoryParser.captureSessionIdFromFilesystem({
+            spawnedAt, cwd: '/tmp/task-quick-shell', shouldContinue: () => true,
+            typedLineRanAt: () => new Date(spawnedAt.getTime() + 500),
+          });
+          writeRollout('81818181-9292-43a3-b4b4-c5c5c5c5c5c5', '/tmp/task-quick-shell', new Date(spawnedAt.getTime() + 31_500));
+          await vi.advanceTimersByTimeAsync(1_500);
+          writeRollout(ownId, '/tmp/task-quick-shell', new Date(spawnedAt.getTime() + 3_000));
+          await vi.advanceTimersByTimeAsync(1_500);
+          await expect(scan).resolves.toBe(ownId);
+        });
+
+        it('keeps the spawn\'s window while the line\'s time is never known', async () => {
+          const spawnedAt = new Date();
+          const scan = CodexSessionHistoryParser.captureSessionIdFromFilesystem({
+            spawnedAt, cwd: '/tmp/task-no-line', shouldContinue: () => true, typedLineRanAt: () => null,
+          });
+          await vi.advanceTimersByTimeAsync(45_000);
+          writeRollout('92929292-a3a3-44b4-c5c5-d6d6d6d6d6d6', '/tmp/task-no-line', new Date(spawnedAt.getTime() + 45_000));
+          await vi.advanceTimersByTimeAsync(5 * 60_000);
+          await expect(scan).resolves.toBeNull();
+        });
+      });
+
       // Each of these watches the parser's own file reads, so a regression that stops
       // remembering a ruled-out file shows as a second read of the same path.
       describe('across passes of one scan', () => {

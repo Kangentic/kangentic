@@ -8997,18 +8997,28 @@ export interface AdapterRuntimeStrategy {
        * and Codex read it.
        */
       claimedSessionIds?: () => ReadonlySet<string>;
+      /**
+       * When the shell ran the typed line (the session's `agentOutputAt`), or
+       * null while it has not, read afresh on each poll. An agent whose session
+       * file is stamped with its launch time measures its window's upper bound
+       * from this instead of the spawn, since a slow shell can run the line a
+       * minute in (Sentry DESKTOP-36 on 0.72.0, GitHub #1261). The lower bound
+       * stays at `spawnedAt`. Codex reads it.
+       */
+      typedLineRanAt?: () => Date | null;
     }): Promise<string | null>;
     /**
      * True when `fromFilesystem` only matches a session made within a minute of
-     * its own spawn (`SessionIdManager.FOLDER_SCAN_AMBIGUITY_MS`), however long
-     * it polls. The manager drops a folder match while another session of the
-     * same agent in the folder is still scanning, because a scan with no such
-     * bound (Kimi's) can see a session started any time later. A sibling whose
-     * scan declares this cannot take a session started more than a minute after
-     * it, so it does not make a later sibling's match ambiguous. Codex declares
-     * it: its match is bounded by `session_meta`'s launch time, and without it two
-     * hook-less Command Terminals in one folder dropped each other's match for
-     * as long as the untouched one waited for its first message.
+     * its own launch: the shell's run of the typed line (`typedLineRanAt`), or the
+     * spawn when that is not known (`SessionIdManager.FOLDER_SCAN_AMBIGUITY_MS`),
+     * however long it polls. The manager drops a folder match while another
+     * session of the same agent in the folder is still scanning, because a scan
+     * with no such bound (Kimi's) can see a session started any time later. A
+     * sibling whose scan declares this cannot take a session launched more than
+     * a minute after it, so it does not make a later sibling's match ambiguous.
+     * Codex declares it: its match is bounded by `session_meta`'s launch time,
+     * and without it two hook-less Command Terminals in one folder dropped each
+     * other's match for as long as the untouched one waited for its first message.
      */
     readonly filesystemMatchWithinSpawnWindow?: boolean;
     /**
