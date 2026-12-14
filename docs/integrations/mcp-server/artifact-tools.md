@@ -230,7 +230,7 @@ Artifacts view never loads its address again over it.
 
 A canvas that redraws two screens needs the second one captured too, and a second call would make
 a second artifact. With `artifactId` the same capture is written into the drawing folder as
-`<title in lowercase with dashes>.html` (`captureBoardInto`), on the host for an SSH project. Nothing is saved, no
+`<title in lowercase with dashes>.html` (`screen.html` for a title with no letter or digit, `captureBoardInto`), on the host for an SSH project. Nothing is saved, no
 artifact is made and no view is told. The answer names the file, the folder, and the `canvas.json`
 entry to add (`file`, `title`, and the page's `width`), and the agent then saves the folder with
 `kangentic_artifact_save` and that `artifactId`. A file name the folder already holds when the call
