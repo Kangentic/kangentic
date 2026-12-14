@@ -310,6 +310,7 @@ export class HelperServer {
     const installId = String(peer.identity.installId ?? '');
     if (!installId) return 'The link did not say which Kangentic installation it is.';
     if (this.ownerInstallId !== null && installId !== this.ownerInstallId && (this.endpoint.connected || this.liveSessionCount > 0)) {
+      // HostStatusBook reads this sentence as unreachable at once. Keep these words.
       return `This host is in use by another Kangentic installation (${this.ownerLabel}).`;
     }
     // Accepted, and the endpoint replays right after this returns, so the owner is recorded now.

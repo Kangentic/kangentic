@@ -166,6 +166,16 @@ test('marks a remote project with its host, and warns above the board only while
   await setHostState('unreachable');
   await expect(chip).toHaveAttribute('data-host-state', 'unreachable');
   await expect(strip).toContainText('Build server is unreachable');
+
+  // The helper's refusal is the strip's own line, the moment the host reads as unreachable.
+  await page.evaluate(async () => {
+    const hosts = await window.electronAPI.ssh.listHosts();
+    const reason = 'This host is in use by another Kangentic installation (OTHER-PC).';
+    (window as unknown as Record<string, unknown>).__mockSshHosts = hosts.map((status) => ({ ...status, state: 'unreachable', detail: reason }));
+    (window as unknown as { __mockFireSshHostsChanged: () => void }).__mockFireSshHostsChanged();
+  });
+  await expect(strip).toContainText('This host is in use by another Kangentic installation (OTHER-PC).');
+  await expect(strip).not.toContainText('Build server is unreachable');
   await page.evaluate(() => {
     delete (window as unknown as Record<string, unknown>).__mockSshHosts;
   });

@@ -1,5 +1,6 @@
 import { CircleExclamationPoint, LoaderCircle, Server } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
+import { hostHeldByAnotherInstallation } from '../../../../shared/host-held';
 import { IconSlot } from '../../IconSlot';
 import { Tooltip } from '../../Tooltip';
 import { useSshStore } from '../../../stores/ssh-store';
@@ -7,7 +8,8 @@ import { useSshStore } from '../../../stores/ssh-store';
 /**
  * A 20 by 20 square after a remote project's name (#913): a server icon while its host is connected, a
  * grey spinner while the link comes back, a red warning when the host cannot be reached. The host and its
- * state are in the hover tip. Amber is not used here: it is reserved for "an agent needs you".
+ * state are in the hover tip. A refusal that another installation holds the host puts that sentence
+ * in the tip. Amber stays reserved for "an agent needs you".
  *
  * The glyph changes element type with the state, inside a row that is itself a button, so it renders
  * through `IconSlot` (`.claude/rules/activity-marks.md`) or a push that swapped it mid-click would drop the
@@ -33,9 +35,10 @@ export function HostChip({ hostId }: { hostId: string }) {
           : t`Reconnecting…`;
   const unreachable = state === 'unreachable';
   const waiting = state === 'connecting' || state === 'reconnecting';
+  const heldDetail = hostHeldByAnotherInstallation(status.detail) ? status.detail : null;
 
   return (
-    <Tooltip label={t`${hostName}: ${stateLabel}`}>
+    <Tooltip label={heldDetail ? `${hostName}: ${heldDetail}` : t`${hostName}: ${stateLabel}`}>
       <IconSlot
         size={20}
         className={`shrink-0 rounded border ${unreachable ? 'border-danger/50 text-danger' : 'border-edge text-fg-faint'}`}

@@ -149,9 +149,9 @@ One frame carries at most 256 KiB of JSON and 1 MiB of raw bytes. A TUI's scroll
 
 ## Connection state
 
-Each host is Connecting, Connected, Reconnecting or Unreachable. A connection that has not come up for about 20 seconds reads as Unreachable, with the link's own words as the reason, and the link keeps retrying underneath. Unreachable is not gone: every agent on the host keeps running.
+Each host is Connecting, Connected, Reconnecting or Unreachable. A connection that has not come up for about 20 seconds reads as Unreachable, with the link's own words as the reason, and the link keeps retrying underneath. A refusal that this host is in use by another Kangentic installation is Unreachable at once, with that sentence as the reason, and the retries continue until the other side lets go. Every agent on the host keeps running.
 
-A remote project shows its host as a 20 by 20 square after its name in the project list: a server icon when connected, a grey spinner while reconnecting, a red warning when unreachable. A strip above the board appears only while the open project's host is not connected, says its agents keep running, and offers Reconnect once the host is unreachable.
+A remote project shows its host as a 20 by 20 square after its name in the project list: a server icon when connected, a grey spinner while reconnecting, a red warning when unreachable. The square's tip names the host and the state, and names that refusal when it is the reason. A strip above the board appears only while the open project's host is not connected. While the link is still trying, the strip says the agents keep running. Once the host is unreachable, the strip shows that refusal when it is the reason, and offers Reconnect.
 
 ## A drop, a quit and a restart
 
