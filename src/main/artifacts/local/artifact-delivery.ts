@@ -127,9 +127,14 @@ function messageFor(input: ArtifactSendInput, artifact: LocalArtifact, capturePa
   return buildNotesMessage(artifact, input.version, input.notes, capturePath, about);
 }
 
-/** The design guide as Settings > Artifacts holds it, or the default. */
-function currentGuide(context: IpcContext): string {
-  return designGuideText(context.configManager.load().artifacts?.designGuide);
+/** The conversation a session's messages go to, for the guide's delivery record. */
+export function guideConversationOf(context: IpcContext, sessionId: string): GuideConversation {
+  const agentName = context.sessionManager.getSessionAgentName(sessionId);
+  const adapter = agentName ? agentRegistry.get(agentName) : undefined;
+  return {
+    id: context.sessionManager.getSession(sessionId)?.agentSessionId ?? null,
+    reportsCompaction: adapter?.reportsCompaction === true,
+  };
 }
 
 const artifactPromptReporter = createChokepointReporter('local_artifacts');
@@ -207,7 +212,7 @@ async function deliverArtifactMessage(context: IpcContext, scope: ArtifactDelive
     }
   }
 
-  const guide = currentGuide(context);
+  const guide = designGuideText(context.configManager.load().artifacts?.designGuide);
   if (!sessionId) {
     const message = messageFor(input, artifact, null, { guide: guideDelivery(scope.projectId, null, guide, NO_CONVERSATION).guide });
     // A second press of Edit before an agent runs asks for the same thing
@@ -230,10 +235,7 @@ async function deliverArtifactMessage(context: IpcContext, scope: ArtifactDelive
     : null;
   const agentName = context.sessionManager.getSessionAgentName(sessionId);
   const adapter = agentName ? agentRegistry.get(agentName) : undefined;
-  const guideNow = guideDelivery(scope.projectId, sessionId, guide, {
-    id: context.sessionManager.getSession(sessionId)?.agentSessionId ?? null,
-    reportsCompaction: adapter?.reportsCompaction === true,
-  });
+  const guideNow = guideDelivery(scope.projectId, sessionId, guide, guideConversationOf(context, sessionId));
   const payload = messageFor(input, artifact, capture?.agentPath ?? null, {
     brief: designSessionId ? designAgentBrief(designSessionId) : null,
     guide: guideNow.guide,
@@ -251,6 +253,8 @@ async function deliverArtifactMessage(context: IpcContext, scope: ArtifactDelive
       verifier,
     }));
   } catch (caught) {
+    // An Edit with no notes is Kangentic's text, recorded with its guide before the paste. The
+    // paste's own failure takes that record back (`TerminalSubmit`, `recordKangenticTypedFailed`).
     if (capture) {
       // report-ok: removing an unread capture file; a miss leaves one file the session's cleanup removes
       await fs.promises.rm(capture.absolutePath, { force: true }).catch(() => undefined);

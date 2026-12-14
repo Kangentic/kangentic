@@ -14,8 +14,11 @@ import { TaskRepository } from '../../src/main/db/repositories/task-repository';
 import { handleArtifactDelete, handleArtifactList, handleArtifactOpen, handleArtifactOriginal, handleArtifactPicture, handleArtifactRead, handleArtifactRename, handleArtifactSave, localArtifactsMoveRefusal, MAX_CARD_NAME_LENGTH } from '../../src/main/agent/commands/artifact-commands';
 import { artifactPicture, PictureSelectorMiss } from '../../src/main/artifacts/local/artifact-still';
 import { LocalArtifactRefusal, LocalArtifactStore } from '../../src/main/artifacts/local/local-artifact-store';
-import { localArtifactEvents } from '../../src/main/artifacts/local/local-artifact-service';
+import { drawingsFsFor, localArtifactEvents } from '../../src/main/artifacts/local/local-artifact-service';
+import { localArtifactFs } from '../../src/main/artifacts/local/artifact-fs';
 import { closeArtifactBuild } from '../../src/main/artifacts/local/artifact-builds';
+import { linkBoardManifest } from '../../src/main/artifacts/local/artifact-originals';
+import { MAX_BOARD_TITLE_LENGTH } from '../../src/shared/artifacts/canvas-manifest';
 import { agentPathsForProject } from '../../src/main/remote/host-paths';
 import type { CommandContext } from '../../src/main/agent/commands/types';
 import type { LocalArtifactsChangedEvent, Task } from '../../src/shared/types';
@@ -370,6 +373,166 @@ describe('local artifact MCP handlers', () => {
       // Control: the same calls with a short name save.
       expect((await handleArtifactOriginal({ name: 'Card links review' }, context)).success).toBe(true);
       expect((await handleArtifactSave({ path: writeCanvas('short', 'Pricing'), name: 'Card links review' }, context)).success).toBe(true);
+    });
+
+    describe('with artifactId: another screen of a canvas the agent already has (#1448)', () => {
+      // The manifest is the pane capture's own producer's (pane-original.ts), so a drift in its shape fails here.
+      const CAPTURED_SCREEN = {
+        ...CAPTURED,
+        name: 'Checkout',
+        files: [
+          { path: 'index.html', bytes: Buffer.from('<h1>The checkout page</h1>') },
+          linkBoardManifest('Checkout', 1440),
+        ],
+      };
+
+      async function savedCanvas(context: CommandContext): Promise<string> {
+        const saved = await handleArtifactSave({ path: writeCanvas('first-screen', 'Pricing'), name: 'Pricing page' }, context);
+        events.length = 0;
+        return (saved.data as { artifactId: string }).artifactId;
+      }
+
+      it('writes the pane\'s page into the drawing folder as a board file, and makes no artifact', async () => {
+        const context: CommandContext = { ...makeContext(db, projectPath, task.id), capturedOriginal: CAPTURED_SCREEN };
+        const artifactId = await savedCanvas(context);
+        const answer = await handleArtifactOriginal({ artifactId, name: 'Checkout page' }, context);
+        expect(answer.success).toBe(true);
+        const drawingFolder = path.join(projectPath, '.kangentic', 'drawings', task.id);
+        const data = answer.data as { artifactId: string; file: string; drawingFolder: string; board: unknown; location: string };
+        expect(data).toEqual({
+          artifactId,
+          file: path.join(drawingFolder, 'checkout-page.html'),
+          drawingFolder,
+          board: { file: 'checkout-page.html', title: 'Checkout page', width: 1440 },
+          location: 'local',
+        });
+        expect(fs.readFileSync(data.file, 'utf8')).toBe('<h1>The checkout page</h1>');
+        // The capture's own one-board manifest is not written: the agent's canvas.json is the list.
+        expect(fs.readdirSync(drawingFolder)).toEqual(['checkout-page.html']);
+        // The answer is all an agent reads: the file, the folder, the entry to add and the id to save with.
+        for (const value of [data.file, drawingFolder, JSON.stringify(data.board), artifactId]) expect(answer.message).toContain(value);
+
+        expect((await new LocalArtifactStore(localArtifactFs(projectPath)).list(task.id)).map((artifact) => artifact.id)).toEqual([artifactId]);
+        expect(new TaskRepository(db).getById(task.id)?.local_artifacts).toHaveLength(1);
+        expect(events).toEqual([]);
+      });
+
+      it('names the file after the page\'s own title when no name is given, in the task\'s worktree when it has one', async () => {
+        const worktree = path.join(projectPath, '.kangentic', 'worktrees', '7');
+        const context: CommandContext = { ...makeContext(db, projectPath, task.id), capturedOriginal: CAPTURED_SCREEN };
+        const artifactId = await savedCanvas(context);
+        new TaskRepository(db).update({ id: task.id, worktree_path: worktree });
+        const answer = await handleArtifactOriginal({ artifactId }, context);
+        expect((answer.data as { file: string }).file).toBe(path.join(worktree, '.kangentic', 'drawings', task.id, 'checkout.html'));
+      });
+
+      it('refuses a file name the drawing already has, a path, an artifact the task lacks and a pane with no page', async () => {
+        const context: CommandContext = { ...makeContext(db, projectPath, task.id), capturedOriginal: CAPTURED_SCREEN };
+        const artifactId = await savedCanvas(context);
+        const drawingFolder = path.join(projectPath, '.kangentic', 'drawings', task.id);
+        fs.mkdirSync(drawingFolder, { recursive: true });
+        fs.writeFileSync(path.join(drawingFolder, 'Checkout.html'), '<h1>Drawn already</h1>');
+
+        const taken = await handleArtifactOriginal({ artifactId }, context);
+        expect(taken.error).toContain('already has checkout.html');
+        expect(fs.readFileSync(path.join(drawingFolder, 'Checkout.html'), 'utf8')).toBe('<h1>Drawn already</h1>');
+
+        const picture = path.join(root, 'shot.png');
+        fs.writeFileSync(picture, Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+        expect((await handleArtifactOriginal({ artifactId, path: picture }, context)).error).toContain('takes no path');
+        expect((await handleArtifactOriginal({ artifactId: 'abcdefghijkl' }, context)).error).toContain('has no artifact abcdefghijkl');
+        expect((await handleArtifactOriginal({ artifactId }, makeContext(db, projectPath, task.id))).error).toContain('Browser pane');
+        expect(fs.readdirSync(drawingFolder)).toEqual(['Checkout.html']);
+        expect(new TaskRepository(db).getById(task.id)?.local_artifacts).toHaveLength(1);
+      });
+
+      it('names the file from the title: screen for a title with no Latin letter, and a stem of 60 characters with no trailing dash', async () => {
+        const context: CommandContext = { ...makeContext(db, projectPath, task.id), capturedOriginal: CAPTURED_SCREEN };
+        const artifactId = await savedCanvas(context);
+        const japanese = await handleArtifactOriginal({ artifactId, name: 'チェックアウト' }, context);
+        expect((japanese.data as { board: { file: string } }).board.file).toBe('screen.html');
+
+        // The 60th character is the separator, so the cut leaves a dash that must go. 70 < MAX_BOARD_TITLE_LENGTH, so the title cut leaves it whole.
+        const title = `${'a'.repeat(59)} ${'b'.repeat(10)}`;
+        expect(title).toHaveLength(70);
+        expect(title.length).toBeLessThan(MAX_BOARD_TITLE_LENGTH);
+        const long = await handleArtifactOriginal({ artifactId, name: title }, context);
+        const file = (long.data as { board: { file: string } }).board.file;
+        expect(file).toBe(`${'a'.repeat(59)}.html`);
+        expect(file.replace(/\.html$/, '').length).toBeLessThanOrEqual(60);
+
+        // No dash to trim: a title of one long word is cut at 60 exactly.
+        const word = await handleArtifactOriginal({ artifactId, name: 'c'.repeat(100) }, context);
+        expect((word.data as { board: { file: string } }).board.file).toBe(`${'c'.repeat(60)}.html`);
+      });
+
+      it('cuts a captured page\'s own long title to the board title limit and does not refuse it as a card name', async () => {
+        const heading = 'Checkout '.repeat(30);
+        expect(heading.length).toBeGreaterThan(MAX_BOARD_TITLE_LENGTH);
+        const context: CommandContext = { ...makeContext(db, projectPath, task.id), capturedOriginal: { ...CAPTURED_SCREEN, name: heading } };
+        const artifactId = await savedCanvas(context);
+        const answer = await handleArtifactOriginal({ artifactId }, context);
+        expect(answer.success).toBe(true);
+        expect((answer.data as { board: { title: string } }).board.title).toHaveLength(MAX_BOARD_TITLE_LENGTH);
+        expect((answer.data as { board: { title: string } }).board.title).toBe(heading.slice(0, MAX_BOARD_TITLE_LENGTH));
+      });
+
+      it('rejects, writing nothing, when the capture came without its width', async () => {
+        const withoutWidth = { ...CAPTURED_SCREEN, files: CAPTURED_SCREEN.files.filter((file) => file.path !== 'canvas.json') };
+        const context: CommandContext = { ...makeContext(db, projectPath, task.id), capturedOriginal: withoutWidth };
+        const artifactId = await savedCanvas(context);
+        await expect(handleArtifactOriginal({ artifactId }, context)).rejects.toThrow('without its page or its width');
+        expect(fs.existsSync(path.join(projectPath, '.kangentic', 'drawings', task.id))).toBe(false);
+      });
+
+      it('writes a remote project\'s board file on the host, through the host access, and answers with host paths', async () => {
+        const shellFolder = path.join(root, 'shell');
+        const commands: Array<{ file: string; args: string[]; stdin?: string }> = [];
+        const runCommand = vi.fn(async (request: { file: string; args: string[]; stdin?: string }) => {
+          commands.push(request);
+          // The folder listing finds no board file yet; every other script (the write) succeeds.
+          const listing = request.args[2] === 'kangentic-artifacts';
+          return { code: 0, stdout: listing ? 'KG:missing\n' : 'KG:ok\n', stderr: '', timedOut: false };
+        });
+        const context: CommandContext = {
+          ...makeContext(db, shellFolder, task.id),
+          capturedOriginal: CAPTURED_SCREEN,
+          agentPaths: () => agentPathsForProject({ path: shellFolder, remote: { hostId: 'host-1', path: '/home/dev/app' } as never }),
+          hostAccess: () => ({ runCommand }) as never,
+        };
+        const get = vi.spyOn(LocalArtifactStore.prototype, 'get').mockResolvedValue({ id: 'abcdefghijkl', name: 'Pricing page' } as never);
+        try {
+          const answer = await handleArtifactOriginal({ artifactId: 'abcdefghijkl', name: 'Checkout page' }, context);
+          expect(answer.success).toBe(true);
+          const drawingFolder = `/home/dev/app/.kangentic/drawings/${task.id}`;
+          expect(answer.data).toEqual({
+            artifactId: 'abcdefghijkl',
+            file: `${drawingFolder}/checkout-page.html`,
+            drawingFolder,
+            board: { file: 'checkout-page.html', title: 'Checkout page', width: 1440 },
+            location: 'host',
+          });
+          expect(answer.message).not.toContain(shellFolder);
+          // The bytes went to the host as a base64 chunk for that path, and nothing was written on this disk.
+          const written = commands.find((request) => request.args.includes(`${drawingFolder}/checkout-page.html`) && request.args.includes('first'));
+          expect(Buffer.from(written?.stdin ?? '', 'base64').toString('utf8')).toBe('<h1>The checkout page</h1>');
+          expect(fs.existsSync(shellFolder)).toBe(false);
+        } finally {
+          get.mockRestore();
+        }
+      });
+
+      it('roots a remote project\'s drawings on the host, in the folder the agent draws in there', () => {
+        const shellFolder = path.join(root, 'shell');
+        const agentPaths = agentPathsForProject({ path: shellFolder, remote: { hostId: 'host-1', path: '/home/dev/app' } as never });
+        const place = { projectPath: shellFolder, agentPaths, hostAccess: () => ({}) as never };
+        const drawings = drawingsFsFor(place, path.join(shellFolder, '.kangentic', 'worktrees', '7'));
+        expect(drawings.location).toBe('host');
+        expect(drawings.root).toBe('/home/dev/app/.kangentic/worktrees/7/.kangentic/drawings');
+        expect(drawingsFsFor(place, shellFolder).root).toBe('/home/dev/app/.kangentic/drawings');
+        // A host that is gone is refused, never answered from this computer's stand-in folder.
+        expect(() => drawingsFsFor({ ...place, hostAccess: () => null }, shellFolder)).toThrow(LocalArtifactRefusal);
+      });
     });
 
     it('reads a remote project\'s screenshot on the host and answers with the host\'s folders', async () => {

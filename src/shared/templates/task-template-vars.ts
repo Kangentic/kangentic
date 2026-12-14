@@ -68,6 +68,7 @@ export const TASK_TEMPLATE_VAR_NAMES = [
   'attachments',
   'artifacts',
   'port',
+  'design_guide',
   'column',
   'fromColumn',
   'toColumn',
@@ -256,6 +257,14 @@ export const TASK_TEMPLATE_VARS: readonly TaskTemplateVarInfo[] = [
     description: msg`Dev-server port this task reserved. Usually empty - one exists only once an agent asks for it.`,
     contexts: EVERYWHERE,
     availability: msg`Empty until an agent reserves a port.`,
+  },
+  // For a column whose agent draws (#1448): its message carries the guide, so the
+  // first canvas follows it. Without it the guide arrives with the first note.
+  {
+    name: 'design_guide',
+    chip: '{{design_guide}}',
+    description: msg`The design guide from Settings > Artifacts, for a column whose agent draws a canvas.`,
+    contexts: EVERYWHERE,
   },
   // The move. These are why `contexts` exists: a spawn prompt is not a move, so
   // offering them there would be offering a permanent empty string.

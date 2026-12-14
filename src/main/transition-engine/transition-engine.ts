@@ -85,6 +85,8 @@ interface TransitionEngineConfig {
    * already reads the project row for `default_agent` and used to drop the rest.
    */
   projectName: string | null;
+  /** The design guide a column's `{{design_guide}}` resolves to (`configuredDesignGuide`), read by the factory. */
+  designGuide: string;
   gitConfig: AppConfig['git'];
   mcpServerEnabled?: boolean;
   /** The Agent Browser switch, resolved (`CommandOptions.browserAutomationEnabled`). */
@@ -457,6 +459,7 @@ export class TransitionEngine {
       move: null,
       // A workflow task's <workflow> block; null for every other task.
       workflow: readWorkflowPromptFacts(task, this.getConfig().projectId),
+      designGuide: this.getConfig().designGuide,
     });
     return this.executeSpawnAgent({
       promptTemplate: skipPromptTemplate ? undefined : (spawnOverrides?.firstMessage ?? DEFAULT_SPAWN_PROMPT_TEMPLATE),
@@ -641,6 +644,7 @@ export class TransitionEngine {
       },
       agentReply: options.agentReply ?? null,
       workflow: readWorkflowPromptFacts(task, config.projectId),
+      designGuide: config.designGuide,
     });
   }
 
@@ -826,6 +830,7 @@ export class TransitionEngine {
       projectName: engineConfig.projectName ?? null,
       move: null,
       workflow: readWorkflowPromptFacts(task, engineConfig.projectId),
+      designGuide: engineConfig.designGuide,
     });
     return this.executeSpawnAgent(config, task, templateVars, permissionOverride, undefined, signal, agentOverride, undefined, spawnOverrides);
   }

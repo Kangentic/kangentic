@@ -28,6 +28,7 @@ import {
 } from '../../src/shared/templates/task-template-vars';
 import { TASK_TEMPLATE_RESOLVERS, resolveTaskTemplateVars } from '../../src/main/agent/shared/task-template-resolvers';
 import { interpolateTaskTemplate } from '../../src/main/agent/shared/template-utils';
+import { guideInText } from '../../src/main/artifacts/design-guide-block';
 import type { Task } from '../../src/shared/types';
 
 const REPO_ROOT = path.resolve(__dirname, '../..');
@@ -310,6 +311,29 @@ describe('resolveTaskTemplateVars: {{port}} resolves the task\'s leased dev-serv
       devPort: null,
     });
     expect(vars.port).toBe('');
+  });
+});
+
+describe('resolveTaskTemplateVars: {{design_guide}} carries the guide in its tagged block', () => {
+  const context = { task: makeTask(), defaultBaseBranch: 'main', attachmentPaths: [], devPort: null };
+
+  // The block is the one a note from the Artifacts view carries, so the guide's
+  // delivery record reads a column's message the same way (`guideInText`).
+  it('resolves to a block the delivery record reads the guide back from', () => {
+    const vars = resolveTaskTemplateVars({ ...context, designGuide: 'One decision per board.\n' });
+    expect(vars.design_guide).toMatch(/^<design_guide>\n[^\n]+\nOne decision per board\.\n<\/design_guide>$/);
+    expect(guideInText(`Design phase.\n\n${vars.design_guide}`)).toBe('One decision per board.');
+  });
+
+  it('keeps the guide\'s own spacing and line breaks through interpolation', () => {
+    const vars = resolveTaskTemplateVars({ ...context, designGuide: 'Draw it.\n\nSave  early.' });
+    expect(interpolateTaskTemplate('Design  phase.\n\n{{design_guide}}', vars)).toContain('Draw it.\n\nSave  early.');
+  });
+
+  it('resolves empty with no guide, so the keyword drops out of the message', () => {
+    const vars = resolveTaskTemplateVars({ ...context, designGuide: null });
+    expect(vars.design_guide).toBe('');
+    expect(interpolateTaskTemplate('Design phase. {{design_guide}}', vars)).toBe('Design phase.');
   });
 });
 

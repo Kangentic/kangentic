@@ -16,6 +16,7 @@ import { resolveDefaultBaseBranch } from '../ipc/handlers/git-stats-capture';
 import { getDevPortForTask } from '../dev-ports/dev-port-allocator';
 import { getProjectRepos } from '../ipc/helpers/project-repos';
 import { readWorkflowPromptFacts } from '../workflows/workflow-prompt-facts';
+import { configuredDesignGuide } from '../artifacts/design-guide-delivery';
 
 /** The task variables a saved prompt sent to `task` resolves with. No move: a prompt is not one. */
 export function promptTemplateVarsForTask(context: IpcContext, projectId: string, task: Task): Record<string, string> {
@@ -30,6 +31,7 @@ export function promptTemplateVarsForTask(context: IpcContext, projectId: string
     projectName: project?.name ?? null,
     move: null,
     workflow: readWorkflowPromptFacts(task, projectId),
+    designGuide: configuredDesignGuide(context.configManager, projectPath),
   });
 }
 

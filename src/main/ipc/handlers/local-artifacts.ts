@@ -18,7 +18,7 @@ import { IPC } from '../../../shared/ipc-channels';
 import { RefusalError } from '../../../shared/error-reporting/refusal';
 import { isArtifactTaskId, isLocalArtifactId } from '../../../shared/artifacts/local-artifacts';
 import type { ArtifactImportProgress, ArtifactPublishing, ArtifactSendResult, LocalArtifact, LocalArtifactUrls, LocalArtifactsChangedEvent } from '../../../shared/types';
-import { inDeliveryOrder, sendArtifactMessage } from '../../artifacts/local/artifact-delivery';
+import { guideConversationOf, inDeliveryOrder, sendArtifactMessage } from '../../artifacts/local/artifact-delivery';
 import { activeArtifactPublisher } from '../../artifacts/local/artifact-publish';
 import { publishButtonsShown } from '../../artifacts/local/publish-buttons-shown';
 import { linkKind, originalFromAnyLink, originalFromFile, originalFromPath, type OriginalInput } from '../../artifacts/local/artifact-originals';
@@ -100,7 +100,7 @@ export function registerLocalArtifactHandlers(context: IpcContext): void {
   // To the main window and every pop-out that hosts task windows (the Agent Monitor's).
   localArtifactEvents.on('changed', (event: LocalArtifactsChangedEvent) => broadcast(context.mainWindow, IPC.ARTIFACTS_CHANGED, event));
   registerDesignAgentLifecycle(context);
-  registerDesignGuideDelivery(context);
+  registerDesignGuideDelivery(context, (sessionId) => guideConversationOf(context, sessionId));
 
   ipcMain.handle(IPC.ARTIFACTS_LIST, async (_event, taskId: unknown, projectId: unknown): Promise<LocalArtifact[]> => {
     const scope = scopeOf(context, projectId, taskId);

@@ -15,7 +15,8 @@ import type { ArtifactNoteInput, LocalArtifact } from '../../src/shared/types';
 vi.mock('../../src/main/browser/browser-lane-manager', () => ({ withSnapshotPage: vi.fn(), DEFAULT_LANE_WIDTH: 1280 }));
 const { boardLetter, optionCode, parseCanvasManifest } = await import('../../src/shared/artifacts/canvas-manifest');
 
-const { buildEditMessage, buildNotesMessage, buildPublishMessage, formatNote, GUIDE_REPLACES } = await import('../../src/main/artifacts/local/artifact-messages');
+const { buildEditMessage, buildNotesMessage, buildPublishMessage, formatNote } = await import('../../src/main/artifacts/local/artifact-messages');
+const { GUIDE_REPLACES, designGuideBlock, guideInText } = await import('../../src/main/artifacts/design-guide-block');
 const { checkedNotes } = await import('../../src/main/artifacts/local/artifact-delivery');
 const { FIGMA_PICTURE_FILE, figmaOriginal, findClaudeContentFrame, isClaudeContentHost, linkKind, originalFromFile } = await import('../../src/main/artifacts/local/artifact-originals');
 
@@ -130,6 +131,18 @@ describe('the design guide', () => {
     expect(buildNotesMessage(artifact(), 1, [note({ board: 0 })], null, about)).toContain(`${tagged}\n`);
     expect(buildEditMessage(original, [], null, about)).toContain(tagged);
     expect(buildNotesMessage(artifact(), 1, [note({ board: 0 })], null, { brief: 'Only draw.', guide: null })).not.toContain('design_guide');
+  });
+
+  it('is one block wherever it rides, and a message that carries it gives the guide back', () => {
+    // A column's message carries `designGuideBlock`; a note carries the same lines.
+    expect(designGuideBlock('One decision per board.\n')).toBe(`<design_guide>\n${GUIDE_REPLACES}\nOne decision per board.\n</design_guide>`);
+    const notes = buildNotesMessage(artifact(), 1, [note({ board: 0 })], null, { guide: 'One decision per board.\n' });
+    expect(guideInText(notes)).toBe('One decision per board.');
+    expect(guideInText(`Design phase.\r\n\r\n${designGuideBlock('Draw it.').replace(/\n/g, '\r\n')}`)).toBe('Draw it.');
+    // An edited guide sent later is the one the agent holds.
+    expect(guideInText(`${designGuideBlock('Old.')}\nnotes\n${designGuideBlock('New.')}`)).toBe('New.');
+    expect(guideInText('The owner wrote <design_guide> in a note.')).toBeNull();
+    expect(guideInText('{{design_guide}}')).toBeNull();
   });
 });
 

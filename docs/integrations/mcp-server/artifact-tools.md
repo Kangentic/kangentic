@@ -13,6 +13,9 @@ sources:
   - resource: src/main/artifacts/local/pane-original.ts
   - resource: src/main/artifacts/local/artifact-originals.ts
   - resource: src/main/artifacts/drawing-folder.ts
+  - resource: src/shared/artifacts/design-guide.ts
+  - resource: src/main/artifacts/design-guide-block.ts
+  - resource: src/main/artifacts/local/artifact-delivery.ts
   - resource: src/main/artifacts/local/file-originals.ts
   - resource: src/main/artifacts/local/office-originals.ts
   - resource: src/main/artifacts/local/convert-file-reporting.ts
@@ -201,12 +204,14 @@ project's folder under this task's id.
 
 ## kangentic_artifact_original
 
-Save the app as it is now as a new artifact's Original, the page a design starts from.
+Save the app as it is now as a new artifact's Original, the page a design starts from. With
+`artifactId`, add the page in the Browser pane to an artifact the agent is already drawing.
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `path` | string | No | Absolute path where the agent runs, of a screenshot of the app (`.png`, `.jpg`, `.webp` or `.gif`). Omit to save the page in the agent's Browser pane |
-| `name` | string | No | A short title for the card, as for `kangentic_artifact_save`. Omit to use the page's title, or the screenshot's file name, when that fits in 40 characters. A longer one is refused and asks for `name` |
+| `name` | string | No | A short title for the card, as for `kangentic_artifact_save`. Omit to use the page's title, or the screenshot's file name, when that fits in 40 characters. A longer one is refused and asks for `name`. With `artifactId` it is the board's title |
+| `artifactId` | string | No | An artifact of this task. The pane's page is written into the task's drawing folder as one more board file, and no artifact is made. Takes no `path` |
 | `taskId` | string | No | Task id or `#number`. Defaults to the caller's own task |
 
 With no `path` it reads the page open in the caller's own Browser pane
@@ -222,6 +227,16 @@ task's worktree, or in the project folder for a task with none. The agent copies
 changes the copy and saves it with this `artifactId`. A worktree takes its drawings with it, and the
 ones in the project folder go with the task's artifacts. The Original is marked `captured`, so the
 Artifacts view never loads its address again over it.
+
+A canvas that redraws two screens needs the second one captured too, and a second call would make
+a second artifact. With `artifactId` the same capture is written into the drawing folder as
+`<title in lowercase with dashes>.html` (`captureBoardInto`), on the host for an SSH project. Nothing is saved, no
+artifact is made and no view is told. The answer names the file, the folder, and the `canvas.json`
+entry to add (`file`, `title`, and the page's `width`), and the agent then saves the folder with
+`kangentic_artifact_save` and that `artifactId`. A file name the folder already holds when the call
+reads it is refused and asks for another `name`, so a screen the agent already changed is not
+overwritten. The check and the write are two steps, so two calls with one title at the same moment
+can still both write. A `path` is refused: a screenshot is a file the agent can copy itself.
 
 ## kangentic_artifact_list
 
@@ -290,3 +305,30 @@ with `shows`. The task's window switches to it now when the owner has the task o
 same pause in their typing a first save waits for, or the next time they open it. A view already
 open on another artifact moves to this one, which a first save never does. It never opens a window,
 raises one, or brings Kangentic forward, since showing a task is the owner's.
+
+## The design guide
+
+How an agent lays out a canvas is the design guide: Settings > Artifacts > Design guide, or the
+built-in `DEFAULT_DESIGN_GUIDE` (`src/shared/artifacts/design-guide.ts`). It reaches an agent
+inside a `<design_guide>` block that opens by saying it replaces any earlier guide
+(`designGuideBlock`, `src/main/artifacts/design-guide-block.ts`), two ways:
+
+- **With the first notes or Edit** an agent conversation gets from the Artifacts view.
+- **In a column's own message**, when that message holds the `{{design_guide}}` template variable.
+  This repo's own Design column's does (`kangentic.json`), so an agent that draws there has the
+  guide before its first drawing instead of meeting it with the owner's first note.
+
+Both are counted in one record, the
+[`design_guide_deliveries` table](../../database/session-tables.md#design_guide_deliveries-table),
+so a conversation gets the guide once however it arrived. Every text Kangentic gives a task's
+session passes one point (`recordKangenticTypedInProject`), and a block found there is recorded
+(`noteGuideGiven`). The record is made before the text goes in, so a typed text that never went in
+takes it back (`TerminalSubmit` reports it through `recordKangenticTypedFailed`): a column's message
+or an Edit whose paste failed. The next note then carries the guide again.
+
+The built-in guide names the tools by their real names, and
+`tests/unit/agent-text-tool-names.test.ts` fails on a `kangentic_*` name in the guide, the Design
+agent's prompt, the server instructions or a `kangentic.json` message that no tool is registered
+under. It asks for a rough first version in the first few minutes, saved with
+`kangentic_artifact_save`, then more saves as the drawing fills in. Saves in one turn replace that
+turn's version, so the owner watches one version improve.

@@ -38,7 +38,7 @@ export class DesignGuideDeliveryRepository {
     })();
   }
 
-  /** The conversation no longer holds the guide: it compacted. */
+  /** The conversation does not hold the guide: it compacted, or the message that carried it never went in. */
   forget(conversationId: string): void {
     this.db.prepare('DELETE FROM design_guide_deliveries WHERE conversation_id = ?').run(conversationId);
   }

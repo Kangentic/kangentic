@@ -77,6 +77,7 @@ import {
 import { checkWorkflowMove, isReopenMove, readTaskForWorkflowPrecheck } from '../../workflows/workflow-lock-check';
 import type { ReopenRecord } from '../../workflows/workflow-reopen';
 import { readWorkflowPromptFacts } from '../../workflows/workflow-prompt-facts';
+import { configuredDesignGuide } from '../../artifacts/design-guide-delivery';
 import { notifyWorkflowOfTask } from '../../workflows/workflow-changed';
 import { isTaskWorkflowPaused, taskWorkflowState } from '../../workflows/workflow-home';
 import { isMoveByAPerson } from '../../../shared/board/task-move-origin';
@@ -1605,6 +1606,7 @@ export async function handleTaskMove(
                 ? { column: toLane.name, fromColumn: fromLane?.name ?? null, toColumn: toLane.name, trigger: 'enter' }
                 : null,
               workflow: readWorkflowPromptFacts(task, resolvedProjectId),
+              designGuide: configuredDesignGuide(context.configManager, resolvedProjectPath),
             });
             // A file attached since this agent started: the message names it where the agent reads it.
             interpolatedAuto = interpolateTaskTemplate(effectiveAutoCommand, templateUsesVar(effectiveAutoCommand, 'attachments')
