@@ -1184,7 +1184,13 @@ const api: ElectronAPI = {
         webContentsId: number,
         active: boolean,
         reason?: string | null,
-      ) => callback(webContentsId, active, reason ?? null);
+      ) => {
+        callback(webContentsId, active, reason ?? null);
+        // Main sends no input to the guest until this arrives, so the focus guard
+        // reads what the user holds before a click can move it. Every listener
+        // runs in this same task, ahead of any focus move main causes next.
+        if (active) ipcRenderer.send(IPC.BROWSER_AGENT_INPUT_ARMED, webContentsId);
+      };
       ipcRenderer.on(IPC.BROWSER_AGENT_INPUT, handler);
       return () => ipcRenderer.removeListener(IPC.BROWSER_AGENT_INPUT, handler);
     },

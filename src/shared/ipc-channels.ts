@@ -678,6 +678,10 @@ export const IPC = {
   // on the host. The pane restores the user's focus if it moved.
   // See `.claude/rules/agent-driven-focus.md`.
   BROWSER_AGENT_INPUT: 'browser:agentInput',
+  // Renderer -> main: the window has handled an agent-input push with
+  // active=true. The preload sends it, and main sends no input to that guest
+  // until it arrives (see `beginAgentInput`).
+  BROWSER_AGENT_INPUT_ARMED: 'browser:agentInputArmed',
   // Main -> renderer: an agent set (or cleared) the viewport a Browser pane
   // lays out against. The pane cannot see this for itself - an override is a
   // CDP-session property main owns, and the guest's own size never changes -
