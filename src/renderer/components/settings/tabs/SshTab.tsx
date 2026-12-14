@@ -5,6 +5,7 @@ import { msg, plural } from '@lingui/core/macro';
 import { Trans, useLingui } from '@lingui/react/macro';
 import type { SshConfigHost, SshHostConnectionState, SshHostKeyProbe, SshHostProgram, SshHostStatus, SshSignIn } from '../../../../shared/types';
 import { formatDateTime, formatShortDateTime } from '../../../lib/datetime';
+import { describeHostLinkDetail } from '../../../i18n/host-status-copy';
 import { describeIpcError } from '../../../lib/ipc-error';
 import { useProjectStore } from '../../../stores/project-store';
 import { useSshStore } from '../../../stores/ssh-store';
@@ -579,8 +580,9 @@ export function SshTab() {
                 const connection = connectionDisplay(status.state, i18n);
                 const since = status.since ? formatShortDateTime(status.since) : '';
                 const projectCount = status.projectCount;
-                const detail = status.state === 'unreachable' ? status.detail : null;
-                const changedKey = detail !== null && CHANGED_KEY_PATTERN.test(detail);
+                const rawDetail = status.state === 'unreachable' ? status.detail : null;
+                const changedKey = rawDetail !== null && CHANGED_KEY_PATTERN.test(rawDetail);
+                const detail = describeHostLinkDetail(rawDetail);
                 return (
                   <li
                     key={host.id}

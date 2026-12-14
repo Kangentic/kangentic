@@ -2067,6 +2067,10 @@ msgstr "에이전트가 여전히 이 계정을 거부합니다."
 msgid "The automation did not start."
 msgstr "자동화가 시작되지 않았습니다."
 
+#: src/renderer/i18n/host-status-copy.ts
+msgid "The connection has not come up."
+msgstr ""
+
 #: src/renderer/window-manager/components/TaskDetailWindow.tsx
 #, fuzzy
 msgid "The description is too long to start an agent with."
@@ -2151,6 +2155,10 @@ msgstr "다음 활성 에이전트 세션은 중지된 후 새 위치에서 자�
 #, fuzzy
 msgid "This action cannot be undone."
 msgstr "이 작업은 실행 취소할 수 없습니다."
+
+#: src/renderer/i18n/host-status-copy.ts
+msgid "This host is in use by another Kangentic installation ({ownerName})."
+msgstr ""
 
 #: src/renderer/pop-out/roots/PopOutCommandTerminalRoot.tsx
 #, fuzzy

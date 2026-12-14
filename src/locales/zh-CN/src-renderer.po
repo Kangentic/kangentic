@@ -1736,6 +1736,10 @@ msgstr "智能体仍拒绝此账户。"
 msgid "The automation did not start."
 msgstr "自动化未启动。"
 
+#: src/renderer/i18n/host-status-copy.ts
+msgid "The connection has not come up."
+msgstr "连接尚未建立。"
+
 #: src/renderer/window-manager/components/TaskDetailWindow.tsx
 msgid "The description is too long to start an agent with."
 msgstr "描述太长，无法用它启动智能体。"
@@ -1808,6 +1812,10 @@ msgstr "以下活动的智能体会话将被停止，并在新位置自动恢复
 #: src/renderer/window-manager/components/TaskDetailWindow.tsx
 msgid "This action cannot be undone."
 msgstr "此操作无法撤销。"
+
+#: src/renderer/i18n/host-status-copy.ts
+msgid "This host is in use by another Kangentic installation ({ownerName})."
+msgstr "这台主机正在被另一份 Kangentic（{ownerName}）使用。"
 
 #: src/renderer/pop-out/roots/PopOutCommandTerminalRoot.tsx
 msgid "This project is no longer in Kangentic."

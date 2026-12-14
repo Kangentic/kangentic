@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { CircleExclamationPoint, LoaderCircle, RefreshCw } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { hostHeldByAnotherInstallation } from '../../../shared/host-held';
+import { describeHostLinkDetail } from '../../i18n/host-status-copy';
 import type { Project } from '../../../shared/types';
 import { useSshStore } from '../../stores/ssh-store';
 
@@ -25,8 +26,10 @@ export function HostDegradedStrip({ project }: { project: Project }) {
   const hostName = status.host.name;
   const unreachable = status.state === 'unreachable';
   const waiting = status.state === 'connecting' || status.state === 'reconnecting';
-  // The helper's own sentence, shown as given. Other reasons stay on the settings row.
-  const heldDetail = unreachable && hostHeldByAnotherInstallation(status.detail) ? status.detail : null;
+  // The helper's sentence, in the session's language. Other reasons stay on the settings row.
+  const heldDetail = unreachable && hostHeldByAnotherInstallation(status.detail)
+    ? describeHostLinkDetail(status.detail)
+    : null;
 
   async function handleReconnect(): Promise<void> {
     setReconnecting(true);

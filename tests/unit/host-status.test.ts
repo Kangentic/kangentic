@@ -7,6 +7,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HostStatusBook, REFUSAL_AFTER_HELLO_MS } from '../../src/main/remote/host-status';
+import { HOST_CONNECTION_NOT_UP, ownerLabelHoldingHost } from '../../src/shared/host-held';
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
@@ -40,6 +41,20 @@ describe('a host that does not come up', () => {
 
     vi.advanceTimersByTime(2_000);
     expect(book.get('h1')).toMatchObject({ state: 'unreachable', detail: 'ssh: connect to host lab port 22: Connection timed out' });
+  });
+
+  it('says the connection has not come up when the outage never names a reason', () => {
+    const { book } = makeBook(20_000);
+
+    book.set('h1', 'connecting');
+    vi.advanceTimersByTime(21_000);
+
+    expect(book.get('h1')).toMatchObject({ state: 'unreachable', detail: HOST_CONNECTION_NOT_UP });
+  });
+
+  it('reads the other computer\'s name out of the helper\'s English sentence', () => {
+    expect(ownerLabelHoldingHost('This host is in use by another Kangentic installation (OTHER-PC).')).toBe('OTHER-PC');
+    expect(ownerLabelHoldingHost('ssh: connect to host lab port 22: Connection timed out')).toBeNull();
   });
 
   it('does not restart the clock when the link flips between connecting and reconnecting: it is one outage', () => {

@@ -1,4 +1,4 @@
-import { hostHeldByAnotherInstallation } from '../../shared/host-held';
+import { HOST_CONNECTION_NOT_UP, hostHeldByAnotherInstallation } from '../../shared/host-held';
 import type { SshHostConnectionState } from '../../shared/types';
 
 /**
@@ -169,7 +169,7 @@ export class HostStatusBook {
       this.timers.delete(hostId);
       const current = this.statuses.get(hostId);
       if (current && (current.state === 'connecting' || current.state === 'reconnecting')) {
-        this.set(hostId, 'unreachable', current.detail ?? 'The connection has not come up.');
+        this.set(hostId, 'unreachable', current.detail ?? HOST_CONNECTION_NOT_UP);
       }
     }, this.unreachableAfterMs));
   }

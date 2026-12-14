@@ -2067,6 +2067,10 @@ msgstr "エージェントは引き続きこのアカウントを拒否してい
 msgid "The automation did not start."
 msgstr "オートメーションは開始されませんでした。"
 
+#: src/renderer/i18n/host-status-copy.ts
+msgid "The connection has not come up."
+msgstr ""
+
 #: src/renderer/window-manager/components/TaskDetailWindow.tsx
 #, fuzzy
 msgid "The description is too long to start an agent with."
@@ -2151,6 +2155,10 @@ msgstr "以下のアクティブなエージェントセッションは停止さ
 #, fuzzy
 msgid "This action cannot be undone."
 msgstr "この操作は元に戻せません。"
+
+#: src/renderer/i18n/host-status-copy.ts
+msgid "This host is in use by another Kangentic installation ({ownerName})."
+msgstr ""
 
 #: src/renderer/pop-out/roots/PopOutCommandTerminalRoot.tsx
 #, fuzzy

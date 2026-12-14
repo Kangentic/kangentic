@@ -1662,6 +1662,10 @@ msgstr "The agent still refuses this account."
 msgid "The automation did not start."
 msgstr "The automation did not start."
 
+#: src/renderer/i18n/host-status-copy.ts
+msgid "The connection has not come up."
+msgstr "The connection has not come up."
+
 #: src/renderer/window-manager/components/TaskDetailWindow.tsx
 msgid "The description is too long to start an agent with."
 msgstr "The description is too long to start an agent with."
@@ -1729,6 +1733,10 @@ msgstr "These active agent sessions will be stopped and resumed automatically at
 #: src/renderer/window-manager/components/TaskDetailWindow.tsx
 msgid "This action cannot be undone."
 msgstr "This action cannot be undone."
+
+#: src/renderer/i18n/host-status-copy.ts
+msgid "This host is in use by another Kangentic installation ({ownerName})."
+msgstr "This host is in use by another Kangentic installation ({ownerName})."
 
 #: src/renderer/pop-out/roots/PopOutCommandTerminalRoot.tsx
 msgid "This project is no longer in Kangentic."

@@ -1,6 +1,7 @@
 import { CircleExclamationPoint, LoaderCircle, Server } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
 import { hostHeldByAnotherInstallation } from '../../../../shared/host-held';
+import { describeHostLinkDetail } from '../../../i18n/host-status-copy';
 import { IconSlot } from '../../IconSlot';
 import { Tooltip } from '../../Tooltip';
 import { useSshStore } from '../../../stores/ssh-store';
@@ -35,7 +36,7 @@ export function HostChip({ hostId }: { hostId: string }) {
           : t`Reconnecting…`;
   const unreachable = state === 'unreachable';
   const waiting = state === 'connecting' || state === 'reconnecting';
-  const heldDetail = hostHeldByAnotherInstallation(status.detail) ? status.detail : null;
+  const heldDetail = hostHeldByAnotherInstallation(status.detail) ? describeHostLinkDetail(status.detail) : null;
 
   return (
     <Tooltip label={heldDetail ? `${hostName}: ${heldDetail}` : t`${hostName}: ${stateLabel}`}>
