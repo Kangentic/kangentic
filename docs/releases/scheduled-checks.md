@@ -195,5 +195,5 @@ Each of these can also break with no commit. None has a scheduled check, by deci
 | The mobile app's Apple Distribution certificate and profile | Whoever runs the next iOS device build | They live in the mobile repository's CI, which is where a check belongs |
 | Push notifications | A user | The desktop posts to Expo with no credential, and the push keys Expo holds have no end date |
 | The App Store and Play listings | Apple or Google emails the account holder | The desktop has no listing of its own |
-| Install channels (Homebrew tap, winget) | Nobody, for winget | Not shipped yet. Two rows are worth adding once they are: each channel's version against the newest release |
+| Install channels (Homebrew tap, winget) | A red `bump-homebrew` job on the release run, for the tap. Nobody, for winget | winget is moved by a community bot outside our run. Two rows are worth adding: each channel's version against the newest release |
 | The relay | The relay repository's own uptime monitor and scheduled probe | Already watched there |

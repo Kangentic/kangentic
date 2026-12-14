@@ -306,14 +306,14 @@ export function isOwnedByPacman(): boolean {
   let entryNames: string[];
   try {
     entryNames = fs.readdirSync(PACMAN_LOCAL_DATABASE);
-  } catch {
+  } catch { // report-ok: a host without pacman has no such directory, which is every deb and rpm install
     return false;
   }
   return entryNames.filter(isKangenticPackageEntry).some((entryName) => {
     const filesPath = path.posix.join(PACMAN_LOCAL_DATABASE, entryName, 'files');
     try {
       return pacmanFilesListDirectory(fs.readFileSync(filesPath, 'utf8'), process.resourcesPath);
-    } catch {
+    } catch { // report-ok: an unreadable entry is another package's stale record; a miss only leaves the updater running as before
       return false;
     }
   });

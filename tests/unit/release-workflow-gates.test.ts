@@ -162,8 +162,8 @@ describe('release.yml job graph', () => {
   // a parse regression that stops recognizing one, fails rather than quietly reducing coverage.
   it('selects every job whose if: replaces the implied success() gate', () => {
     expect(selfGatedJobs.map((job) => job.name).sort()).toEqual([
-      'bump-homebrew',
       'build-host',
+      'bump-homebrew',
       'create-draft-release',
       'demo-posters',
       'deploy-demo',

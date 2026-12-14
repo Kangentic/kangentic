@@ -1,5 +1,4 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import fs from 'node:fs';
 import path from 'node:path';
 
 const mocks = vi.hoisted(() => ({
@@ -1470,8 +1469,7 @@ describe('a pacman-owned install', () => {
 
     initUpdater(fakeWindow);
 
-    expect(mocks.electronMock.ipcMain.handle.mock.calls.map((call) => call[0]))
-      .toEqual([IPC.UPDATE_CHECK, IPC.UPDATE_INSTALL]);
+    expectNoOpHandlers();
     expect(mocks.autoUpdaterMock.on).not.toHaveBeenCalled();
     expect(mocks.trackEventMock).not.toHaveBeenCalled();
   });
