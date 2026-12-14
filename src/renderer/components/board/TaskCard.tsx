@@ -12,7 +12,7 @@ import { useProjectStore } from '../../stores/project-store';
 import { useBacklogStore } from '../../stores/backlog-store';
 import { useConfigStore } from '../../stores/config-store';
 import { useToastStore } from '../../stores/toast-store';
-import { taskDetailSurfaceFor } from '../../utils/task-progress';
+import { opensOnEditForm } from '../../utils/task-progress';
 import type { Task } from '../../../shared/types';
 import { TaskContextMenu } from './TaskContextMenu';
 import { ArchivedTaskContextMenu } from './ArchivedTaskContextMenu';
@@ -90,7 +90,7 @@ const TaskCardInner = function TaskCard({ task, isDragOverlay, compact, onDelete
     const laneRole = useBoardStore.getState().swimlanes
       .find((lane) => lane.id === task.swimlane_id)?.role ?? null;
     setDetailTaskId(task.id, {
-      initialEdit: taskDetailSurfaceFor(displayState.kind, laneRole) === 'inert' && !task.archived_at,
+      initialEdit: opensOnEditForm(displayState.kind, laneRole, !!task.archived_at),
     });
   };
 

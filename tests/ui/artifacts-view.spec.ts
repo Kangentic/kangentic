@@ -50,7 +50,18 @@ const TWO_ARTIFACTS = {
   ],
 };
 
-function preConfigScript(seed: Record<string, unknown>): string {
+// A canvas on the To Do task, with the view left open in its saved state, as a
+// first artifact saved from a Command Terminal left it.
+const TODO_ARTIFACT = { ...LOCAL_ARTIFACTS['task-art'][0], id: 'art-todo', taskId: 'task-todo', name: 'First-run canvas' };
+const TODO_VIEW_LEFT_OPEN = {
+  local_artifacts: [{
+    id: 'art-todo', name: 'First-run canvas', kind: 'canvas', latestVersion: 3, originalKind: null, originalUrl: null,
+    createdAt: '2026-12-01T10:00:00.000Z', updatedAt: '2026-12-03T10:00:00.000Z', published: null,
+  }],
+  detail_view_state: JSON.stringify({ artifactsOpen: true, artifactsSelected: 'art-todo' }),
+};
+
+function preConfigScript(seed: Record<string, unknown>, todoPatch: Record<string, unknown> = {}): string {
   return `
     window.__mockLocalArtifacts = ${JSON.stringify(seed)};
     window.__mockPreConfigure(function (state) {
@@ -76,12 +87,12 @@ function preConfigScript(seed: Record<string, unknown>): string {
         created_at: timestamp, updated_at: timestamp, pr_number: null, pr_url: null, artifacts: [],
       });
       // Still in To Do, so its window opens on the edit form.
-      state.tasks.push({
+      state.tasks.push(Object.assign({
         id: 'task-todo', display_id: 2, title: 'Unstarted task', description: '',
         swimlane_id: laneIds['To Do'], position: 0, agent: null, session_id: null,
         worktree_path: null, branch_name: null, base_branch: 'main', archived_at: null,
         created_at: timestamp, updated_at: timestamp, pr_number: null, pr_url: null, artifacts: [],
-      });
+      }, ${JSON.stringify(todoPatch)}));
       return { currentProjectId: '${PROJECT_ID}' };
     });
   `;
@@ -89,7 +100,7 @@ function preConfigScript(seed: Record<string, unknown>): string {
 
 const browsers: Browser[] = [];
 
-async function bootBoard(seed: Record<string, unknown>, options: { introSeen?: boolean; extraInitScript?: string } = {}): Promise<Page> {
+async function bootBoard(seed: Record<string, unknown>, options: { introSeen?: boolean; extraInitScript?: string; todoPatch?: Record<string, unknown> } = {}): Promise<Page> {
   await waitForViteReady(VITE_URL);
   const browser = await chromium.launch({ headless: true });
   browsers.push(browser);
@@ -101,7 +112,7 @@ async function bootBoard(seed: Record<string, unknown>, options: { introSeen?: b
     });
   }
   await page.addInitScript({ path: MOCK_SCRIPT });
-  await page.addInitScript(preConfigScript(seed));
+  await page.addInitScript(preConfigScript(seed, options.todoPatch));
   if (options.extraInitScript) await page.addInitScript(options.extraInitScript);
   await gotoVite(page, VITE_URL);
   await page.waitForLoadState('load');
@@ -1754,6 +1765,114 @@ test.describe('Artifacts view', () => {
       await expect(form).not.toHaveAttribute('inert', '');
       await expect(title).toHaveValue('Unstarted task, renamed');
     });
+  });
+
+  test('a To Do task opens on its edit form whatever its saved view says, and only the chip or the button shows its artifacts', async () => {
+    test.setTimeout(45_000);
+    const page = await bootBoard({ 'task-todo': [TODO_ARTIFACT] }, { todoPatch: TODO_VIEW_LEFT_OPEN });
+    const taskWindow = page.getByTestId('task-detail-dialog');
+    const form = page.getByTestId('task-detail-edit-scroll');
+    const view = page.getByTestId('artifacts-view');
+    const toggle = page.getByTestId('artifacts-view-toggle');
+    const card = page.locator('[data-task-id="task-todo"]');
+    const expectOnForm = async () => {
+      await expect(form).toBeVisible();
+      await expect(form).not.toHaveAttribute('inert', '');
+      await expect(view).toHaveCount(0);
+      await expect(toggle).toHaveAccessibleDescription('Show artifacts');
+    };
+    const closeFromForm = async () => {
+      await taskWindow.getByRole('button', { name: 'Cancel' }).click();
+      await expect(taskWindow).toHaveCount(0);
+    };
+
+    // Main sends no first-save open for a To Do task (artifact-commands.test.ts), so what is
+    // left to prove here is a flag already saved, which no agent push can now set.
+    await test.step('a plain click on the card lands on the form, not on the view left open', async () => {
+      await card.getByText('Unstarted task').first().click();
+      await expectOnForm();
+      await closeFromForm();
+    });
+
+    await test.step('an open with no edit intent, as search, the Agent Monitor and a notification make, lands on the form', async () => {
+      await page.evaluate(() => {
+        (window as unknown as { __zustandStores: { session: { getState: () => { setDetailTaskId: (id: string) => void } } } })
+          .__zustandStores.session.getState().setDetailTaskId('task-todo');
+      });
+      await expectOnForm();
+    });
+
+    await test.step('the chip pressed while the window is already open on its form switches it to the view', async () => {
+      // The window is open on the form, so this is the subscription branch, not a mount. The chip
+      // sits under the window, which a click outside closes, so this makes the chip's own two calls
+      // (openArtifactsView in artifacts-focus.ts): set the open flag, then ask for the view.
+      await page.evaluate(() => {
+        const session = (window as unknown as { __zustandStores: { session: { getState: () => {
+          artifactsOpenTasks: Set<string>;
+          toggleArtifactsOpen: (id: string) => void;
+          setDetailTaskId: (id: string, options: { artifactsView: boolean }) => void;
+        } } } }).__zustandStores.session.getState();
+        if (!session.artifactsOpenTasks.has('task-todo')) session.toggleArtifactsOpen('task-todo');
+        session.setDetailTaskId('task-todo', { artifactsView: true });
+      });
+      await expect(view).toBeVisible();
+      await expect(form).toHaveAttribute('inert', '');
+    });
+
+    await test.step('a plain open after a chip open lands on the form again, the one-shot request does not linger', async () => {
+      await taskWindow.getByTestId('task-detail-close').click();
+      await expect(taskWindow).toHaveCount(0);
+      await page.evaluate(() => {
+        (window as unknown as { __zustandStores: { session: { getState: () => { setDetailTaskId: (id: string) => void } } } })
+          .__zustandStores.session.getState().setDetailTaskId('task-todo');
+      });
+      await expectOnForm();
+    });
+
+    await test.step('with the saved flag set, the window\'s Artifacts button shows the view in one press', async () => {
+      // The chip open above left the saved flag on, and the plain open kept the form in front of it.
+      await toggle.click();
+      await expect(view).toBeVisible();
+      await expect(form).toHaveAttribute('inert', '');
+    });
+
+    await taskWindow.getByTestId('task-detail-close').click();
+    await expect(taskWindow).toHaveCount(0);
+
+    await test.step('the card\'s Artifacts chip opens the view over the form, and the button puts it away', async () => {
+      await card.getByTestId('task-card-artifacts').click();
+      await expect(view).toBeVisible();
+      await expect(form).toHaveAttribute('inert', '');
+      await toggle.click();
+      await expectOnForm();
+    });
+  });
+
+  // A live running session on a To Do task (opensOnEditForm false for a live kind) is not covered here:
+  // the shared seed has no way to give the To Do task a session row without a second preConfigure.
+
+  test('an agent\'s first save for a To Do task leaves its open window on the form', async () => {
+    test.setTimeout(45_000);
+    // Main sends no `opens` for a To Do task (artifact-commands.test.ts). This
+    // pushes one anyway, the way a save raced by a move would, to prove the
+    // window keeps its form in front even once the open flag is set.
+    const page = await bootBoard({});
+    const form = page.getByTestId('task-detail-edit-scroll');
+    await page.locator('[data-task-id="task-todo"]').getByText('Unstarted task').first().click();
+    await expect(form).toBeVisible();
+
+    await page.evaluate(({ projectId, artifact }) => {
+      (window as unknown as { __mockAgentSavesArtifact: (projectId: string, artifact: unknown, options: { forceOpens: boolean }) => void })
+        .__mockAgentSavesArtifact(projectId, artifact, { forceOpens: true });
+    }, { projectId: PROJECT_ID, artifact: { ...TWO_ARTIFACTS['task-art'][1], taskId: 'task-todo', id: 'art-todo-first' } });
+    // The push acted: past the typing pause, the view's open flag is set.
+    await expect.poll(() => page.evaluate(() => (window as unknown as {
+      __zustandStores: { session: { getState: () => { artifactsOpenTasks: Set<string> } } };
+    }).__zustandStores.session.getState().artifactsOpenTasks.has('task-todo')), { timeout: 10_000 }).toBe(true);
+
+    await expect(form).not.toHaveAttribute('inert', '');
+    await expect(page.getByTestId('artifacts-view')).toHaveCount(0);
+    await expect(page.getByTestId('artifacts-view-toggle')).toHaveAccessibleDescription('Show artifacts');
   });
 
   test('Escape with the focus on nothing leaves the Artifacts view and its task window open, and closes the window without it', async () => {

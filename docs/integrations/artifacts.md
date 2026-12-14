@@ -243,6 +243,13 @@ nameless rows borrowed the project's name for their link.
 | Completed task strip | The count; a click opens the Artifacts view, on the artifact when it is a local one | The count; a click opens the Artifacts view |
 | Task window actions menu | Show artifacts opens the Artifacts view | The same |
 
+The card's body opens a To Do task on its edit form whatever the task's saved window state says, as
+search, the Agent Monitor, a notification and a restored window do. The flag that keeps the view
+open cannot say who set it, so only the artifacts pill asks for the view
+(`setDetailTaskId(taskId, { artifactsView: true })`, read by `TaskDetailWindow`), and the window's
+Artifacts button shows it from the form. No agent switches a To Do task to it: a first save there
+sends no `opens`, and `kangentic_artifact_open` refuses a task in To Do or Done.
+
 A board card's link row has one order on every card: issue, artifacts, PR, so it reads as the why,
 the design and the result (#1342, `task-card-view.tsx`). A missing kind leaves no gap. The row is
 filled end to end (#1330). Its pills share it equally, at most two to a row, so two pills split it

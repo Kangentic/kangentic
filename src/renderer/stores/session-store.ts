@@ -297,6 +297,7 @@ const sessionStoreInitializer: StateCreator<SessionStore> = (set, get, api) => (
   detailTaskId: null,
   detailTaskInitialEdit: false,
   taskEditRequest: null,
+  artifactsViewRequest: null,
   dialogSessionIds: [],
   remoteDetailTaskIds: [],
   mobileTerminalStreamedSessionIds: [],
@@ -756,12 +757,17 @@ const sessionStoreInitializer: StateCreator<SessionStore> = (set, get, api) => (
       detailTaskId: id,
       detailTaskInitialEdit: editRequested,
       taskEditRequest: editRequested ? { taskId: id } : state.taskEditRequest,
+      // Only the chip's open carries it, and every other open drops it.
+      artifactsViewRequest: id !== null && options?.artifactsView ? { taskId: id } : null,
     }));
     if (id) useUpdaterStore.getState().closePage();
     if (id && !options?.initialEdit) get().resumeOnOpen(id);
   },
   // A new object every time, which is what makes a repeat request a change.
   requestTaskEdit: (taskId) => set({ taskEditRequest: { taskId } }),
+  takeArtifactsViewRequest: (taskId) => {
+    if (get().artifactsViewRequest?.taskId === taskId) set({ artifactsViewRequest: null });
+  },
   claimDialogSession: (sessionId) =>
     set((state) =>
       state.dialogSessionIds.includes(sessionId)

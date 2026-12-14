@@ -213,7 +213,7 @@ export function registerArtifactTools(
   server.registerTool(
     'kangentic_artifact_open',
     {
-      description: 'Show an artifact, at a version when you name one, in the task\'s Artifacts view, for when the owner asks to see it. The task\'s window switches to it now if the owner has the task open, else when they next open it. It never opens a window or brings Kangentic forward.',
+      description: 'Show an artifact, at a version when you name one, in the task\'s Artifacts view, for when the owner asks to see it. The task\'s window switches to it now if the owner has the task open, else when they next open it. It never opens a window or brings Kangentic forward. It is refused for a task in To Do or Done, where the owner opens the view.',
       inputSchema: z.object({
         artifactId: z.string().max(40).describe('The artifact, from kangentic_artifact_list.'),
         version: z.union([z.number().int().min(1), z.literal('original')]).optional().describe('A version number, or "original". Omit for the newest version.'),

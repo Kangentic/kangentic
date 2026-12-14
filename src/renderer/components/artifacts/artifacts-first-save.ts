@@ -3,7 +3,9 @@
  * that made a task's first artifact (`opens`) opens the view on it. An agent's
  * `kangentic_artifact_open` (`shows`) opens it, or switches a view already open, to that
  * artifact and version. The task's window does it now or the next time it opens. No window
- * opens or comes forward, and either ask waits for a pause in the owner's typing.
+ * opens or comes forward, and either ask waits for a pause in the owner's typing. Main sends
+ * neither for a task whose window opens on its edit form: no `opens` in To Do, and no `shows`
+ * in To Do or Done, where the tool refuses.
  */
 import type { LocalArtifactsChangedEvent } from '../../../shared/types';
 import { designAgentChoice } from '../../../shared/artifacts/design-agent-choice';

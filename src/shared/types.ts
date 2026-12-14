@@ -1134,12 +1134,15 @@ export interface LocalArtifactsChangedEvent {
   /** The artifact that changed, or null when every artifact of the task went at once (a Done move under Delete). */
   artifactId: string | null;
   version: number | null;
-  /** An agent made the task's first artifact, so the task's window opens its Artifacts view on it. */
+  /**
+   * An agent made the task's first artifact, so the task's window opens its Artifacts view on it.
+   * Never sent for a task in To Do, whose window opens on its edit form.
+   */
   opens?: true;
   /**
    * An agent asked to show this artifact (`kangentic_artifact_open`): the task's window switches
    * its Artifacts view to it, at `version` when one is named, whether or not the view is open.
-   * No window opens or comes forward.
+   * No window opens or comes forward. Never sent for a task in To Do or Done: the tool refuses.
    */
   shows?: { version: number | 'original' | null };
 }
