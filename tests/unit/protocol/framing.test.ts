@@ -404,6 +404,23 @@ describe('wire message framing', () => {
     expect(() => decodeMessage(tampered)).toThrow();
   });
 
+  // A declared length below the real one is not caught by the length check:
+  // inflateSync clamps its output to the buffer it was given, so the result is
+  // exactly the declared size. The truncated JSON is what rejects the frame.
+  it('rejects a compressed frame whose declared length is shorter than its content', () => {
+    const frame = encodeMessage({
+      type: 'capability-response',
+      requestId: 'req-1',
+      ok: true,
+      payload: { text: 'compress me '.repeat(2048) },
+    });
+    expect(frame[0]).toBe(0x01);
+    const tampered = frame.slice();
+    const declared = new DataView(tampered.buffer).getUint32(1, true);
+    new DataView(tampered.buffer).setUint32(1, declared - 7, true);
+    expect(() => decodeMessage(tampered)).toThrow();
+  });
+
   it('rejects an unknown frame format byte and an empty frame', () => {
     expect(() => decodeMessage(new Uint8Array([0x7f, 1, 2, 3]))).toThrow(/Unknown bridge message frame format/);
     expect(() => decodeMessage(new Uint8Array(0))).toThrow(/empty/);
