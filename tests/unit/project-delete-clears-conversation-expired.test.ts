@@ -159,6 +159,9 @@ vi.mock('../../src/main/workflows/workflow-agent', async (importOriginal) => ({
   endWorkflowAgentsOfProject: vi.fn(async () => {}),
 }));
 
+const { endDesignAgentsOfProjectSpy } = vi.hoisted(() => ({ endDesignAgentsOfProjectSpy: vi.fn(async () => undefined) }));
+vi.mock('../../src/main/artifacts/design-agent', () => ({ endDesignAgentsOfProject: endDesignAgentsOfProjectSpy }));
+
 import { cleanupProject } from '../../src/main/ipc/handlers/projects';
 import { retrievalService } from '../../src/main/retrieval/retrieval-service';
 import { retrievalClient } from '../../src/main/retrieval/retrieval-client';
@@ -274,5 +277,23 @@ describe('cleanupProject stops the project\'s retrieval work before the worker c
     const stoppedAt = vi.mocked(retrievalService.stop).mock.invocationCallOrder[0];
     const closedAt = vi.mocked(retrievalClient.closeProject).mock.invocationCallOrder[0];
     expect(stoppedAt).toBeLessThan(closedAt);
+  });
+});
+
+describe('cleanupProject ends the project\'s Design agents', () => {
+  // A Design agent works in a task worktree the delete removes. Red-green: drop
+  // either endDesignAgentsOfProject call in cleanupProject and its case fails.
+  it.each([
+    { branch: 'the folder is gone', folderExists: false },
+    { branch: 'the folder exists', folderExists: true },
+  ])('when $branch', async ({ folderExists }) => {
+    endDesignAgentsOfProjectSpy.mockClear();
+    if (folderExists) state.existingPaths.add(PROJECT_PATH);
+    const context = makeContext();
+
+    await cleanupProject(context, PROJECT_ID, PROJECT_PATH);
+
+    expect(endDesignAgentsOfProjectSpy).toHaveBeenCalledTimes(1);
+    expect(endDesignAgentsOfProjectSpy).toHaveBeenCalledWith(context, PROJECT_ID);
   });
 });

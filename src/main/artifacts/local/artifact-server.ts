@@ -157,8 +157,6 @@ export const VIEWER_CSP = [
   "frame-ancestors 'none'",
 ].join('; ');
 
-export { boardHeightReporter };
-
 /** The HTML with the reporter (`board-height-reporter.ts`) before its last `</body>`, or at its end when it has none. */
 export function withBoardHeightReporter(html: Buffer, origin: string): Buffer {
   return Buffer.from(beforeBodyEnd(html.toString('utf8'), boardHeightReporter(origin)), 'utf8');
@@ -540,7 +538,9 @@ export class ArtifactServer {
         response.end();
         return;
       }
-      let closed = false;
+      // The connection may have closed while the file was being opened, before this listener
+      // existed. A write to it then never drains, so the loop would wait with the handle open.
+      let closed = response.destroyed;
       const markClosed = () => { closed = true; };
       response.once('close', markClosed);
       let offset = start;
@@ -615,12 +615,12 @@ export function getArtifactServer(): Promise<ArtifactServer> {
   return running;
 }
 
-/** The server if it is running, without starting it. */
 /** The server's name for one artifact, stable for the launch. */
 export function artifactServerKey(projectId: string, taskId: string, artifactId: string): string {
   return `${projectId}:${taskId}:${artifactId}`;
 }
 
+/** The server if it is running, without starting it. */
 export function runningArtifactServer(): ArtifactServer | null {
   return started;
 }

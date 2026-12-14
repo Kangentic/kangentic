@@ -12,7 +12,7 @@
 import path from 'node:path';
 import { micromark } from 'micromark';
 import { gfm, gfmHtml } from 'micromark-extension-gfm';
-import { CANVAS_MANIFEST_FILE, PAGE_ENTRY_FILE } from '../../../shared/artifacts/canvas-manifest';
+import { CANVAS_MANIFEST_FILE, PAGE_ENTRY_FILE, isSafeRelativeFile } from '../../../shared/artifacts/canvas-manifest';
 import type { LocalArtifactOriginalKind } from '../../../shared/types';
 import { MAX_ARTIFACT_FILE_BYTES } from '../../../shared/artifacts/local-artifacts';
 import type { ArtifactCopySource, ArtifactFileInput } from './local-artifact-store';
@@ -54,8 +54,11 @@ const BINARY_SNIFF_BYTES = 8_000;
 
 /** A plain file name for a version or `original/`: no folders, no characters a path would trip on. */
 export function safeFileName(fileName: string, fallback: string): string {
-  const base = path.basename(fileName.replace(/\\/g, '/')).replace(/[^A-Za-z0-9._ -]/g, '_').replace(/^\.+/, '').trim();
-  return base.length > 0 && base.length <= 120 ? base : fallback;
+  const base = path.basename(fileName.replace(/\\/g, '/')).replace(/[^A-Za-z0-9._ -]/g, '_').replace(/^\.+/, '').replace(/[. ]+$/, '').trim();
+  if (base.length === 0) return fallback;
+  // A name the store would refuse (`nul.txt`, which Windows reads as a device) keeps its text behind a mark.
+  const name = isSafeRelativeFile(base) ? base : `_${base}`;
+  return name.length <= 120 && isSafeRelativeFile(name) ? name : fallback;
 }
 
 const PAGE_STYLE = [
@@ -121,7 +124,8 @@ export function formatFileSize(bytes: number): string {
   const units = ['KB', 'MB', 'GB'];
   let value = bytes / 1024;
   let unit = 0;
-  while (value >= 1024 && unit < units.length - 1) {
+  // On the rounded value, so 1,048,500 bytes reads "1.0 MB" and never "1024 KB".
+  while (Math.round(value) >= 1024 && unit < units.length - 1) {
     value /= 1024;
     unit += 1;
   }
@@ -166,6 +170,8 @@ export function parseDelimited(text: string, separator: string, maxRows: number)
   let row: string[] = [];
   let field = '';
   let quoted = false;
+  // A quoted field was opened in this record: `""` is a field, though it adds no character.
+  let openedQuote = false;
   let index = 0;
   while (index < text.length) {
     const character = text[index];
@@ -182,6 +188,7 @@ export function parseDelimited(text: string, separator: string, maxRows: number)
     }
     if (character === '"' && field === '') {
       quoted = true;
+      openedQuote = true;
     } else if (character === separator) {
       row.push(field);
       field = '';
@@ -191,13 +198,14 @@ export function parseDelimited(text: string, separator: string, maxRows: number)
       rows.push(row);
       row = [];
       field = '';
+      openedQuote = false;
       if (rows.length >= maxRows) return { rows, complete: index + 1 >= text.length };
     } else {
       field += character;
     }
     index += 1;
   }
-  if (field !== '' || row.length > 0) {
+  if (field !== '' || row.length > 0 || openedQuote) {
     row.push(field);
     rows.push(row);
   }
@@ -223,7 +231,8 @@ function tableBody(text: string, separator: string): string {
 
 function textBody(text: string, extension: string): string {
   let shown = text;
-  if (extension === '.json') {
+  // Text past what the page draws is cut anyway, so it is not parsed and written out again first.
+  if (extension === '.json' && text.length <= MAX_TEXT_CHARACTERS) {
     try {
       shown = JSON.stringify(JSON.parse(text), null, 2);
     } catch {
@@ -484,7 +493,9 @@ export function convertFile(fileName: string, bytes: Buffer): ConvertedFile {
 
   const text = decodeText(bytes);
   if (text !== null) {
-    if (MARKDOWN_EXTENSIONS.has(extension)) return page('text', markdownBody(text));
+    // Markdown past what a page draws is shown as cut text: drawing it parses all of it on the
+    // main thread, which holds every terminal still while it runs.
+    if (MARKDOWN_EXTENSIONS.has(extension) && text.length <= MAX_TEXT_CHARACTERS) return page('text', markdownBody(text));
     if (extension === '.ipynb') {
       const notebook = notebookBody(text);
       if (notebook !== null) return page('text', notebook);

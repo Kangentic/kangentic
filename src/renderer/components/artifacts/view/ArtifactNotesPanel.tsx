@@ -71,8 +71,7 @@ export function ArtifactNotesPanel({ artifactName, notes, shown, text, onText, t
           {notes.map((note, index) => {
             const number = index + 1;
             const otherVersion = note.version !== shown;
-            const noteVersion = note.version;
-            const versionLabel = noteVersion === 'original' ? t`Original` : `v${noteVersion}`;
+            const versionLabel = note.version === 'original' ? t`Original` : `v${note.version}`;
             // A note with no mark, or one written on another version, has nothing on screen to move to.
             const glides = note.mark !== null && !otherVersion;
             return (

@@ -58,6 +58,30 @@ describe('an answer that is not the file', () => {
     await expect(readHostBytes(access, '/home/dev/a.png', 1024)).rejects.toThrow(/changed/);
   });
 
+  it('asks for no further range of a span once one range has failed, and rejects with that failure', async () => {
+    const chunkBytes = 144 * 1024;
+    const total = chunkBytes * 40;
+    const offsetsAsked: number[] = [];
+    const access: HostCommandAccess = {
+      runCommand: async (request) => {
+        const offset = Number(request.args[4]);
+        const length = Number(request.args[5]);
+        offsetsAsked.push(offset);
+        if (offset === chunkBytes * 2) throw new Error('link dropped mid-span');
+        // The other asks take a moment, so the failure lands while they are in flight.
+        await new Promise((resolve) => setTimeout(resolve, 15));
+        return { code: 0, stdout: `KG:size:${total}\nKG:out:${Buffer.alloc(length, 1).toString('base64')}\n`, stderr: '', timedOut: false };
+      },
+    };
+    const failure = readHostRange(access, '/home/dev/big.bin', 0, total);
+    await expect(failure).rejects.toBeInstanceOf(HostTransferError);
+    await expect(failure).rejects.toThrow(/link dropped mid-span/);
+    // Intentional fixed wait: a range asked for after the failure cannot be polled for, only given time to show.
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    // The first ask, then at most one range per worker (4) before the failure is seen: never the other 35.
+    expect(offsetsAsked.length).toBeLessThanOrEqual(5);
+  });
+
   it('removes the staging file when a chunk fails', async () => {
     const steps: string[] = [];
     const access: HostCommandAccess = {

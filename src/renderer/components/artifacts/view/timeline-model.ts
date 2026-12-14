@@ -57,7 +57,9 @@ export function stopAt(layout: TimelineLayout, stopCount: number, width: number,
   if (stopCount <= 1) return 0;
   const first = tickAt(layout, stopCount, width, 0);
   const step = (tickAt(layout, stopCount, width, stopCount - 1) - first) / (stopCount - 1);
-  return Math.max(0, Math.min(stopCount - 1, Math.round((x - first) / step)));
+  // One card as wide as the row puts every stop on one place: the row's own width spreads them.
+  const index = step > 0 ? (x - first) / step : (width > 0 ? x / width : 0) * (stopCount - 1);
+  return Math.max(0, Math.min(stopCount - 1, Math.round(index)));
 }
 
 /** The first card that shows, so the chosen one sits in the middle wherever it can. */

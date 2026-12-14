@@ -304,14 +304,21 @@ export async function readHostRange(access: HostCommandAccess, hostPath: string,
   for (let start = offset + first.bytes.length; start < end; start += CHUNK_BYTES) starts.push(start);
   const chunks: Buffer[] = new Array<Buffer>(starts.length);
   let next = 0;
+  // Once one ask fails the read fails, so the other workers ask for nothing more.
+  let failed = false;
   const worker = async (): Promise<void> => {
-    while (next < starts.length) {
+    while (!failed && next < starts.length) {
       const index = next;
       next += 1;
       const start = starts[index];
-      const chunk = await askChunk(start, Math.min(CHUNK_BYTES, end - start));
-      if (chunk === null || chunk.size !== first.size) throw new HostTransferError(`${hostPath} changed while it was being read.`);
-      chunks[index] = chunk.bytes;
+      try {
+        const chunk = await askChunk(start, Math.min(CHUNK_BYTES, end - start));
+        if (chunk === null || chunk.size !== first.size) throw new HostTransferError(`${hostPath} changed while it was being read.`);
+        chunks[index] = chunk.bytes;
+      } catch (error) {
+        failed = true;
+        throw error;
+      }
     }
   };
   await Promise.all(Array.from({ length: Math.min(RANGE_CONCURRENCY, starts.length) }, worker));

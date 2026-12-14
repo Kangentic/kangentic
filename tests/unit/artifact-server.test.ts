@@ -3,6 +3,7 @@
  * token, its files carry the no-network sandbox policy, and a rebinding Host or
  * a path out of the folder gets nothing.
  */
+import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
@@ -10,8 +11,8 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   artifactFileCsp,
+  artifactPdfCsp,
   ArtifactServer,
-  boardHeightReporter,
   closeArtifactServer,
   getArtifactServer,
   runningArtifactServer,
@@ -21,10 +22,11 @@ import {
   VIEWER_CSP,
   withBoardHeightReporter,
 } from '../../src/main/artifacts/local/artifact-server';
+import { boardHeightReporter } from '../../src/artifact-viewer/board-height-reporter';
 import { localArtifactFs } from '../../src/main/artifacts/local/artifact-fs';
 import { LocalArtifactStore } from '../../src/main/artifacts/local/local-artifact-store';
 import { MAX_ARTIFACT_FILE_BYTES } from '../../src/shared/artifacts/local-artifacts';
-import { MOUSE_BACK_BUTTON } from '../../src/shared/artifacts/artifact-viewer-protocol';
+import { isViewerPdfFile, MOUSE_BACK_BUTTON } from '../../src/shared/artifacts/artifact-viewer-protocol';
 
 const TOKEN = 'a'.repeat(48);
 
@@ -342,6 +344,84 @@ async function waitUntil(condition: () => boolean): Promise<void> {
     await new Promise((resolve) => setTimeout(resolve, 5));
   }
 }
+
+describe('artifactPdfCsp and isViewerPdfFile', () => {
+  const origin = 'http://127.0.0.1:1234';
+
+  it('frames a PDF with no sandbox directive, since a sandbox blocks the PDF viewer plugin, and never lets it connect out', () => {
+    const policy = artifactPdfCsp(origin);
+    expect(policy).not.toContain('sandbox');
+    expect(policy).toContain("default-src 'none'");
+    expect(policy).toContain("connect-src 'none'");
+    expect(policy).toContain(`frame-ancestors ${origin}`);
+    expect(policy).not.toBe(artifactFileCsp(origin));
+  });
+
+  it('picks only one PDF file in the folder, by name', () => {
+    expect(isViewerPdfFile('report.pdf')).toBe(true);
+    expect(isViewerPdfFile('REPORT.PDF')).toBe(true);
+    for (const refused of ['report.html', 'report.pdf.html', '../report.pdf', 'a/report.pdf', 'a\\report.pdf', '..', '', `${'a'.repeat(200)}.pdf`, 42, null, undefined]) {
+      expect(isViewerPdfFile(refused)).toBe(false);
+    }
+  });
+});
+
+describe('ArtifactServer.stream when the client has already gone', () => {
+  it('ends without reading the file, and closes it, when the response is destroyed as streaming starts', async () => {
+    const server = await ArtifactServer.start({ viewerRoot: () => null });
+    try {
+      const response = Object.assign(new EventEmitter(), {
+        destroyed: true,
+        headersSent: false,
+        statusCode: 0,
+        setHeader: vi.fn(),
+        write: vi.fn(() => {
+          // A write to a destroyed socket never drains, only closes.
+          queueMicrotask(() => response.emit('close'));
+          return false;
+        }),
+        end: vi.fn(),
+        destroy: vi.fn(),
+      });
+      const handle = { size: 100_000, modifiedMs: null, read: vi.fn(async () => Buffer.alloc(10)), close: vi.fn(async () => undefined) };
+      const stream = (server as unknown as {
+        stream(request: unknown, response: unknown, handle: unknown, headers: unknown): Promise<void>;
+      }).stream.bind(server);
+      await stream(
+        { headers: {}, method: 'GET' },
+        response,
+        handle,
+        { contentType: 'video/mp4', csp: 'default-src none', cacheControl: 'no-cache', entityTag: null },
+      );
+      expect(handle.read).not.toHaveBeenCalled();
+      expect(response.write).not.toHaveBeenCalled();
+      expect(response.end).not.toHaveBeenCalled();
+      expect(handle.close).toHaveBeenCalledTimes(1);
+      expect(response.listenerCount('close')).toBe(0);
+    } finally {
+      server.close();
+    }
+  });
+});
+
+describe('ArtifactServer policies by file', () => {
+  it('serves a PDF Original under the PDF policy and every other file under the sandbox policy', async () => {
+    const server = await ArtifactServer.start({ viewerRoot: () => null });
+    try {
+      const token = server.register('p:t:pdf', async (_version, file) => Buffer.from(file === 'doc.pdf' ? '%PDF-1.4' : '<p>page</p>'));
+      const pdf = await request(server.port, `/a/${token}/original/doc.pdf`);
+      expect(pdf.status).toBe(200);
+      expect(pdf.headers['content-type']).toBe('application/pdf');
+      expect(pdf.headers['content-security-policy']).toBe(artifactPdfCsp(server.origin));
+      expect(pdf.headers['content-security-policy']).not.toContain('sandbox');
+      const page = await request(server.port, `/a/${token}/original/index.html`);
+      expect(page.headers['content-security-policy']).toBe(artifactFileCsp(server.origin));
+      expect(page.headers['content-security-policy']).toContain('sandbox allow-scripts');
+    } finally {
+      server.close();
+    }
+  });
+});
 
 describe('ArtifactServer caching and the viewer', () => {
   let server: ArtifactServer;

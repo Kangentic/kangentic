@@ -4,7 +4,10 @@
  * reaches the host as an argument. A scripted host stands in for the shell, so
  * this runs on every OS. The real scripts run in local-artifact-store.test.ts.
  */
-import { describe, expect, it } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { hostArtifactFs } from '../../src/main/artifacts/local/host-artifact-fs';
 import { HostTransferError, type HostCommandAccess } from '../../src/main/remote/host-transfer';
 import type { HostCommandRequest, HostCommandResult } from '../../src/main/remote/protocol/messages';
@@ -97,6 +100,15 @@ describe('hostArtifactFs folder operations', () => {
     expect(renameHost.requests[0].args.slice(3)).toEqual(['rename', ROOT, `${ROOT}/task/a b`, `${ROOT}/task/c`]);
   });
 
+  it('names its own folder in a refusal: drawings for a drawings fs, artifacts by default', async () => {
+    const host = scriptedHost({ stdout: 'KG:ok\n' });
+    const outside = `${PROJECT}/src`;
+    await expect(hostArtifactFs(host, PROJECT, 'drawings').listDir(outside)).rejects.toThrow(/outside the drawings folder/);
+    await expect(hostArtifactFs(host, PROJECT, 'drawings').readFile(outside, 10)).rejects.toThrow(/outside the drawings folder/);
+    await expect(hostArtifactFs(host, PROJECT).listDir(outside)).rejects.toThrow(/outside the artifacts folder/);
+    expect(host.requests).toEqual([]);
+  });
+
   it('refuses a path outside the artifacts folder before asking the host anything', async () => {
     const host = scriptedHost({ stdout: 'KG:ok\n' });
     const artifactFs = hostArtifactFs(host, PROJECT);
@@ -110,6 +122,103 @@ describe('hostArtifactFs folder operations', () => {
     }
     await expect(artifactFs.renameFolder(`${ROOT}/task/a`, `${PROJECT}/elsewhere`)).rejects.toBeInstanceOf(HostTransferError);
     await expect(artifactFs.renameFolder(`${PROJECT}/elsewhere`, `${ROOT}/task/a`)).rejects.toBeInstanceOf(HostTransferError);
+    expect(host.requests).toEqual([]);
+  });
+});
+
+/** A host that answers a read of the file at `size`, in the shape the read script prints. Offsets and lengths are the request's own. */
+function sizedHost(sizes: Array<number | 'missing'>): HostCommandAccess & { requests: HostCommandRequest[] } {
+  const requests: HostCommandRequest[] = [];
+  return {
+    requests,
+    async runCommand(request) {
+      requests.push(request);
+      const size = sizes[Math.min(requests.length - 1, sizes.length - 1)];
+      if (size === 'missing') return { code: 0, stdout: 'KG:missing\n', stderr: '', timedOut: false };
+      const length = Math.min(Number(request.args[5]), Math.max(0, size - Number(request.args[4])));
+      return { code: 0, stdout: `KG:size:${size}\nKG:out:${Buffer.alloc(length, 7).toString('base64')}\n`, stderr: '', timedOut: false };
+    },
+  };
+}
+
+describe('hostArtifactFs openRead', () => {
+  const FILE = `${ROOT}/task/artifact/original/clip.mp4`;
+
+  it('asks once for the size, and reads a span of a file whose size has not changed', async () => {
+    const host = sizedHost([100, 100]);
+    const handle = await hostArtifactFs(host, PROJECT).openRead(FILE);
+    expect(handle?.size).toBe(100);
+    expect(host.requests).toHaveLength(1);
+    expect((await handle?.read(10, 5))?.equals(Buffer.alloc(5, 7))).toBe(true);
+    // Every read is held to the folder, so a link out of it is refused by the host.
+    expect(host.requests[1].args[7]).toBe(ROOT);
+  });
+
+  it('answers null for a file the host does not hold', async () => {
+    expect(await hostArtifactFs(sizedHost(['missing']), PROJECT).openRead(FILE)).toBeNull();
+  });
+
+  it('fails a read once the file is a different size, or gone', async () => {
+    const grown = await hostArtifactFs(sizedHost([100, 140]), PROJECT).openRead(FILE);
+    await expect(grown?.read(0, 10)).rejects.toThrow(/changed while it was being read/);
+    const gone = await hostArtifactFs(sizedHost([100, 'missing']), PROJECT).openRead(FILE);
+    await expect(gone?.read(0, 10)).rejects.toBeInstanceOf(HostTransferError);
+  });
+
+  it('refuses a path outside its folder before asking the host', async () => {
+    const host = sizedHost([100]);
+    await expect(hostArtifactFs(host, PROJECT).openRead(`${PROJECT}/src/a.mp4`)).rejects.toThrow(/outside the artifacts folder/);
+    expect(host.requests).toEqual([]);
+  });
+});
+
+describe('hostArtifactFs copyIn', () => {
+  const TARGET = `${ROOT}/task/artifact/original/clip.mp4`;
+  let scratch: string;
+
+  beforeEach(() => {
+    scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'kangentic-host-copy-'));
+  });
+
+  afterEach(() => {
+    fs.rmSync(scratch, { recursive: true, force: true, maxRetries: 3 });
+  });
+
+  it('copies a file already on the host there, so none of its bytes cross the link', async () => {
+    const host = scriptedHost({ stdout: 'KG:size:5000\nKG:ok\n' });
+    const written = await hostArtifactFs(host, PROJECT).copyIn(TARGET, { place: 'host', path: '/home/dev/clip.mp4', size: 5000 });
+    expect(written).toBe(5000);
+    expect(host.requests).toHaveLength(1);
+    expect(host.requests[0].args.slice(3, 5)).toEqual(['/home/dev/clip.mp4', TARGET]);
+    expect(host.requests[0].stdin).toBeUndefined();
+  });
+
+  it('sends a file from this computer in pieces, reporting progress, and can be stopped', async () => {
+    const source = path.join(scratch, 'clip.mp4');
+    fs.writeFileSync(source, Buffer.alloc(300 * 1024, 3));
+    const steps: string[] = [];
+    const host: HostCommandAccess = {
+      async runCommand(request) {
+        steps.push(request.args[5] ?? '');
+        return { code: 0, stdout: 'KG:ok\n', stderr: '', timedOut: false };
+      },
+    };
+    const progress: number[] = [];
+    const written = await hostArtifactFs(host, PROJECT).copyIn(TARGET, { place: 'local', path: source, size: 300 * 1024, onProgress: (sent) => progress.push(sent) });
+    expect(written).toBe(300 * 1024);
+    expect(steps).toEqual(['first', 'more', 'more', 'finish']);
+    expect(progress.at(-1)).toBe(300 * 1024);
+
+    const stopped = new AbortController();
+    stopped.abort();
+    steps.length = 0;
+    await expect(hostArtifactFs(host, PROJECT).copyIn(TARGET, { place: 'local', path: source, size: 300 * 1024, stop: stopped.signal })).rejects.toBeInstanceOf(HostTransferError);
+    expect(steps).toEqual([]);
+  });
+
+  it('refuses a target outside its folder before asking the host', async () => {
+    const host = scriptedHost({ stdout: 'KG:ok\n' });
+    await expect(hostArtifactFs(host, PROJECT).copyIn(`${PROJECT}/src/clip.mp4`, { place: 'host', path: '/home/dev/clip.mp4', size: 1 })).rejects.toThrow(/outside the artifacts folder/);
     expect(host.requests).toEqual([]);
   });
 });

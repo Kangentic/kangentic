@@ -12,8 +12,8 @@
  * - Word: paragraphs with bold, italic and links, headings by their style's
  *   name, lists, tables, pictures, text boxes. Deleted tracked changes and
  *   field codes are skipped. Headers, footers, footnotes and comments are not read.
- * - Excel: every visible sheet in workbook order, as a table of its first
- *   rows, each cell as the value Excel last computed. Dates stay the serial
+ * - Excel: the first 50 visible sheets in workbook order, each as a table of its
+ *   first rows, each cell as the value Excel last computed. Dates stay the serial
  *   numbers Excel stores, since the number format that makes them dates lives
  *   in styles this reader does not apply.
  * - PowerPoint: slides in presentation order, each with its title, text,
@@ -211,13 +211,13 @@ function wantedPart(format: OfficeFormat, name: string): 'xml' | 'picture' | nul
   return /^ppt\/(presentation\.xml|_rels\/presentation\.xml\.rels|(slides|notesSlides)\/([^/]+\.xml|_rels\/[^/]+\.rels))$/.test(name) ? 'xml' : null;
 }
 
-function unzipParts(format: OfficeFormat, bytes: Uint8Array): Parts {
+function unzipParts(format: OfficeFormat, bytes: Uint8Array, named: (name: string) => boolean = () => true): Parts {
   let total = 0;
   try {
     return unzipSync(bytes, {
       filter: (file) => {
         const wanted = wantedPart(format, file.name);
-        if (wanted === null) return false;
+        if (wanted === null || !named(file.name)) return false;
         if (file.originalSize > (wanted === 'picture' ? MAX_IMAGE_BYTES : MAX_PART_BYTES)) return false;
         if (total + file.originalSize > MAX_TOTAL_BYTES) return false;
         total += file.originalSize;
@@ -317,6 +317,8 @@ export type OfficeBlock =
   | { kind: 'table'; rows: string[][]; headerRow: boolean; cutAt: number | null }
   | { kind: 'picture'; source: string }
   | { kind: 'notes'; text: string }
+  /** The file holds more sheets or slides than the page shows. */
+  | { kind: 'more'; unit: 'sheets' | 'slides'; shown: number; total: number }
   | { kind: 'rule' };
 
 function runsText(runs: readonly Run[]): string {
@@ -337,6 +339,11 @@ function mergedRuns(runs: readonly Run[]): Run[] {
 
 function safeHref(href: string | null): string | null {
   return href !== null && /^(https?:|mailto:)/i.test(href) ? href : null;
+}
+
+/** A list level as a file writes it, held to the nine levels Word and PowerPoint have. */
+function listLevel(written: string | null | undefined): number {
+  return Math.max(0, Math.min(8, Number(written ?? 0) || 0));
 }
 
 // ---------------------------------------------------------------- Word
@@ -379,7 +386,7 @@ function wordStyleLists(parts: Parts): ReadonlyMap<string, { numId: string; leve
     } else if (style !== null) {
       if (event.name === 'basedOn') style.basedOn = value;
       else if (event.name === 'numId') style.numId = value;
-      else if (event.name === 'ilvl') style.level = Math.max(0, Math.min(8, Number(value ?? 0) || 0));
+      else if (event.name === 'ilvl') style.level = listLevel(value);
     }
   }
   for (const styleId of styles.keys()) {
@@ -437,7 +444,8 @@ function wordNumbering(parts: Parts): (numId: string, level: number) => boolean 
 }
 
 /** Elements whose content is not the document's text: deleted changes, field codes, the old-reader branch of a choice. */
-const WORD_SKIPPED = new Set(['del', 'delText', 'instrText', 'Fallback', 'rPrChange', 'pPrChange']);
+// `moveFrom` holds a tracked move's text where it used to be; `moveTo` holds it where it is now.
+const WORD_SKIPPED = new Set(['del', 'delText', 'moveFrom', 'instrText', 'Fallback', 'rPrChange', 'pPrChange']);
 
 interface WordParagraph {
   runs: Run[];
@@ -520,7 +528,7 @@ function wordBlocks(parts: Parts, pictures: PictureBudget): OfficeBlock[] {
         if (opened && currentParagraph()) currentParagraph().numId = attribute(event.attributes, 'val') ?? null;
         break;
       case 'ilvl':
-        if (opened && currentParagraph()) currentParagraph().level = Math.max(0, Math.min(8, Number(attribute(event.attributes, 'val') ?? 0) || 0));
+        if (opened && currentParagraph()) currentParagraph().level = listLevel(attribute(event.attributes, 'val'));
         break;
       case 'r':
         if (opened) {
@@ -712,11 +720,15 @@ function sheetTable(xml: string, strings: readonly string[]): { rows: string[][]
   return { rows, cut };
 }
 
-function excelBlocks(parts: Parts): OfficeBlock[] {
+const WORKBOOK_PARTS = new Set(['xl/workbook.xml', 'xl/_rels/workbook.xml.rels']);
+
+/**
+ * The sheets a workbook shows, in its own order: hidden ones left out, and no
+ * more than `MAX_SHEETS`. `total` counts the ones past that too.
+ */
+function shownSheets(parts: Parts): { sheets: { name: string; part: string }[]; total: number } {
   const workbook = requiredPart(parts, 'xl/workbook.xml');
   const links = relationships(parts, 'xl/workbook.xml');
-  const strings = sharedStrings(parts);
-  const blocks: OfficeBlock[] = [];
   const sheets: { name: string; part: string }[] = [];
   for (const event of xmlEvents(workbook)) {
     if (event.type !== 'open' || event.name !== 'sheet') continue;
@@ -725,15 +737,32 @@ function excelBlocks(parts: Parts): OfficeBlock[] {
     const relation = links.get(relationAttribute(event.attributes, 'id') ?? '');
     if (relation && !relation.external) sheets.push({ name: attribute(event.attributes, 'name') ?? '', part: relation.target });
   }
-  for (const sheet of sheets.slice(0, MAX_SHEETS)) {
+  if (sheets.length === 0) throw new OfficeFileError('no sheets');
+  return { sheets: sheets.slice(0, MAX_SHEETS), total: sheets.length };
+}
+
+function excelBlocks(parts: Parts): OfficeBlock[] {
+  const { sheets, total } = shownSheets(parts);
+  const strings = sharedStrings(parts);
+  const blocks: OfficeBlock[] = [];
+  for (const sheet of sheets) {
     const xml = partText(parts, sheet.part);
     if (xml === null) continue;
     const { rows, cut } = sheetTable(xml, strings);
     blocks.push({ kind: 'heading', level: 2, runs: [{ text: sheet.name, bold: false, italic: false, href: null }] });
     if (rows.length > 0) blocks.push({ kind: 'table', rows, headerRow: false, cutAt: cut ? MAX_TABLE_ROWS : null });
   }
-  if (sheets.length === 0) throw new OfficeFileError('no sheets');
+  if (total > sheets.length) blocks.push({ kind: 'more', unit: 'sheets', shown: sheets.length, total });
   return blocks;
+}
+
+/**
+ * A workbook's parts. The workbook is unzipped alone first, since it names the
+ * sheets shown: a hidden sheet, or one past the cap, is then never inflated.
+ */
+function excelParts(bytes: Uint8Array): Parts {
+  const shown = new Set(shownSheets(unzipParts('xlsx', bytes, (name) => WORKBOOK_PARTS.has(name))).sheets.map((sheet) => sheet.part));
+  return unzipParts('xlsx', bytes, (name) => !name.startsWith('xl/worksheets/') || shown.has(name));
 }
 
 // ---------------------------------------------------------------- PowerPoint
@@ -798,7 +827,7 @@ function slideText(xml: string, links: ReadonlyMap<string, Relationship>, pictur
         }
         break;
       case 'pPr':
-        if (opened && paragraph) paragraph.level = Math.max(0, Math.min(8, Number(event.attributes.lvl ?? 0) || 0));
+        if (opened && paragraph) paragraph.level = listLevel(event.attributes.lvl);
         break;
       case 'rPr':
         if (opened) {
@@ -887,6 +916,7 @@ function powerPointBlocks(parts: Parts, pictures: PictureBudget): OfficeBlock[] 
       if (notes !== '') blocks.push({ kind: 'notes', text: notes });
     }
   });
+  if (slideParts.length > MAX_SLIDES) blocks.push({ kind: 'more', unit: 'slides', shown: MAX_SLIDES, total: slideParts.length });
   return blocks;
 }
 
@@ -949,6 +979,10 @@ export function officeHtml(blocks: readonly OfficeBlock[], format: OfficeFormat)
       case 'notes':
         html.push(`<aside class="notes">${escapeHtml(block.text).replace(/\n/g, '<br>')}</aside>`);
         break;
+      case 'more':
+        // Numbers only, as a cut table's line is: the page holds no words of its own to translate.
+        html.push(`<div class="more">1 - ${block.shown.toLocaleString('en-US')} / ${block.total.toLocaleString('en-US')}</div>`);
+        break;
       case 'rule':
         html.push('<hr>');
         break;
@@ -978,17 +1012,26 @@ function markdownCell(text: string): string {
 
 /** The readable copy an agent reads in place of the zip. A picture links its file beside it. */
 export function officeMarkdown(blocks: readonly OfficeBlock[], fileName: string): string {
-  const lines: string[] = [`<!-- A readable copy of ${fileName}, made by Kangentic. The file itself is beside it. -->`, ''];
+  // A name holding `-->` would end the comment early.
+  const lines: string[] = [`<!-- A readable copy of ${fileName.replace(/-->/g, '-- >')}, made by Kangentic. The file itself is beside it. -->`, ''];
   for (const block of blocks) {
     // A list's items sit on adjacent lines; anything else starts after a blank one.
     if ((block.kind !== 'paragraph' || block.list === null) && lines[lines.length - 1] !== '') lines.push('');
     switch (block.kind) {
       case 'heading':
-        lines.push(`${'#'.repeat(Math.min(6, Math.max(1, block.level)))} ${markdownInline(block.runs)}`, '');
+        // A heading is one line: a line break inside it would end it.
+        lines.push(`${'#'.repeat(Math.min(6, Math.max(1, block.level)))} ${markdownInline(block.runs).replace(/ *\n/g, ' ')}`, '');
         break;
       case 'paragraph':
-        if (block.list === null) lines.push(markdownInline(block.runs), '');
-        else lines.push(`${'  '.repeat(block.list.level)}${block.list.ordered ? '1.' : '-'} ${markdownInline(block.runs)}`);
+        if (block.list === null) {
+          lines.push(markdownInline(block.runs), '');
+        } else {
+          const indent = '  '.repeat(block.list.level);
+          const marker = block.list.ordered ? '1.' : '-';
+          // A line break inside an item stays in the item only when the next line is indented under its text.
+          const continuation = `\n${indent}${' '.repeat(marker.length + 1)}`;
+          lines.push(`${indent}${marker} ${markdownInline(block.runs).replace(/\n/g, continuation)}`);
+        }
         break;
       case 'table': {
         const [header, ...rest] = block.rows;
@@ -1003,6 +1046,9 @@ export function officeMarkdown(blocks: readonly OfficeBlock[], fileName: string)
         break;
       case 'notes':
         lines.push(...block.text.split('\n').map((line) => `> ${line}`), '');
+        break;
+      case 'more':
+        lines.push(`(The first ${block.shown} ${block.unit}. The file holds ${block.total}.)`, '');
         break;
       case 'rule':
         lines.push('---', '');
@@ -1020,7 +1066,7 @@ export const OFFICE_EXTENSIONS: Readonly<Record<string, OfficeFormat>> = {
 
 /** An Office file's blocks and the pictures they point at. Throws `OfficeFileError` for a file that is not one. */
 export function officeBlocks(format: OfficeFormat, bytes: Uint8Array): { blocks: OfficeBlock[]; pictures: OfficePicture[] } {
-  const parts = unzipParts(format, bytes);
+  const parts = format === 'xlsx' ? excelParts(bytes) : unzipParts(format, bytes);
   const pictures = new PictureBudget(parts);
   const blocks = format === 'docx' ? wordBlocks(parts, pictures) : format === 'xlsx' ? excelBlocks(parts) : powerPointBlocks(parts, pictures);
   return { blocks, pictures: pictures.pictures() };

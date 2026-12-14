@@ -4,10 +4,12 @@
  * of the parts the format needs, built here with fflate.
  */
 
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { strToU8, zipSync } from 'fflate';
+import { strToU8, unzipSync, zipSync } from 'fflate';
 import { convertFile, READABLE_COPY_FILE } from '../../src/main/artifacts/local/file-originals';
-import { columnIndex, decodeXmlEntities, xmlEvents } from '../../src/main/artifacts/local/office-originals';
+import { columnIndex, decodeXmlEntities, officeBlocks, officeHtml, officeMarkdown, xmlEvents, type OfficeBlock } from '../../src/main/artifacts/local/office-originals';
 
 const PNG_BYTES = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 
@@ -242,6 +244,255 @@ describe('a file that is not what its extension says', () => {
     const result = converted('empty.xlsx', zip({ 'readme.txt': 'hello' }));
     expect(result.page).toContain('id="file-card"');
     expect(result.defect).toBe(false);
+  });
+});
+
+function wordFile(body: string, extra: Record<string, string | Uint8Array> = {}): Buffer {
+  return zip({ 'word/document.xml': `<w:document ${W} xmlns:a="y"><w:body>${body}</w:body></w:document>`, ...extra });
+}
+
+function plain(text: string) {
+  return { text, bold: false, italic: false, href: null };
+}
+
+describe('a Word file with tracked moves and deep lists', () => {
+  it('reads moved text once, from where it landed', () => {
+    const body = '<w:p><w:r><w:t xml:space="preserve">Before </w:t></w:r>'
+      + '<w:moveFrom><w:r><w:t>moved sentence</w:t></w:r></w:moveFrom>'
+      + '<w:moveTo><w:r><w:t>moved sentence</w:t></w:r></w:moveTo></w:p>';
+    const { page } = converted('moves.docx', wordFile(body));
+    expect(page).toContain('<p>Before moved sentence</p>');
+    expect(page.match(/moved sentence/g)).toHaveLength(1);
+  });
+
+  it('holds a list level to the nine Word has, and a level that is not a number to the first', () => {
+    const item = (level: string, text: string) => `<w:p><w:pPr><w:numPr><w:ilvl w:val="${level}"/><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:t>${text}</w:t></w:r></w:p>`;
+    const deep = converted('deep.docx', wordFile(item('99', 'Deep')));
+    expect(deep.page.match(/<ul>/g)).toHaveLength(9);
+    expect(deep.readable).toMatch(/\n {16}- Deep\n/);
+    const odd = converted('odd.docx', wordFile(item('abc', 'Alpha') + item('-3', 'Beta')));
+    expect(odd.readable).toContain('- Alpha\n- Beta');
+  });
+});
+
+describe('officeMarkdown', () => {
+  it('cannot have its opening comment ended early by a file name', () => {
+    const [comment] = officeMarkdown([], 'a-->b.docx').split('\n');
+    expect(comment.endsWith('-->')).toBe(true);
+    expect(comment.split('-->')).toHaveLength(2);
+    expect(comment).toContain('a-- >b.docx');
+  });
+
+  it('keeps a heading on one line', () => {
+    const blocks: OfficeBlock[] = [{ kind: 'heading', level: 2, runs: [plain('Two\nlines')] }];
+    expect(officeMarkdown(blocks, 'h.docx')).toContain('\n## Two lines\n');
+  });
+
+  it('indents the continuation lines of a list item under its text', () => {
+    const blocks: OfficeBlock[] = [
+      { kind: 'paragraph', runs: [plain('first\nsecond')], list: { ordered: false, level: 0 } },
+      { kind: 'paragraph', runs: [plain('inner\nmore')], list: { ordered: true, level: 1 } },
+    ];
+    const markdown = officeMarkdown(blocks, 'l.docx');
+    expect(markdown).toContain('- first  \n  second\n');
+    expect(markdown).toContain('  1. inner  \n     more\n');
+  });
+});
+
+describe('an Excel file with sheets out of reach', () => {
+  const S = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
+  const FILLER = 'x'.repeat(2_000);
+  const sheetPart = (text: string) => `<worksheet ${S}><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>${text}</t></is></c><c r="B1" t="inlineStr"><is><t>${FILLER}</t></is></c></row></sheetData></worksheet>`;
+
+  function workbookOf(sheets: { name: string; target: string; hidden?: boolean; part: string; text: string }[]): Buffer {
+    const parts: Record<string, string> = {
+      'xl/workbook.xml': `<workbook ${S}><sheets>${sheets.map((sheet, index) => `<sheet name="${sheet.name}" sheetId="${index + 1}" r:id="rId${index + 1}"${sheet.hidden ? ' state="hidden"' : ''}/>`).join('')}</sheets></workbook>`,
+      'xl/_rels/workbook.xml.rels': rels(sheets.map((sheet, index) => ({ id: `rId${index + 1}`, target: sheet.target }))),
+    };
+    for (const sheet of sheets) parts[sheet.part] = sheetPart(sheet.text);
+    return zip(parts);
+  }
+
+  /** The archive with the stored bytes of one entry ruined, so reading that entry fails and no other does. */
+  function withRuinedEntry(archive: Buffer, name: string): Buffer {
+    const copy = Buffer.from(archive);
+    const nameAt = copy.indexOf(Buffer.from(name));
+    const extraLength = copy.readUInt16LE(nameAt - 30 + 28);
+    const dataAt = nameAt + name.length + extraLength;
+    copy.fill(0xff, dataAt, dataAt + 8);
+    return copy;
+  }
+
+  it('resolves a relationship target written with a leading /xl/, relative, or with ../', () => {
+    const bytes = workbookOf([
+      { name: 'Alpha', target: '/xl/worksheets/sheet3.xml', part: 'xl/worksheets/sheet3.xml', text: 'from-absolute' },
+      { name: 'Beta', target: 'worksheets/sheet1.xml', part: 'xl/worksheets/sheet1.xml', text: 'from-relative' },
+      { name: 'Gamma', target: '../xl/worksheets/sheet2.xml', part: 'xl/worksheets/sheet2.xml', text: 'from-parent' },
+    ]);
+    const { page } = converted('targets.xlsx', bytes);
+    const at = ['<h2>Alpha</h2>', 'from-absolute', '<h2>Beta</h2>', 'from-relative', '<h2>Gamma</h2>', 'from-parent'].map((marker) => page.indexOf(marker));
+    expect(at.every((position) => position >= 0)).toBe(true);
+    expect([...at].sort((first, second) => first - second)).toEqual(at);
+  });
+
+  it('never inflates a hidden sheet', () => {
+    const archive = workbookOf([
+      { name: 'Shown', target: 'worksheets/sheet1.xml', part: 'xl/worksheets/sheet1.xml', text: 'visible-cell' },
+      { name: 'Secret', target: 'worksheets/sheet2.xml', part: 'xl/worksheets/sheet2.xml', hidden: true, text: 'hidden-cell' },
+    ]);
+    const ruined = withRuinedEntry(archive, 'xl/worksheets/sheet2.xml');
+    // The ruin is real: reading every part of this archive fails.
+    expect(() => unzipSync(ruined)).toThrow();
+    const result = converted('hidden.xlsx', ruined);
+    expect(result.page).toContain('visible-cell');
+    expect(result.page).not.toContain('id="file-card"');
+    expect(result.defect).toBe(false);
+  });
+
+  it('shows the first 50 sheets and never inflates the rest', () => {
+    const sheets = Array.from({ length: 51 }, (_, index) => ({
+      name: `S${index + 1}`, target: `worksheets/sheet${index + 1}.xml`, part: `xl/worksheets/sheet${index + 1}.xml`, text: `cell-${index + 1}`,
+    }));
+    const ruined = withRuinedEntry(workbookOf(sheets), 'xl/worksheets/sheet51.xml');
+    const result = converted('many.xlsx', ruined);
+    expect(result.page).not.toContain('id="file-card"');
+    expect(result.page.match(/<h2>/g)).toHaveLength(50);
+    expect(result.page).toContain('<h2>S50</h2>');
+    expect(result.page).not.toContain('<h2>S51</h2>');
+    expect(result.defect).toBe(false);
+  });
+
+  const sheetsNamed = (count: number) => Array.from({ length: count }, (_, index) => ({
+    name: `S${index + 1}`, target: `worksheets/sheet${index + 1}.xml`, part: `xl/worksheets/sheet${index + 1}.xml`, text: `cell-${index + 1}`,
+  }));
+  const moreBlocks = (blocks: OfficeBlock[]) => blocks.filter((block) => block.kind === 'more');
+
+  it('says how many sheets it left out, in the blocks, the page and the readable copy', () => {
+    const { blocks } = officeBlocks('xlsx', workbookOf(sheetsNamed(51)));
+    expect(moreBlocks(blocks)).toEqual([{ kind: 'more', unit: 'sheets', shown: 50, total: 51 }]);
+    expect(blocks[blocks.length - 1].kind).toBe('more');
+    expect(officeHtml(blocks, 'xlsx')).toContain('<div class="more">1 - 50 / 51</div>');
+    expect(officeMarkdown(blocks, 'many.xlsx')).toContain('(The first 50 sheets. The file holds 51.)');
+  });
+
+  it('adds no such line for exactly 50 shown sheets, whatever hidden ones come with them', () => {
+    const shown = sheetsNamed(50);
+    const hidden = { name: 'Secret', target: 'worksheets/sheet99.xml', part: 'xl/worksheets/sheet99.xml', hidden: true, text: 'hidden-cell' };
+    expect(moreBlocks(officeBlocks('xlsx', workbookOf(shown)).blocks)).toEqual([]);
+    const { blocks } = officeBlocks('xlsx', workbookOf([...shown, hidden]));
+    expect(moreBlocks(blocks)).toEqual([]);
+    expect(officeMarkdown(blocks, 'fifty.xlsx')).not.toContain('The file holds');
+  });
+});
+
+describe('the limits on what an Office file may hold', () => {
+  const PRESENTATION = 'xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
+  function deckOf(count: number): Buffer {
+    const numbers = Array.from({ length: count }, (_, index) => index + 1);
+    return zip({
+      'ppt/presentation.xml': `<p:presentation ${PRESENTATION}><p:sldIdLst>${numbers.map((number) => `<p:sldId id="${number + 255}" r:id="rId${number}"/>`).join('')}</p:sldIdLst></p:presentation>`,
+      'ppt/_rels/presentation.xml.rels': rels(numbers.map((number) => ({ id: `rId${number}`, target: `slides/slide${number}.xml` }))),
+      ...Object.fromEntries(numbers.map((number) => [
+        `ppt/slides/slide${number}.xml`,
+        `<p:sld ${PRESENTATION}><p:cSld><p:spTree><p:sp><p:nvSpPr><p:nvPr><p:ph type="title"/></p:nvPr></p:nvSpPr><p:txBody><a:p><a:r><a:t>Topic ${number}</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>`,
+      ])),
+    });
+  }
+
+  const MEGABYTE = 1024 * 1024;
+  const blipParagraph = (id: string) => `<w:p><w:r><w:drawing><a:blip r:embed="${id}"/></w:drawing></w:r></w:p>`;
+  const keptPictures = (fileName: string, bytes: Buffer) => convertFile(fileName, bytes).files.filter((file) => file.path.startsWith('pictures/')).map((file) => file.path);
+
+  it('refuses an XML part that inflates past 64 MB, as a file card and not a defect', () => {
+    const document = (padding: number) => Buffer.concat([
+      Buffer.from(`<w:document ${W}><w:body><w:p><w:r><w:t>Fits</w:t></w:r></w:p>`),
+      Buffer.alloc(padding, 0x20),
+      Buffer.from('</w:body></w:document>'),
+    ]);
+    expect(converted('small.docx', zip({ 'word/document.xml': document(MEGABYTE) })).page).toContain('<p>Fits</p>');
+    const huge = converted('huge.docx', zip({ 'word/document.xml': document(65 * MEGABYTE) }));
+    expect(huge.page).toContain('id="file-card"');
+    expect(huge.names).toEqual(['huge.docx', 'index.html']);
+    expect(huge.defect).toBe(false);
+  }, 30_000);
+
+  it('leaves out a picture over 8 MB and keeps the document and its other pictures', () => {
+    const bytes = wordFile(blipParagraph('rIdBig') + blipParagraph('rIdSmall'), {
+      'word/_rels/document.xml.rels': rels([{ id: 'rIdBig', target: 'media/big.png', type: 'image' }, { id: 'rIdSmall', target: 'media/small.png', type: 'image' }]),
+      'word/media/big.png': Buffer.alloc(9 * MEGABYTE),
+      'word/media/small.png': PNG_BYTES,
+    });
+    expect(keptPictures('pictures.docx', bytes)).toEqual(['pictures/1-small.png']);
+    expect(converted('pictures.docx', bytes).page).not.toContain('big.png');
+  }, 30_000);
+
+  it('stops keeping pictures once they hold 24 MB together', () => {
+    const names = [1, 2, 3, 4].map((number) => `p${number}`);
+    const bytes = wordFile(names.map((name) => blipParagraph(`rId-${name}`)).join(''), {
+      'word/_rels/document.xml.rels': rels(names.map((name) => ({ id: `rId-${name}`, target: `media/${name}.png`, type: 'image' }))),
+      ...Object.fromEntries(names.map((name) => [`word/media/${name}.png`, Buffer.alloc(7 * MEGABYTE)])),
+    });
+    // Four pictures of 7 MB: three fit in 24 MB, the fourth does not.
+    expect(keptPictures('budget.docx', bytes)).toEqual(['pictures/1-p1.png', 'pictures/2-p2.png', 'pictures/3-p3.png']);
+  }, 30_000);
+
+  it('keeps at most 200 pictures', () => {
+    const numbers = Array.from({ length: 201 }, (_, index) => index + 1);
+    const bytes = wordFile(numbers.map((number) => blipParagraph(`rId${number}`)).join(''), {
+      'word/_rels/document.xml.rels': rels(numbers.map((number) => ({ id: `rId${number}`, target: `media/i${number}.png`, type: 'image' }))),
+      ...Object.fromEntries(numbers.map((number) => [`word/media/i${number}.png`, PNG_BYTES])),
+    });
+    const kept = keptPictures('many.docx', bytes);
+    expect(kept).toHaveLength(200);
+    expect(kept).not.toContain('pictures/201-i201.png');
+  });
+
+  it('reads at most 500 slides', () => {
+    const result = converted('long.pptx', deckOf(501));
+    expect(result.page).not.toContain('id="file-card"');
+    expect(result.page.match(/<h2>/g)).toHaveLength(500);
+    expect(result.page).toContain('<h2>500. Topic 500</h2>');
+    expect(result.page).not.toContain('Topic 501');
+  });
+
+  it('says how many slides it left out, and says nothing for a deck of exactly 500', () => {
+    const { blocks } = officeBlocks('pptx', deckOf(501));
+    expect(blocks.filter((block) => block.kind === 'more')).toEqual([{ kind: 'more', unit: 'slides', shown: 500, total: 501 }]);
+    expect(officeHtml(blocks, 'pptx')).toContain('<div class="more">1 - 500 / 501</div>');
+    expect(officeMarkdown(blocks, 'long.pptx')).toContain('(The first 500 slides. The file holds 501.)');
+    expect(officeBlocks('pptx', deckOf(500)).blocks.some((block) => block.kind === 'more')).toBe(false);
+  });
+});
+
+describe('the real Office samples', () => {
+  const samples = path.join(__dirname, '..', 'fixtures', 'artifact-samples');
+  const sample = (name: string) => fs.readFileSync(path.join(samples, name));
+  const textOf = (block: OfficeBlock): string => (block.kind === 'heading' || block.kind === 'paragraph' ? block.runs.map((run) => run.text).join('') : '');
+
+  it('reads a Word file: headings, a list and a table cell', () => {
+    const { blocks } = officeBlocks('docx', sample('Launch plan.docx'));
+    expect(blocks.some((block) => block.kind === 'heading' && textOf(block) === 'Before launch')).toBe(true);
+    expect(blocks.some((block) => block.kind === 'paragraph' && block.list !== null && textOf(block) === 'Payment tested with a real card')).toBe(true);
+    const table = blocks.find((block) => block.kind === 'table');
+    expect(table?.kind === 'table' ? table.rows : []).toContainEqual(['Payment form', 'Engineering', 'Wednesday']);
+    expect(officeHtml(blocks, 'docx')).toContain('<td>Engineering</td>');
+  });
+
+  it('reads a PowerPoint file: slide titles in order, notes and a picture', () => {
+    const { blocks, pictures } = officeBlocks('pptx', sample('Kickoff slides.pptx'));
+    const titles = blocks.filter((block) => block.kind === 'heading').map(textOf);
+    expect(titles).toEqual(['1. Checkout redesign', '2. What we heard', '3. What changes', '4. The shop']);
+    expect(blocks).toContainEqual({ kind: 'notes', text: 'Pause here for questions.' });
+    expect(pictures).toHaveLength(1);
+    expect(pictures[0].path).toBe('pictures/1-image1.jpg');
+  });
+
+  it('reads an Excel file: its sheets in order and a cell', () => {
+    const { blocks } = officeBlocks('xlsx', sample('Weekly orders.xlsx'));
+    expect(blocks.filter((block) => block.kind === 'heading').map(textOf)).toEqual(['Orders', 'Drinks']);
+    const tables = blocks.flatMap((block) => (block.kind === 'table' ? [block.rows] : []));
+    expect(tables[0]).toContainEqual(['Tuesday', '388', '3414.4', '8.8']);
+    expect(tables[1]).toContainEqual(['Cold brew', '861', '4.8']);
   });
 });
 

@@ -184,9 +184,8 @@ export type ViewerViewKey = 'left' | 'right' | 'enter' | 'escape';
 
 /**
  * The canvas toolbar's choice (#1370 [79], [80], [83]). Draw: a drag draws from anywhere and a
- * click does nothing. Select: a click picks one element and a drag moves the canvas. Box: a drag
- * picks the outermost elements it holds whole, as one mark, and a click picks as Select does.
- * None: a drag moves the canvas and a click does nothing.
+ * click does nothing. Select: a click picks one element, and a drag boxes the outermost elements
+ * it holds whole, as one mark. None: a drag moves the canvas and a click does nothing.
  */
 export type ViewerTool = 'draw' | 'select' | 'none';
 
@@ -231,7 +230,7 @@ export interface ViewerCommands {
   setMarks(marks: ViewerMark[]): void;
   /** Whether a press on a board draws or picks. Off, it drags the canvas. */
   setMarking(on: boolean): void;
-  /** What a left press does while marking: Draw, Select, Box, or none (it drags the canvas). */
+  /** What a left press does while marking: Draw, Select, or none (it drags the canvas). */
   setTool(tool: ViewerTool): void;
   /** The tools' hotkeys, which a key pressed on the canvas is matched against. */
   setToolKeys(keys: ViewerToolKeys): void;

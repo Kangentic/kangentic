@@ -1204,6 +1204,10 @@ msgstr ""
 msgid "Design guide"
 msgstr ""
 
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Designs from the Artifacts view's notes in the background, and unset leaves that to the task's own agent."
+msgstr ""
+
 #: src/renderer/components/settings/tabs/NotificationsTab.tsx
 msgctxt "notification table column"
 msgid "Desktop"
@@ -3828,10 +3832,6 @@ msgstr "由哪個代理回答你的問題並撰寫任務摘要。"
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Which agent CLI to use for new sessions"
 msgstr "新工作階段要使用的代理 CLI"
-
-#: src/renderer/components/settings/settings-registry.ts
-msgid "Which agent gets the Artifacts view's notes and messages. It runs in the background in the task's worktree while the task's agent keeps coding. Unset, the task's own agent designs."
-msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy

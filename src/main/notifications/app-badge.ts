@@ -17,6 +17,7 @@
 import { requiresUserInteraction } from '../../shared/activity-engine/activity-state';
 import type { ActivityState, NotificationConfig } from '../../shared/types';
 import type { SessionManager } from '../pty/session-manager';
+import { isDesignAgentSession } from '../../shared/sessions/session-owner';
 
 /** The events that can change who is waiting. A reason refresh has its own filter. */
 const RECOUNT_EVENTS = ['activity', 'exit', 'session-changed', 'session-removed', 'pty-host-lost'] as const;
@@ -92,7 +93,7 @@ export class AppBadge {
     const activity = sessionManager.getActivityCache();
     let count = 0;
     for (const session of sessionManager.listSessions()) {
-      if (session.status !== 'running' || session.workflowId || session.designAgentFor) continue;
+      if (session.status !== 'running' || session.workflowId || isDesignAgentSession(session)) continue;
       const state = activity[session.id];
       if (!requiresUserInteraction(state)) continue;
       // activity-state-ok: granular, as in DesktopNotifier: only the idle half

@@ -46,7 +46,7 @@ interface SeedTask {
   /** Stored rows in place of `artifacts`, for a row with a name, a source, a time or an account. */
   artifactRows?: Array<{ url: string; name: string | null; source: string; added_at: string; name_from?: string; account_id?: string }>;
   /** Artifacts kept in the project: the card lists them, and the Artifacts view opens them. */
-  localArtifacts?: Array<{ id: string; name: string; versions: number; updatedAt: string }>;
+  localArtifacts?: Array<{ id: string; name: string; versions: number; updatedAt: string; originalUrl?: string }>;
 }
 
 interface Seed {
@@ -63,7 +63,8 @@ interface Seed {
 function preConfigScript(seed: Seed): string {
   // The view reads each local artifact whole; the card reads the summary main keeps on the task row.
   const localArtifacts = Object.fromEntries(seed.tasks.map((entry) => [entry.id, (entry.localArtifacts ?? []).map((artifact) => ({
-    id: artifact.id, taskId: entry.id, name: artifact.name, kind: 'canvas', original: null,
+    id: artifact.id, taskId: entry.id, name: artifact.name, kind: 'canvas',
+    original: artifact.originalUrl ? { kind: 'web', url: artifact.originalUrl, file: 'index.html', bytes: 10, savedAt: artifact.updatedAt } : null,
     versions: Array.from({ length: artifact.versions }, (_, index) => ({ number: index + 1, savedAt: artifact.updatedAt, bytes: 1024 })),
     nextVersion: artifact.versions + 1, createdAt: artifact.updatedAt, updatedAt: artifact.updatedAt,
   }))]));
@@ -107,7 +108,7 @@ function preConfigScript(seed: Seed): string {
           local_artifacts: (entry.localArtifacts || []).map(function (artifact) {
             return {
               id: artifact.id, name: artifact.name, kind: 'canvas', latestVersion: artifact.versions,
-              originalKind: null, originalUrl: null, createdAt: artifact.updatedAt, updatedAt: artifact.updatedAt,
+              originalKind: artifact.originalUrl ? 'web' : null, originalUrl: artifact.originalUrl || null, createdAt: artifact.updatedAt, updatedAt: artifact.updatedAt,
               published: artifact.published || null,
             };
           }),
@@ -349,8 +350,13 @@ test.describe('Artifacts on a board card', () => {
       const name = rows.nth(0).getByTestId('artifact-menu-name');
       await name.hover();
       await expect(page.locator('[role="tooltip"]')).toHaveText(longName, { timeout: 5000 });
-      // A name that fits has no tip.
+      // The cut name's tip above opened after its dwell, so the same dwell waited out over a name
+      // that fits tells "no tip" from "not yet". A tip that repeats its trigger's text adds no
+      // description, so there is no attribute to read in place of the wait.
       await rows.nth(1).getByTestId('artifact-menu-name').hover();
+      await expect(page.locator('[role="tooltip"]')).toHaveCount(0);
+      // Intentional fixed wait: a negative assertion cannot be polled.
+      await page.waitForFunction(() => new Promise<boolean>((resolve) => { setTimeout(() => resolve(true), 800); }));
       await expect(page.locator('[role="tooltip"]')).toHaveCount(0);
     });
 
@@ -361,6 +367,25 @@ test.describe('Artifacts on a board card', () => {
       await expect(page.getByTestId('artifacts-view')).toBeVisible();
       await expect(page.getByTestId('artifact-version-chip')).toHaveText('v3');
     });
+  });
+
+  test('a card whose one link has a local copy opens the Artifacts view on that copy, not the overview', async () => {
+    test.setTimeout(30_000);
+    const page = await openBoard({
+      tasks: [{
+        id: 'task-copy', title: 'Copied link', lane: 'To Do', artifacts: [FIGMA],
+        localArtifacts: [{ id: 'art-copy', name: 'My File copy', versions: 1, updatedAt: '2026-12-04T10:00:00.000Z', originalUrl: FIGMA }],
+      }],
+    });
+    // The link and its copy are one artifact: the chip counts one and opens no menu.
+    await expect(chip(page, 'task-copy')).toBeVisible();
+    await expect(chip(page, 'task-copy')).not.toHaveAttribute('data-artifact-count', '2');
+    await chip(page, 'task-copy').click();
+    await expect(dialog(page)).toBeVisible();
+    await expect(page.getByTestId('artifacts-view')).toBeVisible();
+    // The copy is open: its version chip is there and the overview's cards are not.
+    await expect(page.getByTestId('artifact-version-chip')).toHaveText('v1');
+    await expect(page.getByTestId('artifacts-view-overview')).toHaveCount(0);
   });
 
   test('a task with no artifacts renders no chip', async () => {

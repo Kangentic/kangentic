@@ -57,7 +57,8 @@ function localTempFolders(): string[][] {
 
 function isUnder(folder: string, child: string): boolean {
   const relative = path.relative(folder, child);
-  return !relative.startsWith('..') && !path.isAbsolute(relative);
+  // A name that only starts with two dots (`..cache`) is inside the folder.
+  return relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
 }
 
 /**

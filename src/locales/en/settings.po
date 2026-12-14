@@ -1135,6 +1135,10 @@ msgstr "Design agent"
 msgid "Design guide"
 msgstr "Design guide"
 
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Designs from the Artifacts view's notes in the background, and unset leaves that to the task's own agent."
+msgstr "Designs from the Artifacts view's notes in the background, and unset leaves that to the task's own agent."
+
 #: src/renderer/components/settings/tabs/NotificationsTab.tsx
 msgctxt "notification table column"
 msgid "Desktop"
@@ -3582,10 +3586,6 @@ msgstr "Which agent answers your questions and writes the task summaries."
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Which agent CLI to use for new sessions"
 msgstr "Which agent CLI to use for new sessions"
-
-#: src/renderer/components/settings/settings-registry.ts
-msgid "Which agent gets the Artifacts view's notes and messages. It runs in the background in the task's worktree while the task's agent keeps coding. Unset, the task's own agent designs."
-msgstr "Which agent gets the Artifacts view's notes and messages. It runs in the background in the task's worktree while the task's agent keeps coding. Unset, the task's own agent designs."
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Which agent plans each workflow, in the Workflows page's left pane. No workflow agent starts until one is chosen."

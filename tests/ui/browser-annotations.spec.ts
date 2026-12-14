@@ -415,6 +415,54 @@ test('the list gives way on a short pane, so the page keeps its floor, and shows
   }
 });
 
+test('in Mark mode a wheel and a middle-button drag scroll the page, a press that barely moves picks, and one that travels draws', async () => {
+  await openPane();
+  await markMode();
+  await page.evaluate(() => {
+    const webview = document.querySelector('[data-testid="browser-webview"]') as unknown as { sendInputEvent: (event: unknown) => Promise<void> };
+    const sent: Array<{ type: string; deltaY: number }> = [];
+    (window as unknown as { __wheelInputs: typeof sent }).__wheelInputs = sent;
+    webview.sendInputEvent = (event) => {
+      sent.push(event as { type: string; deltaY: number });
+      return Promise.resolve();
+    };
+  });
+  const wheelInputs = () => page.evaluate(() => (window as unknown as { __wheelInputs: Array<{ type: string; deltaY: number }> }).__wheelInputs);
+  const box = await page.locator('[data-testid="browser-overlay"]').boundingBox();
+  if (!box) throw new Error('no mark canvas');
+  const center = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+
+  await test.step('the wheel goes to the page, with Electron\'s sign', async () => {
+    await page.mouse.move(center.x, center.y);
+    await page.mouse.wheel(0, 120);
+    await expect.poll(async () => (await wheelInputs()).map((input) => [input.type, input.deltaY])).toEqual([['mouseWheel', -120]]);
+  });
+
+  await test.step('a middle-button drag follows the hand as wheel input and marks nothing', async () => {
+    await page.mouse.down({ button: 'middle' });
+    await page.mouse.move(center.x, center.y + 30, { steps: 3 });
+    await page.mouse.up({ button: 'middle' });
+    await expect.poll(async () => (await wheelInputs()).slice(1).reduce((total, input) => total + input.deltaY, 0)).toBe(30);
+    expect((await wheelInputs()).every((input) => input.type === 'mouseWheel')).toBe(true);
+    await expect(page.locator('[data-testid="annotation-row-1"]')).toHaveCount(0);
+  });
+
+  await test.step('a press that moves a pixel is a click, and picks', async () => {
+    await page.evaluate(() => (window as unknown as { __queuePick: (next: Pick) => void }).__queuePick({ selector: '#save', name: 'Save' }));
+    await page.mouse.move(center.x, center.y);
+    await page.mouse.down();
+    await page.mouse.move(center.x + 1, center.y);
+    await page.mouse.up();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __pendingPicks: () => number }).__pendingPicks())).toBe(0);
+    await expect(page.locator('[data-testid="annotation-items-1"]')).toHaveText('1');
+  });
+
+  await test.step('a press that travels is a stroke, and picks nothing', async () => {
+    await drawStroke(60, 200);
+    await expect(page.locator('[data-testid="annotation-items-1"]')).toHaveText('11');
+  });
+});
+
 test.describe('the page layer, run in a real page', () => {
   const GUEST_HTML = `
     <html><body style="margin:0;height:3000px;font:14px sans-serif">

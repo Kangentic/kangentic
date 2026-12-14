@@ -78,7 +78,7 @@ export function useFocusedSessionsSync(panelShowsTerminal: boolean): void {
   const currentProjectId = useProjectStore((s) => s.currentProject?.id ?? null);
   const dialogSessionIds = useSessionStore((s) => s.dialogSessionIds);
   const remoteDetailTaskIds = useSessionStore((s) => s.remoteDetailTaskIds);
-  const terminalsElsewhere = useSessionStore((s) => s.terminalsElsewhere);
+  const terminalsElsewhere = useSessionStore((state) => state.terminalsElsewhere);
   const commandBarVisible = useSessionStore((s) => s.commandBarVisible);
   // A stable, comma-joined key of the current project's transient session ids:
   // the selector returns a fresh array each call, so joining to a primitive lets

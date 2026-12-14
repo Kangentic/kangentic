@@ -46,7 +46,7 @@ export function linkArtifacts(context: IpcContext, options: LinkArtifactsOptions
   if (session?.transient && !designedTaskId) return null;
 
   const projectId = options.projectId
-    ?? (options.sessionId ? context.sessionManager.getSessionProjectId(options.sessionId) : null)
+    ?? (sessionId ? context.sessionManager.getSessionProjectId(sessionId) : null)
     ?? context.currentProjectId;
   if (!projectId) return null;
 

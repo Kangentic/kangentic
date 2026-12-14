@@ -16,6 +16,9 @@ import { parseCanvasManifest } from '../../src/shared/artifacts/canvas-manifest'
 const hoisted = vi.hoisted(() => ({
   handlers: new Map<string, (...args: unknown[]) => Promise<unknown>>(),
   projectDb: null as unknown,
+  /** The pages `webContents.fromId` knows, by id. */
+  guests: new Map<number, { isDestroyed: () => boolean; getType: () => string; hostWebContents: unknown }>(),
+  originalFromAnyLink: vi.fn(),
 }));
 
 vi.mock('electron', () => ({
@@ -23,6 +26,12 @@ vi.mock('electron', () => ({
     handle: vi.fn((channel: string, handler: (...args: unknown[]) => Promise<unknown>) => { hoisted.handlers.set(channel, handler); }),
     on: vi.fn(),
   },
+  webContents: { fromId: (id: number) => hoisted.guests.get(id) ?? null },
+}));
+// A link's page is loaded in a real window; the retake guard is what these tests are about.
+vi.mock('../../src/main/artifacts/local/artifact-originals', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../src/main/artifacts/local/artifact-originals')>(),
+  originalFromAnyLink: hoisted.originalFromAnyLink,
 }));
 vi.mock('../../src/main/db/database', () => ({
   getProjectDb: () => hoisted.projectDb,
@@ -34,6 +43,7 @@ const { registerLocalArtifactHandlers } = await import('../../src/main/ipc/handl
 const { localArtifactEvents, artifactPlaceFor, artifactStoreFor } = await import('../../src/main/artifacts/local/local-artifact-service');
 const { closeArtifactServer } = await import('../../src/main/artifacts/local/artifact-server');
 const { runProjectMigrations } = await import('../../src/main/db/migrations');
+const { isLiveLinkGuest } = await import('../../src/main/artifacts/local/live-link-guests');
 const { IPC } = await import('../../src/shared/ipc-channels');
 const { RefusalError } = await import('../../src/shared/error-reporting/refusal');
 const { withTaskLock } = await import('../../src/main/ipc/task-lifecycle-lock');
@@ -73,6 +83,13 @@ function call(channel: string, ...args: unknown[]): Promise<unknown> {
   return handler({}, ...args);
 }
 
+/** A call that arrives from a given window, as the live link host check reads `event.sender`. */
+function callFrom(sender: unknown, channel: string, ...args: unknown[]): Promise<unknown> {
+  const handler = hoisted.handlers.get(channel);
+  if (!handler) throw new Error(`no handler for ${channel}`);
+  return Promise.resolve().then(() => handler({ sender }, ...args));
+}
+
 function store() {
   return artifactStoreFor(artifactPlaceFor(projectDirectory));
 }
@@ -104,6 +121,8 @@ beforeEach(() => {
   database.prepare(`INSERT INTO tasks (id, display_id, title, description, swimlane_id, position, created_at, updated_at) VALUES (?, 1, 'Task', '', 'lane-1', 0, '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')`).run(TASK_ID);
   hoisted.projectDb = database;
   hoisted.handlers.clear();
+  hoisted.guests.clear();
+  hoisted.originalFromAnyLink.mockReset();
   events = [];
   recordEvent = (event) => { events.push(event); };
   localArtifactEvents.on('changed', recordEvent);
@@ -300,11 +319,165 @@ describe('ARTIFACTS_IMPORT_FILE and its Cancel', () => {
     expect(events).toEqual([]);
   });
 
+  it('does not track an import whose id is not an id, so a Cancel naming it cannot stop it', async () => {
+    const sourcePath = droppedFile();
+    let releaseLock!: () => void;
+    const lockHeld = new Promise<void>((resolve) => { releaseLock = resolve; });
+    let lockTaken!: () => void;
+    const taken = new Promise<void>((resolve) => { lockTaken = resolve; });
+    const holder = withTaskLock(TASK_ID, async () => { lockTaken(); await lockHeld; });
+    await taken;
+
+    const importing = call(IPC.ARTIFACTS_IMPORT_FILE, TASK_ID, { fileName: 'dropped.txt', sourcePath, importId: 'short' }, PROJECT_ID);
+    await vi.waitFor(() => {
+      const stagingFolders = fs.readdirSync(path.join(projectDirectory, '.kangentic', 'artifacts', TASK_ID), { recursive: true }).map(String);
+      expect(stagingFolders.some((entry) => entry.endsWith('dropped.txt'))).toBe(true);
+    });
+    await call(IPC.ARTIFACTS_CANCEL_IMPORT, 'short', PROJECT_ID);
+    releaseLock();
+    await holder;
+
+    const artifact = await importing as { id: string };
+    expect((await store().list(TASK_ID)).map((entry) => entry.id)).toEqual([artifact.id]);
+  });
+
+  it('ignores a Cancel that is not two strings', async () => {
+    await expect(callFrom({}, IPC.ARTIFACTS_CANCEL_IMPORT, 42, PROJECT_ID)).resolves.toBeUndefined();
+    await expect(callFrom({}, IPC.ARTIFACTS_CANCEL_IMPORT, IMPORT_ID, undefined)).resolves.toBeUndefined();
+  });
+
   it('ignores a Cancel naming another project, so the import lands', async () => {
     const sourcePath = droppedFile();
     await call(IPC.ARTIFACTS_CANCEL_IMPORT, IMPORT_ID, 'another-project');
     const artifact = await call(IPC.ARTIFACTS_IMPORT_FILE, TASK_ID, { fileName: 'dropped.txt', sourcePath, importId: IMPORT_ID }, PROJECT_ID) as { id: string };
     expect((await store().list(TASK_ID)).map((entry) => entry.id)).toEqual([artifact.id]);
+  });
+});
+
+describe('ARTIFACTS_COPY_PICTURE refusals', () => {
+  const ARTIFACT_ID = 'abcdef012345';
+
+  const refuses = (message: string, ...args: unknown[]) => (
+    expect(call(IPC.ARTIFACTS_COPY_PICTURE, TASK_ID, ARTIFACT_ID, PROJECT_ID, ...args)).rejects.toThrow(message)
+  );
+
+  it('refuses a version that is not a whole number from 1, and a board that is not a whole number from 0', async () => {
+    await refuses('That version is gone.', 0, 0);
+    await refuses('That version is gone.', 1.5, 0);
+    await refuses('That version is gone.', 'latest', 0);
+    await refuses('That board is gone.', 1, -1);
+    await refuses('That board is gone.', 1, 0.5);
+    await refuses('That board is gone.', 1, '0');
+  });
+
+  it('refuses a selection that is not a box on the board, before it looks the artifact up', async () => {
+    const notOnTheBoard = 'That selection is not on the board.';
+    await refuses(notOnTheBoard, 1, 0, 'a box');
+    await refuses(notOnTheBoard, 1, 0, {});
+    await refuses(notOnTheBoard, 1, 0, { x: 0, y: 0, width: 10 });
+    await refuses(notOnTheBoard, 1, 0, { x: -1, y: 0, width: 10, height: 10 });
+    await refuses(notOnTheBoard, 1, 0, { x: 0, y: -1, width: 10, height: 10 });
+    await refuses(notOnTheBoard, 1, 0, { x: 0, y: 0, width: 0, height: 10 });
+    await refuses(notOnTheBoard, 1, 0, { x: 0, y: 0, width: 10, height: 0 });
+    await refuses(notOnTheBoard, 1, 0, { x: 0, y: 0, width: Number.NaN, height: 10 });
+    await refuses(notOnTheBoard, 1, 0, { x: 0, y: 0, width: Number.POSITIVE_INFINITY, height: 10 });
+  });
+
+  it('lets a box on the board, no box and the original through to the artifact lookup', async () => {
+    // The artifact does not exist, so getting this far is what "accepted" looks like here.
+    await refuses('That artifact is gone.', 1, 0, { x: 0, y: 0, width: 10, height: 10 });
+    await refuses('That artifact is gone.', 1, 0);
+    await refuses('That artifact is gone.', 1, 0, null);
+    await refuses('That artifact is gone.', 'original', 0);
+  });
+
+  it('refuses a version the artifact does not record, but not for the original', async () => {
+    const artifactId = await seedArtifact(1);
+    await expect(call(IPC.ARTIFACTS_COPY_PICTURE, TASK_ID, artifactId, PROJECT_ID, 2, 0)).rejects.toThrow('That version is gone.');
+  });
+});
+
+describe('ARTIFACTS_RETAKE_ORIGINAL', () => {
+  const LINK = 'https://example.test/pricing';
+  const link = (overrides: Record<string, unknown> = {}) => store().saveOriginal({
+    taskId: TASK_ID,
+    name: 'Pricing page',
+    kind: 'web',
+    url: LINK,
+    files: [{ path: 'index.html', bytes: Buffer.from('<p>old</p>') }],
+    ...overrides,
+  });
+
+  beforeEach(() => {
+    hoisted.originalFromAnyLink.mockResolvedValue({
+      name: 'Pricing page',
+      kind: 'web',
+      url: LINK,
+      files: [{ path: 'index.html', bytes: Buffer.from('<p>the page as it is now</p>') }],
+    });
+  });
+
+  it('takes a link\'s copy again while the link has no version, and announces it', async () => {
+    const artifact = await link();
+    const retaken = await call(IPC.ARTIFACTS_RETAKE_ORIGINAL, TASK_ID, artifact.id, PROJECT_ID) as { original: { bytes: number } };
+    expect(hoisted.originalFromAnyLink).toHaveBeenCalledTimes(1);
+    expect(retaken.original.bytes).toBe(Buffer.byteLength('<p>the page as it is now</p>'));
+    expect(events).toHaveLength(1);
+  });
+
+  it('leaves an Original an agent captured as it is, and loads nothing', async () => {
+    const artifact = await link({ captured: true });
+    const returned = await call(IPC.ARTIFACTS_RETAKE_ORIGINAL, TASK_ID, artifact.id, PROJECT_ID) as { original: { bytes: number } };
+    expect(hoisted.originalFromAnyLink).not.toHaveBeenCalled();
+    expect(returned.original.bytes).toBe(artifact.original?.bytes);
+    expect(events).toEqual([]);
+  });
+
+  it('leaves an Original frozen by a first version as it is, and loads nothing', async () => {
+    const artifact = await link();
+    await store().saveVersion({ taskId: TASK_ID, artifactId: artifact.id, files: [{ path: 'index.html', bytes: Buffer.from('<p>v1</p>') }] });
+    const returned = await call(IPC.ARTIFACTS_RETAKE_ORIGINAL, TASK_ID, artifact.id, PROJECT_ID) as { original: { bytes: number }; versions: unknown[] };
+    expect(hoisted.originalFromAnyLink).not.toHaveBeenCalled();
+    expect(returned.versions).toHaveLength(1);
+    expect(returned.original.bytes).toBe(artifact.original?.bytes);
+    expect(events).toEqual([]);
+  });
+
+  it('leaves an Original that is a file, not a link, and loads nothing', async () => {
+    const artifact = await link({ kind: 'file', url: undefined });
+    await call(IPC.ARTIFACTS_RETAKE_ORIGINAL, TASK_ID, artifact.id, PROJECT_ID);
+    expect(hoisted.originalFromAnyLink).not.toHaveBeenCalled();
+  });
+});
+
+describe('ARTIFACTS_LIVE_LINK_GUEST', () => {
+  const HOST = { id: 'host-contents' };
+  const guestOf = (overrides: Record<string, unknown> = {}) => ({
+    isDestroyed: () => false,
+    getType: () => 'webview',
+    hostWebContents: HOST,
+    ...overrides,
+  });
+
+  it('takes a webview this window hosts, so main can send its Escape back', async () => {
+    hoisted.guests.set(901, guestOf());
+    await callFrom(HOST, IPC.ARTIFACTS_LIVE_LINK_GUEST, 901);
+    expect(isLiveLinkGuest(901)).toBe(true);
+  });
+
+  it('refuses a page another window hosts, a page that is not a webview, a destroyed page and an unknown id', async () => {
+    hoisted.guests.set(902, guestOf({ hostWebContents: { id: 'another-window' } }));
+    hoisted.guests.set(903, guestOf({ getType: () => 'window' }));
+    hoisted.guests.set(904, guestOf({ isDestroyed: () => true }));
+    for (const id of [902, 903, 904, 905]) {
+      await expect(callFrom(HOST, IPC.ARTIFACTS_LIVE_LINK_GUEST, id)).rejects.toThrow('That page is not in this window.');
+      expect(isLiveLinkGuest(id)).toBe(false);
+    }
+  });
+
+  it('refuses an id that is not a whole number', async () => {
+    await expect(callFrom(HOST, IPC.ARTIFACTS_LIVE_LINK_GUEST, '901')).rejects.toThrow('That is not a page.');
+    await expect(callFrom(HOST, IPC.ARTIFACTS_LIVE_LINK_GUEST, 9.5)).rejects.toThrow('That is not a page.');
   });
 });
 

@@ -17,14 +17,27 @@ import type { Task } from '../../../shared/types';
 import { openArtifactsView } from './artifacts-focus';
 import { useArtifactAccountNames } from './useArtifactAccountNames';
 
-/** A task's own local artifacts: a copy a link's first open made counts as that link, as the overview draws it (#1370 [20]). */
-function ownLocalArtifacts(task: Pick<Task, 'artifacts' | 'local_artifacts'>) {
-  return pairLinksWithCopies((task.artifacts ?? []).map((artifact) => artifact.url), task.local_artifacts ?? [], (summary) => summary.originalUrl).ownCards;
+/**
+ * A task's links beside the copies made of them, and its own local artifacts: a copy a link's
+ * first open made counts as that link, as the overview draws it (#1370 [20]).
+ */
+function pairedArtifacts(links: Task['artifacts'], localArtifacts: Task['local_artifacts']) {
+  return pairLinksWithCopies((links ?? []).map((artifact) => artifact.url), localArtifacts ?? [], (summary) => summary.originalUrl);
 }
 
 /** How many artifacts the Artifacts view's overview shows for a task. */
 export function taskArtifactCount(task: Pick<Task, 'artifacts' | 'local_artifacts'>): number {
-  return ownLocalArtifacts(task).length + (task.artifacts ?? []).length;
+  return pairedArtifacts(task.artifacts, task.local_artifacts).ownCards.length + (task.artifacts ?? []).length;
+}
+
+/**
+ * The artifact a task's only artifact opens the view on: its own local one, or the copy of its
+ * one link. Null for a link with no copy yet, which opens the overview.
+ */
+export function onlyArtifactId(task: Pick<Task, 'artifacts' | 'local_artifacts'>): string | null {
+  const { ownCards, copyByLink } = pairedArtifacts(task.artifacts, task.local_artifacts);
+  const onlyLink = task.artifacts?.[0];
+  return ownCards[0]?.id ?? (onlyLink ? copyByLink.get(onlyLink.url)?.id : undefined) ?? null;
 }
 
 interface ArtifactsChipProps {
@@ -43,8 +56,7 @@ export function ArtifactsChip({ task, testId }: ArtifactsChipProps) {
   if (count === 0) return null;
   const handleClick = (event: MouseEvent<HTMLElement>) => {
     event.stopPropagation();
-    const ownLocal = ownLocalArtifacts(task);
-    openArtifactsView(task.id, count === 1 ? ownLocal[0]?.id ?? null : null);
+    openArtifactsView(task.id, count === 1 ? onlyArtifactId(task) : null);
   };
   return (
     <Tooltip label={t`Show artifacts`}>
@@ -117,10 +129,11 @@ interface ArtifactMenuRow {
  * A task's artifacts on its board card (#1317, #1370): the Wallpaper mark and
  * the first artifact's name, then a chevron when there are more (#1349). Local
  * artifacts come first, as the Artifacts view's overview lists them. With one
- * artifact a click opens the task's window on the Artifacts view. With several
- * it opens a menu: one row per artifact, newest first, each opening its own
- * artifact, then Edit artifacts, which opens the view. A link with no copy here
- * opens in the browser, as a link pill does. The pill centers a name that fits
+ * artifact a click opens the task's window on the Artifacts view, on that
+ * artifact when it has a copy here. With several it opens a menu: one row per
+ * artifact, newest first, each opening its own artifact, then Edit artifacts,
+ * which opens the view. A menu row for a link with no copy here opens in the
+ * browser, as a link pill does. The pill centers a name that fits
  * its share of the row and cuts one that does not at the right (#1342); the
  * chevron stays.
  *
@@ -136,7 +149,7 @@ export function ArtifactsCardChip({ task, testId }: ArtifactsCardChipProps) {
   const accountNameOf = useArtifactAccountNames(task.artifacts);
   const linkItems = useMemo(() => listArtifacts(task.artifacts ?? [], accountNameOf), [task.artifacts, accountNameOf]);
   const { copyByLink, ownCards: ownLocal } = useMemo(
-    () => pairLinksWithCopies((task.artifacts ?? []).map((artifact) => artifact.url), task.local_artifacts ?? [], (summary) => summary.originalUrl),
+    () => pairedArtifacts(task.artifacts, task.local_artifacts),
     [task.artifacts, task.local_artifacts],
   );
   const taskId = task.id;
@@ -199,7 +212,7 @@ export function ArtifactsCardChip({ task, testId }: ArtifactsCardChipProps) {
       setMenuOpen((open) => !open);
       return;
     }
-    openArtifactsView(task.id, ownLocal[0]?.id ?? null);
+    openArtifactsView(task.id, onlyArtifactId(task));
   };
   return (
     <span ref={anchorRef} className={CARD_SLOT_CLASS}>

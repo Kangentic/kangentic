@@ -48,6 +48,10 @@ const MAX_SNAPSHOT_IMAGES = 80;
 const MAX_SNAPSHOT_IMAGE_BYTES = 30 * 1024 * 1024;
 /** How long one image may take, so a page whose image never answers still saves. */
 const SNAPSHOT_IMAGE_TIMEOUT_MS = 10_000;
+/** How many of a page's images are asked for at once. */
+const SNAPSHOT_IMAGE_FETCHES = 6;
+/** A media type with no character that would end the quoted attribute it is written into. */
+const PLAIN_MEDIA_TYPE = /^[a-z0-9][a-z0-9.+-]*\/[a-z0-9][a-z0-9.+-]*$/i;
 
 /**
  * A link's Original is one board, so it has a Play that opens the real site
@@ -125,6 +129,16 @@ export const FIGMA_PICTURE_FILE = 'figma.png';
  */
 const FIGMA_TITLE_SEPARATOR = new RegExp(`\\s*[|${String.fromCharCode(0x2013)}-]\\s*Figma\\s*$`, 'i');
 
+/** A link's path part as text. One that is not valid percent-encoding (`%ZZ`) is kept as written. */
+function decodedPathPart(part: string): string {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    // report-ok: a malformed escape in a pasted link is the link's own text, shown as it stands
+    return part;
+  }
+}
+
 /**
  * A Figma link's Original: the link, and a picture of what the page showed
  * when it was added (#1370 [41]). Figma draws on a canvas a saved page cannot
@@ -136,7 +150,7 @@ export function figmaOriginal(url: URL, picture: Buffer | null, pageTitle = ''):
   // The page names the file ("Home Page - Figma", "Kit | Figma"); a link's last
   // path part is a slug at best and a number at worst.
   const titled = cleanArtifactName(pageTitle.replace(FIGMA_TITLE_SEPARATOR, ''));
-  const name = titled ?? cleanArtifactName(decodeURIComponent(url.pathname.split('/').filter(Boolean).pop() ?? '').replace(/-/g, ' ')) ?? 'Figma file';
+  const name = titled ?? cleanArtifactName(decodedPathPart(url.pathname.split('/').filter(Boolean).pop() ?? '').replace(/-/g, ' ')) ?? 'Figma file';
   if (picture && picture.length > 0) {
     return {
       name,
@@ -272,29 +286,39 @@ async function contentFrame(guest: WebContents, kind: LocalArtifactOriginalKind)
 
 /** Each image the page drew, fetched through the page's own jar, as a data URL in place of its token. */
 export async function inlineImages(session: Session, page: SerializedPage): Promise<string> {
-  let html = page.html;
-  let total = 0;
   const addresses = page.images.slice(0, MAX_SNAPSHOT_IMAGES);
-  for (const [index, address] of addresses.entries()) {
-    let replacement = '';
-    try {
+  const replacements = addresses.map(() => '');
+  let total = 0;
+  let nextIndex = 0;
+  // A few at a time: one after another, a page of slow images took each one's whole timeout in turn.
+  const fetchRemaining = async (): Promise<void> => {
+    while (nextIndex < addresses.length) {
+      const index = nextIndex;
+      nextIndex += 1;
+      const address = addresses[index];
       // A `file:` or `blob:` address is nothing the jar can fetch, and reading a file of this computer into a page is not its business.
-      const response = /^https?:/i.test(address) ? await session.fetch(address, { signal: AbortSignal.timeout(SNAPSHOT_IMAGE_TIMEOUT_MS) }) : null;
-      if (response?.ok) {
+      if (!/^https?:/i.test(address) || total >= MAX_SNAPSHOT_IMAGE_BYTES) continue;
+      try {
+        const response = await session.fetch(address, { signal: AbortSignal.timeout(SNAPSHOT_IMAGE_TIMEOUT_MS) });
+        if (!response.ok) continue;
         const bytes = Buffer.from(await response.arrayBuffer());
         total += bytes.length;
-        if (total <= MAX_SNAPSHOT_IMAGE_BYTES) {
-          const type = (response.headers.get('content-type') ?? 'image/png').split(';')[0].trim();
-          replacement = `data:${type};base64,${bytes.toString('base64')}`;
-        }
+        if (total > MAX_SNAPSHOT_IMAGE_BYTES) continue;
+        // The type is written inside a quoted attribute, so a header that is not a plain media type is not copied.
+        const declared = (response.headers.get('content-type') ?? '').split(';')[0].trim();
+        const type = PLAIN_MEDIA_TYPE.test(declared) ? declared : 'image/png';
+        replacements[index] = `data:${type};base64,${bytes.toString('base64')}`;
+      } catch {
+        // report-ok: an image the page could not give back stays blank in the saved still
       }
-    } catch {
-      // report-ok: an image the page could not give back stays blank in the saved still
     }
-    html = html.split(`"kng-image-${index}"`).join(`"${replacement}"`);
-  }
-  for (let index = addresses.length; index < page.images.length; index += 1) html = html.split(`"kng-image-${index}"`).join('""');
-  return html;
+  };
+  await Promise.all(Array.from({ length: Math.min(SNAPSHOT_IMAGE_FETCHES, addresses.length) }, fetchRemaining));
+  // One pass over the page. A token past the image cap, or one whose image did not come back, is left blank.
+  return page.html.replace(/"kng-image-(\d+)"/g, (token, written: string) => {
+    const index = Number(written);
+    return index < page.images.length ? `"${replacements[index] ?? ''}"` : token;
+  });
 }
 
 /** A link's Original by its kind: a Figma picture, or the page saved as HTML. */

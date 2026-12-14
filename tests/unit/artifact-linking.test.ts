@@ -143,6 +143,18 @@ describe('linkArtifacts', () => {
     expect(urls()).toEqual([MIRO]);
   });
 
+  it('links by task id with no session, never asking the session manager for the project of no session', () => {
+    const getSessionProjectId = vi.fn(() => 'wrong-project');
+    const noSession = {
+      ...context,
+      sessionManager: { ...context.sessionManager, getSessionProjectId },
+    } as unknown as IpcContext;
+    expect(linkArtifacts(noSession, { taskId, artifacts: [{ url: FIGMA }], source: 'agent' })?.id).toBe(taskId);
+    expect(getSessionProjectId).not.toHaveBeenCalled();
+    expect(mocks.sendToRenderer).toHaveBeenCalledWith(context.mainWindow, IPC.TASK_PR_LINK_CHANGED, PROJECT_ID);
+    expect(urls()).toEqual([FIGMA]);
+  });
+
   it('returns null for an empty list without opening anything', () => {
     mocks.databases.clear();
     expect(linkArtifacts(context, { taskId, artifacts: [], source: 'agent' })).toBeNull();

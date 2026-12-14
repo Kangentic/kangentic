@@ -128,7 +128,8 @@ function pageBoard(): CanvasBoard {
   return { file: PAGE_ENTRY_FILE, title: '', width };
 }
 
-const token = new URLSearchParams(location.search).get('a');
+const initialQuery = new URLSearchParams(location.search);
+const token = initialQuery.get('a');
 // Beside this page, never from the origin: the loopback server serves `/viewer/` and `/a/` side by
 // side, and the web demo serves both under its own base path.
 const baseUrl = token && /^[a-f0-9]{48}$/.test(token) ? new URL(`../a/${token}/`, location.href).href : null;
@@ -387,10 +388,10 @@ function scrollView(nextView: ViewState): void {
 function restoreView(value: unknown): boolean {
   const nextView = sanitizeView(value);
   if (!nextView) return false;
-  const fit = isRecord(value) && value.fitted === true;
-  centered = fit;
+  const wasFitted = isRecord(value) && value.fitted === true;
+  centered = wasFitted;
   applyView(nextView, 'restore');
-  if (fit) {
+  if (wasFitted) {
     fitted = true;
     refit();
     emitView();
@@ -404,13 +405,20 @@ function announceView(): void {
   emitView();
 }
 
+/** Where a board's page sits on the layer, under its header, as `layoutBoards` placed the board. */
+function pageOrigin(entry: MountedBoard): { left: number; top: number } {
+  return {
+    left: Number.parseFloat(entry.element.style.left) || 0,
+    top: (Number.parseFloat(entry.element.style.top) || 0) + BOARD_HEADER_HEIGHT,
+  };
+}
+
 /** The first board's page, its top left at the corner, scaled to the page's width. */
 function placeStill(): void {
   const entry = mounted[stillBoard];
   if (!entry) return;
   const zoom = canvas.clientWidth / entry.board.width;
-  const left = Number.parseFloat(entry.element.style.left) || 0;
-  const top = (Number.parseFloat(entry.element.style.top) || 0) + BOARD_HEADER_HEIGHT;
+  const { left, top } = pageOrigin(entry);
   layer.style.transform = `translate(${-left * zoom}px, ${-top * zoom}px) scale(${zoom})`;
 }
 
@@ -446,8 +454,7 @@ function pinActionsInView(): void {
   const scale = headerScale(view.zoom);
   const visibleRight = (canvas.clientWidth - view.x) / view.zoom - ACTION_EDGE_MARGIN / view.zoom;
   for (const entry of mounted) {
-    const boardLeft = Number.parseFloat(entry.element.style.left) || 0;
-    const overflow = boardLeft + entry.board.width - visibleRight;
+    const overflow = pageOrigin(entry).left + entry.board.width - visibleRight;
     const room = Math.max(0, entry.board.width - entry.actions.offsetWidth * scale);
     const shift = Math.min(Math.max(0, overflow), room);
     entry.actions.style.transform = shift > 0 ? `translateX(${-shift / scale}px)` : '';
@@ -772,8 +779,9 @@ function showPicture(value: unknown): void {
     picture ??= document.createElement('div');
     picture.className = 'board-picture';
     // On the page inside the board's one-pixel border.
-    picture.style.left = `${(Number.parseFloat(entry.element.style.left) || 0) + 1}px`;
-    picture.style.top = `${(Number.parseFloat(entry.element.style.top) || 0) + BOARD_HEADER_HEIGHT + 1}px`;
+    const origin = pageOrigin(entry);
+    picture.style.left = `${origin.left + 1}px`;
+    picture.style.top = `${origin.top + 1}px`;
     // The page is as wide as its board, so the border cuts two pixels off its right edge.
     picture.style.width = `${entry.board.width - 2}px`;
     image.style.width = `${entry.board.width}px`;
@@ -910,7 +918,7 @@ window.addEventListener('message', (event) => {
 });
 
 // ---------------------------------------------------------------------------
-// Marks (#1370 [17]): a drag on a still board draws, a click picks
+// Marks (#1370 [17]): in Draw a drag draws; in Select a click picks and a drag boxes
 // ---------------------------------------------------------------------------
 
 function strokePathData(points: readonly ViewerPoint[]): string {
@@ -945,8 +953,7 @@ function shownMark(entry: MountedBoard, mark: ViewerMark): ViewerMark {
 function renderBoardMarks(entry: MountedBoard, index: number): void {
   const ink = inkLayer();
   const nodes: Node[] = [ink];
-  const boardLeft = Number.parseFloat(entry.element.style.left) || 0;
-  const boardTop = (Number.parseFloat(entry.element.style.top) || 0) + BOARD_HEADER_HEIGHT;
+  const { left: boardLeft, top: boardTop } = pageOrigin(entry);
   for (const drawn of marks) {
     if (drawn.board !== index) continue;
     const mark = shownMark(entry, drawn);
@@ -1302,8 +1309,7 @@ function marksBox(): ViewerRect | null {
     const entry = mounted[mark.board];
     const box = entry ? markBox(shownMark(entry, mark)) : null;
     if (!entry || !box) continue;
-    const boardLeft = Number.parseFloat(entry.element.style.left) || 0;
-    const boardTop = (Number.parseFloat(entry.element.style.top) || 0) + BOARD_HEADER_HEIGHT;
+    const { left: boardLeft, top: boardTop } = pageOrigin(entry);
     boxes.push({ x: boardLeft + box.x, y: boardTop + box.y, width: box.width, height: box.height });
   }
   return boxAround(boxes);
@@ -1392,7 +1398,13 @@ async function readManifest(folderUrl: string): Promise<{ boards: CanvasBoard[] 
   }
   if (response.status === 404) return { missing: true };
   if (!response.ok) return { failure: 'load_failed', detail: null };
-  const parsed = parseCanvasManifest(await response.text());
+  let text: string;
+  try {
+    text = await response.text();
+  } catch { // report-ok: a body that stopped mid-read is a failed load, which the renderer hears as 'failed'
+    return { failure: 'load_failed', detail: null };
+  }
+  const parsed = parseCanvasManifest(text);
   if ('error' in parsed) return { failure: 'bad_manifest', detail: parsed.error };
   return { boards: parsed.manifest.boards };
 }
@@ -1517,8 +1529,8 @@ canvas.addEventListener('wheel', (event) => {
     applyView(zoomAt(view, view.zoom * wheelZoom(event, canvas.clientHeight), event.clientX - bounds.left, event.clientY - bounds.top));
     return;
   }
-  const pan = wheelPan(event, canvas.clientHeight);
-  scrollView({ x: view.x - pan.x, y: view.y - pan.y, zoom: view.zoom });
+  const scrolled = wheelPan(event, canvas.clientHeight);
+  scrollView({ x: view.x - scrolled.x, y: view.y - scrolled.y, zoom: view.zoom });
 }, { passive: false });
 
 canvas.addEventListener('pointerdown', (event) => {
@@ -1536,29 +1548,19 @@ canvas.addEventListener('pointerdown', (event) => {
   const clicks = viewOnly && event.button === 0 && !spaceHeld && liveBoard === null;
   // A click outside the live board puts it back to a still.
   if (event.button === 0 && liveBoard !== null && !onLiveBoard) setLive(null);
-  // In Draw a left drag draws from anywhere but the live board and the Original
-  // beside a version. Space held and the middle button still pan.
+  // In Draw a left drag draws. In Select a click picks the element under it and a left drag
+  // boxes what it holds. Both work from anywhere but the live board and the Original beside a
+  // version. Space held and the middle button still pan.
   const active = event.button === 0 && !spaceHeld ? activeTool() : null;
-  const beside = target.closest('.board-beside') !== null;
-  if (active === 'draw' && !onLiveBoard && !beside) {
+  const onBeside = target.closest('.board-beside') !== null;
+  if ((active === 'draw' || active === 'select') && !onLiveBoard && !onBeside) {
     const under = boardUnder(target);
     const board = under !== -1 ? under : nearestBoard({ x: event.clientX, y: event.clientY }, boardRects());
     if (board !== -1) {
       event.preventDefault();
       canvas.setPointerCapture(event.pointerId);
-      startMarkGesture(event, board);
-      return;
-    }
-  }
-  // In Select a click picks the element under it, and a left drag boxes what it holds, from
-  // anywhere but the live board and the Original beside a version, as Draw draws.
-  if (active === 'select' && !onLiveBoard && !beside) {
-    const under = boardUnder(target);
-    const board = under !== -1 ? under : nearestBoard({ x: event.clientX, y: event.clientY }, boardRects());
-    if (board !== -1) {
-      event.preventDefault();
-      canvas.setPointerCapture(event.pointerId);
-      startBoxGesture(event, board, under !== -1);
+      if (active === 'draw') startMarkGesture(event, board);
+      else startBoxGesture(event, board, under !== -1);
       return;
     }
   }
@@ -1566,12 +1568,12 @@ canvas.addEventListener('pointerdown', (event) => {
   if (!panButton) return;
   event.preventDefault();
   canvas.setPointerCapture(event.pointerId);
-  const picks = active === 'select';
-  const pick = active === 'select' && !beside ? boardUnder(target) : -1;
+  const selecting = active === 'select';
+  const pick = selecting && !onBeside ? boardUnder(target) : -1;
   pan = {
     pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, viewX: view.x, viewY: view.y, clicks,
     pick: pick === -1 ? null : pick,
-    missed: picks && pick === -1,
+    missed: selecting && pick === -1,
   };
   updatePanCursor();
 });
@@ -1631,12 +1633,12 @@ canvas.addEventListener('pointerup', (event) => {
 });
 // A pointer event's `detail` is always 0 in Chromium, so the click count is read here.
 canvas.addEventListener('click', (event) => {
-  const waiting = clickPick;
+  const picked = clickPick;
   clickPick = null;
   if (event.detail >= 2) return;
   // Only this click's pick can be taken back by a double click.
   lastPickId = null;
-  if (waiting) sendPick(waiting.board, waiting.clientX, waiting.clientY);
+  if (picked) sendPick(picked.board, picked.clientX, picked.clientY);
 });
 canvas.addEventListener('pointercancel', (event) => {
   if (endMarkGesture(event, true)) return;
@@ -1720,7 +1722,6 @@ function hearMotion(motionOff: unknown): void {
 }
 
 // In the URL, so the page's first paint is already the window's colors.
-const initialQuery = new URLSearchParams(location.search);
 setTheme(initialQuery.get('theme'), { background: initialQuery.get('background'), dot: initialQuery.get('dot') });
 
 const viewerApi: ViewerCommands = Object.freeze({
@@ -1778,15 +1779,15 @@ updateMarking();
 // Opened on its own in the default browser (a Ctrl+click in the Artifacts
 // view), no renderer drives the page, so it shows the version its `v` query
 // names. Inside the view the renderer leaves `v` off and calls `show` itself.
-const standaloneVersion = new URLSearchParams(location.search).get('v');
+const standaloneVersion = initialQuery.get('v');
 if (standaloneVersion !== null) {
   const version: unknown = standaloneVersion === 'original' ? 'original' : Number(standaloneVersion);
-  const pdf = new URLSearchParams(location.search).get('pdf');
-  const revision = new URLSearchParams(location.search).get('r');
+  const pdf = initialQuery.get('pdf');
+  const revision = initialQuery.get('r');
   // A card's picture (`still=1`): main opens this page out of sight, waits for
   // `data-still="ready"`, and takes it.
-  stillMode = new URLSearchParams(location.search).get('still') === '1';
-  const boardParam = new URLSearchParams(location.search).get('b');
+  stillMode = initialQuery.get('still') === '1';
+  const boardParam = initialQuery.get('b');
   stillBoard = boardParam !== null && /^\d{1,4}$/.test(boardParam) ? Number(boardParam) : 0;
   if (stillMode) document.documentElement.dataset.still = 'pending';
   const shown = show({ version, ...(pdf !== null ? { pdf } : {}), ...(revision !== null ? { revision } : {}) });
@@ -1801,12 +1802,12 @@ if (standaloneVersion !== null) {
       entry.frame.addEventListener('load', () => {
         // The page's own images, fonts and first video frame come just after its load.
         window.setTimeout(() => {
-          const entry = mounted[stillBoard];
+          const settled = mounted[stillBoard];
           // How tall the board is drawn here, so the picture can take all of it.
-          if (entry) document.documentElement.dataset.stillHeight = String(Math.ceil(entry.sizing.height * canvas.clientWidth / entry.board.width));
+          if (settled) document.documentElement.dataset.stillHeight = String(Math.ceil(settled.sizing.height * canvas.clientWidth / settled.board.width));
           // A canvas board's own width, so a copy is drawn at its real size. A page is laid
           // out to the view's width, so it has none of its own.
-          if (entry && entry.board.file !== PAGE_ENTRY_FILE) document.documentElement.dataset.stillWidth = String(entry.board.width);
+          if (settled && settled.board.file !== PAGE_ENTRY_FILE) document.documentElement.dataset.stillWidth = String(settled.board.width);
           document.documentElement.dataset.still = 'ready';
         }, STILL_SETTLE_MS);
       }, { once: true });

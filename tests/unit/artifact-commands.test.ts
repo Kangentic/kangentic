@@ -489,6 +489,66 @@ describe('local artifact MCP handlers', () => {
       expect(new TaskRepository(db).getById(task.id)?.local_artifacts ?? []).toEqual([]);
     });
 
+    it('reads an artifact the way picture does: the task is refused first, then an unknown or malformed id in the picture tool\'s words', async () => {
+      const context: CommandContext = { ...makeContext(db, projectPath, task.id), savePicture: vi.fn() };
+      await savedCanvas(context);
+      const badTask = await handleArtifactRead({ taskId: '#9999', artifactId: 'not an id' }, context);
+      expect(badTask.success).toBe(false);
+      expect(badTask.error).toContain('No task #9999');
+      for (const artifactId of ['zzzzzzzzzzzz', 'not an id', '', undefined, 7]) {
+        const read = await handleArtifactRead({ artifactId }, context);
+        const picture = await handleArtifactPicture({ artifactId }, context);
+        expect(read.success, `artifactId ${String(artifactId)}`).toBe(false);
+        expect(read.error, `artifactId ${String(artifactId)}`).toBe(picture.error);
+      }
+    });
+
+    it('refuses a delete that names a version and olderThan together, or a version that is not a whole number from 1', async () => {
+      const context = makeContext(db, projectPath, task.id);
+      const artifactId = await savedCanvas(context, 3);
+      expect((await handleArtifactDelete({ artifactId, version: 2, olderThan: 3 }, context)).error).toContain('not both');
+      for (const version of [0, '2', 1.5, -1]) {
+        const answer = await handleArtifactDelete({ artifactId, version }, context);
+        expect(answer.success, `version ${JSON.stringify(version)}`).toBe(false);
+        expect(answer.error).toContain('version is a version number');
+      }
+      for (const olderThan of [1.5, 0, '2']) {
+        const answer = await handleArtifactDelete({ artifactId, olderThan }, context);
+        expect(answer.success, `olderThan ${JSON.stringify(olderThan)}`).toBe(false);
+        expect(answer.error).toContain('olderThan is a version number');
+      }
+      // Nothing was deleted by any refusal.
+      expect(new TaskRepository(db).getById(task.id)?.local_artifacts?.[0]).toMatchObject({ latestVersion: 3 });
+    });
+
+    it('refuses a crop that is off the board or not made of numbers, and a board that is not a whole place from 0', async () => {
+      const context: CommandContext = { ...makeContext(db, projectPath, task.id), savePicture: vi.fn() };
+      const artifactId = await savedCanvas(context);
+      vi.mocked(artifactPicture).mockClear();
+      const crops: Array<[string, unknown]> = [
+        ['negative x', { x: -1, y: 0, width: 5, height: 5 }],
+        ['negative y', { x: 0, y: -1, width: 5, height: 5 }],
+        ['zero width', { x: 0, y: 0, width: 0, height: 5 }],
+        ['zero height', { x: 0, y: 0, width: 5, height: 0 }],
+        ['negative width', { x: 0, y: 0, width: -5, height: 5 }],
+        ['text width', { x: 0, y: 0, width: '5', height: 5 }],
+        ['not finite', { x: 0, y: 0, width: Infinity, height: 5 }],
+        ['missing height', { x: 0, y: 0, width: 5 }],
+        ['not an object', 'big'],
+      ];
+      for (const [label, crop] of crops) {
+        const answer = await handleArtifactPicture({ artifactId, crop }, context);
+        expect(answer.success, label).toBe(false);
+        expect(answer.error, label).toMatch(/^crop (needs|must sit)/);
+      }
+      for (const board of [-1, 0.5, '0', NaN]) {
+        const answer = await handleArtifactPicture({ artifactId, board }, context);
+        expect(answer.success, `board ${String(board)}`).toBe(false);
+        expect(answer.error, `board ${String(board)}`).toContain('counted from 0');
+      }
+      expect(vi.mocked(artifactPicture)).not.toHaveBeenCalled();
+    });
+
     it('opens the view on an artifact and version by an event, and saves it onto the window\'s state', async () => {
       const context = makeContext(db, projectPath, task.id);
       const artifactId = await savedCanvas(context, 2);

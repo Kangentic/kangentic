@@ -141,8 +141,13 @@ export function ArtifactViewerFrame({
   // The saved place applies to the first show only; a later version opens where
   // the canvas already is, since the page keeps its view across shows of one artifact.
   const pendingViewRef = useRef<ViewerViewState | null>(initialView ?? null);
-  const onViewRef = useRef(onView);
-  useEffect(() => { onViewRef.current = onView; }, [onView]);
+  // The newest handlers, read when the viewer's events arrive: the poll outlives a render.
+  const handlers = {
+    onView, onLiveLinkClosed, onStroke, onPick, onPickMissed, onPickWithdrawn, onBack, onSend, onBoardMenu, onBoardMenuDismiss,
+    onCopyBoard, onBox, onToolKey, onViewClick, onViewKey, onMark, onMoving, onPlaces,
+  };
+  const handlersRef = useRef(handlers);
+  useEffect(() => { handlersRef.current = handlers; });
   // The newest place the canvas came to rest at, so a reload of the page restores it.
   const lastViewRef = useRef<ViewerViewState | null>(initialView ?? null);
   // What the page last showed: a new revision of it keeps the place the canvas is at.
@@ -157,44 +162,10 @@ export function ArtifactViewerFrame({
   useEffect(() => { themeRef.current = theme; }, [theme]);
   // The board the viewer made live, as its events say.
   const [liveBoard, setLiveBoard] = useState<number | null>(null);
-  const onLiveLinkClosedRef = useRef(onLiveLinkClosed);
-  useEffect(() => { onLiveLinkClosedRef.current = onLiveLinkClosed; }, [onLiveLinkClosed]);
   const liveLinkShowing = Boolean(liveLinkUrl) && version === 'original' && liveBoard !== null;
-  const onStrokeRef = useRef(onStroke);
-  useEffect(() => { onStrokeRef.current = onStroke; }, [onStroke]);
-  const onPickRef = useRef(onPick);
-  useEffect(() => { onPickRef.current = onPick; }, [onPick]);
-  const onPickMissedRef = useRef(onPickMissed);
-  useEffect(() => { onPickMissedRef.current = onPickMissed; }, [onPickMissed]);
-  const onPickWithdrawnRef = useRef(onPickWithdrawn);
-  useEffect(() => { onPickWithdrawnRef.current = onPickWithdrawn; }, [onPickWithdrawn]);
-  const onBackRef = useRef(onBack);
-  useEffect(() => { onBackRef.current = onBack; }, [onBack]);
-  const onSendRef = useRef(onSend);
-  useEffect(() => { onSendRef.current = onSend; }, [onSend]);
-  const onBoardMenuRef = useRef(onBoardMenu);
-  useEffect(() => { onBoardMenuRef.current = onBoardMenu; }, [onBoardMenu]);
-  const onBoardMenuDismissRef = useRef(onBoardMenuDismiss);
-  useEffect(() => { onBoardMenuDismissRef.current = onBoardMenuDismiss; }, [onBoardMenuDismiss]);
-  const onCopyBoardRef = useRef(onCopyBoard);
-  useEffect(() => { onCopyBoardRef.current = onCopyBoard; }, [onCopyBoard]);
-  const onBoxRef = useRef(onBox);
-  useEffect(() => { onBoxRef.current = onBox; }, [onBox]);
-  const onToolKeyRef = useRef(onToolKey);
-  useEffect(() => { onToolKeyRef.current = onToolKey; }, [onToolKey]);
-  const onViewClickRef = useRef(onViewClick);
-  useEffect(() => { onViewClickRef.current = onViewClick; }, [onViewClick]);
-  const onViewKeyRef = useRef(onViewKey);
-  useEffect(() => { onViewKeyRef.current = onViewKey; }, [onViewKey]);
-  const onMarkRef = useRef(onMark);
-  useEffect(() => { onMarkRef.current = onMark; }, [onMark]);
-  const onMovingRef = useRef(onMoving);
-  useEffect(() => { onMovingRef.current = onMoving; }, [onMoving]);
-  const onPlacesRef = useRef(onPlaces);
-  useEffect(() => { onPlacesRef.current = onPlaces; }, [onPlaces]);
   const refreshPlaces = useCallback(() => {
     webviewRef.current?.executeJavaScript<ViewerMarkPlaces>(`window.${VIEWER_GLOBAL}.markPlaces()`).then((places) => {
-      onPlacesRef.current?.(places);
+      handlersRef.current.onPlaces?.(places);
     }).catch(() => {
       // report-ok: the viewer reloaded or detached; its next `loaded` asks again
     });
@@ -204,7 +175,7 @@ export function ArtifactViewerFrame({
 
   const keepView = useCallback((view: ViewerViewState) => {
     lastViewRef.current = view;
-    onViewRef.current?.(view);
+    handlersRef.current.onView?.(view);
   }, []);
   // The canvas says where it is once it rests. A command's own answer is heard at once, so its
   // control does not change a moment after the click.
@@ -256,7 +227,7 @@ export function ArtifactViewerFrame({
       // report-ok: the viewer reloaded or detached; a new page starts with no board live
     });
   }, []);
-  const onLiveLinkPageClosed = useCallback(() => onLiveLinkClosedRef.current?.(), []);
+  const onLiveLinkPageClosed = useCallback(() => handlersRef.current.onLiveLinkClosed?.(), []);
 
   const failureText = (reason: ViewerShowFailure): string => {
     switch (reason) {
@@ -431,38 +402,38 @@ export function ArtifactViewerFrame({
         setLiveBoard(null);
         setLoadedGeneration((generation) => generation + 1);
       } else if (event.type === 'live') setLiveBoard(event.board);
-      else if (event.type === 'back') onBackRef.current?.();
-      else if (event.type === 'send') onSendRef.current?.();
-      else if (event.type === 'viewClick') onViewClickRef.current?.();
-      else if (event.type === 'viewKey') onViewKeyRef.current?.(event.key);
+      else if (event.type === 'back') handlersRef.current.onBack?.();
+      else if (event.type === 'send') handlersRef.current.onSend?.();
+      else if (event.type === 'viewClick') handlersRef.current.onViewClick?.();
+      else if (event.type === 'viewKey') handlersRef.current.onViewKey?.(event.key);
       else if (event.type === 'boardMenu') {
         // The page's own point, moved by where the page sits in the window.
         const frameBox = webview.getBoundingClientRect();
-        onBoardMenuRef.current?.(event.board, event.mark, frameBox.left + event.x, frameBox.top + event.y);
-      } else if (event.type === 'boardMenuDismiss') onBoardMenuDismissRef.current?.();
-      else if (event.type === 'copyBoard') onCopyBoardRef.current?.(event.board);
-      else if (event.type === 'tool') onToolKeyRef.current?.(event.tool);
+        handlersRef.current.onBoardMenu?.(event.board, event.mark, frameBox.left + event.x, frameBox.top + event.y);
+      } else if (event.type === 'boardMenuDismiss') handlersRef.current.onBoardMenuDismiss?.();
+      else if (event.type === 'copyBoard') handlersRef.current.onCopyBoard?.(event.board);
+      else if (event.type === 'tool') handlersRef.current.onToolKey?.(event.tool);
       else if (event.type === 'box') {
         const { board, boardTitle, rect } = event;
         window.electronAPI.localArtifacts.pickElement(webview.getWebContentsId(), event.frameUrl, rect.x, rect.y, rect.width, rect.height).then((picked) => {
           if (stopped) return;
           // A box that held no element whole is its own mark.
-          onBoxRef.current?.(board, boardTitle, picked ?? { selector: '', text: '', rect });
+          handlersRef.current.onBox?.(board, boardTitle, picked ?? { selector: '', text: '', rect });
         }).catch(() => {
           // report-ok: main's IPC wrap reports a handler's rejection; the box marks nothing
         });
       }
-      else if (event.type === 'moving') onMovingRef.current?.();
-      else if (event.type === 'mark') onMarkRef.current?.(event.number);
-      else if (event.type === 'stroke') onStrokeRef.current?.(event.board, event.boardTitle, event.points, { width: event.boardWidth, height: event.boardHeight });
-      else if (event.type === 'pickMissed') onPickMissedRef.current?.();
+      else if (event.type === 'moving') handlersRef.current.onMoving?.();
+      else if (event.type === 'mark') handlersRef.current.onMark?.(event.number);
+      else if (event.type === 'stroke') handlersRef.current.onStroke?.(event.board, event.boardTitle, event.points, { width: event.boardWidth, height: event.boardHeight });
+      else if (event.type === 'pickMissed') handlersRef.current.onPickMissed?.();
       else if (event.type === 'pickWithdrawn') {
         const withdrawn = lastPick;
         lastPick = null;
         if (withdrawn?.pickId !== event.pickId) return;
         // Asked and not answered yet: the answer is dropped when it comes.
         if (withdrawn.selector === null) withdrawnPickId = event.pickId;
-        else onPickWithdrawnRef.current?.(withdrawn.board, withdrawn.selector);
+        else handlersRef.current.onPickWithdrawn?.(withdrawn.board, withdrawn.selector);
       }
       else if (event.type === 'pick') {
         const { board, boardTitle, pickId } = event;
@@ -475,11 +446,11 @@ export function ArtifactViewerFrame({
           }
           // A board's empty page names no element: a miss, like a click off every board.
           if (!picked) {
-            onPickMissedRef.current?.();
+            handlersRef.current.onPickMissed?.();
             return;
           }
           if (lastPick?.pickId === pickId) lastPick = { pickId, board, selector: picked.selector };
-          onPickRef.current?.(board, boardTitle, picked);
+          handlersRef.current.onPick?.(board, boardTitle, picked);
         }).catch(() => {
           // report-ok: main's IPC wrap reports a handler's rejection; the click marks nothing
         });

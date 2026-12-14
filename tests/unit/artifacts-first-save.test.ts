@@ -1,0 +1,132 @@
+/**
+ * The Artifacts view opening by itself on an agent's save (#1370 [61]): it waits for a pause in
+ * the owner's typing, opens once, and a newer ask for the same task replaces the older wait.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const openArtifacts = vi.fn();
+const setArtifactsSelected = vi.fn();
+const setArtifactsShowVersion = vi.fn();
+
+vi.mock('../../src/renderer/stores/session-store', () => ({
+  useSessionStore: {
+    getState: () => ({
+      openArtifacts,
+      setArtifactsSelected,
+      setArtifactsShowVersion,
+      artifactsOpenTasks: new Set<string>(),
+      sessions: [],
+    }),
+  },
+}));
+vi.mock('../../src/renderer/stores/config-store', () => ({
+  useConfigStore: { getState: () => ({ config: { artifacts: {} } }) },
+}));
+vi.mock('../../src/renderer/utils/dictation-target', () => ({ getLastFocusedTerminalSessionId: () => null }));
+vi.mock('../../src/renderer/utils/terminal-typing', () => ({ msSinceTerminalKeydown: () => Number.POSITIVE_INFINITY }));
+vi.mock('../../src/renderer/components/artifacts/view/ArtifactAgentDrawer', () => ({ selectArtifactAgentSession: () => null }));
+
+let typingInTask: string | null = null;
+vi.mock('../../src/renderer/utils/terminal-arrival-focus', () => ({
+  claimArrivalFocus: vi.fn(),
+  focusIsInTypingSurface: () => typingInTask !== null,
+}));
+
+import { openArtifactsForAgent } from '../../src/renderer/components/artifacts/artifacts-first-save';
+import type { LocalArtifactsChangedEvent } from '../../src/shared/types';
+
+function event(overrides: Partial<LocalArtifactsChangedEvent> = {}): LocalArtifactsChangedEvent {
+  return { projectId: 'p1', taskId: 't1', artifactId: 'a1', version: 1, opens: true, ...overrides } as LocalArtifactsChangedEvent;
+}
+
+let keydownListeners: Array<() => void> = [];
+
+function fieldIn(taskId: string): unknown {
+  return {
+    matches: () => false,
+    closest: () => ({ getAttribute: () => taskId }),
+  };
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  openArtifacts.mockClear();
+  setArtifactsSelected.mockClear();
+  setArtifactsShowVersion.mockClear();
+  typingInTask = null;
+  keydownListeners = [];
+  vi.stubGlobal('window', {
+    setInterval: globalThis.setInterval,
+    clearInterval: globalThis.clearInterval,
+    addEventListener: (_type: string, listener: () => void) => { keydownListeners.push(listener); },
+    removeEventListener: (_type: string, listener: () => void) => { keydownListeners = keydownListeners.filter((entry) => entry !== listener); },
+  });
+  vi.stubGlobal('document', { get activeElement() { return typingInTask ? fieldIn(typingInTask) : null; } });
+});
+
+afterEach(() => {
+  // Let any wait a test left running finish, so it cannot reach the next test.
+  typingInTask = null;
+  vi.advanceTimersByTime(10_000);
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe('openArtifactsForAgent', () => {
+  it('opens at once when nobody is typing in the task\'s window', () => {
+    openArtifactsForAgent(event());
+    expect(openArtifacts).toHaveBeenCalledTimes(1);
+    expect(openArtifacts).toHaveBeenCalledWith('t1', 'a1', 'p1');
+  });
+
+  it('waits for a pause in typing, then opens once', () => {
+    typingInTask = 't1';
+    openArtifactsForAgent(event());
+    expect(openArtifacts).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(2000);
+    expect(openArtifacts).not.toHaveBeenCalled();
+    // A key restarts the pause.
+    for (const listener of keydownListeners) listener();
+    vi.advanceTimersByTime(2000);
+    expect(openArtifacts).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(2000);
+    expect(openArtifacts).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(10_000);
+    expect(openArtifacts).toHaveBeenCalledTimes(1);
+    expect(keydownListeners).toHaveLength(0);
+  });
+
+  it('does not wait for typing in another task\'s window', () => {
+    typingInTask = 't-other';
+    openArtifactsForAgent(event());
+    expect(openArtifacts).toHaveBeenCalledTimes(1);
+  });
+
+  it('a newer ask for the same task replaces the older wait, so the newest one opens, once', () => {
+    typingInTask = 't1';
+    openArtifactsForAgent(event({ artifactId: 'old' }));
+    vi.advanceTimersByTime(1000);
+    openArtifactsForAgent(event({ artifactId: 'new' }));
+    expect(keydownListeners).toHaveLength(1);
+    vi.advanceTimersByTime(10_000);
+    expect(openArtifacts).toHaveBeenCalledTimes(1);
+    expect(openArtifacts).toHaveBeenCalledWith('t1', 'new', 'p1');
+  });
+
+  it('does nothing for an event with neither opens nor shows, or with no artifact id', () => {
+    openArtifactsForAgent(event({ opens: undefined }));
+    openArtifactsForAgent(event({ artifactId: null }));
+    openArtifactsForAgent(event({ opens: false, shows: undefined }));
+    vi.advanceTimersByTime(10_000);
+    expect(openArtifacts).not.toHaveBeenCalled();
+    expect(setArtifactsShowVersion).not.toHaveBeenCalled();
+  });
+
+  it('a show asks the view for that version before it opens', () => {
+    openArtifactsForAgent(event({ opens: undefined, shows: { version: 2 } } as Partial<LocalArtifactsChangedEvent>));
+    expect(setArtifactsShowVersion).toHaveBeenCalledWith('t1', { artifactId: 'a1', version: 2 });
+    expect(openArtifacts).toHaveBeenCalledTimes(1);
+  });
+});

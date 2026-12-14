@@ -6,6 +6,7 @@
  * (without running it, since the unit tier has no DOM) catches that.
  */
 import { describe, it, expect } from 'vitest';
+import vm from 'node:vm';
 import {
   ANNOTATION_LAYER_AFTER_PAINT_SCRIPT,
   ANNOTATION_LAYER_CANCEL_BADGE_WAIT_SCRIPT,
@@ -69,5 +70,40 @@ describe('Browser pane guest scripts', () => {
     expect(hoverAtPointScript(1, 2)).toContain(ANNOTATION_LAYER_HOST_ATTRIBUTE);
     // A point that is not a number never reaches the page as text.
     expect(pickAtPointScript(Number.NaN, Number.POSITIVE_INFINITY)).toContain('elementAtPoint(0, 0)');
+  });
+
+  it('the selector Pick builds escapes a quote and a backslash in a data-testid, so it names that element', () => {
+    const testId = 'say \"hi\" \\ now';
+    const body = { tagName: 'BODY' };
+    const target = {
+      tagName: 'BUTTON',
+      id: '',
+      classList: [],
+      parentElement: body,
+      previousElementSibling: null,
+      textContent: 'Go',
+      outerHTML: '<button></button>',
+      getAttribute: (name: string) => (name === 'data-testid' ? testId : null),
+      hasAttribute: () => false,
+      getBoundingClientRect: () => ({ x: 0, y: 0, width: 1, height: 1 }),
+    };
+    const documentStub = {
+      body,
+      documentElement: { tagName: 'HTML' },
+      elementsFromPoint: () => [target],
+      querySelectorAll: () => [target],
+      getElementById: () => null,
+    };
+    const context = vm.createContext({
+      document: documentStub,
+      window: { getComputedStyle: () => ({}), scrollX: 0, scrollY: 0 },
+    });
+    const picked = vm.runInContext(pickAtPointScript(1, 2), context) as { selector: string };
+    // Inside the attribute's quotes, each quote and backslash of the value is escaped with a backslash.
+    expect(picked.selector).toBe('button[data-testid="say \\"hi\\" \\\\ now"]');
+    // And reading the quoted string back gives the original value.
+    const quoted = picked.selector.slice(picked.selector.indexOf('"') + 1, picked.selector.lastIndexOf('"'));
+    expect(quoted.replace(/\\(.)/g, '$1')).toBe(testId);
+    expect(picked.selector).not.toContain('__HELPERS__');
   });
 });

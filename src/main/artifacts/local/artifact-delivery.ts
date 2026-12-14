@@ -102,7 +102,7 @@ function checkedInput(raw: unknown): ArtifactSendInput {
   const kind = input.kind;
   if (kind !== 'notes' && kind !== 'edit') throw new RefusalError('Write a note first');
   const artifactId = typeof input.artifactId === 'string' ? input.artifactId : null;
-  const version = input.version === 'original' || (isFiniteNumber(input.version) && input.version >= 1) ? input.version as number | 'original' : null;
+  const version = input.version === 'original' ? 'original' as const : isFiniteNumber(input.version) && input.version >= 1 ? Math.floor(input.version) : null;
   const notes = checkedNotes(input.notes);
   if (kind === 'notes' && notes.length === 0) throw new RefusalError('Write a note first');
   if (artifactId === null) throw new RefusalError('That artifact is gone.');

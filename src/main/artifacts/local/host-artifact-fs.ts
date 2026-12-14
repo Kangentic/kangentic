@@ -134,7 +134,7 @@ export function hostArtifactFs(access: HostCommandAccess, hostProjectFolder: str
   const posix = path.posix;
   const root = posix.join(hostProjectFolder, '.kangentic', folder);
   const guard = (target: string): void => {
-    if (!isInsideRoot(root, target, posix)) throw new HostTransferError('Refused a path outside the artifacts folder.');
+    if (!isInsideRoot(root, target, posix)) throw new HostTransferError(`Refused a path outside the ${folder} folder.`);
   };
   return {
     location: 'host',

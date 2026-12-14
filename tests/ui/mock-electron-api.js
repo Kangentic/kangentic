@@ -3226,9 +3226,21 @@
       openSettings: async function () {
         if (typeof window !== 'undefined') window.__mockArtifactsSettingsOpened = true;
       },
+      // A test plays main's ask with __mockArtifactsSettingsRequested().
       onSettingsRequested: function (callback) {
-        if (typeof window !== 'undefined') window.__mockArtifactsSettingsRequested = callback;
-        return function () {};
+        if (typeof window === 'undefined') return function () {};
+        if (!window.__mockArtifactsSettingsListeners) {
+          window.__mockArtifactsSettingsListeners = [];
+          window.__mockArtifactsSettingsRequested = function () {
+            window.__mockArtifactsSettingsListeners.slice().forEach(function (listener) { listener(); });
+          };
+        }
+        window.__mockArtifactsSettingsListeners.push(callback);
+        // An unmounted listener stops hearing the push, as the preload's does.
+        return function () {
+          var index = window.__mockArtifactsSettingsListeners.indexOf(callback);
+          if (index !== -1) window.__mockArtifactsSettingsListeners.splice(index, 1);
+        };
       },
       onLiveLinkEscape: function (callback) {
         liveLinkEscapeListeners.push(callback);

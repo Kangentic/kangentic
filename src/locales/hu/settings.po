@@ -1396,6 +1396,10 @@ msgstr ""
 msgid "Design guide"
 msgstr ""
 
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Designs from the Artifacts view's notes in the background, and unset leaves that to the task's own agent."
+msgstr ""
+
 #: src/renderer/components/settings/tabs/NotificationsTab.tsx
 #, fuzzy
 msgctxt "notification table column"
@@ -4414,10 +4418,6 @@ msgstr "Melyik ügynök válaszol a kérdéseire, és írja meg a feladatösszef
 #, fuzzy
 msgid "Which agent CLI to use for new sessions"
 msgstr "Az új munkamenetekhez használt ügynök-CLI"
-
-#: src/renderer/components/settings/settings-registry.ts
-msgid "Which agent gets the Artifacts view's notes and messages. It runs in the background in the task's worktree while the task's agent keeps coding. Unset, the task's own agent designs."
-msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy

@@ -24,6 +24,7 @@ import { handlerStepReporter } from '../helpers/handler-step-report';
 import type { ProjectRelocateOptions, ProjectRelocateResult, ProjectRelocateWarning } from '../../../shared/types';
 import type { IpcContext } from '../ipc-context';
 import { RefusalError } from '../../../shared/error-reporting/refusal';
+import { isDesignAgentSession } from '../../../shared/sessions/session-owner';
 
 /**
  * Platform-correct path equality via `path.relative` (case-insensitive on
@@ -143,7 +144,7 @@ export async function relocateProject(
   const transientExits: Promise<void>[] = [endDesignAgentsOfProject(context, projectId)];
   for (const session of liveSessions) {
     if (!session.transient && session.taskId) continue;
-    if (session.designAgentFor) continue;
+    if (isDesignAgentSession(session)) continue;
     try {
       context.sessionManager.kill(session.id);
       transientExits.push(context.sessionManager.awaitExit(session.id));

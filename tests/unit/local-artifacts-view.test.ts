@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { localArtifactsKey, useLocalArtifactsStore } from '../../src/renderer/stores/local-artifacts-store';
 import {
   artifactBytes,
+  artifactCardKind,
   buildingVersionOf,
   pairLinksWithLocalCopies,
   shownVersion,
@@ -70,6 +71,14 @@ describe('artifacts view model', () => {
   it('sums the Original into the artifact size', () => {
     const original = { kind: 'pdf' as const, file: 'brief.pdf', bytes: 1000, savedAt: '2026-12-01T00:00:00.000Z' };
     expect(artifactBytes(artifact({ original }))).toBe(1700);
+  });
+
+  it('names a document Original by its product, else by its extension, else not at all', () => {
+    const document = (file: string) => artifact({ versions: [], original: { kind: 'document', file, bytes: 1, savedAt: '2026-12-01T00:00:00.000Z' } });
+    expect(artifactCardKind(document('budget.xlsx'))).toEqual({ type: 'named', name: 'Excel' });
+    expect(artifactCardKind(document('notes.odt'))).toEqual({ type: 'named', name: '.odt' });
+    // No extension: never a bare "." with nothing after it.
+    expect(artifactCardKind(document('README'))).toEqual({ type: 'original' });
   });
 
   describe('pairing a task link with the copy its first open made', () => {

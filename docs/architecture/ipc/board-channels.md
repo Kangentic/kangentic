@@ -115,7 +115,7 @@ sources:
 | `attachment:getDataUrl` | invoke | Get data URL for display |
 | `attachment:open` | invoke | Open attachment in the system default application. Resolves to `''` on success or an error string the renderer surfaces as a toast; races a timeout so the invoke is always answered, and reveals the file in the file manager when no default app handles it |
 
-## Local artifacts (26 channels)
+## Local artifacts (28 channels)
 A task's local artifacts (#1370), read from and deleted on the machine the project's files live on (the host for an SSH project). Every invoke names the project it was made in as its last argument. Handlers in `src/main/ipc/handlers/local-artifacts.ts`; see [Artifact tools](../../integrations/mcp-server/artifact-tools.md).
 
 | Channel | Pattern | Purpose |

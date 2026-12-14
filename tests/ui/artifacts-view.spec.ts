@@ -1313,6 +1313,9 @@ test.describe('Artifacts view', () => {
       await expect(page.getByTestId('artifact-name-menu')).toBeVisible();
       await page.getByTestId('artifact-delete').click();
       await expect(confirm).toContainText('Delete Pricing page?');
+      // An artifact with no Original has none to remove, so the message names only its versions.
+      await expect(confirm).toContainText('Removes every version (');
+      await expect(confirm).not.toContainText('original');
       await page.getByTestId('artifact-delete-confirm-confirm').click();
       await expect(confirm).toHaveCount(0);
       await expect(menu).toHaveCount(0);
@@ -1832,5 +1835,209 @@ test.describe('Artifacts view', () => {
 
     await openArtifactsTab();
     await expect(choice.getByRole('radio', { name: 'Delete' })).toBeChecked();
+  });
+
+  test('main\'s ask to open Artifacts settings opens Settings on the Artifacts tab', async () => {
+    test.setTimeout(30_000);
+    const page = await bootBoard({});
+    // The renderer subscribes once it mounts: ask until it hears.
+    await expect.poll(() => page.evaluate(() => {
+      const ask = (window as unknown as { __mockArtifactsSettingsRequested?: () => void }).__mockArtifactsSettingsRequested;
+      if (!ask) return false;
+      ask();
+      const stores = (window as unknown as { __zustandStores: { config: { getState: () => { settingsOpen: boolean; lastSettingsTab: string | null } } } }).__zustandStores;
+      const { settingsOpen, lastSettingsTab } = stores.config.getState();
+      return settingsOpen && lastSettingsTab === 'artifacts';
+    })).toBe(true);
+    await expect(page.getByTestId('artifacts-on-done-choice')).toBeVisible();
+  });
+
+  // An Original and no version yet: the Edit button's case, drawn from the Original.
+  const ORIGINAL_ONLY = {
+    'task-art': [{
+      id: 'art-source', taskId: 'task-art', name: 'Source page', kind: 'page',
+      original: { kind: 'page', file: 'index.html', bytes: 10, savedAt: '2026-12-01T10:00:00.000Z' },
+      versions: [], nextVersion: 1, createdAt: '2026-12-01T10:00:00.000Z', updatedAt: '2026-12-01T10:00:00.000Z',
+    }],
+  };
+
+  test('Edit starts a build from the Original, v1 is drawn beside it, and the turn ending takes it away', async () => {
+    test.setTimeout(45_000);
+    const page = await openTaskWindow(ORIGINAL_ONLY);
+    await page.getByTestId('artifacts-view-toggle').click();
+    await page.getByTestId('artifacts-view-card').click();
+    await stubViewer(page);
+    const edit = page.getByTestId('artifacts-view-edit');
+    const chip = page.getByTestId('artifact-version-chip');
+    await expect(edit).toBeVisible();
+    await expect(chip).toHaveCount(0);
+
+    // The show requests the view sends the page from here on.
+    await page.evaluate(() => {
+      const element = document.querySelector('[data-testid="artifact-viewer-webview"]') as HTMLElement & { executeJavaScript: (code: string) => Promise<unknown> };
+      const previous = element.executeJavaScript;
+      const shows: string[] = [];
+      (window as unknown as { __showRequests: string[] }).__showRequests = shows;
+      element.executeJavaScript = (code) => {
+        if (code.includes('.show(')) shows.push(code);
+        return previous(code);
+      };
+    });
+    const showRequests = () => page.evaluate(() => (window as unknown as { __showRequests: string[] }).__showRequests);
+    const setActivity = (activity: string) => page.evaluate((value) => {
+      const stores = (window as unknown as { __zustandStores: { session: { setState: (update: (state: { sessionActivity: Record<string, string> }) => object) => void } } }).__zustandStores;
+      stores.session.setState((state) => ({ sessionActivity: { ...state.sessionActivity, 'sess-art': value } }));
+    }, activity);
+
+    await test.step('Edit sends the agent to work and gives way to the building chip', async () => {
+      await page.evaluate(() => {
+        window.electronAPI.localArtifacts.send = async () => ({ outcome: 'sent', sessionId: 'sess-art' });
+      });
+      await setActivity('thinking');
+      await edit.click();
+      await expect(edit).toHaveCount(0);
+      await expect(chip).toHaveAttribute('data-building', 'true');
+      // Nothing is drawn beside the Original until v1 has a first save.
+      expect((await showRequests()).some((code) => code.includes('"beside"'))).toBe(false);
+    });
+
+    await test.step('the first save is drawn beside the Original', async () => {
+      await page.evaluate(({ projectId }) => {
+        const api = window.electronAPI.localArtifacts;
+        const readList = api.list.bind(api);
+        api.list = async (taskId, listProjectId) => (await readList(taskId, listProjectId)).map((artifact) => ({
+          ...artifact,
+          versions: [{ number: 1, savedAt: '2026-12-05T10:00:00.000Z', bytes: 512 }],
+          nextVersion: 2,
+        }));
+        (window as unknown as { __mockAgentShowsArtifact: (projectId: string, taskId: string, artifactId: string, version: number | null) => void })
+          .__mockAgentShowsArtifact(projectId, 'task-art', 'art-source', null);
+      }, { projectId: PROJECT_ID });
+      await expect.poll(async () => (await showRequests()).some((code) => code.includes('"beside":"original"'))).toBe(true);
+    });
+
+    await test.step('when the turn ends the Original is no longer drawn beside it', async () => {
+      const shownBefore = (await showRequests()).length;
+      await setActivity('idle');
+      await expect(chip).not.toHaveAttribute('data-building', 'true');
+      await expect.poll(async () => {
+        const requests = await showRequests();
+        return requests.length > shownBefore && !requests[requests.length - 1].includes('"beside"');
+      }).toBe(true);
+    });
+  });
+
+  test('the artifact name menu: open in the browser, Ctrl+click, a tip only while cut, dismissal, and a delete confirmed under it', async () => {
+    test.setTimeout(60_000);
+    const longName = 'Quarterly plan redesign with every regional tier, each billing cycle and the legacy plans';
+    const seed = {
+      'task-art': [
+        ...LOCAL_ARTIFACTS['task-art'],
+        {
+          id: 'art-long', taskId: 'task-art', name: longName, kind: 'page', original: null,
+          versions: [{ number: 1, savedAt: '2026-12-04T10:00:00.000Z', bytes: 1024 }],
+          nextVersion: 2, createdAt: '2026-12-04T10:00:00.000Z', updatedAt: '2026-12-04T10:00:00.000Z',
+        },
+        {
+          id: 'art-source', taskId: 'task-art', name: 'Source page', kind: 'page',
+          original: { kind: 'page', file: 'index.html', bytes: 10, savedAt: '2026-12-01T10:00:00.000Z' },
+          versions: [{ number: 1, savedAt: '2026-12-05T10:00:00.000Z', bytes: 2048 }],
+          nextVersion: 2, createdAt: '2026-12-01T10:00:00.000Z', updatedAt: '2026-12-05T10:00:00.000Z',
+        },
+      ],
+    };
+    const page = await openTaskWindow(seed);
+    await page.getByTestId('artifacts-view-toggle').click();
+    const cards = page.getByTestId('artifacts-view-card');
+    const name = page.getByTestId('artifacts-view-name');
+    const nameMenu = page.getByTestId('artifact-name-menu');
+    const versionMenu = page.getByTestId('artifact-version-menu');
+    const confirm = page.getByTestId('artifact-delete-confirm');
+    const taskWindow = page.getByTestId('task-detail-dialog');
+    await page.evaluate(() => {
+      (window as unknown as { __openedUrls: string[] }).__openedUrls = [];
+      window.electronAPI.shell.openExternal = async (url: string) => {
+        (window as unknown as { __openedUrls: string[] }).__openedUrls.push(url);
+      };
+    });
+    const openedUrls = () => page.evaluate(() => (window as unknown as { __openedUrls: string[] }).__openedUrls);
+    await cards.filter({ hasText: 'Pricing page' }).click();
+
+    await test.step('a name that fits has no tip, and a long one in a narrow window has its whole name', async () => {
+      await expect(name).toContainText('Pricing page');
+      await expect(name).toHaveAccessibleDescription('');
+      await page.getByTestId('artifacts-view-back').click();
+      await page.setViewportSize({ width: 964, height: 700 });
+      await cards.filter({ hasText: 'Quarterly plan' }).click();
+      await expect(name).toHaveAccessibleDescription(longName);
+      await page.setViewportSize({ width: 1600, height: 1000 });
+      await page.getByTestId('artifacts-view-back').click();
+      await cards.filter({ hasText: 'Pricing page' }).click();
+      await expect(name).toHaveAccessibleDescription('');
+    });
+
+    await test.step('Open in default browser opens the version on screen, and Ctrl+click on the name does the same with no menu', async () => {
+      await name.click();
+      await expect(nameMenu).toBeVisible();
+      await page.getByTestId('artifact-open-in-browser').click();
+      await expect(nameMenu).toHaveCount(0);
+      await expect.poll(openedUrls).toHaveLength(1);
+      expect((await openedUrls())[0]).toContain('v=3');
+      await name.click({ modifiers: ['ControlOrMeta'] });
+      await expect.poll(openedUrls).toHaveLength(2);
+      expect((await openedUrls())[1]).toContain('v=3');
+      await expect(nameMenu).toHaveCount(0);
+    });
+
+    await test.step('Escape and a press outside close each menu and leave the task window', async () => {
+      await name.click();
+      await expect(nameMenu).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(nameMenu).toHaveCount(0);
+      await expect(taskWindow).toBeVisible();
+      await name.click();
+      await expect(nameMenu).toBeVisible();
+      await page.getByTestId('artifacts-view').click({ position: { x: 600, y: 300 } });
+      await expect(nameMenu).toHaveCount(0);
+      await expect(taskWindow).toBeVisible();
+
+      const chip = page.getByTestId('artifact-version-chip');
+      await chip.click();
+      await expect(versionMenu).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(versionMenu).toHaveCount(0);
+      await expect(taskWindow).toBeVisible();
+      await chip.click();
+      await expect(versionMenu).toBeVisible();
+      await page.getByTestId('artifacts-view').click({ position: { x: 600, y: 300 } });
+      await expect(versionMenu).toHaveCount(0);
+      await expect(taskWindow).toBeVisible();
+    });
+
+    await test.step('Delete opens a confirm on its Delete button, the menu waits under it, and a cancel lands back on the menu', async () => {
+      await name.click();
+      await page.getByTestId('artifact-delete').click();
+      await expect(confirm).toContainText('Delete Pricing page?');
+      await expect(confirm).toContainText('Removes every version (');
+      await expect(confirm).not.toContainText('original');
+      // Opened for a destructive ask, it still holds the focus on Delete, which is the point of the option.
+      await expect(page.getByTestId('artifact-delete-confirm-confirm')).toBeFocused();
+      await expect(nameMenu).toBeVisible();
+      await page.getByTestId('artifact-delete-confirm-cancel').click();
+      await expect(confirm).toHaveCount(0);
+      await expect(nameMenu).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(nameMenu).toHaveCount(0);
+    });
+
+    await test.step('an artifact with an Original says the Original goes too', async () => {
+      await page.getByTestId('artifacts-view-back').click();
+      await cards.filter({ hasText: 'Source page' }).click();
+      await name.click();
+      await page.getByTestId('artifact-delete').click();
+      await expect(confirm).toContainText('Removes the original and every version (');
+      await page.getByTestId('artifact-delete-confirm-cancel').click();
+      await expect(confirm).toHaveCount(0);
+    });
   });
 });

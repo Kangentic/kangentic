@@ -305,7 +305,7 @@ const localArtifactsStoreInitializer: StateCreator<LocalArtifactsStore> = (set, 
   send: async (projectId, taskId, input) => {
     const key = localArtifactsKey(projectId, taskId);
     const artifact = get().byKey[key]?.artifacts?.find((entry) => entry.id === input.artifactId) ?? null;
-    const latestAtSend = artifact ? (artifact.versions[artifact.versions.length - 1]?.number ?? null) : null;
+    const latestAtSend = artifact ? latestVersion(artifact) : null;
     const result = await window.electronAPI.localArtifacts.send(taskId, input, projectId);
     if (result.outcome === 'sent' && result.sessionId) {
       const sessionId = result.sessionId;
@@ -387,9 +387,8 @@ const localArtifactsStoreInitializer: StateCreator<LocalArtifactsStore> = (set, 
     set((state) => withoutPublishing(state.publishing, artifactSendKey(event.projectId, event.taskId, event.artifactId), event.version));
   },
 
-
   retakeOriginal: async (projectId, taskId, artifactId) => {
-    const key = `${localArtifactsKey(projectId, taskId)}:${artifactId}`;
+    const key = artifactSendKey(projectId, taskId, artifactId);
     // A copy already running started before this ask: a person who signed in
     // since needs the page as it is now, so one more copy follows it.
     if (get().retaking[key]) {

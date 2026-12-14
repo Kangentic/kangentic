@@ -3,8 +3,10 @@
  * file an agent saves both go through convertFile, so no type is refused and
  * each comes back as the file itself plus a page the viewer opens.
  */
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { convertFile, convertFileAt, decodeText, formatFileSize, parseDelimited, MAX_DRAWN_FILE_BYTES, MAX_TABLE_ROWS } from '../../src/main/artifacts/local/file-originals';
+import { convertFile, convertFileAt, decodeText, formatFileSize, parseDelimited, safeFileName, MAX_DRAWN_FILE_BYTES, MAX_TABLE_ROWS, MAX_TEXT_CHARACTERS } from '../../src/main/artifacts/local/file-originals';
 import { requestedRange } from '../../src/main/artifacts/local/artifact-server';
 
 function pageOf(converted: ReturnType<typeof convertFile>): string {
@@ -194,6 +196,111 @@ describe('the helpers', () => {
     expect(formatFileSize(900)).toBe('900 B');
     expect(formatFileSize(1536)).toBe('1.5 KB');
     expect(formatFileSize(30 * 1024 * 1024)).toBe('30 MB');
+  });
+});
+
+describe('safeFileName', () => {
+  it('strips trailing dots and spaces, which Windows would drop from the name on disk', () => {
+    expect(safeFileName('report.', 'fallback.bin')).toBe('report');
+    expect(safeFileName('notes.txt. . ', 'fallback.bin')).toBe('notes.txt');
+    expect(safeFileName('report.txt', 'fallback.bin')).toBe('report.txt');
+  });
+
+  it('falls back when nothing is left of the name', () => {
+    expect(safeFileName('...', 'fallback.bin')).toBe('fallback.bin');
+    expect(safeFileName(' . ', 'fallback.bin')).toBe('fallback.bin');
+    expect(safeFileName('', 'fallback.bin')).toBe('fallback.bin');
+  });
+
+  it('keeps a Windows device name behind a mark, with or without an extension', () => {
+    expect(safeFileName('CON.txt', 'fallback.bin')).toBe('_CON.txt');
+    expect(safeFileName('nul', 'fallback.bin')).toBe('_nul');
+    expect(safeFileName('com1.md', 'fallback.bin')).toBe('_com1.md');
+    // The trailing dot goes first, so the name is a device name by the time it is judged.
+    expect(safeFileName('aux.', 'fallback.bin')).toBe('_aux');
+  });
+
+  it('falls back for a name over 120 characters, and keeps one of exactly 120', () => {
+    expect(safeFileName(`${'a'.repeat(117)}.md`, 'fallback.bin')).toBe(`${'a'.repeat(117)}.md`);
+    expect(safeFileName(`${'a'.repeat(118)}.md`, 'fallback.bin')).toBe('fallback.bin');
+  });
+
+  it('reaches the kept file name of a dropped file', () => {
+    expect(convertFile('CON.txt', Buffer.from('x')).files[0].path).toBe('_CON.txt');
+    expect(convertFile('report.', Buffer.from('x')).files[0].path).toBe('report');
+  });
+});
+
+describe('a size that rounds up to the next unit', () => {
+  it('reads as the next unit, never as 1024 of the one below', () => {
+    // 1023.7 KB rounds to 1024 KB, which is 1 MB.
+    expect(formatFileSize(Math.round(1023.7 * 1024))).toBe('1.0 MB');
+    expect(formatFileSize(1_048_500)).toBe('1.0 MB');
+    expect(formatFileSize(Math.round(1023.7 * 1024 * 1024))).toBe('1.0 GB');
+    // Just under the rounding point stays in its own unit.
+    expect(formatFileSize(Math.round(1023.4 * 1024))).toBe('1023 KB');
+  });
+});
+
+describe('a CSV whose last record is one empty quoted field', () => {
+  it('keeps that record when there is no trailing newline', () => {
+    expect(parseDelimited('""', ',', 10)).toEqual({ rows: [['']], complete: true });
+    expect(parseDelimited('a\n""', ',', 10)).toEqual({ rows: [['a'], ['']], complete: true });
+    expect(parseDelimited('a,""', ',', 10)).toEqual({ rows: [['a', '']], complete: true });
+  });
+
+  it('draws that record as a table row', () => {
+    const page = pageOf(convertFile('one.csv', Buffer.from('name\nAda\n""')));
+    expect(page.match(/<tr>/g)).toHaveLength(3);
+  });
+});
+
+describe('text past what a page draws', () => {
+  const padding = 'x'.repeat(MAX_TEXT_CHARACTERS);
+
+  it('shows long JSON as cut text and does not pretty-print it', () => {
+    const page = pageOf(convertFile('big.json', Buffer.from(`{"a":"${padding}"}`)));
+    expect(page).toContain('<pre class="text">{&quot;a&quot;:&quot;xxx');
+    expect(page).not.toContain('{\n  &quot;a&quot;');
+    expect(page).toContain('<div class="more">');
+  });
+
+  it('shows long Markdown as cut text and does not draw it as a page', () => {
+    const page = pageOf(convertFile('big.md', Buffer.from(`# Title\n\n${padding}`)));
+    expect(page).toContain('<pre class="text"># Title');
+    expect(page).not.toContain('<h1>');
+    expect(page).not.toContain('<article class="doc">');
+    expect(page).toContain('<div class="more">');
+  });
+
+  it('still draws Markdown at the cap, and a notebook whatever its length', () => {
+    expect(pageOf(convertFile('fits.md', Buffer.from('# Title\n')))).toContain('<h1>Title</h1>');
+    const notebook = { cells: [{ cell_type: 'markdown', source: '# Long notebook' }, { cell_type: 'raw', source: padding }] };
+    const page = pageOf(convertFile('long.ipynb', Buffer.from(JSON.stringify(notebook))));
+    expect(page).toContain('<article class="doc nb">');
+    expect(page).toContain('<h1>Long notebook</h1>');
+  });
+});
+
+describe('the real notebook sample', () => {
+  it('keeps its cells, outputs and image output in notebook order', () => {
+    const samples = path.join(__dirname, '..', 'fixtures', 'artifact-samples');
+    const converted = convertFile('Sales analysis.ipynb', fs.readFileSync(path.join(samples, 'Sales analysis.ipynb')));
+    expect(converted.kind).toBe('text');
+    const page = pageOf(converted);
+    const positions = [
+      page.indexOf('<h1>Sales this week</h1>'),
+      page.indexOf('<div class="prompt">[1]</div>'),
+      page.indexOf('<pre class="out">3578</pre>'),
+      page.indexOf('<div class="prompt">[2]</div>'),
+      page.indexOf('<img class="out-img" src="data:image/svg+xml;base64,'),
+      page.indexOf('<div class="prompt">[3]</div>'),
+      page.indexOf('<pre class="out err">ZeroDivisionError: division by zero</pre>'),
+    ];
+    expect(positions.every((position) => position >= 0)).toBe(true);
+    expect([...positions].sort((first, second) => first - second)).toEqual(positions);
+    const encoded = /src="data:image\/svg\+xml;base64,([A-Za-z0-9+/=]+)"/.exec(page)?.[1] ?? '';
+    expect(Buffer.from(encoded, 'base64').toString('utf8')).toContain('<svg');
   });
 });
 

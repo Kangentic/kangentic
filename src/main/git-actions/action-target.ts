@@ -9,6 +9,7 @@ import { isTurnSettled } from '../pty/turn-settled';
 import { readGitWorkDetail, type GitWorkDetail } from '../git/work-state';
 import { remoteGitRunnerFor } from '../git/remote-git';
 import { RefusalError } from '../../shared/error-reporting/refusal';
+import { isDesignAgentSession } from '../../shared/sessions/session-owner';
 
 /** The checkout an action runs in, resolved by main: the renderer names a task or a terminal, never a folder. */
 export interface ResolvedGitTarget {
@@ -103,7 +104,7 @@ export function assertTargetReady(context: IpcContext, resolved: ResolvedGitTarg
   const busy = context.sessionManager.listSessions().some((session) => {
     // A Design agent (#1370) writes its pages to the artifact store, not the checkout, and no
     // one sees its turn: it never holds a commit.
-    if (session.status !== 'running' || session.workflowId || session.designAgentFor) return false;
+    if (session.status !== 'running' || session.workflowId || isDesignAgentSession(session)) return false;
     const folder = context.sessionManager.getSessionCommandCwd(session.id) ?? session.cwd;
     return Boolean(folder)
       && isSameDirectory(folder, resolved.directory)

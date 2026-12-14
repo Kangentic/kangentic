@@ -396,6 +396,31 @@ describe.runIf(hasPosixShell)('LocalArtifactStore on a host, through the real sc
     expect(fs.readdirSync(drawings)).toEqual([]);
   });
 
+  it('holds a drawings folder to its real root and to links inside it, as the artifacts folder is', async () => {
+    const elsewhere = path.join(home, 'elsewhere');
+    fs.mkdirSync(path.join(elsewhere, 'victim'), { recursive: true });
+    fs.writeFileSync(path.join(elsewhere, 'victim', 'keep.txt'), 'keep');
+    const drawings = path.join(hostProject, '.kangentic', 'drawings');
+    const files = hostArtifactFs(host, hostProject, 'drawings');
+
+    // A drawings folder that is a link to some other folder under the home: its real root is not a drawings folder.
+    fs.mkdirSync(path.dirname(drawings), { recursive: true });
+    fs.symlinkSync(elsewhere, drawings);
+    await expect(files.removeTree(path.join(drawings, 'victim'))).rejects.toThrow(/refused/);
+    expect(fs.existsSync(path.join(elsewhere, 'victim', 'keep.txt'))).toBe(true);
+    fs.unlinkSync(drawings);
+
+    // A real drawings folder with a link inside it that leaves it, while staying under the home.
+    fs.mkdirSync(drawings);
+    fs.symlinkSync(elsewhere, path.join(drawings, TASK_ID));
+    await expect(files.removeTree(path.join(drawings, TASK_ID, 'victim'))).rejects.toThrow(/refused/);
+    expect(fs.existsSync(path.join(elsewhere, 'victim', 'keep.txt'))).toBe(true);
+    // Control: a real task folder in it is removed, so the refusals above are the links' doing.
+    fs.mkdirSync(path.join(drawings, 'real-task', 'boards'), { recursive: true });
+    await files.removeTree(path.join(drawings, 'real-task'));
+    expect(fs.existsSync(path.join(drawings, 'real-task'))).toBe(false);
+  });
+
   it('refuses to remove anything outside the artifacts folder', async () => {
     const files = hostArtifactFs(host, hostProject);
     const outside = path.join(hostProject, 'keep');

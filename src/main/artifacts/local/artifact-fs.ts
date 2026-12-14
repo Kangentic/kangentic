@@ -88,11 +88,6 @@ const STAGING_FOLDER = /^\..*\.staging-([0-9a-f]+)-[0-9a-f]+$/;
 /** How long a staging folder no save here holds waits before a sweep takes it: longer than any copy runs. */
 export const ABANDONED_STAGING_MS = 24 * 60 * 60 * 1000;
 
-/** Whether `name` is a staging folder. */
-export function isStagingFolder(name: string): boolean {
-  return STAGING_FOLDER.test(name);
-}
-
 /**
  * Whether `name` is a staging folder old enough that no app can still be filling it.
  * A sweep only knows the copies its own app runs, so a younger one is left alone.
@@ -103,18 +98,28 @@ export function isAbandonedStaging(name: string, nowMs = Date.now()): boolean {
   return nowMs - parseInt(match[1], 16) > ABANDONED_STAGING_MS;
 }
 
-/** `work` over every item, at most `limit` at once, results in the items' order. The first failure rejects. */
+/**
+ * `work` over every item, at most `limit` at once, results in the items' order. The first
+ * failure rejects, once the work already started has ended and with no more of it started:
+ * a caller that then removes what the work was writing races none of it.
+ */
 export async function mapInBatches<Item, Result>(items: readonly Item[], limit: number, work: (item: Item) => Promise<Result>): Promise<Result[]> {
   const results: Result[] = new Array(items.length);
   let nextIndex = 0;
+  let failure: { error: unknown } | null = null;
   const worker = async (): Promise<void> => {
-    while (nextIndex < items.length) {
+    while (failure === null && nextIndex < items.length) {
       const index = nextIndex;
       nextIndex += 1;
-      results[index] = await work(items[index]);
+      try {
+        results[index] = await work(items[index]);
+      } catch (error) { // report-ok: kept, and thrown below once every worker has stopped
+        failure ??= { error };
+      }
     }
   };
   await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  if (failure !== null) throw (failure as { error: unknown }).error;
   return results;
 }
 
@@ -138,13 +143,13 @@ export function localArtifactFs(projectPath: string, folder: string = ARTIFACTS_
   const root = path.join(projectPath, '.kangentic', folder);
 
   const guard = (target: string): void => {
-    if (!isInsideRoot(root, target)) throw new Error(`Refused a path outside the artifacts folder: ${path.basename(target)}`);
+    if (!isInsideRoot(root, target)) throw new Error(`Refused a path outside the ${folder} folder: ${path.basename(target)}`);
   };
 
   /**
    * The path check sees only names. A link in a folder above the target (a person
    * can make one in here) would lead a write, a rename or a delete out of the
-   * artifacts folder, so the nearest folder of the target that exists must also be
+   * store's folder, so the nearest folder of the target that exists must also be
    * the root or inside it once links are resolved. Nothing to escape through while
    * the root is not there yet.
    */
@@ -156,22 +161,22 @@ export function localArtifactFs(projectPath: string, folder: string = ARTIFACTS_
       if (isMissing(error)) return;
       throw error;
     }
-    let folder = path.dirname(target);
+    let nearest = path.dirname(target);
     for (;;) {
-      let realFolder: string;
+      let realNearest: string;
       try {
-        realFolder = await fs.realpath(folder);
+        realNearest = await fs.realpath(nearest);
       } catch (error) {
         if (!isMissing(error)) throw error;
-        const parent = path.dirname(folder);
-        if (parent === folder) break;
-        folder = parent;
+        const parent = path.dirname(nearest);
+        if (parent === nearest) break;
+        nearest = parent;
         continue;
       }
-      if (path.relative(realRoot, realFolder) === '' || isInsideRoot(realRoot, realFolder)) return;
+      if (path.relative(realRoot, realNearest) === '' || isInsideRoot(realRoot, realNearest)) return;
       break;
     }
-    throw new Error(`Refused a path that leads out of the artifacts folder: ${path.basename(target)}`);
+    throw new Error(`Refused a path that leads out of the ${folder} folder: ${path.basename(target)}`);
   };
 
   const treeBytes = async (folderPath: string): Promise<number> => {

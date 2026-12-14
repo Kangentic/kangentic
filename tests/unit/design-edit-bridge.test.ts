@@ -111,6 +111,27 @@ describe('design-edit-bridge', () => {
     expect(reasonOf(spec, call('Write', { file_path: path.join(project, 'src', 'app.ts') }, project))).toMatch(REFUSED);
   });
 
+  it('counts a project folder named like ..cache as inside the temp folder, and a sibling of it or its parent as outside', () => {
+    const tempFile = path.join(os.tmpdir(), 'scratch.html');
+    const inside = path.join(os.tmpdir(), '..cache');
+    const closed = claudeDesignEditSpec([path.join(inside, '.kangentic', 'drawings', 'task-1')], null);
+    expect(reasonOf(closed, call('Write', { file_path: path.join(inside, 'src', 'app.ts') }, inside))).toMatch(REFUSED);
+    expect(reasonOf(closed, call('Write', { file_path: tempFile }, inside))).toMatch(REFUSED);
+
+    for (const outside of [path.dirname(os.tmpdir()), path.join(os.tmpdir(), '..', 'other-shop')]) {
+      const open = claudeDesignEditSpec([path.join(outside, '.kangentic', 'drawings', 'task-1')], null);
+      expect(reasonOf(open, call('Write', { file_path: tempFile }, outside)), outside).toBeNull();
+    }
+  });
+
+  it.runIf(process.platform === 'win32')('counts a project folder on another drive as outside the temp folder', () => {
+    const tempDrive = path.parse(os.tmpdir()).root.toUpperCase();
+    const otherRoot = tempDrive.startsWith('C') ? 'D:\\' : 'C:\\';
+    const folder = path.win32.join(otherRoot, 'shop', '.kangentic', 'drawings', 'task-1');
+    const spec = claudeDesignEditSpec([folder], null);
+    expect(reasonOf(spec, call('Write', { file_path: path.join(os.tmpdir(), 'scratch.html') }, otherRoot))).toBeNull();
+  });
+
   it('closes every name of the temp folder to a project kept inside it, as macOS names its by /private', () => {
     const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'design-edit-alias-')));
     const realTemp = path.join(root, 'real');

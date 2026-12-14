@@ -62,6 +62,18 @@ describe('the Timeline\'s layout', () => {
     }
   });
 
+  it('spreads the stops across the row when one card is as wide as the row, never NaN or out of range', () => {
+    // A row too narrow for two cards shows one card the width of the row: every tick shares one place.
+    const stopCount = 5;
+    const layout = timelineLayout(stopCount, 40);
+    expect(layout.shownCards).toBe(1);
+    const results = [0, 10, 20, 30, 40].map((x) => stopAt(layout, stopCount, 40, x));
+    expect(results.every((index) => Number.isInteger(index) && index >= 0 && index <= stopCount - 1)).toBe(true);
+    expect(stopAt(layout, stopCount, 40, 0)).toBe(0);
+    expect(stopAt(layout, stopCount, 40, 40)).toBe(stopCount - 1);
+    expect(stopAt(layout, stopCount, 40, 20)).toBe(2);
+  });
+
   it('holds the chosen card in the middle until an end is reached', () => {
     const layout = timelineLayout(9, WIDTH);
     expect([0, 2, 3, 6, 8].map((index) => firstShownCard(layout, 9, index))).toEqual([0, 0, 1, 4, 4]);

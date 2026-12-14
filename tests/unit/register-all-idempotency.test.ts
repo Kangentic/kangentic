@@ -1445,4 +1445,35 @@ describe('registerAllIpc idempotency', () => {
       expect(wired.showBadgeCount).not.toHaveBeenCalled();
     }, 30000);
   });
+
+  describe('the task window lookup the idle pause asks', () => {
+    // A task whose Artifacts view sits in a window of its own is open, so the
+    // idle timeout must not pause it. Red-green: drop the pop-out clause in
+    // register-all.ts and the first case reads false.
+    async function lookupWith(openKeys: string[]) {
+      const { registerAllIpc, getSessionManager } = await import('../../src/main/ipc/register-all');
+      const { popOutWindowManager } = await import('../../src/main/pop-out/pop-out-window-manager');
+      const { popOutInstanceKey } = await import('../../src/shared/pop-out/pop-out');
+      wired.loadedConfig.value = { workspaceByProject: {} };
+      vi.spyOn(popOutWindowManager, 'listOpenKeys').mockReturnValue(openKeys);
+      registerAllIpc(makeMockWindow(1));
+      const setter = vi.mocked(getSessionManager().setTaskWindowLookup);
+      return { lookup: setter.mock.calls[0][0] as (projectId: string, taskId: string) => boolean, popOutInstanceKey };
+    }
+
+    it('counts a task with its Artifacts view popped out as open', async () => {
+      const { popOutInstanceKey } = await import('../../src/shared/pop-out/pop-out');
+      const { lookup } = await lookupWith([popOutInstanceKey('artifacts', { projectId: 'project-1', taskId: 'task-1' })]);
+
+      expect(lookup('project-1', 'task-1')).toBe(true);
+    }, 30000);
+
+    it('does not count another task or another project\'s Artifacts window', async () => {
+      const { popOutInstanceKey } = await import('../../src/shared/pop-out/pop-out');
+      const { lookup } = await lookupWith([popOutInstanceKey('artifacts', { projectId: 'project-1', taskId: 'task-1' })]);
+
+      expect(lookup('project-1', 'task-2')).toBe(false);
+      expect(lookup('project-2', 'task-1')).toBe(false);
+    }, 30000);
+  });
 });

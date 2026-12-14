@@ -263,6 +263,22 @@ vi.mock('../../src/main/artifacts/local/local-artifact-service', async (importOr
   removeTaskArtifactsOnDone: (...args: unknown[]) => mockRemoveTaskArtifactsOnDone(...args),
 }));
 
+// A task's Design agent (#1370) runs under its own made-up task id, so a task's
+// teardown ends it through endDesignAgentFor. Observed for its call and place
+// (not recorded in callOrder, which the ordering cases below pin exactly); the
+// real function still runs.
+const mockEndDesignAgentFor = vi.fn();
+vi.mock('../../src/main/artifacts/design-agent', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../src/main/artifacts/design-agent')>();
+  return {
+    ...original,
+    endDesignAgentFor: (...args: Parameters<typeof original.endDesignAgentFor>) => {
+      mockEndDesignAgentFor(...args);
+      return original.endDesignAgentFor(...args);
+    },
+  };
+});
+
 // ---------------------------------------------------------------------------
 // Imports under test (after all mocks)
 // ---------------------------------------------------------------------------
@@ -423,6 +439,24 @@ describe('cleanupTaskSession / cleanupTaskResources ordering (real task-cleanup.
 
     expect(callOrder).toEqual(['kill', 'removeByTaskId', 'closeWindows', 'reap']);
     expect(sessionManager.reapTaskProcesses).toHaveBeenCalledWith(null, [{ id: 'task-1', worktreePath: null }], { stop: true, onLateEntries: expect.any(Function), onIncomplete: expect.any(Function), wslDistros: [] });
+  });
+
+  it("ends the task's Design agent against its own project, after the task's sessions are removed", async () => {
+    const sessionManager = makeSessionManager();
+    const context = {
+      sessionManager,
+      currentProjectId: 'proj-ambient',
+      currentProjectPath: null,
+      ...reapSettings(),
+    } as unknown as IpcContext;
+    const task = { id: 'task-design', session_id: null, worktree_path: null, branch_name: null };
+    const tasks = { getById: vi.fn(() => task), update: vi.fn() } as unknown as TaskRepository;
+
+    await cleanupTaskSession(context, task, tasks, 'proj-explicit', null);
+
+    expect(mockEndDesignAgentFor).toHaveBeenCalledWith(context, 'proj-explicit', 'task-design');
+    expect(sessionManager.removeByTaskId.mock.invocationCallOrder[0])
+      .toBeLessThan(mockEndDesignAgentFor.mock.invocationCallOrder[0]);
   });
 
   it("closes the task's windows against its own project, after its sessions are gone and before the reap", async () => {

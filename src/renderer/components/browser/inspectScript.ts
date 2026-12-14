@@ -150,7 +150,7 @@ const FINGERPRINT = `
           parts.unshift({ element: current, segment: tag + '#' + escape(current.id) });
           break;
         } else if (testId) {
-          segment += '[data-testid="' + testId.replace(/["\\\\]/g, '\\\\__HELPERS__') + '"]';
+          segment += '[data-testid="' + testId.replace(/["\\\\]/g, '\\\\$&') + '"]';
         } else if (current.classList && current.classList.length) {
           segment += '.' + Array.from(current.classList).slice(0, 2).map(escape).join('.');
         }

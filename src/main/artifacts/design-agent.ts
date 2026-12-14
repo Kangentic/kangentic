@@ -148,21 +148,24 @@ function liveDesignAgentOf(context: IpcContext, taskId: string): Session | undef
   return designAgentSessionsOf(context, taskId).find((session) => isLiveSessionStatus(session.status));
 }
 
-/** The Design agent set in Settings, as one key; null when none is. */
-function chosenDesignAgent(context: IpcContext, projectId: string): string | null {
+/** The Design agent choice Settings holds for a project; null when the project is gone or none is set. */
+function designChoiceFor(context: IpcContext, projectId: string): (ReturnType<typeof designAgentChoice> & { agent: string }) | null {
   const project = context.projectRepo.getById(projectId);
   if (!project) return null;
   const choice = designAgentChoice(context.configManager.getEffectiveConfig(resolveProjectRoot(project.path)).artifacts);
-  return choice.agent ? JSON.stringify(choice) : null;
+  return choice.agent ? { ...choice, agent: choice.agent } : null;
+}
+
+/** The Design agent set in Settings, as one key; null when none is. */
+function chosenDesignAgent(context: IpcContext, projectId: string): string | null {
+  const choice = designChoiceFor(context, projectId);
+  return choice ? JSON.stringify(choice) : null;
 }
 
 /** The publish tool of the Design agent Settings names, or null when none is set or it cannot publish. */
 export function designAgentPublishTool(context: IpcContext, projectId: string): string | null {
-  const project = context.projectRepo.getById(projectId);
-  if (!project) return null;
-  const choice = designAgentChoice(context.configManager.getEffectiveConfig(resolveProjectRoot(project.path)).artifacts);
-  if (!choice.agent) return null;
-  return agentRegistry.get(choice.agent)?.artifactPublishTool ?? null;
+  const choice = designChoiceFor(context, projectId);
+  return choice ? agentRegistry.get(choice.agent)?.artifactPublishTool ?? null : null;
 }
 
 /**
@@ -190,8 +193,11 @@ export async function designAgentSessionFor(context: IpcContext, projectId: stri
       if (!await context.sessionManager.awaitInputReady(live.id, 0)) throw new RefusalError(START_WAITS_ON_YOU);
       context.sessionManager.setStartStalled(live.id, false);
     }
+    // An end for good may have begun during the reads above: its session is going, and nothing starts.
+    if (stopping.has(taskId)) throw new RefusalError(ENDED_WHILE_STARTING);
     return handOver(context, live.id);
   }
+  if (stopping.has(taskId)) throw new RefusalError(ENDED_WHILE_STARTING);
   // Another start may have begun during the read above.
   return starting.get(taskId) ?? beginStart(context, projectId, taskId);
 }
@@ -523,11 +529,10 @@ async function launchDesignAgent(
     spawnCalled = true;
     const session = await context.sessionManager.spawn(spawnInput);
     hostFiles = null;
-    // A resumed one was briefed in the conversation it carries on.
-    if (!adapter.takesSystemPrompt && !resumed) briefInFirstMessage(session.id);
-    // A resumed conversation keeps the design guide it had: its next message
-    // carries the guide only when the text changed or it compacted since
+    // A resumed one was briefed in the conversation it carries on, and keeps the design guide it
+    // had: its next message carries the guide only when the text changed or it compacted since
     // (`design-guide-delivery.ts`).
+    if (!adapter.takesSystemPrompt && !resumed) briefInFirstMessage(session.id);
     // It reloads its conversation with nothing to do, which can read as work.
     if (resumed) context.sessionManager.markIdleAuthoritative(session.id);
     if (session.status === 'exited') {

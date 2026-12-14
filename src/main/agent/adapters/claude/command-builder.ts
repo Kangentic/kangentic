@@ -459,8 +459,8 @@ export class CommandBuilder {
     // `--append-system-prompt`, not `-file`: the file form is missing from
     // `claude --help` with no recorded first version, and Claude exits on an
     // unknown option ("error: unknown option", 2.1.317), so a CLI that predates
-    // it would fail every spawn. The text is one line with no character a host
-    // shell treats specially (appendedSystemPrompt), quoted like the prompt.
+    // it would fail every spawn. The text is one line (appendedSystemPrompt),
+    // quoted like the prompt, so an apostrophe in it reaches Claude as written.
     // Claude records the system prompt on a conversation's first request, so a
     // resumed conversation keeps the one it started with until it compacts,
     // and a subagent never gets it (probed on 2.1.317). The hook covers both.

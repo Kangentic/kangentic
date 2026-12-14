@@ -16,7 +16,7 @@ import { publishButtonKey } from '../../../shared/artifacts/local-artifacts';
  * A failure always toasts, since the button only goes back to Publish and cannot say why.
  */
 
-// hmr-safe: each mounted Publish button adds its key again when it mounts, so a reset loses nothing that matters.
+// hmr-safe: a Fast Refresh runs each mounted Publish button's effect again, which adds its key back.
 const shownButtons = new Map<string, number>();
 // hmr-safe: only batches this window's next report; a reset sends the whole set again on the next change.
 let reportQueued = false;

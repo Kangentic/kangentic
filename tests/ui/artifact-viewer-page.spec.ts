@@ -248,7 +248,8 @@ test.describe('Canvas viewer page', () => {
     await gotoViewer(page, `?a=${TOKEN}`);
     expect((await showVersion(page, { version: 1, kind: 'canvas' })).ok).toBe(true);
     await takeEvents(page);
-    const play = page.locator('.board-action');
+    // Copy shares the class and sits beside Play, so Play is the one that is not Copy.
+    const play = page.locator('.board-action:not(.board-copy)');
     await expect(play).toBeVisible();
 
     const inView = async () => {
@@ -382,7 +383,7 @@ test.describe('Canvas viewer page', () => {
     await takeEvents(page);
     const seen: ViewerEvent[] = [];
     const marked = async () => {
-      seen.push(...(await takeEvents(page)).filter((event) => event.type === 'stroke' || event.type === 'pick' || event.type === 'pickMissed' || event.type === 'pickWithdrawn'));
+      seen.push(...(await takeEvents(page)).filter((event) => event.type === 'stroke' || event.type === 'pick' || event.type === 'pickMissed' || event.type === 'pickWithdrawn' || event.type === 'box'));
       return seen;
     };
     const canvas = page.locator('#canvas');
@@ -411,7 +412,7 @@ test.describe('Canvas viewer page', () => {
       expect(await currentView(page)).toEqual(before);
     });
 
-    await test.step('Select: a click picks one element and a drag moves the canvas', async () => {
+    await test.step('Select: a click picks one element, a drag boxes what it holds and moves nothing', async () => {
       seen.length = 0;
       // Clicked in Draw first: Draw picks nothing, so the one pick that arrives is Select's.
       await page.mouse.click(spot.x, spot.y);
@@ -420,14 +421,22 @@ test.describe('Canvas viewer page', () => {
       await page.mouse.click(otherSpot.x, otherSpot.y);
       await expect.poll(marked).toEqual([expect.objectContaining({ type: 'pick', board: 0 })]);
       const before = await currentView(page);
-      await drag(spot, { x: spot.x, y: spot.y - 60 });
-      await expect.poll(async () => (await currentView(page)).y).toBeLessThan(before.y);
-      expect(await marked()).toHaveLength(1);
+      // A slanted drag, since a box with no width or no height picks nothing.
+      await drag(spot, { x: spot.x + 60, y: spot.y + 40 });
+      await expect.poll(async () => (await marked()).map((event) => event.type)).toEqual(['pick', 'box']);
+      const boxed = seen[1];
+      if (boxed.type !== 'box') throw new Error('not a box');
+      expect(boxed.board).toBe(0);
+      expect(boxed.boardTitle).toBe('Board one');
+      expect(boxed.rect.width).toBeGreaterThan(0);
+      expect(boxed.rect.height).toBeGreaterThan(0);
+      // The drag only boxes: the canvas stays where it was.
+      expect(await currentView(page)).toEqual(before);
       // A click off every board picks nothing, and says so, so the app can drop the waiting mark.
       const offBoard = await page.locator('section.board').first().locator('.board-frame').boundingBox();
       if (!offBoard) throw new Error('no board');
       await page.mouse.click(offBoard.x - 40, offBoard.y + 60);
-      await expect.poll(async () => (await marked()).map((event) => event.type)).toEqual(['pick', 'pickMissed']);
+      await expect.poll(async () => (await marked()).map((event) => event.type)).toEqual(['pick', 'box', 'pickMissed']);
     });
 
     await test.step('Select: a click picks at once, and a double click takes its pick back as the board goes live', async () => {
@@ -450,8 +459,9 @@ test.describe('Canvas viewer page', () => {
       await callViewer(page, 'setTool', ['none']);
       await expect(canvas).toHaveAttribute('data-tool', 'none');
       const before = await currentView(page);
-      await drag(spot, { x: spot.x, y: spot.y + 40 });
-      await expect.poll(async () => (await currentView(page)).y).toBeGreaterThan(before.y);
+      // Up, since the view starts at the top of the boards and cannot go further down.
+      await drag(spot, { x: spot.x, y: spot.y - 40 });
+      await expect.poll(async () => (await currentView(page)).y).toBeLessThan(before.y);
       await page.mouse.click(spot.x, spot.y);
       await callViewer(page, 'setTool', ['select']);
       await page.mouse.click(otherSpot.x, otherSpot.y);
@@ -1073,5 +1083,146 @@ test.describe('Canvas viewer page', () => {
       await postFromFrame(await boardFrame(page, 0), { kngBoardHeight: 2400 });
       await expect.poll(async () => (await currentView(page)).y).toBe(restoredY);
     });
+  });
+
+  test('Copy asks for its own board, and a right-click on a note\'s mark asks for its menu until the next press', async ({ page }) => {
+    test.setTimeout(30_000);
+    await openViewer(page);
+    await callViewer(page, 'setMarks', [[{ number: 1, board: 0, rects: [{ x: 10, y: 10, width: 80, height: 20 }] }]]);
+    const seen: ViewerEvent[] = [];
+    const gestures = async () => {
+      seen.push(...(await takeEvents(page)).filter((event) => event.type === 'copyBoard' || event.type === 'boardMenu' || event.type === 'boardMenuDismiss'));
+      return seen;
+    };
+    await takeEvents(page);
+
+    await test.step('Copy on the second board names that board', async () => {
+      await page.locator('section.board').nth(1).locator('.board-copy').click();
+      await expect.poll(gestures).toEqual([{ type: 'copyBoard', board: 1 }]);
+    });
+
+    await test.step('a right-click off every mark has no menu', async () => {
+      seen.length = 0;
+      const frame = await page.locator('section.board').first().locator('.board-frame').boundingBox();
+      if (!frame) throw new Error('no board');
+      await page.mouse.click(frame.x + frame.width - 20, frame.y + frame.height - 20, { button: 'right' });
+      // Messages and events arrive in order, so a later Copy proves the right-click was read.
+      await page.locator('section.board').first().locator('.board-copy').click();
+      await expect.poll(gestures).toEqual([{ type: 'copyBoard', board: 0 }]);
+    });
+
+    await test.step('a right-click on a mark asks for its menu, and the next press takes it back', async () => {
+      seen.length = 0;
+      const badge = await page.locator('.mark-badge[data-number="1"]').first().boundingBox();
+      if (!badge) throw new Error('the mark has no box');
+      const point = { x: badge.x + badge.width / 2, y: badge.y + badge.height / 2 };
+      await page.mouse.click(point.x, point.y, { button: 'right' });
+      await expect.poll(gestures).toEqual([expect.objectContaining({ type: 'boardMenu', board: 0, mark: 1 })]);
+      const menu = seen[0];
+      if (menu.type !== 'boardMenu') throw new Error('not a menu ask');
+      expect(Math.abs(menu.x - point.x)).toBeLessThan(2);
+      expect(Math.abs(menu.y - point.y)).toBeLessThan(2);
+      seen.length = 0;
+      await page.mouse.move(point.x + 150, point.y + 150);
+      await page.mouse.down();
+      await page.mouse.up();
+      await expect.poll(gestures).toEqual([{ type: 'boardMenuDismiss' }]);
+      // Closed once: another press says nothing more.
+      await page.mouse.click(point.x + 150, point.y + 150);
+      await page.locator('section.board').nth(1).locator('.board-copy').click();
+      await expect.poll(gestures).toEqual([{ type: 'boardMenuDismiss' }, { type: 'copyBoard', board: 1 }]);
+    });
+  });
+
+  test('a live board\'s pan and zoom messages move and zoom the canvas, and a still board\'s do not', async ({ page }) => {
+    test.setTimeout(30_000);
+    // Shorter than the boards, so there is room to pan down.
+    await page.setViewportSize({ width: 800, height: 400 });
+    await openViewer(page);
+    await callViewer(page, 'reset', [true]);
+    const firstBoard = await boardFrame(page, 0);
+    const secondBoard = await boardFrame(page, 1);
+    await callViewer(page, 'setLive', [0]);
+
+    await test.step('pan moves the view by its delta, and only from the live board', async () => {
+      const before = await currentView(page);
+      await postFromFrame(secondBoard, { kngGesture: { kind: 'pan', dx: 0, dy: -150 } });
+      await postFromFrame(firstBoard, { kngGesture: { kind: 'pan', dx: 0, dy: -40 } });
+      await expect.poll(async () => Math.round(before.y - (await currentView(page)).y)).toBe(40);
+    });
+
+    await test.step('zoom changes the zoom, and only from the live board', async () => {
+      const before = await currentView(page);
+      await postFromFrame(secondBoard, { kngGesture: { kind: 'zoom', deltaY: 400, x: 20, y: 20 } });
+      await postFromFrame(firstBoard, { kngGesture: { kind: 'zoom', deltaY: -100, x: 20, y: 20 } });
+      await expect.poll(async () => (await currentView(page)).zoom).toBeGreaterThan(before.zoom);
+    });
+  });
+
+  test('a tool key sent by setToolKeys emits the tool, once per press, and not while view only', async ({ page }) => {
+    test.setTimeout(30_000);
+    await openViewer(page);
+    await page.locator('#canvas').focus();
+    const tools = async () => (await takeEvents(page)).filter((event) => event.type === 'tool');
+    await takeEvents(page);
+
+    await test.step('no hotkeys are bound until the renderer sends them', async () => {
+      await page.keyboard.press('s');
+      await page.keyboard.press('Control+Enter');
+      // Enter sends: arriving after the key proves the earlier one was read and ignored.
+      await expect.poll(async () => (await takeEvents(page)).map((event) => event.type).filter((type) => type === 'tool' || type === 'send')).toEqual(['send']);
+    });
+
+    await callViewer(page, 'setToolKeys', [{ combos: { draw: 'd', select: 's' }, isMac: false }]);
+
+    await test.step('each bound key emits its tool, and a held one only once', async () => {
+      await page.keyboard.press('s');
+      await page.keyboard.down('d');
+      await page.keyboard.down('d');
+      await page.keyboard.up('d');
+      const seen: ViewerEvent[] = [];
+      await expect.poll(async () => {
+        seen.push(...await tools());
+        return seen;
+      }).toEqual([{ type: 'tool', tool: 'select' }, { type: 'tool', tool: 'draw' }]);
+    });
+
+    await test.step('view only takes the keys back', async () => {
+      await callViewer(page, 'setViewOnly', [true]);
+      await takeEvents(page);
+      await page.keyboard.press('s');
+      await page.keyboard.press('ArrowLeft');
+      // The arrow key's own event arrives after the tool key's, so reading it proves the key was ignored.
+      await expect.poll(async () => (await takeEvents(page)).map((event) => event.type).filter((type) => type === 'tool' || type === 'viewKey')).toEqual(['viewKey']);
+    });
+  });
+
+  test('a card\'s picture page reports the board\'s drawn size and width on the root', async ({ page }) => {
+    test.setTimeout(30_000);
+    await serveViewer(page);
+    await gotoViewer(page, `?a=${TOKEN}&v=1&still=1`);
+    const root = page.locator('html');
+    await expect(root).toHaveAttribute('data-still', 'ready', { timeout: 10_000 });
+    // A canvas board is copied at its own width.
+    await expect(root).toHaveAttribute('data-still-width', String(BOARD_WIDTH));
+    const drawnHeight = Number(await root.getAttribute('data-still-height'));
+    const viewWidth = await page.locator('#canvas').evaluate((element) => element.clientWidth);
+    // The board's starting height, scaled from the board's width to the view's.
+    expect(Math.abs(drawnHeight - (STARTING_HEIGHT * viewWidth) / BOARD_WIDTH)).toBeLessThan(2);
+  });
+
+  test('beside the Original: a version shows it as a still next to its own boards, and the next show drops it', async ({ page }) => {
+    test.setTimeout(30_000);
+    await openViewer(page);
+    await expect(page.locator('section.board-beside')).toHaveCount(0);
+    expect((await showVersion(page, { version: 1, kind: 'canvas', beside: 'original' })).ok).toBe(true);
+    const beside = page.locator('section.board-beside');
+    await expect(beside).toHaveCount(1);
+    await expect(beside.locator('iframe')).toHaveAttribute('src', new RegExp(`/a/${TOKEN}/original/`));
+    // It is no board of the canvas: two boards are marked and made live, the Original is not.
+    await expect(page.locator('section.board:not(.board-beside)')).toHaveCount(2);
+    // The Original beside itself is not offered.
+    expect((await showVersion(page, { version: 'original', kind: 'page', beside: 'original' })).ok).toBe(true);
+    await expect(page.locator('section.board-beside')).toHaveCount(0);
   });
 });

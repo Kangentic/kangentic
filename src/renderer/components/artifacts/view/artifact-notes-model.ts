@@ -152,27 +152,6 @@ export function notePick(element: { selector: string; text: string; rect: Viewer
   return { rect: element.rect, selector: element.selector, ...(element.text ? { elementText: element.text } : {}) };
 }
 
-/** A picked element joins the waiting mark on its board, or starts a new one. */
-export function pickElement(
-  draft: ArtifactNotesDraft,
-  board: number,
-  boardTitle: string,
-  element: { selector: string; text: string; rect: ViewerRect },
-  shown: ViewerVersionRef = 'original',
-): ArtifactNotesDraft {
-  return placePick(draft, board, boardTitle, notePick(element), shown);
-}
-
-/** A pick taken back: its element leaves the waiting mark, and a mark left empty goes. */
-export function withdrawPick(draft: ArtifactNotesDraft, board: number, selector: string): ArtifactNotesDraft {
-  const pending = draft.pending;
-  if (!pending || pending.board !== board || !pending.picks?.some((pick) => pick.selector === selector)) return draft;
-  const picks = pending.picks.filter((pick) => pick.selector !== selector);
-  const { picks: _dropped, ...rest } = pending;
-  if (picks.length === 0 && !pending.strokes) return { ...draft, pending: null };
-  return { ...draft, pending: picks.length > 0 ? { ...rest, picks } : rest };
-}
-
 export function clearPending(draft: ArtifactNotesDraft): ArtifactNotesDraft {
   return draft.pending ? { ...draft, pending: null } : draft;
 }

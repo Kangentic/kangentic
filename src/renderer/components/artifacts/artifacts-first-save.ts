@@ -53,6 +53,7 @@ function openNow(taskId: string, artifactId: string, projectId: string, field: E
  * Each task's wait for a pause in typing. A newer ask replaces it, so the newest one opens and
  * one listener runs per task.
  */
+// hmr-safe: a reset only loses the handle that cancels an older wait, and that wait still opens once and stops itself.
 const pendingOpens = new Map<string, () => void>();
 
 export function openArtifactsForAgent({ opens, shows, taskId, artifactId, projectId }: LocalArtifactsChangedEvent): void {

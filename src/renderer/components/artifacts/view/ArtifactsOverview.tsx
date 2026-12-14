@@ -132,7 +132,7 @@ export function ArtifactsOverview({ task, projectId, showing, ownsKeys, artifact
     })();
   }, [showing, artifacts, projectId, task.id]);
 
-  const bringIn = async (work: () => Promise<LocalArtifact>) => {
+  const bringIn = async (work: () => Promise<LocalArtifact>, failureTitle: string = t`Couldn't bring it in`) => {
     setBringing(true);
     try {
       const artifact = await work();
@@ -140,7 +140,7 @@ export function ArtifactsOverview({ task, projectId, showing, ownsKeys, artifact
     } catch (error) {
       // report-ok: the person's own Cancel is no failure; otherwise main's IPC wrap reports a handler's rejection and the toast says why it failed.
       if (error instanceof ArtifactImportCanceled) return;
-      useToastStore.getState().addToast({ title: t`Couldn't bring it in`, ...ipcFailureToastFields(error), variant: 'error' });
+      useToastStore.getState().addToast({ title: failureTitle, ...ipcFailureToastFields(error), variant: 'error' });
     } finally {
       setBringing(false);
     }
@@ -179,18 +179,7 @@ export function ArtifactsOverview({ task, projectId, showing, ownsKeys, artifact
     if (!dragOver) setDragOver(true);
   };
 
-  const newCanvas = async () => {
-    setBringing(true);
-    try {
-      const artifact = await useLocalArtifactsStore.getState().newCanvas(projectId, task.id);
-      onOpen(artifact.id);
-    } catch (error) {
-      // report-ok: main's IPC wrap reports a handler's rejection; the toast says why it failed.
-      useToastStore.getState().addToast({ title: t`Couldn't make a canvas`, ...ipcFailureToastFields(error), variant: 'error' });
-    } finally {
-      setBringing(false);
-    }
-  };
+  const newCanvas = () => bringIn(() => useLocalArtifactsStore.getState().newCanvas(projectId, task.id), t`Couldn't make a canvas`);
 
   const submitLink = () => {
     const value = link.trim();

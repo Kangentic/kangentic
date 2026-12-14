@@ -14,7 +14,7 @@ import { showNativeContextMenu } from './native-context-menu';
  * execCommand('selectAll') is a no-op over it). Everywhere else falls back to
  * the document's native execCommand.
  */
-export function showTextContextMenu(wc: WebContents, params: ContextMenuParams): void {
+export function showTextContextMenu(webContents: WebContents, params: ContextMenuParams): void {
   const { x, y } = params;
 
   const template: MenuItemConstructorOptions[] = [];
@@ -26,7 +26,7 @@ export function showTextContextMenu(wc: WebContents, params: ContextMenuParams):
       // Always on: over a terminal's canvas Chromium reports canCopy false while xterm holds a selection.
       enabled: true,
       click: () => {
-        wc.executeJavaScript(`
+        webContents.executeJavaScript(`
           (function() {
             var el = document.elementFromPoint(${x}, ${y});
             if (el && el.closest('.xterm')) {
@@ -45,7 +45,7 @@ export function showTextContextMenu(wc: WebContents, params: ContextMenuParams):
       accelerator: 'CmdOrCtrl+V',
       enabled: params.editFlags.canPaste,
       click: () => {
-        wc.executeJavaScript(`
+        webContents.executeJavaScript(`
           (function() {
             var el = document.elementFromPoint(${x}, ${y});
             if (el && el.closest('.xterm')) {
@@ -53,7 +53,7 @@ export function showTextContextMenu(wc: WebContents, params: ContextMenuParams):
             }
           })()
         `);
-        wc.paste();
+        webContents.paste();
       },
     },
     { type: 'separator' },
@@ -61,7 +61,7 @@ export function showTextContextMenu(wc: WebContents, params: ContextMenuParams):
       label: translateText(msg`Select All`),
       accelerator: 'CmdOrCtrl+A',
       click: () => {
-        wc.executeJavaScript(`
+        webContents.executeJavaScript(`
           (function() {
             var el = document.elementFromPoint(${x}, ${y});
             if (el && el.closest('.xterm')) {

@@ -67,6 +67,10 @@ const discardProjectSparesMock = vi.hoisted(() =>
   vi.fn<(context: unknown, projectPath: string, tasks: unknown) => Promise<void>>(async () => {}),
 );
 
+const endDesignAgentsOfProjectMock = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock('../../src/main/artifacts/design-agent', () => ({
+  endDesignAgentsOfProject: endDesignAgentsOfProjectMock,
+}));
 vi.mock('../../src/main/git/original-fs', () => ({
   default: {
     existsSync: vi.fn((target: string) => mockFs.existing.has(target)),
@@ -415,6 +419,23 @@ describe('relocateProject', () => {
     // Other projects' and already-exited sessions are untouched.
     expect(context.sessionManager.suspend).toHaveBeenCalledTimes(1);
     expect(context.sessionManager.kill).toHaveBeenCalledTimes(1);
+  });
+
+  it('ends a Design agent through its own end, and neither kills it as a terminal nor suspends it as a task', async () => {
+    const designAgent = {
+      id: 'pty-design', taskId: 'design-own-id', projectId: 'project-1', status: 'running', transient: true, designAgentFor: 'task-1',
+    } as unknown as Session;
+    const terminal = {
+      id: 'pty-terminal', taskId: '', projectId: 'project-1', status: 'running', transient: true,
+    } as unknown as Session;
+    const context = makeContext({ sessions: [designAgent, terminal] });
+
+    await relocateProject(asIpcContext(context), 'project-1', NEW_PATH);
+
+    expect(endDesignAgentsOfProjectMock).toHaveBeenCalledWith(expect.anything(), 'project-1');
+    expect(context.sessionManager.kill).toHaveBeenCalledTimes(1);
+    expect(context.sessionManager.kill).toHaveBeenCalledWith('pty-terminal');
+    expect(context.sessionManager.suspend).not.toHaveBeenCalled();
   });
 
   it('kills and captures awaitExit for every transient session before suspending any task session, waiting for both exits', async () => {

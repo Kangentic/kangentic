@@ -7,7 +7,7 @@ import { useBoardStore } from '../../stores/board-store';
 import { useProjectStore } from '../../stores/project-store';
 import { useUpdaterStore } from '../../stores/updater-store';
 import { DEFAULT_AGENT } from '../../../shared/types';
-import { isShellPaneSession } from '../../../shared/sessions/session-owner';
+import { isDesignAgentSession, isShellPaneSession } from '../../../shared/sessions/session-owner';
 import { Pill } from '../Pill';
 import { Tooltip } from '../Tooltip';
 import { openFromChrome } from './chrome-navigation';
@@ -32,7 +32,7 @@ export function StatusBar() {
 
   // A workflow's own agent lives only in the Workflows view, so it is not counted here.
   // A shell pane runs no agent at all, and a Design agent runs hidden for its task.
-  const projectSessions = allSessions.filter((s) => s.projectId === currentProject?.id && !s.workflowId && !isShellPaneSession(s) && !s.designAgentFor);
+  const projectSessions = allSessions.filter((s) => s.projectId === currentProject?.id && !s.workflowId && !isShellPaneSession(s) && !isDesignAgentSession(s));
   const activeSessions = projectSessions.filter((s) => s.status === 'running').length;
   const queued = projectSessions.filter((s) => s.status === 'queued').length;
 

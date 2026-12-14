@@ -132,8 +132,9 @@ msgid "Comment on anything"
 msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+#, fuzzy
 msgid "Copy"
-msgstr ""
+msgstr "Copia"
 
 #: src/renderer/components/artifacts/view/ArtifactPictureMenu.tsx
 msgid "Copy image"

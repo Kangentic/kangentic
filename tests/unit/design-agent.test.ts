@@ -720,6 +720,30 @@ describe('endDesignAgentFor', () => {
     expect(await designAgentSessionFor(context, PROJECT_ID, 'task-race')).toBe(spawnInputs[1].id);
   });
 
+  it.each([
+    ['still running', false],
+    ['one that exited and left its shell open', true],
+  ])('refuses a send, and hands back no session, when the end begins while it checks %s', async (_what, agentLeft) => {
+    addTask('task-end-during-check');
+    const { designAgentSessionFor, endDesignAgentFor } = await freshModule();
+    const context = makeContext();
+    const first = await designAgentSessionFor(context, PROJECT_ID, 'task-end-during-check');
+    let answerCheck: (left: boolean) => void = () => undefined;
+    hasAgentLeft.mockReturnValueOnce(new Promise<boolean>((resolve) => { answerCheck = resolve; }));
+
+    const send = designAgentSessionFor(context, PROJECT_ID, 'task-end-during-check').then((sessionId) => ({ sessionId }), (error: unknown) => ({ error }));
+    await vi.waitFor(() => expect(hasAgentLeft).toHaveBeenCalledWith(first));
+    // The end is told to stop the agent while the send still waits on the check.
+    const ended = endDesignAgentFor(context, PROJECT_ID, 'task-end-during-check');
+    answerCheck(agentLeft);
+    await ended;
+
+    const outcome = await send;
+    expect(outcome).not.toHaveProperty('sessionId');
+    expect(outcome).toMatchObject({ error: { name: 'RefusalError', message: 'The task moved on before its Design agent started.' } });
+    expect(spawnInputs).toHaveLength(1);
+  });
+
   it('leaves no session folder behind when a start fails before its spawn', async () => {
     addTask('task-trust-fails');
     mocks.agentGet.mockReturnValue({ ...mocks.agentGet(), ensureTrust: async () => { throw new Error('trust file is read-only'); } });

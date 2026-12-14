@@ -414,6 +414,14 @@ function isNonTaskDetailViewId(entityId: string): boolean {
   return NON_TASK_DETAIL_VIEW_IDS.has(entityId) || NON_TASK_DETAIL_VIEW_PREFIXES.some((prefix) => entityId.startsWith(prefix));
 }
 
+/** A saved place the blob holds, checked field by field: the blob is JSON from disk. */
+function isArtifactsPlace(value: unknown): value is ArtifactsPlace {
+  if (typeof value !== 'object' || value === null) return false;
+  const place = value as Record<string, unknown>;
+  return typeof place.artifactId === 'string'
+    && [place.x, place.y, place.zoom].every((part) => typeof part === 'number' && Number.isFinite(part));
+}
+
 /**
  * Schedule a debounced persist of a task's detail-view layout. Captures the
  * project id at interaction time (project-scoped-ipc rule) and the latest blob.
@@ -424,14 +432,6 @@ function isNonTaskDetailViewId(entityId: string): boolean {
  * user has switched boards, and the ambient read would then write the task's
  * blob into the wrong project's database.
  */
-/** A saved place the blob holds, checked field by field: the blob is JSON from disk. */
-function isArtifactsPlace(value: unknown): value is ArtifactsPlace {
-  if (typeof value !== 'object' || value === null) return false;
-  const place = value as Record<string, unknown>;
-  return typeof place.artifactId === 'string'
-    && [place.x, place.y, place.zoom].every((part) => typeof part === 'number' && Number.isFinite(part));
-}
-
 function scheduleDetailViewSave(taskId: string, get: () => SessionStore, projectIdOverride?: string): void {
   if (isNonTaskDetailViewId(taskId)) return;
   const projectId = projectIdOverride ?? useProjectStore.getState().currentProject?.id ?? null;

@@ -20,8 +20,7 @@ import { AnswerAgentRows, type AnswerAgentPatch } from './answer-agent-rows';
  * The Design agent card is Agent, Model and Effort like the Workflow agent card, plus
  * Permissions: its session runs in the background, its terminal one click away in the Artifacts
  * view's drawer, and the mode defaults to Bypass (`DESIGN_AGENT_DEFAULT_PERMISSION`) so it rarely
- * stops there to ask. Unset, the
- * task's own agent designs, so the Agent row clears back to that.
+ * stops there to ask. Unset, the task's own agent designs, so the Agent row clears back to that.
  */
 export function ArtifactsTab({ globalConfig }: { globalConfig: AppConfig }) {
   const { t } = useLingui();
@@ -58,7 +57,9 @@ export function ArtifactsTab({ globalConfig }: { globalConfig: AppConfig }) {
     testId: 'design-guide',
   };
 
-  // The tab carries the feature's Wallpaper glyph. The Design agent card is Bot, as every agent card is, the guide a notebook and pen (written rules you edit), and the version card is History, as a file's past versions are in Changes.
+  // The tab carries the feature's Wallpaper glyph. The Design agent card is Bot, as every agent
+  // card is, the guide a notebook and pen (written rules you edit), and the version card is
+  // History, as a file's past versions are in Changes.
   return (
     <div className="space-y-4">
       <SettingsCard

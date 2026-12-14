@@ -176,7 +176,7 @@ interface FramePlacement { x: number; y: number; scale: number }
 function placementOf(view: Window | null): FramePlacement {
   let placement: FramePlacement = { x: 0, y: 0, scale: 1 };
   let current = view;
-  // Outermost last: each frame's rect is in its parent's coordinates.
+  // Collected from the innermost out, then walked from the outermost in: each frame's rect is in its parent's coordinates.
   const frames: HTMLIFrameElement[] = [];
   while (current && current !== window && current.frameElement) {
     frames.push(current.frameElement as HTMLIFrameElement);

@@ -284,6 +284,23 @@ describe('artifact-fs', () => {
       })).rejects.toThrow('boom');
     });
 
+    it('starts no item after a failure, waits for the work already running, then rejects with the first failure', async () => {
+      const started: number[] = [];
+      const settled: number[] = [];
+      const run = mapInBatches(Array.from({ length: 10 }, (_unused, index) => index), 3, async (item) => {
+        started.push(item);
+        if (item === 0) throw new Error('first failure');
+        // The two running beside it outlast the failure, and one of them fails later too.
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        settled.push(item);
+        if (item === 2) throw new Error('later failure');
+      });
+      await expect(run).rejects.toThrow('first failure');
+      // Every worker had settled when the call rejected, and none had gone on to a fourth item.
+      expect(settled.sort()).toEqual([1, 2]);
+      expect(started.sort((first, second) => first - second)).toEqual([0, 1, 2]);
+    });
+
     it('resolves an empty list to an empty list', async () => {
       expect(await mapInBatches([], 4, async (item: number) => item)).toEqual([]);
     });
@@ -383,6 +400,63 @@ describe('artifact-fs', () => {
       expect(fs.existsSync(path.join(files.root, 'renamed'))).toBe(false);
     });
 
+    it('names its own folder in a refusal: drawings for a drawings fs, artifacts by default', async () => {
+      const drawings = localArtifactFs(projectPath, 'drawings');
+      const target = path.join(outsidePath, 'written.txt');
+      await expect(drawings.writeFile(target, Buffer.from('x'))).rejects.toThrow(/outside the drawings folder/);
+      await expect(drawings.removeTree(outsidePath)).rejects.toThrow(/outside the drawings folder/);
+      expect(fs.existsSync(outsidePath)).toBe(true);
+      await expect(localArtifactFs(projectPath).removeTree(outsidePath)).rejects.toThrow(/outside the artifacts folder/);
+    });
+
+    it('says a link leads out of the drawings folder, naming that folder', async (context) => {
+      const drawings = localArtifactFs(projectPath, 'drawings');
+      fs.mkdirSync(drawings.root, { recursive: true });
+      const linked = path.join(drawings.root, 'linked-task');
+      if (!linkFolder(outsidePath, linked)) {
+        context.skip('this account may not create a link here (EPERM)');
+        return;
+      }
+      await expect(drawings.writeFile(path.join(linked, 'x.txt'), Buffer.from('x'))).rejects.toThrow(/leads out of the drawings folder/);
+      expect(fs.existsSync(path.join(outsidePath, 'x.txt'))).toBe(false);
+    });
+
+    it('opens a file inside its folder for reads of any span, and answers null for a missing one', async () => {
+      const files = localArtifactFs(projectPath);
+      const file = path.join(files.root, TASK_ID, 'clip.bin');
+      await files.writeFile(file, Buffer.from('0123456789'));
+      const handle = await files.openRead(file);
+      expect(handle?.size).toBe(10);
+      expect((await handle?.read(3, 4))?.toString()).toBe('3456');
+      // Shorter only at the end of the file.
+      expect((await handle?.read(8, 50))?.toString()).toBe('89');
+      await handle?.close();
+      expect(await files.openRead(path.join(files.root, TASK_ID, 'missing.bin'))).toBeNull();
+      await expect(files.openRead(path.join(outsidePath, 'clip.bin'))).rejects.toThrow(/outside the artifacts folder/);
+    });
+
+    it('copies a local file in, refuses a file on a host, and stops before the copy when its signal has fired', async () => {
+      const files = localArtifactFs(projectPath);
+      const source = path.join(outsidePath, 'source.bin');
+      fs.writeFileSync(source, 'copied bytes');
+      const target = path.join(files.root, TASK_ID, 'original', 'source.bin');
+      expect(await files.copyIn(target, { place: 'local', path: source, size: 12 })).toBe(12);
+      expect(fs.readFileSync(target, 'utf8')).toBe('copied bytes');
+
+      const refusedTarget = path.join(files.root, TASK_ID, 'original', 'from-host.bin');
+      await expect(files.copyIn(refusedTarget, { place: 'host', path: source, size: 12 })).rejects.toThrow(/on a host cannot be copied/);
+      expect(fs.existsSync(refusedTarget)).toBe(false);
+
+      const stopped = new AbortController();
+      stopped.abort(new Error('cancelled'));
+      const stoppedTarget = path.join(files.root, TASK_ID, 'original', 'stopped.bin');
+      await expect(files.copyIn(stoppedTarget, { place: 'local', path: source, size: 12, stop: stopped.signal })).rejects.toThrow('cancelled');
+      expect(fs.existsSync(stoppedTarget)).toBe(false);
+
+      await expect(files.copyIn(path.join(outsidePath, 'escaped.bin'), { place: 'local', path: source, size: 12 })).rejects.toThrow(/outside the artifacts folder/);
+      expect(fs.existsSync(path.join(outsidePath, 'escaped.bin'))).toBe(false);
+    });
+
     it('refuses to write, read, list or remove a path outside the artifacts folder', async () => {
       const files = localArtifactFs(projectPath);
       const target = path.join(outsidePath, 'written.txt');
@@ -397,7 +471,7 @@ describe('artifact-fs', () => {
 });
 
 describe('isSafeRelativeFile', () => {
-  it.each(['', '/a', 'a//b', 'a/../b', 'a/./b', 'a\\b', 'C:x', 'nul.html', 'boards/CON', 'com1.txt', 'name.', 'name ', 'a/b. /c', 'a<b.html', 'a>b.html', 'a"b.html', 'a|b.html', 'a?b.html', 'a*b.html', 'boards/*.html'])(
+  it.each(['', '/a', 'a//b', 'a/../b', 'a/./b', 'a\\b', 'C:x', 'nul.html', 'boards/CON', 'com1.txt', 'name.', 'name ', 'a/b. /c', 'a<b.html', 'a>b.html', 'a"b.html', 'a|b.html', 'a?b.html', 'a*b.html', 'boards/*.html', 'a\u0000b.html', 'a\nb.html', 'a\tb.html', 'a\u007fb.html'])(
     'refuses %j',
     (candidate) => {
       expect(isSafeRelativeFile(candidate)).toBe(false);

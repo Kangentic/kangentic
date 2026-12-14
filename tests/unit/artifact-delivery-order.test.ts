@@ -18,7 +18,23 @@ vi.mock('../../src/main/held-messages/held-messages', () => ({
   },
 }));
 beforeEach(() => { held.messages.length = 0; });
+// Only a project the test marks as remote answers with a git runner; every other path keeps the real answer.
+const remote = vi.hoisted(() => ({ isRemote: false }));
+vi.mock('../../src/main/git/remote-git', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../src/main/git/remote-git')>();
+  return {
+    ...original,
+    remoteGitRunnerFor: (projectPath: string) => (remote.isRemote ? ({} as ReturnType<typeof original.remoteGitRunnerFor>) : original.remoteGitRunnerFor(projectPath)),
+  };
+});
+beforeEach(() => { remote.isRemote = false; });
 
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach } from 'vitest';
+import { RefusalError } from '../../src/shared/error-reporting/refusal';
+import { PasteSubmitError } from '../../src/main/pty/terminal-submit';
 import { buildVersionFor, noteBuildSave } from '../../src/main/artifacts/local/artifact-builds';
 import { sendArtifactMessage, type ArtifactDeliveryScope } from '../../src/main/artifacts/local/artifact-delivery';
 import { briefInFirstMessage, DESIGN_AGENT_REMINDER } from '../../src/main/artifacts/design-agent-prompt';
@@ -42,7 +58,7 @@ function rig(submit: (payload: string) => Promise<void>) {
   const pasted: string[] = [];
   const context = {
     configManager: { load: () => ({ artifacts: { designGuide: config.designGuide } }) },
-    sessionManager: { getSessionAgentName: () => undefined, getSession: () => undefined },
+    sessionManager: { getSessionAgentName: () => undefined, getSession: () => undefined, getSessionCommandCwd: () => undefined },
     terminalSubmit: {
       submitContent: async (_sessionId: string, payload: string) => {
         pasted.push(payload);
@@ -142,6 +158,69 @@ describe('the design guide', () => {
     expect(pasted.map(guided)).toEqual([true, false, true]);
   });
 
+});
+
+describe('what the view sends, checked', () => {
+  it('floors a fractional version, so the message never names v1.5', async () => {
+    const { pasted, context } = rig(() => Promise.resolve());
+    await sendArtifactMessage(context, scopeFor('task-version', () => Promise.resolve('session-v')), { ...notes('bluer'), version: 1.5 });
+    expect(pasted[0]).toContain('version="1"');
+    expect(pasted[0]).not.toContain('1.5');
+  });
+});
+
+describe('the capture the view sends', () => {
+  const sessionId = '0a1b2c3d-0000-4000-8000-000000000001';
+  const capturePngBase64 = Buffer.from('png-bytes').toString('base64');
+  let projectPath: string;
+  const capturesOf = () => path.join(projectPath, '.kangentic', 'sessions', sessionId, 'captures');
+
+  beforeEach(() => { projectPath = fs.mkdtempSync(path.join(os.tmpdir(), 'kng-delivery-capture-')); });
+  afterEach(() => { fs.rmSync(projectPath, { recursive: true, force: true, maxRetries: 3 }); });
+
+  const scopeInProject = (taskId: string): ArtifactDeliveryScope => ({ ...scopeFor(taskId, () => Promise.resolve(sessionId)), projectPath });
+
+  it('is written beside the session\'s captures and named to the agent by its path', async () => {
+    const { pasted, context } = rig(() => Promise.resolve());
+    await sendArtifactMessage(context, scopeInProject('task-capture'), { ...notes('bluer'), capturePngBase64 });
+    const files = fs.readdirSync(capturesOf());
+    expect(files).toHaveLength(1);
+    expect(fs.readFileSync(path.join(capturesOf(), files[0]))).toEqual(Buffer.from('png-bytes'));
+    expect(pasted[0]).toContain(`.kangentic/sessions/${sessionId}/captures/${files[0]}`);
+  });
+
+  it('is left out for a remote project, whose agent is on a host this file is not on', async () => {
+    remote.isRemote = true;
+    const { pasted, context } = rig(() => Promise.resolve());
+    await sendArtifactMessage(context, scopeInProject('task-capture-remote'), { ...notes('bluer'), capturePngBase64 });
+    expect(fs.existsSync(capturesOf())).toBe(false);
+    expect(pasted[0]).not.toContain('captures/');
+  });
+
+  it('is removed again when the paste fails', async () => {
+    const { context } = rig(() => Promise.reject(new Error('the terminal closed')));
+    await expect(sendArtifactMessage(context, scopeInProject('task-capture-lost'), { ...notes('lost'), capturePngBase64 })).rejects.toThrow('the terminal closed');
+    expect(fs.readdirSync(capturesOf())).toEqual([]);
+  });
+});
+
+describe('a paste the agent did not take', () => {
+  const failing = (error: Error) => rig(() => Promise.reject(error));
+
+  it('tells the owner why, in the Browser pane\'s words, as a refusal', async () => {
+    const cases: Array<[PasteSubmitError, string]> = [
+      [new PasteSubmitError('timeout', 'paste-engine: timed out'), 'Paste timed out - the agent may be busy. Try again.'],
+      [new PasteSubmitError('no-submission-evidence', 'paste-engine: no evidence'), 'Paste landed but Enter did not submit. Press Enter in the terminal to submit.'],
+      [new PasteSubmitError('no-submission-evidence', 'paste-engine: bracketed-paste mode went off'), 'Agent has a permission prompt or modal open. Resolve it in the terminal, then send again.'],
+      [new PasteSubmitError('aborted', 'paste-engine: aborted'), 'Paste was cancelled.'],
+    ];
+    for (const [error, text] of cases) {
+      const { context } = failing(error);
+      const caught = await sendArtifactMessage(context, scopeFor('task-paste-error', () => Promise.resolve('session-pe')), notes('lost')).catch((thrown: unknown) => thrown);
+      expect(caught).toBeInstanceOf(RefusalError);
+      expect((caught as RefusalError).message).toBe(text);
+    }
+  });
 });
 
 describe('artifact delivery order', () => {

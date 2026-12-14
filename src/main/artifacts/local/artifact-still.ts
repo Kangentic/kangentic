@@ -32,9 +32,33 @@ const BOARD_STILL_JPEG_QUALITY = 92;
 const READY_TIMEOUT_MS = 12_000;
 const READY_POLL_MS = 150;
 const MAX_KEPT_STILLS = 120;
+/** The most the kept pictures hold together, about 48 MB of text: a board's picture is a data URL that can pass a megabyte. */
+const MAX_KEPT_STILL_CHARACTERS = 48 * 1024 * 1024;
 
-/** Oldest first: a Map keeps the order its keys were set in. */
-const keptStills = new Map<string, string>();
+/**
+ * Pictures kept by key, the oldest dropped first once they pass a count or a total length. The
+ * one just kept always stays, even when it alone is past the length.
+ */
+export function keptStillCache(maxCount: number, maxCharacters: number): { get(key: string): string | undefined; keep(key: string, still: string): void } {
+  // Oldest first: a Map keeps the order its keys were set in.
+  const stills = new Map<string, string>();
+  let characters = 0;
+  return {
+    get: (key) => stills.get(key),
+    keep(key, still) {
+      characters += still.length - (stills.get(key)?.length ?? 0);
+      stills.delete(key);
+      stills.set(key, still);
+      for (const [oldestKey, oldest] of stills) {
+        if (oldestKey === key || (stills.size <= maxCount && characters <= maxCharacters)) break;
+        stills.delete(oldestKey);
+        characters -= oldest.length;
+      }
+    },
+  };
+}
+
+const keptStills = keptStillCache(MAX_KEPT_STILLS, MAX_KEPT_STILL_CHARACTERS);
 const stillsInFlight = new Map<string, Promise<string | null>>();
 
 /** What a picture is of, or null when there is nothing to draw: its card keeps an icon. */
@@ -224,11 +248,7 @@ export async function artifactStill(
   const work = (async () => {
     const urlFor = await viewerUrl();
     const still = await draw(urlFor({ ...drawn.query, still: '1' }), boardSized);
-    if (still) {
-      keptStills.set(key, still);
-      const oldest = keptStills.keys().next();
-      if (keptStills.size > MAX_KEPT_STILLS && !oldest.done) keptStills.delete(oldest.value);
-    }
+    if (still) keptStills.keep(key, still);
     return still;
   })().finally(() => stillsInFlight.delete(key));
   stillsInFlight.set(key, work);

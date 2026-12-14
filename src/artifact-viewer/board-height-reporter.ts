@@ -8,6 +8,12 @@
  */
 import { MOUSE_BACK_BUTTON } from '../shared/artifacts/artifact-viewer-protocol';
 
+/** `MouseEvent.button` for the middle button, which pans. */
+const MOUSE_MIDDLE_BUTTON = 1;
+/** `WheelEvent.deltaMode` when a wheel reports lines, and the pixels one line counts as. */
+const WHEEL_DELTA_LINE = 1;
+const WHEEL_LINE_PIXELS = 16;
+
 /** The script, posting to `origin` only; the demo, whose origin a build cannot know, passes `*`. */
 export function boardHeightReporter(origin: string): string {
   const target = JSON.stringify(origin);
@@ -18,8 +24,8 @@ export function boardHeightReporter(origin: string): string {
   const gestures = `const send=(gesture)=>window.parent.postMessage({kngGesture:gesture},${target});`
     + `addEventListener('keydown',(event)=>{if(event.key==='Escape'&&!event.isComposing)send({kind:'escape'});});`
     + `addEventListener('mouseup',(event)=>{if(event.button!==${MOUSE_BACK_BUTTON})return;event.preventDefault();send({kind:'back'});});`
-    + `addEventListener('wheel',(event)=>{if(!(event.ctrlKey||event.metaKey))return;event.preventDefault();send({kind:'zoom',deltaY:event.deltaY*(event.deltaMode===1?16:1),x:event.clientX,y:event.clientY});},{passive:false});`
-    + `let panning=false;addEventListener('pointerdown',(event)=>{if(event.button!==1)return;event.preventDefault();panning=true;try{event.target.setPointerCapture(event.pointerId);}catch{}});`
+    + `addEventListener('wheel',(event)=>{if(!(event.ctrlKey||event.metaKey))return;event.preventDefault();send({kind:'zoom',deltaY:event.deltaY*(event.deltaMode===${WHEEL_DELTA_LINE}?${WHEEL_LINE_PIXELS}:1),x:event.clientX,y:event.clientY});},{passive:false});`
+    + `let panning=false;addEventListener('pointerdown',(event)=>{if(event.button!==${MOUSE_MIDDLE_BUTTON})return;event.preventDefault();panning=true;try{event.target.setPointerCapture(event.pointerId);}catch{}});`
     + `addEventListener('pointermove',(event)=>{if(!panning)return;send({kind:'pan',dx:event.movementX,dy:event.movementY});});`
     + `const stop=()=>{panning=false;};addEventListener('pointerup',stop);addEventListener('pointercancel',stop);`;
   // The height is the lowest bottom of the content, never `scrollHeight`: that

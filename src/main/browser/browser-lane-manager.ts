@@ -588,6 +588,9 @@ export function destroyAllLanes(): void {
   destroySnapshotWindows();
 }
 
+/** Snapshot and still pages in flight, destroyed with the lanes. */
+const snapshotWindows = new Set<BrowserWindow>();
+
 /**
  * A one-shot offscreen page for the Artifacts view's "bring in a link" (#1370):
  * it loads a URL in the owner's partition (so the person's sign-in carries
@@ -701,9 +704,6 @@ export async function withArtifactStillPage<T>(
     if (!window.isDestroyed()) window.destroy();
   }
 }
-
-/** Snapshot and still pages in flight, destroyed with the lanes. */
-const snapshotWindows = new Set<BrowserWindow>();
 
 function destroySnapshotWindows(): void {
   for (const window of [...snapshotWindows]) {

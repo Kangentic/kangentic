@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject, type SyntheticEvent } from 'react';
 import { Check, ChevronDown, ExternalLink, Share2, Trash2 } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { usePopoverPosition } from '../../../hooks/usePopoverPosition';
@@ -55,6 +55,42 @@ function TickSlot({ current }: { current: boolean }) {
 const DANGER_ROW_CLASS = 'flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-danger transition-colors hover:bg-danger/10 focus:outline-none focus-visible:bg-danger/10 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-accent';
 
 /**
+ * Closes an open menu on a press outside it and on Escape. The menu is portaled out of the
+ * anchor's subtree, so both refs count as inside. Escape closes the menu, not the task window
+ * behind it: the open-menu shape keybindings-registry.md lists, a capture-phase listener while
+ * open. Off while a delete is confirmed, when the dialog owns clicks and Escape.
+ */
+function useMenuDismissal(
+  open: boolean,
+  confirming: boolean,
+  anchorRef: RefObject<HTMLButtonElement | null>,
+  menuRef: RefObject<HTMLDivElement | null>,
+  setOpen: (open: boolean) => void,
+): void {
+  useEffect(() => {
+    if (!open || confirming) return;
+    const handleMouseDown = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (menuRef.current?.contains(target) || anchorRef.current?.contains(target)) return;
+      setOpen(false);
+    };
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      setOpen(false);
+      anchorRef.current?.focus();
+    };
+    document.addEventListener('mousedown', handleMouseDown, true);
+    document.addEventListener('keydown', handleEscape, true);
+    return () => {
+      document.removeEventListener('mousedown', handleMouseDown, true);
+      document.removeEventListener('keydown', handleEscape, true);
+    };
+  }, [open, confirming, anchorRef, menuRef, setOpen]);
+}
+
+/**
  * The version chip and its menu (#1370): every save newest first, ten rows and
  * then it scrolls, each with its own delete; the Original under them; then a
  * red "Delete previous versions" (the artifact's own delete is in the name
@@ -75,33 +111,7 @@ export function ArtifactVersionMenu({ artifact, shown, onPick, onDelete, confirm
   const versionLabel = (versionNumber: number) => t`v${versionNumber}`;
   const chipLabel = shown === 'original' ? t`Original` : shown === null ? t`No versions` : versionLabel(shown);
 
-  // Outside click: the menu is portaled out of the anchor's subtree, so both refs count as inside.
-  // While a delete is confirmed the dialog owns clicks and Escape.
-  useEffect(() => {
-    if (!open || confirming) return;
-    const handleMouseDown = (event: MouseEvent) => {
-      const target = event.target as Node;
-      if (menuRef.current?.contains(target) || anchorRef.current?.contains(target)) return;
-      setOpen(false);
-    };
-    document.addEventListener('mousedown', handleMouseDown, true);
-    return () => document.removeEventListener('mousedown', handleMouseDown, true);
-  }, [open, confirming]);
-
-  // Escape closes the menu, not the task window behind it: the open-menu shape
-  // keybindings-registry.md lists, a capture-phase listener while open.
-  useEffect(() => {
-    if (!open || confirming) return;
-    const handleEscape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      setOpen(false);
-      anchorRef.current?.focus();
-    };
-    document.addEventListener('keydown', handleEscape, true);
-    return () => document.removeEventListener('keydown', handleEscape, true);
-  }, [open, confirming]);
+  useMenuDismissal(open, confirming, anchorRef, menuRef, setOpen);
 
   // Opens on the version showing, so the person sees where they are.
   useEffect(() => {
@@ -268,53 +278,48 @@ export function ArtifactNameMenu({ name, icon, onOpenInBrowser, onDelete, confir
   const menuRef = useRef<HTMLDivElement>(null);
   const { style, placement } = usePopoverPosition(anchorRef, menuRef, open, { mode: 'dropdown', strategy: 'fixed' });
 
-  useEffect(() => {
-    if (!open || confirming) return;
-    const handleMouseDown = (event: MouseEvent) => {
-      const target = event.target as Node;
-      if (menuRef.current?.contains(target) || anchorRef.current?.contains(target)) return;
-      setOpen(false);
-    };
-    const handleEscape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      setOpen(false);
-      anchorRef.current?.focus();
-    };
-    document.addEventListener('mousedown', handleMouseDown, true);
-    document.addEventListener('keydown', handleEscape, true);
-    return () => {
-      document.removeEventListener('mousedown', handleMouseDown, true);
-      document.removeEventListener('keydown', handleEscape, true);
-    };
-  }, [open, confirming]);
+  useMenuDismissal(open, confirming, anchorRef, menuRef, setOpen);
+
+  // The whole name as the button's tip, only while the bar cuts it.
+  const nameRef = useRef<HTMLSpanElement>(null);
+  const [nameCut, setNameCut] = useState(false);
+  useLayoutEffect(() => {
+    const span = nameRef.current;
+    if (!span) return;
+    const measure = (): void => setNameCut(span.scrollWidth > span.clientWidth);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(span);
+    return () => observer.disconnect();
+  }, [name]);
 
   const stop = (event: SyntheticEvent) => event.stopPropagation();
 
   return (
     <>
-      <button
-        ref={anchorRef}
-        type="button"
-        onClick={(event) => {
-          if (event.ctrlKey || event.metaKey) {
-            onOpenInBrowser();
-            return;
-          }
-          setOpen((value) => !value);
-        }}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        className={`flex min-w-0 items-center gap-1.5 rounded px-1.5 py-1 text-xs font-medium transition-colors ${
-          open ? 'bg-surface-hover text-fg' : 'text-fg hover:bg-surface-hover/50'
-        }`}
-        data-testid="artifacts-view-name"
-      >
-        <span className="flex flex-shrink-0 text-fg-muted">{icon}</span>
-        <span className="min-w-0 truncate">{name}</span>
-        <ChevronDown size={12} className="flex-shrink-0 text-fg-faint" aria-hidden="true" />
-      </button>
+      <Tooltip label={name} enabled={nameCut && !open}>
+        <button
+          ref={anchorRef}
+          type="button"
+          onClick={(event) => {
+            if (event.ctrlKey || event.metaKey) {
+              onOpenInBrowser();
+              return;
+            }
+            setOpen((value) => !value);
+          }}
+          aria-haspopup="menu"
+          aria-expanded={open}
+          className={`flex min-w-0 items-center gap-1.5 rounded px-1.5 py-1 text-xs font-medium transition-colors ${
+            open ? 'bg-surface-hover text-fg' : 'text-fg hover:bg-surface-hover/50'
+          }`}
+          data-testid="artifacts-view-name"
+        >
+          <span className="flex flex-shrink-0 text-fg-muted">{icon}</span>
+          <span ref={nameRef} className="min-w-0 truncate">{name}</span>
+          <ChevronDown size={12} className="flex-shrink-0 text-fg-faint" aria-hidden="true" />
+        </button>
+      </Tooltip>
       <OverlayPopover
         open={open}
         popoverRef={menuRef}

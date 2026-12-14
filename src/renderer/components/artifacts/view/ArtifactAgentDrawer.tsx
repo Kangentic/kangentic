@@ -7,11 +7,11 @@
  *
  * It shows only while that agent runs, and a Design agent's only once there is
  * something to see in it: a message was sent to it, or it waits on a person
- * ([74]). The height is one global
- * value (`config.artifacts.drawerHeight`), set by dragging the drawer's top
- * edge, so every task's drawer opens to the size last chosen. The slide is a
- * keyframe on a composited transform, which the Animations setting zeroes
- * (`.no-motion`), and a timer ends a close whose `animationend` never fires.
+ * ([74]). The height is one global value (`config.artifacts.drawerHeight`), set
+ * by dragging the drawer's top edge, so every task's drawer opens to the size
+ * last chosen. The slide is a keyframe on a composited transform, which the
+ * Animations setting zeroes (`.no-motion`), and a timer ends a close whose
+ * `animationend` never fires.
  */
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent } from 'react';
 import { createPortal } from 'react-dom';

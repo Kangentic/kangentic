@@ -13,6 +13,7 @@ vi.mock('electron', () => ({
 }));
 
 import { pickBoardElement } from '../../src/main/artifacts/local/board-pick';
+import { MAX_BOX_ELEMENTS } from '../../src/main/artifacts/local/board-pick-script';
 import { RefusalError } from '../../src/shared/error-reporting/refusal';
 
 const BOARD_URL = 'http://127.0.0.1:4321/a/board.html';
@@ -69,6 +70,15 @@ describe('pickBoardElement', () => {
 
     guests.set(8, guest({ host: thisWindow, board: frame(BOARD_URL, { selector: '', text: 'x', rect: { x: 0, y: 0, width: 1, height: 1 } }) }));
     await expect(pickBoardElement(thisWindow, 8, BOARD_URL, 15, 25)).resolves.toBeNull();
+  });
+
+  it('takes a box\'s selector up to 500 characters for each element it can name, and drops a longer one', async () => {
+    const longest = 500 * MAX_BOX_ELEMENTS;
+    const rect = { x: 0, y: 0, width: 5, height: 5 };
+    guests.set(7, guest({ host: thisWindow, board: frame(BOARD_URL, { selector: 'a'.repeat(longest), text: 'x', rect }) }));
+    guests.set(8, guest({ host: thisWindow, board: frame(BOARD_URL, { selector: 'a'.repeat(longest + 1), text: 'x', rect }) }));
+    await expect(pickBoardElement(thisWindow, 7, BOARD_URL, 10, 10, 200, 100)).resolves.toMatchObject({ text: 'x' });
+    await expect(pickBoardElement(thisWindow, 8, BOARD_URL, 10, 10, 200, 100)).resolves.toBeNull();
   });
 
   it('refuses arguments that are not a page and a point', async () => {

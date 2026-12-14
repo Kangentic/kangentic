@@ -228,7 +228,7 @@ export function ArtifactTimeline({ projectId, artifact, timeline, ownsKeys, shor
                 </span>
                 <span className="flex h-6 w-full min-w-0 items-center justify-between gap-1 px-2">
                   <span className="truncate text-xs font-medium text-fg">{stopName(stop)}</span>
-                  <span className="flex-shrink-0 text-[10px] text-fg-faint">{formatTimeAgo(stop.savedAt, undefined, 'narrow')}</span>
+                  <span className="flex-shrink-0 text-[11px] text-fg-faint">{formatTimeAgo(stop.savedAt, undefined, 'narrow')}</span>
                 </span>
               </button>
             );

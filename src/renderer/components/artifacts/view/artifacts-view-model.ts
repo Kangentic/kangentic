@@ -80,7 +80,8 @@ export function artifactCardKind(artifact: LocalArtifact): ArtifactCardKind {
     case 'text': return /^(md|markdown)$/.test(extension) ? { type: 'named', name: 'Markdown' } : { type: 'text' };
     case 'document': {
       const product = DOCUMENT_PRODUCTS.find(([pattern]) => pattern.test(extension));
-      return { type: 'named', name: product ? product[1] : `.${extension}` };
+      if (product) return { type: 'named', name: product[1] };
+      return extension ? { type: 'named', name: `.${extension}` } : { type: 'original' };
     }
     case 'file': return extension ? { type: 'named', name: `.${extension}` } : { type: 'original' };
     default: return { type: 'original' };

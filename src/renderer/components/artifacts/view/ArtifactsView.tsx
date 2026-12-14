@@ -371,14 +371,14 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
   // Leaving a link's live site copies the Original again, until v1 freezes it (#1370 [41]). One
   // an agent captured is frozen from the start.
   const artifactId = artifact.id;
+  const taskId = task.id;
   const originalFrozen = artifact.versions.length > 0 || artifact.original?.captured === true;
   const onLiveLinkClosed = useCallback(() => {
     if (originalFrozen) return;
-    void useLocalArtifactsStore.getState().retakeOriginal(projectId, task.id, artifactId);
-  }, [originalFrozen, projectId, task.id, artifactId]);
+    void useLocalArtifactsStore.getState().retakeOriginal(projectId, taskId, artifactId);
+  }, [originalFrozen, projectId, taskId, artifactId]);
 
   // The notes written on this artifact and not yet sent, kept per task in the view state [27].
-  const taskId = task.id;
   const savedDraft = useSessionStore((state) => state.artifactsNotes[taskId]?.[artifactId]) ?? EMPTY_NOTES_DRAFT;
   // What the view shows leaves out the notes on their way. They stay in the saved draft until
   // the agent has them, so a send that fails brings them back and a quit loses none.
@@ -748,6 +748,8 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
     <ArtifactPublishButton projectId={projectId} taskId={task.id} artifact={artifact} shown={shown} state={publishState} />
   ) : null;
 
+  const noteFieldProps = { moving, clear: NOTE_FIELD_CLEAR, focusKey: markCount, onSendAll: sendAll };
+
   return (
     <div ref={detailRef} className="@container relative flex min-h-0 flex-1 flex-col" data-artifact-detail>
       <FloatingRow
@@ -816,22 +818,20 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
         <div className="flex-1" />
       )}
       {pictureMenu.menu && <ArtifactPictureMenu menu={pictureMenu.menu} onCopy={pictureMenu.copy} onClose={pictureMenu.close} />}
+      {/* The field at a new mark and the one editing a note share where they sit and what sends. */}
       {showing && takesNotes && places && draft.pending && !editing && (
         <MarkNoteField
+          {...noteFieldProps}
+          places={places}
           number={draft.notes.length + 1}
           pending
-          places={places}
           text={markText}
           onText={setMarkText}
-          moving={moving}
-          clear={NOTE_FIELD_CLEAR}
-          focusKey={markCount}
           onSubmit={() => {
             if (!canAddNote(draft, markText)) return;
             setDraft(keepTyped());
             viewerRef.current?.focus();
           }}
-          onSendAll={sendAll}
           onCancel={() => {
             setMarkText('');
             setDraft(clearPending(currentDraft()));
@@ -841,20 +841,17 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
       )}
       {showing && takesNotes && places && editing && editingNumber > 0 && (
         <MarkNoteField
+          {...noteFieldProps}
+          places={places}
           number={editingNumber}
           pending={false}
-          places={places}
           text={editing.text}
           onText={(text) => setEditing({ ...editing, text })}
-          moving={moving}
-          clear={NOTE_FIELD_CLEAR}
-          focusKey={markCount}
           onSubmit={() => {
             if (editing.text.trim() === '') return;
             setDraft(keepTyped());
             viewerRef.current?.focus();
           }}
-          onSendAll={sendAll}
           onCancel={() => {
             setEditing(null);
             viewerRef.current?.focus();
@@ -871,23 +868,25 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
           {timelineOpen && <ArtifactTimeline projectId={projectId} artifact={artifact} timeline={timeline} ownsKeys={showing && ownsKeys} short={short} />}
           {/* Kept while the Timeline stands in its place, with what is typed in it. */}
           <div className={timelineOpen ? 'hidden' : 'contents'}>
-          {hasAgent ? <ArtifactNotesPanel
-            artifactName={artifact.name}
-            notes={draft.notes}
-            shown={shown}
-            text={message}
-            onText={setMessage}
-            toDesignAgent={agent.designAgent !== null}
-            sending={sending}
-            sendable={sendable}
-            onRemove={(noteId) => {
-              setDraft(removeNote(currentDraft(), noteId));
-              // The row took the focus with it, and Enter on the canvas sends the rest.
-              viewerRef.current?.focus();
-            }}
-            onGlide={(number) => viewerRef.current?.glideTo(number, motionReduced())}
-            onSend={sendAll}
-          /> : <ArtifactNoAgentRow />}
+            {hasAgent ? (
+              <ArtifactNotesPanel
+                artifactName={artifact.name}
+                notes={draft.notes}
+                shown={shown}
+                text={message}
+                onText={setMessage}
+                toDesignAgent={agent.designAgent !== null}
+                sending={sending}
+                sendable={sendable}
+                onRemove={(noteId) => {
+                  setDraft(removeNote(currentDraft(), noteId));
+                  // The row took the focus with it, and Enter on the canvas sends the rest.
+                  viewerRef.current?.focus();
+                }}
+                onGlide={(number) => viewerRef.current?.glideTo(number, motionReduced())}
+                onSend={sendAll}
+              />
+            ) : <ArtifactNoAgentRow />}
           </div>
           {pdfShowing ? <span /> : (
             <ZoomControl zoom={zoom} fitted={fitted} onReset={() => viewerRef.current?.reset()} onFit={() => viewerRef.current?.fit()} />

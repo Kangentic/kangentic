@@ -315,15 +315,14 @@ export async function handleArtifactList(params: Record<string, unknown>, contex
 }
 
 export async function handleArtifactRead(params: Record<string, unknown>, context: CommandContext): Promise<CommandResponse> {
-  const artifactId = typeof params.artifactId === 'string' ? params.artifactId.trim() : '';
-  if (!isLocalArtifactId(artifactId)) return { success: false, error: 'Pass artifactId. kangentic_artifact_list names each artifact\'s id.' };
   const resolved = taskOf(params, context);
   if ('success' in resolved) return resolved;
   const { task } = resolved;
   return answering(async () => {
     const store = storeOf(context);
-    const artifact = await store.get(task.id, artifactId);
-    if (!artifact) return { success: false, error: `Task #${task.display_id} has no artifact ${artifactId}. kangentic_artifact_list names its artifacts.` };
+    const named = await namedArtifact(params, store, task);
+    if ('success' in named) return named;
+    const { artifact } = named;
 
     const picked = versionOf(artifact, params.version);
     if ('error' in picked) return { success: false, error: picked.error };

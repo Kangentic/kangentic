@@ -151,9 +151,9 @@ export function viewCenteredOn(view: ViewState, point: ViewerPoint, canvasWidth:
 
 /** How far `point` is from `rect`: zero inside it. */
 function distanceToRect(point: ViewerPoint, rect: ViewerRect): number {
-  const dx = Math.max(rect.x - point.x, 0, point.x - (rect.x + rect.width));
-  const dy = Math.max(rect.y - point.y, 0, point.y - (rect.y + rect.height));
-  return Math.hypot(dx, dy);
+  const deltaX = Math.max(rect.x - point.x, 0, point.x - (rect.x + rect.width));
+  const deltaY = Math.max(rect.y - point.y, 0, point.y - (rect.y + rect.height));
+  return Math.hypot(deltaX, deltaY);
 }
 
 /**

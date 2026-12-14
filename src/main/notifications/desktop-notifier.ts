@@ -53,6 +53,7 @@ import { COMMAND_TERMINAL_NOTIFICATION_TASK_ID } from '../../shared/notification
 import { PTY_HOST_LOST_EXIT_CODE, PTY_HOST_LOST_NOTICE_WINDOW_MS } from '../../shared/pty/pty-host';
 import type { ActivityReason, ActivityState, NotificationConfig, NotificationEventKey, NotificationInput } from '../../shared/types';
 import type { SessionManager } from '../pty/session-manager';
+import { isDesignAgentSession } from '../../shared/sessions/session-owner';
 
 export interface DesktopNotifierOptions {
   sessionManager: Pick<SessionManager, 'on' | 'off' | 'getSession'>;
@@ -170,7 +171,7 @@ export class DesktopNotifier {
     if (!session) return;
     // A workflow's own agent lives only in the Workflows view, where its pane
     // shows it waiting; it raises no notification of its own.
-    if (session.workflowId || session.designAgentFor) return;
+    if (session.workflowId || isDesignAgentSession(session)) return;
     // The end of the turn that moved its own task or paused its own workflow:
     // that turn belongs to the call. A permission prompt in it still notifies.
     // activity-state-ok: granular, only the idle half is the call's.

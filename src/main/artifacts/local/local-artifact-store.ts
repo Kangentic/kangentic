@@ -63,10 +63,6 @@ export type ArtifactFileInput =
   | { path: string; bytes: Buffer }
   | { path: string; copyFrom: ArtifactCopySource };
 
-export function inputBytes(file: ArtifactFileInput): number {
-  return 'bytes' in file ? file.bytes.length : file.copyFrom.size;
-}
-
 /**
  * A refusal the caller hands back as it is: an agent's save it can fix, or a
  * person's delete of something already gone. Never a defect report.
