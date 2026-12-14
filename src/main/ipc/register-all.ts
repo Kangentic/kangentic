@@ -490,11 +490,13 @@ export function registerAllIpc(mainWindow: BrowserWindow, mcpServerHandle: McpHt
     sessionManager,
     // No worktree is removed after a Command Terminal's reap, so its verdict goes nowhere.
     // Whether it finished does: nothing else ever reaps a Command Terminal's tag.
-    reap: async (projectPath, task, wslDistros) => {
+    reap: async (projectPath, task, wslDistros, reportHold) => {
       let incomplete = false;
       await reapTaskLeftovers(requireContext(), projectPath, [task], {
         wslDistros,
         skipStopScript: true,
+        caller: 'command_terminal',
+        reportHold,
         onIncomplete: () => { incomplete = true; },
       });
       return incomplete ? 'failed' : 'done';

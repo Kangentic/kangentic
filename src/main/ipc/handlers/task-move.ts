@@ -1219,7 +1219,7 @@ export async function handleTaskMove(
         // suspend, so the session has exited; before deleteTaskWorktree.
         // Its verdict goes to the removal below: a process the reap kept in the
         // worktree holds it, so that failure is counted and not reported.
-        const reapVerdict = await reapTaskLeftovers(context, resolvedProjectPath, [task], { signal });
+        const reapVerdict = await reapTaskLeftovers(context, resolvedProjectPath, [task], { signal, caller: 'done_move' });
         const reapLeftRunning = reapVerdict.tasksLeftRunningInWorktree.has(task.id);
 
         // Capture git churn (fire-and-forget, best-effort). In the PR flow the

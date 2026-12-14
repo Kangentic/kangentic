@@ -67,6 +67,16 @@ export interface ResolvedPR {
 }
 
 /**
+ * What started a PR resolve, as one fixed word: the refresh scheduler's poll
+ * (`refresh_poll`), a link pass that shows nothing when its read fails
+ * (`link_pass`: after a push, a commit, a promote, a turn, a move, a task save, or
+ * an agent's task write), a person's Refresh pull request button (`person`), or
+ * the `kangentic_link_pr` tool (`agent`). A link pass may follow a person's action;
+ * what decides the word is whether a failed read shows them anything.
+ */
+export type PRLookupCaller = 'refresh_poll' | 'link_pass' | 'person' | 'agent';
+
+/**
  * Per-resolve options the generic layer forwards from project config. The
  * linker reads them once per resolve (`git.*` in the effective config) and
  * hands the same object to every tier; it never knows which provider will
@@ -77,14 +87,21 @@ export interface ResolvedPR {
  * same thing on every host. It was once `git.prEvaluateBranchPolicies`, off by
  * default for the cost, and an Azure PR then never read ready at all.
  *
- * Only `resolveForBranch` and `resolveByNumber` take them. `resolveByCommit`
- * does not, deliberately: the commit tier cannot judge merge readiness on any
- * shipped connector (Azure's `pullrequestquery` matches completed PRs only and
- * projects no `mergeStatus`; GitHub's REST commit-pulls payload carries no
- * mergeability fields), so there is nothing an option could change there. Add
- * it to that method when a connector can use it, not before.
+ * `resolveByCommit` takes them for `lookupCaller` alone: the commit tier cannot
+ * judge merge readiness on any shipped connector (Azure's `pullrequestquery`
+ * matches completed PRs only and projects no `mergeStatus`; GitHub's REST
+ * commit-pulls payload carries no mergeability fields), so `bypassCountsAsReady`
+ * changes nothing there.
  */
 export interface PRResolveOptions {
+  /**
+   * Who asked for this resolve, for a report of a read that failed in a way the
+   * CLI never said (`reportUnclassifiedDefect`). A background pass (`refresh_poll`,
+   * `link_pass`) keeps the link and shows nothing, so it reports at `warning`; a
+   * person's or an agent's ask reports at `error`. Omitted reads as asked for.
+   * Sentry DESKTOP-7M could not tell which it was.
+   */
+  lookupCaller?: PRLookupCaller;
   /**
    * Count the viewer's own merge bypass as `ready`. `git.prBypassCountsAsReady`,
    * default on. GitHub is the connector that pays for it: one `gh api graphql`
@@ -194,7 +211,7 @@ export interface PRConnector {
    * that merely contains the same commit. Returns null when no PR matches; throws
    * `PRResolverUnavailableError` when the CLI is unavailable.
    */
-  resolveByCommit?(repoCwd: string, commitSha: string, branchHint?: string): Promise<ResolvedPR | null>;
+  resolveByCommit?(repoCwd: string, commitSha: string, branchHint?: string, options?: PRResolveOptions): Promise<ResolvedPR | null>;
 
   /**
    * Does `resolveByCommit` prove the commit is the returned PR's OWN work,

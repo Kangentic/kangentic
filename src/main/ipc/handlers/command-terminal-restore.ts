@@ -49,6 +49,7 @@ import {
 import { endCommandTerminalBrowserIfSlotEmpty } from '../helpers/command-terminal-browser';
 import { COMMAND_TERMINAL_REAP_RETRY_DELAY_MS, type CommandTerminalLeftoverTask } from '../helpers/command-terminal-leftovers';
 import { reapTaskLeftovers } from '../helpers/task-cleanup';
+import { TaskReapReportHold, holdOutcomeAfterReap } from '../../pty/task-reap-failure-report';
 import { handlerStepReporter } from '../helpers/handler-step-report';
 import type { IpcContext } from '../ipc-context';
 import { CommandTerminalStartError, isCommandTerminalSlotStarting, startCommandTerminal } from './transient-sessions';
@@ -404,30 +405,48 @@ export async function restoreLostCommandTerminals(
  * finish runs once more `COMMAND_TERMINAL_REAP_RETRY_DELAY_MS` later, as the
  * reaper's does: nothing else reaches a Command Terminal's tag. That later reap is
  * skipped during a quit and once a terminal runs or is starting under the tag or
- * in its slot again.
+ * in its slot again. Both reaps share one report hold, so the first one's failure
+ * is reported only when the later one fails too (Sentry DESKTOP-71).
  */
-async function reapLostCommandTerminal(context: IpcContext, projectId: string, lost: LostCommandTerminal, attempt: 'first' | 'later' = 'first'): Promise<void> {
+async function reapLostCommandTerminal(
+  context: IpcContext,
+  projectId: string,
+  lost: LostCommandTerminal,
+  attempt: 'first' | 'later' = 'first',
+  reportHold: TaskReapReportHold = new TaskReapReportHold(),
+): Promise<void> {
   let incomplete = false;
   try {
     if (attempt === 'first') await stopEndedCommandTerminalBackgroundSession(context, lost.ended);
     await reapTaskLeftovers(context, lost.ended.cwd, [lost.task], {
       wslDistros: lost.wslDistros,
       skipStopScript: true,
+      caller: 'lost_command_terminal',
+      reportHold,
       onIncomplete: () => { incomplete = true; },
     });
   } catch (error) {
-    // report-ok: both calls catch their own failures, and reapTaskProcesses reports a failed
-    // reap through reportTaskReapFailure, so nothing unreported reaches this catch.
+    // report-ok: both calls catch their own failures, and reapTaskProcesses reports or holds a
+    // failed reap (reportOrHoldTaskReapFailure), so nothing unreported reaches this catch; a
+    // held report is sent or counted when this function settles the hold below.
     console.warn('[COMMAND_TERMINAL] leftover reap failed (non-fatal):', error instanceof Error ? error.message : String(error));
     incomplete = true;
   }
-  if (!incomplete || attempt === 'later') return;
+  const settlement = holdOutcomeAfterReap(attempt, !incomplete);
+  if (settlement !== 'reap_later') {
+    reportHold.settle(settlement);
+    return;
+  }
   console.log(`[COMMAND_TERMINAL] leftover reap did not finish: reaping once more in ${COMMAND_TERMINAL_REAP_RETRY_DELAY_MS / 1000} s`);
   const timer = setTimeout(() => {
+    // A quit drops what the hold keeps.
     if (isShuttingDown()) return;
-    if (context.sessionManager.hasLiveOrStartingSession(lost.task.id)) return;
-    if (lost.slot && isCommandTerminalSlotStarting(projectId, lost.slot)) return;
-    void reapLostCommandTerminal(context, projectId, lost, 'later');
+    if (context.sessionManager.hasLiveOrStartingSession(lost.task.id)
+      || (lost.slot && isCommandTerminalSlotStarting(projectId, lost.slot))) {
+      reportHold.settle('skipped');
+      return;
+    }
+    void reapLostCommandTerminal(context, projectId, lost, 'later', reportHold);
   }, COMMAND_TERMINAL_REAP_RETRY_DELAY_MS);
   timer.unref?.();
 }

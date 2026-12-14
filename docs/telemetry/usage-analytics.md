@@ -242,7 +242,11 @@ watchdog said the OS did not run it, counted once per stage and code per run in 
 `task_reap` report; a reap that failed in pass `first` is run once more first, and counted only when
 that run fails the same way; extras: `reason`
 (`reap_tool_timeout_host_not_scheduled`), `stage` (`reap`, `stop`), `code` (`window_list`,
-`host_timeout`, or another step code that names a timeout), `platform`),
+`host_timeout`, or another step code that names a timeout), `platform`; and a failure a Command
+Terminal's later reap settled, counted once per stage, code and outcome per run in place of its
+report: `reason` `reap_failed_later_reap_done` when the later reap finished, or
+`reap_failed_later_reap_skipped` when a terminal ran under the tag again, with `stage`, `code`,
+`platform` and `caller` (`command_terminal`, `lost_command_terminal`)),
 `secondInstanceNoWindow`, `duplicateCreateWindow`, `createWindowBeforeMcpSettled`,
 `globalDbUnreadable`, and `startupFailure`.
 

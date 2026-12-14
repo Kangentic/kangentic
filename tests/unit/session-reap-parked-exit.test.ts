@@ -68,7 +68,7 @@ describe('reapTaskProcesses waits for a parked PTY of its task', () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const { manager, order, park } = setup();
     park('sess-parked');
-    const reaping = manager.reapTaskProcesses(os.tmpdir(), [{ id: TASK, worktreePath: null }], { stop: true });
+    const reaping = manager.reapTaskProcesses(os.tmpdir(), [{ id: TASK, worktreePath: null }], { caller: 'task_cleanup', stop: true });
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(order).toEqual([]);
     order.push('exit');
@@ -81,7 +81,7 @@ describe('reapTaskProcesses waits for a parked PTY of its task', () => {
   it('does not wait when nothing of the task is parked', async () => {
     const { manager, reapTaggedProcesses } = setup();
     const startedAt = Date.now();
-    await manager.reapTaskProcesses(os.tmpdir(), [{ id: TASK, worktreePath: null }], { stop: true });
+    await manager.reapTaskProcesses(os.tmpdir(), [{ id: TASK, worktreePath: null }], { caller: 'task_cleanup', stop: true });
     expect(reapTaggedProcesses).toHaveBeenCalledTimes(1);
     expect(Date.now() - startedAt).toBeLessThan(KILL_GRACE_MS);
   });
@@ -91,7 +91,7 @@ describe('reapTaskProcesses waits for a parked PTY of its task', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const { manager, reapTaggedProcesses, park } = setup();
     park('sess-stuck');
-    const reaping = manager.reapTaskProcesses(os.tmpdir(), [{ id: TASK, worktreePath: null }], { stop: true });
+    const reaping = manager.reapTaskProcesses(os.tmpdir(), [{ id: TASK, worktreePath: null }], { caller: 'task_cleanup', stop: true });
     // Real time for the directory lookup's real I/O, so a reap that did not
     // wait would have reached the host by now.
     await realDelay(150);
@@ -144,7 +144,7 @@ describe('reapTaskProcesses waits for the agent a killed shell left running', ()
     const reaping = manager.reapTaskProcesses(
       os.tmpdir(),
       [{ id: TASK, worktreePath: null }, { id: OTHER_TASK, worktreePath: null }],
-      { stop: true },
+      { caller: 'task_cleanup', stop: true },
     );
     await vi.waitFor(() => { expect(gate.awaitAgentExit).toHaveBeenCalledTimes(1); });
     // A task id that is not a UUID never reaches the ask.
@@ -170,7 +170,7 @@ describe('reapTaskProcesses waits for the agent a killed shell left running', ()
     const { manager, reapTaggedProcesses } = setup();
     const gate = gatedAgentExit(manager);
 
-    const reaping = manager.reapTaskProcesses(os.tmpdir(), [{ id: TASK, worktreePath: null }], { stop: true });
+    const reaping = manager.reapTaskProcesses(os.tmpdir(), [{ id: TASK, worktreePath: null }], { caller: 'task_cleanup', stop: true });
     await gate.answer({ found: ['claude'], stillRunning: ['claude'], waitedMs: 8000 });
     await reaping;
 
@@ -189,7 +189,7 @@ describe('reapTaskProcesses waits for the agent a killed shell left running', ()
     });
     Object.assign((manager as unknown as { host: { awaitAgentExit: unknown } }).host, { awaitAgentExit });
 
-    await expect(manager.reapTaskProcesses(os.tmpdir(), [{ id: TASK, worktreePath: null }], { stop: true })).resolves.toEqual([]);
+    await expect(manager.reapTaskProcesses(os.tmpdir(), [{ id: TASK, worktreePath: null }], { caller: 'task_cleanup', stop: true })).resolves.toEqual([]);
 
     expect(awaitAgentExit).toHaveBeenCalledTimes(1);
     expect(reapTaggedProcesses).toHaveBeenCalledTimes(1);
@@ -200,7 +200,7 @@ describe('reapTaskProcesses waits for the agent a killed shell left running', ()
     const { manager, reapTaggedProcesses } = setup();
     const gate = gatedAgentExit(manager);
 
-    expect(await manager.reapTaskProcesses(os.tmpdir(), [{ id: OTHER_TASK, worktreePath: null }], { stop: true })).toEqual([]);
+    expect(await manager.reapTaskProcesses(os.tmpdir(), [{ id: OTHER_TASK, worktreePath: null }], { caller: 'task_cleanup', stop: true })).toEqual([]);
 
     expect(gate.awaitAgentExit).not.toHaveBeenCalled();
     expect(reapTaggedProcesses).not.toHaveBeenCalled();

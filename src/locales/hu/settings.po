@@ -1716,8 +1716,8 @@ msgstr "Sikertelen automatizálásnál annak indítója, beillesztett üzenetné
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
-msgid "For a failed git step, fixed codes for which git command failed, what git refused and the reason the system gave (never git's own text)"
-msgstr "Sikertelen git-lépésnél rögzített kódok arról, melyik git-parancs hiúsult meg, mit utasított el a git, és milyen okot adott meg a rendszer (soha nem a git saját szövege)"
+msgid "For a failed git step, fixed codes for which git command failed, what git refused, the reason the system gave and the kind of git file found (never git's own text or its path)"
+msgstr "Sikertelen git-lépésnél rögzített kódok arról, melyik git-parancs hiúsult meg, mit utasított el a git, milyen okot adott meg a rendszer, és milyen típusú git-fájlt talált (soha nem a git saját szövege vagy elérési útja)"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
@@ -1726,8 +1726,8 @@ msgstr "Kezelt hibánál annak típusa, egy rögzített hibakód, felületi öss
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
-msgid "For a pull request read whose output could not be read, a fixed code for its shape and a size range (never the output)"
-msgstr "Olyan pull request-lekérdezésnél, amelynek kimenete nem volt olvasható, egy rögzített kód a formájáról és egy mérettartomány (soha nem maga a kimenet)"
+msgid "For a pull request read whose output could not be read, a fixed code for its shape, a size range, what asked for it and a range for how long it ran (never the output)"
+msgstr "Olyan pull request-lekérdezésnél, amelynek kimenete nem volt olvasható, egy rögzített kód a formájáról, egy mérettartomány, hogy mi kérte, és egy tartomány arról, mennyi ideig futott (soha nem maga a kimenet)"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy

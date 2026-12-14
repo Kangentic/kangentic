@@ -438,7 +438,7 @@ describe('cleanupTaskSession / cleanupTaskResources ordering (real task-cleanup.
     await cleanupTaskSession(context, task, tasks, null, null);
 
     expect(callOrder).toEqual(['kill', 'removeByTaskId', 'closeWindows', 'reap']);
-    expect(sessionManager.reapTaskProcesses).toHaveBeenCalledWith(null, [{ id: 'task-1', worktreePath: null }], { stop: true, onLateEntries: expect.any(Function), onIncomplete: expect.any(Function), wslDistros: [] });
+    expect(sessionManager.reapTaskProcesses).toHaveBeenCalledWith(null, [{ id: 'task-1', worktreePath: null }], { stop: true, onLateEntries: expect.any(Function), onIncomplete: expect.any(Function), wslDistros: [], caller: 'task_cleanup' });
   });
 
   it("ends the task's Design agent against its own project, after the task's sessions are removed", async () => {
@@ -515,7 +515,7 @@ describe('cleanupTaskSession / cleanupTaskResources ordering (real task-cleanup.
     expect(callOrder).toEqual(['removeByTaskId', 'closeWindows', 'reap']);
     // The project and the worktree go with the id: only processes working
     // inside them are reaped.
-    expect(sessionManager.reapTaskProcesses).toHaveBeenCalledWith(null, [{ id: 'task-1b', worktreePath }], { stop: true, onLateEntries: expect.any(Function), onIncomplete: expect.any(Function), wslDistros: [] });
+    expect(sessionManager.reapTaskProcesses).toHaveBeenCalledWith(null, [{ id: 'task-1b', worktreePath }], { stop: true, onLateEntries: expect.any(Function), onIncomplete: expect.any(Function), wslDistros: [], caller: 'task_cleanup' });
   });
 
   it('kills nothing when the user turned "Stop leftover processes" off, and still reports', async () => {
@@ -531,7 +531,7 @@ describe('cleanupTaskSession / cleanupTaskResources ordering (real task-cleanup.
 
     await cleanupTaskSession(context, task, tasks, null, null);
 
-    expect(sessionManager.reapTaskProcesses).toHaveBeenCalledWith(null, [{ id: 'task-1d', worktreePath: null }], { stop: false, onLateEntries: expect.any(Function), onIncomplete: expect.any(Function), wslDistros: [] });
+    expect(sessionManager.reapTaskProcesses).toHaveBeenCalledWith(null, [{ id: 'task-1d', worktreePath: null }], { stop: false, onLateEntries: expect.any(Function), onIncomplete: expect.any(Function), wslDistros: [], caller: 'task_cleanup' });
   });
 
   it('never fails the teardown when the reap throws', async () => {
@@ -657,7 +657,7 @@ describe('the project Stop script before the reap (real reapTaskLeftovers)', () 
   it('makes no host call and runs nothing for a project that set no script', async () => {
     const { context, sessionManager } = makeStopContext(null);
 
-    await reapTaskLeftovers(context, PROJECT_PATH, [{ id: 'task-s1', worktree_path: folder }]);
+    await reapTaskLeftovers(context, PROJECT_PATH, [{ id: 'task-s1', worktree_path: folder }], { caller: 'task_cleanup' });
 
     expect(sessionManager.probeTaskProcesses).not.toHaveBeenCalled();
     expect(callOrder).toEqual(['reap']);
@@ -667,7 +667,7 @@ describe('the project Stop script before the reap (real reapTaskLeftovers)', () 
     const { context, sessionManager } = makeStopContext();
     sessionManager.probeTaskProcesses.mockResolvedValue([{ taskId: 'task-s2', processes: RUNNING, connected: false }]);
 
-    await reapTaskLeftovers(context, PROJECT_PATH, [{ id: 'task-s2', worktree_path: folder }]);
+    await reapTaskLeftovers(context, PROJECT_PATH, [{ id: 'task-s2', worktree_path: folder }], { caller: 'task_cleanup' });
 
     expect(callOrder).toEqual(['stopScript', 'reap']);
     expect(sessionManager.probeTaskProcesses).toHaveBeenCalledWith(PROJECT_PATH, [{ id: 'task-s2', worktreePath: folder }], { connections: false });
@@ -680,7 +680,7 @@ describe('the project Stop script before the reap (real reapTaskLeftovers)', () 
     const { context, sessionManager } = makeStopContext();
     sessionManager.probeTaskProcesses.mockResolvedValue([{ taskId: 'task-s3', processes: RUNNING, connected: false }]);
 
-    await reapTaskLeftovers(context, PROJECT_PATH, [{ id: 'task-s3', worktree_path: path.join(folder, 'gone') }]);
+    await reapTaskLeftovers(context, PROJECT_PATH, [{ id: 'task-s3', worktree_path: path.join(folder, 'gone') }], { caller: 'task_cleanup' });
 
     expect((mockSpawnWithAbort.mock.calls[0][0] as { cwd: string }).cwd).toBe(PROJECT_PATH);
   });
@@ -689,7 +689,7 @@ describe('the project Stop script before the reap (real reapTaskLeftovers)', () 
     const { context, sessionManager } = makeStopContext();
     sessionManager.probeTaskProcesses.mockResolvedValue([{ taskId: 'task-s4', processes: [], connected: false }]);
 
-    await reapTaskLeftovers(context, PROJECT_PATH, [{ id: 'task-s4', worktree_path: folder }]);
+    await reapTaskLeftovers(context, PROJECT_PATH, [{ id: 'task-s4', worktree_path: folder }], { caller: 'task_cleanup' });
 
     expect(callOrder).toEqual(['reap']);
   });
@@ -698,7 +698,7 @@ describe('the project Stop script before the reap (real reapTaskLeftovers)', () 
     const { context, sessionManager } = makeStopContext();
     sessionManager.probeTaskProcesses.mockResolvedValue(null);
 
-    await reapTaskLeftovers(context, PROJECT_PATH, [{ id: 'task-s5', worktree_path: folder }]);
+    await reapTaskLeftovers(context, PROJECT_PATH, [{ id: 'task-s5', worktree_path: folder }], { caller: 'task_cleanup' });
 
     expect(callOrder).toEqual(['reap']);
   });
@@ -707,7 +707,7 @@ describe('the project Stop script before the reap (real reapTaskLeftovers)', () 
     const { context, sessionManager } = makeStopContext();
     sessionManager.probeTaskProcesses.mockResolvedValue([{ taskId: 'task-s6', processes: RUNNING, connected: true }]);
 
-    await reapTaskLeftovers(context, PROJECT_PATH, [{ id: 'task-s6', worktree_path: folder }]);
+    await reapTaskLeftovers(context, PROJECT_PATH, [{ id: 'task-s6', worktree_path: folder }], { caller: 'task_cleanup' });
 
     expect(callOrder).toEqual(['stopScript', 'reap']);
   });
@@ -715,7 +715,7 @@ describe('the project Stop script before the reap (real reapTaskLeftovers)', () 
   it('runs nothing with "Stop leftover processes" off', async () => {
     const { context, sessionManager } = makeStopContext(SCRIPT, false);
 
-    await reapTaskLeftovers(context, PROJECT_PATH, [{ id: 'task-s7', worktree_path: folder }]);
+    await reapTaskLeftovers(context, PROJECT_PATH, [{ id: 'task-s7', worktree_path: folder }], { caller: 'task_cleanup' });
 
     expect(sessionManager.probeTaskProcesses).not.toHaveBeenCalled();
     expect(mockSpawnWithAbort).not.toHaveBeenCalled();
@@ -724,7 +724,7 @@ describe('the project Stop script before the reap (real reapTaskLeftovers)', () 
   it('runs nothing for a Command Terminal', async () => {
     const { context, sessionManager } = makeStopContext();
 
-    await reapTaskLeftovers(context, PROJECT_PATH, [{ id: 'terminal-1', worktree_path: null }], { skipStopScript: true });
+    await reapTaskLeftovers(context, PROJECT_PATH, [{ id: 'terminal-1', worktree_path: null }], { caller: 'task_cleanup', skipStopScript: true });
 
     expect(sessionManager.probeTaskProcesses).not.toHaveBeenCalled();
     expect(callOrder).toEqual(['reap']);
@@ -736,7 +736,7 @@ describe('the project Stop script before the reap (real reapTaskLeftovers)', () 
     mockSpawnWithAbort.mockRejectedValue(new Error('stop script exited with code 2: boom'));
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-    await reapTaskLeftovers(context, PROJECT_PATH, [{ id: 'task-s8', worktree_path: folder, title: 'Fix login' }]);
+    await reapTaskLeftovers(context, PROJECT_PATH, [{ id: 'task-s8', worktree_path: folder, title: 'Fix login' }], { caller: 'task_cleanup' });
 
     expect(callOrder).toEqual(['stopScript', 'reap']);
     expect(send).toHaveBeenCalledWith(IPC.STOP_SCRIPT_FAILED, {
@@ -755,7 +755,7 @@ describe('the project Stop script before the reap (real reapTaskLeftovers)', () 
       { taskId: 'task-s10', processes: RUNNING, connected: false },
     ]);
 
-    await reapTaskLeftovers(context, PROJECT_PATH, [{ id: 'task-s9', worktree_path: null }, { id: 'task-s10', worktree_path: null }]);
+    await reapTaskLeftovers(context, PROJECT_PATH, [{ id: 'task-s9', worktree_path: null }, { id: 'task-s10', worktree_path: null }], { caller: 'task_cleanup' });
 
     expect(mockSpawnWithAbort).toHaveBeenCalledTimes(1);
   });
@@ -770,7 +770,7 @@ describe('the project Stop script before the reap (real reapTaskLeftovers)', () 
       throw new Error('stop script aborted (external abort) (child process killed)');
     });
 
-    await reapTaskLeftovers(context, PROJECT_PATH, [{ id: 'task-s11', worktree_path: folder }], { signal: controller.signal });
+    await reapTaskLeftovers(context, PROJECT_PATH, [{ id: 'task-s11', worktree_path: folder }], { caller: 'task_cleanup', signal: controller.signal });
 
     expect(callOrder).toEqual(['stopScript', 'reap']);
     expect(send).not.toHaveBeenCalledWith(IPC.STOP_SCRIPT_FAILED, expect.anything());
@@ -781,7 +781,7 @@ describe('the project Stop script before the reap (real reapTaskLeftovers)', () 
     sessionManager.probeTaskProcesses.mockRejectedValue(new Error('host gone'));
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-    await expect(reapTaskLeftovers(context, PROJECT_PATH, [{ id: 'task-s12', worktree_path: folder }])).resolves.toMatchObject({ tasksLeftRunningInWorktree: new Set() });
+    await expect(reapTaskLeftovers(context, PROJECT_PATH, [{ id: 'task-s12', worktree_path: folder }], { caller: 'task_cleanup' })).resolves.toMatchObject({ tasksLeftRunningInWorktree: new Set() });
 
     expect(callOrder).toEqual(['reap']);
     warn.mockRestore();
@@ -829,6 +829,68 @@ describe('Stop script wiring (static scans)', () => {
     expect(registerAll.match(/skipStopScript/g)).toHaveLength(1);
   });
 
+  it('the Command Terminal\'s reap closure names its caller and forwards the hold reporter', () => {
+    const registerAll = readSource('src/main/ipc/register-all.ts');
+    const start = registerAll.indexOf('new CommandTerminalLeftoverReaper(');
+    expect(start).toBeGreaterThan(-1);
+    const reaperRegion = registerAll.slice(start, registerAll.indexOf('.start()', start));
+    const reapCall = reaperRegion.slice(reaperRegion.indexOf('reapTaskLeftovers('));
+
+    // The closure takes the reporter as its fourth parameter, and hands it on.
+    expect(reaperRegion).toMatch(/reap: async \(projectPath, task, wslDistros, reportHold\)/);
+    expect(reapCall).toMatch(/caller: 'command_terminal'/);
+    expect(reapCall).toMatch(/\breportHold\b/);
+  });
+
+  it('every linkPR call site names a caller from the PRLookupCaller set', () => {
+    const connectorSource = readSource('src/main/pr/shared/pr-connector.ts');
+    const declaration = connectorSource.match(/export type PRLookupCaller = ([^;]+);/);
+    expect(declaration).not.toBeNull();
+    const allowed = [...declaration![1].matchAll(/'([a-z_]+)'/g)].map((match) => match[1]);
+    expect(allowed.length).toBeGreaterThan(0);
+
+    const sourceFiles: string[] = [];
+    const walk = (folder: string): void => {
+      for (const entry of fs.readdirSync(folder, { withFileTypes: true })) {
+        const entryPath = path.join(folder, entry.name);
+        if (entry.isDirectory()) walk(entryPath);
+        else if (/\.tsx?$/.test(entry.name)) sourceFiles.push(entryPath);
+      }
+    };
+    walk(path.join(__dirname, '../../src/main'));
+
+    /** The text of every `linkPR(` call in a file, from its name to the matching close paren. */
+    const callsIn = (source: string): string[] => {
+      const calls: string[] = [];
+      for (const match of source.matchAll(/(?<![\w.])linkPR\(/g)) {
+        const before = source.slice(Math.max(0, match.index - 20), match.index);
+        if (/function\s+$/.test(before)) continue;
+        let depth = 0;
+        let end = match.index + match[0].length - 1;
+        for (; end < source.length; end += 1) {
+          if (source[end] === '(') depth += 1;
+          else if (source[end] === ')') {
+            depth -= 1;
+            if (depth === 0) break;
+          }
+        }
+        calls.push(source.slice(match.index, end + 1));
+      }
+      return calls;
+    };
+
+    const calls = sourceFiles.flatMap((file) => callsIn(fs.readFileSync(file, 'utf8')));
+    // The nine known sites, so a scan that stopped matching fails instead of passing empty.
+    expect(calls.length).toBeGreaterThanOrEqual(9);
+    for (const call of calls) {
+      const named = call.match(/caller: '([a-z_]+)'/);
+      expect(named, call).not.toBeNull();
+      expect(allowed, call).toContain(named![1]);
+    }
+    // Positive control: a call with no caller reads as one the scan would fail.
+    expect(callsIn('await linkPR(context, { taskId });')[0]).not.toMatch(/caller: '/);
+  });
+
   it('a move to To Do hands its signal to cleanupTaskResources, which reaches the reap and the script', () => {
     const moveSource = readSource('src/main/ipc/handlers/task-move.ts');
     const calls = moveSource.match(/await cleanupTaskResources\([^;]*\);/g) ?? [];
@@ -838,7 +900,10 @@ describe('Stop script wiring (static scans)', () => {
     // And the Done move's own reap carries it too.
     const doneReaps = moveSource.match(/await reapTaskLeftovers\([^;]*\);/g) ?? [];
     expect(doneReaps.length).toBeGreaterThan(0);
-    for (const call of doneReaps) expect(call).toMatch(/\{ signal \}\)/);
+    for (const call of doneReaps) {
+      expect(call).toMatch(/\{ signal\b/);
+      expect(call).toMatch(/caller: 'done_move'/);
+    }
   });
 
   /** Whether the sampler callback in index.ts ticks the held-off stops inside its own try. */
@@ -971,7 +1036,7 @@ describe('a conversation in the agent CLI\'s own background session stops before
     writeEvents([claudeSessionStartLine('6e21471d-887a-42d3-97d3-fcfedac9dd51', 'resume', 1), claudeSessionStartLine(MOVED, 'fork', 2)]);
     const sessionManager = makeSessionManager();
 
-    await reapTaskLeftovers(makeContext(sessionManager), projectPath, [{ id: 'task-bg-1', worktree_path: null }]);
+    await reapTaskLeftovers(makeContext(sessionManager), projectPath, [{ id: 'task-bg-1', worktree_path: null }], { caller: 'task_cleanup' });
 
     expect(stopBackgroundSession).toHaveBeenCalledWith({ agentSessionId: MOVED, cliPath: CLI_PATH });
     expect(callOrder).toEqual(['stopBackgroundSession', 'reap']);
@@ -981,7 +1046,7 @@ describe('a conversation in the agent CLI\'s own background session stops before
     writeEvents([claudeSessionStartLine('6e21471d-887a-42d3-97d3-fcfedac9dd51', 'startup', 1), claudeSessionStartLine(MOVED, 'fork', 2)]);
     const sessionManager = makeSessionManager();
 
-    await reapTaskLeftovers(makeContext(sessionManager, false), projectPath, [{ id: 'task-bg-1', worktree_path: null }]);
+    await reapTaskLeftovers(makeContext(sessionManager, false), projectPath, [{ id: 'task-bg-1', worktree_path: null }], { caller: 'task_cleanup' });
 
     expect(stopBackgroundSession).toHaveBeenCalledTimes(1);
     expect(sessionManager.reapTaskProcesses).toHaveBeenCalledWith(projectPath, expect.anything(), expect.objectContaining({ stop: false }));
@@ -991,7 +1056,7 @@ describe('a conversation in the agent CLI\'s own background session stops before
     writeEvents([claudeSessionStartLine(MOVED, 'resume', 1)]);
     const sessionManager = makeSessionManager();
 
-    await reapTaskLeftovers(makeContext(sessionManager), projectPath, [{ id: 'task-bg-1', worktree_path: null }]);
+    await reapTaskLeftovers(makeContext(sessionManager), projectPath, [{ id: 'task-bg-1', worktree_path: null }], { caller: 'task_cleanup' });
 
     expect(stopBackgroundSession).not.toHaveBeenCalled();
     expect(callOrder).toEqual(['reap']);
@@ -1004,7 +1069,7 @@ describe('a conversation in the agent CLI\'s own background session stops before
     mockListForTaskNewestFirst.mockReturnValue(indexes.map((index) => recordOf(`record-bg-${index}`, conversationId(index))));
     const sessionManager = makeSessionManager();
 
-    await reapTaskLeftovers(makeContext(sessionManager), projectPath, [{ id: 'task-bg-1', worktree_path: null }]);
+    await reapTaskLeftovers(makeContext(sessionManager), projectPath, [{ id: 'task-bg-1', worktree_path: null }], { caller: 'task_cleanup' });
 
     expect(stoppedConversationIds()).toEqual([1, 2, 3].map((index) => conversationId(index)));
     expect(callOrder).toEqual(['stopBackgroundSession', 'stopBackgroundSession', 'stopBackgroundSession', 'reap']);
@@ -1016,7 +1081,7 @@ describe('a conversation in the agent CLI\'s own background session stops before
     mockListForTaskNewestFirst.mockReturnValue([recordOf('record-bg-a', MOVED), recordOf('record-bg-b', MOVED)]);
     const sessionManager = makeSessionManager();
 
-    await reapTaskLeftovers(makeContext(sessionManager), projectPath, [{ id: 'task-bg-1', worktree_path: null }]);
+    await reapTaskLeftovers(makeContext(sessionManager), projectPath, [{ id: 'task-bg-1', worktree_path: null }], { caller: 'task_cleanup' });
 
     expect(stopBackgroundSession).toHaveBeenCalledTimes(1);
     expect(stopBackgroundSession).toHaveBeenCalledWith({ agentSessionId: MOVED, cliPath: CLI_PATH });
@@ -1048,7 +1113,7 @@ describe('a conversation in the agent CLI\'s own background session stops before
     };
     try {
       const sessionManager = makeSessionManager();
-      const reap = reapTaskLeftovers(makeContext(sessionManager), projectPath, [{ id: 'task-bg-1', worktree_path: null }]);
+      const reap = reapTaskLeftovers(makeContext(sessionManager), projectPath, [{ id: 'task-bg-1', worktree_path: null }], { caller: 'task_cleanup' });
       const firstTwoStartedMs = await yieldUntil(() => stopBackgroundSession.mock.calls.length >= 2, 10_000);
       expect(stopBackgroundSession).toHaveBeenCalledTimes(2);
 
@@ -1077,7 +1142,7 @@ describe('a conversation in the agent CLI\'s own background session stops before
     mockListForTaskNewestFirst.mockReturnValue(indexes.map((index) => recordOf(`record-bg-${index}`, conversationId(index))));
     const sessionManager = makeSessionManager();
 
-    await reapTaskLeftovers(makeContext(sessionManager), projectPath, [{ id: 'task-bg-1', worktree_path: null }]);
+    await reapTaskLeftovers(makeContext(sessionManager), projectPath, [{ id: 'task-bg-1', worktree_path: null }], { caller: 'task_cleanup' });
 
     // Three distinct conversations stopped, through one detection.
     expect(stopBackgroundSession).toHaveBeenCalledTimes(3);
@@ -1090,7 +1155,7 @@ describe('a conversation in the agent CLI\'s own background session stops before
     detect.mockResolvedValue({ found: false });
     const sessionManager = makeSessionManager();
 
-    await reapTaskLeftovers(makeContext(sessionManager), projectPath, [{ id: 'task-bg-1', worktree_path: null }]);
+    await reapTaskLeftovers(makeContext(sessionManager), projectPath, [{ id: 'task-bg-1', worktree_path: null }], { caller: 'task_cleanup' });
 
     // The record's events do show a move, so the CLI was looked for.
     expect(detect).toHaveBeenCalledTimes(1);
@@ -1107,7 +1172,7 @@ describe('a conversation in the agent CLI\'s own background session stops before
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const sessionManager = makeSessionManager();
 
-    await reapTaskLeftovers(makeContext(sessionManager), projectPath, [{ id: 'task-bg-1', worktree_path: null }]);
+    await reapTaskLeftovers(makeContext(sessionManager), projectPath, [{ id: 'task-bg-1', worktree_path: null }], { caller: 'task_cleanup' });
 
     expect(stopBackgroundSession).toHaveBeenCalledTimes(1);
     expect(warn).toHaveBeenCalled();
@@ -1120,7 +1185,7 @@ describe('a conversation in the agent CLI\'s own background session stops before
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const sessionManager = makeSessionManager();
 
-    await reapTaskLeftovers(makeContext(sessionManager), projectPath, [{ id: 'task-bg-1', worktree_path: null }]);
+    await reapTaskLeftovers(makeContext(sessionManager), projectPath, [{ id: 'task-bg-1', worktree_path: null }], { caller: 'task_cleanup' });
 
     expect(detect).toHaveBeenCalledTimes(1);
     expect(stopBackgroundSession).not.toHaveBeenCalled();
@@ -1133,7 +1198,7 @@ describe('a conversation in the agent CLI\'s own background session stops before
     delete adapter.stopBackgroundSession;
     const sessionManager = makeSessionManager();
 
-    await reapTaskLeftovers(makeContext(sessionManager), projectPath, [{ id: 'task-bg-1', worktree_path: null }]);
+    await reapTaskLeftovers(makeContext(sessionManager), projectPath, [{ id: 'task-bg-1', worktree_path: null }], { caller: 'task_cleanup' });
 
     // No CLI is looked for either.
     expect(detect).not.toHaveBeenCalled();
@@ -1149,7 +1214,7 @@ describe('a conversation in the agent CLI\'s own background session stops before
     confirmsBackgroundMove.mockResolvedValue(true);
     const sessionManager = makeSessionManager();
 
-    await reapTaskLeftovers(makeContext(sessionManager), projectPath, [{ id: 'task-bg-1', worktree_path: null }]);
+    await reapTaskLeftovers(makeContext(sessionManager), projectPath, [{ id: 'task-bg-1', worktree_path: null }], { caller: 'task_cleanup' });
 
     // The move check gets the record's cwd and its parsed target, not the raw column.
     expect(confirmsBackgroundMove).toHaveBeenCalledWith({
@@ -1168,7 +1233,7 @@ describe('a conversation in the agent CLI\'s own background session stops before
     confirmsBackgroundMove.mockResolvedValue(false);
     const sessionManager = makeSessionManager();
 
-    await reapTaskLeftovers(makeContext(sessionManager), projectPath, [{ id: 'task-bg-1', worktree_path: null }]);
+    await reapTaskLeftovers(makeContext(sessionManager), projectPath, [{ id: 'task-bg-1', worktree_path: null }], { caller: 'task_cleanup' });
 
     // Asked, with no target for a record that ran on this machine, and refused.
     expect(confirmsBackgroundMove).toHaveBeenCalledWith({
@@ -1204,7 +1269,7 @@ describe('a conversation in the agent CLI\'s own background session stops before
     });
     const sessionManager = makeSessionManager();
 
-    const reaping = reapTaskLeftovers(makeContext(sessionManager), projectPath, tasks);
+    const reaping = reapTaskLeftovers(makeContext(sessionManager), projectPath, tasks, { caller: 'task_cleanup' });
     try {
       await vi.waitFor(() => expect(stopBackgroundSession.mock.calls.length).toBeGreaterThanOrEqual(2));
       // Intentional fixed wait: a third stop that must NOT start cannot be polled
@@ -1254,7 +1319,7 @@ describe('a conversation in the agent CLI\'s own background session stops before
 
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     try {
-      const reaping = reapTaskLeftovers(makeContext(sessionManager), projectPath, [{ id: 'task-bg-1', worktree_path: null }]);
+      const reaping = reapTaskLeftovers(makeContext(sessionManager), projectPath, [{ id: 'task-bg-1', worktree_path: null }], { caller: 'task_cleanup' });
       // Two slots, two stops in flight, the third record queued behind them.
       await untilTrue(() => stopBackgroundSession.mock.calls.length >= 2);
       expect(stopBackgroundSession).toHaveBeenCalledTimes(2);
@@ -1346,7 +1411,7 @@ describe('the distros a reap also runs in (real wslCliDistrosOf)', () => {
     expect(sessionManager.reapTaskProcesses).toHaveBeenCalledWith(
       PROJECT_PATH,
       [{ id: 'task-wsl-1', worktreePath: null }],
-      { stop: true, onLateEntries: expect.any(Function), onIncomplete: expect.any(Function), wslDistros: ['Ubuntu'] },
+      { stop: true, onLateEntries: expect.any(Function), onIncomplete: expect.any(Function), wslDistros: ['Ubuntu'], caller: 'task_cleanup' },
     );
   });
 
@@ -1365,15 +1430,15 @@ describe('the distros a reap also runs in (real wslCliDistrosOf)', () => {
       // A throw after the host's own signal still tells the caller once.
       throw new Error('after the signal');
     });
-    await reapTaskLeftovers(makeReapContext(hostFellShort), PROJECT_PATH, [task], { onIncomplete });
+    await reapTaskLeftovers(makeReapContext(hostFellShort), PROJECT_PATH, [task], { caller: 'task_cleanup', onIncomplete });
     expect(incompleteCalls).toBe(1);
 
     const threw = makeSessionManager();
     threw.reapTaskProcesses.mockRejectedValueOnce(new Error('reap threw'));
-    await reapTaskLeftovers(makeReapContext(threw), PROJECT_PATH, [task], { onIncomplete });
+    await reapTaskLeftovers(makeReapContext(threw), PROJECT_PATH, [task], { caller: 'task_cleanup', onIncomplete });
     expect(incompleteCalls).toBe(2);
 
-    await reapTaskLeftovers(makeReapContext(makeSessionManager()), PROJECT_PATH, [task], { onIncomplete });
+    await reapTaskLeftovers(makeReapContext(makeSessionManager()), PROJECT_PATH, [task], { caller: 'task_cleanup', onIncomplete });
     expect(incompleteCalls).toBe(2);
     warn.mockRestore();
   });
@@ -1384,7 +1449,7 @@ describe('the distros a reap also runs in (real wslCliDistrosOf)', () => {
     const task = { id: 'task-wsl-2', worktree_path: null, title: 'Fix login' };
     mockListCliTargetsOfTasks.mockReturnValue([recordedTarget('Ubuntu')]);
 
-    await reapTaskLeftovers(context, PROJECT_PATH, [task], { wslDistros: ['Debian'] });
+    await reapTaskLeftovers(context, PROJECT_PATH, [task], { caller: 'task_cleanup', wslDistros: ['Debian'] });
 
     expect(reapedDistros(sessionManager)).toEqual(['Debian', 'Ubuntu']);
   });
@@ -1393,7 +1458,7 @@ describe('the distros a reap also runs in (real wslCliDistrosOf)', () => {
     const sessionManager = makeSessionManager();
     const context = makeReapContext(sessionManager);
 
-    await reapTaskLeftovers(context, PROJECT_PATH, [{ id: 'task-wsl-3', worktree_path: null }], { wslDistros: ['Debian'] });
+    await reapTaskLeftovers(context, PROJECT_PATH, [{ id: 'task-wsl-3', worktree_path: null }], { caller: 'task_cleanup', wslDistros: ['Debian'] });
 
     expect(reapedDistros(sessionManager)).toEqual(['Debian']);
   });
@@ -1409,7 +1474,7 @@ describe('the distros a reap also runs in (real wslCliDistrosOf)', () => {
       recordedTarget('Debian'),
     ]);
 
-    await reapTaskLeftovers(context, PROJECT_PATH, [{ id: 'task-wsl-4', worktree_path: null }]);
+    await reapTaskLeftovers(context, PROJECT_PATH, [{ id: 'task-wsl-4', worktree_path: null }], { caller: 'task_cleanup' });
 
     expect(reapedDistros(sessionManager)).toEqual(['Ubuntu', 'Debian']);
   });
@@ -1420,7 +1485,7 @@ describe('the distros a reap also runs in (real wslCliDistrosOf)', () => {
     const context = makeReapContext(sessionManager);
     mockListCliTargetsOfTasks.mockReturnValue([recordedTarget('Ubuntu')]);
 
-    await reapTaskLeftovers(context, PROJECT_PATH, [{ id: 'task-wsl-5', worktree_path: null }]);
+    await reapTaskLeftovers(context, PROJECT_PATH, [{ id: 'task-wsl-5', worktree_path: null }], { caller: 'task_cleanup' });
 
     expect(mockListCliTargetsOfTasks).not.toHaveBeenCalled();
     expect(reapedDistros(sessionManager)).toEqual([]);
@@ -1431,7 +1496,7 @@ describe('the distros a reap also runs in (real wslCliDistrosOf)', () => {
     const context = makeReapContext(sessionManager);
     mockListCliTargetsOfTasks.mockReturnValue([recordedTarget('Ubuntu')]);
 
-    await reapTaskLeftovers(context, '/mock/unlisted-project', [{ id: 'task-wsl-6', worktree_path: null }]);
+    await reapTaskLeftovers(context, '/mock/unlisted-project', [{ id: 'task-wsl-6', worktree_path: null }], { caller: 'task_cleanup' });
 
     expect(mockGetOpenProjectDb).not.toHaveBeenCalled();
     expect(mockListCliTargetsOfTasks).not.toHaveBeenCalled();
@@ -1444,7 +1509,7 @@ describe('the distros a reap also runs in (real wslCliDistrosOf)', () => {
     mockGetOpenProjectDb.mockReturnValue(null);
     mockListCliTargetsOfTasks.mockReturnValue([recordedTarget('Ubuntu')]);
 
-    await reapTaskLeftovers(context, PROJECT_PATH, [{ id: 'task-wsl-7', worktree_path: null }]);
+    await reapTaskLeftovers(context, PROJECT_PATH, [{ id: 'task-wsl-7', worktree_path: null }], { caller: 'task_cleanup' });
 
     expect(mockGetOpenProjectDb).toHaveBeenCalledWith('proj-wsl');
     expect(mockListCliTargetsOfTasks).not.toHaveBeenCalled();
@@ -1457,7 +1522,7 @@ describe('the distros a reap also runs in (real wslCliDistrosOf)', () => {
     mockListCliTargetsOfTasks.mockImplementation(() => { throw new Error('database is locked'); });
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-    await reapTaskLeftovers(context, PROJECT_PATH, [{ id: 'task-wsl-8', worktree_path: null }], { wslDistros: ['Debian'] });
+    await reapTaskLeftovers(context, PROJECT_PATH, [{ id: 'task-wsl-8', worktree_path: null }], { caller: 'task_cleanup', wslDistros: ['Debian'] });
 
     expect(reapedDistros(sessionManager)).toEqual(['Debian']);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('could not read the distros'), expect.any(Error));
@@ -1569,7 +1634,7 @@ describe('handleTaskMove Done branch: suspend -> close windows -> reap -> delete
     expect(mockCloseTaskWindows).toHaveBeenCalledWith('proj-test', 'task-done-1');
     // The move's signal goes with it, so a second move of the task cancels the
     // project's Stop script rather than waiting out its bound in the task lock.
-    expect(mockReapTaskLeftovers).toHaveBeenCalledWith(context, '/mock/project', [expect.objectContaining({ id: 'task-done-1', worktree_path: '/mock/project/.kangentic/worktrees/task-done-1' })], { signal: expect.any(AbortSignal) });
+    expect(mockReapTaskLeftovers).toHaveBeenCalledWith(context, '/mock/project', [expect.objectContaining({ id: 'task-done-1', worktree_path: '/mock/project/.kangentic/worktrees/task-done-1' })], { signal: expect.any(AbortSignal), caller: 'done_move' });
   });
 
   it('ends the task\'s shell pane before the reap, which a live shell would shield from it (#1302)', async () => {
@@ -1645,7 +1710,7 @@ describe('handleTaskMove Done branch: suspend -> close windows -> reap -> delete
 
     expect(callOrder).toEqual(['closeWindows', 'reap', 'deleteWorktree']);
     expect(mockCloseTaskWindows).toHaveBeenCalledWith('proj-test', 'task-done-2');
-    expect(mockReapTaskLeftovers).toHaveBeenCalledWith(context, '/mock/project', [expect.objectContaining({ id: 'task-done-2', worktree_path: '/mock/project/.kangentic/worktrees/task-done-2' })], { signal: expect.any(AbortSignal) });
+    expect(mockReapTaskLeftovers).toHaveBeenCalledWith(context, '/mock/project', [expect.objectContaining({ id: 'task-done-2', worktree_path: '/mock/project/.kangentic/worktrees/task-done-2' })], { signal: expect.any(AbortSignal), caller: 'done_move' });
   });
 
   it('closes the windows against the explicit project the caller passed, not the ambient one', async () => {
@@ -2194,7 +2259,7 @@ describe('PROJECT_DELETE reaps every task, archived ones included', () => {
     // Archived tasks are reaped too, against the project being deleted: only
     // processes working inside it are killed.
     const reapRegion = body.slice(exitsAwaited, worktreeRemoval);
-    expect(reapRegion).toContain('await reapTaskLeftovers(context, projectPath, [...allTasks, ...archivedTasks])');
+    expect(reapRegion).toContain("await reapTaskLeftovers(context, projectPath, [...allTasks, ...archivedTasks], { caller: 'project_delete' })");
   });
 
   it("closes every task's windows once no session is left, and before the reap", () => {

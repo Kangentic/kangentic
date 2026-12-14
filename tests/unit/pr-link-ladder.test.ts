@@ -1408,7 +1408,7 @@ describe('linkPR (IPC wrapper): preserveLinkOnNotFound reaches the backbone', ()
     const task = unstartedTask({ pr_number: 240, pr_url: 'u240', pr_state: null });
     const context = contextFor(task, updateSpy);
 
-    const result = await linkPR(context, { projectId: 'proj-1', taskId: task.id, force: true, preserveLinkOnNotFound: true });
+    const result = await linkPR(context, { caller: 'person', projectId: 'proj-1', taskId: task.id, force: true, preserveLinkOnNotFound: true });
 
     expect(result.status).toBe('not-found');
     expect(updateSpy).not.toHaveBeenCalled();
@@ -1425,7 +1425,7 @@ describe('linkPR (IPC wrapper): preserveLinkOnNotFound reaches the backbone', ()
     const task = unstartedTask({ pr_number: 240, pr_url: 'u240', pr_state: null });
     const context = contextFor(task, updateSpy);
 
-    const result = await linkPR(context, { projectId: 'proj-1', taskId: task.id, force: true });
+    const result = await linkPR(context, { caller: 'person', projectId: 'proj-1', taskId: task.id, force: true });
 
     expect(result.status).toBe('not-found');
     expect(updateSpy).toHaveBeenCalledWith(expect.objectContaining({ pr_number: null, pr_url: null, pr_state: null, pr_merge_readiness: null }));
@@ -1470,17 +1470,30 @@ describe('linkPR (IPC wrapper): resolve options reach every readiness-capable ti
     });
   });
 
+  // Sentry DESKTOP-7M: a failed read reports at the level its caller implies, so the word
+  // has to reach the commit tier, which took no options before.
+  it('forwards the caller linkPR was given to the commit tier', async () => {
+    conn.byCommit = resolved(30, 'merged');
+    const task = reclaimedWorktreeTask({ branch: 'slug', headSha: 'sha-stored' });
+    const context = contextFor(task, { defaultBaseBranch: 'main' });
+
+    await linkPR(context, { projectId: 'proj-1', taskId: task.id, force: true, caller: 'refresh_poll' });
+
+    expect(conn.calls).toContain('byCommit');
+    expect(conn.lastArgs.byCommit?.at(-1)).toMatchObject({ lookupCaller: 'refresh_poll' });
+  });
+
   it('forwards bypassCountsAsReady=true to the number tier and the branch tier', async () => {
     conn.byNumber = null;
     conn.byBranch = resolved(7);
     const task = worktreeTask({}, { pr_number: 7, pr_url: 'u7', pr_state: 'open' });
     const context = contextFor(task, { defaultBaseBranch: 'main', prBypassCountsAsReady: true });
 
-    await linkPR(context, { projectId: 'proj-1', taskId: task.id, force: true });
+    await linkPR(context, { caller: 'person', projectId: 'proj-1', taskId: task.id, force: true });
 
-    // Exact shape: every key the mapper knows, each an explicit boolean.
-    expect(conn.lastArgs.byNumber?.at(-1)).toEqual({ bypassCountsAsReady: true });
-    expect(conn.lastArgs.byBranch?.at(-1)).toEqual({ bypassCountsAsReady: true });
+    // Exact shape: every key the mapper knows, each an explicit boolean, and who asked.
+    expect(conn.lastArgs.byNumber?.at(-1)).toEqual({ bypassCountsAsReady: true, lookupCaller: 'person' });
+    expect(conn.lastArgs.byBranch?.at(-1)).toEqual({ bypassCountsAsReady: true, lookupCaller: 'person' });
   });
 
   it('forwards every option as false when its key is absent, never undefined at the connector', async () => {
@@ -1490,9 +1503,9 @@ describe('linkPR (IPC wrapper): resolve options reach every readiness-capable ti
     // bypass key reads false; production reads its default through the merge.
     const context = contextFor(task, { defaultBaseBranch: 'main' });
 
-    await linkPR(context, { projectId: 'proj-1', taskId: task.id, force: true });
+    await linkPR(context, { caller: 'person', projectId: 'proj-1', taskId: task.id, force: true });
 
-    expect(conn.lastArgs.byNumber?.at(-1)).toEqual({ bypassCountsAsReady: false });
+    expect(conn.lastArgs.byNumber?.at(-1)).toEqual({ bypassCountsAsReady: false, lookupCaller: 'person' });
   });
 
   it('forwards bypassCountsAsReady=false when the project turned the default-on setting off', async () => {
@@ -1500,9 +1513,9 @@ describe('linkPR (IPC wrapper): resolve options reach every readiness-capable ti
     const task = unstartedTask({ pr_number: 7, pr_url: 'u7', pr_state: 'open' });
     const context = contextFor(task, { defaultBaseBranch: 'main', prBypassCountsAsReady: false });
 
-    await linkPR(context, { projectId: 'proj-1', taskId: task.id, force: true });
+    await linkPR(context, { caller: 'person', projectId: 'proj-1', taskId: task.id, force: true });
 
-    expect(conn.lastArgs.byNumber?.at(-1)).toEqual({ bypassCountsAsReady: false });
+    expect(conn.lastArgs.byNumber?.at(-1)).toEqual({ bypassCountsAsReady: false, lookupCaller: 'person' });
   });
 
   it('an unreadable config reads as every option off and still resolves', async () => {
@@ -1513,24 +1526,25 @@ describe('linkPR (IPC wrapper): resolve options reach every readiness-capable ti
       throw new Error('config unreadable');
     };
 
-    const result = await linkPR(context, { projectId: 'proj-1', taskId: task.id, force: true });
+    const result = await linkPR(context, { caller: 'person', projectId: 'proj-1', taskId: task.id, force: true });
 
     expect(result.status).toBe('unchanged');
-    expect(conn.lastArgs.byNumber?.at(-1)).toEqual({});
+    expect(conn.lastArgs.byNumber?.at(-1)).toEqual({ lookupCaller: 'person' });
   });
 
-  it('the re-poll timer carries the same options', async () => {
+  it('the re-poll timer carries the same options, as a link pass whoever armed it', async () => {
     vi.useFakeTimers();
     try {
       conn.byNumber = { ...resolved(7), mergeReadiness: 'unknown' };
       const task = unstartedTask({ pr_number: 7, pr_url: 'u7', pr_state: 'open', pr_merge_readiness: 'ready' });
       const context = contextFor(task, { defaultBaseBranch: 'main', prBypassCountsAsReady: true });
 
-      await linkPR(context, { projectId: 'proj-1', taskId: task.id, force: true });
+      await linkPR(context, { projectId: 'proj-1', taskId: task.id, force: true, caller: 'person' });
       conn.lastArgs = {};
       await vi.advanceTimersByTimeAsync(5_000);
 
-      expect(conn.lastArgs.byNumber?.at(-1)).toEqual({ bypassCountsAsReady: true });
+      // The person's Refresh armed it, but the re-poll runs on the app's clock and shows nothing.
+      expect(conn.lastArgs.byNumber?.at(-1)).toEqual({ bypassCountsAsReady: true, lookupCaller: 'link_pass' });
     } finally {
       cancelPendingVerdictRepolls();
       vi.useRealTimers();
@@ -1555,11 +1569,11 @@ describe('linkPR (IPC wrapper): resolve options reach every readiness-capable ti
       conn.byNumber = { ...resolved(7), mergeReadiness: 'running' };
       // "Auto-refresh PRs: Off" promises no background polling.
       const offTask = unstartedTask({ pr_number: 7, pr_url: 'u7', pr_state: 'open' });
-      await linkPR(contextFor(offTask, { prAutoRefresh: false }), { projectId: 'proj-1', taskId: offTask.id, force: true });
+      await linkPR(contextFor(offTask, { prAutoRefresh: false }), { caller: 'person', projectId: 'proj-1', taskId: offTask.id, force: true });
       expect(vi.getTimerCount()).toBe(0);
 
       const onTask = unstartedTask({ pr_number: 7, pr_url: 'u7', pr_state: 'open' });
-      await linkPR(contextFor(onTask, { prAutoRefresh: true }), { projectId: 'proj-1', taskId: onTask.id, force: true });
+      await linkPR(contextFor(onTask, { prAutoRefresh: true }), { caller: 'person', projectId: 'proj-1', taskId: onTask.id, force: true });
       expect(vi.getTimerCount()).toBe(1);
     } finally {
       cancelPendingVerdictRepolls();
@@ -2358,7 +2372,7 @@ describe('linkPR (IPC wrapper): board config default base branch wins over proje
       sessionManager: { getSessionProjectId: () => null },
     } as never as IpcContext;
 
-    const result = await linkPR(context, { projectId: 'proj-1', taskId: task.id, force: true });
+    const result = await linkPR(context, { caller: 'person', projectId: 'proj-1', taskId: task.id, force: true });
 
     // 'develop' is recognized as the base (the board config value, not 'main'),
     // so tier 6's base-tip bail fires and never queries it as a candidate
@@ -2410,7 +2424,7 @@ describe('linkPR (IPC wrapper): onLinked notifies quietly and is recorded', () =
     const task = unstartedTask({ pr_number: 240, pr_url: 'u240', pr_state: null });
     const { context, send, emitBoardChanged } = contextFor(task, updateSpy);
 
-    await linkPR(context, { projectId: 'proj-1', taskId: task.id, force: true });
+    await linkPR(context, { caller: 'person', projectId: 'proj-1', taskId: task.id, force: true });
 
     expect(send).toHaveBeenCalledTimes(1);
     const [channel, ...args] = send.mock.calls[0];
@@ -2438,7 +2452,7 @@ describe('linkPR (IPC wrapper): onLinked notifies quietly and is recorded', () =
     const task = unstartedTask({ pr_number: 240, pr_url: 'u240', pr_state: 'open' });
     const { context, send } = contextFor(task, updateSpy);
 
-    const result = await linkPR(context, { projectId: 'proj-1', taskId: task.id, force: true });
+    const result = await linkPR(context, { caller: 'person', projectId: 'proj-1', taskId: task.id, force: true });
 
     expect(result.status).toBe('not-found');
     expect(updateSpy).toHaveBeenCalled();
@@ -2455,7 +2469,7 @@ describe('linkPR (IPC wrapper): onLinked notifies quietly and is recorded', () =
     const { context, send } = contextFor(task, updateSpy);
     (context.mainWindow as unknown as { isDestroyed: () => boolean }).isDestroyed = () => true;
 
-    await linkPR(context, { projectId: 'proj-1', taskId: task.id, force: true });
+    await linkPR(context, { caller: 'person', projectId: 'proj-1', taskId: task.id, force: true });
 
     expect(send).not.toHaveBeenCalled();
     expect(recordPushSpy).toHaveBeenCalledWith(IPC.TASK_PR_LINK_CHANGED, ['proj-1'], { dropped: true });

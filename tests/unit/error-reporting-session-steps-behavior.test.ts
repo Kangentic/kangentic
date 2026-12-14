@@ -637,7 +637,8 @@ describe('git_stats steps', () => {
   }
 
   it('still reports an ENOENT from a folder that is still there, which is not a removal', async () => {
-    // A git missing from PATH fails the same way, and its folder is fine.
+    // Thrown above `runGitCommand`, so nothing has asked PATH why: a git that could not
+    // start is classified there, and the cases below run it.
     const gitMissing = () => Object.assign(new Error('spawn git ENOENT'), { code: 'ENOENT' });
     const worktree = realWorktree();
     try {
@@ -647,6 +648,59 @@ describe('git_stats steps', () => {
     }
 
     expectOnlyStepReport('git_stats', 'churn_write', 'Error');
+  });
+
+  // Sentry DESKTOP-5S: git could not start in a folder that is there. The real DiffService
+  // and git client run; only the spawn and the PATH lookup are faked.
+  describe('a git that could not start in a folder that is there', () => {
+    /** Every git spawn fails as a missing program does, and PATH answers `gitOnPath`. */
+    function installGitSpawnFailure(gitOnPath: string | null): void {
+      installMocks({
+        '../../src/main/utility-process/off-main-exec': async () => ({
+          ...(await vi.importActual<typeof import('../../src/main/utility-process/off-main-exec')>('../../src/main/utility-process/off-main-exec')),
+          execFileAsync: async () => { throw Object.assign(new Error('spawn git ENOENT'), { code: 'ENOENT', errno: -4058, syscall: 'spawn git' }); },
+        }),
+        which: () => ({ default: async () => gitOnPath }),
+        '../../src/main/git/git-read-queue': () => ({
+          GitReadPriority: { BACKGROUND: 0 },
+          viaGitRead: <Result>(read: () => Promise<Result>) => read(),
+        }),
+      });
+    }
+
+    async function captureInRealWorktree(): Promise<void> {
+      const worktree = realWorktree();
+      try {
+        const { captureGitChurn } = await import('../../src/main/ipc/handlers/git-stats-capture');
+        const { sessionRepo, usageHistoryRepo, task } = churnArguments({ worktreePath: worktree.worktreePath });
+        captureGitChurn(task as never, sessionRepo as never, usageHistoryRepo as never, 'record-1', '/mock/project', 'main');
+        await vi.waitFor(() => expect(console.warn).toHaveBeenCalledWith(expect.stringContaining('[GIT_STATS] Churn read failed')));
+        await settle();
+        expect(sessionRepo.setTaskGitStats).not.toHaveBeenCalled();
+      } finally {
+        worktree.remove();
+      }
+    }
+
+    it('reports nothing when no git is on PATH, the user\'s setup', async () => {
+      installGitSpawnFailure(null);
+
+      await captureInRealWorktree();
+
+      expect(reportHandledError).not.toHaveBeenCalled();
+    });
+
+    it('reports a git only a script shim reaches, and says so', async () => {
+      installGitSpawnFailure('C:\\Users\\dev\\scoop\\shims\\git.cmd');
+
+      await captureInRealWorktree();
+
+      const calls = stepReports();
+      expect(calls).toHaveLength(1);
+      expect(calls[0].tags).toMatchObject({ area: 'git_stats', step: 'churn_write', git_binary: 'script_shim' });
+      // The kind leaves, never the path.
+      expect(everythingSent()).not.toContain('scoop');
+    });
   });
 
   // Found while probing half-removed worktrees: a worktree sits inside the project's own

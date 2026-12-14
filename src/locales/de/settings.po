@@ -1716,8 +1716,8 @@ msgstr "Bei einer fehlgeschlagenen Automatisierung ihr Auslöser und bei einer e
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
-msgid "For a failed git step, fixed codes for which git command failed, what git refused and the reason the system gave (never git's own text)"
-msgstr "Bei einem fehlgeschlagenen Git-Schritt feste Codes dafür, welcher Git-Befehl fehlschlug, was Git ablehnte und welchen Grund das System angab (nie der Text von Git selbst)"
+msgid "For a failed git step, fixed codes for which git command failed, what git refused, the reason the system gave and the kind of git file found (never git's own text or its path)"
+msgstr "Bei einem fehlgeschlagenen Git-Schritt feste Codes dafür, welcher Git-Befehl fehlschlug, was Git ablehnte, welchen Grund das System angab und welche Art von Git-Datei gefunden wurde (nie der Text von Git selbst oder sein Pfad)"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
@@ -1726,8 +1726,8 @@ msgstr "Bei einem behandelten Fehler dessen Typ, ein fester Fehlercode und bei e
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
-msgid "For a pull request read whose output could not be read, a fixed code for its shape and a size range (never the output)"
-msgstr "Bei einer Abfrage eines Pull Requests, deren Ausgabe nicht gelesen werden konnte, ein fester Code für ihre Form und ein Größenbereich (nie die Ausgabe selbst)"
+msgid "For a pull request read whose output could not be read, a fixed code for its shape, a size range, what asked for it and a range for how long it ran (never the output)"
+msgstr "Bei einer Abfrage eines Pull Requests, deren Ausgabe nicht gelesen werden konnte, ein fester Code für ihre Form, ein Größenbereich, was sie angefordert hat, und ein Bereich für ihre Laufzeit (nie die Ausgabe selbst)"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy

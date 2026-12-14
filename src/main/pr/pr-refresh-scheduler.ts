@@ -102,7 +102,7 @@ async function tick(context: IpcContext, project: Project): Promise<void> {
 
   // Awaited outside the run, so the continuation (and the timer it arms) does
   // not inherit the project's log context.
-  const check = runWithProjectLogContext(project.name, () => linkPR(context, { projectId: project.id, taskId: dueTaskId }));
+  const check = runWithProjectLogContext(project.name, () => linkPR(context, { projectId: project.id, taskId: dueTaskId, caller: 'refresh_poll' }));
   await check.catch((error: unknown) => {
     console.error('[pr-refresh] check failed:', error);
     prReporter.report(error, { tags: { stage: 'check' } });

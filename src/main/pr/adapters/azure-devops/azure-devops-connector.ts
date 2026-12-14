@@ -269,8 +269,8 @@ function mapMergeReadiness(
  * Shared by `resolveByNumber` (the checkout's remote) and `resolveByUrl` (the
  * repository the URL names). Runs inside `viaAz`.
  */
-async function resolveIdIn(remote: AzureRemote, id: number): Promise<ResolvedPR | null> {
-  const item = await azImporter.resolvePRByNumber(remote.org, id);
+async function resolveIdIn(remote: AzureRemote, id: number, options: PRResolveOptions | undefined): Promise<ResolvedPR | null> {
+  const item = await azImporter.resolvePRByNumber(remote.org, id, options?.lookupCaller);
   if (!item) return null;
   return toResolvedPR(item, remote, await policyVerdictFor(item, remote));
 }
@@ -404,14 +404,14 @@ export const azureDevOpsPRConnector: PRConnector = {
     repoCwd: string,
     branchName: string,
     baseBranch?: string,
-    // Accepted for contract parity and ignored: the one option is GitHub's
-    // merge bypass, and Azure's bypass lives in the security namespace.
-    _options?: PRResolveOptions,
+    // Only `lookupCaller` is read: GitHub's merge bypass is ignored, since Azure's
+    // bypass lives in the security namespace.
+    options?: PRResolveOptions,
   ): Promise<ResolvedPR | null> {
     const remote = await remoteFor(repoCwd);
     if (!remote) return null;
     return viaAz(async () => {
-      const items = await azImporter.resolvePRByBranch(remote.org, remote.project, remote.repo, branchName);
+      const items = await azImporter.resolvePRByBranch(remote.org, remote.project, remote.repo, branchName, options?.lookupCaller);
       // Every item already matches the source branch; the hint also drops fork
       // PRs that share the branch name.
       const best = disambiguate(items, { baseBranch, branchHint: branchName });
@@ -422,12 +422,12 @@ export const azureDevOpsPRConnector: PRConnector = {
     });
   },
 
-  async resolveByNumber(repoCwd: string, prNumber: number, _options?: PRResolveOptions): Promise<ResolvedPR | null> {
+  async resolveByNumber(repoCwd: string, prNumber: number, options?: PRResolveOptions): Promise<ResolvedPR | null> {
     const remote = await remoteFor(repoCwd);
     if (!remote) return null;
     // An explicit number is unambiguous within the organization, so the fork
     // guard is bypassed here exactly as it is on the GitHub side.
-    return viaAz(() => resolveIdIn(remote, prNumber));
+    return viaAz(() => resolveIdIn(remote, prNumber, options));
   },
 
   pullRequestRepository(url: string): string | null {
@@ -443,17 +443,17 @@ export const azureDevOpsPRConnector: PRConnector = {
   headRepositoryUrl: azureHeadRepositoryUrl,
 
   // A pull request id is unique in its organization, which the URL names.
-  async resolveByUrl(url: string, _repoCwd: string, _options?: PRResolveOptions): Promise<ResolvedPR | null> {
+  async resolveByUrl(url: string, _repoCwd: string, options?: PRResolveOptions): Promise<ResolvedPR | null> {
     const parsed = parseAzurePullRequestUrl(url);
     if (!parsed) return null;
-    return viaAz(() => resolveIdIn(parsed.remote, parsed.id));
+    return viaAz(() => resolveIdIn(parsed.remote, parsed.id, options));
   },
 
-  async resolveByCommit(repoCwd: string, commitSha: string, branchHint?: string): Promise<ResolvedPR | null> {
+  async resolveByCommit(repoCwd: string, commitSha: string, branchHint?: string, options?: PRResolveOptions): Promise<ResolvedPR | null> {
     const remote = await remoteFor(repoCwd);
     if (!remote) return null;
     return viaAz(async () => {
-      const items = await azImporter.resolvePRByCommit(remote.org, remote.project, remote.repo, commitSha);
+      const items = await azImporter.resolvePRByCommit(remote.org, remote.project, remote.repo, commitSha, options?.lookupCaller);
       // The GitHub connector filters this pool twice before disambiguating,
       // because `gh api commits/<sha>/pulls` returns every PR whose head branch
       // CONTAINS the commit - including a sibling that merely branched off the

@@ -1716,8 +1716,8 @@ msgstr "실패한 자동화의 트리거, 그리고 붙여 넣은 메시지의 �
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
-msgid "For a failed git step, fixed codes for which git command failed, what git refused and the reason the system gave (never git's own text)"
-msgstr "실패한 Git 단계의 경우 실패한 Git 명령, Git이 거부한 항목, 시스템이 제시한 이유를 나타내는 고정 코드(Git 자체 텍스트는 포함하지 않음)"
+msgid "For a failed git step, fixed codes for which git command failed, what git refused, the reason the system gave and the kind of git file found (never git's own text or its path)"
+msgstr "실패한 Git 단계의 경우 실패한 Git 명령, Git이 거부한 항목, 시스템이 제시한 이유, 발견된 Git 파일의 종류를 나타내는 고정 코드(Git 자체 텍스트나 경로는 포함하지 않음)"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
@@ -1726,8 +1726,8 @@ msgstr "처리된 오류의 경우 오류 유형, 고정 실패 코드, 그리�
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
-msgid "For a pull request read whose output could not be read, a fixed code for its shape and a size range (never the output)"
-msgstr "출력을 읽을 수 없었던 끌어오기 요청 읽기의 경우 출력 형태를 나타내는 고정 코드와 크기 범위(출력 내용은 포함하지 않음)"
+msgid "For a pull request read whose output could not be read, a fixed code for its shape, a size range, what asked for it and a range for how long it ran (never the output)"
+msgstr "출력을 읽을 수 없었던 끌어오기 요청 읽기의 경우 출력 형태를 나타내는 고정 코드, 크기 범위, 요청한 주체, 실행 시간 범위(출력 내용은 포함하지 않음)"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy

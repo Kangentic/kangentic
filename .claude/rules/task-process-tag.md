@@ -83,7 +83,9 @@ rule keeps both halves true: every spawn tags, and every reap kills only what is
   `onIncomplete`) runs once more `COMMAND_TERMINAL_REAP_RETRY_DELAY_MS` later, through the same
   reap and setting, never during a quit, and never once a session runs or is starting under the
   tag or in its slot again (a restored or re-homed terminal keeps its id). It runs no third (Sentry
-  DESKTOP-71). A lost terminal's reap from `restoreLostCommandTerminals` retries the same way.
+  DESKTOP-71). A lost terminal's reap from `restoreLostCommandTerminals` retries the same way. Both
+  attempts share one `TaskReapReportHold`, so a first reap's failure reports only if the later one
+  fails too.
 - **A kill needs the tag AND the task's directory, and nothing in `reap-plan.ts` may relax that.**
   In the host reap, a process is killed only when it carries the task's tag, works inside the task's project or
   worktree, nothing under it shows it is shared (a readable descendant without this task's tag, or
@@ -218,7 +220,11 @@ rule keeps both halves true: every spawn tags, and every reap kills only what is
   holds a Done move's task lock for up to one more batch budget, by decision. Anything else that
   ran out of time is counted, not reported, without spending the report's key, when the pty host's
   watchdog says the OS did not run the host since the request went out (Sentry DESKTOP-71). Its
-  report otherwise carries `host_gap`, and a failed retry's carries `retried`.
+  report otherwise carries `host_gap`, and a failed retry's carries `retried`. Every reap names
+  its `caller` (`TaskReapCaller`, required by `reapTaskLeftovers` and `reapTaskProcesses`), sent as
+  a tag. A caller that reaps again later passes a `TaskReapReportHold`, and the first reap's
+  reports wait on it: the later reap's failure sends them with `later_reap: failed`, and its
+  success or skip counts them instead.
 - **A host request that got no result is named by the transport's error type, never its text.**
   `UtilityPtyHostTransport` rejects with `PtyHostTimeoutError` when a running host let the budget
   run out, and with `PtyHostExitedError` when the host exited first or was still down
@@ -434,6 +440,10 @@ rule keeps both halves true: every spawn tags, and every reap kills only what is
   the libproc reads (parent, uid, start time, working directory, another user's process) against
   `ps` and `lsof` on the same processes, so a wrong struct offset fails there; on Windows it runs
   the real Toolhelp listing.
+- **Test (report hold):** `tests/unit/task-reap-failure-report.test.ts` runs the real
+  `CommandTerminalLeftoverReaper` over the real `reapTaskProcesses`: a first reap that fails and a
+  later one that finishes send no report, and two failures send one with
+  `caller: command_terminal` and `later_reap: failed`.
 - **Test (failure report):** `tests/unit/task-tagged-reap.test.ts` pins `reader_load`,
   `empty_scan`, `connection_list` in either pass, the failing pass, and, over the macOS reader
   with a fake kernel, `window_list`, `process_list` and `connection_list`, the window list's retry

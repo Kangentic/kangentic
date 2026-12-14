@@ -1271,7 +1271,7 @@ function registerSessionRecoveryHandlers(context: IpcContext): void {
   // strongest hint there is, so it skips the 60s coalesce an idle resolve
   // may have stamped after the push (but not the terminal-state skip).
   context.sessionManager.on('pr-candidate', (sessionId: string, scrollback: string) => {
-    void linkPR(context, { sessionId, scrollback, bypassThrottle: true }).catch((error) => {
+    void linkPR(context, { sessionId, scrollback, bypassThrottle: true, caller: 'link_pass' }).catch((error) => {
       // The PR the agent just opened does not link to its task until the background sweep.
       prReporter.report(error, { tags: { stage: 'link' } });
       console.error(`[pr-candidate] Failed to resolve PR for session ${sessionId}:`, error);
@@ -1304,7 +1304,7 @@ function registerSessionRecoveryHandlers(context: IpcContext): void {
     }
     // Announced however the resolve settles, like every other task write.
     try {
-      const result = await linkPR(context, { projectId: resolvedProjectId, taskId, force: true });
+      const result = await linkPR(context, { projectId: resolvedProjectId, taskId, force: true, caller: 'person' });
       return {
         task: result.task,
         linked: result.status === 'linked' || result.status === 'unchanged',

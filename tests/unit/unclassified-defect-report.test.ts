@@ -13,7 +13,7 @@
  */
 import { readFileSync } from 'node:fs';
 import os from 'node:os';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({
   stdout: '[]',
@@ -47,7 +47,7 @@ vi.mock('node:child_process', async (importOriginal) => {
 const { GitHubImporter, GhTransientError } = await import('../../src/main/boards/adapters/github-common/gh-client');
 const { AzureDevOpsImporter, AzTransientError } = await import('../../src/main/boards/adapters/azure-devops/client');
 const { prReporter } = await import('../../src/main/pr/pr-report');
-const { classifyCliOutputShape, cliOutputLengthBucket } = await import('../../src/main/boards/shared/unclassified-defect');
+const { classifyCliOutputShape, cliOutputLengthBucket, reportUnclassifiedDefect, startPrReadRun } = await import('../../src/main/boards/shared/unclassified-defect');
 
 /** Output cut off mid-object, holding a title a report must never carry. */
 const TRUNCATED_OUTPUT = '[{"number": 12, "title": "Fix Acme billing", ';
@@ -260,6 +260,64 @@ describe('a provider CLI read that fails for a reason the CLI never gave', () =>
     expect(JSON.stringify(reportHandledError.mock.calls)).not.toMatch(/acme/i);
   });
 
+  // Sentry DESKTOP-7M: a cut-short gh reply in the commit lookup, which could not say how
+  // long gh ran or who asked. A background pass keeps the link and shows nothing.
+  describe('who asked, and how long the CLI ran', () => {
+    const reportedLevel = (call: number): unknown => reportHandledError.mock.calls[call][4];
+    const reportedFingerprint = (call: number): unknown => reportHandledError.mock.calls[call][3];
+
+    it('sends a refresh poll\'s cut-short reply as a warning, with the caller and how long gh ran', async () => {
+      state.stdout = TRUNCATED_OUTPUT;
+
+      await expect(new GitHubImporter().resolvePRByCommit(projectFolder, 'a'.repeat(40), undefined, 'refresh_poll'))
+        .rejects.toBeInstanceOf(GhTransientError);
+
+      expect(reportedTags()).toMatchObject({
+        provider: 'github',
+        stage: 'pr_by_commit',
+        output_shape: 'truncated_json',
+        caller: 'refresh_poll',
+        requested_by: 'background',
+        ran_for: '<1s',
+      });
+      expect(reportedLevel(0)).toBe('warning');
+      expect(reportedFingerprint(0)).toEqual(['{{ default }}', 'warning']);
+    });
+
+    it('sends a person\'s Refresh that fails the same way as an error', async () => {
+      state.stdout = TRUNCATED_OUTPUT;
+
+      await expect(new GitHubImporter().resolvePRByCommit(projectFolder, 'a'.repeat(40), undefined, 'person'))
+        .rejects.toBeInstanceOf(GhTransientError);
+
+      expect(reportedTags()).toMatchObject({ caller: 'person', requested_by: 'person', ran_for: '<1s' });
+      expect(reportedLevel(0)).toBe('error');
+    });
+
+    it('sends an az link pass as a warning too', async () => {
+      state.stdout = TRUNCATED_OUTPUT;
+
+      await expect(new AzureDevOpsImporter().resolvePRByCommit('organization', 'project', 'repo', 'a'.repeat(40), 'link_pass'))
+        .rejects.toBeInstanceOf(AzTransientError);
+
+      expect(reportedTags()).toMatchObject({ provider: 'azure_devops', stage: 'pr_by_commit', caller: 'link_pass', requested_by: 'background' });
+      expect(reportedLevel(0)).toBe('warning');
+    });
+
+    // The latch keys on the tags. Were the caller a detail alone, the poll's warning would
+    // spend the key and the person's error below would never be sent.
+    it('still sends a person\'s error after a poll\'s warning of the same kind in the same run', async () => {
+      state.stdout = TRUNCATED_OUTPUT;
+      const importer = new GitHubImporter();
+
+      await expect(importer.resolvePRByCommit(projectFolder, 'a'.repeat(40), undefined, 'refresh_poll')).rejects.toBeInstanceOf(GhTransientError);
+      await expect(importer.resolvePRByCommit(projectFolder, 'a'.repeat(40), undefined, 'person')).rejects.toBeInstanceOf(GhTransientError);
+
+      expect(reportHandledError).toHaveBeenCalledTimes(2);
+      expect([reportedLevel(0), reportedLevel(1)]).toEqual(['warning', 'error']);
+    });
+  });
+
   // The branch this guards exists for these: the CLI ran and said no.
   it('reports nothing when the CLI itself says there is no pull request', async () => {
     state.failure = cliRefusal('no pull requests found for branch "fix-acme-billing"');
@@ -268,6 +326,76 @@ describe('a provider CLI read that fails for a reason the CLI never gave', () =>
     await expect(new GitHubImporter().resolvePRByNumber(projectFolder, 12)).resolves.toBeNull();
 
     expect(reportHandledError).not.toHaveBeenCalled();
+  });
+});
+
+// Who asked decides how loudly a defect is reported. Run against the reporter directly, so the
+// level and the tags are read for every caller, not only the ones a client test happens to name.
+describe('reportUnclassifiedDefect by caller', () => {
+  it.each([
+    ['agent', 'error', 'person'],
+    [undefined, 'error', 'person'],
+    ['person', 'error', 'person'],
+    ['refresh_poll', 'warning', 'background'],
+    ['link_pass', 'warning', 'background'],
+  ] as const)('sends caller %s at %s, requested by %s', (caller, level, requestedBy) => {
+    const reported = reportUnclassifiedDefect(new TypeError('internal'), 'gitlab', 'mr_branch', undefined, { caller });
+
+    expect(reported).toBe(true);
+    expect(reportHandledError).toHaveBeenCalledTimes(1);
+    expect(reportedTags()).toMatchObject({ provider: 'gitlab', stage: 'mr_branch', requested_by: requestedBy });
+    expect(reportHandledError.mock.calls[0][4]).toBe(level);
+    if (caller) expect(reportedTags().caller).toBe(caller);
+    else expect(reportedTags()).not.toHaveProperty('caller');
+  });
+
+  it('adds ran_for as a bucket when the run says how long it took, and omits it otherwise', () => {
+    reportUnclassifiedDefect(new RangeError('x'), 'github', 'pr_by_number', undefined, { caller: 'person', ranForMs: 2_500 });
+    expect(reportedTags().ran_for).toBe('1-5s');
+
+    reportHandledError.mockReset();
+    prReporter.reset();
+    reportUnclassifiedDefect(new RangeError('x'), 'github', 'pr_by_number');
+    expect(reportedTags()).not.toHaveProperty('ran_for');
+  });
+
+  it('reports nothing and answers false for an error that is the CLI\'s own', () => {
+    expect(reportUnclassifiedDefect(new Error('no pull requests found'), 'github', 'pr_by_number', undefined, { caller: 'refresh_poll' })).toBe(false);
+    expect(reportHandledError).not.toHaveBeenCalled();
+  });
+
+  it('carries the az read\'s run time to the report: ran_for from an output that will not parse', async () => {
+    state.stdout = TRUNCATED_OUTPUT;
+
+    await expect(new AzureDevOpsImporter().resolvePRByNumber('organization', 12, 'person')).rejects.toBeInstanceOf(AzTransientError);
+
+    expect(reportedTags()).toMatchObject({ provider: 'azure_devops', caller: 'person', requested_by: 'person', ran_for: '<1s' });
+  });
+});
+
+describe('startPrReadRun', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('hands back the caller and the time elapsed since the run started, growing as time passes', () => {
+    const clock = vi.spyOn(performance, 'now');
+    clock.mockReturnValue(1_000);
+    const finish = startPrReadRun('refresh_poll');
+
+    clock.mockReturnValue(1_250);
+    expect(finish()).toEqual({ caller: 'refresh_poll', ranForMs: 250 });
+
+    clock.mockReturnValue(7_000);
+    expect(finish().ranForMs).toBe(6_000);
+  });
+
+  it('leaves the caller unset when none is given, and never reports a negative time', () => {
+    const finish = startPrReadRun();
+    const run = finish();
+
+    expect(run.caller).toBeUndefined();
+    expect(run.ranForMs).toBeGreaterThanOrEqual(0);
   });
 });
 

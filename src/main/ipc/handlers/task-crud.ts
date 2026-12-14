@@ -319,6 +319,8 @@ export function registerTaskCrudHandlers(context: IpcContext): void {
           taskId: input.id,
           force: true,
           preserveLinkOnNotFound: true,
+          // The save already succeeded, so a read that fails here shows nobody anything.
+          caller: 'link_pass',
         }).catch((error) => {
           // report-ok: linkPRForTask reports a failed resolve itself (prReporter), and the card
           // keeps its bare PR pill until the background sweep resolves the link.

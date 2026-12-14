@@ -180,7 +180,8 @@ export function scheduleLinkTimeResolve(
     // host-value-ok: gitAt maps this folder to the host
     projectPath: context.getProjectPath(),
     defaultBaseBranch: context.getDefaultBaseBranch?.(),
-    resolveOptions: context.getPrResolveOptions?.(),
+    // Fire and forget after the agent's own write, so a failed read reaches nobody.
+    resolveOptions: { ...context.getPrResolveOptions?.(), lookupCaller: 'link_pass' },
     // `/pull-request` links its PR here and then waits on CI inside one turn,
     // so no idle arrives to start the in-flight re-poll; this write has to.
     repollInFlightVerdict: context.getPrRepollInFlight?.(),
@@ -966,7 +967,8 @@ export const handleLinkPr: CommandHandler = async (
       // host-value-ok: gitAt maps this folder to the host
       projectPath: context.getProjectPath(),
       defaultBaseBranch: context.getDefaultBaseBranch?.(),
-      resolveOptions: context.getPrResolveOptions?.(),
+      // The agent's `link_pr` call waits on this answer.
+      resolveOptions: { ...context.getPrResolveOptions?.(), lookupCaller: 'agent' },
       repollInFlightVerdict: context.getPrRepollInFlight?.(),
       force: true,
       // A PR the caller just named is kept when the host finds nothing, as a

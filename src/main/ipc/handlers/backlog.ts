@@ -321,7 +321,8 @@ export function registerBacklogHandlers(context: IpcContext): void {
           const linked = await linkPromotedPullRequest(tasks, candidate.taskId, candidate.externalUrl, projectPath);
           if (!linked) return;
           sendToRenderer(context.mainWindow, IPC.TASK_PR_LINK_CHANGED, projectId);
-          await linkPR(context, { projectId, taskId: candidate.taskId, force: true, preserveLinkOnNotFound: true });
+          // A link pass: a read that fails leaves the bare pill, and nobody sees it fail.
+          await linkPR(context, { projectId, taskId: candidate.taskId, force: true, preserveLinkOnNotFound: true, caller: 'link_pass' });
         })().catch((error: unknown) => {
           // The card keeps its bare PR pill, or no pill, until the background sweep.
           handlerStepReporter.report(error, { tags: { area: 'backlog', step: 'promote_link_pr' } });

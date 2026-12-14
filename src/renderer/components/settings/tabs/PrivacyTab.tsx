@@ -91,13 +91,13 @@ export function PrivacyTab() {
             <li><Trans>App launches, operating system and version, architecture, and app language</Trans></li>
             <li><Trans>App crashes and errors (stack traces with machine-specific paths removed from app code)</Trans></li>
             <li><Trans>For a handled error, its type, a fixed failure code and, for an interface crash, the names of the components it was in (never the error&apos;s own text)</Trans></li>
-            <li><Trans>For a failed git step, fixed codes for which git command failed, what git refused and the reason the system gave (never git&apos;s own text)</Trans></li>
+            <li><Trans>For a failed git step, fixed codes for which git command failed, what git refused, the reason the system gave and the kind of git file found (never git&apos;s own text or its path)</Trans></li>
             <li><Trans>For a task folder that could not be removed, whether the app had just stopped a process there and whether what held it was the app&apos;s own (never which program)</Trans></li>
             <li><Trans>When the app holds many file handles, ranges for how many it held, of which kinds, and how long it had been running</Trans></li>
             <li><Trans>When a database write had to wait, a range for how long a background write held the database</Trans></li>
             <li><Trans>When the computer runs low on memory, ranges for how much the app, its agents and other programs were using</Trans></li>
             <li><Trans>For a failed automation, its trigger and, for a pasted message, fixed codes for what the paste saw and a size range for the output after it (never the output)</Trans></li>
-            <li><Trans>For a pull request read whose output could not be read, a fixed code for its shape and a size range (never the output)</Trans></li>
+            <li><Trans>For a pull request read whose output could not be read, a fixed code for its shape, a size range, what asked for it and a range for how long it ran (never the output)</Trans></li>
             <li><Trans>For an agent that failed to start, whether the computer was online and could look up names (never which network)</Trans></li>
             <li><Trans>For an agent that failed to start on an SSH host, whether a dropped connection lost the host&apos;s answer and whether the host had the request (never which host)</Trans></li>
             <li><Trans>For an agent that failed to start, where its hooks found Node.js and a fixed code for a program the shell could not find (never its name)</Trans></li>

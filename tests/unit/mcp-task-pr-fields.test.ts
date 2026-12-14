@@ -1012,11 +1012,11 @@ describe('context.getPrResolveOptions() forwarding to linkPRForTask', () => {
 
     expect(mockLinkPRForTask).toHaveBeenCalledWith(
       'task-uuid-1',
-      expect.objectContaining({ resolveOptions: { bypassCountsAsReady: true } }),
+      expect.objectContaining({ resolveOptions: { bypassCountsAsReady: true, lookupCaller: 'link_pass' } }),
     );
   });
 
-  it('scheduleLinkTimeResolve leaves resolveOptions undefined when the context has no getPrResolveOptions', async () => {
+  it('scheduleLinkTimeResolve sends only its caller when the context has no getPrResolveOptions', async () => {
     // Proves the `?.()` stays optional: a plain `context.getPrResolveOptions()`
     // would throw here, since makeContext()'s default context has no such member.
     handleUpdateTask(updateTaskParams({ prUrl: REVIEWED_PR_URL }), makeContext());
@@ -1024,7 +1024,7 @@ describe('context.getPrResolveOptions() forwarding to linkPRForTask', () => {
 
     expect(mockLinkPRForTask).toHaveBeenCalledWith(
       'task-uuid-1',
-      expect.objectContaining({ resolveOptions: undefined }),
+      expect.objectContaining({ resolveOptions: { lookupCaller: 'link_pass' } }),
     );
   });
 
@@ -1035,16 +1035,16 @@ describe('context.getPrResolveOptions() forwarding to linkPRForTask', () => {
 
     expect(mockLinkPRForTask).toHaveBeenCalledWith(
       'task-uuid-1',
-      expect.objectContaining({ resolveOptions: { bypassCountsAsReady: true } }),
+      expect.objectContaining({ resolveOptions: { bypassCountsAsReady: true, lookupCaller: 'agent' } }),
     );
   });
 
-  it('handleLinkPr leaves resolveOptions undefined when the context has no getPrResolveOptions', async () => {
+  it('handleLinkPr sends only its caller when the context has no getPrResolveOptions', async () => {
     await handleLinkPr({ taskId: 'task-uuid-1' }, makeContext());
 
     expect(mockLinkPRForTask).toHaveBeenCalledWith(
       'task-uuid-1',
-      expect.objectContaining({ resolveOptions: undefined }),
+      expect.objectContaining({ resolveOptions: { lookupCaller: 'agent' } }),
     );
   });
 });

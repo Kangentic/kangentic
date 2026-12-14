@@ -165,7 +165,7 @@ The configuration splits along a scope seam:
 
 The Agent tab shows them as four rows. Execution writes `agent.execution[name].mode`, Server URL and Authentication write `agent.executionServers[name].url` and `.auth`, and Server working directory writes `agent.execution[name].workingDirectory`.
 
-At spawn time, `resolveExecutionTarget()` (`src/main/agent/shared/execution-target.ts`) combines both into a single `ResolvedExecutionTarget` and threads it through `CommandOptions.executionTarget`, populated at both spawn chokepoints (`transition-engine.ts`, `session-startup/prepare-spawn.ts`) per `spawn-entry-point-parity.md`. It throws (rather than silently spawning locally) if a project's mode is `remote` but no server URL is configured.
+At spawn time, `resolveExecutionTarget()` (`src/main/agent/shared/execution-target.ts`) combines both into a single `ResolvedExecutionTarget` and threads it through `CommandOptions.executionTarget`, populated at both spawn chokepoints (`transition-engine.ts`, `session-startup/prepare-spawn.ts`) per `spawn-entry-point-parity.md`. It throws (rather than silently spawning locally) if a project's mode is `remote` but no server URL is configured. That throw is a `UserConfigurationError`, so the start fails with its message and no error report is sent.
 
 An adapter may also set `AgentRemoteExecutionInfo.remoteModeCaveat` - a short string shown under the remote fields (e.g. which Kangentic features, like MCP or the activity plugin, are unavailable in remote mode for that agent). The renderer only ever renders whatever string the adapter provides; it never branches on agent name to decide the copy, per `agent-adapters-boundary.md`.
 

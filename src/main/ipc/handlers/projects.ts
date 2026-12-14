@@ -236,7 +236,7 @@ export async function cleanupProject(context: IpcContext, projectId: string, pro
   // Kill whatever every task of the project left running, archived ones too,
   // once their sessions have exited and before the worktrees go: a live
   // process holding a worktree as its cwd blocks the removal on Windows.
-  const reapVerdict = await reapTaskLeftovers(context, projectPath, [...allTasks, ...archivedTasks]);
+  const reapVerdict = await reapTaskLeftovers(context, projectPath, [...allTasks, ...archivedTasks], { caller: 'project_delete' });
 
   // 2. Cleanly detach git worktrees (keeps branches with user code intact)
   if (isGitRepo(projectPath)) {

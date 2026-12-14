@@ -1716,8 +1716,8 @@ msgstr "Başarısız bir otomasyon için tetikleyicisi ve yapıştırılan bir m
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
-msgid "For a failed git step, fixed codes for which git command failed, what git refused and the reason the system gave (never git's own text)"
-msgstr "Başarısız bir git adımı için hangi git komutunun başarısız olduğuna, git'in neyi reddettiğine ve sistemin verdiği nedene dair sabit kodlar (git'in kendi metni asla)"
+msgid "For a failed git step, fixed codes for which git command failed, what git refused, the reason the system gave and the kind of git file found (never git's own text or its path)"
+msgstr "Başarısız bir git adımı için hangi git komutunun başarısız olduğuna, git'in neyi reddettiğine, sistemin verdiği nedene ve bulunan git dosyasının türüne dair sabit kodlar (git'in kendi metni veya yolu asla)"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
@@ -1726,8 +1726,8 @@ msgstr "İşlenen bir hata için türü, sabit bir hata kodu ve arayüz çökmes
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
-msgid "For a pull request read whose output could not be read, a fixed code for its shape and a size range (never the output)"
-msgstr "Çıktısı okunamayan bir pull request okuması için biçimine dair sabit bir kod ve bir boyut aralığı (çıktının kendisi asla)"
+msgid "For a pull request read whose output could not be read, a fixed code for its shape, a size range, what asked for it and a range for how long it ran (never the output)"
+msgstr "Çıktısı okunamayan bir pull request okuması için biçimine dair sabit bir kod, bir boyut aralığı, onu neyin istediği ve ne kadar sürdüğüne dair bir aralık (çıktının kendisi asla)"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy

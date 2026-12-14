@@ -1,4 +1,5 @@
 import type { AgentExecutionServer, AgentProjectExecution, ResolvedExecutionTarget } from '../../../shared/types';
+import { UserConfigurationError } from '../../../shared/error-reporting/user-configuration-error';
 
 /**
  * Resolve the flattened value threaded through `CommandOptions.executionTarget`
@@ -33,7 +34,9 @@ export function resolveExecutionTarget(
 
   const server = executionServers?.[agentName];
   if (!server?.url) {
-    throw new Error(
+    // The user's setting to fill in, not a defect: the launch report counts it and sends no
+    // event (Sentry DESKTOP-2P, DESKTOP-3Z). The message is what the user is shown.
+    throw new UserConfigurationError(
       `${agentName} is set to remote execution for this project, but no server URL is configured. `
       + 'Set one in Settings -> Agent.',
     );

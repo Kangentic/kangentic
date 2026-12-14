@@ -1716,8 +1716,8 @@ msgstr "En una automatización fallida, su desencadenante y, en un mensaje pegad
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
-msgid "For a failed git step, fixed codes for which git command failed, what git refused and the reason the system gave (never git's own text)"
-msgstr "En un paso de git fallido, códigos fijos sobre qué comando de git falló, qué rechazó git y el motivo que dio el sistema (nunca el texto de git)"
+msgid "For a failed git step, fixed codes for which git command failed, what git refused, the reason the system gave and the kind of git file found (never git's own text or its path)"
+msgstr "En un paso de git fallido, códigos fijos sobre qué comando de git falló, qué rechazó git, el motivo que dio el sistema y el tipo de archivo de git encontrado (nunca el texto de git ni su ruta)"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
@@ -1726,8 +1726,8 @@ msgstr "En un error controlado, su tipo, un código de fallo fijo y, en un bloqu
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
-msgid "For a pull request read whose output could not be read, a fixed code for its shape and a size range (never the output)"
-msgstr "En una lectura de pull request cuya salida no se pudo leer, un código fijo de su forma y un rango de tamaño (nunca la salida)"
+msgid "For a pull request read whose output could not be read, a fixed code for its shape, a size range, what asked for it and a range for how long it ran (never the output)"
+msgstr "En una lectura de pull request cuya salida no se pudo leer, un código fijo de su forma, un rango de tamaño, qué la solicitó y un rango de cuánto tiempo se ejecutó (nunca la salida)"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy

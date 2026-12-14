@@ -23,7 +23,36 @@ const { whichMock, execFileAsyncMock } = vi.hoisted(() => ({
 vi.mock('which', () => ({ default: whichMock }));
 vi.mock('../../src/main/utility-process/off-main-exec', () => ({ execFileAsync: execFileAsyncMock }));
 
-import { GitDetector } from '../../src/main/git/git-detector';
+import { GitDetector, gitBinaryKindOf, gitBinaryOnPath } from '../../src/main/git/git-detector';
+
+// Sentry DESKTOP-5S: the report's `git_binary` word, which must tell a missing git from one
+// only a script shim reaches, and never carry the path.
+describe('gitBinaryKindOf', () => {
+  it.each([
+    [null, 'missing'],
+    ['C:\\Program Files\\Git\\cmd\\git.exe', 'exe'],
+    ['C:\\tools\\git.com', 'exe'],
+    ['C:\\Users\\dev\\scoop\\shims\\git.cmd', 'script_shim'],
+    ['C:\\tools\\git.BAT', 'script_shim'],
+    ['C:\\tools\\git.ps1', 'other'],
+  ] as const)('reads %s as %s', (gitPath, kind) => {
+    expect(gitBinaryKindOf(gitPath)).toBe(kind);
+  });
+
+  it('reads an extensionless git as an executable off Windows only', () => {
+    expect(gitBinaryKindOf('/usr/bin/git', 'linux')).toBe('exe');
+    expect(gitBinaryKindOf('/usr/bin/git', 'darwin')).toBe('exe');
+    expect(gitBinaryKindOf('C:\\tools\\git', 'win32')).toBe('other');
+  });
+
+  it('asks PATH without throwing, and reads a lookup that fails as no git', async () => {
+    whichMock.mockResolvedValueOnce(null);
+    await expect(gitBinaryOnPath()).resolves.toBe('missing');
+    whichMock.mockRejectedValueOnce(new Error('PATH unreadable'));
+    await expect(gitBinaryOnPath()).resolves.toBe('missing');
+    expect(whichMock).toHaveBeenCalledWith('git', { nothrow: true });
+  });
+});
 
 const GIT_PATH = '/mock/bin/git';
 

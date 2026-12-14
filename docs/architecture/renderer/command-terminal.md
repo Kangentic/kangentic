@@ -933,8 +933,10 @@ starting under the tag again (`hasLiveOrStartingSession`, or the slot's start re
 holds before the spawn registers anything), since a restored or re-homed terminal keeps its id. A
 later reap that fails too runs no third. A terminal the pty host took down that does not come back
 is reaped from `restoreLostCommandTerminals` instead of the reaper, and that reap retries the same
-way. Recording the ended terminal for the next
-startup sweep was the other option: it needs the tag and folder persisted and the sweep taught
+way. A terminal's first and later reap share one `TaskReapReportHold`, so the first reap's failure
+is reported only when the later one fails too (`later_reap: failed`), and is counted instead when
+the later reap finishes or is skipped. Instead of a later reap, the ended terminal could have been
+recorded for the next startup sweep. That needs the tag and folder persisted and the sweep taught
 about tags no task holds, and the processes would run until the next launch.
 
 A conversation `/bg` moved into Claude Code's own background session is the terminal's agent too,

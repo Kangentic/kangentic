@@ -82,7 +82,7 @@ async function recordForkPush(context: IpcContext, resolved: ResolvedGitTarget):
     if (!fresh || !head || fresh.pr_head_local_sha === head) return;
     tasks.update({ id: taskId, pr_head_local_sha: head });
   });
-  void linkPR(context, { projectId: resolved.projectId, taskId, force: true, preserveLinkOnNotFound: true })
+  void linkPR(context, { projectId: resolved.projectId, taskId, force: true, preserveLinkOnNotFound: true, caller: 'link_pass' })
     .catch((error: unknown) => gitActionsReporter.report(error, { tags: { stage: 'link_fork_push' } }));
 }
 
@@ -214,7 +214,7 @@ async function linkCreated(context: IpcContext, resolved: ResolvedGitTarget, pul
     });
   });
   // Outside the lock: linkPR takes it. The link is already written, so a miss only delays the chip.
-  void linkPR(context, { projectId: resolved.projectId, taskId, force: true, preserveLinkOnNotFound: true })
+  void linkPR(context, { projectId: resolved.projectId, taskId, force: true, preserveLinkOnNotFound: true, caller: 'link_pass' })
     .catch((error: unknown) => gitActionsReporter.report(error, { tags: { stage: 'link_created_pr' } }));
 }
 

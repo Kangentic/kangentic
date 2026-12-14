@@ -63,7 +63,7 @@ function isEligibleForRefresh(task: Task, laneRole: { isTodo: boolean; isDone: b
 export async function refreshProjectPRs(context: IpcContext, projectId: string): Promise<void> {
   for (const task of listRefreshEligibleTasks(context, projectId)) {
     try {
-      await linkPR(context, { projectId, taskId: task.id });
+      await linkPR(context, { projectId, taskId: task.id, caller: 'refresh_poll' });
     } catch {
       // Best-effort per task; never let one failure abort the sweep.
     }

@@ -784,11 +784,44 @@ describe('azureDevOpsPRConnector mapping and disambiguation', () => {
       AZURE_CWD,
     );
     expect(resolveByNumber).toHaveBeenCalledTimes(1);
-    expect(resolveByNumber).toHaveBeenCalledWith('other-org', 77);
+    // The third argument is the caller word, absent here.
+    expect(resolveByNumber).toHaveBeenCalledWith('other-org', 77, undefined);
     expect(resolvedPr?.number).toBe(77);
     expect(resolvedPr?.url).toContain('other-org');
     expect(resolvedPr?.url).toContain('other-repo');
     expect(resolvedPr?.url).not.toContain(ORG);
+  });
+
+  // The caller word names who asked, so a background pass is reported as a warning. A
+  // connector that drops it makes every Azure defect read as a person's.
+  describe('forwards lookupCaller to the client', () => {
+    it('resolveByNumber', async () => {
+      const read = stubNumber(null);
+      await azureDevOpsPRConnector.resolveByNumber!(AZURE_CWD, 1343, { lookupCaller: 'refresh_poll' });
+      expect(read).toHaveBeenCalledWith(ORG, 1343, 'refresh_poll');
+    });
+
+    it('resolveByUrl', async () => {
+      const read = stubNumber(null);
+      await azureDevOpsPRConnector.resolveByUrl!(
+        'https://dev.azure.com/other-org/Other%20Project/_git/other-repo/pullrequest/77',
+        AZURE_CWD,
+        { lookupCaller: 'agent' },
+      );
+      expect(read).toHaveBeenCalledWith('other-org', 77, 'agent');
+    });
+
+    it('resolveForBranch', async () => {
+      const read = stubBranch([]);
+      await azureDevOpsPRConnector.resolveForBranch!(AZURE_CWD, 'feature', undefined, { lookupCaller: 'link_pass' });
+      expect(read).toHaveBeenCalledWith(ORG, PROJECT, REPO, 'feature', 'link_pass');
+    });
+
+    it('resolveByCommit', async () => {
+      const read = stubCommit([]);
+      await azureDevOpsPRConnector.resolveByCommit!(AZURE_CWD, 'a'.repeat(40), undefined, { lookupCaller: 'person' });
+      expect(read).toHaveBeenCalledWith(ORG, PROJECT, REPO, 'a'.repeat(40), 'person');
+    });
   });
 
   function stubNumber(value: unknown) {

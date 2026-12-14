@@ -16,7 +16,7 @@ import {
   PRResolverTransientError,
 } from './pr-registry';
 import { readRemoteUrls } from '../git/git-remotes';
-import type { PRResolveOptions } from './pr-registry';
+import type { PRLookupCaller, PRResolveOptions } from './pr-registry';
 import { createDeferredDegrade } from './shared/pr-dispatch';
 import { prReporter } from './pr-report';
 import { trackFeatureUsed } from '../analytics/usage';
@@ -240,7 +240,13 @@ function scheduleInFlightVerdictRepoll(task: Task, deps: PRLinkDeps): void {
  * have that announcement repeated minutes later when CI settles.
  */
 function repollDeps(deps: PRLinkDeps, overrides: Partial<PRLinkDeps>): PRLinkDeps {
-  return { ...deps, ...overrides, onLinked: deps.onRepollLinked ?? deps.onLinked };
+  return {
+    ...deps,
+    ...overrides,
+    onLinked: deps.onRepollLinked ?? deps.onLinked,
+    // Whoever armed it, the re-poll runs on the app's own clock and shows nobody anything.
+    resolveOptions: { ...deps.resolveOptions, lookupCaller: 'link_pass' },
+  };
 }
 
 function clearInFlightVerdictRepoll(taskId: string): void {
@@ -572,7 +578,7 @@ async function resolvePRViaLadder(args: {
     // commits `gh pr merge --rebase`/`--squash` produce, which a parent-count
     // merge check misses.
     const byCommit = await degrade.attempt(() =>
-      resolvePRByCommit(projectPath ?? cwd, effectiveSha, branch ?? undefined),
+      resolvePRByCommit(projectPath ?? cwd, effectiveSha, branch ?? undefined, resolveOptions),
     );
     if (byCommit && !refusedAsHeldByAnotherTask(byCommit, 'by commit')) return byCommit;
   }
@@ -1017,6 +1023,11 @@ interface LinkPROptions {
   bypassThrottle?: boolean;
   /** Keep a link the resolver could not match (see `PRLinkDeps`). */
   preserveLinkOnNotFound?: boolean;
+  /**
+   * What asked for this link, so a failed read reports at the level the user saw
+   * (`PRResolveOptions.lookupCaller`). Required: every new caller names itself.
+   */
+  caller: PRLookupCaller;
 }
 
 /** The per-project settings the linker reads from config, off one effective-config read. */
@@ -1193,7 +1204,7 @@ export async function linkPR(context: IpcContext, options: LinkPROptions): Promi
     tasks,
     projectPath,
     defaultBaseBranch,
-    resolveOptions,
+    resolveOptions: { ...resolveOptions, lookupCaller: options.caller },
     repollInFlightVerdict,
     force: options.force,
     bypassThrottle: options.bypassThrottle,
@@ -1244,7 +1255,7 @@ export function autoLinkPRForTask(context: IpcContext, taskId: string, projectId
     ) return;
     const lane = swimlanes.getById(task.swimlane_id);
     if (!lane || lane.role === 'todo') return;
-    void linkPR(context, { projectId, taskId }).catch((error) => {
+    void linkPR(context, { projectId, taskId, caller: 'link_pass' }).catch((error) => {
       console.error(`[pr-linking] post-move resolve failed for task ${taskId.slice(0, 8)}:`, error);
     });
   } catch {

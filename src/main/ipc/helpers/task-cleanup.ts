@@ -15,6 +15,7 @@ import type { SessionRecord } from '../../../shared/types';
 import { parseStoredCliTarget, parseWslCliPath, type CliPlace } from '../../agent/shared/cli-target';
 import { isWslDistroRunning, resolveWslDistroFacts } from '../../agent/shared/wsl-distro';
 import type { IpcContext } from '../ipc-context';
+import type { TaskReapCaller, TaskReapReportHold } from '../../pty/task-reap-failure-report';
 import { leftoverProcessReports, publishLeftoverProcesses } from './leftover-process-reports';
 import { handlerStepReporter } from './handler-step-report';
 import { getProjectRepos } from './project-repos';
@@ -89,7 +90,11 @@ export async function reapTaskLeftovers(
      * reap threw.
      */
     onIncomplete?: () => void;
-  } = {},
+    /** Who reaps, sent as a `caller` tag on a failure report. */
+    caller: TaskReapCaller;
+    /** The caller reaps again later, and a failure report waits for that reap (`TaskReapReportHold`). */
+    reportHold?: TaskReapReportHold;
+  },
 ): Promise<ReapVerdict> {
   if (tasks.length === 0) return NOTHING_LEFT_RUNNING;
   // Before the reap, which would otherwise kill it: a conversation moved into
@@ -129,6 +134,8 @@ export async function reapTaskLeftovers(
       {
         stop: stoppingEnabled,
         onIncomplete: noteIncomplete,
+        caller: options.caller,
+        reportHold: options.reportHold,
         wslDistros: [...(options.wslDistros ?? []), ...wslCliDistrosOf(context, projectPath ?? null, tasks.map((task) => task.id))],
         // The host finished a reap this call stopped waiting for. By now a Done
         // move has tried its worktree removal, which a process the reap had not
@@ -663,7 +670,7 @@ export async function cleanupTaskSession(
   // directory as its cwd, which is what makes the removal in
   // cleanupTaskResources fail. After removeByTaskId, so every session of the
   // task has exited and none is force-killed outside its exit grace.
-  const reapVerdict = await reapTaskLeftovers(context, resolvedProjectPath, [{ ...task, title: task.title ?? tasks.getById(task.id)?.title }], options);
+  const reapVerdict = await reapTaskLeftovers(context, resolvedProjectPath, [{ ...task, title: task.title ?? tasks.getById(task.id)?.title }], { signal: options.signal, caller: 'task_cleanup' });
 
   // Remove session DB records + directories from disk
   if (resolvedProjectId) {

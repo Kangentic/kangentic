@@ -275,7 +275,7 @@ export function buildCommandContextForProject(
         // task's dev server outlives it just the same. Before the removal: a
         // live process holding the worktree as its cwd is what makes the
         // delete fail on Windows.
-        const reapVerdict = await reapTaskLeftovers(ipcContext, projectPath, [{ id: task.id, worktree_path: worktreePath, title: task.title }]);
+        const reapVerdict = await reapTaskLeftovers(ipcContext, projectPath, [{ id: task.id, worktree_path: worktreePath, title: task.title }], { caller: 'mcp_delete' });
         // The removal above took only the live session's folder: a paused
         // session's path was already detached, and an earlier session of the
         // task is not in the registry at all.

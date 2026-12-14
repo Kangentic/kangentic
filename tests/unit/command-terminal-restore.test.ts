@@ -686,7 +686,7 @@ describe('a pty host crash', () => {
       context,
       '/projects/demo',
       [{ id: 'tag-1', worktree_path: null, title: 'Command Terminal 2' }],
-      { wslDistros: [], skipStopScript: true, onIncomplete: expect.any(Function) },
+      { wslDistros: [], skipStopScript: true, caller: 'lost_command_terminal', reportHold: expect.anything(), onIncomplete: expect.any(Function) },
     );
     // The CLI stops a conversation's background session before the reap, as at any end.
     expect(hoisted.stopBackgroundSession).toHaveBeenCalledTimes(1);
@@ -770,7 +770,7 @@ describe('a pty host crash', () => {
       context,
       '/projects/demo',
       expect.anything(),
-      { wslDistros: ['Ubuntu'], skipStopScript: true, onIncomplete: expect.any(Function) },
+      { wslDistros: ['Ubuntu'], skipStopScript: true, caller: 'lost_command_terminal', reportHold: expect.anything(), onIncomplete: expect.any(Function) },
     );
   });
 
@@ -861,8 +861,11 @@ describe('a pty host crash', () => {
         context,
         '/projects/demo',
         [{ id: 'tag-1', worktree_path: null, title: 'Command Terminal 2' }],
-        { wslDistros: [], skipStopScript: true, onIncomplete: expect.any(Function) },
+        { wslDistros: [], skipStopScript: true, caller: 'lost_command_terminal', reportHold: expect.anything(), onIncomplete: expect.any(Function) },
       ]);
+      // Both reaps share one hold, so the first one's failure waits for the later one (Sentry DESKTOP-71).
+      const holdOf = (call: unknown[]): unknown => (call[3] as { reportHold: unknown }).reportHold;
+      expect(holdOf(hoisted.reapTaskLeftovers.mock.calls[1])).toBe(holdOf(hoisted.reapTaskLeftovers.mock.calls[0]));
       expect(hoisted.stopBackgroundSession).toHaveBeenCalledTimes(1);
     });
 

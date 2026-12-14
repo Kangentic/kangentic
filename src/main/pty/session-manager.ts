@@ -100,7 +100,7 @@ import { TASK_PROCESS_TAG_ENV, isValidTaskTagValue, parseWslShellSpec, type WslS
 import { reapTaggedProcessesInWsl, wslReapSpecs } from './process-tag/wsl-reap';
 import { childProcessEnv } from '../shared/child-env';
 import { resolveTaskDirectories } from './process-tag/task-directories';
-import { hostFailureCodeOf, mayAskForRetry, reportTaskReapFailure, settleTaskReapFailure, type TaskReapFailureSettlement, type TaskReapFailureToSettle } from './task-reap-failure-report';
+import { hostFailureCodeOf, mayAskForRetry, reportOrHoldTaskReapFailure, settleTaskReapFailure, type TaskReapCaller, type TaskReapFailureSettlement, type TaskReapFailureToSettle, type TaskReapReportHold } from './task-reap-failure-report';
 import { hostSchedulingGap, type HostSchedulingGapMark } from './host/host-scheduling-gap';
 import { sessionManagerReporter } from './session-manager-report';
 import {
@@ -238,11 +238,18 @@ interface HostReapOutcome {
 const UNANSWERED_HOST_REAP_OUTCOME: HostReapOutcome = { killedPids: [], entries: [], failed: true };
 
 /**
+ * Where a reap's failure reports go: the caller's word, sent as a `caller` tag,
+ * and the caller's hold when it reaps again later (`TaskReapReportHold`). The
+ * same two fields a failure carries, so a failure spreads it in.
+ */
+type TaskReapReportRoute = Pick<TaskReapFailureToSettle, 'caller' | 'hold'>;
+
+/**
  * Log what a host reap answered, whether in time or after main stopped waiting,
  * and return its failure for `settleReapFailure`, or null when it did not fail.
  * A request that may not retry is the one retry, so its failure carries `retried`.
  */
-function noteHostReapResult(result: TaggedReapResult, hostGapMark: HostSchedulingGapMark, mayRetry: boolean): TaskReapFailureToSettle | null {
+function noteHostReapResult(result: TaggedReapResult, hostGapMark: HostSchedulingGapMark, mayRetry: boolean, route: TaskReapReportRoute): TaskReapFailureToSettle | null {
   let failure: TaskReapFailureToSettle | null = null;
   if (result.failureReason) {
     console.warn(`[TASK-REAP] reap failed (non-fatal): ${result.failureReason}`);
@@ -256,6 +263,7 @@ function noteHostReapResult(result: TaggedReapResult, hostGapMark: HostSchedulin
       hostGapMark,
       mayRetry,
       retried: !mayRetry,
+      ...route,
     };
   }
   // Processes whose environment could not be read (elevated on Windows,
@@ -288,6 +296,7 @@ function noteHostStopResult(result: StopProcessResult, hostGapMark: HostScheduli
     cause: result.failureCause,
     hostGapMark,
     mayRetry: false,
+    caller: 'leftover_list',
   });
 }
 
@@ -4600,6 +4609,10 @@ export class SessionManager extends EventEmitter {
       onIncomplete?: () => void;
       /** Distros the tasks' sessions ran a CLI in, from their `cli_target`. */
       wslDistros?: readonly string[];
+      /** Who reaps, sent as a `caller` tag on a failure report. */
+      caller: TaskReapCaller;
+      /** The caller reaps again later, and a failure report waits for that reap. */
+      reportHold?: TaskReapReportHold;
     },
   ): Promise<LeftoverProcessEntry[]> {
     const validTasks = tasks.filter((task) => isValidTaskTagValue(task.id));
@@ -4617,10 +4630,12 @@ export class SessionManager extends EventEmitter {
       worktreePath: task.worktreePath ? await fsPromises.realpath(task.worktreePath).catch(() => task.worktreePath) : null,
     })))).filter((task) => task.directories.length > 0);
     if (reapTasks.length === 0) return [];
+    const route: TaskReapReportRoute = { caller: options.caller, hold: options.reportHold ?? null };
     const hostReap = await this.requestHostReap(
       { tasks: reapTasks, mainPid: process.pid, stop: options.stop },
       true,
       options.onLateEntries,
+      route,
     );
     killedPids.push(...hostReap.killedPids);
     entries.push(...hostReap.entries);
@@ -4640,7 +4655,7 @@ export class SessionManager extends EventEmitter {
       // this only keeps the reap from throwing. No shell names no distro of its own.
       const shellSpec = parseWslShellSpec(await this.getShell().catch(() => ''));
       for (const wslSpec of wslReapSpecs(shellSpec, options.wslDistros ?? [])) {
-        killedPids.push(...await this.reapInDistro(wslSpec, reapTasks, noteIncomplete));
+        killedPids.push(...await this.reapInDistro(wslSpec, reapTasks, noteIncomplete, route));
       }
     }
     if (killedPids.length > 0) {
@@ -4669,6 +4684,7 @@ export class SessionManager extends EventEmitter {
     request: TaggedReapRequest,
     mayRetry: boolean,
     onLateEntries: ((entries: LeftoverProcessEntry[]) => void) | undefined,
+    route: TaskReapReportRoute,
   ): Promise<HostReapOutcome> {
     const retried = !mayRetry;
     const hostGapMark = hostSchedulingGap.mark();
@@ -4678,7 +4694,7 @@ export class SessionManager extends EventEmitter {
         request,
         TASK_REAP_TIMEOUT_MS,
         (lateResult) => {
-          this.settleLateHostReap(request, lateResult, hostGapMark, mayRetry, onLateEntries).catch((error: unknown) => {
+          this.settleLateHostReap(request, lateResult, hostGapMark, mayRetry, onLateEntries, route).catch((error: unknown) => {
             // The transport's own catch around this callback sees only a synchronous throw.
             sessionManagerReporter.report(error, { tags: { stage: 'late_reap_answer' } });
             console.warn('[TASK-REAP] a late reap answer could not be handled:', error);
@@ -4688,10 +4704,10 @@ export class SessionManager extends EventEmitter {
     } catch (error) {
       console.warn('[TASK-REAP] host reap failed (non-fatal):', error);
       // Never retried: a reap that timed out still runs in the host, and its late answer still comes.
-      void settleReapFailure({ stage: 'reap', code: hostFailureCodeOf(error), hostGapMark, mayRetry: false, retried });
+      void settleReapFailure({ stage: 'reap', code: hostFailureCodeOf(error), hostGapMark, mayRetry: false, retried, ...route });
       return UNANSWERED_HOST_REAP_OUTCOME;
     }
-    const failure = noteHostReapResult(result, hostGapMark, mayRetry);
+    const failure = noteHostReapResult(result, hostGapMark, mayRetry, route);
     const outcome: HostReapOutcome = { killedPids: result.killedPids, entries: result.entries, failed: failure !== null };
     if (!failure) return outcome;
     if (!mayAskForRetry(failure)) {
@@ -4699,7 +4715,7 @@ export class SessionManager extends EventEmitter {
       return outcome;
     }
     if (await settleReapFailure(failure) !== 'retry') return outcome;
-    const retry = await this.retryHostReapOnce(request, onLateEntries);
+    const retry = await this.retryHostReapOnce(request, onLateEntries, route);
     // The retry's own scan lists every process again, so its entries stand alone:
     // merged, a process the first answer listed would show twice in the toast.
     return { killedPids: [...result.killedPids, ...retry.killedPids], entries: retry.entries, failed: retry.failed };
@@ -4709,9 +4725,10 @@ export class SessionManager extends EventEmitter {
   private retryHostReapOnce(
     request: TaggedReapRequest,
     onLateEntries: ((entries: LeftoverProcessEntry[]) => void) | undefined,
+    route: TaskReapReportRoute,
   ): Promise<HostReapOutcome> {
     console.log('[TASK-REAP] a reap tool ran out of time before anything was signalled: reaping once more');
-    return this.requestHostReap(request, false, onLateEntries);
+    return this.requestHostReap(request, false, onLateEntries, route);
   }
 
   /**
@@ -4726,8 +4743,9 @@ export class SessionManager extends EventEmitter {
     hostGapMark: HostSchedulingGapMark,
     mayRetry: boolean,
     onLateEntries: ((entries: LeftoverProcessEntry[]) => void) | undefined,
+    route: TaskReapReportRoute,
   ): Promise<void> {
-    const failure = noteHostReapResult(lateResult, hostGapMark, mayRetry);
+    const failure = noteHostReapResult(lateResult, hostGapMark, mayRetry, route);
     const noteFinished = (outcome: Pick<HostReapOutcome, 'killedPids' | 'entries'>): void => {
       if (outcome.killedPids.length > 0) {
         console.log(`[TASK-REAP] a reap that timed out finished later: killed ${outcome.killedPids.length} leftover process(es) for ${request.tasks.length} task(s): ${outcome.killedPids.join(', ')}`);
@@ -4747,7 +4765,7 @@ export class SessionManager extends EventEmitter {
       await settleReapFailure({ ...failure, mayRetry: false });
       return;
     }
-    noteFinished(await this.retryHostReapOnce({ ...request, tasks: idleTasks }, onLateEntries));
+    noteFinished(await this.retryHostReapOnce({ ...request, tasks: idleTasks }, onLateEntries, route));
   }
 
   /**
@@ -4758,6 +4776,7 @@ export class SessionManager extends EventEmitter {
     wslSpec: WslShellSpec,
     reapTasks: ReadonlyArray<{ taskId: string; directories: readonly string[] }>,
     onFailed: () => void,
+    route: TaskReapReportRoute,
   ): Promise<number[]> {
     const killedPids: number[] = [];
     // The distro's script cannot tell which processes run under a PTY this
@@ -4792,7 +4811,7 @@ export class SessionManager extends EventEmitter {
       }, (error) => {
         // The error's text can name task directories: local log only.
         console.warn('[TASK-REAP] WSL reap failed (non-fatal):', error);
-        reportTaskReapFailure('reap', 'wsl_error');
+        reportOrHoldTaskReapFailure({ stage: 'reap', code: 'wsl_error', caller: route.caller }, route.hold);
         onFailed();
       }, reapableInDistro));
     }
@@ -4833,7 +4852,7 @@ export class SessionManager extends EventEmitter {
       );
     } catch (error) {
       console.warn('[TASK-REAP] stop failed (non-fatal):', error);
-      void settleReapFailure({ stage: 'stop', code: hostFailureCodeOf(error), hostGapMark, mayRetry: false });
+      void settleReapFailure({ stage: 'stop', code: hostFailureCodeOf(error), hostGapMark, mayRetry: false, caller: 'leftover_list' });
       return 'failed';
     }
     noteHostStopResult(result, hostGapMark);

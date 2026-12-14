@@ -127,7 +127,7 @@ describe('kill() then reapTaskProcesses', () => {
     // A young session: its PTY is parked on the grace, not killed.
     expect(mockPty.kill).not.toHaveBeenCalled();
 
-    const reaping = manager.reapTaskProcesses(tmpDir, [{ id: TASK, worktreePath: null }], { stop: true });
+    const reaping = manager.reapTaskProcesses(tmpDir, [{ id: TASK, worktreePath: null }], { caller: 'task_cleanup', stop: true });
     // A fixed wait, on purpose: the absence of a host call cannot be polled. A
     // reap that did not wait reaches the host after one directory lookup, a few
     // milliseconds. A slow machine can only make broken wiring pass this check,
@@ -149,7 +149,7 @@ describe('kill() then reapTaskProcesses', () => {
     const { session } = await spawnTaskSession(manager);
 
     manager.kill(session.id, { immediate: true });
-    await manager.reapTaskProcesses(tmpDir, [{ id: TASK, worktreePath: null }], { stop: true });
+    await manager.reapTaskProcesses(tmpDir, [{ id: TASK, worktreePath: null }], { caller: 'task_cleanup', stop: true });
 
     expect(reapTaggedProcesses).toHaveBeenCalledTimes(1);
   });
@@ -181,7 +181,7 @@ describe('kill() then reapTaskProcesses', () => {
     await vi.waitFor(() => { expect(mockPty.kill).toHaveBeenCalled(); });
     expect(order).toEqual([]);
 
-    const reaping = manager.reapTaskProcesses(tmpDir, [{ id: TASK, worktreePath: null }], { stop: true });
+    const reaping = manager.reapTaskProcesses(tmpDir, [{ id: TASK, worktreePath: null }], { caller: 'task_cleanup', stop: true });
     // A fixed wait, on purpose: the absence of a host call cannot be polled. A
     // reap that did not wait reaches the host after one directory lookup, a few
     // milliseconds. A slow machine can only make broken wiring pass this check,
@@ -209,7 +209,7 @@ describe('kill() then reapTaskProcesses', () => {
 
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     manager.kill(session.id);
-    const reaping = manager.reapTaskProcesses(tmpDir, [{ id: TASK, worktreePath: null }], { stop: true });
+    const reaping = manager.reapTaskProcesses(tmpDir, [{ id: TASK, worktreePath: null }], { caller: 'task_cleanup', stop: true });
     try {
       // Past the force-kill, well inside the reap's own wait. The reap's bound
       // is a fake timer too, so a bound shorter than the grace fires here.

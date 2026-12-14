@@ -857,6 +857,19 @@ in one Sentry org, one triage surface.
     `10k+`). They describe what the CLI printed, not anything the user wrote, and Settings >
     Privacy lists them. They say whether skipping text before the first bracket would read the
     answer, which the client deliberately does not try until a report says it would help.
+    The three ladder reads (by number, by branch, by commit) also send `ran_for`, how long the CLI
+    ran (`ranForBucket`), and `caller`, who asked (`PRLookupCaller`): `refresh_poll` (the refresh
+    scheduler), `link_pass` (a link pass whose failed read shows nobody anything: after a push or a
+    commit, a promote, a task save, an agent's task write, a pull request candidate, a re-poll),
+    `person` (Refresh pull request) or `agent` (the `kangentic_link_pr` tool). Both are detail tags.
+    `linkPR` takes the caller as a required option, so a new call site has to pick one, and it rides
+    `PRResolveOptions.lookupCaller` to every connector. GitHub and Azure DevOps send both tags;
+    GitLab and Bitbucket read over HTTP with no CLI to time, so they send `caller` alone. A background
+    caller (`refresh_poll`, `link_pass`) keeps the link on this failure and shows nobody anything, so
+    it sends `warning`; anything else, and a read with no caller, sends `error`. The deciding word is
+    also a tag, `requested_by` (`background` or `person`), so it is in the latch key: a background
+    warning never spends the key a person's later failure of the same kind would report under.
+    Sentry DESKTOP-7M on 0.72.0 was a cut-short reply from the commit read, which could say neither.
   - `board_config` (tag `stage`: `write_back`): the export of the board to `kangentic.json` after
     an edit or a project open threw (`doWriteBack` in `board-config-manager.ts`). Two of its callers,
     a debounce timer and the open path, drop the line it returns, so a board edit that never
@@ -1844,8 +1857,19 @@ in one Sentry org, one triage surface.
   reap on a Mac in the background, whose `lsappinfo` ran out of time twice. On 0.70.0 it came back
   with the app in front and `host_gap: no`, which the retry did not cover then. Nothing else reaps
   a Command Terminal's tag, so its reaper also runs a reap that did not finish once more a minute
-  later. `pass`, `cause`, `host_gap` and `retried` stay out of the message and the once-per-launch
-  key, so none of them splits the issue. A Stop
+  later. Every report carries `caller`, who reaped (`TaskReapCaller`): `done_move`, `task_cleanup`,
+  `mcp_delete`, `project_delete`, `startup_sweep`, `command_terminal`, `lost_command_terminal`, or
+  `leftover_list` for a Stop. A caller that reaps again later (the Command Terminal reaper, and the
+  lost-terminal reap after a pty host crash) holds its first reap's reports until the later reap
+  settles them (`TaskReapReportHold`): it sends them once, with `later_reap: failed`, when the later
+  reap fails too, and counts them in usage analytics (`app_error`, `reason`
+  `reap_failed_later_reap_done` or `reap_failed_later_reap_skipped`, once per stage, code and
+  outcome per run) when the later reap finishes, or never runs because a terminal runs under the
+  tag again or the reaper was disposed. A quit drops what is held. Holding spends no key. Sentry
+  DESKTOP-71 on 0.72.0 was a Command Terminal reap reported at its inline retry, before the later
+  reap that may have finished the job.
+  `pass`, `cause`, `host_gap`, `retried`, `caller` and `later_reap` stay out of the message and the
+  once-per-launch key, so none of them splits the issue. A Stop
   that refused a process, such as Kangentic's own tree or a held PTY, is not reported. Neither is
   one that found the process still running after the force kill), an orphan sweep at project open
   that refused to clear most of a folder (`source: orphan_sweep_refused`, `pruneDirectory` in
@@ -2328,7 +2352,11 @@ in one Sentry org, one triage surface.
   on (card reason `shim-unreadable`, DESKTOP-4Z). A command too long for its shell
   (`AgentCommandTooLongError`) is refused by design and its card says `prompt-too-long`, so
   `reportPreflightFailure` counts it as `spawn_failed` and sends nothing, on every path, and spends
-  no key (Sentry DESKTOP-3Z spent the run's one OpenCode resume key on one). A remote start its
+  no key (Sentry DESKTOP-3Z spent the run's one OpenCode resume key on one). An agent set to run
+  on a remote server with no server URL (`resolveExecutionTarget`,
+  `src/main/agent/shared/execution-target.ts`) throws a `UserConfigurationError` whose message
+  names Settings > Agent: a setting the user left empty, so it counts `spawn_failed` and sends
+  nothing (Sentry DESKTOP-2P and DESKTOP-3Z on 0.72.0 were that throw filed as a defect). A remote start its
   host's link refused (`isRemoteLinkRefusal`: a `HostUnreachableError` or `UnsupportedOnHostError`,
   or a `HostRequestUnansweredError` whose `code` is `HOST_LINK_STOPPED` or `HOST_LINK_DOWN`, bare or
   as the `cause` of a wrapper) goes the same way at `preflight`, and at `pty_spawn` `recordSpawnFailure` keeps its
@@ -2543,6 +2571,24 @@ in one Sentry org, one triage surface.
   `merge-base`, `rev-parse`, `worktree` and so on), else `other`, or `unknown` for an error built
   without its arguments. It is in the chokepoint latch key beside `git_cause`, since every git
   failure throws from one line.
+
+  A local git that could not start at all rejects with a string `code: 'ENOENT'` (the child never
+  ran). When the folder it ran in is still there, `runGitCommand` asks where git is on PATH
+  (`gitBinaryOnPath`, `src/main/git/git-detector.ts`, the same `which` lookup the git detector
+  uses, run only on this failure). No git on PATH throws `GitNotOnPathError`, a
+  `UserConfigurationError` that keeps the spawn error's message and `code`: a user's setup, so the
+  churn read, the branch list and every other chokepoint skip it, and a launch counts it as
+  `spawn_failed`. A git that is on PATH and still could not start keeps reporting, with a
+  `git_binary` tag read from the found file's extension alone, never its path: `exe` (`.exe` or `.com`,
+  or no extension off Windows), `script_shim` (`.cmd` or `.bat`) or `other`. It is in the latch key
+  beside `git_subcommand`. Sentry DESKTOP-5S on 0.72.0 was a churn read's `spawn git ENOENT` in a
+  folder that was there, with nothing to say which. Probed on Windows 11 with a scratch folder holding
+  only `git.cmd` on PATH: `which` finds the shim and `execFile('git')` fails ENOENT, because
+  `execFile` never starts a `.cmd`. So a git installed only as a shim (scoop, a version manager)
+  reads `script_shim`. Starting git through its shim is its own change and is not made here.
+  `tests/unit/error-reporting-session-steps-behavior.test.ts` and
+  `error-reporting-ipc-misc-behavior.test.ts` run both outcomes through the real churn read and
+  branch list.
 
   Sentry DESKTOP-5N, a churn read's `git status` that exited 128 with `git_cause=other`, was
   probed with the churn read's exact arguments in a linked worktree on git 2.51.0 (the same test
@@ -2997,6 +3043,14 @@ this".
   permissions are not a defect in the app (Sentry DESKTOP-28 was this folder arriving through the
   config write instead). The Add project flow turns the sentinel into a toast, and nothing is
   registered, so `project_create` does not fire either.
+- **A reap failure a later reap settled is counted, not reported.** A Command Terminal's reap, and
+  a lost terminal's after a pty host crash, run once more a minute later when the first did not
+  finish. The first reap's failure reports wait on a `TaskReapReportHold`
+  (`src/main/pty/task-reap-failure-report.ts`) until that later reap settles. A later reap that
+  finishes sends `app_error` with `reason: reap_failed_later_reap_done`, and one skipped because a
+  terminal runs under the tag again sends `reap_failed_later_reap_skipped`. Each carries `stage`,
+  `code`, `platform` and `caller`, once per stage, code and outcome per run. A later reap that fails
+  too sends the held reports, tagged `later_reap: failed` (the `pty` bullet above).
 - **A worktree the task's reap left a process in, or that no probe can explain, is counted, not
   reported.** Every terminal transition runs `reapTaskLeftovers`
   (`src/main/ipc/helpers/task-cleanup.ts`) before it removes the task's worktree. The reap keeps some processes on purpose (shared, outside, a visible app, under
