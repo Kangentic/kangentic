@@ -1,4 +1,5 @@
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -29,6 +30,15 @@ type FakeExecFile = (command: string, args: string[]) => string;
 
 const channels = requireFromRepo('./scripts/release-channels.js') as {
   CASK_RELATIVE_PATH: string;
+  parseArgs: (argv: string[]) => {
+    channel: string | undefined;
+    tag: string | undefined;
+    repo: string;
+    tapDirectory: string | null;
+    dryRun: boolean;
+  };
+  writeJobOutput: (name: string, value: boolean | string) => void;
+  caskAssetName: (version: string, arch: string) => string;
   decideChannelBump: (input: { tag: string; currentVersion: string | null }) => ChannelDecision;
   compareVersions: (left: string, right: string) => number;
   assetDigests: (assets: ReleaseAsset[], names: string[]) => Record<string, string>;
@@ -139,6 +149,137 @@ describe('renderCask', () => {
   it('refuses to overwrite a cask it cannot read a version from', () => {
     expect(() => channels.readCaskVersion('cask "kangentic" do\nend\n')).toThrow(/declares no version/);
   });
+
+  // A fork or a renamed repo must download from itself, not from the default repo.
+  it('downloads from the repo it was given, for every arch, as the whole url', () => {
+    const forkRepo = 'example-org/example-app';
+    const forkCask = channels.renderCask({ version, repo: forkRepo, digests });
+    const urlTemplate = forkCask.match(/^\s*url "(.+)"$/m)?.[1];
+    if (!urlTemplate) throw new Error('The cask has no url stanza.');
+    for (const arch of MAC_ARCHES) {
+      const expandedUrl = urlTemplate.replace(/#\{version\}/g, version).replace(/#\{arch\}/g, arch);
+      expect(expandedUrl).toBe(
+        `https://github.com/${forkRepo}/releases/download/v${version}/${channels.caskAssetName(version, arch)}`,
+      );
+    }
+    expect(forkCask).not.toContain(REPO);
+  });
+
+  it('installs the app and cleans up after it', () => {
+    expect(cask).toMatch(/^\s*app "Kangentic\.app"$/m);
+    expect(cask).toMatch(/^\s*depends_on macos: :ventura$/m);
+    expect(cask).toMatch(/^\s*uninstall quit: "com\.kangentic\.app"$/m);
+    expect(cask).toContain('"~/Library/Application Support/kangentic"');
+  });
+});
+
+describe('parseArgs', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('reads the channel, the tag and every flag', () => {
+    expect(
+      channels.parseArgs(['homebrew', 'v1.2.3', '--tap-dir', '/tmp/tap', '--repo', 'a/b', '--dry-run']),
+    ).toEqual({ channel: 'homebrew', tag: 'v1.2.3', repo: 'a/b', tapDirectory: '/tmp/tap', dryRun: true });
+  });
+
+  it('falls back to GITHUB_REPOSITORY, then to the default repo, when --repo is absent', () => {
+    vi.stubEnv('GITHUB_REPOSITORY', 'example-org/example-app');
+    expect(channels.parseArgs(['homebrew', 'v1.2.3']).repo).toBe('example-org/example-app');
+    vi.stubEnv('GITHUB_REPOSITORY', '');
+    expect(channels.parseArgs(['homebrew', 'v1.2.3']).repo).toBe('Kangentic/kangentic');
+  });
+
+  it('defaults to no tap directory and a real run', () => {
+    const options = channels.parseArgs(['homebrew', 'v1.2.3']);
+    expect(options.tapDirectory).toBeNull();
+    expect(options.dryRun).toBe(false);
+  });
+});
+
+describe('writeJobOutput', () => {
+  let outputDirectory: string;
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    fs.rmSync(outputDirectory, { recursive: true, force: true });
+  });
+
+  // The push step gates on `steps.cask.outputs.bump == 'true'`, so the line has to be exact.
+  it('appends name=value and a newline to the GITHUB_OUTPUT file', () => {
+    outputDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'kangentic-output-'));
+    const outputFile = path.join(outputDirectory, 'output');
+    vi.stubEnv('GITHUB_OUTPUT', outputFile);
+    channels.writeJobOutput('bump', true);
+    expect(fs.readFileSync(outputFile, 'utf8')).toBe('bump=true\n');
+  });
+
+  it('writes nothing and does not throw when there is no GITHUB_OUTPUT', () => {
+    outputDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'kangentic-output-'));
+    vi.stubEnv('GITHUB_OUTPUT', '');
+    expect(() => channels.writeJobOutput('bump', true)).not.toThrow();
+    expect(fs.readdirSync(outputDirectory)).toEqual([]);
+  });
+});
+
+describe('release-channels.js as the workflow runs it', () => {
+  const scriptPath = path.join(REPO_ROOT, 'scripts', 'release-channels.js');
+  let workDirectory: string;
+
+  function runScript(args: string[]): { status: number | null; stderr: string; jobOutput: string | null } {
+    workDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'kangentic-cli-'));
+    const outputFile = path.join(workDirectory, 'github-output');
+    const result = spawnSync(process.execPath, [scriptPath, ...args.map((arg) => arg.replace('<work>', workDirectory))], {
+      env: { ...process.env, GITHUB_OUTPUT: outputFile },
+      encoding: 'utf8',
+    });
+    return {
+      status: result.status,
+      stderr: result.stderr,
+      jobOutput: fs.existsSync(outputFile) ? fs.readFileSync(outputFile, 'utf8') : null,
+    };
+  }
+
+  afterEach(() => {
+    fs.rmSync(workDirectory, { recursive: true, force: true });
+  });
+
+  it('exits 0 with bump=false for an older tag, without needing gh', () => {
+    // The tap lives inside the work directory the helper creates, so the cask is written first.
+    workDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'kangentic-cli-seed-'));
+    const tapDirectory = path.join(workDirectory, 'tap');
+    const caskPath = path.join(tapDirectory, channels.CASK_RELATIVE_PATH);
+    fs.mkdirSync(path.dirname(caskPath), { recursive: true });
+    const digests = channels.assetDigests(releaseAssets('0.56.0'), channels.caskAssetNames('0.56.0'));
+    fs.writeFileSync(caskPath, channels.renderCask({ version: '0.56.0', repo: REPO, digests }));
+    const outputFile = path.join(workDirectory, 'github-output');
+
+    const result = spawnSync(process.execPath, [scriptPath, 'homebrew', 'v0.55.0', '--tap-dir', tapDirectory], {
+      env: { ...process.env, GITHUB_OUTPUT: outputFile },
+      encoding: 'utf8',
+    });
+
+    expect(result.status).toBe(0);
+    expect(fs.readFileSync(outputFile, 'utf8')).toBe('bump=false\n');
+  });
+
+  it('exits 1 naming the error and that the release stands when --tap-dir is missing', () => {
+    const result = runScript(['homebrew', 'v0.55.0']);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('::error::');
+    expect(result.stderr).toContain('The release stands');
+    expect(result.jobOutput).toBeNull();
+  });
+
+  it.each([
+    ['no tag', ['homebrew']],
+    ['another channel', ['winget', 'v0.55.0', '--tap-dir', '<work>']],
+  ])('prints the usage and exits 1 for %s', (_label, args) => {
+    const result = runScript(args);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('Usage:');
+  });
 });
 
 describe('runHomebrew', () => {
@@ -220,6 +361,41 @@ describe('runHomebrew', () => {
     );
     expect(result.bump).toBe(true);
     expect(readCask()).toBe(renderedFor('0.56.0'));
+  });
+
+  it.each([
+    ['an existing cask', () => renderedFor('0.55.0')],
+    ['an empty tap', () => null],
+  ])('leaves %s alone for a tag that is not a plain release, and never reads the release', (_label, caskFor) => {
+    const existingCask = caskFor();
+    makeTap(existingCask);
+    const result = channels.runHomebrew(
+      { tag: 'v0.56.0-rc.1', repo: REPO, tapDirectory, dryRun: false },
+      { execFile: () => { throw new Error('a pre-release tag must not read the release'); } },
+    );
+    expect(result.bump).toBe(false);
+    const caskPath = path.join(tapDirectory, channels.CASK_RELATIVE_PATH);
+    if (existingCask === null) expect(fs.existsSync(caskPath)).toBe(false);
+    else expect(readCask()).toBe(existingCask);
+  });
+
+  // tests/fixtures/github-release-assets-v0.55.0.json is a real capture of
+  // `gh api repos/Kangentic/kangentic/releases/tags/v0.55.0 --jq '[.assets[] | select(.name | endswith(".dmg"))]'`,
+  // so the digest field has the shape GitHub really returns.
+  it('writes the hashes from a real release API capture onto the right arch keys', () => {
+    makeTap(null);
+    const capturedAssets = fs.readFileSync(
+      path.join(REPO_ROOT, 'tests', 'fixtures', 'github-release-assets-v0.55.0.json'),
+      'utf8',
+    );
+    const result = channels.runHomebrew(
+      { tag: 'v0.55.0', repo: REPO, tapDirectory, dryRun: false },
+      { execFile: () => capturedAssets },
+    );
+    expect(result.bump).toBe(true);
+    const cask = readCask();
+    expect(cask).toContain('arm:   "f9192a03d843d4889549df17d75a04cb44eb783145785afcc7be9d2e43389545"');
+    expect(cask).toContain('intel: "e98f7268d9c12f88f3d8225e933e1bb073e85f7ebea38a9d888e52f20ba066b8"');
   });
 
   it('writes nothing on a dry run', () => {

@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
 
 const mocks = vi.hoisted(() => ({
   electronMock: {
@@ -25,7 +27,8 @@ const mocks = vi.hoisted(() => ({
   trackEventMock: vi.fn(),
   existsSyncMock: vi.fn(),
   // The pacman database as a test wants it, or null for a host with none.
-  pacmanDatabase: null as Record<string, string> | null,
+  // A null value is an entry whose files list cannot be read.
+  pacmanDatabase: null as Record<string, string | null> | null,
 }));
 
 vi.mock('electron', () => mocks.electronMock);
@@ -55,7 +58,7 @@ vi.mock('fs', async () => {
       }
       const entryName = String(target).slice(pacmanRoot.length + 1).replace(/\/files$/, '');
       const filesList = mocks.pacmanDatabase?.[entryName];
-      if (filesList === undefined) throw missingDatabase();
+      if (filesList === undefined || filesList === null) throw missingDatabase();
       return filesList;
     },
   };
@@ -1415,7 +1418,7 @@ describe('a pacman-owned install', () => {
     expect(mocks.trackEventMock).not.toHaveBeenCalled();
   });
 
-  it('keeps the updater when the running copy is not the one pacman installed', () => {
+  it('does not claim the install when the running copy is not the one pacman installed', () => {
     mocks.pacmanDatabase = { 'kangentic-bin-0.55.0-1': installedFiles };
     Object.defineProperty(process, 'resourcesPath', {
       value: '/home/dev/unpacked/resources',
@@ -1425,7 +1428,7 @@ describe('a pacman-owned install', () => {
     expect(isOwnedByPacman()).toBe(false);
   });
 
-  it('keeps the updater when another package merely shares the prefix', () => {
+  it('does not claim the install when another package merely shares the prefix', () => {
     mocks.pacmanDatabase = { 'kangentic-tools-1.0-1': 'usr/\nusr/bin/\n' };
 
     expect(isOwnedByPacman()).toBe(false);
@@ -1439,12 +1442,62 @@ describe('a pacman-owned install', () => {
     expect(mocks.autoUpdaterMock.on).toHaveBeenCalled();
   });
 
-  it('keeps the updater when an entry cannot be read, because a miss must stay harmless', () => {
+  it('does not claim the install when an entry cannot be read, because a miss must stay harmless', () => {
+    // The directory still lists the entry (ownKeys is intact), but every files read misses,
+    // which the fs mock turns into ENOENT.
     mocks.pacmanDatabase = new Proxy({ 'kangentic-bin-0.55.0-1': '' }, {
       get: () => undefined,
     });
 
     expect(isOwnedByPacman()).toBe(false);
+  });
+
+  // One stale entry that sorts first must not hide the entry that owns the install.
+  it('finds the owning entry even when an earlier Kangentic entry cannot be read', () => {
+    mocks.pacmanDatabase = {
+      'kangentic-aaa-1.0-1': null,
+      'kangentic-bin-0.55.0-1': installedFiles,
+    };
+
+    expect(isOwnedByPacman()).toBe(true);
+  });
+
+  // The pacman check has to run before the manifest check. Otherwise a pacman install that
+  // also lacks app-update.yml would count a missing_manifest error for a normal state.
+  it('stands down for pacman before the manifest check, counting nothing', () => {
+    mocks.existsSyncMock.mockReturnValue(false);
+    mocks.pacmanDatabase = { 'kangentic-bin-0.55.0-1': installedFiles };
+
+    initUpdater(fakeWindow);
+
+    expect(mocks.electronMock.ipcMain.handle.mock.calls.map((call) => call[0]))
+      .toEqual([IPC.UPDATE_CHECK, IPC.UPDATE_INSTALL]);
+    expect(mocks.autoUpdaterMock.on).not.toHaveBeenCalled();
+    expect(mocks.trackEventMock).not.toHaveBeenCalled();
+  });
+
+  // Written from pacman's documented local database format (%FILES% header, root-relative
+  // paths, trailing slash on directories, a %BACKUP% section of path<TAB>md5). No Arch host
+  // was available to capture a real one.
+  describe('with a files list in the format libalpm writes', () => {
+    const libalpmFilesList = fs.readFileSync(
+      path.join(__dirname, '..', 'fixtures', 'pacman-local-files-kangentic-bin.txt'),
+      'utf8',
+    );
+
+    it('names the resources directory and nothing that merely sits under or beside it', () => {
+      expect(pacmanFilesListDirectory(libalpmFilesList, '/opt/Kangentic/resources')).toBe(true);
+      expect(pacmanFilesListDirectory(libalpmFilesList, '/opt/Kangentic/resources/app.asar/x')).toBe(false);
+      expect(pacmanFilesListDirectory(libalpmFilesList, '/opt/Other/resources')).toBe(false);
+      // A file is listed without a trailing slash, so it is not a directory hit.
+      expect(pacmanFilesListDirectory(libalpmFilesList, '/opt/Kangentic/resources/app.asar')).toBe(false);
+    });
+
+    it('is claimed as owned when it is the entry of the running install', () => {
+      mocks.pacmanDatabase = { 'kangentic-bin-0.55.0-1': libalpmFilesList };
+
+      expect(isOwnedByPacman()).toBe(true);
+    });
   });
 
   it('never reads the database on another platform', () => {
