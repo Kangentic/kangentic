@@ -145,7 +145,8 @@ on a Mac, because Ctrl+click there is a right click and opens the context menu).
 (Settings > Behavior > Links, `linkClickTarget`, the default browser unless changed), and Ctrl click
 (Cmd on a Mac) opens the other: the OS default browser through `shell:openExternal`, or the
 Kangentic browser beside that terminal. The two clicks are fixed and the setting swaps the browsers,
-so there is no hotkey to rebind. The same rule opens a PR pill and a task's artifacts
+so there is no hotkey to rebind. The same rule opens a PR pill and a task's artifacts, except a
+link on a board card, which always opens the default browser (#1452)
 (`src/renderer/utils/link-open.ts`, `planLinkActions`); `terminal-links/link-targets.ts` reads the
 setting at hover and at click and routes the open. The host decides whether a Kangentic browser is
 beside the terminal (`useTerminal`'s `linkBrowser` option): a task window offers its pane while the

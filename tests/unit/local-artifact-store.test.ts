@@ -245,6 +245,85 @@ describe('LocalArtifactStore', () => {
     expect((await store.retakeOriginal(TASK_ID, captured.id, page('<p>sign in</p>'))).retaken).toBe(false);
   });
 
+  // #1452: a retake follows the page's name until a person or an agent names the copy.
+  it('renames a retaken copy until a rename or a named save chooses its name', async () => {
+    const linked = await store.saveOriginal({ taskId: TASK_ID, name: 'Sign in', kind: 'web', url: 'https://example.com/review', files: page('<p>sign in</p>') });
+    const followed = await store.retakeOriginal(TASK_ID, linked.id, page('<p>review</p>'), 'Checkout review');
+    expect(followed.renamed).toBe(true);
+    expect((await store.get(TASK_ID, linked.id))?.name).toBe('Checkout review');
+
+    const chosen = await store.rename(TASK_ID, linked.id, 'Header review');
+    expect(chosen?.nameChosen).toBe(true);
+    const kept = await store.retakeOriginal(TASK_ID, linked.id, page('<p>review again</p>'), 'Some other title');
+    expect(kept.retaken).toBe(true);
+    expect(kept.renamed).toBe(false);
+    expect((await store.get(TASK_ID, linked.id))?.name).toBe('Header review');
+
+    // An agent's save that passes a name chooses it too.
+    const other = await store.saveOriginal({ taskId: TASK_ID, name: 'Sign in', kind: 'web', url: 'https://example.com/other', files: page() });
+    expect(other.nameChosen).toBeUndefined();
+    const saved = await store.saveVersion({ taskId: TASK_ID, artifactId: other.id, name: 'Other review', files: page('<p>v1</p>') });
+    expect(saved.artifact.nameChosen).toBe(true);
+    const unnamed = await store.saveVersion({ taskId: TASK_ID, artifactId: other.id, files: page('<p>v2</p>') });
+    expect(unnamed.artifact.nameChosen).toBe(true);
+  });
+
+  it('marks a named save that replaces the latest version as chosen, and keeps the mark on an unnamed replace', async () => {
+    const linked = await store.saveOriginal({ taskId: TASK_ID, name: 'Sign in', kind: 'web', url: 'https://example.com/replace', files: page() });
+    const first = await store.saveVersion({ taskId: TASK_ID, artifactId: linked.id, files: page('<p>v1</p>') });
+    expect(first.artifact.nameChosen).toBeUndefined();
+
+    const named = await store.saveVersion({ taskId: TASK_ID, artifactId: linked.id, name: 'Replaced review', replaceVersion: first.version, files: page('<p>v1b</p>') });
+    expect(named.replaced).toBe(true);
+    expect(named.artifact.name).toBe('Replaced review');
+    expect(named.artifact.nameChosen).toBe(true);
+    expect((await store.get(TASK_ID, linked.id))?.nameChosen).toBe(true);
+
+    const unnamed = await store.saveVersion({ taskId: TASK_ID, artifactId: linked.id, replaceVersion: named.version, files: page('<p>v1c</p>') });
+    expect(unnamed.replaced).toBe(true);
+    expect(unnamed.artifact.nameChosen).toBe(true);
+    expect(unnamed.artifact.name).toBe('Replaced review');
+  });
+
+  it('reports no rename when a retake is given the name the copy already has', async () => {
+    const linked = await store.saveOriginal({ taskId: TASK_ID, name: 'Usage review', kind: 'web', url: 'https://example.com/same', files: page('<p>old</p>') });
+    const retaken = await store.retakeOriginal(TASK_ID, linked.id, page('<p>new</p>'), 'Usage review');
+    expect(retaken.retaken).toBe(true);
+    expect(retaken.renamed).toBe(false);
+    expect(retaken.artifact.name).toBe('Usage review');
+  });
+
+  // A decision, not an accident: an artifact.json from before `nameChosen` existed cannot say who
+  // named it, so it follows the link's name, the same as a copy nobody named.
+  it('a record from before the mark existed follows the link\'s name on its next retake', async () => {
+    const linked = await store.saveOriginal({ taskId: TASK_ID, name: 'Sign in', kind: 'web', url: 'https://example.com/legacy', files: page('<p>old</p>') });
+    await store.rename(TASK_ID, linked.id, 'Header review');
+    const recordPath = path.join(projectPath, '.kangentic', 'artifacts', TASK_ID, linked.id, 'artifact.json');
+    const record = JSON.parse(fs.readFileSync(recordPath, 'utf8')) as Record<string, unknown>;
+    expect(record.nameChosen).toBe(true);
+    delete record.nameChosen;
+    fs.writeFileSync(recordPath, JSON.stringify(record));
+    expect((await store.get(TASK_ID, linked.id))?.nameChosen).toBeUndefined();
+
+    const retaken = await store.retakeOriginal(TASK_ID, linked.id, page('<p>new</p>'), 'Checkout review');
+    expect(retaken.renamed).toBe(true);
+    expect((await store.get(TASK_ID, linked.id))?.name).toBe('Checkout review');
+  });
+
+  it('keeps a chosen name through deleting every version, then a retake', async () => {
+    const linked = await store.saveOriginal({ taskId: TASK_ID, name: 'Sign in', kind: 'web', url: 'https://example.com/kept', files: page('<p>old</p>') });
+    await store.rename(TASK_ID, linked.id, 'Header review');
+    const saved = await store.saveVersion({ taskId: TASK_ID, artifactId: linked.id, files: page('<p>v1</p>') });
+    const emptied = await store.deleteVersions(TASK_ID, linked.id, [saved.version]);
+    expect(emptied.versions).toEqual([]);
+    expect(emptied.nameChosen).toBe(true);
+
+    const retaken = await store.retakeOriginal(TASK_ID, linked.id, page('<p>new</p>'), 'Some other title');
+    expect(retaken.retaken).toBe(true);
+    expect(retaken.renamed).toBe(false);
+    expect((await store.get(TASK_ID, linked.id))?.name).toBe('Header review');
+  });
+
   it('never lets a save still writing put a deleted task folder back', async () => {
     const taskFolder = path.join(projectPath, '.kangentic', 'artifacts', TASK_ID);
     const { artifact } = await store.saveVersion({ taskId: TASK_ID, name: 'Board', files: page() });

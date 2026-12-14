@@ -288,6 +288,13 @@ Rename an artifact: `artifactId` and `name`, the card's title, held to the same 
 `kangentic_artifact_save` holds a new name to. Its versions and its place in the card list do not
 change.
 
+A rename, and a `kangentic_artifact_save` that passes `name` for an existing artifact, mark the
+name as chosen (`nameChosen` in `artifact.json`). A link's copy without that mark is named after
+the link's own name on the task, else the page's title, and takes the name again each time the
+Artifacts view copies the link's page anew (#1452). A chosen name is never replaced that way. A
+record saved before the mark existed has none, so a copy renamed then takes the link's name on its
+next new copy.
+
 ## kangentic_artifact_delete
 
 Delete what the owner asked for, which cannot be undone. With `version`, that one version; with

@@ -16,7 +16,7 @@ import { markLiveLinkGuest } from '../../artifacts/local/live-link-guests';
 import { pickBoardElement } from '../../artifacts/local/board-pick';
 import { IPC } from '../../../shared/ipc-channels';
 import { RefusalError } from '../../../shared/error-reporting/refusal';
-import { isArtifactTaskId, isLocalArtifactId } from '../../../shared/artifacts/local-artifacts';
+import { cleanArtifactName, isArtifactTaskId, isLocalArtifactId, linkKey } from '../../../shared/artifacts/local-artifacts';
 import type { ArtifactImportProgress, ArtifactPublishing, ArtifactSendResult, LocalArtifact, LocalArtifactUrls, LocalArtifactsChangedEvent } from '../../../shared/types';
 import { guideConversationOf, inDeliveryOrder, sendArtifactMessage } from '../../artifacts/local/artifact-delivery';
 import { activeArtifactPublisher } from '../../artifacts/local/artifact-publish';
@@ -243,13 +243,27 @@ export function registerLocalArtifactHandlers(context: IpcContext): void {
     importsInFlight.get(`${projectId}:${importId}`)?.abort(new RefusalError('Bringing the file in was canceled.'));
   });
 
+  // One copy per task and link: a request for a link already being copied waits for that copy,
+  // and one for a link the task already holds a copy of gets that copy, whichever window asked.
   ipcMain.handle(IPC.ARTIFACTS_SNAPSHOT_ORIGINAL, async (_event, taskId: unknown, url: unknown, projectId: unknown): Promise<LocalArtifact> => {
     const scope = scopeOf(context, projectId, taskId);
     if (typeof url !== 'string') throw new RefusalError('That is not a web address.');
     const link = linkKind(url);
-    // The page loads outside the lock: it takes seconds, and a save is its own turn in the store.
-    const original = await originalFromAnyLink({ projectId: scope.projectId, taskId: scope.taskId, url: link.url, kind: link.kind });
-    return saveOriginalOf(context, scope, original);
+    // Read and set with no await between, so two requests never both find the map empty.
+    const key = `${scope.projectId}:${scope.taskId}:${linkKey(link.url.href)}`;
+    const inFlight = copiesInFlight.get(key);
+    if (inFlight) return inFlight;
+    const copying = (async () => {
+      const existing = await copyOfLink(scope, link.url.href);
+      if (existing) return existing;
+      // The page loads outside the lock: it takes seconds, and a save is its own turn in the store.
+      const original = await originalFromAnyLink({ projectId: scope.projectId, taskId: scope.taskId, url: link.url, kind: link.kind });
+      return saveOriginalOf(context, scope, { ...original, name: linkNameOnTask(scope, link.url.href) ?? original.name });
+    })().finally(() => {
+      if (copiesInFlight.get(key) === copying) copiesInFlight.delete(key);
+    });
+    copiesInFlight.set(key, copying);
+    return copying;
   });
 
   // A link's Original taken again (#1370 [41]): when the person leaves its live
@@ -265,10 +279,14 @@ export function registerLocalArtifactHandlers(context: IpcContext): void {
     // The page loads outside the lock; the store checks again that no version
     // landed meanwhile before it writes.
     const original = await originalFromAnyLink({ projectId: scope.projectId, taskId: scope.taskId, url: link.url, kind: link.kind });
+    // A copy nobody named follows the link's name on the task, else the page it shows now.
+    const name = linkNameOnTask(scope, source.url) ?? original.name;
     return withTaskLock(scope.taskId, async () => {
-      const { artifact: next, retaken } = await scope.store.retakeOriginal(scope.taskId, validArtifactId, original.files);
-      // The server never caches `original/`, so the next read is the new copy.
-      if (retaken) localArtifactEvents.emit('changed', { projectId: scope.projectId, taskId: scope.taskId, artifactId: validArtifactId, version: null });
+      const { artifact: next, retaken, renamed } = await scope.store.retakeOriginal(scope.taskId, validArtifactId, original.files, name);
+      // The server never caches `original/`, so the next read is the new copy. A new name is in the
+      // task row's index too, which the card reads.
+      if (renamed) await afterChange(context, scope, validArtifactId);
+      else if (retaken) localArtifactEvents.emit('changed', { projectId: scope.projectId, taskId: scope.taskId, artifactId: validArtifactId, version: null });
       return next;
     });
   });
@@ -358,6 +376,24 @@ function watchWindowEnd(sender: WebContents, watched: Set<number>, release: () =
     watched.delete(senderId);
     release();
   });
+}
+
+/** Links being copied now, by `projectId:taskId:link`, so a second request waits for the first copy. */
+const copiesInFlight = new Map<string, Promise<LocalArtifact>>();
+
+/** The task's copy of `url` already on disk (or the host), newest first, or null. */
+async function copyOfLink(scope: Scope, url: string): Promise<LocalArtifact | null> {
+  const key = linkKey(url);
+  const artifacts = await scope.store.list(scope.taskId);
+  const copies = artifacts.filter((artifact) => artifact.original?.url !== undefined && linkKey(artifact.original.url) === key);
+  return copies.sort((left, right) => right.createdAt.localeCompare(left.createdAt))[0] ?? null;
+}
+
+/** The name the task gives the link `url` (a person's, an agent's or a publish's), or null. */
+function linkNameOnTask(scope: Scope, url: string): string | null {
+  const key = linkKey(url);
+  const row = scope.tasks.getById(scope.taskId)?.artifacts?.find((artifact) => linkKey(artifact.url) === key);
+  return cleanArtifactName(row?.name);
 }
 
 /** Dropped files copying now, by `projectId:importId`, so a Cancel can reach one. */

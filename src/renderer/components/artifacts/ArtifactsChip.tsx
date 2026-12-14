@@ -2,7 +2,6 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState, type MouseEven
 import { Share2, Wallpaper } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { plural } from '@lingui/core/macro';
-import { useLinkOpener } from '../../hooks/useLinkOpener';
 import { formatTimeAgo } from '../../lib/datetime';
 import { LinkListMenu, type LinkListEditItem, type LinkListItem } from '../LinkListMenu';
 import { Pill } from '../Pill';
@@ -125,24 +124,29 @@ interface ArtifactMenuRow {
   sortTime: string;
 }
 
+/** A link on a card opens in the default browser: the task is not open yet (#1452). */
+function openLinkInDefaultBrowser(url: string): void {
+  void window.electronAPI.shell.openExternal(url);
+}
+
 /**
  * A task's artifacts on its board card (#1317, #1370): the Wallpaper mark and
  * the first artifact's name, then a chevron when there are more (#1349). Local
- * artifacts come first, as the Artifacts view's overview lists them. With one
- * artifact a click opens the task's window on the Artifacts view, on that
- * artifact when it has a copy here. With several it opens a menu: one row per
- * artifact, newest first, each opening its own artifact, then Edit artifacts,
- * which opens the view. A menu row for a link with no copy here opens in the
- * browser, as a link pill does. The pill centers a name that fits
- * its share of the row and cuts one that does not at the right (#1342); the
- * chevron stays.
+ * artifacts come first, as the Artifacts view's overview lists them. A link
+ * opens in the default browser on a click, whatever "Click opens links in" says,
+ * with no tip and no Ctrl+click alternative, copy or not (#1452). A local
+ * artifact opens the task's window on the Artifacts view, on that artifact.
+ * With one artifact the chip does that itself. With several it opens a menu:
+ * one row per artifact, newest first, each opening its own artifact, then Edit
+ * artifacts, which opens the view, where a link's copy is. The pill centers a
+ * name that fits its share of the row and cuts one that does not at the right
+ * (#1342); the chevron stays.
  *
  * The chip sits inside the card's own click and drag target, so its click
  * stops there, and the menu stops its own events (`LinkListMenu`).
  */
 export function ArtifactsCardChip({ task, testId }: ArtifactsCardChipProps) {
   const { t } = useLingui();
-  const opener = useLinkOpener(task.id);
   const [menuOpen, setMenuOpen] = useState(false);
   const anchorRef = useRef<HTMLSpanElement>(null);
   const closeMenu = useCallback(() => setMenuOpen(false), []);
@@ -159,7 +163,6 @@ export function ArtifactsCardChip({ task, testId }: ArtifactsCardChipProps) {
         sortTime: artifact.updatedAt,
         item: {
           url: `artifact:${artifact.id}`,
-          tipLabel: '',
           onSelect: () => openArtifactsView(taskId, artifact.id),
           content: (
             <>
@@ -177,9 +180,7 @@ export function ArtifactsCardChip({ task, testId }: ArtifactsCardChipProps) {
           sortTime: time,
           item: {
             url: link.artifact.url,
-            // A link that opens in the browser says where, and what each click does.
-            tipLabel: copy ? '' : link.name,
-            onSelect: copy ? () => openArtifactsView(taskId, copy.id) : undefined,
+            onSelect: () => openLinkInDefaultBrowser(link.artifact.url),
             content: (
               <>
                 <span className="flex text-fg-muted"><ArtifactSourceIcon url={link.artifact.url} platformId={link.platformId} /></span>
@@ -206,17 +207,24 @@ export function ArtifactsCardChip({ task, testId }: ArtifactsCardChipProps) {
   if (count === 0) return null;
 
   const countLabel = t`${plural(count, { one: '# artifact', other: '# artifacts' })}`;
+  // With no local artifact of its own, a card's one artifact is a link. A copy of it pairs with it.
+  const loneLinkUrl = count === 1 && ownLocal.length === 0 ? linkItems[0].artifact.url : null;
   const handleClick = (event: MouseEvent<HTMLElement>) => {
     event.stopPropagation();
     if (count > 1) {
       setMenuOpen((open) => !open);
       return;
     }
-    openArtifactsView(task.id, onlyArtifactId(task));
+    if (loneLinkUrl !== null) openLinkInDefaultBrowser(loneLinkUrl);
+    else openArtifactsView(task.id, onlyArtifactId(task));
   };
+  // A lone link carries no tip: the click opens the link it names.
+  let chipTip = t`Show artifacts`;
+  if (count > 1) chipTip = countLabel;
+  else if (loneLinkUrl !== null) chipTip = '';
   return (
     <span ref={anchorRef} className={CARD_SLOT_CLASS}>
-      <Tooltip label={count === 1 ? t`Show artifacts` : countLabel} enabled={!menuOpen}>
+      <Tooltip label={chipTip} enabled={!menuOpen}>
         <Pill
           shape="square"
           size="card"
@@ -238,7 +246,6 @@ export function ArtifactsCardChip({ task, testId }: ArtifactsCardChipProps) {
           onClose={closeMenu}
           anchorRef={anchorRef}
           items={menuItems}
-          opener={opener}
           editItem={editItem}
           wide
           testId={`${testId}-menu`}
