@@ -272,7 +272,7 @@ These are global-only settings that apply to the entire app.
 | Stop Leftover Processes | Stop what an agent left running in its folder when its task is done, moved back to To Do, or deleted, or when its Command Terminal ends. Off, nothing is stopped and the toast still lists what kept running. |
 | Close on Outside Click | Click empty space outside a task window to close it, on the board, the Agent Monitor, the Knowledge Graph, or the Workflows canvas. Controls, task cards, and running terminals still act on the first click, and dragging to pan the canvas never closes anything. An edit form with unsaved changes asks to save first. Closing a window does not kill its session. |
 | Restore Window Position | Remember window size and position between launches |
-| Click opens links in | Which browser a click on a link opens: your default browser (the default) or the Kangentic browser beside the task's terminal. Ctrl click (Cmd on macOS) opens the other one. Applies to terminal links, PR pills and a task's artifacts. |
+| Click opens links in | Which browser a click on a link opens: your default browser (the default) or the Kangentic browser beside the task's terminal. Ctrl click (Cmd on macOS) opens the other one. Applies to terminal links, PR pills and a task's artifacts, except a link on a board card, which always opens your default browser. |
 
 The Board tab's kangentic.json card has its own Auto-apply changes switch. See [Board Settings](#board-settings).
 

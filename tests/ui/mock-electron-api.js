@@ -1394,6 +1394,18 @@
     announceLocalArtifactChange(projectId, taskId, artifact.id);
     return JSON.parse(JSON.stringify(artifact));
   }
+  // A link as main compares it (linkKey): URL.href, or the text as written when it does not parse.
+  function mockLinkKey(link) {
+    try { return new URL(String(link).trim()).href; } catch (_error) { return String(link); }
+  }
+  // The name the task gives the link, as main reads it from the task row, or null.
+  function mockLinkNameOnTask(taskId, url) {
+    var task = tasks.find(function (row) { return row.id === taskId; });
+    var key = mockLinkKey(url);
+    var row = ((task && task.artifacts) || []).find(function (entry) { return mockLinkKey(entry.url) === key; });
+    var name = row && typeof row.name === 'string' ? row.name.trim() : '';
+    return name === '' ? null : name;
+  }
   function announceLocalArtifactChange(projectId, taskId, artifactId) {
     var changed = { projectId: projectId, taskId: taskId, artifactId: artifactId, version: null };
     localArtifactListeners.slice().forEach(function (listener) { listener(changed); });
@@ -3183,7 +3195,12 @@
         try { parsed = new URL(url); } catch (_error) { throw new Error('That is not a web address.'); }
         var host = parsed.hostname.replace(/^www\./, '');
         var kind = /(^|\.)figma\.com$/.test(host) ? 'figma' : /(^|\.)claude\.ai$/.test(host) ? 'claude' : 'web';
-        return addMockOriginal(projectId, taskId, host, { kind: kind, url: parsed.href, file: 'index.html' });
+        // As main does: one copy per task and link, the newest when there are several.
+        var existing = localArtifactsOf(taskId)
+          .filter(function (entry) { return entry.original && entry.original.url && mockLinkKey(entry.original.url) === parsed.href; })
+          .sort(function (left, right) { return String(right.createdAt || '').localeCompare(String(left.createdAt || '')); })[0];
+        if (existing) return JSON.parse(JSON.stringify(existing));
+        return addMockOriginal(projectId, taskId, mockLinkNameOnTask(taskId, parsed.href) || host, { kind: kind, url: parsed.href, file: 'index.html' });
       },
       // No page loads in a browser, so a retake writes nothing; the calls are kept for a spec to read.
       retakeOriginal: async function (taskId, artifactId, projectId) {
@@ -3193,9 +3210,12 @@
         }
         var found = localArtifactsOf(taskId).find(function (entry) { return entry.id === artifactId; });
         if (!found) throw new Error('That artifact is gone.');
-        // As main does: a link with no version yet is copied again and announced.
+        // As main does: a link with no version yet is copied again and announced, and a copy nobody
+        // named takes the link's name on the task. No page loads here, so there is no page title.
         if (found.original && found.original.url && found.versions.length === 0) {
           found.original = Object.assign({}, found.original, { savedAt: new Date().toISOString() });
+          var linkName = found.nameChosen ? null : mockLinkNameOnTask(taskId, found.original.url);
+          if (linkName !== null) found.name = linkName;
           announceLocalArtifactChange(projectId, taskId, artifactId);
         }
         return JSON.parse(JSON.stringify(found));
