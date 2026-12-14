@@ -691,7 +691,10 @@ export async function withGuest<T>(
   try {
     return await withGuestDriveLock(webContents.id, async () => {
       startedAt = Date.now();
-      if (takesPane) beginAgentInput(webContents);
+      // Nothing goes to the page until the pane has taken a new drive's opening edge,
+      // see `beginAgentInput`. The promise never rejects.
+      const paneArmed = takesPane ? beginAgentInput(webContents) : undefined;
+      if (paneArmed) await paneArmed;
       try {
         // NOT DONE HERE: taking the guest's keyboard focus.
         //

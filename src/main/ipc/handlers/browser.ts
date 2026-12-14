@@ -22,6 +22,8 @@ import { translatePasteSubmitError } from '../helpers/paste-error-message';
 import { handlerStepReporter } from '../helpers/handler-step-report';
 import { browserUrlStore } from '../../browser/browser-url-store';
 import { browserPaneRegistry } from '../../browser/browser-pane-registry';
+import { noteAgentInputArmed } from '../../browser/agent-input-signal';
+import { onReported } from '../../analytics/ipc-handler-report';
 import { clearBrowserPaneReason } from '../../browser/browser-pane-reason';
 import { setBrowserPaneOpenerHost, offscreenSurfaceUrl } from '../../browser/browser-pane-opener';
 import { installLaneHandoff } from '../../browser/browser-lane-handoff';
@@ -584,6 +586,12 @@ export function registerBrowserHandlers(context: IpcContext): void {
     if (!guest) return false;
     await releaseViewportOverride(guest);
     return true;
+  });
+
+  // The window hosting a guest has taken a drive's opening edge, so the drive may
+  // send its input (see `beginAgentInput`).
+  onReported(ipcMain, IPC.BROWSER_AGENT_INPUT_ARMED, (_event, webContentsId: unknown) => {
+    if (isGuestId(webContentsId)) noteAgentInputArmed(webContentsId);
   });
 
   // Which tasks hold their one browser surface offscreen, asked for on mount

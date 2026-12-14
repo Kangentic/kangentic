@@ -69,8 +69,44 @@ const DRIVE_BURST_QUIET_MS = 400;
 /** Pending end-of-burst announcements, so a new call can cancel one. */
 const pendingBurstEndByGuestId = new Map<number, ReturnType<typeof setTimeout>>();
 
-/** Announce that an agent has started driving this guest. Pairs with `endAgentInput`. */
-export function beginAgentInput(guest: WebContents): void {
+/**
+ * How long a drive's opening edge waits for the host renderer to answer before the input goes out
+ * anyway. Long enough for a renderer that is busy for a moment, and a renderer that never answers
+ * costs the call this much.
+ */
+export const AGENT_INPUT_ARM_WAIT_MS = 2000;
+
+/** Opening edges still waiting for their host renderer's answer, per guest. */
+const pendingArmByGuestId = new Map<number, () => void>();
+
+/** The host renderer has handled a guest's opening edge. The preload sends this. */
+export function noteAgentInputArmed(guestId: number): void {
+  pendingArmByGuestId.get(guestId)?.();
+}
+
+/** Resolves on `noteAgentInputArmed` for this guest, or after `AGENT_INPUT_ARM_WAIT_MS`. */
+function waitForArm(guestId: number): Promise<void> {
+  return new Promise((resolve) => {
+    const finish = (): void => {
+      clearTimeout(timer);
+      pendingArmByGuestId.delete(guestId);
+      resolve();
+    };
+    const timer = setTimeout(finish, AGENT_INPUT_ARM_WAIT_MS);
+    timer.unref?.();
+    pendingArmByGuestId.set(guestId, finish);
+  });
+}
+
+/**
+ * Announce that an agent has started driving this guest. Pairs with `endAgentInput`.
+ *
+ * When this opens a burst on a pane, it returns a promise, and the caller sends no input until it
+ * resolves. The pane records what the user holds when it takes this edge. A click moves focus into
+ * the guest, and Chromium can deliver that move to a busy host renderer BEFORE a push main sent
+ * earlier. The pane then reads the user as already in the page and never hands focus back.
+ */
+export function beginAgentInput(guest: WebContents): Promise<void> | undefined {
   // A call arriving inside the quiet window continues the SAME burst: cancel the
   // pending end rather than letting it fire and then re-announcing a new drive,
   // which is exactly the oscillation this exists to stop.
@@ -85,8 +121,13 @@ export function beginAgentInput(guest: WebContents): void {
   // Announce only when nothing was in flight AND no burst was still open.
   if (depth === 1 && !openBurstGuestIds.has(guest.id)) {
     openBurstGuestIds.add(guest.id);
+    // A guest with no host is an offscreen lane, which has no pane to answer.
+    // Registered before the send, so no answer can arrive ahead of its waiter.
+    const armed = sendAgentInput && guest.hostWebContents ? waitForArm(guest.id) : undefined;
     sendAgentInput?.(guest, true);
+    return armed;
   }
+  return undefined;
 }
 
 /** Guests whose burst the renderer currently believes is open. */
@@ -156,6 +197,7 @@ export function resetAgentInputSignalForTests(): void {
   for (const timer of pendingBurstEndByGuestId.values()) clearTimeout(timer);
   pendingBurstEndByGuestId.clear();
   openBurstGuestIds.clear();
+  for (const finish of [...pendingArmByGuestId.values()]) finish();
   sendAgentInput = null;
 }
 

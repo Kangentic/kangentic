@@ -287,6 +287,16 @@ reveals what that one cannot avoid.
   in a `finally` so a throwing tool still ends the guard. The signal is refcounted, so overlapping
   drives on one pane emit only the outer edges.
 
+  **Main sends a drive's input only after the pane has taken its opening edge.** The guard records
+  what the user holds when the push arrives, and a click's focus move can reach a busy host
+  renderer BEFORE a push main sent earlier. The guard then reads the `<webview>`, arms nothing and
+  hands nothing back. Measured on Electron 45 (Windows) with the host renderer stalled 1.5 s: the
+  move was handled first in 5 of 5 drives. So `beginAgentInput` returns a promise on an opening edge, the
+  preload answers with `BROWSER_AGENT_INPUT_ARMED` once every listener has run, and `withGuest`
+  waits for that before the body. The wait ends after `AGENT_INPUT_ARM_WAIT_MS` whatever happens,
+  and an offscreen lane, which has no host, waits for nothing. Do not replace the reply with an
+  `executeJavaScript` round trip: it can overtake `webContents.send`, so it is not a barrier.
+
   **An observe call raises nothing** (task #1290, decision 50). It takes no veil, no pointer block,
   no key routing and no passkey arm, so a user the agent asked to sign in can do it while the agent
   polls `kangentic_browser_wait`. That is safe only while an observe body sends nothing that acts
@@ -496,6 +506,13 @@ reveals what that one cannot avoid.
   run to CLOSE, because `LINK_MS` is 5000ms and the default would race the product. The shared page
   also means a test that leaves a run open leaks it into the next one, so `settleIdle` re-establishes
   a false baseline wherever a test needs one.
+- **Test (arm order):** `tests/unit/agent-input-arm-order.test.ts` runs the real preload
+  subscriber, browser IPC handlers, signal and `withGuest` over stand-ins for Electron's two pipes.
+  It pins that no body runs before the pane has handled the opening edge, that a silent renderer
+  costs the call the bound and no more, that a second call inside one burst does not wait again,
+  that the preload replies to no end edge, and that a lane does not wait. Verified red-green. It
+  proves the ordering main enforces. That Chromium can reorder the two is Electron's behavior,
+  which no unit tier can see.
 - **Test (burst):** `tests/unit/agent-input-burst.test.ts` pins that a run of back-to-back calls
   announces ONE begin, that the end waits for the quiet window, that a call inside that window
   continues the same burst, and that `isAgentDriving` reports true for the WHOLE burst INCLUDING
