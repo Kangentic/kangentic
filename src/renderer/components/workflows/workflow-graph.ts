@@ -1,8 +1,8 @@
 import { i18n } from '@lingui/core';
 import { msg } from '@lingui/core/runtime-macro';
 import type { WorkflowDetail, WorkflowRouteStep, WorkflowViewTask } from '../../../shared/types';
-import { WORKFLOW_REFUSAL_MESSAGES, workflowTaskLabel } from '../../../shared/workflow-refusals';
-import { UNNAMED_BLOCKER_LABEL, waitingLabel } from '../../../shared/workflow-waiting';
+import { WORKFLOW_REFUSAL_MESSAGES, workflowTaskLabel } from '../../../shared/workflows/workflow-refusals';
+import { UNNAMED_BLOCKER_LABEL, waitingLabel } from '../../../shared/workflows/workflow-waiting';
 import { translateText } from '../../i18n/translate';
 import type { WorkflowWaiting } from './WorkflowCanvasCard';
 

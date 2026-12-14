@@ -40,7 +40,7 @@ import { ClaudeAdapter } from '../../src/main/agent/adapters/claude/claude-adapt
 import { discoverClaudeStaticCapabilities } from '../../src/main/agent/adapters/claude/capability-discovery';
 import { cliPathForTarget, type CliTarget } from '../../src/main/agent/shared/cli-target';
 import { wslHookPaths } from '../../src/main/agent/shared/wsl-hook-transport';
-import { quoteArg } from '../../src/shared/paths';
+import { quoteArg } from '../../src/main/shared/paths';
 
 const SHELL = 'wsl -d Ubuntu';
 let projectDirectory: string;
@@ -175,6 +175,11 @@ describe('a Claude installed in a WSL distro: its settings', () => {
     expect(builder.rendererEnvironment(options, { CLAUDE_CODE_NO_FLICKER: '0' })).toEqual({ CLAUDE_CODE_NO_FLICKER: '1' });
     fs.writeFileSync(path.join(distroHome, '.claude', 'settings.json'), JSON.stringify({ tui: 'default' }));
     expect(builder.rendererEnvironment(options, {})).toBeNull();
+  });
+
+  it('turns the account prompt off in the distro whatever this machine exported', () => {
+    expect(new CommandBuilder().accountDialogEnvironment({ cliTarget: target }, { CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG: '0' }))
+      .toEqual({ CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG: '1' });
   });
 });
 

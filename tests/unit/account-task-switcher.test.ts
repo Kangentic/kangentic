@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { AgentAccount } from '../../src/shared/agent-accounts';
+import type { AgentAccount } from '../../src/shared/agent/agent-accounts';
 import type { RateLimitWindow } from '../../src/shared/types';
 import {
   createTaskAccountSwitcher,

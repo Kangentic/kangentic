@@ -158,6 +158,15 @@ describe('USAGE_GET_DASHBOARD_STATS: live session overlay filtering', () => {
     expect(ids).toEqual(['normal-1', 'workflow-agent-1']);
   });
 
+  it('excludes a task\'s Design agent, which has a transient session and no ledger row', () => {
+    const sessions = [
+      makeSession({ id: 'normal-1', status: 'running', projectId: 'project-a' }),
+      makeSession({ id: 'design-agent-1', status: 'running', transient: true, designAgentFor: 'task-default', projectId: 'project-a' }),
+    ];
+    const liveSessions = invokeAndCaptureLiveSessions(makeContext(sessions), { kind: 'all' });
+    expect(liveSessions.map((row) => (row as { sessionRecordId: string }).sessionRecordId)).toEqual(['normal-1']);
+  });
+
   it('scopes a workflow\'s own agent to its home project like any other live session', () => {
     const sessions = [
       makeSession({ id: 'workflow-agent-a', status: 'running', transient: true, workflowId: 'wf-a', projectId: 'project-a' }),

@@ -3,13 +3,13 @@ import * as http from 'node:http';
 import * as path from 'node:path';
 import { app, type BrowserWindow } from 'electron';
 import { Terminal } from '@xterm/headless';
-import { activateUnicode11 } from '../../shared/xterm-unicode11';
+import { activateUnicode11 } from '../../shared/terminal/xterm-unicode11';
 import { ScreenshotNotComposited } from '../../main/browser/cdp/cdp';
 import {
   clickAtCenterOfSelector,
   dispatchKeyEvent,
   dispatchKeypress,
-  dispatchMouseEvent,
+  pressAndRelease,
   dragFromTo,
   dropFilesOnSelector,
   getAccessibilityTree,
@@ -25,7 +25,13 @@ import {
   resolveSelectorPublic,
   runtimeEvaluate,
   typeText,
+  type ClickButton,
 } from './cdp';
+import {
+  closeNativeContextMenu,
+  currentNativeContextMenu,
+  type NativeContextMenuKind,
+} from '../../main/native-context-menu';
 import {
   captureElementClip,
   captureScreenshotWithBudget,
@@ -1594,6 +1600,70 @@ interface ClickBody {
   x?: number;
   y?: number;
   coordSpace?: 'viewport' | 'image';
+  button?: ClickButton;
+}
+
+const CLICK_BUTTONS: readonly ClickButton[] = ['left', 'right', 'middle'];
+
+/** A body's `button`, left when absent, null when it names no button. */
+function parseClickButton(value: unknown): ClickButton | null {
+  if (value === undefined) return 'left';
+  return CLICK_BUTTONS.find((button) => button === value) ?? null;
+}
+
+/**
+ * How long a right press waits for main's `context-menu` event. It arrives
+ * after the press has been acknowledged: Chromium fires `contextmenu` on the
+ * release on Windows, the page runs its handlers, and only then does main hear
+ * that the page left the menu to it. A press with no native menu waits all of
+ * this, so it stays short. Measured on Windows (Electron 45, a minimized
+ * preview): the image menu and the edit menu each opened 3 to 4 ms after the
+ * press started, so 250 ms leaves room for a loaded machine. The window opens
+ * once the release is acknowledged, so a slow selector resolve or a hover in a
+ * hidden window cannot spend it before the menu has had its chance.
+ */
+const NATIVE_MENU_SETTLE_MS = 250;
+const NATIVE_MENU_POLL_MS = 10;
+
+type NativeMenuReport =
+  | { opened: false }
+  /** `afterMs` counts from the start of the click call, selector resolve included. */
+  | { opened: true; kind: NativeContextMenuKind; items: string[]; closed: boolean; afterMs: number };
+
+/**
+ * Whether a right press opened one of main's native context menus, and if it
+ * did, close it. A native popup left open sits on the screen behind the dev
+ * tool's back and takes the next click, and a page capture never shows it, so
+ * the call reports it in words and leaves nothing behind. Called once the
+ * release is acknowledged. `pressedAt` is taken before the click call starts,
+ * so a menu that was already open before it is never reported or closed.
+ */
+async function nativeMenuAfterRightPress(pressedAt: number): Promise<NativeMenuReport> {
+  const deadline = Date.now() + NATIVE_MENU_SETTLE_MS;
+  for (;;) {
+    const record = currentNativeContextMenu();
+    if (record && record.openedAt >= pressedAt) {
+      return {
+        opened: true,
+        kind: record.kind,
+        items: record.labels,
+        closed: closeNativeContextMenu(),
+        afterMs: record.openedAt - pressedAt,
+      };
+    }
+    if (Date.now() >= deadline) return { opened: false };
+    await new Promise((resolve) => setTimeout(resolve, NATIVE_MENU_POLL_MS));
+  }
+}
+
+/** The fields a non-left click adds to its answer. */
+async function buttonFields(
+  button: ClickButton,
+  pressedAt: number,
+): Promise<{ button?: ClickButton; nativeMenu?: NativeMenuReport }> {
+  if (button === 'left') return {};
+  if (button === 'middle') return { button };
+  return { button, nativeMenu: await nativeMenuAfterRightPress(pressedAt) };
 }
 
 async function respondClick(
@@ -1602,12 +1672,21 @@ async function respondClick(
   response: http.ServerResponse,
 ): Promise<void> {
   const click = body as ClickBody;
+  const button = parseClickButton(click.button);
+  if (button === null) {
+    return respondError(response, 400, 'invalid-button', '`button` must be left, right or middle.');
+  }
   if (typeof click.selector === 'string') {
-    const ok = await clickAtCenterOfSelector(window, click.selector);
+    const pressedAt = Date.now();
+    const ok = await clickAtCenterOfSelector(window, click.selector, {}, button);
     if (!ok) {
       return respondError(response, 404, 'selector-not-found', `No element matched ${click.selector}.`);
     }
-    return respondJson(response, 200, { ok: true, ...(await hiddenNoteFields(window)) });
+    return respondJson(response, 200, {
+      ok: true,
+      ...(await buttonFields(button, pressedAt)),
+      ...(await hiddenNoteFields(window)),
+    });
   }
   if (typeof click.x === 'number' && typeof click.y === 'number') {
     const mapped = await mapClickCoordsToViewport(
@@ -1623,12 +1702,13 @@ async function respondClick(
         'Could not read deviceScaleFactor for image-space coordinate mapping.',
       );
     }
-    await dispatchMouseEvent(window, { type: 'mousePressed', x: mapped.x, y: mapped.y });
-    await dispatchMouseEvent(window, { type: 'mouseReleased', x: mapped.x, y: mapped.y });
+    const pressedAt = Date.now();
+    await pressAndRelease(window, mapped, button);
     return respondJson(response, 200, {
       ok: true,
       coordSpace: click.coordSpace ?? 'viewport',
       dispatched: { x: mapped.x, y: mapped.y },
+      ...(await buttonFields(button, pressedAt)),
       ...(await hiddenNoteFields(window)),
     });
   }
@@ -1879,8 +1959,14 @@ async function runScriptStep(
     case 'click': {
       const selector = step.selector as string | undefined;
       if (!selector) throw new Error('click step requires `selector`.');
-      const ok = await clickAtCenterOfSelector(window, selector);
+      const button = parseClickButton(step.button);
+      if (button === null) throw new Error('click step `button` must be left, right or middle.');
+      const pressedAt = Date.now();
+      const ok = await clickAtCenterOfSelector(window, selector, {}, button);
       if (!ok) throw new Error(`No element matched ${selector}.`);
+      // A right press reports and closes any native menu, as the click tool does,
+      // so the script's next step is not aimed at a page under an open popup.
+      if (button === 'right') return { value: { nativeMenu: await nativeMenuAfterRightPress(pressedAt) } };
       return;
     }
     case 'type': {

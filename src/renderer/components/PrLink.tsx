@@ -10,7 +10,7 @@ import { observeResize } from '../utils/shared-resize-observer';
 import { CARD_FULL_ROW_SLOT_CLASS, CARD_SLOT_CLASS } from './link-pill-classes';
 import { ArtifactPlatformLogo } from './VendorMark';
 import { ARTIFACT_PLATFORM_MARKS } from './artifact-platform-marks';
-import { artifactPlatformOf } from '../../shared/artifact-platforms';
+import { artifactPlatformOf } from '../../shared/artifacts/artifact-platforms';
 import { usePrSignInStore } from '../stores/pr-sign-in-store';
 import type { PRMergeReadiness, PRState } from '../../shared/types';
 

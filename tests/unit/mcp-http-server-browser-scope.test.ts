@@ -163,6 +163,31 @@ describe('startMcpHttpServer - resolveBrowser caller-scope wiring', () => {
     expect(dependencies.sessions?.getSessionTaskId('caller-session-xyz')).toBe('task-with-worktree');
   });
 
+  it('answers a Design agent caller with the task it designs for, not its made-up task id', async () => {
+    const resolver = makeResolver('proj-1');
+    const fakeSessionManager = {
+      ...makeFakeSessionManager(),
+      // A Design agent's own row carries a made-up task id of its own.
+      getSessionTaskId: (sessionId: string) => (sessionId === 'design-session' ? 'design-own-task-id' : undefined),
+      getDesignAgentFor: (sessionId: string) => (sessionId === 'design-session' ? 'task-with-worktree' : undefined),
+    };
+
+    handle = await startMcpHttpServer(
+      (projectId) => (projectId === 'proj-1' ? resolver : null),
+      () => ({ enabled: true, allowInteraction: false, allowNavigation: false, allowEval: false, restrictNavigationToLocalhost: false }),
+      { bindAddress: '127.0.0.1' },
+      () => ({ sessionManager: fakeSessionManager as never, terminalSubmit: { submitContent: vi.fn(() => Promise.resolve()) } }),
+    );
+    const port = Number(new URL(handle.baseUrl).port);
+
+    await postToPath(port, '/mcp/proj-1/design-session', handle.token);
+
+    const dependencies = registerBrowserToolsSpy.mock.calls[0]?.[2];
+    expect(dependencies.sessions?.getSessionTaskId('design-session')).toBe('task-with-worktree');
+    // Any other session still answers from its own row.
+    expect(dependencies.sessions?.getSessionTaskId('other-session')).toBeUndefined();
+  });
+
   it('scopes each request to ITS OWN projectId - a second project never inherits the first\'s scope', async () => {
     // Two projects registered on the same running server; each connects on
     // its own URL segment. This is the direct regression check for a swapped

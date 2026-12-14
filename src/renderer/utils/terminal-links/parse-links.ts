@@ -7,7 +7,7 @@
  * trim of a run of closers is not, and a logical line's length bounds it.
  */
 
-import { MAX_LINK_PATHS_PER_ROW, MAX_PRINTED_PATH_LENGTH } from '../../../shared/terminal-link-limits';
+import { MAX_LINK_PATHS_PER_ROW, MAX_PRINTED_PATH_LENGTH } from '../../../shared/terminal/terminal-link-limits';
 
 /** A half-open range of string indices in the text that was parsed. */
 export interface TextSpan {

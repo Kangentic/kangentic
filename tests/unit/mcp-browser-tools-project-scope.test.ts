@@ -80,7 +80,7 @@ import type {
   BrowserSessionLookup,
 } from '../../src/main/agent/mcp-http/browser-tools';
 import type { ResolveTargetSelector } from '../../src/main/browser/browser-pane-registry';
-import { commandTerminalBrowserOwner } from '../../src/shared/browser-owner';
+import { commandTerminalBrowserOwner } from '../../src/shared/browser/browser-owner';
 
 const CALLER_PROJECT = 'p1';
 

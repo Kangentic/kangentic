@@ -19,7 +19,7 @@ import { ActivityEngine, type TurnStartCause } from '../../src/main/activity-eng
 import { buildHooks as buildQwenHooks } from '../../src/main/agent/adapters/qwen-code';
 import { EventType, IdleReason } from '../../src/shared/types';
 import type { SessionEvent } from '../../src/shared/types';
-import { NO_ACTIVITY_HOLD_FLAG } from '../../src/shared/background-shell-hold';
+import { NO_ACTIVITY_HOLD_FLAG } from '../../src/shared/activity-engine/background-shell-hold';
 
 const SESSION_ID = 'turn-end-session';
 const FIXTURES_DIR = path.join(__dirname, '..', 'fixtures', 'replay');

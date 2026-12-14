@@ -7,7 +7,7 @@ import {
   DEV_RESTART_FILE_FLAG,
   type RelaunchDependencies,
 } from '../../src/main/app-relaunch';
-import { DEV_RESTART_BACKGROUND_LINE } from '../../src/shared/background-launch';
+import { DEV_RESTART_BACKGROUND_LINE } from '../../src/main/background-launch';
 
 /**
  * Mocks for the quitAndInstallIfUpdatePending describe block further below,
@@ -17,7 +17,7 @@ import { DEV_RESTART_BACKGROUND_LINE } from '../../src/shared/background-launch'
  * `app-relaunch` import above.
  *
  * This is safe next to the relaunchApp tests above: app-relaunch.ts imports
- * only a constant module (src/shared/background-launch.ts), so mocking `electron` and
+ * only a constant module (src/main/background-launch.ts), so mocking `electron` and
  * `electron-updater` here has nothing in that module to reach. Every one of
  * relaunchApp's calls into "Electron" arrives through the RelaunchDependencies
  * object a test constructs by hand, never through these mocked modules.

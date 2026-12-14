@@ -3,7 +3,7 @@
  * ships public API types (monaco.d.ts); the unexpected-error funnel lives in this
  * internal module, which we reach to suppress one benign disposal-order message
  * on DiffEditor unmount. See src/renderer/monacoConfig.ts and
- * src/shared/benign-renderer-errors.ts.
+ * src/shared/error-reporting/benign-renderer-errors.ts.
  *
  * The bare `monaco-editor` specifier needs no tsconfig mapping: tsconfig.json
  * uses `moduleResolution: bundler`, which reads the package `exports` map where

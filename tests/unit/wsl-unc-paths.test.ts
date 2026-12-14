@@ -4,7 +4,7 @@
  * conversion here is pure, so it runs on Linux CI with Windows-shaped input.
  */
 import { describe, it, expect } from 'vitest';
-import { adaptCommandForShell, convertWindowsExePath, parseWslUncPath, quoteArg, toWslPath } from '../../src/shared/paths';
+import { adaptCommandForShell, convertWindowsExePath, parseWslUncPath, quoteArg, toWslPath } from '../../src/main/shared/paths';
 
 describe('parseWslUncPath', () => {
   it('reads both share names, either slash, any case', () => {

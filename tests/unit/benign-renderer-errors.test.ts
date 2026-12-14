@@ -20,7 +20,7 @@
  * this single predicate, so this test covers the shared logic for all of them.
  */
 import { describe, it, expect } from 'vitest';
-import { isBenignRendererError, BENIGN_RENDERER_ERRORS } from '../../src/shared/benign-renderer-errors';
+import { isBenignRendererError, BENIGN_RENDERER_ERRORS } from '../../src/shared/error-reporting/benign-renderer-errors';
 
 describe('isBenignRendererError', () => {
   describe('BENIGN branch - known disposable monaco message', () => {

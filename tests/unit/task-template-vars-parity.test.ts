@@ -1,7 +1,7 @@
 /**
  * Task-template-variable parity guard (see .claude/rules/task-template-vars-parity.md).
  *
- * src/shared/task-template-vars.ts is the single declaration of the 12
+ * src/shared/templates/task-template-vars.ts is the single declaration of the 12
  * task-template keywords (auto_command + spawn_agent promptTemplate share it).
  * It drives the UI chip list (BoardManagerDialog.tsx), the main-process
  * resolver map (task-template-resolvers.ts), and the docs tables. This test
@@ -25,9 +25,10 @@ import {
   TEMPLATE_VARIABLE_PATTERN,
   templateVarsFor,
   templateUsesVar,
-} from '../../src/shared/task-template-vars';
+} from '../../src/shared/templates/task-template-vars';
 import { TASK_TEMPLATE_RESOLVERS, resolveTaskTemplateVars } from '../../src/main/agent/shared/task-template-resolvers';
 import { interpolateTaskTemplate } from '../../src/main/agent/shared/template-utils';
+import { guideInText } from '../../src/main/artifacts/design-guide-block';
 import type { Task } from '../../src/shared/types';
 
 const REPO_ROOT = path.resolve(__dirname, '../..');
@@ -313,6 +314,29 @@ describe('resolveTaskTemplateVars: {{port}} resolves the task\'s leased dev-serv
   });
 });
 
+describe('resolveTaskTemplateVars: {{design_guide}} carries the guide in its tagged block', () => {
+  const context = { task: makeTask(), defaultBaseBranch: 'main', attachmentPaths: [], devPort: null };
+
+  // The block is the one a note from the Artifacts view carries, so the guide's
+  // delivery record reads a column's message the same way (`guideInText`).
+  it('resolves to a block the delivery record reads the guide back from', () => {
+    const vars = resolveTaskTemplateVars({ ...context, designGuide: 'One decision per board.\n' });
+    expect(vars.design_guide).toMatch(/^<design_guide>\n[^\n]+\nOne decision per board\.\n<\/design_guide>$/);
+    expect(guideInText(`Design phase.\n\n${vars.design_guide}`)).toBe('One decision per board.');
+  });
+
+  it('keeps the guide\'s own spacing and line breaks through interpolation', () => {
+    const vars = resolveTaskTemplateVars({ ...context, designGuide: 'Draw it.\n\nSave  early.' });
+    expect(interpolateTaskTemplate('Design  phase.\n\n{{design_guide}}', vars)).toContain('Draw it.\n\nSave  early.');
+  });
+
+  it('resolves empty with no guide, so the keyword drops out of the message', () => {
+    const vars = resolveTaskTemplateVars({ ...context, designGuide: null });
+    expect(vars.design_guide).toBe('');
+    expect(interpolateTaskTemplate('Design phase. {{design_guide}}', vars)).toBe('Design phase.');
+  });
+});
+
 describe('resolveTaskTemplateVars: {{artifacts}} lists the task\'s links (red-green)', () => {
   const FIGMA = 'https://www.figma.com/design/AbC123xyz/Checkout-flow';
   const MIRO = 'https://miro.com/app/board/uXjVabc123=/';
@@ -510,7 +534,7 @@ describe('the Template variable menu is sourced from the catalog', () => {
   );
 
   it('renders the variable list by mapping one context of the shared catalog', () => {
-    expect(pickerSource).toMatch(/from '\.\.\/\.\.\/shared\/task-template-vars'/);
+    expect(pickerSource).toMatch(/from '\.\.\/\.\.\/shared\/templates\/task-template-vars'/);
     // One context of the catalog. The context filter is still the shared
     // declaration, and offering a keyword where it cannot resolve is the thing
     // `contexts` exists to prevent.

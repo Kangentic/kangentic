@@ -14,15 +14,19 @@
 import {
   BOARD_TASK_ARTIFACTS_WIRE_MAX,
   BOARD_TASK_ARTIFACT_URL_WIRE_MAX_LENGTH,
+  BOARD_TASK_ISSUE_LINKS_WIRE_MAX,
+  BOARD_TASK_ISSUE_LINK_URL_WIRE_MAX_LENGTH,
   type ActivityReasonWire,
   type BacklogItemWire,
   type BoardColumnWire,
   type BoardTaskArtifactWire,
+  type BoardTaskIssueLinkWire,
   type BoardTaskQueuePlaceWire,
   type BoardTaskWire,
   type BoardTaskWorkflowWire,
   type JsonValue,
   type PausedByWire,
+  type PullRequestChecksWire,
   type ReadStreamSessionStatusWire,
   type SessionEventWire,
   type SessionSummaryWire,
@@ -33,12 +37,13 @@ import {
 } from '@kangentic/protocol';
 import { isJsonValue } from '@kangentic/protocol';
 import { NEVER_AUTO_SPAWN_ROLES } from '../../../shared/types';
-import { stripAnsiControlCodes } from '../../../shared/ansi-strip';
-import { artifactDisplayName } from '../../../shared/task-artifacts';
-import type { QueuePlace } from '../../../shared/queue-place';
+import { stripAnsiControlCodes } from '../../../shared/terminal/ansi-strip';
+import { artifactDisplayName } from '../../../shared/artifacts/task-artifacts';
+import type { QueuePlace } from '../../../shared/sessions/queue-place';
 import type {
   ActivityReason,
   BacklogTask,
+  PRChecks,
   SessionEvent,
   SessionStatus,
   SessionSummary,
@@ -48,6 +53,7 @@ import type {
   Swimlane,
   Task,
   TaskArtifact,
+  TaskIssueLink,
   TranscriptBlock,
   TranscriptEntry,
 } from '../../../shared/types';
@@ -55,6 +61,19 @@ import type {
 /** Envelope-boundary cast for an already-shape-checked wire payload. */
 export function toWireJson(payload: unknown): JsonValue {
   return payload as JsonValue;
+}
+
+/**
+ * A pull request's checks -> the wire mirror, field by field, so a field added
+ * to the desktop's shape reaches no phone by accident. `hasLog` stays home: a
+ * check's log is for the agent only.
+ */
+export function toPullRequestChecksWire(listed: PRChecks): PullRequestChecksWire {
+  return {
+    checks: listed.checks.map(({ id, name, group, url, status }) => ({ id, name, group, url, status })),
+    checksPageUrl: listed.checksPageUrl,
+    ...(listed.signInRequired ? { signInRequired: { host: listed.signInRequired.host } } : {}),
+  };
 }
 
 /**
@@ -418,7 +437,8 @@ export function toSpawnProgressLabelWire(label: string | null): string | null {
  * can never disagree. One object rather than positional values, so a call
  * site cannot swap them.
  *
- * `artifacts` is read off the task itself (`toTaskArtifactsWire`).
+ * `artifacts` is read off the task itself (`toTaskArtifactsWire`), and so is
+ * `issue_links` (`toTaskIssueLinksWire`).
  *
  * `workflow` is read per board, not per task (`workflowWireFacts`), since a
  * card's lock and what it waits for come from its whole workflow; a task
@@ -466,6 +486,7 @@ export function toBoardTaskWire(
     workflow,
     queue_place: sessionFacts.queuePlace,
     artifacts: toTaskArtifactsWire(task.artifacts),
+    issue_links: toTaskIssueLinksWire(task.issue_links),
     start_blocked_reason: sessionFacts.startBlockedReason,
   };
 }
@@ -526,6 +547,24 @@ export function toTaskArtifactsWire(artifacts: readonly TaskArtifact[] | undefin
     if (wire.length >= BOARD_TASK_ARTIFACTS_WIRE_MAX) break;
     if (artifact.url.length > BOARD_TASK_ARTIFACT_URL_WIRE_MAX_LENGTH) continue;
     wire.push({ url: artifact.url, name: artifactDisplayName(artifact) });
+  }
+  return wire;
+}
+
+/**
+ * A task's issue links as the desktop card draws them (`IssueChip`), in the
+ * order linked: its pill shows the first. A pull request in another repository
+ * is stored as an issue link and goes out with them. Filtered as
+ * `toTaskArtifactsWire` filters: a link too long to send is left out whole, and
+ * the list stops at the cap. The tracker's own id and the repository stay
+ * behind, since the card and its menu draw neither.
+ */
+export function toTaskIssueLinksWire(links: readonly TaskIssueLink[] | undefined): BoardTaskIssueLinkWire[] {
+  const wire: BoardTaskIssueLinkWire[] = [];
+  for (const link of links ?? []) {
+    if (wire.length >= BOARD_TASK_ISSUE_LINKS_WIRE_MAX) break;
+    if (link.url.length > BOARD_TASK_ISSUE_LINK_URL_WIRE_MAX_LENGTH) continue;
+    wire.push({ url: link.url, tracker: link.tracker, display_id: link.display_id, title: link.title });
   }
   return wire;
 }

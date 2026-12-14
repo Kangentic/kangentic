@@ -13,6 +13,7 @@ import {
   isDebuggerAttached,
   waitForDialogInterception,
   type CaptureHoldDiagnostics,
+  type CaptureDocumentCommits,
 } from './cdp/cdp';
 import type { CaptureEmulation, CaptureRefusalDiagnostics } from './cdp/screenshot';
 import type { HoldSettlement } from './cdp/guest-capture-hold';
@@ -32,8 +33,8 @@ import { popOutWindowManager } from '../pop-out/pop-out-window-manager';
 import { sinceWakeBucket } from './wake-clock';
 import type { CpuSpeedLimitBucket } from './cpu-speed-limit';
 import { readDisplayServer } from './display-server';
-import { isRuntimeDefect } from '../../shared/handled-error-copy';
-import { browserCrashKind } from '../../shared/browser-crash';
+import { isRuntimeDefect } from '../../shared/error-reporting/handled-error-copy';
+import { browserCrashKind } from '../../shared/browser/browser-crash';
 import { guestCrashReason, isGuestCrashed } from './guest-crash-state';
 import { hostSchedulingGap, type HostSchedulingGap, type HostSchedulingGapMark } from '../pty/host/host-scheduling-gap';
 import { appMayBeDescheduled } from '../pty/host/pty-host-report';
@@ -93,6 +94,9 @@ const REPORTED_DRIVER_ERROR_NAMES: ReadonlySet<string> = new Set([
   'ObserveTierInputError',
 ]);
 
+/** A capture that got no frame, or was refused as larger than its pane: the agent's call failed, not the user's screen. */
+const CAPTURE_OUTCOME_NAMES: ReadonlySet<string> = new Set(['CaptureExceedsSurface', 'ScreenshotNotComposited']);
+
 export const browserDriverReporter = createChokepointReporter('browser_driver', {
   shouldReport: (error) => error instanceof Error
     && (REPORTED_DRIVER_ERROR_NAMES.has(error.name) || isRuntimeDefect(error)),
@@ -122,6 +126,8 @@ function isOwnKey<Key extends string>(allowed: Record<Key, unknown>, value: unkn
 const HOLD_SETTLEMENTS: Record<HoldSettlement, true> = { settled: true, none: true };
 /** Every CPU speed limit bucket, for the same reason. */
 const CPU_SPEED_LIMITS: Record<CpuSpeedLimitBucket, true> = { '100': true, '75-99': true, '50-74': true, '<50': true, unknown: true };
+/** Every value a timeout's document-commit field may hold, for the same reason. */
+const DOCUMENT_COMMITS: Record<CaptureDocumentCommits, true> = { none: true, restarted: true, over_cap: true };
 
 /** Read structurally, not with `instanceof`: a test may stand in for the whole `cdp` module. */
 function isScreenshotTimeout(error: unknown): error is ScreenshotTimeoutShape {
@@ -131,38 +137,54 @@ function isScreenshotTimeout(error: unknown): error is ScreenshotTimeoutShape {
     && typeof fields.hostState === 'string'
     && isOwnKey(HOLD_SETTLEMENTS, fields.hostHold)
     && isOwnKey(HOLD_SETTLEMENTS, fields.guestHold)
-    && isOwnKey(CPU_SPEED_LIMITS, fields.cpuSpeedLimit);
+    && isOwnKey(CPU_SPEED_LIMITS, fields.cpuSpeedLimit)
+    && isOwnKey(DOCUMENT_COMMITS, fields.documentCommits);
 }
 
 /**
  * A capture the computer stopped, so it is counted and never sent to Sentry
  * (decision 44 says what was measured). The agent still gets the error's own
  * answer. `cpu_limited` names its cause there. `not_scheduled` is a timeout
- * the OS did not run the work for. Either the hold was armed with the app in
- * the background and main's activity held (`armedCaptureInBackground`), or the
- * pty host's own watchdog says the OS did not run it, which is known only once
- * the host runs again, after the agent has its answer.
+ * the OS did not run the work for. Either the capture was an armed hold or a
+ * lane, with the app in the background and main's activity held
+ * (`neededFrameWhileMacOsTreatedAppAsBackground`), or the pty host's own watchdog
+ * says the OS did not run it, which is known only once the host runs again,
+ * after the agent has its answer.
+ *
+ * `documentCommits` is not read here, on purpose. A timeout whose page committed
+ * a new document on a machine that held the work back is still counted: the
+ * agent's message names the page, the step it can take, and the count names the
+ * machine, which a restarted capture under the same limit would hit again.
  */
 type UnavailableCaptureShape = 'cpu_limited' | 'not_scheduled';
 
-function unavailableCaptureShape(error: unknown): UnavailableCaptureShape | null {
+function unavailableCaptureShape(error: unknown, surface: CaptureSurfaceTag): UnavailableCaptureShape | null {
   if (!isScreenshotTimeout(error)) return null;
   if (isCpuLimitedTimeout(error.hostState, error.cpuSpeedLimit)) return 'cpu_limited';
-  if (armedCaptureInBackground(error)) return 'not_scheduled';
+  if (neededFrameWhileMacOsTreatedAppAsBackground(error, surface)) return 'not_scheduled';
   return null;
 }
 
 /**
- * An armed hold in a background app whose main holds its App Nap activity,
- * which only macOS sets, whatever either side of the hold read. A settled side
- * says that renderer ran, not that the compositor drew a frame while macOS
- * treated the app as background. One hidden Mac sent every 0.70.0 shape of
- * Sentry DESKTOP-46: neither side settled, both, and only the host (decision
- * 44). A focused app and an unarmed hold (a host hidden outright, a lane) are
+ * A capture that needed a frame drawn while the app was in the background and
+ * its main held the App Nap activity, which only macOS sets. Two shapes:
+ *
+ * - An armed hold, whatever either side of it read. A settled side says that
+ *   renderer ran, not that the compositor drew a frame while macOS treated the
+ *   app as background. One hidden Mac sent every 0.70.0 shape of Sentry
+ *   DESKTOP-46: neither side settled, both, and only the host (decision 44).
+ * - A lane. Its offscreen window has no host and is never minimized, so its
+ *   hold is always `no_host` and the armed test above can never see it. The
+ *   same reasoning holds: nothing says its compositor drew in that state. The
+ *   one macOS lane event (0.71.0) came from an app in the background with the
+ *   activity held. Lane rendering was measured on Windows (Electron 41 in front,
+ *   45.6.1 minimized) and never on a Mac behind.
+ *
+ * A focused app, an app holding no activity, and a host hidden outright are
  * not counted here: only a pty host gap line counts them.
  */
-function armedCaptureInBackground(error: ScreenshotTimeoutShape): boolean {
-  return error.hold === 'armed' && appMayBeDescheduled();
+function neededFrameWhileMacOsTreatedAppAsBackground(error: ScreenshotTimeoutShape, surface: CaptureSurfaceTag): boolean {
+  return (error.hold === 'armed' || surface === 'lane') && appMayBeDescheduled();
 }
 
 /**
@@ -180,13 +202,14 @@ function countUnavailableCapture(shape: UnavailableCaptureShape, surface: Captur
 }
 
 /**
- * How long an unarmed capture timeout waits for the pty host's watchdog before
- * it is reported, with the app in the background and its App Nap activity held.
- * An armed one there is counted at once (`armedCaptureInBackground`), so this
- * covers a host hidden outright and a lane. A descheduled host writes its
- * `process not scheduled` line only once the OS runs it again, which can be
- * well after the 5 s capture bound: the Mac that sent DESKTOP-46's first macOS
- * event lost 4 to 15 s at a time. The agent's answer does not wait for it.
+ * How long a capture timeout from a host hidden outright waits for the pty
+ * host's watchdog before it is reported, with the app in the background and its
+ * App Nap activity held. An armed hold and a lane there are counted at once
+ * (`neededFrameWhileMacOsTreatedAppAsBackground`), so nothing else waits. A
+ * descheduled host writes its `process not scheduled` line only once the OS
+ * runs it again, which can be well after the 5 s capture bound: the Mac that
+ * sent DESKTOP-46's first macOS event lost 4 to 15 s at a time. The agent's
+ * answer does not wait for it.
  */
 export const CAPTURE_HOST_GAP_WAIT_MS = 15_000;
 const CAPTURE_HOST_GAP_POLL_MS = 1_000;
@@ -210,6 +233,8 @@ function reportDriverError(
     tags: { capability, kind: 'driver-error', ...failureTags },
     // Sent, and kept out of the latch key, so it spends none of the chokepoint's keys.
     ...(hostGap ? { detailTags: { host_gap: hostGap } } : {}),
+    // report-warning: the agent's tool call got the failed capture; nothing on the user's screen changed.
+    level: error instanceof Error && CAPTURE_OUTCOME_NAMES.has(error.name) ? 'warning' : 'error',
   });
 }
 
@@ -217,13 +242,13 @@ function reportDriverError(
  * Count or report a driver error the agent already has its answer for. A
  * capture timeout with a host gap inside its window is counted as
  * `not_scheduled`. With none yet, in the background with the activity held,
- * which only an unarmed hold reaches here, it waits up to
+ * which only a host hidden outright reaches here, it waits up to
  * `CAPTURE_HOST_GAP_WAIT_MS` for the host's line before it reports. Every
  * capture timeout's report says `host_gap`.
  */
 function routeDriverError(error: unknown, capability: BrowserCapability, entry: BrowserPaneEntry): void {
   const surface = captureSurfaceTag(entry);
-  const unavailableShape = unavailableCaptureShape(error);
+  const unavailableShape = unavailableCaptureShape(error, surface);
   if (unavailableShape) {
     countUnavailableCapture(unavailableShape, surface);
     return;
@@ -297,8 +322,10 @@ function isCaptureRefusal(error: unknown): error is CaptureRefusalShape {
  * A capture that timed out (DESKTOP-46) says which surface, the host window and the
  * hold as the capture found them, whether any of the hold's calls on the host and
  * on the guest had returned by the timeout, how long since the machine last woke,
- * which display server Chromium draws to (`display-server.ts`), and the latest CPU
- * speed limit the OS advertised, bucketed (`cpu-speed-limit.ts`). A host side at
+ * which display server Chromium draws to (`display-server.ts`), the latest CPU
+ * speed limit the OS advertised, bucketed (`cpu-speed-limit.ts`), and whether a new
+ * document committed in the page while the capture waited (`document_commits`:
+ * `none`, `restarted`, `over_cap`; see `MAX_CAPTURE_RESTARTS`). A host side at
  * `none` with `hold: armed` means its compositor stopped. On Wayland
  * `host_window: visible` also covers a minimized app, which Electron cannot see.
  *
@@ -317,10 +344,11 @@ function isCaptureRefusal(error: unknown): error is CaptureRefusalShape {
  * follows from the host window, so the two make 5 pairs. Only the 2 armed pairs
  * (a visible or minimized host) can carry a settled side, and each takes 4 settlement
  * pairs, so the hold tags make 11 combinations. 5 surfaces x 11 x 5 wake buckets x
- * 5 speed-limit buckets is the bound in principle for a timeout, a handful in
- * practice. On a CPU the OS keeps throttling the speed limit moves often, so it is
- * the tag most likely to spend new keys. The display server is fixed for a run, so
- * it adds no key within one.
+ * 5 speed-limit buckets x 3 document-commit values is the bound in principle for a
+ * timeout, a handful in practice: a capture a commit restarted answers, so
+ * `document_commits` other than `none` should be rare. On a CPU the OS keeps
+ * throttling the speed limit moves often, so it is the tag most likely to spend new
+ * keys. The display server is fixed for a run, so it adds no key within one.
  *
  * A refusal has 4 surfaces (a lane has no bound) and 14 request shapes x 2 size
  * sources, again a handful in practice. The 14 are 9 with a clip (3 targets x 3
@@ -340,6 +368,7 @@ function captureFailureTags(error: unknown, entry: BrowserPaneEntry): Record<str
       since_wake: sinceWakeBucket(),
       display_server: readDisplayServer(),
       cpu_speed_limit: error.cpuSpeedLimit,
+      document_commits: error.documentCommits,
     };
   }
   if (isCaptureRefusal(error)) {
@@ -381,7 +410,7 @@ const PANE_NOT_FOCUSED_DETAIL =
   + 'key is clicked first, in the same call. If you already passed one, focus left the pane after the '
   + 'click. Keys sent before this point in the call were delivered, so account for them before retrying.';
 
-/** The `page-crashed` refusal, in the words the pane's cover uses (shared/browser-crash.ts). */
+/** The `page-crashed` refusal, in the words the pane's cover uses (shared/browser/browser-crash.ts). */
 function pageCrashedDetail(handle: string, webContentsId: number): string {
   const why = browserCrashKind(guestCrashReason(webContentsId)) === 'out-of-memory' ? 'it ran out of memory' : 'it crashed';
   return `The page in Browser surface ${handle} stopped because ${why}. Call kangentic_browser_navigate with a URL to load it `
@@ -662,7 +691,10 @@ export async function withGuest<T>(
   try {
     return await withGuestDriveLock(webContents.id, async () => {
       startedAt = Date.now();
-      if (takesPane) beginAgentInput(webContents);
+      // Nothing goes to the page until the pane has taken a new drive's opening edge,
+      // see `beginAgentInput`. The promise never rejects.
+      const paneArmed = takesPane ? beginAgentInput(webContents) : undefined;
+      if (paneArmed) await paneArmed;
       try {
         // NOT DONE HERE: taking the guest's keyboard focus.
         //

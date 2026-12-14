@@ -271,6 +271,7 @@ interface MockContext {
   sessionManager: {
     listSessions: ReturnType<typeof vi.fn>;
     getActivityCache: ReturnType<typeof vi.fn>;
+    drainQueue: ReturnType<typeof vi.fn>;
   };
   configManager: {
     getEffectiveConfig: ReturnType<typeof vi.fn>;
@@ -360,6 +361,7 @@ function createMockContext(overrides: Partial<MockContext> = {}): MockContext {
     sessionManager: {
       listSessions: vi.fn(() => []),
       getActivityCache: vi.fn(() => ({})),
+      drainQueue: vi.fn(),
     },
     configManager: {
       getEffectiveConfig: vi.fn(() => ({ git: { defaultBaseBranch: 'main' } })),
@@ -552,6 +554,8 @@ describe('task-archive handlers', () => {
 
       expect(repo.unarchive).toHaveBeenCalledWith('task-restored', 'lane-backlog', 2);
       expect(reorderWithinSwimlane).toHaveBeenCalledWith('lane-backlog', ['lane-first', 'task-restored', 'lane-second']);
+      // In a column with an agent limit the order is its line, so a restore re-checks the queue.
+      expect(context.sessionManager.drainQueue).toHaveBeenCalledTimes(1);
 
       reorderWithinSwimlane.mockClear();
       await callHandler(IPC.TASK_UNARCHIVE, { id: 'task-restored', targetSwimlaneId: 'lane-backlog', position: 0 });

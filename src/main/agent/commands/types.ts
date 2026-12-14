@@ -1,11 +1,24 @@
 import type Database from 'better-sqlite3';
-import type { AutomationRunAgainResult, BoardProfile, GitTaskChangesResult, SessionSummary, Task, TaskReport, Swimlane } from '../../../shared/types';
+import type { BoardPromptChange, BoardPromptChangeResult, BoardPromptFiles } from '../../../shared/board/board-prompts';
+import type { AutomationRunAgainResult, BoardProfile, GitTaskChangesResult, SessionSummary, Task, TaskMoveInput, TaskReport, Swimlane } from '../../../shared/types';
+import type { RunGroupOf } from '../../../shared/sessions/column-run-order';
+import type { ApprovalTask, OwnerApproval } from '../../running-work-approval/owner-approval';
 import type { PRResolveOptions } from '../../pr/shared/pr-connector';
 import type { TaskKnowledge } from '../../retrieval/task-knowledge';
 import type { TaskReportReadOptions } from '../../ipc/helpers/task-report';
 import type { AgentPaths } from '../../remote/host-paths';
 import type { HostAccess } from '../../remote/host-transfer';
+import type { OriginalInput } from '../../artifacts/local/artifact-originals';
+import type { DeliveredCapture } from '../mcp-http/browser-capture-file';
 import type { PreparedAttachments } from './attachment-input';
+
+/** What `CommandContext.readAgentSlots` reports: this computer's agent slots, all projects. */
+export interface AgentSlotsReading {
+  running: number;
+  queued: number;
+  /** The Max concurrent sessions cap, or null for no limit (the Agent queue switch is off). */
+  cap: number | null;
+}
 
 export interface CommandContext {
   /**
@@ -81,6 +94,18 @@ export interface CommandContext {
    * handlers do the add/edit/remove against a copy and hand back the result.
    */
   setBoardProfiles: (profiles: BoardProfile[]) => void;
+  /**
+   * This project's saved prompts as its two board files hold them (Team in
+   * `kangentic.json`, Personal in `kangentic.local.json`). Bound to the
+   * request's project like the profiles. Optional because test suites
+   * hand-build a context; the prompt tools refuse with a plain message without it.
+   */
+  getBoardPromptFiles?: () => BoardPromptFiles;
+  /**
+   * Apply one prompt edit by the rules Settings uses, save the files it changed
+   * and tell every open window. Throws when a board file cannot be written.
+   */
+  applyBoardPromptChange?: (change: BoardPromptChange) => BoardPromptChangeResult;
   onTaskCreated: (task: Task, columnName: string, swimlaneId: string) => void;
   onTaskUpdated: (task: Task) => void;
   /**
@@ -131,7 +156,7 @@ export interface CommandContext {
    * when its current turn holds a message the owner typed (`turnStartedByOwner`).
    */
   onTaskMove: (
-    input: { taskId: string; targetSwimlaneId: string; targetPosition: number },
+    input: TaskMoveInput,
     options?: { message?: string | null; moverIsTaskAgent?: boolean; moverSessionId?: string; callerSessionId?: string },
   ) => Promise<void>;
   /**
@@ -158,11 +183,18 @@ export interface CommandContext {
   /**
    * What ending this task's work would take away, read fresh. The guard asks it
    * before an agent's call ends another task's work (`running-work-guard.ts`).
+   * `ownerProjectId` is the task's board, when it is not this context's.
    * Optional because test suites hand-build a context. An agent's call on a
    * context without it is refused, so a missing callback cannot switch the guard
    * off.
    */
-  readTaskRunningWork?: (task: Task) => Promise<TaskRunningWork>;
+  readTaskRunningWork?: (task: Task, ownerProjectId?: string) => Promise<TaskRunningWork>;
+  /**
+   * Whether the owner has said yes, in the calling session's conversation, to
+   * resetting these tasks (`src/main/running-work-approval/`). Optional because
+   * test suites hand-build a context; without it the reset is refused.
+   */
+  resolveOwnerApproval?: (callerSessionId: string, tasks: readonly ApprovalTask[]) => Promise<OwnerApproval>;
   /**
    * When a session's current turn began as work, never moved by a plan
    * approval (`SessionManager.workTurnStartedAt`), or null when unknown. A
@@ -187,16 +219,35 @@ export interface CommandContext {
    */
   stagedAttachments?: PreparedAttachments['ready'];
   /**
+   * The page open in the caller's Browser pane, read by the
+   * `kangentic_artifact_original` registration before its handler runs. It is
+   * never a parameter: an agent cannot name what its own pane shows.
+   */
+  capturedOriginal?: OriginalInput;
+  /**
+   * Where `kangentic_artifact_picture` writes its PNG: the caller's capture folder inside its
+   * working directory, copied to the host for a remote project. Set by that registration only.
+   */
+  savePicture?: (png: Buffer) => Promise<DeliveredCapture>;
+  /**
    * Tasks were re-sequenced WITHIN one column. Distinct from `onTaskMove`
-   * because a reorder is presentation only: no column change, no session
-   * spawn/suspend, no worktree. It must not go through `handleTaskMove`, which
-   * aborts any in-flight move for the task before it takes the lock and would
-   * therefore kill a user's concurrent cross-column drag of the same card.
+   * because a reorder changes no task's column, session or worktree. It must
+   * not go through `handleTaskMove`, which aborts any in-flight move for the
+   * task before it takes the lock and would therefore kill a user's concurrent
+   * cross-column drag of the same card. In a column with an agent limit the
+   * order is its line, so the implementation re-checks the queue.
    *
    * Takes the column and the ids in their new order, so the push can name the
    * column rather than an arbitrary card.
    */
   onTasksReordered: (swimlane: Swimlane, orderedTaskIds: string[]) => void;
+  /**
+   * Which tasks hold a slot in their column and which wait for one, read fresh.
+   * A tool that reports or takes a place in a column with an agent limit uses
+   * it to speak of the order the board draws. Optional because test suites
+   * hand-build a context; without it every column reads in position order.
+   */
+  readRunGroups?: () => RunGroupOf;
   /**
    * Also used for a newly CREATED column: both mean "this board's columns changed".
    *
@@ -250,6 +301,14 @@ export interface CommandContext {
    * suites hand-build a context; without it the handlers read it themselves.
    */
   listSessionSummaries?: () => Promise<Record<string, SessionSummary>>;
+  /**
+   * The app-wide agent slots on this computer, across every project: agents running or
+   * starting, agents queued, and the cap the queue holds them to (null when the Agent queue
+   * switch is off and there is no limit). `kangentic_board_summary` prints it so an agent reads
+   * the live cap instead of guessing it from the docs' default (#1409). Optional because test
+   * suites hand-build a context; absent, the line is left out.
+   */
+  readAgentSlots?: () => AgentSlotsReading;
   /**
    * The completed task view's report for one task (`readTaskReport`), for
    * `get_task_report`. Takes the task's UUID, never a display id. Optional

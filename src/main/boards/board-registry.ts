@@ -13,7 +13,7 @@ import { TrelloAdapter } from './adapters/trello';
 import { ObsidianChecklistAdapter, ObsidianNotesAdapter } from './adapters/obsidian';
 import { ImportScriptAdapter } from './adapters/import-script';
 import { trackFeatureUsed } from '../analytics/usage';
-import { RefusalError } from '../../shared/refusal';
+import { RefusalError } from '../../shared/error-reporting/refusal';
 
 /**
  * Central registry of board integration adapters. Mirrors the agent registry

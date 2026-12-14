@@ -6,7 +6,7 @@ import { StringDecoder } from 'node:string_decoder';
 import { spawnOffMainCli, type CliChildProcess } from '../../utility-process/off-main-cli';
 import { childProcessEnv } from '../../shared/child-env';
 import { childHasExited, killChildTreeByPid, stopChildTree } from '../../shared/child-tree-stop';
-import { escapePercentForCmd, quoteCmdExecutable } from '../../../shared/shell-quote';
+import { escapePercentForCmd, quoteCmdExecutable } from '../../../shared/utils/shell-quote';
 import { cliInvocationForTarget, cliPathForTarget, type CliTarget } from './cli-target';
 
 /**

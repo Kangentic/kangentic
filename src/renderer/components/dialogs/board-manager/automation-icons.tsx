@@ -15,7 +15,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import type { LucideProps } from 'lucide-react';
-import type { AutomationRowMark, AutomationRowMarkKind } from '../../../../shared/automation-describe';
+import type { AutomationRowMark, AutomationRowMarkKind } from '../../../../shared/automations/automation-describe';
 import { Tooltip } from '../../Tooltip';
 
 /**

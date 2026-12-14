@@ -11,9 +11,23 @@
  *   refresh* - bulk re-link across a project (see pr-refresh.ts)
  */
 
-import type { PRState, PRMergeReadiness, PRCheck, PRChecks, PRCreateBlock } from '../../../shared/types';
+import type { PRState, PRMergeReadiness, PRCheck, PRChecks, PRCreateBlock, PRHead } from '../../../shared/types';
 
-export type { PRState, PRMergeReadiness, PRCheck, PRChecks, PRCreateBlock };
+export type { PRState, PRMergeReadiness, PRCheck, PRChecks, PRCreateBlock, PRHead };
+import { UNNAMED_FORK_REPOSITORY } from '../../../shared/types';
+
+export { UNNAMED_FORK_REPOSITORY };
+
+/**
+ * `PRHead.repository` from a connector's own fields: null for a PR whose head
+ * is in the base repository, the fork's path when the host names it, else
+ * `UNNAMED_FORK_REPOSITORY`. Never null for a fork, which would read its
+ * branch as origin's and offer it for publishing.
+ */
+export function forkRepositoryOf(isCrossRepository: boolean | null | undefined, named: string | null | undefined): string | null {
+  if (!isCrossRepository) return null;
+  return named || UNNAMED_FORK_REPOSITORY;
+}
 
 export interface DetectedPR {
   url: string;
@@ -43,6 +57,13 @@ export interface ResolvedPR {
    * `tests/unit/pr-connector-gate.test.ts` enforces over the real registry.
    */
   mergeReadiness?: PRMergeReadiness;
+  /**
+   * Where the PR's commits live, when this resolve read them. Omitted means
+   * "this tier did not read the head" and the linker keeps the stored one. A
+   * fork PR names its head repository here, which is how the checkout learns
+   * that work pushed to the fork by URL is pushed, and where Push goes.
+   */
+  head?: PRHead;
 }
 
 /**
@@ -146,6 +167,15 @@ export interface PRConnector {
 
   /** The repository a git remote fetch URL names, keyed as `pullRequestRepository` keys it, or null. Pure. */
   remoteRepository?(remoteUrl: string): string | null;
+
+  /**
+   * The git URL of a fork PR's head repository (`PRHead.repository`), on the
+   * host and in the protocol of `originUrl` (SSH or HTTPS), so a push there
+   * signs in the way a push to origin does. Null when `originUrl` is not this
+   * platform's. Pure, like `remoteRepository`. Optional: without it a fork PR
+   * offers no Push and no Pull.
+   */
+  headRepositoryUrl?(originUrl: string, repository: string): string | null;
 
   /**
    * Resolve a pull request by its own URL, in whatever repository it lives in,

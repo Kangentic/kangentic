@@ -1,7 +1,7 @@
 import type { BoardTaskWorkflowWire } from '@kangentic/protocol';
 import type { Task, Workflow, WorkflowSummary } from '../../../shared/types';
-import { nextOnRoute, routeColumns } from '../../../shared/workflow-route';
-import { WORKFLOW_REFUSALS } from '../../../shared/workflow-refusals';
+import { nextOnRoute, routeColumns } from '../../../shared/workflows/workflow-route';
+import { WORKFLOW_REFUSALS } from '../../../shared/workflows/workflow-refusals';
 import { getProjectRepos } from '../../ipc/helpers/project-repos';
 import type { IpcContext } from '../../ipc/ipc-context';
 import { listWorkflowSummaries } from '../../workflows/workflow-view-service';

@@ -1,6 +1,6 @@
 import pixelmatch from 'pixelmatch';
 import { readAsDataUrl } from '../../../../lib/read-as-data-url';
-import { errorNameOf } from '../../../../../shared/handled-error-copy';
+import { errorNameOf } from '../../../../../shared/error-reporting/handled-error-copy';
 
 /**
  * Off-main-thread pixel comparison for the Changes panel's Diff mode. A raster

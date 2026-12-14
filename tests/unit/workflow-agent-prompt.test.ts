@@ -9,9 +9,9 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('electron', () => ({ app: { getPath: () => '/tmp', isPackaged: false } }));
 
 const { WORKFLOW_AGENT_VARIABLE_NAMES } = await import('../../src/main/workflows/workflow-agent-prompt');
-const { templateVarsFor, TEMPLATE_VARIABLE_PATTERN } = await import('../../src/shared/task-template-vars');
-const { DEFAULT_WORKFLOW_AGENT_PROMPT, workflowAgentPromptTemplate } = await import('../../src/shared/workflow-agent-prompt');
-const { WORKFLOW_ROUTE_RULE } = await import('../../src/shared/workflow-route-rule');
+const { templateVarsFor, TEMPLATE_VARIABLE_PATTERN } = await import('../../src/shared/templates/task-template-vars');
+const { DEFAULT_WORKFLOW_AGENT_PROMPT, workflowAgentPromptTemplate } = await import('../../src/shared/workflows/workflow-agent-prompt');
+const { WORKFLOW_ROUTE_RULE } = await import('../../src/shared/workflows/workflow-route-rule');
 const { registerWorkflowTools } = await import('../../src/main/agent/mcp-http/workflow-tools');
 
 import type { z } from 'zod/v4';

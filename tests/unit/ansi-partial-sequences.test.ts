@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { carryForPartialEscape, createHyperlinkStripper, exposeHyperlinkTargets, skipTruncatedStringSequence, stripAnsiControlCodes } from '../../src/shared/ansi-strip';
+import { carryForPartialEscape, createHyperlinkStripper, exposeHyperlinkTargets, skipTruncatedStringSequence, stripAnsiControlCodes } from '../../src/shared/terminal/ansi-strip';
 
 describe('carryForPartialEscape', () => {
   it('keeps a short partial whole', () => {

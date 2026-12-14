@@ -6,7 +6,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Terminal } from '@xterm/headless';
-import { activateUnicode11 } from '../../src/shared/xterm-unicode11';
+import { activateUnicode11 } from '../../src/shared/terminal/xterm-unicode11';
 import {
   createTerminalLinkTip,
   linkRowAnchor,

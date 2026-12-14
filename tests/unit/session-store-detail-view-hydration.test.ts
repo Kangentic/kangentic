@@ -122,6 +122,9 @@ function resetSliceState(): void {
     changesHistoryHeight: {},
     dividerRatio: {},
     browserOpenTasks: new Set<string>(),
+    browserHeldTasks: new Set<string>(),
+    artifactsOpenTasks: new Set<string>(),
+    artifactsSelected: {},
     maximizedTasks: new Set<string>(),
     hydratedDetailViewTasks: new Set<string>(),
   });
@@ -142,6 +145,45 @@ beforeAll(() => {
 
 afterAll(() => {
   vi.useRealTimers();
+});
+
+// ---------------------------------------------------------------------------
+// An agent's first save opens the Artifacts view (openArtifacts)
+// ---------------------------------------------------------------------------
+
+describe('openArtifacts', () => {
+  beforeEach(() => {
+    resetSliceState();
+  });
+
+  it('opens on the artifact, holds the Browser pane, closes Changes, and saves under the task\'s project', () => {
+    useSessionStore.getState().hydrateDetailViewStateForTasks([
+      makeTask('task-a', JSON.stringify({ dividerRatio: 0.4, changesOpen: true, browserOpen: true })),
+    ]);
+    useSessionStore.getState().openArtifacts('task-a', 'art-1', 'project-other');
+
+    const state = useSessionStore.getState();
+    expect(state.artifactsOpenTasks.has('task-a')).toBe(true);
+    expect(state.changesOpenTasks.has('task-a')).toBe(false);
+    expect(state.browserOpenTasks.has('task-a')).toBe(false);
+    expect(state.browserHeldTasks.has('task-a')).toBe(true);
+    vi.runAllTimers();
+    expect(setDetailViewStateMock).toHaveBeenCalledTimes(1);
+    expect(setDetailViewStateMock).toHaveBeenCalledWith('task-a', { dividerRatio: 0.4, artifactsOpen: true, artifactsSelected: 'art-1' }, 'project-other');
+  });
+
+  it('saves nothing for a task no board has loaded, whose state only the database holds', () => {
+    useSessionStore.getState().openArtifacts('task-far', 'art-1', 'project-other');
+    vi.runAllTimers();
+    expect(setDetailViewStateMock).not.toHaveBeenCalled();
+
+    // The board loads later. Its saved state fills in around the open view.
+    useSessionStore.getState().hydrateDetailViewStateForTasks([
+      makeTask('task-far', JSON.stringify({ dividerRatio: 0.3, artifactsOpen: true, artifactsSelected: 'art-1' })),
+    ]);
+    expect(useSessionStore.getState().artifactsOpenTasks.has('task-far')).toBe(true);
+    expect(useSessionStore.getState().dividerRatio['task-far']).toBe(0.3);
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -330,6 +372,57 @@ describe('changesSelectedCommit - persists to and hydrates from detail_view_stat
     useSessionStore.getState().hydrateDetailViewStateForTasks([task]);
 
     expect(useSessionStore.getState().changesSelectedCommit['task-hydrate-default']).toBeUndefined();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The Artifacts view's open state and picked artifact round-trip through the
+// persisted blob (#1370), like browserOpen: written only when set, restored by
+// hydration.
+// Red condition: drop either artifacts line from buildDetailViewBlob or from
+// hydrateDetailViewStateForTasks and the matching test fails.
+// ---------------------------------------------------------------------------
+
+describe('artifactsOpen and artifactsSelected - persist to and hydrate from detail_view_state', () => {
+  beforeEach(() => {
+    vi.advanceTimersByTime(1000);
+    resetSliceState();
+  });
+
+  it('persists artifactsOpen and the selected artifact id into the saved blob', () => {
+    useSessionStore.getState().toggleArtifactsOpen('task-art');
+    useSessionStore.getState().setArtifactsSelected('task-art', 'artifact-7');
+
+    vi.advanceTimersByTime(1000);
+
+    expect(setDetailViewStateMock).toHaveBeenCalledTimes(1);
+    const [taskId, blob] = setDetailViewStateMock.mock.calls[0];
+    expect(taskId).toBe('task-art');
+    expect(blob).toMatchObject({ artifactsOpen: true, artifactsSelected: 'artifact-7' });
+  });
+
+  it('writes neither key once the view is closed and the selection cleared', () => {
+    useSessionStore.getState().toggleArtifactsOpen('task-art');
+    useSessionStore.getState().setArtifactsSelected('task-art', 'artifact-7');
+    useSessionStore.getState().toggleArtifactsOpen('task-art');
+    useSessionStore.getState().setArtifactsSelected('task-art', null);
+
+    vi.advanceTimersByTime(1000);
+
+    const [, blob] = setDetailViewStateMock.mock.calls[0];
+    expect(blob).not.toHaveProperty('artifactsOpen');
+    expect(blob).not.toHaveProperty('artifactsSelected');
+    expect('task-art' in useSessionStore.getState().artifactsSelected).toBe(false);
+  });
+
+  it('hydrates both back into the store from a persisted blob', () => {
+    const task = makeTask('task-art-hydrate', JSON.stringify({ artifactsOpen: true, artifactsSelected: 'artifact-7' }));
+
+    useSessionStore.getState().hydrateDetailViewStateForTasks([task]);
+
+    const state = useSessionStore.getState();
+    expect(state.artifactsOpenTasks.has('task-art-hydrate')).toBe(true);
+    expect(state.artifactsSelected['task-art-hydrate']).toBe('artifact-7');
   });
 });
 

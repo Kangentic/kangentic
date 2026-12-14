@@ -208,6 +208,24 @@ describe('SessionHistoryReader', () => {
     expect(stateless).not.toHaveBeenCalled();
   });
 
+  // The parser follows the session's stamp, not the adapter's answer when the
+  // file is attached: a mismatch leaves a hold its agent can never release.
+  it('hands each session\'s own reportsBackgroundCommands answer to createParse', async () => {
+    const filePath = path.join(tempDir, 'wire.jsonl');
+    fs.writeFileSync(filePath, '{"line":1}\n');
+    const emptyResult: SessionHistoryParseResult = { usage: null, events: [], activity: null };
+    const createParse = vi.fn((_options: { reportsBackgroundCommands: boolean }) => () => emptyResult);
+    const hook = { locate: async () => filePath, parse: () => emptyResult, createParse, isFullRewrite: false };
+
+    await reader.attach({ sessionId: 'session-a', agentSessionId: 'agent-a', cwd: tempDir, hook, reportsBackgroundCommands: true });
+    await reader.attach({ sessionId: 'session-b', agentSessionId: 'agent-b', cwd: tempDir, hook });
+
+    expect(createParse.mock.calls.map(([options]) => options)).toEqual([
+      { reportsBackgroundCommands: true },
+      { reportsBackgroundCommands: false },
+    ]);
+  });
+
   it('skips attach when locate returns null', async () => {
     await reader.attach({
       sessionId: 'session-1',

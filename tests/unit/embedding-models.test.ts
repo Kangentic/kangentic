@@ -4,8 +4,8 @@ import {
   DEFAULT_EMBEDDING_MODEL_ID,
   resolveEmbeddingModel,
   embeddingModelFiles,
-} from '../../src/shared/embedding-models';
-import { MODEL_LICENSES } from '../../src/shared/model-licenses';
+} from '../../src/shared/retrieval/embedding-models';
+import { MODEL_LICENSES } from '../../src/shared/dictation/model-licenses';
 import { englishText } from '../../src/shared/i18n/english';
 
 /**

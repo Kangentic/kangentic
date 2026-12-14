@@ -84,6 +84,11 @@ msgstr "落後基礎分支 {behind}"
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
 #, fuzzy
+msgid "{blockedBy} does not allow edits by maintainers"
+msgstr "{blockedBy} 不允許維護者編輯"
+
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
 msgid "{blockProvider} sign-in is read-only"
 msgstr "{blockProvider} 登入為唯讀"
 
@@ -94,7 +99,7 @@ msgstr "{totalPixels, plural, other {# 個像素中有 {changedCount} 個不同}
 #: src/renderer/components/dialogs/task-detail/QueuedPlaceholder.tsx
 #, fuzzy
 msgid "{columnName} runs {maxAgents, plural, one {one agent} other {# agents}} at a time"
-msgstr "{maxAgents, plural, other {{columnName} 一次執行 # 個代理程式}}"
+msgstr "{maxAgents, plural, other {{columnName} 一次執行 # 個代理}}"
 
 #: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
 #, fuzzy
@@ -114,7 +119,7 @@ msgstr "{columnName}，{timeText}：等待核准，{lengthText}"
 #: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
 #, fuzzy
 msgid "{columnName}, {timeText}: waiting on you, {lengthText}"
-msgstr "{columnName}，{timeText}：等待您回應，{lengthText}"
+msgstr "{columnName}，{timeText}：等待你回應，{lengthText}"
 
 #: src/renderer/components/dialogs/board-manager/AddAutomationPicker.tsx
 msgid "{columnName}, {triggerPhrase}"
@@ -234,9 +239,10 @@ msgid "{name} enabled"
 msgstr "啟用 {name}"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgctxt "condition mode"
 msgid "{name} match"
-msgstr ""
+msgstr "{name}符合"
 
 #: src/renderer/components/dialogs/board-manager/ColumnsOverview.tsx
 msgid "{newer} available"
@@ -382,7 +388,7 @@ msgstr "{timeText}：等待核准，{lengthText}"
 #: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
 #, fuzzy
 msgid "{timeText}: waiting on you, {lengthText}"
-msgstr "{timeText}：等待您回應，{lengthText}"
+msgstr "{timeText}：等待你回應，{lengthText}"
 
 #: src/renderer/components/dialogs/CompletedTasksDialog.tsx
 msgid "{tokenCountText} tokens"
@@ -411,12 +417,12 @@ msgstr "{fileCount, plural, other {已檢視 {viewedCount} / # 個檔案}}"
 #: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
 #, fuzzy
 msgid "{waitingText} waiting on you"
-msgstr "{waitingText} 等待您回應"
+msgstr "{waitingText} 等待你回應"
 
 #: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
 #, fuzzy
 msgid "{waitingText} waiting on you, {approvalText} of it on an approval"
-msgstr "{waitingText} 等待您回應，其中 {approvalText} 等待核准"
+msgstr "{waitingText} 等待你回應，其中 {approvalText} 等待核准"
 
 #: src/renderer/components/dialogs/board-manager/TextMatchPatternsTip.tsx
 msgid "*: any text. Use it anywhere. Without one, a pattern must match the whole line."
@@ -598,8 +604,9 @@ msgid "Already used on this column."
 msgstr "此欄已使用。"
 
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
+#, fuzzy
 msgid "Always first and never deleted; turn it off or set a Condition to let the column's own message go first."
-msgstr ""
+msgstr "一律排在第一且永不刪除；若要讓欄本身的訊息先傳送，請將其關閉或設定條件。"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
 msgid "An agent checks your statement"
@@ -670,6 +677,11 @@ msgstr "{savedAutomationColumns, plural, other {# 個欄的自動化}}"
 #, fuzzy
 msgid "Available when the agent finishes its turn"
 msgstr "代理完成其回合後即可使用"
+
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
+msgid "Available when the agent stops"
+msgstr "代理停止後即可使用"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
 msgid "Back to all changes"
@@ -996,6 +1008,11 @@ msgstr "提交變更"
 msgid "Commit graph"
 msgstr "提交圖"
 
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
+msgid "Commit or discard the changes first"
+msgstr "請先提交或捨棄變更"
+
 #: src/renderer/components/dialogs/git/GitMenuItems.tsx
 #, fuzzy
 msgid "Commit..."
@@ -1200,6 +1217,7 @@ msgstr "無法開啟「{filename}」"
 msgid "Couldn't open file diff"
 msgstr "無法開啟檔案差異"
 
+#: src/renderer/components/dialogs/git/useGitActions.tsx
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
 msgid "Couldn't pull"
@@ -1661,6 +1679,11 @@ msgctxt "column header"
 msgid "Fresh input"
 msgstr "新輸入"
 
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
+msgid "From {pushRepository}, {pushBranch}"
+msgstr "從 {pushRepository}，{pushBranch}"
+
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 msgid "From session totals"
 msgstr "來自工作階段總計"
@@ -1702,6 +1725,11 @@ msgstr "留給下一個代理"
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 msgid "Hex color value"
 msgstr "十六進位色彩值"
+
+#: src/renderer/components/dialogs/task-detail/ArtifactsHeaderButton.tsx
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+msgid "Hide artifacts"
+msgstr ""
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 msgid "Hide browser"
@@ -2291,6 +2319,10 @@ msgstr "在編輯器中開啟"
 msgid "Open in new window"
 msgstr "在新視窗中開啟"
 
+#: src/renderer/components/dialogs/task-detail/TaskDetailBody.tsx
+msgid "Open in the Artifacts window"
+msgstr ""
+
 #: src/renderer/components/dialogs/task-detail/graph/CommitGraphPanel.tsx
 msgid "Open on {providerName}"
 msgstr "在 {providerName} 上開啟"
@@ -2298,6 +2330,10 @@ msgstr "在 {providerName} 上開啟"
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 msgid "Open project folder"
 msgstr "開啟專案資料夾"
+
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+msgid "Open pull request"
+msgstr "開啟提取要求"
 
 #: src/renderer/components/dialogs/task-detail/changes/DiffViewOptionsMenu.tsx
 msgid "Open settings"
@@ -2343,13 +2379,14 @@ msgid "Optional"
 msgstr "選填"
 
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
+#, fuzzy
 msgid "Other tasks open on the column's next message that matches them."
-msgstr ""
+msgstr "其他任務會以該欄中下一則符合任務的訊息開頭。"
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
-msgid "Other tasks wait in this column and start in the order they arrived."
-msgstr "其他任務會在此欄等候，並依抵達順序開始。"
+msgid "Other tasks wait below it and start from the top down."
+msgstr "其他任務會在其下方等候，並由上而下依序開始。"
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 msgctxt "column header"
@@ -2525,16 +2562,32 @@ msgctxt "condition kind"
 msgid "Prompt"
 msgstr "提示詞"
 
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
+msgid "Prompts"
+msgstr "提示詞"
+
 #: src/renderer/components/dialogs/git/GitMenuItems.tsx
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
 #, fuzzy
 msgid "Publish branch"
 msgstr "發佈分支"
 
+#: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+#, fuzzy
+msgctxt "git action"
+msgid "Pull"
+msgstr "提取"
+
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
 msgid "Pull from {pullBaseLabel}"
 msgstr "從 {pullBaseLabel} 提取"
+
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
+msgid "Pull from pull request"
+msgstr "從提取要求提取"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPullRequestSection.tsx
 #: src/renderer/components/dialogs/task-detail/TaskDetailEditForm.tsx
@@ -2550,6 +2603,16 @@ msgstr "提取要求"
 #, fuzzy
 msgid "Pull request created"
 msgstr "已建立提取要求"
+
+#: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+#, fuzzy
+msgid "Pull request has newer commits"
+msgstr "提取要求有較新的提交"
+
+#: src/renderer/components/dialogs/git/git-badge.tsx
+#, fuzzy
+msgid "Pull request ready"
+msgstr "提取要求已就緒"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
@@ -2830,6 +2893,11 @@ msgstr "選取提交以檢視其變更"
 msgid "Select a file to view changes"
 msgstr "選取檔案以檢視變更"
 
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
+msgid "Send a saved prompt"
+msgstr "傳送已儲存的提示"
+
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
 msgid "Send first message"
@@ -2909,6 +2977,11 @@ msgstr "顯示全部"
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 msgid "Show all {callCount}"
 msgstr "顯示全部 {callCount} 筆"
+
+#: src/renderer/components/dialogs/task-detail/ArtifactsHeaderButton.tsx
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+msgid "Show artifacts"
+msgstr ""
 
 #: src/renderer/components/dialogs/task-detail/changes/DiffViewOptionsMenu.tsx
 msgid "Show blame"
@@ -3369,11 +3442,20 @@ msgctxt "pull request"
 msgid "Title"
 msgstr "標題"
 
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
+msgid "To {pushRepository}, {pushBranch}"
+msgstr "至 {pushRepository}，{pushBranch}"
+
 #: src/renderer/components/dialogs/board-manager/ColumnsOverview.tsx
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 msgctxt "column role"
 msgid "To Do"
 msgstr "待辦"
+
+#: src/renderer/components/dialogs/task-detail/ArtifactsHeaderButton.tsx
+msgid "Toggle artifacts"
+msgstr ""
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 msgid "Toggle browser"
@@ -3506,7 +3588,7 @@ msgstr "未追蹤"
 #: src/renderer/components/dialogs/task-detail/QueuedPlaceholder.tsx
 #, fuzzy
 msgid "Up to {maxConcurrent, plural, one {# agent runs} other {# agents run}} at a time"
-msgstr "{maxConcurrent, plural, other {一次最多執行 # 個代理程式}}"
+msgstr "{maxConcurrent, plural, other {一次最多執行 # 個代理}}"
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 msgid "updated the column order"
@@ -3522,9 +3604,10 @@ msgid "Use <0>{trimmedQuery}</0>"
 msgstr "使用 <0>{trimmedQuery}</0>"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgctxt "condition mode"
 msgid "Used by the other {name} line"
-msgstr ""
+msgstr "已由另一列{name}條件使用"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 msgid "View conversation"
@@ -3542,15 +3625,10 @@ msgstr "檢視歷程記錄"
 msgid "View options"
 msgstr "檢視選項"
 
-#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
-#, fuzzy
-msgid "View pull request #{prNumber}"
-msgstr "檢視提取要求 #{prNumber}"
-
 #: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
 #, fuzzy
 msgid "Waited {lengthText} on you, {fromText} to {toText}"
-msgstr "等待您回應 {lengthText}，{fromText} 至 {toText}"
+msgstr "等待你回應 {lengthText}，{fromText} 至 {toText}"
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 #, fuzzy
@@ -3616,14 +3694,16 @@ msgid "Window limit reached"
 msgstr "已達視窗數量上限"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgctxt "condition mode"
 msgid "With"
-msgstr ""
+msgstr "包含"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgctxt "condition mode"
 msgid "Without"
-msgstr ""
+msgstr "不包含"
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 msgid "Workflow step"

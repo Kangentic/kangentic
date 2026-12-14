@@ -34,7 +34,7 @@ vi.mock('../../src/main/fs/directory-move', async (importOriginal) => {
 import { SshHostAdmin, parseDirectoryListing, resolveHostFolder, type SshHostAdminDeps } from '../../src/main/remote/ssh-host-admin';
 import { HostStatusBook } from '../../src/main/remote/host-status';
 import type { Project, SshHost } from '../../src/shared/types';
-import { RefusalError } from '../../src/shared/refusal';
+import { RefusalError } from '../../src/shared/error-reporting/refusal';
 import { isExpectedFailure } from '../../src/main/analytics/handled-report';
 import { HostUnreachableError } from '../../src/main/remote/link/link-hub';
 import { isHostNotADirectoryError } from '../../src/main/remote/protocol/messages';

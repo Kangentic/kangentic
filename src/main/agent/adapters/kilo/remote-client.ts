@@ -1,3 +1,12 @@
+import { msg } from '@lingui/core/runtime-macro';
+import { translateText } from '../../../i18n/main-i18n';
+import {
+  noServerUrlStatus,
+  probeFailureStatus,
+  serverHttpErrorStatus,
+  unhealthyServerStatus,
+  wrongUsernameOrPasswordStatus,
+} from '../../shared/server-probe-messages';
 import { authHeaders, REQUEST_TIMEOUT_MS, trimTrailingSlash, type FetchLike } from '../opencode/remote-client';
 import { kiloAgentFor, kiloServerUsername } from './command-builder';
 import type { FreshLaunch } from '../../agent-adapter';
@@ -43,7 +52,7 @@ function withQuery(url: string, query: string): string {
  * asked for the server alone. A spawn checks it (`createKiloServerSession`).
  */
 export async function probeKiloServer(server: AgentExecutionServer, fetchImpl: FetchLike = fetch): Promise<RemoteServerStatus> {
-  if (!server.url) return { reachable: false, reason: 'No server URL configured' };
+  if (!server.url) return noServerUrlStatus();
   try {
     const response = await fetchImpl(`${trimTrailingSlash(server.url)}/global/health`, {
       method: 'GET',
@@ -51,21 +60,21 @@ export async function probeKiloServer(server: AgentExecutionServer, fetchImpl: F
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
     if (response.status === 401 || response.status === 403) {
-      return { reachable: false, reason: 'Authentication failed - check the username and password' };
+      return wrongUsernameOrPasswordStatus();
     }
-    if (!response.ok) return { reachable: false, reason: `Server responded with HTTP ${response.status}` };
+    if (!response.ok) return serverHttpErrorStatus(response.status);
     let body: { healthy?: boolean; version?: string };
     try {
       body = (await response.json()) as { healthy?: boolean; version?: string };
     } catch {
       // report-ok: a body that is not JSON is a server that is not Kilo's, which the reason says.
-      return { reachable: false, reason: 'The server did not answer as a Kilo CLI server' };
+      return { reachable: false, reason: translateText(msg`The server did not answer as a Kilo CLI server`) };
     }
-    if (!body.healthy) return { reachable: false, reason: 'Server reported unhealthy' };
+    if (!body.healthy) return unhealthyServerStatus();
     return { reachable: true, version: body.version ?? null };
   } catch (error) {
     // report-ok: an unreachable server is the answer the connection test shows, in its own words.
-    return { reachable: false, reason: error instanceof Error ? error.message : 'Unknown error' };
+    return probeFailureStatus(error);
   }
 }
 

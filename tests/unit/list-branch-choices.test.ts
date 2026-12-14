@@ -11,7 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { WorktreeManager } from '../../src/main/git/worktree-manager';
-import { hasAutoBranchShape, computeAutoBranchName } from '../../src/shared/slugify';
+import { hasAutoBranchShape, computeAutoBranchName } from '../../src/shared/utils/slugify';
 
 vi.setConfig({ testTimeout: 20000 });
 

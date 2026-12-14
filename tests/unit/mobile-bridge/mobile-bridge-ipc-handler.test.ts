@@ -281,7 +281,7 @@ describe('registerMobileBridgeHandlers - push events', () => {
 // MOBILE_TEST_RELAY: structurally a probe (mirrors handlers/system.ts's
 // AGENT_PROBE_EXECUTION_SERVER), not a service delegation - it validates and
 // fetches a candidate URL directly, using the real validateRelayUrl /
-// relayHealthUrl from src/shared/relay.ts (pure functions, safe to exercise
+// relayHealthUrl from src/shared/mobile-bridge/relay.ts (pure functions, safe to exercise
 // for real) with a stubbed global fetch. Every case below must resolve, never
 // throw or hang.
 // ---------------------------------------------------------------------------

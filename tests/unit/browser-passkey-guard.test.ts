@@ -74,8 +74,8 @@ import {
   releaseAgentControl,
   resetPasskeyGuardForTests,
 } from '../../src/main/browser/passkey-guard';
-import { browserPartitionForCommandTerminals, browserPartitionForOwner } from '../../src/shared/browser-partition';
-import { commandTerminalBrowserOwner } from '../../src/shared/browser-owner';
+import { browserPartitionForCommandTerminals, browserPartitionForOwner } from '../../src/shared/browser/browser-partition';
+import { commandTerminalBrowserOwner } from '../../src/shared/browser/browser-owner';
 
 interface SentCommand {
   method: string;

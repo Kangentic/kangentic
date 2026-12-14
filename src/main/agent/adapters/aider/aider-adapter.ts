@@ -2,8 +2,8 @@ import path from 'node:path';
 import { AgentDetector } from '../../shared/agent-detector';
 import { standardUnixFallbackPaths } from '../../shared/fallback-paths';
 import { interpolateTemplate } from '../../shared/template-utils';
-import { quoteArg, isUnixLikeShell, toForwardSlash } from '../../../../shared/paths';
-import { isBareShellToken } from '../../../../shared/shell-quote';
+import { quoteArg, isUnixLikeShell, toForwardSlash } from '../../../shared/paths';
+import { isBareShellToken } from '../../../../shared/utils/shell-quote';
 import { resolveBridgeScript } from '../../shared/bridge-utils';
 import { runCliPrintAnswer } from '../../shared/cli-answer';
 import { cliPathForTarget, resolveCliTarget, type CliPlace } from '../../shared/cli-target';
@@ -127,6 +127,8 @@ function buildWslNotificationsCommand(eventsOutputPath: string, place: CliPlace)
  */
 export class AiderAdapter implements AgentAdapter {
   readonly name = 'aider';
+  /** Its idle notification command starts the event bridge as a bare `node` (`AgentAdapter.hooksRunNode`). */
+  readonly hooksRunNode = true;
   /**
    * Accounts (task #1057): each is an API key in a file the user owns, put in the session's env
    * at spawn. Aider has no login: it reads its provider keys from the environment, and from the

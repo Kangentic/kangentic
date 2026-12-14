@@ -80,13 +80,16 @@ export interface ResumeEndpointOptions {
 }
 
 const DEFAULTS = {
-  retainLimitBytes: 8 * 1024 * 1024,
+  // Above the queue a connection may hold (`maxWritableBytes`), with 8 MiB for what is already on its way: a
+  // connection dropped for a queue that stopped draining then resumes with every frame. At 8 MiB in all, that
+  // drop always lost frames, and every answer among them (Sentry DESKTOP-7F).
+  retainLimitBytes: 24 * 1024 * 1024,
   ackEveryBytes: 64 * 1024,
   ackIntervalMs: 500,
   heartbeatMs: 5_000,
   deadAfterMs: 20_000,
-  // Above the retention limit with room to spare: a replay writes every retained frame at once, and
-  // a cap below what it may replay would end the very connection it is replaying onto, every time.
+  // Well above the largest message in parts (`MAX_SPLIT_MESSAGE_BYTES`), which is queued all at once. A replay
+  // is queued all at once too and can be larger than this, so it does not count (`replayStillQueued`).
   maxWritableBytes: 16 * 1024 * 1024,
 } as const;
 
@@ -106,6 +109,10 @@ interface Connection {
   lastReceivedAt: number;
   lastSentAt: number;
   receivedSinceAck: number;
+  /** Every byte queued onto it so far. */
+  writtenBytes: number;
+  /** Where the replay it opened with ends, counted in `writtenBytes`. */
+  replayEnd: number;
   timer: ReturnType<typeof setInterval>;
 }
 
@@ -130,6 +137,8 @@ export class ResumeEndpoint {
   private receiveOffset = 0;
   private retained: RetainedFrame[] = [];
   private retainedByteCount = 0;
+  /** How far into this side's stream the peer has said it received: by its acknowledgements and its hellos. */
+  private acknowledgedOffset = 0;
   /**
    * A peer has taken up this process's stream. Until one has, an offset a peer names counts bytes of a stream
    * before this process, however small it is, and this side's own offsets cannot be compared with it.
@@ -149,9 +158,10 @@ export class ResumeEndpoint {
     return this.active !== null;
   }
 
-  get stats(): { sendOffset: number; receiveOffset: number; retainedBytes: number; retainedFrames: number } {
+  get stats(): { sendOffset: number; acknowledgedOffset: number; receiveOffset: number; retainedBytes: number; retainedFrames: number } {
     return {
       sendOffset: this.sendOffset,
+      acknowledgedOffset: this.acknowledgedOffset,
       receiveOffset: this.receiveOffset,
       retainedBytes: this.retainedByteCount,
       retainedFrames: this.retained.length,
@@ -185,6 +195,8 @@ export class ResumeEndpoint {
       lastReceivedAt: Date.now(),
       lastSentAt: Date.now(),
       receivedSinceAck: 0,
+      writtenBytes: 0,
+      replayEnd: 0,
       timer: setInterval(() => this.tick(connection), Math.min(this.options.ackIntervalMs, this.options.heartbeatMs)),
     };
     connection.timer.unref?.();
@@ -229,10 +241,20 @@ export class ResumeEndpoint {
 
   private write(connection: Connection, frame: Buffer): void {
     connection.lastSentAt = Date.now();
+    connection.writtenBytes += frame.length;
     connection.stream.write(frame);
-    if (connection.stream.writableLength > this.options.maxWritableBytes) {
+    if (connection.stream.writableLength - this.replayStillQueued(connection) > this.options.maxWritableBytes) {
       this.drop(connection, 'the send queue stopped draining');
     }
+  }
+
+  /**
+   * How much of the replay a connection opened with has not left its queue, which `maxWritableBytes` leaves out:
+   * a cap below what is replayed would end the very connection it is replayed onto, on every reconnect. What has
+   * left no longer counts, or a later stall could queue more than is retained.
+   */
+  private replayStillQueued(connection: Connection): number {
+    return Math.max(0, connection.replayEnd - (connection.writtenBytes - connection.stream.writableLength));
   }
 
   private handleData(connection: Connection, chunk: Buffer): void {
@@ -333,6 +355,8 @@ export class ResumeEndpoint {
     this.active = connection;
     connection.ready = true;
     connection.protocolVersion = version;
+    // An offset of a stream from before this process, which `replay` answers with a reset, says nothing of this one.
+    if (this.peerFollowsThisStream && frame.offset !== this.offsetAwaitingReset) this.noteAcknowledged(frame.offset);
     if (!this.replay(connection, frame.offset)) return;
     this.peerFollowsThisStream = true;
     this.safely(() => this.handlers.onAttached({ protocolVersion: version, peer }));
@@ -382,9 +406,12 @@ export class ResumeEndpoint {
   }
 
   /**
-   * Tell the peer this stream starts at the first frame still held, then send those frames. Does not
-   * trim against the peer's offset: that number belongs to a stream this side no longer has, and
-   * trimming would drop a request queued before connect.
+   * The peer remembers bytes this side never produced, or an offset inside a frame: this side restarted.
+   * Tell it where the stream starts now, which is the first frame this side still holds, then send those
+   * frames. A process that queued a request before it connected (the app, right after it dials) holds it
+   * from offset 0, and neither trimming those frames against the peer's offset (which belongs to the
+   * stream before the restart) nor a reset to the END of the stream may drop it: the request would never
+   * be answered. That holds however much was queued.
    */
   private replayFromHeld(connection: Connection, peerResumeFrom: number): boolean {
     this.offsetAwaitingReset = peerResumeFrom;
@@ -395,7 +422,9 @@ export class ResumeEndpoint {
     return this.writeRetained(connection);
   }
 
+  /** Queue every frame still kept, all at once. False when the connection was dropped. */
   private writeRetained(connection: Connection): boolean {
+    connection.replayEnd = connection.writtenBytes + this.retainedByteCount;
     for (const entry of this.retained) {
       this.write(connection, entry.frame);
       if (!this.isLive(connection)) return false;
@@ -410,7 +439,12 @@ export class ResumeEndpoint {
     }
     // An acknowledgement follows only frames taken on this connection, so the peer has read any reset before them.
     this.offsetAwaitingReset = null;
+    this.noteAcknowledged(offset);
     this.trimThrough(offset);
+  }
+
+  private noteAcknowledged(offset: number): void {
+    this.acknowledgedOffset = Math.max(this.acknowledgedOffset, Math.min(offset, this.sendOffset));
   }
 
   private trimThrough(offset: number): void {

@@ -59,14 +59,24 @@ class CapacityView {
 }
 
 /**
- * Order a batch of starts so the earliest-entered task in a limited column goes
+ * Order a batch of starts so the first task in a limited column's line goes
  * first. Startup fires a project's spawns together, and whichever spawned first
  * would take the slot. Tasks in no limited column keep their relative order.
+ *
+ * `wasWaiting` says a start had not had its agent when the app quit. It goes
+ * after the ones that had: a running card is drawn on top whatever its
+ * position, so a task dragged to first in line can hold a lower one, and would
+ * otherwise take the slot from an agent halfway through its work.
  */
-export function orderByColumnEntry<T extends { task: { id: string } }>(inputs: T[], cappedTasks: CappedColumnTask[]): T[] {
-  const enteredAt = new Map(cappedTasks.map((task) => [task.taskId, task.enteredAt]));
-  const rank = (input: T): string => enteredAt.get(input.task.id) ?? '';
-  return [...inputs].sort((left, right) => rank(left).localeCompare(rank(right)));
+export function orderByColumnLine<T extends { task: { id: string } }>(
+  inputs: T[],
+  cappedTasks: CappedColumnTask[],
+  wasWaiting: (input: T) => boolean = () => false,
+): T[] {
+  const positions = new Map(cappedTasks.map((task) => [task.taskId, task.position]));
+  const waitRank = (input: T): number => (positions.has(input.task.id) && wasWaiting(input) ? 1 : 0);
+  const rank = (input: T): number => positions.get(input.task.id) ?? -1;
+  return [...inputs].sort((left, right) => waitRank(left) - waitRank(right) || rank(left) - rank(right));
 }
 
 /**
@@ -90,12 +100,12 @@ export function columnKey(projectId: string, swimlaneId: string): string {
 }
 
 /** Whether `candidate` is ahead of `other`. Queue order breaks a tie. */
-function entersFirst(candidate: CappedColumnTask, candidateIndex: number, other: CappedColumnTask, otherIndex: number): boolean {
-  if (candidate.enteredAt !== other.enteredAt) return candidate.enteredAt < other.enteredAt;
+function isAhead(candidate: CappedColumnTask, candidateIndex: number, other: CappedColumnTask, otherIndex: number): boolean {
+  if (candidate.position !== other.position) return candidate.position < other.position;
   return candidateIndex < otherIndex;
 }
 
-/** The earliest-entered queue index of each limited column. */
+/** The queue index of the first task in each limited column's line. */
 function firstInLine(view: CapacityView, queued: readonly QueuedInput[]): Map<string, number> {
   const first = new Map<string, { index: number; task: CappedColumnTask }>();
   queued.forEach((input, index) => {
@@ -103,7 +113,7 @@ function firstInLine(view: CapacityView, queued: readonly QueuedInput[]): Map<st
     if (!task) return;
     const key = columnKey(input.projectId, task.swimlaneId);
     const current = first.get(key);
-    if (!current || entersFirst(task, index, current.task, current.index)) first.set(key, { index, task });
+    if (!current || isAhead(task, index, current.task, current.index)) first.set(key, { index, task });
   });
   return new Map([...first].map(([key, { index }]) => [key, index]));
 }
@@ -111,10 +121,11 @@ function firstInLine(view: CapacityView, queued: readonly QueuedInput[]): Map<st
 /**
  * A column's agent limit, as the queue's gate.
  *
- * A column works in the order its tasks entered it, which is not the queue's
- * order: worktree setup takes a different time per task, and a task can change
- * column while queued. So the gate walks the queue for what may start, and reads
- * each task's column fresh rather than remembering it at enqueue.
+ * A column works in the order its cards are drawn (`position`), which is not the
+ * queue's order: a card can be dragged up the line, worktree setup takes a
+ * different time per task, and a task can change column while queued. So the gate
+ * walks the queue for what may start, and reads each task's column and place
+ * fresh rather than remembering them at enqueue.
  *
  * Global slots stay the queue's own: nothing here counts them.
  */
@@ -135,7 +146,7 @@ export function createColumnCapacityGate(reads: ColumnCapacityReads): QueueGate 
         const other = view.capped(entry);
         return other?.swimlaneId === task.swimlaneId
           && entry.projectId === input.projectId
-          && entersFirst(other, index, task, askerIndex);
+          && isAhead(other, index, task, askerIndex);
       });
     },
 

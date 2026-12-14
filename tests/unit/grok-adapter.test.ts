@@ -4,10 +4,13 @@
  * Every empirical constant asserted here (version banner, session-store
  * encoding, updates.jsonl shapes, cost tick unit, hook payload fields) was
  * measured against grok 1.0.0 (3cd0d0cbce) - see the adapter files and
- * scripts/probe-grok.js for the provenance. The exceptions were built from
- * Grok's docs and are not measurements: the `grok-docs-1.0.45-*` hook
- * fixtures and their describe block, the `/model` and `/effort` live swap,
- * and the cache-backed `modelDisplayName`.
+ * scripts/probe-grok.js for the provenance. The exceptions are not
+ * measurements: the `grok-docs-1.0.45-*` hook fixtures and their describe
+ * block, the `/model` and `/effort` live swap and the cache-backed
+ * `modelDisplayName` were built from Grok's docs, and the Grok 2.x
+ * agent-host cases (transcript lines, `usage.json`, the status-bar paint)
+ * follow the layout measured on grok 2.0.15 over SSH (see
+ * grok/session-paths.ts) and Cursor's agent-host format.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { execFileSync } from 'node:child_process';
@@ -53,7 +56,7 @@ import { ensureAnswerHomeTrust, ensureWorktreeTrust, isFolderTrusted, normalizeF
 import { migrateGrokProjectData } from '../../src/main/agent/adapters/grok/project-relocation';
 import { EventType } from '../../src/shared/types';
 import type { PermissionMode } from '../../src/shared/types';
-import { toForwardSlash } from '../../src/shared/paths';
+import { toForwardSlash } from '../../src/main/shared/paths';
 import {
   buildForPlatform,
   CLI_ENVIRONMENT_REFERENCE,
@@ -1608,7 +1611,7 @@ describe('parseGrokTranscript', () => {
 
 describe('grokTranscriptUsage / grokTranscriptToolCounts', () => {
   it('takes the LAST turn_completed.usage, not the first or a sum', async () => {
-    const home = useTempGrokHome();
+    useTempGrokHome();
     const cwd = '/home/dev/usage-project';
     const updatesPath = grokUpdatesJsonlPath(cwd, SESSION_ID);
     fs.mkdirSync(path.dirname(updatesPath), { recursive: true });
@@ -1655,7 +1658,7 @@ describe('grokTranscriptUsage / grokTranscriptToolCounts', () => {
   });
 
   it('skips a turn_completed whose usage.inputTokens/outputTokens are not numbers', async () => {
-    const home = useTempGrokHome();
+    useTempGrokHome();
     const cwd = '/home/dev/non-numeric-usage-project';
     const updatesPath = grokUpdatesJsonlPath(cwd, SESSION_ID);
     fs.mkdirSync(path.dirname(updatesPath), { recursive: true });
@@ -1672,7 +1675,7 @@ describe('grokTranscriptUsage / grokTranscriptToolCounts', () => {
   });
 
   it('tolerates a garbled line mid-file between valid turn_completed records', async () => {
-    const home = useTempGrokHome();
+    useTempGrokHome();
     const cwd = '/home/dev/garbled-mid-file-project';
     const updatesPath = grokUpdatesJsonlPath(cwd, SESSION_ID);
     fs.mkdirSync(path.dirname(updatesPath), { recursive: true });
@@ -1688,7 +1691,7 @@ describe('grokTranscriptUsage / grokTranscriptToolCounts', () => {
   });
 
   it('dedupes tool calls by toolCallId, names from _meta with a title fallback, and sorts the breakdown by callCount', async () => {
-    const home = useTempGrokHome();
+    useTempGrokHome();
     const cwd = '/home/dev/tool-counts-project';
     const updatesPath = grokUpdatesJsonlPath(cwd, SESSION_ID);
     fs.mkdirSync(path.dirname(updatesPath), { recursive: true });
@@ -1719,7 +1722,7 @@ describe('grokTranscriptUsage / grokTranscriptToolCounts', () => {
   });
 
   it('returns null when there are no tool calls', async () => {
-    const home = useTempGrokHome();
+    useTempGrokHome();
     const cwd = '/home/dev/no-tools-project';
     const updatesPath = grokUpdatesJsonlPath(cwd, SESSION_ID);
     fs.mkdirSync(path.dirname(updatesPath), { recursive: true });
@@ -1846,7 +1849,7 @@ describe('createGrokCommandInjectionVerifier (wiring)', () => {
     })).toBe(false);
   });
 
-  it('resolvePath swallows an fs.accessSync throw and returns false instead of throwing', async () => {
+  it('answers false, not a throw, when the transcript existence probe throws', async () => {
     useTempGrokHome();
     const cwd = '/home/dev/exists-throw-project';
     const realAccessSync = fs.accessSync.bind(fs);
@@ -2544,7 +2547,7 @@ describe('GrokAdapter.locateSessionHistoryFile (strict cwd-scoped probe)', () =>
     // reporting it reachable from the cwd under test - the exact bug that
     // broke resume-cwd-migration's "already reachable from the NEW cwd?"
     // gate.
-    const home = useTempGrokHome();
+    useTempGrokHome();
     const adapter = new GrokAdapter();
     const foreignCwd = '/home/dev/other-project';
     const foreignUpdatesPath = grokUpdatesJsonlPath(foreignCwd, SESSION_ID);

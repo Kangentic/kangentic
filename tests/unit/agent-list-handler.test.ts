@@ -121,7 +121,7 @@ vi.mock('../../src/main/db/repositories/handoff-repository', () => ({
 vi.mock('../../src/main/ipc/handlers/projects', () => ({
   syncProjectMcpConfig: vi.fn(),
 }));
-vi.mock('../../src/shared/object-utils', () => ({
+vi.mock('../../src/shared/config/object-utils', () => ({
   deepMergeConfig: vi.fn((a: unknown, b: unknown) => ({ ...(a as object), ...(b as object) })),
 }));
 

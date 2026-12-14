@@ -3,8 +3,8 @@
  *
  * What only a browser proves: no tab name wraps, in English or in a language with longer names,
  * because the rail is as wide as its longest label; the content column keeps the one width the
- * settings cards are drawn for; a search's match counts do not move the panel; and the panel
- * still fits the 964x600 floor. The rail was a fixed 176px, where "Browser automation" took two
+ * settings cards are drawn for; a search's match counts do not move the panel; and the drawer
+ * still fits beside the app rail at the 964x600 floor. The rail was a fixed 176px, where "Browser automation" took two
  * lines. All geometry is read in the page and compared relatively, never against a font's pixels.
  */
 import { test, expect } from '@playwright/test';
@@ -22,6 +22,9 @@ function inLanguage(locale: string): (page: Page) => Promise<void> {
     mockWindow.__mockPreConfigure((state) => {
       state.config.displayLanguage = displayLanguage;
       state.config.hasAnsweredLanguageSuggestion = true;
+      // The project panel at its 400px maximum, the floor's worst case for the chrome
+      // (`ui-conventions.md`). The drawer covers it, so the floor step holds either way.
+      state.config.sidebar = { width: 400 };
       return {};
     });
   }, locale);
@@ -34,11 +37,12 @@ async function openSettings(page: Page): Promise<void> {
   await panelSettled(page);
 }
 
-/** The panel slides in from the right: wait until its right edge sits on the window's. */
+/** The drawer slides out from the app rail and floats 8px off it: wait until it sits there. */
 async function panelSettled(page: Page): Promise<void> {
   await expect.poll(() => page.evaluate(() => {
     const panel = document.querySelector('[data-testid="settings-panel"]')!.getBoundingClientRect();
-    return Math.abs(panel.right - window.innerWidth);
+    const appRail = document.querySelector('[data-testid="app-rail"]')!.getBoundingClientRect();
+    return Math.abs(panel.left - (appRail.right + 8));
   }), { timeout: 5000 }).toBeLessThan(1);
 }
 
@@ -49,6 +53,11 @@ interface RailGeometry {
   contentWidth: number;
   panelLeft: number;
   panelRight: number;
+  panelBottom: number;
+  /** Where the app rail ends: the drawer never covers it. */
+  appRailRight: number;
+  /** Where the status bar starts: the drawer stops above it. */
+  statusBarTop: number;
   viewportWidth: number;
 }
 
@@ -67,6 +76,9 @@ function railGeometry(page: Page): Promise<RailGeometry> {
       contentWidth: document.querySelector('[data-testid="settings-content"]')!.getBoundingClientRect().width,
       panelLeft: panel.left,
       panelRight: panel.right,
+      panelBottom: panel.bottom,
+      appRailRight: document.querySelector('[data-testid="app-rail"]')!.getBoundingClientRect().right,
+      statusBarTop: document.querySelector('[data-testid="app-status-bar"]')!.getBoundingClientRect().top,
       viewportWidth: window.innerWidth,
     };
   });
@@ -106,8 +118,13 @@ test.describe('Settings tab rail', () => {
             await page.setViewportSize(APP_WINDOW_FLOOR);
             await panelSettled(page);
             const floorGeometry = await railGeometry(page);
-            expect(floorGeometry.panelLeft).toBeGreaterThanOrEqual(-1);
-            expect(floorGeometry.panelRight).toBeLessThanOrEqual(floorGeometry.viewportWidth + 1);
+            // Beside the rail and above the status bar, both of which stay clear, and at least
+            // its 8px gap short of the window's right edge. The project panel's width does not
+            // matter: the drawer covers it at any width.
+            expect(floorGeometry.panelLeft).toBeGreaterThan(floorGeometry.appRailRight);
+            expect(floorGeometry.panelRight).toBeLessThanOrEqual(floorGeometry.viewportWidth - 7);
+            expect(floorGeometry.panelBottom).toBeLessThan(floorGeometry.statusBarTop);
+            expect(floorGeometry.contentWidth).toBeGreaterThan(520);
             expect(floorGeometry.labelLines.filter((label) => label.lines > 1)).toEqual([]);
           });
         }

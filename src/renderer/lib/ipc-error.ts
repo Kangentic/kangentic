@@ -13,7 +13,7 @@
  */
 import { i18n } from '@lingui/core';
 import { msg } from '@lingui/core/runtime-macro';
-import { hasReportedFailureMarker, withoutReportedFailureMarker } from '../../shared/reported-failure-marker';
+import { hasReportedFailureMarker, withoutReportedFailureMarker } from '../../shared/error-reporting/reported-failure-marker';
 
 /** `Error invoking remote method '<channel>': ` */
 const REMOTE_METHOD_PREFIX = /^Error invoking remote method '[^']*':\s*/;
@@ -49,7 +49,7 @@ function messageWithoutChannel(error: unknown): string | null {
 
 // A caught error's own text without main's reported marker. Defined in the shared
 // leaf so the renderer entry can import it without importing this module.
-export { rejectionMessage } from '../../shared/reported-failure-marker';
+export { rejectionMessage } from '../../shared/error-reporting/reported-failure-marker';
 
 /**
  * True when main reported this rejected call's failure to Sentry in this run: its

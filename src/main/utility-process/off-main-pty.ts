@@ -11,6 +11,7 @@
  */
 
 import { withoutCrashpadPipeName } from '../shared/child-env';
+import { guardConsoleInput } from '../pty/spawn/exited-console-input';
 
 export interface OffMainPtyOptions {
   name: string;
@@ -70,5 +71,14 @@ export async function spawnOffMainPty(file: string, args: string[] | string, req
     }
   }
   const nodePty = await import('node-pty');
-  return nodePty.spawn(file, args, options);
+  const pty = nodePty.spawn(file, args, options);
+  // node-pty leaves its ConPTY input's 'error' unheard, and here that is an
+  // uncaught exception in main (Sentry DESKTOP-77).
+  guardConsoleInput(pty, () => {
+    // report-ok: after the probe's kill a refused write is the expected outcome
+    // (microsoft/node-pty#976), and before it a refusal costs this one probe its
+    // input, not the app. The host reports a live PTY's; this fallback runs only
+    // when no host is registered or reachable.
+  });
+  return pty;
 }

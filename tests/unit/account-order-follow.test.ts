@@ -6,7 +6,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { automaticOrder } from '../../src/main/accounts/account-order';
 import { AutomaticOrderFollower } from '../../src/main/accounts/account-order-follow';
-import type { AgentAccount, AgentAccountsConfig } from '../../src/shared/agent-accounts';
+import type { AgentAccount, AgentAccountsConfig } from '../../src/shared/agent/agent-accounts';
 import type { RateLimitWindow } from '../../src/shared/types';
 
 const AGENT = 'claude';

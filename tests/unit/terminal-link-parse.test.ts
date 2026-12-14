@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { Terminal } from '@xterm/headless';
-import { activateUnicode11 } from '../../src/shared/xterm-unicode11';
+import { activateUnicode11 } from '../../src/shared/terminal/xterm-unicode11';
 import { cellRangeOf, readLogicalLine } from '../../src/renderer/utils/terminal-links/buffer-line-text';
 import { parsePaths, parseUrls } from '../../src/renderer/utils/terminal-links/parse-links';
-import { MAX_LINK_PATHS_PER_ROW } from '../../src/shared/terminal-link-limits';
+import { MAX_LINK_PATHS_PER_ROW } from '../../src/shared/terminal/terminal-link-limits';
 
 function pathsIn(text: string): string[] {
   return parsePaths(text).map((parsed) => parsed.path);

@@ -11,7 +11,7 @@ import {
   type SessionIdStoreEvidenceOptions,
   type StoredCliTarget,
 } from '../../../../shared/types';
-import { NO_ACTIVITY_HOLD_FLAG } from '../../../../shared/background-shell-hold';
+import { NO_ACTIVITY_HOLD_FLAG } from '../../../../shared/activity-engine/background-shell-hold';
 import { codexHomeDir } from './config-toml';
 import { parseCodexRateLimits } from './rate-limits';
 import { cliPathForTarget, placeFromStored, type CliPlace } from '../../shared/cli-target';

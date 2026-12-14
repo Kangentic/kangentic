@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { asSentence, capitalizeFirstWord, describeIpcError, ipcErrorClassName, ipcErrorWasReported, ipcFailureToastFields, rejectionMessage } from '../../src/renderer/lib/ipc-error';
-import { RefusalError, SIGN_IN_REFUSED_ERROR_NAME, SignInRefusedError } from '../../src/shared/refusal';
-import { REPORTED_FAILURE_MARKER, hasReportedFailureMarker, withoutReportedFailureMarker } from '../../src/shared/reported-failure-marker';
+import { RefusalError, SIGN_IN_REFUSED_ERROR_NAME, SignInRefusedError } from '../../src/shared/error-reporting/refusal';
+import { REPORTED_FAILURE_MARKER, hasReportedFailureMarker, withoutReportedFailureMarker } from '../../src/shared/error-reporting/reported-failure-marker';
 
 // What Electron hands the renderer for a rejection main marked as reported (#1188).
 const reportedRejection = new Error(

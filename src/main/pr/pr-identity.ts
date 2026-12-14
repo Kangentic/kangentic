@@ -1,8 +1,9 @@
 import type { Task } from '../../shared/types';
 
 /**
- * The columns that tie a task row to a PR: the link itself and the two anchors
- * a resolve finds it again from (`pushed_branch` for Tier 5, `head_sha` for
+ * The columns that tie a task row to a PR: the link itself, the PR's head
+ * (where its commits live, read by the git work state), and the two anchors a
+ * resolve finds it again from (`pushed_branch` for Tier 5, `head_sha` for
  * Tiers 3 and 6).
  *
  * `forgetPRLinkOnTodoReset` nulls exactly these when a To Do move commits. The
@@ -15,6 +16,11 @@ export const PR_IDENTITY_COLUMNS = [
   'pr_number',
   'pr_state',
   'pr_merge_readiness',
+  'pr_head_sha',
+  'pr_head_branch',
+  'pr_head_repository',
+  'pr_maintainer_can_push',
+  'pr_head_local_sha',
   'pushed_branch',
   'head_sha',
 ] as const satisfies ReadonlyArray<keyof Task>;

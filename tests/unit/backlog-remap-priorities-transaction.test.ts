@@ -54,7 +54,7 @@ import { BacklogRepository } from '../../src/main/db/repositories/backlog-reposi
 import { SwimlaneRepository } from '../../src/main/db/repositories/swimlane-repository';
 import { TaskRepository } from '../../src/main/db/repositories/task-repository';
 import { AutomationRepository } from '../../src/main/db/repositories/automation-repository';
-import { matchesTaskFilter } from '../../src/shared/automation-filter';
+import { matchesTaskFilter } from '../../src/shared/automations/automation-filter';
 import { IPC } from '../../src/shared/ipc-channels';
 import { openTestDatabase } from './helpers/test-database';
 

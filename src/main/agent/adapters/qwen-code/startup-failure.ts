@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { identifyLoginFailure } from '../../shared/user-setup-failure';
 import { identifyRejectedHomeSettings } from '../gemini/startup-failure';
-import type { UserSetupMatch } from '../../../../shared/user-configuration-error';
+import type { UserSetupMatch } from '../../../../shared/error-reporting/user-configuration-error';
 import { qwenHomeDir } from './qwen-home';
 
 /** Qwen Code's own words, read out of the 0.26.5 bundle. */

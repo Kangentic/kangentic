@@ -46,14 +46,14 @@ test.describe('Column agent limit', () => {
     return (live.find((session) => session.status !== 'suspended') ?? live[0])?.status ?? null;
   }, title);
 
-  const moveTo = (title: string, column: string) => page.evaluate(async ({ taskTitle, columnName }) => {
+  const moveTo = (title: string, column: string, place: 'top' | 'end' = 'top') => page.evaluate(async ({ taskTitle, columnName, atEnd }) => {
     const tasks = await window.electronAPI.tasks.list();
     const task = tasks.find((candidate) => candidate.title === taskTitle);
     const swimlanes = await window.electronAPI.swimlanes.list();
     const lane = swimlanes.find((candidate) => candidate.name === columnName);
     if (!task || !lane) throw new Error('Missing task or column');
-    await window.electronAPI.tasks.move({ taskId: task.id, targetSwimlaneId: lane.id, targetPosition: 0 });
-  }, { taskTitle: title, columnName: column });
+    await window.electronAPI.tasks.move({ taskId: task.id, targetSwimlaneId: lane.id, ...(atEnd ? {} : { targetPosition: 0 }) });
+  }, { taskTitle: title, columnName: column, atEnd: place === 'end' });
 
   test.beforeAll(async () => {
     const tmpDir = createTempProject(TEST_NAME);
@@ -128,6 +128,25 @@ test.describe('Column agent limit', () => {
 
     await expect.poll(() => statusOf(first), { timeout: 15000 }).toBe('running');
     expect((await agentSessionOf(first)).resuming).toBe(true);
+  });
+
+  test('a waiting task moved up the line starts first', async () => {
+    // `first` holds Executing from the test above.
+    const first = `Limit first ${runId}`;
+    const arrivedFirst = `Limit arrived first ${runId}`;
+    const arrivedLast = `Limit arrived last ${runId}`;
+    for (const title of [arrivedFirst, arrivedLast]) {
+      await createTask(page, title, 'In line');
+      await moveTo(title, 'Executing', 'end');
+      await expect.poll(() => statusOf(title), { timeout: 15000 }).toBe('queued');
+    }
+
+    // The move the board sends for a drag to the top of the line.
+    await moveTo(arrivedLast, 'Executing');
+    await moveTo(first, 'Planning');
+
+    await expect.poll(() => statusOf(arrivedLast), { timeout: 15000 }).toBe('running');
+    expect(await statusOf(arrivedFirst)).toBe('queued');
   });
 
   test('turning the limit off starts what waits', async () => {

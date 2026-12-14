@@ -1,5 +1,5 @@
 import type { Workflow } from '../../shared/types';
-import { WORKFLOW_REFUSALS } from '../../shared/workflow-refusals';
+import { WORKFLOW_REFUSALS } from '../../shared/workflows/workflow-refusals';
 import { getExistingProjectDb } from '../db/database';
 import { WorkflowRepository } from '../db/repositories/workflow-repository';
 

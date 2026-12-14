@@ -18,7 +18,7 @@ import { linkOpensOn, registerTerminalLinks } from '../utils/terminal-links/regi
 import { createWriteBatcher, type WriteBatcher } from '../utils/write-batcher';
 import { createIncomingWriteQueue, writeChunkedToTerminal } from '../utils/incoming-write-queue';
 import { noteScrollLatencyParsed, noteScrollLatencyStage } from '../utils/scroll-latency-probe';
-import { isSingleKeystroke, isSingleMouseReport } from '../../shared/round-trip-input';
+import { isSingleKeystroke, isSingleMouseReport } from '../../shared/pty/round-trip-input';
 import { isTerminalParked, onTerminalReveal } from '../utils/parked-terminals';
 import { onTerminalRefocus } from '../utils/focused-terminals';
 import { noteTerminalFocus } from '../utils/dictation-target';
@@ -37,7 +37,7 @@ import { rendererTerminalDefaults } from '../utils/native-terminal-defaults';
 // Type only, so this creates no runtime edge to the arbiter (the hook stays
 // surface-agnostic and never reads the policy - it only labels its own paths).
 import type { ArrivalFocusSite } from '../utils/terminal-arrival-focus';
-import { activateUnicode11 } from '../../shared/xterm-unicode11';
+import { activateUnicode11 } from '../../shared/terminal/xterm-unicode11';
 import { clearTerminalFind, readTerminalReach, runTerminalFind, TERMINAL_FIND_HIGHLIGHT_LIMIT, type FindResults, type TerminalFind } from '../utils/terminal-find';
 import '@xterm/xterm/css/xterm.css';
 

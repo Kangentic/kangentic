@@ -10,7 +10,10 @@ import { EventType, PromptReason, type Session } from '../../src/shared/types';
 import { runProjectMigrations } from '../../src/main/db/migrations/project-schema';
 import { CommandTerminalHistoryRepository } from '../../src/main/db/repositories/command-terminal-history-repository';
 import { CommandTerminalHistory } from '../../src/main/ipc/helpers/command-terminal-history';
+import { commandTerminalTitle } from '../../src/shared/command-terminal/command-terminal-name';
+import { translateText } from '../../src/main/i18n/main-i18n';
 import { openTestDatabase } from './helpers/test-database';
+import { PSEUDO_MARKER, activatePseudoLocale, restoreEnglishLocale } from './helpers/pseudo-locale';
 
 const PROJECT_ID = 'project-1';
 const openDatabases: DatabaseType.Database[] = [];
@@ -82,7 +85,11 @@ class FakeSessions extends EventEmitter {
   }
 }
 
-function setup(options: { available?: (agentSessionId: string) => boolean; claimRestore?: (projectId: string) => void } = {}) {
+function setup(options: {
+  available?: (agentSessionId: string) => boolean;
+  claimRestore?: (projectId: string) => void;
+  remoteConversationIds?: (projectId: string) => readonly string[];
+} = {}) {
   const database = openTestDatabase();
   openDatabases.push(database);
   runProjectMigrations(database);
@@ -98,6 +105,7 @@ function setup(options: { available?: (agentSessionId: string) => boolean; claim
     conversationEnded,
     searchText: async () => ({ indexingOff: false, hits: [] }),
     claimRestore: options.claimRestore,
+    remoteConversationIds: options.remoteConversationIds,
   });
   history.start();
   histories.push(history);
@@ -683,6 +691,40 @@ describe('CommandTerminalHistory', () => {
     expect(await fixture.history.list(PROJECT_ID)).toMatchObject([{ label: null, firstPrompt: 'why does the rail cut names' }]);
   });
 
+  /**
+   * An Earlier row has no slot, so its default title is the bare "Command Terminal":
+   * typing it back, in English or in the language the user reads, clears the name,
+   * and a numbered title stays a real name. Under a pseudo language
+   * (helpers/pseudo-locale.ts) the two readings differ by the marker.
+   *
+   * Red-green: pass `englishText` for `translateText` in `rename` and the marked
+   * title stays a name; drop the null slot's bare-title clear and "Command Terminal"
+   * stays a name.
+   */
+  describe('a rename that types the default title, in a translated session', () => {
+    afterEach(() => {
+      restoreEnglishLocale();
+    });
+
+    it('clears the name for the bare title in English or in the UI language, and keeps a numbered one', async () => {
+      await activatePseudoLocale();
+      const fixture = setup();
+      endedConversation(fixture, 'conversation-a');
+      const shownTitle = commandTerminalTitle(null, translateText);
+      expect(shownTitle).toBe(`${PSEUDO_MARKER}Command Terminal`);
+
+      for (const typed of [shownTitle, 'Command Terminal']) {
+        fixture.history.rename(PROJECT_ID, 'conversation-a', 'Auth refactor');
+        expect(fixture.repository.get('conversation-a')?.label).toBe('Auth refactor');
+        fixture.history.rename(PROJECT_ID, 'conversation-a', typed);
+        expect(fixture.repository.get('conversation-a')).toMatchObject({ label: null, named_by_user: 1 });
+      }
+
+      fixture.history.rename(PROJECT_ID, 'conversation-a', 'Command Terminal 2');
+      expect(fixture.repository.get('conversation-a')?.label).toBe('Command Terminal 2');
+    });
+  });
+
   it.each([
     ['rename', (fixture: ReturnType<typeof setup>) => fixture.history.rename(PROJECT_ID, 'conversation-a', 'Mine')],
     ['remove', (fixture: ReturnType<typeof setup>) => fixture.history.remove(PROJECT_ID, 'conversation-a')],
@@ -831,5 +873,32 @@ describe('CommandTerminalHistory', () => {
     const { sessions, history } = setup();
     sessions.add('pty-1', { agentSessionId: 'conversation-a' });
     expect(history.claimResume(PROJECT_ID, 'conversation-a')).toBe(false);
+  });
+
+  it('treats a conversation an SSH terminal row holds as live with no local session: not listed, not claimable, rename and remove refused, unused row kept', async () => {
+    const remoteHeld = new Set<string>();
+    const fixture = setup({ remoteConversationIds: (projectId) => (projectId === PROJECT_ID ? [...remoteHeld] : []) });
+    const { history, repository, sessions } = fixture;
+    endedConversation(fixture, 'conversation-a');
+    // An unused row (nobody typed) that a remote terminal holds across a desktop restart.
+    sessions.add('pty-unused');
+    sessions.reportAgentId('pty-unused', 'conversation-unused');
+    expect(repository.get('conversation-unused')).toBeTruthy();
+    sessions.sessions.delete('pty-unused');
+
+    // Nothing remote holds it yet: listed and claimable.
+    expect(await history.list(PROJECT_ID)).toMatchObject([{ agentSessionId: 'conversation-a' }]);
+
+    remoteHeld.add('conversation-a');
+    remoteHeld.add('conversation-unused');
+    expect(await history.list(PROJECT_ID)).toEqual([]);
+    expect(history.claimResume(PROJECT_ID, 'conversation-a')).toBe(false);
+    expect(history.rename(PROJECT_ID, 'conversation-a', 'New name')).toBe(false);
+    expect(history.remove(PROJECT_ID, 'conversation-a')).toBe(false);
+    expect(repository.get('conversation-a')).toBeTruthy();
+    expect(repository.get('conversation-unused')).toBeTruthy();
+
+    // Another project's remote rows say nothing about this one.
+    expect(history.claimResume('project-other', 'conversation-a')).toBe(true);
   });
 });

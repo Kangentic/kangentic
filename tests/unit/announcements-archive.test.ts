@@ -1,6 +1,6 @@
 /**
  * The local announcements archive: the pure fold/stamp/count helpers in
- * src/shared/announcements.ts, and the configDir sidecar reader/writer in
+ * src/shared/release/announcements.ts, and the configDir sidecar reader/writer in
  * src/main/announcements-archive.ts.
  *
  * The archive is what makes history survive a feed deletion, an offline
@@ -18,7 +18,7 @@ import {
   markArchiveEntryRead,
   type Announcement,
   type AnnouncementArchiveEntry,
-} from '../../src/shared/announcements';
+} from '../../src/shared/release/announcements';
 import { readArchive, writeArchive } from '../../src/main/announcements-archive';
 
 const NOW = new Date('2026-08-04T12:00:00Z');

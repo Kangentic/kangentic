@@ -32,8 +32,8 @@
  */
 
 import type { KnowledgeGraphNode, KnowledgeGraphProjection } from '../../shared/types';
-import type { KnowledgeGraphTaskFacts, KnowledgeGraphTaskField } from '../../shared/knowledge-graph-task-fields';
-import { constantFields, KNOWLEDGE_GRAPH_TASK_FIELDS } from '../../shared/knowledge-graph-task-fields';
+import type { KnowledgeGraphTaskFacts, KnowledgeGraphTaskField } from '../../shared/retrieval/knowledge-graph-task-fields';
+import { constantFields, KNOWLEDGE_GRAPH_TASK_FIELDS } from '../../shared/retrieval/knowledge-graph-task-fields';
 
 /**
  * Tasks the table may carry.

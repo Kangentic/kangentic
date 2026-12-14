@@ -90,6 +90,9 @@ const ALLOWLIST_CHANNELS = new Set([
   // history row it updates is found through the session's OWN projectId, never
   // the ambient current project.
   'SESSION_RENAME_TRANSIENT',
+  // By-session-id: pastes a saved prompt into a running Command Terminal, read from
+  // the session's OWN project, never the ambient one. It holds nothing and writes no row.
+  'SESSION_SEND_BOARD_PROMPT',
   // Starts a shell pane beside a task or a Command Terminal (#1302). It writes no task row and
   // no DB record, and it already routes by the projectId it is given, never the ambient one.
   'SESSION_SHELL_START',
@@ -120,7 +123,7 @@ function extractTaskSessionInvokes(source: string): InvokeCall[] {
   // a task mutation, but the rest of the BACKLOG_* channels act on backlog items and are not.
   // The three GIT_* actions are too: they write a task's row, where the other GIT_* channels read.
   // Stage and discard write the checkout of the project they name, so they are claimed as well.
-  const pattern = /ipcRenderer\.invoke\(\s*(IPC\.(?:(?:TASK|SESSION)_[A-Z0-9_]+|BACKLOG_DEMOTE|GIT_COMMIT\b|GIT_PUSH\b|GIT_CREATE_PULL_REQUEST\b|GIT_STAGE_FILES\b|GIT_DISCARD_FILE\b))((?:,\s*[^)]*)?)\)/g;
+  const pattern = /ipcRenderer\.invoke\(\s*(IPC\.(?:(?:TASK|SESSION)_[A-Z0-9_]+|BACKLOG_DEMOTE|GIT_COMMIT\b|GIT_PUSH\b|GIT_PULL_PULL_REQUEST\b|GIT_CREATE_PULL_REQUEST\b|GIT_STAGE_FILES\b|GIT_DISCARD_FILE\b))((?:,\s*[^)]*)?)\)/g;
   let match: RegExpExecArray | null;
   while ((match = pattern.exec(source)) !== null) {
     const channel = match[1].replace('IPC.', '');
@@ -182,5 +185,28 @@ describe('project-scoped IPC parity', () => {
         + 'project-agnostic). See .claude/rules/project-scoped-ipc.md:\n'
         + unclassified.join('\n'),
     ).toEqual([]);
+  });
+
+  // A task's artifacts live in its project's folder, and a send or a warm-up starts that task's
+  // Design agent, so each ARTIFACTS_* call routes by the project the view showed when it was
+  // made. These act on a window or a guest page instead, and name no task.
+  const ARTIFACTS_WINDOW_CHANNELS = new Set([
+    'ARTIFACTS_SHOW_PUBLISH_BUTTONS',
+    'ARTIFACTS_LIVE_LINK_GUEST',
+    'ARTIFACTS_PICK_ELEMENT',
+    'ARTIFACTS_HOLD_TERMINALS',
+    'ARTIFACTS_GET_TERMINALS_ELSEWHERE',
+    'ARTIFACTS_OPEN_SETTINGS',
+  ]);
+
+  it('every artifacts invoke forwards an explicit projectId, unless it acts on a window', () => {
+    const artifactCalls = [...source.matchAll(/ipcRenderer\.invoke\(\s*IPC\.(ARTIFACTS_[A-Z0-9_]+)((?:,\s*[^)]*)?)\)/g)];
+    expect(artifactCalls.length).toBeGreaterThan(10);
+    const offenders = artifactCalls
+      .filter((match) => !ARTIFACTS_WINDOW_CHANNELS.has(match[1]) && !/\bprojectId\b/.test(match[2] ?? ''))
+      .map((match) => match[1]);
+    expect(offenders, `These artifacts channels name a task but route by the ambient project:\n${offenders.join('\n')}`).toEqual([]);
+    const present = new Set(artifactCalls.map((match) => match[1]));
+    expect([...ARTIFACTS_WINDOW_CHANNELS].filter((channel) => !present.has(channel))).toEqual([]);
   });
 });

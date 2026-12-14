@@ -1,6 +1,6 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { replacePathPrefix } from '../../../../shared/paths';
+import { replacePathPrefix } from '../../../shared/paths';
 import { atomicWriteFileWithBackup } from '../../shared/relocation-utils';
 import { copilotHomeDir } from './copilot-home';
 import { kangenticConfigHomes, projectSessionsDir, sessionStateRoot } from './session-state';

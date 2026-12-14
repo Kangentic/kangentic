@@ -18,7 +18,7 @@
  */
 import { i18n } from '@lingui/core';
 import { msg } from '@lingui/core/runtime-macro';
-import { isActive } from '../../shared/activity-state';
+import { isActive } from '../../shared/activity-engine/activity-state';
 import { useSessionStore } from '../stores/session-store';
 import { useToastStore } from '../stores/toast-store';
 import { sharedModuleState } from '../stores/hmr-store-pin';

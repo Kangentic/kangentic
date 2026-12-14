@@ -28,6 +28,11 @@ msgstr "{resultLength, plural, other {全部显示（# 个字符）}}"
 msgid "Agent"
 msgstr "智能体"
 
+#: src/renderer/components/conversation/ConversationView.tsx
+#, fuzzy
+msgid "Aider chat started at {aiderStartTime}"
+msgstr "Aider 聊天开始于 {aiderStartTime}"
+
 #: src/renderer/components/conversation/ConversationBody.tsx
 msgid "All"
 msgstr "全部"
@@ -84,6 +89,11 @@ msgstr "正在加载更早的消息"
 msgid "Loading later messages"
 msgstr "正在加载后续消息"
 
+#: src/renderer/components/conversation/ConversationView.tsx
+#, fuzzy
+msgid "New session"
+msgstr "新会话"
+
 #: src/renderer/components/conversation/ConversationSearchBar.tsx
 msgid "Next match"
 msgstr "下一个匹配项"
@@ -117,6 +127,11 @@ msgid "Result"
 msgstr "结果"
 
 #: src/renderer/components/conversation/ConversationView.tsx
+#, fuzzy
+msgid "Resumed session"
+msgstr "恢复的会话"
+
+#: src/renderer/components/conversation/ConversationView.tsx
 msgctxt "Action"
 msgid "Retry"
 msgstr "重试"
@@ -136,6 +151,11 @@ msgstr "搜索已加载的消息"
 #: src/renderer/components/conversation/ConversationSearchBar.tsx
 msgid "Search this conversation"
 msgstr "搜索此对话"
+
+#: src/renderer/components/conversation/ConversationView.tsx
+#, fuzzy
+msgid "Session resumed"
+msgstr "会话已恢复"
 
 #: src/renderer/components/conversation/ConversationView.tsx
 msgid "Show less"

@@ -102,7 +102,7 @@ Each extra Claude account in Settings > Accounts is a folder `CLAUDE_CONFIG_DIR`
 
 A Claude installed in a WSL distro runs there (`supportsWslCli`) when its CLI path names it (`\\wsl.localhost\<distro>\...`). Detection runs its `--version` inside the distro. The session starts Claude's Linux path in a `wsl -d <distro>` shell, and `--settings`, `--mcp-config` and each `--add-dir` name their files by the path the distro sees (`cliPathForTarget`, `/mnt/c/...`).
 
-The merged settings are built as on Windows, but every command in them runs in the distro, which may have no node. So each one calls the session's own copy of the WSL hook transport's script, `wsl-hooks/wsl-hook.sh`, by its distro path quoted for `/bin/sh`. The status line is the transport's `status`, which renames Claude's status JSON over `status.json`. Every event hook is its `event`, with the same event types and directives (`eventCommand` in `buildHooks`). The plan approval hook, the plan tool approval entry, the background shell hint and the browser policy go through its `reply`, and Kangentic answers each with that bridge's own logic. The browser policy's servers come from the distro's `~/.claude.json` and the project's `.mcp.json`. The user's `~/.claude/settings.json` the builder reads is the distro home's. When the project's settings name no renderer, its `tui` decides whether the spawn sets `CLAUDE_CODE_NO_FLICKER=1`, and its allow rules join the project's in deciding the plan tool approval entry. This machine's own `CLAUDE_CODE_NO_FLICKER` and `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN` are not passed on, and a value the distro's shell profile sets wins over the one that crosses in `WSLENV`. The spawn also sets `FORCE_HYPERLINK=1`, listed in `WSLENV` the same way, so Claude in the distro draws links. On mirrored networking `mcp.json` holds the `http` entry. On NAT networking it holds the transport's stdio bridge, `{"type": "stdio", "command": "sh", "args": [<script>, "mcp", <url>], "env": {"KANGENTIC_MCP_TOKEN": <token>}}`.
+The merged settings are built as on Windows, but every command in them runs in the distro, which may have no node. So each one calls the session's own copy of the WSL hook transport's script, `wsl-hooks/wsl-hook.sh`, by its distro path quoted for `/bin/sh`. The status line is the transport's `status`, which renames Claude's status JSON over `status.json`. Every event hook is its `event`, with the same event types and directives (`eventCommand` in `buildHooks`). The plan approval hook, the plan tool approval entry, the background shell hint, the browser policy and a Design agent's file edits go through its `reply`, and Kangentic answers each with that bridge's own logic. The browser policy's servers come from the distro's `~/.claude.json` and the project's `.mcp.json`. The user's `~/.claude/settings.json` the builder reads is the distro home's. When the project's settings name no renderer, its `tui` decides whether the spawn sets `CLAUDE_CODE_NO_FLICKER=1`, and its allow rules join the project's in deciding the plan tool approval entry. This machine's own `CLAUDE_CODE_NO_FLICKER` and `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN` are not passed on, and a value the distro's shell profile sets wins over the one that crosses in `WSLENV`. The spawn also sets `FORCE_HYPERLINK=1`, listed in `WSLENV` the same way, so Claude in the distro draws links, and `CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1`, so a resume on another account does not stop at [a prompt](../accounts.md#claudes-account-prompt). On mirrored networking `mcp.json` holds the `http` entry. On NAT networking it holds the transport's stdio bridge, `{"type": "stdio", "command": "sh", "args": [<script>, "mcp", <url>], "env": {"KANGENTIC_MCP_TOKEN": <token>}}`.
 
 `ensureTrust` makes its one pass over the distro's `~/.claude.json`, read and written through the share, with the trust entries (the working directory and its repository root) keyed by their `/mnt` paths. `withClaudeJsonLock` takes that file's `.claude.json.lock`. Claude in the distro locks it with `mkdir`, and a `mkdir` through the share is one in the distro, so the lock holds across the two. One in-process chain serializes Kangentic's writers to either file.
 
@@ -254,7 +254,7 @@ Kangentic subscribes to 18 Claude Code hook points via the event bridge:
 | `WorktreeCreate` | `worktree_create` | Worktree created |
 | `WorktreeRemove` | `worktree_remove` | Worktree removed |
 
-All event-bridge hooks use blank matchers (fire for every invocation regardless of tool name). Four hooks carry a matcher: the browser policy, a second `PreToolUse` entry whose matcher covers the browser-automation MCP servers (`browserPolicyMatcher`), registered on every spawn, which denies their tools while Browser automation is on (see [`browser-policy-bridge.js`](bridge-scripts.md#browser-policy-bridgejs)); the plan approval hook, a second `PermissionRequest` entry, matcher exactly `ExitPlanMode`, registered on every spawn; the same bridge again on `PermissionRequest`, matcher `mcp__.*`, registered only when the session's allow rules name another server's MCP tool (see [`plan-approval-bridge.js`](bridge-scripts.md#plan-approval-bridgejs)); and the background shell hint, a second `PostToolUse` entry, matcher `Bash|PowerShell`, registered for a session whose MCP URL names it (see [`background-shell-hint-bridge.js`](bridge-scripts.md#background-shell-hint-bridgejs)). See [Activity event types](../../architecture/activity/event-types.md) for the full event-to-state mapping and state derivation logic.
+All event-bridge hooks use blank matchers (fire for every invocation regardless of tool name). Five hooks carry a matcher: the design edit hook, a `PreToolUse` entry for `Edit|Write|MultiEdit|NotebookEdit` registered only for a Design agent (see [`design-edit-bridge.js`](bridge-scripts.md#design-edit-bridgejs)); the browser policy, a second `PreToolUse` entry whose matcher covers the browser-automation MCP servers (`browserPolicyMatcher`), registered on every spawn, which denies their tools while Browser automation is on (see [`browser-policy-bridge.js`](bridge-scripts.md#browser-policy-bridgejs)); the plan approval hook, a second `PermissionRequest` entry, matcher exactly `ExitPlanMode`, registered on every spawn; the same bridge again on `PermissionRequest`, matcher `mcp__.*`, registered only when the session's allow rules name another server's MCP tool (see [`plan-approval-bridge.js`](bridge-scripts.md#plan-approval-bridgejs)); and the background shell hint, a second `PostToolUse` entry, matcher `Bash|PowerShell`, registered for a session whose MCP URL names it (see [`background-shell-hint-bridge.js`](bridge-scripts.md#background-shell-hint-bridgejs)). See [Activity event types](../../architecture/activity/event-types.md) for the full event-to-state mapping and state derivation logic.
 
 ### Paths in hook commands
 
@@ -269,6 +269,11 @@ the exceptions, below), and `quoteBridgePath`
 quotes each path for it, through `buildBridgeCommand`, `buildPlanApprovalCommand` and the Claude
 and Copilot status-line builders. On macOS and Linux every CLI uses `sh -c` or `bash -c`.
 
+The `node` at the head of each command is bare, so it resolves on the PATH the session inherited.
+Claude runs its hooks in a Git Bash with no profile, so a node that only a bash profile adds is
+missing there; Kangentic puts that node's folder on main's PATH at boot ([Windows: hooks that start
+node](../../platforms/windows.md#windows-hooks-that-start-node)).
+
 | CLI (version) | Windows hooks | Windows status line | macOS and Linux | Replaces `$NAME` itself | How it was found |
 |---|---|---|---|---|---|
 | Claude Code 2.1.303 | Git Bash, `bash.exe -c`, when Claude finds Git Bash; otherwise PowerShell, `-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command` | The same as its hooks | `/bin/sh -c` | No | Git Bash probed; PowerShell from its hooks and status line docs and source |
@@ -278,6 +283,7 @@ and Copilot status-line builders. On macOS and Linux every CLI uses `sh -c` or `
 | Qwen Code 0.21.7 | `%ComSpec% /d /s /c <command>`, with escaped arguments; Git Bash `-c` only when Qwen inherits an MSYS `MSYSTEM` | None written | `bash -c` | Yes | Probed on 0.21.7; the same spawn read in the 0.25.2 source |
 | Codex 0.163.0 | A sh or PowerShell command line: quotes survive, `%NAME%` stays as written, `$HOME` is expanded | None | Not probed | No | Probed in `exec` and the TUI (task #859). The command is bare tokens anyway, because it sits in a TOML literal string passed through the user's shell |
 | Goose 1.57.0 | `sh -c`, with no Windows branch (`Command::new("sh")`), so it needs `sh.exe` on PATH. The spawn appends Git for Windows' `bin` folder when none is there | None | `sh -c` | Only `${PLUGIN_ROOT}`, which Goose expands in the command itself | Read from `crates/goose/src/hooks/mod.rs`; not run against a real Goose |
+| Droid 1.30.0 | cmd, with arguments that were not recorded | None written | Not probed | No | A hook in the TUI had `%OS%` filled in and `$HOME` left as written. The probe below was not run |
 
 The probe was a hook that recorded its parent process's command line and the argv it received for a
 path holding `$OS`, `${OS}`, `%OS%`, a backtick, `&`, `'`, a space and curly double quotes, quoted
@@ -297,7 +303,7 @@ The adapters declare three shells:
   `\Windows_NT` on every platform. On Windows the drive, or a UNC path's `//`, stays bare in front,
   because PowerShell ends an argument that opens with a quote at its closing quote. A path with
   none of those characters stays `"path"`.
-- `cmd` (Copilot's Windows status line). `%` becomes `"^%"`, as `quoteCmdExecutable` writes it, and
+- `cmd` (Copilot's Windows status line; Droid's Windows hooks). `%` becomes `"^%"`, as `quoteCmdExecutable` writes it, and
   `$` steps outside the quotes.
 - `bare-tokens` (Qwen on Windows). Qwen spawns cmd without verbatim arguments, so each `"` reaches
   node as part of the path, and no quoted path survives, ordinary ones included. The command names
@@ -325,13 +331,13 @@ pattern (`CLI_ENVIRONMENT_REFERENCE`, `tests/unit/helpers/shell-argv-probe.ts`).
 
 ### Hook Identification
 
-A command is a Kangentic hook (`isKangenticHookCommand`) when it names a known bridge (`activity-bridge`, `event-bridge`, `plan-approval-bridge`, `background-shell-hint-bridge` or `browser-policy-bridge`) AND carries one of these markers:
+A command is a Kangentic hook (`isKangenticHookCommand`) when it names a known bridge (`activity-bridge`, `event-bridge`, `plan-approval-bridge`, `background-shell-hint-bridge`, `browser-policy-bridge` or `design-edit-bridge`) AND carries one of these markers:
 - `.kangentic` or `/kangentic/` in a path (a session directory, a workspace bridge copy, a source checkout, a Windows install)
 - the events path named through `env:KANGENTIC_EVENTS_PATH`
-- for a `background-shell-hint-bridge` command, a base64 spec that names `kangentic_mark_background_service`; for a `browser-policy-bridge` command, one that names `kangentic_browser_open_pane`
+- for a `background-shell-hint-bridge` command, a base64 spec that names `kangentic_mark_background_service`; for a `browser-policy-bridge` command, one that names `kangentic_browser_open_pane`; for a `design-edit-bridge` command, one that names `kangentic_artifact_save`
 - the exact path the running app ships that bridge at
 
-The first three hold wherever the app is installed, so they also catch a hook an earlier install wrote from another path. Requiring a bridge name plus a marker prevents false positives on user-defined hooks with similar names. The `activity-bridge` check is for backwards compatibility with older session directories - the current bridge scripts are `event-bridge`, `plan-approval-bridge`, `background-shell-hint-bridge` and `browser-policy-bridge`.
+The first three hold wherever the app is installed, so they also catch a hook an earlier install wrote from another path. Requiring a bridge name plus a marker prevents false positives on user-defined hooks with similar names. The `activity-bridge` check is for backwards compatibility with older session directories - the current bridge scripts are `event-bridge`, `plan-approval-bridge`, `background-shell-hint-bridge`, `browser-policy-bridge` and `design-edit-bridge`.
 
 ### Hook Cleanup
 

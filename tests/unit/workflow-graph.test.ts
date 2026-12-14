@@ -22,7 +22,7 @@ import {
   waitingOf,
 } from '../../src/renderer/components/workflows/workflow-graph';
 import { boardWaiting, type BoardWorkflow } from '../../src/renderer/utils/board-workflow';
-import { WORKFLOW_REFUSALS } from '../../src/shared/workflow-refusals';
+import { WORKFLOW_REFUSALS } from '../../src/shared/workflows/workflow-refusals';
 
 function viewTask(key: string, displayId: number, place: WorkflowTaskPlace, steps: WorkflowRouteStep[] = [], unnamedBlockerCount = 0): WorkflowViewTask {
   return {

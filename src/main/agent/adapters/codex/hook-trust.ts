@@ -8,6 +8,7 @@ import { shimFamilyKey } from '../../shared/shim-family-key';
 import { boundedWait } from '../../shared/bounded-wait';
 import { hostCommandReplyOf } from '../../../remote/protocol/messages';
 import type { CliChildProcess } from '../../../utility-process/off-main-cli';
+import type { SpawnHookTrust } from '../../../../shared/types';
 import { codexHookDefinitions, codexHookStateOverride, type CodexHookDefinition, type CodexHookRunner, type CodexHookSet, type CodexHookTrustEntry } from './hook-manager';
 
 /**
@@ -396,7 +397,14 @@ export class CodexHookTrustCheck {
 
   /** The `hooks.state` override confirmed for the Codex on this host, or null when it is not. */
   stateOverrideForHost(hostId: string): string | null {
-    return this.reads.get(hostReadKey(hostId))?.stateOverride ?? null;
+    const trustRead = this.reads.get(hostReadKey(hostId));
+    return trustRead && this.trustStateOf(trustRead) === 'confirmed' ? trustRead.stateOverride ?? null : null;
+  }
+
+  /** Why `stateOverrideForHost` answers as it does, for a launch report. */
+  trustStateForHost(hostId: string): SpawnHookTrust {
+    const trustRead = this.reads.get(hostReadKey(hostId));
+    return trustRead ? this.trustStateOf(trustRead) : 'unread';
   }
 
   /** The hook set the host's override trusts: what a session there registers beside it. */
@@ -488,10 +496,21 @@ export class CodexHookTrustCheck {
    */
   stateOverrideFor(codexPath: string): string | null {
     const trustRead = this.reads.get(shimFamilyKey(codexPath));
-    if (!trustRead || !trustRead.stateOverride) return null;
+    return trustRead && this.trustStateOf(trustRead) === 'confirmed' ? trustRead.stateOverride ?? null : null;
+  }
+
+  /** Why `stateOverrideFor` answers as it does, for a launch report. */
+  trustStateFor(codexPath: string): SpawnHookTrust {
+    const trustRead = this.reads.get(shimFamilyKey(codexPath));
+    return trustRead ? this.trustStateOf(trustRead) : 'unread';
+  }
+
+  private trustStateOf(trustRead: TrustRead): SpawnHookTrust {
+    if (trustRead.stateOverride === undefined) return 'unread';
+    if (trustRead.stateOverride === null) return trustRead.failedAt !== null ? 'read_failed' : 'not_confirmed';
     // A version stamp was checked when detection started the read.
-    if (trustRead.stampedByVersion) return trustRead.stateOverride;
-    return this.stampOf(trustRead.detectedPath) === trustRead.stamp ? trustRead.stateOverride : null;
+    if (trustRead.stampedByVersion) return 'confirmed';
+    return this.stampOf(trustRead.detectedPath) === trustRead.stamp ? 'confirmed' : 'stale';
   }
 }
 

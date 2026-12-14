@@ -96,6 +96,11 @@ msgstr "기본 분기보다 {behind}개 뒤처짐"
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
 #, fuzzy
+msgid "{blockedBy} does not allow edits by maintainers"
+msgstr "{blockedBy}에서 관리자의 편집을 허용하지 않습니다"
+
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
 msgid "{blockProvider} sign-in is read-only"
 msgstr "{blockProvider} 로그인이 읽기 전용입니다"
 
@@ -265,9 +270,10 @@ msgid "{name} enabled"
 msgstr "{name} 사용"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgctxt "condition mode"
 msgid "{name} match"
-msgstr ""
+msgstr "{name} 일치"
 
 #: src/renderer/components/dialogs/board-manager/ColumnsOverview.tsx
 #, fuzzy
@@ -687,8 +693,9 @@ msgid "Already used on this column."
 msgstr "이 열에서 이미 사용 중입니다."
 
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
+#, fuzzy
 msgid "Always first and never deleted; turn it off or set a Condition to let the column's own message go first."
-msgstr ""
+msgstr "항상 첫 번째이며 삭제되지 않습니다. 열 자체 메시지를 먼저 보내려면 이 항목을 끄거나 조건을 설정하세요."
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
 #, fuzzy
@@ -774,6 +781,11 @@ msgstr "{savedAutomationColumns, plural, other {열 #개의 자동화}}"
 #, fuzzy
 msgid "Available when the agent finishes its turn"
 msgstr "에이전트가 차례를 마치면 사용할 수 있습니다"
+
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
+msgid "Available when the agent stops"
+msgstr "에이전트가 중지되면 사용할 수 있습니다"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
 #, fuzzy
@@ -1166,6 +1178,11 @@ msgstr "변경 사항 커밋"
 msgid "Commit graph"
 msgstr "커밋 그래프"
 
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
+msgid "Commit or discard the changes first"
+msgstr "먼저 변경 사항을 커밋하거나 취소하세요"
+
 #: src/renderer/components/dialogs/git/GitMenuItems.tsx
 #, fuzzy
 msgid "Commit..."
@@ -1406,6 +1423,7 @@ msgstr "\"{filename}\"을(를) 열 수 없습니다"
 msgid "Couldn't open file diff"
 msgstr "파일 diff를 열 수 없음"
 
+#: src/renderer/components/dialogs/git/useGitActions.tsx
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
 msgid "Couldn't pull"
@@ -1951,6 +1969,11 @@ msgctxt "column header"
 msgid "Fresh input"
 msgstr "새 입력"
 
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
+msgid "From {pushRepository}, {pushBranch}"
+msgstr "원본: {pushRepository}, {pushBranch}"
+
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 #, fuzzy
 msgid "From session totals"
@@ -2002,6 +2025,11 @@ msgstr "다음 에이전트를 위해 보관됨"
 #, fuzzy
 msgid "Hex color value"
 msgstr "16진수 색 값"
+
+#: src/renderer/components/dialogs/task-detail/ArtifactsHeaderButton.tsx
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+msgid "Hide artifacts"
+msgstr ""
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
@@ -2174,7 +2202,7 @@ msgstr "닫을 때까지 유지됨"
 #: src/renderer/components/dialogs/task-detail/completed/SummaryTab.tsx
 #, fuzzy
 msgid "Knowledge Graph indexing is off"
-msgstr "Knowledge Graph 인덱싱이 꺼져 있음"
+msgstr "지식 그래프 인덱싱이 꺼져 있음"
 
 #: src/renderer/components/dialogs/PriorityLabelsRow.tsx
 #, fuzzy
@@ -2715,6 +2743,10 @@ msgstr "편집기에서 열기"
 msgid "Open in new window"
 msgstr "새 창에서 열기"
 
+#: src/renderer/components/dialogs/task-detail/TaskDetailBody.tsx
+msgid "Open in the Artifacts window"
+msgstr ""
+
 #: src/renderer/components/dialogs/task-detail/graph/CommitGraphPanel.tsx
 #, fuzzy
 msgid "Open on {providerName}"
@@ -2724,6 +2756,11 @@ msgstr "{providerName}에서 열기"
 #, fuzzy
 msgid "Open project folder"
 msgstr "프로젝트 폴더 열기"
+
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
+msgid "Open pull request"
+msgstr "끌어오기 요청 열기"
 
 #: src/renderer/components/dialogs/task-detail/changes/DiffViewOptionsMenu.tsx
 #, fuzzy
@@ -2777,13 +2814,14 @@ msgid "Optional"
 msgstr "선택 사항"
 
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
+#, fuzzy
 msgid "Other tasks open on the column's next message that matches them."
-msgstr ""
+msgstr "다른 작업은 열에서 해당 작업과 일치하는 다음 메시지로 시작합니다."
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
-msgid "Other tasks wait in this column and start in the order they arrived."
-msgstr "다른 작업은 이 열에서 대기하며 도착한 순서대로 시작됩니다."
+msgid "Other tasks wait below it and start from the top down."
+msgstr "다른 작업은 그 아래에서 대기하며 위에서부터 순서대로 시작됩니다."
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 #, fuzzy
@@ -2996,16 +3034,32 @@ msgctxt "condition kind"
 msgid "Prompt"
 msgstr "프롬프트"
 
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
+msgid "Prompts"
+msgstr "프롬프트"
+
 #: src/renderer/components/dialogs/git/GitMenuItems.tsx
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
 #, fuzzy
 msgid "Publish branch"
 msgstr "분기 게시"
 
+#: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+#, fuzzy
+msgctxt "git action"
+msgid "Pull"
+msgstr "풀"
+
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
 msgid "Pull from {pullBaseLabel}"
 msgstr "{pullBaseLabel}에서 끌어오기"
+
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
+msgid "Pull from pull request"
+msgstr "끌어오기 요청에서 끌어오기"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPullRequestSection.tsx
 #: src/renderer/components/dialogs/task-detail/TaskDetailEditForm.tsx
@@ -3023,6 +3077,16 @@ msgstr "끌어오기 요청"
 #, fuzzy
 msgid "Pull request created"
 msgstr "끌어오기 요청을 만들었습니다"
+
+#: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+#, fuzzy
+msgid "Pull request has newer commits"
+msgstr "끌어오기 요청에 새 커밋이 있음"
+
+#: src/renderer/components/dialogs/git/git-badge.tsx
+#, fuzzy
+msgid "Pull request ready"
+msgstr "끌어오기 요청 준비됨"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
@@ -3357,6 +3421,11 @@ msgstr "변경 사항을 보려면 커밋을 선택하세요"
 msgid "Select a file to view changes"
 msgstr "변경 사항을 보려면 파일을 선택하세요"
 
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
+msgid "Send a saved prompt"
+msgstr "저장된 프롬프트 보내기"
+
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
 #, fuzzy
@@ -3453,6 +3522,11 @@ msgstr "모두 표시"
 #, fuzzy
 msgid "Show all {callCount}"
 msgstr "{callCount}개 모두 표시"
+
+#: src/renderer/components/dialogs/task-detail/ArtifactsHeaderButton.tsx
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+msgid "Show artifacts"
+msgstr ""
 
 #: src/renderer/components/dialogs/task-detail/changes/DiffViewOptionsMenu.tsx
 #, fuzzy
@@ -4003,12 +4077,21 @@ msgctxt "pull request"
 msgid "Title"
 msgstr "제목"
 
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
+msgid "To {pushRepository}, {pushBranch}"
+msgstr "대상: {pushRepository}, {pushBranch}"
+
 #: src/renderer/components/dialogs/board-manager/ColumnsOverview.tsx
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
 msgctxt "column role"
 msgid "To Do"
 msgstr "할 일"
+
+#: src/renderer/components/dialogs/task-detail/ArtifactsHeaderButton.tsx
+msgid "Toggle artifacts"
+msgstr ""
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
@@ -4183,9 +4266,10 @@ msgid "Use <0>{trimmedQuery}</0>"
 msgstr "<0>{trimmedQuery}</0> 사용"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgctxt "condition mode"
 msgid "Used by the other {name} line"
-msgstr ""
+msgstr "다른 {name} 줄에서 사용 중"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
@@ -4206,11 +4290,6 @@ msgstr "기록 보기"
 #, fuzzy
 msgid "View options"
 msgstr "보기 옵션"
-
-#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
-#, fuzzy
-msgid "View pull request #{prNumber}"
-msgstr "끌어오기 요청 #{prNumber} 보기"
 
 #: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
 #, fuzzy
@@ -4291,14 +4370,16 @@ msgid "Window limit reached"
 msgstr "창 개수 제한에 도달함"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgctxt "condition mode"
 msgid "With"
-msgstr ""
+msgstr "포함"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgctxt "condition mode"
 msgid "Without"
-msgstr ""
+msgstr "제외"
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 #, fuzzy

@@ -1,5 +1,5 @@
 /**
- * `automationNeedsAgent` (src/shared/automation-manifest.ts): does a row of a
+ * `automationNeedsAgent` (src/shared/automations/automation-manifest.ts): does a row of a
  * given type need the task's agent?
  *
  * The answer is the manifest's `needs` list, asked by type and never by the
@@ -12,7 +12,7 @@
  * Tier: Unit (pure function over a constant).
  */
 import { describe, it, expect } from 'vitest';
-import { AUTOMATION_MANIFEST, automationNeedsAgent } from '../../src/shared/automation-manifest';
+import { AUTOMATION_MANIFEST, automationNeedsAgent } from '../../src/shared/automations/automation-manifest';
 import type { AutomationType } from '../../src/shared/types';
 
 const allTypes = Object.keys(AUTOMATION_MANIFEST) as AutomationType[];

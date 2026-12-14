@@ -1,7 +1,7 @@
 import path from 'node:path';
 import type { StoredCliTarget } from '../../shared/types';
-import { isUncPath, parseWslUncPath } from '../../shared/paths';
-import { MAX_PRINTED_PATH_LENGTH } from '../../shared/terminal-link-limits';
+import { isUncPath, parseWslUncPath } from '../shared/paths';
+import { MAX_PRINTED_PATH_LENGTH } from '../../shared/terminal/terminal-link-limits';
 import { driveMountToWindowsPath, linuxPathOnShare } from '../agent/shared/cli-target';
 import { parseWslShellSpec } from '../pty/process-tag/task-process-tag';
 

@@ -25,7 +25,10 @@ import type {
   PRChecks,
   PRCreateInput,
   PRCreated,
+  PRHead,
 } from '../../shared/pr-connector';
+import { forkRepositoryOf } from '../../shared/pr-connector';
+import { remoteUrlWithRepository } from '../../shared/remote-url-path';
 import { PRCreateError, PRResolverUnavailableError, PRResolverTransientError } from '../../shared/pr-errors';
 import { withTempTextFile } from '../../../shared/temp-text-file';
 import { readRemoteUrls } from '../../../git/git-remotes';
@@ -699,11 +702,59 @@ async function resolveNumberIn(
     item,
     await bypassFor(item, repoCwd, options, named),
     await requiredChecksFor(item, repoCwd, named),
+    await headPushRightFor(item, repoCwd, named),
   );
 }
 
-function toResolvedPR(item: GhPrListItem, bypass: ViewerBypass | null, requiredContexts: string[] | null): ResolvedPR {
+/** The GraphQL permissions that let a viewer push to a repository. */
+const PUSHING_PERMISSIONS: ReadonlySet<string> = new Set(['ADMIN', 'MAINTAIN', 'WRITE']);
+const NON_PUSHING_PERMISSIONS: ReadonlySet<string> = new Set(['TRIAGE', 'READ']);
+
+/**
+ * Whether the viewer can push to a fork PR's head, for `PRHead.maintainerCanPush`.
+ * True when the author allows edits by maintainers. With that off, false only
+ * when GitHub says the viewer cannot write to the fork, since its owner, an org
+ * member or a collaborator can push regardless; null when it cannot be told.
+ * Costs one GraphQL call, and only for a fork PR with edits off.
+ */
+async function headPushRightFor(item: GhPrListItem, repoCwd: string, named: GhNamedRepository | undefined): Promise<boolean | null> {
+  if (!item.isCrossRepository || typeof item.maintainerCanModify !== 'boolean') return null;
+  if (item.maintainerCanModify) return true;
+  // A fork gh does not name (a deleted one) has no push right `headOf` would keep: skip the call.
+  if (!item.headRepositoryOwner?.login || !item.headRepository?.name) return null;
+  const permission = await ghImporter.resolveHeadRepositoryPermission(repoCwd, item.number, named);
+  if (permission !== null && PUSHING_PERMISSIONS.has(permission)) return true;
+  if (permission !== null && NON_PUSHING_PERMISSIONS.has(permission)) return false;
+  return null;
+}
+
+/**
+ * The PR's head, or undefined when gh's item carries no head commit (an older
+ * payload). A same-repository PR names no repository: it is pushed like any
+ * branch of origin. `forkRepositoryOf` covers a fork gh does not name (a
+ * deleted one).
+ */
+function headOf(item: GhPrListItem, maintainerCanPush: boolean | null): PRHead | undefined {
+  if (!item.headRefOid) return undefined;
+  const owner = item.headRepositoryOwner?.login;
+  const name = item.headRepository?.name;
+  const named = item.isCrossRepository && owner && name ? `${owner}/${name}` : null;
+  return {
+    sha: item.headRefOid,
+    branch: item.headRefName || null,
+    repository: forkRepositoryOf(item.isCrossRepository, named),
+    maintainerCanPush: named ? maintainerCanPush : null,
+  };
+}
+
+function toResolvedPR(
+  item: GhPrListItem,
+  bypass: ViewerBypass | null,
+  requiredContexts: string[] | null,
+  maintainerCanPush: boolean | null = null,
+): ResolvedPR {
   const mergeReadiness = mapMergeReadiness(item, bypass, requiredContexts);
+  const head = headOf(item, maintainerCanPush);
   return {
     url: item.url,
     number: item.number,
@@ -713,6 +764,7 @@ function toResolvedPR(item: GhPrListItem, bypass: ViewerBypass | null, requiredC
     // Conditional spread, not `mergeReadiness: undefined`: an absent key is what
     // "this tier cannot judge it" looks like to the linker and to exact-shape tests.
     ...(mergeReadiness === undefined ? {} : { mergeReadiness }),
+    ...(head === undefined ? {} : { head }),
   };
 }
 
@@ -834,6 +886,7 @@ export const gitHubPRConnector: PRConnector = {
         best,
         await bypassFor(best, repoCwd, options, named),
         await requiredChecksFor(best, repoCwd, named),
+        await headPushRightFor(best, repoCwd, named),
       );
     });
   },
@@ -854,6 +907,12 @@ export const gitHubPRConnector: PRConnector = {
   remoteRepository(remoteUrl: string): string | null {
     const remote = parseGitHubRemote(remoteUrl);
     return remote ? githubRepositoryKey(remote) : null;
+  },
+
+  // `owner/repo` is the last two path segments of every GitHub remote form.
+  headRepositoryUrl(originUrl: string, repository: string): string | null {
+    if (!parseGitHubRemote(originUrl)) return null;
+    return remoteUrlWithRepository(originUrl, 2, repository);
   },
 
   // The URL names the repository, so gh is always told it (`--repo`, `GH_REPO`)

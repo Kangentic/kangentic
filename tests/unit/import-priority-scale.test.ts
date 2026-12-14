@@ -5,7 +5,7 @@
  * the scale already names is overridden by the Highest/Lowest fallback.
  */
 import { describe, expect, it } from 'vitest';
-import { priorityIndexForName } from '../../src/shared/priority-scale';
+import { priorityIndexForName } from '../../src/main/shared/priority-scale';
 
 function scaleOf(...labels: string[]): Array<{ label: string }> {
   return labels.map((label) => ({ label }));

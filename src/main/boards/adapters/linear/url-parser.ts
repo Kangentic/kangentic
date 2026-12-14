@@ -1,4 +1,4 @@
-import { RefusalError } from '../../../../shared/refusal';
+import { RefusalError } from '../../../../shared/error-reporting/refusal';
 
 /**
  * Parse a Linear team URL, returning the team key (`ENG`) as `repository`.

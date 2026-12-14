@@ -92,16 +92,8 @@ msgid "{uncommittedFileCount, plural, one {{fileCountText} uncommitted file} oth
 msgstr "{uncommittedFileCount, plural, one {{fileCountText} uncommitted file} other {{fileCountText} uncommitted files}}"
 
 #: src/renderer/components/board/BoardDialogs.tsx
-msgid "{unpushedCommitCount, plural, one {{commitCountText} commit exists only on the local branch and will be lost when the branch is deleted} other {{commitCountText} commits exist only on the local branch and will be lost when the branch is deleted}}"
-msgstr "{unpushedCommitCount, plural, one {{commitCountText} commit exists only on the local branch and will be lost when the branch is deleted} other {{commitCountText} commits exist only on the local branch and will be lost when the branch is deleted}}"
-
-#: src/renderer/components/board/BoardDialogs.tsx
 msgid "{unpushedCommitCount, plural, one {{commitCountText} unpushed commit} other {{commitCountText} unpushed commits}}"
 msgstr "{unpushedCommitCount, plural, one {{commitCountText} unpushed commit} other {{commitCountText} unpushed commits}}"
-
-#: src/renderer/components/board/BoardDialogs.tsx
-msgid "{unpushedCommitCount, plural, one {<0>{commitCountText} commit exists only on branch <1>{displayBranch}</1> and will be lost when the branch is deleted</0>} other {<2>{commitCountText} commits exist only on branch <3>{displayBranch}</3> and will be lost when the branch is deleted</2>}}"
-msgstr "{unpushedCommitCount, plural, one {<0>{commitCountText} commit exists only on branch <1>{displayBranch}</1> and will be lost when the branch is deleted</0>} other {<2>{commitCountText} commits exist only on branch <3>{displayBranch}</3> and will be lost when the branch is deleted</2>}}"
 
 #: src/renderer/components/board/task-card-view.tsx
 msgid "A terminal for this task is still running on its host."
@@ -123,6 +115,11 @@ msgstr "Apply"
 msgid "Archive"
 msgstr "Archive"
 
+#: src/renderer/components/board/activity-line.ts
+msgid "Asking you a question"
+msgstr "Asking you a question"
+
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/activity-reason-text.ts
 msgid "Asking you a question for {duration}"
 msgstr "Asking you a question for {duration}"
@@ -147,10 +144,6 @@ msgstr "Board"
 #: src/renderer/components/board/BoardDialogs.tsx
 msgid "Board configuration changed"
 msgstr "Board configuration changed"
-
-#: src/renderer/components/board/BoardDialogs.tsx
-msgid "Branch <0>{displayBranch}</0> will be deleted"
-msgstr "Branch <0>{displayBranch}</0> will be deleted"
 
 #: src/renderer/components/board/BoardDialogs.tsx
 msgid "Branch <0>{displayBranch}</0> will be kept"
@@ -247,15 +240,26 @@ msgstr "Edit"
 msgid "Edit column"
 msgstr "Edit column"
 
+#: src/renderer/components/board/activity-line.ts
+msgctxt "Agent status"
+msgid "Finished"
+msgstr "Finished"
+
+#: src/renderer/components/board/activity-line.ts
+msgid "Finished {when}"
+msgstr "Finished {when}"
+
 #: src/renderer/components/board/task-card-view.tsx
 msgid "Folder missing"
 msgstr "Folder missing"
 
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/useActivityReasonTip.ts
 msgctxt "Agent status"
 msgid "Idle"
 msgstr "Idle"
 
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/activity-reason-text.ts
 msgid "Idle for {duration}"
 msgstr "Idle for {duration}"
@@ -283,6 +287,10 @@ msgstr "Keep Working"
 #: src/renderer/components/board/BoardDialogs.tsx
 msgid "Local worktree will be deleted"
 msgstr "Local worktree will be deleted"
+
+#: src/renderer/components/board/PromptsMenu.tsx
+msgid "Manage prompts"
+msgstr "Manage prompts"
 
 #: src/renderer/components/board/BoardDialogs.tsx
 msgid "Move"
@@ -312,6 +320,10 @@ msgstr "Next in line..."
 msgid "No completed tasks yet"
 msgstr "No completed tasks yet"
 
+#: src/renderer/components/board/PromptsMenu.tsx
+msgid "No prompts yet"
+msgstr "No prompts yet"
+
 #: src/renderer/components/board/ArchivedTaskContextMenu.tsx
 msgctxt "Action"
 msgid "Open"
@@ -329,15 +341,27 @@ msgstr "Pause automations"
 msgid "Pause session"
 msgstr "Pause session"
 
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/task-card-view.tsx
 msgctxt "Agent status"
 msgid "Paused"
 msgstr "Paused"
 
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/task-card-view.tsx
 msgctxt "Agent status"
 msgid "Paused while idle"
 msgstr "Paused while idle"
+
+#: src/renderer/components/board/PromptsButton.tsx
+#: src/renderer/components/board/PromptsMenu.tsx
+msgid "Prompts"
+msgstr "Prompts"
+
+#: src/renderer/components/board/activity-line.ts
+msgctxt "Agent status"
+msgid "Queued"
+msgstr "Queued"
 
 #: src/renderer/components/board/task-card-view.tsx
 msgid "Queued..."
@@ -404,6 +428,10 @@ msgstr "Resuming agent..."
 msgid "Running {toolName}"
 msgstr "Running {toolName}"
 
+#: src/renderer/components/board/activity-line.ts
+msgid "Running {toolName} for {duration}"
+msgstr "Running {toolName} for {duration}"
+
 #: src/renderer/components/board/ViewToggle.tsx
 msgid "Search backlog..."
 msgstr "Search backlog..."
@@ -433,6 +461,7 @@ msgstr "Show changes"
 msgid "Starting agent..."
 msgstr "Starting agent..."
 
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/activity-reason-text.ts
 msgctxt "Agent status"
 msgid "Stopped"
@@ -488,6 +517,7 @@ msgstr "The page in this terminal's browser ran out of memory. Open the terminal
 msgid "The terminal could not start. Its window shows why."
 msgstr "The terminal could not start. Its window shows why."
 
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/activity-reason-text.ts
 #: src/renderer/components/board/useActivityReasonTip.ts
 msgctxt "Agent status"
@@ -535,10 +565,20 @@ msgstr "Waiting for a free agent slot."
 msgid "Waiting for a slot in {columnName}."
 msgstr "Waiting for a slot in {columnName}."
 
+#: src/renderer/components/board/activity-line.ts
+msgid "Waiting for your approval"
+msgstr "Waiting for your approval"
+
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/activity-reason-text.ts
 msgid "Waiting for your approval for {duration}"
 msgstr "Waiting for your approval for {duration}"
 
+#: src/renderer/components/board/activity-line.ts
+msgid "Waiting on you"
+msgstr "Waiting on you"
+
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/activity-reason-text.ts
 msgid "Waiting on you for {duration}"
 msgstr "Waiting on you for {duration}"

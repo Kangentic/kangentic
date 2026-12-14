@@ -17,8 +17,8 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import type { Mock } from 'vitest';
 import { DEFAULT_CONFIG } from '../../src/shared/types';
 import type { Session, SessionDisplayState } from '../../src/shared/types';
-import { resumeBlockMessage } from '../../src/shared/session-resume-eligibility';
-import { REPORTED_FAILURE_MARKER } from '../../src/shared/reported-failure-marker';
+import { resumeBlockMessage } from '../../src/shared/sessions/session-resume-eligibility';
+import { REPORTED_FAILURE_MARKER } from '../../src/shared/error-reporting/reported-failure-marker';
 
 // ---------------------------------------------------------------------------
 // Stub window.electronAPI before importing the stores.

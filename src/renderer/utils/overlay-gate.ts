@@ -2,7 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 
 /**
  * Which modal overlays are open, and in what order: a dialog (`BaseDialog`),
- * the settings panel, the search palette. Two readers:
+ * the settings panel, the search palette. Three readers:
  *
  * - The toast stack stops taking clicks while any is open. Toasts sit above
  *   dialogs in the bottom right, exactly where a centred dialog's footer is,
@@ -10,6 +10,9 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
  * - A key that belongs to one overlay (BaseDialog's save key) acts only for the
  *   topmost. Listeners on one target run in registration order, so without the
  *   order the dialog underneath would see the key first.
+ * - Light dismiss (`useClickOutsideToClose`) leaves task windows alone while any
+ *   is open. Settings leaves the status bar uncovered, and a click on its empty
+ *   space would otherwise close a window hidden under the dim.
  *
  * Registration, not a DOM query: an overlay opened by keyboard while the
  * pointer rests over a toast must close the gate before the next click, and a

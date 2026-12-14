@@ -26,10 +26,10 @@ import workflowWorkingSvg from '@kangentic/branding/assets/activity/workflow-wor
  *
  * An agent waiting on the user wears one of four amber marks, told apart by shape: the
  * envelope (`agent-idle`) for a finished turn, the pennant (`agent-stopped`) for a finished turn
- * the board has stopped on, the speech bubble (`agent-question`) for a question or a wait whose
- * kind the agent did not report, and the quartered shield (`agent-approval`) for a tool or plan
- * to approve. The shield's ink is a unit taller than its siblings (18 wide by 20 tall) on
- * purpose; it renders at the same size.
+ * the board has stopped on or a stalled workflow task with no running agent, the speech bubble
+ * (`agent-question`) for a question or a wait whose kind the agent did not report, and the
+ * quartered shield (`agent-approval`) for a tool or plan to approve. The shield's ink is a unit
+ * taller than its siblings (18 wide by 20 tall) on purpose; it renders at the same size.
  *
  * Motion is composited, always, because Chromium can only composite `transform` and `opacity` and
  * a non-composited animation stops producing frames for exactly as long as THIS renderer's main

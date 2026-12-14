@@ -19,7 +19,8 @@ import { releaseViewportOverridesForSession } from '../browser/viewport-override
 //   queued     → suspended  (a queued resume keeping its conversation through a
 //                            quit, a pause or a move; it keeps the column it owes
 //                            its prompt in, `prompt_owed_swimlane_id`, written
-//                            when it queued and cleared only by its promotion.
+//                            when it queued and cleared only by its promotion,
+//                            as a queued record's `owed_messages` and `queued_at` are.
 //                            Also a queued fresh start a quit or a pause
 //                            interrupted: it keeps its never-ran mark and its
 //                            prompt, which the next start opens on)
@@ -250,8 +251,9 @@ export function promoteRecord(
   const promoted = sessionRepo.compareAndUpdateStatus(recordId, 'queued', 'running');
   if (promoted) {
     sessionRepo.clearAgentNeverRan(recordId);
-    // Its command, which carries the column's message, runs now.
-    sessionRepo.clearPromptOwed(recordId);
+    // Its command, which carries the column's message, runs now, and what it
+    // still has to type is sent once its agent is up.
+    sessionRepo.clearQueuedMarks(recordId);
   }
   return promoted;
 }

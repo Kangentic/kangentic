@@ -1,5 +1,5 @@
 import { identifyGeminiUserSetupFailure } from './startup-failure';
-import type { UserSetupMatch } from '../../../../shared/user-configuration-error';
+import type { UserSetupMatch } from '../../../../shared/error-reporting/user-configuration-error';
 import { GeminiDetector } from './detector';
 import { GeminiCommandBuilder, GEMINI_WSL_HOOK_COPY_NAME } from './command-builder';
 import type { RemoteFileDeclaration } from '../../shared/remote-files';
@@ -76,9 +76,13 @@ function geminiRunTranscriptPath(input: TranscriptReadInput): string | null {
  */
 export class GeminiAdapter implements AgentAdapter {
   readonly name = 'gemini';
+  /** Its hooks start the event bridge as a bare `node` (`AgentAdapter.hooksRunNode`). */
+  readonly hooksRunNode = true;
   // Accounts are built (`accounts.ts`, `GEMINI_ACCOUNT_SUPPORT`) and not enabled: no second Google
   // account was available to run them on. This adapter declares none until they are run with two.
   readonly displayName = 'Gemini CLI';
+  // The PreCompress hook (hook-manager.ts).
+  readonly reportsCompaction = true;
   readonly sessionType = 'gemini_agent';
   readonly processNames: readonly string[] = ['gemini', '@google/gemini-cli'];
   // `--session-id <uuid>` starts a session under the id Kangentic chose

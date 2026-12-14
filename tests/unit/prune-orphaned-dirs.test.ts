@@ -79,6 +79,7 @@ vi.mock('../../src/main/agent/adapters/claude/trust-manager', () => ({
 vi.mock('../../src/main/agent/adapters/claude/hook-manager', () => ({
   buildHooks: vi.fn(),
   removeHooks: vi.fn(),
+  CLAUDE_ARTIFACT_PUBLISH_TOOL: 'Artifact',
 }));
 vi.mock('../../src/main/git/worktree-manager', () => ({}));
 vi.mock('../../src/main/git/node-modules-link', () => ({
@@ -210,6 +211,25 @@ describe('pruneStaleResources -- async background cleanup', () => {
     logSpy.mockRestore();
   });
 
+  it('keeps the session folder of an id the caller names (a remote Command Terminal waiting to be taken back) and removes its neighbour', async () => {
+    const taskRepo = makeMockTaskRepo([]);
+    const sessionRepo = makeMockSessionRepo();
+    const sessionManager = makeMockSessionManager();
+
+    setupReaddir({
+      [SESSIONS_DIR]: [dirEntry('remote-terminal-session'), dirEntry('dead-session-uuid')],
+    });
+
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    await pruneOrphanedDirectories(ownershipOf(PROJECT), taskRepo, sessionRepo, sessionManager, new Set(['remote-terminal-session']));
+    await runWithTimers();
+
+    expect(mockRm).toHaveBeenCalledTimes(1);
+    expect(mockRm).toHaveBeenCalledWith(path.join(SESSIONS_DIR, 'dead-session-uuid'), expect.objectContaining({ recursive: true, force: true }));
+    expect(mockRm).not.toHaveBeenCalledWith(path.join(SESSIONS_DIR, 'remote-terminal-session'), expect.anything());
+    logSpy.mockRestore();
+  });
+
   it('sets orphaned task directories aside, since their attachments have no other copy', async () => {
     const taskRepo = makeMockTaskRepo([]);
     const sessionRepo = makeMockSessionRepo();
@@ -224,6 +244,26 @@ describe('pruneStaleResources -- async background cleanup', () => {
     await runWithTimers();
 
     expect(mockMoveIntoSetAside).toHaveBeenCalledWith(PROJECT, 'tasks', path.join(TASKS_DIR, 'dead-task-uuid'));
+    expect(mockRm).not.toHaveBeenCalled();
+    logSpy.mockRestore();
+  });
+
+  it('sets a task\'s local artifacts aside once no row names the task, and keeps a live task\'s', async () => {
+    const artifactsDir = path.join(PROJECT, '.kangentic', 'artifacts');
+    const taskRepo = makeMockTaskRepo([{ id: 'live-task-uuid', worktree_path: null }]);
+    const sessionRepo = makeMockSessionRepo();
+    const sessionManager = makeMockSessionManager();
+
+    setupReaddir({
+      [artifactsDir]: [dirEntry('dead-task-uuid'), dirEntry('live-task-uuid')],
+    });
+
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    await pruneOrphanedDirectories(ownershipOf(PROJECT), taskRepo, sessionRepo, sessionManager);
+    await runWithTimers();
+
+    expect(mockMoveIntoSetAside).toHaveBeenCalledTimes(1);
+    expect(mockMoveIntoSetAside).toHaveBeenCalledWith(PROJECT, 'artifacts', path.join(artifactsDir, 'dead-task-uuid'));
     expect(mockRm).not.toHaveBeenCalled();
     logSpy.mockRestore();
   });

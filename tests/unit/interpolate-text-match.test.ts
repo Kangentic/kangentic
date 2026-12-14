@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { interpolateTextMatch } from '../../src/main/automations/interpolate-config';
-import { matchFinalLine } from '../../src/shared/final-line-match';
+import { matchFinalLine } from '../../src/shared/automations/final-line-match';
 
 /**
  * A Reply or Prompt line may hold template variables (#872). Each value is

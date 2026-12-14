@@ -1,13 +1,14 @@
-import { useState, useRef, useMemo, useEffect, type ReactNode } from 'react';
+import { useState, useRef, useMemo, useEffect, useCallback, useId, type ReactNode } from 'react';
 import { useLingui } from '@lingui/react/macro';
 import { plural } from '@lingui/core/macro';
 import { useCopyDisplayId } from './useCopyDisplayId';
-import type { BrowserCrashKind } from '../../../../shared/browser-crash';
-import { X, Trash2, Pencil, LoaderCircle, ArrowDown, FolderGit2, FolderGit, GitPullRequest, GitCompare, ArrowRightLeft, ChevronRight, ChevronLeft, CirclePause, CirclePlay, CircleStop, Clock, SquareChevronRight, Archive, Inbox, Copy, Check, Globe, RefreshCw, PictureInPicture2, MessageSquare, AlignLeft, Search, Terminal, Workflow as WorkflowIcon } from 'lucide-react';
+import type { BrowserCrashKind } from '../../../../shared/browser/browser-crash';
+import { X, Trash2, Pencil, LoaderCircle, ArrowDown, FolderGit2, FolderGit, GitPullRequest, GitCompare, ArrowRightLeft, ChevronRight, ChevronLeft, CirclePause, CirclePlay, CircleStop, Clock, SquareChevronRight, Archive, Inbox, Copy, Check, Globe, RefreshCw, PictureInPicture2, MessageSquare, AlignLeft, Search, Terminal, Wallpaper, Workflow as WorkflowIcon, Feather } from 'lucide-react';
 import { usePopoverPosition } from '../../../hooks/usePopoverPosition';
 import { ShortcutGlyph, SwimlaneIcon, shortcutIcon } from '../../../utils/swimlane-icons';
 import { ActivityMark } from '../../ActivityMark';
 import { HeaderActionButton } from '../../HeaderActionButton';
+import { ArtifactsHeaderButton } from './ArtifactsHeaderButton';
 import { Tooltip } from '../../Tooltip';
 import { IconSlot } from '../../IconSlot';
 import { IsolatedBadge } from '../../IsolatedBadge';
@@ -21,13 +22,10 @@ import { shortRefLabel, useBaseRefKind } from '../../../hooks/useBaseRefKind';
 import { useSessionStore } from '../../../stores/session-store';
 import { useTerminalFindControl } from '../../../utils/terminal-find-registry';
 import { openTaskConversation } from './open-task-conversation';
-import { isLiveSessionStatus } from '../../../../shared/session-liveness';
+import { isLiveSessionStatus } from '../../../../shared/sessions/session-liveness';
 import { prStatePresentation } from '../../../lib/pr-state';
 import { usePrChecks, prFixCount } from '../../../hooks/usePrChecks';
 import { useLinkOpener } from '../../../hooks/useLinkOpener';
-import { ArtifactsChip } from '../../artifacts/ArtifactsChip';
-import { ArtifactsKebabItems } from '../../artifacts/ArtifactsKebabItems';
-import { requestArtifactsFocus } from '../../artifacts/artifacts-focus';
 import { IssueChip } from '../../issue-links/IssueChip';
 import { IssueKebabItems } from '../../issue-links/IssueKebabItems';
 import { requestIssueLinksFocus } from '../../issue-links/issue-links-focus';
@@ -35,8 +33,10 @@ import { IconBadge } from '../../IconBadge';
 import { changesBadgeKind, useChangesFacts } from '../git/git-badge';
 import { GitMenuItems } from '../git/GitMenuItems';
 import { useGitActions, type GitActions, type GitCheckout } from '../git/useGitActions';
-import { taskGitBase } from '../../../../shared/git-work-state';
+import { taskGitBase } from '../../../../shared/git/git-work-state';
 import { asSentence, ipcFailureToastFields } from '../../../lib/ipc-error';
+import { PromptsFlyout, PromptsPopover } from '../../board/PromptsMenu';
+import { usePromptSender } from '../../../hooks/usePromptSender';
 import type { Task, AgentCommand, ShortcutConfig, Swimlane } from '../../../../shared/types';
 
 /**
@@ -137,8 +137,8 @@ interface TaskDetailHeaderProps {
   onDelete: () => void;
   onMoveTo: (targetSwimlaneId: string) => void;
   moveTargets: Swimlane[];
+  /** Every runnable shortcut, shown as a header pill and as a ... menu row (#1403). */
   headerShortcuts: ShortcutConfig[];
-  menuShortcuts: ShortcutConfig[];
   executeShortcut: (action: ShortcutConfig) => void;
   projectPath: string | null;
   canShowChanges: boolean;
@@ -154,6 +154,9 @@ interface TaskDetailHeaderProps {
   canShowBrowser: boolean;
   browserOpen: boolean;
   onToggleBrowser: () => void;
+  /** The Artifacts view covers the window body (#1370). */
+  artifactsOpen: boolean;
+  onToggleArtifacts: () => void;
   /** A Browser pane guest is alive for the task (showing, hidden, or parked). */
   browserAlive: boolean;
   /** That guest's page stopped, and why: the badge turns red and the tip says so. */
@@ -196,7 +199,6 @@ export function TaskDetailHeader({
   onMoveTo,
   moveTargets,
   headerShortcuts,
-  menuShortcuts,
   executeShortcut,
   projectPath,
   canShowChanges,
@@ -209,6 +211,8 @@ export function TaskDetailHeader({
   canShowBrowser,
   browserOpen,
   onToggleBrowser,
+  artifactsOpen,
+  onToggleArtifacts,
   browserAlive,
   browserCrash,
   browserDriving,
@@ -286,9 +290,14 @@ export function TaskDetailHeader({
     sessionId: taskSessionId,
   } : null), [projectPath, hostProjectId, task, defaultBaseBranch, taskSessionId]);
   const git = useGitActions(canShowChanges ? checkout : null, windowShowing);
-  const changesBadge = changesBadgeKind(prFixes, git.state);
-  const changesFacts = useChangesFacts(prFixes, git.state);
+  // A green check only for an open pull request ready to merge: the one success state worth a badge.
+  const prReady = task.pr_state === 'open' && task.pr_merge_readiness === 'ready';
+  const changesBadge = changesBadgeKind(prFixes, prReady, git.state);
+  const changesFacts = useChangesFacts(prFixes, prReady, git.state);
 
+  // Artifacts view toggle (#1370): the task's local pages and canvases, and its
+  // linked artifacts, over the whole window body.
+  const artifactsButton = <ArtifactsHeaderButton open={artifactsOpen} onToggle={onToggleArtifacts} />;
   // Quick-access pills, highest priority collapses LAST. The title is reserved only
   // up to a ~50ch floor (useHeaderPillOverflow); these compete for whatever is left
   // above the floor. Among the built-in defaults the order is Conversation ->
@@ -298,10 +307,28 @@ export function TaskDetailHeader({
   // header shortcut that is not already a menu item folds into the kebab (Commands,
   // Open folder, and View conversation all have kebab entries). Commands is
   // kebab-only (no header pill) - it is a menu, not a one-tap toggle.
-  const hasArtifacts = (task.artifacts?.length ?? 0) > 0;
+  // A saved prompt goes to the task's agent, or is held for its next one. Main
+  // refuses a Done or archived task, which is exactly when there is no shell either.
+  const canSendPrompt = canShowShell && projectPath !== null;
+  const promptSender = usePromptSender();
+  const sendPrompt = (promptId: string): void => promptSender.toTask(task.id, promptId, hostProjectId || null);
+  const [promptsOpen, setPromptsOpen] = useState(false);
+  const promptsAnchorRef = useRef<HTMLDivElement>(null);
+  const promptsMenuId = useId();
+  const closePrompts = useCallback((refocusTrigger: boolean) => {
+    setPromptsOpen(false);
+    // Escape or Tab hands the keyboard back to the button that opened the menu.
+    if (refocusTrigger) promptsAnchorRef.current?.querySelector<HTMLButtonElement>('button')?.focus();
+  }, []);
   const hasIssues = (task.issue_links?.length ?? 0) > 0;
   const pillSpecs = useMemo<HeaderPillSpec[]>(() => {
     const specs: HeaderPillSpec[] = [];
+    // The Artifacts view (#1370), on every task: it is where an agent's pages
+    // and canvases show, where a person starts one, and where the task's links
+    // are listed. It replaced the header's link menu. It folds after Conversation
+    // and before Browser: on every task, a higher rank takes the room of a button
+    // the task already had.
+    specs.push({ id: 'artifacts-view', priority: 19 });
     if (terminalFind.available) specs.push({ id: 'find', priority: 22 });
     if (task.worktree_path || projectPath) specs.push({ id: 'folder', priority: 40 });
     // A workflow task's route and blockers, kept above Changes: it is the one
@@ -310,34 +337,19 @@ export function TaskDetailHeader({
     if (canShowChanges) specs.push({ id: 'changes', priority: 30 });
     if (canShowShell) specs.push({ id: 'shell', priority: 25 });
     if (canShowBrowser) specs.push({ id: 'browser', priority: 20 });
-    // The task's artifacts: folds after Conversation, into the menu's own Artifacts item.
-    if (hasArtifacts) specs.push({ id: 'artifacts', priority: 19 });
-    // The task's issues (#1317), beside Artifacts and folding with it, into the menu's own issue items.
+    // The task's issues (#1317): folds after Conversation, into the menu's own issue items.
     if (hasIssues) specs.push({ id: 'issues', priority: 19 });
     if (canOpenConversation) specs.push({ id: 'conversation', priority: 18 });
+    if (canSendPrompt) specs.push({ id: 'prompts', priority: 17 });
     for (const action of headerShortcuts) {
       specs.push({ id: `shortcut:${action.id ?? action.label}`, priority: 10 });
     }
     return specs;
-  }, [terminalFind.available, task.worktree_path, projectPath, canShowWorkflow, onToggleWorkflow, canShowChanges, canShowShell, canShowBrowser, hasArtifacts, hasIssues, canOpenConversation, headerShortcuts]);
+  }, [terminalFind.available, task.worktree_path, projectPath, canShowWorkflow, onToggleWorkflow, canShowChanges, canShowShell, canShowBrowser, hasIssues, canOpenConversation, canSendPrompt, headerShortcuts]);
 
   const hiddenPillIds = useHeaderPillOverflow(headerRef, leadingRef, trailingRef, titleSpanRef, pillsRef, pillSpecs);
   const showPill = (id: string) => !hiddenPillIds.has(id);
 
-  // A header-only shortcut that collapsed must surface in the kebab so the overflow
-  // stays the complete action set. Built-in pills are always in the kebab already;
-  // a 'both'-display shortcut is already a menu shortcut, so it is skipped here.
-  const overflowMenuShortcuts = useMemo(
-    () => [
-      ...menuShortcuts,
-      ...headerShortcuts.filter(
-        (action) =>
-          hiddenPillIds.has(`shortcut:${action.id ?? action.label}`)
-          && !menuShortcuts.some((menuAction) => (menuAction.id ?? menuAction.label) === (action.id ?? action.label)),
-      ),
-    ],
-    [menuShortcuts, headerShortcuts, hiddenPillIds],
-  );
 
   return (
     <div ref={headerRef} className="flex items-center gap-3 px-4 h-[54px] min-w-0">
@@ -419,8 +431,14 @@ export function TaskDetailHeader({
           narrows (useHeaderPillOverflow). Hidden for archived tasks; the title then
           fills the row. Each pill is wrapped so the overflow calc can measure it via
           `data-pill-id`. */}
+      {/* A completed task's strip opens the view, which then covers it: the way back. */}
+      {isArchived && artifactsOpen && artifactsButton}
       {!isArchived && (
         <div ref={pillsRef} className="flex items-center gap-3 flex-shrink-0">
+          {showPill('artifacts-view') && (
+            <div data-pill-id="artifacts-view" className="flex-shrink-0">{artifactsButton}</div>
+          )}
+
           {/* Find in terminal: opens the find bar on this task's terminal. Absent
               while the task has no terminal in this window. */}
           {showPill('find') && terminalFind.available && (
@@ -540,20 +558,6 @@ export function TaskDetailHeader({
             </div>
           )}
 
-          {/* Artifacts: the task's designs, diagrams and documents (#1056). One
-              opens on a click; several open a menu. Absent for a task with none.
-              No count badge: the tip gives the count. */}
-          {showPill('artifacts') && hasArtifacts && (
-            <div data-pill-id="artifacts" className="flex-shrink-0">
-              <ArtifactsChip
-                task={task}
-                variant="header"
-                onEdit={() => { requestArtifactsFocus(task.id); setIsEditing(true); }}
-                testId="artifacts-button"
-              />
-            </div>
-          )}
-
           {/* Conversation pill - opens the read-only transcript viewer for this
               task's newest session (also in the kebab as "View conversation").
               Disabled (muted) when the task has no session, live or historical,
@@ -567,6 +571,32 @@ export function TaskDetailHeader({
                 tip={t`View conversation`}
                 disabledReason={t`No conversation history for this task yet`}
                 testId="conversation-pill"
+              />
+            </div>
+          )}
+
+          {/* Prompts: a saved prompt sent to this task's agent, or held for its
+              next one. Folds into the kebab's Prompts flyout. */}
+          {showPill('prompts') && canSendPrompt && (
+            <div ref={promptsAnchorRef} data-pill-id="prompts" className="flex-shrink-0">
+              <HeaderActionButton
+                icon={Feather}
+                onClick={() => setPromptsOpen(!promptsOpen)}
+                expanded={promptsOpen}
+                tipEnabled={!promptsOpen}
+                tip={t`Send a saved prompt`}
+                ariaLabel={t`Prompts`}
+                testId="task-prompts-button"
+              />
+              <PromptsPopover
+                open={promptsOpen}
+                onClose={closePrompts}
+                triggerRef={promptsAnchorRef}
+                menuId={promptsMenuId}
+                projectPath={projectPath}
+                onPick={(promptId) => { setPromptsOpen(false); sendPrompt(promptId); }}
+                testId="task-prompts-menu"
+                optionTestIdPrefix="task-prompt-option"
               />
             </div>
           )}
@@ -631,9 +661,10 @@ export function TaskDetailHeader({
               onDelete={onDelete}
               onMoveTo={onMoveTo}
               moveTargets={moveTargets}
-              menuShortcuts={overflowMenuShortcuts}
+              menuShortcuts={headerShortcuts}
               executeShortcut={executeShortcut}
               projectPath={projectPath}
+              onSendPrompt={canSendPrompt ? sendPrompt : undefined}
               canShowChanges={canShowChanges}
               changesOpen={changesOpen}
               onToggleChanges={onToggleChanges}
@@ -643,6 +674,8 @@ export function TaskDetailHeader({
               canShowBrowser={canShowBrowser}
               browserOpen={browserOpen}
               onToggleBrowser={onToggleBrowser}
+              artifactsOpen={artifactsOpen}
+              onToggleArtifacts={onToggleArtifacts}
               browserAlive={browserAlive}
               onCloseBrowser={onCloseBrowser}
               git={git}
@@ -718,6 +751,8 @@ interface TaskDetailKebabItemsProps {
   menuShortcuts: ShortcutConfig[];
   executeShortcut: (action: ShortcutConfig) => void;
   projectPath: string | null;
+  /** Sends a saved prompt to the task's agent; absent where none can be sent (Done, archived). */
+  onSendPrompt?: (promptId: string) => void;
   canShowChanges: boolean;
   changesOpen: boolean;
   onToggleChanges: () => void;
@@ -727,6 +762,9 @@ interface TaskDetailKebabItemsProps {
   canShowBrowser: boolean;
   browserOpen: boolean;
   onToggleBrowser: () => void;
+  /** The Artifacts view covers the window body (#1370). */
+  artifactsOpen: boolean;
+  onToggleArtifacts: () => void;
   browserAlive: boolean;
   onCloseBrowser: () => void;
   git: GitActions;
@@ -765,6 +803,7 @@ function TaskDetailKebabItems({
   menuShortcuts,
   executeShortcut,
   projectPath,
+  onSendPrompt,
   canShowChanges,
   changesOpen,
   onToggleChanges,
@@ -778,6 +817,8 @@ function TaskDetailKebabItems({
   canShowBrowser,
   browserOpen,
   onToggleBrowser,
+  artifactsOpen,
+  onToggleArtifacts,
   browserAlive,
   onCloseBrowser,
   git,
@@ -792,8 +833,7 @@ function TaskDetailKebabItems({
   const { t } = useLingui();
   const [showMoveSubmenu, setShowMoveSubmenu] = useState(false);
   const [showCommandsSubmenu, setShowCommandsSubmenu] = useState(false);
-  const prNumber = task.pr_number;
-  // View pull request opens the way the PR pill does: the chosen browser, or the other on Ctrl or Cmd.
+  // Open pull request opens the way the PR pill does: the chosen browser, or the other on Ctrl or Cmd.
   const linkOpener = useLinkOpener(task.id);
   const [linkingPr, setLinkingPr] = useState(false);
   const [updatingFromBase, setUpdatingFromBase] = useState(false);
@@ -804,7 +844,8 @@ function TaskDetailKebabItems({
   const shortBase = shortRefLabel(taskBase, baseRef?.kind);
   const pullBaseLabel = shortRefLabel(pullBase, baseRef?.kind);
   const canPull = Boolean(task.worktree_path) && !isArchived;
-  const hasGitGroup = canPull || Boolean(task.pr_url) || task.pr_number != null || git.available.commit || git.available.push !== null || git.available.createPullRequest;
+  const hasGitGroup = canPull || Boolean(task.pr_url) || task.pr_number != null || git.available.commit || git.available.push !== null
+    || git.available.pullPullRequest || git.available.createPullRequest;
   const fixedBaseReason = baseRef?.kind === 'tag'
     ? t`The base is the tag ${shortBase}, which does not move`
     : baseRef?.kind === 'commit'
@@ -1020,6 +1061,16 @@ function TaskDetailKebabItems({
         </div>
       )}
 
+      {/* Prompts - a saved prompt for this task's agent, in a flyout like Move to. */}
+      {onSendPrompt && (
+        <PromptsFlyout
+          projectPath={projectPath}
+          onPick={(promptId) => { closeAll(); onSendPrompt(promptId); }}
+          onClose={closeAll}
+          testIdPrefix="kebab"
+        />
+      )}
+
       {/* Move to - flyout submenu */}
       {moveTargets.length > 0 && (
         <div
@@ -1089,6 +1140,14 @@ function TaskDetailKebabItems({
         />
       )}
 
+      {/* Artifacts view (parity with the header pill) */}
+      <KebabMenuItem
+        icon={<Wallpaper size={14} />}
+        label={artifactsOpen ? t`Hide artifacts` : t`Show artifacts`}
+        onClick={() => { closeAll(); onToggleArtifacts(); }}
+        data-testid="kebab-toggle-artifacts"
+      />
+
       {/* Changes */}
       {canShowChanges && (
         <KebabMenuItem
@@ -1153,9 +1212,6 @@ function TaskDetailKebabItems({
         />
       )}
 
-      {/* Artifacts (parity with the header button, so the overflow holds it when it folds) */}
-      <ArtifactsKebabItems task={task} close={closeAll} />
-
       {/* Issues (#1317): Link issue..., then Open issue #n, so the overflow holds the header button when it folds. */}
       <IssueKebabItems
         task={task}
@@ -1181,14 +1237,28 @@ function TaskDetailKebabItems({
         />
       )}
 
-      {/* Commit, push and create pull request, each only when its step applies. */}
+      {/* A fork pull request's newer head: fetched from the fork, fast-forward only. */}
+      {git.available.pullPullRequest && (
+        <KebabMenuItem
+          icon={git.busy === 'pull' ? <LoaderCircle size={14} className="animate-spin" /> : <ArrowDown size={14} />}
+          label={t`Pull from pull request`}
+          onClick={() => { closeAll(); git.pullPullRequest(); }}
+          disabled={git.pullDisabledReason !== null}
+          disabledReason={git.pullDisabledReason}
+          tip={git.pullTip}
+          data-testid="kebab-git-pull-pull-request"
+        />
+      )}
+
+      {/* Commit, push and create pull request, each only when its step applies.
+          Pull from pull request is the item above, kept beside the other pull. */}
       <GitMenuItems git={git} close={closeAll} />
 
-      {/* View pull request */}
+      {/* Open pull request */}
       {task.pr_url && (
         <KebabMenuItem
           icon={<GitPullRequest size={14} />}
-          label={t`View pull request #${prNumber}`}
+          label={t`Open pull request`}
           onClick={(event) => { closeAll(); linkOpener.open(task.pr_url!, event); }}
         />
       )}

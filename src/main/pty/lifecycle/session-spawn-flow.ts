@@ -15,9 +15,9 @@ import type { FirstOutputTracker } from './first-output-tracker';
 import type { PtyHandle, PtyHostClient, PtyHostSpawnOutcome } from '../host/pty-host-client';
 import { attachAdapter, disposeAdapterAttachment, removeAdapterHooks } from './adapter-lifecycle';
 import { safeKillPty } from './pty-kill';
-import { assertAgentCwdExists } from '../spawn/agent-start-refused';
+import { AgentStartRefusedError, assertAgentCwdExists } from '../spawn/agent-start-refused';
 import { resolveShellArgs, buildSpawnEnv, resolveSpawnCwd, SPAWN_SETTABLE_CLAUDE_CODE_KEYS } from '../spawn/pty-spawn';
-import { HYPERLINK_ENV_KEY } from '../../../shared/hyperlink-env';
+import { HYPERLINK_ENV_KEY } from '../hyperlink-env';
 import { addTaskProcessTag, listInWslEnv, parseWslShellSpec, TASK_PROCESS_TAG_ENV } from '../process-tag/task-process-tag';
 import { WSL_HOOK_DIRECTORY_ENV, wslHookPaths } from '../../agent/shared/wsl-hook-transport';
 import { handleSpawnFailure } from '../spawn/spawn-failure-handler';
@@ -40,7 +40,15 @@ import { buildTypedLaunch, launcherFilePath, launchRefusal, TYPED_LINE_BYTE_BUDG
 import { accountHomeEnvOf } from '../spawn/account-home-env';
 import { sessionManagerReporter } from '../session-manager-report';
 import { noteSessionIdCaptureWindowOpened } from '../agent-launch-report';
-import { isShellPaneSession } from '../../../shared/session-owner';
+import { isShellPaneSession } from '../../../shared/sessions/session-owner';
+import { awaitHookNode, hookNodeStateNow, type HookNodeState } from '../../agent/shared/hook-node';
+
+/**
+ * The longest a spawn of a node-hook adapter waits for the hook-node lookup. The
+ * lookup settles at boot, so only a spawn that early (a startup recovery) waits at
+ * all, and a Git Bash profile slower than this still gets its node for the next spawn.
+ */
+const HOOK_NODE_SPAWN_WAIT_MS = 5_000;
 
 /**
  * Default PTY dimensions a session is spawned at, before any renderer-driven
@@ -237,8 +245,28 @@ function adapterNameOf(parser: AgentParser): string | null {
   return typeof name === 'string' ? name : null;
 }
 
+/** The adapter a refused start was for, which its report names (`AgentStartRefusedError.agentName`). */
+function refusedAgentOf(input: SpawnSessionInput): string | null {
+  return input.agentName ?? (input.agentParser ? adapterNameOf(input.agentParser) : null);
+}
+
+/** Runs a check that may refuse the start, naming the refused agent on the refusal. */
+function withRefusedAgent(input: SpawnSessionInput, check: () => void): void {
+  try {
+    check();
+  } catch (error) {
+    if (error instanceof AgentStartRefusedError) error.agentName = refusedAgentOf(input);
+    throw error;
+  }
+}
+
 /** The variables Kangentic sets on a PTY itself, which a shim's chain never sets in their place. */
 const KANGENTIC_PTY_NAMES: ReadonlySet<string> = new Set([TASK_PROCESS_TAG_ENV, 'KANGENTIC_EVENTS_PATH']);
+
+/** Whether a variable is one Kangentic sets on a PTY itself, in any case. */
+function isKangenticPtyName(name: string): boolean {
+  return KANGENTIC_PTY_NAMES.has(name.toUpperCase());
+}
 
 /**
  * A shim chain's variables without Kangentic's own names, whatever case the shim
@@ -247,24 +275,42 @@ const KANGENTIC_PTY_NAMES: ReadonlySet<string> = new Set([TASK_PROCESS_TAG_ENV, 
  * reap reads the tag.
  */
 function withoutKangenticNames(shimEnvironment: Readonly<Record<string, string>>): Record<string, string> {
-  return Object.fromEntries(Object.entries(shimEnvironment).filter(([name]) => !KANGENTIC_PTY_NAMES.has(name.toUpperCase())));
+  return Object.fromEntries(Object.entries(shimEnvironment).filter(([name]) => !isKangenticPtyName(name)));
+}
+
+/** A shim chain's unset names without Kangentic's own, whatever case the shim spells them in. */
+function unsetWithoutKangenticNames(shimUnset: readonly string[]): string[] {
+  return shimUnset.filter((name) => !isKangenticPtyName(name));
 }
 
 /**
- * The adapter's variables with the ones a `.cmd` head's chain sets on top. A name
- * the chain sets replaces the adapter's in any case, as Windows matches names, so
- * the PTY never gets `PATH` and `Path` side by side.
+ * The adapter's variables with the ones a `.cmd` head's chain sets on top, and
+ * without the ones it unsets. A name the chain sets or unsets replaces the
+ * adapter's in any case, as Windows matches names, so the PTY never gets `PATH`
+ * and `Path` side by side.
  */
 function withShimEnvironment(
   adapterEnv: Record<string, string> | undefined,
   shimEnvironment: Readonly<Record<string, string>>,
+  shimUnset: readonly string[],
 ): Record<string, string> {
-  const shimNames = new Set(Object.keys(shimEnvironment).map((name) => name.toUpperCase()));
+  const shimNames = new Set([...Object.keys(shimEnvironment), ...shimUnset].map((name) => name.toUpperCase()));
   const result: Record<string, string> = {};
   for (const [name, value] of Object.entries(adapterEnv ?? {})) {
     if (!shimNames.has(name.toUpperCase())) result[name] = value;
   }
   return { ...result, ...shimEnvironment };
+}
+
+/**
+ * The PTY's environment without the variables a `.cmd` head's chain unsets, in
+ * any case. Applied after `buildSpawnEnv`, which merges main's environment
+ * underneath, so main's value of an unset name does not come back.
+ */
+function withoutUnsetNames(environment: Record<string, string>, shimUnset: readonly string[]): Record<string, string> {
+  if (shimUnset.length === 0) return environment;
+  const unsetNames = new Set(shimUnset.map((name) => name.toUpperCase()));
+  return Object.fromEntries(Object.entries(environment).filter(([name]) => !unsetNames.has(name.toUpperCase())));
 }
 
 /**
@@ -374,7 +420,7 @@ export async function performSpawn(
   // through here at promotion, so this is also where it looks at its folder again.
   // Not for a session on a host: this computer's disk cannot say a host's folder is gone, and the
   // folder here is an empty stand-in. Only the host proves a path absent (#913).
-  if (!remotePlan && input.agentParser) assertAgentCwdExists(input.cwd);
+  if (!remotePlan && input.agentParser) withRefusedAgent(input, () => assertAgentCwdExists(input.cwd));
 
   // The spawn's own shell when its CLI decides it (`wsl -d <distro>` for a CLI
   // installed in that distro), else the Terminal setting, as before. A remote
@@ -398,7 +444,10 @@ export async function performSpawn(
       typedLaunch,
       shimGiveUpDetailOf: (shimPath) => batchShimGiveUpDetailOf(shimPath, { environment: batchShimEnvironmentOf(input.env) }),
     });
-    if (refusal) throw refusal;
+    if (refusal) {
+      refusal.agentName = refusedAgentOf(input);
+      throw refusal;
+    }
   }
   // EVERY registry row for the task, not the first match. The registry holds
   // one row per task by contract, but a stale suspended placeholder (a repeat
@@ -473,8 +522,11 @@ export async function performSpawn(
   // environment passes through `childProcessEnv`. The shell holds them for the
   // session, as it holds `launch.cmd`'s `PATHEXT` line. A launcher that cannot
   // be written below is typed through the shim instead, which sets them again.
+  // The variables the chain unsets (`SET NAME=`) are removed the same way, never one
+  // of Kangentic's own (Sentry DESKTOP-3Y on 0.72.0).
   const shimEnvironment = withoutKangenticNames(typedLaunch?.environment ?? {});
-  let spawnEnv = withShimEnvironment(input.env, shimEnvironment);
+  const shimUnset = unsetWithoutKangenticNames(typedLaunch?.unset ?? []);
+  let spawnEnv = withShimEnvironment(input.env, shimEnvironment, shimUnset);
   if (input.eventsOutputPath && !remotePlan) {
     spawnEnv.KANGENTIC_EVENTS_PATH = input.eventsOutputPath;
   }
@@ -491,11 +543,11 @@ export async function performSpawn(
     inheritedWslEnv: process.env.WSLENV,
   });
   // A distro sees a Windows variable only when WSLENV names it, so the
-  // renderer variables this spawn sets are listed too, or the agent in a WSL
+  // agent variables this spawn sets are listed too, or the agent in a WSL
   // shell never reads them.
   if (wslShell) {
-    const rendererKeys = [...SPAWN_SETTABLE_CLAUDE_CODE_KEYS, HYPERLINK_ENV_KEY].filter((key) => spawnEnv[key] !== undefined);
-    spawnEnv = listInWslEnv(spawnEnv, rendererKeys, process.env.WSLENV);
+    const agentKeys = [...SPAWN_SETTABLE_CLAUDE_CODE_KEYS, HYPERLINK_ENV_KEY].filter((key) => spawnEnv[key] !== undefined);
+    spawnEnv = listInWslEnv(spawnEnv, agentKeys, process.env.WSLENV);
     // A CLI installed in the distro gets its whole environment from there, so
     // every variable its adapter set is listed, and the events path is
     // translated (`/up`) to the path the distro sees. A Windows CLI started
@@ -511,10 +563,17 @@ export async function performSpawn(
       }
     }
   }
+  // An agent whose hooks start a bare `node` reads it off the PATH built below, so a spawn waits,
+  // bounded, for the lookup that adds a login shell's node to main's PATH (hook-node.ts). It
+  // settles at boot, so only a spawn that early waits at all. Its answer is stamped now, since
+  // the quit's record of a launch is written synchronously.
+  const hooksUseLocalNode = input.agentParser?.hooksRunNode === true && !remotePlan && !wslShell && !input.cliTarget;
+  if (hooksUseLocalNode) await awaitHookNode(HOOK_NODE_SPAWN_WAIT_MS);
+  const nodeOnPathAtSpawn: HookNodeState = hooksUseLocalNode ? hookNodeStateNow() : 'unknown';
   // A remote session sends the plan's environment as it is: `buildSpawnEnv` would merge in main's
   // whole environment, and the helper layers a spawn's variables OVER the host's own, so main's
   // PATH, HOME and TEMP would replace the host's.
-  const cleanEnv = remotePlan ? remotePlan.env : buildSpawnEnv(spawnEnv, new Set(Object.keys(shimEnvironment)));
+  const cleanEnv = remotePlan ? remotePlan.env : withoutUnsetNames(buildSpawnEnv(spawnEnv, new Set(Object.keys(shimEnvironment))), shimUnset);
 
   // Validate cwd + resolve any Windows cwd fixup command. See pty-spawn.ts. A remote session's cwd
   // is a folder on the host: tested against this computer's disk it would not exist, and be
@@ -623,7 +682,7 @@ export async function performSpawn(
         ...(rejoin ? { reattach: true } : {}),
         ...(transcripts ? { transcripts } : {}),
         // Only a resume: finding the earlier folder reads every session record of the project.
-        resumeSeed: input.resuming && input.agentSessionId && input.cliTarget
+        resumeSeed: !rejoin && input.resuming && input.agentSessionId && input.cliTarget
           ? input.agentParser?.remoteResumeSeed?.({ agentSessionId: input.agentSessionId, cliTarget: input.cliTarget, sessionDirectory }) ?? null
           : null,
       });
@@ -808,6 +867,7 @@ export async function performSpawn(
     transient: input.transient ?? false,
     workflowId: input.workflowId ?? null,
     shellFor: input.shellFor ?? null,
+    designAgentFor: input.designAgentFor ?? null,
     commandTerminalSlot: input.commandTerminalSlot ?? null,
     commandTerminalBranch: input.commandTerminalBranch ?? null,
     commandTerminalLabel: promotedRow?.commandTerminalLabel,
@@ -827,6 +887,10 @@ export async function performSpawn(
     ...(remotePlan ? { hostId: remotePlan.hostId } : {}),
     reportsBackgroundCommands: input.agentParser?.backgroundCommands !== undefined,
     reportsAgentStart: input.agentParser?.reportsAgentStart === true,
+    hooksRunNode: input.agentParser?.hooksRunNode === true,
+    // The command was built under this session's id (`ptySessionId`), so the adapter's answer for it is keyed by `id`.
+    hookTrust: input.agentParser?.takeSpawnHookTrust?.(id) ?? null,
+    nodeOnPathAtSpawn,
     agentParser: input.agentParser,
     agentName: input.agentName ?? 'agent',
     accountId: input.accountId ?? null,
@@ -981,6 +1045,7 @@ export async function performSpawn(
       // produce usage. The spawn-time model seed still shows the model name.
       startAtEnd: input.resuming === true,
       cliTarget: input.cliTarget ?? null,
+      reportsBackgroundCommands: session.reportsBackgroundCommands,
     }).catch((error: unknown) => {
       // The reader catches its own file and parser failures, so this is the
       // attach itself: the session shows no model, tokens or context.

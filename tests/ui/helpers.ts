@@ -15,7 +15,7 @@ export const APP_WINDOW_FLOOR = { width: 964, height: 600 } as const;
 // monacoConfig.ts swallows these before they reach the page, so collectPageErrors
 // rarely sees them, but the filter stays as a belt-and-suspenders for any path
 // that reaches window despite the funnel wrapper.
-import { BENIGN_RENDERER_ERRORS, isBenignRendererError } from '../../src/shared/benign-renderer-errors';
+import { BENIGN_RENDERER_ERRORS, isBenignRendererError } from '../../src/shared/error-reporting/benign-renderer-errors';
 import { MONACO_HANDLED_ERROR_LOG_TAG } from '../../src/renderer/monaco-error-funnel';
 import { navigateToVite } from './vite-navigation-retry';
 export { BENIGN_RENDERER_ERRORS, isBenignRendererError };

@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { gitAt, type GitClient } from './git-client';
 import { gitWorktreeReporter } from './git-worktree-report';
-import { replacePathPrefix } from '../../shared/paths';
+import { replacePathPrefix } from '../shared/paths';
 import { remoteGitRunnerFor, type RemoteGitRunner } from './remote-git';
 import { createChokepointReporter } from '../analytics/handled-report';
 

@@ -3,7 +3,8 @@ import path from 'node:path';
 import { PATHS, ensureDirs } from './paths';
 import type { AppConfig, DeepPartial, PermissionMode, ThemeMode } from '../../shared/types';
 import { DEFAULT_CONFIG } from '../../shared/types';
-import { deepMerge, deepMergeConfig } from '../../shared/object-utils';
+import { normalizeLegacyBoardPromptLibrary } from '../../shared/board/board-prompts-legacy';
+import { deepMerge, deepMergeConfig } from '../../shared/config/object-utils';
 import { safeWriteJson } from '../safe-write';
 import { reportSyncWriteFailure } from './write-failure-notice';
 import { dataDirFailureTags } from './data-dir-failure';
@@ -11,7 +12,7 @@ import { migrateLegacyGitKeys } from './legacy-git-keys';
 import { migrateLegacyIdleTimeout } from './legacy-idle-timeout';
 import { migrateLegacyMemoryKeys } from './legacy-memory-keys';
 import { timeSyncWork } from '../diagnostics/event-loop-lag';
-import { PREVIOUS_TERMINAL_DEFAULTS, isPreviousTerminalDefault, nativeTerminalDefaults } from '../../shared/terminal-native-defaults';
+import { PREVIOUS_TERMINAL_DEFAULTS, isPreviousTerminalDefault, nativeTerminalDefaults } from '../../shared/terminal/terminal-native-defaults';
 
 /** `DEFAULT_CONFIG` with this platform's native terminal font, size and cursor, as a
  *  fresh copy: the shallow spread the load paths used shared `DEFAULT_CONFIG`'s nested
@@ -102,6 +103,8 @@ function renameRetiredThemeIds(target: Record<string, unknown>): boolean {
 export function pickOverridableSubset(source: DeepPartial<AppConfig>): Partial<AppConfig> {
   const result: Record<string, unknown> = {};
 
+  // Board prompts belong to the project they were saved in and never seed a new
+  // project, so `boardPrompts` is deliberately absent from this subset.
   if (source.theme !== undefined) result.theme = source.theme;
   // The follow-system trio travels with `theme`: all four are the Theme tab.
   if (source.themeFollowsSystem !== undefined) result.themeFollowsSystem = source.themeFollowsSystem;
@@ -223,6 +226,7 @@ export class ConfigManager {
       // an unparseable file: fall back to defaults in memory, leave the file untouched.
       if (rawParsed !== null && typeof rawParsed === 'object' && !Array.isArray(rawParsed)) {
         parsed = rawParsed as Record<string, unknown>;
+        delete parsed.boardPrompts;
         this.config = deepMergeConfig(platformDefaults(), parsed as Partial<AppConfig>);
       } else {
         this.config = platformDefaults();
@@ -261,6 +265,17 @@ export class ConfigManager {
         explicitIdleAgent,
         DEFAULT_CONFIG.agent.idleTimeoutMinutes,
       )) {
+      this.save(this.config);
+    }
+
+    // One-time migration: drop a leftover top-level claude.* block that sits beside agent.*. The
+    // migration above runs only when agent.* is missing, so a file that gained agent.* some other
+    // way kept both, and nothing reads claude.* (#1409: it held maxConcurrentSessions 8 beside
+    // agent's 20, and an agent reading the file reported the cap as 8). Only the top-level key:
+    // per-agent maps keyed `claude` (discoveredContextWindowsByAgent, cliPaths) are untouched.
+    // Runs after the idle migration above, which reads parsed.claude when agent.* is absent.
+    if (parsed && 'claude' in parsed && 'agent' in parsed) {
+      delete (this.config as unknown as Record<string, unknown>).claude;
       this.save(this.config);
     }
 
@@ -464,10 +479,11 @@ export class ConfigManager {
    */
   save(partial: Partial<AppConfig>): boolean {
     const current = this.load();
+    const { boardPrompts: _boardPrompts, ...globalPartial } = partial;
     // Use merge semantics so partial updates to typed structs (e.g. contextBar)
     // preserve unmentioned keys. Dictionary paths (Record<string, ...>) still
     // replace wholesale so deletion of map entries works.
-    this.config = deepMerge(current, partial, {
+    this.config = deepMerge(current, globalPartial, {
       replaceFlatMaps: false,
       dictionaryPaths: CONFIG_DICTIONARY_PATHS,
     });
@@ -511,6 +527,9 @@ export class ConfigManager {
     // below would throw on a primitive (in the background re-read, every second).
     if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return { overrides: null, rewritten: false };
     const overrides = parsed as Record<string, unknown>;
+    if (overrides.boardPrompts !== undefined) {
+      overrides.boardPrompts = normalizeLegacyBoardPromptLibrary(overrides.boardPrompts);
+    }
     let rewritten = false;
 
     // One-time migration: claude.* -> agent.* in project overrides
@@ -568,6 +587,18 @@ export class ConfigManager {
       rewritten = true;
     }
 
+    // The agent cap is global-only: the session queue is this computer's, shared by every
+    // project. A project file can still hold it (the claude.* migration above carries a legacy
+    // maxConcurrentSessions over), and through the merge it would set the cap, or turn the
+    // queue off, while that project is open. Dropped in memory only, so every reader of the
+    // effective config (the queue, the board summary, the phone, the task window) reads the
+    // global value, and the file is left as it is.
+    const overrideAgent = overrides.agent as Record<string, unknown> | undefined;
+    if (overrideAgent && typeof overrideAgent === 'object') {
+      delete overrideAgent.maxConcurrentSessions;
+      delete overrideAgent.maxConcurrentSessionsEnabled;
+    }
+
     return { overrides: overrides as Partial<AppConfig>, rewritten };
   }
 
@@ -577,9 +608,13 @@ export class ConfigManager {
    *  to the unchanged file, so the change is lost rather than served unsaved. */
   saveProjectOverrides(projectPath: string, overrides: Partial<AppConfig>): boolean {
     const configPath = path.join(projectPath, '.kangentic', 'config.json');
-    const persisted = safeWriteJson(configPath, overrides, 'config_project_override');
+    const normalized = overrides?.boardPrompts === undefined ? overrides : {
+      ...overrides,
+      boardPrompts: normalizeLegacyBoardPromptLibrary(overrides.boardPrompts),
+    };
+    const persisted = safeWriteJson(configPath, normalized, 'config_project_override');
     if (persisted) {
-      this.cacheProjectOverrides(projectPath, overrides, null);
+      this.cacheProjectOverrides(projectPath, normalized, null);
     } else {
       this.projectOverridesCache.delete(this.overridesKey(projectPath));
     }

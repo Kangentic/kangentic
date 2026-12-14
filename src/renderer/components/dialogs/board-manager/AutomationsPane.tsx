@@ -4,11 +4,12 @@ import { Trans, useLingui } from '@lingui/react/macro';
 import { DndContext, closestCenter, PointerSensor, useSensor, useSensors, type CollisionDetection, type DragEndEvent, type Modifier } from '@dnd-kit/core';
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { AUTOMATION_MANIFEST, AUTOMATION_TRIGGER_LABELS, canTriggerRun } from '../../../../shared/automation-manifest';
+import { DND_ACCESSIBILITY, SORTABLE_ATTRIBUTES } from '../../../utils/dnd-accessibility';
+import { AUTOMATION_MANIFEST, AUTOMATION_TRIGGER_LABELS, canTriggerRun } from '../../../../shared/automations/automation-manifest';
 import { translateText } from '../../../i18n/translate';
 import { i18n } from '@lingui/core';
-import { describeAutomationMarks, describeAutomationSentence, describeFirstMessageConditionMark } from '../../../../shared/automation-describe';
-import { isFirstMessageReworded } from '../../../../shared/first-message';
+import { describeAutomationMarks, describeAutomationSentence, describeFirstMessageConditionMark } from '../../../../shared/automations/automation-describe';
+import { isFirstMessageReworded } from '../../../../shared/automations/first-message';
 import type { AutomationTaskFilter, AutomationTrigger, Swimlane } from '../../../../shared/types';
 import { DEFAULT_PRIORITY_CONFIG } from '../../../../shared/types';
 import { useConfigStore } from '../../../stores/config-store';
@@ -290,6 +291,7 @@ export function AutomationsPane(props: AutomationsPaneProps) {
       )}
 
       <DndContext
+        accessibility={DND_ACCESSIBILITY}
         key={hmrGeneration}
         sensors={sensors}
         collisionDetection={collisionDetection}
@@ -393,7 +395,7 @@ function AutomationRow({
 }: AutomationsPaneProps & { draft: AutomationDraft; index: number; positionOffset: number; reorderable: boolean }) {
   const { t } = useLingui();
   const name = draft.name;
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: draft.id });
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: draft.id, attributes: SORTABLE_ATTRIBUTES });
   const runnable = canRunRow(draft, { ...column, reportsTurnEnd, reportsUserMessages });
   const entry = AUTOMATION_MANIFEST[draft.type];
   const legacy = entry.status === 'legacy';

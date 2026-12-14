@@ -23,7 +23,14 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+
+// Antigravity's PreToolUse entry is written only with a node to run it, and a test run never looks for one.
+vi.mock('../../src/main/agent/shared/hook-node', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../src/main/agent/shared/hook-node')>(),
+  hookNodeStateNow: () => 'yes',
+}));
+
 import { transformHookEvent, hookReplyFrom } from '../../src/main/agent/event-bridge';
 import { buildHooks as buildClaudeHooks } from '../../src/main/agent/adapters/claude';
 import { buildHooks as buildCopilotHooks } from '../../src/main/agent/adapters/copilot/hook-manager';

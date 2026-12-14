@@ -51,6 +51,12 @@ An overlay that must render inside the shell subtree (a context menu anchored to
 `data-dismissable-layer` on its root. Portaled menus inherit it from `OverlayPopover`; hand-rolled
 ones must declare it.
 
+A modal overlay that leaves part of the shell uncovered owns every press while it is open. Settings
+dims only the content area, so the status bar's dead space (board scope) stays reachable under it,
+and a click there closed a task window hidden behind the dim. The hook treats a press that starts
+while the overlay gate reports one open (`isAnyOverlayOpen`) like one that starts with a menu open,
+so a new modal overlay registers through `useRegisterOpenOverlay`.
+
 ### 2. An element showing an action cursor must be excluded
 
 The catch-all exclusion is the computed cursor: `pointer` means "this is an action". So a clickable

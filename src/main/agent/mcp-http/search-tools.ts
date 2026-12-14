@@ -25,7 +25,7 @@ import {
   KNOWLEDGE_GRAPH_TASK_FIELDS,
   type KnowledgeGraphTaskFacts,
   type KnowledgeGraphTaskFieldKey,
-} from '../../../shared/knowledge-graph-task-fields';
+} from '../../../shared/retrieval/knowledge-graph-task-fields';
 import { englishText } from '../../../shared/i18n/english';
 
 /**

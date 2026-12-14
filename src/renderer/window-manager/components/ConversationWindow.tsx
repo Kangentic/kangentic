@@ -34,6 +34,7 @@ import { useLingui } from '@lingui/react/macro';
 import { useSessionStore } from '../../stores/session-store';
 import { useProjectStore } from '../../stores/project-store';
 import { useKeybinding } from '../../hooks/useKeybinding';
+import { useAppPageShowing } from '../../hooks/useCrossProjectPage';
 import { MaximizeToggleButton } from '../../components/dialogs/dialog-maximize';
 import { KebabMenu, KebabMenuItem } from '../../components/KebabMenu';
 import { HeaderActionButton } from '../../components/HeaderActionButton';
@@ -92,7 +93,7 @@ export function ConversationWindow({
   // the graph first); the detached graph does not (see
   // `WindowManagerLayerOptions.revealTaskDetail`), so "Open task" hides there
   // rather than doing nothing at all.
-  const { layer } = useWindowManager();
+  const { layer, manager } = useWindowManager();
   const revealTaskDetail = layer.revealTaskDetail;
 
   const layerStore = useLayerStore();
@@ -167,9 +168,13 @@ export function ConversationWindow({
   // conversation.find is registered inside ConversationView itself, which
   // owns the always-visible search bar it focuses. They stand down while the
   // Command Terminal panel is over the board: it binds the same two combos, and
-  // capture listeners on one target all run, so one press acted on both.
+  // capture listeners on one target all run, so one press acted on both. A page
+  // (Updates, Usage, News) covers the board's windows and takes Escape, so only
+  // those stand down for one: the Knowledge Graph's windows are on the page.
   const commandTerminalOpen = useSessionStore((state) => state.commandBarVisible);
-  const windowOwnsKeys = isFocused && !commandTerminalOpen;
+  const pageShowing = useAppPageShowing();
+  const underPage = pageShowing && manager.options.idPrefix === 'board';
+  const windowOwnsKeys = isFocused && !commandTerminalOpen && !underPage;
   useKeybinding('panel.maximize', handleToggleMaximized, { capture: true, enabled: windowOwnsKeys });
   useKeybinding('panel.close', requestClose, { capture: true, enabled: windowOwnsKeys });
 

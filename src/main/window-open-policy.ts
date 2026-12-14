@@ -3,12 +3,12 @@ import {
   EMBEDDED_BROWSER_SCHEMES,
   EXTERNAL_OPEN_SCHEMES,
   isAllowedExternalUrl,
-} from '../shared/external-url';
+} from '../shared/browser/external-url';
 import { translateText } from './i18n/main-i18n';
 import { detectEmbeddedSignInRefusal, type EmbeddedSignInRefusal } from './browser/embedded-signin-refusal';
 import { markBrowserGuestWebContents } from './analytics/renderer-classification';
 import { isLoopbackHost } from './browser/loopback-host';
-import { stepZoom, wheelZoomTarget } from '../shared/zoom-steps';
+import { stepZoom, wheelZoomTarget } from '../shared/browser/zoom-steps';
 
 /**
  * Builds the `setWindowOpenHandler` callback for non-webview WebContents (the
@@ -110,6 +110,9 @@ export interface WebviewPopupPolicy {
   resolveParentWindow: () => Electron.BrowserWindow | null;
   /** False once this pane has been granted `MAX_LIVE_POPUPS_PER_PANE` popups. */
   hasPopupBudget: () => boolean;
+  /** True while an agent drives this guest (`isAgentDriving`), so a new tab its
+   *  middle-click asks for is refused rather than shown on the user's screen. */
+  isAgentDriving: () => boolean;
   /** Called synchronously the moment a popup is ALLOWED, before Chromium has
    *  created anything. Counting here rather than at creation is what makes the
    *  cap hold against a page that calls `window.open` several times in a row:
@@ -283,6 +286,14 @@ export function createWebviewWindowOpenHandler(
     // with the pane rather than a new restriction.
     if (!isAllowedExternalUrl(details.url, EMBEDDED_BROWSER_SCHEMES)) {
       console.warn(`[WINDOW_OPEN] Denied webview popup for disallowed URL: ${details.url}`);
+      return { action: 'deny' };
+    }
+    // A middle-click on a link asks for a background tab. The pane has no tabs, so
+    // the allow below would open a chromed window, and an agent's click must never
+    // open a window on the user's screen (agent-driven-focus.md). The user's own
+    // middle-click still opens one. A popup the page itself opens is left alone.
+    if (details.disposition === 'background-tab' && policy.isAgentDriving()) {
+      console.warn('[WINDOW_OPEN] Denied webview background tab during an agent drive');
       return { action: 'deny' };
     }
     if (!policy.hasPopupBudget()) {

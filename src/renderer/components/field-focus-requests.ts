@@ -6,8 +6,8 @@
  * A request does not wait for ever. One that its form never took (the form
  * closed before the frame that takes it ran, as it can in a window that is not
  * showing) used to sit until that task's form next opened, however much later,
- * and opened it scrolled to the field with the add input up. Artifacts and
- * Issues each keep one set (`artifacts-focus.ts`, `issue-links-focus.ts`).
+ * and opened it scrolled to the field with the add input up. Issues keeps
+ * one set (`issue-links-focus.ts`).
  */
 
 export interface FieldFocusRequests {

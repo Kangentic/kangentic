@@ -5,8 +5,8 @@
  * through `englishText` / `englishI18n`, while the renderer shows the same
  * descriptors through `translateText`. The renderer, the phone and MCP match a
  * thrown refusal against its exact English, so a reader that slipped onto the UI's
- * translator would work in an English session (every shipped msgstr is empty
- * today) and break only in the first translated one.
+ * translator would work in an English session and break only in a
+ * translated one.
  *
  * Each test activates a pseudo language (`helpers/pseudo-locale.ts`: every message
  * translated, with a marker in front), asserts the UI's translator DOES return the
@@ -24,12 +24,12 @@ import {
   AUTOMATION_TRIGGER_LABELS,
   AUTOMATION_TRIGGER_PHRASES,
   canColumnRun,
-} from '../../src/shared/automation-manifest';
-import { describeAutomation, describeAutomationMarksInWords } from '../../src/shared/automation-describe';
-import { WORKFLOW_REFUSALS, WORKFLOW_REFUSAL_MESSAGES } from '../../src/shared/workflow-refusals';
-import { workflowMoveRefusal, workflowMoveRefusalMessage, type WorkflowMoveCheck } from '../../src/shared/workflow-lock';
-import { resumeBlockMessage, resumeBlockRefusal, resumeBlockReasonOfMessage } from '../../src/shared/session-resume-eligibility';
-import { planApprovalLabel, planApprovalMessage } from '../../src/shared/transcript-format';
+} from '../../src/shared/automations/automation-manifest';
+import { describeAutomation, describeAutomationMarksInWords } from '../../src/shared/automations/automation-describe';
+import { WORKFLOW_REFUSALS, WORKFLOW_REFUSAL_MESSAGES } from '../../src/shared/workflows/workflow-refusals';
+import { workflowMoveRefusal, workflowMoveRefusalMessage, type WorkflowMoveCheck } from '../../src/shared/workflows/workflow-lock';
+import { resumeBlockMessage, resumeBlockRefusal, resumeBlockReasonOfMessage } from '../../src/shared/sessions/session-resume-eligibility';
+import { planApprovalLabel, planApprovalMessage } from '../../src/shared/conversation/transcript-format';
 import { automationRegistry } from '../../src/main/automations/automation-registry';
 import { PSEUDO_LOCALE, PSEUDO_MARKER, activatePseudoLocale, restoreEnglishLocale } from './helpers/pseudo-locale';
 

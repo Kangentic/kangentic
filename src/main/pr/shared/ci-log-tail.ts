@@ -14,7 +14,7 @@
  * the runner timestamp.
  */
 
-import { stripAnsiControlCodes } from '../../../shared/ansi-strip';
+import { stripAnsiControlCodes } from '../../../shared/terminal/ansi-strip';
 
 /** Prefixed to a tail that had to drop lines from its start to fit the cap. */
 export const EARLIER_LINES_CUT = '[earlier lines cut]';

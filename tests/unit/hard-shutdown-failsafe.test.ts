@@ -77,8 +77,8 @@ vi.mock('../../src/main/browser/browser-lane-manager', () => ({
 
 import { startHardShutdownFailsafe } from '../../src/main/shutdown';
 
-// The failsafe deadline (HARD_SHUTDOWN_DEADLINE_MS in shutdown.ts) is not exported, and this
-// suite intentionally does not pin its exact value - that is a separate concern from what this
+// This suite intentionally does not pin the failsafe deadline's exact value
+// (HARD_SHUTDOWN_DEADLINE_MS in shutdown-deadline.ts) - that is a separate concern from what this
 // file covers. Advancing well past any deadline in that neighborhood is enough to prove the
 // timer trips and the callback fires; it does not claim to prove the deadline is exactly 6000ms.
 const FAILSAFE_ADVANCE_MS = 20_000;
@@ -151,6 +151,62 @@ describe('startHardShutdownFailsafe', () => {
     expect(processKillSpy).toHaveBeenCalledTimes(1);
     expect(processExitSpy).toHaveBeenCalledTimes(1);
     expect(processExitSpy).toHaveBeenCalledWith(1);
+  });
+
+  // DESKTOP-W on 0.71.0: a Linux main that did not lead its process group survived its own
+  // failsafe. kill(-pid) found no group (ESRCH, measured under WSL Ubuntu with a child that does
+  // not lead its group), and process.exit's teardown then hit Chromium's GPU fatal. Red-green:
+  // before the self-kill, the only kill after the throw was the group one.
+  it('kills main itself, before process.exit, when the group kill finds no group', () => {
+    const callOrder: string[] = [];
+    processKillSpy.mockImplementation((pid: number, signal?: string | number) => {
+      callOrder.push(`kill ${pid === process.pid ? 'self' : pid === -process.pid ? 'group' : 'other'} ${String(signal)}`);
+      if (pid === -process.pid) {
+        throw Object.assign(new Error('kill ESRCH'), { code: 'ESRCH' });
+      }
+      return true;
+    });
+    processExitSpy.mockImplementation(() => {
+      callOrder.push('processExit');
+      return undefined as never;
+    });
+
+    startHardShutdownFailsafe();
+    vi.advanceTimersByTime(FAILSAFE_ADVANCE_MS);
+
+    expect(callOrder).toEqual(['kill group SIGKILL', 'kill self SIGKILL', 'processExit']);
+  });
+
+  // When the self-kill also fails (for example EPERM), the inner catch must swallow it so the
+  // last-resort process.exit(1) still runs and nothing escapes the timer callback.
+  it('still reaches process.exit when both the group kill and the self kill throw', () => {
+    const callOrder: string[] = [];
+    processKillSpy.mockImplementation((pid: number, signal?: string | number) => {
+      callOrder.push(`kill ${pid === process.pid ? 'self' : pid === -process.pid ? 'group' : 'other'} ${String(signal)}`);
+      if (pid === -process.pid) {
+        throw Object.assign(new Error('kill ESRCH'), { code: 'ESRCH' });
+      }
+      throw Object.assign(new Error('kill EPERM'), { code: 'EPERM' });
+    });
+    processExitSpy.mockImplementation(() => {
+      callOrder.push('processExit');
+      return undefined as never;
+    });
+
+    startHardShutdownFailsafe();
+
+    expect(() => {
+      vi.advanceTimersByTime(FAILSAFE_ADVANCE_MS);
+    }).not.toThrow();
+    expect(callOrder).toEqual(['kill group SIGKILL', 'kill self SIGKILL', 'processExit']);
+  });
+
+  it('sends only the group kill when it lands, since that group holds main', () => {
+    startHardShutdownFailsafe();
+    vi.advanceTimersByTime(FAILSAFE_ADVANCE_MS);
+
+    expect(processKillSpy).toHaveBeenCalledTimes(1);
+    expect(processKillSpy).toHaveBeenCalledWith(-process.pid, 'SIGKILL');
   });
 
   it('does not throw when called with no callback at all', () => {

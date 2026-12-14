@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { isSignedOutStatus } from '../../src/shared/agent-accounts';
+import { isSignedOutStatus } from '../../src/shared/agent/agent-accounts';
 
 describe('isSignedOutStatus', () => {
   it('reads signed-out and replaced as signed out', () => {

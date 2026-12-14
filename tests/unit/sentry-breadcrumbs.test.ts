@@ -1,5 +1,5 @@
 /**
- * The Sentry breadcrumb policy (src/shared/sentry-breadcrumbs.ts), which both
+ * The Sentry breadcrumb policy (src/shared/error-reporting/sentry-breadcrumbs.ts), which both
  * processes install as `beforeBreadcrumb`.
  *
  * The fixtures copy the SHAPES of crumbs sampled from production events, where
@@ -25,7 +25,7 @@ import {
   redactPaths,
   RELAY_DIAL_BREADCRUMB_CATEGORY,
   type BreadcrumbShape,
-} from '../../src/shared/sentry-breadcrumbs';
+} from '../../src/shared/error-reporting/sentry-breadcrumbs';
 
 function consoleCrumb(consoleArguments: unknown[], level = 'log'): BreadcrumbShape {
   return {
@@ -454,7 +454,7 @@ describe('redactPaths', () => {
   });
 
   it('uses no lookbehind, which Safari before 16.4 cannot parse (the module ships in the web demo)', () => {
-    const policySource = fs.readFileSync(path.resolve(__dirname, '../../src/shared/sentry-breadcrumbs.ts'), 'utf-8');
+    const policySource = fs.readFileSync(path.resolve(__dirname, '../../src/shared/error-reporting/sentry-breadcrumbs.ts'), 'utf-8');
     expect(policySource).not.toMatch(/\(\?<[=!]/);
   });
 
@@ -479,7 +479,7 @@ const REPO_ROOT = path.resolve(__dirname, '../..');
 const SCAN_DIRS = ['src/main', 'src/renderer', 'src/preload', 'src/shared'];
 // The policy module names every tag in its own allowlist. Scanning it would
 // count those literals as uses, and the "every tag is used" check could never fail.
-const SCAN_EXCLUDED_FILES = new Set(['src/shared/sentry-breadcrumbs.ts']);
+const SCAN_EXCLUDED_FILES = new Set(['src/shared/error-reporting/sentry-breadcrumbs.ts']);
 
 /**
  * Identifier words that name user content. An interpolation is split into its

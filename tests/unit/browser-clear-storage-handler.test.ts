@@ -196,7 +196,7 @@ import {
   browserPartitionForProjectIdentity,
   browserPartitionForTask,
   partitionDirName,
-} from '../../src/shared/browser-partition';
+} from '../../src/shared/browser/browser-partition';
 import { browserUrlStore } from '../../src/main/browser/browser-url-store';
 
 // ---------------------------------------------------------------------------

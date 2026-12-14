@@ -31,7 +31,7 @@ msgstr "Apruébala y pega el token"
 #: src/renderer/components/trello/TrelloSetupDialog.tsx
 #, fuzzy
 msgid "Approve Kangentic in your browser"
-msgstr "Apruebe Kangentic en su navegador"
+msgstr "Aprueba Kangentic en tu navegador"
 
 #: src/renderer/components/trello/TrelloSetupDialog.tsx
 #, fuzzy
@@ -109,7 +109,7 @@ msgstr "Pega el token que muestra Trello"
 #: src/renderer/components/trello/TrelloSetupDialog.tsx
 #, fuzzy
 msgid "Paste your key"
-msgstr "Pegue su clave"
+msgstr "Pega tu clave"
 
 #: src/renderer/components/trello/TrelloSetupDialog.tsx
 #, fuzzy

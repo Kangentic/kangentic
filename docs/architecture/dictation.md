@@ -21,9 +21,11 @@ sources:
   - resource: src/main/utility-process/event-loop-watchdog.ts
     title: the worker's watchdog, prefixed [dictation-worker]
   - resource: src/main/transcription/models/model-registry.ts
-  - resource: src/shared/dictation-presets.ts
+  - resource: src/main/transcription/models/download-model.ts
+    title: downloadOrJoin, one download per model file
+  - resource: src/shared/dictation/dictation-presets.ts
     title: DICTATION_PRESETS, resolveDictationSlots
-  - resource: src/shared/pop-out.ts
+  - resource: src/shared/pop-out/pop-out.ts
     title: DICTATION_CHANNELS
   - resource: src/main/transcription/dictation-session-owners.ts
   - resource: src/renderer/components/dictation/WindowDictation.tsx
@@ -38,8 +40,14 @@ a focused text field outranks every terminal tier - any input, textarea, or rich
 in the app, plus fields inside an embedded browser's guest page; a terminal is the fallback, not the
 rule. A password field REFUSES outright rather than falling through to a terminal, and says so on the
 chip. Because the default binding is a mouse button that also means "back", press DURATION separates
-the two: a hold dictates, and a tap under `NAVIGATION_TAP_MS` instead navigates an active Browser
-pane's history. That split applies only to a button push-to-talk holds (`pushToTalkMouseButtons`):
+the two: a hold dictates, and a tap under `NAVIGATION_TAP_MS` (200 ms) cancels the session it
+started and takes one step back or forward. Back goes to a Browser pane that can go back, else to
+the page's own back, such as an open workflow's. A tap always cancels, whether or not anything
+moved, and a tap on a bound Middle button goes nowhere. The chip stays hidden for the tap window:
+the store's `concealed` holds it, and the window's timer `reveal()`s it and writes the partial held
+back meanwhile, so a tap never shows the chip or types into the target. A start that lands after
+the window passed shows the chip at once. An error or a busy notice inside the window clears
+`concealed`. That split applies only to a button push-to-talk holds (`pushToTalkMouseButtons`):
 dictation on and a mouse binding, in any window, since every window runs its own push-to-talk
 (below). Every other back or forward press is plain navigation in `useBrowserMouseNavigation`, so the
 buttons still navigate with dictation off and in a popped-out pane. See `docs/architecture/embedded-browser/decision-log.md` decisions 21 and 24 for the target rules in full.
@@ -82,17 +90,23 @@ at load rather than aborting the worker (measured with truncated and garbage fil
 load paths), and installed means only that the files exist, so the same file would fail every press.
 The worker names the model in a `model-load-failed` message, separate from any reply because a
 refinement model fails behind the live fallback where no request sees it. Main waits for any prep
-already running, since a prep past the delete would start a second download into the same `.part`
-file. It then deletes the model, downloads it again with the usual progress, and re-warms. The
-press that hit it shows its error
+already running, since the delete would take that prep's `.part` file with it. It then deletes the
+model, downloads it again with the usual progress, and re-warms. The press that hit it shows its error
 once, or commits its live text if only the refinement model was bad. Models carry no checksum, so a
 load failure cannot be told from corruption, and an out-of-memory failure reads the same. Each model
 is replaced at most once per run, which caps that at one download per launch. A delete Windows
 refuses downloads nothing, so it spends no replacement and the next failed load tries again. A file
 that parses but is the wrong kind of model still exits the worker, and this does not reach it.
 
+A model file has one download at a time. A settings change that keeps a model still downloading starts
+a second prep, under a different engine key, and that prep joins the running download and shows its
+progress (`downloadOrJoin` in `src/main/transcription/models/download-model.ts`). A download that fails
+fails every prep that joined it, and the next one starts again. Only the prep the newest press or
+warm asked for reports progress (`shownEngineKey` in `transcription-service.ts`). The one left behind
+finishes its own files without drawing on the bar.
+
 The Mode choice is a preset for each language. Main resolves it to models each session
-(`resolveDictationSlots` in `src/shared/dictation-presets.ts`), so a preset follows the lineup
+(`resolveDictationSlots` in `src/shared/dictation/dictation-presets.ts`), so a preset follows the lineup
 when it changes, and a model it no longer runs is replaced by a download, as on a first install.
 Each step up costs a bigger download for better text, and every preset transcribes in a fraction
 of real time on a CPU:
@@ -145,8 +159,10 @@ Mouse back and forward navigation lives beside it in `useBrowserMouseNavigation`
 window through `WindowDictation`, whether dictation is on or off. A button push-to-talk holds is
 `useDictation`'s, which tells a tap from a hold; any other is the navigation hook's. Both read
 `pushToTalkMouseButtons`, which answers the same in every window, so one of them acts on each press.
-In a popped-out pane a hold on the default Mouse:Back dictates and a tap navigates, as in the main
-window.
+Both take a step through one function, `navigateFromMouse` (`utils/page-back-registry.ts`): forward
+is a Browser pane's alone, and back goes to a pane that can go back, then to the page registered
+last (`registerPageBack`). In a popped-out pane a hold on the default Mouse:Back dictates and a tap
+navigates, as in the main window.
 
 ## A hold and its release
 
@@ -178,7 +194,7 @@ measuring harness.
 
 A hold's target is decided once, at the press, from keyboard focus. Drawing holds that focus on the
 Browser pane's note input, so a hold while annotating goes to the note and is sent with the strokes.
-A hold already running when the drawing starts, by turning Draw on or by a stroke, moves to the note:
+A hold already running when the drawing starts, by turning Mark on or by a stroke, moves to the note:
 what it had typed at its first target is erased, and the current partial is written in the note. A
 refused hold (a password field) does not move.
 

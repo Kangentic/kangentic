@@ -34,7 +34,7 @@ const service = await import('../../src/main/workflows/workflow-service');
 const view = await import('../../src/main/workflows/workflow-view-service');
 const { setWorkflowRuntimeContext } = await import('../../src/main/workflows/workflow-runtime');
 const { commandHandlers } = await import('../../src/main/agent/commands');
-const { DEFAULT_RUN_SETTINGS } = await import('../../src/shared/workflow-run-settings');
+const { DEFAULT_RUN_SETTINGS } = await import('../../src/shared/workflows/workflow-run-settings');
 
 import { openTestDatabase } from './helpers/test-database';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';

@@ -9,7 +9,7 @@ import type { FolderAccountSupport, KeyFileAccountSupport } from '../../src/main
 import type { AgentAdapter, SpawnCommandOptions } from '../../src/main/agent/agent-adapter';
 import { runGlobalMigrations } from '../../src/main/db/migrations/global-schema';
 import { AgentAccountRepository } from '../../src/main/db/repositories/agent-account-repository';
-import type { AgentAccountsConfig } from '../../src/shared/agent-accounts';
+import type { AgentAccountsConfig } from '../../src/shared/agent/agent-accounts';
 
 const NOW_MS = 1_800_000_000_000;
 const NOW = NOW_MS / 1000;

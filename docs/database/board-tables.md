@@ -71,8 +71,8 @@ workflow task follows its own `plan_approval` instead, else the plan columns on 
 
 `max_agents` is how many agents run in the column at once: NULL for no limit, or a number of at
 least 1, and `mapRow` reads anything else as NULL. The UI offers only 1. Other tasks wait in the
-column and start in the order they entered it (see the
-[queue](../architecture/sessions/spawn-flow.md#queue)). It is the column's own, so every Board
+column and start from its top card down, so `tasks.position` is the column's line (see
+[a column's agent limit](../architecture/sessions/spawn-flow.md#a-columns-agent-limit)). It is the column's own, so every Board
 Profile shares it.
 
 `first_message_enabled` and `first_message` are the column's built-in Send first message row, what
@@ -114,6 +114,11 @@ Per-column session model (two orthogonal axes; see `src/shared/types.ts` and [Is
 | pr_url | TEXT | | NULL |
 | pr_state | TEXT | | NULL |
 | pr_merge_readiness | TEXT | | NULL |
+| pr_head_sha | TEXT | | NULL |
+| pr_head_branch | TEXT | | NULL |
+| pr_head_repository | TEXT | | NULL |
+| pr_maintainer_can_push | INTEGER | | NULL |
+| pr_head_local_sha | TEXT | | NULL |
 | head_sha | TEXT | | NULL |
 | pushed_branch | TEXT | | NULL |
 | resolved_base_branch | TEXT | | NULL |
@@ -150,6 +155,8 @@ Per-column session model (two orthogonal axes; see `src/shared/types.ts` and [Is
 | plan_approval | TEXT | | NULL |
 | artifacts | TEXT | NOT NULL | '[]' |
 | dismissed_artifacts | TEXT | NOT NULL | '[]' |
+| local_artifacts | TEXT | NOT NULL | '[]' |
+| design_agent_conversation | TEXT | | NULL |
 | archived_at | TEXT | | NULL |
 | created_at | TEXT | NOT NULL | |
 | updated_at | TEXT | NOT NULL | |
@@ -164,7 +171,7 @@ The nine workflow columns are NULL on an ordinary task. `workflow_id` names the 
 `workflow_project_id` the project whose database holds it (the task's own project unless the
 workflow put it on another board). The route is `route_start_swimlane_id` (NULL: the first column
 after To Do), `route_last_swimlane_id` (NULL: the column before Done) and `skipped_swimlane_ids` (a
-JSON array, NULL for none), read through `src/shared/workflow-route.ts`. `wait_swimlane_ids` (a
+JSON array, NULL for none), read through `src/shared/workflows/workflow-route.ts`. `wait_swimlane_ids` (a
 JSON array, NULL for none) is the task's Asked Waits (#1333): the route columns where the card
 stops for the user once that column's agent is done, because the user or the project's
 instructions asked for it. A Board Wait, a column whose own rows make it a person's gate, is read
@@ -178,7 +185,7 @@ without bumping `updated_at`, so a canvas drag never re-indexes the task.
 `plan_approval` is a workflow task's own plan approval: `automatic`, `manual`, or NULL. NULL
 follows the plan columns on its route (a route column whose permission mode, after the task's Board
 Profile, is `plan`): Automatic only when every one is Automatic and runs an agent that can approve
-plans, Manual otherwise (`taskPlanApproval`, `src/shared/plan-approval.ts`). Where no plan column's
+plans, Manual otherwise (`taskPlanApproval`, `src/shared/workflows/plan-approval.ts`). Where no plan column's
 agent can approve plans it reads Manual whatever is stored. A value equal to the columns' own is
 stored as NULL (`normalizeTaskPlanApproval`), so the task keeps following them. While the workflow
 still holds a legacy value (`workflows.plan_approval`, below), NULL would read as that value, so a
@@ -188,7 +195,7 @@ other workflow columns, and a value this build does not know reads as NULL.
 
 `artifacts` is the task's artifact list, a JSON array of `{ url, name, source, name_from?, added_at, account_id? }`
 in the order added (`TaskArtifact`; see [Artifacts](../integrations/artifacts.md)). `source` is
-`user`, `agent`, `publish` or `detected`. `name_from` is `publish` or `borrowed` for a name nobody
+`user`, `agent`, `publish` or `detected`. `name_from` is `publish`, `borrowed` or `link` for a name nobody
 chose, and absent for a chosen one. `account_id` is the agent account a publish came from, an id in
 the global `agent_accounts` table (never an email), and absent on any other row. `dismissed_artifacts` is a JSON array of the links a person or an agent took
 off the task, as `artifactKey` strings, so detection never adds one back. Neither is in `update()`'s
@@ -197,6 +204,23 @@ transaction. `TaskRepository.applyArtifactChanges` (detection) leaves `updated_a
 an agent publishes mid-run does not reorder the board; `update({ artifactChanges })` bumps it like
 any other edit. `rowToTask` parses `artifacts` onto the shared `Task` and strips
 `dismissed_artifacts`, which main reads through `getDismissedArtifacts`.
+
+`local_artifacts` indexes the task's local artifacts (#1370), a JSON array of
+`LocalArtifactSummary` (`{ id, name, kind, latestVersion, originalKind, originalUrl, createdAt, updatedAt }`). The files under
+`<project>/.kangentic/artifacts/<taskId>/` are the truth: main rewrites the index from disk after every
+save and delete (`refreshLocalArtifactIndex`, one at a time per task) and when an Artifacts view lists
+them. It is not in `update()`'s column list. `TaskRepository.setLocalArtifacts` writes it, returns
+whether it changed, and leaves `updated_at` alone. `rowToTask` parses it onto `Task.local_artifacts`
+through `parseLocalArtifactSummaries`, which drops a malformed entry. See
+[Artifact tools](../integrations/mcp-server/artifact-tools.md).
+
+`design_agent_conversation` is the conversation the task's Design agent last had (#1370), a JSON
+object `{ agentName, agentSessionId, sessionId, cwd, cliTarget, accountId }`, or NULL. The next
+Design agent for the task resumes it when the same agent in the same place still has it
+(`src/main/artifacts/design-agent-conversation.ts`). Written once the agent has had a message, and
+cleared at Done, a To Do reset and a delete. `setDesignAgentConversation` writes it and leaves
+`updated_at` alone, and it is not on the shared `Task`: main reads it through
+`getDesignAgentConversation`.
 
 `worktree_folder` is the DIRECTORY NAME of the task's worktree, written once and never rewritten
 (`TaskRepository.setWorktreeFolder` guards on `worktree_folder IS NULL`). New tasks get
@@ -357,14 +381,14 @@ runs; NULL (or blank) means the row has no Agent evaluation. `final_line` is the
 match line, which may sit beside `condition` and `filter_json` on one row, all of them holding
 (#872): patterns checked in code against the agent's last line, or the user's messages in
 the turn when `text_match_source` is `'user'`, with no agent call
-(`src/shared/final-line-match.ts`), one per line joined by a line break, each trimmed with blank
+(`src/shared/automations/final-line-match.ts`), one per line joined by a line break, each trimmed with blank
 lines dropped (`normalizeTextMatch`). A pattern that starts with `!` means not. A row may hold both
 kinds, and both must hold (#872): the runner checks the Text match first. `AutomationRepository.replaceForColumn`
 stores `final_line` only on a `turn_end` row, so a writer that slips past the editor, the file
 reader and the MCP refusals still cannot leave a Text match on a trigger with no final message.
 `filter_json` is the Condition's Task lines (#872), each kind two lists since #1303:
 `{ "priorities": { "with": [levels], "without": [levels] }, "labels": { "with": [...], "without": [...] } }`,
-levels by number as `tasks.priority` holds them (`src/shared/automation-filter.ts`). `with` holds
+levels by number as `tasks.priority` holds them (`src/shared/automations/automation-filter.ts`). `with` holds
 for a task that has one of its values and `without` for one that has none, each list checked only
 when it has entries. The database always stores this object form, and the reader still takes a bare
 list as `with`. An older build reads an object-form kind as no Task lines, so it runs the row for
@@ -471,7 +495,7 @@ prefix is `workflow-step` for `workflow_step`, `workflow-stalled` for `workflow_
 |--------|------------|---------------|
 | `workflow_step` | the step check (`recordWorkflowStep`) | Its answer: `succeeded` (done) or `skipped` (not done) with `condition_met` 1 or 0. A check that could not answer has `condition_met` NULL: `failed` when the call failed, `skipped` once a visit when no Automation agent can run one. A NULL row judged nothing, so it never counts as an answer (`hasWorkflowStepSince`). |
 | `workflow_recovery` | each recovery attempt (`recordWorkflowRecovery`) | `succeeded` for a nudge sent, rewritten to `failed` when its turn failed. Also `failed` for a nudge not delivered, or one whose keys reached a permission prompt (which does not count), and `skipped` for one held off while the user was there, or held once per low spell while memory read low. A restart counts these to resume the schedule. |
-| `workflow_stalled` | the stall notice (`recordWorkflowStall`) | The notice's latch and the card's "Stalled" mark (`listStalledTasks`). `condition_reason` is why, and `attempts` holds the nudges that had run by then. |
+| `workflow_stalled` | the stall notice (`recordWorkflowStall`) | The notice's latch and what the card's pennant reads (`listStalledTasks`). `condition_reason` is why, and `attempts` holds the nudges that had run by then. |
 | `workflow_waiting` | a wait on the user that was told (`recordWorkflowWaiting`) | The boundary a fresh recovery counts from, and what keeps a task waiting on a question from being armed again (`isWaitingOnUser`). |
 | `workflow_recovery_start` | a recovery that starts over (`recordWorkflowRecoveryStart`) | After a stall, a turn recovery did not start stopped again. The row is where the next recovery counts from, so that stall gets its own nudges and its own notice. Also written, with its reason in `detail`, when Kangentic started the agent again after a restart. |
 | `workflow_interrupt` | the hang check (`recordWorkflowInterrupt`) | A turn shown working whose agent wrote nothing past its limit, interrupted with the CLI's own key. Never counted as a recovery attempt. |
@@ -706,9 +730,14 @@ Exactly one of `task_id` and `backlog_task_id` is set. Neither is a foreign key:
 promote or demote moves them. `tracker` is an `ARTIFACT_PLATFORMS` id (`github`, `azuredevops`,
 `jira`, `linear`, `gitlab`, `trello`, `bitbucket`), for the logo. `issue_id` is the tracker's own id (`1089`,
 `ENG-12`) and `display_id` what the card shows (`#1089`, `ENG-12`). `url` is the canonical link,
-re-derived from its parse on every write. `title` is NULL until the tracker answers a lookup, is cut to 500 characters
-(`ISSUE_LINK_TITLE_MAX_LENGTH`), and
-a pass on project open fills the missing ones. Indexes: `idx_task_issue_links_task` UNIQUE on
+re-derived from its parse on every write. An add skips a link whose `issueLinkKey` matches one the
+owner holds, or one earlier in the same batch. `issueLinkKey` is the url, except that an Azure DevOps
+work item's project is left out, since the same item opens under the project's name and its GUID.
+Rows saved before that check may hold one work item under both urls.
+
+`title` is NULL until the tracker answers a lookup, is cut to 500 characters
+(`ISSUE_LINK_TITLE_MAX_LENGTH`), and a pass on every project open, a switch back included, fills
+the missing ones. Indexes: `idx_task_issue_links_task` UNIQUE on
 (task_id, url) and `idx_task_issue_links_backlog` UNIQUE on (backlog_task_id, url), both partial on
 the owner column being set, and `idx_task_issue_links_issue` on (tracker, issue_id).
 

@@ -20,27 +20,44 @@ msgstr "\"{taskTitle}\": {reason}"
 
 #. placeholder {0}: tipSubject.count
 #: src/renderer/components/workflows/WorkflowHeader.tsx
+#, fuzzy
 msgid "{0, plural, one {# task is paused. Resume starts it again.} other {# tasks are paused. Resume starts them again.}}"
-msgstr ""
+msgstr "{0, plural, other {작업 #개가 일시 중지되었습니다. 재개하면 다시 시작됩니다.}}"
 
 #: src/renderer/components/workflows/workflow-text.ts
 #, fuzzy
 msgid "{blockedCount} blocked"
 msgstr "{blockedCount}개 차단됨"
 
+#: src/renderer/components/workflows/WorkflowCanvas.tsx
+#, fuzzy
+msgid "{blockedLabel} waits for {blockerLabel}"
+msgstr "{blockedLabel}이(가) {blockerLabel}을(를) 기다립니다"
+
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+#, fuzzy
+msgid "{count, plural, one {# task running} other {# tasks running}}"
+msgstr "{count, plural, other {작업 #개 실행 중}}"
+
 #: src/renderer/components/workflows/WorkflowsListBody.tsx
 #, fuzzy
 msgid "{count, plural, one {# workflow} other {# workflows}}"
 msgstr "{count, plural, other {워크플로 #개}}"
 
+#: src/renderer/components/workflows/WorkflowProgressPill.tsx
+#, fuzzy
+msgid "{doneCount} of {taskCount, plural, one {# task} other {# tasks}} done, {workingCount} working"
+msgstr "{taskCount, plural, other {작업 #개 중 {doneCount}개 완료, {workingCount}개 진행 중}}"
+
+#: src/renderer/components/workflows/WorkflowProgressPill.tsx
+#, fuzzy
+msgid "{doneCount} of {taskCount, plural, one {# task} other {# tasks}} done, {workingCount} working, {needsYouCount} waiting on you"
+msgstr "{taskCount, plural, other {작업 #개 중 {doneCount}개 완료, {workingCount}개 진행 중, {needsYouCount}개 응답 대기 중}}"
+
 #: src/renderer/components/workflows/workflow-text.ts
 #, fuzzy
 msgid "{doneCount} of {taskCount} done"
 msgstr "{taskCount}개 중 {doneCount}개 완료"
-
-#: src/renderer/components/workflows/WorkflowProgressPill.tsx
-msgid "{doneCount} of {taskCount} tasks done, {workingCount} working"
-msgstr ""
 
 #: src/renderer/components/workflows/workflow-text.ts
 #, fuzzy
@@ -71,6 +88,11 @@ msgstr "{progress}. {counts}."
 #, fuzzy
 msgid "{queuedCount} queued"
 msgstr "{queuedCount}개 대기 중"
+
+#: src/renderer/components/workflows/WorkflowDialogs.tsx
+#, fuzzy
+msgid "{resetCount, plural, one {Resets # running task. Any progress will be lost.} other {Resets # running tasks. Any progress will be lost.}}"
+msgstr "{resetCount, plural, other {실행 중인 작업 #개를 초기화합니다. 진행 상황은 모두 사라집니다.}}"
 
 #: src/renderer/components/workflows/WorkflowStrip.tsx
 #, fuzzy
@@ -123,13 +145,9 @@ msgid "{workflowTitle} is complete."
 msgstr "{workflowTitle} 완료됨."
 
 #: src/renderer/components/workflows/WorkflowHeader.tsx
-msgid "#{displayId} paused while idle in {columnName}. Resume wakes it."
-msgstr ""
-
-#: src/renderer/components/workflows/workflow-text.ts
 #, fuzzy
-msgid "#{displayId}: {reason}"
-msgstr "#{displayId}: {reason}"
+msgid "#{displayId} paused while idle in {columnName}. Resume wakes it."
+msgstr "#{displayId}이(가) {columnName}에서 유휴 상태여서 일시 중지되었습니다. 재개하면 다시 깨어납니다."
 
 #: src/renderer/components/workflows/NewWorkflowMenu.tsx
 #, fuzzy
@@ -141,6 +159,12 @@ msgstr "프로젝트 정보"
 msgctxt "task activity"
 msgid "Active"
 msgstr "활성"
+
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+#, fuzzy
+msgctxt "activity column"
+msgid "Activity"
+msgstr "활동"
 
 #: src/renderer/components/workflows/WorkflowCanvas.tsx
 #, fuzzy
@@ -156,6 +180,11 @@ msgstr "차단 작업 추가"
 #, fuzzy
 msgid "Add task"
 msgstr "작업 추가"
+
+#: src/renderer/components/workflows/WorkflowBreadcrumb.tsx
+#, fuzzy
+msgid "Agent Monitor"
+msgstr "에이전트 모니터"
 
 #: src/renderer/components/workflows/WorkflowCanvas.tsx
 #, fuzzy
@@ -183,6 +212,11 @@ msgstr "차단 원인"
 msgctxt "workflow section"
 msgid "Blocking"
 msgstr "차단 대상"
+
+#: src/renderer/components/workflows/WorkflowBreadcrumb.tsx
+#, fuzzy
+msgid "Breadcrumb"
+msgstr "이동 경로"
 
 #: src/renderer/components/workflows/WorkflowDialogs.tsx
 #, fuzzy
@@ -277,9 +311,10 @@ msgid "Done"
 msgstr "완료"
 
 #: src/renderer/components/workflows/WorkflowsListBody.tsx
+#, fuzzy
 msgctxt "workflow list section"
 msgid "Draft"
-msgstr ""
+msgstr "초안"
 
 #: src/renderer/components/workflows/WorkflowStateChip.tsx
 #, fuzzy
@@ -293,9 +328,10 @@ msgid "Drag to resize"
 msgstr "드래그하여 크기 조정"
 
 #: src/renderer/components/workflows/WorkflowsListBody.tsx
+#, fuzzy
 msgctxt "workflow list column"
 msgid "Duration"
-msgstr ""
+msgstr "소요 시간"
 
 #: src/renderer/components/workflows/WorkflowsView.tsx
 #, fuzzy
@@ -313,6 +349,7 @@ msgid "Every route starts in {name}"
 msgstr "모든 경로는 {name}에서 시작됨"
 
 #: src/renderer/components/workflows/LazyWorkflowsView.tsx
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
 #, fuzzy
 msgid "Failed to load the workflows"
 msgstr "워크플로를 불러오지 못했습니다."
@@ -515,9 +552,10 @@ msgid "Pause session"
 msgstr "세션 일시 중지"
 
 #: src/renderer/components/workflows/WorkflowsListBody.tsx
+#, fuzzy
 msgctxt "workflow list section"
 msgid "Paused"
-msgstr ""
+msgstr "일시 중지됨"
 
 #: src/renderer/components/workflows/WorkflowStateChip.tsx
 #, fuzzy
@@ -623,6 +661,12 @@ msgstr "세션 재개"
 msgid "Resuming agent..."
 msgstr "에이전트 재개 중..."
 
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+#, fuzzy
+msgctxt "Action"
+msgid "Retry"
+msgstr "다시 시도"
+
 #: src/renderer/components/workflows/WorkflowsView.tsx
 #, fuzzy
 msgid "Review the plan, and click a task to change its route or blockers."
@@ -652,9 +696,10 @@ msgid "Run order"
 msgstr "실행 순서"
 
 #: src/renderer/components/workflows/WorkflowsListBody.tsx
+#, fuzzy
 msgctxt "workflow list section"
 msgid "Running"
-msgstr ""
+msgstr "실행 중"
 
 #: src/renderer/components/workflows/WorkflowHeader.tsx
 #: src/renderer/components/workflows/WorkflowStateChip.tsx
@@ -687,26 +732,6 @@ msgstr "워크플로 에이전트 표시"
 #, fuzzy
 msgid "Skip {stepName}"
 msgstr "{stepName} 건너뛰기"
-
-#: src/renderer/components/workflows/WorkflowStrip.tsx
-#, fuzzy
-msgid "Stalled"
-msgstr "정체됨"
-
-#: src/renderer/components/workflows/workflow-text.ts
-#, fuzzy
-msgid "Stalled on {stalledCount, plural, one {# task} other {# tasks}}"
-msgstr "{stalledCount, plural, other {작업 #개에서 멈춤}}"
-
-#: src/renderer/components/workflows/workflow-text.ts
-#, fuzzy
-msgid "Stalled on #{displayId}"
-msgstr "#{displayId}에서 멈춤"
-
-#: src/renderer/components/workflows/WorkflowStrip.tsx
-#, fuzzy
-msgid "Stalled: {reason}"
-msgstr "정체됨: {reason}"
 
 #: src/renderer/components/workflows/WorkflowHeader.tsx
 #, fuzzy
@@ -754,6 +779,11 @@ msgstr "작업"
 #, fuzzy
 msgid "Task {sourceTaskLabel} moves to Done."
 msgstr "작업 {sourceTaskLabel}이(가) 완료로 이동합니다."
+
+#: src/renderer/components/workflows/WorkflowDialogs.tsx
+#, fuzzy
+msgid "Task #{displayId}"
+msgstr "작업 #{displayId}"
 
 #: src/renderer/components/workflows/WorkflowCardMenu.tsx
 #, fuzzy
@@ -883,7 +913,7 @@ msgstr "워크플로 에이전트 작업 중"
 msgid "Workflow name"
 msgstr "워크플로 이름"
 
-#: src/renderer/components/workflows/WorkflowHeader.tsx
+#: src/renderer/components/workflows/WorkflowBreadcrumb.tsx
 #: src/renderer/components/workflows/WorkflowsListBody.tsx
 #, fuzzy
 msgid "Workflows"
@@ -896,5 +926,6 @@ msgid "Working"
 msgstr "작업 중"
 
 #: src/renderer/components/workflows/WorkflowHeader.tsx
+#, fuzzy
 msgid "You paused #{displayId}. Resume starts it again."
-msgstr ""
+msgstr "#{displayId}을(를) 일시 중지했습니다. 재개하면 다시 시작됩니다."

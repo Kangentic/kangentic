@@ -129,6 +129,28 @@ describe('applyStructuralSharing: issue links (#1317)', () => {
   });
 });
 
+describe('applyStructuralSharing: local artifacts', () => {
+  const saved = (latestVersion: number, published: { url: string; version: number } | null = null): NonNullable<Task['local_artifacts']> => [
+    { id: 'art-pricing', name: 'Pricing', kind: 'page', latestVersion, originalKind: null, originalUrl: null, published: published && { ...published, publishedAt: '' }, createdAt: '2026-12-01T00:00:00.000Z', updatedAt: '2026-12-01T00:00:00.000Z' },
+  ];
+
+  it('keeps the reference for an identical list and takes the new one after a save', () => {
+    const previous = makeTask({ local_artifacts: saved(1) });
+    expect(applyStructuralSharing([previous], [makeTask({ local_artifacts: saved(1) })])[0]).toBe(previous);
+    const next = makeTask({ local_artifacts: saved(2) });
+    expect(applyStructuralSharing([previous], [next])[0]).toBe(next);
+  });
+
+  // A Publish changes no version and no updatedAt, so only its link tells the card it is published.
+  it('takes the new reference when a version is published or published again', () => {
+    const previous = makeTask({ local_artifacts: saved(2) });
+    const published = makeTask({ local_artifacts: saved(2, { url: 'https://example.test/p', version: 2 }) });
+    expect(applyStructuralSharing([previous], [published])[0]).toBe(published);
+    const republished = makeTask({ local_artifacts: saved(2, { url: 'https://example.test/p', version: 1 }) });
+    expect(applyStructuralSharing([published], [republished])[0]).toBe(republished);
+  });
+});
+
 describe('applyStructuralSharing', () => {
   it('reuses previous task reference when fields are identical', () => {
     const previous = makeTask();
@@ -534,6 +556,43 @@ describe('applySwimlaneStructuralSharing', () => {
   // both read their interface out of types.ts by the same derivation. The
   // fixture-count form this replaced was passing while swimlaneContentsMatch
   // silently omitted `auto_command_mode`.
+});
+
+describe('applyStructuralSharing: the pull request head columns', () => {
+  const HEAD = {
+    pr_head_sha: 'a'.repeat(40),
+    pr_head_branch: 'contrib',
+    pr_head_repository: 'contributor/repo',
+    pr_maintainer_can_push: 1,
+    pr_head_local_sha: 'b'.repeat(40),
+  } satisfies Partial<Task>;
+  const CHANGED: Record<keyof typeof HEAD, Partial<Task>> = {
+    pr_head_sha: { pr_head_sha: 'c'.repeat(40) },
+    pr_head_branch: { pr_head_branch: 'other' },
+    pr_head_repository: { pr_head_repository: 'someone/else' },
+    pr_maintainer_can_push: { pr_maintainer_can_push: 0 },
+    pr_head_local_sha: { pr_head_local_sha: 'd'.repeat(40) },
+  };
+
+  it('reuses the previous object for an identical row', () => {
+    const previous = makeTask({ ...HEAD });
+    const [shared] = applyStructuralSharing([previous], [makeTask({ ...HEAD })]);
+    expect(shared).toBe(previous);
+  });
+
+  it.each(Object.keys(CHANGED) as Array<keyof typeof HEAD>)('returns the new object when only %s changed', (column) => {
+    const previous = makeTask({ ...HEAD });
+    const next = makeTask({ ...HEAD, ...CHANGED[column] });
+    const [shared] = applyStructuralSharing([previous], [next]);
+    expect(shared).toBe(next);
+  });
+
+  it('returns the new object when a head is read for a task that had none', () => {
+    const previous = makeTask({ pr_head_sha: null, pr_head_local_sha: null });
+    const next = makeTask({ ...HEAD });
+    const [shared] = applyStructuralSharing([previous], [next]);
+    expect(shared).toBe(next);
+  });
 });
 
 describe('keeping an unchanged reload\'s identity', () => {

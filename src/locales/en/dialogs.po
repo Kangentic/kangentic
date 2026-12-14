@@ -79,6 +79,10 @@ msgid "{behind} behind base branch"
 msgstr "{behind} behind base branch"
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
+msgid "{blockedBy} does not allow edits by maintainers"
+msgstr "{blockedBy} does not allow edits by maintainers"
+
+#: src/renderer/components/dialogs/git/useGitActions.tsx
 msgid "{blockProvider} sign-in is read-only"
 msgstr "{blockProvider} sign-in is read-only"
 
@@ -629,6 +633,10 @@ msgstr "automations on {savedAutomationColumns, plural, one {# column} other {# 
 msgid "Available when the agent finishes its turn"
 msgstr "Available when the agent finishes its turn"
 
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+msgid "Available when the agent stops"
+msgstr "Available when the agent stops"
+
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
 msgid "Back to all changes"
 msgstr "Back to all changes"
@@ -948,6 +956,10 @@ msgstr "Commit changes"
 msgid "Commit graph"
 msgstr "Commit graph"
 
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+msgid "Commit or discard the changes first"
+msgstr "Commit or discard the changes first"
+
 #: src/renderer/components/dialogs/git/GitMenuItems.tsx
 msgid "Commit..."
 msgstr "Commit..."
@@ -1142,6 +1154,7 @@ msgstr "Couldn't open \"{filename}\""
 msgid "Couldn't open file diff"
 msgstr "Couldn't open file diff"
 
+#: src/renderer/components/dialogs/git/useGitActions.tsx
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 msgid "Couldn't pull"
 msgstr "Couldn't pull"
@@ -1586,6 +1599,10 @@ msgctxt "column header"
 msgid "Fresh input"
 msgstr "Fresh input"
 
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+msgid "From {pushRepository}, {pushBranch}"
+msgstr "From {pushRepository}, {pushBranch}"
+
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 msgid "From session totals"
 msgstr "From session totals"
@@ -1627,6 +1644,11 @@ msgstr "Held for the next agent"
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 msgid "Hex color value"
 msgstr "Hex color value"
+
+#: src/renderer/components/dialogs/task-detail/ArtifactsHeaderButton.tsx
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+msgid "Hide artifacts"
+msgstr "Hide artifacts"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 msgid "Hide browser"
@@ -2204,6 +2226,10 @@ msgstr "Open in editor"
 msgid "Open in new window"
 msgstr "Open in new window"
 
+#: src/renderer/components/dialogs/task-detail/TaskDetailBody.tsx
+msgid "Open in the Artifacts window"
+msgstr "Open in the Artifacts window"
+
 #: src/renderer/components/dialogs/task-detail/graph/CommitGraphPanel.tsx
 msgid "Open on {providerName}"
 msgstr "Open on {providerName}"
@@ -2211,6 +2237,10 @@ msgstr "Open on {providerName}"
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 msgid "Open project folder"
 msgstr "Open project folder"
+
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+msgid "Open pull request"
+msgstr "Open pull request"
 
 #: src/renderer/components/dialogs/task-detail/changes/DiffViewOptionsMenu.tsx
 msgid "Open settings"
@@ -2258,8 +2288,8 @@ msgid "Other tasks open on the column's next message that matches them."
 msgstr "Other tasks open on the column's next message that matches them."
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
-msgid "Other tasks wait in this column and start in the order they arrived."
-msgstr "Other tasks wait in this column and start in the order they arrived."
+msgid "Other tasks wait below it and start from the top down."
+msgstr "Other tasks wait below it and start from the top down."
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 msgctxt "column header"
@@ -2432,14 +2462,27 @@ msgctxt "condition kind"
 msgid "Prompt"
 msgstr "Prompt"
 
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+msgid "Prompts"
+msgstr "Prompts"
+
 #: src/renderer/components/dialogs/git/GitMenuItems.tsx
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
 msgid "Publish branch"
 msgstr "Publish branch"
 
+#: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+msgctxt "git action"
+msgid "Pull"
+msgstr "Pull"
+
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 msgid "Pull from {pullBaseLabel}"
 msgstr "Pull from {pullBaseLabel}"
+
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+msgid "Pull from pull request"
+msgstr "Pull from pull request"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPullRequestSection.tsx
 #: src/renderer/components/dialogs/task-detail/TaskDetailEditForm.tsx
@@ -2454,6 +2497,14 @@ msgstr "Pull request"
 #: src/renderer/components/dialogs/git/useGitActions.tsx
 msgid "Pull request created"
 msgstr "Pull request created"
+
+#: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+msgid "Pull request has newer commits"
+msgstr "Pull request has newer commits"
+
+#: src/renderer/components/dialogs/git/git-badge.tsx
+msgid "Pull request ready"
+msgstr "Pull request ready"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 msgid "Pulled from {baseBranch}"
@@ -2724,6 +2775,10 @@ msgstr "Select a commit to see its changes"
 msgid "Select a file to view changes"
 msgstr "Select a file to view changes"
 
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+msgid "Send a saved prompt"
+msgstr "Send a saved prompt"
+
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
 msgid "Send first message"
@@ -2802,6 +2857,11 @@ msgstr "Show all"
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 msgid "Show all {callCount}"
 msgstr "Show all {callCount}"
+
+#: src/renderer/components/dialogs/task-detail/ArtifactsHeaderButton.tsx
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+msgid "Show artifacts"
+msgstr "Show artifacts"
 
 #: src/renderer/components/dialogs/task-detail/changes/DiffViewOptionsMenu.tsx
 msgid "Show blame"
@@ -3247,11 +3307,19 @@ msgctxt "pull request"
 msgid "Title"
 msgstr "Title"
 
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+msgid "To {pushRepository}, {pushBranch}"
+msgstr "To {pushRepository}, {pushBranch}"
+
 #: src/renderer/components/dialogs/board-manager/ColumnsOverview.tsx
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 msgctxt "column role"
 msgid "To Do"
 msgstr "To Do"
+
+#: src/renderer/components/dialogs/task-detail/ArtifactsHeaderButton.tsx
+msgid "Toggle artifacts"
+msgstr "Toggle artifacts"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 msgid "Toggle browser"
@@ -3413,10 +3481,6 @@ msgstr "View history"
 #: src/renderer/components/dialogs/task-detail/changes/DiffViewOptionsMenu.tsx
 msgid "View options"
 msgstr "View options"
-
-#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
-msgid "View pull request #{prNumber}"
-msgstr "View pull request #{prNumber}"
 
 #: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
 msgid "Waited {lengthText} on you, {fromText} to {toText}"

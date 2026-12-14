@@ -14,7 +14,7 @@ import {
   quoteCmdExecutable,
   quoteForFish,
   quoteForNushell,
-} from '../../src/shared/shell-quote';
+} from '../../src/shared/utils/shell-quote';
 import { convertPathForShell, quoteForShell } from '../../src/renderer/utils/terminal-clipboard';
 
 // Curly quotes, built from code points so no editor or formatter rewrites them.
@@ -233,13 +233,13 @@ describe('quoteCmdExecutable', () => {
       .map((file) => file.relativePath);
     expect(
       offendingFiles,
-      `These files write an execAsync command head as a bare "\${...}". Use quoteCmdExecutable(...) from src/shared/shell-quote.ts so cmd.exe cannot expand a %NAME% in the path:\n${offendingFiles.join('\n')}`,
+      `These files write an execAsync command head as a bare "\${...}". Use quoteCmdExecutable(...) from src/shared/utils/shell-quote.ts so cmd.exe cannot expand a %NAME% in the path:\n${offendingFiles.join('\n')}`,
     ).toEqual([]);
   });
 });
 
 /**
- * These predicates moved out of `src/shared/paths.ts` so the renderer could
+ * These predicates moved out of `src/main/shared/paths.ts` so the renderer could
  * share them, and `terminal-clipboard.ts`'s own copy was deleted in the same
  * change. Its two consumers (`quoteForShell` and `convertPathForShell`, which
  * branches on `startsWith('wsl')` after this test) have only UI-tier coverage,
@@ -389,7 +389,7 @@ describe('quoteForShell', () => {
 
 /**
  * `convertPathForShell` now routes its unix-like check through the shared
- * `isUnixLikeShell` from `../../src/shared/shell-quote` (this diff deleted its
+ * `isUnixLikeShell` from `../../src/shared/utils/shell-quote` (this diff deleted its
  * own local copy). That refactor is behavior-preserving - the deleted local
  * predicate (`!lower.includes('cmd') && !lower.includes('powershell') &&
  * !lower.includes('pwsh')`) and the shared one (`!lower.includes('cmd') &&

@@ -3,7 +3,7 @@ import { z } from 'zod/v4';
 import { READ_ONLY_ANNOTATIONS } from './annotations';
 import type { McpToolResult } from './handler-helpers';
 import type { McpCaller } from './caller-task';
-import { stripAnsiControlCodes } from '../../../shared/ansi-strip';
+import { stripAnsiControlCodes } from '../../../shared/terminal/ansi-strip';
 import type { ShellPaneOwner } from '../../../shared/types';
 
 /**

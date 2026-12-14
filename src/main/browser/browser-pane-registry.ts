@@ -12,7 +12,7 @@ import {
   isCommandTerminalBrowserOwner,
   parseCommandTerminalBrowserOwner,
   type BrowserOwnerKind,
-} from '../../shared/browser-owner';
+} from '../../shared/browser/browser-owner';
 
 /**
  * Registry mapping an open embedded Browser pane to its guest `<webview>`
@@ -141,7 +141,7 @@ export interface BrowserPaneStatus extends BrowserPaneEntry {
   debuggerAttached: boolean;
   /**
    * Who the surface belongs to. A Command Terminal's surface carries its owner
-   * key in `taskId` (`src/shared/browser-owner.ts`), which names no board task,
+   * key in `taskId` (`src/shared/browser/browser-owner.ts`), which names no board task,
    * so an agent reads this rather than treating that value as a task id.
    */
   owner: BrowserOwnerKind;

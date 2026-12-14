@@ -11,7 +11,7 @@
  * - Events, host to main (`PtyHostEvent`), in the order the host produced them.
  *
  * A terminal's keystrokes and output do not use it. Each renderer has its own
- * port to the host (`RendererPort`, `src/shared/pty-port-protocol.ts`), so
+ * port to the host (`RendererPort`, `src/shared/pty/pty-port-protocol.ts`), so
  * typing never waits on main's event loop. A renderer's scrollback request
  * still comes through main, ordered after the resize main applied first, and
  * its answer goes out on that renderer's port, after the output flushed before
@@ -29,9 +29,10 @@ import type { HostRoundTripReading } from '../../diagnostics/pty-round-trip-prob
 import type { StopProcessRequest, StopProcessResult, TaggedReapRequest, TaggedReapResult, TaskProbeRequest, TaskProbeResult } from '../process-tag/tagged-reap';
 import type { HostMemoryCensusRequest, HostMemoryCensusResult } from '../process-tag/memory-census';
 import type { WriteOrigin } from '../prompt-draft-ledger';
-import type { FromPtyHostPortMessage, ScrollbackInvokeResult } from '../../../shared/pty-port-protocol';
+import type { FromPtyHostPortMessage, ScrollbackInvokeResult } from '../../../shared/pty/pty-port-protocol';
 import type { AgentExitWaitResult } from './exited-root-wait';
 import type { HelperSessionRecord, RemoteHostRequest } from '../../remote/protocol/messages';
+import type { HostRequestLinkFacts, YesNo } from '../../remote/link/host-request-unanswered-error';
 import type { AppNapActivityState, AppNapCheckResult } from '../../platform/app-nap-activity';
 
 /** Where and how to spawn one PTY, plus the session state the host keeps. */
@@ -78,7 +79,7 @@ export interface PtyHostSpawnParams {
 }
 
 /** A thrown error, flattened for the wire. */
-export interface PtyHostError {
+export interface PtyHostError extends HostRequestLinkFacts {
   message: string;
   /** The error's class name (`PtyHostTimeoutError`, `TypeError`). Optional: the
    *  SSH helper on a host speaks this protocol too, and an older one sends none. */
@@ -96,8 +97,11 @@ export interface PtyHostError {
  */
 export type PtyHostHandledErrorCode =
   | 'transcript_flush'
-  /** A project's database would not open for transcripts, so every chunk is dropped unflushed. */
+  /** A project's database would not open for transcripts, so every chunk is dropped unflushed. A
+   *  lock is not one: the chunk is kept and tried again. */
   | 'transcript_open'
+  /** The transcript worker died too often or never started, so the host's own thread writes them. */
+  | 'transcript_worker_fallback'
   | 'root_pin'
   /** A PTY root's exit time could not be read off its pin, so what its shell left is not cleaned up. */
   | 'root_exit_read'
@@ -133,6 +137,11 @@ export type PtyHostHandledErrorCode =
   | 'app_nap_check'
   /** The host's App Nap holder threw on a session change. */
   | 'app_nap_holder'
+  /**
+   * A live PTY's console input refused a write, so typed or queued input was lost.
+   * node-pty leaves that socket's error unheard (`guardConsoleInput`, Sentry DESKTOP-77).
+   */
+  | 'console_input_write'
   | 'uncaught';
 
 /**
@@ -604,6 +613,8 @@ export interface PtyHostInitMessage {
    *  packaged build), resolved by main: the host cannot import `electron`, and
    *  on macOS it runs from inside the asar. */
   spawnWorkerPath?: string;
+  /** The transcript worker's bundle (`pty-host-transcript-worker.js`), the same way. */
+  transcriptWorkerPath?: string;
 }
 
 /** A renderer's port, transferred with this message (`MessagePortMain`). The
@@ -637,15 +648,22 @@ export type FromPtyHostMessage =
 /** The requests the host runs one at a time, in its own queue (`TaggedReaper`). */
 export type QueuedPtyHostMethod = 'reapTaggedProcesses' | 'stopReportedProcess';
 
+function yesOrNo(value: unknown): YesNo | undefined {
+  return value === 'yes' || value === 'no' ? value : undefined;
+}
+
 export function toPtyHostError(error: unknown): PtyHostError {
   if (error instanceof Error) {
     const errno = error as NodeJS.ErrnoException;
+    const { hostGap, hostTookRequest } = error as { hostGap?: unknown; hostTookRequest?: unknown };
     return {
       message: error.message,
       name: error.name,
       code: typeof errno.code === 'string' ? errno.code : undefined,
       errno: typeof errno.errno === 'number' ? errno.errno : undefined,
       stack: error.stack,
+      hostGap: yesOrNo(hostGap),
+      hostTookRequest: yesOrNo(hostTookRequest),
     };
   }
   return { message: String(error) };
@@ -659,5 +677,8 @@ export function fromPtyHostError(wire: PtyHostError): Error {
   if (wire.code !== undefined) error.code = wire.code;
   if (wire.errno !== undefined) error.errno = wire.errno;
   if (wire.stack !== undefined) error.stack = wire.stack;
+  const hostGap = yesOrNo(wire.hostGap);
+  const hostTookRequest = yesOrNo(wire.hostTookRequest);
+  if (hostGap || hostTookRequest) Object.assign(error, { ...(hostGap ? { hostGap } : {}), ...(hostTookRequest ? { hostTookRequest } : {}) });
   return error;
 }

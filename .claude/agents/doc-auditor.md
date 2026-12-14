@@ -3,7 +3,7 @@ name: doc-auditor
 description: |
   Documentation completeness auditor. Mechanically verifies that docs enumerate all source-code anchor points (type unions, IPC channels, DB columns, config keys, settings tabs, template variables).
 
-  Use this agent when running /sync-docs, /pull-request, /merge-pull-request, or /merge-back (if anchor source files changed), or /release (five named slices that together cover every anchor).
+  Use this agent when running /sync-docs, /pull-request, /merge-pull-request, or /merge-back (if anchor source files changed), or /release (six named slices that together cover every anchor).
 model: haiku
 effort: medium
 tools: Read, Glob, Grep
@@ -22,7 +22,7 @@ Read `.claude/skills/sync-docs/SKILL.md` for the full anchor points table, and `
 You receive a prompt specifying which anchors to check:
 - **"all"** - verify every anchor in the table
 - **A named slice** - verify only the anchor rows and source entries the prompt lists (used by
-  `/release`, which splits "all" across three agents). A listed Step 2 source entry with no
+  `/release`, which splits "all" across six agents). A listed Step 2 source entry with no
   anchor table row of its own is checked against the docs its WHY line names, for the items that
   line lists.
 - **A list of changed source files** - verify only anchors whose source file appears in the list (used by `/sync-docs`, `/pull-request`, `/merge-pull-request`, and `/merge-back`)
@@ -34,7 +34,7 @@ When given a list of changed files, map them to anchors:
 - `src/main/agent/agent-adapter.ts`, `src/main/agent/agent-registry.ts`, `src/main/agent/adapters/**` -- Agent Adapter Anchors, whose targets are concepts in `docs/integrations/agents/`
 - `src/renderer/components/settings/settings-tabs.ts` -- Settings tabs anchor (the file that declares `SETTINGS_TABS`; `AppSettingsPanel.tsx` only imports it)
 - `src/renderer/components/settings/settings-registry.ts` -- Settings registry anchor
-- `src/shared/template-vars.ts` -- Template Anchors
+- `src/renderer/utils/template-vars.ts` -- Template Anchors
 
 If a changed file does not map to any anchor, skip it.
 

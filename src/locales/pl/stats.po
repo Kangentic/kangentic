@@ -30,7 +30,7 @@ msgstr "{agents} nie zgłasza użycia dla tych wywołań, więc ich tokeny i kos
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
 msgid "{avgWaitingText} waiting"
-msgstr "oczekiwanie: {avgWaitingText}"
+msgstr "czekał {avgWaitingText}"
 
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
@@ -161,6 +161,17 @@ msgstr "Tokeny: {tokenCount}"
 #, fuzzy
 msgid "{tokensPerHourText} tokens/hr"
 msgstr "{tokensPerHourText} tokenów/h"
+
+#: src/renderer/components/stats/KpiTiles.tsx
+#, fuzzy
+msgid "{usdPerHourText}/hr"
+msgstr "{usdPerHourText}/godz."
+
+#: src/renderer/components/stats/KpiTiles.tsx
+#, fuzzy
+msgctxt "per hour, after a cost"
+msgid "/hr"
+msgstr "/godz."
 
 #: src/renderer/components/stats/BackgroundCard.tsx
 #, fuzzy
@@ -347,7 +358,7 @@ msgstr "Odczyty z cache względem całego wejścia"
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
 msgid "Cache Reads"
-msgstr "Odczyty z pamięci podręcznej"
+msgstr "Odczyty cache"
 
 #: src/renderer/components/stats/BackgroundHistoryCard.tsx
 #: src/renderer/components/stats/useStatsData.ts
@@ -383,7 +394,7 @@ msgstr "Wywołania CLI, z osobnym liczeniem każdego wznowienia rozmowy"
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
 msgid "Compactions"
-msgstr "Kompaktowania"
+msgstr "Kompakcje"
 
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
@@ -719,7 +730,7 @@ msgstr "Agent nie zgłosił użycia dla tych wywołań, więc ich tokeny i koszt
 #: src/renderer/components/stats/StatsDashboardBody.tsx
 #, fuzzy
 msgid "The Knowledge Graph index is restarting. The figures refresh when it is back."
-msgstr "Indeks Knowledge Graph jest uruchamiany ponownie. Dane odświeżą się po jego przywróceniu."
+msgstr "Indeks grafu wiedzy jest uruchamiany ponownie. Dane odświeżą się po jego przywróceniu."
 
 #: src/renderer/components/stats/period-options.ts
 #, fuzzy
@@ -814,7 +825,7 @@ msgstr "tokeny/godz."
 #: src/renderer/components/stats/PerProjectTable.tsx
 #, fuzzy
 msgid "Tool Calls"
-msgstr "Wywołania narzędzi"
+msgstr "Narzędzia"
 
 #: src/renderer/components/stats/PerProjectTable.tsx
 #, fuzzy

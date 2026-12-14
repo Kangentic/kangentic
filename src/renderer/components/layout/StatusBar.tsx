@@ -7,9 +7,10 @@ import { useBoardStore } from '../../stores/board-store';
 import { useProjectStore } from '../../stores/project-store';
 import { useUpdaterStore } from '../../stores/updater-store';
 import { DEFAULT_AGENT } from '../../../shared/types';
-import { isShellPaneSession } from '../../../shared/session-owner';
+import { isDesignAgentSession, isShellPaneSession } from '../../../shared/sessions/session-owner';
 import { Pill } from '../Pill';
 import { Tooltip } from '../Tooltip';
+import { openFromChrome } from './chrome-navigation';
 
 /**
  * Bottom status bar: agents/queued/tasks counts, agent-not-found warning, and
@@ -27,10 +28,11 @@ export function StatusBar() {
   const agentEntry = useConfigStore((s) =>
     s.agentList.find((agent) => agent.name === (currentProject?.default_agent ?? DEFAULT_AGENT)));
   const openUpdatesPage = useUpdaterStore((s) => s.openPage);
+  const updatesOpen = useUpdaterStore((s) => s.pageOpen);
 
   // A workflow's own agent lives only in the Workflows view, so it is not counted here.
-  // A shell pane runs no agent at all.
-  const projectSessions = allSessions.filter((s) => s.projectId === currentProject?.id && !s.workflowId && !isShellPaneSession(s));
+  // A shell pane runs no agent at all, and a Design agent runs hidden for its task.
+  const projectSessions = allSessions.filter((s) => s.projectId === currentProject?.id && !s.workflowId && !isShellPaneSession(s) && !isDesignAgentSession(s));
   const activeSessions = projectSessions.filter((s) => s.status === 'running').length;
   const queued = projectSessions.filter((s) => s.status === 'queued').length;
 
@@ -86,7 +88,9 @@ export function StatusBar() {
           <Tooltip label={t`Release notes for v${appVersion}`}>
             <Pill
               size="sm"
-              onClick={openUpdatesPage}
+              // The status bar stays clear of Settings' dim, so with Settings open
+              // this closes it and shows Updates, as the rail's Update item does.
+              onClick={() => openFromChrome(updatesOpen, openUpdatesPage)}
               data-testid="status-bar-version-pill"
               className="border border-edge text-fg-muted hover:text-fg-secondary hover:border-fg-faint transition-colors"
             >

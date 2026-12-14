@@ -67,7 +67,7 @@ const helperBundle = esbuild.buildSync({
     contents: [
       "export { AgentOutputTracker, AGENT_START_CEILING_MS } from './src/main/pty/lifecycle/agent-output-tracker';",
       "export { buildTypedLaunch } from './src/main/pty/spawn/typed-launch';",
-      "export { quoteArg } from './src/shared/paths';",
+      "export { quoteArg } from './src/main/shared/paths';",
     ].join('\n'),
     resolveDir: repoRoot,
     loader: 'ts',

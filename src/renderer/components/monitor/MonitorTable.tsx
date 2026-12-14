@@ -1,12 +1,10 @@
 import { useMemo } from 'react';
-import { Check } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { DEFAULT_PERMISSIONS, getPermissionLabel } from '../../../shared/types';
 import type { AgentDetectionInfo, MonitorSessionRow } from '../../../shared/types';
-import { ActivityMark } from '../ActivityMark';
 import { DataTable, type DataTableColumn } from '../DataTable';
 import { ElapsedTime } from '../terminal/ElapsedTime';
-import { formatActivityReasonText } from '../board/activity-reason-text';
+import { ActivityCellContent } from '../board/ActivityCellContent';
 import { AutomationsDisabledGlyph, useAutomationsPausedText } from '../board/AutomationsDisabledStrip';
 import { TicketNumber } from '../board/task-card-view';
 import { Tooltip } from '../Tooltip';
@@ -14,54 +12,32 @@ import { WorkflowGlyph } from '../workflows/WorkflowStrip';
 import { agentDisplayName } from '../../utils/agent-display-name';
 import { modelRowLabel } from '../../utils/format-tokens';
 import { useConfigStore } from '../../stores/config-store';
-import { bucketLabel, bucketOf, formatMonitorStatus, monitorActivityMark, needsUser } from './monitor-view-model';
+import { monitorActivitySortValue } from './monitor-view-model';
+import { useMonitorActivityLine } from './useMonitorActivityLine';
 
 /**
  * The dense layout: one line per session, sortable, in the shared DataTable.
  *
- * LABELED columns deliberately declare NO width. Under DataTable's `w-full
- * table-fixed` that splits the container evenly at any width, which is the app's
- * proven way to fill a 2560px screen with a list (PerProjectTable does the same
- * with 13 columns). The backlog's fixed-px convention is deliberately NOT copied:
- * there the surplus all pools into one title column and the rest of the screen
- * sits empty, which is the exact failure this view exists to avoid. The one
- * exception is the unlabeled state-glyph column, pinned to the backlog's 40px
- * icon-column width: an even share hands a 15px glyph a couple hundred pixels of
- * dead air between it and the Task column.
+ * Every column but Task has a fixed width, measured on the widest value it
+ * holds, and Task takes what is left. An even split under `table-fixed` left
+ * wide gaps between the short columns while the Activity text was cut at the
+ * right edge. As the table narrows, columns step out in three tiers, read off
+ * the Monitor's `@container` (the table's own width, so the pop-out and an open
+ * sidebar lay out by the room they have): below 1560px Agent, Effort and Project,
+ * below 1300px Automations and Workflow, below 1040px Permission and Model. At
+ * the 964px window floor Task, Column, Runtime, Context and Activity remain,
+ * with nothing cut. Each class is a complete literal, since Tailwind scans
+ * source text.
  *
  * Sorting here is the table's own column sort, which intentionally overrides the
  * toolbar's sort while this layout is active - clicking a header should do what
  * it says.
  */
 
-function StateCell({ row }: { row: MonitorSessionRow }) {
-  const { t } = useLingui();
-  const bucket = bucketOf(row);
-  const title = row.activityReason ? formatActivityReasonText(row.activityReason) : bucketLabel(bucket);
-  // Switch on the BUCKET, not a second derivation. `bucketOf` already decides
-  // which section and summary count this row lands in, and re-deriving the glyph
-  // from `isWorking` disagreed with it: a running session that has not reported
-  // activity yet buckets as `working` but fails `isActive`, so it was counted
-  // under Active while its own row drew the paused glyph.
-  // The two ACTIVITY states and paused use the shared branding marks, the same
-  // vocabulary a board card shows; only finished stays lucide.
-  if (bucket === 'needs-you' || bucket === 'working') {
-    const needsYou = bucket === 'needs-you';
-    // Terminal marks for a Command Terminal, as on MonitorCard: this glyph is
-    // what distinguishes a terminal from a task agent, so it replaced the separate
-    // lucide SquareTerminal that used to sit in the Task cell. One computed slot,
-    // never conditional siblings (see MonitorCard's StateGlyph for why).
-    return (
-      <ActivityMark
-        mark={monitorActivityMark(row, needsYou)}
-        size={15}
-        className={needsYou ? 'text-attention' : 'text-active'}
-        aria-label={title}
-      />
-    );
-  }
-  if (bucket === 'finished') return <Check size={14} className="text-fg-disabled" aria-label={t`Finished`} />;
-  return <ActivityMark mark="agent-paused" size={15} className="text-fg-faint" aria-label={t({ message: 'Paused', context: 'Agent status' })} />;
+/** The Activity cell: the session's mark, calm text and wait chip. */
+function MonitorActivityCell({ row }: { row: MonitorSessionRow }) {
+  const { line, now } = useMonitorActivityLine(row);
+  return <ActivityCellContent line={line} now={now} testId="monitor-table-activity" />;
 }
 
 /** The installed agents by name, built once per list so each cell is a map lookup. */
@@ -142,17 +118,10 @@ export function MonitorTable({
     [agentList],
   );
   const columns = useMemo<DataTableColumn<MonitorSessionRow>[]>(() => [
-    {
-      key: 'state',
-      label: '',
-      width: 'w-[40px]',
-      sortValue: (row) => bucketLabel(bucketOf(row)),
-      render: (row) => <StateCell row={row} />,
-      headerTip: t`Whether the agent is working, waiting on you, paused, or finished`,
-    },
     ...(hideProjectColumn ? [] : [{
       key: 'project',
       label: t`Project`,
+      width: 'w-[140px] hidden @[1560px]:table-cell',
       sortValue: (row: MonitorSessionRow) => row.projectName,
       render: (row: MonitorSessionRow) => <span className="truncate block text-fg-muted">{row.projectName}</span>,
     }]),
@@ -173,6 +142,7 @@ export function MonitorTable({
     {
       key: 'column',
       label: t`Column`,
+      width: 'w-[112px]',
       sortValue: (row) => row.columnName,
       render: (row) => <span className="truncate block text-fg-muted">{row.columnName}</span>,
     },
@@ -180,6 +150,7 @@ export function MonitorTable({
       // No track here: the Column cell beside it already says where the task is.
       key: 'workflow',
       label: t`Workflow`,
+      width: 'w-[150px] hidden @[1300px]:table-cell',
       sortValue: (row) => row.workflow?.title ?? null,
       render: (row) => (row.workflow
         ? (
@@ -195,6 +166,7 @@ export function MonitorTable({
       // for a value set on purpose; On stays its faint, inherited text.
       key: 'automations',
       label: t`Automations`,
+      width: 'w-[112px] hidden @[1300px]:table-cell',
       sortValue: automationsSortValue,
       render: (row) => {
         if (row.isCommandTerminal) return <span className="text-fg-disabled">-</span>;
@@ -206,18 +178,21 @@ export function MonitorTable({
     {
       key: 'agent',
       label: t`Agent`,
+      width: 'w-[116px] hidden @[1560px]:table-cell',
       sortValue: (row) => agentLabel(agentsByName, row),
       render: (row) => <span className="truncate block text-fg-muted">{agentLabel(agentsByName, row)}</span>,
     },
     {
       key: 'model',
       label: t`Model`,
+      width: 'w-[104px] hidden @[1040px]:table-cell',
       sortValue: (row) => modelLabel(agentsByName, row),
       render: (row) => <ValueOrDefault value={modelLabel(agentsByName, row)} />,
     },
     {
       key: 'effort',
       label: t`Effort`,
+      width: 'w-[80px] hidden @[1560px]:table-cell',
       sortValue: (row) => row.effort,
       render: (row) => <ValueOrDefault value={row.effort} />,
       headerTip: t`Reasoning effort the session is running with`,
@@ -225,14 +200,15 @@ export function MonitorTable({
     {
       key: 'permission',
       label: t`Permission`,
+      width: 'w-[140px] hidden @[1040px]:table-cell',
       sortValue: (row) => permissionLabel(agentsByName, row),
       render: (row) => <ValueOrDefault value={permissionLabel(agentsByName, row)} />,
       headerTip: t`Permission mode the session was spawned under`,
     },
     {
       key: 'runtime',
-
       label: t`Runtime`,
+      width: 'w-[88px]',
       align: 'right',
       sortValue: (row) => Date.parse(row.startedAt) || 0,
       render: (row) => (row.status === 'exited'
@@ -242,6 +218,7 @@ export function MonitorTable({
     {
       key: 'context',
       label: t`Context`,
+      width: 'w-[80px]',
       align: 'right',
       sortValue: (row) => row.contextPercent ?? -1,
       render: (row) => (row.contextPercent === null
@@ -249,14 +226,14 @@ export function MonitorTable({
         : <span className="tabular-nums text-fg-muted">{Math.round(row.contextPercent)}%</span>),
     },
     {
-      key: 'doing',
-      label: t`Doing now`,
-      sortValue: (row) => formatMonitorStatus(row),
-      render: (row) => (
-        <span className={`truncate block select-text ${needsUser(row) ? 'text-attention' : 'text-fg-tertiary'}`}>
-          {formatMonitorStatus(row) || (row.lastEvent?.detail ?? '')}
-        </span>
-      ),
+      key: 'activity',
+      label: t({ message: 'Activity', context: 'activity column' }),
+      width: 'w-[280px]',
+      // By state, waits first and the oldest wait on top, rather than by text.
+      sortValue: (row) => monitorActivitySortValue(row),
+      initialSortDirection: 'asc',
+      render: (row) => <MonitorActivityCell row={row} />,
+      headerTip: t`What the agent is doing, or how long it has waited on you`,
     },
   // `agentsByName` is a dependency: the labels change once the list loads, which
   // a popped-out monitor does after mount.

@@ -16,7 +16,7 @@ import {
   modelVersionSectionLabel,
   buildOfferedIdsByDisplayName,
 } from '../../src/renderer/utils/format-tokens';
-import { groupModelIds } from '../../src/shared/model-id';
+import { groupModelIds } from '../../src/shared/agent/model-id';
 
 describe('buildOfferedIdsByDisplayName', () => {
   it('maps the lowercased, trimmed display name to its id', () => {

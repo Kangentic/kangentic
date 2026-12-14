@@ -20,6 +20,7 @@ import { linkPR, autoLinkPRForTask, recordPushedBranchForSession } from '../../p
 import { prReporter } from '../../pr/pr-report';
 import { listTaskPrChecks, sendFailedPrChecks } from '../../pr/failed-checks-delivery';
 import { sendChangesComment } from '../../changes-comments/send-comment';
+import { sendBoardPromptToTask } from '../../board-prompts/send-board-prompt';
 import { planExitTargetFor } from '../helpers/plan-exit-target';
 import { markResumeMiss } from '../helpers/resume-miss';
 import { readTaskLastMessage, readTaskReport, readTaskRoute } from '../helpers/task-report';
@@ -27,9 +28,9 @@ import { announceTaskWrite } from '../helpers/task-write-announce';
 import { handleTaskMove } from './task-move';
 import { trackEvent } from '../../analytics/analytics';
 import { trackFeatureUsed, trackMilestone } from '../../analytics/usage';
-import { parseModelId } from '../../../shared/model-id';
-import { requiresUserInteraction } from '../../../shared/activity-state';
-import { isCommandTerminalSession, isShellPaneSession } from '../../../shared/session-owner';
+import { parseModelId } from '../../../shared/agent/model-id';
+import { requiresUserInteraction } from '../../../shared/activity-engine/activity-state';
+import { isCommandTerminalSession, isDesignAgentSession, isShellPaneSession } from '../../../shared/sessions/session-owner';
 import { captureSessionMetrics, readTranscriptToolResultTokens, refineTranscriptTokens, refineTranscriptToolCounts } from './session-metrics';
 import { captureGitChurn, resolveDefaultBaseBranch } from './git-stats-capture';
 import { markRecordExited, markRecordSuspended, promoteRecord, recoverStaleSessionId } from '../../transition-engine/session-lifecycle';
@@ -43,7 +44,7 @@ import { resumeTaskOnOpen } from './session-resume-on-open';
 import { pauseTaskSession, type PauseTaskSessionOutcome } from './session-pause';
 import { startParkedStop } from '../../stop-script/parked-stop-service';
 import { isSessionInOwnCall } from './own-call-turn-wait';
-import type { ActivityReason, ActivityState, AssistantMessageTrailEntry, PtyResizeOrigin, Session, StartBlockedReason, TaskResolvePrResult, PRChecks, PrChecksSendResult, ChangesCommentInput, ChangesCommentResult } from '../../../shared/types';
+import type { ActivityReason, ActivityState, AssistantMessageTrailEntry, PtyResizeOrigin, Session, StartBlockedReason, TaskResolvePrResult, PRChecks, PrChecksSendResult, BoardPromptSendResult, ChangesCommentInput, ChangesCommentResult } from '../../../shared/types';
 import type { AgentStartRefusedError } from '../../pty/spawn/pty-spawn';
 import { agentRegistry } from '../../agent/agent-registry';
 import { parseStoredCliTarget } from '../../agent/shared/cli-target';
@@ -55,7 +56,7 @@ import { registerArtifactDetection } from '../../artifacts/artifact-detection';
 import type { IpcContext } from '../ipc-context';
 import { broadcast } from '../../pop-out/window-broadcast';
 import { EMPTY_QUEUE_SNAPSHOT, readQueueSnapshot } from '../helpers/queue-snapshot';
-import { RefusalError } from '../../../shared/refusal';
+import { RefusalError } from '../../../shared/error-reporting/refusal';
 import { createChokepointReporter } from '../../analytics/handled-report';
 
 /**
@@ -741,6 +742,9 @@ function registerSessionRecoveryHandlers(context: IpcContext): void {
     // card to toast for. Its pane shows it paused, and its own lifecycle
     // (`registerWorkflowAgentLifecycle`) records what it spent.
     if (session?.workflowId) return;
+    // A Design agent (#1370) has no task row of its own either. Its own
+    // lifecycle (`registerDesignAgentLifecycle`) ends it.
+    if (session && isDesignAgentSession(session)) return;
     // A Command Terminal is never paused: a suspend ends it, and its
     // conversation with it. The sweep never times one out
     // (SessionManager's `isIdleTimeoutExempt`); should a report reach here
@@ -1334,6 +1338,12 @@ function registerSessionRecoveryHandlers(context: IpcContext): void {
     return sendChangesComment(context, taskId, input, projectId);
   });
 
+  // A saved prompt picked from a task's header or menu, pasted into its running
+  // agent or held for its next one. Writes no task row, so nothing to announce.
+  ipcMain.handle(IPC.TASK_SEND_BOARD_PROMPT, async (_event, taskId: string, promptId: string, projectId?: string | null): Promise<BoardPromptSendResult> => {
+    return sendBoardPromptToTask(context, taskId, promptId, projectId);
+  });
+
   // Auto-move task once the user APPROVES the plan (ExitPlanMode completes).
   // The upstream gate fires `plan-exit` only on the tool's PostToolUse, which
   // the CLI emits solely on approval; a rejected plan emits no completion, so
@@ -1423,8 +1433,6 @@ function isSqliteBusy(error: unknown): boolean {
 }
 
 async function performPlanExitMove(context: IpcContext, move: PlanExitMove, expectedFromSwimlaneId?: string): Promise<void> {
-  const { tasks } = getProjectRepos(context, move.projectId);
-  const position = tasks.list(move.targetId).length;
   // 'auto-move' sends TASK_AUTO_MOVED, emits the board-changed event this
   // path never used to, and resolves the PR for the new lane - all inside
   // handleTaskMove now. The push in particular used to be a raw
@@ -1434,7 +1442,7 @@ async function performPlanExitMove(context: IpcContext, move: PlanExitMove, expe
   // staleness bug hard to attribute.
   await handleTaskMove(
     context,
-    { taskId: move.taskId, targetSwimlaneId: move.targetId, targetPosition: position },
+    { taskId: move.taskId, targetSwimlaneId: move.targetId },
     'auto-move',
     move.projectId,
     move.projectPath,

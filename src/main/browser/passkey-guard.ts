@@ -1,7 +1,7 @@
 import { session as electronSession, type Session, type WebContents } from 'electron';
 import { attachDebugger, ensureVirtualAuthenticator, isDebuggerAttached, removeVirtualAuthenticator } from './cdp/cdp';
 import { isAgentDriving } from './agent-input-signal';
-import { browserPartitionForOwner } from '../../shared/browser-partition';
+import { browserPartitionForOwner } from '../../shared/browser/browser-partition';
 import { createChokepointReporter } from '../analytics/handled-report';
 
 /**

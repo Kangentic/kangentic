@@ -32,13 +32,13 @@ import {
   type WorkflowTaskInput,
   type WorkflowTaskRunSettings,
 } from '../../../shared/types';
-import { WORKFLOW_REFUSAL_MESSAGES } from '../../../shared/workflow-refusals';
+import { WORKFLOW_REFUSAL_MESSAGES } from '../../../shared/workflows/workflow-refusals';
 import { translateText } from '../../i18n/translate';
-import { isPermissionMode } from '../../../shared/workflow-run-settings';
+import { isPermissionMode } from '../../../shared/workflows/workflow-run-settings';
 import { runSettingsFrom, showsPlannedTaskRows, type WorkflowTaskInitial } from './workflow-task-form';
 import { DescriptionEditor } from '../DescriptionEditor';
 import { DescriptionLimitNote } from './DescriptionLimitNote';
-import { taskDescriptionOverage } from '../../../shared/task-description-limit';
+import { taskDescriptionOverage } from '../../../shared/board/task-description-limit';
 import { AttachmentChipStrip } from './AttachmentChipStrip';
 import { MAX_ATTACHMENT_BYTES, MEDIA_TYPE_EXT, resolveMediaType, isImageMediaType, pastedAttachmentPrefix, reserveNextPastedIndex } from './attachment-utils';
 import { compressClipboardImage } from './image-compress';

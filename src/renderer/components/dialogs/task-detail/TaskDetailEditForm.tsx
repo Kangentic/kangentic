@@ -5,7 +5,7 @@ import { TaskBranchRow } from '../TaskBranchRow';
 import { PriorityLabelsRow } from '../PriorityLabelsRow';
 import { DescriptionEditor } from '../../DescriptionEditor';
 import { DescriptionLimitNote } from '../DescriptionLimitNote';
-import { taskDescriptionOverage } from '../../../../shared/task-description-limit';
+import { taskDescriptionOverage } from '../../../../shared/board/task-description-limit';
 import { NameFromPromptButton } from '../../NameFromPromptButton';
 import { AdvancedOverridesSection } from '../AdvancedOverridesSection';
 import { AttachmentChipStrip } from '../AttachmentChipStrip';

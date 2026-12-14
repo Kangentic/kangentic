@@ -1,0 +1,6 @@
+# The commit skills write their message to this file and run `git commit -F` on it. Deleting it
+# here means it exists only between that Write and the commit, so a Write that failed (Claude Code
+# refuses to overwrite a file it has not read since a compaction) makes the next `git commit -F`
+# stop on a missing file instead of committing under the previous message. Git runs this from
+# the worktree top.
+rm -f .kangentic/COMMIT_MSG.tmp

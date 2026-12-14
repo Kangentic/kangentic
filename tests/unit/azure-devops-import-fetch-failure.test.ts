@@ -276,19 +276,14 @@ describe('AzureDevOpsImporter.fetchWorkItems - az failure classification', () =>
     expect(isExpectedFailure(error)).toBe(false);
   });
 
-  it('the ids-only fallback fetch classifies its own az failure', async () => {
-    state.azAnswer = (args) => {
-      if (args[0] === 'boards' && args[1] === 'query') {
-        return JSON.stringify([{ id: 7, url: 'https://dev.azure.com/my-org/_apis/wit/workItems/7' }]);
-      }
-      return azFailure('ERROR: HTTP 503 Service Unavailable');
-    };
+  // Blank rows would overwrite the cached titles and bodies, so the sync fails instead.
+  it('work items with no fields fail the fetch and report', async () => {
+    state.azAnswer = () => JSON.stringify([{ id: 7, url: 'https://dev.azure.com/my-org/_apis/wit/workItems/7' }]);
 
     const error = await fetchRejection();
 
-    expect((error as Error).name).toBe('AzTransientError');
-    expect(isExpectedFailure(error)).toBe(true);
-    expect((error as Error).message).toContain('HTTP 503 Service Unavailable');
+    expect((error as Error).message).toBe('az boards query returned work items with no fields');
+    expect(isExpectedFailure(error)).toBe(false);
   });
 });
 

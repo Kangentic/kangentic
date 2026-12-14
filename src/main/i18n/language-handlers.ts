@@ -10,7 +10,7 @@ import {
   isAppLocale,
   type AppLocale,
 } from '../../shared/i18n/locales';
-import { RefusalError } from '../../shared/refusal';
+import { RefusalError } from '../../shared/error-reporting/refusal';
 
 export interface LanguageConfigStore {
   load(): AppConfig;

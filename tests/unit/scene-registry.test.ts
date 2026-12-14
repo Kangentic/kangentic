@@ -13,6 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as ts from 'typescript';
 import { SEND_TURN_TIMEOUT_MS } from '../../demo/send-turn';
+import { ADD_NOTE_FIELD } from '../../demo/add-note';
 import { CHOREOGRAPHY_KEYS, DEMO_FRAME_CLOCK_MS, SCENES, WORKFLOW_AGENT_TERMINAL, WORKFLOW_DARK_MODE, WORKFLOW_INVOICE_PDF, draftOfRecordedPlan, hasPose, newWorkflowIdOf, playsCycle, type ChoreographyStep, type ChoreographyTarget, type DemoBootStep, type SceneDefinition } from '../../tests/captures/scenes';
 import {
   DEMO_AGENT_OVERRIDES, DEMO_ALL_SESSIONS, DEMO_LANES_BY_PROJECT, DEMO_PROJECTS, DEMO_SCENE_PROJECTS, DEMO_SCENE_SESSIONS, DEMO_SCENE_TASKS,
@@ -20,7 +21,7 @@ import {
 } from '../../tests/captures/helpers/demo-dataset';
 import { loadDemoEnds, loadDemoRecordings } from '../../tests/captures/helpers/demo-scrollback';
 import { DEFAULT_CONFIG, type SerializedTileNode, type SerializedWorkspace } from '../../src/shared/types';
-import { nextOnRoute, startColumn, type RouteColumn, type RouteFields } from '../../src/shared/workflow-route';
+import { nextOnRoute, startColumn, type RouteColumn, type RouteFields } from '../../src/shared/workflows/workflow-route';
 import { agentRegistry } from '../../src/main/agent/agent-registry';
 import { canReadTurnUserMessages } from '../../src/main/agent/shared/transcript-reader-capability';
 import { SETTINGS_TABS } from '../../src/renderer/components/settings/settings-tabs';
@@ -153,7 +154,7 @@ const SESSION_PATCH_VALUES: Record<string, readonly unknown[]> = {
 const BOOT_STEP_KEYS = ['click', 'type', 'text', 'press', 'waitFor'];
 
 /** The gestures a choreography step may make (ChoreographyGesture), and what may ride beside one. */
-const CHOREOGRAPHY_GESTURES = ['hover', 'click', 'dblclick', 'contextmenu', 'drag', 'drop', 'type', 'send', 'key', 'choose', 'scroll', 'hotkeyDown', 'hotkeyUp', 'pose', 'cut'];
+const CHOREOGRAPHY_GESTURES = ['hover', 'click', 'dblclick', 'contextmenu', 'drag', 'drop', 'type', 'send', 'addNote', 'key', 'choose', 'scroll', 'hotkeyDown', 'hotkeyUp', 'pose', 'cut'];
 const CHOREOGRAPHY_STEP_EXTRAS = ['waitFor', 'ms'];
 
 /** Whether a scene moves under loop=1 by its own declaration: a cycle to play, a timeline, or a stated reason. */
@@ -319,6 +320,13 @@ describe('scene registry', () => {
           expect(step.send.text, `${where}.send.text carries a newline`).not.toMatch(/[\r\n]/);
           expect(step.waitFor, `${where} waits for what the recorded turn makes`).toBeTruthy();
         }
+        if ('addNote' in step) {
+          // The other Enter: it adds a mark's note to the unsent list and sends nothing, so it is
+          // pressed only in that field, right after the step that typed the note there.
+          expect(step.addNote, `${where}.addNote`).toBe(true);
+          const previous = choreography[index - 1] ?? {};
+          expect('type' in previous && previous.type.into === ADD_NOTE_FIELD, `${where} adds a note no step before it typed into ${ADD_NOTE_FIELD}`).toBe(true);
+        }
         if ('choose' in step) {
           expect(Object.keys(step.choose).sort(), `${where}.choose names a select and a value`).toEqual(['in', 'value']);
           expect(step.choose.in.trim(), `${where}.choose.in`).not.toBe('');
@@ -346,6 +354,10 @@ describe('scene registry', () => {
       const sends = choreography.flatMap((step, index) => ('send' in step ? [index] : []));
       expect(sends.length, `${scene.name} sends more than once`).toBeLessThanOrEqual(1);
       if (sends.length === 1) expect(cuts.length === 1 && sends[0] < cuts[0], `${scene.name} sends with no cut after it to take the turn back`).toBe(true);
+      // A note a cycle adds stays on the list until the cut's reset removes it.
+      choreography.forEach((step, index) => {
+        if ('addNote' in step) expect(cuts.length === 1 && index < cuts[0], `${scene.name}.choreography[${index}] adds a note with no cut after it to take it back`).toBe(true);
+      });
       if (cuts.length === 1) {
         const cutIndex = cuts[0];
         const poseIndex = choreography.findIndex((step) => 'pose' in step);
@@ -420,7 +432,7 @@ describe('scene registry', () => {
 
   it('moves a workflow\'s task only where main would: a finished step to its next column, a start once every blocker is done', () => {
     // A workflow move is the engine's, not the scene's to choose, so each one is replayed here
-    // through the same pure route helpers main uses (src/shared/workflow-route.ts), in the
+    // through the same pure route helpers main uses (src/shared/workflows/workflow-route.ts), in the
     // timeline's own order, over the scene's board as its patches leave it.
     const ends = loadDemoEnds();
     let checked = 0;
@@ -569,9 +581,15 @@ describe('scene registry', () => {
       // (scripts/capture-demo-sessions.mjs). And the recording's own kangentic_* results print it,
       // so a dataset change that moved the next free ticket fails here rather than leaving a card
       // whose terminal names another number.
+      // A scene-only row listed before it on the same board was already on the board the capture
+      // seeded, so it counts toward the next free ticket as the install's cards do.
+      const earlierSceneTickets = DEMO_SCENE_TASKS
+        .slice(0, DEMO_SCENE_TASKS.indexOf(task))
+        .filter((row) => row.projectId === task.projectId)
+        .map((row) => row.display_id);
       for (const session of sessions.filter((candidate) => mcpSessions.has(candidate.id))) {
         mcpRows += 1;
-        expect(task.display_id, `${task.id} must take the next free ticket on its board`).toBe(Math.max(...installTickets) + 1);
+        expect(task.display_id, `${task.id} must take the next free ticket on its board`).toBe(Math.max(...installTickets, ...earlierSceneTickets) + 1);
         const printed = (recordings[session.id]?.serialized ?? '').replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '');
         expect(printed, `${session.id}'s recording never prints #${task.display_id}`).toContain(`#${task.display_id}`);
       }
@@ -839,7 +857,8 @@ describe('scene registry', () => {
     const reports = adapterTurnEndReports();
     expect(reports.get('claude'), 'the Claude adapter no longer declares reportsTurnEnd; was it renamed?').toBe(true);
     expect(reports.get('codex'), 'the Codex adapter no longer declares reportsTurnEnd; was it renamed?').toBe(true);
-    expect(reports.get('droid'), 'the Droid adapter no longer declares reportsTurnEnd; was it renamed?').toBe(false);
+    expect(reports.get('droid'), 'the Droid adapter no longer declares reportsTurnEnd; was it renamed?').toBe(true);
+    expect(reports.get('aider'), 'the Aider adapter no longer declares reportsTurnEnd; was it renamed?').toBe(false);
     for (const [agentName, override] of Object.entries(DEMO_AGENT_OVERRIDES)) {
       expect(reports.has(agentName), `DEMO_AGENT_OVERRIDES names ${agentName}, which has no adapter declaring reportsTurnEnd`).toBe(true);
       expect(override.reportsTurnEnd, `DEMO_AGENT_OVERRIDES.${agentName}.reportsTurnEnd`).toBe(reports.get(agentName));

@@ -101,9 +101,13 @@ async function openPane(page: Page, title: string): Promise<void> {
   const card = page.locator('[data-testid="swimlane"]').locator(`text=${title}`).first();
   await card.waitFor({ state: 'visible', timeout: 10000 });
   await card.click();
-  await page.locator('[data-testid="task-detail-dialog"]').waitFor({ state: 'visible', timeout: 5000 });
+  const dialog = page.locator('[data-testid="task-detail-dialog"]');
+  await dialog.waitFor({ state: 'visible', timeout: 15000 });
+  // A card clicked before the renderer sees the session opens on the edit form, which has no
+  // Browser toggle. A mounted terminal proves the window is on its view with the pane's surface.
+  await dialog.locator('.xterm').first().waitFor({ state: 'visible', timeout: 20000 });
   await page.locator('[data-testid="browser-toggle"]').click();
-  await page.locator('[data-testid="browser-pane"]').waitFor({ state: 'visible', timeout: 5000 });
+  await page.locator('[data-testid="browser-pane"]').waitFor({ state: 'visible', timeout: 20000 });
   await page.waitForFunction(() => {
     const webview = document.querySelector('[data-testid="browser-pane"] webview') as
       (Element & { getWebContentsId?: () => number }) | null;
@@ -112,7 +116,7 @@ async function openPane(page: Page, title: string): Promise<void> {
     } catch {
       return false;
     }
-  }, undefined, { timeout: 10000 });
+  }, undefined, { timeout: 20000 });
 }
 
 interface AmbiguousEnvelope {

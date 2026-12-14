@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { CircleStop, GitBranch, GitFork, GitPullRequest } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
 import type { AppConfig } from '../../../../shared/types';
-import { splitPathList } from '../../../../shared/split-path-list';
+import { splitPathList } from '../split-path-list';
 import { BranchPicker } from '../../dialogs/BranchPicker';
 import { SettingTextInput, useScopedUpdate } from '../shared';
 import { SettingsCard, CardRow, CardToggleRow, SettingTag } from '../settings-card';

@@ -67,6 +67,14 @@ describe('SessionLifecycleBoardFeed', () => {
     expect(eventsEmitted()).toHaveLength(2);
   });
 
+  it('tells a phone nothing of a Design agent starting or ending, which is no terminal and no task of its own', () => {
+    const design = sessionFixture({ id: 'sess-design', taskId: 'design-own-id', transient: true, designAgentFor: 'task-1' });
+    sessionManager.emit('session-changed', 'sess-design', design);
+    sessionManager.emit('session-removed', 'sess-design', { ...design, status: 'exited' });
+    vi.advanceTimersByTime(5000);
+    expect(emitBoardChanged).not.toHaveBeenCalled();
+  });
+
   it('emits on exit, resolving the ids through the session-manager getters', () => {
     sessionManager.emit('exit', 'sess-1', 0, false);
     expect(sessionManager.getSessionTaskId).toHaveBeenCalledWith('sess-1');

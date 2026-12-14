@@ -217,7 +217,7 @@ msgstr "Creazione della mappa"
 #: src/renderer/components/knowledge-graph/panel-card.tsx
 #, fuzzy
 msgid "Change the sources, the model and the agent, or rebuild the index, in Settings > Knowledge Graph"
-msgstr "Modifica le origini, il modello e l'agente, o ricompila l'indice, in Impostazioni > Knowledge Graph"
+msgstr "Modifica le origini, il modello e l'agente, o ricompila l'indice, in Impostazioni > Grafo della conoscenza"
 
 #: src/renderer/components/knowledge-graph/KnowledgeGraphChat.tsx
 #, fuzzy
@@ -227,12 +227,12 @@ msgstr "Chat"
 #: src/renderer/components/knowledge-graph/KnowledgeGraphBody.tsx
 #, fuzzy
 msgid "Choose an agent and model in Settings > Knowledge Graph, in the main window."
-msgstr "Scegli un agente e un modello in Impostazioni > Knowledge Graph, nella finestra principale."
+msgstr "Scegli un agente e un modello in Impostazioni > Grafo della conoscenza, nella finestra principale."
 
 #: src/renderer/components/knowledge-graph/KnowledgeGraphBody.tsx
 #, fuzzy
 msgid "Choose an agent and model in Settings > Knowledge Graph."
-msgstr "Scegli un agente e un modello in Impostazioni > Knowledge Graph."
+msgstr "Scegli un agente e un modello in Impostazioni > Grafo della conoscenza."
 
 #: src/renderer/components/knowledge-graph/KnowledgeGraphControls.tsx
 #, fuzzy
@@ -364,7 +364,7 @@ msgstr "Indicizzazione non riuscita"
 #: src/renderer/components/knowledge-graph/LazyKnowledgeGraph.tsx
 #, fuzzy
 msgid "Failed to load the Knowledge Graph"
-msgstr "Impossibile caricare il Knowledge Graph"
+msgstr "Impossibile caricare il Grafo della conoscenza"
 
 #: src/renderer/components/knowledge-graph/KnowledgeGraphControls.tsx
 #, fuzzy
@@ -494,7 +494,7 @@ msgstr "Collegamenti"
 msgid "Links are computed in full embedding dimensionality and are exact. Position is an approximate reduction, so nearby is a hint, not a guarantee."
 msgstr "I collegamenti sono calcolati con la dimensionalità completa degli embedding e sono esatti. La posizione è una riduzione approssimativa, quindi la vicinanza è un indizio, non una garanzia."
 
-#: src/renderer/components/knowledge-graph/KnowledgeGraphBody.tsx
+#: src/renderer/components/knowledge-graph/KnowledgeGraphReadingNotice.tsx
 #, fuzzy
 msgid "Loading what this project has indexed."
 msgstr "Caricamento dei contenuti indicizzati da questo progetto."
@@ -671,7 +671,7 @@ msgstr "Durata esecuzione"
 msgid "Reading conversations"
 msgstr "Lettura delle conversazioni"
 
-#: src/renderer/components/knowledge-graph/KnowledgeGraphBody.tsx
+#: src/renderer/components/knowledge-graph/KnowledgeGraphReadingNotice.tsx
 #, fuzzy
 msgid "Reading the index"
 msgstr "Lettura dell'indice"
@@ -859,7 +859,7 @@ msgstr "Riprova"
 #: src/renderer/components/knowledge-graph/KnowledgeGraphNoMap.tsx
 #, fuzzy
 msgid "Turn it on in Settings > Knowledge Graph, in the main window."
-msgstr "Attivalo in Impostazioni > Knowledge Graph, nella finestra principale."
+msgstr "Attivalo in Impostazioni > Grafo della conoscenza, nella finestra principale."
 
 #: src/renderer/components/knowledge-graph/KnowledgeGraphCanvas.tsx
 #, fuzzy

@@ -1,6 +1,6 @@
-import { toForwardSlash } from '../../../shared/paths';
-import type { BackgroundCommandSpec } from '../../../shared/background-command-spec';
-import { NO_ACTIVITY_HOLD_FLAG } from '../../../shared/background-shell-hold';
+import { toForwardSlash } from '../../shared/paths';
+import type { BackgroundCommandSpec } from '../../../shared/agent/background-command-spec';
+import { NO_ACTIVITY_HOLD_FLAG } from '../../../shared/activity-engine/background-shell-hold';
 import { urlNamesTaskSessionCaller } from '../mcp-http/caller-url';
 import type { CommandOptions } from '../agent-adapter';
 import { resolveBridgeScript } from './bridge-utils';

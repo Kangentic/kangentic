@@ -35,7 +35,7 @@
 
 import { cpuSpeedLimitBucket } from '../browser/cpu-speed-limit';
 import { sinceWakeBucket } from '../browser/wake-clock';
-import { backgroundForBucket, focusedForBucket } from './focus-clock';
+import { backgroundForBucket, focusedForBucket, lastAppBlurAt } from './focus-clock';
 import { currentRunUptimeBucket } from './run-uptime';
 import type { AppNapActivityState } from '../platform/app-nap-activity';
 
@@ -122,6 +122,18 @@ function readAppNapActivity(): AppNapActivityState {
     // report-ok: read inside beforeSend, where a throw drops the event; the tag says failed instead.
     return 'failed';
   }
+}
+
+/**
+ * True when no Kangentic window holds the OS focus now and none held it at any moment since
+ * `sinceMs` (epoch ms): the app never held the focus this run, or its last blur was at or before
+ * `sinceMs`. False when the focus cannot be read. Sentry DESKTOP-4R: a login that changed in such a
+ * window was not typed into a Kangentic session at this computer (`AccountService`). Never throws.
+ */
+export function appUnfocusedSince(sinceMs: number): boolean {
+  if (readFocusedNow() !== false) return false;
+  const blurAt = lastAppBlurAt();
+  return blurAt === null || blurAt <= sinceMs;
 }
 
 /** The eight tags, read now. Never throws. */

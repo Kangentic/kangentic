@@ -526,10 +526,10 @@ test.describe('changes-file window adopted from a warm page', () => {
     // From here on, any commit of the loading spinner is recorded.
     await warmPage.evaluate(async () => {
       const testWindow = window as unknown as {
-        __kangenticTestModules: { changesFileDiffPaneLoader: { loadChangesFileDiffPane: () => Promise<unknown> } };
+        __kangenticTestModules: { changesFileDiffPaneLoader: { load: () => Promise<unknown> } };
         __loadingSpinnerSeen: boolean;
       };
-      await testWindow.__kangenticTestModules.changesFileDiffPaneLoader.loadChangesFileDiffPane();
+      await testWindow.__kangenticTestModules.changesFileDiffPaneLoader.load();
       testWindow.__loadingSpinnerSeen = false;
       new MutationObserver(() => {
         if (document.querySelector('[data-testid="changes-file-popout-loading"]')) testWindow.__loadingSpinnerSeen = true;
@@ -627,9 +627,9 @@ test.describe('changes-file window adopted from a warm page', () => {
     await expect(warmPage.locator('[data-testid="popout-warm-shell"]')).toBeVisible({ timeout: 15000 });
     await warmPage.evaluate(async () => {
       const testWindow = window as unknown as {
-        __kangenticTestModules: { changesFileDiffPaneLoader: { loadChangesFileDiffPane: () => Promise<unknown> } };
+        __kangenticTestModules: { changesFileDiffPaneLoader: { load: () => Promise<unknown> } };
       };
-      await testWindow.__kangenticTestModules.changesFileDiffPaneLoader.loadChangesFileDiffPane();
+      await testWindow.__kangenticTestModules.changesFileDiffPaneLoader.load();
     });
 
     // The fixture's own text for src/index.ts (preConfig), so the read agrees with the seed.

@@ -1,6 +1,6 @@
 import { finalLinesOf, identifyLoginFailure } from '../../shared/user-setup-failure';
 import { namedStartupScreen, type StartupScreenWords } from '../../shared/startup-screen';
-import type { UserSetupMatch } from '../../../../shared/user-configuration-error';
+import type { UserSetupMatch } from '../../../../shared/error-reporting/user-configuration-error';
 import type { AgentStartupScreen } from '../../../../shared/types';
 import { codexOpenStartupDialog } from './program-status-parser';
 

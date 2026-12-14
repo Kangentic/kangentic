@@ -1,5 +1,5 @@
 import type { Session } from '../../shared/types';
-import { isActive } from '../../shared/activity-state';
+import { isActive } from '../../shared/activity-engine/activity-state';
 import { useSessionStore } from '../stores/session-store';
 
 /**

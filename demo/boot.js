@@ -152,7 +152,7 @@
   // button, in the registry's own spelling, held for the frame); anything else (a hover, a
   // drag, a right-click) is a pointer gesture, which only a scene's choreography carries.
   var BOOT_STEP_KEYS = ['click', 'type', 'text', 'press', 'waitFor'];
-  // Mouse buttons as src/shared/keybindings.ts spells them for a hotkey: `button` is the code a
+  // Mouse buttons as src/shared/keybindings/keybindings.ts spells them for a hotkey: `button` is the code a
   // pointer event reports, `flag` its bit in the event's `buttons` mask, which is what the
   // renderer's matcher reads on pointerdown (src/renderer/utils/keybindings.ts). The bit is not
   // 1 << code: middle is code 1 but bit 4, since bit 2 is the right button.
@@ -805,6 +805,32 @@
     return registerFaces(guestWindow.FontFace, guestDocument.fonts);
   }
 
+  /**
+   * A page the build serves beside the app that a <webview> opens at its own URL: the Artifacts
+   * view's canvas viewer (src/artifact-viewer/). Its stylesheet names system-ui, which draws in a
+   * different face on every OS, so the page gets the demo's faces and a rule that names them, as
+   * the app gets `--font-sans`. A still holds its motion the way the app's is held: the badge pop
+   * a new mark plays would otherwise be shot mid-scale. Resolves once the awaited faces are in.
+   */
+  function dressServedPage(guestDocument) {
+    if (!guestDocument || !guestDocument.head) return Promise.resolve();
+    var css = '';
+    if (demoFonts) {
+      css += 'html, body, button, input, textarea, .mark-badge { font-family: ' + demoFonts.stacks.sans + ' !important; font-synthesis: none; }';
+    }
+    if (still) {
+      css += ' *, *::before, *::after { animation-duration: 0s !important; animation-delay: 0s !important;' +
+        ' transition-duration: 0s !important; transition-delay: 0s !important; }';
+    }
+    if (css) {
+      var style = guestDocument.createElement('style');
+      style.setAttribute('data-demo-style', '');
+      style.textContent = css;
+      guestDocument.head.appendChild(style);
+    }
+    return dressGuestFonts(guestDocument);
+  }
+
   // The microphone is never requested: dictation's capture (src/renderer/audio/audio-capture.ts)
   // opens the mic with getUserMedia and runs it through the app's own worklet, and here the mic
   // is a silent stream from an audio graph, so the renderer's whole pipeline runs with no
@@ -866,7 +892,7 @@
   function applyScene() {
     // The version is stamped even when nothing else is: the mock reports 0.1.0 and the
     // overrides above already claim this build's version as seen, so a mismatch here would
-    // open the What's New dialog behind the error card.
+    // open the Updates page behind the error card.
     window.electronAPI.app.getVersion = function () { return Promise.resolve(version); };
     if (errors.length > 0) return;
     // Restart now on a display language. The desktop saves the language and restarts in it; a
@@ -1379,5 +1405,6 @@
     releaseCombo: releaseCombo,
     shieldGuestDocument: shieldGuestDocument,
     dressGuestFonts: dressGuestFonts,
+    dressServedPage: dressServedPage,
   };
 })();

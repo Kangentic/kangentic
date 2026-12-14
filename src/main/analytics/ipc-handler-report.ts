@@ -31,7 +31,7 @@
 
 import type { IpcMain, IpcMainEvent, IpcMainInvokeEvent } from 'electron';
 import { createChokepointReporter, ranForBucket, wasSentToErrorReporting, type ChokepointReporter } from './handled-report';
-import { REPORTED_FAILURE_MARKER, hasReportedFailureMarker } from '../../shared/reported-failure-marker';
+import { REPORTED_FAILURE_MARKER, hasReportedFailureMarker } from '../../shared/error-reporting/reported-failure-marker';
 
 export const IPC_HANDLER_REPORT_SOURCE = 'ipc_handler';
 

@@ -15,7 +15,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { stepZoom, wheelZoomTarget, ZOOM_STEPS, MIN_ZOOM, MAX_ZOOM } from '../../src/shared/zoom-steps';
+import { stepZoom, wheelZoomTarget, ZOOM_STEPS, MIN_ZOOM, MAX_ZOOM } from '../../src/shared/browser/zoom-steps';
 
 // The guest pane and every pane popup apply Ctrl+wheel through this one function.
 describe('wheelZoomTarget', () => {

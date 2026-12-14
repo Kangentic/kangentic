@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { EventType, IdleReason } from '../../../../shared/types';
-import { toForwardSlash } from '../../../../shared/paths';
+import { toForwardSlash } from '../../../shared/paths';
 import {
   buildBridgeCommand,
   EVENTS_PATH_ENVIRONMENT_VARIABLE,
@@ -25,7 +25,7 @@ import {
 import { backgroundLaunchDirective, backgroundStopDirectives } from '../../shared/background-command-hooks';
 import type { CliPlace } from '../../shared/cli-target';
 import { copyWslHookScriptInto, prepareWslHookTransport, wslHookEventCommand } from '../../shared/wsl-hook-transport';
-import type { BackgroundCommandSpec } from '../../../../shared/background-command-spec';
+import type { BackgroundCommandSpec } from '../../../../shared/agent/background-command-spec';
 
 /** The workspace copy of the WSL hook transport's script a Grok in a WSL distro runs its hooks with. */
 export const GROK_WSL_HOOK_COPY_NAME = 'grok-wsl-hook.sh';

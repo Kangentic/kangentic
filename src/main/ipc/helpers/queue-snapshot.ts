@@ -58,7 +58,7 @@ export function buildQueueSnapshot(
   };
 
   const lines = new Map<string, QueueColumnLine>();
-  const enteredAtOf = (projectId: string, taskId: string): string => projectOf(projectId)?.capped.get(taskId)?.enteredAt ?? '';
+  const placeOf = (projectId: string, taskId: string): number => projectOf(projectId)?.capped.get(taskId)?.position ?? -1;
   for (const entry of entries) {
     if (isColumnExempt(entry)) continue;
     const capped = projectOf(entry.projectId)?.capped.get(entry.taskId);
@@ -79,14 +79,14 @@ export function buildQueueSnapshot(
   for (const line of lines.values()) {
     const capped = projectOf(line.projectId)?.capped;
     const waitingIds = new Set(line.waiting.map((task) => task.taskId));
-    const byEntry = (leftTaskId: string, rightTaskId: string): number =>
-      enteredAtOf(line.projectId, leftTaskId).localeCompare(enteredAtOf(line.projectId, rightTaskId));
-    line.waiting.sort((left, right) => byEntry(left.taskId, right.taskId));
+    const byPlace = (leftTaskId: string, rightTaskId: string): number =>
+      placeOf(line.projectId, leftTaskId) - placeOf(line.projectId, rightTaskId);
+    line.waiting.sort((left, right) => byPlace(left.taskId, right.taskId));
     line.holders = holders
       .filter((holder) => holder.projectId === line.projectId
         && capped?.get(holder.taskId)?.swimlaneId === line.swimlaneId
         && !waitingIds.has(holder.taskId))
-      .sort((left, right) => byEntry(left.taskId, right.taskId))
+      .sort((left, right) => byPlace(left.taskId, right.taskId))
       .map((holder) => toTask(holder.projectId, holder.taskId, holder.sessionId));
   }
 

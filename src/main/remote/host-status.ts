@@ -1,4 +1,4 @@
-import { HOST_CONNECTION_NOT_UP, hostHeldByAnotherInstallation } from '../../shared/host-held';
+import { HOST_CONNECTION_NOT_UP, hostHeldByAnotherInstallation } from '../../shared/remote/host-held';
 import type { SshHostConnectionState } from '../../shared/types';
 
 /**

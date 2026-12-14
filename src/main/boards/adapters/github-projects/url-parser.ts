@@ -1,4 +1,4 @@
-import { RefusalError } from '../../../../shared/refusal';
+import { RefusalError } from '../../../../shared/error-reporting/refusal';
 /** Parse a GitHub Projects URL, returning the repository identifier as `owner/projectNumber`. */
 export function parseGitHubProjectsUrl(url: string): { repository: string } {
   const projectUrlPattern = /https?:\/\/github\.com\/(?:orgs|users)\/([^/\s]+)\/projects\/(\d+)/;

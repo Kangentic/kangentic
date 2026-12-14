@@ -57,6 +57,18 @@ describe('applyRuntimeConfig', () => {
     expect(sessionManager.setIdleTimeout).toHaveBeenCalledWith(42);
   });
 
+  it('hands the queue no limit while the Agent queue switch is off, whatever the number says', () => {
+    const sessionManager = makeSessionManager();
+    const configManager = makeConfigManager({
+      agent: { maxConcurrentSessionsEnabled: false, maxConcurrentSessions: 5, idleTimeoutEnabled: true, idleTimeoutMinutes: 30 },
+      terminal: { shell: null },
+    } as Partial<AppConfig>);
+
+    applyRuntimeConfig(sessionManager, configManager, null);
+
+    expect(sessionManager.setMaxConcurrent).toHaveBeenCalledWith(null);
+  });
+
   it('turns the idle sweep off while the idle switch is off, whatever the minutes say', () => {
     // The minutes stay set (30 by default) so turning the switch on starts
     // from a usable value; the sweep reads 0 as off.

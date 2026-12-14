@@ -44,23 +44,24 @@ import { findAdoptableTransientSession } from '../../stores/session-store/transi
 import { commandTerminalChangesEntityId } from '../../stores/session-store/task-changes-panel-slice';
 import { selectShellPaneOpen, selectShellPaneSession, shellPaneEntityId } from '../../stores/session-store/shell-pane-slice';
 import { ShellPane } from '../shell-pane/ShellPane';
-import { shellPopOutParams } from '../../../shared/pop-out';
+import { shellPopOutParams } from '../../../shared/pop-out/pop-out';
 import { useBoardStore } from '../../stores/board-store';
 import { useConfigStore } from '../../stores/config-store';
 import { useProjectStore } from '../../stores/project-store';
 import { useToastStore } from '../../stores/toast-store';
 import { shortcutIcon } from '../../utils/swimlane-icons';
-import { resolveProjectRoot } from '../../../shared/git-utils';
-import { isActive, requiresUserInteraction } from '../../../shared/activity-state';
-import { commandTerminalTitle } from '../../../shared/command-terminal-name';
-import { isLiveSessionStatus } from '../../../shared/session-liveness';
+import { resolveProjectRoot } from '../../../shared/git/git-utils';
+import { isActive, requiresUserInteraction } from '../../../shared/activity-engine/activity-state';
+import { translateText } from '../../i18n/translate';
+import { commandTerminalTitle } from '../../../shared/command-terminal/command-terminal-name';
+import { isLiveSessionStatus } from '../../../shared/sessions/session-liveness';
 import { useLayerStore, windowIdsInReadingOrder } from '../../window-manager';
 import type { ManagedWindow } from '../../window-manager';
 import { runTerminalLayoutChange, terminalLayoutScopeOf } from '../../utils/terminal-layout-transition';
 import type { AgentCommand, Session } from '../../../shared/types';
 import { useCommandTerminalLayer } from './command-terminal-context';
 import { CommandTerminalMenuItems } from './CommandTerminalMenuItems';
-import { isHeaderShortcut, isMenuShortcut, runCommandTerminalShortcut } from './command-terminal-shortcuts';
+import { runCommandTerminalShortcut, runnableShortcuts } from './command-terminal-shortcuts';
 import { CommandTerminalNameField } from './CommandTerminalNameField';
 import { useCommandTerminalRename } from './useCommandTerminalRename';
 import { StopButtonIcon } from './StopButtonIcon';
@@ -75,7 +76,7 @@ import { useIsAgentDrivingSession } from '../../stores/agent-drive-store';
 import { useKeybinding } from '../../hooks/useKeybinding';
 import { usePopOut } from '../../pop-out/usePopOut';
 import { closeBrowserForTask } from '../browser/close-browser';
-import { commandTerminalBrowserOwner } from '../../../shared/browser-owner';
+import { commandTerminalBrowserOwner } from '../../../shared/browser/browser-owner';
 import {
   COMMAND_TERMINAL_BROWSER_SLOT_ATTRIBUTE,
   announceCommandTerminalBrowserSlot,
@@ -357,9 +358,8 @@ export function CommandTerminalWindow({ managedWindow, isMaximized }: CommandTer
   // it still opens after the pill has folded into the overflow menu).
   const kebabWrapRef = useRef<HTMLDivElement>(null);
 
-  const headerShortcuts = useMemo(() => shortcuts.filter(isHeaderShortcut), [shortcuts]);
-
-  const menuShortcuts = useMemo(() => shortcuts.filter(isMenuShortcut), [shortcuts]);
+  // Every runnable shortcut is a header pill and a menu row both.
+  const headerShortcuts = useMemo(() => runnableShortcuts(shortcuts), [shortcuts]);
 
   // Quick-access pills fold into the kebab in DESCENDING priority as the window
   // narrows, so the title always wins the space fight (useHeaderPillOverflow).
@@ -385,21 +385,6 @@ export function CommandTerminalWindow({ managedWindow, isMaximized }: CommandTer
   });
   const showPill = (id: string) => !hiddenPillIds.has(id);
 
-  // A header-only shortcut that folded must surface in the kebab so the overflow
-  // stays the complete action set. The built-in pills (Commands / Open folder /
-  // Changes) are always in the kebab already; a 'both'-display shortcut is already
-  // a menu shortcut, so it is skipped here.
-  const overflowMenuShortcuts = useMemo(
-    () => [
-      ...menuShortcuts,
-      ...headerShortcuts.filter(
-        (action) =>
-          hiddenPillIds.has(`shortcut:${action.id ?? action.label}`)
-          && !menuShortcuts.some((menuAction) => (menuAction.id ?? menuAction.label) === (action.id ?? action.label)),
-      ),
-    ],
-    [menuShortcuts, headerShortcuts, hiddenPillIds],
-  );
 
   const projectId = useProjectStore((s) => s.currentProject?.id ?? null);
   const windowTitle = rename.displayName;
@@ -537,8 +522,8 @@ export function CommandTerminalWindow({ managedWindow, isMaximized }: CommandTer
     ? { ...gitTarget, projectPath, baseBranch: defaultBranch, task: null }
     : null), [gitTarget, projectPath, defaultBranch]);
   const git = useGitActions(gitCheckout, true);
-  const changesBadge = changesBadgeKind(0, git.state);
-  const changesFacts = useChangesFacts(0, git.state);
+  const changesBadge = changesBadgeKind(0, false, git.state);
+  const changesFacts = useChangesFacts(0, false, git.state);
 
   // A branch switch and a resume in place both end this slot's terminal and
   // start another in it, so the window, its slot and its grid stay. Each caller
@@ -840,7 +825,7 @@ export function CommandTerminalWindow({ managedWindow, isMaximized }: CommandTer
           {rename.editing ? (
             <CommandTerminalNameField
               initialName={windowTitle}
-              placeholder={commandTerminalTitle(slot)}
+              placeholder={commandTerminalTitle(slot, translateText)}
               onCommit={(value, byKey) => {
                 rename.commit(value, byKey);
                 if (byKey) focusThisTerminal();
@@ -1021,6 +1006,8 @@ export function CommandTerminalWindow({ managedWindow, isMaximized }: CommandTer
                   projectPath={projectPath}
                   onOpenFolder={() => { if (projectPath) window.electronAPI.shell.openPath(projectPath); }}
                   onCommands={() => setShowCommandPalette(true)}
+                  promptSessionId={sessionRunning ? sessionId : null}
+                  promptsProjectPath={rawProjectPath}
                   onSwitchBranch={() => setBranchMenuOpen(true)}
                   changesOpen={changesOpen}
                   onToggleChanges={handleToggleChanges}
@@ -1032,7 +1019,7 @@ export function CommandTerminalWindow({ managedWindow, isMaximized }: CommandTer
                   onCloseBrowser={handleCloseBrowser}
                   terminalFind={terminalFind.available ? { open: terminalFind.open, onToggle: terminalFind.toggle } : undefined}
                   git={git}
-                  shortcuts={overflowMenuShortcuts}
+                  shortcuts={headerShortcuts}
                   onShortcut={handleShortcutExecute}
                   stopping={stopping}
                   onStop={() => { void handleTerminate(); }}

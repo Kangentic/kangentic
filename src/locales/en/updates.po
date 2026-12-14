@@ -158,6 +158,11 @@ msgid "Update ready"
 msgstr "Update ready"
 
 #: src/renderer/components/updates/UpdatesPage.tsx
+msgctxt "updates page status pill"
+msgid "Updated"
+msgstr "Updated"
+
+#: src/renderer/components/updates/UpdatesPage.tsx
 msgid "Updates"
 msgstr "Updates"
 

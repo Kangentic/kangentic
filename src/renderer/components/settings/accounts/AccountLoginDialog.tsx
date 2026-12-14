@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { UserPlus } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { isSignedOutStatus } from '../../../../shared/agent-accounts';
+import { isSignedOutStatus } from '../../../../shared/agent/agent-accounts';
 import { useAccountsStore } from '../../../stores/accounts-store';
 import { agentDisplayName } from '../../../utils/agent-display-name';
 import { BaseDialog } from '../../dialogs/BaseDialog';

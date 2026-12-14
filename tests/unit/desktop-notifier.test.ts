@@ -12,7 +12,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { EventEmitter } from 'node:events';
 import { DesktopNotifier, workflowLabel, type DesktopNotifierOptions } from '../../src/main/notifications/desktop-notifier';
-import { PTY_HOST_LOST_EXIT_CODE, PTY_HOST_LOST_NOTICE_WINDOW_MS } from '../../src/shared/pty-host';
+import { PTY_HOST_LOST_EXIT_CODE, PTY_HOST_LOST_NOTICE_WINDOW_MS } from '../../src/shared/pty/pty-host';
 import type { NotificationConfig, NotificationInput, Session } from '../../src/shared/types';
 
 class FakeSessionManager extends EventEmitter {
@@ -101,6 +101,15 @@ describe('DesktopNotifier', () => {
     expect(showNotification).toHaveBeenCalledTimes(1);
     expect(shownInputs()[0]).toEqual({ title: 'Agent went idle', body: 'Build the thing - My Project', projectId: 'proj-1', taskId: 'task-1', event: 'onAgentIdle' });
     expect(flashFrame).toHaveBeenCalledTimes(1);
+  });
+
+  it('raises nothing for a task\'s Design agent, idle or at a permission prompt', () => {
+    sessionManager.getSession.mockReturnValue(makeSession({ transient: true, designAgentFor: 'task-1' }));
+    buildNotifier();
+    sessionManager.emit('activity', 'sess-1', 'idle', { kind: 'idle' });
+    sessionManager.emit('activity', 'sess-1', 'permission', { kind: 'permission', since: 1, waitKind: 'approval' });
+    expect(showNotification).not.toHaveBeenCalled();
+    expect(flashFrame).not.toHaveBeenCalled();
   });
 
   it('suppresses when the window is focused AND viewing the session project', () => {

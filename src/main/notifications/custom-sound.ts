@@ -14,7 +14,7 @@ import {
   CUSTOM_SOUND_EXTENSIONS,
   CUSTOM_SOUND_MAX_BYTES,
   NOTIFICATION_EVENT_KEYS,
-} from '../../shared/notification-settings';
+} from '../../shared/notifications/notification-settings';
 import type { CustomSoundPick, NotificationEventKey } from '../../shared/types';
 
 function soundsFolder(): string {

@@ -106,7 +106,7 @@ vi.mock('../../src/main/diagnostics/descriptor-table', async (importOriginal) =>
 
 import { WATCHDOG_CHECK_INTERVAL_MS, WATCHDOG_HELD_CHECKS } from '../../src/main/utility-process/event-loop-watchdog';
 import { startWatchdogThreadModel } from './helpers/watchdog-thread-model';
-import { HEARTBEAT_LATE_TIMER_MS, HOST_GAP_LINE_WAIT_MS, LATE_BEAT_SETTLE_MS, UtilityPtyHostTransport, ptyHostEntryPath, ptyHostSpawnWorkerPath } from '../../src/main/pty/host/utility-pty-host-transport';
+import { HEARTBEAT_LATE_TIMER_MS, HOST_GAP_LINE_WAIT_MS, LATE_BEAT_SETTLE_MS, UtilityPtyHostTransport, ptyHostEntryPath, ptyHostSpawnWorkerPath, ptyHostTranscriptWorkerPath } from '../../src/main/pty/host/utility-pty-host-transport';
 import { reportHandledError } from '../../src/main/analytics/error-reporting';
 import { markPtyHostRunningInMain } from '../../src/main/diagnostics/descriptor-table';
 import { recordRelayedSyncSpan, relayLagRecord } from '../../src/main/diagnostics/event-loop-lag';
@@ -215,6 +215,7 @@ describe('UtilityPtyHostTransport', () => {
       projectsDir: '/mock/projects',
       mainExecutable: process.execPath,
       spawnWorkerPath: expect.stringMatching(/pty-host-spawn-worker\.js$/),
+      transcriptWorkerPath: expect.stringMatching(/pty-host-transcript-worker\.js$/),
     });
     expect(latestChild().postedTypes()).toEqual(['init', 'setRendererFocus']);
     expect(transport.hostPid).toBe(1000);
@@ -1383,11 +1384,14 @@ describe('UtilityPtyHostTransport', () => {
     }
   });
 
-  it('starts the spawn worker from the unpacked tree on every platform', () => {
+  it('starts the spawn and transcript workers from the unpacked tree on every platform', () => {
     // A worker thread loads its file with Node's own loader, which reads no asar.
     const bundleDirectory = '/mock/Kangentic.app/Contents/Resources/app.asar/.vite/build';
     expect(ptyHostSpawnWorkerPath(bundleDirectory)).toBe(
       path.join('/mock/Kangentic.app/Contents/Resources/app.asar.unpacked/.vite/build', 'pty-host-spawn-worker.js'),
+    );
+    expect(ptyHostTranscriptWorkerPath(bundleDirectory)).toBe(
+      path.join('/mock/Kangentic.app/Contents/Resources/app.asar.unpacked/.vite/build', 'pty-host-transcript-worker.js'),
     );
   });
 

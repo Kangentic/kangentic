@@ -47,6 +47,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { makeTaskCounter, type TaskCounter } from './mcp-http/handler-helpers';
 import { registerTaskTools } from './mcp-http/task-tools';
 import { registerProfileTools } from './mcp-http/profile-tools';
+import { registerPromptTools } from './mcp-http/prompt-tools';
 import { registerAutomationTools } from './mcp-http/automation-tools';
 import { registerWorkflowTools } from './mcp-http/workflow-tools';
 import { registerSessionTools } from './mcp-http/session-tools';
@@ -56,6 +57,7 @@ import { isAnswerCaller, workflowIdOfCaller } from './mcp-http/caller-url';
 import { scopeServerToWorkflowAgent } from './mcp-http/workflow-agent-scope';
 import { mcpRequestReporter, mcpToolCallerOf, withToolReporting } from './mcp-http/tool-reporting';
 import { registerDiagnosticsTools } from './mcp-http/diagnostics-tools';
+import { registerArtifactTools } from './mcp-http/artifact-tools';
 import { registerUsageTools } from './mcp-http/usage-tools';
 import { resolveMcpCaller, callerBrowserOwner } from './mcp-http/caller-task';
 import { browserCaptureDirectory, captureCopiesFolder, copiesInlineCaptures, deliverCapture, fetchFilesFromHost } from './mcp-http/browser-capture-file';
@@ -222,7 +224,10 @@ export async function startMcpHttpServer(
       // cookie jar is keyed by that owner, so no worktree path lookup is
       // needed here.
       sessions: sessionManager && {
-        getSessionTaskId: (sessionId: string) => sessionManager.getSessionTaskId(sessionId),
+        // A Design agent (#1370) runs under a made-up task id of its own; it acts as the task it
+        // designs for, so its browser surface, port defaults and workflow lock are that task's.
+        getSessionTaskId: (sessionId: string) =>
+          sessionManager.getDesignAgentFor?.(sessionId) ?? sessionManager.getSessionTaskId(sessionId),
         getCommandTerminalSlot: (sessionId: string) => sessionManager.getCommandTerminalSlot?.(sessionId),
         getCommandTerminalName: (projectId: string, slot: string) => sessionManager.getCommandTerminalName?.(projectId, slot),
       },
@@ -454,6 +459,7 @@ export function buildConfiguredMcpServer(
   const browserOwner = callerBrowserOwner(browser.projectId, caller);
   registerTaskTools(mcpServer, resolver, taskCounter, toolArgumentNotices, callerTaskId ?? null, browser.callerSessionId ?? null);
   registerProfileTools(mcpServer, resolver);
+  registerPromptTools(mcpServer, resolver);
   registerAutomationTools(mcpServer, resolver, callerTaskId ?? null);
   registerWorkflowTools(mcpServer, resolver, { taskId: callerTaskId ?? null, sessionId: browser.callerSessionId ?? null });
   registerSessionTools(mcpServer, resolver, callerTaskId ?? null);
@@ -461,6 +467,9 @@ export function buildConfiguredMcpServer(
   registerSearchTools(mcpServer, resolver);
   registerUsageTools(mcpServer, resolver);
   registerDiagnosticsTools(mcpServer, resolver);
+  // Full server only: a workflow agent has no task to save for, and the answer run is search alone.
+  // The pane it saves an Original from is the caller's own, by the same owner key the browser tools take.
+  registerArtifactTools(mcpServer, resolver, callerTaskId ?? null, browser.callerSessionId ?? null, { projectId: browser.projectId, browserOwner, getAutomationConfig: getBrowserAutomationConfig, captureDirectory: browser.captureDirectory, deliverCapture: browser.deliverCapture });
   if (browserAutomationEnabled) {
     registerBrowserTools(mcpServer, getBrowserAutomationConfig, browser, browserOwner);
   }
@@ -562,7 +571,8 @@ export function buildWorkflowAgentMcpServer(
 /**
  * The token a request presents: `X-Kangentic-Token`, or `Authorization: Bearer`
  * for a CLI that can read a token from its environment only as a bearer token
- * (Kimi Code's `bearerTokenEnvVar`). The same per-launch token either way.
+ * (Kimi Code's `bearerTokenEnvVar`, with no node to run its relay). The same
+ * per-launch token either way.
  */
 function presentedToken(headers: IncomingHttpHeaders): string | null {
   const header = headers['x-kangentic-token'];

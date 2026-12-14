@@ -8,6 +8,8 @@
 import { describe, it, expect } from 'vitest';
 import { nudgeMessage, type OpenShellFact } from '../../src/main/workflows/workflow-recovery';
 import { heldMoveReason, shortCommand } from '../../src/main/workflows/workflow-step';
+import { BACKGROUND_HOLD_ID } from '../../src/main/activity-engine/background-shell/background-hold-id';
+import { MARK_BACKGROUND_SERVICE_TOOL } from '../../src/shared/activity-engine/background-shell-hold';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
 
 const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
@@ -19,6 +21,7 @@ const plainInput = {
   blockers: [] as Array<'resource' | 'main-fails-too'>,
   restarted: false,
   memory: { low: false, freeBytes: null },
+  canMarkServices: true,
   landedSiblings: [] as Array<{ number: number; title: string }>,
   baseBranch: 'main',
 };
@@ -89,6 +92,23 @@ describe('nudgeMessage naming background commands', () => {
     const message = nudgeMessage({ ...plainInput, openShells: [shell('b1', command)] });
     expect(message).toContain(`"${command.slice(0, 80)}..."`);
     expect(message).not.toContain('z'.repeat(81));
+  });
+
+  it('never sends an agent to a tool it is not offered', () => {
+    const openShells = [shell('b1', 'npm test')];
+    expect(nudgeMessage({ ...plainInput, openShells })).toContain(MARK_BACKGROUND_SERVICE_TOOL);
+
+    const message = nudgeMessage({ ...plainInput, openShells, canMarkServices: false });
+    expect(message).not.toContain(MARK_BACKGROUND_SERVICE_TOOL);
+    expect(message).toContain('stop it. Otherwise let it finish.');
+  });
+
+  it('gives no id for the one hold of an agent that reports none', () => {
+    const message = nudgeMessage({
+      ...plainInput, openShells: [shell(BACKGROUND_HOLD_ID, null)], canMarkServices: false, heldMove: { targetName: 'Merge' },
+    });
+    expect(message).toContain('Background work you started is still running (5 min).');
+    expect(message).not.toContain(BACKGROUND_HOLD_ID);
   });
 });
 

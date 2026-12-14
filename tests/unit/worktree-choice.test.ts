@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { taskUsesWorktree, storedWorktreeChoice } from '../../src/shared/worktree-choice';
+import { taskUsesWorktree, storedWorktreeChoice } from '../../src/shared/git/worktree-choice';
 
 // The one rule main (`ensureWorktree`) and the renderer (the New Task dialog,
 // the edit form, the branch hint) both decide by.

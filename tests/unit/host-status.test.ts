@@ -7,7 +7,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HostStatusBook, REFUSAL_AFTER_HELLO_MS } from '../../src/main/remote/host-status';
-import { HOST_CONNECTION_NOT_UP, ownerLabelHoldingHost } from '../../src/shared/host-held';
+import { HOST_CONNECTION_NOT_UP, ownerLabelHoldingHost } from '../../src/shared/remote/host-held';
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());

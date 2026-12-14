@@ -10,7 +10,10 @@
  */
 import { describe, it, expect } from 'vitest';
 import { EventType } from '../../src/shared/types';
+import { BACKGROUND_HOLD_ID } from '../../src/main/activity-engine/background-shell/background-hold-id';
 import {
+  appendBackgroundHold,
+  dropWhenFieldsDiffer,
   extractTool,
   extractToolId,
   extractSubagentId,
@@ -77,6 +80,9 @@ describe('directive builders - wire format contract', () => {
     ['extractDetailPath', extractDetailPath(['toolCall', 'args'], ['TargetFile', 'CommandLine']), 'extractDetailPath', { parents: ['toolCall', 'args'], fields: ['TargetFile', 'CommandLine'] }],
     ['captureHookContext', captureHookContext(), 'captureHookContext', {}],
     ['captureHookContextFields', captureHookContextFields(['conversation_id']), 'captureHookContextFields', { fields: ['conversation_id'] }],
+    // The hold's id is not the caller's to name: SessionTelemetry drops an unopened hold's end by it.
+    ['appendBackgroundHold', appendBackgroundHold({ path: ['fullyIdle'], expiresAfterMs: 1000 }), 'appendBackgroundHold', { path: ['fullyIdle'], holdId: BACKGROUND_HOLD_ID, expiresAfterMs: 1000 }],
+    ['dropWhenFieldsDiffer', dropWhenFieldsDiffer('conversationId', 'rootConversationId'), 'dropWhenFieldsDiffer', { field: 'conversationId', otherField: 'rootConversationId' }],
   ];
 
   it.each(cases)('%s encodes to <kind>:<base64> and round-trips', (_label, directive, expectedKind, expectedPayload) => {

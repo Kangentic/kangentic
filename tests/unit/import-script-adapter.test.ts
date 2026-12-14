@@ -13,7 +13,7 @@ import { ImportScriptAdapter } from '../../src/main/boards/adapters/import-scrip
 import { ImportSourceStore, parseUrlForSource } from '../../src/main/boards/shared';
 import { parseScriptOutput } from '../../src/main/boards/adapters/import-script/parse-output';
 import type { ImportScriptRunner, ImportScriptRunResult } from '../../src/main/boards/adapters/import-script/runner';
-import { RefusalError } from '../../src/shared/refusal';
+import { RefusalError } from '../../src/shared/error-reporting/refusal';
 import type { ImportFetchInput } from '../../src/shared/types';
 
 const PROJECT_PATH = '/mock/project';

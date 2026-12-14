@@ -30,11 +30,12 @@ import { isRemoteLinkRefusal, preflightTagsOf, resetLaunchReports } from '../../
 import { processNotStartedError } from '../../src/main/pty/host/root-pid-gate';
 import { HOST_STDERR_SETTLE_MS, PtyHostExitedError, PtyHostTimeoutError, noteTimeoutFacts, type PtyHostLateAnswer } from '../../src/main/pty/host/pty-host-request-errors';
 import { fromPtyHostError, toPtyHostError } from '../../src/main/pty/host/protocol';
-import { buildSpawnClearPrelude } from '../../src/shared/paths';
+import { buildSpawnClearPrelude } from '../../src/main/shared/paths';
 import { HOST_NOT_CONNECTED_SENTENCE, HOST_UNREACHABLE_ERROR_NAME, HostUnreachableError } from '../../src/main/remote/link/host-unreachable-error';
 import { parseWslShellSpec } from '../../src/main/pty/process-tag/task-process-tag';
 import { SPAWN_REFUSED_LIVE_CODE, SPAWN_REFUSED_RETIRING_CODE } from '../../src/main/remote/protocol/messages';
 import { noteLiveRefusal } from '../../src/main/remote/live-spawn-refusal';
+import { HostRequestUnansweredError, isHostNoAnswerError, noteHostRequestWait } from '../../src/main/remote/link/host-request-unanswered-error';
 
 describe('buildSpawnClearPrelude', () => {
   // The prelude makes the SHELL erase its own startup preamble and command
@@ -176,6 +177,27 @@ describe('buildSpawnEnv', () => {
     }
   });
 
+  // A Kangentic started from an agent's terminal holds that session's MCP server. A session with its own
+  // server off, or a plain shell, would otherwise act on that Kangentic's board as that session.
+  it('passes on an MCP server set for this spawn, and drops one inherited from main', () => {
+    const previous = { url: process.env.KANGENTIC_MCP_URL, token: process.env.KANGENTIC_MCP_TOKEN };
+    process.env.KANGENTIC_MCP_URL = 'http://127.0.0.1:4100/mcp/outer';
+    process.env.KANGENTIC_MCP_TOKEN = 'outer-token';
+    try {
+      const without = buildSpawnEnv({ OTHER: 'kept' });
+      expect(without.KANGENTIC_MCP_URL).toBeUndefined();
+      expect(without.KANGENTIC_MCP_TOKEN).toBeUndefined();
+
+      const own = { KANGENTIC_MCP_URL: 'http://127.0.0.1:4100/mcp/own', KANGENTIC_MCP_TOKEN: 'own-token' };
+      expect(buildSpawnEnv(own)).toMatchObject(own);
+    } finally {
+      if (previous.url === undefined) delete process.env.KANGENTIC_MCP_URL;
+      else process.env.KANGENTIC_MCP_URL = previous.url;
+      if (previous.token === undefined) delete process.env.KANGENTIC_MCP_TOKEN;
+      else process.env.KANGENTIC_MCP_TOKEN = previous.token;
+    }
+  });
+
   // Sentry DESKTOP-3Y on 0.66.0: a wrapper's own setting, carried into a direct
   // start of its target, is the user's and not a leak from main.
   it('keeps a CLAUDE_CODE_* variable a .cmd shim set for what it starts, and still strips one it did not', () => {
@@ -223,6 +245,16 @@ describe('buildSpawnEnv', () => {
     } finally {
       if (previous === undefined) delete process.env.CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN;
       else process.env.CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN = previous;
+    }
+  });
+
+  it('keeps the account prompt\'s off switch an adapter set for this spawn, and strips one inherited from main', () => {
+    vi.stubEnv('CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG', '1');
+    try {
+      expect(buildSpawnEnv({ CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG: '0' }).CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG).toBe('0');
+      expect(buildSpawnEnv({ OTHER: 'kept' }).CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG).toBeUndefined();
+    } finally {
+      vi.unstubAllEnvs();
     }
   });
 
@@ -1076,6 +1108,121 @@ describe('recordSpawnFailure', () => {
       errno: 'ENOENT',
     });
     expect(vi.mocked(trackEvent).mock.calls[0][1]).toMatchObject({ shell: 'host_login', shellExists: 'unknown', cwdExists: 'unknown' });
+  });
+
+  // Sentry DESKTOP-78: the relay's registration (`writeFiles`) waited out its 30 s on a link that was up,
+  // and the report read `cause=other` with none of the wait's facts, grouped with every plain spawn failure.
+  it('files a host request nobody answered at a host step under its own name, with the call, the wait and the link', () => {
+    const hostLaunchTags = preflightTagsOf({ agent: 'codex', agentCliVersion: '0.50.0', startPath: 'startup_recovery', place: 'ssh' });
+    const error = new HostRequestUnansweredError('Host request writeFiles got no answer within 30 s', 'no_answer');
+    noteHostRequestWait(error, { method: 'writeFiles', waitedMs: 30_400, linkState: 'connected' });
+    const diagnostic = diagnoseSpawnFailure({ err: error, shellExe: '$LOGIN_SHELL', effectiveCwd: '/home/dev/api', originalCwd: '/tmp/shell-folder', remote: true });
+    recordSpawnFailure({ diagnostic, shellExe: '$LOGIN_SHELL', launchTags: hostLaunchTags, remoteStep: 'register', error });
+
+    expect(reportHandledError).toHaveBeenCalledTimes(1);
+    const [sent, tags] = vi.mocked(reportHandledError).mock.calls[0] as [Error, Record<string, string>];
+    expect(sent.name).toBe('RemoteHostNoAnswerError');
+    expect(sent.message).toBe('A host request got no answer within its wait');
+    expect(tags).toMatchObject({
+      stage: 'pty_spawn',
+      cause: 'host_no_answer',
+      host_method: 'writeFiles',
+      ran_for: '30-60',
+      link_state: 'connected',
+      remote_step: 'register',
+      errno: 'HOST_NO_ANSWER',
+    });
+    // The count is kept.
+    expect(vi.mocked(trackEvent).mock.calls[0][1]).toMatchObject({ source: 'pty_spawn', errno: 'HOST_NO_ANSWER' });
+  });
+
+  it('files a host step whose answer a drop lost under its own name, with what the link knew of it', () => {
+    const hostLaunchTags = preflightTagsOf({ agent: 'codex', agentCliVersion: '0.50.0', startPath: 'startup_recovery', place: 'ssh' });
+    const error = new HostRequestUnansweredError('the host\'s answer to spawn was lost when the link dropped', 'reply_lost', { hostGap: 'yes', hostTookRequest: 'yes' });
+    noteHostRequestWait(error, { method: 'spawn', waitedMs: 1_400, linkState: 'dropped' });
+    const diagnostic = diagnoseSpawnFailure({ err: error, shellExe: '$LOGIN_SHELL', effectiveCwd: '/home/dev/api', originalCwd: '/tmp/shell-folder', remote: true });
+    recordSpawnFailure({ diagnostic, shellExe: '$LOGIN_SHELL', launchTags: hostLaunchTags, remoteStep: 'spawn', error });
+
+    expect(reportHandledError).toHaveBeenCalledTimes(1);
+    const [sent, tags] = vi.mocked(reportHandledError).mock.calls[0] as [Error, Record<string, string>];
+    expect(sent.name).toBe('RemoteHostReplyLostError');
+    expect(sent.message).toBe('A host request lost its answer to a drop of the link');
+    expect(tags).toMatchObject({
+      cause: 'host_reply_lost',
+      errno: 'HOST_REPLY_LOST',
+      host_method: 'spawn',
+      host_gap: 'yes',
+      host_took_request: 'yes',
+      remote_step: 'spawn',
+    });
+  });
+
+  it('does not file a no-answer error under the host name for a local spawn, which has no host step', () => {
+    const error = new HostRequestUnansweredError('Host request writeFiles got no answer within 30 s', 'no_answer');
+    noteHostRequestWait(error, { method: 'writeFiles', waitedMs: 30_400, linkState: 'connected' });
+    const diagnostic = diagnoseSpawnFailure({ err: error, shellExe: '/bin/bash', effectiveCwd: '/tmp', originalCwd: '/tmp', remote: false });
+    recordSpawnFailure({ diagnostic, shellExe: '/bin/bash', launchTags, error });
+
+    expect(reportHandledError).toHaveBeenCalledTimes(1);
+    const [sent, tags] = vi.mocked(reportHandledError).mock.calls[0] as [Error, Record<string, string>];
+    expect(sent.name).not.toBe('RemoteHostNoAnswerError');
+    expect(tags.cause).not.toBe('host_no_answer');
+    expect(tags).not.toHaveProperty('host_method');
+    expect(tags).not.toHaveProperty('link_state');
+  });
+
+  it('files a no-answer error a registration wrapped as its cause under the host name, with the explicit errno', () => {
+    const hostLaunchTags = preflightTagsOf({ agent: 'codex', agentCliVersion: '0.50.0', startPath: 'startup_recovery', place: 'ssh' });
+    const noAnswer = new HostRequestUnansweredError('Host request writeFiles got no answer within 30 s', 'no_answer');
+    noteHostRequestWait(noAnswer, { method: 'writeFiles', waitedMs: 30_400, linkState: 'connected' });
+    const wrapper = new Error('registration failed', { cause: noAnswer });
+    const diagnostic = diagnoseSpawnFailure({ err: wrapper, shellExe: '$LOGIN_SHELL', effectiveCwd: '/home/dev/api', originalCwd: '/tmp/shell-folder', remote: true });
+    // The wrapper carries no code, so only the explicit errno can name it.
+    expect(diagnostic.errno).toBeFalsy();
+    recordSpawnFailure({ diagnostic, shellExe: '$LOGIN_SHELL', launchTags: hostLaunchTags, remoteStep: 'register', error: wrapper });
+
+    expect(reportHandledError).toHaveBeenCalledTimes(1);
+    const [sent, tags] = vi.mocked(reportHandledError).mock.calls[0] as [Error, Record<string, string>];
+    expect(sent.name).toBe('RemoteHostNoAnswerError');
+    expect(tags).toMatchObject({
+      cause: 'host_no_answer',
+      host_method: 'writeFiles',
+      ran_for: '30-60',
+      link_state: 'connected',
+      remote_step: 'register',
+      errno: 'HOST_NO_ANSWER',
+    });
+  });
+
+  it('keeps a pty host timeout as host_timeout when its cause is also a no-answer error, never the host name', async () => {
+    vi.useFakeTimers();
+    try {
+      const hostLaunchTags = preflightTagsOf({ agent: 'codex', agentCliVersion: '0.50.0', startPath: 'startup_recovery', place: 'ssh' });
+      // Matches both: hostRequestCauseOf reads the bare PtyHostTimeoutError, isHostNoAnswerError reads its cause.
+      const noAnswer = new HostRequestUnansweredError('Host request spawn got no answer within 30 s', 'no_answer');
+      const error = Object.assign(new PtyHostTimeoutError('spawn'), { cause: noAnswer });
+      const diagnostic = diagnoseSpawnFailure({ err: error, shellExe: '$LOGIN_SHELL', effectiveCwd: '/home/dev/api', originalCwd: '/tmp/shell-folder', remote: true });
+      recordSpawnFailure({ diagnostic, shellExe: '$LOGIN_SHELL', launchTags: hostLaunchTags, remoteStep: 'spawn', error });
+      await vi.advanceTimersByTimeAsync(HOST_STDERR_SETTLE_MS * 2);
+
+      const sentNames = vi.mocked(reportHandledError).mock.calls.map((call) => (call[0] as Error).name);
+      expect(sentNames).not.toContain('RemoteHostNoAnswerError');
+      expect(sentNames).toEqual(['PtyHostTimeoutError']);
+      expect(vi.mocked(reportHandledError).mock.calls[0][1]).toMatchObject({ cause: 'host_timeout' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('matches only a wait that ran out on a link that was up, bare or wrapped, never a down or stopped link', () => {
+    const noAnswer = new HostRequestUnansweredError('no answer', 'no_answer');
+    expect(isHostNoAnswerError(noAnswer)).toBe(true);
+    expect(isHostNoAnswerError(new Error('wrapped', { cause: noAnswer }))).toBe(true);
+    expect(isHostNoAnswerError(new HostRequestUnansweredError('down', 'link_down'))).toBe(false);
+    expect(isHostNoAnswerError(new HostRequestUnansweredError('stopped', 'link_stopped'))).toBe(false);
+    // The copy rebuilt by the pty host's transport carries only the name and code.
+    const crossed = Object.assign(new Error('no answer'), { name: 'HostRequestUnansweredError', code: 'HOST_NO_ANSWER' });
+    expect(isHostNoAnswerError(crossed)).toBe(true);
   });
 
   it('sends no path to either service, whatever the shell setting holds', () => {

@@ -9,7 +9,7 @@ import type {
   ImportSource,
   Task,
 } from '../../../shared/types';
-import type { ParsedIssueLink } from '../../../shared/issue-reference';
+import type { ParsedIssueLink } from '../../../shared/issue-links/issue-reference';
 
 export type { FileAttachmentRef } from '../../../shared/types';
 

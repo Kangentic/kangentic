@@ -70,7 +70,7 @@ msgstr "{hours} h"
 #: src/renderer/components/knowledge-graph/KnowledgeGraphCanvas.tsx
 #, fuzzy
 msgid "{hours}h {minutes}m"
-msgstr "{hours} h {minutes} min"
+msgstr "{hours}h {minutes}min"
 
 #: src/renderer/components/knowledge-graph/KnowledgeGraphCanvas.tsx
 #, fuzzy
@@ -435,7 +435,7 @@ msgstr "Ocultar tareas"
 #: src/renderer/components/knowledge-graph/KnowledgeGraphControls.tsx
 #, fuzzy
 msgid "How finely the map is cut into regions. Each one is computed with the map, so switching is instant. No measurement can pick this for you: every way of scoring a clustering prefers the fewest regions on a cloud this continuous, so it is a question of how much detail you want to read."
-msgstr "Con qué detalle se divide el mapa en regiones. Cada nivel se calcula junto con el mapa, así que el cambio es instantáneo. Ninguna métrica puede elegirlo por usted: toda forma de puntuar un agrupamiento prefiere el menor número de regiones en una nube tan continua, así que depende de cuánto detalle quiera leer."
+msgstr "Con qué detalle se divide el mapa en regiones. Cada nivel se calcula junto con el mapa, así que el cambio es instantáneo. Ninguna métrica puede elegirlo por ti: toda forma de puntuar un agrupamiento prefiere el menor número de regiones en una nube tan continua, así que depende de cuánto detalle quieras leer."
 
 #: src/renderer/components/knowledge-graph/KnowledgeGraphControls.tsx
 #, fuzzy
@@ -494,7 +494,7 @@ msgstr "Vínculos"
 msgid "Links are computed in full embedding dimensionality and are exact. Position is an approximate reduction, so nearby is a hint, not a guarantee."
 msgstr "Los vínculos se calculan con la dimensionalidad completa de los embeddings y son exactos. La posición es una reducción aproximada, así que la cercanía es una pista, no una garantía."
 
-#: src/renderer/components/knowledge-graph/KnowledgeGraphBody.tsx
+#: src/renderer/components/knowledge-graph/KnowledgeGraphReadingNotice.tsx
 #, fuzzy
 msgid "Loading what this project has indexed."
 msgstr "Cargando lo que ha indexado este proyecto."
@@ -671,7 +671,7 @@ msgstr "Duración"
 msgid "Reading conversations"
 msgstr "Leyendo conversaciones"
 
-#: src/renderer/components/knowledge-graph/KnowledgeGraphBody.tsx
+#: src/renderer/components/knowledge-graph/KnowledgeGraphReadingNotice.tsx
 #, fuzzy
 msgid "Reading the index"
 msgstr "Leyendo el índice"

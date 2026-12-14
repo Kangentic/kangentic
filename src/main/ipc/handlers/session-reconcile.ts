@@ -14,10 +14,10 @@ import { clearSpawnProgress, emitSpawnProgress, type SpawnPhase } from '../../tr
 import { loadTaskProfile } from '../helpers/task-profile';
 import { handlerStepReporter } from '../helpers/handler-step-report';
 import { decideSuspendDbAction, isLiveSession } from '../../pty/session-registry';
-import { isAbortError } from '../../../shared/abort-utils';
+import { isAbortError } from '../../shared/abort-utils';
 import type { Session, SuspendedBy, Task } from '../../../shared/types';
 import type { IpcContext } from '../ipc-context';
-import { RefusalError } from '../../../shared/refusal';
+import { RefusalError } from '../../../shared/error-reporting/refusal';
 
 /**
  * Persist the DB side of a session suspend: capture metrics, mark the latest

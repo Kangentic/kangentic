@@ -1,5 +1,5 @@
 import { identifyCopilotUserSetupFailure } from './startup-failure';
-import type { UserSetupMatch } from '../../../../shared/user-configuration-error';
+import type { UserSetupMatch } from '../../../../shared/error-reporting/user-configuration-error';
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -73,7 +73,11 @@ interface TranscriptSourceInput {
  */
 export class CopilotAdapter implements AgentAdapter {
   readonly name = 'copilot';
+  /** Its hooks start the event bridge as a bare `node` (`AgentAdapter.hooksRunNode`). */
+  readonly hooksRunNode = true;
   readonly displayName = 'GitHub Copilot CLI';
+  // The preCompact hook (hook-manager.ts).
+  readonly reportsCompaction = true;
   readonly sessionType = 'copilot_agent';
   readonly processNames: readonly string[] = ['copilot', '@github/copilot'];
 

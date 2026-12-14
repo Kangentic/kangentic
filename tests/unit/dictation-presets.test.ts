@@ -7,8 +7,8 @@ import {
   effectiveMode,
   presetModels,
   resolveDictationSlots,
-} from '../../src/shared/dictation-presets';
-import { DICTATION_LANGUAGES } from '../../src/shared/dictation-languages';
+} from '../../src/shared/dictation/dictation-presets';
+import { DICTATION_LANGUAGES } from '../../src/shared/dictation/dictation-languages';
 import { getModel, isOfflineModel, modelLanguages } from '../../src/main/transcription/models/model-registry';
 import type { DictationConfig } from '../../src/shared/types';
 

@@ -1,6 +1,6 @@
 import { CircleExclamationPoint, LoaderCircle, Server } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
-import { hostHeldByAnotherInstallation } from '../../../../shared/host-held';
+import { hostHeldByAnotherInstallation } from '../../../../shared/remote/host-held';
 import { describeHostLinkDetail } from '../../../i18n/host-status-copy';
 import { IconSlot } from '../../IconSlot';
 import { Tooltip } from '../../Tooltip';

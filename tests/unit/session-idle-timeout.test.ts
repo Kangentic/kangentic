@@ -1559,6 +1559,23 @@ describe('idle-timeout listener - early exit when projectId is missing', () => {
     expect(mockGetProjectRepos).not.toHaveBeenCalled();
   });
 
+  it('drops a Design agent: no announce, no suspend, and its own lifecycle ends it', async () => {
+    context.sessionManager.getSession.mockReturnValue(
+      { id: 'sess-design', taskId: 'design-own-id', transient: true, designAgentFor: 'task-1' } as Session,
+    );
+    const idleTimeoutHandler = capturedSessionEventHandlers.get('idle-timeout');
+    if (!idleTimeoutHandler) throw new Error('idle-timeout handler was not registered');
+
+    idleTimeoutHandler('sess-design', 'design-own-id', 10);
+
+    // Intentional fixed wait - we cannot poll for non-occurrence.
+    await new Promise<void>((resolve) => setTimeout(resolve, 20));
+
+    expect(context.mainWindow.webContents.send).not.toHaveBeenCalled();
+    expect(context.sessionManager.suspend).not.toHaveBeenCalled();
+    expect(mockGetProjectRepos).not.toHaveBeenCalled();
+  });
+
   it('drops a Command Terminal in a resolved project the same way: never paused through a task record', async () => {
     context.sessionManager.getSessionProjectId.mockReturnValue('proj-1');
     context.sessionManager.getSession.mockReturnValue(
@@ -1610,8 +1627,11 @@ describe('idle-timeout listener - a workflow\'s own agent session', () => {
     vi.restoreAllMocks();
   });
 
-  it('broadcasts nothing, takes no task lock and writes no task row: it has no task and no card', async () => {
-    context.sessionManager.getSession.mockReturnValue({ id: 'sess-workflow', taskId: 'wf-1', workflowId: 'wf-1' } as never);
+  it.each([
+    ['a workflow agent', { workflowId: 'wf-1' }],
+    ['a Design agent', { designAgentFor: 'task-1' }],
+  ])('broadcasts nothing, takes no task lock and writes no task row for %s: it has no task and no card', async (_name, owner) => {
+    context.sessionManager.getSession.mockReturnValue({ id: 'sess-workflow', taskId: 'wf-1', ...owner } as never);
     const idleTimeoutHandler = capturedSessionEventHandlers.get('idle-timeout');
     if (!idleTimeoutHandler) throw new Error('idle-timeout handler was not registered');
 

@@ -36,7 +36,7 @@ import { AutomationRunRepository } from '../../src/main/db/repositories/automati
 import { SwimlaneRepository } from '../../src/main/db/repositories/swimlane-repository';
 import { TaskMoveRepository } from '../../src/main/db/repositories/task-move-repository';
 import { TaskRepository } from '../../src/main/db/repositories/task-repository';
-import { frequencyLimitReason } from '../../src/main/automations/automation-runner';
+import { frequencyLimitReason } from '../../src/main/automations/row-guards';
 import { openTestDatabase } from './helpers/test-database';
 
 const TASK_ID = 'task-reopened';

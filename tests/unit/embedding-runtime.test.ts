@@ -6,12 +6,12 @@ import {
   EMBEDDING_RUNTIME_GAP_TARGETS,
   embeddingRuntimeGapName,
   isEmbeddingRuntimeSupported,
-} from '../../src/shared/embedding-runtime';
+} from '../../src/shared/retrieval/embedding-runtime';
 import { englishText } from '../../src/shared/i18n/english';
 
 // The Knowledge Graph's local model runs on onnxruntime-node, which @huggingface/transformers
 // requires at module scope. A target with no onnxruntime binding cannot fork the embed worker at
-// all, so the app reports the Knowledge Graph unavailable there (src/shared/embedding-runtime.ts),
+// all, so the app reports the Knowledge Graph unavailable there (src/shared/retrieval/embedding-runtime.ts),
 // and build/afterPack.js skips the packaged embed worker probe for it.
 //
 // Both read embedding-runtime-gaps.json, and this checks that list against the bindings the

@@ -4,6 +4,8 @@
  * as soon as its page loads, before React mounts the pane's subscriber, so
  * without the hold that click opens nothing anywhere.
  */
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { createBufferedPush } from '../../src/preload/buffered-push';
 
@@ -44,5 +46,19 @@ describe('createBufferedPush', () => {
     const next = vi.fn();
     push.subscribe(next);
     expect(next).toHaveBeenCalledExactlyOnceWith('held');
+  });
+});
+
+describe('the pushes the preload holds', () => {
+  // The preload cannot be imported outside Electron, so its wiring is read as text.
+  const preloadSource = fs.readFileSync(path.join(__dirname, '../../src/preload/preload.ts'), 'utf8');
+
+  it('holds a detached Command Terminal reveal sent before the panel subscribes', () => {
+    // Main sends it on the page's did-finish-load, and the panel subscribes in an effect after
+    // its first commit. A listener registered inside the method missed the reveal.
+    expect(preloadSource).toMatch(/onCommandTerminalReveal: \(callback\) => (\w+)\.subscribe\(callback\)/);
+    const holder = /onCommandTerminalReveal: \(callback\) => (\w+)\.subscribe/.exec(preloadSource)?.[1];
+    expect(preloadSource).toContain(`const ${holder} = createBufferedPush`);
+    expect(preloadSource).toMatch(new RegExp(`ipcRenderer\\.on\\(IPC\\.POPOUT_COMMAND_TERMINAL_REVEAL[^]*?${holder}\\.deliver\\(`));
   });
 });

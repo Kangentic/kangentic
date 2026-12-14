@@ -38,8 +38,8 @@
 import { i18n } from '@lingui/core';
 import { msg } from '@lingui/core/runtime-macro';
 import type { Session, Task } from '../../shared/types';
-import { namingAgentReady } from '../../shared/answer-agent';
-import { requiresUserInteraction } from '../../shared/activity-state';
+import { namingAgentReady } from '../../shared/retrieval/answer-agent';
+import { requiresUserInteraction } from '../../shared/activity-engine/activity-state';
 import { useBoardStore } from '../stores/board-store';
 import { useConfigStore } from '../stores/config-store';
 import { useProjectStore } from '../stores/project-store';

@@ -1,10 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { movedPastSlop } from '../../../shared/artifacts/artifact-marks';
 import { reportRendererFailure } from '../../utils/renderer-failure';
 
-// The canvas a stroke is drawn on before it joins an annotation. Strokes are
-// in CSS px relative to the canvas's bounding rect. The canvas shows a stroke
-// only until the page layer draws it, and the capture compositor blits any
-// still showing when Send captures the page.
+// Mark mode's canvas over the page (#1370 [17]). A press that moves past the
+// click slop draws a stroke; one that does not is a click, which picks the
+// page element under it. A move with nothing pressed is a hover, the wheel
+// and a middle-button drag scroll the page, all through the host's callbacks.
+//
+// Strokes are in CSS px relative to the canvas's bounding rect. The canvas
+// shows a stroke only until the page layer draws it, and the capture
+// compositor blits any still showing when Send captures the page.
 
 export interface DrawPoint {
   x: number;
@@ -16,20 +21,22 @@ export type Stroke = DrawPoint[];
 /** `PointerEvent.button` and its `buttons` flag for the left button. */
 const LEFT_BUTTON = 0;
 const LEFT_BUTTON_FLAG = 1;
+/** `PointerEvent.button` for the middle button. */
+const MIDDLE_BUTTON = 1;
 
 /**
- * What a `pointermove` does to a stroke when other buttons are in play. A chorded
+ * What a `pointermove` does to a press when other buttons are in play. A chorded
  * press has `button` 0 with its flag set. A release of the left button under
  * another one leaves the flag off, and with nothing left to fire `pointerup`, that
- * move is the stroke's only end.
+ * move is the press's only end.
  */
 export function chordedStrokeChange(
-  drawing: boolean,
+  pressed: boolean,
   event: { button: number; buttons: number },
 ): 'start' | 'end' | null {
   const leftHeld = (event.buttons & LEFT_BUTTON_FLAG) !== 0;
-  if (!drawing && event.button === LEFT_BUTTON && leftHeld) return 'start';
-  if (drawing && event.button === LEFT_BUTTON && !leftHeld) return 'end';
+  if (!pressed && event.button === LEFT_BUTTON && leftHeld) return 'start';
+  if (pressed && event.button === LEFT_BUTTON && !leftHeld) return 'end';
   return null;
 }
 
@@ -45,6 +52,14 @@ interface UseDrawingOverlayOptions {
    * never blinks out between the two.
    */
   onStrokeEnd?: (stroke: Stroke) => Promise<void> | void;
+  /** A press that never moved past the click slop, at the point it started. */
+  onClick?: (point: DrawPoint) => void;
+  /** The pointer moved with nothing pressed, or left the canvas (null). */
+  onHover?: (point: DrawPoint | null) => void;
+  /** A wheel turn over the canvas, at its point. */
+  onWheel?: (event: React.WheelEvent<HTMLCanvasElement>, point: DrawPoint) => void;
+  /** A middle-button drag moved by `(deltaX, deltaY)` screen px, now at `point`. */
+  onMiddleDrag?: (deltaX: number, deltaY: number, point: DrawPoint) => void;
 }
 
 /** A press on the canvas keeps focus where it is. The canvas takes no focus, so
@@ -59,11 +74,19 @@ export function useDrawingOverlay({
   lineWidth = 3,
   onStrokeStart,
   onStrokeEnd,
+  onClick,
+  onHover,
+  onWheel,
+  onMiddleDrag,
 }: UseDrawingOverlayOptions) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [strokes, setStrokes] = useState<Stroke[]>([]);
   const drawingRef = useRef(false);
   const currentStrokeRef = useRef<Stroke>([]);
+  /** Where a left press started, until it moves past the slop (a stroke) or lifts (a click). */
+  const pressStartRef = useRef<DrawPoint | null>(null);
+  /** The last point of a middle-button drag. */
+  const middleLastRef = useRef<DrawPoint | null>(null);
 
   const sizeCanvas = useCallback(() => {
     const canvas = canvasRef.current;
@@ -109,20 +132,55 @@ export function useDrawingOverlay({
     return { x: event.clientX - rect.left, y: event.clientY - rect.top };
   }, []);
 
+  const releaseCapture = useCallback((pointerId: number) => {
+    try {
+      canvasRef.current?.releasePointerCapture(pointerId);
+    } catch {
+      // report-ok: the capture was already released by the browser (fast drags
+      // can fire pointerLeave + pointerUp in close succession; the second
+      // release throws InvalidPointerId on some browser builds).
+    }
+  }, []);
+
   const onPointerDown = useCallback((event: React.PointerEvent<HTMLCanvasElement>) => {
     if (!enabled) return;
     const point = pointFromEvent(event);
     if (!point) return;
-    drawingRef.current = true;
-    const started: Stroke = [point];
-    currentStrokeRef.current = started;
+    if (event.button === MIDDLE_BUTTON) {
+      middleLastRef.current = point;
+      canvasRef.current?.setPointerCapture(event.pointerId);
+      return;
+    }
+    if (event.button !== LEFT_BUTTON) return;
+    // A click or a stroke: the move past the slop decides.
+    pressStartRef.current = point;
     canvasRef.current?.setPointerCapture(event.pointerId);
+  }, [enabled, pointFromEvent]);
+
+  const startStroke = useCallback((start: DrawPoint, point: DrawPoint) => {
+    drawingRef.current = true;
+    const started: Stroke = [start, point];
+    currentStrokeRef.current = started;
     setStrokes((previous) => [...previous, started]);
+    onHover?.(null);
     onStrokeStart?.();
-  }, [enabled, onStrokeStart, pointFromEvent]);
+  }, [onHover, onStrokeStart]);
 
   const onPointerUp = useCallback((event: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!drawingRef.current) return;
+    if (middleLastRef.current) {
+      middleLastRef.current = null;
+      releaseCapture(event.pointerId);
+      return;
+    }
+    const pressStart = pressStartRef.current;
+    pressStartRef.current = null;
+    if (!drawingRef.current) {
+      if (!pressStart) return;
+      releaseCapture(event.pointerId);
+      // A lift outside the canvas is not a click on the page.
+      if (event.type === 'pointerup') onClick?.(pressStart);
+      return;
+    }
     drawingRef.current = false;
     const finished = currentStrokeRef.current;
     if (onStrokeEnd && finished.length > 0) {
@@ -133,21 +191,28 @@ export function useDrawingOverlay({
         })
         .finally(() => setStrokes((previous) => previous.filter((stroke) => stroke !== finished)));
     }
-    try {
-      canvasRef.current?.releasePointerCapture(event.pointerId);
-    } catch {
-      // report-ok: the capture was already released by the browser (fast drags
-      // can fire pointerLeave + pointerUp in close succession; the second
-      // release throws InvalidPointerId on some browser builds).
-    }
+    releaseCapture(event.pointerId);
     currentStrokeRef.current = [];
-  }, [onStrokeEnd]);
+  }, [onClick, onStrokeEnd, releaseCapture]);
+
+  const onPointerLeave = useCallback((event: React.PointerEvent<HTMLCanvasElement>) => {
+    onHover?.(null);
+    onPointerUp(event);
+  }, [onHover, onPointerUp]);
 
   const onPointerMove = useCallback((event: React.PointerEvent<HTMLCanvasElement>) => {
     if (!enabled) return;
+    const point = pointFromEvent(event);
+    if (!point) return;
+    const middleLast = middleLastRef.current;
+    if (middleLast) {
+      middleLastRef.current = point;
+      onMiddleDrag?.(point.x - middleLast.x, point.y - middleLast.y, point);
+      return;
+    }
     // The left button going down or up with another one held, push-to-talk above
     // all, reports as a move and fires neither `pointerdown` nor `pointerup`.
-    const change = chordedStrokeChange(drawingRef.current, event);
+    const change = chordedStrokeChange(drawingRef.current || pressStartRef.current !== null, event);
     if (change === 'start') {
       onPointerDown(event);
       return;
@@ -156,9 +221,15 @@ export function useDrawingOverlay({
       onPointerUp(event);
       return;
     }
-    if (!drawingRef.current) return;
-    const point = pointFromEvent(event);
-    if (!point) return;
+    const pressStart = pressStartRef.current;
+    if (!drawingRef.current) {
+      if (!pressStart) {
+        onHover?.(point);
+        return;
+      }
+      if (movedPastSlop(pressStart.x, pressStart.y, point.x, point.y)) startStroke(pressStart, point);
+      return;
+    }
     // Capture the new array at schedule time. Without this, fast drags
     // race onPointerUp/onPointerLeave: if up fires between the setStrokes
     // schedule and flush, the updater reads currentStrokeRef.current
@@ -171,13 +242,23 @@ export function useDrawingOverlay({
       next[next.length - 1] = nextStroke;
       return next;
     });
-  }, [enabled, onPointerDown, onPointerUp, pointFromEvent]);
+  }, [enabled, onMiddleDrag, onHover, onPointerDown, onPointerUp, pointFromEvent, startStroke]);
+
+  const onWheelEvent = useCallback((event: React.WheelEvent<HTMLCanvasElement>) => {
+    if (!enabled || !onWheel) return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    onWheel(event, { x: event.clientX - rect.left, y: event.clientY - rect.top });
+  }, [enabled, onWheel]);
 
   // Reset transient draw state whenever enabled toggles. Catches the case
-  // where the user toggles draw off and on again to "kick" stuck state.
+  // where the user toggles the mode off and on again to "kick" stuck state.
   useEffect(() => {
     drawingRef.current = false;
     currentStrokeRef.current = [];
+    pressStartRef.current = null;
+    middleLastRef.current = null;
   }, [enabled]);
 
   return {
@@ -189,7 +270,8 @@ export function useDrawingOverlay({
       onPointerMove,
       onPointerUp,
       onPointerCancel: onPointerUp,
-      onPointerLeave: onPointerUp,
+      onPointerLeave,
+      onWheel: onWheelEvent,
     },
   };
 }

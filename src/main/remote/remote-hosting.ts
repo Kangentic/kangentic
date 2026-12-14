@@ -34,7 +34,7 @@ import { RemoteHostService } from './remote-host-service';
 import { createSpawnAgentProbe, probeAgentOnHost, type HostAgentProbe } from './host-agent-probe';
 import { invalidateHostAgentList } from '../agent/agent-list';
 import type { ProjectRemote } from '../../shared/types';
-import { isRuntimeDefect } from '../../shared/handled-error-copy';
+import { isRuntimeDefect } from '../../shared/error-reporting/handled-error-copy';
 import { remoteHostReporter, remoteProgramUpdateReporter } from './remote-report';
 import { RemoteSessionRelay } from './remote-session-relay';
 import { createLiveSpawnRefusalSettler } from './live-spawn-refusal';
@@ -84,6 +84,7 @@ export interface RemoteHostingDeps {
    * tasks. The program update waits for what it returns, so it counts the agents recovery took back.
    */
   onHostFirstConnected?: (hostId: string) => void | Promise<void>;
+  onHostReconnected?: (hostId: string) => void | Promise<void>;
   /**
    * This app's sessions as an update of a host's program needs them (`ipc/helpers/program-update-sessions.ts`).
    * Without it no host's program is replaced.
@@ -273,6 +274,10 @@ export function createRemoteHosting(deps: RemoteHostingDeps): RemoteHosting {
       }, REFUSAL_AFTER_HELLO_MS);
       timer.unref?.();
       firstConnectTimers.set(hostId, timer);
+    } else if (event.state === 'connected' && firstConnected.has(event.hostId)) {
+      void Promise.resolve(deps.onHostReconnected?.(event.hostId))
+        // report-ok: project recovery reports its own failure.
+        .catch(() => undefined);
     } else if (event.state !== 'connected' && !firstConnected.has(event.hostId)) {
       cancelFirstConnectWait(event.hostId);
     }

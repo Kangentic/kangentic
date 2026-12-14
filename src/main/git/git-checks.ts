@@ -1,7 +1,7 @@
 import { execFileAsync } from '../utility-process/off-main-exec';
 import path from 'node:path';
 import fs from 'node:fs';
-import { slugify } from '../../shared/slugify';
+import { slugify } from '../../shared/utils/slugify';
 import { remoteGitRunnerFor } from './remote-git';
 
 

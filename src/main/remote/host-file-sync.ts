@@ -32,7 +32,7 @@ import { isUnderLocalRoot, localPathToHost, type SshCliPlace } from '../agent/sh
 import { isPlainRelativePath, type RemoteFileDeclaration } from '../agent/shared/remote-files';
 import { isHostNotADirectoryError, type HostFileWrite } from './protocol/messages';
 import { remoteHostReporter } from './remote-report';
-import { RefusalError } from '../../shared/refusal';
+import { RefusalError } from '../../shared/error-reporting/refusal';
 
 const LOG_TAG = '[HOST_FILES]';
 /** The helper's read cap. A file this size may have been cut short, so it is never edited or pushed back. */

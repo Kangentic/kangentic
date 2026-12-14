@@ -54,7 +54,7 @@ import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { adaptCommandForShell, quoteArg } from '../../../src/shared/paths';
+import { adaptCommandForShell, quoteArg } from '../../../src/main/shared/paths';
 
 /** The value KNG_PROBE holds in every probe run. */
 export const PROBE_EXPANSION = 'EXPANDED';

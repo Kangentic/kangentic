@@ -19,6 +19,7 @@ import { EventEmitter } from 'node:events';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import type { WorktreeRemovalCaller } from '../../src/main/git/worktree-manager';
 import type { AgentParser, CrashRecord, SessionIdStoreEvidence } from '../../src/shared/types';
 
 type SpawnBehavior = { exitCode: number; stderr?: string };
@@ -30,8 +31,10 @@ const hoisted = vi.hoisted(() => ({
   /** Whether the node_modules link was left in place, which refuses the removal. */
   removeNodeModulesPath: vi.fn(async (_target: string, _options?: unknown): Promise<boolean> => false),
   describeWorktreeHolders: vi.fn(
-    async (): Promise<Array<{ pid: number; image: string; commandLine: string }>> => [],
+    async (): Promise<Array<{ pid: number; image: string; commandLine: string; fromKangentic: boolean }>> => [],
   ),
+  /** What the removal's reap ended: a non-empty list makes a second attempt and `reaped: some`. */
+  reapProcessesForWorktree: vi.fn(async (): Promise<Array<{ pid: number }>> => []),
   spawnBehavior: { current: { exitCode: 0 } as SpawnBehavior },
   ipcHandlers: new Map<string, (event: unknown, ...handlerArguments: unknown[]) => unknown>(),
   appListeners: new Map<string, (...listenerArguments: unknown[]) => unknown>(),
@@ -87,7 +90,7 @@ vi.mock('../../src/main/git/rm-with-retry', () => ({
     error instanceof Error && error.name === 'WorktreeRemovalTimeoutError',
 }));
 vi.mock('../../src/main/git/zombie-reaper', () => ({
-  reapProcessesForWorktree: vi.fn(async () => []),
+  reapProcessesForWorktree: () => hoisted.reapProcessesForWorktree(),
   describeWorktreeHolders: () => hoisted.describeWorktreeHolders(),
   describeHolder: (holder: { pid: number; image: string }) => `${holder.image} (pid ${holder.pid})`,
 }));
@@ -128,6 +131,8 @@ beforeEach(() => {
   hoisted.removeNodeModulesPath.mockResolvedValue(false);
   hoisted.describeWorktreeHolders.mockReset();
   hoisted.describeWorktreeHolders.mockResolvedValue([]);
+  hoisted.reapProcessesForWorktree.mockReset();
+  hoisted.reapProcessesForWorktree.mockResolvedValue([]);
   hoisted.ipcHandlers.clear();
   hoisted.appListeners.clear();
   vi.resetModules();
@@ -195,6 +200,51 @@ describe('worktree removal failure report', () => {
     expect(tags).toMatchObject({ caller: 'cleanup', path_class: 'node_modules', syscall: 'unlink' });
     // The path never leaves: it holds the task's folder name.
     expect(JSON.stringify(tags)).not.toContain('task-moderate');
+  });
+
+  // The Done move's background removals happen after the board moved, so no user
+  // sees them fail: they send as warnings, under a fingerprint of their own so they
+  // never set the priority of a user's own removal's EBUSY issue.
+  it('sends a background Done removal as a warning, and a user\'s own removal as an error', async () => {
+    await removeFailingWorktree('moderate', busyError('unlink', path.join(worktreePathFor('moderate'), 'src', 'a.ts')), { caller: 'done_retry_final', reapLeftRunning: false });
+    await removeFailingWorktree('moderate', busyError('unlink', path.join(worktreePathFor('moderate'), 'src', 'b.ts')), { caller: 'cleanup', reapLeftRunning: false });
+
+    const sends = hoisted.reportHandledError.mock.calls.map((call) => ({ caller: (call[1] as Record<string, string>).caller, fingerprint: call[3], level: call[4] }));
+    expect(sends).toEqual([
+      { caller: 'done_retry_final', fingerprint: ['handled-env', 'WorktreeRemovalFailedError', 'EBUSY', 'warning'], level: 'warning' },
+      { caller: 'cleanup', fingerprint: ['handled-env', 'WorktreeRemovalFailedError', 'EBUSY'], level: 'error' },
+    ]);
+  });
+
+  // Every caller in the union, so a new one has to choose a level here too. The error is a
+  // file-level EBUSY with no holder, which reaches the report on every platform (the win32
+  // no-holder count path only takes a folder refusal).
+  const REMOVAL_CALLER_LEVELS: ReadonlyArray<readonly [WorktreeRemovalCaller, 'warning' | 'error']> = [
+    ['done_fallback', 'warning'],
+    ['done_retry_delayed', 'warning'],
+    ['done_retry_final', 'warning'],
+    ['startup_retry', 'warning'],
+    ['done_retry_stop', 'error'],
+    ['done_retry_recheck', 'error'],
+    ['done_retry_late_reap', 'error'],
+    ['cleanup', 'error'],
+    ['stale_cleanup', 'error'],
+    ['mcp_delete', 'error'],
+    ['project_delete', 'error'],
+    ['spare', 'error'],
+    ['create_clear', 'error'],
+    ['other', 'error'],
+  ];
+
+  it.each(REMOVAL_CALLER_LEVELS)('reports a %s removal at level %s', async (caller, expectedLevel) => {
+    await removeFailingWorktree('moderate', busyError('unlink', path.join(worktreePathFor('moderate'), 'src', 'a.ts')), { caller, reapLeftRunning: false });
+
+    expect(hoisted.reportHandledError).toHaveBeenCalledTimes(1);
+    const call = hoisted.reportHandledError.mock.calls[0];
+    expect((call[1] as Record<string, string>).caller).toBe(caller);
+    expect(call[4]).toBe(expectedLevel);
+    const fingerprint = call[3] as string[];
+    expect(fingerprint.includes('warning')).toBe(expectedLevel === 'warning');
   });
 
   it('names the folder itself and its .git apart from the rest', async () => {
@@ -281,7 +331,7 @@ describe('worktree removal failure report', () => {
   it('tags a removal as held when a process was seen holding the folder', async () => {
     // The reap and the holder scan are skipped under NODE_ENV=test, so run as production.
     vi.stubEnv('NODE_ENV', 'production');
-    hoisted.describeWorktreeHolders.mockResolvedValue([{ pid: 4242, image: 'node', commandLine: 'node x' }]);
+    hoisted.describeWorktreeHolders.mockResolvedValue([{ pid: 4242, image: 'node', commandLine: 'node x', fromKangentic: false }]);
 
     await removeFailingWorktree('thorough', new TypeError('EBUSY'));
 
@@ -289,6 +339,78 @@ describe('worktree removal failure report', () => {
     expect(hoisted.reportHandledError.mock.calls[0][1]).toMatchObject({
       profile: 'thorough',
       holders: 'some',
+    });
+  });
+
+  // Sentry DESKTOP-3P on 0.71.0: a holder-seen pair whose report could not say whether the
+  // reap had ended anything, or whether the holder was Kangentic's own.
+  describe('what held the folder, and whether the reap ended anything', () => {
+    const holderImage = 'holder-image-7f3a.exe';
+    const holderCommandLine = `${holderImage} --secret-token=abc123 serve`;
+
+    function arrangeProduction(fromKangentic: boolean | null, reapEnded: boolean): void {
+      // The reap and the holder scan are skipped under NODE_ENV=test, so run as production.
+      vi.stubEnv('NODE_ENV', 'production');
+      hoisted.reapProcessesForWorktree.mockResolvedValue(reapEnded ? [{ pid: 999 }] : []);
+      hoisted.describeWorktreeHolders.mockResolvedValue(fromKangentic === null
+        ? []
+        : [{ pid: 4242, image: holderImage, commandLine: holderCommandLine, fromKangentic }]);
+    }
+
+    it.each([
+      { name: 'a holder of Kangentic\'s own after a reap that ended a process', fromKangentic: true, reapEnded: true, holderTree: 'kangentic', reaped: 'some' },
+      { name: 'a holder outside the app after a reap that ended nothing', fromKangentic: false, reapEnded: false, holderTree: 'outside', reaped: 'none' },
+      { name: 'no holder named', fromKangentic: null, reapEnded: false, holderTree: 'none', reaped: 'none' },
+    ])('tags $name', async ({ fromKangentic, reapEnded, holderTree, reaped }) => {
+      arrangeProduction(fromKangentic, reapEnded);
+
+      await removeFailingWorktree('moderate', busyError('unlink', path.join(worktreePathFor('moderate'), 'src', 'index.ts')), { caller: 'cleanup' });
+
+      expect(hoisted.reportHandledError).toHaveBeenCalledTimes(1);
+      expect(hoisted.reportHandledError.mock.calls[0][1]).toMatchObject({ holder_tree: holderTree, reaped });
+    });
+
+    const kangenticHolder = { pid: 4242, image: holderImage, commandLine: holderCommandLine, fromKangentic: true };
+    const outsideHolder = { pid: 4343, image: holderImage, commandLine: holderCommandLine, fromKangentic: false };
+
+    it.each([
+      { name: 'Kangentic\'s first', holders: [kangenticHolder, outsideHolder] },
+      { name: 'Kangentic\'s last', holders: [outsideHolder, kangenticHolder] },
+    ])('tags a mix of holders as Kangentic\'s own when one is, with $name', async ({ holders }) => {
+      vi.stubEnv('NODE_ENV', 'production');
+      hoisted.describeWorktreeHolders.mockResolvedValue(holders);
+
+      await removeFailingWorktree('moderate', busyError('unlink', path.join(worktreePathFor('moderate'), 'src', 'index.ts')), { caller: 'cleanup' });
+
+      expect(hoisted.reportHandledError).toHaveBeenCalledTimes(1);
+      expect(hoisted.reportHandledError.mock.calls[0][1]).toMatchObject({ holder_tree: 'kangentic', holders: 'some' });
+    });
+
+    it('marks each holder in the local remove-finished line as kangentic or outside', async () => {
+      vi.stubEnv('NODE_ENV', 'production');
+      hoisted.describeWorktreeHolders.mockResolvedValue([kangenticHolder, outsideHolder]);
+
+      await removeFailingWorktree('moderate', busyError('unlink', path.join(worktreePathFor('moderate'), 'src', 'index.ts')), { caller: 'cleanup' });
+
+      const finishedLines = vi.mocked(console.warn).mock.calls
+        .map((logArguments) => String(logArguments[0]))
+        .filter((line) => line.includes('[WORKTREE] remove finished') && line.includes('removed=false'));
+      expect(finishedLines).toHaveLength(1);
+      expect(finishedLines[0]).toContain('pid=4242 tree=kangentic');
+      expect(finishedLines[0]).toContain('pid=4343 tree=outside');
+    });
+
+    it('sends neither the holder\'s name nor its command line', async () => {
+      arrangeProduction(true, true);
+
+      await removeFailingWorktree('moderate', busyError('unlink', path.join(worktreePathFor('moderate'), 'src', 'index.ts')), { caller: 'cleanup' });
+
+      expect(hoisted.reportHandledError).toHaveBeenCalledTimes(1);
+      const sent = JSON.stringify([hoisted.reportHandledError.mock.calls, hoisted.trackEvent.mock.calls], (_key, value: unknown) => (
+        value instanceof Error ? { name: value.name, message: value.message, stack: value.stack } : value
+      ));
+      expect(sent).not.toContain('holder-image-7f3a');
+      expect(sent).not.toContain('secret-token');
     });
   });
 
@@ -413,6 +535,23 @@ describe('worktree removal failure report', () => {
       });
     });
 
+    // A reap that ended a process, then a holder scan that names nothing: still the counted
+    // no-holder shape, so `reaped: some` alone never turns it into a report. That the holder
+    // scan reads live rows after a kill is zombie-reaper.test.ts's red-green test, since the
+    // reaper is mocked here.
+    it.each(['done_fallback', 'done_retry_delayed'] as const)('counts %s whose reap ended the only holder it could see', async (caller) => {
+      stubPlatform('win32');
+      // The reap and the holder scan are skipped under NODE_ENV=test, so run as production.
+      vi.stubEnv('NODE_ENV', 'production');
+      hoisted.reapProcessesForWorktree.mockResolvedValue([{ pid: 999 }]);
+
+      const removed = await removeFailingWorktree('moderate', rootBusy(), { caller, reapLeftRunning: false });
+
+      expect(removed).toBe(false);
+      expect(hoisted.reportHandledError).not.toHaveBeenCalled();
+      expect(removalCounts()).toEqual([expect.objectContaining({ reason: 'no_holder_seen', caller })]);
+    });
+
     // The reap-left-running count is checked first. Stubbing win32 makes the shape also
     // match the no-holder count, so swapping the two branches would change the reason.
     it.each(['done_fallback', 'done_retry_delayed'] as const)('counts %s as a reap leftover, not as an unexplained hold', async (caller) => {
@@ -446,7 +585,7 @@ describe('worktree removal failure report', () => {
         arrange: () => {
           // The holder scan is skipped under NODE_ENV=test, so run as production.
           vi.stubEnv('NODE_ENV', 'production');
-          hoisted.describeWorktreeHolders.mockResolvedValue([{ pid: 4242, image: 'node', commandLine: 'node x' }]);
+          hoisted.describeWorktreeHolders.mockResolvedValue([{ pid: 4242, image: 'node', commandLine: 'node x', fromKangentic: false }]);
         },
         tags: { holders: 'some' },
       },
@@ -482,7 +621,7 @@ describe('worktree removal failure report', () => {
         arrange: () => {
           // The holder scan is skipped under NODE_ENV=test, so run as production.
           vi.stubEnv('NODE_ENV', 'production');
-          hoisted.describeWorktreeHolders.mockResolvedValue([{ pid: 4242, image: 'node', commandLine: 'node x' }]);
+          hoisted.describeWorktreeHolders.mockResolvedValue([{ pid: 4242, image: 'node', commandLine: 'node x', fromKangentic: false }]);
         },
         tags: { holders: 'some' },
       },

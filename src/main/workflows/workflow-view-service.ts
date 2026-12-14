@@ -20,10 +20,10 @@ import type {
   WorkflowViewLink,
   WorkflowViewTask,
 } from '../../shared/types';
-import { boardEnds, plannedRouteSteps, routeFromColumns, routeSteps, taskPlace } from '../../shared/workflow-route';
-import { WORKFLOW_REFUSALS } from '../../shared/workflow-refusals';
-import { DEFAULT_RUN_SETTINGS, hasRunSettings } from '../../shared/workflow-run-settings';
-import { UNNAMED_BLOCKER_LABEL } from '../../shared/workflow-waiting';
+import { boardEnds, plannedRouteSteps, routeFromColumns, routeSteps, taskPlace } from '../../shared/workflows/workflow-route';
+import { WORKFLOW_REFUSALS } from '../../shared/workflows/workflow-refusals';
+import { DEFAULT_RUN_SETTINGS, hasRunSettings } from '../../shared/workflows/workflow-run-settings';
+import { UNNAMED_BLOCKER_LABEL } from '../../shared/workflows/workflow-waiting';
 import { getExistingProjectDb, getProjectDb } from '../db/database';
 import { TaskRepository } from '../db/repositories/task-repository';
 import { TaskMoveRepository } from '../db/repositories/task-move-repository';
@@ -55,6 +55,7 @@ import {
   parseRunSettingsInput,
   plannedPlanApproval,
   plannedWaitRefusal,
+  startedWaiters,
   removeFromWorkflow,
   requireProfileOnBoard,
   requireWorkflow,
@@ -158,7 +159,7 @@ export function readWorkflowDetail(context: IpcContext, homeProjectId: string, w
       };
     });
     const links = draft.links.map((link): WorkflowViewLink => ({ blockerKey: link.blocker, blockedKey: link.blocked }));
-    return { workflow, homeProjectId, tasks, links, projectNames, boardEnds: ends };
+    return { workflow, homeProjectId, tasks, links, projectNames, boardEnds: ends, startedWaiters: startedWaiters(homeProjectId, draft) };
   }
 
   const { tasks: created, unreadProjectIds } = readWorkflowTasks(context, homeProjectId, workflowId);
@@ -205,7 +206,7 @@ export function readWorkflowDetail(context: IpcContext, homeProjectId: string, w
   const links = linkRows
     .filter((link) => present.has(link.blocker_task_id) && present.has(link.blocked_task_id))
     .map((link): WorkflowViewLink => ({ blockerKey: link.blocker_task_id, blockedKey: link.blocked_task_id }));
-  return { workflow, homeProjectId, tasks, links, projectNames, boardEnds: ends };
+  return { workflow, homeProjectId, tasks, links, projectNames, boardEnds: ends, startedWaiters: [] };
 }
 
 /**
@@ -349,7 +350,7 @@ function summarize(context: IpcContext, homeProjectId: string, workflow: Workflo
     if (place !== 'done') {
       const stallReason = stallOf(projectId, task);
       if (stallReason !== null) stalledTasks.push({ taskId: task.id, displayId: task.display_id, reason: stallReason });
-      boardTasks[task.id] = { waitingFor, hasLinks: linked.has(task.id), stallReason };
+      boardTasks[task.id] = { displayId: task.display_id, waitingFor, hasLinks: linked.has(task.id), stallReason };
     }
   }
   const summary: WorkflowSummary = {

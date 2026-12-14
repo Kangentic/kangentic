@@ -7,8 +7,8 @@ import type {
   TaskIssueLink,
 } from '../../../shared/types';
 import { writeTransaction } from '../transaction';
-import { RefusalError } from '../../../shared/refusal';
-import { NO_CONNECTED_SERVERS, parseIssueLink, toTaskIssueLink, type IssueLinkServers } from '../../../shared/issue-reference';
+import { RefusalError } from '../../../shared/error-reporting/refusal';
+import { NO_CONNECTED_SERVERS, parseIssueLink, toTaskIssueLink, type IssueLinkServers } from '../../../shared/issue-links/issue-reference';
 import { IssueLinkRepository } from './issue-link-repository';
 
 /**

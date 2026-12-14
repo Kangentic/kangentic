@@ -22,7 +22,7 @@ import { isLinkOpenGesture, isPlainClick, planLinkActions } from '../../src/rend
 import { createTerminalLinkTargets, readLinkClickTarget } from '../../src/renderer/utils/terminal-links/link-targets';
 import { createTerminalLinkGesture, heldPressAfterReport, isButtonReport, LINK_CLICK_DRAG_THRESHOLD_PX } from '../../src/renderer/utils/terminal-links/link-gesture';
 import { formatComboSegments } from '../../src/renderer/utils/keybindings';
-import { comboToAccelerator, KEYBINDINGS } from '../../src/shared/keybindings';
+import { comboToAccelerator, KEYBINDINGS } from '../../src/shared/keybindings/keybindings';
 
 function click(modifiers: { ctrl?: boolean; meta?: boolean; alt?: boolean; shift?: boolean } = {}) {
   return { ctrlKey: modifiers.ctrl === true, metaKey: modifiers.meta === true, altKey: modifiers.alt === true, shiftKey: modifiers.shift === true };

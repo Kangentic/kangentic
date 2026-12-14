@@ -14,6 +14,10 @@ import type { SessionManager } from './session-manager';
  * agent that reports its start has not, since a screen its CLI draws before it
  * runs takes an Enter as "No, exit" (beside Sentry DESKTOP-2E).
  *
+ * A prompt no hook reports is read off the screen
+ * (`SessionManager.automatedKeysScreenBlocker`). Claude's account prompt opens
+ * after SessionStart, with its focus on "Exit Claude Code".
+ *
  * The cost is deliberate: a message meant for a running agent waits while a
  * foreground tool runs, and goes in between tool calls instead.
  */
@@ -33,7 +37,10 @@ export class KeysReachedPermissionPromptError extends Error {
   }
 }
 
-/** Sessions whose current refusal was already logged, keyed by its reason. */
+/**
+ * The refusal last logged for each session. It keeps a refusal to one log line, and
+ * it is where a prompt on the screen is remembered (`automatedKeysHoldReason`).
+ */
 const loggedRefusals = new Map<string, string>();
 
 /**
@@ -46,7 +53,10 @@ function logRefusal(sessionId: string, reason: string, source: string): void {
   console.log(`[automated-keys] ${source}: holding keys for session ${sessionId.slice(0, 8)}: ${reason}`);
 }
 
-/** Why the session may not take automated keys now, or null. Logs a refusal once. */
+/**
+ * Why the session may not take automated keys now, or null, as far as main can
+ * tell without reading the screen. Logs a refusal once.
+ */
 export function automatedKeysRefusal(sessionManager: SessionManager, sessionId: string, source: string): string | null {
   const reason = sessionManager.automatedKeysBlocker(sessionId);
   if (reason) logRefusal(sessionId, reason, source);
@@ -54,10 +64,19 @@ export function automatedKeysRefusal(sessionManager: SessionManager, sessionId: 
   return reason;
 }
 
+/** Why a wait that did not clear was still holding, for a message or the log, or null. */
+export function automatedKeysHoldReason(sessionManager: SessionManager, sessionId: string): string | null {
+  return sessionManager.automatedKeysBlocker(sessionId) ?? loggedRefusals.get(sessionId) ?? null;
+}
+
+/** How often a prompt on the screen is read again: closing one may fire no hook. */
+export const SCREEN_RECHECK_MS = 1_000;
+
 /**
  * Wait until the session may take automated keys. Re-checks on every event
  * and activity change of the session, so it resolves the moment the open call
- * ends. Never types anything itself.
+ * ends, and every `SCREEN_RECHECK_MS` while a prompt on the screen holds it.
+ * Never types anything itself.
  */
 export function waitForAutomatedKeysClearance(
   sessionManager: SessionManager,
@@ -65,13 +84,17 @@ export function waitForAutomatedKeysClearance(
   options: { signal?: AbortSignal; timeoutMs: number; source: string },
 ): Promise<AutomatedKeysWait> {
   if (options.signal?.aborted) return Promise.resolve('aborted');
-  if (automatedKeysRefusal(sessionManager, sessionId, options.source) === null) return Promise.resolve('clear');
   return new Promise<AutomatedKeysWait>((resolve) => {
     let settled = false;
+    let readingScreen = false;
+    let screenTimer: ReturnType<typeof setTimeout> | undefined;
     const finish = (result: AutomatedKeysWait): void => {
       if (settled) return;
       settled = true;
+      // A wait given up on leaves no reason for a later wait to read as its own.
+      if (result === 'aborted') loggedRefusals.delete(sessionId);
       clearTimeout(timer);
+      clearTimeout(screenTimer);
       sessionManager.off('event', onEvent);
       sessionManager.off('activity', onActivity);
       sessionManager.off('agent-ran', onEvent);
@@ -79,9 +102,29 @@ export function waitForAutomatedKeysClearance(
       options.signal?.removeEventListener('abort', onAbort);
       resolve(result);
     };
-    const recheck = (): void => {
+    const check = async (): Promise<void> => {
+      // A check asked for while the screen is being read needs none of its own:
+      // the one under way asks the blocker again once it has the screen.
+      if (settled || readingScreen) return;
+      clearTimeout(screenTimer);
+      const reason = sessionManager.automatedKeysBlocker(sessionId);
+      if (reason) {
+        logRefusal(sessionId, reason, options.source);
+        return;
+      }
+      readingScreen = true;
+      const screenReason = await sessionManager.automatedKeysScreenBlocker(sessionId);
+      readingScreen = false;
+      if (settled) return;
+      if (screenReason) {
+        logRefusal(sessionId, screenReason, options.source);
+        screenTimer = setTimeout(recheck, SCREEN_RECHECK_MS);
+        screenTimer.unref?.();
+        return;
+      }
       if (automatedKeysRefusal(sessionManager, sessionId, options.source) === null) finish('clear');
     };
+    const recheck = (): void => void check();
     const onEvent = (eventSessionId: string): void => {
       if (eventSessionId === sessionId) recheck();
     };
@@ -100,6 +143,7 @@ export function waitForAutomatedKeysClearance(
     sessionManager.on('agent-ran', onEvent);
     sessionManager.on('exit', onExit);
     options.signal?.addEventListener('abort', onAbort, { once: true });
+    recheck();
   });
 }
 
@@ -128,7 +172,7 @@ export async function waitUntilAutomatedKeysClear(
     });
     if (result !== 'timeout') return result;
     const minutes = Math.round((Date.now() - startedAt) / 60_000);
-    const reason = sessionManager.automatedKeysBlocker(sessionId) ?? 'it cannot take keys';
+    const reason = automatedKeysHoldReason(sessionManager, sessionId) ?? 'it cannot take keys';
     console.log(`[automated-keys] ${options.source}: still holding keys for session ${sessionId.slice(0, 8)} after ${minutes} min: ${reason}`);
   }
 }

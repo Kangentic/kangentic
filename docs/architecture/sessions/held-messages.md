@@ -96,6 +96,12 @@ its sessions. Its status moves on once, to `delivered_from_hold` (with the sessi
 the [`session_messages_sent` table](../../database/session-tables.md#session_messages_sent-table)
 and [migration 96](../../database/migrations.md).
 
+A held saved prompt is the one row whose text changes on the way out. It is stored as written
+with `template` set (migration 124), and `claimHeldMessages` fills in its task template variables
+from the task as it is at the claim (`heldTexts`), so the live flush and an opening message both
+get the same text. If that fails, the row goes as written and the failure is reported. Every other
+held message has no flag and is never interpolated.
+
 ## How it is delivered
 
 An agent running when the message is sent never sees a hold: the message keeps its own `now` or

@@ -1,6 +1,7 @@
 import { gitAt, type GitClient } from './git-client';
 import { branchAddsNothing, type ReadGit } from './branch-adds-nothing';
 import { RemoteGitUnavailableError } from './remote-git';
+import { HOST_SHA_SHAPE } from './worktree-head';
 import { resolvePRByNumber, pullRequestIsForeignTo } from '../pr/pr-registry';
 import type { PRState } from '../../shared/types';
 
@@ -10,6 +11,19 @@ export interface PrMergeContext {
   prState?: PRState | null;
   /** The linked PR's URL. A PR in another repository has no number this checkout can read. */
   prUrl?: string | null;
+  /**
+   * The linked PR's head commits as the task stores them. A push to a fork by URL
+   * moves no remote-tracking ref, so its commits are on no `--remotes` ref yet
+   * recoverable from the fork. Each is excluded only when the checkout has it.
+   */
+  prHeadShas?: readonly string[] | null;
+}
+
+/** A local branch to count in place of the checkout's HEAD, for a task whose worktree is gone. */
+export interface LocalBranch {
+  name: string;
+  /** The task's base. The project folder's own config does not record it, as a worktree's does. */
+  baseBranch: string;
 }
 
 /** Time budget for the best-effort `gh` merged-state lookup; matches the probe's fetch ceiling. */
@@ -35,23 +49,25 @@ const PR_LOOKUP_TIMEOUT_MS = 5_000;
  * provably-local set, so the result can only drop false positives, never hide
  * genuinely at-risk work.
  */
-export async function countLocalOnlyCommits(checkPath: string, pr?: PrMergeContext): Promise<number> {
+export async function countLocalOnlyCommits(checkPath: string, pr?: PrMergeContext, branch?: LocalBranch): Promise<number> {
   const git = gitAt(checkPath);
+  const tip = branch ? `refs/heads/${branch.name}` : 'HEAD';
 
-  // Commits on HEAD reachable from no remote ref (by SHA). Anything pushed is
-  // recoverable from the remote and excluded here.
-  const localOnly = (await git.raw(['rev-list', 'HEAD', '--not', '--remotes']))
+  // Commits on the branch reachable from no remote ref (by SHA). Anything pushed is
+  // recoverable from the remote and excluded here, a fork PR's head included.
+  const pushedHeads = await existingCommits(git, pr?.prHeadShas ?? []);
+  const localOnly = (await git.raw(['rev-list', tip, '--not', '--remotes', ...pushedHeads]))
     .split('\n')
     .map((line) => line.trim())
     .filter(Boolean);
   if (localOnly.length === 0) return 0;
 
-  const base = await resolveBaseBranch(git);
+  const base = branch?.baseBranch ?? await resolveBaseBranch(git);
 
   // Drop commits already present in the base branch by CONTENT (patch-id). This
   // is what makes a rebase-merged branch read clean: the rebased copies live on
   // origin/<base> under new SHAs, and `git cherry` marks the originals '-'.
-  const contentMerged = await contentMergedShas(git, base);
+  const contentMerged = await contentMergedShas(git, base, tip);
   const remaining = localOnly.filter((sha) => !contentMerged.has(sha));
   if (remaining.length === 0) return 0;
 
@@ -61,9 +77,10 @@ export async function countLocalOnlyCommits(checkPath: string, pr?: PrMergeConte
   // Patch-id cannot see a squash. Merging a squash-merged branch into its base
   // changes nothing, so deleting it loses nothing, with or without a linked PR.
   // The Changes panel asks the same check, so the two agree when they name the same base.
-  // A checkout on the base branch itself is skipped: with no `origin/<base>` the
-  // check compares HEAD with itself and would clear every commit.
-  if (!(await isOnBranch(git, base)) && await branchAddsNothing(readGitOrNull(git), base)) return 0;
+  // The base branch itself is skipped: with no `origin/<base>` the check compares
+  // it with itself and would clear every commit.
+  const isBase = branch ? branch.name === base : await isOnBranch(git, base);
+  if (!isBase && await branchAddsNothing(readGitOrNull(git), base, tip)) return 0;
 
   // A squash the base has since rewritten no longer merges clean. A bounded
   // fresh lookup of the linked PR catches "merged just now, stored state not
@@ -85,6 +102,24 @@ function readGitOrNull(git: GitClient): ReadGit {
   };
 }
 
+/**
+ * The full sha of each commit the checkout holds, from shas a host named. One
+ * absent here (a PR head never fetched) is left out, since `rev-list` would
+ * refuse it and count nothing.
+ */
+async function existingCommits(git: GitClient, shas: readonly string[]): Promise<string[]> {
+  const resolved = await Promise.all(shas.filter((sha) => HOST_SHA_SHAPE.test(sha)).map(async (sha) => {
+    try {
+      const full = (await git.raw(['rev-parse', '--verify', '--quiet', `${sha}^{commit}`])).trim();
+      return HOST_SHA_SHAPE.test(full) ? full : null;
+    } catch (error) { // report-ok: a commit the checkout does not have is an answer here, and a down host is rethrown
+      if (error instanceof RemoteGitUnavailableError) throw error;
+      return null;
+    }
+  }));
+  return [...new Set(resolved.filter((full): full is string => full !== null))];
+}
+
 /** Whether HEAD is the local branch `branch`. A detached HEAD is on no branch. */
 async function isOnBranch(git: GitClient, branch: string): Promise<boolean> {
   try {
@@ -95,12 +130,12 @@ async function isOnBranch(git: GitClient, branch: string): Promise<boolean> {
   }
 }
 
-/** SHAs reachable from HEAD whose patch-id already exists in the base branch. */
-async function contentMergedShas(git: GitClient, base: string): Promise<Set<string>> {
+/** SHAs reachable from `tip` whose patch-id already exists in the base branch. */
+async function contentMergedShas(git: GitClient, base: string, tip: string): Promise<Set<string>> {
   // `origin/<base>` first (current after the probe's fetch), then local `<base>`.
   for (const upstream of [`origin/${base}`, base]) {
     try {
-      const output = await git.raw(['cherry', '-v', upstream, 'HEAD']);
+      const output = await git.raw(['cherry', '-v', upstream, tip]);
       const merged = new Set<string>();
       for (const line of output.split('\n')) {
         const trimmed = line.trim();

@@ -5,7 +5,7 @@
  * Both used to survive a delete.
  */
 import { describe, it, expect, vi } from 'vitest';
-import { pruneProfileReferencesForColumn } from '../../src/shared/board-profile-references';
+import { pruneProfileReferencesForColumn } from '../../src/shared/board/board-profile-references';
 import { pruneDeletedColumnFromProfiles } from '../../src/main/config/board-config/prune-profile-references';
 import type { BoardProfile } from '../../src/shared/types';
 import { BoardConfigUnreadableError } from '../../src/main/config/board-config/config-helpers';

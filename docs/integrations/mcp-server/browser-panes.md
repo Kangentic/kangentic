@@ -21,7 +21,7 @@ sources:
   - resource: src/main/agent/shared/browser-policy-hook.ts
   - resource: src/main/browser/no-caller-refusal.ts
   - resource: src/main/agent/mcp-http/caller-task.ts
-  - resource: src/shared/browser-owner.ts
+  - resource: src/shared/browser/browser-owner.ts
   - resource: src/main/browser/passkey-guard.ts
   - resource: src/main/browser/browser-pane-driver.ts
   - resource: src/main/browser/cdp/drive-tier-context.ts
@@ -110,7 +110,7 @@ Behavior worth knowing:
 - **The drive label says why.** While the agent drives the page, the pane's existing "Agent is driving" label reads "Agent is <reason>", centred on the page's bottom edge and held clear of the annotation bar in either bottom corner. It comes and goes with the veil and the ring, so it is never on screen after the agent's work in the pane is done. The reason rides the agent-input push (`BROWSER_AGENT_INPUT`), looked up by the guest's owner when a drive starts.
 - **The pane it returns carries `visibility`**, the same field [`kangentic_browser_list_panes`](#kangentic_browser_list_panes) reports (`showing` / `hidden` / `parked`, or `offscreen` for a lane). Every value is driveable; it tells you whether the user can currently see what you are doing. On a warm `for-user` call this is a snapshot taken BEFORE the push is applied, so a held pane can still report `hidden` here even though it is being shown. Call `list_panes` afterwards if you need the settled value.
 - **It carries the `navigate` capability tier**, since it always loads a URL. Turning off "Allow navigation" in the Browser automation settings therefore disables this tool too. The tier is checked before anything happens, so a gated-off call never mounts a pane or seeds a URL first.
-- **A backgrounded project gets the surface OFFSCREEN rather than a refusal.** The board window layer renders only the open project's tasks, so no pane can mount for a backgrounded one. The response then carries `offscreen: true` and a `laneId`; the surface is fully driveable, the user sees it exists on the task card, and it becomes a real pane the moment one can mount. This replaced a `project-not-open` refusal that composed with the `no-pane-open` hint into a loop.
+- **A backgrounded project gets the surface OFFSCREEN rather than a refusal.** The board window layer renders only the open project's tasks, so no pane can mount for a backgrounded one. A Design agent whose task has no running agent gets the same. The response then carries `offscreen: true` and a `laneId`; the surface is fully driveable, the user sees it exists on the task card, and it becomes a real pane the moment one can mount. This replaced a `project-not-open` refusal that composed with the `no-pane-open` hint into a loop.
 - Refusals it can return besides the shared ones: `no-caller-task` (the connection names no Kangentic session, a manually configured client; its text tells the agent to say so to the user and names no other browser), `command-terminal-not-running` (the caller's Command Terminal has ended), `browser-pane-disabled` (the project has the Browser pane turned off), `task-not-found`, `no-url` (no `url` passed and no fallback readable - for a backgrounded project neither fallback can be read at all, so pass one), `surface-opening` (the task's surface is still loading its first page; retry), `surface-exists` (a second surface for one task, which the callers prevent), `app-not-ready` (Kangentic is still starting, or its window is gone - also reachable from `close_pane`), and `url-seed-failed` (the URL could not be persisted before the pane was opened).
 
 ### kangentic_browser_close_pane
@@ -134,7 +134,7 @@ Cookie isolation is per task (`persist:kng-<projectId>-<taskId>`) so concurrent 
 
 ### Command Terminal panes
 
-Every Command Terminal has its own Browser pane, the task window's pane at parity, and its agent drives it with the same tools. Its MCP URL names its session, as a task's agent's does, and `resolveMcpCaller` (`src/main/agent/mcp-http/caller-task.ts`) resolves that session to its Command Terminal slot. It never hands out the session's synthetic task id, so the task-keyed tools (the workflow lock, dev ports, steering, automations) see no task. The browser tools key the terminal's surface by its owner key, `command-terminal::<projectId>::<slot>` (`src/shared/browser-owner.ts`), which rides every field a task id rides: the registry entry, the lane, the saved URL, the pop-out window key. `list_panes` reports `owner` (`task` or `command-terminal`), `commandTerminalSlot` and `commandTerminalName` (the name its header shows), so that `taskId` value is never read as a task.
+Every Command Terminal has its own Browser pane, the task window's pane at parity, and its agent drives it with the same tools. Its MCP URL names its session, as a task's agent's does, and `resolveMcpCaller` (`src/main/agent/mcp-http/caller-task.ts`) resolves that session to its Command Terminal slot. It never hands out the session's synthetic task id, so the task-keyed tools (the workflow lock, dev ports, steering, automations) see no task. The browser tools key the terminal's surface by its owner key, `command-terminal::<projectId>::<slot>` (`src/shared/browser/browser-owner.ts`), which rides every field a task id rides: the registry entry, the lane, the saved URL, the pop-out window key. `list_panes` reports `owner` (`task` or `command-terminal`), `commandTerminalSlot` and `commandTerminalName` (the name its header shows), so that `taskId` value is never read as a task.
 
 - **It resolves only its own surface.** A bare call from a Command Terminal never takes the single pane open in the project, which it used to whenever exactly one task had a pane. An explicit `taskId` or handle from `list_panes` still reaches a task's pane in the same project.
 - **`open_pane` shows nothing.** With the panel hidden, it stays hidden: the pane mounts out of sight and the user opening the panel shows it. With the project backgrounded, the surface comes up offscreen as a task's does. The terminal must be running, or the call answers `command-terminal-not-running`.
@@ -211,9 +211,10 @@ What replaces it:
 - **The offscreen form is a FALLBACK, not a choice.** `open_pane` opens a pane whenever one can
   mount, shown or parked, unless the task already holds a live offscreen surface and its task window
   is closed: then the call returns that surface, since mounting a pane would reload the page for
-  nothing. It starts an offscreen surface only when the caller's project is not the one currently
-  open in Kangentic, because the board window layer renders only the open project's tasks and no
-  window can be mounted for a backgrounded one. The response then carries `offscreen: true` and a
+  nothing. It starts an offscreen surface in two cases. The caller's project is not the one currently
+  open in Kangentic: the board window layer renders only the open project's tasks, so no window can
+  be mounted for a backgrounded one. Or the task has no running agent of its own, so its Design agent
+  is asking: a task window shows a Browser pane only beside that agent's terminal. The response then carries `offscreen: true` and a
   `laneId`, so an agent can say the user is not watching rather than reporting a browser they
   cannot see. The fallback stays because removing it recreates a dead end: every drive returns
   `no-pane-open`, whose hint says to call `open_pane`, which used to refuse `project-not-open`.

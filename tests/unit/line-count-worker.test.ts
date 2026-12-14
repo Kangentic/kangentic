@@ -75,7 +75,7 @@ afterEach(() => {
 describe('the line-count worker', () => {
   it('holds at most LINE_COUNT_CONCURRENCY files open while it counts a batch', async () => {
     const content = Buffer.from('line1\nline2\n');
-    vi.spyOn(fs.promises, 'stat').mockResolvedValue({ size: content.length } as never);
+    vi.spyOn(fs.promises, 'stat').mockResolvedValue({ size: content.length, isFile: () => true } as never);
     const handles = trackOpenFileHandles(content);
     vi.spyOn(fs.promises, 'open').mockImplementation(handles.open as never);
     const paths = mockPaths(200);
@@ -99,7 +99,7 @@ describe('the line-count worker', () => {
     const lineCounts = [1, 2, 3, 4, 5, 6];
     const indexOf = (filePath: unknown): number => paths.indexOf(String(filePath));
     vi.spyOn(fs.promises, 'stat').mockImplementation((async (filePath: unknown) => (
-      { size: 'x\n'.repeat(lineCounts[indexOf(filePath)]).length }
+      { size: 'x\n'.repeat(lineCounts[indexOf(filePath)]).length, isFile: () => true }
     )) as never);
     vi.spyOn(fs.promises, 'open').mockImplementation((async (filePath: unknown) => {
       const fileIndex = indexOf(filePath);
@@ -124,7 +124,7 @@ describe('the line-count worker', () => {
 
   it('relays a full descriptor table to main once, by its class, errno and syscall, and still answers the batch', async () => {
     const paths = mockPaths(3);
-    vi.spyOn(fs.promises, 'stat').mockResolvedValue({ size: 12 } as never);
+    vi.spyOn(fs.promises, 'stat').mockResolvedValue({ size: 12, isFile: () => true } as never);
     vi.spyOn(fs.promises, 'open').mockImplementation(async (filePath) => {
       throw fileError('EMFILE', 'open', String(filePath));
     });
@@ -143,7 +143,7 @@ describe('the line-count worker', () => {
   });
 
   it('relays each errno of its own', async () => {
-    vi.spyOn(fs.promises, 'stat').mockResolvedValue({ size: 12 } as never);
+    vi.spyOn(fs.promises, 'stat').mockResolvedValue({ size: 12, isFile: () => true } as never);
     vi.spyOn(fs.promises, 'open').mockImplementation(async (filePath) => {
       throw fileError('EACCES', 'open', String(filePath));
     });
@@ -161,7 +161,7 @@ describe('the line-count worker', () => {
     // value would be a different message from one that is absent. The class
     // and errno pair here (Error with no code) is one no other test relays,
     // since the worker's dedup lasts the whole run of this file.
-    vi.spyOn(fs.promises, 'stat').mockResolvedValue({ size: 12 } as never);
+    vi.spyOn(fs.promises, 'stat').mockResolvedValue({ size: 12, isFile: () => true } as never);
     vi.spyOn(fs.promises, 'open').mockImplementation(async () => {
       throw new Error('the disk went away');
     });
@@ -170,6 +170,24 @@ describe('the line-count worker', () => {
     await resultOf(7);
 
     expect(posted('handledError')).toStrictEqual([{ type: 'handledError', errorName: 'Error' }]);
+  });
+
+  it('relays the number of an errno that has no constant, which its code does not name', async () => {
+    // Sentry DESKTOP-79: the report said only that an open failed. The class name
+    // here is one no other test relays, since the dedup is per class and constant.
+    vi.spyOn(fs.promises, 'stat').mockResolvedValue({ size: 12, isFile: () => true } as never);
+    vi.spyOn(fs.promises, 'open').mockImplementation(async () => {
+      throw Object.assign(new Error("Unknown system error -102, open '/mock/payroll.sock'"), {
+        name: 'SystemError', code: 'Unknown system error -102', errno: -102, syscall: 'open',
+      });
+    });
+
+    send({ type: 'count', id: 8, paths: mockPaths(2) });
+    await resultOf(8);
+
+    expect(posted('handledError')).toStrictEqual([
+      { type: 'handledError', errorName: 'SystemError', errno: -102, syscall: 'open' },
+    ]);
   });
 
   it('counts a file deleted since git status as no lines and relays nothing', async () => {

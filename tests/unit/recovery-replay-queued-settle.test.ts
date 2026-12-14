@@ -46,10 +46,11 @@ import { SessionRepository } from '../../src/main/db/repositories/session-reposi
 import { SwimlaneRepository } from '../../src/main/db/repositories/swimlane-repository';
 import { TaskRepository } from '../../src/main/db/repositories/task-repository';
 import { agentRegistry } from '../../src/main/agent/agent-registry';
-import { resumeSuspendedSessions } from '../../src/main/transition-engine/session-startup/resume-suspended';
+import { resumeSuspendedSessions, type ResumeSuspendedOptions } from '../../src/main/transition-engine/session-startup/resume-suspended';
 import { settleQueuedRecord } from '../../src/main/transition-engine/session-lifecycle';
 import { resolveSpawnIntent } from '../../src/main/transition-engine/spawn-intent';
 import { owedQueuedPromptOf } from '../../src/main/transition-engine/owed-queued-prompt';
+import { owedMessagesOf } from '../../src/main/transition-engine/owed-messages';
 
 const CONVERSATION = 'agent-conversation-5152';
 const OWED = '/merge-pull-request';
@@ -87,7 +88,9 @@ const configManager = {
 } as never;
 
 /** The launch after the first quit: recovery replays the owed message, and it queues. */
-async function recoverIntoAFullColumn(): Promise<ReturnType<typeof makeSessionManager>> {
+async function recoverIntoAFullColumn(
+  options: ResumeSuspendedOptions = {}, startOver: 'expired' | null = null,
+): Promise<ReturnType<typeof makeSessionManager>> {
   const adapter = agentRegistry.get('claude')!;
   holder.preparedSpawn = () => ({
     ok: true,
@@ -110,13 +113,13 @@ async function recoverIntoAFullColumn(): Promise<ReturnType<typeof makeSessionMa
       rematchedRecordId: null,
       prompt: OWED,
       owedPromptReplayed: true,
-      startOver: null,
+      startOver,
       expiredLastActiveAt: null,
     },
   });
   const sessionManager = makeSessionManager();
   await resumeSuspendedSessions(
-    'proj-1', WORKING_FOLDER, sessionManager as never, configManager, null, null, null, null, [], {},
+    'proj-1', WORKING_FOLDER, sessionManager as never, configManager, null, null, null, null, [], options,
   );
   return sessionManager;
 }
@@ -230,5 +233,50 @@ describe('a recovered replay that queues behind a full column', () => {
     settleQueuedRecord(sessionRepo, sessionRepo.findByAnyId(REPLAY_RECORD)!, 'system', 'end');
 
     expect(sessionRepo.findByAnyId(REPLAY_RECORD)).toMatchObject({ status: 'suspended', agent_session_id: CONVERSATION });
+  });
+});
+
+describe('a recovered start that had yet to type its column command', () => {
+  const OWED_MESSAGES = [{ message: '/code-review', mode: 'immediate' as const, runId: 'run-1' }];
+
+  /** The record the first quit left, owing a typed command as well as its prompt. */
+  function oweATypedCommand(swimlaneId: string): void {
+    database.prepare('UPDATE sessions SET owed_messages = ? WHERE id = ?')
+      .run(JSON.stringify({ swimlaneId, messages: OWED_MESSAGES }), 'queued-resume');
+  }
+
+  it('hands it to the caller once its session is the task\'s, and owes it through a second quit', async () => {
+    oweATypedCommand(laneId);
+    const onMessagesOwed = vi.fn(() => {
+      expect(taskRepo.getById(taskId)?.session_id).toBe(REPLAY_RECORD);
+    });
+
+    await recoverIntoAFullColumn({ onMessagesOwed });
+
+    expect(onMessagesOwed).toHaveBeenCalledTimes(1);
+    expect(onMessagesOwed).toHaveBeenCalledWith({ projectId: 'proj-1', taskId, sessionId: REPLAY_RECORD, messages: OWED_MESSAGES });
+
+    settleQueuedRecord(sessionRepo, sessionRepo.findByAnyId(REPLAY_RECORD)!, 'system', 'keep');
+    expect(owedMessagesOf(sessionRepo.findByAnyId(REPLAY_RECORD), { swimlane_id: laneId })).toEqual(OWED_MESSAGES);
+  });
+
+  it('owes nothing once the task is in another column', async () => {
+    oweATypedCommand('lane-elsewhere');
+    const onMessagesOwed = vi.fn();
+
+    await recoverIntoAFullColumn({ onMessagesOwed });
+
+    expect(onMessagesOwed).not.toHaveBeenCalled();
+    expect(sessionRepo.findByAnyId(REPLAY_RECORD)?.owed_messages).toBeNull();
+  });
+
+  it('withholds it from an expired conversation\'s recap', async () => {
+    oweATypedCommand(laneId);
+    const onMessagesOwed = vi.fn();
+
+    await recoverIntoAFullColumn({ onMessagesOwed }, 'expired');
+
+    expect(onMessagesOwed).not.toHaveBeenCalled();
+    expect(sessionRepo.findByAnyId(REPLAY_RECORD)?.owed_messages).toBeNull();
   });
 });

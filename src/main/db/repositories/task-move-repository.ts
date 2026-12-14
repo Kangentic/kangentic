@@ -17,6 +17,9 @@ export type TaskVisit = Pick<TaskMoveRecord, 'at' | 'origin' | 'from_swimlane_id
  * - which column the task was in at a given moment (`columnAt`), for the
  *   column an agent's turn began in;
  * - the task's step history (`listForTask`), for a workflow task's route.
+ *
+ * `listCappedColumnTasks` is the one read that is not of `task_moves`: each
+ * task's place in its limited column, which a move sets.
  */
 interface TaskMoveRow {
   id: string;
@@ -28,14 +31,14 @@ interface TaskMoveRow {
   at: string;
 }
 
-/** A task in a column with an agent limit, and when it entered that column. */
+/** A task in a column with an agent limit, and its place in that column. */
 export interface CappedColumnTask {
   taskId: string;
   swimlaneId: string;
   swimlaneName: string;
   maxAgents: number;
-  /** The order the column works in: earliest first. */
-  enteredAt: string;
+  /** The order the column works in: lowest first, as its cards are drawn. */
+  position: number;
 }
 
 export class TaskMoveRepository {
@@ -46,29 +49,22 @@ export class TaskMoveRepository {
    * lookup per task, since the queue asks this on every spawn and promotion and
    * an unlimited board has nothing to return.
    *
-   * A task's place is its latest entry into its column. A reorder records no
-   * move, so dragging within the column changes nothing, and a rollback is not
-   * an entry: a move that failed puts the task back where it stood. A task placed
-   * there before moves were recorded falls back to its creation.
+   * A task's place is its card's `position`, so the order drawn is the order the
+   * column runs in, and dragging a card changes the line.
    */
   listCappedColumnTasks(): CappedColumnTask[] {
     const rows = this.db.prepare(`
-      SELECT tasks.id AS task_id, tasks.swimlane_id, swimlanes.name AS swimlane_name, swimlanes.max_agents,
-        COALESCE(
-          (SELECT MAX(moves.at) FROM task_moves moves
-            WHERE moves.task_id = tasks.id AND moves.to_swimlane_id = tasks.swimlane_id AND moves.origin != 'rollback'),
-          tasks.created_at
-        ) AS entered_at
+      SELECT tasks.id AS task_id, tasks.swimlane_id, swimlanes.name AS swimlane_name, swimlanes.max_agents, tasks.position
       FROM tasks
       JOIN swimlanes ON swimlanes.id = tasks.swimlane_id
       WHERE swimlanes.max_agents >= 1 AND tasks.archived_at IS NULL
-    `).all() as Array<{ task_id: string; swimlane_id: string; swimlane_name: string; max_agents: number; entered_at: string }>;
+    `).all() as Array<{ task_id: string; swimlane_id: string; swimlane_name: string; max_agents: number; position: number }>;
     return rows.map((row) => ({
       taskId: row.task_id,
       swimlaneId: row.swimlane_id,
       swimlaneName: row.swimlane_name,
       maxAgents: row.max_agents,
-      enteredAt: row.entered_at,
+      position: row.position,
     }));
   }
 

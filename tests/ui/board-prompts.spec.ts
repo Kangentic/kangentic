@@ -1,0 +1,524 @@
+/**
+ * The Prompts menu in a browser: the board toolbar's menu starts a prompt in a
+ * new Command Terminal, and a task's header button, a task's menu and a
+ * Command Terminal's menu send one to a running agent. What only a browser
+ * proves: the portaled menu's keyboard and focus, the start's project held
+ * across a switch, the detached panel hand-off, and which send shows a toast.
+ */
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import path from 'node:path';
+import { starterPromptId } from '../../src/shared/board/board-prompts';
+import type { SpawnTransientSessionInput } from '../../src/shared/types';
+import { gotoVite, waitForViteReady } from './helpers';
+
+const MOCK_SCRIPT = path.join(__dirname, 'mock-electron-api.js');
+const VITE_URL = `http://localhost:${process.env.PLAYWRIGHT_VITE_PORT || '5173'}`;
+const RUNNING_TASK_ID = 'task-prompts-running';
+const IDLE_TASK_ID = 'task-prompts-idle';
+const DONE_TASK_ID = 'task-prompts-done';
+
+const STARTER_IDS = ['review-board', 'right-size-models', 'review-backlog', 'suggest-prompts'] as const;
+
+async function boot(page: Page, options: { detached?: boolean; detachedHost?: boolean; holdStart?: boolean; full?: boolean; queuedTerminal?: boolean; emptyList?: boolean } = {}) {
+  await waitForViteReady();
+  // The saved prompts are read when the mock loads, so they are seeded ahead of it. Each project
+  // keeps the four starters as shipped plus two prompts of its own in the Team file; an empty list
+  // has every starter removed and none of its own.
+  await page.addInitScript(({ emptyList, starterIds }) => {
+    const files: Record<string, { team: Array<Record<string, unknown>>; local: Array<Record<string, unknown>> }> = {};
+    for (const id of ['project-a', 'project-b']) {
+      files[`/mock/${id}`] = emptyList
+        ? { team: starterIds.map((starter) => ({ starter, removed: true })), local: [] }
+        : {
+          team: [
+            { id: `release-${id}`, name: 'Plan the release', message: `First line\nSecond line ${id}`, icon: 'layers' },
+            { id: `deps-${id}`, name: 'Review dependencies', message: 'Take a look.', icon: 'git-fork' },
+          ],
+          local: [],
+        };
+    }
+    window.__mockBoardPromptFiles = files;
+  }, { emptyList: options.emptyList === true, starterIds: [...STARTER_IDS] });
+  await page.addInitScript({ path: MOCK_SCRIPT });
+  await page.addInitScript(({ detached, detachedHost, holdStart, full, queuedTerminal, runningTaskId, idleTaskId, doneTaskId }) => {
+    const mock = window as typeof window & {
+      __mockPreConfigure: (seed: (state: {
+        projects: Array<Record<string, unknown>>;
+        config: Record<string, unknown>;
+        projectConfigs: Record<string, unknown>;
+        sessions: Array<Record<string, unknown>>;
+        swimlanes: Array<Record<string, unknown>>;
+        tasks: Array<Record<string, unknown>>;
+        DEFAULT_SWIMLANES: Array<Record<string, unknown>>;
+      }) => { currentProjectId: string }) => void;
+      __mockFirePopOutChanged: (keys: string[]) => void;
+      __releasePromptStart?: () => void;
+    };
+    mock.__mockPreConfigure((state) => {
+      const now = new Date().toISOString();
+      state.config.hasAnsweredLanguageSuggestion = true;
+      for (const [id, name] of [['project-a', 'Board Alpha'], ['project-b', 'Board Beta']]) {
+        state.projects.push({
+          id, name, path: `/mock/${id}`, github_url: null,
+          default_agent: 'claude', last_opened: now, created_at: now,
+        });
+      }
+      const laneIds: Record<string, string> = {};
+      state.DEFAULT_SWIMLANES.forEach((swimlane, index) => {
+        const laneId = `lane-prompts-${index}`;
+        laneIds[String(swimlane.name)] = laneId;
+        state.swimlanes.push({ ...swimlane, id: laneId, position: index, created_at: now });
+      });
+      for (const [taskId, title, position] of [[runningTaskId, 'Running task', 0], [idleTaskId, 'Idle task', 1]] as const) {
+        state.tasks.push({
+          id: taskId, title, description: '', swimlane_id: laneIds['Code Review'], position,
+          agent: null, session_id: null, worktree_path: null, branch_name: null, pr_number: null, pr_url: null,
+          base_branch: null, archived_at: null, created_at: now, updated_at: now,
+        });
+      }
+      state.tasks.push({
+        id: doneTaskId, title: 'Finished task', description: '', swimlane_id: laneIds['Done'], position: 0,
+        agent: null, session_id: null, worktree_path: null, branch_name: null, pr_number: null, pr_url: null,
+        base_branch: null, archived_at: null, created_at: now, updated_at: now,
+      });
+      state.sessions.push({
+        id: 'session-prompts-running', taskId: runningTaskId, projectId: 'project-a',
+        pid: 4242, status: 'running', shell: 'bash', cwd: '/mock/project-a', startedAt: now, exitCode: null, resuming: false,
+      });
+      if (queuedTerminal) {
+        // A restored terminal waiting at the session cap: it holds its slot and has no PTY yet.
+        state.sessions.push({
+          id: 'queued-terminal', taskId: 'tag-queued-terminal', projectId: 'project-a',
+          pid: 4343, status: 'queued', shell: 'bash', cwd: '/mock/project-a', startedAt: now, exitCode: null, resuming: true,
+          transient: true, commandTerminalSlot: 'slot-1', commandTerminalBranch: 'main',
+        });
+      }
+      if (full) {
+        for (let index = 1; index <= 4; index++) {
+          state.sessions.push({
+            id: `existing-${index}`, taskId: `existing-${index}`, projectId: 'project-a',
+            status: 'running', cwd: '/mock/project-a', startedAt: now, transient: true,
+            commandTerminalSlot: `slot-${index}`, commandTerminalBranch: 'main',
+          });
+        }
+      }
+      return { currentProjectId: 'project-a' };
+    });
+    if (detached) mock.__mockFirePopOutChanged(['command-terminal:project-a']);
+    if (detachedHost) {
+      window.electronAPI.popOut.descriptor = {
+        kind: 'command-terminal',
+        params: { projectId: 'project-a', projectName: 'Board Alpha' },
+      };
+    }
+    if (holdStart) {
+      const spawn = window.electronAPI.sessions.spawnTransient;
+      window.electronAPI.sessions.spawnTransient = (input) => new Promise((resolve, reject) => {
+        mock.__releasePromptStart = () => { void spawn(input).then(resolve, reject); };
+      });
+    }
+  }, { queuedTerminal: false, ...options, runningTaskId: RUNNING_TASK_ID, idleTaskId: IDLE_TASK_ID, doneTaskId: DONE_TASK_ID });
+  await gotoVite(page, VITE_URL);
+  await expect(page.getByTestId(options.detachedHost ? 'command-terminal-detached' : 'board-prompts-picker'))
+    .toBeVisible({ timeout: 15_000 });
+}
+
+function spawnCalls(page: Page): Promise<SpawnTransientSessionInput[]> {
+  return page.evaluate(() => (window as typeof window & {
+    __mockSpawnTransientCalls?: SpawnTransientSessionInput[];
+  }).__mockSpawnTransientCalls ?? []);
+}
+
+/** Open a prompt from the toolbar menu by its id. */
+async function pickFromToolbar(page: Page, promptId: string): Promise<void> {
+  await page.getByTestId('board-prompts-picker').click();
+  await page.getByTestId(`board-prompt-option-${promptId}`).click();
+}
+
+async function openTaskDetail(page: Page, taskId: string): Promise<void> {
+  await page.evaluate((id) => {
+    const stores = (window as unknown as {
+      __zustandStores: { session: { getState: () => { setDetailTaskId: (taskId: string) => void } } };
+    }).__zustandStores;
+    stores.session.getState().setDetailTaskId(id);
+  }, taskId);
+  // A second open adds a window beside the first, and the newest is last.
+  await expect(page.getByTestId('task-detail-dialog').last()).toBeVisible();
+}
+
+/** A narrow header folds Prompts into the window menu, so the window takes the full width. */
+async function openMaximizedTaskDetail(page: Page, taskId: string): Promise<void> {
+  await openTaskDetail(page, taskId);
+  await page.getByTestId('task-detail-dialog').last().getByTestId('task-detail-maximize').click();
+}
+
+/** Saves enough prompts that a list of them all would be taller than any menu. */
+async function addExtraPrompts(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    for (let index = 1; index <= 8; index++) {
+      await window.electronAPI.boardConfig.applyPromptChange('/mock/project-a', {
+        kind: 'create', prompt: { id: `extra-${index}`, name: `Extra ${index}`, body: 'Extra.', icon: 'layers' }, scope: 'team',
+      });
+    }
+  });
+}
+
+/** Whether an open Prompts flyout keeps within the top and bottom edges of the menu it belongs to. */
+function staysInsideItsMenu(flyout: Locator): Promise<boolean> {
+  return flyout.evaluate((element) => {
+    const within = element.getBoundingClientRect();
+    const bounds = element.parentElement!.closest('[role="menu"]')!.getBoundingClientRect();
+    return within.top >= bounds.top - 1 && within.bottom <= bounds.bottom + 1;
+  });
+}
+
+function taskSends(page: Page): Promise<Array<{ taskId: string; promptId: string; projectId: string | null }>> {
+  return page.evaluate(() => (window as typeof window & {
+    __mockSendBoardPromptCalls?: Array<{ taskId: string; promptId: string; projectId: string | null }>;
+  }).__mockSendBoardPromptCalls ?? []);
+}
+
+test('opens and dismisses the portaled toolbar menu by keyboard and starts the built-in once', async ({ page }) => {
+  await boot(page);
+  const picker = page.getByTestId('board-prompts-picker');
+  const menu = page.getByTestId('board-prompts-menu');
+  const builtIn = page.getByRole('menuitem', { name: 'Review my board' });
+  await picker.focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(builtIn).toBeFocused();
+  expect(await menu.evaluate((element) => element.parentElement === document.body)).toBe(true);
+  // The list ends in Manage prompts, below a divider, so End lands there.
+  await page.keyboard.press('End');
+  await expect(page.getByTestId('board-prompt-option-manage')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(picker).toBeFocused();
+  await expect(picker).toHaveAttribute('aria-expanded', 'false');
+
+  await picker.press('Enter');
+  await expect(builtIn).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('command-terminal-window')).toHaveAttribute('data-command-slot', 'slot-1');
+  expect(await spawnCalls(page)).toEqual([{ projectId: 'project-a', boardPromptId: starterPromptId('review-board') }]);
+});
+
+/** Settings is open on the Prompts tab for the project the menu belonged to. */
+async function expectPromptSettingsOpen(page: Page, projectPath: string): Promise<void> {
+  await expect(page.getByTestId('settings-card-boardPrompts')).toBeVisible();
+  await expect(page.getByTestId('settings-project-switcher')).toHaveValue(projectPath);
+}
+
+test('Manage prompts in the toolbar menu and in a kebab flyout opens Settings on Prompts', async ({ page }) => {
+  await boot(page);
+  await page.getByTestId('board-prompts-picker').click();
+  const menu = page.getByTestId('board-prompts-menu');
+  await expect(page.getByTestId('board-prompt-option-release-project-a')).toBeVisible();
+  await page.getByTestId('board-prompt-option-manage').click();
+  await expect(menu).toHaveCount(0);
+  await expectPromptSettingsOpen(page, '/mock/project-a');
+  expect(await spawnCalls(page)).toEqual([]);
+
+  // The same row ends a task's ... menu flyout, and opens the same tab.
+  await page.evaluate(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+  await expect(page.getByTestId('settings-panel')).toHaveCount(0);
+  await openTaskDetail(page, IDLE_TASK_ID);
+  await page.locator('[data-testid="task-detail-dialog"] [aria-label="Actions"]').last().click();
+  await page.getByTestId('kebab-prompts').hover();
+  await page.getByTestId('kebab-prompt-manage').click();
+  await expectPromptSettingsOpen(page, '/mock/project-a');
+  expect(await taskSends(page)).toEqual([]);
+});
+
+test('an empty list says there are no prompts and still leads to Manage prompts', async ({ page }) => {
+  await boot(page, { emptyList: true });
+  await page.getByTestId('board-prompts-picker').click();
+  await expect(page.getByTestId('board-prompt-option-empty')).toHaveText('No prompts yet');
+  await expect(page.getByTestId('board-prompts-menu').getByRole('menuitem')).toHaveCount(1);
+  await expect(page.getByTestId('board-prompt-option-manage')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('board-prompts-menu')).toHaveCount(0);
+
+  // The ... menu keeps its Prompts row for an empty list: its flyout says so and leads to Settings.
+  await openTaskDetail(page, IDLE_TASK_ID);
+  await page.locator('[data-testid="task-detail-dialog"] [aria-label="Actions"]').last().click();
+  await page.getByTestId('kebab-prompts').hover();
+  await expect(page.getByTestId('kebab-prompt-empty')).toHaveText('No prompts yet');
+  await expect(page.getByTestId('kebab-prompt-manage')).toBeVisible();
+});
+
+test('a start keeps its project across a switch and blocks a second pick while pending', async ({ page }) => {
+  await boot(page, { holdStart: true });
+  await pickFromToolbar(page, 'release-project-a');
+  const picker = page.getByTestId('board-prompts-picker');
+  await expect(picker).toHaveAttribute('aria-busy', 'true');
+  await picker.click();
+  await expect(page.getByTestId('board-prompt-option-deps-project-a')).toHaveAttribute('aria-disabled', 'true');
+  await page.keyboard.press('Escape');
+  await page.evaluate(async () => {
+    const mock = window as typeof window & {
+      __zustandStores: { project: { getState: () => { openProject: (id: string) => Promise<unknown> } } };
+    };
+    await mock.__zustandStores.project.getState().openProject('project-b');
+  });
+  await page.evaluate(() => {
+    (window as typeof window & { __releasePromptStart: () => void }).__releasePromptStart();
+  });
+  await expect.poll(() => spawnCalls(page)).toEqual([{ projectId: 'project-a', boardPromptId: 'release-project-a' }]);
+  await expect(page.getByTestId('command-terminal-panel')).toHaveCount(0);
+  await expect(page.getByTestId('quick-session-button')).toHaveAttribute('data-count', '0');
+});
+
+test('hands the started session to the already detached window', async ({ page }) => {
+  await boot(page, { detached: true });
+  await pickFromToolbar(page, 'release-project-a');
+  await expect.poll(async () => page.evaluate(() => {
+    const mock = window as typeof window & {
+      __mockPopOut: { getCalls: () => Array<{ type: string; kind: string; params: { projectId: string; focusSessionId?: string } }> };
+    };
+    return mock.__mockPopOut.getCalls().find((call) => call.kind === 'command-terminal' && call.type === 'focus');
+  })).toMatchObject({ params: { projectId: 'project-a', focusSessionId: expect.any(String) } });
+  await expect(page.getByTestId('command-terminal-panel')).toHaveCount(0);
+  expect(await spawnCalls(page)).toEqual([{ projectId: 'project-a', boardPromptId: 'release-project-a' }]);
+});
+
+test('a reveal asked for the panel is cleared when the window is detached by the time it opens', async ({ page }) => {
+  await boot(page, { detached: true });
+  // The detached window's focus is refused (it closed a moment ago) while the store still lists it open,
+  // so the start falls through to a panel reveal that `open` then finds detached.
+  await page.evaluate(() => {
+    const counted = window as typeof window & { __focusAttempts?: number };
+    counted.__focusAttempts = 0;
+    window.electronAPI.popOut.focus = async () => {
+      counted.__focusAttempts = (counted.__focusAttempts ?? 0) + 1;
+      return false;
+    };
+  });
+  await pickFromToolbar(page, 'release-project-a');
+  // One attempt from the start, one from `open` bringing the detached window forward.
+  await expect.poll(() => page.evaluate(() => (window as typeof window & { __focusAttempts?: number }).__focusAttempts)).toBe(2);
+  // Nothing consumes a reveal while the panel never mounts, so `open` must clear it,
+  // or the panel would show on a later re-attach.
+  expect(await page.evaluate(() => (window as unknown as {
+    __zustandStores: { session: { getState: () => { commandTerminalReveal: unknown } } };
+  }).__zustandStores.session.getState().commandTerminalReveal)).toBeNull();
+  await expect(page.getByTestId('command-terminal-panel')).toHaveCount(0);
+});
+
+test('an open detached host adds and focuses the supplied slot without another spawn', async ({ page }) => {
+  await boot(page, { detached: true, detachedHost: true });
+  await expect.poll(() => spawnCalls(page)).toEqual([expect.objectContaining({ projectId: 'project-a', slot: 'slot-1' })]);
+  const slot = await page.evaluate(async () => {
+    const result = await window.electronAPI.sessions.spawnTransient({ projectId: 'project-a', boardPromptId: 'release-project-a' });
+    await window.electronAPI.popOut.focus('command-terminal', {
+      projectId: 'project-a',
+      projectName: 'Board Alpha',
+      focusSessionId: result.session.id,
+    });
+    return result.slot;
+  });
+  expect(slot).toBe('slot-2');
+  const chosen = page.locator('[data-testid="command-terminal-window"][data-command-slot="slot-2"]');
+  await expect(chosen).toBeVisible();
+  await expect(chosen.locator('.xterm-helper-textarea')).toBeFocused();
+  expect(await spawnCalls(page)).toHaveLength(2);
+});
+
+test('a full project keeps its count and does not open the panel when a start is refused', async ({ page }) => {
+  await boot(page, { full: true });
+  await pickFromToolbar(page, 'release-project-a');
+  await expect(page.getByText("Couldn't run the prompt")).toBeVisible();
+  await expect(page.getByTestId('quick-session-button')).toHaveAttribute('data-count', '4');
+  await expect(page.getByTestId('command-terminal-panel')).toHaveCount(0);
+  await expect(page.getByTestId('board-prompts-picker')).toHaveAttribute('aria-busy', 'false');
+});
+
+test('a task header send reaches a running agent with no toast, and an idle task holds it with one', async ({ page }) => {
+  await boot(page);
+  await openMaximizedTaskDetail(page, RUNNING_TASK_ID);
+  await page.getByTestId('task-prompts-button').click();
+  const menu = page.getByTestId('task-prompts-menu');
+  expect(await menu.evaluate((element) => element.parentElement === document.body)).toBe(true);
+  await page.getByTestId('task-prompt-option-deps-project-a').click();
+  await expect(menu).toHaveCount(0);
+  await expect.poll(() => taskSends(page)).toEqual([{ taskId: RUNNING_TASK_ID, promptId: 'deps-project-a', projectId: 'project-a' }]);
+  await expect(page.getByText('Held for the next agent')).toHaveCount(0);
+
+  await openTaskDetail(page, IDLE_TASK_ID);
+  await page.locator('[data-testid="task-detail-dialog"] [aria-label="Actions"]').last().click();
+  await page.getByTestId('kebab-prompts').hover();
+  await page.getByTestId('kebab-prompt-release-project-a').click();
+  await expect(page.getByText('Held for the next agent')).toBeVisible();
+  await expect.poll(async () => (await taskSends(page)).at(-1)).toEqual({ taskId: IDLE_TASK_ID, promptId: 'release-project-a', projectId: 'project-a' });
+
+  // Main refuses a send to a Done task, so its window offers none: no header button, no kebab item.
+  await openTaskDetail(page, DONE_TASK_ID);
+  const doneWindow = page.getByTestId('task-detail-dialog').last();
+  await expect(doneWindow).toContainText('Finished task');
+  await expect(doneWindow.getByTestId('task-prompts-button')).toHaveCount(0);
+  await doneWindow.locator('[aria-label="Actions"]').click();
+  await expect(page.getByTestId('kebab-commands-button').or(page.getByTestId('kebab-toggle-workflow'))
+    .or(page.getByRole('button', { name: 'Move to' })).first()).toBeVisible();
+  await expect(page.getByTestId('kebab-prompts')).toHaveCount(0);
+});
+
+test('the Prompts flyout stays inside its menu and scrolls past five prompts', async ({ page }) => {
+  await page.setViewportSize({ width: 964, height: 600 });
+  await boot(page);
+  await addExtraPrompts(page);
+  await openTaskDetail(page, RUNNING_TASK_ID);
+  await page.getByTestId('task-detail-dialog').locator('[aria-label="Actions"]').click();
+  const menu = page.getByRole('menu').and(page.locator('[data-dismissable-layer]'));
+  await page.getByTestId('kebab-prompts').hover();
+  const flyout = page.getByTestId('kebab-prompts-menu');
+  await expect(flyout.getByTestId('kebab-prompt-extra-8')).toBeAttached();
+
+  await expect.poll(() => staysInsideItsMenu(flyout)).toBe(true);
+
+  // About five of the fourteen rows show, and Manage prompts stays in reach below them.
+  const list = flyout.getByTestId('kebab-prompt-extra-8').locator('..');
+  const rows = await list.evaluate((element) => ({
+    shown: element.clientHeight / (element.firstElementChild as HTMLElement).offsetHeight,
+    scrolls: element.scrollHeight > element.clientHeight,
+  }));
+  expect(rows.scrolls).toBe(true);
+  expect(rows.shown).toBeGreaterThanOrEqual(3);
+  expect(rows.shown).toBeLessThan(5.5);
+  await expect(flyout.getByTestId('kebab-prompt-manage')).toBeInViewport();
+
+  await flyout.getByTestId('kebab-prompt-extra-8').click();
+  await expect.poll(() => taskSends(page)).toEqual([{ taskId: RUNNING_TASK_ID, promptId: 'extra-8', projectId: 'project-a' }]);
+  await expect(menu).toHaveCount(0);
+});
+
+test('a failed task send shows why', async ({ page }) => {
+  await boot(page);
+  await page.evaluate(() => {
+    (window as typeof window & { __mockSendBoardPromptResult?: () => never }).__mockSendBoardPromptResult = () => {
+      throw new Error('That prompt is no longer saved in this project.');
+    };
+  });
+  await openMaximizedTaskDetail(page, RUNNING_TASK_ID);
+  await page.getByTestId('task-prompts-button').click();
+  await page.getByTestId('task-prompt-option-deps-project-a').click();
+  await expect(page.getByText("Couldn't send the prompt")).toBeVisible();
+  await expect(page.getByText('That prompt is no longer saved in this project.')).toBeVisible();
+});
+
+test('a Command Terminal that is still starting offers no Prompts, and does once it runs', async ({ page }) => {
+  await boot(page, { queuedTerminal: true });
+  await page.keyboard.press('Control+Shift+P');
+  const terminal = page.locator('[data-testid="command-terminal-window"][data-command-slot="slot-1"]');
+  await expect(terminal.getByTestId('launch-overlay')).toBeVisible();
+  const row = page.locator('[data-testid="command-terminal-running-row"][data-command-slot="slot-1"]');
+
+  // The header's menu and the rail row's menu are one item list. Both are open
+  // (their other items prove it) with no Prompts while nothing is running.
+  await terminal.locator('[aria-label="Actions"]').click();
+  await expect(page.getByTestId('command-bar-kebab-commands')).toBeVisible();
+  await expect(page.getByTestId('command-bar-kebab-prompts')).toHaveCount(0);
+  await page.evaluate(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+  await expect(page.getByTestId('command-bar-kebab-commands')).toHaveCount(0);
+  await row.click({ button: 'right' });
+  await expect(page.getByTestId('command-terminal-row-menu-commands')).toBeVisible();
+  await expect(page.getByTestId('command-terminal-row-menu-prompts')).toHaveCount(0);
+  await page.evaluate(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+  await expect(page.getByTestId('command-terminal-row-menu-commands')).toHaveCount(0);
+
+  // Main starts the agent: the session runs and its first output arrives.
+  await page.evaluate(() => {
+    const stores = (window as unknown as {
+      __zustandStores: { session: {
+        getState: () => { sessions: Array<{ id: string; status: string }>; sessionFirstOutput: Record<string, boolean> };
+        setState: (partial: { sessions: Array<{ id: string; status: string }>; sessionFirstOutput: Record<string, boolean> }) => void;
+      } };
+    }).__zustandStores;
+    const current = stores.session.getState();
+    stores.session.setState({
+      sessions: current.sessions.map((session) => (session.id === 'queued-terminal' ? { ...session, status: 'running' } : session)),
+      sessionFirstOutput: { ...current.sessionFirstOutput, 'queued-terminal': true },
+    });
+  });
+  await expect(terminal.getByTestId('launch-overlay')).toHaveCount(0);
+  await terminal.locator('[aria-label="Actions"]').click();
+  await expect(page.getByTestId('command-bar-kebab-prompts')).toBeVisible();
+  await page.evaluate(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+  await expect(page.getByTestId('command-bar-kebab-commands')).toHaveCount(0);
+  await row.click({ button: 'right' });
+  await expect(page.getByTestId('command-terminal-row-menu-prompts')).toBeVisible();
+});
+
+test('a menu open on the prompts follows a change to the project\'s saved prompts', async ({ page }) => {
+  await boot(page);
+  const picker = page.getByTestId('board-prompts-picker');
+  await picker.click();
+  await expect(page.getByTestId('board-prompt-option-release-project-a')).toBeVisible();
+  await expect(page.getByTestId('board-prompt-option-fresh-project-a')).toHaveCount(0);
+
+  // A save in Settings or through an MCP tool lands in the board files and main pushes prompts-changed.
+  await page.evaluate(async () => {
+    await window.electronAPI.boardConfig.applyPromptChange('/mock/project-a', {
+      kind: 'create',
+      prompt: { id: 'fresh-project-a', name: 'Fresh prompt', body: 'Newly saved.', icon: 'layers' },
+      scope: 'team',
+    });
+  });
+  await expect(page.getByTestId('board-prompt-option-fresh-project-a')).toBeVisible();
+  await expect(page.getByTestId('board-prompt-option-release-project-a')).toBeVisible();
+});
+
+test('a shut prompts menu reads nothing as it closes or on a prompts change, and reads once as it reopens', async ({ page }) => {
+  await boot(page);
+  const picker = page.getByTestId('board-prompts-picker');
+  await picker.click();
+  await expect(page.getByTestId('board-prompt-option-release-project-a')).toBeVisible();
+
+  // Count the menu's reads from here on. Nothing else in the renderer reads a project's prompts.
+  await page.evaluate(() => {
+    const boardConfig = window.electronAPI.boardConfig;
+    const read = boardConfig.getPrompts.bind(boardConfig);
+    const counted = window as typeof window & { __promptReads: number };
+    counted.__promptReads = 0;
+    boardConfig.getPrompts = (projectPath: string) => {
+      counted.__promptReads += 1;
+      return read(projectPath);
+    };
+  });
+  const reads = () => page.evaluate(() => (window as typeof window & { __promptReads: number }).__promptReads);
+
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('board-prompt-option-release-project-a')).toHaveCount(0);
+  await page.evaluate(async () => {
+    // Two writes while the menu is shut: each pushes prompts-changed, and a shut menu hears neither.
+    for (const id of ['quiet-one', 'quiet-two']) {
+      await window.electronAPI.boardConfig.applyPromptChange('/mock/project-a', {
+        kind: 'create', prompt: { id, name: id, body: 'Quiet.', icon: 'layers' }, scope: 'team',
+      });
+    }
+    // A read this would start runs from an effect after the next commit: let two frames pass.
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
+  expect(await reads()).toBe(0);
+
+  await picker.click();
+  await expect(page.getByTestId('board-prompt-option-release-project-a')).toBeVisible();
+  await expect.poll(reads).toBe(1);
+});
+
+test('a running Command Terminal takes a prompt from its own menu', async ({ page }) => {
+  await boot(page);
+  await addExtraPrompts(page);
+  await pickFromToolbar(page, starterPromptId('review-board'));
+  const terminal = page.getByTestId('command-terminal-window');
+  await expect(terminal).toBeVisible();
+  const sessionId = await page.evaluate(async () => (await window.electronAPI.sessions.list()).find((session) => session.transient)?.id);
+  expect(sessionId).toBeTruthy();
+  await terminal.locator('[aria-label="Actions"]').click();
+  await page.getByTestId('command-bar-kebab-prompts').hover();
+  await expect(page.getByTestId('command-bar-kebab-prompt-manage')).toBeVisible();
+  await expect(page.getByTestId('command-bar-kebab-prompt-extra-8')).toBeAttached();
+  await expect.poll(() => staysInsideItsMenu(page.getByTestId('command-bar-kebab-prompts-menu'))).toBe(true);
+  await page.getByTestId('command-bar-kebab-prompt-deps-project-a').click();
+  await expect.poll(() => page.evaluate(() => (window as typeof window & {
+    __mockSendTerminalPromptCalls?: Array<{ sessionId: string; promptId: string }>;
+  }).__mockSendTerminalPromptCalls ?? [])).toEqual([{ sessionId, promptId: 'deps-project-a' }]);
+  await expect(page.getByText("Couldn't send the prompt")).toHaveCount(0);
+});

@@ -1,8 +1,10 @@
-import { ipcMain } from 'electron';
+import { BrowserWindow, ipcMain, screen } from 'electron';
 import type { WebContents } from 'electron';
 import { IPC } from '../../../shared/ipc-channels';
 import { popOutWindowManager } from '../../pop-out/pop-out-window-manager';
-import type { PopOutKind, PopOutParams } from '../../../shared/pop-out';
+import type { PopOutKind, PopOutParams, PopOutProjectParams } from '../../../shared/pop-out/pop-out';
+import { isCommandTerminalSession } from '../../../shared/sessions/session-owner';
+import { isLiveSessionStatus } from '../../../shared/sessions/session-liveness';
 import type { IpcContext } from '../ipc-context';
 
 /** Renderers whose teardown already clears their prewarm asks, by webContents id. */
@@ -36,18 +38,33 @@ function watchPrewarmSender(sender: WebContents): void {
   });
 }
 
-export function registerPopOutHandlers(_context: IpcContext): void {
-  ipcMain.handle(IPC.POPOUT_OPEN, (_event, kind: PopOutKind, params: PopOutParams, seed?: unknown) => {
+export function registerPopOutHandlers(context: IpcContext): void {
+  ipcMain.handle(IPC.POPOUT_OPEN, (event, kind: PopOutKind, params: PopOutParams, seed?: unknown) => {
+    // This channel is an "Open in new window" button, so the open names the
+    // window that was clicked: the new one goes on the display that window is
+    // not on. The sender may be a pop-out itself (a detached Agent Monitor
+    // opening a task's Changes), which is why it is not always the main window.
+    const openerWindow = BrowserWindow.fromWebContents(event.sender) ?? context.mainWindow;
+    const openerBounds = openerWindow && !openerWindow.isDestroyed()
+      ? openerWindow.getBounds()
+      : screen.getPrimaryDisplay().bounds;
     // Boolean, never the BrowserWindow (not serializable): false = the kind's
     // maxInstances cap refused the open, so the caller can tell the user.
     // The seed is relayed unread to the window the open adopts.
-    return popOutWindowManager.open(kind, params, { seed }) !== null;
+    return popOutWindowManager.open(kind, params, { seed, opener: { bounds: openerBounds } }) !== null;
   });
   ipcMain.handle(IPC.POPOUT_CLOSE, (_event, kind: PopOutKind, params: PopOutParams) => {
     popOutWindowManager.close(kind, params);
   });
-  ipcMain.handle(IPC.POPOUT_FOCUS, (_event, kind: PopOutKind, params: PopOutParams) => {
-    popOutWindowManager.focus(kind, params);
+  ipcMain.handle(IPC.POPOUT_FOCUS, (event, kind: PopOutKind, params: PopOutParams) => {
+    if (kind !== 'command-terminal') return popOutWindowManager.focus(kind, params);
+    const { projectId, focusSessionId } = params as PopOutProjectParams;
+    if (!focusSessionId) return popOutWindowManager.focus(kind, params);
+    if (context.mainWindow?.webContents !== event.sender || context.currentProjectId !== projectId) return false;
+    const session = context.sessionManager.getSession(focusSessionId);
+    if (!session || session.projectId !== projectId || !session.commandTerminalSlot
+        || !isCommandTerminalSession(session) || !isLiveSessionStatus(session.status)) return false;
+    return popOutWindowManager.focus(kind, params, session);
   });
   ipcMain.handle(IPC.POPOUT_IS_OPEN, (_event, kind: PopOutKind, params: PopOutParams) => {
     return popOutWindowManager.has(kind, params);

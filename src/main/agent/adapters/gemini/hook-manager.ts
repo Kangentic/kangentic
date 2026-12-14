@@ -4,7 +4,7 @@ import { filterKangenticHooks, buildBridgeCommand, safelyUpdateSettingsFile, typ
 import { extractTool, extractDetail, setToolWhen, emitOnlyWhenDetailMatches, setDetail, setWaitKind, setWaitKindWhen } from '../../shared/directive-builders';
 import { backgroundLaunchDirective, nestedBackgroundShellHintEntries } from '../../shared/background-command-hooks';
 import { BACKGROUND_SHELL_HINT_TEXT } from '../../shared/background-shell-hint-hook';
-import type { BackgroundCommandSpec } from '../../../../shared/background-command-spec';
+import type { BackgroundCommandSpec } from '../../../../shared/agent/background-command-spec';
 
 /** Hook entry in Gemini CLI's settings.json. */
 export interface GeminiHookEntry {

@@ -1,9 +1,10 @@
 import { useRef, useState } from 'react';
-import { CirclePause, Gauge, Laptop, RotateCw, TriangleExclamationPoint } from 'lucide-react';
+import { CirclePause, Gauge, Laptop, ListOrdered, RotateCw, TriangleExclamationPoint } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import type { AppConfig } from '../../../../shared/types';
+import { agentSessionCap } from '../../../../shared/agent/agent-session-cap';
 import { useScopedUpdate } from '../shared';
-import { SettingsCard, CardToggleRow, CardTile } from '../settings-card';
+import { SettingsCard, CardRow, CardToggleRow, CardTile } from '../settings-card';
 import { settingProps } from '../settings-registry';
 import { NumberStepper } from '../../NumberStepper';
 import { ConfirmDialog } from '../../dialogs/ConfirmDialog';
@@ -11,9 +12,10 @@ import { useToastStore } from '../../../stores/toast-store';
 import { useConfigStore } from '../../../stores/config-store';
 
 /**
- * Chromium rendering and app-wide motion, when Kangentic pauses agents that
- * are waiting on the user (the idle timer), and whether the computer stays
- * awake while agents run: all about what the app costs the machine.
+ * Chromium rendering and app-wide motion, how many agents run at once (the
+ * Agent queue), when Kangentic pauses agents that are waiting on the user (the
+ * idle timer), and whether the computer stays awake while agents run: all
+ * about what the app costs the machine.
  *
  * Both rows arrived here rather than being invented here. Animations toggles
  * `.no-motion` on <html> but sat under Board > Window; graphics acceleration
@@ -29,6 +31,8 @@ import { useConfigStore } from '../../../stores/config-store';
 export function PerformanceTab({ globalConfig }: { globalConfig: AppConfig }) {
   const { t } = useLingui();
   const updateGlobal = useScopedUpdate('global');
+  // The same reading the queue's own cap takes (agentSessionCap), so the switch cannot disagree with it.
+  const agentQueueOn = agentSessionCap(globalConfig.agent) !== null;
   const turnedOffByApp =
     !globalConfig.graphicsAccelerationEnabled && globalConfig.graphicsAccelerationOffBy === 'app';
   // The value the user asked for, held until they confirm the restart. The
@@ -105,6 +109,30 @@ export function PerformanceTab({ globalConfig }: { globalConfig: AppConfig }) {
           checked={globalConfig.animationsEnabled}
           onChange={(value) => updateGlobal({ animationsEnabled: value })}
         />
+      </SettingsCard>
+
+      {/* How many agents run at once (#1409, moved from Behavior > Sessions). The switch is the
+          limit itself: off, every agent starts at once and only a column's own limit holds. The
+          number shows only while on and is kept while off, so turning it back on restores it. */}
+      <SettingsCard
+        icon={<ListOrdered size={16} />}
+        {...settingProps('agent.maxConcurrentSessionsEnabled')}
+        searchIds={['agent.maxConcurrentSessions']}
+        checked={agentQueueOn}
+        onChange={(value) => updateGlobal({ agent: { maxConcurrentSessionsEnabled: value } })}
+        testId="settings-card-agent-queue"
+      >
+        {agentQueueOn && (
+          <CardRow {...settingProps('agent.maxConcurrentSessions')} inline>
+            <NumberStepper
+              value={globalConfig.agent.maxConcurrentSessions}
+              onChange={(value) => updateGlobal({ agent: { maxConcurrentSessions: value } })}
+              min={1}
+              ariaLabel={settingProps('agent.maxConcurrentSessions').label}
+              testId="max-concurrent-sessions"
+            />
+          </CardRow>
+        )}
       </SettingsCard>
 
       {/* The pause holds: a paused agent stays paused, across a restart too,

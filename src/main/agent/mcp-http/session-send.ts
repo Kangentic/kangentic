@@ -1,5 +1,5 @@
 import PQueue from 'p-queue';
-import { isActive } from '../../../shared/activity-state';
+import { isActive } from '../../../shared/activity-engine/activity-state';
 import type { ActivityState } from '../../../shared/types';
 
 /**

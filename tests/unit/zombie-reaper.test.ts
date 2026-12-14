@@ -34,6 +34,8 @@ import {
   parseProcessRowsFromJson,
   reapWorktreeElectronZombies,
   reapProcessesForWorktree,
+  describeWorktreeHolders,
+  descendsFrom,
   scanProcessesCached,
   scanAllProcessesCached,
   scanLivePids,
@@ -824,6 +826,197 @@ describe('reapProcessesForWorktree', () => {
       expect(stopByIdentity).not.toHaveBeenCalled();
       expect(killSpy).toHaveBeenCalledWith(200);
     });
+  });
+});
+
+/**
+ * Sentry DESKTOP-3P on 0.71.0: the holder scan after a failed removal reads the
+ * reap's cached scan, so when the reap ended a process the "holder" it named
+ * could be that same, already dead, process.
+ */
+describe('the holder scan after a reap that ended a process', () => {
+  const worktreePath = worktreePathFor('feature-abc-1234');
+
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    __resetScanCacheForTest();
+    vi.spyOn(_internals, 'killProcess').mockResolvedValue(undefined);
+  });
+
+  it('reads processes that are still there, not the rows taken before the kill', async () => {
+    const scanSpy = vi.spyOn(_internals, 'scanAllProcesses')
+      .mockResolvedValueOnce([
+        { pid: 1, ppid: 0, commandLine: 'init' },
+        { pid: 200, ppid: 1, commandLine: asWorktreeCmd('feature-abc-1234') },
+      ])
+      .mockResolvedValueOnce([{ pid: 1, ppid: 0, commandLine: 'init' }]);
+
+    const reaped = await reapProcessesForWorktree({ worktreePath });
+    const holders = await describeWorktreeHolders(worktreePath);
+
+    expect(reaped.map((reapedProcess) => reapedProcess.pid)).toEqual([200]);
+    expect(scanSpy).toHaveBeenCalledTimes(2);
+    expect(holders).toEqual([]);
+  });
+
+  it('says which holders are Kangentic\'s own', async () => {
+    // Offsets from the real main pid, so no fixture pid can collide with it.
+    const ptyHostPid = process.pid + 1;
+    const agentPid = process.pid + 2;
+    const strangerPid = process.pid + 3;
+    vi.spyOn(_internals, 'scanAllProcesses').mockResolvedValue([
+      { pid: process.pid, ppid: 1, commandLine: 'kangentic' },
+      { pid: ptyHostPid, ppid: process.pid, commandLine: 'pty-host' },
+      { pid: agentPid, ppid: ptyHostPid, commandLine: asWorktreeNodeCmd('feature-abc-1234') },
+      { pid: strangerPid, ppid: 1, commandLine: asWorktreeNodeCmd('feature-abc-1234') },
+    ]);
+
+    const holders = await describeWorktreeHolders(worktreePath);
+
+    expect(holders.map((holder) => [holder.pid, holder.fromKangentic])).toEqual([[agentPid, true], [strangerPid, false]]);
+  });
+
+  it('still shares one scan when the reap ended nothing', async () => {
+    const scanSpy = vi.spyOn(_internals, 'scanAllProcesses')
+      .mockResolvedValue([{ pid: 1, ppid: 0, commandLine: 'init' }]);
+
+    await reapProcessesForWorktree({ worktreePath });
+    await describeWorktreeHolders(worktreePath);
+
+    expect(scanSpy).toHaveBeenCalledTimes(1);
+  });
+
+  const initRow: ProcessRow = { pid: 1, ppid: 0, commandLine: 'init' };
+  const worktreeRow: ProcessRow = { pid: 200, ppid: 1, commandLine: asWorktreeCmd('feature-abc-1234') };
+
+  it('drops the filtered scan cache too, so the next filtered scan reads processes again', async () => {
+    const filteredSpy = vi.spyOn(_internals, 'scanProcesses').mockResolvedValue([initRow]);
+    vi.spyOn(_internals, 'scanAllProcesses')
+      .mockResolvedValueOnce([initRow, worktreeRow])
+      .mockResolvedValue([initRow]);
+
+    await scanProcessesCached(5000);
+    expect(filteredSpy).toHaveBeenCalledTimes(1);
+
+    const reaped = await reapProcessesForWorktree({ worktreePath });
+    expect(reaped.map((reapedProcess) => reapedProcess.pid)).toEqual([200]);
+
+    await scanProcessesCached(5000);
+    expect(filteredSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the filtered scan cache when the reap ended nothing', async () => {
+    const filteredSpy = vi.spyOn(_internals, 'scanProcesses').mockResolvedValue([initRow]);
+    vi.spyOn(_internals, 'scanAllProcesses').mockResolvedValue([initRow]);
+
+    await scanProcessesCached(5000);
+    const reaped = await reapProcessesForWorktree({ worktreePath });
+    await scanProcessesCached(5000);
+
+    expect(reaped).toEqual([]);
+    expect(filteredSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not store an unfiltered scan that started before a reap ended a process and finished after', async () => {
+    let resolveStaleScan: (rows: ProcessRow[]) => void = () => {};
+    const staleScan = new Promise<ProcessRow[]>((resolve) => { resolveStaleScan = resolve; });
+    const scanSpy = vi.spyOn(_internals, 'scanAllProcesses')
+      .mockReturnValueOnce(staleScan)
+      .mockResolvedValueOnce([initRow, worktreeRow])
+      .mockResolvedValue([initRow]);
+
+    const pendingStale = scanAllProcessesCached(5000);
+    const reaped = await reapProcessesForWorktree({ worktreePath });
+    expect(reaped.map((reapedProcess) => reapedProcess.pid)).toEqual([200]);
+
+    // The scan took its rows before the kill and lands after it, still naming the dead process.
+    resolveStaleScan([initRow, worktreeRow]);
+    await pendingStale;
+    expect(scanSpy).toHaveBeenCalledTimes(2);
+
+    const fresh = await scanAllProcessesCached(5000);
+
+    expect(scanSpy).toHaveBeenCalledTimes(3);
+    expect(fresh).toEqual([initRow]);
+  });
+
+  it('does not store a filtered scan that started before a reap ended a process and finished after', async () => {
+    let resolveStaleScan: (rows: ProcessRow[]) => void = () => {};
+    const staleScan = new Promise<ProcessRow[]>((resolve) => { resolveStaleScan = resolve; });
+    const filteredSpy = vi.spyOn(_internals, 'scanProcesses')
+      .mockReturnValueOnce(staleScan)
+      .mockResolvedValue([initRow]);
+    vi.spyOn(_internals, 'scanAllProcesses')
+      .mockResolvedValueOnce([initRow, worktreeRow])
+      .mockResolvedValue([initRow]);
+
+    const pendingStale = scanProcessesCached(5000);
+    await reapProcessesForWorktree({ worktreePath });
+
+    resolveStaleScan([initRow, worktreeRow]);
+    await pendingStale;
+    expect(filteredSpy).toHaveBeenCalledTimes(1);
+
+    const fresh = await scanProcessesCached(5000);
+
+    expect(filteredSpy).toHaveBeenCalledTimes(2);
+    expect(fresh).toEqual([initRow]);
+  });
+});
+
+describe('descendsFrom', () => {
+  const MAIN_PID = 1000;
+
+  it('follows a pty host child up to main', () => {
+    const rows: ProcessRow[] = [
+      { pid: MAIN_PID, ppid: 1, commandLine: 'main', startedAtMs: 1_000 },
+      { pid: 1100, ppid: MAIN_PID, commandLine: 'pty-host', startedAtMs: 2_000 },
+      { pid: 1200, ppid: 1100, commandLine: 'agent', startedAtMs: 3_000 },
+    ];
+
+    expect(descendsFrom(rows, 1200, MAIN_PID)).toBe(true);
+  });
+
+  it('does not count a sibling of main', () => {
+    const rows: ProcessRow[] = [
+      { pid: 50, ppid: 1, commandLine: 'explorer', startedAtMs: 500 },
+      { pid: MAIN_PID, ppid: 50, commandLine: 'main', startedAtMs: 1_000 },
+      { pid: 1300, ppid: 50, commandLine: 'editor', startedAtMs: 2_000 },
+    ];
+
+    expect(descendsFrom(rows, 1300, MAIN_PID)).toBe(false);
+  });
+
+  it('does not follow a parent pid Windows has handed on', () => {
+    // The holder is older than the process that now has its recorded parent's pid.
+    const rows: ProcessRow[] = [
+      { pid: MAIN_PID, ppid: 1, commandLine: 'main', startedAtMs: 1_000 },
+      { pid: 1100, ppid: MAIN_PID, commandLine: 'pty-host', startedAtMs: 9_000 },
+      { pid: 1400, ppid: 1100, commandLine: 'stranger', startedAtMs: 5_000 },
+    ];
+
+    expect(descendsFrom(rows, 1400, MAIN_PID)).toBe(false);
+  });
+
+  it('takes a link it cannot check when a row has no creation time', () => {
+    const rows: ProcessRow[] = [
+      { pid: MAIN_PID, ppid: 1, commandLine: 'main' },
+      { pid: 1100, ppid: MAIN_PID, commandLine: 'pty-host' },
+      { pid: 1500, ppid: 1100, commandLine: 'agent' },
+    ];
+
+    expect(descendsFrom(rows, 1500, MAIN_PID)).toBe(true);
+  });
+
+  it('stops on a cycle', () => {
+    const rows: ProcessRow[] = [
+      { pid: 1600, ppid: 1700, commandLine: 'a' },
+      { pid: 1700, ppid: 1600, commandLine: 'b' },
+    ];
+
+    expect(descendsFrom(rows, 1600, MAIN_PID)).toBe(false);
   });
 });
 

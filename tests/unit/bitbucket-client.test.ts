@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { BitbucketClient } from '../../src/main/boards/adapters/bitbucket/client';
 import { BitbucketHttpError, bitbucketMessageFrom, isAuthRefusal } from '../../src/main/boards/adapters/bitbucket/bitbucket-error';
 import type { BitbucketCredential } from '../../src/main/boards/adapters/bitbucket/credential-store';
-import { RefusalError } from '../../src/shared/refusal';
+import { RefusalError } from '../../src/shared/error-reporting/refusal';
 
 const SAVED_AT = '2026-11-17T00:00:00.000Z';
 

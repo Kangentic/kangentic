@@ -6,7 +6,7 @@
  * account's rows that go anonymous. Tier: Unit.
  */
 import { describe, expect, it, vi } from 'vitest';
-import type { AgentAccount, AgentAccountsCard } from '../../src/shared/agent-accounts';
+import type { AgentAccount, AgentAccountsCard } from '../../src/shared/agent/agent-accounts';
 
 vi.mock('../../src/renderer/stores/config-store', () => ({
   useConfigStore: {

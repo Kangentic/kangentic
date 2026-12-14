@@ -2,9 +2,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { app, ipcMain, session, webContents } from 'electron';
 import { IPC } from '../../../shared/ipc-channels';
-import { browserPartitionForOwner } from '../../../shared/browser-partition';
-import { parseCommandTerminalBrowserOwner } from '../../../shared/browser-owner';
-import { isCommandTerminalSlotId } from '../../../shared/command-terminal-name';
+import { browserPartitionForOwner } from '../../../shared/browser/browser-partition';
+import { parseCommandTerminalBrowserOwner } from '../../../shared/browser/browser-owner';
+import { isCommandTerminalSlotId } from '../../../shared/command-terminal/command-terminal-name';
 import { installCommandTerminalBrowserCleanup } from '../helpers/command-terminal-browser';
 import { isRestorableAfterHostLoss } from './command-terminal-restore';
 import { isCommandTerminalSlotStarting } from './transient-sessions';
@@ -22,12 +22,14 @@ import { translatePasteSubmitError } from '../helpers/paste-error-message';
 import { handlerStepReporter } from '../helpers/handler-step-report';
 import { browserUrlStore } from '../../browser/browser-url-store';
 import { browserPaneRegistry } from '../../browser/browser-pane-registry';
+import { noteAgentInputArmed } from '../../browser/agent-input-signal';
+import { onReported } from '../../analytics/ipc-handler-report';
 import { clearBrowserPaneReason } from '../../browser/browser-pane-reason';
 import { setBrowserPaneOpenerHost, offscreenSurfaceUrl } from '../../browser/browser-pane-opener';
 import { installLaneHandoff } from '../../browser/browser-lane-handoff';
 import { destroyLane, laneTaskIds, setLaneChangeListener } from '../../browser/browser-lane-manager';
 import { guestCrashReason, setGuestCrashChangeListener } from '../../browser/guest-crash-state';
-import { browserCrashKind, type BrowserCrashKind } from '../../../shared/browser-crash';
+import { browserCrashKind, type BrowserCrashKind } from '../../../shared/browser/browser-crash';
 import { broadcast } from '../../pop-out/window-broadcast';
 import { popOutWindowManager } from '../../pop-out/pop-out-window-manager';
 import { relayLinkToPopOut } from '../../browser/pop-out-link-relay';
@@ -57,7 +59,7 @@ import {
   saveAnnotationCapture,
   saveAnnotationDraft,
 } from '../../browser/annotation-drafts';
-import { RefusalError } from '../../../shared/refusal';
+import { RefusalError } from '../../../shared/error-reporting/refusal';
 
 // Embedded webview capture-and-send. Persists the composited PNG
 // under the session's existing on-disk directory at
@@ -119,6 +121,7 @@ export function registerBrowserHandlers(context: IpcContext): void {
       }
     },
     commandTerminalLive: (projectId, slot) => isCommandTerminalSlotLive(context, projectId, slot),
+    taskAgentLive: (taskId) => context.sessionManager.hasLiveSessionForTask(taskId),
     browserOverrides: (projectPath) => context.configManager.loadProjectOverrides(projectPath)?.browser ?? null,
     send: (channel, ...args) => {
       if (context.mainWindow.isDestroyed()) return false;
@@ -583,6 +586,12 @@ export function registerBrowserHandlers(context: IpcContext): void {
     if (!guest) return false;
     await releaseViewportOverride(guest);
     return true;
+  });
+
+  // The window hosting a guest has taken a drive's opening edge, so the drive may
+  // send its input (see `beginAgentInput`).
+  onReported(ipcMain, IPC.BROWSER_AGENT_INPUT_ARMED, (_event, webContentsId: unknown) => {
+    if (isGuestId(webContentsId)) noteAgentInputArmed(webContentsId);
   });
 
   // Which tasks hold their one browser surface offscreen, asked for on mount

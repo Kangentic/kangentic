@@ -21,7 +21,9 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { transformSync } from 'esbuild';
+import { createRequire } from 'node:module';
+import { buildSync, transformSync, type BuildOptions } from 'esbuild';
+import { bakeBoardHtml, bakedFaceStyle, demoArtifactToken, loadDemoArtifacts, servedSegments } from '../tests/captures/helpers/demo-artifacts';
 import { buildDemoPreConfig, buildDemoSceneRowScripts, buildDemoSendFrameScripts, DEMO_PROJECTS, DEMO_SCENE_TASKS, shippedKnowledgeGraph } from '../tests/captures/helpers/demo-dataset';
 import { buildCellWidthTable, loadDemoChanges, loadDemoEnds, loadDemoHistory, loadDemoMessageTrails, loadDemoOpenFrames, loadDemoPeeks, loadDemoPeekTimelines, loadDemoRecordings, loadDemoScrollback, loadDemoSendFrames, loadDemoTiledFrames, loadDemoTranscripts, readLiveTailMs, type DemoRecordingEntry, type DemoSendEntry } from '../tests/captures/helpers/demo-scrollback';
 // The cap main keeps per session, so a replayed trail slices exactly as a pushed one does.
@@ -86,6 +88,65 @@ interface PlannedAsset { fileName: string; source: string | Uint8Array }
  */
 function minifyClassicScript(name: string, source: string): string {
   return transformSync(source, { loader: 'js', minify: true, legalComments: 'none', sourcefile: name }).code;
+}
+
+interface ArtifactViewerBuild {
+  ARTIFACT_VIEWER: { sourceDir: string; staticFiles: string[]; outFile: string };
+  artifactViewerBuildOptions: (projectDir: string, outfile: string, options?: { minify?: boolean }) => BuildOptions;
+}
+const artifactViewerBuild = createRequire(import.meta.url)('../scripts/build-artifact-viewer.js') as ArtifactViewerBuild;
+
+/**
+ * The Artifacts view's canvas viewer, built with the options the desktop build uses
+ * (scripts/build-artifact-viewer.js), as the files main's loopback server serves at `/viewer/`.
+ */
+function buildArtifactViewerFiles(): Array<{ name: string; source: string | Uint8Array }> {
+  const { ARTIFACT_VIEWER, artifactViewerBuildOptions } = artifactViewerBuild;
+  const built = buildSync({ ...artifactViewerBuildOptions(repoRoot, path.join(repoRoot, ARTIFACT_VIEWER.outFile), { minify: true }), write: false });
+  const script = built.outputFiles?.[0];
+  if (!script) throw new Error('[demo] the artifact viewer bundle came out empty.');
+  return [
+    { name: ARTIFACT_VIEWER.outFile, source: script.contents },
+    ...ARTIFACT_VIEWER.staticFiles.map((file) => ({ name: file, source: readFileSync(path.join(repoRoot, ARTIFACT_VIEWER.sourceDir, file)) })),
+  ];
+}
+
+/** The faces a recorded board is drawn in: the latin sans at the regular and bold weights, and the latin mono. */
+const BOARD_FACE_NAMES = new Set(['roboto-latin-400.woff2', 'roboto-latin-700.woff2', 'inconsolata-latin-400.woff2']);
+
+/**
+ * The viewer page and every recorded artifact (tests/captures/helpers/demo-artifacts.ts), served
+ * as the loopback server serves them: the viewer in a folder named by its own hash, and each
+ * artifact's files under `a/<token>/` beside it, which is where the viewer looks. Returns what
+ * the mock's `localArtifacts.urls` answers with, by artifact id.
+ */
+function planArtifactAssets(base: string, files: PlannedAsset[]): Record<string, { page: string; token: string }> {
+  const viewerFiles = buildArtifactViewerFiles();
+  const viewerHash = createHash('sha256');
+  for (const file of viewerFiles) viewerHash.update(`${file.name}\0`).update(file.source);
+  const viewerDir = `viewer-${viewerHash.digest('hex').slice(0, 8)}`;
+  for (const file of viewerFiles) files.push({ fileName: `${viewerDir}/${file.name}`, source: file.source });
+  const faces = demoFontFaces(repoRoot, { primaryOnly: true })
+    .filter((face) => BOARD_FACE_NAMES.has(face.name))
+    .map((face) => ({ family: face.family, weight: face.weight, bytes: readFileSync(face.file) }));
+  if (faces.length !== BOARD_FACE_NAMES.size) throw new Error(`[demo] a recorded board's faces are missing: found ${faces.length} of ${BOARD_FACE_NAMES.size}.`);
+  const faceStyle = bakedFaceStyle(faces, DEMO_FONT_STACKS);
+  const viewers: Record<string, { page: string; token: string }> = {};
+  for (const [artifactId, recorded] of Object.entries(loadDemoArtifacts())) {
+    const token = demoArtifactToken(recorded);
+    const segments = servedSegments(recorded.artifact);
+    for (const [folder, folderFiles] of Object.entries(recorded.folders)) {
+      const segment = segments[folder];
+      if (!segment) throw new Error(`[demo] the recorded artifact ${artifactId} holds a folder its artifact.json lists no version for: ${folder}`);
+      for (const file of folderFiles) {
+        const source = /\.html?$/i.test(file.relativePath) ? bakeBoardHtml(file.bytes.toString('utf8'), faceStyle) : file.bytes;
+        files.push({ fileName: `a/${token}/${segment}/${file.relativePath}`, source });
+      }
+    }
+    viewers[artifactId] = { page: `${base}${viewerDir}/index.html`, token };
+  }
+  console.log(`[demo] artifact viewer emitted in ${viewerDir}/, with ${Object.keys(viewers).length} recorded artifacts`);
+  return viewers;
 }
 
 /**
@@ -189,6 +250,7 @@ function planDemoAssets(version: string, base: string): { scripts: string[]; fil
     guestPages[project.dev_url] = `${base}${fileName}`;
   }
   console.log(`[demo] guest pages emitted: ${Object.keys(guestPages).length}`);
+  const artifactViewers = planArtifactAssets(base, files);
   // Each scene-only row's recorded sessions, one classic script per row (demo-dataset.ts,
   // buildDemoSceneRowScripts), which the seed leaves out. demo/boot.js writes a row's script into
   // the page ahead of the seed only on a frame whose scene names the row, so no other frame loads
@@ -226,7 +288,7 @@ function planDemoAssets(version: string, base: string): { scripts: string[]; fil
   const demoFonts = { faces: fontFaces, stacks: DEMO_FONT_STACKS, terminalLineHeight: DEMO_TERMINAL_LINE_HEIGHT };
   console.log(`[demo] fonts emitted: ${fontFaces.length} faces, ${fontFaces.filter((face) => face.awaited).length} awaited before ready`);
   const scripts = [
-    { name: 'demo-scenes.js', source: buildScenesScript(version, sceneRowScripts, `window.__demoRecordings = ${JSON.stringify(index)};\nwindow.__demoGuestPages = ${JSON.stringify(guestPages)};\nwindow.__demoSendFrameScripts = ${JSON.stringify(sendFrameScripts)};\nwindow.__demoFonts = ${JSON.stringify(demoFonts)};\n`) },
+    { name: 'demo-scenes.js', source: buildScenesScript(version, sceneRowScripts, `window.__demoRecordings = ${JSON.stringify(index)};\nwindow.__demoGuestPages = ${JSON.stringify(guestPages)};\nwindow.__demoSendFrameScripts = ${JSON.stringify(sendFrameScripts)};\nwindow.__demoFonts = ${JSON.stringify(demoFonts)};\nwindow.__mockArtifactViewers = ${JSON.stringify(artifactViewers)};\n`) },
     { name: 'demo-boot.js', source: readFileSync(BOOT_SCRIPT_PATH, 'utf8') },
     { name: 'demo-webview.js', source: readFileSync(WEBVIEW_SHIM_PATH, 'utf8') },
     { name: 'mock-electron-api.js', source: readFileSync(MOCK_SCRIPT_PATH, 'utf8') },

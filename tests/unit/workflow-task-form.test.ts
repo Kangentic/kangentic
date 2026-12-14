@@ -7,7 +7,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { runSettingsFrom, showsPlannedTaskRows, type WorkflowTaskInitial } from '../../src/renderer/components/dialogs/workflow-task-form';
-import { DEFAULT_RUN_SETTINGS } from '../../src/shared/workflow-run-settings';
+import { DEFAULT_RUN_SETTINGS } from '../../src/shared/workflows/workflow-run-settings';
 import type { WorkflowDraftTask } from '../../src/shared/types';
 
 const PHONE_TASK: WorkflowDraftTask = {

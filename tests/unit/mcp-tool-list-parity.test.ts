@@ -8,7 +8,7 @@
  * panel listed 10 of 46 registered tools, missing the whole browser and backlog
  * families.
  *
- * src/shared/mcp-tool-manifest.ts is now the one list both surfaces read. This
+ * src/renderer/components/settings/mcp-tool-manifest.ts is now the one list both surfaces read. This
  * test (pure source analysis, runs in CI) makes drift unmergeable by asserting:
  *   (a) every registered tool has a manifest entry (a new tool fails until listed);
  *   (b) every manifest entry names a real registered tool (a renamed/removed
@@ -25,8 +25,9 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import { MCP_TOOL_MANIFEST } from '../../src/shared/mcp-tool-manifest';
+import { MCP_TOOL_MANIFEST } from '../../src/renderer/components/settings/mcp-tool-manifest';
 import { READ_ONLY_ANNOTATIONS, MUTATING_ANNOTATIONS } from '../../src/main/agent/mcp-http/annotations';
+import { REGISTER_TOOL_NAME_PATTERN, collectMcpToolFiles } from './helpers/mcp-registered-tools';
 
 const REPO_ROOT = path.resolve(__dirname, '../..');
 const MCP_HTTP_DIR = path.join(REPO_ROOT, 'src/main/agent/mcp-http');
@@ -39,14 +40,6 @@ function readMcpDocs(): string {
     .filter((name) => name.endsWith('.md') && name !== 'index.md')
     .map((name) => fs.readFileSync(path.join(DOCS_DIR, name), 'utf-8'))
     .join('\n');
-}
-
-/** The shipped registration files. Glob by suffix so a brand-new `<x>-tools.ts` is auto-covered. */
-function collectToolFiles(): string[] {
-  return fs
-    .readdirSync(MCP_HTTP_DIR, { withFileTypes: true })
-    .filter((entry) => entry.isFile() && entry.name.endsWith('-tools.ts'))
-    .map((entry) => path.join(MCP_HTTP_DIR, entry.name));
 }
 
 const SHARED_ANNOTATION_TOKENS = ['READ_ONLY_ANNOTATIONS', 'MUTATING_ANNOTATIONS'] as const;
@@ -72,12 +65,11 @@ interface ToolRegistration {
  */
 function collectToolRegistrations(): ToolRegistration[] {
   const registrations: ToolRegistration[] = [];
-  const namePattern = /registerTool\(\s*(['"])([^'"]+)\1/g;
   const annotationPattern = /annotations:\s*(READ_ONLY_ANNOTATIONS|MUTATING_ANNOTATIONS)\b/;
-  for (const filePath of collectToolFiles()) {
+  for (const filePath of collectMcpToolFiles()) {
     const content = fs.readFileSync(filePath, 'utf-8');
     const fileName = path.basename(filePath);
-    const matches = [...content.matchAll(namePattern)];
+    const matches = [...content.matchAll(REGISTER_TOOL_NAME_PATTERN)];
     for (let index = 0; index < matches.length; index += 1) {
       const start = matches[index].index ?? 0;
       // Bound the segment at the NEXT registerTool( call. For the last
@@ -147,7 +139,7 @@ describe('mcp tool-list parity', () => {
     expect(
       missing,
       `These tools are registered under src/main/agent/mcp-http/*-tools.ts but missing from `
-        + `MCP_TOOL_MANIFEST (src/shared/mcp-tool-manifest.ts). Add an entry with a label, blurb, `
+        + `MCP_TOOL_MANIFEST (src/renderer/components/settings/mcp-tool-manifest.ts). Add an entry with a label, blurb, `
         + `and category:\n${missing.join('\n')}`,
     ).toEqual([]);
   });
@@ -157,7 +149,7 @@ describe('mcp tool-list parity', () => {
     expect(
       phantom,
       `These MCP_TOOL_MANIFEST entries name no registered tool (renamed or removed?). Remove or `
-        + `fix them in src/shared/mcp-tool-manifest.ts:\n${phantom.join('\n')}`,
+        + `fix them in src/renderer/components/settings/mcp-tool-manifest.ts:\n${phantom.join('\n')}`,
     ).toEqual([]);
   });
 
@@ -224,7 +216,7 @@ describe('mcp tool annotation parity', () => {
     // before they were hoisted; a local shadow would silently diverge from the
     // audited source, so forbid it.
     const shadowPattern = /const\s+(READ_ONLY|MUTATING)_ANNOTATIONS\s*=/;
-    const offenders = collectToolFiles()
+    const offenders = collectMcpToolFiles()
       .filter((filePath) => shadowPattern.test(fs.readFileSync(filePath, 'utf-8')))
       .map((filePath) => path.basename(filePath))
       .sort();
@@ -307,7 +299,6 @@ describe('mcp browser tool capability-tier annotation parity', () => {
 
   function collectBrowserToolCapabilities(): BrowserToolCapability[] {
     const content = fs.readFileSync(BROWSER_TOOLS_PATH, 'utf-8');
-    const namePattern = /registerTool\(\s*(['"])([^'"]+)\1/g;
     const annotationPattern = /annotations:\s*(READ_ONLY_ANNOTATIONS|MUTATING_ANNOTATIONS)\b/;
     // Two ways a tool declares its tier: the inline `drive('<tier>', ...)` gate
     // most of them use, or an explicit `capability: '<tier>'` for a tool whose
@@ -315,7 +306,7 @@ describe('mcp browser tool capability-tier annotation parity', () => {
     // in browser-pane-opener.ts). Both are load-bearing values the driver gates
     // on, not annotations restated - so deriving from them stays honest.
     const capabilityPattern = /\bdrive(?:<[^>]*>)?\(\s*(['"])([^'"]+)\1|\bcapability:\s*(['"])([^'"]+)\3/;
-    const matches = [...content.matchAll(namePattern)];
+    const matches = [...content.matchAll(REGISTER_TOOL_NAME_PATTERN)];
     const results: BrowserToolCapability[] = [];
     for (let index = 0; index < matches.length; index += 1) {
       const start = matches[index].index ?? 0;
@@ -389,8 +380,7 @@ describe('mcp browser tool capability-tier annotation parity', () => {
 
   it('every browser tool description says whether it locks the pane, per its tier', () => {
     const content = fs.readFileSync(BROWSER_TOOLS_PATH, 'utf-8');
-    const namePattern = /registerTool\(\s*(['"])([^'"]+)\1/g;
-    const matches = [...content.matchAll(namePattern)];
+    const matches = [...content.matchAll(REGISTER_TOOL_NAME_PATTERN)];
     const capabilities = new Map(collectBrowserToolCapabilities().map((tool) => [tool.name, tool.capability]));
     const wrong: string[] = [];
     for (let index = 0; index < matches.length; index += 1) {

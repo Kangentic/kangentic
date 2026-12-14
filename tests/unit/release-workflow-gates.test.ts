@@ -14,7 +14,7 @@ import { createRequire } from 'node:module';
 // implied success() gate, so a job listed in `needs:` and NOT also named in the `if:` still runs
 // when its dependency FAILED. release.yml carries always() on the three jobs that tolerate the
 // conditional create-tag, and `!cancelled()` on the jobs below them: the two publish jobs, the demo
-// deploy, the poster job and the poster gate. Every future `needs:` entry added to any of them has
+// deploy, the poster job, the poster gate and the Homebrew tap job. Every future `needs:` entry added to any of them has
 // to be repeated in the `if:` by hand. The comment above create-draft-release warns about this;
 // this test is what makes the warning binding.
 //
@@ -163,6 +163,7 @@ describe('release.yml job graph', () => {
   it('selects every job whose if: replaces the implied success() gate', () => {
     expect(selfGatedJobs.map((job) => job.name).sort()).toEqual([
       'build-host',
+      'bump-homebrew',
       'create-draft-release',
       'demo-posters',
       'deploy-demo',
@@ -605,6 +606,102 @@ describe('release.yml job graph', () => {
     const fontFamilies = [...rendererCss.matchAll(/font-family:\s*([^;]+);/g)].map((match) => match[1]);
     expect(fontFamilies.length).toBeGreaterThan(0);
     for (const value of fontFamilies) expect(value.trim()).toMatch(/^var\(--font-(mono|sans)\b/);
+  });
+});
+
+// A failing Homebrew bump must not block the release, and it must fail visibly. Both halves rest on
+// the job's shape: nothing waits on it, and nothing hides it. Either one drifting reads as a
+// working channel. A job someone adds to `needs:` would hold the rest of the release on Homebrew,
+// and a `continue-on-error` would turn a broken channel green for every release after.
+describe('release.yml package manager channels', () => {
+  const CHANNEL_JOBS = [
+    { name: 'bump-homebrew', secret: 'KANGENTIC_HOMEBREW_TAP_DEPLOY_KEY', gateStep: 'Require the tap deploy key' },
+  ];
+
+  function channelJob(name: string): WorkflowJob {
+    const job = jobs.find((candidate) => candidate.name === name);
+    if (!job) throw new Error(`release.yml has no job named ${name}`);
+    return job;
+  }
+
+  /** The job's YAML with its comments gone, so a comment naming a banned key cannot trip a check. */
+  function withoutComments(job: WorkflowJob): string {
+    return job.body.split('\n').filter((line) => !/^\s*#/.test(line)).join('\n');
+  }
+
+  it.each(CHANNEL_JOBS)('$name runs only once the release is published', ({ name }) => {
+    const job = channelJob(name);
+    expect(job.needs).toEqual(['publish-release']);
+    expect(job.condition).toContain("needs.publish-release.result == 'success'");
+  });
+
+  it.each(CHANNEL_JOBS)('nothing waits on $name, so it cannot hold back the release', ({ name }) => {
+    expect(jobs.filter((job) => job.needs.includes(name)).map((job) => job.name)).toEqual([]);
+  });
+
+  it.each(CHANNEL_JOBS)('$name fails where it can be seen', ({ name }) => {
+    const body = withoutComments(channelJob(name));
+    expect(body).not.toMatch(/^\s*continue-on-error:/m);
+    // An approval gate would park the job with the run looking merely unfinished.
+    expect(body).not.toMatch(/^\s*environment:/m);
+  });
+
+  it.each(CHANNEL_JOBS)('$name fails naming its secret when the secret is missing', ({ name, secret, gateStep }) => {
+    const gate = stepBody(name, gateStep);
+    expect(gate).toContain(`The ${secret} secret is not set`);
+    expect(gate).toContain('exit 1');
+    expect(gate).toContain('The release stands');
+  });
+
+  it.each(CHANNEL_JOBS)('$name checks its secret before it does anything else', ({ name, gateStep }) => {
+    const firstStep = channelJob(name).body.match(/^ {6}- (?:name|uses): (.+)$/m)?.[1];
+    expect(firstStep).toBe(gateStep);
+  });
+
+  it.each(CHANNEL_JOBS)('$name keeps its secret out of the preflights', ({ secret }) => {
+    for (const preflight of ['preflight-symbols', 'preflight-signing']) {
+      expect(channelJob(preflight).body).not.toContain(secret);
+    }
+  });
+
+  it('commits to the tap only when the script says to', () => {
+    expect(stepBody('bump-homebrew', 'Push the cask to the tap')).toContain("if: steps.cask.outputs.bump == 'true'");
+  });
+
+  // A tag or ref that drifted from publish-release's would leave a manual release writing the cask
+  // for no version: the script reports not-plain, exits 0, and the job is green with the tap unmoved.
+  it('derives its tag and checkout ref the way publish-release does', () => {
+    const tagScript = (jobName: string): string => {
+      const step = stepBody(jobName, 'Determine version tag');
+      return step.slice(step.indexOf('        run: |')).split('\n').filter((line) => /^ {10}\S/.test(line) || /^ {12}\S/.test(line)).join('\n');
+    };
+    const checkoutRef = (jobName: string): string | undefined => channelJob(jobName).body.match(/^ {10}ref: (.+)$/m)?.[1];
+
+    expect(tagScript('publish-release')).toContain('GITHUB_OUTPUT');
+    expect(tagScript('bump-homebrew')).toBe(tagScript('publish-release'));
+    expect(checkoutRef('publish-release')).toBeDefined();
+    expect(checkoutRef('bump-homebrew')).toBe(checkoutRef('publish-release'));
+  });
+
+  // The push step reads `steps.cask.outputs.bump`. A renamed id would leave that gate reading an
+  // empty output, so every release would skip the push and the job would still be green.
+  it('writes the cask from a step whose id the push step reads', () => {
+    const writeStep = stepBody('bump-homebrew', 'Write the cask');
+    expect(writeStep).toMatch(/^ {8}id: cask$/m);
+    expect(writeStep).toMatch(/scripts\/release-channels\.js homebrew\b/);
+  });
+
+  // Three steps name the tap checkout by its directory. If one drifts, the script writes a cask
+  // into a folder the push step never commits from.
+  it('uses one tap directory for the checkout, the cask write, and the push', () => {
+    const checkoutPath = stepBody('bump-homebrew', 'Check out the tap').match(/^ {10}path: (\S+)$/m)?.[1];
+    const writeDirectory = stepBody('bump-homebrew', 'Write the cask').match(/--tap-dir (\S+)/)?.[1];
+    const pushDirectory = stepBody('bump-homebrew', 'Push the cask to the tap').match(
+      /^ {8}working-directory: (\S+)$/m,
+    )?.[1];
+    expect(checkoutPath).toBeTruthy();
+    expect(writeDirectory).toBe(checkoutPath);
+    expect(pushDirectory).toBe(checkoutPath);
   });
 });
 
@@ -1195,7 +1292,7 @@ describe('the /release-workflow brief waits only for jobs release.yml still has'
 // launched before a tag exists. A runner the release gains and this workflow lacks is a platform
 // whose first packaged launch happens after the tag, which is the gap the workflow was added to
 // close. Its path filter has the mirror hazard: build/afterPack.js reads
-// src/shared/embedding-runtime-gaps.json to decide whether a missing embed runtime is a known gap
+// src/shared/retrieval/embedding-runtime-gaps.json to decide whether a missing embed runtime is a known gap
 // or a packaging fault, so an edit to that file changes the packaged result and must trigger the
 // smoke run.
 //
@@ -1266,7 +1363,7 @@ describe('package-smoke.yml mirrors the release workflow', () => {
   });
 
   it('re-runs when the embedding runtime gap list changes', () => {
-    expect(smokePathFilter(smokeWorkflowSource)).toContain('src/shared/embedding-runtime-gaps.json');
+    expect(smokePathFilter(smokeWorkflowSource)).toContain('src/shared/retrieval/embedding-runtime-gaps.json');
   });
 });
 

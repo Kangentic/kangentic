@@ -1,4 +1,4 @@
-import { reportHandledError, type ErrorReportContexts } from '../analytics/error-reporting';
+import { reportHandledError, type ErrorReportContexts, type HandledReportLevel } from '../analytics/error-reporting';
 import { createChokepointReporter, errorCodeOf, errorNameOf, markReported } from '../analytics/handled-report';
 import { trackEvent } from '../analytics/analytics';
 
@@ -54,6 +54,34 @@ export type AccountProblem =
    * sign-in outside Kangentic). Sent with how it was reconciled, never the email.
    */
   | 'identity-changed';
+
+/**
+ * The level each problem reports at (`HandledReportLevel`). Keyed by every problem, so a new one
+ * fails typecheck until it chooses: `error` when the user saw something fail or lost a change,
+ * `warning` when the account kept its last values or was reconciled with nothing shown.
+ * Each value is an object so the `report-warning` scan sees a `level` property.
+ */
+const ACCOUNT_PROBLEM_LEVELS: Record<AccountProblem, { level: HandledReportLevel }> = {
+  'folder-link-failed': { level: 'error' },
+  'folder-entry-user-owned': { level: 'error' },
+  // report-warning: the account's own entries were kept aside, and the account works; nothing failed.
+  'folder-entries-kept-aside': { level: 'warning' },
+  'folder-change-replaced': { level: 'error' },
+  'spawn-account-unresolved': { level: 'error' },
+  'sign-in-not-recognized': { level: 'error' },
+  'session-not-signed-in': { level: 'error' },
+  'turn-failed-after-move': { level: 'error' },
+  'conversation-refused': { level: 'error' },
+  'plan-refused': { level: 'error' },
+  // report-warning: the account kept its last usage values; no failure is shown.
+  'usage-read-unreadable': { level: 'warning' },
+  // report-warning: the account kept its last usage values; no failure is shown.
+  'usage-read-empty': { level: 'warning' },
+  // report-warning: the account kept its last status; no failure is shown.
+  'identity-read-failed': { level: 'warning' },
+  // report-warning: the account was reconciled to the new login with no failure shown.
+  'identity-changed': { level: 'warning' },
+};
 
 export type AccountProblemFacts = Record<string, string | number | boolean | null>;
 
@@ -142,8 +170,10 @@ export function reportAccountProblem(
     // The three fixed tags last, so a caller's tag can never replace one.
     { ...sendableTags(tags), subsystem: 'agent_accounts', account_problem: problem, agent },
     { account: sendableFacts(facts), ...causeContext },
-    // One issue per problem and agent, whatever call path or reason found it.
+    // One issue per problem and agent, whatever call path or reason found it. The problem in it
+    // keeps a warning problem's issue apart from an error problem's.
     ['agent-accounts', problem, agent],
+    ACCOUNT_PROBLEM_LEVELS[problem].level,
   );
 }
 
@@ -153,14 +183,33 @@ export type AccountProblemCountReason =
    * Every failed CLI run in the streak timed out while the pty host's watchdog wrote a `process
    * not scheduled` line: the OS did not run the host (Sentry DESKTOP-4E, a hidden Mac).
    */
-  'run_timed_out_host_not_scheduled';
+  | 'run_timed_out_host_not_scheduled'
+  /**
+   * A stale usage read whose plan check left the account marked refused: the plan ran out, which
+   * is the state the check exists to find (Sentry DESKTOP-4E).
+   */
+  | 'cache_stale_plan_refused'
+  /**
+   * The agent's own home took a login a folder account holds while no Kangentic window held the
+   * focus and no Kangentic sign-in ran, and the folder still holds it: a sign-in outside Kangentic
+   * (Sentry DESKTOP-4R). Only for an agent that keeps each home's login apart
+   * (`homeLoginsKeptApart`), so no account's own process can write it.
+   */
+  | 'outside_sign_in_while_away';
+
+/** The fixed analytics message for each count reason. */
+const COUNT_REASON_MESSAGES: Record<AccountProblemCountReason, string> = {
+  run_timed_out_host_not_scheduled: 'An agent account read timed out while the OS did not run the pty host',
+  cache_stale_plan_refused: 'A stale usage read on an account whose plan check found it refused',
+  outside_sign_in_while_away: 'An agent home took a listed login while the app was away and no Kangentic sign-in ran',
+};
 
 /** Sends an account problem to usage analytics as `app_error`, in place of a Sentry report. */
 export function countAccountProblem(problem: AccountProblem, agent: string, reason: AccountProblemCountReason): void {
   console.log(`[ACCOUNTS] Counting but not reporting ${problem} (${agent}): ${reason}`);
   trackEvent('app_error', {
     source: 'agent_accounts',
-    message: 'An agent account read timed out while the OS did not run the pty host',
+    message: COUNT_REASON_MESSAGES[reason],
     reason,
     account_problem: problem,
     agent,

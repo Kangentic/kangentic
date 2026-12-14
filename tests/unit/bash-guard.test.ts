@@ -110,6 +110,38 @@ describe('bash-guard', () => {
     });
   });
 
+  // Claude Code saves a long tool result under `~/.claude/projects/` and reads a regex `sed` on it as
+  // an edit of a protected path, which no allow rule covers, so the user is asked every time.
+  describe('sends a text reader on a saved tool result to Read and Grep', () => {
+    const SAVED = 'C:\\Users\\dev\\.claude\\projects\\C--repo\\5823729c\\tool-results\\b1.txt';
+    const SAVED_IN_ACCOUNT = 'C:\\Users\\dev\\AppData\\Roaming\\kangentic\\accounts\\claude\\2\\projects\\C--repo\\5823729c\\tool-results\\b1.txt';
+    const SAVED_POSIX = '/home/dev/.claude/projects/-repo/5823729c/tool-results/b1.txt';
+
+    it.each([
+      `sed -n '/^Stack/,/^Tags/p' "${SAVED}"`,
+      `sed -n 1,40p "${SAVED_IN_ACCOUNT}"`,
+      `awk 'NR > 3' ${SAVED_POSIX}`,
+      `cat ${SAVED_POSIX}`,
+      `  head -n 20 ${SAVED_POSIX}`,
+      `grep -n Tags ${SAVED_POSIX}`,
+    ])('blocks %s', (command) => {
+      const result = runGuard(command);
+      expect(result).not.toBeNull();
+      expect(result!.hookSpecificOutput.permissionDecision).toBe('deny');
+      expect(result!.hookSpecificOutput.permissionDecisionReason).toContain('Read');
+    });
+
+    it('allows a program that takes the saved result as its input', () => {
+      expect(runGuard(`node parse.js "${SAVED}"`)).toBeNull();
+    });
+
+    it('allows a text reader on any other file', () => {
+      expect(runGuard("sed -n '/a/,/b/p' src/main/index.ts")).toBeNull();
+      expect(runGuard('grep -rn tool-results src')).toBeNull();
+      expect(runGuard('cat docs/projects/tool-results.md')).toBeNull();
+    });
+  });
+
   describe('allows safe commands', () => {
     it('allows single commands', () => {
       expect(runGuard('git status')).toBeNull();

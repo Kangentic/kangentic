@@ -12,11 +12,11 @@
  * Command Terminal reaper's background-session stop.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { KANGENTIC_HOSTED_RELAY_URL } from '../../src/shared/relay';
+import { KANGENTIC_HOSTED_RELAY_URL } from '../../src/shared/mobile-bridge/relay';
 import { IPC } from '../../src/shared/ipc-channels';
-import { PTY_HOST_LOST_EXIT_CODE } from '../../src/shared/pty-host';
+import { PTY_HOST_LOST_EXIT_CODE } from '../../src/shared/pty/pty-host';
 import { DEFAULT_CONFIG, WORKSPACE_SCHEMA_VERSION } from '../../src/shared/types';
-import type { RendererErrorContext, Session } from '../../src/shared/types';
+import type { Project, RendererErrorContext, Session } from '../../src/shared/types';
 import type { IdentityTreeStop } from '../../src/main/git/zombie-reaper';
 import type { DesktopNotifierOptions } from '../../src/main/notifications/desktop-notifier';
 import type { CommandTerminalLeftoverReaper } from '../../src/main/ipc/helpers/command-terminal-leftovers';
@@ -46,7 +46,11 @@ vi.mock('node:fs', () => ({
   },
 }));
 
-vi.mock('node:crypto', () => ({ randomUUID: vi.fn(() => 'mock-uuid') }));
+// createHash stays real: the typed message ledger hashes a text before it reports one.
+vi.mock('node:crypto', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('node:crypto')>()),
+  randomUUID: vi.fn(() => 'mock-uuid'),
+}));
 // getGlobalDb answers an empty table for every read: the account usage pass and the SSH host
 // connect read it once the startup delay runs out, which the settle-signal tests below reach.
 vi.mock('../../src/main/db/database', () => ({
@@ -57,6 +61,12 @@ vi.mock('../../src/main/db/database', () => ({
 }));
 vi.mock('../../src/main/db/repositories/project-repository', () => ({
   ProjectRepository: class { list = vi.fn(() => []); getById = vi.fn(() => ({ name: 'Mock Project' })); },
+}));
+vi.mock('../../src/main/ipc/helpers/remote-command-terminals', () => ({
+  endRemoteCommandTerminal: vi.fn(),
+  listRemoteCommandTerminals: vi.fn(() => []),
+  settleFailedRemoteCommandTerminal: vi.fn(async () => undefined),
+  updateRemoteCommandTerminalConversation: vi.fn(),
 }));
 vi.mock('../../src/main/db/repositories/project-group-repository', () => ({
   ProjectGroupRepository: class { list = vi.fn(() => []); },
@@ -137,7 +147,8 @@ vi.mock('../../src/main/git/zombie-reaper', async (importOriginal) => ({
 const wired = vi.hoisted(() => ({
   desktopNotifierOptions: [] as unknown[],
   leftoverReaperDeps: [] as unknown[],
-  stopEndedBackgroundSession: vi.fn(async (_context: unknown, _ended: unknown): Promise<void> => undefined),
+  terminalSubmitArgs: [] as unknown[][],
+  stopEndedBackgroundSession:vi.fn(async (_context: unknown, _ended: unknown): Promise<void> => undefined),
   // What the mocked ConfigManager.load() returns, so a test can save a notifications block.
   loadedConfig: { value: { agent: { autoResumeSessionsOnRestart: true } } as Record<string, unknown> },
   showDesktopNotification: vi.fn(),
@@ -223,7 +234,7 @@ vi.mock('../../src/main/transition-engine/terminal-submit-scheduler', () => ({
 }));
 vi.mock('../../src/main/pty/terminal-submit', () => ({
   TerminalSubmit: class {
-    constructor() {}
+    constructor(...args: unknown[]) { wired.terminalSubmitArgs.push(args); }
     submitContent = vi.fn();
     submitKeystrokes = vi.fn();
   },
@@ -237,6 +248,7 @@ vi.mock('../../src/main/agent/adapters/claude/trust-manager', () => ({
 vi.mock('../../src/main/agent/adapters/claude/hook-manager', () => ({
   buildHooks: vi.fn(),
   removeHooks: vi.fn(),
+  CLAUDE_ARTIFACT_PUBLISH_TOOL: 'Artifact',
 }));
 // Must mirror every export register-all.ts imports from this module. A missing one
 // is invisible here (this suite only counts registrations, it never invokes a
@@ -380,6 +392,7 @@ describe('registerAllIpc idempotency', () => {
     getEffectiveConfigMock.mockClear();
     wired.desktopNotifierOptions.length = 0;
     wired.leftoverReaperDeps.length = 0;
+    wired.terminalSubmitArgs.length = 0;
     wired.loadedConfig.value = { agent: { autoResumeSessionsOnRestart: true } };
     // Reset the module-level `context` singleton between tests
     vi.resetModules();
@@ -427,7 +440,7 @@ describe('registerAllIpc idempotency', () => {
     // constructor takes before configManager is available, and not the raw
     // '' relayUrl either: resolveRelayUrl() never returns '', it infers
     // 'hosted' mode from the missing mobileBridge key and falls back to the
-    // hosted relay (src/shared/relay.ts).
+    // hosted relay (src/shared/mobile-bridge/relay.ts).
     expect(mobileBridgeReconcileSpy).toHaveBeenCalledTimes(1);
     expect(mobileBridgeReconcileSpy).toHaveBeenCalledWith({
       enabled: false,
@@ -840,6 +853,25 @@ describe('registerAllIpc idempotency', () => {
     }, 30000);
   });
 
+  describe('typed text that never went in', () => {
+    // TerminalSubmit's last argument is optional, so dropping it compiles. The design
+    // guide's record of a column's message is then never taken back (#1448).
+    it('reaches the text observer through the recorder TerminalSubmit is given', async () => {
+      const { registerAllIpc, getSessionManager } = await import('../../src/main/ipc/register-all');
+      const { onKangenticText } = await import('../../src/main/automations/turn-end/typed-message-ledger');
+      registerAllIpc(makeMockWindow(1));
+      const observer = { given: vi.fn(), notDelivered: vi.fn() };
+      onKangenticText(observer);
+      vi.mocked(getSessionManager().getSession).mockReturnValue({ projectId: 'project-1', taskId: 'task-1' } as Session);
+
+      const recordNotDelivered = wired.terminalSubmitArgs[0][3] as (sessionId: string, text: string) => void;
+      recordNotDelivered('session-1', 'column message');
+
+      expect(observer.notDelivered.mock.calls).toEqual([['project-1', 'session-1', 'column message']]);
+      expect(observer.given).not.toHaveBeenCalled();
+    }, 30000);
+  });
+
   describe('pty host loss recovery wiring', () => {
     // SessionManager emits 'pty-host-lost' with the sessions the dying host took
     // down, then 'pty-host-restarted' once a host answers again. register-all.ts
@@ -951,6 +983,35 @@ describe('registerAllIpc idempotency', () => {
         const recoveries = () => vi.mocked(recoverSessionsAfterPtyHostLoss).mock.calls;
         return { sessionManager, recoveries, remove };
       }
+
+      it('asks the remote host to settle ownership when a queued terminal is cancelled before it starts', async () => {
+        const { remove } = await startWiringWithTerminals();
+        const { getOptionalIpcContext } = await import('../../src/main/ipc/register-all');
+        const { endRemoteCommandTerminal, settleFailedRemoteCommandTerminal } = await import('../../src/main/ipc/helpers/remote-command-terminals');
+        const context = getOptionalIpcContext()!;
+        const project = { id: 'remote-project', remote: { hostId: 'host', path: '/remote' } } as Project;
+        vi.mocked(context.projectRepo.getById).mockReturnValue(project);
+
+        remove(lostTerminalSession('remote-queued', project.id, { exitCode: -1 }));
+        expect(settleFailedRemoteCommandTerminal).toHaveBeenCalledWith(context, project, 'remote-queued');
+        expect(endRemoteCommandTerminal).not.toHaveBeenCalled();
+
+        remove(lostTerminalSession('remote-live', project.id, { status: 'running', exitCode: null }));
+        expect(endRemoteCommandTerminal).toHaveBeenCalledWith(project.id, 'remote-live');
+      });
+
+      it('stores the conversation an SSH terminal reports, which keeps Earlier from resuming it while its host runs it', async () => {
+        const { sessionManager } = await startWiringWithTerminals();
+        const { getOptionalIpcContext } = await import('../../src/main/ipc/register-all');
+        const { updateRemoteCommandTerminalConversation } = await import('../../src/main/ipc/helpers/remote-command-terminals');
+        const project = { id: 'remote-project', remote: { hostId: 'host', path: '/remote' } } as Project;
+        vi.mocked(getOptionalIpcContext()!.projectRepo.getById).mockReturnValue(project);
+        vi.mocked(sessionManager.getSession).mockReturnValue(lostTerminalSession('remote-live', project.id, { status: 'running', exitCode: null }));
+
+        sessionManager.emit('agent-session-id', 'remote-live', 'tag-remote-live', project.id, 'conversation-new');
+
+        expect(updateRemoteCommandTerminalConversation).toHaveBeenCalledWith(project.id, 'remote-live', 'conversation-new');
+      }, 30000);
 
       it('still hands them to recovery when the crash took down no task session', async () => {
         const { sessionManager, recoveries, remove } = await startWiringWithTerminals();
@@ -1407,6 +1468,37 @@ describe('registerAllIpc idempotency', () => {
       expect(wired.showDesktopNotification).not.toHaveBeenCalled();
       expect(flashFrame).not.toHaveBeenCalled();
       expect(wired.showBadgeCount).not.toHaveBeenCalled();
+    }, 30000);
+  });
+
+  describe('the task window lookup the idle pause asks', () => {
+    // A task whose Artifacts view sits in a window of its own is open, so the
+    // idle timeout must not pause it. Red-green: drop the pop-out clause in
+    // register-all.ts and the first case reads false.
+    async function lookupWith(openKeys: string[]) {
+      const { registerAllIpc, getSessionManager } = await import('../../src/main/ipc/register-all');
+      const { popOutWindowManager } = await import('../../src/main/pop-out/pop-out-window-manager');
+      const { popOutInstanceKey } = await import('../../src/shared/pop-out/pop-out');
+      wired.loadedConfig.value = { workspaceByProject: {} };
+      vi.spyOn(popOutWindowManager, 'listOpenKeys').mockReturnValue(openKeys);
+      registerAllIpc(makeMockWindow(1));
+      const setter = vi.mocked(getSessionManager().setTaskWindowLookup);
+      return { lookup: setter.mock.calls[0][0] as (projectId: string, taskId: string) => boolean, popOutInstanceKey };
+    }
+
+    it('counts a task with its Artifacts view popped out as open', async () => {
+      const { popOutInstanceKey } = await import('../../src/shared/pop-out/pop-out');
+      const { lookup } = await lookupWith([popOutInstanceKey('artifacts', { projectId: 'project-1', taskId: 'task-1' })]);
+
+      expect(lookup('project-1', 'task-1')).toBe(true);
+    }, 30000);
+
+    it('does not count another task or another project\'s Artifacts window', async () => {
+      const { popOutInstanceKey } = await import('../../src/shared/pop-out/pop-out');
+      const { lookup } = await lookupWith([popOutInstanceKey('artifacts', { projectId: 'project-1', taskId: 'task-1' })]);
+
+      expect(lookup('project-1', 'task-2')).toBe(false);
+      expect(lookup('project-2', 'task-1')).toBe(false);
     }, 30000);
   });
 });

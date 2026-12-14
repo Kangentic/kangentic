@@ -6,6 +6,7 @@ tags: [gpu, chromium, recovery, linux]
 sources:
   - resource: src/main/diagnostics/gpu-health.ts
   - resource: src/main/diagnostics/linux-gpu-zygote.ts
+  - resource: src/main/shutdown.ts
   - resource: src/renderer/utils/terminal-webgl.ts
 ---
 # GPU process failures
@@ -22,6 +23,20 @@ The same fatal also fires at a Linux quit, when the zygote goes before the GPU a
 fails. From the release that carries the change, a fatal in a run that had begun quitting (`quit_begun: true`)
 files into its own issue with the same `HandleFatal` title. DESKTOP-72 is the quit-time half and
 DESKTOP-W the mid-run half ([Error reporting](../telemetry/error-reporting.md), "Native and guest crashes").
+
+A quit the hard failsafe ended reached it too. On Linux and macOS the failsafe SIGKILLs main's
+process group (`startHardShutdownFailsafe`, `src/main/shutdown.ts`). When main does not lead its
+group, which happens whenever its launcher never called `setpgid`, that kill finds no group and
+fails with ESRCH, so it kills nothing. Measured under WSL Ubuntu with a child that did not lead
+its group: the group kill failed with ESRCH and the child lived on until a SIGKILL of its own pid.
+Main then ran `process.exit(1)`, its message loop kept turning through Electron's teardown, a GPU
+relaunch failed, and Chromium crashed the browser on purpose. DESKTOP-W's 0.71.0 event on Ubuntu
+24.04 was that: a fatal on main's message loop after the same process had written its `failsafe`
+record. The user saw only a slow quit. The failsafe now SIGKILLs main itself when the group kill
+throws, so a run that reaches the deadline ends at it. Chromium's helpers do not outlive it: the
+zygote exits on EOF from the browser (`Zygote::HandleRequestFromBrowser`), and every child process
+terminates itself on an IPC channel error (`ChildThreadImpl::OnChannelError`). Not reproduced end
+to end on the WSLg rig: the event itself shows main outlived its failsafe, and the probe shows why.
 
 DESKTOP-18 is worth reading for its timing rather than its stack. All seven of that install's
 runs died between 8.3 and 12.0 seconds after their own `app_start_time`, so Chromium walked its

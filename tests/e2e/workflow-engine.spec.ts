@@ -172,7 +172,7 @@ test.describe('Workflow engine', () => {
       for (const [blocker, blocked] of linkSpecs) {
         await window.electronAPI.workflows.setLink(project.id, workflow.id, keys[blocker], keys[blocked], true);
       }
-      await window.electronAPI.workflows.start(project.id, workflow.id);
+      await window.electronAPI.workflows.start(project.id, workflow.id, []);
       return { projectId: project.id, workflowId: workflow.id };
     }, { taskSpecs: tasks, linkSpecs: links, title: `Engine ${runId} ${tasks[0].title}` });
   }

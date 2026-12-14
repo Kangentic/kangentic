@@ -398,7 +398,7 @@ describe('write-failure-notice cause clauses (DESKTOP-1C)', () => {
   ])(
     'falls back to the no-cause sentence for the Object.prototype-shaped errno %s, rather than resolving an inherited member',
     (code) => {
-      // CAUSE_BY_ERRNO is a Map for exactly this reason: an errno that happens to
+      // MESSAGE_BY_ERRNO is a Map for exactly this reason: an errno that happens to
       // name an Object.prototype member must MISS, not resolve to an inherited value. A
       // plain object literal with bracket access (`{ ... }[code]`) would resolve
       // `code: 'constructor'` to the Object constructor function and `code: '__proto__'`

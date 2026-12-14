@@ -26,7 +26,7 @@
  */
 
 import fs from 'node:fs';
-import { RefusalError } from '../../src/shared/refusal';
+import { RefusalError } from '../../src/shared/error-reporting/refusal';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type Database from 'better-sqlite3';
 
@@ -199,7 +199,7 @@ vi.mock('../../src/main/ipc/helpers', () => ({
 import { registerBacklogHandlers } from '../../src/main/ipc/handlers/backlog';
 import { withTaskLock } from '../../src/main/ipc/task-lifecycle-lock';
 import { IPC } from '../../src/shared/ipc-channels';
-import { WORKFLOW_REFUSALS } from '../../src/shared/workflow-refusals';
+import { WORKFLOW_REFUSALS } from '../../src/shared/workflows/workflow-refusals';
 import { getExistingProjectDb, getProjectDb } from '../../src/main/db/database';
 import { runProjectMigrations } from '../../src/main/db/migrations/project-schema';
 import { WorkflowRepository } from '../../src/main/db/repositories/workflow-repository';

@@ -2,7 +2,7 @@ import { getOpenProjectDb } from '../../db/database';
 import { SessionRepository } from '../../db/repositories/session-repository';
 import { WorkflowRepository } from '../../db/repositories/workflow-repository';
 import { isShuttingDown } from '../../shutdown-state';
-import { isCommandTerminalSession } from '../../../shared/session-owner';
+import { isCommandTerminalSession } from '../../../shared/sessions/session-owner';
 import type { PtyResizeOrigin } from '../../../shared/types';
 import type { IpcContext } from '../ipc-context';
 import { handlerStepReporter } from '../helpers/handler-step-report';

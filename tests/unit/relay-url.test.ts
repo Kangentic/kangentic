@@ -1,5 +1,5 @@
 /**
- * Unit tests for src/shared/relay.ts.
+ * Unit tests for src/shared/mobile-bridge/relay.ts.
  *
  * Three invariants are load-bearing here and get their own dedicated cases:
  * (1) validateRelayUrl delegates its TLS/loopback decision to the protocol
@@ -34,7 +34,7 @@ import {
   resolveRelayMode,
   resolveRelayUrl,
   validateRelayUrl,
-} from '../../src/shared/relay';
+} from '../../src/shared/mobile-bridge/relay';
 import { MAX_RELAY_ADDRESS_LENGTH, isSecureRelayAddress } from '../../packages/protocol/src/pairing/relay-address';
 import type { AppConfig } from '../../src/shared/types';
 

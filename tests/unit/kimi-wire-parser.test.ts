@@ -109,12 +109,20 @@ describe('parseWireJsonl: tools', () => {
     expect(orphan.events[0].tool).toBe(AgentTool.Bash);
   });
 
-  it('reports no background shell: the adapter does not declare backgroundCommands', () => {
-    const result = parse(
-      loop({ type: 'tool.result', toolCallId: 'c1', result: { output: 'task_id: bash-abc123\npid: 42\nstatus: running\n' } }),
-      line('task.terminated', { info: { kind: 'process', detached: true, taskId: 'bash-abc123', status: 'completed' } }),
+  // Captured runs of each kind of background command are in kimi-background-commands.test.ts.
+  it.each(['agent', 'question'])('reports no background shell for a background %s, which is not a command', (kind) => {
+    const info = { kind, detached: true, taskId: `${kind}-abc123`, status: 'running' };
+    const result = parseWireJsonl(
+      [line('task.started', { info }), line('task.terminated', { info: { ...info, status: 'completed' } })].join('\n'),
+      'append',
+      { reportsBackgroundCommands: true },
     );
-    expect(result.events.map((event) => event.type)).toEqual([EventType.ToolEnd]);
+    expect(result.events).toEqual([]);
+  });
+
+  it('reports no background shell for a record with no task id, which nothing could end', () => {
+    const result = parseWireJsonl(line('task.started', { info: { kind: 'process', detached: true } }), 'append', { reportsBackgroundCommands: true });
+    expect(result.events).toEqual([]);
   });
 });
 

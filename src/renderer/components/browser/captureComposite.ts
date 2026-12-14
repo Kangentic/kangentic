@@ -1,5 +1,11 @@
+import { i18n } from '@lingui/core';
+import { msg } from '@lingui/core/runtime-macro';
 import type { Stroke } from './useDrawingOverlay';
 import type { WebviewElement } from './webview-types';
+import { captureGuestFrameWithRetry } from './guest-capture';
+
+// Three bounded tries, about 10s in all, before Send says the page gave nothing.
+const SEND_CAPTURE_ATTEMPTS = 3;
 
 // Composites the webview's captured frame with the user's annotation
 // strokes (drawn in CSS pixels relative to the overlay) into a single PNG.
@@ -32,13 +38,14 @@ export async function compositeCapture({
   strokeColor = '#ff3b3b',
   strokeWidth = 3,
 }: CompositeOptions): Promise<string> {
-  const nativeImage = await webview.capturePage();
+  const frame = await captureGuestFrameWithRetry(webview, SEND_CAPTURE_ATTEMPTS);
+  if (!frame) throw new Error(i18n._(msg`The page gave no screenshot`));
   // NativeImage encoding differs across platforms: macOS includes alpha
   // channel, Windows/Linux are RGB. `ctx.drawImage` handles both, but any
   // future change reading pixel data via `getImageData` should account
   // for the alpha difference.
-  const dataUrl = nativeImage.toDataURL();
-  const size = nativeImage.getSize();
+  const { dataUrl } = frame;
+  const size = frame.image.getSize();
 
   const canvas = document.createElement('canvas');
   canvas.width = size.width;

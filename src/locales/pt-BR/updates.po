@@ -195,6 +195,12 @@ msgstr "Atualização pronta"
 
 #: src/renderer/components/updates/UpdatesPage.tsx
 #, fuzzy
+msgctxt "updates page status pill"
+msgid "Updated"
+msgstr "Atualizado"
+
+#: src/renderer/components/updates/UpdatesPage.tsx
+#, fuzzy
 msgid "Updates"
 msgstr "Atualizações"
 

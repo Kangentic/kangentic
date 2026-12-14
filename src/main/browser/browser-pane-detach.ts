@@ -10,7 +10,7 @@ import type { ResolvedBrowserAutomationConfig } from './browser-automation-confi
 import { openPaneForCallerTask } from './browser-pane-opener';
 import { getBrowserPaneReason } from './browser-pane-reason';
 import { NO_CALLER_BROWSER_DETAIL } from './no-caller-refusal';
-import { parseCommandTerminalBrowserOwner } from '../../shared/browser-owner';
+import { parseCommandTerminalBrowserOwner } from '../../shared/browser/browser-owner';
 import { BROWSER_PANE_OPEN_TIMEOUT_MS } from '../../shared/types';
 import { popOutWindowManager } from '../pop-out/pop-out-window-manager';
 import { markAgentControl } from './passkey-guard';

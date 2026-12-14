@@ -3,7 +3,7 @@ import { AlertTriangle, ChevronDown } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { MarkdownRenderer } from '../MarkdownRenderer';
 import { CountBadge } from '../CountBadge';
-import type { ReleaseSection, ReleaseSectionKey } from '../../../shared/release-notes-sections';
+import type { ReleaseSection, ReleaseSectionKey } from './release-notes-sections';
 
 /** A section longer than this shows its first `SECTION_PREVIEW_LINES` lines and Show N more. */
 const SECTION_WHOLE_LIMIT = 6;

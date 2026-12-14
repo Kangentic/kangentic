@@ -362,6 +362,7 @@ test.describe('Renaming a Command Terminal', () => {
         'command-terminal-row-menu-rename',
         'command-terminal-row-menu-open-folder',
         'command-terminal-row-menu-commands',
+        'command-terminal-row-menu-prompts',
         'command-terminal-row-menu-switch-branch',
         'command-terminal-row-menu-toggle-changes',
         'command-terminal-row-menu-toggle-shell',

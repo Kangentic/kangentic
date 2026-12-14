@@ -33,7 +33,8 @@ import { ensureRemoteClaudeSpawnConfig } from './remote-trust';
 import { cliPathForTarget, parseWslCliPath, peekCliTarget, placeFromStored, resolveCliTarget, type CliPlace, type CliTarget, type SshCliPlace } from '../../shared/cli-target';
 import { resolveRunTranscriptPath, type RunTranscriptInput } from '../../shared/run-transcript-path';
 import { migrateClaudeProjectData } from './project-relocation';
-import { removeHooks as removeClaudeHooks } from './hook-manager';
+import { CLAUDE_FILE_CHANGE_TOOLS } from './file-change-tools';
+import { CLAUDE_ARTIFACT_PUBLISH_TOOL, removeHooks as removeClaudeHooks } from './hook-manager';
 import { mayApproveClaudePlanTool } from './plan-tool-approval';
 import { runWithSubscriptionFallback } from './subscription-fallback';
 import { runCliPrintSummarize, buildSummarizePrompt, SUMMARIZE_JSON_OUTPUT_BUDGET } from '../../shared/auto-name';
@@ -50,9 +51,16 @@ import {
 import { openStdinJsonSession } from '../../shared/answer-session/stdin-json-session';
 import { discoverClaudeStaticCapabilities, rescanClaudeModels } from './capability-discovery';
 import { createSlashCommandVerifier } from './slash-command-verifier';
-import { claudeNamesMissingConversation, claudeNamesStartupScreen, describeClaudeStartupFailure, identifyClaudeUserSetupFailure } from './startup-failure';
-import type { UserSetupMatch } from '../../../../shared/user-configuration-error';
+import {
+  claudeNamesMissingConversation,
+  claudeNamesStartupScreen,
+  claudePromptHoldingKeys,
+  describeClaudeStartupFailure,
+  identifyClaudeUserSetupFailure,
+} from './startup-failure';
+import type { UserSetupMatch } from '../../../../shared/error-reporting/user-configuration-error';
 import { proveClaudeConversationGone, proveClaudeConversationGoneOnHost } from './conversation-gone';
+import { describeClaudeResumeTranscript } from './resume-transcript';
 import { claudeBackgroundSessionOf, claudeConfirmsBackgroundMove, resolveClaudeResumableSessionId, stopClaudeBackgroundSession } from './background-sessions';
 import { configuredModelFromClaudeCommand, buildModelCapabilityFields, humanizeClaudeModelId, toClaudeModelArgument } from './model-display-name';
 import { ClaudeSessionHistoryParser } from './session-history-parser';
@@ -86,6 +94,7 @@ import type {
   ExitSequenceStep,
   StoredCliTarget,
   AgentStartupScreen,
+  ResumeTranscriptFacts,
 } from '../../../../shared/types';
 import { ActivityDetection } from '../../../../shared/types';
 import { peekModelPickerAliasIds, setLateModelScanListener } from './model-picker-probe';
@@ -318,7 +327,11 @@ export function makeStreamForwarder(onEvent: (event: AnswerStreamEvent) => void)
  */
 export class ClaudeAdapter implements AgentAdapter {
   readonly name = 'claude';
+  /** Its hooks start the event bridge as a bare `node` (`AgentAdapter.hooksRunNode`). */
+  readonly hooksRunNode = true;
   readonly displayName = 'Claude Code';
+  // The PreCompact hook (hook-manager.ts).
+  readonly reportsCompaction = true;
   readonly sessionType = 'claude_agent';
   readonly processNames: readonly string[] = ['claude', '@anthropic-ai/claude-code'];
   readonly supportsCallerSessionId = true;
@@ -355,6 +368,9 @@ export class ClaudeAdapter implements AgentAdapter {
   // approver never ran for AskUserQuestion, whose dialog still showed. A second
   // entry matched to MCP tools answers an allowed one (plan-tool-approval.ts).
   readonly supportsPlanAutoApproval = true;
+  // The Artifact tool publishes a page to claude.ai and answers with its link, which
+  // PostToolUse reports (hook-manager.ts, CLAUDE_ARTIFACT_PUBLISH_SPEC).
+  readonly artifactPublishTool = CLAUDE_ARTIFACT_PUBLISH_TOOL;
   // The SessionStart hook prints `sessionStartContext` as `additionalContext` (hook-manager.ts; a WSL
   // or SSH launch through the transport's `session-start-context` reply),
   // which a resumed conversation reads with no turn: probed headless (`-p --resume`) on 2.1.332 (task #1248).
@@ -378,6 +394,11 @@ export class ClaudeAdapter implements AgentAdapter {
   // `--add-dir` per directory (command-builder.ts): the CLI's own way to widen
   // what a session may read and search without a prompt.
   readonly supportsReadableDirectories = true;
+  // `--append-system-prompt` (command-builder.ts).
+  readonly takesSystemPrompt = true;
+  // Anthropic draws Claude Design with Opus, and its model guide starts most work there. The
+  // `--model` alias follows each Opus release.
+  readonly designModel = 'opus';
   // Claude streams account-wide rate-limit windows in its status line, so the
   // ContextBar shows the rate-limit pill for any Claude session using the shared
   // global snapshot - even a freshly spawned one that has not reported its own yet.
@@ -485,15 +506,16 @@ export class ClaudeAdapter implements AgentAdapter {
   }
 
   /**
-   * The renderer variables (`CommandBuilder.rendererEnvironment`) and
-   * `FORCE_HYPERLINK` (`CommandBuilder.hyperlinkEnvironment`).
+   * The renderer variables (`CommandBuilder.rendererEnvironment`),
+   * `FORCE_HYPERLINK` (`CommandBuilder.hyperlinkEnvironment`) and the account
+   * prompt's off switch (`CommandBuilder.accountDialogEnvironment`).
    */
-  buildEnv(options: SpawnCommandOptions): Record<string, string> | null {
-    const environment = {
+  buildEnv(options: SpawnCommandOptions): Record<string, string> {
+    return {
       ...this.commandBuilder.rendererEnvironment(options),
       ...this.commandBuilder.hyperlinkEnvironment(options),
+      ...this.commandBuilder.accountDialogEnvironment(options),
     };
-    return Object.keys(environment).length > 0 ? environment : null;
   }
 
   interpolateTemplate(template: string, variables: Record<string, string>): string {
@@ -723,6 +745,10 @@ export class ClaudeAdapter implements AgentAdapter {
     return proveClaudeConversationGoneOnHost(params);
   }
 
+  describeResumeTranscript(params: { transcriptPath: string; cwd: string; place: CliPlace | null }): Promise<ResumeTranscriptFacts> {
+    return describeClaudeResumeTranscript(params);
+  }
+
   /** `/bg` moves a task's conversation into a background session its terminal does not own: background-sessions.ts. */
   declineExternalInstructionImports(projectRoot: string): Promise<void> {
     return declineExternalClaudeMdImports(projectRoot);
@@ -833,12 +859,7 @@ export class ClaudeAdapter implements AgentAdapter {
 
   /** Claude's file-changing tools and the field naming the file, for the
    *  memory index's session changes. */
-  readonly fileChangeTools = [
-    { tool: 'Edit', pathField: 'file_path' },
-    { tool: 'Write', pathField: 'file_path' },
-    { tool: 'MultiEdit', pathField: 'file_path' },
-    { tool: 'NotebookEdit', pathField: 'notebook_path' },
-  ];
+  readonly fileChangeTools = CLAUDE_FILE_CHANGE_TOOLS;
 
   /**
    * Lifetime cumulative tokens from Claude's own session JSONL. Prefers the
@@ -1192,6 +1213,11 @@ export class ClaudeAdapter implements AgentAdapter {
   /** See `startup-failure.ts`. */
   namesStartupScreen(finalOutput: string): AgentStartupScreen | null {
     return claudeNamesStartupScreen(finalOutput);
+  }
+
+  /** See `startup-failure.ts`. */
+  promptHoldingKeys(screen: string): string | null {
+    return claudePromptHoldingKeys(screen);
   }
 
   /**

@@ -16,6 +16,7 @@ import {
   handleUpdateBoardProfile,
   handleDeleteBoardProfile,
 } from './profile-commands';
+import { handleListPrompts, handleCreatePrompt, handleUpdatePrompt, handleDeletePrompt } from './prompt-commands';
 import { handleSearchTasks, handleFindTask, handleGetCurrentTask } from './search-commands';
 import { handleGetTaskReport } from './task-report-commands';
 import { handleGetTaskStats, handleBoardSummary, handleListSessions, handleGetSessionHistory, handleGetColumnDetail } from './analytics-commands';
@@ -43,6 +44,7 @@ import {
   handleRequestProjectAccess,
   handleDeleteWorkflow,
 } from './workflow-commands';
+import { handleArtifactSave, handleArtifactOriginal, handleArtifactList, handleArtifactRead, handleArtifactPicture, handleArtifactRename, handleArtifactDelete, handleArtifactOpen } from './artifact-commands';
 import type { CommandHandler } from './types';
 
 /**
@@ -71,6 +73,10 @@ export const commandHandlers: Record<string, CommandHandler> = {
   create_board_profile: handleCreateBoardProfile,
   update_board_profile: handleUpdateBoardProfile,
   delete_board_profile: handleDeleteBoardProfile,
+  list_prompts: handleListPrompts,
+  create_prompt: handleCreatePrompt,
+  update_prompt: handleUpdatePrompt,
+  delete_prompt: handleDeletePrompt,
   list_tasks: handleListTasks,
   search_tasks: handleSearchTasks,
   find_task: handleFindTask,
@@ -110,4 +116,12 @@ export const commandHandlers: Record<string, CommandHandler> = {
   send_workflow_task_to_todo: handleSendWorkflowTaskToTodo,
   request_project_access: handleRequestProjectAccess,
   delete_workflow: handleDeleteWorkflow,
+  artifact_save: handleArtifactSave,
+  artifact_original: handleArtifactOriginal,
+  artifact_list: handleArtifactList,
+  artifact_read: handleArtifactRead,
+  artifact_picture: handleArtifactPicture,
+  artifact_rename: handleArtifactRename,
+  artifact_delete: handleArtifactDelete,
+  artifact_open: handleArtifactOpen,
 };

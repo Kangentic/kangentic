@@ -1,6 +1,6 @@
 import { EventType, IdleReason, rateLimitGeneration } from '../../shared/types';
 import type { SessionUsage, SessionUsagePatch, SessionEvent, PerToolStat, RateLimitWindow } from '../../shared/types';
-import { rateLimitWindowKey } from '../../shared/agent-accounts';
+import { rateLimitWindowKey } from '../../shared/agent/agent-accounts';
 import { RateLimitLedger, isSameRateLimitWindow } from './rate-limit-ledger';
 
 /**

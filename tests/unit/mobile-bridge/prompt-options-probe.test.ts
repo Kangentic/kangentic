@@ -9,7 +9,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { extractNumberedOptions, extractPromptOptions } from '../../../src/main/mobile-bridge/prompt-options-probe';
-import { wcwidthV11 } from '../../../src/shared/xterm-unicode11';
+import { wcwidthV11 } from '../../../src/shared/terminal/xterm-unicode11';
 
 /** Wrap a plain-text dialog body in serialized-frame dressing (colors, title, prior output). */
 function frameWith(dialogLines: string[]): string {

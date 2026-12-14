@@ -68,7 +68,7 @@ on:
       - 'src/main/shared/**'
       - 'src/main/db/database.ts'
       - 'src/main/config/paths.ts'
-      - 'src/shared/embedding-runtime-gaps.json'
+      - 'src/shared/retrieval/embedding-runtime-gaps.json'
       - '.github/workflows/package-smoke.yml'
   schedule:
     # 03:17 UTC. Off the hour so it does not land in the cron rush.

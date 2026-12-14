@@ -16,6 +16,9 @@ import { useWorkflowStore } from './stores/workflow-store';
 import { boardWorkflowNow, openWorkflowFromToast } from './utils/workflow-refusal';
 import { useToastStore } from './stores/toast-store';
 import { useLeftoverProcessesStore } from './stores/leftover-processes-store';
+import { useLocalArtifactsStore } from './stores/local-artifacts-store';
+import { toastPublishEnded } from './components/artifacts/publish-toasts';
+import { openArtifactsForAgent } from './components/artifacts/artifacts-first-save';
 import { describeLeftoverReport } from './lib/leftover-processes';
 import { showConversationExpiredNotices } from './lib/conversation-expired-toast';
 import { useUpdaterStore } from './stores/updater-store';
@@ -32,6 +35,7 @@ import { useDictationStore } from './stores/dictation-store';
 import { useProjectSwitchEffect } from './hooks/useProjectSwitchEffect';
 import { useAgentDrivenInvalidation } from './hooks/useAgentDrivenInvalidation';
 import { useUpdateToasts } from './hooks/useUpdateToasts';
+import { landsOnUpdates } from './lib/update-notices';
 import { invalidateProject } from './stores/project-cache';
 import { resolveAutoFocusTarget } from './utils/auto-focus';
 import { endsOwnCallTurn, resolveIdleToast } from './utils/idle-toast';
@@ -43,8 +47,8 @@ import { showWaitingCrashNotice } from './utils/crash-notice';
 import { setTerminalGraphicsSupport } from './utils/terminal-webgl';
 import { derivePanelSessions } from './utils/panel-sessions';
 import { notificationConfigNow, playEventSound } from './utils/event-sound-player';
-import { COMMAND_TERMINAL_NOTIFICATION_TASK_ID } from '../shared/notification-constants';
-import { PTY_HOST_LOST_EXIT_CODE, PTY_HOST_LOST_NOTICE_WINDOW_MS } from '../shared/pty-host';
+import { COMMAND_TERMINAL_NOTIFICATION_TASK_ID } from '../shared/notifications/notification-constants';
+import { PTY_HOST_LOST_EXIT_CODE, PTY_HOST_LOST_NOTICE_WINDOW_MS } from '../shared/pty/pty-host';
 import { bumpHmrGeneration } from './utils/hmr-generation';
 import { hmrResyncScheduler } from './utils/hmr-resync-scheduler';
 import { clearSnapPreviewDom } from './window-manager';
@@ -60,7 +64,7 @@ import * as imageCompressModule from './components/dialogs/image-compress';
 import * as projectCacheModule from './stores/project-cache';
 import * as iconRegistryModule from './utils/icon-registry';
 import * as rendererFailureModule from './utils/renderer-failure';
-import * as changesFileDiffPaneLoaderModule from './pop-out/roots/changes-file-diff-pane-loader';
+import { changesFileDiffPaneLoader } from './pop-out/roots/changes-file-diff-pane-loader';
 import * as afterSignInSavedModule from './utils/after-sign-in-saved';
 import { reportRendererFailure } from './utils/renderer-failure';
 import {
@@ -109,9 +113,8 @@ export function App() {
   const updateSessionStatus = useSessionStore((s) => s.updateSessionStatus);
   const updateActivity = useSessionStore((s) => s.updateActivity);
 
-  // The update toasts: "A new update" once per pending version, and "Updated to"
-  // once on the first launch after the version changes. Self-gating on their own
-  // config markers; they wait for loadAppVersion() and loadConfig() below.
+  // The "A new update" toast, once per pending version, and what leaving the
+  // Updates page records when this launch opened on it.
   useUpdateToasts();
 
   useEffect(() => {
@@ -119,7 +122,21 @@ export function App() {
       performance.mark('renderer-mount-start');
     }
     const configLoaded = loadConfig();
-    loadAppVersion();
+    // Whether this launch opens on the Updates page. Here and not in an effect
+    // of its own, so nothing paints between the answer and the page. Settled,
+    // not resolved: the content area stays empty until the check finishes, so a
+    // load that failed finishes it with no landing.
+    void Promise.allSettled([configLoaded, loadAppVersion()]).then(([configResult, versionResult]) => {
+      if (versionResult.status === 'rejected') reportRendererFailure('config', 'app_version', versionResult.reason);
+      const { appVersion, globalConfig } = useConfigStore.getState();
+      const loaded = configResult.status === 'fulfilled' && versionResult.status === 'fulfilled';
+      const lastSeenVersion = globalConfig.lastWhatsNewShownVersion;
+      useUpdaterStore.getState().finishLaunchCheck({
+        landing: loaded && landsOnUpdates({ appVersion, lastSeenVersion }),
+        previousVersion: lastSeenVersion,
+        runningVersion: appVersion ?? '',
+      });
+    });
     loadAgentList();
     detectGit();
     const projectsLoaded = loadProjects();
@@ -797,6 +814,7 @@ export function App() {
             dialogSessionIds: sessionStore.dialogSessionIds,
             remoteDetailTaskIds: sessionStore.remoteDetailTaskIds,
             mobileTerminalStreamedSessionIds: sessionStore.mobileTerminalStreamedSessionIds,
+            terminalsElsewhere: sessionStore.terminalsElsewhere,
           }).owned;
 
           // Auto-focus: switch the bottom panel to the most recently idle session
@@ -949,6 +967,7 @@ export function App() {
         // A click carrying no task can still only mean "go to that project".
         if (!taskId) {
           useSessionStore.getState().requestHideCommandBar();
+          useUpdaterStore.getState().closePage();
           useProjectStore.getState().openProject(projectId);
           return;
         }
@@ -1147,6 +1166,22 @@ export function App() {
         for (const evictedToastId of useLeftoverProcessesStore.getState().addReport(report, toastId)) {
           useToastStore.getState().dismissToast(evictedToastId);
         }
+      }));
+    }
+    // A local artifact was saved or deleted (#1370), by an agent or from a view.
+    // Filtered by project and task inside the store: only a task some view holds
+    // is listed again, under the project the push names.
+    if (window.electronAPI?.localArtifacts?.onChanged) {
+      cleanups.push(window.electronAPI.localArtifacts.onChanged((changed) => {
+        useLocalArtifactsStore.getState().applyChanged(changed);
+        openArtifactsForAgent(changed);
+      }));
+    }
+    if (window.electronAPI?.localArtifacts?.onPublishEnded) {
+      cleanups.push(window.electronAPI.localArtifacts.onPublishEnded((ended) => {
+        useLocalArtifactsStore.getState().applyPublishEnded(ended);
+        // Only this window toasts, so a Publish that ends shows one toast however many windows are open.
+        toastPublishEnded(ended);
       }));
     }
     // The list shows an agent nothing has started as its CLI last answered. Main reads an agent
@@ -1656,6 +1691,11 @@ if (import.meta.hot) {
       // bar drops its version pill.
       useConfigStore.getState().loadAppVersion();
       void useUpdaterStore.getState().loadStatus();
+      // The launch check runs once, at mount. An updater store that does not know it ran (a
+      // new one, or a pinned one from before the key) would leave the content area empty
+      // until a reload. A refresh is never a launch, so it never lands.
+      const notALaunch = { landing: false, previousVersion: '', runningVersion: '' };
+      useUpdaterStore.getState().finishLaunchCheck(notALaunch);
       useBoardStore.getState().loadBoard();
       useBoardStore.getState().loadBoardProfiles();
       useBoardStore.getState().loadAutomations();
@@ -1708,6 +1748,8 @@ if (import.meta.hot) {
       void useAccountsStore.getState().loadAccounts();
       // PR sign-ins Pattern B: re-ask which PR links' hosts have no sign-in.
       void usePrSignInStore.getState().loadSignIns();
+      // Local artifacts Pattern B: re-list every task an Artifacts view holds.
+      void useLocalArtifactsStore.getState().loadKnownTasks();
       void useSessionStore.getState().syncQueueSnapshot();
       useSessionStore.getState().syncSessions().then((applied) => {
         if (!applied) return;
@@ -1770,7 +1812,7 @@ if (import.meta.env.DEV) {
     iconRegistry: iconRegistryModule,
     rendererFailure: rendererFailureModule,
     // So a UI test can wait for a warm file window's pane chunk before it adopts the window.
-    changesFileDiffPaneLoader: changesFileDiffPaneLoaderModule,
+    changesFileDiffPaneLoader,
     // So a UI test can run what every Connect dialog's save runs.
     afterSignInSaved: afterSignInSavedModule,
   };

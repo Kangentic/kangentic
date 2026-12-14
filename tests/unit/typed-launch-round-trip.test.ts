@@ -25,7 +25,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { buildSpawnClearPrelude, adaptCommandForShell, quoteArg } from '../../src/shared/paths';
+import { buildSpawnClearPrelude, adaptCommandForShell, quoteArg } from '../../src/main/shared/paths';
 import { buildTypedLaunch, TYPED_LINE_BYTE_BUDGET } from '../../src/main/pty/spawn/typed-launch';
 import { classifyLaunchOutput, otherFromOf, type LaunchOutputClass, type OtherFrom } from '../../src/main/pty/launch-output-class';
 import { finalLinesOf } from '../../src/main/agent/shared/user-setup-failure';

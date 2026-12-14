@@ -1,8 +1,8 @@
 import path from 'node:path';
 import fs from 'node:fs';
 import { randomBytes } from 'node:crypto';
-import { slugify, computeAutoBranchName } from '../../shared/slugify';
-import { isAbortError } from '../../shared/abort-utils';
+import { slugify, computeAutoBranchName } from '../../shared/utils/slugify';
+import { isAbortError } from '../shared/abort-utils';
 import { isShuttingDown } from '../shutdown-state';
 import { WorktreeManager, GitQueuePriority, GIT_QUEUE_CLEARED_MESSAGE, type WorktreeCreateResult } from './worktree-manager';
 import { worktreesRootFor } from './task-worktree-folder';

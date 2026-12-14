@@ -3,6 +3,7 @@ import type { ConfigManager } from './config-manager';
 import { notifyDevtoolsRefresh } from '../../devtools/install';
 import { applyStayAwakeSetting } from '../platform/stay-awake-main';
 import { applyAutoUpdateSetting } from '../updater-setting';
+import { agentSessionCap } from '../../shared/agent/agent-session-cap';
 
 /**
  * Push the effective config for `projectPath` into all in-memory services
@@ -21,7 +22,7 @@ export function applyRuntimeConfig(
   projectPath: string | null,
 ): void {
   const effective = configManager.getEffectiveConfig(projectPath || undefined);
-  sessionManager.setMaxConcurrent(effective.agent.maxConcurrentSessions);
+  sessionManager.setMaxConcurrent(agentSessionCap(effective.agent));
   sessionManager.setShell(effective.terminal.shell);
   // The idle timer is global-only, so it is read from the global file: a
   // project file can still hold an `agent.idleTimeoutMinutes` from before the

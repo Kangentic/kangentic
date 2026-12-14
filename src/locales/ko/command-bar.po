@@ -115,7 +115,7 @@ msgstr "대화를 재개할 수 없음"
 #: src/renderer/components/command-bar/CommandTerminalWindow.tsx
 #, fuzzy
 msgid "Couldn't start Command Terminal"
-msgstr "Command Terminal을 시작할 수 없음"
+msgstr "명령 터미널을 시작할 수 없음"
 
 #: src/renderer/components/command-bar/CommandTerminalWindow.tsx
 #, fuzzy
@@ -376,7 +376,7 @@ msgstr "셸 표시"
 #: src/renderer/components/command-bar/CommandTerminalWindow.tsx
 #, fuzzy
 msgid "Starting Command Terminal..."
-msgstr "Command Terminal 시작 중..."
+msgstr "명령 터미널 시작 중..."
 
 #: src/renderer/components/command-bar/CommandTerminalRail.tsx
 #, fuzzy

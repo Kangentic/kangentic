@@ -21,7 +21,7 @@ import * as path from 'node:path';
 import { ActivityEngine } from '../../src/main/activity-engine/engine';
 import { EventType } from '../../src/shared/types';
 import type { ActivityReason, ActivityState, SessionEvent } from '../../src/shared/types';
-import { NO_ACTIVITY_HOLD_FLAG } from '../../src/shared/background-shell-hold';
+import { NO_ACTIVITY_HOLD_FLAG } from '../../src/shared/activity-engine/background-shell-hold';
 
 const FIXTURES_DIR = path.join(__dirname, '..', 'fixtures', 'replay');
 const SESSION_ID = 'replay-session';

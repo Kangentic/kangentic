@@ -8,7 +8,7 @@ import type {
 } from '../../../../shared/types';
 import { pathStoreEvidence } from '../../shared/store-evidence';
 import { nextFirstMessageScanDelayMs } from '../../shared/first-message-scan';
-import { parseWireJsonl } from './wire-parser';
+import { parseWireJsonl, type WireParseOptions } from './wire-parser';
 import { kimiMainWirePath, kimiSessionIndexPath } from './kimi-home';
 import { findKimiSessionDir, kimiSessionsForWorkDir } from './session-index';
 import { kimiModelByAlias } from './config-toml';
@@ -26,7 +26,8 @@ import { kimiModelByAlias } from './config-toml';
  * Kangentic types that message in after the TUI is ready, so the locator and
  * the id capture wait longer than the 1.x CLI needed.
  *
- * Built from the docs and source, not yet checked against a real run.
+ * Built from the docs and source. A real 2.5.1 and 2.9.1 confirmed the index
+ * line, and a real 2.5.1 that it appears on the first message.
  */
 export class KimiSessionHistoryParser {
   /**
@@ -137,21 +138,26 @@ export class KimiSessionHistoryParser {
     return KimiSessionHistoryParser.parseWith(content, mode);
   }
 
-  /** One session's parser: it remembers each open call's tool across chunks. */
-  static createParse(): (content: string, mode: 'full' | 'append') => SessionHistoryParseResult {
+  /**
+   * One session's parser. It remembers each open call's tool across chunks, and
+   * reports background commands when the session was registered as reporting them.
+   */
+  static createParse(
+    options: Pick<WireParseOptions, 'reportsBackgroundCommands'> = {},
+  ): (content: string, mode: 'full' | 'append') => SessionHistoryParseResult {
     const openToolNames = new Map<string, string>();
-    return (content, mode) => KimiSessionHistoryParser.parseWith(content, mode, openToolNames);
+    return (content, mode) => KimiSessionHistoryParser.parseWith(content, mode, { ...options, openToolNames });
   }
 
   private static parseWith(
     content: string,
     mode: 'full' | 'append',
-    openToolNames?: Map<string, string>,
+    sessionOptions: Pick<WireParseOptions, 'openToolNames' | 'reportsBackgroundCommands'> = {},
   ): SessionHistoryParseResult {
     return parseWireJsonl(content, mode, {
       contextWindowForAlias: (alias) => kimiModelByAlias(alias)?.maxContextSize ?? null,
       displayNameForAlias: (alias) => kimiModelByAlias(alias)?.displayName ?? null,
-      openToolNames,
+      ...sessionOptions,
     });
   }
 }

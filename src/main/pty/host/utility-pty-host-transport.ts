@@ -132,6 +132,12 @@ export function ptyHostSpawnWorkerPath(bundleDirectory: string): string {
   return unpacked(path.join(bundleDirectory, 'pty-host-spawn-worker.js'));
 }
 
+/** Where the host starts its transcript worker from (`transcript-worker-entry.ts`),
+ *  unpacked as the spawn worker is. better-sqlite3 loads from the tree beside it. */
+export function ptyHostTranscriptWorkerPath(bundleDirectory: string): string {
+  return unpacked(path.join(bundleDirectory, 'pty-host-transcript-worker.js'));
+}
+
 interface PendingRequest {
   method: PtyHostMethod;
   /** The request's budget, restarted in full when a batch of its method starts. */
@@ -541,6 +547,7 @@ export class UtilityPtyHostTransport implements PtyHostTransport {
       projectsDir: this.options.projectsDir,
       mainExecutable: process.execPath,
       spawnWorkerPath: ptyHostSpawnWorkerPath(__dirname),
+      transcriptWorkerPath: ptyHostTranscriptWorkerPath(__dirname),
     } satisfies ToPtyHostMessage);
     // Whatever was posted while the previous host was down goes after init,
     // except a request whose caller already timed out (`switchToFallback`

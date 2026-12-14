@@ -2,7 +2,7 @@ import { type StateCreator } from 'zustand';
 import { i18n } from '@lingui/core';
 import { msg } from '@lingui/core/runtime-macro';
 import type { Session, ShellPaneOwner } from '../../../shared/types';
-import { findLiveShellPaneSession } from '../../../shared/session-owner';
+import { findLiveShellPaneSession } from '../../../shared/sessions/session-owner';
 import { useToastStore } from '../toast-store';
 import { ipcFailureToastFields } from '../../lib/ipc-error';
 import type { SessionStore } from './types';

@@ -60,7 +60,7 @@ const {
 } = await import('../../src/main/git/worktree-errors');
 const { refusalForUnusableFolder, WORKTREE_FOLDER_MISSING_MESSAGE } = await import('../../src/main/ipc/handlers/git-diff');
 const { ensureTaskWorktree } = await import('../../src/main/ipc/helpers/task-git');
-const { RefusalError } = await import('../../src/shared/refusal');
+const { RefusalError } = await import('../../src/shared/error-reporting/refusal');
 const { DEFAULT_CONFIG } = await import('../../src/shared/types');
 
 function errno(code: string): NodeJS.ErrnoException {

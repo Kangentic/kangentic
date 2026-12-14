@@ -26,13 +26,14 @@ const { buildBoardConfigFromDb } = await import('../../src/main/config/board-con
 const { applyBoardConfigToDb } = await import('../../src/main/config/board-config/apply-config');
 const { AutomationRepository } = await import('../../src/main/db/repositories/automation-repository');
 const { AutomationRunRepository } = await import('../../src/main/db/repositories/automation-run-repository');
-const { frequencyLimitReason } = await import('../../src/main/automations/automation-runner');
+const { frequencyLimitReason } = await import('../../src/main/automations/row-guards');
 const { SwimlaneRepository } = await import('../../src/main/db/repositories/swimlane-repository');
 const { ActionRepository } = await import('../../src/main/db/repositories/action-repository');
 const { planColumnAutomations, fileHoldsUnreadableAutomations } = await import('../../src/main/config/board-config/apply-automations');
 const { CURRENT_VERSION, fileFormatVersionFor, migrateBoardColumnFields, newerFormatReason } = await import('../../src/main/config/board-config/config-helpers');
 
 import { openTestDatabase } from './helpers/test-database';
+import { englishText } from '../../src/shared/i18n/english';
 
 describe('kangentic.json automations round-trip', () => {
   const openDatabases: DatabaseType.Database[] = [];
@@ -805,6 +806,22 @@ describe('kangentic.json automations round-trip', () => {
       expect(plan.warnings[0]).toContain('onTurnEnd must be a list');
     });
 
+    it('names every group that is not a list, in the plural, and keeps the column', () => {
+      const plan = planColumnAutomations({
+        name: 'Code Review',
+        automations: {
+          onEnter: { name: 'Early', type: 'notify' },
+          onTurnEnd: { name: 'Clean', type: 'move_to_column' },
+        } as unknown as BoardColumnAutomations,
+      });
+
+      expect(plan.keepExisting).toBe(true);
+      expect(plan.rows).toEqual([]);
+      expect(plan.warnings).toEqual([
+        'In "Code Review", onEnter, onTurnEnd must be lists. Kept the column\'s current automations.',
+      ]);
+    });
+
     it('reads a blank condition as off with no warning', () => {
       const plan = planColumnAutomations({
         name: 'Code Review',
@@ -995,7 +1012,7 @@ describe('kangentic.json automations round-trip', () => {
       const { warnings, applied } = applyBoardConfigToDb('p1', JSON.parse(JSON.stringify(newer)) as BoardConfig);
 
       expect(applied).toBe(true);
-      expect(warnings).toContain(newerFormatReason(CURRENT_VERSION + 1));
+      expect(warnings).toContain(englishText(newerFormatReason(CURRENT_VERSION + 1)));
       expect(columnNamed(build(), 'Executing')?.color).toBe('#123456');
     });
   });

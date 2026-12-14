@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import { execFileAsync } from '../../utility-process/off-main-exec';
-import { isPowerShellShell, isUnixLikeShell, sanitizeForPty } from '../../../shared/paths';
+import { isPowerShellShell, isUnixLikeShell, sanitizeForPty } from '../../shared/paths';
 import { isWindowsBatchShim } from './npm-shim-target';
 
 // For the Claude model picker probe, which reads `shimSibling` from here too.

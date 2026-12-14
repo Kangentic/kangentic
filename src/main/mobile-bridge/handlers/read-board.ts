@@ -17,12 +17,15 @@ import { BacklogRepository } from '../../db/repositories/backlog-repository';
 import { SessionRepository } from '../../db/repositories/session-repository';
 import type { IpcContext } from '../../ipc/ipc-context';
 import type { Session, StartBlockedReason, Task } from '../../../shared/types';
-import { isPausedTaskSession, isPauseOffered, isResumeOffered, taskSessionStatesOf } from '../../../shared/session-resume-eligibility';
-import { queuePlacesByTaskId } from '../../../shared/queue-place';
+import { isPausedTaskSession, isPauseOffered, isResumeOffered, taskSessionStatesOf } from '../../../shared/sessions/session-resume-eligibility';
+import { queuePlacesByTaskId } from '../../../shared/sessions/queue-place';
+import { agentSessionCap } from '../../../shared/agent/agent-session-cap';
 import { priorityScaleFrom } from '../../agent/commands/label-and-priority';
 import { readQueueSnapshot } from '../../ipc/helpers/queue-snapshot';
-import { commandTerminalDisplayName, commandTerminalSlotNumber } from '../../../shared/command-terminal-name';
-import { isCommandTerminalSession } from '../../../shared/session-owner';
+import { translateText } from '../../i18n/main-i18n';
+import { positionsInRunOrder, readRunGroups } from '../../ipc/helpers/column-run-groups';
+import { commandTerminalDisplayName, commandTerminalSlotNumber } from '../../../shared/command-terminal/command-terminal-name';
+import { isCommandTerminalSession } from '../../../shared/sessions/session-owner';
 import type { BridgeSession } from '../session/bridge-session';
 import type { SubscriptionRegistry } from '../session/subscription-registry';
 import type { BoardChangedEvent } from '../board-event-bus';
@@ -65,7 +68,7 @@ function listCommandTerminalWires(context: IpcContext, projectId: string): Comma
       sessionId: terminalSession.id,
       projectId,
       slot: slotNumber,
-      name: commandTerminalDisplayName(terminalSession.commandTerminalLabel, terminalSession.commandTerminalSlot),
+      name: commandTerminalDisplayName(terminalSession.commandTerminalLabel, terminalSession.commandTerminalSlot, translateText),
       named: Boolean(terminalSession.commandTerminalLabel),
       activity: {
         state: activityCache[terminalSession.id] ?? null,
@@ -199,7 +202,7 @@ export async function handleReadBoard(
   // change reaches the phone as a task-updated for each task whose place moved
   // (QueuePlaceFeed), so a phone re-reads it.
   const queuePlaceByTaskId = queuePlacesByTaskId(readQueueSnapshot(context));
-  const globalMaxAgents = effectiveConfig.agent?.maxConcurrentSessions ?? null;
+  const globalMaxAgents = agentSessionCap(effectiveConfig.agent);
   const toTaskWire = (task: Task, workflow: BoardTaskWorkflowWire | null): BoardTaskWire => {
     const pausedSessionId = pausedSessionIdByTaskId.get(task.id) ?? null;
     const laneRole = laneRoleById.get(task.swimlane_id);
@@ -239,7 +242,14 @@ export async function handleReadBoard(
     };
     return { type: 'capability-response', requestId: request.requestId, ok: true, payload: toWireJson(archivedPayload) };
   }
-  const boardTasks = repos.tasks.list();
+  // The app sorts a column by `position`, so in one with an agent limit each
+  // task carries its place in the order the column runs. The app never sends
+  // a position it read back.
+  const boardTasks = positionsInRunOrder(
+    repos.tasks.list(),
+    swimlaneRows,
+    () => readRunGroups(context.sessionManager, projectId),
+  );
   const workflows = workflowWireFacts(context, projectId, boardTasks);
   const allTasks = boardTasks.map((task) => toTaskWire(task, workflows.get(task.id) ?? null));
 
@@ -302,6 +312,10 @@ export async function handleReadBoard(
     resumeOnOpenOffered: session.capabilities.has('start-session'),
     // This desktop takes uploads (0.32.0), so the paperclip shows on the grant.
     attachmentsOffered: session.capabilities.has('upload-attachment'),
+    // This desktop reads a pull request's checks and sends its problems
+    // (0.34.0). Two grants are involved, so the phone reads those off
+    // `grantedCapabilities` and this says only what the desktop serves.
+    pullRequestChecksOffered: true,
     // The whole grant (0.33.0): the owner can narrow a phone to View only or a
     // Custom set, and the phone hides what it does not hold. A grant-changed
     // board event says to re-read it.

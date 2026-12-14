@@ -581,10 +581,10 @@ describe('the sources CLI', () => {
   });
 
   it('prints a concept that lists a shared file whole with no brackets, beside a concept that prints its parts', () => {
-    // src/shared/external-url.ts is listed by browser-pane.md with an untitled entry (the whole file)
+    // src/shared/browser/external-url.ts is listed by browser-pane.md with an untitled entry (the whole file)
     // and by terminal-ownership.md with a titled one (its TERMINAL_LINK_SCHEMES part), so both
     // forms land on the one output line. A titled part can hold a comma, so the line is not split on it.
-    const result = runCli(['sources', 'src/shared/external-url.ts']);
+    const result = runCli(['sources', 'src/shared/browser/external-url.ts']);
     expect(result.status).toBe(0);
     const lines = outputLines(result.stdout);
     expect(lines).toHaveLength(1);

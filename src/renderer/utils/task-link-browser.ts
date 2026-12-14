@@ -29,7 +29,7 @@
  */
 
 import { useSyncExternalStore } from 'react';
-import { popOutInstanceKey } from '../../shared/pop-out';
+import { popOutInstanceKey } from '../../shared/pop-out/pop-out';
 import { useConfigStore } from '../stores/config-store';
 import { usePopOutStore } from '../stores/pop-out-store';
 import { useProjectStore } from '../stores/project-store';

@@ -1,14 +1,18 @@
 import fs from 'node:fs';
+import { msg } from '@lingui/core/runtime-macro';
+import { translateText } from '../../../i18n/main-i18n';
 import { identifyDroidUserSetupFailure } from './startup-failure';
-import type { UserSetupMatch } from '../../../../shared/user-configuration-error';
+import type { UserSetupMatch } from '../../../../shared/error-reporting/user-configuration-error';
 import { DroidDetector } from './detector';
 import { DROID_HOOK_SETTINGS_FILE, DroidCommandBuilder, removeMcpConfig, droidMcpWiringEnabled } from './command-builder';
+import { drawsDroidIdlePrompt } from './idle-prompt';
 import { captureSessionIdFromFilesystem, locateSessionFile } from './session-id-capture';
 import { droidTranscriptFilePath, parseDroidTranscript, readDroidTranscriptPage } from './transcript-parser';
 import { migrateDroidProjectData } from './project-relocation';
 import { discoverDroidCapabilities } from './capability-discovery';
-import { parseDroidSessionIdFromHook } from './hook-manager';
+import { DROID_FILE_CHANGE_TOOLS, DROID_WSL_HOOK_COPY_NAME, parseDroidSessionIdFromHook, parseDroidSessionStart } from './hook-manager';
 import { parseBridgeEventLine } from '../../shared/hook-utils';
+import { awaitMcpRelayState, mcpRelayState } from '../../shared/kangentic-mcp-server';
 import { runCliPrintSummarize, buildSummarizePrompt } from '../../shared/auto-name';
 import { runCliPrintAnswer } from '../../shared/cli-answer';
 import { SharedFolderHolds } from '../../shared/shared-folder-holds';
@@ -49,7 +53,7 @@ export function droidExecModelArgs(model?: string | null, effort?: string | null
 /**
  * Factory Droid CLI adapter.
  *
- * Empirically validated against Droid 0.109.1. Run
+ * First probed on Droid 0.109.1. Run
  * `scripts/probe-droid.js` to regenerate the full probe report
  * locally (its output is gitignored, not committed). The probe
  * confirms:
@@ -63,20 +67,16 @@ export function droidExecModelArgs(model?: string | null, effort?: string | null
  *   - Cursor-hide first-output marker (`\x1b[?25l`)
  *   - Session UUID capture via `~/.factory/sessions/<cwd-slug>/<uuid>.jsonl`
  *
- * Hooks via `--settings <path>` did NOT fire on Droid 0.109, and do on
- * 0.218.0 (measured in `droid exec`). Activity stays PTY-driven (silence
- * timer + cursor-hide first-output, as for Aider/Cursor/Warp); the hooks
- * Kangentic passes (`hook-manager.ts`) add the tool calls, the waits on the
- * user, the session id and the session's lifecycle, so a Droid that ignores
- * them runs exactly as before.
- *
- * The permission modes, the hook events beyond those measured, the browser
- * policy, WSL hooks and the model list were built from Factory's docs and
- * 0.218.0's `--help` (2026-11-03), not run against a signed-in TUI. See
- * docs/integrations/agents/droid.md, "Built from documentation".
+ * Activity comes from the hooks Kangentic passes with `--settings <path>`
+ * (`hook-manager.ts`), measured in 1.30.0's TUI on Windows (2026-12-10). A
+ * Droid that ignores them falls back to the PTY silence timer. What was built
+ * from Factory's docs and never run is in docs/integrations/agents/droid.md,
+ * "Built from documentation".
  */
 export class DroidAdapter implements AgentAdapter {
   readonly name = 'droid';
+  /** Its hooks start the event bridge as a bare `node` (`AgentAdapter.hooksRunNode`). */
+  readonly hooksRunNode = true;
   /**
    * Accounts (task #1057): each is an API key in a file the user owns, put in the session's env
    * at spawn. Droid's own messages name `FACTORY_API_KEY` as the key it reads (startup-failure.ts).
@@ -89,6 +89,8 @@ export class DroidAdapter implements AgentAdapter {
     overridingCredentialEnvVars: [],
   };
   readonly displayName = 'Droid';
+  // The PreCompact hook (hook-manager.ts).
+  readonly reportsCompaction = true;
   readonly sessionType = 'droid_agent';
   readonly processNames: readonly string[] = ['droid'];
   /**
@@ -102,8 +104,11 @@ export class DroidAdapter implements AgentAdapter {
   readonly resumePromptDelivery = 'command-line' as const;
   // The SessionStart hook, else its session files (`runtime.sessionId`).
   readonly capturesInteractiveSessionId = true;
-  // The literal URL goes into the folder's `.factory/mcp.json`.
-  readonly kangenticMcp = 'shared-folder' as const;
+  // The folder's `.factory/mcp.json` holds a relay that names no session; each session's environment
+  // gives its own URL.
+  readonly kangenticMcp = 'per-session' as const;
+  /** `--append-system-prompt` (command-builder.ts). */
+  readonly takesSystemPrompt = true;
   /** A Droid installed in a WSL distro runs there (#286). */
   readonly supportsWslCli = true;
   /**
@@ -133,30 +138,26 @@ export class DroidAdapter implements AgentAdapter {
    * (https://docs.factory.com/harness/hooks.md). Not seen in a captured
    * transcript, whose fixture holds only a `Read` call.
    */
-  readonly fileChangeTools = [
-    { tool: 'Create', pathField: 'file_path' },
-    { tool: 'Edit', pathField: 'file_path' },
-    { tool: 'ApplyPatch', pathField: 'file_path' },
-  ] as const;
+  readonly fileChangeTools = DROID_FILE_CHANGE_TOOLS;
 
   private readonly detector = new DroidDetector();
   private readonly commandBuilder = new DroidCommandBuilder();
-  // Sessions relying on `<cwd>/.factory/mcp.json`, per cwd. The file is
-  // project-shared, so without this a session exiting would strip the entry
-  // out from under a concurrent session in the same directory. Per-task
+  // Sessions relying on `<cwd>/.factory/mcp.json`, per cwd. The entry is the
+  // same for all of them, so it is stripped only once the last one releases:
+  // sooner, and a concurrent session in the same directory loses it. Per-task
   // worktrees usually make that impossible, but a project with no worktree
   // configured runs every task in the project root. See SharedFolderHolds.
   private readonly mcpHolds = new SharedFolderHolds();
 
   /**
-   * The one file a Droid on a remote host has edited on the host (#913): the project's
-   * `.factory/mcp.json`, where Kangentic's entry is merged beside the user's servers. It holds only a
-   * `${KANGENTIC_MCP_TOKEN}` reference (the token travels in the spawn environment), so it needs no
-   * owner-only mode. The user's `~/.factory/mcp.json` is only read, so the browser policy sees the servers
-   * declared there, and nothing is pushed back. Droid has no trust store and no home file of ours.
+   * What a Droid on a remote host has edited on the host (#913): the project's `.factory/mcp.json`, where
+   * Kangentic's entry is merged beside the user's servers, and the folder's copy of the hook transport's
+   * script that entry runs. Neither holds the URL or the token (both travel in the spawn environment), so
+   * they need no owner-only mode. The user's `~/.factory/mcp.json` is only read, so the browser policy sees
+   * the servers declared there, and nothing is pushed back.
    */
   remoteFiles(): RemoteFileDeclaration {
-    return { home: ['.factory/mcp.json'], project: ['.factory/mcp.json'] };
+    return { home: ['.factory/mcp.json'], project: ['.factory/mcp.json', `.kangentic/${DROID_WSL_HOOK_COPY_NAME}`] };
   }
 
   /** The hooks settings file `--settings` names, which the host must hold before Droid starts. */
@@ -184,8 +185,16 @@ export class DroidAdapter implements AgentAdapter {
     this.detector.invalidateCache();
   }
 
-  async ensureTrust(_workingDirectory: string): Promise<void> {
-    // No trust dialog: Droid does not prompt for directory approval.
+  async ensureTrust(_workingDirectory: string, place?: CliPlace | null): Promise<void> {
+    // Droid asks for no directory approval. Every spawn path runs this before
+    // `buildCommand`, which decides the MCP entry by the node lookup's answer.
+    await awaitMcpRelayState(place ?? null);
+  }
+
+  /** With no node a session is given a URL its folder's other sessions share, which a workflow's agent cannot use. */
+  kangenticMcpBlockedReason(_workingDirectory: string, place?: CliPlace | null): string | null {
+    if (mcpRelayState(place ?? null) !== 'no') return null;
+    return translateText(msg`Droid needs Node.js to run a workflow. Install it, then restart Kangentic.`);
   }
 
   buildCommand(options: SpawnCommandOptions): string {
@@ -209,28 +218,27 @@ export class DroidAdapter implements AgentAdapter {
   readonly reportsAgentStart = true;
 
   /**
-   * PTY-based activity detection. Silence timer drives idle
-   * transitions (Droid's TUI goes quiet when waiting on input);
-   * cursor-hide marks the first usable output.
-   *
    * The hooks passed in a per-session `--settings` file (never the user's
-   * `~/.factory/settings.json`) report tool calls, the waits on the user and
-   * the session's lifecycle through `statusFile.parseEvent`, and the session
-   * id through `sessionId.fromHook` (`hook-manager.ts` lists each event). The
-   * activity kind stays `pty`:
-   * hook events never suppress a `pty` agent's tracker, so its silence
-   * fallback keeps ending turns, and a wait (`permission`) is left alone by
-   * the silence timer, which fires only while the session is thinking.
+   * `~/.factory/settings.json`) report the turn, its tool calls and subagents,
+   * the waits on the user and the session's lifecycle through
+   * `statusFile.parseEvent`, and the session id through `sessionId.fromHook`
+   * (`hook-manager.ts` lists each event). The PTY silence timer and the idle
+   * input box cover a session whose hooks never fire.
    */
   readonly runtime: AdapterRuntimeStrategy = {
-    // Only terminal silence says a turn ended: no Stop hook is wired.
-    reportsTurnEnd: false,
-    activity: ActivityDetection.pty(),
+    // Its Stop hook reaches the engine as an Idle event.
+    reportsTurnEnd: true,
+    // An Esc fires no Stop (1.30.0), and the empty input box paints only
+    // between turns, so it ends a turn the hooks left open.
+    idlePromptEndsOpenTurn: true,
+    activity: ActivityDetection.hooksAndPty(drawsDroidIdlePrompt),
     statusFile: {
       // Droid writes no status line; the events file is the hooks'.
       parseStatus: () => null,
       parseEvent: parseBridgeEventLine,
       isFullRewrite: false,
+      // Which SessionStart moved the conversation.
+      parseSessionStart: parseDroidSessionStart,
     },
     sessionId: {
       // The SessionStart hook names the session itself (`session_id`, every
@@ -241,6 +249,8 @@ export class DroidAdapter implements AgentAdapter {
       // failed, a Droid that ignores `--settings`): the JSONL file Droid
       // writes at session start. The first id to arrive wins.
       fromFilesystem: captureSessionIdFromFilesystem,
+      // A `/clear` or `/new` switches the session's id (`parseDroidSessionStart`).
+      followsSessionStartMoves: true,
     },
   };
 
@@ -252,27 +262,22 @@ export class DroidAdapter implements AgentAdapter {
    * otherwise spin forever - declare an unavailable affordance pointing
    * users at the in-TUI surfaces. See docs/integrations/agents/droid.md.
    */
-  readonly liveTelemetryUnsupported: AgentLiveTelemetryUnsupported = {
-    unavailableLabel: 'Telemetry: TUI only',
-    unavailableTitle:
-      'Droid does not stream live telemetry to Kangentic.\n' +
-      'Run /cost or /context inside the Droid TUI to see model, tokens, and cost.\n' +
-      'Tracked upstream: Factory-AI/factory (see docs/integrations/agents/droid.md).',
-  };
+  get liveTelemetryUnsupported(): AgentLiveTelemetryUnsupported {
+    return {
+      unavailableLabel: translateText(msg`Telemetry: TUI only`),
+      unavailableTitle: translateText(msg`Droid does not stream live telemetry to Kangentic.\nRun /cost or /context inside the Droid TUI to see model, tokens, and cost.\nTracked upstream: Factory-AI/factory (see docs/integrations/agents/droid.md).`),
+    };
+  }
 
-  /**
-   * Delivers the Kangentic MCP token to the Droid process. The project's
-   * `.factory/mcp.json` references it as `${KANGENTIC_MCP_TOKEN}`, which
-   * Droid expands at connect time, so the secret never reaches disk.
-   */
+  /** The URL and token the relay in the project's `.factory/mcp.json` reads, which never reach disk. */
   buildEnv(options: SpawnCommandOptions): Record<string, string> | null {
     const { agentPath, ...rest } = options;
     return this.commandBuilder.buildDroidEnv({ droidPath: agentPath, ...rest });
   }
 
   removeHooks(directory: string, sessionId?: string): void {
-    // This adapter writes no hook config, but it does write a project-scoped
-    // .factory/mcp.json entry that should not outlive the session. Strip it
+    // The hooks are in the session's own settings file, so what is left is the
+    // project's .factory/mcp.json entry, which should not outlive its sessions. Strip it
     // only once the last session using that directory releases, so a sibling
     // session in the same cwd does not lose its MCP server mid-run. A call
     // with no session id (the project-delete sweep, after every session is
@@ -282,9 +287,10 @@ export class DroidAdapter implements AgentAdapter {
   }
 
   getSubmissionVerifier(_contextType: SubmissionContextType): SubmissionVerifier | null {
-    // UserPromptSubmit did not fire in `droid exec` 0.218.0, so there is no
-    // proven prompt-submit event channel. Callers fall back to time-based
-    // settle (paste) or time-settle (command-injection).
+    // Droid's session file flushes too unevenly to prove a delivery (564 ms to
+    // 3.2 s, docs/architecture/automations/command-injection-support-matrix.md).
+    // Callers fall back to time-based settle (paste) or time-settle
+    // (command-injection).
     return null;
   }
 

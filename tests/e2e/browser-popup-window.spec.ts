@@ -57,9 +57,13 @@ async function openPaneWithGuest(page: Page, title: string): Promise<void> {
   }, taskId);
 
   await page.locator('[data-swimlane-name="Code Review"]').locator(`text=${title}`).first().click();
-  await page.locator('[data-testid="task-detail-dialog"]').waitFor({ state: 'visible', timeout: 5000 });
+  const dialog = page.locator('[data-testid="task-detail-dialog"]');
+  await dialog.waitFor({ state: 'visible', timeout: 15000 });
+  // A mounted terminal proves the window is on its view with the pane's surface, so the single
+  // toggle click below lands on a window that can show the pane.
+  await dialog.locator('.xterm').first().waitFor({ state: 'visible', timeout: 20000 });
   await page.locator('[data-testid="browser-toggle"]').click();
-  await page.locator('[data-testid="browser-pane"]').waitFor({ state: 'visible', timeout: 5000 });
+  await page.locator('[data-testid="browser-pane"]').waitFor({ state: 'visible', timeout: 20000 });
   await page.waitForTimeout(500);
 }
 

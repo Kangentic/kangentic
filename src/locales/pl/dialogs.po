@@ -96,6 +96,11 @@ msgstr "{behind} za gałęzią bazową"
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
 #, fuzzy
+msgid "{blockedBy} does not allow edits by maintainers"
+msgstr "{blockedBy} nie zezwala na edycję przez opiekunów"
+
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
 msgid "{blockProvider} sign-in is read-only"
 msgstr "Logowanie do {blockProvider} daje dostęp tylko do odczytu"
 
@@ -265,9 +270,10 @@ msgid "{name} enabled"
 msgstr "{name} — włączone"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgctxt "condition mode"
 msgid "{name} match"
-msgstr ""
+msgstr "Dopasowanie: {name}"
 
 #: src/renderer/components/dialogs/board-manager/ColumnsOverview.tsx
 #, fuzzy
@@ -687,8 +693,9 @@ msgid "Already used on this column."
 msgstr "Już użyty w tej kolumnie."
 
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
+#, fuzzy
 msgid "Always first and never deleted; turn it off or set a Condition to let the column's own message go first."
-msgstr ""
+msgstr "Zawsze pierwsza i nigdy nieusuwana; wyłącz ją lub ustaw warunek, aby najpierw wysyłana była własna wiadomość kolumny."
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
 #, fuzzy
@@ -774,6 +781,11 @@ msgstr "{savedAutomationColumns, plural, one {automatyzacje w # kolumnie} few {a
 #, fuzzy
 msgid "Available when the agent finishes its turn"
 msgstr "Dostępne, gdy agent zakończy turę"
+
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
+msgid "Available when the agent stops"
+msgstr "Dostępne, gdy agent się zatrzyma"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
 #, fuzzy
@@ -1166,6 +1178,11 @@ msgstr "Commit zmian"
 msgid "Commit graph"
 msgstr "Graf commitów"
 
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
+msgid "Commit or discard the changes first"
+msgstr "Najpierw zrób commit zmian lub je odrzuć"
+
 #: src/renderer/components/dialogs/git/GitMenuItems.tsx
 #, fuzzy
 msgid "Commit..."
@@ -1406,6 +1423,7 @@ msgstr "Nie można otworzyć „{filename}”"
 msgid "Couldn't open file diff"
 msgstr "Nie można otworzyć różnic pliku"
 
+#: src/renderer/components/dialogs/git/useGitActions.tsx
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
 msgid "Couldn't pull"
@@ -1951,6 +1969,11 @@ msgctxt "column header"
 msgid "Fresh input"
 msgstr "Nowe wejście"
 
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
+msgid "From {pushRepository}, {pushBranch}"
+msgstr "Z: {pushRepository}, {pushBranch}"
+
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 #, fuzzy
 msgid "From session totals"
@@ -2002,6 +2025,11 @@ msgstr "Zachowano dla następnego agenta"
 #, fuzzy
 msgid "Hex color value"
 msgstr "Wartość koloru hex"
+
+#: src/renderer/components/dialogs/task-detail/ArtifactsHeaderButton.tsx
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+msgid "Hide artifacts"
+msgstr ""
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
@@ -2715,6 +2743,10 @@ msgstr "Otwórz w edytorze"
 msgid "Open in new window"
 msgstr "Otwórz w nowym oknie"
 
+#: src/renderer/components/dialogs/task-detail/TaskDetailBody.tsx
+msgid "Open in the Artifacts window"
+msgstr ""
+
 #: src/renderer/components/dialogs/task-detail/graph/CommitGraphPanel.tsx
 #, fuzzy
 msgid "Open on {providerName}"
@@ -2724,6 +2756,11 @@ msgstr "Otwórz w {providerName}"
 #, fuzzy
 msgid "Open project folder"
 msgstr "Otwórz folder projektu"
+
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
+msgid "Open pull request"
+msgstr "Otwórz pull request"
 
 #: src/renderer/components/dialogs/task-detail/changes/DiffViewOptionsMenu.tsx
 #, fuzzy
@@ -2777,13 +2814,14 @@ msgid "Optional"
 msgstr "Opcjonalnie"
 
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
+#, fuzzy
 msgid "Other tasks open on the column's next message that matches them."
-msgstr ""
+msgstr "Inne zadania zaczynają od następnej pasującej do nich wiadomości kolumny."
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
-msgid "Other tasks wait in this column and start in the order they arrived."
-msgstr "Pozostałe zadania czekają w tej kolumnie i uruchamiają się w kolejności przybycia."
+msgid "Other tasks wait below it and start from the top down."
+msgstr "Pozostałe zadania czekają poniżej i uruchamiają się od góry do dołu."
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 #, fuzzy
@@ -2996,16 +3034,32 @@ msgctxt "condition kind"
 msgid "Prompt"
 msgstr "Prompt"
 
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
+msgid "Prompts"
+msgstr "Prompty"
+
 #: src/renderer/components/dialogs/git/GitMenuItems.tsx
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
 #, fuzzy
 msgid "Publish branch"
 msgstr "Opublikuj gałąź"
 
+#: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+#, fuzzy
+msgctxt "git action"
+msgid "Pull"
+msgstr "Ściągnij"
+
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
 msgid "Pull from {pullBaseLabel}"
 msgstr "Ściągnij z {pullBaseLabel}"
+
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
+msgid "Pull from pull request"
+msgstr "Ściągnij z pull requesta"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPullRequestSection.tsx
 #: src/renderer/components/dialogs/task-detail/TaskDetailEditForm.tsx
@@ -3023,6 +3077,16 @@ msgstr "Pull request"
 #, fuzzy
 msgid "Pull request created"
 msgstr "Utworzono pull request"
+
+#: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+#, fuzzy
+msgid "Pull request has newer commits"
+msgstr "Pull request ma nowsze commity"
+
+#: src/renderer/components/dialogs/git/git-badge.tsx
+#, fuzzy
+msgid "Pull request ready"
+msgstr "Pull request gotowy"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
@@ -3357,6 +3421,11 @@ msgstr "Wybierz commit, aby zobaczyć jego zmiany"
 msgid "Select a file to view changes"
 msgstr "Wybierz plik, aby wyświetlić zmiany"
 
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
+msgid "Send a saved prompt"
+msgstr "Wyślij zapisany prompt"
+
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
 #, fuzzy
@@ -3453,6 +3522,11 @@ msgstr "Pokaż wszystko"
 #, fuzzy
 msgid "Show all {callCount}"
 msgstr "Pokaż wszystkie ({callCount})"
+
+#: src/renderer/components/dialogs/task-detail/ArtifactsHeaderButton.tsx
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+msgid "Show artifacts"
+msgstr ""
 
 #: src/renderer/components/dialogs/task-detail/changes/DiffViewOptionsMenu.tsx
 #, fuzzy
@@ -4003,12 +4077,21 @@ msgctxt "pull request"
 msgid "Title"
 msgstr "Tytuł"
 
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
+msgid "To {pushRepository}, {pushBranch}"
+msgstr "Do: {pushRepository}, {pushBranch}"
+
 #: src/renderer/components/dialogs/board-manager/ColumnsOverview.tsx
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
 msgctxt "column role"
 msgid "To Do"
 msgstr "Do zrobienia"
+
+#: src/renderer/components/dialogs/task-detail/ArtifactsHeaderButton.tsx
+msgid "Toggle artifacts"
+msgstr ""
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
@@ -4183,9 +4266,10 @@ msgid "Use <0>{trimmedQuery}</0>"
 msgstr "Użyj <0>{trimmedQuery}</0>"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgctxt "condition mode"
 msgid "Used by the other {name} line"
-msgstr ""
+msgstr "Używane przez drugi wiersz „{name}”"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
@@ -4206,11 +4290,6 @@ msgstr "Wyświetl historię"
 #, fuzzy
 msgid "View options"
 msgstr "Opcje widoku"
-
-#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
-#, fuzzy
-msgid "View pull request #{prNumber}"
-msgstr "Wyświetl pull request #{prNumber}"
 
 #: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
 #, fuzzy
@@ -4291,14 +4370,16 @@ msgid "Window limit reached"
 msgstr "Osiągnięto limit okien"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgctxt "condition mode"
 msgid "With"
-msgstr ""
+msgstr "Z"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgctxt "condition mode"
 msgid "Without"
-msgstr ""
+msgstr "Bez"
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 #, fuzzy

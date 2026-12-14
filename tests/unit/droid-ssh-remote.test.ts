@@ -19,7 +19,7 @@ import { DroidAdapter } from '../../src/main/agent/adapters/droid';
 import { captureSessionIdFromFilesystem } from '../../src/main/agent/adapters/droid/session-id-capture';
 import { pullHostFilesFor, settleHostFiles } from '../../src/main/remote/host-file-sync';
 import { toStoredCliTarget } from '../../src/main/agent/shared/cli-target';
-import { quoteArg, toForwardSlash } from '../../src/shared/paths';
+import { quoteArg, toForwardSlash } from '../../src/main/shared/paths';
 import { makeFakeSshWorkspace, type FakeSshWorkspace } from './helpers/fake-ssh-host';
 import { MCP_TOKEN, MCP_URL, SESSION_ID, expectNoLocalPaths, sessionFolders, spawnOnHost, spawnOptions } from './ssh-adapter-spawn-harness';
 
@@ -44,7 +44,7 @@ describe('a Droid session on a remote host', () => {
   it('declares the CLI name, the file it edits, the file it reads, and the hooks file the host must hold', () => {
     const adapter = new DroidAdapter();
     expect(adapter.remoteCliName).toBe('droid');
-    expect(adapter.remoteFiles()).toEqual({ home: ['.factory/mcp.json'], project: ['.factory/mcp.json'] });
+    expect(adapter.remoteFiles()).toEqual({ home: ['.factory/mcp.json'], project: ['.factory/mcp.json', '.kangentic/droid-wsl-hook.sh'] });
     expect(adapter.remoteSessionFiles()).toEqual(['droid-settings.json']);
   });
 
@@ -62,7 +62,7 @@ describe('a Droid session on a remote host', () => {
     expect(workspace.host.writes).not.toContain(userFile);
   });
 
-  it('merges the Kangentic MCP bridge into the user\'s file, on host paths, with the token only in the environment', async () => {
+  it('merges the Kangentic MCP relay into the user\'s file, on host paths, with the URL and token only in the environment', async () => {
     const workspace = await newWorkspace();
     workspace.host.files.set(MCP_PATH(workspace), JSON.stringify(USER_MCP));
     const spawn = await spawnOnHost(new DroidAdapter(), workspace, CLI_NAME);
@@ -72,11 +72,14 @@ describe('a Droid session on a remote host', () => {
     expect(written.mcpServers.kangentic).toEqual({
       type: 'stdio',
       command: 'sh',
-      args: [`${sessionFolders(workspace).host}/wsl-hooks/wsl-hook.sh`, 'mcp', MCP_URL],
-      env: { KANGENTIC_MCP_TOKEN: '${KANGENTIC_MCP_TOKEN}' },
+      args: [`${workspace.hostProject}/.kangentic/droid-wsl-hook.sh`, 'mcp'],
     });
-    expect(spawn.env).toEqual({ KANGENTIC_MCP_TOKEN: MCP_TOKEN });
-    for (const [hostPath, content] of workspace.host.files) expect(content, hostPath).not.toContain(MCP_TOKEN);
+    expect(workspace.host.files.has(`${workspace.hostProject}/.kangentic/droid-wsl-hook.sh`)).toBe(true);
+    expect(spawn.env).toEqual({ KANGENTIC_MCP_URL: MCP_URL, KANGENTIC_MCP_TOKEN: MCP_TOKEN });
+    for (const [hostPath, content] of workspace.host.files) {
+      expect(content, hostPath).not.toContain(MCP_TOKEN);
+      expect(content, hostPath).not.toContain(MCP_URL);
+    }
     expectNoLocalPaths(workspace, spawn);
   });
 

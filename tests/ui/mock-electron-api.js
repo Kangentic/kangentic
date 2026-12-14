@@ -36,7 +36,7 @@
   // so the web demo's Language picker offers what the app ships.
   // tests/unit/i18n-locales.test.ts pins it against that list.
   const DEFAULT_SHIPPED_LOCALES = ['en', 'zh-CN', 'zh-TW', 'fr', 'de', 'it', 'es', 'ja', 'ko', 'ru', 'pt-BR', 'tr', 'pl', 'cs', 'hu'];
-  // KEEP IN SYNC with AUTOMATION_TRIGGERS in src/shared/automation-manifest.ts:
+  // KEEP IN SYNC with AUTOMATION_TRIGGERS in src/shared/automations/automation-manifest.ts:
   // the three groups, in the order a task meets them.
   const AUTOMATION_TRIGGER_ORDER = ['enter', 'turn_end', 'exit'];
   let automationsHydrated = false;
@@ -357,9 +357,10 @@
   // Every popOut.setPrewarmDemand(kind, wanted) ask, in order. Its own list:
   // the call log above is asserted whole by specs that count opens.
   let popOutPrewarmCalls = [];
+  let popOutCommandTerminalRevealSubscribers = [];
 
   /**
-   * Mirror of shared/pop-out.ts popOutInstanceKey, for the mock's isOpen(). This file is
+   * Mirror of shared/pop-out/pop-out.ts popOutInstanceKey, for the mock's isOpen(). This file is
    * loaded via addInitScript as plain browser JS, so it cannot import the real builder and
    * has to hand-copy it. Two things drift silently if pop-out.ts changes: the global-kind
    * list below duplicates GLOBAL_KINDS, and the segment order duplicates the builder's.
@@ -494,6 +495,7 @@
     agent: {
       permissionMode: 'acceptEdits',
       cliPaths: {},
+      maxConcurrentSessionsEnabled: true,
       maxConcurrentSessions: 8,
       idleTimeoutEnabled: true,
       idleTimeoutMinutes: 30,
@@ -598,11 +600,14 @@
     },
     hasCompletedFirstRun: true,
     lastSeenReleaseNotesVersion: '',
-    // Matches the mocked app.getVersion() below, so no "Updated to" toast shows
-    // by default. Like hasCompletedFirstRun above, the mock models an
-    // ESTABLISHED install; a spec that wants the toast seeds a different version
-    // via __mockPreConfigure.
+    // Matches the mocked app.getVersion() below, so the app does not open on the
+    // Updates page. Like hasCompletedFirstRun above, the mock models an
+    // ESTABLISHED install; a spec that wants that launch seeds a different version
+    // via __mockConfigOverrides.
     lastWhatsNewShownVersion: '0.1.0',
+    // An established install has seen the Artifacts view's first-run card; a
+    // spec that wants it seeds false via __mockPreConfigure.
+    artifactsIntroSeen: true,
     skipDeleteConfirm: false,
     // Mirrors DEFAULT_CONFIG.skipBoardConfigConfirm. The board-config-change demo
     // scene overrides it to false so the confirm dialog it shows still opens.
@@ -727,7 +732,7 @@
 
   // Artifact edits, as main applies them on tasks.update. The mock is plain JS and
   // cannot import TypeScript, so this is a small copy of the rules. The real ones
-  // live in src/shared/task-artifacts.ts and tests/unit/task-artifacts.test.ts
+  // live in src/shared/artifacts/task-artifacts.ts and tests/unit/task-artifacts.test.ts
   // owns them. The key, the 50 link limit and the link length limit are main's
   // (`artifactKey`, `MAX_TASK_ARTIFACTS`, `MAX_ARTIFACT_URL_LENGTH`). Differences
   // kept on purpose: a removed link is remembered per task in memory so a
@@ -738,7 +743,7 @@
   var MAX_MOCK_TASK_ARTIFACTS = 50;
   var MAX_MOCK_ARTIFACT_URL_LENGTH = 8192;
 
-  // One key per artifact, as `artifactKey` in src/shared/artifact-platforms.ts
+  // One key per artifact, as `artifactKey` in src/shared/artifacts/artifact-platforms.ts
   // builds it: the host lowercased with no "www.", a trailing slash dropped, and
   // the path, query and fragment as written (a Figma file key is case-sensitive).
   function artifactKeyOf(url) {
@@ -856,6 +861,11 @@
       pr_url: null,
       pr_state: null,
       pr_merge_readiness: null,
+      pr_head_sha: null,
+      pr_head_branch: null,
+      pr_head_repository: null,
+      pr_maintainer_can_push: null,
+      pr_head_local_sha: null,
       base_branch: input.baseBranch || null,
       resolved_base_branch: null,
       use_worktree: input.useWorktree != null ? (input.useWorktree ? 1 : 0) : null,
@@ -901,7 +911,7 @@
     return taskList.map(withAttachmentCount);
   }
 
-  // Intentionally simpler than src/shared/object-utils.ts deepMerge: this mock
+  // Intentionally simpler than src/shared/config/object-utils.ts deepMerge: this mock
   // always recurses key-by-key and never replaces flat maps. That means typed
   // struct merge bugs (e.g. the contextBar showRateLimits regression) cannot be
   // caught here -- guard them with a unit test on the real deepMerge instead.
@@ -1084,6 +1094,108 @@
     ? JSON.parse(JSON.stringify(window.__mockBoardProfiles))
     : [];
 
+  // Saved prompts live in the two board files, as main keeps them (#1403):
+  // { [projectPath]: { team: BoardPromptEntry[], local: BoardPromptEntry[] } }.
+  // Seed with window.__mockBoardPromptFiles. A project nobody seeded has no
+  // entries, so it lists the four starters as shipped. The renderer resolves the
+  // lists itself (src/shared/board/board-prompts.ts), so this stand-in only stores them.
+  const mockBoardPromptFiles = window.__mockBoardPromptFiles
+    ? JSON.parse(JSON.stringify(window.__mockBoardPromptFiles))
+    : {};
+  const mockBoardPromptListeners = [];
+  const MOCK_PROMPT_STARTER_IDS = ['review-board', 'right-size-models', 'review-backlog', 'suggest-prompts'];
+
+  function mockPromptFilesFor(projectPath) {
+    if (!mockBoardPromptFiles[projectPath]) mockBoardPromptFiles[projectPath] = { team: [], local: [] };
+    return mockBoardPromptFiles[projectPath];
+  }
+
+  function mockPromptEntryKey(entry) {
+    return entry.starter ? 'starter:' + entry.starter : entry.id;
+  }
+
+  /**
+   * The menu order of a project's prompts as ids, as `resolveBoardPrompts`
+   * orders them: starters no entry names first in shipped order, then the Team
+   * file, then the Personal file, removed starters left out. A starter entry in
+   * the Team file before the first own prompt keeps the shipped places of the
+   * untouched ones around it well enough for the mock's purposes.
+   */
+  function mockPromptOrder(files) {
+    const named = new Set(files.team.concat(files.local).filter(function (entry) { return entry.starter; }).map(function (entry) { return entry.starter; }));
+    const untouched = MOCK_PROMPT_STARTER_IDS.filter(function (starter) { return !named.has(starter); }).map(function (starter) { return 'starter:' + starter; });
+    const listed = function (entries) { return entries.filter(function (entry) { return !entry.removed; }).map(mockPromptEntryKey); };
+    const localKeys = new Set(files.local.map(mockPromptEntryKey));
+    return untouched.concat(listed(files.team).filter(function (key) { return !localKeys.has(key); }), listed(files.local));
+  }
+
+  /** Rebuild both files in `order`, Team first: an untouched starter is written bare to hold its place. */
+  function mockArrangePrompts(files, order) {
+    const byKey = {};
+    files.team.forEach(function (entry) { byKey[mockPromptEntryKey(entry)] = { entry: entry, file: 'team' }; });
+    files.local.forEach(function (entry) { byKey[mockPromptEntryKey(entry)] = { entry: entry, file: 'local' }; });
+    const team = [];
+    const local = [];
+    order.forEach(function (key) {
+      const found = byKey[key];
+      if (found && found.file === 'local') local.push(found.entry);
+      else team.push(found ? found.entry : { starter: key.slice('starter:'.length) });
+    });
+    const removed = function (entries) { return entries.filter(function (entry) { return entry.removed; }); };
+    return { team: team.concat(removed(files.team)), local: local.concat(removed(files.local)) };
+  }
+
+  function mockApplyPromptChange(projectPath, change) {
+    const files = JSON.parse(JSON.stringify(mockPromptFilesFor(projectPath)));
+    const order = mockPromptOrder(files);
+    const withoutKey = function (entries, key) { return entries.filter(function (entry) { return mockPromptEntryKey(entry) !== key; }); };
+    const placed = function (ids, id, position) {
+      const rest = ids.filter(function (existing) { return existing !== id; });
+      if (typeof position !== 'number') return rest.concat([id]);
+      const index = Math.min(Math.max(position - 1, 0), rest.length);
+      return rest.slice(0, index).concat([id], rest.slice(index));
+    };
+    let next;
+    if (change.kind === 'reorder') {
+      if (change.ids.length !== order.length || !change.ids.every(function (id) { return order.indexOf(id) !== -1; })) return { ok: false, reason: 'stale' };
+      next = mockArrangePrompts(files, change.ids);
+    } else if (change.kind === 'add-starter') {
+      const key = 'starter:' + change.starterId;
+      next = { team: withoutKey(files.team, key), local: withoutKey(files.local, key) };
+    } else if (change.kind === 'delete') {
+      if (order.indexOf(change.id) === -1) return { ok: false, reason: 'stale' };
+      const starter = change.id.indexOf('starter:') === 0 ? change.id.slice('starter:'.length) : null;
+      const inLocal = files.local.some(function (entry) { return mockPromptEntryKey(entry) === change.id; });
+      const removal = starter ? [{ starter: starter, removed: true }] : [];
+      next = inLocal
+        ? { team: withoutKey(files.team, change.id), local: withoutKey(files.local, change.id).concat(removal) }
+        : { team: withoutKey(files.team, change.id).concat(removal), local: withoutKey(files.local, change.id) };
+    } else {
+      const prompt = change.prompt;
+      if (!prompt.name.trim() || !prompt.body.trim()) return { ok: false, reason: 'invalid' };
+      const starter = prompt.id.indexOf('starter:') === 0 ? prompt.id.slice('starter:'.length) : null;
+      const entry = starter
+        ? { starter: starter, name: prompt.name.trim(), icon: prompt.icon, message: prompt.body }
+        : { id: prompt.id, name: prompt.name.trim(), icon: prompt.icon, message: prompt.body };
+      if (change.kind === 'create' && order.indexOf(prompt.id) !== -1) return { ok: false, reason: 'stale' };
+      if (change.kind === 'update' && order.indexOf(prompt.id) === -1) return { ok: false, reason: 'stale' };
+      const wasLocal = files.local.some(function (item) { return mockPromptEntryKey(item) === prompt.id; });
+      const scope = change.scope || (wasLocal ? 'personal' : 'team');
+      const team = withoutKey(files.team, prompt.id);
+      const local = withoutKey(files.local, prompt.id);
+      if (scope === 'personal') local.push(entry); else team.push(entry);
+      const ids = change.kind === 'create'
+        ? placed(order.concat([prompt.id]), prompt.id, change.position)
+        : (change.position === undefined ? order : placed(order, prompt.id, change.position));
+      next = mockArrangePrompts({ team: team, local: local }, ids);
+    }
+    // Main writes and broadcasts only when a file changes, so a no-op change sends nothing.
+    const changed = JSON.stringify(next) !== JSON.stringify(files);
+    mockBoardPromptFiles[projectPath] = next;
+    if (changed) mockBoardPromptListeners.slice().forEach(function (listener) { listener(projectPath); });
+    return { ok: true, files: JSON.parse(JSON.stringify(next)) };
+  }
+
   /**
    * Copy `window.__mockAutomations` into the live array, once. Called from
    * `automations.list()` rather than at module scope, so a demo scene's seed
@@ -1092,7 +1204,7 @@
    */
   /**
    * A Text match as the repository stores it (`normalizeTextMatch` in
-   * `src/shared/final-line-match.ts`): one pattern per line, each trimmed,
+   * `src/shared/automations/final-line-match.ts`): one pattern per line, each trimmed,
    * blank lines dropped, or null when none is left.
    */
   function mockNormalizeTextMatch(value) {
@@ -1103,7 +1215,7 @@
 
   /**
    * A row's Task lines as the repository stores them (`normalizeTaskFilter` in
-   * `src/shared/automation-filter.ts`): each kind's With and Without lists of
+   * `src/shared/automations/automation-filter.ts`): each kind's With and Without lists of
    * whole levels and trimmed labels, deduped, a bare list read as With (#1303),
    * or null when all four lists are empty.
    */
@@ -1239,7 +1351,104 @@
     browserAnnotationDrafts[taskId] = JSON.parse(JSON.stringify(seeds[taskId]));
   }
 
+  // Local artifacts (#1370), by task id. Seeded once from window.__mockLocalArtifacts
+  // ({ taskId: LocalArtifact[] }) when a task is first asked for, then kept here.
+  var localArtifactsByTask = {};
+  var localArtifactListeners = [];
+  var liveLinkEscapeListeners = [];
+  // Dropped files the mock is "sending to a host", by import id, and who hears their progress.
+  var artifactImportsInFlight = {};
+  var artifactImportProgressListeners = [];
+  // Publishes no agent has answered yet, and the windows listening for one to end.
+  var artifactPublishesRunning = [];
+  // The Publish buttons the page reported through showPublishButtons, as main keeps them per window.
+  var artifactPublishButtonsShown = [];
+  var artifactPublishEndedListeners = [];
+  if (typeof window !== 'undefined') {
+    window.__mockLiveLinkEscape = function (webContentsId) {
+      liveLinkEscapeListeners.slice().forEach(function (listener) { listener(webContentsId); });
+    };
+  }
+  function localArtifactsOf(taskId) {
+    if (!Object.prototype.hasOwnProperty.call(localArtifactsByTask, taskId)) {
+      var seeds = typeof window !== 'undefined' ? window.__mockLocalArtifacts : null;
+      var seeded = seeds && typeof seeds === 'object' && Array.isArray(seeds[taskId]) ? seeds[taskId] : [];
+      localArtifactsByTask[taskId] = JSON.parse(JSON.stringify(seeded));
+    }
+    return localArtifactsByTask[taskId];
+  }
+  function addMockOriginal(projectId, taskId, name, original) {
+    var now = new Date().toISOString();
+    var artifact = {
+      id: 'mock-artifact-' + Math.random().toString(36).slice(2, 10),
+      taskId: taskId,
+      name: name,
+      kind: 'page',
+      original: original,
+      versions: [],
+      nextVersion: 1,
+      createdAt: now,
+      updatedAt: now,
+    };
+    localArtifactsOf(taskId).push(artifact);
+    announceLocalArtifactChange(projectId, taskId, artifact.id);
+    return JSON.parse(JSON.stringify(artifact));
+  }
+  // A link as main compares it (linkKey): URL.href, or the text as written when it does not parse.
+  function mockLinkKey(link) {
+    try { return new URL(String(link).trim()).href; } catch (_error) { return String(link); }
+  }
+  // The name the task gives the link, as main reads it from the task row, or null.
+  function mockLinkNameOnTask(taskId, url) {
+    var task = tasks.find(function (row) { return row.id === taskId; });
+    var key = mockLinkKey(url);
+    var row = ((task && task.artifacts) || []).find(function (entry) { return mockLinkKey(entry.url) === key; });
+    var name = row && typeof row.name === 'string' ? row.name.trim() : '';
+    return name === '' ? null : name;
+  }
+  function announceLocalArtifactChange(projectId, taskId, artifactId) {
+    var changed = { projectId: projectId, taskId: taskId, artifactId: artifactId, version: null };
+    localArtifactListeners.slice().forEach(function (listener) { listener(changed); });
+  }
+  // An agent's save of a new artifact, as main announces it. A test calls it.
+  // Like main, it sends no `opens` for a task in a To Do column. `forceOpens`
+  // sends one anyway, for a test of the renderer's own guard against it.
+  if (typeof window !== 'undefined') {
+    window.__mockAgentSavesArtifact = function (projectId, artifact, options) {
+      var first = localArtifactsOf(artifact.taskId).length === 0;
+      localArtifactsOf(artifact.taskId).push(artifact);
+      var savingTask = tasks.find(function (candidate) { return candidate.id === artifact.taskId; });
+      var savingLane = savingTask ? swimlanes.find(function (lane) { return lane.id === savingTask.swimlane_id; }) : undefined;
+      var inTodo = !!savingLane && savingLane.role === 'todo';
+      var changed = { projectId: projectId, taskId: artifact.taskId, artifactId: artifact.id, version: 1 };
+      if (first && (!inTodo || (options && options.forceOpens))) changed.opens = true;
+      localArtifactListeners.slice().forEach(function (listener) { listener(changed); });
+    };
+    // An agent's kangentic_artifact_open, as main announces it. A test calls it.
+    // Main refuses the tool for a task in To Do or Done and announces nothing, so
+    // a test never calls this for a task in either.
+    window.__mockAgentShowsArtifact = function (projectId, taskId, artifactId, version) {
+      var changed = { projectId: projectId, taskId: taskId, artifactId: artifactId, version: null, shows: { version: version } };
+      localArtifactListeners.slice().forEach(function (listener) { listener(changed); });
+    };
+  }
+  // A refusal main throws: the version named must be one the artifact holds, as the real handlers check.
+  function keepLocalArtifactVersions(projectId, taskId, artifactId, version, keep) {
+    var artifact = localArtifactsOf(taskId).find(function (entry) { return entry.id === artifactId; });
+    if (!artifact) throw new Error('That artifact is gone.');
+    if (!artifact.versions.some(function (entry) { return entry.number === version; })) throw new Error('That version is gone.');
+    var kept = artifact.versions.filter(keep);
+    // Main announces only what it removed: nothing older is no change.
+    if (kept.length === artifact.versions.length) return;
+    artifact.versions = kept;
+    artifact.updatedAt = new Date().toISOString();
+    announceLocalArtifactChange(projectId, taskId, artifactId);
+  }
+
   // Test override conventions consumed below (set via addInitScript before this mock loads):
+  //   - window.__mockLocalArtifacts: local artifacts by task id, served by localArtifacts.list
+  //   - window.__mockArtifactViewers: the served viewer page and token per artifact id, which
+  //     localArtifacts.urls answers with (the web demo's build writes it)
   //   - window.__mockBoardProfiles: pre-seeded BoardProfile[] for boardConfig.getBoardProfiles()
   //   - window.__mockAgentListOverrides: per-agent override of agents.list() entries
   //   - window.__mockAutomations: pre-seeded automation rows, hydrated on first automations.list()
@@ -1896,7 +2105,7 @@
           delete taskPatch.issueLinkChanges;
           var updatedTask = Object.assign({}, previousTask, taskPatch, { updated_at: now() });
           if (input.issueLinkChanges) {
-            // Removes, then adds after the last, skipping a url already linked: the repository's order.
+            // Removes, then adds after the last, skipping a url already linked: the repository's order. The repository also matches an Azure DevOps work item's two urls, which this does not.
             var removeUrls = input.issueLinkChanges.remove || [];
             var nextIssueLinks = (previousTask.issue_links || []).filter(function (link) {
               return removeUrls.indexOf(link.url) === -1;
@@ -2021,7 +2230,11 @@
         var oldSwimlaneId = task.swimlane_id;
         var oldPosition = task.position;
         var newSwimlaneId = input.targetSwimlaneId;
-        var newPosition = input.targetPosition;
+        // No position is the end of the column, read before the shifts below, as
+        // TaskRepository.move takes it.
+        var newPosition = input.targetPosition !== undefined ? input.targetPosition : tasks.reduce(function (highest, columnTask) {
+          return columnTask.swimlane_id === newSwimlaneId ? Math.max(highest, columnTask.position) : highest;
+        }, -1) + 1;
 
         if (oldSwimlaneId === newSwimlaneId) {
           // Same-column reorder: shift positions between old and new
@@ -2503,7 +2716,7 @@
           return t.id === input.id;
         });
         if (idx < 0) throw new Error('Archived task not found: ' + input.id);
-        // Mirrors TASK_UNARCHIVE and restoredLaneOrder (src/shared/restore-lane-order.ts):
+        // Mirrors TASK_UNARCHIVE and restoredLaneOrder (src/shared/board/restore-lane-order.ts):
         // a whole-number index inside the lane, the end slot included, places
         // the restored task there and writes the lane's order back as dense
         // positions. Without one the mock keeps its long-standing position 0,
@@ -2679,6 +2892,20 @@
         if (commentOverride) return commentOverride;
         return { outcome: 'sent' };
       },
+      // A saved prompt sent from a task's header or menu. Calls are recorded in
+      // window.__mockSendBoardPromptCalls as { taskId, promptId, projectId };
+      // window.__mockSendBoardPromptResult (an object, or a function that may
+      // throw) overrides the default, which is 'sent' while the task has a
+      // running session and 'held' otherwise, as main answers.
+      sendBoardPrompt: async function (taskId, promptId, projectId) {
+        window.__mockSendBoardPromptCalls = window.__mockSendBoardPromptCalls || [];
+        window.__mockSendBoardPromptCalls.push({ taskId: taskId, promptId: promptId, projectId: projectId === undefined ? null : projectId });
+        var promptOverride = window.__mockSendBoardPromptResult;
+        if (typeof promptOverride === 'function') return promptOverride(taskId, promptId, projectId);
+        if (promptOverride) return promptOverride;
+        var running = sessions.some(function (session) { return session.taskId === taskId && session.status === 'running'; });
+        return { outcome: running ? 'sent' : 'held' };
+      },
       // The Issues field's lookup. Real resolution parses six trackers and asks
       // each one for its title; the mock knows GitHub only: an issue URL, a
       // pull request URL (refused when it is the task's own pr_url, linked
@@ -2803,6 +3030,262 @@
         }
         var found = tasks.find(function (t) { return t.id === taskId; });
         if (found) found.detail_view_state = state ? JSON.stringify(state) : null;
+      },
+    },
+
+    localArtifacts: {
+      // projectId is taken for parity with the preload: the mock holds one project's artifacts.
+      list: async function (taskId, _projectId) {
+        if (typeof window !== 'undefined') window.__mockLocalArtifactListCalls = (window.__mockLocalArtifactListCalls || 0) + 1;
+        return JSON.parse(JSON.stringify(localArtifactsOf(taskId)));
+      },
+      // No loopback server in a browser. The web demo's build serves the viewer page and a
+      // recorded artifact's files itself, and names them in window.__mockArtifactViewers
+      // ({ artifactId: { page, token } }, page relative to this document); any other artifact's
+      // frame shows nothing.
+      urls: async function (_taskId, artifactId, _projectId) {
+        var viewers = typeof window !== 'undefined' ? window.__mockArtifactViewers : null;
+        var served = viewers && typeof viewers === 'object' ? viewers[artifactId] : null;
+        if (!served || typeof served.page !== 'string' || typeof served.token !== 'string') return { viewerUrl: 'about:blank' };
+        var url = new URL(served.page, window.location.href);
+        url.searchParams.set('a', served.token);
+        return { viewerUrl: url.href };
+      },
+      deleteVersion: async function (taskId, artifactId, version, projectId) {
+        keepLocalArtifactVersions(projectId, taskId, artifactId, version, function (entry) { return entry.number !== version; });
+      },
+      deletePreviousVersions: async function (taskId, artifactId, version, projectId) {
+        keepLocalArtifactVersions(projectId, taskId, artifactId, version, function (entry) { return entry.number >= version; });
+      },
+      newCanvas: async function (taskId, projectId) {
+        var now = new Date().toISOString();
+        var artifact = {
+          id: 'mock-artifact-' + Math.random().toString(36).slice(2, 10),
+          taskId: taskId,
+          name: 'Untitled canvas',
+          kind: 'canvas',
+          original: null,
+          versions: [{ number: 1, savedAt: now, bytes: 400 }],
+          nextVersion: 2,
+          createdAt: now,
+          updatedAt: now,
+        };
+        localArtifactsOf(taskId).push(artifact);
+        announceLocalArtifactChange(projectId, taskId, artifact.id);
+        return JSON.parse(JSON.stringify(artifact));
+      },
+      // A card's picture. A test sets window.__mockArtifactStills = { artifactId: dataUrl }, or
+      // 'artifactId:version' for one version's; with none a card keeps its icon.
+      still: async function (_taskId, artifactId, _projectId, version) {
+        var stills = typeof window !== 'undefined' ? window.__mockArtifactStills : null;
+        return (stills && (stills[artifactId + ':' + version] || stills[artifactId])) || null;
+      },
+      // No page is drawn in a browser: a copy is recorded for a spec to read, and lands unless a
+      // spec set `__mockArtifactCopyFails`.
+      copyPicture: async function (taskId, artifactId, _projectId, version, board, crop) {
+        if (!window.__mockArtifactCopies) window.__mockArtifactCopies = [];
+        var copy = { taskId: taskId, artifactId: artifactId, version: version, board: board };
+        if (crop) copy.crop = crop;
+        window.__mockArtifactCopies.push(copy);
+        return !window.__mockArtifactCopyFails;
+      },
+      // No agent runs in a browser, so a send is held for the next one, as main does with none running.
+      // Each send is logged on window.__mockArtifactSends, so a spec reads what main would get.
+      send: async function (taskId, input, _projectId) {
+        if (!window.__mockArtifactSends) window.__mockArtifactSends = [];
+        window.__mockArtifactSends.push({ taskId: taskId, input: JSON.parse(JSON.stringify(input)) });
+        // window.__mockArtifactSendGate, a promise, holds the send the way an agent still starting does. One that rejects fails it.
+        if (window.__mockArtifactSendGate) await window.__mockArtifactSendGate;
+        return { outcome: 'held', sessionId: null };
+      },
+      // Nothing starts in a browser. Each call is logged, so a spec reads when the view asks.
+      warmAgent: async function (taskId, _projectId) {
+        if (!window.__mockArtifactWarms) window.__mockArtifactWarms = [];
+        window.__mockArtifactWarms.push(taskId);
+      },
+      // No agent publishes in a browser: a Publish stays running until a spec ends it with
+      // __mockEndArtifactPublish({ artifactId, outcome, url?, failure? }), which writes the link and
+      // pushes the end as main does. Each request is logged on window.__mockArtifactPublishes, and
+      // window.__mockArtifactPublishRefusal, a string, refuses the next one with that reason.
+      publish: async function (taskId, artifactId, version, projectId) {
+        if (window.__mockArtifactPublishRefusal) {
+          var refusal = window.__mockArtifactPublishRefusal;
+          window.__mockArtifactPublishRefusal = null;
+          throw new Error(refusal);
+        }
+        if (!window.__mockArtifactPublishes) window.__mockArtifactPublishes = [];
+        window.__mockArtifactPublishes.push({ taskId: taskId, artifactId: artifactId, version: version });
+        artifactPublishesRunning.push({ projectId: projectId, taskId: taskId, artifactId: artifactId, version: version });
+        window.__mockEndArtifactPublish = function (end) {
+          var index = artifactPublishesRunning.findIndex(function (running) { return running.artifactId === end.artifactId; });
+          if (index < 0) return;
+          var running = artifactPublishesRunning.splice(index, 1)[0];
+          var ended = localArtifactsOf(running.taskId).find(function (entry) { return entry.id === running.artifactId; });
+          var endedTask = tasks.find(function (task) { return task.id === running.taskId; });
+          var event = { projectId: running.projectId, taskId: running.taskId, artifactId: running.artifactId, version: running.version, artifactName: ended ? ended.name : '', taskTitle: endedTask ? endedTask.title : null, buttonShown: artifactPublishButtonsShown.indexOf(running.projectId + ':' + running.taskId + ':' + running.artifactId + ':' + running.version) >= 0, outcome: end.outcome };
+          if (end.outcome === 'published') {
+            var found = localArtifactsOf(running.taskId).find(function (entry) { return entry.id === running.artifactId; });
+            if (found) found.published = { url: end.url, version: running.version, accountId: end.accountId, publishedAt: new Date().toISOString() };
+            event.url = end.url;
+            announceLocalArtifactChange(running.projectId, running.taskId, running.artifactId);
+          } else {
+            event.failure = end.failure || 'no-link';
+          }
+          artifactPublishEndedListeners.forEach(function (listener) { listener(event); });
+        };
+      },
+      // The one window here reports its Publish buttons as main's set, so an end reads buttonShown from it.
+      showPublishButtons: async function (keys) {
+        artifactPublishButtonsShown = keys.slice();
+      },
+      publishing: async function (taskId, projectId) {
+        return artifactPublishesRunning
+          .filter(function (running) { return running.taskId === taskId && running.projectId === projectId; })
+          .map(function (running) { return { artifactId: running.artifactId, version: running.version }; });
+      },
+      onPublishEnded: function (callback) {
+        artifactPublishEndedListeners.push(callback);
+        return function () {
+          artifactPublishEndedListeners = artifactPublishEndedListeners.filter(function (listener) { return listener !== callback; });
+        };
+      },
+      importFile: async function (taskId, input, projectId) {
+        var fileName = input && typeof input.fileName === 'string' ? input.fileName : 'file';
+        var lower = fileName.toLowerCase();
+        // As main does (file-originals.ts): no file is refused, and a type nothing draws is a card.
+        var kind = /\.(html?)$/.test(lower) ? 'web'
+          : /\.pdf$/.test(lower) ? 'pdf'
+          : /\.(png|jpe?g|gif|webp|svg|avif|bmp|ico|jxl)$/.test(lower) ? 'image'
+          : /\.(mp4|m4v|webm|mov|ogv)$/.test(lower) ? 'video'
+          : /\.(mp3|m4a|aac|wav|flac|ogg|oga|opus)$/.test(lower) ? 'audio'
+          : /\.(md|markdown|txt|csv|tsv|json|ya?ml|log|ipynb)$/.test(lower) ? 'text'
+          : /\.(docx|docm|dotx|xlsx|xlsm|xltx|pptx|pptm|potx)$/.test(lower) ? 'document'
+          : 'file';
+        var original = { kind: kind, file: kind === 'web' ? 'index.html' : fileName };
+        if (kind === 'document') original.readable = 'readable.md';
+        // window.__mockArtifactImportToHost = { totalBytes } plays a copy to a remote
+        // project's host: one progress push at a quarter, then it waits. Cancel rejects
+        // it as main does; __mockFinishArtifactImport() lets it land.
+        var toHost = typeof window !== 'undefined' ? window.__mockArtifactImportToHost : null;
+        if (toHost && input.importId) {
+          var importId = input.importId;
+          var totalBytes = toHost.totalBytes;
+          await new Promise(function (resolve, reject) {
+            artifactImportsInFlight[importId] = { resolve: resolve, reject: reject };
+            window.__mockFinishArtifactImport = function () { resolve(); };
+            setTimeout(function () {
+              artifactImportProgressListeners.forEach(function (listener) { listener({ importId: importId, sentBytes: Math.floor(totalBytes / 4), totalBytes: totalBytes }); });
+            }, 0);
+          }).finally(function () { delete artifactImportsInFlight[importId]; });
+        }
+        return addMockOriginal(projectId, taskId, fileName.replace(/\.[^.]+$/, ''), original);
+      },
+      cancelImport: async function (importId, _projectId) {
+        var running = artifactImportsInFlight[importId];
+        if (running) running.reject(new Error('Bringing the file in was canceled.'));
+      },
+      onImportProgress: function (callback) {
+        artifactImportProgressListeners.push(callback);
+        return function () {
+          artifactImportProgressListeners = artifactImportProgressListeners.filter(function (listener) { return listener !== callback; });
+        };
+      },
+      snapshotOriginal: async function (taskId, url, projectId) {
+        var parsed;
+        try { parsed = new URL(url); } catch (_error) { throw new Error('That is not a web address.'); }
+        var host = parsed.hostname.replace(/^www\./, '');
+        var kind = /(^|\.)figma\.com$/.test(host) ? 'figma' : /(^|\.)claude\.ai$/.test(host) ? 'claude' : 'web';
+        // As main does: one copy per task and link, the newest when there are several.
+        var existing = localArtifactsOf(taskId)
+          .filter(function (entry) { return entry.original && entry.original.url && mockLinkKey(entry.original.url) === parsed.href; })
+          .sort(function (left, right) { return String(right.createdAt || '').localeCompare(String(left.createdAt || '')); })[0];
+        if (existing) return JSON.parse(JSON.stringify(existing));
+        return addMockOriginal(projectId, taskId, mockLinkNameOnTask(taskId, parsed.href) || host, { kind: kind, url: parsed.href, file: 'index.html' });
+      },
+      // No page loads in a browser, so a retake writes nothing; the calls are kept for a spec to read.
+      retakeOriginal: async function (taskId, artifactId, projectId) {
+        if (typeof window !== 'undefined') {
+          if (!window.__mockRetakeOriginalCalls) window.__mockRetakeOriginalCalls = [];
+          window.__mockRetakeOriginalCalls.push({ taskId: taskId, artifactId: artifactId, projectId: projectId });
+        }
+        var found = localArtifactsOf(taskId).find(function (entry) { return entry.id === artifactId; });
+        if (!found) throw new Error('That artifact is gone.');
+        // As main does: a link with no version yet is copied again and announced, and a copy nobody
+        // named takes the link's name on the task. No page loads here, so there is no page title.
+        if (found.original && found.original.url && found.versions.length === 0) {
+          found.original = Object.assign({}, found.original, { savedAt: new Date().toISOString() });
+          var linkName = found.nameChosen ? null : mockLinkNameOnTask(taskId, found.original.url);
+          if (linkName !== null) found.name = linkName;
+          announceLocalArtifactChange(projectId, taskId, artifactId);
+        }
+        return JSON.parse(JSON.stringify(found));
+      },
+      // A live link board's webview. A test reads the ids it marked and sends
+      // an Escape typed into one with __mockLiveLinkEscape(id).
+      markLiveLinkGuest: async function (webContentsId) {
+        if (typeof window !== 'undefined') {
+          if (!window.__mockLiveLinkGuests) window.__mockLiveLinkGuests = [];
+          window.__mockLiveLinkGuests.push(webContentsId);
+        }
+      },
+      // A click on a still board. A test sets window.__mockArtifactPick to the
+      // element it wants found; with none set the point holds nothing.
+      pickElement: async function () {
+        if (typeof window !== 'undefined' && window.__mockArtifactPick) return JSON.parse(JSON.stringify(window.__mockArtifactPick));
+        return null;
+      },
+      // A popped-out view's drawer. A spec reads what one reported, and plays
+      // another window's report with __mockTerminalsElsewhere(sessionIds).
+      holdTerminals: async function (sessionIds) {
+        if (typeof window !== 'undefined') {
+          if (!window.__mockHeldTerminals) window.__mockHeldTerminals = [];
+          window.__mockHeldTerminals.push(sessionIds.slice());
+        }
+      },
+      terminalsElsewhere: async function () { return []; },
+      onTerminalsElsewhere: function (callback) {
+        if (typeof window !== 'undefined') window.__mockTerminalsElsewhere = callback;
+        // An unmounted view stops hearing the push, as the preload's listener does.
+        return function () {
+          if (typeof window !== 'undefined' && window.__mockTerminalsElsewhere === callback) window.__mockTerminalsElsewhere = undefined;
+        };
+      },
+      openSettings: async function () {
+        if (typeof window !== 'undefined') window.__mockArtifactsSettingsOpened = true;
+      },
+      // A test plays main's ask with __mockArtifactsSettingsRequested().
+      onSettingsRequested: function (callback) {
+        if (typeof window === 'undefined') return function () {};
+        if (!window.__mockArtifactsSettingsListeners) {
+          window.__mockArtifactsSettingsListeners = [];
+          window.__mockArtifactsSettingsRequested = function () {
+            window.__mockArtifactsSettingsListeners.slice().forEach(function (listener) { listener(); });
+          };
+        }
+        window.__mockArtifactsSettingsListeners.push(callback);
+        // An unmounted listener stops hearing the push, as the preload's does.
+        return function () {
+          var index = window.__mockArtifactsSettingsListeners.indexOf(callback);
+          if (index !== -1) window.__mockArtifactsSettingsListeners.splice(index, 1);
+        };
+      },
+      onLiveLinkEscape: function (callback) {
+        liveLinkEscapeListeners.push(callback);
+        return function () {
+          liveLinkEscapeListeners = liveLinkEscapeListeners.filter(function (listener) { return listener !== callback; });
+        };
+      },
+      delete: async function (taskId, artifactId, projectId) {
+        var artifacts = localArtifactsOf(taskId);
+        if (!artifacts.some(function (entry) { return entry.id === artifactId; })) throw new Error('That artifact is gone.');
+        localArtifactsByTask[taskId] = artifacts.filter(function (entry) { return entry.id !== artifactId; });
+        announceLocalArtifactChange(projectId, taskId, artifactId);
+      },
+      onChanged: function (callback) {
+        localArtifactListeners.push(callback);
+        return function () {
+          localArtifactListeners = localArtifactListeners.filter(function (listener) { return listener !== callback; });
+        };
       },
     },
 
@@ -3626,17 +4109,26 @@
         // Main resumes the conversation on its own agent, and a resumed terminal
         // holds that conversation (and counts as used) from its first frame.
         var resumeId = input.resumeAgentSessionId || null;
+        if (input.boardPromptId) {
+          var promptProject = projects.find(function (project) { return project.id === input.projectId; });
+          var promptOrder = promptProject ? mockPromptOrder(mockPromptFilesFor(promptProject.path)) : [];
+          if (promptOrder.indexOf(input.boardPromptId) === -1) {
+            throw new Error('That prompt is no longer saved in this project.');
+          }
+        }
         // Mirrors main's allocation (startCommandTerminal): a requested slot is
         // honored, and a start that names none takes the project's lowest free one.
         var slot = input.slot || null;
+        var usedSlots = sessions
+          .filter(function (existing) { return existing.transient && !existing.workflowId && existing.projectId === input.projectId && existing.status !== 'exited'; })
+          .map(function (existing) { return existing.commandTerminalSlot; });
+        if (slot && usedSlots.indexOf(slot) !== -1) throw new Error('That Command Terminal slot is already in use.');
         if (!slot) {
-          var usedSlots = sessions
-            .filter(function (existing) { return existing.transient && existing.projectId === input.projectId && existing.status !== 'exited'; })
-            .map(function (existing) { return existing.commandTerminalSlot; });
           for (var slotNumber = 1; slotNumber <= 4 && !slot; slotNumber += 1) {
             if (usedSlots.indexOf('slot-' + slotNumber) === -1) slot = 'slot-' + slotNumber;
           }
         }
+        if (!slot) throw new Error('This project already has four Command Terminals.');
         var session = {
           id: id,
           taskId: id,
@@ -3663,7 +4155,9 @@
           session.resuming = true;
           session.hasUserInput = true;
         }
+        if (input.boardPromptId) session.hasUserInput = true;
         sessions.push(session);
+        if (input.boardPromptId && window.__mockFireStatus) window.__mockFireStatus(id, Object.assign({}, session));
         return { session: session, slot: slot, branch: branch };
       },
       setTransientBranch: async function (sessionId, branch) {
@@ -3686,6 +4180,20 @@
       // terminal is marked named by the user either way, and the row goes out
       // on the status push, as main's session-changed does.
       // Call log for assertions: window.__mockRenameTransientCalls.
+      // A saved prompt sent to a running Command Terminal. Calls are recorded in
+      // window.__mockSendTerminalPromptCalls as { sessionId, promptId }. Main
+      // refuses a session that is not a running terminal, and so does this.
+      sendBoardPrompt: async function (sessionId, promptId) {
+        if (typeof window !== 'undefined') {
+          window.__mockSendTerminalPromptCalls = window.__mockSendTerminalPromptCalls || [];
+          window.__mockSendTerminalPromptCalls.push({ sessionId: sessionId, promptId: promptId });
+        }
+        var terminal = sessions.find(function (candidate) { return candidate.id === sessionId; });
+        if (!terminal || !terminal.transient || terminal.workflowId || terminal.status !== 'running') {
+          throw new Error('That Command Terminal is no longer running.');
+        }
+        return { outcome: 'sent' };
+      },
       renameTransient: async function (sessionId, name) {
         if (typeof window !== 'undefined') {
           window.__mockRenameTransientCalls = window.__mockRenameTransientCalls || [];
@@ -4488,8 +4996,11 @@
       },
       setProjectOverridesByPath: async function (projectPath, overrides) {
         rejectConfigSetIfConfigured();
-        projectConfigs[projectPath] = overrides;
-        return configSetResult();
+        var result = configSetResult();
+        if (result.persisted) projectConfigs[projectPath] = overrides;
+        var activeProject = projects.find(function (project) { return project.id === currentProjectId; });
+        if (activeProject && activeProject.path === projectPath) window.__mockEmitConfigChanged();
+        return result;
       },
       syncDefaultToProjects: async function () {
         return 0;
@@ -4962,6 +5473,8 @@
             ],
             defaultPermission: 'acceptEdits',
             supportsSummarize: true,
+            // Claude's adapter names a publish tool (artifactPublishTool), so it can publish an artifact.
+            publishesArtifacts: true,
             // KEEP IN SYNC with canReadTurnUserMessages: Claude reads a turn's
             // window, so a Text match on the user's message can run (#1078).
             reportsTurnEnd: true,
@@ -5123,7 +5636,7 @@
             ],
             defaultPermission: 'default',
             supportsSummarize: true,
-            kangenticMcp: 'shared-folder',
+            kangenticMcp: 'per-session',
             supportsWorkflowAgent: false,
           },
           {
@@ -5200,8 +5713,9 @@
             ],
             defaultPermission: 'default',
             supportsSummarize: true,
-            kangenticMcp: 'shared-folder',
-            supportsWorkflowAgent: false,
+            reportsTurnEnd: true,
+            kangenticMcp: 'per-session',
+            supportsWorkflowAgent: true,
             liveTelemetryUnsupported: {
               unavailableLabel: 'Telemetry: TUI only',
               unavailableTitle:
@@ -5247,7 +5761,7 @@
           {
             name: 'antigravity', displayName: 'Antigravity CLI', found: false, path: null, version: null,
             supportsSummarize: true,
-            kangenticMcp: 'shared-folder',
+            kangenticMcp: 'per-session',
             supportsWorkflowAgent: false,
             // KEEP IN SYNC with AntigravityAdapter.permissions and AntigravityAdapter.liveTelemetryUnsupported
             // in src/main/agent/adapters/antigravity/antigravity-adapter.ts
@@ -5271,6 +5785,8 @@
           },
           {
             name: 'goose', displayName: 'Goose CLI', found: false, path: null, version: null,
+            kangenticMcp: 'per-session',
+            supportsWorkflowAgent: true,
             supportsSummarize: true,
             // KEEP IN SYNC with GooseAdapter (src/main/agent/adapters/goose/goose-adapter.ts):
             // pastedImageReferenceTemplate, supportsWslCli, answerFromContext and its
@@ -5869,8 +6385,8 @@
         return Object.assign({
           branch: 'task-branch', onBaseBranch: false, uncommittedFileCount: 0, stagedFileCount: 0,
           conflictedFileCount: 0, unpushedCommitCount: 0, aheadOfBaseCount: 0, addsNothingToBase: false,
-          hasRemote: true, pushTarget: 'task-branch', canCreatePullRequest: false,
-          createPullRequestBlocked: null,
+          hasRemote: true, pushTarget: 'task-branch', pushRepository: null, pushBlockedBy: null,
+          pullRequestAhead: false, canCreatePullRequest: false, createPullRequestBlocked: null,
         }, seeded || {});
       },
       // Test hook: window.__mockPrSignInsMissing = { '<PR url>': '<host name>' } names
@@ -5887,12 +6403,13 @@
         return missing;
       },
       // Git actions. Test hooks: window.__mockGitActionResult = a GitActionResult for
-      // every action (or { commit, push, createPullRequest } for one each);
+      // every action (or { commit, push, pullPullRequest, createPullRequest } for one each);
       // window.__mockGitActionDeferred = true holds the next one until
       // window.__mockGitActionResolve() is called; every call is recorded in
       // window.__mockGitActionCalls as { action, target, input, projectId }.
       commit: function (target, input, projectId) { return runMockGitAction('commit', target, input, projectId); },
       push: function (target, projectId) { return runMockGitAction('push', target, null, projectId); },
+      pullPullRequest: function (target, projectId) { return runMockGitAction('pullPullRequest', target, null, projectId); },
       createPullRequest: function (target, input, projectId) { return runMockGitAction('createPullRequest', target, input, projectId); },
       // Test hooks: window.__mockGitDraft = { text, drafted }; window.__mockGitDraftDeferred
       // = true holds the next draft until window.__mockGitDraftResolve() is called.
@@ -6181,6 +6698,11 @@
             pr_url: null,
             pr_state: null,
             pr_merge_readiness: null,
+            pr_head_sha: null,
+            pr_head_branch: null,
+            pr_head_repository: null,
+            pr_maintainer_can_push: null,
+            pr_head_local_sha: null,
             external_id: item.external_id || null,
             external_source: item.external_source || null,
             external_url: item.external_url || null,
@@ -7242,7 +7764,7 @@
         'board-tool-write', 'register-push', 'start-session', 'pause-session',
         'command-terminal', 'upload-attachment',
       ];
-      // Mirrors src/shared/mobile-permission-levels.ts's MOBILE_VIEW_VERBS; the parity test reads it as text.
+      // Mirrors src/shared/mobile-bridge/mobile-permission-levels.ts's MOBILE_VIEW_VERBS; the parity test reads it as text.
       var VIEW_CAPABILITY_SET = ['read-stream', 'read-board', 'read-diff', 'board-tool-read', 'register-push'];
 
       // Mirrors levelForCapabilities: an exact preset set is that preset, any other set is custom.
@@ -7491,6 +8013,25 @@
       onBoardProfilesChanged: function (/* callback(projectId) */) { return noop; },
       getShortcuts: async function () { return []; },
       setShortcuts: async function (/* actions, target */) {},
+      getPrompts: async function (projectPath) {
+        return JSON.parse(JSON.stringify(mockPromptFilesFor(projectPath)));
+      },
+      // Every applied change is logged on window.__mockPromptChanges for a spec to read.
+      // Set window.__mockPromptChangeRejects to a message and the write fails with it, as a
+      // board file main could not write does; nothing is stored or logged then.
+      applyPromptChange: async function (projectPath, change) {
+        if (window.__mockPromptChangeRejects) throw new Error(window.__mockPromptChangeRejects);
+        if (!window.__mockPromptChanges) window.__mockPromptChanges = [];
+        window.__mockPromptChanges.push({ projectPath: projectPath, change: JSON.parse(JSON.stringify(change)) });
+        return mockApplyPromptChange(projectPath, change);
+      },
+      onPromptsChanged: function (callback) {
+        mockBoardPromptListeners.push(callback);
+        return function () {
+          const index = mockBoardPromptListeners.indexOf(callback);
+          if (index >= 0) mockBoardPromptListeners.splice(index, 1);
+        };
+      },
       setDefaultBaseBranch: async function (/* branch */) {},
       setStopScript: async function (projectId, script) {
         // Main writes the board config file and overlays it at config:get, so a
@@ -7801,7 +8342,23 @@
       // The seed is logged with the open: no window here receives it.
       open: function (kind, params, seed) { popOutCalls.push({ type: 'open', kind: kind, params: params, seed: seed }); return Promise.resolve(popOutOpenResult); },
       close: function (kind, params) { popOutCalls.push({ type: 'close', kind: kind, params: params }); return Promise.resolve(); },
-      focus: function (kind, params) { popOutCalls.push({ type: 'focus', kind: kind, params: params }); return Promise.resolve(); },
+      focus: function (kind, params) {
+        popOutCalls.push({ type: 'focus', kind: kind, params: params });
+        if (popOutOpenKeys.indexOf(popOutKeyOf(kind, params)) === -1) return Promise.resolve(false);
+        if (kind === 'command-terminal' && params.focusSessionId) {
+          var session = sessions.find(function (row) { return row.id === params.focusSessionId && row.projectId === params.projectId; });
+          if (!session) return Promise.resolve(false);
+          popOutCommandTerminalRevealSubscribers.slice().forEach(function (callback) { callback(session); });
+        }
+        return Promise.resolve(true);
+      },
+      onCommandTerminalReveal: function (callback) {
+        popOutCommandTerminalRevealSubscribers.push(callback);
+        return function () {
+          var index = popOutCommandTerminalRevealSubscribers.indexOf(callback);
+          if (index !== -1) popOutCommandTerminalRevealSubscribers.splice(index, 1);
+        };
+      },
       isOpen: function (kind, params) { return Promise.resolve(popOutOpenKeys.indexOf(popOutKeyOf(kind, params)) !== -1); },
       // Resolves the same set __mockFirePopOutChanged last pushed, so App.tsx's
       // mount-time loadOpen() (and its HMR re-sync) cannot land late and clobber
@@ -7890,7 +8447,7 @@
       }
 
       // Mirrors main's checks before a start, over the mock's own agent list:
-      // `workflowAgentSetupGap` (src/shared/workflow-agent-choice.ts), so no start
+      // `workflowAgentSetupGap` (src/shared/workflows/workflow-agent-choice.ts), so no start
       // until Settings > Workflows names an agent that can be a workflow's agent,
       // with a model when its CLI takes one; then the CLI's detection, which main
       // reports as unavailable when it is not installed. Null when a start may run.
@@ -7924,7 +8481,7 @@
           return { session: JSON.parse(JSON.stringify(before)), unavailable: null, setupNeeded: false, startsOnRequest: false };
         }
         // As main's `planNoAgentHasSeen`, by the rule it shares with the pane
-        // (`awaitsFirstAgent`, src/shared/workflow-agent-first-open.ts): an open
+        // (`awaitsFirstAgent`, src/shared/workflows/workflow-agent-first-open.ts): an open
         // on a workflow with tasks and no agent ever recorded starts nothing,
         // before any setting check. The tasks are the draft's before Start and
         // the board's after. The pane's Ask for changes comes back as a resume.
@@ -8079,7 +8636,7 @@
         if (projectId && projectId !== homeOf(entry)) row.projectId = projectId;
       }
 
-      // KEEP IN SYNC with src/shared/workflow-route.ts.
+      // KEEP IN SYNC with src/shared/workflows/workflow-route.ts.
       function candidates(projectId) {
         return boardLanes(projectId).filter(function (lane) {
           return !lane.is_archived && !lane.is_ghost && lane.role !== 'todo' && lane.role !== 'done';
@@ -8110,11 +8667,11 @@
       }
       // A lane id is unique across boards, so finding one needs no board.
       function laneOf(id) { return swimlanes.find(function (lane) { return lane.id === id; }); }
-      // KEEP IN SYNC with todoColumn and doneColumn in src/shared/workflow-route.ts.
+      // KEEP IN SYNC with todoColumn and doneColumn in src/shared/workflows/workflow-route.ts.
       function todoLane(projectId) { return boardLanes(projectId).find(function (lane) { return lane.role === 'todo' && !lane.is_ghost; }); }
       function doneLane(projectId) { return boardLanes(projectId).find(function (lane) { return lane.role === 'done' && !lane.is_ghost; }); }
       // `waits` is { asked: ids, board: ids }; a skipped step waits for no one.
-      // KEEP IN SYNC with step() in src/shared/workflow-route.ts.
+      // KEEP IN SYNC with step() in src/shared/workflows/workflow-route.ts.
       function step(lane, state, waits) {
         var wait = null;
         if (waits && state !== 'skipped') {
@@ -8157,7 +8714,7 @@
         return (ids || []).filter(function (id) { return onRoute.indexOf(id) !== -1 && board.indexOf(id) === -1; });
       }
       // KEEP IN SYNC with refuseWaitIds in src/main/workflows/workflow-wait.ts
-      // and the texts in src/shared/workflow-refusals.ts.
+      // and the texts in src/shared/workflows/workflow-refusals.ts.
       function refuseWaits(route, projectId, ids, label) {
         var list = candidates(projectId);
         var onRoute = routeColumns(route, projectId);
@@ -8187,7 +8744,7 @@
       }
       // Why a board task cannot join a workflow, or null when it can.
       // KEEP IN SYNC with joinRefusal in src/main/workflows/workflow-service.ts
-      // and the texts in src/shared/workflow-refusals.ts.
+      // and the texts in src/shared/workflows/workflow-refusals.ts.
       function joinRefusalOf(task, projectId) {
         var label = '#' + task.display_id;
         if (placeOf(task) === 'done') return label + ' is done. Only a task not yet in Done can join a workflow.';
@@ -8200,6 +8757,24 @@
       function plannedWaitRefusalOf(planned) {
         var row = planned && planned.existing_task_id ? tasks.find(function (task) { return task.id === planned.existing_task_id; }) : null;
         return row && placeOf(row) !== 'todo' ? '#' + row.display_id + ' has started. Only a task in To Do can wait for another.' : null;
+      }
+      // The started tasks a plan makes wait for an unfinished one, which Start
+      // resets to To Do. KEEP IN SYNC with startedWaiters in workflow-service.ts.
+      function startedWaitersOf(entry) {
+        var draft = entry.workflow.draft || { tasks: [], links: [] };
+        function takenIn(key) {
+          var planned = draft.tasks.find(function (candidate) { return candidate.key === key; });
+          return planned && planned.existing_task_id ? tasks.find(function (task) { return task.id === planned.existing_task_id; }) : null;
+        }
+        return draft.tasks.filter(function (planned) {
+          var row = takenIn(planned.key);
+          return row && placeOf(row) === 'working' && draft.links.some(function (link) {
+            var blocker = takenIn(link.blocker);
+            return link.blocked === planned.key && !(blocker && placeOf(blocker) === 'done');
+          });
+        }).map(function (planned) {
+          return { projectId: boardOf(entry, planned), taskId: planned.existing_task_id, displayId: takenIn(planned.key).display_id };
+        });
       }
       function stepsOf(task, place, projectId) {
         var onRoute = routeColumns(task, projectId).map(function (lane) { return lane.id; });
@@ -8246,7 +8821,7 @@
         return { todo: endOf(todoLane(projectId)), done: endOf(doneLane(projectId)) };
       }
 
-      // KEEP IN SYNC with taskPlanApproval (src/shared/plan-approval.ts) and its
+      // KEEP IN SYNC with taskPlanApproval (src/shared/workflows/plan-approval.ts) and its
       // main reader (src/main/plan-approval/workflow-plan-approval.ts): a task's
       // own value wins; left alone, it is Automatic only when every plan column
       // on its OWN route is Automatic on an agent that can approve plans; where no
@@ -8330,6 +8905,7 @@
               };
             }),
             links: draft.links.map(function (link) { return { blockerKey: link.blocker, blockedKey: link.blocked }; }),
+            startedWaiters: startedWaitersOf(entry),
           };
         }
         var created = createdTasks(workflow.id);
@@ -8339,6 +8915,7 @@
           homeProjectId: home,
           projectNames: names,
           boardEnds: boardEnds,
+          startedWaiters: [],
           tasks: created.map(function (task) {
             var place = placeOf(task);
             var taskProjectId = boardOf(entry, task);
@@ -8424,7 +9001,7 @@
             counts.working += 1;
             var pausedTask = pausedTaskOf(task);
             if (pausedTask) pausedTasks.push(pausedTask);
-            boardTasks[task.id] = { waitingFor: [], hasLinks: hasLinks(task.id), stallReason: noteStall(task) };
+            boardTasks[task.id] = { displayId: task.display_id, waitingFor: [], hasLinks: hasLinks(task.id), stallReason: noteStall(task) };
             return;
           }
           var waitingFor = links.filter(function (link) {
@@ -8433,11 +9010,11 @@
             return blocker ? placeOf(blocker) !== 'done' : blockerHeld(link);
           }).map(function (link) {
             var blocker = created.find(function (candidate) { return candidate.id === link.blocker_task_id; });
-            // 'a task' is UNNAMED_BLOCKER_LABEL (src/shared/workflow-waiting.ts), which this plain script cannot import.
+            // 'a task' is UNNAMED_BLOCKER_LABEL (src/shared/workflows/workflow-waiting.ts), which this plain script cannot import.
             return blocker ? '#' + blocker.display_id : 'a task';
           });
           counts[waitingFor.length > 0 ? 'blocked' : 'queued'] += 1;
-          boardTasks[task.id] = { waitingFor: waitingFor, hasLinks: hasLinks(task.id), stallReason: noteStall(task) };
+          boardTasks[task.id] = { displayId: task.display_id, waitingFor: waitingFor, hasLinks: hasLinks(task.id), stallReason: noteStall(task) };
         });
         return {
           workflow: JSON.parse(JSON.stringify(workflow)), taskCount: created.length, doneCount: counts.done,
@@ -8504,7 +9081,7 @@
       }
 
       // A planned task's run settings (WorkflowTaskRunSettings), in the task
-      // row's shape. KEEP IN SYNC with src/shared/workflow-run-settings.ts.
+      // row's shape. KEEP IN SYNC with src/shared/workflows/workflow-run-settings.ts.
       // A plain passthrough of what the form sent, like buildTaskRow: main's
       // profile-vs-pin exclusivity is not copied here.
       var RUN_SETTINGS_FIELDS = ['base_branch', 'use_worktree', 'run_mode', 'profile_id', 'agent_override', 'model_override', 'effort_override', 'permission_mode'];
@@ -8691,7 +9268,7 @@
           emit(homeOf(entry), workflowId, true);
           return { deleted: doomedIds.length, failed: [] };
         },
-        start: async function (projectId, workflowId) {
+        start: async function (projectId, workflowId, resetTaskIds) {
           var entry = requireEntry(projectId, workflowId);
           var draft = entry.workflow.draft || { tasks: [], links: [] };
           if (entry.workflow.state !== 'draft') throw new Error('"' + entry.workflow.title + '" has already started.');
@@ -8699,11 +9276,13 @@
           // Main's Start re-checks every board task the plan takes in before it
           // writes anything (KEEP IN SYNC with startWorkflow in
           // src/main/workflows/workflow-service.ts): it is still there, can
-          // still join, a started one's route still holds its column, and a
-          // started one is no link's waiting end. One already in Done and in no
-          // other workflow joins as finished (mirrors finishedTakeIn in
-          // workflow-service.ts), and a link where it waits is dropped.
-          var cannotWaitByKey = {};
+          // still join, and a started one's route still holds its column,
+          // unless Start resets it because it waits (startedWaiters). One
+          // already in Done and in no other workflow joins as finished (mirrors
+          // finishedTakeIn in workflow-service.ts), and a link where it waits
+          // is dropped.
+          var resets = startedWaitersOf(entry);
+          function isReset(taskId) { return resets.some(function (reset) { return reset.taskId === taskId; }); }
           var finishedKeys = {};
           var countedFinished = [];
           draft.tasks.forEach(function (planned) {
@@ -8722,20 +9301,23 @@
               : joinRefusalOf(existing, board);
             if (refusal) throw new Error('"' + planned.title + '" takes in a board task that can no longer join: ' + refusal + ' Save the plan again without it.');
             var lane = laneOf(existing.swimlane_id);
-            if (lane && lane.role !== 'todo') {
+            if (lane && lane.role !== 'todo' && !isReset(existing.id)) {
               if (!routeColumns(planned, board).some(function (column) { return column.id === lane.id; })) {
                 throw new Error('"' + planned.title + '": #' + existing.display_id + ' is in ' + lane.name + ', so its route must include ' + lane.name + '. Save the plan again with a route that does.');
               }
             }
-            if (placeOf(existing) !== 'todo') cannotWaitByKey[planned.key] = '#' + existing.display_id + ' has started. Only a task in To Do can wait for another.';
           });
           if (countedFinished.length === draft.tasks.length) {
             throw new Error('"' + entry.workflow.title + '" has nothing left to run: every task it takes in is already done. Save a plan with a task that still has work to do.');
           }
-          draft.links.forEach(function (link) {
-            if (!cannotWaitByKey[link.blocked]) return;
-            var titleOf = function (key) { var found = draft.tasks.find(function (task) { return task.key === key; }); return found ? found.title : key; };
-            throw new Error('"' + titleOf(link.blocked) + '" cannot wait for "' + titleOf(link.blocker) + '": ' + cannotWaitByKey[link.blocked] + ' Save the plan again without that link.');
+          if (resets.some(function (reset) { return (resetTaskIds || []).indexOf(reset.taskId) === -1; })) {
+            var resetLabels = resets.map(function (reset) { return '#' + reset.displayId; }).join(', ');
+            throw new Error('Starting "' + entry.workflow.title + '" resets ' + resetLabels + '. Start it again to confirm.');
+          }
+          resets.forEach(function (reset) {
+            var resetRow = tasks.find(function (task) { return task.id === reset.taskId; });
+            resetRow.swimlane_id = todoLane(reset.projectId).id;
+            resetRow.session_id = null;
           });
           var idByKey = {};
           draft.tasks.forEach(function (planned) {
@@ -8985,7 +9567,7 @@
           // leaves the links as they were, as main's does.
           var remaining = links.filter(function (link) { return !(link.blocker_task_id === blocker.id && link.blocked_task_id === blocked.id); });
           if (linked) {
-            // KEEP IN SYNC with src/shared/workflow-refusals.ts.
+            // KEEP IN SYNC with src/shared/workflows/workflow-refusals.ts.
             if (placeOf(blocked) !== 'todo') throw new Error('#' + blocked.display_id + ' has started. Only a task in To Do can wait for another.');
             if (placeOf(blocker) === 'done') throw new Error('#' + blocker.display_id + ' is done. Waiting for it changes nothing.');
             var edges = remaining.filter(function (link) { return link.workflow_id === workflowId; }).map(function (link) { return { blocker: link.blocker_task_id, blocked: link.blocked_task_id }; });
@@ -9771,8 +10353,8 @@
           if (index >= 0) browserUserKeySubscribers.splice(index, 1);
         };
       },
-      // Main -> renderer push naming a tool shortcut (browser.inspect,
-      // browser.draw) the user pressed while the guest held keyboard focus.
+      // Main -> renderer push naming the Mark shortcut (browser.inspect)
+      // the user pressed while the guest held keyboard focus.
       // Driven via window.__mockBrowser.emitPaneShortcut(webContentsId, actionId).
       onPaneShortcut: function (callback) {
         browserPaneShortcutSubscribers.push(callback);

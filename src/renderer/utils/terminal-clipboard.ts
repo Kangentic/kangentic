@@ -1,5 +1,5 @@
 import { Terminal } from '@xterm/xterm';
-import { convertPathForShell as convertPathForShellOn, dropPastePackets, quoteForShell, resolveImagePasteText } from '../../shared/terminal-paste';
+import { convertPathForShell as convertPathForShellOn, dropPastePackets, quoteForShell, resolveImagePasteText } from '../../shared/terminal/terminal-paste';
 import type { PastedImageCapability } from '../../shared/types';
 import { useAgentDriveStore } from '../stores/agent-drive-store';
 
@@ -108,7 +108,7 @@ export function copySelectionToClipboard(terminal: Terminal): void {
 // ---------------------------------------------------------------------------
 // Shell-aware path helpers
 //
-// The pure parts live in `src/shared/terminal-paste.ts`, which main's paste of
+// The pure parts live in `src/shared/terminal/terminal-paste.ts`, which main's paste of
 // a phone's upload shares, so a phone's file reaches the agent exactly as a
 // dropped one does. Only what reads the renderer's own state stays here.
 // ---------------------------------------------------------------------------
@@ -118,7 +118,7 @@ export {
   formatImageReference,
   resolveImagePasteText,
   needsImageNormalization,
-} from '../../shared/terminal-paste';
+} from '../../shared/terminal/terminal-paste';
 
 /** `convertPathForShell` for a terminal on this computer, whose platform the preload reports. */
 export function convertPathForShell(filePath: string, shellName: string): string {
@@ -210,7 +210,7 @@ async function handlePaste(
  * - Right-click shows the browser's native context menu (with Copy)
  *
  * These combos are the embedded terminal's own; they are mirrored in the central
- * keybinding registry (`src/shared/keybindings.ts`) as `terminalUnsafe` entries so
+ * keybinding registry (`src/shared/keybindings/keybindings.ts`) as `terminalUnsafe` entries so
  * the conflict checker can warn against assigning them to a global/dialog action.
  * Keep the two in sync; `tests/unit/keybindings-registry.test.ts` locks the set.
  *

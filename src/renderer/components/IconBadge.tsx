@@ -1,7 +1,7 @@
-import { ArrowUp, GitCommitHorizontal, Play, X } from 'lucide-react';
+import { ArrowUp, Check, GitCommitHorizontal, Play, X } from 'lucide-react';
 
 /** What an overlay badge says: the icon alone says it, with no count beside it. */
-export type IconBadgeKind = 'problems' | 'uncommitted' | 'unpushed' | 'running';
+export type IconBadgeKind = 'problems' | 'ready' | 'uncommitted' | 'unpushed' | 'running';
 
 interface IconBadgeProps {
   kind: IconBadgeKind;
@@ -20,6 +20,8 @@ interface IconBadgeProps {
 const FILL: Record<IconBadgeKind, string> = {
   // A palette red, as CountBadge's danger tone: white on red-600 is 4.8:1 in every theme.
   problems: 'bg-red-600 text-white',
+  // The same palette step: white on emerald-600 is about 3.8:1, past the 3:1 a non-text mark needs.
+  ready: 'bg-emerald-600 text-white',
   uncommitted: 'bg-fg-secondary text-surface-raised',
   unpushed: 'bg-fg-secondary text-surface-raised',
   running: 'bg-active text-surface-raised',
@@ -36,6 +38,7 @@ const TIP_FILL: Record<IconBadgeKind, string> = {
 function BadgeGlyph({ kind }: { kind: IconBadgeKind }) {
   switch (kind) {
     case 'problems': return <X size={9} strokeWidth={4} />;
+    case 'ready': return <Check size={9} strokeWidth={4} />;
     case 'uncommitted': return <GitCommitHorizontal size={12} strokeWidth={2.8} />;
     case 'unpushed': return <ArrowUp size={9} strokeWidth={4} />;
     // Nudged: a triangle's box center sits left of its visual one.

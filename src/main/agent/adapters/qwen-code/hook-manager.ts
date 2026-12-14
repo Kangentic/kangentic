@@ -4,7 +4,7 @@ import { filterKangenticHooks, buildBridgeCommand, safelyUpdateSettingsFile, typ
 import { extractTool, extractToolId, extractDetail, extractPlanMode, extractSubagentId, markSubagentLaunch, setDetail, setToolWhen, setTypeWhen, setWaitKind, setWaitKindWhen } from '../../shared/directive-builders';
 import { backgroundLaunchDirective, backgroundStopDirectives, nestedBackgroundShellHintEntries } from '../../shared/background-command-hooks';
 import { BACKGROUND_SHELL_HINT_TEXT } from '../../shared/background-shell-hint-hook';
-import type { BackgroundCommandSpec } from '../../../../shared/background-command-spec';
+import type { BackgroundCommandSpec } from '../../../../shared/agent/background-command-spec';
 
 /** Hook entry in Qwen Code's settings.json. */
 export interface QwenHookEntry {

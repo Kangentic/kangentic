@@ -6,7 +6,7 @@ import { TaskRepository } from '../db/repositories/task-repository';
 import { SwimlaneRepository } from '../db/repositories/swimlane-repository';
 import type { TaskMoveRepository } from '../db/repositories/task-move-repository';
 import { SessionManager } from '../pty/session-manager';
-import { worktreeFolderFromPath } from '../../shared/worktree-folder';
+import { worktreeFolderFromPath } from '../git/worktree-folder';
 import { candidateWorktreePathsFor, legacyAutoBranchNameFor } from '../git/task-worktree-folder';
 import { isWorktreeCreationInFlight } from '../git/worktree-creation-registry';
 import { clearWorktreeLinks } from '../git/worktree-links';
@@ -110,6 +110,7 @@ export async function cleanupStaleResourcesAsync(
   onRunsInterrupted: (count: number) => void,
   /** The setting and the toast for the startup sweep. Required, like the two above. */
   leftovers: LeftoverSweepOptions,
+  keepSessionIds: ReadonlySet<string> = new Set(),
 ): Promise<void> {
   const { projectPath } = ownership;
   // First: a leftover process holding a worktree as its cwd is what makes the
@@ -121,7 +122,7 @@ export async function cleanupStaleResourcesAsync(
   // Worktrees a Done move set aside and a quit left undeleted, plus any the
   // retry above just moved. In the background: it waits while init scripts run.
   scheduleRemovedWorktreeDeletion(projectPath);
-  await pruneOrphanedDirectories(ownership, taskRepo, sessionRepo, sessionManager);
+  await pruneOrphanedDirectories(ownership, taskRepo, sessionRepo, sessionManager, keepSessionIds);
   await purgeExpiredSetAside(ownership);
   await sweepExpiredUploads(ownership);
   const interrupted = sweepAutomationRuns(automationRunRepo);
@@ -658,6 +659,7 @@ export async function retryFailedDoneCleanups(
  *  - `worktrees/<slug>/`  - matched against the folder in task.worktree_path; set aside
  *  - `sessions/<uuid>/`   - matched against task.session_id + active PTY sessions; deleted
  *  - `tasks/<uuid>/`      - matched against task.id; set aside
+ *  - `artifacts/<uuid>/`  - matched against task.id; set aside
  *
  * "No row names it" is a guess, so what a person cannot rebuild goes to
  * `.kangentic/set-aside/` instead of being deleted, and a pass that would clear
@@ -669,6 +671,7 @@ export async function pruneOrphanedDirectories(
   taskRepo: TaskRepository,
   sessionRepo: SessionRepository,
   sessionManager: SessionManager,
+  keepSessionIds: ReadonlySet<string> = new Set(),
 ): Promise<void> {
   const { projectPath } = ownership;
   const kangenticDir = path.join(projectPath, '.kangentic');
@@ -705,6 +708,7 @@ export async function pruneOrphanedDirectories(
     ...liveSessions.map(session => session.id),
     ...liveSessions.map(session => session.taskId),
     ...sessionRepo.listAllSessionIds(),
+    ...keepSessionIds,
   ]);
   await pruneDirectory(
     path.join(kangenticDir, 'sessions'),
@@ -720,6 +724,15 @@ export async function pruneOrphanedDirectories(
     (_dirPath, name) => referencedTaskIds.has(name),
     'task',
     { projectPath, taskCount, setAsideKind: 'tasks' },
+  );
+
+  // Local artifact directories (#1370): one per task id, holding the pages and
+  // canvases its agents saved. They have no other copy, so an orphan is set aside.
+  await pruneDirectory(
+    path.join(kangenticDir, 'artifacts'),
+    (_dirPath, name) => referencedTaskIds.has(name),
+    'artifact',
+    { projectPath, taskCount, setAsideKind: 'artifacts' },
   );
 }
 
@@ -861,6 +874,8 @@ async function pruneDirectory(
           },
         },
         ['orphan-sweep-refused', label],
+        // report-warning: the sweep cleared nothing and showed nothing; the folders stay on disk.
+        'warning',
       );
     }
     return;

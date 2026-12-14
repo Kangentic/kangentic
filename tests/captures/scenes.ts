@@ -30,12 +30,12 @@
  * completed-task report reaches main's assembler, whose import chain is Node-safe and side-effect
  * free. tests/unit/scene-registry.test.ts pins the shape.
  */
-import { DEMO_AGENT_OVERRIDES, DEMO_COLUMN_MODELS, DEMO_COMMAND_TERMINAL_EARLIER, DEMO_KNOWLEDGE_GRAPH, DEMO_LANES_BY_PROJECT, DEMO_KNOWLEDGE_GRAPH_NODE_TOTAL, DEMO_KNOWLEDGE_GRAPH_STATUS, DEMO_PROJECTS, DEMO_REDIS_ROWS, PROJECT_BOUTIQUE, PROJECT_CONTOSO, PROJECT_PETCLINIC, PROJECT_REDIS, SESSION_REDIS_EXPIRE, TASK_REDIS_EXPIRE, TASK_REDIS_SLOWLOG, SAMPLE_INSTALL_RAIL_WIDTH_PX, SESSION_API_CLIENT, SESSION_CONTOSO_TERMINAL, SESSION_EMPTY_STATES, SESSION_INTEGRATION, SESSION_MIDDLEWARE, SESSION_RATE_LIMIT, SESSION_VALIDATE, SESSION_WEBSOCKET, TASK_API_CLIENT, TASK_API_ERRORS, TASK_AUTH, TASK_INTEGRATION, TASK_LOGGING, TASK_MIDDLEWARE, TASK_RATE_LIMIT, TASK_SCHEMA, TASK_VALIDATE, TASK_WEBSOCKET, demoLaneId } from './helpers/demo-dataset';
+import { DEMO_AGENT_OVERRIDES, DEMO_COLUMN_MODELS, DEMO_COMMAND_TERMINAL_EARLIER, DEMO_KNOWLEDGE_GRAPH, DEMO_LANES_BY_PROJECT, DEMO_KNOWLEDGE_GRAPH_NODE_TOTAL, DEMO_KNOWLEDGE_GRAPH_STATUS, DEMO_PROJECTS, DEMO_REDIS_ROWS, PROJECT_BOUTIQUE, PROJECT_CONTOSO, PROJECT_PETCLINIC, PROJECT_REDIS, SESSION_REDIS_EXPIRE, TASK_REDIS_EXPIRE, TASK_REDIS_SLOWLOG, SAMPLE_INSTALL_RAIL_WIDTH_PX, SESSION_API_CLIENT, SESSION_CONTOSO_TERMINAL, SESSION_EMPTY_STATES, SESSION_INTEGRATION, SESSION_MIDDLEWARE, SESSION_RATE_LIMIT, SESSION_VALIDATE, SESSION_WEBSOCKET, DEMO_SUBSCRIPTIONS_ARTIFACT, TASK_SUBSCRIPTIONS_LAYOUT, TASK_API_CLIENT, TASK_API_ERRORS, TASK_AUTH, TASK_INTEGRATION, TASK_LOGGING, TASK_MIDDLEWARE, TASK_RATE_LIMIT, TASK_SCHEMA, TASK_VALIDATE, TASK_WEBSOCKET, demoLaneId } from './helpers/demo-dataset';
 import { DEMO_COMPLETED_TASK_CHANGES, DEMO_COMPLETED_TASK_ID, DEMO_COMPLETED_TASK_REPORT } from './helpers/demo-task-report';
 import { DEMO_BROWSER_ANNOTATION_DRAFT } from './helpers/demo-browser-annotations';
+import { ADD_NOTE_FIELD } from '../../demo/add-note';
 import { DEFAULT_CONFIG } from '../../src/shared/types';
 import { DEMO_FONT_STACKS, DEMO_TERMINAL_LINE_HEIGHT } from '../../scripts/lib/demo-fonts.mjs';
-import { commandTerminalTitle } from '../../src/shared/command-terminal-name';
 import announcementsFeed from '../../announcements.json';
 import contosoHistory from './fixtures/demo/history/contoso-web.json';
 import invoicePdfPlan from './fixtures/demo/workflow-plans/wf-cw-invoice-pdf.json';
@@ -104,6 +104,10 @@ export type ChoreographyGesture =
    *  the one press besides a Browser pane Send. `into` is the terminal's host element; the pointer
    *  clicks into it first. `text` is a recording's `followUp`, so the agent's answer is recorded. */
   | { send: { into: string; text: string } }
+  /** Enter in a mark's note field (`ADD_NOTE_FIELD`, demo/add-note.ts), which must hold the focus: the note goes on
+   *  the Artifacts view's unsent list. Nothing is sent, and a cut's click on the note's remove
+   *  button puts the list back. The only other Enter a choreography presses. */
+  | { addNote: true }
   /** An option of a native select picked: the pointer clicks the field and its value changes, with
    *  the input and change events a pick sends. A page cannot draw the browser's own option list. */
   | { choose: { in: string; value: string } }
@@ -349,6 +353,23 @@ function validateWindowWorkspace() {
 }
 
 /**
+ * The artifacts-canvas scene's task, opened on its Artifacts view with the canvas its agent saved
+ * selected, the state the detail view's own Artifacts button and kangentic_show_artifact store.
+ */
+const SUBSCRIPTIONS_ARTIFACTS_OPEN_TASKS = [{
+  id: TASK_SUBSCRIPTIONS_LAYOUT,
+  detail_view_state: JSON.stringify({ artifactsOpen: true, artifactsSelected: DEMO_SUBSCRIPTIONS_ARTIFACT.id }),
+}];
+
+/** The artifacts-canvas scene's window, maximized so the canvas is most of the frame. */
+function subscriptionsWindowWorkspace() {
+  return taskWindowWorkspace(TASK_SUBSCRIPTIONS_LAYOUT, 'Subscriptions page layout', 'maximized', MAXIMIZED_PLACEMENT);
+}
+
+/** The note the artifacts-canvas scene types on its box, the scene's own words. */
+const SUBSCRIPTIONS_NOTE = 'Keep the status chips but move the search to the right';
+
+/**
  * The redis task window's rect in the SSH project scene. The window is fitted to its session's
  * recording like the middleware window (FITTED_FLOATING_GEOMETRY), but kept at the frame's right
  * edge (fitAnchor 'right') rather than centred: centred, it covered the Planning column whose
@@ -560,7 +581,8 @@ function commandTerminalWorkspace() {
       {
         taskId: COMMAND_TERMINAL_SLOT,
         kind: 'command-terminal' as const,
-        title: commandTerminalTitle(COMMAND_TERMINAL_SLOT),
+        // The saved title is a fallback: the window draws its own from the slot.
+        title: 'Command Terminal 1',
         geometry: { x: 0, y: 0, w: 1, h: 1 },
         restoreGeometry: null,
         state: 'floating' as const,
@@ -1158,14 +1180,23 @@ const SETTINGS_TABS_SCENES: Record<string, { ready: string; alt: string; focus?:
     alt: 'Settings on the Browser tab: the Browser pane toggle, the default URL a task opens, and a control to clear the browser\'s data.',
     choreography: [switchSetting('browser.enabled', false, 2600), { cut: true }, switchSetting('browser.enabled', true)],
   },
-  // The Presets menu opened over its preset shortcuts and closed again without adding one.
+  // The pointer over Add shortcut, which is not clicked: a saved shortcut is a write a visitor
+  // would have to undo.
   shortcuts: {
     ready: '[data-testid="add-shortcut"]',
-    alt: 'Settings on the Shortcuts tab: the project\'s command shortcuts, none configured here, with Add shortcut and Presets controls.',
+    alt: 'Settings on the Shortcuts tab: the project\'s command shortcuts, none configured here, with an Add shortcut button.',
     choreography: [
-      { click: '[data-testid="shortcut-presets"]', waitFor: '[data-testid="shortcut-presets-menu"]', ms: 900 },
-      { hover: '[data-testid="shortcut-presets-menu"] button', ms: 1600 },
-      { click: '[data-testid="shortcut-presets"]', waitFor: gone('[data-testid="shortcut-presets-menu"]'), ms: 1000 },
+      { hover: '[data-testid="add-shortcut"]', ms: 1800 },
+    ],
+  },
+  // The Presets menu opened over the four starter prompts and closed again without adding one.
+  boardPrompts: {
+    ready: '[data-testid="board-prompt-row-starter:review-board"]',
+    alt: 'Settings on the Prompts tab: the project\'s saved prompts in menu order, the four built-in starters tagged Built in, with Add prompt and Presets buttons below.',
+    choreography: [
+      { click: '[data-testid="board-prompt-presets"]', waitFor: '[data-testid="board-prompt-presets-menu"]', ms: 900 },
+      { hover: '[data-testid="board-prompt-presets-menu"] button', ms: 1600 },
+      { click: '[data-testid="board-prompt-presets"]', waitFor: gone('[data-testid="board-prompt-presets-menu"]'), ms: 1000 },
     ],
   },
   // Deutsch picked from the Language picker, whose menu lists each shipped language by its own
@@ -1221,14 +1252,23 @@ const SETTINGS_TABS_SCENES: Record<string, { ready: string; alt: string; focus?:
   task: {
     ready: '[data-testid="setting-row-cardDensity"]',
     alt: 'Settings on the Task tab: card density, card preview, ticket numbers, and a switch for each pill the context bar shows.',
+    // The drawer floats inside the window, so the pill switches sit below its fold: each row is
+    // scrolled to before its click, and the tab is put back at its top behind the cut.
     choreography: [
+      { scroll: settingRow('contextBar.showVersion'), ms: 500 },
       switchSetting('contextBar.showVersion', false, 1200),
+      { scroll: settingRow('contextBar.showCost'), ms: 300 },
       switchSetting('contextBar.showCost', false, 1200),
+      { scroll: settingRow('contextBar.showToolCalls'), ms: 300 },
       switchSetting('contextBar.showToolCalls', false, 2200),
       { cut: true },
+      { scroll: settingRow('contextBar.showVersion') },
       switchSetting('contextBar.showVersion', true),
+      { scroll: settingRow('contextBar.showCost') },
       switchSetting('contextBar.showCost', true),
+      { scroll: settingRow('contextBar.showToolCalls') },
       switchSetting('contextBar.showToolCalls', true),
+      { scroll: settingRow('cardDensity') },
     ],
   },
   // The diff set to Inline, long lines wrapped, and files sorted by status. Then the cut, and the
@@ -1257,8 +1297,8 @@ const SETTINGS_TABS_SCENES: Record<string, { ready: string; alt: string; focus?:
     ],
   },
   behavior: {
-    ready: '[data-testid="setting-row-agent.maxConcurrentSessions"]',
-    alt: 'Settings on the Behavior tab: the concurrent session cap, idle focus and timeout, auto-resume, and how windows dismiss and restore.',
+    ready: '[data-testid="setting-row-autoFocusIdleSession"]',
+    alt: 'Settings on the Behavior tab: idle focus, auto-resume, stopping leftover processes, how windows dismiss and restore, and which browser opens links.',
     // Windows set to stay open on a click outside. Then the cut, and it is put back behind it.
     choreography: [
       pickSetting(settingRadio('windowLightDismiss', 'Off'), 2000),
@@ -1272,17 +1312,18 @@ const SETTINGS_TABS_SCENES: Record<string, { ready: string; alt: string; focus?:
   // which only takes effect on a restart.
   performance: {
     ready: '[data-testid="setting-row-graphicsAccelerationEnabled"]',
-    alt: 'Settings on the Performance tab: switches for graphics acceleration and for animations.',
+    alt: 'Settings on the Performance tab: switches for graphics acceleration and for animations, the agent queue with its cap on how many agents run at once, and when idle agents pause.',
     choreography: [switchSetting('animationsEnabled', false, 2400), { cut: true }, switchSetting('animationsEnabled', true)],
   },
   // Rebind on the first hotkey, which opens its capture box asking for a key, and a click beside
-  // it, which cancels as a click away does. No key is pressed, so no binding changes.
+  // it, which cancels as a click away does. No key is pressed, so no binding changes. The click
+  // lands on the drawer's own header: a point further right is the dim, which closes Settings.
   hotkeys: {
     ready: '[data-testid="hotkeys-tab"]',
     alt: 'Settings on the Hotkeys tab: every keyboard shortcut with its current binding and a Rebind control, with a reset to defaults above the list.',
     choreography: [
       { click: '[data-testid="key-capture-input"]', waitFor: '[data-testid="key-capture-box"]', ms: 2800 },
-      { click: { x: 0.72, y: 0.28 }, waitFor: gone('[data-testid="key-capture-box"]'), ms: 1000 },
+      { click: { x: 0.08, y: 0.08 }, waitFor: gone('[data-testid="key-capture-box"]'), ms: 1000 },
     ],
   },
   notifications: {
@@ -1366,6 +1407,16 @@ const SETTINGS_TABS_SCENES: Record<string, { ready: string; alt: string; focus?:
       { cut: true },
       switchSetting('browserAutomation.allowEval', false),
       switchSetting('browserAutomation.restrictNavigationToLocalhost', false),
+    ],
+  },
+  // When moved to Done set to Delete, then the cut, and back to Keep behind it.
+  artifacts: {
+    ready: '[data-testid="setting-row-artifacts.onDone"]',
+    alt: 'Settings on the Artifacts tab: an Artifact versions card whose one row chooses whether a task\'s artifacts are kept or deleted when it is moved to Done.',
+    choreography: [
+      pickSetting(settingRadio('artifacts.onDone', 'Delete'), 2000),
+      { cut: true },
+      pickSetting(settingRadio('artifacts.onDone', 'Keep')),
     ],
   },
   // The pointer over the two guides, each showing its hover. The bridge switch stays off: turning it
@@ -1543,7 +1594,8 @@ const automationPickerType = (type: string): string => `[data-testid="column-aut
 const DICTATION_FIELD_LISTENING = '[data-testid="dictation-live-chip"][data-placement="below"] [data-testid="dictation-recording-dot"][data-tone="active"]';
 const WORKFLOW_AUTH_CARD = `[data-testid="workflow-canvas-card"][data-workflow-task-key="${TASK_AUTH}"]`;
 const AUTH_CARD = `[data-task-id="${TASK_AUTH}"]`;
-const TASK_TITLEBAR = '[data-testid="task-detail-titlebar"]';
+/** Where a drag takes hold of the task window: its title, since the title bar's own centre is under a header button. */
+const TASK_WINDOW_GRIP = '[data-testid="task-detail-titlebar"] [data-testid="task-title-text"]';
 /**
  * Points on the board at the 1600 by 1000 frame, where no element marks the spot: the top of To Do
  * (above the middle of its first card, so a dropped card goes in first), and empty space at the foot
@@ -1882,22 +1934,22 @@ export const SCENES: Record<string, SceneDefinition> = {
   'browser-annotations': {
     name: 'browser-annotations',
     reach: 'state',
-    description: 'The Browser pane with a saved annotation draft open (DEMO_BROWSER_ANNOTATION_DRAFT, served by browser.loadAnnotations from __mockBrowserAnnotationDrafts): three numbered badges on the guest page, the Select element, Draw and Undo bar, and one composer row per annotation above Send. The badges are the renderer\'s own annotation layer, which the shim\'s executeJavaScript runs in the guest as Electron runs it. The session stays working: an idle one would load the browser scene\'s send frame. Send is never pressed, since the one recorded Send carries a note and no annotations.',
-    alt: 'A task window with the Browser pane beside the agent\'s terminal: numbered badges 1 to 3 on the page\'s Cancel button, renewal date and Due invoice, the Select element, Draw and Undo bar over the page, and a note row for each annotation above Send.',
+    description: 'The Browser pane with a saved annotation draft open (DEMO_BROWSER_ANNOTATION_DRAFT, served by browser.loadAnnotations from __mockBrowserAnnotationDrafts): three numbered badges on the guest page, the Mark and Undo bar, and one composer row per annotation above Send. The badges are the renderer\'s own annotation layer, which the shim\'s executeJavaScript runs in the guest as Electron runs it. The session stays working: an idle one would load the browser scene\'s send frame. Send is never pressed, since the one recorded Send carries a note and no annotations.',
+    alt: 'A task window with the Browser pane beside the agent\'s terminal: numbered badges 1 to 3 on the page\'s Cancel button, renewal date and Due invoice, the Mark and Undo bar over the page, and a note row for each annotation above Send.',
     config: { workspaceByProject: { [PROJECT_CONTOSO]: middlewareWindowWorkspace('maximized') } },
     tasks: MIDDLEWARE_BROWSER_OPEN_TASKS,
     seeds: { __mockBrowserAnnotationDrafts: { [TASK_MIDDLEWARE]: DEMO_BROWSER_ANNOTATION_DRAFT } },
     ready: 'body:has([data-testid="browser-webview"] iframe[data-demo-guest-loaded]) [data-testid="annotation-row-3"]',
     // Looking around the draft: two rows hovered (the page shows that annotation's badge alone),
-    // the first made active, Draw switched on and off, and the third active again, as it opened. A
+    // the first made active, Mark switched on and off, and the third active again, as it opened. A
     // row's number focuses its note, so the last click is on the page, which leaves no field
     // focused, as the frame opened.
     choreography: [
       { hover: '[data-testid="annotation-row-1"]', ms: 1400 },
       { hover: '[data-testid="annotation-row-2"]', ms: 1400 },
       { click: '[data-testid="annotation-number-1"]', waitFor: '[data-testid="annotation-row-1"][data-active="true"]', ms: 1600 },
-      { click: '[data-testid="browser-draw-toggle"]', waitFor: '[data-testid="browser-draw-toggle"][aria-pressed="true"]', ms: 1400 },
-      { click: '[data-testid="browser-draw-toggle"]', waitFor: '[data-testid="browser-draw-toggle"][aria-pressed="false"]', ms: 900 },
+      { click: '[data-testid="browser-inspect-toggle"]', waitFor: '[data-testid="browser-inspect-toggle"][aria-pressed="true"]', ms: 1400 },
+      { click: '[data-testid="browser-inspect-toggle"]', waitFor: '[data-testid="browser-inspect-toggle"][aria-pressed="false"]', ms: 900 },
       { click: '[data-testid="annotation-number-3"]', waitFor: '[data-testid="annotation-row-3"][data-active="true"]', ms: 1200 },
       { click: '[data-testid="browser-webview"] iframe', ms: 1200 },
     ],
@@ -1923,6 +1975,37 @@ export const SCENES: Record<string, SceneDefinition> = {
     seeds: { __mockAgentListOverrides: MCP_SCENE_AGENT_LIST },
     ready: '[data-testid="task-title-text"]',
     timeline: [{ session: SESSION_VALIDATE, at: 'end', do: { move: { task: TASK_VALIDATE, to: demoLaneId(PROJECT_CONTOSO, 'testing'), origin: 'agent' } } }],
+  },
+  // The Artifacts view on a canvas an agent saved, for the local artifacts feature. The task is a
+  // scene-only Design row, and its canvas is the one its Claude Code session drew and saved with
+  // kangentic_artifact_save in its recording, against a preview seeded with this board
+  // (scripts/lib/demo-mcp-capture.mjs read it back). The web build serves the real viewer page
+  // beside it (demo/vite.config.mts), so the boards, the box and the note are the app's own. The
+  // cycle switches to Select, boxes the table's toolbar, types a note and adds it as note 1, which
+  // is the pose. The cut removes the note and puts the tool back on Draw, where the view opens.
+  'artifacts-canvas': {
+    name: 'artifacts-canvas',
+    reach: 'boot',
+    description: 'A maximized task window on its Artifacts view, opened on the canvas its Claude Code session saved with kangentic_artifact_save. The canvas holds a table layout and a cards layout for the subscriptions page, and the view opens at 100 percent on the first, Option A: Table, with the cards board below it. The task and session are scene-only rows (rows), and the canvas is the recorded save, served beside the real viewer page the web build emits. Live, the pointer picks Select, boxes the table board\'s search field and status chips, types a note and presses Enter, which puts it in the notes bar at the foot of the canvas as note 1 and sends nothing. That is the pose a still paints. The cut removes the note and puts the tool back on Draw.',
+    alt: 'A task window open on its Artifacts view: a table layout for a subscriptions page, its search field and status chips boxed as mark 1, and the note for that mark in the bar at the foot of the canvas.',
+    rows: [TASK_SUBSCRIPTIONS_LAYOUT],
+    tasks: SUBSCRIPTIONS_ARTIFACTS_OPEN_TASKS,
+    config: { workspaceByProject: { [PROJECT_CONTOSO]: subscriptionsWindowWorkspace() } },
+    seeds: { __mockLocalArtifacts: { [TASK_SUBSCRIPTIONS_LAYOUT]: [DEMO_SUBSCRIPTIONS_ARTIFACT] } },
+    ready: '[data-testid="artifact-viewer-webview"] iframe[data-demo-viewer-state="laid-out"]',
+    focus: '[data-testid="artifact-viewer-frame"]',
+    choreography: [
+      { hover: '[data-testid="artifact-tool-select"]', ms: 700 },
+      { click: '[data-testid="artifact-tool-select"]', waitFor: '[data-testid="artifact-tool-select"][aria-pressed="true"]', ms: 700 },
+      { drag: { from: { x: 0.14, y: 0.355 }, to: { x: 0.65, y: 0.435 } }, waitFor: ADD_NOTE_FIELD, ms: 600 },
+      { type: { into: ADD_NOTE_FIELD, text: SUBSCRIPTIONS_NOTE }, ms: 500 },
+      { addNote: true, waitFor: '[data-testid="artifact-note"]', ms: 1400 },
+      { pose: true },
+      { hover: '[data-testid="artifact-notes-send"]', ms: 1800 },
+      { cut: true },
+      { click: '[data-testid="artifact-note-remove"]' },
+      { click: '[data-testid="artifact-tool-draw"]', waitFor: '[data-testid="artifact-tool-draw"][aria-pressed="true"]' },
+    ],
   },
 
   // ---------------------------------------------------------------- a project on an SSH host
@@ -2831,11 +2914,13 @@ export const SCENES: Record<string, SceneDefinition> = {
     // The snap zone is the last few pixels before the edge; the point is a fraction of the frame
     // because an edge has no element to name.
     choreography: [
-      { drag: { from: TASK_TITLEBAR, to: { x: 0.997, y: 0.5 }, hold: true }, waitFor: '[data-testid="snap-preview"]' },
+      { drag: { from: TASK_WINDOW_GRIP, to: { x: 0.997, y: 0.5 }, hold: true }, waitFor: '[data-testid="snap-preview"]' },
       { pose: true },
       { drop: true, ms: 3000 },
       { cut: true },
-      { drag: { from: TASK_TITLEBAR, to: { x: 0.5, y: 0.2 } } },
+      // Where the title has to go for the window to land where it began: leaving the dock, the
+      // floating window is pushed back inside the board, so the grab point is not under the title's start.
+      { drag: { from: TASK_WINDOW_GRIP, to: { x: 0.455, y: 0.19 } } },
     ],
   },
 };

@@ -28,6 +28,8 @@ vi.mock('../../src/main/ipc/handlers/session-pause', () => ({ pauseTaskSession }
 const resumeSessionsAfterProgramUpdate = vi.hoisted(() => vi.fn());
 const endCommandTerminalForRestart = vi.hoisted(() => vi.fn());
 const commandTerminalRestartability = vi.hoisted(() => vi.fn());
+const endDesignAgentSession = vi.hoisted(() => vi.fn(async () => undefined));
+vi.mock('../../src/main/artifacts/design-agent', () => ({ endDesignAgentSession }));
 vi.mock('../../src/main/ipc/handlers/projects', () => ({ resumeSessionsAfterProgramUpdate }));
 vi.mock('../../src/main/ipc/handlers/transient-sessions', () => ({ endCommandTerminalForRestart, commandTerminalRestartability }));
 
@@ -146,6 +148,24 @@ describe('whether a session is between turns', () => {
     const shell: HeldRemoteSession = { sessionId: 'session-1', taskId: null, projectId: 'project-1', kind: 'shell' };
     await deps.endShell(shell);
     expect(context.sessionManager.endShellPane).toHaveBeenCalledWith('session-1');
+  });
+
+  it('lists a task\'s Design agent as a shell, which is at its safe point and never paused as the task', () => {
+    const busy = idle();
+    busy.activity = 'thinking';
+    const deps = programUpdateSessionDeps(() => makeContext(busy, false, { transient: true, designAgentFor: 'task-1' }) as never);
+    const [held] = deps.heldSessions('host-1');
+    expect(held.kind).toBe('shell');
+    expect(deps.isAtSafePoint(held)).toBe(true);
+  });
+
+  it('ends a Design agent through endDesignAgentSession so its task keeps its conversation, not as a shell pane', async () => {
+    endDesignAgentSession.mockClear();
+    const context = makeContext(idle(), false, { transient: true, designAgentFor: 'task-1' });
+    const deps = programUpdateSessionDeps(() => context as never);
+    await deps.endShell({ sessionId: 'session-1', taskId: 'task-1', projectId: 'project-1', kind: 'shell' });
+    expect(endDesignAgentSession).toHaveBeenCalledWith(context, 'session-1');
+    expect(context.sessionManager.endShellPane).not.toHaveBeenCalled();
   });
 
   it('reads a draft as fresh only when something other than whitespace is typed', async () => {

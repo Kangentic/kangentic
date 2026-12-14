@@ -1,6 +1,9 @@
 <!--
 Thanks for contributing to Kangentic! Please fill out the sections below.
 See CONTRIBUTING.md for conventions, the CI gate, and what to expect.
+
+Open a PR only when the change is ready for review. Work in progress stays on your branch until
+then, not in a draft PR.
 -->
 
 ## What
@@ -9,7 +12,8 @@ See CONTRIBUTING.md for conventions, the CI gate, and what to expect.
 
 ## Why
 
-<!-- The problem this solves or the motivation. Link any related issue (e.g. Closes #123). -->
+<!-- The problem this solves or the motivation. Link any related issue (e.g. Closes #123).
+For a feature, design, or architecture change, also link where it was reviewed. -->
 
 ## How
 
@@ -22,7 +26,7 @@ commit type (e.g. feat!:) and describe the migration. If none, write "None". -->
 
 ## Tests
 
-<!-- How you verified this: tests added/updated and what you ran locally. Screenshot or clip for UI changes. -->
+<!-- How you verified this: tests added/updated and what you ran locally. Artifact, screenshots, or clip for UI changes. -->
 
 ## Checklist
 
@@ -31,5 +35,6 @@ commit type (e.g. feat!:) and describe the migration. If none, write "None". -->
 - [ ] Tests added or updated for this change
 - [ ] Docs updated if anchor source changed (types, IPC channels, migrations, adapters, settings)
 - [ ] Ran `npm run lint`, `npm run typecheck`, and the relevant tests locally
-- [ ] Screenshot or clip included (UI changes)
+- [ ] Artifact, screenshots, or clip included for UI changes
+- [ ] Feature, design, or architecture change has already been reviewed in an issue or discussion
 - [ ] CLA signed (or will sign on first PR)

@@ -18,12 +18,12 @@ import { useSessionStore } from '../../stores/session-store';
 import { transientKey, type CommandTerminalWindowAction } from '../../stores/session-store/transient-session-slice';
 import { commandTerminalChangesEntityId } from '../../stores/session-store/task-changes-panel-slice';
 import { selectShellPaneOpen } from '../../stores/session-store/shell-pane-slice';
-import { resolveProjectRoot } from '../../../shared/git-utils';
+import { resolveProjectRoot } from '../../../shared/git/git-utils';
 import type { CommandTerminalMenuActions } from './CommandTerminalMenuItems';
-import { rowMenuShortcuts, runCommandTerminalShortcut } from './command-terminal-shortcuts';
+import { runCommandTerminalShortcut, runnableShortcuts } from './command-terminal-shortcuts';
 import { useCommandTerminalBrowserAlive } from './command-terminal-browser';
 import { closeBrowserForTask } from '../browser/close-browser';
-import { commandTerminalBrowserOwner } from '../../../shared/browser-owner';
+import { commandTerminalBrowserOwner } from '../../../shared/browser/browser-owner';
 
 /** A terminal as the rail lists it. */
 export interface RailCommandTerminal {
@@ -46,7 +46,7 @@ export function useRailTerminalMenuActions(
   const rawProjectPath = useProjectStore((state) => state.currentProject?.path ?? null);
   const projectPath = useMemo(() => (rawProjectPath ? resolveProjectRoot(rawProjectPath) : null), [rawProjectPath]);
   const shortcuts = useBoardStore((state) => state.shortcuts);
-  const menuShortcuts = useMemo(() => rowMenuShortcuts(shortcuts), [shortcuts]);
+  const menuShortcuts = useMemo(() => runnableShortcuts(shortcuts), [shortcuts]);
   const changesOpen = useSessionStore((state) => state.changesOpenTasks.has(commandTerminalChangesEntityId(terminal.slot)));
   const browserOpen = useSessionStore((state) =>
     projectId !== null && state.browserOpenTasks.has(commandTerminalBrowserOwner(projectId, terminal.slot)));
@@ -55,6 +55,10 @@ export function useRailTerminalMenuActions(
     selectShellPaneOpen(state, projectId, { kind: 'command-terminal', slot: terminal.slot }));
   const branch = useSessionStore((state) =>
     projectId ? state.transientSessions[transientKey(projectId, terminal.slot)]?.branch ?? null : null);
+  const sessionId = useSessionStore((state) =>
+    projectId ? state.transientSessions[transientKey(projectId, terminal.slot)]?.sessionId ?? null : null);
+  const sessionRunning = useSessionStore((state) =>
+    sessionId !== null && state.sessions.some((session) => session.id === sessionId && session.status === 'running'));
   const { onBringToFront, onStop, stopping, onRename, renameDisabledReason } = handlers;
 
   const bringUpAnd = (action: CommandTerminalWindowAction): void => {
@@ -69,6 +73,9 @@ export function useRailTerminalMenuActions(
     projectPath,
     onOpenFolder: () => { if (projectPath) window.electronAPI.shell.openPath(projectPath); },
     onCommands: () => bringUpAnd('commands'),
+    // Pasted where the terminal is, like a shortcut: nothing opens inside it.
+    promptSessionId: sessionRunning ? sessionId : null,
+    promptsProjectPath: rawProjectPath,
     onSwitchBranch: () => bringUpAnd('switch-branch'),
     changesOpen,
     onToggleChanges: () => bringUpAnd('toggle-changes'),

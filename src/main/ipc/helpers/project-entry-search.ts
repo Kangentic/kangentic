@@ -1,11 +1,11 @@
 import fs from 'node:fs/promises';
 import type { Dirent } from 'node:fs';
 import path from 'node:path';
-import { toForwardSlash } from '../../../shared/paths';
+import { toForwardSlash } from '../../shared/paths';
 import { mapWithConcurrency } from '../../shared/map-with-concurrency';
 import { spawnOffMain } from '../../utility-process/off-main-spawn';
 import type { ProjectSearchEntry, ProjectSearchEntriesInput, ProjectSearchEntriesResult } from '../../../shared/types';
-import { RefusalError } from '../../../shared/refusal';
+import { RefusalError } from '../../../shared/error-reporting/refusal';
 
 const WORKSPACE_CACHE_TTL_MS = 15_000;
 const WORKSPACE_CACHE_MAX_KEYS = 4;

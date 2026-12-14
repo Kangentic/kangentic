@@ -39,7 +39,7 @@ msgstr "{groupProjectCount, plural, other {該群組內的 # 個專案將變成�
 #: src/renderer/components/sidebar/project-sidebar/HostChip.tsx
 #, fuzzy
 msgid "{hostName}: {stateLabel}"
-msgstr "{hostName}:{stateLabel}"
+msgstr "{hostName}：{stateLabel}"
 
 #: src/renderer/components/sidebar/project-sidebar/SidebarActivityCounts.tsx
 msgid "{idleCount} idle"

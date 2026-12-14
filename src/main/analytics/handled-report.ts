@@ -9,6 +9,7 @@
  * Grouping is Sentry's default (source-mapped in-app frames), except for an
  * environment failure (an errno or a SQLite code), which groups on
  * `['handled-env', name, code]` so one cause on many call paths is one issue.
+ * A `warning` adds a `warning` word to either default (`fingerprintOf`).
  *
  * This module imports only `reportHandledError` from `error-reporting.ts`, so a unit
  * test that mocks that one export can load any reporter built on it. The pty host,
@@ -16,14 +17,14 @@
  * main, which reports (`.claude/rules/error-reporting.md`).
  */
 
-import { reportHandledError, type ErrorReportContexts } from './error-reporting';
+import { reportHandledError, type ErrorReportContexts, type HandledReportLevel } from './error-reporting';
 import { isShuttingDown } from '../shutdown-state';
-import { isAbortError } from '../../shared/abort-utils';
-import { isUserConfigurationError } from '../../shared/user-configuration-error';
-import { errorCodeOf, errorNameOf, framesOf, isRuntimeDefect, pathFreeCopy, syscallOf } from '../../shared/handled-error-copy';
+import { isAbortError } from '../shared/abort-utils';
+import { isUserConfigurationError } from '../../shared/error-reporting/user-configuration-error';
+import { errnoTagOf, errorCodeOf, errorNameOf, framesOf, isRuntimeDefect, pathFreeCopy, syscallOf } from '../../shared/error-reporting/handled-error-copy';
 import type { PasteFailureFacts, PasteOutputBucket, PasteSubmitError } from '../pty/paste-engine';
 
-export { errorCodeOf, errorNameOf, pathFreeCopy, syscallOf } from '../../shared/handled-error-copy';
+export { errorCodeOf, errorNameOf, pathFreeCopy, syscallOf } from '../../shared/error-reporting/handled-error-copy';
 
 /**
  * True for a failure that is ours or the machine's: a runtime defect (`TypeError`,
@@ -195,6 +196,23 @@ export function gitCauseOf(error: unknown): string | undefined {
   return undefined;
 }
 
+/** A git subcommand's shape (`merge-base`, `for-each-ref`), so nothing but a fixed word can ride the tag. */
+const GIT_SUBCOMMAND = /^[a-z][a-z-]{0,30}$/;
+
+/**
+ * Which git command failed (`GitCommandError.gitSubcommand`), on the error or one
+ * level down its `cause`, read by shape like `gitCauseOf`. A churn read runs
+ * several, and Sentry DESKTOP-5N could not say which one refused.
+ */
+export function gitSubcommandOf(error: unknown): string | undefined {
+  const wrapped = (error as { cause?: unknown } | null | undefined)?.cause;
+  for (const candidate of [error, wrapped]) {
+    const subcommand = (candidate as { gitSubcommand?: unknown } | null | undefined)?.gitSubcommand;
+    if (typeof subcommand === 'string' && GIT_SUBCOMMAND.test(subcommand)) return subcommand;
+  }
+  return undefined;
+}
+
 /**
  * An Azure DevOps server code, or `none`. The shape of `AZ_SERVER_CODE_PATTERN`
  * in `boards/adapters/azure-devops/client.ts`, anchored and without its global
@@ -203,8 +221,8 @@ export function gitCauseOf(error: unknown): string | undefined {
 const AZ_SERVER_CODE = /^(?:(?:TF|VS)\d{5,6}|none)$/;
 
 /**
- * The Azure DevOps server code that refused an az import call (`azServerCode`,
- * set by the import classifier in `azure-devops/client.ts`), or `none` when az's
+ * The Azure DevOps server code that refused an az import call or a work item
+ * title read (`azServerCode`, set in `azure-devops/client.ts`), or `none` when az's
  * answer carried no code, on the error or one level down its `cause`. Only the
  * code leaves: az's stderr quotes the user's query and project. Sentry DESKTOP-47
  * came back with a refusal it could not name.
@@ -266,8 +284,8 @@ export function causeTagsOf(error: unknown): Record<string, string> {
   const wrapped = (error as { cause?: unknown } | null | undefined)?.cause;
   if (wrapped === undefined || wrapped === null) return {};
   const tags: Record<string, string> = { cause_name: errorNameOf(wrapped) };
-  const causeCode = errorCodeOf(wrapped);
-  if (causeCode) tags.cause_errno = causeCode;
+  const causeErrno = errnoTagOf(wrapped);
+  if (causeErrno) tags.cause_errno = causeErrno;
   return tags;
 }
 
@@ -375,6 +393,10 @@ function isExpectedOwnClass(error: unknown): boolean {
   // error only: `isExpectedFailure` asks again of its cause.
   const gitCause = (error as { gitCause?: unknown } | null | undefined)?.gitCause;
   if (typeof gitCause === 'string' && EXPECTED_GIT_CAUSES.has(gitCause)) return true;
+  // A user's own Post-Worktree Script that exited non-zero by itself (Sentry DESKTOP-3D), by
+  // shape too. A start reports through `reportPreflightFailure`, which skips it first. A branch
+  // switch makes its worktree with no start, so its rejection reaches the IPC wrap.
+  if (error instanceof Error && error.name === 'WorktreeSetupScriptError' && (error as { plainExit?: unknown }).plainExit === true) return true;
   return isNetworkFailure(error);
 }
 
@@ -388,10 +410,21 @@ export function isEnvironmentFailure(error: unknown): boolean {
   return code !== undefined && (/^E[A-Z0-9]{2,}$/.test(code) || code === 'UNKNOWN' || code.startsWith('SQLITE_'));
 }
 
-/** The fingerprint for `error`: environment failures group by name and code, the rest by stack. */
-export function fingerprintOf(error: unknown): string[] | undefined {
-  if (!isEnvironmentFailure(error)) return undefined;
-  return ['handled-env', errorNameOf(error), errorCodeOf(error) ?? 'none'];
+/**
+ * The fingerprint for `error`: environment failures group by name and code, the
+ * rest by stack. A `warning` gains a `warning` word either way, since Sentry sets
+ * an issue's priority from its first event, and a warning that came first in an
+ * issue an error also reports into would hide every later error there at medium
+ * priority. An environment fingerprint names no source, so a churn write's
+ * `ENOENT` (warning) and an IPC handler's (error) would share one; and two
+ * callers of one throw site (a Done move's background worktree removal and a
+ * user's own) share their frames. `{{ default }}` keeps Sentry's stack grouping
+ * and adds the word to it.
+ */
+export function fingerprintOf(error: unknown, level: HandledReportLevel = 'error'): string[] | undefined {
+  if (!isEnvironmentFailure(error)) return level === 'warning' ? ['{{ default }}', 'warning'] : undefined;
+  const fingerprint = ['handled-env', errorNameOf(error), errorCodeOf(error) ?? 'none'];
+  return level === 'warning' ? [...fingerprint, 'warning'] : fingerprint;
 }
 
 /** The first frame of the error's stack, for a latch key only (never sent). */
@@ -404,7 +437,7 @@ export function firstFrameOf(error: unknown): string {
 /**
  * Send one handled failure from `source`, path-free, with the tags every report
  * carries (`source`, `error_name`, and `errno`, `syscall`, `git_cause`,
- * `az_server_code` and the `paste_*` facts when the error has them) plus the
+ * `git_subcommand`, `az_server_code` and the `paste_*` facts when the error has them) plus the
  * caller's own short enums.
  * A failed child process adds `exit_code`, `exit_signal` and `timed_out`, and a
  * wrapper adds `cause_name` and `cause_errno`; a caller's own tag of the same
@@ -413,13 +446,16 @@ export function firstFrameOf(error: unknown): string {
  * whether it did.
  * Does not latch and does not filter: a caller that wants either uses
  * `createChokepointReporter`.
+ * `level` is `error` unless the user saw nothing fail (`HandledReportLevel`). With
+ * no `fingerprint`, the report gets `fingerprintOf(error, level)`.
  */
 export function sendHandledFailure(
   source: string,
   error: unknown,
   tags: Record<string, string> = {},
   contexts: ErrorReportContexts = {},
-  fingerprint: string[] | undefined = fingerprintOf(error),
+  fingerprint?: string[],
+  level: HandledReportLevel = 'error',
 ): boolean {
   const allTags: Record<string, string> = {
     ...processExitTagsOf(error),
@@ -428,17 +464,19 @@ export function sendHandledFailure(
     source,
     error_name: errorNameOf(error),
   };
-  const code = errorCodeOf(error);
-  if (code) allTags.errno = code;
+  const errno = errnoTagOf(error);
+  if (errno) allTags.errno = errno;
   const syscall = syscallOf(error);
   if (syscall) allTags.syscall = syscall;
   const gitCause = gitCauseOf(error);
   if (gitCause) allTags.git_cause = gitCause;
+  const gitSubcommand = gitSubcommandOf(error);
+  if (gitSubcommand) allTags.git_subcommand = gitSubcommand;
   const azServerCode = azServerCodeOf(error);
   if (azServerCode) allTags.az_server_code = azServerCode;
   Object.assign(allTags, pasteFactsOf(error));
   markReported(error);
-  const sent = reportHandledError(pathFreeCopy(source, error), allTags, contexts, fingerprint);
+  const sent = reportHandledError(pathFreeCopy(source, error), allTags, contexts, fingerprint ?? fingerprintOf(error, level), level);
   if (sent) markSent(error);
   return sent;
 }
@@ -479,10 +517,18 @@ export interface ChokepointReportOptions {
   /**
    * Only for a source whose frames cannot split an issue (a preload callback,
    * whose error crossed the context bridge and kept only the preload's own
-   * frames). Defaults to the environment fingerprint, or Sentry's stack
-   * grouping for a code defect. Never an IPC channel.
+   * frames). Defaults to `fingerprintOf(error, level)`: the environment
+   * fingerprint, or Sentry's stack grouping for a code defect, each with a
+   * `warning` word for a warning. Never an IPC channel.
    */
   fingerprint?: string[];
+  /**
+   * `warning` only when the user saw nothing fail: the app recovered, or the
+   * failure was in the background. Say why with `// report-warning: <reason>`,
+   * which the coverage scan requires. Defaults to `error`. Per call, since one
+   * chokepoint (the IPC wrap) carries both kinds. Not part of the latch key.
+   */
+  level?: HandledReportLevel;
 }
 
 export interface ChokepointReporter {
@@ -524,8 +570,9 @@ export function createChokepointReporter(source: string, options: ChokepointRepo
           Object.entries(tags).map(([tagKey, value]) => `${tagKey}=${value}`).join(','),
           errorNameOf(error),
           errorCodeOf(error) ?? '',
-          // Every git failure throws from one line, so the cause is what tells two apart.
+          // Every git failure throws from one line, so the cause and the command are what tell two apart.
           gitCauseOf(error) ?? '',
+          gitSubcommandOf(error) ?? '',
           // Every az import failure throws from one line too.
           azServerCodeOf(error) ?? '',
           // Every paste failure is one error class; its code and reason tell the cases apart.
@@ -544,7 +591,8 @@ export function createChokepointReporter(source: string, options: ChokepointRepo
           error,
           { ...reportOptions.correlationTags, ...reportOptions.detailTags, ...tags },
           reportOptions.contexts,
-          reportOptions.fingerprint ?? fingerprintOf(error),
+          reportOptions.fingerprint,
+          reportOptions.level,
         );
         if (sent) sentKeys.add(key);
         return true;

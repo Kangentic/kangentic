@@ -95,8 +95,8 @@ If there are uncommitted changes (non-empty `git status --porcelain` output):
    Checks**, and confirm with the user before staging.
 5. Write the commit message using the **Write tool** to the relative path `.kangentic/COMMIT_MSG.tmp` (resolved from CWD - do NOT resolve an absolute path, do NOT use the system temp directory, do NOT use `os.tmpdir()`).
 
-   `.kangentic/` is gitignored, so `git add -A` won't stage it and no cleanup is needed.
-   Then commit: `git commit -F .kangentic/COMMIT_MSG.tmp`
+   `.kangentic/` is gitignored, so `git add -A` won't stage it. The post-commit hook deletes it
+   after each commit, so Write it fresh every time. Then commit: `git commit -F .kangentic/COMMIT_MSG.tmp`
    **Never write to `.git/`** - in worktrees `.git` is a file, not a directory.
    **Never use `$(...)` or backtick command substitution** - triggers a safety prompt.
 

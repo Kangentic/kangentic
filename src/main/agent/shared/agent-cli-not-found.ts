@@ -1,4 +1,4 @@
-import { UserConfigurationError } from '../../../shared/user-configuration-error';
+import { UserConfigurationError } from '../../../shared/error-reporting/user-configuration-error';
 
 /**
  * The one canonical "this agent's CLI is missing" sentence.

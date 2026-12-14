@@ -1,5 +1,5 @@
 import type { TaskPlanApproval, Workflow, WorkflowState } from '../../shared/types';
-import { taskPlanApprovalSentence } from '../../shared/plan-approval';
+import { taskPlanApprovalSentence } from '../../shared/workflows/plan-approval';
 import type { WorkflowTaskView, WorkflowView } from './workflow-service';
 
 /**

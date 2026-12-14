@@ -375,7 +375,7 @@ msgstr "Projetos"
 #: src/renderer/components/layout/AppRail.tsx
 #, fuzzy
 msgid "Quick Find"
-msgstr "Quick Find"
+msgstr "Busca rápida"
 
 #: src/renderer/components/layout/WelcomeScreen.tsx
 #, fuzzy

@@ -58,7 +58,7 @@ export async function parseCursorTranscript(
   const entries = parseCursorLines(
     agentSessionId,
     splitJsonlLines(window.text, window.startByte, window.omittedLineCount),
-    () => timestampBefore(filePath, window.startByte),
+    () => cursorTimestampBefore(filePath, window.startByte),
   );
   return {
     entries: prependTruncationMarker(
@@ -81,7 +81,7 @@ export function readCursorTranscriptPage(
     filePath,
     request,
     countLines: UUIDS_NUMBER_LINES,
-    parseLines: (lines) => parseCursorLines(agentSessionId, lines, () => timestampBefore(filePath, lines[0]?.byte ?? 0)),
+    parseLines: (lines) => parseCursorLines(agentSessionId, lines, () => cursorTimestampBefore(filePath, lines[0]?.byte ?? 0)),
   });
 }
 
@@ -175,7 +175,11 @@ export function parseCursorClock(raw: string): number {
   return Date.UTC(year, month, day, hour, minute) - offsetMs;
 }
 
-function cursorUserTimestampMs(text: string): number {
+/**
+ * The clock in a user line's `<timestamp>` tag, or 0. Exported for Grok 2.x,
+ * which writes Cursor's agent-host transcript.
+ */
+export function cursorUserTimestampMs(text: string): number {
   const match = text.match(/<timestamp>\s*([\s\S]*?)\s*<\/timestamp>/);
   if (!match) return 0;
   return parseCursorClock(match[1]);
@@ -190,9 +194,10 @@ const TIMESTAMP_LOOKBACK_BYTES = 256 * 1024;
  * passed over, as the forward parse passes over it. A page (or a truncated
  * tail) can open on an assistant line; without this those entries would
  * keep `ts: 0` while a whole-file parse stamps the turn's clock. Read only
- * when a window meets such a line before a clock of its own.
+ * when a window meets such a line before a clock of its own. Exported for
+ * Grok 2.x, which writes the same file format.
  */
-function timestampBefore(filePath: string, beforeByte: number): number {
+export function cursorTimestampBefore(filePath: string, beforeByte: number): number {
   if (!(beforeByte > 0)) return 0;
   let file: number | undefined;
   try {
@@ -272,7 +277,7 @@ function collectCursorEntries(
 }
 
 /** The minute mark for an entry stamped from a Cursor clock. None when there is no clock. */
-function minuteMark(ts: number): { tsPrecision?: 'minute' } {
+export function cursorMinuteMark(ts: number): { tsPrecision?: 'minute' } {
   return ts > 0 ? { tsPrecision: 'minute' } : {};
 }
 
@@ -297,20 +302,25 @@ function parseCursorRecord(
     if (!text) return 0;
     const ownClockMs = cursorUserTimestampMs(stored);
     const ts = ownClockMs > 0 ? ownClockMs : readCarriedClockMs();
-    entries.push({ kind: 'user', uuid, ts, ...minuteMark(ts), text });
+    entries.push({ kind: 'user', uuid, ts, ...cursorMinuteMark(ts), text });
     return ownClockMs;
   }
 
   if (raw.role === 'assistant') {
-    const blocks = assistantBlocks(raw.message.content, uuid);
+    const blocks = cursorAssistantBlocks(raw.message.content, uuid);
     if (blocks.length === 0) return 0;
     const ts = readCarriedClockMs();
-    entries.push({ kind: 'assistant', uuid, ts, ...minuteMark(ts), blocks });
+    entries.push({ kind: 'assistant', uuid, ts, ...cursorMinuteMark(ts), blocks });
   }
   return 0;
 }
 
-function assistantBlocks(content: unknown, uuid: string): TranscriptBlock[] {
+/**
+ * An assistant line's `text` and `tool_use` blocks. A tool call with no id
+ * gets `<uuid>:tool:<index>`. Exported for Grok 2.x, which writes the same
+ * file format.
+ */
+export function cursorAssistantBlocks(content: unknown, uuid: string): TranscriptBlock[] {
   if (!Array.isArray(content)) {
     const text = typeof content === 'string' ? content.trim() : '';
     return text.length > 0 ? [{ type: 'text', text }] : [];

@@ -4,11 +4,12 @@
  * agy splits a hook command on whitespace and keeps quotes literal, so a hook
  * may hold no quote and no space: a distro session's hooks run
  * `sh <space-free .agents-relative token> event ...`, the token naming the
- * session's copy of the WSL hook transport's script. On NAT networking the MCP
- * plugin names the transport's stdio bridge. agy's data root, trust store and
+ * folder's copy of the WSL hook transport's script. The MCP plugin runs the
+ * same copy as its stdio relay. Both files are shared by every session in the
+ * folder, so neither may name one. agy's data root, trust store and
  * transcripts are the distro's, keyed by the `/mnt` path with Linux case.
  */
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -22,7 +23,6 @@ import { AGY_SESSION_SETTINGS_FILE } from '../../src/main/agent/adapters/antigra
 import type { SpawnCommandOptions } from '../../src/main/agent/agent-adapter';
 
 const TOKEN = 'agy-wsl-token-0123456789';
-const MCP_URL = 'http://127.0.0.1:47123/mcp/project-1/session-1';
 const temporaryDirectories: string[] = [];
 
 function makeDirectory(prefix: string): string {
@@ -42,8 +42,8 @@ function targetOn(networkingMode: 'nat' | 'mirrored', homeUnc = '\\\\wsl.localho
   };
 }
 
-function sessionOptions(cliTarget: CliTarget, project: string): SpawnCommandOptions {
-  const sessionDirectory = path.join(project, '.kangentic', 'sessions', 'session-1');
+function sessionOptions(cliTarget: CliTarget, project: string, sessionId = 'session-1'): SpawnCommandOptions {
+  const sessionDirectory = path.join(project, '.kangentic', 'sessions', sessionId);
   fs.mkdirSync(sessionDirectory, { recursive: true });
   return {
     agentPath: '\\\\wsl.localhost\\Ubuntu\\home\\dev\\.local\\bin\\agy',
@@ -52,11 +52,15 @@ function sessionOptions(cliTarget: CliTarget, project: string): SpawnCommandOpti
     permissionMode: 'default',
     shell: 'wsl -d Ubuntu',
     eventsOutputPath: path.join(sessionDirectory, 'events.jsonl'),
-    mcpServerUrl: MCP_URL,
+    mcpServerUrl: `http://127.0.0.1:47123/mcp/project-1/${sessionId}`,
     mcpServerToken: TOKEN,
-    ptySessionId: 'session-1',
+    ptySessionId: sessionId,
     cliTarget,
   };
+}
+
+function hookScriptIn(project: string): string {
+  return path.join(project, '.kangentic', 'agy-wsl-hook.sh');
 }
 
 function kangenticHookCommands(project: string): string[] {
@@ -79,7 +83,7 @@ function readPluginEntry(project: string): unknown {
 }
 
 describe('an Antigravity session in a WSL distro', () => {
-  it('starts the Linux path and hooks with a space-free, unquoted token to the session\'s transport script', () => {
+  it('starts the Linux path and hooks with a space-free, unquoted token to the folder\'s transport script', () => {
     const target = targetOn('nat');
     const project = makeDirectory('kangentic-agy-wsl-project-');
     const options = sessionOptions(target, project);
@@ -96,27 +100,59 @@ describe('an Antigravity session in a WSL distro', () => {
       expect(hookCommand).not.toMatch(/["']/);
       expect(hookCommand).not.toContain('node ');
       // agy runs hooks from `<cwd>/.agents`, which the token is relative to.
-      expect(path.resolve(project, '.agents', scriptToken)).toBe(wslHookPaths(sessionDirectory).script);
+      expect(path.resolve(project, '.agents', scriptToken)).toBe(hookScriptIn(project));
     }
+    expect(fs.existsSync(hookScriptIn(project))).toBe(true);
     expect(fs.existsSync(wslHookPaths(sessionDirectory).signal)).toBe(true);
   });
 
-  it('on NAT networking names the transport\'s stdio bridge in the MCP plugin', () => {
-    const target = targetOn('nat');
+  it.each(['nat', 'mirrored'] as const)('runs the folder\'s script as its MCP relay on %s networking, with no URL or token in the file', (networkingMode) => {
+    const target = targetOn(networkingMode);
     const project = makeDirectory('kangentic-agy-wsl-project-');
     const options = sessionOptions(target, project);
-    new AntigravityAdapter().buildCommand(options);
-    expect(readPluginEntry(project)).toEqual({
-      command: 'sh',
-      args: [cliPathForTarget(wslHookPaths(path.dirname(options.eventsOutputPath!)).script, target), 'mcp', MCP_URL],
-      env: { KANGENTIC_MCP_TOKEN: TOKEN },
-    });
+    const adapter = new AntigravityAdapter();
+    adapter.buildCommand(options);
+    expect(readPluginEntry(project)).toEqual({ command: 'sh', args: [cliPathForTarget(hookScriptIn(project), target), 'mcp'] });
+    expect(adapter.buildEnv(options)).toEqual({ KANGENTIC_MCP_URL: options.mcpServerUrl, KANGENTIC_MCP_TOKEN: TOKEN });
   });
 
-  it('on mirrored networking keeps the serverUrl entry', () => {
+  it('writes no MCP plugin when it has an MCP url and token but no events file to name the transport folder', () => {
+    const target = targetOn('nat');
     const project = makeDirectory('kangentic-agy-wsl-project-');
-    new AntigravityAdapter().buildCommand(sessionOptions(targetOn('mirrored'), project));
-    expect(readPluginEntry(project)).toEqual({ serverUrl: MCP_URL, headers: { 'X-Kangentic-Token': TOKEN } });
+    const command = new AntigravityAdapter().buildCommand({ ...sessionOptions(target, project), eventsOutputPath: undefined });
+
+    expect(command.startsWith('/home/dev/.local/bin/agy')).toBe(true);
+    expect(fs.existsSync(path.join(project, '.agents', 'plugins', 'kangentic'))).toBe(false);
+    expect(fs.existsSync(hookScriptIn(project))).toBe(false);
+  });
+
+  it('still starts, with no hooks and no MCP plugin, when the folder refuses its hook script', () => {
+    const target = targetOn('nat');
+    const project = makeDirectory('kangentic-agy-wsl-project-');
+    // A directory where the script belongs fails the write on every OS.
+    fs.mkdirSync(hookScriptIn(project), { recursive: true });
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const command = new AntigravityAdapter().buildCommand(sessionOptions(target, project));
+      expect(command.startsWith('/home/dev/.local/bin/agy')).toBe(true);
+      expect(fs.existsSync(path.join(project, '.agents', 'hooks.json'))).toBe(false);
+      expect(fs.existsSync(path.join(project, '.agents', 'plugins', 'kangentic'))).toBe(false);
+    } finally {
+      errorSpy.mockRestore();
+      warnSpy.mockRestore();
+    }
+  });
+
+  it('writes the same hooks and plugin files for two sessions, so a later start takes neither over', () => {
+    const target = targetOn('nat');
+    const project = makeDirectory('kangentic-agy-wsl-project-');
+    const read = (): string[] => ['hooks.json', path.join('plugins', 'kangentic', 'mcp_config.json')]
+      .map((file) => fs.readFileSync(path.join(project, '.agents', file), 'utf-8'));
+    new AntigravityAdapter().buildCommand(sessionOptions(target, project, 'session-1'));
+    const first = read();
+    new AntigravityAdapter().buildCommand(sessionOptions(target, project, 'session-2'));
+    expect(read()).toEqual(first);
   });
 
   it('runs its status line through the transport\'s status mode, its --settings file named as the distro sees it', () => {

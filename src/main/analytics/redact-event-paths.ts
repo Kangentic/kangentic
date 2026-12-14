@@ -24,7 +24,7 @@ import { knownProjectRoots } from '../shared/project-roots';
  * It walks the whole event rather than a list of fields, because the leaks turned up in
  * `exception.values[].value`, `message`, `contexts`, `extra` and `tags`, and the next one will be
  * somewhere nobody listed. Breadcrumbs have their own deny-by-default policy
- * (src/shared/sentry-breadcrumbs.ts) and pass through here a second time harmlessly.
+ * (src/shared/error-reporting/sentry-breadcrumbs.ts) and pass through here a second time harmlessly.
  *
  * The home directory is the machine's own (`os.homedir()`), which is exact: every event this
  * process reports, renderer events included, comes from the same user profile. A native crash is

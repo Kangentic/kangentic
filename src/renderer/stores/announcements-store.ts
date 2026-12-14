@@ -4,7 +4,7 @@ import {
   countUnreadAnnouncements,
   markArchiveEntryRead,
   type AnnouncementArchiveEntry,
-} from '../../shared/announcements';
+} from '../../shared/release/announcements';
 
 interface AnnouncementsState {
   /** The local archive, most recently seen first: every announcement ever active

@@ -50,7 +50,7 @@ import {
   trustHostKey,
   type SshSetupDeps,
 } from './ssh-setup';
-import { RefusalError } from '../../shared/refusal';
+import { RefusalError } from '../../shared/error-reporting/refusal';
 import { isHostNotADirectoryError } from './protocol/messages';
 
 const MAX_HOST_NAME_LENGTH = 60;

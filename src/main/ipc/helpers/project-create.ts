@@ -18,9 +18,9 @@ import type { IpcContext } from '../ipc-context';
 import type { ProjectRepository } from '../../db/repositories/project-repository';
 import type { ConfigManager } from '../../config/config-manager';
 import { pickOverridableSubset } from '../../config/config-manager';
-import { RefusalError } from '../../../shared/refusal';
+import { RefusalError } from '../../../shared/error-reporting/refusal';
 import { handlerStepReporter } from './handler-step-report';
-import { isSamePath } from '../../../shared/paths';
+import { isSamePath } from '../../shared/paths';
 
 /**
  * Sync the project-level MCP config file with the current settings.

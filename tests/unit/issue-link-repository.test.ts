@@ -55,6 +55,23 @@ describe('IssueLinkRepository', () => {
     expect(linkCount(database)).toBe(1);
   });
 
+  it('keeps one row for an Azure DevOps work item linked under its project name and its GUID', () => {
+    const { tasks, links, todo } = freshProject();
+    const task = tasks.create({ title: 'T', description: '', swimlane_id: todo.id });
+    const workItem = (organization: string, project: string): TaskIssueLink => ({
+      url: `https://dev.azure.com/${organization}/${project}/_workitems/edit/42`,
+      tracker: 'azuredevops', issue_id: '42', display_id: '#42', repository: `${organization}/${project}`, title: null,
+    });
+    const byName = workItem('acme', 'web');
+    const byGuid = workItem('acme', '11111111-2222-3333-4444-555555555555');
+
+    expect(links.add({ taskId: task.id }, [byName, byGuid])).toBe(1);
+    expect(links.add({ taskId: task.id }, [byGuid])).toBe(0);
+    expect(links.list({ taskId: task.id })).toEqual([byName]);
+
+    expect(links.add({ taskId: task.id }, [workItem('other', 'web')])).toBe(1);
+  });
+
   it('lets two tasks hold the same issue', () => {
     const { tasks, links, todo } = freshProject();
     const first = tasks.create({ title: 'A', description: '', swimlane_id: todo.id });

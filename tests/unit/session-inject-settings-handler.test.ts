@@ -63,10 +63,7 @@ vi.mock('../../src/main/git/fetch-throttle', () => ({
 vi.mock('../../src/main/analytics/analytics', () => ({
   trackEvent: vi.fn(),
 }));
-vi.mock('../../src/main/git/git-utils', () => ({
-  resolveProjectRoot: vi.fn((p: string) => p),
-}));
-vi.mock('../../src/shared/git-utils', () => ({
+vi.mock('../../src/shared/git/git-utils', () => ({
   resolveProjectRoot: vi.fn((p: string) => p),
 }));
 
@@ -85,7 +82,7 @@ vi.mock('../../src/main/agent/agent-registry', () => ({
 import { registerTransientSessionHandlers } from '../../src/main/ipc/handlers/transient-sessions';
 import { agentRegistry } from '../../src/main/agent/agent-registry';
 import { AgentCliNotFoundError, agentCliNotFoundMessage } from '../../src/main/agent/shared/agent-cli-not-found';
-import { UserConfigurationError } from '../../src/shared/user-configuration-error';
+import { UserConfigurationError } from '../../src/shared/error-reporting/user-configuration-error';
 import { IPC } from '../../src/shared/ipc-channels';
 import type {
   SessionInjectSettingsInput,

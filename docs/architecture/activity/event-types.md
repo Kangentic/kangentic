@@ -136,7 +136,10 @@ Going idle and finishing a turn are different facts, and On agent turn end autom
 second. The engine reports one through `ActivityEngineCallbacks.onTurnEnded(sessionId,
 turnStartedAt, workSerial)`, which `SessionTelemetry` relays and `SessionManager` emits as `'turn-ended'`
 (`TurnEndedPayload`, with the task, project, agent session, isolated column, and the
-`transcriptAnchor` the turn's reply is read from). `'activity'` is
+`transcriptAnchor` the turn's reply is read from). A transient session (a Command Terminal, a
+workflow's or a Design agent's) is no task's agent, so its turn end is `'transient-turn-ended'`
+(`TransientTurnEndedPayload`: the session and when the turn began) instead, which a Publish from
+the Artifacts view waits on. `'activity'` is
 not overloaded for it: that event fires on every state change, and a Stop commits as
 `timer:stability`, the same trigger three watchdogs use.
 
@@ -230,10 +233,10 @@ not overloaded for it: that event fires on every state change, and a Stop commit
   runner keeps it on the session row (`sessions.open_turn`) so a recovery resume can carry the turn
   across a restart. See [Resume](../sessions/resume.md).
 - **Which agents have one.** Each adapter's runtime strategy declares `reportsTurnEnd`. True for
-  Claude, Codex (its Stop hook), Copilot, Gemini, Antigravity, Qwen, Grok, OpenCode, Goose (its Stop
-  hook), Kimi (whose wire protocol emits `turn.ended`) and Cursor (its `stop` hook on a session screen,
-  its stream-json `result` event on a print run); false for agents whose only signal is
-  terminal silence, where a quiet compile and a finished turn look the same.
+  Claude, Codex (its Stop hook), Copilot, Gemini, Antigravity, Qwen, Grok, OpenCode, Kilo, Goose (its Stop
+  hook), Droid (its Stop hook), Kimi (whose wire protocol emits `turn.ended`) and Cursor (its `stop`
+  hook on a session screen, its stream-json `result` event on a print run); false for agents whose
+  only signal is terminal silence, where a quiet compile and a finished turn look the same.
 - Pinned by `tests/unit/activity-engine-turn-ended.test.ts` and two replay fixtures:
   `session-030-code-review-background-subagents` (#529's pass #76: 12 Stops, 3 turn ends, because
   the background reviewers held the other nine) and `session-031-turn-failed-then-continue` (a

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { isWorktreePath, resolveProjectRoot } from '../../src/shared/git-utils';
+import { isWorktreePath, resolveProjectRoot } from '../../src/shared/git/git-utils';
 
 describe('isWorktreePath', () => {
   it('returns true for a standard worktree path', () => {

@@ -97,7 +97,7 @@ function visibleText(masked) {
  *
  * - `reply`: `{ text }` for a text message, `{ forms: { key: text } }` for a choice.
  * - `budget`: the description's one-line budget in columns, or null.
- * - `widthOfCodepoint`: `wcwidthV11` (src/shared/xterm-unicode11.ts).
+ * - `widthOfCodepoint`: `wcwidthV11` (src/shared/terminal/xterm-unicode11.ts).
  *
  * The glossary is checked against each form's masked English, so a placeholder
  * named `{branch}` never reads as the word "branch".

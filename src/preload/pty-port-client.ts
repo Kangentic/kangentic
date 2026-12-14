@@ -21,7 +21,7 @@
  * Web APIs only: the preload is sandboxed (`preload-web-apis-only.test.ts`).
  */
 
-import type { FromPtyHostPortMessage, ScrollbackInvokeResult, ToPtyHostPortMessage } from '../shared/pty-port-protocol';
+import type { FromPtyHostPortMessage, ScrollbackInvokeResult, ToPtyHostPortMessage } from '../shared/pty/pty-port-protocol';
 
 /** The part of a DOM `MessagePort` the client uses. */
 export interface PtyPortEndpoint {

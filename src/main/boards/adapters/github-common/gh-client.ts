@@ -1,4 +1,6 @@
 import which from 'which';
+import { msg } from '@lingui/core/runtime-macro';
+import { translateText } from '../../../i18n/main-i18n';
 import { execFileAsync } from '../../../utility-process/off-main-exec';
 import { childProcessEnv } from '../../../shared/child-env';
 import type { ExternalIssue } from '../../../../shared/types';
@@ -8,7 +10,7 @@ import {
   DOWNLOAD_CONCURRENCY,
   extractInlineImageUrls,
 } from '../../shared';
-import { RefusalError } from '../../../../shared/refusal';
+import { RefusalError } from '../../../../shared/error-reporting/refusal';
 import { execFailureWithoutCommandLine, reportUnclassifiedDefect } from '../../shared/unclassified-defect';
 
 
@@ -217,6 +219,17 @@ export interface GhPrListItem {
   mergeStateStatus?: GhMergeStateStatus;
   reviewDecision?: GhReviewDecision;
   statusCheckRollup?: GhStatusCheckRollupItem[];
+  /**
+   * The PR's head commit, repository and owner, and whether its author lets
+   * maintainers push to it. Raw, like the mergeability fields: the PR connector
+   * reads them. gh answers `nameWithOwner: ""` on `headRepository` (measured),
+   * so the path is the owner's login over the repository's name. A deleted fork
+   * answers a null repository.
+   */
+  headRefOid?: string;
+  headRepository?: { name?: string } | null;
+  headRepositoryOwner?: { login?: string } | null;
+  maintainerCanModify?: boolean;
 }
 
 /**
@@ -229,7 +242,8 @@ export interface GhPrListItem {
  * list path and `PR_MAX_BUFFER` on both bound the payload.
  */
 const PR_JSON_FIELDS =
-  'number,url,state,isDraft,headRefName,baseRefName,updatedAt,isCrossRepository,mergeable,mergeStateStatus,reviewDecision,statusCheckRollup';
+  'number,url,state,isDraft,headRefName,baseRefName,updatedAt,isCrossRepository,mergeable,mergeStateStatus,reviewDecision,statusCheckRollup,'
+  + 'headRefOid,headRepository,headRepositoryOwner,maintainerCanModify';
 
 /** With the check rollup in the projection a busy branch can pass Node's 1 MB default; matches the Azure client's cap. */
 const PR_MAX_BUFFER = 10 * 1024 * 1024;
@@ -303,6 +317,24 @@ export interface GhMergeBypass {
  */
 const REQUIRED_STATUS_CHECKS_QUERY =
   'query($owner:String!,$name:String!,$ref:String!){repository(owner:$owner,name:$name){ref(qualifiedName:$ref){branchProtectionRule{requiredStatusCheckContexts}}}}';
+
+/**
+ * The viewer's permission on a PR's head repository. `maintainerCanModify`
+ * alone cannot say whether a push will land: an org member and a collaborator
+ * on the fork can push with it off. Measured live: a fork answers its
+ * `nameWithOwner` and `viewerPermission: READ` for a viewer with no access.
+ */
+const HEAD_PERMISSION_QUERY =
+  'query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){headRepository{viewerPermission}}}}';
+
+/** The GraphQL envelope `resolveHeadRepositoryPermission` reads; every level may be absent or null. */
+interface GhHeadPermissionRaw {
+  data?: {
+    repository?: {
+      pullRequest?: { headRepository?: { viewerPermission?: unknown } | null } | null;
+    } | null;
+  } | null;
+}
 
 /** The GraphQL envelope `resolveRequiredStatusChecks` reads; every level may be absent or null. */
 interface GhRequiredStatusChecksRaw {
@@ -752,7 +784,8 @@ interface GhCommitPullRaw {
   draft?: boolean;
   merged_at?: string | null;
   merge_commit_sha?: string | null;
-  head?: { ref?: string; repo?: { full_name?: string } | null };
+  maintainer_can_modify?: boolean;
+  head?: { ref?: string; sha?: string; repo?: { full_name?: string } | null };
   base?: { ref?: string; repo?: { full_name?: string } | null };
   updated_at?: string;
 }
@@ -765,7 +798,12 @@ function normalizeCommitPull(raw: GhCommitPullRaw): GhPrListItem {
   const headRepo = raw.head?.repo?.full_name ?? null;
   const baseRepo = raw.base?.repo?.full_name ?? null;
   const isCrossRepository = headRepo == null || (baseRepo != null && headRepo !== baseRepo);
+  const [headOwner, headName] = (headRepo ?? '').split('/');
   return {
+    ...(raw.head?.sha ? { headRefOid: raw.head.sha } : {}),
+    headRepository: headOwner && headName ? { name: headName } : null,
+    headRepositoryOwner: headOwner && headName ? { login: headOwner } : null,
+    ...(typeof raw.maintainer_can_modify === 'boolean' ? { maintainerCanModify: raw.maintainer_can_modify } : {}),
     number: raw.number,
     url: raw.html_url,
     state,
@@ -821,14 +859,14 @@ export class GitHubImporter {
   async checkAuth(): Promise<{ authenticated: boolean; error?: string }> {
     const ghPath = await this.detect();
     if (!ghPath) {
-      return { authenticated: false, error: 'gh CLI not found. Install it from https://cli.github.com' };
+      return { authenticated: false, error: translateText(msg`gh CLI not found. Install it from https://cli.github.com`) };
     }
     try {
       await execGh(ghPath, ['auth', 'status'], { timeout: COMMAND_TIMEOUT });
       return { authenticated: true };
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
-      return { authenticated: false, error: `gh CLI not authenticated. Run: gh auth login\n${message}` };
+      return { authenticated: false, error: `${translateText(msg`gh CLI not authenticated. Run: gh auth login`)}\n${message}` };
     }
   }
 
@@ -1073,6 +1111,39 @@ export class GitHubImporter {
   }
 
   /**
+   * The viewer's permission on PR `prNumber`'s head repository, GraphQL's raw
+   * `RepositoryPermission` (`ADMIN`, `MAINTAIN`, `WRITE`, `TRIAGE`, `READ`), or
+   * null for a deleted fork and for ANY failure. Never throws, for the reason
+   * `resolveMergeBypass` gives. The connector asks only for a fork PR whose
+   * author turned off edits by maintainers, since a viewer who can write to the
+   * fork (its owner, an org member, a collaborator) can push there anyway.
+   */
+  async resolveHeadRepositoryPermission(cwd: string, prNumber: number, named?: GhNamedRepository): Promise<string | null> {
+    if (!Number.isInteger(prNumber) || prNumber <= 0) return null;
+    const ghPath = await this.detect();
+    if (!ghPath) return null;
+    try {
+      const { stdout } = await runGh(
+        ghPath,
+        [
+          'api', 'graphql',
+          '-F', 'owner={owner}',
+          '-F', 'name={repo}',
+          '-F', `number=${prNumber}`,
+          '-f', `query=${HEAD_PERMISSION_QUERY}`,
+        ],
+        { cwd, named, timeout: COMMAND_TIMEOUT },
+      );
+      const parsed = JSON.parse(stdout) as GhHeadPermissionRaw | null;
+      const permission = parsed?.data?.repository?.pullRequest?.headRepository?.viewerPermission;
+      return typeof permission === 'string' ? permission : null;
+    } catch (error: unknown) { // report-ok: an unread permission is null, which offers Push as a host that does not say; a refused push then shows git's reason
+      warnBypassProbeOnce(prNumber, describeGhFailure(error));
+      return null;
+    }
+  }
+
+  /**
    * The status checks `baseRefName`'s classic protection requires, from the
    * repo at `cwd`. `{ contexts: null }` is a real answer meaning "no readable
    * rule" (an unprotected branch, a repo on rulesets, a ref that does not
@@ -1299,7 +1370,7 @@ export class GitHubImporter {
   /** Check if gh CLI has the project scope for GitHub Projects access. */
   async checkProjectScope(): Promise<{ hasScope: boolean; error?: string }> {
     const ghPath = await this.detect();
-    if (!ghPath) return { hasScope: false, error: 'gh CLI not found' };
+    if (!ghPath) return { hasScope: false, error: translateText(msg`gh CLI not found`) };
     try {
       // Try listing projects for current user - will fail if no project scope
       await execGh(ghPath, ['project', 'list', '--owner', '@me', '--limit', '1', '--format', 'json'], { timeout: COMMAND_TIMEOUT });
@@ -1307,7 +1378,7 @@ export class GitHubImporter {
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       if (message.includes('scope') || message.includes('permission') || message.includes('401')) {
-        return { hasScope: false, error: 'GitHub Projects requires the "project" scope. Run: gh auth refresh -s project' };
+        return { hasScope: false, error: translateText(msg`GitHub Projects requires the "project" scope. Run: gh auth refresh -s project`) };
       }
       // If it fails for another reason (e.g., no projects), that's fine
       return { hasScope: true };

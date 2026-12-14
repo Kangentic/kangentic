@@ -1,5 +1,6 @@
 import type { ClientRect, Collision, DragMoveEvent } from '@dnd-kit/core';
 import type { Task } from '../../shared/types';
+import { idsWithTaskAtAnchor, sortByRunOrder, type RunGroupOf, type RunOrderAnchor } from '../../shared/sessions/column-run-order';
 
 /**
  * Where a card dragged into another column lands, and the DOM that shows it
@@ -24,11 +25,20 @@ const SLOT_SELECTOR = '[data-drop-slot]';
 /** Shows the slot card. Without it the card is `display: none` (index.css says why). */
 const SLOT_VISIBLE_ATTRIBUTE = 'data-visible';
 
-/** The lane's cards a cross-column drop is indexed against: the order `handleDragEnd` inserts into. */
-export function laneTasksForDrop(tasks: readonly Task[], laneId: string, activeId: string): Task[] {
-  return tasks
-    .filter((task) => task.swimlane_id === laneId && task.id !== activeId)
-    .sort((firstTask, secondTask) => firstTask.position - secondTask.position);
+/**
+ * The lane's cards a cross-column drop is indexed against: the order
+ * `handleDragEnd` inserts into. `groupOf` is a limited column's run groups,
+ * whose cards are drawn in run order.
+ */
+export function laneTasksForDrop(
+  tasks: readonly Task[],
+  laneId: string,
+  activeId: string,
+  groupOf: RunGroupOf | null = null,
+): Task[] {
+  const laneTasks = tasks.filter((task) => task.swimlane_id === laneId && task.id !== activeId);
+  if (groupOf) return sortByRunOrder(laneTasks, groupOf);
+  return laneTasks.sort((firstTask, secondTask) => firstTask.position - secondTask.position);
 }
 
 /** A rendered card's static top and bottom edges, in the collision rects' coordinates. */
@@ -147,6 +157,20 @@ export function getInsertionIndex(
 export function rawDropPosition(laneTasks: readonly Task[], slot: number): number {
   if (slot < laneTasks.length) return laneTasks[slot].position;
   return laneTasks.length > 0 ? laneTasks[laneTasks.length - 1].position + 1 : 0;
+}
+
+/**
+ * The position a card restored from Done takes: an index into `positionOrder`,
+ * the lane's cards by position. In a limited column the slot counts cards in run
+ * order, so the place is the anchor's in that order instead.
+ */
+export function restorePosition(
+  positionOrder: readonly Task[],
+  taskId: string,
+  drop: { slot: number; anchor: RunOrderAnchor | null },
+): number {
+  if (!drop.anchor) return drop.slot;
+  return idsWithTaskAtAnchor(positionOrder.map((task) => task.id), taskId, drop.anchor).indexOf(taskId);
 }
 
 /**

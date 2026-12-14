@@ -1,12 +1,12 @@
 /**
  * Main-process wrapper around the shared profile-reference pruner.
  *
- * The pure function lives in `src/shared/board-profile-references.ts` because
+ * The pure function lives in `src/shared/board/board-profile-references.ts` because
  * the renderer's Column Manager needs it too (it holds its own in-memory
  * `profileDrafts` snapshot). This file only adds the read-modify-write against
  * whichever profile accessors the caller has.
  */
-import { pruneProfileReferencesForColumn } from '../../../shared/board-profile-references';
+import { pruneProfileReferencesForColumn } from '../../../shared/board/board-profile-references';
 import type { BoardProfile } from '../../../shared/types';
 import { BoardConfigUnreadableError } from './config-helpers';
 

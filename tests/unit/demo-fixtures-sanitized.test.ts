@@ -48,16 +48,18 @@ const FORBIDDEN_PATTERNS: Array<{ label: string; pattern: RegExp }> = [
 ];
 
 /**
- * Every JSON fixture under the demo directory, subdirectories included: the recordings at the
- * top, the scaffold history under history/, and the agent transcripts under transcripts/, which
- * quote tool inputs and results and so carry the identity in more places than a recording does.
+ * Every text fixture under the demo directory, subdirectories included: the recordings at the
+ * top, the scaffold history under history/, the agent transcripts under transcripts/, which
+ * quote tool inputs and results and so carry the identity in more places than a recording does,
+ * and the files of the artifacts agents saved under artifacts/.
  */
 function listFixtureFiles(directory: string = FIXTURES_DIR): string[] {
   if (!fs.existsSync(directory)) return [];
   return fs.readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
     const fullPath = path.join(directory, entry.name);
     if (entry.isDirectory()) return listFixtureFiles(fullPath);
-    return entry.name.endsWith('.json') ? [fullPath] : [];
+    // A recorded artifact's boards are the agent's own HTML, served on the public page as they are.
+    return /\.(?:json|html?|css|js|svg|md|txt)$/i.test(entry.name) ? [fullPath] : [];
   });
 }
 

@@ -1,4 +1,4 @@
-import { slugify as sharedSlugify } from '../../shared/slugify';
+import { slugify as sharedSlugify } from '../../shared/utils/slugify';
 
 /** Max characters for a tab/badge label */
 const MAX_SLUG_LENGTH = 18;

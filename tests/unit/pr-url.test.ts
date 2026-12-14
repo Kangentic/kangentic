@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { prNumberFromUrl, pullRequestUrlWithoutSuffix } from '../../src/shared/pr-url';
+import { prNumberFromUrl, pullRequestUrlWithoutSuffix } from '../../src/shared/git/pr-url';
 
 describe('prNumberFromUrl', () => {
   it('reads a GitHub /pull/<n> URL', () => {

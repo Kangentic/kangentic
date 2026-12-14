@@ -65,7 +65,8 @@ Use conventional-commit format (`type(scope): subject`), matching `/merge-back`.
 
 1. Write the commit message with the **Write tool** to the relative path
    `.kangentic/COMMIT_MSG.tmp` (resolved from CWD, never an absolute or system-temp path).
-   `.kangentic/` is gitignored, so it is never staged and needs no cleanup.
+   `.kangentic/` is gitignored, so it is never staged. The post-commit hook deletes it after each
+   commit, so Write it fresh every time.
 2. Stage everything: `git add -A`
 
    If the tree holds changes this session did not write, a `/code-review` pass may still be running

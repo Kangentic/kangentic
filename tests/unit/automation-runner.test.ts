@@ -19,7 +19,7 @@ import {
   AutomationPermanentError,
   AutomationRetryableError,
 } from '../../src/main/automations/shared/automation-errors';
-import { AUTOMATION_MANIFEST } from '../../src/shared/automation-manifest';
+import { AUTOMATION_MANIFEST } from '../../src/shared/automations/automation-manifest';
 import type { AutomationAdapter, AutomationContext } from '../../src/main/automations/shared/automation-adapter';
 import type { AutomationRunRepository } from '../../src/main/db/repositories/automation-run-repository';
 import type { AutomationRunStatus, ColumnAutomation, Swimlane, Task } from '../../src/shared/types';

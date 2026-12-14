@@ -137,7 +137,7 @@ export type BrowserPolicyReplyValue =
 export interface BrowserPolicyHookSpec {
   /** The stdin field naming the tool about to run. */
   toolField: string;
-  /** What every MCP tool name starts with; the server name follows it, then `serverSeparator`. */
+  /** What every MCP tool name starts with, if anything; the server name follows it, then `serverSeparator`. */
   toolPrefix: string;
   /** What ends the server name inside a tool name. */
   serverSeparator: string;
@@ -159,17 +159,23 @@ export interface BrowserPolicyHookSpec {
 export const BROWSER_AUTOMATION_ENABLED_PATH: readonly string[] = ['browserAutomation', 'enabled'];
 export const BROWSER_AUTOMATION_ENABLED_DEFAULT = true;
 
-/** The spec's fields every CLI shares, given its tool field and its deny reply. */
+/**
+ * The spec's fields every CLI shares, given its tool field and its deny reply.
+ * A CLI that does not name an MCP tool `mcp__<server>__<tool>` gives its own
+ * `toolPrefix` and `serverSeparator`.
+ */
 export function browserPolicySpec(input: {
   toolField: string;
+  toolPrefix?: string;
+  serverSeparator?: string;
   servers: string[];
   configPath: string;
   reply: BrowserPolicyReplyValue;
 }): BrowserPolicyHookSpec {
   return {
     toolField: input.toolField,
-    toolPrefix: MCP_TOOL_PREFIX,
-    serverSeparator: MCP_SERVER_SEPARATOR,
+    toolPrefix: input.toolPrefix ?? MCP_TOOL_PREFIX,
+    serverSeparator: input.serverSeparator ?? MCP_SERVER_SEPARATOR,
     servers: [...new Set(input.servers.map(toolNameServerSegment))],
     serverTokens: [...BROWSER_SERVER_NAME_TOKENS],
     configPath: input.configPath,

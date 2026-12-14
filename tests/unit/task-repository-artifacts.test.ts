@@ -9,7 +9,7 @@
  * `updateWithinTransaction` skip the dismissed list, and the matching test fails.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { artifactKey } from '../../src/shared/artifact-platforms';
+import { artifactKey } from '../../src/shared/artifacts/artifact-platforms';
 import { openTestDatabase } from './helpers/test-database';
 import { runProjectMigrations } from '../../src/main/db/migrations/project-schema';
 import { TaskRepository } from '../../src/main/db/repositories/task-repository';
@@ -59,6 +59,15 @@ describe('TaskRepository artifacts', () => {
     expect(task.artifacts.map((artifact) => [artifact.url, artifact.source])).toEqual([
       [FIGMA, 'detected'],
       [GOOGLE_DOC, 'detected'],
+    ]);
+    expect(tasks.getById(task.id)?.artifacts).toEqual(task.artifacts);
+  });
+
+  it('names a description link by its Markdown text, and keeps it through a reload', () => {
+    const task = tasks.create({ title: 'Linked', description: `Build the [Checkout flow](${FIGMA}) per [here](${GOOGLE_DOC}).`, swimlane_id: laneId });
+    expect(task.artifacts.map((artifact) => [artifact.url, artifact.name, artifact.name_from])).toEqual([
+      [FIGMA, 'Checkout flow', 'link'],
+      [GOOGLE_DOC, null, undefined],
     ]);
     expect(tasks.getById(task.id)?.artifacts).toEqual(task.artifacts);
   });

@@ -4,7 +4,7 @@ import { msg } from '@lingui/core/runtime-macro';
 import { useToastStore } from '../../../stores/toast-store';
 import { useWindowStore } from '../../../window-manager/store/window-store';
 import { captureTerminalScrollback } from '../../../utils/terminal-capture-registry';
-import { isLiveSessionStatus } from '../../../../shared/session-liveness';
+import { isLiveSessionStatus } from '../../../../shared/sessions/session-liveness';
 
 /**
  * Open the conversation viewer for this task. The anchor session id only

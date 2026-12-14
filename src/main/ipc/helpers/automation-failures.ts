@@ -1,7 +1,7 @@
 import type { AutomationRunSummary } from '../../automations/automation-runner';
 import { notifyAutomationFailure } from '../../automations/automation-run-outcome';
 import type { AutomationTrigger, Task } from '../../../shared/types';
-import { isExitAgentRow } from '../../../shared/automation-manifest';
+import { isExitAgentRow } from '../../../shared/automations/automation-manifest';
 import type { IpcContext } from '../ipc-context';
 
 /**

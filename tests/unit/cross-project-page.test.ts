@@ -46,7 +46,7 @@ import { useMonitorStore } from '../../src/renderer/stores/monitor-store';
 import { useKnowledgeGraphStore } from '../../src/renderer/stores/knowledge-graph-store';
 import { useWorkflowsPageStore } from '../../src/renderer/stores/workflows-page-store';
 import { usePopOutStore } from '../../src/renderer/stores/pop-out-store';
-import { popOutInstanceKey } from '../../src/shared/pop-out';
+import { popOutInstanceKey } from '../../src/shared/pop-out/pop-out';
 
 type PageKind = 'stats' | 'monitor' | 'knowledge-graph' | 'workflows';
 

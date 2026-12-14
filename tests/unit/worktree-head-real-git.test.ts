@@ -19,7 +19,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { readRefsPointingAtSha } from '../../src/main/git/worktree-head';
+import { isAncestorInCheckout, readRefsPointingAtSha } from '../../src/main/git/worktree-head';
 import { gitWorktreeReporter } from '../../src/main/git/git-worktree-report';
 import type { GitCommandError } from '../../src/main/git/git-command-error';
 
@@ -176,5 +176,67 @@ describe('readRefsPointingAtSha through the real git client', () => {
     expect(result).toEqual({ remoteBranches: ['main', 'team-branch'], pointsAtBaseTip: true });
     expect(result.remoteBranches).not.toContain('HEAD');
     expect(report).not.toHaveBeenCalled();
+  });
+});
+
+describe('isAncestorInCheckout through real git', () => {
+  function commitOn(directory: string, message: string): string {
+    fs.writeFileSync(path.join(directory, `${message.replace(/\W+/g, '-')}.txt`), `${message}\n`);
+    run(directory, ['add', '-A']);
+    run(directory, ['commit', '-q', '-m', message]);
+    return run(directory, ['rev-parse', 'HEAD']);
+  }
+
+  it('is true for a commit that is an ancestor of the other, and false the other way round', async () => {
+    const { directory, headSha: base } = repositoryWithOneCommit();
+    const tip = commitOn(directory, 'second');
+
+    expect(await isAncestorInCheckout(directory, base, tip)).toBe(true);
+    expect(await isAncestorInCheckout(directory, tip, base)).toBe(false);
+  });
+
+  it('is true for a commit and itself', async () => {
+    const { directory, headSha } = repositoryWithOneCommit();
+    expect(await isAncestorInCheckout(directory, headSha, headSha)).toBe(true);
+  });
+
+  it('is false for two diverged branches', async () => {
+    const { directory } = repositoryWithOneCommit();
+    run(directory, ['checkout', '-q', '-b', 'left']);
+    const left = commitOn(directory, 'left work');
+    run(directory, ['checkout', '-q', 'main']);
+    run(directory, ['checkout', '-q', '-b', 'right']);
+    const right = commitOn(directory, 'right work');
+
+    expect(await isAncestorInCheckout(directory, left, right)).toBe(false);
+    expect(await isAncestorInCheckout(directory, right, left)).toBe(false);
+  });
+
+  it('is false for two root commits with no common ancestor', async () => {
+    const { directory, headSha: firstRoot } = repositoryWithOneCommit();
+    run(directory, ['checkout', '-q', '--orphan', 'unrelated']);
+    run(directory, ['rm', '-rf', '-q', '.']);
+    const secondRoot = commitOn(directory, 'unrelated root');
+
+    expect(await isAncestorInCheckout(directory, firstRoot, secondRoot)).toBe(false);
+    expect(await isAncestorInCheckout(directory, secondRoot, firstRoot)).toBe(false);
+  });
+
+  it('is false for an abbreviated sha, without asking git', async () => {
+    const { directory, headSha: base } = repositoryWithOneCommit();
+    const tip = commitOn(directory, 'second');
+
+    expect(await isAncestorInCheckout(directory, base.slice(0, 7), tip)).toBe(false);
+    expect(await isAncestorInCheckout(directory, base, tip.slice(0, 7))).toBe(false);
+  });
+
+  it('is false for a full sha the repository does not hold', async () => {
+    const { directory, headSha } = repositoryWithOneCommit();
+    expect(await isAncestorInCheckout(directory, GONE, headSha)).toBe(false);
+  });
+
+  it('is false for a folder that does not exist', async () => {
+    const { headSha } = repositoryWithOneCommit();
+    expect(await isAncestorInCheckout(path.join(workspace, 'no-such-folder'), headSha, headSha)).toBe(false);
   });
 });

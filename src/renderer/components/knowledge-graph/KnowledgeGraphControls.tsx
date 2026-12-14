@@ -49,7 +49,7 @@ import type {
 } from '../../../shared/types';
 import { CARD_CLASS, CARD_SURFACE_CLASS, GroupLabel, SectionHeader } from './panel-card';
 import { KnowledgeGraphIndexCard } from './KnowledgeGraphIndexCard';
-import { TASK_OUTCOME_LABELS, type KnowledgeGraphTaskOutcome } from '../../../shared/knowledge-graph-task-fields';
+import { TASK_OUTCOME_LABELS, type KnowledgeGraphTaskOutcome } from '../../../shared/retrieval/knowledge-graph-task-fields';
 
 /**
  * How far back a conversation's last activity may be. Three choices, to line up

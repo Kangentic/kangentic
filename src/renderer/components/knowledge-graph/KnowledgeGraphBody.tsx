@@ -21,7 +21,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Brain, Compass, CornerDownLeft, LoaderCircle, Sparkles, X } from 'lucide-react';
+import { Brain, Compass, CornerDownLeft, Sparkles, X } from 'lucide-react';
 import { plural } from '@lingui/core/macro';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useKnowledgeGraphStore } from '../../stores/knowledge-graph-store';
@@ -45,7 +45,7 @@ import {
 import { availableGranularities, DEFAULT_GRANULARITY, resolveClustering } from './active-clustering';
 import { availableColorModes } from './color-mode-availability';
 import { answerFocusIndices } from './answer-focus';
-import { answerSetupGap, codeIndexOn, resolveAnswerAgent } from '../../../shared/answer-agent';
+import { answerSetupGap, codeIndexOn, resolveAnswerAgent } from '../../../shared/retrieval/answer-agent';
 import { knowledgeGraphSupported } from '../../lib/knowledge-graph-support';
 import { Tooltip } from '../Tooltip';
 import type { KnowledgeGraphGranularity, KnowledgeGraphRelatedTask } from '../../../shared/types';
@@ -54,6 +54,7 @@ import { KnowledgeGraphNodeDetail, openConversationForNode, type KnowledgeGraphD
 import { openKnowledgeGraphConversation } from './open-knowledge-graph-conversation';
 import { useGraphView } from './use-graph-view';
 import { KnowledgeGraphProjectsPicker } from './KnowledgeGraphProjectsPicker';
+import { CenteredNotice, KnowledgeGraphReadingNotice } from './KnowledgeGraphReadingNotice';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -73,18 +74,6 @@ const RELATED_AFTER_ANSWER = 0.3;
 function noMapMode(supported: boolean, semanticAvailable: boolean): KnowledgeGraphNoMapProps['mode'] {
   if (!supported) return 'unsupported';
   return semanticAvailable ? 'pending' : 'off';
-}
-
-function CenteredNotice({ icon, title, body }: { icon: React.ReactNode; title: string; body: string }) {
-  return (
-    <div className="flex-1 min-h-0 flex items-center justify-center p-8">
-      <div className="max-w-md text-center">
-        <div className="flex justify-center text-fg-muted mb-3" aria-hidden>{icon}</div>
-        <div className="text-sm font-semibold text-fg mb-1">{title}</div>
-        <p className="text-sm text-fg-muted">{body}</p>
-      </div>
-    </div>
-  );
 }
 
 interface KnowledgeGraphBodyProps {
@@ -704,15 +693,7 @@ export function KnowledgeGraphBody({ onChooseAnswerAgent, onRevealTask, onOpenSe
     />
   ) : undefined;
 
-  if (!loaded) {
-    return (
-      <CenteredNotice
-        icon={<LoaderCircle size={22} className="animate-spin" />}
-        title={t`Reading the index`}
-        body={t`Loading what this project has indexed.`}
-      />
-    );
-  }
+  if (!loaded) return <KnowledgeGraphReadingNotice />;
 
   if (!snapshot) {
     return (
@@ -896,7 +877,7 @@ export function KnowledgeGraphBody({ onChooseAnswerAgent, onRevealTask, onOpenSe
           right corner, which cut them short; it now sits in the camera toolbar
           centred at the bottom of the map, between the panels. */}
       {selectedNode ? (
-        <div data-graph-chrome="right" className="overlay-panel-in absolute bottom-3 right-3 top-3 z-10 w-[26rem]">
+        <div data-graph-chrome="right" className="overlay-inspector-in absolute bottom-3 right-3 top-3 z-10 w-[26rem]">
           <div className="h-full overflow-hidden rounded-lg border border-edge bg-surface-raised/85 shadow-xl backdrop-blur-md">
             <KnowledgeGraphNodeDetail
               node={selectedNode}
@@ -913,7 +894,7 @@ export function KnowledgeGraphBody({ onChooseAnswerAgent, onRevealTask, onOpenSe
           </div>
         </div>
       ) : chatOpen ? (
-        <div data-graph-chrome="right" className="overlay-panel-in absolute bottom-3 right-3 top-3 z-10 w-[25.25rem]">
+        <div data-graph-chrome="right" className="overlay-inspector-in absolute bottom-3 right-3 top-3 z-10 w-[25.25rem]">
           <KnowledgeGraphChat
             thread={thread}
             agentName={askAgentName}

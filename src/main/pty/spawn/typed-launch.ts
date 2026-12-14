@@ -10,8 +10,8 @@ import {
   parseWslUncPath,
   quoteArg,
   toWslPath,
-} from '../../../shared/paths';
-import { quoteCmdExecutable, shellProgramName } from '../../../shared/shell-quote';
+} from '../../shared/paths';
+import { quoteCmdExecutable, shellProgramName } from '../../../shared/utils/shell-quote';
 import { isWindowsBatchShim, type BatchShimGiveUpDetail, type BatchShimLaunch } from '../../agent/shared/npm-shim-target';
 import {
   AgentBatchShimUnresolvedError,
@@ -221,6 +221,11 @@ export interface TypedLaunch {
    * the chain sets none.
    */
   environment: Readonly<Record<string, string>> | null;
+  /**
+   * The variables that chain unsets for what it starts (`BatchShimLaunch.unset`), which the
+   * spawn removes from the PTY's environment. Null as `environment` is, or when it unsets none.
+   */
+  unset: readonly string[] | null;
 }
 
 export type TypedLaunchRoute = 'typed' | 'launcher' | 'shim_direct';
@@ -484,6 +489,8 @@ interface TypedLaunchExtras {
   refusal?: { shimPath: string; refusedFor: BatchShimRefusedFor } | null;
   /** The variables a `.cmd` head's chain sets, for a launch that starts its target directly. */
   environment?: TypedLaunch['environment'];
+  /** The variables that chain unsets, for the same launch. */
+  unset?: TypedLaunch['unset'];
 }
 
 function typedLaunchOf(typedLine: string, launcher: TypedLaunch['launcher'], extras: TypedLaunchExtras = {}): TypedLaunch {
@@ -495,6 +502,7 @@ function typedLaunchOf(typedLine: string, launcher: TypedLaunch['launcher'], ext
     refusedFor: extras.refusal?.refusedFor ?? null,
     route: extras.route ?? (launcher ? 'launcher' : 'typed'),
     environment: extras.environment ?? null,
+    unset: extras.unset ?? null,
   };
 }
 
@@ -587,20 +595,22 @@ function batchArguments(text: string): string {
 function cmdLauncherContents(
   adapted: string,
   batchShimLaunch: TypedLaunchInput['batchShimLaunch'],
-): { contents: string; environment: TypedLaunch['environment'] } | null {
+): { contents: string; environment: TypedLaunch['environment']; unset: TypedLaunch['unset'] } | null {
   const { head, rest } = splitHead(withPlainPercents(adapted));
   const statements = ['@chcp 65001 >nul'];
   let program = quotedForBatch(head);
   let environment: TypedLaunch['environment'] = null;
+  let unset: TypedLaunch['unset'] = null;
   if (isWindowsBatchShim(head)) {
     const direct = batchShimLaunch(head);
     if (direct === null) return null;
     if (isBareProgramName(direct.program)) statements.push('@set "PATHEXT=%PATHEXT:;.JS;=;%"');
     program = shimTargetWords(direct, quotedForBatch).join(' ');
     environment = direct.environment ?? null;
+    unset = direct.unset ?? null;
   }
   statements.push(`@${program}${batchArguments(rest)}`);
-  return { contents: `${statements.join('\r\n')}\r\n`, environment };
+  return { contents: `${statements.join('\r\n')}\r\n`, environment, unset };
 }
 
 /** The launch for a line cmd cannot take: a launcher, or a named refusal. */
@@ -616,7 +626,7 @@ function cmdLaunch(sessionDirectory: string, input: TypedLaunchInput, prelude: s
   // holding one (measured). A bare path at a prompt runs the same file in the same
   // cmd, and reached every folder, but `call` is the form the tree was measured on.
   const run = filePath.includes('^') ? '' : 'call ';
-  return typedLaunchOf(`${prelude}${run}${quoteCmdExecutable(filePath)}`, { filePath, contents: launcher.contents }, { environment: launcher.environment });
+  return typedLaunchOf(`${prelude}${run}${quoteCmdExecutable(filePath)}`, { filePath, contents: launcher.contents }, { environment: launcher.environment, unset: launcher.unset });
 }
 
 /**
@@ -676,7 +686,7 @@ function typedPastBatchShim(input: TypedLaunchInput, shellName: string, prelude:
   }
   const words = shimTargetWords(direct, (word) => quoteArg(word, shellName, { multiline: true }));
   const typedLine = prelude + adaptCommandForShell(`${words.join(' ')}${rest}`, shellName, input.platform);
-  return typedLaunchOf(typedLine, null, { route: 'shim_direct', environment: direct.environment });
+  return typedLaunchOf(typedLine, null, { route: 'shim_direct', environment: direct.environment, unset: direct.unset });
 }
 
 /**

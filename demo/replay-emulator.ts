@@ -9,7 +9,7 @@
  * of the stream.
  *
  * It is the xterm the renderer runs, with the same Unicode 11 widths
- * (src/shared/xterm-unicode11.ts), serialized by the physical-row serializer the capture script
+ * (src/shared/terminal/xterm-unicode11.ts), serialized by the physical-row serializer the capture script
  * writes its frames with (scripts/lib/demo-frame-serializer.js), so a frame painted here and one
  * recorded there are the same bytes for the same screen.
  *
@@ -17,7 +17,7 @@
  * recordings never fetches it.
  */
 import { Terminal } from '@xterm/xterm';
-import { activateUnicode11 } from '../src/shared/xterm-unicode11';
+import { activateUnicode11 } from '../src/shared/terminal/xterm-unicode11';
 import { serializePhysicalRows } from '../scripts/lib/demo-frame-serializer.js';
 
 /** DECTCEM: the CLI hiding or showing its cursor. The last one written is the state a frame carries. */

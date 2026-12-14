@@ -20,7 +20,7 @@ import {
   type DownloadedAttachment,
   type FileAttachmentRef,
 } from '../../shared';
-import { RefusalError } from '../../../../shared/refusal';
+import { RefusalError } from '../../../../shared/error-reporting/refusal';
 
 interface AsanaListResponse<T> {
   data: T[];

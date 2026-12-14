@@ -13,8 +13,11 @@
  * What the iframe loads is decided by window.__demoGuestPages, built at build time from the
  * sample install: the dev URL a project's tasks open (http://localhost:5173/) maps to a bundled
  * page with that project's own data (demo/README.md, Browser guest), so the address bar shows the
- * desktop's URL and the pane shows that app's page. Any other URL loads nothing (about:blank),
- * stated rather than spoofed: the pane's own empty state and error paths are the renderer's.
+ * desktop's URL and the pane shows that app's page. A URL on this origin is a page the build
+ * serves beside the app (the Artifacts view's canvas viewer and a recorded artifact's files, at
+ * the URL the mock's localArtifacts.urls answers) and loads as given, query included. Any other
+ * URL loads nothing (about:blank), stated rather than spoofed: the pane's own empty state and
+ * error paths are the renderer's.
  *
  * executeJavaScript runs the script in the guest's own window, as Electron runs it in the guest's
  * main world, and answers with its completion value (a promise it returns is awaited, as
@@ -38,6 +41,21 @@
     // A URL the seed wrote with or without its trailing slash still finds its page.
     var normalized = url.replace(/\/+$/, '') + '/';
     return pages[normalized] || null;
+  }
+
+  /**
+   * A page this build serves beside the app (the Artifacts view's canvas viewer), opened at its
+   * own URL with its query, as main's loopback server serves it to the desktop's <webview>. Only
+   * this origin: a URL anywhere else stays about:blank, as above.
+   */
+  function servedPageFor(url) {
+    if (!url) return null;
+    try {
+      var parsed = new URL(url, location.href);
+      return parsed.origin === location.origin ? parsed.href : null;
+    } catch (error) {
+      return null;
+    }
   }
 
   function fire(node, type) {
@@ -76,6 +94,9 @@
       pendingCalls.forEach(function (settle) { settle(); });
       pendingCalls.clear();
       var guest = guestFor(currentUrl);
+      var served = guest ? null : servedPageFor(currentUrl);
+      if (viewerStateWatch) { viewerStateWatch.disconnect(); viewerStateWatch = null; }
+      frame.removeAttribute('data-demo-viewer-state');
       frame.onload = function () {
         // Extensions inject into every frame, and the guest is a document of its own, so it gets
         // the same opt-outs and sweep as the app (demo/boot.js, Browser extensions). Each load is
@@ -87,9 +108,14 @@
         // The page draws in the demo's own faces, so it is reported loaded only once they are in
         // (demo/boot.js, dressGuestFonts). A face that fails still lets the page load, drawn in a
         // fallback, with the failure on the console.
-        var fontsIn = boot && typeof boot.dressGuestFonts === 'function'
-          ? boot.dressGuestFonts(frame.contentDocument).then(null, function (error) { console.error('[kangentic-demo] the guest page\'s fonts did not load:', error); })
+        var dress = served ? boot && boot.dressServedPage : boot && boot.dressGuestFonts;
+        var fontsIn = typeof dress === 'function'
+          ? dress(frame.contentDocument).then(null, function (error) { console.error('[kangentic-demo] the guest page\'s fonts did not load:', error); })
           : Promise.resolve();
+        // The viewer says on its root when every board has reported its height. A scene's
+        // `ready` is a selector on the app's document, which cannot see into the frame, so the
+        // state is copied onto the iframe as it changes.
+        if (served) watchViewerState(frame.contentDocument);
         fontsIn.then(function () {
           // A later load replaced this document while its faces loaded: that load reports itself.
           if (thisLoad !== loadCount) return;
@@ -102,7 +128,20 @@
         });
       };
       frame.removeAttribute('data-demo-guest-loaded');
-      frame.src = guest || 'about:blank';
+      frame.src = guest || served || 'about:blank';
+    }
+    var viewerStateWatch = null;
+    function watchViewerState(guestDocument) {
+      var root = guestDocument && guestDocument.documentElement;
+      if (!root) return;
+      function copy() {
+        var state = root.getAttribute('data-viewer-state');
+        if (state) frame.setAttribute('data-demo-viewer-state', state);
+        else frame.removeAttribute('data-demo-viewer-state');
+      }
+      viewerStateWatch = new MutationObserver(copy);
+      viewerStateWatch.observe(root, { attributes: true, attributeFilter: ['data-viewer-state'] });
+      copy();
     }
 
     node.getWebContentsId = function () { return webContentsId; };
@@ -138,6 +177,15 @@
           function (error) { pendingCalls.delete(settle); reject(error); },
         );
       });
+    };
+    // Mark mode passes the wheel on as Electron wheel input, whose delta counts the other way
+    // from the DOM's. The guest's own window scrolls by it, as Electron's hit-test would scroll
+    // the page under a pointer that sits over no nested scroll box.
+    node.sendInputEvent = function (event) {
+      var guestWindow = frame.contentWindow;
+      if (!guestWindow || !guestLoaded || !event || event.type !== 'mouseWheel') return Promise.resolve();
+      guestWindow.scrollBy(-(event.deltaX || 0), -(event.deltaY || 0));
+      return Promise.resolve();
     };
     node.insertCSS = function () { return Promise.resolve(''); };
     // A blank image at the guest's size: Send composites it and hands it to the mock, which keeps

@@ -5,6 +5,7 @@ const http = require('http');
 const { ensureNodeModules, npmCiInvocation, stopInstall } = require('./ensure-node-modules');
 const { worktreeViteCacheDir, worktreeViteConfig } = require('./worktree-vite-config');
 const { EXTERNAL_SCRIPTS, copyExternalScripts } = require('./copy-external-scripts');
+const { buildArtifactViewer } = require('./build-artifact-viewer');
 const { writeCursorRules } = require('./cursor-rules');
 const { compileCatalogsForMainInBackground } = require('./i18n-catalogs');
 const { writeExitRecord } = require('./preview-exit-record');
@@ -30,7 +31,7 @@ const fresh = process.argv.includes('--fresh');
 // take the user's foreground (#1302). An in-app restart comes back minimized
 // only when the window was minimized as the app asked for it (the restart
 // request's DEV_RESTART_BACKGROUND_LINE); a window the user restored comes back
-// shown. Both literals are hand-duplicated from src/shared/background-launch.ts,
+// shown. Both literals are hand-duplicated from src/main/background-launch.ts,
 // which this CommonJS script cannot import;
 // tests/unit/background-launch-parity.test.ts pins them together.
 const background = process.argv.includes('--background');
@@ -222,7 +223,7 @@ const esbuildCommon = {
   platform: 'node',
   target: 'node24',
   format: 'cjs',
-  external: ['electron', 'better-sqlite3', 'node-pty', 'sherpa-onnx-node', 'sqlite-vec', '@huggingface/transformers', 'koffi'],
+  external: ['electron', 'better-sqlite3', 'node-pty', 'sherpa-onnx-node', 'sqlite-vec', '@huggingface/transformers', 'koffi', 'libheif-js'],
   conditions: ['require'],
   define: {
     'MAIN_WINDOW_VITE_DEV_SERVER_URL': JSON.stringify(`http://localhost:${port}`),
@@ -309,9 +310,12 @@ const MAIN_BUNDLES = [
   { label: 'retrieval worker', entry: 'src/main/retrieval/worker/retrieval-worker.ts', outfile: '.vite/build/retrieval-worker.js' },
   // Its checkpoint thread.
   { label: 'retrieval checkpoint thread', entry: 'src/main/retrieval/worker/checkpoint-thread/checkpoint-thread-entry.ts', outfile: '.vite/build/retrieval-checkpoint-thread.js' },
-  // The pty host and its spawn worker.
+  // The artifact picture thread: an HEIC to the PNG the viewer shows.
+  { label: 'artifact picture thread', entry: 'src/main/artifacts/local/picture/picture-thread-entry.ts', outfile: '.vite/build/artifact-picture-thread.js' },
+  // The pty host, its spawn worker and its transcript worker.
   { label: 'pty host', entry: 'src/main/pty/host/pty-host-entry.ts', outfile: '.vite/build/pty-host.js' },
   { label: 'pty host spawn worker', entry: 'src/main/pty/host/spawn-worker/spawn-worker-entry.ts', outfile: '.vite/build/pty-host-spawn-worker.js' },
+  { label: 'pty host transcript worker', entry: 'src/main/pty/host/transcript-worker/transcript-worker-entry.ts', outfile: '.vite/build/pty-host-transcript-worker.js' },
 ].map((bundle) => ({
   ...bundle,
   entry: path.join(projectDir, bundle.entry),
@@ -480,6 +484,11 @@ async function restartElectron(electronArgs, spawnEnv, { inBackground = false } 
   } catch (copyError) {
     console.warn('[dev] Could not copy external scripts for the restart:', copyError.message);
   }
+  try {
+    await buildArtifactViewer(projectDir);
+  } catch (viewerError) {
+    console.warn('[dev] Could not build the artifact viewer for the restart:', viewerError.message);
+  }
   // Electron runs what is on disk now, a partly failed build included.
   runningBundleHashes = hashRunningBuild();
   await compileCatalogsForMainInBackground(projectDir);
@@ -538,13 +547,13 @@ async function start() {
     fs.mkdirSync(ephemeralDataDir, { recursive: true });
   }
   if (ephemeral && !fresh && ephemeralDataDir) {
-    // Record the running version as already having shown its "What's New" notes, for
-    // the same reason hasCompletedFirstRun suppresses the onboarding walkthrough.
+    // Record the running version as already seen on the Updates page, for the same
+    // reason hasCompletedFirstRun suppresses the onboarding walkthrough.
     // Writing config.json here is itself what makes it necessary: the app's own
     // fresh-install seed (src/main/index.ts) gates on the file NOT existing, so it is
     // skipped, the marker merges in as '' from DEFAULT_CONFIG, that never matches the
-    // running version, and the dialog auto-opens a `fixed inset-0` backdrop over the
-    // board on every preview boot. Read from package.json so it tracks whatever
+    // running version, and every preview boot opens on the Updates page instead of the
+    // board. Read from package.json so it tracks whatever
     // app.getVersion() will report, matching how tests/e2e/helpers.ts derives it.
     // --fresh deliberately gets neither seed: that mode exists to test the real
     // first-launch experience, where the app's own seed does run.
@@ -575,7 +584,14 @@ async function start() {
       // costs a relit badge, never a preview boot.
       console.warn('[dev] could not seed the preview announcements archive:', announcementsSeedError);
     }
-    fs.writeFileSync(path.join(ephemeralDataDir, 'config.json'), JSON.stringify({ hasCompletedFirstRun: true, lastWhatsNewShownVersion: previewAppVersion }, null, 2));
+    // The Artifacts view's Design agent, at the tier every preview column runs at
+    // (PREVIEW_MODEL and PREVIEW_EFFORT in src/devtools/main/ephemeral-projects.ts).
+    const previewDesignAgent = { agent: 'claude', model: 'haiku', effort: 'low' };
+    fs.writeFileSync(path.join(ephemeralDataDir, 'config.json'), JSON.stringify({
+      hasCompletedFirstRun: true,
+      lastWhatsNewShownVersion: previewAppVersion,
+      artifacts: { designAgent: previewDesignAgent },
+    }, null, 2));
     const preClone = (cloneDir) => new Promise((resolve) => {
       const cloneProc = spawn('git', ['clone', '--no-checkout', '--local', resolvedTarget, cloneDir], { stdio: 'inherit', windowsHide: true });
       cloneProc.on('close', () => resolve());
@@ -657,6 +673,15 @@ async function start() {
   // .claude/rules/external-scripts-parity.md.
   copyExternalScripts(projectDir);
   console.log('[dev] Copied external scripts (bridges + adapter plugins)');
+  // The canvas viewer page the loopback artifact server serves (#1370), the
+  // same step scripts/build.js runs. A failure only warns: the Artifacts view
+  // shows its error, and the rest of the app runs.
+  try {
+    await buildArtifactViewer(projectDir);
+    console.log('[dev] Built the artifact viewer page');
+  } catch (viewerError) {
+    console.warn('[dev] Could not build the artifact viewer:', viewerError.message);
+  }
   runningBundleHashes = hashRunningBuild();
 
   // Cursor's copy of .claude/rules/ and .claude/agents/ (scripts/cursor-rules.js),

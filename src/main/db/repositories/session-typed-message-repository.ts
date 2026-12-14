@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type Database from 'better-sqlite3';
-import { normalizeForMatch } from '../../../shared/final-line-match';
+import { normalizeForMatch } from '../../../shared/automations/final-line-match';
 import { writeTransaction } from '../transaction';
 
 /** How many of a session's newest records are kept. A turn reads only its own, which are the newest. */

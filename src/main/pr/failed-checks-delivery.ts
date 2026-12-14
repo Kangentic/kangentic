@@ -17,7 +17,7 @@ import { agentRegistry } from '../agent/agent-registry';
 import { holdTaskMessage } from '../held-messages/held-messages';
 import { MOVE_MESSAGE_MAX_CHARS } from '../agent/commands/move-message-limit';
 import { listPRChecks, fetchPRCheckLog, PRSignInRequiredError } from './pr-registry';
-import { RefusalError } from '../../shared/refusal';
+import { RefusalError } from '../../shared/error-reporting/refusal';
 
 /** The most one check's log may take, however few checks failed. */
 export const PER_CHECK_LOG_MAX_CHARS = 6_000;

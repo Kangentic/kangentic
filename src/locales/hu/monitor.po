@@ -46,6 +46,12 @@ msgstr "Aktív"
 
 #: src/renderer/components/monitor/MonitorTable.tsx
 #, fuzzy
+msgctxt "activity column"
+msgid "Activity"
+msgstr "Tevékenység"
+
+#: src/renderer/components/monitor/MonitorTable.tsx
+#, fuzzy
 msgid "Agent"
 msgstr "Ügynök"
 
@@ -62,17 +68,12 @@ msgstr "Jelenleg aktívan futó ügynökök a nézet összes projektjében"
 #: src/renderer/components/monitor/MonitorSummaryCards.tsx
 #, fuzzy
 msgid "Agents waiting on a response from you, across every project in view"
-msgstr "A válaszodra váró ügynökök a nézet összes projektjében"
+msgstr "Az Ön válaszára váró ügynökök a nézet összes projektjében"
 
 #: src/renderer/components/monitor/MonitorToolbar.tsx
 #, fuzzy
 msgid "All projects"
 msgstr "Összes projekt"
-
-#: src/renderer/components/monitor/monitor-view-model.ts
-#, fuzzy
-msgid "Asking you a question {when}"
-msgstr "Kérdést tesz fel Önnek {when}"
 
 #: src/renderer/components/monitor/MonitorTable.tsx
 #, fuzzy
@@ -122,11 +123,6 @@ msgstr "Alapértelmezett"
 
 #: src/renderer/components/monitor/MonitorTable.tsx
 #, fuzzy
-msgid "Doing now"
-msgstr "Jelenleg"
-
-#: src/renderer/components/monitor/MonitorTable.tsx
-#, fuzzy
 msgid "Effort"
 msgstr "Erőfeszítés"
 
@@ -140,17 +136,10 @@ msgstr "Nem sikerült betölteni az ügynökfigyelőt"
 msgid "Filter sessions"
 msgstr "Munkamenetek szűrése"
 
-#: src/renderer/components/monitor/monitor-view-model.ts
 #: src/renderer/components/monitor/MonitorCard.tsx
-#: src/renderer/components/monitor/MonitorTable.tsx
 #, fuzzy
 msgid "Finished"
 msgstr "Befejezve"
-
-#: src/renderer/components/monitor/monitor-view-model.ts
-#, fuzzy
-msgid "Finished {when}"
-msgstr "Befejezve {when}"
 
 #: src/renderer/components/monitor/MonitorToolbar.tsx
 #, fuzzy
@@ -239,7 +228,6 @@ msgstr "Megnyitás a táblán"
 #: src/renderer/components/monitor/monitor-view-model.ts
 #: src/renderer/components/monitor/MonitorCard.tsx
 #: src/renderer/components/monitor/MonitorSummaryCards.tsx
-#: src/renderer/components/monitor/MonitorTable.tsx
 #, fuzzy
 msgctxt "Agent status"
 msgid "Paused"
@@ -306,7 +294,7 @@ msgstr "Az összes projekt munkamenetei itt jelennek meg, amint elindul egy ügy
 #: src/renderer/components/monitor/MonitorSummaryCards.tsx
 #, fuzzy
 msgid "Sessions you paused, plus any queued waiting for a free slot"
-msgstr "Az általad szüneteltetett munkamenetek, valamint a szabad helyre váró, sorban állók"
+msgstr "Az Ön által szüneteltetett munkamenetek, valamint a szabad helyre váró, sorban állók"
 
 #: src/renderer/components/monitor/MonitorRowContextMenu.tsx
 #, fuzzy
@@ -344,16 +332,6 @@ msgstr "Táblázat"
 msgid "Task"
 msgstr "Feladat"
 
-#: src/renderer/components/monitor/monitor-view-model.ts
-#, fuzzy
-msgid "Waiting for your approval {when}"
-msgstr "Az Ön jóváhagyására vár {when}"
-
-#: src/renderer/components/monitor/monitor-view-model.ts
-#, fuzzy
-msgid "Waiting on you {when}"
-msgstr "Önre vár {when}"
-
 #: src/renderer/components/monitor/MonitorCard.tsx
 #, fuzzy
 msgid "Waiting to start"
@@ -361,8 +339,8 @@ msgstr "Indításra vár"
 
 #: src/renderer/components/monitor/MonitorTable.tsx
 #, fuzzy
-msgid "Whether the agent is working, waiting on you, paused, or finished"
-msgstr "Az ágens dolgozik, rád vár, szünetel vagy végzett"
+msgid "What the agent is doing, or how long it has waited on you"
+msgstr "Mit csinál az ügynök, vagy mióta vár Önre"
 
 #: src/renderer/components/monitor/MonitorTable.tsx
 #, fuzzy

@@ -809,6 +809,14 @@ test.describe('window light-dismiss (click-outside-to-close)', () => {
     await page.waitForTimeout(400);
     await pollWindowCount(page, 1);
 
+    // Settings dims only the content area (#1405), so the status bar's dead space stays
+    // reachable under it and resolves to board scope. A click there must not close the
+    // window the user cannot see behind the dim: an open modal overlay owns the press.
+    await dispatchCleanClickOn(page, '[data-testid="app-status-bar"]');
+    // Intentional fixed wait - cannot poll for non-occurrence.
+    await page.waitForTimeout(400);
+    await pollWindowCount(page, 1);
+
     await page.keyboard.press('Escape');
     await page.locator('[data-testid="settings-panel"]').waitFor({ state: 'hidden', timeout: 3000 });
   });

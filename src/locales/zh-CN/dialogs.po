@@ -84,6 +84,11 @@ msgstr "落后基础分支 {behind} 个提交"
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
 #, fuzzy
+msgid "{blockedBy} does not allow edits by maintainers"
+msgstr "{blockedBy} 不允许维护者编辑"
+
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
 msgid "{blockProvider} sign-in is read-only"
 msgstr "{blockProvider} 登录为只读权限"
 
@@ -234,9 +239,10 @@ msgid "{name} enabled"
 msgstr "已启用 {name}"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgctxt "condition mode"
 msgid "{name} match"
-msgstr ""
+msgstr "{name}匹配"
 
 #: src/renderer/components/dialogs/board-manager/ColumnsOverview.tsx
 msgid "{newer} available"
@@ -598,8 +604,9 @@ msgid "Already used on this column."
 msgstr "此列中已使用。"
 
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
+#, fuzzy
 msgid "Always first and never deleted; turn it off or set a Condition to let the column's own message go first."
-msgstr ""
+msgstr "始终位于首位且不会被删除；将其关闭或设置条件，即可让列自身的消息先发送。"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
 msgid "An agent checks your statement"
@@ -670,6 +677,11 @@ msgstr "{savedAutomationColumns, plural, other {# 列的自动化}}"
 #, fuzzy
 msgid "Available when the agent finishes its turn"
 msgstr "智能体完成当前轮次后可用"
+
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
+msgid "Available when the agent stops"
+msgstr "智能体停止后可用"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
 msgid "Back to all changes"
@@ -996,6 +1008,11 @@ msgstr "提交更改"
 msgid "Commit graph"
 msgstr "提交图"
 
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
+msgid "Commit or discard the changes first"
+msgstr "请先提交或放弃更改"
+
 #: src/renderer/components/dialogs/git/GitMenuItems.tsx
 #, fuzzy
 msgid "Commit..."
@@ -1200,6 +1217,7 @@ msgstr "无法打开「{filename}」"
 msgid "Couldn't open file diff"
 msgstr "无法打开文件差异"
 
+#: src/renderer/components/dialogs/git/useGitActions.tsx
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
 msgid "Couldn't pull"
@@ -1661,6 +1679,11 @@ msgctxt "column header"
 msgid "Fresh input"
 msgstr "新输入"
 
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
+msgid "From {pushRepository}, {pushBranch}"
+msgstr "从 {pushRepository}，{pushBranch}"
+
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 msgid "From session totals"
 msgstr "来自会话总计"
@@ -1702,6 +1725,11 @@ msgstr "留给下一个智能体"
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 msgid "Hex color value"
 msgstr "十六进制颜色值"
+
+#: src/renderer/components/dialogs/task-detail/ArtifactsHeaderButton.tsx
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+msgid "Hide artifacts"
+msgstr ""
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 msgid "Hide browser"
@@ -2291,6 +2319,10 @@ msgstr "在编辑器中打开"
 msgid "Open in new window"
 msgstr "在新窗口中打开"
 
+#: src/renderer/components/dialogs/task-detail/TaskDetailBody.tsx
+msgid "Open in the Artifacts window"
+msgstr ""
+
 #: src/renderer/components/dialogs/task-detail/graph/CommitGraphPanel.tsx
 msgid "Open on {providerName}"
 msgstr "在 {providerName} 上打开"
@@ -2298,6 +2330,10 @@ msgstr "在 {providerName} 上打开"
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 msgid "Open project folder"
 msgstr "打开项目文件夹"
+
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+msgid "Open pull request"
+msgstr "打开拉取请求"
 
 #: src/renderer/components/dialogs/task-detail/changes/DiffViewOptionsMenu.tsx
 msgid "Open settings"
@@ -2343,13 +2379,14 @@ msgid "Optional"
 msgstr "可选"
 
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
+#, fuzzy
 msgid "Other tasks open on the column's next message that matches them."
-msgstr ""
+msgstr "其他任务以该列中下一条与其匹配的消息开头。"
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
-msgid "Other tasks wait in this column and start in the order they arrived."
-msgstr "其他任务在此列中等待，并按到达顺序启动。"
+msgid "Other tasks wait below it and start from the top down."
+msgstr "其他任务在其下方等待，并从上到下依次启动。"
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 msgctxt "column header"
@@ -2525,16 +2562,32 @@ msgctxt "condition kind"
 msgid "Prompt"
 msgstr "提示词"
 
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
+msgid "Prompts"
+msgstr "提示词"
+
 #: src/renderer/components/dialogs/git/GitMenuItems.tsx
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
 #, fuzzy
 msgid "Publish branch"
 msgstr "发布分支"
 
+#: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+#, fuzzy
+msgctxt "git action"
+msgid "Pull"
+msgstr "拉取"
+
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
 msgid "Pull from {pullBaseLabel}"
 msgstr "从 {pullBaseLabel} 拉取"
+
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
+msgid "Pull from pull request"
+msgstr "从拉取请求拉取"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPullRequestSection.tsx
 #: src/renderer/components/dialogs/task-detail/TaskDetailEditForm.tsx
@@ -2550,6 +2603,16 @@ msgstr "拉取请求"
 #, fuzzy
 msgid "Pull request created"
 msgstr "已创建拉取请求"
+
+#: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+#, fuzzy
+msgid "Pull request has newer commits"
+msgstr "拉取请求有较新的提交"
+
+#: src/renderer/components/dialogs/git/git-badge.tsx
+#, fuzzy
+msgid "Pull request ready"
+msgstr "拉取请求已就绪"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
@@ -2830,6 +2893,11 @@ msgstr "选择一个提交以查看其更改"
 msgid "Select a file to view changes"
 msgstr "选择一个文件以查看更改"
 
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
+msgid "Send a saved prompt"
+msgstr "发送已保存的提示词"
+
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
 msgid "Send first message"
@@ -2909,6 +2977,11 @@ msgstr "全部显示"
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 msgid "Show all {callCount}"
 msgstr "显示全部 {callCount} 项"
+
+#: src/renderer/components/dialogs/task-detail/ArtifactsHeaderButton.tsx
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+msgid "Show artifacts"
+msgstr ""
 
 #: src/renderer/components/dialogs/task-detail/changes/DiffViewOptionsMenu.tsx
 msgid "Show blame"
@@ -3369,11 +3442,20 @@ msgctxt "pull request"
 msgid "Title"
 msgstr "标题"
 
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
+msgid "To {pushRepository}, {pushBranch}"
+msgstr "到 {pushRepository}，{pushBranch}"
+
 #: src/renderer/components/dialogs/board-manager/ColumnsOverview.tsx
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 msgctxt "column role"
 msgid "To Do"
 msgstr "待办"
+
+#: src/renderer/components/dialogs/task-detail/ArtifactsHeaderButton.tsx
+msgid "Toggle artifacts"
+msgstr ""
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 msgid "Toggle browser"
@@ -3522,9 +3604,10 @@ msgid "Use <0>{trimmedQuery}</0>"
 msgstr "使用 <0>{trimmedQuery}</0>"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgctxt "condition mode"
 msgid "Used by the other {name} line"
-msgstr ""
+msgstr "已被另一行{name}使用"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 msgid "View conversation"
@@ -3541,11 +3624,6 @@ msgstr "查看历史"
 #: src/renderer/components/dialogs/task-detail/changes/DiffViewOptionsMenu.tsx
 msgid "View options"
 msgstr "视图选项"
-
-#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
-#, fuzzy
-msgid "View pull request #{prNumber}"
-msgstr "查看拉取请求 #{prNumber}"
 
 #: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
 #, fuzzy
@@ -3616,14 +3694,16 @@ msgid "Window limit reached"
 msgstr "窗口数量已达上限"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgctxt "condition mode"
 msgid "With"
-msgstr ""
+msgstr "包含"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgctxt "condition mode"
 msgid "Without"
-msgstr ""
+msgstr "不包含"
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 msgid "Workflow step"

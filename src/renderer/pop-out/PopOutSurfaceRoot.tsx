@@ -2,17 +2,18 @@ import { useEffect, useRef, useState } from 'react';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { useBoardStore } from '../stores/board-store';
 import { getSurface } from './surface-registry';
+import { useTerminalsElsewhereSync } from '../hooks/useTerminalsElsewhereSync';
 import { reloadConfig, usePopOutBootstrap } from './usePopOutBootstrap';
 import { PopOutWindowFrame } from './PopOutWindowFrame';
 import { readPopOutDescriptor } from './read-descriptor';
 import { reportRendererFailure } from '../utils/renderer-failure';
-import { POP_OUT_SURFACES, formatTaskAnchor, isGlobalPopOutKind, isProjectPopOutKind, resolveSurfaceTitle } from '../../shared/pop-out';
-import type { PopOutAdoption, PopOutChangesFileParams, PopOutDescriptor, PopOutKind, PopOutTaskParams } from '../../shared/pop-out';
+import { POP_OUT_SURFACES, formatTaskAnchor, isGlobalPopOutKind, isProjectPopOutKind, resolveSurfaceTitle } from '../../shared/pop-out/pop-out';
+import type { PopOutAdoption, PopOutChangesFileParams, PopOutDescriptor, PopOutKind, PopOutTaskParams } from '../../shared/pop-out/pop-out';
 import { translateText } from '../i18n/translate';
 import { useSessionStore } from '../stores/session-store';
-import { parseCommandTerminalBrowserOwner } from '../../shared/browser-owner';
-import { commandTerminalDisplayName } from '../../shared/command-terminal-name';
-import { findLiveCommandTerminalSession } from '../../shared/session-owner';
+import { parseCommandTerminalBrowserOwner } from '../../shared/browser/browser-owner';
+import { commandTerminalDisplayName } from '../../shared/command-terminal/command-terminal-name';
+import { findLiveCommandTerminalSession } from '../../shared/sessions/session-owner';
 import './surfaces';
 import { ToastContainer } from '../components/layout/ToastContainer';
 import { WindowDictation } from '../components/dictation/WindowDictation';
@@ -86,6 +87,8 @@ export function PopOutWarmShell({ kind }: { kind: PopOutKind }) {
 export function PopOutSurfaceRoot({ descriptor, seed }: { descriptor: PopOutDescriptor; seed?: unknown }) {
   const surface = getSurface(descriptor.kind);
   usePopOutBootstrap(descriptor);
+  // Monitor, Workflows and the Knowledge Graph host task details, whose terminal another window may hold.
+  useTerminalsElsewhereSync();
   // Task-scoped surfaces (changes / browser) title their window with the task's
   // title so the detached window is associable to its task; a global surface
   // (stats, Agent Monitor) has no task, so the frame falls back to its own name.
@@ -109,7 +112,7 @@ export function PopOutSurfaceRoot({ descriptor, seed }: { descriptor: PopOutDesc
   const commandTerminalTitle = useSessionStore((state) => {
     if (!commandTerminal) return null;
     const session = findLiveCommandTerminalSession(state.sessions, commandTerminal.projectId, commandTerminal.slot);
-    return session ? commandTerminalDisplayName(session.commandTerminalLabel, commandTerminal.slot) : null;
+    return session ? commandTerminalDisplayName(session.commandTerminalLabel, commandTerminal.slot, translateText) : null;
   });
   const taskTitle = commandTerminalTitle ?? boardTaskTitle;
   // The per-file surface titles by its FILE plus the task anchor: the frame

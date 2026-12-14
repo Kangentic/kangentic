@@ -5,7 +5,7 @@
  * touches the DOM or a store, so the orders are unit-tested directly.
  */
 import type { Project, ProjectGroup, Session } from '../../shared/types';
-import { isCommandTerminalSession } from '../../shared/session-owner';
+import { isCommandTerminalSession } from '../../shared/sessions/session-owner';
 import {
   groupSidebarProjects,
   sidebarVisualOrder,

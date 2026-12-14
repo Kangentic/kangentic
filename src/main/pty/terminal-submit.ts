@@ -1,9 +1,9 @@
 import type { SessionManager } from './session-manager';
 import type { PasteEngine, PasteOnlyOptions, PasteOptions } from './paste-engine';
-import { sanitizeForPty } from '../../shared/paths';
+import { sanitizeForPty } from '../shared/paths';
 import { EventType, IdleReason, PromptReason, type SessionEvent } from '../../shared/types';
 import { waitForOutputSettle } from './output-settle';
-import { automatedKeysRefusal, waitUntilAutomatedKeysClear } from './automated-keys-guard';
+import { waitUntilAutomatedKeysClear } from './automated-keys-guard';
 import { sessionManagerReporter } from './session-manager-report';
 
 /**
@@ -76,7 +76,8 @@ export type CommandVerifier = (
  * Who a typed text is from (#1078). `'kangentic'` (the default) is text the
  * app writes itself: a column or automation message, a nudge, a move's
  * message, another agent's message, the opening prompt. `'person'` is text a
- * person sent through the app: the phone, dictation, a Browser pane Send.
+ * person sent through the app: the phone, dictation, a Browser pane Send, a
+ * Changes comment, a saved prompt picked from a menu.
  *
  * Kangentic's own text is recorded so a Text match on the user's message
  * never reads it as theirs. The default is Kangentic's on purpose: a caller
@@ -314,7 +315,25 @@ export class TerminalSubmit {
     private sessionManager: SessionManager,
     private pasteEngine: PasteEngine,
     private recordTyped: TypedTextRecorder | null = null,
+    private recordNotDelivered: TypedTextRecorder | null = null,
   ) {}
+
+  /**
+   * Kangentic's own text that never went in: a paste that threw, or a burst that
+   * failed. A text that may have gone in (`unconfirmed`) is not reported, and a
+   * paste that threw is, though its text may be in: the one reader, the design
+   * guide's record, then sends one more copy, never one fewer. Never throws.
+   */
+  private noteNotDelivered(sessionId: string, texts: ReadonlyArray<string>, origin: TypedOrigin | undefined): void {
+    if (origin === 'person' || this.recordNotDelivered === null) return;
+    for (const text of texts) {
+      try {
+        this.recordNotDelivered(sessionId, text);
+      } catch (error) {
+        sessionManagerReporter.report(error, { tags: { stage: 'typed_text_not_delivered' } });
+      }
+    }
+  }
 
   /**
    * Record Kangentic's own text before it is typed, so a turn that ends at
@@ -351,7 +370,12 @@ export class TerminalSubmit {
     this.sessionManager.markUserInput(sessionId);
     const { origin, ...pasteOptions } = opts;
     this.noteTyped(sessionId, [text], origin);
-    return this.pasteEngine.pasteAndSubmit(sessionId, text, pasteOptions);
+    try {
+      return await this.pasteEngine.pasteAndSubmit(sessionId, text, pasteOptions);
+    } catch (error) {
+      this.noteNotDelivered(sessionId, [text], origin);
+      throw error;
+    }
   }
 
   /**
@@ -393,6 +417,23 @@ export class TerminalSubmit {
     sessionId: string,
     commands: ReadonlyArray<string | InjectionCommand>,
     opts: SubmitKeystrokesOptions = {},
+  ): Promise<SubmitKeystrokesResult> {
+    let result: SubmitKeystrokesResult;
+    try {
+      result = await this.typeKeystrokes(sessionId, commands, opts);
+    } catch (error) {
+      this.noteNotDelivered(sessionId, normalizeCommands(commands).map((command) => command.text), opts.origin);
+      throw error;
+    }
+    if (result.outcome === 'failed') this.noteNotDelivered(sessionId, result.unconfirmedCommands, opts.origin);
+    return result;
+  }
+
+  /** `submitKeystrokes`' burst, before what never went in is reported. */
+  private async typeKeystrokes(
+    sessionId: string,
+    commands: ReadonlyArray<string | InjectionCommand>,
+    opts: SubmitKeystrokesOptions,
   ): Promise<SubmitKeystrokesResult> {
     const sanitized = normalizeCommands(commands);
     const source = opts.source ?? 'unknown';
@@ -647,7 +688,6 @@ export class TerminalSubmit {
    * session exited first. An abort throws, as every other wait in a burst does.
    */
   private async clearanceFor(sessionId: string, signal: AbortSignal, source: string): Promise<string | null> {
-    if (automatedKeysRefusal(this.sessionManager, sessionId, source) === null) return null;
     const result = await waitUntilAutomatedKeysClear(this.sessionManager, sessionId, { signal, source });
     if (result === 'clear') return null;
     if (result === 'aborted') throw new Error('aborted');

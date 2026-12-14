@@ -29,7 +29,7 @@
 import { test, expect } from '@playwright/test';
 import { launchPage, createProject } from './helpers';
 import type { Browser, Page } from '@playwright/test';
-import { MCP_TOOL_CATEGORIES, MCP_TOOL_MANIFEST } from '../../src/shared/mcp-tool-manifest';
+import { MCP_TOOL_CATEGORIES, MCP_TOOL_MANIFEST } from '../../src/renderer/components/settings/mcp-tool-manifest';
 
 // Each describe is isolated per worker (separate process; per-test page launch / goto reset),
 // so the file's tests can fan out across the UI workers safely.

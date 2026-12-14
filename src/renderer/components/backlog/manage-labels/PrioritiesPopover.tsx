@@ -14,6 +14,7 @@ import {
   arrayMove,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
+import { DND_ACCESSIBILITY, SORTABLE_ATTRIBUTES } from '../../../utils/dnd-accessibility';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { plural } from '@lingui/core/macro';
 import { ConfirmDialog } from '../../dialogs/ConfirmDialog';
@@ -204,6 +205,7 @@ export function PrioritiesPopover({ collapse, labelHidden = false }: PrioritiesP
         <div>
           <div className="space-y-0.5 p-2">
             <DndContext
+              accessibility={DND_ACCESSIBILITY}
               key={hmrGeneration}
               sensors={sensors}
               collisionDetection={closestCenter}
@@ -340,7 +342,7 @@ function PriorityRow({
     transform,
     transition,
     isDragging,
-  } = useSortable({ id, disabled: isLocked });
+  } = useSortable({ id, disabled: isLocked, attributes: SORTABLE_ATTRIBUTES });
 
   const style: React.CSSProperties = {
     transform: CSS.Transform.toString(transform),

@@ -1,85 +1,60 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { DndContext, closestCenter, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
-import { SortableContext, verticalListSortingStrategy, useSortable, arrayMove } from '@dnd-kit/sortable';
-import { CSS } from '@dnd-kit/utilities';
-import { Plus, Trash2, GripVertical, ChevronDown, ChevronRight, Hammer, Info } from 'lucide-react';
-import type { MessageDescriptor } from '@lingui/core';
-import { msg } from '@lingui/core/macro';
+import { SortableContext, verticalListSortingStrategy, arrayMove } from '@dnd-kit/sortable';
+import { DND_ACCESSIBILITY } from '../../../utils/dnd-accessibility';
+import { Plus, Hammer } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useBoardStore } from '../../../stores/board-store';
 import { useToastStore } from '../../../stores/toast-store';
 import { ipcFailureToastFields } from '../../../lib/ipc-error';
-import { IconPickerDialog } from '../../dialogs/IconPickerDialog';
 import { ShortcutGlyph } from '../../../utils/swimlane-icons';
-import { warmIconCatalog } from '../../../utils/icon-registry';
 import { useHmrGeneration } from '../../../utils/hmr-generation';
 import { IntentKeyboardSensor } from '../../../utils/intent-keyboard-sensor';
 import { KEYBOARD_SENSOR_OPTIONS, POINTER_SENSOR_OPTIONS } from '../../../utils/dnd-sensor-options';
 import { INPUT_CLASS } from '../shared';
-import { SettingsCard, CardTile } from '../settings-card';
-import { Pill } from '../../Pill';
-import { Tooltip } from '../../Tooltip';
+import { SettingsCard } from '../settings-card';
+import { IconSquareButton, SavedItemRow, SavedListFooter, type SavedItemTag } from '../saved-list';
 import { SegmentedControl } from '../../SegmentedControl';
-import { OverlayPopover } from '../../OverlayPopover';
-import { usePopoverPosition } from '../../../hooks/usePopoverPosition';
-import type { ShortcutConfig, ShortcutDisplay } from '../../../../shared/types';
+import { TemplateTextField, type TemplateTextFieldInsert } from '../../TemplateTextField';
+import { TemplateVariablePicker } from '../../TemplateVariablePicker';
+import { copyName } from '../saved-item-copy-name';
+import { SHORTCUT_TEMPLATE_VARS } from '../../../utils/template-vars';
+import type { ShortcutConfig } from '../../../../shared/types';
 
 interface ShortcutEditState extends ShortcutConfig {
+  id: string;
   source: 'team' | 'local';
 }
 
-/** Stable ID for dnd-kit (index-based fallback when id is missing). */
-function getSortableId(action: ShortcutEditState, index: number): string {
-  return action.id ?? `__new_${index}`;
+/** The open row as typed, before it is saved. */
+interface ShortcutDraft extends ShortcutEditState {
+  /** Opened with Add shortcut and not saved yet: it saves once it has a label and a command. */
+  isNew: boolean;
+  /** The last save was refused for a blank label or command, shown under the editor. */
+  error: boolean;
 }
 
-type PresetCategory = 'editors' | 'git' | 'files-and-terminal';
-
-/** The Presets menu's category headers, translated where the menu renders. */
-const PRESET_CATEGORY_LABELS: Record<PresetCategory, MessageDescriptor> = {
-  editors: msg`Editors`,
-  git: msg`Git`,
-  'files-and-terminal': msg`Files & Terminal`,
-};
-
-// Each preset's `label` and `action.label` are app names, and `action.label` is
-// written into the user's config, so both stay English in every language.
-const PRESETS: { label: string; action: Omit<ShortcutConfig, 'id'>; platform?: string | string[]; category: PresetCategory }[] = [
-  // Editors (cross-platform unless noted)
-  { label: 'VS Code', category: 'editors', action: { label: 'VS Code', icon: 'code', command: 'code "{{cwd}}"', display: 'both' } },
-  { label: 'Cursor', category: 'editors', action: { label: 'Cursor', icon: 'code', command: 'cursor "{{cwd}}"', display: 'both' } },
-  { label: 'Zed', category: 'editors', action: { label: 'Zed', icon: 'code', command: 'zed "{{cwd}}"' }, platform: ['darwin', 'linux'] },
-  { label: 'Sublime Text', category: 'editors', action: { label: 'Sublime Text', icon: 'code', command: 'subl "{{cwd}}"' } },
-  { label: 'WebStorm', category: 'editors', action: { label: 'WebStorm', icon: 'code', command: 'webstorm "{{cwd}}"' } },
-  { label: 'IntelliJ IDEA', category: 'editors', action: { label: 'IntelliJ IDEA', icon: 'code', command: 'idea "{{cwd}}"' } },
-  { label: 'Visual Studio', category: 'editors', action: { label: 'Visual Studio', icon: 'code', command: 'for /f "usebackq tokens=*" %i in (`"C:\\Program Files (x86)\\Microsoft Visual Studio\\Installer\\vswhere.exe" -latest -property productPath`) do start "" "%i" "{{cwd}}"', display: 'both' }, platform: 'win32' },
-
-  // Git (cross-platform unless noted). GitHub Desktop carries no icon: lucide ships no brand
-  // glyphs, so it takes the Hammer default a shortcut with no icon shows.
-  { label: 'GitHub Desktop', category: 'git', action: { label: 'GitHub Desktop', command: 'github "{{cwd}}"' }, platform: ['win32', 'darwin'] },
-  { label: 'Fork', category: 'git', action: { label: 'Fork', icon: 'git-fork', command: 'fork open "{{cwd}}"' }, platform: 'win32' },
-  { label: 'Fork', category: 'git', action: { label: 'Fork', icon: 'git-fork', command: 'open -a Fork "{{cwd}}"' }, platform: 'darwin' },
-  { label: 'GitKraken', category: 'git', action: { label: 'GitKraken', icon: 'git-branch', command: 'gitkraken -p "{{cwd}}"' } },
-  { label: 'TortoiseGit Log', category: 'git', action: { label: 'TortoiseGit Log', icon: 'git-branch', command: 'TortoiseGitProc /command:log /path:"{{cwd}}"' }, platform: 'win32' },
-  { label: 'TortoiseGit Commit', category: 'git', action: { label: 'TortoiseGit Commit', icon: 'git-commit-horizontal', command: 'TortoiseGitProc /command:commit /path:"{{cwd}}"' }, platform: 'win32' },
-
-  // Files & Terminal (platform-specific)
-  { label: 'File Explorer', category: 'files-and-terminal', action: { label: 'File Explorer', icon: 'folder-open', command: 'explorer "{{cwd}}"' }, platform: 'win32' },
-  { label: 'Finder', category: 'files-and-terminal', action: { label: 'Finder', icon: 'folder-open', command: 'open "{{cwd}}"' }, platform: 'darwin' },
-  { label: 'File Manager', category: 'files-and-terminal', action: { label: 'File Manager', icon: 'folder-open', command: 'xdg-open "{{cwd}}"' }, platform: 'linux' },
-  { label: 'Windows Terminal', category: 'files-and-terminal', action: { label: 'Windows Terminal', icon: 'terminal', command: 'wt -d "{{cwd}}"' }, platform: 'win32' },
-  { label: 'Terminal', category: 'files-and-terminal', action: { label: 'Terminal', icon: 'terminal', command: 'open -a Terminal "{{cwd}}"' }, platform: 'darwin' },
-  { label: 'iTerm2', category: 'files-and-terminal', action: { label: 'iTerm2', icon: 'terminal', command: 'open -a iTerm "{{cwd}}"' }, platform: 'darwin' },
-  { label: 'Alacritty', category: 'files-and-terminal', action: { label: 'Alacritty', icon: 'terminal', command: 'alacritty --working-directory "{{cwd}}"' } },
-];
-
-function getFilteredPresets(): typeof PRESETS {
-  const platform = window.electronAPI?.platform;
-  return PRESETS.filter((preset) => {
-    if (!preset.platform) return true;
-    if (Array.isArray(preset.platform)) return preset.platform.includes(platform);
-    return preset.platform === platform;
+/**
+ * The saved list as rows. A hand-written entry may have no id, repeat the id of the entry it
+ * was copied from, or leave out its label or command. Every row needs its own id, which is what
+ * a save and a Remove find it by, and text in both fields.
+ */
+function rowsOf(shortcuts: (ShortcutConfig & { source: 'team' | 'local' })[]): ShortcutEditState[] {
+  const taken = new Set<string>();
+  return shortcuts.map((action) => {
+    const id = action.id && !taken.has(action.id) ? action.id : crypto.randomUUID();
+    taken.add(id);
+    return { ...action, id, label: action.label ?? '', command: action.command ?? '' };
   });
+}
+
+function draftOf(action: ShortcutEditState, isNew: boolean): ShortcutDraft {
+  return { ...action, isNew, error: false };
+}
+
+/** The shortcut a draft saves as. */
+function shortcutOf({ isNew: _isNew, error: _error, ...action }: ShortcutDraft): ShortcutEditState {
+  return action;
 }
 
 /** Strip `source` from edit state to get a plain ShortcutConfig. */
@@ -87,257 +62,164 @@ function stripSource({ source: _source, ...rest }: ShortcutEditState): ShortcutC
   return rest;
 }
 
+function isComplete(action: ShortcutConfig): boolean {
+  return action.label.trim() !== '' && action.command.trim() !== '';
+}
+
+/**
+ * Put a new shortcut where the list will read it back: Team shortcuts come before
+ * Personal ones, and a row that moved as it saved would slide out from under a click.
+ */
+function withAdded(actions: ShortcutEditState[], added: ShortcutEditState): ShortcutEditState[] {
+  const index = added.source === 'local'
+    ? actions.length
+    : actions.map((action) => action.source).lastIndexOf('team') + 1;
+  return [...actions.slice(0, index), added, ...actions.slice(index)];
+}
+
 // --- Sortable item component ---
 
 interface SortableActionItemProps {
   action: ShortcutEditState;
-  index: number;
-  sortableId: string;
   isEditing: boolean;
-  iconPickerOpen: boolean;
+  isNew: boolean;
+  /** A blank label or command was refused, shown under the editor. */
+  refused: boolean;
   onToggleEdit: () => void;
   onRemove: () => void;
+  onDuplicate: () => void;
   onUpdate: (partial: Partial<ShortcutEditState>) => void;
   onUpdateAndSave: (partial: Partial<ShortcutEditState>) => void;
   onCommitEdit: () => void;
-  onOpenIconPicker: () => void;
-  onCloseIconPicker: (selectedIcon: string | null) => void;
 }
 
 function SortableActionItem({
   action,
-  sortableId,
   isEditing,
-  iconPickerOpen,
+  isNew,
+  refused,
   onToggleEdit,
   onRemove,
+  onDuplicate,
   onUpdate,
   onUpdateAndSave,
   onCommitEdit,
-  onOpenIconPicker,
-  onCloseIconPicker,
 }: SortableActionItemProps) {
   const { t } = useLingui();
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    transform,
-    transition,
-    isDragging,
-  } = useSortable({ id: sortableId });
-
-  const style: React.CSSProperties = {
-    transform: CSS.Transform.toString(transform),
-    transition: transition || undefined,
-    opacity: isDragging ? 0.4 : 1,
-    zIndex: isDragging ? 10 : undefined,
-  };
-
+  const insertRef = useRef<TemplateTextFieldInsert | null>(null);
+  const labelInput = useRef<HTMLInputElement>(null);
+  // A new shortcut starts at its label; an existing one opens without moving focus.
+  useEffect(() => {
+    if (isNew) labelInput.current?.focus();
+  }, [isNew]);
+  const tag: SavedItemTag = action.source === 'local' ? 'personal' : 'team';
 
   return (
-    <CardTile ref={setNodeRef} style={style} className="flex flex-col">
-      {/* Summary row. The tile draws the fill and insets, so the row adds none.
-          The grip leads the row, starting under the card's icon like every
-          tile's content. */}
-      <div
-        className="flex items-center gap-2 cursor-pointer select-none"
-        onClick={onToggleEdit}
-      >
-        {/* light-dismiss-ok: the settings panel mounts as a SIBLING of AppLayout's marked shell
-            subtree, so a click anywhere in it resolves to no `data-dismiss-layer` scope and
-            cannot dismiss a task window. That is the fail-safe the marker placement buys; this
-            `cursor-grab` handle needs no marker of its own. */}
-        {/* select-none-ok: the handle draws a grip icon and no text, and it
-            inherits the summary row's `select-none` anyway. */}
-        <div
-          className="flex flex-shrink-0 cursor-grab active:cursor-grabbing text-fg-disabled hover:text-fg-muted"
-          {...attributes}
-          {...listeners}
-          onClick={(event) => event.stopPropagation()}
-        >
-          <GripVertical size={14} />
-        </div>
-        <ShortcutGlyph name={action.icon} size={16} className="text-fg-muted flex-shrink-0" />
-        <span className="text-sm text-fg font-medium truncate flex-1">{action.label}</span>
-        <Tooltip label={action.source === 'team' ? t`Shared with team via kangentic.json` : t`Personal shortcut in kangentic.local.json`}>
-          <span
-            className={`text-[11px] font-medium px-1.5 py-0.5 rounded ${action.source === 'team' ? 'bg-accent/15 text-accent border border-accent/25' : 'bg-fg-disabled/15 text-fg-muted border border-fg-disabled/25'}`}
-          >
-            {action.source === 'team'
-              ? t({ message: 'Team', context: 'shortcut scope' })
-              : t({ message: 'Personal', context: 'shortcut scope' })}
-          </span>
-        </Tooltip>
-        <Tooltip
-          label={
-            !action.display || action.display === 'menu'
-              ? t`Appears in the task detail kebab menu only`
-              : action.display === 'both'
-                ? t`Appears in both the header bar and kebab menu`
-                : t`Appears in the task detail header bar only`
-          }
-        >
-          <span
-            className={`text-[11px] font-medium px-1.5 py-0.5 rounded border ${
-              action.display === 'both' || !action.display
-                ? 'bg-blue-500/15 text-blue-400 border-blue-500/25'
-                : 'bg-surface-hover/80 text-fg-faint border-edge-input/50'
-            }`}
-          >
-            {!action.display || action.display === 'menu'
-              ? t({ message: 'Menu', context: 'shortcut display' })
-              : action.display === 'both'
-                ? t({ message: 'Both', context: 'shortcut display' })
-                : t({ message: 'Header', context: 'shortcut display' })}
-          </span>
-        </Tooltip>
-        <Tooltip label={t`Remove`}>
-          <button
-            onClick={(event) => { event.stopPropagation(); onRemove(); }}
-            className="p-1 text-fg-disabled hover:text-red-400 transition-colors"
-            aria-label={t`Remove`}
-          >
-            <Trash2 size={14} />
-          </button>
-        </Tooltip>
+    <SavedItemRow
+      sortableId={action.id}
+      name={action.label}
+      namePlaceholder={isNew ? t`New shortcut` : undefined}
+      glyph={<ShortcutGlyph name={action.icon} size={15} className="shrink-0 text-fg-muted" />}
+      tag={tag}
+      open={isEditing}
+      unsaved={isNew}
+      onToggle={onToggleEdit}
+      onDuplicate={onDuplicate}
+      onRemove={onRemove}
+      testIdPrefix="shortcut"
+      testIdSuffix={action.id}
+    >
+      <div className="flex items-end gap-2">
+        <IconSquareButton
+          glyph={<ShortcutGlyph name={action.icon} size={15} strokeWidth={1.75} />}
+          selectedIcon={action.icon ?? 'hammer'}
+          onSelect={(icon) => onUpdateAndSave({ icon })}
+          testId="shortcut-icon"
+        />
+        <label className="block min-w-0 flex-1 text-xs text-fg-muted">
+          <Trans context="noun">Label</Trans>
+          <input
+            ref={labelInput}
+            type="text"
+            value={action.label}
+            onChange={(event) => onUpdate({ label: event.target.value })}
+            onBlur={onCommitEdit}
+            onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }}
+            className={`${INPUT_CLASS} mt-1`}
+            data-testid="shortcut-label"
+          />
+        </label>
       </div>
 
-      {/* Edit form */}
-      {isEditing && (
-        <div className="mt-3 space-y-3 border-t border-edge-input/50 pt-3">
-          {/* Icon + Label on same row */}
-          <div className="flex gap-3">
-            <div className="flex-shrink-0">
-              <label className="text-xs text-fg-muted mb-1 block"><Trans>Icon</Trans></label>
-              <button
-                type="button"
-                onClick={onOpenIconPicker}
-                onPointerEnter={warmIconCatalog}
-                onFocus={warmIconCatalog}
-                className="bg-surface-hover border border-edge-input rounded px-3 py-1.5 text-sm text-fg flex items-center gap-2 cursor-pointer hover:border-fg-faint transition-colors group focus:outline-none focus:border-accent"
-              >
-                <ShortcutGlyph name={action.icon} size={14} strokeWidth={1.75} className="text-fg-muted flex-shrink-0" />
-                <span className="text-xs text-fg-tertiary truncate">
-                  {/* i18n-ok: an icon's registry name */}
-                  {action.icon ?? 'hammer'}
-                </span>
-                <ChevronRight size={14} className="text-fg-faint group-hover:text-fg-muted flex-shrink-0 ml-auto" />
-              </button>
-            </div>
-            <div className="flex-1 min-w-0">
-              <label className="text-xs text-fg-muted mb-1 block"><Trans context="noun">Label</Trans></label>
-              <input
-                type="text"
-                value={action.label}
-                onChange={(event) => onUpdate({ label: event.target.value })}
-                onBlur={onCommitEdit}
-                className={INPUT_CLASS}
-                data-testid="shortcut-label"
-              />
-            </div>
-          </div>
-
-          {iconPickerOpen && (
-            <IconPickerDialog
-              selectedIcon={action.icon ?? 'hammer'}
-              hideNone
-              onSelect={(name) => onCloseIconPicker(name)}
-              onClose={() => onCloseIconPicker(null)}
-            />
-          )}
-
-          <div>
-            <div className="flex items-center gap-1.5 mb-1">
-              <label className="text-xs text-fg-muted"><Trans context="noun">Command</Trans></label>
-              <div className="relative group/tip">
-                <Info size={12} className="text-fg-disabled cursor-help" />
-                <div className="absolute top-full left-0 mt-1.5 px-2.5 py-1.5 bg-surface-raised border border-edge-input rounded-md shadow-xl text-[11px] text-fg-tertiary whitespace-nowrap opacity-0 pointer-events-none group-hover/tip:opacity-100 transition-opacity z-50">
-                  {/* i18n-ok: template keywords */}
-                  {'{{cwd}}'} {'{{branchName}}'} {'{{taskTitle}}'} {'{{projectPath}}'}
-                </div>
-              </div>
-            </div>
-            <input
-              type="text"
+      <div className="text-xs text-fg-muted">
+        <Trans context="noun">Command</Trans>
+        <div className="mt-1 flex">
+          <div className="min-w-0 flex-1">
+            <TemplateTextField
               value={action.command}
-              onChange={(event) => onUpdate({ command: event.target.value })}
+              onChange={(command) => onUpdate({ command })}
               onBlur={onCommitEdit}
+              variables={SHORTCUT_TEMPLATE_VARS}
+              mono
+              singleLine
               // i18n-ok: an example shell command
               placeholder='code "{{cwd}}"'
-              className={`${INPUT_CLASS} font-mono text-xs placeholder-fg-faint`}
-              data-testid="shortcut-command"
+              ariaLabel={t({ message: 'Command', context: 'noun' })}
+              testId="shortcut-command"
+              insertRef={insertRef}
+              joinedRight
             />
           </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="text-xs text-fg-muted mb-1 block"><Trans context="noun">Display</Trans></label>
-              <SegmentedControl<ShortcutDisplay>
-                options={[
-                  { value: 'both', label: t({ message: 'Both', context: 'shortcut display' }), tip: t`In the task window header and its menu` },
-                  { value: 'header', label: t({ message: 'Header', context: 'shortcut display' }), tip: t`In the task window header only` },
-                  { value: 'menu', label: t({ message: 'Menu', context: 'shortcut display' }), tip: t`In the task window menu only` },
-                ]}
-                value={action.display ?? 'both'}
-                onChange={(display) => onUpdateAndSave({ display })}
-                ariaLabel={t({ message: 'Display', context: 'noun' })}
-                testId="shortcut-display"
-                quiet
-                fullWidth
-              />
-            </div>
-            <div>
-              <label className="text-xs text-fg-muted mb-1 block"><Trans>Scope</Trans></label>
-              <SegmentedControl
-                options={[
-                  { value: 'team', label: t({ message: 'Team', context: 'shortcut scope' }), tip: t`Shared with the team in kangentic.json` },
-                  { value: 'local', label: t({ message: 'Personal', context: 'shortcut scope' }), tip: t`Only yours, in kangentic.local.json` },
-                ]}
-                value={action.source}
-                onChange={(newSource) => onUpdateAndSave({ source: newSource })}
-                ariaLabel={t`Scope`}
-                testId="shortcut-scope"
-                quiet
-                fullWidth
-              />
-            </div>
-          </div>
+          <TemplateVariablePicker
+            variables={SHORTCUT_TEMPLATE_VARS}
+            testId="shortcut-variable"
+            onInsert={(chip) => insertRef.current?.(chip)}
+          />
         </div>
+      </div>
+
+      <SegmentedControl
+        options={[
+          { value: 'team', label: t({ message: 'Team', context: 'saved item scope' }), tip: t`Shared with the team in kangentic.json` },
+          { value: 'local', label: t({ message: 'Personal', context: 'saved item scope' }), tip: t`Only yours, in kangentic.local.json` },
+        ]}
+        value={action.source}
+        onChange={(newSource) => onUpdateAndSave({ source: newSource })}
+        ariaLabel={t`Scope`}
+        testId="shortcut-scope"
+        quiet
+        fullWidth
+      />
+      {refused && (
+        <p role="alert" data-testid="shortcut-error" className="text-sm text-danger">
+          <Trans>Enter a label and a command.</Trans>
+        </p>
       )}
-    </CardTile>
+    </SavedItemRow>
   );
 }
 
 // --- Main tab component ---
 
 export function ShortcutsTab() {
-  const { t, i18n } = useLingui();
+  const { t } = useLingui();
   const shortcuts = useBoardStore((state) => state.shortcuts);
-  // A local editing copy of the store's shortcuts, re-copied whenever the store
-  // array changes. Done during render against the array last copied (React's
-  // "adjusting state when a prop changes" pattern) rather than in an effect,
-  // so the list never paints a stale copy for a frame.
-  const [localActions, setLocalActions] = useState<ShortcutEditState[]>(() => shortcuts.map((action) => ({ ...action })));
+  // A local copy of the store's shortcuts, re-copied whenever the store array
+  // changes. It holds only what is saved; what is being typed is in `draft`.
+  // Done during render against the array last copied (React's "adjusting state
+  // when a prop changes" pattern) rather than in an effect, so the list never
+  // paints a stale copy for a frame.
+  const [localActions, setLocalActions] = useState<ShortcutEditState[]>(() => rowsOf(shortcuts));
   const [copiedShortcuts, setCopiedShortcuts] = useState(shortcuts);
+  const [draft, setDraft] = useState<ShortcutDraft | null>(null);
   if (shortcuts !== copiedShortcuts) {
     setCopiedShortcuts(shortcuts);
-    setLocalActions(shortcuts.map((action) => ({ ...action })));
+    setLocalActions(rowsOf(shortcuts));
   }
-  const [showPresets, setShowPresets] = useState(false);
-  const [editingIndex, setEditingIndex] = useState<number | null>(null);
-  const [iconPickerIndex, setIconPickerIndex] = useState<number | null>(null);
-  const presetsRef = useRef<HTMLDivElement>(null);
-  const presetsMenuRef = useRef<HTMLDivElement>(null);
-
-  // Portal + fixed: the settings panel body is an overflow-y-auto scroller, so
-  // an in-flow absolute menu was clipped at its bottom edge.
-  const { style: presetsStyle, placement: presetsPlacement } = usePopoverPosition(
-    presetsRef,
-    presetsMenuRef,
-    showPresets,
-    { mode: 'dropdown', strategy: 'fixed', preferRight: false },
-  );
+  // The files this tab has written, so a list emptied before the reload still writes its file.
+  const writtenTargets = useRef(new Set<'team' | 'local'>());
+  // The last save failed, so leaving a field sends its row again even if nothing changed since.
+  const saveFailed = useRef(false);
 
   // The row grip carries dnd-kit's attributes (a Tab stop announced as
   // sortable), so it gets the shared keyboard sensor. Never the stock
@@ -347,125 +229,163 @@ export function ShortcutsTab() {
     useSensor(IntentKeyboardSensor, KEYBOARD_SENSOR_OPTIONS),
   );
 
-  // Click-outside handler for presets dropdown (capture phase to beat scroll containers)
-  useEffect(() => {
-    if (!showPresets) return;
-    // The menu is portaled OUT of presetsRef, so a click inside it must also
-    // count as "inside" - otherwise this capture-phase listener unmounts the
-    // preset button before its own click fires.
-    const handleClickOutside = (event: PointerEvent) => {
-      if (
-        presetsRef.current && !presetsRef.current.contains(event.target as Node) &&
-        (!presetsMenuRef.current || !presetsMenuRef.current.contains(event.target as Node))
-      ) {
-        setShowPresets(false);
-      }
-    };
-    document.addEventListener('pointerdown', handleClickOutside, true);
-    return () => document.removeEventListener('pointerdown', handleClickOutside, true);
-  }, [showPresets]);
+  // One save at a time, in the order they were asked for: a blur and a click can land together.
+  const saveChain = useRef<Promise<void>>(Promise.resolve());
 
-  const saveActions = useCallback(async (actions: ShortcutEditState[]) => {
-    const teamActions = actions.filter((action) => action.source === 'team').map(stripSource);
-    const personalActions = actions.filter((action) => action.source === 'local').map(stripSource);
+  const writeFiles = async (actions: ShortcutEditState[]): Promise<void> => {
+    const listFor = (target: 'team' | 'local'): ShortcutConfig[] =>
+      actions.filter((action) => action.source === target).map(stripSource);
+    const savedCount = (target: 'team' | 'local'): number =>
+      shortcuts.filter((action) => action.source === target).length;
 
-    // Save team and local actions separately. A save is refused when its file
-    // exists but cannot be read (merge conflict markers, say), rather than
-    // replaced; say so, then reload below so the list shows what is saved.
+    // Save team and local actions separately, the file that gains a shortcut first. A save
+    // is refused when its file exists but cannot be read (merge conflict markers, say), rather
+    // than replaced, and a shortcut on its way there must still be in the file it is leaving.
+    const targets: ('team' | 'local')[] = listFor('local').length > savedCount('local') ? ['local', 'team'] : ['team', 'local'];
     try {
-      if (teamActions.length > 0 || shortcuts.some((action) => action.source === 'team')) {
-        await window.electronAPI.boardConfig.setShortcuts(teamActions, 'team');
+      for (const target of targets) {
+        const list = listFor(target);
+        if (list.length === 0 && savedCount(target) === 0 && !writtenTargets.current.has(target)) continue;
+        writtenTargets.current.add(target);
+        await window.electronAPI.boardConfig.setShortcuts(list, target);
       }
-      if (personalActions.length > 0 || shortcuts.some((action) => action.source === 'local')) {
-        await window.electronAPI.boardConfig.setShortcuts(personalActions, 'local');
-      }
+      saveFailed.current = false;
     } catch (error) {
       // report-ok: main's IPC wrap reports a handler's rejection, and the toast shows the reason.
+      saveFailed.current = true;
       useToastStore.getState().addToast({
         title: t`Couldn't save shortcuts`,
         ...ipcFailureToastFields(error),
         variant: 'error',
       });
     }
+  };
 
+  const saveActions = (actions: ShortcutEditState[]): void => {
+    const saved = saveChain.current.then(() => writeFiles(actions));
+    saveChain.current = saved;
     // Reload directly instead of waiting for boardConfig:changed event
-    // (which would trigger full column reconciliation unnecessarily)
-    await useBoardStore.getState().loadShortcuts();
-  }, [shortcuts, t]);
-
-  const updateAndSave = useCallback((index: number, partial: Partial<ShortcutEditState>) => {
-    const updated = localActions.map((action, mapIndex) =>
-      mapIndex === index ? { ...action, ...partial } : action,
-    );
-    setLocalActions(updated);
-    saveActions(updated);
-  }, [localActions, saveActions]);
-
-  const addAction = useCallback((preset?: Omit<ShortcutConfig, 'id'>) => {
-    const newAction: ShortcutEditState = {
-      // Stays English, like the presets' labels: it is written into the config.
-      label: preset?.label ?? 'New Action',
-      icon: preset?.icon ?? 'hammer',
-      command: preset?.command ?? '',
-      display: preset?.display ?? 'both',
-      source: 'team',
-    };
-    const updated = [...localActions, newAction];
-    setLocalActions(updated);
-    setEditingIndex(updated.length - 1);
-    setShowPresets(false);
-    saveActions(updated);
-  }, [localActions, saveActions]);
-
-  const removeAction = useCallback((index: number) => {
-    setLocalActions((previous) => {
-      const updated = previous.filter((_action, filterIndex) => filterIndex !== index);
-      saveActions(updated);
-      return updated;
+    // (which would trigger full column reconciliation unnecessarily).
+    // A save queued behind this one reloads for both.
+    void saved.then(() => {
+      if (saveChain.current === saved) void useBoardStore.getState().loadShortcuts();
     });
-    setEditingIndex(null);
-  }, [saveActions]);
+  };
 
-  const updateAction = useCallback((index: number, partial: Partial<ShortcutEditState>) => {
-    setLocalActions((previous) =>
-      previous.map((action, mapIndex) =>
-        mapIndex === index ? { ...action, ...partial } : action,
-      ),
-    );
-  }, []);
+  /**
+   * Save the open row as it stands, when it differs from what is saved. A blank
+   * label or command saves nothing: a new shortcut waits for both without a word
+   * (closing its row is what shows the error), and a saved one shows the error and
+   * keeps what it had. True when nothing is left unsaved.
+   */
+  const commit = (current: ShortcutDraft): boolean => {
+    const next = shortcutOf(current);
+    if (!current.isNew) {
+      const before = localActions.find((action) => action.id === current.id);
+      if (!before) return true;
+      const changed = before.label !== next.label || before.command !== next.command
+        || before.icon !== next.icon || before.source !== next.source;
+      if (!changed && !saveFailed.current) return true;
+    }
+    if (!isComplete(next)) {
+      if (!current.isNew) setDraft((latest) => (latest?.id === current.id ? { ...latest, error: true } : latest));
+      return false;
+    }
+    const updated = current.isNew
+      ? withAdded(localActions, next)
+      : localActions.map((action) => (action.id === current.id ? next : action));
+    setLocalActions(updated);
+    setDraft((latest) => (latest?.id === current.id ? { ...latest, isNew: false, error: false } : latest));
+    saveActions(updated);
+    return true;
+  };
 
-  const commitEdit = useCallback(() => {
-    setEditingIndex(null);
-    saveActions(localActions);
-  }, [localActions, saveActions]);
+  const toggle = (action: ShortcutEditState): void => {
+    if (draft?.id === action.id) {
+      const untouched = draft.isNew && draft.label.trim() === '' && draft.command.trim() === '';
+      if (untouched || commit(draft)) setDraft(null);
+      else setDraft({ ...draft, error: true });
+      return;
+    }
+    if (draft) commit(draft);
+    setDraft(draftOf(action, false));
+  };
 
-  const handleDragEnd = useCallback((event: DragEndEvent) => {
+  const editDraft = (patch: Partial<ShortcutEditState>): void => {
+    setDraft((current) => current && { ...current, ...patch, error: false });
+  };
+
+  const editAndCommit = (patch: Partial<ShortcutEditState>): void => {
+    if (!draft) return;
+    const next = { ...draft, ...patch };
+    setDraft(next);
+    commit(next);
+  };
+
+  const startNew = (): void => {
+    // A half-typed new shortcut keeps its text. The new id mounts its row again,
+    // which puts focus back on its label.
+    if (draft?.isNew && !isComplete(draft)) {
+      setDraft({ ...draft, id: crypto.randomUUID(), error: false });
+      return;
+    }
+    if (draft) commit(draft);
+    setDraft(draftOf({ id: crypto.randomUUID(), label: '', icon: 'hammer', command: '', source: 'team' }, true));
+  };
+
+  const duplicate = (source: ShortcutEditState): void => {
+    const suffix = t({ message: 'copy', context: 'duplicated shortcut name' });
+    const copy: ShortcutEditState = {
+      ...source,
+      id: crypto.randomUUID(),
+      label: copyName(source.label, localActions.map((action) => action.label), suffix),
+    };
+    // A blank entry's copy waits to be filled in, as a new shortcut does.
+    if (!isComplete(copy)) {
+      setDraft(draftOf(copy, true));
+      return;
+    }
+    const index = localActions.findIndex((action) => action.id === source.id);
+    const updated = [...localActions.slice(0, index + 1), copy, ...localActions.slice(index + 1)];
+    setLocalActions(updated);
+    setDraft(draftOf(copy, false));
+    saveActions(updated);
+  };
+
+  const remove = (action: ShortcutEditState): void => {
+    if (draft?.id === action.id) {
+      setDraft(null);
+      if (draft.isNew) return;
+    }
+    const updated = localActions.filter((candidate) => candidate.id !== action.id);
+    setLocalActions(updated);
+    saveActions(updated);
+  };
+
+  // Closing Settings with Escape or its shortcut unmounts a focused field without
+  // a blur, so an open row is saved here (ui-conventions.md, the unmount flush).
+  const flushRef = useRef<() => void>(() => {});
+  useEffect(() => {
+    flushRef.current = () => { if (draft) commit(draft); };
+  });
+  useEffect(() => () => flushRef.current(), []);
+
+  const handleDragEnd = (event: DragEndEvent): void => {
     const { active, over } = event;
     if (!over || active.id === over.id) return;
 
-    const oldIndex = localActions.findIndex((action, index) => getSortableId(action, index) === active.id);
-    const newIndex = localActions.findIndex((action, index) => getSortableId(action, index) === over.id);
+    const oldIndex = localActions.findIndex((action) => action.id === active.id);
+    const newIndex = localActions.findIndex((action) => action.id === over.id);
     if (oldIndex === -1 || newIndex === -1) return;
 
     const reordered = arrayMove(localActions, oldIndex, newIndex);
     setLocalActions(reordered);
-
-    // Update editing index to follow the moved item
-    if (editingIndex === oldIndex) {
-      setEditingIndex(newIndex);
-    } else if (editingIndex !== null) {
-      if (oldIndex < editingIndex && newIndex >= editingIndex) {
-        setEditingIndex(editingIndex - 1);
-      } else if (oldIndex > editingIndex && newIndex <= editingIndex) {
-        setEditingIndex(editingIndex + 1);
-      }
-    }
-
     saveActions(reordered);
-  }, [localActions, editingIndex, saveActions]);
+  };
 
-  const filteredPresets = getFilteredPresets();
-  const sortableIds = localActions.map((action, index) => getSortableId(action, index));
+  const sortableIds = localActions.map((action) => action.id);
+  // A new shortcut is drawn as one of the rows, so saving it leaves its editor mounted.
+  const rows = draft?.isNew ? withAdded(localActions, draft) : localActions;
   // Re-key DndContext on HMR; see src/renderer/utils/hmr-generation.ts.
   const hmrGeneration = useHmrGeneration();
 
@@ -477,101 +397,35 @@ export function ShortcutsTab() {
         description={t`Custom commands in the task window's header and menu.`}
         searchIds={['shortcuts']}
       >
-      {localActions.length === 0 && (
-        <CardTile className="text-sm text-fg-faint"><Trans>No shortcuts configured. Add one below or choose a preset.</Trans></CardTile>
-      )}
-
-      <DndContext key={hmrGeneration} sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+      <DndContext accessibility={DND_ACCESSIBILITY} key={hmrGeneration} sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
         <SortableContext items={sortableIds} strategy={verticalListSortingStrategy}>
-            {localActions.map((action, index) => {
-              const sortableId = getSortableId(action, index);
+            {rows.map((action) => {
+              const open = draft?.id === action.id ? draft : null;
               return (
                 <SortableActionItem
-                  key={sortableId}
-                  action={action}
-                  index={index}
-                  sortableId={sortableId}
-                  isEditing={editingIndex === index}
-                  iconPickerOpen={iconPickerIndex === index}
-                  onToggleEdit={() => setEditingIndex(editingIndex === index ? null : index)}
-                  onRemove={() => removeAction(index)}
-                  onUpdate={(partial) => updateAction(index, partial)}
-                  onUpdateAndSave={(partial) => updateAndSave(index, partial)}
-                  onCommitEdit={commitEdit}
-                  onOpenIconPicker={() => setIconPickerIndex(index)}
-                  onCloseIconPicker={(name) => {
-                    if (name) {
-                      updateAndSave(index, { icon: name });
-                    }
-                    setIconPickerIndex(null);
-                  }}
+                  key={action.id}
+                  action={open ?? action}
+                  isEditing={open !== null}
+                  isNew={open?.isNew ?? false}
+                  refused={open?.error ?? false}
+                  onToggleEdit={() => toggle(action)}
+                  onRemove={() => remove(action)}
+                  onDuplicate={() => duplicate(action)}
+                  onUpdate={editDraft}
+                  onUpdateAndSave={editAndCommit}
+                  onCommitEdit={() => { if (draft) commit(draft); }}
                 />
               );
             })}
         </SortableContext>
       </DndContext>
 
-      {/* Add action button + presets */}
-      <CardTile className="flex items-center gap-2">
-        <Pill
-          size="lg"
-          shape="square"
-          onClick={() => addAction()}
-          className="text-fg-muted bg-surface-hover/50 hover:bg-surface-hover hover:text-fg-secondary transition-colors"
-          data-testid="add-shortcut"
-        >
-          <Plus size={14} />
-          <Trans>Add shortcut</Trans>
-        </Pill>
-
-        <div className="relative" ref={presetsRef}>
-          <Pill
-            size="lg"
-            shape="square"
-            onClick={() => setShowPresets(!showPresets)}
-            className="text-fg-muted bg-surface-hover/50 hover:bg-surface-hover hover:text-fg-secondary transition-colors"
-            data-testid="shortcut-presets"
-          >
-            <Trans>Presets</Trans>
-            <ChevronDown size={12} />
-          </Pill>
-          <OverlayPopover
-            open={showPresets}
-            popoverRef={presetsMenuRef}
-            style={presetsStyle}
-            portal
-            transformOrigin={presetsPlacement.vertical === 'above' ? 'bottom left' : 'top left'}
-            className="fixed z-[2147483646] min-w-[200px] max-h-[320px] overflow-y-auto bg-surface-raised border border-edge-input rounded-md shadow-xl py-1"
-            data-testid="shortcut-presets-menu"
-          >
-            {(() => {
-              return filteredPresets.map((preset, index) => {
-                // A category header opens each run of presets sharing a
-                // category: compare against the previous entry rather than an
-                // accumulator mutated inside the map, which is a reassignment
-                // the compiler rules cannot prove stays inside this render.
-                const showHeader = index === 0 || preset.category !== filteredPresets[index - 1].category;
-                return (
-                  <React.Fragment key={`${preset.label}-${preset.platform ?? 'all'}-${index}`}>
-                    {showHeader && (
-                      <div className={`px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-fg-disabled ${index > 0 ? 'mt-1 border-t border-edge-input/50 pt-1.5' : ''}`}>
-                        {i18n._(PRESET_CATEGORY_LABELS[preset.category])}
-                      </div>
-                    )}
-                    <button
-                      onClick={() => addAction(preset.action)}
-                      className="w-full text-left px-3 py-1.5 text-xs text-fg-tertiary hover:bg-surface-hover hover:text-fg transition-colors flex items-center gap-2"
-                    >
-                      <ShortcutGlyph name={preset.action.icon} size={14} />
-                      {preset.label}
-                    </button>
-                  </React.Fragment>
-                );
-              });
-            })()}
-          </OverlayPopover>
-        </div>
-      </CardTile>
+      <SavedListFooter
+        addLabel={t`Add shortcut`}
+        addIcon={<Plus size={13} aria-hidden="true" />}
+        onAdd={startNew}
+        addTestId="add-shortcut"
+      />
       </SettingsCard>
     </div>
   );

@@ -26,13 +26,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import which from 'which';
 import { trackEvent } from '../analytics/analytics';
-import { reportHandledError } from '../analytics/error-reporting';
+import { reportHandledError, type HandledReportLevel } from '../analytics/error-reporting';
 import { isReported, markReported, pathFreeCopy } from '../analytics/handled-report';
 import { isShuttingDown } from '../shutdown-state';
-import { isAbortError } from '../../shared/abort-utils';
-import { AgentUserSetupError, isUserConfigurationError, type UserSetupFailure } from '../../shared/user-configuration-error';
-import { shellProgramName } from '../../shared/shell-quote';
+import { isAbortError } from '../shared/abort-utils';
+import { AgentUserSetupError, isUserConfigurationError, type UserSetupFailure } from '../../shared/error-reporting/user-configuration-error';
+import { shellProgramName } from '../../shared/utils/shell-quote';
 import { AGENT_STARTUP_SCREENS } from '../../shared/types';
+import type { HookNodeState } from '../agent/shared/hook-node';
 import type {
   AgentStartupScreen,
   LaunchStartPath,
@@ -42,6 +43,7 @@ import type {
   SessionIdHookLoadPhase,
   SessionIdLoginEvidence,
   SessionIdStoreEvidence,
+  SpawnHookTrust,
 } from '../../shared/types';
 import {
   SESSION_ID_CAPTURE_SOURCES,
@@ -52,9 +54,9 @@ import {
 import { cliIdentitySinceDetection, type CliIdentitySinceDetection } from '../agent/shared/cli-identity';
 import { cliVersionTag } from '../agent/shared/cli-version-tag';
 import { batchShimEnvironmentOf, batchShimGiveUpDetailOf, isWindowsBatchShim, type BatchShimGiveUpDetail } from '../agent/shared/npm-shim-target';
-import { WorktreeSetupScriptError } from '../git/worktree-errors';
-import { isAgentAccountKind } from '../../shared/agent-accounts';
-import { isPermissionMode } from '../../shared/workflow-run-settings';
+import { isPlainSetupScriptExit, WorktreeSetupScriptError } from '../git/worktree-errors';
+import { isAgentAccountKind } from '../../shared/agent/agent-accounts';
+import { isPermissionMode } from '../../shared/workflows/workflow-run-settings';
 import type { AgentProcessPresence } from './host/agent-process-presence';
 import { classifyLaunchOutput, isLaunchOutputClass, launchOutputDetailTags, type LaunchOutputClass } from './launch-output-class';
 import { networkStateIfKnown, networkStateNow, type NetworkState } from './launch-network-state';
@@ -230,6 +232,8 @@ function resumeEvidenceTagsOf(session: ManagedSession): Record<string, string> {
     resume_transcript: evidence.transcript,
     resume_cwd: evidence.cwd,
     ...(evidence.account ? { resume_account: evidence.account } : {}),
+    ...(evidence.transcriptFolder ? { resume_transcript_folder: evidence.transcriptFolder } : {}),
+    ...(evidence.transcriptMessages ? { resume_transcript_messages: evidence.transcriptMessages } : {}),
   };
 }
 
@@ -274,7 +278,36 @@ export function launchTagsOf(session: ManagedSession, now: number = Date.now()):
     // typed, never read back through a guard.
     permission_mode: knownWordTag(session.permissionMode, isPermissionMode),
     account_kind: knownWordTag(session.accountKind, isAgentAccountKind),
+    // Where the hooks' bare `node` came from, at the spawn: with none, no hook of an agent
+    // whose hooks are its only start sign ever runs (DESKTOP-76).
+    ...(session.hooksRunNode === true ? { node_on_path: nodeOnPathAtSpawnTag(session) } : {}),
+    ...hookTrustTagsOf(session),
   };
+}
+
+// A Record over the union, so a word added to `SpawnHookTrust` fails typecheck until it is listed here.
+const SPAWN_HOOK_TRUST_WORDS: ReadonlySet<string> = new Set(Object.keys({
+  confirmed: true, not_confirmed: true, read_failed: true, unread: true, stale: true, setup_failed: true, no_hooks: true,
+} satisfies Record<SpawnHookTrust, true>));
+
+/**
+ * Whether the spawn's command passed hooks its agent confirmed it trusts (`AgentParser.takeSpawnHookTrust`),
+ * for an agent that says. A startup screen about hooks is then ours only when this is not `confirmed`
+ * (DESKTOP-4C on Codex 0.175.0). No tag for an agent that does not say.
+ */
+export function hookTrustTagsOf(session: Pick<ManagedSession, 'hookTrust'>): Record<string, string> {
+  const hookTrust = session.hookTrust;
+  if (hookTrust === null || hookTrust === undefined) return {};
+  return { hook_trust: SPAWN_HOOK_TRUST_WORDS.has(hookTrust) ? hookTrust : 'other' };
+}
+
+const HOOK_NODE_STATES: ReadonlySet<string> = new Set<HookNodeState>(['yes', 'login_shell', 'no', 'unknown']);
+
+/** The spawn's hook-node answer as a tag, `unknown` for hooks that run off this computer or a value from anywhere else. */
+function nodeOnPathAtSpawnTag(session: ManagedSession): HookNodeState {
+  if (placeTagOf(session) !== 'local') return 'unknown';
+  const stamped = session.nodeOnPathAtSpawn;
+  return typeof stamped === 'string' && HOOK_NODE_STATES.has(stamped) ? stamped : 'unknown';
 }
 
 /** A value as its own word when it is one the guard knows, `none` when absent, else `other`. */
@@ -397,6 +430,8 @@ export interface LaunchFailure {
    * late answer, `settledPtyHostTimeoutTags`).
    */
   outcomeTags?: Promise<Record<string, string>> | null;
+  /** `warning` only for a launch the user saw work (`HandledReportLevel`). Defaults to `error`. */
+  level?: HandledReportLevel;
 }
 
 function builtError(stage: LaunchStage, cause: string): Error {
@@ -529,7 +564,7 @@ export function reportLaunchFailure(failure: LaunchFailure): void {
       ? error
       : fixedMessageCopyOf(error, stage, cause);
   sendAtOutcome(failure.outcomeTags ?? null, (outcomeTags) => {
-    reportHandledError(sent, { ...eventTags, ...outcomeTags }, {}, ['agent-launch', stage, cause]);
+    reportHandledError(sent, { ...eventTags, ...outcomeTags }, {}, ['agent-launch', stage, cause], failure.level ?? 'error');
   });
 }
 
@@ -675,8 +710,9 @@ function gitFactTags(error: unknown): Record<string, string> {
  * `batch_shim_ps1`, for an `absolute_path` wrapper `shim_target` (whether
  * the target it quotes is on disk) and `shim_target_kind`, and for a `SET` of
  * the shim's own that could not be carried `batch_shim_variable` (its shape)
- * and `batch_shim_variable_name` (`path` or `other`). Fixed words only, never
- * a variable's name or value.
+ * and `batch_shim_variable_name` (`path` or `other`). A launcher with no
+ * program line adds `batch_shim_arguments`, `batch_shim_starts` and
+ * `batch_shim_lines`. Fixed words only, never a variable's name or value.
  */
 function batchShimDetailTags(detail: BatchShimGiveUpDetail): Record<string, string> {
   const tags: Record<string, string> = { batch_shim: detail.gaveUp };
@@ -686,6 +722,9 @@ function batchShimDetailTags(detail: BatchShimGiveUpDetail): Record<string, stri
   if (detail.targetKind) tags.shim_target_kind = detail.targetKind;
   if (detail.variable) tags.batch_shim_variable = detail.variable;
   if (detail.variableName) tags.batch_shim_variable_name = detail.variableName;
+  if (detail.launcherArguments) tags.batch_shim_arguments = detail.launcherArguments;
+  if (detail.launcherStarts) tags.batch_shim_starts = detail.launcherStarts;
+  if (detail.launcherLines) tags.batch_shim_lines = detail.launcherLines;
   return tags;
 }
 
@@ -695,7 +734,8 @@ const SIGNAL_NAME = /^SIG[A-Z0-9]{1,10}$/;
 /**
  * How a Post-Worktree Script ended, in fixed values: its exit code, the signal
  * that ended it, and whether the timeout stopped it. Sentry DESKTOP-3D had none
- * of these and could not tell an exit from a kill.
+ * of these and could not tell an exit from a kill. A plain exit is never sent
+ * (`isPlainSetupScriptExit`), so an exit code here is one the script did not choose.
  */
 function setupScriptTags(error: WorktreeSetupScriptError): Record<string, string> {
   const tags: Record<string, string> = {};
@@ -738,7 +778,8 @@ function isRemoteLinkRefusalClass(error: unknown): boolean {
  * state, not a defect, and the refusal's text has named the host's id. Only
  * these: a pty host that timed out or exited during a start is still ours to
  * look at, and so is a host request whose wait ran out on a link that was up
- * (`HOST_NO_ANSWER`), which a host too slow for its wait sends.
+ * (`HOST_NO_ANSWER`), which a host too slow for its wait sends, and one whose
+ * answer a drop lost (`HOST_REPLY_LOST`).
  */
 export function isRemoteLinkRefusal(error: unknown): boolean {
   if (isRemoteLinkRefusalClass(error)) return true;
@@ -755,14 +796,20 @@ const HOST_METHOD = /^[A-Za-z]{1,40}$/;
  * worktree create waits four), and the link's state over the wait as main heard it (`link_state`).
  * Sentry DESKTOP-4N's 0.64.0 event had none of them, and its 0.69.0 event could not say the link was
  * down: `link_state` is main's own view, a check on the link's split of a drop from a slow host.
+ * `host_gap` says whether a drop lost part of the host's stream during the wait, and `host_took_request`
+ * whether the host had received the request. Sentry DESKTOP-7F read `link_state=connected` and neither, so
+ * nothing showed that its answer had been sent and lost.
+ * `recordSpawnFailure` sends the same tags for a host step's request at `pty_spawn` (Sentry DESKTOP-78).
  */
-function hostRequestWaitTags(error: unknown): Record<string, string> {
+export function hostRequestWaitTags(error: unknown): Record<string, string> {
   const wait = hostRequestWaitOf(error);
   if (!wait) return {};
   return {
     ...(HOST_METHOD.test(wait.method) ? { host_method: wait.method } : {}),
     ran_for: secondsBucket(wait.waitedMs),
     ...(wait.linkState ? { link_state: wait.linkState } : {}),
+    ...(wait.hostGap ? { host_gap: wait.hostGap } : {}),
+    ...(wait.hostTookRequest ? { host_took_request: wait.hostTookRequest } : {}),
   };
 }
 
@@ -801,6 +848,9 @@ export interface PreflightFailure {
  * whose folder is gone is reported here on purpose, since the folder can be our
  * own leak (DESKTOP-2P).
  *
+ * A Post-Worktree Script that exited non-zero by itself (`isPlainSetupScriptExit`,
+ * bare or wrapped) goes the same way: the script is the user's (Sentry DESKTOP-3D).
+ *
  * A start that fails once the quit has begun is the quit, not a failed start:
  * a local line, no event, no `spawn_failed` count and no key. The spawn refuses
  * itself then, and a quit takes a host's links down under starts still running
@@ -814,7 +864,10 @@ export interface PreflightFailure {
  */
 export function reportPreflightFailure(failure: PreflightFailure): void {
   try {
-    const { error, agent, agentCliVersion, startPath, alreadyCounted } = failure;
+    const { error, agentCliVersion, startPath, alreadyCounted } = failure;
+    // A refusal names the agent the spawn was starting; a caller only guesses it
+    // (Sentry DESKTOP-3Y on 0.72.0 read `agent=none` for a task on the default agent).
+    const agent = (error instanceof AgentStartRefusedError ? error.agentName : null) ?? failure.agent;
     const cause = preflightCauseOf(failure.cause, error);
     if (isAbortError(error)) return;
     if (isReported(error)) return;
@@ -829,7 +882,7 @@ export function reportPreflightFailure(failure: PreflightFailure): void {
       if (alreadyCounted !== true) trackEvent('spawn_failed', { agent: agentTag(agent), reason: cause });
       return;
     }
-    if (isRemoteLinkRefusal(error)) {
+    if (isRemoteLinkRefusal(error) || isPlainSetupScriptExit(error)) {
       markReported(error);
       // breadcrumb-ok: a fixed cause, an agent from a fixed list and a start path.
       console.warn(`[AGENT-LAUNCH] stage=preflight cause=${cause} agent=${agentTag(agent)} start_path=${startPath} expected=yes`);
@@ -1034,6 +1087,8 @@ export function reportLaunchRecovered(session: ManagedSession): void {
     sessionLabel: session.id.slice(0, 8),
     error,
     messageIsFixed: true,
+    // report-warning: the retry started the agent, so the user saw a working start.
+    level: 'warning',
   });
 }
 
@@ -1098,21 +1153,31 @@ function countLateIdHostNotScheduled(agent: string, sessionId: string): void {
   });
 }
 
-/** What each kind of session-id outcome sends: the latch it spends, its error name and fingerprint head. */
-const SESSION_ID_OUTCOME_REPORTS = {
+/** What each kind of session-id outcome sends: the latch it spends, its error name, fingerprint head and level. */
+const SESSION_ID_OUTCOME_REPORTS: Record<SessionIdCaptureOutcome['kind'], {
+  latch: Set<string>;
+  errorName: string;
+  message: string;
+  fingerprintHead: string;
+  level: HandledReportLevel;
+}> = {
   late: {
     latch: lateSessionIdAgents,
     errorName: 'AgentSessionIdCapturedLateError',
     message: 'Agent session id captured late',
     fingerprintHead: 'agent-session-id-captured-late',
+    // report-warning: the id arrived and the session runs; only its timing was off.
+    level: 'warning',
   },
   never: {
     latch: neverCapturedSessionIdAgents,
     errorName: 'AgentSessionIdNotCapturedError',
     message: 'Agent session id not captured',
     fingerprintHead: 'agent-session-id-not-captured',
+    // A later resume of this session cannot find its conversation.
+    level: 'error',
   },
-} as const;
+};
 
 /** The longest a session-id report waits on the agent's own store check. */
 const STORE_EVIDENCE_WAIT_MS = 2_000;
@@ -1310,8 +1375,8 @@ function captureSourceTag(source: unknown): string {
   return typeof source === 'string' && CAPTURE_SOURCE_TAGS.has(source) ? source : 'unknown';
 }
 
-/** Whether a bare `node` resolves where the session's hooks would look for it. */
-type NodeOnPathEvidence = 'yes' | 'no' | 'unknown';
+/** Whether a bare `node` resolves where the session's hooks would look for it (`HookNodeState`). */
+type NodeOnPathEvidence = HookNodeState;
 
 /** The longest the `node` lookup may take before it reads `unknown`. */
 const NODE_EVIDENCE_WAIT_MS = 2_000;
@@ -1326,12 +1391,18 @@ const NODE_EVIDENCE_WAIT_MS = 2_000;
  * minutes late, with no SessionStart seen, on an install whose Codex sessions
  * missed their ids too). `unknown` for a session whose hooks run somewhere
  * else, in a WSL distro or on a host, and for a lookup that fails or overruns.
- * A node that only the shell's profile adds (a PowerShell profile running a
- * version manager), or one installed after Kangentic started, reads `no` here
- * and still runs the hooks, so `no` is a hint rather than proof.
+ * A session stamped at its spawn (`nodeOnPathAtSpawn`) answers with that stamp, so
+ * this report and the launch reports agree, `login_shell` included: the node a Git
+ * Bash login profile added (`hook-node.ts`). One installed after Kangentic started
+ * reads `no` there and may still run the hooks, so `no` is a hint rather than proof.
+ * A node that only a PowerShell profile adds does not reach Claude's hooks, which run
+ * in Git Bash (DESKTOP-76).
  */
 function nodeOnPathEvidence(session: ManagedSession): Promise<NodeOnPathEvidence> {
   if (session.hostId || session.cliTarget || parseWslShellSpec(session.shell) !== null) return Promise.resolve('unknown');
+  const stamped = session.nodeOnPathAtSpawn;
+  // A spawn stamped `unknown` (its lookup still running) asks the live lookup below instead.
+  if (stamped !== undefined && stamped !== 'unknown') return Promise.resolve(stamped);
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<'unknown'>((resolve) => {
     timer = setTimeout(() => resolve('unknown'), NODE_EVIDENCE_WAIT_MS);
@@ -1414,6 +1485,7 @@ export function noteSessionIdCaptureWindowPassed(
       hook_seen: observedTag(session.agentHookLineAt),
       agent_started: observedTag(session.agentStartObservedAt),
       first_output: observedTag(session.firstOutputAt),
+      ...hookTrustTagsOf(session),
     },
     storeEvidence: boundedEvidence(storeCheck, STORE_EVIDENCE_ANSWERS, STORE_EVIDENCE_WAIT_MS),
     storeCheck,
@@ -1976,6 +2048,7 @@ export function reportSessionIdCaptureOutcome(
       { source: 'agent_session_id', ...captureTags, host_gap: hostGap },
       {},
       [outcomeReport.fingerprintHead, agent],
+      outcomeReport.level,
     );
   }
 

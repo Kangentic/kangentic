@@ -175,6 +175,8 @@ alternatives live in [docs/architecture/renderer/command-terminal.md](../../docs
   The wait answers whether the restore is over or only reached its ceiling, and the reopen keeps
   asking past the ceiling: it forgets that the panel was open only once the restore is over with
   nothing back. A restore slower than the ceiling used to leave the panel shut and erase the record.
+  It also waits for the launch check, and for the user to leave the Updates page a first launch on a
+  new version opens on: a page opening over the panel hides it, and a hide erases the record.
 - **An ended conversation is recorded, and Earlier resumes it.** `CommandTerminalHistory`
   (`ipc/helpers/command-terminal-history.ts`, table `command_terminal_history`) writes a row when
   the agent's own session id is captured, so a `/clear` or `/resume` inside a terminal ends the
@@ -287,7 +289,7 @@ alternatives live in [docs/architecture/renderer/command-terminal.md](../../docs
   The kebab and the row menu render one item list (`CommandTerminalMenuItems`), so they cannot
   drift.
 - **The rail's width and fold are one GLOBAL setting, and what it shows is resolved, never
-  written.** `AppConfig.commandTerminalRail` (`src/shared/command-terminal-rail.ts`) holds the
+  written.** `AppConfig.commandTerminalRail` (`src/shared/command-terminal/command-terminal-rail.ts`) holds the
   width its edge drag set (200 to 400, 300 by default) and whether it is folded to its 37px strip.
   `resolveRailWidth` narrows the SHOWN rail, down to 200, so the grid keeps its floor in a narrow
   row, and never saves the narrowed width. **The rail is part of the panel:** its edge drag, a
@@ -331,7 +333,7 @@ alternatives live in [docs/architecture/renderer/command-terminal.md](../../docs
 - **GEOMETRY is global, POPULATION is per-project, and the reconcile runs BEFORE the layer
   mounts.** The panel's place and the terminals' layout (`AppConfig.commandTerminalWorkspace`)
   are shared across all projects. The place is kept per grid shape
-  (`AppConfig.commandTerminalPanelByShape`, `src/shared/command-terminal-panel.ts`): one
+  (`AppConfig.commandTerminalPanelByShape`, `src/renderer/utils/command-terminal-panel.ts`): one
   terminal, two, and three or four, which share one place because they share the 2 by 2 grid's
   minimum. The shape comes from the tiled count, never from Expand. A shape with no place starts
   from the nearest saved shape's center, then the single place from before shapes
@@ -415,7 +417,8 @@ alternatives live in [docs/architecture/renderer/command-terminal.md](../../docs
   before the panel shows. Otherwise the panel would sit over the page with no toggle to hide it.
   Every one of those reads ONE check, `hooks/useCrossProjectPage.ts`, which counts a page only
   while it is in the app; never add a per-page read at a call site. News and Updates are app-wide
-  pages too, but keep the title bar and are not counted.
+  pages too, but keep the title bar and are not counted: the panel covers News, and opening it
+  closes Updates (`showPanel`).
 - **Count and tone come from the UNSCOPED session list, through one shared selector.** Both the
   toggle and the sidebar indicator read `selectCommandTerminalSummary`
   (`transient-session-slice.ts`), which derives count and tone from `sessions`
@@ -428,7 +431,7 @@ alternatives live in [docs/architecture/renderer/command-terminal.md](../../docs
   count, the slot cap and re-pairing, window reconciliation, the history, the Monitor's terminal
   rows, the end on a PTY exit or suspend, `endCommandTerminal`, the namer, the leftover reap, and
   the phone's terminal list, lifecycle feed and push context) asks `isCommandTerminalSession`
-  (`src/shared/session-owner.ts`), never `transient` alone. A workflow agent ended as a terminal
+  (`src/shared/sessions/session-owner.ts`), never `transient` alone. A workflow agent ended as a terminal
   loses the row its Workflows pane reads, so its Pause turns into a restart.
 - **Arm the pending-open flag only once a project switch is CONFIRMED.** The sidebar indicator
   switches project and reopens the panel via the same `setPendingOpenCommandTerminal` flag the
@@ -503,6 +506,8 @@ alternatives live in [docs/architecture/renderer/command-terminal.md](../../docs
   ("Restart restore") the panel opened during the restore, a queued terminal, the reopen and no
   reopen. `tests/e2e/command-terminal-restart.spec.ts` quits and relaunches the real app, stops a
   restored terminal and checks that what it started before the quit dies, and kills a real pty host.
+  `command-terminal-reopen-panel.test.ts` pins when the panel reopens, the Updates page wait
+  included.
 - **Test (search):** `tests/unit/earlier-search.test.ts` pins the renderer's match and
   `tests/unit/command-terminal-conversation-index.test.ts` the corpus on real parsers and SQLite (no
   session, no ledger, no vectors, no reach from the other searches, the purge and the sweep cap).

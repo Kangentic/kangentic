@@ -9,7 +9,7 @@ import {
   resumeBlockReasonOfMessage,
   resumeBlockToastBody,
   sessionToggleOffer,
-} from '../../shared/session-resume-eligibility';
+} from '../../shared/sessions/session-resume-eligibility';
 import type { Session, SessionDisplayState, Task } from '../../shared/types';
 import { translateText } from '../i18n/translate';
 

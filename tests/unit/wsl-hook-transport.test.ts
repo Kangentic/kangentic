@@ -30,7 +30,9 @@ import {
   wslMcpServerLaunch,
   wslReachesLoopback,
   wslStatusLineCommand,
+  WSL_REPLY_REFUSED_MESSAGE,
   type WslHookPaths,
+  type WslHookReplyKind,
 } from '../../src/main/agent/shared/wsl-hook-transport';
 import { WslHookInbox } from '../../src/main/pty/readers/wsl-hook-inbox';
 import type { McpRelayInput } from '../../src/main/pty/readers/wsl-mcp-relay';
@@ -38,7 +40,7 @@ import type { CliPlace } from '../../src/main/agent/shared/cli-target';
 import { extractTool, extractToolId } from '../../src/main/agent/shared/directive-builders';
 import { planApprovalDecisionPath } from '../../src/main/agent/shared/plan-approval-hook';
 import { encodeHookSpec } from '../../src/main/agent/shared/hook-utils';
-import { claudeBrowserPolicySpec } from '../../src/main/agent/adapters/claude/hook-manager';
+import { claudeBrowserPolicySpec, claudeDesignEditSpec } from '../../src/main/agent/adapters/claude/hook-manager';
 
 /** The directives a tool_start hook carries, from the real builders. */
 function buildToolStartDirectives(): string[] {
@@ -69,6 +71,12 @@ afterEach(() => {
 });
 
 const shAvailable = spawnSync('sh', ['-c', 'exit 0']).status === 0;
+
+/** The arguments a reply command gives the script, after `sh "<script>"`, from the real builder. */
+function replyArguments(kind: WslHookReplyKind): string[] {
+  const command = wslHookReplyCommand(wslHookPaths('C:\\Users\\dev\\proj\\.kangentic\\sessions\\s1'), PLACE, kind, 'c3BlYw==');
+  return command.slice(command.indexOf(' reply ') + 1).split(' ');
+}
 
 /** Run the session's script under sh with `stdin`, as a CLI runs a hook. */
 function runScript(
@@ -185,6 +193,13 @@ describe('hook commands', () => {
       .toBe('sh "/mnt/c/Users/dev/proj/.kangentic/sessions/s1/wsl-hooks/wsl-hook.sh" reply plan-approval c3BlYw==');
   });
 
+  it('asks a design edit to refuse when it gets no answer, and no other kind', () => {
+    expect(replyArguments('design-edit')).toEqual(['reply', 'design-edit', 'c3BlYw==', 'refuse']);
+    for (const kind of ['plan-approval', 'background-shell-hint', 'browser-policy', 'session-start-context'] as const) {
+      expect(replyArguments(kind), kind).toEqual(['reply', kind, 'c3BlYw==']);
+    }
+  });
+
   it('points the status line at the status file the distro sees', () => {
     expect(wslStatusLineCommand(paths, PLACE, `${sessionDirectory}\\status.json`))
       .toBe('sh "/mnt/c/Users/dev/proj/.kangentic/sessions/s1/wsl-hooks/wsl-hook.sh" status "/mnt/c/Users/dev/proj/.kangentic/sessions/s1/status.json"');
@@ -263,6 +278,30 @@ describe('the inbox relays MCP messages', () => {
 
     writeRequest(paths.requests, '1767225600000000001-7', 'browser-policy', spec, '{"tool_name":"mcp__playwright__browser_navigate"}');
     writeRequest(paths.requests, '1767225600000000002-8', 'browser-policy', spec, '{"tool_name":"mcp__kangentic__kangentic_browser_navigate"}');
+    inbox.start();
+
+    const denied = await waitFor(() => {
+      try { return fs.readFileSync(path.join(paths.responses, '1767225600000000001-7.res'), 'utf-8'); } catch { return null; }
+    });
+    expect(JSON.parse(denied)).toMatchObject({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny' } });
+    const allowed = await waitFor(() => {
+      try { return fs.readFileSync(path.join(paths.responses, '1767225600000000002-8.res'), 'utf-8'); } catch { return null; }
+    });
+    expect(allowed).toBe('');
+  });
+
+  it('answers a Design agent\'s file edit with the deny outside its drawing folder, and nothing inside it', async () => {
+    const sessionDirectory = makeSessionDirectory();
+    const paths = prepareWslHookTransport(sessionDirectory);
+    const eventsPath = path.join(sessionDirectory, 'events.jsonl');
+    fs.writeFileSync(eventsPath, '');
+    const inbox = new WslHookInbox({ sessionDirectory, eventsOutputPath: eventsPath, onAppended: () => undefined });
+    openInboxes.push(inbox);
+    const spec = encodeHookSpec({ ...claudeDesignEditSpec([], null), pathStyle: 'posix', folders: ['/home/dev/shop/drawings'] });
+    const editOf = (file: string): string => JSON.stringify({ tool_name: 'Write', tool_input: { file_path: file }, cwd: '/home/dev/shop' });
+
+    writeRequest(paths.requests, '1767225600000000001-7', 'design-edit', spec, editOf('/home/dev/shop/src/app.ts'));
+    writeRequest(paths.requests, '1767225600000000002-8', 'design-edit', spec, editOf('/home/dev/shop/drawings/a.html'));
     inbox.start();
 
     const denied = await waitFor(() => {
@@ -630,6 +669,32 @@ describe.runIf(shAvailable)('the script and the inbox together (needs sh)', () =
     expect(fs.readdirSync(wslHookPaths(sessionDirectory).responses)).toEqual([]);
   });
 
+  // A Design agent's edit hook that cannot reach Kangentic must block the edit: printing nothing would let
+  // it run anywhere. Every other reply kind stays silent, so the CLI's own permission flow decides.
+  it.skipIf(!shAvailable)('refuses a design edit it could not ask about, and stays silent for other kinds', async () => {
+    const sessionDirectory = makeSessionDirectory();
+    const paths = prepareWslHookTransport(sessionDirectory);
+    // Nowhere to publish, so the script gives up at once rather than after its wait.
+    fs.rmSync(paths.requests, { recursive: true, force: true });
+    const run = (args: string[], stdin: string): Promise<{ stdout: string; stderr: string; code: number | null }> =>
+      new Promise((resolve, reject) => {
+        const child = spawn('sh', [paths.script, ...args], { stdio: ['pipe', 'pipe', 'pipe'] });
+        let [stdout, stderr] = ['', ''];
+        child.stdout.on('data', (chunk: Buffer) => { stdout += chunk.toString('utf-8'); });
+        child.stderr.on('data', (chunk: Buffer) => { stderr += chunk.toString('utf-8'); });
+        child.on('error', reject);
+        child.on('close', (code) => resolve({ stdout, stderr, code }));
+        child.stdin.end(stdin);
+      });
+
+    const refused = await run(replyArguments('design-edit'), '{"tool_name":"Write"}');
+    const silent = await run(replyArguments('plan-approval'), '{}');
+
+    // The shell says first why it could not publish; the reason the agent reads ends with the refusal.
+    expect({ ...refused, stderr: refused.stderr.trimEnd().split('\n').pop() }).toEqual({ stdout: '', stderr: WSL_REPLY_REFUSED_MESSAGE, code: 2 });
+    expect({ ...silent, stderr: silent.stderr.includes(WSL_REPLY_REFUSED_MESSAGE) }).toEqual({ stdout: '', stderr: false, code: 0 });
+  });
+
   // A request can carry the MCP token. On a shared host the default umask (022) would leave it readable by
   // every account until the helper has sent it.
   it.skipIf(process.platform === 'win32')('publishes a request readable by its owner only, even under a permissive umask', async () => {
@@ -742,6 +807,68 @@ describe.runIf(shAvailable)('the script and the inbox together (needs sh)', () =
     expect(relayed[2].body).toBe(`${awkward}\n`);
     expect(fs.readdirSync(paths.responses)).toEqual([]);
     // Three calls through the real script, each starting `sleep` per poll: 1.5 s alone on Windows, over the default under load.
+  }, 20_000);
+
+  // One entry serves every session in a folder, so the server is in the session's environment (Goose).
+  it('reads the MCP server from the environment when its command names none', async () => {
+    const sessionDirectory = makeSessionDirectory();
+    prepareWslHookTransport(sessionDirectory);
+    const eventsPath = path.join(sessionDirectory, 'events.jsonl');
+    fs.writeFileSync(eventsPath, '');
+    const destinations: string[] = [];
+    const relayMcp = vi.fn(async (input: McpRelayInput) => {
+      destinations.push(input.argument);
+      return '{"jsonrpc":"2.0","id":1,"result":{}}\n';
+    });
+    const inbox = new WslHookInbox({ sessionDirectory, eventsOutputPath: eventsPath, onAppended: () => undefined, relayMcp });
+    openInboxes.push(inbox);
+    inbox.start();
+    const line = `${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' })}\n`;
+    const env = { KANGENTIC_MCP_URL: 'http://127.0.0.1:4100/mcp/p/from-env', KANGENTIC_MCP_TOKEN: 'secret-token' };
+
+    await runScript(sessionDirectory, ['mcp'], line, { env });
+    // A command that names one keeps it: entries written before this still do.
+    await runScript(sessionDirectory, ['mcp', 'http://127.0.0.1:4100/mcp/p/from-argument'], line, { env });
+
+    expect(destinations).toEqual([
+      'secret-token http://127.0.0.1:4100/mcp/p/from-env',
+      'secret-token http://127.0.0.1:4100/mcp/p/from-argument',
+    ]);
+  }, 20_000);
+
+  it('with no MCP server named, connects and lists no tools, and publishes nothing', async () => {
+    const sessionDirectory = makeSessionDirectory();
+    const paths = prepareWslHookTransport(sessionDirectory);
+    const input = [
+      { jsonrpc: '2.0', id: 0, method: 'server/discover' },
+      // Goose writes the id last.
+      { method: 'initialize', params: { protocolVersion: '2025-11-25' }, jsonrpc: '2.0', id: 1 },
+      { jsonrpc: '2.0', method: 'notifications/initialized' },
+      { jsonrpc: '2.0', id: 'two', method: 'tools/list' },
+      { jsonrpc: '2.0', id: 3, method: 'ping' },
+    ].map((message) => `${JSON.stringify(message)}\n`).join('');
+
+    const result = await runScript(sessionDirectory, ['mcp'], input, { env: { KANGENTIC_MCP_URL: '' } });
+
+    expect(result.code).toBe(0);
+    expect(result.stdout.trim().split('\n').map((line) => JSON.parse(line) as unknown)).toEqual([
+      { jsonrpc: '2.0', id: 0, error: { code: -32601, message: 'Method not found' } },
+      { jsonrpc: '2.0', id: 1, result: { protocolVersion: '2025-11-25', capabilities: { tools: {} }, serverInfo: { name: 'kangentic', version: '0.0.0' } } },
+      { jsonrpc: '2.0', id: 'two', result: { tools: [] } },
+      { jsonrpc: '2.0', id: 3, result: {} },
+    ]);
+    expect(fs.readdirSync(paths.requests)).toEqual([]);
+  }, 20_000);
+
+  it('with no MCP server named, answers an initialize that names no protocol version with a dated one', async () => {
+    const sessionDirectory = makeSessionDirectory();
+    prepareWslHookTransport(sessionDirectory);
+    const input = `${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize' })}\n`;
+
+    const result = await runScript(sessionDirectory, ['mcp'], input, { env: { KANGENTIC_MCP_URL: '' } });
+
+    const [answer] = result.stdout.trim().split('\n').map((line) => JSON.parse(line) as { result: { protocolVersion: string } });
+    expect(answer.result.protocolVersion).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   }, 20_000);
 
   it('drains what is still waiting synchronously, for the exit flush', async () => {

@@ -65,8 +65,8 @@ export function projectDbPath(projectId: string): string {
 /**
  * Optional per-project-DB initializer, run once per connection right after
  * migrations. Injected (rather than imported) so the sqlite-vec loader stays
- * out of this module's static graph, which main, the pty host and the unit
- * tests all share. Registered only by the retrieval worker
+ * out of this module's static graph, which main and the unit tests
+ * share. Registered only by the retrieval worker
  * (`retrieval/worker/retrieval-worker.ts`): main never loads sqlite-vec.
  */
 let projectDbInitializer: ((db: Database.Database) => void) | null = null;
@@ -92,7 +92,7 @@ export type DbOpenFailureNotifier = (error: unknown, failure: DbOpenFailure) => 
 /**
  * Told of every open that fails, `new Database` itself included, before the
  * error is rethrown. Injected, as `soft-db.ts` does, so this module's graph stays free of
- * Sentry: the pty host and the retrieval worker load it too, and only main
+ * Sentry: the retrieval worker loads it too, and only main
  * registers one (`src/main/index.ts`), which reports.
  */
 let dbOpenFailureNotifier: DbOpenFailureNotifier | null = null;

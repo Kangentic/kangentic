@@ -1,7 +1,7 @@
 /**
  * A phone's finished uploads as the text a desktop drop of the same files pastes into a session
  * (`useTerminalFileDrop`): each path as the session's agent names it, quoted for the session's shell, an image
- * given the agent's own image text, one packet per file. The pure parts are `src/shared/terminal-paste.ts`, the
+ * given the agent's own image text, one packet per file. The pure parts are `src/shared/terminal/terminal-paste.ts`, the
  * renderer's drop's own helpers, so the two cannot drift.
  *
  * The one thing a drop does that this does not is re-encode an image the agent cannot attach as a PNG: main has no
@@ -13,7 +13,7 @@ import { placeFromStored, cliPathForTarget } from '../../agent/shared/cli-target
 import { agentRegistry } from '../../agent/agent-registry';
 import type { IpcContext } from '../../ipc/ipc-context';
 import type { SessionManager } from '../../pty/session-manager';
-import { convertPathForShell, dropPastePackets, quoteForShell, resolveImagePasteText } from '../../../shared/terminal-paste';
+import { convertPathForShell, dropPastePackets, quoteForShell, resolveImagePasteText } from '../../../shared/terminal/terminal-paste';
 import type { StagedUpload, UploadStore } from './upload-store';
 
 /** Why a paste into an agent's input is refused right now: an open prompt or dialog would take it as its answer. */

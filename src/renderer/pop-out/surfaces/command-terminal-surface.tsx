@@ -19,9 +19,14 @@ export const commandTerminalSurface: SurfaceDescriptor<'command-terminal'> = {
   kind: 'command-terminal',
   Root: PopOutCommandTerminalRoot,
 
-  bootstrap: (_params, { signal }) => {
+  bootstrap: (params, { signal }) => {
     const sessions = window.electronAPI.sessions;
     const unsubscribers = [
+      window.electronAPI.popOut.onCommandTerminalReveal((session) => {
+        if (session.projectId === params.projectId) {
+          useSessionStore.getState().requestCommandTerminalReveal(session);
+        }
+      }),
       sessions.onStatus((_sessionId, session) => {
         enqueueSessionUpdate(() => useSessionStore.getState().upsertSession(session));
       }),

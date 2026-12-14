@@ -14,7 +14,7 @@
 import { exec, execFile } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import path from 'node:path';
-import { isSamePath } from '../../../shared/paths';
+import { isSamePath } from '../../shared/paths';
 import { timeSyncWork } from '../../diagnostics/event-loop-lag';
 import type { HostExecFailure, HostExecRequest, HostExecResult } from './protocol';
 

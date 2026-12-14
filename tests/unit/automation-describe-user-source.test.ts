@@ -11,7 +11,7 @@ import {
   describeAutomationMarks,
   describeAutomationMarksInWords,
   describeAutomationTextMatch,
-} from '../../src/shared/automation-describe';
+} from '../../src/shared/automations/automation-describe';
 import { englishI18n } from '../../src/shared/i18n/english';
 import { openTestDatabase } from './helpers/test-database';
 import { runProjectMigrations } from '../../src/main/db/migrations/project-schema';

@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it, expect, vi, beforeEach, afterEach, beforeAll, afterAll } from 'vitest';
-import { adaptCommandForShell, quoteArg } from '../../src/shared/paths';
+import { adaptCommandForShell, quoteArg } from '../../src/main/shared/paths';
 import {
   createShellArgvProbe,
   installedPowerShellHosts,

@@ -15,9 +15,9 @@ sources:
     title: renameCommandTerminal, setCommandTerminalLabel, endCommandTerminal
   - resource: src/main/ipc/helpers/command-terminal-leftovers.ts
   - resource: src/main/ipc/helpers/command-terminal-background-session.ts
-  - resource: src/shared/command-terminal-name.ts
-  - resource: src/shared/command-terminal-rail.ts
-  - resource: src/shared/command-terminal-panel.ts
+  - resource: src/shared/command-terminal/command-terminal-name.ts
+  - resource: src/shared/command-terminal/command-terminal-rail.ts
+  - resource: src/renderer/utils/command-terminal-panel.ts
     title: The panel's place per grid shape
   - resource: src/renderer/utils/folding-edge-drag.ts
   - resource: src/renderer/components/terminal/context-bar-fold.ts
@@ -31,7 +31,7 @@ sources:
   - resource: src/renderer/pop-out/roots/PopOutCommandTerminalRoot.tsx
   - resource: src/renderer/pop-out/surfaces/command-terminal-surface.tsx
   - resource: src/renderer/hooks/useCommandBar.ts
-  - resource: src/shared/terminal-input-content.ts
+  - resource: src/main/pty/terminal-input-content.ts
   - resource: src/renderer/components/layout/TitleBar.tsx
   - resource: src/renderer/components/layout/app-chrome.ts
     title: The app rail's edge, where the panel's layer starts
@@ -41,7 +41,7 @@ sources:
   - resource: src/main/ipc/helpers/command-terminal-browser.ts
     title: A terminal's browser ends with the terminal
   - resource: src/main/browser/command-terminal-browser-store.ts
-  - resource: src/shared/browser-owner.ts
+  - resource: src/shared/browser/browser-owner.ts
 ---
 # Command Terminal
 
@@ -238,7 +238,7 @@ neutral selected-row fill (blue is Add terminal's alone). A mark's click brings 
 is its row menu. The strip has no Stop and no Earlier.
 
 Width and fold are one global setting, `AppConfig.commandTerminalRail`, kept across projects and
-restarts (`src/shared/command-terminal-rail.ts`, `useCommandTerminalRail`). What the rail shows is
+restarts (`src/shared/command-terminal/command-terminal-rail.ts`, `useCommandTerminalRail`). What the rail shows is
 resolved from it: in a row too narrow for the saved width beside the terminals' grid at its 630px
 floor, the rail shows narrower, down to 200, and the saved width comes back when there is room.
 Nothing writes the narrowed width back. The panel and
@@ -411,7 +411,7 @@ SessionManager's own events, in main:
   task's conversation is not a terminal's.
 - **A row is listed only once someone used the terminal.** `Session.hasUserInput` is set in main
   from the input's content. The pty host judges it (`writeCarriesUserContent`,
-  `src/shared/terminal-input-content.ts`, on a `'user'` write, whether it came on a renderer's own
+  `src/main/pty/terminal-input-content.ts`, on a `'user'` write, whether it came on a renderer's own
   port or from main) and reports it as a `userInput` event (the first at once, later ones
   throttled, see [Output streaming](../sessions/output-streaming.md)), which main turns into
   `markUserInput`; a `TerminalSubmit.submitContent` paste calls `markUserInput` directly: a keystroke, a
@@ -480,7 +480,9 @@ part is small, because it already adopts a live terminal into its slot:
   `AppConfig.commandTerminalOpenProjectId` on each open and hide, skipping the first value so a
   boot's closed panel cannot erase it, and a quit writes nothing, so the record survives. After
   `restoreWorkspaceForProject` the cold path calls `reopenCommandTerminalPanelAfterRestart`
-  (`reopen-panel.ts`), which waits for the restore, re-lists the sessions from main, and arms the
+  (`reopen-panel.ts`), which waits for the restore and for the launch check, holds while a
+  first-launch Updates page is up (`launchChecked` and `landing` in `updater-store.ts`) so the
+  panel never opens over it, re-lists the sessions from main, and arms the
   pending-open flag only if a terminal of that project is live. The re-list is what the decision
   reads: main's wait answers once every restored terminal is registered, but the replica learns of
   them from pushes that can trail that answer, and a reload mid-restore gives it a boot list taken
@@ -840,7 +842,8 @@ shares the summarize rate limit (`autoNameRateLimitPerHour`) with the task namer
 when it cannot name, skips the synthetic PTY-activity prompt,
 and writes through `setCommandTerminalLabel`, which emits `session-changed` once. The window title,
 the Monitor row, the phone's list and its push alerts all read the name from the registry row
-through `commandTerminalDisplayName`, falling back to "Command Terminal N".
+through `commandTerminalDisplayName`, falling back to "Command Terminal N". That title is a shared
+descriptor each reader shows in its own language, so the quoted form here is its English text.
 
 Naming needs an agent whose prompt event carries the prompt's text, and most hooks report only that
 a prompt was submitted. Two agents report it: Claude Code, because a Command Terminal's start passes
@@ -973,7 +976,7 @@ windows is reconciled to the current project's live Command Terminal sessions on
 `command-window-reconcile.ts`).
 
 The place is kept per grid shape (`AppConfig.commandTerminalPanelByShape`,
-`src/shared/command-terminal-panel.ts`): one terminal, two side by side, and three or four,
+`src/renderer/utils/command-terminal-panel.ts`): one terminal, two side by side, and three or four,
 which share a place because both are two columns by two rows with the same minimum, so a fourth
 terminal never moves the panel. The shape comes from how many terminals the panel tiles; Expand
 is transient and never switches places. It was one place shared by every count, and that shipped
@@ -1037,7 +1040,7 @@ and the Running row's menu, the green `BrowserAliveGlobe` after a Running row's 
 mark's corner (red, with its own tip, while the page has stopped, from main's `browser:crashedSurfaces`
 push), the Monitor row's globe, and pop out, to a window named for the terminal as a task's
 is for its task (`PopOutSurfaceRoot.tsx`). It is keyed by the slot's owner key,
-`command-terminal::<projectId>::<slot>` (`src/shared/browser-owner.ts`), in the same session-store
+`command-terminal::<projectId>::<slot>` (`src/shared/browser/browser-owner.ts`), in the same session-store
 sets a task uses. The key carries the project because the sets are flat and the pane outlives a
 project switch, and the slot rather than the session because a branch switch or a resume in place
 respawns the slot under a new id.
@@ -1122,12 +1125,17 @@ window's claim, so a mounted `ShellPane` registers itself (`registerShellPaneMou
 publisher of the focused set adds the mounted shells: the main window's coordinator (rule 6), the
 detached Command Terminal window and the detached Agent Monitor.
 
-## One title-bar toggle
+## The title-bar toggle and saved prompts
 
-The title bar holds one control, and it is the Command Terminal's: a plain open/close **toggle**
-(`useCommandBar().open` / `close`, `TitleBar.tsx`'s `quick-session-button`) that never spawns a
-terminal, so there is always a discoverable one-click way to hide the panel even when it is
-maximized over the backdrop. Until the panel, a second **New terminal** button sat to its left
+The Command Terminal button is a plain open/close **toggle** (`useCommandBar().open` / `close`,
+`TitleBar.tsx`'s `quick-session-button`). It can hide the panel with one click when it is
+maximized over the backdrop. A saved prompt starts a fresh session in the current project from
+the board toolbar's **Prompts** menu (`PromptsButton`). A running terminal's own menu has a
+Prompts flyout that sends to its agent instead. Main resolves the saved prompt by project and ID
+when it reserves the Command Terminal slot. The renderer reveals that slot after the session starts. The same path
+works when the panel is in its own window.
+
+Until the panel, a second **New terminal** button sat to the left of the toggle
 while the layer was open, so the title bar shifted as the panel opened and closed. It moved into
 the panel, where it disables with its reason once the project's windows and live terminals
 together hold `MAX_COMMAND_TERMINALS` slots. It first went to the rail's foot, which put it about
@@ -1152,17 +1160,17 @@ The toggle is a labeled pill at the title bar's right end, before the window but
 app rail it was the left-most icon in a row of icon-only buttons (Quick Find, Agent Monitor,
 Knowledge Graph, Usage Stats, Announcements, Settings), whose names showed only in tooltips. Those
 moved to the app rail (`AppRail.tsx`), where each shows its name under its icon. Command Terminal
-stayed in the title bar because it is the one feature tied to the open project. The pill shows
+stayed in the title bar because it is tied to the open project. The pill shows
 its name, so its tooltip never repeats it: it says what the terminals are doing, or what the next
 press does. With the panel open the pill is filled.
 
 A page that spans projects has no Command Terminal. The Workflows page came first (task #1376).
 There an open workflow homed in another project sat under the current project's name, and the pill
 offered that project's terminals. Usage, the Monitor and the Graph followed (task #1383), since each
-shows every project's agents, spend or conversations. On these pages the title bar shows neither
-the pill nor the project name (`TitleBar`'s `showProjectContext`), and the page and the panel are
-never up together. Opening the page hides the panel, whose terminals keep running and reattach on
-the board. Usage used to leave an open panel over itself, which with no pill on the page would
+shows every project's agents, spend or conversations. On these pages the title bar hides the
+project name and Command Terminal (`TitleBar`'s `showProjectContext`). The page
+and the panel are never up together. Opening the page hides the panel, whose terminals keep running
+and reattach on the board. Usage used to leave an open panel over itself, which with no pill on the page would
 have had no way to hide it. Ctrl+Shift+P does nothing on the page, and stays bound so the key never
 reaches a terminal there. Every other way of opening the panel (a notification, the Monitor's
 terminal row, the sidebar indicator) closes the page first, in `useCommandBar`'s `showPanel`, so the
@@ -1196,7 +1204,7 @@ The toggle glyph's stroke color is the aggregate activity of the project's termi
 (active-green working, attention-amber needs-you, muted rest, via the central `--kng-active` and
 `--kng-attention` tokens), and the working state blinks its whole prompt like a live shell
 cursor (`.kng-blink`, shipped with the mark). The pill takes a faint tint and a soft edge of that
-color and its name stays neutral, so the title bar's one control is not the window's focal point. The working glyph marched a travelling dash until 2026-08-07; a
+color and its name stays neutral. The working glyph marched a travelling dash until 2026-08-07. A
 rounded rect cannot carry a composited travelling dash, so the working chip was redesigned
 rather than left stalling.
 

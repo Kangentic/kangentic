@@ -33,7 +33,7 @@ import {
   type CliTarget,
 } from '../../src/main/agent/shared/cli-target';
 import type { WslDistroFacts } from '../../src/main/agent/shared/wsl-distro';
-import { parseWslUncPath } from '../../src/shared/paths';
+import { parseWslUncPath } from '../../src/main/shared/paths';
 import type { StoredCliTarget } from '../../src/shared/types';
 
 const FACTS: WslDistroFacts = {

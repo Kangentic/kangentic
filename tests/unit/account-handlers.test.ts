@@ -24,6 +24,7 @@ interface FakeSession {
   agentName: string;
   resuming?: boolean;
   workflowId?: string;
+  designAgentFor?: string;
   agentSessionId?: string;
   cwd?: string;
 }
@@ -153,7 +154,7 @@ const { withTaskLock } = await import('../../src/main/ipc/task-lifecycle-lock');
 const { forgetRecapSession, markRecapSession, recapKindOf, resetRecapSessionsForTests, whenRecapTurnEnds } = await import('../../src/main/automations/turn-end/recap-turns');
 
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
-import type { AgentAccount } from '../../src/shared/agent-accounts';
+import type { AgentAccount } from '../../src/shared/agent/agent-accounts';
 
 const TEN_MINUTES_MS = 10 * 60 * 1000;
 const PROJECT_ID = 'project-1';
@@ -353,6 +354,15 @@ describe('what registration gives the account service and the session manager', 
 
     expect(dependencies.countProblem).toBe(accountReport.countAccountProblem);
     expect(dependencies.hostSchedulingGap).toBe(gapModule.hostSchedulingGap);
+  });
+
+  // Sentry DESKTOP-4R: without it a listed login is never counted as one that arrived while away.
+  it('gives the service the app-unfocused-since reader from the run-state tags', async () => {
+    hoisted.adapters = { 'move-agent': adapterFor('move-agent') };
+    const dependencies = (register() as unknown as { dependencies: Record<string, unknown> }).dependencies;
+    const runStateModule = await import('../../src/main/analytics/run-state-tags');
+
+    expect(dependencies.appUnfocusedSince).toBe(runStateModule.appUnfocusedSince);
   });
 
   it('gives the session manager a resolver of an account\'s home: the folder, null for the own login, undefined for no row', () => {
@@ -654,6 +664,21 @@ describe('ACCOUNTS_SWITCH_TO restarting sessions', () => {
     expect(hoisted.restartTerminal.mock.calls[0].slice(1, 4)).toEqual(['terminal', second.id, undefined]);
     expect(hoisted.restartWorkflow.mock.calls[0].slice(1, 4)).toEqual(['workflow-1', second.id, undefined]);
     expect(hoisted.restart).not.toHaveBeenCalled();
+  });
+
+  it('leaves a task\'s Design agent out of a move: the task\'s next one starts on the new account', async () => {
+    hoisted.adapters = { 'move-agent': adapterFor('move-agent') };
+    const { own, second } = seedAccounts('move-agent');
+    register();
+    addSession({ id: 'design', taskId: 'design-own-id', agentName: 'move-agent', accountId: own.id, transient: true, designAgentFor: 'task-1' });
+    addSession({ id: 'terminal', taskId: 'tag-1', agentName: 'move-agent', accountId: own.id, transient: true });
+
+    const result = await invoke(IPC.ACCOUNTS_SWITCH_TO, second.id);
+
+    expect(result).toMatchObject({ ok: true, moved: 1, pending: 0, failed: 0 });
+    expect(hoisted.restartTerminal).toHaveBeenCalledTimes(1);
+    expect(hoisted.restart).not.toHaveBeenCalled();
+    expect(hoisted.restartWorkflow).not.toHaveBeenCalled();
   });
 
   it('leaves a working session waiting, and moves it at its turn end', async () => {

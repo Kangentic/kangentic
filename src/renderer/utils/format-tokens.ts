@@ -1,7 +1,7 @@
 import { i18n } from '@lingui/core';
 import { msg } from '@lingui/core/runtime-macro';
-import { parseModelId, type ModelDisplayGroup } from '../../shared/model-id';
-import { isContextOccupancyKnown, isContextWindowKnown } from '../../shared/context-occupancy';
+import { parseModelId, type ModelDisplayGroup } from '../../shared/agent/model-id';
+import { isContextOccupancyKnown, isContextWindowKnown } from '../../shared/sessions/context-occupancy';
 import type { ModelAliasOption } from '../../shared/types';
 
 /** Compact token units, smallest first. A cache-read total passes a billion on
@@ -115,11 +115,7 @@ export function aliasRowView(
   };
 }
 
-/** Heading over a model picker's floating alias rows. The English constant
- *  stays for callers not yet switched to `modelAliasGroupHeading`. */
-export const MODEL_ALIAS_GROUP_HEADING = 'Latest';
-
-/** `MODEL_ALIAS_GROUP_HEADING` in the session's language, read where it renders. */
+/** Heading over a model picker's floating alias rows, read where it renders. */
 export function modelAliasGroupHeading(): string {
   return i18n._(msg`Latest`);
 }

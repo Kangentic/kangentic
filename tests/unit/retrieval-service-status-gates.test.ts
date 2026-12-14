@@ -27,7 +27,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
 import type { Project } from '../../src/shared/types';
-import { waitingCorporaOf, type SummaryActivity } from '../../src/shared/index-summary';
+import { waitingCorporaOf, type SummaryActivity } from '../../src/shared/retrieval/index-summary';
 import type { BranchSize } from '../../src/main/retrieval/code/code-status';
 import type { SummarySchedulerDeps } from '../../src/main/retrieval/summary/summary-scheduler';
 import { BoardEventBus } from '../../src/main/mobile-bridge/board-event-bus';

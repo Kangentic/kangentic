@@ -5,7 +5,7 @@
  *
  * The warn line passes the caught error as its OWN console.warn argument
  * rather than interpolating it into the tagged template string. That is what
- * lets the Sentry breadcrumb policy (src/shared/sentry-breadcrumbs.ts) reduce
+ * lets the Sentry breadcrumb policy (src/shared/error-reporting/sentry-breadcrumbs.ts) reduce
  * it to name and code instead of forwarding the error's free-text message,
  * which is not guaranteed to be path-shaped (redactPaths only catches text
  * that reads as a filesystem path). A prior version wrote `${error}` straight
@@ -40,7 +40,7 @@ vi.mock('node:fs', async (importOriginal) => {
 });
 
 import { ensureSpawnHelperPermissions } from '../../src/main/pty/spawn/spawn-helper-permissions';
-import { filterBreadcrumb } from '../../src/shared/sentry-breadcrumbs';
+import { filterBreadcrumb } from '../../src/shared/error-reporting/sentry-breadcrumbs';
 
 const originalPlatform = process.platform;
 

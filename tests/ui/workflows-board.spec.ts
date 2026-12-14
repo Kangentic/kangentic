@@ -6,11 +6,11 @@
  * links overlay), and New workflow from a To Do card.
  *
  * Every reason asserted here is the sentence main refuses with
- * (`src/shared/workflow-refusals.ts`), asked through the same predicate
- * (`src/shared/workflow-lock.ts`). Assertions read state (attributes, text,
+ * (`src/shared/workflows/workflow-refusals.ts`), asked through the same predicate
+ * (`src/shared/workflows/workflow-lock.ts`). Assertions read state (attributes, text,
  * counts), never pixel geometry (.claude/rules/cross-platform-parity.md).
  */
-import { test, expect, chromium, type Browser, type Page } from '@playwright/test';
+import { test, expect, chromium, type Browser, type Locator, type Page } from '@playwright/test';
 import path from 'node:path';
 import { waitForViteReady, gotoVite, computedColor, toastCountRightNow } from './helpers';
 import { openWorkflowOnPage, closeWorkflowsPage } from './helpers/workflows-page';
@@ -49,6 +49,8 @@ interface Options {
    * has stopped, so a person may move it: a test of the lock names its card here.
    */
   agents?: Record<number, 'thinking' | 'permission' | 'idle'>;
+  /** The tasks whose agent the idle timeout paused, by number. */
+  pausedWhileIdle?: number[];
   /** Override where #414 sits. */
   lane414?: number;
   /** The workflow was made from #409, which Start moved to Done (board 7's superseded row). */
@@ -98,7 +100,17 @@ function seedScript(options: Options): string {
     title,
     finished ? 6 : id === 414 && options.lane414 !== undefined ? options.lane414 : lane,
   ]);
+  // #414's running session as the Agent Monitor lists it.
+  const monitorRows = options.session414 ? [{
+    sessionId: 'sess-414', projectId: PROJECT_ID, projectName: 'kangentic',
+    taskId: 't414', taskTitle: 'Refuse to spawn past the hard cap', outputPeek: [], displayId: 414,
+    columnName: 'Executing', commandTerminalBranch: null, labels: [], prUrl: null, prNumber: null, prState: null,
+    agentName: 'claude', modelDisplayName: 'Opus 5', effort: 'medium', permissionMode: 'auto',
+    startedAt: '2026-01-01T00:00:00.000Z', exitedAt: null, status: 'running', activity: 'thinking', activityReason: null,
+    lastEvent: null, contextPercent: null, isolated: false, isCommandTerminal: false,
+  }] : [];
   return `
+    window.__mockMonitorRows = ${JSON.stringify(monitorRows)};
     window.__mockWorkflows = ${JSON.stringify(options.homeElsewhere ? [decoy, workflow] : [workflow])};
     window.__mockWorkflowLinks = ${JSON.stringify(links)};
     window.__mockWorkflowStalls = ${JSON.stringify(options.stalls ?? {})};
@@ -158,6 +170,14 @@ function seedScript(options: Options): string {
           pid: 9000, status: 'running', shell: 'bash', cwd: '/mock/kangentic', startedAt: ts, exitCode: null,
         });
         state.activityCache[sessionId] = agents[id];
+      });
+      ${JSON.stringify(options.pausedWhileIdle ?? [])}.forEach(function (id) {
+        var sessionId = 'sess-paused-' + id;
+        state.tasks.find(function (task) { return task.display_id === id; }).session_id = sessionId;
+        state.sessions.push({
+          id: sessionId, taskId: 't' + id, projectId: '${PROJECT_ID}',
+          pid: null, status: 'suspended', suspendedBy: 'auto', shell: 'bash', cwd: '/mock/kangentic', startedAt: ts, exitCode: null,
+        });
       });
       if (${options.session414 ? 'true' : 'false'}) {
         state.tasks.find(function (task) { return task.id === 't414'; }).session_id = 'sess-414';
@@ -1326,63 +1346,60 @@ test.describe('Workflow tasks on the board', () => {
     }
   });
 
-  // A running workflow that stalled on a task (its recovery ran out, a pause
-  // stopped it, or it cannot start) says so on the card's strip, where new
-  // information goes, and in the Workflows page's header, with why on hover.
-  test('marks the task a running workflow stalled on, on its card and in the Workflows header', async () => {
+  // A task a running workflow stalled on (its recovery ran out, a pause stopped
+  // it, or it cannot start) wears the flag in its title row, on both its cards,
+  // whatever became of its agent (#1432). The flag has no tip.
+  test('flags the tasks a running workflow stalled on, on the board and the canvas', async () => {
     const reason = 'the step check could not run.';
-    const { browser, page } = await launch({ stalls: { t414: reason } });
+    // #413's agent paused while idle, #414 has none, and #419 never left To Do.
+    const { browser, page } = await launch({ stalls: { t413: reason, t414: reason, t419: reason }, pausedWhileIdle: [413] });
     try {
-      const mark = boardCard(page, 't414').locator('[data-testid="workflow-card-stalled"]');
-      await expect(mark).toBeVisible();
-      await expect(mark).toHaveAccessibleName('Stalled');
-      await expect(mark).toHaveAccessibleDescription(`Stalled: ${reason}`);
-      // Only the task it stalled on.
-      await expect(boardCard(page, 't413').locator('[data-testid="workflow-card-stalled"]')).toHaveCount(0);
+      const boardMark = (id: string) => boardCard(page, id).locator('[data-card-title-row] svg[data-mark]');
+      const canvasMark = (id: string) => page.locator(`[data-workflow-task-key="${id}"] [data-card-title-row] svg[data-mark]`);
+      const expectFlag = async (mark: Locator) => {
+        await expect(mark).toHaveAttribute('data-mark', 'agent-stopped');
+        await expect(mark).toHaveClass(/text-attention/);
+        await expect(mark).toHaveAccessibleName('Stopped');
+        await expect(mark).toHaveAccessibleDescription('');
+      };
 
-      await openMenu(page, 't414');
-      await byTestId(page, 'context-open-workflow').click();
-      await expect(byTestId(page, 'workflows-view')).toBeVisible();
-      const header = byTestId(page, 'workflow-stalled');
-      await expect(header).toBeVisible();
-      await expect(header).toHaveAccessibleName('Stalled on #414');
-      await expect(header).toHaveAccessibleDescription(`#414: ${reason}`);
-      // The canvas card carries the same mark.
-      await expect(page.locator('[data-workflow-task-key="t414"] [data-testid="workflow-card-stalled"]')).toBeVisible();
+      await test.step('on the board', async () => {
+        for (const id of ['t413', 't414', 't419']) await expectFlag(boardMark(id));
+        await expect(boardCard(page, 't413')).toContainText('Paused while idle');
+        await expect(boardCard(page, 't419')).toContainText('Queued...');
+        // Only the tasks it stalled on.
+        await expect(boardMark('t415')).toHaveCount(0);
+        await expect(byTestId(page, 'app-rail-workflows-mark')).toHaveAttribute('data-tone', 'attention');
+      });
+
+      await test.step('on the canvas', async () => {
+        await openMenu(page, 't414');
+        await byTestId(page, 'context-open-workflow').click();
+        await expect(byTestId(page, 'workflows-view')).toBeVisible();
+        for (const id of ['t413', 't414', 't419']) await expectFlag(canvasMark(id));
+        await expect(canvasMark('t415')).toHaveCount(0);
+      });
     } finally {
       await browser.close();
     }
   });
 
-  // Two stalled tasks: the header's line counts them instead of naming one, and
-  // its description lists each task with its own reason. #413 and #414 are both
-  // in progress; a task in Done is never stalled, so #411 or #412 would not count.
-  test('counts the tasks a running workflow stalled on in the Workflows header, and lists each with why', async () => {
-    const reasonFirst = 'the step check could not run.';
-    const reasonSecond = 'its recovery ran out.';
-    const { browser, page } = await launch({ stalls: { t413: reasonFirst, t414: reasonSecond } });
+  // A person answered, so the agent works again; its stall stands until that turn is judged.
+  test('shows the working ring, not the flag, on a stalled task whose agent is working', async () => {
+    const { browser, page } = await launch({ stalls: { t414: 'the step check could not run.' }, agents: { 414: 'thinking' } });
     try {
-      await openMenu(page, 't414');
-      await byTestId(page, 'context-open-workflow').click();
-      await expect(byTestId(page, 'workflows-view')).toBeVisible();
-      const header = byTestId(page, 'workflow-stalled');
-      await expect(header).toBeVisible();
-      await expect(header).toHaveAccessibleName('Stalled on 2 tasks');
-      // Each stalled task and why, in task order, joined by a space.
-      await expect(header).toHaveAccessibleDescription(`#413: ${reasonFirst} #414: ${reasonSecond}`);
-      // Both canvas cards carry the mark.
-      await expect(page.locator('[data-workflow-task-key="t413"] [data-testid="workflow-card-stalled"]')).toBeVisible();
-      await expect(page.locator('[data-workflow-task-key="t414"] [data-testid="workflow-card-stalled"]')).toBeVisible();
+      const mark = boardCard(page, 't414').locator('[data-card-title-row] svg[data-mark]');
+      await expect(mark).toHaveAttribute('data-mark', 'agent-working');
     } finally {
       await browser.close();
     }
   });
 
-  test('shows no stall while the workflow is paused, which its state already says', async () => {
+  test('flags no task while the workflow is paused, which its state already says', async () => {
     const { browser, page } = await launch({ state: 'paused', stalls: { t414: 'the step check could not run.' } });
     try {
       await expect(boardCard(page, 't414').locator('[data-testid="workflow-card-strip"]')).toBeVisible();
-      await expect(boardCard(page, 't414').locator('[data-testid="workflow-card-stalled"]')).toHaveCount(0);
+      await expect(boardCard(page, 't414').locator('[data-mark="agent-stopped"]')).toHaveCount(0);
     } finally {
       await browser.close();
     }
@@ -1419,6 +1436,45 @@ test.describe('Workflow tasks on the board', () => {
       await expect(byTestId(page, 'workflow-name')).toContainText('Usage budgets');
       await expect(byTestId(page, 'workflow-name')).not.toContainText('Decoy plan');
       await expect(byTestId(page, 'workflow-inspector-title')).toContainText('Refuse to spawn past the hard cap');
+
+      // #1401: the first crumb is the board it was opened from, not the workflow's
+      // home, and it goes back there with the page closed.
+      const crumb = byTestId(page, 'workflow-crumb-origin');
+      await expect(crumb).toHaveAttribute('data-crumb-kind', 'project');
+      await expect(crumb).toHaveAccessibleName('kangentic');
+      await crumb.click();
+      await expect(byTestId(page, 'workflows-view')).toHaveCount(0);
+      await expect(boardCard(page, 't414')).toBeVisible();
+      expect(await currentProjectId()).toBe(PROJECT_ID);
+    } finally {
+      await browser.close();
+    }
+  });
+
+  // #1401. What a user loses if this goes: a way back to the Monitor they opened
+  // the workflow from, with the task window they were in still on it.
+  test('Open workflow from a task window over the Agent Monitor names the Monitor, and its crumb reopens it with that window', async () => {
+    const { browser, page } = await launch({ session414: true });
+    try {
+      await byTestId(page, 'agent-monitor-button').click();
+      const monitor = byTestId(page, 'monitor-page');
+      await monitor.waitFor({ state: 'visible', timeout: 10000 });
+      await monitor.locator('[data-session-id="sess-414"] [data-testid="monitor-card-title"]').click();
+      const monitorWindow = page.locator('#monitor-detail-layer-root [data-testid^="window-frame-"]');
+      await expect(monitorWindow).toHaveCount(1);
+      await monitorWindow.locator('[data-testid="workflow-toggle"]').click();
+      await monitorWindow.locator('[data-testid="task-workflow-panel"] [data-testid="workflow-open-task"]').click();
+
+      await expect(byTestId(page, 'workflows-view')).toBeVisible();
+      await expect(monitor).toHaveCount(0);
+      const crumb = byTestId(page, 'workflow-crumb-origin');
+      await expect(crumb).toHaveAttribute('data-crumb-kind', 'monitor');
+      await expect(crumb).toHaveAccessibleName('Agent Monitor');
+
+      await crumb.click();
+      await expect(monitor).toBeVisible();
+      await expect(byTestId(page, 'workflows-view')).toHaveCount(0);
+      await expect(monitorWindow).toHaveCount(1);
     } finally {
       await browser.close();
     }
@@ -1457,9 +1513,13 @@ test.describe('Workflow tasks on the board', () => {
       await boardCard(page, 't414').click();
       const header = page.locator('[data-testid="task-detail-dialog"] [data-testid="task-detail-titlebar"]');
       await header.locator('[data-pill-id="workflow"]').waitFor({ state: 'visible' });
+      // A narrow header folds Prompts into the window menu, so the window takes the full width.
+      await header.locator('[data-testid="task-detail-maximize"]').click();
+      await header.locator('[data-pill-id="prompts"]').waitFor({ state: 'visible' });
       const pillIds = await header.locator('[data-pill-id]').evaluateAll((pills) => pills.map((pill) => pill.getAttribute('data-pill-id')));
       expect(pillIds.indexOf('conversation')).toBeGreaterThanOrEqual(0);
-      expect(pillIds.indexOf('workflow')).toBe(pillIds.indexOf('conversation') + 1);
+      // Prompts sits between them.
+      expect(pillIds.slice(pillIds.indexOf('conversation'))).toEqual(['conversation', 'prompts', 'workflow']);
       // The session header keeps its own divider before the window controls; the form's is separate.
       await expect(header.locator('[data-testid="edit-titlebar-divider"]')).toHaveCount(0);
     } finally {

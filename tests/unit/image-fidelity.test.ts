@@ -1,11 +1,11 @@
 /**
  * Unit coverage for the shared image pixel budget
- * (`src/shared/image-fidelity.ts`), which both the main-process terminal paste
+ * (`src/shared/board/image-fidelity.ts`), which both the main-process terminal paste
  * path and the renderer attachment path size by.
  */
 
 import { describe, it, expect } from 'vitest';
-import { IMAGE_LONG_EDGE_CAP, resolveResizeTarget } from '../../src/shared/image-fidelity';
+import { IMAGE_LONG_EDGE_CAP, resolveResizeTarget } from '../../src/shared/board/image-fidelity';
 
 describe('IMAGE_LONG_EDGE_CAP', () => {
   it('sits at the measured clamp, not below it', () => {

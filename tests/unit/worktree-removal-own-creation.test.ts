@@ -26,7 +26,7 @@ import {
   isWorktreeCreationInFlight,
   tryHoldWorktreeCreation,
 } from '../../src/main/git/worktree-creation-registry';
-import { isSamePath } from '../../src/shared/paths';
+import { isSamePath } from '../../src/main/shared/paths';
 
 // Real git and real renames: give the file room under a loaded run.
 vi.setConfig({ testTimeout: 60_000 });

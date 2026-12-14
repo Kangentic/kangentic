@@ -6,7 +6,7 @@ import {
   orderingReset,
   topAccountWithRoom,
 } from '../../src/main/accounts/account-order';
-import type { AgentAccount } from '../../src/shared/agent-accounts';
+import type { AgentAccount } from '../../src/shared/agent/agent-accounts';
 import type { RateLimitWindow } from '../../src/shared/types';
 
 const NOW = 1_800_000_000;

@@ -11,7 +11,7 @@ vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }));
 vi.mock('../../src/main/db/database', () => ({ getProjectDb: vi.fn() }));
 
 import { forcePreviewCheapModels } from '../../src/devtools/main/ephemeral-projects';
-import { stableAutomationTypes } from '../../src/shared/automation-manifest';
+import { stableAutomationTypes } from '../../src/shared/automations/automation-manifest';
 
 interface EmittedPreviewAutomation {
   name: string;

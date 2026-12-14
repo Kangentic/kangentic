@@ -6,9 +6,9 @@ import { shortRefLabel, useBaseRefKind } from './useBaseRefKind';
 import { fetchProjectProbe } from '../utils/project-probe';
 import type { ReactNode } from 'react';
 import { computeBranchHint, resolveWorktreeBlocker, type WorktreeBlocker } from '../utils/worktree-placement';
-import { isValidGitBranchName } from '../../shared/git-utils';
-import { slugify, computeAutoBranchName } from '../../shared/slugify';
-import { taskUsesWorktree } from '../../shared/worktree-choice';
+import { isValidGitBranchName } from '../../shared/git/git-utils';
+import { slugify, computeAutoBranchName } from '../../shared/utils/slugify';
+import { taskUsesWorktree } from '../../shared/git/worktree-choice';
 import type { ProjectPathProbe } from '../../shared/types';
 
 export interface BranchSettingsInitial {

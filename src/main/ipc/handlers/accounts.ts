@@ -1,5 +1,6 @@
 import { accountsReporter, countAccountProblem, reportAccountProblem, scrubFailureDetail } from '../../accounts/account-report';
 import { hostSchedulingGap } from '../../pty/host/host-scheduling-gap';
+import { appUnfocusedSince } from '../../analytics/run-state-tags';
 import { listedAgentsPath, readListedAgentsFile, writeListedAgentsFile } from '../../accounts/listed-agents-file';
 import { dialog, ipcMain } from 'electron';
 import { onReported } from '../../analytics/ipc-handler-report';
@@ -17,9 +18,9 @@ import {
   type AgentAccountsAllFull,
   type AgentAccountsFollowing,
   type AgentAccountsList,
-} from '../../../shared/agent-accounts';
+} from '../../../shared/agent/agent-accounts';
 import { EventType, type Session, type SessionEvent, type SessionUsage } from '../../../shared/types';
-import { isCommandTerminalSession, isWorkflowAgentSession } from '../../../shared/session-owner';
+import { isCommandTerminalSession, isDesignAgentSession, isWorkflowAgentSession } from '../../../shared/sessions/session-owner';
 import { AccountContinuation, CONTINUE_PROMPT } from '../../accounts/account-continuation';
 import { quickSafePoint, type QuickSafePoint } from '../../pty/agent-safe-point';
 import { carryRecapAcross, forgetRecapSession, pauseRecapTurnWait } from '../../automations/turn-end/recap-turns';
@@ -173,6 +174,9 @@ export function registerAccountHandlers(context: IpcContext): AccountService {
       // The `identity-changed` report says how many moved (Sentry DESKTOP-4R).
       return moved;
     },
+    // A listed login that reached the agent's own home while no Kangentic window held the focus
+    // is a sign-in outside Kangentic, counted and not reported (Sentry DESKTOP-4R).
+    appUnfocusedSince,
   });
   setAccountService(service);
   // The session-id report asks about the login a session read, which is in its account's home.
@@ -570,6 +574,8 @@ export function registerAccountHandlers(context: IpcContext): AccountService {
   const runningSessionOf = (session: Session): RunningSession | null => {
     const agent = sessionManager.getSessionAgentName(session.id);
     if (!agent || session.status !== 'running') return null;
+    // A Design agent (#1370) is no task to restart: the task's next one starts on the new account.
+    if (isDesignAgentSession(session)) return null;
     const kind = isCommandTerminalSession(session) ? 'command-terminal' : isWorkflowAgentSession(session) ? 'workflow' : 'task';
     return {
       sessionId: session.id,

@@ -20,6 +20,13 @@
   button {
     user-select: none;
   }
+
+  /* An embedded page (a Browser pane, the artifact canvas) is never part of a
+     text selection. Selected, it is tinted whole, and a click on it goes to the
+     page inside, which never clears the app's own selection, so the tint stays. */
+  webview {
+    user-select: none;
+  }
 }
 
 /* ── Semantic Color Tokens ── */
@@ -880,6 +887,22 @@
   50%      { opacity: 0.15; }
 }
 
+/* A working task's dot on a workflow's Progress pill: it breathes while the
+   task's agent works, and a dot waiting on you holds still in amber. 2800ms, the
+   PR pulse's period and twice the activity marks' shared 1400ms, so it never
+   beats against a working mark nearby. Opacity only, composited, and
+   `WorkflowProgressPill` anchors it to the document timeline, so every working
+   dot breathes in phase and a re-mount or project switch never restarts it.
+   With motion off the animation is zeroed and the dot rests at full strength. */
+.kng-pill-breathe {
+  animation: pill-breathe 2800ms ease-in-out infinite;
+}
+
+@keyframes pill-breathe {
+  0%, 100% { opacity: 1; }
+  50%      { opacity: 0.35; }
+}
+
 
 /* Brief brightness + scale pulse for live-updating values */
 @keyframes value-update {
@@ -943,11 +966,15 @@
 @keyframes command-bar-in  { from { opacity: 0; transform: translateY(-20px) } }
 @keyframes command-bar-out { to   { opacity: 0; transform: translateY(-20px) } }
 
-/* Panel slide-in/out from the window's right: the Settings panel, and the
-   Knowledge Graph's inspector inside its page. The pages the app rail opens
+/* The Settings drawer slides out from the app rail's edge, the direction #1249
+   set for views. Its backdrop clips it there, so the extra 0.5rem (the drawer's
+   gap from the rail) starts it fully hidden. The pages the app rail opens
    (Monitor, Graph, Usage, Announcements) play no motion at all. */
-@keyframes settings-panel-in { from { transform: translateX(100%) } }
-@keyframes settings-panel-out { to   { transform: translateX(100%) } }
+@keyframes settings-panel-in { from { transform: translateX(calc(-100% - 0.5rem)) } }
+@keyframes settings-panel-out { to   { transform: translateX(calc(-100% - 0.5rem)) } }
+
+/* The Knowledge Graph's inspector slides in from its page's right edge. */
+@keyframes inspector-panel-in { from { transform: translateX(100%) } }
 
 /* Popover / menu: grow from the trigger (transform-origin set inline by the anchor) */
 @keyframes popover-in  { from { opacity: 0; transform: scale(0.96) } }
@@ -968,8 +995,17 @@
 .overlay-content-in   { animation: dialog-content-in   var(--overlay-enter-duration) var(--overlay-enter-ease) forwards; }
 .overlay-content-out  { animation: dialog-content-out  var(--overlay-exit-duration)  var(--overlay-exit-ease)  forwards; }
 
+/* The Artifacts view's agent drawer (#1370): the drawer, handle on top,
+   slides up from where the closed handle sat and back down, on the panel's tokens.
+   The travel is the terminal's height, set inline as --agent-drawer-travel. */
+@keyframes agent-drawer-in  { from { transform: translateY(var(--agent-drawer-travel, 100%)) } }
+@keyframes agent-drawer-out { to   { transform: translateY(var(--agent-drawer-travel, 100%)) } }
+.agent-drawer-in  { animation: agent-drawer-in  var(--panel-enter-duration) var(--overlay-enter-ease) forwards; }
+.agent-drawer-out { animation: agent-drawer-out var(--panel-exit-duration)  var(--overlay-exit-ease)  forwards; }
+
 .overlay-panel-in     { animation: settings-panel-in   var(--panel-enter-duration)   var(--overlay-enter-ease) forwards; }
 .overlay-panel-out    { animation: settings-panel-out  var(--panel-exit-duration)    var(--overlay-exit-ease)  forwards; }
+.overlay-inspector-in { animation: inspector-panel-in  var(--panel-enter-duration)   var(--overlay-enter-ease) forwards; }
 
 .overlay-command-bar-in  { animation: command-bar-in   var(--command-bar-enter-duration) var(--overlay-enter-ease) forwards; }
 .overlay-command-bar-out { animation: command-bar-out  var(--command-bar-exit-duration)  var(--overlay-exit-ease)  forwards; }
@@ -1089,6 +1125,12 @@
     animation: none;
   }
 
+  /* A workflow's working dots rest at full strength; their color and the pill's
+     tip say they are working. */
+  .kng-pill-breathe {
+    animation: none;
+  }
+
   /* Tailwind's stock pulse. Every consumer is an ambient status indicator: the
      dictation recording dot, WindowFrame's focus hairline, and the loading
      skeletons.
@@ -1116,7 +1158,7 @@
      timer instead of ending at once. */
   .overlay-backdrop-in, .overlay-backdrop-out,
   .overlay-content-in, .overlay-content-out,
-  .overlay-panel-in, .overlay-panel-out,
+  .overlay-panel-in, .overlay-panel-out, .overlay-inspector-in,
   .overlay-command-bar-in, .overlay-command-bar-out,
   .overlay-popover-in, .overlay-popover-out {
     animation-duration: 0.01ms !important;
@@ -1244,6 +1286,13 @@
   font-family: var(--font-mono, monospace);
   white-space: pre;
   user-select: none;
+}
+
+/* A diff's first layout is not drawn until it is final (DiffViewer.tsx,
+   veilFirstLayout). Opacity, not visibility, so the editor keeps keyboard
+   focus and its measured layout while it is not drawn. */
+[data-diff-veil='on'] .monaco-diff-editor {
+  opacity: 0;
 }
 
 /* Lines picked in the Changes panel diff to comment on (line-pick.ts,

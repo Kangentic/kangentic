@@ -1,5 +1,5 @@
 import { msg } from '@lingui/core/runtime-macro';
-import { HOST_CONNECTION_NOT_UP, ownerLabelHoldingHost } from '../../shared/host-held';
+import { HOST_CONNECTION_NOT_UP, ownerLabelHoldingHost } from '../../shared/remote/host-held';
 import { translateText } from './translate';
 
 /**

@@ -307,6 +307,20 @@ describe('a turn end and the workflow step', () => {
       expect(hoisted.runWorkflowStep).toHaveBeenCalledTimes(1);
     });
 
+    // A forward row that skipped on its Condition's no did not move the task. The
+    // step gets the pass's own answer, so it can refuse to move the task in the
+    // row's place without asking the row's question a second time.
+    it('hands the step the rows\' Condition answers from this pass', async () => {
+      const said = { met: false, reason: 'Two findings are still open.' };
+      hoisted.checkConditions.mockImplementation(async () => ({ ok: true, answers: new Map([[CLEAN_REVIEW_ROW.id, said]]) }));
+
+      await endTurn();
+
+      expect(hoisted.checkConditions).toHaveBeenCalledTimes(1);
+      const [, stepInput] = hoisted.runWorkflowStep.mock.calls[0] as [unknown, { rowConditionAnswers: ReadonlyMap<string, unknown> }];
+      expect(stepInput.rowConditionAnswers.get(CLEAN_REVIEW_ROW.id)).toEqual(said);
+    });
+
     it('runs no row and no step when a newer turn failed back to idle during the check', async () => {
       // The user typed "continue" while the check was out, and that turn ended
       // in an API error: idle again, with no turn end of its own.

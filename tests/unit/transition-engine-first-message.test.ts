@@ -12,7 +12,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { TransitionEngine } from '../../src/main/transition-engine/transition-engine';
 import type { EarlyAgentHandle } from '../../src/main/transition-engine/early-agent';
-import { DEFAULT_SPAWN_PROMPT_TEMPLATE } from '../../src/shared/task-template-vars';
+import { DEFAULT_SPAWN_PROMPT_TEMPLATE } from '../../src/shared/templates/task-template-vars';
 
 const mockAdapter = {
   name: 'claude',

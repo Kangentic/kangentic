@@ -53,9 +53,10 @@ import {
 import { trackEvent } from '../../src/main/analytics/analytics';
 import { isReported } from '../../src/main/analytics/handled-report';
 import { AGENT_START_CEILING_MS } from '../../src/main/pty/lifecycle/agent-output-tracker';
-import { AgentUserSetupError } from '../../src/shared/user-configuration-error';
+import { AgentUserSetupError } from '../../src/shared/error-reporting/user-configuration-error';
 import { cliVersionTag } from '../../src/main/agent/shared/cli-version-tag';
 import { AgentCliNotFoundError } from '../../src/main/agent/shared/agent-cli-not-found';
+import { wrapWorktreeSetupError } from '../../src/main/ipc/helpers/worktree-setup-error';
 import { WorktreeSetupScriptError } from '../../src/main/git/worktree-errors';
 import { AgentBatchShimUnresolvedError } from '../../src/main/pty/spawn/agent-start-refused';
 import { recordDetectedCliIdentity, resetDetectedCliIdentities } from '../../src/main/agent/shared/cli-identity';
@@ -69,8 +70,8 @@ import { ClaudeAdapter } from '../../src/main/agent/adapters/claude/claude-adapt
 import { OpenCodeAdapter } from '../../src/main/agent/adapters/opencode';
 import { CodexAdapter } from '../../src/main/agent/adapters/codex/codex-adapter';
 import { AntigravityAdapter } from '../../src/main/agent/adapters/antigravity/antigravity-adapter';
-import { launchOutputDetailTags, otherFromOf, shellAtBarePrompt, unrecognizedTermOf } from '../../src/main/pty/launch-output-class';
-import { buildSpawnClearPrelude } from '../../src/shared/paths';
+import { launchOutputDetailTags, missingProgramOf, otherFromOf, shellAtBarePrompt, unrecognizedTermOf } from '../../src/main/pty/launch-output-class';
+import { buildSpawnClearPrelude } from '../../src/main/shared/paths';
 import { FINAL_OUTPUT_TAIL_CHARACTERS } from '../../src/main/agent/shared/user-setup-failure';
 import { npmDirectCmdShim } from '../fixtures/npm-shim-fixtures';
 import { batchShimGiveUpDetailOf } from '../../src/main/agent/shared/npm-shim-target';
@@ -275,6 +276,52 @@ describe('launchTagsOf', () => {
     expect(launchTagsOf(session({ startPath: 'retry' }), NOW).attempt).toBe('2');
   });
 
+  // Sentry DESKTOP-76: a Claude whose Git Bash hooks found no node never showed it
+  // started, and only the late-id report said whether node was on PATH.
+  describe('node_on_path, for an agent whose hooks start a bare node', () => {
+    it.each(['yes', 'login_shell', 'no'] as const)('sends the spawn\'s answer %s', (state) => {
+      expect(launchTagsOf(session({ hooksRunNode: true, nodeOnPathAtSpawn: state }), NOW).node_on_path).toBe(state);
+    });
+
+    it('reads unknown with no stamp, and for hooks that run in a WSL distro or on a host', () => {
+      expect(launchTagsOf(session({ hooksRunNode: true }), NOW).node_on_path).toBe('unknown');
+      expect(launchTagsOf(session({ hooksRunNode: true, nodeOnPathAtSpawn: 'yes', shell: 'wsl.exe -d Ubuntu' }), NOW).node_on_path).toBe('unknown');
+      expect(launchTagsOf(session({ hooksRunNode: true, nodeOnPathAtSpawn: 'yes', hostId: 'host-1' }), NOW).node_on_path).toBe('unknown');
+    });
+
+    it('reads unknown, never the value, for a stamp that is none of the four words', () => {
+      const bogus = 'C:\\Users\\dev\\bogus' as unknown as 'yes';
+      expect(launchTagsOf(session({ hooksRunNode: true, nodeOnPathAtSpawn: bogus }), NOW).node_on_path).toBe('unknown');
+    });
+
+    it('still carries the tag, as unknown, for a stamp of unknown', () => {
+      const tags = launchTagsOf(session({ hooksRunNode: true, nodeOnPathAtSpawn: 'unknown' }), NOW);
+      expect(tags).toHaveProperty('node_on_path', 'unknown');
+    });
+
+    it('sends nothing for an agent whose hooks need no node', () => {
+      expect(launchTagsOf(session({ nodeOnPathAtSpawn: 'no' }), NOW)).not.toHaveProperty('node_on_path');
+    });
+  });
+
+  // Sentry DESKTOP-4C on 0.72.0: a Codex 0.175.0 start stopped at "Hooks need review", and no
+  // tag said whether the spawn had passed hooks Codex confirmed, so the screen could have been ours.
+  describe('hook_trust, for an agent that confirms its hooks before passing them', () => {
+    it.each(['confirmed', 'not_confirmed', 'read_failed', 'unread', 'stale', 'setup_failed', 'no_hooks'] as const)('sends the spawn\'s answer %s', (state) => {
+      expect(launchTagsOf(session({ hookTrust: state }), NOW).hook_trust).toBe(state);
+    });
+
+    it('reads other, never the value, for a stamp that is none of the words', () => {
+      const bogus = 'C:\\Users\\dev\\bogus' as unknown as 'confirmed';
+      expect(launchTagsOf(session({ hookTrust: bogus }), NOW).hook_trust).toBe('other');
+    });
+
+    it('sends nothing for an agent that does not say', () => {
+      expect(launchTagsOf(session({ hookTrust: null }), NOW)).not.toHaveProperty('hook_trust');
+      expect(launchTagsOf(session({}), NOW)).not.toHaveProperty('hook_trust');
+    });
+  });
+
   it('buckets the times, so a tag is a fixed value and not a number per event', () => {
     const tags = launchTagsOf(session({ firstOutputAt: STARTED_AT_MS + 7_000 }), NOW);
     expect(tags.first_output_s).toBe('5-15');
@@ -381,6 +428,17 @@ describe('launchTagsOf', () => {
 
     expect(launchTagsOf(session({ resumeEvidence: { ...resumeEvidence, account: 'changed' } }), NOW).resume_account).toBe('changed');
     expect(launchTagsOf(session({ resumeEvidence }), NOW)).not.toHaveProperty('resume_account');
+  });
+
+  // DESKTOP-7D: a resume refused with its transcript on disk, and every tag saying it should have worked.
+  it('sends where the transcript is and whether it holds a message, only once the check read them', () => {
+    const resumeEvidence = { turns: 'yes', agentReport: 'none', transcript: 'on_disk', cwd: 'same' } as const;
+
+    expect(launchTagsOf(session({ resumeEvidence: { ...resumeEvidence, transcriptFolder: 'other', transcriptMessages: 'no' } }), NOW))
+      .toMatchObject({ resume_transcript: 'on_disk', resume_transcript_folder: 'other', resume_transcript_messages: 'no' });
+    const tags = launchTagsOf(session({ resumeEvidence }), NOW);
+    expect(tags).not.toHaveProperty('resume_transcript_folder');
+    expect(tags).not.toHaveProperty('resume_transcript_messages');
   });
 
   it('sends no resume tags on a fresh session, or a resume with no evidence', () => {
@@ -735,6 +793,9 @@ const SHIM_TAG_NAMES = [
   'shim_target_kind',
   'batch_shim_variable',
   'batch_shim_variable_name',
+  'batch_shim_arguments',
+  'batch_shim_starts',
+  'batch_shim_lines',
 ] as const;
 
 describe('reportSessionLaunchFailure', () => {
@@ -1115,6 +1176,105 @@ describe('reportSessionLaunchFailure', () => {
       expect(tags).toMatchObject({ output_class: 'command_not_found', unrecognized_term: 'head' });
       const sent = JSON.stringify(reportHandledError.mock.calls[0]);
       for (const piece of ['claude.exe', '.local', 'invoices', '6f1d7c2e']) expect(sent).not.toContain(piece);
+    });
+  });
+
+  // Sentry DESKTOP-76 on 0.71.0: a Claude started from Windows PowerShell 5.1 on
+  // Windows 10 read `command_not_found` with no `unrecognized_term`, so the deciding
+  // line was a POSIX shell's. Claude runs its hooks in Git Bash, and with no node on
+  // the PATH it inherited every `node <bridge>` hook failed with bash's own line.
+  describe('a program a POSIX shell could not find', () => {
+    /** The line Git Bash printed under a real Claude Code 2.1.340 whose hook found no node. */
+    const MEASURED_GIT_BASH_LINE = '/usr/bin/bash: line 1: node: command not found';
+    const POSIX_TYPED_LINE = "clear; '/home/dev/.local/bin/claude' --permission-mode auto 'Fix the export button'";
+    const WINDOWS_TYPED_LINE = launchCaptures.windowsTermTypedLines.powershell51HookNodeMissing;
+
+    // The real capture (`scripts/probe-claude-hook-node.js`). Windows 11's ConPTY passes
+    // the alt screen, so this launch logs agent_ran and is never reported; it draws the
+    // hook's line with a move to column 3, which leaves it on the row above. Windows 10's
+    // ConPTY passes no alt screen, and the incident's report shows its render did set the
+    // line apart. What the capture proves is the line itself.
+    it('holds the line Git Bash printed for the captured PowerShell Claude whose hooks found no node', () => {
+      const output = launchCaptures.powershell51HookNodeMissing;
+      expect(output).toContain(MEASURED_GIT_BASH_LINE);
+      expect(output).toContain('\x1b[?1049h');
+      expect(unrecognizedTermOf(output, WINDOWS_TYPED_LINE)).toBeNull();
+    });
+
+    it.each([
+      ['the measured Git Bash line', `${MEASURED_GIT_BASH_LINE}\r\n`, WINDOWS_TYPED_LINE, 'node'],
+      ['bash naming node', 'bash: node: command not found\r\n', POSIX_TYPED_LINE, 'node'],
+      ['dash naming node.exe', 'sh: 1: node.exe: not found\r\n', POSIX_TYPED_LINE, 'node'],
+      ['zsh naming node', 'zsh: command not found: node\r\n', POSIX_TYPED_LINE, 'node'],
+      ['bash naming the head whole', 'bash: /home/dev/.local/bin/claude: command not found\r\n', POSIX_TYPED_LINE, 'head'],
+      ['zsh naming the head by its file name', 'zsh: command not found: claude\r\n', POSIX_TYPED_LINE, 'head'],
+      ['bash naming another program', 'bash: jq: command not found\r\n', POSIX_TYPED_LINE, 'other'],
+    ])('says what %s names', (_label, output, typedLine, word) => {
+      expect(classifyLaunchOutput(output)).toBe('command_not_found');
+      expect(unrecognizedTermOf(output, typedLine)).toBeNull();
+      expect(missingProgramOf(output, typedLine)).toBe(word);
+      expect(launchOutputDetailTags(output, 'command_not_found', undefined, typedLine)).toEqual({ missing_program: word });
+    });
+
+    // Ties the tags to the classifier: whatever line made a real capture read
+    // `command_not_found`, one of the two term tags names it, so a launch report
+    // with that class never arrives with neither (DESKTOP-76's shape).
+    it('names the term in every real capture that reads command_not_found', () => {
+      const fallbackTypedLine = "clear; 'claude' --permission-mode auto 'Fix the export button'";
+      const typedLines: Record<string, string> = launchCaptures.windowsTermTypedLines;
+      const checked: string[] = [];
+      for (const [name, capture] of Object.entries(launchCaptures)) {
+        if (typeof capture !== 'string' || classifyLaunchOutput(capture) !== 'command_not_found') continue;
+        const typedLine = typedLines[name] ?? fallbackTypedLine;
+        const named = unrecognizedTermOf(capture, typedLine) ?? missingProgramOf(capture, typedLine);
+        expect(named, name).not.toBeNull();
+        checked.push(name);
+      }
+      expect(checked).toEqual(expect.arrayContaining(['gitBashMissingBareHead', 'gitBashHookNodeMissing', 'cmdMissingBareHead']));
+    });
+
+    // Real Git Bash, from a whole pty stream with its clear and prompt
+    // (`gitBashSource` in the fixture), not a lone line.
+    it.each([
+      ['gitBashMissingBareHead', 'head'],
+      ['gitBashHookNodeMissing', 'node'],
+    ] as const)('reads %s from real Git Bash as %s', (name, word) => {
+      const typedLine = launchCaptures.windowsTermTypedLines[name];
+      expect(classifyLaunchOutput(launchCaptures[name])).toBe('command_not_found');
+      expect(launchOutputDetailTags(launchCaptures[name], 'command_not_found', undefined, typedLine)).toEqual({ missing_program: word });
+    });
+
+    // The prelude reasserts account variables in each value form (`buildEnvReassertPrelude`),
+    // so the head sits past them. Reduced to `^clear; ` the head would read as `export`.
+    it.each([
+      ['bash naming a bare head', 'bash: claude: command not found\r\n', 'claude'],
+      ['Git Bash naming the head by its path', '/usr/bin/bash: line 1: /home/dev/.local/bin/claude: command not found\r\n', "'/home/dev/.local/bin/claude'"],
+    ])('finds the head past an export prelude in all three value forms, for %s', (_label, output, head) => {
+      const typedLine = `clear; export ANTHROPIC_API_KEY='k'\\''x'; export ACME_HOME="/home/dev/a b"; export ACME_MODE=bare; ${head} --resume x`;
+      expect(missingProgramOf(output, typedLine)).toBe('head');
+    });
+
+    it('says nothing for a zsh line that names no term, though it is a command_not_found', () => {
+      const output = 'zsh: command not found:\r\n';
+      expect(classifyLaunchOutput(output)).toBe('command_not_found');
+      expect(missingProgramOf(output, POSIX_TYPED_LINE)).toBeNull();
+    });
+
+    it('says nothing with no typed line, and for a term PowerShell quoted', () => {
+      expect(missingProgramOf('bash: node: command not found\r\n', null)).toBeNull();
+      expect(missingProgramOf(launchCaptures.powershell51MissingHead, launchCaptures.windowsTermTypedLines.powershell51MissingHead)).toBeNull();
+    });
+
+    it('sends the word from a never-started launch, and nothing of the term or the line', async () => {
+      reportSessionLaunchFailure({
+        session: session({ shell: 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe', typedLine: WINDOWS_TYPED_LINE, agentCliPath: null }),
+        stage: 'never_started',
+        readOutput: async () => `${MEASURED_GIT_BASH_LINE}\r\nbash: secret-tool: command not found\r\n`,
+      });
+      await vi.waitFor(() => expect(reportHandledError).toHaveBeenCalledTimes(1));
+      expect(reportHandledError.mock.calls[0][1]).toMatchObject({ output_class: 'command_not_found', missing_program: 'other' });
+      const sent = JSON.stringify(reportHandledError.mock.calls[0]);
+      for (const piece of ['secret-tool', 'claude.exe', '.local', 'flag-settings']) expect(sent).not.toContain(piece);
     });
   });
 
@@ -1639,6 +1799,8 @@ describe('reportLaunchRecovered', () => {
     const [error, eventTags] = reportHandledError.mock.calls[0];
     expect((error as Error).name).toBe('AgentLaunchRecoveredError');
     expect(eventTags).toMatchObject({ retry: 'recovered', attempt: '2' });
+    // The retry started the agent: the user saw a working start, so it sends as a warning.
+    expect(reportHandledError.mock.calls[0][4]).toBe('warning');
   });
 });
 
@@ -1736,6 +1898,8 @@ describe('the session id capture reports', () => {
     });
     expect(contexts).toEqual({});
     expect(fingerprint).toEqual(['agent-session-id-not-captured', 'codex']);
+    // A later resume cannot find this conversation, so it stays an error.
+    expect(reportHandledError.mock.calls[0][4]).toBe('error');
   });
 
   // Sentry DESKTOP-3A came back from OpenCode 2 on macOS with hook_seen=no, which
@@ -2141,6 +2305,8 @@ describe('the session id capture reports', () => {
     expect(eventTags).not.toHaveProperty('settled_by');
     expect(eventTags).not.toHaveProperty('agent_ran_for_s');
     expect(fingerprint).toEqual(['agent-session-id-captured-late', 'opencode']);
+    // The id arrived and the session runs, so it sends as a warning, which emails no one.
+    expect(reportHandledError.mock.calls[0][4]).toBe('warning');
   });
 
   // Sentry DESKTOP-4J: agy's id came minutes late with `hook_seen=yes`, and that
@@ -2175,6 +2341,24 @@ describe('the session id capture reports', () => {
       nodeLookup.mockResolvedValue(null);
       await settle({ agentName: 'antigravity' }, late);
       expect(reportHandledError.mock.calls[0][1]).toMatchObject({ node_on_path: 'no', hook_seen: 'no', captured_by: 'scrollback' });
+    });
+
+    // So this report and the launch reports agree, `login_shell` included (DESKTOP-76).
+    it('answers from the spawn\'s stamp, without a lookup of its own', async () => {
+      await settle({ agentName: 'antigravity', hooksRunNode: true, nodeOnPathAtSpawn: 'login_shell' }, late);
+      expect(nodeLookup).not.toHaveBeenCalled();
+      expect(reportHandledError.mock.calls[0][1]).toMatchObject({ node_on_path: 'login_shell' });
+    });
+
+    // A spawn that stamped `unknown` (its lookup was still running) leaves the answer to this report.
+    it.each([
+      ['a node on PATH', 'C:\\Users\\dev\\node\\node.exe', 'yes'],
+      ['no node on PATH', null, 'no'],
+    ] as const)('asks the live lookup when the spawn stamped unknown, and reads %s', async (_label, found, expected) => {
+      nodeLookup.mockResolvedValue(found);
+      await settle({ agentName: 'antigravity', hooksRunNode: true, nodeOnPathAtSpawn: 'unknown' }, late);
+      expect(nodeLookup).toHaveBeenCalled();
+      expect(reportHandledError.mock.calls[0][1]).toMatchObject({ node_on_path: expected });
     });
 
     it('reads node_on_path unknown for a lookup that fails, with nothing of the error in the tags', async () => {
@@ -2217,6 +2401,28 @@ describe('the session id capture reports', () => {
     it('reads hook_seen yes once a line the agent\'s hooks wrote arrived by the window', async () => {
       await settle({ agentName: 'antigravity', agentHookLineAt: STARTED_AT_MS + 3_000 }, { ...late, capturedBy: 'hook' });
       expect(reportHandledError.mock.calls[0][1]).toMatchObject({ hook_seen: 'yes', captured_by: 'hook' });
+    });
+  });
+
+  // Sentry DESKTOP-4C on 0.72.0: a Codex 0.175.0 board start stopped at "Hooks need review" and
+  // gave its id from a hook minutes late. The report could not say whether the spawn had passed
+  // hooks Codex confirmed, so the screen read the same whether it counted Kangentic's or the user's own.
+  describe('a late capture says whether the spawn passed hooks its agent confirmed', () => {
+    it.each(['confirmed', 'not_confirmed'] as const)('sends hook_trust %s', async (state) => {
+      await settle({ agentName: 'codex', hookTrust: state }, { ...late, capturedBy: 'hook' });
+      expect(reportHandledError.mock.calls[0][1]).toMatchObject({ hook_trust: state, captured_by: 'hook' });
+    });
+
+    it('sends other, never the raw value, for a stamp that is none of the words', async () => {
+      const bogus = 'C:\\Users\\dev\\bogus' as unknown as 'confirmed';
+      await settle({ agentName: 'codex', hookTrust: bogus }, { ...late, capturedBy: 'hook' });
+      expect(reportHandledError.mock.calls[0][1]).toMatchObject({ hook_trust: 'other' });
+      expect(JSON.stringify(reportHandledError.mock.calls[0][1])).not.toContain('bogus');
+    });
+
+    it('sends no hook_trust for an agent that does not say', async () => {
+      await settle({ agentName: 'antigravity' }, late);
+      expect(reportHandledError.mock.calls[0][1]).not.toHaveProperty('hook_trust');
     });
   });
 
@@ -4496,12 +4702,26 @@ describe('reportPreflightFailure', () => {
       new WorktreeSetupScriptError('init script failed', { cause: Object.assign(new Error('init script failed'), fields) })
     );
 
-    it('names the exit code of a script that exited on its own', () => {
-      reportPreflightFailure({ ...scriptBase, error: scriptFailure({ exitCode: 1, timedOut: false }) });
+    // The 0.72.0 event answered it: script_exit=1, no signal, no timeout. The
+    // project's own script failed, which the card already shows its user.
+    it.each([
+      ['the script error', (failure: Error) => failure],
+      ['the wrapper a move throws', (failure: Error) => wrapWorktreeSetupError(failure)],
+    ])('sends nothing for a script that exited non-zero by itself, counts it, and spends no report: %s', (_label, wrap) => {
+      vi.mocked(trackEvent).mockClear();
+      reportPreflightFailure({ ...scriptBase, error: wrap(scriptFailure({ exitCode: 1, timedOut: false })) });
 
-      const eventTags = reportHandledError.mock.calls[0][1];
-      expect(eventTags).toMatchObject({ error_type: 'WorktreeSetupScriptError', script_exit: '1', timed_out: 'no' });
-      expect(eventTags).not.toHaveProperty('script_signal');
+      expect(reportHandledError).not.toHaveBeenCalled();
+      expect(trackEvent).toHaveBeenCalledExactlyOnceWith('spawn_failed', { agent: 'claude', reason: 'worktree_setup_script' });
+
+      reportPreflightFailure({ ...scriptBase, error: scriptFailure({ signal: 'SIGKILL', timedOut: false }) });
+      expect(reportHandledError).toHaveBeenCalledTimes(1);
+    });
+
+    it('still sends a script whose shell could not be started', () => {
+      reportPreflightFailure({ ...scriptBase, error: scriptFailure({ code: 'ENOENT' }) });
+
+      expect(reportHandledError.mock.calls[0][1]).toMatchObject({ error_type: 'WorktreeSetupScriptError', errno: 'ENOENT' });
     });
 
     it('names a script the timeout stopped', () => {
@@ -4549,6 +4769,23 @@ describe('reportPreflightFailure', () => {
     expect(reportHandledError.mock.calls[0][1]).toMatchObject({ batch_shim_refused_for: 'too_long' });
   });
 
+  // Sentry DESKTOP-3Y on 0.72.0: `no_program_line` did not say what the launcher does instead.
+  it('names how a launcher with no program line passes its arguments, what it starts and how long it is', () => {
+    const detail = batchShimGiveUpDetailOf('C:\\tools\\codex.cmd', {
+      readFile: () => '@echo off\r\npowershell -File codex.ps1 %1 %2\r\n',
+      fileExists: () => true,
+    });
+    if (detail === null) throw new Error('the launcher should give up');
+    reportPreflightFailure({ ...base, cause: 'agent_start', error: new AgentBatchShimUnresolvedError(detail, 'cmd_operator') });
+    expect(reportHandledError.mock.calls[0][1]).toMatchObject({
+      batch_shim: 'unparsed',
+      batch_shim_shape: 'no_program_line',
+      batch_shim_arguments: 'numbered',
+      batch_shim_starts: 'powershell',
+      batch_shim_lines: '1-9',
+    });
+  });
+
   // Sentry DESKTOP-3Y recurred as `unparsed`, which named no shape to support next.
   it('names the shape of a shim it could not parse', () => {
     reportPreflightFailure({ ...base, cause: 'agent_start', error: new AgentBatchShimUnresolvedError({ gaveUp: 'unparsed', shape: 'absolute_path' }) });
@@ -4594,6 +4831,51 @@ describe('reportPreflightFailure', () => {
     const withoutVariable = new AgentBatchShimUnresolvedError({ gaveUp: 'target_ps1', ps1: 'no_program' });
     expect(withoutVariable.shimVariable).toBeUndefined();
     expect(withoutVariable.shimVariableName).toBeUndefined();
+  });
+
+  // DESKTOP-3Y again, on 0.72.0: `other` covered seven shapes. Each now reads its own fixed word,
+  // read from a real shim through the reader, never the shim's text.
+  it.each([
+    ['set FOO=a^&b', 'caret_or_quote'],
+    ['set FOO=1 | more', 'pipe'],
+    ['set PATH=C:\\Program Files (x86)\\tools', 'paren_cut'],
+    ['set FOO=1>nul', 'redirect'],
+    ['set "%X%=1"', 'odd_name'],
+    ['set PATH=', 'empty_value'],
+    ['call set "FOO=1"', 'embedded_set'],
+    ['set "dp0=D:\\other\\"', 'dp0_reassigned'],
+  ])('names a SET written %s by its own word', (setLine, word) => {
+    const shimPath = path.join(os.tmpdir(), 'shims', 'claude.cmd');
+    const shim = ['@echo off', setLine, 'powershell -NoProfile -File "%~dp0claude.ps1" %*', ''].join('\r\n');
+    const detail = batchShimGiveUpDetailOf(shimPath, { readFile: () => shim, fileExists: () => true, environment: { PATH: 'C:\\Windows' } });
+    if (detail === null) throw new Error('the shim should give up');
+    reportPreflightFailure({ ...base, cause: 'agent_start', error: new AgentBatchShimUnresolvedError(detail) });
+
+    const eventTags = reportHandledError.mock.calls[0][1] as Record<string, string>;
+    expect(eventTags).toMatchObject({ batch_shim: 'target_ps1', batch_shim_ps1: 'own_variable', batch_shim_variable: word });
+    expect(JSON.stringify(reportHandledError.mock.calls[0])).not.toMatch(/Program Files|other\\\\|FOO/);
+  });
+
+  // DESKTOP-3Y on 0.72.0 read `agent=none`: a Resume on the project's default agent names none.
+  it('names the agent the refused spawn was starting when its caller names none', () => {
+    const error = new AgentBatchShimUnresolvedError({ gaveUp: 'unreadable' });
+    error.agentName = 'claude';
+    reportPreflightFailure({ ...base, agent: null, cause: 'agent_start', error });
+
+    expect(reportHandledError.mock.calls[0][1]).toMatchObject({ agent: 'claude' });
+  });
+
+  it('prefers the agent the refusal names over the caller\'s when both are set', () => {
+    const error = new AgentBatchShimUnresolvedError({ gaveUp: 'unreadable' });
+    error.agentName = 'claude';
+    reportPreflightFailure({ ...base, agent: 'codex', cause: 'agent_start', error });
+
+    expect(reportHandledError.mock.calls[0][1]).toMatchObject({ agent: 'claude' });
+  });
+
+  it('keeps the caller\'s agent for a refusal that names none', () => {
+    reportPreflightFailure({ ...base, agent: 'codex', cause: 'agent_start', error: new AgentBatchShimUnresolvedError({ gaveUp: 'unreadable' }) });
+    expect(reportHandledError.mock.calls[0][1]).toMatchObject({ agent: 'codex' });
   });
 
   it('sends no variable tags for a shim whose give-up is not a SET', () => {
@@ -4762,6 +5044,29 @@ describe('reportPreflightFailure', () => {
         host_method: 'pathPresence',
         link_state: 'connected',
       });
+    });
+
+    // Sentry DESKTOP-7F read `link_state=connected` and no more, so nothing said its answer had been sent and lost.
+    it.each([
+      ['a wait that ran out', 'no_answer', 'HOST_NO_ANSWER', { hostGap: 'no', hostTookRequest: 'yes' }, { host_gap: 'no', host_took_request: 'yes' }],
+      ['an answer a drop lost', 'reply_lost', 'HOST_REPLY_LOST', { hostGap: 'yes', hostTookRequest: 'yes' }, { host_gap: 'yes', host_took_request: 'yes' }],
+    ] as const)('files %s with whether a drop lost part of the stream and whether the host had the request', (_label, reason, errno, facts, sentTags) => {
+      const unanswered = overTheWire(new HostRequestUnansweredError('the host did not answer readFile', reason, facts));
+      noteHostRequestWait(unanswered, { method: 'readFile', waitedMs: 30_000, linkState: 'connected' });
+      reportPreflightFailure({ ...base, cause: 'worktree_other', error: unanswered });
+
+      expect(reportHandledError).toHaveBeenCalledTimes(1);
+      expect(reportHandledError.mock.calls[0][1]).toMatchObject({ errno, host_method: 'readFile', link_state: 'connected', ...sentTags });
+    });
+
+    it('sends neither fact unless it crosses as the fixed word it is', () => {
+      const unanswered = overTheWire(Object.assign(new HostRequestUnansweredError('no answer', 'no_answer'), { hostGap: '/home/dev/acme', hostTookRequest: true }));
+      noteHostRequestWait(unanswered, { method: 'readFile', waitedMs: 30_000 });
+      reportPreflightFailure({ ...base, cause: 'worktree_other', error: unanswered });
+
+      const tags = reportHandledError.mock.calls[0][1];
+      expect(tags).not.toHaveProperty('host_gap');
+      expect(tags).not.toHaveProperty('host_took_request');
     });
 
     it('sends no link_state tag when the wait was stamped without one', () => {

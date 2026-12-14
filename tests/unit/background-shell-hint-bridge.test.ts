@@ -24,7 +24,7 @@ import path from 'node:path';
 import { CLAUDE_BACKGROUND_SHELL_HINT_SPEC } from '../../src/main/agent/adapters/claude/hook-manager';
 import { buildBackgroundShellHintCommand } from '../../src/main/agent/shared/background-shell-hint-hook';
 import { looksLikeShellId } from '../../src/main/activity-engine/background-shell/looks-like-shell-id';
-import { MARK_BACKGROUND_SERVICE_TOOL, NO_ACTIVITY_HOLD_FLAG } from '../../src/shared/background-shell-hold';
+import { MARK_BACKGROUND_SERVICE_TOOL, NO_ACTIVITY_HOLD_FLAG } from '../../src/shared/activity-engine/background-shell-hold';
 
 const BRIDGE = path.resolve(__dirname, '../../src/main/agent/background-shell-hint-bridge.js');
 const REAL_PAYLOADS = path.resolve(__dirname, '../fixtures/claude-posttooluse-background-launch.jsonl');

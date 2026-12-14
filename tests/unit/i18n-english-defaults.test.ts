@@ -17,7 +17,7 @@ import { i18n, type MessageDescriptor } from '@lingui/core';
 import { msg, plural } from '@lingui/core/runtime-macro';
 import { compileMessage } from '@lingui/message-utils/compileMessage';
 import type { Swimlane, WorkflowRouteStep, WorkflowViewTask } from '../../src/shared/types';
-import { WORKFLOW_REFUSAL_MESSAGES } from '../../src/shared/workflow-refusals';
+import { WORKFLOW_REFUSAL_MESSAGES } from '../../src/shared/workflows/workflow-refusals';
 import { boardMoveRefusal, isWorkflowLockMessage, type BoardWorkflow } from '../../src/renderer/utils/board-workflow';
 import { describeAutomationChanges, makeNewAutomation } from '../../src/renderer/components/dialogs/board-manager/automation-drafts';
 import { countsLine } from '../../src/renderer/components/workflows/workflow-text';

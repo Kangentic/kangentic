@@ -1,7 +1,7 @@
 import type { MessageDescriptor } from '@lingui/core';
 import { msg } from '@lingui/core/runtime-macro';
 import { NAMED_THEMES } from '../../../shared/types';
-import { AUTO_FETCH_INTERVAL_MS, PR_REFRESH_INTERVAL_MS } from '../../../shared/refresh-intervals';
+import { AUTO_FETCH_INTERVAL_MS, PR_REFRESH_INTERVAL_MS } from '../../../shared/git/refresh-intervals';
 import { translateText } from '../../i18n/translate';
 import type { SettingScope } from './setting-scope';
 import { SETTINGS_TABS } from './settings-tabs';
@@ -55,6 +55,8 @@ const PR_AUTO_REFRESH_DESCRIPTION: MessageDescriptor = {
 export const SETTINGS_REGISTRY: SettingDefinition[] = [
   // ── General ──
   { id: 'project.location', tabId: 'general', label: msg`Project location`, description: msg`Folder on disk this project points at. Move it to a new location; all tasks, history, and worktrees move with it.`, scope: 'project', keywords: ['path', 'folder', 'directory', 'move', 'relocate', 'change directory', 'locate'] },
+
+  { id: 'boardPrompts', tabId: 'boardPrompts', label: msg`Prompts`, description: msg`Send a saved prompt to a new terminal or a running agent.`, scope: 'project', keywords: ['board prompts', 'saved prompt', 'message', 'agent', 'command terminal', 'presets', 'starter', 'review my board', 'right-size models', 'review my backlog', 'suggest prompts to save', 'team', 'personal', 'variable'] },
 
   // ── Theme ──
   { id: 'themeFollowsSystem', tabId: 'theme', label: msg`Follow system appearance`, description: msg`Use one theme when the system is light and another when it is dark.`, scope: 'project', keywords: ['os', 'auto', 'automatic', 'dark mode', 'light mode', 'match'] },
@@ -173,13 +175,22 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
 
   // ── Browser Automation (global policy: agent control of the Browser pane) ──
   { id: 'browserAutomation.enabled', tabId: 'browserAutomation', label: msg`Browser automation`, description: msg`Let agents drive the Kangentic browser.`, scope: 'global', keywords: ['agent', 'mcp', 'automation', 'playwright', 'drive', 'control', 'webview', 'screenshot', 'click', 'enable', 'kangentic_browser', 'agent browser'] },
-  { id: 'browserAutomation.allowInteraction', tabId: 'browserAutomation', label: msg`Allow interaction`, description: msg`Click, type and drag. Off is read-only.`, scope: 'global', keywords: ['click', 'type', 'keypress', 'drag', 'observe', 'read only', 'interact'] },
-  { id: 'browserAutomation.allowNavigation', tabId: 'browserAutomation', label: msg`Allow navigation`, description: msg`Open other URLs. Off keeps agents on the page you loaded.`, scope: 'global', keywords: ['navigate', 'url', 'loadurl', 'goto'] },
+  { id: 'browserAutomation.allowInteraction', tabId: 'browserAutomation', label: msg`Allow interaction`, description: msg`Click, type and drag, or read-only when off.`, scope: 'global', keywords: ['click', 'type', 'keypress', 'drag', 'observe', 'read only', 'interact'] },
+  { id: 'browserAutomation.allowNavigation', tabId: 'browserAutomation', label: msg`Allow navigation`, description: msg`Open other URLs, or stay on the page you loaded when off.`, scope: 'global', keywords: ['navigate', 'url', 'loadurl', 'goto'] },
   { id: 'browserAutomation.restrictNavigationToLocalhost', tabId: 'browserAutomation', label: msg`Only localhost`, description: msg`Only localhost and private hosts, never public sites.`, scope: 'global', keywords: ['localhost', 'private', 'restrict', 'security', 'navigate', 'lan'] },
   { id: 'browserAutomation.allowEval', tabId: 'browserAutomation', label: msg`Allow eval`, description: msg`Run any JavaScript in the page, with its cookies.`, scope: 'global', keywords: ['eval', 'javascript', 'execute', 'runtime', 'arbitrary', 'security', 'kangentic_browser_eval'] },
 
+  // ── Artifacts (local artifacts, #1370) ──
+  { id: 'artifacts.designAgentCard', tabId: 'artifacts', label: msg`Design agent`, description: msg`Takes the Artifacts view's notes instead of the task's agent.`, scope: 'global', keywords: ['artifact', 'artifacts', 'design', 'designer', 'canvas', 'agent', 'notes', 'model', 'effort', 'permission'] },
+  { id: 'artifacts.designAgent', tabId: 'artifacts', label: msg`Agent`, description: msg`Designs from the Artifacts view's notes in the background, and unset leaves that to the task's own agent.`, scope: 'global', section: msg`Design agent`, keywords: ['artifact', 'artifacts', 'design', 'designer', 'agent', 'canvas', 'notes', 'background'] },
+  { id: 'artifacts.designModel', tabId: 'artifacts', label: msg`Model`, description: msg`The model it designs with. Unset runs Opus on Claude, else the agent's own default.`, scope: 'global', section: msg`Design agent`, keywords: ['artifact', 'design', 'agent', 'model', 'cost', 'tokens'] },
+  { id: 'artifacts.designEffort', tabId: 'artifacts', label: msg`Effort`, description: msg`Unset runs at the agent's own level.`, scope: 'global', section: msg`Design agent`, keywords: ['artifact', 'design', 'agent', 'effort', 'reasoning'] },
+  { id: 'artifacts.designPermission', tabId: 'artifacts', label: msg`Permissions`, description: msg`What it may do without asking; under Bypass, the default, it rarely stops to ask in the Artifacts view's drawer.`, scope: 'global', section: msg`Design agent`, keywords: ['artifact', 'design', 'agent', 'permission', 'permissions', 'bypass', 'mode', 'approve'] },
+  { id: 'artifacts.designGuide', tabId: 'artifacts', label: msg`Design guide`, description: msg`How every agent lays out and draws what it saves.`, scope: 'global', keywords: ['artifact', 'artifacts', 'design', 'drawing', 'guide', 'prompt', 'style', 'layout', 'options', 'before', 'after', 'canvas', 'instructions'] },
+  { id: 'artifacts.onDone', tabId: 'artifacts', label: msg`When moved to Done`, description: msg`What happens to the task's artifacts.`, scope: 'global', section: msg`Artifact versions`, keywords: ['artifact', 'artifacts', 'canvas', 'page', 'version', 'versions', 'done', 'delete', 'keep', 'cleanup', 'disk'] },
+
   // ── Shortcuts ──
-  { id: 'shortcuts', tabId: 'shortcuts', label: msg`Shortcuts`, description: msg`Custom commands accessible from the task detail dialog`, scope: 'project', keywords: ['command', 'shortcut', 'tool', 'open', 'launch', 'tortoisegit', 'vscode', 'terminal', 'explorer', 'quick action'] },
+  { id: 'shortcuts', tabId: 'shortcuts', label: msg`Shortcuts`, description: msg`Custom commands accessible from the task detail dialog`, scope: 'project', keywords: ['command', 'shortcut', 'tool', 'open', 'launch', 'editor', 'terminal', 'quick action', 'variable', 'team', 'personal'] },
 
   // ── MCP Server ──
   { id: 'mcpServer.enabled', tabId: 'mcpServer', label: msg`MCP server`, description: msg`Give agents tools to work with your board.`, scope: 'global', keywords: ['mcp', 'tools', 'create task', 'agent', 'board', 'query', 'session', 'stats', 'kangentic', 'available tools', 'how it works'] },
@@ -191,7 +202,6 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
   { id: 'autoUpdate', tabId: 'behavior', label: msg`Automatic updates`, description: msg`Install new versions on their own while no agent is working.`, scope: 'global', keywords: ['update', 'upgrade', 'auto update', 'install', 'restart', 'new version', 'release', 'download'] },
 
   // ── Behavior > Sessions ──
-  { id: 'agent.maxConcurrentSessions', tabId: 'behavior', label: msg`Max concurrent sessions`, description: msg`Limit how many agents can run at the same time`, scope: 'global', section: msg`Sessions`, keywords: ['parallel', 'limit', 'queue', 'memory'] },
   { id: 'autoFocusIdleSession', tabId: 'behavior', label: msg`Auto-focus idle sessions`, description: msg`Automatically switch the bottom panel to idle sessions. Idle tabs stay highlighted either way.`, scope: 'global', section: msg`Sessions`, keywords: ['switch', 'panel', 'attention'] },
   { id: 'agent.autoResumeSessionsOnRestart', tabId: 'behavior', label: msg`Auto-resume agents on restart`, description: msg`Resume agent sessions that were running when the project last closed. Turn off if resuming many at once slows your machine.`, scope: 'global', section: msg`Sessions`, keywords: ['resume', 'restart', 'startup', 'suspend', 'pause', 'stampede', 'auto', 'sessions', 'agents'] },
   { id: 'stopLeftoverProcesses', tabId: 'behavior', label: msg`Stop leftover processes`, description: msg`Stop what an agent left running in its folder when its task is done, back in To Do, or deleted, or its Command Terminal ends.`, scope: 'global', section: msg`Sessions`, keywords: ['kill', 'background', 'dev server', 'port', 'orphan', 'reap', 'process', 'done', 'cleanup'] },
@@ -205,6 +215,12 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
   // Moved here from Board > Window: it toggles `.no-motion` on <html>
   // (config-store.ts), so it was never board chrome.
   { id: 'animationsEnabled', tabId: 'performance', label: msg`Animations`, description: msg`Transition and motion effects.`, scope: 'global', keywords: ['motion', 'reduce', 'transition', 'disable', 'accessibility', 'animation', 'performance'] },
+
+  // ── Performance > Agent queue ──
+  // Moved from Behavior > Sessions (#1409). The card's switch is the limit itself: off runs every
+  // agent at once, and the number is kept for when it comes back on.
+  { id: 'agent.maxConcurrentSessionsEnabled', tabId: 'performance', label: msg`Agent queue`, description: msg`How many agents run at once before the rest wait in line.`, scope: 'global', keywords: ['queue', 'limit', 'parallel', 'concurrent', 'unlimited', 'no limit', 'memory', 'agents', 'sessions', 'max concurrent sessions'] },
+  { id: 'agent.maxConcurrentSessions', tabId: 'performance', label: msg`Max concurrent sessions`, description: msg`Counts agents across every project on this computer; a shell pane takes no slot.`, scope: 'global', section: msg`Agent queue`, keywords: ['parallel', 'limit', 'queue', 'memory', 'concurrent', 'agents'] },
 
   // ── Performance > Pausing agents ──
   // The label answers the card's description, "When Kangentic pauses agents
@@ -251,7 +267,7 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
   { id: 'dictation.remote', tabId: 'dictation', label: msg`Cloud endpoint`, description: msg`OpenAI-compatible /v1/audio/transcriptions endpoint for the final text, used when Refinement model is Cloud endpoint. Only the final clip is sent; the live preview stays on this machine.`, scope: 'global', section: msg`Transcription`, keywords: ['remote', 'cloud', 'openai', 'endpoint', 'api', 'url', 'voice', 'dictation', 'refinement', 'custom'] },
 
   // ── Workflows ──
-  { id: 'workflows.agentCard', tabId: 'workflows', label: msg`Workflow agent`, description: msg`Plans each workflow. Nothing starts until one is chosen.`, scope: 'global', keywords: ['workflow', 'agent', 'planner', 'planning', 'plan', 'model', 'effort', 'claude', 'haiku', 'sonnet', 'opus'] },
+  { id: 'workflows.agentCard', tabId: 'workflows', label: msg`Workflow agent`, description: msg`Plans each workflow, and nothing starts until one is chosen.`, scope: 'global', keywords: ['workflow', 'agent', 'planner', 'planning', 'plan', 'model', 'effort', 'claude', 'haiku', 'sonnet', 'opus'] },
   { id: 'workflows.agent', tabId: 'workflows', label: msg`Agent`, description: msg`Which agent plans each workflow, in the Workflows page's left pane. No workflow agent starts until one is chosen.`, scope: 'global', section: msg`Workflow agent`, keywords: ['workflow', 'agent', 'planner', 'planning', 'plan', 'claude', 'pane'] },
   { id: 'workflows.model', tabId: 'workflows', label: msg`Model`, description: msg`The model it plans with. Required when the agent takes one.`, scope: 'global', section: msg`Workflow agent`, keywords: ['workflow', 'agent', 'planner', 'model', 'cost', 'tokens', 'haiku', 'sonnet', 'opus'] },
   { id: 'workflows.effort', tabId: 'workflows', label: msg`Effort`, description: msg`Unset runs at the agent's own level.`, scope: 'global', section: msg`Workflow agent`, keywords: ['workflow', 'agent', 'planner', 'effort', 'reasoning', 'speed', 'low', 'high'] },

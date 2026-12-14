@@ -23,7 +23,7 @@ import {
   type DiffImageContent,
   type DiffImageSide,
 } from '../../src/renderer/components/dialogs/task-detail/changes/diff-content';
-import { CHANGES_FILE_SEED_MAX_CHARS } from '../../src/shared/pop-out';
+import { CHANGES_FILE_SEED_MAX_CHARS } from '../../src/shared/pop-out/pop-out';
 import type {
   GitDiffStatus,
   GitFileContentInput,

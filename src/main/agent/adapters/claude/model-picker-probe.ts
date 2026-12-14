@@ -53,8 +53,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { VirtualScreen } from '../../../pty/virtual-screen';
 import { PATHS } from '../../../config/paths';
-import { compareModelVersion, parseModelFamily, parseModelId } from '../../../../shared/model-id';
-import { redactPaths } from '../../../../shared/sentry-breadcrumbs';
+import { compareModelVersion, parseModelFamily, parseModelId } from '../../../../shared/agent/model-id';
+import { redactPaths } from '../../../../shared/error-reporting/sentry-breadcrumbs';
 import type { ModelAliasOption } from '../../../../shared/types';
 import { isWindowsBatchShim, shimSibling } from '../../shared/shim-launch';
 import { cliInvocationForTarget, resolveCliTarget, type CliTarget } from '../../shared/cli-target';
@@ -195,7 +195,7 @@ export const PROBE_TERM = 'xterm-256color';
 
 /**
  * Leads the one line a failed probe logs. Deliberately absent from
- * `CONSOLE_BREADCRUMB_TAGS` (src/shared/sentry-breadcrumbs.ts): the line
+ * `CONSOLE_BREADCRUMB_TAGS` (src/shared/error-reporting/sentry-breadcrumbs.ts): the line
  * carries the bottom of the CLI's screen, so it stays in the local log
  * (`console.warn` is always persisted, see log-mirror.ts) and never reaches
  * Sentry.

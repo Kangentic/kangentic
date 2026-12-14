@@ -143,22 +143,22 @@ msgstr "「{taskTitle}」：「{automationName}」在 {columnName} 執行失敗�
 #: src/renderer/lib/stop-script-toast.ts
 #, fuzzy
 msgid "\"{taskTitle}\": {detail}"
-msgstr "「{taskTitle}」:{detail}"
+msgstr "「{taskTitle}」：{detail}"
 
 #: src/renderer/lib/stop-script-toast.ts
 #, fuzzy
 msgid "\"{taskTitle}\": exited with code {exitCode}."
-msgstr "「{taskTitle}」:已結束,結束代碼為 {exitCode}。"
+msgstr "「{taskTitle}」：已結束，結束代碼為 {exitCode}。"
 
 #: src/renderer/lib/stop-script-toast.ts
 #, fuzzy
 msgid "\"{taskTitle}\": timed out after {minutes, plural, one {# minute} other {# minutes}}."
-msgstr "{minutes, plural, other {「{taskTitle}」:# 分鐘後逾時。}}"
+msgstr "{minutes, plural, other {「{taskTitle}」：# 分鐘後逾時。}}"
 
 #: src/renderer/lib/stop-script-toast.ts
 #, fuzzy
 msgid "\"{taskTitle}\": timed out after {seconds, plural, one {# second} other {# seconds}}."
-msgstr "{seconds, plural, other {「{taskTitle}」:# 秒後逾時。}}"
+msgstr "{seconds, plural, other {「{taskTitle}」：# 秒後逾時。}}"
 
 #: src/renderer/lib/account-toasts.ts
 msgid "{agentName} sessions continue {resetMoment}, when the first account resets."
@@ -210,6 +210,21 @@ msgstr "{count, plural, other {已將 # 個任務計為完成}}"
 msgid "{count, plural, one {Unknown variable: {variableNames}. It will be sent as written.} other {Unknown variables: {variableNames}. They will be sent as written.}}"
 msgstr "{count, plural, other {未知的變數：{variableNames}。將依原樣傳送。}}"
 
+#: src/renderer/utils/rate-limit-window.ts
+#, fuzzy
+msgid "{count}h session"
+msgstr "{count} 小時工作階段"
+
+#: src/renderer/utils/rate-limit-window.ts
+#, fuzzy
+msgid "{count}m session"
+msgstr "{count} 分鐘工作階段"
+
+#: src/renderer/utils/format-session.ts
+#: src/renderer/utils/rate-limit-window.ts
+msgid "{days}d"
+msgstr "{days} 天"
+
 #: src/renderer/lib/account-toasts.ts
 #, fuzzy
 msgid "{failed, plural, one {# running session could not move.} other {# running sessions could not move.}}"
@@ -232,6 +247,10 @@ msgid "{failedCount, plural, one {Couldn't stop # process from {taskCount, plura
 msgstr "{failedCount, plural, other {無法停止 {taskCount, plural, other {# 個任務}}的 # 個處理程序。}}"
 
 #: src/renderer/utils/format-session.ts
+msgid "{hours}h"
+msgstr "{hours} 小時"
+
+#: src/renderer/utils/format-session.ts
 msgid "{hours}h {minutes}m"
 msgstr "{hours} 小時 {minutes} 分"
 
@@ -250,6 +269,10 @@ msgstr "{keptCount, plural, other {「{taskTitle}」的 # 個處理程序仍在�
 #: src/renderer/lib/leftover-processes.ts
 msgid "{keptCount, plural, one {# process from {taskCount, plural, other {# tasks}} is still running.} other {# processes from {taskCount, plural, other {# tasks}} are still running.}}"
 msgstr "{keptCount, plural, other {{taskCount, plural, other {# 個任務}}的 # 個處理程序仍在執行。}}"
+
+#: src/renderer/utils/format-session.ts
+msgid "{minutes}m"
+msgstr "{minutes} 分"
 
 #: src/renderer/utils/format-session.ts
 msgid "{minutes}m {seconds}s"
@@ -369,6 +392,11 @@ msgstr "#{displayId} 仍留在待辦。{reason}"
 #, fuzzy
 msgid "1 project"
 msgstr "1 個專案"
+
+#: src/renderer/utils/rate-limit-window.ts
+#, fuzzy
+msgid "7d weekly"
+msgstr "每週 (7 天)"
 
 #: src/renderer/lib/pr-state.ts
 msgid "A check or build failed as of the last PR refresh"
@@ -509,6 +537,11 @@ msgstr "注意"
 #: src/renderer/App.tsx
 msgid "Change not saved to disk"
 msgstr "變更未儲存至磁碟"
+
+#: src/renderer/hooks/useCommandBar.ts
+#, fuzzy
+msgid "Check the terminal to see if the opening message arrived."
+msgstr "請檢查終端機，確認開頭訊息是否已送達。"
 
 #: src/renderer/lib/pr-state.ts
 #, fuzzy
@@ -664,6 +697,10 @@ msgstr "無法變更任務的等待位置"
 #, fuzzy
 msgid "Couldn't check account"
 msgstr "無法檢查帳戶"
+
+#: src/renderer/hooks/useCommandBar.ts
+msgid "Couldn't check out branch"
+msgstr "無法簽出分支"
 
 #: src/renderer/stores/board-store/task-completion-slice.ts
 msgid "Couldn't complete task"
@@ -829,6 +866,11 @@ msgstr "無法繼續工作流程代理"
 msgid "Couldn't run again"
 msgstr "無法再次執行"
 
+#: src/renderer/hooks/useCommandBar.ts
+#, fuzzy
+msgid "Couldn't run the prompt"
+msgstr "無法執行提示詞"
+
 #: src/renderer/stores/board-store/swimlane-slice.ts
 msgid "Couldn't save profiles"
 msgstr "無法儲存設定檔"
@@ -840,6 +882,11 @@ msgstr "無法儲存版面配置"
 #: src/renderer/stores/workflow-store.ts
 msgid "Couldn't save the task"
 msgstr "無法儲存任務"
+
+#: src/renderer/hooks/usePromptSender.ts
+#, fuzzy
+msgid "Couldn't send the prompt"
+msgstr "無法傳送提示詞"
 
 #: src/renderer/utils/terminal-links/register-terminal-links.ts
 msgid "Couldn't show file"
@@ -886,6 +933,10 @@ msgstr "刪除任務"
 #: src/renderer/components/DescriptionEditor.tsx
 msgid "Describe the task for the agent..."
 msgstr "描述要交給代理的任務..."
+
+#: src/renderer/hooks/useProjectRelocation.tsx
+msgid "Design agent"
+msgstr ""
 
 #: src/renderer/hooks/useDictation.ts
 msgid "Dictation could not start: {reason}"
@@ -940,6 +991,36 @@ msgstr "拖曳失敗"
 #: src/renderer/components/DataTable.tsx
 msgid "Drag to reorder"
 msgstr "拖曳以重新排序"
+
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "Draggable item is no longer over a drop area."
+msgstr "可拖曳項目已離開放置區域。"
+
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "Draggable item was dropped at position {position} of {total}."
+msgstr "可拖曳項目已放置在第 {position} 個位置，共 {total} 個。"
+
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "Draggable item was dropped."
+msgstr "已放下可拖曳項目。"
+
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "Draggable item was moved over a drop area."
+msgstr "可拖曳項目已移至放置區域上方。"
+
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "Draggable item was moved to position {position} of {total}."
+msgstr "可拖曳項目已移至第 {position} 個位置，共 {total} 個。"
+
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "Dragging was cancelled. Draggable item was dropped."
+msgstr "已取消拖曳。已放下可拖曳項目。"
 
 #: src/renderer/hooks/useTerminalFileDrop.ts
 #, fuzzy
@@ -1043,6 +1124,10 @@ msgstr "已關閉圖形加速"
 #: src/renderer/lib/leftover-processes.ts
 msgid "Has an open window."
 msgstr "有開啟中的視窗。"
+
+#: src/renderer/hooks/usePromptSender.ts
+msgid "Held for the next agent"
+msgstr "留給下一個代理"
 
 #: src/renderer/window-manager/components/TaskDetailWindow.tsx
 msgid "Hide workflow"
@@ -1375,6 +1460,11 @@ msgstr "在此貼上或拖放檔案"
 msgid "Pick the folder that holds your code."
 msgstr "選擇存放程式碼的資料夾。"
 
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "Picked up draggable item."
+msgstr "已拿起可拖曳項目。"
+
 #: src/renderer/App.tsx
 msgid "Plan complete"
 msgstr "計畫已完成"
@@ -1382,6 +1472,11 @@ msgstr "計畫已完成"
 #: src/renderer/App.tsx
 msgid "Plan complete: {taskTitle}"
 msgstr "計畫已完成：{taskTitle}"
+
+#: src/renderer/utils/rate-limit-window.ts
+#, fuzzy
+msgid "Plan credits"
+msgstr "方案點數"
 
 #: src/renderer/window-manager/components/ConversationWindow.tsx
 msgid "Pop out"
@@ -1431,6 +1526,11 @@ msgstr "專案無法使用"
 #, fuzzy
 msgid "Projects"
 msgstr "專案"
+
+#: src/renderer/hooks/useCommandBar.ts
+#, fuzzy
+msgid "Prompt delivery uncertain"
+msgstr "無法確定提示詞是否已送達"
 
 #: src/renderer/components/PrLink.tsx
 msgid "Pull request"
@@ -1583,16 +1683,6 @@ msgstr "正在搜尋檔案和資料夾..."
 msgid "See update"
 msgstr "查看更新"
 
-#: src/renderer/hooks/useUpdateToasts.ts
-#, fuzzy
-msgid "See what changed in this release."
-msgstr "查看此版本的變更內容。"
-
-#: src/renderer/hooks/useUpdateToasts.ts
-#, fuzzy
-msgid "See what changed since v{previousVersion}."
-msgstr "查看自 v{previousVersion} 以來的變更內容。"
-
 #: src/renderer/window-manager/components/ConversationWindow.tsx
 msgid "Session"
 msgstr "工作階段"
@@ -1634,6 +1724,12 @@ msgstr "仍有部分工作樹"
 #: src/renderer/components/ErrorBoundary.tsx
 msgid "Something went wrong"
 msgstr "發生錯誤"
+
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgctxt "screen reader: an item that can be dragged into a new order"
+msgid "sortable"
+msgstr "可排序"
 
 #: src/renderer/utils/format-tokens.ts
 msgid "Specific versions"
@@ -1744,6 +1840,11 @@ msgstr "連線尚未建立。"
 msgid "The description is too long to start an agent with."
 msgstr "描述太長，無法用它啟動代理。"
 
+#: src/renderer/utils/template-vars.ts
+#, fuzzy
+msgid "The folder the shortcut runs in: the task's worktree, else the project."
+msgstr "捷徑執行所在的資料夾：任務的工作樹，若無則為專案資料夾。"
+
 #: src/renderer/utils/crash-notice.ts
 #, fuzzy
 msgid "The last run ended in a crash at {crashedAt}."
@@ -1778,6 +1879,11 @@ msgstr "專案資料夾本身就是 Git 工作樹"
 msgid "The project list may be out of sync. Try again."
 msgstr "專案清單可能未同步，請再試一次。"
 
+#: src/renderer/utils/template-vars.ts
+#, fuzzy
+msgid "The project's folder."
+msgstr "專案的資料夾。"
+
 #: src/renderer/stores/board-store/task-slice.ts
 msgid "The running agent picks it up the next time it resumes."
 msgstr "執行中的代理會在下次恢復時套用此變更。"
@@ -1796,9 +1902,19 @@ msgstr "無法讀取殼層"
 msgid "The shell has ended"
 msgstr "殼層已結束"
 
+#: src/renderer/utils/template-vars.ts
+#, fuzzy
+msgid "The task's branch, or the terminals' branch in a Command Terminal."
+msgstr "任務的分支，在命令終端機中則為終端機的分支。"
+
 #: src/renderer/pop-out/roots/PopOutChangesRoot.tsx
 msgid "The task's changes could not be read"
 msgstr "無法讀取此任務的變更"
+
+#: src/renderer/utils/template-vars.ts
+#, fuzzy
+msgid "The task's title. Empty in a Command Terminal."
+msgstr "任務的標題。在命令終端機中為空白。"
 
 #: src/renderer/utils/crash-notice.ts
 #, fuzzy
@@ -1825,6 +1941,15 @@ msgstr "此專案已不在 Kangentic 中。"
 msgid "This task is no longer available."
 msgstr "此任務已無法使用。"
 
+#: src/renderer/pop-out/roots/PopOutArtifactsRoot.tsx
+msgid "This task is no longer on the board"
+msgstr ""
+
+#: src/renderer/hooks/usePromptSender.ts
+#, fuzzy
+msgid "This task's next agent gets the prompt first."
+msgstr "此任務的下一個代理會先收到該提示。"
+
 #: src/renderer/window-manager/components/TaskDetailWindow.tsx
 msgid "This will create an isolated worktree for this task. Your session history will be preserved and the agent will continue from where it left off in the new worktree."
 msgstr "這會為此任務建立獨立的工作樹。你的工作階段歷程記錄會保留，代理會在新的工作樹中從中斷處繼續。"
@@ -1841,6 +1966,11 @@ msgstr "提示"
 #: src/renderer/hooks/useBoardDragDrop.ts
 msgid "To Do must stay the first column."
 msgstr "待辦必須維持為第一欄。"
+
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "To pick up a draggable item, press the space bar. While dragging, use the arrow keys to move the item. Press space again to drop the item in its new position, or press escape to cancel."
+msgstr "若要拿起可拖曳項目，請按空白鍵。拖曳時，使用方向鍵移動項目。再按一次空白鍵可將項目放置在新位置，或按 Esc 鍵取消。"
 
 #: src/renderer/hooks/useProjectRelocation.tsx
 msgid "To:"
@@ -1874,10 +2004,10 @@ msgstr "未知"
 msgid "Unknown error"
 msgstr "未知的錯誤"
 
-#: src/renderer/hooks/useUpdateToasts.ts
+#: src/renderer/utils/rate-limit-window.ts
 #, fuzzy
-msgid "Updated to v{version}"
-msgstr "已更新至 v{version}"
+msgid "Usage"
+msgstr "使用量"
 
 #: src/renderer/hooks/useUpdateToasts.ts
 msgid "Version {version} is ready to install."
@@ -1926,7 +2056,7 @@ msgstr "撰寫"
 #: src/renderer/utils/crash-notice.ts
 #, fuzzy
 msgid "Your agents kept running."
-msgstr "您的代理程式仍在執行。"
+msgstr "你的代理仍在執行。"
 
 #: src/renderer/window-manager/components/TaskDetailWindow.tsx
 msgid "Your edits to this task are not saved."

@@ -75,7 +75,10 @@ three things staying in step, and each is enforced rather than remembered.
   keyboard's `type`, an arrow `key` and a held `hotkeyDown`/`hotkeyUp`, a select's `choose`, a `scroll`, one
   `pose`, and one `cut`, with pacing as a number on a step and every effect a step depends on a selector waited
   for; never Escape, never Enter, and never a write a visitor would have to undo, so a dialog's
-  Cancel and a draft's revert end a cycle where Save and a promote would not. Two presses start a
+  Cancel and a draft's revert end a cycle where Save and a promote would not. The one Enter that
+  is not a send is an `addNote`, pressed only in a focused Artifacts view mark note field
+  (`ADD_NOTE_FIELD`, `demo/add-note.ts`): it puts the note on the unsent list and sends nothing,
+  and the cut's click on the note's remove button takes it back. Two presses start a
   recorded agent turn rather than a write: a Browser pane Send, and a `send`, the request a
   workflow agent's recording was answering, typed into its terminal and sent with Enter. The seed
   plays the recording's echo key by key and its turn only for that exact text, and takes either
@@ -87,7 +90,10 @@ three things staying in step, and each is enforced rather than remembered.
   visitor never watches an edit undone. No code travels through a scene, and none of the three rides a
   `state=` URL. The page plays a choreography as a visitor's mouse would
   (`demo/choreography.ts`): the events a browser makes, never a renderer hook, with `:hover`
-  mirrored under an attribute and the pointer drawn by `demo/`. Every cycle starts and ends on the
+  mirrored under an attribute and the pointer drawn by `demo/`. A point over a same-origin frame
+  (the Artifacts viewer page the webview stand-in loads) is hit-tested inside it, as a browser
+  does, and its events are built from that frame's window at its own coordinates; a sandboxed
+  board inside the viewer is never reached. Every cycle starts and ends on the
   poster's state; a held gesture (a card mid-drag, a menu open) is the `pose`, which a still plays
   up to, unpaced and with no timer, so `still=1` stays deterministic and the capture rig plays
   nothing itself. A visitor's own input stops it, a visitor who prefers reduced motion gets the
@@ -95,7 +101,7 @@ three things staying in step, and each is enforced rather than remembered.
 - **A timeline is what main does, never a show.** Its action changes the mock's state the way
   main's handler would and sends the push main sends for it (an agent's `kangentic_move_task`
   landing is a move with origin `agent` and `TASK_UPDATED_BY_AGENT`; a workflow step or an engine
-  start is a move with origin `workflow`, checked against `src/shared/workflow-route.ts`; a
+  start is a move with origin `workflow`, checked against `src/shared/workflows/workflow-route.ts`; a
   workflow agent's `kangentic_save_workflow` landing is a `plan`, the draft main's savePlan stores,
   read back from the plan file the recording saved), on the recording's own
   clock (`at: 'end'`, where the capture cut it), and `loop=1` undoes it as the session starts over.
@@ -108,7 +114,16 @@ three things staying in step, and each is enforced rather than remembered.
   page at the project's dev URL whose data is the project's own and nothing invented. Its
   `executeJavaScript` runs the renderer's own guest scripts in that page, as Electron runs them in
   the guest's main world, so the annotation layer and Inspect draw for real, and `demo/boot.js`
-  counts what the guest's own `createElement` makes as the page's. Its
+  counts what the guest's own `createElement` makes as the page's. The Artifacts view's
+  `<webview>` loads the real viewer page (`src/artifact-viewer/`), which the build emits beside a
+  canvas an agent saved in a recording (`fixtures/demo/artifacts/`, read back by
+  `scripts/lib/demo-mcp-capture.mjs` from the save it made against a `/preview`, never written by
+  hand). Its times are moved to one minute before the frame's clock as it is read back. Each board
+  gets the height reporter the loopback server injects and the demo's own faces baked in, as the
+  frame draws only in those, and nothing else of the agent's markup changes (an off-origin font
+  link is dropped, and `demo-artifact-seeded.test.ts` fails a recording that has one). The
+  shim copies the viewer's `data-viewer-state` onto its iframe as `data-demo-viewer-state`, which
+  a scene's `ready` reads from the top document. A guest page's
   presentation, the layout and the styling, is the one authored part: the scaffold's
   `src/App.tsx` renders a bare heading and list, and rebuilding it would invalidate the
   recordings that edit that file (`demo/README.md`, Browser guest). The microphone is a silent
@@ -273,6 +288,13 @@ three things staying in step, and each is enforced rather than remembered.
   gone stale, when a line sits outside its recording's span, and when the applier or the loader
   stops reading them. It is the answer to the parity test passing on a mock that answers with
   nothing. Runs via `npm run test:unit`.
+- **Test (mechanical, CI):** `tests/unit/demo-artifact-seeded.test.ts` fails when a recorded
+  artifact is missing a version's folder, its `canvas.json` or a board that lists, belongs to no
+  scene-only row or is not on that row's card index, is seeded by no scene or seeded as anything
+  but the recording, was saved after the frame's clock or more than a day before it, declares an
+  animation, a transition or anything off its origin, or when the build's bake changes more of a
+  board than the faces and the height reporter. `demo-fixtures-sanitized.test.ts` reads the
+  artifact's text files with the recordings. Runs via `npm run test:unit`.
 - **Test (mechanical, CI):** `tests/unit/demo-dictation-info.test.ts` fails when the sample
   install's `dictation.getInfo` answer stops resolving a live and a refinement model, stops offering
   either in its dropdown's list, or stops reporting both as cached. It is the same guard as the
@@ -361,11 +383,11 @@ three things staying in step, and each is enforced rather than remembered.
   its closed vocabulary (one gesture a step, at most one pose, a held drag followed by the pose, a
   `drop` only after the pose that holds one, at most one `cut`, after the pose with a step on each
   side of it, at most one `send`, before the cut, typing exactly the request its workflow agent's
-  recording answered), each timeline event to a working session with a
+  recording answered, each `addNote` from a focused `ADD_NOTE_FIELD` and before the cut), each timeline event to a working session with a
   recording and a card and lane the scene holds, each `plan` to the plan file its workflow agent's
   recording saved, on the workflow the scene creates, with a turn the player waits for
   (`SEND_TURN_TIMEOUT_MS`), each workflow-origin move to the column main would
-  move it to (`src/shared/workflow-route.ts`), every scene to a declared motion, and a workflow
+  move it to (`src/shared/workflows/workflow-route.ts`), every scene to a declared motion, and a workflow
   whose agent the matrix recorded to the plan that recording saved (its `workflow-plans/` file),
   shown by a scene that names a Workflow agent. Runs via `npm run test:unit`.
 - **Test (behavior, CI):** `tests/demo/static-demo.spec.ts` boots EVERY bootable scene in the

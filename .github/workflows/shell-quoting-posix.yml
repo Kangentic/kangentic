@@ -17,8 +17,8 @@ on:
   pull_request:
     branches: [main]
     paths:
-      - 'src/shared/shell-quote.ts'
-      - 'src/shared/paths.ts'
+      - 'src/shared/utils/shell-quote.ts'
+      - 'src/main/shared/paths.ts'
       - 'src/main/agent/adapters/claude/command-builder.ts'
       - 'src/main/agent/adapters/codex/command-builder.ts'
       - 'src/main/agent/adapters/codex/hook-manager.ts'
@@ -34,8 +34,8 @@ on:
   push:
     branches: [main]
     paths:
-      - 'src/shared/shell-quote.ts'
-      - 'src/shared/paths.ts'
+      - 'src/shared/utils/shell-quote.ts'
+      - 'src/main/shared/paths.ts'
       - 'src/main/agent/adapters/claude/command-builder.ts'
       - 'src/main/agent/adapters/codex/command-builder.ts'
       - 'src/main/agent/adapters/codex/hook-manager.ts'

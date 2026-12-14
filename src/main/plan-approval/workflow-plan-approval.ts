@@ -1,6 +1,6 @@
 import type { PlanApproval, Project, Swimlane, Task, TaskPlanApproval, Workflow, WorkflowDraftTask, WorkflowStepPlan, WorkflowTaskPlace } from '../../shared/types';
-import { routeCandidates, routeColumns, taskPlace, type RouteFields } from '../../shared/workflow-route';
-import { taskPlanApproval, type WorkflowPlanColumn } from '../../shared/plan-approval';
+import { routeCandidates, routeColumns, taskPlace, type RouteFields } from '../../shared/workflows/workflow-route';
+import { taskPlanApproval, type WorkflowPlanColumn } from '../../shared/workflows/plan-approval';
 import { agentRegistry } from '../agent/agent-registry';
 import { applyProfileToLane } from '../transition-engine/column-strategy';
 import { resolveTargetAgent } from '../transition-engine/agent-resolver';

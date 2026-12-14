@@ -34,8 +34,41 @@ function makeSubmit(recorder: TypedTextRecorder) {
   return { submit, sessionManager, pasteEngine };
 }
 
+function makeSubmitWithNotDelivered(recordNotDelivered: TypedTextRecorder, pasteEngine: PasteEngine = new RecordingPasteEngine()) {
+  const sessionManager = new SimulatedSessionManager(SESSION_ID);
+  const submit = new TerminalSubmit(sessionManager as unknown as SessionManager, pasteEngine, null, recordNotDelivered);
+  return { submit, sessionManager };
+}
+
 describe('TerminalSubmit typed-text record', () => {
   describe('submitContent', () => {
+    it('tells the not-delivered record of a paste that rejects, and rethrows', async () => {
+      const notDelivered = vi.fn();
+      const pasteEngine = new RecordingPasteEngine();
+      pasteEngine.pasteAndSubmit = () => Promise.reject(new Error('paste failed'));
+      const { submit, sessionManager } = makeSubmitWithNotDelivered(notDelivered, pasteEngine);
+
+      await expect(submit.submitContent(SESSION_ID, 'column message', {})).rejects.toThrow('paste failed');
+
+      expect(notDelivered.mock.calls).toEqual([[SESSION_ID, 'column message']]);
+      sessionManager.dispose();
+    });
+
+    it('does not tell it of a person\'s rejected paste, or of a paste that went in', async () => {
+      const notDelivered = vi.fn();
+      const rejecting = new RecordingPasteEngine();
+      rejecting.pasteAndSubmit = () => Promise.reject(new Error('paste failed'));
+      const rejectingRig = makeSubmitWithNotDelivered(notDelivered, rejecting);
+      await expect(rejectingRig.submit.submitContent(SESSION_ID, 'mine', { origin: 'person' })).rejects.toThrow('paste failed');
+      rejectingRig.sessionManager.dispose();
+
+      const okRig = makeSubmitWithNotDelivered(notDelivered);
+      await okRig.submit.submitContent(SESSION_ID, 'fine', {});
+      okRig.sessionManager.dispose();
+
+      expect(notDelivered).not.toHaveBeenCalled();
+    });
+
     it('records the text once, under the session, by default', async () => {
       const recorder = vi.fn();
       const { submit, sessionManager } = makeSubmit(recorder);
@@ -174,6 +207,71 @@ describe('TerminalSubmit typed-text record', () => {
       expect(recorder).not.toHaveBeenCalled();
       expect(sessionManager.writes).toContain('signed off');
       sessionManager.dispose();
+    });
+
+    describe('the not-delivered record', () => {
+      it('is told of every text when a write throws, and the error still reaches the caller', async () => {
+        const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        try {
+          const notDelivered = vi.fn();
+          const { submit, sessionManager } = makeSubmitWithNotDelivered(notDelivered);
+          sessionManager.write = () => { throw new Error('pty gone'); };
+
+          await expect(submit.submitKeystrokes(SESSION_ID, ['first', 'second'])).rejects.toThrow('pty gone');
+
+          expect(notDelivered.mock.calls).toEqual([[SESSION_ID, 'first'], [SESSION_ID, 'second']]);
+          sessionManager.dispose();
+        } finally {
+          errorSpy.mockRestore();
+        }
+      });
+
+      it('is told of the unconfirmed texts when the burst fails, here held until the session exited', async () => {
+        const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        try {
+          const notDelivered = vi.fn();
+          const { submit, sessionManager } = makeSubmitWithNotDelivered(notDelivered);
+          sessionManager.keysBlocker = 'a permission prompt is open';
+          const pending = submit.submitKeystrokes(SESSION_ID, ['carry on']);
+          sessionManager.emit('exit', SESSION_ID);
+
+          const result = await pending;
+
+          expect(result.outcome).toBe('failed');
+          expect(notDelivered.mock.calls).toEqual([[SESSION_ID, 'carry on']]);
+          sessionManager.dispose();
+        } finally {
+          warnSpy.mockRestore();
+        }
+      });
+
+      it('is not told of a burst that is merely unconfirmed', async () => {
+        const notDelivered = vi.fn();
+        const { submit, sessionManager } = makeSubmitWithNotDelivered(notDelivered);
+
+        const result = await submit.submitKeystrokes(SESSION_ID, ['carry on']);
+
+        expect(result.outcome).toBe('unconfirmed');
+        expect(notDelivered).not.toHaveBeenCalled();
+        sessionManager.dispose();
+      });
+
+      it('is not told of a person\'s failed burst', async () => {
+        const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        try {
+          const notDelivered = vi.fn();
+          const { submit, sessionManager } = makeSubmitWithNotDelivered(notDelivered);
+          sessionManager.keysBlocker = 'a permission prompt is open';
+          const pending = submit.submitKeystrokes(SESSION_ID, ['signed off'], { origin: 'person' });
+          sessionManager.emit('exit', SESSION_ID);
+
+          expect((await pending).outcome).toBe('failed');
+          expect(notDelivered).not.toHaveBeenCalled();
+          sessionManager.dispose();
+        } finally {
+          warnSpy.mockRestore();
+        }
+      });
     });
 
     it('swallows a recorder that throws, and still types the command', async () => {

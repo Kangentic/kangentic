@@ -42,7 +42,7 @@ import {
   renderLedger,
   renderNoChanges,
 } from '../../scripts/review-verdict.mjs';
-import { matchFinalLine } from '../../src/shared/final-line-match';
+import { matchFinalLine } from '../../src/shared/automations/final-line-match';
 
 const SCRIPT_PATH = path.resolve(__dirname, '../../scripts/review-verdict.mjs');
 

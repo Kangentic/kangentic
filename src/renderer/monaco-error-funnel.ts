@@ -1,4 +1,4 @@
-import { isBenignRendererError } from '../shared/benign-renderer-errors';
+import { isBenignRendererError } from '../shared/error-reporting/benign-renderer-errors';
 import type { RendererErrorContexts } from './error-reporting';
 
 /**

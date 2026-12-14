@@ -24,6 +24,8 @@ function neverCompositedGuest(): WebContents {
     id: 7,
     isDestroyed: () => false,
     capturePage: async () => ({}),
+    on: () => undefined,
+    off: () => undefined,
     debugger: {
       sendCommand: (method: string) => (
         method === 'Page.captureScreenshot' ? new Promise(() => undefined) : Promise.resolve({})

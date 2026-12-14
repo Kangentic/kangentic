@@ -6,7 +6,7 @@ import type { GitActions } from './useGitActions';
 /** The git actions that apply now, as menu items, for the task window and the Command Terminal alike. */
 export function GitMenuItems({ git, close }: { git: GitActions; close: () => void }) {
   const { t } = useLingui();
-  const { available, disabledReason, commitDisabledReason, createPullRequestDisabledReason } = git;
+  const { available, pushDisabledReason, commitDisabledReason, createPullRequestDisabledReason } = git;
   return (
     <>
       {available.commit && (
@@ -24,8 +24,9 @@ export function GitMenuItems({ git, close }: { git: GitActions; close: () => voi
           icon={<ArrowUp size={14} />}
           label={available.push === 'publish' ? t`Publish branch` : t({ message: 'Push', context: 'git action' })}
           onClick={() => { close(); git.push(); }}
-          disabled={disabledReason !== null}
-          disabledReason={disabledReason}
+          disabled={pushDisabledReason !== null}
+          disabledReason={pushDisabledReason}
+          tip={git.pushTip}
           data-testid="kebab-git-push"
         />
       )}

@@ -79,6 +79,10 @@ msgctxt "Action"
 msgid "Clear"
 msgstr "지우기"
 
+#: src/renderer/components/browser/annotations/AnnotationBar.tsx
+msgid "Click an element or drag to draw"
+msgstr ""
+
 #: src/renderer/components/browser/BrowserPane.tsx
 #, fuzzy
 msgid "Close browser"
@@ -103,16 +107,6 @@ msgstr "에이전트에 보낼 수 없음"
 #, fuzzy
 msgid "Default URL saved"
 msgstr "기본 URL 저장됨"
-
-#: src/renderer/components/browser/annotations/AnnotationBar.tsx
-#, fuzzy
-msgid "Draw"
-msgstr "그리기"
-
-#: src/renderer/components/browser/annotations/AnnotationBar.tsx
-#, fuzzy
-msgid "Draw on the page"
-msgstr "페이지에 그리기"
 
 #: src/renderer/components/browser/BrowserEmptyState.tsx
 #, fuzzy
@@ -173,6 +167,11 @@ msgstr "로컬 개발 서버, 스테이징, 프로덕션 또는 모든 http(s) �
 #, fuzzy
 msgid "Made on {madeOn}. Still sent, with the capture taken there."
 msgstr "{madeOn}에서 작성됨. 해당 위치의 캡처와 함께 전송됩니다."
+
+#: src/renderer/components/browser/annotations/AnnotationBar.tsx
+msgctxt "Browser pane tool that picks elements and draws on the page"
+msgid "Mark"
+msgstr ""
 
 #: src/renderer/components/browser/annotations/AnnotationBar.tsx
 #, fuzzy
@@ -303,11 +302,6 @@ msgstr "프로젝트 기본값으로 저장"
 msgid "Save as project default for all tasks"
 msgstr "모든 작업의 프로젝트 기본값으로 저장"
 
-#: src/renderer/components/browser/annotations/AnnotationBar.tsx
-#, fuzzy
-msgid "Select element"
-msgstr "요소 선택"
-
 #: src/renderer/components/browser/annotations/AnnotationComposer.tsx
 #: src/renderer/components/browser/BrowserPane.tsx
 #, fuzzy
@@ -333,6 +327,11 @@ msgstr "다음 주석을 시작합니다. 메모에서 Enter를 눌러도 됩니
 #, fuzzy
 msgid "The Kangentic browser opens it for this project."
 msgstr "이 프로젝트에서는 Kangentic 브라우저가 이 URL을 엽니다."
+
+#: src/renderer/components/browser/captureComposite.ts
+#, fuzzy
+msgid "The page gave no screenshot"
+msgstr "페이지에서 스크린샷을 가져오지 못했습니다"
 
 #: src/renderer/components/browser/BrowserCrashedState.tsx
 #, fuzzy

@@ -1,15 +1,15 @@
 import { useEffect, useState } from 'react';
-import { LoaderCircle } from 'lucide-react';
 import { Trans } from '@lingui/react/macro';
+import { CenteredSpinner } from '../../components/CenteredSpinner';
 import { useSessionStore } from '../../stores/session-store';
 import { reportRendererFailure } from '../../utils/renderer-failure';
 import { findSessionForTask } from '../../stores/session-store/session-index';
 import { BrowserPane } from '../../components/browser/BrowserPane';
 import { usePopOutTaskRow } from '../use-pop-out-task-row';
-import type { PopOutTaskParams } from '../../../shared/pop-out';
-import { parseCommandTerminalBrowserOwner } from '../../../shared/browser-owner';
-import { resolveProjectRoot } from '../../../shared/git-utils';
-import { findLiveCommandTerminalSession } from '../../../shared/session-owner';
+import type { PopOutTaskParams } from '../../../shared/pop-out/pop-out';
+import { parseCommandTerminalBrowserOwner } from '../../../shared/browser/browser-owner';
+import { resolveProjectRoot } from '../../../shared/git/git-utils';
+import { findLiveCommandTerminalSession } from '../../../shared/sessions/session-owner';
 
 /**
  * Pop-out root for the 'browser' surface (the hard case). Resolves the task,
@@ -99,11 +99,7 @@ export function PopOutBrowserRoot({ params }: { params: PopOutTaskParams }) {
   }
 
   if (taskLoading || !sessionsSynced) {
-    return (
-      <div className="flex items-center justify-center h-full" data-testid="popout-browser-loading">
-        <LoaderCircle size={20} className="animate-spin text-fg-muted" />
-      </div>
-    );
+    return <CenteredSpinner testId="popout-browser-loading" />;
   }
 
   return (

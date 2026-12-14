@@ -1,5 +1,5 @@
 import type { WorkflowDraftTask, WorkflowTaskRunSettings } from '../../../shared/types';
-import { DEFAULT_RUN_SETTINGS } from '../../../shared/workflow-run-settings';
+import { DEFAULT_RUN_SETTINGS } from '../../../shared/workflows/workflow-run-settings';
 
 /**
  * The New Task form's workflow mode (#732, sign-offs 9 and 25): what an edit

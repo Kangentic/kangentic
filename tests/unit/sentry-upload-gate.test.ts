@@ -239,6 +239,40 @@ describe('the esbuild half', () => {
     expect(failure?.message).toContain('Failed to upload: 401');
     expect(failure?.message).not.toMatch(GATE_MESSAGE);
   });
+
+  it('bakes no dependency list into a node bundle', async () => {
+    // Every main bundle is platform node, which the plugin treats as a server build: unless
+    // told not to, it defines the Node SDK's module versions placeholder as the project's
+    // dependencies, read from the package.json in the build's working directory.
+    writeFixtureFile('package.json', JSON.stringify({ name: 'fixture', dependencies: { 'left-pad': '1.3.0' } }));
+    const entry = writeFixtureFile('src/modules-bundle.js', [
+      "const modules = typeof __SENTRY_SERVER_MODULES__ === 'undefined' ? {} : __SENTRY_SERVER_MODULES__;",
+      'console.log(modules);',
+    ].join('\n'));
+    const outfile = path.join(fixtureDir, '.vite', 'build', 'modules-bundle.js');
+    const buildOptions: esbuild.BuildOptions = {
+      entryPoints: [entry],
+      outfile,
+      absWorkingDir: fixtureDir,
+      bundle: true,
+      platform: 'node',
+      format: 'cjs',
+      sourcemap: 'external',
+      logLevel: 'silent',
+    };
+
+    await runInFixture(async () => {
+      // The control: a plain build keeps the placeholder, so only the plugin could replace it.
+      await esbuild.build({ ...buildOptions, plugins: [] });
+      expect(fs.readFileSync(outfile, 'utf8')).toContain('typeof __SENTRY_SERVER_MODULES__');
+      await esbuild.build({ ...buildOptions, plugins: await loadRepoPlugins() });
+    });
+
+    const bundle = fs.readFileSync(outfile, 'utf8');
+    // The bare identifier, not a define the plugin put in its place.
+    expect(bundle).toContain('typeof __SENTRY_SERVER_MODULES__');
+    expect(bundle).not.toContain('left-pad');
+  });
 });
 
 describe('the esbuild gate when a build reports nothing to check', () => {
@@ -504,6 +538,9 @@ describe('the Vite half', () => {
     expect(names.length).toBeGreaterThan(1);
     expect(names.filter((name) => !name.startsWith('sentry-'))).toEqual([]);
     expect(names.at(-1)).toBe('sentry-upload-gate');
+    // The renderer is a client build, so module versions would never apply, and the
+    // repo's options switch the step off rather than register an inert plugin.
+    expect(names).not.toContain('sentry-vite-module-versions');
   });
 
   it('fails a renderer build with no maps, which the plugin only warns about', async () => {

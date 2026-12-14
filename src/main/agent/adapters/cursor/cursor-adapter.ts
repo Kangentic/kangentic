@@ -1,13 +1,15 @@
 import { identifyCursorUserSetupFailure } from './startup-failure';
-import type { UserSetupMatch } from '../../../../shared/user-configuration-error';
+import type { UserSetupMatch } from '../../../../shared/error-reporting/user-configuration-error';
 import fs from 'node:fs';
 import path from 'node:path';
+import { msg } from '@lingui/core/runtime-macro';
+import { translateText } from '../../../i18n/main-i18n';
 import { execAsync, execFileAsync } from '../../../utility-process/off-main-exec';
 import { AgentDetector } from '../../shared/agent-detector';
 import { DiscoveryWarmup, SPAWN_DISCOVERY_SETTLE_MS } from '../../shared/discovery-warmup';
 import { interpolateTemplate } from '../../shared/template-utils';
-import { quoteArg, isUnixLikeShell } from '../../../../shared/paths';
-import { quoteCmdExecutable } from '../../../../shared/shell-quote';
+import { quoteArg, isUnixLikeShell } from '../../../shared/paths';
+import { quoteCmdExecutable } from '../../../../shared/utils/shell-quote';
 import { CursorStreamParser } from './stream-parser';
 import { runCliPrintSummarize, buildSummarizePrompt } from '../../shared/auto-name';
 import { runCliPrintAnswer, forwardStreamLines, ANSWER_STREAM_OUTPUT_BUDGET } from '../../shared/cli-answer';
@@ -249,6 +251,8 @@ function isAboutPayload(value: unknown): value is { model: string } {
  */
 export class CursorAdapter implements AgentAdapter {
   readonly name = 'cursor';
+  /** Its hooks start the event bridge as a bare `node` (`AgentAdapter.hooksRunNode`). */
+  readonly hooksRunNode = true;
   /**
    * Accounts (task #1057): each is an API key in a file the user owns, put in the session's env
    * at spawn. Cursor's own message names both variables (startup-failure.ts). The CLI's browser
@@ -261,6 +265,8 @@ export class CursorAdapter implements AgentAdapter {
     overridingCredentialEnvVars: [],
   };
   readonly displayName = 'Cursor CLI';
+  // The preCompact hook (hook-config.ts).
+  readonly reportsCompaction = true;
   readonly sessionType = 'cursor_agent';
   // No processNames: on Windows `cursor-agent.cmd` runs the bundled `node.exe`
   // on `versions\<version>\index.js`, which labels as `node (index.js)` and
@@ -509,6 +515,7 @@ export class CursorAdapter implements AgentAdapter {
             ? options.prompt.replace(/"/g, "'")
             : options.prompt,
           shell,
+          { multiline: true },
         )
       : null;
 
@@ -584,9 +591,9 @@ export class CursorAdapter implements AgentAdapter {
    * without Kangentic's tools.
    */
   kangenticMcpBlockedReason(workingDirectory: string): string | null {
-    const problem = cursorProjectMcpConfigProblem(workingDirectory);
-    if (!problem) return null;
-    return `${this.displayName} cannot load Kangentic's tools here: ${problem}. Fix or remove it, then close Settings to retry.`;
+    const configPath = cursorProjectMcpConfigProblem(workingDirectory);
+    if (!configPath) return null;
+    return translateText(msg`${{ agentName: this.displayName }} cannot load Kangentic's tools here: ${{ configPath }} is not JSON Kangentic can add its server to. Fix or remove it, then close Settings to retry.`);
   }
 
   /**

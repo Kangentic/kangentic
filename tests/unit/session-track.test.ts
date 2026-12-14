@@ -10,7 +10,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { snapSpawnStrategyToTarget } from '../../src/shared/session-track';
+import { snapSpawnStrategyToTarget } from '../../src/shared/sessions/session-track';
 
 describe('snapSpawnStrategyToTarget', () => {
   it('sends an isolated column to a fresh session per entry', () => {

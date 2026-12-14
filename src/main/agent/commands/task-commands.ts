@@ -22,23 +22,27 @@ import { MOVE_MESSAGE_MAX_CHARS } from './move-message-limit';
 import { resolveMoveTarget, routeOf } from '../../automations/move-target';
 import { checkWorkflowMoveForAgent, taskHoldRefusal } from '../../workflows/workflow-lock-check';
 import { isInWorkflow } from '../../workflows/workflow-home';
+import { removeTaskArtifacts } from '../../artifacts/local/local-artifact-service';
 // Not workflow-service.ts: the MCP server loads this module, and that service
 // imports the session handlers.
 import { setTaskPlanApproval } from '../../workflows/workflow-task-plan-approval';
 import { requireWorkflowRuntimeContext } from '../../workflows/workflow-runtime';
-import { isPlanApproval } from '../../../shared/plan-approval';
-import { WORKFLOW_REFUSALS } from '../../../shared/workflow-refusals';
+import { isPlanApproval } from '../../../shared/workflows/plan-approval';
+import { NO_PR_HEAD } from '../../../shared/git/git-work-state';
+import { WORKFLOW_REFUSALS } from '../../../shared/workflows/workflow-refusals';
 import {
   clampSlot,
   computeIdsWithTaskAtSlot,
   computeReorderedIds,
   resolveRawPosition,
 } from './task-ordering';
-import { needsRunningWorkCheck, refuseRunningWork, teardownOfColumn } from './running-work-guard';
+import { columnTasksInOrder, runGroupsForColumn } from './column-task-order';
+import { anchorToRawPosition, idsWithTaskAtAnchor, runDropAt } from '../../../shared/sessions/column-run-order';
+import { approveRunningWork, needsRunningWorkCheck, refuseRunningWork, teardownOfColumn } from './running-work-guard';
 import { handleCreateBacklogTask, BACKLOG_DESCRIPTION_MAX_LENGTH } from './backlog-commands';
 import { isLabelListOrAbsent, LABELS_NOT_A_LIST, priorityScaleError, priorityScaleOf, splitLabelEntries } from './label-and-priority';
 import { resolveProfileSelector } from './profile-commands';
-import { applyArtifactChanges, cleanArtifactName } from '../../../shared/task-artifacts';
+import { applyArtifactChanges, cleanArtifactName } from '../../../shared/artifacts/task-artifacts';
 import {
   alreadyLinkedNotes,
   artifactRoomRefusal,
@@ -51,17 +55,17 @@ import {
 import { linkPRForTask } from '../../pr/pr-linking';
 import { isConnectorPullRequestUrl } from '../../pr/pr-registry';
 import { prReadinessNote } from '../../pr/pr-readiness-note';
-import { prNumberFromUrl, pullRequestUrlWithoutSuffix } from '../../../shared/pr-url';
+import { prNumberFromUrl, pullRequestUrlWithoutSuffix } from '../../../shared/git/pr-url';
 import { WorktreeManager } from '../../git/worktree-manager';
 import { isProjectGitRepo } from '../../git/git-checks';
 import { RemoteGitUnavailableError } from '../../git/remote-git';
 import { isSafeBranchName } from '../../git/push-command';
 import type { CommandContext, CommandHandler, CommandResponse } from './types';
 import { NEVER_AUTO_SPAWN_ROLES, type Task, type TaskIssueLink, type TaskUpdateInput, type PermissionMode, type PlanApproval, type TaskRunMode, type Swimlane } from '../../../shared/types';
-import { isSamePullRequest, parseIssueLink } from '../../../shared/issue-reference';
+import { isSamePullRequest, issueLinkKey, parseIssueLink } from '../../../shared/issue-links/issue-reference';
 import { readyIssueLinkServers } from '../../issue-links/issue-link-servers';
 import { resolveIssueLink } from '../../issue-links/resolve-issue-link';
-import { TASK_DESCRIPTION_MAX_LENGTH, taskDescriptionOverage, taskDescriptionRefusal } from '../../../shared/task-description-limit';
+import { TASK_DESCRIPTION_MAX_LENGTH, taskDescriptionOverage, taskDescriptionRefusal } from '../../../shared/board/task-description-limit';
 
 // For `task-tools.ts` and the tests that mock this module in its place.
 export { TASK_DESCRIPTION_MAX_LENGTH };
@@ -141,7 +145,7 @@ export function computeUpdatedDescription(
  * agreement, and mirrors `buildPrFields` in the task-detail edit form, which
  * derives the number from the URL through the same shared helper.
  *
- * The implementation lives in `src/shared/pr-url.ts` so this and the renderer's
+ * The implementation lives in `src/shared/git/pr-url.ts` so this and the renderer's
  * `buildPrFields` cannot drift apart: they used to carry separate `/pull/(\d+)`
  * regexes, which silently produced a null number for every Azure DevOps
  * `/pullrequest/<id>` URL.
@@ -611,6 +615,7 @@ function applyTaskUpdate(
   if ((newPrUrl !== null || newPrNumber !== null) && !prLinkUnchanged) {
     updates.pr_state = null;
     updates.pr_merge_readiness = null;
+    Object.assign(updates, NO_PR_HEAD);
   }
   if (newAgent !== null) updates.agent = newAgent;
   if (newPriority !== null) updates.priority = Number(newPriority);
@@ -927,6 +932,12 @@ export const handleLinkPr: CommandHandler = async (
   // Stored cut after its number, so a link copied from the PR's files tab or a
   // comment is the PR itself even when the resolve below cannot reach the host.
   const prUrl = typeof params.prUrl === 'string' ? pullRequestUrlWithoutSuffix(params.prUrl.trim()) : '';
+  // Whether the write below changed what the card draws, and whether the
+  // resolve announced the row since. The resolve announces only a PR it changed
+  // or cleared, so a not-found, a failure or a same-PR answer would otherwise
+  // leave the board and a paired phone on the old PR and issue rows.
+  let wroteLink = false;
+  let announced = false;
   if (prUrl) {
     const prNumber = prNumberFromUrl(prUrl);
     if (prNumber == null || !isConnectorPullRequestUrl(prUrl)) {
@@ -941,13 +952,14 @@ export const handleLinkPr: CommandHandler = async (
       const servers = await readyIssueLinkServers();
       const sameAsLink = (task.issue_links ?? []).filter((link) => isSamePullRequest(link.url, prUrl, servers)).map((link) => link.url);
       task = taskRepo.update({
-        id: task.id, pr_url: prUrl, pr_number: prNumber, pr_state: null, pr_merge_readiness: null,
+        id: task.id, pr_url: prUrl, pr_number: prNumber, pr_state: null, pr_merge_readiness: null, ...NO_PR_HEAD,
         ...(sameAsLink.length > 0 ? { issueLinkChanges: { remove: sameAsLink } } : {}),
       });
+      wroteLink = true;
     }
   }
 
-  let result;
+  let result: Awaited<ReturnType<typeof linkPRForTask>> | undefined;
   try {
     result = await linkPRForTask(task.id, {
       tasks: taskRepo,
@@ -961,7 +973,10 @@ export const handleLinkPr: CommandHandler = async (
       // `kangentic_update_task` prUrl is: the resolve must not undo the write that
       // asked for it. The reply below says it was not found.
       ...(prUrl ? { preserveLinkOnNotFound: true } : {}),
-      onLinked: (linked) => context.onTaskUpdated(linked),
+      onLinked: (linked) => {
+        announced = true;
+        context.onTaskUpdated(linked);
+      },
       // The agent's call is announced above; a re-poll flipping the verdict
       // when CI settles is the app's own reconcile and goes out quietly.
       onRepollLinked: context.onTaskPrLinkChanged,
@@ -969,6 +984,9 @@ export const handleLinkPr: CommandHandler = async (
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     return { success: false, error: `PR resolution failed: ${message}` };
+  } finally {
+    // Once, never beside the resolve's own announce: one toast per call.
+    if (wroteLink && !announced) context.onTaskUpdated(result?.task ?? task);
   }
 
   const linkedTask = result.task;
@@ -1046,7 +1064,10 @@ export const handleLinkIssue: CommandHandler = async (
 
   if (params.remove === true) {
     const canonicalUrl = parseIssueLink(issue, await readyIssueLinkServers(), { pullRequests: true })?.url;
-    const byUrl = task.issue_links.find((link) => link.url === issue || link.url === canonicalUrl);
+    const canonicalKey = canonicalUrl ? issueLinkKey(canonicalUrl) : null;
+    // The url itself first: a task linked before `issueLinkKey` may hold one issue under two urls.
+    const byUrl = task.issue_links.find((link) => link.url === issue || link.url === canonicalUrl)
+      ?? task.issue_links.find((link) => issueLinkKey(link.url) === canonicalKey);
     // `#12` can name an issue in two repositories at once: refuse rather than pick one.
     const byDisplayId = byUrl ? [] : task.issue_links.filter((link) => link.display_id === issue);
     if (byDisplayId.length > 1) {
@@ -1079,7 +1100,7 @@ export const handleLinkIssue: CommandHandler = async (
   // The lookup asked a tracker: the task may have been deleted, or linked, meanwhile.
   const current = taskRepo.getById(task.id);
   if (!current) return { success: false, error: `Task "${taskId}" was deleted while its issue was looked up.` };
-  if (current.issue_links.some((existing) => existing.url === link.url)) {
+  if (current.issue_links.some((existing) => issueLinkKey(existing.url) === issueLinkKey(link.url))) {
     return {
       success: true,
       message: `${link.display_id} is already linked to "${current.title}".`,
@@ -1217,8 +1238,22 @@ export const handleMoveTask: CommandHandler = (
     }
     // Slot is evaluated against the column WITHOUT this task, so the last legal
     // slot is one less than the column's length.
-    const slot = clampSlot(parsedSlot.slot, laneIds.length - 1);
-    const orderedIds = computeIdsWithTaskAtSlot(laneIds, task.id, slot);
+    let slot = clampSlot(parsedSlot.slot, laneIds.length - 1);
+    let orderedIds: string[];
+    const runGroupOf = runGroupsForColumn(context, targetSwimlane);
+    if (runGroupOf) {
+      // The slot is one the board draws, where the running agents are on top.
+      // It is written into the position order, the column's line, so nothing
+      // but this task changes place.
+      const drawn = columnTasksInOrder(context, taskRepo, targetSwimlane);
+      const others = drawn.filter((laneTask) => laneTask.id !== task.id);
+      const drop = runDropAt(others, runGroupOf, slot, runGroupOf(task.id));
+      slot = drop.slot;
+      const unmoved = drawn.findIndex((laneTask) => laneTask.id === task.id) === slot;
+      orderedIds = unmoved ? laneIds : idsWithTaskAtAnchor(laneIds, task.id, drop.anchor);
+    } else {
+      orderedIds = computeIdsWithTaskAtSlot(laneIds, task.id, slot);
+    }
     taskRepo.reorderWithinSwimlane(targetSwimlane.id, orderedIds);
     context.onTasksReordered(targetSwimlane, orderedIds);
 
@@ -1242,13 +1277,21 @@ export const handleMoveTask: CommandHandler = (
     // legal (appending) slot. An ordinal has to be translated into a RAW position
     // before it reaches the repository: the two diverge as soon as archiving has
     // left the lane's positions gapped. See `resolveRawPosition`.
-    const targetTasks = taskRepo.list(targetSwimlane.id);
-    const slot = parsedSlot ? clampSlot(parsedSlot.slot, targetTasks.length) : targetTasks.length;
-    const targetPosition = resolveRawPosition(
-      targetTasks.map((laneTask) => laneTask.position),
-      slot,
-      taskRepo.nextPositionInSwimlane(targetSwimlane.id),
-    );
+    const targetTasks = columnTasksInOrder(context, taskRepo, targetSwimlane);
+    let slot = parsedSlot ? clampSlot(parsedSlot.slot, targetTasks.length) : targetTasks.length;
+    let targetPosition: number | undefined;
+    const runGroupOf = runGroupsForColumn(context, targetSwimlane);
+    if (runGroupOf) {
+      const drop = runDropAt(targetTasks, runGroupOf, slot, 'inLine');
+      slot = drop.slot;
+      targetPosition = anchorToRawPosition(targetTasks, drop.anchor, null);
+    } else {
+      targetPosition = resolveRawPosition(
+        targetTasks.map((laneTask) => laneTask.position),
+        slot,
+        taskRepo.nextPositionInSwimlane(targetSwimlane.id),
+      );
+    }
 
     // The calling session, when it is the task's live one. A move that ends it
     // waits for this turn to end first, so the call and this reply reach the
@@ -1300,7 +1343,7 @@ export const handleMoveTask: CommandHandler = (
   // fire-and-forget would never reach the agent. A task's own agent skips it.
   const teardown = teardownOfColumn(targetSwimlane);
   if (teardown && needsRunningWorkCheck(context, task)) {
-    return refuseRunningWork(context, task, teardown).then((workRefusal) => {
+    return approveRunningWork(context, task, teardown).then((workRefusal) => {
       if (workRefusal) return { success: false, error: workRefusal };
       // Read again: the guard's git reads gave the task time to go, or a workflow
       // time to take it.
@@ -1379,8 +1422,9 @@ const REORDER_ECHO_LIMIT = 25;
 /**
  * Re-sequence tasks within a single column.
  *
- * Presentation only: it never changes a task's column, session, or worktree,
- * which is exactly why it does not go anywhere near `onTaskMove`. See
+ * It never changes a task's column, session, or worktree, which is exactly why
+ * it does not go anywhere near `onTaskMove`. In a column with an agent limit it
+ * changes which waiting task starts next. See
  * `computeReorderedIds` for the prefix semantics and
  * `TaskRepository.reorderWithinSwimlane` for why the write is a dense rewrite
  * and why it is not under `withTaskLock`.
@@ -1454,7 +1498,10 @@ export const handleReorderTasks: CommandHandler = (
   taskRepo.reorderWithinSwimlane(swimlane.id, orderedIds);
   context.onTasksReordered(swimlane, orderedIds);
 
-  const displayOrder = orderedIds.map((id) => `#${laneTaskById.get(id)!.display_id}`);
+  // The order the board draws, which in a column with an agent limit puts the
+  // running agents on top and the tasks with none at the bottom.
+  const shownTasks = columnTasksInOrder(context, taskRepo, swimlane);
+  const displayOrder = shownTasks.map((shownTask) => `#${shownTask.display_id}`);
   const echoed = displayOrder.slice(0, REORDER_ECHO_LIMIT).join(', ');
   const overflowSuffix = displayOrder.length > REORDER_ECHO_LIMIT
     ? `, and ${displayOrder.length - REORDER_ECHO_LIMIT} more`
@@ -1465,9 +1512,9 @@ export const handleReorderTasks: CommandHandler = (
     message: `Reordered ${swimlane.name}. New order: ${echoed}${overflowSuffix}.`,
     data: {
       column: swimlane.name,
-      order: orderedIds.map((id, index) => ({
-        id,
-        displayId: laneTaskById.get(id)!.display_id,
+      order: shownTasks.map((shownTask, index) => ({
+        id: shownTask.id,
+        displayId: shownTask.display_id,
         position: index,
       })),
     },
@@ -1529,6 +1576,10 @@ export function handleMoveTaskToProject(
   // host-value-ok: a stand-in exists exactly while its worktree does on the host
   if (task.worktree_path && fs.existsSync(task.worktree_path)) {
     return { success: false, error: `Task #${task.display_id} still has a worktree on disk and cannot be moved to another project.` };
+  }
+  // Its local artifacts live in this project's folder, keyed by this task's id, and the move makes a new task.
+  if ((task.local_artifacts ?? []).length > 0) {
+    return { success: false, error: `Task #${task.display_id} has local artifacts, which cannot move to another project. Keep the task here, or ask the owner to delete its artifacts first.` };
   }
 
   const targetDb = target.getProjectDb();
@@ -1655,6 +1706,10 @@ export const handleDeleteTask: CommandHandler = (
 
     // Delete the task from DB
     taskRepo.delete(taskToDelete.id);
+    // Its local artifacts go with it (#1370), on the host for a remote project. Never rejects.
+    // Here, not in onTaskDeleted: a move to another project runs that callback and keeps nothing it removes.
+    // host-value-ok: removeTaskArtifacts maps the project to its host folder itself
+    void removeTaskArtifacts(context.getProjectPath(), taskToDelete.id);
 
     return {
       success: true,

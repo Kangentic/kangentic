@@ -13,6 +13,7 @@
  */
 import { test, expect } from '@playwright/test';
 import { launchPage, createProject, createTask } from './helpers';
+import { moveToPlanningAndOpenInViewMode } from './helpers/open-task-in-view-mode';
 import type { Browser, Page } from '@playwright/test';
 
 // Each describe is isolated per worker (separate process; per-test page launch / goto reset),
@@ -64,15 +65,10 @@ async function createTaskWithAttachment(title: string, filename: string): Promis
 /** Open the task-detail dialog directly in VIEW mode (initialEdit: false),
  *  bypassing TaskCard's onClick - which opens a session-less task in EDIT
  *  mode by default (see task-detail-description-peek.spec.ts's
- *  "description-only view" test for the same pattern). */
+ *  "description-only view" test for the same pattern). A To Do task opens on
+ *  its form however it is opened, so the helper first moves it to Planning. */
 async function openTaskDetailInViewMode(taskId: string): Promise<void> {
-  await page.evaluate((id) => {
-    const stores = (window as unknown as {
-      __zustandStores?: { session?: { getState: () => { setDetailTaskId: (taskId: string | null) => void } } };
-    }).__zustandStores;
-    if (!stores?.session) throw new Error('session store not exposed on __zustandStores');
-    stores.session.getState().setDetailTaskId(id);
-  }, taskId);
+  await moveToPlanningAndOpenInViewMode(page, taskId);
 }
 
 test.describe('Task detail attachment chips', () => {

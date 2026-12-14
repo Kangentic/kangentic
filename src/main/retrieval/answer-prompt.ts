@@ -17,7 +17,7 @@
 import { ANSWER_SEARCH_BUDGET } from '../agent/mcp-http/answer-search-trace';
 import type { AnswerTaskTable } from './answer-tasks';
 import { formatTaskFieldGlossary, formatTaskTable, summarizeTaskTable } from './answer-tasks';
-import { KNOWLEDGE_GRAPH_TASK_FIELDS, type KnowledgeGraphTaskFacts, type KnowledgeGraphTaskFieldKey } from '../../shared/knowledge-graph-task-fields';
+import { KNOWLEDGE_GRAPH_TASK_FIELDS, type KnowledgeGraphTaskFacts, type KnowledgeGraphTaskFieldKey } from '../../shared/retrieval/knowledge-graph-task-fields';
 import { defusePromptTags, promptTagPattern } from './prompt-tags';
 
 /**

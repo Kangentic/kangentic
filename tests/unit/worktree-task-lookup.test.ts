@@ -80,7 +80,7 @@ vi.mock('better-sqlite3', () => {
 });
 
 import { findTaskByWorktreePath } from '../../src/main/worktree-task-lookup';
-import { isSamePath } from '../../src/shared/paths';
+import { isSamePath } from '../../src/main/shared/paths';
 
 const PROJECT_ID = 'project-under-test';
 

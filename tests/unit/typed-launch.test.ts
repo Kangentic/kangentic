@@ -33,7 +33,7 @@ import {
 } from '../../src/main/pty/spawn/agent-start-refused';
 import type { BatchShimGiveUpDetail } from '../../src/main/agent/shared/npm-shim-target';
 import { classifyLaunchOutput } from '../../src/main/pty/agent-launch-report';
-import { buildSpawnClearPrelude, quoteArg } from '../../src/shared/paths';
+import { buildSpawnClearPrelude, quoteArg } from '../../src/main/shared/paths';
 import { accountHomeEnvOf } from '../../src/main/pty/spawn/account-home-env';
 import type { AgentParser } from '../../src/shared/types';
 
@@ -600,9 +600,19 @@ describe('buildTypedLaunch', () => {
         });
 
         it('carries nothing for a line typed through the shim, which sets them itself', () => {
-          const launch = cmdLaunch(`"${shim}" --resume abc`, { batchShimLaunch: () => ({ ...barePwsh(), environment: { FOO: 'bar' } }) });
+          const launch = cmdLaunch(`"${shim}" --resume abc`, { batchShimLaunch: () => ({ ...barePwsh(), environment: { FOO: 'bar' }, unset: ['BAR'] }) });
           expect(launch.route).toBe('typed');
           expect(launch.environment).toBeNull();
+          expect(launch.unset).toBeNull();
+        });
+
+        // DESKTOP-3Y on 0.72.0: a shim that unsets a variable (`SET NAME=`) before its `.ps1`.
+        it('hands back the variables the shim unsets for the PTY, and writes no line for them', () => {
+          const launch = cmdLaunch(command, { batchShimLaunch: () => ({ ...barePwsh(), unset: ['BAR'] }) });
+          expect(launch.unset).toEqual(['BAR']);
+          expect(launch.environment).toBeNull();
+          expect(launch.launcher?.contents).not.toContain('BAR');
+          expect(cmdLaunch(command, { batchShimLaunch: barePwsh }).unset).toBeNull();
         });
 
         it('leaves PATHEXT alone for a pwsh.exe named by its path, and puts the script straight after a program given no flags', () => {
@@ -729,6 +739,13 @@ describe('buildTypedLaunch', () => {
         expect(launch.route).toBe('shim_direct');
         expect(launch.environment).toEqual({ ANTHROPIC_BASE_URL: 'https://proxy.invalid' });
         expect(launch.typedLine).not.toContain('proxy.invalid');
+      });
+
+      it('hands back the variables the shim unsets, for the PTY, and keeps them off the typed line', () => {
+        const launch = cmdLaunch(`"${shim}" ${longArguments}`, { shell: POWERSHELL, batchShimLaunch: () => ({ ...direct(), unset: ['KANGENTIC_TEST_UNSET'] }) });
+        expect(launch.route).toBe('shim_direct');
+        expect(launch.unset).toEqual(['KANGENTIC_TEST_UNSET']);
+        expect(launch.typedLine).not.toContain('KANGENTIC_TEST_UNSET');
       });
 
       it('starts it under Git Bash, with the program as bash reads it and the script as node does', () => {

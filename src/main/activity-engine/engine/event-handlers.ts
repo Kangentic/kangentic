@@ -1,6 +1,6 @@
 import { EventType, IdleReason } from '../../../shared/types';
 import type { SessionEvent } from '../../../shared/types';
-import { NO_ACTIVITY_HOLD_FLAG } from '../../../shared/background-shell-hold';
+import { NO_ACTIVITY_HOLD_FLAG } from '../../../shared/activity-engine/background-shell-hold';
 import {
   MAX_PENDING_EXEMPT_SHELL_TOOL_IDS,
   MAX_STARTED_SUBAGENT_IDS,

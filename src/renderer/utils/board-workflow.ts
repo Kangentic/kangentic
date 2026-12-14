@@ -1,8 +1,8 @@
 import type { Swimlane, SwimlaneRole, Task, Workflow, WorkflowBoardTask, WorkflowState, WorkflowSummary } from '../../shared/types';
-import { workflowMoveRefusalMessage } from '../../shared/workflow-lock';
-import { WORKFLOW_REFUSAL_MESSAGES, WORKFLOW_REFUSALS } from '../../shared/workflow-refusals';
+import { workflowMoveRefusalMessage } from '../../shared/workflows/workflow-lock';
+import { WORKFLOW_REFUSAL_MESSAGES, WORKFLOW_REFUSALS } from '../../shared/workflows/workflow-refusals';
 import { translateText } from '../i18n/translate';
-import { waitingLabel } from '../../shared/workflow-waiting';
+import { waitingLabel } from '../../shared/workflows/workflow-waiting';
 
 /**
  * A workflow task as its board card reads it: the workflow's name, color and
@@ -23,7 +23,7 @@ export interface BoardWorkflow {
   waitingFor: readonly string[];
   /** It has a link, either way, so its strip can show the links. */
   hasLinks: boolean;
-  /** Why its running workflow stalled on it, while that holds, for the strip's mark. */
+  /** Why its running workflow stalled on it, while that holds, for the card's flag. */
   stallReason: string | null;
 }
 

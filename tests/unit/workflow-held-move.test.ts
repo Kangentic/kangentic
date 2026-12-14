@@ -26,8 +26,8 @@ import { runProjectMigrations } from '../../src/main/db/migrations/project-schem
 import { AutomationRunRepository } from '../../src/main/db/repositories/automation-run-repository';
 import { TaskMoveRepository } from '../../src/main/db/repositories/task-move-repository';
 import { SwimlaneRepository } from '../../src/main/db/repositories/swimlane-repository';
-import { nextOnRoute } from '../../src/shared/workflow-route';
-import { matchFinalLine } from '../../src/shared/final-line-match';
+import { nextOnRoute } from '../../src/shared/workflows/workflow-route';
+import { matchFinalLine } from '../../src/shared/automations/final-line-match';
 import { supersedeTurnEndWork } from '../../src/main/automations/turn-end/turn-end-passes';
 import { resetAbandonedTurnsForTests } from '../../src/main/automations/turn-end/abandoned-turns';
 import { markRecapSession, recapKindOf, resetRecapSessionsForTests } from '../../src/main/automations/turn-end/recap-turns';
@@ -187,6 +187,7 @@ interface FakeSessionManager extends EventEmitter {
   isTurnHeldByBackgroundWork: (sessionId: string) => boolean;
   getBackgroundShellOutputBytes: (sessionId: string, shellId: string) => Promise<number | null>;
   getHeldBackgroundShellIds: (sessionId: string) => string[];
+  reportsBackgroundCommands: (sessionId: string) => boolean;
 }
 
 describe('a held move across the turn-end runner and workflow recovery', () => {
@@ -372,6 +373,7 @@ describe('a held move across the turn-end runner and workflow recovery', () => {
       isTurnHeldByBackgroundWork: (sessionId: string) => sessionId === SESSION_ID && heldByBackgroundWork,
       getBackgroundShellOutputBytes: async () => 0,
       getHeldBackgroundShellIds: (sessionId: string) => (sessionId === SESSION_ID ? engineHeldShellIds : []),
+      reportsBackgroundCommands: () => true,
     });
     context = {
       sessionManager,

@@ -11,20 +11,20 @@ sources:
   - resource: src/main/automations/automation-registry.ts
   - resource: src/main/automations/column-message.ts
   - resource: src/main/automations/adapters/
-  - resource: src/shared/automation-manifest.ts
+  - resource: src/shared/automations/automation-manifest.ts
     title: AUTOMATION_MANIFEST
-  - resource: src/shared/automation-describe.ts
-  - resource: src/shared/task-template-vars.ts
+  - resource: src/shared/automations/automation-describe.ts
+  - resource: src/shared/templates/task-template-vars.ts
     title: TASK_TEMPLATE_VARS catalog
   - resource: src/main/agent/shared/task-template-resolvers.ts
   - resource: src/main/ipc/handlers/auto-spawn-reconcile.ts
   - resource: src/main/ipc/helpers/plan-exit-target.ts
-  - resource: src/shared/template-escape.ts
+  - resource: src/shared/templates/template-escape.ts
   - resource: src/main/transition-engine/resume-prompt-delivery.ts
   - resource: src/main/automations/turn-end/move-message-outcome.ts
     title: what a Move to column row's run says about its message
   - resource: src/main/automations/turn-end/turn-end-passes.ts
-  - resource: src/shared/first-message.ts
+  - resource: src/shared/automations/first-message.ts
     title: the column's built-in Send first message row
   - resource: src/main/automations/first-message-gate.ts
     title: whether a spawn opens on the first message, from its Condition
@@ -37,7 +37,7 @@ sources:
 
 The transition engine runs a column's automations when tasks move between swimlanes. It handles the logic that makes Kanban columns "active" -- spawning agents, sending messages, running scripts, calling webhooks, and raising notifications.
 
-Each column owns ONE ordered list, split into three groups: On task enter, On agent turn end and On task exit. An automation belongs to exactly one column: there are no `from -> to` pairs and no shared, named actions. Every type is an adapter under `src/main/automations/adapters/`, declared once in `AUTOMATION_MANIFEST` (`src/shared/automation-manifest.ts`), and the engine dispatches through `automationRegistry`. Users edit the lists in the Column Manager; the file format is [Configuration cascade](../../settings/cascade.md#column-automations) and the tables are [Board tables](../../database/board-tables.md#column_automations-table).
+Each column owns ONE ordered list, split into three groups: On task enter, On agent turn end and On task exit. An automation belongs to exactly one column: there are no `from -> to` pairs and no shared, named actions. Every type is an adapter under `src/main/automations/adapters/`, declared once in `AUTOMATION_MANIFEST` (`src/shared/automations/automation-manifest.ts`), and the engine dispatches through `automationRegistry`. Users edit the lists in the Column Manager; the file format is [Configuration cascade](../../settings/cascade.md#column-automations) and the tables are [Board tables](../../database/board-tables.md#column_automations-table).
 
 ## Priority Rules on Task Move
 
@@ -108,7 +108,7 @@ A paste that fails (`PasteSubmitError`) is recorded on its run, its notice and a
 
 ### `run_script`: Run script
 
-Runs a script as an ordinary child process, in the task's worktree when it has one and the project checkout when it does not. Done's On task enter group always runs in the project checkout, even when a failed removal left a worktree path on the task. There is no working-directory setting; the legacy `workingDir` key is ignored and dropped on save.
+Runs a script as an ordinary child process, in the task's worktree when it has one and the project checkout when it does not. Done's On task enter group always runs in the project checkout, even when a failed removal left a worktree path on the task. The rest of that group, its variables and its Condition check, sees a task with no worktree too, so `{{worktreePath}}` is empty (`automationTaskView`). There is no working-directory setting; the legacy `workingDir` key is ignored and dropped on save.
 
 | Field | Type | Description |
 |-------|------|-------------|
@@ -186,7 +186,7 @@ There is no automatic retry across a restart, ever. A fired webhook and a half-r
 
 ## Template Variables
 
-One declaration (`src/shared/task-template-vars.ts`) drives every consumer: every
+One declaration (`src/shared/templates/task-template-vars.ts`) drives every consumer: every
 automation field that takes variables, the per-task `auto_command`, the legacy
 `spawn_agent` automation's `promptTemplate`, the Column Manager's "Template
 variable" picker and its inline `{{` completion, and this table - see
@@ -194,7 +194,7 @@ variable" picker and its inline `{{` completion, and this table - see
 entry's `description`, that field is user-facing copy and should stay to one
 line.
 
-27 keywords. 20 resolve wherever there is a task, 5 only in an automation (the
+28 keywords. 21 resolve wherever there is a task, 5 only in an automation (the
 move keywords and `{{agentReply}}`), and 2 only in a workflow agent's first
 message (`{{columns}}` and `{{brief_xml}}`), each marked below. That first
 message (Settings > Workflows) is the third context: it is written before any
@@ -246,6 +246,7 @@ Note what drop-and-collapse means for a FLAG-shaped placeholder in an
 | `{{attachments}}` | Bare file paths (one per line) when present. On a project on an SSH host, the paths on the host, where the files are copied before the agent starts |
 | `{{artifacts}}` | The task's artifact links, one per line as `name: link` (empty if none). `{{task_xml}}` already carries them in an `<artifacts>` section, so the default prompt needs no `{{artifacts}}`. See [Artifacts](../../integrations/artifacts.md). |
 | `{{port}}` | Lowest dev-server port this task has RESERVED (empty if none, which is the normal state) - a raw read, never falls back to another task's port |
+| `{{design_guide}}` | The design guide from Settings > Artifacts, or the built-in one, inside a `<design_guide>` block. For the message of a column whose agent draws a canvas: the agent then has the guide before its first drawing, and the guide's delivery record counts it, so the first note from the Artifacts view does not paste it again. See [Artifact tools](../../integrations/mcp-server/artifact-tools.md#the-design-guide). |
 | `{{column}}` | The column the automation belongs to. Automations only |
 | `{{fromColumn}}` | The column the task moved out of (empty for a task born into a column). Automations only |
 | `{{toColumn}}` | The column the task moved into. Automations only |
@@ -255,7 +256,7 @@ Note what drop-and-collapse means for a FLAG-shaped placeholder in an
 | `{{brief_xml}}` | What the workflow was made from: a `<brief>` block with the source task's `<source_task>#N</source_task>`, `<title>` and `<description>`, laid out and escaped like `{{task_xml}}`. Empty, and dropped, for a workflow made from nothing. Workflow agent only |
 
 The five marked **automations only** and the two marked **workflow agent only** are limited because each entry declares
-its `contexts` (`src/shared/task-template-vars.ts`). A `spawn_agent` prompt
+its `contexts` (`src/shared/templates/task-template-vars.ts`). A `spawn_agent` prompt
 template is not a move, so those five would resolve permanently empty there,
 and the picker does not offer them in that context. A flat list that offered
 everything everywhere would be lying about five of its entries.
@@ -310,7 +311,7 @@ If the signal is aborted, the method throws an `AbortError` which the caller cat
 
 ## The column's first message
 
-`src/shared/first-message.ts`. Every agent column (not To Do or Done, with "Start an agent here"
+`src/shared/automations/first-message.ts`. Every agent column (not To Do or Done, with "Start an agent here"
 on) shows a built-in **Send first message** row, first under On task enter. It is what a task's
 first agent in the column opens on, and it replaced the fixed task template. It is not a
 `column_automations` row: four swimlane fields hold it, `first_message_enabled` (on by default),
@@ -473,7 +474,7 @@ The move is keyed on the approval, not on the agent calling `ExitPlanMode`. The 
 
 A move whose write finds the project database busy (`SQLITE_BUSY`: another connection held the lock for main's whole 5 s busy timeout, Sentry DESKTOP-5V) is tried once more, 750 ms later and never on the first attempt's stack, since a retry there would hold main's thread in a second busy wait. The retry takes the task lock only to check the task is still in its plan column with the same session, then moves through `handleTaskMove` with `expectedFromSwimlaneId`, so a drag made in the gap wins. A task that left its plan column, lost its session or was deleted in the gap is left alone and nothing is reported. A report goes out only when the retry fails too (`plan_exit_retry: failed`), or when the retry finds the first attempt's write had landed before a later step failed (`plan_exit_retry: landed`).
 
-Who approves is the column's `plan_approval`. `manual` (the default) waits for the user in the agent's terminal. `automatic` has Kangentic answer the prompt through the agent's plan approval hook, for an agent that declares `supportsPlanAutoApproval` (see [Bridge scripts](../../integrations/agents/bridge-scripts.md#plan-approval-bridgejs)). A workflow task follows its own `plan_approval` instead, else the plan columns on its route (`taskPlanApproval`, `src/shared/plan-approval.ts`), and an agent that cannot approve plans, or a task with its automations disabled, always waits for the user. Kangentic's approval also switches the session to the permission mode it would spawn with in the destination column, with fallbacks when that is `plan` (see [Bridge scripts](../../integrations/agents/bridge-scripts.md#plan-approval-bridgejs)). Besides the plan prompt, the hook answers only a planning prompt for another MCP server's tool the allow rules in the project's or the user's Claude settings name, which Claude's plan mode asks about anyway (task #870), so an unattended Planning session does not stall on a tool you allowed. A question the agent asks the user, any other tool, and Kangentic's own tools still wait.
+Who approves is the column's `plan_approval`. `manual` (the default) waits for the user in the agent's terminal. `automatic` has Kangentic answer the prompt through the agent's plan approval hook, for an agent that declares `supportsPlanAutoApproval` (see [Bridge scripts](../../integrations/agents/bridge-scripts.md#plan-approval-bridgejs)). A workflow task follows its own `plan_approval` instead, else the plan columns on its route (`taskPlanApproval`, `src/shared/workflows/plan-approval.ts`), and an agent that cannot approve plans, or a task with its automations disabled, always waits for the user. Kangentic's approval also switches the session to the permission mode it would spawn with in the destination column, with fallbacks when that is `plan` (see [Bridge scripts](../../integrations/agents/bridge-scripts.md#plan-approval-bridgejs)). Besides the plan prompt, the hook answers only a planning prompt for another MCP server's tool the allow rules in the project's or the user's Claude settings name, which Claude's plan mode asks about anyway (task #870), so an unattended Planning session does not stall on a tool you allowed. A question the agent asks the user, any other tool, and Kangentic's own tools still wait.
 
 Default setup: Planning column has `plan_exit_target_id` pointing to the Executing column.
 

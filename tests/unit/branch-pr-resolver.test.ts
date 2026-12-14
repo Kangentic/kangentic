@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { UNNAMED_FORK_REPOSITORY } from '../../src/shared/types';
 import type { GhPrListItem, GhRulesetBypassMode } from '../../src/main/boards/adapters/github-common/gh-client';
 
 /**
@@ -1133,6 +1134,22 @@ describe('GitHubImporter.resolvePRByCommit (REST normalization)', () => {
     const importer = new GitHubImporter();
     const result = await importer.resolvePRByCommit('/repo', 'abc123');
     expect(result[0].isCrossRepository).toBe(true);
+  });
+
+  // #1397: the head fields the connector maps come from `head.sha`, `head.repo.full_name`
+  // and `maintainer_can_modify` on this tier, split into the owner and name `gh pr` gives.
+  it('carries a fork PR\'s head commit, owner, name and maintainer edit switch', async () => {
+    state.ghStdout = JSON.stringify([
+      { number: 9, html_url: 'u-fork', state: 'open', draft: false, merged_at: null, maintainer_can_modify: false, head: { ref: 'feat', sha: 'abc123def456', repo: { full_name: 'fork/repo' } }, base: { ref: 'main', repo: { full_name: 'owner/repo' } }, updated_at: '2026-01-01T00:00:00Z' },
+    ]);
+    const importer = new GitHubImporter();
+    const result = await importer.resolvePRByCommit('/repo', 'abc123');
+    expect(result[0]).toMatchObject({
+      headRefOid: 'abc123def456',
+      headRepositoryOwner: { login: 'fork' },
+      headRepository: { name: 'repo' },
+      maintainerCanModify: false,
+    });
   });
 
   it('classifies a transient gh failure (HTTP 5xx) as GhTransientError', async () => {
@@ -2616,5 +2633,95 @@ describe('connector resolveByNumber / resolveByCommit + error translation', () =
     } finally {
       remotes.urls = originalRemotes;
     }
+  });
+});
+
+/**
+ * #1397: the head a task stores for a fork PR. `repository` names the fork (null
+ * for a same-repository PR, which is pushed like any branch of origin), and
+ * `maintainerCanPush` is the three-valued answer the push button acts on: true
+ * when the author allows maintainer edits or the viewer can write to the fork,
+ * false only when GitHub says the viewer can only read or triage it, null when
+ * it cannot be told. A wrong true sends a push GitHub refuses, a wrong false
+ * hides a push that would have worked.
+ */
+describe('gitHubPRConnector.resolveByNumber maps the PR head', () => {
+  const FORK_HEAD = {
+    headRefOid: 'abcdef1234567890abcdef1234567890abcdef12',
+    headRefName: 'fork-branch',
+    headRepository: { name: 'repo' },
+    headRepositoryOwner: { login: 'contributor' },
+    isCrossRepository: true,
+  } as const;
+
+  let permissionRead: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    resetBaseRuleCachesForTests();
+    vi.spyOn(GitHubImporter.prototype, 'resolveRequiredStatusChecks').mockResolvedValue(null);
+    vi.spyOn(GitHubImporter.prototype, 'resolveBranchRules').mockResolvedValue(null);
+    vi.spyOn(GitHubImporter.prototype, 'resolveRulesetBypass').mockResolvedValue(null);
+    vi.spyOn(GitHubImporter.prototype, 'resolveMergeBypass').mockResolvedValue(null);
+    permissionRead = vi.spyOn(GitHubImporter.prototype, 'resolveHeadRepositoryPermission').mockResolvedValue(null);
+  });
+
+  async function resolveWith(overrides: Partial<GhPrListItem>) {
+    vi.spyOn(GitHubImporter.prototype, 'resolvePRByNumber').mockResolvedValue(pr({ number: 31, state: 'OPEN', ...overrides }));
+    return gitHubPRConnector.resolveByNumber!('/r', 31);
+  }
+
+  it('a same-repository PR has the sha and branch, no repository and no push answer, and asks nothing more', async () => {
+    const resolved = await resolveWith({ headRefOid: FORK_HEAD.headRefOid, headRefName: 'feat', maintainerCanModify: false });
+    expect(resolved?.head).toEqual({ sha: FORK_HEAD.headRefOid, branch: 'feat', repository: null, maintainerCanPush: null });
+    expect(permissionRead).not.toHaveBeenCalled();
+  });
+
+  it('a payload with no head commit has no head, so a stored head is kept', async () => {
+    const resolved = await resolveWith({});
+    expect(resolved).not.toHaveProperty('head');
+  });
+
+  it('a fork PR names the fork as owner/name, and can be pushed to when the author allows maintainer edits, with no permission read', async () => {
+    const resolved = await resolveWith({ ...FORK_HEAD, maintainerCanModify: true });
+    expect(resolved?.head).toEqual({
+      sha: FORK_HEAD.headRefOid, branch: 'fork-branch', repository: 'contributor/repo', maintainerCanPush: true,
+    });
+    expect(permissionRead).not.toHaveBeenCalled();
+  });
+
+  it.each(['ADMIN', 'MAINTAIN', 'WRITE'])('a fork PR with edits off can still be pushed to when the viewer has %s on the fork', async (permission) => {
+    permissionRead.mockResolvedValue(permission);
+    const resolved = await resolveWith({ ...FORK_HEAD, maintainerCanModify: false });
+    expect(resolved?.head).toMatchObject({ repository: 'contributor/repo', maintainerCanPush: true });
+    expect(permissionRead).toHaveBeenCalledTimes(1);
+    expect(permissionRead.mock.calls[0].slice(0, 2)).toEqual(['/r', 31]);
+  });
+
+  it.each(['READ', 'TRIAGE'])('a fork PR with edits off cannot be pushed to when the viewer has only %s on the fork', async (permission) => {
+    permissionRead.mockResolvedValue(permission);
+    const resolved = await resolveWith({ ...FORK_HEAD, maintainerCanModify: false });
+    expect(resolved?.head).toMatchObject({ repository: 'contributor/repo', maintainerCanPush: false });
+  });
+
+  it.each([
+    ['a permission read that failed', null],
+    ['a permission GitHub has not named before', 'SOMETHING_NEW'],
+  ])('a fork PR with edits off is unknown, never false, on %s', async (_label, permission) => {
+    permissionRead.mockResolvedValue(permission);
+    const resolved = await resolveWith({ ...FORK_HEAD, maintainerCanModify: false });
+    expect(resolved?.head).toMatchObject({ repository: 'contributor/repo', maintainerCanPush: null });
+  });
+
+  // Read as same-repo, its branch would be offered for publishing to origin (#1397).
+  it('a fork PR whose fork gh does not name (a deleted fork) is an unnamed fork, never a same-repository head', async () => {
+    const resolved = await resolveWith({ ...FORK_HEAD, headRepository: null, headRepositoryOwner: null, maintainerCanModify: true });
+    expect(resolved?.head).toEqual(expect.objectContaining({ repository: UNNAMED_FORK_REPOSITORY, maintainerCanPush: null }));
+  });
+
+  it('a fork PR whose payload does not say whether edits are allowed is unknown, with no permission read', async () => {
+    const resolved = await resolveWith({ ...FORK_HEAD });
+    expect(resolved?.head).toMatchObject({ repository: 'contributor/repo', maintainerCanPush: null });
+    expect(permissionRead).not.toHaveBeenCalled();
   });
 });

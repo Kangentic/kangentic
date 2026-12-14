@@ -10,7 +10,7 @@ import { formatCallDuration, formatCost, formatSpan } from '../../../../utils/fo
 import { formatTokenCount } from '../../../../utils/format-tokens';
 import { formatDateTime, formatMonthDayTime } from '../../../../lib/datetime';
 import { useConfigStore } from '../../../../stores/config-store';
-import { AUTOMATION_MANIFEST } from '../../../../../shared/automation-manifest';
+import { AUTOMATION_MANIFEST } from '../../../../../shared/automations/automation-manifest';
 import { DEFAULT_PERMISSIONS, getPermissionLabel } from '../../../../../shared/types';
 import { ColumnLabel, LinkButton, ReportCard, SessionPill, ToolCallsPill, ValuePill } from './report-parts';
 import { Tooltip } from '../../../Tooltip';

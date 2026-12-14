@@ -6,7 +6,7 @@ import { useAnnouncementsStore } from '../../stores/announcements-store';
 import { formatRelativeTime } from '../../lib/datetime';
 import { BESIDE_RAIL_CLASS, PAGE_HEADER_CLASS } from '../layout/app-chrome';
 import { AnnouncementLead, AnnouncementSections } from './AnnouncementContent';
-import type { AnnouncementArchiveEntry } from '../../../shared/announcements';
+import type { AnnouncementArchiveEntry } from '../../../shared/release/announcements';
 
 /** The two section headings share one class, so Latest and Earlier read as a pair. */
 const SECTION_HEADING_CLASS = 'mb-2.5 text-xs font-semibold uppercase tracking-wider text-fg-faint';

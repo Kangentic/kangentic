@@ -37,7 +37,7 @@ vi.mock('../../src/main/db/repositories/project-repository', () => ({
 import { enumerateWorktrees, WORKTREE_READ_CONCURRENCY } from '../../src/main/git/worktree-list';
 import { setOffMainExecutor } from '../../src/main/utility-process/off-main-exec';
 import { runHostExec } from '../../src/main/pty/host/host-exec';
-import { isSamePath } from '../../src/shared/paths';
+import { isSamePath } from '../../src/main/shared/paths';
 
 interface SpawnOptionsSeen {
   file?: string;

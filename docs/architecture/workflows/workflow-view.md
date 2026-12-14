@@ -14,12 +14,13 @@ sources:
   - resource: src/renderer/components/board/WorkflowTaskCardBody.tsx
   - resource: src/renderer/components/board/WorkflowLinksOverlay.tsx
   - resource: src/renderer/utils/board-workflow.ts
-  - resource: src/shared/workflow-lock.ts
-  - resource: src/shared/workflow-shown-state.ts
+  - resource: src/shared/workflows/workflow-lock.ts
+  - resource: src/shared/workflows/workflow-shown-state.ts
   - resource: src/renderer/components/layout/AppRail.tsx
   - resource: src/main/workflows/workflow-paused-tasks.ts
   - resource: src/main/workflows/workflow-session-refresh.ts
   - resource: src/main/agent/commands/workflow-commands.ts
+  - resource: src/renderer/utils/page-back-registry.ts
 ---
 # Workflows page
 
@@ -42,27 +43,42 @@ workflow loads React Flow (`LazyWorkflowsView`), so `@xyflow/react` stays out of
   (`view_list_all`), and so is a workflow that cannot be summarized, which alone is left out
   (`view_list_all_summary`). Each read is a full recompute in main, so `loadAllWorkflows` runs one
   at a time: a call made meanwhile joins one trailing read, and its promise resolves after that
-  read, so `createWorkflow` can open a row that is there. Rows sit in four outlined sections by
+  read, so `createWorkflow` can open a row that is there. Until the first read lands the list is
+  the header over one centered spinner (`workflows-loading`, drawn after the shared 200 ms wait), with
+  no toolbar or column headings. When that first read fails (`entriesLoadFailed`), the page shows
+  "Failed to load the workflows" with Retry, which reads again. Rows sit in four outlined sections by
   the state each is shown in (`workflowShownState`, below): Running, Paused, Draft and Finished,
   each newest first, and a section with no rows is not drawn. Each section's band folds it into
   `AppConfig.workflowsRunningFolded` / `workflowsPausedFolded` / `workflowsDraftFolded` /
   `workflowsFinishedFolded`, and a search shows its matches through a fold without changing it.
   The project filter is the shared `ProjectsPicker` (the Knowledge Graph's, made generic), and
   New workflow's `NewWorkflowMenu` asks which project the workflow agent starts in.
-  `WorkflowProgressPill` (`workflow-progress.ts`: a bar per task up to 12, then one shared bar)
-  draws on each row and in the open header, and counts as working only the tasks whose agent is
-  not paused (`workingTaskCount`).
-- **A row** is one 40px line: name, project chips, state chip, progress, Created, Duration and a
-  chevron. The whole row opens the workflow, and its name is the button Tab reaches. A project
+  `WorkflowProgressPill` draws on each row and in the open header from live per-task state:
+  `useWorkflowLiveState(summary)` reads each board task's session, activity and reason from the
+  session store (three `useShallow` selectors, for sessions, activities and reasons, so one task's
+  change re-renders one row), and the pure
+  `workflowLiveState` (`workflow-live-tasks.ts`) counts done, working (`isActive`, or an agent
+  ending its own call) and waiting on you (`requiresUserInteraction`), and builds each live task's
+  `activityLine`. `progressShape` (`workflow-progress.ts`) picks one of three shapes on a fixed
+  118px track: `per-task` (a dot per task up to 12), `split` (past 12 tasks with at most 8 live, a
+  done bar, a dot per live task, an idle bar) and `share` (past 8 live, a bar per kind by share).
+  A working dot carries `.kng-pill-breathe`, anchored to the document timeline.
+- **A row** is one 40px line: name, state chip, project chips, progress, Activity, Created,
+  Duration and a chevron. Activity is `ActivityCellContent`, the Agent Monitor table's cell, for
+  the most urgent live task (a wait first, the oldest first, then a working one), with a tip that
+  lists every live task by `WorkflowBoardTask.displayId`; a workflow not shown as running, or with
+  no live task, has a faint dash. The whole row opens the workflow, and its name is the button Tab reaches. A project
   chip is a link pill (`CARD_REST_CLASS`) that leaves the page for that project's board
   (`show-project-board.ts`, which Open on board shares), switching projects when another is open.
   In the detached window a chip is a plain tag, since that window has no board. Chips that do not
   fit their column collapse to two and "+N". The columns follow the list's own width, a container
-  query on the list: below 1140px Projects and Duration go and Progress comes before State; past
-  1350px the gaps grow to 40px and each Progress pill stretches to its column (`stretch`).
+  query on the list, and the order never changes. Progress is 196px, which holds the pill's 118px
+  track with a three-digit count. Below 1140px Projects, Created and Duration are hidden. From
+  1140px Projects and Duration show and Created stays hidden. Past 1550px Created shows, the gaps
+  grow to 24px and each Progress pill stretches to its column (`stretch`).
   The state chip is Running's activity mark, Paused's `CirclePause`, Draft's `PencilSparkles`
   and Finished's `CircleCheckBig`.
-- **The shown state.** `workflowShownState` (`src/shared/workflow-shown-state.ts`) reads a
+- **The shown state.** `workflowShownState` (`src/shared/workflows/workflow-shown-state.ts`) reads a
   stored `running` workflow as Paused when it has working tasks and every one has an agent a
   person or the idle timeout paused (`WorkflowSummary.pausedTasks`, `workflow-paused-tasks.ts`,
   from one session registry scan; a `'system'` pause from a quit or a move is left out). The stored
@@ -96,7 +112,7 @@ workflow loads React Flow (`LazyWorkflowsView`), so `@xyflow/react` stays out of
   rendered by `WorkflowsDetailLayer` through the Monitor's per-project host, so a task on any board
   opens over the canvas. `useWorkflowsDetailOwnership` reports the layer as host `'workflows'`, so
   opening a task here closes its board window and the reverse, through main's displacement. The
-  windows live only while their workflow stays open: `closeAllWorkflowWindows` drops them on Back,
+  windows live only while their workflow stays open: `closeAllWorkflowWindows` drops them on the way back to the list,
   on another workflow, on `close()` and on a detach, so the layer has no workspace persistence and
   never parks. A late open that lands after the page left its workflow mounts nothing. Open on
   board closes the page and opens the task on its board; a detached page has none. Light dismiss
@@ -107,13 +123,45 @@ workflow loads React Flow (`LazyWorkflowsView`), so `@xyflow/react` stays out of
   `paneDragThreshold` and `nodeDragThreshold`, and both measure a press the same way (straight-line
   travel, latched once crossed). The card root (`WorkflowTaskNode`) carries `data-no-dismiss`,
   because its ports show a crosshair rather than a pointer cursor.
-- **The open header** (`WorkflowHeader`): Back to the list, the name with its chevron menu
-  (Rename, Delete workflow, after which the page shows the list), the lifecycle button, the
+- **The open header** (`WorkflowHeader`): a breadcrumb (#1401), the lifecycle button, the
   progress pill, Find a task (`workflow-find`, which narrows the canvas by title or number in place
-  of the board's filters), and Open in new window. Back is a quiet button (medium weight, muted,
-  a fill on hover) whose 16px arrow sits in the list title's 18px icon slot and whose word sits at
-  the list title's x, so going back moves nothing (task #1376). No rule follows it. The one rule
-  between the name and the lifecycle button has 12px on each side.
+  of the board's filters), and Open in new window. The one rule between the name and the lifecycle
+  button has 12px on each side.
+- **The breadcrumb** (`WorkflowBreadcrumb`) is a `nav` with an `ol`: the origin crumb when there is
+  one (`workflow-crumb-origin`, below), then Workflows (`workflows-back`, the rail's `workflow-idle`
+  mark at the 16 floor, untoned), and the name with its chevron menu (Rename, Delete workflow, after which the page shows the list) as the current
+  page. Each crumb is a quiet button (medium weight, muted, a fill on hover). The first crumb's 16px
+  icon sits in the list title's 18px icon slot and its word at the list title's x, so the step from
+  list to workflow moves nothing (task #1376). Which crumb comes first is `resolveFirstCrumb`
+  (`workflow-breadcrumb.ts`), from the page store's `origin`:
+  - **Opened from a board** (a card's Open workflow, a refused move's toast, task detail's
+    Workflow panel over the board): that project (`Folder`), which leaves the page through
+    `showProjectBoard`, so the board's task windows are where they were.
+  - **Opened from task detail over the Agent Monitor**: the Agent Monitor (`SquareActivity`), which
+    closes the page and reopens the Monitor, or raises its own window when it is detached. Monitor
+    task windows survive its close, so the window it came from is there. A task window over the
+    Knowledge Graph records the open project's board: the Graph is not an origin, so its crumb
+    goes to that board.
+  - **No origin** (the list, the rail, New workflow): the open project when the workflow has a
+    task on its board (the board store's tasks, else the list entry's `projectIds`), otherwise
+    the home project.
+  - **Detached**: none, so the window reads Workflows and the name.
+
+  `currentWorkflowOrigin()` (`workflow-origin.ts`) reads the origin at the click, before the
+  caller closes the Monitor. It lives beside the components, not in the store, so a Pattern E
+  store does not import another. `showList()`, `close()` and an origin-less `openWorkflow` clear
+  it, so the page forgets where it came from at the first step off the workflow.
+
+  When the row runs short, `useBreadcrumbCollapse` measures the crumbs at each step with the name
+  out of the count, and `chooseCollapseStep` (the board toolbar's) picks the first step that leaves
+  the name its own width up to 120px (`breadcrumbNameRoom`). Step 1 hides the first crumb's word,
+  step 2 the Workflows word too, each through a `data-collapse-*` attribute on the `nav`. The
+  project word also caps at 220px. A crumb's Tooltip names it only while its word is cut or hidden.
+- **The mouse back button** on an open workflow goes where the first crumb goes, or to the list
+  when there is no origin, the origin's project is gone, or the page is detached (`pageBackTarget`). `WorkflowsView` registers it
+  in `utils/page-back-registry.ts`, and `navigateFromMouse` takes one back step: a Browser pane
+  that can go back first, then the page. It refuses where Escape does (`workflowsPageBackBlocked`:
+  the settings panel, a page task window, or a registered overlay such as the Delete confirm).
 
 ```
 src/renderer/components/workflows/
@@ -124,12 +172,19 @@ src/renderer/components/workflows/
   WorkflowsPageBody.tsx    # the list, or one workflow through LazyWorkflowsView
   WorkflowsListBody.tsx    # toolbar, Running, Paused, Draft and Finished sections, rows
   NewWorkflowMenu.tsx      # New workflow's "Pick a project" menu
-  WorkflowProgressPill.tsx # the progress bars and done/total count
-  workflow-progress.ts     # pure: the pill's shape
+  WorkflowProgressPill.tsx # the progress dots and bars, breathing working dots, done/total count
+  workflow-progress.ts     # pure: the pill's shape (per-task, split, share)
+  useWorkflowLiveState.ts  # a workflow's tasks' live sessions, read from the session store
+  workflow-live-tasks.ts   # pure: live counts and each live task's activity line, most urgent first
   WorkflowStateChip.tsx    # Draft, Running, Paused, Finished
   WorkflowsDetailLayer.tsx # the page's task-window layer
   useWorkflowsDetailOwnership.ts # the layer's ownership host, mounted at renderer lifetime
-  WorkflowHeader.tsx       # Back, name menu (Rename, Delete), Start / Running / Resume, progress, Find a task
+  WorkflowHeader.tsx       # the breadcrumb, Start / Running / Resume, progress, Find a task
+  WorkflowBreadcrumb.tsx   # where you came from, Workflows, and the name menu (Rename, Delete)
+  workflow-breadcrumb.ts   # pure: the first crumb, the mouse back target, the collapse steps
+  useBreadcrumbCollapse.ts # measures the crumbs and picks the step
+  workflow-origin.ts       # where a workflow is being opened from, read at the click
+  workflow-back.ts         # goes to a crumb's target; the guard Escape and the mouse back share
   WorkflowCanvas.tsx       # React Flow: nodes, lane-routed edges, tools, Find a task hiding
   WorkflowTaskNode.tsx     # one card: ports, the full-card link target, the drop hint
   WorkflowCanvasCard.tsx   # the board's card body under the workflow strip, as tall as its content
@@ -146,7 +201,7 @@ src/renderer/components/workflows/
   workflow-canvas-context.ts # the workflow a node reads for its link hint
   workflow-graph.ts        # pure: waiting, link and route guards, run order
   workflow-layout.ts       # pure: the layered auto layout
-  workflow-text.ts         # pure: count, stalled and progress sentences, each a whole translated message
+  workflow-text.ts         # pure: count and progress sentences, each a whole translated message
   workflow-aria-labels.ts  # the canvas's screen-reader labels, in the session's language
 src/renderer/components/board/
   WorkflowTaskCardBody.tsx # a workflow task's board card: the strip, and the To Do footer
@@ -175,7 +230,7 @@ src/renderer/utils/
   `asked`, `board`, `plan` for a checked plan step, or `none`; `waitMarker`, `plan-step-wait.ts`). The To Do and Done rows have no checkbox: a card waits in To Do
   until it starts, and Done ends it. The checkbox reads `WorkflowRouteStep.wait`
   (`'asked' | 'board' | null`), which `routeSteps` and `plannedRouteSteps`
-  (`src/shared/workflow-route.ts`) fill only when they are given waits; the board card and the
+  (`src/shared/workflows/workflow-route.ts`) fill only when they are given waits; the board card and the
   Monitor pass none, so it is null there. A Board Wait shows checked and disabled with the tip
   "Only a person moves a card out of {column}.", a skipped step shows a disabled checkbox with
   "Turn on Run for {column} to wait there.", and a step the task has reached is locked with the
@@ -208,7 +263,7 @@ src/renderer/utils/
   Tooltip with the full name. When the workflow spans boards, the board name (a Folder icon,
   `workflow-route-board`) sits on a line above the task's title in the inspector header, and above
   the workflow row in task detail's Workflow panel.
-- **The lock on the board** is main's own predicate (`src/shared/workflow-lock.ts`), asked by the
+- **The lock on the board** is main's own predicate (`src/shared/workflows/workflow-lock.ts`), asked by the
   drop and by `moveTask` before the card moves, so a refused card never slides and snaps back.
   A card only its workflow moves (`isLockedOnBoard`) is held to its column for the whole drag
   (`useBoardDragDrop`: its collisions see only that column's cards, and a modifier keeps it from

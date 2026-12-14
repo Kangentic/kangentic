@@ -1,11 +1,10 @@
-import { automationMovesTask } from '../../../shared/automation-manifest';
-import { matchFinalLine, matchUserMessage, type UserMessageRead } from '../../../shared/final-line-match';
+import { automationMovesTask } from '../../../shared/automations/automation-manifest';
+import { matchFinalLine, matchUserMessage, type UserMessageRead } from '../../../shared/automations/final-line-match';
 import type { ColumnAutomation } from '../../../shared/types';
-import { needsOwnerQuestion } from '../../../shared/workflow-needs-owner';
+import { needsOwnerQuestion } from '../../workflows/workflow-needs-owner';
 import type { AutomationRunRepository } from '../../db/repositories/automation-run-repository';
-import { frequencyLimitReason } from '../automation-runner';
 import type { ConditionCheckOutcome } from '../condition-check/condition-check';
-import { hasCondition, hasFinalLine, hasUserTextMatch, textMatchSourceOf } from '../row-guards';
+import { frequencyLimitReason, hasCondition, hasFinalLine, hasUserTextMatch, textMatchSourceOf } from '../row-guards';
 
 /**
  * Has the board stopped this card? Asked at the end of a turn-end pass in a

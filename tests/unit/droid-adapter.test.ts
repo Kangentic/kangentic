@@ -24,15 +24,33 @@ import {
   agentShortName,
   agentInstallUrl,
 } from '../../src/renderer/utils/agent-display-name';
-import { parseDroidSessionIdFromHook } from '../../src/main/agent/adapters/droid/hook-manager';
+import { parseDroidSessionIdFromHook, parseDroidSessionStart } from '../../src/main/agent/adapters/droid/hook-manager';
 import { droidExecModelArgs } from '../../src/main/agent/adapters/droid/droid-adapter';
 import { droidBrowserServerNames } from '../../src/main/agent/adapters/droid/browser-servers';
+import { browserPolicyReply } from '../../src/main/agent/browser-policy-bridge';
 import { BROWSER_POLICY_PROMPT } from '../../src/main/agent/shared/browser-policy-hook';
 import type { CliTarget } from '../../src/main/agent/shared/cli-target';
 import type { SpawnCommandOptions } from '../../src/main/agent/agent-adapter';
+import type { HookNodeState } from '../../src/main/agent/shared/hook-node';
 import type { PermissionMode } from '../../src/shared/types';
 
+// Whether the user's computer has node, which decides the MCP entry. Pinned, or the tests would read this machine's.
+const hookNode = vi.hoisted(() => ({ state: 'yes' as HookNodeState, awaits: 0 }));
+vi.mock('../../src/main/agent/shared/hook-node', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../src/main/agent/shared/hook-node')>(),
+  hookNodeStateNow: () => hookNode.state,
+  awaitHookNode: async () => {
+    hookNode.awaits += 1;
+    return hookNode.state;
+  },
+}));
+
 const FIXTURES = path.join(__dirname, '..', 'fixtures', 'droid-hooks');
+
+/** The hook payloads Droid 1.30.0's TUI sent in one run, in order, as JSON text. */
+function hookPayloads(scenario: string): string[] {
+  return fs.readFileSync(path.join(FIXTURES, `droid-1.30.0-${scenario}.jsonl`), 'utf-8').split('\n').filter(Boolean);
+}
 
 function makeOptions(overrides: Partial<SpawnCommandOptions> = {}): SpawnCommandOptions {
   return {
@@ -50,6 +68,8 @@ describe('Droid Adapter', () => {
   let tempDir: string;
 
   beforeEach(() => {
+    hookNode.state = 'yes';
+    hookNode.awaits = 0;
     adapter = new DroidAdapter();
     tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'kg-droid-test-'));
   });
@@ -134,11 +154,9 @@ describe('Droid Adapter', () => {
       const settings = readSettings(settingsPath);
       expect(Object.keys(settings)).toEqual(['hooks']);
       expect(Object.keys(settings.hooks).sort()).toEqual([
-        'Notification', 'PostToolUse', 'PreCompact', 'PreToolUse', 'SessionEnd', 'SessionStart', 'UserPromptSubmit',
+        'Notification', 'PostToolUse', 'PreCompact', 'PreToolUse', 'SessionEnd', 'SessionStart', 'Stop', 'SubagentStop',
+        'UserPromptSubmit',
       ]);
-      // No Stop and no SubagentStop: Droid's turn ends stay with the PTY silence timer, and it has no SubagentStart.
-      expect(settings.hooks.Stop).toBeUndefined();
-      expect(settings.hooks.SubagentStop).toBeUndefined();
       expect(command).not.toContain('--model');
     });
 
@@ -148,17 +166,20 @@ describe('Droid Adapter', () => {
       expect(bridgeEventType(settings.hooks.SessionStart[0].hooks[0].command)).toBe('session_start');
       expect(bridgeEventType(settings.hooks.SessionEnd[0].hooks[0].command)).toBe('session_end');
       expect(bridgeEventType(settings.hooks.PreCompact[0].hooks[0].command)).toBe('compact');
+      expect(bridgeEventType(settings.hooks.SubagentStop[0].hooks[0].command)).toBe('subagent_stop');
     });
 
-    it('reports no plain idle, which would end the turn and run turn-end automations', () => {
-      // The one idle is the Notification's permission wait, emitted only for the two wait types.
+    it('ends a turn on Stop alone', () => {
+      // An idle that is not a permission wait runs the column's turn-end automations. The only other
+      // idle is the Notification's permission wait. What each one reports is replayed from captured
+      // payloads in droid-hook-payload-replay.test.ts.
       const { settingsPath } = spawnWithEvents();
       const settings = readSettings(settingsPath);
-      const idleCommands = Object.values(settings.hooks)
-        .flatMap((entries) => entries.flatMap((entry) => entry.hooks.map((hook) => hook.command)))
-        .filter((command) => bridgeEventType(command) === 'idle');
-      expect(idleCommands).toHaveLength(1);
-      expect(idleCommands[0]).toBe(settings.hooks.Notification[0].hooks[0].command);
+      const idleEvents = Object.entries(settings.hooks)
+        .filter(([, entries]) => entries.some((entry) => entry.hooks.some((hook) => bridgeEventType(hook.command) === 'idle')))
+        .map(([hookEvent]) => hookEvent);
+      expect(idleEvents.sort()).toEqual(['Notification', 'Stop']);
+      expect(bridgeEventType(settings.hooks.Stop[0].hooks[0].command)).toBe('idle');
     });
 
     it('writes its hooks through the event bridge, to the session\'s own events file', () => {
@@ -183,13 +204,27 @@ describe('Droid Adapter', () => {
       const policy = readSettings(settingsPath).hooks.PreToolUse[1];
       expect(policy.hooks[0].command).toMatch(/^node "[^"]*browser-policy-bridge\.js" [A-Za-z0-9+/=]+$/);
       const matcher = new RegExp(`^(?:${policy.matcher})$`);
-      expect(matcher.test('mcp__playwright__browser_navigate')).toBe(true);
-      expect(matcher.test('mcp__Puppeteer__click')).toBe(true);
-      expect(matcher.test('mcp__kangentic__kangentic_browser_open_pane')).toBe(false);
+      // Droid 1.30.0 names an MCP tool `<server>___<tool>`, with no prefix.
+      expect(matcher.test('playwright___browser_navigate')).toBe(true);
+      expect(matcher.test('Puppeteer___click')).toBe(true);
+      expect(matcher.test('kangentic___kangentic_browser_open_pane')).toBe(false);
       expect(matcher.test('Execute')).toBe(false);
-      const spec = JSON.parse(Buffer.from(policy.hooks[0].command.split(' ').pop()!, 'base64').toString('utf8'));
-      expect(spec.toolField).toBe('tool_name');
-      expect(spec.reply.hookSpecificOutput).toMatchObject({ hookEventName: 'PreToolUse', permissionDecision: 'deny' });
+      const encodedSpec = policy.hooks[0].command.split(' ').pop()!;
+      const replyTo = (toolName: string): string | null =>
+        browserPolicyReply(encodedSpec, JSON.stringify({ tool_name: toolName }), () => '{}');
+      expect(JSON.parse(replyTo('playwright___browser_navigate')!).hookSpecificOutput)
+        .toMatchObject({ hookEventName: 'PreToolUse', permissionDecision: 'deny' });
+      for (const allowed of ['kangentic___kangentic_browser_open_pane', 'github___search_playwright_issues', 'Execute']) {
+        expect(replyTo(allowed), allowed).toBeNull();
+      }
+    });
+
+    it('keeps a Design agent\'s file tools to its drawing folder, and holds no other agent\'s', () => {
+      const entriesOf = (overrides: Parameters<typeof spawnWithEvents>[0]) => readSettings(spawnWithEvents(overrides).settingsPath).hooks.PreToolUse;
+      expect(entriesOf({})).toHaveLength(2);
+      const entry = entriesOf({ editFolders: [path.join(tempDir, 'drawings')] })[2];
+      expect(entry.matcher).toBe('Create|Edit|ApplyPatch');
+      expect(entry.hooks[0].command).toMatch(/^node "[^"]*design-edit-bridge\.js" [A-Za-z0-9+/=]+$/);
     });
 
     it('spawns without --settings, and does not throw, when the settings file cannot be written', () => {
@@ -214,9 +249,9 @@ describe('Droid Adapter', () => {
       }
     });
 
-    it('declares the events file the hooks write, while activity stays on the PTY tracker', () => {
-      expect(adapter.runtime.activity.kind).toBe('pty');
-      expect(adapter.runtime.reportsTurnEnd).toBe(false);
+    it('reads activity and turn ends from the hooks, with the terminal as the fallback', () => {
+      expect(adapter.runtime.activity.kind).toBe('hooks_and_pty');
+      expect(adapter.runtime.reportsTurnEnd).toBe(true);
       expect(adapter.runtime.statusFile?.parseStatus('{}')).toBeNull();
       expect(adapter.runtime.statusFile?.parseEvent('{"ts":1,"type":"tool_start","tool":"Execute"}'))
         .toEqual({ ts: 1, type: 'tool_start', tool: 'Execute' });
@@ -289,6 +324,14 @@ describe('Droid Adapter', () => {
       expect(on).toContain(BROWSER_POLICY_PROMPT.slice(0, 40));
       expect(off).not.toContain('--append-system-prompt');
     });
+
+    it('joins a Design agent\'s prompt with it into one flag', () => {
+      const command = adapter.buildCommand(makeOptions({
+        cwd: tempDir, projectRoot: tempDir, prompt: 'go', shell: 'bash', browserAutomationEnabled: true, systemPrompt: 'You only draw.\nNever write code.',
+      }));
+      expect(command.match(/--append-system-prompt/g)).toHaveLength(1);
+      expect(command).toContain(`You only draw. Never write code. ${BROWSER_POLICY_PROMPT.slice(0, 40)}`);
+    });
   });
 
   describe('buildCommand - shell-aware quoting', () => {
@@ -315,8 +358,9 @@ describe('Droid Adapter', () => {
   });
 
   describe('runtime strategy', () => {
-    it('keeps PTY activity detection: hooks add detail, silence ends turns', () => {
-      expect(adapter.runtime.activity.kind).toBe('pty');
+    it('detects activity from the hooks, and ends a turn an Esc left open on the idle input box', () => {
+      expect(adapter.runtime.activity.kind).toBe('hooks_and_pty');
+      expect(adapter.runtime.idlePromptEndsOpenTurn).toBe(true);
     });
 
     it('captures the session id from the SessionStart hook, with the folder scan as fallback', () => {
@@ -375,29 +419,74 @@ describe('Droid Adapter', () => {
         ...overrides,
       }));
 
-    it('writes a project-scoped .factory/mcp.json http entry', () => {
-      // Verified against droid 0.189.0: `droid mcp list` in a directory
-      // carrying this file reports "kangentic http connected [project]".
-      build();
-      expect(readConfig().mcpServers.kangentic).toEqual({
-        type: 'http',
-        url: URL,
-        headers: { 'X-Kangentic-Token': '${KANGENTIC_MCP_TOKEN}' },
-      });
-    });
+    const RELAY_ENTRY = { type: 'stdio', command: 'node', args: [expect.stringMatching(/mcp-relay-bridge\.js$/)] };
+    const HTTP_ENTRY = { type: 'http', url: URL, headers: { 'X-Kangentic-Token': '${KANGENTIC_MCP_TOKEN}' } };
 
-    it('references the token by env var and never writes its value', () => {
-      // .factory/mcp.json lives inside the user's repo, so the secret must
-      // not land there. Droid expands ${NAME} at connect time and never
-      // rewrites the file with the expanded value.
+    it('writes a relay into .factory/mcp.json, and gives the session its URL and token in its environment', () => {
+      // The file lives inside the user's repo and is shared by the folder's sessions, so neither may land there.
       build();
-      expect(fs.readFileSync(configPath(), 'utf-8')).not.toContain(TOKEN);
+      expect(readConfig().mcpServers.kangentic).toEqual(RELAY_ENTRY);
+      const text = fs.readFileSync(configPath(), 'utf-8');
+      expect(text).not.toContain(TOKEN);
+      expect(text).not.toContain(URL);
       expect(adapter.buildEnv(makeOptions({
         cwd: tempDir,
         mcpServerEnabled: true,
         mcpServerUrl: URL,
         mcpServerToken: TOKEN,
-      }))).toEqual({ KANGENTIC_MCP_TOKEN: TOKEN });
+      }))).toEqual({ KANGENTIC_MCP_URL: URL, KANGENTIC_MCP_TOKEN: TOKEN });
+    });
+
+    it('leaves the file alone for a second session in the folder, which reaches its own URL', () => {
+      build({ ptySessionId: 'session-a' });
+      const longAgo = new Date('2026-01-01T00:00:00Z');
+      fs.utimesSync(configPath(), longAgo, longAgo);
+
+      const second = { ptySessionId: 'session-b', mcpServerUrl: 'http://127.0.0.1:5555/mcp/project-123/sess-two' };
+      build(second);
+
+      expect(fs.statSync(configPath()).mtimeMs).toBe(longAgo.getTime());
+      expect(adapter.buildEnv(makeOptions({ cwd: tempDir, mcpServerToken: TOKEN, ...second })))
+        .toMatchObject({ KANGENTIC_MCP_URL: second.mcpServerUrl });
+    });
+
+    it('gives a computer with no node the URL entry, and says why its agent cannot run a workflow', () => {
+      hookNode.state = 'no';
+      build();
+      expect(readConfig().mcpServers.kangentic).toEqual(HTTP_ENTRY);
+      expect(adapter.kangenticMcpBlockedReason(tempDir)).toContain('Node.js');
+      // A distro or a host runs the relay with `sh`.
+      expect(adapter.kangenticMcpBlockedReason(tempDir, { kind: 'ssh' } as CliTarget)).toBeNull();
+    });
+
+    it('does not replace a running session\'s relay while the node lookup has no answer', () => {
+      hookNode.state = 'unknown';
+      build();
+      expect(readConfig().mcpServers.kangentic).toEqual(HTTP_ENTRY);
+
+      hookNode.state = 'yes';
+      build();
+      hookNode.state = 'unknown';
+      build({ mcpServerUrl: 'http://127.0.0.1:5555/mcp/project-123/sess-two' });
+      expect(readConfig().mcpServers.kangentic).toEqual(RELAY_ENTRY);
+      expect(adapter.kangenticMcpBlockedReason(tempDir)).toBeNull();
+    });
+
+    it('rewrites a leftover URL entry to this session\'s URL while the node lookup has no answer', () => {
+      hookNode.state = 'unknown';
+      build();
+      expect(readConfig().mcpServers.kangentic).toEqual(HTTP_ENTRY);
+
+      const secondUrl = 'http://127.0.0.1:5555/mcp/project-123/sess-two';
+      build({ mcpServerUrl: secondUrl });
+      expect(readConfig().mcpServers.kangentic).toEqual({ ...HTTP_ENTRY, url: secondUrl });
+    });
+
+    it('waits for the node lookup before a spawn builds its command, on this computer only', async () => {
+      await adapter.ensureTrust(tempDir);
+      expect(hookNode.awaits).toBe(1);
+      await adapter.ensureTrust(tempDir, { kind: 'ssh' } as CliTarget);
+      expect(hookNode.awaits).toBe(1);
     });
 
     it('keeps the token out of the command line too', () => {
@@ -829,12 +918,60 @@ describe('parseDroidSessionIdFromHook', () => {
     expect(parseDroidSessionIdFromHook(sessionStart.slice(0, 200))).toBe('00000000-0000-4000-8000-9422fe9dcf40');
   });
 
+  it('returns null for a subagent\'s start, whole or cut short', () => {
+    const subagentStart = hookPayloads('background-subagent').find((payload) => payload.includes('calling_session_id'))!;
+    expect(parseDroidSessionIdFromHook(subagentStart)).toBeNull();
+    expect(parseDroidSessionIdFromHook(subagentStart.slice(0, -10))).toBeNull();
+  });
+
   it('returns null for a payload with no usable id', () => {
     expect(parseDroidSessionIdFromHook('{"hook_event_name":"SessionStart"}')).toBeNull();
     expect(parseDroidSessionIdFromHook('{"session_id":"abc123"}')).toBeNull();
     expect(parseDroidSessionIdFromHook('{"session_id":42}')).toBeNull();
     expect(parseDroidSessionIdFromHook('not json')).toBeNull();
     expect(parseDroidSessionIdFromHook('')).toBeNull();
+  });
+});
+
+describe('parseDroidSessionStart', () => {
+  it('follows /clear to its new conversation, so a later resume reopens that one', () => {
+    const cleared = hookPayloads('clear').find((payload) => payload.includes('"SessionStart"'))!;
+    expect(parseDroidSessionStart(cleared)).toEqual({
+      agentSessionId: JSON.parse(cleared).session_id, movesConversation: true, inBackgroundSession: false,
+    });
+  });
+
+  it('follows an in-TUI resume and a compaction too, and moves nothing when the payload names no source', () => {
+    // Built from the captured `clear` start. `compact` is documented by Factory, not captured.
+    const cleared = hookPayloads('clear').find((payload) => payload.includes('"SessionStart"'))!;
+    const withSource = (source: string | undefined): string => {
+      const payload = JSON.parse(cleared) as Record<string, unknown>;
+      if (source === undefined) delete payload.source;
+      else payload.source = source;
+      return JSON.stringify(payload);
+    };
+    for (const source of ['resume', 'compact']) {
+      expect(parseDroidSessionStart(withSource(source))?.movesConversation).toBe(true);
+    }
+    const sourceless = parseDroidSessionStart(withSource(undefined));
+    expect(sourceless?.agentSessionId).toBe(JSON.parse(cleared).session_id);
+    expect(sourceless?.movesConversation).toBe(false);
+  });
+
+  it('moves nothing for a launch, and reads nothing from a subagent\'s start', () => {
+    const [launch] = hookPayloads('text-turn');
+    expect(parseDroidSessionStart(launch)?.movesConversation).toBe(false);
+    for (const scenario of ['background-subagent', 'subagent-resumed']) {
+      const starts = hookPayloads(scenario).filter((payload) => payload.includes('calling_session_id') && payload.includes('"SessionStart"'));
+      expect(starts.length).toBeGreaterThan(0);
+      for (const start of starts) expect(parseDroidSessionStart(start)).toBeNull();
+    }
+  });
+
+  it('is what the adapter follows', () => {
+    const runtime = new DroidAdapter().runtime;
+    expect(runtime.statusFile?.parseSessionStart).toBe(parseDroidSessionStart);
+    expect(runtime.sessionId?.followsSessionStartMoves).toBe(true);
   });
 });
 

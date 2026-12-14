@@ -48,6 +48,11 @@ export function noteAppFocus(now: number = Date.now()): void {
   if (!handOff) lastFocusAt = now;
 }
 
+/** When a Kangentic window last gave up the OS focus this run (epoch ms), or null if none has. */
+export function lastAppBlurAt(): number | null {
+  return lastBlurAt;
+}
+
 /** The bucket for a time since, on the same edges as `background_for`. */
 function elapsedBucket(elapsedMs: number): '<1m' | '1-5m' | '5-30m' | '30m+' {
   if (elapsedMs < 60_000) return '<1m';

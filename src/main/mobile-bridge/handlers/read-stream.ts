@@ -1,4 +1,4 @@
-import { isShellPaneSession } from '../../../shared/session-owner';
+import { isShellPaneSession } from '../../../shared/sessions/session-owner';
 import {
   encodeMessageFailure,
   MAX_DECODED_LENGTH,
@@ -11,11 +11,11 @@ import {
   type TranscriptWindowResponsePayload,
 } from '@kangentic/protocol';
 import type { ActivityReason, ActivityState, Session, SessionEvent, SessionStatus, SessionUsage } from '../../../shared/types';
-import { createHyperlinkStripper, skipTruncatedStringSequence } from '../../../shared/ansi-strip';
+import { createHyperlinkStripper, skipTruncatedStringSequence } from '../../../shared/terminal/ansi-strip';
 import { getProjectDb } from '../../db/database';
 import { SessionRepository } from '../../db/repositories/session-repository';
 import { getProjectRepos } from '../../ipc/helpers/project-repos';
-import { isPausedTaskSession, isResumeOffered, isTaskPaused } from '../../../shared/session-resume-eligibility';
+import { isPausedTaskSession, isResumeOffered, isTaskPaused } from '../../../shared/sessions/session-resume-eligibility';
 import { agentRegistry } from '../../agent/agent-registry';
 import { retrievalClient } from '../../retrieval/retrieval-client';
 import { collectRemoteTargets } from '../../retrieval/remote-targets';

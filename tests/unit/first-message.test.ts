@@ -1,5 +1,5 @@
 /**
- * A column's first message (src/shared/first-message.ts): the pure rules that
+ * A column's first message (src/shared/automations/first-message.ts): the pure rules that
  * decide what a task's first agent opens on, and what kangentic.json holds.
  * A wrong rule here sends the wrong opening to every agent in a column, or
  * writes a default message into a team file.
@@ -14,8 +14,9 @@ import {
   serializeFirstMessage,
   firstMessageGuardFor,
   type FirstMessageFields,
-} from '../../src/shared/first-message';
+} from '../../src/shared/automations/first-message';
 import { DEFAULT_PRIORITY_CONFIG, type Swimlane } from '../../src/shared/types';
+import type { FirstMessageConditionProblem } from '../../src/shared/automations/first-message';
 
 const LEVELS = DEFAULT_PRIORITY_CONFIG;
 
@@ -118,12 +119,12 @@ describe('the built-in row Condition (#1303)', () => {
     });
   });
 
-  it.each<[string, unknown, RegExp]>([
-    ['a malformed filter', { filter: { labels: 'bug' } }, /filter that is not/],
-    ['a level no level has', { filter: { priorities: ['Critical'] } }, /"Critical"/],
-    ['a condition that is not text', { condition: 42 }, /condition that is not text/],
+  it.each<[string, unknown, FirstMessageConditionProblem]>([
+    ['a malformed filter', { filter: { labels: 'bug' } }, { kind: 'filter-shape' }],
+    ['a level no level has', { filter: { priorities: ['Critical'] } }, { kind: 'unknown-priorities', priorities: ['Critical'] }],
+    ['a condition that is not text', { condition: 42 }, { kind: 'condition-not-text' }],
   ])('reports %s rather than dropping the Condition', (_label, firstMessage, problem) => {
-    expect(readFirstMessageConfig({ firstMessage }, LEVELS).conditionProblem).toMatch(problem);
+    expect(readFirstMessageConfig({ firstMessage }, LEVELS).conditionProblem).toEqual(problem);
   });
 
   it('has no guard without a Condition', () => {

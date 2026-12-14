@@ -36,6 +36,7 @@ import {
   typeText,
   dispatchMouseEvent,
   clickAtCenterOfSelector,
+  pressAndRelease,
   dragFromTo,
   dropFilesOnSelector,
   getDialogEntries,
@@ -362,6 +363,56 @@ describe('input payloads', () => {
     // All three at the centroid of the post-scroll box.
     expect(mouse.every((entry) => (entry.params as { x: number }).x === 60)).toBe(true);
     expect(mouse.every((entry) => (entry.params as { y: number }).y === 30)).toBe(true);
+    detachDebugger(guest);
+  });
+
+  it('pressAndRelease sends a left click exactly as before, with no buttons field', async () => {
+    // A left click every page already handles must not change shape.
+    const { guest, sent } = fakeGuest();
+    attachDebugger(guest);
+    sent.length = 0;
+
+    await pressAndRelease(guest, { x: 5, y: 6 });
+
+    expect(sent.map((entry) => entry.params)).toEqual([
+      { type: 'mousePressed', x: 5, y: 6, button: 'left', clickCount: 1 },
+      { type: 'mouseReleased', x: 5, y: 6, button: 'left', clickCount: 1 },
+    ]);
+    detachDebugger(guest);
+  });
+
+  it.each([
+    ['right', 2],
+    ['middle', 4],
+  ] as const)('pressAndRelease presses the %s button holding its bit, and releases with none held', async (button, mask) => {
+    // A press that names its button is what makes Chromium fire a real
+    // contextmenu (right) or auxclick (middle); a left payload would not.
+    const { guest, sent } = fakeGuest();
+    attachDebugger(guest);
+    sent.length = 0;
+
+    await pressAndRelease(guest, { x: 5, y: 6 }, button);
+
+    expect(sent.map((entry) => entry.params)).toEqual([
+      { type: 'mousePressed', x: 5, y: 6, button, buttons: mask, clickCount: 1 },
+      { type: 'mouseReleased', x: 5, y: 6, button, buttons: 0, clickCount: 1 },
+    ]);
+    detachDebugger(guest);
+  });
+
+  it('clickAtCenterOfSelector hovers, then presses the button it was given', async () => {
+    const { guest, sent } = fakeGuest(resolvableNode([10, 20, 110, 20, 110, 40, 10, 40]));
+    attachDebugger(guest);
+
+    await clickAtCenterOfSelector(guest, '#target', {}, 'right');
+
+    const mouse = sent.filter((entry) => entry.method === 'Input.dispatchMouseEvent')
+      .map((entry) => entry.params as { type: string; button: string });
+    expect(mouse.map((params) => [params.type, params.button])).toEqual([
+      ['mouseMoved', 'none'],
+      ['mousePressed', 'right'],
+      ['mouseReleased', 'right'],
+    ]);
     detachDebugger(guest);
   });
 
@@ -1098,6 +1149,7 @@ describe('observe-tier refusal', () => {
 
   const primitives: Array<[string, (guest: WebContents) => Promise<unknown>]> = [
     ['dispatchMouseEvent', (guest) => dispatchMouseEvent(guest, { type: 'mousePressed', x: 1, y: 2 })],
+    ['pressAndRelease', (guest) => pressAndRelease(guest, { x: 1, y: 2 }, 'right')],
     ['dispatchKeyEvent', (guest) => dispatchKeyEvent(guest, { type: 'keyDown', key: 'a' })],
     ['selectOptionOnSelector', (guest) => selectOptionOnSelector(guest, '#country', { value: 'uk' })],
     ['dropFilesOnSelector', (guest) => dropFilesOnSelector(guest, '#target', ['/tmp/a.txt'])],

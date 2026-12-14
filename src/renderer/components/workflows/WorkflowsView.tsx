@@ -3,7 +3,7 @@ import { Trans, useLingui } from '@lingui/react/macro';
 import { ReactFlowProvider } from '@xyflow/react';
 import '@xyflow/react/dist/base.css';
 import type { Task, WorkflowViewTask } from '../../../shared/types';
-import { WORKFLOW_REFUSAL_MESSAGES } from '../../../shared/workflow-refusals';
+import { WORKFLOW_REFUSAL_MESSAGES } from '../../../shared/workflows/workflow-refusals';
 import { translateText } from '../../i18n/translate';
 import { summaryOf, useWorkflowStore } from '../../stores/workflow-store';
 import { useWorkflowsPageStore } from '../../stores/workflows-page-store';
@@ -27,6 +27,9 @@ import { NoWorkflowsIllustration } from './NoWorkflowsIllustration';
 import { requestWorkflowsDetail } from './useWorkflowsDetailOwnership';
 import { showProjectBoard } from './show-project-board';
 import { readPopOutDescriptor } from '../../pop-out/read-descriptor';
+import { registerPageBack } from '../../utils/page-back-registry';
+import { firstCrumbBackTarget, pageBackTarget, resolveFirstCrumb } from './workflow-breadcrumb';
+import { goToWorkflowBackTarget, workflowsPageBackBlocked } from './workflow-back';
 import {
   useWorkflowAgentWorking,
   workflowAgentPaneDockedMin,
@@ -121,6 +124,16 @@ export function WorkflowsView() {
   const resumeWorkflow = useWorkflowStore((state) => state.resumeWorkflow);
   const swimlanes = useBoardStore((state) => state.swimlanes);
   const boardTasks = useBoardStore((state) => state.tasks);
+  const origin = useWorkflowsPageStore((state) => state.origin);
+  const currentProjectId = useProjectStore((state) => state.currentProject?.id ?? null);
+  const projects = useProjectStore((state) => state.projects);
+  // The list's word on where the open workflow's tasks live, as one boolean so
+  // a list push that changes nothing here does not re-render the view.
+  const listedOnCurrentBoard = useWorkflowStore((state) => {
+    if (!currentProjectId || !state.selectedWorkflowId) return false;
+    const entry = state.entries.find((candidate) => candidate.summary.workflow.id === state.selectedWorkflowId);
+    return entry?.projectIds.includes(currentProjectId) ?? false;
+  });
   const [findQuery, setFindQuery] = useState('');
   const [dialog, setDialog] = useState<ViewDialog | null>(null);
   const [cardMenu, setCardMenu] = useState<{ key: string; position: { x: number; y: number } } | null>(null);
@@ -370,6 +383,44 @@ export function WorkflowsView() {
     return source && todoLane && source.swimlane_id === todoLane.id ? `#${source.display_id}` : null;
   }, [selected, boardTasks, todoLane]);
 
+  // The trail's first crumb (`resolveFirstCrumb`): where the workflow was opened
+  // from, else the open project when the workflow has tasks on its board (the
+  // board store says so at once, the list once it loads), else its home.
+  const firstCrumb = useMemo(() => {
+    if (!homeProjectId || !selectedWorkflowId) return null;
+    return resolveFirstCrumb({
+      origin,
+      detached,
+      currentProjectId,
+      homeProjectId,
+      projectNames: new Map(projects.map((project) => [project.id, project.name])),
+      workflowOnCurrentBoard: boardTasks.some((task) => task.workflow_id === selectedWorkflowId) || listedOnCurrentBoard,
+    });
+  }, [origin, detached, currentProjectId, homeProjectId, selectedWorkflowId, projects, boardTasks, listedOnCurrentBoard]);
+
+  const goToFirstCrumb = useCallback(() => {
+    if (!firstCrumb) return;
+    goToWorkflowBackTarget(firstCrumbBackTarget(firstCrumb));
+  }, [firstCrumb]);
+
+  // The mouse back button's page step (`page-back-registry.ts`): back where the
+  // workflow was opened from, or up to the list. It refuses wherever Escape
+  // does, so a dialog or task window over the workflow keeps the page.
+  useEffect(() => {
+    if (!selectedWorkflowId) return undefined;
+    return registerPageBack({
+      goBack: () => {
+        if (workflowsPageBackBlocked()) return false;
+        const { origin: currentOrigin, view } = useWorkflowsPageStore.getState();
+        if (view.kind !== 'workflow') return false;
+        const { projects: knownProjects } = useProjectStore.getState();
+        goToWorkflowBackTarget(pageBackTarget(currentOrigin, detached, (projectId) => knownProjects.some((project) => project.id === projectId)));
+        return true;
+      },
+    });
+  }, [selectedWorkflowId, detached]);
+
+  const startedWaiters = detail && detail.workflow.id === selectedWorkflowId ? detail.startedWaiters : [];
   const menuTask = cardMenu ? findTask(detail, cardMenu.key) : null;
   const removing: WorkflowViewTask | null = dialog?.kind === 'remove' ? findTask(detail, dialog.key) : null;
   const editing: WorkflowViewTask | null = dialog?.kind === 'editPlanned' ? findTask(detail, dialog.key) : null;
@@ -383,7 +434,9 @@ export function WorkflowsView() {
       workflowId={selectedWorkflowId}
       findQuery={findQuery}
       onFindChange={setFindQuery}
-      onBack={() => useWorkflowsPageStore.getState().showList()}
+      firstCrumb={firstCrumb}
+      onFirstCrumb={goToFirstCrumb}
+      onWorkflows={() => useWorkflowsPageStore.getState().showList()}
       onRename={() => setDialog({ kind: 'rename' })}
       onStart={() => setDialog({ kind: 'start' })}
       onPause={() => { void pauseWorkflow(); }}
@@ -493,8 +546,10 @@ export function WorkflowsView() {
       {dialog?.kind === 'start' && selected && (
         <StartWorkflowDialog
           summary={selected}
+          startedWaiters={startedWaiters}
+          boardNameOf={(projectId) => (projectId === homeProjectId ? null : detail?.projectNames[projectId] ?? null)}
           sourceTaskLabel={sourceTaskLabel}
-          onConfirm={() => { setDialog(null); void startWorkflow(); }}
+          onConfirm={() => { setDialog(null); void startWorkflow(startedWaiters.map((waiter) => waiter.taskId)); }}
           onCancel={() => setDialog(null)}
         />
       )}

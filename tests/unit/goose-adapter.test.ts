@@ -7,7 +7,7 @@
  * mock `which`, `node:fs`, and the shared `execVersion` probe.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { quoteArg } from '../../src/shared/paths';
+import { quoteArg } from '../../src/main/shared/paths';
 import type { SpawnCommandOptions } from '../../src/main/agent/agent-adapter';
 import type { PermissionMode } from '../../src/shared/types';
 import { ActivityDetection, DEFAULT_CONFIG } from '../../src/shared/types';
@@ -241,9 +241,11 @@ describe('GooseAdapter', () => {
       // stdout, so the accept side is deliberately wider than one pinned
       // string: a false negative here surfaces as a diagnosable "not found"
       // with the raw line logged, while a false positive spawns the wrong
-      // binary. All of these still carry a digit right after the product name,
-      // so none of them weakens the rejection above.
+      // binary. Each starts with the digits, or has them right after the
+      // product name, so none of them weakens the rejection above.
       for (const banner of [
+        // What a real Goose 1.62.0 prints: no product name at all.
+        ' 1.62.0',
         'goose 1.10.0',
         'goose v1.10.0',
         'goose-cli 1.10.0',
@@ -406,7 +408,7 @@ describe('GooseAdapter', () => {
         // multi-line task envelope survives shell delivery intact. Without
         // that option, quoteArg falls through to sanitizeForPty, which
         // collapses \n to a space - this is the regression the option
-        // guards against (see quoteArg's docstring in src/shared/paths.ts).
+        // guards against (see quoteArg's docstring in src/main/shared/paths.ts).
         // This adapter is not covered by the cross-adapter
         // tests/unit/adapter-multiline-prompt.test.ts guard, so it is
         // pinned here instead.

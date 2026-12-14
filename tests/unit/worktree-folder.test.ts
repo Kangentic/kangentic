@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { worktreeFolderFromPath, worktreeFolderUnderRoot } from '../../src/shared/worktree-folder';
+import { worktreeFolderFromPath, worktreeFolderUnderRoot } from '../../src/main/git/worktree-folder';
 import {
   describeWorktreePathLengthCause,
   isPathLengthError,
-} from '../../src/shared/windows-path-budget';
+} from '../../src/main/git/windows-path-budget';
 
 /**
  * A task's worktree directory name is chosen once and never changes. These are

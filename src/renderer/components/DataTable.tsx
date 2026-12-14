@@ -3,6 +3,7 @@ import { ArrowUp, ArrowDown, GripVertical } from 'lucide-react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
+import { SORTABLE_ATTRIBUTES } from '../utils/dnd-accessibility';
 import { i18n } from '@lingui/core';
 import { msg } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react/macro';
@@ -253,7 +254,7 @@ function SortableRow<TRow, TKey extends string>({
     transform,
     transition,
     isDragging,
-  } = useSortable({ id: rowId });
+  } = useSortable({ id: rowId, attributes: SORTABLE_ATTRIBUTES });
   const { t } = useLingui();
 
   const style: React.CSSProperties = {

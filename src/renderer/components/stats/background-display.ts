@@ -1,8 +1,8 @@
 import { i18n } from '@lingui/core';
 import { msg, plural } from '@lingui/core/runtime-macro';
 import type { BackgroundCallTotals, BackgroundJobUsage, BackgroundModelCount } from '../../../shared/types';
-import { BACKGROUND_CALL_JOBS } from '../../../shared/background-call-jobs';
-import { baseModelLabel, parseModelId } from '../../../shared/model-id';
+import { BACKGROUND_CALL_JOBS } from '../../../shared/usage-stats/background-call-jobs';
+import { baseModelLabel, parseModelId } from '../../../shared/agent/model-id';
 import type { UsageMetricMode } from '../../stores/usage-dashboard-store';
 import { agentShortName } from '../../utils/agent-display-name';
 import { formatTokenCount } from '../../utils/format-tokens';

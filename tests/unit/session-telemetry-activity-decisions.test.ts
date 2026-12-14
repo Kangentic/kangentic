@@ -24,7 +24,7 @@ import { SessionTelemetry } from '../../src/main/activity-engine/session-telemet
 import type { SessionTelemetryOptions } from '../../src/main/activity-engine/session-telemetry';
 import { EventType, Activity, IdleReason, PromptReason } from '../../src/shared/types';
 import type { ActivityState, ActivityReason, AgentParser, SessionEvent, SessionUsage } from '../../src/shared/types';
-import { NO_ACTIVITY_HOLD_FLAG } from '../../src/shared/background-shell-hold';
+import { NO_ACTIVITY_HOLD_FLAG } from '../../src/shared/activity-engine/background-shell-hold';
 
 interface DecisionLog {
   activityChanges: Array<{ sessionId: string; activity: ActivityState; reason: ActivityReason }>;

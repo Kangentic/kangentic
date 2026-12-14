@@ -667,7 +667,7 @@ async function seedWorkflow(count, perColumn) {
       }
     }
     await window.electronAPI.workflows.rename(project.id, workflow.id, `Perf workflow ${input.count}`);
-    await window.electronAPI.workflows.start(project.id, workflow.id);
+    await window.electronAPI.workflows.start(project.id, workflow.id, []);
     return { projectId: project.id, workflowId: workflow.id };
   }, { count, perColumn });
 }

@@ -7,7 +7,7 @@ import { Field, FIELD_CONTROL_CLASS } from '../../Field';
 import { ToggleSwitch } from '../../settings/shared';
 import { useConfigStore } from '../../../stores/config-store';
 import { useBaseRefKind } from '../../../hooks/useBaseRefKind';
-import { taskGitBase, type GitCreatePullRequestInput, type GitWorkState } from '../../../../shared/git-work-state';
+import { taskGitBase, type GitCreatePullRequestInput, type GitWorkState } from '../../../../shared/git/git-work-state';
 import type { GitCheckout } from './useGitActions';
 import { DraftTextField } from './DraftTextField';
 

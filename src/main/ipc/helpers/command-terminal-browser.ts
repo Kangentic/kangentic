@@ -20,8 +20,8 @@
 
 import type { Session } from '../../../shared/types';
 import { IPC } from '../../../shared/ipc-channels';
-import { isCommandTerminalSession } from '../../../shared/session-owner';
-import { commandTerminalBrowserOwner } from '../../../shared/browser-owner';
+import { isCommandTerminalSession } from '../../../shared/sessions/session-owner';
+import { commandTerminalBrowserOwner } from '../../../shared/browser/browser-owner';
 import { browserPaneRegistry } from '../../browser/browser-pane-registry';
 import { destroyLanesForTask } from '../../browser/browser-lane-manager';
 import { clearBrowserPaneReason } from '../../browser/browser-pane-reason';

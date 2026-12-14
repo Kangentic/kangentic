@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { deepMerge, deepMergeConfig } from '../../src/shared/object-utils';
+import { deepMerge, deepMergeConfig } from '../../src/shared/config/object-utils';
 
 describe('deepMerge', () => {
   it('merges nested objects recursively when they contain non-primitive values', () => {
@@ -251,6 +251,16 @@ describe('deepMerge', () => {
       expect(result.workspaceByProject).toEqual({
         'proj-a': { version: 1, windows: [{ taskId: 't1' }], tileTree: null },
       });
+    });
+
+    it('deepMergeConfig replaces the prompt library, so a key it dropped stays dropped', () => {
+      // Settings' Restore default writes a library with no `builtIn`. Merged entry by
+      // entry, the saved customization survived and the built-in stayed renamed.
+      const base = {
+        boardPrompts: { custom: [], builtIn: { name: 'Plan the week' }, order: ['built-in-plan-workflow'] },
+      };
+      const result = deepMergeConfig(base, { boardPrompts: { custom: [], order: ['built-in-plan-workflow'] } });
+      expect(result.boardPrompts).toEqual({ custom: [], order: ['built-in-plan-workflow'] });
     });
   });
 });

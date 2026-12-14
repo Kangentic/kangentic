@@ -3,7 +3,7 @@ import { z } from 'zod/v4';
 import { MUTATING_ANNOTATIONS } from './annotations';
 import type { McpToolResult } from './handler-helpers';
 import { looksLikeShellId } from '../../activity-engine/background-shell/looks-like-shell-id';
-import { NO_ACTIVITY_HOLD_FLAG } from '../../../shared/background-shell-hold';
+import { NO_ACTIVITY_HOLD_FLAG } from '../../../shared/activity-engine/background-shell-hold';
 import type { BackgroundShellServiceOutcome } from '../../activity-engine/engine';
 
 /**

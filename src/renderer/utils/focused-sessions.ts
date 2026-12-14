@@ -1,6 +1,6 @@
 import type { Session, ActivityState } from '../../shared/types';
 import { ACTIVITY_TAB } from '../../shared/types';
-import { requiresUserInteraction } from '../../shared/activity-state';
+import { requiresUserInteraction } from '../../shared/activity-engine/activity-state';
 
 export interface DeriveFocusedSessionIdsInput {
   activeView: string;

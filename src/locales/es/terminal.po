@@ -147,7 +147,7 @@ msgstr "Predeterminado"
 #: src/renderer/components/terminal/FileDropOverlay.tsx
 #, fuzzy
 msgid "Drop files to insert path"
-msgstr "Suelte archivos para insertar la ruta"
+msgstr "Suelta archivos para insertar la ruta"
 
 #: src/renderer/components/terminal/ProfilePicker.tsx
 #, fuzzy
@@ -415,7 +415,7 @@ msgstr "Esperando entrada"
 #: src/renderer/components/terminal/ModelEffortPicker.tsx
 #, fuzzy
 msgid "Waiting for the agent to report. Showing the model this session was started with. Click to change."
-msgstr "Esperando a que el agente informe. Se muestra el modelo con el que se inició esta sesión. Haga clic para cambiarlo."
+msgstr "Esperando a que el agente informe. Se muestra el modelo con el que se inició esta sesión. Haz clic para cambiarlo."
 
 #: src/renderer/components/terminal/ModelEffortPicker.tsx
 #, fuzzy
@@ -425,7 +425,7 @@ msgstr "Esperando a que el agente informe. Se muestra el modelo con el que se in
 #: src/renderer/components/terminal/ModelEffortPicker.tsx
 #, fuzzy
 msgid "Waiting for the agent to report. Showing your configured default. Click to change."
-msgstr "Esperando a que el agente informe. Se muestra el valor predeterminado configurado. Haga clic para cambiarlo."
+msgstr "Esperando a que el agente informe. Se muestra el valor predeterminado configurado. Haz clic para cambiarlo."
 
 #: src/renderer/components/terminal/ModelEffortPicker.tsx
 #, fuzzy

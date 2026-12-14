@@ -121,6 +121,8 @@ describe('GitLab documented response shapes', () => {
       updatedAt: '2020-04-15T00:00:00.000Z',
       // detailed_merge_status is `mergeable`, but the head pipeline failed, and a red pipeline outranks it.
       mergeReadiness: 'failing',
+      // Source and target are one project, so the head has no repository of its own.
+      head: { sha: 'e82eb4a098e32c796079ca3915e07487fc4db24c', branch: 'manual-job-rules', repository: null, maintainerCanPush: null },
     });
   });
 

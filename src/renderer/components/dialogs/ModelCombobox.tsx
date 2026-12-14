@@ -1,12 +1,12 @@
 import { useState, useRef, useEffect, useMemo } from 'react';
 import { Check, ChevronDown, X } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { newerModelFor, planModelPickerRows, type ModelDisplayGroup } from '../../../shared/model-id';
+import { newerModelFor, planModelPickerRows, type ModelDisplayGroup } from '../../../shared/agent/model-id';
 import type { ModelAliasOption } from '../../../shared/types';
 import {
   aliasRowView,
   buildOfferedIdsByDisplayName,
-  MODEL_ALIAS_GROUP_HEADING,
+  modelAliasGroupHeading,
   modelAliasTitle,
   modelContextBadgeLabel,
   modelRowLabel,
@@ -583,7 +583,7 @@ export function ModelCombobox({
           <div className="py-1">
             {filteredAliasRows.length > 0 && (
               <div data-model-alias-group>
-                <div className="px-3 pt-1.5 pb-0.5 text-[11px] font-medium text-fg-faint">{MODEL_ALIAS_GROUP_HEADING}</div>
+                <div className="px-3 pt-1.5 pb-0.5 text-[11px] font-medium text-fg-faint">{modelAliasGroupHeading()}</div>
                 {filteredAliasRows.map(renderAliasRow)}
               </div>
             )}

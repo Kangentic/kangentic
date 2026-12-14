@@ -31,7 +31,7 @@ import { WorkflowRepository } from '../../src/main/db/repositories/workflow-repo
 import { handleDeleteTask, handleMoveTask } from '../../src/main/agent/commands/task-commands';
 import { handleRunAutomation, handleSetAutomations } from '../../src/main/agent/commands/automation-commands';
 import { runningWorkRefusal } from '../../src/main/agent/commands/running-work-guard';
-import { WORKFLOW_REFUSALS } from '../../src/shared/workflow-refusals';
+import { WORKFLOW_REFUSALS } from '../../src/shared/workflows/workflow-refusals';
 import type { CommandContext, CommandResponse, TaskRunningWork } from '../../src/main/agent/commands/types';
 import type { Task } from '../../src/shared/types';
 
@@ -364,6 +364,90 @@ describe('the running-work guard', () => {
       expect(response.success).toBe(true);
       expect(readTaskRunningWork).not.toHaveBeenCalled();
       expect(onTaskMove).toHaveBeenCalledOnce();
+    });
+  });
+
+  describe('a reset the owner can approve', () => {
+    const ASK = 'Nothing has changed yet. Ask the user.';
+    let resolveOwnerApproval: ReturnType<typeof vi.fn>;
+
+    beforeEach(() => {
+      readTaskRunningWork.mockResolvedValue(LIVE_AGENT);
+      resolveOwnerApproval = vi.fn(async () => ({ kind: 'unapproved', reply: ASK }));
+      context.resolveOwnerApproval = resolveOwnerApproval as unknown as CommandContext['resolveOwnerApproval'];
+    });
+
+    it('answers a move to To Do with the question, and moves nothing', async () => {
+      const task = otherTask();
+
+      const response = await handleMoveTask({ taskId: task.id, column: 'To Do' }, context);
+
+      expect(response).toEqual({ success: false, error: ASK });
+      expect(resolveOwnerApproval).toHaveBeenCalledWith(
+        CALLER_SESSION_ID,
+        [{ taskId: task.id, displayId: task.display_id, projectId: PROJECT_ID }],
+      );
+      expect(onTaskMove).not.toHaveBeenCalled();
+    });
+
+    it('moves the task once the owner has said yes', async () => {
+      resolveOwnerApproval.mockResolvedValue({ kind: 'approved' });
+      const task = otherTask();
+
+      const response = await handleMoveTask({ taskId: task.id, column: 'To Do' }, context);
+
+      expect(response.success).toBe(true);
+      expect(onTaskMove).toHaveBeenCalledWith(
+        expect.objectContaining({ taskId: task.id, targetSwimlaneId: laneIds['To Do'] }),
+        { callerSessionId: CALLER_SESSION_ID },
+      );
+    });
+
+    it('asks about work that could not be read', async () => {
+      readTaskRunningWork.mockRejectedValue(new Error('no git'));
+
+      const response = await handleMoveTask({ taskId: otherTask().id, column: 'To Do' }, context);
+
+      expect(response.error).toBe(ASK);
+    });
+
+    it('never asks about a task with no running work', async () => {
+      readTaskRunningWork.mockResolvedValue(NOTHING);
+
+      const response = await handleMoveTask({ taskId: otherTask().id, column: 'To Do' }, context);
+
+      expect(response.success).toBe(true);
+      expect(resolveOwnerApproval).not.toHaveBeenCalled();
+    });
+
+    it('refuses a caller that may not ask, and one with no session', async () => {
+      resolveOwnerApproval.mockResolvedValue({ kind: 'refused' });
+      expectRefused(await handleMoveTask({ taskId: otherTask().id, column: 'To Do' }, context), 'a live agent');
+
+      resolveOwnerApproval.mockClear();
+      const response = await handleMoveTask({ taskId: otherTask().id, column: 'To Do' }, { ...context, callerSessionId: null });
+      expectRefused(response, 'a live agent');
+      expect(resolveOwnerApproval).not.toHaveBeenCalled();
+    });
+
+    it('never asks about a delete, a move to Done, or a run of an automation that resets', async () => {
+      resolveOwnerApproval.mockResolvedValue({ kind: 'approved' });
+      handleSetAutomations({
+        column: 'Planning',
+        automations: [{ name: 'Reset', type: 'move_to_column', on: 'turn_end', targetColumn: 'To Do' }],
+      }, context);
+
+      expectRefused(await handleDeleteTask({ taskId: otherTask().id }, context), 'a live agent');
+      expectRefused(await handleMoveTask({ taskId: otherTask().id, column: 'Done' }, context), 'a live agent');
+      expectRefused(
+        await handleRunAutomation({ column: 'Planning', automation: 'Reset', task: otherTask().id }, context),
+        'a live agent',
+      );
+
+      expect(resolveOwnerApproval).not.toHaveBeenCalled();
+      expect(onTaskDeleted).not.toHaveBeenCalled();
+      expect(onTaskMove).not.toHaveBeenCalled();
+      expect(onRunAutomation).not.toHaveBeenCalled();
     });
   });
 
@@ -704,7 +788,17 @@ describe('the running-work guard', () => {
       expect(importers).toEqual([
         'main/agent/commands/automation-commands.ts',
         'main/agent/commands/task-commands.ts',
+        'main/agent/commands/workflow-commands.ts',
+        // The phone's unsaved-work check shares the teardown table and the count helpers. It never
+        // runs the guard itself: the next test pins that.
+        'main/mobile-bridge/handlers/move-unsaved-work.ts',
       ]);
+    });
+
+    it('lets the phone take only the guard\'s pure helpers, never its refusal', () => {
+      const phoneSource = fs.readFileSync(path.join(SOURCE_ROOT, 'main/mobile-bridge/handlers/move-unsaved-work.ts'), 'utf8');
+
+      expect(phoneSource).not.toMatch(/needsRunningWorkCheck|refuseRunningWork/);
     });
 
     it('marks an agent only where an MCP tool builds the context', () => {
@@ -716,6 +810,7 @@ describe('the running-work guard', () => {
       expect(setters).toEqual([
         'main/agent/mcp-http/automation-tools.ts',
         'main/agent/mcp-http/task-tools.ts',
+        'main/agent/mcp-http/workflow-tools.ts',
       ]);
     });
 

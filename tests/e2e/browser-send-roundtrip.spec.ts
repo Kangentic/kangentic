@@ -25,6 +25,10 @@ import fs from 'node:fs';
 
 const runId = Date.now();
 
+// Above the longest Send that still succeeds: three bounded captures (about 10s)
+// and two bounded guest reads of 3s each. A Send past that has failed and says so.
+const SEND_TIMEOUT_MS = 20000;
+
 async function dragTaskToColumn(page: Page, taskTitle: string, targetColumn: string): Promise<void> {
   const card = page.locator('[data-testid="swimlane"]').locator(`text=${taskTitle}`).first();
   await card.waitFor({ state: 'visible', timeout: 5000 });
@@ -77,38 +81,28 @@ async function waitForGuestReady(page: Page): Promise<void> {
   ).toBe(true);
 }
 
+const ONE_PIXEL_PNG =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+
 /**
- * Wait until a capture of the guest comes back with pixels.
+ * Replaces this guest's `capturePage` with one that answers at once, and counts
+ * its calls on the element.
  *
- * `waitForGuestReady` proves the guest answers a script, not that it has painted.
- * A capture of a young guest that has not produced its first frame can come back
- * empty or never settle, and Send's own `capturePage()` (`compositeCapture`) has
- * no bound, so a Send clicked on an unpainted guest can spin with no error. This
- * is the same read Send makes, so passing it means Send's capture can return.
+ * For a test that asserts nothing about pixels. A real capture on a loaded runner
+ * can give nothing for longer than Send's three tries, even after an earlier one
+ * answered, and Send then fails with "The page gave no screenshot". The first
+ * Send test below still captures the real guest.
  */
-async function waitForGuestPainted(page: Page): Promise<void> {
-  await expect.poll(
-    () => page.evaluate(async () => {
-      const webview = document.querySelector('[data-testid="browser-pane"] webview') as
-        (HTMLElement & { capturePage?: () => Promise<{ toDataURL: () => string }> }) | null;
-      if (!webview || typeof webview.capturePage !== 'function') return false;
-      try {
-        const image = await Promise.race([
-          webview.capturePage(),
-          new Promise<null>((resolve) => setTimeout(() => resolve(null), 2000)),
-        ]);
-        if (!image) return false;
-        return image.toDataURL().replace(/^data:image\/png;base64,/, '').length > 0;
-      } catch {
-        return false;
-      }
-    }),
-    {
-      message: 'the guest never produced a frame that a capture could read',
-      timeout: 20000,
-      intervals: [200, 500, 1000],
-    },
-  ).toBe(true);
+async function standInForGuestCapture(page: Page): Promise<void> {
+  await page.evaluate((dataUrl: string) => {
+    const webview = document.querySelector('[data-testid="browser-pane"] webview') as
+      (HTMLElement & { capturePage: () => Promise<unknown> }) | null;
+    if (!webview) throw new Error('no webview in the Browser pane');
+    webview.capturePage = () => {
+      webview.dataset.standInCaptures = String(Number(webview.dataset.standInCaptures ?? '0') + 1);
+      return Promise.resolve({ toDataURL: () => dataUrl, getSize: () => ({ width: 1, height: 1 }) });
+    };
+  }, ONE_PIXEL_PNG);
 }
 
 /** How many capture PNGs Send has written under any session of the project. */
@@ -212,11 +206,11 @@ test.describe('Claude Agent -- Browser Send round-trip', () => {
       .locator(`text=${title}`)
       .first();
     await card.click();
-    await page.locator('[data-testid="task-detail-dialog"]').waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('[data-testid="task-detail-dialog"]').waitFor({ state: 'visible', timeout: 15000 });
 
     // Toggle Browser pane.
     await page.locator('[data-testid="browser-toggle"]').click();
-    await page.locator('[data-testid="browser-pane"]').waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('[data-testid="browser-pane"]').waitFor({ state: 'visible', timeout: 20000 });
 
     // The loading cover lifts on the guest's first dom-ready, or on its 2.5s
     // fallback timer with no guest yet. So wait for the cover, then for the
@@ -231,7 +225,7 @@ test.describe('Claude Agent -- Browser Send round-trip', () => {
     // Capture file is written under <projectRoot>/.kangentic/sessions/<sid>/captures/
     await expect.poll(
       () => countCapturePngs(tmpDir),
-      { timeout: 15000, intervals: [200, 500, 1000] },
+      { timeout: SEND_TIMEOUT_MS, intervals: [200, 500, 1000] },
     ).toBeGreaterThanOrEqual(1);
 
     // The paste-engine should have shipped the XML-tagged prompt to the
@@ -266,14 +260,14 @@ test.describe('Claude Agent -- Browser Send round-trip', () => {
     }, taskId);
 
     await page.locator('[data-swimlane-name="Code Review"]').locator(`text=${title}`).first().click();
-    await page.locator('[data-testid="task-detail-dialog"]').waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('[data-testid="task-detail-dialog"]').waitFor({ state: 'visible', timeout: 15000 });
     await page.locator('[data-testid="browser-toggle"]').click();
-    await page.locator('[data-testid="browser-pane"]').waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('[data-testid="browser-pane"]').waitFor({ state: 'visible', timeout: 20000 });
     await waitForGuestReady(page);
-    // Send's own capture needs a painted guest, and it has no bound of its own.
-    await waitForGuestPainted(page);
+    // Before the first stroke, which makes the pane capture the page on its own.
+    await standInForGuestCapture(page);
 
-    await page.locator('[data-testid="browser-draw-toggle"]').click();
+    await page.locator('[data-testid="browser-inspect-toggle"]').click();
     const box = await page.locator('[data-testid="browser-overlay"]').boundingBox();
     if (!box) throw new Error('no draw canvas');
     await page.mouse.move(box.x + 60, box.y + 160);
@@ -289,35 +283,10 @@ test.describe('Claude Agent -- Browser Send round-trip', () => {
     // reads the session as it stands, so this is the state the click sends.
     await expect(page.locator('[data-testid="annotation-items-1"]')).toBeVisible({ timeout: 5000 });
 
-    // There is deliberately no wait here for the pane's own capture of the
-    // annotation (`browser-annotations/<taskId>/capture-<id>.png`).
-    //
-    // Adding the stroke makes the pane capture the page for the annotation in
-    // the background, and an earlier version of this test waited for that file
-    // before clicking Send, so Send would not run its own capturePage on top of
-    // it. That wait could not be made reliable, and it checked nothing this test
-    // is about. The pane tries up to four times (3s each) and then gives up
-    // silently, with no signal that it has finished, so on a loaded CI runner
-    // "the file appears within N seconds" is a bet on the guest's speed. It cost a
-    // shard a first-attempt failure with a green retry.
-    //
-    // Nothing below reads that file. Send takes its own capture (compositeCapture
-    // in BrowserPane's handleSend), and the envelope's annotation, note and
-    // drawing come from the pane's state. The draft capture is only copied for
-    // an annotation that is out of the viewport (`captureAndSend` in
-    // browser.ts), which this stroke is not, and a missing one never fails a
-    // Send. What Send does need is a painted guest, which `waitForGuestPainted`
-    // above established.
-    //
-    // Coverage that moved: the file's storage (write, prune, discard, retire) is
-    // in `tests/unit/browser-annotation-drafts.test.ts`, and the pane's capture
-    // flow runs against a mocked capturePage in the UI tier. What no tier checks
-    // any more is a live guest's capture reaching that folder. It cannot be
-    // asserted after Send, because a landed Send removes the annotations and the
-    // draft is discarded with them.
-    //
-    // If a Send overlapping that capture ever matters, `readSendOutcome` below
-    // reports it by name ("still sending" or the pane's inline error).
+    // No wait here for the pane's own capture of the annotation: it gives no
+    // signal when it ends, and nothing below reads its file. The envelope's
+    // annotation, note and drawing come from the pane's state. The file's
+    // storage is covered in `tests/unit/browser-annotation-drafts.test.ts`.
     const sendButton = page.locator('[data-testid="browser-send"]');
     await expect(sendButton).toBeEnabled();
     await sendButton.click();
@@ -327,8 +296,11 @@ test.describe('Claude Agent -- Browser Send round-trip', () => {
     // waiting on the guest and a click that did nothing each fail by name.
     await expect.poll(
       () => readSendOutcome(page, tmpDir),
-      { timeout: 15000, intervals: [200, 500, 1000] },
+      { timeout: SEND_TIMEOUT_MS, intervals: [200, 500, 1000] },
     ).toBe('sent');
+    // The stand-in took, so nothing above waited on a real frame.
+    await expect(page.locator('[data-testid="browser-pane"] webview'))
+      .toHaveAttribute('data-stand-in-captures', /^[1-9]/);
 
     const scrollback = await waitForEnvelope(page, tmpDir, taskId, '<annotations');
     expect(scrollback).toContain('<annotation n="1">');

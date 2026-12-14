@@ -1,21 +1,21 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import { IPC } from '../shared/ipc-channels';
-import type { BrowserPaneOpenPurpose, QueueSnapshot, StopScriptFailedEvent } from '../shared/types';
+import type { ArtifactImportProgress, ArtifactPublishEndedEvent, BrowserPaneOpenPurpose, LocalArtifactsChangedEvent, QueueSnapshot, StopScriptFailedEvent } from '../shared/types';
 import type { ElectronAPI, WorkflowChangedEvent, WorkflowCompletedEvent, WorkflowStalledEvent, WorkflowReopenNoticeEvent, LeftoverProcessReport, LeftoverStopSettled, AutomationInterruptedSummary, AutomationRunFailure, NotificationEventKey, NotificationInput, Project, PtyResizeOrigin, Session, SessionUsage, ActivityState, ActivityReason, AssistantMessageTrailEntry, SessionEvent, UpdateStatus, UsageTimePeriod, UsageStatsScope, UsageDayDrill, UsageCustomWindow, TaskBulkDeleteProgress, ProjectMoveProgress, DictationModelProgress, MobilePairingSasPayload, MobilePairingConfirmedPayload, MobilePairingEndedPayload, MonitorSnapshot, TaskDetailHost, TaskDetailRemoteOwner, AutoCommandResultNotice, ConversationExpiredNotice, BrowserDownloadDone, BrowserViewportOverride, GuestMouseButtonEvent, RendererErrorContext, KnowledgeGraphAnswerStreamPush, KnowledgeGraphBuildProgress, KnowledgeGraphAnswerContext, DevSeedKnowledgeGraphDemoPlan, McpConnectionFailure, SpawnWarningKind, PausedTasksByProject } from '../shared/types';
-import type { AnnouncementsChangedPayload } from '../shared/announcements';
-import type { BrowserCrashKind } from '../shared/browser-crash';
-import { POPOUT_ARG_PREFIX, POPOUT_WARM_ARG_PREFIX } from '../shared/pop-out-arg';
+import type { AnnouncementsChangedPayload } from '../shared/release/announcements';
+import type { BrowserCrashKind } from '../shared/browser/browser-crash';
+import { POPOUT_ARG_PREFIX, POPOUT_WARM_ARG_PREFIX } from '../shared/pop-out/pop-out-arg';
 import { readLocaleArgument, type AppLocale } from '../shared/i18n/locales';
-import type { PopOutAdoption, PopOutDescriptor, PopOutKind, PopOutParamsByKind } from '../shared/pop-out';
+import type { PopOutAdoption, PopOutDescriptor, PopOutKind, PopOutParamsByKind } from '../shared/pop-out/pop-out';
 import { installRendererCrashCapture, reportPushCallbackFailure } from './diagnostics/renderer-crash-capture';
 import { guardPushCallbacks } from './push-callback-guard';
 import { createBufferedPush } from './buffered-push';
 import { PtyPortClient } from './pty-port-client';
 import { createLocalFontList } from './local-fonts';
-import type { ScrollbackInvokeResult } from '../shared/pty-port-protocol';
+import type { ScrollbackInvokeResult } from '../shared/pty/pty-port-protocol';
 import { installDevtoolsPreloadHooks } from '../devtools/preload/install-globals';
-import type { AgentAccountLoginEnded, AgentAccountSwitched, AgentAccountsAllFull, AgentAccountsFollowing } from '../shared/agent-accounts';
-import type { GuestBrowserShortcut } from '../shared/browser-pane-guest-shortcuts';
+import type { AgentAccountLoginEnded, AgentAccountSwitched, AgentAccountsAllFull, AgentAccountsFollowing } from '../shared/agent/agent-accounts';
+import type { GuestBrowserShortcut } from '../shared/browser/browser-pane-guest-shortcuts';
 
 // Decodes the standard base64 main writes with `Buffer.from(text, 'utf-8').toString('base64')`.
 // Web APIs only, never `Buffer`: this preload is sandboxed, and Electron 45 removes `Buffer`,
@@ -85,6 +85,16 @@ const navigateRequests = createBufferedPush<[ownerKey: string, url: string]>();
 if (popOutDescriptor?.kind === 'browser') {
   ipcRenderer.on(IPC.BROWSER_NAVIGATE_REQUEST, (_event, ownerKey: string, url: string) => {
     navigateRequests.deliver(ownerKey, url);
+  });
+}
+
+// A detached Command Terminal panel subscribes to its reveal in an effect, after
+// its first commit, and main sends a reveal for a page still loading on its
+// did-finish-load, which can come first. Held here, it waits for that subscriber.
+const commandTerminalReveals = createBufferedPush<[session: Session]>();
+if (popOutDescriptor?.kind === 'command-terminal' || warmPopOutKind === 'command-terminal') {
+  ipcRenderer.on(IPC.POPOUT_COMMAND_TERMINAL_REVEAL, (_event, session: Session) => {
+    commandTerminalReveals.deliver(session);
   });
 }
 
@@ -176,6 +186,7 @@ const api: ElectronAPI = {
     resolveIssueLink: (text, projectId, taskId) => ipcRenderer.invoke(IPC.TASK_RESOLVE_ISSUE_LINK, text, projectId, taskId),
     listPrChecks: (taskId, projectId) => ipcRenderer.invoke(IPC.TASK_PR_CHECKS, taskId, projectId),
     sendPrChecks: (taskId, projectId) => ipcRenderer.invoke(IPC.TASK_PR_SEND_CHECKS, taskId, projectId),
+    sendBoardPrompt: (taskId, promptId, projectId) => ipcRenderer.invoke(IPC.TASK_SEND_BOARD_PROMPT, taskId, promptId, projectId),
     sendChangesComment: (taskId, input, projectId) => ipcRenderer.invoke(IPC.TASK_CHANGES_COMMENT, taskId, input, projectId),
     setDetailViewState: (taskId, state, projectId) => ipcRenderer.invoke(IPC.TASK_SET_DETAIL_VIEW_STATE, taskId, state, projectId),
     onAutoMoved: (callback) => {
@@ -290,6 +301,60 @@ const api: ElectronAPI = {
     },
   },
 
+  localArtifacts: {
+    list: (taskId, projectId) => ipcRenderer.invoke(IPC.ARTIFACTS_LIST, taskId, projectId),
+    urls: (taskId, artifactId, projectId) => ipcRenderer.invoke(IPC.ARTIFACTS_URLS, taskId, artifactId, projectId),
+    deleteVersion: (taskId, artifactId, version, projectId) => ipcRenderer.invoke(IPC.ARTIFACTS_DELETE_VERSION, taskId, artifactId, version, projectId),
+    deletePreviousVersions: (taskId, artifactId, version, projectId) => ipcRenderer.invoke(IPC.ARTIFACTS_DELETE_PREVIOUS_VERSIONS, taskId, artifactId, version, projectId),
+    delete: (taskId, artifactId, projectId) => ipcRenderer.invoke(IPC.ARTIFACTS_DELETE, taskId, artifactId, projectId),
+    newCanvas: (taskId, projectId) => ipcRenderer.invoke(IPC.ARTIFACTS_NEW_CANVAS, taskId, projectId),
+    still: (taskId, artifactId, projectId, version) => ipcRenderer.invoke(IPC.ARTIFACTS_STILL, taskId, artifactId, projectId, version),
+    copyPicture: (taskId, artifactId, projectId, version, board, crop) => ipcRenderer.invoke(IPC.ARTIFACTS_COPY_PICTURE, taskId, artifactId, projectId, version, board, crop),
+    send: (taskId, input, projectId) => ipcRenderer.invoke(IPC.ARTIFACTS_SEND, taskId, input, projectId),
+    warmAgent: (taskId, projectId) => ipcRenderer.invoke(IPC.ARTIFACTS_WARM_AGENT, taskId, projectId),
+    publish: (taskId, artifactId, version, projectId) => ipcRenderer.invoke(IPC.ARTIFACTS_PUBLISH, taskId, artifactId, version, projectId),
+    publishing: (taskId, projectId) => ipcRenderer.invoke(IPC.ARTIFACTS_PUBLISHING, taskId, projectId),
+    showPublishButtons: (keys) => ipcRenderer.invoke(IPC.ARTIFACTS_SHOW_PUBLISH_BUTTONS, keys),
+    onPublishEnded: (callback) => {
+      const handler = (_event: Electron.IpcRendererEvent, ended: ArtifactPublishEndedEvent) => callback(ended);
+      ipcRenderer.on(IPC.ARTIFACTS_PUBLISH_ENDED, handler);
+      return () => ipcRenderer.removeListener(IPC.ARTIFACTS_PUBLISH_ENDED, handler);
+    },
+    importFile: (taskId, input, projectId) => ipcRenderer.invoke(IPC.ARTIFACTS_IMPORT_FILE, taskId, input, projectId),
+    cancelImport: (importId, projectId) => ipcRenderer.invoke(IPC.ARTIFACTS_CANCEL_IMPORT, importId, projectId),
+    onImportProgress: (callback) => {
+      const handler = (_event: Electron.IpcRendererEvent, progress: ArtifactImportProgress) => callback(progress);
+      ipcRenderer.on(IPC.ARTIFACTS_IMPORT_PROGRESS, handler);
+      return () => ipcRenderer.removeListener(IPC.ARTIFACTS_IMPORT_PROGRESS, handler);
+    },
+    snapshotOriginal: (taskId, url, projectId) => ipcRenderer.invoke(IPC.ARTIFACTS_SNAPSHOT_ORIGINAL, taskId, url, projectId),
+    retakeOriginal: (taskId, artifactId, projectId) => ipcRenderer.invoke(IPC.ARTIFACTS_RETAKE_ORIGINAL, taskId, artifactId, projectId),
+    markLiveLinkGuest: (webContentsId) => ipcRenderer.invoke(IPC.ARTIFACTS_LIVE_LINK_GUEST, webContentsId),
+    pickElement: (webContentsId, frameUrl, x, y, width, height) => ipcRenderer.invoke(IPC.ARTIFACTS_PICK_ELEMENT, webContentsId, frameUrl, x, y, width, height),
+    holdTerminals: (sessionIds) => ipcRenderer.invoke(IPC.ARTIFACTS_HOLD_TERMINALS, sessionIds),
+    terminalsElsewhere: () => ipcRenderer.invoke(IPC.ARTIFACTS_GET_TERMINALS_ELSEWHERE),
+    onTerminalsElsewhere: (callback) => {
+      const handler = (_event: Electron.IpcRendererEvent, sessionIds: string[]) => callback(sessionIds);
+      ipcRenderer.on(IPC.ARTIFACTS_TERMINALS_ELSEWHERE, handler);
+      return () => ipcRenderer.removeListener(IPC.ARTIFACTS_TERMINALS_ELSEWHERE, handler);
+    },
+    openSettings: () => ipcRenderer.invoke(IPC.ARTIFACTS_OPEN_SETTINGS),
+    onSettingsRequested: (callback) => {
+      const handler = () => callback();
+      ipcRenderer.on(IPC.ARTIFACTS_SETTINGS_REQUESTED, handler);
+      return () => ipcRenderer.removeListener(IPC.ARTIFACTS_SETTINGS_REQUESTED, handler);
+    },
+    onLiveLinkEscape: (callback) => {
+      const handler = (_event: Electron.IpcRendererEvent, webContentsId: number) => callback(webContentsId);
+      ipcRenderer.on(IPC.ARTIFACTS_LIVE_LINK_ESCAPE, handler);
+      return () => ipcRenderer.removeListener(IPC.ARTIFACTS_LIVE_LINK_ESCAPE, handler);
+    },
+    onChanged: (callback) => {
+      const handler = (_event: Electron.IpcRendererEvent, changed: LocalArtifactsChangedEvent) => callback(changed);
+      ipcRenderer.on(IPC.ARTIFACTS_CHANGED, handler);
+      return () => ipcRenderer.removeListener(IPC.ARTIFACTS_CHANGED, handler);
+    },
+  },
   attachments: {
     list: (taskId: string) => ipcRenderer.invoke(IPC.ATTACHMENT_LIST, taskId),
     add: (input: { task_id: string; filename: string; data: string; media_type: string }) => ipcRenderer.invoke(IPC.ATTACHMENT_ADD, input),
@@ -437,6 +502,7 @@ const api: ElectronAPI = {
     killTransient: (id, options) => ipcRenderer.invoke(IPC.SESSION_KILL_TRANSIENT, id, options),
     setTransientBranch: (sessionId: string, branch: string) => ipcRenderer.invoke(IPC.SESSION_SET_TRANSIENT_BRANCH, sessionId, branch),
     renameTransient: (sessionId: string, name: string | null) => ipcRenderer.invoke(IPC.SESSION_RENAME_TRANSIENT, sessionId, name),
+    sendBoardPrompt: (sessionId: string, promptId: string) => ipcRenderer.invoke(IPC.SESSION_SEND_BOARD_PROMPT, sessionId, promptId),
     startShell: (projectId, owner) => ipcRenderer.invoke(IPC.SESSION_SHELL_START, projectId, owner),
     listCommandTerminalHistory: (projectId: string) => ipcRenderer.invoke(IPC.COMMAND_TERMINAL_HISTORY_LIST, projectId),
     waitForCommandTerminalRestore: (projectId: string) => ipcRenderer.invoke(IPC.COMMAND_TERMINAL_RESTORE_WAIT, projectId),
@@ -637,6 +703,7 @@ const api: ElectronAPI = {
     blame: (input) => ipcRenderer.invoke(IPC.GIT_BLAME, input),
     commit: (target, input, projectId) => ipcRenderer.invoke(IPC.GIT_COMMIT, target, input, projectId ?? null),
     push: (target, projectId) => ipcRenderer.invoke(IPC.GIT_PUSH, target, projectId ?? null),
+    pullPullRequest: (target, projectId) => ipcRenderer.invoke(IPC.GIT_PULL_PULL_REQUEST, target, projectId ?? null),
     createPullRequest: (target, input, projectId) => ipcRenderer.invoke(IPC.GIT_CREATE_PULL_REQUEST, target, input, projectId ?? null),
     draftText: (target, input, projectId) => ipcRenderer.invoke(IPC.GIT_DRAFT_TEXT, target, input, projectId ?? null),
     stageFiles: (target, input, projectId) => ipcRenderer.invoke(IPC.GIT_STAGE_FILES, target, input, projectId ?? null),
@@ -686,6 +753,7 @@ const api: ElectronAPI = {
       ipcRenderer.invoke(IPC.POPOUT_CLOSE, kind, params),
     focus: <K extends PopOutKind>(kind: K, params: PopOutParamsByKind[K]) =>
       ipcRenderer.invoke(IPC.POPOUT_FOCUS, kind, params),
+    onCommandTerminalReveal: (callback) => commandTerminalReveals.subscribe(callback),
     isOpen: <K extends PopOutKind>(kind: K, params: PopOutParamsByKind[K]) =>
       ipcRenderer.invoke(IPC.POPOUT_IS_OPEN, kind, params),
     listOpen: () => ipcRenderer.invoke(IPC.POPOUT_LIST_OPEN),
@@ -935,7 +1003,7 @@ const api: ElectronAPI = {
     setTaskPlanApproval: (projectId, workflowId, key, planApproval) =>
       ipcRenderer.invoke(IPC.WORKFLOW_SET_TASK_PLAN_APPROVAL, projectId, workflowId, key, planApproval),
     delete: (projectId, workflowId, options) => ipcRenderer.invoke(IPC.WORKFLOW_DELETE, projectId, workflowId, options),
-    start: (projectId, workflowId) => ipcRenderer.invoke(IPC.WORKFLOW_START, projectId, workflowId),
+    start: (projectId, workflowId, resetTaskIds) => ipcRenderer.invoke(IPC.WORKFLOW_START, projectId, workflowId, resetTaskIds),
     pause: (projectId, workflowId) => ipcRenderer.invoke(IPC.WORKFLOW_PAUSE, projectId, workflowId),
     resume: (projectId, workflowId) => ipcRenderer.invoke(IPC.WORKFLOW_RESUME, projectId, workflowId),
     addTask: (projectId, workflowId, input) => ipcRenderer.invoke(IPC.WORKFLOW_ADD_TASK, projectId, workflowId, input),
@@ -1053,6 +1121,13 @@ const api: ElectronAPI = {
     },
     getShortcuts: () => ipcRenderer.invoke(IPC.BOARD_CONFIG_GET_SHORTCUTS),
     setShortcuts: (actions, target) => ipcRenderer.invoke(IPC.BOARD_CONFIG_SET_SHORTCUTS, actions, target),
+    getPrompts: (projectPath) => ipcRenderer.invoke(IPC.BOARD_CONFIG_GET_PROMPTS, projectPath),
+    applyPromptChange: (projectPath, change) => ipcRenderer.invoke(IPC.BOARD_CONFIG_APPLY_PROMPT_CHANGE, projectPath, change),
+    onPromptsChanged: (callback) => {
+      const handler = (_event: Electron.IpcRendererEvent, projectPath: string) => callback(projectPath);
+      ipcRenderer.on(IPC.BOARD_CONFIG_PROMPTS_CHANGED, handler);
+      return () => ipcRenderer.removeListener(IPC.BOARD_CONFIG_PROMPTS_CHANGED, handler);
+    },
     setDefaultBaseBranch: (branch: string) => ipcRenderer.invoke(IPC.BOARD_CONFIG_SET_DEFAULT_BASE_BRANCH, branch),
     setStopScript: (projectId: string, script: string | null) => ipcRenderer.invoke(IPC.BOARD_CONFIG_SET_STOP_SCRIPT, projectId, script),
   },
@@ -1109,7 +1184,13 @@ const api: ElectronAPI = {
         webContentsId: number,
         active: boolean,
         reason?: string | null,
-      ) => callback(webContentsId, active, reason ?? null);
+      ) => {
+        callback(webContentsId, active, reason ?? null);
+        // Main sends no input to the guest until this arrives, so the focus guard
+        // reads what the user holds before a click can move it. Every listener
+        // runs in this same task, ahead of any focus move main causes next.
+        if (active) ipcRenderer.send(IPC.BROWSER_AGENT_INPUT_ARMED, webContentsId);
+      };
       ipcRenderer.on(IPC.BROWSER_AGENT_INPUT, handler);
       return () => ipcRenderer.removeListener(IPC.BROWSER_AGENT_INPUT, handler);
     },
@@ -1261,6 +1342,7 @@ if (__KANGENTIC_DEV__) {
     seedGitChanges: (targetPaths: string[]) => ipcRenderer.invoke(IPC.DEV_SEED_GIT_CHANGES, targetPaths),
     seedLargeConversation: (count: number) => ipcRenderer.invoke(IPC.DEV_SEED_LARGE_CONVERSATION, count),
     seedUsageData: (days: number) => ipcRenderer.invoke(IPC.DEV_SEED_USAGE_DATA, days),
+    seedArtifacts: (projectId: string, taskId: string) => ipcRenderer.invoke(IPC.DEV_SEED_ARTIFACTS, projectId, taskId),
     simulateLowMemory: (on: boolean) => ipcRenderer.invoke(IPC.DEV_SIMULATE_LOW_MEMORY, on),
     seedKnowledgeGraph: (options: { documentCount?: number; chunksPerDocument?: number; embeddingBacklog?: number }) =>
       ipcRenderer.invoke(IPC.DEV_SEED_KNOWLEDGE_GRAPH, options),

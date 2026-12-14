@@ -11,7 +11,7 @@ import {
   detectConflicts,
   effectiveCombo,
   type KeyGroup,
-} from '../../../../shared/keybindings';
+} from '../../../../shared/keybindings/keybindings';
 import { IS_MAC } from '../../../utils/keybindings';
 import { useScopedUpdate } from '../shared';
 import { SettingsCard } from '../settings-card';
@@ -152,7 +152,7 @@ export function HotkeysTab({ globalConfig }: { globalConfig: AppConfig }) {
       <SettingsCard
         icon={<Keyboard size={16} />}
         label={t`Hotkeys`}
-        description={t`Rebind any hotkey. Conflicts and taken combos are flagged.`}
+        description={t`Rebind any hotkey, with conflicts and taken combos flagged.`}
         searchIds={['hotkeys']}
       >
         {/* One tile: the notice, Reset to default on its right edge, and the conflict

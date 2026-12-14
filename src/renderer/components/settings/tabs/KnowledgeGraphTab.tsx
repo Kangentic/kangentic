@@ -10,13 +10,13 @@ import { settingProps } from '../settings-registry';
 import { useConfigStore } from '../../../stores/config-store';
 import { useToastStore } from '../../../stores/toast-store';
 import { ConfirmDialog } from '../../dialogs/ConfirmDialog';
-import { agentJobChoice, answerSetupGap, taskSummariesOn } from '../../../../shared/answer-agent';
+import { agentJobChoice, answerSetupGap, taskSummariesOn } from '../../../../shared/retrieval/answer-agent';
 import { AnswerAgentRows } from './answer-agent-rows';
-import { SUMMARY_BATCH_SIZE } from '../../../../shared/task-summaries';
-import { EMBEDDING_MODELS, resolveEmbeddingModel } from '../../../../shared/embedding-models';
-import { licenseLinks } from '../../../../shared/model-licenses';
+import { SUMMARY_BATCH_SIZE } from '../../../../shared/retrieval/task-summaries';
+import { EMBEDDING_MODELS, resolveEmbeddingModel } from '../../../../shared/retrieval/embedding-models';
+import { licenseLinks } from '../../../../shared/dictation/model-licenses';
 import { alwaysOnLine, codeLine, CODE_INFO, sourceRequirements, SUMMARIES_INFO, summariesLine } from './index-sources';
-import { KNOWLEDGE_GRAPH_UNAVAILABLE_TAG, knowledgeGraphOn, knowledgeGraphSupported, knowledgeGraphUnsupportedLine } from '../../../lib/knowledge-graph-support';
+import { knowledgeGraphOn, knowledgeGraphSupported, knowledgeGraphUnavailableTag, knowledgeGraphUnsupportedLine } from '../../../lib/knowledge-graph-support';
 import type {
   AppConfig, DeepPartial, KnowledgeGraphStatus, KnowledgeGraphAcceleration,
 } from '../../../../shared/types';
@@ -246,7 +246,7 @@ export function KnowledgeGraphTab({ globalConfig }: { globalConfig: AppConfig })
           icon={<Brain size={16} />}
           {...settingProps('knowledgeGraph.enabled')}
           searchIds={['knowledgeGraph.localModel', 'knowledgeGraph.acceleration', 'knowledgeGraph.agent', 'knowledgeGraph.model', 'knowledgeGraph.effort']}
-          tag={KNOWLEDGE_GRAPH_UNAVAILABLE_TAG}
+          tag={knowledgeGraphUnavailableTag()}
           testId="knowledge-graph-card"
         >
           <CardTile testId="knowledge-graph-unsupported">

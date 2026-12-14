@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { UNNAMED_FORK_REPOSITORY } from '../../src/shared/types';
 
 /**
  * Unit tests for the Azure DevOps PR resolver.
@@ -186,8 +187,27 @@ describe('AzureDevOpsImporter PR resolvers (mocked az)', () => {
         isCrossRepository: false,
         mergeStatus: 'succeeded',
         projectId: PROJECT_GUID,
+        forkRepository: null,
       },
     ]);
+  });
+
+  // #1397: the head commit and the fork's project and name the connector maps.
+  it('resolvePRByBranch carries the head commit and a fork\'s project and name, and asks az for them', async () => {
+    const headSha = 'abcdef1234567890abcdef1234567890abcdef12';
+    state.azStdout = JSON.stringify([
+      row({ head: headSha, fork: { repository: { name: 'fork-repo' } }, forkName: 'fork-repo', forkProject: 'Other Project' }),
+      row({ id: 1344, head: headSha, fork: null, forkName: null, forkProject: null }),
+    ]);
+    const items = await importer().resolvePRByBranch(ORG, PROJECT, REPO, 'anything');
+    expect(items[0]).toMatchObject({
+      headSha, isCrossRepository: true, forkRepository: { project: 'Other Project', name: 'fork-repo' },
+    });
+    expect(items[1]).toMatchObject({ headSha, isCrossRepository: false, forkRepository: null });
+    const query = state.azArgs[state.azArgs.indexOf('--query') + 1];
+    expect(query).toContain('head:lastMergeSourceCommit.commitId');
+    expect(query).toContain('forkName:forkSource.repository.name');
+    expect(query).toContain('forkProject:forkSource.repository.project.name');
   });
 
   it('resolvePRByBranch projects the project GUID, and a null source stays a present null', async () => {
@@ -686,6 +706,63 @@ describe('azureDevOpsPRConnector mapping and disambiguation', () => {
     stubCommit([item()]);
     const resolvedPr = await azureDevOpsPRConnector.resolveByCommit!(AZURE_CWD, 'abcdef1234567');
     expect(resolvedPr?.number).toBe(1343);
+  });
+
+  // #1397: the head a task stores for a fork PR. `repository` is `project/name` of
+  // the fork, null inside the repository, and Azure says nothing about who may
+  // push to a fork, so `maintainerCanPush` is always null. A fork Azure does not
+  // name has no head, so a stored head is kept.
+  describe('the pull request head', () => {
+    const HEAD_SHA = 'abcdef1234567890abcdef1234567890abcdef12';
+
+    async function resolveItem(overrides: Record<string, unknown>) {
+      vi.spyOn(AzureDevOpsImporter.prototype, 'resolvePRByNumber').mockResolvedValue(item(overrides) as never);
+      return azureDevOpsPRConnector.resolveByNumber!(AZURE_CWD, 1343);
+    }
+
+    it('a pull request inside the repository has the sha and branch, no repository and no push answer', async () => {
+      const resolvedPr = await resolveItem({ headSha: HEAD_SHA, isCrossRepository: false, forkRepository: null });
+      expect(resolvedPr?.head).toEqual({
+        sha: HEAD_SHA, branch: 'bugfix/7927-dev-database-managed-identity', repository: null, maintainerCanPush: null,
+      });
+    });
+
+    it('a fork names its repository as project/name', async () => {
+      const resolvedPr = await resolveItem({
+        headSha: HEAD_SHA, isCrossRepository: true, forkRepository: { project: 'Other Project', name: 'fork-repo' },
+      });
+      expect(resolvedPr?.head).toEqual({
+        sha: HEAD_SHA, branch: 'bugfix/7927-dev-database-managed-identity', repository: 'Other Project/fork-repo', maintainerCanPush: null,
+      });
+    });
+
+    it('a fork Azure does not name is an unnamed fork, never a same-repository head', async () => {
+      const resolvedPr = await resolveItem({ headSha: HEAD_SHA, isCrossRepository: true, forkRepository: null });
+      expect(resolvedPr).toMatchObject({ number: 1343 });
+      expect(resolvedPr.head).toEqual(expect.objectContaining({ sha: HEAD_SHA, repository: UNNAMED_FORK_REPOSITORY, maintainerCanPush: null }));
+    });
+
+    it('an item with no head commit (the commit tier) has no head', async () => {
+      expect(await resolveItem({})).not.toHaveProperty('head');
+    });
+  });
+
+  describe('headRepositoryUrl', () => {
+    it.each([
+      ['an https remote', 'https://dev.azure.com/my-org/My%20Project/_git/my-repo', 'Other Project/fork-repo', 'https://dev.azure.com/my-org/Other%20Project/_git/fork-repo'],
+      ['an https remote with the organization as user', 'https://my-org@dev.azure.com/my-org/proj/_git/repo', 'forks/fork-repo', 'https://my-org@dev.azure.com/my-org/forks/_git/fork-repo'],
+      ['an ssh remote', 'git@ssh.dev.azure.com:v3/my-org/My%20Project/my-repo', 'Other Project/fork-repo', 'git@ssh.dev.azure.com:v3/my-org/Other%20Project/fork-repo'],
+    ])('builds the fork URL from %s', (_label, originUrl, repository, expected) => {
+      expect(azureDevOpsPRConnector.headRepositoryUrl!(originUrl, repository)).toBe(expected);
+    });
+
+    it.each([
+      ['an origin on another provider', 'https://github.com/owner/repo.git', 'proj/fork-repo'],
+      ['a repository with no project', 'https://dev.azure.com/my-org/proj/_git/repo', 'fork-repo'],
+      ['a repository with extra segments', 'https://dev.azure.com/my-org/proj/_git/repo', 'a/b/c'],
+    ])('builds nothing for %s', (_label, originUrl, repository) => {
+      expect(azureDevOpsPRConnector.headRepositoryUrl!(originUrl, repository)).toBeNull();
+    });
   });
 
   it('trusts an explicit number even for a fork PR', async () => {

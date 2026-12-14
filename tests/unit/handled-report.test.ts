@@ -24,9 +24,9 @@ const {
   NETWORK_ERRNOS,
 } = await import('../../src/main/analytics/handled-report');
 const { setShuttingDown } = await import('../../src/main/shutdown-state');
-const { RefusalError } = await import('../../src/shared/refusal');
+const { RefusalError } = await import('../../src/shared/error-reporting/refusal');
 const { PasteSubmitError } = await import('../../src/main/pty/paste-engine');
-const { isRuntimeDefect } = await import('../../src/shared/handled-error-copy');
+const { isRuntimeDefect } = await import('../../src/shared/error-reporting/handled-error-copy');
 
 function errnoError(code: string, message = `${code}: failed, open 'C:\\Users\\dev\\project\\file'`): NodeJS.ErrnoException {
   const error = new Error(message) as NodeJS.ErrnoException;
@@ -156,6 +156,48 @@ describe('isExpectedFailure', () => {
     expect(isExpectedFailure(refLock)).toBe(false);
   });
 
+  // Sentry DESKTOP-3D: a user's Post-Worktree Script that exited non-zero by itself is shown on the
+  // card and is no defect. A branch switch rejects with it through the IPC wrap, so it must not be sent.
+  it.each<[string, Record<string, unknown>, boolean]>([
+    ['exit code 1', { exitCode: 1 }, true],
+    ['exit code 137', { exitCode: 137 }, true],
+    ['exit code 255', { exitCode: 255 }, true],
+    ['a Windows exit -1, 0xFFFFFFFF', { exitCode: 0xFFFFFFFF }, true],
+    ['a .NET program\'s own crash, 0xE0434352', { exitCode: 0xE0434352 }, true],
+    ['exit code 0', { exitCode: 0 }, false],
+    ['libuv\'s could-not-start -4058', { exitCode: -4058 }, false],
+    ['a fractional exit code', { exitCode: 1.5 }, false],
+    ['a closed console, 0xC000013A', { exitCode: 0xC000013A }, false],
+    ['a process that never initialised, 0xC0000142', { exitCode: 0xC0000142 }, false],
+    ['the lower bound of the NTSTATUS errors, 0xC0000000', { exitCode: 0xC0000000 }, false],
+    ['the upper bound of the NTSTATUS errors, 0xCFFFFFFF', { exitCode: 0xCFFFFFFF }, false],
+    ['a timeout that stopped it', { exitCode: 1, timedOut: true }, false],
+    ['a signal that ended it', { exitCode: 1, signal: 'SIGKILL' }, false],
+    ['a shell that never started', { exitCode: 1, code: 'ENOENT' }, false],
+    ['no fields at all', {}, false],
+  ])('judges a failed Post-Worktree Script by how it ended: %s', async (_label, fields, expected) => {
+    const { WorktreeSetupScriptError, isPlainSetupScriptExit } = await import('../../src/main/git/worktree-errors');
+    const { wrapWorktreeSetupError } = await import('../../src/main/ipc/helpers/worktree-setup-error');
+    const bare = new WorktreeSetupScriptError('x', { cause: Object.assign(new Error('x'), fields) });
+    expect(isPlainSetupScriptExit(bare)).toBe(expected);
+    expect(isExpectedFailure(bare)).toBe(expected);
+    const wrapped = wrapWorktreeSetupError(bare);
+    expect(isPlainSetupScriptExit(wrapped)).toBe(expected);
+    expect(isExpectedFailure(wrapped)).toBe(expected);
+  });
+
+  it('keeps a script failure wrapped two levels deep, and an ordinary error that carries an exit code', async () => {
+    const { WorktreeSetupScriptError, isPlainSetupScriptExit } = await import('../../src/main/git/worktree-errors');
+    const { wrapWorktreeSetupError } = await import('../../src/main/ipc/helpers/worktree-setup-error');
+    const script = new WorktreeSetupScriptError('x', { cause: Object.assign(new Error('x'), { exitCode: 1 }) });
+    const twice = wrapWorktreeSetupError(wrapWorktreeSetupError(script));
+    expect(isPlainSetupScriptExit(twice)).toBe(false);
+    expect(isExpectedFailure(twice)).toBe(false);
+    const ordinary = Object.assign(new Error('x'), { exitCode: 1 });
+    expect(isPlainSetupScriptExit(ordinary)).toBe(false);
+    expect(isExpectedFailure(ordinary)).toBe(false);
+  });
+
   it('keeps a defect', () => {
     expect(isExpectedFailure(new TypeError("Cannot read properties of undefined (reading 'id')"))).toBe(false);
     expect(isExpectedFailure(errnoError('EACCES'))).toBe(false);
@@ -175,6 +217,31 @@ describe('sendHandledFailure', () => {
     expect(contexts).toEqual({});
     expect(fingerprint).toEqual(['handled-env', 'Error', 'ENOSPC']);
     expect(isReported(original)).toBe(true);
+  });
+
+  // Sentry DESKTOP-79: an open failed with a number libuv has no name for, so its
+  // code is a sentence and the report said only 'open'. The number is for the tag:
+  // it is no constant, so it makes no environment fingerprint.
+  it('sends the number of an errno whose code is not a constant, on the error or its cause', () => {
+    const unnamed = Object.assign(new Error("Unknown system error -102, open '/mock/acme.sock'"), {
+      code: 'Unknown system error -102', errno: -102, syscall: 'open',
+    });
+    sendHandledFailure('git_worktree', unnamed);
+    sendHandledFailure('git_worktree', new Error('wrapped', { cause: unnamed }));
+    sendHandledFailure('git_worktree', Object.assign(errnoError('EMFILE'), { errno: -4066 }));
+    sendHandledFailure('git_worktree', Object.assign(new Error('x'), { errno: 'acme.sock' }));
+    // An errno that is no whole safe number sends no tag: a float, NaN, a numeric string, null.
+    for (const notAnErrno of [1.5, Number.NaN, '-102', null]) {
+      sendHandledFailure('git_worktree', Object.assign(new Error('x'), { errno: notAnErrno }));
+    }
+
+    const tagsOf = (call: number): Record<string, string> => reportHandledError.mock.calls[call][1] as Record<string, string>;
+    for (let call = 4; call < 8; call++) expect(tagsOf(call), `call ${call}`).not.toHaveProperty('errno');
+    expect(tagsOf(0)).toMatchObject({ errno: '-102', syscall: 'open' });
+    expect(reportHandledError.mock.calls[0][3]).toBeUndefined();
+    expect(tagsOf(1).cause_errno).toBe('-102');
+    expect(tagsOf(2).errno).toBe('EMFILE');
+    expect(tagsOf(3)).not.toHaveProperty('errno');
   });
 
   // A failed git command carries what git refused on as one fixed word
@@ -439,6 +506,27 @@ describe('createChokepointReporter', () => {
     expect(tags).toMatchObject({ channel: 'task:move', ran_for: '<1s', source: 'ipc_handler' });
   });
 
+  // Sentry DESKTOP-5N: every git failure throws from one line, so a churn read's
+  // `status` refusal must not hide behind a `diff` one with the same cause.
+  it('keys a git failure by the command that refused, and sends it as a fixed word only', () => {
+    const reporter = createChokepointReporter('git_stats');
+    const gitFailure = (gitSubcommand: string): Error => Object.assign(new Error('fatal: acme-billing'), { gitCause: 'other', gitSubcommand });
+    expect(reporter.report(gitFailure('status'))).toBe(true);
+    expect(reporter.report(gitFailure('diff'))).toBe(true);
+    expect(reporter.report(gitFailure('status'))).toBe(false);
+
+    sendHandledFailure('git_stats', new Error('wrapped', { cause: gitFailure('merge-base') }));
+    sendHandledFailure('git_stats', Object.assign(new Error('x'), { gitSubcommand: 'status acme-billing' }));
+    // Another error's `subcommand` (a CLI parser's, say) is not git's and never rides the tag.
+    sendHandledFailure('git_stats', Object.assign(new Error('y'), { subcommand: 'status' }));
+    const tagsOf = (call: number): Record<string, string> => reportHandledError.mock.calls[call][1] as Record<string, string>;
+    expect(tagsOf(0).git_subcommand).toBe('status');
+    expect(tagsOf(1).git_subcommand).toBe('diff');
+    expect(tagsOf(2).git_subcommand).toBe('merge-base');
+    expect(tagsOf(3)).not.toHaveProperty('git_subcommand');
+    expect(tagsOf(4)).not.toHaveProperty('git_subcommand');
+  });
+
   it.each([
     [0, '<1s'], [999, '<1s'], [1_000, '1-5s'], [4_999, '1-5s'], [5_000, '5-30s'], [29_999, '5-30s'], [30_000, '30s+'],
   ])('buckets a call that ran %i ms as %s', (elapsedMs, bucket) => {
@@ -504,6 +592,47 @@ describe('createChokepointReporter', () => {
     createChokepointReporter('preload').report(errnoError('ENOSPC'), { fingerprint: ['preload-callback', 'method'] });
     const [, , , fingerprint] = reportHandledError.mock.calls[0] as [Error, unknown, unknown, string[] | undefined];
     expect(fingerprint).toEqual(['preload-callback', 'method']);
+  });
+
+  // A warning makes a medium-priority issue, which emails no one, so the default
+  // must stay `error`: a report that forgets the level still reaches the owner.
+  it('sends at error by default and at warning when asked, through both sends', () => {
+    sendHandledFailure('probe', new TypeError('direct'));
+    sendHandledFailure('probe', new TypeError('direct warning'), {}, {}, undefined, 'warning');
+    createChokepointReporter('ipc').report(new TypeError('chokepoint'));
+    createChokepointReporter('git').report(new TypeError('chokepoint warning'), { level: 'warning' });
+    expect(reportHandledError.mock.calls.map((call) => call[4])).toEqual(['error', 'warning', 'error', 'warning']);
+  });
+
+  // Sentry takes an issue's priority from its first event, and an environment
+  // fingerprint names no source, so a warning sharing one with an error would
+  // hide that error at medium priority.
+  it('gives a warning environment failure its own fingerprint, and leaves an explicit one alone', () => {
+    createChokepointReporter('ipc').report(errnoError('ENOENT'));
+    createChokepointReporter('git_stats').report(errnoError('ENOENT'), { level: 'warning' });
+    createChokepointReporter('accounts').report(errnoError('ENOENT'), { level: 'warning', fingerprint: ['agent-accounts', 'probe'] });
+    sendHandledFailure('probe', errnoError('EBUSY'), {}, {}, undefined, 'warning');
+    expect(reportHandledError.mock.calls.map((call) => call[3])).toEqual([
+      ['handled-env', 'Error', 'ENOENT'],
+      ['handled-env', 'Error', 'ENOENT', 'warning'],
+      ['agent-accounts', 'probe'],
+      ['handled-env', 'Error', 'EBUSY', 'warning'],
+    ]);
+  });
+
+  // Two callers of one throw site share their frames, so stack grouping alone
+  // would put a background warning and a user's error in one issue.
+  it('splits a warning code defect from stack grouping, and leaves an error one to it', () => {
+    sendHandledFailure('probe', new TypeError('shown'));
+    sendHandledFailure('probe', new TypeError('background'), {}, {}, undefined, 'warning');
+    expect(reportHandledError.mock.calls.map((call) => call[3])).toEqual([undefined, ['{{ default }}', 'warning']]);
+  });
+
+  it('keeps the level out of the latch key', () => {
+    const reporter = createChokepointReporter('ipc');
+    const make = (): TypeError => new TypeError('same line');
+    expect(reporter.report(make(), { level: 'warning' })).toBe(true);
+    expect(reporter.report(make())).toBe(false);
   });
 
   it('does not mark an error the cap turned away, and marks a repeat of a reported key', () => {

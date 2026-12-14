@@ -25,15 +25,15 @@ When spawning a PTY session, the shell type determines command construction:
 
 | Shell | Adaptation | Source |
 |-------|-----------|--------|
-| PowerShell (pwsh/powershell) | Prefix executable with `& ` call operator | `adaptCommandForShell` (`src/shared/paths.ts`) |
-| WSL (`wsl -d <distro>`) | Split into exe (`wsl.exe`) + args (`-d`, distro) only - the `.exe` is appended because node-pty's ConPTY resolver cannot find an extension-less bare name; the agent command is NOT in argv, it is written into the PTY afterwards through `adaptCommandForShell`, which converts the leading exe path to `/mnt/c/...` | `resolveShellArgs` (`src/main/pty/spawn/pty-spawn.ts`), `adaptCommandForShell` (`src/shared/paths.ts`) |
+| PowerShell (pwsh/powershell) | Prefix executable with `& ` call operator | `adaptCommandForShell` (`src/main/shared/paths.ts`) |
+| WSL (`wsl -d <distro>`) | Split into exe (`wsl.exe`) + args (`-d`, distro) only - the `.exe` is appended because node-pty's ConPTY resolver cannot find an extension-less bare name; the agent command is NOT in argv, it is written into the PTY afterwards through `adaptCommandForShell`, which converts the leading exe path to `/mnt/c/...` | `resolveShellArgs` (`src/main/pty/spawn/pty-spawn.ts`), `adaptCommandForShell` (`src/main/shared/paths.ts`) |
 | Fish | Skip `--login` flag | `resolveShellArgs` (`src/main/pty/spawn/pty-spawn.ts`) |
 | Nushell | Skip `--login` flag | `resolveShellArgs` (`src/main/pty/spawn/pty-spawn.ts`) |
-| Git Bash | Convert the leading Windows exe path to `/c/Users/...` format | `convertWindowsExePath` (`src/shared/paths.ts`) |
+| Git Bash | Convert the leading Windows exe path to `/c/Users/...` format | `convertWindowsExePath` (`src/main/shared/paths.ts`) |
 
 ## Path Handling
 
-`src/shared/paths.ts` provides platform-safe path utilities:
+`src/main/shared/paths.ts` provides platform-safe path utilities:
 
 - **`toForwardSlash(path)`** - Replace backslashes with forward slashes. Required for all paths written to `.claude.json` or config files, as Claude Code uses forward slashes on all platforms.
 - **`quoteArg(arg, shell?, { multiline? })`** - Shell-aware quoting, keyed on the TARGET shell, not the host platform: unix-like shells (bash, zsh, WSL) get single quotes with `'\''` escaping; PowerShell gets double quotes with backtick and `$` escaping and its curly double quotes doubled; cmd gets double quotes with C-runtime backslash escaping, no backtick or `$` escaping, and each `%` written as `"^%"` so cmd cannot expand `%NAME%`. When `shell` is omitted, falls back to platform detection (win32 = double quotes). Simple args (matching `/^[a-zA-Z0-9_.\/:-]+$/`) left unquoted; a backslashed Windows path is never simple, so it is always quoted. `{ multiline: true }` keeps newlines in prompt-style content: literal inside `'...'` for unix-like shells, backtick-n escapes inside `"..."` for PowerShell, flattened for cmd. A bare `--` is emitted as `"--"` for PowerShell hosts (its binder eats an unquoted one before a `.ps1` sees `$args`).
@@ -143,4 +143,4 @@ Sparse-checkout excludes `.claude/commands/` from worktrees (commands walk up th
 - `src/main/agent/adapters/claude/command-builder.ts` - Claude CLI command assembly, prompt sanitization
 - `src/main/git/worktree-manager.ts` - Worktree CRUD with Windows retry logic
 - `src/renderer/hooks/useTerminal.ts` - xterm setup, WebGL fallback, resize debouncing
-- `src/shared/paths.ts` - Path normalization, shell-aware quoting, PTY sanitization
+- `src/main/shared/paths.ts` - Path normalization, shell-aware quoting, PTY sanitization

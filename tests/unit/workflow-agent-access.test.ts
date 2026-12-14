@@ -84,6 +84,7 @@ const agent = await import('../../src/main/workflows/workflow-agent');
 const { agentRegistry } = await import('../../src/main/agent/agent-registry');
 
 import { openTestDatabase } from './helpers/test-database';
+import { PSEUDO_MARKER, activatePseudoLocale, restoreEnglishLocale } from './helpers/pseudo-locale';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
 import type { AgentAdapter } from '../../src/main/agent/agent-adapter';
 import { GeminiAdapter } from '../../src/main/agent/adapters/gemini';
@@ -348,7 +349,7 @@ describe('the workflow agent\'s reads across projects', () => {
       expect(agent.requestWorkflowAgentProjectAccess(context, 'home', workflowId, 'mobile').when).toBe('now');
 
       // The start reads the config, finds the MCP server off, and comes back unavailable.
-      await vi.waitFor(() => expect(warnSpy).toHaveBeenCalledWith(expect.stringMatching(/could not start again: .*MCP server/)));
+      await vi.waitFor(() => expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('could not start again: the agent is unavailable')));
       expect(startAttempts).toHaveBeenCalledTimes(1);
 
       // Nothing is owed: an agent that runs again is left alone at its idle edge.
@@ -358,6 +359,30 @@ describe('the workflow agent\'s reads across projects', () => {
       await nextTurn();
       expect(suspend).toHaveBeenCalledTimes(1);
       expect(startAttempts).toHaveBeenCalledTimes(1);
+    });
+
+    // The log stays English however the session reads: `unavailable` is in the user's
+    // language, so the warning words the cause itself (`notStartedForLog`).
+    it.each([
+      ['the agent is unavailable', { mcpServer: { enabled: false }, agent: { cliPaths: {} }, workflows: WORKFLOW_AGENT }],
+      ['the Workflow agent setting is not complete', { mcpServer: { enabled: true }, agent: { cliPaths: {} }, workflows: {} }],
+    ] as const)('words the could-not-start-again warning in English in a translated session (%s)', async (cause, config) => {
+      await activatePseudoLocale();
+      try {
+        makeStartsReachSpawn();
+        startAttempts.mockReturnValue(config);
+        spies.push(vi.spyOn(console, 'error').mockImplementation(() => undefined));
+        const workflowId = idleAgent('session-translated-warning');
+
+        expect(agent.requestWorkflowAgentProjectAccess(context, 'home', workflowId, 'mobile').when).toBe('now');
+
+        await vi.waitFor(() => expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('could not start again')));
+        const warning = String(warnSpy.mock.calls.find((call) => String(call[0]).includes('could not start again'))?.[0]);
+        expect(warning).toContain(`could not start again: ${cause}`);
+        expect(warning).not.toContain(PSEUDO_MARKER);
+      } finally {
+        restoreEnglishLocale();
+      }
     });
 
     // The Workflow agent setting can be cleared between the agent's start and the

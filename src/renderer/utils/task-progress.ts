@@ -4,7 +4,7 @@ import { msg } from '@lingui/core/runtime-macro';
 import { useSessionStore } from '../stores/session-store';
 import { useBoardStore } from '../stores/board-store';
 import type { Session, SessionUsage, ActivityState, SessionDisplayState, SwimlaneRole } from '../../shared/types';
-import type { SessionLifecyclePhase } from '../../shared/session-resume-eligibility';
+import type { SessionLifecyclePhase } from '../../shared/sessions/session-resume-eligibility';
 
 // ---------------------------------------------------------------------------
 // Unified task progress derivation
@@ -72,7 +72,7 @@ function deriveOverlayLabel(
 // Both tables below are `satisfies Record<SessionDisplayState['kind'], ...>`, so
 // adding a kind to the union fails `npm run typecheck` until every consumer has
 // been told what to do with it. Same mechanism as ACTIVITY_DISPOSITION in
-// shared/activity-state.ts (see .claude/rules/activity-state-classification.md).
+// shared/activity-engine/activity-state.ts (see .claude/rules/activity-state-classification.md).
 // ---------------------------------------------------------------------------
 
 /** Which face the task-detail body paints. */
@@ -189,6 +189,19 @@ export function taskDetailSurfaceFor(
 ): TaskDetailSurface {
   if (!laneHoldsSession(laneRole) && !KIND_IS_LIVE_SESSION[kind]) return 'inert';
   return TASK_DETAIL_SURFACE[kind];
+}
+
+/**
+ * Whether a task's window opens on its edit form: it has nothing session-shaped to show and is
+ * not archived. A To Do task always does. The board card's click and the window's own mount both
+ * ask this, so a task opens on the same face however it is opened.
+ */
+export function opensOnEditForm(
+  kind: SessionDisplayState['kind'],
+  laneRole: SwimlaneRole | null | undefined,
+  archived: boolean,
+): boolean {
+  return taskDetailSurfaceFor(kind, laneRole) === 'inert' && !archived;
 }
 
 // Where a display kind sits in the session lifecycle. The phase type lives in

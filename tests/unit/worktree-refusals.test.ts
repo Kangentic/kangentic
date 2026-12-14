@@ -11,7 +11,7 @@ import {
   isWorktreeRefusalReason,
   worktreeRefusalReasonOf,
   type WorktreeRefusalReason,
-} from '../../src/shared/worktree-refusals';
+} from '../../src/shared/git/worktree-refusals';
 import { translateText } from '../../src/renderer/i18n/translate';
 
 const EXPECTED_ENGLISH: Record<WorktreeRefusalReason, string> = {

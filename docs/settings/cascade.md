@@ -10,7 +10,7 @@ sources:
   - resource: src/main/safe-write.ts
   - resource: src/shared/types.ts
     title: Swimlane
-  - resource: src/shared/automation-manifest.ts
+  - resource: src/shared/automations/automation-manifest.ts
     title: AUTOMATION_MANIFEST
 ---
 # Configuration cascade
@@ -98,7 +98,7 @@ These settings appear only in App Settings and cannot be overridden per-project:
 - `diffDefaultScope`, `diffIgnoreWhitespace`, `diffCollapseUnchanged`, `diffWrapLines`, `diffUseInlineWhenNarrow`, `diffFileSort`, `diffFlatList`
 - `monitor` (the Agent Monitor's own toolbar controls, not a Settings-panel entry)
 - `restoreWindowPosition`
-- `agent.maxConcurrentSessions`, `agent.autoResumeSessionsOnRestart`
+- `agent.maxConcurrentSessionsEnabled`, `agent.maxConcurrentSessions` (the Performance tab's Agent queue card), `agent.autoResumeSessionsOnRestart`
 - `agent.executionServers` (per-agent remote-server url + auth; the Agent tab's Server URL / Authentication fields, shown when the selected agent declares remote-execution support)
 - `agent.launchOptions` (per-agent boolean startup toggles; the Agent tab's Launch Options rows, shown when the selected agent declares launch-option capability)
 - `terminal.*` (shell, font size, font family, cursor style, panel height, show preview, colors - the whole namespace is global-only)
@@ -134,6 +134,8 @@ These settings appear in both App Settings (as defaults) and Project Settings (a
 
 `agent.cliPaths` is per project with no App Settings default to edit: the Agent tab's CLI path row writes only the project's own file. A project that has no paths of its own resolves the global ones through the merge in `getEffectiveConfig`, which carries a path set before the scope moved, and a path the project sets outranks them. Nothing copies the global value into the project: a read once did, and a test instance's stub CLI reached every real project on the machine that way (`.claude/rules/project-folder-ownership.md`).
 
+`boardPrompts` takes no part in the cascade any more. Saved prompts live in the board files, as Shortcuts do ([Prompts](board-config.md#prompts)). A project override that still holds the old key is read once as the project's personal prompts, and the next prompt write clears it.
+
 > **Seeded vs. stored.** All settings above are stored per-project in `.kangentic/config.json` and editable in Project Settings. When a *new* project is created it is seeded with only the Theme tab's four keys (`theme`, `themeFollowsSystem`, `themeLight`, `themeDark`), `agent.permissionMode`, and `git.*` (via `pickOverridableSubset` in `config-manager.ts`). `loadProjectOverrides()` also renames the product pair's retired theme ids (`kangentic-light` / `kangentic-dark`, which existed briefly before the pair was named `clay` / `rust`) the first time a project loads, as `load()` does for the global file. `browser.*`, `agent.execution`, and non-setting project data such as `importSources`, are kept per-project and never cloned, so one project's dev-server URL, remote-server directory, or import sources cannot leak into another. `terminal.*` used to be seeded here too; it moved to global-only, and `loadProjectOverrides()` (`config-manager.ts`) one-time-migrates any pre-existing per-project `terminal.{shell,fontFamily,fontSize,scrollbackLines,cursorStyle}` out of `.kangentic/config.json` (dropped, not promoted to global) the first time that project loads, along with `terminal.backspaceSendsCtrlH`, the key of the removed "Word delete on Backspace" setting. `load()` drops that removed key and `scrollbackLines` from the global `config.json` the same way.
 
 ## Swimlane-Level Configuration
@@ -165,7 +167,7 @@ Each swimlane has its own overrides (stored in the per-project DB):
 | `model_override` | string \| null | null | Adapter-specific model identifier passed at spawn time (e.g. Claude `--model opus`), stored exactly as written. A column transition into a different concrete model restarts a live session with the new flag. |
 | `effort_override` | string \| null | null | Adapter-specific effort/reasoning level passed at spawn time (e.g. Claude `--effort xhigh`). A column transition into a different concrete effort restarts a live session with the new flag. |
 | `handoff_context` | boolean | false | When enabled, cross-agent transitions package prior session context for the target agent |
-| `max_agents` | number or null | null | How many agents run in the column at once. Other tasks wait and start in the order they entered the column. Not a Board Profile field |
+| `max_agents` | number or null | null | How many agents run in the column at once. Other tasks wait and start from the column's top card down. Not a Board Profile field |
 | `first_message_enabled` | boolean | true | Whether the built-in Send first message row is on. Off, the column's own first On task enter message opens a task's first agent. Round-trips as `automations.firstMessage.enabled`. Not a Board Profile field. See [The column's first message](../architecture/automations/transition-engine.md#the-columns-first-message) |
 | `first_message` | string or null | null | That row's message, with template variables. NULL is the default, `{{task_xml}}{{workflow_xml}}{{attachments}}`. Round-trips as `automations.firstMessage.message`. Not a Board Profile field |
 | `first_message_filter` | AutomationTaskFilter or null | null | That row's Condition Task lines. A task they miss gets no first message, so the column's first matching On task enter message opens its agent. Round-trips as `automations.firstMessage.filter`, levels by name. Not a Board Profile field |

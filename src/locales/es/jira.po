@@ -15,7 +15,7 @@ msgstr "Token de API"
 #: src/renderer/components/jira/JiraConnectDialog.tsx
 #, fuzzy
 msgid "Approve Kangentic in your browser"
-msgstr "Apruebe Kangentic en su navegador"
+msgstr "Aprueba Kangentic en tu navegador"
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
 #, fuzzy
@@ -25,13 +25,13 @@ msgstr "No se completó el inicio de sesión de Atlassian."
 #: src/renderer/components/jira/JiraConnectDialog.tsx
 #, fuzzy
 msgid "Check the site address."
-msgstr "Compruebe la dirección del sitio."
+msgstr "Comprueba la dirección del sitio."
 
 #. The highlighted phrase is a button label in Atlassian's own English interface. Keep it as written.
 #: src/renderer/components/jira/JiraConnectDialog.tsx
 #, fuzzy
 msgid "Click <0>Create API token</0>, name it \"Kangentic\", and copy it."
-msgstr "Haga clic en <0>Create API token</0>, asígnele el nombre \"Kangentic\" y cópielo."
+msgstr "Haz clic en <0>Create API token</0>, asígnale el nombre \"Kangentic\" y cópialo."
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
 #, fuzzy
@@ -51,17 +51,17 @@ msgstr "No se pudo acceder a {shownSite}."
 #: src/renderer/components/jira/JiraConnectDialog.tsx
 #, fuzzy
 msgid "Create a personal access token"
-msgstr "Cree un token de acceso personal"
+msgstr "Crea un token de acceso personal"
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
 #, fuzzy
 msgid "Create an API token"
-msgstr "Cree un token de API"
+msgstr "Crea un token de API"
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
 #, fuzzy
 msgid "Create one in your Jira profile"
-msgstr "Cree uno en su perfil de Jira"
+msgstr "Crea uno en tu perfil de Jira"
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
 #, fuzzy
@@ -97,7 +97,7 @@ msgstr "Abrir {shownSite}"
 #: src/renderer/components/jira/JiraConnectDialog.tsx
 #, fuzzy
 msgid "Open <0>Personal Access Tokens</0>, click <1>Create token</1>, and copy it."
-msgstr "Abra <0>Personal Access Tokens</0>, haga clic en <1>Create token</1> y cópielo."
+msgstr "Abre <0>Personal Access Tokens</0>, haz clic en <1>Create token</1> y cópialo."
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
 #, fuzzy
@@ -107,12 +107,12 @@ msgstr "Abrir id.atlassian.com"
 #: src/renderer/components/jira/JiraConnectDialog.tsx
 #, fuzzy
 msgid "Open your Atlassian API tokens"
-msgstr "Abrir sus tokens de API de Atlassian"
+msgstr "Abrir tus tokens de API de Atlassian"
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
 #, fuzzy
 msgid "Open your Jira profile"
-msgstr "Abrir su perfil de Jira"
+msgstr "Abrir tu perfil de Jira"
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
 #, fuzzy
@@ -122,17 +122,17 @@ msgstr "Contraseña"
 #: src/renderer/components/jira/JiraConnectDialog.tsx
 #, fuzzy
 msgid "Paste a token from your Atlassian account"
-msgstr "Pegue un token de su cuenta de Atlassian"
+msgstr "Pega un token de tu cuenta de Atlassian"
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
 #, fuzzy
 msgid "Paste it here"
-msgstr "Péguelo aquí"
+msgstr "Pégalo aquí"
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
 #, fuzzy
 msgid "Paste your token"
-msgstr "Pegue su token"
+msgstr "Pega tu token"
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
 #, fuzzy
@@ -167,7 +167,7 @@ msgstr "Usar un token de API"
 #: src/renderer/components/jira/JiraConnectDialog.tsx
 #, fuzzy
 msgid "Use your password"
-msgstr "Usar su contraseña"
+msgstr "Usar tu contraseña"
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
 #, fuzzy
@@ -177,19 +177,19 @@ msgstr "Nombre de usuario"
 #: src/renderer/components/jira/JiraConnectDialog.tsx
 #, fuzzy
 msgid "Waiting for Atlassian in your browser"
-msgstr "Esperando a Atlassian en su navegador"
+msgstr "Esperando a Atlassian en tu navegador"
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
 #, fuzzy
 msgid "Your Jira password"
-msgstr "Su contraseña de Jira"
+msgstr "Tu contraseña de Jira"
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
 #, fuzzy
 msgid "Your Jira username"
-msgstr "Su nombre de usuario de Jira"
+msgstr "Tu nombre de usuario de Jira"
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
 #, fuzzy
 msgid "Your Jira username and password"
-msgstr "Su nombre de usuario y contraseña de Jira"
+msgstr "Tu nombre de usuario y contraseña de Jira"

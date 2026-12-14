@@ -218,6 +218,13 @@ if (prompt) {
   console.log('MOCK_CLAUDE_NO_PROMPT');
 }
 
+const launchRecordPath = process.env.MOCK_CLAUDE_LAUNCH_RECORD;
+if (launchRecordPath && !args.includes('--print')) {
+  require('node:fs').appendFileSync(launchRecordPath, JSON.stringify({
+    cwd: process.cwd(), prompt, resumed,
+  }) + '\n');
+}
+
 // Account probe for tests/e2e/agent-accounts.spec.ts. When MOCK_CLAUDE_ACCOUNT_PROBE=1 and
 // CLAUDE_CONFIG_DIR is set, an interactive session records the CLAUDE_CONFIG_DIR it was handed in
 // `$CLAUDE_CONFIG_DIR/projects/mock-account-probe/<session id>.json`, the way the real CLI writes

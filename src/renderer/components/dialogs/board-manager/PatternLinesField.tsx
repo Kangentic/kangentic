@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, type ClipboardEvent, type KeyboardEvent, type ReactElement, type ReactNode, type RefObject } from 'react';
 import { useLingui } from '@lingui/react/macro';
-import { PATTERN_LINE_BREAK } from '../../../../shared/final-line-match';
+import { PATTERN_LINE_BREAK } from '../../../../shared/automations/final-line-match';
 
 /**
  * A Text match's patterns, one input per line, with a 1px divider between

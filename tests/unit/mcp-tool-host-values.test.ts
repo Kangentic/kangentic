@@ -52,6 +52,17 @@ const TOOLS: Record<string, ToolClass> = {
   kangentic_browser_query_dom: 'host-value',
   kangentic_browser_eval: 'host-value',
   kangentic_browser_drop_files: 'host-value',
+  // Local artifacts (#1370): an input path and the folders a version is in, read and named on the host.
+  kangentic_artifact_save: 'host-value',
+  kangentic_artifact_original: 'host-value',
+  kangentic_artifact_list: 'host-value',
+  kangentic_artifact_read: 'host-value',
+  // A picture is written here and copied to the host, and the path it names is where the agent opens it.
+  kangentic_artifact_picture: 'host-value',
+  // Ids, names and version numbers only.
+  kangentic_artifact_rename: 'no-path',
+  kangentic_artifact_delete: 'no-path',
+  kangentic_artifact_open: 'no-path',
 
   // The app's own logs and processes, and the pane's URLs, which are the user's computer wherever the agent runs.
   kangentic_tail_logs: 'local',
@@ -76,6 +87,9 @@ const NO_PATH: Record<string, readonly string[]> = {
   'board profiles and automations, which are configuration': [
     'kangentic_list_board_profiles', 'kangentic_create_board_profile', 'kangentic_update_board_profile', 'kangentic_delete_board_profile',
     'kangentic_list_automations', 'kangentic_set_automations', 'kangentic_run_automation', 'kangentic_get_automation_runs',
+  ],
+  'saved prompts, which are a name, an icon name and a message': [
+    'kangentic_list_prompts', 'kangentic_create_prompt', 'kangentic_update_prompt', 'kangentic_delete_prompt',
   ],
   'workflows, by id and title': [
     'kangentic_list_workflows', 'kangentic_get_workflow', 'kangentic_save_workflow', 'kangentic_start_workflow', 'kangentic_pause_workflow',

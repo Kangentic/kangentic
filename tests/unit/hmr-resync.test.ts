@@ -23,6 +23,7 @@ const EXCLUDED_METHODS = new Set([
   'loadArchivedTasks', // only loaded when archive panel is opened
   'loadProjectOverrides', // called internally by loadConfig
   'loadShortcuts',     // called internally by loadBoard
+  'loadStill',         // one overview card's picture, kept per save and asked for by the card itself
 ]);
 
 /**
@@ -137,6 +138,42 @@ describe('HMR store re-sync', () => {
     ).toHaveLength(0);
   });
 
+  // The content area stays empty until the launch check has run, and only App's mount runs
+  // it. An updater store that arrives with `launchChecked` false in a running session (a new
+  // instance, or a pinned one given the key by a refresh) blanks the board until a reload.
+  // A pop-out window runs no App.tsx. A store it keeps current from pushes misses every push
+  // sent while an update applied, so its own re-sync has to read that store again.
+  it('each pop-out surface re-syncs every store its pushes write', () => {
+    const surfacesDir = path.resolve(__dirname, '../../src/renderer/pop-out/surfaces');
+    const missing: string[] = [];
+    let surfacesWithPushes = 0;
+    for (const fileName of fs.readdirSync(surfacesDir).filter((name) => name.endsWith('-surface.tsx'))) {
+      const source = fs.readFileSync(path.join(surfacesDir, fileName), 'utf-8');
+      const resyncMatch = source.match(/hmrResync:\s*\(\)\s*=>\s*\{([\s\S]*?)\n {2}\},/);
+      expect(resyncMatch, `Could not find hmrResync in ${fileName}`).toBeTruthy();
+      const resyncBody = resyncMatch![1];
+      const pushWrites = source.replace(resyncBody, '').matchAll(/use(\w+)Store\.getState\(\)\.(?:apply|upsert|update|remove|mark|set)\w*\(/g);
+      const stores = new Set([...pushWrites].map((match) => match[1]));
+      if (stores.size > 0) surfacesWithPushes += 1;
+      for (const store of stores) {
+        if (!new RegExp(`use${store}Store\\.getState\\(\\)\\.(?:load|sync)\\w*\\(`).test(resyncBody)) missing.push(`${fileName} -> use${store}Store`);
+      }
+    }
+    // The scan reads the surfaces' text: with no push found, it would pass for nothing.
+    expect(surfacesWithPushes).toBeGreaterThan(2);
+    expect(missing, `A pop-out surface writes these stores from pushes but its hmrResync never loads them:\n${missing.join('\n')}`).toEqual([]);
+  });
+
+  // The handler only runs under a Vite dev server, so this reads App.tsx's text.
+  it('App.tsx finishes the launch check in the re-sync, so a refreshed updater store never blanks the board', () => {
+    const appSource = fs.readFileSync(APP_TSX, 'utf-8');
+    const handlerStart = appSource.indexOf("import.meta.hot.on('vite:afterUpdate'");
+    expect(handlerStart, 'Could not find vite:afterUpdate HMR handler in App.tsx').toBeGreaterThanOrEqual(0);
+    const scheduleStart = appSource.indexOf('hmrResyncScheduler.schedule(', handlerStart);
+    expect(scheduleStart).toBeGreaterThan(handlerStart);
+    expect(appSource.slice(scheduleStart)).toContain('useUpdaterStore.getState().finishLaunchCheck(');
+  });
+
   // The hold is load-bearing: Vite applies updates one at a time and a single update
   // took up to 1.4 s, so without a vite:beforeUpdate listener holding the pending ask,
   // the 500 ms quiet timer fires mid-burst and the app re-syncs twice per burst
@@ -176,7 +213,7 @@ describe('HMR store re-sync', () => {
       './pop-out/read-descriptor': 'tells a pop-out window from the main one',
       './pop-out/PopOutSurfaceRoot': 'the pop-out root, a component module',
       './error-reporting': 'installs the error handlers before anything renders',
-      '../shared/reported-failure-marker': 'a small leaf with rejectionMessage; lib/ipc-error.ts re-exports it and must not be imported here',
+      '../shared/error-reporting/reported-failure-marker': 'a small leaf with rejectionMessage; lib/ipc-error.ts re-exports it and must not be imported here',
       './index.css': 'the stylesheet, which Vite hot-swaps on its own',
     };
     expectOnlyListedImports({
@@ -446,6 +483,7 @@ describe('HMR store re-sync', () => {
       { file: 'ssh-store.ts', key: 'sshStore', selfAccepts: true, refreshes: false, noRefreshReason: 'Holds a module-scope request counter and does not call refreshPinnedStore, so an action a merge adds reaches it on the next reload.' },
       { file: 'accounts-store.ts', key: 'accountsStore', selfAccepts: true, refreshes: true },
       { file: 'pr-sign-in-store.ts', key: 'prSignInStore', selfAccepts: true, refreshes: true },
+      { file: 'local-artifacts-store.ts', key: 'localArtifactsStore', selfAccepts: true, refreshes: true },
     ];
     // Blank out comments but keep every newline, so a line number reported below
     // still matches the file and prose that mentions `hot.dispose` is never counted.

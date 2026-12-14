@@ -16,6 +16,10 @@ import { I18N_UNCONVERTED_TOAST_FILES } from './helpers/i18n-unconverted-toast-f
 //  - a string literal with a letter in it, as a JSX child expression or as the value of a prop
 //    that carries UI text (`UI_TEXT_PROPS`: label, placeholder, aria-label, a dialog's title and
 //    message, a tooltip's tip...), including both arms of a conditional and a `??` fallback;
+//  - the same for a name that stands for such a literal: a module-level `const X = 'Latest'` in the
+//    file itself or in a module it imports by a relative path. `i18n-ok` on the declaration exempts
+//    every use. A constant held inside an object or array, or a field a function returns, is out
+//    of reach;
 //  - a `t` macro call at module scope, which runs once at load, before the session's catalog is
 //    active, so it is English forever. A module-level list uses `msg` and translates where it
 //    renders.
@@ -132,21 +136,64 @@ function scanToastSource(fileLabel: string, source: string): HardcodedTextSite[]
   return sites;
 }
 
-/** Every literal string an expression can evaluate to, through conditionals and fallbacks. */
-function literalTexts(expression: ts.Expression): string[] {
+/** The literal text behind a name in one file, when the name is a module-level string constant. */
+type ConstantLookup = (name: string) => string | undefined;
+/** The source of a module a file imports by a relative path. */
+type ModuleReader = (specifier: string) => string | undefined;
+
+/** The literal texts behind a source's module-level string constants, less the marked ones. */
+function moduleConstants(sourceFile: ts.SourceFile, lines: string[]): Map<string, string> {
+  const constants = new Map<string, string>();
+  for (const statement of sourceFile.statements) {
+    if (!ts.isVariableStatement(statement) || !(statement.declarationList.flags & ts.NodeFlags.Const)) continue;
+    for (const declaration of statement.declarationList.declarations) {
+      if (!ts.isIdentifier(declaration.name) || !declaration.initializer) continue;
+      const text = literalTexts(declaration.initializer).find((candidate) => HAS_LETTER.test(candidate));
+      const line = sourceFile.getLineAndCharacterOfPosition(declaration.getStart(sourceFile)).line;
+      if (text !== undefined && !hasOptOutMarker(lines, line, MARKER)) constants.set(declaration.name.text, text);
+    }
+  }
+  return constants;
+}
+
+function constantLookup(sourceFile: ts.SourceFile, lines: string[], readModule: ModuleReader): ConstantLookup {
+  const texts = moduleConstants(sourceFile, lines);
+  for (const statement of sourceFile.statements) {
+    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
+    const bindings = statement.importClause?.namedBindings;
+    if (!bindings || !ts.isNamedImports(bindings)) continue;
+    const source = readModule(statement.moduleSpecifier.text);
+    if (source === undefined) continue;
+    const imported = ts.createSourceFile('imported.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const importedTexts = moduleConstants(imported, source.split('\n'));
+    for (const element of bindings.elements) {
+      const text = importedTexts.get((element.propertyName ?? element.name).text);
+      if (text !== undefined) texts.set(element.name.text, text);
+    }
+  }
+  return (name) => texts.get(name);
+}
+
+/** Every literal string an expression can evaluate to, through conditionals, fallbacks and named constants. */
+function literalTexts(expression: ts.Expression, constantText: ConstantLookup = () => undefined): string[] {
+  const textsOf = (operand: ts.Expression) => literalTexts(operand, constantText);
+  if (ts.isIdentifier(expression)) {
+    const text = constantText(expression.text);
+    return text === undefined ? [] : [text];
+  }
   if (ts.isStringLiteral(expression) || ts.isNoSubstitutionTemplateLiteral(expression)) return [expression.text];
   if (ts.isTemplateExpression(expression)) {
     return [expression.head.text, ...expression.templateSpans.map((span) => span.literal.text)];
   }
-  if (ts.isParenthesizedExpression(expression)) return literalTexts(expression.expression);
-  if (ts.isConditionalExpression(expression)) return [...literalTexts(expression.whenTrue), ...literalTexts(expression.whenFalse)];
+  if (ts.isParenthesizedExpression(expression)) return textsOf(expression.expression);
+  if (ts.isConditionalExpression(expression)) return [...textsOf(expression.whenTrue), ...textsOf(expression.whenFalse)];
   if (ts.isBinaryExpression(expression)) {
     const operator = expression.operatorToken.kind;
     if (operator === ts.SyntaxKind.QuestionQuestionToken || operator === ts.SyntaxKind.BarBarToken) {
-      return [...literalTexts(expression.left), ...literalTexts(expression.right)];
+      return [...textsOf(expression.left), ...textsOf(expression.right)];
     }
-    if (operator === ts.SyntaxKind.AmpersandAmpersandToken) return literalTexts(expression.right);
-    if (operator === ts.SyntaxKind.PlusToken) return [...literalTexts(expression.left), ...literalTexts(expression.right)];
+    if (operator === ts.SyntaxKind.AmpersandAmpersandToken) return textsOf(expression.right);
+    if (operator === ts.SyntaxKind.PlusToken) return [...textsOf(expression.left), ...textsOf(expression.right)];
   }
   return [];
 }
@@ -178,10 +225,11 @@ function isInsideFunction(node: ts.Node): boolean {
 }
 
 /** Every hard-coded text site in one file's source. */
-function scanSource(fileLabel: string, source: string): HardcodedTextSite[] {
+function scanSource(fileLabel: string, source: string, readModule: ModuleReader = () => undefined): HardcodedTextSite[] {
   const sourceFile = ts.createSourceFile(fileLabel, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const lines = source.split('\n');
   const tMacroNames = importedTMacroNames(sourceFile);
+  const constantText = constantLookup(sourceFile, lines, readModule);
   const sites: HardcodedTextSite[] = [];
 
   const record = (node: ts.Node, kind: HardcodedTextSite['kind'], text: string) => {
@@ -197,7 +245,7 @@ function scanSource(fileLabel: string, source: string): HardcodedTextSite[] {
       if (!initializer) continue;
       const texts = ts.isStringLiteral(initializer)
         ? [initializer.text]
-        : ts.isJsxExpression(initializer) && initializer.expression ? literalTexts(initializer.expression) : [];
+        : ts.isJsxExpression(initializer) && initializer.expression ? literalTexts(initializer.expression, constantText) : [];
       const prose = texts.find((text) => HAS_LETTER.test(text));
       if (prose !== undefined) record(property, 'prop', prose);
     }
@@ -242,7 +290,7 @@ function scanSource(fileLabel: string, source: string): HardcodedTextSite[] {
     }
     if (ts.isJsxExpression(node) && node.parent && (ts.isJsxElement(node.parent) || ts.isJsxFragment(node.parent))) {
       if (!insideMacro && !insideVerbatim && node.expression) {
-        const prose = literalTexts(node.expression).find((text) => HAS_LETTER.test(text));
+        const prose = literalTexts(node.expression, constantText).find((text) => HAS_LETTER.test(text));
         if (prose !== undefined) record(node, 'jsx-expression', prose);
       }
       if (node.expression) visit(node.expression, insideMacro, insideVerbatim);
@@ -265,8 +313,17 @@ function relativePosix(filePath: string): string {
 const scannedFiles = collectTsxFiles(RENDERER_ROOT)
   .map((filePath) => ({ file: relativePosix(filePath), filePath }))
   .filter(({ file }) => !file.startsWith(EXEMPT_DIRECTORY));
+/** Reads a module `filePath` imports by a relative path, with the extension an import leaves off. */
+function moduleReaderFor(filePath: string): ModuleReader {
+  return (specifier) => {
+    if (!specifier.startsWith('.')) return undefined;
+    const base = path.resolve(path.dirname(filePath), specifier);
+    const found = ['.ts', '.tsx', '/index.ts', '/index.tsx'].map((suffix) => base + suffix).find((candidate) => fs.existsSync(candidate));
+    return found === undefined ? undefined : fs.readFileSync(found, 'utf8');
+  };
+}
 const sitesByFile = new Map(
-  scannedFiles.map(({ file, filePath }) => [file, scanSource(file, fs.readFileSync(filePath, 'utf8'))] as const),
+  scannedFiles.map(({ file, filePath }) => [file, scanSource(file, fs.readFileSync(filePath, 'utf8'), moduleReaderFor(filePath))] as const),
 );
 const allowlisted = new Set(Object.values(I18N_UNCONVERTED_FILES).flat());
 
@@ -384,6 +441,17 @@ describe('hard-coded text detectors (fixtures)', () => {
     expect(kinds("export const A = ({ on }) => <Button label={on ? 'On' : 'Off'} />;")).toEqual(['prop']);
     expect(kinds('export const A = () => <input aria-label="Search" />;')).toEqual(['prop']);
     expect(kinds('export const A = ({ name }) => <Tip label={name ?? `Untitled`} />;')).toEqual(['prop']);
+  });
+
+  it('flags a module-level string constant drawn by name, its own or an imported one', () => {
+    expect(kinds("const TAG = 'Unavailable';\nexport const A = () => <p>{TAG}</p>;")).toEqual(['jsx-expression']);
+    expect(kinds("const TAG = 'Unavailable';\nexport const A = ({ on }) => <Pill label={on ? undefined : TAG} />;")).toEqual(['prop']);
+    const readModule: ModuleReader = (specifier) => (specifier === './tags' ? "export const TAG = 'Unavailable';" : undefined);
+    expect(scanSource('fixture.tsx', "import { TAG as tag } from './tags';\nexport const A = () => <p>{tag}</p>;", readModule).map((site) => site.text))
+      .toEqual(['Unavailable']);
+    expect(kinds("const TAG = msg`Unavailable`;\nexport const A = () => <p>{translateText(TAG)}</p>;")).toEqual([]);
+    expect(kinds("const ICON = 'save-icon';\nexport const A = () => <Icon name={ICON} />;")).toEqual([]);
+    expect(kinds("// i18n-ok: the product name\nconst NAME = 'Kangentic';\nexport const A = () => <p>{NAME}</p>;")).toEqual([]);
   });
 
   it('flags text in JSX passed as a prop', () => {

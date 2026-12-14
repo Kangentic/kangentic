@@ -90,7 +90,7 @@ import {
   setRecoveryEntry,
 } from '../../src/main/workflows/workflow-recovery-state';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
-import { WORKFLOW_REFUSALS } from '../../src/shared/workflow-refusals';
+import { WORKFLOW_REFUSALS } from '../../src/shared/workflows/workflow-refusals';
 import { IPC } from '../../src/shared/ipc-channels';
 
 describe('workflow operations', () => {

@@ -17,7 +17,7 @@
  */
 
 import { msg } from '@lingui/core/runtime-macro';
-import { KNOWLEDGE_GRAPH_UNAVAILABLE_TAG } from '../../../lib/knowledge-graph-support';
+import { knowledgeGraphUnavailableTag } from '../../../lib/knowledge-graph-support';
 import { translateText } from '../../../i18n/translate';
 import type { CardSourceLineProps } from '../settings-card';
 import type { AnswerSetupGap, SummaryChoice, KnowledgeGraphCodeStatus, KnowledgeGraphSummaryStatus, KnowledgeGraphSourceStatus } from '../../../../shared/types';
@@ -75,7 +75,7 @@ export interface SourceRequirementInput {
  */
 export function sourceRequirements(input: SourceRequirementInput): { summaries: string | undefined; code: string | undefined } {
   const { knowledgeGraphSupported, semanticEnabled, answerCapableAgents, agentSetup, agentChosen } = input;
-  if (!knowledgeGraphSupported) return { summaries: KNOWLEDGE_GRAPH_UNAVAILABLE_TAG, code: KNOWLEDGE_GRAPH_UNAVAILABLE_TAG };
+  if (!knowledgeGraphSupported) return { summaries: knowledgeGraphUnavailableTag(), code: knowledgeGraphUnavailableTag() };
   const summaries = !semanticEnabled
     ? translateText(TEXT.needsKnowledgeGraph)
     : answerCapableAgents === 0

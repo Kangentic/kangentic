@@ -15,7 +15,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
   browserPartitionForProjectIdentity,
   browserPartitionForTask,
-} from '../../src/shared/browser-partition';
+} from '../../src/shared/browser/browser-partition';
 
 const { fromPartition, sessions } = vi.hoisted(() => {
   const sessions = new Map<string, ReturnType<typeof makeFakeSession>>();

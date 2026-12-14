@@ -115,7 +115,7 @@ msgstr "Unterhaltung konnte nicht fortgesetzt werden"
 #: src/renderer/components/command-bar/CommandTerminalWindow.tsx
 #, fuzzy
 msgid "Couldn't start Command Terminal"
-msgstr "Command Terminal konnte nicht gestartet werden"
+msgstr "Das Befehlsterminal konnte nicht gestartet werden"
 
 #: src/renderer/components/command-bar/CommandTerminalWindow.tsx
 #, fuzzy
@@ -376,7 +376,7 @@ msgstr "Shell anzeigen"
 #: src/renderer/components/command-bar/CommandTerminalWindow.tsx
 #, fuzzy
 msgid "Starting Command Terminal..."
-msgstr "Command Terminal wird gestartet..."
+msgstr "Befehlsterminal wird gestartet..."
 
 #: src/renderer/components/command-bar/CommandTerminalRail.tsx
 #, fuzzy

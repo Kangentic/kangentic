@@ -1,4 +1,4 @@
-import { accountDisplayName, type AgentAccount } from '../../shared/agent-accounts';
+import { accountDisplayName, type AgentAccount } from '../../shared/agent/agent-accounts';
 import { loginOf, sameLogin } from './account-identity';
 import { freesAt, hasRoom } from './account-order';
 

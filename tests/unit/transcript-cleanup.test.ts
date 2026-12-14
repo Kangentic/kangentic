@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it, expect } from 'vitest';
 import { cleanTranscriptForHandoff } from '../../src/main/agent/handoff/transcript-cleanup';
-import { stripAnsiEscapes } from '../../src/shared/ansi-strip';
+import { stripAnsiEscapes } from '../../src/shared/terminal/ansi-strip';
 
 // ---------------------------------------------------------------------------
 // Realistic TUI transcript fixtures

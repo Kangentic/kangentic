@@ -296,7 +296,9 @@ function buildCommand(agent, cwd, prompt, mode, model, resume, mcp) {
   switch (agent) {
     case 'claude':
       if (resume) return { exe: 'claude', args: [...modeArgs, ...mcpArgs, ...readOnlyArgs, '--resume', resume], exit: claudeExit };
-      return { exe: 'claude', args: withPrompt([...modeArgs, ...mcpArgs, ...readOnlyArgs], ['--', prompt]), exit: claudeExit };
+      // A manifest entry that names a model pins it, as a column's model override does; without
+      // one Claude starts on the recording machine's own default.
+      return { exe: 'claude', args: withPrompt([...modeArgs, ...(model ? ['--model', model] : []), ...mcpArgs, ...readOnlyArgs], ['--', prompt]), exit: claudeExit };
     case 'codex':
       // The adapter's acceptEdits and bypass mappings (src/main/agent/adapters/codex/command-builder.ts).
       // Codex's Windows sandbox needs a helper this machine does not have, and a session in which every
@@ -573,7 +575,7 @@ async function resolveWslLaunch(options) {
   const { execFileSync } = require('node:child_process');
   const { importTsModule } = await import('./lib/bundle-ts-module.mjs');
   const source = (...segments) => path.join(__dirname, '..', 'src', ...segments);
-  const paths = await importTsModule(source('shared', 'paths.ts'));
+  const paths = await importTsModule(source('main', 'shared', 'paths.ts'));
   const distroFacts = await importTsModule(source('main', 'agent', 'shared', 'wsl-distro.ts'));
   const cliTarget = await importTsModule(source('main', 'agent', 'shared', 'cli-target.ts'));
   const inDistro = (folder, flag) => {

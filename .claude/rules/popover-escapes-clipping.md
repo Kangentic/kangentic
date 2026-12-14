@@ -94,7 +94,7 @@ A popover with no clipping ancestor at any mount site may stay in flow with a
   and `BranchPicker`'s `variant="input"` (Settings > Git), plus that the portal did not break
   outside-click, arrow-key navigation, or trigger-width matching.
   `tests/ui/popover-clipping-promote-restore-shortcuts.spec.ts` covers PromotePopover,
-  RestorePopover, and ShortcutsTab's Presets menu. The structural assertion is the real guard:
+  RestorePopover, and the Settings > Prompts Presets menu. The structural assertion is the real guard:
   Playwright's `boundingBox()` and `toBeVisible()` both ignore overflow clipping, so a
   geometry-only check passes against a fully clipped menu.
 - **Test (shape, tripwire):** `tests/unit/popover-inflow-menu.test.ts` scans `src/renderer/**`

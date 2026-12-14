@@ -252,6 +252,33 @@ vi.mock('../../src/main/ipc/helpers/task-windows', () => ({
   closeTaskWindows: (...args: unknown[]) => mockCloseTaskWindows(...args),
 }));
 
+// Settings > Artifacts > When moved to Done (#1370): the Done branch's removal,
+// observed for its call and position. The removal itself is pinned in
+// local-artifact-service.test.ts.
+const mockRemoveTaskArtifactsOnDone = vi.fn(async (..._removalArguments: unknown[]): Promise<void> => {
+  callOrder.push('removeArtifacts');
+});
+vi.mock('../../src/main/artifacts/local/local-artifact-service', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/main/artifacts/local/local-artifact-service')>()),
+  removeTaskArtifactsOnDone: (...args: unknown[]) => mockRemoveTaskArtifactsOnDone(...args),
+}));
+
+// A task's Design agent (#1370) runs under its own made-up task id, so a task's
+// teardown ends it through endDesignAgentFor. Observed for its call and place
+// (not recorded in callOrder, which the ordering cases below pin exactly); the
+// real function still runs.
+const mockEndDesignAgentFor = vi.fn();
+vi.mock('../../src/main/artifacts/design-agent', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../src/main/artifacts/design-agent')>();
+  return {
+    ...original,
+    endDesignAgentFor: (...args: Parameters<typeof original.endDesignAgentFor>) => {
+      mockEndDesignAgentFor(...args);
+      return original.endDesignAgentFor(...args);
+    },
+  };
+});
+
 // ---------------------------------------------------------------------------
 // Imports under test (after all mocks)
 // ---------------------------------------------------------------------------
@@ -412,6 +439,24 @@ describe('cleanupTaskSession / cleanupTaskResources ordering (real task-cleanup.
 
     expect(callOrder).toEqual(['kill', 'removeByTaskId', 'closeWindows', 'reap']);
     expect(sessionManager.reapTaskProcesses).toHaveBeenCalledWith(null, [{ id: 'task-1', worktreePath: null }], { stop: true, onLateEntries: expect.any(Function), onIncomplete: expect.any(Function), wslDistros: [] });
+  });
+
+  it("ends the task's Design agent against its own project, after the task's sessions are removed", async () => {
+    const sessionManager = makeSessionManager();
+    const context = {
+      sessionManager,
+      currentProjectId: 'proj-ambient',
+      currentProjectPath: null,
+      ...reapSettings(),
+    } as unknown as IpcContext;
+    const task = { id: 'task-design', session_id: null, worktree_path: null, branch_name: null };
+    const tasks = { getById: vi.fn(() => task), update: vi.fn() } as unknown as TaskRepository;
+
+    await cleanupTaskSession(context, task, tasks, 'proj-explicit', null);
+
+    expect(mockEndDesignAgentFor).toHaveBeenCalledWith(context, 'proj-explicit', 'task-design');
+    expect(sessionManager.removeByTaskId.mock.invocationCallOrder[0])
+      .toBeLessThan(mockEndDesignAgentFor.mock.invocationCallOrder[0]);
   });
 
   it("closes the task's windows against its own project, after its sessions are gone and before the reap", async () => {
@@ -988,13 +1033,23 @@ describe('a conversation in the agent CLI\'s own background session stops before
     const unhandled: unknown[] = [];
     const onUnhandled = (reason: unknown): void => { unhandled.push(reason); };
     process.on('unhandledRejection', onUnhandled);
-    // setImmediate stays real, so file reads and the checks' microtasks keep running.
+    // setImmediate and performance.now stay real, so file reads and the checks' microtasks keep running.
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const yieldToEventLoop = (): Promise<void> => new Promise((resolve) => { setImmediate(resolve); });
+    /**
+     * Yields until `condition` holds or `limitMs` of real time pass, and returns the real time spent.
+     * Bounded by time, not by a count of turns: each stop reads its record's events from disk first,
+     * and on a loaded CI runner 500 turns ran out before the reads came back.
+     */
+    const yieldUntil = async (condition: () => boolean, limitMs: number): Promise<number> => {
+      const startedAt = performance.now();
+      while (!condition() && performance.now() - startedAt < limitMs) await yieldToEventLoop();
+      return performance.now() - startedAt;
+    };
     try {
       const sessionManager = makeSessionManager();
       const reap = reapTaskLeftovers(makeContext(sessionManager), projectPath, [{ id: 'task-bg-1', worktree_path: null }]);
-      for (let round = 0; round < 500 && stopBackgroundSession.mock.calls.length < 2; round += 1) await yieldToEventLoop();
+      const firstTwoStartedMs = await yieldUntil(() => stopBackgroundSession.mock.calls.length >= 2, 10_000);
       expect(stopBackgroundSession).toHaveBeenCalledTimes(2);
 
       await vi.advanceTimersByTimeAsync(20_000);
@@ -1004,17 +1059,17 @@ describe('a conversation in the agent CLI\'s own background session stops before
 
       // A stop that finishes after the deadline frees a slot. The queued stop must not take it:
       // the reap has already gone ahead, and this would run the CLI against a task it just cleaned up.
-      // As many rounds as the first two took to start, since a started stop reads the record's
-      // events from disk first: a short wait here passes with `queue.clear()` deleted.
+      // Several times as long as the first two took to start, since a started stop reads the
+      // record's events from disk first: a short wait here passes with `queue.clear()` deleted.
       inFlight[0]();
-      for (let round = 0; round < 500 && stopBackgroundSession.mock.calls.length < 3; round += 1) await yieldToEventLoop();
+      await yieldUntil(() => stopBackgroundSession.mock.calls.length >= 3, Math.min(Math.max(4 * firstTwoStartedMs, 250), 5_000));
       expect(stopBackgroundSession).toHaveBeenCalledTimes(2);
       expect(unhandled).toEqual([]);
     } finally {
       vi.useRealTimers();
       process.off('unhandledRejection', onUnhandled);
     }
-  });
+  }, 30_000);
 
   it('detects the CLI once per adapter however many records need a stop', async () => {
     const indexes = [1, 2, 3];
@@ -1507,8 +1562,10 @@ describe('handleTaskMove Done branch: suspend -> close windows -> reap -> delete
     );
 
     // The close follows the suspend: a Browser pop-out closing while the
-    // session still ran would be handed off to a lane.
+    // session still ran would be handed off to a lane. No artifact removal:
+    // When moved to Done defaults to Keep.
     expect(callOrder).toEqual(['suspend', 'closeWindows', 'reap', 'deleteWorktree']);
+    expect(mockRemoveTaskArtifactsOnDone).not.toHaveBeenCalled();
     expect(mockCloseTaskWindows).toHaveBeenCalledWith('proj-test', 'task-done-1');
     // The move's signal goes with it, so a second move of the task cancels the
     // project's Stop script rather than waiting out its bound in the task lock.
@@ -1538,6 +1595,33 @@ describe('handleTaskMove Done branch: suspend -> close windows -> reap -> delete
     expect(context.sessionManager.listShellPanesOfTask).toHaveBeenCalledWith('task-done-shell');
     expect(context.sessionManager.endShellPane).toHaveBeenCalledWith('shell-of-task-done');
     expect(callOrder).toEqual(['suspend', 'closeWindows', 'endShellPane', 'reap', 'deleteWorktree']);
+  });
+
+  it('removes the task\'s artifacts after the reap only when When moved to Done says Delete', async () => {
+    for (const onDone of ['delete', 'keep'] as const) {
+      callOrder.length = 0;
+      mockRemoveTaskArtifactsOnDone.mockClear();
+      const sourceLane = makeSwimlane(SOURCE_LANE_ID, { role: null });
+      const doneLane = makeSwimlane(DONE_LANE_ID, { role: 'done', auto_spawn: false });
+      const task = makeTask({
+        id: `task-done-artifacts-${onDone}`,
+        swimlane_id: SOURCE_LANE_ID,
+        session_id: `pty-active-artifacts-${onDone}`,
+        worktree_path: `/mock/project/.kangentic/worktrees/task-done-artifacts-${onDone}`,
+      });
+      const taskRepo = makeTaskRepo(task);
+      const context = makeTaskMoveContext(taskRepo, makeSwimlaneRepo([sourceLane, doneLane]));
+      context.configManager.getEffectiveConfig.mockReturnValue({ git: { defaultBaseBranch: 'main' }, artifacts: { onDone } });
+
+      await handleTaskMove(context as never, { taskId: task.id, targetSwimlaneId: DONE_LANE_ID, targetPosition: 0 }, 'renderer');
+
+      if (onDone === 'delete') {
+        expect(callOrder).toEqual(['suspend', 'closeWindows', 'reap', 'deleteWorktree', 'removeArtifacts']);
+        expect(mockRemoveTaskArtifactsOnDone).toHaveBeenCalledWith('proj-test', '/mock/project', taskRepo, task.id);
+      } else {
+        expect(mockRemoveTaskArtifactsOnDone).not.toHaveBeenCalled();
+      }
+    }
   });
 
   it('closes the windows and reaps on Done even when the session ended before the move (a Code Review entry suspended it)', async () => {

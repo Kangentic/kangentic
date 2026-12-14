@@ -11,8 +11,11 @@
  *   and the write at an offset puts it back together. A reader of the mirror already copes with a
  *   half-written last line, because the agent itself writes in the middle of one.
  * - A backfill is paced: a few chunks a scan, so a large transcript on resume streams in beside the
- *   terminal instead of in front of it. The last pass at `unwatch` is not paced, so the final entries of
- *   a session are not left behind. It is capped, so a large backfill can end short, and says so in the log.
+ *   terminal instead of in front of it. The last pass at `unwatch` sends many more, so the final entries
+ *   of a session are not left behind. It is capped, so a large backfill can end short, and says so in the log.
+ * - Nothing is sent while `maySend` says the link has no room. A copy that ran ahead of a slow link filled
+ *   its queue until the connection was dropped, and every answer waiting in that queue went with it
+ *   (Sentry DESKTOP-7F). A chunk that has to wait keeps its place, and the next poll tries again.
  * - A file that shrinks or is replaced (another inode) starts over: the first chunk says `reset`, and
  *   Kangentic empties its copy before it writes. A file that is not there yet is skipped until it is.
  * - A quit leaves the agent running. The next launch is a new process that discarded what the old one
@@ -20,6 +23,9 @@
  *   the new process's empty copy would stay empty. `markDetached` makes the next `watch` of each
  *   session start from byte 0 with reset, the same job HookWatcher's `resendUnclaimed` does for hook
  *   records.
+ * - A drop can also lose chunks for the same app (a gap: more was sent than the endpoint kept). Nothing
+ *   says which, so `resumeDetached` then starts every file again from byte 0, with no reset: the bytes are
+ *   the ones the copy already has, so a reader never finds it empty.
  * - A CLI that puts a timestamp in a file's name cannot have the file named from here, so it is searched for
  *   by a pattern, newest name first, and held once found. A walk reads a folder per day of history, so it runs
  *   on a backoff instead of every poll. The last pass looks once more, so a session that ended soon after its
@@ -52,8 +58,18 @@ export interface FileChunkEvent {
   data: string;
 }
 
+/** A part of the link's stream, from one offset up to another. */
+export interface StreamRange {
+  from: number;
+  to: number;
+}
+
 export interface FileTailOptions {
   emit: (event: FileChunkEvent) => void;
+  /** Whether the link has room for a chunk now. Absent: always. */
+  maySend?: () => boolean;
+  /** Where the link's stream stands, so a reset is known to be in a range of it that was lost. */
+  streamOffset?: () => number;
   intervalMs?: number;
   /** Raw bytes in one chunk. Base64 grows it by a third, and the frame's JSON cap is 256 KiB. */
   chunkBytes?: number;
@@ -61,6 +77,8 @@ export interface FileTailOptions {
   chunksPerScan?: number;
   /** The most chunks one file sends in the last pass at `unwatch`. */
   finalChunks?: number;
+  /** The longest the last pass waits for room, over all of a session's files. Inside the link's 30 s request wait. */
+  finalWaitMs?: number;
   /** The wait after a search finds nothing, doubled each time up to `searchMaxDelayMs`. */
   searchDelayMs?: number;
   searchMaxDelayMs?: number;
@@ -70,6 +88,9 @@ const DEFAULT_INTERVAL_MS = 250;
 const DEFAULT_CHUNK_BYTES = 150_000;
 const DEFAULT_CHUNKS_PER_SCAN = 2;
 const DEFAULT_FINAL_CHUNKS = 64;
+export const DEFAULT_FINAL_WAIT_MS = 20_000;
+/** How often the last pass asks for room again. */
+const ROOM_POLL_MS = 50;
 const DEFAULT_SEARCH_DELAY_MS = 1_000;
 const DEFAULT_SEARCH_MAX_DELAY_MS = 15_000;
 
@@ -89,6 +110,10 @@ interface TailState {
   search: SearchState | null;
   /** Bytes sent so far: the offset of the next chunk. */
   sent: number;
+  /** The furthest `sent` has been in this file, which a restart does not lower: a file shorter than it was shortened. */
+  reached: number;
+  /** Where the link's stream stood when a reset was last sent, or null when none was. */
+  resetSentAt: number | null;
   /** Device and inode of the file last seen, so a replaced file is told from a grown one. */
   identity: string | null;
   /** The file was replaced or shortened and the next chunk sent has not said so yet. */
@@ -106,10 +131,14 @@ interface Tailing {
    * nothing for a file that has not grown, and the new app process never saw the bytes already sent.
    */
   stale: boolean;
+  /** Reads of the files' sizes running now (`sizes`), which no scan runs beside. */
+  sizeReads: number;
+  /** A lost chunk started these files over, and no `watch` has named them since (see `watch`). */
+  restarted: boolean;
 }
 
 function freshFile(file: TailedFile): TailState {
-  return { key: file.key, path: file.path, search: null, sent: 0, identity: null, pendingReset: false };
+  return { key: file.key, path: file.path, search: null, sent: 0, reached: 0, resetSentAt: null, identity: null, pendingReset: false };
 }
 
 function freshSearch(search: HostFileSearch): TailState {
@@ -118,6 +147,8 @@ function freshSearch(search: HostFileSearch): TailState {
     path: null,
     search: { ...search, pattern: new RegExp(search.fileName), nextAt: 0, delayMs: null },
     sent: 0,
+    reached: 0,
+    resetSentAt: null,
     identity: null,
     pendingReset: false,
   };
@@ -147,6 +178,7 @@ async function findFile(directory: string, pattern: RegExp, depth: number): Prom
 export class FileTail {
   private readonly tailing = new Map<string, Tailing>();
   private timer: ReturnType<typeof setInterval> | null = null;
+  private disposed = false;
 
   constructor(private readonly options: FileTailOptions) {}
 
@@ -156,6 +188,9 @@ export class FileTail {
    * does not send the others again, a new one starts from byte 0, and one left out stops. `searches` are files
    * found by a pattern, and one in both calls keeps what it found. A session marked stale by `markDetached`
    * is a new tail, from byte 0 with reset, even when the keys and paths are the ones it had.
+   *
+   * A session `resumeDetached` started over starts over once more here. The app may be asking again because
+   * the answer to its first ask was lost, and until it has one it drops every chunk.
    */
   watch(sessionId: string, files: readonly TailedFile[], searches: readonly HostFileSearch[] = []): void {
     const existing = this.tailing.get(sessionId);
@@ -167,10 +202,14 @@ export class FileTail {
       for (const file of [...named, ...found]) file.pendingReset = true;
     }
     if (existing && !existing.closing) {
+      if (existing.restarted) {
+        for (const file of [...named, ...found]) file.sent = 0;
+      }
       existing.files = [...named, ...found];
       existing.stale = false;
+      existing.restarted = false;
     } else {
-      this.tailing.set(sessionId, { files: [...named, ...found], current: null, closing: false, stale: false });
+      this.tailing.set(sessionId, { files: [...named, ...found], current: null, closing: false, stale: false, sizeReads: 0, restarted: false });
     }
     if (!this.timer) {
       this.timer = setInterval(() => void this.scanAll(), this.options.intervalMs ?? DEFAULT_INTERVAL_MS);
@@ -196,12 +235,23 @@ export class FileTail {
    * no reset. Without this a transcript stops being copied after any dropped connection, since only a
    * `watch` ends a hold and the same app has no reason to ask again. A different process never reaches
    * this: it asks for its files itself, and `watch` then starts them over.
+   *
+   * `lost` is the part of the stream the drop lost. Every file then starts again from byte 0. There is no
+   * reset unless a file's last one was sent in the lost part, which the copy must still hear.
    */
-  resumeDetached(): void {
-    for (const entry of this.tailing.values()) entry.stale = false;
+  resumeDetached(lost: StreamRange | null): void {
+    for (const entry of this.tailing.values()) {
+      entry.stale = false;
+      if (lost === null) continue;
+      entry.restarted = true;
+      for (const file of entry.files) {
+        file.sent = 0;
+        if (file.resetSentAt !== null && file.resetSentAt >= lost.from && file.resetSentAt < lost.to) file.pendingReset = true;
+      }
+    }
   }
 
-  /** Stop tailing, after one last unpaced pass, so the end of the file is not left behind. */
+  /** Stop tailing, after one last and longer pass, so the end of the file is not left behind. */
   async unwatch(sessionId: string): Promise<void> {
     const entry = this.tailing.get(sessionId);
     if (!entry) return;
@@ -231,20 +281,33 @@ export class FileTail {
     }
   }
 
-  /** Each tailed file's size now, by key, leaving out one that is not there: what a file held before the agent ran. */
+  /**
+   * Each tailed file's size now, by key, leaving out one that is not there: what a file held before the agent ran.
+   *
+   * It is the answer to a `watch`, and the app drops a chunk that comes ahead of that answer. So the session is
+   * not scanned while this runs.
+   */
   async sizes(sessionId: string): Promise<Record<string, number>> {
     const sizes: Record<string, number> = {};
-    for (const file of this.tailing.get(sessionId)?.files ?? []) {
-      if (file.path === null) continue;
-      // report-ok: runs on the host, which cannot report; a file that is not there yet is left
-      // out of the sizes, which is the answer.
-      const stats = await fs.stat(file.path).catch(() => null);
-      if (stats?.isFile()) sizes[file.key] = stats.size;
+    const entry = this.tailing.get(sessionId);
+    if (!entry) return sizes;
+    entry.sizeReads += 1;
+    try {
+      for (const file of entry.files) {
+        if (file.path === null) continue;
+        // report-ok: runs on the host, which cannot report; a file that is not there yet is left
+        // out of the sizes, which is the answer.
+        const stats = await fs.stat(file.path).catch(() => null);
+        if (stats?.isFile()) sizes[file.key] = stats.size;
+      }
+    } finally {
+      entry.sizeReads -= 1;
     }
     return sizes;
   }
 
   dispose(): void {
+    this.disposed = true;
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
     this.tailing.clear();
@@ -257,7 +320,7 @@ export class FileTail {
   private async scanAll(): Promise<void> {
     await Promise.all(
       [...this.tailing]
-        .filter(([, entry]) => !entry.stale && !entry.closing)
+        .filter(([, entry]) => !entry.stale && !entry.closing && entry.sizeReads === 0)
         .map(([sessionId, entry]) => this.scan(sessionId, entry, this.options.chunksPerScan ?? DEFAULT_CHUNKS_PER_SCAN)),
     );
   }
@@ -272,10 +335,11 @@ export class FileTail {
   }
 
   private async runScan(sessionId: string, entry: Tailing, maxChunks: number, lastPass: boolean): Promise<void> {
+    const waitUntil = lastPass ? Date.now() + (this.options.finalWaitMs ?? DEFAULT_FINAL_WAIT_MS) : null;
     for (const file of entry.files) {
       try {
         if (file.path === null) await this.searchFor(file, lastPass);
-        if (file.path !== null) await this.scanFile(sessionId, file, file.path, maxChunks);
+        if (file.path !== null) await this.scanFile(sessionId, file, file.path, maxChunks, waitUntil);
       } catch (error) {
         // report-ok: runs on the host, which cannot report; a file the agent removed under us, or
         // one that cannot be read right now, is tried again on the next poll.
@@ -296,23 +360,38 @@ export class FileTail {
     }
   }
 
-  private async scanFile(sessionId: string, file: TailState, filePath: string, maxChunks: number): Promise<void> {
+  /** Send one chunk, and note a reset that goes with it. */
+  private emitChunk(file: TailState, event: FileChunkEvent): void {
+    if (event.reset) file.resetSentAt = this.options.streamOffset?.() ?? 0;
+    this.options.emit(event);
+    file.pendingReset = false;
+  }
+
+  private hasRoom(): boolean {
+    return this.options.maySend?.() ?? true;
+  }
+
+  /** Send up to `maxChunks` of what a file has past what was sent. With no room it stops, or waits until `waitUntil`. */
+  private async scanFile(sessionId: string, file: TailState, filePath: string, maxChunks: number, waitUntil: number | null): Promise<void> {
     // report-ok: runs on the host, which cannot report; a file the agent has not written yet is
     // skipped until it is there.
     const stats = await fs.stat(filePath).catch(() => null);
     if (!stats || !stats.isFile()) return;
     const identity = `${stats.dev}:${stats.ino}`;
-    if (file.identity !== null && (identity !== file.identity || stats.size < file.sent)) {
+    if (file.identity !== null && (identity !== file.identity || stats.size < file.reached)) {
       file.sent = 0;
+      file.reached = 0;
       file.pendingReset = true;
     }
     file.identity = identity;
     if (stats.size === 0 && file.pendingReset) {
-      this.options.emit({ sessionId, key: file.key, offset: 0, reset: true, size: 0, data: '' });
-      file.pendingReset = false;
+      // It carries no bytes, so it needs no room.
+      this.emitChunk(file, { sessionId, key: file.key, offset: 0, reset: true, size: 0, data: '' });
       return;
     }
     if (file.sent >= stats.size) return;
+    // Asked here too, so a poll of a link with no room reads nothing it would throw away.
+    if (waitUntil === null && !this.hasRoom()) return;
 
     const chunkBytes = this.options.chunkBytes ?? DEFAULT_CHUNK_BYTES;
     const handle = await fs.open(filePath, 'r');
@@ -322,13 +401,22 @@ export class FileTail {
       const opened = await handle.stat();
       if (`${opened.dev}:${opened.ino}` !== identity) return;
       for (let chunk = 0; chunk < maxChunks && file.sent < stats.size; chunk += 1) {
-        const length = Math.min(chunkBytes, stats.size - file.sent);
+        const offset = file.sent;
+        const length = Math.min(chunkBytes, stats.size - offset);
         const buffer = Buffer.alloc(length);
-        const { bytesRead } = await handle.read(buffer, 0, length, file.sent);
+        const { bytesRead } = await handle.read(buffer, 0, length, offset);
         if (bytesRead === 0) break;
-        this.options.emit({ sessionId, key: file.key, offset: file.sent, reset: file.pendingReset, size: stats.size, data: buffer.subarray(0, bytesRead).toString('base64') });
-        file.pendingReset = false;
+        // Nothing is awaited between the last answer and the send, so two sessions' scans never both take the
+        // last of the room.
+        while (!this.hasRoom()) {
+          if (waitUntil === null || this.disposed || Date.now() >= waitUntil) return;
+          await new Promise((resolve) => setTimeout(resolve, ROOM_POLL_MS));
+        }
+        // Started over meanwhile: what was read is not what comes next.
+        if (file.sent !== offset) continue;
+        this.emitChunk(file, { sessionId, key: file.key, offset, reset: file.pendingReset, size: stats.size, data: buffer.subarray(0, bytesRead).toString('base64') });
         file.sent += bytesRead;
+        file.reached = Math.max(file.reached, file.sent);
       }
     } finally {
       await handle.close();

@@ -44,6 +44,11 @@ export function plannedAsTask(viewTask: WorkflowViewTask): Task {
     pr_url: null,
     pr_state: null,
     pr_merge_readiness: null,
+    pr_head_sha: null,
+    pr_head_branch: null,
+    pr_head_repository: null,
+    pr_maintainer_can_push: null,
+    pr_head_local_sha: null,
     head_sha: null,
     pushed_branch: null,
     external_id: null,
@@ -129,7 +134,6 @@ export const WorkflowCanvasCard = React.memo(function WorkflowCanvasCard({ viewT
       steps={viewTask.steps}
       ends={ends}
       place={viewTask.place}
-      stallReason={viewTask.stallReason}
     />
   );
 
@@ -186,6 +190,7 @@ export const WorkflowCanvasCard = React.memo(function WorkflowCanvasCard({ viewT
         density={view.cardDensity}
         hideDisplayId={planned}
         idleFooter={idleFooter}
+        stalled={viewTask.stallReason !== null}
       />
     </div>
   );

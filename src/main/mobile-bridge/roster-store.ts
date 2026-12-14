@@ -15,7 +15,7 @@ import {
 } from '@kangentic/protocol';
 import type { BridgeIdentity } from './identity';
 import { mobileBridgeReporter } from './mobile-bridge-report';
-import { RefusalError } from '../../shared/refusal';
+import { RefusalError } from '../../shared/error-reporting/refusal';
 import type { MobileAccessLevel } from '../../shared/types';
 
 /**

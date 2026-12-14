@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import { gitAt, type GitClient } from './git-client';
 import { ProjectRepository } from '../db/repositories/project-repository';
 import { mapWithConcurrency } from '../shared/map-with-concurrency';
-import { isSamePath } from '../../shared/paths';
+import { isSamePath } from '../shared/paths';
 import { agentPathsForProject, type AgentPaths } from '../remote/host-paths';
 import type { Project, ProjectWorktrees, WorktreeRecord } from '../../shared/types';
 

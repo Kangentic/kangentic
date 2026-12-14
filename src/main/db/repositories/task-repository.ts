@@ -1,7 +1,7 @@
 import { v4 as uuidv4 } from 'uuid';
 import type Database from 'better-sqlite3';
-import type { Task, TaskArtifact, TaskArtifactChanges, TaskCreateInput, TaskUpdateInput, TaskMoveInput, TaskMoveProvenance, TaskWorkflowMembership, ArchivedTasksPreview, AutoCommandState, WorktreeSkipReason, PlanApproval } from '../../../shared/types';
-import { artifactKey, findArtifactLinks, parseArtifactUrl } from '../../../shared/artifact-platforms';
+import type { LocalArtifactSummary, Task, TaskArtifact, TaskArtifactChanges, TaskCreateInput, TaskUpdateInput, TaskMoveInput, TaskMoveProvenance, TaskWorkflowMembership, ArchivedTasksPreview, AutoCommandState, WorktreeSkipReason, PlanApproval } from '../../../shared/types';
+import { artifactKey, findNamedArtifactLinks, parseArtifactUrl } from '../../../shared/artifacts/artifact-platforms';
 import {
   applyArtifactChanges,
   artifactNamesByKey,
@@ -9,24 +9,30 @@ import {
   MAX_DISMISSED_ARTIFACTS,
   parseStoredArtifacts,
   type ArtifactMergeResult,
-} from '../../../shared/task-artifacts';
-import { worktreeFolderUnderRoot } from '../../../shared/worktree-folder';
+} from '../../../shared/artifacts/task-artifacts';
+import { worktreeFolderUnderRoot } from '../../git/worktree-folder';
+import { parseLocalArtifactSummaries } from '../../../shared/artifacts/local-artifacts';
 import { devPortRepository } from './dev-port-repository';
 import { writeTransaction } from '../transaction';
 import { cachedStatement } from '../statement-cache';
 import { parseStringList } from '../string-list';
 import { removeLinksInWorkflowHome } from './workflow-home-links';
-import { isPlanApproval } from '../../../shared/plan-approval';
+import { isPlanApproval } from '../../../shared/workflows/plan-approval';
 import { TaskMoveRepository, type CappedColumnTask } from './task-move-repository';
-import { RefusalError } from '../../../shared/refusal';
+import { RefusalError } from '../../../shared/error-reporting/refusal';
+import { NO_PR_HEAD } from '../../../shared/git/git-work-state';
 import { IssueLinkRepository, ISSUE_LINKS_SELECT_COLUMN, parseIssueLinksColumn } from './issue-link-repository';
 
 /**
  * Raw row from SQLite - labels and skipped columns stored as JSON strings, the
  * switch as 0/1, plus the main-only columns `rowToTask` strips.
  */
-interface TaskRow extends Omit<Task, 'labels' | 'skipped_swimlane_ids' | 'wait_swimlane_ids' | 'automations_disabled' | 'artifacts' | 'issue_links'> {
+interface TaskRow extends Omit<Task, 'labels' | 'skipped_swimlane_ids' | 'wait_swimlane_ids' | 'automations_disabled' | 'artifacts' | 'local_artifacts' | 'issue_links' | 'pr_maintainer_can_push'> {
+  /** A JSON array of `LocalArtifactSummary`. Absent on a row read before the column existed. */
+  local_artifacts?: string | null;
   labels: string;
+  /** 0/1, or null when the host does not say. Absent on a row read before the column existed. */
+  pr_maintainer_can_push?: number | null;
   /** The task's issue links as a JSON array (`ISSUE_LINKS_SELECT_COLUMN`). */
   issue_links_json?: string | null;
   skipped_swimlane_ids: string | null;
@@ -39,6 +45,7 @@ interface TaskRow extends Omit<Task, 'labels' | 'skipped_swimlane_ids' | 'wait_s
   dismissed_artifacts?: string | null;
   /** Main-only: read through `getForkPointSha`, never sent over IPC on a Task. */
   fork_point_sha?: string | null;
+  design_agent_conversation?: string | null;
 }
 
 function compareText(left: string, right: string): number {
@@ -49,11 +56,12 @@ function compareText(left: string, right: string): number {
 function rowToTask(row: TaskRow): Task {
   // The spread below copies every column, so a main-only one is dropped here
   // or it rides every Task over IPC.
-  const { fork_point_sha: _forkPointSha, dismissed_artifacts: _dismissedArtifacts, issue_links_json: _issueLinksJson, ...columns } = row;
+  const { fork_point_sha: _forkPointSha, dismissed_artifacts: _dismissedArtifacts, issue_links_json: _issueLinksJson, design_agent_conversation: _designAgentConversation, ...columns } = row;
   return {
     ...columns,
     labels: parseStringList(row.labels),
     artifacts: parseStoredArtifacts(row.artifacts),
+    local_artifacts: parseLocalArtifactSummaries(row.local_artifacts),
     issue_links: parseIssueLinksColumn(row.issue_links_json),
     // A row from before the workflow columns reads as an ordinary task.
     workflow_id: row.workflow_id ?? null,
@@ -66,7 +74,18 @@ function rowToTask(row: TaskRow): Task {
     canvas_y: row.canvas_y ?? null,
     plan_approval: isPlanApproval(row.plan_approval) ? row.plan_approval : null,
     automations_disabled: Boolean(row.automations_disabled),
+    pr_head_sha: row.pr_head_sha ?? null,
+    pr_head_branch: row.pr_head_branch ?? null,
+    pr_head_repository: row.pr_head_repository ?? null,
+    pr_maintainer_can_push: row.pr_maintainer_can_push === null || row.pr_maintainer_can_push === undefined
+      ? null
+      : Boolean(row.pr_maintainer_can_push),
+    pr_head_local_sha: row.pr_head_local_sha ?? null,
   };
+}
+
+function storedFlag(value: boolean | null): number | null {
+  return value === null ? null : value ? 1 : 0;
 }
 
 /**
@@ -438,6 +457,8 @@ export class TaskRepository {
       pr_url: null,
       pr_state: null,
       pr_merge_readiness: null,
+      // Left to the columns' NULL default by the INSERT below.
+      ...NO_PR_HEAD,
       head_sha: null,
       pushed_branch: null,
       external_id: input.externalId ?? null,
@@ -526,6 +547,32 @@ export class TaskRepository {
    */
   applyArtifactChanges(taskId: string, changes: TaskArtifactChanges): ArtifactMergeResult | null {
     return writeTransaction(this.db, () => this.writeArtifactChanges(taskId, changes, new Date().toISOString()))();
+  }
+
+  /**
+   * Replace a task's local artifact index (`Task.local_artifacts`, #1370) with
+   * what is on disk. Like a detected link, it does not bump `updated_at`: an
+   * agent saving a canvas mid-run must not reorder the board. Returns whether
+   * the stored index changed; false too when the task is gone.
+   */
+  setLocalArtifacts(taskId: string, summaries: readonly LocalArtifactSummary[]): boolean {
+    const next = JSON.stringify(summaries);
+    // Cached: every save, delete and Artifacts view open runs both.
+    const row = cachedStatement(this.db, 'SELECT local_artifacts FROM tasks WHERE id = ?').get(taskId) as { local_artifacts: string | null } | undefined;
+    if (!row || row.local_artifacts === next) return false;
+    cachedStatement(this.db, 'UPDATE tasks SET local_artifacts = ? WHERE id = ?').run(next, taskId);
+    return true;
+  }
+
+  /** The conversation the task's Design agent is in (#1370), as stored. Main-only, like the fork point. */
+  getDesignAgentConversation(taskId: string): string | null {
+    const row = cachedStatement(this.db, 'SELECT design_agent_conversation FROM tasks WHERE id = ?').get(taskId) as { design_agent_conversation: string | null } | undefined;
+    return row?.design_agent_conversation ?? null;
+  }
+
+  /** Store it, or null to forget it. Does not bump `updated_at`: an agent's own id must not reorder the board. */
+  setDesignAgentConversation(taskId: string, conversation: string | null): void {
+    cachedStatement(this.db, 'UPDATE tasks SET design_agent_conversation = ? WHERE id = ?').run(conversation, taskId);
   }
 
   /** The links taken off a task, which detection never adds back. Main-only, like the fork point. */
@@ -618,9 +665,9 @@ export class TaskRepository {
    * changes (the dialog, MCP, an import, a promote) is covered by one place.
    */
   private detectDescriptionArtifacts(taskId: string, description: string, now: string): ArtifactMergeResult | null {
-    const links = findArtifactLinks(description ?? '', { documents: true });
+    const links = findNamedArtifactLinks(description ?? '', { documents: true });
     if (links.length === 0) return null;
-    return this.writeArtifactChanges(taskId, { add: links.map((url) => ({ url })), source: 'detected' }, now);
+    return this.writeArtifactChanges(taskId, { add: links, source: 'detected' }, now);
   }
 
   /**
@@ -775,10 +822,10 @@ export class TaskRepository {
     // keeps it, since the commit the branch was cut at has not changed.
     const forgetsBranch = input.branch_name === null ? 1 : 0;
     this.db.prepare(`
-      UPDATE tasks SET title = ?, description = ?, swimlane_id = ?, position = ?, agent = ?, session_id = ?, worktree_path = ?, branch_name = ?, pr_number = ?, pr_url = ?, pr_state = ?, pr_merge_readiness = ?, head_sha = ?, pushed_branch = ?, base_branch = ?, resolved_base_branch = ?, use_worktree = ?, labels = ?, priority = ?, model_override = ?, effort_override = ?, agent_override = ?, permission_mode = ?, profile_id = ?, run_mode = ?, automations_disabled = ?, updated_at = ?,
+      UPDATE tasks SET title = ?, description = ?, swimlane_id = ?, position = ?, agent = ?, session_id = ?, worktree_path = ?, branch_name = ?, pr_number = ?, pr_url = ?, pr_state = ?, pr_merge_readiness = ?, pr_head_sha = ?, pr_head_branch = ?, pr_head_repository = ?, pr_maintainer_can_push = ?, pr_head_local_sha = ?, head_sha = ?, pushed_branch = ?, base_branch = ?, resolved_base_branch = ?, use_worktree = ?, labels = ?, priority = ?, model_override = ?, effort_override = ?, agent_override = ?, permission_mode = ?, profile_id = ?, run_mode = ?, automations_disabled = ?, updated_at = ?,
         fork_point_sha = CASE WHEN ? = 1 THEN NULL ELSE fork_point_sha END
       WHERE id = ?
-    `).run(updated.title, updated.description, updated.swimlane_id, updated.position, updated.agent, updated.session_id, updated.worktree_path, updated.branch_name, updated.pr_number, updated.pr_url, updated.pr_state, updated.pr_merge_readiness, updated.head_sha, updated.pushed_branch, updated.base_branch, updated.resolved_base_branch, updated.use_worktree, JSON.stringify(updated.labels), updated.priority, updated.model_override, updated.effort_override, updated.agent_override, updated.permission_mode, updated.profile_id, updated.run_mode, updated.automations_disabled ? 1 : 0, updated.updated_at, forgetsBranch, updated.id);
+    `).run(updated.title, updated.description, updated.swimlane_id, updated.position, updated.agent, updated.session_id, updated.worktree_path, updated.branch_name, updated.pr_number, updated.pr_url, updated.pr_state, updated.pr_merge_readiness, updated.pr_head_sha, updated.pr_head_branch, updated.pr_head_repository, storedFlag(updated.pr_maintainer_can_push), updated.pr_head_local_sha, updated.head_sha, updated.pushed_branch, updated.base_branch, updated.resolved_base_branch, updated.use_worktree, JSON.stringify(updated.labels), updated.priority, updated.model_override, updated.effort_override, updated.agent_override, updated.permission_mode, updated.profile_id, updated.run_mode, updated.automations_disabled ? 1 : 0, updated.updated_at, forgetsBranch, updated.id);
 
     let artifacts: TaskArtifact[] = existing.artifacts;
     if (artifactChanges) {
@@ -851,13 +898,21 @@ export class TaskRepository {
    * and a workflow task's step history, and a move it missed would let a
    * turn-end row run twice in one visit. A reorder within the column records
    * nothing, since the task did not enter a column.
+   *
+   * With no `targetPosition` the task goes to the end of the column. A caller
+   * never works the end out from a task count: positions have gaps, so a count
+   * can name a place mid-column, which in a column with an agent limit is a
+   * place in line.
    */
   move(input: TaskMoveInput, provenance: TaskMoveProvenance): void {
-    const { taskId, targetSwimlaneId, targetPosition } = input;
+    const { taskId, targetSwimlaneId } = input;
     const task = this.getById(taskId);
     if (!task) throw new RefusalError(`Task ${taskId} not found`);
 
     const tx = writeTransaction(this.db, () => {
+      // Read before the shifts below: the end is past every row, so they cannot lower it into one.
+      const targetPosition = input.targetPosition ?? this.nextPositionInSwimlane(targetSwimlaneId);
+
       // Remove from old position - shift down tasks above in old swimlane
       this.db.prepare('UPDATE tasks SET position = position - 1 WHERE swimlane_id = ? AND position > ?')
         .run(task.swimlane_id, task.position);
@@ -936,8 +991,9 @@ export class TaskRepository {
    * per-task and documented non-reentrant, so there is no correct way to hold it
    * for the N tasks a reorder mutates. The rule's own carve-out covers this
    * instead - the whole rewrite is synchronous, so it cannot interleave with
-   * anything and there is no race to serialize. Two accepted residuals, both
-   * presentation-only and both self-healing on the next drag or reorder:
+   * anything and there is no race to serialize. Two accepted residuals, each a
+   * card one place off (in a column with an agent limit, a place in line) and
+   * each put right by the next drag or reorder:
    * `handleTaskMove` captures a task's `originalPosition` before its unlocked
    * git I/O and restores it on rollback, so a reorder landing inside that window
    * makes the rollback restore a stale position; and `handleMoveTask`'s

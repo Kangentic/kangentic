@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { quoteArg } from '../../src/shared/paths';
+import { quoteArg } from '../../src/main/shared/paths';
 import type { SpawnCommandOptions } from '../../src/main/agent/agent-adapter';
 import type { PermissionMode } from '../../src/shared/types';
 
@@ -813,6 +813,12 @@ describe('CursorAdapter', () => {
       expect(command).not.toContain('--output-format');
       expect(command).not.toContain('--trust');
       expect(command).toContain('Fix the bug');
+    });
+
+    it('keeps line breaks and quoting in an interactive Bash prompt', () => {
+      const prompt = 'Row "one" and \'two\'\nExamine 中文 and $HOME.';
+      const command = adapter.buildCommand(makeOptions({ prompt, shell: 'bash' }));
+      expect(command).toContain(`'Row "one" and '\\''two'\\''\nExamine 中文 and $HOME.'`);
     });
 
     it('omits prompt when none provided', () => {

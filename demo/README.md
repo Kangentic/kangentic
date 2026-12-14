@@ -424,7 +424,7 @@ lists it, with no other file touched. What the catalog holds, and where each com
 | `knowledge-graph` | boot | Graph on the app rail, then the Projects picker, All, and the picker again to close its menu (the open flag and the scope are store state); the map is the one main's pipeline built over the recorded conversations, and the rig waits for it to `settle` (Knowledge Graph below). Under `loop=1` it drags one orbit around the map and one over it, then Reset view flies the camera back to the framing it opened on |
 | `knowledge-graph-<project>` | boot | one per sample project, generated from the dataset: Graph on the app rail alone for the open project (contoso-web), and for the others the picker, that project's row, the open project's row to untick it, and the picker again. A single map frames close enough for each conversation's title to show. Under `loop=1` each plays the same orbit and Reset view as `knowledge-graph` |
 | `quick-find-results` | boot | the palette, then `type` a query; the seed answers with a keyword match over its own rows (Quick Find below). Under `loop=1` it arrows down the results and narrows the query to `auth middleware`, then the frame cuts and `auth` comes back behind the veil with its first result selected; the pointer stays out of it, since a result under the pointer takes the selection |
-| `settings-<tab>`, one per tab in `settings-tabs.ts` | boot | the gear, then the tab button; generated from one tab-to-alt map the unit test pins to `SETTINGS_TABS`. An entry may carry config: `settings-dictation` switches dictation on, since off it greys out every row below the switch. Every entry carries a choreography that works its tab's own controls under `loop=1` and puts them back: a project tab (General, Agent) takes the panel's project switcher to spring-petclinic and back; Theme picks the first tile that is not the frame's theme, re-theming the frame, and then the frame's own tile again (named by the player's `data-demo-rest` mark, since the host passes the theme); Board steps column width through Narrow and Wide; Terminal steps the cursor style, which the panel's terminals take live; Developer turns the debug overlay on and closes it with the overlay's own control; Hotkeys opens a Rebind capture box and clicks away from it; Language picks Deutsch and holds its restart prompt as the pose, and its `focus` names the prompt beside the panel, then Restart now switches the frame to German in place and the cut switches it back (Display language below); Privacy scrolls to its contact line and back. Dictation and Knowledge Graph step a segmented choice through its options back to their own; Git, Task, MCP Server, Browser, Changes, Behavior, Performance, Notifications and Agent Browser make their edit forward (a branch picked, a switch flipped, groups folded to reach Diagnostics) and end on a cut, which puts the values back behind the veil; Shortcuts opens its Presets menu and Workflows its Template variable menu, and each closes it. Mobile Devices only hovers its two guides: the bridge switch would start a pairing no visitor can finish |
+| `settings-<tab>`, one per tab in `settings-tabs.ts` | boot | the gear, then the tab button; generated from one tab-to-alt map the unit test pins to `SETTINGS_TABS`. An entry may carry config: `settings-dictation` switches dictation on, since off it greys out every row below the switch. Every entry carries a choreography that works its tab's own controls under `loop=1` and puts them back: a project tab (General, Agent) takes the panel's project switcher to spring-petclinic and back; Theme picks the first tile that is not the frame's theme, re-theming the frame, and then the frame's own tile again (named by the player's `data-demo-rest` mark, since the host passes the theme); Board steps column width through Narrow and Wide; Terminal steps the cursor style, which the panel's terminals take live; Developer turns the debug overlay on and closes it with the overlay's own control; Hotkeys opens a Rebind capture box and clicks away from it; Language picks Deutsch and holds its restart prompt as the pose, and its `focus` names the prompt beside the panel, then Restart now switches the frame to German in place and the cut switches it back (Display language below); Privacy scrolls to its contact line and back. Dictation and Knowledge Graph step a segmented choice through its options back to their own; Git, Task, MCP Server, Browser, Changes, Behavior, Performance, Notifications and Agent Browser make their edit forward (a branch picked, a switch flipped, groups folded to reach Diagnostics) and end on a cut, which puts the values back behind the veil; Prompts opens its Presets menu and Workflows its Template variable menu, and each closes it. Mobile Devices only hovers its two guides: the bridge switch would start a pairing no visitor can finish |
 | `card-drag`, `card-menu`, `window-dock` | boot | a choreography whose pose is the gesture in flight: Add user auth flow lifted from To Do and held over Executing (To Do, because a card dropped back there ends its session as main does, which a loop needs), a right-click on a card, a window dragged to the right edge. Under `loop=1` each completes the gesture and comes back to it: the card is dropped and its agent starts from the recorded boot, then the frame cuts and the card goes back to the top of To Do behind the veil; the pointer runs down the menu's items and a click on empty board closes it; the window is dropped and docks to the right half, then the frame cuts and it is dragged back out to float again behind the veil |
 | `board-workflow-links` | boot | the `board-workflow` seed and a choreography that rests the pointer on Refactor API error handling through the board's dwell: the board draws a workflow card's links only while the pointer rests on it, so no click reaches them. Under `loop=1` the pointer moves to Add user auth flow, which draws its one link, and back |
 
@@ -514,7 +514,7 @@ One scene needs dataset work the sample install does not carry for every session
 conversation viewer opens on the one session with a transcript (Transcripts below). Two settings
 scenes render empty lists on purpose and say so in their alts rather than being deferred:
 `settings-shortcuts` (the sample install configures no project shortcuts, so the tab is its Add
-Shortcut and Presets controls) and `settings-mobile` (no device is paired). Seeding either is a
+Shortcut control) and `settings-mobile` (no device is paired). Seeding either is a
 dataset decision, not a bug in the scene.
 
 ### Choreography and timelines
@@ -527,15 +527,22 @@ scene that says none:
   steps are `hover`, `click`, `dblclick` (two clicks in place, the second with `detail: 2`, then
   the `dblclick` event a browser sends), `contextmenu`, `drag` (to a target, or `by` a distance as fractions
   of the frame, and with `hold` to stay pressed), and `drop`, which lets go of a pose's held drag
-  where it is, each pointing at a selector's centre or a point as fractions of the frame. The
+  where it is, each pointing at a selector's centre or a point as fractions of the frame. A point
+  over a same-origin frame (the Artifacts view's viewer page) is hit-tested inside it, as a browser
+  does, and its events are built from that frame's window at the frame's own coordinates. A
+  sandboxed board inside the viewer is never reached, so a press there lands on the viewer's
+  shield over it. A selector always resolves in the app's own document. The
   player stamps `data-demo-rest` on whatever is checked, selected or pressed when it reads the
   rest, so a step can name the option the frame opened on (the theme a host passes) as a
   selector. The keyboard steps are `type` (a
   field edited to a text a keystroke at a time, back to what the two share and then on, after a
   click into the field unless it has the focus; `''` clears it), `key` (an arrow key on whatever has
-  the focus; never Escape or Enter), `send` (a recorded request typed into an agent's terminal a
+  the focus; never Escape or Enter, which `send` and `addNote` own), `send` (a recorded request typed into an agent's terminal a
   keystroke at a time and sent with Enter, each key carrying the legacy key code xterm reads, with a
-  keypress where xterm leaves the character to one), `choose` (an option of a native select: the pointer clicks the
+  keypress where xterm leaves the character to one), `addNote` (Enter in the Artifacts view's
+  focused mark note field, `ADD_NOTE_FIELD` in `demo/add-note.ts`, right after a `type` into it:
+  the note goes on the unsent list and nothing is sent, and the cut's click on its remove button
+  takes it back), `choose` (an option of a native select: the pointer clicks the
   field and the value changes with the events a pick sends, since no page can draw the browser's
   own option list), and `hotkeyDown` and `hotkeyUp` (a mouse hotkey held and let
   go through boot.js's own `pressCombo`, balanced within a cycle). `scroll` moves only the box a
@@ -554,7 +561,7 @@ scene that says none:
   its origin goes out. Origin `agent` is a `kangentic_move_task` landing (`TASK_UPDATED_BY_AGENT`);
   origin `workflow` is a workflow step or an engine start (`TASK_MOVED_BY_AUTOMATION` and the
   workflow's change). A workflow move is the engine's to choose, never the scene's, so the
-  registry test replays each one through `src/shared/workflow-route.ts`: a step needs a session
+  registry test replays each one through `src/shared/workflows/workflow-route.ts`: a step needs a session
   whose turn ended on its own, an Automation agent, and the next column on the task's route; a
   start needs every blocker in Done and the route's first column. The seed schedules the actions
   inside `scheduleSessionClock`, so they fire whether or not a terminal is open, and
@@ -2379,8 +2386,8 @@ The cut is lucide's whole icon map (Before first paint, above). Every case lost 
 2.8 MB on a page's first board frame and 0.8 MB on each frame after it, since frames on a page share
 compiled code.
 
-`tests/demo/heap-budget.spec.ts` holds one board frame to 22.7 MB still and 29 MB looping, through
-`demo/heap.mjs`. That was about 15 percent over what it read on 2026-10-20: 18.3 and 24.5 MB here,
+`tests/demo/heap-budget.spec.ts` holds one board frame to 26.1 MB still and 32.4 MB looping, through
+`demo/heap.mjs`. That was 21 and 29 MB at first, about 15 percent over what it read on 2026-10-20: 18.3 and 24.5 MB here,
 and 18.2 and 23.9 to 24.4 MB on Ubuntu 24.04 with the same Chromium build (Playwright 1.63's
 headless shell, run under WSL, three runs each). Repeated reads agree to 0.1 MB still and 0.6 MB
 looping, so the headroom is for creep rather than noise, and CI's web demo shard logs its own reading on
@@ -2400,7 +2407,15 @@ ten state words are all in that difference, and it was not split further. The st
 from 22.5 to 22.7 MB with the project sidebar's drag into another group, read back to back against
 origin/main on 2026-12-07, five runs each: a still board frame 22.4 MB before (16.4 V8 heap and 6
 array buffers) and 22.5 after (16.5 and 6). Only the sidebar sources differed between the two
-builds: one sortable list per project group and the drop code, not split further. The test
+builds: one sortable list per project group and the drop code, not split further. Both budgets
+went up by 3.4 MB, to 26.1 and 32.4 MB, when Playwright 1.66.0 moved its headless shell from
+Chromium 159.0.8154.6 (revision 1255) to 160.0.8195.19 (revision 1259). The app stood still: one
+`dist/demo` read on both, three interleaved runs each on 2026-12-13, gave a still board frame 22.1 MB
+(16.1 V8 heap and 6 array buffers) on 159 and 25.5 MB (16.3 and 9.2) on 160, and a looping one 26.6
+and 30 MB, and CI's Ubuntu runner read the same pairs. A blank page, a bare WebGL2 context and plain
+ArrayBuffers read the same on both, and a heap snapshot shows the same JS objects, so Chromium 160
+holds more off-heap memory behind something the frame does. Which buffers was not narrowed further.
+A visitor on Chrome 160 holds the same 3.4 MB more. The test
 also fails when the frame's terminal draws without WebGL: headless Chromium has WebGL on both
 platforms, as a visitor's browser does, and a runner without it would measure the DOM renderer,
 which no visitor's tab runs. The icon map coming back reads 21.1 MB, right at the still budget, so

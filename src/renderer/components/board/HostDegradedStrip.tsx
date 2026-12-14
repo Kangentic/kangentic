@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { CircleExclamationPoint, LoaderCircle, RefreshCw } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { hostHeldByAnotherInstallation } from '../../../shared/host-held';
+import { hostHeldByAnotherInstallation } from '../../../shared/remote/host-held';
 import { describeHostLinkDetail } from '../../i18n/host-status-copy';
 import type { Project } from '../../../shared/types';
 import { useSshStore } from '../../stores/ssh-store';

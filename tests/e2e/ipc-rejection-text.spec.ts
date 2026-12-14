@@ -4,7 +4,7 @@
  * Main reports a handler's failure itself (the IPC wrap,
  * src/main/analytics/ipc-handler-report.ts), so main's Sentry drops the
  * renderer's copy of the same rejection by its text
- * (`IPC_REJECTION_DUPLICATE_PATTERN`, src/shared/ipc-rejection.ts). If Electron
+ * (`IPC_REJECTION_DUPLICATE_PATTERN`, src/shared/error-reporting/ipc-rejection.ts). If Electron
  * ever words that rejection differently, every IPC defect arrives twice, or a
  * real renderer error goes missing. The UI tier's mock writes the text by hand,
  * so only real Electron can say what it is.
@@ -15,7 +15,7 @@
 import { test, expect } from '@playwright/test';
 import type { ElectronApplication, Page } from '@playwright/test';
 import { launchApp, closeApp, getTestDataDir } from './helpers';
-import { IPC_REJECTION_DUPLICATE_PATTERN } from '../../src/shared/ipc-rejection';
+import { IPC_REJECTION_DUPLICATE_PATTERN } from '../../src/shared/error-reporting/ipc-rejection';
 import { PROJECT_NOT_FOUND_PREFIX } from '../../src/shared/ipc-channels';
 
 let app: ElectronApplication;

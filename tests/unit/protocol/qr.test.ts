@@ -45,7 +45,7 @@ describe('pairing QR payload', () => {
     expect(() => encodePairingQrPayload(payload)).toThrow();
   });
 
-  it('rejects a relay address under 512 characters but over 512 bytes (multi-byte) - proves the cap is byte-based like src/shared/relay.ts validateRelayUrl', () => {
+  it('rejects a relay address under 512 characters but over 512 bytes (multi-byte) - proves the cap is byte-based like src/shared/mobile-bridge/relay.ts validateRelayUrl', () => {
     // Euro sign is 3 bytes in UTF-8: 200 of them is 600 bytes but only 206 characters.
     const relayAddress = 'wss://' + '€'.repeat(200);
     expect(relayAddress.length).toBeLessThan(512);

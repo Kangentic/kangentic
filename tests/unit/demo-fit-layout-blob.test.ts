@@ -15,7 +15,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildDemoPreConfig, SAMPLE_INSTALL_RAIL_WIDTH_PX } from '../captures/helpers/demo-dataset';
 import { buildCellWidthTable, loadDemoScrollback } from '../captures/helpers/demo-scrollback';
-import { savedRailWidth } from '../../src/shared/command-terminal-rail';
+import { savedRailWidth } from '../../src/shared/command-terminal/command-terminal-rail';
 
 interface Geometry { x?: number; w?: number; h?: number; y?: number }
 interface ManagedWindow { id: string; fitToRecording?: string; fitAnchor?: string; geometry?: Geometry }

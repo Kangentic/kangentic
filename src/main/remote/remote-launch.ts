@@ -17,7 +17,8 @@ import * as path from 'node:path';
 import type { AgentAdapter } from '../agent/agent-adapter';
 import { cliPathForTarget, isUnderLocalRoot, localPathToHost, resolveCliTarget, type CliTarget, type SshCliPlace } from '../agent/shared/cli-target';
 import type { ProjectRemote, SpawnRemote } from '../../shared/types';
-import { UserConfigurationError } from '../../shared/user-configuration-error';
+import { UserConfigurationError } from '../../shared/error-reporting/user-configuration-error';
+import { RefusalError } from '../../shared/error-reporting/refusal';
 import type { HostAgentProbe } from './host-agent-probe';
 import type { HelperRequestMap, HostCommandRequest, HostCommandResult, HostFileWrite } from './protocol/messages';
 
@@ -46,8 +47,11 @@ export interface RemoteLaunchResolver {
   resolveShell(input: Omit<RemoteLaunchInput, 'adapter'>): Promise<SpawnRemote | null>;
 }
 
-/** An agent that has not been made to run on a host yet. */
-export class RemoteAgentUnsupportedError extends Error {
+/**
+ * An agent that has not been made to run on a host yet. The project's agent choice, not a fault,
+ * so it is a refusal and stays out of error reporting, as `RemoteAgentMissingError` does.
+ */
+export class RemoteAgentUnsupportedError extends RefusalError {
   constructor(readonly agentName: string, displayName: string) {
     // No agent is named as the alternative: which adapters run on a host is theirs to declare (`remoteCliName`).
     super(`${displayName} cannot run on a remote host yet. Choose another agent for this project, or run this task on this computer.`);
@@ -112,9 +116,12 @@ export async function resolveSpawnCli(input: {
   cwd: string;
   adapter: Pick<AgentAdapter, 'name' | 'displayName' | 'remoteCliName' | 'detect' | 'supportsWslCli'>;
   cliPathOverride: string | null;
+  /** The caller knows this project is registered on a host. */
+  requireRemote?: boolean;
 }): Promise<SpawnCli | null> {
   const remoteLaunch = await resolveRemoteLaunch({ projectPath: input.projectPath, cwd: input.cwd, adapter: input.adapter });
   if (remoteLaunch) return { cliPath: remoteLaunch.place.linuxCliPath, cliTarget: remoteLaunch.place, remoteLaunch, version: null };
+  if (input.requireRemote) throw new RefusalError('The project host is not available. Reconnect it and try again.');
   const detection = await input.adapter.detect(input.cliPathOverride);
   if (!detection.found || !detection.path) return null;
   const cliTarget = await resolveCliTarget(detection.path, input.adapter.supportsWslCli === true);

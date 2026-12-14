@@ -18,7 +18,7 @@ import {
   createRemoteLaunchResolver,
   type RemoteLaunchResolverDeps,
 } from '../../src/main/remote/remote-launch';
-import { UserConfigurationError } from '../../src/shared/user-configuration-error';
+import { UserConfigurationError } from '../../src/shared/error-reporting/user-configuration-error';
 import type { HostCommandResult } from '../../src/main/remote/protocol/messages';
 
 function result(overrides: Partial<HostCommandResult>): HostCommandResult {

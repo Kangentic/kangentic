@@ -20,7 +20,7 @@ import { useLingui } from '@lingui/react/macro';
 import { OverlayPopover } from '../../OverlayPopover';
 import { Tooltip } from '../../Tooltip';
 import { usePopoverPosition } from '../../../hooks/usePopoverPosition';
-import { AUTOMATION_MANIFEST } from '../../../../shared/automation-manifest';
+import { AUTOMATION_MANIFEST } from '../../../../shared/automations/automation-manifest';
 import { translateText } from '../../../i18n/translate';
 import type { AutomationType } from '../../../../shared/types';
 import { AutomationIcon } from './automation-icons';

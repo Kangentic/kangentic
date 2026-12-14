@@ -23,8 +23,11 @@ import { Tooltip } from '../Tooltip';
 export function LiveDictationChip() {
   const status = useDictationStore((state) => state.status);
   const downloading = useDictationStore((state) => state.modelProgress?.status === 'downloading');
+  // A mouse press still inside its tap window: a release now is a back tap,
+  // so nothing about dictation shows yet (`concealed`).
+  const concealed = useDictationStore((state) => state.concealed);
   // activity-state-ok: the dictation store's own status enum (idle/recording/finalizing/error), not ActivityState
-  if (status === 'idle' && !downloading) return null;
+  if ((status === 'idle' && !downloading) || concealed) return null;
   return <LiveDictationChipContent />;
 }
 

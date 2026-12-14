@@ -5,7 +5,7 @@
  * unlabeled lump.
  */
 import { describe, expect, it } from 'vitest';
-import { parseReleaseSections, releaseSectionCounts, sectionKeyForHeading } from '../../src/shared/release-notes-sections';
+import { parseReleaseSections, releaseSectionCounts, sectionKeyForHeading } from '../../src/renderer/components/updates/release-notes-sections';
 
 describe('parseReleaseSections', () => {
   it('reads the headings published releases carry today', () => {

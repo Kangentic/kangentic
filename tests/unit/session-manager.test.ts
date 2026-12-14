@@ -23,8 +23,8 @@ vi.mock('../../src/main/pty/spawn/shell-resolver', () => {
   return { ShellResolver: MockShellResolver };
 });
 
-vi.mock('../../src/shared/paths', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../src/shared/paths')>()),
+vi.mock('../../src/main/shared/paths', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/main/shared/paths')>()),
   adaptCommandForShell: (cmd: string) => cmd,
   buildSpawnClearPrelude: () => '',
   isUncPath: (p: string) => /^[\\/]{2}[^\\/]/.test(p),
@@ -2178,7 +2178,7 @@ describe('Transcript-fallback handoff', () => {
       sendClear: () => void;
     }
 
-    async function spawnQwenSession(taskId: string, spyBeforeFirstCapture = false): Promise<MoveHarness> {
+    async function spawnQwenSession(taskId: string, spyBeforeFirstCapture = false, rowStamp?: boolean): Promise<MoveHarness> {
       const originalChat = path.join(tmpDir, `${taskId}-original.jsonl`);
       const clearedChat = path.join(tmpDir, `${taskId}-cleared.jsonl`);
       fs.writeFileSync(originalChat, '');
@@ -2205,6 +2205,10 @@ describe('Transcript-fallback handoff', () => {
       manager.on('agent-session-id', (_sessionId: string, _taskId: string, _projectId: string, agentReportedId: string) => {
         capturedAgentSessionIds.push(agentReportedId);
       });
+      if (rowStamp !== undefined) {
+        const registry = (manager as unknown as { registry: { get(id: string): { reportsBackgroundCommands?: boolean } | undefined } }).registry;
+        registry.get(session.id)!.reportsBackgroundCommands = rowStamp;
+      }
       const earlyAttachSpy = spyBeforeFirstCapture
         ? vi.spyOn(managerInternals.sessionHistoryReader, 'attach')
         : null;
@@ -2258,6 +2262,14 @@ describe('Transcript-fallback handoff', () => {
       const firstAttach = harness.attachSpy.mock.calls[0][0] as { agentSessionId: string; waitForFile?: unknown };
       expect(firstAttach.agentSessionId).toBe('qwen-original-id');
       expect(firstAttach.waitForFile).toBeUndefined();
+    });
+
+    // The id-capture attach is the path Kimi uses. Its parser must be made from
+    // the row's stamp, or a background hold could never be released.
+    it.each([true, false])('an id capture hands the row\'s reportsBackgroundCommands stamp (%s) to attach', async (stamp) => {
+      const harness = await spawnQwenSession(`task-qwen-stamp-${stamp}`, true, stamp);
+      expect(harness.attachSpy).toHaveBeenCalledTimes(1);
+      expect(harness.attachSpy.mock.calls[0][0]).toEqual(expect.objectContaining({ reportsBackgroundCommands: stamp }));
     });
 
     it('a move that lands after the session ended neither detaches nor attaches', async () => {
@@ -2703,6 +2715,25 @@ describe('Spawning count', () => {
     // The queue used to start at a hardcoded 5 while the config default was 8,
     // so a spawn that ran before the first setMaxConcurrent saw the wrong cap.
     expect(manager.getFreeAgentSlots()).toBe(DEFAULT_CONFIG.agent.maxConcurrentSessions);
+  });
+
+  it('setMaxConcurrent(null) is no limit: free slots read Infinity and no spawn queues', async () => {
+    manager.setMaxConcurrent(1);
+    expect(manager.getFreeAgentSlots()).toBe(1);
+
+    manager.setMaxConcurrent(null);
+    expect(manager.getFreeAgentSlots()).toBe(Number.POSITIVE_INFINITY);
+
+    vi.mocked(pty.spawn).mockImplementation(() => createMockPty().mockPty as unknown as pty.IPty);
+    const results = await Promise.all(
+      Array.from({ length: 4 }, (_, index) =>
+        manager.spawn({ taskId: `task-unlimited-${index}`, command: '', cwd: tmpDir }),
+      ),
+    );
+
+    expect(results.filter((session) => session.status === 'running')).toHaveLength(4);
+    expect(results.filter((session) => session.status === 'queued')).toHaveLength(0);
+    expect(manager.getFreeAgentSlots()).toBe(Number.POSITIVE_INFINITY);
   });
 
   it('5 concurrent spawn calls with maxConcurrent=3 - exactly 3 running + 2 queued', async () => {

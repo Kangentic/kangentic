@@ -323,6 +323,33 @@ export function CardTile({ children, className, style, ref, testId }: CardTilePr
   );
 }
 
+interface CardAddRowProps {
+  /** The row's icon and label, e.g. a Plus and "Add prompt". */
+  children: React.ReactNode;
+  onClick: () => void;
+  disabled?: boolean;
+  testId?: string;
+}
+
+/**
+ * The Add row at the bottom of an ordered list: a dashed, full-width button in
+ * the tile's place, the shape the Column Manager's automations list uses. It
+ * stands where the next item will appear, so adding never comes from a header.
+ */
+export function CardAddRow({ children, onClick, disabled, testId }: CardAddRowProps) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      data-testid={testId}
+      className="flex w-full cursor-pointer select-none items-center justify-center gap-1.5 rounded-md border border-dashed border-edge/70 py-2 text-xs text-fg-muted transition-colors hover:border-edge hover:text-fg-tertiary disabled:cursor-default disabled:opacity-50"
+    >
+      {children}
+    </button>
+  );
+}
+
 interface CardGroupTileProps {
   /** The group's name, on the tile's label line. */
   label: string;

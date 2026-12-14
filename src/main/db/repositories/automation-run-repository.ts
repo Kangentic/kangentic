@@ -9,8 +9,8 @@ import type {
   ColumnAutomation,
 } from '../../../shared/types';
 import { NEVER_AUTO_SPAWN_ROLES } from '../../../shared/types';
-import { isAutomationTrigger } from '../../../shared/automation-manifest';
-import { MOVED_BY_A_PERSON } from '../../../shared/task-move-origin';
+import { isAutomationTrigger } from '../../../shared/automations/automation-manifest';
+import { MOVED_BY_A_PERSON } from '../../../shared/board/task-move-origin';
 
 /**
  * The durable half of "did my automation run".
@@ -387,10 +387,10 @@ export class AutomationRunRepository {
 
   /**
    * Record that a workflow task stalled: its recovery ran out, or a pause
-   * stopped it. The row is the one notice's latch and the task's "Stalled"
-   * mark (`listStalledTasks`), so both survive a restart. `reason` is what the
-   * notice and the mark say. `countedNudges` (the nudges that had run by then)
-   * rides in `attempts`, so a restart knows how much of the budget is spent.
+   * stopped it. The row is the one notice's latch and what the card's pennant
+   * reads (`listStalledTasks`), so both survive a restart. `reason` is what the
+   * notice says. `countedNudges` (the nudges that had run by then) rides in
+   * `attempts`, so a restart knows how much of the budget is spent.
    */
   recordWorkflowStall(input: { taskId: string; swimlaneId: string; workflowId: string; reason: string; countedNudges: number }): void {
     this.insertWorkflowRow({

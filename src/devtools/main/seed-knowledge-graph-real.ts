@@ -39,7 +39,7 @@ import { retrievalClient } from '../../main/retrieval/retrieval-client';
 import { TaskRepository } from '../../main/db/repositories/task-repository';
 import { SessionRepository } from '../../main/db/repositories/session-repository';
 import { SwimlaneRepository } from '../../main/db/repositories/swimlane-repository';
-import { isSamePath, toForwardSlash } from '../../shared/paths';
+import { isSamePath, toForwardSlash } from '../../main/shared/paths';
 import type { DevSeedKnowledgeGraphRealResult, DevSeedKnowledgeGraphRealUnavailable } from '../../shared/types';
 import type { IpcContext } from '../../main/ipc/ipc-context';
 import type { MirrorDocument } from '../worker/dev-index-methods';

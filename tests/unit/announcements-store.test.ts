@@ -20,7 +20,7 @@
  * stub-then-import-after pattern as updater-store.test.ts.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { Announcement, AnnouncementArchiveEntry } from '../../src/shared/announcements';
+import type { Announcement, AnnouncementArchiveEntry } from '../../src/shared/release/announcements';
 
 const markReadMock = vi.fn();
 (globalThis as Record<string, unknown>).window = {

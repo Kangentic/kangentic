@@ -22,19 +22,20 @@ import { createFirstMessageGate } from '../../automations/first-message-gate';
 import { showAutomationNotification } from '../../automations/shared/show-automation-notification';
 import { reportAutomationFailures } from './automation-failures';
 import type { IpcContext } from '../ipc-context';
-import { isAbortError } from '../../../shared/abort-utils';
-import { isHeldPause } from '../../../shared/held-pause';
+import { isAbortError } from '../../shared/abort-utils';
+import { isHeldPause } from '../../transition-engine/held-pause';
 import { idlePauseLiftReporter, isLiftableIdlePause } from './idle-pause-lift';
 import { runSpawnPreamble, previewSpawnPreamble, projectModelDefaultsApply } from '../../transition-engine/spawn-preamble';
 import { isResumeEligible } from '../../transition-engine/spawn-intent';
 import { resolveIsolatedSwimlaneId, resolveForceFresh } from '../../transition-engine/session-isolation';
 import { resolveEffectiveAutoCommand, resolveColumnMessage, applyProfileToLane } from '../../transition-engine/column-strategy';
-import { canTaskRunAutomations } from '../../../shared/automation-manifest';
+import { canTaskRunAutomations } from '../../../shared/automations/automation-manifest';
 import { loadTaskProfile } from './task-profile';
 import { buildCommandInjectionVerifier } from '../../transition-engine/injection-plan';
 import { textLeftToType } from '../../transition-engine/resume-prompt-delivery';
 import type { CommandVerifier } from '../../transition-engine/terminal-submit-scheduler';
 import { reportAutoCommandOutcome } from './auto-command-outcome';
+import { oweMessagesWhileQueued, unlessStillOwed } from './owed-message-delivery';
 import type { PendingPrompt } from '../../automations/shared/automation-adapter';
 import { revisingSentRun } from '../../automations/sent-message-runs';
 import { awaitQueuedSessionStart, deliverAgentMessageInBackground, deliverOpeningPromptAndWait, isSlashCommand, OPENING_BOOT_SCREEN_WAIT_MS, OPENING_INPUT_WAIT_MS, pasteAgentMessageInBackground } from '../../automations/turn-end/agent-message-delivery';
@@ -62,6 +63,8 @@ import { checkAutomationConditions, type ConditionCheckDeps } from '../../automa
 import { automationAgentDeps } from './automation-agent-deps';
 import { backgroundCallSink } from './background-call-sink';
 import { readWorkflowPromptFacts } from '../../workflows/workflow-prompt-facts';
+import { configuredDesignGuide } from '../../artifacts/design-guide-delivery';
+import { designGuideText } from '../../../shared/artifacts/design-guide';
 import { readCommitsSince, readWorktreeHead } from '../../git/worktree-head';
 import type { IsolatedRunRecord } from '../../db/repositories/session-repository';
 import type { SessionRecord } from '../../../shared/types';
@@ -156,9 +159,10 @@ export function resolveSpawnOverrides(
 const OPENING_PROMPT_LABEL = 'its first prompt';
 
 /**
- * The run log's detail for a column message that rode a spawn queued behind the
- * column's agent limit: its command, and the message with it, runs at the
- * promotion. Read by agents (`kangentic_get_automation_runs`), so English.
+ * The run log's detail for a column message whose spawn queued behind the
+ * column's agent limit. It rides the spawn's command, which runs at the
+ * promotion, or is typed once the agent is up. Read by agents
+ * (`kangentic_get_automation_runs`), so English.
  */
 export const QUEUED_WITH_THE_AGENT = 'Queued. It goes with the agent, which starts when the column has room.';
 
@@ -192,6 +196,7 @@ export function createTransitionEngine(
         projectPath,
         projectId,
         projectName: project?.name ?? null,
+        designGuide: designGuideText(config.artifacts?.designGuide),
         gitConfig,
         mcpServerEnabled: config.mcpServer?.enabled ?? true,
         browserAutomationEnabled: resolveBrowserAutomationConfig(config.browserAutomation).enabled,
@@ -441,6 +446,7 @@ export async function spawnAgent(options: AgentSpawnOptions): Promise<void> {
       // keywords in this context.
       move: null,
       workflow: readWorkflowPromptFacts(currentTask, options.projectId ?? null),
+      designGuide: configuredDesignGuide(context.configManager, options.projectPath),
     });
 
   /**
@@ -720,9 +726,9 @@ export async function spawnAgent(options: AgentSpawnOptions): Promise<void> {
         }
       }
 
-      // Whether the target agent reaches Kangentic's MCP server, as its adapter declares.
+      // Whether the target agent reaches Kangentic's MCP server in the turn this prompt starts, as its adapter declares.
       const targetAdapter = agentRegistry.get(targetAgent);
-      const targetHasMcpAccess = targetAdapter?.kangenticMcp !== undefined;
+      const targetHasMcpAccess = targetAdapter?.kangenticMcp !== undefined && targetAdapter.kangenticMcpMissesFirstTurn !== true;
 
       handoffPromptPrefix = buildSessionHistoryReference({
         sourceAgent,
@@ -898,6 +904,28 @@ export async function spawnAgent(options: AgentSpawnOptions): Promise<void> {
       }
       const carried = heldClaim !== null && heldText !== undefined && !heldAfterTurn && !heldHandedOff ? heldClaim : null;
       if (typedMessage !== undefined) {
+        // A queued agent's record keeps the column's message until it starts,
+        // as `deliverToAgent` keeps one. In the opening, the record's own
+        // prompt holds it.
+        const queuedColumnText = sentColumnText !== undefined && !inOpening && oweMessagesWhileQueued(context, sessionRepo, {
+          sessionId: handoffSessionId,
+          swimlaneId: currentTask.swimlane_id,
+          messages: [{ message: sentColumnText, mode: columnMode }],
+        });
+        const reportColumnText = (report: InjectionReport): void => {
+          if (sentColumnText === undefined) return;
+          reportAutoCommandOutcome(context, tasks, currentTask, report, options.projectId);
+          holdUndeliveredOpening(context, {
+            projectId: options.projectId,
+            taskId: currentTask.id,
+            message: sentColumnText,
+            report,
+            taskStayed: tasks.getById(currentTask.id)?.swimlane_id === currentTask.swimlane_id,
+          });
+        };
+        const reportColumnOutcome = queuedColumnText
+          ? unlessStillOwed(sessionRepo, tasks, currentTask.id, reportColumnText)
+          : reportColumnText;
         // Keystrokes once the new agent is alive, or, for a message with line
         // breaks, a paste once its first turn ends.
         deliverAgentMessageInBackground(context, {
@@ -908,16 +936,7 @@ export async function spawnAgent(options: AgentSpawnOptions): Promise<void> {
           verifier: resolveInjectionVerifier(targetAgent, sessionRepo, currentTask.id),
           freshlySpawned: true,
           onOutcome: (report) => {
-            if (sentColumnText !== undefined) {
-              reportAutoCommandOutcome(context, tasks, currentTask, report, options.projectId);
-              holdUndeliveredOpening(context, {
-                projectId: options.projectId,
-                taskId: currentTask.id,
-                message: sentColumnText,
-                report,
-                taskStayed: tasks.getById(currentTask.id)?.swimlane_id === currentTask.swimlane_id,
-              });
-            }
+            reportColumnOutcome(report);
             if (carried) settleClaimFromReport(carried, report, { flushOnRelease: true });
           },
         });
@@ -1364,6 +1383,8 @@ export async function spawnAgent(options: AgentSpawnOptions): Promise<void> {
     // typed at the agent, as one delivery. After a slash command they wait for
     // its turn instead (`deliverHeldRemainder`).
     let outgoing = effective;
+    // What the message is without the held messages, which keep rows of their own.
+    let owed = effective;
     let carried: HeldClaim | null = null;
     if (heldJoinsNextMessage && heldClaim !== null && !heldClaim.isSettled()) {
       heldJoinsNextMessage = false;
@@ -1381,10 +1402,18 @@ export async function spawnAgent(options: AgentSpawnOptions): Promise<void> {
     // that waits for the remainder instead.
     if (pendingRecap !== null && !isSlashCommand(outgoing)) {
       outgoing = `${pendingRecap}\n\n${outgoing}`;
+      owed = `${pendingRecap}\n\n${owed}`;
       pendingRecap = null;
     }
 
     const sessionId = currentTask.session_id;
+    // Typed only once the agent starts, so a start that is queued keeps it on
+    // its record: a pause or a quit before then would lose it.
+    const queued = oweMessagesWhileQueued(context, sessionRepo, {
+      sessionId,
+      swimlaneId: currentTask.swimlane_id,
+      messages: [{ message: owed, mode, ...(runId !== undefined ? { runId } : {}) }],
+    });
     // Keystrokes once the CLI is alive, or, for a message with line breaks, a
     // paste once the fresh agent's first turn ends, whatever the row's mode.
     // An `immediate` message on a fresh spawn rode the opening instead, after
@@ -1397,6 +1426,7 @@ export async function spawnAgent(options: AgentSpawnOptions): Promise<void> {
       runId,
       (report) => reportAutoCommandOutcome(context, tasks, currentTask, report, options.projectId),
     );
+    const reportUnlessOwed = queued ? unlessStillOwed(sessionRepo, tasks, currentTask.id, reportToRow) : reportToRow;
     afterRecapTurn((freshlySpawned, liveSessionId) => {
       deliverAgentMessageInBackground(context, {
         taskId: currentTask.id,
@@ -1406,14 +1436,15 @@ export async function spawnAgent(options: AgentSpawnOptions): Promise<void> {
         verifier: resolveInjectionVerifier(targetAgent, sessionRepo, currentTask.id),
         freshlySpawned,
         onOutcome: (report) => {
-          reportToRow(report);
+          reportUnlessOwed(report);
           if (carried) settleClaimFromReport(carried, report, { flushOnRelease: true });
         },
       });
     }, () => {
-      reportToRow(droppedAfterRecapReport(sessionId, outgoing));
+      reportUnlessOwed(droppedAfterRecapReport(sessionId, outgoing));
       carried?.release({ flush: true });
     });
+    if (queued) return QUEUED_WITH_THE_AGENT;
   };
 
   /**

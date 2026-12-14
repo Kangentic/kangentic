@@ -100,7 +100,7 @@ import type { AutoCommandMode, AutomationConfig, AutomationRunStatus, ColumnAuto
 import type { AutomationRunRepository } from '../../src/main/db/repositories/automation-run-repository';
 import type { AutomationAdapter, PendingPrompt } from '../../src/main/automations/shared/automation-adapter';
 import { AutomationPermanentError } from '../../src/main/automations/shared/automation-errors';
-import { AUTOMATION_MANIFEST } from '../../src/shared/automation-manifest';
+import { AUTOMATION_MANIFEST } from '../../src/shared/automations/automation-manifest';
 
 const mockTaskGetById = vi.fn();
 const mockEnsureTaskWorktree = vi.fn();

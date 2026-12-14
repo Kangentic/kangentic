@@ -15,7 +15,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type DatabaseType from 'better-sqlite3';
 import type { ColumnAutomation } from '../../src/shared/types';
-import type { UserMessageRead } from '../../src/shared/final-line-match';
+import type { UserMessageRead } from '../../src/shared/automations/final-line-match';
 import { runProjectMigrations } from '../../src/main/db/migrations/project-schema';
 import { AutomationRunRepository } from '../../src/main/db/repositories/automation-run-repository';
 import { judgeColumnStop, NEEDS_A_PERSON_CHECK_ID, type ColumnStopCheck } from '../../src/main/automations/turn-end/column-stop';

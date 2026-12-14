@@ -72,9 +72,6 @@ export interface TaskDetailHostValue {
   shortcuts: (ShortcutConfig & { source: 'team' | 'local' })[];
   config: TaskDetailHostConfig;
 
-  /** Tasks currently sitting in a lane. Used only to append at the end on a move. */
-  laneTasks: (swimlaneId: string) => Task[];
-
   updateTask: (input: TaskUpdateInput) => Promise<Task>;
   deleteTask: (id: string) => Promise<void>;
   moveTask: (input: TaskMoveInput, skipConfirmation?: boolean) => Promise<MoveTaskResult>;

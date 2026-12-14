@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { canColumnRun, EXIT_GROUP_BUDGET_MS } from '../../shared/automation-manifest';
+import { canColumnRun, EXIT_GROUP_BUDGET_MS } from '../../shared/automations/automation-manifest';
 import { englishText } from '../../shared/i18n/english';
-import { matchFinalLine, matchUserMessage, type FinalLineMatch, type UserMessageRead } from '../../shared/final-line-match';
+import { matchFinalLine, matchUserMessage, type FinalLineMatch, type UserMessageRead } from '../../shared/automations/final-line-match';
 import type { AutomationRunStatus, AutomationType, ColumnAutomation, Swimlane } from '../../shared/types';
 import type { AutomationRunRepository, RunConditionAnswer } from '../db/repositories/automation-run-repository';
 import { automationRegistry, type AutomationRegistry } from './automation-registry';
@@ -10,7 +10,7 @@ import { applyParkedRevision } from './sent-message-runs';
 import { userFacingDetailOf } from '../pty/paste-engine';
 import type { ConditionCheckLimits } from './condition-check/condition-check';
 import { interpolateAutomationConfig, interpolateTextMatch } from './interpolate-config';
-import { hasCondition, hasFinalLine, hasFrequencyLimit, rowMatchesTaskFilter, textMatchSourceOf } from './row-guards';
+import { frequencyLimitReason, hasCondition, hasFinalLine, rowMatchesTaskFilter, textMatchSourceOf } from './row-guards';
 import type { AutomationContext, PendingPrompt } from './shared/automation-adapter';
 import {
   AutomationTimeoutError,
@@ -247,16 +247,6 @@ export interface JoinedCondition {
   row: ColumnAutomation;
   /** Its answer, or null when there is none. Called once, before the first row runs. */
   onAnswer: (answer: RunConditionAnswer | null) => void;
-}
-
-/** A row whose Frequency limit is spent on this task, with the reason, or null. */
-export function frequencyLimitReason(automation: ColumnAutomation, runs: AutomationRunRepository, taskId: string): string | null {
-  if (!hasFrequencyLimit(automation)) return null;
-  const limit = automation.max_runs;
-  if (runs.countRuns(automation.id, taskId) < limit) return null;
-  return limit === 1
-    ? 'Already ran once on this task, its limit.'
-    : `Already ran ${limit} times on this task, its limit.`;
 }
 
 /** The run-log reason for a Condition that answered no. */

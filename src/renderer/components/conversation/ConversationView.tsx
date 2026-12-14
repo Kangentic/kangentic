@@ -50,11 +50,11 @@ import { reconcileDisplayRows, isSlashCommandRow, speakerGroup, type DisplayRow,
 import { FAR_FROM_BOTTOM_PX, isScrolledToBottom, logicalAtOffset, offsetAtLogical } from './scrollbar-math';
 import { ESTIMATED_ROW_HEIGHT, computeSettleScrollTop, type SettleVirtualItem } from './settle-scroll';
 import type { EdgeStatus } from './use-conversation-paging';
-import { planApprovalMessage, presentedPlan, renderAssistantBlocksMarkdown } from '../../../shared/transcript-format';
+import { planApprovalMessage, presentedPlan, renderAssistantBlocksMarkdown } from '../../../shared/conversation/transcript-format';
 import { translateText } from '../../i18n/translate';
-import { sanitizeTranscriptText } from '../../../shared/ansi-strip';
-import { humanizeModelId } from '../../../shared/model-id';
-import { parseFileEditTool, computeLineDiff, diffStats, type FileEdit } from '../../../shared/tool-diff';
+import { sanitizeTranscriptText } from '../../../shared/terminal/ansi-strip';
+import { humanizeModelId } from '../../../shared/agent/model-id';
+import { parseFileEditTool, computeLineDiff, diffStats, type FileEdit } from '../../../shared/conversation/tool-diff';
 import { formatTime } from '../../lib/datetime';
 import { ColumnGlyph } from '../../utils/swimlane-icons';
 import { IsolatedIcon } from '../IsolatedBadge';
@@ -394,6 +394,8 @@ export function ConversationView({
     // pattern keeps the row under them in place when a page lands. -1 means the
     // view never counts as at the end, so a card expanding at the bottom does
     // not pin it there. Unset (the defaults) for a conversation held whole.
+    // It also holds that row when paddingStart shrinks with no row changing, as
+    // when an empty page reaches the start and the top loading row goes.
     anchorTo: paging ? 'end' : undefined,
     scrollEndThreshold: paging ? -1 : undefined,
   });
@@ -624,19 +626,6 @@ export function ConversationView({
   useEffect(() => {
     checkPaging();
   }, [rows, topEdge, bottomEdge, checkPaging]);
-
-  // The top loading row lives in the padding, and the padding shrinks without
-  // a row changing when an empty page reaches the start. TanStack Virtual
-  // anchors only on a change of rows, so hold the content in place by hand.
-  const firstRowUuid = rows.length > 0 ? rows[0].uuid : null;
-  const previousTopRef = useRef({ paddingStart, firstRowUuid });
-  useLayoutEffect(() => {
-    const previous = previousTopRef.current;
-    previousTopRef.current = { paddingStart, firstRowUuid };
-    if (previous.firstRowUuid !== firstRowUuid || previous.paddingStart === paddingStart) return;
-    const container = containerRef.current;
-    if (container) container.scrollTop += paddingStart - previous.paddingStart;
-  }, [paddingStart, firstRowUuid]);
 
   useEffect(() => {
     return () => {
@@ -1104,16 +1093,28 @@ function SystemRow({
   const { t } = useLingui();
   const clean = sanitizeTranscriptText(text).trim();
   const commandText = clean;
+  const aiderStartTime = /^Aider chat started at (.+)$/.exec(clean)?.[1];
+  // A session divider's text is English where the transcript is read, because agents read it too.
+  // Its few fixed wordings are translated here, and a Route divider's arrives translated.
+  const boundaryText =
+    clean === 'New session'
+      ? t`New session`
+      : clean === 'Resumed session'
+        ? t`Resumed session`
+        : clean === 'Session resumed'
+          ? t`Session resumed`
+          : aiderStartTime
+            ? t`Aider chat started at ${aiderStartTime}`
+            : clean;
   const label =
     subtype === 'compaction'
       ? t`Conversation compacted`
       : subtype === 'command'
         ? t`[command] ${commandText}`
-        // session_boundary and truncated both carry ready-to-display text (e.g.
-        // "New session - Claude Code (isolated: Executing)"), unlike the
+        // session_boundary and truncated both carry ready-to-display text, unlike the
         // other subtypes whose text is raw payload behind a canned label.
         : subtype === 'session_boundary' || subtype === 'truncated'
-          ? clean
+          ? boundaryText
           : t`Command output`;
   return (
     <div className="flex items-center gap-3 py-1 text-fg-disabled" data-testid="conversation-row-system">

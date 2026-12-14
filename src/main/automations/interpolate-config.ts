@@ -1,5 +1,5 @@
-import { applyTemplateEscape } from '../../shared/template-escape';
-import type { AutomationField } from '../../shared/automation-manifest';
+import { applyTemplateEscape } from '../../shared/templates/template-escape';
+import type { AutomationField } from '../../shared/automations/automation-manifest';
 import type { AutomationConfig } from '../../shared/types';
 import { interpolateTemplate } from '../agent/shared/template-utils';
 

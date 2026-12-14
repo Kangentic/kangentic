@@ -21,6 +21,8 @@ Every Bash tool call MUST contain exactly ONE command.
   - `Write` replaces `echo` redirection and `cat <<EOF`.
   - The Bash `timeout` parameter replaces `sleep`.
   - Run commands in separate Bash calls instead of joining them with `&&`, `;`, or `||`.
+  - A saved tool result (a path under `tool-results/`) is always read with `Read` or `Grep`. `sed` on
+    one asks the user for permission every time, and no settings rule stops it.
 - **Git in another directory:** always use `git -C <path> ...`. Never `cd <path> && git ...`.
 
 This applies everywhere with no exceptions: main sessions, subagents, worktree agents,
@@ -30,7 +32,8 @@ commands, and skills.
 
 - **Hook (blocking):** `scripts/bash-guard.js` runs as a `PreToolUse` hook (registered in
   `.claude/settings.json`) and denies any Bash command that contains a forbidden operator
-  outside quotes, or command substitution anywhere but inside single quotes.
+  outside quotes, command substitution anywhere but inside single quotes, or a text reader
+  (`sed`, `cat`, `grep` and the like) aimed at a saved tool result.
 - **Test:** `tests/unit/bash-guard.test.ts` locks the guard's allow/deny behavior and its
   response shape. Runs in CI via `npm run test:unit`.
 

@@ -196,7 +196,7 @@ msgstr "索引功能已關閉，因此未搜尋對話文字"
 #: src/renderer/components/command-bar/CommandTerminalRail.tsx
 #, fuzzy
 msgid "It leaves Earlier and can no longer be searched. The agent keeps its transcript."
-msgstr "對話將從「先前」中移除，且無法再被搜尋。代理程式會保留其對話記錄。"
+msgstr "對話將從「先前」中移除，且無法再被搜尋。代理會保留其對話記錄。"
 
 #: src/renderer/components/command-bar/CommandTerminalWindow.tsx
 #: src/renderer/components/command-bar/stop-command-terminal.ts

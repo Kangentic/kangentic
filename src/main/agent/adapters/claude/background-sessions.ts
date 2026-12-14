@@ -108,7 +108,7 @@ export async function stopClaudeBackgroundSession(options: { agentSessionId: str
 }
 
 /** Bytes read from the head of a transcript to tell whether it holds a turn. */
-const TURN_SCAN_HEAD_BYTES = 64 * 1024;
+export const TURN_SCAN_HEAD_BYTES = 64 * 1024;
 /** Bytes read from the tail of a candidate transcript for its `continued-in` record, the last one it writes. */
 const CONTINUED_IN_TAIL_BYTES = 16 * 1024;
 /** Most recent transcripts in the folder searched for the conversation a fork continued. */
@@ -121,13 +121,18 @@ const PREDECESSOR_READ_BATCH = 8;
  */
 const MAX_MOVE_HOPS = 4;
 
+/** Whether a transcript's records hold a message, which is what makes it a conversation. */
+export function recordsHoldAMessage(jsonl: string): boolean {
+  return parseJsonlRecords(jsonl, false).some((record) => record.type === 'user' || record.type === 'assistant');
+}
+
 async function holdsATurn(transcriptPath: string): Promise<boolean> {
   const head = await readHeadBytes(transcriptPath, TURN_SCAN_HEAD_BYTES);
   // A fork with no turn holds only its title and name, a few hundred bytes. A
   // head that fills the read holds more than that: a turn, even one whose
   // first record is too long to parse here.
   if (Buffer.byteLength(head, 'utf8') >= TURN_SCAN_HEAD_BYTES) return true;
-  return parseJsonlRecords(head, false).some((record) => record.type === 'user' || record.type === 'assistant');
+  return recordsHoldAMessage(head);
 }
 
 /** Does this transcript end by continuing in `agentSessionId` (its `continued-in` record)? */

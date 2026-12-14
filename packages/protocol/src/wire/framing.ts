@@ -90,6 +90,9 @@ export const UPLOAD_NOT_ON_HOST_ERROR_CODE: CapabilityErrorCode = 'upload-not-on
 /** The `code` on a refusal of a verb this device's grant does not include. */
 export const NOT_GRANTED_ERROR_CODE: CapabilityErrorCode = 'not-granted';
 
+/** The `code` on a `move-task` that would delete unsaved work and was not confirmed. */
+export const UNSAVED_WORK_ERROR_CODE: CapabilityErrorCode = 'unsaved-work';
+
 const UNSUPPORTED_VERB_ERROR_NAME = 'UnsupportedVerbError';
 
 /**

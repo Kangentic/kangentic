@@ -203,6 +203,18 @@ afterEach(() => {
   }
 });
 
+/**
+ * Imports build.js and forgets what the import itself warned. With a token and `CI` set,
+ * the import builds the real Sentry esbuild plugin, which warns once per process that
+ * `filesToDeleteAfterUpload` is deprecated (kept on purpose, see `resolveSentryEsbuildPlugins`).
+ * The cases that use this assert on the upload call alone.
+ */
+async function importBuildModuleForUploadCall(): Promise<typeof import('../../scripts/build.js')> {
+  const buildModule = await import('../../scripts/build.js');
+  vi.mocked(console.warn).mockClear();
+  return buildModule;
+}
+
 describe('uploadNativeDebugFiles', () => {
   it('(1) no-ops without touching fs.existsSync or requiring sentry when no token is set, even on win32', async () => {
     setPlatform('win32');
@@ -236,7 +248,7 @@ describe('uploadNativeDebugFiles', () => {
     const fakeSentrySdk = installFakeSentrySdk();
 
     try {
-      const buildModule = await import('../../scripts/build.js');
+      const buildModule = await importBuildModuleForUploadCall();
 
       await expect(buildModule.uploadNativeDebugFiles()).resolves.toBeUndefined();
 
@@ -259,7 +271,7 @@ describe('uploadNativeDebugFiles', () => {
     const fakeSentrySdk = installFakeSentrySdk();
 
     try {
-      const buildModule = await import('../../scripts/build.js');
+      const buildModule = await importBuildModuleForUploadCall();
 
       await expect(buildModule.uploadNativeDebugFiles())
         .rejects.toThrow(/No node-pty Windows prebuilds found/);
@@ -289,16 +301,19 @@ describe('uploadNativeDebugFiles', () => {
     const fakeSentrySdk = installFakeSentrySdk();
 
     try {
-      const buildModule = await import('../../scripts/build.js');
+      const buildModule = await importBuildModuleForUploadCall();
 
       await expect(buildModule.uploadNativeDebugFiles()).resolves.toBeUndefined();
 
       // The explicit token, so it wins over a stored `sentry` login on the
-      // build machine; the scoping guard off, so the --org and --project flags
-      // decide the target; and the CLI's usage telemetry off.
+      // build machine; the target as SDK options, not the CLI's hidden --org and
+      // --project shims; the scoping guard off, so those act as plain defaults;
+      // and the CLI's usage telemetry off.
       expect(fakeSentrySdk.factoryCalls).toEqual([
         {
           token: 'fake-token',
+          org: 'kangentic',
+          project: 'desktop',
           limitToTarget: false,
           env: expect.objectContaining({
             SENTRY_CLI_NO_TELEMETRY: '1',
@@ -310,10 +325,6 @@ describe('uploadNativeDebugFiles', () => {
         [
           'debug-files',
           'upload',
-          '--org',
-          'kangentic',
-          '--project',
-          'desktop',
           expect.stringContaining(path.join('node-pty', 'prebuilds', 'win32-x64')),
           expect.stringContaining(path.join('node-pty', 'prebuilds', 'win32-arm64')),
         ],

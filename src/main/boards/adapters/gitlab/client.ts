@@ -1,4 +1,4 @@
-import { RefusalError } from '../../../../shared/refusal';
+import { RefusalError } from '../../../../shared/error-reporting/refusal';
 import { retryAfterMsFrom, withBackoff } from '../../shared/rate-limit';
 import { GITLAB_REQUEST_TIMEOUT_MS } from './constants';
 import type { GitLabCredential } from './credential-store';

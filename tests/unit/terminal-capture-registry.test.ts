@@ -9,7 +9,7 @@ import {
   captureTerminalScrollback,
   readViewportLines,
 } from '../../src/renderer/utils/terminal-capture-registry';
-import { activateUnicode11 } from '../../src/shared/xterm-unicode11';
+import { activateUnicode11 } from '../../src/shared/terminal/xterm-unicode11';
 
 function writeAndFlush(terminal: Terminal, data: string): Promise<void> {
   return new Promise<void>((resolve) => {

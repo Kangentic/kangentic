@@ -1,4 +1,4 @@
-import { RefusalError } from '../../../../shared/refusal';
+import { RefusalError } from '../../../../shared/error-reporting/refusal';
 /**
  * Parse an Asana project URL, returning the numeric project GID as `repository`.
  *

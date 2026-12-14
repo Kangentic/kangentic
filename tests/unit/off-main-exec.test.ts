@@ -511,7 +511,7 @@ describe('host-exec', () => {
       expect(launchesOwnBinary(command("'/opt/kangentic/bin/codex' --version"), appBinary)).toBe(false);
     });
 
-    // `quoteArg` (src/shared/paths.ts) writes an apostrophe inside a POSIX path as
+    // `quoteArg` (src/main/shared/paths.ts) writes an apostrophe inside a POSIX path as
     // `'\''`: close the quote, an escaped apostrophe, reopen it. These are plain
     // strings and forward-slash paths, so they run on every platform.
     //

@@ -14,6 +14,16 @@ const LANGUAGE_NAMES = {
   'pt-BR': 'Brazilian Portuguese',
 };
 
+/**
+ * How each language addresses the user, for the languages where a model wavers
+ * between two forms. Without it one catalog drafted over many calls mixes them.
+ */
+const USER_ADDRESS = {
+  de: 'the formal "Sie", never "du"',
+  es: 'the informal "tú", never "usted"',
+  hu: 'the formal "Ön" form, never "te"',
+};
+
 export function languageName(locale) {
   return LANGUAGE_NAMES[locale] ?? new Intl.DisplayNames(['en'], { type: 'language' }).of(locale) ?? locale;
 }
@@ -42,6 +52,7 @@ export const REPLY_SCHEMA = {
 
 export function systemPrompt(locale) {
   const language = languageName(locale);
+  const address = USER_ADDRESS[locale];
   return [
     `You translate the user interface of Kangentic, a desktop app where developers run AI coding agents as tasks on a kanban board, from English into ${language} (${locale}).`,
     '',
@@ -53,7 +64,7 @@ export function systemPrompt(locale) {
     '3. Plain text only: no braces except tokens, no quotes around the whole string, no notes or alternatives.',
     '4. "forms" holds one English sentence per plural category, and "write" lists the categories this language needs. Write the whole sentence for each, correct for the numbers in "examples". A key like =0 is that exact number. A category the English lacks translates the English "other" sentence.',
     '5. "glossary": keep each "keep" name exactly as written, and use the given word for each "terms" entry, inflected as the sentence needs.',
-    `6. Write the concise, neutral register of ${language} software, as VS Code reads in ${language}. Buttons and menu items are short commands. Follow ${language} capitalization conventions, not the English title case. Do not add or drop meaning, and stay about as long as the English.`,
+    `6. Write the concise, neutral register of ${language} software, as VS Code reads in ${language}. Buttons and menu items are short commands. Follow ${language} capitalization conventions, not the English title case. ${address ? `Address the user with ${address}. ` : ''}Do not add or drop meaning, and stay about as long as the English.`,
     '7. "widthLimit" means the text must fit on one line of that many columns, where a CJK character takes two. Shorten the wording if needed.',
     '8. "context", "comment", "file" and "nearby" say where the string appears, and "nearby" shows strings next to it with translations already chosen, so match their terms. "previous" is an earlier version of this string with its translation: keep its wording wherever the meaning is unchanged.',
     '9. "problems" lists what was wrong with your last answer for this item. Fix every one.',

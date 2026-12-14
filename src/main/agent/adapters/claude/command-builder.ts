@@ -1,14 +1,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { toForwardSlash, quoteArg, isUnixLikeShell } from '../../../../shared/paths';
-import { HYPERLINK_ENV_KEY } from '../../../../shared/hyperlink-env';
+import { toForwardSlash, quoteArg, isUnixLikeShell } from '../../../shared/paths';
+import { HYPERLINK_ENV_KEY } from '../../../pty/hyperlink-env';
 import { resolveBridgeScript } from '../../shared/bridge-utils';
 import { interpolateTemplate } from '../../shared/template-utils';
 import { toClaudeModelArgument } from './model-display-name';
 import { peekModelPickerAliasIds } from './model-picker-probe';
-import { buildHooks, CLAUDE_BACKGROUND_SHELL_HINT_SPEC, CLAUDE_BRIDGE_SHELL, CLAUDE_PLAN_APPROVAL_SPEC, claudeBrowserPolicySpec, claudeSessionStartContextReply } from './hook-manager';
+import { buildHooks, CLAUDE_BACKGROUND_SHELL_HINT_SPEC, CLAUDE_BRIDGE_SHELL, CLAUDE_PLAN_APPROVAL_SPEC, claudeBrowserPolicySpec, claudeDesignEditSpec, claudeSessionStartContextReply } from './hook-manager';
+import { appendedSystemPrompt } from '../../shared/appended-system-prompt';
+import { buildDesignEditCommand, designEditMatcher } from '../../shared/design-edit-hook';
 import {
-  BROWSER_POLICY_PROMPT,
   browserPolicyMatcher,
   browserServerToolPrefix,
   buildBrowserPolicyCommand,
@@ -59,6 +60,9 @@ import type { CommandOptions } from '../../agent-adapter';
  * https://code.claude.com/docs/en/statusline (units are seconds, min 1).
  */
 const STATUS_LINE_REFRESH_INTERVAL_SECONDS = 10;
+
+/** Claude's off switch for its account prompt. See `CommandBuilder.accountDialogEnvironment`. */
+const ACCOUNT_DIALOG_ENV_KEY = 'CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG';
 
 /**
  * Allow rule injected into every spawned session's merged settings whenever
@@ -336,6 +340,27 @@ export class CommandBuilder {
   }
 
   /**
+   * Turns off the prompt Claude opens when a conversation resumes on another account
+   * than the one it ran on ("This session belongs to another account", since 2.1.339).
+   * Its focus starts on "Exit Claude Code" and nothing runs until it is answered, so a
+   * session Kangentic moved to another account stopped there. Claude's own variable,
+   * from anthropics/claude-code#113656. Every session carries it, because any spawn
+   * can be the one that crosses accounts. The cost is that a user who runs `/login`
+   * is not asked either.
+   *
+   * A user's own value comes first, under `rendererEnvironment`'s condition and for
+   * its reasons. `env` in Claude's settings.json also beats this one, as Claude applies
+   * it over its environment.
+   */
+  accountDialogEnvironment(
+    options: Pick<CommandOptions, 'cliTarget'>,
+    environment: NodeJS.ProcessEnv = process.env,
+  ): Record<string, string> {
+    const usersOwn = !options.cliTarget && environment.CLAUDECODE === undefined ? environment[ACCOUNT_DIALOG_ENV_KEY] : undefined;
+    return { [ACCOUNT_DIALOG_ENV_KEY]: usersOwn || '1' };
+  }
+
+  /**
    * Whether this spawn draws on the fullscreen renderer, in the alternate
    * screen, read from the variables `rendererEnvironment` hands it in the
    * order Claude ranks them: `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN` on draws
@@ -434,15 +459,14 @@ export class CommandBuilder {
     // `--append-system-prompt`, not `-file`: the file form is missing from
     // `claude --help` with no recorded first version, and Claude exits on an
     // unknown option ("error: unknown option", 2.1.317), so a CLI that predates
-    // it would fail every spawn. The text is one line with no character a host
-    // shell treats specially (BROWSER_POLICY_PROMPT), quoted like the prompt.
+    // it would fail every spawn. The text is one line (appendedSystemPrompt),
+    // quoted like the prompt, so an apostrophe in it reaches Claude as written.
     // Claude records the system prompt on a conversation's first request, so a
     // resumed conversation keeps the one it started with until it compacts,
     // and a subagent never gets it (probed on 2.1.317). The hook covers both.
-    if (options.browserAutomationEnabled === true) {
-      parts.push('--append-system-prompt', quoteArg(BROWSER_POLICY_PROMPT, shell));
-      if (!options.readOnly) parts.push('--no-chrome');
-    }
+    const systemPrompt = appendedSystemPrompt(options);
+    if (systemPrompt) parts.push('--append-system-prompt', quoteArg(systemPrompt, shell));
+    if (options.browserAutomationEnabled === true && !options.readOnly) parts.push('--no-chrome');
     // Other checkouts the agent may read with no permission prompt (a workflow
     // agent's other projects). One flag per directory: `--add-dir` takes a list,
     // and the prompt, which would otherwise join it, comes after `--` below.
@@ -691,6 +715,17 @@ export class CommandBuilder {
           ? wslHookReplyCommand(wslHooks, place, 'browser-policy', encodeHookSpec(browserPolicySpec))
           : buildBrowserPolicyCommand(CLAUDE_BRIDGE_SHELL, toForwardSlash(resolveBridgeScript('browser-policy-bridge')), browserPolicySpec),
       };
+      // A Design agent only draws, so its edits stay in its drawing folder.
+      let designEdit: { matcher: string; command: string } | undefined;
+      if (options.editFolders) {
+        const designSpec = claudeDesignEditSpec(options.editFolders, place);
+        designEdit = {
+          matcher: designEditMatcher(designSpec),
+          command: wslHooks && place
+            ? wslHookReplyCommand(wslHooks, place, 'design-edit', encodeHookSpec(designSpec))
+            : buildDesignEditCommand(CLAUDE_BRIDGE_SHELL, toForwardSlash(resolveBridgeScript('design-edit-bridge')), designSpec),
+        };
+      }
       // The account notice (task #1248). A local CLI's SessionStart event hook prints it. A WSL or
       // SSH CLI's events go through the transport, which prints nothing, so it gets the notice
       // from a reply request of its own instead.
@@ -714,6 +749,7 @@ export class CommandBuilder {
         planToolApprovalCommand,
         backgroundShellHintCommand,
         browserPolicy,
+        designEdit,
         ...sessionStartHooks,
         ...(wslHooks && place
           ? { eventCommand: (eventType: string, ...directives: string[]) => wslHookEventCommand(wslHooks, place, eventType, ...directives) }

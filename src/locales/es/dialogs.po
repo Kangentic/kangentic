@@ -96,6 +96,11 @@ msgstr "{behind} por detrás de la rama base"
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
 #, fuzzy
+msgid "{blockedBy} does not allow edits by maintainers"
+msgstr "{blockedBy} no permite ediciones de los mantenedores"
+
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
 msgid "{blockProvider} sign-in is read-only"
 msgstr "El inicio de sesión de {blockProvider} es de solo lectura"
 
@@ -257,7 +262,7 @@ msgstr "{linesRemoved, plural, one {# línea eliminada} many {# líneas eliminad
 #: src/renderer/components/dialogs/task-detail/changes/open-file-window.ts
 #, fuzzy
 msgid "{maxInstances, plural, one {# file diff window is open. Close it to open another.} other {# file diff windows are open. Close one to open another.}}"
-msgstr "{maxInstances, plural, one {Hay # ventana de diff de archivo abierta. Ciérrela para abrir otra.} many {Hay # de ventanas de diff de archivo abiertas. Cierre una para abrir otra.} other {Hay # ventanas de diff de archivo abiertas. Cierre una para abrir otra.}}"
+msgstr "{maxInstances, plural, one {Hay # ventana de diff de archivo abierta. Ciérrala para abrir otra.} many {Hay # de ventanas de diff de archivo abiertas. Cierra una para abrir otra.} other {Hay # ventanas de diff de archivo abiertas. Cierra una para abrir otra.}}"
 
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
 #, fuzzy
@@ -265,9 +270,10 @@ msgid "{name} enabled"
 msgstr "{name} habilitada"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgctxt "condition mode"
 msgid "{name} match"
-msgstr ""
+msgstr "Coincidencia de {name}"
 
 #: src/renderer/components/dialogs/board-manager/ColumnsOverview.tsx
 #, fuzzy
@@ -687,8 +693,9 @@ msgid "Already used on this column."
 msgstr "Ya se usa en esta columna."
 
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
+#, fuzzy
 msgid "Always first and never deleted; turn it off or set a Condition to let the column's own message go first."
-msgstr ""
+msgstr "Siempre va primero y nunca se elimina; desactívala o establece una condición para que el mensaje propio de la columna vaya antes."
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
 #, fuzzy
@@ -758,7 +765,7 @@ msgstr "Automatizaciones"
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
 #, fuzzy
 msgid "Automations are shared by every profile. Switch to Default to edit them."
-msgstr "Las automatizaciones son compartidas por todos los perfiles. Cambie a Predeterminado para editarlas."
+msgstr "Las automatizaciones son compartidas por todos los perfiles. Cambia a Predeterminado para editarlas."
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -774,6 +781,11 @@ msgstr "{savedAutomationColumns, plural, one {automatizaciones en # columna} man
 #, fuzzy
 msgid "Available when the agent finishes its turn"
 msgstr "Disponible cuando el agente termine su turno"
+
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
+msgid "Available when the agent stops"
+msgstr "Disponible cuando el agente se detenga"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
 #, fuzzy
@@ -1166,6 +1178,11 @@ msgstr "Hacer commit de los cambios"
 msgid "Commit graph"
 msgstr "Gráfico de commits"
 
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
+msgid "Commit or discard the changes first"
+msgstr "Primero haz commit de los cambios o descártalos"
+
 #: src/renderer/components/dialogs/git/GitMenuItems.tsx
 #, fuzzy
 msgid "Commit..."
@@ -1242,7 +1259,7 @@ msgstr "Conflictos con la rama base"
 #: src/renderer/components/dialogs/git/useGitActions.tsx
 #, fuzzy
 msgid "Connect {blockProvider} in Backlog > Import Tasks"
-msgstr "Conecte {blockProvider} en Backlog > Importar tareas"
+msgstr "Conecta {blockProvider} en Backlog > Importar tareas"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPullRequestSection.tsx
 #, fuzzy
@@ -1406,6 +1423,7 @@ msgstr "No se pudo abrir \"{filename}\""
 msgid "Couldn't open file diff"
 msgstr "No se pudo abrir el diff del archivo"
 
+#: src/renderer/components/dialogs/git/useGitActions.tsx
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
 msgid "Couldn't pull"
@@ -1725,7 +1743,7 @@ msgstr "Redactando un mensaje..."
 #: src/renderer/components/dialogs/board-manager/ColumnRail.tsx
 #, fuzzy
 msgid "Drag to reorder"
-msgstr "Arrastre para reordenar"
+msgstr "Arrastra para reordenar"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
 #: src/renderer/components/dialogs/task-detail/TaskDetailBody.tsx
@@ -1736,7 +1754,7 @@ msgstr "Arrastrar para cambiar el tamaño"
 #: src/renderer/components/dialogs/task-detail/changes/ImageDiffView.tsx
 #, fuzzy
 msgid "Drag to reveal the new image"
-msgstr "Arrastre para mostrar la nueva imagen"
+msgstr "Arrastra para mostrar la nueva imagen"
 
 #: src/renderer/components/dialogs/NewTaskDialog.tsx
 #: src/renderer/components/dialogs/task-detail/TaskDetailEditForm.tsx
@@ -1951,6 +1969,11 @@ msgctxt "column header"
 msgid "Fresh input"
 msgstr "Entrada nueva"
 
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
+msgid "From {pushRepository}, {pushBranch}"
+msgstr "Desde {pushRepository}, {pushBranch}"
+
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 #, fuzzy
 msgid "From session totals"
@@ -2002,6 +2025,11 @@ msgstr "Reservado para el próximo agente"
 #, fuzzy
 msgid "Hex color value"
 msgstr "Valor de color hexadecimal"
+
+#: src/renderer/components/dialogs/task-detail/ArtifactsHeaderButton.tsx
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+msgid "Hide artifacts"
+msgstr ""
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
@@ -2066,12 +2094,12 @@ msgstr "Icono"
 #: src/renderer/components/dialogs/IconPickerDialog.tsx
 #, fuzzy
 msgid "Icons failed to load. Restart Kangentic to try again."
-msgstr "No se pudieron cargar los iconos. Reinicie Kangentic para volver a intentarlo."
+msgstr "No se pudieron cargar los iconos. Reinicia Kangentic para volver a intentarlo."
 
 #: src/renderer/components/dialogs/ProjectPathMissingDialog.tsx
 #, fuzzy
 msgid "If it was moved or renamed, locate the new folder to keep all tasks and board history."
-msgstr "Si se movió o se cambió de nombre, localice la nueva carpeta para conservar todas las tareas y el historial del tablero."
+msgstr "Si se movió o se cambió de nombre, localiza la nueva carpeta para conservar todas las tareas y el historial del tablero."
 
 #: src/renderer/components/dialogs/task-detail/changes/DiffViewOptionsMenu.tsx
 #, fuzzy
@@ -2174,7 +2202,7 @@ msgstr "Se mantiene activa hasta que la cierres"
 #: src/renderer/components/dialogs/task-detail/completed/SummaryTab.tsx
 #, fuzzy
 msgid "Knowledge Graph indexing is off"
-msgstr "La indexación del Knowledge Graph está desactivada"
+msgstr "La indexación del Grafo de conocimiento está desactivada"
 
 #: src/renderer/components/dialogs/PriorityLabelsRow.tsx
 #, fuzzy
@@ -2327,7 +2355,7 @@ msgstr "Nombre"
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
 msgid "Name it before saving."
-msgstr "Asígnele un nombre antes de guardar."
+msgstr "Asígnale un nombre antes de guardar."
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 #, fuzzy
@@ -2337,7 +2365,7 @@ msgstr "Nombrar terminal"
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
 msgid "Name, description, color, and icon are shared by every profile. Switch to Default to edit them."
-msgstr "El nombre, la descripción, el color y el icono son comunes a todos los perfiles. Cambie a Predeterminado para editarlos."
+msgstr "El nombre, la descripción, el color y el icono son comunes a todos los perfiles. Cambia a Predeterminado para editarlos."
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
 #, fuzzy
@@ -2538,7 +2566,7 @@ msgstr "No se encontró ninguna PR"
 #: src/renderer/components/dialogs/AdvancedOverridesSection.tsx
 #, fuzzy
 msgid "No profiles yet - create one in Edit Columns"
-msgstr "Aún no hay perfiles: cree uno en Editar columnas"
+msgstr "Aún no hay perfiles: crea uno en Editar columnas"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
 #, fuzzy
@@ -2634,7 +2662,7 @@ msgstr "Al salir"
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
 #, fuzzy
 msgid "On exit, this column's automations share {exitBudgetSeconds, plural, one {# second} other {# seconds}} in total. Put longer work on enter."
-msgstr "{exitBudgetSeconds, plural, one {Al salir, las automatizaciones de esta columna comparten # segundo en total. Coloque el trabajo más largo al entrar.} many {Al salir, las automatizaciones de esta columna comparten # de segundos en total. Coloque el trabajo más largo al entrar.} other {Al salir, las automatizaciones de esta columna comparten # segundos en total. Coloque el trabajo más largo al entrar.}}"
+msgstr "{exitBudgetSeconds, plural, one {Al salir, las automatizaciones de esta columna comparten # segundo en total. Coloca el trabajo más largo al entrar.} many {Al salir, las automatizaciones de esta columna comparten # de segundos en total. Coloca el trabajo más largo al entrar.} other {Al salir, las automatizaciones de esta columna comparten # segundos en total. Coloca el trabajo más largo al entrar.}}"
 
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
 #, fuzzy
@@ -2660,7 +2688,7 @@ msgstr "Un patrón por línea. Se ejecuta con cualquier línea simple, nunca con
 #: src/renderer/components/dialogs/AdvancedOverridesSection.tsx
 #, fuzzy
 msgid "Only one agent CLI detected - install another to choose"
-msgstr "Solo se detectó una CLI de agente: instale otra para poder elegir"
+msgstr "Solo se detectó una CLI de agente: instala otra para poder elegir"
 
 #: src/renderer/components/dialogs/AddProjectDialogs.tsx
 #, fuzzy
@@ -2715,6 +2743,10 @@ msgstr "Abrir en el editor"
 msgid "Open in new window"
 msgstr "Abrir en una ventana nueva"
 
+#: src/renderer/components/dialogs/task-detail/TaskDetailBody.tsx
+msgid "Open in the Artifacts window"
+msgstr ""
+
 #: src/renderer/components/dialogs/task-detail/graph/CommitGraphPanel.tsx
 #, fuzzy
 msgid "Open on {providerName}"
@@ -2724,6 +2756,11 @@ msgstr "Abrir en {providerName}"
 #, fuzzy
 msgid "Open project folder"
 msgstr "Abrir carpeta del proyecto"
+
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
+msgid "Open pull request"
+msgstr "Abrir pull request"
 
 #: src/renderer/components/dialogs/task-detail/changes/DiffViewOptionsMenu.tsx
 #, fuzzy
@@ -2738,7 +2775,7 @@ msgstr "Abrir Configuración"
 #: src/renderer/components/dialogs/AdvancedOverridesSection.tsx
 #, fuzzy
 msgid "Open that board to edit its profiles"
-msgstr "Abra ese tablero para editar sus perfiles"
+msgstr "Abre ese tablero para editar sus perfiles"
 
 #: src/renderer/components/dialogs/task-detail/QueuedPlaceholder.tsx
 #, fuzzy
@@ -2777,13 +2814,14 @@ msgid "Optional"
 msgstr "Opcional"
 
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
+#, fuzzy
 msgid "Other tasks open on the column's next message that matches them."
-msgstr ""
+msgstr "Las demás tareas se abren con el siguiente mensaje de la columna que coincida con ellas."
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
-msgid "Other tasks wait in this column and start in the order they arrived."
-msgstr "Las demás tareas esperan en esta columna y se inician por orden de llegada."
+msgid "Other tasks wait below it and start from the top down."
+msgstr "Las demás tareas esperan debajo y se inician de arriba abajo."
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 #, fuzzy
@@ -2904,7 +2942,7 @@ msgstr "Aprobación de planes"
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
 msgid "Plan approval is shared by every profile. Switch to Default to change it."
-msgstr "La aprobación del plan es común a todos los perfiles. Cambie a Predeterminado para modificarla."
+msgstr "La aprobación del plan es común a todos los perfiles. Cambia a Predeterminado para modificarla."
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
@@ -2996,16 +3034,32 @@ msgctxt "condition kind"
 msgid "Prompt"
 msgstr "Prompt"
 
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
+msgid "Prompts"
+msgstr "Prompts"
+
 #: src/renderer/components/dialogs/git/GitMenuItems.tsx
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
 #, fuzzy
 msgid "Publish branch"
 msgstr "Publicar rama"
 
+#: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+#, fuzzy
+msgctxt "git action"
+msgid "Pull"
+msgstr "Hacer pull"
+
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
 msgid "Pull from {pullBaseLabel}"
 msgstr "Extraer de {pullBaseLabel}"
+
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
+msgid "Pull from pull request"
+msgstr "Extraer del pull request"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPullRequestSection.tsx
 #: src/renderer/components/dialogs/task-detail/TaskDetailEditForm.tsx
@@ -3023,6 +3077,16 @@ msgstr "Pull request"
 #, fuzzy
 msgid "Pull request created"
 msgstr "Pull request creada"
+
+#: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+#, fuzzy
+msgid "Pull request has newer commits"
+msgstr "La pull request tiene commits más recientes"
+
+#: src/renderer/components/dialogs/git/git-badge.tsx
+#, fuzzy
+msgid "Pull request ready"
+msgstr "Pull request lista"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
@@ -3070,7 +3134,7 @@ msgstr "Haz rebase o merge en la sesión en su lugar."
 #: src/renderer/components/dialogs/git/useGitActions.tsx
 #, fuzzy
 msgid "Reconnect it in Backlog > Import Tasks"
-msgstr "Vuelva a conectarlo en Backlog > Importar tareas"
+msgstr "Vuelve a conectarlo en Backlog > Importar tareas"
 
 #: src/renderer/components/dialogs/AddProjectDialogs.tsx
 #, fuzzy
@@ -3192,7 +3256,7 @@ msgstr "Cambiar tamaño del historial"
 #: src/renderer/components/dialogs/git/useGitActions.tsx
 #, fuzzy
 msgid "Resolve the conflicts first"
-msgstr "Resuelva primero los conflictos"
+msgstr "Resuelve primero los conflictos"
 
 #: src/renderer/components/dialogs/completed-tasks/BulkToolbar.tsx
 #, fuzzy
@@ -3345,17 +3409,22 @@ msgstr "Buscar tareas..."
 #: src/renderer/components/dialogs/BranchPicker.tsx
 #, fuzzy
 msgid "Search, or type a tag or commit"
-msgstr "Busque o escriba una etiqueta o commit"
+msgstr "Busca o escribe una etiqueta o commit"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
 #, fuzzy
 msgid "Select a commit to see its changes"
-msgstr "Seleccione un commit para ver sus cambios"
+msgstr "Selecciona un commit para ver sus cambios"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
 #, fuzzy
 msgid "Select a file to view changes"
-msgstr "Seleccione un archivo para ver los cambios"
+msgstr "Selecciona un archivo para ver los cambios"
+
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
+msgid "Send a saved prompt"
+msgstr "Enviar un prompt guardado"
 
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
@@ -3453,6 +3522,11 @@ msgstr "Mostrar todo"
 #, fuzzy
 msgid "Show all {callCount}"
 msgstr "Mostrar las {callCount}"
+
+#: src/renderer/components/dialogs/task-detail/ArtifactsHeaderButton.tsx
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+msgid "Show artifacts"
+msgstr ""
 
 #: src/renderer/components/dialogs/task-detail/changes/DiffViewOptionsMenu.tsx
 #, fuzzy
@@ -3653,7 +3727,7 @@ msgstr "Iniciando agente..."
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
 #, fuzzy
 msgid "Starts over when you move the task or it leaves Done, not when an agent or an automation moves it elsewhere."
-msgstr "Se reinicia cuando usted mueve la tarea o esta sale de Hecho, no cuando un agente o una automatización la mueve a otro lugar."
+msgstr "Se reinicia cuando mueves la tarea o esta sale de Hecho, no cuando un agente o una automatización la mueve a otro lugar."
 
 #: src/renderer/components/dialogs/BranchPicker.tsx
 #, fuzzy
@@ -3939,7 +4013,7 @@ msgstr "Este directorio no está en el host."
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
 #, fuzzy
 msgid "This is handled by the column's settings now. Remove it to use them."
-msgstr "Ahora esto se gestiona en la configuración de la columna. Quítelo para usarla."
+msgstr "Ahora esto se gestiona en la configuración de la columna. Quítalo para usarla."
 
 #: src/renderer/components/dialogs/BranchPicker.tsx
 #, fuzzy
@@ -4003,12 +4077,21 @@ msgctxt "pull request"
 msgid "Title"
 msgstr "Título"
 
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
+msgid "To {pushRepository}, {pushBranch}"
+msgstr "A {pushRepository}, {pushBranch}"
+
 #: src/renderer/components/dialogs/board-manager/ColumnsOverview.tsx
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
 msgctxt "column role"
 msgid "To Do"
 msgstr "Por hacer"
+
+#: src/renderer/components/dialogs/task-detail/ArtifactsHeaderButton.tsx
+msgid "Toggle artifacts"
+msgstr ""
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
@@ -4104,7 +4187,7 @@ msgstr "Tipo"
 #: src/renderer/components/dialogs/BranchPicker.tsx
 #, fuzzy
 msgid "Type a branch, tag or commit"
-msgstr "Escriba una rama, etiqueta o commit"
+msgstr "Escribe una rama, etiqueta o commit"
 
 #: src/renderer/components/dialogs/task-detail/changes/ImageDiffView.tsx
 #, fuzzy
@@ -4183,9 +4266,10 @@ msgid "Use <0>{trimmedQuery}</0>"
 msgstr "Usar <0>{trimmedQuery}</0>"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgctxt "condition mode"
 msgid "Used by the other {name} line"
-msgstr ""
+msgstr "Usado por la otra línea de {name}"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
@@ -4206,11 +4290,6 @@ msgstr "Ver historial"
 #, fuzzy
 msgid "View options"
 msgstr "Opciones de vista"
-
-#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
-#, fuzzy
-msgid "View pull request #{prNumber}"
-msgstr "Ver pull request #{prNumber}"
 
 #: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
 #, fuzzy
@@ -4291,14 +4370,16 @@ msgid "Window limit reached"
 msgstr "Se alcanzó el límite de ventanas"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgctxt "condition mode"
 msgid "With"
-msgstr ""
+msgstr "Con"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgctxt "condition mode"
 msgid "Without"
-msgstr ""
+msgstr "Sin"
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 #, fuzzy

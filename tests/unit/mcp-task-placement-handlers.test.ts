@@ -144,8 +144,15 @@ let context: CommandContext;
 beforeEach(() => {
   vi.clearAllMocks();
   mockSwimlaneRepoList.mockReturnValue([TODO_LANE, REVIEW_LANE]);
+  // `list()` reads back what `reorderWithinSwimlane` wrote, as the real table does.
+  let storedOrder: FixtureTask[] = ALL_TASKS;
   mockTaskRepoList.mockImplementation((swimlaneId: string) =>
-    ALL_TASKS.filter((task) => task.swimlane_id === swimlaneId));
+    storedOrder.filter((task) => task.swimlane_id === swimlaneId));
+  mockTaskRepoReorderWithinSwimlane.mockImplementation((_swimlaneId: string, orderedIds: string[]) => {
+    storedOrder = ALL_TASKS
+      .map((task) => (orderedIds.includes(task.id) ? { ...task, position: orderedIds.indexOf(task.id) } : task))
+      .sort((left, right) => left.position - right.position);
+  });
   mockTaskRepoGetById.mockImplementation((id: string) => ALL_TASKS.find((task) => task.id === id));
   mockTaskRepoGetByDisplayId.mockImplementation((displayId: number) =>
     ALL_TASKS.find((task) => task.display_id === displayId));
@@ -215,6 +222,53 @@ describe('handleMoveTask within the task\'s current column', () => {
       TODO_LANE.id,
       ['uuid-c', 'uuid-a', 'uuid-b', 'uuid-d'],
     );
+  });
+
+  describe('in a column with an agent limit', () => {
+    // Drawn: Charlie running, then Alpha and Delta in line, then Bravo paused.
+    const limitedTodo = { ...TODO_LANE, max_agents: 1 };
+    const groups: Record<string, string> = { 'uuid-c': 'holding', 'uuid-a': 'inLine', 'uuid-d': 'inLine', 'uuid-b': 'parked', 'uuid-r1': 'inLine' };
+    const place = (taskId: string, position: number) => handleMoveTask({ taskId, column: 'To Do', position }, context);
+
+    beforeEach(() => {
+      mockSwimlaneRepoList.mockReturnValue([limitedTodo, REVIEW_LANE]);
+      context.readRunGroups = () => (taskId) => groups[taskId] as ReturnType<ReturnType<NonNullable<CommandContext['readRunGroups']>>>;
+    });
+
+    it('takes the slot as the board draws it and moves nothing but that card', () => {
+      const response = place('uuid-d', 1);
+
+      // Slot 1 is first in line, under the running card. Bravo keeps its place.
+      expect(mockTaskRepoReorderWithinSwimlane).toHaveBeenCalledWith(TODO_LANE.id, ['uuid-d', 'uuid-a', 'uuid-b', 'uuid-c']);
+      expect(response.data).toMatchObject({ position: 1 });
+    });
+
+    it('answers with the slot it landed in when the one asked for is above the running card', () => {
+      expect(place('uuid-d', 0).data).toMatchObject({ position: 1 });
+    });
+
+    it('leaves the running card, and its place in line, where they are', () => {
+      const response = place('uuid-c', 3);
+
+      expect(mockTaskRepoReorderWithinSwimlane).toHaveBeenCalledWith(TODO_LANE.id, ['uuid-a', 'uuid-b', 'uuid-c', 'uuid-d']);
+      expect(response.data).toMatchObject({ position: 0 });
+    });
+
+    it('gives a task from another column the raw position of the card it goes before', () => {
+      // Slot 1 is before Alpha, whose raw position is 0.
+      place('uuid-r1', 1);
+      expect(context.onTaskMove).toHaveBeenCalledWith({ taskId: 'uuid-r1', targetSwimlaneId: TODO_LANE.id, targetPosition: 0 });
+    });
+
+    it('names no position for one that joins the end of the line', () => {
+      place('uuid-r1', 99);
+      expect(context.onTaskMove).toHaveBeenCalledWith({ taskId: 'uuid-r1', targetSwimlaneId: TODO_LANE.id, targetPosition: undefined });
+    });
+
+    it('answers a reorder with the order the board draws', () => {
+      const response = handleReorderTasks({ column: 'To Do', taskIds: ['uuid-d'] }, context);
+      expect(response.message).toContain('#13, #14, #11, #12');
+    });
   });
 
   it('stays the long-standing no-op when no position is given', () => {

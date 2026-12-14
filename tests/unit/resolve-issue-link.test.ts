@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { NO_CONNECTED_SERVERS, type IssueLinkServers, type ParsedIssueLink } from '../../src/shared/issue-reference';
+import { NO_CONNECTED_SERVERS, type IssueLinkServers, type ParsedIssueLink } from '../../src/shared/issue-links/issue-reference';
 import type { TaskIssueLink } from '../../src/shared/types';
 
 /** A self-managed GitLab under a path prefix, connected in Backlog > Import. */

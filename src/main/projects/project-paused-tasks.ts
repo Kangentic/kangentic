@@ -1,6 +1,6 @@
 import type { PausedTasksByProject, ProjectPausedTask, Session, Swimlane, SuspendedBy, Task } from '../../shared/types';
-import { preferSessionForTask } from '../../shared/session-liveness';
-import { isPausedTaskSession } from '../../shared/session-resume-eligibility';
+import { preferSessionForTask } from '../../shared/sessions/session-liveness';
+import { isPausedTaskSession } from '../../shared/sessions/session-resume-eligibility';
 import { getExistingProjectDb } from '../db/database';
 import { TaskRepository } from '../db/repositories/task-repository';
 import { SwimlaneRepository } from '../db/repositories/swimlane-repository';

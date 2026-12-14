@@ -13,7 +13,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { REPORTER_FUNCTIONS, scanCatchSites, scanRefusalWraps, type CatchSite } from './helpers/error-reporting-scan';
+import { REPORTER_FUNCTIONS, scanCatchSites, scanRefusalWraps, scanWarningLevels, type CatchSite } from './helpers/error-reporting-scan';
 import { UNREPORTED_CATCH_SITES } from './helpers/error-reporting-unreported-sites';
 
 const REPO_ROOT = path.resolve(__dirname, '../..');
@@ -128,6 +128,68 @@ describe('a caught error is never hidden inside a RefusalError', () => {
     expect(found('try { work(); } catch (error) { throw new RefusalError("No."); }')).toEqual([]);
     expect(found('if (!project) throw new RefusalError("No project.", { cause: reason });')).toEqual([]);
     expect(found('try { work(); } catch (error) { throw new Error("Failed.", { cause: error }); }')).toEqual([]);
+  });
+});
+
+describe('a handled report sent as a warning says why no user saw it fail', () => {
+  const warnings = [...sourceText].flatMap(([file, text]) => scanWarningLevels(file, text));
+
+  it('marks every warning level with its reason', () => {
+    const unmarked = warnings.filter((site) => !site.marked).map((site) => `${site.file}:${site.line}`);
+    expect(
+      unmarked,
+      'A `warning` report gives its Sentry issue medium priority, which emails no one. Use it only when\n'
+        + 'the app recovered or the user saw nothing fail, and say why with `// report-warning: <reason>`.\n'
+        + 'When unsure, keep `error`. See .claude/rules/error-reporting.md.',
+    ).toEqual([]);
+  });
+
+  it('finds the warning sites in each file that sends one (not vacuous)', () => {
+    const filesWithWarnings = new Set(warnings.map((site) => site.file));
+    for (const file of [
+      'src/main/accounts/account-report.ts',
+      'src/main/boards/sign-in-keep-alive.ts',
+      'src/main/browser/browser-pane-driver.ts',
+      'src/main/diagnostics/host-memory-census.ts',
+      'src/main/git/diff-service.ts',
+      'src/main/git/line-count/line-count-client.ts',
+      'src/main/git/worktree-manager.ts',
+      'src/main/ipc/handlers/git-stats-capture.ts',
+      'src/main/pty/agent-launch-report.ts',
+      'src/main/pty/history-view-report.ts',
+      'src/main/pty/task-reap-failure-report.ts',
+      'src/main/transition-engine/resource-cleanup.ts',
+    ]) {
+      expect(filesWithWarnings, file).toContain(file);
+    }
+  });
+
+  it('finds a level option, a conditional spread, a table entry and a positional literal', () => {
+    const found = (source: string): boolean[] => scanWarningLevels('probe.ts', source).map((site) => site.marked);
+    expect(found("probeReporter.report(error, { tags: {}, level: 'warning' });")).toEqual([false]);
+    expect(found("probeReporter.report(error, {\n  // report-warning: the retry ran.\n  level: 'warning',\n});")).toEqual([true]);
+    // A marker with no reason does not count.
+    expect(found("probeReporter.report(error, {\n  // report-warning:\n  level: 'warning',\n});")).toEqual([false]);
+    expect(found("probeReporter.report(error, { ...(late ? { level: 'warning' as const } : {}) });")).toEqual([false]);
+    expect(found("const TABLE = { late: { level: 'warning' }, never: { level: 'error' } };")).toEqual([false]);
+    expect(found("sendHandledFailure('probe', error, {}, {}, undefined, 'warning');")).toEqual([false]);
+    expect(found("reportHandledError(error, {}, {}, ['probe'], stage === 'stop' ? 'error' : 'warning');")).toEqual([false]);
+    // Other spellings of the same literal: a template with no substitution, a quoted property
+    // name, a satisfies wrapper, and a ternary that can reach 'warning'.
+    expect(found('probeReporter.report(error, { level: `warning` });')).toEqual([false]);
+    expect(found("probeReporter.report(error, { 'level': 'warning' });")).toEqual([false]);
+    expect(found("probeReporter.report(error, { level: 'warning' satisfies HandledReportLevel });")).toEqual([false]);
+    expect(found("probeReporter.report(error, { level: background ? 'warning' : 'error' });")).toEqual([false]);
+    expect(found("probeReporter.report(error, {\n  // report-warning: only the background caller is unseen.\n  level: background ? 'warning' : 'error',\n});")).toEqual([true]);
+    // A component file parses as TSX, so JSX around the call does not hide it.
+    const componentSource = "export function Probe() {\n  return <button onClick={() => probeReporter.report(error, { level: 'warning' })}>Go</button>;\n}\n";
+    expect(scanWarningLevels('probe.tsx', componentSource).map((site) => site.marked)).toEqual([false]);
+    // Not a site: an error level, a level held in a variable, and a breadcrumb's level.
+    expect(found("probeReporter.report(error, { level: 'error' });")).toEqual([]);
+    expect(found('reportHandledError(error, {}, {}, undefined, level);')).toEqual([]);
+    expect(found("Sentry.addBreadcrumb({ category: 'relay', level: opened ? 'info' : 'warning' });")).toEqual([]);
+    // Not a site: a warning literal that is no reporter's argument.
+    expect(found("showToast('Saved', 'warning');")).toEqual([]);
   });
 });
 

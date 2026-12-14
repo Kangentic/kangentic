@@ -44,9 +44,10 @@ import {
   type StoredCliTarget,
 } from '../../../shared/types';
 import { serializeCliTarget } from '../../agent/shared/cli-target';
-import { normalizeCommandTerminalName } from '../../../shared/command-terminal-name';
-import { parseModelId } from '../../../shared/model-id';
-import { isCommandTerminalSession } from '../../../shared/session-owner';
+import { translateText } from '../../i18n/main-i18n';
+import { normalizeCommandTerminalName } from '../../../shared/command-terminal/command-terminal-name';
+import { parseModelId } from '../../../shared/agent/model-id';
+import { isCommandTerminalSession } from '../../../shared/sessions/session-owner';
 import { handlerStepReporter } from './handler-step-report';
 import type { CommandTerminalHistoryRepository, CommandTerminalHistoryRow } from '../../db/repositories/command-terminal-history-repository';
 
@@ -114,6 +115,8 @@ export interface CommandTerminalHistoryDeps {
    * once the restore holds its own, and it must never delete or backfill them.
    */
   claimRestore?(projectId: string): void;
+  /** Conversations still owned by an SSH PTY while it waits for the desktop to reattach. */
+  remoteConversationIds?(projectId: string): readonly string[];
 }
 
 /**
@@ -296,6 +299,7 @@ export class CommandTerminalHistory {
    * over each other's transcript. The project's Earlier list drops it at once.
    */
   claimResume(projectId: string, agentSessionId: string): boolean {
+    if (this.deps.remoteConversationIds?.(projectId).includes(agentSessionId)) return false;
     if (this.resumesInFlight.has(agentSessionId)) return false;
     for (const held of this.heldBySession.values()) {
       if (held.agentSessionId === agentSessionId) return false;
@@ -396,7 +400,7 @@ export class CommandTerminalHistory {
   rename(projectId: string, agentSessionId: string, name: string | null): boolean {
     const repository = this.repositoryOfIdleRow(projectId, agentSessionId);
     if (!repository) return false;
-    repository.setLabel(agentSessionId, normalizeCommandTerminalName(name, null), true);
+    repository.setLabel(agentSessionId, normalizeCommandTerminalName(name, null, translateText), true);
     this.deps.notifyChanged(projectId);
     return true;
   }
@@ -440,7 +444,8 @@ export class CommandTerminalHistory {
 
   /** The conversations the project's live terminals hold or a resume is starting. */
   private liveConversationIds(projectId: string): Set<string> {
-    const live = new Set<string>(this.resumesInFlight.keys());
+    const live = new Set<string>(this.deps.remoteConversationIds?.(projectId));
+    for (const agentSessionId of this.resumesInFlight.keys()) live.add(agentSessionId);
     for (const session of this.deps.sessionManager.listSessions()) {
       if (session.projectId === projectId && session.agentSessionId && session.status !== 'exited') {
         live.add(session.agentSessionId);

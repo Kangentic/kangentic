@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import { identifyQwenUserSetupFailure } from './startup-failure';
-import type { UserSetupMatch } from '../../../../shared/user-configuration-error';
+import type { UserSetupMatch } from '../../../../shared/error-reporting/user-configuration-error';
 import { QwenDetector } from './detector';
 import { QwenCommandBuilder, QWEN_WSL_HOOK_COPY_NAME } from './command-builder';
 import type { RemoteFileDeclaration } from '../../shared/remote-files';
@@ -64,9 +64,13 @@ type TranscriptWindowReadInput = RunTranscriptInput & { sinceMs?: number | null;
  */
 export class QwenAdapter implements AgentAdapter {
   readonly name = 'qwen';
+  /** Its hooks start the event bridge as a bare `node` (`AgentAdapter.hooksRunNode`). */
+  readonly hooksRunNode = true;
   // Accounts are built (`accounts.ts`, `QWEN_ACCOUNT_SUPPORT`, a key file per account) and not
   // enabled: nothing was run. This adapter declares none until a session is seen using a key file.
   readonly displayName = 'Qwen Code';
+  // The PreCompact hook (hook-manager.ts).
+  readonly reportsCompaction = true;
   readonly sessionType = 'qwen_agent';
   readonly processNames: readonly string[] = ['qwen', '@qwen-code/qwen-code'];
   readonly supportsCallerSessionId = true;

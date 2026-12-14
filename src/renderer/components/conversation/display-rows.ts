@@ -24,8 +24,8 @@
  */
 
 import type { TranscriptEntry } from '../../../shared/types';
-import { buildResultsByUseId, type ToolResultForUse } from '../../../shared/transcript-format';
-import { sanitizeTranscriptText } from '../../../shared/ansi-strip';
+import { buildResultsByUseId, type ToolResultForUse } from '../../../shared/conversation/transcript-format';
+import { sanitizeTranscriptText } from '../../../shared/terminal/ansi-strip';
 
 /** A tool_use's paired result, as `buildResultsByUseId` builds it. */
 export type DisplayRowResult = ToolResultForUse;

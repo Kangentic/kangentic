@@ -20,7 +20,7 @@ import { GUEST_DRIVE_WAIT_TIMEOUT_MS } from '../../browser/guest-drive-queue';
 import { detectDevServerError, describeDevServerError, type DevServerError } from '../../browser/dev-server-error';
 import {
   clickAtCenterOfSelector,
-  dispatchMouseEvent,
+  pressAndRelease,
   dispatchKeyEvent,
   dispatchKeypress,
   dragFromTo,
@@ -33,12 +33,13 @@ import {
   getLayoutMetrics,
   hoverSelector,
   queryAllElements,
-  runtimeEvaluate,
   scrollBy,
   selectOptionOnSelector,
   setDialogResponse,
   typeText,
 } from '../../browser/cdp/cdp';
+import type { ClickButton } from '../../browser/cdp/cdp';
+import { boundedEvaluate } from '../../browser/cdp/bounded-evaluate';
 import { parseKeyCombo } from '../../browser/cdp/key-combo';
 import {
   captureScreenshotWithBudget,
@@ -167,7 +168,7 @@ const IMPLICIT_COORD_SPACE_WARNING =
   + 'Pass coordSpace: "viewport" to say these are viewport coordinates and silence this warning.';
 
 type ClickOutcome =
-  | { ok: true; dispatched?: { x: number; y: number }; warning?: string }
+  | { ok: true; button?: ClickButton; dispatched?: { x: number; y: number }; warning?: string }
   | { error: 'selector-not-found' | 'coord-mapping-failed' | 'missing-target' };
 
 /** Reads the live automation policy once per call so a Settings flip applies immediately. */
@@ -271,45 +272,11 @@ function clampNumber(value: number | undefined, defaultValue: number, max: numbe
   return Math.min(value, max);
 }
 
-/** How long caller-authored JavaScript may hold the guest before it is abandoned. */
-const EVALUATE_TIMEOUT_MS = 20_000;
-
 /** How long a history move waits for its navigation to commit before the URL
  *  is read anyway. A same-document back (a hash change) fires no
  *  `did-navigate` at all, so this bound is the normal path there, not an
  *  error case. */
 const HISTORY_NAVIGATE_TIMEOUT_MS = 3_000;
-
-/**
- * `runtimeEvaluate`, bounded, in the shape that function already returns.
- *
- * A timeout is reported as an ordinary evaluation error rather than thrown, so
- * `kangentic_browser_eval` surfaces `evaluate-failed` exactly as it does for a
- * page exception. Abandons rather than cancels: CDP offers no way to cancel an
- * in-flight `Runtime.evaluate`, so the expression may still settle later - what
- * matters is that the guest's drive lock is released.
- */
-async function boundedEvaluate(
-  webContents: WebContents,
-  expression: string,
-): Promise<{ value: unknown; error: string | null }> {
-  let timer: NodeJS.Timeout | undefined;
-  const bounded = new Promise<{ value: null; error: string }>((resolve) => {
-    timer = setTimeout(
-      () => resolve({
-        value: null,
-        error: `The expression did not settle within ${EVALUATE_TIMEOUT_MS / 1000}s and was abandoned. It probably awaits a promise that never resolves.`,
-      }),
-      EVALUATE_TIMEOUT_MS,
-    );
-    timer.unref?.();
-  });
-  try {
-    return await Promise.race([runtimeEvaluate(webContents, expression), bounded]);
-  } finally {
-    if (timer) clearTimeout(timer);
-  }
-}
 
 export function registerBrowserTools(
   server: McpServer,
@@ -317,7 +284,7 @@ export function registerBrowserTools(
   dependencies: BrowserToolDependencies,
   // From `callerBrowserOwner` (caller-task.ts), passed in so one request
   // looks it up once. It is the caller's task id, or its Command Terminal's
-  // owner key (`src/shared/browser-owner.ts`): the browser pipeline keys a
+  // owner key (`src/shared/browser/browser-owner.ts`): the browser pipeline keys a
   // surface by that one string, so it rides the `callerTaskId` fields below.
   callerTaskId: string | undefined,
 ): void {
@@ -432,7 +399,7 @@ export function registerBrowserTools(
     'kangentic_browser_open_pane',
     {
       description:
-        "Open the embedded Browser pane for YOUR OWN task and load a URL, so you can drive it with the other kangentic_browser_* tools. Say why with `purpose` and `reason`. \"for-user\": a page the user should look at; the pane opens beside the terminal, and a pane the user hid is shown again. \"own-work\": a page you use yourself; the pane opens behind the terminal, where the user can open it to watch, and a pane already showing stays as it is. While you drive the page, its label reads \"Agent is <reason>\". It never opens, raises or focuses a window: with the task's window closed the pane runs out of sight, fully driveable, and `pane.visibility` says so. Returns the surface once it is registered and driveable; `pane.sessionId` is its handle. A task has exactly ONE browser surface: calling again with a different url navigates it, and there is no way to open one for another task or project. If your project is not the one open in Kangentic, the surface comes up OFFSCREEN (`offscreen: true`), fully driveable, and becomes a visible pane by itself once one can mount. " + PASSKEY_NOTE + PANE_LOCK_NOTE,
+        "Open the embedded Browser pane for YOUR OWN task and load a URL, so you can drive it with the other kangentic_browser_* tools. Say why with `purpose` and `reason`. \"for-user\": a page the user should look at; the pane opens beside the terminal, and a pane the user hid is shown again. \"own-work\": a page you use yourself; the pane opens behind the terminal, where the user can open it to watch, and a pane already showing stays as it is. While you drive the page, its label reads \"Agent is <reason>\". It never opens, raises or focuses a window: with the task's window closed the pane runs out of sight, fully driveable, and `pane.visibility` says so. Returns the surface once it is registered and driveable; `pane.sessionId` is its handle. A task has exactly ONE browser surface: calling again with a different url navigates it, and there is no way to open one for another task or project. If your project is not the one open in Kangentic, or your task's own agent is not running, the surface comes up OFFSCREEN (`offscreen: true`), fully driveable, and becomes a visible pane by itself once one can mount. " + PASSKEY_NOTE + PANE_LOCK_NOTE,
       inputSchema: z.object({
         url: z
           .string()
@@ -831,23 +798,27 @@ export function registerBrowserTools(
   server.registerTool(
     'kangentic_browser_click',
     {
-      description: "Click an element (by selector) or a point (by x/y) in the task's Browser pane. A selector must name exactly one visible element unless strict is false. Pass coordSpace with x/y: a point read off a screenshot is in image pixels, not viewport pixels." + PANE_LOCK_NOTE,
+      description: "Click an element (by selector) or a point (by x/y) in the task's Browser pane. A selector must name exactly one visible element unless strict is false. Pass coordSpace with x/y: a point read off a screenshot is in image pixels, not viewport pixels. Pass button: \"right\" to open the page's own context menu." + PANE_LOCK_NOTE,
       inputSchema: z.object({
         ...TARGET_SHAPE,
         selector: z.string().optional().describe('CSS selector (or text=/aria= form, or CSS ending in :has-text("...")) to click at its center.'),
         x: z.number().optional().describe('X, in viewport CSS pixels unless coordSpace is "image". Use with y instead of selector.'),
         y: z.number().optional().describe('Y, in viewport CSS pixels unless coordSpace is "image".'),
         coordSpace: z.enum(['viewport', 'image']).optional().describe('Coordinate space for x/y. Read as viewport when omitted, with a warning in the result. "image" maps pixels of a full-viewport kangentic_browser_screenshot back to the page, through the `pixelsPerCssPixel` that screenshot reported when its `scale` is 1. If the screenshot shrank to fit maxBytes (`scale` below 1), divide by its `pixelsPerCssPixel` yourself and pass viewport coordinates.'),
+        button: z.enum(['left', 'right', 'middle']).optional().describe('Mouse button to press, default left. A right press fires the page\'s own contextmenu event; the pane shows no native menu. A middle press on a link opens no window.'),
         ...STRICT_SHAPE,
       }),
       annotations: MUTATING_ANNOTATIONS,
     },
-    async ({ sessionId, taskId, selector, x, y, coordSpace, strict }) => {
+    async ({ sessionId, taskId, selector, x, y, coordSpace, button, strict }) => {
+      const clickButton = button ?? 'left';
+      // Named in the result only when it is not the default, so a left click reads as it always did.
+      const buttonField = clickButton === 'left' ? {} : { button: clickButton };
       const result = await drive<ClickOutcome>('interact', { sessionId, taskId }, async (webContents, entry) => {
         if (typeof selector === 'string') {
-          const ok = await clickAtCenterOfSelector(webContents, selector, strictness(strict));
+          const ok = await clickAtCenterOfSelector(webContents, selector, strictness(strict), clickButton);
           if (!ok) return { error: 'selector-not-found' as const };
-          return { ok: true };
+          return { ok: true, ...buttonField };
         }
         if (typeof x === 'number' && typeof y === 'number') {
           let targetX = x;
@@ -866,11 +837,13 @@ export function registerBrowserTools(
             targetX = x / density;
             targetY = y / density;
           }
-          await dispatchMouseEvent(webContents, { type: 'mousePressed', x: targetX, y: targetY });
-          await dispatchMouseEvent(webContents, { type: 'mouseReleased', x: targetX, y: targetY });
-          return coordSpace === undefined
-            ? { ok: true, dispatched: { x: targetX, y: targetY }, warning: IMPLICIT_COORD_SPACE_WARNING }
-            : { ok: true, dispatched: { x: targetX, y: targetY } };
+          await pressAndRelease(webContents, { x: targetX, y: targetY }, clickButton);
+          return {
+            ok: true,
+            ...buttonField,
+            dispatched: { x: targetX, y: targetY },
+            ...(coordSpace === undefined ? { warning: IMPLICIT_COORD_SPACE_WARNING } : {}),
+          };
         }
         return { error: 'missing-target' as const };
       });

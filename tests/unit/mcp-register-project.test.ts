@@ -113,6 +113,9 @@ import { IPC } from '../../src/shared/ipc-channels';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
 import type { CommandContext } from '../../src/main/agent/commands';
 import type { AppConfig, Project } from '../../src/shared/types';
+import { AUTOMATIONS_DISABLED_REASON } from '../../src/shared/automations/automation-manifest';
+import { translateText } from '../../src/main/i18n/main-i18n';
+import { PSEUDO_MARKER, activatePseudoLocale, restoreEnglishLocale } from './helpers/pseudo-locale';
 
 // Real git, several repositories in some tests: give the file room under a loaded run.
 vi.setConfig({ testTimeout: 60_000 });
@@ -863,5 +866,29 @@ describe('the tool\'s reply', () => {
     expect(result.isError).toBe(true);
     expect(result.content[0].text).toBe('database is locked');
     expect(mcpCommandReporter.report).toHaveBeenCalledWith(expect.any(Error), { tags: { command: 'register_project' } });
+  });
+});
+
+describe('the language of the board warnings in the reply (an agent reads it)', () => {
+  beforeEach(async () => {
+    await activatePseudoLocale();
+  });
+
+  afterEach(() => {
+    restoreEnglishLocale();
+  });
+
+  it('words a kangentic.local.json warning in English while the UI runs in another language', async () => {
+    const folder = makeRepo('pseudo', {
+      files: { 'kangentic.json': JSON.stringify(TEAM_BOARD), 'kangentic.local.json': '[]' },
+    });
+
+    const outcome = await registerProjectForAgent(context, undefined, { path: folder });
+
+    // Red-green: pass translateText for englishText in register-project.ts and the marker lands here.
+    expect(translateText(AUTOMATIONS_DISABLED_REASON)).toContain(PSEUDO_MARKER);
+    expect(outcome.board.warnings).toHaveLength(1);
+    expect(outcome.board.warnings[0]).toContain('kangentic.local.json could not be read, so its overrides were not applied.');
+    expect(outcome.board.warnings[0]).not.toContain(PSEUDO_MARKER);
   });
 });

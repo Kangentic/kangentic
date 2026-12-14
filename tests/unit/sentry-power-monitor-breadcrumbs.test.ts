@@ -8,7 +8,7 @@ import { EventEmitter } from 'node:events';
  * about 100 of them filled main's 100-slot breadcrumb ring and evicted every
  * other crumb from the five minutes before the failure. error-reporting.ts swaps
  * the SDK's Electron breadcrumbs integration for one whose `powerMonitor` option
- * skips that event (keepPowerMonitorBreadcrumb, src/shared/sentry-breadcrumbs.ts).
+ * skips that event (keepPowerMonitorBreadcrumb, src/shared/error-reporting/sentry-breadcrumbs.ts).
  *
  * This runs the real thing end to end: the `integrations` callback main passes to
  * `Sentry.init`, the installed SDK's integration it builds, and a real client's

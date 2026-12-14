@@ -954,7 +954,7 @@ describe('task archive', () => {
       currentProjectId: 'project-1',
       currentProjectPath: '/mock/project',
       mainWindow: { isDestroyed: vi.fn(() => false), webContents: { send: vi.fn() } },
-      sessionManager: { listSessions: vi.fn(() => []) },
+      sessionManager: { listSessions: vi.fn(() => []), drainQueue: vi.fn() },
       configManager: { getEffectiveConfig: vi.fn(() => ({ git: { defaultBaseBranch: 'main' } })) },
       boardConfigManager: { getDefaultBaseBranch: vi.fn(() => null), getBoardProfiles: vi.fn(() => []) },
       projectRepo: { getById: vi.fn(() => ({ id: 'project-1', default_agent: 'claude', default_model: null, default_effort: null })) },

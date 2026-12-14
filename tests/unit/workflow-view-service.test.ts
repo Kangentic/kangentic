@@ -480,9 +480,9 @@ describe('the Workflows view operations', () => {
     it('gives each board card what it waits for, where a hand may move it, and whether it has links', async () => {
       const { workflow, api, ui, docs } = await started();
       const [before] = view.listWorkflowSummaries(context, 'home');
-      expect(before.boardTasks[ui.id]).toEqual({ waitingFor: [`#${api.display_id}`], hasLinks: true, stallReason: null });
+      expect(before.boardTasks[ui.id]).toEqual({ displayId: ui.display_id, waitingFor: [`#${api.display_id}`], hasLinks: true, stallReason: null });
       // Docs has no link either way, so its strip offers none to show.
-      expect(before.boardTasks[docs.id]).toEqual({ waitingFor: [], hasLinks: false, stallReason: null });
+      expect(before.boardTasks[docs.id]).toEqual({ displayId: docs.display_id, waitingFor: [], hasLinks: false, stallReason: null });
 
       // In a column whose work no agent can judge (here, none is chosen), a person drags it on.
       new TaskRepository(homeDb()).move(
@@ -491,7 +491,7 @@ describe('the Workflows view operations', () => {
       );
       const [after] = view.listWorkflowSummaries(context, 'home');
       // A blocker has links too: the link is read from either end.
-      expect(after.boardTasks[api.id]).toEqual({ waitingFor: [], hasLinks: true, stallReason: null });
+      expect(after.boardTasks[api.id]).toEqual({ displayId: api.display_id, waitingFor: [], hasLinks: true, stallReason: null });
       expect(after.workflow).toMatchObject({ id: workflow.id, state: 'running' });
     });
 

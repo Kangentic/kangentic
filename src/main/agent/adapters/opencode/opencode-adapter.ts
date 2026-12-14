@@ -1,5 +1,7 @@
+import { msg } from '@lingui/core/runtime-macro';
+import { translateText } from '../../../i18n/main-i18n';
 import { identifyOpenCodeUserSetupFailure } from './startup-failure';
-import type { UserSetupMatch } from '../../../../shared/user-configuration-error';
+import type { UserSetupMatch } from '../../../../shared/error-reporting/user-configuration-error';
 import fs from 'node:fs';
 import path from 'node:path';
 import { OpenCodeDetector } from './detector';
@@ -88,7 +90,7 @@ import type {
   TranscriptUsage,
 } from '../../../../shared/types';
 import { ActivityDetection } from '../../../../shared/types';
-import { effortLevelsForModel } from '../../../../shared/effort-levels';
+import { effortLevelsForModel } from '../../../../shared/agent/effort-levels';
 
 /** What the transcript readers are asked with: the session, where it ran, and an optional time window. */
 interface OpenCodeTranscriptReadInput {
@@ -251,6 +253,8 @@ export function openCodeAnswerConfig(server: KangenticMcpServer | null, openCode
 export class OpenCodeAdapter implements AgentAdapter {
   readonly name = 'opencode';
   readonly displayName = 'OpenCode';
+  // The activity plugin's compaction hook (plugin/).
+  readonly reportsCompaction = true;
   readonly sessionType = 'opencode_agent';
   /** The npm package's shim runs its bundled native `opencode.exe`, so one name covers both installs. */
   readonly processNames: readonly string[] = ['opencode'];
@@ -323,12 +327,12 @@ export class OpenCodeAdapter implements AgentAdapter {
    * without this it showed "Starting agent..." for the whole session (seen in a
    * preview, back when no session had any).
    */
-  readonly liveTelemetryUnsupported: AgentLiveTelemetryUnsupported = {
-    unavailableLabel: 'Telemetry: TUI only',
-    unavailableTitle:
-      'A local OpenCode session reports telemetry once its first turn starts. A remote one never does.\n'
-      + 'The TUI shows the model, context and cost.',
-  };
+  get liveTelemetryUnsupported(): AgentLiveTelemetryUnsupported {
+    return {
+      unavailableLabel: translateText(msg`Telemetry: TUI only`),
+      unavailableTitle: translateText(msg`A local OpenCode session reports telemetry once its first turn starts. A remote one never does.\nThe TUI shows the model, context and cost.`),
+    };
+  }
 
   private readonly detector = new OpenCodeDetector();
   private readonly commandBuilder = new OpenCodeCommandBuilder();

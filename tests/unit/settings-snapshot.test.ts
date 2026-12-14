@@ -36,7 +36,7 @@ import {
   bucketDeviationCount,
 } from '../../src/main/analytics/settings-snapshot';
 import { resolveBrowserAutomationConfig } from '../../src/main/browser/browser-automation-config';
-import { resolveRelayMode } from '../../src/shared/relay';
+import { resolveRelayMode } from '../../src/shared/mobile-bridge/relay';
 import { SETTINGS_REGISTRY } from '../../src/renderer/components/settings/settings-registry';
 import { SETTINGS_TABS } from '../../src/renderer/components/settings/settings-tabs';
 import { DEFAULT_CONFIG, type AppConfig } from '../../src/shared/types';
@@ -293,6 +293,12 @@ describe('buildSettingsSnapshot', () => {
       mobileBridge: { enabled: false, relayMode: 'local', relayUrl: '' },
     });
     expect(storedLocal).toEqual({});
+  });
+
+  it('reports the Agent queue switch when it is off, and nothing when it is on', () => {
+    expect(buildSettingsSnapshot(withPath(DEFAULT_CONFIG, 'agent.maxConcurrentSessionsEnabled', false)))
+      .toEqual({ 'agent.maxConcurrentSessionsEnabled': 'false' });
+    expect(buildSettingsSnapshot(withPath(DEFAULT_CONFIG, 'agent.maxConcurrentSessionsEnabled', true))).toEqual({});
   });
 
   it('compares the raw number to the default, so a value inside the default bucket range is still a deviation', () => {

@@ -12,7 +12,13 @@ import { jsonlEarlierHistory, readJsonlHistoryPage, splitJsonlLines, stampOrigin
 import { parseWindowBytes, prependTruncationMarker } from '../../shared/transcript-truncation';
 import { timeSyncWork } from '../../../diagnostics/event-loop-lag';
 import { grokAgentHostUsageJsonPath, grokTranscriptReadPath, grokUpdatesJsonlPath } from './session-paths';
-import { cursorDisplayedUserText, parseCursorClock } from '../cursor/transcript-parser';
+import {
+  cursorAssistantBlocks,
+  cursorDisplayedUserText,
+  cursorMinuteMark,
+  cursorTimestampBefore,
+  cursorUserTimestampMs,
+} from '../cursor/transcript-parser';
 import type { CliPlace } from '../../shared/cli-target';
 
 /** Grok uuids number lines (see below), so the tail, its notice and every page count them. */
@@ -71,7 +77,11 @@ export async function parseGrokTranscript(
   // window: these uuids are the persisted citation anchors that
   // `sliceTranscriptAroundUuid` resolves against, so renumbering them when a
   // transcript grows past the cap would silently break every stored citation.
-  const entries = parseGrokLines(agentSessionId, splitJsonlLines(window.text, window.startByte, window.omittedLineCount));
+  const entries = parseGrokLines(
+    agentSessionId,
+    splitJsonlLines(window.text, window.startByte, window.omittedLineCount),
+    () => cursorTimestampBefore(filePath, window.startByte),
+  );
   // The notice carries the cursor the Conversation viewer pages the left-out
   // history from (`readGrokTranscriptPage`), with the line count the uuids need.
   return {
@@ -98,7 +108,11 @@ export async function parseGrokTranscriptWindow(
 ): Promise<ParsedTranscriptWindow> {
   const window = await readJsonlWindow(filePath, { startByte, maxBytes, countOmittedLines: UUIDS_NUMBER_LINES });
   return {
-    entries: parseGrokLines(agentSessionId, splitJsonlLines(window.text, window.startByte, window.omittedLineCount)),
+    entries: parseGrokLines(
+      agentSessionId,
+      splitJsonlLines(window.text, window.startByte, window.omittedLineCount),
+      () => cursorTimestampBefore(filePath, window.startByte),
+    ),
     sourcePath: filePath,
     nextByteOffset: window.nextByteOffset,
     totalBytes: window.totalBytes,
@@ -121,19 +135,35 @@ export function readGrokTranscriptPage(
     filePath,
     request,
     countLines: UUIDS_NUMBER_LINES,
-    parseLines: (lines) => parseGrokLines(agentSessionId, lines),
+    parseLines: (lines) => parseGrokLines(agentSessionId, lines, () => cursorTimestampBefore(filePath, lines[0]?.byte ?? 0)),
   });
 }
 
 /** Parse whole lines into entries, each stamped with the byte its line starts at. */
-function parseGrokLines(agentSessionId: string, lines: ReadonlyArray<JsonlLine>): TranscriptEntry[] {
-  return timeSyncWork('transcript:parse-grok', () => collectGrokEntries(agentSessionId, lines));
+function parseGrokLines(
+  agentSessionId: string,
+  lines: ReadonlyArray<JsonlLine>,
+  earlierTimestampMs: () => number,
+): TranscriptEntry[] {
+  return timeSyncWork('transcript:parse-grok', () => collectGrokEntries(agentSessionId, lines, earlierTimestampMs));
 }
 
-function collectGrokEntries(agentSessionId: string, lines: ReadonlyArray<JsonlLine>): TranscriptEntry[] {
+function collectGrokEntries(
+  agentSessionId: string,
+  lines: ReadonlyArray<JsonlLine>,
+  earlierTimestampMs: () => number,
+): TranscriptEntry[] {
   const entries: TranscriptEntry[] = [];
   const parseTimeTs = Date.now();
-  let carriedTimestampMs = 0;
+  // The clock a 2.x line with none of its own carries: the latest user clock
+  // in this window, else the one before the window, read the first time a
+  // line needs it (as Cursor does). A 1.x line never asks, so a 1.x window
+  // never reads back.
+  let carriedTimestampMs: number | null = null;
+  const readCarriedClockMs = (): number => {
+    if (carriedTimestampMs === null) carriedTimestampMs = earlierTimestampMs();
+    return carriedTimestampMs;
+  };
   for (const { text: line, byte, line: lineNumber } of lines) {
     if (line.length === 0) continue;
     const firstNew = entries.length;
@@ -141,18 +171,13 @@ function collectGrokEntries(agentSessionId: string, lines: ReadonlyArray<JsonlLi
       `${agentSessionId}:${lineNumber ?? 0}`,
       line,
       parseTimeTs,
-      () => carriedTimestampMs,
+      readCarriedClockMs,
       entries,
     );
     if (userClockMs > 0) carriedTimestampMs = userClockMs;
     stampOrigin(entries, firstNew, agentSessionId, byte);
   }
   return entries;
-}
-
-/** The minute mark for an entry stamped from a Grok 2.x user clock. None when there is no clock. */
-function minuteMark(ts: number): { tsPrecision?: 'minute' } {
-  return ts > 0 ? { tsPrecision: 'minute' } : {};
 }
 
 /**
@@ -178,16 +203,16 @@ function parseGrokRecord(
     const stored = extractTextContent(raw.message.content) ?? '';
     const text = cursorDisplayedUserText(stored);
     if (!text) return 0;
-    const ownClockMs = grokAgentHostUserClockMs(stored);
+    const ownClockMs = cursorUserTimestampMs(stored);
     const ts = ownClockMs > 0 ? ownClockMs : readCarriedClockMs();
-    entries.push({ kind: 'user', uuid, ts, ...minuteMark(ts), text });
+    entries.push({ kind: 'user', uuid, ts, ...cursorMinuteMark(ts), text });
     return ownClockMs;
   }
   if (raw.role === 'assistant' && isRecord(raw.message)) {
-    const blocks = grokAgentHostAssistantBlocks(raw.message.content, uuid);
+    const blocks = cursorAssistantBlocks(raw.message.content, uuid);
     if (blocks.length === 0) return 0;
     const ts = readCarriedClockMs();
-    entries.push({ kind: 'assistant', uuid, ts, ...minuteMark(ts), blocks });
+    entries.push({ kind: 'assistant', uuid, ts, ...cursorMinuteMark(ts), blocks });
     return 0;
   }
 
@@ -237,39 +262,6 @@ function parseGrokRecord(
   return 0;
 }
 
-function grokAgentHostUserClockMs(text: string): number {
-  const match = text.match(/<timestamp>\s*([\s\S]*?)\s*<\/timestamp>/);
-  if (!match) return 0;
-  return parseCursorClock(match[1]);
-}
-
-function grokAgentHostAssistantBlocks(content: unknown, uuid: string): TranscriptBlock[] {
-  if (!Array.isArray(content)) {
-    const text = typeof content === 'string' ? content.trim() : '';
-    return text.length > 0 ? [{ type: 'text', text }] : [];
-  }
-  const blocks: TranscriptBlock[] = [];
-  let toolIndex = 0;
-  for (const block of content) {
-    if (!isRecord(block)) continue;
-    if (block.type === 'text' && typeof block.text === 'string' && block.text.trim().length > 0) {
-      blocks.push({ type: 'text', text: block.text });
-      continue;
-    }
-    if (block.type === 'tool_use' && typeof block.name === 'string' && block.name.length > 0) {
-      const recordedId = typeof block.id === 'string' && block.id.length > 0 ? block.id : `${uuid}:tool:${toolIndex}`;
-      toolIndex += 1;
-      blocks.push({
-        type: 'tool_use',
-        id: recordedId,
-        name: block.name,
-        input: block.input ?? {},
-      });
-    }
-  }
-  return blocks;
-}
-
 /**
  * Cumulative lifetime tokens from the LAST `turn_completed.usage` in
  * `updates.jsonl` (session-cumulative by measurement). Null when no turn
@@ -297,14 +289,14 @@ export async function grokTranscriptUsage(
   // rewritten in place and is only read when the 1.x ledger is missing or
   // empty.
   if (readWholeFile && latest) return latest;
-  return grokAgentHostUsage(agentSessionId, place);
+  return await grokAgentHostUsage(agentSessionId, place);
 }
 
 /** Token totals from Grok 2.x `usage.json`, which 1.x hosts do not write. */
-function grokAgentHostUsage(agentSessionId: string, place: CliPlace | null): TranscriptUsage | null {
+async function grokAgentHostUsage(agentSessionId: string, place: CliPlace | null): Promise<TranscriptUsage | null> {
   let raw: string;
   try {
-    raw = fs.readFileSync(grokAgentHostUsageJsonPath(agentSessionId, place), 'utf8');
+    raw = await fs.promises.readFile(grokAgentHostUsageJsonPath(agentSessionId, place), 'utf8');
   } catch { // report-ok: Grok 1.x has no usage.json; a missing file is no token totals
     return null;
   }
@@ -399,7 +391,8 @@ function grokToolCallName(update: Record<string, unknown>): string {
   return typeof update.title === 'string' && update.title.length > 0 ? update.title : 'tool';
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+/** A JSON object, not an array or null. Exported for the command-injection verifier. */
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 

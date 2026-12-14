@@ -2,9 +2,9 @@ import { type StateCreator } from 'zustand';
 import { i18n } from '@lingui/core';
 import { msg } from '@lingui/core/runtime-macro';
 import type { ActivityState, Session, SessionInjectSettingsInput } from '../../../shared/types';
-import { isActive, requiresUserInteraction } from '../../../shared/activity-state';
-import { isCommandTerminalSession } from '../../../shared/session-owner';
-import { RefusalError } from '../../../shared/refusal';
+import { isActive, requiresUserInteraction } from '../../../shared/activity-engine/activity-state';
+import { isCommandTerminalSession } from '../../../shared/sessions/session-owner';
+import { RefusalError } from '../../../shared/error-reporting/refusal';
 import { useProjectStore } from '../project-store';
 import { useToastStore } from '../toast-store';
 import { asSentence, ipcFailureToastFields } from '../../lib/ipc-error';
@@ -235,6 +235,9 @@ export interface TransientSessionSlice {
    *  and strand the survivor. Recovery normally re-pairs first, so this only fires
    *  when a window mounts ahead of it. */
   adoptTransientSession: (projectId: string, slot: string, session: Session) => void;
+  commandTerminalReveal: { projectId: string; sessionId: string } | null;
+  requestCommandTerminalReveal: (session: Session) => void;
+  clearCommandTerminalReveal: (sessionId: string) => void;
   /** Kill one slot's transient PTY (IPC) and scrub its renderer state.
    *
    *  Reports which of the three things actually happened, because they are not
@@ -417,6 +420,18 @@ export function createTransientSessionSlice(preserved: {
           [transientKey(projectId, slot)]: buildTransientSessionEntry(projectId, slot, session),
         },
       }));
+    },
+
+    commandTerminalReveal: null,
+    requestCommandTerminalReveal: (session) => {
+      const slot = session.commandTerminalSlot;
+      if (!slot) return;
+      get().upsertSession(session);
+      get().adoptTransientSession(session.projectId, slot, session);
+      set({ commandTerminalReveal: { projectId: session.projectId, sessionId: session.id } });
+    },
+    clearCommandTerminalReveal: (sessionId) => {
+      if (get().commandTerminalReveal?.sessionId === sessionId) set({ commandTerminalReveal: null });
     },
 
     killTransientSessionBySlot: async (projectId, slot, options) => {

@@ -14,7 +14,7 @@ import path from 'node:path';
 import { CopilotAdapter, COPILOT_REMOTE_SESSION_FILES } from '../../src/main/agent/adapters/copilot/copilot-adapter';
 import { RemoteSessionRelay, type RemoteSessionFiles } from '../../src/main/remote/remote-session-relay';
 import type { HostFileWrite } from '../../src/main/remote/protocol/messages';
-import { quoteArg, toForwardSlash } from '../../src/shared/paths';
+import { quoteArg, toForwardSlash } from '../../src/main/shared/paths';
 import { makeFakeSshWorkspace, type FakeSshWorkspace } from './helpers/fake-ssh-host';
 import { MCP_TOKEN, SESSION_ID, sessionFolders, spawnOnHost, type HostSpawn } from './ssh-adapter-spawn-harness';
 

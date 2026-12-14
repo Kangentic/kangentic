@@ -3,9 +3,9 @@ import { Palette } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
 import { HexColorPicker } from 'react-colorful';
 import { Tooltip } from '../../Tooltip';
-import { LABEL_PALETTE } from '../../../../shared/label-palette';
+import { LABEL_PALETTE } from '../../../../shared/board/label-palette';
 
-/** The label palette's swatches, shared with the MCP label tools (`shared/label-palette.ts`). */
+/** The label palette's swatches, shared with the MCP label tools (`shared/board/label-palette.ts`). */
 export const PRESET_COLORS: string[] = LABEL_PALETTE.map((entry) => entry.hex);
 
 /**

@@ -5,9 +5,9 @@ description: "Editing a column in the Column Manager (agent, model, effort and p
 tags: [columns, automations, triggers, plan-mode]
 sources:
   - resource: src/renderer/components/dialogs/board-manager/
-  - resource: src/shared/automation-manifest.ts
+  - resource: src/shared/automations/automation-manifest.ts
     title: AUTOMATION_MANIFEST
-  - resource: src/shared/first-message.ts
+  - resource: src/shared/automations/first-message.ts
     title: the built-in Send first message row
 ---
 # Columns and automations
@@ -39,7 +39,7 @@ the left, the column's automations on the right.
 | **After Plan Mode** | For plan-mode columns: where the task goes when the plan is approved. Pick a column, shown with its icon in its color; picking the column itself keeps the task where it is |
 | **Hand off context when the agent changes** | The new agent picks up the previous agent's conversation instead of starting from the task description |
 | **Which conversation this column uses** | Main continues the task's conversation, and Isolated starts a new one on every entry. An isolated column suits a code review or any pass that should not inherit the work before it. A split icon marks an isolated column in the column list, in **All columns**, and on this control's Isolated option |
-| **Run one agent in this column at a time** | Other tasks wait in this column and start in the order they arrived, for a column whose work must not overlap, such as merging. See [Running one agent at a time](#running-one-agent-at-a-time) |
+| **Run one agent in this column at a time** | Other tasks wait below it and start from the top down, for a column whose work must not overlap, such as merging. See [Running one agent at a time](#running-one-agent-at-a-time) |
 
 The column's message to its agent is no longer a field here. It is an automation, and it lives in
 the list on the right: see [Automations](#automations) below.
@@ -52,10 +52,13 @@ When a column's agent override differs from the current session's agent, moving 
 ## Running one agent at a time
 
 Turn on **Run one agent in this column at a time**, at the bottom of a column's Sessions section,
-and one task's agent runs there while the rest wait their turn.
+and one task's agent runs there while the rest wait their turn. The column's cards sort in the order
+they will run: the running task on top, then the tasks in line, then the paused ones.
 
 - An agent holds the column while it is working or waiting on you. A paused or queued task does not.
-- The order is when each task entered the column. Dragging cards within the column does not change it, and a task that leaves joins the end if it comes back.
+- Drag a card up or down to change the line. The running card stays on top, so a card dropped above it is first in line.
+- A card you drag in from another column joins the line where you drop it. One that an agent, an automation or a workflow moves in joins the end.
+- A paused card, or one with no agent, sits below the line. Resuming it puts it back in its place in line.
 - A task that arrives with its agent still running has that agent paused, and on its turn it resumes the same conversation.
 - Every start and resume waits its turn, and **Max concurrent sessions** in Settings still applies on top.
 - Turning it on stops nothing: agents already running in the column carry on, and the limit applies from the next start.
@@ -128,7 +131,8 @@ opens a menu in three groups, cheapest check first, and each pick adds one line:
   followed by "not signed off" does not. A message Kangentic typed (a column message, a nudge) never
   counts as yours, and neither does one you sent while no agent was running, which Kangentic hands
   to the next agent itself. It is how the Design column's **On to Planning** row moves a card when
-  you type "signed off", in the agent's first turn too. The column's own opening message never
+  your message starts with "signed off", in the agent's first turn too. A message that only mentions
+  it leaves the card where it is. The column's own opening message never
   counts as yours. When Kangentic cannot read the turn exactly (a turn over 32 MB, Run again), the
   row does not run. It needs an agent that reports the messages you send
   (Claude Code today), and the menu leaves it out for any other. Reply and Prompt share one field,
@@ -156,7 +160,8 @@ out of their column always runs them, and their Frequency limits only the moves 
 Both start off.
 
 **A card the board stopped.** The card's amber envelope turns into a pennant when its agent has
-finished and nothing will move it until you act. That is one of two things, in a column with On agent
+finished and nothing will move it until you act. A workflow task whose workflow stalled on it wears
+the pennant too, below. That is one of two things, in a column with On agent
 turn end rows: a Move to column row would have run but has used up its Frequency, or the agent says
 it cannot go on until a person does something, in any words. The second is judged by the Automation
 agent after your rows have run, at a small model cost, only when no row moved the task or messaged
@@ -165,8 +170,9 @@ prompt can ask for it. With no Automation agent, only that line and a spent row 
 shows only when the app knows, so a turn that just ends on an unexpected line keeps the envelope. It
 has no tooltip: open the task to read why. It goes when the card leaves the column, or, for what the
 agent said, when a later turn no longer says so. A spent row's pennant stays until a person moves
-the card. On a workflow task it shows when the agent ends on `Needs owner:` or recovery runs out, not
-while recovery is still trying.
+the card. On a workflow task it shows when the agent ends on `Needs owner:` or the task stalls, not
+while recovery is still trying. A stalled task keeps it while its agent is paused, and wears it too
+if it never started. A stalled task whose agent is working shows the working ring instead.
 
 **A row held for its owner.** The `Needs owner:` line also holds the column's Send message rows
 that have no Condition and no Text match, since each would only ask the agent to go on. Each one

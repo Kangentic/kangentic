@@ -18,7 +18,7 @@ import {
   normalizeEntry,
 } from '../../src/main/git/worktree-copy/entry-path';
 import { WorktreeCopyLimitError } from '../../src/main/git/worktree-errors';
-import { isUserConfigurationError } from '../../src/shared/user-configuration-error';
+import { isUserConfigurationError } from '../../src/shared/error-reporting/user-configuration-error';
 
 let workspace: string;
 let projectPath: string;

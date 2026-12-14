@@ -16,7 +16,7 @@
  *         (`src/main/agent/shared/browser-policy-hook.ts`):
  *         {
  *           toolField: string,        stdin field naming the tool
- *           toolPrefix: string,       what an MCP tool name starts with ("mcp__")
+ *           toolPrefix: string,       what an MCP tool name starts with ("mcp__", or "" for nothing)
  *           serverSeparator: string,  what ends the server name ("__")
  *           servers: string[],        server names denied exactly
  *           serverTokens: string[],   lowercase fragments that deny a server name
@@ -67,7 +67,7 @@ function fill(template, toolName) {
 
 /** The server segment of an MCP tool name, or null for any other tool. */
 function serverOf(toolName, prefix, separator) {
-  if (typeof prefix !== 'string' || prefix.length === 0 || !toolName.startsWith(prefix)) return null;
+  if (typeof prefix !== 'string' || !toolName.startsWith(prefix)) return null;
   const rest = toolName.slice(prefix.length);
   const end = typeof separator === 'string' && separator.length > 0 ? rest.indexOf(separator) : -1;
   if (end <= 0) return null;

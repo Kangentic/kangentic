@@ -7,7 +7,7 @@ import {
   droidTranscriptFilePath,
   readDroidTranscriptPage,
 } from '../../src/main/agent/adapters/droid/transcript-parser';
-import { transcriptToMarkdown } from '../../src/shared/transcript-format';
+import { transcriptToMarkdown } from '../../src/shared/conversation/transcript-format';
 import { setParseWindowBytesForTests } from '../../src/main/agent/shared/transcript-truncation';
 import { expectPagesTile } from './helpers/history-page-tiling';
 

@@ -3,6 +3,7 @@ import { Plus, Inbox, GripVertical } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { DndContext, DragOverlay } from '@dnd-kit/core';
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
+import { DND_ACCESSIBILITY } from '../../utils/dnd-accessibility';
 import { DataTable, columnCellProps, DATA_TABLE_GRIP_WIDTH_PX } from '../DataTable';
 import { BacklogContextMenu, MENU_TRIGGER_GAP_PX } from './BacklogContextMenu';
 import { BacklogBulkToolbar } from './BacklogBulkToolbar';
@@ -233,6 +234,7 @@ export function BacklogView() {
         ) : (
           <>
             <DndContext
+              accessibility={DND_ACCESSIBILITY}
               key={hmrGeneration}
               sensors={sensors}
               collisionDetection={collisionDetection}

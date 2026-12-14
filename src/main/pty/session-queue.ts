@@ -1,7 +1,7 @@
 import type { SpawnSessionInput } from '../../shared/types';
 import { isShuttingDown } from '../shutdown-state';
 import { sessionManagerReporter } from './session-manager-report';
-import { isShellPaneSession } from '../../shared/session-owner';
+import { isShellPaneSession, takesNoAgentSlot } from '../../shared/sessions/session-owner';
 
 interface QueueEntry {
   input: SpawnSessionInput & { id: string };
@@ -13,7 +13,7 @@ type ActiveCountFn = () => number;
 export type QueuedInput = SpawnSessionInput & { id: string };
 
 /** What a gate reads about a start. */
-export type GatedInput = Pick<SpawnSessionInput, 'taskId' | 'projectId' | 'transient' | 'workflowId' | 'shellFor'>;
+export type GatedInput = Pick<SpawnSessionInput, 'taskId' | 'projectId' | 'transient' | 'workflowId' | 'shellFor' | 'designAgentFor'>;
 
 /** A task holding, or reserving, an agent slot in whichever column it is in. */
 export interface ColumnHolder {
@@ -86,8 +86,8 @@ export class SessionQueue {
    * cannot be read must not strand a task.
    */
   shouldQueue(input?: GatedInput): boolean {
-    // A shell pane runs no agent, so no agent limit holds it.
-    if (input?.shellFor) return false;
+    // A shell pane runs no agent, and a Design agent runs beside the cap: no agent limit holds either.
+    if (input && takesNoAgentSlot(input)) return false;
     if (this.getActiveCount() >= this.maxConcurrent) return true;
     return input ? this.gateBlocks(input) : false;
   }

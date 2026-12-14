@@ -36,7 +36,7 @@ vi.mock('../../src/renderer/stores/session-store', () => ({
   },
 }));
 
-import { popOutInstanceKey } from '../../src/shared/pop-out';
+import { popOutInstanceKey } from '../../src/shared/pop-out/pop-out';
 import { reportRendererFailure } from '../../src/renderer/utils/renderer-failure';
 import {
   PENDING_TASK_LINK_MS,

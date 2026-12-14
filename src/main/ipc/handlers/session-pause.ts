@@ -27,7 +27,7 @@ import { abortInFlightResume } from './session-resume-controllers';
 import { handlerStepReporter } from '../helpers/handler-step-report';
 import type { Session, SuspendedBy } from '../../../shared/types';
 import type { IpcContext } from '../ipc-context';
-import { RefusalError } from '../../../shared/refusal';
+import { RefusalError } from '../../../shared/error-reporting/refusal';
 
 /**
  * `paused`: the task had a live session and it is now suspended.

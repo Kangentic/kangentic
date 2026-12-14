@@ -52,7 +52,7 @@ import {
 } from './route-slice';
 import type { ConversationViewPaging, InitialPosition } from './ConversationView';
 import { reportRendererFailure } from '../../utils/renderer-failure';
-import { transcriptToMarkdown } from '../../../shared/transcript-format';
+import { transcriptToMarkdown } from '../../../shared/conversation/transcript-format';
 import {
   applyTranscriptDelta,
   type ConversationTabRequest,

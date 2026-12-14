@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { isVersionAtLeast, parseGitVersion } from '../../src/main/git/git-version';
-import { MINIMUM_GIT_VERSION, MINIMUM_GIT_VERSION_DISPLAY } from '../../src/shared/git-minimum-version';
+import { MINIMUM_GIT_VERSION, MINIMUM_GIT_VERSION_DISPLAY } from '../../src/shared/git/git-minimum-version';
 
 const { mockRaw } = vi.hoisted(() => ({ mockRaw: vi.fn() }));
 

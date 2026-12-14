@@ -1,3 +1,5 @@
+import type { MessageDescriptor } from '@lingui/core';
+import { msg } from '@lingui/core/runtime-macro';
 import type {
   BoardActionConfig,
   BoardAutomationFilter,
@@ -7,9 +9,28 @@ import type {
   PermissionMode,
   ShortcutConfig,
 } from '../../../shared/types';
-import { AUTOMATION_TRIGGER_FILE_KEYS } from '../../../shared/automation-manifest';
-import { RefusalError } from '../../../shared/refusal';
-import { boardFilterUsesModes } from '../../../shared/automation-filter';
+import { AUTOMATION_TRIGGER_FILE_KEYS } from '../../../shared/automations/automation-manifest';
+import { RefusalError } from '../../../shared/error-reporting/refusal';
+import { boardFilterUsesModes } from '../../../shared/automations/automation-filter';
+import { englishText } from '../../../shared/i18n/english';
+import type { TextTranslator } from '../../../shared/i18n/text';
+
+/**
+ * The warnings one apply collects, each turned into text as it is added. The
+ * board's banner reads them in the UI language and an agent registering a
+ * project reads them in English, so the caller says which `translate` to use.
+ * `push` takes a message, never a plain string, so a warning cannot skip translation.
+ */
+export interface BoardWarnings {
+  lines: string[];
+  translate: TextTranslator;
+  push: (warning: MessageDescriptor) => void;
+}
+
+export function collectBoardWarnings(translate: TextTranslator): BoardWarnings {
+  const lines: string[] = [];
+  return { lines, translate, push: (warning) => { lines.push(translate(warning)); } };
+}
 
 /**
  * The `kangentic.json` file format this build reads and writes. Bump it on any
@@ -32,8 +53,13 @@ import { boardFilterUsesModes } from '../../../shared/automation-filter';
  * and a filter kind's `{ "with", "without" }` form. Stamped only on a file that
  * uses one: a format 3 build would send that first message to every task, and
  * read a two-list kind as a guard it does not know.
+ *
+ * Format 5 (#1403) added the top-level `prompts` list and retired a shortcut's
+ * `display`. Stamped only on a file that holds a prompt: a format 4 build
+ * rebuilds the file without a key it does not know, so it would delete every
+ * Team prompt on its first column edit.
  */
-export const CURRENT_VERSION = 4;
+export const CURRENT_VERSION = 5;
 
 /** The last format that wrote none of format 2's keys. */
 const FORMAT_WITHOUT_CONDITION_LINES = 1;
@@ -47,18 +73,22 @@ const FORMAT_WITH_FIRST_MESSAGE = 3;
 /** The format that added the first message's Condition and a kind's Without list. */
 const FORMAT_WITH_WITHOUT_LISTS = 4;
 
+/** The format that added the top-level `prompts` list. */
+export const FORMAT_WITH_PROMPTS = 5;
+
 /** A column's first message, under its `automations` (see `BoardFirstMessageConfig`). */
 export const FIRST_MESSAGE_FILE_KEY = 'firstMessage';
 
 /**
  * The format a file of these columns needs: the oldest one that can hold
- * everything in them. Format 4 when some column's first message has a
- * Condition, or some filter kind is written in its two-list form. Format 3 when
- * some column carries a first message. Format 2 when some row has a `filter`,
- * or a `condition` with both kinds, since an older build reads either one as a
- * guard it does not know and keeps its column instead.
+ * everything in them. Format 5 when the file holds a prompt. Format 4 when some
+ * column's first message has a Condition, or some filter kind is written in its
+ * two-list form. Format 3 when some column carries a first message. Format 2
+ * when some row has a `filter`, or a `condition` with both kinds, since an older
+ * build reads either one as a guard it does not know and keeps its column instead.
  */
-export function fileFormatVersionFor(columns: readonly BoardColumnConfig[]): number {
+export function fileFormatVersionFor(columns: readonly BoardColumnConfig[], prompts?: unknown): number {
+  if (Array.isArray(prompts) && prompts.length > 0) return FORMAT_WITH_PROMPTS;
   let version = FORMAT_WITHOUT_CONDITION_LINES;
   for (const column of columns) {
     const automations: unknown = column.automations;
@@ -99,7 +129,7 @@ export function isNewerFileFormat(version: unknown): boolean {
 }
 
 /** The file's `version` as it reads in a message. */
-function describeVersion(version: unknown): string {
+export function describeVersion(version: unknown): string {
   return typeof version === 'number' || typeof version === 'string' ? String(version) : JSON.stringify(version);
 }
 
@@ -108,9 +138,10 @@ function describeVersion(version: unknown): string {
  * and every write to kangentic.json refuses until this build is updated: a
  * build that cannot read a key cannot write it back either.
  */
-export function newerFormatReason(version: unknown): string {
-  return `${TEAM_FILE} was saved by a newer version of Kangentic (file format ${describeVersion(version)}, this build reads format ${CURRENT_VERSION}). `
-    + 'The board shows what this build can read, and board edits are not saved to the file until you update.';
+export function newerFormatReason(version: unknown): MessageDescriptor {
+  const fileFormat = describeVersion(version);
+  const readableFormat = CURRENT_VERSION;
+  return msg`kangentic.json was saved by a newer version of Kangentic (file format ${{ fileFormat }}, this build reads format ${{ readableFormat }}). The board shows what this build can read, and board edits are not saved to the file until you update.`;
 }
 
 /**
@@ -125,24 +156,26 @@ export function newerFormatReason(version: unknown): string {
  */
 export const LEGACY_FILE_KEYS = {
   /** A row's Text match before `condition.text`. */
-  finalLine: { label: 'finalLine', lastVersion: 1 },
+  finalLine: { lastVersion: 1 },
   /** A row's Agent evaluation as a plain string, before `condition.agent`. */
-  textCondition: { label: 'a condition written as text', lastVersion: 1 },
+  textCondition: { lastVersion: 1 },
   /** The `send_command` row type, before `send_message`. */
-  sendCommandType: { label: 'the send_command type', lastVersion: 1 },
+  sendCommandType: { lastVersion: 1 },
   /** A Send message row's `command` key, before `message`. */
-  commandField: { label: 'command', lastVersion: 1 },
+  commandField: { lastVersion: 1 },
   /** A column's `autoCommand` and `autoCommandMode`, before automations. */
-  autoCommand: { label: 'autoCommand', lastVersion: 1 },
+  autoCommand: { lastVersion: 1 },
   /** A column's `permissionStrategy`, before `permissionMode`. */
-  permissionStrategy: { label: 'permissionStrategy', lastVersion: 1 },
+  permissionStrategy: { lastVersion: 1 },
   /** A `permissionMode` value from before the rename (`bypass-permissions`, ...). */
-  legacyPermissionValue: { label: 'an old permissionMode value', lastVersion: 1 },
+  legacyPermissionValue: { lastVersion: 1 },
   /** The top-level `actions` list, before column automations. */
-  actions: { label: 'actions', lastVersion: 1 },
+  actions: { lastVersion: 1 },
   /** The top-level `transitions` list, before column automations. */
-  transitions: { label: 'transitions', lastVersion: 1 },
-} as const satisfies Record<string, { label: string; lastVersion: number }>;
+  transitions: { lastVersion: 1 },
+  /** A shortcut's `display` (header, menu or both), before every shortcut showed in both. */
+  shortcutDisplay: { lastVersion: 4 },
+} as const satisfies Record<string, { lastVersion: number }>;
 
 export type LegacyFileKey = keyof typeof LEGACY_FILE_KEYS;
 
@@ -154,11 +187,6 @@ export type LegacyFileKey = keyof typeof LEGACY_FILE_KEYS;
 export function legacyKeyReadable(key: LegacyFileKey, formatVersion: unknown): boolean {
   if (formatVersion === undefined || formatVersion === null) return true;
   return typeof formatVersion === 'number' && formatVersion <= LEGACY_FILE_KEYS[key].lastVersion;
-}
-
-/** "uses finalLine, which file format 2 no longer reads." */
-export function retiredKeyPhrase(key: LegacyFileKey, formatVersion: unknown): string {
-  return `uses ${LEGACY_FILE_KEYS[key].label}, which file format ${describeVersion(formatVersion)} no longer reads.`;
 }
 
 /**
@@ -282,48 +310,57 @@ function isMergeableTeamList(value: unknown): boolean {
  * instead of falling back to the database with a message. Automations are not
  * checked here: a bad one is a warning in `apply-automations.ts`, never a
  * reason to reject the whole file.
+ *
+ * English by default, for the log and an agent; the board's banner passes the
+ * UI's translator.
  */
-export function validateBoardConfig(config: BoardConfig): string | null {
-  const fallback = 'Board loaded from local database.';
+export function validateBoardConfig(config: BoardConfig, translate: TextTranslator = englishText): string | null {
+  const found = boardConfigProblem(config);
+  if (found === null) return null;
+  const problem = translate(found);
+  return translate(msg`${{ problem }} Board loaded from local database.`);
+}
+
+function boardConfigProblem(config: BoardConfig): MessageDescriptor | null {
   if (!config.version) {
-    return `kangentic.json is missing the version field. ${fallback}`;
+    return msg`kangentic.json is missing the version field.`;
   }
 
   const columns: unknown = config.columns;
   if (isMalformedList(columns)) {
-    return `kangentic.json has a columns value that is not a list. ${fallback}`;
+    return msg`kangentic.json has a columns value that is not a list.`;
   }
   if (!Array.isArray(columns) || columns.length === 0) {
-    return `kangentic.json has no columns defined. ${fallback}`;
+    return msg`kangentic.json has no columns defined.`;
   }
   for (const column of columns) {
     if (!isJsonObject(column)) {
-      return `kangentic.json has a column that is not an object. ${fallback}`;
+      return msg`kangentic.json has a column that is not an object.`;
     }
     if (typeof column.name !== 'string') {
-      return `kangentic.json has a column with no name. ${fallback}`;
+      return msg`kangentic.json has a column with no name.`;
     }
   }
 
   const actions: unknown = config.actions;
   if (isMalformedList(actions)) {
-    return `kangentic.json has an actions value that is not a list. ${fallback}`;
+    return msg`kangentic.json has an actions value that is not a list.`;
   }
   if (Array.isArray(actions) && !actions.every(isJsonObject)) {
-    return `kangentic.json has an action that is not an object. ${fallback}`;
+    return msg`kangentic.json has an action that is not an object.`;
   }
 
   const transitions: unknown = config.transitions;
   if (isMalformedList(transitions)) {
-    return `kangentic.json has a transitions value that is not a list. ${fallback}`;
+    return msg`kangentic.json has a transitions value that is not a list.`;
   }
   if (Array.isArray(transitions)) {
     for (const transition of transitions) {
       if (!isJsonObject(transition)) {
-        return `kangentic.json has a transition that is not an object. ${fallback}`;
+        return msg`kangentic.json has a transition that is not an object.`;
       }
       if (!Array.isArray(transition.actions)) {
-        return `kangentic.json has a transition whose actions is not a list. ${fallback}`;
+        return msg`kangentic.json has a transition whose actions is not a list.`;
       }
     }
   }
@@ -331,7 +368,8 @@ export function validateBoardConfig(config: BoardConfig): string | null {
   const columnNames = new Set<string>();
   for (const column of config.columns) {
     if (columnNames.has(column.name)) {
-      return `kangentic.json has duplicate column name '${column.name}'. ${fallback}`;
+      const columnName = column.name;
+      return msg`kangentic.json has duplicate column name "${{ columnName }}".`;
     }
     columnNames.add(column.name);
   }
@@ -340,7 +378,8 @@ export function validateBoardConfig(config: BoardConfig): string | null {
     const actionNames = new Set<string>();
     for (const action of config.actions) {
       if (actionNames.has(action.name)) {
-        return `kangentic.json has duplicate action name '${action.name}'. ${fallback}`;
+        const actionName = action.name;
+        return msg`kangentic.json has duplicate action name "${{ actionName }}".`;
       }
       actionNames.add(action.name);
     }

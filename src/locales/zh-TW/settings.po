@@ -33,8 +33,9 @@ msgid "{agentName} uses this variable, set where Kangentic started, ahead of any
 msgstr "{agentName} 會優先使用此變數 (於 Kangentic 啟動處設定)，而非此處的任何帳戶。"
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
+#, fuzzy
 msgid "{allowedCount} of {totalCount} permissions allowed"
-msgstr ""
+msgstr "已允許 {allowedCount} 項權限 (共 {totalCount} 項)"
 
 #: src/renderer/components/settings/tabs/McpServerTab.tsx
 msgid "{blurb}. Opens the docs page."
@@ -271,8 +272,9 @@ msgid "Accounts"
 msgstr "帳戶"
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+#, fuzzy
 msgid "Act on agents, tasks and this computer"
-msgstr ""
+msgstr "操作代理、任務和這部電腦"
 
 #: src/renderer/components/settings/accounts/AccountRow.tsx
 #, fuzzy
@@ -294,13 +296,19 @@ msgstr "新增帳戶"
 msgid "Add host"
 msgstr "新增主機"
 
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+#, fuzzy
+msgid "Add prompt"
+msgstr "新增提示詞"
+
 #: src/renderer/components/settings/tabs/ShortcutsTab.tsx
 msgid "Add shortcut"
 msgstr "新增快捷鍵"
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
+#, fuzzy
 msgid "Added by the mobile dev rig from a dev build."
-msgstr ""
+msgstr "由行動裝置開發測試環境從開發組建新增。"
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
@@ -353,8 +361,14 @@ msgid "Agent idle"
 msgstr "代理閒置"
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+#, fuzzy
 msgid "Agent output"
-msgstr ""
+msgstr "代理輸出"
+
+#: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
+msgid "Agent queue"
+msgstr "代理佇列"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 msgid "Agent session starts, exit codes, and duration"
@@ -366,8 +380,9 @@ msgid "All"
 msgstr "全部"
 
 #: src/renderer/components/settings/tabs/EditPhoneDialog.tsx
+#, fuzzy
 msgid "All {groupName} permissions"
-msgstr ""
+msgstr "所有{groupName}權限"
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Allow eval"
@@ -382,8 +397,9 @@ msgid "Allow navigation"
 msgstr "允許導覽"
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+#, fuzzy
 msgid "Allow or deny what an agent asks to run"
-msgstr ""
+msgstr "允許或拒絕代理要求執行的內容"
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Allow unsafe operations"
@@ -441,6 +457,11 @@ msgstr "與"
 msgid "Animations"
 msgstr "動畫"
 
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+#, fuzzy
+msgid "Another prompt already has this name."
+msgstr "已有其他提示詞使用此名稱。"
+
 #: src/renderer/components/settings/tabs/DictationTab.tsx
 msgid "API key (optional)"
 msgstr "API 金鑰（選用）"
@@ -463,18 +484,6 @@ msgstr "應用程式啟動、作業系統與版本、架構及應用程式語言
 msgid "Appearance"
 msgstr "外觀"
 
-#: src/renderer/components/settings/tabs/ShortcutsTab.tsx
-msgid "Appears in both the header bar and kebab menu"
-msgstr "同時顯示於標題列與更多選單"
-
-#: src/renderer/components/settings/tabs/ShortcutsTab.tsx
-msgid "Appears in the task detail header bar only"
-msgstr "僅顯示於任務詳細資料標題列"
-
-#: src/renderer/components/settings/tabs/ShortcutsTab.tsx
-msgid "Appears in the task detail kebab menu only"
-msgstr "僅顯示於任務詳細資料更多選單"
-
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Applies after a restart, and does not change agent output or terminal text."
 msgstr "重新啟動後生效，且不會改變代理輸出或終端機文字。"
@@ -482,18 +491,24 @@ msgstr "重新啟動後生效，且不會改變代理輸出或終端機文字。
 #: src/renderer/components/settings/tabs/AccountsTab.tsx
 #, fuzzy
 msgid "Applies to agents that report usage: {agentNames}."
-msgstr "適用於會回報用量的代理程式：{agentNames}。"
+msgstr "適用於會回報用量的代理：{agentNames}。"
 
 #: src/renderer/components/settings/tabs/AccountsTab.tsx
 #, fuzzy
 msgid "Applies to agents that report usage."
-msgstr "適用於會回報用量的代理程式。"
+msgstr "適用於會回報用量的代理。"
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Apply a detected kangentic.json change immediately instead of asking to confirm."
 msgstr "偵測到 kangentic.json 變更時立即套用，不再詢問確認。"
 
 #: src/renderer/components/settings/settings-registry.ts
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgid "Artifact versions"
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
+#: src/renderer/components/settings/settings-tabs.ts
 msgid "Artifacts"
 msgstr "產物"
 
@@ -502,8 +517,9 @@ msgid "Ask us anything about what Kangentic collects."
 msgstr "對 Kangentic 收集的內容有任何問題，歡迎詢問我們。"
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+#, fuzzy
 msgid "Attach a photo or file to a task or agent"
-msgstr ""
+msgstr "將相片或檔案附加至任務或代理"
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Authentication"
@@ -609,13 +625,9 @@ msgid "Board layout"
 msgstr "看板版面配置"
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+#, fuzzy
 msgid "Boards"
-msgstr ""
-
-#: src/renderer/components/settings/tabs/ShortcutsTab.tsx
-msgctxt "shortcut display"
-msgid "Both"
-msgstr "兩者"
+msgstr "看板"
 
 #: src/renderer/components/settings/tabs/ChangesTab.tsx
 msgctxt "diff scope"
@@ -648,6 +660,12 @@ msgstr "已清除瀏覽器資料"
 #, fuzzy
 msgid "Build server"
 msgstr "建置伺服器"
+
+#: src/renderer/components/settings/saved-list.tsx
+#, fuzzy
+msgctxt "saved item scope"
+msgid "Built in"
+msgstr "內建"
 
 #: src/renderer/components/settings/accounts/AccountLoginDialog.tsx
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
@@ -714,8 +732,13 @@ msgid "Choose an agent"
 msgstr "選擇代理"
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+#, fuzzy
 msgid "Choose each permission"
-msgstr ""
+msgstr "逐一選擇權限"
+
+#: src/renderer/components/settings/saved-list.tsx
+msgid "Choose icon"
+msgstr "選擇圖示"
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
 msgid "Choose…"
@@ -755,8 +778,9 @@ msgid "Click opens links in"
 msgstr "點一下開啟連結於"
 
 #: src/renderer/components/settings/settings-registry.ts
-msgid "Click, type and drag. Off is read-only."
-msgstr "按一下、輸入與拖曳。關閉時為唯讀。"
+#, fuzzy
+msgid "Click, type and drag, or read-only when off."
+msgstr "可點按、輸入與拖曳；關閉時為唯讀。"
 
 #: src/renderer/components/settings/tabs/BehaviorTab.tsx
 msgid "Clicking outside never closes a task window"
@@ -787,7 +811,11 @@ msgstr "關閉所有開啟的任務視窗"
 msgid "Closes the focused task window"
 msgstr "關閉目前聚焦的任務視窗"
 
-#: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgid "Closing now will discard your edits to the design guide."
+msgstr ""
+
+#: src/renderer/components/settings/tabs/WorkflowsTab.tsx
 msgid "Closing now will discard your edits to the workflow agent prompt."
 msgstr "現在關閉將捨棄你對工作流程代理提示詞的編輯。"
 
@@ -898,9 +926,10 @@ msgid "Continue"
 msgstr "繼續"
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+#, fuzzy
 msgctxt "phone permission group"
 msgid "Control"
-msgstr ""
+msgstr "控制"
 
 #: src/renderer/components/settings/tabs/KnowledgeGraphTab.tsx
 msgid "Conversations"
@@ -926,6 +955,18 @@ msgstr "已複製"
 #: src/renderer/components/settings/tabs/AgentTab.tsx
 msgid "Copied!"
 msgstr "已複製！"
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+#, fuzzy
+msgctxt "duplicated prompt name"
+msgid "copy"
+msgstr "複本"
+
+#: src/renderer/components/settings/tabs/ShortcutsTab.tsx
+#, fuzzy
+msgctxt "duplicated shortcut name"
+msgid "copy"
+msgstr "複本"
 
 #: src/renderer/components/settings/tabs/AgentTab.tsx
 msgctxt "verb"
@@ -968,8 +1009,9 @@ msgid "Couldn't add account"
 msgstr "無法新增帳戶"
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
+#, fuzzy
 msgid "Couldn't change permissions"
-msgstr ""
+msgstr "無法變更權限"
 
 #: src/renderer/components/settings/tabs/BrowserTab.tsx
 msgid "Couldn't clear browser data"
@@ -989,8 +1031,9 @@ msgid "Couldn't save base branch"
 msgstr "無法儲存基底分支"
 
 #: src/renderer/components/settings/tabs/EditPhoneDialog.tsx
+#, fuzzy
 msgid "Couldn't save phone"
-msgstr ""
+msgstr "無法儲存手機"
 
 #: src/renderer/components/settings/tabs/ShortcutsTab.tsx
 msgid "Couldn't save shortcuts"
@@ -1010,6 +1053,11 @@ msgstr "無法開始登入"
 msgid "Count merge bypass as ready"
 msgstr "略過審查視為就緒"
 
+#: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
+msgid "Counts agents across every project on this computer; a shell pane takes no slot."
+msgstr "計入這部電腦上所有專案的代理；Shell 窗格不佔名額。"
+
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 msgid "Crash and error reports go to Sentry so bugs can be diagnosed and fixed. Stack traces are recorded with machine-specific paths removed from app code; no task content, code, or personal data is attached."
 msgstr "當機與錯誤報告會傳送到 Sentry，以便診斷並修正錯誤。記錄的堆疊追蹤已移除程式碼中的電腦專屬路徑，且不附加任何任務內容、程式碼或個人資料。"
@@ -1019,8 +1067,9 @@ msgid "Crash reports"
 msgstr "當機報告"
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+#, fuzzy
 msgid "Create, edit and delete tasks; pause workflows"
-msgstr ""
+msgstr "建立、編輯及刪除任務；暫停工作流程"
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "CSS font-family for the terminal"
@@ -1051,7 +1100,7 @@ msgstr "自訂"
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
 msgctxt "phone permissions"
 msgid "Custom"
-msgstr ""
+msgstr "自訂"
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 msgctxt "relay"
@@ -1132,10 +1181,32 @@ msgstr "變更面板的 Git 差異預設版面：並排或內嵌 (整合)。"
 msgid "Default URL"
 msgstr "預設 URL"
 
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgctxt "artifacts on done"
+msgid "Delete"
+msgstr ""
+
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgid "Deletes the task's artifacts when it reaches Done"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/TaskTab.tsx
 msgctxt "card preview"
 msgid "Description"
 msgstr "描述"
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Design agent"
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgid "Design guide"
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Designs from the Artifacts view's notes in the background, and unset leaves that to the task's own agent."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/NotificationsTab.tsx
 msgctxt "notification table column"
@@ -1151,8 +1222,9 @@ msgid "Detected shell name"
 msgstr "偵測到的 Shell 名稱"
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
+#, fuzzy
 msgid "Dev"
-msgstr ""
+msgstr "開發"
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Dev inspection bridge"
@@ -1188,22 +1260,17 @@ msgstr "聽寫因連續當機而停止。請重新啟動 Kangentic 再試一次�
 msgid "Diff view"
 msgstr "差異檢視"
 
-#: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
+#: src/renderer/components/settings/tabs/PromptSettingField.tsx
 msgid "Discard"
 msgstr "捨棄"
 
-#: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
+#: src/renderer/components/settings/tabs/PromptSettingField.tsx
 msgid "Discard unsaved changes?"
 msgstr "要捨棄未儲存的變更嗎？"
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 msgid "Disconnected"
 msgstr "已中斷連線"
-
-#: src/renderer/components/settings/tabs/ShortcutsTab.tsx
-msgctxt "noun"
-msgid "Display"
-msgstr "顯示位置"
 
 #: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/tabs/LanguageTab.tsx
@@ -1224,6 +1291,11 @@ msgstr "正在下載"
 msgid "Drag to reorder"
 msgstr "拖曳以重新排序"
 
+#: src/renderer/components/settings/saved-list.tsx
+#, fuzzy
+msgid "Duplicate"
+msgstr "複製"
+
 #: src/renderer/components/settings/tabs/McpServerTab.tsx
 msgid "Each agent session gets a local MCP server and discovers these tools on its own. Tasks an agent creates appear on the board with a toast."
 msgstr "每個代理工作階段都會取得一個本機 MCP 伺服器，並自行探索這些工具。代理建立的任務會出現在看板上，並顯示提示。"
@@ -1234,17 +1306,15 @@ msgid "Edit"
 msgstr "編輯"
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
+#, fuzzy
 msgid "Edit name and permissions"
-msgstr ""
+msgstr "編輯名稱和權限"
 
 #: src/renderer/components/settings/tabs/EditPhoneDialog.tsx
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
+#, fuzzy
 msgid "Edit phone"
-msgstr ""
-
-#: src/renderer/components/settings/tabs/ShortcutsTab.tsx
-msgid "Editors"
-msgstr "編輯器"
+msgstr "編輯手機"
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Effort"
@@ -1253,6 +1323,16 @@ msgstr "推理強度"
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Elapsed time"
 msgstr "已用時間"
+
+#: src/renderer/components/settings/tabs/ShortcutsTab.tsx
+#, fuzzy
+msgid "Enter a label and a command."
+msgstr "請輸入標籤和命令。"
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+#, fuzzy
+msgid "Enter a name and a plain-text message."
+msgstr "請輸入名稱和純文字訊息。"
 
 #: src/renderer/components/settings/tabs/AgentTab.tsx
 msgid "Enter path manually"
@@ -1282,14 +1362,15 @@ msgid "Every hotkey is at its default"
 msgstr "所有快速鍵皆為預設值"
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+#, fuzzy
 msgid "Everything, including what later updates add"
-msgstr ""
+msgstr "所有權限，包括日後更新新增的權限"
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Execution"
 msgstr "執行方式"
 
-#: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
+#: src/renderer/components/settings/tabs/PromptSettingField.tsx
 msgid "Expand"
 msgstr "展開"
 
@@ -1331,12 +1412,9 @@ msgid "File sort"
 msgstr "檔案排序"
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+#, fuzzy
 msgid "File uploads"
-msgstr ""
-
-#: src/renderer/components/settings/tabs/ShortcutsTab.tsx
-msgid "Files & Terminal"
-msgstr "檔案與終端機"
+msgstr "檔案上傳"
 
 #: src/renderer/components/settings/tabs/GitTab.tsx
 msgid "Files to copy into a worktree"
@@ -1402,8 +1480,8 @@ msgstr "失敗的自動化的觸發方式；對於貼上的訊息，還包括描
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
-msgid "For a failed git step, fixed codes for what git refused and the reason the system gave (never git's own text)"
-msgstr "git 步驟失敗時，描述 git 拒絕了什麼及系統所給原因的固定代碼（絕不包含 git 原文）"
+msgid "For a failed git step, fixed codes for which git command failed, what git refused and the reason the system gave (never git's own text)"
+msgstr "git 步驟失敗時，表示哪個 git 命令失敗、git 拒絕了什麼，以及系統所給原因的固定代碼（絕不包含 git 的原文）"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 msgid "For a handled error, its type, a fixed failure code and, for an interface crash, the names of the components it was in (never the error's own text)"
@@ -1416,8 +1494,28 @@ msgstr "提取要求讀取的輸出無法讀取時，描述其形式的固定代
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "For a task folder that could not be removed, whether the app had just stopped a process there and whether what held it was the app's own (never which program)"
+msgstr "任務資料夾無法移除時，應用程式是否剛在該處停止某個處理程序，以及佔用該資料夾的是否為應用程式本身（絕不包含是哪個程式）"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
+msgid "For an agent that failed to start on an SSH host, whether a dropped connection lost the host's answer and whether the host had the request (never which host)"
+msgstr "代理在 SSH 主機上啟動失敗時，連線中斷是否導致主機的回覆遺失，以及主機是否已收到要求（絕不包含是哪一台主機）"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
+msgid "For an agent that failed to start, where its hooks found Node.js and a fixed code for a program the shell could not find (never its name)"
+msgstr "代理啟動失敗時，其 hook 在何處找到 Node.js，以及表示 shell 找不到某個程式的固定代碼（絕不包含程式名稱）"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For an agent that failed to start, whether the computer was online and could look up names (never which network)"
 msgstr "代理啟動失敗時，電腦是否連線及能否查詢名稱（絕不包含所連網路）"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
+msgid "For an agent whose start failed or ran late, whether its CLI trusted Kangentic's hooks"
+msgstr "代理啟動失敗或延遲時，其 CLI 是否信任 Kangentic 的 hook"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
@@ -1433,8 +1531,9 @@ msgid "Forwards encrypted traffic and never holds your keys."
 msgstr "轉送加密流量，絕不持有你的金鑰。"
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+#, fuzzy
 msgid "Full control"
-msgstr ""
+msgstr "完全控制"
 
 #: src/renderer/components/settings/settings-tabs.ts
 #: src/renderer/components/settings/tabs/HotkeysTab.tsx
@@ -1442,11 +1541,11 @@ msgid "General"
 msgstr "一般"
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+#, fuzzy
 msgid "Get a push when an agent needs you"
-msgstr ""
+msgstr "代理需要你時接收推播通知"
 
 #: src/renderer/components/settings/settings-tabs.ts
-#: src/renderer/components/settings/tabs/ShortcutsTab.tsx
 msgid "Git"
 msgstr "Git"
 
@@ -1482,11 +1581,6 @@ msgstr "整個應用程式的硬體轉譯與動態效果。"
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Hardware rendering for the app window and terminals."
 msgstr "應用程式視窗與終端機的硬體轉譯。"
-
-#: src/renderer/components/settings/tabs/ShortcutsTab.tsx
-msgctxt "shortcut display"
-msgid "Header"
-msgstr "標題列"
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Hide whitespace-only changes in the diff to filter reformatting noise."
@@ -1537,6 +1631,10 @@ msgstr "在應用程式各處都適用的快速鍵。"
 msgid "Hover a tile to try it on the whole app, click to keep it."
 msgstr "游標移到圖磚即可在整個應用程式試用，按一下即可保留。"
 
+#: src/renderer/components/settings/settings-registry.ts
+msgid "How every agent lays out and draws what it saves."
+msgstr ""
+
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 msgid "How it works"
 msgstr "運作方式"
@@ -1560,9 +1658,10 @@ msgstr "代理等你多久後，閒置計時器會將其暫停。"
 msgid "How long toasts appear, in seconds"
 msgstr "提示顯示時間 (秒)"
 
-#: src/renderer/components/settings/tabs/BehaviorTab.tsx
-msgid "How many agents run at once and what happens when idle."
-msgstr "同時執行幾個代理，以及閒置時的處理方式。"
+#: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
+msgid "How many agents run at once before the rest wait in line."
+msgstr "可同時執行的代理數量，其餘代理將排隊等候。"
 
 #: src/renderer/components/settings/tabs/NotificationsTab.tsx
 #, fuzzy
@@ -1615,25 +1714,9 @@ msgstr "有任務的欄寬。選「鋪滿」則各欄均分視窗。"
 msgid "How you hear about each event."
 msgstr "各事件的通知方式。"
 
-#: src/renderer/components/settings/tabs/ShortcutsTab.tsx
-msgid "Icon"
-msgstr "圖示"
-
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Ignore whitespace"
 msgstr "忽略空白字元"
-
-#: src/renderer/components/settings/tabs/ShortcutsTab.tsx
-msgid "In the task window header and its menu"
-msgstr "顯示於任務視窗標題列及其選單"
-
-#: src/renderer/components/settings/tabs/ShortcutsTab.tsx
-msgid "In the task window header only"
-msgstr "僅顯示於任務視窗標題列"
-
-#: src/renderer/components/settings/tabs/ShortcutsTab.tsx
-msgid "In the task window menu only"
-msgstr "僅顯示於任務視窗選單"
 
 #: src/renderer/components/settings/keybindings/HotkeyRow.tsx
 msgid "In use by another app"
@@ -1667,7 +1750,7 @@ msgstr "檢查橋接"
 #: src/renderer/components/settings/tabs/AccountsTab.tsx
 #, fuzzy
 msgid "Install an agent that signs in, and its accounts show here."
-msgstr "安裝需要登入的代理程式後，其帳戶會顯示於此。"
+msgstr "安裝需要登入的代理後，其帳戶會顯示於此。"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -1679,8 +1762,9 @@ msgid "Installing the app, pairing a phone, and push notifications."
 msgstr "安裝 App、配對手機與推播通知。"
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "Issues"
-msgstr ""
+msgstr "議題"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -1720,7 +1804,7 @@ msgstr "Kangentic 因連續失敗已關閉此功能。"
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
 msgid "Kangentic uses your SSH config, agent and keys, the way a terminal does."
-msgstr "Kangentic 會使用您的 SSH 設定、代理程式和金鑰，與終端機的做法相同。"
+msgstr "Kangentic 會使用你的 SSH 設定、代理程式和金鑰，與終端機的做法相同。"
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 msgid "Kangentic-operated relay"
@@ -1735,11 +1819,16 @@ msgstr "kangentic.json"
 msgid "Keep"
 msgstr "保留"
 
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgctxt "artifacts on done"
+msgid "Keep"
+msgstr ""
+
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Keep capturing briefly after release so the last word is not clipped."
 msgstr "放開後再擷取一下，避免最後一個字被截斷。"
 
-#: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
+#: src/renderer/components/settings/tabs/PromptSettingField.tsx
 msgid "Keep editing"
 msgstr "繼續編輯"
 
@@ -1837,10 +1926,6 @@ msgstr "淺色"
 msgid "Light, when the system is light"
 msgstr "系統為淺色時使用淺色"
 
-#: src/renderer/components/settings/settings-registry.ts
-msgid "Limit how many agents can run at the same time"
-msgstr "限制同時執行的代理數量"
-
 #: src/renderer/components/settings/accounts/AccountRow.tsx
 #, fuzzy
 msgctxt "an account with no usage left"
@@ -1925,14 +2010,14 @@ msgstr "MCP 伺服器"
 msgid "MCP Server"
 msgstr "MCP 伺服器"
 
-#: src/renderer/components/settings/tabs/ShortcutsTab.tsx
-msgctxt "shortcut display"
-msgid "Menu"
-msgstr "選單"
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Message"
+msgstr "訊息"
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+#, fuzzy
 msgid "Messages"
-msgstr ""
+msgstr "訊息"
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Minutes idle"
@@ -1969,11 +2054,12 @@ msgstr "未設定欄或任務覆寫時，新工作階段使用的模型"
 #: src/renderer/components/settings/tabs/AccountsTab.tsx
 #, fuzzy
 msgid "More agents"
-msgstr "更多代理程式"
+msgstr "更多代理"
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+#, fuzzy
 msgid "Move a task to another column"
-msgstr ""
+msgstr "將任務移至其他欄"
 
 #: src/renderer/components/settings/tabs/GeneralTab.tsx
 msgid "Move..."
@@ -1984,8 +2070,9 @@ msgid "Moving between task windows and arranging them."
 msgstr "在任務視窗之間移動與排列。"
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+#, fuzzy
 msgid "Moving tasks"
-msgstr ""
+msgstr "移動任務"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -1997,6 +2084,7 @@ msgstr "靜音通知"
 msgid "My SSH config"
 msgstr "我的 SSH 設定"
 
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
 #: src/renderer/components/settings/tabs/EditPhoneDialog.tsx
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
@@ -2048,10 +2136,15 @@ msgstr "新帳戶"
 msgid "New host key"
 msgstr "新主機金鑰"
 
+#: src/renderer/components/settings/tabs/ShortcutsTab.tsx
+#, fuzzy
+msgid "New shortcut"
+msgstr "新快捷鍵"
+
 #: src/renderer/components/settings/tabs/AccountsTab.tsx
 #, fuzzy
 msgid "No agents with accounts"
-msgstr "沒有具帳戶的代理程式"
+msgstr "沒有具帳戶的代理"
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 msgid "No camera? Copy the link and paste it into the app."
@@ -2081,10 +2174,6 @@ msgstr "沒有回應"
 #: src/renderer/components/settings/shared.tsx
 msgid "No settings found for “{query}”"
 msgstr "找不到符合「{query}」的設定"
-
-#: src/renderer/components/settings/tabs/ShortcutsTab.tsx
-msgid "No shortcuts configured. Add one below or choose a preset."
-msgstr "尚未設定捷徑。請在下方新增，或選擇預設集。"
 
 #: src/renderer/components/settings/accounts/AccountRow.tsx
 #, fuzzy
@@ -2182,13 +2271,16 @@ msgstr "僅限 localhost 與私有主機，絕不包含公開網站。"
 msgid "Only the final clip is sent. The live preview stays on this machine."
 msgstr "只會傳送最終片段。即時預覽會留在這部電腦上。"
 
+#: src/renderer/components/settings/saved-list.tsx
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
 #: src/renderer/components/settings/tabs/ShortcutsTab.tsx
 msgid "Only yours, in kangentic.local.json"
 msgstr "僅屬於你，儲存於 kangentic.local.json"
 
 #: src/renderer/components/settings/settings-registry.ts
-msgid "Open other URLs. Off keeps agents on the page you loaded."
-msgstr "開啟其他 URL。關閉時代理只會停留在你載入的頁面。"
+#, fuzzy
+msgid "Open other URLs, or stay on the page you loaded when off."
+msgstr "可開啟其他 URL；關閉時停留在你載入的頁面。"
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Open the surfaces a dev session cannot reach on its own."
@@ -2268,8 +2360,9 @@ msgid "Path to the private key"
 msgstr "私密金鑰路徑"
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+#, fuzzy
 msgid "Pause a task's agent, keeping its conversation"
-msgstr ""
+msgstr "暫停任務的代理，並保留其對話"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -2287,8 +2380,9 @@ msgid "Performance"
 msgstr "效能"
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+#, fuzzy
 msgid "Permission prompts"
-msgstr ""
+msgstr "權限提示"
 
 #: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/tabs/EditPhoneDialog.tsx
@@ -2300,14 +2394,12 @@ msgstr "權限"
 msgid "Persistent console logs"
 msgstr "持續保存主控台記錄"
 
+#: src/renderer/components/settings/saved-list.tsx
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
 #: src/renderer/components/settings/tabs/ShortcutsTab.tsx
-msgctxt "shortcut scope"
+msgctxt "saved item scope"
 msgid "Personal"
 msgstr "個人"
-
-#: src/renderer/components/settings/tabs/ShortcutsTab.tsx
-msgid "Personal shortcut in kangentic.local.json"
-msgstr "個人捷徑，儲存於 kangentic.local.json"
 
 #: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
@@ -2328,8 +2420,9 @@ msgid "Plan complete"
 msgstr "計畫已完成"
 
 #: src/renderer/components/settings/settings-registry.ts
-msgid "Plans each workflow. Nothing starts until one is chosen."
-msgstr "規劃每個工作流程。選定代理前不會啟動任何流程。"
+#, fuzzy
+msgid "Plans each workflow, and nothing starts until one is chosen."
+msgstr "規劃各工作流程；未選定代理前不會啟動任何工作流程。"
 
 #: src/renderer/components/settings/tabs/NotificationSoundPicker.tsx
 #, fuzzy
@@ -2340,7 +2433,7 @@ msgstr "播放 {name}"
 msgid "Post-worktree script"
 msgstr "工作樹建立後指令碼"
 
-#: src/renderer/components/settings/tabs/ShortcutsTab.tsx
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
 msgid "Presets"
 msgstr "預設集"
 
@@ -2418,6 +2511,12 @@ msgid "Project location"
 msgstr "專案位置"
 
 #: src/renderer/components/settings/settings-registry.ts
+#: src/renderer/components/settings/settings-tabs.ts
+#, fuzzy
+msgid "Prompts"
+msgstr "提示詞"
+
+#: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/tabs/GitTab.tsx
 msgid "Pull requests"
 msgstr "提取要求"
@@ -2457,8 +2556,9 @@ msgid "Reachable, {relayLatencyMs} ms"
 msgstr "可連線，{relayLatencyMs} 毫秒"
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+#, fuzzy
 msgid "Read a task's diff"
-msgstr ""
+msgstr "閱讀任務的差異"
 
 #: src/renderer/components/settings/tabs/AccountsTab.tsx
 #, fuzzy
@@ -2480,8 +2580,9 @@ msgid "Rebind"
 msgstr "重新繫結"
 
 #: src/renderer/components/settings/tabs/HotkeysTab.tsx
-msgid "Rebind any hotkey. Conflicts and taken combos are flagged."
-msgstr "重新繫結任何快速鍵。衝突與已占用的組合會標示出來。"
+#, fuzzy
+msgid "Rebind any hotkey, with conflicts and taken combos flagged."
+msgstr "重新繫結任何快速鍵，並標示衝突及已被占用的按鍵組合。"
 
 #: src/renderer/components/settings/tabs/DictationTab.tsx
 msgid "Rebind in the Hotkeys settings"
@@ -2579,11 +2680,17 @@ msgid "Remote"
 msgstr "遠端"
 
 #: src/renderer/components/settings/accounts/AccountRow.tsx
+#: src/renderer/components/settings/saved-list.tsx
 #: src/renderer/components/settings/tabs/AccountsTab.tsx
-#: src/renderer/components/settings/tabs/ShortcutsTab.tsx
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
 #: src/renderer/components/settings/tabs/SshTab.tsx
 msgid "Remove"
 msgstr "移除"
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+#, fuzzy
+msgid "Remove {deleteTargetName}? This can't be undone."
+msgstr "要移除 {deleteTargetName} 嗎？此動作無法復原。"
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Remove a task's worktree when the task completes."
@@ -2598,6 +2705,11 @@ msgstr "要移除帳戶嗎？"
 #, fuzzy
 msgid "Remove host"
 msgstr "移除主機"
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+#, fuzzy
+msgid "Remove prompt"
+msgstr "移除提示詞"
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
 msgid "Removing \"{removeName}\" forgets the connection, and nothing is deleted."
@@ -2620,6 +2732,11 @@ msgstr "轉譯"
 msgid "Reorder"
 msgstr "重新排序"
 
+#: src/renderer/components/settings/saved-list.tsx
+#, fuzzy
+msgid "Reorder {name}"
+msgstr "重新排序 {name}"
+
 #: src/renderer/components/settings/tabs/HotkeysTab.tsx
 msgid "Reset all"
 msgstr "全部重設"
@@ -2630,8 +2747,8 @@ msgstr "要重設所有快速鍵嗎？"
 
 #: src/renderer/components/settings/keybindings/HotkeyRow.tsx
 #: src/renderer/components/settings/tabs/HotkeysTab.tsx
+#: src/renderer/components/settings/tabs/PromptSettingField.tsx
 #: src/renderer/components/settings/tabs/TerminalTab.tsx
-#: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
 msgid "Reset to default"
 msgstr "重設為預設值"
 
@@ -2717,8 +2834,8 @@ msgid "Runs one short turn to see if {agentName} takes this account again"
 msgstr "執行一次簡短回合，確認 {agentName} 是否再次接受此帳戶"
 
 #: src/renderer/components/settings/tabs/EditPhoneDialog.tsx
+#: src/renderer/components/settings/tabs/PromptSettingField.tsx
 #: src/renderer/components/settings/tabs/SshTab.tsx
-#: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
 msgid "Save"
 msgstr "儲存"
 
@@ -2734,13 +2851,15 @@ msgstr "用 Kangentic 行動應用程式掃描 QR 碼，即可配對新手機。
 msgid "Scan this code with the Kangentic app on your phone."
 msgstr "用手機上的 Kangentic 應用程式掃描此 QR 碼。"
 
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
 #: src/renderer/components/settings/tabs/ShortcutsTab.tsx
 msgid "Scope"
 msgstr "範圍"
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+#, fuzzy
 msgid "Search and read tasks, workflows and stats"
-msgstr ""
+msgstr "搜尋及閱讀任務、工作流程和統計資料"
 
 #: src/renderer/components/settings/tabs/KnowledgeGraphTab.tsx
 msgid "Search model downloaded"
@@ -2759,16 +2878,23 @@ msgid "Secure storage is unavailable on this system, so a device identity cannot
 msgstr "此系統無法使用安全儲存空間，因此無法建立裝置身分。"
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+#, fuzzy
 msgid "See columns, tasks and the backlog"
-msgstr ""
+msgstr "查看欄、任務和待辦清單"
 
 #: src/renderer/components/settings/tabs/LanguageTab.tsx
 msgid "Select display language"
 msgstr "選擇顯示語言"
 
+#: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
+msgid "Send a saved prompt to a new terminal or a running agent."
+msgstr "將已儲存的提示詞傳送到新終端機或執行中的代理。"
+
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+#, fuzzy
 msgid "Send an agent a message"
-msgstr ""
+msgstr "傳送訊息給代理"
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Server URL"
@@ -2810,10 +2936,8 @@ msgstr "設定未儲存"
 msgid "Settings"
 msgstr "設定"
 
-#: src/renderer/components/settings/tabs/ShortcutsTab.tsx
-msgid "Shared with team via kangentic.json"
-msgstr "透過 kangentic.json 與團隊共用"
-
+#: src/renderer/components/settings/saved-list.tsx
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
 #: src/renderer/components/settings/tabs/ShortcutsTab.tsx
 msgid "Shared with the team in kangentic.json"
 msgstr "在 kangentic.json 中與團隊共用"
@@ -2825,6 +2949,11 @@ msgstr "Shell"
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Shell name"
 msgstr "Shell 名稱"
+
+#: src/renderer/components/settings/saved-list.tsx
+#, fuzzy
+msgid "Ships with Kangentic. Edit it to save your own copy."
+msgstr "Kangentic 內建。編輯即可儲存為你自己的副本。"
 
 #: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/settings-tabs.ts
@@ -2852,7 +2981,7 @@ msgstr "在卡片上顯示每個任務的標籤"
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Show each task's linked issues on its card"
-msgstr "在卡片上顯示每個任務連結的問題"
+msgstr "在卡片上顯示每個任務連結的議題"
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Show each task's priority meter on its card"
@@ -3000,16 +3129,19 @@ msgid "Stall profiler"
 msgstr "停滯分析工具"
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+#, fuzzy
 msgid "Start and stop a project's Command Terminal"
-msgstr ""
+msgstr "啟動及停止專案的命令終端機"
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+#, fuzzy
 msgid "Start or resume a task's agent"
-msgstr ""
+msgstr "啟動或繼續任務的代理"
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+#, fuzzy
 msgid "Starting agents"
-msgstr ""
+msgstr "啟動代理"
 
 #: src/renderer/components/settings/tabs/ChangesTab.tsx
 msgctxt "sort files by"
@@ -3082,6 +3214,10 @@ msgctxt "settings tab group"
 msgid "System"
 msgstr "系統"
 
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Takes the Artifacts view's notes instead of the task's agent."
+msgstr ""
+
 #: src/renderer/components/settings/settings-tabs.ts
 msgid "Task"
 msgstr "任務"
@@ -3095,12 +3231,14 @@ msgid "Task detail"
 msgstr "任務詳細資料"
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+#, fuzzy
 msgid "Task details"
-msgstr ""
+msgstr "任務詳細資料"
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+#, fuzzy
 msgid "Task edits"
-msgstr ""
+msgstr "任務編輯"
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Task summaries"
@@ -3110,6 +3248,10 @@ msgstr "任務摘要"
 msgid "Task titles, descriptions, or any user-generated content"
 msgstr "任務標題、描述或任何使用者產生的內容"
 
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgid "Task's agent"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/KnowledgeGraphTab.tsx
 msgid "Tasks"
 msgstr "任務"
@@ -3118,8 +3260,10 @@ msgstr "任務"
 msgid "Tasks embedded"
 msgstr "已嵌入的任務"
 
+#: src/renderer/components/settings/saved-list.tsx
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
 #: src/renderer/components/settings/tabs/ShortcutsTab.tsx
-msgctxt "shortcut scope"
+msgctxt "saved item scope"
 msgid "Team"
 msgstr "團隊"
 
@@ -3135,8 +3279,9 @@ msgid "Terminal cursor appearance"
 msgstr "終端機游標外觀"
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+#, fuzzy
 msgid "Terminal input"
-msgstr ""
+msgstr "終端機輸入"
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Terminal links, the PR pill and a task's artifacts open here, and Ctrl or Cmd click opens the other browser."
@@ -3266,8 +3411,16 @@ msgid "The local model that finds by meaning and draws the map; changing it re-i
 msgstr "依語意搜尋並繪製地圖的本機模型；變更後會在背景重新建立索引。"
 
 #: src/renderer/components/settings/settings-registry.ts
+msgid "The model it designs with. Unset runs Opus on Claude, else the agent's own default."
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
 msgid "The model it plans with. Required when the agent takes one."
 msgstr "規劃時使用的模型。代理支援模型時為必填。"
+
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgid "The original and every saved version of a task's artifacts."
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "The phone companion app for checking on agents, answering prompts, and reviewing diffs. Links out to its docs, where the install instructions live."
@@ -3294,6 +3447,10 @@ msgstr "登入未完成。"
 #, fuzzy
 msgid "The ssh program on this computer that Kangentic connects with."
 msgstr "Kangentic 連線時使用的此電腦 ssh 程式。"
+
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgid "The task's artifacts stay after it is done"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/TaskTab.tsx
 msgid "The task's description"
@@ -3334,6 +3491,11 @@ msgstr "這是 {0} 出示的金鑰。"
 msgid "This project's path to the agent CLI (auto-detected if empty)"
 msgstr "此專案的代理 CLI 路徑（留空時自動偵測）"
 
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+#, fuzzy
+msgid "This prompt changed elsewhere. Open it again to edit it."
+msgstr "此提示詞已在其他地方變更。請重新開啟以進行編輯。"
+
 #: src/renderer/components/settings/tabs/HotkeysTab.tsx
 msgid "This restores every hotkey to its default. Your custom bindings will be removed."
 msgstr "這會將所有快速鍵還原為預設值，並移除你的自訂繫結。"
@@ -3341,7 +3503,7 @@ msgstr "這會將所有快速鍵還原為預設值，並移除你的自訂繫結
 #: src/renderer/components/settings/tabs/BrowserTab.tsx
 #, fuzzy
 msgid "This wipes cookies, localStorage, IndexedDB, service workers, and HTTP/auth caches for the Kangentic browser across all tasks and projects. You will be signed out of any sites."
-msgstr "這會清除 Kangentic 瀏覽器在所有任務與專案中的 Cookie、localStorage、IndexedDB、Service Worker 及 HTTP/驗證快取。您將會從所有網站登出。"
+msgstr "這會清除 Kangentic 瀏覽器在所有任務與專案中的 Cookie、localStorage、IndexedDB、Service Worker 及 HTTP/驗證快取。你將會從所有網站登出。"
 
 #: src/renderer/components/settings/tabs/NotificationSoundPicker.tsx
 #, fuzzy
@@ -3426,8 +3588,9 @@ msgid "Type"
 msgstr "類型"
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+#, fuzzy
 msgid "Type keys into an agent's terminal"
-msgstr ""
+msgstr "在代理的終端機中輸入按鍵"
 
 #: src/renderer/components/settings/tabs/TerminalTab.tsx
 msgctxt "cursor style"
@@ -3463,8 +3626,8 @@ msgstr "使用量長條與百分比"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
-msgid "Usage counts with an analytics ID. Never your content."
-msgstr "附帶分析 ID 的使用次數，絕不包含你的內容。"
+msgid "Usage counts with an analytics ID, never your content."
+msgstr "附帶分析 ID 的使用次數統計，絕不包含你的內容。"
 
 #: src/renderer/components/settings/tabs/TerminalTab.tsx
 msgid "Use {TERMINAL_FONT_SIZE_MIN} to {TERMINAL_FONT_SIZE_MAX}."
@@ -3477,12 +3640,12 @@ msgstr "系統為淺色時使用一個佈景主題，深色時使用另一個。
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
 msgid "Use the password once to add a key Kangentic makes. It is never stored"
-msgstr "使用密碼一次,以新增 Kangentic 產生的金鑰。密碼絕不會儲存"
+msgstr "使用密碼一次，以新增 Kangentic 產生的金鑰。密碼絕不會儲存"
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
 msgid "Use your own ssh setup: its config, agent and keys, as a terminal does"
-msgstr "使用您自己的 ssh 設定:包含其組態、代理程式和金鑰,與終端機相同"
+msgstr "使用你自己的 ssh 設定：包含其組態、代理程式和金鑰，與終端機相同"
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Used / total tokens"
@@ -3491,7 +3654,7 @@ msgstr "已用 / 總 Token 數"
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
 msgid "Used once to add a key Kangentic makes for this host. It is never stored."
-msgstr "僅使用一次,以新增 Kangentic 為此主機產生的金鑰。絕不會儲存。"
+msgstr "僅使用一次，以新增 Kangentic 為此主機產生的金鑰。絕不會儲存。"
 
 #: src/renderer/components/settings/tabs/agent-execution-fields.tsx
 msgid "Username"
@@ -3515,13 +3678,15 @@ msgid "Version"
 msgstr "版本"
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+#, fuzzy
 msgctxt "phone permission group"
 msgid "View"
-msgstr ""
+msgstr "檢視"
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+#, fuzzy
 msgid "View only"
-msgstr ""
+msgstr "僅檢視"
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Voice dictation"
@@ -3532,20 +3697,36 @@ msgid "Waiting for your phone…"
 msgstr "正在等候你的手機…"
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+#, fuzzy
 msgid "Watch a task's conversation and terminal live"
-msgstr ""
+msgstr "即時檢視任務的對話與終端機"
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+#, fuzzy
 msgid "Watch agents and get notifications, nothing more"
-msgstr ""
+msgstr "僅可檢視代理及接收通知"
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+#, fuzzy
 msgid "Watch agents, boards and changes"
-msgstr ""
+msgstr "檢視代理、看板和變更"
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "What each card shows under its title: the agent's latest message, its recent messages, or the task description."
 msgstr "每張卡片標題下方顯示的內容：代理的最新訊息、近期訊息或任務描述。"
+
+#: src/renderer/components/settings/tabs/BehaviorTab.tsx
+#, fuzzy
+msgid "What happens to sessions when idle, on restart and when done."
+msgstr "工作階段在閒置、重新啟動和完成時的處理方式。"
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "What happens to the task's artifacts."
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "What it may do without asking; under Bypass, the default, it rarely stops to ask in the Artifacts view's drawer."
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "What Quick Find and the Knowledge Graph search."
@@ -3567,6 +3748,10 @@ msgstr "我們不收集的內容"
 #, fuzzy
 msgid "When a database write had to wait, a range for how long a background write held the database"
 msgstr "資料庫寫入需要等待時，背景寫入佔用資料庫時間的範圍"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "When a Design agent publish gets no link or a resume is turned down, the agent and a fixed reason (never the link or the conversation)"
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "When a plan finishes and the task auto-moves"
@@ -3601,6 +3786,10 @@ msgstr "閒置時"
 msgid "When Kangentic pauses agents that are waiting on you."
 msgstr "Kangentic 何時暫停正在等候你的代理。"
 
+#: src/renderer/components/settings/settings-registry.ts
+msgid "When moved to Done"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
 msgid "When the app holds many file handles, ranges for how many it held, of which kinds, and how long it had been running"
@@ -3609,7 +3798,7 @@ msgstr "應用程式持有大量檔案控制代碼時，其持有數量與種類
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
 msgid "When the computer runs low on memory, ranges for how much the app, its agents and other programs were using"
-msgstr "電腦記憶體不足時，應用程式、其代理程式與其他程式各自使用記憶體的範圍"
+msgstr "電腦記憶體不足時，應用程式、其代理與其他程式各自使用記憶體的範圍"
 
 #: src/renderer/components/settings/tabs/GitTab.tsx
 msgid "Where new work starts, and how current it stays."
@@ -3650,12 +3839,14 @@ msgid "Which agent plans each workflow, in the Workflows page's left pane. No wo
 msgstr "工作流程頁面左側窗格中，由哪個代理規劃各工作流程；未選定前不會啟動任何工作流程代理。"
 
 #: src/renderer/components/settings/tabs/BehaviorTab.tsx
-msgid "Which browser a click opens. Cmd+Click opens the other."
-msgstr "點一下開啟哪個瀏覽器。Cmd+Click 開啟另一個。"
+#, fuzzy
+msgid "Which browser a click opens, with Cmd+Click for the other."
+msgstr "按一下時使用的瀏覽器，按 Cmd+Click 則使用另一個。"
 
 #: src/renderer/components/settings/tabs/BehaviorTab.tsx
-msgid "Which browser a click opens. Ctrl+Click opens the other."
-msgstr "點一下開啟哪個瀏覽器。Ctrl+Click 開啟另一個。"
+#, fuzzy
+msgid "Which browser a click opens, with Ctrl+Click for the other."
+msgstr "按一下時使用的瀏覽器，按 Ctrl+Click 則使用另一個。"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -3705,7 +3896,7 @@ msgid "Workflow agent"
 msgstr "工作流程代理"
 
 #: src/renderer/components/settings/settings-registry.ts
-#: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
+#: src/renderer/components/settings/tabs/WorkflowsTab.tsx
 msgid "Workflow agent prompt"
 msgstr "工作流程代理提示詞"
 

@@ -25,7 +25,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import * as ts from 'typescript';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { PopOutDescriptor } from '../../src/shared/pop-out';
+import type { PopOutDescriptor } from '../../src/shared/pop-out/pop-out';
 
 // ---------------------------------------------------------------------------
 // Part 1: readPopOutDescriptor() (src/renderer/pop-out/read-descriptor.ts).
