@@ -315,8 +315,8 @@ raises one, or brings Kangentic forward, since showing a task is the owner's.
 
 It is refused for a task in To Do or Done, the columns that run no agent, and writes nothing. A To
 Do task's window opens on its edit form, and only the owner switches either to the Artifacts view,
-from the card's Artifacts chip or the window's Artifacts button. A first save in a To Do task opens
-nothing for the same reason, now or on the next open.
+from the window's Artifacts button or the card's Artifacts chip, where a link opens in the browser
+instead. A first save in a To Do task opens nothing for the same reason, now or on the next open.
 
 ## The design guide
 
