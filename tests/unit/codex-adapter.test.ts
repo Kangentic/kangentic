@@ -1780,6 +1780,21 @@ describe('Codex Adapter', () => {
           await expect(scan).resolves.toBe(id);
         });
 
+        // The line's recorded time is the first text after the shell's clear, which can follow
+        // Codex's launch stamp by seconds. So only the ceiling moves with it, never the floor.
+        it('captures a rollout stamped before the line\'s recorded time', async () => {
+          const id = 'd6d6d6d6-e7e7-48f8-8909-1a1a1a1a1a1a';
+          const spawnedAt = new Date();
+          const scan = CodexSessionHistoryParser.captureSessionIdFromFilesystem({
+            spawnedAt, cwd: '/tmp/task-stamp-before-output', shouldContinue: () => true,
+            typedLineRanAt: () => new Date(spawnedAt.getTime() + 44_000),
+          });
+          await vi.advanceTimersByTimeAsync(45_000);
+          writeRollout(id, '/tmp/task-stamp-before-output', new Date(spawnedAt.getTime() + 40_000));
+          await vi.advanceTimersByTimeAsync(5 * 60_000);
+          await expect(scan).resolves.toBe(id);
+        });
+
         it('never takes a sibling launched after its window, however late its own line ran', async () => {
           const spawnedAt = new Date();
           const scan = CodexSessionHistoryParser.captureSessionIdFromFilesystem({
