@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { stripAnsiEscapes } from '../buffer/transcript-writer';
+import { AGENT_START_CEILING_MS } from './agent-output-tracker';
 import type { AgentParser, StoredCliTarget } from '../../../shared/types';
 
 /**
@@ -86,6 +87,13 @@ export interface SessionIdManagerCallbacks {
    */
   claimedSessionIdsBesides?(sessionId: string): ReadonlySet<string>;
   /**
+   * When the session's shell ran the typed line (its `agentOutputAt`, epoch ms),
+   * or null while it has not. A folder scan measures its window from it
+   * (`typedLineRanAt`), and the folder-match check compares launches by it.
+   * Without it (the pty host's copy, a unit test's) every launch reads as the spawn.
+   */
+  typedLineRanAt?(sessionId: string): number | null;
+  /**
    * No capture path fired within the diagnostic window. Main snapshots the
    * session's facts here, while its row is certain to exist; it reports nothing
    * yet, since an id can still arrive. The pty host, which bundles this module
@@ -169,9 +177,13 @@ function folderKey(cwd: string): string {
  * output and hook pathways read the session's own stream. So a folder match is
  * dropped when it could be another's: an id another session in the folder
  * already holds, or any match while another session of the same agent, with
- * no id yet, started in the same folder close to this one or is still
+ * no id yet, launched in the same folder close to this one or is still
  * scanning it (a scan that waits for a first message runs for minutes, so it
- * can see a session however far apart the two started). A dropped match
+ * can see a session however far apart the two started). A launch is when the
+ * shell ran the typed line (`typedLineRanAt`), or the spawn while that is not
+ * known. A scan's window runs from its spawn to 30 s past its launch, so two
+ * sessions spawned a minute apart can still both be in it when a slow shell
+ * ran one's line late (Sentry DESKTOP-36 on 0.72.0, GitHub #1261). A dropped match
  * leaves the session with no id, which is recoverable (a workflow continues
  * from its saved plan, a task starts a new conversation); a wrong one would
  * make a Resume reopen another session's conversation. A session that ended or
@@ -187,9 +199,11 @@ export class SessionIdManager {
   private static readonly BUFFER_MAX = 8192;
   /** Warn if capture hasn't fired by this timeout. */
   private static readonly DIAGNOSTIC_TIMEOUT_MS = SESSION_ID_CAPTURE_WINDOW_MS;
-  /** Two sessions of one agent started this close in one folder make a folder
-   *  match ambiguous. Wider than any adapter's own match window (OpenCode's is
-   *  5 s before to 30 s after the spawn). */
+  /** A sibling of one agent in one folder that launched this close to a
+   *  session's window (its spawn to its launch) makes that session's folder
+   *  match ambiguous. Wider than any adapter's own slack around that window
+   *  (OpenCode's is 5 s before the spawn to 30 s after; Codex's 1 s before the
+   *  spawn to 30 s after the launch). */
   private static readonly FOLDER_SCAN_AMBIGUITY_MS = 60_000;
   /** See `SESSION_ID_CAPTURE_CEILING_MS`. */
   static readonly CAPTURE_CEILING_MS = SESSION_ID_CAPTURE_CEILING_MS;
@@ -281,7 +295,16 @@ export class SessionIdManager {
       const claimedSessionIds = claimedSessionIdsBesides
         ? (): ReadonlySet<string> => claimedSessionIdsBesides(sessionId)
         : undefined;
-      strategy.fromFilesystem({ spawnedAt, cwd, cliTarget, shouldContinue, claimedSessionIds })
+      // Read on each poll: the shell may run the line while the scan waits. None
+      // once a respawn replaced this spawn, whose row's line is not this one's.
+      const typedLineRanAt = this.callbacks.typedLineRanAt
+        ? (): Date | null => {
+          if (this.spawns.get(sessionId) !== spawnEntry) return null;
+          const ranAtMs = this.typedLineRanAtOf(sessionId, spawnEntry);
+          return ranAtMs === null ? null : new Date(ranAtMs);
+        }
+        : undefined;
+      strategy.fromFilesystem({ spawnedAt, cwd, cliTarget, shouldContinue, claimedSessionIds, typedLineRanAt })
         .then((capturedId) => {
           if (!capturedId) {
             spawnEntry.filesystemScan = 'empty';
@@ -333,6 +356,13 @@ export class SessionIdManager {
   /** An id the session holds. A status write with no id marks `hasAgentSessionId` true, so that alone is not one. */
   private holdsAgentSessionId(sessionId: string): boolean {
     return this.callbacks.agentSessionIdOf(sessionId) !== null;
+  }
+
+  /** When this spawn's shell ran its typed line, or null: not yet, not known, or a time before the spawn (another spawn's). */
+  private typedLineRanAtOf(sessionId: string, spawnEntry: { spawnedAt: number }): number | null {
+    const ranAtMs = this.callbacks.typedLineRanAt?.(sessionId) ?? null;
+    if (ranAtMs === null || !Number.isFinite(ranAtMs) || ranAtMs < spawnEntry.spawnedAt) return null;
+    return ranAtMs;
   }
 
   private filesystemScanOf(sessionId: string): FilesystemScanOutcome {
@@ -473,27 +503,57 @@ export class SessionIdManager {
   private folderMatchConflict(sessionId: string, capturedId: string): string | null {
     const own = this.spawns.get(sessionId);
     if (!own) return null;
+    // This session's window, with the ambiguity slack on each side: from its
+    // spawn, where every scan's floor is, to its launch.
+    const ownLaunchedAt = this.typedLineRanAtOf(sessionId, own) ?? own.spawnedAt;
+    const ownWindowStart = own.spawnedAt - SessionIdManager.FOLDER_SCAN_AMBIGUITY_MS;
+    const ownWindowEnd = ownLaunchedAt + SessionIdManager.FOLDER_SCAN_AMBIGUITY_MS;
+    const now = Date.now();
     for (const [otherId, other] of this.spawns) {
       if (otherId === sessionId || other.folder !== own.folder || !this.callbacks.sessionExists(otherId)) continue;
       const otherAgentSessionId = this.callbacks.agentSessionIdOf(otherId);
       if (otherAgentSessionId === capturedId) return `session ${otherId.slice(0, 8)} already holds it`;
       if (other.agentName !== own.agentName || otherAgentSessionId !== null) continue;
-      const startedClose = Math.abs(other.spawnedAt - own.spawnedAt) <= SessionIdManager.FOLDER_SCAN_AMBIGUITY_MS;
-      if (startedClose) {
-        return `session ${otherId.slice(0, 8)} of the same agent started in the same folder at nearly the same time`;
+      const otherLaunch = this.possibleLaunchOf(otherId, other, now);
+      const launchedClose = otherLaunch.latest >= ownWindowStart && otherLaunch.earliest <= ownWindowEnd;
+      if (launchedClose) {
+        return `session ${otherId.slice(0, 8)} of the same agent launched in the same folder at nearly the same time`;
       }
       // A scan that waits for a first message (Kimi's, up to the ceiling) can see
       // a sibling's session however far apart the two started. So a sibling still
       // scanning, or one that dropped its own match and has not reached the
-      // ceiling, could own this match too. Not one whose scan only matches a
-      // session made near its own spawn (Codex's), which the check above covers.
+      // ceiling, could own this match too. A sibling whose scan only matches a
+      // session made near its own launch (Codex's) is left to the check above.
+      // That check covers one whose line has not run yet, whose launch can be any
+      // time up to now.
       if (other.matchWithinSpawnWindow) continue;
       const siblingStillScanning = other.filesystemScan === 'pending'
-        || (other.filesystemScan === 'dropped' && Date.now() - other.spawnedAt < SESSION_ID_CAPTURE_CEILING_MS);
+        || (other.filesystemScan === 'dropped' && now - other.spawnedAt < SESSION_ID_CAPTURE_CEILING_MS);
       if (siblingStillScanning) {
         return `session ${otherId.slice(0, 8)} of the same agent in the same folder is still waiting for its id`;
       }
     }
     return null;
+  }
+
+  /**
+   * When a sibling launched, or the span it may still launch in. Its line's run
+   * when known. While its line has not run and the agent-output tracker still
+   * watches for it (`AGENT_START_CEILING_MS`), any time from its spawn to now,
+   * since its agent may be running before its first output. Otherwise its spawn,
+   * as for a manager given no `typedLineRanAt`. The tracker counts its ceiling
+   * from the session's first chunk, a little after this spawn, so a line run in
+   * that last stretch reads here as its spawn until the row records it.
+   *
+   * The floor of a window stays at the spawn, so the check is not symmetric: of
+   * A spawned at 0 s with its line run at 1 s and B spawned at 10 s with its line
+   * run at 100 s, A keeps its match and B drops its own, since A's launch lies
+   * inside B's slack.
+   */
+  private possibleLaunchOf(sessionId: string, spawnEntry: { spawnedAt: number }, now: number): { earliest: number; latest: number } {
+    const ranAtMs = this.typedLineRanAtOf(sessionId, spawnEntry);
+    if (ranAtMs !== null) return { earliest: ranAtMs, latest: ranAtMs };
+    const lineMayStillRun = this.callbacks.typedLineRanAt !== undefined && now - spawnEntry.spawnedAt < AGENT_START_CEILING_MS;
+    return { earliest: spawnEntry.spawnedAt, latest: lineMayStillRun ? Math.max(spawnEntry.spawnedAt, now) : spawnEntry.spawnedAt };
   }
 }
