@@ -934,15 +934,21 @@ describe('the update of a host\'s program', () => {
     vi.doUnmock('../../src/main/remote/install-identity');
   });
 
-  async function swapAnswering(stopAnswer: () => Promise<unknown>): Promise<void> {
+  /** Starts the swap and resolves once the first-connect pass has begun it. Returns how many stops the host was asked. */
+  async function swapAnswering(stopAnswer: () => Promise<unknown>): Promise<() => number> {
     const { createRemoteHosting } = await import('../../src/main/remote/remote-hosting');
+    const { REFUSAL_AFTER_HELLO_MS } = await import('../../src/main/remote/host-status');
+    let stopAsks = 0;
     const sessionManager = Object.assign(new EventEmitter(), {
       setRemoteSessionRelay: () => undefined,
       setLiveSpawnRefusalSettler: () => undefined,
       remoteHostRequest: async (request: { op: string; method?: string }) => {
         if (request.method === 'programInfo') return { version: '0.62.0', startedAt: '', liveSessions: 0, installedVersions: [] };
         if (request.method === 'snapshot') return { ownerEpoch: 1, daemonPid: 4000, daemonStartedAt: '', sessions: [] };
-        if (request.method === 'runCommand') return stopAnswer();
+        if (request.method === 'runCommand') {
+          stopAsks += 1;
+          return stopAnswer();
+        }
         return undefined;
       },
       liveRemotePtys: () => [],
@@ -967,7 +973,15 @@ describe('the update of a host\'s program', () => {
       log: () => undefined,
     });
     teardown.push(() => hosting.relay.dispose());
-    sessionManager.emit('remote-link', { hostId: 'host-1', state: 'connected', detail: null });
+    // The first-connect pass, which starts the swap, waits out a refusal that can follow the hello.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      sessionManager.emit('remote-link', { hostId: 'host-1', state: 'connected', detail: null });
+      await vi.advanceTimersByTimeAsync(REFUSAL_AFTER_HELLO_MS);
+    } finally {
+      vi.useRealTimers();
+    }
+    return () => stopAsks;
   }
 
   it('reports a stop the host refused, under source remote_program_update and stage stop, with how long it ran', async () => {
@@ -979,9 +993,10 @@ describe('the update of a host\'s program', () => {
   });
 
   it.each(DROPS)('reports nothing for %s during the stop', async (_label, makeDrop) => {
-    await swapAnswering(async () => { throw makeDrop(); });
+    const stopAsks = await swapAnswering(async () => { throw makeDrop(); });
 
     // The swap ran to its failure: the stop was asked and answered with the drop.
+    await vi.waitFor(() => expect(stopAsks()).toBeGreaterThan(0));
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(reportHandledError).not.toHaveBeenCalled();
   });

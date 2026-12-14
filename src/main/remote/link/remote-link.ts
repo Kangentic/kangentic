@@ -171,6 +171,10 @@ export class RemoteLink implements PtyHostTransport {
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   /** Ends the wait between dials early, for `redialNow` and `stop`. */
   private retryWake: (() => void) | null = null;
+  /** The next backoff is skipped. Set when the user asks to dial, including after a live ssh is dropped. */
+  private skipNextBackoff = false;
+  /** A drop the user asked for. Its reason is not shown as a failure. */
+  private quietDetach = false;
   /** Counts `start` calls, so a loop a `stop` left mid-await ends when a later `start` has begun another. */
   private loopGeneration = 0;
   /**
@@ -249,11 +253,27 @@ export class RemoteLink implements PtyHostTransport {
     this.setState('stopped', null);
   }
 
-  /** Dial now instead of after the backoff (the user asked to reconnect). A connected link is left alone. */
+  /**
+   * Dial now instead of after the backoff (the user asked to reconnect). A live ssh is dropped so the
+   * next handshake is a real one. The link and its session routes stay, and every agent keeps running
+   * on the host. With the ssh left up this did nothing. The row sat on Connecting until it said the
+   * connection had not come up, while the helper still counted this computer as the owner.
+   */
   redialNow(): void {
     if (this.stopped) {
       this.start();
       return;
+    }
+    if (this.endpoint.connected) {
+      this.skipNextBackoff = true;
+      // detach reports each connection it drops (a pending handshake, then the active one) before it
+      // returns, so every drop in this call is the one the user asked for.
+      this.quietDetach = true;
+      try {
+        this.endpoint.detach('reconnecting');
+      } finally {
+        this.quietDetach = false;
+      }
     }
     this.endRetryWait();
   }
@@ -436,7 +456,9 @@ export class RemoteLink implements PtyHostTransport {
       }
       failures = this.cycleAttached ? 0 : failures + 1;
       if (superseded()) return;
-      const delay = Math.min(maxDelayMs, initialDelayMs * 2 ** Math.min(failures, 10));
+      const skipBackoff = this.skipNextBackoff;
+      this.skipNextBackoff = false;
+      const delay = skipBackoff ? 0 : Math.min(maxDelayMs, initialDelayMs * 2 ** Math.min(failures, 10));
       await new Promise<void>((resolve) => {
         this.retryWake = resolve;
         this.retryTimer = setTimeout(resolve, delay);
@@ -463,13 +485,16 @@ export class RemoteLink implements PtyHostTransport {
   }
 
   private onDetached(reason: string): void {
+    const quiet = this.quietDetach;
     this.log(`connection ended: ${reason}`);
     // A drop is a state with its reason. So is a refusal before the link ever connected: that reason
     // is what the user is shown, in the peer's own words. A stopped link redials nothing, and `stop`
-    // reports its own state, so a reconnect is never announced.
+    // reports its own state, so a reconnect is never announced. A drop the user asked for carries no
+    // reason: the next dial says connecting, and the word "reconnecting" is not a failure sentence.
     if (!this.stopped) {
-      if (this.currentState === 'connected') this.setState('reconnecting', reason);
-      else this.handlers.onStateChanged?.(this.currentState, reason);
+      const detail = quiet ? null : reason;
+      if (this.currentState === 'connected') this.setState('reconnecting', detail);
+      else this.handlers.onStateChanged?.(this.currentState, detail);
     }
     const waiter = this.cycleWaiter;
     this.cycleWaiter = null;

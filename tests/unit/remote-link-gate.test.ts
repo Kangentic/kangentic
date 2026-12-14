@@ -9,6 +9,7 @@ import type { Duplex } from 'node:stream';
 import type * as nodePty from 'node-pty';
 import { HelperServer } from '../../src/main/remote/helper/helper-server';
 import { RemoteLink, type RemoteLinkState } from '../../src/main/remote/link/remote-link';
+import { hostHeldByAnotherInstallation, ownerLabelHoldingHost } from '../../src/shared/remote/host-held';
 import { PtyHostClient } from '../../src/main/pty/host/pty-host-client';
 import type { PtyHostEvent } from '../../src/main/pty/host/protocol';
 import type { HelperSnapshot } from '../../src/main/remote/protocol/messages';
@@ -399,6 +400,39 @@ describe('a request whose answer a drop lost', () => {
     restarted.start();
     await settle(300);
 
+    // The helper starts a new stream at 0 for a new boot, so there is no reset and no gap to settle.
+    expect(gaps).toBe(0);
+    expect(taken).toHaveLength(1);
+    await settle(30_000);
+    expect(ending.error).toMatchObject({ code: 'HOST_NO_ANSWER', hostGap: 'no', hostTookRequest: 'yes' });
+  });
+
+  it('is not what a new app\'s first connection finds from an older program that keeps its stream for a new boot', async () => {
+    const first = makeRig({ fakeCount: 1 });
+    first.link.start();
+    await settle();
+    await spawnSession(first, 's1', 'task-1');
+    first.link.stop();
+    await settle(10);
+
+    // An older program drops what it held for a new boot and keeps counting its stream, so its reset
+    // reaches the new app as a gap.
+    const internals = first.helper as unknown as {
+      endpoint: { beginNewStream(): void; retained: unknown[]; retainedByteCount: number };
+    };
+    vi.spyOn(internals.endpoint, 'beginNewStream').mockImplementation(() => {
+      internals.endpoint.retained = [];
+      internals.endpoint.retainedByteCount = 0;
+    });
+    const taken = holdAnswers(first.helper, 'runCommand');
+    let gaps = 0;
+    const restarted = new RemoteLink({ identity: { ...IDENTITY, bootId: 'boot-2' }, connect: async () => dial(first), reconnect: FAST_RECONNECT });
+    restarted.setHandlers({ onGap: (info) => { if (info.direction === 'incoming') gaps += 1; } });
+    teardown.push(() => restarted.stop());
+    const ending = watched(restarted.requestHelper('runCommand', { file: 'make', args: [], timeoutMs: 1_000 }));
+    restarted.start();
+    await settle(300);
+
     expect(gaps).toBe(1);
     expect(taken).toHaveLength(1);
     await settle(30_000);
@@ -472,6 +506,9 @@ describe('who owns the helper', () => {
     await settle(300);
 
     expect(strangerStates.join(' ')).toContain('in use by another Kangentic installation (a test computer)');
+    // What the helper really sent must read back through the parser the status book and the row use.
+    const refusal = strangerStates.find((detail) => detail !== null && hostHeldByAnotherInstallation(detail)) ?? null;
+    expect(ownerLabelHoldingHost(refusal)).toBe('a test computer');
     expect(stranger.state).not.toBe('connected');
     expect(owner.link.state).toBe('connected');
     expect(owner.helper.liveSessionCount).toBe(1);
@@ -500,5 +537,30 @@ describe('who owns the helper', () => {
     expect(restarted.state).toBe('connected');
     expect(adoptable).toEqual([['s1']]);
     expect(first.helper.liveSessionCount).toBe(1);
+  });
+
+  it('lets another installation take over an idle helper', async () => {
+    const first = makeRig();
+    first.link.start();
+    await settle();
+    expect(first.link.state).toBe('connected');
+    first.link.stop();
+    await settle(10);
+    expect(first.helper.liveSessionCount).toBe(0);
+
+    const secondStates: Array<{ state: RemoteLinkState; detail: string | null }> = [];
+    const second = new RemoteLink({
+      identity: { installId: 'install-b', bootId: 'boot-9', label: 'another computer' },
+      connect: async () => dial(first),
+      reconnect: FAST_RECONNECT,
+    });
+    second.setHandlers({ onStateChanged: (state, detail) => secondStates.push({ state, detail }) });
+    teardown.push(() => second.stop());
+    second.start();
+    await settle(300);
+
+    expect(second.state).toBe('connected');
+    expect(secondStates.map((entry) => entry.detail).join(' ')).not.toContain('inside a frame');
+    expect(first.helper.liveSessionCount).toBe(0);
   });
 });

@@ -16,7 +16,7 @@ import { SshHostRepository } from '../db/repositories/ssh-host-repository';
 import type { SessionManager } from '../pty/session-manager';
 import type { HostAsset, HostInstallError } from './link/host-installer';
 import { readInstallId } from './install-identity';
-import { HostStatusBook } from './host-status';
+import { HostStatusBook, REFUSAL_AFTER_HELLO_MS } from './host-status';
 import { connectRetryDelayMs, isTransientConnectFailure } from './connect-retry';
 import { createSshRunner } from './link/ssh-run';
 import { captureKeyPrompt } from './ssh-key-prompt';
@@ -190,6 +190,14 @@ export function createRemoteHosting(deps: RemoteHostingDeps): RemoteHosting {
   }));
   const status = new HostStatusBook({ onChange: (hostId) => deps.onHostsChanged?.(hostId) });
   const firstConnected = new Set<string>();
+  /** A hello that has not yet stayed up long enough to count as a connection: this run's first, or a return. */
+  const connectedWaits = new Map<string, ReturnType<typeof setTimeout>>();
+  const cancelConnectedWait = (hostId: string): void => {
+    const timer = connectedWaits.get(hostId);
+    if (!timer) return;
+    clearTimeout(timer);
+    connectedWaits.delete(hostId);
+  };
   const startsHeld = new Set<string>();
   /** Hosts whose program is being replaced: a start there would land on the program about to exit. */
   const startsHeldForUpdate = new Set<string>();
@@ -247,21 +255,36 @@ export function createRemoteHosting(deps: RemoteHostingDeps): RemoteHosting {
       hostService.forgetProgram(event.hostId);
     }
     programUpdater?.onLinkState(event.hostId, event.state);
-    // Once per host per run, when its link first comes up: tidy the versions of the program a host kept, and
+    // Once per host per run, when its link first stays up: tidy the versions of the program a host kept, and
     // once its recovery has taken back the agents a quit left running, see whether the program needs replacing.
-    if (event.state === 'connected' && !firstConnected.has(event.hostId)) {
+    // The helper writes its hello before it can refuse, so a connected report that ends within
+    // REFUSAL_AFTER_HELLO_MS counts as neither. It does not use up the one pass, and a host another
+    // installation holds does not run a reconnect pass on every redial. The next connection that stays
+    // up still takes the agents back.
+    if (event.state === 'connected' && !connectedWaits.has(event.hostId)) {
       const hostId = event.hostId;
-      firstConnected.add(hostId);
-      void pruneOldProgramVersions(hostId);
-      void Promise.resolve(deps.onHostFirstConnected?.(hostId))
-        // report-ok: the recovery reports its own failure (`recoverRemoteProjectsOnHost`, `remote_projects`);
-        // the look still runs, and finds any agent it did not take back as a terminal nobody holds.
-        .catch(() => undefined)
-        .then(() => programUpdater?.consider(hostId));
-    } else if (event.state === 'connected') {
-      void Promise.resolve(deps.onHostReconnected?.(event.hostId))
-        // report-ok: project recovery reports its own failure.
-        .catch(() => undefined);
+      const timer = setTimeout(() => {
+        connectedWaits.delete(hostId);
+        // A host being removed gets no pass, and is not marked, so an aborted Remove leaves the next one to run.
+        if (startsHeld.has(hostId)) return;
+        if (firstConnected.has(hostId)) {
+          void Promise.resolve(deps.onHostReconnected?.(hostId))
+            // report-ok: project recovery reports its own failure.
+            .catch(() => undefined);
+          return;
+        }
+        firstConnected.add(hostId);
+        void pruneOldProgramVersions(hostId);
+        void Promise.resolve(deps.onHostFirstConnected?.(hostId))
+          // report-ok: the recovery reports its own failure (`recoverRemoteProjectsOnHost`, `remote_projects`);
+          // the look still runs, and finds any agent it did not take back as a terminal nobody holds.
+          .catch(() => undefined)
+          .then(() => programUpdater?.consider(hostId));
+      }, REFUSAL_AFTER_HELLO_MS);
+      timer.unref?.();
+      connectedWaits.set(hostId, timer);
+    } else if (event.state !== 'connected') {
+      cancelConnectedWait(event.hostId);
     }
   });
 
@@ -341,6 +364,9 @@ export function createRemoteHosting(deps: RemoteHostingDeps): RemoteHosting {
       cancelRetry(hostId);
       // Dropping a link forgets its wanted ports, and the plan would not send a set it thinks is unchanged.
       forwardPlan.resendHost(hostId);
+      // A Reconnect whose dial finds the link already up emits nothing. The row would otherwise stay
+      // Connecting until the 20 second sentence, while the helper still counted this computer as the owner.
+      if (hostService.linkState(hostId) === 'connected') status.set(hostId, 'connected');
     } catch (error) {
       // A host program this build does not carry, an archive that fails its checksum, or an
       // install script that failed on the host reads as "unreachable" on the host's row, and the
@@ -392,9 +418,13 @@ export function createRemoteHosting(deps: RemoteHostingDeps): RemoteHosting {
     status,
     admin: null,
     connectHost,
-    expectFirstConnect: (hostId) => { firstConnected.delete(hostId); },
+    expectFirstConnect: (hostId) => {
+      firstConnected.delete(hostId);
+      cancelConnectedWait(hostId);
+    },
     holdStarts: (hostId) => {
       startsHeld.add(hostId);
+      cancelConnectedWait(hostId);
       // A host being removed has no program to update: a watch on it ends, and an added-again host starts over.
       programUpdater?.forgetHost(hostId);
       return () => { startsHeld.delete(hostId); };

@@ -213,13 +213,26 @@ export class ResumeEndpoint {
   }
 
   /**
-   * Forget every frame kept for a replay. The stream's offset stays, so a peer that asks to
-   * resume is told, with a reset, that what it missed is gone. For a peer that is a different
-   * process from the one the kept frames were meant for.
+   * Start a new sequenced stream at offset 0. For a peer that is a different process from the
+   * one these offsets belonged to (a new boot taking over an idle helper). The hello already
+   * written on this connection still names the old receive offset; replay answers that with a
+   * reset, and the next connection's hello names 0.
    */
-  discardRetained(): void {
+  beginNewStream(): void {
     this.retained = [];
     this.retainedByteCount = 0;
+    this.sendOffset = 0;
+    this.receiveOffset = 0;
+    this.acknowledgedOffset = 0;
+    this.peerFollowsThisStream = false;
+    this.offsetAwaitingReset = null;
+    this.pending?.decoder.setExpectedOffset(0);
+    this.active?.decoder.setExpectedOffset(0);
+  }
+
+  /** The first offset this side can still send: its oldest held frame, or the stream's end when it holds none. */
+  private retainedStartOffset(): number {
+    return this.retained.length > 0 ? this.retained[0].offset : this.sendOffset;
   }
 
   /** End every connection. What was sent stays kept for the next one. */
@@ -367,34 +380,44 @@ export class ResumeEndpoint {
   }
 
   /** Send the peer what it has not got, from the offset its hello named. False when the connection was dropped. */
-  private replay(connection: Connection, peerResumeFrom: number): boolean {
-    const fromAnOlderStream = peerResumeFrom > 0 && (!this.peerFollowsThisStream || peerResumeFrom === this.offsetAwaitingReset);
-    if (peerResumeFrom > this.sendOffset || fromAnOlderStream) {
-      this.offsetAwaitingReset = peerResumeFrom;
-      // The peer remembers bytes this side never produced: this side restarted. Tell it where the stream starts
-      // now, which is the first frame this side still holds. A process that queued a request before it connected
-      // (the app, right after it dials) holds it from offset 0, and neither trimming those frames against the
-      // peer's offset (which belongs to the stream before the restart) nor a reset to the END of the stream may
-      // drop it: the request would never be answered. That holds however much was queued: a queue longer than
-      // the peer's memory would otherwise be trimmed by it, or refused on every reconnect for an offset inside a
-      // frame. What is held is sent after the reset.
-      const heldFrom = this.retained.length > 0 ? this.retained[0].offset : this.sendOffset;
-      this.write(connection, encodeFrame({ kind: FrameKind.reset, offset: heldFrom, json: { cause: 'peer-ahead' } }));
-      this.safely(() => this.handlers.onGap({ direction: 'outgoing', lostFrom: heldFrom, lostTo: peerResumeFrom, cause: 'peer-ahead' }));
-      if (!this.isLive(connection)) return false;
-      return this.writeRetained(connection);
+  private replay(connection: Connection, resumeFrom: number): boolean {
+    // A peer at 0 is not told to start a new stream here. Offsets cannot say which side restarted, and
+    // the app holds unanswered requests a restarted helper must still get. Only the helper knows a new
+    // boot, and it starts a new stream (beginNewStream) before this runs.
+    const fromAnOlderStream = resumeFrom > 0 && (!this.peerFollowsThisStream || resumeFrom === this.offsetAwaitingReset);
+    const retainedStart = this.retainedStartOffset();
+    const onAFrameBoundary = resumeFrom === this.sendOffset
+      || this.retained.some((entry) => entry.offset === resumeFrom);
+    // An offset inside a frame is the leftover of an older stream, or a reset that ssh dropped. Refusing
+    // it and redialing names the same offset again forever. A reset tells the peer where this stream is.
+    if (resumeFrom > this.sendOffset || fromAnOlderStream || (resumeFrom > retainedStart && !onAFrameBoundary)) {
+      return this.replayFromHeld(connection, resumeFrom);
     }
     this.offsetAwaitingReset = null;
-    this.trimThrough(peerResumeFrom);
-    const retainedStart = this.retained.length > 0 ? this.retained[0].offset : this.sendOffset;
-    if (peerResumeFrom < retainedStart) {
-      this.write(connection, encodeFrame({ kind: FrameKind.reset, offset: retainedStart, json: { cause: 'retention' } }));
-      this.safely(() => this.handlers.onGap({ direction: 'outgoing', lostFrom: peerResumeFrom, lostTo: retainedStart, cause: 'retention' }));
+    this.trimThrough(resumeFrom);
+    const afterTrimStart = this.retainedStartOffset();
+    if (resumeFrom < afterTrimStart) {
+      this.write(connection, encodeFrame({ kind: FrameKind.reset, offset: afterTrimStart, json: { cause: 'retention' } }));
+      this.safely(() => this.handlers.onGap({ direction: 'outgoing', lostFrom: resumeFrom, lostTo: afterTrimStart, cause: 'retention' }));
       if (!this.isLive(connection)) return false;
-    } else if (peerResumeFrom !== retainedStart) {
-      this.refuse(connection, `the peer asked to resume at ${peerResumeFrom}, which is inside a frame`);
-      return false;
     }
+    return this.writeRetained(connection);
+  }
+
+  /**
+   * The peer remembers bytes this side never produced, or an offset inside a frame, so this side restarted.
+   * Tell it where the stream starts now, which is the first frame this side still holds, then send those
+   * frames. A process that queued a request before it connected (the app, right after it dials) holds it
+   * from offset 0, and neither trimming those frames against the peer's offset (which belongs to the
+   * stream before the restart) nor a reset to the END of the stream may drop it: the request would never
+   * be answered. That holds however much was queued.
+   */
+  private replayFromHeld(connection: Connection, peerResumeFrom: number): boolean {
+    this.offsetAwaitingReset = peerResumeFrom;
+    const heldFrom = this.retainedStartOffset();
+    this.write(connection, encodeFrame({ kind: FrameKind.reset, offset: heldFrom, json: { cause: 'peer-ahead' } }));
+    this.safely(() => this.handlers.onGap({ direction: 'outgoing', lostFrom: heldFrom, lostTo: peerResumeFrom, cause: 'peer-ahead' }));
+    if (!this.isLive(connection)) return false;
     return this.writeRetained(connection);
   }
 

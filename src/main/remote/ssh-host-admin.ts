@@ -405,6 +405,10 @@ export class SshHostAdmin {
 
   async reconnectHost(hostId: string): Promise<SshHostStatus> {
     const host = this.requireHost(hostId);
+    // The one recovery of this run may already have been spent on a hello that did not stay up, or on a
+    // handshake whose stream offsets did not match. The user asked again, so the next connection that
+    // stays up takes the agents back.
+    this.deps.hosting.expectFirstConnect(hostId);
     await this.deps.hosting.connectHost(hostId);
     return this.statusOf(host);
   }

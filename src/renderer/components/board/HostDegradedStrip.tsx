@@ -1,15 +1,19 @@
 import { useState } from 'react';
 import { CircleExclamationPoint, LoaderCircle, RefreshCw } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
+import { hostHeldByAnotherInstallation } from '../../../shared/remote/host-held';
+import { describeHostLinkDetail } from '../../i18n/host-status-copy';
 import type { Project } from '../../../shared/types';
 import { useSshStore } from '../../stores/ssh-store';
+import { Tooltip } from '../Tooltip';
 
 /**
  * A strip above the board, only while the open project's host is not connected (#913). The board is a
  * local database, so it keeps working; what stops is anything that needs the host. The strip says that
- * the agents on the host keep running, and offers Reconnect while the host is unreachable. It is neutral
- * while the link comes back by itself and red once it has not: amber stays reserved for "an agent needs
- * you". A connected host, or a project on this computer, draws nothing.
+ * the agents on the host keep running, and offers Reconnect while the host is unreachable. When the
+ * helper refused because another installation holds the host, the strip shows that sentence instead.
+ * It is neutral while the link comes back by itself, and red once the wait is over. Amber stays
+ * reserved for "an agent needs you". A connected host, or a project on this computer, draws nothing.
  */
 export function HostDegradedStrip({ project }: { project: Project }) {
   const { t } = useLingui();
@@ -23,6 +27,10 @@ export function HostDegradedStrip({ project }: { project: Project }) {
   const hostName = status.host.name;
   const unreachable = status.state === 'unreachable';
   const waiting = status.state === 'connecting' || status.state === 'reconnecting';
+  // The helper's sentence, in the session's language. Other reasons stay on the settings row.
+  const heldDetail = unreachable && hostHeldByAnotherInstallation(status.detail)
+    ? describeHostLinkDetail(status.detail)
+    : null;
 
   async function handleReconnect(): Promise<void> {
     setReconnecting(true);
@@ -46,11 +54,16 @@ export function HostDegradedStrip({ project }: { project: Project }) {
       }`}
     >
       {waiting ? <LoaderCircle size={13} className="shrink-0 animate-spin" aria-hidden="true" /> : <CircleExclamationPoint size={13} className="shrink-0" aria-hidden="true" />}
-      <span className="min-w-0 flex-1 truncate">
-        {unreachable
-          ? <Trans>{hostName} is unreachable. Its agents keep running.</Trans>
-          : <Trans>Reconnecting to {hostName}. Its agents keep running.</Trans>}
-      </span>
+      {/* The held sentence carries the other computer's name, which can run past the strip, so its tip holds it whole. */}
+      <Tooltip label={heldDetail ?? ''}>
+        <span className="min-w-0 flex-1 truncate" data-testid="host-degraded-text">
+          {heldDetail
+            ? heldDetail
+            : unreachable
+              ? <Trans>{hostName} is unreachable. Its agents keep running.</Trans>
+              : <Trans>Reconnecting to {hostName}. Its agents keep running.</Trans>}
+        </span>
+      </Tooltip>
       {unreachable ? (
         <button
           type="button"

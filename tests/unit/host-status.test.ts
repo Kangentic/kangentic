@@ -6,7 +6,8 @@
  * that cries "unreachable" for a blip, or a stale state left on a host that was removed.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { HostStatusBook } from '../../src/main/remote/host-status';
+import { HostStatusBook, REFUSAL_AFTER_HELLO_MS } from '../../src/main/remote/host-status';
+import { HOST_CONNECTION_NOT_UP, hostHeldByAnotherInstallation, hostHeldSentence, ownerLabelHoldingHost } from '../../src/shared/remote/host-held';
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
@@ -40,6 +41,30 @@ describe('a host that does not come up', () => {
 
     vi.advanceTimersByTime(2_000);
     expect(book.get('h1')).toMatchObject({ state: 'unreachable', detail: 'ssh: connect to host lab port 22: Connection timed out' });
+  });
+
+  it('says the connection has not come up when the outage never names a reason', () => {
+    const { book } = makeBook(20_000);
+
+    book.set('h1', 'connecting');
+    vi.advanceTimersByTime(21_000);
+
+    expect(book.get('h1')).toMatchObject({ state: 'unreachable', detail: HOST_CONNECTION_NOT_UP });
+  });
+
+  it('reads the other computer\'s name out of the helper\'s English sentence', () => {
+    expect(ownerLabelHoldingHost('This host is in use by another Kangentic installation (OTHER-PC).')).toBe('OTHER-PC');
+    expect(ownerLabelHoldingHost('ssh: connect to host lab port 22: Connection timed out')).toBeNull();
+  });
+
+  it('reads a name with its own parentheses whole from the sentence the helper builds, bare or wrapped by the link', () => {
+    const sentence = hostHeldSentence('PC (work)');
+
+    expect(ownerLabelHoldingHost(sentence)).toBe('PC (work)');
+    expect(ownerLabelHoldingHost(`the peer hung up: ${sentence}`)).toBe('PC (work)');
+    expect(hostHeldByAnotherInstallation(sentence)).toBe(true);
+    expect(hostHeldByAnotherInstallation(`the peer hung up: ${sentence}`)).toBe(true);
+    expect(hostHeldByAnotherInstallation('ssh: connect to host lab port 22: Connection timed out')).toBe(false);
   });
 
   it('does not restart the clock when the link flips between connecting and reconnecting: it is one outage', () => {
@@ -124,6 +149,78 @@ describe('announcing changes', () => {
 
     expect(book.get('h1')?.since).toBe('2026-11-03T10:00:00.000Z');
     expect(book.get('h1')?.detail).toBe('second');
+  });
+});
+
+describe('a host another installation is using', () => {
+  const refusal = 'the peer hung up: This host is in use by another Kangentic installation (OTHER-PC).';
+  const sentence = 'This host is in use by another Kangentic installation (OTHER-PC).';
+
+  it('is unreachable the moment the helper refuses, and a hello after that does not wipe the sentence', () => {
+    const { book } = makeBook(20_000);
+
+    // The first hello lands before any refusal, so the row does connect for that one frame.
+    book.noteLink('h1', 'reconnecting', null);
+    book.noteLink('h1', 'connected', null);
+    expect(book.get('h1')?.state).toBe('connected');
+
+    book.noteLink('h1', 'reconnecting', refusal);
+    expect(book.get('h1')).toMatchObject({ state: 'unreachable', detail: sentence });
+    expect(vi.getTimerCount()).toBe(0);
+
+    // The next hello is the helper accepting the handshake, and the refusal is the next frame.
+    book.noteLink('h1', 'connected', null);
+    expect(book.get('h1')?.state).toBe('unreachable');
+    vi.advanceTimersByTime(REFUSAL_AFTER_HELLO_MS - 1);
+    expect(book.get('h1')).toMatchObject({ state: 'unreachable', detail: sentence });
+
+    book.noteLink('h1', 'reconnecting', refusal);
+    vi.advanceTimersByTime(REFUSAL_AFTER_HELLO_MS);
+    expect(book.get('h1')).toMatchObject({ state: 'unreachable', detail: sentence });
+    expect(vi.getTimerCount()).toBe(0);
+
+    // The other side let go. The hello stands, and the row connects once the wait is over.
+    book.noteLink('h1', 'connected', null);
+    vi.advanceTimersByTime(REFUSAL_AFTER_HELLO_MS);
+    expect(book.get('h1')).toMatchObject({ state: 'connected', detail: null });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('stays held when the link drops with no reason during the wait, since that hello did not stand', () => {
+    const { book } = makeBook(20_000);
+    book.noteLink('h1', 'reconnecting', refusal);
+    book.noteLink('h1', 'connected', null);
+
+    // No reason, so the held sentence stays as the detail and only ending the wait keeps the row unreachable.
+    book.noteLink('h1', 'reconnecting', null);
+    vi.advanceTimersByTime(REFUSAL_AFTER_HELLO_MS);
+
+    expect(book.get('h1')).toMatchObject({ state: 'unreachable', detail: sentence });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('still waits out an ordinary hang-up', () => {
+    const { book } = makeBook(20_000);
+
+    book.noteLink('h1', 'reconnecting', 'the peer hung up: the helper is shutting down');
+    vi.advanceTimersByTime(19_000);
+
+    expect(book.get('h1')?.state).toBe('reconnecting');
+  });
+
+  it('lets a Reconnect the user asked for replace the sentence, and dropping the host leaves no timer', () => {
+    const { book } = makeBook(20_000);
+    book.noteLink('h1', 'reconnecting', refusal);
+    book.noteLink('h1', 'connected', null);
+
+    book.set('h1', 'connecting');
+    vi.advanceTimersByTime(REFUSAL_AFTER_HELLO_MS);
+    expect(book.get('h1')?.state).toBe('connecting');
+
+    book.remove('h1');
+    expect(vi.getTimerCount()).toBe(0);
+    vi.advanceTimersByTime(60_000);
+    expect(book.get('h1')).toBeUndefined();
   });
 });
 

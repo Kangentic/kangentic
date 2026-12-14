@@ -843,10 +843,6 @@ msgstr "Terminals restarted"
 msgid "That does not look like an Asana Personal Access Token. Copy the full token from app.asana.com/0/my-apps."
 msgstr "That does not look like an Asana Personal Access Token. Copy the full token from app.asana.com/0/my-apps."
 
-#: src/main/remote/host-status.ts
-msgid "The connection has not come up."
-msgstr "The connection has not come up."
-
 #: src/main/config/write-failure-notice.ts
 msgid "The disk is full, so it may be lost on restart."
 msgstr "The disk is full, so it may be lost on restart."

@@ -1,5 +1,7 @@
 import { CircleExclamationPoint, LoaderCircle, Server } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
+import { hostHeldByAnotherInstallation } from '../../../../shared/remote/host-held';
+import { describeHostLinkDetail } from '../../../i18n/host-status-copy';
 import { IconSlot } from '../../IconSlot';
 import { Tooltip } from '../../Tooltip';
 import { useSshStore } from '../../../stores/ssh-store';
@@ -7,7 +9,8 @@ import { useSshStore } from '../../../stores/ssh-store';
 /**
  * A 20 by 20 square after a remote project's name (#913): a server icon while its host is connected, a
  * grey spinner while the link comes back, a red warning when the host cannot be reached. The host and its
- * state are in the hover tip. Amber is not used here: it is reserved for "an agent needs you".
+ * state are in the hover tip. A refusal that another installation holds the host puts that sentence
+ * in the tip. Amber stays reserved for "an agent needs you".
  *
  * The glyph changes element type with the state, inside a row that is itself a button, so it renders
  * through `IconSlot` (`.claude/rules/activity-marks.md`) or a push that swapped it mid-click would drop the
@@ -22,7 +25,7 @@ export function HostChip({ hostId }: { hostId: string }) {
   const hostName = status.host.name;
   const state = status.state;
   // The same words the SSH tab and the Add project chooser use for each state.
-  const stateLabel = state === 'connected'
+  const stateWord = state === 'connected'
     ? t`Connected`
     : state === 'unreachable'
       ? t`Unreachable`
@@ -33,6 +36,9 @@ export function HostChip({ hostId }: { hostId: string }) {
           : t`Reconnecting…`;
   const unreachable = state === 'unreachable';
   const waiting = state === 'connecting' || state === 'reconnecting';
+  const heldDetail = hostHeldByAnotherInstallation(status.detail) ? describeHostLinkDetail(status.detail) : null;
+  // A held host names who holds it in place of the state word, through the same message.
+  const stateLabel = heldDetail ?? stateWord;
 
   return (
     <Tooltip label={t`${hostName}: ${stateLabel}`}>

@@ -1035,11 +1035,6 @@ msgstr "Terminaux redémarrés"
 msgid "That does not look like an Asana Personal Access Token. Copy the full token from app.asana.com/0/my-apps."
 msgstr "Cela ne ressemble pas à un jeton d'accès personnel Asana. Copiez le jeton complet depuis app.asana.com/0/my-apps."
 
-#: src/main/remote/host-status.ts
-#, fuzzy
-msgid "The connection has not come up."
-msgstr "La connexion n'a pas pu être établie."
-
 #: src/main/config/write-failure-notice.ts
 #, fuzzy
 msgid "The disk is full, so it may be lost on restart."

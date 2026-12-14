@@ -64,7 +64,8 @@ export class LinkHub implements PtyHostTransport {
 
   /**
    * Add a host and start dialing it. A host already added keeps its link, and with it the routes of
-   * every session running there; it only redials now (a Reconnect must never cut those sessions off).
+   * every session running there. It dials now. A live ssh is dropped and opened again, and the agents
+   * keep running on the host. A Reconnect must never cut those sessions off.
    * `sessions` are PTYs this app already holds on a host whose link is new here, as after the process
    * that holds the links restarted: they are routed at once and the link's reconcile rebinds them.
    */

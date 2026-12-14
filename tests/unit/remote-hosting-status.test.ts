@@ -36,6 +36,7 @@ vi.mock('../../src/main/db/repositories/ssh-host-repository', () => ({
   },
 }));
 
+import { REFUSAL_AFTER_HELLO_MS } from '../../src/main/remote/host-status';
 import { createRemoteHosting } from '../../src/main/remote/remote-hosting';
 import { RemoteHostService } from '../../src/main/remote/remote-host-service';
 import { RemoteAgentUnsupportedError, RemoteHostRemovedError, RemoteProgramUpdatingError, resolveRemoteLaunch, setRemoteLaunchResolver } from '../../src/main/remote/remote-launch';
@@ -277,6 +278,48 @@ describe('connecting a host', () => {
     expect(hosting.status.get('host-1')?.state).toBe('unreachable');
     expect(hosting.status.get('host-1')?.detail).toMatch(/program/i);
   });
+
+  it('a Reconnect while the link is already up does not leave the row on Connecting until the empty 20 second sentence', async () => {
+    const sessionManager = makeSessionManager();
+    const hosting = createRemoteHosting({
+      sessionManager: sessionManager as never,
+      projects: () => projectsOf([]),
+      log: () => undefined,
+    });
+    const connect = vi.spyOn(RemoteHostService.prototype, 'connect').mockResolvedValue(undefined);
+    try {
+      sessionManager.emit('remote-link', { hostId: 'host-1', state: 'connected', detail: null });
+
+      await hosting.connectHost('host-1');
+
+      expect(hosting.status.get('host-1')?.state).toBe('connected');
+      expect(hosting.status.get('host-1')?.detail).toBeNull();
+      await vi.advanceTimersByTimeAsync(21_000);
+      expect(hosting.status.get('host-1')?.state).toBe('connected');
+      expect(hosting.status.get('host-1')?.detail).not.toBe('The connection has not come up.');
+    } finally {
+      connect.mockRestore();
+    }
+  });
+
+  it('a Reconnect whose link is still dialing stays Connecting, since adding the link is not a connection', async () => {
+    const sessionManager = makeSessionManager();
+    const hosting = createRemoteHosting({
+      sessionManager: sessionManager as never,
+      projects: () => projectsOf([]),
+      log: () => undefined,
+    });
+    const connect = vi.spyOn(RemoteHostService.prototype, 'connect').mockResolvedValue(undefined);
+    try {
+      sessionManager.emit('remote-link', { hostId: 'host-1', state: 'reconnecting', detail: 'ssh: connect to host lab port 22: Connection timed out' });
+
+      await hosting.connectHost('host-1');
+
+      expect(hosting.status.get('host-1')?.state).toBe('connecting');
+    } finally {
+      connect.mockRestore();
+    }
+  });
 });
 
 describe('a host whose setup fails because the network is down', () => {
@@ -448,7 +491,7 @@ describe('refusing starts while a host is being removed', () => {
     });
 
     sessionManager.emit('remote-link', { hostId: 'host-1', state: 'connected', detail: null });
-    await vi.advanceTimersByTimeAsync(10);
+    await vi.advanceTimersByTimeAsync(REFUSAL_AFTER_HELLO_MS);
 
     const held = resolveRemoteLaunch({ projectPath, cwd: projectPath, adapter: adapterWithoutRemoteCli });
     await expect(held).rejects.toBeInstanceOf(RemoteProgramUpdatingError);
@@ -594,9 +637,10 @@ describe('telling the app a host connected for the first time', () => {
     return { sessionManager, connected, hosting };
   }
 
-  it('says so again for a host that left and came back, whichever connection that turns out to be', () => {
+  it('says so again for a host that left and came back, whichever connection that turns out to be', async () => {
     const { sessionManager, connected, hosting } = hostingTellingUs();
     sessionManager.emit('remote-link', { hostId: 'host-1', state: 'connected', detail: null });
+    await vi.advanceTimersByTimeAsync(REFUSAL_AFTER_HELLO_MS);
     expect(connected).toEqual(['host-1']);
 
     hosting.expectFirstConnect('host-1');
@@ -604,28 +648,32 @@ describe('telling the app a host connected for the first time', () => {
     sessionManager.emit('remote-link', { hostId: 'host-1', state: 'connecting', detail: null });
     sessionManager.emit('remote-link', { hostId: 'host-1', state: 'reconnecting', detail: 'Connection refused' });
     sessionManager.emit('remote-link', { hostId: 'host-1', state: 'connected', detail: null });
+    await vi.advanceTimersByTimeAsync(REFUSAL_AFTER_HELLO_MS);
 
     expect(connected).toEqual(['host-1', 'host-1']);
   });
 
-  it('says so once per host per run, so a paused remote task resumes without a manual Resume', () => {
+  it('says so once per host per run, so a paused remote task resumes without a manual Resume', async () => {
     const { sessionManager, connected } = hostingTellingUs();
 
     sessionManager.emit('remote-link', { hostId: 'host-1', state: 'connecting', detail: null });
     expect(connected).toEqual([]);
     sessionManager.emit('remote-link', { hostId: 'host-1', state: 'connected', detail: null });
+    await vi.advanceTimersByTimeAsync(REFUSAL_AFTER_HELLO_MS);
     expect(connected).toEqual(['host-1']);
 
     // A drop and a return is the same run, and what was running never paused.
     sessionManager.emit('remote-link', { hostId: 'host-1', state: 'reconnecting', detail: null });
     sessionManager.emit('remote-link', { hostId: 'host-1', state: 'connected', detail: null });
+    await vi.advanceTimersByTimeAsync(REFUSAL_AFTER_HELLO_MS);
     expect(connected).toEqual(['host-1']);
 
     sessionManager.emit('remote-link', { hostId: 'host-2', state: 'connected', detail: null });
+    await vi.advanceTimersByTimeAsync(REFUSAL_AFTER_HELLO_MS);
     expect(connected).toEqual(['host-1', 'host-2']);
   });
 
-  it('reports a later return as a reconnect, so an interrupted Command Terminal take-back is tried again', () => {
+  it('reports a later return as a reconnect, so an interrupted Command Terminal take-back is tried again', async () => {
     const sessionManager = makeSessionManager();
     const heard: string[] = [];
     createRemoteHosting({
@@ -637,11 +685,64 @@ describe('telling the app a host connected for the first time', () => {
     });
 
     sessionManager.emit('remote-link', { hostId: 'host-1', state: 'connected', detail: null });
+    await vi.advanceTimersByTimeAsync(REFUSAL_AFTER_HELLO_MS);
     sessionManager.emit('remote-link', { hostId: 'host-1', state: 'reconnecting', detail: null });
     expect(heard).toEqual(['first']);
     sessionManager.emit('remote-link', { hostId: 'host-1', state: 'connected', detail: null });
+    await vi.advanceTimersByTimeAsync(REFUSAL_AFTER_HELLO_MS);
 
     expect(heard).toEqual(['first', 'reconnected']);
+  });
+
+  it('runs no reconnect pass for a hello the helper then refuses, so a held host does not run one on every redial', async () => {
+    const sessionManager = makeSessionManager();
+    const heard: string[] = [];
+    createRemoteHosting({
+      sessionManager: sessionManager as never,
+      projects: () => projectsOf([]),
+      onHostFirstConnected: () => heard.push('first'),
+      onHostReconnected: () => heard.push('reconnected'),
+      log: () => undefined,
+    });
+    sessionManager.emit('remote-link', { hostId: 'host-1', state: 'connected', detail: null });
+    await vi.advanceTimersByTimeAsync(REFUSAL_AFTER_HELLO_MS);
+
+    for (let redial = 0; redial < 3; redial += 1) {
+      sessionManager.emit('remote-link', { hostId: 'host-1', state: 'connected', detail: null });
+      sessionManager.emit('remote-link', { hostId: 'host-1', state: 'reconnecting', detail: 'This host is in use by another Kangentic installation (OTHER-PC).' });
+      await vi.advanceTimersByTimeAsync(REFUSAL_AFTER_HELLO_MS);
+    }
+    expect(heard).toEqual(['first']);
+
+    sessionManager.emit('remote-link', { hostId: 'host-1', state: 'connected', detail: null });
+    await vi.advanceTimersByTimeAsync(REFUSAL_AFTER_HELLO_MS);
+    expect(heard).toEqual(['first', 'reconnected']);
+  });
+
+  it('runs no first-connect pass for a host whose Remove began during the wait, and leaves the pass to the next connection', async () => {
+    const { sessionManager, connected, hosting } = hostingTellingUs();
+    sessionManager.emit('remote-link', { hostId: 'host-1', state: 'connected', detail: null });
+    const releaseStarts = hosting.holdStarts('host-1');
+    await vi.advanceTimersByTimeAsync(REFUSAL_AFTER_HELLO_MS);
+    expect(connected).toEqual([]);
+
+    // The Remove did not go through, and the link came back.
+    releaseStarts();
+    sessionManager.emit('remote-link', { hostId: 'host-1', state: 'connected', detail: null });
+    await vi.advanceTimersByTimeAsync(REFUSAL_AFTER_HELLO_MS);
+    expect(connected).toEqual(['host-1']);
+  });
+
+  it('does not count a hello that ends before the link has stayed up, so the next one that does still resumes the tasks', async () => {
+    const { sessionManager, connected } = hostingTellingUs();
+    sessionManager.emit('remote-link', { hostId: 'host-1', state: 'connected', detail: null });
+    sessionManager.emit('remote-link', { hostId: 'host-1', state: 'reconnecting', detail: 'This host is in use by another Kangentic installation (OTHER-PC).' });
+    await vi.advanceTimersByTimeAsync(REFUSAL_AFTER_HELLO_MS);
+    expect(connected).toEqual([]);
+
+    sessionManager.emit('remote-link', { hostId: 'host-1', state: 'connected', detail: null });
+    await vi.advanceTimersByTimeAsync(REFUSAL_AFTER_HELLO_MS);
+    expect(connected).toEqual(['host-1']);
   });
 });
 
@@ -670,20 +771,20 @@ describe('tidying old program versions on a host', () => {
     sessionManager.emit('remote-link', { hostId: 'host-1', state: 'connecting', detail: null });
     expect(prunes()).toEqual([]);
     sessionManager.emit('remote-link', { hostId: 'host-1', state: 'connected', detail: null });
-    await vi.advanceTimersByTimeAsync(10);
+    await vi.advanceTimersByTimeAsync(REFUSAL_AFTER_HELLO_MS);
     expect(prunes()).toEqual([{ keep: ['1.0.0'], olderThanDays: 30 }]);
 
     // A drop and a return is the same run: the host is not asked again.
     sessionManager.emit('remote-link', { hostId: 'host-1', state: 'reconnecting', detail: null });
     sessionManager.emit('remote-link', { hostId: 'host-1', state: 'connected', detail: null });
-    await vi.advanceTimersByTimeAsync(10);
+    await vi.advanceTimersByTimeAsync(REFUSAL_AFTER_HELLO_MS);
     expect(prunes()).toHaveLength(1);
   });
 
   it('asks nothing of a host when this build carries no program version to keep', async () => {
     const { sessionManager, prunes } = hostingWith(undefined);
     sessionManager.emit('remote-link', { hostId: 'host-1', state: 'connected', detail: null });
-    await vi.advanceTimersByTimeAsync(10);
+    await vi.advanceTimersByTimeAsync(REFUSAL_AFTER_HELLO_MS);
     expect(prunes()).toEqual([]);
   });
 
@@ -725,7 +826,7 @@ describe('tidying old program versions on a host', () => {
       .filter((call) => (call[0] as { method?: string }).method === 'snapshot').length;
 
     sessionManager.emit('remote-link', { hostId: 'host-1', state: 'connected', detail: null });
-    await vi.advanceTimersByTimeAsync(10);
+    await vi.advanceTimersByTimeAsync(REFUSAL_AFTER_HELLO_MS);
     expect(snapshots()).toBe(0);
     finishRecovery();
     await vi.advanceTimersByTimeAsync(10);
@@ -743,7 +844,7 @@ describe('tidying old program versions on a host', () => {
       log: (line) => lines.push(line),
     });
     sessionManager.emit('remote-link', { hostId: 'host-1', state: 'connected', detail: null });
-    await vi.advanceTimersByTimeAsync(10);
+    await vi.advanceTimersByTimeAsync(REFUSAL_AFTER_HELLO_MS);
     expect(lines.some((line) => line.includes('could not tidy old program versions') && line.includes('the link dropped'))).toBe(true);
     expect(hosting.status.get('host-1')?.state).toBe('connected');
   });
@@ -831,7 +932,7 @@ describe('the program version a link reads, and the program update it wires', ()
     });
 
     sessionManager.emit('remote-link', { hostId: 'host-1', state: 'connected', detail: null });
-    await vi.advanceTimersByTimeAsync(10);
+    await vi.advanceTimersByTimeAsync(REFUSAL_AFTER_HELLO_MS);
 
     // The look asks the host's snapshot once it has found the program older. A rejection that cut the chain
     // short would leave it at 0 and surface as an unhandled rejection, which fails this run.
@@ -852,7 +953,7 @@ describe('the program version a link reads, and the program update it wires', ()
     });
 
     sessionManager.emit('remote-link', { hostId: 'host-1', state: 'connected', detail: null });
-    await vi.advanceTimersByTimeAsync(10);
+    await vi.advanceTimersByTimeAsync(REFUSAL_AFTER_HELLO_MS);
     expect(helperCalls('snapshot')).toBe(1);
     // Nothing looks again on its own.
     await vi.advanceTimersByTimeAsync(5_000);
@@ -871,7 +972,7 @@ describe('the program version a link reads, and the program update it wires', ()
       const safe = { value: false };
       const rig = hostingOnProgram({ version: '0.9.0', liveSessions: 1, watched: { isSafe: () => safe.value } });
       rig.sessionManager.emit('remote-link', { hostId: 'host-1', state: 'connected', detail: null });
-      await vi.advanceTimersByTimeAsync(10);
+      await vi.advanceTimersByTimeAsync(REFUSAL_AFTER_HELLO_MS);
       // The look found it older and watches it: one snapshot, no swap.
       expect(rig.helperCalls('snapshot')).toBe(1);
       return { ...rig, safe };

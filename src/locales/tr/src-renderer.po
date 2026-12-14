@@ -2167,6 +2167,11 @@ msgstr "Ajan bu hesabı hâlâ reddediyor."
 msgid "The automation did not start."
 msgstr "Otomasyon başlamadı."
 
+#: src/renderer/i18n/host-status-copy.ts
+#, fuzzy
+msgid "The connection has not come up."
+msgstr "Bağlantı kurulamadı."
+
 #: src/renderer/window-manager/components/TaskDetailWindow.tsx
 #, fuzzy
 msgid "The description is too long to start an agent with."
@@ -2271,6 +2276,11 @@ msgstr "Şu etkin ajan oturumları durdurulacak ve yeni konumda otomatik olarak 
 #, fuzzy
 msgid "This action cannot be undone."
 msgstr "Bu işlem geri alınamaz."
+
+#: src/renderer/i18n/host-status-copy.ts
+#, fuzzy
+msgid "This host is in use by another Kangentic installation ({ownerName})."
+msgstr "Bu ana bilgisayar başka bir Kangentic kurulumu tarafından kullanılıyor ({ownerName})."
 
 #: src/renderer/pop-out/roots/PopOutCommandTerminalRoot.tsx
 #, fuzzy

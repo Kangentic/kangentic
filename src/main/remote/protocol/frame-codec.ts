@@ -213,6 +213,14 @@ export class FrameDecoder {
     return this.nextSequencedOffset;
   }
 
+  /**
+   * The next sequenced frame must start here. A takeover's new stream uses 0, and keeps whatever
+   * bytes are already buffered, so a hello that shared a chunk with what follows is not lost.
+   */
+  setExpectedOffset(offset: number): void {
+    this.nextSequencedOffset = offset;
+  }
+
   get bufferedBytes(): number {
     return this.bufferedByteCount;
   }

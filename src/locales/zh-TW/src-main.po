@@ -1003,11 +1003,6 @@ msgstr "終端機已重新啟動"
 msgid "That does not look like an Asana Personal Access Token. Copy the full token from app.asana.com/0/my-apps."
 msgstr "這似乎不是 Asana 個人存取權杖。請從 app.asana.com/0/my-apps 複製完整的權杖。"
 
-#: src/main/remote/host-status.ts
-#, fuzzy
-msgid "The connection has not come up."
-msgstr "連線尚未建立。"
-
 #: src/main/config/write-failure-notice.ts
 #, fuzzy
 msgid "The disk is full, so it may be lost on restart."

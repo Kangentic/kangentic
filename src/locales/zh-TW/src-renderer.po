@@ -1832,6 +1832,11 @@ msgstr "代理仍拒絕使用此帳戶。"
 msgid "The automation did not start."
 msgstr "自動化未啟動。"
 
+#: src/renderer/i18n/host-status-copy.ts
+#, fuzzy
+msgid "The connection has not come up."
+msgstr "連線尚未建立。"
+
 #: src/renderer/window-manager/components/TaskDetailWindow.tsx
 msgid "The description is too long to start an agent with."
 msgstr "描述太長，無法用它啟動代理。"
@@ -1924,6 +1929,10 @@ msgstr "下列作用中的代理工作階段將會停止，並在新位置自動
 #: src/renderer/window-manager/components/TaskDetailWindow.tsx
 msgid "This action cannot be undone."
 msgstr "此動作無法復原。"
+
+#: src/renderer/i18n/host-status-copy.ts
+msgid "This host is in use by another Kangentic installation ({ownerName})."
+msgstr "這台主機正在被另一份 Kangentic（{ownerName}）使用。"
 
 #: src/renderer/pop-out/roots/PopOutCommandTerminalRoot.tsx
 msgid "This project is no longer in Kangentic."

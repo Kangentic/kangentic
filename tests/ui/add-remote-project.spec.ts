@@ -166,6 +166,34 @@ test('marks a remote project with its host, and warns above the board only while
   await setHostState('unreachable');
   await expect(chip).toHaveAttribute('data-host-state', 'unreachable');
   await expect(strip).toContainText('Build server is unreachable');
+  await expect(chip).toHaveAccessibleDescription('Build server: Unreachable');
+
+  // The helper's refusal is the strip's own line, the moment the host reads as unreachable.
+  await page.evaluate(async () => {
+    const hosts = await window.electronAPI.ssh.listHosts();
+    const reason = 'This host is in use by another Kangentic installation (OTHER-PC).';
+    (window as unknown as Record<string, unknown>).__mockSshHosts = hosts.map((status) => ({ ...status, state: 'unreachable', detail: reason }));
+    (window as unknown as { __mockFireSshHostsChanged: () => void }).__mockFireSshHostsChanged();
+  });
+  await expect(strip).toContainText('This host is in use by another Kangentic installation (OTHER-PC).');
+  await expect(strip).not.toContainText('Build server is unreachable');
+
+  // The strip text is cut short when the other computer's name is long, so its tip holds the whole sentence.
+  await strip.locator('[data-testid="host-degraded-text"]').hover();
+  await expect(page.getByRole('tooltip')).toHaveText('This host is in use by another Kangentic installation (OTHER-PC).');
+  await page.mouse.move(0, 0);
+  await expect(page.getByRole('tooltip')).toHaveCount(0);
+
+  // The chip's tip names the host and puts the held sentence where the state word would be.
+  await chip.hover();
+  await expect(chip).toHaveAccessibleDescription('Build server: This host is in use by another Kangentic installation (OTHER-PC).');
+  await expect(chip).not.toHaveAccessibleDescription(/Unreachable/);
+
+  // The SSH settings host row shows the same sentence, not the raw detail.
+  await openSshSettings();
+  await expect(page.locator('[data-testid="ssh-host-error"]')).toContainText('This host is in use by another Kangentic installation (OTHER-PC).');
+  await closeSettings();
+
   await page.evaluate(() => {
     delete (window as unknown as Record<string, unknown>).__mockSshHosts;
   });
