@@ -247,20 +247,22 @@ async function uploadNativeDebugFiles() {
   }
   // The `sentry` package is Sentry's CLI (it replaced @sentry/cli, whose 4.x is
   // this same code under the old name). `token` wins over a stored `sentry`
-  // login on the build machine. `limitToTarget: false` keeps the SDK's
-  // agent-scoping guard out of a script that names one org and project, so the
-  // --org and --project flags below carry the target. The env opts this CLI
-  // run out of usage telemetry, as the bundler plugins already are.
+  // login on the build machine. `org` and `project` are the SDK's documented
+  // target options. The CLI keeps the --org and --project flags only as hidden
+  // compatibility shims, so the target rides here instead. `limitToTarget: false`
+  // keeps the SDK's agent-scoping guard out of a script that names one org and
+  // project, so they act as plain defaults. The env opts this CLI run out of
+  // usage telemetry, as the bundler plugins already are.
   const { createSentrySDK } = require('sentry');
   const sentrySdk = createSentrySDK({
     token: sentryAuthToken,
+    org: SENTRY_ORG,
+    project: SENTRY_PROJECT,
     limitToTarget: false,
     env: { ...process.env, SENTRY_CLI_NO_TELEMETRY: '1' },
   });
   try {
-    const uploadResult = await sentrySdk.run(
-      'debug-files', 'upload', '--org', SENTRY_ORG, '--project', SENTRY_PROJECT, ...debugFileDirs,
-    );
+    const uploadResult = await sentrySdk.run('debug-files', 'upload', ...debugFileDirs);
     if (uploadResult?.uploaded !== true) {
       throw new Error(
         '[build] node-pty debug-file upload found no debug files in '
