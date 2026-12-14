@@ -257,7 +257,9 @@ blocks its `.ps1` or the sibling is missing. So:
    keeps a `CLAUDE_CODE_*` it names (the same issue again, on 0.66.0; what is carried is in
    [Shells and paths](../../platforms/shells-and-paths.md)). An empty `SET NAME=` is carried as an
    unset (`TypedLaunch.unset`), and `performSpawn` takes that name off the PTY's environment (the
-   same issue again, on 0.72.0). A wrapper that quotes its target in full (scoop's, or
+   same issue again, on 0.72.0). Emptying `PATH`, `SystemRoot`, `ComSpec` or `windir` refuses the
+   start instead (`empty_value`), and `KANGENTIC_TASK_ID` and `KANGENTIC_EVENTS_PATH` are never
+   removed. A wrapper that quotes its target in full (scoop's, or
    a hand-written `"C:\tools\claude\claude.exe" %*`) starts that `.exe`, Node script or `.ps1`
    when its line says exactly what it starts, and is refused otherwise (the same issue again, on
    0.65.0; see [Shells and paths](../../platforms/shells-and-paths.md)). The shim refusal is reported, unlike a
