@@ -295,23 +295,28 @@ export function pacmanFilesListDirectory(filesList: string, directory: string): 
  * It looks for pacman's claim rather than for dpkg's absence on purpose. A miss
  * here keeps today's behavior, where a miss on a dpkg check would end updates on
  * every Debian and Ubuntu install in silence. A read failure counts as a miss for
- * the same reason.
+ * the same reason, and an entry that cannot be read is a miss for that entry
+ * alone, so a stale one cannot hide the entry that owns the install.
  *
- * Reads two files on the main thread, once at startup, and only on Linux. The
- * file list is read only on a host with a Kangentic package installed.
+ * Lists one directory on the main thread, once at startup, and only on Linux,
+ * then reads the file list of each Kangentic entry in it, which is usually none.
  */
 export function isOwnedByPacman(): boolean {
   if (process.platform !== 'linux') return false;
+  let entryNames: string[];
   try {
-    return fs.readdirSync(PACMAN_LOCAL_DATABASE)
-      .filter(isKangenticPackageEntry)
-      .some((entryName) => {
-        const filesPath = path.posix.join(PACMAN_LOCAL_DATABASE, entryName, 'files');
-        return pacmanFilesListDirectory(fs.readFileSync(filesPath, 'utf8'), process.resourcesPath);
-      });
+    entryNames = fs.readdirSync(PACMAN_LOCAL_DATABASE);
   } catch {
     return false;
   }
+  return entryNames.filter(isKangenticPackageEntry).some((entryName) => {
+    const filesPath = path.posix.join(PACMAN_LOCAL_DATABASE, entryName, 'files');
+    try {
+      return pacmanFilesListDirectory(fs.readFileSync(filesPath, 'utf8'), process.resourcesPath);
+    } catch {
+      return false;
+    }
+  });
 }
 
 /**

@@ -609,10 +609,6 @@ describe('release.yml job graph', () => {
   });
 });
 
-// v0.39.0 sat published and empty because its draft was published by hand while the three
-// platform builds were still running. electron-builder uploads only into a DRAFT, so it skipped
-// all 11 artifacts with `existing type not compatible with publishing type` and every build still
-// exited 0. Two shapes in release.yml let that reach the end of the run, and both are pinned here.
 // A failing Homebrew bump must not block the release, and it must fail visibly. Both halves rest on
 // the job's shape: nothing waits on it, and nothing hides it. Either one drifting reads as a
 // working channel. A job someone adds to `needs:` would hold the rest of the release on Homebrew,
@@ -671,8 +667,33 @@ describe('release.yml package manager channels', () => {
   it('commits to the tap only when the script says to', () => {
     expect(stepBody('bump-homebrew', 'Push the cask to the tap')).toContain("if: steps.cask.outputs.bump == 'true'");
   });
+
+  // The push step reads `steps.cask.outputs.bump`. A renamed id would leave that gate reading an
+  // empty output, so every release would skip the push and the job would still be green.
+  it('writes the cask from a step whose id the push step reads', () => {
+    const writeStep = stepBody('bump-homebrew', 'Write the cask');
+    expect(writeStep).toMatch(/^ {8}id: cask$/m);
+    expect(writeStep).toMatch(/scripts\/release-channels\.js homebrew\b/);
+  });
+
+  // Three steps name the tap checkout by its directory. If one drifts, the script writes a cask
+  // into a folder the push step never commits from.
+  it('uses one tap directory for the checkout, the cask write, and the push', () => {
+    const checkoutPath = stepBody('bump-homebrew', 'Check out the tap').match(/^ {10}path: (\S+)$/m)?.[1];
+    const writeDirectory = stepBody('bump-homebrew', 'Write the cask').match(/--tap-dir (\S+)/)?.[1];
+    const pushDirectory = stepBody('bump-homebrew', 'Push the cask to the tap').match(
+      /^ {8}working-directory: (\S+)$/m,
+    )?.[1];
+    expect(checkoutPath).toBeTruthy();
+    expect(writeDirectory).toBe(checkoutPath);
+    expect(pushDirectory).toBe(checkoutPath);
+  });
 });
 
+// v0.39.0 sat published and empty because its draft was published by hand while the three
+// platform builds were still running. electron-builder uploads only into a DRAFT, so it skipped
+// all 11 artifacts with `existing type not compatible with publishing type` and every build still
+// exited 0. Two shapes in release.yml let that reach the end of the run, and both are pinned here.
 describe('release.yml cannot build into a published release', () => {
   const draftStep = stepBody('create-draft-release', 'Create the draft release if absent');
 

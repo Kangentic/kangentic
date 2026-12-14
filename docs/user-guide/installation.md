@@ -10,6 +10,10 @@ sources:
     title: "--data-dir and KANGENTIC_DATA_DIR resolution"
   - resource: src/shared/retrieval/embedding-runtime-gaps.json
   - resource: packages/launcher/
+  - resource: scripts/release-channels.js
+    title: "The Homebrew cask, including what --zap removes"
+  - resource: src/main/updater.ts
+    title: "The in-app updater standing down on a pacman-owned install"
 ---
 # Installation
 
@@ -40,7 +44,7 @@ To install a specific version:
 npx kangentic@0.2.0
 ```
 
-## Package Managers
+## Package managers
 
 ```bash
 # macOS (Homebrew)

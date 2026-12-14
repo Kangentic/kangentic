@@ -1156,8 +1156,8 @@ jobs:
       contents: read
 
   # The Homebrew tap. winget and the AUR have no job here, because a community bot
-  # or maintainer moves each of them: see docs/releases/deployment.md, "Install
-  # channels".
+  # or maintainer moves each of them. docs/releases/deployment.md, "Install
+  # channels", says why.
   #
   # Runs after publish-release, beside deploy-demo, and nothing lists it in needs:.
   # That placement is what lets it fail without blocking the release, so it carries

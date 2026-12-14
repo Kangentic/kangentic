@@ -138,14 +138,26 @@ function assetDigests(assets, names) {
 }
 
 /**
+ * The dmg the cask installs for one arch. The cask's url template spells the same
+ * name in Homebrew's terms, and a test checks the two agree.
+ *
+ * @param {string} version
+ * @param {string} arch
+ * @returns {string}
+ */
+function caskAssetName(version, arch) {
+  return `Kangentic-${version}-${arch}.dmg`;
+}
+
+/**
  * @param {string} version
  * @returns {string[]} The dmgs the cask installs, in MAC_ARCHES order.
  */
 function caskAssetNames(version) {
   const expected = expectedReleaseAssets(version);
   return MAC_ARCHES.map((arch) => {
-    const name = expected.find((candidate) => candidate === `Kangentic-${version}-${arch}.dmg`);
-    if (!name) throw new Error(`scripts/release-assets.js lists no dmg for ${arch}.`);
+    const name = caskAssetName(version, arch);
+    if (!expected.includes(name)) throw new Error(`scripts/release-assets.js lists no dmg for ${arch}.`);
     return name;
   });
 }
@@ -164,9 +176,11 @@ function renderCask({ version, repo, digests }) {
   const archLines = MAC_ARCHES.map((arch) => `${CASK_ARCH_NAMES[arch]}: "${arch}"`).join(', ');
   // Keys padded to one column, which is what `brew style` wants across lines.
   const keyWidth = Math.max(...MAC_ARCHES.map((arch) => CASK_ARCH_NAMES[arch].length)) + 1;
-  const sha256Lines = MAC_ARCHES
-    .map((arch) => `${`${CASK_ARCH_NAMES[arch]}:`.padEnd(keyWidth)} "${digests[`Kangentic-${version}-${arch}.dmg`]}"`)
-    .join(',\n         ');
+  const sha256Line = (arch) => {
+    const key = `${CASK_ARCH_NAMES[arch]}:`.padEnd(keyWidth);
+    return `${key} "${digests[caskAssetName(version, arch)]}"`;
+  };
+  const sha256Lines = MAC_ARCHES.map(sha256Line).join(',\n         ');
   return `cask "kangentic" do
   arch ${archLines}
 
@@ -296,8 +310,10 @@ module.exports = {
   compareVersions,
   decideChannelBump,
   assetDigests,
+  caskAssetName,
   caskAssetNames,
   renderCask,
   readCaskVersion,
   runHomebrew,
+  writeJobOutput,
 };
