@@ -572,4 +572,22 @@ describe('RemoteLink.redialNow', () => {
     await settle(10);
     expect(connect).toHaveBeenCalledTimes(2);
   });
+
+  it('drops a live connection and dials again, so a Reconnect is not a no-op while the helper still has this computer', async () => {
+    const helper = makeHelperRig(0);
+    teardown.push(() => helper.helper.dispose());
+    const connect = vi.fn(async () => dialHelper(helper));
+    const link = new RemoteLink({ identity: identity('boot-1'), connect, reconnect: FAST });
+    teardown.push(() => link.stop());
+    link.start();
+    await settle();
+    expect(link.state).toBe('connected');
+    expect(connect).toHaveBeenCalledTimes(1);
+
+    link.redialNow();
+    await settle();
+
+    expect(connect).toHaveBeenCalledTimes(2);
+    expect(link.state).toBe('connected');
+  });
 });

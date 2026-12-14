@@ -220,6 +220,30 @@ describe('what cannot be replayed', () => {
     expect(indexes(helper).at(-1)).toBe(9);
   });
 
+  it('starts a new stream when a peer resumes from 0 after this side has dropped the start', async () => {
+    const helper = makeSide('helper', { retainLimitBytes: 3000 });
+    const previous = makeSide('link');
+    connect(previous, helper);
+    await settle();
+    for (let index = 0; index < 8; index += 1) helper.endpoint.send({ n: index }, Buffer.alloc(900, index));
+    await settle();
+    expect(helper.endpoint.stats.sendOffset).toBeGreaterThan(0);
+    previous.endpoint.detach();
+    await settle();
+
+    const fresh = makeSide('link');
+    connect(fresh, helper);
+    await settle();
+
+    expect(helper.endpoint.stats.sendOffset).toBe(0);
+    expect(helper.endpoint.connected).toBe(true);
+    expect(fresh.endpoint.connected).toBe(true);
+    expect(fresh.gaps.some((gap) => gap.cause === 'retention' && gap.lostTo > 1000)).toBe(false);
+    helper.endpoint.send({ n: 50 });
+    await settle();
+    expect(indexes(fresh)).toContain(50);
+  });
+
   it('tells a peer that remembers more than this side ever sent where the stream is now', async () => {
     const helper = makeSide('helper');
     const link = makeSide('link');
@@ -705,8 +729,15 @@ describe('handlers that throw', () => {
     const boom = new Error('gap exploded');
     const rig = makeThrowing({ onGap: () => { throw boom; } });
     const link = makeSide('link');
-    // The helper endpoint has sent more than it retains, so the link asking to resume from 0 is a gap.
-    for (let index = 0; index < 8; index += 1) rig.endpoint.send({ n: index }, Buffer.alloc(900, index));
+    // A resume from past the first frame, after the helper has dropped that frame, is still a gap.
+    // A peer that asks to resume from 0 starts a new stream instead, and reports no gap.
+    const [linkStream] = connect(link, { endpoint: rig.endpoint } as Side);
+    await settle();
+    rig.endpoint.send({ n: 0 }, Buffer.alloc(900, 0));
+    await settle();
+    linkStream.destroy();
+    await settle();
+    for (let index = 1; index <= 8; index += 1) rig.endpoint.send({ n: index }, Buffer.alloc(900, index));
     connect(link, { endpoint: rig.endpoint } as Side);
     await settle();
     expect(rig.errors).toContain(boom);

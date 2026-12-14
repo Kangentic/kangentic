@@ -351,21 +351,31 @@ export class ResumeEndpoint {
 
   /** Send the peer what it has not got, from the offset its hello named. False when the connection was dropped. */
   private replay(connection: Connection, peerResumeFrom: number): boolean {
-    const fromAnOlderStream = peerResumeFrom > 0 && (!this.peerFollowsThisStream || peerResumeFrom === this.offsetAwaitingReset);
+    let resumeFrom = peerResumeFrom;
+    const retainedStartBefore = this.retained.length > 0 ? this.retained[0].offset : this.sendOffset;
+    // A peer at 0 while this stream has already dropped its beginning is not resuming. Telling it to
+    // jump to the retained tail is the gap the helper logs as retention from 0 to a much later
+    // offset, and the two sides then count different bytes. A new stream at 0 is what a new boot
+    // does. Frames still held from 0 are a real replay and are left alone.
+    if (resumeFrom === 0 && retainedStartBefore > 0) {
+      this.beginNewStream();
+      resumeFrom = 0;
+    }
+    const fromAnOlderStream = resumeFrom > 0 && (!this.peerFollowsThisStream || resumeFrom === this.offsetAwaitingReset);
     const retainedStart = this.retained.length > 0 ? this.retained[0].offset : this.sendOffset;
-    const onAFrameBoundary = peerResumeFrom === this.sendOffset
-      || this.retained.some((entry) => entry.offset === peerResumeFrom);
+    const onAFrameBoundary = resumeFrom === this.sendOffset
+      || this.retained.some((entry) => entry.offset === resumeFrom);
     // An offset inside a frame is the leftover of an older stream, or a reset that ssh dropped. Refusing
     // it and redialing names the same offset again forever. A reset tells the peer where this stream is.
-    if (peerResumeFrom > this.sendOffset || fromAnOlderStream || (peerResumeFrom > retainedStart && !onAFrameBoundary)) {
-      return this.replayFromHeld(connection, peerResumeFrom);
+    if (resumeFrom > this.sendOffset || fromAnOlderStream || (resumeFrom > retainedStart && !onAFrameBoundary)) {
+      return this.replayFromHeld(connection, resumeFrom);
     }
     this.offsetAwaitingReset = null;
-    this.trimThrough(peerResumeFrom);
+    this.trimThrough(resumeFrom);
     const afterTrimStart = this.retained.length > 0 ? this.retained[0].offset : this.sendOffset;
-    if (peerResumeFrom < afterTrimStart) {
+    if (resumeFrom < afterTrimStart) {
       this.write(connection, encodeFrame({ kind: FrameKind.reset, offset: afterTrimStart, json: { cause: 'retention' } }));
-      this.safely(() => this.handlers.onGap({ direction: 'outgoing', lostFrom: peerResumeFrom, lostTo: afterTrimStart, cause: 'retention' }));
+      this.safely(() => this.handlers.onGap({ direction: 'outgoing', lostFrom: resumeFrom, lostTo: afterTrimStart, cause: 'retention' }));
       if (!this.isLive(connection)) return false;
     }
     return this.writeRetained(connection);

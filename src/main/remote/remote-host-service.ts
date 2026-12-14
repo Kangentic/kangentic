@@ -192,6 +192,11 @@ export class RemoteHostService {
     return this.connected.has(hostId);
   }
 
+  /** The link's own last report, or null when it has not reported since it was added or disconnected. */
+  linkState(hostId: string): RemoteLinkState | null {
+    return this.linkByHost.get(hostId)?.state ?? null;
+  }
+
   /**
    * Install the program on the host if it is not there, then start dialing. Resolves once the link is
    * added, not once it is up: a link that cannot connect keeps retrying and says why as its state.
