@@ -507,7 +507,7 @@ describe('BACKLOG_PROMOTE AbortError cleanup', () => {
     await handler(null, { backlogTaskIds: ['backlog-1'], targetSwimlaneId: 'lane-doing' });
 
     await vi.waitFor(() => { expect(mockLinkPR).toHaveBeenCalledTimes(1); });
-    expect(mockLinkPR.mock.calls[0][1]).toEqual({ projectId: 'proj-1', taskId: 'task-promoted', force: true, preserveLinkOnNotFound: true });
+    expect(mockLinkPR.mock.calls[0][1]).toEqual({ projectId: 'proj-1', taskId: 'task-promoted', force: true, preserveLinkOnNotFound: true, caller: 'link_pass' });
     // The board is told of the link itself: a resolve that cannot read the host
     // (no sign-in yet) changes nothing, so this push is what draws the card's pill.
     expect(context.mainWindow.webContents.send).toHaveBeenCalledWith(IPC.TASK_PR_LINK_CHANGED, 'proj-1');
