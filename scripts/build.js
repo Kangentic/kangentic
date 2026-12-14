@@ -188,6 +188,9 @@ function resolveSentryEsbuildPlugins() {
       // warns and continues, which ships an unreadable release while the
       // release job still reports success.
       errorHandler: (error) => { throw error; },
+      // Every bundle is platform node, which the plugin reads as a server build,
+      // so it would otherwise bake our dependency list into index.js.
+      injectModuleVersions: false,
       sourcemaps: {
         filesToDeleteAfterUpload: ['.vite/build/*.map'],
         resolveSourceMap: uploadLedger.resolveSourceMap,

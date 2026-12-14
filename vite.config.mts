@@ -116,6 +116,9 @@ function resolveSentryVitePlugins() {
       // handler logs and continues, which ships a release whose renderer stacks
       // are unreadable while the job still reports success. Fail the build.
       errorHandler: (error: Error) => { throw error; },
+      // The renderer is a client build, so the step never applies; off keeps one
+      // policy with scripts/build.js and registers no inert plugin.
+      injectModuleVersions: false,
       sourcemaps: {
         filesToDeleteAfterUpload: ['.vite/build/renderer/**/*.map'],
         resolveSourceMap: uploadLedger.resolveSourceMap,
