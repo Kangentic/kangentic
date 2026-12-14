@@ -2977,6 +2977,52 @@ describe('fromFilesystem session-ID capture wiring', () => {
 
     expect(capturedIds).not.toContain('bbbb2222-cccc-dddd-eeee-ffffffffffff');
   });
+
+  // Codex's scan measures its window from when the shell ran the typed line. The
+  // session row records that as agentOutputAt, and the scan reads it on each pass.
+  it('hands fromFilesystem the row\'s agentOutputAt as the typed line\'s time, null until it is set', async () => {
+    const mock = createMockPty();
+    vi.mocked(pty.spawn).mockReturnValue(mock.mockPty as unknown as pty.IPty);
+
+    let scanInput: { typedLineRanAt?: () => Date | null } | undefined;
+    const stubAdapter = {
+      ...claudeAdapter,
+      name: 'stub-fs-line-time',
+      supportsCallerSessionId: false,
+      detectFirstOutput: () => true,
+      removeHooks: () => {},
+      runtime: {
+        activity: claudeAdapter.runtime.activity,
+        sessionId: {
+          fromFilesystem: (input: { typedLineRanAt?: () => Date | null }) => {
+            scanInput = input;
+            return new Promise<string | null>(() => undefined);
+          },
+        },
+      },
+    };
+
+    const session = await manager.spawn({
+      taskId: 'task-fs-line-time',
+      projectId: 'project-fs-line-time',
+      command: '',
+      cwd: tmpDir,
+      agentParser: stubAdapter as unknown as typeof claudeAdapter,
+      agentName: 'stub-fs-line-time',
+    });
+
+    expect(scanInput?.typedLineRanAt).toBeTypeOf('function');
+    expect(scanInput?.typedLineRanAt?.()).toBeNull();
+
+    // After the spawn, since a line time before the spawn is another spawn's and is ignored.
+    const lineRanAtMs = Date.now() + 1_000;
+    // getSession returns a copy, so the write goes to the registry's own row.
+    const registry = (manager as unknown as { registry: { get: (id: string) => { agentOutputAt?: number | null } | undefined } }).registry;
+    const row = registry.get(session.id);
+    expect(row).toBeDefined();
+    row!.agentOutputAt = lineRanAtMs;
+    expect(scanInput?.typedLineRanAt?.()?.getTime()).toBe(lineRanAtMs);
+  });
 });
 
 // ---------------------------------------------------------------------------

@@ -181,7 +181,7 @@ function folderKey(cwd: string): string {
  * scanning it (a scan that waits for a first message runs for minutes, so it
  * can see a session however far apart the two started). A launch is when the
  * shell ran the typed line (`typedLineRanAt`), or the spawn while that is not
- * known: a scan's window runs from its spawn to 30 s past its launch, so two
+ * known. A scan's window runs from its spawn to 30 s past its launch, so two
  * sessions spawned a minute apart can still both be in it when a slow shell
  * ran one's line late (Sentry DESKTOP-36 on 0.72.0, GitHub #1261). A dropped match
  * leaves the session with no id, which is recoverable (a workflow continues
@@ -522,13 +522,13 @@ export class SessionIdManager {
       // A scan that waits for a first message (Kimi's, up to the ceiling) can see
       // a sibling's session however far apart the two started. So a sibling still
       // scanning, or one that dropped its own match and has not reached the
-      // ceiling, could own this match too. Not one whose scan only matches a
-      // session made near its own launch (Codex's), which the check above covers,
-      // a sibling whose line has not run yet included: its launch can be any time
-      // up to now.
+      // ceiling, could own this match too. A sibling whose scan only matches a
+      // session made near its own launch (Codex's) is left to the check above.
+      // That check covers one whose line has not run yet, whose launch can be any
+      // time up to now.
       if (other.matchWithinSpawnWindow) continue;
       const siblingStillScanning = other.filesystemScan === 'pending'
-        || (other.filesystemScan === 'dropped' && Date.now() - other.spawnedAt < SESSION_ID_CAPTURE_CEILING_MS);
+        || (other.filesystemScan === 'dropped' && now - other.spawnedAt < SESSION_ID_CAPTURE_CEILING_MS);
       if (siblingStillScanning) {
         return `session ${otherId.slice(0, 8)} of the same agent in the same folder is still waiting for its id`;
       }
@@ -541,7 +541,9 @@ export class SessionIdManager {
    * when known. While its line has not run and the agent-output tracker still
    * watches for it (`AGENT_START_CEILING_MS`), any time from its spawn to now,
    * since its agent may be running before its first output. Otherwise its spawn,
-   * as for a manager given no `typedLineRanAt`.
+   * as for a manager given no `typedLineRanAt`. The tracker counts its ceiling
+   * from the session's first chunk, a little after this spawn, so a line run in
+   * that last stretch reads here as its spawn until the row records it.
    *
    * The floor of a window stays at the spawn, so the check is not symmetric: of
    * A spawned at 0 s with its line run at 1 s and B spawned at 10 s with its line

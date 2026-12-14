@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { SessionIdManager, type SessionIdCaptureSource } from '../../src/main/pty/lifecycle/session-id-manager';
+import { AGENT_START_CEILING_MS } from '../../src/main/pty/lifecycle/agent-output-tracker';
 import type { AgentParser } from '../../src/shared/types';
 
 function makeAdapter(sessionIdStrategy: Partial<{
@@ -283,7 +284,7 @@ describe('SessionIdManager', () => {
       await Promise.resolve();
     }
 
-    it('drops the match when another session of the same agent started in the same folder inside the window', async () => {
+    it('drops the match when another session of the same agent launched in the same folder inside the window', async () => {
       startScanning('other', '/project', 'codex', null);
       startScanning('s1', '/project', 'codex', 'found-id');
       await settle();
@@ -454,7 +455,7 @@ describe('SessionIdManager', () => {
   });
 
   // Codex's rollout is stamped with its launch, which is when the shell ran the typed line, and its
-  // scan's window now runs 30 s past that (Sentry DESKTOP-36 on 0.72.0, GitHub #1261). So whether a
+  // scan's window runs 30 s past that (Sentry DESKTOP-36 on 0.72.0, GitHub #1261). So whether a
   // folder match could be a sibling's is a question of launch times, with the floor at the spawn.
   describe('init with filesystem strategy: an ambiguous folder match, by launch', () => {
     let lineRanAt: Map<string, number>;
@@ -519,6 +520,31 @@ describe('SessionIdManager', () => {
       expect(capturedIds.has('s1')).toBe(false);
     });
 
+    // The sibling spawned 100 s before this session, so its spawn lies outside this session's window
+    // (own spawn minus 60 s). It reads as launched there only once the tracker has stopped watching
+    // for its line, which is AGENT_START_CEILING_MS after its spawn.
+    it('drops the match while a sibling whose line never ran is still under the agent start ceiling', async () => {
+      startCodex('other');
+      await vi.advanceTimersByTimeAsync(100_000);
+      const resolveOwn = startCodex('s1');
+      await vi.advanceTimersByTimeAsync(10_000);
+      // The sibling is 110 s old here.
+      expect(110_000).toBeLessThan(AGENT_START_CEILING_MS);
+      resolveOwn('found-id');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(capturedIds.has('s1')).toBe(false);
+    });
+
+    it('keeps the match once a sibling whose line never ran is past the agent start ceiling', async () => {
+      startCodex('other');
+      await vi.advanceTimersByTimeAsync(100_000);
+      const resolveOwn = startCodex('s1');
+      await vi.advanceTimersByTimeAsync(AGENT_START_CEILING_MS - 100_000 + 10_000);
+      resolveOwn('found-id');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(capturedIds.get('s1')).toBe('found-id');
+    });
+
     it('hands the scan the line\'s time, and none once a respawn replaced the spawn', () => {
       existingSessions.add('s1');
       const firstScan = vi.fn().mockReturnValue(new Promise(() => undefined));
@@ -530,6 +556,15 @@ describe('SessionIdManager', () => {
       lineRunsAt('s1', 5_000);
       expect(typedLineRanAt()?.getTime()).toBe(lineRanAt.get('s1'));
       launchManager.init('s1', makeAdapter({ fromFilesystem: vi.fn().mockReturnValue(new Promise(() => undefined)) }), '/project', 'codex');
+      expect(typedLineRanAt()).toBeNull();
+    });
+
+    it('hands the scan no line time when the recorded time is not a finite number', () => {
+      existingSessions.add('s1');
+      const scan = vi.fn().mockReturnValue(new Promise(() => undefined));
+      launchManager.init('s1', makeAdapter({ fromFilesystem: scan }), '/project', 'codex');
+      const { typedLineRanAt } = scan.mock.calls[0][0] as { typedLineRanAt: () => Date | null };
+      lineRanAt.set('s1', Number.NaN);
       expect(typedLineRanAt()).toBeNull();
     });
   });
