@@ -26,6 +26,41 @@ export function hashFilePath(filePath: string): string | null {
 }
 
 /**
+ * The bytes `atomicWriteJson` writes, and a host write of the same object
+ * must send. LF only, so a hash of the text matches across platforms.
+ */
+export function serializeBoardJson(value: unknown): string {
+  return JSON.stringify(value, null, 2) + '\n';
+}
+
+/**
+ * Check whether existing JSON already matches `newConfig`, ignoring the
+ * `_modifiedBy` fingerprint. Used to short-circuit writes that would not
+ * change the file, including a remote project's copy that never sits on
+ * this disk.
+ *
+ * Returns the existing text's hash alongside the match result so the
+ * caller can seed its watcher-echo-suppression cache without a second
+ * read. `existingRaw` null is a missing file: never a match.
+ */
+export function contentMatchesRaw(
+  existingRaw: string | null,
+  newConfig: Partial<BoardConfig>,
+): { matches: boolean; contentHash: string | null } {
+  if (existingRaw === null) return { matches: false, contentHash: null };
+  try {
+    const existingConfig = JSON.parse(existingRaw) as Partial<BoardConfig>;
+    const { _modifiedBy: _existingFingerprint, ...existingRest } = existingConfig as BoardConfig;
+    const { _modifiedBy: _newFingerprint, ...newRest } = newConfig as BoardConfig;
+    const contentHash = hashString(existingRaw);
+    return { matches: JSON.stringify(existingRest) === JSON.stringify(newRest), contentHash };
+  } catch {
+    // report-ok: unparseable text is not a match.
+    return { matches: false, contentHash: hashString(existingRaw) };
+  }
+}
+
+/**
  * Check whether the on-disk file already matches `newConfig`, ignoring
  * the `_modifiedBy` fingerprint field. Used to short-circuit writes
  * that wouldn't meaningfully change the file.
@@ -39,12 +74,7 @@ export function contentMatchesFile(
   newConfig: Partial<BoardConfig>,
 ): { matches: boolean; contentHash: string | null } {
   try {
-    const existingRaw = fs.readFileSync(filePath, 'utf-8');
-    const existingConfig = JSON.parse(existingRaw) as Partial<BoardConfig>;
-    const { _modifiedBy: _existingFingerprint, ...existingRest } = existingConfig as BoardConfig;
-    const { _modifiedBy: _newFingerprint, ...newRest } = newConfig as BoardConfig;
-    const contentHash = hashString(existingRaw);
-    return { matches: JSON.stringify(existingRest) === JSON.stringify(newRest), contentHash };
+    return contentMatchesRaw(fs.readFileSync(filePath, 'utf-8'), newConfig);
   } catch {
     return { matches: false, contentHash: null };
   }
@@ -65,7 +95,7 @@ export function contentMatchesFile(
  * or propagate.
  */
 export function atomicWriteJson(filePath: string, value: unknown): string {
-  const content = JSON.stringify(value, null, 2) + '\n';
+  const content = serializeBoardJson(value);
   const tmpPath = filePath + '.tmp.' + process.pid;
   // sync-write-ok: this function's whole contract is "throws on I/O errors -
   // callers decide whether to log and continue or propagate" (see the docblock

@@ -455,6 +455,8 @@ function createMockContext(overrides: Partial<MockContext> = {}): MockContext {
     boardConfigManager: {
       attach: vi.fn(),
       exists: vi.fn(() => false),
+      readyForReconcile: vi.fn(() => undefined),
+      teamReconcileBlockedReason: vi.fn(() => null),
       applyConfigOnOpen: vi.fn(() => []),
       exportFromDb: vi.fn(),
       getBoardProfiles: vi.fn(() => []),
