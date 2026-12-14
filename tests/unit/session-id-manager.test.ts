@@ -509,6 +509,20 @@ describe('SessionIdManager', () => {
       expect(capturedIds.get('s1')).toBe('found-id');
     });
 
+    // This session's own scan still starts at its spawn, so a rollout from a sibling that launched
+    // then is inside it, however late this session's line ran.
+    it('drops the match when a sibling launched just after this one spawned, long before this one\'s line ran', async () => {
+      const resolveOwn = startCodex('s1');
+      lineRunsAt('s1', 90_000);
+      await vi.advanceTimersByTimeAsync(20_000);
+      startCodex('other');
+      lineRunsAt('other', 5_000);
+      await vi.advanceTimersByTimeAsync(80_000);
+      resolveOwn('found-id');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(capturedIds.has('s1')).toBe(false);
+    });
+
     it('drops the match while a sibling spawned within a minute of this one\'s launch has not run its line yet', async () => {
       const resolveOwn = startCodex('s1');
       lineRunsAt('s1', 44_000);
