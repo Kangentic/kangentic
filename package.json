@@ -143,7 +143,7 @@
     "remove-markdown": "^0.8.3",
     "semver": "^7.8.6",
     "sentry": "^4.4.0",
-    "simple-git": "^4.2.0",
+    "simple-git": "^4.3.0",
     "tailwindcss": "^4.3.5",
     "three": "^0.187.0",
     "turndown": "^7.2.5",
