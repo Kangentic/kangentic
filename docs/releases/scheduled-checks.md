@@ -63,7 +63,8 @@ release does:
 It adds no secret, uploads nothing, and never runs on a pull request.
 `tests/unit/scheduled-workflows.test.ts` fails when `release.yml` reads a secret the nightly does
 not, when the two sign with a different endpoint, account or profile, or when they sign in to
-Azure differently.
+Azure differently. The Homebrew tap's deploy key is excused there on purpose: `/release` stops on a
+red nightly, and a package manager channel must not stop a release.
 
 ### When it is red
 
