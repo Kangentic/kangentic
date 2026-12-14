@@ -64,21 +64,29 @@ export class CodexSessionHistoryParser {
    *   1. mtime >= spawnedAt - 30 s, a cheap pre-filter wide enough for a
    *      slow disk.
    *   2. `session_meta.payload.timestamp` within [spawnedAt - 1 s,
-   *      spawnedAt + 30 s], and `session_meta.payload.cwd` this cwd.
+   *      launch + 30 s], and `session_meta.payload.cwd` this cwd. The launch
+   *      is when the shell ran the typed line (`typedLineRanAt`), read on each
+   *      pass, or the spawn while that is not known.
    *
    * The `payload.timestamp` is written once, so a prior Codex still running in
    * the same cwd, whose appends keep its mtime fresh, never matches. It is the
    * launch time even when the rollout appears at a first turn minutes later
    * (measured on 0.171.0, see `storeEvidence`), so the 30 s bound passes a late
-   * first message and keeps out a sibling started later in the same folder.
+   * first message and keeps out a sibling launched later in the same folder.
    * That bound is why the adapter declares `filesystemMatchWithinSpawnWindow`.
+   * Codex launches only when the shell runs the line, and a slow zsh on macOS
+   * ran it 30 to 60 s after the spawn, past a bound measured from the spawn
+   * (Sentry DESKTOP-36 on 0.72.0, GitHub #1261). So the bound is measured from
+   * the line's run, and the floor stays at the spawn.
    *
    * A rollout another session claimed (`claimedSessionIds`) is passed over by
    * its name, so a scan that runs this long never takes a sibling's. Each file
    * is stat'd and read at most once per scan: one ruled out by its age or its
    * complete first line stays ruled out, since neither changes, and only a first
-   * line with no newline yet is read again. A poll over a full day's folder then
-   * costs one readdir per folder.
+   * line with no newline yet is read again. A rollout stamped past the current
+   * bound is not ruled out: the line's time can arrive after the file does, so
+   * its stamp is kept and tested again on each pass without a read. A poll over
+   * a full day's folder then costs one readdir per folder.
    *
    * Known limitation: two spawns in the same cwd within about a second of each
    * other could both match. The manager drops such a match
@@ -92,6 +100,7 @@ export class CodexSessionHistoryParser {
     maxAttempts?: number;
     shouldContinue?: () => boolean;
     claimedSessionIds?: () => ReadonlySet<string>;
+    typedLineRanAt?: () => Date | null;
   }): Promise<string | null> {
     // A Codex in a WSL distro writes its rollouts in the distro's home and
     // records the cwd it was given, the `/mnt` form of ours.
@@ -100,18 +109,24 @@ export class CodexSessionHistoryParser {
     // home is empty, so nothing can appear: answer at once instead of polling.
     if (place?.kind === 'ssh') return null;
     const spawnedAtMs = options.spawnedAt.getTime();
-    const matchWindow: RolloutMatchWindow = {
-      normalizedCwd: normalizeCwdForCompare(cliPathForTarget(options.cwd, place)),
-      mtimeFloorMs: spawnedAtMs - 30_000,
-      createdFloorMs: spawnedAtMs - 1000,
-      createdCeilMs: spawnedAtMs + 30_000,
-    };
-    const ruledOut = new Set<string>();
+    const normalizedCwd = normalizeCwdForCompare(cliPathForTarget(options.cwd, place));
+    const scanState: RolloutScanState = { ruledOut: new Set<string>(), pastCeiling: new Map() };
     const maxAttempts = options.maxAttempts ?? Infinity;
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      // Read each pass: the shell may run the typed line while the scan polls.
+      const typedLineRanAtMs = options.typedLineRanAt?.()?.getTime();
+      const launchedAtMs = typedLineRanAtMs !== undefined && Number.isFinite(typedLineRanAtMs)
+        ? Math.max(spawnedAtMs, typedLineRanAtMs)
+        : spawnedAtMs;
+      const matchWindow: RolloutMatchWindow = {
+        normalizedCwd,
+        mtimeFloorMs: spawnedAtMs - 30_000,
+        createdFloorMs: spawnedAtMs - 1000,
+        createdCeilMs: launchedAtMs + 30_000,
+      };
       // Read each pass: a scan this long can cross UTC midnight.
       const directories = Array.from(new Set([codexSessionsDirForToday(place), codexSessionsDirForYesterday(place)]));
-      const found = findSpawnRollout(directories, matchWindow, ruledOut, options.claimedSessionIds?.());
+      const found = findSpawnRollout(directories, matchWindow, scanState, options.claimedSessionIds?.());
       if (found) return found;
       if (attempt + 1 >= maxAttempts) return null;
       const delayMs = nextFirstMessageScanDelayMs(spawnedAtMs);
@@ -693,6 +708,14 @@ interface RolloutMatchWindow {
   createdCeilMs: number;
 }
 
+/** What one capture scan remembers between its passes (`findSpawnRollout`). */
+interface RolloutScanState {
+  /** Files that can never be this spawn's, by full path. */
+  ruledOut: Set<string>;
+  /** This spawn's rollouts in all but their stamp, which lies past the bound when read: path to id and stamp. */
+  pastCeiling: Map<string, { id: string; createdAtMs: number }>;
+}
+
 /**
  * One pass of the capture scan: the id of a rollout in these folders that this
  * spawn made, or null. A file ruled out by its age or its first line joins
@@ -700,14 +723,21 @@ interface RolloutMatchWindow {
  * Neither changes: a file last written before the floor existed before the
  * spawn, and a complete first line is written once. A first line with no
  * newline yet is read again on the next pass. A claimed id is skipped by its
- * name and not remembered.
+ * name and not remembered. A rollout that fails only by a stamp past the bound
+ * joins `pastCeiling` instead, and is tested again on each pass without a read,
+ * because the bound moves once the shell runs the typed line.
  */
 function findSpawnRollout(
   directories: readonly string[],
   matchWindow: RolloutMatchWindow,
-  ruledOut: Set<string>,
+  scanState: RolloutScanState,
   claimedSessionIds: ReadonlySet<string> | undefined,
 ): string | null {
+  const { ruledOut, pastCeiling } = scanState;
+  for (const held of pastCeiling.values()) {
+    if (claimedSessionIds?.has(held.id)) continue;
+    if (held.createdAtMs <= matchWindow.createdCeilMs) return held.id;
+  }
   for (const directory of directories) {
     let names: string[];
     try {
@@ -722,7 +752,7 @@ function findSpawnRollout(
       const candidateId = nameMatch[1];
       if (claimedSessionIds?.has(candidateId)) continue;
       const filePath = path.join(directory, name);
-      if (ruledOut.has(filePath)) continue;
+      if (ruledOut.has(filePath) || pastCeiling.has(filePath)) continue;
       let mtimeMs: number;
       try {
         mtimeMs = fs.statSync(filePath).mtimeMs;
@@ -738,14 +768,17 @@ function findSpawnRollout(
       if (read.kind === 'pending') continue;
       const meta = read.kind === 'meta' ? read.meta : null;
       // A subagent's rollout: its id would resume the child, not the session.
-      const ownSpawn = meta !== null
+      const ownSpawnByAllButCeiling = meta !== null
         && meta.id === candidateId
         && !meta.isSubagent
         && normalizeCwdForCompare(meta.cwd) === matchWindow.normalizedCwd
-        && meta.createdAtMs >= matchWindow.createdFloorMs
-        && meta.createdAtMs <= matchWindow.createdCeilMs;
-      if (ownSpawn) return candidateId;
-      ruledOut.add(filePath);
+        && meta.createdAtMs >= matchWindow.createdFloorMs;
+      if (!ownSpawnByAllButCeiling) {
+        ruledOut.add(filePath);
+        continue;
+      }
+      if (meta.createdAtMs <= matchWindow.createdCeilMs) return candidateId;
+      pastCeiling.set(filePath, { id: candidateId, createdAtMs: meta.createdAtMs });
     }
   }
   return null;
