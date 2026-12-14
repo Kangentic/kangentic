@@ -186,6 +186,19 @@ describe('a host another installation is using', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it('stays held when the link drops with no reason during the wait, since that hello did not stand', () => {
+    const { book } = makeBook(20_000);
+    book.noteLink('h1', 'reconnecting', refusal);
+    book.noteLink('h1', 'connected', null);
+
+    // No reason, so the held sentence stays as the detail and only ending the wait keeps the row unreachable.
+    book.noteLink('h1', 'reconnecting', null);
+    vi.advanceTimersByTime(REFUSAL_AFTER_HELLO_MS);
+
+    expect(book.get('h1')).toMatchObject({ state: 'unreachable', detail: sentence });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('still waits out an ordinary hang-up', () => {
     const { book } = makeBook(20_000);
 

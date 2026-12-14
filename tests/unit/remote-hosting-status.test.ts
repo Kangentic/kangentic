@@ -273,6 +273,25 @@ describe('connecting a host', () => {
       connect.mockRestore();
     }
   });
+
+  it('a Reconnect whose link is still dialing stays Connecting, since adding the link is not a connection', async () => {
+    const sessionManager = makeSessionManager();
+    const hosting = createRemoteHosting({
+      sessionManager: sessionManager as never,
+      projects: () => projectsOf([]),
+      log: () => undefined,
+    });
+    const connect = vi.spyOn(RemoteHostService.prototype, 'connect').mockResolvedValue(undefined);
+    try {
+      sessionManager.emit('remote-link', { hostId: 'host-1', state: 'reconnecting', detail: 'ssh: connect to host lab port 22: Connection timed out' });
+
+      await hosting.connectHost('host-1');
+
+      expect(hosting.status.get('host-1')?.state).toBe('connecting');
+    } finally {
+      connect.mockRestore();
+    }
+  });
 });
 
 describe('a host whose setup fails because the network is down', () => {
