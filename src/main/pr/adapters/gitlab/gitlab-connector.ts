@@ -21,6 +21,7 @@ import type {
   ResolvedPR,
   PRState,
   PRMergeReadiness,
+  PRLookupCaller,
   PRResolveOptions,
   PRCheck,
   PRChecks,
@@ -331,7 +332,7 @@ function forkPushRight(allowCollaboration: boolean | undefined, viewerCanPush: b
  * the network say into the platform-agnostic errors, so the generic layer
  * (`pr-linking.ts`) never imports a GitLab error type.
  */
-async function viaGitLab<T>(remote: GitLabRemote, stage: string, operation: (session: GitLabSession) => Promise<T>): Promise<T> {
+async function viaGitLab<T>(remote: GitLabRemote, stage: string, operation: (session: GitLabSession) => Promise<T>, caller?: PRLookupCaller): Promise<T> {
   return gitLabQueue.add(async () => {
     const host = hostLabel(remote);
     const attempt: { credential?: GitLabCredential } = {};
@@ -352,7 +353,7 @@ async function viaGitLab<T>(remote: GitLabRemote, stage: string, operation: (ses
       if (code) throw new PRResolverTransientError(`Couldn't reach ${host} (${code}).`);
       // A defect in this code is never GitLab's answer: report it, and keep the
       // link by reading it as "could not check".
-      if (reportUnclassifiedDefect(error, 'gitlab', stage)) {
+      if (reportUnclassifiedDefect(error, 'gitlab', stage, undefined, { caller })) {
         throw new PRResolverTransientError('GitLab answered in a shape Kangentic could not read.');
       }
       if (error instanceof GitLabHttpError) {
@@ -629,7 +630,7 @@ export const gitLabMRConnector: PRConnector = {
     repoCwd: string,
     branchName: string,
     baseBranch?: string,
-    _options?: PRResolveOptions,
+    options?: PRResolveOptions,
   ): Promise<ResolvedPR | null> {
     const remote = await remoteFor(repoCwd);
     if (!remote) return null;
@@ -651,10 +652,10 @@ export const gitLabMRConnector: PRConnector = {
       // chosen merge request in the same queue slot.
       const full = await mergeRequest(session, best.raw.iid);
       return resolvedWithHead(session, full ?? best.raw);
-    });
+    }, options?.lookupCaller);
   },
 
-  async resolveByNumber(repoCwd: string, prNumber: number, _options?: PRResolveOptions): Promise<ResolvedPR | null> {
+  async resolveByNumber(repoCwd: string, prNumber: number, options?: PRResolveOptions): Promise<ResolvedPR | null> {
     const remote = await remoteFor(repoCwd);
     if (!remote) return null;
     return viaGitLab(remote, 'mr_number', async (session) => {
@@ -662,7 +663,7 @@ export const gitLabMRConnector: PRConnector = {
       // An explicit iid is unambiguous within the project, so no fork guard.
       const raw = await mergeRequest(session, prNumber);
       return raw ? resolvedWithHead(session, raw) : null;
-    });
+    }, options?.lookupCaller);
   },
 
   pullRequestRepository(url: string): string | null {
@@ -687,17 +688,17 @@ export const gitLabMRConnector: PRConnector = {
 
   // The URL names the project and its server, so the sign-in is the one for
   // that server, whatever the checkout's remote is.
-  async resolveByUrl(url: string, _repoCwd: string, _options?: PRResolveOptions): Promise<ResolvedPR | null> {
+  async resolveByUrl(url: string, _repoCwd: string, options?: PRResolveOptions): Promise<ResolvedPR | null> {
     const parsed = parseGitLabMergeRequestUrl(url, connectedGitLabHosts());
     if (!parsed) return null;
     return viaGitLab(parsed.remote, 'mr_url', async (session) => {
       await ensureProjectVisible(session);
       const raw = await mergeRequest(session, parsed.iid);
       return raw ? resolvedWithHead(session, raw) : null;
-    });
+    }, options?.lookupCaller);
   },
 
-  async resolveByCommit(repoCwd: string, commitSha: string, branchHint?: string): Promise<ResolvedPR | null> {
+  async resolveByCommit(repoCwd: string, commitSha: string, branchHint?: string, options?: PRResolveOptions): Promise<ResolvedPR | null> {
     const remote = await remoteFor(repoCwd);
     if (!remote) return null;
     return viaGitLab(remote, 'mr_commit', async (session) => {
@@ -736,7 +737,7 @@ export const gitLabMRConnector: PRConnector = {
       // The commit tier gives no verdict, as on every host: drop the fields it
       // would be folded from, which leaves `mergeReadiness` absent.
       return toResolvedPR({ ...best.raw, detailed_merge_status: undefined, head_pipeline: undefined });
-    });
+    }, options?.lookupCaller);
   },
 
   async listChecks(repoCwd: string, prNumber: number): Promise<PRChecks | null> {

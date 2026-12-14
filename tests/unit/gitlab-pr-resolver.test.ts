@@ -134,6 +134,24 @@ describe('what GitLab never said', () => {
     expect(JSON.stringify(reportHandledError.mock.calls[0])).not.toContain('fix-acme-billing');
   });
 
+  // The refresh poll keeps the link and shows nobody anything, so its defect is a warning.
+  it.each([
+    ['refresh_poll', 'warning', 'background'],
+    ['link_pass', 'warning', 'background'],
+    ['person', 'error', 'person'],
+    ['agent', 'error', 'person'],
+    [undefined, 'error', 'person'],
+  ] as const)('reports a defect for caller %s at %s, requested by %s', async (lookupCaller, level, requestedBy) => {
+    answer('GET', /\/merge_requests$/, [null]);
+    await expect(gitLabMRConnector.resolveForBranch('/repo', 'feature', undefined, { lookupCaller })).rejects.toBeInstanceOf(PRResolverTransientError);
+    expect(reportHandledError).toHaveBeenCalledTimes(1);
+    const tags = reportHandledError.mock.calls[0][1] as Record<string, string>;
+    expect(tags).toMatchObject({ provider: 'gitlab', stage: 'mr_branch', error_name: 'TypeError', requested_by: requestedBy });
+    if (lookupCaller) expect(tags.caller).toBe(lookupCaller);
+    else expect(tags).not.toHaveProperty('caller');
+    expect(reportHandledError.mock.calls[0][4]).toBe(level);
+  });
+
   it('reads a page that is not GitLab\'s JSON (a proxy\'s sign-in page) as transient, with no report', async () => {
     answer('GET', /\/merge_requests\/31$/, '<html>sign in to the proxy</html>');
     await expect(gitLabMRConnector.resolveByNumber!('/repo', 31)).rejects.toBeInstanceOf(PRResolverTransientError);

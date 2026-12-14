@@ -359,6 +359,32 @@ describe('gitHubPRConnector.resolveForBranch (disambiguation + state mapping)', 
   });
 });
 
+// The caller word names who asked, so a background pass is reported as a warning. A connector
+// that drops it hands the client no caller, and every GitHub defect reads as a person's.
+describe('gitHubPRConnector forwards lookupCaller to the client', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('resolveByNumber', async () => {
+    const read = vi.spyOn(GitHubImporter.prototype, 'resolvePRByNumber').mockResolvedValue(null);
+    await gitHubPRConnector.resolveByNumber!('/r', 42, { lookupCaller: 'refresh_poll' });
+    expect(read.mock.calls[0][3]).toBe('refresh_poll');
+  });
+
+  it('resolveForBranch', async () => {
+    const read = vi.spyOn(GitHubImporter.prototype, 'resolvePRByBranch').mockResolvedValue([]);
+    await gitHubPRConnector.resolveForBranch!('/r', 'feat', undefined, { lookupCaller: 'link_pass' });
+    expect(read.mock.calls[0][3]).toBe('link_pass');
+  });
+
+  it('resolveByCommit', async () => {
+    const read = vi.spyOn(GitHubImporter.prototype, 'resolvePRByCommit').mockResolvedValue([]);
+    await gitHubPRConnector.resolveByCommit!('/r', 'a'.repeat(40), undefined, { lookupCaller: 'agent' });
+    expect(read.mock.calls[0][3]).toBe('agent');
+  });
+});
+
 describe('resolvePRForBranch registry', () => {
   beforeEach(() => {
     vi.restoreAllMocks();

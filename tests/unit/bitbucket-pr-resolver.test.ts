@@ -370,6 +370,24 @@ describe.each(FLAVORS)('$label sign-in and refusals', (flavor) => {
     expect(JSON.stringify(reportHandledError.mock.calls[0])).not.toContain('fix-acme-billing');
   });
 
+  // The refresh poll keeps the link and shows nobody anything, so its defect is a warning.
+  it.each([
+    ['refresh_poll', 'warning', 'background'],
+    ['link_pass', 'warning', 'background'],
+    ['person', 'error', 'person'],
+    ['agent', 'error', 'person'],
+    [undefined, 'error', 'person'],
+  ] as const)('reports a defect for caller %s at %s, requested by %s', async (lookupCaller, level, requestedBy) => {
+    answer('GET', flavor.listRoute, { ...(flavor.page([null]) as Record<string, unknown>) });
+    await expect(bitbucketPRConnector.resolveForBranch('/repo', 'feature', undefined, { lookupCaller })).rejects.toBeInstanceOf(PRResolverTransientError);
+    expect(reportHandledError).toHaveBeenCalledTimes(1);
+    const tags = reportHandledError.mock.calls[0][1] as Record<string, string>;
+    expect(tags).toMatchObject({ provider: 'bitbucket', stage: 'pr_branch', error_name: 'TypeError', requested_by: requestedBy });
+    if (lookupCaller) expect(tags.caller).toBe(lookupCaller);
+    else expect(tags).not.toHaveProperty('caller');
+    expect(reportHandledError.mock.calls[0][4]).toBe(level);
+  });
+
   it('reads a list that is not a list as transient', async () => {
     answer('GET', flavor.listRoute, { values: 'nope' });
     await expect(bitbucketPRConnector.resolveForBranch('/repo', 'feature')).rejects.toBeInstanceOf(PRResolverTransientError);
