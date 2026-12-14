@@ -46,7 +46,11 @@ vi.mock('node:fs', () => ({
   },
 }));
 
-vi.mock('node:crypto', () => ({ randomUUID: vi.fn(() => 'mock-uuid') }));
+// createHash stays real: the typed message ledger hashes a text before it reports one.
+vi.mock('node:crypto', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('node:crypto')>()),
+  randomUUID: vi.fn(() => 'mock-uuid'),
+}));
 // getGlobalDb answers an empty table for every read: the account usage pass and the SSH host
 // connect read it once the startup delay runs out, which the settle-signal tests below reach.
 vi.mock('../../src/main/db/database', () => ({
@@ -143,7 +147,8 @@ vi.mock('../../src/main/git/zombie-reaper', async (importOriginal) => ({
 const wired = vi.hoisted(() => ({
   desktopNotifierOptions: [] as unknown[],
   leftoverReaperDeps: [] as unknown[],
-  stopEndedBackgroundSession: vi.fn(async (_context: unknown, _ended: unknown): Promise<void> => undefined),
+  terminalSubmitArgs: [] as unknown[][],
+  stopEndedBackgroundSession:vi.fn(async (_context: unknown, _ended: unknown): Promise<void> => undefined),
   // What the mocked ConfigManager.load() returns, so a test can save a notifications block.
   loadedConfig: { value: { agent: { autoResumeSessionsOnRestart: true } } as Record<string, unknown> },
   showDesktopNotification: vi.fn(),
@@ -229,7 +234,7 @@ vi.mock('../../src/main/transition-engine/terminal-submit-scheduler', () => ({
 }));
 vi.mock('../../src/main/pty/terminal-submit', () => ({
   TerminalSubmit: class {
-    constructor() {}
+    constructor(...args: unknown[]) { wired.terminalSubmitArgs.push(args); }
     submitContent = vi.fn();
     submitKeystrokes = vi.fn();
   },
@@ -387,6 +392,7 @@ describe('registerAllIpc idempotency', () => {
     getEffectiveConfigMock.mockClear();
     wired.desktopNotifierOptions.length = 0;
     wired.leftoverReaperDeps.length = 0;
+    wired.terminalSubmitArgs.length = 0;
     wired.loadedConfig.value = { agent: { autoResumeSessionsOnRestart: true } };
     // Reset the module-level `context` singleton between tests
     vi.resetModules();
@@ -844,6 +850,25 @@ describe('registerAllIpc idempotency', () => {
       vi.mocked(getAnalyticsClientId).mockReturnValue('install-1');
 
       expect(handler()).toBe('install-1');
+    }, 30000);
+  });
+
+  describe('typed text that never went in', () => {
+    // TerminalSubmit's last argument is optional, so dropping it compiles. The design
+    // guide's record of a column's message is then never taken back (#1448).
+    it('reaches the text observer through the recorder TerminalSubmit is given', async () => {
+      const { registerAllIpc, getSessionManager } = await import('../../src/main/ipc/register-all');
+      const { onKangenticText } = await import('../../src/main/automations/turn-end/typed-message-ledger');
+      registerAllIpc(makeMockWindow(1));
+      const observer = { given: vi.fn(), notDelivered: vi.fn() };
+      onKangenticText(observer);
+      vi.mocked(getSessionManager().getSession).mockReturnValue({ projectId: 'project-1', taskId: 'task-1' } as Session);
+
+      const recordNotDelivered = wired.terminalSubmitArgs[0][3] as (sessionId: string, text: string) => void;
+      recordNotDelivered('session-1', 'column message');
+
+      expect(observer.notDelivered.mock.calls).toEqual([['project-1', 'session-1', 'column message']]);
+      expect(observer.given).not.toHaveBeenCalled();
     }, 30000);
   });
 
