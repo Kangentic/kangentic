@@ -22,8 +22,13 @@ describe('workflow view sentences in English', () => {
 
   it('words React Flow screen-reader text, without the delete clause', () => {
     const config = buildWorkflowAriaLabelConfig();
-    expect(config['node.a11yDescription.keyboardDisabled']).toBe(
+    // React Flow 13.1 reads `default` while keyboard a11y is on (the canvas
+    // leaves `disableKeyboardA11y` unset), so `default` names the arrow keys.
+    expect(config['node.a11yDescription.default']).toBe(
       'Press enter or space to select a node. You can then use the arrow keys to move the node around. Press escape to cancel.',
+    );
+    expect(config['node.a11yDescription.keyboardDisabled']).toBe(
+      'Press enter or space to select a node. Press escape to cancel.',
     );
     const liveMessage = config['node.a11yDescription.ariaLiveMessage'];
     expect(liveMessage?.({ direction: 'left', x: 10, y: 20 })).toBe('Moved selected node left. New position, x: 10, y: 20');
