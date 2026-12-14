@@ -1399,15 +1399,22 @@
     localArtifactListeners.slice().forEach(function (listener) { listener(changed); });
   }
   // An agent's save of a new artifact, as main announces it. A test calls it.
+  // Like main, it sends no `opens` for a task in a To Do column. `forceOpens`
+  // sends one anyway, for a test of the renderer's own guard against it.
   if (typeof window !== 'undefined') {
-    window.__mockAgentSavesArtifact = function (projectId, artifact) {
+    window.__mockAgentSavesArtifact = function (projectId, artifact, options) {
       var first = localArtifactsOf(artifact.taskId).length === 0;
       localArtifactsOf(artifact.taskId).push(artifact);
+      var savingTask = tasks.find(function (candidate) { return candidate.id === artifact.taskId; });
+      var savingLane = savingTask ? swimlanes.find(function (lane) { return lane.id === savingTask.swimlane_id; }) : undefined;
+      var inTodo = !!savingLane && savingLane.role === 'todo';
       var changed = { projectId: projectId, taskId: artifact.taskId, artifactId: artifact.id, version: 1 };
-      if (first) changed.opens = true;
+      if (first && (!inTodo || (options && options.forceOpens))) changed.opens = true;
       localArtifactListeners.slice().forEach(function (listener) { listener(changed); });
     };
     // An agent's kangentic_artifact_open, as main announces it. A test calls it.
+    // Main refuses the tool for a task in To Do or Done and announces nothing, so
+    // a test never calls this for a task in either.
     window.__mockAgentShowsArtifact = function (projectId, taskId, artifactId, version) {
       var changed = { projectId: projectId, taskId: taskId, artifactId: artifactId, version: null, shows: { version: version } };
       localArtifactListeners.slice().forEach(function (listener) { listener(changed); });
