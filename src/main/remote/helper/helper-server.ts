@@ -23,6 +23,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import type { Duplex } from 'node:stream';
 import { isFishShell, isNushellShell } from '../../../shared/utils/shell-quote';
+import { hostHeldSentence } from '../../../shared/remote/host-held';
 import { FileTail, type StreamRange } from './file-tail';
 import { runHostCommand } from './host-command';
 import { readListeningPorts } from './listening-ports';
@@ -322,8 +323,8 @@ export class HelperServer {
     const installId = String(peer.identity.installId ?? '');
     if (!installId) return 'The link did not say which Kangentic installation it is.';
     if (this.ownerInstallId !== null && installId !== this.ownerInstallId && (this.endpoint.connected || this.liveSessionCount > 0)) {
-      // HostStatusBook reads this sentence as unreachable at once. Keep these words.
-      return `This host is in use by another Kangentic installation (${this.ownerLabel}).`;
+      // HostStatusBook reads this sentence as unreachable at once, and the board translates it.
+      return hostHeldSentence(this.ownerLabel);
     }
     // Accepted, and the endpoint replays right after this returns, so the owner is recorded now.
     this.adoptOwner(installId, String(peer.identity.bootId ?? ''), String(peer.identity.label ?? 'another computer'));

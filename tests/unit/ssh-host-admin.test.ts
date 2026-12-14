@@ -598,6 +598,22 @@ describe('removing a host', () => {
   });
 });
 
+describe('reconnecting a host', () => {
+  it('asks for the host\'s first-connect recovery pass again, before it connects', async () => {
+    const rig = makeRig();
+    const added = await rig.admin.addHost({ name: 'Lab', destination: 'lab', signIn: { method: 'config' }, expectedFingerprint: FINGERPRINT });
+    rig.expectFirstConnect.mockClear();
+    rig.connectHost.mockClear();
+
+    await rig.admin.reconnectHost(added.host.id);
+
+    expect(rig.expectFirstConnect).toHaveBeenCalledTimes(1);
+    expect(rig.expectFirstConnect).toHaveBeenCalledWith(added.host.id);
+    expect(rig.connectHost).toHaveBeenCalledWith(added.host.id);
+    expect(rig.expectFirstConnect.mock.invocationCallOrder[0]).toBeLessThan(rig.connectHost.mock.invocationCallOrder[0]);
+  });
+});
+
 describe('clearing a host\'s data', () => {
   async function rigWithHost() {
     const rig = makeRig();

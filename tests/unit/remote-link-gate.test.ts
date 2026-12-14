@@ -9,6 +9,7 @@ import type { Duplex } from 'node:stream';
 import type * as nodePty from 'node-pty';
 import { HelperServer } from '../../src/main/remote/helper/helper-server';
 import { RemoteLink, type RemoteLinkState } from '../../src/main/remote/link/remote-link';
+import { hostHeldByAnotherInstallation, ownerLabelHoldingHost } from '../../src/shared/remote/host-held';
 import { PtyHostClient } from '../../src/main/pty/host/pty-host-client';
 import type { PtyHostEvent } from '../../src/main/pty/host/protocol';
 import type { HelperSnapshot } from '../../src/main/remote/protocol/messages';
@@ -406,6 +407,38 @@ describe('a request whose answer a drop lost', () => {
     expect(ending.error).toMatchObject({ code: 'HOST_NO_ANSWER', hostGap: 'no', hostTookRequest: 'yes' });
   });
 
+  it('is not what a new app\'s first connection finds from an older program that keeps its stream for a new boot', async () => {
+    const first = makeRig({ fakeCount: 1 });
+    first.link.start();
+    await settle();
+    await spawnSession(first, 's1', 'task-1');
+    first.link.stop();
+    await settle(10);
+
+    // An older program drops what it held for a new boot and keeps counting its stream, so its reset
+    // reaches the new app as a gap.
+    const internals = first.helper as unknown as {
+      endpoint: { beginNewStream(): void; retained: unknown[]; retainedByteCount: number };
+    };
+    vi.spyOn(internals.endpoint, 'beginNewStream').mockImplementation(() => {
+      internals.endpoint.retained = [];
+      internals.endpoint.retainedByteCount = 0;
+    });
+    const taken = holdAnswers(first.helper, 'runCommand');
+    let gaps = 0;
+    const restarted = new RemoteLink({ identity: { ...IDENTITY, bootId: 'boot-2' }, connect: async () => dial(first), reconnect: FAST_RECONNECT });
+    restarted.setHandlers({ onGap: (info) => { if (info.direction === 'incoming') gaps += 1; } });
+    teardown.push(() => restarted.stop());
+    const ending = watched(restarted.requestHelper('runCommand', { file: 'make', args: [], timeoutMs: 1_000 }));
+    restarted.start();
+    await settle(300);
+
+    expect(gaps).toBe(1);
+    expect(taken).toHaveLength(1);
+    await settle(30_000);
+    expect(ending.error).toMatchObject({ code: 'HOST_NO_ANSWER', hostGap: 'no', hostTookRequest: 'yes' });
+  });
+
   it('says the host never received one that waited for a connection', async () => {
     const rig = makeRig();
     const ending = watched(rig.link.requestHelper('hostInfo', {}, 1_000));
@@ -473,6 +506,9 @@ describe('who owns the helper', () => {
     await settle(300);
 
     expect(strangerStates.join(' ')).toContain('in use by another Kangentic installation (a test computer)');
+    // What the helper really sent must read back through the parser the status book and the row use.
+    const refusal = strangerStates.find((detail) => detail !== null && hostHeldByAnotherInstallation(detail)) ?? null;
+    expect(ownerLabelHoldingHost(refusal)).toBe('a test computer');
     expect(stranger.state).not.toBe('connected');
     expect(owner.link.state).toBe('connected');
     expect(owner.helper.liveSessionCount).toBe(1);

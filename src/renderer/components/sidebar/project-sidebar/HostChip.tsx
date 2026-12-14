@@ -25,7 +25,7 @@ export function HostChip({ hostId }: { hostId: string }) {
   const hostName = status.host.name;
   const state = status.state;
   // The same words the SSH tab and the Add project chooser use for each state.
-  const stateLabel = state === 'connected'
+  const stateWord = state === 'connected'
     ? t`Connected`
     : state === 'unreachable'
       ? t`Unreachable`
@@ -37,9 +37,11 @@ export function HostChip({ hostId }: { hostId: string }) {
   const unreachable = state === 'unreachable';
   const waiting = state === 'connecting' || state === 'reconnecting';
   const heldDetail = hostHeldByAnotherInstallation(status.detail) ? describeHostLinkDetail(status.detail) : null;
+  // A held host names who holds it in place of the state word, through the same message.
+  const stateLabel = heldDetail ?? stateWord;
 
   return (
-    <Tooltip label={heldDetail ? `${hostName}: ${heldDetail}` : t`${hostName}: ${stateLabel}`}>
+    <Tooltip label={t`${hostName}: ${stateLabel}`}>
       <IconSlot
         size={20}
         className={`shrink-0 rounded border ${unreachable ? 'border-danger/50 text-danger' : 'border-edge text-fg-faint'}`}

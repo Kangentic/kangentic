@@ -256,7 +256,7 @@ export class RemoteLink implements PtyHostTransport {
   /**
    * Dial now instead of after the backoff (the user asked to reconnect). A live ssh is dropped so the
    * next handshake is a real one. The link and its session routes stay, and every agent keeps running
-   * on the host. Leaving the ssh up made this a no-op: the row sat on Connecting until it said the
+   * on the host. With the ssh left up this did nothing. The row sat on Connecting until it said the
    * connection had not come up, while the helper still counted this computer as the owner.
    */
   redialNow(): void {
@@ -266,8 +266,14 @@ export class RemoteLink implements PtyHostTransport {
     }
     if (this.endpoint.connected) {
       this.skipNextBackoff = true;
+      // detach reports each connection it drops (a pending handshake, then the active one) before it
+      // returns, so every drop in this call is the one the user asked for.
       this.quietDetach = true;
-      this.endpoint.detach('reconnecting');
+      try {
+        this.endpoint.detach('reconnecting');
+      } finally {
+        this.quietDetach = false;
+      }
     }
     this.endRetryWait();
   }
@@ -480,7 +486,6 @@ export class RemoteLink implements PtyHostTransport {
 
   private onDetached(reason: string): void {
     const quiet = this.quietDetach;
-    this.quietDetach = false;
     this.log(`connection ended: ${reason}`);
     // A drop is a state with its reason. So is a refusal before the link ever connected: that reason
     // is what the user is shown, in the peer's own words. A stopped link redials nothing, and `stop`

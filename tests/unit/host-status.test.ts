@@ -7,7 +7,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HostStatusBook, REFUSAL_AFTER_HELLO_MS } from '../../src/main/remote/host-status';
-import { HOST_CONNECTION_NOT_UP, ownerLabelHoldingHost } from '../../src/shared/remote/host-held';
+import { HOST_CONNECTION_NOT_UP, hostHeldByAnotherInstallation, hostHeldSentence, ownerLabelHoldingHost } from '../../src/shared/remote/host-held';
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
@@ -55,6 +55,16 @@ describe('a host that does not come up', () => {
   it('reads the other computer\'s name out of the helper\'s English sentence', () => {
     expect(ownerLabelHoldingHost('This host is in use by another Kangentic installation (OTHER-PC).')).toBe('OTHER-PC');
     expect(ownerLabelHoldingHost('ssh: connect to host lab port 22: Connection timed out')).toBeNull();
+  });
+
+  it('reads a name with its own parentheses whole from the sentence the helper builds, bare or wrapped by the link', () => {
+    const sentence = hostHeldSentence('PC (work)');
+
+    expect(ownerLabelHoldingHost(sentence)).toBe('PC (work)');
+    expect(ownerLabelHoldingHost(`the peer hung up: ${sentence}`)).toBe('PC (work)');
+    expect(hostHeldByAnotherInstallation(sentence)).toBe(true);
+    expect(hostHeldByAnotherInstallation(`the peer hung up: ${sentence}`)).toBe(true);
+    expect(hostHeldByAnotherInstallation('ssh: connect to host lab port 22: Connection timed out')).toBe(false);
   });
 
   it('does not restart the clock when the link flips between connecting and reconnecting: it is one outage', () => {

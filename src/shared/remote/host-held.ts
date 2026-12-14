@@ -1,8 +1,8 @@
 /**
- * The sentence `HelperServer.vetPeer` returns when another installation holds the host.
- * The link may wrap it (`the peer hung up: ...`). The status book matches these English words.
- * The board translates the sentence for the session's language, so a wording change has to
- * keep both this phrase and the message in `host-status-copy.ts`.
+ * The sentence `HelperServer.vetPeer` returns when another installation holds the host, built by
+ * `hostHeldSentence`. The link may wrap it (`the peer hung up: ...`). The status book matches these
+ * English words. The board translates the sentence for the session's language, so a wording change
+ * has to keep the message in `host-status-copy.ts` in step (`tests/unit/host-status.test.ts`).
  */
 export const HOST_HELD_BY_ANOTHER_INSTALLATION = 'in use by another Kangentic installation';
 
@@ -10,6 +10,12 @@ export const HOST_HELD_BY_ANOTHER_INSTALLATION = 'in use by another Kangentic in
 export const HOST_CONNECTION_NOT_UP = 'The connection has not come up.';
 
 const HELD_SENTENCE_PREFIX = `This host is ${HOST_HELD_BY_ANOTHER_INSTALLATION} (`;
+const HELD_SENTENCE_END = ').';
+
+/** The helper's refusal while another installation holds the host. The helper and every reader share these words. */
+export function hostHeldSentence(ownerLabel: string): string {
+  return `${HELD_SENTENCE_PREFIX}${ownerLabel}${HELD_SENTENCE_END}`;
+}
 
 export function hostHeldByAnotherInstallation(detail: string | null): boolean {
   return detail !== null && detail.includes(HOST_HELD_BY_ANOTHER_INSTALLATION);
@@ -21,7 +27,8 @@ export function ownerLabelHoldingHost(detail: string | null): string | null {
   const start = detail.indexOf(HELD_SENTENCE_PREFIX);
   if (start < 0) return null;
   const nameStart = start + HELD_SENTENCE_PREFIX.length;
-  const nameEnd = detail.indexOf(')', nameStart);
+  // The name ends where the sentence does, so a name with its own parentheses stays whole.
+  const nameEnd = detail.lastIndexOf(HELD_SENTENCE_END);
   if (nameEnd <= nameStart) return null;
   return detail.slice(nameStart, nameEnd);
 }

@@ -1833,6 +1833,7 @@ msgid "The automation did not start."
 msgstr "自动化未启动。"
 
 #: src/renderer/i18n/host-status-copy.ts
+#, fuzzy
 msgid "The connection has not come up."
 msgstr "连接尚未建立。"
 

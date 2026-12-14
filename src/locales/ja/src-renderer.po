@@ -2278,8 +2278,9 @@ msgid "This action cannot be undone."
 msgstr "この操作は元に戻せません。"
 
 #: src/renderer/i18n/host-status-copy.ts
+#, fuzzy
 msgid "This host is in use by another Kangentic installation ({ownerName})."
-msgstr ""
+msgstr "このホストは別の Kangentic インストール ({ownerName}) が使用中です。"
 
 #: src/renderer/pop-out/roots/PopOutCommandTerminalRoot.tsx
 #, fuzzy

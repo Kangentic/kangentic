@@ -220,9 +220,18 @@ describe('what cannot be replayed', () => {
     expect(indexes(helper).at(-1)).toBe(9);
   });
 
-  it('starts a new stream when a peer resumes from 0 after this side has dropped the start', async () => {
-    const helper = makeSide('helper', { retainLimitBytes: 3000 });
-    const previous = makeSide('link');
+  it('starts a new stream for a new boot that resumes from 0 after this side has dropped the start', async () => {
+    // A helper starts a new stream when it adopts a new boot, from vetPeer, before replay runs (adoptOwner).
+    let ownerName: string | number | null = null;
+    const helper = makeSide('helper', {
+      retainLimitBytes: 3000,
+      vet: (identity) => {
+        if (ownerName !== null && identity.name !== ownerName) helper.endpoint.beginNewStream();
+        ownerName = identity.name;
+        return null;
+      },
+    });
+    const previous = makeSide('link', { identity: { name: 'previous boot' } });
     connect(previous, helper);
     await settle();
     for (let index = 0; index < 8; index += 1) helper.endpoint.send({ n: index }, Buffer.alloc(900, index));
@@ -231,17 +240,38 @@ describe('what cannot be replayed', () => {
     previous.endpoint.detach();
     await settle();
 
-    const fresh = makeSide('link');
+    const fresh = makeSide('link', { identity: { name: 'new boot' } });
     connect(fresh, helper);
     await settle();
 
     expect(helper.endpoint.stats.sendOffset).toBe(0);
+    expect(helper.endpoint.stats.acknowledgedOffset).toBe(0);
     expect(helper.endpoint.connected).toBe(true);
     expect(fresh.endpoint.connected).toBe(true);
     expect(fresh.gaps.some((gap) => gap.cause === 'retention' && gap.lostTo > 1000)).toBe(false);
     helper.endpoint.send({ n: 50 });
     await settle();
     expect(indexes(fresh)).toContain(50);
+  });
+
+  it('delivers what the app sent while a restarted helper was away, though the app has dropped the start of its stream', async () => {
+    const link = makeSide('link');
+    const oldHelper = makeSide('helper', { ackEveryBytes: 1 });
+    const [linkStream] = connect(link, oldHelper);
+    await settle();
+    for (let index = 0; index < 5; index += 1) link.endpoint.send({ n: index });
+    await settle();
+    expect(link.endpoint.stats.retainedFrames).toBe(0);
+    linkStream.destroy();
+    await settle();
+
+    link.endpoint.send({ n: 5 });
+    const restartedHelper = makeSide('helper');
+    connect(link, restartedHelper);
+    await settle();
+
+    expect(indexes(restartedHelper)).toContain(5);
+    expect(restartedHelper.gaps.some((gap) => gap.direction === 'incoming')).toBe(true);
   });
 
   it('tells a peer that remembers more than this side ever sent where the stream is now', async () => {

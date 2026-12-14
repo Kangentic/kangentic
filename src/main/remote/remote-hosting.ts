@@ -278,7 +278,7 @@ export function createRemoteHosting(deps: RemoteHostingDeps): RemoteHosting {
       void Promise.resolve(deps.onHostReconnected?.(event.hostId))
         // report-ok: project recovery reports its own failure.
         .catch(() => undefined);
-    } else if (event.state !== 'connected' && !firstConnected.has(event.hostId)) {
+    } else if (event.state !== 'connected') {
       cancelFirstConnectWait(event.hostId);
     }
   });

@@ -590,4 +590,59 @@ describe('RemoteLink.redialNow', () => {
     expect(connect).toHaveBeenCalledTimes(2);
     expect(link.state).toBe('connected');
   });
+
+  /** A link that stays connected, with a backoff so long that only a skipped wait can redial in time. */
+  async function connectedLinkWithLongBackoff() {
+    const helper = makeHelperRig(0);
+    teardown.push(() => helper.helper.dispose());
+    const connect = vi.fn(async () => dialHelper(helper));
+    const reports: Array<{ state: string; detail: string | null }> = [];
+    const link = new RemoteLink({ identity: identity('boot-1'), connect, reconnect: { initialDelayMs: 60_000, maxDelayMs: 600_000 } });
+    link.setHandlers({ onStateChanged: (state, detail) => reports.push({ state, detail }) });
+    teardown.push(() => link.stop());
+    link.start();
+    await settle();
+    expect(link.state).toBe('connected');
+    return { link, connect, helper, reports };
+  }
+
+  it('redials a live connection without waiting out the backoff', async () => {
+    const { link, connect } = await connectedLinkWithLongBackoff();
+
+    link.redialNow();
+    await settle(200);
+
+    expect(connect).toHaveBeenCalledTimes(2);
+    expect(link.state).toBe('connected');
+  });
+
+  it('reports the drop it was asked for with no reason, so the row does not show reconnecting as a failure', async () => {
+    const { link, reports } = await connectedLinkWithLongBackoff();
+    reports.length = 0;
+
+    link.redialNow();
+    await settle(200);
+
+    const drops = reports.filter((report) => report.state === 'reconnecting');
+    expect(drops.length).toBeGreaterThan(0);
+    for (const drop of drops) expect(drop.detail).toBeNull();
+    expect(reports.some((report) => report.detail === 'reconnecting')).toBe(false);
+  });
+
+  it('still reports the reason of a later drop nobody asked for', async () => {
+    const { link, connect, helper, reports } = await connectedLinkWithLongBackoff();
+    link.redialNow();
+    await settle(200);
+    expect(connect).toHaveBeenCalledTimes(2);
+    expect(link.state).toBe('connected');
+    reports.length = 0;
+
+    helper.linkStreams[helper.linkStreams.length - 1].destroy();
+    await settle(200);
+
+    const drop = reports.find((report) => report.state === 'reconnecting');
+    expect(drop).toBeDefined();
+    expect(drop?.detail).not.toBeNull();
+    expect(drop?.detail).not.toBe('');
+  });
 });

@@ -5,6 +5,7 @@ import { hostHeldByAnotherInstallation } from '../../../shared/remote/host-held'
 import { describeHostLinkDetail } from '../../i18n/host-status-copy';
 import type { Project } from '../../../shared/types';
 import { useSshStore } from '../../stores/ssh-store';
+import { Tooltip } from '../Tooltip';
 
 /**
  * A strip above the board, only while the open project's host is not connected (#913). The board is a
@@ -53,13 +54,16 @@ export function HostDegradedStrip({ project }: { project: Project }) {
       }`}
     >
       {waiting ? <LoaderCircle size={13} className="shrink-0 animate-spin" aria-hidden="true" /> : <CircleExclamationPoint size={13} className="shrink-0" aria-hidden="true" />}
-      <span className="min-w-0 flex-1 truncate">
-        {heldDetail
-          ? heldDetail
-          : unreachable
-            ? <Trans>{hostName} is unreachable. Its agents keep running.</Trans>
-            : <Trans>Reconnecting to {hostName}. Its agents keep running.</Trans>}
-      </span>
+      {/* The held sentence carries the other computer's name, which can run past the strip, so its tip holds it whole. */}
+      <Tooltip label={heldDetail ?? ''}>
+        <span className="min-w-0 flex-1 truncate" data-testid="host-degraded-text">
+          {heldDetail
+            ? heldDetail
+            : unreachable
+              ? <Trans>{hostName} is unreachable. Its agents keep running.</Trans>
+              : <Trans>Reconnecting to {hostName}. Its agents keep running.</Trans>}
+        </span>
+      </Tooltip>
       {unreachable ? (
         <button
           type="button"
