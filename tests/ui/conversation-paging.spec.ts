@@ -325,6 +325,61 @@ test.describe('Conversation Viewer - history paging', () => {
     }
   });
 
+  test('a page that arrives empty at the start takes the loading row away without moving the reader', async () => {
+    const { browser, page } = await launch();
+    try {
+      // No column route, so reaching the start adds no divider row above the first turn:
+      // only the padding changes, with the first row the same.
+      await page.evaluate(() => {
+        (window as unknown as { __mockTaskRoutes: Record<string, unknown> }).__mockTaskRoutes = {};
+      });
+      await openConversation(page, PAGED_SESSION_ID);
+      await expect(page.getByText('PAGED_TURN_199', { exact: false })).toBeVisible();
+      // Each read above the tail is held, then answered with no turns and the start reached,
+      // so the loading row in the top padding goes and nothing takes its place.
+      await page.evaluate(() => {
+        const host = window as unknown as {
+          __mockTranscriptsPageOverride: (input: unknown) => unknown;
+          __releasePage?: () => void;
+        };
+        host.__mockTranscriptsPageOverride = () => new Promise((resolve) => {
+          host.__releasePage = () => resolve({
+            status: 'ok', conversationId: 'agent-conv-paging', sourceToken: 'jsonl:fixture',
+            startCursor: 'j:15000', endCursor: 'j:15000', startPosition: 15000, endPosition: 15000,
+            totalPosition: 20000, reachedStart: true, reachedEnd: true, entries: [],
+          });
+        });
+      });
+      // Well below the 48px loading row, since the clamp at 0 would hide a double shift,
+      // and near enough the top that the read above the tail goes out.
+      await page.getByTestId('conversation-scroll-container').evaluate((element) => {
+        element.dispatchEvent(new WheelEvent('wheel', { deltaY: -100 }));
+        element.scrollTop = 300;
+      });
+      await expect.poll(async () => (await pageCallsIn(page, 'before')).length).toBe(1);
+      await expect(page.getByTestId('conversation-edge-top')).toContainText('Loading earlier messages');
+
+      // The first turn wholly inside the viewport, which is what the reader is looking at.
+      const readerTurn = await page.getByTestId('conversation-scroll-container').evaluate((container) => {
+        const viewportTop = container.getBoundingClientRect().top;
+        const rows = Array.from(container.querySelectorAll('[data-turn-uuid^="paged-turn-"]'));
+        const visible = rows.find((row) => row.getBoundingClientRect().top >= viewportTop);
+        return visible ? Number(visible.getAttribute('data-turn-uuid')!.slice('paged-turn-'.length)) : null;
+      });
+      expect(readerTurn).not.toBeNull();
+      const before = await rowTop(page, readerTurn!);
+      expect(before).not.toBeNull();
+
+      await page.evaluate(() => (window as unknown as { __releasePage: () => void }).__releasePage());
+      await expect(page.getByTestId('conversation-edge-top')).toHaveCount(0);
+      // Corrected twice, once by TanStack Virtual and once by hand, the row moves by the
+      // whole 48px loading row. The tolerance is the first test's, for measurement rounding.
+      await expect.poll(async () => Math.abs(((await rowTop(page, readerTurn!)) ?? Infinity) - before!)).toBeLessThanOrEqual(6);
+    } finally {
+      await browser.close();
+    }
+  });
+
   test('asks for no second page while one is still being read', async () => {
     const { browser, page } = await launch();
     try {

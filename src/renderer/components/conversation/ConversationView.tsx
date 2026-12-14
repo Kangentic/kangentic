@@ -625,18 +625,9 @@ export function ConversationView({
     checkPaging();
   }, [rows, topEdge, bottomEdge, checkPaging]);
 
-  // The top loading row lives in the padding, and the padding shrinks without
-  // a row changing when an empty page reaches the start. TanStack Virtual
-  // anchors only on a change of rows, so hold the content in place by hand.
-  const firstRowUuid = rows.length > 0 ? rows[0].uuid : null;
-  const previousTopRef = useRef({ paddingStart, firstRowUuid });
-  useLayoutEffect(() => {
-    const previous = previousTopRef.current;
-    previousTopRef.current = { paddingStart, firstRowUuid };
-    if (previous.firstRowUuid !== firstRowUuid || previous.paddingStart === paddingStart) return;
-    const container = containerRef.current;
-    if (container) container.scrollTop += paddingStart - previous.paddingStart;
-  }, [paddingStart, firstRowUuid]);
+  // The top loading row lives in the padding, which shrinks with no row changing
+  // when an empty page reaches the start. TanStack Virtual keeps the reader's row
+  // in place on a paddingStart change under anchorTo 'end', which paging sets.
 
   useEffect(() => {
     return () => {
