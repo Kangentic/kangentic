@@ -1869,7 +1869,7 @@ describe('buildCommandContextForProject - onTaskDeleted worktree teardown orderi
 
     await vi.waitFor(() => {
       // The title travels with it, for the leftover-process toast.
-      expect(reapTaskLeftovers).toHaveBeenCalledWith(ipcContext, PROJECT_PATH, [{ id: 'task-3', worktree_path: null, title: 'Task Three' }]);
+      expect(reapTaskLeftovers).toHaveBeenCalledWith(ipcContext, PROJECT_PATH, [{ id: 'task-3', worktree_path: null, title: 'Task Three' }], { caller: 'mcp_delete' });
     });
     expect(WorktreeManager).not.toHaveBeenCalled();
   });

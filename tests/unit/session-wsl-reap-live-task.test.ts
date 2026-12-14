@@ -50,6 +50,9 @@ import type { TaggedReapRequest, TaggedReapResult } from '../../src/main/pty/pro
 import type { HostExecRequest, HostExecResult } from '../../src/main/pty/host/protocol';
 import { setOffMainExecutor, type OffMainExecOptions } from '../../src/main/utility-process/off-main-exec';
 import { TASK_PROCESS_TAG_ENV } from '../../src/main/pty/process-tag/task-process-tag';
+import { TaskReapReportHold, resetTaskReapFailureReports } from '../../src/main/pty/task-reap-failure-report';
+import { reportHandledError } from '../../src/main/analytics/error-reporting';
+import { trackEvent } from '../../src/main/analytics/analytics';
 
 const LIVE_TASK = '7a1f2c3d-4b5e-4f60-8a71-92b3c4d5e6f7';
 const STARTING_TASK = '0b1c2d3e-4f50-4617-8829-3a4b5c6d7e8f';
@@ -131,7 +134,7 @@ describe('the WSL reap and a task with a live or starting session', () => {
     seedLiveSession(LIVE_TASK);
     seedStartingSpawn(STARTING_TASK);
 
-    await manager.reapTaskProcesses(os.tmpdir(), allTasks, { stop: true });
+    await manager.reapTaskProcesses(os.tmpdir(), allTasks, { caller: 'task_cleanup', stop: true });
 
     expect(hostRequests).toHaveLength(1);
     expect(hostRequests[0].tasks.map((task) => task.taskId).sort()).toEqual([LIVE_TASK, STARTING_TASK, IDLE_TASK].sort());
@@ -149,7 +152,7 @@ describe('the WSL reap and a task with a live or starting session', () => {
     seedLiveSession(LIVE_TASK);
     seedStartingSpawn(STARTING_TASK);
 
-    await manager.reapTaskProcesses(os.tmpdir(), [LIVE_TASK, STARTING_TASK].map((id) => ({ id, worktreePath: null })), { stop: true });
+    await manager.reapTaskProcesses(os.tmpdir(), [LIVE_TASK, STARTING_TASK].map((id) => ({ id, worktreePath: null })), { caller: 'task_cleanup', stop: true });
 
     expect(wslCalls).toEqual([]);
   });
@@ -157,7 +160,7 @@ describe('the WSL reap and a task with a live or starting session', () => {
   it('reaps every task in the distro when none has a session, as a terminal transition finds them', async () => {
     const { manager, distroReapArgs } = setup();
 
-    await manager.reapTaskProcesses(os.tmpdir(), allTasks, { stop: true });
+    await manager.reapTaskProcesses(os.tmpdir(), allTasks, { caller: 'task_cleanup', stop: true });
 
     const positional = distroReapArgs()!.slice(6);
     for (const taskId of [LIVE_TASK, STARTING_TASK, IDLE_TASK]) expect(positional).toContain(taskId);
@@ -172,7 +175,7 @@ describe('the WSL reap and a task with a live or starting session', () => {
       seedStartingSpawn(LATE_TASK);
     };
 
-    await manager.reapTaskProcesses(os.tmpdir(), [IDLE_TASK, LATE_TASK].map((id) => ({ id, worktreePath: null })), { stop: true });
+    await manager.reapTaskProcesses(os.tmpdir(), [IDLE_TASK, LATE_TASK].map((id) => ({ id, worktreePath: null })), { caller: 'task_cleanup', stop: true });
 
     // Positive controls: the listing ran once and fired the hook, the host reap still got both tasks,
     // and the script did run, for the task that stayed idle.
@@ -196,7 +199,7 @@ describe('the WSL reap in the distros the tasks\' CLIs ran in', () => {
     const { manager, wslCalls } = setup();
     Object.assign(manager, { getShell: async () => 'pwsh' });
 
-    await manager.reapTaskProcesses(os.tmpdir(), allTasks, { stop: true, wslDistros: ['Ubuntu'] });
+    await manager.reapTaskProcesses(os.tmpdir(), allTasks, { caller: 'task_cleanup', stop: true, wslDistros: ['Ubuntu'] });
 
     const distroReaps = wslCalls.filter((args) => args[0] === '-d');
     expect(distroReaps.map((args) => args[1])).toEqual(['Ubuntu']);
@@ -206,7 +209,7 @@ describe('the WSL reap in the distros the tasks\' CLIs ran in', () => {
   it('runs once in a distro that is both the configured shell\'s and a CLI\'s, whatever its case', async () => {
     const { manager, wslCalls } = setup();
 
-    await manager.reapTaskProcesses(os.tmpdir(), allTasks, { stop: true, wslDistros: ['ubuntu'] });
+    await manager.reapTaskProcesses(os.tmpdir(), allTasks, { caller: 'task_cleanup', stop: true, wslDistros: ['ubuntu'] });
 
     expect(wslCalls.filter((args) => args[0] === '-d')).toHaveLength(1);
   });
@@ -215,7 +218,7 @@ describe('the WSL reap in the distros the tasks\' CLIs ran in', () => {
     const { manager, wslCalls } = setup();
     Object.assign(manager, { getShell: async () => 'pwsh' });
 
-    await manager.reapTaskProcesses(os.tmpdir(), allTasks, { stop: true });
+    await manager.reapTaskProcesses(os.tmpdir(), allTasks, { caller: 'task_cleanup', stop: true });
 
     expect(wslCalls).toEqual([]);
   });
@@ -234,7 +237,7 @@ describe('the WSL reap log line for the tasks it left out', () => {
     seedStartingSpawn(STARTING_TASK);
     const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
     try {
-      await manager.reapTaskProcesses(os.tmpdir(), allTasks, { stop: true });
+      await manager.reapTaskProcesses(os.tmpdir(), allTasks, { caller: 'task_cleanup', stop: true });
 
       // Positive control: the reap reached the script, so the count below is that path's own line.
       expect(distroReapArgs()).toBeDefined();
@@ -254,13 +257,66 @@ describe('the WSL reap log line for the tasks it left out', () => {
     const { manager, distroReapArgs } = setup();
     const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
     try {
-      await manager.reapTaskProcesses(os.tmpdir(), allTasks, { stop: true });
+      await manager.reapTaskProcesses(os.tmpdir(), allTasks, { caller: 'task_cleanup', stop: true });
 
       expect(distroReapArgs()).toBeDefined();
       expect(loggedLines(logSpy).filter((line) => line.includes('left out'))).toEqual([]);
     } finally {
       logSpy.mockRestore();
     }
+  });
+});
+
+describe('a wsl_error routed through a report hold', () => {
+  // The in-distro reap fails when wsl.exe cannot run. A Command Terminal's reaper holds that report
+  // until its later reap settles it (Sentry DESKTOP-71), so nothing reaches Sentry before then.
+  function failWslExe(): void {
+    setOffMainExecutor(async () => { throw new Error('wsl.exe is not reachable'); });
+  }
+
+  const sentTags = (): Array<Record<string, string>> => vi.mocked(reportHandledError).mock.calls.map((call) => call[1] as Record<string, string>);
+
+  beforeEach(() => {
+    vi.mocked(reportHandledError).mockClear();
+    vi.mocked(trackEvent).mockClear();
+    resetTaskReapFailureReports();
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+  });
+
+  it('sends nothing while the hold is unsettled, and sends with later_reap failed when it settles failed', async () => {
+    const { manager } = setup();
+    failWslExe();
+    const reportHold = new TaskReapReportHold();
+
+    await manager.reapTaskProcesses(os.tmpdir(), [{ id: IDLE_TASK, worktreePath: null }], { caller: 'lost_command_terminal', stop: true, reportHold });
+
+    expect(reportHandledError).not.toHaveBeenCalled();
+
+    reportHold.settle('failed');
+
+    expect(sentTags()).toEqual([{ source: 'task_reap', stage: 'reap', code: 'wsl_error', caller: 'lost_command_terminal', later_reap: 'failed' }]);
+  });
+
+  it('counts the failure and sends nothing when the hold settles done', async () => {
+    const { manager } = setup();
+    failWslExe();
+    const reportHold = new TaskReapReportHold();
+
+    await manager.reapTaskProcesses(os.tmpdir(), [{ id: IDLE_TASK, worktreePath: null }], { caller: 'lost_command_terminal', stop: true, reportHold });
+    reportHold.settle('done');
+
+    expect(reportHandledError).not.toHaveBeenCalled();
+    expect(trackEvent).toHaveBeenCalledWith('app_error', expect.objectContaining({ reason: 'reap_failed_later_reap_done', stage: 'reap', code: 'wsl_error' }));
+  });
+
+  it('reports at once with no hold, and without a later_reap tag', async () => {
+    const { manager } = setup();
+    failWslExe();
+
+    await manager.reapTaskProcesses(os.tmpdir(), [{ id: IDLE_TASK, worktreePath: null }], { caller: 'task_cleanup', stop: true });
+
+    expect(sentTags()).toEqual([{ source: 'task_reap', stage: 'reap', code: 'wsl_error', caller: 'task_cleanup' }]);
   });
 });
 
@@ -287,7 +343,7 @@ describe('the environment of the WSL reap\'s wsl.exe calls', () => {
     const { manager, wslRequests } = setup();
 
     await withEnvironmentVariables({ [TASK_PROCESS_TAG_ENV]: OUTER_TASK, [PROBE_VARIABLE]: 'present' }, async () => {
-      await manager.reapTaskProcesses(os.tmpdir(), allTasks, { stop: true });
+      await manager.reapTaskProcesses(os.tmpdir(), allTasks, { caller: 'task_cleanup', stop: true });
     });
 
     // The spec names its distro, so there is no `-l -v` listing: one running-distro listing, then the script.
@@ -317,7 +373,7 @@ describe('the environment of the WSL reap\'s wsl.exe calls', () => {
     const pipeKey = 'CHROME_CRASHPAD_PIPE_NAME';
 
     await withEnvironmentVariables({ [pipeKey]: '\\\\.\\pipe\\crashpad_1234_ABCDEFGHIJKLMNOP', [PROBE_VARIABLE]: 'present' }, async () => {
-      await manager.reapTaskProcesses(os.tmpdir(), allTasks, { stop: true });
+      await manager.reapTaskProcesses(os.tmpdir(), allTasks, { caller: 'task_cleanup', stop: true });
     });
 
     // One running-distro listing, then the script: at least both must be here, or

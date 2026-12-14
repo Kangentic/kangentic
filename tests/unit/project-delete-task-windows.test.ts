@@ -353,6 +353,7 @@ describe('cleanupProject closes the task windows after the sessions have ended',
       context,
       PROJECT_PATH,
       [expect.objectContaining({ id: 'live-1' }), expect.objectContaining({ id: 'live-2' }), expect.objectContaining({ id: 'archived-1' })],
+      { caller: 'project_delete' },
     );
   });
 
@@ -391,6 +392,6 @@ describe('cleanupProject closes the task windows after the sessions have ended',
       'closeProjectDb',
     ]);
     // The failed read left no task to reap for; the reap still ran, with none.
-    expect(vi.mocked(reapTaskLeftovers)).toHaveBeenCalledWith(context, PROJECT_PATH, []);
+    expect(vi.mocked(reapTaskLeftovers)).toHaveBeenCalledWith(context, PROJECT_PATH, [], { caller: 'project_delete' });
   });
 });

@@ -1716,8 +1716,8 @@ msgstr "U neúspěšné automatizace její spouštěč a u vložené zprávy pev
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
-msgid "For a failed git step, fixed codes for which git command failed, what git refused and the reason the system gave (never git's own text)"
-msgstr "U neúspěšného kroku gitu pevné kódy toho, který příkaz gitu selhal, co git odmítl a jaký důvod uvedl systém (nikdy samotný text gitu)"
+msgid "For a failed git step, fixed codes for which git command failed, what git refused, the reason the system gave and the kind of git file found (never git's own text or its path)"
+msgstr "U neúspěšného kroku gitu pevné kódy toho, který příkaz gitu selhal, co git odmítl, jaký důvod uvedl systém a jaký druh souboru gitu byl nalezen (nikdy samotný text gitu ani jeho cesta)"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
@@ -1726,8 +1726,8 @@ msgstr "U ošetřené chyby její typ, pevný kód selhání a u pádu rozhraní
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
-msgid "For a pull request read whose output could not be read, a fixed code for its shape and a size range (never the output)"
-msgstr "U načtení pull requestu, jehož výstup nešlo přečíst, pevný kód jeho podoby a rozsah velikosti (nikdy samotný výstup)"
+msgid "For a pull request read whose output could not be read, a fixed code for its shape, a size range, what asked for it and a range for how long it ran (never the output)"
+msgstr "U načtení pull requestu, jehož výstup nešlo přečíst, pevný kód jeho podoby, rozsah velikosti, co o něj požádalo, a rozsah toho, jak dlouho běželo (nikdy samotný výstup)"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy

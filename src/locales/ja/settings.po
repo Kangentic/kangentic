@@ -1716,8 +1716,8 @@ msgstr "失敗した自動化のトリガー、および貼り付けたメッセ
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
-msgid "For a failed git step, fixed codes for which git command failed, what git refused and the reason the system gave (never git's own text)"
-msgstr "失敗した git の処理について、失敗した git コマンド、git が拒否した内容、システムが示した理由を表す固定コード (git 自体のテキストは含みません)"
+msgid "For a failed git step, fixed codes for which git command failed, what git refused, the reason the system gave and the kind of git file found (never git's own text or its path)"
+msgstr "失敗した git の処理について、失敗した git コマンド、git が拒否した内容、システムが示した理由、見つかった git ファイルの種類を表す固定コード (git 自体のテキストやそのパスは含みません)"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
@@ -1726,8 +1726,8 @@ msgstr "処理されたエラーについて、その種類、固定の失敗コ
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
-msgid "For a pull request read whose output could not be read, a fixed code for its shape and a size range (never the output)"
-msgstr "出力を読み取れなかった pull request の読み取りについて、その形式を示す固定コードとサイズの範囲 (出力そのものは含みません)"
+msgid "For a pull request read whose output could not be read, a fixed code for its shape, a size range, what asked for it and a range for how long it ran (never the output)"
+msgstr "出力を読み取れなかった pull request の読み取りについて、その形式を示す固定コード、サイズの範囲、読み取りを求めたもの、実行時間の範囲 (出力そのものは含みません)"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy

@@ -8,7 +8,8 @@ import { convertHtmlToMarkdown, extractInlineImageUrls, formatCommentsSection } 
 import { AZURE_CLOSED_STATES, buildWiqlQuery, buildWorkItemIdsWiql } from './wiql';
 import { RefusalError } from '../../../../shared/error-reporting/refusal';
 import { UserConfigurationError } from '../../../../shared/error-reporting/user-configuration-error';
-import { execFailureWithoutCommandLine, reportUnclassifiedDefect } from '../../shared/unclassified-defect';
+import { execFailureWithoutCommandLine, reportUnclassifiedDefect, startPrReadRun, type PrReadRun } from '../../shared/unclassified-defect';
+import type { PRLookupCaller } from '../../../pr/shared/pr-connector';
 
 
 /** Raw work item shape from az boards query. */
@@ -351,14 +352,16 @@ const AZ_OUTPUT_UNREADABLE = 'The Azure DevOps CLI answered with output Kangenti
  * connector, which is exactly what makes `pr-linking.ts` CLEAR the task's PR link. It is
  * reported (`unclassified-defect.ts`) and thrown as transient, the "could not check" the
  * GitHub client gives the same failure, so the link stays. Then az's own failure classifies
- * as before. `output` is the stdout the read tried to parse, when it got that far.
+ * as before. `output` is the stdout the read tried to parse, when it got that far, and `run`
+ * who asked and how long az ran.
  */
 function azReadFailureToThrow(
   error: unknown,
   stage: string,
   output?: string,
+  run?: PrReadRun,
 ): AzUnavailableError | AzTransientError | null {
-  if (reportUnclassifiedDefect(error, 'azure_devops', stage, output)) return new AzTransientError(AZ_OUTPUT_UNREADABLE);
+  if (reportUnclassifiedDefect(error, 'azure_devops', stage, output, run)) return new AzTransientError(AZ_OUTPUT_UNREADABLE);
   return azErrorToThrow(error);
 }
 
@@ -883,6 +886,7 @@ export class AzureDevOpsImporter {
     project: string,
     repository: string,
     sourceBranch: string,
+    caller?: PRLookupCaller,
   ): Promise<AzurePrItem[]> {
     // `az` parses a leading dash as an option, so an option-shaped branch name
     // would rewrite the command. Same class of guard as `isShaContainedInRef`'s
@@ -890,6 +894,7 @@ export class AzureDevOpsImporter {
     if (!sourceBranch || sourceBranch.startsWith('-')) return [];
     await this.requireAz();
     let stdout: string | undefined;
+    const readRun = startPrReadRun(caller);
     try {
       ({ stdout } = await execAz(
         [
@@ -907,7 +912,7 @@ export class AzureDevOpsImporter {
       ));
       return parseAzurePrList(stdout);
     } catch (error) {
-      const toThrow = azReadFailureToThrow(error, 'pr_by_branch', stdout);
+      const toThrow = azReadFailureToThrow(error, 'pr_by_branch', stdout, readRun());
       if (toThrow) throw toThrow;
       return [];
     }
@@ -918,9 +923,10 @@ export class AzureDevOpsImporter {
    * project or repository is needed). A missing id exits 1 with TF401180, which
    * classifies as not-found and returns null rather than throwing.
    */
-  async resolvePRByNumber(organization: string, prNumber: number): Promise<AzurePrItem | null> {
+  async resolvePRByNumber(organization: string, prNumber: number, caller?: PRLookupCaller): Promise<AzurePrItem | null> {
     await this.requireAz();
     let stdout: string | undefined;
+    const readRun = startPrReadRun(caller);
     try {
       ({ stdout } = await execAz(
         [
@@ -936,7 +942,7 @@ export class AzureDevOpsImporter {
       const parsed = JSON.parse(stdout) as AzurePrRaw | null;
       return parsed ? normalizeAzurePr(parsed) : null;
     } catch (error) {
-      const toThrow = azReadFailureToThrow(error, 'pr_by_number', stdout);
+      const toThrow = azReadFailureToThrow(error, 'pr_by_number', stdout, readRun());
       if (toThrow) throw toThrow;
       return null;
     }
@@ -1191,6 +1197,7 @@ export class AzureDevOpsImporter {
     project: string,
     repository: string,
     commitSha: string,
+    caller?: PRLookupCaller,
   ): Promise<AzurePrItem[]> {
     // Also the injection guard for the JSON body below.
     if (!/^[0-9a-f]{7,40}$/i.test(commitSha)) return [];
@@ -1204,6 +1211,7 @@ export class AzureDevOpsImporter {
       `/_apis/git/repositories/${encodeURIComponent(repository)}/pullrequestquery?api-version=7.0`;
     const body = JSON.stringify({ queries: [{ type: 'commit', items: [commitSha] }] });
     let stdout: string | undefined;
+    const readRun = startPrReadRun(caller);
     try {
       ({ stdout } = await execAz(
         [
@@ -1221,7 +1229,7 @@ export class AzureDevOpsImporter {
       ));
       return parseAzurePrList(stdout);
     } catch (error) {
-      const toThrow = azReadFailureToThrow(error, 'pr_by_commit', stdout);
+      const toThrow = azReadFailureToThrow(error, 'pr_by_commit', stdout, readRun());
       if (toThrow) throw toThrow;
       return [];
     }

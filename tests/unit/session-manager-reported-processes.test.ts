@@ -291,7 +291,7 @@ describe('the reap\'s per-entry log lines', () => {
       reapTaggedProcesses: async () => ({ ...EMPTY_REAP, entries: [stoppedEntry, failedEntry, stoppingOffEntry, keptWindowEntry] }),
     });
 
-    const entries = await manager.reapTaskProcesses(os.tmpdir(), [{ id: TASK, worktreePath: null }], { stop: true });
+    const entries = await manager.reapTaskProcesses(os.tmpdir(), [{ id: TASK, worktreePath: null }], { caller: 'task_cleanup', stop: true });
 
     // Positive control: the reap handed every entry back, the stopped one too, so a missing line is the log's doing.
     expect(entries).toHaveLength(4);
@@ -308,7 +308,7 @@ describe('the reap\'s per-entry log lines', () => {
       reapTaggedProcesses: async () => ({ ...EMPTY_REAP, entries: [stoppedEntry] }),
     });
 
-    await manager.reapTaskProcesses(os.tmpdir(), [{ id: TASK, worktreePath: null }], { stop: true });
+    await manager.reapTaskProcesses(os.tmpdir(), [{ id: TASK, worktreePath: null }], { caller: 'task_cleanup', stop: true });
 
     expect(reapLines(logSpy)).toEqual([]);
   });
@@ -323,7 +323,7 @@ describe('the reap\'s per-entry log lines', () => {
         throw new Error('pty host request timed out');
       },
     });
-    await manager.reapTaskProcesses(os.tmpdir(), [{ id: TASK, worktreePath: null }], { stop: true });
+    await manager.reapTaskProcesses(os.tmpdir(), [{ id: TASK, worktreePath: null }], { caller: 'task_cleanup', stop: true });
     expect(reapLines(logSpy)).toEqual([]);
 
     deliverLate!({ ...EMPTY_REAP, entries: [stoppedEntry, failedEntry, keptWindowEntry] });

@@ -1,3 +1,4 @@
+import path from 'node:path';
 import which from 'which';
 import { execFileAsync } from '../utility-process/off-main-exec';
 import { isVersionAtLeast, parseGitVersion } from './git-version';
@@ -8,6 +9,40 @@ export interface GitInfo {
   path: string | null;
   version: string | null;
   meetsMinimum: boolean;
+}
+
+/**
+ * What PATH offers as `git`, as one fixed word for a report: `missing` (no git on
+ * PATH), `exe`, `script_shim` (a `.cmd` or `.bat`), or `other`. The extension
+ * only, never the path.
+ *
+ * A git spawn runs `execFile('git')` by bare name, which starts only an `.exe`
+ * or `.com` on Windows, while `which` honors PATHEXT. So a git reachable only
+ * through a script shim reads as found here and fails every spawn with ENOENT
+ * (measured on Windows 11 with a scratch PATH holding only a `git.cmd`).
+ */
+export type GitBinaryKind = 'missing' | 'exe' | 'script_shim' | 'other';
+
+export function gitBinaryKindOf(gitPath: string | null, platform: NodeJS.Platform = process.platform): GitBinaryKind {
+  if (!gitPath) return 'missing';
+  const extension = path.extname(gitPath).toLowerCase();
+  if (extension === '.cmd' || extension === '.bat') return 'script_shim';
+  if (extension === '.exe' || extension === '.com' || (extension === '' && platform !== 'win32')) return 'exe';
+  return 'other';
+}
+
+/**
+ * Look `git` up on main's current PATH, the one a git spawn is sent with, fresh
+ * each time: asked only after a spawn failed, so it costs nothing on the common
+ * path. Never rejects.
+ */
+export async function gitBinaryOnPath(): Promise<GitBinaryKind> {
+  try {
+    return gitBinaryKindOf(await which('git', { nothrow: true }));
+  } catch {
+    // report-ok: a PATH that cannot be read finds no git, which is the answer.
+    return 'missing';
+  }
 }
 
 export class GitDetector {

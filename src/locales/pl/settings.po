@@ -1716,8 +1716,8 @@ msgstr "W przypadku nieudanej automatyzacji jej wyzwalacz, a w przypadku wklejon
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
-msgid "For a failed git step, fixed codes for which git command failed, what git refused and the reason the system gave (never git's own text)"
-msgstr "W przypadku nieudanego kroku git stałe kody określające, które polecenie git się nie powiodło, czego git odmówił i jaki powód podał system (nigdy sam tekst z git)"
+msgid "For a failed git step, fixed codes for which git command failed, what git refused, the reason the system gave and the kind of git file found (never git's own text or its path)"
+msgstr "W przypadku nieudanego kroku git stałe kody określające, które polecenie git się nie powiodło, czego git odmówił, jaki powód podał system i jaki rodzaj pliku git znaleziono (nigdy sam tekst z git ani jego ścieżka)"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
@@ -1726,8 +1726,8 @@ msgstr "W przypadku obsłużonego błędu jego typ, stały kod niepowodzenia ora
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
-msgid "For a pull request read whose output could not be read, a fixed code for its shape and a size range (never the output)"
-msgstr "W przypadku odczytu pull requesta, którego danych wyjściowych nie udało się odczytać, stały kod ich struktury i przedział rozmiaru (nigdy same dane)"
+msgid "For a pull request read whose output could not be read, a fixed code for its shape, a size range, what asked for it and a range for how long it ran (never the output)"
+msgstr "W przypadku odczytu pull requesta, którego danych wyjściowych nie udało się odczytać, stały kod ich struktury, przedział rozmiaru, co go zleciło i przedział czasu jego trwania (nigdy same dane)"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy

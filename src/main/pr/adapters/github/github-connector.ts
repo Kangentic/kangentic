@@ -696,7 +696,7 @@ async function resolveNumberIn(
   named: GhNamedRepository | undefined,
   options: PRResolveOptions | undefined,
 ): Promise<ResolvedPR | null> {
-  const item = await ghImporter.resolvePRByNumber(repoCwd, prNumber, named);
+  const item = await ghImporter.resolvePRByNumber(repoCwd, prNumber, named, options?.lookupCaller);
   if (!item) return null;
   return toResolvedPR(
     item,
@@ -875,7 +875,7 @@ export const gitHubPRConnector: PRConnector = {
   ): Promise<ResolvedPR | null> {
     return viaGh(async () => {
       const named = await githubNamedRepositoryFor(repoCwd);
-      const items = await ghImporter.resolvePRByBranch(repoCwd, branchName, named);
+      const items = await ghImporter.resolvePRByBranch(repoCwd, branchName, named, options?.lookupCaller);
       // Every item already matches head=branchName; the hint also drops fork PRs
       // that share the branch name.
       const best = disambiguate(items, { baseBranch, branchHint: branchName });
@@ -923,10 +923,10 @@ export const gitHubPRConnector: PRConnector = {
     return viaGh(async () => resolveNumberIn(repoCwd, parsed.number, namedRepositoryFrom(parsed.remote), options));
   },
 
-  async resolveByCommit(repoCwd: string, commitSha: string, branchHint?: string): Promise<ResolvedPR | null> {
+  async resolveByCommit(repoCwd: string, commitSha: string, branchHint?: string, options?: PRResolveOptions): Promise<ResolvedPR | null> {
     return viaGh(async () => {
       const named = await githubNamedRepositoryFor(repoCwd);
-      const items = await ghImporter.resolvePRByCommit(repoCwd, commitSha, named);
+      const items = await ghImporter.resolvePRByCommit(repoCwd, commitSha, named, options?.lookupCaller);
       // Drop any PR whose merge product IS the commit we resolved from. A fresh
       // worktree branched from base sits on base's tip, which is the last-merged
       // PR's merge/squash/rebase commit - that commit is shared base history, not

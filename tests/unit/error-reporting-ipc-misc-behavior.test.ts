@@ -771,6 +771,42 @@ describe('System handlers', () => {
     expect(stepReports()[0].tags).toMatchObject({ git_cause: 'not_a_repository' });
   });
 
+  // Sentry DESKTOP-5S: git could not start for a local project. The real WorktreeManager and
+  // git client run; only the spawn and the PATH lookup are faked.
+  describe('a git that could not start', () => {
+    function installGitSpawnFailure(gitOnPath: string | null): void {
+      installMocks({
+        '../../src/main/utility-process/off-main-exec': async () => ({
+          ...(await vi.importActual<typeof import('../../src/main/utility-process/off-main-exec')>('../../src/main/utility-process/off-main-exec')),
+          execFileAsync: async () => { throw Object.assign(new Error('spawn git ENOENT'), { code: 'ENOENT', errno: -4058, syscall: 'spawn git' }); },
+        }),
+        which: () => ({ default: async () => gitOnPath }),
+        '../../src/main/git/git-checks': () => ({ isGitRepo: vi.fn(() => true), isProjectGitRepo: vi.fn(() => true) }),
+      });
+    }
+
+    it('opens the picker empty and reports nothing when no git is on PATH', async () => {
+      const projectFolder = makeTemporaryFolder('kangentic-branches-');
+      installGitSpawnFailure(null);
+      const handlers = await registerSystem({ currentProjectId: 'project-1', currentProjectPath: projectFolder });
+
+      await expect(handlerOf(handlers, IPC.GIT_LIST_BRANCHES)({}, null)).resolves.toEqual([]);
+
+      expect(reportHandledError).not.toHaveBeenCalled();
+    });
+
+    it('reports a git only a script shim reaches, and says so', async () => {
+      const projectFolder = makeTemporaryFolder('kangentic-branches-');
+      installGitSpawnFailure('C:\\Users\\dev\\scoop\\shims\\git.cmd');
+      const handlers = await registerSystem({ currentProjectId: 'project-1', currentProjectPath: projectFolder });
+
+      await expect(handlerOf(handlers, IPC.GIT_LIST_BRANCHES)({}, null)).resolves.toEqual([]);
+
+      expectOnlyStepReport('system', 'branch_list', 'Error');
+      expect(stepReports()[0].tags).toMatchObject({ git_binary: 'script_shim', errno: 'ENOENT' });
+    });
+  });
+
   it('lists the branches and reports nothing when git answers', async () => {
     const projectFolder = makeTemporaryFolder('kangentic-branches-');
     installMocks({

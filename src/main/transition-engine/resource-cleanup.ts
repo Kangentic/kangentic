@@ -227,7 +227,7 @@ async function runTerminalTaskSweep(
       projectPath,
       [...terminalTasks].map(([id, task]) => ({ id, worktreePath: task.worktreePath })),
       // A reap the host finishes after main stopped waiting is handled the same way then.
-      { stop: true, onLateEntries: reportActedAndHandOnKept, wslDistros: leftovers.wslDistrosOf?.([...terminalTasks.keys()]) ?? [] },
+      { stop: true, onLateEntries: reportActedAndHandOnKept, wslDistros: leftovers.wslDistrosOf?.([...terminalTasks.keys()]) ?? [], caller: 'startup_sweep' },
     );
     reportActedAndHandOnKept(entries);
     return reapVerdictOf(entries);

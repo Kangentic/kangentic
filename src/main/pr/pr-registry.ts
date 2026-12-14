@@ -32,7 +32,7 @@ import { gitLabMRConnector } from './adapters/gitlab/gitlab-connector';
 import { bitbucketPRConnector } from './adapters/bitbucket/bitbucket-connector';
 
 // Re-export the contract + errors so consumers have a single import surface.
-export type { PRConnector, DetectedPR, ResolvedPR, PRState, PRMergeReadiness, PRResolveOptions } from './shared/pr-connector';
+export type { PRConnector, DetectedPR, ResolvedPR, PRState, PRMergeReadiness, PRResolveOptions, PRLookupCaller } from './shared/pr-connector';
 export { PRCreateError, PRResolverUnavailableError, PRResolverTransientError, PRSignInRequiredError } from './shared/pr-errors';
 
 // --- Registry: add new providers here ---
@@ -422,8 +422,9 @@ export async function resolvePRByCommit(
   repoCwd: string,
   commitSha: string,
   branchHint?: string,
+  options?: PRResolveOptions,
 ): Promise<ResolvedPR | null> {
   return resolveVia(repoCwd, 'resolveByCommit', (connector) =>
-    connector.resolveByCommit!(repoCwd, commitSha, branchHint),
+    connector.resolveByCommit!(repoCwd, commitSha, branchHint, options),
   );
 }

@@ -42,6 +42,9 @@ import {
 } from '../../src/main/pty/agent-launch-report';
 import { AgentCliNotFoundError } from '../../src/main/agent/shared/agent-cli-not-found';
 import { GitUserStateError } from '../../src/main/git/worktree-errors';
+import { GitNotOnPathError } from '../../src/main/git/git-client';
+import { UserConfigurationError } from '../../src/shared/error-reporting/user-configuration-error';
+import { resolveExecutionTarget } from '../../src/main/agent/shared/execution-target';
 import type { ManagedSession } from '../../src/main/pty/session-registry';
 import type { AgentParser } from '../../src/shared/types';
 import type { UserSetupMatch } from '../../src/shared/error-reporting/user-configuration-error';
@@ -135,6 +138,36 @@ describe('what stays out of Sentry', () => {
 
     expect(sentry.captureException).not.toHaveBeenCalled();
     expect(trackEvent).toHaveBeenCalledWith('spawn_failed', { agent: 'claude', reason: 'worktree' });
+  });
+
+  it('keeps a git that is not on PATH out and counts it', () => {
+    const spawnError = Object.assign(new Error('spawn git ENOENT'), { code: 'ENOENT' });
+    const error = new GitNotOnPathError(spawnError);
+    expect(error).toBeInstanceOf(UserConfigurationError);
+
+    reportPreflightFailure({ cause: 'worktree', error, agent: 'claude', startPath: 'board' });
+
+    expect(sentry.captureException).not.toHaveBeenCalled();
+    expect(trackEvent).toHaveBeenCalledWith('spawn_failed', { agent: 'claude', reason: 'worktree' });
+  });
+
+  // Sentry DESKTOP-2P, DESKTOP-3Z: Settings lets a project pick Remote for an agent while the
+  // server URL, a global field, is still empty. The throw is the intended answer.
+  it('keeps a remote agent with no server URL out and counts it', () => {
+    let thrown: unknown = null;
+    try {
+      resolveExecutionTarget('opencode', {}, { opencode: { mode: 'remote', workingDirectory: null } });
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(Error);
+    // The message is the user's whole answer, so it must survive the class.
+    expect((thrown as Error).message).toContain('Settings -> Agent');
+
+    reportPreflightFailure({ cause: 'agent_start', error: thrown, agent: 'opencode', startPath: 'board' });
+
+    expect(sentry.captureException).not.toHaveBeenCalled();
+    expect(trackEvent).toHaveBeenCalledWith('spawn_failed', { agent: 'opencode', reason: 'agent_start' });
   });
 
   it('leaves a real failure of the same cause its one event', () => {

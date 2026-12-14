@@ -11,7 +11,8 @@ import {
   extractInlineImageUrls,
 } from '../../shared';
 import { RefusalError } from '../../../../shared/error-reporting/refusal';
-import { execFailureWithoutCommandLine, reportUnclassifiedDefect } from '../../shared/unclassified-defect';
+import { execFailureWithoutCommandLine, reportUnclassifiedDefect, startPrReadRun, type PrReadRun } from '../../shared/unclassified-defect';
+import type { PRLookupCaller } from '../../../pr/shared/pr-connector';
 
 
 /** Raw issue shape from the GitHub REST API. */
@@ -655,14 +656,15 @@ const GH_OUTPUT_UNREADABLE = 'The GitHub CLI answered with output Kangentic coul
  * and "network" in the error's message, and a `SyntaxError`'s message quotes gh's output, so
  * output that happened to say one read as a signed-out gh and carried the output into the
  * thrown message. Then gh's own failure classifies as before. `output` is the stdout the read
- * tried to parse, when it got that far.
+ * tried to parse, when it got that far, and `run` who asked and how long gh ran.
  */
 function ghReadFailureToThrow(
   error: unknown,
   stage: string,
   output?: string,
+  run?: PrReadRun,
 ): GhUnavailableError | GhTransientError | null {
-  if (reportUnclassifiedDefect(error, 'github', stage, output)) return new GhTransientError(GH_OUTPUT_UNREADABLE);
+  if (reportUnclassifiedDefect(error, 'github', stage, output, run)) return new GhTransientError(GH_OUTPUT_UNREADABLE);
   return ghErrorToThrow(error);
 }
 
@@ -879,12 +881,13 @@ export class GitHubImporter {
    * gh is missing/unauthenticated, GhTransientError when gh failed transiently or
    * its answer could not be read; returns [] when the query runs but finds no PR.
    */
-  async resolvePRByBranch(cwd: string, branchName: string, named?: GhNamedRepository): Promise<GhPrListItem[]> {
+  async resolvePRByBranch(cwd: string, branchName: string, named?: GhNamedRepository, caller?: PRLookupCaller): Promise<GhPrListItem[]> {
     const ghPath = await this.detect();
     if (!ghPath) {
       throw new GhUnavailableError('gh CLI not found. Install it from https://cli.github.com');
     }
     let stdout: string | undefined;
+    const readRun = startPrReadRun(caller);
     try {
       ({ stdout } = await runGh(
         ghPath,
@@ -904,7 +907,7 @@ export class GitHubImporter {
       // answer gh never gave (unparseable output, a throw of ours) -> preserve
       // link; anything else is a genuine "no PR" -> []. A folder that is not a
       // git repository is unavailable, not this branch.
-      const toThrow = ghReadFailureToThrow(error, 'pr_by_branch', stdout);
+      const toThrow = ghReadFailureToThrow(error, 'pr_by_branch', stdout, readRun());
       if (toThrow) throw toThrow;
       return [];
     }
@@ -918,12 +921,13 @@ export class GitHubImporter {
    * when gh failed transiently or its answer could not be read; returns null when
    * the number no longer resolves (deleted/wrong repo).
    */
-  async resolvePRByNumber(cwd: string, prNumber: number, named?: GhNamedRepository): Promise<GhPrListItem | null> {
+  async resolvePRByNumber(cwd: string, prNumber: number, named?: GhNamedRepository, caller?: PRLookupCaller): Promise<GhPrListItem | null> {
     const ghPath = await this.detect();
     if (!ghPath) {
       throw new GhUnavailableError('gh CLI not found. Install it from https://cli.github.com');
     }
     let stdout: string | undefined;
+    const readRun = startPrReadRun(caller);
     try {
       ({ stdout } = await runGh(
         ghPath,
@@ -935,7 +939,7 @@ export class GitHubImporter {
       ));
       return JSON.parse(stdout) as GhPrListItem;
     } catch (error: unknown) {
-      const toThrow = ghReadFailureToThrow(error, 'pr_by_number', stdout);
+      const toThrow = ghReadFailureToThrow(error, 'pr_by_number', stdout, readRun());
       if (toThrow) throw toThrow;
       return null;
     }
@@ -1253,12 +1257,13 @@ export class GitHubImporter {
    * GhUnavailableError when gh is missing/unauthenticated, GhTransientError when
    * gh failed transiently or its answer could not be read; returns [] otherwise.
    */
-  async resolvePRByCommit(cwd: string, commitSha: string, named?: GhNamedRepository): Promise<GhPrListItem[]> {
+  async resolvePRByCommit(cwd: string, commitSha: string, named?: GhNamedRepository, caller?: PRLookupCaller): Promise<GhPrListItem[]> {
     const ghPath = await this.detect();
     if (!ghPath) {
       throw new GhUnavailableError('gh CLI not found. Install it from https://cli.github.com');
     }
     let stdout: string | undefined;
+    const readRun = startPrReadRun(caller);
     try {
       ({ stdout } = await runGh(
         ghPath,
@@ -1268,7 +1273,7 @@ export class GitHubImporter {
       const parsed = JSON.parse(stdout) as GhCommitPullRaw[];
       return Array.isArray(parsed) ? parsed.map(normalizeCommitPull) : [];
     } catch (error: unknown) {
-      const toThrow = ghReadFailureToThrow(error, 'pr_by_commit', stdout);
+      const toThrow = ghReadFailureToThrow(error, 'pr_by_commit', stdout, readRun());
       if (toThrow) throw toThrow;
       return [];
     }

@@ -41,6 +41,9 @@
  * leftover processes" still gates every kill, and it is skipped during a quit
  * and when a terminal runs under the tag again, since a restored or re-homed
  * terminal keeps its id (task #1200). A later reap that fails too runs no third.
+ * The two reaps share one report hold (`TaskReapReportHold`): the first reap's
+ * failure is reported, with `later_reap: failed`, only when the later reap
+ * fails too, and counted when it finishes or is skipped.
  */
 import type { Session, StoredCliTarget } from '../../../shared/types';
 import { translateText } from '../../i18n/main-i18n';
@@ -48,6 +51,7 @@ import { commandTerminalDisplayName } from '../../../shared/command-terminal/com
 import { isCommandTerminalSession } from '../../../shared/sessions/session-owner';
 import { parseWslShellSpec } from '../../pty/process-tag/task-process-tag';
 import type { EndedCommandTerminal } from './command-terminal-background-session';
+import { TaskReapReportHold, holdOutcomeAfterReap, type LaterReapOutcome } from '../../pty/task-reap-failure-report';
 
 export const COMMAND_TERMINAL_REAP_DELAY_MS = 5_000;
 
@@ -79,9 +83,10 @@ export interface CommandTerminalLeftoverDeps {
    * `reapTaskLeftovers` for one terminal: its folder, its tag, its name for the
    * report, and the distro its shell ran in when that is WSL (a CLI path into a
    * distro gives the terminal a WSL shell whatever shell is configured).
-   * Resolves `failed` when the reap did not finish.
+   * Resolves `failed` when the reap did not finish. `reportHold` is shared by
+   * the terminal's first and later reap, and the reaper settles it.
    */
-  reap(projectPath: string, task: CommandTerminalLeftoverTask, wslDistros: string[]): Promise<CommandTerminalReapOutcome>;
+  reap(projectPath: string, task: CommandTerminalLeftoverTask, wslDistros: string[], reportHold: TaskReapReportHold): Promise<CommandTerminalReapOutcome>;
   /**
    * A session runs or is starting under the ended terminal's tag again. Asked
    * when a later reap is due: what runs under the tag is then that terminal's.
@@ -112,6 +117,8 @@ export interface CommandTerminalLeftoverDeps {
 
 export class CommandTerminalLeftoverReaper {
   private readonly timers = new Set<ReturnType<typeof setTimeout>>();
+  /** Holds whose later reap has not settled them yet, which `dispose` settles as skipped. */
+  private readonly openHolds = new Set<TaskReapReportHold>();
   private started = false;
   private disposed = false;
 
@@ -123,13 +130,19 @@ export class CommandTerminalLeftoverReaper {
     this.deps.sessionManager.on('session-removed', this.onRemoved);
   }
 
-  /** Synchronous: detaches the listener and drops every scheduled reap. */
+  /**
+   * Synchronous: detaches the listener and drops every scheduled reap. A later reap that
+   * will now never run settles its hold as skipped, so a first reap's held failure is
+   * counted, not lost.
+   */
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
     if (this.started) this.deps.sessionManager.off('session-removed', this.onRemoved);
     for (const timer of this.timers) clearTimeout(timer);
     this.timers.clear();
+    for (const hold of this.openHolds) hold.settle('skipped');
+    this.openHolds.clear();
   }
 
   private readonly onRemoved: RemovedListener = (sessionId, session) => {
@@ -179,18 +192,34 @@ export class CommandTerminalLeftoverReaper {
     };
     const wslDistro = parseWslShellSpec(session.shell)?.distro;
     const wslDistros = wslDistro ? [wslDistro] : [];
+    // Both reaps share one hold, so a first reap's failure is reported only if the later one
+    // fails too (Sentry DESKTOP-71). A quit drops what it holds; a dispose counts it as skipped.
+    const reportHold = new TaskReapReportHold();
+    this.openHolds.add(reportHold);
+    const settleHold = (outcome: LaterReapOutcome): void => {
+      this.openHolds.delete(reportHold);
+      reportHold.settle(outcome);
+    };
     const runReap = (attempt: 'first' | 'later'): void => {
       if (this.disposed || this.deps.isShuttingDown()) return;
       // The terminal's slot may run again under the same tag by now; the first reap needs no
       // check, since the removal that scheduled it is that tag's end.
-      if (attempt === 'later' && this.deps.tagIsLive(session)) return;
-      void this.deps.reap(projectPath, task, wslDistros).catch((error: unknown): CommandTerminalReapOutcome => {
+      if (attempt === 'later' && this.deps.tagIsLive(session)) {
+        settleHold('skipped');
+        return;
+      }
+      void this.deps.reap(projectPath, task, wslDistros, reportHold).catch((error: unknown): CommandTerminalReapOutcome => {
         // report-ok: the reap is reapTaskLeftovers, which catches its own failures, and a
-        // failed host reap is reported by reapTaskProcesses (reportTaskReapFailure).
+        // failed host reap is reported or held by reapTaskProcesses (reportOrHoldTaskReapFailure),
+        // then sent or counted when this reaper settles the hold.
         console.warn('[COMMAND_TERMINAL] leftover reap failed (non-fatal):', error instanceof Error ? error.message : String(error));
         return 'failed';
       }).then((outcome) => {
-        if (outcome !== 'failed' || attempt === 'later') return;
+        const settlement = holdOutcomeAfterReap(attempt, outcome !== 'failed');
+        if (settlement !== 'reap_later') {
+          settleHold(settlement);
+          return;
+        }
         console.log(`[COMMAND_TERMINAL] leftover reap did not finish: reaping once more in ${COMMAND_TERMINAL_REAP_RETRY_DELAY_MS / 1000} s`);
         this.later(() => runReap('later'), COMMAND_TERMINAL_REAP_RETRY_DELAY_MS);
       });

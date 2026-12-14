@@ -566,7 +566,7 @@ describe('reapTaskLeftovers, when the reap finishes after main stopped waiting',
     const add = vi.spyOn(leftoverProcessReports, 'add').mockImplementation(() => {});
     const { reapingContext, deliverLate } = reapContext();
     try {
-      await reapTaskLeftovers(reapingContext, PROJECT_PATH, [{ id: 'task-1', worktree_path: WORKTREE, title: 'Fix login' }]);
+      await reapTaskLeftovers(reapingContext, PROJECT_PATH, [{ id: 'task-1', worktree_path: WORKTREE, title: 'Fix login' }], { caller: 'task_cleanup' });
       expect(moveWorktreeAside).not.toHaveBeenCalled();
 
       deliverLate([stopped]);
@@ -583,7 +583,7 @@ describe('reapTaskLeftovers, when the reap finishes after main stopped waiting',
     taskRows.set('task-late-kept', { id: 'task-late-kept', swimlane_id: 'lane-done', worktree_path: WORKTREE, branch_name: null });
     moveWorktreeAside.mockResolvedValue(false);
     const { reapingContext, deliverLate } = reapContext();
-    await reapTaskLeftovers(reapingContext, PROJECT_PATH, [{ id: 'task-late-kept', worktree_path: WORKTREE, title: 'Fix login' }]);
+    await reapTaskLeftovers(reapingContext, PROJECT_PATH, [{ id: 'task-late-kept', worktree_path: WORKTREE, title: 'Fix login' }], { caller: 'task_cleanup' });
 
     deliverLate([
       { ...stopped, taskId: 'task-late-kept' },
@@ -600,7 +600,7 @@ describe('reapTaskLeftovers, when the reap finishes after main stopped waiting',
     const add = vi.spyOn(leftoverProcessReports, 'add').mockImplementation(() => {});
     const { reapingContext, deliverLate } = reapContext();
     try {
-      await reapTaskLeftovers(reapingContext, PROJECT_PATH, [{ id: 'task-1', worktree_path: WORKTREE, title: 'Fix login' }]);
+      await reapTaskLeftovers(reapingContext, PROJECT_PATH, [{ id: 'task-1', worktree_path: WORKTREE, title: 'Fix login' }], { caller: 'task_cleanup' });
       const kept: LeftoverProcessEntry = { ...stopped, outcome: 'kept', reason: 'window' };
       deliverLate([kept]);
       expect(add).toHaveBeenLastCalledWith(expect.any(Function), [kept], expect.anything(), true, PROJECT_PATH);

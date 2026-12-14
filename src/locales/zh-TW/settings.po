@@ -1480,8 +1480,8 @@ msgstr "失敗的自動化的觸發方式；對於貼上的訊息，還包括描
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
-msgid "For a failed git step, fixed codes for which git command failed, what git refused and the reason the system gave (never git's own text)"
-msgstr "git 步驟失敗時，表示哪個 git 命令失敗、git 拒絕了什麼，以及系統所給原因的固定代碼（絕不包含 git 的原文）"
+msgid "For a failed git step, fixed codes for which git command failed, what git refused, the reason the system gave and the kind of git file found (never git's own text or its path)"
+msgstr "git 步驟失敗時，表示哪個 git 命令失敗、git 拒絕了什麼、系統所給原因，以及找到的 git 檔案類型的固定代碼（絕不包含 git 的原文或其路徑）"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 msgid "For a handled error, its type, a fixed failure code and, for an interface crash, the names of the components it was in (never the error's own text)"
@@ -1489,8 +1489,8 @@ msgstr "已處理錯誤的類型、固定失敗碼；介面當機時還會有所
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
-msgid "For a pull request read whose output could not be read, a fixed code for its shape and a size range (never the output)"
-msgstr "提取要求讀取的輸出無法讀取時，描述其形式的固定代碼與大小範圍（絕不包含輸出內容）"
+msgid "For a pull request read whose output could not be read, a fixed code for its shape, a size range, what asked for it and a range for how long it ran (never the output)"
+msgstr "提取要求讀取的輸出無法讀取時，描述其形式的固定代碼、大小範圍、發起請求的來源與執行時間範圍（絕不包含輸出內容）"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy

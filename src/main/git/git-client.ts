@@ -3,6 +3,8 @@ import path from 'node:path';
 import { execFileAsync } from '../utility-process/off-main-exec';
 import { childProcessEnv } from '../shared/child-env';
 import { GitCommandError } from './git-command-error';
+import { gitBinaryOnPath } from './git-detector';
+import { UserConfigurationError } from '../../shared/error-reporting/user-configuration-error';
 import { isKangenticWorktree } from './kangentic-worktree-path';
 import { remoteGitRunnerFor, type RemoteGitRunner } from './remote-git';
 
@@ -143,7 +145,56 @@ export async function runGitCommand(directory: string, args: readonly string[]):
     }
     // Killed by a signal: no exit code, which simple-git never counted as a failure.
     if (failure.code == null && typeof failure.signal === 'string') return stdout;
+    if (failure.code === 'ENOENT') throw await gitSpawnFailure(failure, directory);
     throw error;
+  }
+}
+
+/**
+ * What a git run that could not start (ENOENT, no exit code) throws. A folder that
+ * is gone stays as it was, its own ENOENT: a churn read racing a removal skips it
+ * (`churnFolderGone`). With the folder there, git itself did not start, and PATH
+ * says why. No git on PATH is the user's setup (`GitNotOnPathError`, never
+ * reported). Otherwise the error goes on with `gitBinary`, which a report sends
+ * as `git_binary` (Sentry DESKTOP-5S could not tell a missing git from a shim).
+ */
+async function gitSpawnFailure(failure: ExecFailure, directory: string): Promise<Error> {
+  if (await folderIsGone(directory)) return failure;
+  const gitBinary = await gitBinaryOnPath();
+  if (gitBinary === 'missing') return new GitNotOnPathError(failure);
+  return Object.assign(failure, { gitBinary });
+}
+
+/**
+ * Whether the run's folder is gone, read off the main thread. Only ENOENT and
+ * ENOTDIR say gone: a folder this user cannot stat (EACCES) or a mount that
+ * dropped (EIO) is still asked about PATH, so its failure is not filed as a race.
+ */
+async function folderIsGone(directory: string): Promise<boolean> {
+  try {
+    await fs.promises.stat(directory);
+    return false;
+  } catch (error) {
+    // report-ok: a stat that fails is the answer read here; the spawn failure goes on either way.
+    const code = (error as NodeJS.ErrnoException).code;
+    return code === 'ENOENT' || code === 'ENOTDIR';
+  }
+}
+
+/**
+ * git is not on PATH: the user's setup, such as a repository cloned with a GUI
+ * client that bundles its own git. Nothing Kangentic ships fixes it, so it is a
+ * `UserConfigurationError`, which no chokepoint and no launch report sends. Its
+ * message is the failed spawn's own, word for word, because callers show its
+ * first line ("Worktree setup failed: ..."); `code` stays ENOENT.
+ */
+export class GitNotOnPathError extends UserConfigurationError {
+  readonly code = 'ENOENT';
+
+  constructor(spawnError: Error) {
+    super(spawnError.message);
+    this.name = 'GitNotOnPathError';
+    this.cause = spawnError;
   }
 }
 

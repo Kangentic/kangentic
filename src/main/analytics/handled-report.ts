@@ -213,6 +213,24 @@ export function gitSubcommandOf(error: unknown): string | undefined {
   return undefined;
 }
 
+/** The words `GitBinaryKind` (`git/git-detector.ts`) can take, so no path can ride the tag. */
+const GIT_BINARY = /^(?:exe|script_shim|other)$/;
+
+/**
+ * What PATH offered as `git` when a git run could not start (`gitBinary`, set by
+ * `runGitCommand`), on the error or one level down its `cause`, read by shape like
+ * `gitCauseOf`. The extension's kind only, never the path. Sentry DESKTOP-5S could
+ * not tell a git missing from PATH from one only a script shim reaches.
+ */
+export function gitBinaryOf(error: unknown): string | undefined {
+  const wrapped = (error as { cause?: unknown } | null | undefined)?.cause;
+  for (const candidate of [error, wrapped]) {
+    const gitBinary = (candidate as { gitBinary?: unknown } | null | undefined)?.gitBinary;
+    if (typeof gitBinary === 'string' && GIT_BINARY.test(gitBinary)) return gitBinary;
+  }
+  return undefined;
+}
+
 /**
  * An Azure DevOps server code, or `none`. The shape of `AZ_SERVER_CODE_PATTERN`
  * in `boards/adapters/azure-devops/client.ts`, anchored and without its global
@@ -472,6 +490,8 @@ export function sendHandledFailure(
   if (gitCause) allTags.git_cause = gitCause;
   const gitSubcommand = gitSubcommandOf(error);
   if (gitSubcommand) allTags.git_subcommand = gitSubcommand;
+  const gitBinary = gitBinaryOf(error);
+  if (gitBinary) allTags.git_binary = gitBinary;
   const azServerCode = azServerCodeOf(error);
   if (azServerCode) allTags.az_server_code = azServerCode;
   Object.assign(allTags, pasteFactsOf(error));
@@ -573,6 +593,7 @@ export function createChokepointReporter(source: string, options: ChokepointRepo
           // Every git failure throws from one line, so the cause and the command are what tell two apart.
           gitCauseOf(error) ?? '',
           gitSubcommandOf(error) ?? '',
+          gitBinaryOf(error) ?? '',
           // Every az import failure throws from one line too.
           azServerCodeOf(error) ?? '',
           // Every paste failure is one error class; its code and reason tell the cases apart.
