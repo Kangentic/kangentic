@@ -4833,6 +4833,51 @@ describe('reportPreflightFailure', () => {
     expect(withoutVariable.shimVariableName).toBeUndefined();
   });
 
+  // DESKTOP-3Y again, on 0.72.0: `other` covered seven shapes. Each now reads its own fixed word,
+  // read from a real shim through the reader, never the shim's text.
+  it.each([
+    ['set FOO=a^&b', 'caret_or_quote'],
+    ['set FOO=1 | more', 'pipe'],
+    ['set PATH=C:\\Program Files (x86)\\tools', 'paren_cut'],
+    ['set FOO=1>nul', 'redirect'],
+    ['set "%X%=1"', 'odd_name'],
+    ['set PATH=', 'empty_value'],
+    ['call set "FOO=1"', 'embedded_set'],
+    ['set "dp0=D:\\other\\"', 'dp0_reassigned'],
+  ])('names a SET written %s by its own word', (setLine, word) => {
+    const shimPath = path.join(os.tmpdir(), 'shims', 'claude.cmd');
+    const shim = ['@echo off', setLine, 'powershell -NoProfile -File "%~dp0claude.ps1" %*', ''].join('\r\n');
+    const detail = batchShimGiveUpDetailOf(shimPath, { readFile: () => shim, fileExists: () => true, environment: { PATH: 'C:\\Windows' } });
+    if (detail === null) throw new Error('the shim should give up');
+    reportPreflightFailure({ ...base, cause: 'agent_start', error: new AgentBatchShimUnresolvedError(detail) });
+
+    const eventTags = reportHandledError.mock.calls[0][1] as Record<string, string>;
+    expect(eventTags).toMatchObject({ batch_shim: 'target_ps1', batch_shim_ps1: 'own_variable', batch_shim_variable: word });
+    expect(JSON.stringify(reportHandledError.mock.calls[0])).not.toMatch(/Program Files|other\\\\|FOO/);
+  });
+
+  // DESKTOP-3Y on 0.72.0 read `agent=none`: a Resume on the project's default agent names none.
+  it('names the agent the refused spawn was starting when its caller names none', () => {
+    const error = new AgentBatchShimUnresolvedError({ gaveUp: 'unreadable' });
+    error.agentName = 'claude';
+    reportPreflightFailure({ ...base, agent: null, cause: 'agent_start', error });
+
+    expect(reportHandledError.mock.calls[0][1]).toMatchObject({ agent: 'claude' });
+  });
+
+  it('prefers the agent the refusal names over the caller\'s when both are set', () => {
+    const error = new AgentBatchShimUnresolvedError({ gaveUp: 'unreadable' });
+    error.agentName = 'claude';
+    reportPreflightFailure({ ...base, agent: 'codex', cause: 'agent_start', error });
+
+    expect(reportHandledError.mock.calls[0][1]).toMatchObject({ agent: 'claude' });
+  });
+
+  it('keeps the caller\'s agent for a refusal that names none', () => {
+    reportPreflightFailure({ ...base, agent: 'codex', cause: 'agent_start', error: new AgentBatchShimUnresolvedError({ gaveUp: 'unreadable' }) });
+    expect(reportHandledError.mock.calls[0][1]).toMatchObject({ agent: 'codex' });
+  });
+
   it('sends no variable tags for a shim whose give-up is not a SET', () => {
     reportPreflightFailure({ ...base, cause: 'agent_start', error: new AgentBatchShimUnresolvedError({ gaveUp: 'target_ps1', ps1: 'no_program' }) });
     expect(reportHandledError.mock.calls[0][1]).not.toHaveProperty('batch_shim_variable');

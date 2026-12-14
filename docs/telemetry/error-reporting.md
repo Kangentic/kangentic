@@ -2394,14 +2394,21 @@ in one Sentry org, one triage surface.
   or an `own_setup` a variable caused), `batch_shim_variable` names the shape of the first such
   `SET` (`BatchShimVariableShape`): `conditional` (in a block, an `IF`, `FOR` or `ELSE`, after `&&`
   or `||`, or after a `GOTO`, `CALL :label`, label or `EXIT`), `switch` (`/A` or `/P`),
-  `delayed_expansion` (a `!` in the value), `unresolved_reference` (`%1`, `%~f0`, `%NAME:a=b%`, or a
-  name set nowhere) or `other` (a `^` or inner `"`, an empty value, a `<` or `>` or a block's
-  parenthesis after a bare value, a pipe, a name with a space, `%`, `!`, `^` or `"`, a `CALL SET`, or a
-  `dp0` that is not the shim's folder). `batch_shim_variable_name` is `path` when it sets `PATH`,
+  `delayed_expansion` (a `!` in the value), `unresolved_reference` (`%1`, `%~f0`, `%NAME:a=b%`, a
+  name set nowhere, or one the chain unset), `caret_or_quote` (a `^` or inner `"`), `pipe` (either
+  side of a `|`), `paren_cut` (a bare value ended by a block's parenthesis), `redirect` (a `<` or
+  `>` in a bare value), `odd_name` (a name with a space, `%`, `!`, `^` or `"`), `empty_value` (an
+  unset of `PATH`, `SystemRoot`, `ComSpec` or `windir`), `embedded_set` (a `CALL SET`) or
+  `dp0_reassigned` (a `dp0` that is not the shim's folder). `other` is left for a shape none of
+  these names. On 0.72.0 it came back as `other` with `agent=none`, when `other` covered seven of
+  these shapes and every empty value. An empty value is now carried as an unset unless it is one of
+  the four `empty_value` names. `batch_shim_variable_name` is `path` when it sets `PATH`,
   else `other`. Both are fixed words, and the variable's name and value never leave. `own_variable`
   was checked before the shim's PowerShell was read, so with the variable carried this install may
   next report another `batch_shim_ps1` word (`no_program`, `two_starts`). That is the next shape,
-  not this fix failing. A
+  not this fix failing. A refused start's `agent` is the agent the spawn was starting
+  (`AgentStartRefusedError.agentName`, set by `performSpawn`), and the caller's only when the error
+  names none: a board Resume on the project's default agent passes none, which read `none`. A
   Post-Worktree Script failure (`WorktreeSetupScriptError`) adds how the script ended, from
   `spawnWithAbort`'s fields: `script_signal` (a `SIG` name, for a script something else killed),
   `timed_out` (`yes`, `no`) and `script_exit` (an exit code the script did not choose, such as

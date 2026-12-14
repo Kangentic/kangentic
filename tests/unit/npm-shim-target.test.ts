@@ -33,6 +33,7 @@ import {
   npmShShim,
   pnpmCmdShim,
   pnpmPs1CmdShim,
+  pnpm12NonAsciiPs1CmdShim,
   powerShellTrampolineCmdShim,
   scoopPs1CmdShim,
 } from '../fixtures/npm-shim-fixtures';
@@ -590,6 +591,18 @@ describe('directLaunchOfBatchShim', () => {
       expect(directLaunchOfBatchShim(shimPath, withSibling)).toEqual({ program: siblingPwsh, script: scriptPath });
     });
 
+    // Before the unset was carried this read `own_variable` with `other`, the tags Sentry
+    // DESKTOP-3Y recurred with on 0.72.0, at its empty `_PNPM_CODEPAGE`.
+    it('starts the pwsh that pnpm 12 names in its non-ASCII shim, without ERRORLEVEL and without its own variables', () => {
+      const shim = pnpm12NonAsciiPs1CmdShim(ps1Target);
+      const noSibling = { readFile: () => shim, fileExists: everythingBut(siblingPwsh), environment: {} };
+      expect(directLaunchOfBatchShim(shimPath, noSibling)).toEqual({ program: 'pwsh', script: scriptPath, unset: ['ERRORLEVEL'] });
+      expect(batchShimGiveUpDetailOf(shimPath, noSibling)).toBeNull();
+
+      const withSibling = { readFile: () => shim, fileExists: () => true, environment: {} };
+      expect(directLaunchOfBatchShim(shimPath, withSibling)).toEqual({ program: siblingPwsh, script: scriptPath, unset: ['ERRORLEVEL'] });
+    });
+
     it('carries the flags a shebang gave the program, which both generators write ahead of the script', () => {
       const shims = [
         pnpmPs1CmdShim(ps1Target, { programArguments: '-NoProfile' }),
@@ -988,25 +1001,34 @@ describe('directLaunchOfBatchShim', () => {
         ['a reference to a name set nowhere', ['set "FOO=%NOT_SET_ANYWHERE%"'], 'unresolved_reference', 'other'],
         ['a reference to an argument', ['set "FOO=%1"'], 'unresolved_reference', 'other'],
         ['a substitution', ['set "PATH=%PATH:;C:\\old=%"'], 'unresolved_reference', 'path'],
-        ['an empty value, which unsets the variable', ['set FOO='], 'other', 'other'],
-        ['a caret in the value', ['set FOO=a^&b'], 'other', 'other'],
+        ['an empty PATH, which would take it from the shell too', ['set PATH='], 'empty_value', 'path'],
+        ['an empty quoted ComSpec', ['set "ComSpec="'], 'empty_value', 'other'],
+        ['an empty SystemRoot', ['set SystemRoot='], 'empty_value', 'other'],
+        ['an empty quoted windir', ['set "windir="'], 'empty_value', 'other'],
+        ['an empty comspec in lower case', ['set comspec='], 'empty_value', 'other'],
+        // The name is read before the value, so the redirection in the bare value is not what is named.
+        ['an odd name with a redirection in its bare value', ['set %X%=a>b'], 'odd_name', 'other'],
+        ['an empty value in a block, which may not run', ['if defined CI (set FOO=)'], 'conditional', 'other'],
+        ['a caret in the value', ['set FOO=a^&b'], 'caret_or_quote', 'other'],
         ['a PATH prepend inside a block', ['if exist "%~dp0bin" (', '  set "PATH=%~dp0bin;%PATH%"', ')'], 'conditional', 'path'],
         ['a set after a conditional operator', ['ver >nul && set FOO=1'], 'conditional', 'other'],
         ['a set a for loop runs', ['for %%f in (a) do set "FOO=%%f"'], 'conditional', 'other'],
-        ['a set on the left of a pipe', ['set FOO=1 | more'], 'other', 'other'],
-        ['a quote inside a bare value', ['set FOO=a"b'], 'other', 'other'],
-        ['a bare value with a redirection', ['set FOO=1>nul'], 'other', 'other'],
-        ['a bare value with a spaced redirection', ['set FOO=1 2>nul'], 'other', 'other'],
-        ['a name with a percent sign', ['set "%X%=1"'], 'other', 'other'],
-        ['a name with a bang', ['set "A!B=1"'], 'other', 'other'],
-        ['a set behind a call', ['call set "FOO=1"'], 'other', 'other'],
+        ['a set on the left of a pipe', ['set FOO=1 | more'], 'pipe', 'other'],
+        ['an unset on the left of a pipe', ['set FOO= | more'], 'pipe', 'other'],
+        ['a quote inside a bare value', ['set FOO=a"b'], 'caret_or_quote', 'other'],
+        ['a bare value with a redirection', ['set FOO=1>nul'], 'redirect', 'other'],
+        ['a bare value with a spaced redirection', ['set FOO=1 2>nul'], 'redirect', 'other'],
+        ['a name with a percent sign', ['set "%X%=1"'], 'odd_name', 'other'],
+        ['a name with a bang', ['set "A!B=1"'], 'odd_name', 'other'],
+        ['an odd name with an empty value', ['set "%X%="'], 'odd_name', 'other'],
+        ['a set behind a call', ['call set "FOO=1"'], 'embedded_set', 'other'],
         ['a set with its switch glued to the command', ['set/a FOO=1'], 'switch', 'other'],
-        ['a dp0 set to something other than the shim folder', ['set "dp0=D:\\other\\"'], 'other', 'other'],
+        ['a dp0 set to something other than the shim folder', ['set "dp0=D:\\other\\"'], 'dp0_reassigned', 'other'],
         // cmd never runs this SET, so carrying it would set what the shim does not.
         ['a set a goto jumps over', ['goto start', 'set "FOO=1"', ':start'], 'conditional', 'other'],
         ['a set a goto behind an if may jump over', ['if defined CI goto start', 'set "FOO=1"', ':start'], 'conditional', 'other'],
         // Read as a block, the value would be carried cut off at the parenthesis.
-        ['a bare value holding a parenthesis', ['set PATH=C:\\Program Files (x86)\\tools'], 'other', 'path'],
+        ['a bare value holding a parenthesis', ['set PATH=C:\\Program Files (x86)\\tools'], 'paren_cut', 'path'],
       ])('refuses a shim with %s, naming its shape', (_label, setLines, variable, variableName) => {
         const dependencies = dependenciesOf([...setLines, `${trampolineLine} %*`], { PATH: 'C:\\Windows' });
         expect(directLaunchOfBatchShim(shimPath, dependencies)).toBeNull();
@@ -1101,6 +1123,85 @@ describe('directLaunchOfBatchShim', () => {
         const launch = directLaunchOfBatchShim(shimPath, dependencies);
         expect(launch).not.toBeNull();
         expect(launch).not.toHaveProperty('environment');
+      });
+
+      // Sentry DESKTOP-3Y on 0.72.0: a top-level empty value read `other` and refused every
+      // long-prompt launch. The shim unsets the variable for what it starts, so a direct start does too.
+      describe('that unsets a variable with an empty value', () => {
+        it('starts PowerShell directly without the variable, as the shim would', () => {
+          const dependencies = dependenciesOf(['SET dp0=%~dp0', 'SET NAME=', 'pwsh -NoProfile -File "%dp0%\\claude.ps1" %*'], { NAME: 'inherited' });
+          expect(directLaunchOfBatchShim(shimPath, dependencies)).toEqual({
+            program: 'pwsh',
+            programArguments: ['-NoProfile', '-File'],
+            script: claudeScript,
+            unset: ['NAME'],
+          });
+          expect(batchShimGiveUpDetailOf(shimPath, dependencies)).toBeNull();
+        });
+
+        // This shim names no program in front of its script, so cmd hands the script to the `.ps1`
+        // file association, which Kangentic cannot name. The reader gets past the unset and stops there.
+        it('reads the script with no program after the unset as no_program, not as the unset', () => {
+          const dependencies = dependenciesOf(['SET dp0=%~dp0', 'SET NAME=', '"%dp0%\\claude.ps1" %*']);
+          expect(directLaunchOfBatchShim(shimPath, dependencies)).toBeNull();
+          expect(batchShimGiveUpDetailOf(shimPath, dependencies)).toEqual({ gaveUp: 'target_ps1', ps1: 'no_program' });
+        });
+
+        it('carries the quoted form and keeps the spelling the inherited environment gives the name', () => {
+          const dependencies = dependenciesOf(['set "name="', `${trampolineLine} %*`], { Name: 'inherited' });
+          expect(directLaunchOfBatchShim(shimPath, dependencies)?.unset).toEqual(['Name']);
+        });
+
+        it('lets the last of a set and an unset of one name win, in either order and any case', () => {
+          const setThenUnset = directLaunchOfBatchShim(shimPath, dependenciesOf(['set "FOO=1"', 'set foo=', `${trampolineLine} %*`]));
+          expect(setThenUnset).not.toHaveProperty('environment');
+          expect(setThenUnset?.unset).toEqual(['foo']);
+
+          const unsetThenSet = directLaunchOfBatchShim(shimPath, dependenciesOf(['set FOO=', 'set "foo=2"', `${trampolineLine} %*`]));
+          expect(unsetThenSet?.environment).toEqual({ foo: '2' });
+          expect(unsetThenSet).not.toHaveProperty('unset');
+        });
+
+        it('refuses a reference to a name the chain unset rather than read the inherited value', () => {
+          const dependencies = dependenciesOf(['set FOO=', 'set "BAR=%FOO%"', `${trampolineLine} %*`], { FOO: 'inherited' });
+          expect(directLaunchOfBatchShim(shimPath, dependencies)).toBeNull();
+          expect(batchShimGiveUpDetailOf(shimPath, dependencies)).toEqual({
+            gaveUp: 'target_ps1',
+            ps1: 'own_variable',
+            variable: 'unresolved_reference',
+            variableName: 'other',
+          });
+        });
+
+        it('drops an unset that an ENDLOCAL before the start takes back', () => {
+          const launch = directLaunchOfBatchShim(shimPath, dependenciesOf(['setlocal', 'set FOO=', 'endlocal', `${trampolineLine} %*`]));
+          expect(launch).not.toBeNull();
+          expect(launch).not.toHaveProperty('unset');
+        });
+
+        it('keeps an unset made before a SETLOCAL through the ENDLOCAL, though a SET of the name ran between', () => {
+          const lines = ['set FOO=', 'setlocal', 'set FOO=1', 'endlocal', `${trampolineLine} %*`];
+          const launch = directLaunchOfBatchShim(shimPath, dependenciesOf(lines));
+          expect(launch?.unset).toEqual(['FOO']);
+          expect(launch).not.toHaveProperty('environment');
+        });
+      });
+
+      // The start sits behind a jump here, so a SET after it is judged as one a label may reach.
+      // A generator's own exit-code variable is set there by pnpm's shim, and is not a user value.
+      it('ignores pnpm\'s exit-code SET after the start, behind a jump before it, but refuses a user SET there', () => {
+        const generatorLines = ['goto start', ':start', `${trampolineLine} %*`, '@SET "_PNPM_EXIT_CODE=%ERRORLEVEL%"'];
+        expect(directLaunchOfBatchShim(shimPath, dependenciesOf(generatorLines))).not.toBeNull();
+
+        const userLines = ['goto start', ':start', `${trampolineLine} %*`, 'set "FOO=1"'];
+        const refused = dependenciesOf(userLines);
+        expect(directLaunchOfBatchShim(shimPath, refused)).toBeNull();
+        expect(batchShimGiveUpDetailOf(shimPath, refused)).toEqual({
+          gaveUp: 'target_ps1',
+          ps1: 'own_variable',
+          variable: 'conditional',
+          variableName: 'other',
+        });
       });
 
       describe('under a target that is not a .ps1', () => {
@@ -1225,6 +1326,13 @@ describe('directLaunchOfBatchShim', () => {
         [innerSiblingNode]: '',
       });
       expect(directLaunchOfBatchShim(shimPath, dependencies)).toEqual({ program: innerSiblingNode, script: scriptPath });
+    });
+
+    it('carries an unset the outer shim made through to the launch of the inner shim', () => {
+      const [firstLine, ...rest] = npmDirectCmdShim('node_modules\\.bin\\claude.cmd').split('\r\n');
+      const outerShim = [firstLine, 'SET FOO=', ...rest].join('\r\n');
+      const dependencies = filesOf({ [shimPath]: outerShim, [innerShimPath]: npmCmdShim(innerTarget) });
+      expect(directLaunchOfBatchShim(shimPath, dependencies)).toEqual({ program: 'node', script: scriptPath, unset: ['FOO'] });
     });
 
     it('starts a native program at the end of the chain directly', () => {

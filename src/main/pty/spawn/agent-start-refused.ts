@@ -20,6 +20,12 @@ import type {
  */
 export abstract class AgentStartRefusedError extends Error {
   abstract readonly reason: StartBlockedReason;
+  /**
+   * The adapter whose start was refused, set by `performSpawn`, which knows it. A
+   * caller's report often does not: a task on the project's default agent has no
+   * `agent` of its own, and Sentry DESKTOP-3Y on 0.72.0 read `agent=none`.
+   */
+  agentName: string | null = null;
 }
 
 /** Which folder a refused agent lost, for its card: Resume recreates a worktree and nothing else. */

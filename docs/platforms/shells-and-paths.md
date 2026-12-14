@@ -276,19 +276,36 @@ a batch file does not read a line the way a prompt does:
     (`GOTO start`) before its own `SET`s, so a `SET` a user added to one refuses. A text scan cannot
     follow the jump. For the same reason, a jump before the start refuses any `SET` written after
     the start, since a `CALL :label` to a subroutine below the start runs it first;
-  - it has no `/A` or `/P` (`switch`);
-  - its value has no `!` (`delayed_expansion`), no `^` or inner `"`, which cmd would rewrite, no `<`
-    or `>` in a bare value, which cmd reads as a redirection, no bare value ended by a block's
-    parenthesis, and is not empty, which unsets the variable (`other`). Its name holds no space,
-    `%`, `!`, `^` or `"` (`other`);
+  - it has no `/A` or `/P` (`switch`), and is on neither side of a pipe, which runs it in a cmd of
+    its own (`pipe`);
+  - its name holds no space, `%`, `!`, `^` or `"` (`odd_name`), checked before its value;
+  - its value has no `!` (`delayed_expansion`), no `^` or inner `"`, which cmd would rewrite
+    (`caret_or_quote`), and in a bare value no `<` or `>`, which cmd reads as a redirection
+    (`redirect`), and no end at a block's parenthesis (`paren_cut`);
   - every `%` reference in its value is known (`unresolved_reference` otherwise): `%~dp0` and
     `%dp0%` are the shim's folder with its separator, `%%` is `%`, and a plain `%NAME%` is an
     earlier `SET` of the chain or the environment the shim inherits, matched without case. A
     reference on one line reads the value the line began with, as cmd expands a whole line at once.
-    `%1`, `%~f0`, `%NAME:a=b%` and a variable the generator sets for itself are never known.
+    `%1`, `%~f0`, `%NAME:a=b%`, a variable the generator sets for itself and one the chain unset
+    are never known.
 
-  A `SET` another command runs (`CALL SET`) refuses as `other`, or as `conditional` when a block,
-  an `IF`, a `FOR` or a jump may skip it. A `dp0` set to anything but `%~dp0` refuses as `other`. An `ENDLOCAL` before the start drops what was set since its `SETLOCAL`, as cmd does. The values go
+  **An empty value is carried as an unset.** `SET NAME=` (or `SET "NAME="`) at the top level removes
+  the variable for what the shim starts. The DESKTOP-3Y recurrence on 0.72.0 read `other` for one
+  and refused every long prompt. The name goes in `BatchShimLaunch.unset`, a later `SET` of it
+  replaces the unset, and an `ENDLOCAL` takes it back. `performSpawn` removes each unset name from
+  the PTY's environment in any case, after `buildSpawnEnv`, so main's inherited copy does not come
+  back, and drops an adapter variable of that name. `KANGENTIC_TASK_ID` and `KANGENTIC_EVENTS_PATH`
+  are never removed. An unset reaches further in a direct start than through the shim: the shell
+  the start runs in loses it too, where the shim took it only from its child. So an unset of `PATH`,
+  `SystemRoot`, `ComSpec` or `windir` refuses (`empty_value`). pnpm 12's shim, when its text is not
+  ASCII, writes `@SET "_PNPM_CODEPAGE="` and `@SET "ERRORLEVEL="` around the start to save and
+  restore the console's code page. `_PNPM_CODEPAGE` and `_PNPM_EXIT_CODE` are its own variables and
+  are skipped, and the `ERRORLEVEL` unset is carried.
+
+  A `SET` another command runs (`CALL SET`) refuses as `embedded_set`, or as `conditional` when a
+  block, an `IF`, a `FOR` or a jump may skip it. A `dp0` set to anything but `%~dp0` refuses as
+  `dp0_reassigned`. `other` is kept for a shape none of these names, and no check sends it today.
+  An `ENDLOCAL` before the start drops what was set since its `SETLOCAL`, as cmd does. The values go
   in the launch (`BatchShimLaunch.environment`), and `performSpawn` puts them on the PTY's
   environment after the adapter's, as the shim's `SET` would land, and before the task tag and
   `buildSpawnEnv`, so they pass through `childProcessEnv` (`src/main/shared/child-env.ts`) like
