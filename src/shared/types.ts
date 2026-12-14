@@ -510,6 +510,9 @@ export interface AgentDetectionInfo {
   /** The model a Design agent runs when Settings names none (`AgentAdapter.designModel`).
    *  Absent = the CLI's own default. */
   designModel?: string;
+  /** The effort a Design agent runs at when Settings names none (`AgentAdapter.designEffort`).
+   *  Absent = the CLI's own level. */
+  designEffort?: string;
   /** True if Kangentic can run the agent as a workflow's agent: it reaches Kangentic's MCP
    *  server with a URL of its own, and its conversation can be resumed. The Workflow agent
    *  setting offers only these. */
@@ -2569,6 +2572,13 @@ export type SentSessionMessageStatus =
   | 'held' | 'delivered_from_hold' | 'cleared';
 
 /**
+ * Which of a task's agents a sent message was for: its own agent, which writes
+ * its code, or its Design agent, which draws its designs (#1449). The same two
+ * words `kangentic_send_session_message` takes as `agent`.
+ */
+export type SentSessionMessageAgent = 'task' | 'design';
+
+/**
  * What main answers a `sessions.resize`. `refused` is set only when main
  * deliberately held the PTY's grid against the requested one (the mobile
  * sub-floor guard, or a replay whose bytes address a fixed grid), and `held`
@@ -2604,9 +2614,12 @@ export interface SentSessionMessage {
   /**
    * The session that RECEIVED the message. Null while a held message waits for
    * the task's next agent, which has no session yet, and for one that was
-   * cleared before an agent started.
+   * cleared before an agent started. Always null for a message to the task's
+   * Design agent, whose session has no `sessions` row to point at.
    */
   session_id: string | null;
+  /** Which of the task's agents it was for. */
+  agent: SentSessionMessageAgent;
   /** The task the message was for: the receiving session's, or the one it was held against. */
   task_id: string;
   caller_session_id: string | null;
@@ -8984,18 +8997,28 @@ export interface AdapterRuntimeStrategy {
        * and Codex read it.
        */
       claimedSessionIds?: () => ReadonlySet<string>;
+      /**
+       * When the shell ran the typed line (the session's `agentOutputAt`), or
+       * null while it has not, read afresh on each poll. An agent whose session
+       * file is stamped with its launch time measures its window's upper bound
+       * from this instead of the spawn, since a slow shell can run the line a
+       * minute in (Sentry DESKTOP-36 on 0.72.0, GitHub #1261). The lower bound
+       * stays at `spawnedAt`. Codex reads it.
+       */
+      typedLineRanAt?: () => Date | null;
     }): Promise<string | null>;
     /**
      * True when `fromFilesystem` only matches a session made within a minute of
-     * its own spawn (`SessionIdManager.FOLDER_SCAN_AMBIGUITY_MS`), however long
-     * it polls. The manager drops a folder match while another session of the
-     * same agent in the folder is still scanning, because a scan with no such
-     * bound (Kimi's) can see a session started any time later. A sibling whose
-     * scan declares this cannot take a session started more than a minute after
-     * it, so it does not make a later sibling's match ambiguous. Codex declares
-     * it: its match is bounded by `session_meta`'s launch time, and without it two
-     * hook-less Command Terminals in one folder dropped each other's match for
-     * as long as the untouched one waited for its first message.
+     * its own launch: the shell's run of the typed line (`typedLineRanAt`), or the
+     * spawn when that is not known (`SessionIdManager.FOLDER_SCAN_AMBIGUITY_MS`),
+     * however long it polls. The manager drops a folder match while another
+     * session of the same agent in the folder is still scanning, because a scan
+     * with no such bound (Kimi's) can see a session started any time later. A
+     * sibling whose scan declares this cannot take a session launched more than
+     * a minute after it, so it does not make a later sibling's match ambiguous.
+     * Codex declares it: its match is bounded by `session_meta`'s launch time,
+     * and without it two hook-less Command Terminals in one folder dropped each
+     * other's match for as long as the untouched one waited for its first message.
      */
     readonly filesystemMatchWithinSpawnWindow?: boolean;
     /**
@@ -12161,8 +12184,9 @@ export interface ElectronAPI {
     /** The warnings of the project's last apply, for a renderer that missed the `onWarnings` push. */
     getLastWarnings: (projectId: string) => Promise<string[]>;
     /**
-     * A change to the open project's kangentic.local.json was applied to its
-     * board (no banner: the file is personal), so the board and its shortcuts
+     * The open project's board was changed with no banner to confirm: its
+     * kangentic.local.json changed (the file is personal), or a remote project's
+     * open-time apply ran after the host answered. The board and its shortcuts
      * need reloading.
      */
     onLocalApplied: (callback: (projectId: string) => void) => () => void;

@@ -19,7 +19,11 @@ const PROJECT_ID = 'settings-artifacts-proj';
 
 // Claude offers Plan (Read-Only). Codex is found here too, and its list has no such label.
 const seedScript = `
-  window.__mockAgentListOverrides = { codex: { found: true, path: '/usr/bin/codex', version: '1.0.0' } };
+  // Claude's adapter declares a design effort of high, which main sends on the agent list.
+  window.__mockAgentListOverrides = {
+    claude: { designEffort: 'high' },
+    codex: { found: true, path: '/usr/bin/codex', version: '1.0.0' },
+  };
   window.__mockPreConfigure(function (state) {
     var ts = new Date().toISOString();
     state.config.artifacts = { designAgent: { agent: 'claude', model: null, effort: null, permissionMode: 'plan' } };
@@ -58,6 +62,23 @@ test('the Design agent card: Permission follows the chosen agent, resets when th
       await expect(model).toBeVisible();
       await expect(permission).toHaveValue('Plan (Read-Only)');
       expect(await storedPermission()).toBe('plan');
+    });
+
+    await test.step('an unset Effort shows the adapter\'s design effort as its default, and a pick replaces it', async () => {
+      const effort = page.getByTestId('design-agent-setting-effort');
+      const storedEffort = () => page.evaluate(async () => (await window.electronAPI.config.getGlobal()).artifacts?.designAgent?.effort ?? null);
+      await expect(effort).toHaveValue('');
+      await expect(effort).toHaveAttribute('placeholder', 'high');
+      expect(await storedEffort()).toBeNull();
+      await effort.click();
+      await page.getByTestId('design-agent-setting-effort-option-low').click();
+      await expect(effort).toHaveValue('low');
+      await expect.poll(storedEffort).toBe('low');
+      // Clearing the pick returns to the default rather than to a stored level.
+      await card.getByRole('button', { name: 'Clear' }).nth(1).click();
+      await expect(effort).toHaveValue('');
+      await expect(effort).toHaveAttribute('placeholder', 'high');
+      await expect.poll(storedEffort).toBeNull();
     });
 
     await test.step('picking Permission stores it', async () => {

@@ -861,8 +861,13 @@ in one Sentry org, one triage surface.
     an edit or a project open threw (`doWriteBack` in `board-config-manager.ts`). Two of its callers,
     a debounce timer and the open path, drop the line it returns, so a board edit that never
     reached the shared file told nobody. The third, `writeBackForProject` (an MCP edit to a project
-    that is not the active one), puts the returned reason into the tool's reply. A skipped write-back (a conflicted or newer file,
-    automations this build cannot read) is a decision, not a throw, and reports nothing.
+    that is not the active one), puts the returned reason into the tool's reply. A remote project's
+    push happens after that return, so its failure reaches Sentry as `host_write` and not the reply. A skipped write-back (a conflicted or newer file,
+    automations this build cannot read) is a decision, not a throw, and reports nothing. A remote
+    project's `kangentic.json` lives on its host, and three more stages cover it: `host_read` (a
+    read of the host's file failed), `host_write` (a push of the board to the host failed) and
+    `host_poll` (the delayed open-time apply, run once the host answers, threw). A dropped link
+    is an expected failure and reports nothing.
   - `remote_session_relay` (tag `stage`): the copy of a host agent's files into this computer's
     session folder (`remote-session-relay.ts`). `watch_files` (the transcript is not copied, so
     the viewer, search and token count stay empty), `resume_seed` (a resumed agent starts with
@@ -1491,17 +1496,22 @@ in one Sentry org, one triage surface.
     the same terminal, removed about 30 s in, reading `present` from the rollout of a Codex
     started 13 s later in the same folder that had already exited. A second Codex whose id
     nobody captured can still read as this session's, which only moves the answer toward
-    `present`. In that exact case, the same agent in the same folder with spawns under 60 s
-    apart, the filesystem scan drops the second Codex's match as ambiguous, so its id can only
-    come from its hook or its output. For an agent whose scan can match a session however late it
+    `present`. In that exact case, the same agent in the same folder with a sibling launched
+    within 60 s of this session's span from spawn to launch, or one whose typed line has not run
+    yet and could still launch there (up to the 120 s agent start ceiling), the filesystem scan
+    drops the second Codex's match as ambiguous, so its id can only come from its hook or its
+    output. A launch is
+    when the shell ran the typed line (the session's `agentOutputAt`), or the spawn while that is
+    not known. For an agent whose scan can match a session however late it
     was made (Kimi Code's), the same drop applies at any distance in time when the sibling is still
     scanning for its id, or dropped its own match less than 5 minutes after its spawn
     (`folderMatchConflict` in `src/main/pty/lifecycle/session-id-manager.ts`). Codex's scan also
-    waits for a first message, but declares that it only matches a session made near its own spawn
+    waits for a first message, but declares that it only matches a session made near its own launch
     (`filesystemMatchWithinSpawnWindow`), so only the 60 s rule applies to a Codex sibling. The
     match is not cut off at the next spawn in the folder.
-    A session typed into stamps its `session_meta` a few seconds after its own spawn, so a
-    sibling spawned inside that lag would hide the session's own rollout and drop a real miss.
+    A session typed into stamps its `session_meta` at its launch, which a slow shell can put 30 to
+    60 s after its spawn (GitHub #1261), so a sibling launched inside that span would hide the
+    session's own rollout and drop a real miss.
     `hook_seen` plays no part in the rule. That event read `yes` by the window, which is
     unexplained: it ran Codex 0.170.0, which has not been measured. On 0.171.0 a Command Terminal
     with no prompt, closed 32 s in, wrote no rollout at all, at launch or on exit, and its report

@@ -256,6 +256,8 @@ function makeContext(
       attach: vi.fn(),
       detach: vi.fn(),
       exists: vi.fn(() => false),
+      readyForReconcile: vi.fn(() => undefined),
+      teamReconcileBlockedReason: vi.fn(() => null),
       applyConfigOnOpen: vi.fn(() => []),
       exportFromDb: vi.fn(),
       getDefaultBaseBranch: vi.fn(() => null),

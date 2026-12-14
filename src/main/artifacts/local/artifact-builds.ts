@@ -71,6 +71,18 @@ export function closeArtifactBuild(projectId: string, taskId: string, artifactId
   openBuilds.delete(buildKey(projectId, taskId, artifactId));
 }
 
+/**
+ * Fix every open build of a task, for a message that names no artifact: one the task's own agent
+ * sends its Design agent (#1449). It asks for a change as a note does, so a save that answers it
+ * mid-turn makes a new version too.
+ */
+export function closeTaskBuilds(projectId: string, taskId: string): void {
+  const prefix = `${projectId}:${taskId}:`;
+  for (const key of [...openBuilds.keys()]) {
+    if (key.startsWith(prefix)) openBuilds.delete(key);
+  }
+}
+
 /** Forget every build. For tests. */
 export function resetArtifactBuilds(): void {
   openBuilds.clear();

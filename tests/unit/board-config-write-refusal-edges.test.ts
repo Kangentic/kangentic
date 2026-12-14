@@ -219,7 +219,7 @@ describe('board-config-manager write refusal and reader edges', () => {
     });
   });
 
-  // doWriteBack retries a transient lock code WRITE_BACK_LOCK_RETRIES (3) times,
+  // doWriteBack retries a transient lock code WRITE_BACK_RETRIES (3) times,
   // WRITE_BACK_LOCK_RETRY_MS (500) apart, then skips with a warning.
   describe('write-back lock retries', () => {
     // `actions` is a key the export no longer writes, so a completed write is

@@ -2,41 +2,61 @@
  * The registered `kangentic_artifact_original` tool hands `artifactId` to its command (#1448).
  * The command's own cases are in `artifact-commands.test.ts`, which calls it directly. Lose the
  * argument between the two and an agent asking for one more board gets a new artifact instead.
+ *
+ * The same registration words each artifact tool for the caller's role (#1449), and hands the
+ * role to the command, which words the answer. Lose either and a task's own agent is told to
+ * draw the design its Design agent draws.
  */
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const artifactOriginal = vi.hoisted(() => vi.fn(async (_params: unknown, _context: unknown) => ({ success: true, message: 'saved' })));
+const artifactSave = vi.hoisted(() => vi.fn(async (_params: unknown, _context: unknown) => ({ success: true, message: 'saved' })));
 const captured = vi.hoisted(() => ({ name: 'Checkout', files: [] }));
-vi.mock('../../src/main/agent/commands', () => ({ commandHandlers: { artifact_original: artifactOriginal } }));
+vi.mock('../../src/main/agent/commands', () => ({ commandHandlers: { artifact_original: artifactOriginal, artifact_save: artifactSave } }));
 vi.mock('../../src/main/artifacts/local/pane-original', () => ({ originalFromPane: vi.fn(async () => ({ ok: true, data: captured })) }));
 
 import { registerArtifactTools } from '../../src/main/agent/mcp-http/artifact-tools';
 import type { RequestResolver } from '../../src/main/agent/mcp-http/project-resolver';
+import { DESIGN_SEND, type DesignRole } from '../../src/main/artifacts/design-roles';
 
 interface RegisteredTool {
+  description: string;
   /** The SDK parses a call's arguments with this, which drops any it does not name. */
   inputSchema: { parse: (args: unknown) => unknown };
   callback: (args: unknown) => Promise<unknown>;
 }
 
+/** The artifact tools as one caller's connection registers them. */
+function registeredFor(designRole?: DesignRole): Map<string, RegisteredTool> {
+  const tools = new Map<string, RegisteredTool>();
+  const server = {
+    registerTool: (name: string, config: Pick<RegisteredTool, 'inputSchema' | 'description'>, callback: RegisteredTool['callback']) => {
+      tools.set(name, { description: config.description, inputSchema: config.inputSchema, callback });
+    },
+  };
+  const resolver = {
+    resolveProject: () => ({ context: {}, projectId: 'project-1', projectName: 'Demo', isDefault: true }),
+  } as unknown as RequestResolver;
+  const pane = { projectId: 'project-1', browserOwner: 'task-1', getAutomationConfig: () => ({}) as never };
+  if (designRole) registerArtifactTools(server as never, resolver, 'task-1', 'session-1', pane, designRole);
+  else registerArtifactTools(server as never, resolver, 'task-1', 'session-1', pane);
+  return tools;
+}
+
+function toolOf(tools: Map<string, RegisteredTool>, name: string): RegisteredTool {
+  const tool = tools.get(name);
+  if (!tool) throw new Error(`${name} was not registered`);
+  return tool;
+}
+
+beforeEach(() => {
+  artifactOriginal.mockClear();
+  artifactSave.mockClear();
+});
+
 describe('the kangentic_artifact_original tool', () => {
   it('passes artifactId to the command, with the page it read from the Browser pane', async () => {
-    const tools = new Map<string, RegisteredTool>();
-    const server = {
-      registerTool: (name: string, config: Pick<RegisteredTool, 'inputSchema'>, callback: RegisteredTool['callback']) => {
-        tools.set(name, { inputSchema: config.inputSchema, callback });
-      },
-    };
-    const resolver = {
-      resolveProject: () => ({ context: {}, projectId: 'project-1', projectName: 'Demo', isDefault: true }),
-    } as unknown as RequestResolver;
-    registerArtifactTools(server as never, resolver, 'task-1', 'session-1', {
-      projectId: 'project-1',
-      browserOwner: 'task-1',
-      getAutomationConfig: () => ({}) as never,
-    });
-    const tool = tools.get('kangentic_artifact_original');
-    if (!tool) throw new Error('kangentic_artifact_original was not registered');
+    const tool = toolOf(registeredFor(), 'kangentic_artifact_original');
 
     await tool.callback(tool.inputSchema.parse({ artifactId: 'abcdefghijkl', name: 'Checkout page' }));
 
@@ -44,5 +64,46 @@ describe('the kangentic_artifact_original tool', () => {
     const [params, context] = artifactOriginal.mock.calls[0];
     expect(params).toMatchObject({ artifactId: 'abcdefghijkl', name: 'Checkout page' });
     expect(context).toMatchObject({ callerTaskId: 'task-1', capturedOriginal: captured });
+  });
+});
+
+describe('the artifact tools, worded for who draws a design', () => {
+  /** The four a design is made or changed with. The rest read the same to every caller. */
+  const DRAWING_TOOLS = ['kangentic_artifact_save', 'kangentic_artifact_original', 'kangentic_artifact_list', 'kangentic_artifact_read'];
+
+  it('send a task\'s own agent to its Design agent, on each tool a design is made or changed with', () => {
+    const tools = registeredFor('orchestrator');
+    for (const name of DRAWING_TOOLS) expect(toolOf(tools, name).description, name).toContain(DESIGN_SEND);
+    // It is told what the save is for in its hands before what it is not for.
+    const save = toolOf(tools, 'kangentic_artifact_save').description;
+    expect(save.indexOf('Save your own work')).toBe(0);
+    expect(save).not.toContain('canvas.json');
+    // A read never tells it to copy a canvas and save the copy.
+    expect(toolOf(tools, 'kangentic_artifact_read').description).not.toContain('copy them to change them');
+  });
+
+  it.each(['drawer', 'unset'] as const)('leave a %s caller the tools it draws with, as they read before', (designRole) => {
+    const forRole = registeredFor(designRole);
+    const asBefore = registeredFor();
+    expect(forRole.size).toBe(asBefore.size);
+    for (const [name, tool] of forRole) {
+      expect(tool.description, name).toBe(toolOf(asBefore, name).description);
+      expect(tool.description, name).not.toContain('Design agent');
+    }
+    expect(toolOf(forRole, 'kangentic_artifact_save').description).toContain('canvas.json');
+  });
+
+  it('register the same tools for every role, since none is refused to a task\'s own agent', () => {
+    expect([...registeredFor('orchestrator').keys()]).toEqual([...registeredFor('drawer').keys()]);
+  });
+
+  it('hand the role to the command, which words the answer', async () => {
+    const save = toolOf(registeredFor('orchestrator'), 'kangentic_artifact_save');
+    await save.callback(save.inputSchema.parse({ path: '/mock/report.html', name: 'Test run' }));
+    expect(artifactSave.mock.calls[0][1]).toMatchObject({ designRole: 'orchestrator', callerTaskId: 'task-1' });
+
+    const original = toolOf(registeredFor('drawer'), 'kangentic_artifact_original');
+    await original.callback(original.inputSchema.parse({ name: 'Checkout page' }));
+    expect(artifactOriginal.mock.calls[0][1]).toMatchObject({ designRole: 'drawer' });
   });
 });

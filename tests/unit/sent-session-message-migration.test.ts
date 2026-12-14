@@ -43,6 +43,8 @@ const EXPECTED_COLUMNS: Array<{ name: string; notnull: number }> = [
   { name: 'created_at', notnull: 1 },
   // A held saved prompt whose task variables resolve at delivery (#1403).
   { name: 'template', notnull: 1 },
+  // Which of the task's agents a message was for (#1449).
+  { name: 'agent', notnull: 1 },
 ];
 
 describe('session_messages_sent migration + repository round-trip', () => {
@@ -105,6 +107,53 @@ describe('session_messages_sent migration + repository round-trip', () => {
     expect(templateColumns).toHaveLength(1);
     const held = new SentSessionMessageRepository(database).listHeldForTask('task-old');
     expect(held.map((row) => [row.message, row.template])).toEqual([['sent before', false]]);
+  });
+
+  it('adds the agent column once, reads a row that predates it as the task\'s own agent, and keeps a Design agent\'s row apart', () => {
+    // The shape of a log from before #1449: template, no agent.
+    database.exec('DROP TABLE session_messages_sent');
+    database.exec(`
+      CREATE TABLE session_messages_sent (
+        id TEXT PRIMARY KEY,
+        session_id TEXT REFERENCES sessions(id) ON DELETE CASCADE,
+        task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+        caller_session_id TEXT,
+        caller_task_id TEXT,
+        caller_project_id TEXT,
+        message TEXT NOT NULL,
+        status TEXT NOT NULL,
+        error TEXT,
+        created_at TEXT NOT NULL,
+        template INTEGER NOT NULL DEFAULT 0
+      )
+    `);
+    seedTask('task-designed');
+    database.prepare("INSERT INTO session_messages_sent (id, task_id, message, status, created_at) VALUES ('old-row', 'task-designed', 'held before', 'held', '2026-10-01T12:00:00.000Z')").run();
+
+    runProjectMigrations(database);
+    runProjectMigrations(database);
+
+    const agentColumns = (database.pragma('table_info(session_messages_sent)') as TableColumnInfo[])
+      .filter((column) => column.name === 'agent');
+    expect(agentColumns).toHaveLength(1);
+
+    // A Design agent's session has no sessions row, so its message is keyed on the task alone.
+    const repository = new SentSessionMessageRepository(database);
+    const sent = repository.insertForDesignAgent({
+      taskId: 'task-designed',
+      message: 'Draw the pricing page.',
+      status: 'queued',
+      caller_session_id: 'caller-session',
+      caller_task_id: 'task-designed',
+      caller_project_id: 'project-1',
+    });
+    expect(sent).toMatchObject({ agent: 'design', session_id: null, status: 'queued' });
+    expect(repository.listForTask('task-designed').map((row) => [row.message, row.agent, row.session_id, row.status])).toEqual([
+      ['held before', 'task', null, 'held'],
+      ['Draw the pricing page.', 'design', null, 'queued'],
+    ]);
+    // It is not a held message: the task's next agent must never be handed a brief meant for the Design agent.
+    expect(repository.listHeldForTask('task-designed').map((row) => row.message)).toEqual(['held before']);
   });
 
   it('indexes session_id and (task_id, status), the columns the reads filter on', () => {

@@ -7,9 +7,9 @@
  * `npm run eval`, and a pull request quietly costs ten agent calls per push. By
  * the time anyone notices, it has been billing for weeks.
  *
- * It covers the three harnesses that spend quota this way: `eval-ask`, the model-replay harness
- * `eval-answer-models` (which imports the first for its grader), and the Condition-check replay
- * `eval-condition-check`.
+ * It covers the four harnesses that spend quota this way: `eval-ask`, the model-replay harness
+ * `eval-answer-models` (which imports the first for its grader), the Condition-check replay
+ * `eval-condition-check`, and the design routing test `eval-design-routing`.
  *
  * So the rule is enforced from three directions rather than trusted:
  *   1. this scan, which fails if anything automated references the runner,
@@ -46,6 +46,11 @@ const SIBLING = 'eval-answer-models';
  * wording, model and effort. Every judged reply is an agent call, so it is held to the same rule.
  */
 const CONDITION_HARNESS = 'eval-condition-check';
+/**
+ * The design routing test (`scripts/eval-design-routing.mjs`), which picks the wording that sends a
+ * design to a task's Design agent. Every scenario is an agent call, so it is held to the same rule.
+ */
+const ROUTING_HARNESS = 'eval-design-routing';
 /** Where a test, a helper or a fixture can live, whatever its folder depth. */
 const TEST_EXTENSIONS = ['.ts', '.js', '.mjs'] as const;
 const SCRIPT_EXTENSIONS = ['.js', '.mjs'] as const;
@@ -67,11 +72,14 @@ const IMPORTING_TESTS: ReadonlySet<string> = new Set(['tests/unit/eval-ask-rollu
 const SIBLING_IMPORTING_TESTS: ReadonlySet<string> = new Set(['tests/unit/eval-answer-models.test.ts']);
 /** The same for the Condition-check replay. */
 const CONDITION_HARNESS_IMPORTING_TESTS: ReadonlySet<string> = new Set(['tests/unit/eval-condition-check.test.ts']);
+/** The same for the design routing test. */
+const ROUTING_HARNESS_IMPORTING_TESTS: ReadonlySet<string> = new Set(['tests/unit/eval-design-routing.test.ts']);
 
 /** The importing tests that may name `name`, and nothing else. */
 function importingTestsFor(name: string): ReadonlySet<string> {
   if (name === SIBLING) return SIBLING_IMPORTING_TESTS;
   if (name === CONDITION_HARNESS) return CONDITION_HARNESS_IMPORTING_TESTS;
+  if (name === ROUTING_HARNESS) return ROUTING_HARNESS_IMPORTING_TESTS;
   return IMPORTING_TESTS;
 }
 
@@ -172,7 +180,7 @@ function testScan(name: string = RUNNER): Scan {
   return scanFiles(tests, 'tests', files, (text) => mentionsRunner(text, name));
 }
 
-describe.each([RUNNER, SIBLING, CONDITION_HARNESS])('the %s harness runs on demand only', (harness) => {
+describe.each([RUNNER, SIBLING, CONDITION_HARNESS, ROUTING_HARNESS])('the %s harness runs on demand only', (harness) => {
   it('is referenced by no npm script, workflow, or test runner config, nor by a script that is not the harness', () => {
     const scans = automatedScans(harness);
     const offenders = scans.flatMap((scan) => scan.offenders);
@@ -257,6 +265,24 @@ describe('the Condition-check replay', () => {
   it('does not run when it is only imported', async () => {
     const before = process.exitCode;
     await import('../../scripts/eval-condition-check.mjs');
+    expect(process.exitCode).toBe(before);
+  });
+});
+
+describe('the design routing test', () => {
+  it('refuses to call an agent when a CI environment variable is set, before it reads or spawns anything', () => {
+    const result = spawnSync(process.execPath, [
+      path.join(ROOT, 'scripts', 'eval-design-routing.mjs'),
+      'run', '--tools', 'no-such-tools', '--arms', 'haiku:low', '--out', 'no-such-output',
+    ], { env: { ...process.env, CI: 'true' }, encoding: 'utf-8', timeout: 30_000 });
+
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toMatch(/Refusing to run/);
+  });
+
+  it('does not run when it is only imported', async () => {
+    const before = process.exitCode;
+    await import('../../scripts/eval-design-routing.mjs');
     expect(process.exitCode).toBe(before);
   });
 });

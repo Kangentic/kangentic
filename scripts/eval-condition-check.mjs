@@ -53,13 +53,12 @@
  * label (every part of the task, or every step of its plan, is built) and `ready` (built, and nothing
  * left over for the user), and a row's truth may list several that must all hold.
  */
-import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isEntrypoint } from './lib/is-entrypoint.mjs';
-import { removeDirectory, runOnce } from './lib/headless-cli.mjs';
+import { assertCliStarts, removeDirectory, runOnce } from './lib/headless-cli.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PROJECT_ROOT = path.resolve(HERE, '..');
@@ -789,19 +788,8 @@ function refuseIfAutomated() {
   if (automated) throw new Error(`Refusing to run: ${automated} is set. Every judged reply is a real agent call.`);
 }
 
-/**
- * Throws when the CLI cannot start, before any call is queued. Without a shell a bare name reaches
- * only a real executable on PATH: on Windows an npm install puts only the `claude.cmd` shim there,
- * so the default `claude` would fail every queued call with ENOENT and a table of failed calls.
- */
-export function assertCliStarts(cli) {
-  try {
-    execFileSync(cli, ['--version'], { stdio: 'ignore', windowsHide: true, timeout: 30_000 });
-  } catch (error) {
-    const code = error && typeof error === 'object' && 'code' in error && error.code ? ` (${error.code})` : '';
-    throw new Error(`--cli ${cli} did not start${code}. Pass the path to the CLI's own executable; on Windows the npm shim claude.cmd cannot start without a shell.`);
-  }
-}
+/** The start check lives with the shared runner, so each harness uses it without importing another. */
+export { assertCliStarts };
 
 /**
  * A transcript reader that keeps the last session's parse: a task's turn ends come in a row and share

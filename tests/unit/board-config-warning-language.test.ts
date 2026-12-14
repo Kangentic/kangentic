@@ -117,16 +117,17 @@ describe('applyConfig (the board banner reads the UI language by default)', () =
 });
 
 describe('applyConfigFromContent (a remote project, read by an agent)', () => {
-  it('words an unreadable local file in English', () => {
-    const outcome = attachedManager().applyConfigFromContent('project-1', JSON.stringify(validTeam), '[1,');
+  it('words an unreadable team file in English', () => {
+    const outcome = attachedManager().applyConfigFromContent('project-1', '[1,');
 
+    expect(outcome.applied).toBe(false);
     expect(outcome.warnings).toHaveLength(1);
     expect(outcome.warnings[0]).not.toContain(PSEUDO_MARKER);
-    expect(outcome.warnings[0]).toContain(LOCAL_WARNING);
+    expect(outcome.warnings[0]).toContain('kangentic.json could not be read, so the default columns were kept.');
   });
 
   it('hands English on to the apply', () => {
-    attachedManager().applyConfigFromContent('project-1', JSON.stringify(validTeam), null);
+    attachedManager().applyConfigFromContent('project-1', JSON.stringify(validTeam));
 
     expect(translatorGiven()(AUTOMATIONS_DISABLED_REASON)).toBe('Automations are paused for this task.');
   });

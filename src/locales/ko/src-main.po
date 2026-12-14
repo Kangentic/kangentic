@@ -624,6 +624,10 @@ msgstr "Kangentic에 권한이 없어 다시 시작하면 손실될 수 있습�
 msgid "Kangentic does not know the agent \"{agentName}\"."
 msgstr "Kangentic에서 \"{agentName}\" 에이전트를 인식할 수 없습니다."
 
+#: src/main/remote/remote-board-config.ts
+msgid "kangentic.json could not be applied, so the board loaded from the local database. {reason}"
+msgstr ""
+
 #: src/main/config/board-config-manager.ts
 #, fuzzy
 msgid "kangentic.json could not be read, so board edits are not saved to it until it is fixed. {reason}"
@@ -684,10 +688,18 @@ msgstr "kangentic.json에 중복된 열 이름 \"{columnName}\"이(가) 있습�
 msgid "kangentic.json has no columns defined."
 msgstr "kangentic.json에 정의된 열이 없습니다."
 
+#: src/main/remote/remote-board-config.ts
+msgid "kangentic.json has not been read from the host yet."
+msgstr ""
+
 #: src/main/config/board-config-manager.ts
 #, fuzzy
 msgid "kangentic.json holds automations this build cannot read, so board edits are not saved to it until the file is fixed."
 msgstr "kangentic.json에 이 빌드에서 읽을 수 없는 자동화가 있어, 파일이 수정될 때까지 보드 편집 내용이 이 파일에 저장되지 않습니다."
+
+#: src/main/remote/remote-board-config.ts
+msgid "kangentic.json is 1 MB or larger, more than Kangentic reads from a host."
+msgstr ""
 
 #: src/main/config/board-config/apply-config.ts
 #, fuzzy
@@ -1048,6 +1060,14 @@ msgstr "파일이 사용 중이거나 읽기 전용이어서 다시 시작하면
 msgid "The file is not a JSON object."
 msgstr "파일이 JSON 객체가 아닙니다."
 
+#: src/main/remote/remote-board-config.ts
+msgid "The host is not connected."
+msgstr ""
+
+#: src/main/remote/remote-board-config.ts
+msgid "The log has the details."
+msgstr ""
+
 #: src/main/agent/adapters/kilo/remote-client.ts
 #, fuzzy
 msgid "The server did not answer as a Kilo CLI server"
@@ -1191,6 +1211,10 @@ msgstr "알 수 없는 사이트"
 #, fuzzy
 msgid "Unsupported source: {source}"
 msgstr "지원되지 않는 소스: {source}"
+
+#: src/main/remote/remote-board-config.ts
+msgid "Writing kangentic.json to the host failed. The log has the details."
+msgstr ""
 
 #: src/main/boards/adapters/bitbucket/oauth.ts
 #, fuzzy

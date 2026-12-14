@@ -20,9 +20,10 @@
  * (`design-edit-hook.ts`). A set Design agent that cannot start is
  * refused with its reason, never routed to the task's agent. It takes no agent
  * slot (`takesNoAgentSlot`): as many run as the owner opens canvases for, and
- * none waits in the queue. Within a minute of its task closing it ends
- * (`endClosedDesignAgents`): one never messaged at once, a messaged one once its
- * turn is over. One at a question or a permission prompt waits for the owner.
+ * none waits in the queue. Once its task closes it ends
+ * (`endClosedDesignAgents`, each minute): one never messaged at the second check
+ * that finds the task closed, a messaged one once its turn is over. One at a
+ * question or a permission prompt waits for the owner.
  *
  * It carries its conversation on. Once it has had a message, the conversation
  * it is in is kept on the task (`design-agent-conversation.ts`), and the next
@@ -75,6 +76,7 @@ import {
 } from './design-agent-conversation';
 import { briefInFirstMessage, DESIGN_AGENT_PROMPT, forgetBriefing } from './design-agent-prompt';
 import { forgetGuide } from './design-guide-delivery';
+import { captureDesignAgentUsageInProject, forgetDesignAgentEffort, recordDesignAgentEffort } from './design-agent-usage';
 
 /** A start on its way, per task: a second send waits for it rather than starting another. */
 const starting = new Map<string, Promise<string>>();
@@ -113,6 +115,13 @@ const recordedConversations = new Map<string, string>();
  * anything else, so one with a message on its way is never ended as unused.
  */
 const warmed = new Map<string, string>();
+/**
+ * The warmed tasks whose unused Design agent the last check found unwanted. The
+ * next check ends it only when it agrees: a canvas moving to a window of its
+ * own, a reload or a project switch can read as a closed task for a moment, and
+ * ending on one reading costs the owner a start.
+ */
+const unwantedAtLastCheck = new Set<string>();
 /** How often a Design agent's task is checked for being closed. */
 const CLOSED_CHECK_MS = 60_000;
 let closedCheck: NodeJS.Timeout | null = null;
@@ -168,14 +177,28 @@ export function designAgentPublishTool(context: IpcContext, projectId: string): 
   return choice ? agentRegistry.get(choice.agent)?.artifactPublishTool ?? null : null;
 }
 
+/** Whether Settings names a Design agent for a project. */
+export function designAgentIsSet(context: IpcContext, projectId: string): boolean {
+  return chosenDesignAgent(context, projectId) !== null;
+}
+
+/** Whether a task's Design agent is running and past its start, so a message can go in now. */
+export function designAgentIsUp(context: IpcContext, taskId: string): boolean {
+  return !starting.has(taskId) && liveDesignAgentOf(context, taskId) !== undefined;
+}
+
+/** What asked for a Design agent's start: a message from the task's agent, or the Artifacts view. */
+export type DesignAgentStarter = 'send' | 'view';
+
 /**
  * The running Design agent session for a task, started when there is none;
  * null when no Design agent is set. Throws a `RefusalError` with the reason
  * when one is set and cannot run.
  */
-export async function designAgentSessionFor(context: IpcContext, projectId: string, taskId: string): Promise<string | null> {
+export async function designAgentSessionFor(context: IpcContext, projectId: string, taskId: string, startedBy: DesignAgentStarter = 'view'): Promise<string | null> {
   const startedOn = warmed.get(taskId);
   warmed.delete(taskId);
+  unwantedAtLastCheck.delete(taskId);
   const chosen = chosenDesignAgent(context, projectId);
   if (!chosen) return null;
   if (stopping.has(taskId)) throw new RefusalError(ENDED_WHILE_STARTING);
@@ -199,14 +222,19 @@ export async function designAgentSessionFor(context: IpcContext, projectId: stri
   }
   if (stopping.has(taskId)) throw new RefusalError(ENDED_WHILE_STARTING);
   // Another start may have begun during the read above.
-  return starting.get(taskId) ?? beginStart(context, projectId, taskId);
+  return starting.get(taskId) ?? beginStart(context, projectId, taskId, startedBy);
 }
 
-function beginStart(context: IpcContext, projectId: string, taskId: string): Promise<string> {
+function beginStart(context: IpcContext, projectId: string, taskId: string, startedBy: DesignAgentStarter): Promise<string> {
   const abort = new AbortController();
   startAborts.set(taskId, abort);
+  const beganAt = Date.now();
   const started = startDesignAgent(context, projectId, taskId, abort.signal)
-    .then((sessionId) => handOver(context, sessionId))
+    .then((sessionId) => {
+      // From the ask to its input box: what a pre-warm would save a first brief (#1449).
+      console.log(`[DESIGN-AGENT] started by ${startedBy} in ${Date.now() - beganAt} ms (task ${taskId.slice(0, 8)}, session ${sessionId.slice(0, 8)})`);
+      return handOver(context, sessionId);
+    })
     .catch((error: unknown) => {
       // A refusal is the answer the view shows; what lands here otherwise is a real failure.
       reportPreflightFailure({ cause: 'design_agent', error, startPath: 'design_agent' });
@@ -258,7 +286,8 @@ export function warmDesignAgent(context: IpcContext, projectId: string, taskId: 
   if (workflowMemoryGate.reading().low) return;
 
   warmed.set(taskId, chosen);
-  beginStart(context, projectId, taskId).catch(() => {
+  unwantedAtLastCheck.delete(taskId);
+  beginStart(context, projectId, taskId, 'view').catch(() => {
     // report-ok: beginStart's own catch reported it, and the first send says why to the person.
   });
 }
@@ -272,29 +301,50 @@ function endableUnused(context: IpcContext, taskId: string): Session | null {
 
 function endUnused(context: IpcContext, taskId: string, sessionId: string): void {
   warmed.delete(taskId);
+  unwantedAtLastCheck.delete(taskId);
   endDesignAgentSession(context, sessionId).catch((error: unknown) => {
     designAgentReporter.report(error, { tags: { stage: 'unused_end' } });
   });
 }
 
+/** Why a task's unused Design agent is no longer wanted, or null while it is. */
+function unwantedReason(context: IpcContext, taskId: string, session: Session): 'task closed' | 'choice changed' | null {
+  if (warmed.get(taskId) !== chosenDesignAgent(context, session.projectId)) return 'choice changed';
+  return context.sessionManager.isTaskOpen(session.id) ? null : 'task closed';
+}
+
 /**
  * Each minute while a Design agent runs: end every unused one whose task has
- * closed, or that Settings no longer names, and every messaged one whose task
- * has closed once its turn is over. A messaged one costs nothing to end, since
- * its conversation is kept and the next canvas opened resumes it.
+ * closed, or that Settings no longer names, at the second check in a row that
+ * finds it so, and every messaged one whose task has closed once its turn is
+ * over. A messaged one costs nothing to end, since its conversation is kept and
+ * the next canvas opened resumes it.
  */
 function endClosedDesignAgents(context: IpcContext): void {
   for (const taskId of [...warmed.keys()]) {
     const session = endableUnused(context, taskId);
-    const wanted = session && context.sessionManager.isTaskOpen(session.id)
-      && warmed.get(taskId) === chosenDesignAgent(context, session.projectId);
-    if (session && !wanted) endUnused(context, taskId, session.id);
-    // Ended, messaged, or never came up: nothing left to watch.
-    else if (!session && !starting.has(taskId)) warmed.delete(taskId);
+    if (!session) {
+      unwantedAtLastCheck.delete(taskId);
+      // Ended, messaged, or never came up: nothing left to watch.
+      if (!starting.has(taskId)) warmed.delete(taskId);
+      continue;
+    }
+    const reason = unwantedReason(context, taskId, session);
+    if (!reason) {
+      unwantedAtLastCheck.delete(taskId);
+    } else if (!unwantedAtLastCheck.has(taskId)) {
+      unwantedAtLastCheck.add(taskId);
+    } else {
+      // The reason is what a later "it ended while I was looking" report is read against.
+      console.log(`[DESIGN-AGENT] ended unused: ${reason} (task ${taskId.slice(0, 8)}, session ${session.id.slice(0, 8)})`);
+      endUnused(context, taskId, session.id);
+    }
   }
   for (const taskId of designedTasks.keys()) {
     const session = liveDesignAgentOf(context, taskId);
     if (!session?.hasUserInput || starting.has(taskId) || stopping.has(taskId) || !mayEndClosed(context, session.id)) continue;
+    // Said in the log so a briefed agent that is gone a minute after it drew reads as this, not as a crash.
+    console.log(`[DESIGN-AGENT] ended after its turn: task closed (task ${taskId.slice(0, 8)}, session ${session.id.slice(0, 8)})`);
     endDesignAgentSession(context, session.id).catch((error: unknown) => {
       designAgentReporter.report(error, { tags: { stage: 'closed_end' } });
     });
@@ -330,6 +380,9 @@ export function registerDesignAgentLifecycle(context: IpcContext): void {
       designAgentReporter.report(error, { tags: { stage: 'idle_end' } });
     });
   });
+  // A session that leaves by another way than endDesignAgentSession (a project's removal, a
+  // task's reap) takes its started effort with it.
+  context.sessionManager.on('session-removed', (sessionId: string) => forgetDesignAgentEffort(sessionId));
 }
 
 /** What holds a task's idle pause off holds this end off (the 'idle-timeout' listener in `ipc/handlers/sessions.ts`). */
@@ -451,6 +504,7 @@ async function launchDesignAgent(
     hostFiles = await pullHostFilesFor(adapter, cwd, cliTarget);
     await adapter.ensureTrust(cwd, cliTarget);
     const launch = await resolveShimLaunch({ agentPath: cliPath, shell, prompt: undefined });
+    const startedEffort = choice.effort ?? adapter.designEffort ?? null;
     const commandOptions: SpawnCommandOptions = {
       agentPath: launch.agentPath,
       taskId: designTaskId,
@@ -468,9 +522,9 @@ async function launchDesignAgent(
       // Names its session, which the MCP server answers as the task it designs for.
       mcpServerUrl: appendCallerSession(context.mcpServerHandle.urlForProject(projectId), sessionId),
       mcpServerToken: context.mcpServerHandle.token,
-      // Unset, the adapter's own pick for drawing (Claude: Opus), else the CLI's default.
+      // Unset, the adapter's own picks for drawing (Claude: Opus at high), else the CLI's defaults.
       model: choice.model ?? adapter.designModel ?? undefined,
-      effort: choice.effort ?? undefined,
+      effort: startedEffort ?? undefined,
       ...(adapter.takesSystemPrompt ? { systemPrompt: DESIGN_AGENT_PROMPT } : {}),
       editFolders: [drawingFolderFor(task, project.path)],
       cliTarget,
@@ -529,6 +583,7 @@ async function launchDesignAgent(
     spawnCalled = true;
     const session = await context.sessionManager.spawn(spawnInput);
     hostFiles = null;
+    recordDesignAgentEffort(session.id, startedEffort);
     // A resumed one was briefed in the conversation it carries on, and keeps the design guide it
     // had: its next message carries the guide only when the text changed or it compacted since
     // (`design-guide-delivery.ts`).
@@ -608,6 +663,9 @@ export async function endDesignAgentSession(context: IpcContext, sessionId: stri
   const session = context.sessionManager.getSession(sessionId);
   const taskId = session?.designAgentFor;
   if (!taskId) return;
+  // Before the session leaves the manager, which clears the readings this writes.
+  captureDesignAgentUsageInProject(context.sessionManager, session);
+  forgetDesignAgentEffort(sessionId);
   handedOver.delete(sessionId);
   recordedConversations.delete(sessionId);
   forgetBriefing(sessionId);

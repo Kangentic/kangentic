@@ -933,6 +933,7 @@ export class SessionManager extends EventEmitter {
         const session = this.registry.get(id);
         return session ? this.claimedSessionIdsBesides(session) : new Set<string>();
       },
+      typedLineRanAt: (id) => this.registry.get(id)?.agentOutputAt ?? null,
       onCaptureWindowPassed: (id) => {
         const session = this.registry.get(id);
         if (!session) return;
