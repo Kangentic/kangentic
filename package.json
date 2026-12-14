@@ -121,7 +121,7 @@
     "fflate": "^0.8.4",
     "globals": "^17.15.0",
     "husky": "^9.1.7",
-    "lucide-react": "^1.88.0",
+    "lucide-react": "^1.91.0",
     "micromark": "^4.0.3",
     "micromark-extension-gfm": "^3.0.0",
     "monaco-editor": "^0.58.0",
