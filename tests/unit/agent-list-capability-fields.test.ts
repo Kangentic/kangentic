@@ -172,6 +172,27 @@ describe('listAgents - reportsUserMessages', () => {
   });
 });
 
+// Settings > Artifacts shows the adapter's design effort as the Effort row's default, so the
+// entry has to carry what the adapter declares and leave it absent for an adapter that declares none.
+describe('listAgents - designModel and designEffort', () => {
+  it('carries the adapter\'s declared design effort and model onto the entry, and none for an adapter that declares neither', async () => {
+    const adaptersByName: Record<string, object> = {
+      'declares-both': { ...buildFakeAdapter(), designModel: 'model-a', designEffort: 'level-b' },
+      'silent': buildFakeAdapter(),
+    };
+    mockRegistryList.mockReturnValue(Object.keys(adaptersByName));
+    mockGetOrThrow.mockImplementation((name: string) => adaptersByName[name]);
+
+    const agents = await listAgents({});
+
+    const entryByName = Object.fromEntries(agents.map((entry) => [entry.name, entry]));
+    expect(entryByName['declares-both'].designEffort).toBe('level-b');
+    expect(entryByName['declares-both'].designModel).toBe('model-a');
+    expect(entryByName['silent'].designEffort).toBeUndefined();
+    expect(entryByName['silent'].designModel).toBeUndefined();
+  });
+});
+
 // A plan column's Plan approval offers Automatic only for an agent the entry
 // flags. The flag is the adapter's own declaration as a strict boolean, so an
 // adapter that does not declare it reads false rather than a missing key.

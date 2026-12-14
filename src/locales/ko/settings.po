@@ -4167,10 +4167,6 @@ msgstr "설정하지 않으면 에이전트 자체 수준으로 실행됩니다.
 msgid "Unset runs at the agent's recommended level."
 msgstr "설정하지 않으면 에이전트 권장 수준으로 실행됩니다."
 
-#: src/renderer/components/settings/settings-registry.ts
-msgid "Unset runs high on Claude, else the agent's own level."
-msgstr ""
-
 #: src/renderer/components/settings/accounts/AccountRow.tsx
 #, fuzzy
 msgid "Usage"

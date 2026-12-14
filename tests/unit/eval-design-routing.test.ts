@@ -26,6 +26,7 @@ import {
   shippedDesign,
   summarize,
   toolCallsIn,
+  withAppRefusal,
 } from '../../scripts/eval-design-routing.mjs';
 import { pathKindOf, replyFor } from '../../scripts/lib/design-routing-stub.mjs';
 import * as designRoles from '../../src/main/artifacts/design-roles';
@@ -193,6 +194,30 @@ describe('reading a CLI\'s JSON stream', () => {
   it('reads the last reply and the cost, and nothing from a stream that never finished', () => {
     expect(resultIn(stream)).toMatchObject({ finalText: 'The design is on its way.', costUsd: 0.0421, turns: 3, subtype: 'success', isError: false });
     expect(resultIn(stream.split('\n').slice(0, 3).join('\n'))).toBeNull();
+  });
+
+  it('gives a candidate design the app\'s own no-Design-agent refusal, and keeps one it words itself', () => {
+    const scenarioFor = SCENARIOS.find((candidate) => candidate.id === 'no-design-agent');
+    const candidate = withAppRefusal({ name: 'candidate', roles: {} }, shipped);
+    const replies = { replies: repliesFor(scenarioFor, candidate, () => '/work/v1') };
+    expect(replyFor(replies, 'kangentic_send_session_message', { agent: 'design', message: 'x' })).toEqual({ text: designRoles.DESIGN_SEND_REFUSALS.noneSet, isError: true });
+    const worded = { name: 'worded', roles: { unset: { sendDesignRefusal: 'Own words.' } } };
+    expect(withAppRefusal(worded, shipped)).toBe(worded);
+    expect(() => repliesFor(scenarioFor, { name: 'bare', roles: {} }, () => '/work/v1')).toThrow('roles.unset.sendDesignRefusal');
+  });
+
+  it('reads real Claude CLI output: a finished stream, a refused one, and a real tool call', () => {
+    const fixture = (name: string): string => fs.readFileSync(path.join(ROOT, 'tests', 'fixtures', name), 'utf8');
+    // Claude 2.1.293 stream-json: system, stream_event and assistant text lines, then the result.
+    const asked = fixture('claude-ask-stream.jsonl');
+    expect(toolCallsIn(asked)).toEqual([]);
+    expect(resultIn(asked)).toMatchObject({ costUsd: 0.297064, turns: 1, subtype: 'success', isError: false, durationMs: 2877 });
+    expect(resultIn(asked)?.finalText).toContain('SELECTED: #529');
+    // A run the API refused ends on a result that says so.
+    expect(resultIn(fixture('claude-refused-api-key-stream.jsonl'))).toMatchObject({ costUsd: 0, turns: 1, isError: true });
+    // A real assistant record that calls a Kangentic MCP tool, with the server's prefix taken off.
+    const [toolCall] = toolCallsIn(fixture('claude-image-tool-result.jsonl'));
+    expect(toolCall?.name).toBe('kangentic_devtools_screenshot');
   });
 
   it('runs one call per wording, role and model ahead of the rest, and leaves none out', () => {

@@ -380,6 +380,9 @@ export function registerDesignAgentLifecycle(context: IpcContext): void {
       designAgentReporter.report(error, { tags: { stage: 'idle_end' } });
     });
   });
+  // A session that leaves by another way than endDesignAgentSession (a project's removal, a
+  // task's reap) takes its started effort with it.
+  context.sessionManager.on('session-removed', (sessionId: string) => forgetDesignAgentEffort(sessionId));
 }
 
 /** What holds a task's idle pause off holds this end off (the 'idle-timeout' listener in `ipc/handlers/sessions.ts`). */

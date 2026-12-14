@@ -46,7 +46,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { importTsModule } from './lib/bundle-ts-module.mjs';
 import { pathKindOf } from './lib/design-routing-stub.mjs';
-import { removeDirectory, runOnce } from './lib/headless-cli.mjs';
+import { assertCliStarts, removeDirectory, runOnce } from './lib/headless-cli.mjs';
 import { isEntrypoint } from './lib/is-entrypoint.mjs';
 import { PROJECT_FILES, SCENARIOS } from './eval-design-routing-scenarios.mjs';
 
@@ -170,6 +170,12 @@ function withLine(text, line) {
   return typeof line === 'string' && line !== '' ? `${text}\n${line}` : text;
 }
 
+/** The app's own text a reply needs, never a copy of it: a design without it is a setup error. */
+function requiredText(text, field) {
+  if (typeof text !== 'string') throw new Error(`The design has no ${field}. withAppRefusal fills it from design-roles.ts.`);
+  return text;
+}
+
 /**
  * The canned answers for one scenario under one design, in the shapes the app's own handlers
  * answer with (`src/main/agent/commands/artifact-commands.ts`), so the agent reads what it would
@@ -205,7 +211,7 @@ export function repliesFor(scenario, design, folderOf) {
   }));
   const taskNumber = String(scenario.task?.displayId ?? 12);
   const sendDesign = scenario.role === 'unset'
-    ? { text: overlay.sendDesignRefusal ?? 'No Design agent is set. The owner chooses one in Settings, Artifacts. Until then, draw it yourself with kangentic_artifact_original and kangentic_artifact_save.', isError: true }
+    ? { text: requiredText(overlay.sendDesignRefusal, 'roles.unset.sendDesignRefusal'), isError: true }
     : { text: (overlay.sendDesignReply ?? JSON.stringify({ status: 'queued' }, null, 2)).replaceAll('{{task}}', taskNumber) };
   // A role whose every send is refused, as a Design agent's is.
   const sendCases = typeof overlay.sendRefusal === 'string'
@@ -436,6 +442,13 @@ export function shippedDesign(roles, boardConfig) {
   };
 }
 
+/** A design whose unset role has no `sendDesignRefusal` of its own, given the shipped design's. */
+export function withAppRefusal(design, shipped) {
+  const unset = design.roles?.unset ?? {};
+  if (typeof unset.sendDesignRefusal === 'string') return design;
+  return { ...design, roles: { ...design.roles, unset: { ...unset, sendDesignRefusal: shipped.roles.unset.sendDesignRefusal } } };
+}
+
 async function loadShippedDesign() {
   const roles = await importTsModule(path.join(PROJECT_ROOT, 'src', 'main', 'artifacts', 'design-roles.ts'));
   return shippedDesign(roles, JSON.parse(fs.readFileSync(path.join(PROJECT_ROOT, 'kangentic.json'), 'utf8')));
@@ -447,8 +460,11 @@ async function run(options) {
   const mirrored = JSON.parse(fs.readFileSync(options.tools, 'utf8'));
   const onlyDesigns = listOption(options.design);
   // With no designs file, the one design is what ships.
-  const candidates = typeof options.designs === 'string' ? JSON.parse(fs.readFileSync(options.designs, 'utf8')) : [];
-  const offered = [...candidates, await loadShippedDesign()];
+  const shipped = await loadShippedDesign();
+  // A candidate that words no refusal of its own gets the app's, read from design-roles.ts.
+  const candidates = (typeof options.designs === 'string' ? JSON.parse(fs.readFileSync(options.designs, 'utf8')) : [])
+    .map((design) => withAppRefusal(design, shipped));
+  const offered = [...candidates, shipped];
   const designs = offered.filter((design) => (onlyDesigns ? onlyDesigns.includes(design.name) : candidates.length === 0 || design.name !== SHIPPED_DESIGN));
   if (designs.some((design) => design.name === SHIPPED_DESIGN) && !mirrored.roles) {
     throw new Error('The shipped design reads what each role is shown. Run mirror once per role with --role.');
@@ -481,6 +497,8 @@ async function run(options) {
     for (const job of jobs) console.log(`  ${job.design.name} | ${job.scenario.id} | ${job.arm.model}:${job.arm.effort} | run ${job.runIndex}`);
     return;
   }
+  // Before any call: on Windows the default `claude` finds only the npm shim, which cannot start without a shell.
+  assertCliStarts(cli);
 
   fs.mkdirSync(options.out, { recursive: true });
   const recordsPath = path.join(options.out, 'records.jsonl');

@@ -897,7 +897,8 @@ describe('kangentic_send_session_message registration', () => {
       const { handler } = captureTool(
         // The task's own agent is not in the registry's live set here, so the plain send below
         // reaches the hold path, where the own-task refusal lives.
-        { coordinator, sessions: makeSessions({ taskId: 'task-uuid-target', live: undefined }), holdTaskMessage: makeHolder(), designAgent: design.gateway, callerSessionId: 'caller-session' },
+        // The caller is in the project the call resolves to, as an own-task send must be.
+        { coordinator, sessions: makeSessions({ taskId: 'task-uuid-target', live: undefined, projectId: 'target-project' }), holdTaskMessage: makeHolder(), designAgent: design.gateway, callerSessionId: 'caller-session' },
         resolver,
       );
 
@@ -911,12 +912,51 @@ describe('kangentic_send_session_message registration', () => {
       expect(plain.content[0].text).toMatch(/its own task/);
     });
 
+    // The caller's own task lives in its own project. Naming another project with no taskId would
+    // otherwise brief that project's task of the same id or number, or none, so it is refused.
+    it('refuses an own-task send when project names a project other than the caller\'s, and sends nothing', async () => {
+      const { resolver } = makeResolver({ other: makeProject('other-db', [{ id: 'task-uuid-caller', display_id: 7, title: 'Other project task' }]) });
+      const coordinator = landingCoordinator();
+      const design = fakeDesignAgent({ up: true });
+      const { handler } = captureTool(
+        // The caller's session is in 'caller-project'; the resolved project is 'other'.
+        { coordinator, sessions: makeSessions(), holdTaskMessage: makeHolder(), designAgent: design.gateway, callerSessionId: 'caller-session' },
+        resolver,
+      );
+
+      const result = await handler({ agent: 'design', project: 'other', message: 'Draw it.' });
+
+      expect(result.isError).toBe(true);
+      // withProject prefixes a non-default project's answers with a "[Project: ...]" line.
+      expect(result.content[0].text).toContain(DESIGN_SEND_REFUSALS.otherProject);
+      expect(design.delivered).toEqual([]);
+      expect(coordinator.send).not.toHaveBeenCalled();
+      expect(insertedDesignMessages).toEqual([]);
+      expect(insertedSentMessages).toEqual([]);
+    });
+
+    it('still reaches the caller\'s own task when project names the caller\'s own project', async () => {
+      const { resolver } = makeResolver({ other: makeProject('other-db', [{ id: 'task-uuid-caller', display_id: 7, title: 'Own task' }]) });
+      const coordinator = landingCoordinator();
+      const design = fakeDesignAgent({ up: true });
+      const { handler } = captureTool(
+        // The caller's session is in 'other', the same project the call resolves to.
+        { coordinator, sessions: makeSessions({ projectId: 'other' }), holdTaskMessage: makeHolder(), designAgent: design.gateway, callerSessionId: 'caller-session' },
+        resolver,
+      );
+
+      const result = await handler({ agent: 'design', project: 'other', message: 'Draw it.' });
+
+      expect(result.isError).toBeUndefined();
+      expect(design.delivered).toEqual([{ projectId: 'other', taskId: 'task-uuid-caller', message: 'Draw it.' }]);
+    });
+
     // A live Haiku run wrote the word for the field it meant to leave out, and was refused.
     it.each(['null', 'undefined', ' None ', ''])('reads a taskId of "%s" as left out', async (taskId) => {
       const { resolver } = makeResolver();
       const design = fakeDesignAgent({ up: true });
       const { handler } = captureTool(
-        { coordinator: landingCoordinator(), sessions: makeSessions({ taskId: 'task-uuid-target', live: undefined }), holdTaskMessage: makeHolder(), designAgent: design.gateway, callerSessionId: 'caller-session' },
+        { coordinator: landingCoordinator(), sessions: makeSessions({ taskId: 'task-uuid-target', live: undefined, projectId: 'target-project' }), holdTaskMessage: makeHolder(), designAgent: design.gateway, callerSessionId: 'caller-session' },
         resolver,
       );
 

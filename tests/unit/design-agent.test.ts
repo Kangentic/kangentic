@@ -584,6 +584,36 @@ describe('designAgentSessionFor', () => {
   });
 });
 
+describe('registerDesignAgentLifecycle session-removed', () => {
+  it('forgets the effort a removed session was started with, so nothing stale is written for it', async () => {
+    addTask('task-removed');
+    mocks.agentGet.mockReturnValue({ ...mocks.agentGet(), designEffort: 'high' });
+    const { designAgentSessionFor, registerDesignAgentLifecycle } = await freshModule();
+    const { captureDesignAgentUsageInProject } = await import('../../src/main/artifacts/design-agent-usage');
+    const context = makeContext();
+    registerDesignAgentLifecycle(context);
+    const sessionId = await designAgentSessionFor(context, PROJECT_ID, 'task-removed') ?? '';
+    const session = sessions.get(sessionId);
+    if (!session) throw new Error('no session');
+    usageCache[sessionId] = {
+      cost: { totalCostUsd: 1, totalDurationMs: 1000 },
+      contextWindow: { totalInputTokens: 10, totalOutputTokens: 5 },
+      // No effort from the status line, so only the remembered start effort could fill it.
+      model: { id: 'opus-id', displayName: 'Opus' },
+    };
+
+    // Before removal the started effort is what a capture writes.
+    captureDesignAgentUsageInProject(context.sessionManager, session);
+    expect(usageWrites.at(-1)?.effort).toBe('high');
+
+    // A removal by any other way than endDesignAgentSession (a project's removal, a task's reap).
+    emit('session-removed', sessionId);
+    captureDesignAgentUsageInProject(context.sessionManager, session);
+
+    expect(usageWrites.at(-1)?.effort).toBeNull();
+  });
+});
+
 describe('warmDesignAgent', () => {
   const settle = () => new Promise<void>((resolve) => { setImmediate(resolve); });
   /** A task's Design agent, started by opening a canvas and not messaged. */
@@ -693,6 +723,30 @@ describe('warmDesignAgent', () => {
 
     vi.advanceTimersByTime(60_000);
     expect(kill).toHaveBeenCalledTimes(1);
+  });
+
+  it('counts a fresh warm start as a first strike, not the second of the agent it replaced', async () => {
+    const { module, context } = await warm('task-rewarm');
+    const logged = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    // The agent is found unwanted once: its task is closed.
+    vi.advanceTimersByTime(60_000);
+    expect(kill).not.toHaveBeenCalled();
+
+    // Settings now name another agent, so a canvas open replaces the unused one with a fresh start.
+    designAgentConfig = { agent: 'codex', permissionMode: null };
+    module.warmDesignAgent(context, PROJECT_ID, 'task-rewarm');
+    await vi.waitFor(() => expect(spawnInputs).toHaveLength(2));
+    await settle();
+    kill.mockClear();
+
+    // The fresh agent is found unwanted for the first time: it is kept.
+    vi.advanceTimersByTime(60_000);
+    expect(kill).not.toHaveBeenCalled();
+    // And ended at the second check in a row.
+    vi.advanceTimersByTime(60_000);
+    expect(kill).toHaveBeenCalledTimes(1);
+    logged.mockRestore();
   });
 
   it('leaves one alone whose first message is on its way', async () => {
