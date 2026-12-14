@@ -315,7 +315,25 @@ export class TerminalSubmit {
     private sessionManager: SessionManager,
     private pasteEngine: PasteEngine,
     private recordTyped: TypedTextRecorder | null = null,
+    private recordNotDelivered: TypedTextRecorder | null = null,
   ) {}
+
+  /**
+   * Kangentic's own text that never went in: a paste that threw, or a burst that
+   * failed. A text that may have gone in (`unconfirmed`) is not reported, and a
+   * paste that threw is, though its text may be in: the one reader, the design
+   * guide's record, then sends one more copy, never one fewer. Never throws.
+   */
+  private noteNotDelivered(sessionId: string, texts: ReadonlyArray<string>, origin: TypedOrigin | undefined): void {
+    if (origin === 'person' || this.recordNotDelivered === null) return;
+    for (const text of texts) {
+      try {
+        this.recordNotDelivered(sessionId, text);
+      } catch (error) {
+        sessionManagerReporter.report(error, { tags: { stage: 'typed_text_not_delivered' } });
+      }
+    }
+  }
 
   /**
    * Record Kangentic's own text before it is typed, so a turn that ends at
@@ -352,7 +370,12 @@ export class TerminalSubmit {
     this.sessionManager.markUserInput(sessionId);
     const { origin, ...pasteOptions } = opts;
     this.noteTyped(sessionId, [text], origin);
-    return this.pasteEngine.pasteAndSubmit(sessionId, text, pasteOptions);
+    try {
+      return await this.pasteEngine.pasteAndSubmit(sessionId, text, pasteOptions);
+    } catch (error) {
+      this.noteNotDelivered(sessionId, [text], origin);
+      throw error;
+    }
   }
 
   /**
@@ -394,6 +417,23 @@ export class TerminalSubmit {
     sessionId: string,
     commands: ReadonlyArray<string | InjectionCommand>,
     opts: SubmitKeystrokesOptions = {},
+  ): Promise<SubmitKeystrokesResult> {
+    let result: SubmitKeystrokesResult;
+    try {
+      result = await this.typeKeystrokes(sessionId, commands, opts);
+    } catch (error) {
+      this.noteNotDelivered(sessionId, normalizeCommands(commands).map((command) => command.text), opts.origin);
+      throw error;
+    }
+    if (result.outcome === 'failed') this.noteNotDelivered(sessionId, result.unconfirmedCommands, opts.origin);
+    return result;
+  }
+
+  /** `submitKeystrokes`' burst, before what never went in is reported. */
+  private async typeKeystrokes(
+    sessionId: string,
+    commands: ReadonlyArray<string | InjectionCommand>,
+    opts: SubmitKeystrokesOptions,
   ): Promise<SubmitKeystrokesResult> {
     const sanitized = normalizeCommands(commands);
     const source = opts.source ?? 'unknown';
