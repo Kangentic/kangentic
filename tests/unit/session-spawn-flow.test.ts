@@ -552,6 +552,99 @@ describe('performSpawn - a command too long to type', () => {
     }
   });
 
+  // Sentry DESKTOP-3Y on 0.72.0: the shim's `SET NAME=` unsets the variable for the agent, so a
+  // direct start must take it off the PTY, main's inherited copy included, in any case.
+  it('takes a variable a shim unsets off the PTY, from main\'s environment and the adapter\'s, in any case', async () => {
+    const previous = process.env.Kangentic_Test_Unset;
+    process.env.Kangentic_Test_Unset = 'from-main';
+    // The real buildSpawnEnv merges main's environment under the spawn's, which is how main's
+    // copy would come back if the unset were applied before it.
+    vi.mocked(buildSpawnEnv).mockImplementationOnce((env) => ({ ...(process.env as Record<string, string>), ...env }));
+    try {
+      const spawnEnv = await spawnThroughShim('shim-unset', ['set KANGENTIC_TEST_UNSET='], { KANGENTIC_TEST_UNSET: 'from-adapter' });
+
+      expect(Object.keys(spawnEnv).filter((name) => name.toUpperCase() === 'KANGENTIC_TEST_UNSET')).toEqual([]);
+    } finally {
+      if (previous === undefined) delete process.env.Kangentic_Test_Unset;
+      else process.env.Kangentic_Test_Unset = previous;
+    }
+  });
+
+  // The drop after buildSpawnEnv alone would pass the test above, so this reads what buildSpawnEnv was given.
+  it('hands buildSpawnEnv an adapter environment already without a variable a shim unsets, in any case', async () => {
+    await spawnThroughShim('shim-unset-adapter-env', ['set KANGENTIC_TEST_UNSET='], { Kangentic_Test_Unset: 'from-adapter', KEEP_ME: '1' });
+
+    const adapterEnvironment = vi.mocked(buildSpawnEnv).mock.calls.at(-1)?.[0] as Record<string, string>;
+    expect(Object.keys(adapterEnvironment).filter((name) => name.toUpperCase() === 'KANGENTIC_TEST_UNSET')).toEqual([]);
+    expect(adapterEnvironment.KEEP_ME).toBe('1');
+  });
+
+  it.each([
+    ['the task tag', 'kangentic_task_id'],
+    ['the events path', 'KANGENTIC_EVENTS_PATH'],
+  ])('never lets a shim unset %s', async (_label, reserved) => {
+    const eventsOutputPath = path.join(root, 'sessions', `events-unset-${reserved.toLowerCase()}`, 'events.jsonl');
+    const spawnEnv = await spawnThroughShim(`shim-unset-${reserved.toLowerCase()}`, [`set ${reserved}=`], undefined, 'task-own', eventsOutputPath);
+
+    expect(spawnEnv.KANGENTIC_TASK_ID).toBe('task-own');
+    expect(spawnEnv.KANGENTIC_EVENTS_PATH).toBe(eventsOutputPath);
+  });
+
+  // Sentry DESKTOP-3Y on 0.72.0 read `agent=none`: a board caller on the project's default agent
+  // passes none, so the refusal names the agent the spawn was starting.
+  it('names the agent it was starting on a refusal it throws', async () => {
+    Object.defineProperty(process, 'platform', { value: 'win32' });
+    const shimPath = path.join(root, 'npm-agent', 'claude.cmd');
+    const launch = (agentName: string | undefined) => performSpawn(makeInput({
+      id: 'sess-refused-agent',
+      command: `"${shimPath}" --session-id abc "${'x'.repeat(7500)}"`,
+      shell: 'cmd.exe',
+      agentParser: makeAdapter({}),
+      agentName,
+      statusOutputPath: path.join(root, 'sessions', 'session-refused-agent', 'status.json'),
+    }), makeContext());
+
+    await expect(launch('claude')).rejects.toMatchObject({ agentName: 'claude' });
+  });
+
+  it('names the agent on a refusal for a missing folder', async () => {
+    const refusal = performSpawn(makeInput({
+      id: 'sess-missing-cwd',
+      cwd: path.join(root, 'kangentic-test-no-such-folder'),
+      agentParser: makeAdapter({}),
+      agentName: 'claude',
+    }), makeContext());
+
+    await expect(refusal).rejects.toMatchObject({ reason: expect.any(String), agentName: 'claude' });
+  });
+
+  // Nothing names the agent on the input here, so the adapter's own name is the one reported.
+  it('falls back to the adapter\'s name on a missing-folder refusal when the input names no agent', async () => {
+    const refusal = performSpawn(makeInput({
+      id: 'sess-missing-cwd-adapter-name',
+      cwd: path.join(root, 'kangentic-test-no-such-folder'),
+      agentParser: { ...makeAdapter({}), name: 'adapter-named' } as unknown as AgentParser,
+      agentName: undefined,
+    }), makeContext());
+
+    await expect(refusal).rejects.toMatchObject({ agentName: 'adapter-named' });
+  });
+
+  it('falls back to the adapter\'s name on a shim refusal when the input names no agent', async () => {
+    Object.defineProperty(process, 'platform', { value: 'win32' });
+    const shimPath = path.join(root, 'npm-agent-fallback', 'claude.cmd');
+    const refusal = performSpawn(makeInput({
+      id: 'sess-refused-agent-fallback',
+      command: `"${shimPath}" --session-id abc "${'x'.repeat(7500)}"`,
+      shell: 'cmd.exe',
+      agentParser: { ...makeAdapter({}), name: 'adapter-named' } as unknown as AgentParser,
+      agentName: undefined,
+      statusOutputPath: path.join(root, 'sessions', 'session-refused-agent-fallback', 'status.json'),
+    }), makeContext());
+
+    await expect(refusal).rejects.toMatchObject({ agentName: 'adapter-named' });
+  });
+
   it('reads the adapter\'s environment when it names why a shim was refused', async () => {
     // The first SET refers to a variable only the adapter sets, so it resolves and the `IF` one
     // refuses as conditional. Read against main's environment alone, the first would refuse as an

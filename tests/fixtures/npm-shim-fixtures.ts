@@ -100,6 +100,36 @@ export function pnpmPs1CmdShim(relativeTarget: string, options: { nodePath?: str
   return pnpmShimText(relativeTarget, { program: 'pwsh', shebangArguments }, options.nodePath);
 }
 
+/**
+ * pnpm 12's `.cmd` shim for a `.ps1` target when the shim's text is not ASCII
+ * (a non-ASCII target, profile folder or `NODE_PATH` entry), copied from
+ * `pnpm/crates/cmd-shim/src/shim.rs` of the Rust CLI at `9a87eee`, which
+ * shipped first in pnpm 12.0.0. Not captured from a live install. It saves the
+ * console's code page in `_PNPM_CODEPAGE`, switches to UTF-8, unsets
+ * `ERRORLEVEL` and restores the code page after the start. The two spaces after
+ * the program are the empty shebang arguments.
+ */
+export function pnpm12NonAsciiPs1CmdShim(relativeTarget: string): string {
+  const quotedTarget = `"%~dp0\\${relativeTarget}"`;
+  return [
+    '@SETLOCAL',
+    '@SET "_PNPM_CODEPAGE="',
+    '@FOR /F "tokens=2 delims=:" %%a IN (\'"%SystemRoot%\\System32\\mode.com" con cp\') DO @SET "_PNPM_CODEPAGE=%%a"',
+    '@"%SystemRoot%\\System32\\mode.com" con cp select=65001 >NUL',
+    '@SET "ERRORLEVEL="',
+    '@IF EXIST "%~dp0\\pwsh.exe" (',
+    `  "%~dp0\\pwsh.exe"  ${quotedTarget} %*`,
+    ') ELSE (',
+    '  @SET PATHEXT=%PATHEXT:;.JS;=;%',
+    `  pwsh  ${quotedTarget} %*`,
+    ')',
+    '@SET "_PNPM_EXIT_CODE=%ERRORLEVEL%"',
+    '@IF DEFINED _PNPM_CODEPAGE @"%SystemRoot%\\System32\\mode.com" con cp select=%_PNPM_CODEPAGE: =% >NUL',
+    '@EXIT /B %_PNPM_EXIT_CODE%',
+    '',
+  ].join(CMD_SHIM_LINE_ENDING);
+}
+
 /** `generateCmdShim`'s text: `runtime` is the program pnpm found for the target, or null to call it directly. */
 function pnpmShimText(
   relativeTarget: string,

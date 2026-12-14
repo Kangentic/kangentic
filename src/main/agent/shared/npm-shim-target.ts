@@ -168,6 +168,12 @@ export interface BatchShimLaunch {
    * when the chain sets none of its own.
    */
   environment?: Record<string, string>;
+  /**
+   * The variables the shim chain unsets for what it starts (`SET NAME=`), which a
+   * direct start must remove from its environment, matched without case. Never a
+   * name in `environment`. Absent when the chain unsets none.
+   */
+  unset?: string[];
 }
 
 /**
@@ -330,7 +336,8 @@ export type BatchShimPs1Refusal =
  * Why the first `SET` of a shim's own could not be carried into a direct start
  * (`chainVariablesAfter`), as a fixed word and never the shim's text. Sent as
  * the `batch_shim_variable` tag: Sentry DESKTOP-3Y recurred on 0.66.0 as
- * `target_ps1` with `own_variable`, which could not say which `SET` blocked it.
+ * `target_ps1` with `own_variable`, which could not say which `SET` blocked it,
+ * and on 0.72.0 as `other`, which covered seven shapes, now one word each.
  */
 export type BatchShimVariableShape =
   /** In a block, an `IF` or `FOR`, after `&&` or `||`, or after a jump (`GOTO`, `CALL :label`, a label, `EXIT`). */
@@ -339,13 +346,28 @@ export type BatchShimVariableShape =
   | 'switch'
   /** A value with a `!`, which delayed expansion would replace. */
   | 'delayed_expansion'
-  /** A value with a `%` reference this cannot know: `%1`, `%~f0`, `%NAME:a=b%`, or a name set nowhere. */
+  /** A value with a `%` reference this cannot know: `%1`, `%~f0`, `%NAME:a=b%`, a name set nowhere, or one the chain unset. */
   | 'unresolved_reference'
+  /** A value with a `^` or an inner `"`, which cmd would rewrite. */
+  | 'caret_or_quote'
+  /** A `SET` on either side of a pipe, which runs it in a cmd of its own. */
+  | 'pipe'
+  /** A bare value cut short by a block's parenthesis. */
+  | 'paren_cut'
+  /** A bare value with a `<` or `>`, which cmd reads as a redirection. */
+  | 'redirect'
+  /** A name with a space, `%`, `!`, `^` or `"`, which cmd expands or escapes before it sets it. */
+  | 'odd_name'
   /**
-   * A value with a `^` or an inner `"`, an empty one (which unsets the variable), a bare one with a `<` or
-   * `>` (a redirection) or ended by a block's parenthesis, a pipe, a name with a space, `%`, `!` or `^`, a
-   * `SET` another command runs (`CALL SET`), or a `dp0` set to anything but the shim's folder.
+   * An empty value (an unset) of a variable the shell itself runs on (`SHELL_VARIABLES`). Through the
+   * shim only its child loses it; a direct start would take it from the shell too. Any other unset is carried.
    */
+  | 'empty_value'
+  /** A `SET` another command runs (`CALL SET`), after a second expansion this does not repeat. */
+  | 'embedded_set'
+  /** A `dp0` set to anything but `%~dp0`, since `%dp0%` is read as the shim's folder. */
+  | 'dp0_reassigned'
+  /** A shape none of the words above names. */
   | 'other';
 
 /** Whether the variable that could not be carried is `PATH`, the one thing a report says of its name. */
@@ -403,9 +425,19 @@ const PLAIN_FLAG = /^[\w.:-]+$/;
 
 /**
  * The variables npm's and pnpm's shims set for themselves. `NODE_PATH` is here
- * because it has a give-up of its own.
+ * because it has a give-up of its own. pnpm 12's shim, when its text is not
+ * ASCII, saves the console's code page in `_PNPM_CODEPAGE` before the start and
+ * the start's exit code in `_PNPM_EXIT_CODE` after it, to restore the console;
+ * neither is meant for the program, and `launch.cmd` sets its own code page.
  */
-const GENERATOR_VARIABLES = new Set(['dp0', '_prog', 'pathext', 'node_path']);
+const GENERATOR_VARIABLES = new Set(['dp0', '_prog', 'pathext', 'node_path', '_pnpm_codepage', '_pnpm_exit_code']);
+
+/**
+ * The variables the shell a direct start runs in reads for itself. A shim that
+ * unsets one takes it only from its own child; a direct start would take it from
+ * the shell too, so such an unset is refused (`empty_value`).
+ */
+const SHELL_VARIABLES = new Set(['path', 'systemroot', 'comspec', 'windir']);
 
 /**
  * Where a batch `SET` starts, up to the name it sets: at the start of a line
@@ -433,11 +465,20 @@ const FULLY_QUALIFIED_WINDOWS_PATH = /^(?:[a-z]:[\\/]|[\\/]{2})/i;
  * before it, so the state passes from hop to hop.
  */
 type ChainVariables =
-  | { environment: Record<string, string> }
+  | CarriedVariables
   | { refused: BatchShimVariableShape; name: BatchShimVariableName };
 
+/**
+ * What a chain has set and unset so far. `unset` is keyed by the lower-case name,
+ * with the spelling the shim gave it; a name is in one of the two, never both.
+ */
+interface CarriedVariables {
+  environment: Record<string, string>;
+  unset: Record<string, string>;
+}
+
 /** A chain that has set nothing yet. */
-const NO_CHAIN_VARIABLES: ChainVariables = { environment: {} };
+const NO_CHAIN_VARIABLES: ChainVariables = { environment: {}, unset: {} };
 
 /** One command of a batch line, between the characters that end commands. */
 interface BatchCommand {
@@ -522,7 +563,7 @@ function expandedSetValue(
   lookup: (name: string) => string | null,
 ): { value: string } | { refused: BatchShimVariableShape } {
   if (value.includes('!')) return { refused: 'delayed_expansion' };
-  if (value.includes('^') || value.includes('"')) return { refused: 'other' };
+  if (value.includes('^') || value.includes('"')) return { refused: 'caret_or_quote' };
   let expanded = '';
   let index = 0;
   while (index < value.length) {
@@ -602,21 +643,31 @@ function setCommandOf(command: string): SetAssignment | null {
  *   its own `SET`s, so one a user added there refuses. A text scan cannot
  *   follow the jump. For the same reason a jump before the start refuses any
  *   `SET` written after the start, which a `CALL :label` may run first;
- * - with no `/A` or `/P` (`switch`);
+ * - with no `/A` or `/P` (`switch`), not on either side of a pipe (`pipe`);
+ * - a name with no space, `%`, `!`, `^` or `"` (`odd_name`);
  * - a value whose references are known (`expandedSetValue`): no `!`
  *   (`delayed_expansion`), no reference this cannot resolve, a generator's own
- *   variable included (`unresolved_reference`), no `^` or inner `"`, which cmd
- *   would rewrite, no `<` or `>` in a bare value, which cmd reads as a
- *   redirection, and not empty, which unsets the variable (`other`). References
- *   on one line are read as they stood when the line began, as cmd expands a
- *   line at once.
+ *   variable or one the chain unset included (`unresolved_reference`), no `^`
+ *   or inner `"`, which cmd would rewrite (`caret_or_quote`), and in a bare
+ *   value no `<` or `>`, which cmd reads as a redirection (`redirect`), and no
+ *   end at a block's parenthesis (`paren_cut`). References on one line are read
+ *   as they stood when the line began, as cmd expands a line at once.
  *
- * A `SET` run by another command (`CALL SET`) refuses as `other`, and so does a
- * `dp0` set to anything but `%~dp0`, since `%dp0%` is read as the shim's folder.
+ * An empty value (`SET NAME=`, `SET "NAME="`) unsets the variable for what the
+ * shim starts, so it is carried as an unset (`CarriedVariables.unset`), which
+ * a later `SET` of the name replaces. Sentry DESKTOP-3Y recurred on 0.72.0 as
+ * one, and pnpm 12's shim writes `@SET "_PNPM_CODEPAGE="` and
+ * `@SET "ERRORLEVEL="` when its text is not ASCII. An unset of a variable the
+ * shell itself runs on refuses (`empty_value`): a direct start would take it
+ * from the shell too, where the shim takes it only from its child.
  *
- * An `ENDLOCAL` drops what was set since its `SETLOCAL`, as cmd does. The name
- * takes the spelling the inherited environment gives it (`Path`), so it replaces
- * that variable rather than add a second one beside it.
+ * A `SET` run by another command (`CALL SET`) refuses as `embedded_set`, and a
+ * `dp0` set to anything but `%~dp0` as `dp0_reassigned`, since `%dp0%` is read
+ * as the shim's folder.
+ *
+ * An `ENDLOCAL` drops what was set and unset since its `SETLOCAL`, as cmd does.
+ * The name takes the spelling the inherited environment gives it (`Path`), so it
+ * replaces that variable rather than add a second one beside it.
  */
 function chainVariablesAfter(
   shim: { path: string; content: string },
@@ -626,11 +677,12 @@ function chainVariablesAfter(
 ): ChainVariables {
   if ('refused' in before) return before;
   const environment = { ...before.environment };
+  const unset = { ...before.unset };
   const shimFolder = batchShimFolderOf(shim.path);
   const lines = batchLinesOf(shim.content).map((line) => line.trimStart());
   const programLineIndex = programLinesOf(lines).at(-1)?.index;
   const lastLine = programLineIndex ?? lines.length - 1;
-  const setlocalStack: Array<Record<string, string>> = [];
+  const setlocalStack: CarriedVariables[] = [];
   let depth = 0;
   let jumped = false;
 
@@ -648,9 +700,11 @@ function chainVariablesAfter(
     // The start itself is the program line's last command; only what runs before it counts.
     const commands = isProgramLine ? split.commands.slice(0, -1) : split.commands;
     const atLineStart = { ...environment };
-    // A generator's own variable is skipped where it is set, so what it holds is not known.
+    const unsetAtLineStart = new Set(Object.keys(unset));
+    // A generator's own variable is skipped where it is set, so what it holds is not known. One the
+    // chain unset is not known either: it never falls back to the inherited value.
     const lookup = (name: string): string | null =>
-      generatorVariables.has(name.toLowerCase())
+      generatorVariables.has(name.toLowerCase()) || unsetAtLineStart.has(name.toLowerCase())
         ? null
         : (entryIgnoringCase(atLineStart, name)?.[1] ?? entryIgnoringCase(inherited, name)?.[1] ?? null);
     let lineConditional = false;
@@ -668,14 +722,16 @@ function chainVariablesAfter(
         continue;
       }
       if (word === 'setlocal') {
-        setlocalStack.push({ ...environment });
+        setlocalStack.push({ environment: { ...environment }, unset: { ...unset } });
         continue;
       }
       if (word === 'endlocal') {
         const restored = setlocalStack.pop();
         if (restored) {
           for (const key of Object.keys(environment)) delete environment[key];
-          Object.assign(environment, restored);
+          Object.assign(environment, restored.environment);
+          for (const key of Object.keys(unset)) delete unset[key];
+          Object.assign(unset, restored.unset);
         }
         continue;
       }
@@ -689,23 +745,31 @@ function chainVariablesAfter(
         // `FOR`'s `DO SET` reaches here as the command after its parenthesis, and is conditional.
         const embedded = ownEmbeddedSetOf(text, generatorVariables);
         const runsConditionally = lineConditional || jumped || command.depth > 0;
-        if (embedded !== null) return { refused: runsConditionally ? 'conditional' : 'other', name: variableNameOf(embedded) };
+        if (embedded !== null) return { refused: runsConditionally ? 'conditional' : 'embedded_set', name: variableNameOf(embedded) };
         continue;
       }
       const assignment = setCommandOf(text);
       if (assignment === null) continue;
       if (generatorVariables.has(assignment.name.toLowerCase())) {
-        if (assignment.name.toLowerCase() === 'dp0' && assignment.value.toLowerCase() !== '%~dp0') return { refused: 'other', name: 'other' };
+        if (assignment.name.toLowerCase() === 'dp0' && assignment.value.toLowerCase() !== '%~dp0') return { refused: 'dp0_reassigned', name: 'other' };
         continue;
       }
       const name = variableNameOf(assignment.name);
       const refusal = refusalOfSet(assignment, command, lineConditional || jumped);
       if (refusal !== null) return { refused: refusal, name };
+      const key = assignment.name.toLowerCase();
+      const previous = entryIgnoringCase(environment, assignment.name);
+      if (assignment.value === '') {
+        // `SET NAME=` unsets the variable for what the shim starts, so a direct start removes it.
+        if (previous) delete environment[previous[0]];
+        unset[key] = entryIgnoringCase(inherited, assignment.name)?.[0] ?? assignment.name;
+        continue;
+      }
       const expanded = expandedSetValue(assignment.value, shimFolder, lookup);
       if ('refused' in expanded) return { refused: expanded.refused, name };
-      const spelling = entryIgnoringCase(inherited, assignment.name)?.[0] ?? entryIgnoringCase(environment, assignment.name)?.[0] ?? assignment.name;
-      const previous = entryIgnoringCase(environment, assignment.name);
+      const spelling = entryIgnoringCase(inherited, assignment.name)?.[0] ?? previous?.[0] ?? assignment.name;
       if (previous) delete environment[previous[0]];
+      delete unset[key];
       environment[spelling] = expanded.value;
     }
   }
@@ -716,7 +780,7 @@ function chainVariablesAfter(
       if (!generatorVariables.has(match[1].toLowerCase())) return { refused: 'conditional', name: variableNameOf(match[1]) };
     }
   }
-  return { environment };
+  return { environment, unset };
 }
 
 /** `%~dp0` as cmd expands it: the shim's folder, ending in exactly one separator (`C:\` at a drive's root). */
@@ -742,15 +806,17 @@ function refusalOfSet(assignment: SetAssignment, command: BatchCommand, runsCond
   if (runsConditionally || command.depth > 0 || command.after === '&&' || command.after === '||') return 'conditional';
   if (assignment.switched) return 'switch';
   // A pipe runs each side in a cmd of its own, so the `SET` never reaches this one.
-  if (command.after === '|' || command.before === '|' || command.before === '||') return 'other';
+  if (command.after === '|' || command.before === '|' || command.before === '||') return 'pipe';
+  // A name with a `%`, `!` or `^` in it is expanded or escaped by cmd before it is set, whatever its value.
+  if (/[\s%!^"]/.test(assignment.name)) return 'odd_name';
   if (!assignment.quotedValue) {
     // A bare value cut short by a block's parenthesis is not the value cmd sets.
-    if (command.before === '(' || command.before === ')') return 'other';
+    if (command.before === '(' || command.before === ')') return 'paren_cut';
     // cmd reads a `<` or `>` in a bare value as a redirection and leaves it out of the value.
-    if (/[<>]/.test(assignment.value)) return 'other';
+    if (/[<>]/.test(assignment.value)) return 'redirect';
   }
-  // A name with a `%`, `!` or `^` in it is expanded or escaped by cmd before it is set.
-  if (assignment.value === '' || /[\s%!^"]/.test(assignment.name)) return 'other';
+  // Through the shim an unset reaches only its child; a direct start would take it from the shell too.
+  if (assignment.value === '' && SHELL_VARIABLES.has(assignment.name.toLowerCase())) return 'empty_value';
   return null;
 }
 
@@ -759,10 +825,14 @@ function variableNameOf(name: string): BatchShimVariableName {
   return name.toUpperCase() === 'PATH' ? 'path' : 'other';
 }
 
-/** The `environment` field of a launch: present only when the chain set something to carry. */
-function launchEnvironmentOf(variables: ChainVariables): Pick<BatchShimLaunch, 'environment'> {
-  if ('refused' in variables || Object.keys(variables.environment).length === 0) return {};
-  return { environment: variables.environment };
+/** The `environment` and `unset` fields of a launch: each present only when the chain set or unset something to carry. */
+function launchVariablesOf(variables: ChainVariables): Pick<BatchShimLaunch, 'environment' | 'unset'> {
+  if ('refused' in variables) return {};
+  const unset = Object.values(variables.unset);
+  return {
+    ...(Object.keys(variables.environment).length > 0 ? { environment: variables.environment } : {}),
+    ...(unset.length > 0 ? { unset } : {}),
+  };
 }
 
 /** The detail a give-up adds for a `SET` that could not be carried. */
@@ -1180,7 +1250,7 @@ function absoluteWrapperOutcome(
   const targetDetail = { shape, target: present ? 'present' : 'missing', targetKind } as const;
   if (!present) return { gaveUp: 'target_missing', ...targetDetail };
   const variables = chainVariablesAfter(shim, chain.variables, WRAPPER_GENERATOR_VARIABLES, environment);
-  const carried = launchEnvironmentOf(variables);
+  const carried = launchVariablesOf(variables);
 
   if (targetKind === 'ps1') {
     if ('refused' in variables) return { gaveUp: 'target_ps1', ps1: 'own_variable', ...targetDetail, ...variableDetailOf(variables) };
@@ -1419,7 +1489,7 @@ function shimChainOutcome(
       );
     }
     const variables = chainVariablesAfter({ path: shimPath, content }, chain.variables, GENERATOR_VARIABLES, environment);
-    const carried = launchEnvironmentOf(variables);
+    const carried = launchVariablesOf(variables);
     if (!fileExists(target)) return { gaveUp: 'target_missing' };
     if (/\.exe$/i.test(target)) return { launch: { program: target, script: null, ...carried } };
     if (isWindowsBatchShim(target)) {

@@ -864,7 +864,10 @@ export interface PreflightFailure {
  */
 export function reportPreflightFailure(failure: PreflightFailure): void {
   try {
-    const { error, agent, agentCliVersion, startPath, alreadyCounted } = failure;
+    const { error, agentCliVersion, startPath, alreadyCounted } = failure;
+    // A refusal names the agent the spawn was starting; a caller only guesses it
+    // (Sentry DESKTOP-3Y on 0.72.0 read `agent=none` for a task on the default agent).
+    const agent = (error instanceof AgentStartRefusedError ? error.agentName : null) ?? failure.agent;
     const cause = preflightCauseOf(failure.cause, error);
     if (isAbortError(error)) return;
     if (isReported(error)) return;
