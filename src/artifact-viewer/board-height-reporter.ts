@@ -15,9 +15,10 @@ const WHEEL_DELTA_LINE = 1;
 const WHEEL_LINE_PIXELS = 16;
 
 /**
- * The characters JSON.stringify leaves as they are that still matter inside an inline script:
- * `<` and `>` (a `</script>` would end it) and the two line separators, plus the controls
- * JSON.stringify already escapes. The class is CodeQL's documented one (`js/bad-code-sanitization`).
+ * The characters that matter inside an inline script. After JSON.stringify only `<` and `>`
+ * (a `</script>` would end the script) and the two line separators can still match. The
+ * controls stay in the class because it is CodeQL's documented sanitizer
+ * (`js/bad-code-sanitization`), and a shorter class may not close the alert.
  */
 const UNSAFE_SCRIPT_CHARACTERS = /[<>\b\f\n\r\t\0\u2028\u2029]/g;
 

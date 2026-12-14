@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 import { matchUserMessage } from '../../src/shared/automations/final-line-match';
+import type { WebFrameMain } from 'electron';
 import type { ArtifactNoteInput, LocalArtifact } from '../../src/shared/types';
 
 /**
@@ -16,7 +17,7 @@ const { boardLetter, optionCode, parseCanvasManifest } = await import('../../src
 
 const { buildEditMessage, buildNotesMessage, buildPublishMessage, formatNote, GUIDE_REPLACES } = await import('../../src/main/artifacts/local/artifact-messages');
 const { checkedNotes } = await import('../../src/main/artifacts/local/artifact-delivery');
-const { FIGMA_PICTURE_FILE, figmaOriginal, isClaudeContentHost, linkKind, originalFromFile } = await import('../../src/main/artifacts/local/artifact-originals');
+const { FIGMA_PICTURE_FILE, figmaOriginal, findClaudeContentFrame, isClaudeContentHost, linkKind, originalFromFile } = await import('../../src/main/artifacts/local/artifact-originals');
 
 function artifact(overrides: Partial<LocalArtifact> = {}): LocalArtifact {
   return {
@@ -374,5 +375,33 @@ describe('isClaudeContentHost', () => {
     expect(isClaudeContentHost('evilclaudeusercontent.com')).toBe(false);
     expect(isClaudeContentHost('claudeusercontent.com.evil.example')).toBe(false);
     expect(isClaudeContentHost('claude.ai')).toBe(false);
+  });
+});
+
+describe('findClaudeContentFrame', () => {
+  const fakeFrame = (url: string): WebFrameMain => ({ url, framesInSubtree: [] }) as unknown as WebFrameMain;
+  const mainWith = (children: WebFrameMain[]): WebFrameMain => {
+    const main = fakeFrame('https://claude.ai/artifacts/abc');
+    (main as unknown as { framesInSubtree: WebFrameMain[] }).framesInSubtree = [main, ...children];
+    return main;
+  };
+
+  it('returns the content host frame, skipping main and a frame on a look-alike host', () => {
+    const evil = fakeFrame('https://evilclaudeusercontent.com/x');
+    const content = fakeFrame('https://abc123.claudeusercontent.com/x');
+    expect(findClaudeContentFrame(mainWith([evil, content]))).toBe(content);
+  });
+
+  it('returns undefined when only main and a look-alike host are present', () => {
+    const evil = fakeFrame('https://evilclaudeusercontent.com/x');
+    expect(findClaudeContentFrame(mainWith([evil]))).toBeUndefined();
+  });
+
+  it('skips a frame whose url does not parse or has no host yet, without throwing', () => {
+    const broken = fakeFrame('not a url');
+    const blank = fakeFrame('about:blank');
+    const content = fakeFrame('https://abc123.claudeusercontent.com/x');
+    expect(findClaudeContentFrame(mainWith([broken, blank, content]))).toBe(content);
+    expect(findClaudeContentFrame(mainWith([broken, blank]))).toBeUndefined();
   });
 });

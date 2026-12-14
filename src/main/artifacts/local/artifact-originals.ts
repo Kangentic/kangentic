@@ -114,15 +114,32 @@ export function linkKind(rawUrl: string): { url: URL; kind: LocalArtifactOrigina
   }
   if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new RefusalError('That is not a web address.');
   const host = url.hostname.toLowerCase();
-  if (host === 'figma.com' || host.endsWith('.figma.com')) return { url, kind: 'figma' };
-  if (host === 'claude.ai' || host.endsWith('.claude.ai')) return { url, kind: 'claude' };
+  if (isHostOrSubdomain(host, 'figma.com')) return { url, kind: 'figma' };
+  if (isHostOrSubdomain(host, 'claude.ai')) return { url, kind: 'claude' };
   return { url, kind: 'web' };
+}
+
+/** Whether the lowercase `host` is `domain` or a host under it, never one that only ends in its letters. */
+function isHostOrSubdomain(host: string, domain: string): boolean {
+  return host === domain || host.endsWith(`.${domain}`);
 }
 
 /** Whether `hostname` is the host claude.ai draws an artifact's content on, or one under it. */
 export function isClaudeContentHost(hostname: string): boolean {
-  const host = hostname.toLowerCase();
-  return host === 'claudeusercontent.com' || host.endsWith('.claudeusercontent.com');
+  return isHostOrSubdomain(hostname.toLowerCase(), 'claudeusercontent.com');
+}
+
+/** The frame under `main` that holds a claude.ai artifact's content, if one has appeared yet. */
+export function findClaudeContentFrame(main: WebFrameMain): WebFrameMain | undefined {
+  return main.framesInSubtree.find((candidate) => {
+    if (candidate === main) return false;
+    try {
+      return isClaudeContentHost(new URL(candidate.url).hostname);
+    } catch {
+      // report-ok: a frame still on about:blank has no host yet; the caller asks again
+      return false;
+    }
+  });
 }
 
 /** The picture of a Figma page in `original/`. */
@@ -271,15 +288,7 @@ async function contentFrame(guest: WebContents, kind: LocalArtifactOriginalKind)
   if (kind !== 'claude') return main;
   const deadline = Date.now() + CLAUDE_FRAME_WAIT_MS;
   while (Date.now() < deadline) {
-    const frame = main.framesInSubtree.find((candidate) => {
-      if (candidate === main) return false;
-      try {
-        return isClaudeContentHost(new URL(candidate.url).hostname);
-      } catch {
-        // report-ok: a frame still on about:blank has no host yet; the loop asks again
-        return false;
-      }
-    });
+    const frame = findClaudeContentFrame(main);
     if (frame) {
       // Its own content draws after the frame appears.
       await delay(SNAPSHOT_SETTLE_MS);
