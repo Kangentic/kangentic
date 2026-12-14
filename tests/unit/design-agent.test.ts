@@ -914,6 +914,31 @@ describe('endDesignAgentFor', () => {
 
 });
 
+describe('designAgentIsUp', () => {
+  // A send reads this to choose between waiting on the paste and answering "is starting" at once.
+  it('counts as up only once it is past its start, not from its spawn', async () => {
+    addTask('task-up');
+    const { designAgentSessionFor, designAgentIsUp, endDesignAgentFor } = await freshModule();
+    const context = makeContext();
+    expect(designAgentIsUp(context, 'task-up')).toBe(false);
+    let reachInputBox: (ready: boolean) => void = () => undefined;
+    awaitInputReady.mockReturnValueOnce(new Promise<boolean>((resolve) => { reachInputBox = resolve; }));
+
+    const started = designAgentSessionFor(context, PROJECT_ID, 'task-up');
+    await vi.waitFor(() => expect(awaitInputReady).toHaveBeenCalled());
+    // Its session is spawned and running, and it is not yet at its input box.
+    expect(spawnInputs).toHaveLength(1);
+    expect(designAgentIsUp(context, 'task-up')).toBe(false);
+
+    reachInputBox(true);
+    await started;
+    expect(designAgentIsUp(context, 'task-up')).toBe(true);
+
+    await endDesignAgentFor(context, PROJECT_ID, 'task-up');
+    expect(designAgentIsUp(context, 'task-up')).toBe(false);
+  });
+});
+
 describe('endDesignAgentsOfProject', () => {
   it('ends only the agents of that project tasks', async () => {
     addTask('task-p1');

@@ -1105,6 +1105,23 @@ describe('kangentic_send_session_message registration', () => {
       expect(holdTaskMessage).not.toHaveBeenCalled();
     });
 
+    it('asks for a taskId when the sender has no task of its own to mean', async () => {
+      const { resolver } = makeResolver();
+      const coordinator = landingCoordinator();
+      const design = fakeDesignAgent({ up: true });
+      const { handler } = captureTool(
+        { coordinator, sessions: makeSessions(), holdTaskMessage: makeHolder(), designAgent: design.gateway },
+        resolver,
+      );
+
+      const result = await handler({ agent: 'design', message: 'Draw it.' });
+
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).toBe(DESIGN_SEND_REFUSALS.noTask);
+      expect(design.delivered).toEqual([]);
+      expect(coordinator.send).not.toHaveBeenCalled();
+    });
+
     it('takes no sessionId, since a task has one Design agent and Kangentic finds it', async () => {
       const { resolver } = makeResolver();
       const design = fakeDesignAgent({ up: true });
