@@ -668,6 +668,21 @@ describe('release.yml package manager channels', () => {
     expect(stepBody('bump-homebrew', 'Push the cask to the tap')).toContain("if: steps.cask.outputs.bump == 'true'");
   });
 
+  // A tag or ref that drifted from publish-release's would leave a manual release writing the cask
+  // for no version: the script reports not-plain, exits 0, and the job is green with the tap unmoved.
+  it('derives its tag and checkout ref the way publish-release does', () => {
+    const tagScript = (jobName: string): string => {
+      const step = stepBody(jobName, 'Determine version tag');
+      return step.slice(step.indexOf('        run: |')).split('\n').filter((line) => /^ {10}\S/.test(line) || /^ {12}\S/.test(line)).join('\n');
+    };
+    const checkoutRef = (jobName: string): string | undefined => channelJob(jobName).body.match(/^ {10}ref: (.+)$/m)?.[1];
+
+    expect(tagScript('publish-release')).toContain('GITHUB_OUTPUT');
+    expect(tagScript('bump-homebrew')).toBe(tagScript('publish-release'));
+    expect(checkoutRef('publish-release')).toBeDefined();
+    expect(checkoutRef('bump-homebrew')).toBe(checkoutRef('publish-release'));
+  });
+
   // The push step reads `steps.cask.outputs.bump`. A renamed id would leave that gate reading an
   // empty output, so every release would skip the push and the job would still be green.
   it('writes the cask from a step whose id the push step reads', () => {
