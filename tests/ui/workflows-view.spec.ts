@@ -1267,11 +1267,12 @@ test.describe('Workflows inspector', () => {
         .toHaveAccessibleDescription('Pause the workflow to move tasks.');
       await expect(menu.locator('[data-testid="context-archive-task"]')).toHaveAttribute('aria-disabled', 'true');
 
-      // Open on board: the page closes, and the board shows the task's window.
+      // Open on board: the page closes, and the board shows the task's window,
+      // on its edit form since the task is in To Do.
       await menu.locator('[data-testid="workflow-card-menu-open-on-board"]').click();
       await expect(byTestId(page, 'workflows-page')).toHaveCount(0);
       await expect(page.locator('[data-swimlane-name="To Do"]').first()).toBeVisible();
-      await expect(page.locator('[data-testid="task-detail-dialog"] [data-testid="task-title-text"]')).toHaveText('Phone alert at 80 percent');
+      await expect(page.locator('[data-testid="task-detail-dialog"] input[placeholder="Task title"]')).toHaveValue('Phone alert at 80 percent');
     } finally {
       await browser.close();
     }

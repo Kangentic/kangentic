@@ -24,13 +24,14 @@ describe('openArtifactsView', () => {
     openArtifactsView('task-a', 'page-1');
     expect(session.toggleArtifactsOpen).toHaveBeenCalledWith('task-a');
     expect(session.setArtifactsSelected).toHaveBeenCalledWith('task-a', 'page-1');
-    expect(session.setDetailTaskId).toHaveBeenCalledWith('task-a');
+    // The open says it is for the view, or a To Do task would open on its form.
+    expect(session.setDetailTaskId).toHaveBeenCalledWith('task-a', { artifactsView: true });
 
     vi.clearAllMocks();
     session.artifactsOpenTasks.add('task-a');
     openArtifactsView('task-a', null);
     expect(session.toggleArtifactsOpen).not.toHaveBeenCalled();
     expect(session.setArtifactsSelected).not.toHaveBeenCalled();
-    expect(session.setDetailTaskId).toHaveBeenCalledWith('task-a');
+    expect(session.setDetailTaskId).toHaveBeenCalledWith('task-a', { artifactsView: true });
   });
 });
