@@ -128,6 +128,30 @@ describe('withBoardHeightReporter', () => {
     });
   });
 
+  it('keeps an origin that holds a closing script tag or a line separator inside its script, and still posts to it', () => {
+    const separators = String.fromCharCode(0x2028, 0x2029);
+    const hostile = `x</script><script>alert(1)</script>${separators}y`;
+    const reporter = boardHeightReporter(hostile);
+    expect(reporter.indexOf('</script>')).toBe(reporter.length - '</script>'.length);
+    expect(reporter).not.toMatch(/[\u2028\u2029]/);
+
+    const body = /^<script>([\s\S]*)<\/script>$/.exec(reporter)?.[1];
+    if (!body) throw new Error('the reporter is not one script');
+    const targets: string[] = [];
+    const listeners = new Map<string, (event: Record<string, unknown>) => void>();
+    const parent = { postMessage: (_message: unknown, target: string) => targets.push(target) };
+    const run = new Function('window', 'addEventListener', 'ResizeObserver', 'document', body);
+    run(
+      { parent },
+      (type: string, listener: (event: Record<string, unknown>) => void) => listeners.set(type, listener),
+      class { observe(): void { /* the height is not under test */ } },
+      { documentElement: { scrollHeight: 100 } },
+    );
+    listeners.get('keydown')?.({ key: 'Escape', isComposing: false });
+    // The height post on start, then the Escape gesture: both to the origin exactly as given.
+    expect(targets).toEqual([hostile, hostile]);
+  });
+
   it('posts only to the server origin and only from a framed page', () => {
     const reporter = boardHeightReporter(origin);
     expect(reporter).toContain(`postMessage({kngBoardHeight:height},"${origin}")`);

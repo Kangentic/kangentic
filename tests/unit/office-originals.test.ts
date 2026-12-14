@@ -277,10 +277,19 @@ describe('a Word file with tracked moves and deep lists', () => {
 
 describe('officeMarkdown', () => {
   it('cannot have its opening comment ended early by a file name', () => {
-    const [comment] = officeMarkdown([], 'a-->b.docx').split('\n');
-    expect(comment.endsWith('-->')).toBe(true);
-    expect(comment.split('-->')).toHaveLength(2);
-    expect(comment).toContain('a-- >b.docx');
+    for (const name of ['a-->b.docx', 'a--!>b.docx', 'a--->b.docx']) {
+      const [comment] = officeMarkdown([], name).split('\n');
+      expect(comment.startsWith('<!--')).toBe(true);
+      expect(comment.endsWith('-->')).toBe(true);
+      // `--!>` ends a comment too, so the text between the markers holds no `--` at all.
+      expect(comment.slice('<!--'.length, -'-->'.length)).not.toContain('--');
+    }
+    expect(officeMarkdown([], 'a-->b.docx')).toContain('a- ->b.docx');
+  });
+
+  it('keeps a backslash before a pipe in a table cell from splitting the cell', () => {
+    const blocks: OfficeBlock[] = [{ kind: 'table', rows: [['Head', 'Other'], ['a\\|b', 'c']], headerRow: true, cutAt: null }];
+    expect(officeMarkdown(blocks, 't.docx')).toContain('| a\\\\\\|b | c |');
   });
 
   it('keeps a heading on one line', () => {

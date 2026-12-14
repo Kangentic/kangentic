@@ -16,7 +16,7 @@ const { boardLetter, optionCode, parseCanvasManifest } = await import('../../src
 
 const { buildEditMessage, buildNotesMessage, buildPublishMessage, formatNote, GUIDE_REPLACES } = await import('../../src/main/artifacts/local/artifact-messages');
 const { checkedNotes } = await import('../../src/main/artifacts/local/artifact-delivery');
-const { FIGMA_PICTURE_FILE, figmaOriginal, linkKind, originalFromFile } = await import('../../src/main/artifacts/local/artifact-originals');
+const { FIGMA_PICTURE_FILE, figmaOriginal, isClaudeContentHost, linkKind, originalFromFile } = await import('../../src/main/artifacts/local/artifact-originals');
 
 function artifact(overrides: Partial<LocalArtifact> = {}): LocalArtifact {
   return {
@@ -360,5 +360,19 @@ describe('linkKind', () => {
     expect(figmaOriginal(community, null, 'Home Page - Figma').name).toBe('Home Page');
     expect(figmaOriginal(community, null, `Pricing ${String.fromCharCode(0x2013)} Figma`).name).toBe('Pricing');
     expect(figmaOriginal(new URL('https://www.figma.com/design/abc/Home-Page'), null, '').name).toBe('Home Page');
+  });
+});
+
+describe('isClaudeContentHost', () => {
+  it('takes the content host and the hosts under it, so a claude.ai artifact copies its own frame', () => {
+    expect(isClaudeContentHost('claudeusercontent.com')).toBe(true);
+    expect(isClaudeContentHost('abc123.claudeusercontent.com')).toBe(true);
+    expect(isClaudeContentHost('ABC.ClaudeUserContent.com')).toBe(true);
+  });
+
+  it('refuses a host that only ends in the same letters, so another frame on the page is never copied', () => {
+    expect(isClaudeContentHost('evilclaudeusercontent.com')).toBe(false);
+    expect(isClaudeContentHost('claudeusercontent.com.evil.example')).toBe(false);
+    expect(isClaudeContentHost('claude.ai')).toBe(false);
   });
 });
