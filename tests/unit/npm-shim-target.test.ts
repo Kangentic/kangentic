@@ -466,6 +466,13 @@ describe('directLaunchOfBatchShim', () => {
         expect(directLaunchOfBatchShim(shimPath, dependencies)).toEqual({ program: 'node', script: scriptTarget, environment: { FOO: '1' } });
       });
 
+      // A wrapper clears a variable so what it starts does not inherit it, so a direct start must not either.
+      it('carries a variable the wrapper unsets into the start', () => {
+        const dependencies = { ...diskOf(wrapperOf('set ANTHROPIC_API_KEY=', `"${exeTarget}" %*`), exeTarget), environment: {} };
+        expect(directLaunchOfBatchShim(shimPath, dependencies)).toEqual({ program: exeTarget, script: null, unset: ['ANTHROPIC_API_KEY'] });
+        expect(batchShimGiveUpDetailOf(shimPath, dependencies)).toBeNull();
+      });
+
       it('gives up own_setup, naming the shape, for a variable it cannot carry', () => {
         const dependencies = diskOf(wrapperOf('set /a COUNT=1', `"${exeTarget}" %*`), exeTarget);
         expect(batchShimGiveUpDetailOf(shimPath, dependencies)).toEqual({
