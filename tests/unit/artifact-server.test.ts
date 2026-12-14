@@ -134,6 +134,13 @@ describe('withBoardHeightReporter', () => {
     const reporter = boardHeightReporter(hostile);
     expect(reporter.indexOf('</script>')).toBe(reporter.length - '</script>'.length);
     expect(reporter).not.toMatch(/[\u2028\u2029]/);
+    // Every `<`, `>` and separator in the origin literal is a lowercase \uXXXX escape.
+    const slash = String.fromCharCode(92);
+    const escaped = (code: string): string => `${slash}u${code}`;
+    const lessThan = escaped('003c');
+    const greaterThan = escaped('003e');
+    const expectedLiteral = `"x${lessThan}/script${greaterThan}${lessThan}script${greaterThan}alert(1)${lessThan}/script${greaterThan}${escaped('2028')}${escaped('2029')}y"`;
+    expect(reporter).toContain(expectedLiteral);
 
     const body = /^<script>([\s\S]*)<\/script>$/.exec(reporter)?.[1];
     if (!body) throw new Error('the reporter is not one script');
