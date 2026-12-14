@@ -624,6 +624,10 @@ msgstr "Kangentic hat keine Berechtigung, daher geht dies beim Neustart möglich
 msgid "Kangentic does not know the agent \"{agentName}\"."
 msgstr "Kangentic kennt den Agent „{agentName}“ nicht."
 
+#: src/main/remote/remote-board-config.ts
+msgid "kangentic.json could not be applied, so the board loaded from the local database. {reason}"
+msgstr ""
+
 #: src/main/config/board-config-manager.ts
 #, fuzzy
 msgid "kangentic.json could not be read, so board edits are not saved to it until it is fixed. {reason}"
@@ -684,10 +688,18 @@ msgstr "kangentic.json enthält den doppelten Spaltennamen \"{columnName}\"."
 msgid "kangentic.json has no columns defined."
 msgstr "In kangentic.json sind keine Spalten definiert."
 
+#: src/main/remote/remote-board-config.ts
+msgid "kangentic.json has not been read from the host yet."
+msgstr ""
+
 #: src/main/config/board-config-manager.ts
 #, fuzzy
 msgid "kangentic.json holds automations this build cannot read, so board edits are not saved to it until the file is fixed."
 msgstr "kangentic.json enthält Automatisierungen, die dieser Build nicht lesen kann. Board-Änderungen werden daher erst wieder darin gespeichert, wenn die Datei korrigiert ist."
+
+#: src/main/remote/remote-board-config.ts
+msgid "kangentic.json is 1 MB or larger, more than Kangentic reads from a host."
+msgstr ""
 
 #: src/main/config/board-config/apply-config.ts
 #, fuzzy
@@ -1053,6 +1065,14 @@ msgstr "Die Datei wird verwendet oder ist schreibgeschützt, daher geht dies bei
 msgid "The file is not a JSON object."
 msgstr "Die Datei ist kein JSON-Objekt."
 
+#: src/main/remote/remote-board-config.ts
+msgid "The host is not connected."
+msgstr ""
+
+#: src/main/remote/remote-board-config.ts
+msgid "The log has the details."
+msgstr ""
+
 #: src/main/agent/adapters/kilo/remote-client.ts
 #, fuzzy
 msgid "The server did not answer as a Kilo CLI server"
@@ -1196,6 +1216,10 @@ msgstr "Unbekannte Website"
 #, fuzzy
 msgid "Unsupported source: {source}"
 msgstr "Nicht unterstützte Quelle: {source}"
+
+#: src/main/remote/remote-board-config.ts
+msgid "Writing kangentic.json to the host failed. The log has the details."
+msgstr ""
 
 #: src/main/boards/adapters/bitbucket/oauth.ts
 #, fuzzy

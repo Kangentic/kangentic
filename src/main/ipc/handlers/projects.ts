@@ -32,7 +32,8 @@ import { readWorktreeHeadUnqueued } from '../../git/worktree-head';
 import { remoteGitRunnerFor } from '../../git/remote-git';
 import { probeGitOnHost } from '../../git/remote-git-probe';
 import type { HelperSessionRecord } from '../../remote/protocol/messages';
-import { TEAM_NOT_APPLIED_PREFIX } from '../../remote/remote-board-config';
+import { LOG_HAS_DETAILS_REASON, teamNotAppliedWarning } from '../../remote/remote-board-config';
+import { translateText } from '../../i18n/main-i18n';
 import { agentRegistry } from '../../agent/agent-registry';
 import { getProjectDb, getExistingProjectDb, closeProjectDb, projectDbPath } from '../../db/database';
 import { timeSyncWork } from '../../diagnostics/event-loop-lag';
@@ -834,7 +835,7 @@ function deferBoardConfigReconcile(context: IpcContext, projectId: string, proje
         try {
           const blocked = context.boardConfigManager.teamReconcileBlockedReason();
           if (blocked) {
-            configWarnings = [`${TEAM_NOT_APPLIED_PREFIX} ${blocked}`];
+            configWarnings = [translateText(teamNotAppliedWarning(translateText(blocked)))];
           } else {
             if (context.boardConfigManager.exists()) {
               configWarnings = context.boardConfigManager.applyConfigOnOpen();
@@ -851,7 +852,7 @@ function deferBoardConfigReconcile(context: IpcContext, projectId: string, proje
           // The error itself goes to the log above, not to the banner: its message
           // can carry an absolute path, and the banner is on screen in demos and
           // screen shares.
-          configWarnings = [...configWarnings, `${TEAM_NOT_APPLIED_PREFIX} The log has the details.`];
+          configWarnings = [...configWarnings, translateText(teamNotAppliedWarning(translateText(LOG_HAS_DETAILS_REASON)))];
         }
         // These used to reach only the log, so a broken file left the board on
         // stale data with nothing on screen saying why. Sent even when empty, so

@@ -624,6 +624,10 @@ msgstr "У Kangentic нет разрешения, поэтому после пе
 msgid "Kangentic does not know the agent \"{agentName}\"."
 msgstr "Kangentic не знает агента \"{agentName}\"."
 
+#: src/main/remote/remote-board-config.ts
+msgid "kangentic.json could not be applied, so the board loaded from the local database. {reason}"
+msgstr ""
+
 #: src/main/config/board-config-manager.ts
 #, fuzzy
 msgid "kangentic.json could not be read, so board edits are not saved to it until it is fixed. {reason}"
@@ -684,10 +688,18 @@ msgstr "В kangentic.json повторяется имя столбца \"{column
 msgid "kangentic.json has no columns defined."
 msgstr "В kangentic.json не определены столбцы."
 
+#: src/main/remote/remote-board-config.ts
+msgid "kangentic.json has not been read from the host yet."
+msgstr ""
+
 #: src/main/config/board-config-manager.ts
 #, fuzzy
 msgid "kangentic.json holds automations this build cannot read, so board edits are not saved to it until the file is fixed."
 msgstr "kangentic.json содержит автоматизации, которые эта сборка не может прочитать, поэтому изменения доски не сохраняются в этот файл, пока он не будет исправлен."
+
+#: src/main/remote/remote-board-config.ts
+msgid "kangentic.json is 1 MB or larger, more than Kangentic reads from a host."
+msgstr ""
 
 #: src/main/config/board-config/apply-config.ts
 #, fuzzy
@@ -1053,6 +1065,14 @@ msgstr "Файл занят или доступен только для чтен
 msgid "The file is not a JSON object."
 msgstr "Файл не является объектом JSON."
 
+#: src/main/remote/remote-board-config.ts
+msgid "The host is not connected."
+msgstr ""
+
+#: src/main/remote/remote-board-config.ts
+msgid "The log has the details."
+msgstr ""
+
 #: src/main/agent/adapters/kilo/remote-client.ts
 #, fuzzy
 msgid "The server did not answer as a Kilo CLI server"
@@ -1196,6 +1216,10 @@ msgstr "Неизвестный сайт"
 #, fuzzy
 msgid "Unsupported source: {source}"
 msgstr "Неподдерживаемый источник: {source}"
+
+#: src/main/remote/remote-board-config.ts
+msgid "Writing kangentic.json to the host failed. The log has the details."
+msgstr ""
 
 #: src/main/boards/adapters/bitbucket/oauth.ts
 #, fuzzy

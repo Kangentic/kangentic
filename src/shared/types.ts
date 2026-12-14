@@ -12161,8 +12161,9 @@ export interface ElectronAPI {
     /** The warnings of the project's last apply, for a renderer that missed the `onWarnings` push. */
     getLastWarnings: (projectId: string) => Promise<string[]>;
     /**
-     * A change to the open project's kangentic.local.json was applied to its
-     * board (no banner: the file is personal), so the board and its shortcuts
+     * The open project's board was changed with no banner to confirm: its
+     * kangentic.local.json changed (the file is personal), or a remote project's
+     * open-time apply ran after the host answered. The board and its shortcuts
      * need reloading.
      */
     onLocalApplied: (callback: (projectId: string) => void) => () => void;

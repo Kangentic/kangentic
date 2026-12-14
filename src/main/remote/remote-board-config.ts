@@ -9,6 +9,8 @@
  * Imports nothing of electron.
  */
 
+import type { MessageDescriptor } from '@lingui/core';
+import { msg } from '@lingui/core/runtime-macro';
 import { TEAM_FILE } from '../config/board-config/config-helpers';
 import type { HostFileWrite, HostWriteResult } from './protocol/messages';
 
@@ -18,16 +20,25 @@ export const HOST_TEAM_FILE_MAX_BYTES = 1_000_000;
 /** How often an open remote project re-reads the host's team file for later edits. */
 export const HOST_TEAM_POLL_MS = 2_000;
 
-export const HOST_TEAM_UNREACHABLE_REASON = 'The host is not connected.';
-export const HOST_TEAM_TOO_LARGE_REASON =
-  `${TEAM_FILE} is 1 MB or larger, more than Kangentic reads from a host.`;
-export const HOST_TEAM_PENDING_REASON = `${TEAM_FILE} has not been read from the host yet.`;
-export const HOST_TEAM_WRITE_FAILED_REASON =
-  `Writing ${TEAM_FILE} to the host failed. The log has the details.`;
+/** A file past the cap is downloaded up to it on each read, so it is asked for less often. */
+export const HOST_TEAM_TOO_LARGE_POLL_MS = 30_000;
 
-/** The line the board shows when the open-time apply could not run. */
-export const TEAM_NOT_APPLIED_PREFIX =
-  `${TEAM_FILE} could not be applied, so the board loaded from the local database.`;
+/** The longest wait between resends of an edit whose write keeps failing. */
+export const HOST_TEAM_RESEND_MAX_MS = 60_000;
+
+// The board's banner translates these. A log line, a thrown refusal and an agent read them in English.
+export const HOST_TEAM_UNREACHABLE_REASON = msg`The host is not connected.`;
+export const HOST_TEAM_TOO_LARGE_REASON =
+  msg`kangentic.json is 1 MB or larger, more than Kangentic reads from a host.`;
+export const HOST_TEAM_PENDING_REASON = msg`kangentic.json has not been read from the host yet.`;
+export const HOST_TEAM_WRITE_FAILED_REASON =
+  msg`Writing kangentic.json to the host failed. The log has the details.`;
+export const LOG_HAS_DETAILS_REASON = msg`The log has the details.`;
+
+/** The line the board shows when the open-time apply could not run. `reason` is already in the reader's language. */
+export function teamNotAppliedWarning(reason: string): MessageDescriptor {
+  return msg`kangentic.json could not be applied, so the board loaded from the local database. ${{ reason }}`;
+}
 
 export interface RemoteTeamFileHost {
   readFile(hostId: string, filePath: string, maxBytes?: number): Promise<{ exists: boolean; content: string | null }>;

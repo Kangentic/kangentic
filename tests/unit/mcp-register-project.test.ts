@@ -109,13 +109,15 @@ import type { RegisterProjectOutcome } from '../../src/main/agent/mcp-http/regis
 import { runHandler } from '../../src/main/agent/mcp-http/handler-helpers';
 import { mcpCommandReporter } from '../../src/main/agent/mcp-http/tool-reporting';
 import { setRemoteGitResolver, type RemoteGitRunner } from '../../src/main/git/remote-git';
-import { HOST_TEAM_FILE_MAX_BYTES, HOST_TEAM_TOO_LARGE_REASON } from '../../src/main/remote/remote-board-config';
+import { HOST_TEAM_FILE_MAX_BYTES, HOST_TEAM_TOO_LARGE_REASON, setRemoteTeamFileHost } from '../../src/main/remote/remote-board-config';
+import { setRemoteProjectLookup } from '../../src/main/remote/host-paths';
 import { IPC } from '../../src/shared/ipc-channels';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
 import type { CommandContext } from '../../src/main/agent/commands';
 import type { AppConfig, Project } from '../../src/shared/types';
 import { AUTOMATIONS_DISABLED_REASON } from '../../src/shared/automations/automation-manifest';
 import { translateText } from '../../src/main/i18n/main-i18n';
+import { englishText } from '../../src/shared/i18n/english';
 import { PSEUDO_MARKER, activatePseudoLocale, restoreEnglishLocale } from './helpers/pseudo-locale';
 
 // Real git, several repositories in some tests: give the file room under a loaded run.
@@ -464,6 +466,58 @@ describe('registering on an SSH host', () => {
   });
 });
 
+describe('a host project\'s base branch and team file', () => {
+  afterEach(() => {
+    setRemoteProjectLookup(null);
+    setRemoteTeamFileHost(null);
+  });
+
+  // What a user loses if this breaks: the branch an agent asks for is dropped, because the host's
+  // kangentic.json outranks the project's settings, and every new worktree branches from the team's.
+  it('puts an argument that differs from the host\'s kangentic.json in the local file here, never on the host', async () => {
+    const hostFiles = { [`${HOST_ROOT}/web/kangentic.json`]: JSON.stringify(TEAM_BOARD) };
+    const before = { ...hostFiles };
+    const { remoteHosting, readFile } = hostWith(hostFiles);
+    context = makeContext(remoteHosting);
+    // Wired as the app wires it, so the board config manager reads the team file from the host.
+    setRemoteProjectLookup((projectPath) => (
+      projectRepo.listIncludingHidden().find((project) => project.path === projectPath)?.remote ?? null
+    ));
+    const writeFiles = vi.fn(async () => ({ written: 1 }));
+    setRemoteTeamFileHost({ readFile, writeFiles });
+
+    const outcome = await registerProjectForAgent(context, undefined, { path: `${HOST_ROOT}/web`, host: 'lab', baseBranch: 'release' });
+
+    expect(outcome.baseBranch).toMatchObject({ effective: 'release', source: 'argument', overrodeTeamFile: 'trunk' });
+    const shellFolder = outcome.shellFolder ?? '';
+    expect(JSON.parse(fs.readFileSync(path.join(shellFolder, 'kangentic.local.json'), 'utf-8'))).toEqual({ defaultBaseBranch: 'release' });
+    expect(fs.existsSync(path.join(shellFolder, 'kangentic.json'))).toBe(false);
+    expect(writeFiles).not.toHaveBeenCalled();
+    expect(hostFiles).toEqual(before);
+  });
+
+  // What a user loses if this breaks: the first board edit after a registration is pushed expecting the
+  // wrong host text, so it conflicts, or is built on a file that was never read.
+  it('hands the board config manager the host file it read, so a later write knows what the host holds', async () => {
+    const teamText = JSON.stringify(TEAM_BOARD);
+    const { remoteHosting, readFile } = hostWith({ [`${HOST_ROOT}/web/kangentic.json`]: teamText });
+    context = makeContext(remoteHosting);
+    const remember = vi.spyOn(context.boardConfigManager, 'rememberHostTeamFile');
+
+    const present = await registerProjectForAgent(context, undefined, { path: `${HOST_ROOT}/web`, host: 'lab' });
+    expect(remember.mock.calls).toEqual([[present.shellFolder, teamText]]);
+
+    remember.mockClear();
+    const missing = await registerProjectForAgent(context, undefined, { path: `${HOST_ROOT}/docs`, host: 'lab' });
+    expect(remember.mock.calls).toEqual([[missing.shellFolder, null]]);
+
+    remember.mockClear();
+    readFile.mockRejectedValue(new Error('link is down'));
+    await registerProjectForAgent(context, undefined, { path: `${HOST_ROOT}/api`, host: 'lab' });
+    expect(remember).not.toHaveBeenCalled();
+  });
+});
+
 describe('the new project in the same session', () => {
   function makeResolver(caller: Project): RequestResolver {
     return new RequestResolver({
@@ -731,7 +785,7 @@ describe('a host kangentic.json at the read cap', () => {
     expect(projectRepo.getById(outcome.project.id)).toBeDefined();
     expect(outcome.board.source).toBe('default columns');
     expect(outcome.board.columns).toContain('To Do');
-    expect(outcome.board.warnings.join(' ')).toContain(HOST_TEAM_TOO_LARGE_REASON);
+    expect(outcome.board.warnings.join(' ')).toContain(englishText(HOST_TEAM_TOO_LARGE_REASON));
     expect(remember).not.toHaveBeenCalled();
   });
 });

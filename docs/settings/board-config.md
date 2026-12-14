@@ -37,7 +37,7 @@ Template variables available in shortcut commands (defined in `src/renderer/util
 | `{{taskTitle}}` | Task title, empty in a Command Terminal (shell-sanitized to prevent injection) |
 | `{{projectPath}}` | Project root directory path |
 
-IPC channels for shortcuts are in the Board Config group: `boardConfig:getShortcuts` and `boardConfig:setShortcuts`. A change to `kangentic.local.json` is applied to the open board, and `boardConfig:localApplied` tells the renderer to reload the board and its shortcuts.
+IPC channels for shortcuts are in the Board Config group: `boardConfig:getShortcuts` and `boardConfig:setShortcuts`. A change to `kangentic.local.json` is applied to the open board, and `boardConfig:localApplied` tells the renderer to reload the board and its shortcuts. A remote project sends it after its open-time apply too, which waits for the host.
 
 ## Prompts
 
@@ -207,9 +207,10 @@ occurs.
    the host's copy and then keeps it in step the same way a local project does: later host edits
    apply while the project is open, and board edits write back to the host. Personal overrides
    stay in this computer's `kangentic.local.json`. See [Project tools](../integrations/mcp-server/project-tools.md#kangentic_register_project).
-   A board edit that cannot reach the host stays in the database and goes to the host once it
-   answers again, as long as nobody changed the file there meanwhile; when a teammate did, their
-   file wins and is offered as a change ([SSH remote](../platforms/ssh-remote.md)).
+   A board edit that cannot reach the host is kept while the app runs and goes to the host once
+   it answers again, as long as nobody changed the file there meanwhile. When a teammate did,
+   their file wins and is offered as a change, and settings only the file holds, such as a
+   shortcut or the Stop script, go with it ([SSH remote](../platforms/ssh-remote.md)).
 
 The open-time apply is why a hand-edited `kangentic.json` sticks: the app is not merely writing
 to the file, it reads it back as the source of truth for column identity every time the project

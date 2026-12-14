@@ -261,6 +261,14 @@ async function registerOnHost(
     }
 
     const branch = await chooseBaseBranch(context, project, requestedBranch, teamBranch);
+    let overrodeTeamFile: string | null = null;
+    if (requestedBranch && teamBranch && teamBranch !== requestedBranch) {
+      // kangentic.local.json is this computer's, so a remote project keeps it in its shell folder.
+      // host-value-ok: the local override file lives under the stand-in here, never on the host
+      const warning = writeLocalBaseBranch(project.path, requestedBranch);
+      if (warning) branch.warnings.push(warning);
+      else overrodeTeamFile = teamBranch;
+    }
 
     const paths = agentPathsForProject(project);
     return {
@@ -276,7 +284,7 @@ async function registerOnHost(
         // host-value-ok: the shell folder keys the project's config here; only the branch name is returned
         effective: resolveProjectDefaultBaseBranch(context, project.path),
         source: branch.source,
-        overrodeTeamFile: null,
+        overrodeTeamFile,
         warnings: branch.warnings,
       },
     };
@@ -355,7 +363,7 @@ async function readHostBoardFile(context: IpcContext, hostId: string, filePath: 
   try {
     const snapshot = classifyHostTeamRead(await hostService.readFile(hostId, filePath, HOST_TEAM_FILE_MAX_BYTES));
     if (snapshot.status === 'too-large') {
-      warnings.push(`${HOST_TEAM_TOO_LARGE_REASON} The default columns were kept.`);
+      warnings.push(`${englishText(HOST_TEAM_TOO_LARGE_REASON)} The default columns were kept.`);
       return { status: 'failed' };
     }
     if (snapshot.status === 'present') return { status: 'present', content: snapshot.content };

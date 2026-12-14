@@ -59,6 +59,7 @@ import {
   HOST_TEAM_WRITE_FAILED_REASON,
   setRemoteTeamFileHost,
 } from '../../src/main/remote/remote-board-config';
+import { englishText } from '../../src/shared/i18n/english';
 
 const HOST_ID = 'host-1';
 const HOST_PROJECT = '/home/dev/acme-intake-app';
@@ -155,7 +156,7 @@ describe('a remote team file failure is reported', () => {
     manager.rememberHostTeamFile(shellFolder, TEAM_TEXT);
     expect(manager.writeBackForProject('proj-1', shellFolder)).toBeNull();
     await vi.waitFor(() => {
-      expect(manager?.writeBackForProject('proj-1', shellFolder)).toContain(HOST_TEAM_WRITE_FAILED_REASON);
+      expect(manager?.writeBackForProject('proj-1', shellFolder)).toContain(englishText(HOST_TEAM_WRITE_FAILED_REASON));
     });
 
     expect(reportedStages()).toEqual(['host_write']);
@@ -170,7 +171,8 @@ describe('a remote team file failure is reported', () => {
     manager = new BoardConfigManager({ ephemeral: false });
     manager.rememberHostTeamFile(shellFolder, TEAM_TEXT);
     // A teammate changed the file, so this write conflicts, and then the host stops answering reads.
-    hostText = JSON.stringify({ version: 1, columns: [], actions: [], transitions: [] });
+    const teammateText = JSON.stringify({ version: 1, columns: [], actions: [], transitions: [] });
+    hostText = teammateText;
     readError = new Error(`ssh refused ${HOST_TEAM_PATH} for Acme intake`);
     expect(manager.writeBackForProject('proj-1', shellFolder)).toBeNull();
 
@@ -183,7 +185,7 @@ describe('a remote team file failure is reported', () => {
       error_name: 'Error',
     });
     // Nothing was written over the teammate's file.
-    expect(hostText).not.toBe(TEAM_TEXT);
+    expect(hostText).toBe(teammateText);
   });
 
   it('with stage host_poll, when the delayed open apply throws', async () => {
@@ -243,7 +245,7 @@ describe('a remote team file failure is reported', () => {
     expect(manager.writeBackForProject('proj-1', shellFolder)).toBeNull();
     // The push ran and failed, so the board says so, and there was no error to report.
     await vi.waitFor(() => {
-      expect(manager?.writeBackForProject('proj-1', shellFolder)).toContain(HOST_TEAM_WRITE_FAILED_REASON);
+      expect(manager?.writeBackForProject('proj-1', shellFolder)).toContain(englishText(HOST_TEAM_WRITE_FAILED_REASON));
     });
     expect(reportHandledError).not.toHaveBeenCalled();
   });

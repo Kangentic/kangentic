@@ -314,7 +314,7 @@ Replaced the `action:*` and `transition:*` channels, which had no renderer calle
 | `boardConfig:boardProfilesChanged` | on | Event: an agent (MCP) rewrote this project's Board Profiles |
 | `boardConfig:getShortcuts` | invoke | Get task detail dialog shortcuts |
 | `boardConfig:setShortcuts` | invoke | Update task detail dialog shortcuts |
-| `boardConfig:localApplied` | on | Event: a `kangentic.local.json` change was applied; reload the board and shortcuts |
+| `boardConfig:localApplied` | on | Event: a `kangentic.local.json` change, or a remote project's open-time apply, reached the board; reload the board and shortcuts |
 | `boardConfig:getPrompts` | invoke | Get a project's saved prompt entries from both board files: `(projectPath)` -> `{ team, local }` |
 | `boardConfig:applyPromptChange` | invoke | Apply one saved prompt change (create, update, delete, reorder, add-starter): `(projectPath, change)` -> `{ ok: true, files }` or a refusal (`invalid`, `duplicate-name`, `stale`) |
 | `boardConfig:promptsChanged` | on | Event: a project's saved prompts changed (a Settings save or a prompt tool); carries the project path |

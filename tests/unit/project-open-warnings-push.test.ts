@@ -135,7 +135,8 @@ vi.mock('../../src/main/ipc/helpers/recovery-report', () => ({
 
 import { openProjectByPath } from '../../src/main/ipc/handlers/projects';
 import { reportRecoveryPassFailure } from '../../src/main/ipc/helpers/recovery-report';
-import { HOST_TEAM_UNREACHABLE_REASON, TEAM_NOT_APPLIED_PREFIX } from '../../src/main/remote/remote-board-config';
+import { HOST_TEAM_UNREACHABLE_REASON } from '../../src/main/remote/remote-board-config';
+import { englishText } from '../../src/shared/i18n/english';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
 import type { Project } from '../../src/shared/types';
 
@@ -278,6 +279,31 @@ describe('deferBoardConfigReconcile warnings push', () => {
     expect(context.boardConfigManager.sendOpenWarnings).toHaveBeenCalledWith(project.id, []);
   });
 
+  // What a user loses if this breaks: a slow host answers after the user has moved on, and the old
+  // project's open applies, exports and banners against the board now on screen.
+  it('does nothing when the user switched projects while the host read was still pending', async () => {
+    const project = makeProject();
+    const context = createContext(project);
+    state.existingPaths.add(project.path);
+    let finishHostRead: () => void = () => {};
+    context.boardConfigManager.readyForReconcile.mockImplementation(
+      () => new Promise<void>((resolve) => { finishHostRead = resolve; }),
+    );
+
+    await openProjectByPath(context as unknown as IpcContext, project.path);
+    await flushSetImmediate();
+    // The deferred callback has run and is waiting on the host.
+    expect(context.boardConfigManager.readyForReconcile).toHaveBeenCalledTimes(1);
+    context.currentProjectId = 'a-different-project';
+    finishHostRead();
+    await flushSetImmediate();
+
+    expect(context.boardConfigManager.teamReconcileBlockedReason).not.toHaveBeenCalled();
+    expect(context.boardConfigManager.applyConfigOnOpen).not.toHaveBeenCalled();
+    expect(context.boardConfigManager.exportFromDb).not.toHaveBeenCalled();
+    expect(context.boardConfigManager.sendOpenWarnings).not.toHaveBeenCalled();
+  });
+
   // What a user loses if this breaks: a host that was down at open looks like a board with no file, so
   // the open exports the local database over the team's kangentic.json, and nothing on screen says the
   // team file was never applied.
@@ -296,8 +322,8 @@ describe('deferBoardConfigReconcile warnings push', () => {
     const [projectId, warnings] = context.boardConfigManager.sendOpenWarnings.mock.calls[0] as [string, string[]];
     expect(projectId).toBe(project.id);
     expect(warnings).toHaveLength(1);
-    expect(warnings[0].startsWith(TEAM_NOT_APPLIED_PREFIX)).toBe(true);
-    expect(warnings[0].endsWith(HOST_TEAM_UNREACHABLE_REASON)).toBe(true);
+    expect(warnings[0].startsWith('kangentic.json could not be applied, so the board loaded from the local database.')).toBe(true);
+    expect(warnings[0].endsWith(englishText(HOST_TEAM_UNREACHABLE_REASON))).toBe(true);
   });
 
   // What a user loses if this breaks: one rejected host read leaves the project open with no banner

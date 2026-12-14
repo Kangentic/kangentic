@@ -55,7 +55,10 @@ import {
   HOST_TEAM_TOO_LARGE_REASON,
   HOST_TEAM_UNREACHABLE_REASON,
   HOST_TEAM_WRITE_FAILED_REASON,
-  TEAM_NOT_APPLIED_PREFIX,
+  HOST_TEAM_RESEND_MAX_MS,
+  HOST_TEAM_TOO_LARGE_POLL_MS,
+  LOG_HAS_DETAILS_REASON,
+  teamNotAppliedWarning,
   hostTeamFilePath,
   readHostTeamFile,
   writeHostTeamFile,
@@ -85,17 +88,21 @@ interface RemoteTeamState {
    * that failed (`HOST_TEAM_WRITE_FAILED_REASON`). Null once a read answers.
    * It can sit beside `tooLarge`, and readers check `tooLarge` first.
    */
-  unreachableReason: string | null;
+  unreachableReason: LocalizedText | null;
   /** The last read reached the helper's cap, so the file is never applied or written. */
   tooLarge: boolean;
   /** The open-time apply/export has run against a definitive host answer. */
   applied: boolean;
   /**
-   * A board edit is in the database and never reached the host. While the
-   * host still holds `confirmed`, the next export sends it, and no apply of
-   * the host's older text runs first.
+   * An edit made here never reached the host. While the host still holds
+   * `confirmed`, `content` keeps the edited text, the next export sends it, and
+   * no apply of the host's older text runs first. Held for this run only.
    */
   unsavedEdit: boolean;
+  /** Pushes that failed in a row. Past the first, a resend waits longer each time. */
+  writeFailures: number;
+  /** When the poll may next resend an unsent edit. */
+  resendAt: number;
   /** Bumped by every write here, so a read that started before one drops its answer. */
   writeGeneration: number;
   /** Bumped by a conflict, so the pushes queued behind it are dropped. */
@@ -355,6 +362,8 @@ export class BoardConfigManager {
     const remote = this.remoteTeamOf(projectPath);
     this.activeTeamIsLocal = remote === null;
     if (remote) {
+      // Each open applies the host's file again, at once or when the host answers.
+      remote.applied = false;
       void this.pullRemoteTeam(projectPath);
       this.activeRemotePoll = setInterval(() => {
         void this.pollRemoteTeam(projectPath);
@@ -431,6 +440,8 @@ export class BoardConfigManager {
       tooLarge: false,
       applied: false,
       unsavedEdit: false,
+      writeFailures: 0,
+      resendAt: 0,
       writeGeneration: 0,
       pushEpoch: 0,
       pushesInFlight: 0,
@@ -521,10 +532,14 @@ export class BoardConfigManager {
     state.tooLarge = false;
     const next = snapshot.status === 'missing' ? null : snapshot.content;
     // A teammate changed the file while an edit here waited for the host. Both
-    // cannot be in it: the teammate's stays, the board offers it as a change,
-    // and the edit stays in this database.
-    if (state.unsavedEdit && state.confirmed !== undefined && next !== state.confirmed) state.unsavedEdit = false;
+    // cannot be in it: the teammate's stays and the board offers it as a change.
+    // A board edit is still in this database. A setting the database does not
+    // hold (the Stop script, profiles, shortcuts, prompts) goes with the text.
+    if (state.unsavedEdit && next !== state.confirmed) state.unsavedEdit = false;
     state.confirmed = next;
+    // The host still holds the text an unsent edit was made on, so the edited
+    // text stays the board's copy and the resend carries all of it.
+    if (state.unsavedEdit) return;
     if (state.content === next) return;
     state.content = next;
     if (projectPath === this.activeProjectPath) this.invalidateConfigCache();
@@ -534,6 +549,7 @@ export class BoardConfigManager {
     if (this.isWritingBack) return;
     const state = this.remoteTeamOf(projectPath);
     if (!state || state.pushesInFlight > 0) return;
+    if (state.tooLarge && Date.now() - state.pullStartedAt < HOST_TEAM_TOO_LARGE_POLL_MS) return;
     const previous = state.content;
     const previouslyUnreachable = state.unreachableReason !== null;
     await this.pullRemoteTeam(projectPath);
@@ -544,10 +560,13 @@ export class BoardConfigManager {
       return;
     }
     if (state.unsavedEdit) {
+      if (Date.now() < state.resendAt) return;
       // The host is back and still holds the text the edit was made on: send
-      // the board again. A push that fails marks it unsaved once more.
+      // it, with the board as it is now. A push that fails marks it unsaved
+      // once more. An export that is refused still sends the settings.
       state.unsavedEdit = false;
       this.exportFromDb();
+      this.sendUnsentText(projectPath, state);
       return;
     }
     if (state.content === previous && !previouslyUnreachable) return;
@@ -580,8 +599,9 @@ export class BoardConfigManager {
       }
       this.exportFromDb();
     } catch (error) {
+      console.warn('[BOARD_CONFIG] Applying the host team file failed:', error);
       boardConfigReporter.report(error, { tags: { stage: 'host_poll' } });
-      warnings = [...warnings, `${TEAM_NOT_APPLIED_PREFIX} The log has the details.`];
+      warnings = [...warnings, translateText(teamNotAppliedWarning(translateText(LOG_HAS_DETAILS_REASON)))];
     }
     // Applied or not, this open has had its answer. An apply that threw, or an
     // export that was skipped (an unreadable local file, with no team file to
@@ -634,6 +654,12 @@ export class BoardConfigManager {
     return hash;
   }
 
+  /** Send a text the host never got, unless a push is already on its way. */
+  private sendUnsentText(projectPath: string, state: RemoteTeamState): void {
+    if (state.pushesInFlight > 0 || typeof state.content !== 'string' || state.content === state.confirmed) return;
+    this.queueRemotePush(projectPath, state, state.content);
+  }
+
   /**
    * Push after the pushes already queued, so each one expects the text the
    * one before it wrote. Two at once would both expect the same text, and the
@@ -654,13 +680,14 @@ export class BoardConfigManager {
   }
 
   private async pushRemoteTeam(projectPath: string, state: RemoteTeamState, content: string, epoch: number): Promise<void> {
-    // A conflict or a failed push ahead of this one. The database holds this
-    // edit, and the next read of the host decides where it goes.
+    // A conflict or a failed push ahead of this one. The next read of the host
+    // decides where this edit goes.
     if (state.pushEpoch !== epoch) return;
     const expectedHostText = state.confirmed === undefined ? null : state.confirmed;
     const result = await writeHostTeamFile(state.hostId, state.hostPath, content, expectedHostText);
     if (result === 'written') {
       state.confirmed = content;
+      state.writeFailures = 0;
       if (state.content === content) state.unsavedEdit = false;
       return;
     }
@@ -669,21 +696,27 @@ export class BoardConfigManager {
       return;
     }
     if (result.error !== undefined) boardConfigReporter.report(result.error, { tags: { stage: 'host_write' } });
-    console.warn(`[BOARD_CONFIG] ${HOST_TEAM_WRITE_FAILED_REASON}`);
-    // The board reads what the host holds again, and the pushes queued behind
-    // this one are dropped. The edit stays in the database, and the poll or
-    // the next open sends it once the host answers with that text.
+    console.warn(`[BOARD_CONFIG] ${englishText(HOST_TEAM_WRITE_FAILED_REASON)}`, result.error ?? '');
+    // The pushes queued behind this one are dropped. `content` already holds
+    // their text, and the poll or the next open sends it once the host answers
+    // with the text it was made on. It is kept, not reverted: the Stop script,
+    // profiles, shortcuts and prompts are only in it, not in the database.
     state.pushEpoch += 1;
     state.unreachableReason = HOST_TEAM_WRITE_FAILED_REASON;
     state.unsavedEdit = true;
-    state.content = state.confirmed;
-    if (projectPath === this.activeProjectPath) this.invalidateConfigCache();
+    state.writeFailures += 1;
+    // The first resend goes on the next poll. A write that keeps failing (a
+    // read-only file) is then asked for less and less often.
+    state.resendAt = state.writeFailures < 2
+      ? 0
+      : Date.now() + Math.min(HOST_TEAM_POLL_MS * 2 ** (state.writeFailures - 1), HOST_TEAM_RESEND_MAX_MS);
   }
 
   /**
    * A teammate's edit reached the host first. Their file stays, the pushes
    * queued behind this one are dropped, and the open board is offered their
-   * change. The edit here stays in this database.
+   * change. A board edit here stays in this database. A setting only the file
+   * holds gives way to their file.
    */
   private async adoptHostTextAfterConflict(projectPath: string, state: RemoteTeamState): Promise<void> {
     state.pushEpoch += 1;
@@ -691,6 +724,10 @@ export class BoardConfigManager {
     // A pull would drop its answer while this push counts as in flight, so
     // the host is read here directly.
     const snapshot = await readHostTeamFile(state.hostId, state.hostPath);
+    // An edit made while the read was out was built on the text that lost. Its
+    // push would expect the teammate's text and replace their file, so it is
+    // dropped too.
+    state.pushEpoch += 1;
     state.writeGeneration += 1;
     if (snapshot.status === 'present' || snapshot.status === 'missing') {
       const hostText = snapshot.status === 'missing' ? null : snapshot.content;
@@ -749,7 +786,7 @@ export class BoardConfigManager {
    * A remote project whose host has not answered, or whose ask failed, must
    * not treat the team file as missing and write over it.
    */
-  teamReconcileBlockedReason(): string | null {
+  teamReconcileBlockedReason(): LocalizedText | null {
     if (!this.activeProjectPath) return null;
     const state = this.remoteTeamOf(this.activeProjectPath);
     if (!state) return null;
@@ -1452,17 +1489,22 @@ export class BoardConfigManager {
       teamConfig._modifiedBy = this.fingerprint;
     }
 
-    const fileCheck = contentMatchesFile(filePath, existing);
+    // A remote project's team file is on its host, so it is never compared with
+    // or written to this disk.
+    const fileCheck = target === 'team'
+      ? this.matchTeamContent(projectPath, existing)
+      : contentMatchesFile(filePath, existing);
     if (fileCheck.matches) {
       if (isActive && target === 'team') this.lastTeamContentHash = fileCheck.contentHash;
       return;
     }
     if (isActive) this.isWritingBack = true;
     try {
-      const contentHash = atomicWriteJson(filePath, existing);
-      if (isActive) {
-        if (target === 'team') this.lastTeamContentHash = contentHash;
-        else this.lastLocalContentHash = contentHash;
+      if (target === 'team') {
+        this.writeTeamConfig(projectPath, existing, isActive);
+      } else {
+        const contentHash = atomicWriteJson(filePath, existing);
+        if (isActive) this.lastLocalContentHash = contentHash;
       }
     } finally {
       if (isActive) {
@@ -1541,7 +1583,9 @@ export class BoardConfigManager {
     // and its push does not meet a conflict of this computer's own making.
     if (remote && !isActive && attempt < WRITE_BACK_RETRIES && Date.now() - remote.readAt > HOST_TEAM_POLL_MS) {
       this.retryWriteBackAfterPull(projectId, projectPath, attempt);
-      return null;
+      // When the last ask already failed, the caller hears that now, not "saved".
+      // The read above still sends the edit if the host is back.
+      if (remote.unreachableReason === null) return null;
     }
     for (const fileName of [TEAM_FILE, LOCAL_FILE]) {
       const problem = this.readProblem(projectPath, fileName);
@@ -1559,7 +1603,10 @@ export class BoardConfigManager {
       // answers with that text.
       if (isRemoteTeam && remote.unreachableReason !== null && remote.confirmed !== undefined) remote.unsavedEdit = true;
       const reason = englishText(problem.reason);
-      const skipped = problem.newerFormat ? reason : `${fileName} could not be read. ${reason}`;
+      // A failed write or a read still to come is not an unreadable file, and these reasons name the file.
+      const namesItself = problem.newerFormat || problem.reason === HOST_TEAM_WRITE_FAILED_REASON
+        || problem.reason === HOST_TEAM_PENDING_REASON || problem.reason === HOST_TEAM_TOO_LARGE_REASON;
+      const skipped = namesItself ? reason : `${fileName} could not be read. ${reason}`;
       console.warn(`[BOARD_CONFIG] Write-back skipped: ${skipped}`);
       return skipped;
     }
@@ -1607,11 +1654,18 @@ export class BoardConfigManager {
         fingerprint: this.fingerprint,
       });
 
+      // The board is back to what the host holds, so an unsent text has nothing
+      // left to send.
+      if (remote && remote.pushesInFlight === 0 && typeof remote.confirmed === 'string'
+        && contentMatchesRaw(remote.confirmed, split.team).matches) {
+        remote.content = remote.confirmed;
+        remote.unsavedEdit = false;
+      }
       const fileCheck = this.matchTeamContent(projectPath, split.team);
       if (fileCheck.matches) {
         if (isActive) this.lastTeamContentHash = fileCheck.contentHash;
-        // The host already holds the board, so nothing is left to send.
-        if (remote && remote.content === remote.confirmed) remote.unsavedEdit = false;
+        // The board matches a text the host never got: send that text.
+        if (remote) this.sendUnsentText(projectPath, remote);
       } else {
         if (isActive) this.isWritingBack = true;
         this.writeTeamConfig(projectPath, split.team, isActive);
@@ -1791,7 +1845,11 @@ export class BoardConfigManager {
     if (this.existsForPath(projectPath)) this.writeBack();
   }
 
-  /** Send BOARD_CONFIG_LOCAL_APPLIED so the renderer reloads the board and its shortcuts. */
+  /**
+   * Send BOARD_CONFIG_LOCAL_APPLIED so the renderer reloads the board, its
+   * shortcuts and prompts: after a `kangentic.local.json` change, and after a
+   * remote project's open-time apply.
+   */
   private sendLocalAppliedEvent(projectId: string): void {
     if (!this.mainWindow || this.mainWindow.isDestroyed()) return;
     this.mainWindow.webContents.send(IPC.BOARD_CONFIG_LOCAL_APPLIED, projectId);
@@ -1832,6 +1890,9 @@ export class BoardConfigManager {
    * holds the text that edit was made on (`doPullRemoteTeam` clears the mark
    * otherwise), so applying it would undo the edit, and the export that
    * follows sends it.
+   *
+   * A remote apply runs after the host answered, which can be after the
+   * renderer loaded the board, so it is told to load the board again.
    */
   applyConfigOnOpen(): string[] {
     if (!this.activeProjectId || !this.activeProjectPath) return [];
@@ -1842,6 +1903,7 @@ export class BoardConfigManager {
     this.lastTeamContentHash = this.hashTeamContent(this.activeProjectPath);
     this.lastLocalContentHash = hashFilePath(path.join(this.activeProjectPath, LOCAL_FILE));
     this.markRemoteTeamApplied(this.activeProjectPath);
+    if (remote) this.sendLocalAppliedEvent(this.activeProjectId);
     return result.warnings;
   }
 }
