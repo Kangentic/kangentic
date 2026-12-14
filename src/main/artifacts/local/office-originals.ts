@@ -1007,13 +1007,14 @@ function markdownInline(runs: readonly Run[]): string {
 }
 
 function markdownCell(text: string): string {
-  return text.replace(/\|/g, '\\|').replace(/\n/g, '<br>');
+  // The backslash first, so a `\|` in the cell cannot leave a live pipe behind an escaped backslash.
+  return text.replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\n/g, '<br>');
 }
 
 /** The readable copy an agent reads in place of the zip. A picture links its file beside it. */
 export function officeMarkdown(blocks: readonly OfficeBlock[], fileName: string): string {
-  // A name holding `-->` would end the comment early.
-  const lines: string[] = [`<!-- A readable copy of ${fileName.replace(/-->/g, '-- >')}, made by Kangentic. The file itself is beside it. -->`, ''];
+  // A name holding `-->` or `--!>` would end the comment early, so no `--` in it stays whole.
+  const lines: string[] = [`<!-- A readable copy of ${fileName.replace(/-(?=-)/g, '- ')}, made by Kangentic. The file itself is beside it. -->`, ''];
   for (const block of blocks) {
     // A list's items sit on adjacent lines; anything else starts after a blank one.
     if ((block.kind !== 'paragraph' || block.list === null) && lines[lines.length - 1] !== '') lines.push('');

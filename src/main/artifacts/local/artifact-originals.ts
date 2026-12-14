@@ -119,6 +119,12 @@ export function linkKind(rawUrl: string): { url: URL; kind: LocalArtifactOrigina
   return { url, kind: 'web' };
 }
 
+/** Whether `hostname` is the host claude.ai draws an artifact's content on, or one under it. */
+export function isClaudeContentHost(hostname: string): boolean {
+  const host = hostname.toLowerCase();
+  return host === 'claudeusercontent.com' || host.endsWith('.claudeusercontent.com');
+}
+
 /** The picture of a Figma page in `original/`. */
 export const FIGMA_PICTURE_FILE = 'figma.png';
 
@@ -268,7 +274,7 @@ async function contentFrame(guest: WebContents, kind: LocalArtifactOriginalKind)
     const frame = main.framesInSubtree.find((candidate) => {
       if (candidate === main) return false;
       try {
-        return new URL(candidate.url).hostname.endsWith('claudeusercontent.com');
+        return isClaudeContentHost(new URL(candidate.url).hostname);
       } catch {
         // report-ok: a frame still on about:blank has no host yet; the loop asks again
         return false;

@@ -14,9 +14,20 @@ const MOUSE_MIDDLE_BUTTON = 1;
 const WHEEL_DELTA_LINE = 1;
 const WHEEL_LINE_PIXELS = 16;
 
+/**
+ * The characters JSON.stringify leaves as they are that still matter inside an inline script:
+ * `<` and `>` (a `</script>` would end it) and the two line separators, plus the controls
+ * JSON.stringify already escapes. The class is CodeQL's documented one (`js/bad-code-sanitization`).
+ */
+const UNSAFE_SCRIPT_CHARACTERS = /[<>\b\f\n\r\t\0\u2028\u2029]/g;
+
+function toUnicodeEscape(character: string): string {
+  return `\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`;
+}
+
 /** The script, posting to `origin` only; the demo, whose origin a build cannot know, passes `*`. */
 export function boardHeightReporter(origin: string): string {
-  const target = JSON.stringify(origin);
+  const target = JSON.stringify(origin).replace(UNSAFE_SCRIPT_CHARACTERS, toUnicodeEscape);
   // A live board takes the pointer and the keyboard, so it also hands the
   // canvas what stays the canvas's on a live board (#1370): a middle-button
   // drag pans, Ctrl+wheel zooms, Escape leaves live, and the mouse's back
