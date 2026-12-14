@@ -24,6 +24,7 @@
  * server build", independent of the tool family's internal behavior.
  */
 import { describe, it, expect, afterEach, vi } from 'vitest';
+import { noDesignAgent } from './helpers/design-agent-gateway';
 import * as http from 'node:http';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -145,7 +146,7 @@ describe('startMcpHttpServer - resolveBrowser caller-scope wiring', () => {
       // fires and every assertion below would pass vacuously.
       () => ({ enabled: true, allowInteraction: false, allowNavigation: false, allowEval: false, restrictNavigationToLocalhost: false }),
       { bindAddress: '127.0.0.1' },
-      () => ({ sessionManager: fakeSessionManager as never, terminalSubmit: { submitContent: vi.fn(() => Promise.resolve()) } }),
+      () => ({ sessionManager: fakeSessionManager as never, terminalSubmit: { submitContent: vi.fn(() => Promise.resolve()) }, designAgent: noDesignAgent }),
     );
     const port = Number(new URL(handle.baseUrl).port);
 
@@ -176,7 +177,7 @@ describe('startMcpHttpServer - resolveBrowser caller-scope wiring', () => {
       (projectId) => (projectId === 'proj-1' ? resolver : null),
       () => ({ enabled: true, allowInteraction: false, allowNavigation: false, allowEval: false, restrictNavigationToLocalhost: false }),
       { bindAddress: '127.0.0.1' },
-      () => ({ sessionManager: fakeSessionManager as never, terminalSubmit: { submitContent: vi.fn(() => Promise.resolve()) } }),
+      () => ({ sessionManager: fakeSessionManager as never, terminalSubmit: { submitContent: vi.fn(() => Promise.resolve()) }, designAgent: noDesignAgent }),
     );
     const port = Number(new URL(handle.baseUrl).port);
 
@@ -261,7 +262,7 @@ describe('startMcpHttpServer - resolveBrowser captureDirectory wiring (saveToFil
       () => resolver,
       () => ({ enabled: true, allowInteraction: false, allowNavigation: false, allowEval: false, restrictNavigationToLocalhost: false }),
       { bindAddress: '127.0.0.1' },
-      () => ({ sessionManager: fakeSessionManager as never, terminalSubmit: { submitContent: vi.fn(() => Promise.resolve()) } }),
+      () => ({ sessionManager: fakeSessionManager as never, terminalSubmit: { submitContent: vi.fn(() => Promise.resolve()) }, designAgent: noDesignAgent }),
     );
     await postToPath(Number(new URL(handle.baseUrl).port), pathname, handle.token);
     expect(registerBrowserToolsSpy).toHaveBeenCalledOnce();
@@ -324,7 +325,7 @@ describe('startMcpHttpServer - resolveBrowser host wiring (deliverCapture, fetch
       () => resolver,
       () => ({ enabled: true, allowInteraction: false, allowNavigation: false, allowEval: false, restrictNavigationToLocalhost: false }),
       { bindAddress: '127.0.0.1' },
-      () => ({ sessionManager: makeFakeSessionManager() as never, terminalSubmit: { submitContent: vi.fn(() => Promise.resolve()) } }),
+      () => ({ sessionManager: makeFakeSessionManager() as never, terminalSubmit: { submitContent: vi.fn(() => Promise.resolve()) }, designAgent: noDesignAgent }),
     );
     await postToPath(Number(new URL(handle.baseUrl).port), '/mcp/proj-1', handle.token);
     return registerBrowserToolsSpy.mock.calls[0]?.[2];

@@ -2333,6 +2333,14 @@ export function runProjectMigrations(db: Database.Database): void {
   if (!sentMessageColumns.has('template')) {
     db.exec('ALTER TABLE session_messages_sent ADD COLUMN template INTEGER NOT NULL DEFAULT 0');
   }
+
+  // Migration: which of the task's agents a message was for (#1449). A task's
+  // Design agent has no `sessions` row, so a message sent to it is keyed on the
+  // task with no session, and this column is what tells it from a message held
+  // for the task's own agent. 'task' on every row that predates it.
+  if (!sentMessageColumns.has('agent')) {
+    db.exec("ALTER TABLE session_messages_sent ADD COLUMN agent TEXT NOT NULL DEFAULT 'task'");
+  }
 }
 
 /**

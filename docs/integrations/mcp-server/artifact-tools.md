@@ -59,6 +59,12 @@ size, and a file over 25 MB inside a folder, is copied from where it is instead,
 saves whole: on the same disk for a local project, and on the host with `cp` for a host's. The copy
 runs before the save takes its turn, so the task's other saves never wait for it.
 
+Where Settings > Artifacts names a Design agent, the tools read differently to a task's own agent
+than to its Design agent: `kangentic_artifact_save`, `kangentic_artifact_original`,
+`kangentic_artifact_list` and `kangentic_artifact_read` are described as tools for filing its own
+work, and every answer ends on the line that sends a design to the Design agent. No tool is refused
+to either. [Design routing](design-routing.md) has the rule, the text and how it was measured.
+
 ## kangentic_artifact_save
 
 Save a page or a canvas as a new version.
@@ -261,18 +267,41 @@ made on.
 
 ## kangentic_artifact_picture
 
-Save a PNG of one board of a version, or of the Original, the way the owner's Copy image grabs
-one: drawn off screen at the board's own width (`artifactPicture`, `artifact-still.ts`), with a
-16px margin around a cut. It is for a PR, an issue or a review that needs a picture of the design.
+Save a PNG of one board, the way the owner's Copy image grabs one: drawn off screen at the board's
+own width (`artifactPicture`, `artifact-still.ts`), with a 16px margin around a cut. It is for an
+agent checking its own drawing, and for a PR, an issue or a review that needs a picture of the
+design.
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `artifactId` | string | Yes | From `kangentic_artifact_list` |
-| `version` | number or `"original"` | No | Defaults to the newest version, else the Original |
+| `artifactId` | string | One of the two | A saved artifact, from `kangentic_artifact_list` |
+| `path` | string | One of the two | A file or folder that is not saved yet, where the agent works: the shapes `kangentic_artifact_save` takes |
+| `version` | number or `"original"` | No | With `artifactId`. Defaults to the newest version, else the Original |
 | `board` | number | No | A canvas board, counted from 0 in `canvas.json` order. Defaults to 0 |
+| `file` | string | No | An `.html` file inside the version or folder, drawn as a board of its own. Not with `board` |
+| `width` | number | No | With `file`: the width it is drawn at, 240 to 3840. Defaults to the width `canvas.json` gives the file, else 1280 |
 | `selector` | string | No | Cuts the picture to the first element this CSS selector finds on the board |
 | `crop` | object | No | `x`, `y`, `width` and `height` in the board's own pixels. Not with `selector` |
-| `taskId` | string | No | Defaults to the caller's own task |
+| `taskId` | string | No | With `artifactId`. Defaults to the caller's own task |
+
+**A picture of what is not saved.** With `path`, main reads the files where the agent runs, as a
+save does (the host for an SSH project), and runs a save's checks on them. It serves them from
+memory under a one-off address (`withOneOffViewerUrl`, `artifact-actions.ts`), draws the board
+(`draftPicture`), and drops the address whether or not the picture drew. Nothing is saved, no
+artifact is made and no view hears of it, so a session with no task can call it. The first local
+canvas run saved 15 scratch frames as boards only to look at them (#1449).
+
+**One file as a board.** With `file`, the one-off address answers `canvas.json` with a manifest
+whose only board is that file, so an HTML file the canvas does not list draws like one it does. A
+saved version's own address is untouched. A folder of loose HTML files, with no `canvas.json` and
+no `index.html`, is pictured only this way, and a call that names no `file` is answered with the
+folder's HTML files.
+
+**One at a time.** Every picture, a card's and the Timeline's included, is drawn in one queue
+(`inCaptureOrder`), each in a hidden page of its own. Ten drawn at once made Chromium fail one
+with a bare compositor error. A capture Chromium fails is asked for a second time, and a second
+failure is answered with "The picture could not be drawn this time. Call
+kangentic_artifact_picture again for this board." and reported (`picture_capture`).
 
 The board is a sandboxed frame no page can read, so main asks the frame itself for the element's
 box and places it where the frame is drawn. The file goes to the caller's captures folder inside its
@@ -323,14 +352,17 @@ instead. A first save in a To Do task opens nothing for the same reason, now or 
 How an agent lays out a canvas is the design guide: Settings > Artifacts > Design guide, or the
 built-in `DEFAULT_DESIGN_GUIDE` (`src/shared/artifacts/design-guide.ts`). It reaches an agent
 inside a `<design_guide>` block that opens by saying it replaces any earlier guide
-(`designGuideBlock`, `src/main/artifacts/design-guide-block.ts`), two ways:
+(`designGuideBlock`, `src/main/artifacts/design-guide-block.ts`), three ways:
 
 - **With the first notes or Edit** an agent conversation gets from the Artifacts view.
-- **In a column's own message**, when that message holds the `{{design_guide}}` template variable.
-  This repo's own Design column's does (`kangentic.json`), so an agent that draws there has the
-  guide before its first drawing instead of meeting it with the owner's first note.
+- **With the first brief the task's own agent sends its Design agent**
+  (`kangentic_send_session_message` with `agent: "design"`), ahead of the brief. This repo's own
+  Design column works this way (`kangentic.json`): its message has the task's agent brief the
+  Design agent, so the agent that draws has the guide before its first drawing.
+- **In a column's own message**, when that message holds the `{{design_guide}}` template variable,
+  for a board whose own agent draws.
 
-Both are counted in one record, the
+All three are counted in one record, the
 [`design_guide_deliveries` table](../../database/session-tables.md#design_guide_deliveries-table),
 so a conversation gets the guide once however it arrived. Every text Kangentic gives a task's
 session passes one point (`recordKangenticTypedInProject`), and a block found there is recorded
@@ -341,6 +373,34 @@ or an Edit whose paste failed. The next note then carries the guide again.
 The built-in guide names the tools by their real names, and
 `tests/unit/agent-text-tool-names.test.ts` fails on a `kangentic_*` name in the guide, the Design
 agent's prompt, the server instructions or a `kangentic.json` message that no tool is registered
-under. It asks for a rough first version in the first few minutes, saved with
-`kangentic_artifact_save`, then more saves as the drawing fills in. Saves in one turn replace that
-turn's version, so the owner watches one version improve.
+under. It asks for a canvas built in passes: a first save within a few minutes, with every board's
+headings, wells and options as plain boxes, then a save after each pass that changes what the owner
+sees. Each pass builds on the files the last one saved. Saves in one turn replace that turn's
+version, so the owner watches one version improve. It asks for one check of the render with
+`kangentic_artifact_picture`, on the last pass, with one picture per board. The first local canvas
+run (#1447) saved first after 19 minutes and took 26 pictures, which is what the paragraph answers.
+
+The same brief, measured again on 2026-12-14 with the paragraph in place and the task's Design agent
+drawing (Opus 5.5, one run at each effort, times counted from the card entering the Design column):
+
+| | #1447, the task's agent drew, high | Design agent, high | Design agent, medium |
+|---|---|---|---|
+| Brief sent by the task's agent | none | 41 s | 40 s |
+| Design agent at its input box | none | 3.3 s after the send | 3.3 s after the send |
+| First save | 19 min | 1.3 min | 5.5 min |
+| Last save | not recorded | 15.2 min | 6.4 min |
+| Turn end | 25 min | 15.6 min | 6.5 min |
+| Tool calls, both agents | 252 | 104 | 61 |
+| Picture calls | 26 | 8 | 5 |
+| Saves | 7 | 7 | 4 |
+| Context at the end, drawing agent | 305k tokens | 363k tokens | 241k tokens |
+| Cost, both agents | $16.56 | $11.16 | $4.34 |
+| Designs the task's agent drew | all of it | none | none |
+
+No picture call failed in either run, and both checked unsaved boards by `path`. At high effort the
+first save was the plain-box pass the guide asks for. At medium the agent drew for five minutes
+before its first save. Both canvases have four boards. The high run drew each window at full
+width with Current and three options per decision. The medium run drew its windows narrower, gave
+one decision a fourth option, and left one board unchecked after its last change. One run at each
+effort is an indication, not a ranking, so the effort stays the owner's setting
+(`artifacts.designAgent.effort`).

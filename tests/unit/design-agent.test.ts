@@ -579,17 +579,37 @@ describe('warmDesignAgent', () => {
   });
 
   it.each([
-    ['its task is closed', () => undefined, true],
-    ['its task is open', () => isTaskOpen.mockReturnValue(true), false],
-    ['its task is open and Settings names no Design agent', () => { isTaskOpen.mockReturnValue(true); designAgentConfig = null; }, true],
-    ['it was messaged', (sessionId: string) => message(sessionId), false],
-  ])('checks each minute, when %s', async (_what, arrange, ends) => {
+    ['its task is closed', () => undefined, 'task closed'],
+    ['its task is open', () => isTaskOpen.mockReturnValue(true), null],
+    ['its task is open and Settings names no Design agent', () => { isTaskOpen.mockReturnValue(true); designAgentConfig = null; }, 'choice changed'],
+    ['it was messaged', (sessionId: string) => message(sessionId), null],
+  ])('checks each minute and ends at the second check that agrees, when %s', async (_what, arrange, endsFor) => {
     const { sessionId } = await warm('task-minute');
     arrange(sessionId);
+    const logged = vi.spyOn(console, 'log').mockImplementation(() => undefined);
 
     vi.advanceTimersByTime(60_000);
+    expect(kill).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(60_000);
 
-    expect(kill).toHaveBeenCalledTimes(ends ? 1 : 0);
+    expect(kill).toHaveBeenCalledTimes(endsFor ? 1 : 0);
+    const reasons = logged.mock.calls.map(([line]) => String(line)).filter((line) => line.includes('ended unused'));
+    expect(reasons).toEqual(endsFor ? [expect.stringContaining(`ended unused: ${endsFor}`)] : []);
+    logged.mockRestore();
+  });
+
+  it('keeps one whose task read as closed at one check and open at the next', async () => {
+    await warm('task-handover');
+
+    vi.advanceTimersByTime(60_000);
+    isTaskOpen.mockReturnValue(true);
+    vi.advanceTimersByTime(60_000);
+    isTaskOpen.mockReturnValue(false);
+    vi.advanceTimersByTime(60_000);
+    expect(kill).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(60_000);
+    expect(kill).toHaveBeenCalledTimes(1);
   });
 
   it('leaves one alone whose first message is on its way', async () => {

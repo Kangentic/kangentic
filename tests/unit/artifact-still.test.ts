@@ -26,13 +26,40 @@ const page = vi.hoisted(() => ({
   selectorAnswer: null as unknown,
   /** The script text the board frame was asked to run. */
   selectorScripts: [] as string[],
+  /** Hidden pages held right now, and the most held at once. */
+  openPages: 0,
+  mostOpenPages: 0,
+  /** The viewer URLs pages were opened on, in the order they opened. */
+  openedUrls: [] as string[],
+  /** How many of the next capturePage calls throw, as Chromium does under load. */
+  captureThrows: 0,
+  /** A viewer URL whose page throws before it draws anything. */
+  brokenUrl: null as string | null,
 }));
 
 vi.mock('../../src/main/browser/browser-lane-manager', () => ({
   withArtifactStillPage: async (
-    input: { height: number },
+    input: { height: number; url: string },
     work: (guest: unknown, resize: (width: number, height: number) => void) => Promise<unknown>,
   ) => {
+    page.openPages += 1;
+    page.mostOpenPages = Math.max(page.mostOpenPages, page.openPages);
+    page.openedUrls.push(input.url);
+    try {
+      // A real page takes a moment to open, which is when a second one would start beside it.
+      await new Promise((resolve) => setTimeout(resolve, 1));
+      if (input.url === page.brokenUrl) throw new Error('the page is gone');
+      return await drawOn(input, work);
+    } finally {
+      page.openPages -= 1;
+    }
+  },
+}));
+
+const drawOn = vi.hoisted(() => async (
+    input: { height: number },
+    work: (guest: unknown, resize: (width: number, height: number) => void) => Promise<unknown>,
+  ): Promise<unknown> => {
     page.height = input.height;
     page.width = (input as { width?: number }).width ?? 1280;
     const image = { isEmpty: () => false, resize: ({ width }: { width: number }) => { page.shrunkTo.push(width); return image; }, toJPEG: () => Buffer.from('picture') };
@@ -57,6 +84,10 @@ vi.mock('../../src/main/browser/browser-lane-manager', () => ({
         return true;
       },
       capturePage: async (rect?: { x: number; y: number; width: number; height: number }) => {
+        if (page.captureThrows > 0) {
+          page.captureThrows -= 1;
+          throw new Error('UnknownVizError');
+        }
         page.capturedAt.push(page.height);
         page.capturedRects.push(rect);
         return image;
@@ -67,10 +98,9 @@ vi.mock('../../src/main/browser/browser-lane-manager', () => ({
       page.width = width;
       page.height = height;
     });
-  },
-}));
+  });
 
-const { artifactPicture, artifactStill, cropOnPage, keptStillCache, PictureSelectorMiss } = await import('../../src/main/artifacts/local/artifact-still');
+const { artifactPicture, artifactStill, cropOnPage, draftPicture, keptStillCache, PictureCaptureFailed, PictureSelectorMiss } = await import('../../src/main/artifacts/local/artifact-still');
 
 const artifact = {
   id: 'aaaaaaaaaaaa',
@@ -193,6 +223,68 @@ describe('artifactPicture', () => {
     page.selectorAnswer = [0, 0, 10, 10];
     await expect(artifactPicture(artifact, viewerUrl, 1, 0, { selector: '.x' })).rejects.toMatchObject({ reason: 'missing' });
     expect(page.capturedRects).toEqual([]);
+  });
+});
+
+// Ten pictures asked for at once each held a hidden page, and Chromium failed one with a bare
+// compositor error (#1449).
+describe('pictures drawn one at a time', () => {
+  const viewerUrlFor = (name: string) => async () => () => `http://127.0.0.1/${name}`;
+
+  beforeEach(() => {
+    page.mostOpenPages = 0;
+    page.openedUrls = [];
+    page.capturedAt = [];
+    page.captureThrows = 0;
+    page.brokenUrl = null;
+    page.stillHeight = '900';
+    page.stillWidth = undefined;
+  });
+
+  it('holds one hidden page at a time, in the order the pictures were asked for', async () => {
+    const names = Array.from({ length: 10 }, (_unused, index) => `board-${index}`);
+    const pictures = await Promise.all(names.map((name) => artifactPicture(artifact, viewerUrlFor(name), 1, 0)));
+    expect(pictures.every((picture) => picture !== null)).toBe(true);
+    expect(page.mostOpenPages).toBe(1);
+    expect(page.openedUrls).toEqual(names.map((name) => `http://127.0.0.1/${name}`));
+  });
+
+  it('draws the next picture after one whose page threw', async () => {
+    page.brokenUrl = 'http://127.0.0.1/broken';
+    const [broken, next] = await Promise.allSettled([
+      artifactPicture(artifact, viewerUrlFor('broken'), 1, 0),
+      artifactPicture(artifact, viewerUrlFor('next'), 1, 0),
+    ]);
+    expect(broken.status).toBe('rejected');
+    expect(next).toMatchObject({ status: 'fulfilled' });
+    expect(page.capturedAt).toHaveLength(1);
+  });
+
+  it('asks Chromium a second time when a capture throws', async () => {
+    page.captureThrows = 1;
+    expect(await artifactPicture(artifact, viewerUrlFor('retried'), 1, 0)).not.toBeNull();
+    expect(page.capturedAt).toHaveLength(1);
+  });
+
+  it('draws files no version holds on the still page of the board asked for, in the same line as every other picture', async () => {
+    const urlFor = (query: Record<string, string>): string => `http://127.0.0.1/draft?${new URLSearchParams(query).toString()}`;
+    const [saved, draft] = await Promise.all([
+      artifactPicture(artifact, viewerUrlFor('saved'), 1, 0),
+      draftPicture(urlFor, 2, { x: 0, y: 0, width: 100, height: 50 }),
+    ]);
+    expect(saved).not.toBeNull();
+    expect(draft).not.toBeNull();
+    expect(page.mostOpenPages).toBe(1);
+    // A saved version asks for its address first, so the draft may open ahead of it.
+    expect([...page.openedUrls].sort()).toEqual(['http://127.0.0.1/draft?v=1&still=1&b=2', 'http://127.0.0.1/saved']);
+  });
+
+  it('says the picture could not be drawn when the second ask throws too', async () => {
+    page.captureThrows = 2;
+    const failure: unknown = await artifactPicture(artifact, viewerUrlFor('failed'), 1, 0).catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(PictureCaptureFailed);
+    // Chromium's own error rides along for the report, never for the agent.
+    expect((failure as Error).cause).toMatchObject({ message: 'UnknownVizError' });
   });
 });
 

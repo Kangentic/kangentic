@@ -174,7 +174,48 @@ async function selectorBox(guest: WebContents, selector: string): Promise<Pictur
   return { x: board.x + left * board.zoom, y: board.y + top * board.zoom, width: width * board.zoom, height: height * board.zoom };
 }
 
+/** The page was drawn and Chromium still handed back no picture, twice. Asking again is the fix. */
+export class PictureCaptureFailed extends Error {
+  constructor(cause: unknown) {
+    super('The picture could not be drawn.', { cause });
+    this.name = 'PictureCaptureFailed';
+  }
+}
+
+/** The capture now running or last run, settled either way before the next one starts. */
+let lastCapture: Promise<void> = Promise.resolve();
+
+/**
+ * One capture at a time, in the order asked. Each holds a hidden page of its own, and ten of them
+ * drawn at once made Chromium fail one with a bare compositor error (#1449).
+ */
+function inCaptureOrder<T>(work: () => Promise<T>): Promise<T> {
+  const running = lastCapture.then(work);
+  // report-ok: the same rejection goes to the capture's own caller; the next capture only waits for it to end
+  lastCapture = running.then(() => undefined, () => undefined);
+  return running;
+}
+
+/** The page's picture, asked for a second time when the first ask throws. */
+async function capturedPage(guest: WebContents, rect: PictureCrop | undefined): Promise<NativeImage> {
+  const take = (): Promise<NativeImage> => (rect ? guest.capturePage(rect) : guest.capturePage());
+  try {
+    return await take();
+  } catch {
+    // report-ok: asked once more below, and that failure is thrown to the caller, which reports it
+    try {
+      return await take();
+    } catch (error) {
+      throw new PictureCaptureFailed(error);
+    }
+  }
+}
+
 async function capture(url: string, purpose: StillPurpose, target?: PictureTarget): Promise<NativeImage | null> {
+  return inCaptureOrder(() => captureNow(url, purpose, target));
+}
+
+async function captureNow(url: string, purpose: StillPurpose, target?: PictureTarget): Promise<NativeImage | null> {
   return withArtifactStillPage({ url, width: PAGE_WIDTH, height: PAGE_HEIGHT }, async (guest, resize) => {
     const deadline = Date.now() + READY_TIMEOUT_MS;
     for (;;) {
@@ -192,7 +233,7 @@ async function capture(url: string, purpose: StillPurpose, target?: PictureTarge
       rect = cropOnPage(crop, { width: pageWidth, height: pageHeight }) ?? undefined;
       if (!rect) return null;
     }
-    const image = rect ? await guest.capturePage(rect) : await guest.capturePage();
+    const image = await capturedPage(guest, rect);
     return image.isEmpty() ? null : image;
   });
 }
@@ -224,6 +265,22 @@ export async function artifactPicture(
   if (!drawn) return null;
   const urlFor = await viewerUrl();
   return capture(urlFor({ ...drawn.query, still: '1', b: String(board) }), 'copy', target);
+}
+
+/** The version a draft's files are asked for under. No version holds them, so the number names nothing. */
+export const DRAFT_PICTURE_VERSION = 1;
+
+/**
+ * One board of files no version lists as one: a folder an agent has not saved yet, or one HTML
+ * file served as a board of its own (`kangentic_artifact_picture`, #1449). Drawn the way a
+ * version's board is. The caller serves the files and stops serving them after.
+ */
+export async function draftPicture(
+  urlFor: (query: Record<string, string>) => string,
+  board: number,
+  target?: PictureTarget,
+): Promise<NativeImage | null> {
+  return capture(urlFor({ v: String(DRAFT_PICTURE_VERSION), still: '1', b: String(board) }), 'copy', target);
 }
 
 /**

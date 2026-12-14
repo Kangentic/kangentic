@@ -11,24 +11,30 @@
  * ([[mcp-tool-host-values]]): the host's for a remote project.
  */
 
+import fs from 'node:fs/promises';
 import path from 'node:path';
-import { CANVAS_MANIFEST_FILE, MAX_BOARD_TITLE_LENGTH, PAGE_ENTRY_FILE, parseCanvasManifest } from '../../../shared/artifacts/canvas-manifest';
-import { cleanArtifactName, isLocalArtifactId, latestVersion } from '../../../shared/artifacts/local-artifacts';
+import type { NativeImage } from 'electron';
+import {
+  CANVAS_MANIFEST_FILE, MAX_BOARD_TITLE_LENGTH, MAX_BOARD_WIDTH, MIN_BOARD_WIDTH, PAGE_ENTRY_FILE, isSafeRelativeFile, parseCanvasManifest,
+  type CanvasBoard, type CanvasManifest,
+} from '../../../shared/artifacts/canvas-manifest';
+import { MAX_ARTIFACT_VERSION_BYTES, cleanArtifactName, isLocalArtifactId, latestVersion } from '../../../shared/artifacts/local-artifacts';
 import type { LocalArtifact, Swimlane, Task, TaskDetailViewState } from '../../../shared/types';
 import { TaskRepository } from '../../db/repositories/task-repository';
 import { SwimlaneRepository } from '../../db/repositories/swimlane-repository';
-import { HostTransferError } from '../../remote/host-transfer';
+import { HostTransferError, readHostBytes } from '../../remote/host-transfer';
 import { agentPathsOf } from '../../remote/host-paths';
 import { agentRunFolderFor, drawingFolderFor } from '../../artifacts/drawing-folder';
 import type { OriginalInput } from '../../artifacts/local/artifact-originals';
 import { readHostSource, readLocalSource } from '../../artifacts/local/artifact-source-files';
 import { READABLE_COPY_FILE } from '../../artifacts/local/file-originals';
-import { LocalArtifactRefusal, type ArtifactFileInput, type LocalArtifactStore } from '../../artifacts/local/local-artifact-store';
+import { LocalArtifactRefusal, checkVersionFiles, type ArtifactFileInput, type LocalArtifactStore } from '../../artifacts/local/local-artifact-store';
 import { artifactStoreFor, drawingsFsFor, hostUnavailableRefusal, localArtifactEvents, refreshLocalArtifactIndex, type ArtifactPlace } from '../../artifacts/local/local-artifact-service';
 import { buildTurnOf, buildVersionFor, noteBuildSave } from '../../artifacts/local/artifact-builds';
 import { artifactServerKey, runningArtifactServer } from '../../artifacts/local/artifact-server';
-import { removeArtifactParts, servedViewerUrl, type ArtifactRemoval } from '../../artifacts/local/artifact-actions';
-import { artifactPicture, PictureSelectorMiss, type PictureTarget } from '../../artifacts/local/artifact-still';
+import { removeArtifactParts, servedViewerUrl, withOneOffViewerUrl, type ArtifactRemoval } from '../../artifacts/local/artifact-actions';
+import { artifactPicture, draftPicture, PictureCaptureFailed, PictureSelectorMiss, type PictureTarget } from '../../artifacts/local/artifact-still';
+import { READ_ROUTING_LINE, artifactRoutingLine } from '../../artifacts/design-roles';
 import { createChokepointReporter } from '../../analytics/handled-report';
 import { resolveTask } from './task-resolver';
 import type { CommandContext, CommandResponse } from './types';
@@ -39,10 +45,30 @@ function isRefusal(error: unknown): error is LocalArtifactRefusal | HostTransfer
   return error instanceof LocalArtifactRefusal || error instanceof HostTransferError;
 }
 
-/** Run a tool's work, answering a refusal (a limit, a missing file, a host that is gone) as the agent's error. Anything else is thrown. */
-async function answering(work: () => Promise<CommandResponse>): Promise<CommandResponse> {
+/**
+ * A tool's answer, and what it says about who draws a design (#1449). `savedDesign`: the call
+ * saved a canvas or took an Original, the two shapes that are only ever designs. `own`: the
+ * message carries its own line about it. Neither reaches the caller.
+ */
+interface ArtifactAnswer extends CommandResponse {
+  routing?: 'savedDesign' | 'own';
+}
+
+/**
+ * Run a tool's work, answering a refusal (a limit, a missing file, a host that is gone) as the
+ * agent's error. Anything else is thrown. Where the task has a Design agent, an answer to any
+ * other agent ends on the line that sends a design to it (`design-roles.ts`).
+ */
+async function answering(context: CommandContext, work: () => Promise<ArtifactAnswer>): Promise<CommandResponse> {
   try {
-    return await work();
+    const { routing, ...response } = await work();
+    if (!response.success || response.message === undefined || routing === 'own') return response;
+    const savedDesign = routing === 'savedDesign';
+    const line = artifactRoutingLine(context.designRole, savedDesign);
+    if (line === null) return response;
+    // Counted when a design run is measured: the task's agent drew what its Design agent draws.
+    if (savedDesign) console.log(`[ARTIFACTS] design saved by the task's agent (session ${(context.callerSessionId ?? 'none').slice(0, 8)})`);
+    return { ...response, message: `${response.message}\n${line}` };
   } catch (error) {
     if (isRefusal(error)) return { success: false, error: error.message };
     throw error;
@@ -200,7 +226,7 @@ export async function handleArtifactSave(params: Record<string, unknown>, contex
   if ('success' in resolved) return resolved;
   const { task, tasks } = resolved;
 
-  return answering(async () => {
+  return answering(context, async () => {
     const store = storeOf(context);
     const paths = agentPathsOf(context);
     const files = await filesAtAgentPath(context, sourcePath);
@@ -231,6 +257,7 @@ export async function handleArtifactSave(params: Record<string, unknown>, contex
         folder: folderForAgent(store, context, task.id, saved.artifact.id, saved.version),
         location: paths.location,
       },
+      routing: saved.artifact.kind === 'canvas' ? 'savedDesign' : undefined,
     };
   });
 }
@@ -266,7 +293,7 @@ async function captureBoardInto(
   context: CommandContext,
   task: Task,
   captured: OriginalInput,
-): Promise<CommandResponse> {
+): Promise<ArtifactAnswer> {
   const named = await namedArtifact(params, storeOf(context), task);
   if ('success' in named) return named;
   const { artifact } = named;
@@ -295,6 +322,7 @@ async function captureBoardInto(
       `Change the copy as the design needs, then save the folder with kangentic_artifact_save and artifactId ${artifact.id}.`,
     ].join('\n'),
     data: { artifactId: artifact.id, file: forAgent(filePath), drawingFolder: forAgent(folder), board, location: paths.location },
+    routing: 'savedDesign',
   };
 }
 
@@ -319,7 +347,7 @@ export async function handleArtifactOriginal(params: Record<string, unknown>, co
   if ('success' in resolved) return resolved;
   const { task, tasks } = resolved;
 
-  return answering(async () => {
+  return answering(context, async () => {
     if (intoArtifact) return captureBoardInto(params, context, task, captured!);
     const store = storeOf(context);
     const paths = agentPathsOf(context);
@@ -342,6 +370,7 @@ export async function handleArtifactOriginal(params: Record<string, unknown>, co
         `Copy them to ${drawingFolder}, change the copy, and save it with kangentic_artifact_save and artifactId ${artifact.id}. The Original itself never changes.`,
       ].join('\n'),
       data: { artifactId: artifact.id, folder, drawingFolder, location: paths.location },
+      routing: 'savedDesign',
     };
   });
 }
@@ -373,7 +402,7 @@ export async function handleArtifactList(params: Record<string, unknown>, contex
   const resolved = taskOf(params, context);
   if ('success' in resolved) return resolved;
   const { task } = resolved;
-  return answering(async () => {
+  return answering(context, async () => {
     const store = storeOf(context);
     const artifacts = await store.list(task.id);
     if (artifacts.length === 0) {
@@ -398,7 +427,7 @@ export async function handleArtifactRead(params: Record<string, unknown>, contex
   const resolved = taskOf(params, context);
   if ('success' in resolved) return resolved;
   const { task } = resolved;
-  return answering(async () => {
+  return answering(context, async () => {
     const store = storeOf(context);
     const named = await namedArtifact(params, store, task);
     if ('success' in named) return named;
@@ -428,8 +457,17 @@ export async function handleArtifactRead(params: Record<string, unknown>, contex
         lines.push(`${READABLE_COPY_FILE} beside it is a readable copy of a file you cannot read as it is.`);
       }
     }
-    lines.push('Copy the folder somewhere of your own to change it, then save the result with kangentic_artifact_save and this artifactId. A saved version never changes.');
-    return { success: true, message: lines.join('\n'), data: { artifactId: artifact.id, version, folder, location: agentPathsOf(context).location } };
+    // Where the task has a Design agent, a change to what was read is its work, not the reader's.
+    const sendsChanges = context.designRole === 'orchestrator';
+    lines.push(sendsChanges
+      ? READ_ROUTING_LINE
+      : 'Copy the folder somewhere of your own to change it, then save the result with kangentic_artifact_save and this artifactId. A saved version never changes.');
+    return {
+      success: true,
+      message: lines.join('\n'),
+      data: { artifactId: artifact.id, version, folder, location: agentPathsOf(context).location },
+      routing: sendsChanges ? 'own' : undefined,
+    };
   });
 }
 
@@ -469,17 +507,189 @@ function pictureTargetOf(params: Record<string, unknown>): { target?: PictureTar
   return { target: { x, y, width, height } };
 }
 
+/** The width a file pictured as a board of its own is drawn at when nothing says its width. */
+const LONE_BOARD_WIDTH = 1280;
+
+/** Which board a picture is of: one by its place on the canvas, or one HTML file as a board of its own. */
+type BoardPick = { board: number } | { file: string; width: number | null };
+
+function boardPickOf(params: Record<string, unknown>): { pick: BoardPick } | { error: string } {
+  const file = typeof params.file === 'string' && params.file.trim() !== '' ? params.file.trim() : null;
+  const hasBoard = params.board !== undefined && params.board !== null;
+  const hasWidth = params.width !== undefined && params.width !== null;
+  if (file === null) {
+    if (hasWidth) return { error: 'width goes with file. A canvas board is drawn at the width its canvas.json gives it.' };
+    const board = params.board ?? 0;
+    if (typeof board !== 'number' || !Number.isInteger(board) || board < 0) return { error: 'board is a board\'s place on the canvas, counted from 0. Omit it for the first.' };
+    return { pick: { board } };
+  }
+  if (hasBoard) return { error: 'Pass board or file, not both.' };
+  if (!isSafeRelativeFile(file) || !/\.html?$/i.test(file)) return { error: 'file is an .html file by its path inside the folder, like "frames/header.html".' };
+  const width = params.width;
+  if (hasWidth && (typeof width !== 'number' || !Number.isInteger(width) || width < MIN_BOARD_WIDTH || width > MAX_BOARD_WIDTH)) {
+    return { error: `width is a whole number of pixels from ${MIN_BOARD_WIDTH} to ${MAX_BOARD_WIDTH}.` };
+  }
+  return { pick: { file, width: typeof width === 'number' ? width : null } };
+}
+
+/** A `canvas.json` whose one board is `file`, at the width asked for, else the one `listed` gives it. */
+function loneBoardManifest(file: string, width: number | null, listed: readonly CanvasBoard[]): Buffer {
+  const known = listed.find((board) => board.file === file);
+  const title = (known?.title ?? file).slice(0, MAX_BOARD_TITLE_LENGTH);
+  const manifest: CanvasManifest = { boards: [{ file, title, width: width ?? known?.width ?? LONE_BOARD_WIDTH }] };
+  return Buffer.from(JSON.stringify(manifest), 'utf8');
+}
+
+/** The boards a `canvas.json` lists, or none when there is no file or it does not parse. */
+function listedBoards(manifestBytes: Buffer | null): CanvasBoard[] {
+  const parsed = manifestBytes ? parseCanvasManifest(manifestBytes.toString('utf8')) : null;
+  return parsed && 'manifest' in parsed ? parsed.manifest.boards : [];
+}
+
+/** One file of an unsaved folder: its bytes, or a file too large to hold read from where it is. */
+async function draftFileBytes(context: CommandContext, file: ArtifactFileInput): Promise<Buffer | null> {
+  if ('bytes' in file) return file.bytes;
+  const { place, path: filePath, size } = file.copyFrom;
+  // A picture needs it whole, in memory. Past a version's limit it is left out of the picture.
+  if (size > MAX_ARTIFACT_VERSION_BYTES) return null;
+  if (place === 'local') {
+    try {
+      return await fs.readFile(filePath);
+    } catch { // report-ok: a file the agent removed since the folder was listed is left out of its own picture
+      return null;
+    }
+  }
+  const access = context.hostAccess?.() ?? null;
+  if (!access) return null;
+  const read = await readHostBytes(access, filePath, MAX_ARTIFACT_VERSION_BYTES);
+  return read.kind === 'bytes' ? read.bytes : null;
+}
+
+/** What one picture call draws, and the words its reply uses. */
+interface PictureSubject {
+  /** What the picture is of: `"Pricing" v2`, or the path of what is not saved. */
+  label: string;
+  /** The board's place and title, or empty for a page. */
+  where: string;
+  draw: () => Promise<NativeImage | null>;
+  /** Where the agent finds the board's HTML, for a selector that matched nothing. */
+  selectorHint: string;
+  /** Said after the picture's own line. */
+  note: string;
+}
+
+/** Draw the subject, write the picture through the caller's capture folder, and answer. */
+async function pictured(subject: PictureSubject, target: PictureTarget | undefined, savePicture: NonNullable<CommandContext['savePicture']>): Promise<CommandResponse> {
+  let image: NativeImage | null;
+  try {
+    image = await subject.draw();
+  } catch (error) {
+    if (error instanceof PictureSelectorMiss) return { success: false, error: `${error.message} ${subject.selectorHint}` };
+    if (error instanceof PictureCaptureFailed) {
+      // The agent gets a sentence it can act on, so the failure is reported here or nowhere.
+      artifactToolsReporter.report(error, { tags: { stage: 'picture_capture' } });
+      return { success: false, error: 'The picture could not be drawn this time. Call kangentic_artifact_picture again for this board.' };
+    }
+    throw error;
+  }
+  if (!image) {
+    return { success: false, error: `${subject.label} has no picture: it is a PDF, audio or a plain file, its page did not draw, or the crop is off the board.` };
+  }
+  const delivered = await savePicture(image.toPNG());
+  const size = image.getSize();
+  const part = target === undefined ? 'the whole board' : 'selector' in target ? `the element ${target.selector} finds` : 'the crop you named';
+  return {
+    success: true,
+    message: `Saved a picture of ${subject.label},${subject.where} ${part}, to ${delivered.filePath} (${size.width}x${size.height} pixels). Read it with your own Read tool, or copy it where you need it. ${subject.note}`,
+    data: {
+      filePath: delivered.filePath,
+      location: delivered.location,
+      ...(delivered.localFilePath ? { localFilePath: delivered.localFilePath } : {}),
+      width: size.width,
+      height: size.height,
+      bytes: delivered.bytes,
+    },
+  };
+}
+
+function boardCountLine(count: number): string {
+  return `${count} ${count === 1 ? 'board' : 'boards'}, counted from 0`;
+}
+
+function whereOf(board: number, title: string): string {
+  return title === '' ? '' : ` board ${board} "${title}",`;
+}
+
+/** A picture of a file or folder that is not saved (#1449): served for this one call, saved nowhere. */
+async function draftPictureOf(
+  context: CommandContext,
+  sourcePath: string,
+  pick: BoardPick,
+  target: PictureTarget | undefined,
+  savePicture: NonNullable<CommandContext['savePicture']>,
+): Promise<CommandResponse> {
+  const files = await filesAtAgentPath(context, sourcePath);
+  const byPath = new Map(files.map((file) => [file.path, file]));
+  const manifestFile = byPath.get(CANVAS_MANIFEST_FILE);
+  const listed = listedBoards(manifestFile && 'bytes' in manifestFile ? manifestFile.bytes : null);
+  const htmlFiles = files.map((file) => file.path).filter((file) => /\.html?$/i.test(file)).sort();
+  let board = 0;
+  let where: string;
+  let manifestBytes: Buffer | null = null;
+  if ('file' in pick) {
+    if (!byPath.has(pick.file)) {
+      return { success: false, error: `${sourcePath} holds no ${pick.file}. Its HTML files: ${htmlFiles.length === 0 ? 'none' : htmlFiles.join(', ')}.` };
+    }
+    manifestBytes = loneBoardManifest(pick.file, pick.width, listed);
+    where = ` ${pick.file},`;
+  } else {
+    if (!manifestFile && !byPath.has(PAGE_ENTRY_FILE)) {
+      return { success: false, error: `${sourcePath} has no ${CANVAS_MANIFEST_FILE} and no ${PAGE_ENTRY_FILE}. Pass file to picture one of its HTML files: ${htmlFiles.length === 0 ? 'it holds none' : htmlFiles.join(', ')}.` };
+    }
+    // The checks a save makes, so a picture never shows what a save would refuse.
+    const kind = checkVersionFiles(files);
+    const count = kind === 'canvas' ? listed.length : 1;
+    if (pick.board >= count) return { success: false, error: `${sourcePath} has ${boardCountLine(count)}.` };
+    board = pick.board;
+    where = whereOf(board, kind === 'canvas' ? listed[board]?.title ?? '' : '');
+  }
+  const read = async (file: string): Promise<Buffer | null> => {
+    if (manifestBytes && file === CANVAS_MANIFEST_FILE) return manifestBytes;
+    const held = byPath.get(file);
+    return held ? draftFileBytes(context, held) : null;
+  };
+  return pictured({
+    label: sourcePath,
+    where,
+    draw: () => withOneOffViewerUrl(read, (urlFor) => draftPicture(urlFor, board, target)),
+    selectorHint: 'Read the board\'s HTML file for a selector.',
+    note: 'Nothing was saved: this is a picture of your own files.',
+  }, target, savePicture);
+}
+
 export async function handleArtifactPicture(params: Record<string, unknown>, context: CommandContext): Promise<CommandResponse> {
   const savePicture = context.savePicture;
   if (!savePicture) return { success: false, error: 'This connection cannot save pictures. Call kangentic_artifact_picture from an agent Kangentic started.' };
   const targetOf = pictureTargetOf(params);
   if ('error' in targetOf) return { success: false, error: targetOf.error };
-  const board = params.board ?? 0;
-  if (typeof board !== 'number' || !Number.isInteger(board) || board < 0) return { success: false, error: 'board is a board\'s place on the canvas, counted from 0. Omit it for the first.' };
+  const { target } = targetOf;
+  const pickOf = boardPickOf(params);
+  if ('error' in pickOf) return { success: false, error: pickOf.error };
+  const { pick } = pickOf;
+  const sourcePath = typeof params.path === 'string' ? params.path.trim() : '';
+  const namesArtifact = params.artifactId !== undefined && params.artifactId !== null && params.artifactId !== '';
+  if (sourcePath !== '') {
+    if (namesArtifact) return { success: false, error: 'Pass artifactId for a saved version, or path for files you have not saved, not both.' };
+    if (params.version !== undefined && params.version !== null) return { success: false, error: 'version goes with artifactId. A path has no versions.' };
+    return answering(context, () => draftPictureOf(context, sourcePath, pick, target, savePicture));
+  }
+  if (!namesArtifact) {
+    return { success: false, error: 'Pass artifactId for a saved version (kangentic_artifact_list names each artifact\'s id), or path for a file or folder you have not saved.' };
+  }
   const resolved = taskOf(params, context);
   if ('success' in resolved) return resolved;
   const { task } = resolved;
-  return answering(async () => {
+  return answering(context, async () => {
     const store = storeOf(context);
     const named = await namedArtifact(params, store, task);
     if ('success' in named) return named;
@@ -487,39 +697,39 @@ export async function handleArtifactPicture(params: Record<string, unknown>, con
     const picked = versionOf(artifact, params.version);
     if ('error' in picked) return { success: false, error: picked.error };
     const { version } = picked;
+    const label = `"${artifact.name}" ${versionLabel(version)}`;
+    const selectorHint = 'kangentic_artifact_read names the version\'s files, so you can read the board\'s HTML for a selector.';
+    const note = 'The owner\'s clipboard was not touched.';
+    if ('file' in pick) {
+      const boardFile = pick.file;
+      if (!await store.readFile(task.id, artifact.id, version, boardFile)) {
+        return { success: false, error: `${versionLabel(version)} of "${artifact.name}" holds no ${boardFile}. kangentic_artifact_read names its files.` };
+      }
+      const lone = loneBoardManifest(boardFile, pick.width, listedBoards(await store.readFile(task.id, artifact.id, version, CANVAS_MANIFEST_FILE)));
+      // Under a key of its own: the artifact's own address keeps serving its real canvas.json.
+      const read = (file: string): Promise<Buffer | null> => (file === CANVAS_MANIFEST_FILE
+        ? Promise.resolve(lone)
+        : store.readFile(task.id, artifact.id, version, file));
+      return pictured({
+        label,
+        where: ` ${boardFile},`,
+        draw: () => withOneOffViewerUrl(read, (urlFor) => draftPicture(urlFor, 0, target)),
+        selectorHint,
+        note,
+      }, target, savePicture);
+    }
     const boards = await boardsOf(store, task.id, artifact, version);
-    if (board >= boards.length) {
-      return { success: false, error: `${versionLabel(version)} of "${artifact.name}" has ${boards.length} ${boards.length === 1 ? 'board' : 'boards'}, counted from 0.` };
+    if (pick.board >= boards.length) {
+      return { success: false, error: `${versionLabel(version)} of "${artifact.name}" has ${boardCountLine(boards.length)}.` };
     }
     const scope = { projectId: context.projectId, taskId: task.id, place: placeOf(context) };
-    let image: Awaited<ReturnType<typeof artifactPicture>>;
-    try {
-      image = await artifactPicture(artifact, () => servedViewerUrl(scope, artifact.id), version, board, targetOf.target);
-    } catch (error) {
-      if (error instanceof PictureSelectorMiss) return { success: false, error: `${error.message} kangentic_artifact_read names the version's files, so you can read the board's HTML for a selector.` };
-      throw error;
-    }
-    if (!image) {
-      return { success: false, error: `${versionLabel(version)} of "${artifact.name}" has no picture: it is a PDF, audio or a plain file, its page did not draw, or the crop is off the board.` };
-    }
-    const delivered = await savePicture(image.toPNG());
-    const size = image.getSize();
-    const boardTitle = boards[board]?.title ?? '';
-    const where = boardTitle === '' ? '' : ` board ${board} "${boardTitle}",`;
-    const target = targetOf.target;
-    const part = target === undefined ? 'the whole board' : 'selector' in target ? `the element ${target.selector} finds` : 'the crop you named';
-    return {
-      success: true,
-      message: `Saved a picture of "${artifact.name}" ${versionLabel(version)},${where} ${part}, to ${delivered.filePath} (${size.width}x${size.height} pixels). Read it with your own Read tool, or copy it where you need it. The owner's clipboard was not touched.`,
-      data: {
-        filePath: delivered.filePath,
-        location: delivered.location,
-        ...(delivered.localFilePath ? { localFilePath: delivered.localFilePath } : {}),
-        width: size.width,
-        height: size.height,
-        bytes: delivered.bytes,
-      },
-    };
+    return pictured({
+      label,
+      where: whereOf(pick.board, boards[pick.board]?.title ?? ''),
+      draw: () => artifactPicture(artifact, () => servedViewerUrl(scope, artifact.id), version, pick.board, target),
+      selectorHint,
+      note,
+    }, target, savePicture);
   });
 }
 
@@ -531,7 +741,7 @@ export async function handleArtifactRename(params: Record<string, unknown>, cont
   const resolved = taskOf(params, context);
   if ('success' in resolved) return resolved;
   const { task, tasks } = resolved;
-  return answering(async () => {
+  return answering(context, async () => {
     const store = storeOf(context);
     const named = await namedArtifact(params, store, task);
     if ('success' in named) return named;
@@ -555,7 +765,7 @@ export async function handleArtifactDelete(params: Record<string, unknown>, cont
   const resolved = taskOf(params, context);
   if ('success' in resolved) return resolved;
   const { task, tasks } = resolved;
-  return answering(async () => {
+  return answering(context, async () => {
     const store = storeOf(context);
     const named = await namedArtifact(params, store, task);
     if ('success' in named) return named;
@@ -604,7 +814,7 @@ export async function handleArtifactOpen(params: Record<string, unknown>, contex
       error: `Task #${task.display_id} is in ${lane.name}, which runs no agent, so nothing switches its window to the Artifacts view. The owner opens its artifacts from the Artifacts chip on its card. Tell the owner which artifact to look at instead.`,
     };
   }
-  return answering(async () => {
+  return answering(context, async () => {
     const store = storeOf(context);
     const named = await namedArtifact(params, store, task);
     if ('success' in named) return named;

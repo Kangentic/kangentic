@@ -41,6 +41,7 @@ import { startMcpHttpServer, type McpHttpServerHandle } from './agent/mcp-http-s
 import { ARTIFACT_VIEWER_FOLDER, closeArtifactServer, configureArtifactServer } from './artifacts/local/artifact-server';
 import { setMcpRelayServer } from './pty/readers/wsl-mcp-relay';
 import { holdTaskMessage } from './held-messages/held-messages';
+import { designAgentGateway } from './artifacts/design-agent-send';
 import { recordMcpServerStartFailure } from './agent/mcp-server-start-failure';
 import { readBrowserAutomationConfig } from './browser/browser-automation-config';
 import { browserPaneRegistry } from './browser/browser-pane-registry';
@@ -2248,6 +2249,7 @@ app.whenReady().then(async () => {
           sessionManager: ctx.sessionManager,
           terminalSubmit: ctx.terminalSubmit,
           holdTaskMessage: (input) => holdTaskMessage(ctx, input),
+          designAgent: designAgentGateway(ctx),
         };
       },
     );

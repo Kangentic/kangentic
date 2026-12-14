@@ -21,6 +21,7 @@ import { sanitizeProjectName } from './handler-helpers';
 import { PROJECT_TARGETING_PHRASES } from './project-mention';
 import { browserPaneRegistry } from '../../browser/browser-pane-registry';
 import type { RequestResolver } from './project-resolver';
+import { designInstructionsLine, type DesignRole } from '../../artifacts/design-roles';
 
 /** Maximum number of project names embedded in the instructions string. */
 export const INSTRUCTIONS_PROJECT_LIST_CAP = 20;
@@ -93,6 +94,7 @@ function buildBrowserSection(activeProjectId: string | null): string[] {
 export function buildServerInstructions(
   resolver: RequestResolver,
   browserAutomationEnabled = true,
+  designRole: DesignRole = 'unset',
 ): string {
   const projects = resolver.listProjects();
   const active = projects.find((project) => project.isActive);
@@ -119,7 +121,9 @@ export function buildServerInstructions(
     'EDITING A LONG TASK DESCRIPTION:',
     'For an incremental change to a long task description, prefer kangentic_update_task\'s `descriptionEdits` (exact find/replace, like the file Edit tool) or `appendDescription` over resending the whole `description`. They cost far fewer tokens and cannot silently drop or alter untouched sections.',
     '',
-    'For a design or a mockup, only draw. Save the app\'s page as it is with kangentic_artifact_original, then change a copy with kangentic_artifact_save. Never edit code for it.',
+    // Who draws a design depends on who is asking (#1449): a task's own agent sends it to the
+    // task's Design agent, and a Design agent, or any agent where none is set, draws it.
+    designInstructionsLine(designRole),
   ];
 
   if (browserAutomationEnabled) {

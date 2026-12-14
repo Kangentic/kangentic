@@ -4,6 +4,7 @@
  * delete and an agent's cannot drift apart in what they lock, forget or announce.
  */
 
+import { randomBytes } from 'node:crypto';
 import { versionsBefore } from '../../../shared/artifacts/local-artifacts';
 import type { LocalArtifact } from '../../../shared/types';
 import { withTaskLock } from '../../ipc/task-lifecycle-lock';
@@ -28,6 +29,24 @@ export async function servedViewerUrl(scope: ArtifactScope, artifactId: string):
     (version, file) => artifactStoreFor(scope.place).openFile(scope.taskId, artifactId, version, file),
   );
   return (query) => server.viewerUrl({ a: token, ...query });
+}
+
+/**
+ * Serve files no artifact holds for as long as `work` runs: under a key and a token of their
+ * own, dropped after, so nothing reaches them later and no cache keeps them (#1449).
+ */
+export async function withOneOffViewerUrl<Result>(
+  read: (file: string) => Promise<Buffer | null>,
+  work: (urlFor: (query: Record<string, string>) => string) => Promise<Result>,
+): Promise<Result> {
+  const server = await getArtifactServer();
+  const key = `one-off:${randomBytes(12).toString('hex')}`;
+  const token = server.register(key, (_version, file) => read(file));
+  try {
+    return await work((query) => server.viewerUrl({ a: token, ...query }));
+  } finally {
+    server.unregister(key);
+  }
 }
 
 /** What a delete takes: the whole artifact, one version, or every version before one. */
