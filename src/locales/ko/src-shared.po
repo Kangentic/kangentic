@@ -1540,6 +1540,10 @@ msgid "The column this automation belongs to."
 msgstr "이 자동화가 속한 열."
 
 #: src/shared/templates/task-template-vars.ts
+msgid "The design guide from Settings > Artifacts, for a column whose agent draws a canvas."
+msgstr ""
+
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "The linked tracker issue's key, such as a Jira key or a GitHub issue number."
 msgstr "연결된 트래커 이슈의 키(예: Jira 키 또는 GitHub 이슈 번호)."

@@ -1,7 +1,9 @@
 /**
  * The local artifact tools (#1370): an agent saves a page or a canvas into the
  * project, or the app's own page as an Original, lists a task's artifacts, and
- * reads one version's files. Nothing here
+ * reads one version's files. With an artifactId, the app's page is instead
+ * written into the task's drawing folder as one more board, and no artifact is
+ * made or changed (`captureBoardInto`, #1448). Nothing here
  * publishes anywhere: the files stay in the project, and on the host for a
  * remote project.
  *
@@ -10,18 +12,18 @@
  */
 
 import path from 'node:path';
-import { CANVAS_MANIFEST_FILE, PAGE_ENTRY_FILE, parseCanvasManifest } from '../../../shared/artifacts/canvas-manifest';
+import { CANVAS_MANIFEST_FILE, MAX_BOARD_TITLE_LENGTH, PAGE_ENTRY_FILE, parseCanvasManifest } from '../../../shared/artifacts/canvas-manifest';
 import { cleanArtifactName, isLocalArtifactId, latestVersion } from '../../../shared/artifacts/local-artifacts';
 import type { LocalArtifact, Task, TaskDetailViewState } from '../../../shared/types';
 import { TaskRepository } from '../../db/repositories/task-repository';
 import { HostTransferError } from '../../remote/host-transfer';
 import { agentPathsOf } from '../../remote/host-paths';
-import { drawingFolderFor } from '../../artifacts/drawing-folder';
+import { agentRunFolderFor, drawingFolderFor } from '../../artifacts/drawing-folder';
 import type { OriginalInput } from '../../artifacts/local/artifact-originals';
 import { readHostSource, readLocalSource } from '../../artifacts/local/artifact-source-files';
 import { READABLE_COPY_FILE } from '../../artifacts/local/file-originals';
 import { LocalArtifactRefusal, type ArtifactFileInput, type LocalArtifactStore } from '../../artifacts/local/local-artifact-store';
-import { artifactStoreFor, hostUnavailableRefusal, localArtifactEvents, refreshLocalArtifactIndex, type ArtifactPlace } from '../../artifacts/local/local-artifact-service';
+import { artifactStoreFor, drawingsFsFor, hostUnavailableRefusal, localArtifactEvents, refreshLocalArtifactIndex, type ArtifactPlace } from '../../artifacts/local/local-artifact-service';
 import { buildTurnOf, buildVersionFor, noteBuildSave } from '../../artifacts/local/artifact-builds';
 import { artifactServerKey, runningArtifactServer } from '../../artifacts/local/artifact-server';
 import { removeArtifactParts, servedViewerUrl, type ArtifactRemoval } from '../../artifacts/local/artifact-actions';
@@ -226,12 +228,80 @@ export async function handleArtifactSave(params: Record<string, unknown>, contex
 
 const SCREENSHOT_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif']);
 
-/** An agent's own capture of the app, as a new artifact's Original: its pane's page, or a screenshot it took. */
+/** The longest file name a captured board gets, before its `.html`. */
+const MAX_BOARD_FILE_STEM = 60;
+
+/** A board file's name from its title: lowercase words joined by dashes. A title with no Latin letter or digit is `screen`. */
+function boardFileName(title: string): string {
+  const stem = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, MAX_BOARD_FILE_STEM).replace(/-+$/, '');
+  return `${stem === '' ? 'screen' : stem}.html`;
+}
+
+/** The captured page and the width it was read at, from a pane capture's files. */
+function capturedPageOf(captured: OriginalInput): { bytes: Buffer; width: number } {
+  const page = captured.files.find((file) => file.path === PAGE_ENTRY_FILE);
+  const manifestFile = captured.files.find((file) => file.path === CANVAS_MANIFEST_FILE);
+  const parsed = manifestFile && 'bytes' in manifestFile ? parseCanvasManifest(manifestFile.bytes.toString('utf8')) : null;
+  const width = parsed && 'manifest' in parsed ? parsed.manifest.boards[0]?.width : undefined;
+  if (!page || !('bytes' in page) || width === undefined) throw new Error('A pane capture came without its page or its width.');
+  return { bytes: page.bytes, width };
+}
+
+/**
+ * The page in the agent's Browser pane as one more board of an artifact it already has (#1448):
+ * written into the task's drawing folder, where the agent keeps the canvas it saves from. Nothing
+ * is saved and no artifact is made, so no view hears of it.
+ */
+async function captureBoardInto(
+  params: Record<string, unknown>,
+  context: CommandContext,
+  task: Task,
+  captured: OriginalInput,
+): Promise<CommandResponse> {
+  const named = await namedArtifact(params, storeOf(context), task);
+  if ('success' in named) return named;
+  const { artifact } = named;
+  const paths = agentPathsOf(context);
+  const given = typeof params.name === 'string' ? cleanArtifactName(params.name) : null;
+  const title = (given ?? captured.name).slice(0, MAX_BOARD_TITLE_LENGTH);
+  const fileName = boardFileName(title);
+  const page = capturedPageOf(captured);
+  // host-value-ok: drawingsFsFor maps the folder to the host's through agentPaths.
+  const drawings = drawingsFsFor(placeOf(context), agentRunFolderFor(task, context.getProjectPath()));
+  const folder = drawings.join(drawings.root, task.id);
+  const taken = (await drawings.listDir(folder))?.some((entry) => entry.name.toLowerCase() === fileName) ?? false;
+  if (taken) {
+    return { success: false, error: `The drawing folder already has ${fileName}. Pass name: a different short title for this screen.` };
+  }
+  const filePath = drawings.join(folder, fileName);
+  await drawings.writeFile(filePath, page.bytes);
+  // A host fs already names host paths; a local one is this computer's, the agent's own.
+  const forAgent = (target: string): string => (drawings.location === 'host' ? target : paths.toAgent(target));
+  const board = { file: fileName, title, width: page.width };
+  return {
+    success: true,
+    message: [
+      `Saved the page in your Browser pane as ${forAgent(filePath)}. No artifact was made and nothing was saved to "${artifact.name}" yet.`,
+      `Add this board to the ${CANVAS_MANIFEST_FILE} in ${forAgent(folder)}: ${JSON.stringify(board)}`,
+      `Change the copy as the design needs, then save the folder with kangentic_artifact_save and artifactId ${artifact.id}.`,
+    ].join('\n'),
+    data: { artifactId: artifact.id, file: forAgent(filePath), drawingFolder: forAgent(folder), board, location: paths.location },
+  };
+}
+
+/**
+ * An agent's own capture of the app. With no artifactId it is a new artifact's Original: its
+ * pane's page, or a screenshot it took. With one, its pane's page joins that artifact's drawing.
+ */
 export async function handleArtifactOriginal(params: Record<string, unknown>, context: CommandContext): Promise<CommandResponse> {
   const sourcePath = typeof params.path === 'string' ? params.path.trim() : '';
   // A host path is POSIX and a local one this computer's; win32 parses both.
   const { ext, name: baseName } = path.win32.parse(sourcePath);
   const captured = context.capturedOriginal;
+  const intoArtifact = typeof params.artifactId === 'string' && params.artifactId.trim() !== '';
+  if (intoArtifact && sourcePath !== '') {
+    return { success: false, error: 'artifactId adds the page in your Browser pane to that artifact\'s drawing, so it takes no path. A screenshot you already have is a file: copy it into the drawing folder yourself.' };
+  }
   if (sourcePath === '' && !captured) return { success: false, error: 'Open the app\'s page in your Browser pane first, or pass path to a screenshot of the app.' };
   if (sourcePath !== '' && !SCREENSHOT_EXTENSIONS.has(ext.toLowerCase())) {
     return { success: false, error: 'path must be a screenshot of the app: a .png, .jpg, .webp or .gif file. kangentic_artifact_save saves any other file.' };
@@ -241,6 +311,7 @@ export async function handleArtifactOriginal(params: Record<string, unknown>, co
   const { task, tasks } = resolved;
 
   return answering(async () => {
+    if (intoArtifact) return captureBoardInto(params, context, task, captured!);
     const store = storeOf(context);
     const paths = agentPathsOf(context);
     const source: OriginalInput = sourcePath !== ''

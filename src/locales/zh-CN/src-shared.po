@@ -1292,6 +1292,10 @@ msgid "The column this automation belongs to."
 msgstr "此自动化所属的列。"
 
 #: src/shared/templates/task-template-vars.ts
+msgid "The design guide from Settings > Artifacts, for a column whose agent draws a canvas."
+msgstr ""
+
+#: src/shared/templates/task-template-vars.ts
 msgid "The linked tracker issue's key, such as a Jira key or a GitHub issue number."
 msgstr "所关联跟踪器议题的键，例如 Jira 键或 GitHub 议题编号。"
 

@@ -68,16 +68,18 @@ export function registerArtifactTools(
     {
       description: 'Save the app as it is now as a new artifact\'s Original, the page a design starts from. With no path it saves the page open in your Browser pane, so open the app\'s page there first. For an app with no web page, pass path to a screenshot you took of it. '
         + 'A picture the owner pasted or attached is a reference for what they want. It is never the Original. '
-        + 'Then copy the Original into the folder this answers with, change the copy, and save it with kangentic_artifact_save and this artifactId.',
+        + 'Then copy the Original into the folder this answers with, change the copy, and save it with kangentic_artifact_save and this artifactId. '
+        + 'For another screen of a canvas you already have, pass that artifactId: the page in your Browser pane is written into the drawing folder as one more board file, no artifact is made, and the answer gives the canvas.json entry to add.',
       inputSchema: z.object({
         path: z.string().max(4000).optional().describe('Absolute path where you run, of a screenshot of the app (.png, .jpg, .webp or .gif). Omit to save the page in your Browser pane.'),
-        name: z.string().max(200).optional().describe('A short title, not the page\'s heading: two to four words in sentence case that a person finds it by on the card, like "Pricing page". 40 characters at most. Omit to use the page\'s title when that is short enough.'),
+        name: z.string().max(200).optional().describe('A short title, not the page\'s heading: two to four words in sentence case that a person finds it by on the card, like "Pricing page". 40 characters at most. Omit to use the page\'s title when that is short enough. With artifactId it is the board\'s title, and its file is named after it.'),
+        artifactId: z.string().max(80).optional().describe('An artifact of this task you are drawing. The page in your Browser pane is added to its drawing folder as another board and no new artifact is made. Takes no path.'),
         taskId: z.string().max(80).optional().describe(TASK_ID_DESCRIPTION),
         project: z.string().optional().describe(PROJECT_SELECTOR_DESCRIPTION),
       }),
       annotations: MUTATING_ANNOTATIONS,
     },
-    async ({ path, name, taskId, project }) => withProject(resolver, project, async (ctx) => {
+    async ({ path, name, artifactId, taskId, project }) => withProject(resolver, project, async (projectContext) => {
       let capturedOriginal: OriginalInput | undefined;
       if (path === undefined || path.trim() === '') {
         const captured = await originalFromPane({
@@ -89,7 +91,7 @@ export function registerArtifactTools(
         if (!captured.ok) return { content: [{ type: 'text' as const, text: captured.error.detail }], isError: true };
         capturedOriginal = captured.data;
       }
-      return callHandler('artifact_original', { path, name, taskId }, { ...ctx, callerTaskId, callerSessionId, capturedOriginal }, 'Failed to save the Original');
+      return callHandler('artifact_original', { path, name, artifactId, taskId }, { ...projectContext, callerTaskId, callerSessionId, capturedOriginal }, 'Failed to save the Original');
     }),
   );
 

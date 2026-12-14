@@ -1540,6 +1540,10 @@ msgid "The column this automation belongs to."
 msgstr "Az oszlop, amelyhez ez az automatizálás tartozik."
 
 #: src/shared/templates/task-template-vars.ts
+msgid "The design guide from Settings > Artifacts, for a column whose agent draws a canvas."
+msgstr ""
+
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "The linked tracker issue's key, such as a Jira key or a GitHub issue number."
 msgstr "A csatolt hibakövető jegy kulcsa, például Jira-kulcs vagy GitHub-issue száma."

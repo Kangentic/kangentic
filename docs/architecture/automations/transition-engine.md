@@ -194,7 +194,7 @@ variable" picker and its inline `{{` completion, and this table - see
 entry's `description`, that field is user-facing copy and should stay to one
 line.
 
-27 keywords. 20 resolve wherever there is a task, 5 only in an automation (the
+28 keywords. 21 resolve wherever there is a task, 5 only in an automation (the
 move keywords and `{{agentReply}}`), and 2 only in a workflow agent's first
 message (`{{columns}}` and `{{brief_xml}}`), each marked below. That first
 message (Settings > Workflows) is the third context: it is written before any
@@ -246,6 +246,7 @@ Note what drop-and-collapse means for a FLAG-shaped placeholder in an
 | `{{attachments}}` | Bare file paths (one per line) when present. On a project on an SSH host, the paths on the host, where the files are copied before the agent starts |
 | `{{artifacts}}` | The task's artifact links, one per line as `name: link` (empty if none). `{{task_xml}}` already carries them in an `<artifacts>` section, so the default prompt needs no `{{artifacts}}`. See [Artifacts](../../integrations/artifacts.md). |
 | `{{port}}` | Lowest dev-server port this task has RESERVED (empty if none, which is the normal state) - a raw read, never falls back to another task's port |
+| `{{design_guide}}` | The design guide from Settings > Artifacts, or the built-in one, inside a `<design_guide>` block. For the message of a column whose agent draws a canvas: the agent then has the guide before its first drawing, and the guide's delivery record counts it, so the first note from the Artifacts view does not paste it again. See [Artifact tools](../../integrations/mcp-server/artifact-tools.md#the-design-guide). |
 | `{{column}}` | The column the automation belongs to. Automations only |
 | `{{fromColumn}}` | The column the task moved out of (empty for a task born into a column). Automations only |
 | `{{toColumn}}` | The column the task moved into. Automations only |

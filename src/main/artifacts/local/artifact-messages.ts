@@ -7,6 +7,7 @@
 import { boardLetter } from '../../../shared/artifacts/canvas-manifest';
 import { latestVersion } from '../../../shared/artifacts/local-artifacts';
 import type { ArtifactBoardSize, ArtifactNoteInput, ArtifactNoteRect, LocalArtifact } from '../../../shared/types';
+import { designGuideBlockLines } from '../design-guide-block';
 
 /** The MCP tools the messages name, spelled once. */
 const SAVE_TOOL = 'kangentic_artifact_save';
@@ -76,16 +77,10 @@ export interface ArtifactMessageBrief {
   guide?: string | null;
 }
 
-/**
- * The guide's first line. A copy goes again after an edit or a compaction, so the agent may hold an
- * older one, and research on instruction drift finds a model does not settle two copies by itself.
- */
-export const GUIDE_REPLACES = 'This guide replaces any design guide you were given before it.';
-
 function briefLines({ brief, guide }: ArtifactMessageBrief): string[] {
   return [
     ...(brief ? [brief] : []),
-    ...(guide ? ['<design_guide>', GUIDE_REPLACES, guide.trim(), '</design_guide>'] : []),
+    ...(guide ? designGuideBlockLines(guide) : []),
   ];
 }
 

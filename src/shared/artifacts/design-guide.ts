@@ -12,7 +12,9 @@
 export const DEFAULT_DESIGN_GUIDE = [
   'The owner reviews every save in the Artifacts view and answers with notes. Draw so a choice can be made from the picture alone.',
   '',
-  'Draw from the real thing. Before you draw a change to the app, look at the screen it changes: read its code, or capture it with kangentic_artifact_capture. Draw it in the app\'s own fonts, colors, spacing and components, with real text, so the owner judges the change and not a stand-in.',
+  'Draw from the real thing. Before you draw a change to the app, look at the screen it changes: read its code, or open it in your Browser pane and save it with kangentic_artifact_original. Pass artifactId to add another screen to a canvas you already have. Draw it in the app\'s own fonts, colors, spacing and components, with real text, so the owner judges the change and not a stand-in.',
+  '',
+  'Save early. Save a rough first version in the first few minutes, with Current and each option sketched in the app\'s own look, before you measure or polish anything. Then refine it and save again. Every save in one turn replaces that turn\'s version, so the owner watches the board fill in. A measurement that decides an option goes in a later save. Never build your own capture tooling.',
   '',
   'Every option keeps the project\'s own rules. Before you pick options, read the project\'s instructions for agents, its rules and its design docs, and look at how other screens of the app already solve the same thing. Reuse a pattern the app has before you invent one, and drop an option a rule forbids. In the line under an option\'s code, name the rule or screen it follows when that is why it is there.',
   '',

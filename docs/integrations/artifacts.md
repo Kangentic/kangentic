@@ -31,7 +31,9 @@ agent that works the task receives it in its opening message.
 
 A page or canvas an agent saves with `kangentic_artifact_save` is a local artifact, not a link. It
 lives as files under `<project>/.kangentic/artifacts/<taskId>/`, indexed in `tasks.local_artifacts`.
-See [Artifact tools](mcp-server/artifact-tools.md), and [Artifact viewer security](artifact-viewer-security.md)
+See [Artifact tools](mcp-server/artifact-tools.md), which also covers
+[the design guide](mcp-server/artifact-tools.md#the-design-guide), and
+[Artifact viewer security](artifact-viewer-security.md)
 for how the view keeps such a page contained. The rest of this page is about linked artifacts.
 
 A linked artifact is a link and nothing more. Kangentic stores the URL, an optional name, who added it

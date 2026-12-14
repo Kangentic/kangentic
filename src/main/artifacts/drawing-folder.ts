@@ -14,7 +14,12 @@ import type { Task } from '../../shared/types';
 
 export const DRAWINGS_FOLDER = 'drawings';
 
+/** The folder the task's agent runs in, on this computer: its worktree, else the project's own folder. */
+export function agentRunFolderFor(task: Pick<Task, 'worktree_path'>, projectPath: string): string {
+  return task.worktree_path ?? resolveProjectRoot(projectPath);
+}
+
 /** The folder on this computer. A remote project's caller maps it to the host's with `AgentPaths.toAgent`. */
 export function drawingFolderFor(task: Pick<Task, 'id' | 'worktree_path'>, projectPath: string): string {
-  return path.join(task.worktree_path ?? resolveProjectRoot(projectPath), '.kangentic', DRAWINGS_FOLDER, task.id);
+  return path.join(agentRunFolderFor(task, projectPath), '.kangentic', DRAWINGS_FOLDER, task.id);
 }

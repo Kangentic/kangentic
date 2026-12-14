@@ -10,14 +10,19 @@ import Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({ database: null as unknown, reports: [] as string[] }));
-vi.mock('../../src/main/db/database', () => ({ getExistingProjectDb: () => state.database }));
+vi.mock('../../src/main/db/database', () => ({ getExistingProjectDb: () => state.database, getOpenProjectDb: () => state.database }));
 vi.mock('../../src/main/analytics/handled-report', () => ({
   createChokepointReporter: () => ({ report: (_error: unknown, options: { tags: { stage: string } }) => { state.reports.push(options.tags.stage); } }),
 }));
 
 import { runProjectMigrations } from '../../src/main/db/migrations';
 import { DesignGuideDeliveryRepository, GUIDE_DELIVERY_KEPT_MS } from '../../src/main/db/repositories/design-guide-delivery-repository';
-import { forgetGuide, guideDelivery, registerDesignGuideDelivery } from '../../src/main/artifacts/design-guide-delivery';
+import { configuredDesignGuide, forgetGuide, guideDelivery, guideNotDelivered, registerDesignGuideDelivery } from '../../src/main/artifacts/design-guide-delivery';
+import { designGuideBlock, guideInText, GUIDE_REPLACES } from '../../src/main/artifacts/design-guide-block';
+import { recordKangenticTypedFailed, recordKangenticTypedInProject } from '../../src/main/automations/turn-end/typed-message-ledger';
+import { DEFAULT_DESIGN_GUIDE } from '../../src/shared/artifacts/design-guide';
+import type { AppConfig } from '../../src/shared/types';
+import { TASK_TEMPLATE_RESOLVERS, type TaskTemplateContext } from '../../src/main/agent/shared/task-template-resolvers';
 import { EventType } from '../../src/shared/types';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
 
@@ -53,8 +58,17 @@ function compactionRig(sessions: Record<string, { projectId: string; agentSessio
   const sessionManager = Object.assign(new EventEmitter(), {
     getSession: (sessionId: string) => sessions[sessionId],
   });
-  registerDesignGuideDelivery({ sessionManager } as unknown as IpcContext);
+  registerDesignGuideDelivery({ sessionManager } as unknown as IpcContext, (sessionId) => ({
+    id: sessions[sessionId]?.agentSessionId ?? null,
+    reportsCompaction: true,
+  }));
   return (sessionId: string) => sessionManager.emit('event', sessionId, { ts: 0, type: EventType.Compact });
+}
+
+/** A column's message as its agent gets it: the contract, then what `{{design_guide}}` resolved to. */
+function columnMessage(guide: string): string {
+  const block = TASK_TEMPLATE_RESOLVERS.design_guide({ designGuide: guide } as TaskTemplateContext);
+  return `Design phase. Draw the canvas.\n\n${block}`;
 }
 
 describe('the design guide delivery', () => {
@@ -124,6 +138,170 @@ describe('the design guide delivery', () => {
     database.close();
     expect(deliver(newSession(), 'conversation-g')).toBe(true);
     expect(state.reports).toContain('guide_read');
+  });
+
+  describe('a column message that carries the guide (#1448)', () => {
+    it('counts as the delivery, on a command line or typed in, so the first note goes without it', () => {
+      const session = newSession();
+      compactionRig({ [session]: { projectId: PROJECT, agentSessionId: 'conversation-k' } });
+      recordKangenticTypedInProject(PROJECT, session, columnMessage(`${GUIDE}\n`));
+      expect(deliver(session, 'conversation-k')).toBe(false);
+      // The same conversation in a new session row after a restart.
+      expect(deliver(newSession(), 'conversation-k')).toBe(false);
+    });
+
+    it('reads a message typed with Windows line endings', () => {
+      const session = newSession();
+      compactionRig({ [session]: { projectId: PROJECT, agentSessionId: 'conversation-l' } });
+      recordKangenticTypedInProject(PROJECT, session, columnMessage(GUIDE).replace(/\n/g, '\r\n'));
+      expect(deliver(session, 'conversation-l')).toBe(false);
+    });
+
+    it('records nothing for a message with no guide, or with the keyword left unresolved', () => {
+      const session = newSession();
+      compactionRig({ [session]: { projectId: PROJECT, agentSessionId: 'conversation-m' } });
+      recordKangenticTypedInProject(PROJECT, session, 'Design phase. Draw the canvas.');
+      recordKangenticTypedInProject(PROJECT, session, 'Design phase.\n\n{{design_guide}}');
+      expect(deliver(session, 'conversation-m')).toBe(true);
+    });
+
+    it('sends the edited guide with the next note when the column message carried the older one', () => {
+      const session = newSession();
+      compactionRig({ [session]: { projectId: PROJECT, agentSessionId: 'conversation-n' } });
+      recordKangenticTypedInProject(PROJECT, session, columnMessage(GUIDE));
+      expect(deliver(session, 'conversation-n', EDITED)).toBe(true);
+    });
+
+    it('goes again after the conversation compacts', () => {
+      const session = newSession();
+      const compact = compactionRig({ [session]: { projectId: PROJECT, agentSessionId: 'conversation-o' } });
+      recordKangenticTypedInProject(PROJECT, session, columnMessage(GUIDE));
+      compact(session);
+      expect(deliver(session, 'conversation-o')).toBe(true);
+    });
+
+    it('is kept for a session whose agent names its conversation later', () => {
+      const session = newSession();
+      const sessions: Record<string, { projectId: string; agentSessionId?: string }> = { [session]: { projectId: PROJECT } };
+      compactionRig(sessions);
+      recordKangenticTypedInProject(PROJECT, session, columnMessage(GUIDE));
+      expect(deliver(session, 'conversation-p')).toBe(false);
+      expect(deliver(newSession(), 'conversation-p')).toBe(false);
+    });
+
+    it('is taken back when the message that carried it never went in', () => {
+      const session = newSession();
+      compactionRig({ [session]: { projectId: PROJECT, agentSessionId: 'conversation-q' } });
+      // An Edit with no notes is Kangentic's text: recorded before the paste, which then fails.
+      recordKangenticTypedInProject(PROJECT, session, `<artifact name="Board" id="a">\n${designGuideBlock(GUIDE)}\nEdit it.`);
+      guideNotDelivered(PROJECT, session, { id: 'conversation-q', reportsCompaction: true });
+      expect(deliver(session, 'conversation-q')).toBe(true);
+    });
+
+    it('never stops the text from going in when the record cannot be written', () => {
+      const session = newSession();
+      compactionRig({ [session]: { projectId: PROJECT, agentSessionId: 'conversation-r' } });
+      database.close();
+      expect(() => recordKangenticTypedInProject(PROJECT, session, columnMessage(GUIDE))).not.toThrow();
+    });
+  });
+
+  describe('the take-back through the ledger and the registered observer', () => {
+    const taskSession = { getSession: () => ({ projectId: PROJECT, taskId: 'task-1' }) };
+
+    it('sends the guide again when a column message that carried it never went in', () => {
+      const session = newSession();
+      compactionRig({ [session]: { projectId: PROJECT, agentSessionId: 'conversation-s' } });
+      const text = columnMessage(GUIDE);
+      recordKangenticTypedInProject(PROJECT, session, text);
+      recordKangenticTypedFailed(taskSession, session, text);
+      expect(deliver(session, 'conversation-s')).toBe(true);
+    });
+
+    it('also drops the stored record, so a restart does not hide the lost guide', () => {
+      const session = newSession();
+      compactionRig({ [session]: { projectId: PROJECT, agentSessionId: 'conversation-t' } });
+      const text = columnMessage(GUIDE);
+      recordKangenticTypedInProject(PROJECT, session, text);
+      recordKangenticTypedFailed(taskSession, session, text);
+      expect(deliver(newSession(), 'conversation-t')).toBe(true);
+    });
+
+    it('keeps the record when the text that failed carried no guide', () => {
+      const session = newSession();
+      compactionRig({ [session]: { projectId: PROJECT, agentSessionId: 'conversation-u' } });
+      recordKangenticTypedInProject(PROJECT, session, columnMessage(GUIDE));
+      recordKangenticTypedFailed(taskSession, session, 'Nudge: carry on.');
+      expect(deliver(session, 'conversation-u')).toBe(false);
+    });
+
+    it('does not reach the observer for a Command Terminal or a task-less session', () => {
+      const session = newSession();
+      compactionRig({ [session]: { projectId: PROJECT, agentSessionId: 'conversation-v' } });
+      const text = columnMessage(GUIDE);
+      recordKangenticTypedInProject(PROJECT, session, text);
+      recordKangenticTypedFailed({ getSession: () => ({ projectId: PROJECT, taskId: 'task-1', transient: true }) }, session, text);
+      recordKangenticTypedFailed({ getSession: () => ({ projectId: PROJECT, taskId: '' }) }, session, text);
+      recordKangenticTypedFailed({ getSession: () => undefined }, session, text);
+      expect(deliver(session, 'conversation-v')).toBe(false);
+    });
+  });
+
+  describe('the observer when the conversation cannot be read', () => {
+    function brokenRig(): void {
+      const sessionManager = Object.assign(new EventEmitter(), { getSession: () => undefined });
+      registerDesignGuideDelivery({ sessionManager } as unknown as IpcContext, () => { throw new Error('no adapter'); });
+    }
+
+    it('reports guide_note and still lets the text go in', () => {
+      brokenRig();
+      expect(() => recordKangenticTypedInProject(PROJECT, newSession(), columnMessage(GUIDE))).not.toThrow();
+      expect(state.reports).toContain('guide_note');
+    });
+
+    it('reports guide_take_back and does not throw', () => {
+      brokenRig();
+      const lookup = { getSession: () => ({ projectId: PROJECT, taskId: 'task-1' }) };
+      expect(() => recordKangenticTypedFailed(lookup, newSession(), columnMessage(GUIDE))).not.toThrow();
+      expect(state.reports).toContain('guide_take_back');
+    });
+  });
+
+  describe('guideInText', () => {
+    it('reads no guide from a text with no block, an unclosed block, or an empty guide', () => {
+      expect(guideInText('Design phase. Draw the canvas.')).toBeNull();
+      expect(guideInText(designGuideBlock(GUIDE).replace('</design_guide>', ''))).toBeNull();
+      expect(guideInText(`<design_guide>\n${GUIDE_REPLACES}\n\n</design_guide>`)).toBeNull();
+      expect(guideInText(`<design_guide>\n${GUIDE_REPLACES}\n   \n  \n</design_guide>`)).toBeNull();
+    });
+
+    it('reads the guide from a lone carriage return line ending', () => {
+      expect(guideInText(designGuideBlock(GUIDE).replace(/\n/g, '\r'))).toBe(GUIDE);
+    });
+  });
+
+  describe('configuredDesignGuide', () => {
+    const configWith = (designGuide: string | null | undefined) => ({
+      getEffectiveConfig: vi.fn((_projectPath?: string) => ({ artifacts: { designGuide } }) as unknown as AppConfig),
+    });
+
+    it('is the default guide when the setting is null, blank, or absent', () => {
+      expect(configuredDesignGuide(configWith(null), '/mock/project')).toBe(DEFAULT_DESIGN_GUIDE);
+      expect(configuredDesignGuide(configWith('  \n '), '/mock/project')).toBe(DEFAULT_DESIGN_GUIDE);
+      expect(configuredDesignGuide({ getEffectiveConfig: () => ({}) as AppConfig }, '/mock/project')).toBe(DEFAULT_DESIGN_GUIDE);
+    });
+
+    it('is the stored text otherwise', () => {
+      expect(configuredDesignGuide(configWith(EDITED), '/mock/project')).toBe(EDITED);
+    });
+
+    it('asks for the project\'s effective config, and for none when the path is empty or null', () => {
+      const config = configWith(EDITED);
+      configuredDesignGuide(config, '/mock/project');
+      configuredDesignGuide(config, '');
+      configuredDesignGuide(config, null);
+      expect(config.getEffectiveConfig.mock.calls).toEqual([['/mock/project'], [undefined], [undefined]]);
+    });
   });
 
   it('forgets a delivery past its keep the next time one is recorded', () => {

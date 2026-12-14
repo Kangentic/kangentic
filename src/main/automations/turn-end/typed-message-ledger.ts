@@ -37,6 +37,42 @@ const unreliableSessions = new Set<string>(); // hmr-safe: main process, no HMR
 /** What Kangentic typed into each Command Terminal, by session (`typedMessageKey`). */
 const commandTerminalTypedKeys = new Map<string, Set<string>>(); // hmr-safe: main process, no HMR
 
+/** Told what Kangentic gives a task's session, and which typed text of it never went in. */
+export interface KangenticTextObserver {
+  /** A text is about to go in, typed or on the agent's command line. */
+  given(projectId: string, sessionId: string, text: string): void;
+  /** A typed text `given` was told of never went in (`recordKangenticTypedFailed`). */
+  notDelivered(projectId: string, sessionId: string, text: string): void;
+}
+
+let textObserver: KangenticTextObserver | null = null; // hmr-safe: main process, no HMR
+
+/**
+ * Watch what Kangentic gives task sessions (#1448). Every text Kangentic gives a
+ * task's session, not a Command Terminal's, passes `recordKangenticTypedInProject`,
+ * so the design guide's delivery record learns here that a column's message
+ * carried the guide (`design-guide-delivery.ts`). One observer, set once per run.
+ */
+export function onKangenticText(observer: KangenticTextObserver | null): void {
+  textObserver = observer;
+}
+
+/**
+ * A typed text `recordKangenticTyped` recorded never went in: its paste threw, or
+ * its burst failed. The ledger keeps its own record, since text that may have gone
+ * in must still read as Kangentic's. Only the observer hears of it. Never throws.
+ */
+export function recordKangenticTypedFailed(lookup: TypedMessageSessionLookup, sessionId: string, text: string): void {
+  if (textObserver === null || typedMessageKey(text) === null) return;
+  const session = lookup.getSession(sessionId);
+  if (!session || isCommandTerminalSession(session) || !session.taskId) return;
+  try {
+    textObserver.notDelivered(session.projectId, sessionId, text);
+  } catch {
+    // report-ok: the one observer reports its own failures (registerDesignGuideDelivery, stage guide_take_back); a throw past it leaves one record the next compaction or edit replaces
+  }
+}
+
 /**
  * Record one text Kangentic typed into a session. Called by `TerminalSubmit`
  * before the text is written, so a turn that ends fast still finds it. Never
@@ -70,6 +106,11 @@ export function recordKangenticTyped(lookup: TypedMessageSessionLookup, sessionI
  */
 export function recordKangenticTypedInProject(projectId: string, sessionId: string, text: string): void {
   if (typedMessageKey(text) === null) return;
+  try {
+    textObserver?.given(projectId, sessionId, text);
+  } catch {
+    // report-ok: the one observer reports its own failures (registerDesignGuideDelivery, stage guide_note); a throw past it costs one more copy of the guide, never the record below
+  }
   try {
     const db = getOpenProjectDb(projectId);
     if (!db) {
@@ -165,4 +206,5 @@ export function forgetTypedMessageSession(sessionId: string): void {
 export function resetTypedMessageLedgerForTest(): void {
   unreliableSessions.clear();
   commandTerminalTypedKeys.clear();
+  textObserver = null;
 }

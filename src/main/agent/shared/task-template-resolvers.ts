@@ -7,6 +7,7 @@ import { artifactPlatformOf } from '../../../shared/artifacts/artifact-platforms
 import { artifactDisplayName } from '../../../shared/artifacts/task-artifacts';
 import { isPullRequestLink } from '../../../shared/issue-links/issue-reference';
 import { issueLinkServers } from '../../issue-links/issue-link-servers';
+import { designGuideBlock } from '../../artifacts/design-guide-block';
 
 /** A task's first linked issue that is not a pull request (#1369). */
 function firstIssueLink(task: Pick<Task, 'issue_links'>): Task['issue_links'][number] | undefined {
@@ -104,6 +105,13 @@ export interface TaskTemplateContext {
    * call site that forgot it would resolve it empty with nothing to say so.
    */
   workflow: WorkflowXmlInput | null;
+  /**
+   * The design guide as Settings > Artifacts holds it, or the default, read by
+   * the caller (`configuredDesignGuide`). Required for the reason `projectPath` is: a
+   * call site that forgot it would resolve `{{design_guide}}` empty, and a
+   * column's agent would draw without the guide with nothing to say so.
+   */
+  designGuide: string | null;
 }
 
 type TaskTemplateResolver = (ctx: TaskTemplateContext) => string;
@@ -185,6 +193,9 @@ export const TASK_TEMPLATE_RESOLVERS: Record<TaskTemplateVarName, TaskTemplateRe
   // reserve and use a port itself over templating one in, unless the task is
   // known to hold a reservation.
   port: ({ devPort }) => (devPort != null ? String(devPort) : ''),
+  // The same tagged block a note from the Artifacts view carries, so the guide's
+  // delivery record reads either (`artifacts/design-guide-delivery.ts`).
+  design_guide: ({ designGuide }) => (designGuide ? designGuideBlock(designGuide) : ''),
   // The move. Empty outside one, which is why the picker does not offer these
   // in a spawn prompt: a value that is always empty is worse than absent.
   // `fromColumn` is also legitimately empty for a task born into a column

@@ -1246,6 +1246,10 @@ msgid "The column this automation belongs to."
 msgstr "The column this automation belongs to."
 
 #: src/shared/templates/task-template-vars.ts
+msgid "The design guide from Settings > Artifacts, for a column whose agent draws a canvas."
+msgstr "The design guide from Settings > Artifacts, for a column whose agent draws a canvas."
+
+#: src/shared/templates/task-template-vars.ts
 msgid "The linked tracker issue's key, such as a Jira key or a GitHub issue number."
 msgstr "The linked tracker issue's key, such as a Jira key or a GitHub issue number."
 

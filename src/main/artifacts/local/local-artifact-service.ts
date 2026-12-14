@@ -49,6 +49,20 @@ function artifactFsFor(place: ArtifactPlace, folder?: string): ArtifactFs {
   return localArtifactFs(place.projectPath, folder);
 }
 
+/**
+ * The drawings folder of the folder a task's agent runs in (`agentRunFolderFor`), on the machine
+ * that folder is on. A task's own drawings are `join(root, taskId)`. A remote project whose host
+ * is not reachable is refused.
+ */
+export function drawingsFsFor(place: ArtifactPlace, agentRunFolder: string): ArtifactFs {
+  if (place.agentPaths.hostId) {
+    const access = place.hostAccess();
+    if (!access) throw hostUnavailableRefusal();
+    return hostArtifactFs(access, place.agentPaths.toAgent(agentRunFolder), DRAWINGS_FOLDER);
+  }
+  return localArtifactFs(agentRunFolder, DRAWINGS_FOLDER);
+}
+
 /** The store on the machine the project's files live on. A remote project whose host is not reachable is refused. */
 export function artifactStoreFor(place: ArtifactPlace): LocalArtifactStore {
   return new LocalArtifactStore(artifactFsFor(place));

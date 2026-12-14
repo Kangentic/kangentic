@@ -298,7 +298,7 @@ Repository: `SessionTypedMessageRepository` in `src/main/db/repositories/session
 
 ## design_guide_deliveries table
 
-Which agent conversations have the design guide, the Settings > Artifacts text every agent gets with its first artifact message (#1370). Each copy stays in the conversation's history for good, so the guide goes once per conversation, and a restart that carries a conversation on must not paste it again. The row is keyed by the agent's own conversation id, not a session, because a resumed conversation runs in a new session row. Only a hash is kept, never the text.
+Which agent conversations have the design guide, the Settings > Artifacts text every agent gets with its first artifact message (#1370), or sooner in a column message that holds `{{design_guide}}` (#1448). Each copy stays in the conversation's history for good, so the guide goes once per conversation, and a restart that carries a conversation on must not paste it again. The row is keyed by the agent's own conversation id, not a session, because a resumed conversation runs in a new session row. Only a hash is kept, never the text.
 
 | Column | Type | Constraints | Default |
 |--------|------|-------------|---------|
@@ -306,7 +306,7 @@ Which agent conversations have the design guide, the Settings > Artifacts text e
 | guide_hash | TEXT | NOT NULL | |
 | sent_at | TEXT | NOT NULL | |
 
-`guide_hash` is a SHA-256 of the trimmed guide as sent. A message carries the guide when the conversation has no row or a different hash, which is what an edit in Settings makes. A compaction deletes the row (the `Compact` event), since it summarizes the message the guide was in, and so the next message carries the guide again. A session whose agent has not reported a conversation id yet is tracked in memory and gets its row once the id arrives. Each insert prunes rows older than 30 days (`GUIDE_DELIVERY_KEPT_MS`). A row that cannot be read sends the guide.
+`guide_hash` is a SHA-256 of the trimmed guide as sent. A message carries the guide when the conversation has no row or a different hash, which is what an edit in Settings makes. A compaction deletes the row (the `Compact` event), since it summarizes the message the guide was in, and so the next message carries the guide again. A text that carried the guide and never went in (`TerminalSubmit` reports it through `recordKangenticTypedFailed`) deletes the row the same way. Only an agent that reports its compactions (`AgentAdapter.reportsCompaction`) keeps a row past the session, so any other agent gets the guide again in each new session. A session whose agent has not reported a conversation id yet is tracked in memory and gets its row once the id arrives. Each insert prunes rows older than 30 days (`GUIDE_DELIVERY_KEPT_MS`). A row that cannot be read sends the guide. A guide that reached the session another way is recorded too: every text Kangentic gives a task's session passes `recordKangenticTypedInProject`, and `noteGuideGiven` writes the row for a `<design_guide>` block it finds there, which covers a column message and a held message's first delivery.
 
 Repository: `DesignGuideDeliveryRepository` in `src/main/db/repositories/design-guide-delivery-repository.ts`; the decision is in `src/main/artifacts/design-guide-delivery.ts`.
 

@@ -2,7 +2,9 @@
  * Which agent conversations have the design guide (#1370, `src/shared/artifacts/design-guide.ts`).
  *
  * The guide rides the first notes or Edit message a conversation gets, the Design agent's or the
- * task's own, and again only when the conversation no longer holds it. A Publish never carries
+ * task's own, and again only when the conversation no longer holds it. A column whose message names
+ * `{{design_guide}}` gives it to its agent in that message, before the first drawing (#1448), and
+ * `noteGuideGiven` records it here so the first note does not paste it again. A Publish never carries
  * it, so this is kept apart from the Design agent's brief (`design-agent-prompt.ts`), which a
  * Publish does carry. The guide goes once because each copy stays in the conversation's history
  * for good, and two different copies leave the agent to pick between them.
@@ -23,16 +25,31 @@
  * kept past the session. Any other would keep a delivery its conversation summarized away, so it
  * gets the guide again in each new session, as a restart.
  *
- * Known cost: a guide carried by a held message (no agent running) is not recorded, so the next
- * message to that agent carries it once more. Its tag says it replaces the earlier copy.
+ * A guide carried by a held message (no agent running) is recorded when that message goes in with
+ * the next agent's opening one, since that prompt is recorded as Kangentic's text.
+ *
+ * Kangentic's text is recorded before it goes in, so a typed text that never went in takes its
+ * record back (`TerminalSubmit` -> `recordKangenticTypedFailed` -> `guideNotDelivered`): a column's
+ * message as much as an Edit. An opening prompt whose agent never starts needs no take-back, since
+ * the next start is a new conversation.
+ *
+ * Known cost: a column's message carries the block each time it is sent, so a card that enters the
+ * column again in the same conversation gets one more copy. Its tag says it replaces the earlier one.
+ *
+ * Known gap: a guide recorded before the agent reports its conversation id is kept in memory as
+ * any conversation of that session. A conversation the agent starts over before it reports one
+ * (a `/clear` in its first turn) is still read as having the guide.
  */
 
 import type { IpcContext } from '../ipc/ipc-context';
-import type { SessionEvent } from '../../shared/types';
+import type { AppConfig, SessionEvent } from '../../shared/types';
 import { EventType } from '../../shared/types';
+import { designGuideText } from '../../shared/artifacts/design-guide';
 import { getExistingProjectDb } from '../db/database';
 import { DesignGuideDeliveryRepository, designGuideKey } from '../db/repositories/design-guide-delivery-repository';
 import { createChokepointReporter } from '../analytics/handled-report';
+import { onKangenticText } from '../automations/turn-end/typed-message-ledger';
+import { guideInText } from './design-guide-block';
 
 /** Sessions remembered at most. More than run at once on any machine. */
 const MAX_REMEMBERED = 200;
@@ -175,9 +192,72 @@ export function forgetGuideOnCompaction(context: IpcContext, sessionId: string):
   }
 }
 
-/** Forget a conversation's guide when it compacts. Registered once per run. */
-export function registerDesignGuideDelivery(context: IpcContext): void {
+/**
+ * A text Kangentic gave a session carried the guide, so its conversation has it (#1448): a column's
+ * message that names `{{design_guide}}`, on a command line or typed in, or a held note that rode the
+ * next agent's opening message. A later note to that conversation then goes without it.
+ */
+export function noteGuideGiven(projectId: string, sessionId: string, text: string, conversation: GuideConversation): void {
+  const guide = guideInText(text);
+  if (guide === null) return;
+  guideDelivery(projectId, sessionId, guide, conversation).delivered();
+}
+
+/**
+ * A message that carried the guide never went in. Its text was recorded before the paste
+ * (`noteGuideGiven`), so the record is taken back and the next message carries the guide.
+ */
+export function guideNotDelivered(projectId: string, sessionId: string, conversation: GuideConversation): void {
+  guideSent.delete(sessionId);
+  const kept = keptConversation(conversation);
+  if (kept === null) return;
+  try {
+    repository(projectId)?.forget(kept);
+  } catch (error) {
+    // The next message then goes without the guide this conversation never got.
+    guideDeliveryReporter.report(error, { tags: { stage: 'guide_forget' } });
+  }
+}
+
+/** The conversation a session's messages go to, as the caller reads it from the session and its agent. */
+export type GuideConversationLookup = (sessionId: string) => GuideConversation;
+
+/**
+ * The design guide as Settings > Artifacts holds it, or the default, for a message that resolves
+ * `{{design_guide}}` in a project. The setting is global, so this is the same text a note carries.
+ */
+export function configuredDesignGuide(
+  configManager: { getEffectiveConfig(projectPath?: string): AppConfig },
+  projectPath: string | null | undefined,
+): string {
+  return designGuideText(configManager.getEffectiveConfig(projectPath || undefined).artifacts?.designGuide);
+}
+
+/**
+ * Forget a conversation's guide when it compacts, record a guide that any text Kangentic gave a
+ * task's session carried, and take the record back when that text never went in. Registered once
+ * per run.
+ */
+export function registerDesignGuideDelivery(context: IpcContext, conversationOf: GuideConversationLookup): void {
   context.sessionManager.on('event', (sessionId: string, event: SessionEvent) => {
     if (event.type === EventType.Compact) forgetGuideOnCompaction(context, sessionId);
+  });
+  onKangenticText({
+    given: (projectId, sessionId, text) => {
+      try {
+        noteGuideGiven(projectId, sessionId, text, conversationOf(sessionId));
+      } catch (error) {
+        // The text still goes in. Unrecorded, the first note carries the guide once more.
+        guideDeliveryReporter.report(error, { tags: { stage: 'guide_note' } });
+      }
+    },
+    notDelivered: (projectId, sessionId, text) => {
+      try {
+        if (guideInText(text) !== null) guideNotDelivered(projectId, sessionId, conversationOf(sessionId));
+      } catch (error) {
+        // The record stays, so the next note goes without a guide this conversation never got.
+        guideDeliveryReporter.report(error, { tags: { stage: 'guide_take_back' } });
+      }
+    },
   });
 }
