@@ -118,7 +118,7 @@
     "eslint": "^10.17.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "fast-check": "^4.11.0",
-    "fflate": "^0.8.3",
+    "fflate": "^0.8.4",
     "globals": "^17.15.0",
     "husky": "^9.1.7",
     "lucide-react": "^1.88.0",
