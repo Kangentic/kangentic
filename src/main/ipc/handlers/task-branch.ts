@@ -25,8 +25,8 @@ import { classifyBaseRef, isFixedBase } from '../../git/base-ref';
 import { gitAt } from '../../git/git-client';
 import type { IpcContext } from '../ipc-context';
 import type { Task, TaskSwitchBranchInput, TaskUpdateFromBaseInput, TaskUpdateFromBaseResult } from '../../../shared/types';
-import { RefusalError } from '../../../shared/refusal';
-import { WORKTREE_REFUSALS, isWorktreeRefusalReason } from '../../../shared/worktree-refusals';
+import { RefusalError } from '../../../shared/error-reporting/refusal';
+import { WORKTREE_REFUSALS, isWorktreeRefusalReason } from '../../../shared/git/worktree-refusals';
 
 export interface CarryResult {
   carriedTracked: boolean;

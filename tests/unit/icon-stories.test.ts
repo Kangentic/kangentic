@@ -36,8 +36,24 @@ const ICON_STORIES: Readonly<Record<string, IconStory>> = {
   GitFork: { story: 'a git worktree', files: ['components/settings/tabs/GitTab.tsx', REGISTRY] },
   Gauge: { story: 'performance', files: ['components/settings/AppSettingsPanel.tsx', 'components/settings/tabs/PerformanceTab.tsx'] },
   Braces: { story: 'template variables', files: ['components/TemplateVariablePicker.tsx'] },
-  Shapes: { story: 'artifacts', files: ['components/artifacts/ArtifactsChip.tsx', 'components/artifacts/ArtifactsKebabItems.tsx'] },
+  Share2: {
+    story: 'an artifact published to the web: Publish, and the mark on what is published',
+    files: ['components/artifacts/ArtifactsChip.tsx', 'components/artifacts/view/ArtifactPublishButton.tsx', 'components/artifacts/view/ArtifactVersionMenu.tsx'],
+  },
+  Wallpaper: {
+    story: 'the Artifacts view and its settings',
+    files: [
+      'components/artifacts/ArtifactsChip.tsx',
+      'components/artifacts/view/ArtifactsOverview.tsx',
+      'components/dialogs/task-detail/ArtifactsHeaderButton.tsx',
+      'components/dialogs/task-detail/TaskDetailHeader.tsx',
+      'components/settings/AppSettingsPanel.tsx',
+      'pop-out/PopOutWindowFrame.tsx',
+    ],
+  },
   Tag: { story: 'task labels', files: ['components/dialogs/board-manager/ConditionList.tsx'] },
+  LineSquiggle: { story: 'draw a mark by hand', files: ['components/artifacts/view/ArtifactToolbar.tsx'] },
+  SquareMousePointer: { story: 'pick one element on a page', files: ['components/artifacts/view/ArtifactToolbar.tsx', 'components/browser/annotations/AnnotationComposer.tsx'] },
   Square: { story: 'maximize a window', files: ['components/layout/TitleBar.tsx', 'pop-out/PopOutWindowFrame.tsx'] },
   AppWindow: {
     story: 'an app window',
@@ -58,12 +74,15 @@ const ICON_STORIES: Readonly<Record<string, IconStory>> = {
       'components/shell-pane/ShellPane.tsx',
       'components/sidebar/ProjectSidebar.tsx',
       'components/sidebar/project-sidebar/ProjectContextMenu.tsx',
+      // The open workflow's first crumb, the project's board it goes back to.
+      'components/workflows/WorkflowBreadcrumb.tsx',
       'components/workflows/WorkflowStrip.tsx',
     ],
   },
   Clock: {
     story: 'waiting, or a point in time',
     files: [
+      'components/board/ActivityCellContent.tsx',
       'components/board/task-card-view.tsx',
       'components/dialogs/board-manager/automation-icons.tsx',
       'components/dialogs/task-detail/TaskDetailHeader.tsx',
@@ -104,7 +123,7 @@ const ICON_STORIES: Readonly<Record<string, IconStory>> = {
     story: 'subagents',
     files: ['components/board/ActivityReasonTooltip.tsx', 'components/debug/ActivityDebugOverlay.tsx', 'components/stats/KpiTiles.tsx'],
   },
-  ListOrdered: { story: 'a queue', files: ['components/dialogs/task-detail/QueuedPlaceholder.tsx'] },
+  ListOrdered: { story: 'a queue', files: ['components/dialogs/task-detail/QueuedPlaceholder.tsx', 'components/settings/tabs/PerformanceTab.tsx'] },
   Hash: { story: 'a token count', files: ['components/stats/KpiTiles.tsx', 'components/stats/StatsMetricToggle.tsx'] },
   LandPlot: { story: 'knowledge graph regions', files: ['components/knowledge-graph/KnowledgeGraphControls.tsx'] },
   Milestone: { story: 'a git tag', files: ['components/dialogs/task-detail/changes/BaseKindIcon.tsx'] },
@@ -132,7 +151,7 @@ const ICON_STORIES: Readonly<Record<string, IconStory>> = {
       'components/settings/tabs/BoardPromptsTab.tsx',
     ],
   },
-  CopyPlus: { story: 'duplicate a saved prompt', files: ['components/settings/tabs/BoardPromptsTab.tsx'] },
+  CopyPlus: { story: 'duplicate a saved prompt or shortcut', files: ['components/settings/saved-list.tsx'] },
 };
 
 /** A glyph that reads as another one, so it is held to that icon's story. */

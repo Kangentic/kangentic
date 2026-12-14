@@ -1,12 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import { NO_ACTIVITY_HOLD_FLAG } from '../../src/shared/background-shell-hold';
+import { NO_ACTIVITY_HOLD_FLAG } from '../../src/shared/activity-engine/background-shell-hold';
 
 // The no-activity-hold sentinel exists in four copies, and only one of them can
 // import the constant:
 //
-//   1. `src/shared/background-shell-hold.ts` - the source of truth, read by the
+//   1. `src/shared/activity-engine/background-shell-hold.ts` - the source of truth, read by the
 //      activity engine's `updateCounters`.
 //   2. `scripts/worktree-preview.js` - CommonJS, cannot import a `.ts` module.
 //      Prints the `Watch:` command the agent runs.
@@ -22,7 +22,7 @@ import { NO_ACTIVITY_HOLD_FLAG } from '../../src/shared/background-shell-hold';
 // to leave a flagged launch alone, so it is not a copy.
 //
 // This is the same hand-duplication pattern as `WORKTREE_MARKER`
-// (`src/shared/git-utils.ts` vs `scripts/worktree-preview.js`).
+// (`src/shared/git/git-utils.ts` vs `scripts/worktree-preview.js`).
 
 const REPO_ROOT = path.resolve(__dirname, '../..');
 const PREVIEW_SCRIPT = path.join(REPO_ROOT, 'scripts/worktree-preview.js');

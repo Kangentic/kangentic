@@ -13,9 +13,9 @@ sources:
   - resource: src/main/transition-engine/column-strategy.ts
   - resource: src/main/transition-engine/transition-engine.ts
   - resource: src/main/automations/automation-registry.ts
-  - resource: src/shared/automation-manifest.ts
+  - resource: src/shared/automations/automation-manifest.ts
     title: AUTOMATION_MANIFEST
-  - resource: src/shared/task-template-vars.ts
+  - resource: src/shared/templates/task-template-vars.ts
     title: Task template variable catalog
   - resource: src/main/pty/session-manager.ts
   - resource: src/main/pty/session-queue.ts
@@ -44,7 +44,8 @@ with a crash policy and stderr capture:
 
 - **`kangentic-pty-host`** (`src/main/pty/host/pty-host-entry.ts`) runs every PTY and the work on
   its output: node-pty, the headless xterm and scrollback ring, backpressure, the raw transcript
-  (written on the host's own database connection), and the adapters' output detectors. Main keeps
+  (written by a worker thread of the host, on its own database connection), and the adapters'
+  output detectors. Main keeps
   `SessionManager` as the facade, mirrors what it reads synchronously, and reads the rest by
   request; output reaches main only for the sessions a renderer shows or a phone streams. The host
   also runs main's one-shot child processes (`off-main-exec.ts`), the probes' raw PTYs
@@ -91,7 +92,7 @@ with a crash policy and stderr capture:
 
 Main still writes project data (tasks, sessions, the app tables) inside `writeTransaction`, an
 immediate transaction that waits for a worker's write instead of failing with `SQLITE_BUSY`. The
-pty host writes one row per raw transcript flush on its own connection.
+pty host's transcript worker writes one row per raw transcript flush on its own connection.
 
 ### Renderer crash recovery
 
@@ -216,7 +217,7 @@ outside the task lock, one pass per task, and a Move to column row in it moves t
 
 Each type is an adapter under `src/main/automations/adapters/`, registered in
 `automation-registry.ts` and declared once in `AUTOMATION_MANIFEST`
-(`src/shared/automation-manifest.ts`), which the renderer reads for the picker, the dialog's
+(`src/shared/automations/automation-manifest.ts`), which the renderer reads for the picker, the dialog's
 fields, and the row sentence. The engine dispatches through the registry, so a new type is one
 folder and one manifest entry. See `.claude/rules/automation-adapters.md` for the contract.
 
@@ -241,7 +242,7 @@ paths, and the legacy-action migration alike, so a hand-written file that predat
 opens. Neither alias is written back. See
 [Configuration cascade](../settings/cascade.md#column-automations).
 
-Template variables available: `{{title}}`, `{{description}}`, `{{task_xml}}`, `{{workflow_xml}}` (a workflow task's `<workflow>` block, empty for any other task), `{{taskId}}`, `{{taskNumber}}`, `{{projectPath}}`, `{{projectName}}`, `{{worktreePath}}`, `{{branchName}}`, `{{baseBranch}}`, `{{prUrl}}`, `{{prNumber}}`, `{{prState}}`, `{{issueKey}}`, `{{issueUrl}}`, `{{labels}}`, `{{attachments}}`, `{{artifacts}}`, `{{port}}`, plus `{{column}}`, `{{fromColumn}}`, `{{toColumn}}`, `{{trigger}}` and `{{agentReply}}` in a column automation, where there is a move to read them from. A workflow agent's first message (Settings > Workflows) has no task: it offers `{{projectName}}`, `{{projectPath}}` and `{{baseBranch}}`, plus its own `{{columns}}` (for its board and every other board its tasks are on or its agent was granted: what each column runs, its purpose, whether only a person moves a card out of it, how recent tasks went through it, and its Wait clause) and `{{brief_xml}}` (what the workflow was made from). One declaration (`src/shared/task-template-vars.ts`) drives the `auto_command` field, the `spawn_agent` promptTemplate, and the Automation section's "Template variable" picker, which lists each variable with its description - see [Transition Engine](automations/transition-engine.md#template-variables).
+Template variables available: `{{title}}`, `{{description}}`, `{{task_xml}}`, `{{workflow_xml}}` (a workflow task's `<workflow>` block, empty for any other task), `{{taskId}}`, `{{taskNumber}}`, `{{projectPath}}`, `{{projectName}}`, `{{worktreePath}}`, `{{branchName}}`, `{{baseBranch}}`, `{{prUrl}}`, `{{prNumber}}`, `{{prState}}`, `{{issueKey}}`, `{{issueUrl}}`, `{{labels}}`, `{{attachments}}`, `{{artifacts}}`, `{{port}}`, `{{design_guide}}` (the design guide in its `<design_guide>` block, for a column whose agent draws a canvas), plus `{{column}}`, `{{fromColumn}}`, `{{toColumn}}`, `{{trigger}}` and `{{agentReply}}` in a column automation, where there is a move to read them from. A workflow agent's first message (Settings > Workflows) has no task: it offers `{{projectName}}`, `{{projectPath}}` and `{{baseBranch}}`, plus its own `{{columns}}` (for its board and every other board its tasks are on or its agent was granted: what each column runs, its purpose, whether only a person moves a card out of it, how recent tasks went through it, and its Wait clause) and `{{brief_xml}}` (what the workflow was made from). One declaration (`src/shared/templates/task-template-vars.ts`) drives the `auto_command` field, the `spawn_agent` promptTemplate, and the Automation section's "Template variable" picker, which lists each variable with its description - see [Transition Engine](automations/transition-engine.md#template-variables).
 
 ## PTY Session Manager
 
@@ -249,7 +250,7 @@ Template variables available: `{{title}}`, `{{description}}`, `{{task_xml}}`, `{
 
 ### Spawn Flow
 
-1. Check concurrency limit → queue if full (returns placeholder with `status: 'queued'`); a shell pane runs no agent and is never queued
+1. Check concurrency limit → queue if full (returns placeholder with `status: 'queued'`); a shell pane runs no agent and a Design agent runs beside the cap, so neither is ever queued
 2. Drain every existing registry row for the task (kill each PTY, preserve its files, carry scrollback over from the most recently started one) so the registry holds one row per task; the full step list is in [Spawn flow](sessions/spawn-flow.md)
 3. Resolve shell and arguments (platform-specific)
 4. Spawn the PTY in the pty host (a `spawn` request; node-pty runs there, and the reply carries the pid). On Windows node-pty sets the pid after `spawn()` returns, so the host replies once it is set and holds the PTY's output until then; a process that never started replies as a failed spawn (`src/main/pty/host/root-pid-gate.ts`). A ConPTY whose output never connected is spawned once more first, when a second attempt still fits inside main's 15 s spawn budget. node-pty reports that case as an exit carrying -1, from its 5 s connect timeout or an error in its conout worker
@@ -316,7 +317,7 @@ Shell-specific adaptations:
 | Status debounce | 100 ms | Usage file watch |
 | Event debounce | 50 ms | Event log + activity state watch |
 | PTY exit-callback drain | 25 ms poll, 100 ms settle (400 ms blind), 1500 ms deadline (+ 1500 ms with a deferred kill) | `before-quit` holds the quit until the killed PTY children and the pty host process are gone. The host exits itself once every exit callback has run there, within the drain's deadline less 200 ms, so node-pty's native exit callback is dispatched while JS is still callable. A kill whose child pid was unreadable has no probe and is waited out on the blind budget (Sentry DESKTOP-C; `src/main/pty/shutdown/exit-callback-drain.ts`) |
-| Pty host request timeout | 15 s (a spawn or raw spawn: `SPAWN_REQUEST_TIMEOUT_MS`, the budget the host sizes a ConPTY retry against, `src/main/pty/host/root-pid-gate.ts`; an exec: its own timeout plus 5 s, or 10 min for a child with none; a task reap or a leftover-list Stop: 30 s from when its batch starts; a removal's worktree-holder Stop: 5 s, `WORKTREE_HOLDER_STOP_TIMEOUT_MS`) | A request the host never answers rejects with `PtyHostTimeoutError` (`PtyHostExitedError` when the host exited or was down). An exec rejects like a failed child and is never rerun locally, since it may already have run. The host posts `batch-started` as each reap batch or Stop starts, and every request of that method still waiting gets its budget back. A timed-out reap's late answer still reaches its report (`onLateResult`), and so does a timed-out spawn's (DESKTOP-69). A request timer that fired more than 5 s late waits one more budget, since it measured main and not the host, and each firing gives an answer queued behind it one turn (the heartbeat's ping opts out of both) |
+| Pty host request timeout | 15 s (a spawn or raw spawn: `SPAWN_REQUEST_TIMEOUT_MS`, the budget the host sizes a ConPTY retry against, `src/main/pty/host/root-pid-gate.ts`; a spawn on an SSH host and every read of a host's session: 32 s, `REMOTE_REQUEST_TIMEOUT_MS`, so the link's own 30 s answer arrives first; an exec: its own timeout plus 5 s, or 10 min for a child with none; a task reap or a leftover-list Stop: 30 s from when its batch starts; a removal's worktree-holder Stop: 5 s, `WORKTREE_HOLDER_STOP_TIMEOUT_MS`) | A request the host never answers rejects with `PtyHostTimeoutError` (`PtyHostExitedError` when the host exited or was down). An exec rejects like a failed child and is never rerun locally, since it may already have run. The host posts `batch-started` as each reap batch or Stop starts, and every request of that method still waiting gets its budget back. A timed-out reap's late answer still reaches its report (`onLateResult`), and so does a timed-out spawn's (DESKTOP-69). A request timer that fired more than 5 s late waits one more budget, since it measured main and not the host, and each firing gives an answer queued behind it one turn (the heartbeat's ping opts out of both) |
 | Pty host heartbeat | 5 s beat, 11 s unresponsive | VS Code's intervals; an unresponsive host is logged, and reported once the stall ends, with how it ended and the host's stderr; a beat whose threshold fired over 60 s late spanned a sleep and reports nothing, and one over 5 s late reports only when the host's watchdog wrote an `event loop held` line during it (otherwise main's own loop was held); an answered stall the host's watchdog marks only `process not scheduled`, with the host and main both holding their App Nap activity and the app unfocused, is logged and counted instead of reported |
 | Pty host restarts | at once, then 1, 5, 15 s; 5 crashes per 5 min | Past the cap the host core runs in main for the rest of the run |
 | KILL_GRACE_MS | 1500 ms | `kill()` on a young session of an agent that is typed into: exit sequence written, force-kill deferred this long (`src/main/pty/lifecycle/deferred-kill.ts`). An agent whose console close is graceful (Claude on Windows and Linux, not in a WSL shell) is closed at once |
@@ -342,9 +343,9 @@ Stale-thinking detection is no longer a `SessionManager` constant. It now lives 
 
 `src/main/pty/session-queue.ts`
 
-Limits concurrent agent sessions (default: 8, configurable via `config.agent.maxConcurrentSessions`). A shell pane runs no agent, so it takes no slot and never queues.
+Limits concurrent agent sessions (default: 8, configurable via `config.agent.maxConcurrentSessions`). With `config.agent.maxConcurrentSessionsEnabled` off there is no limit: `agentSessionCap` (`src/shared/agent/agent-session-cap.ts`) reads null, and `SessionManager.setMaxConcurrent(null)` hands the queue `Infinity`, which never reaches config or a wire. A shell pane runs no agent, so it takes no slot and never queues. A Design agent takes none either (`takesNoAgentSlot` in `src/shared/sessions/session-owner.ts`): it runs beside its task's agent, and the owner decides how many by how many Artifacts views they open. `kangentic_board_summary` reports the slots in use, the queue's length and the cap to agents.
 
-When a session is requested and the limit is reached, it gets a `queued` status placeholder. When a running session exits or suspends, `notifySlotFreed()` promotes the next queued entry. A column's own agent limit (`swimlanes.max_agents`) shares this queue through an injected gate, which holds entries back and picks by column-entry order (see [A column's agent limit](sessions/spawn-flow.md#a-columns-agent-limit)).
+When a session is requested and the limit is reached, it gets a `queued` status placeholder. When a running session exits or suspends, `notifySlotFreed()` promotes the next queued entry. A column's own agent limit (`swimlanes.max_agents`) shares this queue through an injected gate, which holds entries back and picks by card order (see [A column's agent limit](sessions/spawn-flow.md#a-columns-agent-limit)).
 
 Uses a reentrancy-safe double-check loop: a `_processing` flag prevents concurrent promotion, and a `_dirty` flag ensures re-iteration if the queue changed during a spawn await.
 
@@ -403,7 +404,7 @@ src/main/automations/
   column-message.ts         # which row is the column's message, for the profile overlay
 ```
 
-The manifest (`src/shared/automation-manifest.ts`) is renderer-safe and holds each type's label,
+The manifest (`src/shared/automations/automation-manifest.ts`) is renderer-safe and holds each type's label,
 description, icon name, `needs`, fields, timeout and retry policy.
 `tests/unit/automation-adapter-parity.test.ts` fails if the registry and the manifest disagree.
 

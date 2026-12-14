@@ -6,7 +6,7 @@ import type {
   BitbucketConnectTokenInput,
   BitbucketDetectServerResult,
 } from '../../../../shared/types';
-import { RefusalError } from '../../../../shared/refusal';
+import { RefusalError } from '../../../../shared/error-reporting/refusal';
 import { networkCode } from '../../shared/network-error';
 import { BitbucketAdapter } from './adapter';
 import { BitbucketHttpError } from './bitbucket-error';

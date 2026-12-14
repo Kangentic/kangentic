@@ -43,8 +43,8 @@ vi.mock('../../src/main/pty/spawn/shell-resolver', () => {
   return { ShellResolver: MockShellResolver };
 });
 
-vi.mock('../../src/shared/paths', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../src/shared/paths')>()),
+vi.mock('../../src/main/shared/paths', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/main/shared/paths')>()),
   adaptCommandForShell: (command: string) => command,
   buildSpawnClearPrelude: () => '',
   isUncPath: (candidatePath: string) => /^[\\/]{2}[^\\/]/.test(candidatePath),
@@ -231,6 +231,34 @@ describe('SessionManager agent-absence wiring', () => {
     if (!callback) throw new Error('retireAgentlessSession was not captured');
     callback(sessionId);
   }
+
+  describe('hasAgentLeft, asked before a paste', () => {
+    const SHELL = { pid: 4242, ppid: 1, comm: 'pwsh' };
+    const CLI = { pid: 5000, ppid: 4242, comm: 'claude' };
+
+    function answer(rows: ProcessInfo[]): void {
+      (manager as unknown as { host: { listProcesses: () => Promise<ProcessInfo[]> } }).host.listProcesses = async () => rows;
+    }
+
+    it.each([
+      { label: 'is true for a shell whose agent is gone', rows: [SHELL], overrides: {}, left: true },
+      { label: 'is false while the agent runs', rows: [SHELL, CLI], overrides: {}, left: false },
+      { label: 'is false when the listing cannot say', rows: [], overrides: {}, left: false },
+      { label: 'is false under WSL, whose agent no listing reaches', rows: [SHELL], overrides: { shell: 'wsl -d Ubuntu' }, left: false },
+      { label: 'is false on an SSH host', rows: [SHELL], overrides: { pty: hostPty() }, left: false },
+      { label: 'is false for a launch that has not shown its agent', rows: [SHELL], overrides: { startedAt: new Date().toISOString() }, left: false },
+    ])('$label', async ({ rows, overrides, left }) => {
+      seedSession(overrides);
+      answer(rows);
+      expect(await manager.hasAgentLeft('session-1')).toBe(left);
+    });
+
+    it('is true inside the spawn grace once the agent has shown it ran', async () => {
+      seedSession({ startedAt: new Date().toISOString(), agentStartObservedAt: Date.now() });
+      answer([SHELL]);
+      expect(await manager.hasAgentLeft('session-1')).toBe(true);
+    });
+  });
 
   describe('a launch that ended before its agent showed it ran', () => {
     const ABANDON_MS = 15_000;
@@ -1529,6 +1557,13 @@ describe('SessionManager agent-absence wiring', () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
 
       expect(manager.abandonedLaunchTags()[0]).toMatchObject({ output_class: 'command_not_found', unrecognized_term: 'head' });
+    });
+
+    // Sentry DESKTOP-76: a Claude whose Git Bash hooks found no node never showed it
+    // started. The quit's record says where node came from at the spawn.
+    it('records where the hooks\' node came from at the spawn, for a quit to send', () => {
+      seedSession({ reportsAgentStart: true, hooksRunNode: true, nodeOnPathAtSpawn: 'no', startedAt: insideStartBound() });
+      expect(manager.abandonedLaunchTags()[0]).toMatchObject({ ended_by: 'quit', node_on_path: 'no' });
     });
 
     // Sentry DESKTOP-2J: a Claude launch stopped at its bypass warning. The screen is

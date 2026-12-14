@@ -26,7 +26,7 @@ vi.mock('node:os', async () => {
 
 import { migrateClaudeProjectData } from '../../src/main/agent/adapters/claude/project-relocation';
 import { claudeProjectSlug } from '../../src/main/agent/adapters/claude/transcript-parser';
-import { toForwardSlash } from '../../src/shared/paths';
+import { toForwardSlash } from '../../src/main/shared/paths';
 
 let configDir: string;
 let projectsParent: string;

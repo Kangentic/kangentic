@@ -8,9 +8,9 @@ import type {
   ColumnAutomation,
   TextMatchSource,
 } from '../../../shared/types';
-import { AUTOMATION_MANIFEST, isAutomationTrigger } from '../../../shared/automation-manifest';
-import { conditionKindsAsStored, normalizeTextMatch } from '../../../shared/final-line-match';
-import { remapTaskFilterPriorities, taskFilterFromJson, taskFilterToJson } from '../../../shared/automation-filter';
+import { AUTOMATION_MANIFEST, isAutomationTrigger } from '../../../shared/automations/automation-manifest';
+import { conditionKindsAsStored, normalizeTextMatch } from '../../../shared/automations/final-line-match';
+import { remapTaskFilterPriorities, taskFilterFromJson, taskFilterToJson } from '../../../shared/automations/automation-filter';
 import { columnNameKey } from '../../automations/move-target';
 import { dbReporter } from '../db-report';
 import { writeTransaction } from '../transaction';

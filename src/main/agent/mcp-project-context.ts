@@ -5,14 +5,18 @@
  * agent tool call mutates the board.
  */
 import { IPC } from '../../shared/ipc-channels';
-import { isCommandTerminalSession } from '../../shared/session-owner';
+import { isCommandTerminalSession } from '../../shared/sessions/session-owner';
+import { agentSessionCap } from '../../shared/agent/agent-session-cap';
 import { getProjectDb } from '../db/database';
 import { autoSpawnForTask, reapTaskLeftovers } from '../ipc/helpers';
 import { handleTaskMove } from '../ipc/handlers/task-move';
 import { getProjectRepos } from '../ipc/helpers/project-repos';
 import { removeSessionFolders } from '../ipc/helpers/session-folders';
 import { closeTaskWindows } from '../ipc/helpers/task-windows';
+import { endDesignAgentFor } from '../artifacts/design-agent';
 import { readTaskRunningWork } from '../ipc/helpers/task-running-work';
+import { resolveOwnerApproval } from '../running-work-approval/owner-approval';
+import { readRunGroups } from '../ipc/helpers/column-run-groups';
 import { resolveEffectiveBaseBranch } from '../ipc/helpers/task-git';
 import { deliverMessageAfterMove } from '../automations/turn-end/deliver-message';
 import { turnStartedByOwner } from '../automations/turn-end/owner-turn';
@@ -24,7 +28,8 @@ import { applyTaskSettingsToLiveSession } from '../ipc/handlers/task-runtime-ove
 import { withTaskLock } from '../ipc/task-lifecycle-lock';
 import { WorktreeManager, prepareWorktreeForRemoval } from '../git/worktree-manager';
 import { sendToRenderer } from '../ipc/send-to-renderer';
-import { broadcast } from '../pop-out/window-broadcast';
+import { applyProjectBoardPromptChange, readProjectPromptFiles } from '../board-prompts/prompt-store';
+import { englishText } from '../../shared/i18n/english';
 import { reportUnrecognisedArtifactDomains } from '../artifacts/artifact-domain-report';
 import {
   propagateBoardProfileChange,
@@ -38,7 +43,7 @@ import { RequestResolver } from './mcp-http/project-resolver';
 import { prResolveOptionsFromGitConfig, prRepollInFlightFromGitConfig } from '../pr/pr-linking';
 import type { TaskKnowledge } from '../retrieval/task-knowledge';
 import { retrievalClient } from '../retrieval/retrieval-client';
-import { taskSummariesOn } from '../../shared/answer-agent';
+import { taskSummariesOn } from '../../shared/retrieval/answer-agent';
 import { agentPathsForProject } from '../remote/host-paths';
 import { hostAccessFor } from '../remote/host-transfer';
 
@@ -130,6 +135,14 @@ export function buildCommandContextForProject(
       }
     },
     getSessionTurnStartedAt: (sessionId) => ipcContext.sessionManager.workTurnStartedAt(sessionId),
+    // The cap is global-only and a project file's copy is dropped on read (parseProjectOverrides),
+    // so the effective config of any project reads the value the queue was given
+    // (applyRuntimeConfig, register-all).
+    readAgentSlots: () => ({
+      running: ipcContext.sessionManager.agentSlotsInUse,
+      queued: ipcContext.sessionManager.queuedCount,
+      cap: agentSessionCap(ipcContext.configManager.getEffectiveConfig(projectPath).agent),
+    }),
     // Explicit path, not the active project: a cross-project tool call must
     // resolve its profile selector against the board it is targeting. The same
     // reason applies to the write - an agent syncing profiles between projects
@@ -153,15 +166,11 @@ export function buildCommandContextForProject(
       }
     },
     // The request's project, like the profiles: an agent can save a prompt to a
-    // board that is not on screen. Read and written whole, as Settings does.
-    getBoardPromptLibrary: () => ipcContext.configManager.loadProjectOverrides(projectPath)?.boardPrompts,
-    setBoardPromptLibrary: (library) => {
-      const overrides = ipcContext.configManager.loadProjectOverrides(projectPath) ?? {};
-      const persisted = ipcContext.configManager.saveProjectOverrides(projectPath, { ...overrides, boardPrompts: library });
-      // Every Prompts menu and Settings re-read on this, in every window.
-      if (persisted) broadcast(ipcContext.mainWindow, IPC.CONFIG_CHANGED);
-      return persisted;
-    },
+    // board that is not on screen. The store writes by the rules Settings uses
+    // and tells every window. Starter text is read in English here, as every
+    // MCP answer is.
+    getBoardPromptFiles: () => readProjectPromptFiles(ipcContext, projectPath).files,
+    applyBoardPromptChange: (change) => applyProjectBoardPromptChange(ipcContext, projectPath, change, englishText),
 
     onTaskCreated: (task, columnName, swimlaneId) => {
       sendToRenderer(
@@ -254,6 +263,9 @@ export function buildCommandContextForProject(
       void (async () => {
         await sessionExited;
         await spawnsSettled;
+        // The task's Design agent (#1370) runs under its own made-up task id,
+        // so the removal above does not reach it. Before the reap, as at Done.
+        await endDesignAgentFor(ipcContext, projectId, task.id);
         // Its pop-out windows and offscreen lane go once its sessions have,
         // as `cleanupTaskSession` does for the UI delete.
         closeTaskWindows(projectId, task.id);
@@ -343,6 +355,8 @@ export function buildCommandContextForProject(
       void deliverMessageAfterMove(ipcContext, projectId, input.taskId, columnName, message);
     },
 
+    readRunGroups: () => readRunGroups(ipcContext.sessionManager, projectId),
+
     onTasksReordered: (swimlane, orderedTaskIds) => {
       // SWIMLANE_UPDATED_BY_AGENT, not TASK_UPDATED_BY_AGENT, and the channel
       // rather than `onSwimlaneUpdated`.
@@ -360,6 +374,9 @@ export function buildCommandContextForProject(
       // reorder changes neither the column's config nor any session.
       sendToRenderer(ipcContext.mainWindow, IPC.SWIMLANE_UPDATED_BY_AGENT, swimlane.id, swimlane.name, projectId);
       ipcContext.boardEvents.emitBoardChanged({ projectId, change: 'task-updated', ids: orderedTaskIds });
+      // In a column with an agent limit the order is its line, so the next
+      // task to start, and each waiting card's place, may have changed.
+      ipcContext.sessionManager.drainQueue();
     },
 
     onSwimlaneUpdated: (swimlane, previous) => {
@@ -463,10 +480,18 @@ export function buildCommandContextForProject(
     readTaskReport: (taskId, options) => readTaskReport(ipcContext, projectId, taskId, options),
     readTaskChanges: (taskId) => readTaskChanges(ipcContext, { projectId, taskId }, { commitWebLinks: false }),
 
-    readTaskRunningWork: (task) => readTaskRunningWork(task, {
+    readTaskRunningWork: (task, ownerProjectId = projectId) => readTaskRunningWork(task, {
       hasLiveOrStartingSession: (taskId) => ipcContext.sessionManager.hasLiveOrStartingSession(taskId),
-      defaultBaseBranchOf: (taskToRead) => resolveEffectiveBaseBranch(ipcContext, taskToRead, projectPath),
+      defaultBaseBranchOf: (taskToRead) => resolveEffectiveBaseBranch(
+        ipcContext,
+        taskToRead,
+        ownerProjectId === projectId ? projectPath : ipcContext.projectRepo.getById(ownerProjectId)?.path ?? projectPath,
+      ),
     }),
+    resolveOwnerApproval: (callerSessionId, tasks) => resolveOwnerApproval({
+      sessions: ipcContext.sessionManager,
+      projectNameOf: (id) => ipcContext.projectRepo.getById(id)?.name ?? null,
+    }, callerSessionId, tasks),
   };
 }
 

@@ -11,7 +11,7 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import { stripAnsiEscapes } from '../../src/shared/ansi-strip';
+import { stripAnsiEscapes } from '../../src/shared/terminal/ansi-strip';
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
 const FIXTURES_DIR = path.join(REPO_ROOT, 'tests', 'captures', 'fixtures', 'demo');

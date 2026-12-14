@@ -30,7 +30,7 @@ import { webContents } from 'electron';
 import { detachDebugger, isDebuggerAttached } from '../../src/main/browser/cdp/cdp';
 import { trackFeatureUsed } from '../../src/main/analytics/usage';
 import { BrowserPaneRegistry, type RegisterSurfaceInput } from '../../src/main/browser/browser-pane-registry';
-import { commandTerminalBrowserOwner } from '../../src/shared/browser-owner';
+import { commandTerminalBrowserOwner } from '../../src/shared/browser/browser-owner';
 import {
   getViewportOverride,
   rememberViewportOverride,

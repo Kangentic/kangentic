@@ -1,6 +1,8 @@
 import { parseCapabilityRequestPayload, type CapabilityRequestMessage, type CapabilityResponseMessage, type JsonValue, type MoveTaskResponsePayload } from '@kangentic/protocol';
 import { handleTaskMove } from '../../ipc/handlers/task-move';
+import { getProjectRepos } from '../../ipc/helpers/project-repos';
 import { resolveKnownProject } from './known-project';
+import { refuseMoveOverUnsavedWork } from './move-unsaved-work';
 import { mobileBridgeReporter } from '../mobile-bridge-report';
 import type { IpcContext } from '../../ipc/ipc-context';
 
@@ -14,6 +16,17 @@ export async function handleMoveTask(
     return { type: 'capability-response', requestId: request.requestId, ok: false, error: `No such project: ${payload.projectId}` };
   }
   const { projectId, projectPath } = project;
+
+  // Before anything changes: the desktop's own check runs in its window, which
+  // a phone's move never passes through.
+  const unsavedWork = await refuseMoveOverUnsavedWork(request, payload, context, projectId, projectPath);
+  if (unsavedWork) return unsavedWork;
+
+  // The phone's "last" is the number of cards it shows in the column. Positions
+  // have gaps, so that count can name a place mid-column. Left out, the move
+  // goes to the end.
+  const { tasks } = getProjectRepos(context, projectId);
+  const isLast = payload.targetPosition >= tasks.list(payload.targetSwimlaneId).length;
 
   // handleTaskMove already wraps withTaskLock + the transition engine +
   // rollback (see task-lifecycle-lock.md). Never call
@@ -49,7 +62,11 @@ export async function handleMoveTask(
   });
   const settled = handleTaskMove(
     context,
-    { taskId: payload.taskId, targetSwimlaneId: payload.targetSwimlaneId, targetPosition: payload.targetPosition },
+    {
+      taskId: payload.taskId,
+      targetSwimlaneId: payload.targetSwimlaneId,
+      ...(isLast ? {} : { targetPosition: payload.targetPosition }),
+    },
     'mobile',
     projectId,
     projectPath,

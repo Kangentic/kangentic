@@ -8,7 +8,7 @@
  * it exists for flips exactly that row.
  */
 import { describe, it, expect } from 'vitest';
-import { awaitsFirstAgent } from '../../src/shared/workflow-agent-first-open';
+import { awaitsFirstAgent } from '../../src/shared/workflows/workflow-agent-first-open';
 import type { Workflow } from '../../src/shared/types';
 
 interface Row {

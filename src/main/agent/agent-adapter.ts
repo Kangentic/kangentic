@@ -1,11 +1,12 @@
 import type { AnswerStreamEvent } from './shared/cli-answer';
 import type { CliPlace, CliTarget, SshCliPlace } from './shared/cli-target';
 import type { RemoteFileDeclaration } from './shared/remote-files';
-import type { BackgroundCommandSupport } from '../../shared/background-command-spec';
+import type { BackgroundCommandSupport } from '../../shared/agent/background-command-spec';
 import type { AgentAccountSupport } from '../accounts/account-support';
 import type { ResolvedAccount } from '../accounts/account-service';
 import type {
   AgentCallUsage,
+  ResumeTranscriptFacts,
   SessionRecord,
   AgentPermissionEntry,
   PermissionMode,
@@ -34,8 +35,9 @@ import type {
   StoredCliTarget,
   SessionIdCreation,
   AgentStartupScreen,
+  SpawnHookTrust,
 } from '../../shared/types';
-import type { UserSetupMatch } from '../../shared/user-configuration-error';
+import type { UserSetupMatch } from '../../shared/error-reporting/user-configuration-error';
 
 /**
  * Result of `AgentAdapter.parseTranscript`. `entries` is the parsed
@@ -343,6 +345,18 @@ export interface CommandOptions {
    * an adapter that declares `supportsReadableDirectories`.
    */
   readableDirectories?: readonly string[];
+  /**
+   * Text added to the CLI's system prompt, joined with the browser policy into its one flag
+   * (`appendedSystemPrompt`). Set only for a Design agent, and only on an adapter that declares
+   * `takesSystemPrompt`; any other is told in its first message (`design-agent-prompt.ts`).
+   */
+  systemPrompt?: string;
+  /**
+   * The only folders the agent's file tools may write in, the machine's temp folder aside
+   * (`design-edit-hook.ts`), the one it draws in first. Set only for a Design agent. Claude and
+   * Droid hold it with a hook; any other adapter ignores it.
+   */
+  editFolders?: readonly string[];
   /**
    * Present only when this project's execution mode for this agent is
    * 'remote' (resolved by the spawn chokepoint from `agent.executionServers`
@@ -776,6 +790,14 @@ export interface AgentAdapter {
   readonly supportsPlanAutoApproval?: boolean;
 
   /**
+   * The name of the CLI's tool that publishes a page and answers with its link, which the
+   * adapter's hooks report as `SessionEvent.urls` (`extractToolUrls`). As the Design agent it
+   * can then publish a local artifact (#1370), and the request names this tool. Absent: the
+   * Artifacts view shows no Publish for this agent.
+   */
+  readonly artifactPublishTool?: string;
+
+  /**
    * True when the CLI, resumed with no permission-mode flag, starts in the mode
    * the conversation was last in. A resume in the column the session was paused
    * in then leaves the flag off (`keepsSessionPermissionMode`), so a mode the
@@ -826,9 +848,21 @@ export interface AgentAdapter {
    *   one to start decides the URL the others read. A session whose URL carries a
    *   caller scope (a workflow's own agent) cannot rely on it.
    *
+   * May be a getter, when the answer depends on this machine (Kimi's relay needs
+   * node), so read it when it is needed and keep no copy.
+   *
    * Pinned against the real builders by `tests/unit/kangentic-mcp-delivery.test.ts`.
    */
   readonly kangenticMcp?: 'per-session' | 'shared-folder';
+
+  /**
+   * True when the CLI starts a session's first turn before it offers the model
+   * Kangentic's tools, so a first message cannot rely on them (measured on agy
+   * 1.5.28). Such an agent cannot run a workflow (`canBeWorkflowAgent`), whose
+   * first turn saves its plan through them, and a handoff's opening prompt does
+   * not point it at one.
+   */
+  readonly kangenticMcpMissesFirstTurn?: boolean;
 
   /**
    * True when an interactive session's own id is captured after launch, from the
@@ -907,6 +941,24 @@ export interface AgentAdapter {
    */
   readonly supportsReadableDirectories?: boolean;
 
+  /** True when `buildCommand` honours `CommandOptions.systemPrompt`. */
+  readonly takesSystemPrompt?: boolean;
+
+  /**
+   * True when the agent tells Kangentic its conversation compacted: a hook, plugin or wire event
+   * that becomes an `EventType.Compact` session event. Text Kangentic sent once, such as the
+   * design guide (`design-guide-delivery.ts`), is sent again only after that event, so an agent
+   * without it gets such text again in each new session instead.
+   */
+  readonly reportsCompaction?: boolean;
+
+  /**
+   * The model a Design agent runs when Settings names none: a floating alias the CLI
+   * resolves, so it follows each release. Absent, the CLI's own default runs. Effort is
+   * left to the CLI, which picks the model's own default.
+   */
+  readonly designModel?: string;
+
   /** Build the shell command string to spawn the agent. */
   buildCommand(options: SpawnCommandOptions): string;
 
@@ -917,8 +969,9 @@ export interface AgentAdapter {
    * MCP wiring and must deliver the Kangentic MCP server config via env
    * (e.g. OpenCode's `OPENCODE_CONFIG_CONTENT`), or whose native
    * permission/autonomy control is an env var rather than a flag (e.g.
-   * Goose's `GOOSE_MODE`), or whose renderer is chosen by one (Claude's
-   * `CLAUDE_CODE_NO_FLICKER`). Adapters that wire MCP via a CLI flag (Claude
+   * Goose's `GOOSE_MODE`), or whose renderer or startup prompt is set by one
+   * (Claude's `CLAUDE_CODE_NO_FLICKER` and
+   * `CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG`). Adapters that wire MCP via a CLI flag (Claude
    * `--mcp-config`) or settings file (Codex hooks), and whose permission
    * modes map to CLI flags, need it for nothing else.
    */
@@ -942,6 +995,19 @@ export interface AgentAdapter {
    * shared ignore the parameter.
    */
   removeHooks(directory: string, sessionId?: string): void;
+
+  /**
+   * Optional: whether the command `buildCommand` built for this session
+   * (`SpawnCommandOptions.ptySessionId`) passed hooks the agent confirmed it
+   * trusts, and why not when it did not. For an agent that asks its own CLI
+   * before passing hooks (Codex's `hooks/list` read, `hook-trust.ts`), so a
+   * launch report can say whether a startup screen about hooks was ours.
+   * `performSpawn` takes it once onto the session row, and the adapter forgets
+   * it there or at `removeHooks`.
+   *
+   * Default (if not implemented): no value, and no report tag.
+   */
+  takeSpawnHookTrust?(sessionId: string): SpawnHookTrust | null;
 
   /**
    * Detect whether the agent has produced its first meaningful output.
@@ -1037,6 +1103,18 @@ export interface AgentAdapter {
    * Default (if not implemented): false.
    */
   readonly reportsAgentStart?: boolean;
+
+  /**
+   * Optional: this agent's hooks (or a notification command it runs in their
+   * place) start Kangentic's event bridge as a bare `node`
+   * (`buildBridgeCommand`), so they run only where `node` resolves on the PATH the
+   * session inherits. A spawn waits, bounded, for the hook-node lookup that puts a
+   * login shell's node on main's PATH (`src/main/agent/shared/hook-node.ts`), and the
+   * launch report adds `node_on_path`.
+   *
+   * Default (if not implemented): false, for an agent whose hooks need no node.
+   */
+  readonly hooksRunNode?: boolean;
 
   /**
    * Optional: how to tell that this agent's turn hung, and how to end it, for
@@ -1247,6 +1325,24 @@ export interface AgentAdapter {
     reportedHostPaths: ReadonlyArray<string>;
     place: SshCliPlace;
   }): Promise<boolean>;
+
+  /**
+   * Optional: two facts about a transcript the agent reported, for the launch
+   * report of a resume that fails with that file on disk (Sentry DESKTOP-7D):
+   * whether it is in the folder the CLI's own resume from `cwd` reads, and
+   * whether it holds any message. Anything not certain is `unknown`.
+   *
+   * For the report only. Neither may decide whether to resume: the folder is
+   * one Kangentic computes, and a computed path that discarded real
+   * conversations is what got the `canResumeSession` guard reverted (#255).
+   * `transcriptPath` is the path as this computer opens it. Never asked for a
+   * conversation on an SSH host.
+   */
+  describeResumeTranscript?(params: {
+    transcriptPath: string;
+    cwd: string;
+    place: CliPlace | null;
+  }): Promise<ResumeTranscriptFacts>;
 
   /**
    * Optional: parse the agent's native session history into agent-agnostic
@@ -1696,6 +1792,19 @@ export interface AgentAdapter {
    * prompt) answers false: seeing it means that write failed.
    */
   startupScreenWaitsOnUser?(screen: AgentStartupScreen): boolean;
+
+  /**
+   * Optional: why Kangentic's own keys must wait, read from the screen the
+   * terminal shows now, or null. For a prompt this CLI draws that no hook
+   * reports and that takes an Enter as its answer. The automated keys guard asks
+   * before it types and before each Enter (`automated-keys-guard.ts`).
+   *
+   * `screen` is the terminal's serialized grid, escapes included, so an answered
+   * prompt is gone from it. Match a prompt only where it ends the screen
+   * (`screenEndsWithPrompt`), or a conversation that quotes it holds the keys too.
+   * Leave this out with no measured wording.
+   */
+  promptHoldingKeys?(screen: string): string | null;
 
   /**
    * Optional: whether a SLASH-prefixed `auto_command` can be verified in this

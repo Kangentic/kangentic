@@ -139,7 +139,7 @@ export async function runGitCommand(directory: string, args: readonly string[]):
     const stderr = failure.stderr ?? '';
     if (typeof failure.code === 'number') {
       if (stderr.length === 0) return stdout;
-      throw new GitCommandError({ stdout, stderr, exitCode: failure.code }, { cause: error });
+      throw new GitCommandError({ stdout, stderr, exitCode: failure.code, args }, { cause: error });
     }
     // Killed by a signal: no exit code, which simple-git never counted as a failure.
     if (failure.code == null && typeof failure.signal === 'string') return stdout;
@@ -152,7 +152,7 @@ export async function runRemoteGitCommand(remote: RemoteGitRunner, args: readonl
   const result = await remote.run(args);
   const stdout = result.stdout.toString('utf8');
   if (result.code === 0 || result.stderr.length === 0) return stdout;
-  throw new GitCommandError({ stdout, stderr: result.stderr, exitCode: result.code });
+  throw new GitCommandError({ stdout, stderr: result.stderr, exitCode: result.code, args });
 }
 
 /**

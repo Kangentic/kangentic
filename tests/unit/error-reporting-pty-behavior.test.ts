@@ -504,6 +504,33 @@ describe('SessionManager', { timeout: 30_000 }, () => {
     expectStageNotReported('task_tree_probe');
   });
 
+  /** Ask for the prompt on the screen of a session whose agent declares one, with the host's read failing. */
+  async function screenBlockerWhenReadFails(failure: Error): Promise<string | null> {
+    harness.ptySpawn.mockImplementation(() => createMockPty());
+    const manager = await startManager((transport) => failRequest(transport, 'getSeedFrame', failure));
+    const agentParser = {
+      detectFirstOutput: () => false,
+      removeHooks: () => undefined,
+      promptHoldingKeys: () => 'a prompt is open',
+    } as unknown as AgentParser;
+    const session = await manager.spawn(spawnInput({ agentParser }));
+    return manager.automatedKeysScreenBlocker(session.id);
+  }
+
+  it('reports screen_prompt_read when a host that is up cannot read the screen, and holds no keys', async () => {
+    expect(await screenBlockerWhenReadFails(defect('the screen read'))).toBeNull();
+
+    expectStageReported('screen_prompt_read');
+  });
+
+  it('reports nothing for a screen the host was too slow to read', async () => {
+    const { PtyHostTimeoutError } = await import('../../src/main/pty/host/pty-host-request-errors');
+
+    expect(await screenBlockerWhenReadFails(new PtyHostTimeoutError('getSeedFrame'))).toBeNull();
+
+    expectStageNotReported('screen_prompt_read');
+  });
+
   it('reports project_close when a host that is up cannot close a project database', async () => {
     const manager = await startManager((transport) => failRequest(transport, 'closeProject', defect('the close')));
 
@@ -1203,25 +1230,28 @@ describe('the pty host relays what it handled', { timeout: 30_000 }, () => {
     return { events, handledErrors: new HostHandledErrors((event) => { events.push(event); }) };
   }
 
-  async function transcriptSinks(): Promise<{ events: PtyHostEvent[]; projectsDir: string; sinkFor: (projectId: string) => unknown }> {
-    const { configureProjectDbAccess } = await import('../../src/main/db/database');
+  /** The host's sinks with no worker to start, so the store runs on this thread. Saying so is
+   *  itself relayed. The worker's own relay is in `transcript-worker.test.ts`. */
+  async function transcriptSinks(): Promise<{ events: PtyHostEvent[]; projectsDir: string; flush: (projectId: string) => void }> {
     const { createTranscriptSinkFor } = await import('../../src/main/pty/host/host-transcript-sink');
     const projectsDir = path.join(tmpDir, 'projects');
     fs.mkdirSync(projectsDir);
-    // As the host opens them: the file must exist, and nothing is migrated.
-    configureProjectDbAccess({ projectsDir, migrate: false });
     const { events, handledErrors } = await relay();
-    return { events, projectsDir, sinkFor: createTranscriptSinkFor(handledErrors) };
+    const sinkFor = createTranscriptSinkFor(handledErrors, {
+      projectsDir,
+      createWorker: () => { throw new Error(`no worker: ${USER_TEXT}`); },
+    });
+    return { events, projectsDir, flush: (projectId) => sinkFor(projectId)?.appendChunk('session-1', 'some output') };
   }
 
   it('relays transcript_open when a project database that is there will not open', async () => {
-    const { events, projectsDir, sinkFor } = await transcriptSinks();
+    const { events, projectsDir, flush } = await transcriptSinks();
     fs.writeFileSync(path.join(projectsDir, 'project-1.db'), `this is not a database: ${USER_TEXT}\n`.repeat(64));
 
-    expect(sinkFor('project-1')).toBeNull();
+    flush('project-1');
 
-    expect(relayedCodes(events)).toEqual(['transcript_open']);
-    const [event] = relayed(events);
+    expect(relayedCodes(events)).toEqual(['transcript_worker_fallback', 'transcript_open']);
+    const [, event] = relayed(events);
     expect(Object.keys(event).sort()).toEqual(['code', 'error', 'type']);
     expect(event.error.name).toBe('SqliteError');
     expect(event.error.code).toMatch(/^SQLITE_/);
@@ -1229,11 +1259,22 @@ describe('the pty host relays what it handled', { timeout: 30_000 }, () => {
   });
 
   it('relays nothing for a project whose database was deleted', async () => {
-    const { events, sinkFor } = await transcriptSinks();
+    const { events, projectsDir, flush } = await transcriptSinks();
 
-    expect(sinkFor('project-deleted')).toBeNull();
+    flush('project-deleted');
 
-    expect(relayedCodes(events)).toEqual([]);
+    expect(relayedCodes(events)).toEqual(['transcript_worker_fallback']);
+    expect(fs.readdirSync(projectsDir)).toEqual([]);
+  });
+
+  it('relays transcript_worker_fallback when the transcript worker cannot start, with none of its text', async () => {
+    const { events, flush } = await transcriptSinks();
+
+    flush('project-deleted');
+
+    const [event] = relayed(events);
+    expect(event.code).toBe('transcript_worker_fallback');
+    await expectMainReportsRelay(event);
   });
 
   /** A host core on fake PTYs, as the utility host builds it on Windows. */
@@ -1283,6 +1324,31 @@ describe('the pty host relays what it handled', { timeout: 30_000 }, () => {
     await vi.waitFor(() => expect(relayedCodes(events)).toContain('orphan_api_load'));
 
     const event = await expectRelayedOnce(events, 'orphan_api_load', thrown);
+    await expectMainReportsRelay(event);
+  });
+
+  it('relays console_input_write when a live PTY\'s console input refuses a write, and main reports the EAGAIN', async () => {
+    // node-pty's ConPTY input is a net.Socket with no 'error' listener of its own
+    // (microsoft/node-pty#942). Unheard, this emit ended the host (Sentry DESKTOP-77).
+    const inSocket = Object.assign(new EventEmitter(), { writable: true, destroyed: false, write: () => true });
+    const shell = createExitablePty(4242);
+    (shell.pty as unknown as { _agent: { inSocket: EventEmitter } })._agent = { inSocket };
+    const { core, events } = await startCore(async () => ({
+      listProcesses: async () => [],
+      identityOf: () => null,
+      terminate: () => false,
+      pinRoot: () => ({ startedAtMs: Date.now(), readExitedAtMs: () => null, release: () => undefined }),
+    }), shell);
+    await core.spawn({ ...hostSpawnParams('session-1'), ptyId: 1 });
+
+    const thrown = Object.assign(
+      new Error(`EAGAIN: resource temporarily unavailable, write '${USER_TEXT}'`),
+      { code: 'EAGAIN', errno: -4088, syscall: 'write' },
+    );
+    expect(() => inSocket.emit('error', thrown)).not.toThrow();
+
+    // EAGAIN is not an expected failure, so main sends it rather than skipping it.
+    const event = await expectRelayedOnce(events, 'console_input_write', thrown);
     await expectMainReportsRelay(event);
   });
 

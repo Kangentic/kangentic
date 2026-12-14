@@ -1,3 +1,4 @@
+import { msg } from '@lingui/core/runtime-macro';
 import type {
   ExternalSource,
   ImportCheckCliResult,
@@ -13,6 +14,7 @@ import {
   prerequisiteToCheckCli,
   registerSourceUrlParser,
 } from '../../shared';
+import { translateText } from '../../../i18n/main-i18n';
 import { AsanaClient } from './client';
 import { mapAsanaTasks } from './mapper';
 import { buildAsanaLabel, parseAsanaUrl } from './url-parser';
@@ -45,7 +47,7 @@ export class AsanaAdapter implements BoardAdapter {
       return {
         cliOk: true,
         authOk: false,
-        message: 'Not connected to Asana. Click "Connect Asana" to paste a Personal Access Token.',
+        message: translateText(msg`Not connected to Asana. Click "Connect Asana" to paste a Personal Access Token.`),
       };
     }
     try {

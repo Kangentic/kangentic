@@ -152,11 +152,12 @@ describe('SessionManager reports a failed reap and a failed Stop', () => {
       { source: 'task_reap', stage: 'reap', code: 'reader_load' },
       { task_reap: { loadError: 'Cannot find module koffi' } },
       ['task-reap', 'reap', 'reader_load'],
+      'warning',
     );
 
     const scanFailure = managerWithHost({ reapTaggedProcesses: async () => failed('reap_error', 'parse failed near SECRET=1') });
     await scanFailure.reapTaskProcesses(os.tmpdir(), [{ id: TASK, worktreePath: null }], { stop: false });
-    expect(reportHandledError).toHaveBeenLastCalledWith(expect.objectContaining({ message: 'Task leftover reap failed: reap_error' }), expect.anything(), {}, ['task-reap', 'reap', 'reap_error']);
+    expect(reportHandledError).toHaveBeenLastCalledWith(expect.objectContaining({ message: 'Task leftover reap failed: reap_error' }), expect.anything(), {}, ['task-reap', 'reap', 'reap_error'], 'warning');
     warn.mockRestore();
   });
 
@@ -170,6 +171,7 @@ describe('SessionManager reports a failed reap and a failed Stop', () => {
       { source: 'task_reap', stage: 'reap', code: 'window_list', pass: 'second', cause: 'timeout', host_gap: 'unknown' },
       {},
       ['task-reap', 'reap', 'window_list'],
+      'warning',
     );
     expect(JSON.stringify(reportHandledError.mock.calls[0])).not.toContain('lsappinfo');
     // The text stays in the local log.
@@ -186,6 +188,7 @@ describe('SessionManager reports a failed reap and a failed Stop', () => {
       { source: 'task_reap', stage: 'reap', code: 'connection_list', pass: 'first' },
       {},
       ['task-reap', 'reap', 'connection_list'],
+      'warning',
     );
     expect(JSON.stringify(reportHandledError.mock.calls[0])).not.toContain('GetExtendedTcpTable');
     warn.mockRestore();
@@ -203,6 +206,7 @@ describe('SessionManager reports a failed reap and a failed Stop', () => {
       { source: 'task_reap', stage: 'stop', code: 'window_list', pass: 'second', cause: 'signal' },
       {},
       ['task-reap', 'stop', 'window_list'],
+      'error',
     );
     expect(JSON.stringify(reportHandledError.mock.calls[0])).not.toContain('lsappinfo');
     expect(warn).toHaveBeenCalledWith('[TASK-REAP] stop failed (non-fatal): lsappinfo list did not run: signal');
@@ -563,6 +567,7 @@ describe('a reap that ran out of time while the OS did not run the pty host', ()
       { source: 'task_reap', stage: 'reap', code: 'window_list', pass: 'first', cause: 'timeout', host_gap: 'no', retried: 'yes' },
       {},
       ['task-reap', 'reap', 'window_list'],
+      'warning',
     );
   });
 

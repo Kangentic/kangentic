@@ -6,7 +6,7 @@ import { writeTransaction } from '../transaction';
 import { softly } from '../soft-db';
 import { devPortRepository } from './dev-port-repository';
 import { rememberProjectRoots } from '../../shared/project-roots';
-import { RefusalError } from '../../../shared/refusal';
+import { RefusalError } from '../../../shared/error-reporting/refusal';
 
 /** A `projects` row as stored: a remote project's host and folder are two nullable columns. */
 type ProjectRow = Omit<Project, 'remote'> & { remote_host_id: string | null; remote_path: string | null };

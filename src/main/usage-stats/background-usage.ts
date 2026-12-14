@@ -6,8 +6,8 @@ import type {
   BackgroundModelCount,
   BackgroundUsage,
 } from '../../shared/types';
-import { BACKGROUND_CALL_JOBS, isBackgroundCallJob } from '../../shared/background-call-jobs';
-import { parseModelId } from '../../shared/model-id';
+import { BACKGROUND_CALL_JOBS, isBackgroundCallJob } from '../../shared/usage-stats/background-call-jobs';
+import { parseModelId } from '../../shared/agent/model-id';
 import type { BackgroundCallGroupRow } from '../db/repositories/background-call-repository';
 import { bucketStartFor } from './bucketing';
 

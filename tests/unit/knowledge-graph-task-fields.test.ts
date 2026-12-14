@@ -11,7 +11,7 @@ import { describe, it, expect } from 'vitest';
 import {
   KNOWLEDGE_GRAPH_TASK_FIELDS,
   type KnowledgeGraphTaskFacts,
-} from '../../src/shared/knowledge-graph-task-fields';
+} from '../../src/shared/retrieval/knowledge-graph-task-fields';
 import { buildAnswerPrompt, buildFollowUpPrompt, formatCodePassages, formatRelatedWork } from '../../src/main/retrieval/answer-prompt';
 import {
   buildAnswerTaskTable,

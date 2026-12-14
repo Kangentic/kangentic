@@ -6,7 +6,7 @@
 
 import { ipcMain } from 'electron';
 import { IPC } from '../../../shared/ipc-channels';
-import { RefusalError } from '../../../shared/refusal';
+import { RefusalError } from '../../../shared/error-reporting/refusal';
 import type { Session, ShellPaneOwner } from '../../../shared/types';
 import { startShellPane } from '../../shell-pane/shell-pane-service';
 import type { IpcContext } from '../ipc-context';

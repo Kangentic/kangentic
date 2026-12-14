@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createServer, type Server } from 'node:http';
-import { kangenticMcpServer, startRunMcpRelay } from '../../src/main/agent/shared/kangentic-mcp-server';
+import { kangenticMcpRelay, kangenticMcpServer, startRunMcpRelay } from '../../src/main/agent/shared/kangentic-mcp-server';
 import { wslHookPaths } from '../../src/main/agent/shared/wsl-hook-transport';
 import type { CliPlace } from '../../src/main/agent/shared/cli-target';
 
@@ -53,6 +53,26 @@ describe('kangenticMcpServer', () => {
     expect(server.args.slice(1)).toEqual(['mcp', 'http://127.0.0.1:4100/mcp/p']);
     expect(server.args.join(' ')).not.toContain('secret');
     expect(fs.existsSync(wslHookPaths(directory).signal)).toBe(true);
+  });
+});
+
+describe('kangenticMcpRelay', () => {
+  it('names the app\'s own script on this computer, and writes nothing into the folder', () => {
+    const directory = makeDirectory();
+    const relay = kangenticMcpRelay({ place: null, directory, copyName: 'agent-wsl-hook.sh' });
+
+    expect(relay).toEqual({ command: 'node', args: [expect.stringMatching(/^[^\\]*\/mcp-relay-bridge\.js$/)] });
+    expect(fs.existsSync(relay.args[0])).toBe(true);
+    expect(fs.readdirSync(directory)).toEqual([]);
+  });
+
+  it('names the folder\'s sh script in a distro whatever its networking, the same for every session', () => {
+    const directory = makeDirectory();
+    const relays = (['nat', 'mirrored'] as const).map((mode) => kangenticMcpRelay({ place: place(mode), directory, copyName: 'agent-wsl-hook.sh' }));
+
+    expect(relays[0]).toEqual(relays[1]);
+    expect(relays[0]).toMatchObject({ command: 'sh', args: [expect.stringContaining('/agent-wsl-hook.sh'), 'mcp'] });
+    expect(fs.existsSync(path.join(directory, '.kangentic', 'agent-wsl-hook.sh'))).toBe(true);
   });
 });
 

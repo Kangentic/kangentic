@@ -5,11 +5,11 @@ import { SessionRepository } from '../../db/repositories/session-repository';
 import { SwimlaneRepository } from '../../db/repositories/swimlane-repository';
 import { BacklogRepository } from '../../db/repositories/backlog-repository';
 import { AutomationRepository } from '../../db/repositories/automation-repository';
-import { AUTOMATION_TRIGGER_LABELS, AUTOMATION_TRIGGERS } from '../../../shared/automation-manifest';
-import { DEFAULT_FIRST_MESSAGE } from '../../../shared/first-message';
+import { AUTOMATION_TRIGGER_LABELS, AUTOMATION_TRIGGERS } from '../../../shared/automations/automation-manifest';
+import { DEFAULT_FIRST_MESSAGE } from '../../../shared/automations/first-message';
 import { englishI18n, englishText } from '../../../shared/i18n/english';
-import { describeFirstMessageConditionMark, textMatchRule } from '../../../shared/automation-describe';
-import { taskFilterToBoard } from '../../../shared/automation-filter';
+import { describeFirstMessageConditionMark, textMatchRule } from '../../../shared/automations/automation-describe';
+import { taskFilterToBoard } from '../../../shared/automations/automation-filter';
 import { boardPriorityLevels } from '../../config/board-config/priority-levels';
 import { resolveColumnMessage } from '../../transition-engine/column-strategy';
 import { agentRegistry } from '../../agent/agent-registry';
@@ -17,13 +17,15 @@ import { placeOfRecord } from '../shared/cli-target';
 import { agentPathsOf } from '../../remote/host-paths';
 import { retrievalClient } from '../../retrieval/retrieval-client';
 import { listActiveSwimlanes, listBoardColumns, isBoardColumn } from './column-resolver';
+import { columnTasksInOrder } from './column-task-order';
 import { readBoundedTail } from './bounded-tail-read';
 import { resolveTask } from './task-resolver';
-import { legDeltas } from '../../../shared/leg-deltas';
+import { legDeltas } from '../../usage-stats/leg-deltas';
+import { DEFAULT_CONFIG } from '../../../shared/types';
 import type { SessionSummary, SubagentUsageTotals, Task, TaskFanOut } from '../../../shared/types';
-import type { CommandContext, CommandHandler, CommandResponse } from './types';
+import type { AgentSlotsReading, CommandContext, CommandHandler, CommandResponse } from './types';
 import { describePriorityScale, labelColorsOf, priorityScaleOf } from './label-and-priority';
-import { describeLabelPalette } from '../../../shared/label-palette';
+import { describeLabelPalette } from '../../../shared/board/label-palette';
 
 /** Fan-out rows printed before collapsing the tail into a "+N more" line. The
  *  rows are heaviest-first, so the cap keeps the expensive ones. */
@@ -327,6 +329,19 @@ export function formatLabelVocabulary(
   return lines;
 }
 
+/**
+ * The live agent cap, so an agent stops reporting the docs' default as the cap (#1409). The
+ * slots are this computer's and shared by every project, which the line says, since an agent
+ * reads a board summary as the project's own.
+ */
+export function describeAgentSlots(slots: AgentSlotsReading): string {
+  const scope = 'Agent slots (this computer, all projects)';
+  // With no cap an entry can still wait on its column's own limit, so the queued count stays.
+  if (slots.cap === null) return `${scope}: ${slots.running} running, ${slots.queued} queued, no limit.`;
+  return `${scope}: ${slots.running} of ${slots.cap} running, ${slots.queued} queued. `
+    + `Set by Max concurrent sessions (default ${DEFAULT_CONFIG.agent.maxConcurrentSessions}).`;
+}
+
 export const handleBoardSummary: CommandHandler = async (
   _params: Record<string, unknown>,
   context: CommandContext,
@@ -394,6 +409,7 @@ export const handleBoardSummary: CommandHandler = async (
   const { counts: labelCounts, labelledItems } = tallyLabelUsage(labelLists);
   const labelColors = labelColorsOf(context);
   const priorityScale = priorityScaleOf(context);
+  const agentSlots = context.readAgentSlots?.() ?? null;
 
   const lines = [
     `Board Summary:`,
@@ -409,6 +425,7 @@ export const handleBoardSummary: CommandHandler = async (
     `Backlog tasks: ${backlogTasks.length}`,
     `Completed tasks: ${archivedTasks.length}`,
     `Active sessions: ${activeSessions}`,
+    ...(agentSlots ? [describeAgentSlots(agentSlots)] : []),
     ``,
     `Cumulative metrics (${tasksWithMetrics} task${tasksWithMetrics !== 1 ? 's' : ''} with data):`,
     `  Total cost: $${totalCost.toFixed(4)}`,
@@ -427,6 +444,9 @@ export const handleBoardSummary: CommandHandler = async (
       backlogTasks: backlogTasks.length,
       completedTasks: archivedTasks.length,
       activeSessions,
+      // A fact about this computer, not the project's host: an agent on an SSH host reads the
+      // queue it shares with every project here.
+      ...(agentSlots ? { agentSlots: { ...agentSlots, location: 'local' as const } } : {}),
       totalCost,
       totalTokens,
       totalDuration,
@@ -683,7 +703,7 @@ export const handleGetColumnDetail: CommandHandler = (
     return { success: false, error: `Column "${columnName}" not found. Available: ${available}` };
   }
 
-  const tasks = matched.is_archived ? [] : taskRepo.list(matched.id);
+  const tasks = matched.is_archived ? [] : columnTasksInOrder(context, taskRepo, matched);
   // Done always reports `Tasks: 0` - a task moved there is archived off the
   // board - so without this the column reads as dead. See
   // `TaskRepository.countArchived()` for why a project-wide count stands in for
@@ -768,10 +788,10 @@ export const handleGetColumnDetail: CommandHandler = (
   if (matched.icon) lines.push(`  Icon: ${matched.icon}`);
 
   // The column's running order, so this is a complete read-before-reorder call
-  // for kangentic_reorder_tasks and kangentic_move_task's `position`. `list()`
-  // is ORDER BY position ASC, so the index IS each task's zero-based slot;
-  // report that ordinal, not the raw stored position, which diverges from it
-  // once archiving has gapped the column.
+  // for kangentic_reorder_tasks and kangentic_move_task's `position`. The index
+  // IS each task's zero-based slot as the board draws it; report that ordinal,
+  // not the raw stored position, which diverges from it once archiving has
+  // gapped the column.
   const taskOrder = tasks.map((task, slot) => ({
     id: task.id,
     displayId: task.display_id,

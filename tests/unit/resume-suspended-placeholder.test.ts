@@ -1013,13 +1013,13 @@ describe('resumeSuspendedSessions: a skipped resume releases its command\'s hold
 /**
  * Startup fires a project's resumes together, and whichever spawned first would
  * take a limited column's slot. The pass hands its batch to the spawns in the
- * order the tasks entered their column, not the order the records were gathered.
+ * order of the column's cards, not the order the records were gathered.
  *
- * Red-green: drop the `orderByColumnEntry` wrapper at the spawn pass in
+ * Red-green: drop the `orderByColumnLine` wrapper at the spawn pass in
  * resume-suspended.ts and the first test spawns in gathered order.
  */
-describe('resumeSuspendedSessions: a limited column\'s tasks resume in the order they entered it', () => {
-  const capped = (taskId: string, enteredAt: string) => ({ taskId, swimlaneId: 'lane-1', swimlaneName: 'Planning', maxAgents: 1, enteredAt });
+describe('resumeSuspendedSessions: a limited column\'s tasks resume from its top card down', () => {
+  const capped = (taskId: string, position: number) => ({ taskId, swimlaneId: 'lane-1', swimlaneName: 'Planning', maxAgents: 1, position });
   const consoleSpies: Array<{ mockRestore: () => void }> = [];
 
   function preparedResumeFor(taskId: string) {
@@ -1052,14 +1052,14 @@ describe('resumeSuspendedSessions: a limited column\'s tasks resume in the order
   beforeEach(() => {
     swimlaneRepoList.mockReturnValue([makeLane({ auto_spawn: true })]);
     latestForTaskByTypeAndIsolation.mockReturnValue(makeRecord());
-    // The later entrant is gathered first, so entry order is not gathered order.
-    taskRepoList.mockReturnValue([makeTask({ id: 'task-late' }), makeTask({ id: 'task-early' })]);
+    // The lower card is gathered first, so the column's order is not gathered order.
+    taskRepoList.mockReturnValue([makeTask({ id: 'task-lower' }), makeTask({ id: 'task-upper' })]);
     sessionRepoGetOrphaned.mockReturnValue([
-      makeRecord({ id: 'record-late', task_id: 'task-late', status: 'orphaned', suspended_by: null }),
-      makeRecord({ id: 'record-early', task_id: 'task-early', status: 'orphaned', suspended_by: null }),
+      makeRecord({ id: 'record-late', task_id: 'task-lower', status: 'orphaned', suspended_by: null }),
+      makeRecord({ id: 'record-early', task_id: 'task-upper', status: 'orphaned', suspended_by: null }),
     ]);
-    prepareAgentSpawnMock.mockImplementationOnce(async () => preparedResumeFor('task-late'));
-    prepareAgentSpawnMock.mockImplementationOnce(async () => preparedResumeFor('task-early'));
+    prepareAgentSpawnMock.mockImplementationOnce(async () => preparedResumeFor('task-lower'));
+    prepareAgentSpawnMock.mockImplementationOnce(async () => preparedResumeFor('task-upper'));
     consoleSpies.push(vi.spyOn(console, 'log').mockImplementation(() => undefined));
   });
 
@@ -1071,23 +1071,39 @@ describe('resumeSuspendedSessions: a limited column\'s tasks resume in the order
     for (const spy of consoleSpies.splice(0)) spy.mockRestore();
   });
 
-  it('resumes the task that entered the column first before the one that entered later', async () => {
+  it('resumes the higher card before the lower one', async () => {
     cappedColumnTasks.mockReturnValue([
-      capped('task-late', '2026-01-02T00:00:00.000Z'),
-      capped('task-early', '2026-01-01T00:00:00.000Z'),
+      capped('task-lower', 2),
+      capped('task-upper', 1),
     ]);
 
     const spawnedTaskIds = await runResumeOfBothTasks();
 
-    expect(spawnedTaskIds).toEqual(['task-early', 'task-late']);
+    expect(spawnedTaskIds).toEqual(['task-upper', 'task-lower']);
+  });
+
+  // A running card is drawn on top whatever its position, so one dragged to
+  // first in line can sit above it in position.
+  // What a user loses without it: a restart gives the free slot to the waiting
+  // card, and the agent that was working is left paused behind it.
+  it.each(['agent_never_ran_at', 'queued_at'] as const)('resumes the agent that was running before a waiting one (%s) whose card is above it', async (waitingMark) => {
+    sessionRepoGetOrphaned.mockReturnValue([
+      makeRecord({ id: 'record-late', task_id: 'task-lower', status: 'orphaned', suspended_by: null }),
+      makeRecord({ id: 'record-early', task_id: 'task-upper', status: 'orphaned', suspended_by: null, [waitingMark]: '2026-01-01T00:00:00.000Z' }),
+    ]);
+    cappedColumnTasks.mockReturnValue([capped('task-lower', 2), capped('task-upper', 1)]);
+
+    const spawnedTaskIds = await runResumeOfBothTasks();
+
+    expect(spawnedTaskIds).toEqual(['task-lower', 'task-upper']);
   });
 
   // The control for the test above: with no limited column the batch keeps the
-  // order the records were gathered in, so the reorder there is the entry order's doing.
+  // order the records were gathered in, so the reorder there is the column's doing.
   it('control: tasks in no limited column keep the order their records were gathered in', async () => {
     const spawnedTaskIds = await runResumeOfBothTasks();
 
-    expect(spawnedTaskIds).toEqual(['task-late', 'task-early']);
+    expect(spawnedTaskIds).toEqual(['task-lower', 'task-upper']);
   });
 });
 

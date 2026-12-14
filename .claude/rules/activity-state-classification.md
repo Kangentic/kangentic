@@ -1,7 +1,7 @@
 ---
 paths:
   - "src/renderer/**"
-  - "src/shared/activity-state.ts"
+  - "src/shared/activity-engine/activity-state.ts"
 ---
 # Rule: classify ActivityState idle-vs-active only through the shared classifier
 
@@ -16,7 +16,7 @@ every inline site.
 
 ## The rule
 
-The idle-vs-active bucket has a single source of truth: `src/shared/activity-state.ts`.
+The idle-vs-active bucket has a single source of truth: `src/shared/activity-engine/activity-state.ts`.
 
 - To ask "does this session require user interaction?" (idle or permission), call
   `requiresUserInteraction(state)`. To ask "is the agent actively working?" (thinking), call
@@ -39,7 +39,7 @@ state machine are allowlisted in the test.
 ## Enforcement (self-maintaining)
 
 - **Compile-time (primary):** the `satisfies Record<ActivityState, ActivityDisposition>` table in
-  `src/shared/activity-state.ts` fails `npm run typecheck` (CI) the moment a new `ActivityState`
+  `src/shared/activity-engine/activity-state.ts` fails `npm run typecheck` (CI) the moment a new `ActivityState`
   variant is added without a disposition. This is the load-bearing guarantee against the bug that
   occurred.
 - **Test:** `tests/unit/activity-state-classification.test.ts` scans `src/renderer/**` for inline

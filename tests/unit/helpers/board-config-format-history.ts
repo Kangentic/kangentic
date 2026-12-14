@@ -145,9 +145,26 @@ const VERSION_4_SIGNATURE: readonly string[] = [
   'columns[].automations.onTurnEnd[].filter.priorities.without[]:string',
 ].sort();
 
+/**
+ * Version 5 was recorded on 2026-12-09 for #1403: the top-level `prompts` list
+ * (a prompt of the user's own, or a starter holding only what differs from the
+ * shipped one), and a shortcut's `display` retired (every shortcut shows in the
+ * header and the menu).
+ */
+const VERSION_5_SIGNATURE: readonly string[] = [
+  ...VERSION_4_SIGNATURE.filter((line) => line !== 'shortcuts[].display:string'),
+  'prompts[].icon:string',
+  'prompts[].id:string',
+  'prompts[].message:string',
+  'prompts[].name:string',
+  'prompts[].removed:boolean',
+  'prompts[].starter:string',
+].sort();
+
 export const FORMAT_SIGNATURE_BY_VERSION: Record<number, readonly string[]> = {
   1: VERSION_1_SIGNATURE,
   2: VERSION_2_SIGNATURE,
   3: VERSION_3_SIGNATURE,
   4: VERSION_4_SIGNATURE,
+  5: VERSION_5_SIGNATURE,
 };

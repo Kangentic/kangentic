@@ -115,7 +115,7 @@ msgstr "Impossibile riprendere la conversazione"
 #: src/renderer/components/command-bar/CommandTerminalWindow.tsx
 #, fuzzy
 msgid "Couldn't start Command Terminal"
-msgstr "Impossibile avviare il Command Terminal"
+msgstr "Impossibile avviare il Terminale comandi"
 
 #: src/renderer/components/command-bar/CommandTerminalWindow.tsx
 #, fuzzy
@@ -376,7 +376,7 @@ msgstr "Mostra shell"
 #: src/renderer/components/command-bar/CommandTerminalWindow.tsx
 #, fuzzy
 msgid "Starting Command Terminal..."
-msgstr "Avvio del Command Terminal..."
+msgstr "Avvio del Terminale comandi..."
 
 #: src/renderer/components/command-bar/CommandTerminalRail.tsx
 #, fuzzy

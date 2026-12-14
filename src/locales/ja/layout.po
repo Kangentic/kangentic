@@ -140,7 +140,7 @@ msgstr "<0>{loginCommand}</0> をコピー"
 #: src/renderer/components/layout/WelcomeScreen.tsx
 #, fuzzy
 msgid "Copy login"
-msgstr "ログインコマンドをコピー"
+msgstr "コマンドをコピー"
 
 #: src/renderer/components/layout/ToastItem.tsx
 #, fuzzy
@@ -339,7 +339,7 @@ msgstr "実行中のターミナルはありません"
 #: src/renderer/components/layout/WelcomeScreen.tsx
 #, fuzzy
 msgid "Not installed"
-msgstr "未インストール"
+msgstr "未導入"
 
 #: src/renderer/components/layout/WelcomeScreen.tsx
 #, fuzzy
@@ -375,7 +375,7 @@ msgstr "PJ"
 #: src/renderer/components/layout/AppRail.tsx
 #, fuzzy
 msgid "Quick Find"
-msgstr "Quick Find"
+msgstr "クイック検索"
 
 #: src/renderer/components/layout/WelcomeScreen.tsx
 #, fuzzy

@@ -1,12 +1,12 @@
 import type Database from 'better-sqlite3';
 import type { ActivityReason, ActivityState } from '../../shared/types';
-import type { ActivityDisposition } from '../../shared/activity-state';
+import type { ActivityDisposition } from '../../shared/activity-engine/activity-state';
 
 /** A new activity-disposition interval to open. */
 export interface OpenIntervalInput {
   sessionId: string;
   taskId: string | null;
-  /** The coarse bucket entered - see shared/activity-state.ts's dispositionOf. */
+  /** The coarse bucket entered - see shared/activity-engine/activity-state.ts's dispositionOf. */
   disposition: ActivityDisposition;
   /** Granular state entered ('thinking' for an 'active' disposition; 'idle' or 'permission' for 'idle'). */
   state: ActivityState;

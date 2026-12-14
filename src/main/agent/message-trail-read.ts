@@ -1,12 +1,12 @@
 import { promises as fs } from 'node:fs';
 import type { AgentAdapter } from './agent-adapter';
 import type { AssistantMessageTrailEntry, TranscriptEntry } from '../../shared/types';
-import { findArtifactLinks } from '../../shared/artifact-platforms';
+import { artifactKey, findNamedArtifactLinks, type NamedArtifactLink } from '../../shared/artifacts/artifact-platforms';
 import { timeSyncWork } from '../diagnostics/event-loop-lag';
 import { placeFromStored, type CliPlace } from './shared/cli-target';
 import { assistantMessagePreviews } from './shared/message-preview';
 import { getCachedTranscript } from './transcript-cache';
-import { finalAgentReply, turnUserMessages, type AgentReply, type TurnUserMessages } from './shared/agent-reply';
+import { finalAgentReply, ownerRepliesAfter, turnUserMessages, type AgentReply, type OwnerReply, type TurnUserMessages } from './shared/agent-reply';
 import { canReadTurnUserMessages } from './shared/transcript-reader-capability';
 import type { TranscriptAnchor } from './shared/transcript-anchor';
 import {
@@ -78,7 +78,7 @@ export async function readTrail(
  * Only the agent's own prose is read. A link in a tool result or in what the
  * user typed is not something the agent produced for the task.
  */
-function artifactLinksOf(entries: TranscriptEntry[]): string[] {
+function artifactLinksOf(entries: TranscriptEntry[]): NamedArtifactLink[] {
   if (entries.length === 0) return [];
   return timeSyncWork('transcript:artifact-links', () => {
     const prose: string[] = [];
@@ -89,7 +89,19 @@ function artifactLinksOf(entries: TranscriptEntry[]): string[] {
         if (block.type === 'text' && block.text.includes('://')) prose.push(block.text);
       }
     }
-    return prose.length === 0 ? [] : findArtifactLinks(prose.join('\n'), { documents: false });
+    // Each message is its own Markdown document, as it is shown: a fence or a link
+    // definition in one does not reach the next. A link keeps its first spelling and
+    // the first name any message gives it.
+    const found = new Map<string, NamedArtifactLink>();
+    for (const text of prose) {
+      for (const link of findNamedArtifactLinks(text, { documents: false })) {
+        const key = artifactKey(link.url);
+        const earlier = found.get(key);
+        if (earlier === undefined) found.set(key, link);
+        else if (earlier.name === undefined && link.name !== undefined) found.set(key, { ...earlier, name: link.name, nameFrom: link.nameFrom });
+      }
+    }
+    return [...found.values()];
   });
 }
 
@@ -225,6 +237,45 @@ export async function readTurnUserMessages(
   const queued = await readQueued.call(adapter, facts.agentSessionId, facts.cwd, start, place, facts.transcriptPath ?? null);
   if (queued === null) return null;
   return timeSyncWork('transcript:turn-user-messages', () => turnUserMessages(read.entries, queued, { skipsOpening }));
+}
+
+/**
+ * How far back from the end of the transcript a read for a marker looks, and the
+ * windows that takes. The agent's question and the answer follow the marker
+ * closely, so a marker further back is an old question, which is asked again.
+ */
+const OWNER_REPLIES_TAIL_BYTES = 4 * 1024 * 1024;
+const OWNER_REPLIES_MAX_WINDOWS = 24;
+
+/**
+ * What the person said after the agent was handed `marker`
+ * (`ownerRepliesAfter`), from a bounded tail of the transcript. Runs in the
+ * retrieval worker (`transcript.ownerReplies`). Null when the marker is not in
+ * the tail, or the tail cannot be read to its end: a message not seen could be
+ * the one that takes a yes back.
+ */
+export async function readOwnerReplies(
+  adapter: MessageTrailAdapter & Pick<AgentAdapter, 'readQueuedUserMessages'>,
+  facts: MessageTrailReadFacts,
+  marker: string,
+  fileSize: (filePath: string) => Promise<number> = statSize,
+): Promise<OwnerReply[] | null> {
+  const parseWindow = adapter.parseTranscriptWindow;
+  const locateFile = adapter.locateSessionHistoryFile;
+  const readQueued = adapter.readQueuedUserMessages;
+  if (!parseWindow || !locateFile || !readQueued) return null;
+  const place = placeFromStored(facts.cliTarget ?? null);
+  const filePath = await locateFile.call(adapter, facts.agentSessionId, facts.cwd, place, facts.transcriptPath ?? null);
+  if (!filePath) return null;
+  const start = Math.max(0, await fileSize(filePath) - OWNER_REPLIES_TAIL_BYTES);
+  const read = await readWindows(adapter, parseWindow, locateFile, facts, place, start, fileSize, {
+    tailBytes: OWNER_REPLIES_TAIL_BYTES,
+    maxWindows: OWNER_REPLIES_MAX_WINDOWS,
+  });
+  if (!read.reachedEnd || read.reanchored) return null;
+  const queued = await readQueued.call(adapter, facts.agentSessionId, facts.cwd, start, place, facts.transcriptPath ?? null);
+  if (queued === null) return null;
+  return timeSyncWork('transcript:owner-replies', () => ownerRepliesAfter(read.entries, queued, marker));
 }
 
 /**

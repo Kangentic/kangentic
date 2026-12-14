@@ -19,7 +19,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { quoteCmdExecutable } from '../../src/shared/shell-quote';
+import { quoteCmdExecutable } from '../../src/shared/utils/shell-quote';
 import {
   ensureNodeModules,
   nodeModulesLinkTarget,

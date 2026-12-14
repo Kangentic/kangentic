@@ -8,7 +8,7 @@ import { remoteHostReporter } from '../../remote/remote-report';
 import type { HelperSessionRecord } from '../../remote/protocol/messages';
 import { isShuttingDown } from '../../shutdown-state';
 import { sessionOutputPaths } from '../../transition-engine/session-paths';
-import { isCommandTerminalSlotId } from '../../../shared/command-terminal-name';
+import { isCommandTerminalSlotId } from '../../../shared/command-terminal/command-terminal-name';
 import type { Project, SpawnSessionInput } from '../../../shared/types';
 import type { IpcContext } from '../ipc-context';
 

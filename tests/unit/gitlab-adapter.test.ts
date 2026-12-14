@@ -18,7 +18,7 @@ const { clearGitLabProbeCache } = await import('../../src/main/boards/adapters/g
 const { clearAskedGitLabScopes } = await import('../../src/main/boards/adapters/gitlab/credential-scopes');
 const { clearGitLabRenewals } = await import('../../src/main/boards/adapters/gitlab/fresh-credential');
 const { encodeGitLabRepository } = await import('../../src/main/boards/adapters/gitlab/url-parser');
-const { RefusalError, SignInRefusedError } = await import('../../src/shared/refusal');
+const { RefusalError, SignInRefusedError } = await import('../../src/shared/error-reporting/refusal');
 type GitLabCredential = import('../../src/main/boards/adapters/gitlab/credential-store').GitLabCredential;
 
 const GITLAB_COM: GitLabCredential = { site: 'https://gitlab.com', method: 'token', secret: 'glpat-com', account: 'dev', savedAt: '2026-11-17T00:00:00.000Z' };

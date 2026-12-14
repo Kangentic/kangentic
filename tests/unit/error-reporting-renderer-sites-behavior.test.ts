@@ -35,7 +35,7 @@ vi.mock('../../src/renderer/utils/renderer-failure', async (importOriginal) => (
 
 import { reportRendererFailure } from '../../src/renderer/utils/renderer-failure';
 import { PROJECT_NOT_FOUND_PREFIX, PROJECT_PATH_MISSING_PREFIX } from '../../src/shared/ipc-channels';
-import { REPORTED_FAILURE_MARKER } from '../../src/shared/reported-failure-marker';
+import { REPORTED_FAILURE_MARKER } from '../../src/shared/error-reporting/reported-failure-marker';
 import { DEFAULT_CONFIG } from '../../src/shared/types';
 import { useAccountsStore } from '../../src/renderer/stores/accounts-store';
 import { useBacklogStore } from '../../src/renderer/stores/backlog-store';

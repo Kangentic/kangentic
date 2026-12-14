@@ -28,6 +28,7 @@ import type {
 import { DEFAULT_CONFIG } from '../../shared/types';
 import { reconcileMonitorRows } from './monitor-rows';
 import { reportRendererFailure } from '../utils/renderer-failure';
+import { forgetReasonStarts, noteReasonStart } from '../utils/activity-reason-start';
 
 /** Coalescing window for view-preference writes, so dragging a filter is one save. */
 const VIEW_PERSIST_DEBOUNCE_MS = 400;
@@ -191,6 +192,12 @@ const monitorStoreInitializer: StateCreator<MonitorState> = (set, get) => ({
    * same state object.
    */
   applySnapshot: (snapshot) => {
+    // The Activity column names a reason only once it has lasted a while.
+    const receivedAt = Date.now();
+    for (const row of snapshot.rows) noteReasonStart(row.sessionId, row.activityReason, receivedAt);
+    // A row that left the snapshot is a session main no longer holds.
+    const snapshotIds = new Set(snapshot.rows.map((row) => row.sessionId));
+    forgetReasonStarts(get().rows.map((row) => row.sessionId).filter((sessionId) => !snapshotIds.has(sessionId)));
     set((state) => {
       const rows = reconcileMonitorRows(state.rows, snapshot.rows);
       if (rows === state.rows && state.loaded) return state;
@@ -223,13 +230,17 @@ const monitorStoreInitializer: StateCreator<MonitorState> = (set, get) => ({
    * is dropped rather than synthesizing a half-populated row (the next snapshot
    * will carry it complete).
    */
-  applyActivity: (sessionId, activity, reason) => set((state) => {
-    const index = state.rows.findIndex((row) => row.sessionId === sessionId);
-    if (index === -1) return state;
-    const next = [...state.rows];
-    next[index] = { ...next[index], activity, activityReason: reason };
-    return { rows: next };
-  }),
+  applyActivity: (sessionId, activity, reason) => {
+    // Noted before the set, so the updater stays pure.
+    if (get().rows.some((row) => row.sessionId === sessionId)) noteReasonStart(sessionId, reason, Date.now());
+    set((state) => {
+      const index = state.rows.findIndex((row) => row.sessionId === sessionId);
+      if (index === -1) return state;
+      const next = [...state.rows];
+      next[index] = { ...next[index], activity, activityReason: reason };
+      return { rows: next };
+    });
+  },
 
   /**
    * Patch live output peeks onto their rows, same contract as `applyActivity`:

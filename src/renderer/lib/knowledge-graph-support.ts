@@ -1,7 +1,7 @@
 /**
  * Whether the Knowledge Graph can run in this build, and its effective switch.
  *
- * Its local model has no build for every platform (`src/shared/embedding-runtime.ts`:
+ * Its local model has no build for every platform (`src/shared/retrieval/embedding-runtime.ts`:
  * none for Intel Macs), and main never runs it there whatever the config says.
  * So every renderer reader of `knowledgeGraph.enabled` goes through
  * `knowledgeGraphOn`, never the raw value: a config holding `enabled: true` on
@@ -12,16 +12,12 @@
 
 import { i18n } from '@lingui/core';
 import { msg } from '@lingui/core/runtime-macro';
-import { embeddingRuntimeGapName, isEmbeddingRuntimeSupported } from '../../shared/embedding-runtime';
+import { embeddingRuntimeGapName, isEmbeddingRuntimeSupported } from '../../shared/retrieval/embedding-runtime';
 import { translateText } from '../i18n/translate';
 import type { AppConfig } from '../../shared/types';
 
 /** The tag the Knowledge Graph card, the map's stand-in card and the Index
- *  lines that need the model all carry where it cannot run. The English
- *  constant stays for callers not yet switched to `knowledgeGraphUnavailableTag`. */
-export const KNOWLEDGE_GRAPH_UNAVAILABLE_TAG = 'Unavailable';
-
-/** `KNOWLEDGE_GRAPH_UNAVAILABLE_TAG` in the session's language, read where it renders. */
+ *  lines that need the model all carry where it cannot run, read where it renders. */
 export function knowledgeGraphUnavailableTag(): string {
   return i18n._(msg`Unavailable`);
 }

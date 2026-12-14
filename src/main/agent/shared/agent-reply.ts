@@ -115,6 +115,82 @@ export interface TurnUserMessages {
   interruptedAfter?: number;
 }
 
+/**
+ * One thing the person did after a marker: a message they sent, an answer they
+ * gave in a question box, or a stop (Esc). `shown` is what the agent wrote to
+ * them since the reply before it, so a reader can tell what they were answering.
+ * It is empty for an answer in a box of several questions: the text above the
+ * box could be about any of them, so only its own question says what it answers.
+ */
+export type OwnerReply =
+  | { kind: 'message'; text: string; shown: string }
+  | { kind: 'answer'; text: string; question: string; shown: string }
+  | { kind: 'interrupt'; shown: string };
+
+/**
+ * What the person said after the agent was handed `marker`, oldest first, for
+ * an approval Kangentic reads out of the conversation
+ * (`src/main/running-work-approval/`). Null when no tool result holds the
+ * marker.
+ *
+ * The FIRST tool result holding it counts. Only Kangentic's reply to the
+ * agent's own call puts it there first, so an agent that prints the marker again
+ * moves nothing, and a position in the file holds across clock drift and a copy
+ * from a host, where a time would not.
+ *
+ * An answer counts only from a question box the agent opened after the marker
+ * (`asksUser`). Messages typed mid-turn (`queued`) are placed by time among the
+ * entries after the marker. Kangentic's own typed text is still in here, as in
+ * `turnUserMessages`: the caller drops it.
+ */
+export function ownerRepliesAfter(
+  entries: ReadonlyArray<TranscriptEntry>,
+  queued: ReadonlyArray<{ text: string; ts: number }>,
+  marker: string,
+): OwnerReply[] | null {
+  const markerIndex = entries.findIndex((entry) => entry.kind === 'tool_result' && entry.content.includes(marker));
+  if (markerIndex < 0) return null;
+  const pending = queued
+    .filter((message) => message.ts >= entries[markerIndex].ts && !isTaskNotificationText(message.text))
+    .sort((left, right) => left.ts - right.ts);
+
+  const replies: OwnerReply[] = [];
+  let shown: string[] = [];
+  const push = (reply: OwnerReply): void => {
+    replies.push(reply);
+    shown = [];
+  };
+  const pushQueuedBefore = (ts: number): void => {
+    while (pending.length > 0 && pending[0].ts < ts) {
+      const message = pending.shift();
+      if (message) push({ kind: 'message', text: message.text, shown: shown.join('\n\n') });
+    }
+  };
+
+  const questionCalls = new Set<string>();
+  for (const entry of entries.slice(markerIndex + 1)) {
+    pushQueuedBefore(entry.ts);
+    if (entry.kind === 'assistant') {
+      const text = textOf(entry);
+      if (text.trim()) shown.push(text);
+      for (const block of entry.blocks) {
+        if (block.type === 'tool_use' && block.asksUser) questionCalls.add(block.id);
+      }
+    } else if (entry.kind === 'tool_result') {
+      if (!entry.answers || !questionCalls.has(entry.toolUseId)) continue;
+      const shownAbove = entry.answers.length === 1 ? shown.join('\n\n') : '';
+      for (const { question, answer } of entry.answers) {
+        push({ kind: 'answer', text: answer, question, shown: shownAbove });
+      }
+    } else if (entry.kind === 'user') {
+      if (entry.interrupt === true) push({ kind: 'interrupt', shown: shown.join('\n\n') });
+      else if (!isTaskNotificationText(entry.text)) push({ kind: 'message', text: entry.text, shown: shown.join('\n\n') });
+    }
+  }
+  pushQueuedBefore(Number.POSITIVE_INFINITY);
+  return replies;
+}
+
 export function finalAgentReply(entries: ReadonlyArray<TranscriptEntry>): AgentReply | null {
   // The newest assistant entry with text, after the last real prompt.
   let lastIndex = -1;

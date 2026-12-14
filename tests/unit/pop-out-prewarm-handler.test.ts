@@ -16,12 +16,25 @@ const manager = vi.hoisted(() => ({
   clearPrewarmDemand: vi.fn(),
 }));
 
+interface FakeWindow {
+  isDestroyed: () => boolean;
+  getBounds: () => { x: number; y: number; width: number; height: number };
+}
+
+/** Which window each sender's page lives in, by sender id. */
+const windowsBySender = vi.hoisted(() => new Map<number, FakeWindow>());
+const PRIMARY_DISPLAY_BOUNDS = vi.hoisted(() => ({ x: 0, y: 0, width: 1920, height: 1080 }));
+
 vi.mock('electron', () => ({
   ipcMain: {
     handle: (channel: string, handler: Handler) => {
       handlers.set(channel, handler);
     },
   },
+  BrowserWindow: {
+    fromWebContents: (sender: { id: number }) => windowsBySender.get(sender.id) ?? null,
+  },
+  screen: { getPrimaryDisplay: () => ({ bounds: PRIMARY_DISPLAY_BOUNDS }) },
 }));
 
 vi.mock('../../src/main/pop-out/pop-out-window-manager', () => ({
@@ -51,13 +64,24 @@ function invoke(channel: string, sender: FakeSender, ...args: unknown[]): unknow
   return handler({ sender }, ...args);
 }
 
+function fakeWindow(bounds: { x: number; y: number; width: number; height: number }, destroyed = false): FakeWindow {
+  return { isDestroyed: () => destroyed, getBounds: () => bounds };
+}
+
+const MAIN_WINDOW_BOUNDS = { x: 50, y: 60, width: 1500, height: 900 };
+
 describe('pop-out IPC handlers: prewarm, open seed, adopt', () => {
+  /** The context the handlers read the main window from, swapped per test. */
+  const context: { mainWindow: FakeWindow | null } = { mainWindow: null };
+
   beforeAll(() => {
-    registerPopOutHandlers({} as never);
+    registerPopOutHandlers(context as never);
   });
 
   beforeEach(() => {
     vi.clearAllMocks();
+    windowsBySender.clear();
+    context.mainWindow = fakeWindow(MAIN_WINDOW_BOUNDS);
   });
 
   it('POPOUT_PREWARM forwards the sender id, kind and wanted flag to the manager', () => {
@@ -118,8 +142,35 @@ describe('pop-out IPC handlers: prewarm, open seed, adopt', () => {
 
     const result = invoke(IPC.POPOUT_OPEN, sender, 'changes-file', params, seed);
 
-    expect(manager.open).toHaveBeenCalledWith('changes-file', params, { seed });
+    expect(manager.open).toHaveBeenCalledWith('changes-file', params, expect.objectContaining({ seed }));
     expect(result).toBe(true);
+  });
+
+  // The window that was clicked decides which display counts as the one the
+  // user is on, so a click in a detached window must not be read as a click in
+  // the main window.
+  it('POPOUT_OPEN names the window the click came from as the opener, a detached one included', () => {
+    const popOutBounds = { x: 2200, y: 100, width: 1100, height: 800 };
+    const sender = makeSender();
+    windowsBySender.set(sender.id, fakeWindow(popOutBounds));
+    manager.open.mockReturnValue({});
+
+    invoke(IPC.POPOUT_OPEN, sender, 'changes', { taskId: 't1', projectId: 'p1' });
+
+    expect(manager.open).toHaveBeenCalledWith('changes', expect.anything(), expect.objectContaining({ opener: { bounds: popOutBounds } }));
+  });
+
+  it('POPOUT_OPEN falls back to the main window, then to the primary display, and always names an opener', () => {
+    manager.open.mockReturnValue({});
+
+    // A sender in no window Electron knows.
+    invoke(IPC.POPOUT_OPEN, makeSender(), 'stats', {});
+    expect(manager.open).toHaveBeenLastCalledWith('stats', {}, expect.objectContaining({ opener: { bounds: MAIN_WINDOW_BOUNDS } }));
+
+    // No live window at all: an open with no opener would be read as an agent's.
+    context.mainWindow = fakeWindow(MAIN_WINDOW_BOUNDS, true);
+    invoke(IPC.POPOUT_OPEN, makeSender(), 'stats', {});
+    expect(manager.open).toHaveBeenLastCalledWith('stats', {}, expect.objectContaining({ opener: { bounds: PRIMARY_DISPLAY_BOUNDS } }));
   });
 
   it('POPOUT_OPEN answers false when the manager refuses the open', () => {

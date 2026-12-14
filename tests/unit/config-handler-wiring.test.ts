@@ -57,7 +57,7 @@ vi.mock('../../src/main/db/database', () => ({ getProjectDb: vi.fn() }));
 vi.mock('../../src/main/db/repositories/handoff-repository', () => ({
   HandoffRepository: class { listByTaskId = vi.fn(() => []); },
 }));
-vi.mock('../../src/shared/object-utils', () => ({
+vi.mock('../../src/shared/config/object-utils', () => ({
   deepMergeConfig: vi.fn((a: unknown, b: unknown) => ({ ...(a as object), ...(b as object) })),
 }));
 vi.mock('node:child_process', () => ({
@@ -138,7 +138,7 @@ vi.mock('../../src/main/notifications/custom-sound', () => ({
 
 import { registerSystemHandlers } from '../../src/main/ipc/handlers/system';
 import { setAccountsConfigListener } from '../../src/main/accounts/accounts-config-changed';
-import { KANGENTIC_HOSTED_RELAY_URL } from '../../src/shared/relay';
+import { KANGENTIC_HOSTED_RELAY_URL } from '../../src/shared/mobile-bridge/relay';
 import { IPC } from '../../src/shared/ipc-channels';
 
 // ---------------------------------------------------------------------------
@@ -420,7 +420,7 @@ describe('CONFIG_SET IPC handler - mobileBridgeService reconcile wiring', () => 
   // Settings must take effect immediately (no app/project reopen), by
   // calling mobileBridgeService.reconcile() with the freshly-saved
   // EFFECTIVE config's mobileBridge fields resolved through resolveRelayUrl()
-  // (src/shared/relay.ts) - not the raw stored relayUrl verbatim, and not the
+  // (src/shared/mobile-bridge/relay.ts) - not the raw stored relayUrl verbatim, and not the
   // raw partial `config` argument, which may omit relayUrl entirely on an
   // enabled-only toggle.
   beforeEach(() => {
@@ -466,7 +466,7 @@ describe('CONFIG_SET IPC handler - mobileBridgeService reconcile wiring', () => 
     // resolveRelayUrl() gates 'local' on __KANGENTIC_DEV__: a persisted
     // relayMode: 'local' (saved from a dev build, or hand-edited) must not
     // resolve to plaintext loopback in a production build. See
-    // src/shared/relay.ts's resolveRelayUrl and tests/unit/relay-url.test.ts.
+    // src/shared/mobile-bridge/relay.ts's resolveRelayUrl and tests/unit/relay-url.test.ts.
     expect(context.mobileBridgeService.reconcile).toHaveBeenCalledWith({
       enabled: true,
       relayUrl: KANGENTIC_HOSTED_RELAY_URL,
@@ -486,7 +486,7 @@ describe('CONFIG_SET IPC handler - mobileBridgeService reconcile wiring', () => 
 
     // resolveRelayUrl() never returns '' - an unset mobileBridge (no
     // relayMode, no relayUrl) infers 'hosted' mode and falls back to the
-    // hosted relay, per src/shared/relay.ts's inferRelayMode().
+    // hosted relay, per src/shared/mobile-bridge/relay.ts's inferRelayMode().
     expect(context.mobileBridgeService.reconcile).toHaveBeenCalledWith({
       enabled: false,
       relayUrl: KANGENTIC_HOSTED_RELAY_URL,

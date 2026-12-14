@@ -35,7 +35,7 @@ import {
   searchTranscript,
   renderTranscriptBudgeted,
   TRANSCRIPT_CHAR_BUDGET,
-} from '../../src/shared/transcript-format';
+} from '../../src/shared/conversation/transcript-format';
 import { parseClaudeTranscript } from '../../src/main/agent/adapters/claude/transcript-parser';
 import type { TranscriptEntry } from '../../src/shared/types';
 

@@ -27,8 +27,8 @@ vi.mock('../../src/main/agent/mcp-http/handler-helpers', () => ({
 
 import { registerPromptTools } from '../../src/main/agent/mcp-http/prompt-tools';
 import { commandHandlers } from '../../src/main/agent/commands';
-import { MCP_TOOL_MANIFEST } from '../../src/shared/mcp-tool-manifest';
-import { BOARD_PROMPT_MESSAGE_MAX_CHARS, BOARD_PROMPT_NAME_MAX_CHARS } from '../../src/shared/board-prompts';
+import { MCP_TOOL_MANIFEST } from '../../src/renderer/components/settings/mcp-tool-manifest';
+import { BOARD_PROMPT_MESSAGE_MAX_CHARS, BOARD_PROMPT_NAME_MAX_CHARS } from '../../src/shared/board/board-prompts';
 
 interface RegisteredTool {
   config: { inputSchema: z.ZodType };

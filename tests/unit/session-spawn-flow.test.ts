@@ -100,8 +100,8 @@ vi.mock('../../src/main/pr/pr-registry', () => ({
 // identity) so the cwd-fixup-order tests can override it per-call via
 // mockImplementationOnce to prove the fixup command bypasses it (see
 // "writes the fixup command RAW" below).
-vi.mock('../../src/shared/paths', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../src/shared/paths')>()),
+vi.mock('../../src/main/shared/paths', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/main/shared/paths')>()),
   adaptCommandForShell: vi.fn((cmd: string) => cmd),
   // Default to no prelude so the write-order assertions below stay
   // byte-exact; the dedicated prelude test overrides this with a marker.
@@ -140,6 +140,13 @@ vi.mock('../../src/main/pty/agent-launch-report', async (importOriginal) => {
   };
 });
 
+// The hook-node lookup, answered by each test: a spawn of a node-hook adapter waits on it.
+const hookNode = vi.hoisted(() => ({
+  awaitHookNode: vi.fn(async (_waitMs: number) => 'yes' as const),
+  hookNodeStateNow: vi.fn((): 'yes' | 'login_shell' | 'no' | 'unknown' => 'yes'),
+}));
+vi.mock('../../src/main/agent/shared/hook-node', () => hookNode);
+
 // ---- Import under test (after all vi.mock hoisting) ----
 import { performSpawn, DEFAULT_PTY_COLS, DEFAULT_PTY_ROWS } from '../../src/main/pty/lifecycle/session-spawn-flow';
 import { SessionRegistry } from '../../src/main/pty/session-registry';
@@ -149,7 +156,7 @@ import { AgentBatchShimUnresolvedError } from '../../src/main/pty/spawn/agent-st
 import { handleSpawnFailure } from '../../src/main/pty/spawn/spawn-failure-handler';
 import { safeKillPty } from '../../src/main/pty/lifecycle/pty-kill';
 import { removeAdapterHooks } from '../../src/main/pty/lifecycle/adapter-lifecycle';
-import { adaptCommandForShell, buildSpawnClearPrelude } from '../../src/shared/paths';
+import { adaptCommandForShell, buildSpawnClearPrelude } from '../../src/main/shared/paths';
 import * as ptyModule from 'node-pty';
 import { InProcessPtyHostTransport, PtyHostClient } from '../../src/main/pty/host/pty-host-client';
 import { toStoredCliTarget } from '../../src/main/agent/shared/cli-target';
@@ -545,6 +552,99 @@ describe('performSpawn - a command too long to type', () => {
     }
   });
 
+  // Sentry DESKTOP-3Y on 0.72.0: the shim's `SET NAME=` unsets the variable for the agent, so a
+  // direct start must take it off the PTY, main's inherited copy included, in any case.
+  it('takes a variable a shim unsets off the PTY, from main\'s environment and the adapter\'s, in any case', async () => {
+    const previous = process.env.Kangentic_Test_Unset;
+    process.env.Kangentic_Test_Unset = 'from-main';
+    // The real buildSpawnEnv merges main's environment under the spawn's, which is how main's
+    // copy would come back if the unset were applied before it.
+    vi.mocked(buildSpawnEnv).mockImplementationOnce((env) => ({ ...(process.env as Record<string, string>), ...env }));
+    try {
+      const spawnEnv = await spawnThroughShim('shim-unset', ['set KANGENTIC_TEST_UNSET='], { KANGENTIC_TEST_UNSET: 'from-adapter' });
+
+      expect(Object.keys(spawnEnv).filter((name) => name.toUpperCase() === 'KANGENTIC_TEST_UNSET')).toEqual([]);
+    } finally {
+      if (previous === undefined) delete process.env.Kangentic_Test_Unset;
+      else process.env.Kangentic_Test_Unset = previous;
+    }
+  });
+
+  // The drop after buildSpawnEnv alone would pass the test above, so this reads what buildSpawnEnv was given.
+  it('hands buildSpawnEnv an adapter environment already without a variable a shim unsets, in any case', async () => {
+    await spawnThroughShim('shim-unset-adapter-env', ['set KANGENTIC_TEST_UNSET='], { Kangentic_Test_Unset: 'from-adapter', KEEP_ME: '1' });
+
+    const adapterEnvironment = vi.mocked(buildSpawnEnv).mock.calls.at(-1)?.[0] as Record<string, string>;
+    expect(Object.keys(adapterEnvironment).filter((name) => name.toUpperCase() === 'KANGENTIC_TEST_UNSET')).toEqual([]);
+    expect(adapterEnvironment.KEEP_ME).toBe('1');
+  });
+
+  it.each([
+    ['the task tag', 'kangentic_task_id'],
+    ['the events path', 'KANGENTIC_EVENTS_PATH'],
+  ])('never lets a shim unset %s', async (_label, reserved) => {
+    const eventsOutputPath = path.join(root, 'sessions', `events-unset-${reserved.toLowerCase()}`, 'events.jsonl');
+    const spawnEnv = await spawnThroughShim(`shim-unset-${reserved.toLowerCase()}`, [`set ${reserved}=`], undefined, 'task-own', eventsOutputPath);
+
+    expect(spawnEnv.KANGENTIC_TASK_ID).toBe('task-own');
+    expect(spawnEnv.KANGENTIC_EVENTS_PATH).toBe(eventsOutputPath);
+  });
+
+  // Sentry DESKTOP-3Y on 0.72.0 read `agent=none`: a board caller on the project's default agent
+  // passes none, so the refusal names the agent the spawn was starting.
+  it('names the agent it was starting on a refusal it throws', async () => {
+    Object.defineProperty(process, 'platform', { value: 'win32' });
+    const shimPath = path.join(root, 'npm-agent', 'claude.cmd');
+    const launch = (agentName: string | undefined) => performSpawn(makeInput({
+      id: 'sess-refused-agent',
+      command: `"${shimPath}" --session-id abc "${'x'.repeat(7500)}"`,
+      shell: 'cmd.exe',
+      agentParser: makeAdapter({}),
+      agentName,
+      statusOutputPath: path.join(root, 'sessions', 'session-refused-agent', 'status.json'),
+    }), makeContext());
+
+    await expect(launch('claude')).rejects.toMatchObject({ agentName: 'claude' });
+  });
+
+  it('names the agent on a refusal for a missing folder', async () => {
+    const refusal = performSpawn(makeInput({
+      id: 'sess-missing-cwd',
+      cwd: path.join(root, 'kangentic-test-no-such-folder'),
+      agentParser: makeAdapter({}),
+      agentName: 'claude',
+    }), makeContext());
+
+    await expect(refusal).rejects.toMatchObject({ reason: expect.any(String), agentName: 'claude' });
+  });
+
+  // Nothing names the agent on the input here, so the adapter's own name is the one reported.
+  it('falls back to the adapter\'s name on a missing-folder refusal when the input names no agent', async () => {
+    const refusal = performSpawn(makeInput({
+      id: 'sess-missing-cwd-adapter-name',
+      cwd: path.join(root, 'kangentic-test-no-such-folder'),
+      agentParser: { ...makeAdapter({}), name: 'adapter-named' } as unknown as AgentParser,
+      agentName: undefined,
+    }), makeContext());
+
+    await expect(refusal).rejects.toMatchObject({ agentName: 'adapter-named' });
+  });
+
+  it('falls back to the adapter\'s name on a shim refusal when the input names no agent', async () => {
+    Object.defineProperty(process, 'platform', { value: 'win32' });
+    const shimPath = path.join(root, 'npm-agent-fallback', 'claude.cmd');
+    const refusal = performSpawn(makeInput({
+      id: 'sess-refused-agent-fallback',
+      command: `"${shimPath}" --session-id abc "${'x'.repeat(7500)}"`,
+      shell: 'cmd.exe',
+      agentParser: { ...makeAdapter({}), name: 'adapter-named' } as unknown as AgentParser,
+      agentName: undefined,
+      statusOutputPath: path.join(root, 'sessions', 'session-refused-agent-fallback', 'status.json'),
+    }), makeContext());
+
+    await expect(refusal).rejects.toMatchObject({ agentName: 'adapter-named' });
+  });
+
   it('reads the adapter\'s environment when it names why a shim was refused', async () => {
     // The first SET refers to a variable only the adapter sets, so it resolves and the `IF` one
     // refuses as conditional. Read against main's environment alone, the first would refuse as an
@@ -735,6 +835,50 @@ describe('performSpawn - a command too long to type', () => {
 
     expect(reporting.registry.get('reporting-session')?.reportsAgentStart).toBe(true);
     expect(silent.registry.get('silent-session')?.reportsAgentStart).toBe(false);
+  });
+
+  // Sentry DESKTOP-76: hooks that start a bare `node` read it off the env built here, so a
+  // spawn that early waits for the lookup that adds a login shell's node to main's PATH.
+  it('waits for the hook-node lookup before building the env of an agent whose hooks start node, and stamps its answer', async () => {
+    let settle: (state: 'login_shell') => void = () => undefined;
+    hookNode.awaitHookNode.mockImplementationOnce(() => new Promise((resolve) => { settle = resolve; }));
+    hookNode.hookNodeStateNow.mockReturnValueOnce('login_shell');
+    vi.mocked(buildSpawnEnv).mockClear();
+    const context = makeContext();
+    const spawned = performSpawn(
+      makeInput({ id: 'node-hook-session', agentParser: { ...makeAdapter({}), hooksRunNode: true } as AgentParser }),
+      context,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(hookNode.awaitHookNode).toHaveBeenCalledWith(5_000);
+    expect(buildSpawnEnv).not.toHaveBeenCalled();
+
+    settle('login_shell');
+    await spawned;
+    const session = context.registry.get('node-hook-session');
+    expect(session?.hooksRunNode).toBe(true);
+    expect(session?.nodeOnPathAtSpawn).toBe('login_shell');
+  });
+
+  // Sentry DESKTOP-4C: the adapter's answer for the command built under this session's id,
+  // taken once onto the row the launch reports read.
+  it('takes the adapter\'s hook trust answer for this session\'s id onto the row', async () => {
+    const takeSpawnHookTrust = vi.fn((sessionId: string) => (sessionId === 'trust-session' ? 'confirmed' as const : null));
+    const context = makeContext();
+    await performSpawn(makeInput({ id: 'trust-session', agentParser: { ...makeAdapter({}), takeSpawnHookTrust } as AgentParser }), context);
+    expect(takeSpawnHookTrust).toHaveBeenCalledWith('trust-session');
+    expect(context.registry.get('trust-session')?.hookTrust).toBe('confirmed');
+
+    await performSpawn(makeInput({ id: 'silent-agent', agentParser: makeAdapter({}) }), context);
+    expect(context.registry.get('silent-agent')?.hookTrust).toBeNull();
+  });
+
+  it('neither waits nor stamps an answer for an agent whose hooks need no node', async () => {
+    hookNode.awaitHookNode.mockClear();
+    const context = makeContext();
+    await performSpawn(makeInput({ id: 'plain-session', agentParser: makeAdapter({}) }), context);
+    expect(hookNode.awaitHookNode).not.toHaveBeenCalled();
+    expect(context.registry.get('plain-session')?.nodeOnPathAtSpawn).toBe('unknown');
   });
 
   it('records that a pause would end the conversation of an agent that cannot resume', async () => {
@@ -1103,6 +1247,15 @@ describe('performSpawn - KANGENTIC_TASK_ID task process tag', () => {
       expect(wslEnvEntries()).toContain('USERPROFILE/p');
     });
 
+    it('lists the account prompt\'s off switch, so a Claude in a WSL shell resumes on another account without stopping', async () => {
+      const context = makeContext();
+      vi.mocked(context.getShell).mockResolvedValue('wsl -d Ubuntu');
+      await performSpawn(makeInput({ taskId: 'task-wsl-account', env: { CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG: '1' } }), context);
+
+      expect(spawnEnvAt(0).CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG).toBe('1');
+      expect(wslEnvEntries()).toContain('CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG/u');
+    });
+
     it('lists FORCE_HYPERLINK, so a Claude in a WSL shell draws links too', async () => {
       const context = makeContext();
       vi.mocked(context.getShell).mockResolvedValue('wsl -d Ubuntu');
@@ -1208,6 +1361,27 @@ describe('performSpawn - an agent CLI installed in a WSL distro', () => {
 
     expect(wslEnvEntries()).toEqual(['USERPROFILE/p', 'KANGENTIC_TASK_ID/u']);
     expect(context.registry.get(input.id!)?.cliTarget).toBeNull();
+  });
+
+  // The hooks of an agent in a distro run there, so main's PATH is not theirs: no wait, no stamp.
+  // Red-green: dropping `!wslShell` fails the first case, dropping `!input.cliTarget` the second.
+  it.each([
+    { name: 'a WSL shell with a Windows CLI', shell: 'wsl -d Ubuntu', cliTarget: undefined },
+    { name: 'a CLI target on a shell that is not WSL', shell: 'bash', cliTarget: { kind: 'wsl' as const, distro: 'Ubuntu' } },
+  ])('neither waits for the hook-node lookup nor stamps its answer for $name', async ({ shell, cliTarget }) => {
+    hookNode.awaitHookNode.mockClear();
+    hookNode.hookNodeStateNow.mockReturnValue('yes');
+    const context = makeContext();
+    const input = makeInput({
+      shell,
+      ...(cliTarget ? { cliTarget } : {}),
+      agentParser: { ...makeAdapter({}), hooksRunNode: true } as AgentParser,
+    });
+    await performSpawn(input, context);
+
+    expect(hookNode.awaitHookNode).not.toHaveBeenCalled();
+    expect(context.registry.get(input.id!)?.hooksRunNode).toBe(true);
+    expect(context.registry.get(input.id!)?.nodeOnPathAtSpawn).toBe('unknown');
   });
 });
 
@@ -1600,6 +1774,23 @@ describe('performSpawn - caller-owned session ID wiring', () => {
     expect(attachArgs.cwd).toBe('/home/dev/project');
     expect(attachArgs.hook).toBe(adapter.runtime!.sessionHistory);
     expect(attachArgs.agentName).toBe('qwen');
+  });
+
+  // The parser the history file is read with follows the row's stamp, so the
+  // attach has to carry it, true and false alike.
+  it('hands the session row\'s reportsBackgroundCommands stamp to attach', async () => {
+    const attachedStamp = async (reportsBackground: boolean): Promise<unknown> => {
+      const context = makeContext();
+      const baseAdapter = makeAdapter({ withSessionHistory: true });
+      const adapter = (reportsBackground
+        ? { ...baseAdapter, backgroundCommands: { source: 'session-history', launchHint: false } }
+        : baseAdapter) as AgentParser;
+      await performSpawn(makeInput({ agentSessionId: 'owned-session-uuid-1234567890ab', agentParser: adapter }), context);
+      expect(context.sessionHistoryReader.attach).toHaveBeenCalledOnce();
+      return (context.sessionHistoryReader.attach as ReturnType<typeof vi.fn>).mock.calls[0][0].reportsBackgroundCommands;
+    };
+    expect(await attachedStamp(true)).toBe(true);
+    expect(await attachedStamp(false)).toBe(false);
   });
 
   it('case 2: agentSessionId is null -> sessionHistoryReader.attach NOT called', async () => {
@@ -3197,6 +3388,16 @@ describe('performSpawn - a session on a remote host (#913)', () => {
 
       await expect(performSpawn(remoteInput({ cliTarget: null }), makeContext())).rejects.toThrow('host connection');
       await expect(performSpawn(remoteInput({ statusOutputPath: undefined }), makeContext())).rejects.toThrow('host connection');
+    });
+
+    it('neither waits for the hook-node lookup nor stamps its answer: the hooks run on the host', async () => {
+      hookNode.awaitHookNode.mockClear();
+      hookNode.hookNodeStateNow.mockReturnValue('yes');
+      const context = makeContext();
+      await performSpawn(remoteInput({ agentParser: { ...makeAdapter({}), hooksRunNode: true } as AgentParser }), context);
+
+      expect(hookNode.awaitHookNode).not.toHaveBeenCalled();
+      expect(context.registry.get(makeInput().id!)?.nodeOnPathAtSpawn).toBe('unknown');
     });
 
     it('is never touched by a session on this computer', async () => {

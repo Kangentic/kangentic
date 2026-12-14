@@ -15,7 +15,7 @@
  * sandbox instead (the recipe mock-electron-api-parity.test.ts uses), because
  * comparing VALUES to the real adapter needs the array, not its source text.
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
@@ -23,6 +23,12 @@ import { webcrypto } from 'node:crypto';
 import { agentRegistry } from '../../src/main/agent/agent-registry';
 import { canBeWorkflowAgent } from '../../src/main/agent/shared/workflow-agent-capability';
 import type { AgentDetectionInfo } from '../../src/shared/types';
+
+// The mock shows a machine with node, which Kimi's MCP delivery follows.
+vi.mock('../../src/main/agent/shared/hook-node', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../src/main/agent/shared/hook-node')>(),
+  hookNodeStateNow: () => 'yes',
+}));
 
 const MOCK_ELECTRON_API_PATH = path.resolve(__dirname, '../ui/mock-electron-api.js');
 

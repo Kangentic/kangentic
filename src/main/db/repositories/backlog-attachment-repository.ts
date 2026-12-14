@@ -3,8 +3,8 @@ import path from 'node:path';
 import { v4 as uuidv4 } from 'uuid';
 import type Database from 'better-sqlite3';
 import type { BacklogAttachment } from '../../../shared/types';
-import { attachmentDiskName } from '../../../shared/attachment-filename';
-import { RefusalError } from '../../../shared/refusal';
+import { attachmentDiskName } from '../attachment-filename';
+import { RefusalError } from '../../../shared/error-reporting/refusal';
 import { healAttachmentRows, readAttachmentFile, rewriteFilePathPrefix } from './attachment-paths';
 
 export class BacklogAttachmentRepository {

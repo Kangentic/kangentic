@@ -9,6 +9,8 @@
  * - the runtime macro gets labeled placeholders (`plural({ count }, ...)`,
  *   `${{ name }}`): its raw-value form throws under plain esbuild, which no
  *   Vite-compiled test can see;
+ * - a component wrapped in `memo` or `forwardRef` holds no `plural` inside a `t` template: the
+ *   macro compiles that to a message ID no catalog has, and the ID is what shows;
  * - MCP and agent command code never translates: text an agent reads stays English;
  * - main's esbuild bundle carries a shared list's descriptors and resolves them;
  * - a shipped language translates the first-launch suggestion's strings;
@@ -30,7 +32,7 @@ import { getCatalogs } from '@lingui/cli/api';
 import { i18n } from '@lingui/core';
 import { SHIPPED_LOCALES, SOURCE_LOCALE } from '../../src/shared/i18n/locales';
 import { englishText } from '../../src/shared/i18n/english';
-import { TASK_TEMPLATE_VARS } from '../../src/shared/task-template-vars';
+import { TASK_TEMPLATE_VARS } from '../../src/shared/templates/task-template-vars';
 import { LANGUAGE_PROMPT_MESSAGES } from '../../src/renderer/components/language/language-messages';
 import { SETTINGS_REGISTRY, SETTINGS_BY_ID } from '../../src/renderer/components/settings/settings-registry';
 import { computeSearchResults } from '../../src/renderer/components/settings/settings-search';
@@ -148,6 +150,47 @@ function scanRuntimeMacroUse(fileName: string, source: string): RuntimeMacroScan
   return scan;
 }
 
+/**
+ * The lines where a `t` template holds a `plural`, `select` or `selectOrdinal` inside a component
+ * the macro cannot fold it in: one that calls `useLingui()` and is a function expression, or an
+ * arrow handed straight to a call, as `React.memo(function Row() {...})` is. There the Vite plugin
+ * leaves the plural as a value of its own (`{0}`), while `lingui extract` folds it. So the catalog
+ * has one ID, the app asks for another, and a production build shows that ID as text.
+ */
+function unfoldablePluralLines(fileName: string, source: string): number[] {
+  const sourceFile = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const lines: number[] = [];
+  const callsUseLingui = (owner: ts.Node): boolean => {
+    let found = false;
+    const visit = (node: ts.Node): void => {
+      if (found || (node !== owner && ts.isFunctionLike(node))) return;
+      if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'useLingui') found = true;
+      else ts.forEachChild(node, visit);
+    };
+    visit(owner);
+    return found;
+  };
+  const isUnfoldable = (owner: ts.Node): boolean => (
+    ts.isFunctionExpression(owner) || (ts.isArrowFunction(owner) && ts.isCallExpression(owner.parent))
+  );
+  const visit = (node: ts.Node): void => {
+    if (ts.isTaggedTemplateExpression(node) && ts.isIdentifier(node.tag) && node.tag.text === 't' && ts.isTemplateExpression(node.template)) {
+      const holdsPlural = node.template.templateSpans.some(({ expression }) => (
+        ts.isCallExpression(expression) && ts.isIdentifier(expression.expression)
+        && LABELED_FIRST_ARGUMENT_MACROS.has(expression.expression.text)
+      ));
+      let owner: ts.Node | undefined = node.parent;
+      while (owner && !(ts.isFunctionLike(owner) && callsUseLingui(owner))) owner = owner.parent;
+      if (holdsPlural && owner && isUnfoldable(owner)) {
+        lines.push(sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1);
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return lines;
+}
+
 type LinguiCatalogs = Awaited<ReturnType<typeof getCatalogs>>;
 let catalogs: LinguiCatalogs = [];
 
@@ -238,6 +281,30 @@ describe('macro boundaries', () => {
     expect(scan.placeholdersChecked).toBe(4);
   });
 
+  it('no memo or forwardRef component holds a plural inside a t template', () => {
+    const offenders = sourceFiles
+      .filter((file) => file.endsWith('.tsx'))
+      .flatMap((file) => unfoldablePluralLines(file, fs.readFileSync(file, 'utf8')).map((line) => `${relativePath(file)}:${line}`));
+    expect(
+      offenders,
+      'The macro cannot fold a plural into a t template here, so the app shows a raw message ID. '
+      + 'Use plural(...) on its own, or move the text into a plain function component.',
+    ).toEqual([]);
+  });
+
+  it('the fold scan reports a memo, a forwardRef and an arrow argument, and passes a plain component and a plural on its own', () => {
+    const body = "{ const { t } = useLingui(); return t`${plural(count, { one: '#', other: '#' })} left`; }";
+    const lines = unfoldablePluralLines('known-bad.tsx', [
+      `const A = React.memo(function A({ count }) ${body});`,
+      `const B = forwardRef(function B({ count }, ref) ${body});`,
+      `const C = memo(({ count }) => ${body});`,
+      `function D({ count }) ${body}`,
+      `const E = ({ count }) => ${body};`,
+      "const F = memo(function F({ count }) { const { t } = useLingui(); return <p title={t`Left`}>{plural(count, { other: '#' })}</p>; });",
+    ].join('\n'));
+    expect(lines).toEqual([1, 2, 3]);
+  });
+
   it('MCP and agent command code never imports the UI translator', () => {
     const agentFacing = sourceFiles
       .map(relativePath)
@@ -287,8 +354,8 @@ describe("main's esbuild bundle", () => {
 
   it('bundles a shared list of descriptors with the build options and resolves them in English', async () => {
     const run = await bundleAndRun('entry', [
-      `import { KEYBINDINGS } from ${importPath('src/shared/keybindings')};`,
-      `import { TASK_TEMPLATE_VARS } from ${importPath('src/shared/task-template-vars')};`,
+      `import { KEYBINDINGS } from ${importPath('src/shared/keybindings/keybindings')};`,
+      `import { TASK_TEMPLATE_VARS } from ${importPath('src/shared/templates/task-template-vars')};`,
       `import { translateText } from ${importPath('src/main/i18n/main-i18n')};`,
       `import { englishText } from ${importPath('src/shared/i18n/english')};`,
       "const label = KEYBINDINGS.find((binding) => binding.id === 'settings.toggle').label;",
@@ -309,11 +376,11 @@ describe("main's esbuild bundle", () => {
     // The Frequency plural is the one the runtime macro threw on when it took a
     // raw number: Vitest compiles the macro with the Vite plugin and never saw it.
     const run = await bundleAndRun('entry-values', [
-      `import { WORKFLOW_REFUSALS } from ${importPath('src/shared/workflow-refusals')};`,
-      `import { WORKTREE_REFUSALS } from ${importPath('src/shared/worktree-refusals')};`,
-      `import { describeAutomationFrequency, describeAutomationMarksInWords } from ${importPath('src/shared/automation-describe')};`,
-      `import { KNOWLEDGE_GRAPH_TASK_FIELDS } from ${importPath('src/shared/knowledge-graph-task-fields')};`,
-      `import { waitingLabel } from ${importPath('src/shared/workflow-waiting')};`,
+      `import { WORKFLOW_REFUSALS } from ${importPath('src/shared/workflows/workflow-refusals')};`,
+      `import { WORKTREE_REFUSALS } from ${importPath('src/shared/git/worktree-refusals')};`,
+      `import { describeAutomationFrequency, describeAutomationMarksInWords } from ${importPath('src/shared/automations/automation-describe')};`,
+      `import { KNOWLEDGE_GRAPH_TASK_FIELDS } from ${importPath('src/shared/retrieval/knowledge-graph-task-fields')};`,
+      `import { waitingLabel } from ${importPath('src/shared/workflows/workflow-waiting')};`,
       `import { translateText } from ${importPath('src/main/i18n/main-i18n')};`,
       `import { englishI18n, englishText } from ${importPath('src/shared/i18n/english')};`,
       "const pullRequest = KNOWLEDGE_GRAPH_TASK_FIELDS.find((field) => field.key === 'pr');",
@@ -371,7 +438,7 @@ describe('the sandboxed preload', () => {
     const lingui = reached.filter((input) => input.includes('node_modules/@lingui/'));
     expect(
       lingui,
-      'The preload imports a module that holds msg descriptors. Import the constant from a module with no Lingui import (see src/shared/pop-out-arg.ts).',
+      'The preload imports a module that holds msg descriptors. Import the constant from a module with no Lingui import (see src/shared/pop-out/pop-out-arg.ts).',
     ).toEqual([]);
   });
 });

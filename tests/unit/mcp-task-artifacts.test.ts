@@ -25,7 +25,7 @@ vi.mock('../../src/main/pr/pr-linking', () => ({
 
 import { handleCreateTask, handleUpdateTask } from '../../src/main/agent/commands/task-commands';
 import { handleFindTask, handleGetCurrentTask } from '../../src/main/agent/commands/search-commands';
-import { MAX_TASK_ARTIFACTS } from '../../src/shared/task-artifacts';
+import { MAX_TASK_ARTIFACTS } from '../../src/shared/artifacts/task-artifacts';
 import {
   alreadyLinkedNotes,
   artifactRoomRefusal,

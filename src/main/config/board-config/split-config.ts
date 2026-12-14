@@ -4,10 +4,10 @@ import type {
   BoardConfig,
   Swimlane,
 } from '../../../shared/types';
-import { AUTOMATION_TRIGGER_FILE_KEYS } from '../../../shared/automation-manifest';
+import { AUTOMATION_TRIGGER_FILE_KEYS } from '../../../shared/automations/automation-manifest';
 import { AUTOMATION_OWNERSHIP_KEYS, isJsonObject, readObjectList } from './config-helpers';
 import { COLUMN_FIELD_DEFAULTS } from './column-field-defaults';
-import { serializeFirstMessage } from '../../../shared/first-message';
+import { serializeFirstMessage } from '../../../shared/automations/first-message';
 import {
   assembleBoardConfig,
   buildBoardConfigFromDb,

@@ -1,4 +1,4 @@
-import { skipTruncatedStringSequence } from '../../../shared/ansi-strip';
+import { skipTruncatedStringSequence } from '../../../shared/terminal/ansi-strip';
 import { findSafeStartIndex } from './scrollback-utils';
 import { findSpawnHandoffClear, hasPrintableOutput } from './spawn-handoff';
 import { HeadlessFrameBuffer } from './headless-frame';

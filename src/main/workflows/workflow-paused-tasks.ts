@@ -1,6 +1,6 @@
 import type { Session, Swimlane, Task, WorkflowPausedTask } from '../../shared/types';
-import { taskPlace } from '../../shared/workflow-route';
-import { taskSessionStatesOf } from '../../shared/session-resume-eligibility';
+import { taskPlace } from '../../shared/workflows/workflow-route';
+import { taskSessionStatesOf } from '../../shared/sessions/session-resume-eligibility';
 import { getExistingProjectDb } from '../db/database';
 import { SessionRepository } from '../db/repositories/session-repository';
 import type { IpcContext } from '../ipc/ipc-context';

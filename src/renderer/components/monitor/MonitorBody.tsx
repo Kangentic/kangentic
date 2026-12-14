@@ -4,7 +4,7 @@ import { SquareActivity } from 'lucide-react';
 import { Trans } from '@lingui/react/macro';
 import { useShallow } from 'zustand/react/shallow';
 import type { MonitorSessionRow } from '../../../shared/types';
-import { COMMAND_TERMINAL_NOTIFICATION_TASK_ID } from '../../../shared/notification-constants';
+import { COMMAND_TERMINAL_NOTIFICATION_TASK_ID } from '../../../shared/notifications/notification-constants';
 import { useMonitorStore } from '../../stores/monitor-store';
 import { useConfigStore } from '../../stores/config-store';
 import { useProjectStore } from '../../stores/project-store';

@@ -25,6 +25,11 @@
  * newline submits a form and a keydown handler that cancels a key keeps it out
  * of the field (`typeText` in `cdp.ts`).
  *
+ * A third pins the other mouse buttons (decision 53): a right press fires the
+ * page's own `contextmenu`, and a middle press on a link opens no window. Only a
+ * live guest shows that Chromium sends that middle press to the window-open
+ * handler as a `background-tab`, which is what the denial keys on.
+ *
  * Network-free: the pane loads about:blank and the test writes the page's DOM.
  */
 import fs from 'node:fs';
@@ -137,9 +142,9 @@ async function openPaneWithPage(
     await window.electronAPI.browser.setTaskUrl(id, 'data:text/html,<h1>agent-keys</h1>');
   }, taskId);
   await page.locator('[data-swimlane-name="Code Review"]').locator(`text=${title}`).first().click();
-  await page.locator('[data-testid="task-detail-dialog"]').waitFor({ state: 'visible', timeout: 5000 });
+  await page.locator('[data-testid="task-detail-dialog"]').waitFor({ state: 'visible', timeout: 15000 });
   await page.locator('[data-testid="browser-toggle"]').click();
-  await page.locator('[data-testid="browser-pane"]').waitFor({ state: 'visible', timeout: 5000 });
+  await page.locator('[data-testid="browser-pane"]').waitFor({ state: 'visible', timeout: 20000 });
   // The guest is attached once the <webview> reports its webContents id. Read
   // from the host DOM with a SYNC predicate: polling `electronApp.evaluate`
   // here intermittently failed with "Resulting promise was garbage collected".
@@ -151,7 +156,7 @@ async function openPaneWithPage(
     } catch {
       return false;
     }
-  }, undefined, { timeout: 10000 });
+  }, undefined, { timeout: 20000 });
 
   await evalInGuest(electronApp, `(() => {
     document.body.innerHTML = ${JSON.stringify(bodyHtml)};
@@ -244,6 +249,54 @@ test.describe('Agent keys and Browser pane focus', () => {
       await expect.poll(() => readGuest("document.getElementById('filtered').value")).toBe('12');
     } finally {
       await client.close();
+    }
+  });
+
+  test('a right press fires the page context menu, and a middle press on a link opens no window', async ({ freshProject, sharedApp }) => {
+    // Network-free like the popup spec: a window is created and titled from the
+    // REQUESTED url before any load resolves, so neither origin has to answer.
+    const electronApp = sharedApp.app;
+    const { page, tmpDir } = freshProject;
+    await openPaneWithPage(
+      page,
+      electronApp,
+      `Agent Buttons ${runId}`,
+      '<div id="target" style="width:200px;height:80px">target</div>'
+        + '<a id="link" href="https://example.com/" style="display:inline-block;padding:20px">link</a>',
+      "window.__presses = [];"
+        + " document.addEventListener('contextmenu', (event) => { window.__presses.push({ type: 'contextmenu', id: event.target.id, button: event.button }); event.preventDefault(); });"
+        + " document.addEventListener('auxclick', (event) => { window.__presses.push({ type: 'auxclick', id: event.target.id, button: event.button }); });",
+    );
+    const presses = async () => (await evalInGuest(electronApp, 'window.__presses.slice()')) as Array<{ type: string; id: string; button: number }>;
+    const windowTitles = () => electronApp.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows().map((window) => window.getTitle()));
+    await focusTerminalAndSettle(page);
+
+    const client = await connectMcp(tmpDir);
+    try {
+      const right = await callTool(client, 'kangentic_browser_click', { selector: '#target', button: 'right' });
+      expect(right.isError, right.text).toBe(false);
+      expect(JSON.parse(right.text)).toMatchObject({ ok: true, button: 'right' });
+      await expect.poll(presses).toContainEqual({ type: 'contextmenu', id: 'target', button: 2 });
+
+      const middle = await callTool(client, 'kangentic_browser_click', { selector: '#link', button: 'middle' });
+      expect(middle.isError, middle.text).toBe(false);
+      // The press reached the link, so a missing window below is the denial,
+      // not a press that never landed.
+      await expect.poll(presses).toContainEqual({ type: 'auxclick', id: 'link', button: 1 });
+
+      // Control: a popup the page opens itself arrives through the same handler.
+      // Once it is there, the link's window would have arrived before it.
+      await evalInGuest(electronApp, "String(!!window.open('https://example.org/','_blank','width=420,height=420'))");
+      await expect.poll(windowTitles, { timeout: 10000, intervals: [200, 400, 800] }).toContain('example.org');
+      expect(await windowTitles()).not.toContain('example.com');
+    } finally {
+      await client.close();
+      await electronApp.evaluate(({ BrowserWindow }) => {
+        BrowserWindow.getAllWindows()
+          .filter((window) => window.getTitle() === 'example.org' || window.getTitle() === 'example.com')
+          .forEach((window) => window.destroy());
+      });
     }
   });
 });

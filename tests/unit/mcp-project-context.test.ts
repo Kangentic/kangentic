@@ -167,6 +167,11 @@ vi.mock('../../src/main/artifacts/artifact-domain-report', () => ({
   reportUnrecognisedArtifactDomains: reportUnrecognisedArtifactDomainsSpy,
 }));
 
+// A task's Design agent runs under a made-up task id, so the MCP delete ends it
+// through endDesignAgentFor; observed for its call and place only.
+const endDesignAgentForSpy = vi.hoisted(() => vi.fn(async () => undefined));
+vi.mock('../../src/main/artifacts/design-agent', () => ({ endDesignAgentFor: endDesignAgentForSpy }));
+
 // RequestResolver is imported by mcp-project-context and called with `new`.
 // Track constructor calls via a hoisted spy variable that the test body can
 // inspect after each call.
@@ -768,6 +773,34 @@ describe('buildCommandContextForProject - getPrResolveOptions', () => {
 // here. A failed read must never fail the task lookup it decorates.
 // ---------------------------------------------------------------------------
 
+describe('buildCommandContextForProject - readAgentSlots', () => {
+  const PROJECT_PATH = '/projects/example';
+
+  function makeSlotsContext(agent: Record<string, unknown>) {
+    const project = makeProject({ id: DEFAULT_ID, path: PROJECT_PATH });
+    const getEffectiveConfig = vi.fn(() => ({ agent }));
+    const ipcContext = {
+      projectRepo: { getById: vi.fn(() => project), list: vi.fn(() => [project]) },
+      configManager: { getEffectiveConfig },
+      sessionManager: { agentSlotsInUse: 3, queuedCount: 2 },
+    } as unknown as IpcContext;
+    return { context: buildCommandContextForProject(ipcContext, DEFAULT_ID)!, getEffectiveConfig };
+  }
+
+  it('reports the sessions holding a slot, the queued count and the configured cap for the target project', () => {
+    const { context, getEffectiveConfig } = makeSlotsContext({ maxConcurrentSessions: 8 });
+
+    expect(context.readAgentSlots!()).toEqual({ running: 3, queued: 2, cap: 8 });
+    expect(getEffectiveConfig).toHaveBeenCalledWith(PROJECT_PATH);
+  });
+
+  it('reports no cap while the Agent queue switch is off, whatever the number says', () => {
+    const { context } = makeSlotsContext({ maxConcurrentSessionsEnabled: false, maxConcurrentSessions: 8 });
+
+    expect(context.readAgentSlots!()).toEqual({ running: 3, queued: 2, cap: null });
+  });
+});
+
 describe('buildCommandContextForProject - readTaskKnowledge', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -904,6 +937,25 @@ describe('buildCommandContextForProject - get_task_report reads', () => {
       expect(resolveEffectiveBaseBranchSpy).toHaveBeenCalledWith(ipcContext, task, '/projects/example');
       expect(readWorktreeWorkSpy).toHaveBeenCalledWith(worktreePath, 'develop');
       expect(work.worktree).toEqual({ readable: true, baseBranch: 'develop', branch: 'task/importer', commitsNotOnBase: 2, uncommittedFiles: 0 });
+    } finally {
+      fs.rmSync(worktreePath, { recursive: true, force: true });
+    }
+  });
+
+  it('readTaskRunningWork resolves the base of a task on another board from that board\'s path', async () => {
+    const { ipcContext, context } = makeReportContext();
+    const otherProject = makeProject({ id: 'other-project', path: '/projects/other' });
+    vi.mocked(ipcContext.projectRepo.getById).mockImplementation((id) => (id === 'other-project' ? otherProject : null));
+    (ipcContext.sessionManager as unknown as Record<string, unknown>).hasLiveOrStartingSession = vi.fn(() => false);
+    resolveEffectiveBaseBranchSpy.mockReturnValue('develop');
+    readWorktreeWorkSpy.mockResolvedValue({ branch: 'task/importer', commitsNotOnBase: 0, uncommittedFiles: 0 });
+    const worktreePath = fs.mkdtempSync(path.join(os.tmpdir(), 'kangentic-project-context-'));
+    const task = { id: 'task-9', worktree_path: worktreePath, resolved_base_branch: null, branch_name: 'task/importer' } as never;
+
+    try {
+      await context.readTaskRunningWork!(task, 'other-project');
+
+      expect(resolveEffectiveBaseBranchSpy).toHaveBeenCalledWith(ipcContext, task, '/projects/other');
     } finally {
       fs.rmSync(worktreePath, { recursive: true, force: true });
     }
@@ -1295,9 +1347,11 @@ describe('buildCommandContextForProject - onSwimlaneUpdated strategy propagation
 //     wrong for an N-card reorder;
 //   - the board-changed event carries the FULL ordered id list, not just one
 //     id;
+//   - it re-checks the agent queue, since in a column with an agent limit the
+//     order is its line;
 //   - it does NOT delegate to onSwimlaneUpdated, which would also write back
 //     kangentic.json and propagate column strategy to live sessions - neither
-//     applies to a presentation-only reorder.
+//     applies to a reorder.
 // ---------------------------------------------------------------------------
 
 describe('buildCommandContextForProject - onTasksReordered', () => {
@@ -1312,13 +1366,15 @@ describe('buildCommandContextForProject - onTasksReordered', () => {
     const send = vi.fn();
     const writeBackForProject = vi.fn();
     const emitBoardChanged = vi.fn();
+    const drainQueue = vi.fn();
     const ipcContext = {
       projectRepo: { getById: vi.fn(() => project), list: vi.fn(() => [project]) },
       mainWindow: { isDestroyed: () => false, webContents: { send } },
       boardConfigManager: { writeBackForProject },
       boardEvents: { emitBoardChanged },
+      sessionManager: { drainQueue },
     } as unknown as IpcContext;
-    return { ipcContext, send, writeBackForProject, emitBoardChanged };
+    return { ipcContext, send, writeBackForProject, emitBoardChanged, drainQueue };
   }
 
   // onTasksReordered only reads id + name off the swimlane, same as
@@ -1348,6 +1404,15 @@ describe('buildCommandContextForProject - onTasksReordered', () => {
       change: 'task-updated',
       ids: ['task-a', 'task-b', 'task-c'],
     });
+  });
+
+  it('re-checks the agent queue, so a new first in line can start', () => {
+    const { ipcContext, drainQueue } = makeReorderContext();
+    const context = buildCommandContextForProject(ipcContext, DEFAULT_ID)!;
+
+    context.onTasksReordered(fakeSwimlane(), ['task-b', 'task-a']);
+
+    expect(drainQueue).toHaveBeenCalledTimes(1);
   });
 
   it('does not delegate to onSwimlaneUpdated: no kangentic.json write-back', () => {
@@ -1647,6 +1712,35 @@ describe('buildCommandContextForProject - onTaskDeleted worktree teardown orderi
       worktreePath,
       expect.objectContaining({ caller: 'mcp_delete', reapLeftRunning: expectedReapLeftRunning }),
     );
+  });
+
+  it('ends the task\'s Design agent in its own project, before reaping leftovers', async () => {
+    const project = makeProject({ id: DEFAULT_ID, path: PROJECT_PATH });
+    const ipcContext = {
+      projectRepo: { getById: vi.fn(() => project), list: vi.fn(() => [project]) },
+      mainWindow: { isDestroyed: () => false, webContents: { send: vi.fn() } },
+      boardConfigManager: { writeBackForProject: vi.fn() },
+      boardEvents: { emitBoardChanged: vi.fn() },
+      configManager: { getEffectiveConfig: vi.fn(() => ({ git: { autoCleanup: false } })) },
+      sessionManager: {
+        kill: vi.fn(),
+        awaitExit: vi.fn(() => Promise.resolve()),
+        remove: vi.fn(),
+        removeByTaskId: vi.fn(),
+      },
+    } as unknown as IpcContext;
+
+    const context = buildCommandContextForProject(ipcContext, DEFAULT_ID)!;
+    context.onTaskDeleted({
+      id: 'task-design', title: 'Task Design', session_id: null, worktree_path: null, branch_name: null,
+    } as never, []);
+
+    await vi.waitFor(() => {
+      expect(reapTaskLeftovers).toHaveBeenCalled();
+    });
+    expect(endDesignAgentForSpy).toHaveBeenCalledWith(ipcContext, DEFAULT_ID, 'task-design');
+    expect(endDesignAgentForSpy.mock.invocationCallOrder[0])
+      .toBeLessThan(vi.mocked(reapTaskLeftovers).mock.invocationCallOrder[0]);
   });
 
   // Pins the `await spawnsSettled` in onTaskDeleted. `removeByTaskId` resolves

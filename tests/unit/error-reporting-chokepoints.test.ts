@@ -15,7 +15,7 @@ vi.mock('../../src/main/analytics/error-reporting', () => ({ reportHandledError 
 
 const { withToolReporting, mcpToolCallerOf, mcpToolReporter } = await import('../../src/main/agent/mcp-http/tool-reporting');
 const { CapabilityRouter, mobileVerbReporter } = await import('../../src/main/mobile-bridge/capability-router');
-const { RefusalError } = await import('../../src/shared/refusal');
+const { RefusalError } = await import('../../src/shared/error-reporting/refusal');
 
 describe('the MCP registerTool proxy', () => {
   beforeEach(() => {

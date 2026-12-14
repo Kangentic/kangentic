@@ -99,6 +99,8 @@ export const SETTINGS_TABS: SettingsTabMeta[] = [
   { id: 'knowledgeGraph', label: msg`Knowledge Graph`, category: 'system', tier: 'advanced' },
   { id: 'mcpServer', label: msg`MCP Server`, category: 'system', tier: 'advanced' },
   { id: 'browserAutomation', label: msg`Browser automation`, category: 'system', tier: 'advanced' },
+  // What agents save to the project (#1370): global, a choice about this computer's disk.
+  { id: 'artifacts', label: msg`Artifacts`, category: 'system', tier: 'advanced' },
   { id: 'mobile', label: msg`Mobile Devices`, category: 'system', tier: 'advanced' },
   // A host serves every project and must be addable with no project open, so this is a system tab (#913).
   { id: 'ssh', label: msg`SSH`, category: 'system', tier: 'advanced' },

@@ -28,7 +28,7 @@ import { setAccountService, type AccountService } from '../../src/main/accounts/
 import { TransitionEngine } from '../../src/main/transition-engine/transition-engine';
 import { RESUME_PROMPT_COMMAND_LINE_CAP } from '../../src/main/transition-engine/resume-prompt-delivery';
 import { buildTaskXml } from '../../src/main/agent/shared/prompt-xml';
-import { sanitizeForPty } from '../../src/shared/paths';
+import { sanitizeForPty } from '../../src/main/shared/paths';
 import { migrateResumeCwdIfRenamed } from '../../src/main/transition-engine/resume-cwd-migration';
 import { ClaudeStatusParser } from '../../src/main/agent/adapters/claude/status-parser';
 import { proveClaudeConversationGone } from '../../src/main/agent/adapters/claude/conversation-gone';

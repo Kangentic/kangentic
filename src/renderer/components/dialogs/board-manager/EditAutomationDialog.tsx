@@ -13,9 +13,9 @@ import {
   canColumnOfferTrigger,
   isTypeOfferedOnTrigger,
   stableAutomationTypes,
-} from '../../../../shared/automation-manifest';
-import type { AutomationField } from '../../../../shared/automation-manifest';
-import { normalizeTaskFilter } from '../../../../shared/automation-filter';
+} from '../../../../shared/automations/automation-manifest';
+import type { AutomationField } from '../../../../shared/automations/automation-manifest';
+import { normalizeTaskFilter } from '../../../../shared/automations/automation-filter';
 import type { AutomationTaskFilter, AutomationTrigger, AutomationType, Swimlane } from '../../../../shared/types';
 import { BaseDialog, DialogFooterActions } from '../BaseDialog';
 import { Select, ToggleSwitch } from '../../settings/shared';
@@ -31,7 +31,7 @@ import { AutomationIcon } from './automation-icons';
 import { ConditionList, filterFromLines, hasConditionLine, linesFromDraft, type AutomationTemplatePickerProps, type ConditionLineKind, type ConditionLines } from './ConditionList';
 import { TemplateTextField, type TemplateTextFieldInsert } from '../../TemplateTextField';
 import { TemplateVariablePicker } from '../../TemplateVariablePicker';
-import { DEFAULT_FIRST_MESSAGE, isFirstMessageReworded, normalizeFirstMessage, normalizeFirstMessageCondition } from '../../../../shared/first-message';
+import { DEFAULT_FIRST_MESSAGE, isFirstMessageReworded, normalizeFirstMessage, normalizeFirstMessageCondition } from '../../../../shared/automations/first-message';
 import {
   draftConditionKinds,
   findNameConflict,

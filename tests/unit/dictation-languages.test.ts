@@ -4,7 +4,7 @@ import {
   MULTILINGUAL_LANGUAGE_CODES,
   orderLanguages,
   languageLabel,
-} from '../../src/shared/dictation-languages';
+} from '../../src/shared/dictation/dictation-languages';
 import { englishText } from '../../src/shared/i18n/english';
 
 describe('MULTILINGUAL_LANGUAGE_CODES', () => {

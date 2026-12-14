@@ -3,6 +3,7 @@ import { useConfigStore } from '../../stores/config-store';
 import { useLayerStore } from '../context';
 import { resolveLightDismissTargets } from '../light-dismiss/resolve-targets';
 import { requestWindowClose } from '../store/window-close-registry';
+import { isAnyOverlayOpen } from '../../utils/overlay-gate';
 
 /**
  * Which layer a `[data-dismiss-layer]` subtree belongs to.
@@ -150,7 +151,11 @@ export function useClickOutsideToClose(scope: DismissScope): void {
         pointerId: event.pointerId,
         startX: event.clientX,
         startY: event.clientY,
-        dismissableLayerWasOpen: !!document.querySelector('[data-dismissable-layer]'),
+        // A modal overlay (the gate's dialogs, Settings, the search palette) owns the
+        // press too. Settings dims only the content area, so the status bar's dead
+        // space stays reachable under it, and a click there would otherwise close a
+        // task window the user cannot see behind the dim (#1405).
+        dismissableLayerWasOpen: !!document.querySelector('[data-dismissable-layer]') || isAnyOverlayOpen(),
       };
     };
 

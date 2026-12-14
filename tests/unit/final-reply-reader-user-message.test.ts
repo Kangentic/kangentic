@@ -31,7 +31,7 @@ import {
   readUserMessagesInTurn,
   sessionReportsUserMessages,
 } from '../../src/main/automations/turn-end/final-reply-reader';
-import { matchUserMessage } from '../../src/shared/final-line-match';
+import { matchUserMessage } from '../../src/shared/automations/final-line-match';
 import type { SessionRepository } from '../../src/main/db/repositories/session-repository';
 import type Database from 'better-sqlite3';
 

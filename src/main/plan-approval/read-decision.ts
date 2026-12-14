@@ -1,5 +1,5 @@
 import type { PermissionMode, PlanApproval, Swimlane } from '../../shared/types';
-import { canTaskRunAutomations } from '../../shared/automation-manifest';
+import { canTaskRunAutomations } from '../../shared/automations/automation-manifest';
 import type { SwimlaneRepository } from '../db/repositories/swimlane-repository';
 import type { PlanApprovalDecision } from '../agent/shared/plan-approval-hook';
 import { applyProfileToLane } from '../transition-engine/column-strategy';

@@ -1,15 +1,17 @@
 import fs from 'node:fs';
 import os from 'node:os';
-import { isUncPath, isCmdShell, isFishShell, isNushellShell, isPowerShellShell } from '../../../shared/paths';
-import { escapeForPowerShellSingleQuoted, escapePercentForCmd } from '../../../shared/shell-quote';
+import { isUncPath, isCmdShell, isFishShell, isNushellShell, isPowerShellShell } from '../../shared/paths';
+import { escapeForPowerShellSingleQuoted, escapePercentForCmd } from '../../../shared/utils/shell-quote';
 import { trackEvent, sanitizeErrorMessage } from '../../analytics/analytics';
 import { reportHandledError } from '../../analytics/error-reporting';
-import { redactPaths } from '../../../shared/sentry-breadcrumbs';
+import { redactPaths } from '../../../shared/error-reporting/sentry-breadcrumbs';
 import { parseWslShellSpec } from '../process-tag/task-process-tag';
 import { childProcessEnv } from '../../shared/child-env';
+import { KANGENTIC_MCP_TOKEN_ENV, KANGENTIC_MCP_URL_ENV } from '../../agent/shared/mcp-relay-env';
 import { PTY_OUTPUT_NOT_CONNECTED_CODE } from '../host/root-pid-gate';
-import { claimLaunchReport, ptyHostRequestTags, sendAtOutcome, settledPtyHostTimeoutTags, shellLabelOf, type LaunchTags } from '../agent-launch-report';
+import { claimLaunchReport, hostRequestWaitTags, ptyHostRequestTags, sendAtOutcome, settledPtyHostTimeoutTags, shellLabelOf, type LaunchTags } from '../agent-launch-report';
 import { hostRequestCauseOf } from '../host/pty-host-request-errors';
+import { HOST_NO_ANSWER_CODE, HOST_REPLY_LOST_CODE, isHostNoAnswerError, isHostReplyLostError } from '../../remote/link/host-request-unanswered-error';
 import { SPAWN_REFUSED_LIVE_CODE, SPAWN_REFUSED_RETIRING_CODE } from '../../remote/protocol/messages';
 import { liveRefusalOf } from '../../remote/live-spawn-refusal';
 import { ranForBucket } from '../../analytics/handled-report';
@@ -154,8 +156,10 @@ const KEEPLISTED_CLAUDE_CODE_KEYS: ReadonlySet<string> = new Set([
  * `CLAUDE_CODE_*` keys an adapter may set for its own spawn through
  * `buildEnv`: Claude's renderer variables, `CLAUDE_CODE_NO_FLICKER` (which
  * turns the fullscreen renderer on without arming its boot health check) and
- * `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN` (a user's own opt-out, passed on).
- * See `rendererEnvironment` in the Claude command builder. Kept only when the
+ * `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN` (a user's own opt-out, passed on),
+ * and `CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG`, which keeps a resume on another
+ * account from stopping at a prompt. See `rendererEnvironment` and
+ * `accountDialogEnvironment` in the Claude command builder. Kept only when the
  * caller passed one for this spawn, the same split `NO_COLOR` gets. Inherited
  * from main's environment it is stripped like any other marker: every
  * Kangentic Claude session carries `CLAUDE_CODE_NO_FLICKER=1`, so a Kangentic
@@ -166,12 +170,21 @@ const KEEPLISTED_CLAUDE_CODE_KEYS: ReadonlySet<string> = new Set([
 export const SPAWN_SETTABLE_CLAUDE_CODE_KEYS: ReadonlySet<string> = new Set([
   'CLAUDE_CODE_NO_FLICKER',
   'CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN',
+  'CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG',
 ]);
 
 /**
+ * Which MCP server a session's relay speaks to. A Kangentic started from an
+ * agent's terminal has that session's in its own environment. Passed on, every
+ * session and shell here would reach that Kangentic's server as that session,
+ * one with the MCP server turned off included. So a spawn carries only its own.
+ */
+const MCP_RELAY_KEYS: ReadonlySet<string> = new Set([KANGENTIC_MCP_URL_ENV, KANGENTIC_MCP_TOKEN_ENV]);
+
+/**
  * A local PTY's environment: main's with `inputEnv` on top, without Crashpad's
- * pipe name, a `CLAUDE_CODE_*` or `CLAUDECODE` marker inherited from main, or an
- * inherited `NO_COLOR` under a parent Claude.
+ * pipe name, a `CLAUDE_CODE_*` or `CLAUDECODE` marker inherited from main, an
+ * inherited `NO_COLOR` under a parent Claude, or another session's MCP server.
  *
  * @param shimSetKeys The variables a `.cmd` shim's chain sets for what it
  * starts, carried here because the launch starts that target directly
@@ -197,6 +210,7 @@ export function buildSpawnEnv(
     if (value === undefined) continue;
     if (key === 'CLAUDECODE' || (key.startsWith('CLAUDE_CODE_') && !KEEPLISTED_CLAUDE_CODE_KEYS.has(key) && !setForThisSpawn(key))) continue;
     if (key === 'NO_COLOR' && stripNoColor) continue;
+    if (MCP_RELAY_KEYS.has(key) && inputEnv?.[key] === undefined) continue;
     result[key] = value;
   }
   if (result.TERM === undefined || result.TERM === '') {
@@ -394,6 +408,16 @@ const HOST_REFUSAL_MESSAGES: Partial<Record<SpawnFailureKind, { message: string;
 };
 
 /**
+ * The fixed message and name of a host step whose request got no answer on a link that was up
+ * (`HOST_NO_ANSWER`). Its own name, because `HostRequestUnansweredError` is an expected class and
+ * would be skipped.
+ */
+const REMOTE_HOST_NO_ANSWER = { message: 'A host request got no answer within its wait', errorName: 'RemoteHostNoAnswerError' };
+
+/** The same for a host step whose answer a drop of the link lost (`HOST_REPLY_LOST`). */
+const REMOTE_HOST_REPLY_LOST = { message: 'A host request lost its answer to a drop of the link', errorName: 'RemoteHostReplyLostError' };
+
+/**
  * Emit the spawn-failure analytics event. Split from diagnose so tests
  * of diagnose don't need to mock analytics.
  */
@@ -406,7 +430,10 @@ export function recordSpawnFailure(params: {
   remoteLinkRefusal?: boolean;
   /** Set for a spawn on an SSH host: the call that failed there. */
   remoteStep?: RemoteSpawnStep;
-  /** The thrown error, read for a pty host request that got no answer (`hostRequestCauseOf`). */
+  /**
+   * The thrown error, read for a pty host request that got no answer (`hostRequestCauseOf`), and at
+   * a host step for a host request that got none on a link that was up (`isHostNoAnswerError`).
+   */
   error?: unknown;
 }): void {
   // A host spawn's file is the host-login placeholder, which the shell list would read as `other`.
@@ -441,12 +468,19 @@ export function recordSpawnFailure(params: {
   // A pty host that did not answer the spawn, or exited first, is not a spawn
   // node-pty refused, so it gets its own cause (Sentry DESKTOP-69 read `other`).
   const hostCause = hostRequestCauseOf(params.error);
+  // A host step (the relay's registration, the spawn) whose request waited out its wait on a link
+  // that was up. It gets its own cause and the wait's facts, as at `preflight` (Sentry DESKTOP-78
+  // read `other` with neither). So does one whose answer a drop lost. A link that was down or stopped never
+  // reaches here: it is a refusal. A pty host timeout or exit keeps its own cause and its report at the outcome.
+  const atHostStep = hostCause === null && params.remoteStep !== undefined;
+  const hostNoAnswer = atHostStep && isHostNoAnswerError(params.error);
+  const hostReplyLost = atHostStep && isHostReplyLostError(params.error);
   // What became of a refusal beside a live PTY: whether a wait or a hangup cleared it, and for how long it was
   // settled. Only a refusal that still stood reaches here.
   const liveRefusal = params.diagnostic.kind === 'remote-refused-live' ? liveRefusalOf(params.error) : null;
   const tags = claimLaunchReport({
     stage: 'pty_spawn',
-    cause: hostCause ?? params.diagnostic.kind,
+    cause: hostCause ?? (hostNoAnswer ? 'host_no_answer' : hostReplyLost ? 'host_reply_lost' : params.diagnostic.kind),
     tags: {
       ...params.launchTags,
       shell,
@@ -455,6 +489,9 @@ export function recordSpawnFailure(params: {
       cwdExists: existsTag(params.diagnostic.cwdExists),
       ...(params.remoteStep ? { remote_step: params.remoteStep } : {}),
       ...ptyHostRequestTags(params.error),
+      // The code, even when a wrapper carries it as its `cause` and the diagnostic read none.
+      ...(hostNoAnswer ? { ...hostRequestWaitTags(params.error), errno: HOST_NO_ANSWER_CODE } : {}),
+      ...(hostReplyLost ? { ...hostRequestWaitTags(params.error), errno: HOST_REPLY_LOST_CODE } : {}),
       ...(params.diagnostic.kind === 'remote-refused-live' ? { live_refusal: liveRefusal?.outcome ?? 'not_settled' } : {}),
       ...(liveRefusal ? { ran_for: ranForBucket(liveRefusal.ranForMs) } : {}),
     },
@@ -465,6 +502,19 @@ export function recordSpawnFailure(params: {
     const refused = new Error(hostRefusal.message);
     refused.name = hostRefusal.errorName;
     reportHandledError(refused, tags);
+    return;
+  }
+  if (hostNoAnswer) {
+    // Its own type and line, so it opens its own issue, with a fixed message.
+    const noAnswer = new Error(REMOTE_HOST_NO_ANSWER.message);
+    noAnswer.name = REMOTE_HOST_NO_ANSWER.errorName;
+    reportHandledError(noAnswer, tags);
+    return;
+  }
+  if (hostReplyLost) {
+    const replyLost = new Error(REMOTE_HOST_REPLY_LOST.message);
+    replyLost.name = REMOTE_HOST_REPLY_LOST.errorName;
+    reportHandledError(replyLost, tags);
     return;
   }
   // `redactPaths` runs first: `sanitizeErrorMessage` stops a Windows path at its

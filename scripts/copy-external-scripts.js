@@ -50,6 +50,20 @@ const EXTERNAL_SCRIPTS = [
     destFile: 'browser-policy-bridge.js',
   },
   {
+    kind: 'bridge',
+    name: 'design-edit-bridge',
+    src: 'src/main/agent/design-edit-bridge.js',
+    destDir: '',
+    destFile: 'design-edit-bridge.js',
+  },
+  {
+    kind: 'bridge',
+    name: 'mcp-relay-bridge',
+    src: 'src/main/agent/mcp-relay-bridge.js',
+    destDir: '',
+    destFile: 'mcp-relay-bridge.js',
+  },
+  {
     kind: 'plugin',
     adapter: 'opencode',
     name: 'kangentic-activity',

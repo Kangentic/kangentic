@@ -17,7 +17,7 @@
  * CAUTION: a detector match is not proof the AGENT is up. Shell preambles can
  * carry the very escapes the detectors match (pwsh 7.6 and Windows PowerShell
  * emit `\x1b[?25l` at startup - see buildSpawnClearPrelude in
- * src/shared/paths.ts), so on such shells the host's latch trips on SHELL
+ * src/main/shared/paths.ts), so on such shells the host's latch trips on SHELL
  * bytes tens of ms after spawn. Anything that needs "the agent is demonstrably
  * driving the terminal" must key on the stream's alt-screen entry
  * (PtyBufferManager's onAltScreenEnter) or the agent's output after the spawn

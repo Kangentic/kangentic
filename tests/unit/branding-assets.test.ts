@@ -25,6 +25,8 @@ const BRAND_MARK_COMPONENT = 'src/renderer/components/BrandMark.tsx';
 // brand there, so it is not in this list.
 const BRAND_MARK_IMPORTERS = [
   'src/renderer/components/layout/TitleBar.tsx',
+  // The one-color cut marks an artifact kept in a project (#1370).
+  'src/renderer/components/artifacts/view/ArtifactCard.tsx',
 ];
 
 // The Overseer mascot: consumed via the shipped animation contract
@@ -73,6 +75,8 @@ const ACTIVITY_MARK_CONSUMERS = [
   // The board card's body, shared with the Workflows canvas (TaskCard renders it).
   'src/renderer/components/board/task-card-view.tsx',
   'src/renderer/components/workflows/WorkflowHeader.tsx',
+  // The open workflow's Workflows crumb: the rail item's mark, untoned, at the 16 floor.
+  'src/renderer/components/workflows/WorkflowBreadcrumb.tsx',
   'src/renderer/components/workflows/WorkflowInspector.tsx',
   // A running workflow's state chip, on the Workflows list rows and in the inspector.
   'src/renderer/components/workflows/WorkflowStateChip.tsx',
@@ -95,7 +99,9 @@ const ACTIVITY_MARK_CONSUMERS = [
   // the empty state) are deliberately NOT on this list. Every mark means a live
   // agent STATE, so an identity glyph drawn from the set claims the surface is
   // idle; those three use a plain lucide icon instead.
-  'src/renderer/components/monitor/MonitorTable.tsx',
+  // The table's Activity cell and the Workflows list's draw their mark through the one shared
+  // cell, so the table file itself no longer renders a mark.
+  'src/renderer/components/board/ActivityCellContent.tsx',
   'src/renderer/components/monitor/MonitorCard.tsx',
   'src/renderer/components/monitor/MonitorSummaryCards.tsx',
 ];
@@ -278,6 +284,10 @@ describe('@kangentic/branding desktop assets', () => {
     expect(
       brandMarkSource.includes('@kangentic/branding/assets/brandmark-mono-amber.svg'),
       `${BRAND_MARK_COMPONENT} should import the theme-tinting brandmark from @kangentic/branding`,
+    ).toBe(true);
+    expect(
+      brandMarkSource.includes('@kangentic/branding/assets/brandmark-mono.svg'),
+      `${BRAND_MARK_COMPONENT} should import the one-color brandmark that marks a local artifact`,
     ).toBe(true);
 
     const notReferencing = BRAND_MARK_IMPORTERS.filter((relativePath) => {

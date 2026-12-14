@@ -81,7 +81,7 @@ const {
 const { GitDirectoryMissingError } = await import('../../src/main/git/git-client');
 const { GitCommandError } = await import('../../src/main/git/git-command-error');
 const { PROJECT_FOLDER_MISSING_MESSAGE } = await import('../../src/main/git/worktree-errors');
-const { RefusalError } = await import('../../src/shared/refusal');
+const { RefusalError } = await import('../../src/shared/error-reporting/refusal');
 
 let workspace: string;
 

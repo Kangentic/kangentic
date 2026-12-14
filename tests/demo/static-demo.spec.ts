@@ -1612,7 +1612,7 @@ test('the board scene makes no request off the serving origin', async ({ page })
 
 /**
  * Let go of push-to-talk the way a visitor's mouse does: a pointerup on the button the pose's
- * hotkeyDown pressed (Mouse:Back is button 3, src/shared/keybindings.ts), dispatched on `document`
+ * hotkeyDown pressed (Mouse:Back is button 3, src/shared/keybindings/keybindings.ts), dispatched on `document`
  * as boot.js dispatches its pointerdown, which useDictation's capture-phase `window` listener
  * matches through matchesMouseRelease(event, 'Mouse:Back').
  */

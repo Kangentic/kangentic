@@ -1,6 +1,6 @@
 /**
  * A checkout's git work state on real repositories: the Changes button's badge
- * and the actions beside it are decided from it (src/shared/git-work-state.ts).
+ * and the actions beside it are decided from it (src/shared/git/git-work-state.ts).
  *
  * The case the design turns on: a task branch tracks `origin/<base>` and agents
  * push it under another name, so `@{upstream}..HEAD` never clears. Every push
@@ -16,7 +16,7 @@ import { invalidateRemoteUrlsCache } from '../../src/main/git/git-remotes';
 import { UNNAMED_FORK_REPOSITORY } from '../../src/shared/types';
 import {
   availableGitActions, commitFileCount, gitNextStep, gitWorkBadge, taskGitBase, taskPrHead, type GitWorkPrHead, type GitWorkState,
-} from '../../src/shared/git-work-state';
+} from '../../src/shared/git/git-work-state';
 
 // The real registry answers unless a case sets a block, which a stand-in host connector would report.
 const availabilityOverride = vi.hoisted(() => ({

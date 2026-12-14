@@ -1,6 +1,6 @@
 import { RATE_LIMIT_RESET_EPSILON_SECONDS } from '../../shared/types';
 import type { RateLimitWindow, SessionUsage } from '../../shared/types';
-import { rateLimitWindowKey } from '../../shared/agent-accounts';
+import { rateLimitWindowKey } from '../../shared/agent/agent-accounts';
 
 /**
  * A status report's usage with each rate-limit window stamped with the agent

@@ -6,15 +6,18 @@ tags: [sentry, crashes, breadcrumbs, scrubbing]
 sources:
   - resource: src/main/analytics/error-reporting.ts
   - resource: src/main/artifacts/artifact-domain-report.ts
+  - resource: src/main/artifacts/local/artifact-publish-report.ts
+  - resource: src/main/artifacts/design-agent-resume-report.ts
   - resource: src/renderer/error-reporting.ts
-  - resource: src/shared/sentry-data-collection.ts
-  - resource: src/shared/sentry-breadcrumbs.ts
+  - resource: src/shared/error-reporting/sentry-data-collection.ts
+  - resource: src/shared/error-reporting/sentry-breadcrumbs.ts
   - resource: src/main/analytics/redact-event-paths.ts
   - resource: src/main/shared/project-roots.ts
   - resource: src/main/db/repositories/project-repository.ts
   - resource: src/main/config/write-failure-notice.ts
   - resource: src/main/config/data-dir-failure.ts
   - resource: src/main/analytics/native-crash-event.ts
+  - resource: src/main/shutdown-deadline.ts
   - resource: src/main/diagnostics/host-memory.ts
   - resource: src/main/diagnostics/descriptor-table.ts
   - resource: src/main/diagnostics/sqlite-busy-holders.ts
@@ -26,12 +29,12 @@ sources:
   - resource: src/main/utility-process/event-loop-watchdog.ts
   - resource: src/main/pty/host/utility-pty-host-transport.ts
   - resource: src/main/pty/host/host-scheduling-gap.ts
-  - resource: src/shared/benign-renderer-errors.ts
+  - resource: src/shared/error-reporting/benign-renderer-errors.ts
   - resource: src/renderer/monaco-error-funnel.ts
   - resource: src/main/diagnostics/gpu-health.ts
   - resource: src/main/updater.ts
   - resource: src/main/updater-mac-signing.ts
-  - resource: src/shared/apple-team-id.json
+  - resource: src/shared/release/apple-team-id.json
   - resource: build/verify-signed-team-id.js
   - resource: src/main/pty/agent-launch-report.ts
   - resource: src/main/pty/launch-network-state.ts
@@ -59,9 +62,9 @@ sources:
   - resource: src/main/browser/display-server.ts
   - resource: src/main/browser/cpu-speed-limit.ts
   - resource: src/main/analytics/ipc-handler-report.ts
-  - resource: src/shared/handled-error-copy.ts
-  - resource: src/shared/ipc-rejection.ts
-  - resource: src/shared/refusal.ts
+  - resource: src/shared/error-reporting/handled-error-copy.ts
+  - resource: src/shared/error-reporting/ipc-rejection.ts
+  - resource: src/shared/error-reporting/refusal.ts
   - resource: src/main/agent/mcp-http/tool-reporting.ts
   - resource: src/main/ipc/helpers/recovery-report.ts
   - resource: src/main/ipc/helpers/spawn-failure.ts
@@ -76,7 +79,7 @@ sources:
   - resource: src/renderer/components/layout/SurfaceBoundary.tsx
   - resource: src/preload/push-callback-guard.ts
   - resource: src/main/diagnostics/push-callback-report.ts
-  - resource: src/shared/reported-failure-marker.ts
+  - resource: src/shared/error-reporting/reported-failure-marker.ts
   - resource: src/renderer/lib/ipc-error.ts
   - resource: src/main/analytics/crash-notice.ts
   - resource: src/renderer/utils/crash-notice.ts
@@ -134,7 +137,7 @@ in one Sentry org, one triage surface.
   user's home directory never reaches Sentry through an app stack frame; breadcrumbs are a separate
   path, below), `dataCollection` turns off everything the SDK would collect on its own, and
   Sentry's server-side data scrubbing is on by default. Sentry 8 replaced `sendDefaultPii` with
-  `dataCollection` and collects every field it leaves out, so `src/shared/sentry-data-collection.ts`
+  `dataCollection` and collects every field it leaves out, so `src/shared/error-reporting/sentry-data-collection.ts`
   spells out all of them, off, and both processes pass it: no IP address, cookies, HTTP headers or
   bodies, query strings, local variables, or GraphQL, AI, database and queue payloads. Headers and
   bodies matter in main because the MCP HTTP server runs there, and an error raised while it handles
@@ -227,7 +230,7 @@ in one Sentry org, one triage surface.
     `'browser-guest' process exited with ...`. The page is the user's, not ours, and a pane page
     that actually crashes still arrives once, as the reduced native warning described under
     "A Browser pane page's crash becomes a warning without the page" below.
-  - `BENIGN_RENDERER_ERRORS` (`src/shared/benign-renderer-errors.ts`) is spread in, so the one
+  - `BENIGN_RENDERER_ERRORS` (`src/shared/error-reporting/benign-renderer-errors.ts`) is spread in, so the one
     registry drives the monaco error funnel, the UI-test collector, and Sentry. Patterns there
     must stay unanchored: monaco re-throws as `message + '\n\n' + stack`.
 - **One monaco error is reported as handled, with diff context.** Monaco catches an event
@@ -397,6 +400,15 @@ in one Sentry org, one triage surface.
   - **What it costs.** The first quit-time fatal after the change opened a new issue with the same
     `HandleFatal` title, DESKTOP-72. That issue is the quit-time half; DESKTOP-W from then on is
     the mid-run one. Existing events keep their grouping.
+  - **A quit the failsafe ended.** DESKTOP-W's 0.71.0 event was a quit-time fatal in a run whose
+    record said `failsafe`, and that branch set no `quit_begun`, so it read as a mid-run
+    recurrence. Its dump carried Chromium's `ever_had_universal_access_exemption` crash key, which
+    the browser sets only when a frame commits a `file://` page, so that process had loaded its
+    window and had run `initRunUptimeTracking`. The single-instance lock keeps any other launch
+    from writing the record meanwhile, so the crashed process wrote `failsafe` itself and then
+    reached the fatal on its own message loop: main survived its own failsafe ([GPU process
+    failures](../platforms/gpu-failures.md)). A `failsafe` dump inside the quit now gets
+    `quit_begun: true` (below), and the failsafe kills main itself when its group kill misses.
   - **How it is checked.** `tests/unit/native-crash-event.test.ts` pins which runs get the
     fingerprint, and `tests/unit/foreign-crash-real-client.test.ts` pins that the real client's
     envelope carries it in the same envelope as the `event.minidump` attachment. Sentry keeps a
@@ -488,7 +500,7 @@ in one Sentry org, one triage surface.
   filtered them, and `normalizePathsIntegration` never touches them, so a sample of 23 production
   events carried home paths, agent command lines, task titles, column prompt text, branch names,
   project and file paths inside click selectors, and a Browser pane search URL.
-  `filterBreadcrumb` (`src/shared/sentry-breadcrumbs.ts`) is now the `beforeBreadcrumb` in both
+  `filterBreadcrumb` (`src/shared/error-reporting/sentry-breadcrumbs.ts`) is now the `beforeBreadcrumb` in both
   processes. It has to be both: main adds a forwarded renderer crumb with `scope.addBreadcrumb`,
   which never calls main's hook. Dropping a crumb before it is added also keeps it out of the ring;
   on one event, `[agent-push]` debug lines had evicted every click. By category:
@@ -549,6 +561,28 @@ in one Sentry org, one triage surface.
 
 ## Handled errors and event context
 
+- **A report's level says whether a user saw it fail.** `error`, the default, is for a failure the
+  user saw: a toast, a button that did nothing, a lost change, a start that failed. `warning` is
+  for one the app recovered from or that showed nothing: a launch the retry started, a session id
+  that arrived late, a background cleanup after a Done move, a count Stats missed. `info` is
+  `reportHandledMessage`, which reports no failure at all. Sentry sets a new issue's priority from
+  its first event's level: `error` and `fatal` make it high, `warning` medium, `info` and `debug`
+  low. The default alert emails a new high-priority issue, so an email means a user saw something
+  fail. A `warning` issue stays in the stream for the `/sentry` sweep, and Sentry escalates it to
+  high if it surges. The level is set on the scope (`reportHandledError`'s last argument,
+  `sendHandledFailure`'s, or `level` on a chokepoint report), and each `warning` site says why with
+  `// report-warning: <reason>`, which `error-reporting-coverage.test.ts` requires. A warning's
+  default fingerprint gains a `warning` word, so it never shares an issue with an error: an
+  environment failure goes as `['handled-env', name, code, 'warning']`, and a code defect as
+  `['{{ default }}', 'warning']`, which keeps Sentry's stack grouping and splits it. Without the word
+  a churn write's `ENOENT` and an IPC handler's would share an issue, as would a Done move's
+  background worktree removal and a user's own (one throw site, two callers), and whichever came
+  first would set the priority for both. A caller's explicit fingerprint is left as given, and
+  names its stage, cause or problem.
+- **An issue keeps the priority it was created with.** An issue that existed before the `warning`
+  level shipped stays high. Lowering one by hand turns off its auto-escalation, so old issues are
+  left alone. A warning site on the default fingerprint starts a new medium issue, and its old
+  high issue goes quiet.
 - **One report is not an error: an unrecognised artifact domain** (`reportHandledMessage`, level
   `info`). A task keeps links to its designs and documents
   ([Artifacts](../integrations/artifacts.md)), and Kangentic recognises a fixed list of platforms.
@@ -569,6 +603,18 @@ in one Sentry org, one triage surface.
   domain once and at most 100 domains, remembered in `analytics-usage.json`, and nothing is sent
   while error reporting is off. A company's own public domain can still name that company, which is
   the cost of this report, and why Settings > Privacy lists it under what is collected.
+- **Two more `info` reports watch an agent CLI contract no test can run** (#1370). Both are fixed
+  messages, sent once per tag set per run, and carry no link, id, path or agent text.
+  - `Artifact publish ended with no link` (`src/main/artifacts/local/artifact-publish-report.ts`): a
+    Publish failed `no-link` or `timed-out`. Tags: `publish_failure`, `agent` (the adapter name),
+    and `publish_tool`, what the Design agent's publish tool did while the Publish waited: `no_link`
+    (it ran and its result held no link, which the bridge marks as `SessionEvent.urlsMissing`),
+    `unrecognised_link` (links to no platform Kangentic knows) or `not_seen`. A Publish reads its
+    link out of Claude's `Artifact` tool result, so a change there shows here first.
+  - `Design agent resume rejected` (`src/main/artifacts/design-agent-resume-report.ts`): a stored
+    conversation passed every check before the spawn and the agent still exited or said it has no
+    such conversation, so the start went on fresh. Tags: `agent`, `resume_cause` (`exited` or
+    `no_conversation`) and `cli_place` (`local`, `wsl` or `ssh`).
 - **Boundary-caught errors** never reach the SDK's global handlers (React swallows them), so the
   one `createRoot` passes `onCaughtError` (`src/renderer/index.tsx`), which reports every catch
   once through `reportCaughtRenderError` (`source: react_boundary`). React hands it the boundary
@@ -608,13 +654,16 @@ in one Sentry org, one triage surface.
   message is `Handled <source> failure: <ErrorName>` over the original frames (`pathFreeCopy`),
   never `error.message`, a runtime error's included: V8 quotes the property it could not read and
   Node's `ERR_INVALID_ARG_*` quotes the value it got, either of which can be a title. Tags are `source`,
-  `error_name`, `errno`, `syscall`, `git_cause`, `az_server_code` and the `paste_*` facts when the error carries them, and the chokepoint's own short enums.
+  `error_name`, `errno`, `syscall`, `git_cause`, `git_subcommand`, `az_server_code` and the `paste_*` facts when the error carries them, and the chokepoint's own short enums.
+  `errno` and `cause_errno` are the error's code when it is a constant such as `ENOENT`, else its
+  numeric `errno` (`errnoTagOf`), for a system error libuv has no name for. The number is a tag
+  only: the fingerprint, the latch key and the choice to report still read the constant.
   `git_cause` is what a failed git command refused on (below, with the launch report's worktree
   causes), and it is part of the latch key, because every git failure throws from one line.
   `az_server_code` is the Azure DevOps server code (`TF51005`) that refused an az call on the
-  Import path, or `none` when az's answer carried no code. The import classifier in
-  `boards/adapters/azure-devops/client.ts` reads it from az's stderr and keeps only the code, since
-  the rest quotes the user's query and project. `azServerCodeOf` sends only a value of that shape.
+  Import path or a work item title read for an issue link, or `none` when az's answer carried no
+  code. `boards/adapters/azure-devops/client.ts` reads it from az's stderr and keeps only the code,
+  since the rest quotes the user's query and project. `azServerCodeOf` sends only a value of that shape.
   It is part of the latch key too. Most WIQL refusals carry no code, so `none` is common: Sentry
   DESKTOP-47's day-precision refusal had none. The `paste_*` facts are what a paste that failed
   saw (`PasteSubmitError` in `src/main/pty/paste-engine.ts`, read by `pasteFactsOf`): `paste_code`
@@ -639,7 +688,7 @@ in one Sentry org, one triage surface.
   Kangentic never adds the folder itself. The base branch picker shows git's own text, which
   names the command to run. An errno,
   libuv's Windows `UNKNOWN` or a `SQLITE_` failure is fingerprinted `['handled-env', name, code]`;
-  a code defect keeps Sentry's stack grouping. The sources:
+  a code defect keeps Sentry's stack grouping. A `warning` adds a `warning` word to either. The sources:
   - `ipc_handler`: every `ipcMain.handle` handler, wrapped once at install
     (`src/main/analytics/ipc-handler-report.ts`, before `installDiagnostics`). The renderer's copy
     of the same rejection (`Error invoking remote method '<channel>': ...`) is dropped by main's
@@ -710,7 +759,7 @@ in one Sentry org, one triage surface.
     classes and the attach, capture and composite failures only), `browser_passkey_guard` (tag
     `surface`: `lane`, `drive` or `created`, for a virtual passkey authenticator a guest refused;
     `src/main/browser/passkey-guard.ts`, no new data class). A `ScreenshotNotComposited`
-    report also carries eight fixed tags, so it can say why the capture got no frame (Sentry
+    report also carries nine fixed tags, so it can say why the capture got no frame (Sentry
     DESKTOP-46, a timeout 18 s after an unlock that could not say whether the capture hold armed):
     `surface` (`pane`, `hidden`, `parked`, `popout`, `lane`), `host_window` (`visible`,
     `minimized`, `hidden`, `none`) and `hold` (`armed`, `skipped_hidden`, `no_host`), both read
@@ -741,18 +790,31 @@ in one Sentry org, one triage surface.
     says that renderer ran, not that the compositor drew a frame while macOS treated the app as
     background. One hidden Mac sent every 0.69.0 and 0.70.0 macOS event of DESKTOP-46 in that
     state, with both sides settled, neither, and only the host, and outran a narrower exemption
-    within one release twice (decision 44). A timeout inside which the pty host's own watchdog
+    within one release twice (decision 44). A lane in that state is counted the same way. Its
+    offscreen window has no host and is never minimized, so its hold always reads `no_host` and
+    the armed rule could not see it. The one macOS lane event, on 0.71.0, waited 15 s for a gap
+    line that never came and reported. The lane before it, on 0.65.0, was Windows under a limit
+    below half, which `cpu_limited` covers. A timeout inside which the pty host's own watchdog
     wrote a `process not scheduled` line counts as `not_scheduled` too: the capture takes the
     host's mark (`hostSchedulingGap`) when it starts, and the driver asks about it once the agent
-    has its answer. The host writes that line only once the OS runs it again, so an unarmed hold (a
-    host hidden outright, a lane) in that background state waits up to 15 s for it
-    (`CAPTURE_HOST_GAP_WAIT_MS`). A focused app, or one holding no activity, reports at once.
+    has its answer. The host writes that line only once the OS runs it again, so a host hidden
+    outright in that background state waits up to 15 s for it (`CAPTURE_HOST_GAP_WAIT_MS`). A
+    focused app, or one holding no activity, reports at once, a lane included.
+    The ninth, `document_commits` (`none`, `restarted`, `over_cap`), says whether the page committed
+    a new document while the capture waited. Two Windows lane events (0.71.0 and 0.72.0, focused
+    and in the background, no limit, no gap) started their capture as the page loaded again, and a
+    capture in flight at a commit never answers, on a lane or a pane (measured on Electron 45.6.1,
+    decision 44). `captureScreenshot` now sends the capture again at each commit, up to
+    `MAX_CAPTURE_RESTARTS`, so a timeout reading `restarted` or `over_cap` is a page that kept
+    navigating, and one reading `none` is another cause. A lane's timeout no longer tells the agent
+    to wait for Kangentic to show again, since a lane has no window to show.
     Every timeout that is still sent carries `host_gap` (`yes`, `no`, or `unknown` with no host
     stderr to read) as a detail tag, outside the latch key. None is a new data class: the `electron`
     breadcrumbs already carry power events and window focus with their timestamps (the
     speed-limit crumb included, until this change), the two hold tags describe Kangentic's own
-    calls, and the display server and the speed-limit bucket are few-value facts about the
-    machine, the same class as `host_window`. A `CaptureExceedsSurface` report carries five, so it
+    calls, the display server and the speed-limit bucket are few-value facts about the
+    machine, the same class as `host_window`, and `document_commits` is a count of the page's
+    own loads, bucketed to three values. A `CaptureExceedsSurface` report carries five, so it
     can say what the refused request looked like (Sentry DESKTOP-48, a refusal that could not say which of the
     bound's inputs was wrong): `surface` as above, `target` (`viewport`, `full_page`, `element`),
     `clipped` (`yes`, `no`), `emulated` (`yes`, `no`, and `unknown` when no CDP session was
@@ -823,10 +885,11 @@ in one Sentry org, one triage surface.
     a request the host never answered rejects with `HostRequestUnansweredError`
     (`remote/link/host-request-unanswered-error.ts`) and an unreachable host with
     `HostUnreachableError`, both expected classes, so a report fires only for a helper's failed
-    answer and for Kangentic's own errors. The first's `code` says which of its three outcomes it
+    answer and for Kangentic's own errors. The first's `code` says which of its four outcomes it
     was: `HOST_LINK_STOPPED` (the link was stopped with the request out), `HOST_LINK_DOWN` (its
-    wait ran out with the link not connected, or down for at least half the wait) or
-    `HOST_NO_ANSWER` (its wait ran out on a link that was up for most of it). Each pending
+    wait ran out with the link not connected, or down for at least half the wait),
+    `HOST_NO_ANSWER` (its wait ran out on a link that was up for most of it) or
+    `HOST_REPLY_LOST` (a drop lost its answer, and it is not safe to ask twice). Each pending
     request keeps how long the link was down during its wait (`RemoteLink.setState`). Before the
     first class existed, a dropped link
     rejected its pending requests with a plain `Error`, and any reporter here would have filed
@@ -852,6 +915,7 @@ in one Sentry org, one triage surface.
     router reports a handler's throw and nothing else. After a verb answered OK:
     `move_after_commit`, `pause_after_accept`, `open_after_accept`, `start_after_accept`,
     `command_terminal_start` and `resumable` (the phone was told it worked and the rest failed).
+    Before a move: `move_unsaved_work` (the unsaved-work check threw, so the move was refused).
     The feeds: `transcript_read`, `transcript_seed`, `queue_feed`, `spawn_feed`, and
     `event_oversize` with `event_kind` (the closed `BridgeEvent` kind of an event built past the
     frame cap). Stored state: `roster_load` and `push_registrations_load` (a file that is there
@@ -930,9 +994,13 @@ in one Sentry org, one triage surface.
     removal-failure reap's own walk threw). The Changes panel: `diff_watch`,
     `changes_commits_in_clone`, `changes_branch_log` and `changes_commit_files`, plus
     `untracked_count` and `untracked_count_worker`: an untracked file whose lines could not be
-    counted, in main and in the line-count worker. The file still lists, with no lines. The
-    worker cannot report, so it relays the failure's class, errno and syscall and main sends the
-    report, once per class and errno. PR reads:
+    counted, in main and in the line-count worker. The file still lists, with no lines, so both are a
+    `warning`. The count
+    does not open a path that is not a regular file (a socket, a FIFO or a device, or a symlink to
+    one), and gives it no lines, as it does on an SSH host. Sentry DESKTOP-79 and DESKTOP-7A read
+    `syscall=open` with no errno, and the best match is macOS refusing to open a unix socket, with a
+    number libuv does not name. The worker cannot report, so it relays the failure's class, errno
+    (numeric too) and syscall and main sends the report, once per class and errno. PR reads:
     `head_read` and `refs_read`. `fetch_outcome_listener` and `auto_fetch_config`. Each carries
     the shared `git_cause`, `exit_code` and `timed_out` when git failed. What is skipped, each
     with its own test: a rename onto a branch that exists or from one that is gone, and a remove
@@ -973,7 +1041,11 @@ in one Sentry org, one triage surface.
       connection a project delete closed under the read (`isClosedConnectionError`, Sentry
       DESKTOP-64). Every failed read,
       skipped or reported, writes git's first fatal line (or the error's name and code) to the
-      local log under `[GIT_STATS]`, which is not a Sentry breadcrumb.
+      local log under `[GIT_STATS]`, which is not a Sentry breadcrumb. A reported read carries
+      `git_subcommand`, since the read runs `status`, `diff`, `merge-base` and more, and Sentry
+      DESKTOP-5N's `git_cause=other` could not say which one refused. A cause git names that is
+      not a gone folder (`other` included) is never skipped: it is the only sign of a refusal
+      nothing names yet.
     - `handoff`: `handoff_record`, `handoff_prepare`, `handoff_start`, `handoff_finalize`
     - `mcp_watch`: `connection_check`, `session_start_check`
     - `monitor`: `snapshot_fetch`, `snapshot_push`
@@ -1046,13 +1118,13 @@ in one Sentry org, one triage surface.
     `attachment_heal`), `db_open` and
     `db_migration` (tags `database`, `stage`: `open`, `pragma`, `migrate`, `initialize`), `held_messages`, `session_handlers` (tag `stage`),
     `session_transcript_path` (a write of the agent's reported transcript path to its session row
-    that threw; tag `stage`: `status_line`, `session_start_hook`), `accounts`, `agent_list` (a defect in the agent inventory's deferred read of the agents in use; tag `stage`: `in_use_read`), `artifact_detection`, `metrics_snapshot`, `diff_watch_lost` (a Changes panel file watch that
+    that threw; tag `stage`: `status_line`, `session_start_hook`), `accounts`, `agent_list` (a defect in the agent inventory's deferred read of the agents in use; tag `stage`: `in_use_read`), `artifact_detection`, `artifact_server` (the loopback server that serves local artifacts), `local_artifacts` (the store and index behind them; tag `stage`: `prompt` for a send whose notes could not be kept as the next version's prompt), `artifact_file_conversion` (a defect in the reader that draws a Word, Excel or PowerPoint file, or in the thread that turns an HEIC into a PNG, which then shows as its card; tag `file_kind`: `docx`, `xlsx`, `pptx`, `heic`; for the picture thread also `thread_outcome`: `timeout`, `crash`, `failed`, and `thread_error`, the class name of the error the thread hit; nothing of the file is sent), `metrics_snapshot`, `diff_watch_lost` (a Changes panel file watch that
     failed after it was armed, which Node emits as an `'error'` on the watcher, DESKTOP-58, as
     against the `diff_watch` stage of `git_worktree` below, a watch that could not be opened; tag
     `watch`: `tree`, `git_meta`, `git_logs`, and `rearm`: `held` when the watch armed again,
     `polling` when it could not and a 10 s poll keeps the panel current instead; no path is sent),
     `worktree_removal` (tags `profile`,
-    `timed_out`, `holders`, `refused`, `platform`, `caller`, `path_class` and `syscall`, below), `preload` (our own windows only),
+    `timed_out`, `holders`, `holder_tree`, `refused`, `platform`, `caller`, `path_class`, `syscall` and `reaped`, below), `preload` (our own windows only),
     `pop_out_load` (tags `kind`, `error_code` and `stage`: `open` for a window a user opened,
     `warm` for a hidden warm window whose page did not load, `warm_build` for one that could not
     be built), `dictation` (tag `stage`: `download` and `prepare`
@@ -1060,6 +1132,8 @@ in one Sentry org, one triage surface.
     within 30 s, reported when the late watch ends and not at the 30 s mark, Sentry DESKTOP-6T,
     below), `owner_turn` (the read of whether an
     agent's move came in a turn the owner started; the move still runs, as the agent's),
+    `owner_approval` (the read of the owner's answer to an agent that asked to reset running tasks;
+    nothing is reset, and the agent is told to ask again),
     `carried_owner_turn` (a write, carry or take of a turn a restart cut off, kept as a transcript
     position on its session row; the turn end then reads only its own turn, as before),
     `idle_pause_lift` (a workflow that could not be read while deciding whether an open or an
@@ -1096,15 +1170,22 @@ in one Sentry org, one triage surface.
     The relay used to print nothing there, and the call waited with no reply. And
     `launcher_write`, `hooks_release`, `typed_text_record`, `message_trail_read`,
     `task_tree_probe` (a project's Stop script never runs after an idle pause),
+    `screen_prompt_read` (a prompt on an agent's screen could not be looked for, so the keys
+    Kangentic types were not held for it),
     `project_close`, `host_lost_exit`, `late_reap_answer`, `late_answer_error` and
     `late_answer_lost` (a late-answer callback threw), and `heartbeat_ping`. The source has
     more stage values than the 25 keys a chokepoint reports in a run, which is the cap doing its
     job: one run never files them all.
   - `pty_host`: a fixed code the host relays as a `handledError` event (`root_pin`, `cli_pin`,
     `orphan_cleanup`, `pty_kill`, `transcript_flush`, `spawn_worker_fallback`, `uncaught`, and,
-    added with the stages above, `transcript_open` (every transcript chunk of a project's
-    sessions is dropped), `root_exit_read`, `orphan_api_load`, `task_tree_probe`,
-    `host_memory_census` (a low spell's census scan failed), `process_table_fallback`, `drain_listener` (a phone's stream misses bytes), and for an SSH
+    added with the stages above, `transcript_open` (a project's database would not open, so its
+    sessions' transcript chunks are dropped; a lock is not one, since the chunk is kept and written
+    once the lock is gone), `transcript_worker_fallback` (the host's transcript worker died three
+    times or never started, so the host's terminal thread writes the transcripts), `root_exit_read`, `orphan_api_load`, `task_tree_probe`,
+    `host_memory_census` (a low spell's census scan failed), `process_table_fallback`, `drain_listener` (a phone's stream misses bytes),
+    `console_input_write` (a live Windows PTY's console input refused a write, so typed or queued
+    input was lost; after a kill or an exit the same error is expected and dropped, Sentry
+    DESKTOP-77), and for an SSH
     link, which runs in the host too, `remote_rebind`, `remote_reconcile`, `remote_handler`,
     `remote_frame` and `port_forward_poll`, and on macOS the host's own App Nap activity,
     `app_nap_load`, `app_nap_begin`, `app_nap_end`, `app_nap_check` and `app_nap_holder`, every one
@@ -1134,7 +1215,10 @@ in one Sentry org, one triage surface.
     `pty-host-stall-at-quit.json` in the config directory, and the next launch reports it, as
     `abandoned-launches.ts` does. Its `pty_host` context lists the other requests in flight and
     `heldStep`. That is the host watchdog's line when one was written during this stall, and null
-    when none was: main's own loop was held, or the watchdog never ran. It also carries
+    when none was: main's own loop was held, or the watchdog never ran. A held `transcript:open` or
+    `transcript:flush` step means the transcript worker's fallback was running, since only then
+    does the host's thread open a project database. The 0.72.0 DESKTOP-43 event was held at least 15 s in
+    `transcript:open`, from when that thread did. It also carries
     `hostAppNapActivity`, the host's own App Nap state as the host last said it (an `appNapState`
     event on each change), read when the stall was seen, or `unreported` for a host that never
     said and for a stall file a 0.66.0 run wrote. Its
@@ -1531,13 +1615,15 @@ in one Sentry org, one triage surface.
     of `opencode.db` made since the spawn in the session's cwd, which until DESKTOP-3A was only
     whether the file existed, and for Kimi a `session_index.jsonl` session of the session's cwd
     whose folder was made since the spawn and whose id no other session of this run captured,
-    which until DESKTOP-6Z it did not answer at all), `node_on_path` (`yes`, `no`, `unknown`: whether a bare `node` resolves on
-    main's PATH, the one a local session's shell starts from, asked at the window. The command
-    hooks Kangentic installs start the event bridge as `node`, so `no` says main found none for
-    them; OpenCode's hooks run as a plugin inside OpenCode and need none. A session in a WSL
-    distro or on a host, a failed lookup and one past 2 s read `unknown`. A node that only a shell
-    profile adds reads `no` though the hooks still find it, since a PowerShell session loads its
-    profile, and so does one installed after Kangentic started, so `no` is a hint) and `login` (`signed_in`, `signed_out`, `unknown`: whether the CLI holds a
+    which until DESKTOP-6Z it did not answer at all), `node_on_path` (`yes`, `login_shell`, `no`,
+    `unknown`: where a bare `node` came from for the session's hooks, the same answer the launch
+    reports send, below. A session stamped at its spawn answers with that stamp; one with none, or
+    one stamped `unknown`, falls back to a lookup on main's PATH at the window. A session in a WSL distro or on a host, a
+    failed lookup and one past 2 s read `unknown`. A node installed after Kangentic started reads
+    `no` and may still run the hooks, so `no` is a hint), `hook_trust` (the launch reports' word
+    for whether the spawn passed hooks its CLI confirmed it trusts, below, sent only by an agent that
+    says; DESKTOP-4C on 0.72.0 stopped at Codex's "Hooks need review" with `captured_by=hook` and
+    could not say whose hooks the screen listed) and `login` (`signed_in`, `signed_out`, `unknown`: whether the CLI holds a
     login, from the adapter's `sessionId.loginEvidence`, asked at the window about the home the
     session ran in, its account's folder or the agent's own. Codex reads `auth.json` there and
     runs `codex login status` only when there is none; every other agent, a CLI in a distro or on
@@ -1574,7 +1660,8 @@ in one Sentry org, one triage surface.
   - `agent_accounts` is a `subsystem` tag, not a chokepoint source: a named account problem from
     `reportAccountProblem` (`src/main/accounts/account-report.ts`), sent as `Agent account problem:
     <problem> (<agent>)` with the tags `subsystem`, `account_problem` and `agent`, fingerprinted
-    `['agent-accounts', problem, agent]`. The problems, their facts (a context, never a tag) and
+    `['agent-accounts', problem, agent]`. A usage or identity problem and entries kept aside go out as
+    `warning`, the rest as `error`. The problems, their facts (a context, never a tag) and
     what is never sent are in [Agent accounts](../integrations/accounts.md#what-is-reported). It
     reports once per problem, agent and fixed `reason` per run, so a usage read's `cache-stale`
     cannot spend the report a later `run-failed` needs. A `usage-read-empty` whose CLI run failed
@@ -1607,7 +1694,11 @@ in one Sentry org, one triage surface.
     Its run exited 0 and its own usage fetch refreshed nothing, which a network drop, a refused fetch
     and a sign-in that needs renewing all look like. DESKTOP-4E's one on 0.62.0 was a first read, and
     its cause is not known. It carries `cache_age` (`under_1h`, `1h_to_1d`, `over_1d`, or `unknown`)
-    and `agent_cli_version`, so a cache that never refreshes reads apart from one that missed a pass.
+    and `agent_cli_version`, so a cache that never refreshes reads apart from one that missed a pass,
+    and `plan_check`, what the plan check after the read did (`answered_ok`, `refused`, `no_answer`,
+    `failed`, `pending`, `skipped_recent`, `skipped_marked`). On 0.72.0 DESKTOP-4E's stale reports
+    could not say whether their check had just found the plan ran out. A streak whose check marked
+    the account refused is now counted once (`reason: cache_stale_plan_refused`) and never reported.
     A `no-windows` read carries `agent_cli_version` too. DESKTOP-4E's 0.61.0 event was one with
     no version, and a plan whose windows are all null looked the same as a Claude Code release
     that renamed them. The renamed case now has its own problem: a Claude cache whose
@@ -1643,7 +1734,7 @@ in one Sentry org, one triage surface.
     `shortcuts`), `task_detail` (`view_state_parse`), `projects` (`open_missing_row`,
     `open_not_found_listed`), `workflows` (`action`, `agent_open`, `agent_resume`, `agent_pause`,
     `create`, `home_summaries`), `config` (`seen_update_version`,
-    `updated_toast_version`, `auto_update`), `updater` (`load_status`, `load_history`, `check`, `install`,
+    `seen_installed_version`, `app_version`, `auto_update`), `updater` (`load_status`, `load_history`, `check`, `install`,
     `cancel_install`, `online_check`, `open_release_link`, `copy_install_command`), `monitor` (`subscribe`, `snapshot`), `knowledge_graph` (`snapshot`, `scope_snapshot`),
     `backlog` (`load`), `session_sync` (`reconcile_after_refused_suspend`) and
     `command_terminal` (`project_cleanup`). Each is a `try` that runs renderer code after an IPC
@@ -1703,7 +1794,7 @@ in one Sentry org, one triage surface.
   fingerprinted `['updater', name, code]` when the error has a code, else grouped by stack), PTY
   spawn failures (`source: pty_spawn`), an agent history view Kangentic did not recognize
   (`source: history_view`, tags `agent`, `agent_cli_version` (the vetted `cliVersionTag`) and
-  `place` (`local`, `wsl`, `ssh`), fingerprinted `['history-view', agent]`), a failed read of
+  `place` (`local`, `wsl`, `ssh`), fingerprinted `['history-view', agent]`, a `warning`), a failed read of
   the global database (`source: global_db_read`, tag `operation`), a Kangentic utility worker that has crashed past its restart cap
   (`source: utility_process`, with `service`, `exitCode`, `crashCount`, and `cause`, for a
   retrieval ready timeout `spawned` and `ready_timer_late`, and for a retrieval request timeout
@@ -1721,7 +1812,8 @@ in one Sentry org, one triage surface.
   `host_exited`, `host_error`, `wsl_error`), once per stage and code per launch; the message is
   fixed, and only a `reader_load` event carries text, the path-stripped load error in a
   `task_reap` context, since any other failure's text can come from a process scan. The report
-  is fingerprinted `['task-reap', stage, code]`. The three
+  is fingerprinted `['task-reap', stage, code]`. A reap goes out as a `warning`, since it is
+  background cleanup, and a Stop as an `error`, since its row shows `failed`. The three
   host codes are main's request to the pty host failing with no result. `host_timeout`: a running
   host did not answer within the budget, which starts when the request's batch starts running in
   the host, not when main sent it. `host_exited`: the host exited before it answered, or was still
@@ -1753,7 +1845,7 @@ in one Sentry org, one triage surface.
   one that found the process still running after the force kill), an orphan sweep at project open
   that refused to clear most of a folder (`source: orphan_sweep_refused`, `pruneDirectory` in
   `src/main/transition-engine/resource-cleanup.ts`, with `folder` (`worktree`, `session`, `task`),
-  fingerprinted `['orphan-sweep-refused', folder]`, once per folder kind per run, because a refusal
+  fingerprinted `['orphan-sweep-refused', folder]`, a `warning`, once per folder kind per run, because a refusal
   repeats at every open until the folder changes. Its `orphan_sweep` context holds the two counts,
   `orphans` and `directories`, and two buckets that separate a wrong database that passed the
   ownership check from leftovers of the right one, which Sentry DESKTOP-50 could not:
@@ -1919,7 +2011,7 @@ in one Sentry org, one triage surface.
   | `stage` | Fires when | Error name |
   |---|---|---|
   | `preflight` | A worktree, checkout, session folder or adapter step failed before any PTY, or a Command Terminal, workflow agent or startup recovery start threw | `AgentLaunchPreflightError` |
-  | `pty_spawn` | The shell did not spawn, or a spawn on an SSH host failed at its registration or its PTY spawn there (`remote_step`). Its `source` stays `pty_spawn` | `PtyOutputNotConnectedError`, `PtyHostTimeoutError`, `PtyHostExitedError`, `RemoteSpawnRefusedLiveError` or `RemoteSpawnRefusedRetiringError` (below), or the plain `Error` every earlier issue was grouped on |
+  | `pty_spawn` | The shell did not spawn, or a spawn on an SSH host failed at its registration or its PTY spawn there (`remote_step`). Its `source` stays `pty_spawn` | `PtyOutputNotConnectedError`, `PtyHostTimeoutError`, `PtyHostExitedError`, `RemoteSpawnRefusedLiveError`, `RemoteSpawnRefusedRetiringError` or `RemoteHostNoAnswerError` (below), or the plain `Error` every earlier issue was grouped on |
   | `shell_exit` | The shell exited on its own with no sign the agent ran | `AgentLaunchShellExitError` |
   | `never_started` | The sweep, or a timer where the sweep cannot judge, found no agent and no sign one ran; or a launch on an SSH host whose adapter reports its start and whose output named its cause; or a never-captured launch whose shell never ran the typed line, whose agent showed no sign of its own and that is still running at the ceiling (`judge` `id_ceiling`, sent from the `agent_session_id` report) | `AgentLaunchNeverStartedError` |
   | `agent_exited` | A CLI named its own startup failure (`describeStartupFailure`), or a never-captured session's agent ran, then ended on its own under a minute later, or later with output that names a failure, with no prompt, no session store and no deliberate kill, or a never-captured session's settled print, read before any stop, showed its agent exited (`other_from` `agent_exited`) with no prompt, nothing typed into it and no session store (cause `no_conversation`, sent from the `agent_session_id` report with its tags, the launch tags below, `output_class`, `other_from`, `exit_code` and `exit_by`). For a shell the agent-absence sweep retired, the agent's end is the shell's last output, since the sweep can kill it minutes later. A session whose launch already reported sends no capture report | `AgentLaunchAgentExitedError` |
@@ -1930,12 +2022,15 @@ in one Sentry org, one triage surface.
   so each cause opens its own issue whichever call path reported it. `pty_spawn` passes none, because
   its issues are grouped on the lines in `recordSpawnFailure`, which claim the report and keep
   sending from those lines. A retry that worked sends one `AgentLaunchRecoveredError`, tagged
-  `retry: recovered`, so a recovered failure still shows.
+  `retry: recovered`, as a `warning`, so a recovered failure still shows. The `agent_session_id`
+  reports pass their own fingerprint head instead of a stage and cause:
+  `agent-session-id-captured-late` goes as a `warning`, and `agent-session-id-not-captured` as an
+  `error`.
 
   An event carries `stage`, `cause`, `platform`, `agent`, `agent_cli_version`, `place` (`local`,
   `wsl`, `ssh`: where the agent ran, which a host session's report once showed only by what it
   lacked), `start_path` (`board`,
-  `resume`, `command_terminal`, `workflow`, `phone`, `startup_recovery`, `retry`, `open`, `phone_open`; never `shell_pane`, since a shell pane runs no agent and makes no launch report), `shell`, `attempt`,
+  `resume`, `command_terminal`, `workflow`, `phone`, `startup_recovery`, `retry`, `open`, `phone_open`, `design_agent`; never `shell_pane`, since a shell pane runs no agent and makes no launch report), `shell`, `attempt`,
   `launcher` (`none`, `present`, `missing`), `typed_route` (`typed`, `launcher`, `shim_direct`,
   `none` with no typed line: how the typed line reached its program; `shim_direct` is a `.cmd` head
   the line stepped around, so cmd never read the line), `command_head` (`present`, `missing`, or `unknown`
@@ -2030,9 +2125,55 @@ in one Sentry org, one triage surface.
   A term found after the head reads `line_piece` before a term that ends the head reads
   `head_tail`, since a split can start a piece at any byte. It reads `line_piece` before `prelude`
   too, since a short piece such as `e` is in both. Only a local spawn keeps its typed line,
-  so a launch on an SSH host and a launch through a launcher file send no `unrecognized_term`.
-  Neither does a term Windows PowerShell 5.1 wraps across two lines, which the one-line match
-  cannot read.
+  so a launch on an SSH host and a launch through a launcher file send neither `unrecognized_term`
+  nor the `missing_program` below. A term Windows PowerShell 5.1 wraps across two lines sends no
+  `unrecognized_term` either, since the one-line match cannot read it.
+
+  A `command_not_found` from a POSIX shell (bash or dash's `<shell>: [line N: ]<term>: [command ]not
+  found`, zsh's `zsh: command not found: <term>`) adds `missing_program` instead, read off the
+  newest such line and compared on the machine the same way (`missingProgramOf`,
+  `src/main/pty/launch-output-class.ts`):
+  - `node`: the term's file name is `node` or `node.exe`, a hook's event bridge that found no node.
+  - `head`: the term is the command the typed line runs (its POSIX `clear; ` and `export`
+    prelude skipped), or that command's file name.
+  - `other`: any other program.
+
+  Sentry DESKTOP-76 (#1021) read `command_not_found` with no `unrecognized_term`: a Claude started
+  from Windows PowerShell 5.1 on Windows 10, so the deciding line came from a POSIX shell, not
+  PowerShell. Claude runs each hook and its status line in Git Bash (`bash -c`, no profile), and
+  `scripts/probe-claude-hook-node.js` printed `/usr/bin/bash: line 1: node: command not found` for
+  every hook of a Claude whose node only a bash profile adds ([Windows: hooks that start
+  node](../platforms/windows.md#windows-hooks-that-start-node)). The capture is pinned in
+  `launch-output-captures.json` (`powershell51HookNodeMissing`). It was recorded on Windows 11,
+  whose ConPTY passes Claude's alt screen: the screen draws the hook error inside a box, so the
+  whole capture does not classify `command_not_found`, and on Windows 11 the alt screen marks the
+  agent started and no launch report is sent at all. The test reads the measured line itself. On
+  Windows 10 the hooks are the only start sign, which is the launch that reports. Two whole Git
+  Bash streams are pinned beside it (`gitBashSource`): a head no folder holds reads
+  `missing_program: head`, and `node` inside a non-login `bash -c`, the shape of Claude's hooks,
+  reads `node`. Whether a whole Windows 10 Claude capture classifies `command_not_found` is
+  unmeasured, since no Windows 10 machine was at hand.
+
+  Every launch report of an adapter whose hooks start a bare `node` (`AgentAdapter.hooksRunNode`)
+  adds `node_on_path`, stamped at the spawn so the quit's record has it (`launchTagsOf`): `yes`
+  (on main's PATH), `login_shell` (added from Git Bash's login profile, below), `no`, or `unknown`
+  (the lookup had not answered, or the hooks run in a WSL distro or on a host). On Windows,
+  Kangentic asks Git for Windows' own `bash.exe` for its login shell's node at boot and appends
+  that folder to main's PATH (`src/main/agent/shared/hook-node.ts`), so every later session's
+  hooks find it; a local spawn of such an adapter waits up to 5 s for that lookup. macOS and Linux merge
+  the login shell's PATH at boot already (`restoreShellEnv`).
+
+  Every launch report of an adapter that asks its own CLI to confirm its hooks before passing them
+  (`AgentAdapter.takeSpawnHookTrust`, Codex's `hooks/list` read) adds `hook_trust`, taken at the
+  spawn (`launchTagsOf`): `confirmed` (the command passed hooks the CLI confirmed it trusts),
+  `not_confirmed` (the CLI answered without trusting them), `read_failed` (the read did not run to
+  an answer), `unread` (no answer by the spawn: still running past the spawn's wait, or never
+  started), `stale` (the CLI file changed since the read), `setup_failed` (trust was confirmed but
+  the hook script could not be put in the session's folder), `no_hooks` (the spawn asked for none),
+  or `other` for a value that is none of these. Every word but `confirmed` means the session ran
+  without the hooks. A session on an SSH host answers from that host's own read. Other agents send
+  no tag. It says whether a startup screen about hooks counted Kangentic's: Codex's "Hooks need
+  review" lists every hook for the folder, the user's own and a plugin's included (DESKTOP-4C).
 
   Sentry DESKTOP-3Q on 0.66.0 said PowerShell did not recognize a term with the head present on
   disk, and could not say which term. Measured on PowerShell 7.7 and 5.1 on 2026-11-30: the typed
@@ -2132,8 +2273,8 @@ in one Sentry org, one triage surface.
   4271-byte line was typed whole. So an `agent_exited` or `never_started` report on Windows whose
   class is `no_such_file` and whose head is a batch shim (`isWindowsBatchShim`) on this disk (no WSL
   shell, no SSH host, no CLI run on another host through `cliTarget`) reads the shim when it reports (`batchShimReportTagsOf`). `batch_shim` is its give-up word as above, or
-  `resolves` for a shim this would start directly, with `batch_shim_shape`, `batch_shim_ps1`,
-  `shim_target`, `shim_target_kind`, `batch_shim_variable` and `batch_shim_variable_name` as for a
+  `resolves` for a shim this would start directly, with `batch_shim_shape`, `batch_shim_arguments`,
+  `batch_shim_starts`, `batch_shim_lines`, `batch_shim_ps1`, `shim_target`, `shim_target_kind`, `batch_shim_variable` and `batch_shim_variable_name` as for a
   refusal (below). This read expands a shim's `%NAME%` against the environment its launch read it
   against: main's, with the adapter's variables on top (`ManagedSession.adapterEnv`, kept in main and
   never sent), so a `SET` that names a variable only the adapter adds reads `resolves` here too. `target_missing` alone says an
@@ -2174,7 +2315,8 @@ in one Sentry org, one triage surface.
   SSH host's helper call (method `remote`). A helper request that named no wait got the transport's
   15 s, under the link's own 30 s, so main gave up first with a bare `PtyHostTimeoutError` before
   the link's `HostRequestUnansweredError` could name the call. `PtyHostClient.remote` now waits the
-  link's wait plus a grace for every helper request (`LINK_REQUEST_TIMEOUT_MS`). The 0.64.0 events
+  link's wait plus a grace for every helper request (`LINK_REQUEST_TIMEOUT_MS`), and so do a spawn
+  on a host, taking sessions back and each read of a host's session. The 0.64.0 events
   had no `place` tag to confirm the host. A `.cmd` head a launch had to step around and
   could not read (`AgentBatchShimUnresolvedError`) adds `batch_shim_refused_for`: `too_long` for a
   line past cmd's budget (card reason `prompt-too-long`) or `cmd_operator` for arguments cmd would act
@@ -2197,7 +2339,18 @@ in one Sentry org, one triage surface.
   `link_state` (main's own view of the link over the wait, from the `remote-link` events it hears:
   `connected` throughout, `dropped` and back, `down` at the end, or `unknown` with no report yet), and
   `errno: HOST_NO_ANSWER` from the code. `link_state` checks the link's own split: a `down` on a
-  `HOST_NO_ANSWER` event would say the split is wrong. DESKTOP-4N's newest 0.64.0 event was a `HostRequestUnansweredError`
+  `HOST_NO_ANSWER` event would say the split is wrong. Two tags come from the link itself, each
+  `yes` or `no`: `host_gap` (a drop lost part of the host's stream during the wait) and
+  `host_took_request` (the host acknowledged the request). Sentry DESKTOP-7F read `connected` and
+  nothing said its answer had been sent and lost. An event with `host_gap: no` has another cause. A
+  request whose answer a drop lost (`HOST_REPLY_LOST`) is filed with the same tags. The same wait at
+  a host step of the spawn (the relay's registration, or the spawn on the host) reaches `recordSpawnFailure` at `pty_spawn`,
+  which sends the same tags (a spawn sends no `link_state`) and `errno` under the cause `host_no_answer`,
+  as a `RemoteHostNoAnswerError` from its own line with a fixed message, and keeps its `app_error`
+  count. Sentry DESKTOP-78, a `writeFiles` registration at startup recovery, read `other` with none
+  of them and grouped with every plain spawn failure (`isHostNoAnswerError` matches it by name and
+  code). A lost answer at a host step is filed there too, as a `RemoteHostReplyLostError` under the
+  cause `host_reply_lost`. DESKTOP-4N's newest 0.64.0 event was a `HostRequestUnansweredError`
   at `worktree_other`, and its breadcrumbs show the host timing out other requests in the minutes
   before it, so it was most likely that wait, which still files. The remote worktree create already
   waits 240 s (`CREATE_TIMEOUT_MS`), so no wait changed. It is not every `isExpectedFailure` class:
@@ -2221,6 +2374,13 @@ in one Sentry org, one triage surface.
   target that names its drive or share), `env_var_path` (a quoted target under a `%NAME%` other than
   the shim's folder), `unquoted_shim_folder`, `unquoted_program`, `calls_batch` (a `call`, or a
   `.cmd` or `.bat` program), `no_program_line` (no line passes `%*` on) or `other`.
+  A `no_program_line` launcher adds three more (`launcherDetailOf`). `batch_shim_arguments` is how it
+  hands its arguments on: `shift_loop` (a `SHIFT`, whatever else it reads), `numbered` (`%1` to
+  `%9`) or `none`. `batch_shim_starts` is the first of these, in this order, that any of its commands
+  starts: `powershell` (`powershell`, `pwsh` or a `.ps1`), `node` (node, or a `.js`, `.mjs` or `.cjs`),
+  `exe` (a program named with its `.exe`), `other` (another batch file, a bare name or a `%NAME%`) or
+  `none`. `batch_shim_lines` is how many of its lines are not blank (`0`, `1-9`, `10-49`, `50+`).
+  DESKTOP-3Y came back on 0.72.0 as a Codex launcher that was `no_program_line` and nothing more.
   An `absolute_path` wrapper is read further (`absoluteWrapperOutcome`) and keeps that shape on
   whatever word it gives up with. When its target holds no `%`, it adds `shim_target` (`present` or
   `missing`, one `existsSync` of the target it quotes) and `shim_target_kind` (`exe`, `script_js`,
@@ -2253,18 +2413,31 @@ in one Sentry org, one triage surface.
   or an `own_setup` a variable caused), `batch_shim_variable` names the shape of the first such
   `SET` (`BatchShimVariableShape`): `conditional` (in a block, an `IF`, `FOR` or `ELSE`, after `&&`
   or `||`, or after a `GOTO`, `CALL :label`, label or `EXIT`), `switch` (`/A` or `/P`),
-  `delayed_expansion` (a `!` in the value), `unresolved_reference` (`%1`, `%~f0`, `%NAME:a=b%`, or a
-  name set nowhere) or `other` (a `^` or inner `"`, an empty value, a `<` or `>` or a block's
-  parenthesis after a bare value, a pipe, a name with a space, `%`, `!`, `^` or `"`, a `CALL SET`, or a
-  `dp0` that is not the shim's folder). `batch_shim_variable_name` is `path` when it sets `PATH`,
+  `delayed_expansion` (a `!` in the value), `unresolved_reference` (`%1`, `%~f0`, `%NAME:a=b%`, a
+  name set nowhere, or one the chain unset), `caret_or_quote` (a `^` or inner `"`), `pipe` (either
+  side of a `|`), `paren_cut` (a bare value ended by a block's parenthesis), `redirect` (a `<` or
+  `>` in a bare value), `odd_name` (a name with a space, `%`, `!`, `^` or `"`), `empty_value` (an
+  unset of `PATH`, `SystemRoot`, `ComSpec` or `windir`), `embedded_set` (a `CALL SET`) or
+  `dp0_reassigned` (a `dp0` that is not the shim's folder). `other` is left for a shape none of
+  these names. On 0.72.0 it came back as `other` with `agent=none`, when `other` covered seven of
+  these shapes and every empty value. An empty value is now carried as an unset unless it is one of
+  the four `empty_value` names. `batch_shim_variable_name` is `path` when it sets `PATH`,
   else `other`. Both are fixed words, and the variable's name and value never leave. `own_variable`
   was checked before the shim's PowerShell was read, so with the variable carried this install may
   next report another `batch_shim_ps1` word (`no_program`, `two_starts`). That is the next shape,
-  not this fix failing. A
+  not this fix failing. A refused start's `agent` is the agent the spawn was starting
+  (`AgentStartRefusedError.agentName`, set by `performSpawn`), and the caller's only when the error
+  names none: a board Resume on the project's default agent passes none, which read `none`. A
   Post-Worktree Script failure (`WorktreeSetupScriptError`) adds how the script ended, from
-  `spawnWithAbort`'s fields: `script_exit` (its exit code), `script_signal` (a `SIG` name, for a
-  script something else killed) and `timed_out` (`yes`, `no`). Sentry DESKTOP-3D had none and could
-  not tell an exit from a kill: a non-zero exit carried no code either.
+  `spawnWithAbort`'s fields: `script_signal` (a `SIG` name, for a script something else killed),
+  `timed_out` (`yes`, `no`) and `script_exit` (an exit code the script did not choose, such as
+  libuv's negative one for a shell that never started). Sentry DESKTOP-3D had none and could not
+  tell an exit from a kill. On 0.72.0 it answered: the user's script exited 1. So a script that ran
+  and exited non-zero by itself (`isPlainSetupScriptExit`) now counts as `spawn_failed` and sends
+  nothing. A branch switch, which makes a worktree with no start, sends nothing for one either
+  (`isExpectedFailure`). A signal, the timeout, an errno and a Windows status that ended the shell
+  (0xC0000000 to 0xCFFFFFFF, such as a closed console) are still reported, since each can be
+  Kangentic's.
 
   A report on a resuming session adds what the resume check read before it
   (`assessResumeConversationWithEvidence`, `src/main/transition-engine/resume-conversation-guard.ts`),
@@ -2273,7 +2446,14 @@ in one Sentry org, one triage surface.
   lineage showed a turn. `resume_agent_report` (`status`, `session_start`, `none`) is the
   agent-written report the check read first. `resume_transcript` (`on_disk`, `missing`,
   `not_reported`, `unknown`) is a stat of the transcript the agent reported, or else the newest
-  one a record kept. `unknown` there is a stat that failed with anything but ENOENT. `resume_cwd`
+  one a record kept. `unknown` there is a stat that failed with anything but ENOENT. An `on_disk`
+  transcript adds two facts where the agent's adapter reads them (`describeResumeTranscript`, Claude
+  today). `resume_transcript_folder` (`cwd`, `other`, `unknown`) is whether it is in the folder the
+  CLI's own resume from the spawn's cwd reads, by that folder's name, so another account's home does
+  not read as `other`. `resume_transcript_messages` (`yes`, `no`, `unknown`) is whether it holds a
+  message, from its first 64 KB, where `no` needs the whole file read. Sentry DESKTOP-7D was refused
+  with its transcript on disk and every other tag saying the resume should have worked. Neither
+  fact decides the resume, and an SSH host's transcript has neither. `resume_cwd`
   (`same`, `moved`, `unknown`) is whether the spawn runs in the cwd the conversation last ran in.
   `resume_account` (`same`, `changed`, `none`, from `resumeAccountMatch` in
   `src/main/accounts/account-service.ts`) is whether the spawn runs on the account the
@@ -2332,7 +2512,7 @@ in one Sentry org, one triage surface.
   `worktree_invalid_branch_name`, `worktree_ref_lock`, `worktree_not_a_repository`,
   `worktree_permission`, `worktree_no_space`, or `worktree_other`. Three come from a type instead:
   `stale_directory` (a folder that would not clear), `worktree_setup_script` (the Post-Worktree
-  Script failed, `WorktreeSetupScriptError`) and `project_folder_missing`. That last one is a
+  Script failed, `WorktreeSetupScriptError`, reported unless it exited non-zero by itself) and `project_folder_missing`. That last one is a
   project folder that was moved, deleted or is on a drive that is not connected
   (`ProjectFolderMissingError`, Sentry DESKTOP-4N). It is a `UserConfigurationError`, so it counts
   `spawn_failed` with that reason and sends no event. A local project only: a host project's folder
@@ -2345,10 +2525,32 @@ in one Sentry org, one triage surface.
   the repository no longer holds), `broken_ref` (a ref that names an object the repository does
   not hold, which fails a read that parses every listed ref's object, Sentry DESKTOP-6B),
   `not_a_repository`, `broken_gitfile` (a worktree's `.git`
-  file that is empty or names no folder), `dubious_ownership`, `ref_lock`,
+  file that is empty, names no folder, or names a folder holding no repository, which an older git
+  words as `gitfile does not point to a valid repository`), `newer_repository_format` (a repository a newer git
+  wrote: `fatal: unknown repository extension found:` for an `extensions.*` key this git does not
+  know, or `fatal: Expected git repo version <= 1, found 2`), `dubious_ownership`, `ref_lock`,
   `index_lock`, `corrupt_index`, `permission`, `no_space`, or `other`. It is read from git's
   stderr only, since a failed `show` can print file text first, and
   `tests/unit/git-failure-cause-real-git.test.ts` produces each phrase but the full disk.
+  Every `GitCommandError` also carries `gitSubcommand`, which a report sends as `git_subcommand`:
+  the first word of the command after git's global options (`-C`, `-c`, `--git-dir` and the rest
+  that take a value), read against a fixed list of the commands Kangentic runs (`status`, `diff`,
+  `merge-base`, `rev-parse`, `worktree` and so on), else `other`, or `unknown` for an error built
+  without its arguments. It is in the chokepoint latch key beside `git_cause`, since every git
+  failure throws from one line.
+
+  Sentry DESKTOP-5N, a churn read's `git status` that exited 128 with `git_cause=other`, was
+  probed with the churn read's exact arguments in a linked worktree on git 2.51.0 (the same test
+  file): a worktree whose admin folder under `.git/worktrees/` is gone, and a `.git` file naming a
+  folder that is not a repository, both read `fatal: not a git repository:` on git 2.51
+  (`not_a_repository`) and `fatal: gitfile does not point to a valid repository:` on CI's older
+  git, which read `other` until it joined `broken_gitfile`;
+  an index with a required extension this git does not know reads `corrupt_index` (`error: index
+  uses <ext> extension, which we do not understand`, then `fatal: index file corrupt`); an index
+  entry whose blob is gone does not fail `git status` at all, which compares hashes and never
+  reads the blob; and only the newer repository format read `other`, which is now its own cause.
+  The incident's line may be none of these, so the next event's `git_subcommand` and `git_cause`
+  are what settle it.
   A preflight event sends `git_cause` too, read from the error or the one it wraps
   (`errorShapeTags`, `src/main/pty/agent-launch-report.ts`), along with `git_os_reason`: the
   reason the OS gave, read off the end of git's own `error:` or `fatal:` line (`gitOsReason`), with
@@ -2429,8 +2631,8 @@ in one Sentry org, one triage surface.
 
   Nothing inside the quit can read the host's ring, so the record's `output_class` is the class the
   start bound's read last found (`checkPendingLaunchOutput`, with `other_from` and `clear_shape`
-  for `other`, `startup_screen` for a screen and `unrecognized_term` for a term PowerShell or cmd
-  could not run), or
+  for `other`, `startup_screen` for a screen, `unrecognized_term` for a term PowerShell or cmd
+  could not run and `missing_program` for one a POSIX shell could not find), or
   `not_read` when none ran, and it names the cause as a kill's class does
   (`reportRecordedAbandonedLaunch`). The ready ceiling could not carry this: a launch whose typed
   line printed anything marks the agent ready and disarms it, which is DESKTOP-2N's
@@ -2487,7 +2689,9 @@ in one Sentry org, one triage surface.
   described the placeholder file name and the empty local stand-in folder.
 - **A spawn the pty host did not answer is its own cause, sent at its outcome.** Sentry DESKTOP-69
   was a resume on Linux whose spawn request ran out main's 15 s budget (`SPAWN_REQUEST_TIMEOUT_MS`)
-  and read `cause=other`. On Linux the host answers a spawn in the same turn, so 15 s of silence is
+  and read `cause=other`. A later event of it was a start on an SSH host, which shared that budget
+  and gave up before the link did. Such a start now waits 32 s (`REMOTE_REQUEST_TIMEOUT_MS`). On Linux
+  this computer's own host answers a spawn in the same turn, so 15 s of silence is
   a host whose loop never reached the request, a fork that hung, or a main that did not read an
   answer that had arrived, and the event could not say which. `recordSpawnFailure` now files a
   `PtyHostTimeoutError` (`hostRequestCauseOf`) as `cause: host_timeout` and a `PtyHostExitedError`
@@ -2738,7 +2942,7 @@ this".
   takes the SDK's word; the crash notice, which has no toast to hold up, waits for the 2xx.
 - **How the fact reaches the toast.** An IPC rejection reaches the renderer as message text only,
   so the IPC wrap rethrows a sent error as a copy whose message ends in `REPORTED_FAILURE_MARKER`
-  (`src/shared/reported-failure-marker.ts`). `describeIpcError` strips it from every reason, and a failure toast passes
+  (`src/shared/error-reporting/reported-failure-marker.ts`). `describeIpcError` strips it from every reason, and a failure toast passes
   `ipcFailureToastFields(error)` (or `ipcErrorWasReported(error)`), so the toast's `reported` field
   draws the line. `tests/unit/toast-reported-fields.test.ts` keeps new toast sites passing it.
   An error from an inner chokepoint the handler rethrew is marked too: it is in the sent set.
@@ -2758,8 +2962,8 @@ this".
   a DESKTOP shortId and carries a `Release-Note:` line as an ordinary Bug Fixes entry in the
   symptom's words, with no shortId, and links one GitHub number per entry (the issue the fix
   closed, else the PR, else the commit of a direct push). A shortId commit with no `Release-Note:` line only improved diagnostics
-  and stays out. The `/sentry` sweep opens a short public GitHub issue for each user-visible bug,
-  read for anything sensitive first; Sentry's own GitHub issue automation stays off, because its
+  and goes in the Other section. The `/sentry` sweep opens one short public GitHub issue for each task it files,
+  a report-only fix included and a security problem excepted, read for anything sensitive first; Sentry's own GitHub issue automation stays off, because its
   issues carry the event's stack, tags and a link into the project.
 
 ## Counted, not reported
@@ -2770,12 +2974,12 @@ this".
   capture's `surface`, once per pair per run, and never to Sentry. `cpu_limited` is a visible host
   while the OS held the CPU below half speed (`isCpuLimitedTimeout` in `cdp/cdp.ts`).
   `not_scheduled` is a timeout inside which the pty host's watchdog wrote a `process not scheduled`
-  line, read once the host runs again, or any armed hold in a background app with main's App Nap
-  activity held (the `browser_driver` bullet above). Every other timeout still reports with its
+  line, read once the host runs again, or any armed hold or lane in a background app with main's
+  App Nap activity held (the `browser_driver` bullet above). Every other timeout still reports with its
   eight tags and `host_gap`. The agent gets the error's own message either way.
   Decision 44 in `docs/architecture/embedded-browser/decision-log.md` holds the measurement.
 - **User-configuration errors are a deliberate exclusion.** `reportHandledError`
-  early-returns on a `UserConfigurationError` (`src/shared/user-configuration-error.ts`). A
+  early-returns on a `UserConfigurationError` (`src/shared/error-reporting/user-configuration-error.ts`). A
   missing agent CLI (`AgentCliNotFoundError`) is the user's environment, not a defect we can ship
   a fix for, so it is surfaced in the app instead - the spawn-blocked toast names the agent and
   points at the CLI path override in Settings > Agent - while `spawn_failed` still counts it, so
@@ -2880,6 +3084,10 @@ this".
   retry (`startup_retry`) takes the folder and reports a failure, except the two no-holder shapes
   above, which it counts.
 
+  A failure from the Done move's own removal, its scheduled retries or the startup retry reports as
+  a `warning`, since the board has already moved. Every other caller, a Stop from the list included,
+  reports as an `error`.
+
   What still reports carries three more fixed values to split the rest. `caller` names the path
   that asked: `done_fallback` (a Done move's in-place delete after its move aside failed),
   `done_retry_delayed` (its scheduled retries at 10 s, 1 min and 5 min), `done_retry_final` (the
@@ -2894,6 +3102,49 @@ this".
   a removal makes), `other`, or `none`. The path itself never leaves: it holds the task's folder
   name. The process readers are not widened to read an untagged process's working directory to
   explain the rest. Their gates forbid it by design.
+
+  Two more fixed values say what `holders` alone could not, after DESKTOP-3P came back on 0.71.0
+  as a `done_fallback` and `done_retry_delayed` pair 15 seconds apart on one Windows install, both
+  `holders: some` on the folder's own `rmdir`. `holder_tree` is `kangentic` when a holder the scan
+  named descends from Kangentic's main process (`descendsFrom` in `zombie-reaper.ts`: a pty host
+  child, another task's agent, a `/preview`), `outside` when every named holder is outside the
+  app, and `none` when none was named. The self-skip set leaves out main's ancestors only, so its
+  descendants can be named, and `holders` alone does not say whose they are. The walk takes a
+  parent link only when the child was created after that parent, so a parent pid Windows has
+  handed on does not make a stranger read as Kangentic's. It is part of the event's shape, so a
+  run reports each value. `reaped` is `some` when this attempt's reap ended a process and `none` otherwise. It
+  describes one attempt, so it is sent with the report and kept out of its latch key. Neither
+  sends a holder's name or command line. Those stay in the local `[WORKTREE] remove finished`
+  line, which now marks each holder `tree=kangentic` or `tree=outside`. No holder kind is sent:
+  naming the kind would mean classifying image names, and the two values answer the question this
+  section used to leave open.
+
+  The 0.71.0 pair also showed a defect in the holder scan. The reap scans through the 5-second
+  scan cache, and when it ended a process the second attempt's holder scan read the same cached
+  rows, so it could name a process the reap had just ended. That inflated `holders: some`, and it
+  could put a dead pid in the "Held by" line a re-creation shows (`staleWorktreeError`). The reap
+  now drops both scan caches once it ends anything (`endCandidates`), and a scan already in
+  flight then stores nothing, so the holder scan reads the processes still there. That shifts
+  some events. A reap that ended the only holder, followed by a holder scan that finds nothing,
+  now reads `holders: none`. On Windows an `EBUSY` on the folder itself, or on the `rmdir` of a folder inside it, with no timeout and no refusal, then
+  takes the counted `no_holder_seen` path for `done_fallback`, `done_retry_delayed` and
+  `startup_retry` instead of reporting, under the owner's decisions of 2026-11-25, 2026-12-01 and
+  2026-12-02 above. `done_retry_final` still reports it. The tags cannot say whether the 0.71.0
+  pair was this case, because nothing then recorded whether the reap ended anything.
+
+  The churn read was checked as a holder too, on 2026-12-09. A Done move fires its churn capture
+  into the worktree just before the removal, and that read runs six git processes with the
+  worktree as their working directory, which no command-line scan can see. Measured on Windows
+  with real git (a 400-file repository, 60 changed files, the `moderate` profile), firing the read
+  and then calling `removeWorktree` directly, without the wait described next: the read failed in
+  20 of 20 runs because the folder went first (the 12 that recorded a code were all `ENOENT`),
+  and in 1 of the 20 `git worktree remove` failed with "Permission denied" on the worktree folder
+  while git ran inside it, which the manual removal then recovered. With the read awaited first,
+  it succeeded in 12 of 12 (0.3 to 0.7 s), and every removal succeeded 0.1 to 0.2 s after it.
+  The app already awaits it: `deleteTaskWorktree` calls `waitForChurnRead`, bounded by
+  `CHURN_READ_WAIT_MS` (15 s), before it moves the worktree aside or removes it in place. So no
+  Kangentic git process is in the folder at the Done move's first attempt unless the read
+  outlives that bound, and no ordering change was needed.
 - **A recoverable utility crash is counted, not reported.** Only the crash that exhausts the
   restart cap produces a Sentry issue, and only once per latch, except an embed worker that could not
   load a native module (`ERR_DLOPEN_FAILED`), which is reported on its first crash because it
@@ -3140,7 +3391,7 @@ this".
   - `our-team`: the copy is ours, so look at the release's signing.
   - `unreadable`: codesign failed.
 
-  "Our team" is the Team ID in `src/shared/apple-team-id.json`. `build/afterSign.js` fails a
+  "Our team" is the Team ID in `src/shared/release/apple-team-id.json`. `build/afterSign.js` fails a
   release leg whose signature or `APPLE_TEAM_ID` disagrees with that file, so the tag cannot go
   stale quietly. Once the tag is known, the branch also sets the status to `blocked`, and the
   Updates page header tells the user to download Kangentic again, with a link to the latest
@@ -3153,7 +3404,9 @@ this".
   so the message is all there is to test. `BaseUpdater.quitAndInstall` resets its own latch when
   the install fails, so every "Restart to update" click dispatches the error again. DESKTOP-R
   filed two events from two clicks 3 seconds apart on one Arch install. This is not
-  `isElevationDeniedError`, because no prompt was shown and nothing was declined.
+  `isElevationDeniedError`, because no prompt was shown and nothing was declined. An install pacman
+  owns no longer reaches this: `isOwnedByPacman` stops the updater at startup, so the branch now
+  covers a `.deb` unpacked by hand.
 
   It sets the status to `blocked` through `notifyUpdateBlocked`, as the macOS cases, the full disk and the
   sudo fallback below do, so two clicks leave one blocked state. The page header shows the error
@@ -3316,8 +3569,15 @@ this".
   last `at` less its uptime). A dump left from an earlier run gets no answer. Inside the run:
   `abrupt` gives `false`; `clean` gives `true` when the crash came in or after the second of the
   record's `at`, which is when `performShutdown` began, and `false` before it (the dump's stamp
-  holds whole seconds); `failsafe` leaves it out, because
-  that `at` is the kill, not the quit's start. `previous_run_exit` names the exit kind whenever the
+  holds whole seconds). A `failsafe` record's `at` is when the hard failsafe fired, 6 s
+  (`HARD_SHUTDOWN_DEADLINE_MS`, `src/main/shutdown-deadline.ts`) after the quit began at the
+  earliest. It gives `true` from the second of `at` less 6 s through the second after `at`'s, and
+  leaves the key out otherwise. Before that window the failsafe may have fired late, since a timer
+  waits for a busy loop, so the quit may already have begun. Past it the dump may be a later
+  launch, such as the one an in-app restart's `app.relaunch()` starts, that died before writing
+  its own record and so read this one. DESKTOP-W's 0.71.0 event, an Ubuntu GPU fatal in a
+  `failsafe` run, went to the mid-run issue because this branch used to leave the key out
+  whatever the crash time. `previous_run_exit` names the exit kind whenever the
   dump was placed in the previous run. An absent `quit_begun` means unknown, never `false`.
   A `true` also sets the `quit-begun` fingerprint (see "Native and guest crashes").
   Note the SDK decrements its 10-minidumps-per-session budget at capture time, before `beforeSend`

@@ -40,7 +40,7 @@ import { TaskRepository } from '../../src/main/db/repositories/task-repository';
 import { SwimlaneRepository } from '../../src/main/db/repositories/swimlane-repository';
 import { WorkflowRepository } from '../../src/main/db/repositories/workflow-repository';
 import { handleMoveTask, handleMoveTaskToProject } from '../../src/main/agent/commands/task-commands';
-import { WORKFLOW_REFUSALS } from '../../src/shared/workflow-refusals';
+import { WORKFLOW_REFUSALS } from '../../src/shared/workflows/workflow-refusals';
 import type { CommandContext } from '../../src/main/agent/commands/types';
 import type { Task } from '../../src/shared/types';
 

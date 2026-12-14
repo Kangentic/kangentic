@@ -1,4 +1,4 @@
-import { RefusalError } from '../../../../shared/refusal';
+import { RefusalError } from '../../../../shared/error-reporting/refusal';
 /** Parse an Azure DevOps URL, returning the repository identifier with optional iteration path. */
 export function parseAzureDevOpsUrl(url: string): { repository: string } {
   // Modern format: https://dev.azure.com/{org}/{project}[/any/sub/path...]

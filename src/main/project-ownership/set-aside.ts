@@ -18,7 +18,7 @@ const SET_ASIDE_FOLDER = 'set-aside';
 
 export const SET_ASIDE_RETENTION_MS = 14 * 24 * 60 * 60 * 1000;
 
-const SET_ASIDE_KINDS = ['worktrees', 'tasks'] as const;
+const SET_ASIDE_KINDS = ['worktrees', 'tasks', 'artifacts'] as const;
 
 export type SetAsideKind = (typeof SET_ASIDE_KINDS)[number];
 

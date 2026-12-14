@@ -94,20 +94,13 @@ msgid "{uncommittedFileCount, plural, one {{fileCountText} uncommitted file} oth
 msgstr "{uncommittedFileCount, plural, other {{fileCountText} 个未提交的文件}}"
 
 #: src/renderer/components/board/BoardDialogs.tsx
-msgid "{unpushedCommitCount, plural, one {{commitCountText} commit exists only on the local branch and will be lost when the branch is deleted} other {{commitCountText} commits exist only on the local branch and will be lost when the branch is deleted}}"
-msgstr "{unpushedCommitCount, plural, other {{commitCountText} 个提交仅存在于本地分支，删除分支后将丢失}}"
-
-#: src/renderer/components/board/BoardDialogs.tsx
 msgid "{unpushedCommitCount, plural, one {{commitCountText} unpushed commit} other {{commitCountText} unpushed commits}}"
 msgstr "{unpushedCommitCount, plural, other {{commitCountText} 个未推送的提交}}"
 
-#: src/renderer/components/board/BoardDialogs.tsx
-msgid "{unpushedCommitCount, plural, one {<0>{commitCountText} commit exists only on branch <1>{displayBranch}</1> and will be lost when the branch is deleted</0>} other {<2>{commitCountText} commits exist only on branch <3>{displayBranch}</3> and will be lost when the branch is deleted</2>}}"
-msgstr "{unpushedCommitCount, plural, other {<2>{commitCountText} 个提交仅存在于分支 <3>{displayBranch}</3> 上，删除分支后将丢失</2>}}"
-
 #: src/renderer/components/board/task-card-view.tsx
+#, fuzzy
 msgid "A terminal for this task is still running on its host."
-msgstr ""
+msgstr "此任务的一个终端仍在其主机上运行。"
 
 #: src/renderer/components/board/Swimlane.tsx
 msgid "Add task"
@@ -125,6 +118,12 @@ msgstr "应用"
 msgid "Archive"
 msgstr "归档"
 
+#: src/renderer/components/board/activity-line.ts
+#, fuzzy
+msgid "Asking you a question"
+msgstr "正在向你提问"
+
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/activity-reason-text.ts
 #, fuzzy
 msgid "Asking you a question for {duration}"
@@ -150,10 +149,6 @@ msgstr "看板"
 #: src/renderer/components/board/BoardDialogs.tsx
 msgid "Board configuration changed"
 msgstr "看板配置已更改"
-
-#: src/renderer/components/board/BoardDialogs.tsx
-msgid "Branch <0>{displayBranch}</0> will be deleted"
-msgstr "分支 <0>{displayBranch}</0> 将被删除"
 
 #: src/renderer/components/board/BoardDialogs.tsx
 msgid "Branch <0>{displayBranch}</0> will be kept"
@@ -253,15 +248,28 @@ msgstr "编辑"
 msgid "Edit column"
 msgstr "编辑列"
 
+#: src/renderer/components/board/activity-line.ts
+#, fuzzy
+msgctxt "Agent status"
+msgid "Finished"
+msgstr "已完成"
+
+#: src/renderer/components/board/activity-line.ts
+#, fuzzy
+msgid "Finished {when}"
+msgstr "{when}完成"
+
 #: src/renderer/components/board/task-card-view.tsx
 msgid "Folder missing"
 msgstr "文件夹缺失"
 
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/useActivityReasonTip.ts
 msgctxt "Agent status"
 msgid "Idle"
 msgstr "空闲"
 
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/activity-reason-text.ts
 msgid "Idle for {duration}"
 msgstr "已空闲 {duration}"
@@ -290,6 +298,11 @@ msgstr "继续工作"
 #: src/renderer/components/board/BoardDialogs.tsx
 msgid "Local worktree will be deleted"
 msgstr "本地工作树将被删除"
+
+#: src/renderer/components/board/PromptsMenu.tsx
+#, fuzzy
+msgid "Manage prompts"
+msgstr "管理提示词"
 
 #: src/renderer/components/board/BoardDialogs.tsx
 msgid "Move"
@@ -320,6 +333,11 @@ msgstr "即将开始..."
 msgid "No completed tasks yet"
 msgstr "暂无已完成任务"
 
+#: src/renderer/components/board/PromptsMenu.tsx
+#, fuzzy
+msgid "No prompts yet"
+msgstr "暂无提示词"
+
 #: src/renderer/components/board/ArchivedTaskContextMenu.tsx
 msgctxt "Action"
 msgid "Open"
@@ -337,11 +355,13 @@ msgstr "暂停自动化"
 msgid "Pause session"
 msgstr "暂停会话"
 
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/task-card-view.tsx
 msgctxt "Agent status"
 msgid "Paused"
 msgstr "已暂停"
 
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/task-card-view.tsx
 msgctxt "Agent status"
 msgid "Paused while idle"
@@ -349,8 +369,15 @@ msgstr "空闲时已暂停"
 
 #: src/renderer/components/board/PromptsButton.tsx
 #: src/renderer/components/board/PromptsMenu.tsx
+#, fuzzy
 msgid "Prompts"
-msgstr ""
+msgstr "提示词"
+
+#: src/renderer/components/board/activity-line.ts
+#, fuzzy
+msgctxt "Agent status"
+msgid "Queued"
+msgstr "排队中"
 
 #: src/renderer/components/board/task-card-view.tsx
 msgid "Queued..."
@@ -420,6 +447,11 @@ msgstr "正在恢复智能体..."
 msgid "Running {toolName}"
 msgstr "正在运行 {toolName}"
 
+#: src/renderer/components/board/activity-line.ts
+#, fuzzy
+msgid "Running {toolName} for {duration}"
+msgstr "{toolName} 已运行 {duration}"
+
 #: src/renderer/components/board/ViewToggle.tsx
 msgid "Search backlog..."
 msgstr "搜索待办列表..."
@@ -449,6 +481,7 @@ msgstr "显示更改"
 msgid "Starting agent..."
 msgstr "正在启动智能体..."
 
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/activity-reason-text.ts
 #, fuzzy
 msgctxt "Agent status"
@@ -509,6 +542,7 @@ msgstr "此终端浏览器中的页面内存不足。打开终端以重新加载
 msgid "The terminal could not start. Its window shows why."
 msgstr "终端无法启动。窗口中会显示原因。"
 
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/activity-reason-text.ts
 #: src/renderer/components/board/useActivityReasonTip.ts
 msgctxt "Agent status"
@@ -558,11 +592,23 @@ msgstr "正在等待空闲的代理槽位。"
 msgid "Waiting for a slot in {columnName}."
 msgstr "正在等待 {columnName} 中的槽位。"
 
+#: src/renderer/components/board/activity-line.ts
+#, fuzzy
+msgid "Waiting for your approval"
+msgstr "等待你的批准"
+
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/activity-reason-text.ts
 #, fuzzy
 msgid "Waiting for your approval for {duration}"
 msgstr "已等待你的批准 {duration}"
 
+#: src/renderer/components/board/activity-line.ts
+#, fuzzy
+msgid "Waiting on you"
+msgstr "等待你处理"
+
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/activity-reason-text.ts
 #, fuzzy
 msgid "Waiting on you for {duration}"

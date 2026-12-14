@@ -21,7 +21,7 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import type { CliTarget } from '../../src/main/agent/shared/cli-target';
-import { quoteCmdExecutable } from '../../src/shared/shell-quote';
+import { quoteCmdExecutable } from '../../src/shared/utils/shell-quote';
 
 type ExecOutput = { stdout: string; stderr: string };
 

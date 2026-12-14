@@ -116,7 +116,7 @@ The role columns (To Do, Done) are editable here like any other: rename, describ
 | `effortOverride` | string \| null | No | Adapter-specific effort/reasoning level (e.g. Claude `"low"`, `"medium"`, `"high"`, `"xhigh"`, `"max"`). Valid values are agent-specific. `null` inherits the agent default. For the ACTIVE project this reaches sessions already running in the column: an effort change restarts them in place with `--resume` and the new `--effort`. |
 | `permissionMode` | string \| null | No | One of: `default`, `plan`, `acceptEdits`, `dontAsk`, `bypassPermissions`, `auto`. `null` uses project default. |
 | `handoffContext` | boolean | No | Enable multi-agent handoff context preservation when entering this column |
-| `maxAgents` | number \| null | No | How many agents run in this column at once. Other tasks wait and start in the order they entered the column. `1` runs one at a time; `null` removes the limit. Below 1 is refused |
+| `maxAgents` | number \| null | No | How many agents run in this column at once. Other tasks wait and start from the column's top card down. `1` runs one at a time; `null` removes the limit. Below 1 is refused |
 | `firstMessageEnabled` | boolean | No | Whether the column's built-in Send first message row is on. It is what a task's first agent here opens on: a task created or promoted into the column, or moved in from To Do. Off, the column's own first On enter message opens instead, a slash command included. Refused on To Do and Done. See [The column's first message](../../architecture/automations/transition-engine.md#the-columns-first-message) |
 | `firstMessage` | string \| null | No | That row's message, with template variables (e.g. `"/opsx-apply {{title}}"`), max 4000 chars. `null` restores the default, `{{task_xml}}{{workflow_xml}}{{attachments}}`, and so does a blank message or the default spelled out. Refused on To Do and Done |
 | `firstMessageFilter` | object \| null | No | That row's Condition Task lines, `{ "priorities": ..., "labels": ... }`, each a list (the task has any of them) or `{ "with": [...], "without": [...] }` (`without`: it has none of them). Priorities by level name; an unknown name is refused with the project's level list. A task it misses gets no first message, so the column's first matching On enter message opens its agent instead. `null` clears. Refused on To Do and Done |
@@ -140,7 +140,7 @@ already has changes nothing. To get a persistent isolated track (one long side c
 resumes), pass `sessionTarget: "isolated"` and `sessionSpawnStrategy: "create_or_resume"` together.
 
 This mirrors the Column Manager's "Which conversation this column uses" and On enter fields exactly; the rule is shared code
-(`src/shared/session-track.ts`), not two implementations.
+(`src/shared/sessions/session-track.ts`), not two implementations.
 
 **Cross-project edits write the setting but do not reconcile.** When you target another board with
 `project`, the column is updated and persisted to that project's `kangentic.json`, but no session
@@ -209,7 +209,7 @@ the code. Passing `sessionTarget: "isolated"` alone is enough; `sessionSpawnStra
 
 Delete a swimlane (column) from the board. Refused in two cases, deliberately:
 
-- **The column still holds tasks.** Move them with `kangentic_move_task` (or delete them) first. An agent's delete of a task that holds running work, or its move of one into To Do or Done, is refused, so ask the user to move or delete those ([Running-work guard](task-tools.md#running-work-guard)).
+- **The column still holds tasks.** Move them with `kangentic_move_task` (or delete them) first. An agent's delete of a task that holds running work, or its move of one into Done, is refused, so ask the user to move or delete those. A move of one into To Do asks the user first ([Running-work guard](task-tools.md#running-work-guard)).
   This tool never touches a task: bulk-moving or orphaning them is a far larger action than the
   caller asked for.
 - **The column is a role column** (To Do / Done). The board depends on both. Rename one instead if

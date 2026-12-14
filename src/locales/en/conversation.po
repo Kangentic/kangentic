@@ -28,6 +28,10 @@ msgstr "{resultLength, plural, one {Show all (# char)} other {Show all (# chars)
 msgid "Agent"
 msgstr "Agent"
 
+#: src/renderer/components/conversation/ConversationView.tsx
+msgid "Aider chat started at {aiderStartTime}"
+msgstr "Aider chat started at {aiderStartTime}"
+
 #: src/renderer/components/conversation/ConversationBody.tsx
 msgid "All"
 msgstr "All"
@@ -84,6 +88,10 @@ msgstr "Loading earlier messages"
 msgid "Loading later messages"
 msgstr "Loading later messages"
 
+#: src/renderer/components/conversation/ConversationView.tsx
+msgid "New session"
+msgstr "New session"
+
 #: src/renderer/components/conversation/ConversationSearchBar.tsx
 msgid "Next match"
 msgstr "Next match"
@@ -117,6 +125,10 @@ msgid "Result"
 msgstr "Result"
 
 #: src/renderer/components/conversation/ConversationView.tsx
+msgid "Resumed session"
+msgstr "Resumed session"
+
+#: src/renderer/components/conversation/ConversationView.tsx
 msgctxt "Action"
 msgid "Retry"
 msgstr "Retry"
@@ -136,6 +148,10 @@ msgstr "Search loaded messages"
 #: src/renderer/components/conversation/ConversationSearchBar.tsx
 msgid "Search this conversation"
 msgstr "Search this conversation"
+
+#: src/renderer/components/conversation/ConversationView.tsx
+msgid "Session resumed"
+msgstr "Session resumed"
 
 #: src/renderer/components/conversation/ConversationView.tsx
 msgid "Show less"

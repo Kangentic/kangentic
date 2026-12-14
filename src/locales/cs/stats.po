@@ -162,6 +162,17 @@ msgstr "Tokeny: {tokenCount}"
 msgid "{tokensPerHourText} tokens/hr"
 msgstr "{tokensPerHourText} tokenů/h"
 
+#: src/renderer/components/stats/KpiTiles.tsx
+#, fuzzy
+msgid "{usdPerHourText}/hr"
+msgstr "{usdPerHourText}/h"
+
+#: src/renderer/components/stats/KpiTiles.tsx
+#, fuzzy
+msgctxt "per hour, after a cost"
+msgid "/hr"
+msgstr "/h"
+
 #: src/renderer/components/stats/BackgroundCard.tsx
 #, fuzzy
 msgid "About background calls"
@@ -231,7 +242,7 @@ msgstr "Průměrný reálný čas na volání"
 #: src/renderer/components/stats/PerProjectTable.tsx
 #, fuzzy
 msgid "Avg Active"
-msgstr "Prům. aktivní doba"
+msgstr "Prům. aktivita"
 
 #: src/renderer/components/stats/StatsDashboardBody.tsx
 #, fuzzy
@@ -347,7 +358,7 @@ msgstr "Čtení z mezipaměti vůči veškerému vstupu"
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
 msgid "Cache Reads"
-msgstr "Čtení z mezipaměti"
+msgstr "Čtení cache"
 
 #: src/renderer/components/stats/BackgroundHistoryCard.tsx
 #: src/renderer/components/stats/useStatsData.ts
@@ -719,7 +730,7 @@ msgstr "Agent u těchto volání nenahlásil využití, takže jejich tokeny a n
 #: src/renderer/components/stats/StatsDashboardBody.tsx
 #, fuzzy
 msgid "The Knowledge Graph index is restarting. The figures refresh when it is back."
-msgstr "Index Knowledge Graph se restartuje. Údaje se obnoví, jakmile bude znovu k dispozici."
+msgstr "Index grafu znalostí se restartuje. Údaje se obnoví, jakmile bude znovu k dispozici."
 
 #: src/renderer/components/stats/period-options.ts
 #, fuzzy
@@ -814,7 +825,7 @@ msgstr "tokenů/h"
 #: src/renderer/components/stats/PerProjectTable.tsx
 #, fuzzy
 msgid "Tool Calls"
-msgstr "Volání nástrojů"
+msgstr "Nástroje"
 
 #: src/renderer/components/stats/PerProjectTable.tsx
 #, fuzzy

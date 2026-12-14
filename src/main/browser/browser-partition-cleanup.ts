@@ -2,7 +2,7 @@
 //
 // Jars are keyed by task identity (`kng-<projectId>-<taskId>`) and a per-project
 // identity jar (`kng-<projectId>-identity`), so a jar directory name PARSES back
-// to the project and task it belongs to (src/shared/browser-partition.ts). That
+// to the project and task it belongs to (src/shared/browser/browser-partition.ts). That
 // makes cleanup a name-parse plus an existence check, with no need to reverse an
 // opaque hash by re-deriving every task's possible paths.
 //
@@ -26,7 +26,7 @@ import {
   isLegacyWorktreeJarDirName,
   normalizePartitionId,
   parseKngPartitionDir,
-} from '../../shared/browser-partition';
+} from '../../shared/browser/browser-partition';
 import { removeWithRetry } from '../git/rm-with-retry';
 import { PATHS } from '../config/paths';
 import { ProjectRepository } from '../db/repositories/project-repository';

@@ -10,7 +10,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { FileTail, type FileChunkEvent } from '../../src/main/remote/helper/file-tail';
+import { DEFAULT_FINAL_WAIT_MS, FileTail, type FileChunkEvent } from '../../src/main/remote/helper/file-tail';
+import { LINK_REQUEST_TIMEOUT_MS } from '../../src/main/remote/link/link-request-timeout';
 import { hostPathForTarget, hostPathToMirror, mirrorPathToHost, placeFromStored, toStoredCliTarget, type SshCliPlace } from '../../src/main/agent/shared/cli-target';
 import { ClaudeAdapter } from '../../src/main/agent/adapters/claude/claude-adapter';
 import { clearClaudeTranscriptLocatorCacheForTests, findClaudeTranscriptFile } from '../../src/main/agent/adapters/claude/transcript-locator';
@@ -77,9 +78,160 @@ describe('the helper\'s file tail', () => {
     await new Promise((resolve) => setTimeout(resolve, 80));
     expect(bytesOf(events)).toBe('one\n');
 
-    tail.resumeDetached();
+    tail.resumeDetached(null);
     await until(() => bytesOf(events) === 'one\ntwo\n');
     expect(events.some((event) => event.reset)).toBe(false);
+  });
+
+  it('sends every file again from byte 0, with no reset, when the drop lost part of what was sent', async () => {
+    const file = path.join(folder, 'a.jsonl');
+    fs.writeFileSync(file, 'one\ntwo\n');
+    const { tail, events } = tailer({ streamOffset: () => 100 });
+    tail.watch('s1', [{ key: '0', path: file }]);
+    await until(() => bytesOf(events) === 'one\ntwo\n');
+
+    tail.markDetached();
+    tail.resumeDetached({ from: 200, to: 300 });
+    await until(() => events.length === 2);
+
+    expect(events[1]).toMatchObject({ key: '0', offset: 0, reset: false });
+    expect(Buffer.from(events[1].data, 'base64').toString('utf8')).toBe('one\ntwo\n');
+  });
+
+  it('still says reset for a file that shrank while the drop lost what was sent of it', async () => {
+    const file = path.join(folder, 'a.jsonl');
+    fs.writeFileSync(file, 'a long line of text\n');
+    const { tail, events } = tailer();
+    tail.watch('s1', [{ key: '0', path: file }]);
+    await until(() => events.length === 1);
+
+    tail.markDetached();
+    // Shortened in place: the same file, with fewer bytes than the copy holds.
+    fs.writeFileSync(file, 'short\n');
+    tail.resumeDetached({ from: 0, to: 100 });
+    await until(() => events.length === 2);
+
+    expect(events[1]).toMatchObject({ offset: 0, reset: true, size: 6 });
+  });
+
+  it.each([
+    ['the lost part', { from: 100, to: 200 }, true],
+    ['a part that arrived', { from: 200, to: 300 }, false],
+    ['a part the host sends again', { from: 100, to: 150 }, false],
+  ])('says reset again only when the last one was in %s', async (_label, lost, reset) => {
+    const file = path.join(folder, 'a.jsonl');
+    fs.writeFileSync(file, 'a long line of text\n');
+    const { tail, events } = tailer({ streamOffset: () => 150 });
+    tail.watch('s1', [{ key: '0', path: file }]);
+    await until(() => events.length === 1);
+    fs.writeFileSync(file, 'short\n');
+    await until(() => events.length === 2);
+    expect(events[1].reset).toBe(true);
+
+    tail.markDetached();
+    tail.resumeDetached(lost);
+    await until(() => events.length === 3);
+
+    expect(events[2]).toMatchObject({ offset: 0, reset });
+  });
+
+  it('sends nothing while the link has no room, and goes on from the same place once it has', async () => {
+    const file = path.join(folder, 'a.jsonl');
+    fs.writeFileSync(file, 'x'.repeat(300));
+    let room = 1;
+    const { tail, events } = tailer({ chunkBytes: 100, chunksPerScan: 10, maySend: () => room > events.length });
+    tail.watch('s1', [{ key: '0', path: file }]);
+    await until(() => events.length === 1);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(events).toHaveLength(1);
+
+    room = 3;
+    await until(() => events.length === 3);
+    expect(events.map((event) => event.offset)).toEqual([0, 100, 200]);
+  });
+
+  it('waits for room in the last pass, so a session that ends while the link is busy keeps its end', async () => {
+    const file = path.join(folder, 'a.jsonl');
+    fs.writeFileSync(file, 'x'.repeat(300));
+    let room = 0;
+    const { tail, events } = tailer({ chunkBytes: 100, maySend: () => room > events.length });
+    tail.watch('s1', [{ key: '0', path: file }]);
+
+    const ended = tail.unwatch('s1');
+    for (room = 1; room <= 3; room += 1) await until(() => events.length === room);
+    await ended;
+
+    expect(bytesOf(events)).toBe('x'.repeat(300));
+  });
+
+  it('waits in the last pass for less than the link waits for its answer', () => {
+    expect(DEFAULT_FINAL_WAIT_MS).toBeLessThan(LINK_REQUEST_TIMEOUT_MS);
+  });
+
+  it('reads nothing from a file while the link has no room for it', async () => {
+    const file = path.join(folder, 'a.jsonl');
+    fs.writeFileSync(file, 'x'.repeat(300));
+    const open = vi.spyOn(fs.promises, 'open');
+    teardown.push(() => open.mockRestore());
+    let asked = 0;
+    const { tail } = tailer({ maySend: () => { asked += 1; return false; } });
+    tail.watch('s1', [{ key: '0', path: file }]);
+
+    await until(() => asked >= 3);
+
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it('ends the wait of a last pass when the tail is disposed of', async () => {
+    const file = path.join(folder, 'a.jsonl');
+    fs.writeFileSync(file, 'x'.repeat(300));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    teardown.push(() => warn.mockRestore());
+    let asked = 0;
+    const { tail } = tailer({ maySend: () => { asked += 1; return false; }, finalWaitMs: 60_000 });
+    tail.watch('s1', [{ key: '0', path: file }]);
+
+    const ended = tail.unwatch('s1');
+    await until(() => asked > 0);
+    tail.dispose();
+
+    await ended;
+  });
+
+  it('ends the last pass after its wait when the link never has room, and says what it left', async () => {
+    const file = path.join(folder, 'a.jsonl');
+    fs.writeFileSync(file, 'x'.repeat(300));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    teardown.push(() => warn.mockRestore());
+    const { tail, events } = tailer({ maySend: () => false, finalWaitMs: 100 });
+    tail.watch('s1', [{ key: '0', path: file }]);
+
+    await tail.unwatch('s1');
+
+    expect(events).toEqual([]);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('stopped 300 bytes before the end'));
+  });
+
+  it('sends nothing until the sizes a watch is answered with have been read, so the answer goes first', async () => {
+    const file = path.join(folder, 'a.jsonl');
+    fs.writeFileSync(file, 'one\n');
+    const { tail, events } = tailer({ intervalMs: 5 });
+    let finishRead = (): void => undefined;
+    const stat = fs.promises.stat;
+    const held = vi.spyOn(fs.promises, 'stat').mockImplementationOnce(async (target) => {
+      await new Promise<void>((resolve) => { finishRead = resolve; });
+      return stat(target);
+    });
+    teardown.push(() => held.mockRestore());
+
+    tail.watch('s1', [{ key: '0', path: file }]);
+    const sizes = tail.sizes('s1');
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(events).toEqual([]);
+
+    finishRead();
+    expect(await sizes).toEqual({ 0: 4 });
+    await until(() => events.length === 1);
   });
 
   it('starts only the session watch names again after markDetached, and leaves another session waiting', async () => {
@@ -252,7 +404,7 @@ describe('the helper\'s file tail', () => {
     expect(events[1]).toMatchObject({ offset: 0, reset: true, data: '' });
   });
 
-  it('sends what is left in a last unpaced pass when it is told to stop, then sends no more', async () => {
+  it('sends what is left in a longer last pass when it is told to stop, then sends no more', async () => {
     const file = path.join(folder, 'last.jsonl');
     fs.writeFileSync(file, 'a'.repeat(500));
     // A slow poll and a small pace: only the last pass can have sent all of it.

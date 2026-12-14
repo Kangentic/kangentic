@@ -1,10 +1,10 @@
 import type { Session } from '../../../shared/types';
-import { preferSessionForTask } from '../../../shared/session-liveness';
+import { preferSessionForTask } from '../../../shared/sessions/session-liveness';
 import type { SessionStore } from './types';
 
 /**
  * The task's current session, resolved with `preferSessionForTask`
- * (`shared/session-liveness.ts`, which main's sidebar paused list also uses).
+ * (`shared/sessions/session-liveness.ts`, which main's sidebar paused list also uses).
  * An exact tie keeps the row seen earlier in the array. Every
  * renderer site that resolves a session by taskId over the array goes
  * through this rather than `sessions.find(...)`, which is first-wins.

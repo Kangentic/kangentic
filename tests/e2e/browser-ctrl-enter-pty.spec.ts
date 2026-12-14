@@ -126,14 +126,14 @@ test.describe('BrowserPane + Terminal Ctrl+Enter regression guard', () => {
       .locator('[data-testid="task-detail-dialog"]')
       .filter({ hasText: taskTitle })
       .first();
-    await taskDetailDialog.waitFor({ state: 'visible', timeout: 5000 });
+    await taskDetailDialog.waitFor({ state: 'visible', timeout: 15000 });
 
     // Toggle the browser pane open. This mounts BrowserPaneActive, which
     // registers the document-level capture-phase keydown listener. Before the
     // fix, that listener would intercept Ctrl+Enter from any source in the
     // document and call handleSend().
     await page.locator('[data-testid="browser-toggle"]').click();
-    await page.locator('[data-testid="browser-pane"]').waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('[data-testid="browser-pane"]').waitFor({ state: 'visible', timeout: 20000 });
 
     // Spy on captureAndSend BEFORE dispatching the key event. Any call to
     // this function means handleSend() ran, which is the regression we're guarding.

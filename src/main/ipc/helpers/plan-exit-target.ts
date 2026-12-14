@@ -2,7 +2,7 @@ import type { Swimlane, Task } from '../../../shared/types';
 import type { IpcContext } from '../ipc-context';
 import type { SwimlaneRepository } from '../../db/repositories/swimlane-repository';
 import { applyProfileToLane } from '../../transition-engine/column-strategy';
-import { nextOnRoute } from '../../../shared/workflow-route';
+import { nextOnRoute } from '../../../shared/workflows/workflow-route';
 import { loadTaskProfile } from './task-profile';
 
 /**

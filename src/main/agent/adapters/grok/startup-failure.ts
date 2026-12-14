@@ -1,5 +1,5 @@
 import { identifyLoginFailure } from '../../shared/user-setup-failure';
-import type { UserSetupMatch } from '../../../../shared/user-configuration-error';
+import type { UserSetupMatch } from '../../../../shared/error-reporting/user-configuration-error';
 
 /**
  * Grok Build's own words, read out of the 1.0.0 binary. `You are not authenticated.`

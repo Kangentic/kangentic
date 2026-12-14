@@ -12,7 +12,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { readHostAssets } from '../../src/main/remote/host-assets';
-import { RefusalError } from '../../src/shared/refusal';
+import { RefusalError } from '../../src/shared/error-reporting/refusal';
 import { isExpectedFailure } from '../../src/main/analytics/handled-report';
 
 const SHA_X64 = 'a'.repeat(64);

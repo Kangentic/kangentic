@@ -31,7 +31,7 @@ vi.mock('../../src/main/git/git-client', async (importOriginal) => ({
 vi.mock('../../src/main/git/fetch-throttle', () => ({ fetchIfStale: vi.fn(async () => 'origin/main') }));
 vi.mock('../../src/main/analytics/analytics', () => ({ trackEvent: vi.fn() }));
 vi.mock('../../src/main/analytics/usage', () => ({ trackFeatureUsed: vi.fn() }));
-vi.mock('../../src/shared/git-utils', () => ({ resolveProjectRoot: vi.fn((projectPath: string) => projectPath) }));
+vi.mock('../../src/shared/git/git-utils', () => ({ resolveProjectRoot: vi.fn((projectPath: string) => projectPath) }));
 
 const mockAgentRegistryGetOrThrow = vi.fn();
 vi.mock('../../src/main/agent/agent-registry', () => ({
@@ -50,8 +50,8 @@ vi.mock('../../src/main/transition-engine/turn-completion', () => ({
 
 import { startCommandTerminal, CommandTerminalStartError } from '../../src/main/ipc/handlers/transient-sessions';
 import { setRemoteLaunchResolver } from '../../src/main/remote/remote-launch';
-import { RefusalError } from '../../src/shared/refusal';
-import { MAX_COMMAND_TERMINALS, commandTerminalSlotId } from '../../src/shared/command-terminal-name';
+import { RefusalError } from '../../src/shared/error-reporting/refusal';
+import { MAX_COMMAND_TERMINALS, commandTerminalSlotId } from '../../src/shared/command-terminal/command-terminal-name';
 
 const PROJECT_ROOT = 'C:/Users/dev/proj';
 const REMOTE = { hostId: 'host-1', cwd: '/project/real', shellName: 'bash' };
@@ -79,11 +79,12 @@ function createContext(boardPromptBody = 'Review the diff') {
         git: { worktreesEnabled: false, defaultBaseBranch: 'main' },
         mcpServer: { enabled: false },
       })),
-      loadProjectOverrides: vi.fn(() => ({
-        boardPrompts: { custom: [{ id: 'saved', name: 'Saved', body: boardPromptBody }] },
-      })),
+      loadProjectOverrides: vi.fn(() => null),
     },
-    boardConfigManager: { getDefaultBaseBranchForPath: vi.fn(() => undefined) },
+    boardConfigManager: {
+      getDefaultBaseBranchForPath: vi.fn(() => undefined),
+      getPromptEntriesForPath: vi.fn(() => ({ team: [{ id: 'saved', name: 'Saved', message: boardPromptBody }], local: [] })),
+    },
     mcpServerHandle: null,
     sessionManager: {
       spawn: vi.fn(async (): Promise<Record<string, unknown>> => ({ id: 'session-1', status: 'running' })),

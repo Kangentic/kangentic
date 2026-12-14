@@ -6,7 +6,7 @@
  * soon as the host sends it.
  */
 import type { RendererPort } from '../../../src/main/pty/host/protocol';
-import type { FromPtyHostPortMessage, ToPtyHostPortMessage } from '../../../src/shared/pty-port-protocol';
+import type { FromPtyHostPortMessage, ToPtyHostPortMessage } from '../../../src/shared/pty/pty-port-protocol';
 
 export interface FakeRendererPort {
   port: RendererPort;

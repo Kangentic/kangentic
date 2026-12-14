@@ -3,7 +3,7 @@
  * and `src/main/boards/board-registry.ts`.
  *
  * To add an automation type:
- *   1. Add its entry to `AUTOMATION_MANIFEST` (`src/shared/automation-manifest.ts`).
+ *   1. Add its entry to `AUTOMATION_MANIFEST` (`src/shared/automations/automation-manifest.ts`).
  *   2. Create `adapters/<type>/` implementing `AutomationAdapter`.
  *   3. Register it below.
  *
@@ -14,7 +14,7 @@
  * `.claude/rules/automation-adapters.md`.
  */
 import type { AutomationType } from '../../shared/types';
-import { AUTOMATION_MANIFEST } from '../../shared/automation-manifest';
+import { AUTOMATION_MANIFEST } from '../../shared/automations/automation-manifest';
 import type { AutomationAdapter } from './shared/automation-adapter';
 import { sendMessageAdapter } from './adapters/send-message';
 import { runScriptAdapter } from './adapters/run-script';

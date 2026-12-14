@@ -2,7 +2,7 @@
  * Relay address rules, mirrored by the mobile app's src/pairing/qr.ts (which
  * hardened these rules first; this module now matches it). This module
  * imports nothing on purpose: it is
- * deep-imported by the desktop's src/shared/relay.ts, which the RENDERER
+ * deep-imported by the desktop's src/shared/mobile-bridge/relay.ts, which the RENDERER
  * bundles, and pulling in the rest of this package (crypto/primitives ->
  * @noble/*) would drag Noise crypto into that bundle for no reason. Keep it
  * dependency-free.

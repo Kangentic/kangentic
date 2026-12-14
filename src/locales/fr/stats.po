@@ -30,7 +30,7 @@ msgstr "{agents} : aucune utilisation signalée pour ces appels ; leurs jetons e
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
 msgid "{avgWaitingText} waiting"
-msgstr "{avgWaitingText} en attente"
+msgstr "attente {avgWaitingText}"
 
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
@@ -95,7 +95,7 @@ msgstr "{jobName}."
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
 msgid "{liveSessionCount} active now"
-msgstr "{liveSessionCount} actives maintenant"
+msgstr "{liveSessionCount} actives"
 
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
@@ -161,6 +161,17 @@ msgstr "{tokenCount} jetons"
 #, fuzzy
 msgid "{tokensPerHourText} tokens/hr"
 msgstr "{tokensPerHourText} tokens/h"
+
+#: src/renderer/components/stats/KpiTiles.tsx
+#, fuzzy
+msgid "{usdPerHourText}/hr"
+msgstr "{usdPerHourText}/h"
+
+#: src/renderer/components/stats/KpiTiles.tsx
+#, fuzzy
+msgctxt "per hour, after a cost"
+msgid "/hr"
+msgstr "/h"
 
 #: src/renderer/components/stats/BackgroundCard.tsx
 #, fuzzy
@@ -347,7 +358,7 @@ msgstr "Lectures du cache sur l'ensemble des entrées"
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
 msgid "Cache Reads"
-msgstr "Lectures du cache"
+msgstr "Cache lu"
 
 #: src/renderer/components/stats/BackgroundHistoryCard.tsx
 #: src/renderer/components/stats/useStatsData.ts
@@ -719,7 +730,7 @@ msgstr "L'agent n'a signalé aucune utilisation pour ces appels ; leurs jetons e
 #: src/renderer/components/stats/StatsDashboardBody.tsx
 #, fuzzy
 msgid "The Knowledge Graph index is restarting. The figures refresh when it is back."
-msgstr "L'index du Knowledge Graph redémarre. Les chiffres seront actualisés dès son retour."
+msgstr "L'index du Graphe de connaissances redémarre. Les chiffres seront actualisés dès son retour."
 
 #: src/renderer/components/stats/period-options.ts
 #, fuzzy

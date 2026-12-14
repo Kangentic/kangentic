@@ -38,7 +38,7 @@ import {
   nestedBackgroundShellHintEntries,
   type NestedHookEntry,
 } from '../../src/main/agent/shared/background-command-hooks';
-import type { BackgroundCommandSpec } from '../../src/shared/background-command-spec';
+import type { BackgroundCommandSpec } from '../../src/shared/agent/background-command-spec';
 import { EventType } from '../../src/shared/types';
 
 const EVENT_BRIDGE = '/mock/.kangentic/event-bridge.js';

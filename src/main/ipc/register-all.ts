@@ -24,6 +24,7 @@ import { requestHostMemoryCensus, requestPtyHostAppNapCheck } from '../pty/host/
 import { setPtyHostAppNapCheckRequester } from '../platform/app-nap-main';
 import { PTY_HOST_STALL_AT_QUIT_FILE_NAME } from '../pty/host/pty-host-report';
 import { setOffMainExecutor } from '../utility-process/off-main-exec';
+import { resolveHookNode } from '../agent/shared/hook-node';
 import { setOffMainPtySpawner } from '../utility-process/off-main-pty';
 import { setOffMainCliSpawner } from '../utility-process/off-main-cli';
 import { setIdentityTreeStop } from '../git/zombie-reaper';
@@ -40,7 +41,7 @@ import { ShellResolver } from '../pty/spawn/shell-resolver';
 import { TerminalSubmitScheduler } from '../transition-engine/terminal-submit-scheduler';
 import { createPasteEngine } from '../pty/paste-engine';
 import { TerminalSubmit } from '../pty/terminal-submit';
-import { recordKangenticTyped } from '../automations/turn-end/typed-message-ledger';
+import { recordKangenticTyped, recordKangenticTypedFailed } from '../automations/turn-end/typed-message-ledger';
 import {
   registerProjectHandlers,
   cleanupProject as cleanupProjectImpl,
@@ -67,10 +68,11 @@ import { isRunningWorkflowStepTask, workflowOfTask } from '../workflows/workflow
 import { isSessionInOwnCall } from './handlers/own-call-turn-wait';
 import { registerWorkflowHandlers } from './handlers/workflows';
 import { registerLeftoverProcessHandlers } from './handlers/leftover-processes';
+import { registerLocalArtifactHandlers } from './handlers/local-artifacts';
 import { startMetricsSnapshotTimer } from './handlers/metrics-snapshot-timer';
 import { isCommandTerminalSlotStarting, registerTransientSessionHandlers } from './handlers/transient-sessions';
 import { registerShellPaneHandlers } from './handlers/shell-pane';
-import { isCommandTerminalSession } from '../../shared/session-owner';
+import { isCommandTerminalSession } from '../../shared/sessions/session-owner';
 import {
   claimCommandTerminalRestore,
   claimLostCommandTerminal,
@@ -103,7 +105,8 @@ import { BoardEventBus } from '../mobile-bridge/board-event-bus';
 import { DesktopNotifier } from '../notifications/desktop-notifier';
 import { AppBadge } from '../notifications/app-badge';
 import { createAppBadgeDisplay } from '../notifications/app-badge-display';
-import { effectiveNotificationConfig } from '../../shared/notification-settings';
+import { effectiveNotificationConfig } from '../../shared/notifications/notification-settings';
+import { agentSessionCap } from '../../shared/agent/agent-session-cap';
 import { ActivityIntervalRecorder } from '../activity-engine/activity-interval-recorder';
 import { CommandTerminalNamer } from '../agent/shared/command-terminal-namer';
 import { CommandTerminalLeftoverReaper } from './helpers/command-terminal-leftovers';
@@ -116,6 +119,8 @@ import { registerAccountHandlers } from './handlers/accounts';
 import { canResumeConversationById } from '../agent/shared/workflow-agent-capability';
 import { mayReadPlaceUnattended, placeOfRecord } from '../agent/shared/cli-target';
 import { broadcast } from '../pop-out/window-broadcast';
+import { popOutWindowManager } from '../pop-out/pop-out-window-manager';
+import { popOutInstanceKey } from '../../shared/pop-out/pop-out';
 import { startPlanApprovalWriter } from '../plan-approval/plan-approval-writer';
 import { reapTaskLeftovers } from './helpers/task-cleanup';
 import { isShuttingDown } from '../shutdown-state';
@@ -131,7 +136,7 @@ import { TranscriptRepository } from '../db/repositories/transcript-repository';
 import { SessionRepository } from '../db/repositories/session-repository';
 import { fillEarlierRunResultTokens } from './handlers/session-metrics';
 import { getProjectRepos } from './helpers';
-import { KANGENTIC_HOSTED_RELAY_URL, resolveRelayUrl } from '../../shared/relay';
+import { KANGENTIC_HOSTED_RELAY_URL, resolveRelayUrl } from '../../shared/mobile-bridge/relay';
 import type { IpcContext } from './ipc-context';
 import { createRemoteHosting } from '../remote/remote-hosting';
 import { programUpdateSessionDeps } from './helpers/program-update-sessions';
@@ -259,13 +264,16 @@ export function registerAllIpc(mainWindow: BrowserWindow, mcpServerHandle: McpHt
   // And the worktree-removal reap's kills on Windows, by the creation time its
   // scan read, so a pid that changed hands since is never killed.
   setIdentityTreeStop((target) => sessionManager.stopProcessByCreationTime(target.pid, target.startedAtMs));
+  // Put the node a login shell finds on PATH for the hooks, now that its shell can
+  // start off main. Not awaited: a spawn of a node-hook adapter waits for it, bounded.
+  void resolveHookNode();
   // Raw terminal transcripts, each written to its session's own project. The
-  // pty host writes them over its own connection; this sink is what the host
+  // pty host writes them from a thread of its own; this sink is what the host
   // core uses if it ever falls back to running in this process. A project
   // whose database is not open (a deleted one) drops the flush rather than
-  // creating the file again. Sending each 64 KB piece across processes
-  // instead was measured under a heavy terminal and cost main 13 times the
-  // major-GC time (48 collections against 8 in 15 s) for the structured clones.
+  // creating the file again. Sending each 64 KB piece from main to another
+  // process instead was measured under a heavy terminal and cost main 13 times
+  // the major-GC time (48 collections against 8 in 15 s) for the structured clones.
   const transcriptRepositories = new WeakMap<object, TranscriptRepository>();
   sessionManager.enableTranscripts((projectId) => {
     const db = getOpenProjectDb(projectId);
@@ -304,11 +312,14 @@ export function registerAllIpc(mainWindow: BrowserWindow, mcpServerHandle: McpHt
   }));
   const pasteEngine = createPasteEngine(sessionManager);
   // Every text Kangentic types into a session is recorded, so a Text match on
-  // the user's message never reads Kangentic's own words as theirs (#1078).
+  // the user's message never reads Kangentic's own words as theirs (#1078). A
+  // text that never went in is reported too, so the design guide's record of a
+  // column's message is taken back (#1448).
   const terminalSubmit = new TerminalSubmit(
     sessionManager,
     pasteEngine,
     (sessionId, text) => recordKangenticTyped(sessionManager, sessionId, text),
+    (sessionId, text) => recordKangenticTypedFailed(sessionManager, sessionId, text),
   );
   const terminalSubmitScheduler = new TerminalSubmitScheduler(sessionManager, terminalSubmit);
   const transcriptionService = new TranscriptionService();
@@ -587,7 +598,7 @@ export function registerAllIpc(mainWindow: BrowserWindow, mcpServerHandle: McpHt
   // applies it again (applyRuntimeConfig), but the deferred boot resume of
   // every project (activateAllProjects) can run with no project open, and it
   // would otherwise start sessions under the compile-time default.
-  sessionManager.setMaxConcurrent(effectiveConfig.agent.maxConcurrentSessions);
+  sessionManager.setMaxConcurrent(agentSessionCap(effectiveConfig.agent));
   // Agent accounts (task #1057): every spawn chokepoint asks this service which account a
   // session runs on, so it is set before anything can spawn.
   registerAccountHandlers(context);
@@ -644,6 +655,7 @@ export function registerAllIpc(mainWindow: BrowserWindow, mcpServerHandle: McpHt
   registerWorkflowEngine(context);
   registerWorkflowHandlers(context);
   registerLeftoverProcessHandlers(context);
+  registerLocalArtifactHandlers(context);
   registerTransientSessionHandlers(context);
   registerShellPaneHandlers(context);
   registerCommandTerminalRestoreHandlers(context);
@@ -668,6 +680,8 @@ export function registerAllIpc(mainWindow: BrowserWindow, mcpServerHandle: McpHt
   // away from (its saved layout).
   sessionManager.setTaskWindowLookup((projectId, taskId) => {
     if (detailOwnerRegistry.ownerOf(projectId, taskId) !== null) return true;
+    // Its Artifacts view in a window of its own is the task open too.
+    if (popOutWindowManager.listOpenKeys().includes(popOutInstanceKey('artifacts', { projectId, taskId }))) return true;
     const { configManager, currentProjectId } = requireContext();
     return isTaskLeftOpenInBackground(configManager.load().workspaceByProject, currentProjectId, projectId, taskId);
   });

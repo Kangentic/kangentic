@@ -10,7 +10,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { useSessionStore } from '../../src/renderer/stores/session-store';
 import { commandTerminalChangesEntityId } from '../../src/renderer/stores/session-store/task-changes-panel-slice';
 import { showCommandTerminalBrowser } from '../../src/renderer/components/command-bar/command-terminal-browser';
-import { commandTerminalBrowserOwner } from '../../src/shared/browser-owner';
+import { commandTerminalBrowserOwner } from '../../src/shared/browser/browser-owner';
 
 const PROJECT = 'project-a';
 const SLOT = 'slot-1';

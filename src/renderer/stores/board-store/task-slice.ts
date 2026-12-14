@@ -2,6 +2,7 @@ import { type StateCreator } from 'zustand';
 import { arrayMove } from '@dnd-kit/sortable';
 import { i18n } from '@lingui/core';
 import { msg } from '@lingui/core/runtime-macro';
+import { anchorToRawPosition, runDropAt, sortByRunOrder, type RunGroupOf } from '../../../shared/sessions/column-run-order';
 import type { Task, TaskCreateInput, TaskUpdateInput, TaskMoveInput, TaskSetRuntimeOverrideResult } from '../../../shared/types';
 import { useConfigStore } from '../config-store';
 import { useSessionStore } from '../session-store';
@@ -33,7 +34,14 @@ export interface TaskSlice {
   deleteTask: (id: string) => Promise<void>;
   moveTask: (input: TaskMoveInput, skipConfirmation?: boolean, projectId?: string | null) => Promise<MoveTaskResult>;
   getTasksBySwimlane: (swimlaneId: string) => Task[];
-  reorderTaskInColumn: (taskId: string, swimlaneId: string, activeId: string, overId: string) => Promise<void>;
+  /** `runGroupOf` is a limited column's run groups, whose cards are drawn in run order. */
+  reorderTaskInColumn: (
+    taskId: string,
+    swimlaneId: string,
+    activeId: string,
+    overId: string,
+    runGroupOf?: RunGroupOf | null,
+  ) => Promise<void>;
   updateAttachmentCount: (taskId: string, delta: number) => void;
   /**
    * Apply a per-task model and/or effort override. Optimistically updates the
@@ -86,6 +94,41 @@ if (import.meta.hot) {
   import.meta.hot.dispose((data: Record<string, unknown>) => {
     data.moveGenerations = moveGenerations;
   });
+}
+
+/** The position after a column's last card, where a move that names no position lands, as main takes it. */
+function endOfColumn(columnTasks: readonly Task[]): number {
+  return columnTasks.reduce((highest, columnTask) => Math.max(highest, columnTask.position), -1) + 1;
+}
+
+/**
+ * A drag inside a column with an agent limit, whose cards are drawn in run
+ * order: the raw position main's move takes (none at the end of the column), and
+ * every card's position once it has, by the shifts `TaskRepository.move` makes.
+ * Nothing else in the column changes place, so a paused card keeps its own.
+ */
+function moveInRunOrder(
+  laneTasks: Task[],
+  taskId: string,
+  overId: string,
+  runGroupOf: RunGroupOf,
+): { targetPosition: number | undefined; positions: Map<string, number> } | 'unmoved' | null {
+  const drawn = sortByRunOrder(laneTasks, runGroupOf);
+  const drawnIndex = drawn.findIndex((task) => task.id === taskId);
+  const overIndex = drawn.findIndex((task) => task.id === overId);
+  if (drawnIndex === -1 || overIndex === -1) return null;
+  const moved = drawn[drawnIndex];
+  const others = drawn.filter((task) => task.id !== taskId);
+  const drop = runDropAt(others, runGroupOf, overIndex, runGroupOf(taskId));
+  if (drop.slot === drawnIndex) return 'unmoved';
+  const targetPosition = anchorToRawPosition(others, drop.anchor, moved.position);
+  const landed = targetPosition ?? endOfColumn(drawn);
+  const positions = new Map([[taskId, landed]]);
+  for (const task of others) {
+    const closedUp = task.position > moved.position ? task.position - 1 : task.position;
+    positions.set(task.id, closedUp >= landed ? closedUp + 1 : closedUp);
+  }
+  return { targetPosition, positions };
 }
 
 export const createTaskSlice: StateCreator<BoardStore, [], [], TaskSlice> = (set, get) => ({
@@ -292,8 +335,10 @@ export const createTaskSlice: StateCreator<BoardStore, [], [], TaskSlice> = (set
 
       const previous = s.tasks[taskIndex];
       const task = { ...previous };
+      const targetPosition = input.targetPosition
+        ?? endOfColumn(s.tasks.filter((candidate) => candidate.swimlane_id === input.targetSwimlaneId));
       task.swimlane_id = input.targetSwimlaneId;
-      task.position = input.targetPosition;
+      task.position = targetPosition;
       const tasks = [...s.tasks];
       tasks[taskIndex] = task;
 
@@ -311,7 +356,7 @@ export const createTaskSlice: StateCreator<BoardStore, [], [], TaskSlice> = (set
         const sibling = tasks[index];
         if (sibling.swimlane_id === previous.swimlane_id && sibling.position > previous.position) {
           tasks[index] = { ...sibling, position: sibling.position - 1 };
-        } else if (sibling.swimlane_id === input.targetSwimlaneId && sibling.position >= input.targetPosition) {
+        } else if (sibling.swimlane_id === input.targetSwimlaneId && sibling.position >= targetPosition) {
           tasks[index] = { ...sibling, position: sibling.position + 1 };
         }
       }
@@ -529,8 +574,13 @@ export const createTaskSlice: StateCreator<BoardStore, [], [], TaskSlice> = (set
       .sort((a, b) => a.position - b.position);
   },
 
-  reorderTaskInColumn: async (taskId, swimlaneId, activeId, overId) => {
+  reorderTaskInColumn: async (taskId, swimlaneId, activeId, overId, runGroupOf) => {
     if (activeId === overId) return;
+    const limitedColumnMove = runGroupOf
+      ? moveInRunOrder(get().tasks.filter((task) => task.swimlane_id === swimlaneId), taskId, overId, runGroupOf)
+      : null;
+    // A drop that leaves the line as it was: the running card back on top.
+    if (limitedColumnMove === 'unmoved') return;
     // Same-tick synchronous reorder; capture the current project so the move
     // routes correctly even though the race window is tiny.
     const reorderProjectId = useProjectStore.getState().currentProject?.id ?? null;
@@ -552,8 +602,8 @@ export const createTaskSlice: StateCreator<BoardStore, [], [], TaskSlice> = (set
     // transform release sees the correct DOM order (no snap-back).
     const reordered = arrayMove([...laneTasks], oldIndex, newIndex);
 
-    const positionMap = new Map<string, number>();
-    reordered.forEach((t, i) => positionMap.set(t.id, i));
+    const positionMap = limitedColumnMove?.positions ?? new Map(reordered.map((columnTask, position) => [columnTask.id, position]));
+    const targetPosition = limitedColumnMove ? limitedColumnMove.targetPosition : newIndex;
 
     set((s) => ({
       tasks: s.tasks.map((t) => {
@@ -566,7 +616,7 @@ export const createTaskSlice: StateCreator<BoardStore, [], [], TaskSlice> = (set
       await window.electronAPI.tasks.move({
         taskId,
         targetSwimlaneId: swimlaneId,
-        targetPosition: newIndex,
+        ...(targetPosition === undefined ? {} : { targetPosition }),
       }, reorderProjectId);
       if (isSupersededMove(taskId, thisGen)) return; // Skip stale reload
 

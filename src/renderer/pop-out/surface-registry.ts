@@ -1,5 +1,5 @@
 import type { ComponentType } from 'react';
-import type { PopOutKind, PopOutParamsByKind } from '../../shared/pop-out';
+import type { PopOutKind, PopOutParamsByKind } from '../../shared/pop-out/pop-out';
 
 export interface SurfaceBootstrapContext {
   /** Aborted when this pop-out window's root unmounts. Every subscription a
@@ -40,7 +40,7 @@ export interface SurfaceDescriptor<K extends PopOutKind = PopOutKind> {
    *  ADDITIVE surface with no exclusive in-app counterpart (a 'changes-file'
    *  window must never unmount the inline diff pane it was opened from). See the
    *  carve-out in .claude/rules/pop-out-surface-registry.md. */
-  inAppSurface: 'stats-overlay' | 'task-changes' | 'browser-pane' | 'monitor-overlay' | 'knowledge-graph-overlay' | 'command-terminal-panel' | 'workflows-overlay' | 'shell-pane' | null;
+  inAppSurface: 'stats-overlay' | 'task-changes' | 'browser-pane' | 'monitor-overlay' | 'knowledge-graph-overlay' | 'command-terminal-panel' | 'workflows-overlay' | 'shell-pane' | 'artifacts-view' | null;
 }
 
 // Heterogeneous registry: each entry is fully typed via SurfaceDescriptor<K> at its

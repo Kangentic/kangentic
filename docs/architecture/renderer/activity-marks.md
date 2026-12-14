@@ -9,6 +9,8 @@ sources:
   - resource: src/renderer/components/board/useActivityReasonTip.ts
   - resource: src/renderer/components/terminal/TerminalPanel.tsx
   - resource: src/renderer/components/IconSlot.tsx
+  - resource: src/renderer/components/board/ActivityCellContent.tsx
+  - resource: src/renderer/components/workflows/WorkflowProgressPill.tsx
   - resource: src/renderer/utils/icon-registry.ts
   - resource: src/renderer/utils/icon-catalog.ts
 ---
@@ -41,6 +43,7 @@ since 2.13.0 a card the board has stopped has a mark of its own:
 |-----------|------|---------|
 | Finished its turn | `agent-idle`, the envelope | "Idle for 3m" |
 | Finished, and the board will not move the card until a person acts | `agent-stopped`, a pennant | None |
+| Not running, on a task its running workflow stalled on | `agent-stopped` | None |
 | Asked a question | `agent-question`, a speech bubble | "Asking you a question for 2m" |
 | Wants a tool or a plan approved | `agent-approval`, a quartered shield | "Waiting for your approval for 1m" |
 | Waits, kind not reported | `agent-question` | "Waiting on you for 2m" |
@@ -51,8 +54,18 @@ stop read as an automation that did not fire. `agent-stopped` shows only when we
 workflow asks after its rows have run and none moved the card or messaged the agent
 (`automations/turn-end/column-stop.ts`), a workflow task shows it when it waits on its owner or
 stalled, and `automations/stopped-mark.ts` reads the answer from the run log, so it survives a
-restart. Main sets `stopped` on the idle reason, and the phone's wire reason leaves it off. The mark
+restart. Main sets `stopped` on the idle reason, and the phone's wire reason carries it (protocol 0.28.0,
+see [data feeds](../../integrations/mobile-bridge/data-feeds.md)). The mark
 has no tooltip, because a person opens the task to read why, and its accessible name is "Stopped".
+
+A stall outlives the agent it happened to, so a stalled task's card keeps the pennant while its
+session is paused or ended, and wears it when no session ever started (`isStallFlagged` in
+`components/board/agent-wait.ts`, fed by the workflow's own `stallReason`). It replaced a warning
+triangle on the card's strip and in the open workflow's header, which said the same thing twice
+(#1432). A running session keeps the mark its own reason gives it, so a stalled task whose agent
+works shows the ring and its card and its session tab agree. The cost: an agent that hung and
+ignored the interrupt can still read as working, and then only the rail's amber Workflows icon and
+the stall notice say it stalled.
 
 All four stay amber. The kind comes from the engine's permission reason (`waitKind`, see
 [the activity engine](../activity/activity-engine.md)), and one function picks the mark for every
@@ -90,7 +103,7 @@ two-thirds strength, faint in the muted gray. The new bars are soft at 125% and 
 scaling, where their edges land half a pixel off.
 
 The Agent Monitor draws it too, for a paused or queued session: the Paused summary tile, a card's
-state glyph (in `MonitorCard`'s `IconSlot`) and the table's state cell, each at the size of the
+state glyph (in `MonitorCard`'s `IconSlot`) and the table's Activity cell (`ActivityCellContent`), each at the size of the
 marks beside it. The workflow Paused chip and the waiting bar still draw lucide's `CirclePause`,
 because a paused workflow is not a paused agent. The Pause and Resume controls stay lucide too.
 
@@ -233,16 +246,24 @@ reach. Those render every branch through `components/IconSlot.tsx`, a fixed-size
 width with `grow`) all branches share: React reconciles the one span in place across the swap, so the node under the
 pointer survives, and the span absorbs the pointer on the glyph's behalf.
 
-Adopted so far: `StopButtonIcon`, `PauseButtonIcon` and `MonitorCard`'s `StateGlyph`. The
+Adopted so far: `StopButtonIcon`, `PauseButtonIcon`, `MonitorCard`'s `StateGlyph` and
+`ActivityCellContent`, the Activity cell of the Agent Monitor's table and a Workflows row, which
+replaced the table's unwrapped `StateCell` (#1407). The
 Workflows tab in `ViewToggle` was one until #1351 moved Workflows to the app rail, whose item is
 always an `ActivityMark` (`workflow-idle` or `workflow-working`), a mark flip. `StateGlyph` is why the neutralization is scoped
 to the glyph rather than put on the button, since its clickable is a whole card carrying other
 interactive children. It also shows where a tip goes on a slotted mark: the card's `Tooltip` wraps
 the `IconSlot`, which forwards the pointer, focus and `aria-description` props the Tooltip clones
-onto it, because the mark inside takes no pointer and a tip around it would never open. Still
-unwrapped, with the same element-type swap: `MonitorTable`'s `StateCell` (inside `DataTable`'s
-clickable `<tr>`). `TerminalPanel`'s session tab left that list when it moved from a lucide
-spinner and a dot to one `ActivityMark` in every state (#1135): it is a mark flip, like `TaskCard`.
+onto it, because the mark inside takes no pointer and a tip around it would never open.
+`TerminalPanel`'s session tab left the unwrapped list when it moved from a lucide spinner and a
+dot to one `ActivityMark` in every state (#1135): it is a mark flip, like `TaskCard`.
+
+A Workflows progress pill's working dot is not a mark, but it moves beside one, so it keeps the
+marks' clock. `.kng-pill-breathe` (`index.css`) fades the dot to 35% and back over 2800ms, twice
+the shared 1400ms period, so it never beats against a working mark in the same row.
+`WorkflowProgressPill` anchors each animation's `startTime` to 0 on the document timeline, as
+`PrLink` does for its pulse, so every dot in the app breathes in phase and a project switch never
+restarts it. `.no-motion` and `prefers-reduced-motion` stop it with the dot at full strength.
 
 ## Geometry and sizing
 

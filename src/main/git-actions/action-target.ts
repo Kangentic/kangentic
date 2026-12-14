@@ -2,13 +2,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { IpcContext } from '../ipc/ipc-context';
 import type { Task } from '../../shared/types';
-import { taskGitBase, taskPrHead, type GitActionTarget } from '../../shared/git-work-state';
+import { taskGitBase, taskPrHead, type GitActionTarget } from '../../shared/git/git-work-state';
 import { getProjectRepos, resolveProjectContext } from '../ipc/helpers/project-repos';
 import { resolveProjectDefaultBaseBranch } from '../ipc/helpers/default-base-branch';
 import { isTurnSettled } from '../pty/turn-settled';
 import { readGitWorkDetail, type GitWorkDetail } from '../git/work-state';
 import { remoteGitRunnerFor } from '../git/remote-git';
-import { RefusalError } from '../../shared/refusal';
+import { RefusalError } from '../../shared/error-reporting/refusal';
+import { isDesignAgentSession } from '../../shared/sessions/session-owner';
 
 /** The checkout an action runs in, resolved by main: the renderer names a task or a terminal, never a folder. */
 export interface ResolvedGitTarget {
@@ -101,7 +102,9 @@ export function assertTargetUsable(resolved: ResolvedGitTarget, work: Pick<GitWo
 export function assertTargetReady(context: IpcContext, resolved: ResolvedGitTarget, work: GitWorkDetail): void {
   assertTargetUsable(resolved, work);
   const busy = context.sessionManager.listSessions().some((session) => {
-    if (session.status !== 'running' || session.workflowId) return false;
+    // A Design agent (#1370) writes its pages to the artifact store, not the checkout, and no
+    // one sees its turn: it never holds a commit.
+    if (session.status !== 'running' || session.workflowId || isDesignAgentSession(session)) return false;
     const folder = context.sessionManager.getSessionCommandCwd(session.id) ?? session.cwd;
     return Boolean(folder)
       && isSameDirectory(folder, resolved.directory)

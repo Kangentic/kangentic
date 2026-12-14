@@ -5,13 +5,13 @@ description: "How the workflow engine runs linked tasks: the pure core and its m
 tags: [workflows, engine, scheduling]
 sources:
   - resource: src/main/workflows/
-  - resource: src/shared/workflow-route.ts
-  - resource: src/shared/workflow-route-rule.ts
-  - resource: src/shared/workflow-lock.ts
-  - resource: src/shared/workflow-refusals.ts
-  - resource: src/shared/workflow-needs-owner.ts
-  - resource: src/shared/workflow-no-changes.ts
-  - resource: src/shared/final-line-match.ts
+  - resource: src/shared/workflows/workflow-route.ts
+  - resource: src/shared/workflows/workflow-route-rule.ts
+  - resource: src/shared/workflows/workflow-lock.ts
+  - resource: src/shared/workflows/workflow-refusals.ts
+  - resource: src/main/workflows/workflow-needs-owner.ts
+  - resource: src/main/workflows/workflow-no-changes.ts
+  - resource: src/shared/automations/final-line-match.ts
   - resource: src/main/pty/turn-settled.ts
 ---
 # Workflow engine
@@ -19,9 +19,9 @@ sources:
 A workflow is a set of linked tasks that run through their boards on their own (#732). It lives in
 its home project's database with its links (`workflows`, `task_links`); its tasks live on their own
 boards. A task's route (the columns it visits) is one pure shared module,
-`src/shared/workflow-route.ts`, and so is who may move a workflow task,
-`src/shared/workflow-lock.ts`, which main and the board both ask. Every refusal sentence is in
-`src/shared/workflow-refusals.ts`. Main throws `WORKFLOW_REFUSALS`, in English. The view resolves the
+`src/shared/workflows/workflow-route.ts`, and so is who may move a workflow task,
+`src/shared/workflows/workflow-lock.ts`, which main and the board both ask. Every refusal sentence is in
+`src/shared/workflows/workflow-refusals.ts`. Main throws `WORKFLOW_REFUSALS`, in English. The view resolves the
 paired `WORKFLOW_REFUSAL_MESSAGES` descriptors with `translateText`, so the two read the same in
 English and differ in a translated locale.
 
@@ -78,7 +78,18 @@ src/main/workflows/
   Start's re-check all ask one rule, `joinRefusal`: a task joins unless it is archived, in Done, in
   another workflow, or on a board with no To Do or no Done column. To Do or started does not
   matter to joining. It matters only where the task would wait: only a task in To Do (or planned)
-  can be a link's waiting end, so a started task joins as a blocker.
+  can be a link's waiting end, so a started task joins as a blocker. A saved plan can still make a
+  started task wait, which Start then resets.
+
+  A plan an agent saves may still make a started task wait (#1431). `startedWaiters` is the one
+  definition of those: taken-in tasks in a working column that wait for a task not finished. Start
+  resets each to To Do through `handleTaskMove` (origin `workflow`) and then checks the whole plan
+  again. It does so before they join, since the move lock would hold them after. `startWorkflow`
+  takes the ids its caller confirmed (`resetTaskIds`) and refuses, resetting nothing, when one is
+  missing. The Start dialog confirms them by naming them, and an MCP call by the owner's
+  [approval](../../integrations/mcp-server/task-tools.md#approving-a-reset). A reset that fails stops
+  Start and names the tasks already reset. Adding a link to a started workflow, or drawing one to a
+  started task in the view, is still refused.
 
   Start makes one exception to the Done refusal. A take-in that reached Done or the archive after
   the plan was saved, and is in no other workflow, did the plan's work on its own route, so Start
@@ -221,7 +232,7 @@ src/main/workflows/
     Done from mid-route also takes the next route column.
   - **An agent that finds no change needed ends the task.** A reply whose last line is
     `No changes needed: <why>` goes straight to Done, past the rest of the route, in any column
-    (`noChangesReason`, `src/shared/workflow-no-changes.ts`; owner's decision, 2026-11-05). The
+    (`noChangesReason`, `src/main/workflows/workflow-no-changes.ts`; owner's decision, 2026-11-05). The
     reason is required, so a review that ends on those words alone is not the line. The turn-end
     runner reads it before the rows, because a row with no Text match would otherwise message the
     agent and take this turn's step with it. Kangentic checks the branch with `readWorktreeWork`:
@@ -250,7 +261,7 @@ src/main/workflows/
     `{{columns}}` line, so a route through it is a stop the planner chose. `{{columns}}` covers the
     columns of every board the workflow's tasks are on or its agent was granted, not only its own. The default planning
     prompt has it choose each route from the columns' purposes (the "Its purpose:" on a line)
-    before the visit counts. That rule is `WORKFLOW_ROUTE_RULE` (`src/shared/workflow-route-rule.ts`),
+    before the visit counts. That rule is `WORKFLOW_ROUTE_RULE` (`src/shared/workflows/workflow-route-rule.ts`),
     which the `skip` field of `kangentic_save_workflow` and `kangentic_add_workflow_task` also
     carries, so a task's own agent that plans over MCP reads it too. A route left at its default
     that reaches a Board Wait with a purpose gets that purpose in the save, start and add replies
@@ -309,7 +320,7 @@ src/main/workflows/
     names the plan steps where a person approves the plan, for the Wait line.
   - **Only the agent's own word stops a task, bar one column shape** (owner's decision, 2026-10-31). A reply whose last
     line is `Needs owner: <question>` is `waiting`, matched in code before any check runs
-    (`needsOwnerQuestion`, `src/shared/workflow-needs-owner.ts`). It costs no check, and it works
+    (`needsOwnerQuestion`, `src/main/workflows/workflow-needs-owner.ts`). It costs no check, and it works
     in a human gate too. Case and markdown marks are forgiven, and the label ends at a colon or a
     spaced dash, so a last sentence that only starts with the words is not the line. The
     `<workflow>` block and every nudge tell the agent to end on that line only for a change from the
@@ -439,7 +450,8 @@ src/main/workflows/
     session's own work even if a subagent started it, to stop it if it waits on input or is no
     longer needed, and to mark it with `kangentic_mark_background_service` if it is a service meant
     to keep running or has already ended, because a shell whose end Kangentic missed held the move
-    until the agent marked it (#803). One
+    until the agent marked it (#803). An agent that is not offered that tool gets the sentence without
+    the mark: stop it if it waits on input or is no longer needed, otherwise let it finish. One
     agent saw its hung command and left it because it "looked like someone else's"; another,
     told only to carry on, found and stopped its own in 40 seconds. The nudge stays one line under
     1000 characters (commands give way first), so it types as keystrokes rather than as a paste,
@@ -463,7 +475,9 @@ src/main/workflows/
     background job's wake, an idle compaction) cannot restart the hour. On the board measured, 300
     turn ends were woken by the agent's own background work, none more than 30 minutes later. A
     `working` verdict whose work has since ended with no turn of its own is a stall on the
-    schedule (`noteHeldTurnDrained`), not the rest of the hour.
+    schedule (`noteHeldTurnDrained`), not the rest of the hour. When everything open reported its
+    own time limit (a Monitor's timeout, Antigravity's 30 minutes) the wait ends two minutes after
+    the last of them, since an end nobody reported leaves nothing to wait for.
   - **One at a time, and never into low memory.** Every nudge waits its turn in the workflow's
     memory gate (`workflow-memory-gate.ts`), one first-in, first-out queue. Nothing goes while
     memory reads low, on the gate's own latch (`updateLowMemoryLatch`,
@@ -500,11 +514,13 @@ src/main/workflows/
     failed, spends nothing, and after the schedule an outage is re-judged hourly for up to a day.
   - The stall notice goes out once a recovery, on desktop (`DesktopNotifier.notifyWorkflowTask`,
     past the focus gate), on the phone as `input-required`, and as the `workflow:stalled` toast.
-    Its `workflow_stalled` row is the latch and the card's mark, so a restart keeps both. A stalled
-    card and one waiting on its owner also wear `agent-stopped` in the title row
-    (`automations/stopped-mark.ts`). A spent row alone does not, because recovery can still clear
-    it, and the turn-end runner's `Needs a person` check never runs for a workflow task: the agent
-    classifies itself with the `Needs owner:` line.
+    Its `workflow_stalled` row is the latch and what the card's mark reads, so a restart keeps
+    both. A card waiting on its owner wears `agent-stopped` in the title row
+    (`automations/stopped-mark.ts`). A stalled card wears it while its agent is not running
+    (paused, exited or never started; `isStallFlagged`, `components/board/agent-wait.ts`), and keeps
+    its working ring while its agent reads as running. A spent row alone does not, because
+    recovery can still clear it, and the turn-end runner's `Needs a person` check never runs for a
+    workflow task: the agent classifies itself with the `Needs owner:` line.
   - After a stall, a turn recovery did not start (the user typed, a column message) that stops
     again starts a new recovery (`workflow_recovery_start`), with its own nudges, its own notice
     and its own 24 hours. A nudge's own turn carries its recovery on (`lastTurnFromNudge`; after
@@ -629,10 +645,11 @@ src/main/workflows/
 
   A person may move a paused workflow's card into To Do (#1334). The To Do move ends its session
   and removes its worktree as any To Do move does, and never touches `task_links`, so the card waits
-  for its blockers again. `kangentic_send_workflow_task_to_todo` makes the same move for an agent
-  (`sendWorkflowTaskToTodo`): it passes `handleTaskMove` the `workflowSendBack` option, which
-  replaces the lock's answer and holds only while the workflow is still paused and the task still
-  in it, asked again under the task lock, so a Resume that lands first refuses it.
+  for its blockers again. `kangentic_send_workflow_task_to_todo` makes the same move for an agent,
+  once the owner approves losing any running work (`sendWorkflowTaskToTodo`). It passes
+  `handleTaskMove` the `workflowSendBack` option, which replaces the lock's answer and holds only
+  while the workflow is still paused and the task still in it, asked again under the task lock, so a
+  Resume that lands first refuses it.
 - **Reopen** (`workflow-reopen.ts`, #1334). A person's move out of Done into a working column
   (`isReopenMove`) calls `pauseForReopen` before the move, from `handleTaskMove`'s pre-check and
   from `guardRestore`. A running workflow pauses through `pauseWorkflow` with

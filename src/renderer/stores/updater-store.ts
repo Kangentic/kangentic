@@ -12,6 +12,16 @@ export type ReleaseHistoryState =
   | { state: 'ok'; releases: ReleaseHistoryEntry[] }
   | { state: 'error' };
 
+/** What the launch check found, for `finishLaunchCheck`. */
+export interface LaunchCheckResult {
+  /** This launch is the first on its version, so it opens on the Updates page. */
+  landing: boolean;
+  /** The version the user last left the page on. Empty when none is recorded. */
+  previousVersion: string;
+  /** The version this app runs. */
+  runningVersion: string;
+}
+
 interface UpdaterState {
   /** Main's updater status, kept current by the `updater.onStatus` push. */
   status: UpdateStatus;
@@ -31,7 +41,20 @@ interface UpdaterState {
   checking: boolean;
   /** The "A new update" toast still up, so a newer version updates it in place. */
   newUpdateToastId: string | null;
+  /**
+   * The launch check has run (App.tsx). The content area paints nothing before
+   * it, so the board never shows ahead of the page a launch opens on.
+   */
+  launchChecked: boolean;
+  /** The page is up because this launch is the first on a new version (task #1425). */
+  landing: boolean;
+  /** The version last seen before this launch landed, kept for the whole run. Null when it did not land. */
+  previousVersion: string | null;
 
+  /** Record the launch check, opening the page in the same update when it lands. Only the first call counts. */
+  finishLaunchCheck: (result: LaunchCheckResult) => void;
+  /** The user left the page this launch opened on. */
+  endLanding: () => void;
   receiveStatus: (status: UpdateStatus) => void;
   /** Re-read main's status (boot, and the HMR re-sync). */
   loadStatus: () => Promise<void>;
@@ -65,6 +88,25 @@ const updaterStoreInitializer: StateCreator<UpdaterState> = (set, get) => ({
   expandedVersions: [],
   checking: false,
   newUpdateToastId: null,
+  launchChecked: false,
+  landing: false,
+  previousVersion: null,
+
+  finishLaunchCheck: ({ landing, previousVersion, runningVersion }) => {
+    if (get().launchChecked) return;
+    if (!landing) {
+      set({ launchChecked: true });
+      return;
+    }
+    // One `set`, so no render sees the check done and the page not up yet. The
+    // running release is opened for when a newer update holds the header card
+    // and leaves it first in Earlier releases.
+    set({ launchChecked: true, landing: true, pageOpen: true, previousVersion, expandedVersions: [runningVersion] });
+  },
+
+  endLanding: () => {
+    set({ landing: false });
+  },
 
   receiveStatus: (status) => {
     const { history, historyRequestedFor } = get();
@@ -87,7 +129,7 @@ const updaterStoreInitializer: StateCreator<UpdaterState> = (set, get) => ({
   },
 
   closePage: () => {
-    set({ pageOpen: false });
+    if (get().pageOpen) set({ pageOpen: false });
   },
 
   togglePage: () => {

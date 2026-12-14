@@ -11,7 +11,7 @@
  */
 
 import type { AppConfig, TaskLastMessage, TaskReport, TaskReportRouteColumn, TaskReportSummaryState } from '../../../shared/types';
-import { taskSummariesOn } from '../../../shared/answer-agent';
+import { taskSummariesOn } from '../../../shared/retrieval/answer-agent';
 import { SessionRepository } from '../../db/repositories/session-repository';
 import { ActivityIntervalStore } from '../../activity-engine/activity-interval-store';
 import { getProjectDb } from '../../db/database';

@@ -1,10 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { parseTicketQuery, matchesTicketPrefix } from '../../src/shared/ticket-query';
+import { parseTicketQuery, matchesTicketPrefix } from '../../src/shared/board/ticket-query';
 
 /**
  * Pure-function coverage for the `#<number>` ticket-search syntax shared by the
  * unified search core, the MCP task-search handler, and the board toolbar
- * filter. See src/shared/ticket-query.ts.
+ * filter. See src/shared/board/ticket-query.ts.
  */
 
 describe('parseTicketQuery', () => {

@@ -47,6 +47,8 @@ export interface SessionHistoryAttachOptions {
   agentName?: string;
   /** Where the session's CLI runs when it is not this machine (a WSL distro); its history file is there. */
   cliTarget?: StoredCliTarget | null;
+  /** The session's own stamp (`ManagedSession.reportsBackgroundCommands`), handed to the hook's `createParse`. */
+  reportsBackgroundCommands?: boolean;
   /**
    * Start tailing from END-OF-FILE instead of the start. Set for a RESUME of an
    * append-mode history: the pre-existing content is the PRE-suspend
@@ -220,7 +222,7 @@ export class SessionHistoryReader {
         filePath: resolvedPath,
         cursor: initialCursor,
         handoffDone: false,
-        parse: hook.createParse?.() ?? hook.parse,
+        parse: hook.createParse?.({ reportsBackgroundCommands: options.reportsBackgroundCommands === true }) ?? hook.parse,
         isFullRewrite: hook.isFullRewrite,
         startedAtEnd: startAtEnd,
         deferEofInit,

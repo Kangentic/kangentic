@@ -34,10 +34,10 @@ import { useShallow } from 'zustand/react/shallow';
 import { BrowserPane } from '../browser/BrowserPane';
 import { useSessionStore } from '../../stores/session-store';
 import { usePopOutStore } from '../../stores/pop-out-store';
-import { popOutInstanceKey } from '../../../shared/pop-out';
-import { isCommandTerminalBrowserOwner, parseCommandTerminalBrowserOwner } from '../../../shared/browser-owner';
-import { findLiveCommandTerminalSession } from '../../../shared/session-owner';
-import { resolveProjectRoot } from '../../../shared/git-utils';
+import { popOutInstanceKey } from '../../../shared/pop-out/pop-out';
+import { isCommandTerminalBrowserOwner, parseCommandTerminalBrowserOwner } from '../../../shared/browser/browser-owner';
+import { findLiveCommandTerminalSession } from '../../../shared/sessions/session-owner';
+import { resolveProjectRoot } from '../../../shared/git/git-utils';
 import type { BrowserPaneVisibility } from '../../../shared/types';
 import { commandWindowManager } from '../../window-manager';
 import {

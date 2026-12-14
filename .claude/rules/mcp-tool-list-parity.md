@@ -1,7 +1,7 @@
 ---
 paths:
   - "src/main/agent/mcp-http/**"
-  - "src/shared/mcp-tool-manifest.ts"
+  - "src/renderer/components/settings/mcp-tool-manifest.ts"
   - "src/renderer/components/settings/tabs/McpServerTab.tsx"
   - "docs/integrations/mcp-server/**"
 ---
@@ -15,7 +15,7 @@ the entire browser and backlog families, `list_projects`, `search_everything`, a
 A user reading the panel had no idea most of the agent's board, browser, and session capabilities
 existed.
 
-The fix is one source of truth, `src/shared/mcp-tool-manifest.ts` (`MCP_TOOL_MANIFEST`), that both
+The fix is one source of truth, `src/renderer/components/settings/mcp-tool-manifest.ts` (`MCP_TOOL_MANIFEST`), that both
 the panel renders from and the parity test checks. Drift becomes a failing build.
 
 ## The rule
@@ -24,7 +24,7 @@ When you add, rename, or remove a tool registered via `server.registerTool('kang
 under `src/main/agent/mcp-http/*-tools.ts`, keep its user-facing surfaces in sync:
 
 1. **Manifest:** add / rename / remove the matching entry in `MCP_TOOL_MANIFEST`
-   (`src/shared/mcp-tool-manifest.ts`). The entry's `name` MUST equal the registered tool name.
+   (`src/renderer/components/settings/mcp-tool-manifest.ts`). The entry's `name` MUST equal the registered tool name.
    Give it a `label`, a one-line `blurb`, and a `category`.
 2. **Panel:** `McpServerTab.tsx` renders every manifest entry as a cell in its category's group.
    You do not edit the panel for a new tool - listing it in the manifest is enough.

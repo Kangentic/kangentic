@@ -5,8 +5,8 @@ import { useProjectStore } from '../stores/project-store';
 import { useSessionStore } from '../stores/session-store';
 import { usePopOutStore } from '../stores/pop-out-store';
 import { findSessionForTask } from '../stores/session-store/session-index';
-import { popOutInstanceKey } from '../../shared/pop-out';
-import { isCommandTerminalSession } from '../../shared/session-owner';
+import { popOutInstanceKey } from '../../shared/pop-out/pop-out';
+import { isCommandTerminalSession } from '../../shared/sessions/session-owner';
 import { isAnyOverlayOpen } from '../utils/overlay-gate';
 import { resolveFocusedWindowTerminal } from '../utils/dictation-target';
 import { panelArrivalSessionId } from './useTerminalResize';
@@ -212,7 +212,8 @@ export function useCycleShortcuts(options: CycleShortcutsOptions): void {
     const panelCanShow = !taskWindow
       && panel.rendered
       && !panel.forceCollapsed
-      && !sessionState.mobileTerminalStreamedSessionIds.includes(target.sessionId);
+      && !sessionState.mobileTerminalStreamedSessionIds.includes(target.sessionId)
+      && !sessionState.terminalsElsewhere.includes(target.sessionId);
     if (panelCanShow) {
       // Select first, so the expand's arrival-focus claim names the target.
       sessionState.selectActiveSession(target.sessionId);

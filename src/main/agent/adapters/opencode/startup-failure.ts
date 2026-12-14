@@ -1,5 +1,5 @@
 import { identifyLoginFailure } from '../../shared/user-setup-failure';
-import type { UserSetupMatch } from '../../../../shared/user-configuration-error';
+import type { UserSetupMatch } from '../../../../shared/error-reporting/user-configuration-error';
 
 /**
  * OpenCode's own words, read out of the 1.18.31 binary. Its config errors are not

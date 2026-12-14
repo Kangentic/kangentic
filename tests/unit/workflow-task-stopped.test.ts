@@ -14,7 +14,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { ActivityState, Session, Swimlane, Task } from '../../src/shared/types';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
-import { isStoppedOnBoard } from '../../src/shared/workflow-lock';
+import { isStoppedOnBoard } from '../../src/shared/workflows/workflow-lock';
 
 const hoisted = vi.hoisted(() => ({ inFlightSpawns: {} as Record<string, string> }));
 

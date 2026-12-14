@@ -50,7 +50,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { EventType } from '../../../../shared/types';
 import type { SessionEvent } from '../../../../shared/types';
-import { toForwardSlash } from '../../../../shared/paths';
+import { toForwardSlash } from '../../../shared/paths';
 import { buildBridgeCommand, filterKangenticHooks, type HookShell } from '../../shared/hook-utils';
 import { resolveBridgeScript } from '../../shared/bridge-utils';
 import {

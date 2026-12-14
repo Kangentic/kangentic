@@ -10,7 +10,7 @@ sources:
   - resource: src/renderer/stores/board-store/task-move-confirm-slice.ts
   - resource: src/renderer/stores/board-store/task-completion-slice.ts
   - resource: src/renderer/stores/session-store.ts
-  - resource: src/shared/queue-place.ts
+  - resource: src/shared/sessions/queue-place.ts
   - resource: src/renderer/stores/session-lifecycle-hooks.ts
   - resource: src/renderer/stores/hmr-store-pin.ts
   - resource: src/renderer/utils/hmr-resync-scheduler.ts
@@ -46,7 +46,7 @@ State: `sessions`, `activeSessionId`, `detailTaskId`, `dialogSessionIds`, `sessi
 - **HMR refresh** - A pin alone kept the actions the store was built with at boot, so an action a merge added (#1052's `requestBrowserNavigate`) never reached a long-running dogfood window until a full reload. On every re-eval the pinned stores now call `refreshPinnedStore` (`stores/hmr-store-pin.ts`), which runs the new initializer against the preserved store and takes only its new or changed actions and the keys the live store lacks. Live data is untouched, and an unchanged action keeps its identity, so effects keyed on it do not re-run. Module state the actions share sits in one object every evaluation reads (`sharedModuleState`: `sessionModuleState.syncController` here, and one per slice), never in a `let`. Every pinned store refreshes, the window-manager layers included: each layer's id counters live on its pinned `WindowManager` (`sequences`), so a refreshed action keeps numbering where the old one stopped. `tests/unit/hmr-resync.test.ts` requires the refresh of every pinned store.
 - **Project switch cleanup** -- On project switch, `activeSessionId`, `dialogSessionIds`, `detailTaskId`, `sessionUsage`, and `sessionEvents` are cleared before re-syncing. A generation counter invalidates in-flight syncs from the previous project. `sessionActivity` and `sessions` are preserved for sidebar badge rendering. After sync completes, any `_pendingOpenTaskId` (set by notification click) is applied and cleared.
 - **Event capping** -- max 500 events per session to bound DOM size in ActivityLog.
-- **Queue place.** `queueSnapshot` is main's report of who waits for a slot and why (`sessions.getQueueSnapshot`, `sessions.onQueueChanged`), since only main sees columns, order and other projects' titles. `useQueuePlace(sessionId)` reads a session's place through `queuePlaceOf` (`src/shared/queue-place.ts`). Both counts are of waiting tasks. A task its column does not hold back waits for a free agent slot, and that line leaves out what a column holds back, because the queue skips those tasks.
+- **Queue place.** `queueSnapshot` is main's report of who waits for a slot and why (`sessions.getQueueSnapshot`, `sessions.onQueueChanged`), since only main sees columns, order and other projects' titles. `useQueuePlace(sessionId)` reads a session's place through `queuePlaceOf` (`src/shared/sessions/queue-place.ts`). Both counts are of waiting tasks. A task its column does not hold back waits for a free agent slot, and that line leaves out what a column holds back, because the queue skips those tasks.
 
 ## ConfigStore (`config-store.ts`)
 

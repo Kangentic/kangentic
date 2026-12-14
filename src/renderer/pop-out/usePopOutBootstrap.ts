@@ -6,7 +6,7 @@ import { setTerminalGraphicsSupport } from '../utils/terminal-webgl';
 import { createHmrResyncScheduler } from '../utils/hmr-resync-scheduler';
 import type { HmrResyncScheduler } from '../utils/hmr-resync-scheduler';
 import { getSurface } from './surface-registry';
-import type { PopOutDescriptor } from '../../shared/pop-out';
+import type { PopOutDescriptor } from '../../shared/pop-out/pop-out';
 
 /**
  * The minimal bootstrap a standalone pop-out window needs, in place of App.tsx's

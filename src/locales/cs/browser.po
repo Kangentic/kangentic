@@ -79,6 +79,10 @@ msgctxt "Action"
 msgid "Clear"
 msgstr "Vymazat"
 
+#: src/renderer/components/browser/annotations/AnnotationBar.tsx
+msgid "Click an element or drag to draw"
+msgstr ""
+
 #: src/renderer/components/browser/BrowserPane.tsx
 #, fuzzy
 msgid "Close browser"
@@ -103,16 +107,6 @@ msgstr "Odeslání agentovi se nezdařilo"
 #, fuzzy
 msgid "Default URL saved"
 msgstr "Výchozí adresa URL uložena"
-
-#: src/renderer/components/browser/annotations/AnnotationBar.tsx
-#, fuzzy
-msgid "Draw"
-msgstr "Kreslit"
-
-#: src/renderer/components/browser/annotations/AnnotationBar.tsx
-#, fuzzy
-msgid "Draw on the page"
-msgstr "Kreslit na stránku"
 
 #: src/renderer/components/browser/BrowserEmptyState.tsx
 #, fuzzy
@@ -173,6 +167,11 @@ msgstr "Místní vývojový server, staging, produkce nebo jakákoli stránka ht
 #, fuzzy
 msgid "Made on {madeOn}. Still sent, with the capture taken there."
 msgstr "Vytvořeno na {madeOn}. Přesto se odešle se snímkem pořízeným tam."
+
+#: src/renderer/components/browser/annotations/AnnotationBar.tsx
+msgctxt "Browser pane tool that picks elements and draws on the page"
+msgid "Mark"
+msgstr ""
 
 #: src/renderer/components/browser/annotations/AnnotationBar.tsx
 #, fuzzy
@@ -303,11 +302,6 @@ msgstr "Uložit jako výchozí pro projekt"
 msgid "Save as project default for all tasks"
 msgstr "Uložit jako výchozí pro projekt pro všechny úlohy"
 
-#: src/renderer/components/browser/annotations/AnnotationBar.tsx
-#, fuzzy
-msgid "Select element"
-msgstr "Vybrat prvek"
-
 #: src/renderer/components/browser/annotations/AnnotationComposer.tsx
 #: src/renderer/components/browser/BrowserPane.tsx
 #, fuzzy
@@ -335,8 +329,9 @@ msgid "The Kangentic browser opens it for this project."
 msgstr "Prohlížeč Kangentic ji pro tento projekt otevře."
 
 #: src/renderer/components/browser/captureComposite.ts
+#, fuzzy
 msgid "The page gave no screenshot"
-msgstr ""
+msgstr "Stránka neposkytla žádný snímek obrazovky"
 
 #: src/renderer/components/browser/BrowserCrashedState.tsx
 #, fuzzy

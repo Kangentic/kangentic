@@ -23,7 +23,7 @@
  * so `node <main>/scripts/release-changelog.mjs` reads main even from a release worktree.
  *
  * Prints the entry, then one summary line that names how many commits it skipped, zero included,
- * then each skipped commit's hash and subject.
+ * then each skipped commit's hash and subject, then each entry line that still names a board task.
  * Exit 0 on success. Exit 2 for a usage error, a range with nothing to release, a CHANGELOG.md with
  * no marker, or one that already holds an entry for <version>.
  */
@@ -52,6 +52,10 @@ const CONVENTIONAL_SUBJECT = /^(feat|fix|chore|docs|refactor|test|style|perf|ci|
  * number GitHub gives its pull request instead.
  */
 const TRAILING_NUMBER = /\s*\(#\d+\)\s*$/;
+/** The same number written as prose, "pin the run order for task 12" (v0.72.0 wrote two). */
+const TRAILING_TASK_PHRASE = /\s+for task #?\d+\s*$/i;
+/** A task number left anywhere else in a line, which a person has to reword. */
+const TASK_NUMBER = /\btasks? #?\d+/i;
 
 /**
  * Parse `git log --format=%x1e%h%x1f%p%x1f%s --name-only` into one record per commit. A merge has
@@ -86,10 +90,10 @@ export function isReviewRecord(commit) {
 
 /**
  * Which section a subject belongs in, and its text with the conventional prefix and a trailing
- * `(#N)` stripped.
+ * `(#N)` or `for task N` stripped.
  */
 export function classifySubject(fullSubject) {
-  const subject = fullSubject.replace(TRAILING_NUMBER, '');
+  const subject = fullSubject.replace(TRAILING_NUMBER, '').replace(TRAILING_TASK_PHRASE, '');
   const match = CONVENTIONAL_SUBJECT.exec(subject);
   let section;
   let text;
@@ -125,13 +129,16 @@ const SECTION_TITLES = [
 export function buildEntry({ version, date, commits }) {
   const sections = { breaking: [], features: [], fixes: [], other: [] };
   const skippedCommits = [];
+  const taskNumberLines = [];
   for (const commit of commits) {
     if (isReviewRecord(commit)) {
       skippedCommits.push(commit);
       continue;
     }
     const { section, text } = classifySubject(commit.subject);
-    sections[section].push(`- ${text} (${commit.hash})`);
+    const line = `- ${text} (${commit.hash})`;
+    sections[section].push(line);
+    if (TASK_NUMBER.test(text)) taskNumberLines.push(line);
   }
   let entry = `## [v${version}] - ${date}\n`;
   for (const [key, title] of SECTION_TITLES) {
@@ -140,7 +147,7 @@ export function buildEntry({ version, date, commits }) {
   }
   const counts = Object.fromEntries(SECTION_TITLES.map(([key]) => [key, sections[key].length]));
   const skipped = skippedCommits.length;
-  return { entry, included: commits.length - skipped, skipped, skippedCommits, counts };
+  return { entry, included: commits.length - skipped, skipped, skippedCommits, taskNumberLines, counts };
 }
 
 /**
@@ -169,6 +176,11 @@ export function formatSummary({ version, included, skipped, counts }) {
 /** One line per skipped commit, so a dry run shows exactly what the entry leaves out. */
 export function formatSkippedCommits(skippedCommits) {
   return skippedCommits.map((commit) => `  skipped ${commit.hash} ${commit.subject}`).join('\n');
+}
+
+/** One line per entry line that still names a board task, which must not reach the public changelog. */
+export function formatTaskNumberLines(taskNumberLines) {
+  return taskNumberLines.map((line) => `  names a board task: ${line}`).join('\n');
 }
 
 /** The entry's date when --date is not given: `now` as a local YYYY-MM-DD. */
@@ -232,6 +244,7 @@ function main(argv) {
   console.log(result.entry);
   console.log(`${formatSummary({ version, ...result })}${write ? ', written to CHANGELOG.md' : ', dry run (nothing written)'}`);
   if (result.skipped > 0) console.log(formatSkippedCommits(result.skippedCommits));
+  if (result.taskNumberLines.length > 0) console.log(formatTaskNumberLines(result.taskNumberLines));
   return 0;
 }
 

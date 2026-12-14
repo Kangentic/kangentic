@@ -7,7 +7,7 @@ import {
   labelHeadlessParse,
 } from '../../src/main/pty/buffer/headless-frame';
 import { setSyncSpanLabelSink } from '../../src/main/diagnostics/event-loop-lag';
-import { activateUnicode11 } from '../../src/shared/xterm-unicode11';
+import { activateUnicode11 } from '../../src/shared/terminal/xterm-unicode11';
 
 /**
  * Cold-replay a serialized frame into a fresh parser, exactly as the renderer

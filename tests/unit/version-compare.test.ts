@@ -4,7 +4,7 @@
  * #1264). A wrong order puts an older build above a newer one.
  */
 import { describe, expect, it } from 'vitest';
-import { compareVersions } from '../../src/shared/version-compare';
+import { compareVersions } from '../../src/shared/release/version-compare';
 
 describe('compareVersions', () => {
   it('orders prerelease numbers by value, not as text', () => {

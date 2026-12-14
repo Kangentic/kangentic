@@ -24,7 +24,7 @@ import { decodeJsonlCursor, encodeJsonlCursor } from './shared/jsonl-history-pag
 import { readArchivedPage } from '../retrieval/archive/transcript-archive';
 import { touchBounded } from './shared/bounded-lru';
 import { SessionRepository } from '../db/repositories/session-repository';
-import { HISTORY_PAGE_BYTES } from '../../shared/conversation-history';
+import { HISTORY_PAGE_BYTES } from '../../shared/conversation/conversation-history';
 import type {
   TranscriptEntry,
   TranscriptHistoryPage,

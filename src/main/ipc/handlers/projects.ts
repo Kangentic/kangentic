@@ -42,11 +42,14 @@ import { applyRuntimeConfig } from '../../config/apply-runtime-config';
 import { autoSpawnForTask, ensureLocalIgnores, leftoverSweepOptions, reapTaskLeftovers } from '../helpers';
 import { closeProjectTaskWindows, closeTaskWindows } from '../helpers/task-windows';
 import { endWorkflowAgentsOfProject } from '../../workflows/workflow-agent';
+import { endDesignAgentsOfProject } from '../../artifacts/design-agent';
 import { detachProjectFromWorkflows } from '../../workflows/workflow-project-delete';
 import { searchProjectEntries } from '../helpers/project-entry-search';
 import { discardProjectSpares, sweepSpareWorktreesAtOpen } from '../helpers/spare-worktrees';
 import { notifyConversationExpired } from '../helpers/task-git';
 import { rideHeldCarriedByReplay } from '../../held-messages/held-messages';
+import { resolveInjectionVerifier } from '../helpers/agent-spawn';
+import { deliverOwedMessages } from '../helpers/owed-message-delivery';
 import { clearConversationExpired } from '../helpers/pending-conversation-expired';
 import { trackEvent } from '../../analytics/analytics';
 import { bucketTaskCount } from '../../analytics/usage';
@@ -61,9 +64,10 @@ import { retrievalClient } from '../../retrieval/retrieval-client';
 import { repairToolBreakdownDurations } from '../helpers/tool-breakdown-repair';
 import type { Project, ProjectCreateInput, ProjectGroup, Task, ProjectSearchEntriesInput, ProjectRelocateOptions, ProjectPathProbe, ProjectEnsureGitResult, ProjectOpenByPathOverrides } from '../../../shared/types';
 import type { IpcContext } from '../ipc-context';
-import { RefusalError } from '../../../shared/refusal';
+import { RefusalError } from '../../../shared/error-reporting/refusal';
 import { reportRecoveryPassFailure } from '../helpers/recovery-report';
-import { announceTaskWrite } from '../helpers/task-write-announce';
+import { announceTaskBoardChange } from '../helpers/task-write-announce';
+import { sendToRenderer } from '../send-to-renderer';
 import { refreshIssueLinkTitles } from '../../issue-links/issue-link-refresh';
 import { handlerStepReporter } from '../helpers/handler-step-report';
 import {
@@ -139,6 +143,7 @@ export async function cleanupProject(context: IpcContext, projectId: string, pro
     console.warn(`[PROJECT_DELETE] Project path does not exist: ${projectPath} -- skipping filesystem cleanup`);
     // An agent started before the folder went still runs.
     await endWorkflowAgentsOfProject(context, projectId);
+    await endDesignAgentsOfProject(context, projectId);
     // Its tasks' agents too, and then their pop-outs, which would otherwise
     // outlive the project.
     await closeUnlistedTaskWindows(context, projectId);
@@ -224,6 +229,8 @@ export async function cleanupProject(context: IpcContext, projectId: string, pro
   if (!tasksRead) await closeUnlistedTaskWindows(context, projectId);
   // Its workflows' own agents run in the project root, which goes below.
   await endWorkflowAgentsOfProject(context, projectId);
+  // Its tasks' Design agents work in their worktrees, which go below.
+  await endDesignAgentsOfProject(context, projectId);
 
   // Kill whatever every task of the project left running, archived ones too,
   // once their sessions have exited and before the worktrees go: a live
@@ -531,6 +538,48 @@ function runStartupCleanup(
 }
 
 /**
+ * Look up the titles of a project's untitled issue links in the background, and
+ * tell the board which tasks gained one: the desktop board over the toast-free
+ * push a PR link or an artifact uses, the phone and the monitor over the bus.
+ * `announceTaskWrite` would not reach the desktop board, since no window made
+ * this write.
+ */
+function startIssueTitleRefresh(context: IpcContext, project: Project, db: Database.Database): void {
+  void refreshIssueLinkTitles(project.id, db)
+    .then((taskIds) => {
+      if (taskIds.length === 0 || isShuttingDown()) return;
+      sendToRenderer(context.mainWindow, IPC.TASK_PR_LINK_CHANGED, project.id);
+      announceTaskBoardChange(context, project.id, { change: 'task-updated', ids: taskIds });
+    })
+    .catch((error) => {
+      // The links keep no title until the next open tries again.
+      console.error(`[PROJECT_OPEN] Issue title refresh failed for ${project.name}:`, error);
+      reportRecoveryPassFailure('issue_titles', error);
+    });
+}
+
+/**
+ * The title refresh for a warm reopen, which runs no cold-open pass: a link saved
+ * untitled this run would otherwise wait for the next launch. Deferred off the
+ * switch critical path, so the quit may have begun or the project been deleted by
+ * then, and neither may reopen its database.
+ */
+function scheduleIssueTitleRefresh(context: IpcContext, project: Project): void {
+  setImmediate(() => {
+    if (isShuttingDown()) return;
+    runWithProjectLogContext(project.name, () => {
+      try {
+        const db = getExistingProjectDb(project.id);
+        if (db) startIssueTitleRefresh(context, project, db);
+      } catch (error) {
+        console.error(`[PROJECT_OPEN] Issue title refresh could not start for ${project.name}:`, error);
+        reportRecoveryPassFailure('issue_titles', error);
+      }
+    });
+  });
+}
+
+/**
  * What a cold open does once its database is open: verify ownership, sweep, bring
  * back what the database says was running, then start what its spawning columns
  * are missing. A foreign folder gets no recovery: its database may be a copy, and
@@ -553,15 +602,7 @@ async function runColdOpenPasses(
   const boardProfiles = (): ReturnType<IpcContext['boardConfigManager']['getBoardProfiles']> => context.boardConfigManager.getBoardProfiles(project.path);
   // Issue links saved without a title get one now, in the background: it reads
   // trackers, not the folder, so the standing does not gate it.
-  void refreshIssueLinkTitles(project.id, repositories.db)
-    .then((taskIds) => {
-      if (taskIds.length > 0) announceTaskWrite(context, null, project.id, { change: 'task-updated', ids: taskIds });
-    })
-    .catch((error) => {
-      // The links keep no title until the next open tries again.
-      console.error(`[PROJECT_OPEN] Issue title refresh failed for ${project.name}:`, error);
-      reportRecoveryPassFailure('issue_titles', error);
-    });
+  startIssueTitleRefresh(context, project, repositories.db);
   try {
     runStartupCleanup(context, project, standing, repositories);
     if (recovers) {
@@ -717,8 +758,8 @@ async function snapshotWhenConnected(context: IpcContext, hostId: string): Promi
 /**
  * What every recovery pass passes `resumeSuspendedSessions` beyond its
  * positional inputs: the expired-conversation notice, the held messages an owed
- * column message already carries, and the project's own
- * team-shared default base branch for the recap (read by path, since a pass
+ * column message already carries, the messages still to type, and the project's
+ * own team-shared default base branch for the recap (read by path, since a pass
  * also runs for projects not on screen).
  */
 function recoveryOptions(
@@ -731,6 +772,13 @@ function recoveryOptions(
     onConversationExpired: (notice) => notifyConversationExpired(context, notice),
     // The owed message holds any held messages that rode the queued command.
     onOwedPromptReplayed: (replay) => rideHeldCarriedByReplay(context, replay),
+    // The column messages a queued start had yet to type at its agent.
+    onMessagesOwed: (owed) => {
+      const database = getProjectDb(owed.projectId);
+      const sessionRepo = new SessionRepository(database);
+      const agent = new TaskRepository(database).getById(owed.taskId)?.agent ?? null;
+      deliverOwedMessages(context, sessionRepo, { ...owed, verifier: resolveInjectionVerifier(agent, sessionRepo, owed.taskId) });
+    },
     boardDefaultBaseBranch: context.boardConfigManager.getDefaultBaseBranchForPath(projectPath) ?? null,
     ...(context.remoteHosting ? { rejoinRemote: { snapshot: (hostId: string) => snapshotWhenConnected(context, hostId) } } : {}),
   };
@@ -914,6 +962,8 @@ export async function openProjectByPath(context: IpcContext, projectPath: string
       console.error('[PROJECT_OPEN] Cold open failed:', error);
       reportRecoveryPassFailure('cold_open', error);
     }));
+  } else {
+    scheduleIssueTitleRefresh(context, project);
   }
 
   return project;
@@ -1393,6 +1443,8 @@ export function registerProjectHandlers(context: IpcContext): void {
           startToolBreakdownRepair(project);
         });
       });
+    } else {
+      scheduleIssueTitleRefresh(context, project);
     }
   });
 

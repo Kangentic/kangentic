@@ -38,7 +38,7 @@ const { PICKED_DIFF_INLINE_LIMIT } = await import('../../src/main/changes-commen
 const { MOVE_MESSAGE_MAX_CHARS } = await import('../../src/main/agent/commands/move-message-limit');
 const { PasteSubmitError } = await import('../../src/main/pty/terminal-submit');
 const { sessionCaptureDir } = await import('../../src/main/ipc/helpers/session-captures');
-const { RefusalError } = await import('../../src/shared/refusal');
+const { RefusalError } = await import('../../src/shared/error-reporting/refusal');
 
 let projectRoot: string;
 let hasLiveSession: boolean;

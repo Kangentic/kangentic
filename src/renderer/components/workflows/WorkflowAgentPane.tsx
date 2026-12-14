@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { Bot, Info, LoaderCircle, MessageSquare, PanelLeftClose, PanelLeftOpen, Play, Search, Settings, X } from 'lucide-react';
-import { isActive, requiresUserInteraction } from '../../../shared/activity-state';
-import { workflowAgentChoice, workflowAgentSetupGap } from '../../../shared/workflow-agent-choice';
-import { awaitsFirstAgent } from '../../../shared/workflow-agent-first-open';
+import { isActive, requiresUserInteraction } from '../../../shared/activity-engine/activity-state';
+import { workflowAgentChoice, workflowAgentSetupGap } from '../../../shared/workflows/workflow-agent-choice';
+import { awaitsFirstAgent } from '../../../shared/workflows/workflow-agent-first-open';
 import { openWorkflowAgentSettings } from './open-workflow-agent-settings';
 import { useSessionStore } from '../../stores/session-store';
 import { selectAgentSession, useWorkflowAgentWorking } from '../../hooks/useWorkflowAgentWorking';

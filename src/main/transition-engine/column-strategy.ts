@@ -22,7 +22,7 @@
  */
 
 import { hasGuard, hasGuardBesidesTaskLines, rowMatchesTaskFilter } from '../automations/row-guards';
-import type { FilterableTaskFacts } from '../../shared/automation-filter';
+import type { FilterableTaskFacts } from '../../shared/automations/automation-filter';
 import type {
   AutoCommandMode,
   BoardProfile,

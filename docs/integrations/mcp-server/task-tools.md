@@ -1,7 +1,7 @@
 ---
 type: Reference
 title: Task tools
-description: "Parameters and guards for creating, updating, moving, reordering, deleting and PR-linking board tasks over MCP: kangentic_create_task's call-time override validation, cross-project routing check, branch conflict guard and 500-task cap, update_task description edits, move_task slots and message hand-off, and the guard that refuses an agent's teardown of another task's running work."
+description: "Parameters and guards for creating, updating, moving, reordering, deleting and PR-linking board tasks over MCP: kangentic_create_task's call-time override validation, cross-project routing check, branch conflict guard and 500-task cap, update_task description edits, move_task slots and message hand-off, and the guard that refuses an agent's teardown of another task's running work, or asks the owner first when it only resets the task."
 tags: [mcp, tasks, create, move]
 sources:
   - resource: src/main/agent/mcp-http/task-tools.ts
@@ -10,6 +10,7 @@ sources:
   - resource: src/main/agent/mcp-http/handler-helpers.ts
   - resource: src/main/agent/commands/task-commands.ts
   - resource: src/main/agent/commands/running-work-guard.ts
+  - resource: src/main/running-work-approval/
   - resource: src/main/ipc/helpers/task-running-work.ts
   - resource: src/main/git/worktree-head.ts
   - resource: src/main/agent/mcp-project-context.ts
@@ -33,7 +34,7 @@ The done-role column is refused. A task created there would be archived off the 
 | `description` | string | No | Task description, supports markdown (max 27500 chars for a board task; a backlog item is capped at 10000 and an over-cap backlog description is rejected) |
 | `column` | string | No | Target column name (case-insensitive). Defaults to To Do. Pass `"Backlog"` to route to the backlog staging area instead of the board. |
 | `priority` | number | No | Priority, default 0: an index into the project's priority scale, which a person can rename, reorder and extend in the Priorities popover, up to 7 levels. 0 is the bottom entry and shows nothing on a card. A number past the end of the scale is refused with the scale listed. Applies to both board tasks and backlog items. |
-| `labels` | array | No | Labels for categorization. Each entry is a string or `{ name, color }` object. The tool description names the label palette (the colors the Labels editor offers, from `src/shared/label-palette.ts`); a plain string leaves a new label uncolored and keeps an existing label's color. Applies to both board tasks and backlog items. Call [kangentic_board_summary](task-read-tools.md#kangentic_board_summary) first to see the board's existing label vocabulary. Subject to the large-description drop; see the Labels with a long description note below. |
+| `labels` | array | No | Labels for categorization. Each entry is a string or `{ name, color }` object. The tool description names the label palette (the colors the Labels editor offers, from `src/shared/board/label-palette.ts`); a plain string leaves a new label uncolored and keeps an existing label's color. Applies to both board tasks and backlog items. Call [kangentic_board_summary](task-read-tools.md#kangentic_board_summary) first to see the board's existing label vocabulary. Subject to the large-description drop; see the Labels with a long description note below. |
 | `branchName` | string | No | Custom git branch name. Board tasks only - ignored when routed to the backlog. Recorded on the task and checked out when its worktree is created. Rejected if the branch is already checked out anywhere; see the Branch conflict guard note below. |
 | `baseBranch` | string | No | What the task's branch is cut from: a branch, a tag or a commit SHA (see [Base Branch Resolution](../../architecture/worktrees/worktree-lifecycle.md#a-base-is-a-branch-a-tag-or-a-commit)). A tag or commit needs a worktree or a `branchName` to start from. Board tasks only. |
 | `useWorktree` | boolean | No | Whether to use a git worktree. Omit to get one whenever the project allows worktrees. `false` means nothing is checked out at all - see the Working in the project directory note below. Ignored while the project has worktrees turned off (Settings > Git). Board tasks only. |
@@ -162,7 +163,7 @@ Returns the linked PR (number, url, state, merge readiness) on success. The repl
 
 ## kangentic_link_issue
 
-Links a tracker issue to a task, or takes one off. The card and task detail show each linked issue, and `/pull-request` writes `Fixes #n` for the task's GitHub issues in its repository. `issue` is an issue URL (GitHub, GitLab, Azure DevOps, Jira, Linear or Trello) or `#123`, which resolves against the project's GitHub or Azure DevOps remote: a GitHub issue, or an Azure DevOps work item. The title is read with the agent user's own `gh` or `az` sign-in, or the site's saved Backlog sign-in for Jira, Linear, GitLab and Bitbucket. A title that cannot be read leaves the link saved without one, and a pass when the project opens fills it in. An issue the tracker says does not exist is refused. A pull request that is not the task's own (one it sent to another repository, or one it depends on) links like an issue: a GitHub or Bitbucket PR shows as `#n`, a GitLab merge request or an Azure DevOps PR as `!n`, the card draws the tracker's logo and the title, and `/pull-request` never writes `Fixes` for it. A GitLab issue or merge request links on gitlab.com and on a self-managed server connected in Backlog > Import, path prefix included. One on a server with no saved sign-in is refused as not an issue link. Until the boot read of the saved sign-ins finishes, a self-managed server's merge request reads as an issue for that moment. A Bitbucket Data Center PR is not read as a link, since the link parser knows bitbucket.org only. A Bitbucket issue is refused: bitbucket.org has none. A Bitbucket PR the saved sign-in cannot see answers 404 and is refused as not found, as a GitLab one is. The task's own pull request is refused, since the card shows it already. Nothing is written to the tracker.
+Links a tracker issue to a task, or takes one off. The card and task detail show each linked issue, and `/pull-request` writes `Fixes #n` for the task's GitHub issues in its repository. `issue` is an issue URL (GitHub, GitLab, Azure DevOps, Jira, Linear or Trello) or `#123`, which resolves against the project's GitHub or Azure DevOps remote: a GitHub issue, or an Azure DevOps work item. The title is read with the agent user's own `gh` or `az` sign-in, or the site's saved Backlog sign-in for Jira, Linear, GitLab and Bitbucket. A title that cannot be read leaves the link saved without one, and a pass each time the project opens fills it in. An issue the tracker says does not exist is refused. An Azure DevOps work item links once, whether its URL carries the project's name or its GUID. A pull request that is not the task's own (one it sent to another repository, or one it depends on) links like an issue: a GitHub or Bitbucket PR shows as `#n`, a GitLab merge request or an Azure DevOps PR as `!n`, the card draws the tracker's logo and the title, and `/pull-request` never writes `Fixes` for it. A GitLab issue or merge request links on gitlab.com and on a self-managed server connected in Backlog > Import, path prefix included. One on a server with no saved sign-in is refused as not an issue link. Until the boot read of the saved sign-ins finishes, a self-managed server's merge request reads as an issue for that moment. A Bitbucket Data Center PR is not read as a link, since the link parser knows bitbucket.org only. A Bitbucket issue is refused: bitbucket.org has none. A Bitbucket PR the saved sign-in cannot see answers 404 and is refused as not found, as a GitLab one is. The task's own pull request is refused, since the card shows it already. Nothing is written to the tracker.
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
@@ -185,13 +186,18 @@ Move a task to a different column, optionally placing it at a chosen slot in tha
 | `message` | string | No | A message for the agent in the destination column (up to 20,000 characters, line breaks kept). It is delivered once that agent's turn ends, after the column's own On task enter automations, so the move and its hand-off are one call: a separate `kangentic_send_session_message` cannot reach a session the move itself is suspending or starting. When no agent runs where the task lands (a column that starts none, a paused agent), the message is held for the task's next agent ([Held messages](../../architecture/sessions/held-messages.md)); a move into Done holds nothing and drops it. When the move resumes the task's main conversation after isolated column sessions, a message leaves those sessions' final messages out of the return recap, since it usually repeats the last one ([Resume](../../architecture/sessions/resume.md)). Refused on a move that stays in the task's column, except from the task's own agent (see below). |
 | `project` | string | No | Project selector to target a different project |
 
-Naming the task's **current** column together with `position` repositions it in place. That path is
-presentation only: it does not change the task's column, session, worktree, or `session_id`, and it
+Naming the task's **current** column together with `position` repositions it in place. That path
+does not change the task's column, session, worktree, or `session_id`, and it
 deliberately does not run the move lifecycle at all - so it cannot disturb a drag the user has in
 flight for the same card. Repositioning counts slots among the *other* tasks in the column, so
 `position: 0` is the top and the highest legal slot is one less than the column's length; moving
 *into* a different column counts slots among that column's existing tasks, where the column's length
 is the appending slot.
+
+In a column with an [agent limit](column-tools.md#kangentic_update_column) the order is the column's
+line, and `position` is a slot as the board draws it: running agents on top, then tasks in line, then
+paused tasks and tasks with no agent. A slot above the running agents lands first in line, and one
+among the paused tasks lands last in line. The reply's `position` is the slot it landed in.
 
 `position` has no useful effect when moving into Done, which archives the task and takes it off the
 board.
@@ -262,13 +268,15 @@ read and your write simply sinks below the ones you named instead of failing the
 Read the current order first with [kangentic_list_tasks](task-read-tools.md#kangentic_list_tasks) or
 [kangentic_get_column_detail](column-tools.md#kangentic_get_column_detail).
 
-Reordering is presentation only. It never changes a task's column and never spawns, suspends, or
-otherwise touches a session or worktree - use [kangentic_move_task](#kangentic_move_task) to change
-a task's column. An ID that names a task in another column (or an archived one) is rejected rather
+Reordering never changes a task's column and never suspends or otherwise touches a session or
+worktree - use [kangentic_move_task](#kangentic_move_task) to change a task's column. In a column
+with an [agent limit](column-tools.md#kangentic_update_column) the order decides which waiting task
+starts next. Running tasks stay on top whatever the order says, and a paused task keeps the place it
+was given for when it resumes. An ID that names a task in another column (or an archived one) is rejected rather
 than silently moved. Duplicate IDs are rejected too.
 
-Returns the column's resulting order as `{ id, displayId, position }` entries; the rendered message
-echoes the first 25 display IDs.
+Returns the column's resulting order, as the board draws it, as `{ id, displayId, position }`
+entries; the rendered message echoes the first 25 display IDs.
 
 ## kangentic_delete_task
 
@@ -284,7 +292,7 @@ An agent's delete of another task answers to the [running-work guard](#running-w
 
 ### Running-work guard
 
-An agent cannot end another task's running work. An agent deleted four tasks it had filed, after folding their work into its own commit, and one of them had a live agent and its own branch. Nothing refused, and both went.
+An agent cannot end another task's running work on its own. An agent deleted four tasks it had filed, after folding their work into its own commit, and one of them had a live agent and its own branch. Nothing refused, and both went.
 
 Running work is any of these, read at the call from the session registry and git, never from `task.session_id`, which outlives a natural exit:
 
@@ -296,7 +304,9 @@ Running work is any of these, read at the call from the session registry and git
 | Call | Refused for |
 |------|-------------|
 | `kangentic_delete_task` | All four |
-| `kangentic_move_task` to the To Do role column, renamed or not | All four |
+| `kangentic_move_task` to the To Do role column, renamed or not | All four, until [the owner approves it](#approving-a-reset) |
+| [kangentic_send_workflow_task_to_todo](workflow-tools.md#kangentic_send_workflow_task_to_todo) | The same as a move to To Do |
+| [kangentic_start_workflow](workflow-tools.md#kangentic_start_workflow), when a started task in it waits for another | Any such task, until the owner approves it |
 | `kangentic_move_task` to Done | A live agent, uncommitted files, a worktree git cannot read. Not commits, counted or not: Done keeps the branch and the conversation, and moving the task back resumes it. |
 | [kangentic_run_automation](automation-tools.md#kangentic_run_automation) on a Move to column row aimed at To Do or Done | The same as the move |
 
@@ -306,11 +316,35 @@ The error is a recoverable `isError` result that names what would be lost, says 
 Refused: #12 "Fix the importer" has running work: a live agent and 3 commits on task/importer not on main. Deleting it would end that work, so nothing was changed. Ask the user what to do. Only they can delete it, from the board. Do not retry this or work around it.
 ```
 
-No parameter overrides it. An agent could set one on its own, and nothing on the MCP path can show that a person asked, so the person's own delete or drag is the confirmation. Those never reach this guard, and neither does the phone: `CommandContext.callerKind` is `'agent'` only where an MCP tool builds the handler's context, never from a parameter. A caller with no task, such as a Command Terminal or an outside MCP client, is still an agent. A context that cannot read a task's running work refuses the call too, and so does a read that throws. That refusal says the task's running work could not be read, whatever the task holds.
+No parameter overrides it, since an agent could set one on its own. A person's own delete or drag is the confirmation. Those never reach this guard, and neither does the phone: `CommandContext.callerKind` is `'agent'` only where an MCP tool builds the handler's context, never from a parameter. A caller with no task, such as a Command Terminal or an outside MCP client, is still an agent. A context that cannot read a task's running work refuses the call too, and so does a read that throws. That refusal says the task's running work could not be read, whatever the task holds.
 
-Allowed: a task with nothing above, and a task's own agent acting on its own task, in its main session or an isolated column's. A task with no `worktree_path` has no commits to lose, because a teardown reaches the branch only through that field. A row that names a folder now gone, with a branch, is refused for a delete or a To Do move. Its commits were never counted, and the teardown deletes that branch next. A Done move goes ahead, since Done keeps the branch.
+Allowed: a task with nothing above, and a task's own agent acting on its own task, in its main session or an isolated column's. A task with no `worktree_path` has no commits to lose here, because this guard reaches the branch only through that field. A phone's To Do move counts such a task's kept branch itself (`probeKeptBranch`), since the next launch deletes it. A row that names a folder now gone, with a branch, is refused for a delete or a To Do move. Its commits were never counted, and the teardown deletes that branch next. A Done move goes ahead, since Done keeps the branch.
 
 Other paths to the same teardown do not reach another task's work. There is no agent move to the Backlog, since `BACKLOG_DEMOTE` is renderer IPC and "Backlog" is not a column. [kangentic_move_task_to_project](project-tools.md#kangentic_move_task_to_project) refuses anything outside To Do, with a session, or with a worktree on disk. [kangentic_delete_workflow](workflow-tools.md#kangentic_delete_workflow)'s `deleteNeverStarted` deletes only a task with no session, worktree or session record. A Move to column row at a turn end acts on the task whose own turn ended, as the column's author configured it. It is not guarded: a turn-end row aimed at To Do or Done tears down that task's worktree whatever it holds.
+
+#### Approving a reset
+
+A call that only resets tasks to To Do can go ahead once the owner says yes in the conversation it came from (`src/main/running-work-approval/`, #1431). The first call changes nothing and returns the question for the agent to put to its owner:
+
+```
+This resets 2 running tasks. Any progress will be lost.
+- Task #212
+- Task #214
+Do you want to proceed?
+```
+
+The agent asks, with its question tool when it has one, and makes the same call again. Kangentic reads the answer from the agent's transcript. It is never a tool parameter.
+
+Two callers may ask: a Command Terminal, and a task's agent in a turn its owner started. Kangentic must also be able to read the agent's messages back (`canReadTurnUserMessages`, Claude today). Every other caller gets the refusal above, and so does a delete, a move to Done or `kangentic_run_automation`.
+
+- **Where it reads.** The reply carries a random marker. Kangentic finds the tool result that holds it, in the last 4 MB of the transcript, and reads only what came after. Text Kangentic or another agent typed into the session never counts. The phone's and dictation's does.
+- **What counts as yes.** The owner's last reply decides. It has to start with "yes", and what the agent showed just before it has to name every task as `#212` and say "reset". In a box of several questions, only the question's own text counts. An answer to some other question box is skipped. A yes that names one of the tasks ("yes, but leave #214 running") is not a yes, and the agent asks again.
+- **Anything else.** A reply that starts with "no" ends the question. Any other reply, or an Esc, changes nothing and the agent is told to ask again. With no answer yet after 3 seconds, it is told so and the question stays open. When the conversation cannot be read, it asks again under a new marker.
+- **One question for one request.** Calls made within 2 minutes of each other join one question, whose last reply lists every task. Each task uses the yes once.
+
+Open questions live in memory. A restart, `/clear`, or the end of the session drops them, and the agent asks again.
+
+#### What the guard does not see
 
 The guard stops a tool call. An agent with a shell can still run git. It reads once, at the call. A drag that lands after the read and before the move takes the task lock is not seen. The own-task exemption trusts the caller segment of the MCP URL, as the send guards do. A process that holds the per-launch token and names a session of the target task in its URL is treated as that task's own agent and skips this check. See [How the MCP server works](how-it-works.md#security).
 

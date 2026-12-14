@@ -19,7 +19,7 @@
 import { agentPathsForProjectPath } from './host-paths';
 import { hostAccessFor } from './host-transfer';
 import type { HostCommandResult } from './protocol/messages';
-import { RefusalError } from '../../shared/refusal';
+import { RefusalError } from '../../shared/error-reporting/refusal';
 
 /** The script is `$1`, an argument and never part of this text. */
 const WRAPPER = 'sh -c "$1" kangentic-script </dev/null >/dev/null 2>&1';

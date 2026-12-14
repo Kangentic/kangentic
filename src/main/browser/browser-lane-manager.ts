@@ -1,13 +1,15 @@
 import { BrowserWindow, screen, type WebContents } from 'electron';
 import { randomUUID } from 'node:crypto';
 import { browserPaneRegistry } from './browser-pane-registry';
-import { browserPartitionForOwner } from '../../shared/browser-partition';
+import { browserPartitionForOwner } from '../../shared/browser/browser-partition';
+import { ARTIFACT_VIEWER_PARTITION } from '../../shared/artifacts/artifact-viewer-protocol';
 import { syncJarFromIdentity } from './jar-seeder';
 import { applyBrowserUserAgent } from './browser-user-agent';
 import { installEmbeddedBrowserSessionPolicy } from './guest-session-policy';
 import { markBrowserGuestWebContents } from '../analytics/renderer-classification';
 import { armGuest, markAgentControl } from './passkey-guard';
 import { trackGuestCrash } from './guest-crash-state';
+import { RefusalError } from '../../shared/error-reporting/refusal';
 
 /**
  * Browser LANES: the OFFSCREEN form of a task's one browser surface.
@@ -62,6 +64,16 @@ import { trackGuestCrash } from './guest-crash-state';
  *     These are asymmetric with key events, so keys passing proves nothing.
  *   - Destroying one offscreen window leaves its siblings alive and driveable.
  *
+ * Re-measured on Electron 45.6.1, Windows, 2026-12-11, in a minimized app, after
+ * two Windows lane captures timed out (Sentry DESKTOP-46, 0.71.0 and 0.72.0). An
+ * idle lane still captured in 30 to 160 ms after minutes without a paint, so
+ * offscreen rendering still does not stall. What hung was a capture in flight
+ * when the page committed a new document (a reload, a cross-site load, a client
+ * redirect): it never answered while the lane painted on, and neither a
+ * repeating `capturePage` nor a repeating `invalidate()` changed that. A `<webview>`
+ * pane hung the same way. `captureScreenshot` in `cdp/cdp.ts` now sends the
+ * capture again at each commit; decision 44 has the table.
+ *
  * ## Cost, and why it stays bounded
  *
  * Each lane is a renderer process, which is inherent to any isolation
@@ -98,7 +110,8 @@ import { trackGuestCrash } from './guest-crash-state';
  *
  * Capture itself is unaffected: `Page.captureScreenshot` forces its own frame,
  * and an explicit `invalidate()` before capturing changed nothing (identical
- * byte counts at every frame rate tested).
+ * byte counts at every frame rate tested). On 45.6.1 a repeating `invalidate()`
+ * did not rescue a capture a document commit had cut off either (decision 44).
  */
 export const LANE_FRAME_RATE = 10;
 
@@ -572,6 +585,136 @@ export function destroyAllLanes(): void {
       lanes.delete(lane.laneId);
     }
   }
+  destroySnapshotWindows();
+}
+
+/** Snapshot and still pages in flight, destroyed with the lanes. */
+const snapshotWindows = new Set<BrowserWindow>();
+
+/**
+ * A one-shot offscreen page for the Artifacts view's "bring in a link" (#1370):
+ * it loads a URL in the owner's partition (so the person's sign-in carries
+ * over), hands the guest to `work` (which reads the page), and is destroyed.
+ *
+ * It is NOT a lane, on purpose. A lane is a task's one browser surface: it is
+ * registered for agents to drive, lights the card globe, marks the partition
+ * agent-controlled (`markAgentControl`, which then arms the person's own pane)
+ * and is refused beside a live pane. A snapshot is none of those. Nothing can
+ * drive it, nothing on screen changes, and it lives a few seconds. Its passkey
+ * requests still go to the virtual authenticator, since nobody can answer an
+ * OS dialog for a window nobody sees, but the mark is never set.
+ *
+ * Built here because this file is one of the three sanctioned `BrowserWindow`
+ * sites (pop-out-surface-registry.md), and swept with the lanes when the main
+ * window goes, so a snapshot in flight never keeps the app alive.
+ */
+export async function withSnapshotPage<T>(
+  input: { projectId: string; ownerKey: string; url: string },
+  work: (guest: WebContents) => Promise<T>,
+): Promise<T> {
+  const sweepGenerationAtEntry = laneSweepGeneration;
+  const partition = browserPartitionForOwner(input.projectId, input.ownerKey);
+  await new Promise<void>((resolve) => {
+    const seedCap = setTimeout(resolve, JAR_SEED_TIMEOUT_MS);
+    seedCap.unref?.();
+    void syncJarFromIdentity(partition, input.projectId).finally(() => {
+      clearTimeout(seedCap);
+      resolve();
+    });
+  });
+  if (sweepGenerationAtEntry !== laneSweepGeneration) throw new RefusalError('Kangentic is closing its windows. Try again.');
+
+  const window = new BrowserWindow({
+    show: false,
+    useContentSize: true,
+    width: DEFAULT_LANE_WIDTH,
+    height: DEFAULT_LANE_HEIGHT,
+    webPreferences: {
+      offscreen: { deviceScaleFactor: screen.getPrimaryDisplay().scaleFactor },
+      partition,
+      nodeIntegration: false,
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegrationInSubFrames: true,
+    },
+  });
+  snapshotWindows.add(window);
+  const guest = window.webContents;
+  markBrowserGuestWebContents(guest.id);
+  applyBrowserUserAgent(guest);
+  installEmbeddedBrowserSessionPolicy(guest.session);
+  try {
+    await armGuest(guest, 'lane');
+    try {
+      await loadLaneUrl(guest, input.url);
+    } catch (error) {
+      // refusal-wrap-ok: loadURL rejects for a page that failed to load or ran past its bound, which is the address or the server, not a defect
+      throw new RefusalError('The page did not load. Check the address, or open it in the task\'s browser first.', { cause: error });
+    }
+    if (window.isDestroyed()) throw new RefusalError('Kangentic is closing its windows. Try again.');
+    return await work(guest);
+  } finally {
+    snapshotWindows.delete(window);
+    if (!window.isDestroyed()) window.destroy();
+  }
+}
+
+/**
+ * A one-shot offscreen page for an Artifacts card's picture (#1370): the viewer
+ * page on the loopback artifact server, in the viewer's own partition. Not a
+ * lane, for the reasons `withSnapshotPage` gives, and simpler than a snapshot:
+ * it loads only Kangentic's page, so there is no jar to seed.
+ */
+export async function withArtifactStillPage<T>(
+  input: { url: string; width: number; height: number },
+  work: (guest: WebContents, resize: (width: number, height: number) => void) => Promise<T>,
+): Promise<T> {
+  const sweepGenerationAtEntry = laneSweepGeneration;
+  const window = new BrowserWindow({
+    show: false,
+    useContentSize: true,
+    // A picture of a tall board is taller than the screen, which macOS refuses a window by default.
+    enableLargerThanScreen: true,
+    width: input.width,
+    height: input.height,
+    webPreferences: {
+      offscreen: { deviceScaleFactor: 1 },
+      partition: ARTIFACT_VIEWER_PARTITION,
+      nodeIntegration: false,
+      contextIsolation: true,
+      sandbox: true,
+    },
+  });
+  snapshotWindows.add(window);
+  const guest = window.webContents;
+  markBrowserGuestWebContents(guest.id);
+  installEmbeddedBrowserSessionPolicy(guest.session);
+  // An artifact's page may play sound or open a window; a picture of it does neither.
+  guest.setAudioMuted(true);
+  guest.setWindowOpenHandler(() => ({ action: 'deny' }));
+  guest.setFrameRate(LANE_FRAME_RATE);
+  try {
+    await loadLaneUrl(guest, input.url);
+    if (window.isDestroyed() || sweepGenerationAtEntry !== laneSweepGeneration) throw new RefusalError('Kangentic is closing its windows. Try again.');
+    return await work(guest, (width, height) => {
+      if (!window.isDestroyed()) window.setContentSize(width, height);
+    });
+  } finally {
+    snapshotWindows.delete(window);
+    if (!window.isDestroyed()) window.destroy();
+  }
+}
+
+function destroySnapshotWindows(): void {
+  for (const window of [...snapshotWindows]) {
+    snapshotWindows.delete(window);
+    try {
+      if (!window.isDestroyed()) window.destroy();
+    } catch (error) {
+      // report-ok: a window that throws while it is destroyed is already going; the sweep must reach the rest.
+      console.warn('[browser-lane] Could not destroy a snapshot page:', error);
+    }
+  }
 }
 
 /** Test seam: drop bookkeeping without touching real windows. Resets the sweep
@@ -580,6 +723,7 @@ export function destroyAllLanes(): void {
  *  module state behind is how order-dependent tests start. */
 export function resetLanesForTests(): void {
   lanes.clear();
+  snapshotWindows.clear();
   laneSweepGeneration = 0;
   laneChangeListener = null;
 }

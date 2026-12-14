@@ -24,7 +24,7 @@ import type {
   Swimlane,
   Task,
 } from '../../../shared/types';
-import type { AutomationManifestEntry } from '../../../shared/automation-manifest';
+import type { AutomationManifestEntry } from '../../../shared/automations/automation-manifest';
 import type { HostScriptRunner } from '../../remote/host-script';
 
 /**

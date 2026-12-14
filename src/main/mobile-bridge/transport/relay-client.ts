@@ -463,7 +463,7 @@ export class RelayClient implements RedialableTransport, DialIdentifiedTransport
       url = new URL(this.relayUrl);
     } catch (error) {
       // A malformed relayUrl is a configuration bug, not a transient network
-      // hiccup - src/shared/relay.ts's resolveRelayUrl() guarantees a valid
+      // hiccup - src/shared/mobile-bridge/relay.ts's resolveRelayUrl() guarantees a valid
       // URL reaches every real caller, so this should be unreachable in
       // practice. Fail the connect() immediately rather than entering the
       // 500ms->30s backoff loop against a URL that can never parse.

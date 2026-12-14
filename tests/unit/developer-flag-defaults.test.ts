@@ -1,5 +1,5 @@
 /**
- * Unit tests for `defaultDeveloperFlag` (src/shared/developer-flag-defaults.ts).
+ * Unit tests for `defaultDeveloperFlag` (src/main/developer-flag-defaults.ts).
  *
  * This is the decision logic behind `safeReadDeveloperFlag` in
  * src/main/index.ts, extracted specifically because that file cannot itself
@@ -26,7 +26,7 @@
  *     it has a visible cost the user should opt into deliberately.
  */
 import { describe, it, expect } from 'vitest';
-import { defaultDeveloperFlag, type DeveloperFlagKey } from '../../src/shared/developer-flag-defaults';
+import { defaultDeveloperFlag, type DeveloperFlagKey } from '../../src/main/developer-flag-defaults';
 
 describe('defaultDeveloperFlag - previewInspectionServer / previewEvalEnabled', () => {
   it.each(['previewInspectionServer', 'previewEvalEnabled'] as const)(

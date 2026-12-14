@@ -1,4 +1,5 @@
 import { EventEmitter } from 'node:events';
+import { msg } from '@lingui/core/runtime-macro';
 import {
   bytesToHex,
   createPairingResponderHandshake,
@@ -12,6 +13,7 @@ import {
   type Transport,
 } from '@kangentic/protocol';
 import { MAX_DEVICE_NAME_LENGTH } from '../../../shared/types';
+import { translateText } from '../../i18n/main-i18n';
 import { addOrReplaceDevice } from '../roster-store';
 import type { BridgeIdentity } from '../identity';
 import { mobileBridgeReporter } from '../mobile-bridge-report';
@@ -134,7 +136,7 @@ export class PairingService extends EventEmitter {
     // only checked lazily when message 1 arrives, so a QR that is never
     // scanned would leave this ceremony (and startPairing()'s "already in
     // progress" guard) open indefinitely.
-    this.armPhaseTimer(this.remainingTokenTtlMs(), 'Timed out waiting for your phone. Pair again.');
+    this.armPhaseTimer(this.remainingTokenTtlMs(), translateText(msg`Timed out waiting for your phone. Pair again.`));
   }
 
   private remainingTokenTtlMs(): number {
@@ -166,7 +168,7 @@ export class PairingService extends EventEmitter {
   private handleMessage1(frame: Uint8Array): void {
     if (!this.activeToken || !this.activeTransport) return;
     if (!isPairingTokenValid(this.activeToken)) {
-      this.fail('Pairing token expired or already used');
+      this.fail(translateText(msg`Pairing token expired or already used`));
       return;
     }
 
@@ -220,17 +222,17 @@ export class PairingService extends EventEmitter {
       // public slot: the handshake state could not build its own reply, and
       // the pairing fails for a reason only this side can see.
       mobileBridgeReporter.report(error, { tags: { stage: 'pairing_write' } });
-      this.fail('Pairing handshake failed to construct the response');
+      this.fail(translateText(msg`Pairing handshake failed to construct the response`));
       return;
     }
 
     const phoneStaticPublicKey = attempt.getRemoteStaticKey();
     if (!phoneStaticPublicKey) {
-      this.fail('Pairing handshake did not yield the phone identity key');
+      this.fail(translateText(msg`Pairing handshake did not yield the phone identity key`));
       return;
     }
     if (!writeResult.split) {
-      this.fail('Pairing handshake did not complete after the expected messages');
+      this.fail(translateText(msg`Pairing handshake did not complete after the expected messages`));
       return;
     }
     // IKPSK0 has one message in each direction; index 0 is the
@@ -246,7 +248,7 @@ export class PairingService extends EventEmitter {
     // with the token already consumed and fail a ceremony that just succeeded.
     this.phase = 'sas-pending';
     const sas = deriveShortAuthenticationString(attempt.getHandshakeHash());
-    this.armPhaseTimer(SAS_PENDING_TIMEOUT_MS, 'Timed out waiting for your phone. Pair again.');
+    this.armPhaseTimer(SAS_PENDING_TIMEOUT_MS, translateText(msg`Timed out waiting for your phone. Pair again.`));
     try {
       this.activeTransport.send(writeResult.message);
     } catch {
@@ -264,7 +266,7 @@ export class PairingService extends EventEmitter {
       // Distinct from the construct-the-response failure above on purpose: one
       // is local crypto, this one is I/O, and the reason string is all a log or
       // a bug report carries.
-      this.fail('Pairing handshake failed while sending the response');
+      this.fail(translateText(msg`Pairing handshake failed while sending the response`));
       return;
     }
     this.emit('sas', { sas, phoneStaticPublicKeyHex: bytesToHex(phoneStaticPublicKey) });
@@ -319,6 +321,7 @@ export class PairingService extends EventEmitter {
     this.teardown();
   }
 
+  /** Ends the pairing with a reason Settings shows as written, so callers pass it translated. */
   private fail(reason: string): void {
     if (this.phase === 'done') return;
     this.phase = 'done';

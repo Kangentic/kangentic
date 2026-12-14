@@ -1,9 +1,9 @@
 import React, { useRef, useState } from 'react';
 import { plural } from '@lingui/core/macro';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { ArrowLeft, ChevronDown, CirclePlay, Pencil, Play, Search, Trash2, TriangleExclamationPoint, X } from 'lucide-react';
+import { ChevronDown, CirclePlay, Pencil, Play, Search, Trash2, X } from 'lucide-react';
 import type { WorkflowDetail, WorkflowSummary } from '../../../shared/types';
-import { WORKFLOW_REFUSAL_MESSAGES } from '../../../shared/workflow-refusals';
+import { WORKFLOW_REFUSAL_MESSAGES } from '../../../shared/workflows/workflow-refusals';
 import { translateText } from '../../i18n/translate';
 import { ActivityMark } from '../ActivityMark';
 import { OverlayPopover } from '../OverlayPopover';
@@ -13,21 +13,23 @@ import { usePopoverPosition } from '../../hooks/usePopoverPosition';
 import { usePortaledMenuDismiss } from '../../hooks/usePortaledMenuDismiss';
 import { WorkflowsPageHeader } from './WorkflowsPageHeader';
 import { WorkflowProgressPill } from './WorkflowProgressPill';
+import { useWorkflowLiveState } from './useWorkflowLiveState';
 import { WorkflowStateChip } from './WorkflowStateChip';
 import { WorkflowGlyph } from './WorkflowStrip';
-import { stalledLine, stalledTip } from './workflow-text';
-import { resumeTipSubject, workflowShownState } from '../../../shared/workflow-shown-state';
+import { WorkflowBreadcrumb } from './WorkflowBreadcrumb';
+import type { FirstCrumb } from './workflow-breadcrumb';
+import { resumeTipSubject, workflowShownState } from '../../../shared/workflows/workflow-shown-state';
 
 /**
  * The open workflow's header, the same 51px row as the list's:
  *
- *   <- Workflows  [name v] | lifecycle  progress      Find a task | Open in new window
+ *   [origin] > Workflows > [name v] | lifecycle  progress      Find a task | Open in new window
  *
- * The back arrow sits in the list title's icon slot and "Workflows" at its x,
- * so going back moves nothing. The name's chevron holds Rename and Delete. The
- * lifecycle button is one control as before: Start (primary) on a draft, the
- * Running toggle that pauses, Resume (primary) when paused, and a muted
- * Finished tag once done. The header is an overview only: the canvas says
+ * The left is a breadcrumb (`WorkflowBreadcrumb`): where the workflow was
+ * opened from, the list, and the workflow's name, whose chevron holds Rename
+ * and Delete. The lifecycle button is one control as before: Start (primary)
+ * on a draft, the Running toggle that pauses, Resume (primary) when paused,
+ * and a muted Finished tag once done. The header is an overview only: the canvas says
  * where each task is, so nothing here repeats that.
  */
 
@@ -70,6 +72,8 @@ function WorkflowNameMenu({ summary, onRename, onDelete }: { summary: WorkflowSu
           onClick={() => setOpen((current) => !current)}
           aria-haspopup="menu"
           aria-expanded={open}
+          // The trail's last crumb: the page the user is on, never a link to itself.
+          aria-current="page"
           aria-label={t`${name}, workflow actions`}
           className={`flex h-8 min-w-0 max-w-[320px] items-center gap-2 rounded border bg-surface-control px-2.5 text-sm text-fg transition-colors ${open ? 'border-accent' : 'border-edge-input hover:border-fg-faint/60'}`}
           data-testid="workflow-name"
@@ -103,6 +107,12 @@ function WorkflowNameMenu({ summary, onRename, onDelete }: { summary: WorkflowSu
   );
 }
 
+/** The open workflow's pill, from each task's live session, as the list row draws it. */
+function HeaderProgressPill({ summary }: { summary: WorkflowSummary }) {
+  const { counts } = useWorkflowLiveState(summary);
+  return <WorkflowProgressPill counts={counts} />;
+}
+
 interface WorkflowHeaderProps {
   summary: WorkflowSummary | null;
   detail: WorkflowDetail | null;
@@ -114,7 +124,11 @@ interface WorkflowHeaderProps {
   /** Find a task: filters the canvas by title or number. */
   findQuery: string;
   onFindChange: (query: string) => void;
-  onBack: () => void;
+  /** The trail's first crumb: where the workflow was opened from, or null (detached). */
+  firstCrumb: FirstCrumb | null;
+  onFirstCrumb: () => void;
+  /** The Workflows crumb: up to the list. */
+  onWorkflows: () => void;
   onRename: () => void;
   onStart: () => void;
   onPause: () => void;
@@ -149,7 +163,9 @@ export function WorkflowHeader({
   workflowId,
   findQuery,
   onFindChange,
-  onBack,
+  firstCrumb,
+  onFirstCrumb,
+  onWorkflows,
   onRename,
   onStart,
   onPause,
@@ -255,38 +271,14 @@ export function WorkflowHeader({
   return (
     <div data-testid="workflow-header">
       <WorkflowsPageHeader params={{ homeProjectId: homeProjectId ?? undefined, workflowId: workflowId ?? undefined }} actions={actions}>
-        {/* A quiet button: muted and medium weight, so it never outweighs the
-            workflow's name, with a fill on hover. The arrow sits in the list
-            title's 18px icon slot and the word at its x and size, so going back
-            moves nothing (`-ml-1` takes back the extra padding). No rule after
-            it: the name follows 12px on. */}
-        <button
-          type="button"
-          onClick={onBack}
-          className="-ml-1 mr-1.5 flex h-8 shrink-0 items-center gap-2 rounded-md px-2 text-[15px] font-medium text-fg-muted transition-colors hover:bg-surface-hover hover:text-fg"
-          data-testid="workflows-back"
-        >
-          <ArrowLeft size={16} className="mx-px shrink-0" aria-hidden />
-          <Trans>Workflows</Trans>
-        </button>
+        <WorkflowBreadcrumb firstCrumb={firstCrumb} onFirstCrumb={onFirstCrumb} onWorkflows={onWorkflows}>
+          {summary && <WorkflowNameMenu summary={summary} onRename={onRename} onDelete={onDelete} />}
+        </WorkflowBreadcrumb>
         {summary && (
           <>
-            <WorkflowNameMenu summary={summary} onRename={onRename} onDelete={onDelete} />
             <Rule spaced />
             {lifecycle}
-            <WorkflowProgressPill summary={summary} />
-            {summary.stalledTasks.length > 0 && (
-              <Tooltip label={stalledTip(summary.stalledTasks)}>
-                <span
-                  className="inline-flex shrink-0 items-center text-attention"
-                  role="status"
-                  aria-label={stalledLine(summary.stalledTasks)}
-                  data-testid="workflow-stalled"
-                >
-                  <TriangleExclamationPoint size={14} className="shrink-0" />
-                </span>
-              </Tooltip>
-            )}
+            <HeaderProgressPill summary={summary} />
           </>
         )}
       </WorkflowsPageHeader>

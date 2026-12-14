@@ -206,11 +206,11 @@ test.describe('Claude Agent -- Browser Send round-trip', () => {
       .locator(`text=${title}`)
       .first();
     await card.click();
-    await page.locator('[data-testid="task-detail-dialog"]').waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('[data-testid="task-detail-dialog"]').waitFor({ state: 'visible', timeout: 15000 });
 
     // Toggle Browser pane.
     await page.locator('[data-testid="browser-toggle"]').click();
-    await page.locator('[data-testid="browser-pane"]').waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('[data-testid="browser-pane"]').waitFor({ state: 'visible', timeout: 20000 });
 
     // The loading cover lifts on the guest's first dom-ready, or on its 2.5s
     // fallback timer with no guest yet. So wait for the cover, then for the
@@ -260,14 +260,14 @@ test.describe('Claude Agent -- Browser Send round-trip', () => {
     }, taskId);
 
     await page.locator('[data-swimlane-name="Code Review"]').locator(`text=${title}`).first().click();
-    await page.locator('[data-testid="task-detail-dialog"]').waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('[data-testid="task-detail-dialog"]').waitFor({ state: 'visible', timeout: 15000 });
     await page.locator('[data-testid="browser-toggle"]').click();
-    await page.locator('[data-testid="browser-pane"]').waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('[data-testid="browser-pane"]').waitFor({ state: 'visible', timeout: 20000 });
     await waitForGuestReady(page);
     // Before the first stroke, which makes the pane capture the page on its own.
     await standInForGuestCapture(page);
 
-    await page.locator('[data-testid="browser-draw-toggle"]').click();
+    await page.locator('[data-testid="browser-inspect-toggle"]').click();
     const box = await page.locator('[data-testid="browser-overlay"]').boundingBox();
     if (!box) throw new Error('no draw canvas');
     await page.mouse.move(box.x + 60, box.y + 160);

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { isMouseCombo, mouseComboTokens, normalizeCombo } from '../../src/shared/keybindings';
+import { isMouseCombo, mouseComboTokens, normalizeCombo } from '../../src/shared/keybindings/keybindings';
 import {
   heldMouseTokens,
   matchesCombo,

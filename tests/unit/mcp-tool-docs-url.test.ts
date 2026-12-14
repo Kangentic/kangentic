@@ -1,5 +1,5 @@
 /**
- * Pins the literal MCP tool docs deep-link (see src/shared/mcp-tool-manifest.ts,
+ * Pins the literal MCP tool docs deep-link (see src/renderer/components/settings/mcp-tool-manifest.ts,
  * lines 109-115).
  *
  * The only other coverage is tests/ui/settings-panel.spec.ts, which asserts a
@@ -13,7 +13,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { MCP_SERVER_DOCS_URL, mcpToolDocsUrl, MCP_TOOL_MANIFEST } from '../../src/shared/mcp-tool-manifest';
+import { MCP_SERVER_DOCS_URL, mcpToolDocsUrl, MCP_TOOL_MANIFEST } from '../../src/renderer/components/settings/mcp-tool-manifest';
 
 describe('mcpToolDocsUrl', () => {
   it('pins the live docs base URL', () => {

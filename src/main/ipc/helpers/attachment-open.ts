@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { shell } from 'electron';
-import { attachmentDiskName } from '../../../shared/attachment-filename';
+import { attachmentDiskName } from '../../db/attachment-filename';
 import { openPathBounded } from './open-path';
 
 export interface OpenableAttachment {

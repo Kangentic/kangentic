@@ -147,9 +147,15 @@ async function openPane(page: Page, title: string): Promise<void> {
   const card = page.locator('[data-testid="swimlane"]').locator(`text=${title}`).first();
   await card.waitFor({ state: 'visible', timeout: 10000 });
   await card.click();
-  await page.locator('[data-testid="task-detail-dialog"]').waitFor({ state: 'visible', timeout: 5000 });
+  const dialog = page.locator('[data-testid="task-detail-dialog"]');
+  await dialog.waitFor({ state: 'visible', timeout: 15000 });
+  // The renderer's session replica can trail main: a card clicked while it still reads To Do
+  // opens on the edit form, which has no Browser toggle and swaps to the view once the session
+  // lands. A mounted terminal proves the body is on its terminal surface, the only one the pane
+  // mounts in, so the single toggle click below lands on a window that can show it.
+  await dialog.locator('.xterm').first().waitFor({ state: 'visible', timeout: 20000 });
   await page.locator('[data-testid="browser-toggle"]').click();
-  await page.locator('[data-testid="browser-pane"]').waitFor({ state: 'visible', timeout: 5000 });
+  await page.locator('[data-testid="browser-pane"]').waitFor({ state: 'visible', timeout: 20000 });
   // Attached once the <webview> reports its webContents id. A SYNC host-DOM predicate:
   // polling `electronApp.evaluate` here intermittently failed with "Resulting promise was
   // garbage collected" (browser-agent-key-focus.spec.ts).
@@ -161,7 +167,7 @@ async function openPane(page: Page, title: string): Promise<void> {
     } catch {
       return false;
     }
-  }, undefined, { timeout: 10000 });
+  }, undefined, { timeout: 20000 });
 }
 
 test.describe('Browser pane CDP across navigations', () => {

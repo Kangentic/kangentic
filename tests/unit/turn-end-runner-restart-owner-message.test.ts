@@ -24,14 +24,14 @@ import type DatabaseType from 'better-sqlite3';
 import type { ColumnAutomation, TaskMoveRecordOrigin } from '../../src/shared/types';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
 import type { TranscriptAnchor } from '../../src/main/agent/shared/transcript-anchor';
-import type { UserMessageRead } from '../../src/shared/final-line-match';
+import type { UserMessageRead } from '../../src/shared/automations/final-line-match';
 import {
   CARRIED_USER_TEXT_MATCH_MET_REASON,
   CARRIED_USER_TEXT_MATCH_NO_MESSAGE_REASON,
   USER_TEXT_MATCH_NO_MESSAGE_REASON,
   USER_TEXT_MATCH_NOT_MET_REASON,
   matchUserMessage,
-} from '../../src/shared/final-line-match';
+} from '../../src/shared/automations/final-line-match';
 import { AutomationRunRepository } from '../../src/main/db/repositories/automation-run-repository';
 import { TaskMoveRepository } from '../../src/main/db/repositories/task-move-repository';
 import { SwimlaneRepository } from '../../src/main/db/repositories/swimlane-repository';

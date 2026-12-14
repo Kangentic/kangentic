@@ -1,5 +1,5 @@
 /**
- * Unit tests for the classification TABLE VALUES in src/shared/task-move-origin.ts.
+ * Unit tests for the classification TABLE VALUES in src/shared/board/task-move-origin.ts.
  *
  * `MOVED_BY_A_PERSON` decides two things: where a row's Frequency starts
  * counting (`AutomationRunRepository.countRuns`) and the workflow lock's move
@@ -14,7 +14,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import type { TaskMoveRecordOrigin } from '../../src/shared/types';
-import { MOVED_BY_A_PERSON, isMoveByAPerson } from '../../src/shared/task-move-origin';
+import { MOVED_BY_A_PERSON, isMoveByAPerson } from '../../src/shared/board/task-move-origin';
 
 const MOVES_BY_A_PERSON: TaskMoveRecordOrigin[] = ['renderer', 'mobile'];
 

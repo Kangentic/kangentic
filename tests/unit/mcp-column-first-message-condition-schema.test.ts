@@ -25,7 +25,7 @@ vi.mock('../../src/main/agent/mcp-http/handler-helpers', () => ({
 
 import { registerTaskTools } from '../../src/main/agent/mcp-http/task-tools';
 import { handleUpdateColumn } from '../../src/main/agent/commands/column-commands';
-import { AGENT_CONDITION_MAX_LENGTH } from '../../src/shared/final-line-match';
+import { AGENT_CONDITION_MAX_LENGTH } from '../../src/shared/automations/final-line-match';
 import type { CommandContext } from '../../src/main/agent/commands/types';
 
 interface CapturedTool {

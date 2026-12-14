@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import type { BrowserWindow } from 'electron';
+import { msg } from '@lingui/core/runtime-macro';
 import { FileWatcher } from '../pty/readers/file-watcher';
 import { IPC } from '../../shared/ipc-channels';
 import type {
@@ -10,11 +11,13 @@ import type {
   BoardProfile,
   ShortcutConfig,
 } from '../../shared/types';
+import type { BoardPromptEntry } from '../../shared/board/board-prompts';
 import { boardPriorityLevels } from './board-config/priority-levels';
 import {
   AUTOMATION_OWNERSHIP_KEYS,
   ownsColumnAutomations,
   fileFormatVersionFor,
+  FORMAT_WITH_PROMPTS,
   TEAM_FILE,
   LOCAL_FILE,
   migrateBoardColumnFields,
@@ -40,7 +43,10 @@ import {
 import { applyBoardConfigToDb, type ColumnFieldResets } from './board-config/apply-config';
 import { COLUMN_FIELD_DEFAULTS } from './board-config/column-field-defaults';
 import { buildSplitBoardConfigFromDb, jsonEqual } from './board-config/split-config';
-import { RefusalError } from '../../shared/refusal';
+import { RefusalError } from '../../shared/error-reporting/refusal';
+import { englishText } from '../../shared/i18n/english';
+import type { LocalizedText, TextTranslator } from '../../shared/i18n/text';
+import { translateText } from '../i18n/main-i18n';
 import { createChokepointReporter } from '../analytics/handled-report';
 import { agentPathsForProjectPath } from '../remote/host-paths';
 import {
@@ -113,11 +119,11 @@ const WRITE_BACK_LOCK_RETRY_MS = 500;
 /** How long after its own write the watcher, or a remote project's poll, ignores a team-file change. */
 const WRITE_SUPPRESSION_MS = 1000;
 
-const NOT_AN_OBJECT_REASON = 'The file is not a JSON object.';
+const NOT_AN_OBJECT_REASON = msg`The file is not a JSON object.`;
 
 /** The board's line for a file whose automations this build cannot fully read (see `doWriteBack`). */
 const UNREADABLE_AUTOMATIONS_REASON =
-  `${TEAM_FILE} holds automations this build cannot read, so board edits are not saved to it until the file is fixed.`;
+  msg`kangentic.json holds automations this build cannot read, so board edits are not saved to it until the file is fixed.`;
 
 /**
  * Why a config file that exists cannot be used (see `readProblem`).
@@ -125,7 +131,8 @@ const UNREADABLE_AUTOMATIONS_REASON =
  * it still applies, as far as this build can read it, but nothing writes it.
  */
 interface ReadProblem {
-  reason: string;
+  /** Translated for the board's banner, English in the log and in a thrown refusal. */
+  reason: LocalizedText;
   transient: boolean;
   newerFormat?: boolean;
 }
@@ -135,8 +142,8 @@ interface ReadProblem {
  * message carries the absolute path, and the reason reaches the board's
  * banner, a toast, and an MCP command's error.
  */
-function readErrorReason(code: string | undefined): string {
-  return `Reading it failed with ${code ?? 'an unknown error'}.`;
+function readErrorReason(code: string | undefined): LocalizedText {
+  return code === undefined ? msg`Reading it failed with an unknown error.` : msg`Reading it failed with ${{ code }}.`;
 }
 
 /**
@@ -146,7 +153,7 @@ function readErrorReason(code: string | undefined): string {
  */
 function parseConfigObject(raw: string): Record<string, unknown> {
   const parsed = parseConfigJson(raw);
-  if (!isJsonObject(parsed)) throw new RefusalError(NOT_AN_OBJECT_REASON);
+  if (!isJsonObject(parsed)) throw new RefusalError(englishText(NOT_AN_OBJECT_REASON));
   return parsed;
 }
 
@@ -934,8 +941,9 @@ export class BoardConfigManager {
   private assertWritable(projectPath: string, fileName: string, operation: string): void {
     const problem = this.readProblem(projectPath, fileName);
     if (problem === null) return;
-    console.warn(`[BOARD_CONFIG] ${operation} refused: ${fileName} was left as it is. ${problem.reason}`);
-    throw new BoardConfigUnreadableError(fileName, problem.reason, { newerFormat: problem.newerFormat });
+    const reason = englishText(problem.reason);
+    console.warn(`[BOARD_CONFIG] ${operation} refused: ${fileName} was left as it is. ${reason}`);
+    throw new BoardConfigUnreadableError(fileName, reason, { newerFormat: problem.newerFormat });
   }
 
   /**
@@ -951,7 +959,7 @@ export class BoardConfigManager {
     const remoteProblem = fileName === TEAM_FILE ? this.remoteTeamReadOutcome(projectPath) : undefined;
     if (remoteProblem !== undefined) {
       if (remoteProblem.kind === 'problem') {
-        throw new BoardConfigUnreadableError(fileName, remoteProblem.problem.reason, { newerFormat: remoteProblem.problem.newerFormat });
+        throw new BoardConfigUnreadableError(fileName, englishText(remoteProblem.problem.reason), { newerFormat: remoteProblem.problem.newerFormat });
       }
       if (remoteProblem.kind === 'missing') return fallback;
       raw = remoteProblem.raw;
@@ -961,7 +969,7 @@ export class BoardConfigManager {
       } catch (error) {
         const code = (error as NodeJS.ErrnoException).code;
         if (code === 'ENOENT') return fallback;
-        throw new BoardConfigUnreadableError(fileName, readErrorReason(code));
+        throw new BoardConfigUnreadableError(fileName, englishText(readErrorReason(code)));
       }
     }
     if (raw.trim() === '') return fallback;
@@ -971,7 +979,7 @@ export class BoardConfigManager {
     } catch (error) {
       throw new BoardConfigUnreadableError(fileName, error instanceof Error ? error.message : String(error));
     }
-    if (!isJsonObject(parsed)) throw new BoardConfigUnreadableError(fileName, NOT_AN_OBJECT_REASON);
+    if (!isJsonObject(parsed)) throw new BoardConfigUnreadableError(fileName, englishText(NOT_AN_OBJECT_REASON));
     return parsed as Partial<BoardConfig>;
   }
 
@@ -981,14 +989,22 @@ export class BoardConfigManager {
    * Apply a specific project's kangentic.json (+ local overrides) to its
    * database. Accepts explicit projectId and projectPath so it can work
    * for any project, not just the active one.
+   *
+   * The warnings come back in the UI language, for the board's banner. A caller
+   * that hands them to an agent passes `englishText`.
    */
-  applyConfig(projectId: string, projectPath: string): { warnings: string[]; applied: boolean } {
+  applyConfig(
+    projectId: string,
+    projectPath: string,
+    translate: TextTranslator = translateText,
+  ): { warnings: string[]; applied: boolean } {
     const teamProblem = this.readProblem(projectPath, TEAM_FILE);
     // A newer file still applies, as far as this build can read it, and the
     // apply says why board edits stop reaching it.
     if (teamProblem !== null && !teamProblem.newerFormat) {
+      const reason = translate(teamProblem.reason);
       return {
-        warnings: [`${TEAM_FILE} could not be read, so board edits are not saved to it until it is fixed. ${teamProblem.reason}`],
+        warnings: [translate(msg`kangentic.json could not be read, so board edits are not saved to it until it is fixed. ${{ reason }}`)],
         applied: false,
       };
     }
@@ -997,14 +1013,15 @@ export class BoardConfigManager {
     const warnings: string[] = [];
     const localProblem = this.readProblem(projectPath, LOCAL_FILE);
     if (localProblem !== null) {
-      warnings.push(`${LOCAL_FILE} could not be read, so its overrides were not applied. ${localProblem.reason}`);
+      const reason = translate(localProblem.reason);
+      warnings.push(translate(msg`kangentic.local.json could not be read, so its overrides were not applied. ${{ reason }}`));
     }
     const config = this.getEffectiveConfigForPath(projectPath);
     // The write-back refuses a file whose automations this build cannot fully
     // read (`doWriteBack`), and the board is the only place that can say so.
     // A newer file's own warning already says it.
     if (config && !teamProblem?.newerFormat && fileHoldsUnreadableAutomations(config.columns, config.version, boardPriorityLevels(projectId))) {
-      warnings.push(UNREADABLE_AUTOMATIONS_REASON);
+      warnings.push(translate(UNREADABLE_AUTOMATIONS_REASON));
     }
     // Resets only against a local file that was read. One caught mid-save
     // reads as missing, and resetting every override for it would apply team
@@ -1014,7 +1031,7 @@ export class BoardConfigManager {
       ? localFieldResets(this.appliedLocalByProject.get(projectId) ?? null, currentLocal, this.loadTeamConfigForPath(projectPath))
       : new Map();
     const resetFields = mergeResets(removedKeyResets, localNullResets(currentLocal));
-    const result = applyBoardConfigToDb(projectId, config, { resetFields });
+    const result = applyBoardConfigToDb(projectId, config, { resetFields, translate });
     // Only an apply that reached the database moves the snapshot. One the
     // validator rejected used none of the resets, and moving it anyway would
     // lose them for good.
@@ -1034,6 +1051,7 @@ export class BoardConfigManager {
    * `teamRaw` null or blank is no team file: nothing is applied. A team file
    * that cannot be read is a warning and nothing is applied. Returns the
    * file's `defaultBaseBranch` so the caller can report it.
+   * Its one caller answers an agent, so its warnings are English.
    */
   applyConfigFromContent(
     projectId: string,
@@ -1052,7 +1070,7 @@ export class BoardConfigManager {
     const defaultBaseBranch = typeof team.defaultBaseBranch === 'string' && team.defaultBaseBranch.trim() !== ''
       ? team.defaultBaseBranch
       : undefined;
-    const result = applyBoardConfigToDb(projectId, team);
+    const result = applyBoardConfigToDb(projectId, team, { translate: englishText });
     this.onConfigApplied?.();
     return { warnings: result.warnings, applied: result.applied, defaultBaseBranch };
   }
@@ -1332,15 +1350,23 @@ export class BoardConfigManager {
     const fileName = target === 'team' ? TEAM_FILE : LOCAL_FILE;
     this.assertWritable(this.activeProjectPath, fileName, `setShortcuts(${target})`);
 
-    // Ensure all actions have an id
-    const actionsWithIds = actions.map((action) => ({
-      ...action,
-      id: action.id || crypto.randomUUID(),
+    // Ensure all actions have an id. A `display` key an older build wrote is
+    // dropped: every shortcut shows in the header and the menu (#1403).
+    const actionsWithIds = actions.map(({ id, label, icon, command }) => ({
+      id: id || crypto.randomUUID(),
+      label,
+      ...(icon !== undefined ? { icon } : {}),
+      command,
     }));
 
     const existing = this.readExistingForWrite(this.activeProjectPath, fileName, target === 'team' ? emptyTeamConfig() : {});
 
-    existing.shortcuts = actionsWithIds;
+    // An empty list drops the key, so a board with no shortcuts has none.
+    if (actionsWithIds.length > 0) {
+      existing.shortcuts = actionsWithIds;
+    } else {
+      delete existing.shortcuts;
+    }
     if (target === 'team') {
       (existing as BoardConfig)._modifiedBy = this.fingerprint;
     }
@@ -1374,6 +1400,77 @@ export class BoardConfigManager {
     // (columns, actions, transitions). The ShortcutsTab reloads directly via
     // loadShortcuts() after saving. Sending BOARD_CONFIG_CHANGED would trigger
     // the "Board configuration changed" reconciliation dialog unnecessarily.
+  }
+
+  // --- Prompts ---
+
+  /**
+   * The raw `prompts` list of each board file, for a project that need not be
+   * the active one: a task header or Command Terminal menu can belong to a
+   * project whose board is not open. `src/shared/board/board-prompts.ts` resolves them.
+   * `local` is undefined when `kangentic.local.json` has no `prompts` key, which
+   * is how the prompt store knows to fall back to prompts saved before #1403.
+   */
+  getPromptEntriesForPath(projectPath: string): { team: unknown[]; local: unknown[] | undefined } {
+    const localPrompts = this.loadLocalOverridesForPath(projectPath)?.prompts;
+    return {
+      team: readObjectList<unknown>(this.loadTeamConfigForPath(projectPath)?.prompts),
+      local: localPrompts === undefined ? undefined : readObjectList<unknown>(localPrompts),
+    };
+  }
+
+  /**
+   * Write one board file's `prompts` list. An empty list drops the key, so a
+   * board that never touched a prompt stays byte-identical. Like `setShortcuts`
+   * it sends no BOARD_CONFIG_CHANGED: prompts do not change the board, and the
+   * prompt store pushes its own change. A failed write throws to the caller.
+   */
+  setPrompts(entries: BoardPromptEntry[], target: 'team' | 'local', projectPath: string): void {
+    const isActive = projectPath === this.activeProjectPath;
+    if (isActive) this.invalidateConfigCache();
+    const fileName = target === 'team' ? TEAM_FILE : LOCAL_FILE;
+    this.assertWritable(projectPath, fileName, `setPrompts(${target})`);
+    const filePath = path.join(projectPath, fileName);
+
+    const existing = this.readExistingForWrite(projectPath, fileName, target === 'team' ? emptyTeamConfig() : {});
+    if (entries.length > 0) {
+      existing.prompts = entries;
+    } else if (target === 'local') {
+      // Personal keeps an empty list: it says the prompts saved before #1403
+      // were moved here, so they are not read again.
+      existing.prompts = [];
+    } else {
+      delete existing.prompts;
+    }
+    if (target === 'team') {
+      const teamConfig = existing as BoardConfig;
+      // A prompt needs format 5, or a format 4 build would rebuild the file
+      // without it. Never lowered: the columns may need what the file says.
+      if (entries.length > 0 && !(typeof teamConfig.version === 'number' && teamConfig.version >= FORMAT_WITH_PROMPTS)) {
+        teamConfig.version = FORMAT_WITH_PROMPTS;
+      }
+      teamConfig._modifiedBy = this.fingerprint;
+    }
+
+    const fileCheck = contentMatchesFile(filePath, existing);
+    if (fileCheck.matches) {
+      if (isActive && target === 'team') this.lastTeamContentHash = fileCheck.contentHash;
+      return;
+    }
+    if (isActive) this.isWritingBack = true;
+    try {
+      const contentHash = atomicWriteJson(filePath, existing);
+      if (isActive) {
+        if (target === 'team') this.lastTeamContentHash = contentHash;
+        else this.lastLocalContentHash = contentHash;
+      }
+    } finally {
+      if (isActive) {
+        setTimeout(() => {
+          this.isWritingBack = false;
+        }, 1000);
+      }
+    }
   }
 
   // --- Write-back (DB -> file) ---
@@ -1461,7 +1558,8 @@ export class BoardConfigManager {
       // the edit waits in the database, and the poll sends it once the host
       // answers with that text.
       if (isRemoteTeam && remote.unreachableReason !== null && remote.confirmed !== undefined) remote.unsavedEdit = true;
-      const skipped = problem.newerFormat ? problem.reason : `${fileName} could not be read. ${problem.reason}`;
+      const reason = englishText(problem.reason);
+      const skipped = problem.newerFormat ? reason : `${fileName} could not be read. ${reason}`;
       console.warn(`[BOARD_CONFIG] Write-back skipped: ${skipped}`);
       return skipped;
     }
@@ -1489,8 +1587,9 @@ export class BoardConfigManager {
       // reads. The apply's warning on the board says why.
       const effective = this.getEffectiveConfigForPath(projectPath);
       if (effective && fileHoldsUnreadableAutomations(effective.columns, effective.version, boardPriorityLevels(projectId))) {
-        console.warn(`[BOARD_CONFIG] Write-back skipped: ${UNREADABLE_AUTOMATIONS_REASON}`);
-        return UNREADABLE_AUTOMATIONS_REASON;
+        const unreadable = englishText(UNREADABLE_AUTOMATIONS_REASON);
+        console.warn(`[BOARD_CONFIG] Write-back skipped: ${unreadable}`);
+        return unreadable;
       }
       const existingLocal = this.loadLocalOverridesForPath(projectPath);
       // The database holds the personal values of the local file it last
@@ -1586,7 +1685,7 @@ export class BoardConfigManager {
         setTimeout(() => this.removeLocalColumn(projectId, projectPath, columnId, attempt + 1), WRITE_BACK_LOCK_RETRY_MS);
         return;
       }
-      console.warn(`[BOARD_CONFIG] ${LOCAL_FILE} could not be read, so the deleted column's entry was left in it. ${problem.reason}`);
+      console.warn(`[BOARD_CONFIG] ${LOCAL_FILE} could not be read, so the deleted column's entry was left in it. ${englishText(problem.reason)}`);
       return;
     }
     try {

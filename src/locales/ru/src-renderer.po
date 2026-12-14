@@ -248,6 +248,22 @@ msgstr "{count, plural, one {# задача засчитана как завер
 msgid "{count, plural, one {Unknown variable: {variableNames}. It will be sent as written.} other {Unknown variables: {variableNames}. They will be sent as written.}}"
 msgstr "{count, plural, one {Неизвестная переменная: {variableNames}. Она будет отправлена как есть.} few {Неизвестные переменные: {variableNames}. Они будут отправлены как есть.} many {Неизвестные переменные: {variableNames}. Они будут отправлены как есть.} other {Неизвестные переменные: {variableNames}. Они будут отправлены как есть.}}"
 
+#: src/renderer/utils/rate-limit-window.ts
+#, fuzzy
+msgid "{count}h session"
+msgstr "Сеанс {count} ч"
+
+#: src/renderer/utils/rate-limit-window.ts
+#, fuzzy
+msgid "{count}m session"
+msgstr "Сеанс {count} мин"
+
+#: src/renderer/utils/format-session.ts
+#: src/renderer/utils/rate-limit-window.ts
+#, fuzzy
+msgid "{days}d"
+msgstr "{days} д"
+
 #: src/renderer/lib/account-toasts.ts
 #, fuzzy
 msgid "{failed, plural, one {# running session could not move.} other {# running sessions could not move.}}"
@@ -275,8 +291,13 @@ msgstr "{failedCount, plural, one {Не удалось остановить # п
 
 #: src/renderer/utils/format-session.ts
 #, fuzzy
+msgid "{hours}h"
+msgstr "{hours} ч"
+
+#: src/renderer/utils/format-session.ts
+#, fuzzy
 msgid "{hours}h {minutes}m"
-msgstr "{hours} ч {minutes} мин"
+msgstr "{hours}ч {minutes}мин"
 
 #: src/renderer/App.tsx
 #, fuzzy
@@ -300,8 +321,13 @@ msgstr "{keptCount, plural, one {# процесс из {taskCount, plural, one {
 
 #: src/renderer/utils/format-session.ts
 #, fuzzy
+msgid "{minutes}m"
+msgstr "{minutes} мин"
+
+#: src/renderer/utils/format-session.ts
+#, fuzzy
 msgid "{minutes}m {seconds}s"
-msgstr "{minutes} мин {seconds} с"
+msgstr "{minutes}мин {seconds}с"
 
 #: src/renderer/lib/account-toasts.ts
 #, fuzzy
@@ -432,6 +458,11 @@ msgstr "#{displayId} остаётся в «К выполнению». {reason}"
 #, fuzzy
 msgid "1 project"
 msgstr "1 проект"
+
+#: src/renderer/utils/rate-limit-window.ts
+#, fuzzy
+msgid "7d weekly"
+msgstr "Неделя, 7 д"
 
 #: src/renderer/lib/pr-state.ts
 #, fuzzy
@@ -597,8 +628,9 @@ msgid "Change not saved to disk"
 msgstr "Изменение не сохранено на диск"
 
 #: src/renderer/hooks/useCommandBar.ts
+#, fuzzy
 msgid "Check the terminal to see if the opening message arrived."
-msgstr ""
+msgstr "Проверьте в терминале, пришло ли начальное сообщение."
 
 #: src/renderer/lib/pr-state.ts
 #, fuzzy
@@ -987,8 +1019,9 @@ msgid "Couldn't run again"
 msgstr "Не удалось запустить повторно"
 
 #: src/renderer/hooks/useCommandBar.ts
+#, fuzzy
 msgid "Couldn't run the prompt"
-msgstr ""
+msgstr "Не удалось выполнить промпт"
 
 #: src/renderer/stores/board-store/swimlane-slice.ts
 #, fuzzy
@@ -1006,8 +1039,9 @@ msgid "Couldn't save the task"
 msgstr "Не удалось сохранить задачу"
 
 #: src/renderer/hooks/usePromptSender.ts
+#, fuzzy
 msgid "Couldn't send the prompt"
-msgstr ""
+msgstr "Не удалось отправить промпт"
 
 #: src/renderer/utils/terminal-links/register-terminal-links.ts
 #, fuzzy
@@ -1063,6 +1097,10 @@ msgstr "Удалить задачу"
 #, fuzzy
 msgid "Describe the task for the agent..."
 msgstr "Опишите задачу для агента..."
+
+#: src/renderer/hooks/useProjectRelocation.tsx
+msgid "Design agent"
+msgstr ""
 
 #: src/renderer/hooks/useDictation.ts
 #, fuzzy
@@ -1129,6 +1167,36 @@ msgstr "Не удалось перетащить"
 #, fuzzy
 msgid "Drag to reorder"
 msgstr "Перетащите, чтобы изменить порядок"
+
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "Draggable item is no longer over a drop area."
+msgstr "Перетаскиваемый элемент больше не находится над областью сброса."
+
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "Draggable item was dropped at position {position} of {total}."
+msgstr "Перетаскиваемый элемент опущен на позицию {position} из {total}."
+
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "Draggable item was dropped."
+msgstr "Перетаскиваемый элемент опущен."
+
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "Draggable item was moved over a drop area."
+msgstr "Перетаскиваемый элемент перемещён в область сброса."
+
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "Draggable item was moved to position {position} of {total}."
+msgstr "Перетаскиваемый элемент перемещён на позицию {position} из {total}."
+
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "Dragging was cancelled. Draggable item was dropped."
+msgstr "Перетаскивание отменено. Перетаскиваемый элемент опущен."
 
 #: src/renderer/hooks/useTerminalFileDrop.ts
 #, fuzzy
@@ -1660,9 +1728,10 @@ msgstr "Вставьте или перетащите файлы сюда"
 msgid "Pick the folder that holds your code."
 msgstr "Выберите папку с вашим кодом."
 
-#: src/renderer/utils/board-prompt-name.ts
-msgid "Plan a workflow"
-msgstr ""
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "Picked up draggable item."
+msgstr "Перетаскиваемый элемент взят."
 
 #: src/renderer/App.tsx
 #, fuzzy
@@ -1673,6 +1742,11 @@ msgstr "План готов"
 #, fuzzy
 msgid "Plan complete: {taskTitle}"
 msgstr "План готов: {taskTitle}"
+
+#: src/renderer/utils/rate-limit-window.ts
+#, fuzzy
+msgid "Plan credits"
+msgstr "Кредиты тарифа"
 
 #: src/renderer/window-manager/components/ConversationWindow.tsx
 #, fuzzy
@@ -1735,8 +1809,9 @@ msgid "Projects"
 msgstr "Проекты"
 
 #: src/renderer/hooks/useCommandBar.ts
+#, fuzzy
 msgid "Prompt delivery uncertain"
-msgstr ""
+msgstr "Доставка промпта не подтверждена"
 
 #: src/renderer/components/PrLink.tsx
 #, fuzzy
@@ -1917,16 +1992,6 @@ msgstr "Поиск файлов и папок..."
 msgid "See update"
 msgstr "Подробнее"
 
-#: src/renderer/hooks/useUpdateToasts.ts
-#, fuzzy
-msgid "See what changed in this release."
-msgstr "Узнайте, что изменилось в этом выпуске."
-
-#: src/renderer/hooks/useUpdateToasts.ts
-#, fuzzy
-msgid "See what changed since v{previousVersion}."
-msgstr "Узнайте, что изменилось с версии {previousVersion}."
-
 #: src/renderer/window-manager/components/ConversationWindow.tsx
 #, fuzzy
 msgid "Session"
@@ -1975,6 +2040,12 @@ msgstr "Часть рабочих деревьев осталась"
 #, fuzzy
 msgid "Something went wrong"
 msgstr "Что-то пошло не так"
+
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgctxt "screen reader: an item that can be dragged into a new order"
+msgid "sortable"
+msgstr "сортируемый элемент"
 
 #: src/renderer/utils/format-tokens.ts
 #, fuzzy
@@ -2101,6 +2172,11 @@ msgstr "Автоматизация не запустилась."
 msgid "The description is too long to start an agent with."
 msgstr "Описание слишком длинное для запуска агента."
 
+#: src/renderer/utils/template-vars.ts
+#, fuzzy
+msgid "The folder the shortcut runs in: the task's worktree, else the project."
+msgstr "Папка, в которой выполняется ярлык: рабочее дерево задачи, а если его нет — папка проекта."
+
 #: src/renderer/utils/crash-notice.ts
 #, fuzzy
 msgid "The last run ended in a crash at {crashedAt}."
@@ -2141,6 +2217,11 @@ msgstr "Папка проекта сама является рабочим де�
 msgid "The project list may be out of sync. Try again."
 msgstr "Список проектов может быть не синхронизирован. Повторите попытку."
 
+#: src/renderer/utils/template-vars.ts
+#, fuzzy
+msgid "The project's folder."
+msgstr "Папка проекта."
+
 #: src/renderer/stores/board-store/task-slice.ts
 #, fuzzy
 msgid "The running agent picks it up the next time it resumes."
@@ -2161,10 +2242,20 @@ msgstr "Не удалось прочитать оболочку"
 msgid "The shell has ended"
 msgstr "Оболочка завершила работу"
 
+#: src/renderer/utils/template-vars.ts
+#, fuzzy
+msgid "The task's branch, or the terminals' branch in a Command Terminal."
+msgstr "Ветвь задачи или, в командном терминале, ветвь терминалов."
+
 #: src/renderer/pop-out/roots/PopOutChangesRoot.tsx
 #, fuzzy
 msgid "The task's changes could not be read"
 msgstr "Не удалось прочитать изменения задачи"
+
+#: src/renderer/utils/template-vars.ts
+#, fuzzy
+msgid "The task's title. Empty in a Command Terminal."
+msgstr "Название задачи. В командном терминале пусто."
 
 #: src/renderer/utils/crash-notice.ts
 #, fuzzy
@@ -2191,9 +2282,14 @@ msgstr "Этого проекта больше нет в Kangentic."
 msgid "This task is no longer available."
 msgstr "Эта задача больше недоступна."
 
-#: src/renderer/hooks/usePromptSender.ts
-msgid "This task's next agent gets the prompt first."
+#: src/renderer/pop-out/roots/PopOutArtifactsRoot.tsx
+msgid "This task is no longer on the board"
 msgstr ""
+
+#: src/renderer/hooks/usePromptSender.ts
+#, fuzzy
+msgid "This task's next agent gets the prompt first."
+msgstr "Следующий агент этой задачи сначала получит этот промпт."
 
 #: src/renderer/window-manager/components/TaskDetailWindow.tsx
 #, fuzzy
@@ -2215,6 +2311,11 @@ msgstr "Совет"
 #, fuzzy
 msgid "To Do must stay the first column."
 msgstr "«К выполнению» должен оставаться первым столбцом."
+
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "To pick up a draggable item, press the space bar. While dragging, use the arrow keys to move the item. Press space again to drop the item in its new position, or press escape to cancel."
+msgstr "Чтобы взять перетаскиваемый элемент, нажмите пробел. При перетаскивании перемещайте элемент клавишами со стрелками. Нажмите пробел ещё раз, чтобы опустить элемент на новую позицию, или Escape для отмены."
 
 #: src/renderer/hooks/useProjectRelocation.tsx
 #, fuzzy
@@ -2256,10 +2357,10 @@ msgstr "Неизвестно"
 msgid "Unknown error"
 msgstr "Неизвестная ошибка"
 
-#: src/renderer/hooks/useUpdateToasts.ts
+#: src/renderer/utils/rate-limit-window.ts
 #, fuzzy
-msgid "Updated to v{version}"
-msgstr "Обновлено до версии {version}"
+msgid "Usage"
+msgstr "Использование"
 
 #: src/renderer/hooks/useUpdateToasts.ts
 #, fuzzy

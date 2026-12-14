@@ -10,7 +10,10 @@ import { EventType, PromptReason, type Session } from '../../src/shared/types';
 import { runProjectMigrations } from '../../src/main/db/migrations/project-schema';
 import { CommandTerminalHistoryRepository } from '../../src/main/db/repositories/command-terminal-history-repository';
 import { CommandTerminalHistory } from '../../src/main/ipc/helpers/command-terminal-history';
+import { commandTerminalTitle } from '../../src/shared/command-terminal/command-terminal-name';
+import { translateText } from '../../src/main/i18n/main-i18n';
 import { openTestDatabase } from './helpers/test-database';
+import { PSEUDO_MARKER, activatePseudoLocale, restoreEnglishLocale } from './helpers/pseudo-locale';
 
 const PROJECT_ID = 'project-1';
 const openDatabases: DatabaseType.Database[] = [];
@@ -686,6 +689,40 @@ describe('CommandTerminalHistory', () => {
 
     expect(fixture.repository.get('conversation-a')).toMatchObject({ label: null, named_by_user: 1 });
     expect(await fixture.history.list(PROJECT_ID)).toMatchObject([{ label: null, firstPrompt: 'why does the rail cut names' }]);
+  });
+
+  /**
+   * An Earlier row has no slot, so its default title is the bare "Command Terminal":
+   * typing it back, in English or in the language the user reads, clears the name,
+   * and a numbered title stays a real name. Under a pseudo language
+   * (helpers/pseudo-locale.ts) the two readings differ by the marker.
+   *
+   * Red-green: pass `englishText` for `translateText` in `rename` and the marked
+   * title stays a name; drop the null slot's bare-title clear and "Command Terminal"
+   * stays a name.
+   */
+  describe('a rename that types the default title, in a translated session', () => {
+    afterEach(() => {
+      restoreEnglishLocale();
+    });
+
+    it('clears the name for the bare title in English or in the UI language, and keeps a numbered one', async () => {
+      await activatePseudoLocale();
+      const fixture = setup();
+      endedConversation(fixture, 'conversation-a');
+      const shownTitle = commandTerminalTitle(null, translateText);
+      expect(shownTitle).toBe(`${PSEUDO_MARKER}Command Terminal`);
+
+      for (const typed of [shownTitle, 'Command Terminal']) {
+        fixture.history.rename(PROJECT_ID, 'conversation-a', 'Auth refactor');
+        expect(fixture.repository.get('conversation-a')?.label).toBe('Auth refactor');
+        fixture.history.rename(PROJECT_ID, 'conversation-a', typed);
+        expect(fixture.repository.get('conversation-a')).toMatchObject({ label: null, named_by_user: 1 });
+      }
+
+      fixture.history.rename(PROJECT_ID, 'conversation-a', 'Command Terminal 2');
+      expect(fixture.repository.get('conversation-a')?.label).toBe('Command Terminal 2');
+    });
   });
 
   it.each([

@@ -1,5 +1,5 @@
 /**
- * The row grammar every automation shares (`src/shared/automation-describe.ts`):
+ * The row grammar every automation shares (`src/shared/automations/automation-describe.ts`):
  * line two is the verb and the type's one required value, with no timing and
  * nothing optional, and every option that is on is a mark beside the name, the
  * guards first.
@@ -17,7 +17,7 @@ import {
   describeAutomationSentence as describeAutomationSentenceIn,
   textMatchRule,
   wholeFirstLine,
-} from '../../src/shared/automation-describe';
+} from '../../src/shared/automations/automation-describe';
 import { englishI18n } from '../../src/shared/i18n/english';
 import type { AutomationConfig, AutomationTrigger, AutomationType } from '../../src/shared/types';
 

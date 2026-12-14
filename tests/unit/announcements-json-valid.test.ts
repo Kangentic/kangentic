@@ -14,7 +14,7 @@
 import { describe, it, expect } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
-import { parseAnnouncementsFeed } from '../../src/shared/announcements';
+import { parseAnnouncementsFeed } from '../../src/shared/release/announcements';
 
 const FEED_PATH = path.join(__dirname, '..', '..', 'announcements.json');
 

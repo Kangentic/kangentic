@@ -92,6 +92,11 @@ function fakeSessionManager(): Record<string, unknown> {
     listSessions: () => registryRows,
     getActivityCache: () => activityStates,
     getActivityReason: (sessionId: string) => activityReasons[sessionId] ?? null,
+    listColumnHolders: () => [
+      { projectId: 'proj-1', taskId: 't-running', sessionId: 'sess-running' },
+      { projectId: 'proj-2', taskId: 't-paused', sessionId: 'sess-other' },
+    ],
+    listColumnClaims: () => new Set(['t-running', 't-queued']),
   };
 }
 
@@ -276,7 +281,7 @@ describe('handleReadBoard', () => {
       // column out. An absent key would read on the phone as an older desktop.
       tasks: [{
         id: 't-1', session_id: 'sess-1', spawn_progress: null, resumable: false, paused: false, paused_session_id: null, paused_by: null, pausable: false, automations_disabled: false, workflow: null,
-        queue_place: null, artifacts: [], start_blocked_reason: null,
+        queue_place: null, artifacts: [], issue_links: [], start_blocked_reason: null,
       }],
       backlog: [{ id: 'b-1' }],
       projectColor: deriveProjectAccentColor('proj-1'),
@@ -294,6 +299,8 @@ describe('handleReadBoard', () => {
       resumeOnOpenOffered: false,
       // Nor upload-attachment, so no paperclip.
       attachmentsOffered: false,
+      // Offered whatever the grant: grantedCapabilities tells the phone what it may do with it.
+      pullRequestChecksOffered: true,
       // No scale in the config: the default one the desktop's own reader falls back to.
       priorities: DEFAULT_PRIORITY_CONFIG,
       // What the phone may do, so it can hide what it was not granted.
@@ -487,6 +494,26 @@ describe('handleReadBoard', () => {
       expect(page.archivedTasks.find((row) => row.id === 't-plain')?.workflow).toBeNull();
       expect(workflowWireFacts).toHaveBeenCalledWith(context, 'proj-1', [plainTask, workflowTask]);
     });
+  });
+
+  it('sends a column with an agent limit in the order it runs, and every other by position', async () => {
+    const row = (id: string, swimlaneId: string, position: number) => ({ id, swimlane_id: swimlaneId, position, session_id: null });
+    tasksList.mockReturnValue([
+      row('t-paused', 'lane-limited', 0),
+      row('t-queued', 'lane-limited', 4),
+      row('t-running', 'lane-limited', 9),
+      row('t-elsewhere', 'lane-plain', 7),
+    ]);
+    swimlanesList.mockReturnValue([
+      { id: 'lane-limited', role: null, auto_spawn: true, max_agents: 1 },
+      { id: 'lane-plain', role: null, auto_spawn: true, max_agents: null },
+    ]);
+
+    const response = await handleReadBoard(fakeRequest({ projectId: 'proj-1' }), fakeSession(), boardContext(), new SubscriptionRegistry(), noSpawnProgressFeed, noQueuePlaceFeed, noPushRegistrations);
+
+    const { tasks } = response.payload as unknown as { tasks: Array<{ id: string; position: number }> };
+    expect(Object.fromEntries(tasks.map((task) => [task.id, task.position])))
+      .toEqual({ 't-running': 0, 't-queued': 1, 't-paused': 2, 't-elsewhere': 7 });
   });
 
   it('unsubscribe tears down the board subscription', async () => {
@@ -1143,7 +1170,7 @@ describe('handleReadBoard', () => {
   });
 
   describe('card parity on the snapshot (protocol 0.28.0)', () => {
-    type SnapshotTask = { id: string; queue_place: unknown; start_blocked_reason: unknown; artifacts: unknown };
+    type SnapshotTask = { id: string; queue_place: unknown; start_blocked_reason: unknown; artifacts: unknown; issue_links: unknown };
     const tasksOf = (payload: unknown): Map<string, SnapshotTask> =>
       new Map((payload as { tasks: SnapshotTask[] }).tasks.map((task) => [task.id, task]));
     const queued = (taskId: string, sessionId: string, projectId = 'proj-1') =>
@@ -1166,6 +1193,16 @@ describe('handleReadBoard', () => {
       // The column holds both Merge tasks back, so the agent line skips them.
       expect(tasks.get('t-free')?.queue_place).toEqual({ kind: 'global', position: 1, total: 1, column_name: null, max_agents: 4 });
       expect(tasks.get('t-idle')?.queue_place).toBeNull();
+    });
+
+    it('sends no agent cap while the Agent queue switch is off, as null rather than the kept number', async () => {
+      // #1409: off means no limit, and the number stays in config for when it comes back on.
+      tasksList.mockReturnValue([{ id: 't-free' }]);
+      queueSnapshot = { columns: [], global: [queued('t-free', 'sess-free')] };
+
+      const response = await handleReadBoard(fakeRequest({ projectId: 'proj-1' }), fakeSession(), contextWithConfig({ agent: { maxConcurrentSessionsEnabled: false, maxConcurrentSessions: 4 } }), new SubscriptionRegistry(), noSpawnProgressFeed, noQueuePlaceFeed, noPushRegistrations);
+
+      expect(tasksOf(response.payload).get('t-free')?.queue_place).toEqual({ kind: 'global', position: 1, total: 1, column_name: null, max_agents: null });
     });
 
     it("carries the reason a paused or ended session's start never reached an agent, and none for a live task", async () => {
@@ -1214,6 +1251,23 @@ describe('handleReadBoard', () => {
       const response = await handleReadBoard(fakeRequest({ projectId: 'proj-1' }), fakeSession(), boardContext(), new SubscriptionRegistry(), noSpawnProgressFeed, noQueuePlaceFeed, noPushRegistrations);
 
       expect(tasksOf(response.payload).get('t-design')?.artifacts).toEqual([{ url: 'https://example.com/review', name: 'Design review' }]);
+    });
+
+    it("carries a task's issue links in the order its card draws them", async () => {
+      tasksList.mockReturnValue([{
+        id: 't-issues',
+        issue_links: [
+          { url: 'https://github.com/acme/app/issues/42', tracker: 'github', issue_id: '42', display_id: '#42', repository: 'acme/app', title: 'Crash on save' },
+          { url: 'https://github.com/other/repo/pull/12', tracker: 'github', issue_id: '12', display_id: '#12', repository: 'other/repo', title: null },
+        ],
+      }]);
+
+      const response = await handleReadBoard(fakeRequest({ projectId: 'proj-1' }), fakeSession(), boardContext(), new SubscriptionRegistry(), noSpawnProgressFeed, noQueuePlaceFeed, noPushRegistrations);
+
+      expect(tasksOf(response.payload).get('t-issues')?.issue_links).toEqual([
+        { url: 'https://github.com/acme/app/issues/42', tracker: 'github', display_id: '#42', title: 'Crash on save' },
+        { url: 'https://github.com/other/repo/pull/12', tracker: 'github', display_id: '#12', title: null },
+      ]);
     });
 
     it.each(['full', 'sessions'] as const)("the '%s' view offers an open's resume only to a device that holds start-session", async (view) => {

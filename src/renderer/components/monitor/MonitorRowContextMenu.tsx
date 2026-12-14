@@ -245,7 +245,7 @@ export function MonitorRowContextMenu({
         requestMonitorDetail(row.projectId, row.taskId);
       }}
       onMoveTo={(targetSwimlaneId) => {
-        runWrite(t`Couldn't move task`, window.electronAPI.tasks.move({ taskId: row.taskId, targetSwimlaneId, targetPosition: 0 }, row.projectId));
+        runWrite(t`Couldn't move task`, window.electronAPI.tasks.move({ taskId: row.taskId, targetSwimlaneId }, row.projectId));
       }}
       // The board card's rule: ask unless the task holds nothing to clean up or
       // the user turned the question off.
@@ -260,7 +260,7 @@ export function MonitorRowContextMenu({
       onArchive={() => {
         const doneLane = resolved.swimlanes.find((lane) => lane.role === 'done');
         if (!doneLane) return;
-        runWrite(t`Couldn't archive task`, window.electronAPI.tasks.move({ taskId: row.taskId, targetSwimlaneId: doneLane.id, targetPosition: 0 }, row.projectId));
+        runWrite(t`Couldn't archive task`, window.electronAPI.tasks.move({ taskId: row.taskId, targetSwimlaneId: doneLane.id }, row.projectId));
       }}
       onDelete={() => {
         if (useConfigStore.getState().config.skipDeleteConfirm) {

@@ -1,4 +1,4 @@
-import { RefusalError } from '../../../../shared/refusal';
+import { RefusalError } from '../../../../shared/error-reporting/refusal';
 import { networkCode } from '../../shared/network-error';
 import { GitLabClient } from './client';
 import type { GitLabCredential } from './credential-store';

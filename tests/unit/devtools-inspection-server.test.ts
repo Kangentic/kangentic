@@ -94,6 +94,11 @@ import {
   stopInspectionServer,
 } from '../../src/devtools/main/inspection-server';
 import { attachDebugger } from '../../src/devtools/main/cdp';
+import {
+  closeNativeContextMenu,
+  currentNativeContextMenu,
+  showNativeContextMenu,
+} from '../../src/main/native-context-menu';
 import { startLagJournal, stopLagJournal } from '../../src/devtools/main/lag-journal-host';
 import { flushAllForTest } from '../../src/main/diagnostics/async-file-queue';
 import { relayLagRecord } from '../../src/main/diagnostics/event-loop-lag';
@@ -651,6 +656,224 @@ describe('inspection-server handler behaviors', () => {
       expect(script.trace[0].note).toBeUndefined();
     });
 
+    // A right-click is how a component's own context menu is checked against
+    // main's native one: the call must say which opened, and must close a native
+    // one, which would otherwise sit on screen and take the next click.
+    describe('right-click and the native context menu', () => {
+      const fakeImageMenu = () => ({
+        items: [
+          { type: 'normal', label: 'Copy Image' },
+          { type: 'normal', label: 'Copy' },
+          { type: 'separator', label: '' },
+          { type: 'normal', label: 'Select All' },
+        ],
+        popup: vi.fn(),
+        closePopup: vi.fn(),
+      });
+      /** Main shows its image menu when the right release lands, as Electron's context-menu event does. */
+      const openNativeMenuOnRightRelease = (menu: ReturnType<typeof fakeImageMenu>) => {
+        stubDebugger.responses.set('Input.dispatchMouseEvent', (params: { type: string; button?: string }) => {
+          if (params.type === 'mouseReleased' && params.button === 'right') {
+            showNativeContextMenu(menu as unknown as Electron.Menu, 'image');
+          }
+          return {};
+        });
+      };
+
+      afterEach(() => {
+        closeNativeContextMenu();
+      });
+
+      it('reports the native image menu a right-click opened, and closes it', async () => {
+        reportVisibility('visible');
+        const menu = fakeImageMenu();
+        openNativeMenuOnRightRelease(menu);
+        const response = await httpRequest(serverPort, {
+          method: 'POST',
+          path: '/click',
+          body: { x: 10, y: 10, button: 'right' },
+        });
+
+        expect(response.status).toBe(200);
+        expect(response.body).toMatchObject({
+          ok: true,
+          button: 'right',
+          nativeMenu: { opened: true, kind: 'image', items: ['Copy Image', 'Copy', 'Select All'], closed: true },
+        });
+        expect(menu.closePopup).toHaveBeenCalledOnce();
+        expect(currentNativeContextMenu()).toBeNull();
+        const pressed = inputCalls().map((call) => call.params as { type: string; button: string });
+        expect(pressed.map((params) => [params.type, params.button])).toEqual([
+          ['mousePressed', 'right'],
+          ['mouseReleased', 'right'],
+        ]);
+      });
+
+      it('says no native menu opened when the page handled the right-click itself', async () => {
+        reportVisibility('visible');
+        stubResolvingSelector();
+        const response = await httpRequest(serverPort, {
+          method: 'POST',
+          path: '/click',
+          body: { selector: '#card', button: 'right' },
+        });
+
+        expect(response.status).toBe(200);
+        expect(response.body).toMatchObject({ ok: true, button: 'right', nativeMenu: { opened: false } });
+        // The selector path hovers first with a mouseMoved, which carries no button.
+        const buttons = inputCalls()
+          .map((call) => call.params as { type: string; button: string })
+          .filter((params) => params.type !== 'mouseMoved')
+          .map((params) => [params.type, params.button]);
+        expect(buttons).toEqual([
+          ['mousePressed', 'right'],
+          ['mouseReleased', 'right'],
+        ]);
+      });
+
+      it('does not report or close a native menu that was already open before the press', async () => {
+        reportVisibility('visible');
+        const earlierMenu = fakeImageMenu();
+        showNativeContextMenu(earlierMenu as unknown as Electron.Menu, 'image');
+        // Intentional fixed wait: openedAt and pressedAt are Date.now() values, so the
+        // press must land in a later millisecond than the earlier menu for the
+        // ordering to be observable.
+        await new Promise((resolve) => setTimeout(resolve, 15));
+        const response = await httpRequest(serverPort, {
+          method: 'POST',
+          path: '/click',
+          body: { x: 10, y: 10, button: 'right' },
+        });
+
+        expect(response.body).toMatchObject({ ok: true, button: 'right', nativeMenu: { opened: false } });
+        expect(earlierMenu.closePopup).not.toHaveBeenCalled();
+        expect(currentNativeContextMenu()).not.toBeNull();
+      });
+
+      it('still catches a menu that opens after the release, when the selector resolve was slow', async () => {
+        reportVisibility('visible');
+        stubResolvingSelector();
+        // The selector path takes longer than the settle window; the window must
+        // start once the release is acknowledged, not at the start of the call.
+        stubDebugger.responses.set('DOM.getBoxModel', async () => {
+          await new Promise((resolve) => setTimeout(resolve, 300));
+          return { model: { content: [10, 10, 110, 10, 110, 60, 10, 60] } };
+        });
+        const menu = fakeImageMenu();
+        stubDebugger.responses.set('Input.dispatchMouseEvent', (params: { type: string; button?: string }) => {
+          if (params.type === 'mouseReleased' && params.button === 'right') {
+            // Main hears of the page's decision a little after the release is acknowledged.
+            setTimeout(() => showNativeContextMenu(menu as unknown as Electron.Menu, 'image'), 100);
+          }
+          return {};
+        });
+        const response = await httpRequest(serverPort, {
+          method: 'POST',
+          path: '/click',
+          body: { selector: '#img', button: 'right' },
+        });
+
+        expect(response.body).toMatchObject({ ok: true, nativeMenu: { opened: true, kind: 'image', closed: true } });
+        expect(menu.closePopup).toHaveBeenCalledOnce();
+      });
+
+      it('reports a menu that opens on the press itself', async () => {
+        reportVisibility('visible');
+        const menu = fakeImageMenu();
+        stubDebugger.responses.set('Input.dispatchMouseEvent', (params: { type: string; button?: string }) => {
+          if (params.type === 'mousePressed' && params.button === 'right') {
+            showNativeContextMenu(menu as unknown as Electron.Menu, 'image');
+          }
+          return {};
+        });
+        const response = await httpRequest(serverPort, {
+          method: 'POST',
+          path: '/click',
+          body: { x: 10, y: 10, button: 'right' },
+        });
+
+        expect(response.body).toMatchObject({ ok: true, nativeMenu: { opened: true, kind: 'image', closed: true } });
+        expect(menu.closePopup).toHaveBeenCalledOnce();
+      });
+
+      it('a middle click answers its button with no nativeMenu and sends middle input', async () => {
+        reportVisibility('visible');
+        const response = await httpRequest(serverPort, {
+          method: 'POST',
+          path: '/click',
+          body: { x: 10, y: 10, button: 'middle' },
+        });
+
+        expect(response.status).toBe(200);
+        expect(response.body).toMatchObject({ ok: true, button: 'middle' });
+        expect(response.body).not.toHaveProperty('nativeMenu');
+        const buttons = inputCalls().map((call) => {
+          const params = call.params as { type: string; button: string };
+          return [params.type, params.button];
+        });
+        expect(buttons).toEqual([
+          ['mousePressed', 'middle'],
+          ['mouseReleased', 'middle'],
+        ]);
+      });
+
+      it('a script click step with an unknown button fails its trace entry and sends no input', async () => {
+        reportVisibility('visible');
+        stubResolvingSelector();
+        const response = await httpRequest(serverPort, {
+          method: 'POST',
+          path: '/script',
+          body: { steps: [{ type: 'click', selector: '#img', button: 'back' }] },
+        });
+
+        const script = response.body as { trace: ScriptTraceEntry[] };
+        expect(script.trace[0]).toMatchObject({ type: 'click', ok: false });
+        expect(script.trace[0].error).toBeTruthy();
+        expect(inputCalls()).toHaveLength(0);
+      });
+
+      it('a left click carries no button or nativeMenu field', async () => {
+        reportVisibility('visible');
+        const response = await httpRequest(serverPort, { method: 'POST', path: '/click', body: { x: 10, y: 10 } });
+
+        expect(response.status).toBe(200);
+        expect(response.body).not.toHaveProperty('nativeMenu');
+        expect(response.body).not.toHaveProperty('button');
+      });
+
+      it('refuses a button it does not know, before any input', async () => {
+        const response = await httpRequest(serverPort, {
+          method: 'POST',
+          path: '/click',
+          body: { x: 10, y: 10, button: 'back' },
+        });
+
+        expect(response.status).toBe(400);
+        expect(response.body).toMatchObject({ ok: false, error: { kind: 'invalid-button' } });
+        expect(inputCalls()).toHaveLength(0);
+      });
+
+      it('a script right-click step reports and closes the native menu in its value', async () => {
+        reportVisibility('visible');
+        stubResolvingSelector();
+        const menu = fakeImageMenu();
+        openNativeMenuOnRightRelease(menu);
+        const response = await httpRequest(serverPort, {
+          method: 'POST',
+          path: '/script',
+          body: { steps: [{ type: 'click', selector: '#img', button: 'right' }] },
+        });
+
+        const script = response.body as { trace: Array<ScriptTraceEntry & { value?: unknown }> };
+        expect(script.trace[0]).toMatchObject({
+          type: 'click',
+          ok: true,
+          value: { nativeMenu: { opened: true, kind: 'image', closed: true } },
+        });
+        expect(menu.closePopup).toHaveBeenCalledOnce();
+      });
+    });
+
     it('POST /wait on a hidden page succeeds with no note and never reads visibility', async () => {
       reportVisibility('hidden');
       stubDebugger.responses.set('DOM.getDocument', { root: { nodeId: 1 } });
@@ -685,6 +908,7 @@ describe('inspection-server handler behaviors', () => {
       hostHold: 'settled',
       guestHold: 'none',
       cpuSpeedLimit: 'unknown',
+      documentCommits: 'none',
     });
     const captured: ScreenshotResponse = {
       mode: 'file',

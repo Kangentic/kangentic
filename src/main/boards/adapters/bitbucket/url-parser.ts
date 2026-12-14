@@ -1,4 +1,4 @@
-import { RefusalError } from '../../../../shared/refusal';
+import { RefusalError } from '../../../../shared/error-reporting/refusal';
 import { BITBUCKET_CLOUD_SITE } from './constants';
 
 /**

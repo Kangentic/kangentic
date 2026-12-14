@@ -1,4 +1,6 @@
 import fs from 'node:fs';
+import { msg } from '@lingui/core/runtime-macro';
+import { translateText } from '../../../i18n/main-i18n';
 import { KiloDetector } from './detector';
 import { buildKiloCommand, buildKiloEnv, KILO_KANGENTIC_TOOL_ALLOW } from './command-builder';
 import { abandonKiloServerSession, createKiloServerSession, kiloServerTarget, probeKiloServer } from './remote-client';
@@ -123,6 +125,8 @@ export function kiloAnswerEnv(server: KangenticMcpServer | null): Record<string,
 export class KiloAdapter implements AgentAdapter {
   readonly name = 'kilo';
   readonly displayName = 'Kilo CLI';
+  // OpenCode's activity plugin, which it loads, reports the compaction (opencode/plugin).
+  readonly reportsCompaction = true;
   readonly sessionType = 'kilo_agent';
   /** npm's shim runs `node bin/kilo`, which runs the bundled native `kilo.exe`. */
   readonly processNames: readonly string[] = ['kilo'];
@@ -175,12 +179,12 @@ export class KiloAdapter implements AgentAdapter {
    * A local session's plugin writes `status.json`, and the card shows this
    * label only until it names a model. Remote mode runs no plugin.
    */
-  readonly liveTelemetryUnsupported: AgentLiveTelemetryUnsupported = {
-    unavailableLabel: 'Telemetry: TUI only',
-    unavailableTitle:
-      'A local Kilo CLI session reports telemetry once its first turn starts. A remote one never does.\n'
-      + 'The TUI shows the model, context and cost.',
-  };
+  get liveTelemetryUnsupported(): AgentLiveTelemetryUnsupported {
+    return {
+      unavailableLabel: translateText(msg`Telemetry: TUI only`),
+      unavailableTitle: translateText(msg`A local Kilo CLI session reports telemetry once its first turn starts. A remote one never does.\nThe TUI shows the model, context and cost.`),
+    };
+  }
 
   private readonly detector = new KiloDetector();
 

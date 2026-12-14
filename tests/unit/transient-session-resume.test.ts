@@ -61,7 +61,7 @@ const fetchIfStaleMock = vi.fn(async () => 'origin/main');
 vi.mock('../../src/main/git/fetch-throttle', () => ({ fetchIfStale: () => fetchIfStaleMock() }));
 vi.mock('../../src/main/analytics/analytics', () => ({ trackEvent: vi.fn() }));
 vi.mock('../../src/main/analytics/usage', () => ({ trackFeatureUsed: vi.fn() }));
-vi.mock('../../src/shared/git-utils', () => ({ resolveProjectRoot: vi.fn((projectPath: string) => projectPath) }));
+vi.mock('../../src/shared/git/git-utils', () => ({ resolveProjectRoot: vi.fn((projectPath: string) => projectPath) }));
 
 const adapters = new Map<string, Record<string, unknown>>();
 vi.mock('../../src/main/agent/agent-registry', () => ({
@@ -386,7 +386,7 @@ describe('startCommandTerminal: resuming an earlier conversation', () => {
 
       it('fails and hands the conversation back when the slot cannot be held after the end', async () => {
         const { restartCommandTerminalOn, isCommandTerminalSlotStarting } = await import('../../src/main/ipc/handlers/transient-sessions');
-        const { MAX_COMMAND_TERMINALS } = await import('../../src/shared/command-terminal-name');
+        const { MAX_COMMAND_TERMINALS } = await import('../../src/shared/command-terminal/command-terminal-name');
         const { context, order } = movingContext();
         withClaimLedger(context);
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);

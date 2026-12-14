@@ -25,6 +25,8 @@ const SIGNING_NIGHTLY = 'signing-credentials.yml';
 /** Secrets release.yml reads that the signing nightly does not exercise, each with why. */
 const UNCHECKED_RELEASE_SECRETS: Record<string, string> = {
   GITHUB_TOKEN: 'GitHub issues it to each run. It has no end date to reach and nobody can revoke it between runs.',
+  KANGENTIC_HOMEBREW_TAP_DEPLOY_KEY:
+    'Only bump-homebrew reads it, after the release is published. /release stops on a red nightly, and a channel must not stop a release. A deploy key has no end date, and a dead one turns that job red with the release live.',
 };
 
 /** Scheduled workflows the release skill does not read, each with why. */

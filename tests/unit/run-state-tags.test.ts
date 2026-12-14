@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { noteAppNapProcessFailure, runStateTags, setAppNapActivitySource, setRunStateSource, type WindowStateReadable } from '../../src/main/analytics/run-state-tags';
+import { appUnfocusedSince, noteAppNapProcessFailure, runStateTags, setAppNapActivitySource, setRunStateSource, type WindowStateReadable } from '../../src/main/analytics/run-state-tags';
 import { initRunUptimeTracking, resetRunUptimeForTests } from '../../src/main/analytics/run-uptime';
 import { noteCpuSpeedLimit, resetCpuSpeedLimitForTests } from '../../src/main/browser/cpu-speed-limit';
 import { noteWake, resetWakeClockForTests } from '../../src/main/browser/wake-clock';
@@ -274,6 +274,47 @@ describe('runStateTags', () => {
     for (const value of Object.values(runStateTags(NOW))) {
       expect(value).toMatch(/^[a-z0-9_<+-]{1,12}$/);
     }
+  });
+
+  // Sentry DESKTOP-4R: a listed login that reached the agent's own home is counted, not reported,
+  // only when no Kangentic window held the focus at any moment since the row last read its own
+  // login. A true here for an app that took the focus in that window would hide a `/login` typed
+  // in a Kangentic session.
+  describe('appUnfocusedSince', () => {
+    const OWN_READ = NOW - 3 * 60_000;
+
+    it('is true when the app blurred before the read and has not held the focus since', () => {
+      noteAppBlur(OWN_READ - 10 * 60_000);
+      setRunStateSource({ mainWindow: () => null, appFocused: () => false });
+      expect(appUnfocusedSince(OWN_READ)).toBe(true);
+    });
+
+    it('is true when the app blurred exactly at the read, since the focus ended with it', () => {
+      noteAppBlur(OWN_READ);
+      setRunStateSource({ mainWindow: () => null, appFocused: () => false });
+      expect(appUnfocusedSince(OWN_READ)).toBe(true);
+    });
+
+    it('is false when the app blurred after the read, so it held the focus inside the window', () => {
+      noteAppBlur(OWN_READ + 60_000);
+      setRunStateSource({ mainWindow: () => windowIn('visible'), appFocused: () => false });
+      expect(appUnfocusedSince(OWN_READ)).toBe(false);
+    });
+
+    it('is true when the app has not held the focus this run', () => {
+      setRunStateSource({ mainWindow: () => windowIn('visible'), appFocused: () => false });
+      expect(appUnfocusedSince(OWN_READ)).toBe(true);
+    });
+
+    it('is false while a window holds the focus, and when the focus cannot be read', () => {
+      noteAppBlur(OWN_READ - 10 * 60_000);
+      setRunStateSource({ mainWindow: () => windowIn('visible'), appFocused: () => true });
+      expect(appUnfocusedSince(OWN_READ)).toBe(false);
+      setRunStateSource({ mainWindow: () => windowIn('visible'), appFocused: () => { throw new Error('Object has been destroyed'); } });
+      expect(appUnfocusedSince(OWN_READ)).toBe(false);
+      setRunStateSource(null);
+      expect(appUnfocusedSince(OWN_READ)).toBe(false);
+    });
   });
 
   // src/main/index.ts cannot be imported in a test, so the registration is read as text.

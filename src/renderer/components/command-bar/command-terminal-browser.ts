@@ -3,7 +3,7 @@
  * requests main pushes for it, and its saved layout.
  *
  * The pane is the task-detail Browser pane, unchanged, keyed by the slot's
- * owner key (`commandTerminalBrowserOwner`, src/shared/browser-owner.ts) in the
+ * owner key (`commandTerminalBrowserOwner`, src/shared/browser/browser-owner.ts) in the
  * same session-store sets a task uses: `browserOpenTasks`, `browserHeldTasks`,
  * `browserGuestTasks`, `dividerRatio`. What differs is where it lives. A
  * `<webview>` dies the instant its node unmounts, and the Command Terminal panel
@@ -18,14 +18,14 @@ import { useSessionStore } from '../../stores/session-store';
 import { usePopOutStore } from '../../stores/pop-out-store';
 import { applyAgentPaneOpen } from '../../utils/agent-pane-open';
 import { isWindowClosing } from '../../utils/window-closing';
-import { popOutInstanceKey } from '../../../shared/pop-out';
+import { popOutInstanceKey } from '../../../shared/pop-out/pop-out';
 import {
   commandTerminalBrowserOwner,
   isCommandTerminalBrowserOwner,
   parseCommandTerminalBrowserOwner,
-} from '../../../shared/browser-owner';
-import { findLiveCommandTerminalSession } from '../../../shared/session-owner';
-import type { BrowserCrashKind } from '../../../shared/browser-crash';
+} from '../../../shared/browser/browser-owner';
+import { findLiveCommandTerminalSession } from '../../../shared/sessions/session-owner';
+import type { BrowserCrashKind } from '../../../shared/browser/browser-crash';
 import { DEFAULT_SPLIT_RATIO, clampSplitRatio } from '../../hooks/task-split-ratio';
 import { commandTerminalChangesEntityId } from '../../stores/session-store/task-changes-panel-slice';
 import { selectShellPaneOpen, shellPaneEntityId } from '../../stores/session-store/shell-pane-slice';

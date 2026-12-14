@@ -8,7 +8,7 @@
  * "unknown method", or a fix held back from a program that has it.
  */
 import { describe, expect, it } from 'vitest';
-import { compareVersions } from '../../src/shared/announcements';
+import { compareVersions } from '../../src/shared/release/announcements';
 import { HELPER_METHOD_SINCE, OLDEST_HOST_PROGRAM_VERSION } from '../../src/main/remote/protocol/messages';
 
 describe('helper methods and the program versions that have them', () => {

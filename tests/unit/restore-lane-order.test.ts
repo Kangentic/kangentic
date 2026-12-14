@@ -1,5 +1,5 @@
 /**
- * Unit tests for `restoredLaneOrder` (`src/shared/restore-lane-order.ts`).
+ * Unit tests for `restoredLaneOrder` (`src/shared/board/restore-lane-order.ts`).
  *
  * It is the one rule for where a task restored out of Done lands in its target
  * lane. Main's TASK_UNARCHIVE and TASK_BULK_UNARCHIVE write the order it
@@ -11,7 +11,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { restoredLaneOrder } from '../../src/shared/restore-lane-order';
+import { restoredLaneOrder } from '../../src/shared/board/restore-lane-order';
 
 const LANE = ['a', 'b', 'c'];
 

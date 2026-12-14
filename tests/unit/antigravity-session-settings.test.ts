@@ -28,8 +28,8 @@ import { resetAntigravityCapabilityCacheForTests, setAntigravityHelpFeaturesForT
 import { cliPathForTarget, type CliTarget } from '../../src/main/agent/shared/cli-target';
 import { wslHookPaths, wslStatusLineCommand } from '../../src/main/agent/shared/wsl-hook-transport';
 import { resolveBridgeScript } from '../../src/main/agent/shared/bridge-utils';
-import { isBareShellToken } from '../../src/shared/shell-quote';
-import { toForwardSlash } from '../../src/shared/paths';
+import { isBareShellToken } from '../../src/shared/utils/shell-quote';
+import { toForwardSlash } from '../../src/main/shared/paths';
 
 const FEATURES = { sessionSettings: true, modes: ['accept-edits', 'auto', 'plan'] };
 
@@ -168,6 +168,48 @@ describe('the saved guard settings in the --settings file', () => {
     expect(sessionSettings.permissions).toEqual({ deny: ['distro-rule'] });
     expect(JSON.stringify(sessionSettings)).not.toContain('host-rule');
     expect(JSON.stringify(sessionSettings)).not.toContain('/host/only');
+  });
+});
+
+// Without the rule agy asks before each Kangentic tool call, and an agent nobody is watching waits there.
+describe('the permission rule for Kangentic\'s own tools', () => {
+  const RULE = 'mcp(kangentic_kangentic/*)';
+
+  function permissionsFor(saved: unknown, mcpServerToken: string | undefined = 'token-abc'): unknown {
+    if (saved !== undefined) writeSettingsAt(hostHome, { permissions: saved });
+    setAntigravityHelpFeaturesForTests('/usr/bin/agy', FEATURES);
+    builder.buildAntigravityCommand({
+      agyPath: '/usr/bin/agy', taskId: 't1', cwd: workspace, permissionMode: 'default', shell: 'bash',
+      statusOutputPath, mcpServerUrl: 'http://127.0.0.1:4123/mcp', mcpServerToken,
+    });
+    return readSessionSettings().permissions;
+  }
+
+  it('is added after the user\'s own allow rules, whose deny and ask rules stay', (context) => {
+    skipWithoutBarePaths(context);
+    expect(permissionsFor({ allow: ['command(git *)'], deny: ['mcp(kangentic_kangentic/x)'], ask: ['command(rm *)'] })).toEqual({
+      allow: ['command(git *)', RULE], deny: ['mcp(kangentic_kangentic/x)'], ask: ['command(rm *)'],
+    });
+  });
+
+  it('is not added twice', (context) => {
+    skipWithoutBarePaths(context);
+    expect(permissionsFor({ allow: [RULE] })).toEqual({ allow: [RULE] });
+  });
+
+  it('stands alone for a user with no saved rules', (context) => {
+    skipWithoutBarePaths(context);
+    expect(permissionsFor(undefined)).toEqual({ allow: [RULE] });
+  });
+
+  it('leaves a saved value it cannot read as it is', (context) => {
+    skipWithoutBarePaths(context);
+    for (const saved of ['deny everything', { allow: 'command(git *)' }]) expect(permissionsFor(saved)).toEqual(saved);
+  });
+
+  it('is not added to a session with no Kangentic tools', (context) => {
+    skipWithoutBarePaths(context);
+    expect(permissionsFor({ allow: ['command(git *)'] }, '')).toEqual({ allow: ['command(git *)'] });
   });
 });
 

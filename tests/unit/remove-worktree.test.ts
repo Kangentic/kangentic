@@ -154,7 +154,7 @@ vi.mock('../../src/main/git/fetch-throttle', () => ({
   fetchIfStale: vi.fn(async () => 'main'),
 }));
 
-vi.mock('../../src/shared/slugify', () => ({
+vi.mock('../../src/shared/utils/slugify', () => ({
   slugify: vi.fn((s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 20)),
   computeAutoBranchName: vi.fn((slug: string, shortId: string) => `${slug}-${shortId}`),
 }));

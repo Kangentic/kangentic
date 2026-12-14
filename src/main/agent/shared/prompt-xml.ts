@@ -3,9 +3,9 @@
 // (Aider, Codex) treat the markup as harmless prose; the structured fields
 // stay readable. Source: Anthropic prompt-engineering courses, OpenAI docs.
 
-import { MARK_BACKGROUND_SERVICE_TOOL } from '../../../shared/background-shell-hold';
-import { WORKFLOW_NEEDS_OWNER_LINE } from '../../../shared/workflow-needs-owner';
-import { WORKFLOW_NO_CHANGES_LINE } from '../../../shared/workflow-no-changes';
+import { MARK_BACKGROUND_SERVICE_TOOL } from '../../../shared/activity-engine/background-shell-hold';
+import { WORKFLOW_NEEDS_OWNER_LINE } from '../../workflows/workflow-needs-owner';
+import { WORKFLOW_NO_CHANGES_LINE } from '../../workflows/workflow-no-changes';
 
 // Escapes both quote styles so values are safe inside `"..."` and `'...'`
 // attribute values. Anthropic's prompt-engineering guidance lists `'` as one
@@ -177,11 +177,11 @@ export function buildWorkflowXml(input: WorkflowXmlInput): string {
   lines.push('This task is one step of a workflow that runs without anyone watching. When your turn ends, an agent reads your final message to judge whether this column\'s work is done; if it is, the task moves on to the next column of its route by itself.');
   lines.push('- End your turn only when this column\'s work is done (say what you did in your final message), or when only the owner can settle what you are stuck on. A turn that ends on a progress note stops the workflow until someone notices.');
   // The one wait that stops a workflow task and notifies the owner, matched in
-  // code (`src/shared/workflow-needs-owner.ts`). Narrow on purpose: everything
+  // code (`src/main/workflows/workflow-needs-owner.ts`). Narrow on purpose: everything
   // else a stalled agent meets, Kangentic nudges it past.
   lines.push(`- Only the owner can settle a change from the plan, something the owner must weigh in on, or a decision between options. For those, end your final message with the line "${WORKFLOW_NEEDS_OWNER_LINE}". Anything else, such as a failing test, a busy machine or a step of your own work, is yours to act on without asking.`);
   // The way to end a task with nothing to change, matched in code
-  // (`src/shared/workflow-no-changes.ts`). Every exit line a board offers
+  // (`src/main/workflows/workflow-no-changes.ts`). Every exit line a board offers
   // assumes a change, so an agent with none walked the card through columns
   // with nothing to review, test or merge.
   lines.push(`- If you have decided this task needs no change at all and nothing is left on its branch (no commits, a clean worktree), end your final message with the line "${WORKFLOW_NO_CHANGES_LINE}". Kangentic checks the branch and moves the task straight to Done. A question for the owner stays "${WORKFLOW_NEEDS_OWNER_LINE}".`);

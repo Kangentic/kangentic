@@ -142,9 +142,51 @@ function downloadFileTo(
   });
 }
 
+/** A file being downloaded, and everyone waiting on it. */
+interface FileDownload {
+  promise: Promise<void>;
+  receivedBytes: number;
+  listeners: Set<(deltaBytes: number) => void>;
+}
+
+/** Downloads in flight, by the file each one writes. */
+const downloadsInFlight = new Map<string, FileDownload>();
+
+/**
+ * Download one URL to `destPath`, or join the download already writing it. Two
+ * downloads of one file share a `.part`: the first renames it away, the
+ * second's rename fails with ENOENT, and until then the second is rewriting a
+ * file that already reads as installed (Sentry DESKTOP-5S). Dictation starts
+ * two whenever a settings change keeps a model that is still downloading.
+ *
+ * A caller that joins is told the bytes already in, then each chunk. The entry
+ * is gone before any caller sees the download settle, so a retry after a
+ * failure starts a new one.
+ */
+function downloadOrJoin(url: string, destPath: string, onChunk: (deltaBytes: number) => void): Promise<void> {
+  const running = downloadsInFlight.get(destPath);
+  if (running) {
+    running.listeners.add(onChunk);
+    if (running.receivedBytes > 0) onChunk(running.receivedBytes);
+    return running.promise;
+  }
+  const listeners = new Set([onChunk]);
+  const download: FileDownload = {
+    receivedBytes: 0,
+    listeners,
+    promise: downloadFileTo(url, destPath, (deltaBytes) => {
+      download.receivedBytes += deltaBytes;
+      for (const listener of listeners) listener(deltaBytes);
+    }).finally(() => downloadsInFlight.delete(destPath)),
+  };
+  downloadsInFlight.set(destPath, download);
+  return download.promise;
+}
+
 /**
  * Download every file of a model into `destDir`, skipping files already present
  * (resume-friendly). Reports cumulative progress against an estimated total.
+ * A file another call is already downloading is joined, not fetched again.
  */
 export async function downloadModelFiles(
   model: DownloadableModel,
@@ -170,7 +212,7 @@ export async function downloadModelFiles(
     // parent created; dictation models are flat, so this is a no-op for them.
     // sync-write-ok: same reason as the mkdir above.
     fs.mkdirSync(path.dirname(destPath), { recursive: true });
-    await downloadFileTo(fileSpec.url, destPath, (delta) => {
+    await downloadOrJoin(fileSpec.url, destPath, (delta) => {
       downloadedBytes += delta;
       onProgress({ downloadedBytes, totalBytes });
     });

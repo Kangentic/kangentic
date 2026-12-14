@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import type { UserMessageRead } from '../../shared/final-line-match';
+import type { UserMessageRead } from '../../shared/automations/final-line-match';
 import { recordKangenticTypedInProject } from '../automations/turn-end/typed-message-ledger';
 import type {
   Task,
@@ -22,7 +22,7 @@ import type {
 } from '../../shared/types';
 import { runAutomations, SENT_WITH_THE_MOVE, type AgentStartReport, type AutomationRunSummary, type ConditionCheckResult, type JoinedCondition } from '../automations/automation-runner';
 import { applyParkedRevision } from '../automations/sent-message-runs';
-import { automationNeedsAgent, canTaskRunAutomations } from '../../shared/automation-manifest';
+import { automationNeedsAgent, canTaskRunAutomations } from '../../shared/automations/automation-manifest';
 import { englishText } from '../../shared/i18n/english';
 import type { AutomationContext, PendingPrompt } from '../automations/shared/automation-adapter';
 import type { ConditionCheckCall, ConditionCheckLimits, ConditionCheckOutcome } from '../automations/condition-check/condition-check';
@@ -30,7 +30,7 @@ import type { ConditionPromptInput } from '../automations/condition-check/condit
 import type { AutomationRepository } from '../db/repositories/automation-repository';
 import type { AutomationRunRepository, RunConditionAnswer } from '../db/repositories/automation-run-repository';
 import { interpolateTaskTemplate } from '../agent/shared/template-utils';
-import { DEFAULT_SPAWN_PROMPT_TEMPLATE } from '../../shared/task-template-vars';
+import { DEFAULT_SPAWN_PROMPT_TEMPLATE } from '../../shared/templates/task-template-vars';
 import { readWorkflowPromptFacts } from '../workflows/workflow-prompt-facts';
 import { SessionManager } from '../pty/session-manager';
 import { releaseCommandHold } from '../pty/lifecycle/adapter-lifecycle';
@@ -85,6 +85,8 @@ interface TransitionEngineConfig {
    * already reads the project row for `default_agent` and used to drop the rest.
    */
   projectName: string | null;
+  /** The design guide a column's `{{design_guide}}` resolves to (`configuredDesignGuide`), read by the factory. */
+  designGuide: string;
   gitConfig: AppConfig['git'];
   mcpServerEnabled?: boolean;
   /** The Agent Browser switch, resolved (`CommandOptions.browserAutomationEnabled`). */
@@ -457,6 +459,7 @@ export class TransitionEngine {
       move: null,
       // A workflow task's <workflow> block; null for every other task.
       workflow: readWorkflowPromptFacts(task, this.getConfig().projectId),
+      designGuide: this.getConfig().designGuide,
     });
     return this.executeSpawnAgent({
       promptTemplate: skipPromptTemplate ? undefined : (spawnOverrides?.firstMessage ?? DEFAULT_SPAWN_PROMPT_TEMPLATE),
@@ -641,6 +644,7 @@ export class TransitionEngine {
       },
       agentReply: options.agentReply ?? null,
       workflow: readWorkflowPromptFacts(task, config.projectId),
+      designGuide: config.designGuide,
     });
   }
 
@@ -826,6 +830,7 @@ export class TransitionEngine {
       projectName: engineConfig.projectName ?? null,
       move: null,
       workflow: readWorkflowPromptFacts(task, engineConfig.projectId),
+      designGuide: engineConfig.designGuide,
     });
     return this.executeSpawnAgent(config, task, templateVars, permissionOverride, undefined, signal, agentOverride, undefined, spawnOverrides);
   }

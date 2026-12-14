@@ -27,7 +27,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { EventType } from '../../src/shared/types';
-import { toForwardSlash } from '../../src/shared/paths';
+import { toForwardSlash } from '../../src/main/shared/paths';
 import { buildHooks as buildClaudeHooks, ClaudeAdapter } from '../../src/main/agent/adapters/claude';
 import { installedShOrPowerShellHosts, runAsHookShell } from './helpers/shell-argv-probe';
 

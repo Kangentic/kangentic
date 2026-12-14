@@ -3,7 +3,7 @@ import { pauseTaskSession } from '../../ipc/handlers/session-pause';
 import { resolveKnownProject } from './known-project';
 import { mobileBridgeReporter } from '../mobile-bridge-report';
 import type { IpcContext } from '../../ipc/ipc-context';
-import { RefusalError } from '../../../shared/refusal';
+import { RefusalError } from '../../../shared/error-reporting/refusal';
 
 /** The refusal a phone shows when the task it tapped Pause on has no live session. */
 export const PAUSE_SESSION_NOT_LIVE_MESSAGE = 'This task has no running session to pause.';

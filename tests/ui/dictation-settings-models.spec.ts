@@ -3,7 +3,7 @@
  * names what each slot runs, and the License line under it.
  *
  * Main resolves a preset to its models (`resolveDictationSlots` in
- * src/shared/dictation-presets.ts), so the mock's `dictation.getInfo` answers
+ * src/shared/dictation/dictation-presets.ts), so the mock's `dictation.getInfo` answers
  * with a fixed selection through `window.__mockDictationInfoOverrides`. That
  * keeps these tests on what the renderer owns: which preset reads as selected,
  * how each line reads in each state, which licenses show, what a mode change
@@ -17,7 +17,7 @@ import { test, expect, type Browser, type Page } from '@playwright/test';
 import { launchPage, createProject, APP_WINDOW_FLOOR } from './helpers';
 import { emitModelProgress, waitForProgressListener } from './helpers/dictation-model-progress';
 import { buildDictationInfo } from '../../src/main/transcription/dictation-info';
-import { PRESET_MODEL_IDS } from '../../src/shared/dictation-presets';
+import { PRESET_MODEL_IDS } from '../../src/shared/dictation/dictation-presets';
 import type { DictationHardwareProfile, DictationModelOption } from '../../src/shared/types';
 
 test.describe.configure({ mode: 'parallel' });

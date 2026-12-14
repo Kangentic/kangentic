@@ -11,8 +11,8 @@ import {
   type ModelDef,
   type ModelEngineKind,
 } from '../../src/main/transcription/models/model-registry';
-import { DICTATION_LANGUAGES, MULTILINGUAL_LANGUAGE_CODES, PARAKEET_V3_LANGUAGE_CODES } from '../../src/shared/dictation-languages';
-import { MODEL_LICENSES } from '../../src/shared/model-licenses';
+import { DICTATION_LANGUAGES, MULTILINGUAL_LANGUAGE_CODES, PARAKEET_V3_LANGUAGE_CODES } from '../../src/shared/dictation/dictation-languages';
+import { MODEL_LICENSES } from '../../src/shared/dictation/model-licenses';
 
 describe('modelLanguages', () => {
   it('returns the declared languages array when the field is present', () => {

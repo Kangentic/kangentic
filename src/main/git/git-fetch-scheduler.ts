@@ -47,7 +47,7 @@ import { gitWorktreeReporter } from './git-worktree-report';
 import { WorktreeManager, GitQueuePriority } from './worktree-manager';
 import type { IpcContext } from '../ipc/ipc-context';
 import type { Project } from '../../shared/types';
-import { AUTO_FETCH_INTERVAL_MS } from '../../shared/refresh-intervals';
+import { AUTO_FETCH_INTERVAL_MS } from '../../shared/git/refresh-intervals';
 
 // Shared, so the Settings copy names the cadence this runs on.
 export { AUTO_FETCH_INTERVAL_MS };

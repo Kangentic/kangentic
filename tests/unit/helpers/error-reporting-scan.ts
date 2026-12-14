@@ -205,6 +205,81 @@ export function scanRefusalWraps(fileLabel: string, source: string): RefusalWrap
   return sites;
 }
 
+/** The marker a handled report sent as `warning` carries: why no user saw it fail. */
+export const REPORT_WARNING_MARKER = 'report-warning';
+
+export interface WarningLevelSite {
+  file: string;
+  line: number;
+  marked: boolean;
+}
+
+/** `'warning'`, or an expression that can be: a conditional with such a branch, through parentheses and `as`. */
+function carriesWarning(expression: ts.Expression): boolean {
+  if (ts.isStringLiteral(expression) || ts.isNoSubstitutionTemplateLiteral(expression)) return expression.text === 'warning';
+  if (ts.isParenthesizedExpression(expression) || ts.isAsExpression(expression) || ts.isSatisfiesExpression(expression)) {
+    return carriesWarning(expression.expression);
+  }
+  if (ts.isConditionalExpression(expression)) return carriesWarning(expression.whenTrue) || carriesWarning(expression.whenFalse);
+  return false;
+}
+
+/** Whether `node` sits in an argument of an `addBreadcrumb(` call, whose level is a trail entry's, not a report's. */
+function insideBreadcrumb(node: ts.Node): boolean {
+  for (let current = node.parent; current; current = current.parent) {
+    if (ts.isCallExpression(current)) {
+      const name = lastNameOf(current.expression);
+      if (name === 'addBreadcrumb') return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Every handled report sent as `warning`, as the scan can see it:
+ * (a) a property named `level` whose value carries `'warning'` (an options
+ * object, a conditional spread, a table entry), outside an `addBreadcrumb(`
+ * call; or (b) an argument of a reporter call that carries it (the positional
+ * form of `reportHandledError` and `sendHandledFailure`).
+ *
+ * `warning` gives a new Sentry issue medium priority, which emails no one, so it
+ * is opt-in: each site says why no user saw it fail with
+ * `// report-warning: <reason>`. Out of reach: a level held in a variable and
+ * passed on, and any form other than these two.
+ */
+export function scanWarningLevels(fileLabel: string, source: string): WarningLevelSite[] {
+  // Every site carries the word, so a file without it needs no parse.
+  if (!source.includes('warning')) return [];
+  const scriptKind = fileLabel.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
+  const sourceFile = ts.createSourceFile(fileLabel, source, ts.ScriptTarget.Latest, true, scriptKind);
+  const lines = source.split('\n');
+  const sites: WarningLevelSite[] = [];
+
+  const addSite = (node: ts.Node): void => {
+    const line = lineOf(sourceFile, node.getStart(sourceFile));
+    sites.push({ file: fileLabel, line: line + 1, marked: hasOptOutMarker(lines, line, REPORT_WARNING_MARKER) });
+  };
+
+  const visit = (node: ts.Node): void => {
+    if (
+      ts.isPropertyAssignment(node)
+      && (ts.isIdentifier(node.name) || ts.isStringLiteral(node.name))
+      && node.name.text === 'level'
+      && carriesWarning(node.initializer)
+      && !insideBreadcrumb(node)
+    ) {
+      addSite(node);
+    }
+    if (ts.isCallExpression(node) && isReporterCall(node)) {
+      for (const argument of node.arguments) if (carriesWarning(argument)) addSite(argument);
+    }
+    ts.forEachChild(node, visit);
+  };
+
+  visit(sourceFile);
+  return sites;
+}
+
 export function scanCatchSites(fileLabel: string, source: string): CatchSite[] {
   const scriptKind = fileLabel.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
   const sourceFile = ts.createSourceFile(fileLabel, source, ts.ScriptTarget.Latest, true, scriptKind);

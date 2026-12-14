@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { findDemoSession, type DemoCellWidthTable, type DemoChangesMap, type DemoDiff, type DemoHistory, type DemoScrollbackMap } from './demo-dataset';
 import type { TranscriptEntry } from '../../../src/shared/types';
-import { wcwidthV11 } from '../../../src/shared/xterm-unicode11';
+import { wcwidthV11 } from '../../../src/shared/terminal/xterm-unicode11';
 
 interface DemoCaptureRecord {
   agent: string;
@@ -171,7 +171,7 @@ export const DEMO_FIXTURES_DIR = path.resolve(__dirname, '..', 'fixtures', 'demo
 
 /**
  * The column width of every code point that is not one cell wide, as ranges, from the exact
- * table the app's xterm instances run (src/shared/xterm-unicode11.ts). The seed's frame applier
+ * table the app's xterm instances run (src/shared/terminal/xterm-unicode11.ts). The seed's frame applier
  * clips a row at the mounted grid's edge by counting cells, and a hand-rolled parser that counted
  * code units would drift a column per emoji against the terminal it writes into
  * (.claude/rules/xterm-unicode11-parity.md). Derived at build time rather than committed, so it

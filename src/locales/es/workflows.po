@@ -20,27 +20,44 @@ msgstr "«{taskTitle}»: {reason}"
 
 #. placeholder {0}: tipSubject.count
 #: src/renderer/components/workflows/WorkflowHeader.tsx
+#, fuzzy
 msgid "{0, plural, one {# task is paused. Resume starts it again.} other {# tasks are paused. Resume starts them again.}}"
-msgstr ""
+msgstr "{0, plural, one {# tarea está en pausa. Reanudar la vuelve a iniciar.} many {# de tareas están en pausa. Reanudar las vuelve a iniciar.} other {# tareas están en pausa. Reanudar las vuelve a iniciar.}}"
 
 #: src/renderer/components/workflows/workflow-text.ts
 #, fuzzy
 msgid "{blockedCount} blocked"
 msgstr "{blockedCount} bloqueadas"
 
+#: src/renderer/components/workflows/WorkflowCanvas.tsx
+#, fuzzy
+msgid "{blockedLabel} waits for {blockerLabel}"
+msgstr "{blockedLabel} espera a {blockerLabel}"
+
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+#, fuzzy
+msgid "{count, plural, one {# task running} other {# tasks running}}"
+msgstr "{count, plural, one {# tarea en ejecución} many {# de tareas en ejecución} other {# tareas en ejecución}}"
+
 #: src/renderer/components/workflows/WorkflowsListBody.tsx
 #, fuzzy
 msgid "{count, plural, one {# workflow} other {# workflows}}"
 msgstr "{count, plural, one {# flujo de trabajo} other {# flujos de trabajo}}"
 
+#: src/renderer/components/workflows/WorkflowProgressPill.tsx
+#, fuzzy
+msgid "{doneCount} of {taskCount, plural, one {# task} other {# tasks}} done, {workingCount} working"
+msgstr "{taskCount, plural, one {{doneCount} de # tarea completada, {workingCount} en curso} many {{doneCount} de # de tareas completadas, {workingCount} en curso} other {{doneCount} de # tareas completadas, {workingCount} en curso}}"
+
+#: src/renderer/components/workflows/WorkflowProgressPill.tsx
+#, fuzzy
+msgid "{doneCount} of {taskCount, plural, one {# task} other {# tasks}} done, {workingCount} working, {needsYouCount} waiting on you"
+msgstr "{taskCount, plural, one {{doneCount} de # tarea completada, {workingCount} en curso, {needsYouCount} a la espera de tu respuesta} many {{doneCount} de # de tareas completadas, {workingCount} en curso, {needsYouCount} a la espera de tu respuesta} other {{doneCount} de # tareas completadas, {workingCount} en curso, {needsYouCount} a la espera de tu respuesta}}"
+
 #: src/renderer/components/workflows/workflow-text.ts
 #, fuzzy
 msgid "{doneCount} of {taskCount} done"
 msgstr "{doneCount} de {taskCount} completadas"
-
-#: src/renderer/components/workflows/WorkflowProgressPill.tsx
-msgid "{doneCount} of {taskCount} tasks done, {workingCount} working"
-msgstr ""
 
 #: src/renderer/components/workflows/workflow-text.ts
 #, fuzzy
@@ -71,6 +88,11 @@ msgstr "{progress}. {counts}."
 #, fuzzy
 msgid "{queuedCount} queued"
 msgstr "{queuedCount} en cola"
+
+#: src/renderer/components/workflows/WorkflowDialogs.tsx
+#, fuzzy
+msgid "{resetCount, plural, one {Resets # running task. Any progress will be lost.} other {Resets # running tasks. Any progress will be lost.}}"
+msgstr "{resetCount, plural, one {Restablece # tarea en ejecución. Se perderá todo el progreso.} many {Restablece # de tareas en ejecución. Se perderá todo el progreso.} other {Restablece # tareas en ejecución. Se perderá todo el progreso.}}"
 
 #: src/renderer/components/workflows/WorkflowStrip.tsx
 #, fuzzy
@@ -123,13 +145,9 @@ msgid "{workflowTitle} is complete."
 msgstr "{workflowTitle} se ha completado."
 
 #: src/renderer/components/workflows/WorkflowHeader.tsx
-msgid "#{displayId} paused while idle in {columnName}. Resume wakes it."
-msgstr ""
-
-#: src/renderer/components/workflows/workflow-text.ts
 #, fuzzy
-msgid "#{displayId}: {reason}"
-msgstr "#{displayId}: {reason}"
+msgid "#{displayId} paused while idle in {columnName}. Resume wakes it."
+msgstr "#{displayId} se pausó al estar inactiva en {columnName}. Reanudar la reactiva."
 
 #: src/renderer/components/workflows/NewWorkflowMenu.tsx
 #, fuzzy
@@ -141,6 +159,12 @@ msgstr "Acerca del proyecto"
 msgctxt "task activity"
 msgid "Active"
 msgstr "Activa"
+
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+#, fuzzy
+msgctxt "activity column"
+msgid "Activity"
+msgstr "Actividad"
 
 #: src/renderer/components/workflows/WorkflowCanvas.tsx
 #, fuzzy
@@ -156,6 +180,11 @@ msgstr "Agregar bloqueo"
 #, fuzzy
 msgid "Add task"
 msgstr "Agregar tarea"
+
+#: src/renderer/components/workflows/WorkflowBreadcrumb.tsx
+#, fuzzy
+msgid "Agent Monitor"
+msgstr "Monitor de agentes"
 
 #: src/renderer/components/workflows/WorkflowCanvas.tsx
 #, fuzzy
@@ -183,6 +212,11 @@ msgstr "Bloqueada por"
 msgctxt "workflow section"
 msgid "Blocking"
 msgstr "Bloqueando"
+
+#: src/renderer/components/workflows/WorkflowBreadcrumb.tsx
+#, fuzzy
+msgid "Breadcrumb"
+msgstr "Ruta de navegación"
 
 #: src/renderer/components/workflows/WorkflowDialogs.tsx
 #, fuzzy
@@ -277,9 +311,10 @@ msgid "Done"
 msgstr "Hecho"
 
 #: src/renderer/components/workflows/WorkflowsListBody.tsx
+#, fuzzy
 msgctxt "workflow list section"
 msgid "Draft"
-msgstr ""
+msgstr "Borradores"
 
 #: src/renderer/components/workflows/WorkflowStateChip.tsx
 #, fuzzy
@@ -293,9 +328,10 @@ msgid "Drag to resize"
 msgstr "Arrastrar para cambiar el tamaño"
 
 #: src/renderer/components/workflows/WorkflowsListBody.tsx
+#, fuzzy
 msgctxt "workflow list column"
 msgid "Duration"
-msgstr ""
+msgstr "Duración"
 
 #: src/renderer/components/workflows/WorkflowsView.tsx
 #, fuzzy
@@ -313,6 +349,7 @@ msgid "Every route starts in {name}"
 msgstr "Todas las rutas empiezan en {name}"
 
 #: src/renderer/components/workflows/LazyWorkflowsView.tsx
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
 #, fuzzy
 msgid "Failed to load the workflows"
 msgstr "No se pudieron cargar los flujos de trabajo"
@@ -515,9 +552,10 @@ msgid "Pause session"
 msgstr "Pausar sesión"
 
 #: src/renderer/components/workflows/WorkflowsListBody.tsx
+#, fuzzy
 msgctxt "workflow list section"
 msgid "Paused"
-msgstr ""
+msgstr "En pausa"
 
 #: src/renderer/components/workflows/WorkflowStateChip.tsx
 #, fuzzy
@@ -533,12 +571,12 @@ msgstr "Elige un proyecto"
 #: src/renderer/components/workflows/workflow-aria-labels.ts
 #, fuzzy
 msgid "Press enter or space to select a node. Press escape to cancel."
-msgstr "Presione Entrar o Espacio para seleccionar un nodo. Presione Escape para cancelar."
+msgstr "Presiona Entrar o Espacio para seleccionar un nodo. Presiona Escape para cancelar."
 
 #: src/renderer/components/workflows/workflow-aria-labels.ts
 #, fuzzy
 msgid "Press enter or space to select a node. You can then use the arrow keys to move the node around. Press escape to cancel."
-msgstr "Presione Entrar o Espacio para seleccionar un nodo. Luego puede usar las teclas de dirección para mover el nodo. Presione Escape para cancelar."
+msgstr "Presiona Entrar o Espacio para seleccionar un nodo. Luego puedes usar las teclas de dirección para mover el nodo. Presiona Escape para cancelar."
 
 #: src/renderer/components/workflows/WorkflowsView.tsx
 #, fuzzy
@@ -563,12 +601,12 @@ msgstr "Devolver las tarjetas movidas al diseño automático"
 #: src/renderer/components/workflows/WorkflowCanvas.tsx
 #, fuzzy
 msgid "Release on a task to make it wait for {blockerLabel}"
-msgstr "Suelte sobre una tarea para que espere a {blockerLabel}"
+msgstr "Suelta sobre una tarea para que espere a {blockerLabel}"
 
 #: src/renderer/components/workflows/WorkflowTaskNode.tsx
 #, fuzzy
 msgid "Release to make {blockedLabel} wait for {blockerLabel}"
-msgstr "Suelte para que {blockedLabel} espere a {blockerLabel}"
+msgstr "Suelta para que {blockedLabel} espere a {blockerLabel}"
 
 #: src/renderer/components/workflows/WorkflowDialogs.tsx
 #: src/renderer/components/workflows/WorkflowInspector.tsx
@@ -584,7 +622,7 @@ msgstr "¿Quitar {label} de {workflowTitle}?"
 #: src/renderer/components/workflows/WorkflowCardMenu.tsx
 #, fuzzy
 msgid "Remove #{displayId} from its workflow first."
-msgstr "Primero quite #{displayId} de su flujo de trabajo."
+msgstr "Primero quita #{displayId} de su flujo de trabajo."
 
 #: src/renderer/components/workflows/WorkflowInspector.tsx
 #, fuzzy
@@ -623,6 +661,12 @@ msgstr "Reanudar sesión"
 msgid "Resuming agent..."
 msgstr "Reanudando agente..."
 
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+#, fuzzy
+msgctxt "Action"
+msgid "Retry"
+msgstr "Reintentar"
+
 #: src/renderer/components/workflows/WorkflowsView.tsx
 #, fuzzy
 msgid "Review the plan, and click a task to change its route or blockers."
@@ -652,9 +696,10 @@ msgid "Run order"
 msgstr "Orden de ejecución"
 
 #: src/renderer/components/workflows/WorkflowsListBody.tsx
+#, fuzzy
 msgctxt "workflow list section"
 msgid "Running"
-msgstr ""
+msgstr "En ejecución"
 
 #: src/renderer/components/workflows/WorkflowHeader.tsx
 #: src/renderer/components/workflows/WorkflowStateChip.tsx
@@ -687,26 +732,6 @@ msgstr "Mostrar el agente de flujo de trabajo"
 #, fuzzy
 msgid "Skip {stepName}"
 msgstr "Omitir {stepName}"
-
-#: src/renderer/components/workflows/WorkflowStrip.tsx
-#, fuzzy
-msgid "Stalled"
-msgstr "Estancado"
-
-#: src/renderer/components/workflows/workflow-text.ts
-#, fuzzy
-msgid "Stalled on {stalledCount, plural, one {# task} other {# tasks}}"
-msgstr "{stalledCount, plural, one {Atascado en # tarea} many {Atascado en # de tareas} other {Atascado en # tareas}}"
-
-#: src/renderer/components/workflows/workflow-text.ts
-#, fuzzy
-msgid "Stalled on #{displayId}"
-msgstr "Atascado en #{displayId}"
-
-#: src/renderer/components/workflows/WorkflowStrip.tsx
-#, fuzzy
-msgid "Stalled: {reason}"
-msgstr "Estancado: {reason}"
 
 #: src/renderer/components/workflows/WorkflowHeader.tsx
 #, fuzzy
@@ -754,6 +779,11 @@ msgstr "Tarea"
 #, fuzzy
 msgid "Task {sourceTaskLabel} moves to Done."
 msgstr "La tarea {sourceTaskLabel} pasa a Hecho."
+
+#: src/renderer/components/workflows/WorkflowDialogs.tsx
+#, fuzzy
+msgid "Task #{displayId}"
+msgstr "Tarea #{displayId}"
 
 #: src/renderer/components/workflows/WorkflowCardMenu.tsx
 #, fuzzy
@@ -883,7 +913,7 @@ msgstr "El agente de flujo de trabajo está trabajando"
 msgid "Workflow name"
 msgstr "Nombre del flujo de trabajo"
 
-#: src/renderer/components/workflows/WorkflowHeader.tsx
+#: src/renderer/components/workflows/WorkflowBreadcrumb.tsx
 #: src/renderer/components/workflows/WorkflowsListBody.tsx
 #, fuzzy
 msgid "Workflows"
@@ -896,5 +926,6 @@ msgid "Working"
 msgstr "Trabajando"
 
 #: src/renderer/components/workflows/WorkflowHeader.tsx
+#, fuzzy
 msgid "You paused #{displayId}. Resume starts it again."
-msgstr ""
+msgstr "Pausaste #{displayId}. Reanudar la vuelve a iniciar."

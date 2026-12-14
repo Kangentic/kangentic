@@ -50,18 +50,35 @@ export function gooseDataDirectory(
   platform: NodeJS.Platform = process.platform,
   homeDirectory: string = os.homedir(),
 ): string {
+  return gooseDirectory('data', environment, platform, homeDirectory);
+}
+
+/** The user's own Goose config, `Paths::config_dir()`'s `config.yaml`, by the same rules. */
+export function gooseConfigPath(
+  environment: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform,
+  homeDirectory: string = os.homedir(),
+): string {
+  const pathModule = platform === 'win32' ? path.win32 : path.posix;
+  return pathModule.join(gooseDirectory('config', environment, platform, homeDirectory), 'config.yaml');
+}
+
+function gooseDirectory(
+  kind: 'data' | 'config',
+  environment: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform,
+  homeDirectory: string,
+): string {
   const pathModule = platform === 'win32' ? path.win32 : path.posix;
   const root = environment.GOOSE_PATH_ROOT?.trim();
-  if (root && pathModule.isAbsolute(root)) return pathModule.join(root, 'data');
+  if (root && pathModule.isAbsolute(root)) return pathModule.join(root, kind);
   if (platform === 'win32') {
     const appData = environment.APPDATA?.trim() || pathModule.join(homeDirectory, 'AppData', 'Roaming');
-    return pathModule.join(appData, 'Block', 'goose', 'data');
+    return pathModule.join(appData, 'Block', 'goose', kind);
   }
-  const xdgDataHome = environment.XDG_DATA_HOME?.trim();
-  const dataHome = xdgDataHome && pathModule.isAbsolute(xdgDataHome)
-    ? xdgDataHome
-    : pathModule.join(homeDirectory, '.local', 'share');
-  return pathModule.join(dataHome, 'goose');
+  const xdgHome = (kind === 'data' ? environment.XDG_DATA_HOME : environment.XDG_CONFIG_HOME)?.trim();
+  const defaultHome = kind === 'data' ? pathModule.join(homeDirectory, '.local', 'share') : pathModule.join(homeDirectory, '.config');
+  return pathModule.join(xdgHome && pathModule.isAbsolute(xdgHome) ? xdgHome : defaultHome, 'goose');
 }
 
 /** `<data dir>/sessions/sessions.db`. */
@@ -180,6 +197,46 @@ export function findGooseSession(database: DatabaseType.Database, sessionName: s
     modelName,
     contextLimit,
   };
+}
+
+/** One extension Goose saved with a session. `args` is empty for one that is not a program it starts. */
+export interface GooseSavedExtension {
+  name: string;
+  args: string[];
+}
+
+/**
+ * The extensions a resume of `sessionName` loads, which Goose saves in the
+ * session row's `extension_data` (`crates/goose/src/session/extension_data.rs`:
+ * a JSON object whose `enabled_extensions.v0` holds the list). Null when that
+ * cannot be told: no database, no such session, or a shape this does not know.
+ * An empty list when the row says nothing was saved.
+ */
+export function readGooseSavedExtensions(dbPath: string, sessionName: string): GooseSavedExtension[] | null {
+  return withGooseDatabase<GooseSavedExtension[] | null>(dbPath, null, (database) => {
+    const row = database
+      .prepare<[string, string], Record<string, unknown>>('SELECT * FROM sessions WHERE name = ? OR id = ? LIMIT 1')
+      .get(sessionName, sessionName);
+    return typeof row?.extension_data === 'string' ? parseSavedExtensions(row.extension_data) : null;
+  });
+}
+
+function parseSavedExtensions(extensionData: string): GooseSavedExtension[] | null {
+  // A value that is not JSON throws to `withGooseDatabase`, which logs it and answers null.
+  const states: unknown = JSON.parse(extensionData);
+  if (!states || typeof states !== 'object') return null;
+  const state = (states as Record<string, unknown>)['enabled_extensions.v0'];
+  if (state === undefined) return [];
+  const extensions = (state as { extensions?: unknown } | null)?.extensions;
+  if (!Array.isArray(extensions)) return null;
+  const saved: GooseSavedExtension[] = [];
+  for (const entry of extensions as unknown[]) {
+    const { name, args } = (entry ?? {}) as { name?: unknown; args?: unknown };
+    // One this cannot name could be the one a new name would collide with.
+    if (typeof name !== 'string') return null;
+    saved.push({ name, args: Array.isArray(args) ? args.filter((argument): argument is string => typeof argument === 'string') : [] });
+  }
+  return saved;
 }
 
 /** The session named `sessionName` in the database at `dbPath`, or null. */

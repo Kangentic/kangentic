@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { createWriteBatcher } from '../../src/renderer/utils/write-batcher';
-import { isSingleKeystroke, isSingleMouseReport } from '../../src/shared/round-trip-input';
+import { isSingleKeystroke, isSingleMouseReport } from '../../src/shared/pty/round-trip-input';
 
 /** Wait for all pending microtasks to drain. */
 const drainMicrotasks = () => new Promise<void>((resolve) => queueMicrotask(resolve));

@@ -59,7 +59,7 @@ import {
   type AzurePolicyEvaluation,
 } from '../../../boards/adapters/azure-devops/client';
 import { readRemoteUrls } from '../../../git/git-remotes';
-import { stripAnsiControlCodes } from '../../../../shared/ansi-strip';
+import { stripAnsiControlCodes } from '../../../../shared/terminal/ansi-strip';
 import {
   firstAzureRemote,
   parseAzureRemote,

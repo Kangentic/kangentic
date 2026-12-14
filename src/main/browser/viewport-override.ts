@@ -20,7 +20,7 @@ import {
   laneWindow,
 } from './browser-lane-manager';
 import { popOutWindowManager } from '../pop-out/pop-out-window-manager';
-import { MAX_ZOOM, MIN_ZOOM } from '../../shared/zoom-steps';
+import { MAX_ZOOM, MIN_ZOOM } from '../../shared/browser/zoom-steps';
 import {
   forgetViewportOverride,
   getViewportOverride,

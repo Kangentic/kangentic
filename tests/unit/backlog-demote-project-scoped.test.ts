@@ -20,7 +20,7 @@
  * test whose stamped id equalled the current one.
  */
 
-import { RefusalError } from '../../src/shared/refusal';
+import { RefusalError } from '../../src/shared/error-reporting/refusal';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type Database from 'better-sqlite3';
 
@@ -56,6 +56,7 @@ const shared = vi.hoisted(() => {
     projectDoubles,
     getProjectDb: vi.fn(),
     cleanupTaskResources: vi.fn(),
+    removeTaskArtifacts: vi.fn(),
     /** The doubles for the project a repository was built for. */
     doublesFor(database: { databaseFor: string }): ProjectDoubles {
       const doubles = projectDoubles.get(database.databaseFor);
@@ -155,6 +156,10 @@ vi.mock('../../src/main/ipc/helpers', async () => {
   };
 });
 
+vi.mock('../../src/main/artifacts/local/local-artifact-service', () => ({
+  removeTaskArtifacts: (...args: unknown[]) => shared.removeTaskArtifacts(...args),
+}));
+
 vi.mock('../../src/main/boards', () => ({
   boardRegistry: { get: vi.fn(() => null), requireStable: vi.fn() },
   ImportSourceStore: class {},
@@ -168,7 +173,7 @@ vi.mock('../../src/main/boards/adapters/asana', () => ({ registerAsanaIpcHandler
 import { registerBacklogHandlers } from '../../src/main/ipc/handlers/backlog';
 import { withTaskLock } from '../../src/main/ipc/task-lifecycle-lock';
 import { IPC } from '../../src/shared/ipc-channels';
-import { WORKFLOW_REFUSALS } from '../../src/shared/workflow-refusals';
+import { WORKFLOW_REFUSALS } from '../../src/shared/workflows/workflow-refusals';
 import { getExistingProjectDb } from '../../src/main/db/database';
 import { runProjectMigrations } from '../../src/main/db/migrations/project-schema';
 import { WorkflowRepository } from '../../src/main/db/repositories/workflow-repository';
@@ -296,6 +301,8 @@ beforeEach(() => {
   shared.getProjectDb.mockImplementation((projectId: string): DatabaseHandle => ({ databaseFor: projectId }));
   shared.cleanupTaskResources.mockReset();
   shared.cleanupTaskResources.mockResolvedValue(undefined);
+  shared.removeTaskArtifacts.mockReset();
+  shared.removeTaskArtifacts.mockResolvedValue(undefined);
 
   context = createContext();
   registerBacklogHandlers(context as never);
@@ -406,6 +413,40 @@ describe('BACKLOG_DEMOTE routes by the explicit trailing projectId', () => {
     expect(doublesIn(CURRENT_PROJECT_ID).backlogRepository.createFromTask).not.toHaveBeenCalled();
     expect(doublesIn(CURRENT_PROJECT_ID).tasks.delete).not.toHaveBeenCalled();
     expect(otherWindowPushes()).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Local artifacts (#1370)
+// ---------------------------------------------------------------------------
+
+describe('BACKLOG_DEMOTE removes the demoted task\'s local artifacts', () => {
+  it('removes them for the stamped project path and the task id, after the row is deleted', async () => {
+    let rowDeletedAtRemoval: boolean | undefined;
+    shared.removeTaskArtifacts.mockImplementation(async () => {
+      rowDeletedAtRemoval = doublesIn(OTHER_PROJECT_ID).tasks.delete.mock.calls.length > 0;
+    });
+
+    await invokeDemote(FROM_MAIN_WINDOW, OTHER_PROJECT_ID);
+
+    expect(shared.removeTaskArtifacts).toHaveBeenCalledTimes(1);
+    expect(shared.removeTaskArtifacts).toHaveBeenCalledWith(OTHER_PROJECT_PATH, TASK_ID);
+    expect(rowDeletedAtRemoval).toBe(true);
+  });
+
+  it('removes nothing when the row delete fails', async () => {
+    doublesIn(OTHER_PROJECT_ID).tasks.delete.mockImplementation(() => { throw new Error('SQLITE_BUSY: database is locked'); });
+
+    await expect(invokeDemote(FROM_MAIN_WINDOW, OTHER_PROJECT_ID)).rejects.toThrow('SQLITE_BUSY');
+
+    expect(shared.removeTaskArtifacts).not.toHaveBeenCalled();
+  });
+
+  it('removes nothing for a task that does not exist', async () => {
+    await expect(invokeDemoteOf('task-that-does-not-exist', FROM_MAIN_WINDOW, OTHER_PROJECT_ID))
+      .rejects.toThrow('not found');
+
+    expect(shared.removeTaskArtifacts).not.toHaveBeenCalled();
   });
 });
 

@@ -30,6 +30,7 @@
  * choreography and is either a live frame under loop=1 or a still with a pose.
  */
 import type { ChoreographyStep, ChoreographyTarget } from '../tests/captures/scenes';
+import { ADD_NOTE_FIELD } from './add-note';
 import { createPointer, type DemoPointer } from './pointer';
 import { SEND_TURN_TIMEOUT_MS } from './send-turn';
 
@@ -74,7 +75,7 @@ const SETTLE_FRAMES = 45;
 const SETTLED_FRAMES = 3;
 /** Pacing after a step that names none. */
 const DEFAULT_PACING_MS: Record<string, number> = {
-  hover: 900, click: 900, dblclick: 900, contextmenu: 1200, drag: 900, drop: 900, type: 700, send: 900, key: 500, choose: 1200, scroll: 700, hotkeyDown: 900, hotkeyUp: 900,
+  hover: 900, click: 900, dblclick: 900, contextmenu: 1200, drag: 900, drop: 900, type: 700, send: 900, addNote: 1200, key: 500, choose: 1200, scroll: 700, hotkeyDown: 900, hotkeyUp: 900,
 };
 /** The rest a visitor sees before the first cycle, and between cycles. */
 const FIRST_REST_MS = 2500;
@@ -120,11 +121,12 @@ const POINTER_ID = 1;
  */
 let capturedBy: Element | null = null;
 let syntheticPressed = false;
-let captureShimInstalled = false;
-function installCaptureShim(): void {
-  if (captureShimInstalled) return;
-  captureShimInstalled = true;
-  const prototype = Element.prototype;
+/** Each realm's Element prototype gets the shim once: the app's, and a same-origin frame's when the pointer first reaches it. */
+const shimmedPrototypes = new WeakSet<object>();
+function installCaptureShim(realm: Window = window): void {
+  const prototype = (realm as Window & { Element: typeof Element }).Element.prototype;
+  if (shimmedPrototypes.has(prototype)) return;
+  shimmedPrototypes.add(prototype);
   const setCapture = prototype.setPointerCapture;
   const releaseCapture = prototype.releasePointerCapture;
   const hasCapture = prototype.hasPointerCapture;
@@ -160,6 +162,89 @@ function installCaptureShim(): void {
 /** The element the synthetic pointer is captured to, while it is still in the document. */
 function captureTarget(): Element | null {
   return capturedBy && capturedBy.isConnected ? capturedBy : null;
+}
+
+// ---------------------------------------------------------------- same-origin frames
+
+/**
+ * Where a document sits in the app's viewport: the offset of its frame's content box and the scale
+ * the frame is drawn at (the webview stand-in zooms its iframe with a transform). The app's own
+ * document is at no offset, scale 1.
+ */
+interface FramePlacement { x: number; y: number; scale: number }
+
+function placementOf(view: Window | null): FramePlacement {
+  let placement: FramePlacement = { x: 0, y: 0, scale: 1 };
+  let current = view;
+  // Collected from the innermost out, then walked from the outermost in: each frame's rect is in its parent's coordinates.
+  const frames: HTMLIFrameElement[] = [];
+  while (current && current !== window && current.frameElement) {
+    frames.push(current.frameElement as HTMLIFrameElement);
+    current = current.parent;
+  }
+  for (const frame of frames.reverse()) {
+    const rect = frame.getBoundingClientRect();
+    const scale = frame.clientWidth > 0 ? rect.width / (frame.offsetWidth || frame.clientWidth) : 1;
+    placement = {
+      x: placement.x + (rect.left + frame.clientLeft * scale) * placement.scale,
+      y: placement.y + (rect.top + frame.clientTop * scale) * placement.scale,
+      scale: placement.scale * scale,
+    };
+  }
+  return placement;
+}
+
+/** A frame whose document this page can reach: same origin and loaded. A sandboxed one (an artifact board) answers null. */
+function reachableDocumentOf(element: Element): Document | null {
+  if (element.tagName !== 'IFRAME') return null;
+  try {
+    const inner = (element as HTMLIFrameElement).contentDocument;
+    return inner && inner.documentElement ? inner : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The element under a point of the app's viewport, as a browser hit-tests it: into a same-origin
+ * frame at the point it covers there, as deep as frames go. A pointer over the Artifacts view's
+ * canvas lands on the viewer page's own canvas, not on the iframe the webview stand-in made. A
+ * frame this page cannot reach is the element itself.
+ */
+function hitTest(at: Point): Element | null {
+  let element = document.elementFromPoint(at.x, at.y);
+  while (element) {
+    const inner = reachableDocumentOf(element);
+    if (!inner || !inner.defaultView) return element;
+    installCaptureShim(inner.defaultView);
+    const placement = placementOf(inner.defaultView);
+    const deeper = inner.elementFromPoint((at.x - placement.x) / placement.scale, (at.y - placement.y) / placement.scale);
+    if (!deeper) return element;
+    element = deeper;
+  }
+  return element;
+}
+
+/** An element's realm: the window whose constructors its events must come from. */
+function realmOf(element: Element): Window & typeof globalThis {
+  return (element.ownerDocument.defaultView ?? window) as Window & typeof globalThis;
+}
+
+/**
+ * The event init for a target in a frame: the point in that document's coordinates, its own window
+ * as the view, and a related target only when it is in the same document (a browser never names an
+ * element of another document there).
+ */
+function initFor<Init extends MouseEventInit>(target: Element, init: Init): Init {
+  const realm = realmOf(target);
+  // `instanceof Node` fails for a node of another realm, so the node is told by its document.
+  const related = init.relatedTarget as Node | null | undefined;
+  const sameDocumentRelated = related && related.ownerDocument === target.ownerDocument ? related : null;
+  if (realm === window) return { ...init, relatedTarget: sameDocumentRelated };
+  const placement = placementOf(realm);
+  const localX = ((init.clientX ?? 0) - placement.x) / placement.scale;
+  const localY = ((init.clientY ?? 0) - placement.y) / placement.scale;
+  return { ...init, view: realm, clientX: localX, clientY: localY, relatedTarget: sameDocumentRelated };
 }
 
 declare global {
@@ -472,10 +557,14 @@ function kindOf(step: ChoreographyStep): string {
   return 'hover';
 }
 
-/** The element and its ancestors, innermost first. */
+/** The element and its ancestors, innermost first, through the frame it sits in and that frame's own ancestors. */
 function chainOf(element: Element | null): Element[] {
   const chain: Element[] = [];
-  for (let current = element; current; current = current.parentElement) chain.push(current);
+  let current = element;
+  while (current) {
+    chain.push(current);
+    current = current.parentElement ?? (current.ownerDocument.defaultView?.frameElement ?? null);
+  }
   return chain;
 }
 
@@ -517,13 +606,15 @@ export function createChoreography(steps: ChoreographyStep[], options: Choreogra
     };
   }
 
+  // Each event is built from its target's own window, so an element in a frame sees the
+  // PointerEvent it would get from a browser, `instanceof` included, at that frame's coordinates.
   function sendPointer(type: string, target: Element, init: PointerEventInit): boolean {
-    return target.dispatchEvent(new PointerEvent(type, init));
+    return target.dispatchEvent(new (realmOf(target).PointerEvent)(type, initFor(target, init)));
   }
 
   function sendMouse(type: string, target: Element, init: MouseEventInit): boolean {
     if (compatibilitySuppressed && type !== 'click' && type !== 'dblclick' && type !== 'contextmenu') return true;
-    return target.dispatchEvent(new MouseEvent(type, init));
+    return target.dispatchEvent(new (realmOf(target).MouseEvent)(type, initFor(target, init)));
   }
 
   /**
@@ -536,7 +627,8 @@ export function createChoreography(steps: ChoreographyStep[], options: Choreogra
     for (const element of Array.from(document.querySelectorAll(`[${HOVER_ATTRIBUTE}]`))) {
       if (!nextChain.includes(element)) element.removeAttribute(HOVER_ATTRIBUTE);
     }
-    for (const element of nextChain) element.setAttribute(HOVER_ATTRIBUTE, '');
+    // Only the app's own document carries the mirrored hover rules, and only its marks are cleared.
+    for (const element of nextChain) if (element.ownerDocument === document) element.setAttribute(HOVER_ATTRIBUTE, '');
   }
 
   /** The over, out, enter and leave a browser sends when the element under the pointer changes. */
@@ -579,7 +671,7 @@ export function createChoreography(steps: ChoreographyStep[], options: Choreogra
       sendMouse('mousemove', captured, init);
       return;
     }
-    const next = document.elementFromPoint(at.x, at.y);
+    const next = hitTest(at);
     transition(next, init);
     const target = next ?? document.documentElement;
     sendPointer('pointermove', target, init);
@@ -630,20 +722,27 @@ export function createChoreography(steps: ChoreographyStep[], options: Choreogra
   }
 
   /** What a browser does with focus on a press it was not told to ignore: a text field takes it, and a field the press left loses it. */
+  // Read through the target's own document and realm: a frame's elements fail the app's `instanceof`.
   function settleFocus(target: Element): void {
+    const realm = realmOf(target);
     const field = target.closest(TEXT_FIELD);
-    if (field instanceof HTMLElement && !(field instanceof HTMLInputElement && field.disabled)) {
+    if (field instanceof realm.HTMLElement && !(field instanceof realm.HTMLInputElement && field.disabled)) {
       field.focus({ preventScroll: true });
       return;
     }
-    const active = document.activeElement;
-    if (active instanceof HTMLElement && active !== document.body && active.matches(TEXT_FIELD) && !active.contains(target)) active.blur();
+    const active = target.ownerDocument.activeElement;
+    if (active instanceof realm.HTMLElement && active !== target.ownerDocument.body && active.matches(TEXT_FIELD) && !active.contains(target)) active.blur();
+    // A press in a frame moves the focus into it, so a field the app had focused loses it too.
+    if (realm !== window) {
+      const appActive = document.activeElement;
+      if (appActive instanceof HTMLElement && appActive.matches(TEXT_FIELD)) appActive.blur();
+    }
   }
 
   function press(button: 0 | 2): void {
     // A visitor who took over mid-travel owns the page now: a step still in flight presses nothing.
     if (!point || stopped) return;
-    const target = document.elementFromPoint(point.x, point.y) ?? document.documentElement;
+    const target = hitTest(point) ?? document.documentElement;
     buttons = button === 0 ? 1 : 2;
     syntheticPressed = true;
     pressedOn = target;
@@ -659,7 +758,7 @@ export function createChoreography(steps: ChoreographyStep[], options: Choreogra
   /** `clickCount` is the click's `detail`: a double-click's second release sends 2, then the dblclick a browser follows it with. */
   function release(button: 0 | 2, clickCount = 1): void {
     if (!point || buttons === 0) return;
-    const hit = document.elementFromPoint(point.x, point.y) ?? document.documentElement;
+    const hit = hitTest(point) ?? document.documentElement;
     const captured = captureTarget();
     const target = captured ?? hit;
     buttons = 0;
@@ -786,6 +885,13 @@ export function createChoreography(steps: ChoreographyStep[], options: Choreogra
     }
   }
 
+  /** Enter on one field, with no modifier: the keydown a handler reads and the keyup after it. */
+  function pressEnter(field: HTMLElement): void {
+    for (const type of ['keydown', 'keyup']) {
+      field.dispatchEvent(new KeyboardEvent(type, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true, composed: true }));
+    }
+  }
+
   /** Bring an element to the middle of its scroll container, only that one, and wait for the scroll to finish. */
   async function scrollTo(selector: string): Promise<void> {
     const element = await waitForElement(selector);
@@ -836,6 +942,14 @@ export function createChoreography(steps: ChoreographyStep[], options: Choreogra
       await typeInto(step.type.into, step.type.text);
     } else if ('key' in step) {
       pressKey(step.key);
+    } else if ('addNote' in step) {
+      // Enter goes only to a mark's note field, and only one that holds the focus: anywhere else
+      // it could submit or send, a write the cut could not take back.
+      const field = document.activeElement;
+      if (!(field instanceof HTMLTextAreaElement) || !field.matches(ADD_NOTE_FIELD)) {
+        throw new Error(`the choreography adds a note only from a focused ${ADD_NOTE_FIELD}`);
+      }
+      pressEnter(field);
     } else if ('send' in step) {
       await sendInto(step.send.into, step.send.text);
     } else if ('choose' in step) {

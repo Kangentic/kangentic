@@ -5,7 +5,7 @@ import { MOVE_MESSAGE_MAX_CHARS } from '../../agent/commands/move-message-limit'
 import type { AutomationRunRepository } from '../../db/repositories/automation-run-repository';
 import { holdTaskMessage } from '../../held-messages/held-messages';
 import { createChokepointReporter } from '../../analytics/handled-report';
-import { RefusalError } from '../../../shared/refusal';
+import { RefusalError } from '../../../shared/error-reporting/refusal';
 
 /**
  * An exit row's message on a move that restarts the task's agent (kangentic.com #145).

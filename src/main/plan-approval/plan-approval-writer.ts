@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Session } from '../../shared/types';
-import { isLiveSessionStatus } from '../../shared/session-liveness';
+import { isLiveSessionStatus } from '../../shared/sessions/session-liveness';
 import { agentRegistry } from '../agent/agent-registry';
 import { planApprovalDecisionPath, type PlanApprovalDecision } from '../agent/shared/plan-approval-hook';
 import type { IpcContext } from '../ipc/ipc-context';

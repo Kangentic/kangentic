@@ -42,16 +42,16 @@ describe('startWorkflow', () => {
   it('raises no toast when nothing was counted as finished', async () => {
     const bridge = installBridge({ countedFinished: [] });
 
-    expect(await useWorkflowStore.getState().startWorkflow()).toBe(true);
+    expect(await useWorkflowStore.getState().startWorkflow(['t-212'])).toBe(true);
 
-    expect(bridge.start).toHaveBeenCalledWith('p', 'w');
+    expect(bridge.start).toHaveBeenCalledWith('p', 'w', ['t-212']);
     expect(harness.addToast).not.toHaveBeenCalled();
   });
 
   it('names one counted task in the singular and opens that task from the toast', async () => {
     installBridge({ countedFinished: [finished(7)] });
 
-    await useWorkflowStore.getState().startWorkflow();
+    await useWorkflowStore.getState().startWorkflow([]);
 
     expect(harness.addToast).toHaveBeenCalledTimes(1);
     const toast = harness.addToast.mock.calls[0][0];
@@ -64,7 +64,7 @@ describe('startWorkflow', () => {
   it('names several counted tasks in one toast with no task to open', async () => {
     installBridge({ countedFinished: [finished(7), finished(9)] });
 
-    await useWorkflowStore.getState().startWorkflow();
+    await useWorkflowStore.getState().startWorkflow([]);
 
     expect(harness.addToast).toHaveBeenCalledTimes(1);
     const toast = harness.addToast.mock.calls[0][0];

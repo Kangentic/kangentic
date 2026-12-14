@@ -80,7 +80,7 @@ msgstr "{freshInput} input nuovo, {output} output, {cacheWrite} scrittura cache,
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
 msgid "{freshInputText} in / {outputText} out"
-msgstr "{freshInputText} in ingresso / {outputText} in uscita"
+msgstr "{freshInputText} input / {outputText} output"
 
 #: src/renderer/components/stats/background-display.ts
 #, fuzzy
@@ -161,6 +161,17 @@ msgstr "{tokenCount} token"
 #, fuzzy
 msgid "{tokensPerHourText} tokens/hr"
 msgstr "{tokensPerHourText} token/h"
+
+#: src/renderer/components/stats/KpiTiles.tsx
+#, fuzzy
+msgid "{usdPerHourText}/hr"
+msgstr "{usdPerHourText}/h"
+
+#: src/renderer/components/stats/KpiTiles.tsx
+#, fuzzy
+msgctxt "per hour, after a cost"
+msgid "/hr"
+msgstr "/h"
 
 #: src/renderer/components/stats/BackgroundCard.tsx
 #, fuzzy
@@ -719,7 +730,7 @@ msgstr "L'agente non ha segnalato l'utilizzo per queste chiamate, quindi token e
 #: src/renderer/components/stats/StatsDashboardBody.tsx
 #, fuzzy
 msgid "The Knowledge Graph index is restarting. The figures refresh when it is back."
-msgstr "L'indice del Knowledge Graph è in fase di riavvio. I dati verranno aggiornati quando sarà di nuovo disponibile."
+msgstr "L'indice del Grafo della conoscenza è in fase di riavvio. I dati verranno aggiornati quando sarà di nuovo disponibile."
 
 #: src/renderer/components/stats/period-options.ts
 #, fuzzy
@@ -814,7 +825,7 @@ msgstr "token/h"
 #: src/renderer/components/stats/PerProjectTable.tsx
 #, fuzzy
 msgid "Tool Calls"
-msgstr "Chiamate agli strumenti"
+msgstr "Uso strumenti"
 
 #: src/renderer/components/stats/PerProjectTable.tsx
 #, fuzzy

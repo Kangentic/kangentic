@@ -1,6 +1,6 @@
 /**
  * demo/boot.js hand-copies a mouse-button table for its held-hotkey boot step (MOUSE_BUTTONS),
- * mirroring the button code src/shared/keybindings.ts assigns each combo and the `buttons`
+ * mirroring the button code src/shared/keybindings/keybindings.ts assigns each combo and the `buttons`
  * bitmask flag src/renderer/utils/keybindings.ts reads back off a pointerdown. Nothing ties the
  * copy to either source, so a table edited in one place silently drifts from the other. This is
  * the check demo/boot.js names next to the table ("tests/unit/demo-boot-mouse-buttons.test.ts
@@ -10,7 +10,7 @@ import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { heldMouseTokens } from '../../src/renderer/utils/keybindings';
-import { mouseComboToButton } from '../../src/shared/keybindings';
+import { mouseComboToButton } from '../../src/shared/keybindings/keybindings';
 
 const REPO_ROOT = path.resolve(__dirname, '../..');
 const DEMO_BOOT_PATH = path.join(REPO_ROOT, 'demo/boot.js');

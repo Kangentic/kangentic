@@ -18,14 +18,14 @@ sources:
   - resource: src/main/agent/event-bridge.js
   - resource: src/main/notifications/desktop-notifier.ts
   - resource: src/main/notifications/app-badge.ts
-  - resource: src/shared/activity-state.ts
+  - resource: src/shared/activity-engine/activity-state.ts
   - resource: src/renderer/components/board/ActivityReasonTooltip.tsx
   - resource: src/renderer/components/board/activity-reason-text.ts
   - resource: src/renderer/components/board/agent-wait.ts
   - resource: src/renderer/components/board/useActivityReasonTip.ts
   - resource: src/renderer/components/terminal/TerminalPanel.tsx
   - resource: src/shared/types.ts
-    title: ActivityState, PermissionWaitKind, ActivityReason, ActivityDetectionStrategy, SessionEvent.toolId, SessionEvent.subagentId, SessionEvent.planMode, SessionEvent.waitKind, SessionEvent.launchesSubagent, SessionEvent.expiresAfterMs, SessionEvent.urls, SessionEvent.urlsTitle
+    title: ActivityState, PermissionWaitKind, ActivityReason, ActivityDetectionStrategy, SessionEvent.toolId, SessionEvent.subagentId, SessionEvent.planMode, SessionEvent.waitKind, SessionEvent.launchesSubagent, SessionEvent.expiresAfterMs, SessionEvent.urls, SessionEvent.urlsTitle, SessionEvent.urlsMissing
 ---
 # Activity engine
 
@@ -118,7 +118,7 @@ Surrounding infrastructure:
 | `src/main/agent/adapters/claude/permission-rejection-transcript.ts` | Denial detector (task #640): reads an `is_error` `tool_result` for the awaited tool id from the durable transcript and the session's subagent transcripts, once it is 2.5 s old, whatever its wording. It covers a user's denial and the CLI's own, which no hook can report |
 | `src/main/activity-engine/plan-approval-gate.ts` | Runs first in `SessionTelemetry.ingestEvents`: drops or holds the permission idle of the plan prompt, and of an allowed tool the adapter's hook answers, for a plan Kangentic approves, and emits `plan_auto_approved` (see [Plan approval gate](event-types.md#plan-approval-gate)) |
 | `src/main/activity-engine/plan-mode-trail.ts` | Each session's reported plan-mode changes (`SessionEvent.planMode`), stamped at ingest, so the turn-end runner can ask whether a session had left plan mode by a past move |
-| `src/shared/types.ts` | `ActivityState`, `ActivityReason`, `EventType`, `SessionEvent.toolId`, `SessionEvent.subagentId`, `SessionEvent.planMode`, `SessionEvent.launchesSubagent`, `SessionEvent.expiresAfterMs`, `SessionEvent.urls`, `SessionEvent.urlsTitle` |
+| `src/shared/types.ts` | `ActivityState`, `ActivityReason`, `EventType`, `SessionEvent.toolId`, `SessionEvent.subagentId`, `SessionEvent.planMode`, `SessionEvent.launchesSubagent`, `SessionEvent.expiresAfterMs`, `SessionEvent.urls`, `SessionEvent.urlsTitle`, `SessionEvent.urlsMissing` |
 
 ## ActivityState
 
@@ -269,7 +269,7 @@ cancelled by the 400ms stability window still appears there with no matching sta
 watchdog-synthesized idle commits with no raw event at all).
 
 `src/main/activity-engine/activity-interval-recorder.ts` durably records every committed
-`ActivityDisposition` transition (`shared/activity-state.ts`'s `dispositionOf` - `'active'` for
+`ActivityDisposition` transition (`shared/activity-engine/activity-state.ts`'s `dispositionOf` - `'active'` for
 `thinking`, `'idle'` for both `idle` and `permission`) to the per-project
 `session_activity_intervals` table (migration in `src/main/db/migrations/project-schema.ts`,
 alongside `conversation_turn_usage`), one row per interval (not per transition - a
@@ -332,8 +332,8 @@ Each adapter declares one strategy via its `runtime.activity` field (constructed
 | Kind | Hooks fire? | PTY fallback? | Used by | Semantics |
 |------|-------------|---------------|---------|-----------|
 | `hooks` | Yes (sole source of truth) | No | Claude Code | Activity state is driven exclusively by hook deliveries. PTY traffic is ignored for state transitions. |
-| `pty` | No (Droid: log and wait events only) | Yes | Aider, Warp, Droid, Ollama | No hook protocol drives the state. For most of these the CLI has none; Droid's hooks report tool calls, permission waits, the session id and compactions but no turn end, so its tracker is never suppressed (see `docs/integrations/agents/droid.md`). The PTY tracker emits `forceIdle` after a silence window, optionally short-circuited by an adapter-supplied `detectIdle(data)` regex that matches the agent's input prompt. |
-| `hooks_and_pty` | Yes (primary) | Yes (fallback) | Gemini, Qwen, OpenCode, Copilot, Grok, Antigravity, Codex, Kimi, Goose, Cursor | Goose's hook plugin runs its commands with `sh -c`, so on Windows its spawn appends Git for Windows' `bin` folder to PATH when no `sh` is there; with no Git for Windows its hooks never fire and the PTY tracker carries activity (see `docs/integrations/agents/goose-cli.md`). Hooks are authoritative when they fire (Kimi has none: its `runtime.sessionHistory` wire.jsonl is the structured source, and its first read suppresses the PTY tracker; Codex's rollout opts out of that suppression with `suppressesPtyFallback: false`, so a session whose hooks Codex did not confirm keeps the tracker; Goose's and Codex's program status parsers opt out the same way through `streamOutput.suppressesPtyFallback: false`, since they report only the waits on the user); the PTY tracker is auto-suppressed on the first hook event and re-engages only if hooks stop arriving. For Grok the fallback is load-bearing by design: its project hooks are folder-trust-gated and silently skipped in an untrusted directory, so the PTY tracker carries activity until trust lands. Antigravity's hook events are `session_start` (SessionStart, log-only), `prompt` (PreInvocation), `tool_start` (PreToolUse, every tool, not wired for an agy in a WSL distro), `tool_end` (PostToolUse), and `idle` (Stop), plus an approval wait and plan-mode changes its status line reports (`statusFile.parseStatusEvents`); its hooks never fire in `-p` print mode, where the PTY fallback (silence timer + the `? for shortcuts` idle-footer regex) carries detection. Cursor's project hooks report only a session screen; a print run reports on its stream-json instead (`docs/integrations/agents/cursor-cli.md`). |
+| `pty` | No | Yes | Aider, Warp, Ollama | No hook protocol drives the state. The PTY tracker emits `forceIdle` after a silence window, optionally short-circuited by an adapter-supplied `detectIdle(data)` regex that matches the agent's input prompt. |
+| `hooks_and_pty` | Yes (primary) | Yes (fallback) | Gemini, Qwen, OpenCode, Copilot, Grok, Antigravity, Codex, Kimi, Goose, Cursor, Droid | Goose's hook plugin runs its commands with `sh -c`, so on Windows its spawn appends Git for Windows' `bin` folder to PATH when no `sh` is there; with no Git for Windows its hooks never fire and the PTY tracker carries activity (see `docs/integrations/agents/goose-cli.md`). Hooks are authoritative when they fire (Kimi has none: its `runtime.sessionHistory` wire.jsonl is the structured source, and its first read suppresses the PTY tracker; Codex's rollout opts out of that suppression with `suppressesPtyFallback: false`, so a session whose hooks Codex did not confirm keeps the tracker; Goose's and Codex's program status parsers opt out the same way through `streamOutput.suppressesPtyFallback: false`, since they report only the waits on the user); the PTY tracker is auto-suppressed on the first hook event and re-engages only if hooks stop arriving. For Grok the fallback is load-bearing by design: its project hooks are folder-trust-gated and silently skipped in an untrusted directory, so the PTY tracker carries activity until trust lands. Antigravity's hook events are `session_start` (SessionStart, log-only), `prompt` (PreInvocation), `tool_start` (PreToolUse, every tool, not wired for an agy in a WSL distro), `tool_end` (PostToolUse), and `idle` (Stop), plus an approval wait and plan-mode changes its status line reports (`statusFile.parseStatusEvents`); its hooks never fire in `-p` print mode, where the PTY fallback (silence timer + the `? for shortcuts` idle-footer regex) carries detection. Cursor's project hooks report only a session screen; a print run reports on its stream-json instead (`docs/integrations/agents/cursor-cli.md`). |
 
 Both `pty` and `hooks_and_pty` may pass an optional `detectIdle(data: string) => boolean` for instant idle detection from the input-prompt regex. Without it, idle is inferred from a silence timer.
 
@@ -404,7 +404,7 @@ Without this path, hook-drop scenarios on Ctrl+C have to wait for the 5-minute s
 
 Live hooks make the PTY tracker ignore the adapter's `detectIdle` match. An adapter whose idle prompt paints only between turns declares `idlePromptEndsOpenTurn`, and then a match seen while hooks are live arms this same window, with `detail: 'idle-prompt'` (`SessionTelemetry.notifyPtyIdle`). A line the agent's hooks write inside the window drops it (`notifyHookLines`), since a live hook proves the turn is running: a footer can paint just before the next turn's first hook. So does new terminal text after the prompt (`notifyPtyData`), which means the match came from a tool's output rather than the footer. A status line's events do not drop it. A repeated prompt keeps the first deadline, and the window never ends a turn a live subagent holds. A Ctrl+C window is kept through all of these, and keeps its own detail. Only a new prompt ends one, as above.
 
-Antigravity is the one adapter that declares it. Measured on agy 1.5.13: an Esc during a tool fired neither PostToolUse nor Stop, so the engine held the turn with the tool pending until the next prompt, while the `? for shortcuts` footer was already on screen. An approval dialog keeps the `esc to cancel` footer, so a wait on the user does not match. Pinned by `tests/unit/session-telemetry-idle-prompt-interrupt.test.ts`.
+Antigravity and Droid declare it. Measured on agy 1.5.13: an Esc during a tool fired neither PostToolUse nor Stop, so the engine held the turn with the tool pending until the next prompt, while the `? for shortcuts` footer was already on screen. An approval dialog keeps the `esc to cancel` footer, so a wait on the user does not match. Droid 1.30.0 is the same for an Esc, and its empty input box is the match ([Droid](../../integrations/agents/droid.md#turn-ends)). Pinned by `tests/unit/session-telemetry-idle-prompt-interrupt.test.ts`.
 
 ## Open work
 
@@ -526,7 +526,7 @@ The fuzz tests complement the deterministic replay fixtures by exercising input 
 The engine itself emits synthetic events into the activity log via the `onSyntheticEvent` callback for two cases:
 
 - **Watchdog Idle/Timeout:** when ANY of the five watchdog holds fires - `onTick` emits this uniformly for whichever hold `findActiveWatchdogHold` matched, before dispatching to that hold's compensation counter. That is the 180s stale-thinking watchdog, either bg-shell sole-holder hold (5-min named cap or 30s anonymous grace), the 5-min stuck-pending-tools hatch, or the 5-min stuck-subagent hatch. Pushed BEFORE the matching `onActivityChange` so the log entry appears before the state change.
-- **Natural-exit `BackgroundShellEnd`:** when the watcher infers a bg shell exited naturally. Detail is `IdleReason.NaturalExit` for `onNaturalExit` (anonymous count drain), or the shell_id for `onShellPidExited` (Tier A PID-exit) and `onNamedShellLikelyExited` (a PID-less named shell reclaimed by output quiescence in a persistent deficit).
+- **Natural-exit `BackgroundShellEnd`:** when the watcher infers a bg shell exited naturally. Detail is `IdleReason.NaturalExit` for `onNaturalExit` (anonymous count drain), or the shell_id for `onShellPidExited` (Tier A PID-exit, except the one hold of an agent that reports a single boolean, whose end the agent reports: [Background commands](../../integrations/agents/background-commands.md#an-agent-that-reports-one-boolean)) and `onNamedShellLikelyExited` (a PID-less named shell reclaimed by output quiescence in a persistent deficit).
 
 ## Test infrastructure
 

@@ -53,7 +53,7 @@ Twenty-one event types are tracked, all on critical-path actions only:
 | `utility_worker_crashed` | A Kangentic utility process failed unexpectedly (it exited, failed to fork, never said ready, or stopped answering; not an idle recycle, a quit, or a line-count worker stopped because its last waiting request timed out, after which main counts the files itself): at most twice per service per app run, on the first crash and when the restart cap latches | service (`kangentic-embeddings`, `kangentic-line-count`, `kangentic-worktree-copy`, `kangentic-dictation`, `kangentic-retrieval`, `kangentic-pty-host`), exitCode (see below), cause (`exit` / `fork_failed` / `ready_timeout` / `request_timeout`), phase (`first` / `latched`) |
 | `gpu_process_gone` | The GPU process failed (a fault death: not a kill, an OOM, a Windows session-teardown exit, or a death after the quit began): at most twice per app run, on the first fault and when the escalation threshold latches | reason (Electron's `child-process-gone` reason), exitCode, phase (`first` / `latched`) |
 | `leftover_processes` | Once per leftover-process report, the one a toast shows: a terminal transition (Done, To Do, delete) or a burst of them found something a task's agent left running in its folder, or the startup sweep stopped or failed to stop something. Never sent when a task left nothing | stopped, kept, failed (counts of processes stopped, left running on purpose or with stopping off, and still running after the force kill), stoppingEnabled |
-| `browser_capture_unavailable` | An agent's Browser pane screenshot got no frame for a reason the computer caused, sent in place of an error report: at most once per shape and surface per app run | shape (`cpu_limited`: the window was visible while the OS held the CPU below half speed; `not_scheduled`: on macOS the capture hold armed with the app in the background holding its App Nap activity, or the pty host's watchdog says the OS did not run Kangentic during the capture), surface (`pane`, `hidden`, `parked`, `popout`, `lane`) |
+| `browser_capture_unavailable` | An agent's Browser pane screenshot got no frame for a reason the computer caused, sent in place of an error report: at most once per shape and surface per app run | shape (`cpu_limited`: the window was visible while the OS held the CPU below half speed; `not_scheduled`: on macOS the capture hold armed, or the capture was a lane, with the app in the background holding its App Nap activity, or the pty host's watchdog says the OS did not run Kangentic during the capture), surface (`pane`, `hidden`, `parked`, `popout`, `lane`) |
 | `mobile_bridge_forced_redial` | The mobile bridge abandoned a relay socket that still read connected but carried nothing (a socket the relay reaped while the network was away; see `docs/integrations/mobile-bridge/relay-transport.md`): at most once per reason per app run | reason (`paired-silent` / `parked-stale` / `parked-ping-silent`) |
 
 There is no close event. Every quit path exits before a network send can complete, so
@@ -162,7 +162,7 @@ that added it never send it, so the count starts there.
 
 `model` is only present on events fired *after* the agent has emitted at least one status update, which means it is omitted on `session_spawn` (model is unknown at spawn time) and may also be omitted on `session_exit` / `task_complete` for very short sessions that exited before the agent reported a model.
 
-For Claude sessions, `model` is normalized to its base id via `parseModelId` (`src/shared/model-id.ts`) before being attached, so the 1M-context opt-in suffix and a dated pin no longer fragment the model breakdown: `claude-opus-4-8[1m]` -> `claude-opus-4-8`, `claude-haiku-4-5-20251001` -> `claude-haiku-4-5`. This is a display-layer grouping only - the exact spawnable id is unaffected.
+For Claude sessions, `model` is normalized to its base id via `parseModelId` (`src/shared/agent/model-id.ts`) before being attached, so the 1M-context opt-in suffix and a dated pin no longer fragment the model breakdown: `claude-opus-4-8[1m]` -> `claude-opus-4-8`, `claude-haiku-4-5-20251001` -> `claude-haiku-4-5`. This is a display-layer grouping only - the exact spawnable id is unaffected.
 
 `permissionMode` on `session_spawn` / `task_complete` is the RESOLVED mode the session record
 actually spawned under (from `resolveEffectivePermissionMode`), not the task's raw override
@@ -185,10 +185,10 @@ Profiles. Column names and task content never leave the machine.
 
 `settings_snapshot` answers "what are people actually running with", the question that changes a
 default; a stream of setting-changed events would only say what was touched. It carries only the
-settings that differ from their default, from a fixed allowlist of sixteen global settings
+settings that differ from their default, from a fixed allowlist of seventeen global settings
 (`SETTINGS_SNAPSHOT_ALLOWLIST` in `src/main/analytics/settings-snapshot.ts`): `knowledgeGraph.indexingEnabled`,
 `knowledgeGraph.enabled`, `knowledgeGraph.localModel`, `knowledgeGraph.acceleration`,
-`agent.maxConcurrentSessions` (bucketed `1-3` / `4-7` / `8` / `9-12` / `13-16` / `17+`),
+`agent.maxConcurrentSessionsEnabled`, `agent.maxConcurrentSessions` (bucketed `1-3` / `4-7` / `8` / `9-12` / `13-16` / `17+`),
 `agent.autoResumeSessionsOnRestart`, `agent.idleTimeoutEnabled`, `agent.idleTimeoutMinutes`
 (bucketed `0` / `1-15` / `16-29` / `30` / `31-60` / `61+`), `browserAutomation.enabled`, `browserAutomation.allowEval`,
 `browserAutomation.restrictNavigationToLocalhost` (sent as `browserAutomation.localhostOnly`,
@@ -224,10 +224,15 @@ could see, which is counted here and never sent to Sentry; extras: `reason` (`re
 same shell took to run its line, counted in place of an `abandoned` report; extras: `reason`
 (`stopped_before_shells_usual_line`), `agent`, `shell` (a name from a fixed list), `ended_by`
 (`pause`, `kill`), `platform`),
-`agent_accounts` (a usage or sign-in read whose every failed CLI run in a row timed out while the
-pty host's watchdog said the OS did not run it, counted once per streak in place of a report;
-extras: `reason` (`run_timed_out_host_not_scheduled`), `account_problem` (`usage-read-empty`,
-`identity-read-failed`), `agent`, `platform`),
+`agent_accounts` (an account problem counted in place of a report: a usage or sign-in read whose
+every failed CLI run in a row timed out while the pty host's watchdog said the OS did not run it,
+once per streak; a stale usage read streak whose plan check marked the account refused, once per
+streak; or, for an agent that keeps each home's login apart, its own home that took a listed login
+while no Kangentic window held the focus and no Kangentic sign-in ran, once per agent per run;
+extras: `reason`
+(`run_timed_out_host_not_scheduled`, `cache_stale_plan_refused`, `outside_sign_in_while_away`),
+`account_problem` (`usage-read-empty`, `identity-read-failed`, `identity-changed`), `agent`,
+`platform`),
 `agent_session_id` (an agent's session id that came after the capture window while the pty host's
 watchdog said the OS did not run it between the spawn and the capture, counted once per agent per
 run in place of an `AgentSessionIdCapturedLateError` report; extras: `reason`

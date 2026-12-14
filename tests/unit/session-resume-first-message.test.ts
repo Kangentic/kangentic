@@ -12,7 +12,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { AutomationTaskFilter, Task } from '../../src/shared/types';
 import type { SpawnOutcome } from '../../src/main/transition-engine/transition-engine';
-import { DEFAULT_FIRST_MESSAGE } from '../../src/shared/first-message';
+import { DEFAULT_FIRST_MESSAGE } from '../../src/shared/automations/first-message';
 
 const TASK_ID = 'task-first-message';
 const PROJECT_ID = 'proj-1';

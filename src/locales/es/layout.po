@@ -140,7 +140,7 @@ msgstr "Copiar <0>{loginCommand}</0>"
 #: src/renderer/components/layout/WelcomeScreen.tsx
 #, fuzzy
 msgid "Copy login"
-msgstr "Copiar inicio de sesión"
+msgstr "Copiar login"
 
 #: src/renderer/components/layout/ToastItem.tsx
 #, fuzzy
@@ -190,7 +190,7 @@ msgstr "No se pudo cargar el tablero"
 #: src/renderer/components/layout/SurfaceBoundary.tsx
 #, fuzzy
 msgid "Failed to load the Command Terminal panel"
-msgstr "No se pudo cargar el panel de Command Terminal"
+msgstr "No se pudo cargar el panel del Terminal de comandos"
 
 #: src/renderer/components/layout/SurfaceBoundary.tsx
 #, fuzzy

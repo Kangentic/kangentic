@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
-import { LoaderCircle } from 'lucide-react';
 import { Trans } from '@lingui/react/macro';
+import { CenteredSpinner } from '../../components/CenteredSpinner';
 import { useConfigStore } from '../../stores/config-store';
 import { useSessionStore } from '../../stores/session-store';
 import { selectShellPaneSession } from '../../stores/session-store/shell-pane-slice';
 import { reportRendererFailure } from '../../utils/renderer-failure';
 import { syncFocusedTerminals } from '../../utils/focused-terminals';
 import { ShellPane } from '../../components/shell-pane/ShellPane';
-import { shellPaneOwnerFromPopOutParams, type PopOutTaskParams } from '../../../shared/pop-out';
+import { shellPaneOwnerFromPopOutParams, type PopOutTaskParams } from '../../../shared/pop-out/pop-out';
 
 type LoadState = 'loading' | 'ready' | 'failed';
 
@@ -49,13 +49,7 @@ export function PopOutShellRoot({ params }: { params: PopOutTaskParams }) {
     void window.electronAPI.sessions.setFocused(focusedIds);
   }, [sessionId]);
 
-  if (loadState === 'loading') {
-    return (
-      <div className="flex items-center justify-center h-full">
-        <LoaderCircle size={20} className="animate-spin text-fg-muted" />
-      </div>
-    );
-  }
+  if (loadState === 'loading') return <CenteredSpinner testId="popout-shell-loading" />;
   if (loadState === 'failed' || !sessionId) {
     return (
       <div className="flex items-center justify-center h-full text-sm text-fg-disabled" data-testid="popout-shell-ended">

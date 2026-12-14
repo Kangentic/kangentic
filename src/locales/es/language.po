@@ -39,7 +39,7 @@ msgstr "Kangentic se reinicia para cambiar el idioma."
 #: src/renderer/components/language/useLanguageRestart.ts
 #, fuzzy
 msgid "Restart Kangentic to apply the change."
-msgstr "Reinicie Kangentic para aplicar el cambio."
+msgstr "Reinicia Kangentic para aplicar el cambio."
 
 #: src/renderer/components/language/language-messages.ts
 #, fuzzy

@@ -6,7 +6,7 @@
  * bottom level.
  */
 import { describe, it, expect } from 'vitest';
-import { priorityIndexForName, priorityScaleFrom } from '../../src/shared/priority-scale';
+import { priorityIndexForName, priorityScaleFrom } from '../../src/main/shared/priority-scale';
 import { DEFAULT_PRIORITY_CONFIG } from '../../src/shared/types';
 
 const SCALE = [

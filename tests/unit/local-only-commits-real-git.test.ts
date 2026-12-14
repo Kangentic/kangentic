@@ -117,6 +117,49 @@ describe('countLocalOnlyCommits with real git (squash merge, no linked PR)', () 
   });
 });
 
+describe('countLocalOnlyCommits with real git (a branch that is not checked out)', () => {
+  const feature = { name: 'feature', baseBranch: 'main' };
+
+  beforeAll(() => {
+    workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'kangentic-local-only-branch-'));
+  });
+
+  afterAll(() => {
+    fs.rmSync(workspace, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  });
+
+  it('counts the named branch, not the checkout, and reads a squash merge as losing nothing', async () => {
+    const { clone, label } = squashMergedClone();
+    run(clone, ['checkout', '-q', 'main']);
+    expect(await countLocalOnlyCommits(clone, undefined, feature)).toBe(0);
+
+    run(clone, ['checkout', '-q', 'feature']);
+    commitFile(clone, 'extra.txt', `${label} after the squash\n`, 'feature: after the squash');
+    run(clone, ['checkout', '-q', 'main']);
+    expect(await countLocalOnlyCommits(clone)).toBe(0);
+    expect(await countLocalOnlyCommits(clone, undefined, feature)).toBe(3);
+
+    run(clone, ['push', '-q', 'origin', 'feature']);
+    expect(await countLocalOnlyCommits(clone, undefined, feature)).toBe(0);
+  });
+
+  it('reads the branch over a tag of the same name', async () => {
+    const { clone, label } = squashMergedClone();
+    commitFile(clone, 'extra.txt', `${label} after the squash\n`, 'feature: after the squash');
+    run(clone, ['checkout', '-q', 'main']);
+    run(clone, ['tag', 'feature']);
+    expect(await countLocalOnlyCommits(clone, undefined, feature)).toBe(3);
+  });
+
+  it('counts a named branch that is its own base, which has no origin ref to compare with', async () => {
+    const { clone } = squashMergedClone();
+    // The remote is configured, but nothing on it holds main's two commits.
+    run(clone, ['update-ref', '-d', 'refs/remotes/origin/main']);
+    // The checkout is on feature, so main is named and not checked out.
+    expect(await countLocalOnlyCommits(clone, undefined, { name: 'main', baseBranch: 'main' })).toBe(2);
+  });
+});
+
 describe('countLocalOnlyCommits with real git (a fork pull request head)', () => {
   beforeAll(() => {
     workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'kangentic-local-only-fork-'));

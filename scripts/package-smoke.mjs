@@ -511,8 +511,13 @@ async function main() {
   const outputPath = path.join(scratch, 'app-output.log');
   fs.mkdirSync(dataDir, { recursive: true });
   // Every console line persisted, not only warnings and errors, so the log
-  // check below reads the whole run.
-  fs.writeFileSync(path.join(dataDir, 'config.json'), JSON.stringify({ developer: { persistConsoleLogs: true } }, null, 2));
+  // check below reads the whole run. The file makes this look like an existing
+  // install, so it also says this version was seen, or the app would open on
+  // the Updates page instead of the board.
+  fs.writeFileSync(path.join(dataDir, 'config.json'), JSON.stringify({
+    developer: { persistConsoleLogs: true },
+    lastWhatsNewShownVersion: packageJson.version,
+  }, null, 2));
   makeRepository(repository);
   // Untracked, like any file an agent writes; the task's terminal runs it.
   fs.writeFileSync(path.join(repository, LEFTOVER_SCRIPT_NAME), `${LEFTOVER_SCRIPT}\n`);

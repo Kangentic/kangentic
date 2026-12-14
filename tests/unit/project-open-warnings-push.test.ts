@@ -75,6 +75,8 @@ vi.mock('../../src/main/agent/agent-registry', () => ({
 vi.mock('../../src/main/db/database', () => ({
   getProjectDb: vi.fn(() => ({})),
   closeProjectDb: vi.fn(),
+  // A warm reopen looks up issue titles only when the project has a database open.
+  getExistingProjectDb: vi.fn(() => null),
 }));
 
 vi.mock('../../src/main/config/apply-runtime-config', () => ({

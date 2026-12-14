@@ -2,9 +2,9 @@ import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useSessionStore } from '../../../stores/session-store';
 import { findSessionForTask } from '../../../stores/session-store/session-index';
 import { useTaskProgress, isActiveKind, hasSessionLifecycle, laneHoldsSession, sessionLifecyclePhase } from '../../../utils/task-progress';
-import { isActive, requiresUserInteraction } from '../../../../shared/activity-state';
-import { isLiveSessionStatus } from '../../../../shared/session-liveness';
-import { isSessionToggleLive, sessionToggleOffer } from '../../../../shared/session-resume-eligibility';
+import { isActive, requiresUserInteraction } from '../../../../shared/activity-engine/activity-state';
+import { isLiveSessionStatus } from '../../../../shared/sessions/session-liveness';
+import { isSessionToggleLive, sessionToggleOffer } from '../../../../shared/sessions/session-resume-eligibility';
 import type { Task, Session, SwimlaneRole } from '../../../../shared/types';
 import { useTaskDetailHost } from './task-detail-host';
 

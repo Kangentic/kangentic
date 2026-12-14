@@ -33,6 +33,11 @@ msgstr "{resultLength, plural, one {Показать всё (# символ)} fe
 msgid "Agent"
 msgstr "Агент"
 
+#: src/renderer/components/conversation/ConversationView.tsx
+#, fuzzy
+msgid "Aider chat started at {aiderStartTime}"
+msgstr "Чат Aider начат {aiderStartTime}"
+
 #: src/renderer/components/conversation/ConversationBody.tsx
 #, fuzzy
 msgid "All"
@@ -103,6 +108,11 @@ msgstr "Загрузка более ранних сообщений"
 msgid "Loading later messages"
 msgstr "Загрузка более поздних сообщений"
 
+#: src/renderer/components/conversation/ConversationView.tsx
+#, fuzzy
+msgid "New session"
+msgstr "Новый сеанс"
+
 #: src/renderer/components/conversation/ConversationSearchBar.tsx
 #, fuzzy
 msgid "Next match"
@@ -145,6 +155,11 @@ msgstr "Результат"
 
 #: src/renderer/components/conversation/ConversationView.tsx
 #, fuzzy
+msgid "Resumed session"
+msgstr "Возобновлённый сеанс"
+
+#: src/renderer/components/conversation/ConversationView.tsx
+#, fuzzy
 msgctxt "Action"
 msgid "Retry"
 msgstr "Повторить"
@@ -168,6 +183,11 @@ msgstr "Поиск в загруженных сообщениях"
 #, fuzzy
 msgid "Search this conversation"
 msgstr "Поиск в этой беседе"
+
+#: src/renderer/components/conversation/ConversationView.tsx
+#, fuzzy
+msgid "Session resumed"
+msgstr "Сеанс возобновлён"
 
 #: src/renderer/components/conversation/ConversationView.tsx
 #, fuzzy

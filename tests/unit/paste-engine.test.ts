@@ -22,7 +22,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { EventEmitter } from 'node:events';
 import { createPasteEngine, sanitizeForPaste, PasteSubmitError, pasteFailureDetail, userFacingDetailOf, pasteOutputBucket, POST_ENTER_DATA_FLOOR_BYTES } from '../../src/main/pty/paste-engine';
-import { AUTOMATED_KEYS_HOLD_LOG_MS, resetAutomatedKeysGuardForTests } from '../../src/main/pty/automated-keys-guard';
+import { AUTOMATED_KEYS_HOLD_LOG_MS, resetAutomatedKeysGuardForTests, SCREEN_RECHECK_MS } from '../../src/main/pty/automated-keys-guard';
 import type { SubmissionVerifier } from '../../src/shared/types';
 
 class MockSessionManager extends EventEmitter {
@@ -80,6 +80,13 @@ class MockSessionManager extends EventEmitter {
     return this.blocker;
   }
 
+  /** The prompt on the session's screen (`SessionManager.automatedKeysScreenBlocker`). */
+  screenBlocker: string | null = null;
+
+  async automatedKeysScreenBlocker(_sessionId: string): Promise<string | null> {
+    return this.screenBlocker;
+  }
+
   /** An idle session whose agent reports every turn (`SessionManager.expectsTurnAfterSubmit`). */
   turnExpected = false;
 
@@ -94,9 +101,9 @@ class MockSessionManager extends EventEmitter {
   }
 }
 
+/** Let every pending microtask run: an automated paste awaits its clearance checks. */
 async function tick(): Promise<void> {
-  await Promise.resolve();
-  await Promise.resolve();
+  for (let turn = 0; turn < 10; turn += 1) await Promise.resolve();
 }
 
 /**
@@ -1141,6 +1148,59 @@ describe('PasteEngine.pasteAndSubmit for an automated sender', () => {
     expect(pasteFailureDetail(error as PasteSubmitError)).toBe(
       'The message was pasted and Enter was pressed, but the agent showed no sign of taking it and Enter was not pressed again: the session exited.',
     );
+  });
+
+  // Claude's account prompt reports through no hook, so only the screen says it is
+  // open, and its focus is on "Exit Claude Code".
+  it('writes nothing while a prompt is on the screen, then pastes once it closes, with no event to say so', async () => {
+    mockSessionManager.screenBlocker = 'the agent is asking which account to use';
+    const promise = engine.pasteAndSubmit('s1', 'hello', { automated: true, source: 'column-message' });
+    await tick();
+    vi.advanceTimersByTime(SCREEN_RECHECK_MS * 5);
+    await tick();
+    expect(mockSessionManager.writeRawCalls).toHaveLength(0);
+
+    mockSessionManager.screenBlocker = null;
+    vi.advanceTimersByTime(SCREEN_RECHECK_MS);
+    await tick();
+    mockSessionManager.flushDrain();
+    await tick();
+    expect(mockSessionManager.writeRawCalls).toHaveLength(1);
+    await settleAfterWrite();
+    await finishWithEvidence(promise);
+  });
+
+  it('holds the retry Enter when a prompt draws on the screen after the first Enter', async () => {
+    const promise = engine.pasteAndSubmit('s1', 'hello', { automated: true, source: 'column-message' });
+    const settled = promise.catch((error: unknown) => error);
+    await tick();
+    mockSessionManager.flushDrain();
+    await tick();
+    await settleAfterWrite();
+    expect(mockSessionManager.writeCalls).toHaveLength(1);
+    mockSessionManager.flushDrain();
+    await tick();
+
+    mockSessionManager.screenBlocker = 'the agent is asking which account to use';
+    vi.advanceTimersByTime(3001);
+    await tick();
+    mockSessionManager.emit('exit', 's1', 0);
+    await tick();
+
+    expect(await settled).toMatchObject({ code: 'held', heldStage: 'retry-enter', heldReason: 'the session exited' });
+    expect(mockSessionManager.writeCalls).toEqual([{ id: 's1', data: '\r' }]);
+  });
+
+  it('names the prompt when a bounded wait runs out behind it', async () => {
+    mockSessionManager.screenBlocker = 'the agent is asking which account to use';
+    const promise = engine.pasteAndSubmit('s1', 'hello', { automated: true, source: 'mcp', clearanceTimeoutMs: 30_000 });
+    const settled = promise.catch((error: unknown) => error);
+    await tick();
+    vi.advanceTimersByTime(30_001);
+    await tick();
+
+    expect(await settled).toMatchObject({ code: 'held', heldStage: 'writing', heldReason: 'the agent is asking which account to use' });
+    expect(mockSessionManager.writeRawCalls).toHaveLength(0);
   });
 
   // A hold at the Enter comes after the write, so the text is in the prompt.

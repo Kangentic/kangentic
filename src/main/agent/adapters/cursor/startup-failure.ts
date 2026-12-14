@@ -1,5 +1,5 @@
 import { identifyLoginFailure } from '../../shared/user-setup-failure';
-import type { UserSetupMatch } from '../../../../shared/user-configuration-error';
+import type { UserSetupMatch } from '../../../../shared/error-reporting/user-configuration-error';
 
 /**
  * Cursor's own words, read out of the 2026.09.26 bundle, each printed before an

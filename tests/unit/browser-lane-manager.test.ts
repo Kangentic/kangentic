@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { browserPartitionForTask } from '../../src/shared/browser-partition';
+import { browserPartitionForTask } from '../../src/shared/browser/browser-partition';
 import {
   BROWSER_GUEST_RENDERER_NAME,
   rendererNameForReporting,
@@ -27,6 +27,8 @@ interface FakeWindow {
   webContents: {
     id: number;
     setFrameRate: (fps: number) => void;
+    setAudioMuted: (muted: boolean) => void;
+    setWindowOpenHandler: (handler: () => unknown) => void;
     setUserAgent: (userAgent: string) => void;
     session: {
       getUserAgent: () => string;
@@ -45,6 +47,7 @@ interface FakeWindow {
   };
   isDestroyed: () => boolean;
   destroy: () => void;
+  setContentSize: (width: number, height: number) => void;
 }
 
 let created: Array<{ options: Record<string, unknown>; window: FakeWindow }> = [];
@@ -66,6 +69,8 @@ vi.mock('electron', () => ({
         webContents: {
           id,
           setFrameRate: vi.fn(),
+          setAudioMuted: vi.fn(),
+          setWindowOpenHandler: vi.fn(),
           setUserAgent: vi.fn(),
           session: {
             getUserAgent: () => DEFAULT_USER_AGENT,
@@ -84,6 +89,7 @@ vi.mock('electron', () => ({
           isDestroyed: () => win.destroyed,
         },
         isDestroyed: () => win.destroyed,
+        setContentSize: vi.fn(),
         destroy: () => {
           if (destroyShouldThrow.has(id)) throw new Error('window destroy failed');
           win.destroyed = true;
@@ -156,6 +162,8 @@ const {
   isLaneId,
   resetLanesForTests,
   LANE_FRAME_RATE,
+  withSnapshotPage,
+  withArtifactStillPage,
 } = await import('../../src/main/browser/browser-lane-manager');
 
 /** How many surfaces a task holds. One, always - see `laneIdForTask`. */
@@ -513,6 +521,106 @@ describe('openLane', () => {
     expect(registered).toHaveLength(0);
     expect(created[0].window.destroyed).toBe(true);
     expect(laneCountForTask('task-1')).toBe(0);
+  });
+});
+
+describe('one-shot snapshot and still pages', () => {
+  const snapshotInput = { projectId: 'project-1', ownerKey: 'task-1', url: 'http://localhost:4200' };
+  const stillInput = { url: 'http://127.0.0.1:5000/viewer', width: 800, height: 600 };
+
+  it('a snapshot page loads only after the passkey arm, and is destroyed after its work', async () => {
+    let releaseArm = (): void => undefined;
+    fakeArmGuest.mockImplementationOnce(
+      () => new Promise<boolean>((resolve) => { releaseArm = () => resolve(true); }),
+    );
+    const work = vi.fn(async () => 'read');
+    const pending = withSnapshotPage(snapshotInput, work);
+    await vi.waitFor(() => expect(fakeArmGuest).toHaveBeenCalled());
+    const window = created[0].window;
+    expect(vi.mocked(window.webContents.loadURL), 'the page must not load before the arm settles').not.toHaveBeenCalled();
+    releaseArm();
+    await expect(pending).resolves.toBe('read');
+    expect(work).toHaveBeenCalledWith(window.webContents);
+    expect(window.destroyed).toBe(true);
+    // Not a lane: nothing registered, and the partition is never marked agent-controlled.
+    expect(registered).toHaveLength(0);
+    expect(fakeMarkAgentControl).not.toHaveBeenCalled();
+  });
+
+  it('a snapshot page is destroyed when its work throws', async () => {
+    await expect(withSnapshotPage(snapshotInput, async () => { throw new Error('read failed'); })).rejects.toThrow('read failed');
+    expect(created[0].window.destroyed).toBe(true);
+  });
+
+  it('a snapshot whose page fails to load is destroyed and refused without running its work', async () => {
+    loadShouldFail = true;
+    const work = vi.fn(async () => 'never');
+    await expect(withSnapshotPage(snapshotInput, work)).rejects.toThrow(/did not load/);
+    expect(work).not.toHaveBeenCalled();
+    expect(created[0].window.destroyed).toBe(true);
+  });
+
+  it('a sweep of the lanes destroys a snapshot in flight, and the call then fails cleanly', async () => {
+    let releaseLoad = (): void => undefined;
+    loadGate = () => new Promise<void>((resolve) => { releaseLoad = resolve; });
+    const work = vi.fn(async () => 'never');
+    const pending = withSnapshotPage(snapshotInput, work);
+    const settled = pending.then(() => 'resolved', (error: Error) => error.message);
+    await vi.waitFor(() => expect(created).toHaveLength(1));
+    await vi.waitFor(() => expect(vi.mocked(created[0].window.webContents.loadURL)).toHaveBeenCalled());
+    destroyAllLanes();
+    expect(created[0].window.destroyed).toBe(true);
+    releaseLoad();
+    expect(await settled).toMatch(/closing its windows/);
+    expect(work).not.toHaveBeenCalled();
+  });
+
+  it('a sweep during the cookie seed refuses a snapshot before it builds any window', async () => {
+    let releaseSeed = (): void => undefined;
+    fakeSyncJarFromIdentity.mockImplementationOnce(() => new Promise<void>((resolve) => { releaseSeed = resolve; }));
+    const pending = withSnapshotPage(snapshotInput, async () => 'never');
+    const settled = pending.then(() => 'resolved', (error: Error) => error.message);
+    await vi.waitFor(() => expect(fakeSyncJarFromIdentity).toHaveBeenCalled());
+    destroyAllLanes();
+    releaseSeed();
+    expect(await settled).toMatch(/closing its windows/);
+    expect(created).toHaveLength(0);
+  });
+
+  it('a still page is destroyed after its work, also when the work throws', async () => {
+    const work = vi.fn(async () => 'picture');
+    await expect(withArtifactStillPage(stillInput, work)).resolves.toBe('picture');
+    expect(created[0].window.destroyed).toBe(true);
+    expect(created[0].options).toMatchObject({ width: 800, height: 600, enableLargerThanScreen: true });
+
+    await expect(withArtifactStillPage(stillInput, async () => { throw new Error('capture failed'); })).rejects.toThrow('capture failed');
+    expect(created[1].window.destroyed).toBe(true);
+  });
+
+  it('a still page hands its work a resize that stops once the window is gone', async () => {
+    let resizeLater: ((width: number, height: number) => void) | null = null;
+    await withArtifactStillPage(stillInput, async (_guest, resize) => {
+      resize(900, 1200);
+      resizeLater = resize;
+    });
+    const window = created[0].window;
+    expect(window.setContentSize).toHaveBeenCalledWith(900, 1200);
+    vi.mocked(window.setContentSize).mockClear();
+    resizeLater!(100, 100);
+    expect(window.setContentSize).not.toHaveBeenCalled();
+  });
+
+  it('a sweep of the lanes destroys a still in flight, and the call then fails cleanly', async () => {
+    let releaseLoad = (): void => undefined;
+    loadGate = () => new Promise<void>((resolve) => { releaseLoad = resolve; });
+    const work = vi.fn(async () => 'never');
+    const settled = withArtifactStillPage(stillInput, work).then(() => 'resolved', (error: Error) => error.message);
+    await vi.waitFor(() => expect(vi.mocked(created[0].window.webContents.loadURL)).toHaveBeenCalled());
+    destroyAllLanes();
+    expect(created[0].window.destroyed).toBe(true);
+    releaseLoad();
+    expect(await settled).toMatch(/closing its windows/);
+    expect(work).not.toHaveBeenCalled();
   });
 });
 

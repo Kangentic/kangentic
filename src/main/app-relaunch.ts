@@ -24,7 +24,7 @@
  * unit-testable.
  */
 
-import { DEV_RESTART_BACKGROUND_LINE } from '../shared/background-launch';
+import { DEV_RESTART_BACKGROUND_LINE } from './background-launch';
 
 export const DEV_RESTART_FILE_FLAG = '--dev-restart-file=';
 

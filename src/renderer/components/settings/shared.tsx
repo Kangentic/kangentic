@@ -12,6 +12,8 @@ import { tipLabel } from '../../utils/tooltip';
 import { translateText } from '../../i18n/translate';
 import type { LocalizedText } from '../../../shared/i18n/text';
 import { capitalizeFirstWord } from '../../lib/ipc-error';
+import { BESIDE_RAIL_CLASS } from '../layout/app-chrome';
+import { useConfigStore } from '../../stores/config-store';
 
 // Re-export scope primitives so consumers can import everything from './shared'.
 export { SettingsPanelProvider, useScopedUpdate } from './setting-scope';
@@ -70,6 +72,9 @@ export function SettingsPanelShell({ onClose, children, projectSwitcher, tabs, a
   const backdropMouseDown = useRef(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  // The dim stops at the status bar's top while it shows, and runs to the window's
+  // bottom when the user hid it, as the pages the rail opens do.
+  const statusBarVisible = useConfigStore((state) => state.config.statusBarVisible !== false);
   // While the settings panel is open no toast takes a click (ToastContainer).
   useRegisterOpenOverlay();
 
@@ -105,8 +110,13 @@ export function SettingsPanelShell({ onClose, children, projectSwitcher, tabs, a
   const hasProjectTabs = Boolean(tabs?.some((tab) => tab.category === 'project'));
 
   return (
+    // The dim covers the content area only: it starts at the app rail's edge and stops at the
+    // title bar and the status bar, so all three stay bright and live while Settings is open.
+    // A rail item then closes Settings and goes where it says (`chrome-navigation.ts`); a click
+    // on the dim only closes it. `overflow-hidden` clips the drawer's slide at the rail's edge,
+    // so it comes out from the rail instead of passing over it.
     <div
-      className={`fixed inset-0 bg-black/50 z-50 ${backdropClassName}`}
+      className={`fixed ${BESIDE_RAIL_CLASS} right-0 top-10 ${statusBarVisible ? 'bottom-9' : 'bottom-0'} overflow-hidden bg-black/50 z-50 ${backdropClassName}`}
       onMouseDown={(event) => { backdropMouseDown.current = event.target === event.currentTarget; }}
       onMouseUp={(event) => {
         if (event.target === event.currentTarget && backdropMouseDown.current) requestClose();
@@ -115,10 +125,12 @@ export function SettingsPanelShell({ onClose, children, projectSwitcher, tabs, a
     >
       <div
         ref={panelRef}
-        // As wide as its tab rail plus the content column: the rail sizes to its longest label,
-        // which differs by language, and the content column keeps one width so no setting's
-        // layout depends on it. Never narrower than the 720px it was, never wider than the window.
-        className={`fixed top-10 right-0 bottom-0 w-max min-w-[720px] max-w-[100vw] bg-surface-raised border-l border-edge shadow-2xl flex flex-col ${contentClassName}`}
+        // A drawer floating 8px off the rail, the title bar and the status bar, so it reads as
+        // a panel over the app and not a second column beside the rail. As wide as its tab rail
+        // plus the content column: the rail sizes to its longest label, which differs by
+        // language, and the content column keeps one width so no setting's layout depends on
+        // it. Never narrower than the 720px it was, never wider than the room beside the rail.
+        className={`absolute left-2 top-2 bottom-2 w-max min-w-[720px] max-w-[calc(100%-1rem)] overflow-hidden rounded-xl bg-surface-raised border border-edge shadow-2xl flex flex-col ${contentClassName}`}
         onAnimationEnd={onAnimationEnd}
         onMouseDown={(event) => event.stopPropagation()}
         data-testid="settings-panel"

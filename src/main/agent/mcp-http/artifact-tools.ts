@@ -1,0 +1,231 @@
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { z } from 'zod/v4';
+import { callHandler, withProject, PROJECT_SELECTOR_DESCRIPTION } from './handler-helpers';
+import { READ_ONLY_ANNOTATIONS, MUTATING_ANNOTATIONS } from './annotations';
+import type { AutomationConfigReader } from './browser-tools';
+import type { RequestResolver } from './project-resolver';
+import { originalFromPane } from '../../artifacts/local/pane-original';
+import type { OriginalInput } from '../../artifacts/local/artifact-originals';
+import { writeBrowserCaptureFile, type CaptureDelivery } from './browser-capture-file';
+
+const TASK_ID_DESCRIPTION = 'Task id or #number. Omit to use the task this session belongs to.';
+
+/** What the Original tool needs to read the caller's own Browser pane. */
+export interface ArtifactPaneDependencies {
+  /** The project this connection is bound to, whose panes alone the caller reads. */
+  projectId: string;
+  /** The caller's task id, or its Command Terminal's owner key (`callerBrowserOwner`). */
+  browserOwner: string | undefined;
+  getAutomationConfig: AutomationConfigReader;
+  /** The caller's capture folder inside its working directory, where a picture is written. */
+  captureDirectory?: () => string;
+  /** Copies a written picture to the host for a remote project; names it as it is for a local one. */
+  deliverCapture?: CaptureDelivery;
+}
+
+/**
+ * Register the local artifact tools (#1370). Every agent gets them, so a page
+ * or a design canvas any agent draws lands in the task's Artifacts view without
+ * a publish. They save to the project and never put anything on the web.
+ */
+export function registerArtifactTools(
+  server: McpServer,
+  resolver: RequestResolver,
+  // The task whose agent is calling, resolved from the request's caller segment; null for a caller with no task.
+  callerTaskId: string | null,
+  // The calling session, from the request's caller segment: a save in the turn that already saved an artifact replaces that turn's version.
+  callerSessionId: string | null,
+  pane: ArtifactPaneDependencies,
+): void {
+  // --- kangentic_artifact_save ---
+  server.registerTool(
+    'kangentic_artifact_save',
+    {
+      description: 'Save an HTML page or a design canvas as one of the task\'s artifacts. It stays in the project, off the web, and shows in the task\'s Artifacts view, where the owner reviews it and sends you notes. One turn is one version (v1, v2, ...): your first save of an artifact in a turn makes the version, later saves in that turn replace it, so save as you go, and once the turn ends or the owner\'s notes reach you that version never changes. '
+        + 'path is an .html file (saved as a page), one file of any other type (a picture, PDF, video, Markdown or other text, a Word, Excel or PowerPoint file, shown as it is), or a folder. A folder holds an index.html (a page) or a canvas.json (a canvas): {"boards": [{"file": "boards/pricing.html", "title": "Pricing", "width": 1280, "options": [{"label": "A1"}, {"label": "A2", "recommended": true}]}]}. '
+        + 'Boards are stacked top to bottom and the view measures their heights; each board is its own HTML file drawn at its width. Pages and boards are refused every fetch and connection to another origin and open no windows, so inline styles, scripts and images, or keep them in the folder. '
+        + 'Omit artifactId for a new artifact (name it); pass it to save the next version. This tool publishes nothing. Put a page on the web only when the owner asks for that.',
+      inputSchema: z.object({
+        path: z.string().max(4000).describe('Absolute path where you run: an .html file, one file of any other type, or a folder holding a canvas.json or an index.html.'),
+        name: z.string().max(200).optional().describe('A short title, not the page\'s heading: two to four words in sentence case that a person finds it by on the card, like "Card links review". 40 characters at most. Required for a new artifact; renames an existing one.'),
+        artifactId: z.string().max(40).optional().describe('The artifact to save a new version of, from this tool\'s last answer or kangentic_artifact_list. Omit to make a new artifact.'),
+        taskId: z.string().max(80).optional().describe(TASK_ID_DESCRIPTION),
+        project: z.string().optional().describe(PROJECT_SELECTOR_DESCRIPTION),
+      }),
+      annotations: MUTATING_ANNOTATIONS,
+    },
+    async ({ path, name, artifactId, taskId, project }) => withProject(resolver, project, (ctx) => callHandler('artifact_save', {
+      path,
+      name,
+      artifactId,
+      taskId,
+    }, { ...ctx, callerTaskId, callerSessionId }, 'Failed to save the artifact')),
+  );
+
+  // --- kangentic_artifact_original ---
+  server.registerTool(
+    'kangentic_artifact_original',
+    {
+      description: 'Save the app as it is now as a new artifact\'s Original, the page a design starts from. With no path it saves the page open in your Browser pane, so open the app\'s page there first. For an app with no web page, pass path to a screenshot you took of it. '
+        + 'A picture the owner pasted or attached is a reference for what they want. It is never the Original. '
+        + 'Then copy the Original into the folder this answers with, change the copy, and save it with kangentic_artifact_save and this artifactId. '
+        + 'For another screen of a canvas you already have, pass that artifactId: the page in your Browser pane is written into the drawing folder as one more board file, no artifact is made, and the answer gives the canvas.json entry to add.',
+      inputSchema: z.object({
+        path: z.string().max(4000).optional().describe('Absolute path where you run, of a screenshot of the app (.png, .jpg, .webp or .gif). Omit to save the page in your Browser pane.'),
+        name: z.string().max(200).optional().describe('A short title, not the page\'s heading: two to four words in sentence case that a person finds it by on the card, like "Pricing page". 40 characters at most. Omit to use the page\'s title when that is short enough. With artifactId it is the board\'s title, and its file is named after it.'),
+        artifactId: z.string().max(80).optional().describe('An artifact of this task you are drawing. The page in your Browser pane is added to its drawing folder as another board and no new artifact is made. Takes no path.'),
+        taskId: z.string().max(80).optional().describe(TASK_ID_DESCRIPTION),
+        project: z.string().optional().describe(PROJECT_SELECTOR_DESCRIPTION),
+      }),
+      annotations: MUTATING_ANNOTATIONS,
+    },
+    async ({ path, name, artifactId, taskId, project }) => withProject(resolver, project, async (projectContext) => {
+      let capturedOriginal: OriginalInput | undefined;
+      if (path === undefined || path.trim() === '') {
+        const captured = await originalFromPane({
+          projectId: pane.projectId,
+          callerSessionId: callerSessionId ?? undefined,
+          browserOwner: pane.browserOwner,
+          config: pane.getAutomationConfig(),
+        });
+        if (!captured.ok) return { content: [{ type: 'text' as const, text: captured.error.detail }], isError: true };
+        capturedOriginal = captured.data;
+      }
+      return callHandler('artifact_original', { path, name, artifactId, taskId }, { ...projectContext, callerTaskId, callerSessionId, capturedOriginal }, 'Failed to save the Original');
+    }),
+  );
+
+  // --- kangentic_artifact_list ---
+  server.registerTool(
+    'kangentic_artifact_list',
+    {
+      description: 'List a task\'s local artifacts: each one\'s id, name, kind (page or canvas), its versions with their sizes and times, and its Original when the owner started it from a link or a file.',
+      inputSchema: z.object({
+        taskId: z.string().max(80).optional().describe(TASK_ID_DESCRIPTION),
+        project: z.string().optional().describe(PROJECT_SELECTOR_DESCRIPTION),
+      }),
+      annotations: READ_ONLY_ANNOTATIONS,
+    },
+    async ({ taskId, project }) => withProject(resolver, project, (ctx) => callHandler('artifact_list', {
+      taskId,
+    }, { ...ctx, callerTaskId }, 'Failed to list artifacts')),
+  );
+
+  // --- kangentic_artifact_read ---
+  server.registerTool(
+    'kangentic_artifact_read',
+    {
+      description: 'Find one version of a local artifact: the folder its files are in where you run, and for a canvas the boards its canvas.json lists. Read the files from there, copy them to change them, and save the result with kangentic_artifact_save. A note the owner sends names the version it was made on; read that one.',
+      inputSchema: z.object({
+        artifactId: z.string().max(40).describe('The artifact, from kangentic_artifact_list.'),
+        version: z.union([z.number().int().min(1), z.literal('original')]).optional().describe('A version number, or "original" for what the owner brought. Omit for the newest version.'),
+        taskId: z.string().max(80).optional().describe(TASK_ID_DESCRIPTION),
+        project: z.string().optional().describe(PROJECT_SELECTOR_DESCRIPTION),
+      }),
+      annotations: READ_ONLY_ANNOTATIONS,
+    },
+    async ({ artifactId, version, taskId, project }) => withProject(resolver, project, (ctx) => callHandler('artifact_read', {
+      artifactId,
+      version,
+      taskId,
+    }, { ...ctx, callerTaskId }, 'Failed to read the artifact')),
+  );
+  // --- kangentic_artifact_picture ---
+  const { captureDirectory, deliverCapture } = pane;
+  server.registerTool(
+    'kangentic_artifact_picture',
+    {
+      description: 'Save a picture of one board of an artifact version, or of the Original, as a PNG file you can read or attach, the way the owner\'s Copy image grabs one. It is drawn at the board\'s own width. '
+        + 'Pass selector to cut it to the element a CSS selector finds on the board, or crop for a box in the board\'s own pixels; omit both for the whole board. It writes a file in a Kangentic captures folder inside your working directory and never touches the clipboard. '
+        + 'Use it for a PR, an issue or a review that needs a picture of the design.',
+      inputSchema: z.object({
+        artifactId: z.string().max(40).describe('The artifact, from kangentic_artifact_list.'),
+        version: z.union([z.number().int().min(1), z.literal('original')]).optional().describe('A version number, or "original". Omit for the newest version.'),
+        board: z.number().int().min(0).optional().describe('Which board of a canvas, counted from 0 in its canvas.json order. Omit for the first. A page has one board.'),
+        selector: z.string().max(500).optional().describe('A CSS selector on the board, like "#pricing .plan-card". The picture is cut to the first element it finds.'),
+        crop: z.object({ x: z.number(), y: z.number(), width: z.number(), height: z.number() }).optional().describe('A box in the board\'s own pixels, its top left at 0, 0.'),
+        taskId: z.string().max(80).optional().describe(TASK_ID_DESCRIPTION),
+        project: z.string().optional().describe(PROJECT_SELECTOR_DESCRIPTION),
+      }),
+      annotations: READ_ONLY_ANNOTATIONS,
+    },
+    async ({ artifactId, version, board, selector, crop, taskId, project }) => withProject(resolver, project, (ctx) => callHandler('artifact_picture', {
+      artifactId,
+      version,
+      board,
+      selector,
+      crop,
+      taskId,
+    }, {
+      ...ctx,
+      callerTaskId,
+      // The prefix keeps pictures under the captures folder's own rolling prune.
+      savePicture: captureDirectory && deliverCapture
+        ? async (png: Buffer) => deliverCapture(await writeBrowserCaptureFile(captureDirectory(), 'artifact', 'png', png))
+        : undefined,
+    }, 'Failed to save the picture')),
+  );
+
+  // --- kangentic_artifact_rename ---
+  server.registerTool(
+    'kangentic_artifact_rename',
+    {
+      description: 'Rename an artifact: the short title its card shows. Its versions do not change.',
+      inputSchema: z.object({
+        artifactId: z.string().max(40).describe('The artifact, from kangentic_artifact_list.'),
+        name: z.string().max(200).describe('Two to four words in sentence case that a person finds it by on the card, like "Card links review". 40 characters at most.'),
+        taskId: z.string().max(80).optional().describe(TASK_ID_DESCRIPTION),
+        project: z.string().optional().describe(PROJECT_SELECTOR_DESCRIPTION),
+      }),
+      annotations: MUTATING_ANNOTATIONS,
+    },
+    async ({ artifactId, name, taskId, project }) => withProject(resolver, project, (ctx) => callHandler('artifact_rename', {
+      artifactId,
+      name,
+      taskId,
+    }, { ...ctx, callerTaskId }, 'Failed to rename the artifact')),
+  );
+
+  // --- kangentic_artifact_delete ---
+  server.registerTool(
+    'kangentic_artifact_delete',
+    {
+      description: 'Delete a whole artifact, one of its versions, or every version before one. It cannot be undone, so delete only what the owner asked you to. '
+        + 'Pass version for one version, olderThan to delete every version before that one, or neither to delete the whole artifact with its Original.',
+      inputSchema: z.object({
+        artifactId: z.string().max(40).describe('The artifact, from kangentic_artifact_list.'),
+        version: z.number().int().min(1).optional().describe('The one version to delete.'),
+        olderThan: z.number().int().min(1).optional().describe('A version the artifact holds: every version before it is deleted, and it stays.'),
+        taskId: z.string().max(80).optional().describe(TASK_ID_DESCRIPTION),
+        project: z.string().optional().describe(PROJECT_SELECTOR_DESCRIPTION),
+      }),
+      annotations: MUTATING_ANNOTATIONS,
+    },
+    async ({ artifactId, version, olderThan, taskId, project }) => withProject(resolver, project, (ctx) => callHandler('artifact_delete', {
+      artifactId,
+      version,
+      olderThan,
+      taskId,
+    }, { ...ctx, callerTaskId }, 'Failed to delete')),
+  );
+
+  // --- kangentic_artifact_open ---
+  server.registerTool(
+    'kangentic_artifact_open',
+    {
+      description: 'Show an artifact, at a version when you name one, in the task\'s Artifacts view, for when the owner asks to see it. The task\'s window switches to it now if the owner has the task open, else when they next open it. It never opens a window or brings Kangentic forward. It is refused for a task in To Do or Done, where the owner opens the view.',
+      inputSchema: z.object({
+        artifactId: z.string().max(40).describe('The artifact, from kangentic_artifact_list.'),
+        version: z.union([z.number().int().min(1), z.literal('original')]).optional().describe('A version number, or "original". Omit for the newest version.'),
+        taskId: z.string().max(80).optional().describe(TASK_ID_DESCRIPTION),
+        project: z.string().optional().describe(PROJECT_SELECTOR_DESCRIPTION),
+      }),
+      annotations: MUTATING_ANNOTATIONS,
+    },
+    async ({ artifactId, version, taskId, project }) => withProject(resolver, project, (ctx) => callHandler('artifact_open', {
+      artifactId,
+      version,
+      taskId,
+    }, { ...ctx, callerTaskId }, 'Failed to show the artifact')),
+  );
+}

@@ -74,7 +74,7 @@ import type { IpcContext } from '../../src/main/ipc/ipc-context';
 
 let root: string;
 let checkout: string;
-let session: { id: string; status: string; cwd: string; workflowId?: string } | null;
+let session: { id: string; status: string; cwd: string; workflowId?: string; designAgentFor?: string } | null;
 let commandCwd: string | undefined;
 let activity: Record<string, string>;
 let writable: boolean;
@@ -384,6 +384,11 @@ describe('assertTargetReady', () => {
     session = { id: 'session-1', status: 'running', cwd: folder, workflowId: 'workflow-1' };
     expect(() => check()).not.toThrow();
     session = { id: 'session-1', status: 'exited', cwd: folder };
+    expect(() => check()).not.toThrow();
+  });
+
+  it('is not blocked by a thinking Design agent in the same folder, which never holds a commit', () => {
+    session = { id: 'session-1', status: 'running', cwd: folder, designAgentFor: 'task-1' };
     expect(() => check()).not.toThrow();
   });
 

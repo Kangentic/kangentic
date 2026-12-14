@@ -1,6 +1,6 @@
 import type { editor as MonacoEditorNamespace } from 'monaco-editor';
 import type { DiffViewerSnapshot } from '../../../../monaco-error-funnel';
-import { errorNameOf } from '../../../../../shared/handled-error-copy';
+import { errorNameOf } from '../../../../../shared/error-reporting/handled-error-copy';
 
 /** The parts of a monaco sub-editor the snapshot reads. */
 type SnapshotSubEditor = Pick<

@@ -58,7 +58,7 @@ import {
   sendHandledFailure,
   type ChokepointReporter,
 } from '../analytics/handled-report';
-import { isRuntimeDefect } from '../../shared/handled-error-copy';
+import { isRuntimeDefect } from '../../shared/error-reporting/handled-error-copy';
 import { noteAppNapProcessFailure, runStateTags } from '../analytics/run-state-tags';
 import { firstRunAfterUpdate } from '../analytics/usage';
 import { appMayBeDescheduled } from '../pty/host/pty-host-report';

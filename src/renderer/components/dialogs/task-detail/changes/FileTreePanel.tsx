@@ -819,8 +819,14 @@ function FileContextMenu({
     const handleClick = (event: globalThis.MouseEvent) => {
       if (menuRef.current && !menuRef.current.contains(event.target as Node)) onClose();
     };
+    // Escape closes the MENU, not the window behind it: the task window dismisses itself on a
+    // bubble-phase document Escape and this menu is not in the overlay gate, so without the
+    // intercept the same press also closed the whole task window (same guard as the sort menu).
     const handleEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      onClose();
     };
     document.addEventListener('mousedown', handleClick, true);
     document.addEventListener('keydown', handleEscape, true);
@@ -1014,8 +1020,12 @@ function FileHistoryPopover({
     const handleClick = (event: globalThis.MouseEvent) => {
       if (popoverRef.current && !popoverRef.current.contains(event.target as Node)) onClose();
     };
+    // Same as the file context menu: Escape closes this popover, never the task window behind it.
     const handleEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      onClose();
     };
     document.addEventListener('mousedown', handleClick, true);
     document.addEventListener('keydown', handleEscape, true);

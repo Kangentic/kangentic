@@ -1,4 +1,4 @@
-import type { AgentAccount } from '../../shared/agent-accounts';
+import type { AgentAccount } from '../../shared/agent/agent-accounts';
 
 /**
  * Which login a row names, and what a sign-in read of its home means for the list (task #1113).

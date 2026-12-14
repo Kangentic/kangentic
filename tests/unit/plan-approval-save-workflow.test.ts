@@ -62,8 +62,8 @@ vi.mock('../../src/main/workflows/workflow-format', async (importOriginal) => {
     },
   };
 });
-vi.mock('../../src/shared/plan-approval', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../src/shared/plan-approval')>();
+vi.mock('../../src/shared/workflows/plan-approval', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/shared/workflows/plan-approval')>();
   return {
     ...actual,
     taskPlanApprovalSentence: (view: Parameters<typeof actual.taskPlanApprovalSentence>[0]) => {

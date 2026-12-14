@@ -195,6 +195,12 @@ msgstr "A frissítés kész"
 
 #: src/renderer/components/updates/UpdatesPage.tsx
 #, fuzzy
+msgctxt "updates page status pill"
+msgid "Updated"
+msgstr "Frissítve"
+
+#: src/renderer/components/updates/UpdatesPage.tsx
+#, fuzzy
 msgid "Updates"
 msgstr "Frissítések"
 

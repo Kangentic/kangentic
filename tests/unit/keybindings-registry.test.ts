@@ -10,10 +10,10 @@ import {
   comboToAccelerator,
   isMouseCombo,
   mouseComboToButton,
-} from '../../src/shared/keybindings';
+} from '../../src/shared/keybindings/keybindings';
 
 // Enforces .claude/rules/keybindings-registry.md. The keybinding registry in
-// src/shared/keybindings.ts is the single source of truth for every renderer
+// src/shared/keybindings/keybindings.ts is the single source of truth for every renderer
 // shortcut. This suite locks: (1) every useKeybinding('id', ...) call site
 // references a registered id, (2) registry hygiene (unique ids, canonical default
 // combos), (3) the terminal-unsafe combo set stays in sync with what the embedded

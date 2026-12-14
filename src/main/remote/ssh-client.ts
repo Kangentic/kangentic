@@ -11,9 +11,14 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { RefusalError } from '../../shared/error-reporting/refusal';
 
-/** A destination that `ssh` would read as an option, or that carries whitespace or control characters. */
-export class InvalidSshDestinationError extends Error {
+/**
+ * A destination that `ssh` would read as an option, or that carries whitespace or control characters.
+ * A refusal of what the user typed (a pasted `ssh user@host` does it), so it never reaches Sentry
+ * (Sentry DESKTOP-7H). The SSH tab shows the message as written.
+ */
+export class InvalidSshDestinationError extends RefusalError {
   constructor(readonly destination: string) {
     super('The host address is not valid. Use a name from your SSH config, user@host, or an ssh:// address.');
     this.name = 'InvalidSshDestinationError';

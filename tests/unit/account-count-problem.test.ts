@@ -31,4 +31,18 @@ describe('countAccountProblem', () => {
       platform: process.platform,
     });
   });
+
+  it.each([
+    ['cache_stale_plan_refused', 'A stale usage read on an account whose plan check found it refused'],
+    ['outside_sign_in_while_away', 'An agent home took a listed login while the app was away and no Kangentic sign-in ran'],
+    ['run_timed_out_host_not_scheduled', 'An agent account read timed out while the OS did not run the pty host'],
+  ] as const)('sends %s with its own fixed message', (reason, message) => {
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    countAccountProblem('usage-read-empty', 'test-agent', reason);
+
+    const [eventName, properties] = trackEvent.mock.calls[0];
+    expect(eventName).toBe('app_error');
+    expect(properties).toMatchObject({ source: 'agent_accounts', reason, message });
+  });
 });

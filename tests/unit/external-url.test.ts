@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EXTERNAL_OPEN_SCHEMES, TERMINAL_LINK_SCHEMES, isAllowedExternalUrl } from '../../src/shared/external-url';
+import { EXTERNAL_OPEN_SCHEMES, TERMINAL_LINK_SCHEMES, isAllowedExternalUrl } from '../../src/shared/browser/external-url';
 
 describe('isAllowedExternalUrl', () => {
   describe('TERMINAL_LINK_SCHEMES (http/https only)', () => {

@@ -5,7 +5,7 @@ import type {
   ImportFetchInput,
   ImportFetchResult,
 } from '../../../../shared/types';
-import { RefusalError } from '../../../../shared/refusal';
+import { RefusalError } from '../../../../shared/error-reporting/refusal';
 import {
   type AdapterStatus,
   type BoardAdapter,

@@ -5,8 +5,9 @@ import { useConfigStore } from '../stores/config-store';
 import { useProjectStore } from '../stores/project-store';
 import { useSessionStore } from '../stores/session-store';
 import { useToastStore } from '../stores/toast-store';
+import { useUpdaterStore } from '../stores/updater-store';
 import { usePopOutStore } from '../stores/pop-out-store';
-import { popOutInstanceKey } from '../../shared/pop-out';
+import { popOutInstanceKey } from '../../shared/pop-out/pop-out';
 import { useKeybinding } from './useKeybinding';
 import { closeCrossProjectPages, isCrossProjectPageShowing } from './useCrossProjectPage';
 import { reconcileCommandTerminalWindows } from '../components/command-bar/CommandTerminalLayer';
@@ -127,8 +128,14 @@ export function useCommandBar() {
       // A page that spans projects (Workflows, Usage, the Graph, the Monitor)
       // has no Command Terminal, so an open from anywhere else (a notification,
       // the Monitor's terminal row, the sidebar indicator) lands on the board,
-      // never over that page.
+      // never over that page. Updates closes too: a launch can open on it, and
+      // the panel would leave it up underneath.
       closeCrossProjectPages();
+      useUpdaterStore.getState().closePage();
+      // Settings dims the content area, the panel included, so opening the panel
+      // closes it (#1405). Here on the open path, not in an effect on the open
+      // flag, which would also fire on a remount or a restore.
+      useConfigStore.getState().leaveSettings();
       // Reconcile the singleton window population to THIS project's live transient
       // sessions BEFORE the layer mounts, so a carried-over window can never mount
       // (and spawn) under the wrong project. Skipped when the layer is already open:
@@ -234,6 +241,9 @@ export function useCommandBar() {
     // On a page that spans projects the shortcut does nothing. It stays bound,
     // so the key is still consumed and never reaches a terminal on the page.
     if (isCrossProjectPageShowing()) return;
+    // As the title-bar pill does (`openFromChrome`): with the panel already open under
+    // Settings, closing Settings uncovers it instead of hiding it behind the dim.
+    if (useConfigStore.getState().leaveSettings() && isOpen) return;
     if (isOpen) close();
     else open();
   });

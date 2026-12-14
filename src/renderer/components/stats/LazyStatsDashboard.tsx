@@ -1,7 +1,8 @@
-import { Suspense, lazy } from 'react';
+import { Suspense } from 'react';
 import { useLingui } from '@lingui/react/macro';
 import { PanelErrorBoundary } from '../PanelErrorBoundary';
 import { onIdle } from '../../utils/on-idle';
+import { createChunkLoader, useLoadedChunk } from '../../utils/chunk-loader';
 
 /**
  * The single lazy boundary in front of StatsDashboardBody - the module whose
@@ -12,22 +13,20 @@ import { onIdle } from '../../utils/on-idle';
  * chain (index.tsx -> PopOutSurfaceRoot -> surfaces -> stats-surface ->
  * PopOutStatsRoot) is statically reachable from the entry, so a lazy
  * StatsPage alone would remove nothing.
+ *
+ * A chunk loader, not React.lazy: once the chunk is loaded the body renders on
+ * its first commit, with no fallback in between (see `chunk-loader.ts`).
  */
-const StatsDashboardBody = lazy(() =>
-  import('./StatsDashboardBody').then((module) => ({ default: module.StatsDashboardBody })),
+const statsDashboardLoader = createChunkLoader(() =>
+  import('./StatsDashboardBody').then((module) => module.StatsDashboardBody),
 );
-
-// hmr-safe: reset-on-HMR just re-fires the already-resolved dynamic import below - resolves instantly from the module cache (a no-op unless the stats module graph also changed in the same HMR batch).
-let hasWarmedStatsDashboard = false;
 
 /** Warm the stats chunk (and its recharts module graph) immediately - the
  *  hover-intent path (title-bar stats button mouseenter), where the user has
- *  signaled they are about to open the dashboard. Once per session; repeat
- *  calls are free. */
+ *  signaled they are about to open the dashboard. The loader imports once;
+ *  repeat calls are free. */
 export function warmStatsDashboard(): void {
-  if (hasWarmedStatsDashboard) return;
-  hasWarmedStatsDashboard = true;
-  void import('./StatsDashboardBody');
+  statsDashboardLoader.start();
 }
 
 /** Warm the stats chunk once at idle, off the startup path, so the first
@@ -38,7 +37,7 @@ export function warmStatsDashboardOnIdle(): void {
   onIdle(warmStatsDashboard);
 }
 
-/** Suspense fallback for the lazy stats chunk: a shell mirroring the
+/** What shows until the stats chunk is here: a shell mirroring the
  *  dashboard's real layout (filter row, KPI tiles, two chart cards, three
  *  breakdown cards), so a genuinely cold open paints a recognizable frame
  *  instead of a bare spinner. */
@@ -69,15 +68,24 @@ export function StatsDashboardSkeleton() {
   );
 }
 
+/** The body once its chunk is here, and the layout skeleton until then. */
+function LoadedStatsDashboard() {
+  const { loaded: StatsDashboardBody } = useLoadedChunk(statsDashboardLoader);
+  if (StatsDashboardBody === null) return <StatsDashboardSkeleton />;
+  return <StatsDashboardBody />;
+}
+
 /** Drop-in replacement for a static <StatsDashboardBody />: scoped error
  *  boundary (chunk-load failures offer Reload, per PanelErrorBoundary's
- *  poisoned-module-map handling) around the Suspense boundary. */
+ *  poisoned-module-map handling) around the body. The Suspense boundary is a
+ *  guard: anything in the body that comes to suspend stops here and does not
+ *  blank the host. */
 export function LazyStatsDashboard() {
   const { t } = useLingui();
   return (
     <PanelErrorBoundary panel="usage dashboard" message={t`Failed to load the usage dashboard`}>
       <Suspense fallback={<StatsDashboardSkeleton />}>
-        <StatsDashboardBody />
+        <LoadedStatsDashboard />
       </Suspense>
     </PanelErrorBoundary>
   );

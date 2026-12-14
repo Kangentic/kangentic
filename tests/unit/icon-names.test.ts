@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { iconNames } from 'lucide-react/dynamic';
-import committed from '../../src/shared/icon-names.json';
+import committed from '../../src/main/board-prompts/icon-names.json';
 import { closestIconNames, isKnownIconName } from '../../src/main/board-prompts/prompt-icons';
 
 describe('icon-names.json', () => {

@@ -35,10 +35,12 @@ import path from 'node:path';
 import vm from 'node:vm';
 import * as dataset from '../captures/helpers/demo-dataset';
 import {
+  ARTIFACT_SAVED_BEFORE_FRAME_MS,
   laneNameOf,
   planFixtureOf,
   prepareWorkflowAgentCapture,
   preparedRunSucceeded,
+  rebaseArtifactTimes,
   seedPlanFor,
   writeLaunchFiles,
 } from '../../scripts/lib/demo-mcp-capture.mjs';
@@ -966,5 +968,36 @@ describe('prepareWorkflowAgentCapture against a fake preview', () => {
       // The step after the failed drop still ran.
       expect(preview.claudePath).toBe(PREVIOUS_CLAUDE_PATH);
     });
+  });
+});
+
+describe('rebaseArtifactTimes', () => {
+  const FRAME_CLOCK_MS = Date.parse('2026-06-15T12:00:00.000Z');
+
+  it('puts the newest time one minute before the frame clock and keeps the order and gaps', () => {
+    const record = {
+      id: 'a1',
+      createdAt: '2025-01-01T10:00:00.000Z',
+      versions: [
+        { number: 1, savedAt: '2025-01-01T10:05:00.000Z' },
+        { number: 2, savedAt: '2025-01-01T10:20:00.000Z' },
+      ],
+      updatedAt: '2025-01-01T10:20:00.000Z',
+    };
+    const moved = rebaseArtifactTimes(record, FRAME_CLOCK_MS);
+    expect(Date.parse(moved.updatedAt)).toBe(FRAME_CLOCK_MS - ARTIFACT_SAVED_BEFORE_FRAME_MS);
+    expect(Date.parse(moved.versions[1].savedAt)).toBe(FRAME_CLOCK_MS - 60_000);
+    const gap = (later, earlier) => Date.parse(later) - Date.parse(earlier);
+    expect(gap(moved.versions[0].savedAt, moved.createdAt)).toBe(5 * 60_000);
+    expect(gap(moved.versions[1].savedAt, moved.versions[0].savedAt)).toBe(15 * 60_000);
+    expect(moved.createdAt < moved.versions[0].savedAt && moved.versions[0].savedAt < moved.versions[1].savedAt).toBe(true);
+    // Only times move: everything else is as recorded, and the input is untouched.
+    expect(moved.id).toBe('a1');
+    expect(record.updatedAt).toBe('2025-01-01T10:20:00.000Z');
+  });
+
+  it('returns a record with no times as it is', () => {
+    const record = { id: 'a1', versions: [] };
+    expect(rebaseArtifactTimes(record, FRAME_CLOCK_MS)).toBe(record);
   });
 });

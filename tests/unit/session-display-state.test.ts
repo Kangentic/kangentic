@@ -9,6 +9,7 @@ import path from 'node:path';
 import {
   getTaskProgress,
   taskDetailSurfaceFor,
+  opensOnEditForm,
   laneHoldsSession,
   isActiveKind,
   hasSessionLifecycle,
@@ -282,12 +283,28 @@ describe('the lane classifier: a To Do task is sessionless whatever the store sa
   // can be dropped silently: this pins the calls by source.
   const repoRoot = path.resolve(__dirname, '../..');
 
-  it('TaskCard decides edit mode through the lane-aware classifier', () => {
-    const source = fs.readFileSync(
-      path.join(repoRoot, 'src/renderer/components/board/TaskCard.tsx'),
-      'utf8',
-    );
-    expect(source).toMatch(/taskDetailSurfaceFor\(displayState\.kind,\s*laneRole\)\s*===\s*'inert'/);
+  it('opensOnEditForm: a To Do task opens on its form whatever its kind, a live session never does', () => {
+    // Archived never opens on the form.
+    for (const kind of ALL_KINDS) expect(opensOnEditForm(kind, 'todo', true)).toBe(false);
+    // A To Do task's stale row, lingering label or nothing at all: the form.
+    expect(opensOnEditForm('none', 'todo', false)).toBe(true);
+    expect(opensOnEditForm('exited', 'todo', false)).toBe(true);
+    expect(opensOnEditForm('preparing', 'todo', false)).toBe(true);
+    // A live row the lane has not caught up with: never.
+    expect(opensOnEditForm('running', 'todo', false)).toBe(false);
+    expect(opensOnEditForm('running', null, false)).toBe(false);
+  });
+
+  // The card's click and the window's own mount must ask the same question, or
+  // search, the Monitor and a notification open a To Do task on a different face.
+  it('TaskCard and TaskDetailWindow both decide the edit form through opensOnEditForm', () => {
+    for (const file of [
+      'src/renderer/components/board/TaskCard.tsx',
+      'src/renderer/window-manager/components/TaskDetailWindow.tsx',
+    ]) {
+      const source = fs.readFileSync(path.join(repoRoot, file), 'utf8');
+      expect(source, file).toMatch(/opensOnEditForm\(/);
+    }
   });
 
   it('useTaskSessionState resolves the session through laneHoldsSession, bounded by liveness', () => {

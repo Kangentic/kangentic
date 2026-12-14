@@ -20,10 +20,11 @@ const {
   IPC_HANDLER_KEY_CAP,
 } = await import('../../src/main/analytics/ipc-handler-report');
 const { markReported, sendHandledFailure } = await import('../../src/main/analytics/handled-report');
-const { REPORTED_FAILURE_MARKER } = await import('../../src/shared/reported-failure-marker');
-const { RefusalError } = await import('../../src/shared/refusal');
-const { IPC_REJECTION_DUPLICATE_PATTERN } = await import('../../src/shared/ipc-rejection');
+const { REPORTED_FAILURE_MARKER } = await import('../../src/shared/error-reporting/reported-failure-marker');
+const { RefusalError } = await import('../../src/shared/error-reporting/refusal');
+const { IPC_REJECTION_DUPLICATE_PATTERN } = await import('../../src/shared/error-reporting/ipc-rejection');
 const { GitCommandError } = await import('../../src/main/git/git-command-error');
+const { assertSafeDestination, InvalidSshDestinationError } = await import('../../src/main/remote/ssh-client');
 
 type Listener = (event: unknown, ...args: unknown[]) => unknown;
 
@@ -95,6 +96,22 @@ describe('installIpcHandlerReporting', () => {
     for (let index = 0; index < throws.length; index += 1) {
       await expect(target.registered.get(`channel:${index}`)?.({})).rejects.toBe(throws[index]);
     }
+    expect(reportHandledError).not.toHaveBeenCalled();
+  });
+
+  // Sentry DESKTOP-7H: a pasted `ssh user@host` in the Add host field was refused
+  // with a plain Error, so the wrap sent the user's typo as a defect at `error`.
+  it('skips a refused SSH host address and rethrows the sentence the SSH tab shows', async () => {
+    const target = fakeIpcMain();
+    installIpcHandlerReporting(target as never);
+    reportHandledError.mockReturnValue(true);
+    target.handle('ssh:probeHostKey', () => { assertSafeDestination('ssh dev@example.com'); });
+
+    const rejection = await target.registered.get('ssh:probeHostKey')?.({}).catch((error: unknown) => error);
+
+    expect(rejection).toBeInstanceOf(InvalidSshDestinationError);
+    expect((rejection as Error).name).toBe('InvalidSshDestinationError');
+    expect((rejection as Error).message).toBe('The host address is not valid. Use a name from your SSH config, user@host, or an ssh:// address.');
     expect(reportHandledError).not.toHaveBeenCalled();
   });
 

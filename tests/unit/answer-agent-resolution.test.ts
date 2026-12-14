@@ -11,7 +11,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { agentJobChoice, answerSetupGap, codeIndexOn, codeSweepPlan, resolveAnswerAgent, taskSummariesOn } from '../../src/shared/answer-agent';
+import { agentJobChoice, answerSetupGap, codeIndexOn, codeSweepPlan, resolveAnswerAgent, taskSummariesOn } from '../../src/shared/retrieval/answer-agent';
 
 const takesModel = { streaming: false, search: false, model: true };
 const takesNoModel = { streaming: false, search: false, model: false };

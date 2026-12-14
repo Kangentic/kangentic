@@ -2,6 +2,7 @@ import { TaskRepository } from '../../db/repositories/task-repository';
 import { AutomationRepository } from '../../db/repositories/automation-repository';
 import { boardWaitColumnIds } from '../../workflows/workflow-wait';
 import { listBoardColumns } from './column-resolver';
+import { columnTasksInOrder } from './column-task-order';
 import type { CommandContext, CommandHandler, CommandResponse } from './types';
 
 export const handleListColumns: CommandHandler = (
@@ -87,12 +88,12 @@ export const handleListTasks: CommandHandler = (
 
   const tasks: Array<{ id: string; displayId: number; title: string; description: string; column: string; position: number; labels: string[] }> = [];
   for (const swimlane of targetSwimlanes) {
-    // `list()` is ORDER BY position ASC, so the loop index IS the task's
-    // zero-based slot in its column. Report that ordinal rather than the raw
+    // The loop index IS the task's zero-based slot in its column, as the board
+    // draws it. Report that ordinal rather than the raw
     // `tasks.position` value: the two diverge once archiving has gapped the
     // column, and the ordinal is what the placement tools
     // (kangentic_move_task's `position`, kangentic_reorder_tasks) consume.
-    const swimlaneTasks = taskRepo.list(swimlane.id);
+    const swimlaneTasks = columnTasksInOrder(context, taskRepo, swimlane);
     swimlaneTasks.forEach((task, slot) => {
       tasks.push({
         id: task.id,

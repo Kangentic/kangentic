@@ -32,7 +32,7 @@ import { getProjectDb } from '../../main/db/database';
 import { execFileAsync } from '../../main/utility-process/off-main-exec';
 import { agentRegistry } from '../../main/agent/agent-registry';
 import { DEFAULT_AGENT } from '../../shared/types';
-import { isSamePath } from '../../shared/paths';
+import { isSamePath } from '../../main/shared/paths';
 import type { BoardColumnConfig, PermissionMode, Project } from '../../shared/types';
 import type { IpcContext } from '../../main/ipc/ipc-context';
 

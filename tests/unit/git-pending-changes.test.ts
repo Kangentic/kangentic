@@ -29,16 +29,16 @@ vi.mock('../../src/main/git/worktree-head', () => ({
 
 // The probe refreshes remote-tracking refs before counting. Mock it so the unit
 // tests don't spawn a real fetch (the helper is covered in fetch-throttle.test.ts).
-const mockFetchAllRemotesIfStale = vi.fn<(checkPath: string) => Promise<void>>();
+const mockFetchAllRemotesIfStale = vi.fn<(checkPath: string, options?: { nonInteractive?: boolean }) => Promise<void>>();
 vi.mock('../../src/main/git/fetch-throttle', () => ({
-  fetchAllRemotesIfStale: (checkPath: string) => mockFetchAllRemotesIfStale(checkPath),
+  fetchAllRemotesIfStale: (checkPath: string, options?: { nonInteractive?: boolean }) => mockFetchAllRemotesIfStale(checkPath, options),
 }));
 
 // The merge/remote-aware count is mocked so the probe's autoCleanup policy is
 // tested in isolation (the count's own logic is in local-only-commits.test.ts).
-const mockCountLocalOnlyCommits = vi.fn<(checkPath: string, pr?: PrMergeContext) => Promise<number>>();
+const mockCountLocalOnlyCommits = vi.fn<(checkPath: string, pr?: PrMergeContext, branch?: LocalBranch) => Promise<number>>();
 vi.mock('../../src/main/git/local-only-commits', () => ({
-  countLocalOnlyCommits: (checkPath: string, pr?: PrMergeContext) => mockCountLocalOnlyCommits(checkPath, pr),
+  countLocalOnlyCommits: (...args: Parameters<typeof mockCountLocalOnlyCommits>) => mockCountLocalOnlyCommits(...args),
 }));
 
 // git-diff.ts imports these at module scope; stub them so the import resolves
@@ -49,11 +49,11 @@ vi.mock('../../src/main/git/diff-service', () => ({ DiffService: class {} }));
 vi.mock('../../src/main/git/diff-watcher', () => ({ DiffWatcher: class {} }));
 
 import { ipcMain } from 'electron';
-import { probePendingChanges, registerGitDiffHandlers } from '../../src/main/ipc/handlers/git-diff';
+import { probeKeptBranch, probePendingChanges, registerGitDiffHandlers } from '../../src/main/ipc/handlers/git-diff';
 import { IPC } from '../../src/shared/ipc-channels';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
 import type { GitPendingChangesInput } from '../../src/shared/types';
-import type { PrMergeContext } from '../../src/main/git/local-only-commits';
+import type { LocalBranch, PrMergeContext } from '../../src/main/git/local-only-commits';
 import { setRemoteWorktreeResolver } from '../../src/main/git/remote-worktree';
 import type { RemoteWorktreeBackend } from '../../src/main/git/remote-worktree';
 import { setRemoteGitResolver, type RemoteGitRunner } from '../../src/main/git/remote-git';
@@ -126,6 +126,70 @@ describe('probePendingChanges for a folder on an SSH host that is no host worktr
   });
 });
 
+describe('probeKeptBranch', () => {
+  const branch: LocalBranch = { name: 'feat/work', baseBranch: 'develop' };
+  const CLEAN = { hasPendingChanges: false, uncommittedFileCount: 0, unpushedCommitCount: 0, currentBranch: null };
+  let refs = '';
+  let remotes = '';
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    refs = 'refs/heads/feat/work\n';
+    remotes = 'origin\n';
+    mockGit.raw.mockImplementation(async (args) => (args[0] === 'for-each-ref' ? refs : remotes));
+    mockFetchAllRemotesIfStale.mockResolvedValue(undefined);
+    mockCountLocalOnlyCommits.mockResolvedValue(2);
+  });
+
+  afterEach(() => {
+    setRemoteGitResolver(null);
+  });
+
+  it('counts the branch from the project folder, after a fetch that asks nobody to sign in', async () => {
+    const result = await probeKeptBranch('/mock/project', branch, { nonInteractive: true, prNumber: 7 });
+
+    expect(result).toEqual({ ...CLEAN, hasPendingChanges: true, unpushedCommitCount: 2 });
+    expect(mockCountLocalOnlyCommits).toHaveBeenCalledWith('/mock/project', expect.objectContaining({ prNumber: 7 }), branch);
+    expect(mockFetchAllRemotesIfStale).toHaveBeenCalledWith('/mock/project', { nonInteractive: true });
+    // The project folder's own files are no part of the task.
+    expect(mockGit.status).not.toHaveBeenCalled();
+  });
+
+  it('finds nothing to lose when every commit is safe', async () => {
+    mockCountLocalOnlyCommits.mockResolvedValue(0);
+
+    expect(await probeKeptBranch('/mock/project', branch)).toEqual(CLEAN);
+  });
+
+  it('finds nothing to lose when the branch is gone, even with one under its name', async () => {
+    refs = 'refs/heads/feat/work/nested\n';
+
+    expect(await probeKeptBranch('/mock/project', branch)).toEqual(CLEAN);
+    expect(mockCountLocalOnlyCommits).not.toHaveBeenCalled();
+  });
+
+  it('skips the count in a repository with no remote, as the worktree probe does', async () => {
+    remotes = '';
+
+    expect(await probeKeptBranch('/mock/project', branch)).toEqual(CLEAN);
+    expect(mockCountLocalOnlyCommits).not.toHaveBeenCalled();
+  });
+
+  it.each(['the folder', 'the count'])('assumes there are commits when git cannot read %s', async (failing) => {
+    if (failing === 'the folder') mockGit.raw.mockRejectedValue(new Error('not a repository'));
+    else mockCountLocalOnlyCommits.mockRejectedValue(new Error('bad revision'));
+
+    expect(await probeKeptBranch('/mock/project', branch)).toEqual({ ...CLEAN, hasPendingChanges: true });
+  });
+
+  it('asks nothing of a project on an SSH host, whose branches no launch deletes', async () => {
+    setRemoteGitResolver(() => ({ run: vi.fn() } as unknown as RemoteGitRunner));
+
+    expect(await probeKeptBranch('/mock/remote-project', branch)).toEqual(CLEAN);
+    expect(mockGit.raw).not.toHaveBeenCalled();
+  });
+});
+
 describe('probePendingChanges', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -173,7 +237,7 @@ describe('probePendingChanges', () => {
     expect(result.unpushedCommitCount).toBe(0);
   });
 
-  it('counts at-risk commits when a remote exists and the branch will be deleted', async () => {
+  it('counts local-only commits when a remote exists and autoCleanup is on', async () => {
     mockGit.raw.mockResolvedValue('origin\n');
     mockCountLocalOnlyCommits.mockResolvedValue(4);
 
@@ -183,7 +247,7 @@ describe('probePendingChanges', () => {
     expect(result.hasPendingChanges).toBe(true);
   });
 
-  it('defaults to the conservative (branch-deleted) policy when autoCleanup is omitted', async () => {
+  it('counts local-only commits when autoCleanup is omitted', async () => {
     mockGit.raw.mockResolvedValue('origin\n');
     mockCountLocalOnlyCommits.mockResolvedValue(2);
 
@@ -193,18 +257,17 @@ describe('probePendingChanges', () => {
     expect(result.hasPendingChanges).toBe(true);
   });
 
-  it('does not warn about local-only commits when the branch will be kept (autoCleanup off)', async () => {
+  it('does not warn about local-only commits with autoCleanup off', async () => {
     mockGit.raw.mockResolvedValue('origin\n');
     mockCountLocalOnlyCommits.mockResolvedValue(5);
 
     const result = await probePendingChanges('/mock/worktree', { autoCleanup: false });
 
-    // The branch survives, so the commits are recoverable and not at risk.
     expect(result.unpushedCommitCount).toBe(0);
     expect(result.hasPendingChanges).toBe(false);
   });
 
-  it('still warns about uncommitted files even when the branch will be kept', async () => {
+  it('still warns about uncommitted files with autoCleanup off', async () => {
     mockGit.status.mockResolvedValue({ files: [{}] });
     mockGit.raw.mockResolvedValue('origin\n');
     mockCountLocalOnlyCommits.mockResolvedValue(3);
@@ -225,7 +288,7 @@ describe('probePendingChanges', () => {
   });
 
   // #1369: without the URL, a PR in another repository has its number looked up
-  // here, and an unrelated merged PR would hide commits the Done move deletes.
+  // here, and an unrelated merged PR would hide commits that exist only here.
   it('the pending-changes handler hands the PR URL through to the count', async () => {
     mockGit.raw.mockResolvedValue('origin\n');
     registerGitDiffHandlers({ diffWatcher: { subscribe: vi.fn() }, mainWindow: null } as unknown as IpcContext);
@@ -243,7 +306,7 @@ describe('probePendingChanges', () => {
 
     await probePendingChanges('/mock/worktree', { autoCleanup: true });
 
-    expect(mockFetchAllRemotesIfStale).toHaveBeenCalledWith('/mock/worktree');
+    expect(mockFetchAllRemotesIfStale).toHaveBeenCalledWith('/mock/worktree', undefined);
     // The fetch must complete before the count, otherwise it still reads stale
     // refs. invocationCallOrder is monotonic across all mocks.
     const fetchOrder = mockFetchAllRemotesIfStale.mock.invocationCallOrder[0];
@@ -306,6 +369,16 @@ describe('probePendingChanges', () => {
       unpushedCommitCount: 0,
       currentBranch: null,
     });
+  });
+
+  it('fetches without prompts only when asked to, so the desktop can still sign in', async () => {
+    mockGit.raw.mockResolvedValue('origin\n');
+
+    await probePendingChanges('/mock/worktree', { nonInteractive: true });
+    expect(mockFetchAllRemotesIfStale).toHaveBeenLastCalledWith('/mock/worktree', { nonInteractive: true });
+
+    await probePendingChanges('/mock/worktree', { autoCleanup: true });
+    expect(mockFetchAllRemotesIfStale).toHaveBeenLastCalledWith('/mock/worktree', undefined);
   });
 
   it('returns the safe default if the freshness fetch rejects unexpectedly', async () => {

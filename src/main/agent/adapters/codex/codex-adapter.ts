@@ -1,5 +1,7 @@
+import { msg } from '@lingui/core/runtime-macro';
+import { translateText } from '../../../i18n/main-i18n';
 import { codexNamesMissingConversation, codexNamesStartupScreen, codexStartupScreenWaitsOnUser, describeCodexStartupFailure, identifyCodexUserSetupFailure } from './startup-failure';
-import type { UserSetupMatch } from '../../../../shared/user-configuration-error';
+import type { UserSetupMatch } from '../../../../shared/error-reporting/user-configuration-error';
 import { CodexDetector } from './detector';
 import { CodexCommandBuilder } from './command-builder';
 import { removeHooks as removeCodexHooks } from './hook-manager';
@@ -40,7 +42,7 @@ import type {
   TranscriptPageReadRequest,
   TranscriptPageReadResult,
 } from '../../agent-adapter';
-import type { AgentPermissionEntry, AgentStartupScreen, PermissionMode, AdapterRuntimeStrategy, SubmissionContextType, SubmissionVerifier, AgentCapabilities, AgentLaunchOptionInfo, ExitSequenceStep, RemoteTranscriptSearch, StoredCliTarget, TranscriptUsage, TranscriptToolCounts } from '../../../../shared/types';
+import type { AgentPermissionEntry, AgentStartupScreen, PermissionMode, AdapterRuntimeStrategy, SubmissionContextType, SubmissionVerifier, AgentCapabilities, AgentLaunchOptionInfo, ExitSequenceStep, RemoteTranscriptSearch, SpawnHookTrust, StoredCliTarget, TranscriptUsage, TranscriptToolCounts } from '../../../../shared/types';
 import type { AnswerFromContextOptions } from '../../agent-adapter';
 import { ActivityDetection } from '../../../../shared/types';
 
@@ -53,6 +55,8 @@ const SPAWN_READS_SETTLE_MS = 8_000;
  */
 export class CodexAdapter implements AgentAdapter {
   readonly name = 'codex';
+  /** Its hooks start the event bridge as a bare `node` (`AgentAdapter.hooksRunNode`). */
+  readonly hooksRunNode = true;
   // Accounts are built (`accounts.ts`, `CODEX_ACCOUNT_SUPPORT`) and not enabled: no ChatGPT login was
   // available to run them on. This adapter declares none until they are run with two accounts.
 
@@ -60,6 +64,8 @@ export class CodexAdapter implements AgentAdapter {
   // (`rate-limits.ts`), so the context bar shows its own limits on Codex sessions.
   readonly reportsRateLimits = true;
   readonly displayName = 'Codex CLI';
+  // The PreCompact hook (hook-manager.ts).
+  readonly reportsCompaction = true;
   readonly sessionType = 'codex_agent';
   readonly processNames: readonly string[] = ['codex', '@openai/codex'];
   readonly supportsCallerSessionId = false;
@@ -89,12 +95,14 @@ export class CodexAdapter implements AgentAdapter {
    * is never touched. See command-builder.ts for where `disableApps`
    * becomes the CLI flag.
    */
-  readonly launchOptions: readonly AgentLaunchOptionInfo[] = [{
-    id: 'disableApps',
-    label: 'Disable ChatGPT Apps',
-    description: "Skips Codex's optional ChatGPT Apps connector, which can hang startup. Doesn't touch your global config.",
-    default: false,
-  }];
+  get launchOptions(): readonly AgentLaunchOptionInfo[] {
+    return [{
+      id: 'disableApps',
+      label: translateText(msg`Disable ChatGPT Apps`),
+      description: translateText(msg`Skips Codex's optional ChatGPT Apps connector, which can hang startup. Doesn't touch your global config.`),
+      default: false,
+    }];
+  }
 
   private readonly detector = new CodexDetector();
   private readonly commandBuilder = new CodexCommandBuilder();
@@ -111,6 +119,9 @@ export class CodexAdapter implements AgentAdapter {
 
   /** Codex's own answer for the trust of Kangentic's hooks, per binary (hook-trust.ts). */
   private readonly hookTrust = new CodexHookTrustCheck();
+
+  /** What each built command's hooks came to, by `ptySessionId`, until the spawn takes it (`takeSpawnHookTrust`). */
+  private readonly spawnHookTrust = new Map<string, SpawnHookTrust>();
 
   /** Codex's own model list, per binary (model-catalog.ts). */
   private readonly modelCatalog = new CodexModelCatalogCache();
@@ -303,17 +314,18 @@ export class CodexAdapter implements AgentAdapter {
 
   buildCommand(options: SpawnCommandOptions): string {
     const { agentPath, model, effort, ...rest } = options;
-    const command = this.commandBuilder.buildCodexCommand({
+    const hostId = options.cliTarget?.kind === 'ssh' ? options.cliTarget.hostId : null;
+    const { command, hooksPassed } = this.commandBuilder.buildCodexCommandWithHooks({
       codexPath: agentPath,
       model,
       effort: this.acceptedEffort(agentPath, effort, model),
       ...rest,
       // A host's confirmed trust is kept by host, since its binary has no path here to look up by.
-      codexHookStateOverride: options.cliTarget?.kind === 'ssh'
-        ? this.hookTrust.stateOverrideForHost(options.cliTarget.hostId)
+      codexHookStateOverride: hostId !== null
+        ? this.hookTrust.stateOverrideForHost(hostId)
         : this.hookTrust.stateOverrideFor(agentPath),
-      codexHookSet: options.cliTarget?.kind === 'ssh'
-        ? this.hookTrust.hookSetForHost(options.cliTarget.hostId)
+      codexHookSet: hostId !== null
+        ? this.hookTrust.hookSetForHost(hostId)
         : this.hookTrust.hookSetFor(agentPath),
       codexHelpFeatures: options.cliTarget?.kind === 'ssh'
         ? this.helpFeatures.featuresForHost(options.cliTarget.hostId)
@@ -325,7 +337,25 @@ export class CodexAdapter implements AgentAdapter {
     if (options.eventsOutputPath) {
       this.hookHolds.retain(options.ptySessionId, options.projectRoot || options.cwd);
     }
+    if (options.ptySessionId) {
+      this.spawnHookTrust.set(options.ptySessionId, this.spawnHookTrustOf(options.eventsOutputPath, hooksPassed, hostId, agentPath));
+    }
     return command;
+  }
+
+  /** Whether a built command passed the hooks, and why not: the launch report's `hook_trust`. */
+  private spawnHookTrustOf(eventsOutputPath: string | undefined, hooksPassed: boolean, hostId: string | null, agentPath: string): SpawnHookTrust {
+    if (!eventsOutputPath) return 'no_hooks';
+    if (hooksPassed) return 'confirmed';
+    const readState = hostId !== null ? this.hookTrust.trustStateForHost(hostId) : this.hookTrust.trustStateFor(agentPath);
+    // Trust was confirmed and the command still has no hooks: the hook script could not be put in place.
+    return readState === 'confirmed' ? 'setup_failed' : readState;
+  }
+
+  takeSpawnHookTrust(sessionId: string): SpawnHookTrust | null {
+    const state = this.spawnHookTrust.get(sessionId) ?? null;
+    this.spawnHookTrust.delete(sessionId);
+    return state;
   }
 
   /**
@@ -454,6 +484,8 @@ export class CodexAdapter implements AgentAdapter {
   };
 
   removeHooks(directory: string, sessionId?: string): void {
+    // A command built and never spawned is released here, so its answer is not kept for the run.
+    if (sessionId) this.spawnHookTrust.delete(sessionId);
     const folder = this.hookHolds.release(sessionId, directory);
     // Null while another session in the project still holds it.
     if (folder) removeCodexHooks(folder);

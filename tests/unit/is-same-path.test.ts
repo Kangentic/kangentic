@@ -1,5 +1,5 @@
 /**
- * Unit tests for isSamePath (src/shared/paths.ts): platform-correct path
+ * Unit tests for isSamePath (src/main/shared/paths.ts): platform-correct path
  * equality, used to compare a path git printed (forward slashes, e.g. `git
  * worktree list --porcelain`) against one Node wrote (backslashes on
  * Windows), and to fold Windows drive-letter/path case (the filesystem there
@@ -15,7 +15,7 @@
  * untested, since POSIX filesystems are case-sensitive.
  */
 import { describe, it, expect } from 'vitest';
-import { isSamePath } from '../../src/shared/paths';
+import { isSamePath } from '../../src/main/shared/paths';
 
 describe('isSamePath', () => {
   it('is true for the identical path', () => {

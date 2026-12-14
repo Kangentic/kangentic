@@ -54,7 +54,7 @@ import {
   type ModelPickerScan,
 } from '../../src/main/agent/adapters/claude/model-picker-probe';
 import { ClaudeAdapter } from '../../src/main/agent/adapters/claude/claude-adapter';
-import { filterBreadcrumb } from '../../src/shared/sentry-breadcrumbs';
+import { filterBreadcrumb } from '../../src/shared/error-reporting/sentry-breadcrumbs';
 
 const spawnMock = pty.spawn as unknown as ReturnType<typeof vi.fn>;
 const handshakeMock = readClaudeModelList as unknown as ReturnType<typeof vi.fn>;

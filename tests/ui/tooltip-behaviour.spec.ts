@@ -16,7 +16,7 @@ import { test, expect, chromium, type Browser, type Page, type Locator } from '@
 import path from 'node:path';
 import { waitForViteReady, gotoVite, launchPage, createProject, launchWithTransientTerminal, openTransientCommandTerminal } from './helpers';
 import { TOOLTIP_DWELL_MS, TOOLTIP_WARM_MS } from '../../src/renderer/utils/tooltip';
-import { getKeybinding } from '../../src/shared/keybindings';
+import { getKeybinding } from '../../src/shared/keybindings/keybindings';
 
 test.describe.configure({ mode: 'parallel' });
 

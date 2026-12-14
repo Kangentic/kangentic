@@ -24,7 +24,7 @@ import { AutomationRunRepository } from '../../src/main/db/repositories/automati
 import { SwimlaneRepository } from '../../src/main/db/repositories/swimlane-repository';
 import { runAutomations, type ConditionCheckResult } from '../../src/main/automations/automation-runner';
 import { AutomationRegistry } from '../../src/main/automations/automation-registry';
-import { AUTOMATION_MANIFEST } from '../../src/shared/automation-manifest';
+import { AUTOMATION_MANIFEST } from '../../src/shared/automations/automation-manifest';
 import type { AutomationAdapter, AutomationContext } from '../../src/main/automations/shared/automation-adapter';
 import type { ColumnAutomation, Swimlane, Task } from '../../src/shared/types';
 import { openTestDatabase } from './helpers/test-database';

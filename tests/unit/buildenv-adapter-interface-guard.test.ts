@@ -19,18 +19,19 @@
  * `${env:KANGENTIC_MCP_URL}` and `${env:KANGENTIC_MCP_TOKEN}` that Cursor
  * resolves from the process environment, so two sessions sharing a folder
  * each read their own URL.
- * Goose is one of two entries here NOT about MCP: it has no permission CLI flag,
- * so the permission dropdown is delivered as GOOSE_MODE (Goose's native
- * autonomy env var) via buildEnv.
- * Claude is the other: its MCP config stays a flag, and buildEnv carries only
+ * Goose delivers two things: GOOSE_MODE (its native autonomy env var), since it
+ * has no permission CLI flag, and KANGENTIC_MCP_URL and KANGENTIC_MCP_TOKEN,
+ * which the stdio MCP relay its `--with-extension` starts reads.
+ * Antigravity delivers the same two variables for the same relay, which its
+ * folder-shared workspace plugin starts.
+ * Claude is the one entry here NOT about MCP: its MCP config stays a flag, and buildEnv carries only
  * CLAUDE_CODE_NO_FLICKER, the fullscreen renderer without the boot health
  * check that a `tui` setting arms (task #854).
  * Kimi Code has no MCP flag and no hooks, so its per-process switches ride the
  * environment: KIMI_CODE_TRUST_WORKSPACE (the folder trust prompt),
  * KIMI_CODE_NO_AUTO_UPDATE, KIMI_SHARE_DIR (its first-launch migration screen),
- * KIMI_MODEL_THINKING_EFFORT, and the MCP token in KANGENTIC_MCP_TOKEN, which
- * its folder-shared `.kimi-code/mcp.json` names through `bearerTokenEnvVar`
- * instead of holding it.
+ * KIMI_MODEL_THINKING_EFFORT, and KANGENTIC_MCP_URL and KANGENTIC_MCP_TOKEN,
+ * which the stdio MCP relay its folder-shared `.kimi-code/mcp.json` starts reads.
  * Every other adapter passes its MCP config by flag or settings file, and
  * adding buildEnv to one of those by mistake would silently double-inject.
  * This test catches that regression by iterating all registered adapters.
@@ -46,7 +47,7 @@ import { agentRegistry } from '../../src/main/agent/agent-registry';
  * Exhaustive list of adapter names that are EXPECTED to implement buildEnv.
  * See the file docstring for why each one is here.
  */
-const ADAPTERS_WITH_BUILDENV: ReadonlySet<string> = new Set(['opencode', 'codex', 'droid', 'grok', 'goose', 'cursor', 'claude', 'gemini', 'kimi', 'kilo']);
+const ADAPTERS_WITH_BUILDENV: ReadonlySet<string> = new Set(['opencode', 'codex', 'droid', 'grok', 'goose', 'cursor', 'claude', 'gemini', 'kimi', 'kilo', 'antigravity']);
 
 describe('AgentAdapter.buildEnv interface guard', () => {
   it('exactly the adapters in ADAPTERS_WITH_BUILDENV implement buildEnv', () => {

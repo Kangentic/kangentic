@@ -174,6 +174,12 @@ terminal's cursor.
 A fixed term that inflects gives the part every form contains as `match`: Polish "gałąź" becomes
 "gałęzi", so it matches "gał".
 
+## Addressing the user
+
+German addresses the user as "Sie", Spanish as "tú" and Hungarian in the formal "Ön" form. Drafts
+mixed two forms in those three, so `USER_ADDRESS` in `scripts/i18n/prompt.mjs` names the one to use
+in the prompt. A starter prompt is the user speaking to an agent, so it keeps an informal command.
+
 ## Translated READMEs
 
 `README.md` is English and canonical. Each shipped language but English also has

@@ -24,7 +24,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { isEmbeddingRuntimeSupported } from '../../src/shared/embedding-runtime';
+import { isEmbeddingRuntimeSupported } from '../../src/shared/retrieval/embedding-runtime';
 
 const require = createRequire(import.meta.url);
 const {
@@ -33,6 +33,8 @@ const {
   verifyPtyHostLoads,
   verifySpawnWorkerLoads,
   verifyRetrievalCheckpointThreadLoads,
+  verifyTranscriptWorkerLoads,
+  verifyPictureThreadLoads,
   verifyEmbedRuntimeLoads,
   buildEmbedRuntimeLoadScript,
   foreignMsvcRuntimeModules,
@@ -759,5 +761,141 @@ describe('retrieval checkpoint thread gate', () => {
     expect(asarUnpack).toContain('"node_modules/better-sqlite3/**"');
     const afterPack = fs.readFileSync(path.join(REPO_ROOT, 'build', 'afterPack.js'), 'utf8');
     expect(afterPack).toContain('verifyRetrievalCheckpointThreadLoads({ unpackedRoot, electronBinaryPath });');
+  });
+});
+
+// The pty host's transcript worker loads better-sqlite3 on a worker thread (Sentry DESKTOP-43). One
+// that cannot would put every transcript write back on the terminal thread, where a slow open froze
+// every terminal, so the build fails instead.
+describe('pty host transcript worker gate', () => {
+  it('runs the probe under the given Electron binary as Node, and throws with its stderr on failure', () => {
+    const spawn = vi.fn(() => {
+      const error: SpawnError = new Error('Command failed');
+      error.stderr = 'Error: Cannot find module \'better-sqlite3\'';
+      throw error;
+    });
+    const binary = path.join(path.sep, 'mock', 'Kangentic.exe');
+    expect(() => verifyTranscriptWorkerLoads({ unpackedRoot: MOCK_ROOT, electronBinaryPath: binary, spawn, log: vi.fn() }))
+      .toThrow(/transcript worker cannot write a transcript[\s\S]*pty-host-transcript-worker\.js and better-sqlite3 in `asarUnpack`[\s\S]*Cannot find module/);
+    expect(spawn).toHaveBeenCalledWith(
+      binary,
+      ['-e', expect.stringContaining("path.join(root, '.vite', 'build', 'pty-host-transcript-worker.js')")],
+      expect.objectContaining({ env: expect.objectContaining({ ELECTRON_RUN_AS_NODE: '1' }) }),
+    );
+  });
+
+  it('starts the real worker bundle and writes a chunk through it, under this checkout\'s Electron', async () => {
+    // Built the way scripts/build.js builds it, into a packaged layout whose node_modules holds
+    // this checkout's better-sqlite3 (a junction, so nothing is copied).
+    const esbuild = await import('esbuild');
+    const buildSource = fs.readFileSync(path.join(REPO_ROOT, 'scripts', 'build.js'), 'utf8');
+    const externals = [...(buildSource.match(/external:\s*\[([^\]]*)\]/)?.[1] ?? '').matchAll(/'([^']+)'/g)].map((match) => match[1]);
+    const unpackedRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'kangentic-transcript-worker-gate-'));
+    const linkPath = path.join(unpackedRoot, 'node_modules', 'better-sqlite3');
+    try {
+      await esbuild.build({
+        bundle: true,
+        platform: 'node',
+        target: 'node24',
+        format: 'cjs',
+        external: externals,
+        conditions: ['require'],
+        define: { MAIN_WINDOW_VITE_DEV_SERVER_URL: '""', MAIN_WINDOW_VITE_NAME: '"main_window"', __KANGENTIC_DEV__: 'false' },
+        entryPoints: [path.join(REPO_ROOT, 'src/main/pty/host/transcript-worker/transcript-worker-entry.ts')],
+        outfile: path.join(unpackedRoot, '.vite', 'build', 'pty-host-transcript-worker.js'),
+        logLevel: 'silent',
+      });
+      fs.mkdirSync(path.join(unpackedRoot, 'node_modules'));
+      fs.symlinkSync(path.join(REPO_ROOT, 'node_modules', 'better-sqlite3'), linkPath, 'junction');
+      const electronBinary = require('electron') as unknown as string;
+      const log = vi.fn();
+      verifyTranscriptWorkerLoads({ unpackedRoot, electronBinaryPath: electronBinary, log });
+      expect(log).toHaveBeenCalledWith('[afterPack] pty host transcript worker: the transcript worker loaded better-sqlite3 and wrote a chunk');
+    } finally {
+      // The link itself first, so the recursive removal can never reach the checkout's
+      // own better-sqlite3 through it.
+      if (fs.existsSync(linkPath)) fs.unlinkSync(linkPath);
+      fs.rmSync(unpackedRoot, { recursive: true, force: true });
+    }
+  }, 60_000);
+
+  it('unpacks the worker bundle and runs the probe from afterPack', () => {
+    const config = fs.readFileSync(path.join(REPO_ROOT, 'electron-builder.yml'), 'utf8');
+    const asarUnpack = config.match(/\nasarUnpack:\n([\s\S]*?)\nextraResources:/)?.[1] ?? '';
+    expect(asarUnpack).toContain('".vite/build/pty-host-transcript-worker.js"');
+    const afterPack = fs.readFileSync(path.join(REPO_ROOT, 'build', 'afterPack.js'), 'utf8');
+    expect(afterPack).toContain('verifyTranscriptWorkerLoads({ unpackedRoot, electronBinaryPath });');
+  });
+});
+
+// Main turns an HEIC added to an artifact into a PNG on a worker thread that loads
+// libheif-js (LGPL, shipped unbundled) from the unpacked tree. A thread that cannot would show
+// every HEIC as its card with no error anywhere, so the build fails instead.
+describe('artifact picture thread gate', () => {
+  it('runs the probe under the given Electron binary as Node, and throws with its stderr on failure', () => {
+    const spawn = vi.fn(() => {
+      const error: SpawnError = new Error('Command failed');
+      error.stderr = 'Error: Cannot find module \'libheif-js/wasm-bundle\'';
+      throw error;
+    });
+    const binary = path.join(path.sep, 'mock', 'Kangentic.exe');
+    expect(() => verifyPictureThreadLoads({ unpackedRoot: MOCK_ROOT, electronBinaryPath: binary, spawn, log: vi.fn() }))
+      .toThrow(/picture thread cannot decode an HEIC[\s\S]*artifact-picture-thread\.js and libheif-js in `asarUnpack`[\s\S]*Cannot find module/);
+    expect(spawn).toHaveBeenCalledWith(
+      binary,
+      ['-e', expect.stringContaining("path.join(root, '.vite', 'build', 'artifact-picture-thread.js')")],
+      expect.objectContaining({ env: expect.objectContaining({ ELECTRON_RUN_AS_NODE: '1' }) }),
+    );
+  });
+
+  it('starts the real thread bundle and decodes an HEIC through it, under this checkout\'s Electron', async () => {
+    // Built the way scripts/build.js builds it, with its externals, into a packaged layout whose
+    // node_modules holds only this checkout's libheif-js (a junction), so a bundle that inlined it
+    // or reached for anything else would fail here.
+    const esbuild = await import('esbuild');
+    const buildSource = fs.readFileSync(path.join(REPO_ROOT, 'scripts', 'build.js'), 'utf8');
+    const externals = [...(buildSource.match(/external:\s*\[([^\]]*)\]/)?.[1] ?? '').matchAll(/'([^']+)'/g)].map((match) => match[1]);
+    expect(externals).toContain('libheif-js');
+    const unpackedRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'kangentic-picture-thread-gate-'));
+    const linkPath = path.join(unpackedRoot, 'node_modules', 'libheif-js');
+    try {
+      const result = await esbuild.build({
+        bundle: true,
+        platform: 'node',
+        target: 'node24',
+        format: 'cjs',
+        external: externals,
+        conditions: ['require'],
+        define: { MAIN_WINDOW_VITE_DEV_SERVER_URL: '""', MAIN_WINDOW_VITE_NAME: '"main_window"', __KANGENTIC_DEV__: 'false' },
+        entryPoints: [path.join(REPO_ROOT, 'src/main/artifacts/local/picture/picture-thread-entry.ts')],
+        outfile: path.join(unpackedRoot, '.vite', 'build', 'artifact-picture-thread.js'),
+        metafile: true,
+        logLevel: 'silent',
+      });
+      // LGPL: libheif is loaded beside the bundle, never inlined into it. And the thread runs in
+      // main's own process, so nothing else stays external: no native module, no Electron.
+      expect(Object.keys(result.metafile.inputs).some((input) => input.includes('libheif-js'))).toBe(false);
+      const leftExternal = Object.values(result.metafile.outputs).flatMap((output) => output.imports.filter((entry) => entry.external).map((entry) => entry.path));
+      expect(leftExternal.filter((entry) => !entry.startsWith('node:'))).toEqual(['libheif-js/wasm-bundle']);
+      fs.mkdirSync(path.join(unpackedRoot, 'node_modules'));
+      fs.symlinkSync(path.join(REPO_ROOT, 'node_modules', 'libheif-js'), linkPath, 'junction');
+      const electronBinary = require('electron') as unknown as string;
+      const log = vi.fn();
+      verifyPictureThreadLoads({ unpackedRoot, electronBinaryPath: electronBinary, log });
+      expect(log).toHaveBeenCalledWith('[afterPack] artifact picture thread: the picture thread loaded libheif-js and decoded an HEIC to a 64x48 PNG');
+    } finally {
+      // The link itself first, so the recursive removal can never reach the checkout's own package.
+      if (fs.existsSync(linkPath)) fs.unlinkSync(linkPath);
+      fs.rmSync(unpackedRoot, { recursive: true, force: true });
+    }
+  }, 60_000);
+
+  it('ships libheif-js unpacked beside the thread and runs the probe from afterPack', () => {
+    const config = fs.readFileSync(path.join(REPO_ROOT, 'electron-builder.yml'), 'utf8');
+    const asarUnpack = config.match(/\nasarUnpack:\n([\s\S]*?)\nextraResources:/)?.[1] ?? '';
+    expect(asarUnpack).toContain('".vite/build/artifact-picture-thread.js"');
+    expect(asarUnpack).toContain('"node_modules/libheif-js/**"');
+    const afterPack = fs.readFileSync(path.join(REPO_ROOT, 'build', 'afterPack.js'), 'utf8');
+    expect(afterPack).toContain('verifyPictureThreadLoads({ unpackedRoot, electronBinaryPath });');
   });
 });

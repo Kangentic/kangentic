@@ -1,5 +1,5 @@
 import type { BrowserToolDependencies } from './browser-tools';
-import { commandTerminalBrowserOwner } from '../../../shared/browser-owner';
+import { commandTerminalBrowserOwner } from '../../../shared/browser/browser-owner';
 
 /**
  * Who is calling, from the session in the MCP URL. Resolved ONCE per request by

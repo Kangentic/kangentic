@@ -25,9 +25,9 @@
  */
 import { agentRegistry } from '../agent-registry';
 import { listAgents } from '../agent-list';
-import { parseModelFamily, parseModelId } from '../../../shared/model-id';
+import { parseModelFamily, parseModelId } from '../../../shared/agent/model-id';
 import { DEFAULT_AGENT } from '../../../shared/types';
-import { sessionEffortLevels } from '../../../shared/effort-levels';
+import { sessionEffortLevels } from '../../../shared/agent/effort-levels';
 
 /**
  * Upper bound on the capability probe. `listAgents` is cached and in the

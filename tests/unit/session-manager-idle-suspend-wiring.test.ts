@@ -30,8 +30,8 @@ vi.mock('../../src/main/pty/spawn/shell-resolver', () => {
   return { ShellResolver: MockShellResolver };
 });
 
-vi.mock('../../src/shared/paths', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../src/shared/paths')>()),
+vi.mock('../../src/main/shared/paths', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/main/shared/paths')>()),
   adaptCommandForShell: (command: string) => command,
   buildSpawnClearPrelude: () => '',
   isUncPath: (candidatePath: string) => /^[\\/]{2}[^\\/]/.test(candidatePath),
@@ -100,6 +100,12 @@ describe('SessionManager idle-sweep wiring', () => {
       register('sess-workflow', { taskId: 'wf-1', transient: true, workflowId: 'wf-1' });
 
       expect(isExempt('sess-workflow')).toBe(false);
+    });
+
+    it('leaves a Design agent in the sweep: the next one carries its conversation on', () => {
+      register('sess-design', { taskId: 'made-up', transient: true, designAgentFor: 'task-3' });
+
+      expect(isExempt('sess-design')).toBe(false);
     });
 
     it('exempts an agent that cannot resume: a pause would end its conversation for good', () => {

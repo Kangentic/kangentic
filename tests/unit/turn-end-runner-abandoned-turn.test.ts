@@ -38,7 +38,7 @@ import { runProjectMigrations } from '../../src/main/db/migrations/project-schem
 import { AutomationRunRepository } from '../../src/main/db/repositories/automation-run-repository';
 import { TaskMoveRepository } from '../../src/main/db/repositories/task-move-repository';
 import { SwimlaneRepository } from '../../src/main/db/repositories/swimlane-repository';
-import { matchFinalLine } from '../../src/shared/final-line-match';
+import { matchFinalLine } from '../../src/shared/automations/final-line-match';
 import { supersedeTurnEndWork } from '../../src/main/automations/turn-end/turn-end-passes';
 import { hasAbandonedTurn, resetAbandonedTurnsForTests } from '../../src/main/automations/turn-end/abandoned-turns';
 import { openTestDatabase } from './helpers/test-database';
@@ -839,7 +839,7 @@ describe('a turn end abandoned for newer work', () => {
     await vi.waitFor(() => expect(handleTaskMove).toHaveBeenCalledTimes(1));
     expect(handleTaskMove).toHaveBeenCalledWith(
       expect.objectContaining({ sessionManager }),
-      { taskId, targetSwimlaneId: 'lane-testing', targetPosition: 0 },
+      { taskId, targetSwimlaneId: 'lane-testing' },
       'automation',
       PROJECT_ID,
       '/mock/project',

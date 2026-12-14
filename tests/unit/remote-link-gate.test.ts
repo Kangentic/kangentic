@@ -11,6 +11,7 @@ import { HelperServer } from '../../src/main/remote/helper/helper-server';
 import { RemoteLink, type RemoteLinkState } from '../../src/main/remote/link/remote-link';
 import { PtyHostClient } from '../../src/main/pty/host/pty-host-client';
 import type { PtyHostEvent } from '../../src/main/pty/host/protocol';
+import type { HelperSnapshot } from '../../src/main/remote/protocol/messages';
 import { createFakeRendererPort, receivedOutput, type FakeRendererPort } from './helpers/fake-renderer-port';
 import { createFakePty, dialHelper as dial, spawnParams, type FakePty } from './helpers/remote-link-rig';
 
@@ -28,6 +29,8 @@ interface Rig {
   events: PtyHostEvent[];
   lost: string[][];
   adoptable: string[][];
+  /** Drops that lost part of what the helper sent. */
+  gapCount: number;
 }
 
 const teardown: Array<() => void> = [];
@@ -61,12 +64,14 @@ function makeRig(options: { fakeCount?: number; helperEndpoint?: ConstructorPara
     events: [] as PtyHostEvent[],
     lost: [] as string[][],
     adoptable: [] as string[][],
+    gapCount: 0,
   } as Rig;
   rig.link = new RemoteLink({ identity: IDENTITY, connect: async () => dial(rig), reconnect: FAST_RECONNECT });
   rig.link.setHandlers({
     onStateChanged: (state, detail) => rig.states.push({ state, detail }),
     onSessionsLost: (ids) => rig.lost.push(ids),
     onAdoptable: (records) => rig.adoptable.push(records.map((record) => record.sessionId)),
+    onGap: (info) => { if (info.direction === 'incoming') rig.gapCount += 1; },
   });
   rig.client = new PtyHostClient(rig.link);
   rig.client.setEventHandler((event) => rig.events.push(event));
@@ -193,6 +198,218 @@ describe('a PTY in the helper, through the link', () => {
     const outcome = await second;
     expect(outcome.ok).toBe(false);
     expect(outcome.ok === false && outcome.error.message).toContain('already has a live PTY');
+  });
+});
+
+/** The helper's own methods a test stands in for. */
+interface HelperInternals {
+  runRequest(method: string, params: unknown, raw: Buffer): unknown;
+  snapshot(): HelperSnapshot;
+}
+
+/** Requests of `method` the helper has taken and not answered, oldest first. Calling one answers it. */
+function holdAnswers(helper: HelperServer, method: string): Array<(result: unknown) => void> {
+  const taken: Array<(result: unknown) => void> = [];
+  const internals = helper as unknown as HelperInternals;
+  const runRequest = internals.runRequest.bind(helper);
+  vi.spyOn(internals, 'runRequest').mockImplementation((asked, params, raw) => (
+    asked === method ? new Promise((resolve) => taken.push(resolve)) : runRequest(asked, params, raw)
+  ));
+  return taken;
+}
+
+/** Make the helper answer a snapshot as a program too old to say what it is running does. */
+function hideRunning(helper: HelperServer): void {
+  const internals = helper as unknown as HelperInternals;
+  const snapshot = internals.snapshot.bind(helper);
+  vi.spyOn(internals, 'snapshot').mockImplementation(() => {
+    const { running: _running, ...older } = snapshot();
+    return older;
+  });
+}
+
+// Sentry DESKTOP-7F: a drop lost a reply, the link came back, and the request sat out its 30 s.
+describe('a request whose answer a drop lost', () => {
+  /** How the request ended, if it has. */
+  interface Ending {
+    result?: unknown;
+    error?: Error & { code?: string; hostGap?: string; hostTookRequest?: string };
+  }
+
+  const watched = (request: Promise<unknown>): Ending => {
+    const ending: Ending = {};
+    request.then((result) => { ending.result = result; }, (error: Error) => { ending.error = error; });
+    return ending;
+  };
+
+  /** A connected rig whose helper keeps one sent frame for a replay, and holds its answers to `method`. */
+  async function makeLossyRig(method: string): Promise<{ rig: Rig; taken: Array<(result: unknown) => void> }> {
+    const rig = makeRig({ fakeCount: 1, helperEndpoint: { retainLimitBytes: 1 } });
+    const taken = holdAnswers(rig.helper, method);
+    rig.link.start();
+    await settle();
+    await spawnAnother(rig);
+    return { rig, taken };
+  }
+
+  /** A session whose output makes frames that push an answer out of what the helper keeps. */
+  const spawnAnother = async (rig: Rig): Promise<void> => {
+    rig.client.post({ type: 'setTapped', sessionIds: ['other'] });
+    await spawnSession(rig, 'other', 'task-other');
+  };
+
+  /** Drop the connection, let `whileDown` run, lose all but the last frame the helper sends, and reconnect. */
+  async function dropAndLose(rig: Rig, whileDown: () => void = () => undefined): Promise<void> {
+    // Long enough for the helper to have said what it received.
+    await settle(600);
+    const gapsBefore = rig.gapCount;
+    rig.linkStreams.at(-1)?.destroy();
+    await settle(10);
+    whileDown();
+    await settle(1);
+    for (let chunk = 0; chunk < 5; chunk += 1) rig.fakes[0].feed(`output ${chunk}`);
+    await settle(1);
+    await settle(500);
+    expect(rig.link.state).toBe('connected');
+    expect(rig.gapCount).toBe(gapsBefore + 1);
+  }
+
+  it.each([
+    ['a read', 'hostInfo', {}],
+    ['a write that checks nothing', 'writeFiles', { files: [{ path: '/home/dev/a', content: 'x' }] }],
+  ] as const)('is asked again when it is %s, and answered long before its wait ends', async (_label, method, params) => {
+    const { rig, taken } = await makeLossyRig(method);
+    const ending = watched(rig.link.requestHelper(method, params as never));
+    await settle();
+    expect(taken).toHaveLength(1);
+
+    await dropAndLose(rig, () => taken[0]('the answer that is lost'));
+
+    expect(taken).toHaveLength(2);
+    expect(ending).toEqual({});
+    taken[1]('the second answer');
+    await settle();
+    expect(ending).toEqual({ result: 'the second answer' });
+  });
+
+  it.each([
+    ['a command', 'runCommand', { file: 'make', args: [], timeoutMs: 1_000 }],
+    ['a removal', 'removeFiles', { paths: ['/home/dev/a'] }],
+    ['a write that checks what it replaces', 'writeFiles', { files: [{ path: '/home/dev/a', content: 'x', expect: null }] }],
+  ] as const)('fails at once when it is %s, which must not run twice', async (_label, method, params) => {
+    const { rig, taken } = await makeLossyRig(method);
+    const ending = watched(rig.link.requestHelper(method, params as never));
+    await settle();
+
+    await dropAndLose(rig, () => taken[0]({ ok: true }));
+
+    expect(taken).toHaveLength(1);
+    expect(ending.error).toMatchObject({ name: 'HostRequestUnansweredError', code: 'HOST_REPLY_LOST', hostGap: 'yes', hostTookRequest: 'yes' });
+  });
+
+  it('fails a start at once, so its card says so instead of waiting half a minute', async () => {
+    const rig = makeRig({ fakeCount: 1, helperEndpoint: { retainLimitBytes: 1 } });
+    rig.link.start();
+    await settle();
+    await spawnAnother(rig);
+    const taken = holdAnswers(rig.helper, 'spawn');
+    const ending = watched(rig.client.spawn(spawnParams('s1', 'task-1')));
+    await settle();
+
+    await dropAndLose(rig, () => taken[0]({ ok: true, pid: 4243, previousScrollback: '' }));
+
+    expect(ending.result).toMatchObject({ ok: false, error: { code: 'HOST_REPLY_LOST' } });
+    expect(taken).toHaveLength(1);
+  });
+
+  it('keeps waiting for one the host is still running', async () => {
+    const { rig, taken } = await makeLossyRig('runCommand');
+    const ending = watched(rig.link.requestHelper('runCommand', { file: 'make', args: [], timeoutMs: 1_000 }));
+    await settle();
+
+    await dropAndLose(rig);
+    await settle(5_000);
+    expect(ending).toEqual({});
+
+    taken[0]('made');
+    await settle();
+    expect(ending).toEqual({ result: 'made' });
+    expect(taken).toHaveLength(1);
+  });
+
+  it('leaves one to its wait when the host\'s program is too old to say what it is running', async () => {
+    const { rig, taken } = await makeLossyRig('runCommand');
+    hideRunning(rig.helper);
+    const ending = watched(rig.link.requestHelper('runCommand', { file: 'make', args: [], timeoutMs: 1_000 }));
+    await settle();
+
+    await dropAndLose(rig, () => taken[0]('made'));
+    await settle(5_000);
+    expect(ending).toEqual({});
+
+    await settle(30_000);
+    expect(ending.error).toMatchObject({ code: 'HOST_NO_ANSWER', hostGap: 'yes', hostTookRequest: 'yes' });
+  });
+
+  it('is sent once when the host had not received it, since the connection itself sends it again', async () => {
+    const { rig, taken } = await makeLossyRig('hostInfo');
+    let ending: Ending = {};
+
+    await dropAndLose(rig, () => { ending = watched(rig.link.requestHelper('hostInfo', {})); });
+
+    expect(taken).toHaveLength(1);
+    expect(ending).toEqual({});
+    taken[0]('the answer');
+    await settle();
+    expect(ending).toEqual({ result: 'the answer' });
+  });
+
+  it('fails at once when the program on the host is another one, which never had it', async () => {
+    const { rig, taken } = await makeLossyRig('runCommand');
+    const ending = watched(rig.link.requestHelper('runCommand', { file: 'make', args: [], timeoutMs: 1_000 }));
+    // Acknowledged, so the link does not send it to the new program.
+    await settle(600);
+    expect(taken).toHaveLength(1);
+
+    rig.linkStreams.at(-1)?.destroy();
+    await settle(10);
+    rig.helper = makeHelper([]);
+    // Too old to say what it is running, so only its being another program can tell.
+    hideRunning(rig.helper);
+    await settle(500);
+
+    expect(rig.link.state).toBe('connected');
+    expect(ending.error).toMatchObject({ code: 'HOST_REPLY_LOST' });
+  });
+
+  it('is not what a new app\'s first connection finds, though the host\'s stream is longer than it has heard', async () => {
+    const first = makeRig({ fakeCount: 1 });
+    first.link.start();
+    await settle();
+    await spawnSession(first, 's1', 'task-1');
+    first.link.stop();
+    await settle(10);
+
+    const taken = holdAnswers(first.helper, 'runCommand');
+    let gaps = 0;
+    const restarted = new RemoteLink({ identity: { ...IDENTITY, bootId: 'boot-2' }, connect: async () => dial(first), reconnect: FAST_RECONNECT });
+    restarted.setHandlers({ onGap: (info) => { if (info.direction === 'incoming') gaps += 1; } });
+    teardown.push(() => restarted.stop());
+    const ending = watched(restarted.requestHelper('runCommand', { file: 'make', args: [], timeoutMs: 1_000 }));
+    restarted.start();
+    await settle(300);
+
+    expect(gaps).toBe(1);
+    expect(taken).toHaveLength(1);
+    await settle(30_000);
+    expect(ending.error).toMatchObject({ code: 'HOST_NO_ANSWER', hostGap: 'no', hostTookRequest: 'yes' });
+  });
+
+  it('says the host never received one that waited for a connection', async () => {
+    const rig = makeRig();
+    const ending = watched(rig.link.requestHelper('hostInfo', {}, 1_000));
+    await settle(1_100);
+    expect(ending.error).toMatchObject({ code: 'HOST_LINK_DOWN', hostGap: 'no', hostTookRequest: 'no' });
   });
 });
 

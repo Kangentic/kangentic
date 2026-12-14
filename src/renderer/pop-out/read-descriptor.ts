@@ -1,5 +1,5 @@
-import { isPopOutKind } from '../../shared/pop-out';
-import type { PopOutDescriptor, PopOutKind } from '../../shared/pop-out';
+import { isPopOutKind } from '../../shared/pop-out/pop-out';
+import type { PopOutDescriptor, PopOutKind } from '../../shared/pop-out/pop-out';
 
 // Who this window is. The ONLY renderer module that asks the preload: every
 // other reader goes through the three functions here, so a warm window (built

@@ -1,10 +1,10 @@
 ---
 type: Reference
 title: Git actions
-description: The state behind the Changes button's badge and the Changes panel's line (what counts as not pushed, where a push goes, a fork PR's push and pull), the Done move's lost-commit count, Commit, Push, Pull from pull request and Create pull request run by Kangentic, whole-file stage, unstage and discard, which failures go to the agent and which to a toast, and how the Automation agent drafts a message.
+description: The state behind the Changes button's badge and the Changes panel's line (what counts as not pushed, where a push goes, a fork PR's push and pull), the Done move's unpushed-commit count, Commit, Push, Pull from pull request and Create pull request run by Kangentic, whole-file stage, unstage and discard, which failures go to the agent and which to a toast, and how the Automation agent drafts a message.
 tags: [git, worktrees, commit, push, pull-requests]
 sources:
-  - resource: src/shared/git-work-state.ts
+  - resource: src/shared/git/git-work-state.ts
   - resource: src/main/git/work-state.ts
   - resource: src/main/git/branch-adds-nothing.ts
   - resource: src/main/git/local-only-commits.ts
@@ -25,7 +25,7 @@ and to fix a step that failed.
 ## Work state
 
 `readGitWorkDetail` (`src/main/git/work-state.ts`) reads one checkout: `git status --porcelain=v2
---branch`, two counts and the remotes. It never fetches. `src/shared/git-work-state.ts` turns the
+--branch`, two counts and the remotes. It never fetches. `src/shared/git/git-work-state.ts` turns the
 state into decisions, so the badge, the tooltip, the line and the menus cannot disagree:
 `gitWorkBadge` (a PR problem, then uncommitted files, then commits not pushed, then a green check
 for an open PR whose checks passed and that is ready to merge), `gitNextStep` (commit, pull the
@@ -74,9 +74,9 @@ line, Push, Publish branch and Create pull request all go away together. Uncommi
 show and still offer Commit, and a commit with real content brings the rest back. The panel header
 reads the same check through `git:branchSummary` (`addsNothing`) and draws the behind count alone.
 
-**A Done move asks the same check before it warns of lost commits.** With auto-cleanup on, the
-move counts commits that exist only on the branch it will delete (`countLocalOnlyCommits` in
-`src/main/git/local-only-commits.ts`). A commit on a remote, or one `git cherry` finds in the base
+**A Done move asks the same check before it warns of unpushed commits.** With auto-cleanup on, the
+move counts commits that exist only on the local branch (`countLocalOnlyCommits` in
+`src/main/git/local-only-commits.ts`). It keeps the branch either way. A commit on a remote, or one `git cherry` finds in the base
 by patch-id, does not count. That still leaves a squash merge, since its patch-id matches none of
 the branch's commits. A PR the task already stores as merged clears them with no further git call and no network. Otherwise
 `branchAddsNothing` runs next, and a branch that adds nothing reads 0 with no network and no linked
@@ -87,7 +87,7 @@ branch fetched locally all complete with no warning. A fresh lookup of the linke
 fallback, for a squash the base has since rewritten. The check is all or nothing: a branch with
 one commit past its squash still counts every commit `git cherry` left. The move passes the task's
 two PR head shas too (`prHeadShas` on `git:checkPendingChanges`), and the count excludes them as the
-work state does, so a fork PR's pushed work is not called lost.
+work state does, so a fork PR's pushed work is not called unpushed.
 
 **The base** is `taskGitBase`: the base the user chose, else the branch the worktree was cut from
 (`resolved_base_branch`), else the project's default. Main and every surface that shows the state
@@ -113,11 +113,12 @@ A fork the host no longer names (a deleted one) is stored as `UNNAMED_FORK_REPOS
 URL reaches, so a first link to it offers nothing either.
 When the author turned off edits by maintainers and the viewer cannot push there
 (`pr_maintainer_can_push` false), Push stays on screen, disabled, and its tooltip says who does not
-allow it. A host that does not say (Bitbucket, Azure DevOps, and GitHub when the viewer's permission
+allow it. That covers a push to the fork's URL; one through a remote the checkout has for the fork
+is never disabled ahead of time. A host that does not say (Bitbucket, Azure DevOps, and GitHub when the viewer's permission
 on the fork is unknown) offers Push, and a refusal is a failed push like any other.
 
-**The PR has newer commits** (`pullRequestAhead`) when its head sha is not in the checkout: the
-contributor pushed since. The line reads "Pull request has newer commits" with a Pull button, and
+**The PR has newer commits** (`pullRequestAhead`) when it comes from a fork Kangentic can reach and
+its head sha is not in the checkout: the contributor pushed since. The line reads "Pull request has newer commits" with a Pull button, and
 the window menu has Pull from pull request under Pull from main.
 
 `useGitWorkState` shares one read per folder between every window that shows it, with at least 3

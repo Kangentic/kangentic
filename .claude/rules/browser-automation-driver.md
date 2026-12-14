@@ -89,7 +89,7 @@ the two surfaces forking the CDP driver (so click/type/screenshot semantics drif
   `currentProject` and a pop-out window's separate store holds it stale across a project switch.
 - **A surface's owner is a task or a Command Terminal, and every caller with a session resolves
   only its own.** A Command Terminal's owner key is `command-terminal::<projectId>::<slot>`
-  (`src/shared/browser-owner.ts`). It rides every field the pipeline already keys by task id: the
+  (`src/shared/browser/browser-owner.ts`). It rides every field the pipeline already keys by task id: the
   registry entry, the lanes, the URL sidecar, the open and close pushes, the Browser pop-out key,
   and the renderer's sets. A Command Terminal's MCP URL names its session (`transient-sessions.ts`),
   and `resolveMcpCaller` (`mcp-http/caller-task.ts`) resolves it to its slot. It never hands out the
@@ -164,11 +164,19 @@ the two surfaces forking the CDP driver (so click/type/screenshot semantics drif
      `withGuest` counts it (`browser_capture_unavailable`) instead of reporting it. Efficiency mode
      on Kangentic's own processes did not reproduce it on NVIDIA and AMD graphics (every capture
      under 120 ms), and Chromium lifts the guest out of efficiency mode itself once the hold shows
-     it. The Intel graphics every event ran on is untested (decision 44). Any armed capture that
-     times out in a background app whose main holds its App Nap activity (macOS) is counted too
-     (`not_scheduled`), whatever its hold sides read, as is a timeout inside which the pty host's
+     it. The Intel graphics every event ran on is untested (decision 44). Any armed capture, or
+     any lane capture, that times out in a background app whose main holds its App Nap activity
+     (macOS) is counted too (`not_scheduled`), whatever its hold sides read. A lane never arms, since
+     its offscreen window is never minimized, and it needs no hold: an idle lane captured on
+     Electron 45.6.1 in a minimized app. Also counted is a timeout inside which the pty host's
      watchdog says the OS did not run it, read once the host runs again, since it writes that line
      only then. A focused app still reports (decision 44, macOS).
+     A capture in flight when the page commits a new document (a reload, a cross-site load, a
+     redirect) never answers, on a lane or a pane, and no hold cures it: the page paints on. So
+     `captureScreenshot` sends the capture again at each `did-navigate`, up to
+     `MAX_CAPTURE_RESTARTS`, inside the one bound, and a timeout says whether a commit happened
+     (`document_commits`). A same-document `pushState` does not hang and does not restart. Keep the
+     listener whatever the hold does (decision 44, Windows lanes).
      The hold cannot help a subtree that is not drawn, so nothing that hides a pane uses
      `visibility: hidden`: the Backlog view hides the board's overlay with `opacity-0` and `inert`.
   No drive is refused for a minimized host: `withGuest` used to, at every tier, and that stopped
@@ -344,18 +352,25 @@ the two surfaces forking the CDP driver (so click/type/screenshot semantics drif
   boots a real Browser pop-out and pins that it mounts and registers its pane.
 - **Test (capture out of sight):** `tests/unit/guest-capture-hold.test.ts` pins that the hold repeats
   for the length of the capture, ends with it on a timeout too, never asks to stay awake, stays off a
-  host hidden outright, and stops stacking calls that do not settle. No unit tier has a composited
-  guest, so whether Chromium still draws is the probe's to answer: re-run it on an Electron upgrade.
+  host hidden outright, and stops stacking calls that do not settle. It also pins that a document
+  commit mid-capture sends the capture again and answers with it, that a replaced attempt's failure
+  does not end the capture, that a page committing past the cap ends at the bound with no listener
+  or timer left (`over_cap`), and that a lane's timeout makes no claim about a window. Verified
+  red-green: against the shipped capture the restart case hangs to the test's own timeout. No
+  unit tier has a composited guest, so whether Chromium still draws is the probe's to answer:
+  re-run it on an Electron upgrade.
   `tests/unit/error-reporting-mcp-browser-behavior.test.ts` times out a real capture and pins that
   the report names the surface, the host window, the hold, whether the hold's calls on each side
   returned (`host_hold`, `guest_hold`), the time since the last wake, the display server
   (`display_server`, from `--ozone-platform`, never an env value), and the latest CPU speed limit
-  (`cpu_speed_limit`, bucketed, `unknown` with none recorded). It also pins that a visible host
+  (`cpu_speed_limit`, bucketed, `unknown` with none recorded), and whether a document committed
+  while it waited (`document_commits`). It also pins that a visible host
   under a limit below half is counted once per surface per run and not reported, and that a
   minimized host under the same limit still reports, that an armed timeout in a background app
   with App Nap activity held counts as `not_scheduled` whichever hold sides settled while the same
-  timeout in a focused app reports, and that an unarmed one in the background counts when a pty
-  host gap line lands after the timeout and reports with `host_gap` when none does.
+  timeout in a focused app reports, that a lane timeout there counts the same way and reports in
+  a focused app or with no activity held, and that a host hidden outright in the background counts
+  when a pty host gap line lands after the timeout and reports with `host_gap` when none does.
   `tests/e2e/browser-parked-capture.spec.ts` opens a pane through `open_pane` as the task's own
   agent, so its window is born parked, asserts `list_panes` reads `parked`, and captures it, then
   captures again once the user's click un-parks it. On CI that is the X11 measurement under xvfb,

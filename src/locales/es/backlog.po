@@ -146,7 +146,7 @@ msgstr "Token de API"
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 #, fuzzy
 msgid "Approve Kangentic in your browser"
-msgstr "Apruebe Kangentic en su navegador"
+msgstr "Aprueba Kangentic en tu navegador"
 
 #: src/renderer/components/backlog/ImportDialog.tsx
 #, fuzzy
@@ -204,7 +204,7 @@ msgstr "Cambiar color"
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 #, fuzzy
 msgid "Check the server address."
-msgstr "Compruebe la dirección del servidor."
+msgstr "Comprueba la dirección del servidor."
 
 #: src/renderer/components/backlog/import-providers.tsx
 #, fuzzy
@@ -253,12 +253,12 @@ msgstr "Cerrado"
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx
 #, fuzzy
 msgid "Closing now will discard this new backlog task and its unsaved changes."
-msgstr "Si cierra ahora, se descartarán esta nueva tarea del backlog y sus cambios sin guardar."
+msgstr "Si cierras ahora, se descartarán esta nueva tarea del backlog y sus cambios sin guardar."
 
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx
 #, fuzzy
 msgid "Closing now will discard your unsaved edits to this backlog task."
-msgstr "Si cierra ahora, se descartarán las ediciones sin guardar de esta tarea del backlog."
+msgstr "Si cierras ahora, se descartarán las ediciones sin guardar de esta tarea del backlog."
 
 #: src/renderer/components/backlog/ImportPopover.tsx
 #, fuzzy
@@ -339,17 +339,17 @@ msgstr "Crear"
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 #, fuzzy
 msgid "Create a personal access token"
-msgstr "Cree un token de acceso personal"
+msgstr "Crea un token de acceso personal"
 
 #: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
 #, fuzzy
 msgid "Create an API token with scopes"
-msgstr "Cree un token de API con ámbitos"
+msgstr "Crea un token de API con ámbitos"
 
 #: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
 #, fuzzy
 msgid "Create an HTTP access token"
-msgstr "Cree un token de acceso HTTP"
+msgstr "Crea un token de acceso HTTP"
 
 #: src/renderer/components/backlog/BacklogView.tsx
 #, fuzzy
@@ -475,7 +475,7 @@ msgstr "Editar, mover o eliminar"
 #: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
 #, fuzzy
 msgid "Enter your Atlassian account email."
-msgstr "Escriba el correo de su cuenta de Atlassian."
+msgstr "Escribe el correo de tu cuenta de Atlassian."
 
 #: src/renderer/components/backlog/ImportDialog.tsx
 #: src/renderer/components/backlog/ImportPopover.tsx
@@ -521,7 +521,7 @@ msgstr "No se completó el inicio de sesión en GitLab."
 #: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
 #, fuzzy
 msgid "Give it Repository write permission, then copy it."
-msgstr "Concédale permiso de escritura en el repositorio y cópielo."
+msgstr "Concédele permiso de escritura en el repositorio y cópialo."
 
 #: src/renderer/components/backlog/import-providers.tsx
 #, fuzzy
@@ -760,7 +760,7 @@ msgstr "Aún no hay etiquetas"
 #: src/renderer/components/backlog/ImportPopover.tsx
 #, fuzzy
 msgid "No sources configured. Add one to start."
-msgstr "No hay orígenes configurados. Agregue uno para empezar."
+msgstr "No hay orígenes configurados. Agrega uno para empezar."
 
 #: src/renderer/components/backlog/priority-labels.ts
 #, fuzzy
@@ -813,17 +813,17 @@ msgstr "Abrir la página de nuevo"
 #: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
 #, fuzzy
 msgid "Open your Atlassian API tokens"
-msgstr "Abrir sus tokens de API de Atlassian"
+msgstr "Abrir tus tokens de API de Atlassian"
 
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 #, fuzzy
 msgid "Open your GitLab access tokens"
-msgstr "Abrir sus tokens de acceso de GitLab"
+msgstr "Abrir tus tokens de acceso de GitLab"
 
 #: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
 #, fuzzy
 msgid "Open your HTTP access tokens"
-msgstr "Abrir sus tokens de acceso HTTP"
+msgstr "Abrir tus tokens de acceso HTTP"
 
 #: src/renderer/components/backlog/import-providers.tsx
 #, fuzzy
@@ -846,17 +846,17 @@ msgstr "Pega un enlace de Jira o escribe JQL."
 #: src/renderer/components/backlog/ImportPopover.tsx
 #, fuzzy
 msgid "Paste a search link so the site is known."
-msgstr "Pegue un enlace de búsqueda para identificar el sitio."
+msgstr "Pega un enlace de búsqueda para identificar el sitio."
 
 #: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
 #, fuzzy
 msgid "Paste a token from your Atlassian account"
-msgstr "Pegue un token de su cuenta de Atlassian"
+msgstr "Pega un token de tu cuenta de Atlassian"
 
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 #, fuzzy
 msgid "Paste a token from your GitLab settings"
-msgstr "Pegue un token de la configuración de GitLab"
+msgstr "Pega un token de la configuración de GitLab"
 
 #: src/renderer/components/backlog/import-providers.tsx
 #, fuzzy
@@ -874,7 +874,7 @@ msgstr "Pega cualquier URL de proyecto de Azure DevOps (tableros, sprints, backl
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 #, fuzzy
 msgid "Paste it here"
-msgstr "Péguelo aquí"
+msgstr "Pégalo aquí"
 
 #: src/renderer/components/backlog/import-providers.tsx
 #, fuzzy
@@ -904,7 +904,7 @@ msgstr "Pega la URL de cualquier página de tu equipo de Linear."
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 #, fuzzy
 msgid "Paste your token"
-msgstr "Pegue su token"
+msgstr "Pega tu token"
 
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 #, fuzzy
@@ -914,7 +914,7 @@ msgstr "Token de acceso personal"
 #: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
 #, fuzzy
 msgid "Pick Bitbucket, read on user, repos, pipelines and PRs, and write on PRs."
-msgstr "Elija Bitbucket, lectura en usuario, repositorios, pipelines y PR, y escritura en PR."
+msgstr "Elige Bitbucket, lectura en usuario, repositorios, pipelines y PR, y escritura en PR."
 
 #: src/renderer/components/backlog/manage-labels/PrioritiesPopover.tsx
 #, fuzzy
@@ -970,7 +970,7 @@ msgstr "Volver a conectar {providerName}"
 #: src/renderer/components/backlog/ImportDialog.tsx
 #, fuzzy
 msgid "Refresh to check for new items"
-msgstr "Actualice para buscar elementos nuevos"
+msgstr "Actualiza para buscar elementos nuevos"
 
 #: src/renderer/components/backlog/ImportPopover.tsx
 #, fuzzy
@@ -1082,7 +1082,7 @@ msgstr "Equipo"
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 #, fuzzy
 msgid "The name and <0>api</0> scope are filled in. Create it, then copy it."
-msgstr "El nombre y el ámbito <0>api</0> ya están rellenados. Créelo y luego cópielo."
+msgstr "El nombre y el ámbito <0>api</0> ya están rellenados. Créalo y luego cópialo."
 
 #: src/renderer/components/backlog/BacklogDialogs.tsx
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx
@@ -1098,7 +1098,7 @@ msgstr "Esta etiqueta no está asignada a ningún elemento."
 #: src/renderer/components/backlog/ImportPopover.tsx
 #, fuzzy
 msgid "This sign-in can only read. Connect again to create merge requests."
-msgstr "Este inicio de sesión solo tiene permiso de lectura. Vuelva a conectarse para crear solicitudes de fusión."
+msgstr "Este inicio de sesión solo tiene permiso de lectura. Vuelve a conectarte para crear solicitudes de fusión."
 
 #: src/renderer/components/backlog/BacklogDialogs.tsx
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx
@@ -1154,12 +1154,12 @@ msgstr "Usar un token de API"
 #: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
 #, fuzzy
 msgid "Waiting for Bitbucket in your browser"
-msgstr "Esperando a Bitbucket en su navegador"
+msgstr "Esperando a Bitbucket en tu navegador"
 
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 #, fuzzy
 msgid "Waiting for GitLab in your browser"
-msgstr "Esperando a GitLab en su navegador"
+msgstr "Esperando a GitLab en tu navegador"
 
 #: src/renderer/components/backlog/import-providers.tsx
 #, fuzzy

@@ -64,7 +64,7 @@ vi.mock('../../src/main/boards/adapters/trello/credential-store', () => ({
 
 const { registerTrelloIpcHandlers } = await import('../../src/main/boards/adapters/trello/ipc-handlers');
 const { TrelloError } = await import('../../src/main/boards/adapters/trello/client');
-const { RefusalError } = await import('../../src/shared/refusal');
+const { RefusalError } = await import('../../src/shared/error-reporting/refusal');
 
 function invoke(channel: string, ...args: unknown[]): Promise<unknown> {
   const handler = capturedHandlers.get(channel);

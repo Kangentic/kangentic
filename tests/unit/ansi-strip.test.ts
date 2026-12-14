@@ -1,5 +1,5 @@
 /**
- * Unit tests for `src/shared/ansi-strip.ts`, focused on the contract this
+ * Unit tests for `src/shared/terminal/ansi-strip.ts`, focused on the contract this
  * branch introduced: `stripAnsiControlCodes` is the control-code-only core
  * (steps 1-5) that `stripAnsiEscapes` now delegates to, and it is used
  * standalone by antigravity's print-runner to clean PTY chrome around a
@@ -11,7 +11,7 @@
  * direct test before this file.
  */
 import { describe, it, expect } from 'vitest';
-import { readableTerminalText, stripAnsiControlCodes, stripAnsiEscapes } from '../../src/shared/ansi-strip';
+import { readableTerminalText, stripAnsiControlCodes, stripAnsiEscapes } from '../../src/shared/terminal/ansi-strip';
 
 describe('readableTerminalText', () => {
   it('reads a repainted row whose spaces ConPTY wrote as cursor moves', () => {

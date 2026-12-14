@@ -44,10 +44,10 @@ vi.mock('../../src/main/boards/adapters/jira/credential-store', () => ({
 
 import { JiraAdapter } from '../../src/main/boards/adapters/jira/adapter';
 import { JiraClient, JiraHttpError } from '../../src/main/boards/adapters/jira/client';
-import { RefusalError, SIGN_IN_REFUSED_ERROR_NAME, SignInRefusedError } from '../../src/shared/refusal';
+import { RefusalError, SIGN_IN_REFUSED_ERROR_NAME, SignInRefusedError } from '../../src/shared/error-reporting/refusal';
 import { connectJiraSite } from '../../src/main/boards/adapters/jira/ipc-handlers';
 import { mapJiraIssues, type JiraIssueRaw } from '../../src/main/boards/adapters/jira/mapper';
-import { priorityIndexForName } from '../../src/shared/priority-scale';
+import { priorityIndexForName } from '../../src/main/shared/priority-scale';
 import { DEFAULT_PRIORITY_CONFIG } from '../../src/shared/types';
 
 const CLOUD = 'https://acme.atlassian.net';

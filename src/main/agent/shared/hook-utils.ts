@@ -1,8 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { escapePercentForCmd, isBareShellToken, POWERSHELL_CURLY_DOUBLE_QUOTE_CHARACTERS } from '../../../shared/shell-quote';
-import { toForwardSlash } from '../../../shared/paths';
-import { MARK_BACKGROUND_SERVICE_TOOL } from '../../../shared/background-shell-hold';
+import { escapePercentForCmd, isBareShellToken, POWERSHELL_CURLY_DOUBLE_QUOTE_CHARACTERS } from '../../../shared/utils/shell-quote';
+import { toForwardSlash } from '../../shared/paths';
+import { MARK_BACKGROUND_SERVICE_TOOL } from '../../../shared/activity-engine/background-shell-hold';
 import type { SessionEvent } from '../../../shared/types';
 import { resolveBridgeScript } from './bridge-utils';
 
@@ -31,6 +31,9 @@ export function parseBridgeEventLine(line: string): SessionEvent | null {
  */
 export const BROWSER_POLICY_REPLACEMENT_TOOL = 'kangentic_browser_open_pane';
 
+/** The tool a refused Design agent edit names (`design-edit-hook.ts`), which also marks its hook command as Kangentic's. */
+export const DESIGN_EDIT_SAVE_TOOL = 'kangentic_artifact_save';
+
 /** The bridges this running app ships, as `ownBridgePaths` resolved them. */
 let shippedBridgePaths: readonly string[] | null = null;
 
@@ -45,15 +48,16 @@ function ownBridgePaths(): readonly string[] {
     resolveBridgeScript('plan-approval-bridge'),
     resolveBridgeScript('background-shell-hint-bridge'),
     resolveBridgeScript('browser-policy-bridge'),
+    resolveBridgeScript('design-edit-bridge'),
   ].map((bridgePath) => toForwardSlash(bridgePath));
   return shippedBridgePaths;
 }
 
 /**
  * True when a bridge command's spec, its last argument (base64 JSON), names
- * `marker`. Every hint spec Kangentic writes names its MCP tool, and every
- * browser policy spec names the tool it points the agent at; a user's own
- * look-alike hook does not.
+ * `marker`. Every hint, browser policy and design edit spec Kangentic writes
+ * names the MCP tool it points the agent at; a user's own look-alike hook does
+ * not.
  */
 function carriesKangenticSpec(command: string, marker: string): boolean {
   const lastArgument = command.trim().split(/\s+/).pop() ?? '';
@@ -65,13 +69,13 @@ function carriesKangenticSpec(command: string, marker: string): boolean {
  * Identify a hook command string as Kangentic-injected.
  *
  * Matches the current bridges (`event-bridge`, `plan-approval-bridge`,
- * `background-shell-hint-bridge`, `browser-policy-bridge`) and the legacy
- * `activity-bridge` (removed 2026-03-01) AND requires the command to be
+ * `background-shell-hint-bridge`, `browser-policy-bridge`,
+ * `design-edit-bridge`) and the legacy `activity-bridge` (removed 2026-03-01) AND requires the command to be
  * Kangentic's by one of:
  * - `.kangentic` or `/kangentic/` in a path (a session directory, a workspace
  *   bridge copy, a source checkout, a Windows install);
  * - the events path named through Kangentic's own variable
- *   (`EVENTS_PATH_FROM_ENVIRONMENT`), or a hint or browser policy spec that
+ *   (`EVENTS_PATH_FROM_ENVIRONMENT`), or a hint, browser policy or design edit spec that
  *   names Kangentic's MCP tool. Neither depends on where the app is installed, so they also
  *   hold for a hook an earlier install wrote from a path this one no longer
  *   runs from (an AppImage mounts at a new `/tmp/.mount_*` path on every
@@ -89,6 +93,7 @@ export function isKangenticHookCommand(command: string | undefined): boolean {
     || command.includes('plan-approval-bridge')
     || command.includes('background-shell-hint-bridge')
     || command.includes('browser-policy-bridge')
+    || command.includes('design-edit-bridge')
     // The WSL hook transport's script, a session's own or a workspace copy.
     || command.includes('wsl-hook.sh');
   if (!hasBridge) return false;
@@ -96,6 +101,7 @@ export function isKangenticHookCommand(command: string | undefined): boolean {
   if (command.includes(EVENTS_PATH_FROM_ENVIRONMENT)) return true;
   if (command.includes('background-shell-hint-bridge') && carriesKangenticSpec(command, MARK_BACKGROUND_SERVICE_TOOL)) return true;
   if (command.includes('browser-policy-bridge') && carriesKangenticSpec(command, BROWSER_POLICY_REPLACEMENT_TOOL)) return true;
+  if (command.includes('design-edit-bridge') && carriesKangenticSpec(command, DESIGN_EDIT_SAVE_TOOL)) return true;
   return ownBridgePaths().some((bridgePath) => command.includes(bridgePath));
 }
 
@@ -164,7 +170,7 @@ const SINGLE_QUOTED_RUN = new RegExp(`^${SINGLE_QUOTED_CLASS}+$`);
  * PowerShell reads `''` inside single quotes as a quote, so `'$''$'` would hand
  * the bridge `$'$`. A path with none of them stays `"path"`.
  *
- * `escapeForDoubleQuotedShell` (`src/shared/shell-quote.ts`) quotes a line
+ * `escapeForDoubleQuotedShell` (`src/shared/utils/shell-quote.ts`) quotes a line
  * typed at a prompt. This quotes one argument a CLI hands to `-c` or
  * `-Command`, where single quotes keep every character above literal.
  */
@@ -192,7 +198,7 @@ function windowsUnquotedPrefix(filePath: string): string {
 
 /**
  * Quote for `cmd /d /s /c "<command>"`. A `%` is escaped by `escapePercentForCmd`
- * (`src/shared/shell-quote.ts`), as `quoteCmdExecutable` escapes it. A `$` steps
+ * (`src/shared/utils/shell-quote.ts`), as `quoteCmdExecutable` escapes it. A `$` steps
  * outside the quotes, where cmd leaves it alone, so a CLI that expands `$NAME`
  * in the command first never finds a name after it.
  */

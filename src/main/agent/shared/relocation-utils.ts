@@ -1,6 +1,6 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { toForwardSlash, replacePathPrefix } from '../../../shared/paths';
+import { toForwardSlash, replacePathPrefix } from '../../shared/paths';
 
 /**
  * Shared helpers for agent `onProjectRelocated` implementations.

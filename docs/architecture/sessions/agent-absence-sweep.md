@@ -20,7 +20,7 @@ sources:
   - resource: src/main/agent/shared/user-setup-failure.ts
   - resource: src/main/pty/host/dead-root-orphans.ts
   - resource: src/main/pty/spawn/exited-console-input.ts
-    title: writeToExitedConsole and releaseConsoleInput
+    title: writeToExitedConsole, releaseConsoleInput and guardConsoleInput
   - resource: scripts/probe-claude-exit-paths.js
   - resource: scripts/probe-claude-exit-paths-linux.py
   - resource: scripts/probe-conpty-exit-race.js
@@ -377,6 +377,15 @@ Sentry DESKTOP-59's EMFILE. The host now closes the input (`releaseConsoleInput`
 main killed (`releaseKilledPty`). Never before the orphan cleanup is done, since that cleanup asks
 the agent to leave through this same pipe.
 
+node-pty also attaches no `'error'` listener to that pipe (microsoft/node-pty#942). A write the
+console can no longer take fails later as an `'error'` event there, EAGAIN after a kill
+(microsoft/node-pty#976). Unheard, Node throws it as an uncaught exception, and on 0.71.0 one
+ended the pty host and every terminal it held (Sentry DESKTOP-77). So the host attaches a listener
+to every PTY's input at the spawn (`guardConsoleInput`), a retried attempt's and a raw PTY's
+included. After a kill or an exit, or on an attempt a retry replaced, it drops the error, which
+keeps the orphan cleanup's ask best effort. On a live PTY input was lost, so the host relays
+`console_input_write` once per run.
+
 ## WSL
 
 The **WSL exclusion covers a different failure than the others**: there the tree signal is
@@ -535,9 +544,9 @@ included, and a wrong `true` pauses a healthy task. Audited over all 16 adapters
 | `opencode` | Closest: always a TUI locally. A remote attach and a resumed launch are unmeasured |
 | `kilo` | Same TUI and plugin as `opencode`, with the same unmeasured remote attach and resume |
 
-Droid's flag rests on a hook measured in `droid exec`, not in a signed-in TUI. It stays, because its
-session file gives it a second signal: the id the poll finds counts as evidence, so a run whose hook
-stayed silent reads as a run.
+Droid's SessionStart at launch is measured in the TUI on Windows (1.30.0). Its session file gives it a
+second signal: the id the poll finds counts as evidence, so a run whose hook stayed silent reads as a
+run.
 
 **Any agent reports what is positive evidence of a failure.** Two things need no start signal, and
 neither pauses anything or retries. A shell that exits on its own before the host's `agentOutput`

@@ -33,6 +33,11 @@ msgstr "{resultLength, plural, one {Tümünü göster (# karakter)} other {Tüm�
 msgid "Agent"
 msgstr "Ajan"
 
+#: src/renderer/components/conversation/ConversationView.tsx
+#, fuzzy
+msgid "Aider chat started at {aiderStartTime}"
+msgstr "Aider sohbetinin başlangıcı: {aiderStartTime}"
+
 #: src/renderer/components/conversation/ConversationBody.tsx
 #, fuzzy
 msgid "All"
@@ -103,6 +108,11 @@ msgstr "Önceki mesajlar yükleniyor"
 msgid "Loading later messages"
 msgstr "Sonraki mesajlar yükleniyor"
 
+#: src/renderer/components/conversation/ConversationView.tsx
+#, fuzzy
+msgid "New session"
+msgstr "Yeni oturum"
+
 #: src/renderer/components/conversation/ConversationSearchBar.tsx
 #, fuzzy
 msgid "Next match"
@@ -145,6 +155,11 @@ msgstr "Sonuç"
 
 #: src/renderer/components/conversation/ConversationView.tsx
 #, fuzzy
+msgid "Resumed session"
+msgstr "Sürdürülen oturum"
+
+#: src/renderer/components/conversation/ConversationView.tsx
+#, fuzzy
 msgctxt "Action"
 msgid "Retry"
 msgstr "Yeniden dene"
@@ -168,6 +183,11 @@ msgstr "Yüklenen mesajlarda ara"
 #, fuzzy
 msgid "Search this conversation"
 msgstr "Bu konuşmada ara"
+
+#: src/renderer/components/conversation/ConversationView.tsx
+#, fuzzy
+msgid "Session resumed"
+msgstr "Oturum sürdürüldü"
 
 #: src/renderer/components/conversation/ConversationView.tsx
 #, fuzzy

@@ -190,7 +190,7 @@ msgstr "보드를 불러오지 못했습니다"
 #: src/renderer/components/layout/SurfaceBoundary.tsx
 #, fuzzy
 msgid "Failed to load the Command Terminal panel"
-msgstr "Command Terminal 패널을 불러오지 못했습니다"
+msgstr "명령 터미널 패널을 불러오지 못했습니다"
 
 #: src/renderer/components/layout/SurfaceBoundary.tsx
 #, fuzzy

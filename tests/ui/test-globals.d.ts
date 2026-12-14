@@ -74,7 +74,7 @@ declare global {
       /** Fire main's push for a Browser pane tool shortcut typed into one guest. */
       emitPaneShortcut: (
         webContentsId: number,
-        actionId: import('../../src/shared/browser-pane-guest-shortcuts').GuestBrowserShortcut,
+        actionId: import('../../src/shared/browser/browser-pane-guest-shortcuts').GuestBrowserShortcut,
       ) => void;
       /** Fire main's "these tasks hold their browser surface offscreen" push.
        *  Takes the WHOLE set, as main does. */
@@ -170,6 +170,13 @@ declare global {
     __mockConfigSetPersisted?: boolean;
     /** Makes those same three config setters REJECT with this message, the separate failure the real project-scoped handlers raise for an unknown or unopened project. Set in addInitScript or at runtime. */
     __mockConfigSetRejects?: string;
+
+    /** Pre-seeds each project's saved prompts, as main keeps them in the Team and Personal board files, keyed by project path. A project nobody seeded lists the four starters as shipped. Set in addInitScript BEFORE the mock script runs. */
+    __mockBoardPromptFiles?: Record<string, { team: Array<Record<string, unknown>>; local: Array<Record<string, unknown>> }>;
+    /** Every change `boardConfig.applyPromptChange` applied, in order. */
+    __mockPromptChanges?: Array<{ projectPath: string; change: { kind: string; id?: string; ids?: string[]; starterId?: string; scope?: string; prompt?: { id: string; name: string; body: string; icon: string } } }>;
+    /** Makes `boardConfig.applyPromptChange` REJECT with this message, the board file that could not be written. Read per call. */
+    __mockPromptChangeRejects?: string;
 
     /** Pre-seeds the Board Profiles the mock serves from `boardConfig.getBoardProfiles()`. Set in addInitScript. */
     __mockBoardProfiles?: import('../../src/shared/types').BoardProfile[];

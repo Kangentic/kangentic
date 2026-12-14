@@ -81,7 +81,7 @@ msgstr "Agregar proyecto"
 #: src/renderer/components/sidebar/ProjectSidebar.tsx
 #, fuzzy
 msgid "Are you sure you want to delete <0>\"{projectName}\"</0>?"
-msgstr "¿Seguro que quiere eliminar <0>\"{projectName}\"</0>?"
+msgstr "¿Seguro que quieres eliminar <0>\"{projectName}\"</0>?"
 
 #: src/renderer/components/sidebar/ProjectSidebar.tsx
 #, fuzzy
@@ -257,4 +257,4 @@ msgstr "No accesible"
 #: src/renderer/components/sidebar/ProjectSidebar.tsx
 #, fuzzy
 msgid "Use Add project below to open a folder"
-msgstr "Use Agregar proyecto abajo para abrir una carpeta"
+msgstr "Usa Agregar proyecto abajo para abrir una carpeta"

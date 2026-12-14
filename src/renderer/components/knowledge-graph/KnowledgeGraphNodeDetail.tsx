@@ -29,7 +29,7 @@ import { Trans, useLingui } from '@lingui/react/macro';
 import { PanelRow } from './PanelRow';
 import { Tooltip } from '../Tooltip';
 import { tipLabel } from '../../utils/tooltip';
-import { humanizeModelId } from '../../../shared/model-id';
+import { humanizeModelId } from '../../../shared/agent/model-id';
 import { useToastStore } from '../../stores/toast-store';
 import { useKnowledgeGraphStore } from '../../stores/knowledge-graph-store';
 import { openKnowledgeGraphConversation } from './open-knowledge-graph-conversation';

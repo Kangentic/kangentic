@@ -28,8 +28,8 @@ import {
   commandFitsShell,
 } from '../../src/main/pty/spawn/typed-launch';
 import { COMMAND_LINE_RESERVE, freshPromptRidesCommandLine } from '../../src/main/transition-engine/resume-prompt-delivery';
-import { TASK_DESCRIPTION_MAX_LENGTH, taskDescriptionOverage } from '../../src/shared/task-description-limit';
-import { DEFAULT_SPAWN_PROMPT_TEMPLATE } from '../../src/shared/task-template-vars';
+import { TASK_DESCRIPTION_MAX_LENGTH, taskDescriptionOverage } from '../../src/shared/board/task-description-limit';
+import { DEFAULT_SPAWN_PROMPT_TEMPLATE } from '../../src/shared/templates/task-template-vars';
 import type { Task } from '../../src/shared/types';
 
 const SHELL = 'powershell';

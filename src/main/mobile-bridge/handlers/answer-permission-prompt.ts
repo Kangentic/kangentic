@@ -1,4 +1,4 @@
-import { isShellPaneSession } from '../../../shared/session-owner';
+import { isShellPaneSession } from '../../../shared/sessions/session-owner';
 import { parseCapabilityRequestPayload, type AnswerPermissionPromptResponsePayload, type CapabilityRequestMessage, type CapabilityResponseMessage, type JsonValue } from '@kangentic/protocol';
 import type { IpcContext } from '../../ipc/ipc-context';
 import { buildPermissionPromptId } from './permission-prompt-id';

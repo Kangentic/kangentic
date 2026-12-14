@@ -112,6 +112,10 @@ const PTY_SINK_FILES: Record<string, string> = {
   'src/main/shell-pane/shell-pane-service.ts':
     'the shell pane (#1302): the user\'s configured shell and no agent, so it builds no command, '
     + 'resolves no agent, permission or override, and starts nothing a chokepoint governs',
+  'src/main/artifacts/design-agent.ts':
+    'a task\'s Design agent (#1370): a hidden transient session on the Design agent setting\'s agent, '
+    + 'model, effort and permission, never the task\'s, so no override lock or column resolution; it runs '
+    + 'ensureTrust and resolveShimLaunch before buildCommand (scanned below)',
 };
 
 function collectSourceFiles(directory: string): string[] {

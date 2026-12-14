@@ -35,6 +35,17 @@ rule says so:
   a Monitor window, not the Command Terminal panel, not the app. Showing a task is the user's. The
   one exception is `pop_out`, which an agent asks for by name and which opens inactive. A
   mount-time `autoFocus` never moves focus.
+- Inside a task window the user already has, two agent paths change the view, both by the owner's
+  decision (#1370), and neither opens, raises or focuses a window. An agent's first artifact for a
+  task opens its Artifacts view, and `kangentic_artifact_open` shows the artifact and version the
+  agent names, moving a view already open on another artifact, which a first save never does.
+  Both write the task's saved window state and send `artifacts:changed` (`opens`, `shows`), and
+  both wait for three seconds without a key in that window (`artifacts-first-save.ts`). A
+  terminal that had the keyboard keeps it, in the view's agent bar. Neither reaches a task in a
+  column that runs no agent: a To Do task's first save sends no `opens`, and
+  `kangentic_artifact_open` refuses a task in To Do or Done. A To Do window opens on its edit form
+  however it is opened, and only the card's Artifacts chip or the window's Artifacts button shows
+  its view (`artifactsViewRequest`), since the saved flag cannot say who set it.
 - A CDP click DOES move focus into the guest, unavoidably: that is how a page gets focused at all,
   and it is the same mechanism a user's own click uses. That case is bounded to the burst, SHOWN
   while it lasts, restored when it ends, and any keystroke the user makes meanwhile is routed to
@@ -142,7 +153,7 @@ reveals what that one cannot avoid.
 
   **The guest's own event capture goes with the block.** A `<webview>` does not reliably honour CSS
   stacking, so a scrim on top of it is not enough on its own: the guest's `pointerEvents` has to go
-  to `none` too, exactly as draw mode already does.
+  to `none` too, exactly as Mark mode already does.
 
   This is a correctness fix, not only honesty about the veil. Clicking into the page during a drive
   used to strand the user's typing: the click is a gesture away from the guarded element, so the
@@ -153,7 +164,7 @@ reveals what that one cannot avoid.
 
   The cost is accepted and should stay written down: the page cannot be scrolled while a run is
   open. The toolbar is outside the overlay container and stays live throughout (Close browser, the
-  note input, Draw, Inspect), and a run closes on its own timer, so a stuck veil cannot lock the
+  note input, Mark), and a run closes on its own timer, so a stuck veil cannot lock the
   pane away permanently.
 
   The interception stays as the safety net underneath, so a user who types anyway still lands in
@@ -276,6 +287,16 @@ reveals what that one cannot avoid.
   in a `finally` so a throwing tool still ends the guard. The signal is refcounted, so overlapping
   drives on one pane emit only the outer edges.
 
+  **Main sends a drive's input only after the pane has taken its opening edge.** The guard records
+  what the user holds when the push arrives, and a click's focus move can reach a busy host
+  renderer BEFORE a push main sent earlier. The guard then reads the `<webview>`, arms nothing and
+  hands nothing back. Measured on Electron 45 (Windows) with the host renderer stalled 1.5 s: the
+  move was handled first in 5 of 5 drives. So `beginAgentInput` returns a promise on an opening edge, the
+  preload answers with `BROWSER_AGENT_INPUT_ARMED` once every listener has run, and `withGuest`
+  waits for that before the body. The wait ends after `AGENT_INPUT_ARM_WAIT_MS` whatever happens,
+  and an offscreen lane, which has no host, waits for nothing. Do not replace the reply with an
+  `executeJavaScript` round trip: it can overtake `webContents.send`, so it is not a barrier.
+
   **An observe call raises nothing** (task #1290, decision 50). It takes no veil, no pointer block,
   no key routing and no passkey arm, so a user the agent asked to sign in can do it while the agent
   polls `kangentic_browser_wait`. That is safe only while an observe body sends nothing that acts
@@ -300,7 +321,7 @@ reveals what that one cannot avoid.
   never have been delivered, which is indistinguishable from being exempt.
 
   Main therefore `preventDefault()`s it, encodes it with `encodeTerminalKey`
-  (`src/shared/terminal-key-encoding.ts`), and pushes it over `BROWSER_USER_KEY_DURING_DRIVE`; the
+  (`src/main/browser/terminal-key-encoding.ts`), and pushes it over `BROWSER_USER_KEY_DURING_DRIVE`; the
   pane routes it to the terminal the user was typing in. Verified end to end: characters typed into
   a driven guest left the page untouched and appeared on the terminal's prompt, and an Enter
   executed the command. Do not "simplify" this to dropping the keystroke - a lost character is
@@ -485,6 +506,13 @@ reveals what that one cannot avoid.
   run to CLOSE, because `LINK_MS` is 5000ms and the default would race the product. The shared page
   also means a test that leaves a run open leaks it into the next one, so `settleIdle` re-establishes
   a false baseline wherever a test needs one.
+- **Test (arm order):** `tests/unit/agent-input-arm-order.test.ts` runs the real preload
+  subscriber, browser IPC handlers, signal and `withGuest` over stand-ins for Electron's two pipes.
+  It pins that no body runs before the pane has handled the opening edge, that a silent renderer
+  costs the call the bound and no more, that a second call inside one burst does not wait again,
+  that the preload replies to no end edge, and that a lane does not wait. Verified red-green. It
+  proves the ordering main enforces. That Chromium can reorder the two is Electron's behavior,
+  which no unit tier can see.
 - **Test (burst):** `tests/unit/agent-input-burst.test.ts` pins that a run of back-to-back calls
   announces ONE begin, that the end waits for the quiet window, that a call inside that window
   continues the same burst, and that `isAgentDriving` reports true for the WHOLE burst INCLUDING

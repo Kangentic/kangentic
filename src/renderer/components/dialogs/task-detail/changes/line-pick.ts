@@ -11,7 +11,7 @@
 
 import type { Monaco, MonacoDiffEditor } from '@monaco-editor/react';
 import type { editor as MonacoEditorNamespace, IDisposable } from 'monaco-editor';
-import type { LinePick, PickSide } from '../../../../../shared/changes-pick-diff';
+import type { LinePick, PickSide } from './changes-pick-diff';
 
 /** The class Monaco gives the gutter of an inline diff's removed-lines zone. */
 const DELETED_ZONE_MARGIN_CLASS = 'inline-deleted-margin-view-zone';

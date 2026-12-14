@@ -1,12 +1,12 @@
 import { describe, it, expect, vi } from 'vitest';
 
-vi.mock('../../src/shared/ansi-strip', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../src/shared/ansi-strip')>();
+vi.mock('../../src/shared/terminal/ansi-strip', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/shared/terminal/ansi-strip')>();
   return { ...actual, sanitizeTranscriptText: vi.fn(actual.sanitizeTranscriptText) };
 });
 
 import { reconcileDisplayRows } from '../../src/renderer/components/conversation/display-rows';
-import { sanitizeTranscriptText } from '../../src/shared/ansi-strip';
+import { sanitizeTranscriptText } from '../../src/shared/terminal/ansi-strip';
 import type { TranscriptEntry } from '../../src/shared/types';
 
 /**

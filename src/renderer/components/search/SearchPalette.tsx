@@ -9,6 +9,7 @@ import { useBoardStore } from '../../stores/board-store';
 import { useBacklogStore } from '../../stores/backlog-store';
 import { useKnowledgeGraphStore } from '../../stores/knowledge-graph-store';
 import { useToastStore } from '../../stores/toast-store';
+import { useUpdaterStore } from '../../stores/updater-store';
 import { formatRelativeTime } from '../../lib/datetime';
 import { useOverlayPhase } from '../../hooks/useOverlayPhase';
 import { useRegisterOpenOverlay } from '../../utils/overlay-gate';
@@ -226,6 +227,8 @@ export function SearchPalette({ onClose }: SearchPaletteProps) {
         break;
       }
     }
+    // What was picked is on the board, under the Updates page.
+    useUpdaterStore.getState().closePage();
     requestClose();
   }, [requestClose]);
 

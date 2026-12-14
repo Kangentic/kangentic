@@ -354,7 +354,7 @@ test('pressCombo still presses a listed mouse button (Mouse:Back) as one pointer
     return pointerdowns;
   });
 
-  // Button 3 is Mouse:Back (src/shared/keybindings.ts). A pressCombo that did nothing would not
+  // Button 3 is Mouse:Back (src/shared/keybindings/keybindings.ts). A pressCombo that did nothing would not
   // throw either, so the event itself is what proves the press went out.
   expect(pressed).toEqual([{ button: 3, pointerType: 'mouse' }]);
 });

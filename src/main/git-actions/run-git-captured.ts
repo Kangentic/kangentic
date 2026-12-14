@@ -1,7 +1,7 @@
 import { childProcessEnv } from '../shared/child-env';
 import { capturedOutputOf, spawnWithAbort } from '../git/spawn-with-abort';
 import { remoteGitRunnerFor, RemoteGitUnavailableError } from '../git/remote-git';
-import { stripAnsiControlCodes } from '../../shared/ansi-strip';
+import { stripAnsiControlCodes } from '../../shared/terminal/ansi-strip';
 
 /** How a git run that mutates ended, with both streams whatever its exit code. */
 export interface CapturedGitRun {

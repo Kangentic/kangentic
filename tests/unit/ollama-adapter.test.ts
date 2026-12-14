@@ -7,7 +7,7 @@
  * `ollama run <model> "<prompt>"` that streams output then exits).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { quoteArg } from '../../src/shared/paths';
+import { quoteArg } from '../../src/main/shared/paths';
 import type { SpawnCommandOptions } from '../../src/main/agent/agent-adapter';
 import type { PermissionMode } from '../../src/shared/types';
 import {

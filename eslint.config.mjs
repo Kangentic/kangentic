@@ -4,6 +4,7 @@ import eslint from '@eslint/js';
 import tseslint from 'typescript-eslint';
 import reactHooks from 'eslint-plugin-react-hooks';
 import globals from 'globals';
+import { builtinModules } from 'node:module';
 
 export default defineConfig(
   // packages/launcher is deliberately zero-dep plain CommonJS with no build
@@ -51,6 +52,32 @@ export default defineConfig(
       // would skip memoizing a component that calls TanStack Virtual's
       // useVirtualizer (five sites), which has no code-side fix.
       'react-hooks/incompatible-library': 'off',
+    },
+  },
+  {
+    // src/shared is code more than one process runs, so it imports only itself and packages
+    // that load anywhere. A main, preload or renderer import, Electron, or a Node built-in
+    // would break whichever process cannot load it (.claude/rules/shared-domain-folders.md).
+    // The regex form, because gitignore-style `group` patterns are hard to predict against
+    // specifiers that start with `../`.
+    files: ['src/shared/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': ['error', {
+        patterns: [
+          {
+            regex: '^(\\.\\./)+(main|renderer|preload|devtools)(/|$)',
+            message: 'src/shared runs in several processes and never imports src/main, src/renderer, src/preload or src/devtools. Move the shared part into src/shared.',
+          },
+          {
+            regex: '^electron(/|$)',
+            message: 'src/shared never imports Electron: the renderer and the web demo cannot load it.',
+          },
+          {
+            regex: `^(node:|(${builtinModules.filter((name) => !name.startsWith('_')).join('|')})(/|$))`,
+            message: 'src/shared never imports a Node built-in: the renderer and the web demo cannot load it. Put Node-side code under src/main.',
+          },
+        ],
+      }],
     },
   },
   {

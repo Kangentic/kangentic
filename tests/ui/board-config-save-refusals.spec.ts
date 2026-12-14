@@ -71,6 +71,10 @@ test.describe('kangentic.json save refusals reach the user', () => {
 
       await openSettingsTab(page, 'Shortcuts');
       await page.locator('[data-testid="add-shortcut"]').click();
+      // A new shortcut is saved once it has both a label and a command.
+      await page.getByTestId('shortcut-label').fill('Open editor');
+      await page.getByTestId('shortcut-command').fill('code .');
+      await page.getByTestId('shortcut-command').press('Enter');
 
       const toast = page.getByTestId('toast').filter({ hasText: "Couldn't save shortcuts" });
       await expect(toast).toBeVisible({ timeout: 5000 });

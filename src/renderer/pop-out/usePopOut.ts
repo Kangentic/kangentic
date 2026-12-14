@@ -1,6 +1,6 @@
 import { usePopOutStore } from '../stores/pop-out-store';
-import { popOutInstanceKey } from '../../shared/pop-out';
-import type { PopOutKind, PopOutParamsByKind } from '../../shared/pop-out';
+import { popOutInstanceKey } from '../../shared/pop-out/pop-out';
+import type { PopOutKind, PopOutParamsByKind } from '../../shared/pop-out/pop-out';
 
 export interface UsePopOutResult {
   isOpen: boolean;

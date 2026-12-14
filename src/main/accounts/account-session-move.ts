@@ -1,4 +1,4 @@
-import type { AgentAccount } from '../../shared/agent-accounts';
+import type { AgentAccount } from '../../shared/agent/agent-accounts';
 import { loginOf, sameLogin } from './account-identity';
 
 /** Which kind of running session: each restarts in place its own way. */

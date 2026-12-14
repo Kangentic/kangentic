@@ -439,8 +439,10 @@ describe('liveness', () => {
   it('does not drop a connection onto which it replays a buffer near the retention limit, under default options', async () => {
     const link = makeSide('link');
     const helper = makeSide('helper');
-    // Seven 1 MB frames, below the 8 MB default retention limit, written all at once on attach.
-    for (let index = 0; index < 7; index += 1) link.endpoint.send({ n: index }, Buffer.alloc(1024 * 1024, index));
+    // Twenty 1 MB frames, below the 24 MiB default retention limit and above the 16 MiB a connection's queue may
+    // reach, written all at once on attach. Counted against that queue, the replay ended its own connection.
+    const sent = Array.from({ length: 20 }, (_, index) => index);
+    for (const index of sent) link.endpoint.send({ n: index }, Buffer.alloc(1024 * 1024, index));
     const [, helperStream] = connect(link, helper);
     helperStream.pause();
     await settle();
@@ -448,7 +450,50 @@ describe('liveness', () => {
     expect(link.detached).toEqual([]);
     helperStream.resume();
     await settle();
-    expect(indexes(helper)).toEqual([0, 1, 2, 3, 4, 5, 6]);
+    expect(indexes(helper)).toEqual(sent);
+    expect(helper.gaps).toEqual([]);
+  });
+
+  it('loses nothing when a connection is dropped for a queue that stopped draining, under default options', async () => {
+    const link = makeSide('link');
+    const helper = makeSide('helper');
+    const [, helperStream] = connect(link, helper);
+    await settle();
+    helperStream.pause();
+    let sent = 0;
+    while (link.endpoint.connected && sent < 40) {
+      link.endpoint.send({ n: sent }, Buffer.alloc(1024 * 1024, sent));
+      sent += 1;
+    }
+    expect(link.detached).toEqual(['the send queue stopped draining']);
+    await settle();
+
+    connect(link, helper);
+    await settle();
+
+    expect(indexes(helper)).toEqual(Array.from({ length: sent }, (_, index) => index));
+    expect(helper.gaps).toEqual([]);
+  });
+
+  it('says how far the peer has read: as it acknowledges, and from the hello of the next connection', async () => {
+    const link = makeSide('link', { ackIntervalMs: 60_000 });
+    const helper = makeSide('helper', { ackIntervalMs: 60_000 });
+    const [linkStream] = connect(link, helper);
+    await settle();
+    link.endpoint.send({ n: 1 });
+    await settle();
+    // Read and not acknowledged yet, so only the next hello can say so.
+    expect(link.endpoint.stats.acknowledgedOffset).toBe(0);
+    linkStream.destroy();
+    await settle();
+    link.endpoint.send({ n: 2 });
+    const readBeforeTheDrop = helper.endpoint.stats.receiveOffset;
+
+    connect(link, helper);
+    await settle();
+
+    expect(link.endpoint.stats.acknowledgedOffset).toBe(readBeforeTheDrop);
+    expect(readBeforeTheDrop).toBeLessThan(link.endpoint.stats.sendOffset);
   });
 });
 

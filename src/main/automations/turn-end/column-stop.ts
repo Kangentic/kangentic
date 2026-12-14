@@ -1,7 +1,7 @@
-import { automationMovesTask } from '../../../shared/automation-manifest';
-import { matchFinalLine, matchUserMessage, type UserMessageRead } from '../../../shared/final-line-match';
+import { automationMovesTask } from '../../../shared/automations/automation-manifest';
+import { matchFinalLine, matchUserMessage, type UserMessageRead } from '../../../shared/automations/final-line-match';
 import type { ColumnAutomation } from '../../../shared/types';
-import { needsOwnerQuestion } from '../../../shared/workflow-needs-owner';
+import { needsOwnerQuestion } from '../../workflows/workflow-needs-owner';
 import type { AutomationRunRepository } from '../../db/repositories/automation-run-repository';
 import type { ConditionCheckOutcome } from '../condition-check/condition-check';
 import { frequencyLimitReason, hasCondition, hasFinalLine, hasUserTextMatch, textMatchSourceOf } from '../row-guards';

@@ -26,7 +26,7 @@ import {
   type ShimLaunchDependencies,
 } from '../../src/main/agent/shared/shim-launch';
 import { buildTaskXml } from '../../src/main/agent/shared/prompt-xml';
-import { sanitizeForPty } from '../../src/shared/paths';
+import { sanitizeForPty } from '../../src/main/shared/paths';
 
 // The probe is the module's only child-process access. execFile is replaced
 // through its promisify.custom hook because the module awaits

@@ -33,6 +33,11 @@ msgstr "{resultLength, plural, one {Összes megjelenítése (# karakter)} other 
 msgid "Agent"
 msgstr "Ügynök"
 
+#: src/renderer/components/conversation/ConversationView.tsx
+#, fuzzy
+msgid "Aider chat started at {aiderStartTime}"
+msgstr "Aider-csevegés kezdete: {aiderStartTime}"
+
 #: src/renderer/components/conversation/ConversationBody.tsx
 #, fuzzy
 msgid "All"
@@ -103,6 +108,11 @@ msgstr "Korábbi üzenetek betöltése"
 msgid "Loading later messages"
 msgstr "Későbbi üzenetek betöltése"
 
+#: src/renderer/components/conversation/ConversationView.tsx
+#, fuzzy
+msgid "New session"
+msgstr "Új munkamenet"
+
 #: src/renderer/components/conversation/ConversationSearchBar.tsx
 #, fuzzy
 msgid "Next match"
@@ -145,6 +155,11 @@ msgstr "Eredmény"
 
 #: src/renderer/components/conversation/ConversationView.tsx
 #, fuzzy
+msgid "Resumed session"
+msgstr "Folytatott munkamenet"
+
+#: src/renderer/components/conversation/ConversationView.tsx
+#, fuzzy
 msgctxt "Action"
 msgid "Retry"
 msgstr "Újra"
@@ -168,6 +183,11 @@ msgstr "Keresés a betöltött üzenetek között"
 #, fuzzy
 msgid "Search this conversation"
 msgstr "Keresés ebben a beszélgetésben"
+
+#: src/renderer/components/conversation/ConversationView.tsx
+#, fuzzy
+msgid "Session resumed"
+msgstr "Munkamenet folytatva"
 
 #: src/renderer/components/conversation/ConversationView.tsx
 #, fuzzy

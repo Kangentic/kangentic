@@ -1,4 +1,4 @@
-import type { GitDraftKind } from '../../shared/git-work-state';
+import type { GitDraftKind } from '../../shared/git/git-work-state';
 import { block, cutText } from './prompt-text';
 
 /** The whole prompt's budget, under what every adapter's answer path takes. */

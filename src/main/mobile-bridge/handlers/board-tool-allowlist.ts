@@ -142,6 +142,18 @@ export const MOBILE_EXCLUDED_BOARD_TOOLS: ReadonlySet<string> = new Set([
   'send_workflow_task_to_todo',
   'request_project_access',
   'delete_workflow',
+  // Local artifacts (#1370). A save names a file where the agent runs, and a
+  // list or read answers with folders there, none of which a phone can open.
+  // A picture is a file written there too, an open moves a desktop window's
+  // view, and a rename or delete acts on artifacts a phone has no screen for.
+  'artifact_save',
+  'artifact_original',
+  'artifact_list',
+  'artifact_read',
+  'artifact_picture',
+  'artifact_rename',
+  'artifact_delete',
+  'artifact_open',
 ]);
 
 /** True only for a `commandHandlers` key that is both classified here and not on the exclusion list. */

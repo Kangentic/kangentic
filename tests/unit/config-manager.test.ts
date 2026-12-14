@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import type { SerializedWorkspace } from '../../src/shared/types';
-import { nativeTerminalDefaults, PREVIOUS_TERMINAL_DEFAULTS } from '../../src/shared/terminal-native-defaults';
+import { nativeTerminalDefaults, PREVIOUS_TERMINAL_DEFAULTS } from '../../src/shared/terminal/terminal-native-defaults';
 
 let tmpDir: string;
 let configPath: string;
@@ -34,21 +34,26 @@ async function createConfigManager() {
   return new ConfigManager();
 }
 
-describe('personal board prompt config', () => {
-  it('loads a saved library after restart and keeps its contents out of defaults and other projects', async () => {
+describe('legacy board prompt config (read-only until the next prompt edit)', () => {
+  it('keeps a library saved before #1403 in its project only, cleaned, and out of the global config', async () => {
     const firstProject = path.join(tmpDir, 'first');
     const secondProject = path.join(tmpDir, 'second');
     const prompt = { id: 'daily', name: 'Daily', body: 'First line\n\n日本語', icon: 'layers' };
-    const library = { custom: [prompt], builtIn: { name: 'Plan the week' } };
     const first = await createConfigManager();
-    expect(first.saveProjectOverrides(firstProject, { boardPrompts: library })).toBe(true);
-    expect(first.save({ boardPrompts: library })).toBe(true);
+    expect(first.saveProjectOverrides(firstProject, { boardPrompts: { custom: [prompt, { id: 'bad', name: '  ', body: 'x', icon: 'layers' }] } })).toBe(true);
+    expect(first.save({})).toBe(true);
 
     const restarted = await createConfigManager();
-    expect(restarted.getEffectiveConfig(firstProject).boardPrompts).toEqual(library);
-    expect(restarted.getEffectiveConfig(secondProject).boardPrompts).toEqual({ custom: [] });
-    expect(restarted.load().boardPrompts).toEqual({ custom: [] });
+    expect(restarted.loadProjectOverrides(firstProject)?.boardPrompts).toEqual({ custom: [prompt] });
+    expect(restarted.loadProjectOverrides(secondProject)?.boardPrompts).toBeUndefined();
+    expect(restarted.load()).not.toHaveProperty('boardPrompts');
     expect(restarted.getProjectOverridableDefaults()).not.toHaveProperty('boardPrompts');
+  });
+
+  it('never saves a project library into the global config file', async () => {
+    const manager = await createConfigManager();
+    manager.save({ boardPrompts: { custom: [] } } as never);
+    expect(fs.readFileSync(configPath, 'utf-8')).not.toContain('boardPrompts');
   });
 });
 
@@ -244,7 +249,7 @@ describe('Config Manager -- mobileBridge relay resolution across the default mer
 
     const cm = await createConfigManager();
     const config = cm.load();
-    const { resolveRelayUrl } = await import('../../src/shared/relay');
+    const { resolveRelayUrl } = await import('../../src/shared/mobile-bridge/relay');
 
     expect(config.mobileBridge?.relayMode).toBeUndefined();
     expect(resolveRelayUrl(config.mobileBridge)).toBe('wss://self-hosted.example.com/');
@@ -253,7 +258,7 @@ describe('Config Manager -- mobileBridge relay resolution across the default mer
   it('resolves to the hosted relay for a fresh config with no relay settings', async () => {
     const cm = await createConfigManager();
     const config = cm.load();
-    const { KANGENTIC_HOSTED_RELAY_URL, resolveRelayUrl } = await import('../../src/shared/relay');
+    const { KANGENTIC_HOSTED_RELAY_URL, resolveRelayUrl } = await import('../../src/shared/mobile-bridge/relay');
 
     expect(resolveRelayUrl(config.mobileBridge)).toBe(KANGENTIC_HOSTED_RELAY_URL);
   });
@@ -265,7 +270,7 @@ describe('Config Manager -- mobileBridge relay resolution across the default mer
 
     const cm = await createConfigManager();
     const config = cm.load();
-    const { KANGENTIC_HOSTED_RELAY_URL, resolveRelayUrl } = await import('../../src/shared/relay');
+    const { KANGENTIC_HOSTED_RELAY_URL, resolveRelayUrl } = await import('../../src/shared/mobile-bridge/relay');
 
     expect(resolveRelayUrl(config.mobileBridge)).toBe(KANGENTIC_HOSTED_RELAY_URL);
   });
@@ -1026,6 +1031,47 @@ describe('Config Manager - terminal.backspaceSendsCtrlH removal', () => {
   });
 });
 
+describe('Config Manager - leftover claude.* block beside agent.*', () => {
+  // #1409: a file held agent.maxConcurrentSessions 20 and a dead claude.maxConcurrentSessions 8.
+  // The claude-to-agent migration runs only when agent.* is missing, so nothing removed the old
+  // block, and an agent reading the file reported the cap as 8.
+
+  it('drops the top-level claude block from memory and the file, keeping agent.* and per-agent claude keys', async () => {
+    fs.writeFileSync(configPath, JSON.stringify({
+      claude: { permissionMode: 'default', maxConcurrentSessions: 8, idleTimeoutMinutes: 30 },
+      agent: { maxConcurrentSessions: 20, cliPaths: { claude: '/usr/bin/claude' } },
+      discoveredContextWindowsByAgent: { claude: { 'model-a': 200000 } },
+    }));
+
+    const cm = await createConfigManager();
+    const config = cm.load();
+
+    expect(config).not.toHaveProperty('claude');
+    expect(config.agent.maxConcurrentSessions).toBe(20);
+
+    const raw = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
+    expect(raw).not.toHaveProperty('claude');
+    expect(raw.agent.maxConcurrentSessions).toBe(20);
+    expect(raw.agent.cliPaths).toEqual({ claude: '/usr/bin/claude' });
+    expect(raw.discoveredContextWindowsByAgent).toEqual({ claude: { 'model-a': 200000 } });
+  });
+
+  it('still migrates a claude-only file into agent.*', async () => {
+    fs.writeFileSync(configPath, JSON.stringify({
+      claude: { permissionMode: 'default', maxConcurrentSessions: 6 },
+    }));
+
+    const cm = await createConfigManager();
+    const config = cm.load();
+
+    expect(config).not.toHaveProperty('claude');
+    expect(config.agent.maxConcurrentSessions).toBe(6);
+    const raw = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
+    expect(raw).not.toHaveProperty('claude');
+    expect(raw.agent.maxConcurrentSessions).toBe(6);
+  });
+});
+
 describe('Config Manager - agent.queueOverflow removal', () => {
   // The Reject choice was never read, so a request at the cap always queued.
   // The setting was removed, and load() strips the key a file written before
@@ -1233,7 +1279,7 @@ describe('Config Manager -- native terminal defaults', () => {
   // that ran under the old shared default has those written to disk (save() writes the
   // whole blob), so a one-time migration moves it, and only while it never chose its own.
   async function nativeForThisPlatform() {
-    const { nativeTerminalDefaults } = await import('../../src/shared/terminal-native-defaults');
+    const { nativeTerminalDefaults } = await import('../../src/shared/terminal/terminal-native-defaults');
     return nativeTerminalDefaults(process.platform);
   }
 
@@ -2502,5 +2548,79 @@ describe('Config Manager - project overrides served from memory', () => {
 
     // A first read of its own entry. (What it finds depends on the filesystem's case rules.)
     expect(syncReadsInFolder(readFileSync, 'proj-case')).toBe(1);
+  });
+});
+
+describe('Config Manager - the agent cap is global-only', () => {
+  // The session queue is this computer's, shared by every project. A project file that still
+  // holds the cap (a legacy claude.* migration carries one over) must not set it or turn the
+  // queue off while that project is open. The keys are dropped in memory, never on disk.
+
+  it('reads the global cap and switch for a project file that holds its own, and leaves the file as written', async () => {
+    fs.writeFileSync(configPath, JSON.stringify({
+      agent: { maxConcurrentSessionsEnabled: true, maxConcurrentSessions: 20 },
+    }));
+    const projectDir = path.join(tmpDir, 'proj-cap-override');
+    const overridesPath = path.join(projectDir, '.kangentic', 'config.json');
+    fs.mkdirSync(path.join(projectDir, '.kangentic'), { recursive: true });
+    const projectFileText = JSON.stringify({
+      agent: { maxConcurrentSessionsEnabled: false, maxConcurrentSessions: 2, permissionMode: 'plan' },
+    });
+    fs.writeFileSync(overridesPath, projectFileText);
+
+    const configManager = await createConfigManager();
+    const effectiveAgent = configManager.getEffectiveConfig(projectDir).agent;
+
+    expect(effectiveAgent.maxConcurrentSessionsEnabled).toBe(true);
+    expect(effectiveAgent.maxConcurrentSessions).toBe(20);
+    // The project's other agent settings still apply, so only the two cap keys are dropped.
+    expect(effectiveAgent.permissionMode).toBe('plan');
+
+    const rawProject = JSON.parse(fs.readFileSync(overridesPath, 'utf-8'));
+    expect(rawProject.agent.maxConcurrentSessionsEnabled).toBe(false);
+    expect(rawProject.agent.maxConcurrentSessions).toBe(2);
+  });
+
+  it('ignores a project file that holds only the switch off, so the queue stays on', async () => {
+    const projectDir = path.join(tmpDir, 'proj-switch-only');
+    const overridesPath = path.join(projectDir, '.kangentic', 'config.json');
+    fs.mkdirSync(path.join(projectDir, '.kangentic'), { recursive: true });
+    fs.writeFileSync(overridesPath, JSON.stringify({ agent: { maxConcurrentSessionsEnabled: false } }));
+
+    const configManager = await createConfigManager();
+    const effectiveAgent = configManager.getEffectiveConfig(projectDir).agent;
+
+    expect(effectiveAgent.maxConcurrentSessionsEnabled).toBe(true);
+    expect(JSON.parse(fs.readFileSync(overridesPath, 'utf-8')).agent.maxConcurrentSessionsEnabled).toBe(false);
+  });
+});
+
+describe('Config Manager -- artifacts.onDone (#1370)', () => {
+  it('defaults to keep on a fresh install, in the global and the effective config', async () => {
+    const configManager = await createConfigManager();
+
+    expect(configManager.load().artifacts).toEqual({ onDone: 'keep' });
+    expect(configManager.getEffectiveConfig(path.join(tmpDir, 'proj-a')).artifacts?.onDone).toBe('keep');
+  });
+
+  it('serves a global write of delete through the effective read the Done move uses, with and without a project', async () => {
+    const configManager = await createConfigManager();
+    const projectPath = path.join(tmpDir, 'proj-a');
+    fs.mkdirSync(path.join(projectPath, '.kangentic'), { recursive: true });
+    fs.writeFileSync(path.join(projectPath, '.kangentic', 'config.json'), JSON.stringify({ theme: 'ember' }));
+
+    configManager.save({ artifacts: { onDone: 'delete' } });
+
+    expect(configManager.getEffectiveConfig().artifacts?.onDone).toBe('delete');
+    // A project whose overrides say nothing of artifacts still sees the global value.
+    expect(configManager.getEffectiveConfig(projectPath).artifacts?.onDone).toBe('delete');
+    expect(JSON.parse(fs.readFileSync(configPath, 'utf-8')).artifacts).toEqual({ onDone: 'delete' });
+  });
+
+  it('keeps a saved delete across a restart', async () => {
+    (await createConfigManager()).save({ artifacts: { onDone: 'delete' } });
+
+    vi.resetModules();
+    expect((await createConfigManager()).getEffectiveConfig().artifacts?.onDone).toBe('delete');
   });
 });

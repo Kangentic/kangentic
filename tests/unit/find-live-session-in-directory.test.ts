@@ -63,6 +63,16 @@ describe('findLiveSessionInDirectory', () => {
     expect(findLiveSessionInDirectory(contextWith([shellPane]), PROJECT_ROOT)).toBeUndefined();
   });
 
+  it('names the task a Design agent designs for, and lets that task\'s own checkout pass it', () => {
+    const designAgent = session({ id: 'session-design', taskId: 'design-own-id', transient: true, designAgentFor: 'plain-task' });
+
+    // Another task's checkout sees the Design agent as the task it designs for, not its made-up id.
+    expect(findLiveSessionInDirectory(contextWith([designAgent]), PROJECT_ROOT)).toEqual({ taskId: 'plain-task' });
+    expect(findLiveSessionInDirectory(contextWith([designAgent]), PROJECT_ROOT, { excludeTaskId: 'other-task' })).toEqual({ taskId: 'plain-task' });
+    // The task's own switch is not blocked by its own Design agent.
+    expect(findLiveSessionInDirectory(contextWith([designAgent]), PROJECT_ROOT, { excludeTaskId: 'plain-task' })).toBeUndefined();
+  });
+
   it('returns the plain session when it is the only one', () => {
     const plain = session({ id: 'session-plain', taskId: 'plain-task' });
 

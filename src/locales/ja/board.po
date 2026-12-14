@@ -114,22 +114,13 @@ msgstr "{uncommittedFileCount, plural, other {コミットされていないフ�
 
 #: src/renderer/components/board/BoardDialogs.tsx
 #, fuzzy
-msgid "{unpushedCommitCount, plural, one {{commitCountText} commit exists only on the local branch and will be lost when the branch is deleted} other {{commitCountText} commits exist only on the local branch and will be lost when the branch is deleted}}"
-msgstr "{unpushedCommitCount, plural, other {{commitCountText} 件のコミットはローカルブランチにのみ存在し、ブランチを削除すると失われます}}"
-
-#: src/renderer/components/board/BoardDialogs.tsx
-#, fuzzy
 msgid "{unpushedCommitCount, plural, one {{commitCountText} unpushed commit} other {{commitCountText} unpushed commits}}"
 msgstr "{unpushedCommitCount, plural, other {プッシュされていないコミット {commitCountText} 件}}"
 
-#: src/renderer/components/board/BoardDialogs.tsx
-#, fuzzy
-msgid "{unpushedCommitCount, plural, one {<0>{commitCountText} commit exists only on branch <1>{displayBranch}</1> and will be lost when the branch is deleted</0>} other {<2>{commitCountText} commits exist only on branch <3>{displayBranch}</3> and will be lost when the branch is deleted</2>}}"
-msgstr "{unpushedCommitCount, plural, other {<2>{commitCountText} 件のコミットはブランチ <3>{displayBranch}</3> にのみ存在し、ブランチを削除すると失われます</2>}}"
-
 #: src/renderer/components/board/task-card-view.tsx
+#, fuzzy
 msgid "A terminal for this task is still running on its host."
-msgstr ""
+msgstr "このタスクのターミナルは、ホスト上でまだ実行中です。"
 
 #: src/renderer/components/board/Swimlane.tsx
 #, fuzzy
@@ -151,6 +142,12 @@ msgstr "適用"
 msgid "Archive"
 msgstr "アーカイブ"
 
+#: src/renderer/components/board/activity-line.ts
+#, fuzzy
+msgid "Asking you a question"
+msgstr "質問への回答待ち"
+
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/activity-reason-text.ts
 #, fuzzy
 msgid "Asking you a question for {duration}"
@@ -181,11 +178,6 @@ msgstr "ボード"
 #, fuzzy
 msgid "Board configuration changed"
 msgstr "ボード構成が変更されました"
-
-#: src/renderer/components/board/BoardDialogs.tsx
-#, fuzzy
-msgid "Branch <0>{displayBranch}</0> will be deleted"
-msgstr "ブランチ <0>{displayBranch}</0> は削除されます"
 
 #: src/renderer/components/board/BoardDialogs.tsx
 #, fuzzy
@@ -304,17 +296,30 @@ msgstr "編集"
 msgid "Edit column"
 msgstr "列を編集"
 
+#: src/renderer/components/board/activity-line.ts
+#, fuzzy
+msgctxt "Agent status"
+msgid "Finished"
+msgstr "完了"
+
+#: src/renderer/components/board/activity-line.ts
+#, fuzzy
+msgid "Finished {when}"
+msgstr "{when}に完了"
+
 #: src/renderer/components/board/task-card-view.tsx
 #, fuzzy
 msgid "Folder missing"
 msgstr "フォルダーが見つかりません"
 
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/useActivityReasonTip.ts
 #, fuzzy
 msgctxt "Agent status"
 msgid "Idle"
 msgstr "アイドル"
 
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/activity-reason-text.ts
 #, fuzzy
 msgid "Idle for {duration}"
@@ -349,6 +354,11 @@ msgstr "作業を続ける"
 #, fuzzy
 msgid "Local worktree will be deleted"
 msgstr "ローカルのワークツリーは削除されます"
+
+#: src/renderer/components/board/PromptsMenu.tsx
+#, fuzzy
+msgid "Manage prompts"
+msgstr "プロンプトを管理"
 
 #: src/renderer/components/board/BoardDialogs.tsx
 #, fuzzy
@@ -385,6 +395,11 @@ msgstr "次に実行..."
 msgid "No completed tasks yet"
 msgstr "完了済みタスクはまだありません"
 
+#: src/renderer/components/board/PromptsMenu.tsx
+#, fuzzy
+msgid "No prompts yet"
+msgstr "プロンプトはまだありません"
+
 #: src/renderer/components/board/ArchivedTaskContextMenu.tsx
 #, fuzzy
 msgctxt "Action"
@@ -406,12 +421,14 @@ msgstr "自動化を一時停止"
 msgid "Pause session"
 msgstr "セッションを一時停止"
 
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/task-card-view.tsx
 #, fuzzy
 msgctxt "Agent status"
 msgid "Paused"
 msgstr "一時停止中"
 
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/task-card-view.tsx
 #, fuzzy
 msgctxt "Agent status"
@@ -420,8 +437,15 @@ msgstr "アイドル中のため一時停止"
 
 #: src/renderer/components/board/PromptsButton.tsx
 #: src/renderer/components/board/PromptsMenu.tsx
+#, fuzzy
 msgid "Prompts"
-msgstr ""
+msgstr "プロンプト"
+
+#: src/renderer/components/board/activity-line.ts
+#, fuzzy
+msgctxt "Agent status"
+msgid "Queued"
+msgstr "待機中"
 
 #: src/renderer/components/board/task-card-view.tsx
 #, fuzzy
@@ -504,6 +528,11 @@ msgstr "エージェントを再開しています..."
 msgid "Running {toolName}"
 msgstr "{toolName} を実行中"
 
+#: src/renderer/components/board/activity-line.ts
+#, fuzzy
+msgid "Running {toolName} for {duration}"
+msgstr "{toolName} を実行中 ({duration})"
+
 #: src/renderer/components/board/ViewToggle.tsx
 #, fuzzy
 msgid "Search backlog..."
@@ -540,6 +569,7 @@ msgstr "変更を表示"
 msgid "Starting agent..."
 msgstr "エージェントを起動しています..."
 
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/activity-reason-text.ts
 #, fuzzy
 msgctxt "Agent status"
@@ -608,6 +638,7 @@ msgstr "このターミナルのブラウザーでページのメモリが不足
 msgid "The terminal could not start. Its window shows why."
 msgstr "ターミナルを起動できませんでした。理由はウィンドウに表示されています。"
 
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/activity-reason-text.ts
 #: src/renderer/components/board/useActivityReasonTip.ts
 #, fuzzy
@@ -666,11 +697,23 @@ msgstr "エージェントのスロットの空きを待機しています。"
 msgid "Waiting for a slot in {columnName}."
 msgstr "{columnName} のスロットの空きを待機しています。"
 
+#: src/renderer/components/board/activity-line.ts
+#, fuzzy
+msgid "Waiting for your approval"
+msgstr "承認待ち"
+
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/activity-reason-text.ts
 #, fuzzy
 msgid "Waiting for your approval for {duration}"
 msgstr "承認待ち ({duration})"
 
+#: src/renderer/components/board/activity-line.ts
+#, fuzzy
+msgid "Waiting on you"
+msgstr "ユーザーの対応待ち"
+
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/activity-reason-text.ts
 #, fuzzy
 msgid "Waiting on you for {duration}"

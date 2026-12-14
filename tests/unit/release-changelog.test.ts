@@ -32,6 +32,7 @@ import {
   insertEntry,
   formatSummary,
   formatSkippedCommits,
+  formatTaskNumberLines,
   localDate,
 } from '../../scripts/release-changelog.mjs';
 
@@ -115,6 +116,9 @@ describe('classifySubject', () => {
     ['feat(board): column header menu (#345)', 'features', 'Column header menu'],
     ['Fix the crash (#12) ', 'fixes', 'Fix the crash'],
     ['docs: say (#3) is the old issue', 'other', 'Say (#3) is the old issue'],
+    ['test(review): pin the run order for task 12', 'other', 'Pin the run order'],
+    ['fix(review): pin the order for task #12 (#34)', 'fixes', 'Pin the order'],
+    ['fix: wait for task 2 to end', 'fixes', 'Wait for task 2 to end'],
   ])('sorts %j into %s', (subject, section, text) => {
     expect(classifySubject(subject)).toEqual({ section, text });
   });
@@ -150,6 +154,20 @@ describe('buildEntry', () => {
     expect(result.skipped).toBe(2);
     expect(result.skippedCommits.map((commit: Commit) => commit.hash)).toEqual(['aaaa1111', 'dddd4444']);
     expect(result.counts).toEqual({ breaking: 0, features: 2, fixes: 1, other: 1 });
+  });
+
+  it('names each entry line that still holds a board task number, and no skipped one', () => {
+    const result = buildEntry({
+      version: '1.2.0',
+      date: '2026-10-22',
+      commits: [
+        ...commits,
+        commitOf('abcd1234', 'fix(review): correct task 12 again', ['src/a.ts']),
+        commitOf('abcd5678', 'fix(review): correct it for task 12', ['src/b.ts']),
+      ],
+    });
+    expect(result.taskNumberLines).toEqual(['- Correct task 12 again (abcd1234)']);
+    expect(formatTaskNumberLines(result.taskNumberLines)).toBe('  names a board task: - Correct task 12 again (abcd1234)');
   });
 
   it('leaves out a section with no entries', () => {

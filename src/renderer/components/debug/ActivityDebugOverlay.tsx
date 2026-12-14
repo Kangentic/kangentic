@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Bug, GripVertical, X, LoaderCircle, Mail, Lock, Wrench, Orbit, Terminal, RotateCw } from 'lucide-react';
 import type { ActivityStatsSnapshot, ActivityReason, ActivityState } from '../../../shared/types';
-import { NO_ACTIVITY_HOLD_FLAG } from '../../../shared/background-shell-hold';
+import { NO_ACTIVITY_HOLD_FLAG } from '../../../shared/activity-engine/background-shell-hold';
 import { useConfigStore } from '../../stores/config-store';
 import { useSessionStore } from '../../stores/session-store';
 import { useProjectStore } from '../../stores/project-store';

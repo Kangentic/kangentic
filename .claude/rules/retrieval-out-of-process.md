@@ -31,7 +31,7 @@ connection.
   embedder, see [[central-embedding-engine]]), scheduling agent CLI runs (each starts in the pty
   host, [[pty-host-out-of-process]]), and writes to project data: tasks,
   sessions and the app tables. The raw PTY transcript is written by the pty host, which produces
-  it, one INSERT per flush over its own connection ([[pty-host-out-of-process]]). Sending each
+  it, one INSERT per flush on a worker thread of its own ([[pty-host-out-of-process]]). Sending each
   64 KB flush to another process was measured at 13 times the sender's major-GC time.
 - **Main never loads sqlite-vec.** Main bundle code that touches a vec0 table throws
   `no such module: vec0`, which is the intent.
@@ -81,9 +81,10 @@ connection.
   writes with `fs.writeSync`, since a thread's console waits on the thread that is hung. It posts
   no message, so main pays nothing while the worker is healthy. The second is the checkpoint
   thread (`worker/checkpoint-thread/checkpoint-thread-entry.ts`, its own esbuild entry, unpacked).
-  It is the one thread that loads a native module, and only better-sqlite3, which is context-aware
-  and documents worker-thread use. No other native module is proven on a thread, so its graph
-  stays to its own folder, built-ins and better-sqlite3, and the afterPack probe
+  It and the pty host's transcript worker are the only threads that load a native module. Both
+  load only better-sqlite3, which is context-aware and documents worker-thread use. No other
+  native module is proven on a thread, so this thread's graph stays to its own folder, built-ins
+  and better-sqlite3. The afterPack probe
   (`verifyRetrievalCheckpointThreadLoads`) starts it under the packaged Electron and checkpoints a
   WAL, failing the build when it cannot. `project.close` closes its connection too.
 - **Project delete closes the worker's handle first** (`project.close`, or a kill after 3 s), since
@@ -109,8 +110,8 @@ connection.
   requires anything but a `node:` built-in, or when `worker_threads` is imported anywhere else in
   `src/main` but the pty host's spawn worker, the shared watchdog module
   (`src/main/utility-process/event-loop-watchdog.ts`, started by the retrieval worker and the pty
-  host alike), which load no native module either ([[pty-host-out-of-process]]), and the
-  retrieval worker's checkpoint runner and thread. It fails when an adapter that reads a transcript window has
+  host alike), which load no native module either ([[pty-host-out-of-process]]), the pty host's
+  transcript worker, and the retrieval worker's checkpoint runner and thread. It fails when an adapter that reads a transcript window has
   no `transcript:parse-` span: each parses in its own code after the read's `await`, so nothing
   shared can label it. `tests/unit/retrieval-worker-held-step.test.ts` holds the loop inside a
   handler through the real entry and reads `in method:<name>`.

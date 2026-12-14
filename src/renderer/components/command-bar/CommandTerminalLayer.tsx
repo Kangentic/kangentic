@@ -44,7 +44,7 @@ import type { ManagedWindow, WindowManagerLayerOptions } from '../../window-mana
 import { heldSplitSizes, TILE_GAP_PX } from '../../window-manager/tiling/resolve-layout';
 import { COMMAND_PANEL_HEADER_HEIGHT_PX, CommandTerminalPanel } from './CommandTerminalPanel';
 import { CommandTerminalRail } from './CommandTerminalRail';
-import { COMMAND_RAIL_COLLAPSED_WIDTH_PX, COMMAND_RAIL_DEFAULT_WIDTH_PX, COMMAND_RAIL_MIN_WIDTH_PX } from '../../../shared/command-terminal-rail';
+import { COMMAND_RAIL_COLLAPSED_WIDTH_PX, COMMAND_RAIL_DEFAULT_WIDTH_PX, COMMAND_RAIL_MIN_WIDTH_PX } from '../../../shared/command-terminal/command-terminal-rail';
 import type { RailCommandTerminal } from './useRailTerminalMenuActions';
 import { killCommandTerminalInSlot } from './stop-command-terminal';
 import { clearPanelEnterSkip, isPanelEnterSkipped } from './reopen-panel';
@@ -61,10 +61,11 @@ import { CommandTerminalLayerProvider } from './command-terminal-context';
 import { COMMAND_TERMINAL_FLOOR, commandTerminalAreaMinWidth, commandTerminalGridMinimum } from './command-terminal-grid-fit';
 import { PanelWidthContext, type PanelWidthChange } from './panel-edge-push';
 import { planCommandWindowReconciliation } from './command-window-reconcile';
-import { MAX_COMMAND_TERMINALS, commandTerminalSlotId, commandTerminalTitle } from '../../../shared/command-terminal-name';
-import { resolveProjectRoot } from '../../../shared/git-utils';
+import { translateText } from '../../i18n/translate';
+import { MAX_COMMAND_TERMINALS, commandTerminalSlotId, commandTerminalTitle } from '../../../shared/command-terminal/command-terminal-name';
+import { resolveProjectRoot } from '../../../shared/git/git-utils';
 import { selectLiveCommandTerminalSlots, transientKey } from '../../stores/session-store/transient-session-slice';
-import { isLiveSessionStatus } from '../../../shared/session-liveness';
+import { isLiveSessionStatus } from '../../../shared/sessions/session-liveness';
 
 /** The single command-terminal slot anchor (Phase 1 is one window; Phase 2 adds
  *  more slots). The on-disk layout is anchored by this stable id, not a task. */
@@ -199,7 +200,7 @@ function openCommandTerminalWindowInSlot(slot: string): string {
     kind: 'command-terminal',
     anchor: slot,
     sessionId: null,
-    title: commandTerminalTitle(slot),
+    title: commandTerminalTitle(slot, translateText),
     // Always flat, not just on restore. A terminal-hosting window must never
     // animate in: the entrance is a `scale()` transform, which does NOT change
     // the border box (so ResizeObserver stays silent) but DOES change

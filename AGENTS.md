@@ -51,6 +51,7 @@ src/
     pr/           # PR subsystem (mirrors agent/boards): shared/ contract + errors,
                   #   adapters/github/ connector, pr-registry, linking, refresh, scheduler
     pty/          # PTY session manager, shell resolver
+    running-work-approval/  # The owner's yes, read from the conversation, before an agent resets running tasks
     stop-script/  # A project's Stop script: after an idle pause, before every reap
     workflows/    # Linked tasks that run on their own: pure engine/ core (starts, lock) + main host,
                   #   turn-end step check, operations behind the kangentic_*_workflow MCP tools
@@ -59,7 +60,9 @@ src/
     components/   # Board, dialogs, layout, terminal, sidebar
     hooks/        # useTerminal
     stores/       # Zustand stores (board, config, project, session)
-  shared/         # Types and IPC channel constants
+  shared/         # Code two processes run: types.ts, ipc-channels.ts, and one folder per domain
+                  #   (agent/, git/, workflows/...), named after its src/main or renderer folder
+  artifact-viewer/  # The canvas viewer page the loopback artifact server serves
   locales/        # Lingui PO catalogs, one per area per locale (lingui.config.ts)
 tests/
   e2e/            # Playwright E2E tests
@@ -177,7 +180,9 @@ All runtime data lives under `<project>/.kangentic/`, which ignores itself throu
 - `browser-annotations/<taskId>/` - a Browser pane's unsent annotations (`draft.json`) and their page captures
 - `uploads/<time>-<uploadId>/` - a file a paired phone uploaded, kept a day unused or a week after it is pasted
 - `project-owner.json` - the marker that says which per-project database owns this folder
-- `set-aside/<worktrees|tasks>/<name>-<timestamp>-<random>/` - orphans the sweep moved aside, kept 14 days
+- `artifacts/<taskId>/<artifactId>/` - pages and canvases agents saved: `artifact.json`, `original/`, `v<N>/`
+- `drawings/<taskId>/` - where an agent draws an artifact before it saves one (also in a worktree's own `.kangentic/`)
+- `set-aside/<worktrees|tasks|artifacts>/<name>-<timestamp>-<random>/` - orphans the sweep moved aside, kept 14 days
 
 ### Database
 - Global DB (`<configDir>/index.db`) for projects list. configDir is `%APPDATA%/kangentic/`
@@ -268,6 +273,7 @@ indexes it and Cursor gets no copy.
 - `guarded-sync-writes.md` - a synchronous write is routed through `safeWriteJson` or marked `// sync-write-ok:` with a reason.
 - `error-reporting.md` - a catch reports, rethrows, or says `// report-ok:` why not; a report sends a fixed message, enum tags and no user text, never from a worker.
 - `ipc-7-layer-parity.md` - wire an IPC endpoint through all 7 layers.
+- `shared-domain-folders.md` - `src/shared` holds only code two processes run, in domain folders with no barrels, importing no main, renderer, Electron or Node module.
 - `project-scoped-ipc.md` - renderer-driven task/session mutations forward an explicit interaction-time `projectId`.
 - `esbuild-cjs-imports.md` - ES `import`, not bare `require()`, in bundled main/preload code.
 - `dependency-block-parity.md` - `dependencies` is the esbuild externals plus what `electron-builder.yml` names; everything bundled is a devDependency.
@@ -281,7 +287,7 @@ indexes it and Cursor gets no copy.
 - `board-config-parity.md` - team-shared swimlane fields round-trip to `kangentic.json`.
 - `board-adapter-coverage.md` - a new board integration gets its docs row, and a browser sign-in its daily check row, owner steps and a pasted key beside it.
 - `external-scripts-parity.md` - unbundled bridge/plugin scripts register in `EXTERNAL_SCRIPTS` and are copied by both `build.js` and `dev.js`.
-- `activity-state-classification.md` - bucket `ActivityState` idle-vs-active only via `src/shared/activity-state.ts`.
+- `activity-state-classification.md` - bucket `ActivityState` idle-vs-active only via `src/shared/activity-engine/activity-state.ts`.
 - `activity-marks.md` - marks come from `@kangentic/branding` via `ActivityMark`; composited motion only; `IconSlot` for element-type swaps.
 - `command-terminal.md` - slot-keyed windows in an auto-tiled panel, main-owned slots and cap, global geometry against per-project population, a reattach that never checks out, a terminal that ends when its agent exits, no pause that reaches one, a running terminal that survives a restart, resumable Earlier conversations, and a detached window that never shows beside the panel.
 - `board-completing-task-chokepoint.md` - hide in-flight Done-completing tasks at KanbanBoard's `tasksPerLane`, never per-lane.
@@ -306,7 +312,7 @@ indexes it and Cursor gets no copy.
 - `scratch-probes.md` - a committed `scripts/probe-*` is named where its decision lives, or deleted; probe branches and runs on GitHub are cleaned up at merge and at release.
 - `task-template-vars-parity.md` - promptTemplate keywords are declared once in `TASK_TEMPLATE_VARS`.
 - `settings-tab-scope.md` - a setting's tab must match its persistence scope.
-- `settings-card-design.md` - every settings tab is `SettingsCard`s whose bodies hold only tiles; depth lifts, switches align, descriptions fit one line, short fixed choices are segmented controls.
+- `settings-card-design.md` - every settings tab is `SettingsCard`s whose bodies hold only tiles; depth lifts, switches align, descriptions are one sentence on one line, short fixed choices are segmented controls.
 - `derived-detail-ownership.md` - task-detail ownership is a host's COMPLETE mounted set, reconciled, never accumulated.
 - `retained-pane-never-remounts.md` - a window with an open Browser pane is RETAINED across a project switch; hide it with `opacity: 0`.
 - `terminal-arrival-focus.md` - an arriving terminal never decides its own focus; route it through `mayTakeArrivalFocus`.

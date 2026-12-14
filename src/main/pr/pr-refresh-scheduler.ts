@@ -33,7 +33,7 @@ import { linkPR, cancelPendingVerdictRepolls, lastPRCheckAt, prunePRCheckStamps,
 import { prReporter } from './pr-report';
 import type { IpcContext } from '../ipc/ipc-context';
 import type { Project } from '../../shared/types';
-import { PR_REFRESH_INTERVAL_MS } from '../../shared/refresh-intervals';
+import { PR_REFRESH_INTERVAL_MS } from '../../shared/git/refresh-intervals';
 
 // Shared, so the Settings copy names the cadence this runs on.
 export { PR_REFRESH_INTERVAL_MS };

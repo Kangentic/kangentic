@@ -4,6 +4,7 @@ import {
   DragOverlay,
 } from '@dnd-kit/core';
 import { SortableContext, verticalListSortingStrategy, arrayMove } from '@dnd-kit/sortable';
+import { DND_ACCESSIBILITY } from '../../utils/dnd-accessibility';
 import {
   Folder, FolderTree, PanelLeftClose, Search, X,
 } from 'lucide-react';
@@ -375,6 +376,7 @@ export function ProjectSidebar({ onToggleSidebar }: ProjectSidebarProps) {
         }}
       >
         <DndContext
+          accessibility={DND_ACCESSIBILITY}
           key={hmrGeneration}
           sensors={sensors}
           collisionDetection={collisionDetection}

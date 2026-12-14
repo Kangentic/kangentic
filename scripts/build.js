@@ -3,6 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const esbuild = require('esbuild');
 const { copyExternalScripts } = require('./copy-external-scripts');
+const { buildArtifactViewer } = require('./build-artifact-viewer');
 const { assertNodeSupportsLingui, checkCatalogs, compileCatalogsForMain } = require('./i18n-catalogs');
 const { createSourcemapUploadLedger, createEsbuildUploadGate } = require('./sentry-upload-gate');
 
@@ -187,6 +188,9 @@ function resolveSentryEsbuildPlugins() {
       // warns and continues, which ships an unreadable release while the
       // release job still reports success.
       errorHandler: (error) => { throw error; },
+      // Every bundle is platform node, which the plugin reads as a server build,
+      // so it would otherwise bake our dependency list into index.js.
+      injectModuleVersions: false,
       sourcemaps: {
         filesToDeleteAfterUpload: ['.vite/build/*.map'],
         resolveSourceMap: uploadLedger.resolveSourceMap,
@@ -246,20 +250,22 @@ async function uploadNativeDebugFiles() {
   }
   // The `sentry` package is Sentry's CLI (it replaced @sentry/cli, whose 4.x is
   // this same code under the old name). `token` wins over a stored `sentry`
-  // login on the build machine. `limitToTarget: false` keeps the SDK's
-  // agent-scoping guard out of a script that names one org and project, so the
-  // --org and --project flags below carry the target. The env opts this CLI
-  // run out of usage telemetry, as the bundler plugins already are.
+  // login on the build machine. `org` and `project` are the SDK's documented
+  // target options. The CLI keeps the --org and --project flags only as hidden
+  // compatibility shims, so the target rides here instead. `limitToTarget: false`
+  // keeps the SDK's agent-scoping guard out of a script that names one org and
+  // project, so they act as plain defaults. The env opts this CLI run out of
+  // usage telemetry, as the bundler plugins already are.
   const { createSentrySDK } = require('sentry');
   const sentrySdk = createSentrySDK({
     token: sentryAuthToken,
+    org: SENTRY_ORG,
+    project: SENTRY_PROJECT,
     limitToTarget: false,
     env: { ...process.env, SENTRY_CLI_NO_TELEMETRY: '1' },
   });
   try {
-    const uploadResult = await sentrySdk.run(
-      'debug-files', 'upload', '--org', SENTRY_ORG, '--project', SENTRY_PROJECT, ...debugFileDirs,
-    );
+    const uploadResult = await sentrySdk.run('debug-files', 'upload', ...debugFileDirs);
     if (uploadResult?.uploaded !== true) {
       throw new Error(
         '[build] node-pty debug-file upload found no debug files in '
@@ -521,7 +527,7 @@ const esbuildCommon = {
   platform: 'node',
   target: 'node24',
   format: 'cjs',
-  external: ['electron', 'better-sqlite3', 'node-pty', 'sherpa-onnx-node', 'sqlite-vec', '@huggingface/transformers', 'koffi'],
+  external: ['electron', 'better-sqlite3', 'node-pty', 'sherpa-onnx-node', 'sqlite-vec', '@huggingface/transformers', 'koffi', 'libheif-js'],
   conditions: ['require'],
   define: {
     'MAIN_WINDOW_VITE_DEV_SERVER_URL': JSON.stringify(''),
@@ -687,6 +693,14 @@ async function build() {
       entryPoints: [path.join(projectDir, 'src/main/retrieval/worker/checkpoint-thread/checkpoint-thread-entry.ts')],
       outfile: path.join(projectDir, '.vite/build/retrieval-checkpoint-thread.js'),
     },
+    // The artifact picture thread (a worker thread in main): one HEIC
+    // to the PNG the viewer shows. libheif-js stays external, an LGPL package
+    // shipped unmodified and unpacked, never bundled into this file.
+    {
+      ...esbuildCommon,
+      entryPoints: [path.join(projectDir, 'src/main/artifacts/local/picture/picture-thread-entry.ts')],
+      outfile: path.join(projectDir, '.vite/build/artifact-picture-thread.js'),
+    },
     // The pty host (`kangentic-pty-host` utility process): every node-pty
     // instance and the per-chunk work on its output. node-pty and
     // better-sqlite3 stay external, resolved from the unpacked node_modules.
@@ -703,9 +717,18 @@ async function build() {
       entryPoints: [path.join(projectDir, 'src/main/pty/host/spawn-worker/spawn-worker-entry.ts')],
       outfile: path.join(projectDir, '.vite/build/pty-host-spawn-worker.js'),
     },
+    // The pty host's transcript worker (a second worker thread inside the
+    // host): every project database the raw transcripts open and write, off the
+    // thread that carries terminal I/O. better-sqlite3 stays external, resolved
+    // from the unpacked node_modules.
+    {
+      ...esbuildCommon,
+      entryPoints: [path.join(projectDir, 'src/main/pty/host/transcript-worker/transcript-worker-entry.ts')],
+      outfile: path.join(projectDir, '.vite/build/pty-host-transcript-worker.js'),
+    },
   ];
   await runEsbuildBundles(bundleOptions, (options) => esbuild.build(options), { sequential: uploadSourcemaps });
-  console.log('[build] Main + preload + embed, line-count, worktree-copy, dictation and retrieval workers, the retrieval checkpoint thread, the pty host and its spawn worker built');
+  console.log('[build] Main + preload + embed, line-count, worktree-copy, dictation and retrieval workers, the retrieval checkpoint thread, the artifact picture thread, the pty host and its spawn and transcript workers built');
 
   // Copy external scripts (bridges + adapter plugins) that run outside the
   // esbuild bundle as raw .js/.mjs and must sit next to the bundle. The copy
@@ -714,6 +737,11 @@ async function build() {
   // .claude/rules/external-scripts-parity.md.
   copyExternalScripts(projectDir);
   console.log('[build] Copied external scripts (bridges + adapter plugins)');
+
+  // The canvas viewer page the loopback artifact server serves (#1370). Shared
+  // with scripts/dev.js through scripts/build-artifact-viewer.js.
+  await buildArtifactViewer(projectDir, { minify: true });
+  console.log('[build] Built the artifact viewer page');
 
   // The kangentic MCP server now runs in-process inside Electron main
   // (see src/main/agent/mcp-http-server.ts), so we no longer bundle a

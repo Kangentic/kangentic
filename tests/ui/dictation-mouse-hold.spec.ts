@@ -42,7 +42,7 @@ interface DictationProbe {
 
 interface ProbeWindow {
   electronAPI: { dictation: DictationProbe };
-  __zustandStores: { dictation: { getState: () => { status: string } } };
+  __zustandStores: { dictation: { getState: () => { status: string; concealed: boolean } } };
   __emitDictationPartial: (id: string, text: string) => void;
   __emitDictationWindowBlur: () => void;
   __probeEvents: string[];
@@ -137,6 +137,10 @@ function status(page: Page): Promise<string> {
   return page.evaluate(() => (window as unknown as ProbeWindow).__zustandStores.dictation.getState().status);
 }
 
+function concealed(page: Page): Promise<boolean> {
+  return page.evaluate(() => (window as unknown as ProbeWindow).__zustandStores.dictation.getState().concealed);
+}
+
 function probe(page: Page): Promise<{ starts: number; stops: number; ends: (string | null)[]; events: string[] }> {
   return page.evaluate(() => {
     const probeWindow = window as unknown as ProbeWindow;
@@ -163,9 +167,15 @@ function settleFrame(page: Page): Promise<void> {
   return page.evaluate(() => new Promise<void>((resolve) => { requestAnimationFrame(() => resolve()); }));
 }
 
+/**
+ * Press Back and hold it past the tap window. A press released inside 200 ms is a
+ * back tap (it cancels and goes back), not a hold, so every test here that ends a
+ * hold waits until the store has revealed the chip, which happens at that mark.
+ */
 async function pressBack(page: Page, cdp: CDPSession, buttons = BACK): Promise<void> {
   await mouseEvent(cdp, 'mousePressed', 'back', buttons);
   await expect.poll(() => status(page), { timeout: 10000 }).toBe('recording');
+  await expect.poll(() => concealed(page), { timeout: 10000 }).toBe(false);
 }
 
 test.describe('a push-to-talk hold with the left button in play', () => {

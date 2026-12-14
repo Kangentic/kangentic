@@ -2,6 +2,78 @@
 
 <!-- releases -->
 
+## [protocol-v0.35.0] - 2026-12-11
+
+Gives a phone a task's issue links, so its cards can draw the issue pill the
+desktop card draws. A board task gains `issue_links`, a list of
+`BoardTaskIssueLinkWire`: each link's `url`, its `tracker` (for the logo), the
+tracker's own `display_id` (`#42`, `ENG-12`, `!12`) and its `title`, which is
+null while the desktop could not reach the tracker. The list is in the order the
+desktop card draws it, so the first is the one on the pill. A pull request from
+another repository that the task links to rides here too, as the desktop card
+draws it.
+
+Null or absent means an older desktop; an empty list means the task has none. A
+link added or removed, and a title the desktop looked up later, arrive as a
+`task-updated` board event, so a phone re-reads the snapshot. The desktop sends
+at most `BOARD_TASK_ISSUE_LINKS_WIRE_MAX` links per task and leaves out a link
+longer than `BOARD_TASK_ISSUE_LINK_URL_WIRE_MAX_LENGTH`. `parseBoardTaskWire`
+reads the field through `parseBoardTaskIssueLinksWire`, which drops an entry it
+cannot read rather than failing the board.
+
+Additive on the wire; `PROTOCOL_VERSION` stays '3'.
+
+### Features
+- Send a task's issue links with the board snapshot (2d27f3b08)
+
+### Other
+- Use a neutral example id for an issue link's display id (14f6aa641)
+
+## [protocol-v0.34.0] - 2026-12-10
+
+Gives a phone the Pull request section of the desktop's Changes panel. Two
+actions carry it, on verbs a paired phone already holds, so no grant changes.
+
+`read-diff` with `action: 'pull-request-checks'` and a `taskId` reads the checks
+on that task's pull request: each one's name, group, link and status, the page
+that lists them all, and the host that needs a sign-in. The answer is a
+`PullRequestChecksResponsePayload` (`parsePullRequestChecksResponsePayload`),
+never a diff, and it never carries a check's log. A View only phone can read it.
+
+`send-user-message` with `action: 'pull-request-problems'`, a `taskId` and a
+`projectId` sends the failed checks and any conflict to the task's agent. The
+desktop lists the checks again and writes the message, so the parser refuses a
+`sessionId`, `text` or `uploadIds` beside that action. The answer
+(`parseSendPullRequestProblemsResponsePayload`) says `sent` or `held`, and how
+many problems. A phone without `send-user-message` gets `not-granted`.
+
+The board snapshot gains `pullRequestChecksOffered`. Absent means an older
+desktop, which refuses both actions, so a phone draws nothing. The package
+exports the pace and the timeouts to use: `PULL_REQUEST_CHECKS_SHARED_READ_MS`,
+`PULL_REQUEST_CHECKS_POLL_MS`, `PULL_REQUEST_CHECKS_TIMEOUT_MS` and
+`PULL_REQUEST_PROBLEMS_TIMEOUT_MS`.
+
+A phone's move to To Do or Done is now refused when it would delete unsaved
+work. `CapabilityErrorCode` gains `unsaved-work` (`UNSAVED_WORK_ERROR_CODE`), and
+the refusal's `payload` is an `UnsavedWorkRefusalPayload` with the counts
+(`parseUnsavedWorkRefusalPayload`). Both counts zero means the desktop could not
+check. Once the person agrees, send the same move with `confirmUnsavedWork`.
+
+Additive on the wire; `PROTOCOL_VERSION` stays '3'. Two types widen.
+`parseCapabilityRequestPayload('send-user-message', ...)` now returns a union, so
+code that reads `sessionId` or `text` off it narrows on `action` first. In
+`CapabilityResponsePayloadMap`, `read-diff` and `send-user-message` are now
+unions too.
+
+### Features
+- Read a pull request's checks, and send its problems to the agent (39065025b)
+
+### Fixes
+- Refuse a phone's move that would delete unsaved work until it is confirmed (b0a6222b4)
+
+### Other
+- Update a source path in a comment (062239d1b)
+
 ## [protocol-v0.33.0] - 2026-12-06
 
 Tells a phone what it may do. The desktop can now narrow a paired phone to View

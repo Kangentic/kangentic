@@ -4,7 +4,7 @@
  * is transient (no `sessions` row, no transcript, no turn-end, no
  * notification) and registers under its own made-up task id, so it never
  * stands in for the owner's agent in any per-task lookup. Its owner rides on
- * the session as `shellFor` (src/shared/session-owner.ts).
+ * the session as `shellFor` (src/shared/sessions/session-owner.ts).
  *
  * One live shell per owner. A start for an owner that has one answers with it.
  * The shell ends when it exits (the spawn flow's `onPtyExited` removes it), at
@@ -20,8 +20,8 @@ import { v4 as uuidv4 } from 'uuid';
 import type { IpcContext } from '../ipc/ipc-context';
 import { getProjectRepos, resolveProjectContext } from '../ipc/helpers/project-repos';
 import { resolveShellRemote } from '../remote/remote-launch';
-import { findLiveCommandTerminalSession, shellPaneOwnerMatches } from '../../shared/session-owner';
-import { RefusalError } from '../../shared/refusal';
+import { findLiveCommandTerminalSession, shellPaneOwnerMatches } from '../../shared/sessions/session-owner';
+import { RefusalError } from '../../shared/error-reporting/refusal';
 import type { Session, ShellPaneOwner } from '../../shared/types';
 
 interface StartInFlight {

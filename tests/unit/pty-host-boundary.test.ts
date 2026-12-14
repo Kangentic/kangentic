@@ -20,6 +20,8 @@ const HOST_ENTRY = 'src/main/pty/host/pty-host-entry.ts';
 const HOST_OUTPUT = '.vite/build/pty-host.js';
 const SPAWN_WORKER_ENTRY = 'src/main/pty/host/spawn-worker/spawn-worker-entry.ts';
 const SPAWN_WORKER_OUTPUT = '.vite/build/pty-host-spawn-worker.js';
+const TRANSCRIPT_WORKER_ENTRY = 'src/main/pty/host/transcript-worker/transcript-worker-entry.ts';
+const TRANSCRIPT_WORKER_OUTPUT = '.vite/build/pty-host-transcript-worker.js';
 /** Imports the spawn worker's graph must not hold. */
 const NATIVE_OR_MAIN_ONLY = new Set(['electron', 'koffi', 'node-pty', 'better-sqlite3', 'sherpa-onnx-node']);
 
@@ -139,6 +141,52 @@ describe('pty host out-of-process boundary', () => {
       expect(inputNames.some((input) => input.endsWith('src/main/pty/host/host-exec.ts'))).toBe(true);
     }
   }, 60_000);
+
+  it('builds the transcript worker as its own entry in both build.js and dev.js, and unpacks it', () => {
+    for (const scriptName of ['build.js', 'dev.js']) {
+      const source = fs.readFileSync(path.join(REPO_ROOT, 'scripts', scriptName), 'utf-8');
+      expect(source, `scripts/${scriptName} must build ${TRANSCRIPT_WORKER_ENTRY} as its own entry`).toContain(TRANSCRIPT_WORKER_ENTRY);
+      expect(source, `scripts/${scriptName} must output ${TRANSCRIPT_WORKER_OUTPUT}`).toContain(TRANSCRIPT_WORKER_OUTPUT);
+    }
+    const builderConfig = fs.readFileSync(path.join(REPO_ROOT, 'electron-builder.yml'), 'utf-8');
+    expect(builderConfig, 'A worker thread loads its file with Node\'s own loader: unpack it').toContain(`- "${TRANSCRIPT_WORKER_OUTPUT}"`);
+  });
+
+  it('holds the transcript worker to better-sqlite3, built-ins and the few modules it needs', async () => {
+    // better-sqlite3 is context-aware and documents worker-thread use. No other native module is
+    // proven on a thread, and `db/database.ts` would bring every migration with it.
+    for (const devBuild of [false, true]) {
+      const inputs = await bundleInputs(TRANSCRIPT_WORKER_ENTRY, devBuild);
+      const inputNames = Object.keys(inputs).map((input) => input.replace(/\\/g, '/'));
+      expect(inputNames.sort(), `The transcript worker's ${devBuild ? 'dev' : 'production'} graph`).toEqual([
+        'src/main/db/repositories/transcript-repository.ts',
+        'src/main/diagnostics/event-loop-lag.ts',
+        'src/main/pty/host/protocol.ts',
+        'src/main/pty/host/transcript-worker/transcript-store.ts',
+        'src/main/pty/host/transcript-worker/transcript-worker-entry.ts',
+      ]);
+      const externals = new Set(Object.values(inputs).flatMap((info) => info.imports.filter((imported) => imported.external).map((imported) => imported.path)));
+      expect([...externals].filter((imported) => !imported.startsWith('node:'))).toEqual(['better-sqlite3']);
+    }
+  }, 60_000);
+
+  it('waits for the last transcript chunk, inside its bound, before the host exits', () => {
+    // The entry reads `process.parentPort` when it loads, so this reads its source. What the wait
+    // does is `transcript-worker.test.ts`; this pins that the quit goes through it.
+    const source = fs.readFileSync(path.join(REPO_ROOT, HOST_ENTRY), 'utf-8');
+    const shutdownBody = source.slice(source.indexOf('function shutdown('));
+    expect(shutdownBody).toMatch(/waitToExit\(\{[\s\S]*?drainTranscripts: \(\) => transcriptSinkFor\?\.drain\(\)[\s\S]*?\}\)\.then\(\(\) => process\.exit\(0\)\)/);
+  });
+
+  it('opens a project database on the terminal thread only through the transcript store', () => {
+    // The first open of one held that thread for at least 15 s, and every terminal with it
+    // (Sentry DESKTOP-43). The store runs there only when the worker cannot.
+    expect(findOutside(
+      /better-sqlite3|db\/database'/,
+      new Set(['src/main/pty/host/transcript-worker/transcript-store.ts']),
+      ['src/main/pty'],
+    )).toEqual([]);
+  });
 
   it('starts no process on the terminal thread: every child_process importer in the host is classified', async () => {
     // The utility host runs every process start on its spawn worker

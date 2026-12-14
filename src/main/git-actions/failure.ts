@@ -1,6 +1,6 @@
-import type { GitActionStep } from '../../shared/git-work-state';
+import type { GitActionStep } from '../../shared/git/git-work-state';
 import type { CapturedGitRun } from './run-git-captured';
-import { stripAnsiControlCodes } from '../../shared/ansi-strip';
+import { stripAnsiControlCodes } from '../../shared/terminal/ansi-strip';
 
 /**
  * A git action that did not finish. `agent` is a failure the task's agent can

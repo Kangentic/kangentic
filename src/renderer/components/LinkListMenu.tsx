@@ -14,9 +14,12 @@ const ROW_CLASS = `${LINK_ROW_LAYOUT_CLASS} focus:outline-none focus-visible:bg-
 
 /** One link in the menu. */
 export interface LinkListItem {
+  /** Its key in the list, and the link a click opens unless `onSelect` is set. */
   url: string;
-  /** The row's tip: what the link is, above the click rows. */
-  tipLabel: string;
+  /** The row's tip: what the link is, above the click rows. Omit it for no tip. */
+  tipLabel?: string;
+  /** What a click does instead of opening `url`: an artifact kept here opens in the Artifacts view. */
+  onSelect?: () => void;
   /** The row's two grid cells: the mark, then the text. */
   content: ReactNode;
   /** Extra `data-*` attributes for the row, for tests and the actions menu. */
@@ -36,8 +39,11 @@ interface LinkListMenuProps {
   /** The control the menu hangs from: positions it, and takes focus back when a key closes it. */
   anchorRef: RefObject<HTMLElement | null>;
   items: readonly LinkListItem[];
-  opener: LinkOpener;
+  /** How a row with no `onSelect` opens its link. A menu without one gives every row an `onSelect`. */
+  opener?: LinkOpener;
   editItem?: LinkListEditItem;
+  /** True for a menu that grows with its rows from 300px to 400px, as the artifacts menu does. */
+  wide?: boolean;
   testId: string;
 }
 
@@ -46,10 +52,11 @@ interface LinkListMenuProps {
  * (#1317). One row each, in the order added. Built like the task window's
  * actions menu: the same surface, border, 12px rows and hover.
  *
- * A click on a row opens it where the "Click opens links in" setting says and
- * Ctrl or Cmd click in the other browser, and Enter and Ctrl+Enter do the same
- * from the keyboard, since a key's click carries its modifiers. Arrow keys move
- * between rows. Escape closes the menu and not the window behind it.
+ * A row opens one of two ways. A row with its own `onSelect` runs it. Any other
+ * row opens its link through `opener`: where the "Click opens links in" setting
+ * says, and Ctrl or Cmd click in the other browser. Enter and Ctrl+Enter do the
+ * same from the keyboard, since a key's click carries its modifiers. Arrow keys
+ * move between rows. Escape closes the menu and not the window behind it.
  *
  * It portals to the body with fixed positioning, so a card at the board's edge
  * never clips it (`popover-escapes-clipping.md`). React still bubbles its events
@@ -57,7 +64,7 @@ interface LinkListMenuProps {
  * own wrapper stops them, or a click on a row would open the task and a press
  * would start a drag.
  */
-export function LinkListMenu({ open, onClose, anchorRef, items, opener, editItem, testId }: LinkListMenuProps) {
+export function LinkListMenu({ open, onClose, anchorRef, items, opener, editItem, wide = false, testId }: LinkListMenuProps) {
   const menuRef = useRef<HTMLDivElement>(null);
   const { style, placement } = usePopoverPosition(anchorRef, menuRef, open, { mode: 'dropdown', strategy: 'fixed' });
 
@@ -132,7 +139,7 @@ export function LinkListMenu({ open, onClose, anchorRef, items, opener, editItem
       portal
       role="menu"
       transformOrigin={placement.vertical === 'above' ? 'bottom center' : 'top center'}
-      className="fixed z-[2147483646] flex w-[300px] max-w-[calc(100vw-16px)] flex-col rounded-md border border-edge-input bg-surface-raised py-1 shadow-xl"
+      className={`fixed z-[2147483646] flex ${wide ? 'w-max min-w-[300px] max-w-[min(400px,calc(100vw-16px))]' : 'w-[300px] max-w-[calc(100vw-16px)]'} flex-col rounded-md border border-edge-input bg-surface-raised py-1 shadow-xl`}
       data-testid={testId}
     >
       {/* Stops the menu's events at the menu: see the component note. */}
@@ -148,13 +155,20 @@ export function LinkListMenu({ open, onClose, anchorRef, items, opener, editItem
         {/* Eight rows, then it scrolls, and never past the room the window leaves. */}
         <div className="flex max-h-[min(256px,var(--popover-available-height,256px))] flex-col overflow-y-auto">
           {items.map((item) => (
-            <Tooltip key={item.url} label={item.tipLabel} destination={item.url} rows={opener.rows} describe={false}>
+            <Tooltip
+              key={item.url}
+              label={item.tipLabel ?? ''}
+              destination={item.onSelect ? undefined : item.url}
+              rows={item.onSelect ? undefined : opener?.rows}
+              describe={false}
+            >
               <button
                 type="button"
                 role="menuitem"
                 className={ROW_CLASS}
                 onClick={(event) => {
-                  opener.open(item.url, event);
+                  if (item.onSelect) item.onSelect();
+                  else opener?.open(item.url, event);
                   onClose();
                   // Enter on a row is a click with no pointer behind it.
                   if (event.detail === 0) focusAnchor();

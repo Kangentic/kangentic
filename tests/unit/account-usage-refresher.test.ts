@@ -6,7 +6,7 @@ import {
   USAGE_STALE_FOR_RANKING_MS,
   needsReadBeforeRanking,
 } from '../../src/main/accounts/account-usage';
-import type { AgentAccount } from '../../src/shared/agent-accounts';
+import type { AgentAccount } from '../../src/shared/agent/agent-accounts';
 import type { RateLimitWindow } from '../../src/shared/types';
 
 const NOW_MS = 1_800_000_000_000;

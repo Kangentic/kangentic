@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { legDeltas, type LegReading } from '../../src/shared/leg-deltas';
+import { legDeltas, type LegReading } from '../../src/main/usage-stats/leg-deltas';
 
 function leg(recordId: string, lineageId: string | null, startedAt: string, cost: number | null, durationMs: number | null = null): LegReading {
   return { recordId, lineageId, startedAt, cumulativeCostUsd: cost, cumulativeDurationMs: durationMs };

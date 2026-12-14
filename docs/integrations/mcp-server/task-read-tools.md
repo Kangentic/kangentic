@@ -10,7 +10,7 @@ sources:
   - resource: src/main/agent/commands/inventory-commands.ts
   - resource: src/main/agent/commands/search-commands.ts
   - resource: src/main/agent/commands/label-and-priority.ts
-  - resource: src/shared/label-palette.ts
+  - resource: src/shared/board/label-palette.ts
   - resource: src/main/agent/commands/task-report-commands.ts
   - resource: src/main/agent/commands/analytics-commands.ts
   - resource: src/main/agent/commands/usage-commands.ts
@@ -35,7 +35,8 @@ non-archived tasks. This is the same slot vocabulary
 [kangentic_move_task](task-tools.md#kangentic_move_task)'s `position` and
 [kangentic_reorder_tasks](task-tools.md#kangentic_reorder_tasks) accept, so the listing can be read and handed
 straight back. It is deliberately not the raw stored `tasks.position` value, which develops gaps
-as tasks are archived.
+as tasks are archived. A column with an [agent limit](column-tools.md#kangentic_update_column) lists
+as the board draws it: running agents, then tasks in line, then paused tasks and tasks with no agent.
 
 Each task also reports its labels, rendered as `[a, b]` after the title - the same shape the
 backlog rows in [kangentic_search_tasks](search-tools.md#kangentic_search_tasks) already use, so board and backlog
@@ -102,9 +103,17 @@ Both parameters are optional: with neither, or when neither matches, it answers 
 
 ## kangentic_board_summary
 
-Get a high-level board overview: task counts per column, the board's label vocabulary with each label's color, the label palette, the project's priority scale, active sessions, completed tasks, and aggregate cost/token metrics.
+Get a high-level board overview: task counts per column, the board's label vocabulary with each label's color, the label palette, the project's priority scale, active sessions, this computer's agent slots, completed tasks, and aggregate cost/token metrics.
 
 Its one parameter is the optional `project` selector.
+
+The agent slots line follows `Active sessions:`. It reads `Agent slots (this computer, all
+projects): N of CAP running, Q queued. Set by Max concurrent sessions (default 8).`, or `N running,
+Q queued, no limit.` with the Agent queue switch off, where Q is what waits on a column's own limit. The counts are the session queue's own: agents running
+or starting, shell panes left out, across every project on this computer, so a project's
+`Active sessions` count can be lower. It exists because an agent asked for the cap reported the
+docs' default instead of the live value. `data.agentSlots` carries `{ running, queued, cap,
+location: 'local' }`, with `cap` null for no limit.
 
 The column list covers the whole ladder, done column included. That column reports its completed
 count rather than a live task count, for the reason given under
@@ -128,7 +137,7 @@ its name (`regression #f97316 (4)`), so a caller can see which labels are colore
 are taken. Passing an existing label back as a plain string still keeps its color.
 
 **Label palette.** A `Label palette` line names the colors the Labels editor offers
-(`src/shared/label-palette.ts`), the same list the label tools' descriptions carry, so an agent that
+(`src/shared/board/label-palette.ts`), the same list the label tools' descriptions carry, so an agent that
 colors a new label picks a color a person could have picked. Nothing is colored for it: a plain name
 stays uncolored.
 

@@ -39,7 +39,7 @@ import { SessionRepository } from '../../main/db/repositories/session-repository
 import { SwimlaneRepository } from '../../main/db/repositories/swimlane-repository';
 import { BacklogRepository } from '../../main/db/repositories/backlog-repository';
 import { DEFAULT_SWIMLANES } from '../../main/db/migrations/default-data';
-import { isSamePath } from '../../shared/paths';
+import { isSamePath } from '../../main/shared/paths';
 import type { DevSeedKnowledgeGraphDemoPlan, DevSeedKnowledgeGraphDemoResult } from '../../shared/types';
 import type { IpcContext } from '../../main/ipc/ipc-context';
 

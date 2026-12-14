@@ -50,7 +50,7 @@ import { commitTarget, createPullRequestForTarget, pullPullRequestForTarget, pus
 import { buildGitFailureMessage } from '../../src/main/git-actions/failure-delivery';
 import { classifyGitRun } from '../../src/main/git-actions/failure';
 import { invalidateRemoteUrlsCache } from '../../src/main/git/git-remotes';
-import { NO_PR_HEAD } from '../../src/shared/git-work-state';
+import { NO_PR_HEAD } from '../../src/shared/git/git-work-state';
 import { PRCreateError, PRResolverUnavailableError } from '../../src/main/pr/shared/pr-errors';
 import { MOVE_MESSAGE_MAX_CHARS } from '../../src/main/agent/commands/move-message-limit';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';

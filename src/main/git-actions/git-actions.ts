@@ -16,8 +16,8 @@ import type {
   GitCommitInput,
   GitCreatePullRequestInput,
   GitWorkState,
-} from '../../shared/git-work-state';
-import { createPullRequestBlockedText, NO_PR_HEAD, taskPrHead } from '../../shared/git-work-state';
+} from '../../shared/git/git-work-state';
+import { createPullRequestBlockedText, NO_PR_HEAD, taskPrHead } from '../../shared/git/git-work-state';
 import { getProjectRepos } from '../ipc/helpers/project-repos';
 import { withTaskLock } from '../ipc/task-lifecycle-lock';
 import { remoteGitRunnerFor, RemoteGitUnavailableError } from '../git/remote-git';
@@ -34,7 +34,7 @@ import { linkPR } from '../pr/pr-linking';
 import { readWorktreeHead, resolveCommitInCheckout } from '../git/worktree-head';
 import { WorktreeManager } from '../git/worktree-manager';
 import { findLiveSessionInDirectory } from '../ipc/helpers/task-git';
-import { RefusalError } from '../../shared/refusal';
+import { RefusalError } from '../../shared/error-reporting/refusal';
 import { assertTargetReady, readTargetWork, withDirectoryAction, type ResolvedGitTarget } from './action-target';
 import { commitChanges, pullPullRequestHead, pushCommits, pushDestination, type StepOutcome } from './commit-and-push';
 import { deliverGitFailure, gitActionsReporter, type AskedGitAction } from './failure-delivery';

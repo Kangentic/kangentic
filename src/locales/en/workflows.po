@@ -25,17 +25,29 @@ msgstr "{0, plural, one {# task is paused. Resume starts it again.} other {# tas
 msgid "{blockedCount} blocked"
 msgstr "{blockedCount} blocked"
 
+#: src/renderer/components/workflows/WorkflowCanvas.tsx
+msgid "{blockedLabel} waits for {blockerLabel}"
+msgstr "{blockedLabel} waits for {blockerLabel}"
+
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+msgid "{count, plural, one {# task running} other {# tasks running}}"
+msgstr "{count, plural, one {# task running} other {# tasks running}}"
+
 #: src/renderer/components/workflows/WorkflowsListBody.tsx
 msgid "{count, plural, one {# workflow} other {# workflows}}"
 msgstr "{count, plural, one {# workflow} other {# workflows}}"
 
+#: src/renderer/components/workflows/WorkflowProgressPill.tsx
+msgid "{doneCount} of {taskCount, plural, one {# task} other {# tasks}} done, {workingCount} working"
+msgstr "{doneCount} of {taskCount, plural, one {# task} other {# tasks}} done, {workingCount} working"
+
+#: src/renderer/components/workflows/WorkflowProgressPill.tsx
+msgid "{doneCount} of {taskCount, plural, one {# task} other {# tasks}} done, {workingCount} working, {needsYouCount} waiting on you"
+msgstr "{doneCount} of {taskCount, plural, one {# task} other {# tasks}} done, {workingCount} working, {needsYouCount} waiting on you"
+
 #: src/renderer/components/workflows/workflow-text.ts
 msgid "{doneCount} of {taskCount} done"
 msgstr "{doneCount} of {taskCount} done"
-
-#: src/renderer/components/workflows/WorkflowProgressPill.tsx
-msgid "{doneCount} of {taskCount} tasks done, {workingCount} working"
-msgstr "{doneCount} of {taskCount} tasks done, {workingCount} working"
 
 #: src/renderer/components/workflows/workflow-text.ts
 msgid "{inProgressCount} in progress"
@@ -60,6 +72,10 @@ msgstr "{progress}. {counts}."
 #: src/renderer/components/workflows/workflow-text.ts
 msgid "{queuedCount} queued"
 msgstr "{queuedCount} queued"
+
+#: src/renderer/components/workflows/WorkflowDialogs.tsx
+msgid "{resetCount, plural, one {Resets # running task. Any progress will be lost.} other {Resets # running tasks. Any progress will be lost.}}"
+msgstr "{resetCount, plural, one {Resets # running task. Any progress will be lost.} other {Resets # running tasks. Any progress will be lost.}}"
 
 #: src/renderer/components/workflows/WorkflowStrip.tsx
 msgid "{stopName}: done"
@@ -105,10 +121,6 @@ msgstr "{workflowTitle} is complete."
 msgid "#{displayId} paused while idle in {columnName}. Resume wakes it."
 msgstr "#{displayId} paused while idle in {columnName}. Resume wakes it."
 
-#: src/renderer/components/workflows/workflow-text.ts
-msgid "#{displayId}: {reason}"
-msgstr "#{displayId}: {reason}"
-
 #: src/renderer/components/workflows/NewWorkflowMenu.tsx
 msgid "About the project"
 msgstr "About the project"
@@ -117,6 +129,11 @@ msgstr "About the project"
 msgctxt "task activity"
 msgid "Active"
 msgstr "Active"
+
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+msgctxt "activity column"
+msgid "Activity"
+msgstr "Activity"
 
 #: src/renderer/components/workflows/WorkflowCanvas.tsx
 msgid "Add a task to this workflow"
@@ -129,6 +146,10 @@ msgstr "Add blocker"
 #: src/renderer/components/workflows/WorkflowCanvas.tsx
 msgid "Add task"
 msgstr "Add task"
+
+#: src/renderer/components/workflows/WorkflowBreadcrumb.tsx
+msgid "Agent Monitor"
+msgstr "Agent Monitor"
 
 #: src/renderer/components/workflows/WorkflowCanvas.tsx
 msgid "Another project"
@@ -151,6 +172,10 @@ msgstr "Blocked by"
 msgctxt "workflow section"
 msgid "Blocking"
 msgstr "Blocking"
+
+#: src/renderer/components/workflows/WorkflowBreadcrumb.tsx
+msgid "Breadcrumb"
+msgstr "Breadcrumb"
 
 #: src/renderer/components/workflows/WorkflowDialogs.tsx
 msgid "Cancel"
@@ -258,6 +283,7 @@ msgid "Every route starts in {name}"
 msgstr "Every route starts in {name}"
 
 #: src/renderer/components/workflows/LazyWorkflowsView.tsx
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
 msgid "Failed to load the workflows"
 msgstr "Failed to load the workflows"
 
@@ -509,6 +535,11 @@ msgstr "Resume session"
 msgid "Resuming agent..."
 msgstr "Resuming agent..."
 
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+msgctxt "Action"
+msgid "Retry"
+msgstr "Retry"
+
 #: src/renderer/components/workflows/WorkflowsView.tsx
 msgid "Review the plan, and click a task to change its route or blockers."
 msgstr "Review the plan, and click a task to change its route or blockers."
@@ -563,22 +594,6 @@ msgstr "Show the workflow agent"
 msgid "Skip {stepName}"
 msgstr "Skip {stepName}"
 
-#: src/renderer/components/workflows/WorkflowStrip.tsx
-msgid "Stalled"
-msgstr "Stalled"
-
-#: src/renderer/components/workflows/workflow-text.ts
-msgid "Stalled on {stalledCount, plural, one {# task} other {# tasks}}"
-msgstr "Stalled on {stalledCount, plural, one {# task} other {# tasks}}"
-
-#: src/renderer/components/workflows/workflow-text.ts
-msgid "Stalled on #{displayId}"
-msgstr "Stalled on #{displayId}"
-
-#: src/renderer/components/workflows/WorkflowStrip.tsx
-msgid "Stalled: {reason}"
-msgstr "Stalled: {reason}"
-
 #: src/renderer/components/workflows/WorkflowHeader.tsx
 msgctxt "workflow action"
 msgid "Start"
@@ -616,6 +631,10 @@ msgstr "Task"
 #: src/renderer/components/workflows/WorkflowDialogs.tsx
 msgid "Task {sourceTaskLabel} moves to Done."
 msgstr "Task {sourceTaskLabel} moves to Done."
+
+#: src/renderer/components/workflows/WorkflowDialogs.tsx
+msgid "Task #{displayId}"
+msgstr "Task #{displayId}"
 
 #: src/renderer/components/workflows/WorkflowCardMenu.tsx
 msgid "Task moved"
@@ -720,7 +739,7 @@ msgstr "Workflow agent is working"
 msgid "Workflow name"
 msgstr "Workflow name"
 
-#: src/renderer/components/workflows/WorkflowHeader.tsx
+#: src/renderer/components/workflows/WorkflowBreadcrumb.tsx
 #: src/renderer/components/workflows/WorkflowsListBody.tsx
 msgid "Workflows"
 msgstr "Workflows"

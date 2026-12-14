@@ -1,5 +1,5 @@
 /**
- * Unit tests for the classification TABLE VALUES in src/shared/activity-state.ts.
+ * Unit tests for the classification TABLE VALUES in src/shared/activity-engine/activity-state.ts.
  *
  * The compile-time `satisfies Record<ActivityState, ActivityDisposition>` guard
  * guarantees EXHAUSTIVENESS - a missing variant fails tsc. But it does NOT
@@ -18,7 +18,7 @@ import {
   requiresUserInteraction,
   isActive,
   dispositionOf,
-} from '../../src/shared/activity-state';
+} from '../../src/shared/activity-engine/activity-state';
 
 // Every ActivityState variant. Adding a new variant here (after adding it to
 // the type) is the reminder to also classify it in ACTIVITY_DISPOSITION.

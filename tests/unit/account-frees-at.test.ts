@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { hasRoom } from '../../src/main/accounts/account-order';
-import { accountFreesAt, isLiveRateLimitWindow, type AgentAccount } from '../../src/shared/agent-accounts';
+import { accountFreesAt, isLiveRateLimitWindow, type AgentAccount } from '../../src/shared/agent/agent-accounts';
 import type { RateLimitWindow } from '../../src/shared/types';
 
 const NOW = 1_800_000_000;

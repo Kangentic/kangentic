@@ -176,7 +176,7 @@ comment-only edit still refreshes in place. Replay a commit's edit with
 module the entry imports that is neither a Fast Refresh boundary nor self-accepting has the same
 fate, because its update reaches the entry with nothing in between to take it. `lib/ipc-error.ts`
 reloaded the page on every edit while the entry imported `rejectionMessage` from it (both
-measured with the probe). That function now lives in the leaf `src/shared/reported-failure-marker.ts`,
+measured with the probe). That function now lives in the leaf `src/shared/error-reporting/reported-failure-marker.ts`,
 which the entry imports, and `ipc-error.ts` re-exports it. In a burst the reload comes last, since
 Vite's client applies its messages one at a time and the reload waits behind every update queued
 ahead of it. The number of re-syncs has no part in it. Keep the entry's own imports few, and
@@ -207,7 +207,9 @@ and is not yet found. `--list-updates` on the probe prints the batch.
   `dispose`, and calls every module-scope `subscribe` unsubscriber inside it (E). A store marked
   `refreshes` must call `refreshPinnedStore` with its preserved binding and may have no
   module-scope `let` in its file or its slice folder; one that does not refresh carries its
-  reason. Runs in CI via `npm run test:unit`.
+  reason. It also fails a pop-out surface whose `hmrResync` does not load every store its push
+  listeners write, since a pop-out runs no `App.tsx` and misses the pushes sent during an update.
+  Runs in CI via `npm run test:unit`.
 - **Test (entry and class boundary imports):** the same file lists what `src/renderer/index.tsx`
   and `components/ErrorBoundary.tsx` may import and fails on an import outside the list, so a
   widely edited module cannot join either without a decision. It reads their own imports only; a

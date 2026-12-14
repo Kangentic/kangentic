@@ -20,7 +20,7 @@ import { childProcessEnv } from '../shared/child-env';
 import { spawnOffMain } from '../utility-process/off-main-spawn';
 import { collectRun, posixShellCommand } from './link/ssh-run';
 import { assertSafeDestination, defaultSshClientPaths, nativePathFromSsh } from './ssh-client';
-import { RefusalError } from '../../shared/refusal';
+import { RefusalError } from '../../shared/error-reporting/refusal';
 
 export interface RunResult {
   code: number | null;

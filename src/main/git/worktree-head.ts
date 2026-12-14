@@ -66,7 +66,7 @@ export async function readWorktreeHeadUnqueued(
 /**
  * A commit sha as a PR host names it, before git is asked about it: hex only,
  * so it can never read as an option. A host may abbreviate it, hence 7 and up.
- * The work state, the Done move's lost-commit count and the linker all check a
+ * The work state, the Done move's unpushed-commit count and the linker all check a
  * host's sha with this one shape, so they agree on which heads count.
  */
 export const HOST_SHA_SHAPE = /^[0-9a-f]{7,64}$/i;

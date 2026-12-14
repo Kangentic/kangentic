@@ -38,8 +38,8 @@ vi.mock('../../src/main/pty/spawn/shell-resolver', () => {
   return { ShellResolver: MockShellResolver };
 });
 
-vi.mock('../../src/shared/paths', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../src/shared/paths')>()),
+vi.mock('../../src/main/shared/paths', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/main/shared/paths')>()),
   adaptCommandForShell: (command: string) => command,
   buildSpawnClearPrelude: () => '',
   isUncPath: (candidatePath: string) => /^[\\/]{2}[^\\/]/.test(candidatePath),
@@ -64,7 +64,7 @@ import type { ManagedSession } from '../../src/main/pty/session-registry';
 import { InProcessPtyHostTransport, type PtyHostLifecycleListener } from '../../src/main/pty/host/pty-host-client';
 import type { PtyHostCommand, PtyHostMethod, PtyHostRequestMap } from '../../src/main/pty/host/protocol';
 import type { AgentParser, Session } from '../../src/shared/types';
-import { isAbortError } from '../../src/shared/abort-utils';
+import { isAbortError } from '../../src/main/shared/abort-utils';
 
 /** The in-process host core, holding every `spawn` request while `holdSpawns`
  *  is set, until `releaseSpawns()`. Other requests answer at once. It also has

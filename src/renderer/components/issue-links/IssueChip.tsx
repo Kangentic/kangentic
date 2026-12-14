@@ -10,7 +10,7 @@ import { StackChevron } from '../StackChevron';
 import { Tooltip } from '../Tooltip';
 import { ArtifactPlatformLogo } from '../VendorMark';
 import { CARD_PRESSED_CLASS, CARD_REST_CLASS, CARD_SLOT_CLASS, METRIC_CLASS } from '../link-pill-classes';
-import type { IssueTracker } from '../../../shared/issue-reference';
+import type { IssueTracker } from '../../../shared/issue-links/issue-reference';
 import type { Task, TaskIssueLink } from '../../../shared/types';
 
 /**

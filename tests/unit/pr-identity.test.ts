@@ -19,7 +19,7 @@ vi.mock('../../src/main/pr/pr-linking', () => ({
 
 import { PR_IDENTITY_COLUMNS, holdsPRIdentity, type PRIdentityColumn } from '../../src/main/pr/pr-identity';
 import { forgetPRLinkOnTodoReset } from '../../src/main/pr/pr-link-reset';
-import { NO_PR_HEAD } from '../../src/shared/git-work-state';
+import { NO_PR_HEAD } from '../../src/shared/git/git-work-state';
 
 const IDENTITY_COLUMNS = [
   'pr_url', 'pr_number', 'pr_state', 'pr_merge_readiness', 'pushed_branch', 'head_sha',

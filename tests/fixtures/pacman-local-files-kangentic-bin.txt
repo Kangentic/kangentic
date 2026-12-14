@@ -1,0 +1,26 @@
+%FILES%
+opt/
+opt/Kangentic/
+opt/Kangentic/kangentic
+opt/Kangentic/chrome_100_percent.pak
+opt/Kangentic/icudtl.dat
+opt/Kangentic/libffmpeg.so
+opt/Kangentic/locales/
+opt/Kangentic/locales/en-US.pak
+opt/Kangentic/resources/
+opt/Kangentic/resources/app-update.yml
+opt/Kangentic/resources/app.asar
+opt/Kangentic/resources/package-type
+usr/
+usr/share/
+usr/share/applications/
+usr/share/applications/kangentic.desktop
+usr/share/icons/
+usr/share/icons/hicolor/
+usr/share/icons/hicolor/512x512/
+usr/share/icons/hicolor/512x512/apps/
+usr/share/icons/hicolor/512x512/apps/kangentic.png
+
+%BACKUP%
+opt/Kangentic/resources/app-update.yml	0123456789abcdef0123456789abcdef
+

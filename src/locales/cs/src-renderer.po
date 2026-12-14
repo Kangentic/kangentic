@@ -248,6 +248,22 @@ msgstr "{count, plural, one {Jako dokončená byla započítána # úloha} few {
 msgid "{count, plural, one {Unknown variable: {variableNames}. It will be sent as written.} other {Unknown variables: {variableNames}. They will be sent as written.}}"
 msgstr "{count, plural, one {Neznámá proměnná: {variableNames}. Bude odeslána tak, jak je napsána.} few {Neznámé proměnné: {variableNames}. Budou odeslány tak, jak jsou napsány.} many {Neznámé proměnné: {variableNames}. Budou odeslány tak, jak jsou napsány.} other {Neznámé proměnné: {variableNames}. Budou odeslány tak, jak jsou napsány.}}"
 
+#: src/renderer/utils/rate-limit-window.ts
+#, fuzzy
+msgid "{count}h session"
+msgstr "Relace {count} h"
+
+#: src/renderer/utils/rate-limit-window.ts
+#, fuzzy
+msgid "{count}m session"
+msgstr "Relace {count} min"
+
+#: src/renderer/utils/format-session.ts
+#: src/renderer/utils/rate-limit-window.ts
+#, fuzzy
+msgid "{days}d"
+msgstr "{days} d"
+
 #: src/renderer/lib/account-toasts.ts
 #, fuzzy
 msgid "{failed, plural, one {# running session could not move.} other {# running sessions could not move.}}"
@@ -275,8 +291,13 @@ msgstr "{failedCount, plural, one {Nepodařilo se zastavit # proces z {taskCount
 
 #: src/renderer/utils/format-session.ts
 #, fuzzy
+msgid "{hours}h"
+msgstr "{hours} h"
+
+#: src/renderer/utils/format-session.ts
+#, fuzzy
 msgid "{hours}h {minutes}m"
-msgstr "{hours} h {minutes} min"
+msgstr "{hours}h {minutes}min"
 
 #: src/renderer/App.tsx
 #, fuzzy
@@ -300,8 +321,13 @@ msgstr "{keptCount, plural, one {# proces z {taskCount, plural, one {# úlohy} f
 
 #: src/renderer/utils/format-session.ts
 #, fuzzy
+msgid "{minutes}m"
+msgstr "{minutes} min"
+
+#: src/renderer/utils/format-session.ts
+#, fuzzy
 msgid "{minutes}m {seconds}s"
-msgstr "{minutes} min {seconds} s"
+msgstr "{minutes}min {seconds}s"
 
 #: src/renderer/lib/account-toasts.ts
 #, fuzzy
@@ -432,6 +458,11 @@ msgstr "Úloha #{displayId} zůstává ve sloupci K provedení. {reason}"
 #, fuzzy
 msgid "1 project"
 msgstr "1 projekt"
+
+#: src/renderer/utils/rate-limit-window.ts
+#, fuzzy
+msgid "7d weekly"
+msgstr "Týdenní 7 d"
 
 #: src/renderer/lib/pr-state.ts
 #, fuzzy
@@ -597,8 +628,9 @@ msgid "Change not saved to disk"
 msgstr "Změna nebyla uložena na disk"
 
 #: src/renderer/hooks/useCommandBar.ts
+#, fuzzy
 msgid "Check the terminal to see if the opening message arrived."
-msgstr ""
+msgstr "Zkontrolujte v terminálu, zda úvodní zpráva dorazila."
 
 #: src/renderer/lib/pr-state.ts
 #, fuzzy
@@ -987,8 +1019,9 @@ msgid "Couldn't run again"
 msgstr "Opakované spuštění se nezdařilo"
 
 #: src/renderer/hooks/useCommandBar.ts
+#, fuzzy
 msgid "Couldn't run the prompt"
-msgstr ""
+msgstr "Prompt se nepodařilo spustit"
 
 #: src/renderer/stores/board-store/swimlane-slice.ts
 #, fuzzy
@@ -1006,8 +1039,9 @@ msgid "Couldn't save the task"
 msgstr "Úlohu se nepodařilo uložit"
 
 #: src/renderer/hooks/usePromptSender.ts
+#, fuzzy
 msgid "Couldn't send the prompt"
-msgstr ""
+msgstr "Prompt se nepodařilo odeslat"
 
 #: src/renderer/utils/terminal-links/register-terminal-links.ts
 #, fuzzy
@@ -1063,6 +1097,10 @@ msgstr "Odstranit úlohu"
 #, fuzzy
 msgid "Describe the task for the agent..."
 msgstr "Popište úkol pro agenta..."
+
+#: src/renderer/hooks/useProjectRelocation.tsx
+msgid "Design agent"
+msgstr ""
 
 #: src/renderer/hooks/useDictation.ts
 #, fuzzy
@@ -1129,6 +1167,36 @@ msgstr "Přetažení se nezdařilo"
 #, fuzzy
 msgid "Drag to reorder"
 msgstr "Přetažením změníte pořadí"
+
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "Draggable item is no longer over a drop area."
+msgstr "Přetahovaná položka už není nad cílovou oblastí."
+
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "Draggable item was dropped at position {position} of {total}."
+msgstr "Přetahovaná položka byla umístěna na pozici {position} z {total}."
+
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "Draggable item was dropped."
+msgstr "Přetahovaná položka byla umístěna."
+
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "Draggable item was moved over a drop area."
+msgstr "Přetahovaná položka byla přesunuta nad cílovou oblast."
+
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "Draggable item was moved to position {position} of {total}."
+msgstr "Přetahovaná položka byla přesunuta na pozici {position} z {total}."
+
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "Dragging was cancelled. Draggable item was dropped."
+msgstr "Přetahování bylo zrušeno. Přetahovaná položka byla puštěna."
 
 #: src/renderer/hooks/useTerminalFileDrop.ts
 #, fuzzy
@@ -1660,9 +1728,10 @@ msgstr "Vložte nebo přetáhněte soubory sem"
 msgid "Pick the folder that holds your code."
 msgstr "Vyberte složku, která obsahuje váš kód."
 
-#: src/renderer/utils/board-prompt-name.ts
-msgid "Plan a workflow"
-msgstr ""
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "Picked up draggable item."
+msgstr "Přetahovaná položka byla uchopena."
 
 #: src/renderer/App.tsx
 #, fuzzy
@@ -1673,6 +1742,11 @@ msgstr "Plán dokončen"
 #, fuzzy
 msgid "Plan complete: {taskTitle}"
 msgstr "Plán dokončen: {taskTitle}"
+
+#: src/renderer/utils/rate-limit-window.ts
+#, fuzzy
+msgid "Plan credits"
+msgstr "Kredity tarifu"
 
 #: src/renderer/window-manager/components/ConversationWindow.tsx
 #, fuzzy
@@ -1735,8 +1809,9 @@ msgid "Projects"
 msgstr "Projekty"
 
 #: src/renderer/hooks/useCommandBar.ts
+#, fuzzy
 msgid "Prompt delivery uncertain"
-msgstr ""
+msgstr "Doručení promptu je nejisté"
 
 #: src/renderer/components/PrLink.tsx
 #, fuzzy
@@ -1917,16 +1992,6 @@ msgstr "Vyhledávání souborů a složek..."
 msgid "See update"
 msgstr "Zobrazit aktualizaci"
 
-#: src/renderer/hooks/useUpdateToasts.ts
-#, fuzzy
-msgid "See what changed in this release."
-msgstr "Podívejte se, co se v této verzi změnilo."
-
-#: src/renderer/hooks/useUpdateToasts.ts
-#, fuzzy
-msgid "See what changed since v{previousVersion}."
-msgstr "Podívejte se, co se změnilo od verze v{previousVersion}."
-
 #: src/renderer/window-manager/components/ConversationWindow.tsx
 #, fuzzy
 msgid "Session"
@@ -1975,6 +2040,12 @@ msgstr "Některé pracovní stromy zůstaly"
 #, fuzzy
 msgid "Something went wrong"
 msgstr "Něco se pokazilo"
+
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgctxt "screen reader: an item that can be dragged into a new order"
+msgid "sortable"
+msgstr "lze přeuspořádat"
 
 #: src/renderer/utils/format-tokens.ts
 #, fuzzy
@@ -2101,6 +2172,11 @@ msgstr "Automatizace se nespustila."
 msgid "The description is too long to start an agent with."
 msgstr "Popis je příliš dlouhý ke spuštění agenta."
 
+#: src/renderer/utils/template-vars.ts
+#, fuzzy
+msgid "The folder the shortcut runs in: the task's worktree, else the project."
+msgstr "Složka, ve které se zkratka spouští: pracovní strom úkolu, jinak projekt."
+
 #: src/renderer/utils/crash-notice.ts
 #, fuzzy
 msgid "The last run ended in a crash at {crashedAt}."
@@ -2141,6 +2217,11 @@ msgstr "Složka projektu je sama pracovním stromem git"
 msgid "The project list may be out of sync. Try again."
 msgstr "Seznam projektů možná není synchronizovaný. Zkuste to znovu."
 
+#: src/renderer/utils/template-vars.ts
+#, fuzzy
+msgid "The project's folder."
+msgstr "Složka projektu."
+
 #: src/renderer/stores/board-store/task-slice.ts
 #, fuzzy
 msgid "The running agent picks it up the next time it resumes."
@@ -2161,10 +2242,20 @@ msgstr "Shell nelze načíst"
 msgid "The shell has ended"
 msgstr "Shell byl ukončen"
 
+#: src/renderer/utils/template-vars.ts
+#, fuzzy
+msgid "The task's branch, or the terminals' branch in a Command Terminal."
+msgstr "Větev úkolu, nebo v příkazovém terminálu větev terminálů."
+
 #: src/renderer/pop-out/roots/PopOutChangesRoot.tsx
 #, fuzzy
 msgid "The task's changes could not be read"
 msgstr "Změny úkolu nelze načíst"
+
+#: src/renderer/utils/template-vars.ts
+#, fuzzy
+msgid "The task's title. Empty in a Command Terminal."
+msgstr "Název úkolu. V příkazovém terminálu je prázdný."
 
 #: src/renderer/utils/crash-notice.ts
 #, fuzzy
@@ -2191,9 +2282,14 @@ msgstr "Tento projekt už v Kangentic není."
 msgid "This task is no longer available."
 msgstr "Tato úloha již není k dispozici."
 
-#: src/renderer/hooks/usePromptSender.ts
-msgid "This task's next agent gets the prompt first."
+#: src/renderer/pop-out/roots/PopOutArtifactsRoot.tsx
+msgid "This task is no longer on the board"
 msgstr ""
+
+#: src/renderer/hooks/usePromptSender.ts
+#, fuzzy
+msgid "This task's next agent gets the prompt first."
+msgstr "Další agent tohoto úkolu dostane prompt jako první."
 
 #: src/renderer/window-manager/components/TaskDetailWindow.tsx
 #, fuzzy
@@ -2215,6 +2311,11 @@ msgstr "Tip"
 #, fuzzy
 msgid "To Do must stay the first column."
 msgstr "Sloupec K provedení musí zůstat první."
+
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "To pick up a draggable item, press the space bar. While dragging, use the arrow keys to move the item. Press space again to drop the item in its new position, or press escape to cancel."
+msgstr "Přetahovanou položku uchopíte stisknutím mezerníku. Při přetahování ji přesouvejte klávesami se šipkami. Dalším stisknutím mezerníku položku umístíte na novou pozici, klávesou Escape přetahování zrušíte."
 
 #: src/renderer/hooks/useProjectRelocation.tsx
 #, fuzzy
@@ -2256,10 +2357,10 @@ msgstr "Neznámý"
 msgid "Unknown error"
 msgstr "Neznámá chyba"
 
-#: src/renderer/hooks/useUpdateToasts.ts
+#: src/renderer/utils/rate-limit-window.ts
 #, fuzzy
-msgid "Updated to v{version}"
-msgstr "Aktualizováno na v{version}"
+msgid "Usage"
+msgstr "Využití"
 
 #: src/renderer/hooks/useUpdateToasts.ts
 #, fuzzy

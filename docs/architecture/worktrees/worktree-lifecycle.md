@@ -11,9 +11,9 @@ sources:
   - resource: src/main/git/git-checks.ts
   - resource: src/main/git/git-fetch-scheduler.ts
   - resource: src/main/git/fetch-throttle.ts
-  - resource: src/shared/slugify.ts
-  - resource: src/shared/worktree-choice.ts
-  - resource: src/shared/worktree-refusals.ts
+  - resource: src/shared/utils/slugify.ts
+  - resource: src/shared/git/worktree-choice.ts
+  - resource: src/shared/git/worktree-refusals.ts
   - resource: src/main/ipc/handlers/task-branch.ts
   - resource: src/main/ipc/helpers/task-git.ts
   - resource: src/main/transition-engine/session-startup/missing-worktree.ts
@@ -43,7 +43,7 @@ Each task gets its own git worktree so agents work in isolation. Multiple agents
 ## Branch Naming
 
 Format: `{slug}-{taskId8}`, whatever the base branch (`computeAutoBranchName` in
-`src/shared/slugify.ts`).
+`src/shared/utils/slugify.ts`).
 
 - `slug` - the task title, lowercased, each run of non-alphanumerics turned into one hyphen,
   hyphens trimmed from both ends, cut to 20 characters, then trailing hyphens trimmed again
@@ -221,7 +221,7 @@ persisted: the task keeps its worktree.
 | Reason | Condition | Why |
 |--------|-----------|-----|
 | `reused` (return only) | A worktree already exists at `task.worktree_path` and is genuinely present on disk | Idempotent short-circuit inside `WorktreeManager.ensureWorktree` - `worktree_path` stays exactly what it already was. Recreating a live worktree would be wasted work; `ensureTaskWorktree` runs the base-drift probe on this path instead. |
-| `disabled` | `worktreesEnabled` is `false` for the project, or the task's `use_worktree` is `0` | One rule decides it, `taskUsesWorktree` in `src/shared/worktree-choice.ts`, which the New Task dialog and the branch hint read too. The [`git.worktreesEnabled`](../../settings/app-config.md#git) row says how the feature switch and the task's own choice combine. A NULL `use_worktree` means Worktree. Checked after the `reused` short-circuit, so a task with a live worktree keeps it, and before the structural reasons below. |
+| `disabled` | `worktreesEnabled` is `false` for the project, or the task's `use_worktree` is `0` | One rule decides it, `taskUsesWorktree` in `src/shared/git/worktree-choice.ts`, which the New Task dialog and the branch hint read too. The [`git.worktreesEnabled`](../../settings/app-config.md#git) row says how the feature switch and the task's own choice combine. A NULL `use_worktree` means Worktree. Checked after the `reused` short-circuit, so a task with a live worktree keeps it, and before the structural reasons below. |
 | `not-a-repo` | The project is not a git repository | Nothing to branch from. |
 | `nested-worktree` | The project path itself is inside a worktree (`isInsideWorktree(this.projectPath)`) | Prevents nesting a worktree inside a worktree - a worktree checkout is never itself a valid parent for another `git worktree add`. |
 | `no-commits` | The repository has **no commits** (`hasCommits` in `src/main/git/git-checks.ts`) | A freshly `git init`-ed repo has an unborn HEAD: the branch exists in name only, so `git worktree add` fails with `fatal: invalid reference: <branch>`. This is the state Kangentic produces itself when it initialises a repo for a folder that had none (see `ensureGitRepo`), and the user's next action is usually a task move. Worktrees start working on their own once there is a first commit. |
@@ -239,7 +239,7 @@ Turning a worktree on from the edit form (`TASK_SWITCH_BRANCH`'s enable path) tr
 refusal, not a failure. When `ensureTaskWorktree` comes back with no worktree and a recorded reason
 other than `worktree-missing`, the handler puts `use_worktree`, `base_branch` and the skip reason
 back as they were. It then throws a `RefusalError` with that reason's English sentence from
-`src/shared/worktree-refusals.ts`, and the edit form's toast shows the same reason translated.
+`src/shared/git/worktree-refusals.ts`, and the edit form's toast shows the same reason translated.
 The handler clears the skip reason before the call, so a reason left from an earlier start is never
 read as this one, and puts the earlier reason back when the start fails without recording its own.
 No worktree and no recorded reason is still a plain `Error`, reported as a defect
@@ -392,7 +392,7 @@ forgotten.
 
 ## Hook Delivery
 
-Four bridge scripts integrate Claude Code's hook system with Kangentic's UI.
+The bridge scripts below integrate Claude Code's hook system with Kangentic's UI.
 
 ### Bridge Scripts
 
@@ -405,6 +405,7 @@ All in `src/main/agent/`:
 | `plan-approval-bridge.js` | stdout, plus one `plan_approval_sent` or `tool_approval_sent` line in `events.jsonl` | `PermissionRequest`, matcher `ExitPlanMode`; and matcher `mcp__.*|Artifact` for the tool approval entry | Approves the plan when the session's `plan-approval.json` says to, and while it does, an allowed MCP tool plan mode asks about and a built-in Artifact read, list or publish (no allow rule needed; a delete still prompts); otherwise prints nothing (see [Bridge scripts](../../integrations/agents/bridge-scripts.md#plan-approval-bridgejs)) |
 | `background-shell-hint-bridge.js` | stdout | `PostToolUse`, matcher `Bash\|PowerShell` for Claude (Qwen, Gemini and Copilot match their own launch tools) | Tells the agent a background command keeps its task working and how to mark it as a service. Registered only for a task session whose MCP URL names it (see [Bridge scripts](../../integrations/agents/bridge-scripts.md#background-shell-hint-bridgejs)) |
 | `browser-policy-bridge.js` | stdout | `PreToolUse`, matcher covering the browser-automation MCP servers (Claude) | Denies a Playwright, Puppeteer, chrome-devtools or Claude in Chrome tool while Browser automation is on, read live from the global config, and points the agent at `kangentic_browser_open_pane` (see [Bridge scripts](../../integrations/agents/bridge-scripts.md#browser-policy-bridgejs)) |
+| `design-edit-bridge.js` | stdout | `PreToolUse`, matcher `Edit\|Write\|MultiEdit\|NotebookEdit` (a Design agent only) | Refuses a file edit outside the drawing folder and the temp folder (see [Bridge scripts](../../integrations/agents/bridge-scripts.md#design-edit-bridgejs)) |
 
 The event bridge injects into all 18 Claude Code hook events: `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `UserPromptSubmit`, `Stop`, `StopFailure`, `PermissionRequest`, `SessionStart`, `SessionEnd`, `SubagentStart`, `SubagentStop`, `Notification`, `PreCompact`, `TeammateIdle`, `TaskCompleted`, `ConfigChange`, `WorktreeCreate`, `WorktreeRemove`. See [Claude Code](../../integrations/agents/claude-code.md#hook-injection) for the full mapping.
 
@@ -430,13 +431,13 @@ All Kangentic artifacts stay in `.kangentic/` -- nothing is written to `.claude/
 
 ### Hook Identification
 
-A command is a Kangentic hook (`isKangenticHookCommand`) when it names a known bridge (`activity-bridge`, `event-bridge`, `plan-approval-bridge`, `background-shell-hint-bridge` or `browser-policy-bridge`) AND carries one of these markers:
+A command is a Kangentic hook (`isKangenticHookCommand`) when it names a known bridge (`activity-bridge`, `event-bridge`, `plan-approval-bridge`, `background-shell-hint-bridge`, `browser-policy-bridge` or `design-edit-bridge`) AND carries one of these markers:
 - `.kangentic` or `/kangentic/` in a path (a session directory, a workspace bridge copy, a source checkout, a Windows install)
 - the events path named through `env:KANGENTIC_EVENTS_PATH`
-- for a `background-shell-hint-bridge` command, a base64 spec that names `kangentic_mark_background_service`; for a `browser-policy-bridge` command, one that names `kangentic_browser_open_pane`
+- for a `background-shell-hint-bridge` command, a base64 spec that names `kangentic_mark_background_service`; for a `browser-policy-bridge` command, one that names `kangentic_browser_open_pane`; for a `design-edit-bridge` command, one that names `kangentic_artifact_save`
 - the exact path the running app ships that bridge at
 
-The first three hold wherever the app is installed, so they also catch a hook an earlier install wrote from another path. Requiring a bridge name plus a marker prevents false positives on user-defined hooks with similar names. The `activity-bridge` check is for backwards compatibility with older session directories. The current bridge scripts are `event-bridge`, `plan-approval-bridge`, `background-shell-hint-bridge` and `browser-policy-bridge`.
+The first three hold wherever the app is installed, so they also catch a hook an earlier install wrote from another path. Requiring a bridge name plus a marker prevents false positives on user-defined hooks with similar names. The `activity-bridge` check is for backwards compatibility with older session directories. The current bridge scripts are `event-bridge`, `plan-approval-bridge`, `background-shell-hint-bridge`, `browser-policy-bridge` and `design-edit-bridge`.
 
 ## Session Directory
 
@@ -480,6 +481,8 @@ Task moved to Done
   → Confirmation dialog ONLY when the worktree has uncommitted files or unpushed
     commits (or the git probe fails). A clean move is recoverable (branch +
     session preserved, worktree restored on resume) and proceeds without asking.
+    A phone's move gets the same check in main and is refused with `unsaved-work`
+    until it is sent again confirmed (mobile-bridge/capability-verbs.md#move-task).
   → Session suspended (PTY killed, DB record preserved)
   → Status: suspended
   → Pop-out windows closed and offscreen browser lane destroyed (closeTaskWindows), after the session ends and before the removal below
@@ -488,6 +491,8 @@ Task moved to Done
     the background and never while a Post-Worktree Script runs (see "Done removal"
     below). Removed in place, as before, only when the rename fails
   → branch_name and session files preserved on disk for resume
+  → Local artifacts kept, unless config.artifacts.onDone is delete, which removes them on the
+    move (see [Artifact tools](../../integrations/mcp-server/artifact-tools.md))
   → Task archived
 
 Task moved back from Done (into any non-todo, non-done column)
@@ -511,6 +516,7 @@ Task deleted
   → Pop-out windows closed and offscreen browser lane destroyed (closeTaskWindows) before the reap and the removal
   → Full cleanup: session killed, session records and their folders removed (`removeSessionFolders`), worktree removed, branch deleted (if config.git.autoCleanup)
   → Agent adapters notified so they can drop per-directory state (see below)
+  → The task's local artifacts folder, `.kangentic/artifacts/<taskId>/`, removed
 
 App closed
   → All sessions marked suspended in DB (synchronous)
@@ -620,7 +626,7 @@ With no valid marker (every project before this shipped, a copied folder, a move
 - **`retryFailedDoneCleanups()`** - Every Done task whose `worktree_path` is still set: a removal that failed, or a quit before the Done move reached it. It moves the worktree aside as a Done move does, and removes it in place only when that fails. It takes the startup sweep's verdict (`sweepTerminalTaskLeftovers` runs first in `cleanupStaleResourcesAsync`), so a removal that fails on a folder the sweep left a process in is counted, not reported. So is a removal that fails `EBUSY` on Windows on the folder itself or on the `rmdir` of a folder inside it, with no holder seen (see [Counted, not reported](../../telemetry/error-reporting.md)). The sweep runs once per launch, and a later open in the same launch gets its verdict again.
 - **The spare worktree's startup pass** (`sweepSpareWorktreesAtOpen`, beside `cleanupStaleResourcesAsync`) - Discards a `spare_` folder no task names whose build was cut off (no ready record) or whose settings are stale, and keeps a ready one. The orphan sweep never takes a `spare_` folder. See [The spare worktree](worktree-creation.md#the-spare-worktree).
 - **`scheduleRemovedWorktreeDeletion()`** - Starts the deleter on `.kangentic/removed-worktrees/`, so a copy a quit left behind is deleted on the next open. Starting it again while it runs only makes it list the folder once more.
-- **`pruneOrphanedDirectories()`** - Clears folders under `worktrees/`, `sessions/` and `tasks/` that no row or live session names and that are past a 10 minute grace. It counts first and clears nothing in a folder where 5 or more orphans are over half of it, reporting that refusal to Sentry with how old the newest orphan is and how many tasks the database holds, both as buckets. `worktrees/` and `tasks/` entries move to `.kangentic/set-aside/<kind>/`, because a worktree can hold uncommitted work and a task folder holds attachments with no other copy. `sessions/` entries are deleted. A failed move keeps the folder.
+- **`pruneOrphanedDirectories()`** - Clears folders under `worktrees/`, `sessions/`, `tasks/` and `artifacts/` that no row or live session names and that are past a 10 minute grace. It counts first and clears nothing in a folder where 5 or more orphans are over half of it, reporting that refusal to Sentry with how old the newest orphan is and how many tasks the database holds, both as buckets. `worktrees/`, `tasks/` and `artifacts/` entries move to `.kangentic/set-aside/<kind>/`, because a worktree can hold uncommitted work, a task folder holds attachments with no other copy, and an artifacts folder holds the pages and canvases a task's agents saved. `sessions/` entries are deleted. A failed move keeps the folder.
 - **`purgeExpiredSetAside()`** - Deletes what has been set aside for 14 days, read from the time in the entry's name, because a rename keeps the old mtime. To restore one, move it back by hand before then.
 - **`sweepExpiredUploads()`** - Deletes what a phone uploaded into `.kangentic/uploads/` once it is past keeping: a day after it began when it was never pasted, a week after its paste (a `.pasted` marker) when it was. The running app's own timers cover the same cases, counting the unused day from the last piece rather than the start; this pass covers what a quit left. It keeps a name the upload store did not write and an upload the store still holds ([Scope](../../integrations/mobile-bridge/scope.md), protocol 0.32.0).
 
@@ -637,7 +643,7 @@ With no valid marker (every project before this shipped, a copied folder, a move
 
 ## Safety
 
-- **No git contamination** -- `.claude/commands/` excluded from worktrees via sparse-checkout (commands walk up, so exclusion prevents duplicates). `.claude/skills/` and `.claude/agents/` are kept in worktrees (they do not walk up and must be present). `.claude/settings.json` is present (from git). `settings.local.json` is untracked and gitignored. Hooks are delivered via `--settings` flag for all sessions (main repo and worktree) -- Kangentic never writes to `.claude/settings.local.json`.
+- **No git contamination** -- `.claude/commands/` excluded from worktrees via sparse-checkout (commands walk up, so exclusion prevents duplicates). `.claude/skills/` and `.claude/agents/` are kept in worktrees (they do not walk up and must be present). `.claude/settings.json` is present (from git). `settings.local.json` is untracked and excluded through `.git/info/exclude`. Hooks are delivered via `--settings` flag for all sessions (main repo and worktree) -- Kangentic never writes to `.claude/settings.local.json`.
 - **Hook identification** -- a bridge name plus a Kangentic marker (see Hook Identification above) prevents touching user hooks.
 - **Backup on strip** -- `stripKangenticHooks()` backs up settings before modification, restores on failure.
 - **Orphan dedup** -- on session resume, old PTY is killed and its file paths nulled before new PTY spawns. Prevents stale `onExit` handlers from deleting files the new session needs.

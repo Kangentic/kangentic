@@ -6,6 +6,7 @@
  * at quit. After the project's board has loaded, the panel reopens only when:
  *
  *  - the record names THIS project;
+ *  - the user has left the Updates page a first launch on a new version opens on;
  *  - main's restore has settled (the wait), and that project is still current;
  *  - the panel is not already showing;
  *  - at least one Command Terminal of the project came back.
@@ -42,6 +43,8 @@ import {
 import { useConfigStore } from '../../src/renderer/stores/config-store';
 import { useProjectStore } from '../../src/renderer/stores/project-store';
 import { useSessionStore } from '../../src/renderer/stores/session-store';
+import { useAnnouncementsStore } from '../../src/renderer/stores/announcements-store';
+import { useUpdaterStore } from '../../src/renderer/stores/updater-store';
 import { DEFAULT_CONFIG, type Project, type Session } from '../../src/shared/types';
 
 const PROJECT_ID = 'proj-restored';
@@ -104,6 +107,8 @@ describe('reopenCommandTerminalPanelAfterRestart', () => {
     syncSessionsMock.mockResolvedValue(true);
     recordOpenProject(PROJECT_ID);
     useProjectStore.setState({ currentProject: makeProject(PROJECT_ID) });
+    useUpdaterStore.setState({ launchChecked: true, landing: false, pageOpen: false });
+    useAnnouncementsStore.setState({ pageOpen: false });
     useSessionStore.setState({
       sessions: [makeTerminal({ id: 'restored-1' })],
       commandBarVisible: false,
@@ -465,6 +470,55 @@ describe('reopenCommandTerminalPanelAfterRestart', () => {
 
       expect(useSessionStore.getState()._pendingOpenCommandTerminal).toBe(false);
       expect(isPanelEnterSkipped()).toBe(false);
+    });
+  });
+
+  // The first launch on a new version opens on the Updates page. The panel covers
+  // it, and the page opening over a panel hides it, which erases the record.
+  describe('the Updates page a launch opens on', () => {
+    /** Long enough for every await in the reopen to have run. */
+    const settle = () => new Promise<void>((resolve) => { setTimeout(resolve, 0); });
+    const armed = () => useSessionStore.getState()._pendingOpenCommandTerminal;
+
+    it('holds the panel until the user leaves the page, then reopens it', async () => {
+      useUpdaterStore.setState({ landing: true, pageOpen: true });
+      const reopening = reopenCommandTerminalPanelAfterRestart(PROJECT_ID);
+      await settle();
+      expect(armed()).toBe(false);
+      // Nothing is on its way while the user reads, so the toggle does not spin.
+      expect(useSessionStore.getState().commandBarOpening).toBe(false);
+
+      useUpdaterStore.setState({ landing: false, pageOpen: false });
+      await reopening;
+      expect(armed()).toBe(true);
+    });
+
+    it('waits for the launch check too, which a fast restore can beat', async () => {
+      useUpdaterStore.setState({ launchChecked: false });
+      const reopening = reopenCommandTerminalPanelAfterRestart(PROJECT_ID);
+      await settle();
+      expect(armed()).toBe(false);
+
+      useUpdaterStore.getState().finishLaunchCheck({ landing: true, previousVersion: '0.1.0', runningVersion: '0.2.0' });
+      await settle();
+      expect(armed()).toBe(false);
+
+      useUpdaterStore.setState({ landing: false, pageOpen: false });
+      await reopening;
+      expect(armed()).toBe(true);
+    });
+
+    it('stays shut, with the record kept, when the user left for another page', async () => {
+      useUpdaterStore.setState({ landing: true, pageOpen: true });
+      const reopening = reopenCommandTerminalPanelAfterRestart(PROJECT_ID);
+      await settle();
+
+      useAnnouncementsStore.setState({ pageOpen: true });
+      useUpdaterStore.setState({ landing: false, pageOpen: false });
+      await reopening;
+
+      expect(armed()).toBe(false);
+      expect(configSetMock).not.toHaveBeenCalled();
     });
   });
 

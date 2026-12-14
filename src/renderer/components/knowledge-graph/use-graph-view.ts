@@ -18,7 +18,7 @@ import type {
   KnowledgeGraphGranularity,
   KnowledgeGraphSnapshot,
 } from '../../../shared/types';
-import { sumIndex } from '../../../shared/index-summary';
+import { sumIndex } from '../../../shared/retrieval/index-summary';
 import { composeIslands, type ComposedIslands, type Island, type IslandSource } from './compose-islands';
 
 export interface GraphView {

@@ -126,6 +126,8 @@ function makeDeps(args: { columnMessage: string | null; columnMode?: 'immediate'
   const sessionRepo = {
     getLatestForTask: vi.fn(() => null),
     getLatestForTaskByTypeAndIsolation: vi.fn(() => undefined),
+    findByAnyId: vi.fn((): unknown => undefined),
+    markMessagesOwed: vi.fn(() => true),
   };
   const engine = {
     executeTransition: vi.fn(async (
@@ -426,12 +428,68 @@ describe('spawnAgent when the concurrency cap queued the session', () => {
     expect(deps.deliveryDetails).toEqual([QUEUED_WITH_THE_AGENT]);
   });
 
+  // A slash command cannot follow the task's prompt on the command line, so it
+  // is typed once the agent starts. Until then nothing but the record holds it:
+  // a Pause or a quit while the card waited lost it, and the log said Sent.
+  it('keeps a column command it has yet to type on the queued record, and says it is queued', async () => {
+    const deps = makeDeps({ columnMessage: '/merge-pull-request', typedOpening: null, runId: 'run-1' });
+    deps.context.sessionManager.getSession.mockReturnValue({ id: ADOPTED_SESSION_ID, status: 'queued' });
+    deps.scheduleKeystrokes.mockImplementation(() => undefined);
+
+    await runSpawn(deps, makeHandle(), false);
+
+    expect(deps.scheduleKeystrokes).toHaveBeenCalledTimes(1);
+    expect(deps.sessionRepo.markMessagesOwed).toHaveBeenCalledWith(
+      ADOPTED_SESSION_ID, LANE_ID, [{ message: '/merge-pull-request', mode: 'immediate', runId: 'run-1' }],
+    );
+    expect(deps.deliveryDetails).toEqual([QUEUED_WITH_THE_AGENT]);
+  });
+
+  it.each([
+    ['says nothing when a Pause ends the wait, since Resume sends the command', 'suspended', 0],
+    ['tells the user the command did not run when nothing will send it', 'exited', 1],
+  ] as const)('%s', async (_name, recordStatus, notices) => {
+    const deps = makeDeps({ columnMessage: '/merge-pull-request', typedOpening: null });
+    deps.context.sessionManager.getSession.mockReturnValue({ id: ADOPTED_SESSION_ID, status: 'queued' });
+    deps.scheduleKeystrokes.mockImplementation((_taskId, sessionId, commands, options) => {
+      deps.sessionRepo.findByAnyId.mockReturnValue({
+        status: recordStatus,
+        owed_messages: JSON.stringify({ swimlaneId: LANE_ID, messages: [{ message: '/merge-pull-request', mode: 'immediate' }] }),
+      });
+      options.onOutcome?.({
+        taskId: TASK_ID, sessionId, outcome: 'failed', textReachedAgent: false, reason: 'The session stopped before it started.',
+        commands: commands.map((command) => command.text), unconfirmedCommands: [],
+      } as never);
+    });
+
+    await runSpawn(deps, makeHandle(), false);
+
+    expect(deps.scheduleKeystrokes).toHaveBeenCalledTimes(1);
+    expect(deps.autoCommandNotices()).toHaveLength(notices);
+  });
+
+  it('never keeps held messages with it: they go back on hold by themselves', async () => {
+    const message = 'Run the tests before you finish.';
+    const deps = makeDeps({ columnMessage: message, typedOpening: null });
+    deps.context.sessionManager.getSession.mockReturnValue({ id: ADOPTED_SESSION_ID, status: 'queued' });
+    vi.mocked(claimHeldMessages).mockReturnValue(makeHeldClaim('Lower the cap to 3.'));
+    const startAgent = deps.engine.resumeSuspendedSession.getMockImplementation()!;
+    // A CLI whose resume takes no prompt: both are typed, as one message.
+    deps.engine.resumeSuspendedSession.mockImplementation(async () => ({ ...await startAgent(), unsentPrompt: message }) as never);
+
+    await runSpawn(deps, makeHandle(), true, { projectId: PROJECT_ID, settingsSourceLane: makeLane() });
+
+    expect(deps.sessionRepo.markMessagesOwed).toHaveBeenCalledTimes(1);
+    expect(deps.sessionRepo.markMessagesOwed).toHaveBeenCalledWith(ADOPTED_SESSION_ID, LANE_ID, [{ message, mode: 'immediate' }]);
+  });
+
   it('answers the column message with no detail, which logs Sent, when its spawn is running', async () => {
     const deps = makeDeps({ columnMessage: '/merge-pull-request', typedOpening: null });
 
     await runSpawn(deps, makeHandle(), true);
 
     expect(deps.deliveryDetails).toEqual([undefined]);
+    expect(deps.sessionRepo.markMessagesOwed).not.toHaveBeenCalled();
   });
 
   it('never types, and reports nothing, when the queued session ends instead', async () => {

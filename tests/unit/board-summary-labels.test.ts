@@ -234,6 +234,52 @@ describe('handleBoardSummary - label vocabulary wiring', () => {
 });
 
 // ---------------------------------------------------------------------------
+// handleBoardSummary - agent slots
+//
+// #1409: an agent told the owner the cap was 8 (the docs' default) when it was
+// 20, because nothing it could call reported the live cap.
+// ---------------------------------------------------------------------------
+
+describe('handleBoardSummary - agent slots', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockSwimlaneList.mockReturnValue([{ id: 'lane-1', name: 'To Do', role: 'todo', is_archived: 0 }]);
+    mockTaskList.mockReset();
+    mockTaskList.mockReturnValue([]);
+    mockTaskListArchived.mockReturnValue([]);
+    mockBacklogList.mockReturnValue([]);
+    mockSessionListAllSummaries.mockReturnValue({});
+  });
+
+  it('prints the live cap with what runs and waits, and labels the data as this computer\'s', async () => {
+    const context = { ...makeContext(), readAgentSlots: () => ({ running: 3, queued: 2, cap: 20 }) } as unknown as CommandContext;
+
+    const result = await handleBoardSummary({}, context);
+
+    expect(result.message).toContain(
+      'Agent slots (this computer, all projects): 3 of 20 running, 2 queued. Set by Max concurrent sessions (default 8).',
+    );
+    expect((result.data as { agentSlots: unknown }).agentSlots).toEqual({ running: 3, queued: 2, cap: 20, location: 'local' });
+  });
+
+  it('says no limit when the Agent queue switch is off, and still counts what waits on a column', async () => {
+    const context = { ...makeContext(), readAgentSlots: () => ({ running: 12, queued: 2, cap: null }) } as unknown as CommandContext;
+
+    const result = await handleBoardSummary({}, context);
+
+    expect(result.message).toContain('Agent slots (this computer, all projects): 12 running, 2 queued, no limit.');
+    expect((result.data as { agentSlots: { cap: number | null } }).agentSlots.cap).toBeNull();
+  });
+
+  it('leaves the line and the field out when the context cannot read the slots', async () => {
+    const result = await handleBoardSummary({}, makeContext());
+
+    expect(result.message).not.toContain('Agent slots');
+    expect(result.data).not.toHaveProperty('agentSlots');
+  });
+});
+
+// ---------------------------------------------------------------------------
 // handleBoardSummary - the done lane's presentation
 //
 // listBoardColumns (not listActiveSwimlanes) is what makes the done lane show

@@ -107,12 +107,13 @@ through a queue of `GITLAB_CONCURRENCY` (3).
 - **The head.** `head.sha` is the merge request's `sha` and the branch its `source_branch`. When
   `source_project_id` differs from `target_project_id` it is a fork's, and one
   `GET projects/:source_project_id` names the fork by `path_with_namespace`, kept per project id so a
-  refresh does not ask again. A source project that answers 404 or names no path gives the head the
+  refresh does not ask again. A source project that answers 404 or 403, or names no path, gives the head the
   repository `UNNAMED_FORK_REPOSITORY`, never null, so the fork is not read as the project's own
   branch and offered for publishing. `maintainerCanPush` is true when `allow_collaboration` is set or the
   project's `permissions` give the viewer Developer or above (project or group access), false when
   collaboration is off and the viewer has less, and null otherwise. `headRepositoryUrl` swaps
-  origin's whole project path, subgroups included.
+  origin's whole project path, subgroups included. Known gap: an https remote to a server under a
+  path prefix loses the prefix, so its URL for the fork is wrong.
 
 ## Merge readiness
 

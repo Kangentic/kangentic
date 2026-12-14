@@ -1,4 +1,4 @@
-import { stripAnsiControlCodes } from '../../../../shared/ansi-strip';
+import { stripAnsiControlCodes } from '../../../../shared/terminal/ansi-strip';
 import {
   type SessionUsage,
   type SessionUsagePatch,

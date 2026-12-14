@@ -26,7 +26,7 @@ import type {
   TranscriptHistoryPage,
   TranscriptTimelineResponse,
 } from '../../../shared/types';
-import { truncationNoticeText } from '../../../shared/conversation-history';
+import { truncationNoticeText } from '../../../shared/conversation/conversation-history';
 import {
   buildPagingWindow,
   entryNearPosition,

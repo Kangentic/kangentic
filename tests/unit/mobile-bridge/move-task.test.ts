@@ -24,6 +24,16 @@ vi.mock('../../../src/main/ipc/handlers/task-move', () => ({
   handleTaskMove: handleTaskMoveMock,
 }));
 
+/** The target column's live cards: the count the phone sends as "last". */
+let laneCards: unknown[] = [];
+vi.mock('../../../src/main/ipc/helpers/project-repos', () => ({
+  getProjectRepos: () => ({ tasks: { list: () => laneCards } }),
+}));
+
+// Pinned on its own in move-unsaved-work.test.ts; here it only passes or refuses.
+const refuseMoveOverUnsavedWork = vi.hoisted(() => vi.fn());
+vi.mock('../../../src/main/mobile-bridge/handlers/move-unsaved-work', () => ({ refuseMoveOverUnsavedWork }));
+
 import type { CapabilityRequestMessage } from '@kangentic/protocol';
 import { handleMoveTask } from '../../../src/main/mobile-bridge/handlers/move-task';
 import type { IpcContext } from '../../../src/main/ipc/ipc-context';
@@ -58,7 +68,10 @@ describe('handleMoveTask', () => {
   let consoleError: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
+    laneCards = [{}, {}, {}, {}];
     handleTaskMoveMock.mockClear();
+    refuseMoveOverUnsavedWork.mockReset();
+    refuseMoveOverUnsavedWork.mockResolvedValue(null);
     consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
   });
 
@@ -122,6 +135,20 @@ describe('handleMoveTask', () => {
     // move used to land in the DB and tell nobody, leaving the desktop card
     // rendering in the column it had just left.
     expect(passedOrigin).toBe('mobile');
+  });
+
+  it('answers the unsaved-work refusal and starts no move', async () => {
+    const refusal = { type: 'capability-response', requestId: 'req-1', ok: false, error: 'unsaved', code: 'unsaved-work' };
+    refuseMoveOverUnsavedWork.mockResolvedValue(refusal);
+
+    expect(await handleMoveTask(fakeRequest(MOVE_PAYLOAD), fakeContext())).toBe(refusal);
+    expect(handleTaskMoveMock).not.toHaveBeenCalled();
+  });
+
+  it('names no position for a move to the end, whose count can be a place mid-column', async () => {
+    await handleMoveTask(fakeRequest({ ...MOVE_PAYLOAD, targetPosition: 4 }), fakeContext());
+
+    expect(handleTaskMoveMock.mock.calls[0][1]).toEqual({ taskId: 't-1', targetSwimlaneId: 'lane-1' });
   });
 
   it('answers as soon as the move commits, while the side effects are still running', async () => {

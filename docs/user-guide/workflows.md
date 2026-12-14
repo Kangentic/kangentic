@@ -16,21 +16,40 @@ stops waiting for it.
 
 **The Workflows page.** Workflows is an item on the app rail, under Usage (Mod+Shift+L). It
 opens on a list of every workflow on every project in four sections: Running, Paused, Draft and
-Finished, each newest first. A section with no workflows is not shown. Each section's heading folds
-it, and the fold is remembered. Each row shows the workflow's name, the projects its tasks are on
-(its home first), its state, its progress, when it was made, and how long it has run. A row opens
-its workflow, and a project chip on it opens that project's board instead (in a Workflows window of
-its own a chip is a plain tag, since that window has no board). When the list is narrower than
-about 1140px, the projects and the run time are left out. The toolbar narrows the list to some projects,
+Finished, each newest first. A section with no workflows is not shown. While the list is first read
+the page shows only its header and a spinner, and a read that fails says so with a Retry button.
+Each section's heading folds it, and the fold is remembered. Each row shows the workflow's name, its state, the projects its
+tasks are on (its home first), its progress, its activity, when it was made, and how long it has
+run. A row opens its workflow, and a project chip on it opens that project's board instead (in a
+Workflows window of its own a chip is a plain tag, since that window has no board). When the list
+is narrower than about 1140px, the projects and the run time are left out, and the date it was made
+shows only past about 1550px.
+
+The progress pill has one dot per task: green for done, blue and slowly breathing for an agent
+working, amber for one waiting on you, and grey for a task with nothing running. Past 12 tasks the
+done and the idle tasks become one bar each, and past 8 live agents every kind is one bar sized by
+its share. Its tooltip counts each. **Activity** names the most urgent task of a running workflow,
+in the Agent Monitor's words: a task waiting on you first, the one that has waited longest, with
+an amber clock chip, then a working one. Its tooltip lists every task with an agent running. A
+workflow with no agent running shows a faint dash. The toolbar narrows the list to some projects,
 searches it by name (a match shows even inside a folded section), and holds New workflow. The rail
 item's mark is green while a workflow runs (one whose every working task is paused reads Paused and
 does not count) and amber when a running or paused one has a stalled
 task. From anywhere else the rail item, or the shortcut, brings the page back where you left it;
 on the page it goes back to the list.
 
-**An open workflow.** A row opens its workflow across the page. The header starts with a back
-arrow and Workflows, sitting where the list's title does. It goes back to the list. Then come
-the name, whose chevron menu holds Rename and Delete workflow, the lifecycle button (Start, Running, which pauses it, or Resume), the progress, Find a task, which
+**An open workflow.** A row opens its workflow across the page. The header starts with a
+breadcrumb that reads where you came from, then Workflows, then the workflow's name, with its first
+crumb where the list's title sits. Opened from a board card, the first crumb is that board's project,
+and it takes you back to the board. Opened from a task window over the Agent Monitor, it is the Agent
+Monitor, and it reopens it. Opened from the list or the rail, it is the open project when the
+workflow has tasks on its board, otherwise the workflow's home project. The page forgets where you
+came from once you step off the workflow. In a Workflows window of its own there is no project
+crumb. Workflows goes to the list, and so does Escape. A single tap of the mouse back button goes
+back to where you came from, or to the list when the page was opened from there. When the header runs
+short of room, the project's word goes first and then the Workflows word, and each crumb keeps its
+icon with its name in a tip. The name's chevron menu holds Rename and Delete workflow. Then come
+the lifecycle button (Start, Running, which pauses it, or Resume), the progress, Find a task, which
 narrows the canvas to the tasks whose title or number matches, and Open in new window. The canvas
 in the middle draws each task as its card with the links between them, and the inspector on the
 right shows the run order, or the selected task's route (with its Run and Wait columns, where a
@@ -71,7 +90,8 @@ branches and default base branch, its Worktrees setting, its default agent, and 
 Profiles. Choosing another project resets the task's route to every column of that board, and its
 base branch and profile. Start creates the tasks, with those settings, in To Do
 (the ones with nothing to wait for start at once) and moves the To Do task the workflow was made
-from, if any, to Done. A task can go on another project's board; the inspector then names each
+from, if any, to Done. When the plan makes a task wait that has already started, the confirm lists
+it instead, and Start resets it to To Do, which loses its progress. A task can go on another project's board; the inspector then names each
 task's board. Delete removes a workflow that has not started, with its planned tasks; once
 started, its unfinished tasks stay where they are as ordinary tasks. When some of them never
 started (still in To Do, with no session ever, no worktree, and never in another column), the
@@ -132,7 +152,8 @@ work already in flight; from then on the workflow drives it like any of its task
 the same for a task on any board over MCP. A control that would break a rule stays in place,
 disabled, and its tooltip says why (a task that has started cannot get a new blocker; a step it has
 reached cannot change). Before Start, a planned task that takes in a started board task cannot wait
-either: Add blocker and a drawn link stay open on it and refuse with that reason. Remove takes a
+either: Add blocker and a drawn link stay open on it and refuse with that reason. An agent's plan
+can make it wait, and Start then resets it. Remove takes a
 task out of the workflow.
 
 **Moving on.** When a task's agent finishes a turn, the Automation agent (Settings > Workflows)
@@ -256,8 +277,9 @@ you get the stall notice instead. Other agents are not checked for this yet. If 
 Claude Code's limit on a foreground command past 20 minutes, a long command can be interrupted.
 
 When the nudges run out, or a check cannot run for a whole schedule, you get one notice, "Workflow
-stalled", on your desktop and your paired phone. The card and the open workflow's header show
-Stalled with why on hover. Through an outage Kangentic keeps checking every hour, so when the
+stalled", on your desktop and your paired phone. The task's card wears the amber pennant until the
+task moves on, also while its agent is paused or if it never started. A working agent or an open
+prompt shows its own mark instead. Through an outage Kangentic keeps checking every hour, so when the
 service comes back the task moves on by itself. If you answer a stalled task and it stops again
 later, recovery starts over for it, with its own notice. A start that keeps failing for 30
 minutes and a hung turn the interrupt does not end get the notice too. Pausing the workflow
@@ -328,7 +350,8 @@ agent, such as a column message, wait for its Resume. The automation log says so
 While paused, you can also drag a started card back to To Do. It keeps its links, so it waits for
 its blockers again and starts once they are in Done and the workflow runs. The move ends its session
 and removes its worktree like any move to To Do, and the Reset confirm shows only when that would
-lose work. An agent does the same with `kangentic_send_workflow_task_to_todo`. Removing a task from
+lose work. An agent does the same with `kangentic_send_workflow_task_to_todo`, which asks you first
+when it would lose work. Removing a task from
 the workflow instead drops its links, and the tasks that waited only on it stop waiting.
 
 **Reopening a done task.** You can drag a card out of Done even while its workflow runs, to work on

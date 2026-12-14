@@ -1,15 +1,18 @@
-import type { PopOutAdoption, PopOutDescriptor, PopOutKind, PopOutParamsByKind } from './pop-out';
-import type { BoardPromptLibrary } from './board-prompts';
-import type { ModelLicenseId } from './model-licenses';
-import type { EmbeddingTier } from './embedding-models';
-import type { DictationMode } from './dictation-presets';
-import type { BackgroundCommandSupport } from './background-command-spec';
+import type { PopOutAdoption, PopOutDescriptor, PopOutKind, PopOutParamsByKind } from './pop-out/pop-out';
+import type {
+  BoardPromptChange, BoardPromptChangeResult, BoardPromptEntry, BoardPromptFiles,
+} from './board/board-prompts';
+import type { LegacyBoardPromptLibrary } from './board/board-prompts-legacy';
+import type { ModelLicenseId } from './dictation/model-licenses';
+import type { EmbeddingTier } from './retrieval/embedding-models';
+import type { DictationMode } from './dictation/dictation-presets';
+import type { BackgroundCommandSupport } from './agent/background-command-spec';
 import type {
   AnnouncementArchiveEntry,
   AnnouncementsChangedPayload,
-} from './announcements';
+} from './release/announcements';
 import type { AppLocale } from './i18n/locales';
-import type { UserSetupMatch } from './user-configuration-error';
+import type { UserSetupMatch } from './error-reporting/user-configuration-error';
 import type {
   GitActionResult,
   GitActionTarget,
@@ -22,11 +25,12 @@ import type {
   GitStageFilesInput,
   GitWorkState,
   GitWorkStateInput,
-} from './git-work-state';
-import type { GuestBrowserShortcut } from './browser-pane-guest-shortcuts';
-import type { BrowserCrashKind } from './browser-crash';
-import type { IssueTracker } from './issue-reference';
-import { PREVIOUS_TERMINAL_DEFAULTS } from './terminal-native-defaults';
+} from './git/git-work-state';
+import type { GuestBrowserShortcut } from './browser/browser-pane-guest-shortcuts';
+import type { BrowserCrashKind } from './browser/browser-crash';
+import type { IssueTracker } from './issue-links/issue-reference';
+import type { ArtifactPickedElement } from './artifacts/artifact-viewer-protocol';
+import { PREVIOUS_TERMINAL_DEFAULTS } from './terminal/terminal-native-defaults';
 import {
   DEFAULT_AGENT_ACCOUNTS_CONFIG,
   type AgentAccountKeyFileResult,
@@ -41,8 +45,8 @@ import {
   type AgentAccountsFollowing,
   type AgentAccountsList,
   type AgentAccountKind,
-} from './agent-accounts';
-import { COMMAND_RAIL_DEFAULT_WIDTH_PX, type CommandTerminalRailState } from './command-terminal-rail';
+} from './agent/agent-accounts';
+import { COMMAND_RAIL_DEFAULT_WIDTH_PX, type CommandTerminalRailState } from './command-terminal/command-terminal-rail';
 
 // === Database Models ===
 
@@ -284,7 +288,7 @@ export interface AgentCapabilities {
    * takes its own levels in place of `effortLevels`. A path that passes a
    * level for a known model (the headless answer, summary and automation
    * runs, and the settings rows that choose for them) reads it through
-   * `effortLevelsForModel` (`src/shared/effort-levels.ts`). The agent-wide
+   * `effortLevelsForModel` (`src/shared/agent/effort-levels.ts`). The agent-wide
    * pickers and checks read `effortLevels`, which such a CLI leaves empty: its
    * interactive session takes no effort flag.
    */
@@ -503,6 +507,9 @@ export interface AgentDetectionInfo {
   /** How Kangentic's MCP server reaches the agent's sessions (`AgentAdapter.kangenticMcp`):
    *  `'per-session'` or `'shared-folder'`. Absent = not wired. */
   kangenticMcp?: 'per-session' | 'shared-folder';
+  /** The model a Design agent runs when Settings names none (`AgentAdapter.designModel`).
+   *  Absent = the CLI's own default. */
+  designModel?: string;
   /** True if Kangentic can run the agent as a workflow's agent: it reaches Kangentic's MCP
    *  server with a URL of its own, and its conversation can be resumed. The Workflow agent
    *  setting offers only these. */
@@ -510,6 +517,9 @@ export interface AgentDetectionInfo {
   /** True if Kangentic can approve the agent's plans for it (`AgentAdapter.supportsPlanAutoApproval`).
    *  A plan column's Plan approval offers Automatic only for these. */
   supportsPlanAutoApproval?: boolean;
+  /** True if, as the Design agent, it can publish a local artifact (`AgentAdapter.artifactPublishTool`).
+   *  The Artifacts view shows Publish only for these. */
+  publishesArtifacts?: boolean;
   /** Discovered at detection time; absent for adapters that do not implement discovery. */
   capabilities?: AgentCapabilities;
   /** Present when the adapter can attach to a user-run server instead of spawning locally.
@@ -903,16 +913,17 @@ export type TaskArtifactSource = 'user' | 'agent' | 'publish' | 'detected';
 
 /**
  * Where an artifact's name came from, when nobody chose it: a publish's title,
- * or a name another task in the project gave the same link. Either one gives
- * way to a later publish's title. A name a person typed, or one an agent set,
- * carries none and is never replaced by a publish.
+ * a name another task in the project gave the same link, or the Markdown link
+ * text the link was detected in. Each gives way to a later publish's title. A
+ * name a person typed, or one an agent set, carries none and is never replaced
+ * by a publish.
  */
-export type TaskArtifactNameFrom = 'publish' | 'borrowed';
+export type TaskArtifactNameFrom = 'publish' | 'borrowed' | 'link';
 
 /**
  * One link a task keeps as an artifact (#1056): a design, a diagram, a
  * requirements document, a Claude artifact. The platform (its logo and name) is
- * read from the link each time (`src/shared/artifact-platforms.ts`), never
+ * read from the link each time (`src/shared/artifacts/artifact-platforms.ts`), never
  * stored, so a newly recognised platform lights up links saved before it.
  */
 export interface TaskArtifact {
@@ -933,13 +944,252 @@ export interface TaskArtifact {
   account_id?: string;
 }
 
+/** What a local artifact holds (#1370): one HTML page, or a canvas of boards (`src/shared/artifacts/canvas-manifest.ts`). */
+export type LocalArtifactKind = 'page' | 'canvas';
+
+/**
+ * Where a local artifact's Original came from: a web page or claude.ai link saved as HTML, a Figma
+ * link, or a dropped file by what it holds. `document` is a Word, Excel or PowerPoint file, kept
+ * beside a readable copy. `file` is any type nothing draws, shown as a card.
+ */
+export type LocalArtifactOriginalKind = 'web' | 'claude' | 'figma' | 'pdf' | 'image' | 'video' | 'audio' | 'text' | 'document' | 'file';
+
+/** What a person brought to start an artifact from. Kept in `original/` beside the versions. */
+export interface LocalArtifactOriginal {
+  kind: LocalArtifactOriginalKind;
+  /** The link it was saved from, for a web page, a claude.ai artifact or Figma. */
+  url?: string;
+  /** The file in `original/`, for anything saved there. Figma keeps only its link. */
+  file?: string;
+  /** A copy an agent can read, beside a file it cannot (a Word, Excel or PowerPoint file): `readable.md`. */
+  readable?: string;
+  /** An agent captured it as it stood (`kangentic_artifact_original`), so nothing loads the link over it. */
+  captured?: true;
+  /** Bytes in `original/`. */
+  bytes: number;
+  savedAt: string;
+}
+
+/** One saved version. Never changes once written; its number is never reused. */
+export interface LocalArtifactVersion {
+  number: number;
+  /** UTC ISO 8601. */
+  savedAt: string;
+  /** Bytes in the version folder. */
+  bytes: number;
+  /** What the owner asked for, one entry per note. Absent when nothing was recorded. */
+  prompt?: string[];
+}
+
+/**
+ * A local artifact (#1370), as its `artifact.json` holds it under
+ * `<project>/.kangentic/artifacts/<taskId>/<artifactId>/`. On the host for a
+ * remote project. The files are the truth; `Task.local_artifacts` indexes them.
+ */
+export interface LocalArtifact {
+  id: string;
+  taskId: string;
+  name: string;
+  /**
+   * Set once a person or an agent named it. A link's copy without it takes the link's name, or
+   * the page's title, each time its Original is taken again.
+   */
+  nameChosen?: true;
+  kind: LocalArtifactKind;
+  original: LocalArtifactOriginal | null;
+  /** Oldest first. */
+  versions: LocalArtifactVersion[];
+  /** The number the next save takes. Only grows, so a deleted number never comes back. */
+  nextVersion: number;
+  /** Notes sent since the last new version, which takes them as its `prompt`. */
+  pendingPrompt?: string[];
+  /** Where the Design agent last published it, and which version that was. Absent until a publish. */
+  published?: LocalArtifactPublished;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/**
+ * A local artifact's page on the web (#1370 [85]). One link per artifact: a republish or a
+ * rollback updates that page in place. The account the publish ran on, by id, never an email.
+ */
+export interface LocalArtifactPublished {
+  url: string;
+  version: number;
+  accountId?: string;
+  /** UTC ISO 8601. */
+  publishedAt: string;
+}
+
+/** One local artifact as the board and the task window list it, read from `Task.local_artifacts`. */
+export interface LocalArtifactSummary {
+  id: string;
+  name: string;
+  kind: LocalArtifactKind;
+  /** The newest version, or null while only the Original exists. */
+  latestVersion: number | null;
+  originalKind: LocalArtifactOriginalKind | null;
+  /** The link the Original was copied from, which pairs it with the task's link of that address. */
+  originalUrl: string | null;
+  /** Its page on the web and the version there, or null before a publish. */
+  published: LocalArtifactPublished | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/**
+ * Where the Artifacts view loads one local artifact from: the viewer page on
+ * Kangentic's loopback server, with a token for this launch in its `a` query.
+ * The viewer reads the artifact's files from `/a/<token>/` on the same origin.
+ */
+export interface LocalArtifactUrls {
+  viewerUrl: string;
+}
+
+/** A rectangle on one board, in the board's own CSS pixels. */
+export interface ArtifactNoteRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** A board's width and height, in its own CSS pixels. */
+export interface ArtifactBoardSize {
+  width: number;
+  height: number;
+}
+
+/** One numbered note a person left on an artifact in the Artifacts view. */
+export interface ArtifactNoteInput {
+  number: number;
+  text: string;
+  /** The board it marks (0-based), or null for a note on the whole artifact or a page. */
+  board: number | null;
+  /** The board's title, as the canvas names it. */
+  boardTitle?: string;
+  /** The element a click picked: a CSS selector and the start of its text. */
+  selector?: string;
+  elementText?: string;
+  /** What a drag drew, or the picked element's box. */
+  rect?: ArtifactNoteRect;
+  /** Each separate shape the note drew, in the board's pixels. A shape may reach past the board's edges. */
+  drawn?: ArtifactNoteRect[];
+  /** The board's size when the note drew on it, so the message can say what reaches past its edges. */
+  boardSize?: ArtifactBoardSize;
+  /** The version the note was written on, when it is not the one the message names. */
+  version?: number | 'original';
+}
+
+/**
+ * What the Artifacts view sends an agent. The text an agent reads is built in
+ * main, in English: `notes` asks for the next version, and `edit` for v1 from
+ * the Original.
+ */
+export interface ArtifactSendInput {
+  kind: 'notes' | 'edit';
+  /** The artifact the message is about. */
+  artifactId: string;
+  /** The version the notes were written on. */
+  version: number | 'original' | null;
+  notes: ArtifactNoteInput[];
+  /** The view with the marks drawn on it, as PNG base64, when it showed a canvas or page. */
+  capturePngBase64?: string;
+}
+
+export interface ArtifactSendResult {
+  /** Pasted into a running agent, or held for the task's next agent. */
+  outcome: 'sent' | 'held';
+  /** The session that took it, whose turn end ends the view's building state. */
+  sessionId: string | null;
+}
+
+/**
+ * A file dropped on the Artifacts view, brought in as a new artifact's Original.
+ * A file with a place on disk is copied from there, at any size. A file with
+ * none (dragged from a web page) carries its bytes, within the size one file
+ * holds in memory.
+ */
+export type ArtifactImportFileInput =
+  /** `importId` names the copy, for its progress and its Cancel. */
+  | { fileName: string; sourcePath: string; importId?: string }
+  | { fileName: string; dataBase64: string };
+
+/** How much of a dropped file has crossed to a remote project's host. */
+export interface ArtifactImportProgress {
+  importId: string;
+  sentBytes: number;
+  totalBytes: number;
+}
+
+/** The pan and zoom of one artifact's canvas, kept per task so a reopen lands where the user left it. */
+export interface ArtifactsPlace {
+  artifactId: string;
+  x: number;
+  y: number;
+  zoom: number;
+  /** Fit view was on, so the canvas reopens fitted. */
+  fitted?: boolean;
+}
+
+/** A local artifact was saved or deleted. `version` is the one saved, or null for a change that saved none. */
+export interface LocalArtifactsChangedEvent {
+  projectId: string;
+  taskId: string;
+  /** The artifact that changed, or null when every artifact of the task went at once (a Done move under Delete). */
+  artifactId: string | null;
+  version: number | null;
+  /**
+   * An agent made the task's first artifact, so the task's window opens its Artifacts view on it.
+   * Never sent for a task in To Do, whose window opens on its edit form.
+   */
+  opens?: true;
+  /**
+   * An agent asked to show this artifact (`kangentic_artifact_open`): the task's window switches
+   * its Artifacts view to it, at `version` when one is named, whether or not the view is open.
+   * No window opens or comes forward. Never sent for a task in To Do or Done: the tool refuses.
+   */
+  shows?: { version: number | 'original' | null };
+}
+
+/** A Publish the Design agent is working on (#1370 [85]): main holds it, so a reopened view still shows it. */
+export interface ArtifactPublishing {
+  artifactId: string;
+  version: number;
+}
+
+/**
+ * Why a Publish ended with no link. `no-link`: the agent's turn ended without one. `agent-exited`:
+ * its session ended first. `timed-out`: no link and no turn end in time. `not-saved`: the link came
+ * but the artifact's record could not be written.
+ */
+export type ArtifactPublishFailure = 'no-link' | 'agent-exited' | 'timed-out' | 'not-saved';
+
+/** A Publish ended. Pushed to every window; a published one is in the artifact's record as well. */
+export interface ArtifactPublishEndedEvent {
+  projectId: string;
+  taskId: string;
+  artifactId: string;
+  version: number;
+  /** The artifact's name and its task's title (null when the task is gone), for the toast that names them. */
+  artifactName: string;
+  taskTitle: string | null;
+  /** A window the person can see shows the Publish button for this version, so a page that lands needs no toast. */
+  buttonShown: boolean;
+  outcome: 'published' | 'failed';
+  /** The page, when published. */
+  url?: string;
+  failure?: ArtifactPublishFailure;
+}
+
 /** One artifact to add: its link, and optionally a name. */
 export interface TaskArtifactInput {
   url: string;
   name?: string | null;
   /**
-   * Where `name` came from, when nobody chose it. Main sets it only to carry a
-   * row's own mark, as a task moved to another project does. The task window's
+   * Where `name` came from, when nobody chose it. Main sets it to carry a row's
+   * own mark, as a task moved to another project does, and detection sets `link`
+   * for a name read from Markdown link text. The task window's
    * IPC handlers strip it, so a name a person sends is always a chosen one.
    */
   nameFrom?: TaskArtifactNameFrom;
@@ -1005,6 +1255,14 @@ export interface Task {
    * board; an edit a person or an agent asks for is an update like any other.
    */
   artifacts: TaskArtifact[];
+  /**
+   * The task's local artifacts (#1370), oldest first: an index of the folders
+   * under `.kangentic/artifacts/<taskId>/`, written by main on every save and
+   * delete. Optional because a task built outside a row (a create input, a demo
+   * or test fixture) carries none, which reads as none; a row read from the
+   * database always has it, `[]` when the column is empty or unreadable.
+   */
+  local_artifacts?: LocalArtifactSummary[];
   swimlane_id: string;
   position: number;
   agent: string | null;
@@ -1215,7 +1473,7 @@ export interface Task {
   canvas_y: number | null;
   /**
    * A workflow task's own plan approval, overriding its plan columns', or null
-   * to follow them (`taskPlanApproval`, `src/shared/plan-approval.ts`). A
+   * to follow them (`taskPlanApproval`, `src/shared/workflows/plan-approval.ts`). A
    * workflow column like the route: written by the workflow paths only, and
    * cleared when the task leaves its workflow.
    */
@@ -1265,6 +1523,17 @@ export interface TaskDetailViewState {
   changesOpen?: boolean;
   /** Browser side panel open. */
   browserOpen?: boolean;
+  /** Artifacts view open (#1370). */
+  artifactsOpen?: boolean;
+  /** The local artifact the Artifacts view shows. Absent means the overview. */
+  artifactsSelected?: string;
+  /** Where the Artifacts view was in the artifact it last showed, restored flat on the next open. */
+  artifactsPlace?: ArtifactsPlace;
+  /**
+   * The notes written but not yet sent, per artifact id (#1370 [27]). Their
+   * shape is the renderer's notes model, which checks it field by field on read.
+   */
+  artifactsNotes?: Record<string, unknown>;
   /** Changes panel split-vs-expanded mode. */
   changesViewMode?: 'split' | 'expanded';
   /** Selected diff file path in the Changes panel. */
@@ -1383,7 +1652,7 @@ export type SessionSpawnStrategy = 'create_or_resume' | 'always_spawn_new';
  *   prompt for another server's MCP tool the project allows; a question the
  *   agent asks the user always waits.
  * A workflow task can override it for itself (`Task.plan_approval`, see
- * `src/shared/plan-approval.ts`).
+ * `src/shared/workflows/plan-approval.ts`).
  */
 export type PlanApproval = 'automatic' | 'manual';
 
@@ -1403,7 +1672,7 @@ export interface Swimlane {
   auto_command: string | null;
   /** When this column's auto_command fires (see AutoCommandMode). Defaults to 'immediate'. */
   auto_command_mode: AutoCommandMode;
-  /** Whether the column's built-in "Send first message" row is on (src/shared/first-message.ts). Defaults to true. */
+  /** Whether the column's built-in "Send first message" row is on (src/shared/automations/first-message.ts). Defaults to true. */
   first_message_enabled: boolean;
   /** That row's message, with template variables. Null for the default, `DEFAULT_FIRST_MESSAGE`. */
   first_message: string | null;
@@ -1432,7 +1701,7 @@ export interface Swimlane {
   session_spawn_strategy: SessionSpawnStrategy;
   /**
    * How many agents run in this column at once. Other tasks wait in the column
-   * and start in the order they entered it. Null means no limit. The UI offers
+   * and start from its top card down. Null means no limit. The UI offers
    * only 1 today. Not a Board Profile field: a limit is shared across profiles.
    */
   max_agents: number | null;
@@ -1555,7 +1824,7 @@ export interface SwimlaneTransition {
 
 /**
  * An automation type id. Each one is an adapter under `src/main/automations/`,
- * declared once in `AUTOMATION_MANIFEST` (`src/shared/automation-manifest.ts`).
+ * declared once in `AUTOMATION_MANIFEST` (`src/shared/automations/automation-manifest.ts`).
  *
  * `spawn_agent` is the ONE legacy id: it is never offered for a new automation,
  * but a migrated row carrying a custom `promptTemplate` still runs, because a
@@ -1649,7 +1918,7 @@ export interface ColumnAutomation {
   /**
    * The Condition's other kind, Text match: the line the agent's final message
    * must end on, `*` a wildcard, checked in code with no agent call
-   * (`src/shared/final-line-match.ts`). Turn end only, since only a turn end
+   * (`src/shared/automations/final-line-match.ts`). Turn end only, since only a turn end
    * has a final message. A row may hold both kinds, and both must hold: the
    * Text match is checked first, so a miss never pays for an Agent
    * evaluation. Null means no Text match.
@@ -1940,16 +2209,23 @@ export interface Session {
   transient?: boolean;
   /**
    * Set on a workflow's own agent: a transient session that is no Command
-   * Terminal. Its `taskId` is the workflow's id. See src/shared/session-owner.ts.
+   * Terminal. Its `taskId` is the workflow's id. See src/shared/sessions/session-owner.ts.
    */
   workflowId?: string | null;
   /**
    * Set on a shell pane's session (#1302): a plain shell beside a task's agent or
    * a Command Terminal's, transient and running no agent. Its `taskId` is its own
    * uuid, never the owner's, so it never stands in for the owner's agent. See
-   * src/shared/session-owner.ts.
+   * src/shared/sessions/session-owner.ts.
    */
   shellFor?: ShellPaneOwner | null;
+  /**
+   * Set on a Design agent's session (#1370): the task whose Artifacts view it designs for.
+   * Transient and never shown; its `taskId` is its own. See src/shared/sessions/session-owner.ts.
+   */
+  designAgentFor?: string | null;
+  /** The agent a Design agent's session runs, which Settings may have changed since. */
+  designAgentName?: string | null;
   /**
    * For a transient session, the durable Command Terminal SLOT id (`slot-1`, ...)
    * main allocated at spawn (honoring the slot a desktop window asked for). Null
@@ -1988,12 +2264,19 @@ export interface Session {
   commandTerminalRespawn?: boolean;
   /**
    * Someone typed, pasted or sent something into this session's terminal
-   * (`writeCarriesUserContent`, src/shared/terminal-input-content.ts), or it
+   * (`writeCarriesUserContent`, src/main/pty/terminal-input-content.ts), or it
    * resumed a conversation. Set once, in main, and announced on
    * `session-changed`. An unused Command Terminal is replaced in place when the
    * user resumes an earlier conversation from it, and leaves no history row.
    */
   hasUserInput?: boolean;
+  /**
+   * A Design agent's start met a screen it waits on a person for, such as a sign-in or a folder
+   * trust prompt, so the Artifacts view shows its bar before any message reached it.
+   */
+  startStalled?: boolean;
+  /** The permission mode it spawned under. Absent for a Command Terminal. */
+  permissionMode?: PermissionMode | null;
   /**
    * Parallel-session discriminator for the terminal badge. Null/undefined (main
    * session, or legacy/transient sessions) shows as "Main"; a swimlane id (the
@@ -2025,7 +2308,7 @@ export type SessionRecordStatus = 'running' | 'queued' | 'suspended' | 'exited' 
  * Kangentic no longer writes it, and a row that carries it reads as a held
  * pause. `'system'`: a quit, a move or a settings restart. `'user'`, `'auto'`
  * and `'low_memory'` hold the task paused until the user resumes it
- * (`isHeldPause`, `src/shared/held-pause.ts`), except that a restart resumes a
+ * (`isHeldPause`, `src/main/transition-engine/held-pause.ts`), except that a restart resumes a
  * `'low_memory'` row on a running workflow's task, and the owner opening or
  * moving the task ends an `'auto'` pause (`isLiftableIdlePause`); `'system'`
  * holds nothing.
@@ -2104,6 +2387,21 @@ export interface SessionRecord {
    * is promoted (`promoteRecord`). Null on every other record.
    */
   prompt_owed_swimlane_id: string | null;
+  /**
+   * The column messages a queued start still has to TYPE at its agent, and the
+   * column that sent them, as JSON (`src/main/transition-engine/owed-messages.ts`).
+   * A slash command cannot ride the command after the task's prompt, so until
+   * the agent starts it exists nowhere else. Startup recovery and the Resume
+   * button send them while the task is still in that column. Written while the
+   * record is queued, cleared at its promotion. Null on every other record.
+   */
+  owed_messages: string | null;
+  /**
+   * When this start was queued (UTC ISO), until its agent starts. A quit
+   * suspends a running record and a queued one alike, so startup reads this to
+   * start the agents that were running first. Null on every other record.
+   */
+  queued_at: string | null;
   /** Why this record's start never reached an agent, so a restart can still show it. */
   start_blocked_reason: StartBlockedReason | null;
   total_cost_usd: number | null;
@@ -3136,6 +3434,13 @@ export interface SessionEvent {
   /** The title the publish in `urls` was given, when the tool's input carried one. */
   urlsTitle?: string;
   /**
+   * On a `tool_end`: the publish tool the adapter's hooks name ran a publish and
+   * its result carried no link. A Publish waiting on that session reports it,
+   * since a change to the tool's result is the one cause no test of ours sees.
+   * Undefined means no report. Source: the same `extractToolUrls` directive.
+   */
+  urlsMissing?: boolean;
+  /**
    * On a `tool_start`: the call starts a subagent (Claude's Agent tool), so a
    * `subagent_start` may be its own approved call running. The engine closes a
    * permission prompt on a `subagent_start` only when the call it awaited
@@ -3881,10 +4186,9 @@ export interface GitPendingChangesInput {
   /** Path to check - worktree path or project path */
   checkPath: string;
   /**
-   * Whether the move that follows will force-delete the branch (git autoCleanup).
-   * Only-local commits are at risk of loss only when the branch is deleted; with
-   * the branch kept they stay reachable on its ref and must not warn. Defaults to
-   * true (conservative) when omitted.
+   * Whether commits on no remote count (the project's git autoCleanup). A Done
+   * move keeps the branch, so with it off they do not ask. A move to To Do can
+   * delete the branch, so it leaves this out. Defaults to true.
    */
   autoCleanup?: boolean;
   /** Linked PR number, used to detect a squash-merge that patch-id cannot see. */
@@ -3904,11 +4208,8 @@ export interface GitPendingChangesResult {
   hasPendingChanges: boolean;
   uncommittedFileCount: number;
   /**
-   * Commits that exist only on this local branch and nowhere recoverable (not
-   * pushed, not merged by content, not in a merged PR), AND that the pending
-   * move would actually destroy by force-deleting the branch. Zero when the
-   * branch will be kept, since the commits then survive on its ref. Despite the
-   * legacy name, this is "at-risk local-only commits," not merely "unpushed."
+   * Commits that exist only on this local branch: not pushed, not merged by
+   * content, not in a merged PR. Zero when the request's `autoCleanup` is false.
    */
   unpushedCommitCount: number;
   /**
@@ -4189,7 +4490,7 @@ export interface GitFileImageInput extends GitFileContentInput {
 /**
  * One side of an image file as main read it for the Changes panel. `size` is
  * the file's byte length. Bytes travel only under `IMAGE_PREVIEW_MAX_BYTES`
- * (`src/shared/image-preview.ts`); a larger side reports its size alone.
+ * (`src/shared/git/image-preview.ts`); a larger side reports its size alone.
  * `fingerprint` names the bytes without carrying them: the blob id for a side
  * read from git, the size and modified time for a working-tree file. A
  * working-tree file read just after a write gets a fingerprint marked racy,
@@ -4509,6 +4810,48 @@ export type ColumnWidth = 'narrow' | 'default' | 'wide' | 'fill';
  *  Kangentic browser beside a task's terminal. */
 export type LinkClickTarget = 'default' | 'kangentic';
 
+/** What a move to Done does with the task's local artifacts (#1370). */
+export type ArtifactsOnDone = 'keep' | 'delete';
+
+/** Settings > Artifacts. Global: it is a choice about this computer's disk, not a project's. */
+export interface ArtifactsConfig {
+  /**
+   * Keep the task's local artifacts on a move to Done, or delete them. Absent reads as `keep`.
+   * Optional so a settings write can name only `designAgent` (`DeepPartial` stops at an
+   * optional object).
+   */
+  onDone?: ArtifactsOnDone;
+  /**
+   * The Design agent: with an agent chosen, the Artifacts view's notes and messages go to a
+   * session of it in the task's worktree, run in the background, its terminal in the view's
+   * drawer, and the task's own agent keeps coding. Unset, the task's own agent designs. Read through
+   * `designAgentChoice` (`src/shared/artifacts/design-agent-choice.ts`).
+   */
+  designAgent?: DesignAgentConfig;
+  /**
+   * The Artifacts view's agent drawer height in px, set by dragging its top edge. One
+   * value for every task. Unset is the default (`AGENT_DRAWER_DEFAULT_HEIGHT`, 280).
+   */
+  drawerHeight?: number | null;
+  /**
+   * The design guide: how an agent lays out and draws what it saves to the Artifacts view.
+   * It rides the first notes or Edit message each agent session gets, the Design agent's or the
+   * task's own. Unset (or the default's own text) sends the default, so a later change to the
+   * default reaches everyone who never edited it (`designGuideText`,
+   * `src/shared/artifacts/design-guide.ts`).
+   */
+  designGuide?: string | null;
+}
+
+/** Settings > Artifacts > Design agent. Every field optional: an absent one is unset. */
+export interface DesignAgentConfig {
+  agent?: string | null;
+  model?: string | null;
+  effort?: string | null;
+  /** Null or absent runs it at `DESIGN_AGENT_DEFAULT_PERMISSION` where the agent offers that mode. */
+  permissionMode?: PermissionMode | null;
+}
+
 // === Dictation (voice-to-text) ===
 
 /** Concrete transcription engine ids. `stub` is the no-ML test engine. */
@@ -4568,7 +4911,7 @@ export interface DictationRemoteEndpoint {
 export interface DictationStartOptions {
   engineMode: DictationEngineMode;
   /** The preset or `custom`; main resolves a preset's models itself
-   *  (`src/shared/dictation-presets.ts`). Absent = derived from the ids. */
+   *  (`src/shared/dictation/dictation-presets.ts`). Absent = derived from the ids. */
   mode?: DictationMode;
   /** The FINAL (accurate) model id in Custom, or null/undefined for the machine's
    *  default preset, or `'none'` for no post-processing pass. */
@@ -4688,7 +5031,7 @@ export type DictationHoldEndReason =
   | 'window-blur'
   /** A press while recording: the release before it was never seen. */
   | 'second-press'
-  /** A short tap over a pane that could go back. It cancelled and navigated. */
+  /** A press released inside the tap window. It cancelled, and went back (a Browser pane, else the page) where there was somewhere to go. */
   | 'navigation-tap'
   /** A Browser pane guest reported the button up. */
   | 'guest-up'
@@ -4766,7 +5109,7 @@ export interface OnboardingBaseline {
 
 /**
  * The attention bucket a row falls into. Derived ONLY via `requiresUserInteraction()`
- * / `isActive()` from `src/shared/activity-state.ts` - never by comparing an
+ * / `isActive()` from `src/shared/activity-engine/activity-state.ts` - never by comparing an
  * `ActivityState` to a literal (enforced by
  * `tests/unit/activity-state-classification.test.ts`).
  */
@@ -5103,8 +5446,12 @@ export interface AppConfig {
   themeDark: ThemeMode;
   sidebarVisible: boolean;
   boardLayout: 'horizontal' | 'vertical';
-  /** Saved prompts for this project: custom prompts, the built-in's customization and the menu order. */
-  boardPrompts: BoardPromptLibrary;
+  /**
+   * Saved prompts from before prompts moved into the board files (#1403). Read as
+   * the user's Personal prompts until the next prompt edit moves them into
+   * `kangentic.local.json` and clears this key. Never written otherwise.
+   */
+  boardPrompts?: LegacyBoardPromptLibrary;
   cardDensity: 'compact' | 'default' | 'comfortable';
   /**
    * What a board card prints under its title: the agent's latest message alone
@@ -5224,6 +5571,9 @@ export interface AppConfig {
   agent: {
     permissionMode: PermissionMode;
     cliPaths: Record<string, string | null>; // keyed by agent name, null = auto-detect
+    /** Whether the session queue caps how many agents run at once. Off means no limit: every agent starts at once (a column's own limit still holds). Global-only. */
+    maxConcurrentSessionsEnabled: boolean;
+    /** How many agents run at once before the rest wait in the queue. Read only while `maxConcurrentSessionsEnabled`, and kept while it is off. Read it through `agentSessionCap`. */
     maxConcurrentSessions: number;
     /** Pause an agent that has waited on the user `idleTimeoutMinutes`; opening its task brings it back. Never an agent whose task is open (a task window, or its screen on a paired phone), a Command Terminal, which a pause would end, or an agent that cannot resume. Global-only. */
     idleTimeoutEnabled: boolean;
@@ -5492,7 +5842,7 @@ export interface AppConfig {
      *  carries it as `memory.semanticEnabled`, which `legacy-memory-keys.ts`
      *  moves here once. */
     enabled?: boolean;
-    /** Selected embedding model id (see src/shared/embedding-models.ts). Default
+    /** Selected embedding model id (see src/shared/retrieval/embedding-models.ts). Default
      *  'granite-r2'. Switching re-embeds the index in the background. */
     localModel?: string;
     /** Which hardware the embedding model runs on. 'auto' (default) prefers a GPU
@@ -5556,7 +5906,7 @@ export interface AppConfig {
      * ON unless switched off. It spends about one call per ten tasks, in the
      * background, but only once the Knowledge Graph has an agent, and its
      * switch stays usable while it waits, so it can be turned off before a call
-     * is made. Read through `taskSummariesOn` (`src/shared/answer-agent.ts`) so
+     * is made. Read through `taskSummariesOn` (`src/shared/retrieval/answer-agent.ts`) so
      * main and the renderer agree that an unset value is on. Switching it off
      * keeps the summaries already written.
      */
@@ -5571,7 +5921,7 @@ export interface AppConfig {
      * couple of hours on a CPU) and keeps about 4 KB of vectors per passage, so
      * it waits for the Knowledge Graph (`enabled`) and a Knowledge Graph
      * agent, the only reader of the code index. Read through `codeIndexOn`
-     * (`src/shared/answer-agent.ts`). Switching it off clears the code index,
+     * (`src/shared/retrieval/answer-agent.ts`). Switching it off clears the code index,
      * which the branch can always rebuild.
      */
     sourceCode?: boolean;
@@ -5586,7 +5936,7 @@ export interface AppConfig {
    * Its own choice, not the Knowledge Graph's and not the project's default
    * agent: a user may run workflows without the Knowledge Graph, and a check
    * that silently spent on the project's agent is exactly what the Knowledge
-   * Graph's explicit choice was made to end (`src/shared/answer-agent.ts`). Unset
+   * Graph's explicit choice was made to end (`src/shared/retrieval/answer-agent.ts`). Unset
    * means no Condition can be switched on and nothing is spent.
    *
    * Resolved like `agentJobChoice`: an adapter NAME, a model id cleared whenever
@@ -5605,12 +5955,12 @@ export interface AppConfig {
    * `agentPrompt` is the whole first message a new workflow's agent gets,
    * envelope included (`{{brief_xml}}` is to it what `{{task_xml}}` is to a
    * column prompt). Unset, or blank, sends `DEFAULT_WORKFLOW_AGENT_PROMPT`
-   * (`src/shared/workflow-agent-prompt.ts`). An edit applies to workflows whose
+   * (`src/shared/workflows/workflow-agent-prompt.ts`). An edit applies to workflows whose
    * agent starts after it; a running conversation keeps what it was sent.
    *
    * `agent`, `model` and `effort` are the Workflow agent: what every workflow's
    * own agent runs on. Required before any workflow agent starts, with no
-   * fallback to the project's default agent (`src/shared/workflow-agent-choice.ts`):
+   * fallback to the project's default agent (`src/shared/workflows/workflow-agent-choice.ts`):
    * the pane asks for it until it is set. `model` is cleared whenever `agent`
    * changes and is required when the agent's CLI takes one; `effort` is optional
    * (unset runs at the CLI's own level). Read on every start, a Resume included.
@@ -5644,7 +5994,7 @@ export interface AppConfig {
      *  `'none'` = no live preview. A preset ignores it. */
     liveModelId?: string | null;
     /** Quality preset, shown as Best (`accurate`), Balanced (`balanced`) and Light
-     *  (`fast`). A preset names its models through `src/shared/dictation-presets.ts`,
+     *  (`fast`). A preset names its models through `src/shared/dictation/dictation-presets.ts`,
      *  resolved by main each session, so it follows the lineup; `custom` uses the
      *  two ids above. Absent = derived (`effectiveMode`). */
     mode?: DictationMode;
@@ -5679,11 +6029,11 @@ export interface AppConfig {
     enabled?: boolean;
     /**
      * 'hosted' dials the Kangentic-hosted relay; 'local' dials a relay
-     * running on 127.0.0.1 (dev builds only - see src/shared/relay.ts's
+     * running on 127.0.0.1 (dev builds only - see src/shared/mobile-bridge/relay.ts's
      * LOCAL_DEV_RELAY_URL); 'custom' uses relayUrl. Default 'hosted'.
      */
     relayMode?: 'hosted' | 'local' | 'custom';
-    /** The relay address to dial. Only consulted when relayMode === 'custom'; resolve through src/shared/relay.ts's resolveRelayUrl rather than reading this directly. */
+    /** The relay address to dial. Only consulted when relayMode === 'custom'; resolve through src/shared/mobile-bridge/relay.ts's resolveRelayUrl rather than reading this directly. */
     relayUrl?: string;
   };
 
@@ -5694,20 +6044,23 @@ export interface AppConfig {
    *  Empty string until the first update lands. (The name predates the Updates
    *  page, when it recorded the auto-shown release-notes modal.) */
   lastSeenReleaseNotesVersion: string;
-  /** The running version whose "Updated to vX" toast has already been shown after
-   *  the restart that installed it.
+  /** The running version the user last saw the Updates page for. A launch on any
+   *  other version opens on that page, and this is written when the user leaves
+   *  it, so an unattended restart does not count as seen. Its previous value is
+   *  the version they came from, which the page counts New to you from.
    *
    *  Deliberately NOT `lastSeenReleaseNotesVersion`, which records the PENDING
    *  version when its toast shows. A user who quits normally has the update
    *  installed by `autoUpdater.autoInstallOnAppQuit`, and would relaunch with the
-   *  new version already marked seen - exactly the case the after-restart toast
-   *  exists to cover. Its previous value is the version the user came from, which
-   *  the toast names.
+   *  new version already marked seen.
    *
    *  Seeded to the running version on a fresh install (src/main/index.ts) so a
    *  first-time user is not told about an update they never had. (The name
    *  predates the Updates page, when it recorded the What's New dialog.) */
   lastWhatsNewShownVersion: string;
+  /** Whether the Artifacts view's first-run card was dismissed. It shows once per
+   *  computer, on the first open of the view, and never again (#1370). */
+  artifactsIntroSeen: boolean;
   /** Project ids whose onboarding checklist the user has dismissed. Global (per-machine)
    *  memory keyed by project id, like `lastActiveTaskByProject`. `undefined` means the
    *  one-time upgrade backfill (App.tsx, on first hydration) has not run yet; `[]` means
@@ -5769,6 +6122,9 @@ export interface AppConfig {
    * field existed stay valid; readers fall back to `default`.
    */
   linkClickTarget?: LinkClickTarget;
+  /** Local artifacts (#1370). Optional so configs saved before it stay valid;
+   *  readers fall back to `keep`. */
+  artifacts?: ArtifactsConfig;
   /** One-shot marker for the `single` -> `focused` default flip on `windowLightDismiss`.
    *
    *  `ConfigManager.save()` writes the WHOLE merged blob, so every install that ran
@@ -5848,8 +6204,10 @@ export interface AppConfig {
   restoreWindowPosition: boolean;
   windowBounds: { x: number; y: number; width: number; height: number } | null;
   windowMaximized: boolean;
-  /** Persisted bounds + last target display for each detached pop-out surface, keyed by
-   *  PopOutKind (not per-task), so a surface reopens on the monitor it was last placed on. */
+  /** Persisted bounds for each detached pop-out surface, keyed by PopOutKind (not
+   *  per-task): what a window returns to when un-maximized. An "Open in new window"
+   *  button picks the display at every open (`src/main/pop-out/placement.ts`), so
+   *  these do not decide where a window opens. `displayId` is written and never read. */
   popOutBounds: Record<string, {
     bounds: { x: number; y: number; width: number; height: number };
     displayId: number;
@@ -5899,7 +6257,7 @@ export interface AppConfig {
    *  the same shape shows the same place. A shape gets its place when the panel
    *  first shows it after a count change, or is moved, resized or maximized.
    *  Renderer-authoritative, always written whole. See
-   *  src/shared/command-terminal-panel.ts. */
+   *  src/renderer/utils/command-terminal-panel.ts. */
   commandTerminalPanelByShape: CommandTerminalPanelPlaces;
   /** GLOBAL width of the Command Terminal panel's rail, as the user dragged its
    *  edge (200 to 400, 300 by default), and whether it is folded to its 37px
@@ -5907,7 +6265,7 @@ export interface AppConfig {
    *  and kept across restarts. A narrow window shows the rail narrower without
    *  rewriting it. Written by both the panel and the detached window, so the
    *  renderer re-reads it from disk rather than preserving its own copy. See
-   *  src/shared/command-terminal-rail.ts. */
+   *  src/shared/command-terminal/command-terminal-rail.ts. */
   commandTerminalRail: CommandTerminalRailState;
   /** The project the Command Terminal panel is showing for, or null while it is
    *  hidden. Written as the panel opens and hides, never at quit, so a panel left
@@ -5947,7 +6305,7 @@ export interface AppConfig {
   discoveredContextWindowsByAgent: Record<string, Record<string, number>>;
   /** User keybinding overrides: registry action id -> canonical combo string
    *  (e.g. 'Mod+Shift+K'). Absent/empty means use the registry default. Global
-   *  only (per-machine), like `developer.*`. See `src/shared/keybindings.ts`. */
+   *  only (per-machine), like `developer.*`. See `src/shared/keybindings/keybindings.ts`. */
   hotkeyOverrides: Record<string, string>;
 }
 
@@ -6028,7 +6386,6 @@ export const DEFAULT_CONFIG: AppConfig = {
   themeDark: 'dark',
   sidebarVisible: true,
   boardLayout: 'horizontal',
-  boardPrompts: { custom: [] },
   cardDensity: 'default',
   cardPreview: 'agent-latest-message',
   columnWidth: 'default',
@@ -6100,6 +6457,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   agent: {
     permissionMode: 'acceptEdits',
     cliPaths: {},
+    maxConcurrentSessionsEnabled: true,
     maxConcurrentSessions: 8,
     idleTimeoutEnabled: true,
     idleTimeoutMinutes: 30,
@@ -6192,6 +6550,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   hasCompletedFirstRun: false,
   lastSeenReleaseNotesVersion: '',
   lastWhatsNewShownVersion: '',
+  artifactsIntroSeen: false,
   skipDeleteConfirm: false,
   skipBoardConfigConfirm: true,
   autoFocusIdleSession: false,
@@ -6200,6 +6559,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   autoUpdate: true,
   windowLightDismiss: 'focused',
   linkClickTarget: 'default',
+  artifacts: { onDone: 'keep' },
   hasMigratedWindowLightDismissDefault: false,
   hasMigratedNativeTerminalDefaults: false,
   hasMigratedIdleTimeoutDefault: false,
@@ -6249,7 +6609,7 @@ export const DEFAULT_CONFIG: AppConfig = {
     // replaced wholesale), which means any value set here fills in over a
     // config written before relayMode existed. Seeding 'hosted' therefore
     // defeated resolveRelayUrl's "relayMode missing but relayUrl set =>
-    // custom" compat inference (src/shared/relay.ts) for exactly the users it
+    // custom" compat inference (src/shared/mobile-bridge/relay.ts) for exactly the users it
     // was written for: a self-hoster upgrading from the pre-relayMode schema
     // would silently be switched onto the Kangentic-hosted relay. Leaving it
     // undefined lets that inference run. An explicit user choice still
@@ -7057,7 +7417,7 @@ export type MobileCapabilityVerb = (typeof MOBILE_CAPABILITY_VERBS)[number];
 
 /**
  * A paired phone's permission level. Full control and View only are presets
- * (`src/shared/mobile-permission-levels.ts`); Custom is any other set. The
+ * (`src/shared/mobile-bridge/mobile-permission-levels.ts`); Custom is any other set. The
  * level decides what a launch grants when an update adds a verb: Full gets
  * every new verb, View only gets new view verbs, Custom gets none.
  */
@@ -7387,7 +7747,8 @@ export type TaskUpdateFromBaseResult =
 export interface TaskMoveInput {
   taskId: string;
   targetSwimlaneId: string;
-  targetPosition: number;
+  /** The raw `position` to take. Left out, the task goes to the end of the column. */
+  targetPosition?: number;
 }
 
 /**
@@ -7428,7 +7789,7 @@ export interface TaskMoveProvenance {
  * `paused` holds every task's session suspended; `done` is every task in Done.
  * This is the stored state. A running workflow whose every working task a
  * person or the idle timeout paused is SHOWN as paused (`workflowShownState`,
- * `src/shared/workflow-shown-state.ts`) without its stored state changing.
+ * `src/shared/workflows/workflow-shown-state.ts`) without its stored state changing.
  */
 export type WorkflowState = 'draft' | 'running' | 'paused' | 'done';
 
@@ -7749,7 +8110,7 @@ export interface WorkflowViewTask {
 
 /**
  * A workflow task's plan approval as main resolves it (`taskPlanApproval`,
- * `src/shared/plan-approval.ts`): what the task carries, what its plan columns
+ * `src/shared/workflows/plan-approval.ts`): what the task carries, what its plan columns
  * give, and what happens. The inspector, the decision each session's approver
  * reads, and the MCP tools all read this one shape.
  */
@@ -7782,6 +8143,13 @@ export interface WorkflowViewLink {
   blockedKey: string;
 }
 
+/** A started task a plan makes wait for another, which Start resets to To Do. */
+export interface WorkflowStartedWaiter {
+  projectId: string;
+  taskId: string;
+  displayId: number;
+}
+
 /** What the Workflows view draws for one workflow. */
 export interface WorkflowDetail {
   workflow: Workflow;
@@ -7796,6 +8164,8 @@ export interface WorkflowDetail {
    * own board's, not the open board's).
    */
   boardEnds: Record<string, WorkflowBoardEnds>;
+  /** The started tasks Start would reset to To Do. Empty once started. */
+  startedWaiters: WorkflowStartedWaiter[];
 }
 
 /** What the Workflows view's agent pane shows: the workflow's own agent, or why it has none. */
@@ -7836,7 +8206,7 @@ export interface WorkflowSummary {
   boardTasks: Record<string, WorkflowBoardTask>;
   /** The workflow's own agent as its picker row names it; null when it has no session. */
   agent: WorkflowAgentSummary | null;
-  /** The tasks a running workflow is stalled on, and why, for the header. Empty otherwise. */
+  /** The tasks a running workflow is stalled on, and why, for the rail's amber mark. Empty otherwise. */
   stalledTasks: WorkflowStalledTask[];
   /** Projects holding its tasks that are hidden because their SSH host was removed: why it is paused and cannot resume. */
   hiddenBoards: string[];
@@ -7918,6 +8288,8 @@ export interface WorkflowAgentSummary {
 
 /** A started workflow's task as its board card shows it: the footer and the lock. */
 export interface WorkflowBoardTask {
+  /** The task's #N ticket number, for the Workflows list's Activity tip ("#31 Asking you a question"). */
+  displayId: number;
   /**
    * The tasks it waits for that are not done, as the footer names them: "#413",
    * or "a task" for one whose project's database would not open.
@@ -8331,6 +8703,13 @@ export interface AgentParser {
    */
   removeHooks(directory: string, sessionId?: string): void;
   /**
+   * Optional: whether the command built for this session passed hooks the agent
+   * itself confirmed it trusts, and why not when it did not. Taken once at spawn
+   * onto the session row; the adapter forgets it there, or at `removeHooks` for a
+   * command never spawned. See `AgentAdapter.takeSpawnHookTrust`.
+   */
+  takeSpawnHookTrust?(sessionId: string): SpawnHookTrust | null;
+  /**
    * Optional: whether closing the agent's console on this platform is itself a
    * graceful exit for it (it runs its own shutdown: hooks, transcript, state),
    * measured, not assumed. When true, ending the session closes the console
@@ -8394,6 +8773,11 @@ export interface AgentParser {
    */
   readonly reportsAgentStart?: boolean;
   /**
+   * Optional: this agent's hooks start the event bridge as a bare `node`. Read at
+   * spawn onto the session row. See `AgentAdapter.hooksRunNode`.
+   */
+  readonly hooksRunNode?: boolean;
+  /**
    * How a resume carries its message, and whether the agent resumes at all
    * (`'no-resume'`: every start is fresh). Read at spawn onto the session row, so
    * the idle timeout leaves an agent alone that a pause would end for good. See
@@ -8420,6 +8804,11 @@ export interface AgentParser {
    * stop it. See `AgentAdapter.startupScreenWaitsOnUser`.
    */
   startupScreenWaitsOnUser?(screen: AgentStartupScreen): boolean;
+  /**
+   * Optional: why Kangentic's own keys must wait, read from the screen the
+   * terminal shows now, or null. See `AgentAdapter.promptHoldingKeys`.
+   */
+  promptHoldingKeys?(screen: string): string | null;
   /**
    * Optional: whether the agent's plan tool approval hook may answer a
    * permission prompt for this tool. The activity gate waits for the hook's
@@ -8533,10 +8922,10 @@ export interface AdapterRuntimeStrategy {
    * and a turn the user interrupts fires no turn-end hook. Set, a prompt seen
    * while hooks are live (when PTY detection is otherwise ignored) arms the
    * interrupt settle window (`UserInterruptCoordinator`): a turn the hooks
-   * still hold open after it ends as interrupted. Antigravity sets it:
-   * measured on 1.5.13, an Esc during a tool fired neither PostToolUse nor
-   * Stop, and the footer drew `? for shortcuts` at once, while an approval
-   * dialog keeps `esc to cancel`. Leave it unset for an agent whose idle
+   * still hold open after it ends as interrupted. Antigravity and Droid set
+   * it. Measured on Antigravity 1.5.13, an Esc during a tool fired neither
+   * PostToolUse nor Stop, and the footer drew `? for shortcuts` at once, while
+   * an approval dialog keeps `esc to cancel`. Leave it unset for an agent whose idle
    * pattern can match mid-turn: the window would end a running turn.
    */
   readonly idlePromptEndsOpenTurn?: boolean;
@@ -8731,8 +9120,13 @@ export interface AdapterRuntimeStrategy {
      * Make a `parse` for one session, called once per watched file, for a
      * format that needs memory across chunks (Kimi: a `tool.result` names only
      * its call id). Omitted, the watcher uses `parse`, and each chunk stands alone.
+     *
+     * `session.reportsBackgroundCommands` is what the session was registered
+     * with at spawn, which decides whether it is offered the mark tool. A parser
+     * that reports background commands follows it, not the adapter's answer now,
+     * which can have changed since.
      */
-    createParse?(): (content: string, mode: 'full' | 'append') => SessionHistoryParseResult;
+    createParse?(session: { reportsBackgroundCommands: boolean }): (content: string, mode: 'full' | 'append') => SessionHistoryParseResult;
 
     /**
      * True for whole-file-rewrite agents (Gemini rewrites session.json
@@ -9277,7 +9671,9 @@ export type TranscriptEntry =
   // plan: the plan an approved plan exit returned, for an agent whose call
   // carried none in its input (Claude 2.1.303 calls ExitPlanMode with `{}` and
   // records the plan on the result line).
-  | { kind: 'tool_result'; uuid: string; ts: number; tsPrecision?: TranscriptTimestampPrecision; toolUseId: string; content: string; isError?: boolean; approval?: TranscriptToolApproval; plan?: string; origin?: TranscriptEntryOrigin }
+  // answers: what the person picked or typed in a question box, on the result of
+  // a call marked `asksUser`.
+  | { kind: 'tool_result'; uuid: string; ts: number; tsPrecision?: TranscriptTimestampPrecision; toolUseId: string; content: string; isError?: boolean; approval?: TranscriptToolApproval; plan?: string; answers?: TranscriptQuestionAnswer[]; origin?: TranscriptEntryOrigin }
   // Non-conversation events surfaced explicitly instead of being rendered as
   // misleading "## User" turns: conversation-compaction boundaries/summaries,
   // slash-command invocations and their local stdout, and (session_boundary)
@@ -9310,7 +9706,20 @@ export type TranscriptSystemSubtype =
 export type TranscriptBlock =
   | { type: 'text'; text: string }
   | { type: 'thinking'; text: string }
-  | { type: 'tool_use'; id: string; name: string; input: unknown };
+  // asksUser: the call puts a question box in front of the person, set by a
+  // parser that can read what they answered (`TranscriptQuestionAnswer`).
+  | { type: 'tool_use'; id: string; name: string; input: unknown; asksUser?: true };
+
+/**
+ * One question of a question box, and what the person answered. `question` is
+ * all the text the box showed for it: its heading, the question and its options.
+ * `answer` is the option they picked, or what they typed instead, and then any
+ * note they added to it.
+ */
+export interface TranscriptQuestionAnswer {
+  question: string;
+  answer: string;
+}
 
 /**
  * One step of an agent's exit sequence: keys to write, or a pause before the
@@ -9342,7 +9751,7 @@ export interface QueueColumnLine {
   maxAgents: number;
   /** Agents holding the column's slot. More than its limit after the limit is turned on. */
   holders: QueueTask[];
-  /** Tasks waiting, first in line first: the order they entered the column. */
+  /** Tasks waiting, first in line first: the order of their cards. */
   waiting: QueueTask[];
 }
 
@@ -9378,6 +9787,8 @@ export type LaunchStartPath =
   | 'retry'
   | 'open'
   | 'phone_open'
+  // The Artifacts view's Design agent (#1370), a hidden transient session in a task's worktree.
+  | 'design_agent'
   // A shell pane (#1302). It runs no agent, so no launch report ever carries it.
   | 'shell_pane';
 
@@ -9429,6 +9840,17 @@ export type SessionIdLoginEvidence = 'signed_in' | 'signed_out' | 'unknown';
  */
 export type SessionIdHookLoadEvidence = 'events' | 'setup' | 'none' | 'replaced' | 'unknown';
 
+/**
+ * Whether a session's command passed hooks its agent confirmed it trusts (`AgentParser.takeSpawnHookTrust`),
+ * read by an agent that asks its CLI before it passes hooks (Codex). `confirmed`: the agent's own answer
+ * trusted them and they were passed. `not_confirmed`: the agent answered without trusting them.
+ * `read_failed`: the read did not run to an answer. `unread`: no answer by the spawn (still running, or never
+ * started). `stale`: the CLI file changed since the read. `setup_failed`: trust was confirmed, but the hook
+ * script could not be put in the session's folder. `no_hooks`: the spawn asked for no hooks.
+ * Every word but `confirmed` means the session ran without the hooks.
+ */
+export type SpawnHookTrust = 'confirmed' | 'not_confirmed' | 'read_failed' | 'unread' | 'stale' | 'setup_failed' | 'no_hooks';
+
 /** Which read of `sessionId.hookLoadEvidence` this is: at the capture window, or when the outcome settles. */
 export type SessionIdHookLoadPhase = 'window' | 'outcome';
 
@@ -9455,6 +9877,13 @@ export interface SessionIdHookLoadEvidenceOptions {
  * - `cwd`: whether the spawn runs in the cwd the conversation last ran in.
  * - `account`: whether the spawn runs on the account the conversation was written on
  *   (`resumeAccountMatch`), added by the chokepoint once the account is resolved.
+ * - `transcriptFolder`: for a transcript on disk, whether it is in the folder the CLI's own resume
+ *   reads for the spawn's cwd (`ResumeTranscriptFacts`).
+ * - `transcriptMessages`: for a transcript on disk, whether it holds any message.
+ *
+ * The last two are absent for a transcript that is not on disk or is on an SSH host, and for an
+ * agent whose adapter reads neither. Sentry DESKTOP-7D was a resume refused with its transcript on
+ * disk, which nothing else here could explain. They are for the report and decide nothing.
  */
 export interface ResumeEvidenceSummary {
   turns: 'yes' | 'no';
@@ -9462,6 +9891,14 @@ export interface ResumeEvidenceSummary {
   transcript: 'on_disk' | 'missing' | 'not_reported' | 'unknown';
   cwd: 'same' | 'moved' | 'unknown';
   account?: ResumeAccountMatch;
+  transcriptFolder?: ResumeTranscriptFacts['folder'];
+  transcriptMessages?: ResumeTranscriptFacts['messages'];
+}
+
+/** What an adapter says of a transcript on disk, for a resume's report (`AgentAdapter.describeResumeTranscript`). */
+export interface ResumeTranscriptFacts {
+  folder: 'cwd' | 'other' | 'unknown';
+  messages: 'yes' | 'no' | 'unknown';
 }
 
 /** Whether a resume runs on the account its conversation was written on (`resumeAccountMatch`). */
@@ -9527,10 +9964,12 @@ export interface SpawnSessionInput {
   resumedBy?: SessionResumer;
   /** True for ephemeral command terminal sessions. */
   transient?: boolean;
-  /** Set for a workflow's own agent (transient, never a Command Terminal). See src/shared/session-owner.ts. */
+  /** Set for a workflow's own agent (transient, never a Command Terminal). See src/shared/sessions/session-owner.ts. */
   workflowId?: string | null;
-  /** Set for a shell pane (transient, no agent, never a Command Terminal). See src/shared/session-owner.ts. */
+  /** Set for a shell pane (transient, no agent, never a Command Terminal). See src/shared/sessions/session-owner.ts. */
   shellFor?: ShellPaneOwner | null;
+  /** Set for a Design agent: the task it designs for (transient, hidden, never a Command Terminal). */
+  designAgentFor?: string | null;
   /**
    * The `KANGENTIC_TASK_ID` the PTY is tagged with, when it is not `taskId`. A
    * task's shell pane is tagged with its task, so the Done reap finds what it
@@ -9539,7 +9978,7 @@ export interface SpawnSessionInput {
   processTag?: string;
   /** For a transient session, its durable Command Terminal slot (`slot-1`, ...),
    *  as `startCommandTerminal` allocated it. Recorded so every surface names the
-   *  terminal the same way. See src/shared/command-terminal-name.ts. */
+   *  terminal the same way. See src/shared/command-terminal/command-terminal-name.ts. */
   commandTerminalSlot?: string | null;
   /** For a transient session, the branch it was actually spawned on (the RESOLVED
    *  branch, after any checkout fallback). Recorded so the monitor can tell you
@@ -9926,14 +10365,16 @@ export interface BoardTransitionConfig {
   actions: string[]; // action names
 }
 
-export type ShortcutDisplay = 'header' | 'menu' | 'both';
-
+/**
+ * A command the task window's header and menu run. Every shortcut shows in
+ * both: the header folds one that does not fit into its menu. A `display` key
+ * an older build wrote (file format 4 and earlier) is read and dropped.
+ */
 export interface ShortcutConfig {
   id?: string;           // UUID for merge identity (assigned on write-back)
   label: string;         // "Open in VS Code"
   icon?: string;         // Lucide icon key: 'code', 'git-branch', etc. Default: 'hammer'
   command: string;       // "code \"{{cwd}}\"" -- template with variables
-  display?: ShortcutDisplay; // where the shortcut appears (default: 'both')
 }
 
 /**
@@ -10015,6 +10456,12 @@ export interface BoardConfig {
   actions?: BoardActionConfig[];
   transitions?: BoardTransitionConfig[];
   shortcuts?: ShortcutConfig[];
+  /**
+   * Saved prompts: the user's own, and starters holding only what differs from
+   * the shipped ones (`src/shared/board/board-prompts.ts`). Team prompts here,
+   * Personal ones in `kangentic.local.json`. Format 5 (#1403).
+   */
+  prompts?: BoardPromptEntry[];
   /**
    * Named alternate strategy ladders (see BoardProfile). Absent / empty means
    * every task runs the columns' own settings, i.e. the synthetic "Default"
@@ -10197,6 +10644,12 @@ export interface DevSeedUsageDataResult {
   projects: number;
 }
 
+/** Summary of a dev test-harness artifacts seed (see DEV_SEED_ARTIFACTS). */
+export interface DevSeedArtifactsResult {
+  /** Artifacts the task holds after the seed. */
+  artifacts: number;
+}
+
 /** Summary of a dev test-harness large-conversation seed (see DEV_SEED_LARGE_CONVERSATION). */
 export interface DevSeedLargeConversationResult {
   /** The throwaway task's Kangentic session record id. */
@@ -10268,6 +10721,12 @@ export interface ElectronAPI {
      * fresh batch.
      */
     seedUsageData: (days: number) => Promise<DevSeedUsageDataResult>;
+    /**
+     * Give a task one sample artifact per kind of file the Artifacts view
+     * draws, plus a canvas with three versions, from the files in
+     * `tests/fixtures/artifact-samples/`.
+     */
+    seedArtifacts: (projectId: string, taskId: string) => Promise<DevSeedArtifactsResult>;
     /**
      * Read every host memory sample as low memory (or stop), so the workflow's
      * memory gate can be watched without exhausting the machine. Turning it
@@ -10522,6 +10981,73 @@ export interface ElectronAPI {
      */
     getSpawnProgress: () => Promise<Record<string, string>>;
     onBulkDeleteProgress: (callback: (progress: TaskBulkDeleteProgress) => void) => () => void;
+  };
+
+  // Local artifacts (#1370): pages and canvases agents save into the project.
+  // Every call names its project, captured when the user acted.
+  localArtifacts: {
+    /** The task's artifacts, read from disk (or the host), with the task's index brought in step. */
+    list: (taskId: string, projectId: string) => Promise<LocalArtifact[]>;
+    /** Where the view loads one artifact from. Starts the loopback server on first use. */
+    urls: (taskId: string, artifactId: string, projectId: string) => Promise<LocalArtifactUrls>;
+    deleteVersion: (taskId: string, artifactId: string, version: number, projectId: string) => Promise<void>;
+    /** Delete every version older than `version`. The Original stays. */
+    deletePreviousVersions: (taskId: string, artifactId: string, version: number, projectId: string) => Promise<void>;
+    delete: (taskId: string, artifactId: string, projectId: string) => Promise<void>;
+    /** A new canvas with one blank board to sketch on. Returns its artifact, at v1. */
+    newCanvas: (taskId: string, projectId: string) => Promise<LocalArtifact>;
+    /** A picture of what the artifact shows now, as a data URL, or null for a kind with nothing to draw. */
+    still: (taskId: string, artifactId: string, projectId: string, version?: number | 'original') => Promise<string | null>;
+    /**
+     * Copy a picture of one board of a version, or of the Original, to the clipboard as a PNG,
+     * drawn at the board's own size. False when the kind has nothing to draw or the page failed.
+     */
+    copyPicture: (taskId: string, artifactId: string, projectId: string, version: number | 'original', board: number, crop?: { x: number; y: number; width: number; height: number }) => Promise<boolean>;
+    /** Send notes or an Edit to the agent that works on the task's artifacts. */
+    send: (taskId: string, input: ArtifactSendInput, projectId: string) => Promise<ArtifactSendResult>;
+    /** Start the task's Design agent ahead of its first message, while there is room for it. */
+    warmAgent: (taskId: string, projectId: string) => Promise<void>;
+    /**
+     * Ask the Design agent to publish one version. Resolves once the request is in its terminal;
+     * the outcome arrives as `onPublishEnded`. Rejects with the reason it could not be asked.
+     */
+    publish: (taskId: string, artifactId: string, version: number, projectId: string) => Promise<void>;
+    /** The task's Publishes still running. */
+    publishing: (taskId: string, projectId: string) => Promise<ArtifactPublishing[]>;
+    /** The Publish buttons this window shows, the whole set each time, as `projectId:taskId:artifactId:version` keys. */
+    showPublishButtons: (keys: string[]) => Promise<void>;
+    /** A Publish ended, published or failed. */
+    onPublishEnded: (callback: (event: ArtifactPublishEndedEvent) => void) => () => void;
+    /** A dropped image, PDF or HTML page becomes a new artifact's Original. */
+    importFile: (taskId: string, input: ArtifactImportFileInput, projectId: string) => Promise<LocalArtifact>;
+    /** Stop a dropped file's copy; its `importFile` rejects and nothing is kept. */
+    cancelImport: (importId: string, projectId: string) => Promise<void>;
+    /** A dropped file's copy to a host moved on. Sent only to the window that dropped it. */
+    onImportProgress: (callback: (progress: ArtifactImportProgress) => void) => () => void;
+    /** A web page or claude.ai link saved as a page, or a Figma link kept, as a new artifact's Original. */
+    snapshotOriginal: (taskId: string, url: string, projectId: string) => Promise<LocalArtifact>;
+    /** Copy a link's Original again while it has no version; returns the artifact either way. */
+    retakeOriginal: (taskId: string, artifactId: string, projectId: string) => Promise<LocalArtifact>;
+    /** The webview showing a live link board: main forwards an Escape typed into it. */
+    markLiveLinkGuest: (webContentsId: number) => Promise<void>;
+    /**
+     * The element under a click on a still board of the viewer guest `webContentsId`, or null.
+     * With a width and height, what a Box drag from (x, y) holds: the outermost elements it
+     * holds whole as one selector list, fitted to them, or null when it holds none.
+     */
+    pickElement: (webContentsId: number, frameUrl: string, x: number, y: number, width?: number, height?: number) => Promise<ArtifactPickedElement | null>;
+    /** An Escape was typed into a live link board's page (its guest's id). */
+    onLiveLinkEscape: (callback: (webContentsId: number) => void) => () => void;
+    /** A version was saved or something was deleted, by an agent or by the user. */
+    onChanged: (callback: (event: LocalArtifactsChangedEvent) => void) => () => void;
+    /** The sessions whose terminals this window's drawer shows: the whole set, each time. */
+    holdTerminals: (sessionIds: string[]) => Promise<void>;
+    /** The sessions whose terminals the other windows' drawers show. */
+    terminalsElsewhere: () => Promise<string[]>;
+    onTerminalsElsewhere: (callback: (sessionIds: string[]) => void) => () => void;
+    /** Opens Settings > Artifacts in the main window, for a popped-out view. */
+    openSettings: () => Promise<void>;
+    onSettingsRequested: (callback: () => void) => () => void;
   };
 
   // Attachments
@@ -11114,7 +11640,7 @@ export interface ElectronAPI {
   };
 
   // Pop-out windows: detach a registered surface (stats, changes, browser, a single
-  // file's diff) into its own OS-level BrowserWindow. See src/shared/pop-out.ts.
+  // file's diff) into its own OS-level BrowserWindow. See src/shared/pop-out/pop-out.ts.
   popOut: {
     /** Resolves false when the kind's `maxInstances` cap refused the open (no
      *  window was created or focused); true otherwise. `seed` is content the
@@ -11417,7 +11943,8 @@ export interface ElectronAPI {
     setTaskPlanApproval: (projectId: string, workflowId: string, key: string, planApproval: PlanApproval | null) => Promise<void>;
     /** Delete a workflow, and with `deleteNeverStarted` its tasks that never started. */
     delete: (projectId: string, workflowId: string, options?: WorkflowDeleteOptions) => Promise<WorkflowDeleteReport>;
-    start: (projectId: string, workflowId: string) => Promise<WorkflowStartReport>;
+    /** `resetTaskIds`: the started tasks the person confirmed resetting (`WorkflowDetail.startedWaiters`). */
+    start: (projectId: string, workflowId: string, resetTaskIds: string[]) => Promise<WorkflowStartReport>;
     /** Pause every agent of the workflow, held tasks' included. */
     pause: (projectId: string, workflowId: string) => Promise<WorkflowPauseReport>;
     /** Bring back every paused agent and start one for each agent-column task that has none. */
@@ -11651,6 +12178,16 @@ export interface ElectronAPI {
     onBoardProfilesChanged: (callback: (projectId: string) => void) => () => void;
     getShortcuts: () => Promise<(ShortcutConfig & { source: 'team' | 'local' })[]>;
     setShortcuts: (actions: ShortcutConfig[], target: 'team' | 'local') => Promise<void>;
+    /**
+     * The `prompts` list of each board file of the project at `projectPath`,
+     * cleaned, with prompts saved before #1403 read as Personal ones. The
+     * caller resolves them (`resolveBoardPrompts`) in its own language.
+     */
+    getPrompts: (projectPath: string) => Promise<BoardPromptFiles>;
+    /** Apply one prompt edit to the project at `projectPath` and save it, or answer why not. */
+    applyPromptChange: (projectPath: string, change: BoardPromptChange) => Promise<BoardPromptChangeResult>;
+    /** A project's prompts changed, through Settings or an MCP tool, in any window. */
+    onPromptsChanged: (callback: (projectPath: string) => void) => () => void;
     setDefaultBaseBranch: (branch: string) => Promise<void>;
     /**
      * The project the Settings panel is editing, which can be one whose board is not
@@ -11874,7 +12411,7 @@ export interface ElectronAPI {
       callback: (webContentsId: number, data: string) => void,
     ) => () => void;
     /**
-     * The user pressed a tool shortcut (`browser.inspect`, `browser.draw`)
+     * The user pressed the Mark shortcut (`browser.inspect`)
      * while this guest held keyboard focus. A key typed into a guest never
      * reaches the app's document, so main matched it, kept it from the page,
      * and names the action here; the pane hosting `webContentsId` runs it.
@@ -12000,7 +12537,7 @@ export interface ElectronAPI {
   platform: string;
   /** `process.arch` (`x64`, `arm64`). Read with `platform` where a feature
    *  depends on the build, as the Knowledge Graph does on Intel Macs
-   *  (`src/shared/embedding-runtime.ts`). */
+   *  (`src/shared/retrieval/embedding-runtime.ts`). */
   arch: string;
 
   // Web utilities
@@ -12438,7 +12975,7 @@ export interface KnowledgeGraphIndexCorpusSummary {
 
 /**
  * What the index holds, every corpus, and its task summaries: one project's, or
- * several summed (`sumIndexCounts` in `shared/index-summary.ts`). The Settings
+ * several summed (`sumIndexCounts` in `shared/retrieval/index-summary.ts`). The Settings
  * card sums these; the map's Index panel sums `KnowledgeGraphIndexSummary`,
  * which adds the size on disk.
  */
@@ -12763,7 +13300,7 @@ export interface KnowledgeGraphCodeStatus {
 
 /**
  * Task summaries for one project, or for every project summed (`sumSummaryCounts`
- * in `shared/index-summary.ts`). The retrieval worker reads the counts; main adds
+ * in `shared/retrieval/index-summary.ts`). The retrieval worker reads the counts; main adds
  * what its summary scheduler is doing. Both Index views sum this one record,
  * so the Settings card and the map's panel cannot disagree.
  */

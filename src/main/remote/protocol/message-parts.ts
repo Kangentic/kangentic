@@ -10,7 +10,7 @@
  *
  * - The sequenced stream keeps the parts in order and sends them back to back, so a join needs only the next
  *   index. A part out of order, or a total past the cap, is the peer's encoder at fault, never the wire.
- * - The total is capped below the endpoint's 8 MiB retention, so a drop in the middle of a message can still
+ * - The total is capped well below the endpoint's 24 MiB retention, so a drop in the middle of a message can still
  *   replay every part of it.
  * - Only a link that says it joins parts is sent them (`joinsParts` in its hello). An older one drops an
  *   unknown message kind, so it gets a named error instead (`HostReplyTooLargeError`).
@@ -20,7 +20,7 @@
 
 /** Raw bytes in one part, under the frame's 1 MiB raw cap with room to spare. */
 export const MESSAGE_PART_BYTES = 512 * 1024;
-/** The largest message sent in parts. Below the endpoint's 8 MiB retention, so a resume can replay all of it. */
+/** The largest message sent in parts. Below the endpoint's 24 MiB retention, so a resume can replay all of it. */
 export const MAX_SPLIT_MESSAGE_BYTES = 6 * 1024 * 1024;
 /** What a link puts in its hello identity to say it joins parts. */
 export const JOINS_PARTS_IDENTITY_KEY = 'joinsParts';

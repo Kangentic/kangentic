@@ -1,6 +1,6 @@
 import path from 'node:path';
-import { slugify, computeAutoBranchName } from '../../shared/slugify';
-import { worktreeFolderFromPath } from '../../shared/worktree-folder';
+import { slugify, computeAutoBranchName } from '../../shared/utils/slugify';
+import { worktreeFolderFromPath } from './worktree-folder';
 import type { TaskRepository } from '../db/repositories/task-repository';
 import type { Task } from '../../shared/types';
 

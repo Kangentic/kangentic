@@ -1,7 +1,7 @@
 import { create, type StateCreator } from 'zustand';
 import { refreshPinnedStore } from './hmr-store-pin';
-import { popOutInstanceKey } from '../../shared/pop-out';
-import type { PopOutKind, PopOutParams } from '../../shared/pop-out';
+import { popOutInstanceKey } from '../../shared/pop-out/pop-out';
+import type { PopOutKind, PopOutParams } from '../../shared/pop-out/pop-out';
 
 /**
  * Mirrors which pop-out windows are currently open, keyed by popOutInstanceKey. Main

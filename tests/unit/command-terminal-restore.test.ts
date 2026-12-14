@@ -81,9 +81,9 @@ import { CommandTerminalStartError } from '../../src/main/ipc/handlers/transient
 import { destroyLanesForTask } from '../../src/main/browser/browser-lane-manager';
 import { commandTerminalBrowserStore } from '../../src/main/browser/command-terminal-browser-store';
 import { broadcast } from '../../src/main/pop-out/window-broadcast';
-import { commandTerminalBrowserOwner } from '../../src/shared/browser-owner';
+import { commandTerminalBrowserOwner } from '../../src/shared/browser/browser-owner';
 import { IPC } from '../../src/shared/ipc-channels';
-import { PTY_HOST_LOST_EXIT_CODE } from '../../src/shared/pty-host';
+import { PTY_HOST_LOST_EXIT_CODE } from '../../src/shared/pty/pty-host';
 import type { Session, StoredCliTarget } from '../../src/shared/types';
 import { openTestDatabase } from './helpers/test-database';
 

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { PopOutButton } from './PopOutButton';
-import type { PopOutKind, PopOutParamsByKind } from '../../shared/pop-out';
+import type { PopOutKind, PopOutParamsByKind } from '../../shared/pop-out/pop-out';
 
 /**
  * The single, shared header row for every detachable surface (the pages the app

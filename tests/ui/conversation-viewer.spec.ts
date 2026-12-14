@@ -345,6 +345,41 @@ function liveSessionPreConfig(): string {
   `;
 }
 
+/**
+ * A session of session_boundary dividers in the four wordings the transcript
+ * carries in English, plus one wording the viewer has no label for, and the
+ * display language set to zh-CN (src/locales/zh-CN/conversation.po).
+ */
+function dividerPreConfig(): string {
+  return `
+    window.__mockPreConfigure(function (state) {
+      var ts = new Date().toISOString();
+      var nowMs = Date.now();
+      state.config.displayLanguage = 'zh-CN';
+      function divider(index, text) {
+        return { kind: 'system', uuid: 'turn-divider-' + index, ts: nowMs + index, subtype: 'session_boundary', text: text };
+      }
+      return {
+        transcriptSeeds: {
+          'sess-conv-dividers': {
+            sessionId: 'sess-conv-dividers', taskId: null, taskTitle: 'Dividers',
+            agentName: 'Claude Code', startedAt: ts, sessionStatus: 'exited', source: 'live', sourcePath: '/mock/dividers.jsonl',
+            entries: [
+              divider(1, 'New session'),
+              divider(2, 'Resumed session'),
+              divider(3, 'Session resumed'),
+              divider(4, 'Aider chat started at 2026-01-02 03:04:05'),
+              divider(5, 'Route changed to the review lane'),
+            ],
+            degraded: false,
+            sessions: [{ sessionId: 'sess-conv-dividers', agentName: 'Claude Code', startedAt: ts, exitedAt: ts, isolatedSwimlaneId: null, status: 'exited' }],
+          },
+        },
+      };
+    });
+  `;
+}
+
 async function launch(permissions?: string[], extraPreConfig?: string): Promise<{ browser: Browser; page: Page }> {
   await waitForViteReady();
   const browser = await chromium.launch({ headless: true });
@@ -486,6 +521,23 @@ test.describe('Conversation Viewer', () => {
       // shows is not a setting.
       await expect(page.getByText('New session')).toBeVisible();
       await expect(page.getByTestId('conversation-session-picker')).toHaveCount(0);
+    } finally {
+      await browser.close();
+    }
+  });
+
+  test('a session divider reads in the display language, and an unknown divider text renders as it arrived', async () => {
+    const { browser, page } = await launch(undefined, dividerPreConfig());
+    try {
+      await openConversation(page, 'sess-conv-dividers');
+      const dividers = page.getByTestId('conversation-row-system');
+      await expect(dividers).toHaveCount(5);
+      // Each label is Chinese rather than one exact wording, so correcting a draft translation
+      // breaks nothing here. The Aider line keeps its own start time.
+      const chinese = /[\u4e00-\u9fff]/;
+      for (const index of [0, 1, 2, 3]) await expect(dividers.nth(index)).toHaveText(chinese);
+      await expect(dividers.nth(3)).toHaveText(/2026-01-02 03:04:05/);
+      await expect(dividers.nth(4)).toHaveText('Route changed to the review lane');
     } finally {
       await browser.close();
     }

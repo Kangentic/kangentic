@@ -1,6 +1,6 @@
 /**
  * How a trigger is named (`AUTOMATION_TRIGGER_LABELS` and `AUTOMATION_TRIGGER_PHRASES`
- * in `src/shared/automation-manifest.ts`).
+ * in `src/shared/automations/automation-manifest.ts`).
  *
  * The label is the trigger as a heading ("On task enter": the Automations pane's
  * groups, the Edit automation dialog's Trigger, the MCP listings). The phrase is the
@@ -22,12 +22,12 @@ import {
   AUTOMATION_TRIGGERS,
   AUTOMATION_TRIGGER_LABELS,
   AUTOMATION_TRIGGER_PHRASES,
-} from '../../src/shared/automation-manifest';
+} from '../../src/shared/automations/automation-manifest';
 import { englishText } from '../../src/shared/i18n/english';
 import { translateText } from '../../src/renderer/i18n/translate';
 import type { AutomationTrigger } from '../../src/shared/types';
 
-/** The headings the pre-change `AUTOMATION_TRIGGER_LABELS` strings gave (`git show HEAD:src/shared/automation-manifest.ts`). */
+/** The headings the pre-change `AUTOMATION_TRIGGER_LABELS` strings gave (`git show HEAD:src/shared/automations/automation-manifest.ts`). */
 const LABELS: Record<AutomationTrigger, string> = {
   enter: 'On task enter',
   turn_end: 'On agent turn end',

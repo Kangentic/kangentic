@@ -35,7 +35,7 @@ import type { Session } from '../../src/shared/types';
 import { SessionManager, type EarlierRunsSource } from '../../src/main/pty/session-manager';
 import type { ManagedSession, SessionRegistry } from '../../src/main/pty/session-registry';
 import type { SessionTelemetry } from '../../src/main/activity-engine/session-telemetry';
-import type { ToolCallTotals } from '../../src/shared/tool-call-totals';
+import type { ToolCallTotals } from '../../src/main/usage-stats/tool-call-totals';
 
 const EARLIER_TOTALS: ToolCallTotals = {
   toolCallCount: 482,

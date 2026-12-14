@@ -7,7 +7,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { DEMO_AGENT_OVERRIDES, DEMO_COLUMN_MODELS } from '../../tests/captures/helpers/demo-dataset';
-import { parseModelFamily, parseModelId } from '../../src/shared/model-id';
+import { parseModelFamily, parseModelId } from '../../src/shared/agent/model-id';
 import type { AgentCapabilities } from '../../src/shared/types';
 
 const claudeCapabilities = DEMO_AGENT_OVERRIDES.claude.capabilities as Pick<

@@ -17,12 +17,14 @@ import { applySuspendDbWrites } from './session-reconcile';
 import { abortInFlightResume } from './session-resume-controllers';
 import { trackEvent } from '../../analytics/analytics';
 import { agentRegistry } from '../../agent/agent-registry';
-import { replacePathPrefix } from '../../../shared/paths';
+import { replacePathPrefix } from '../../shared/paths';
 import { discardProjectSpares } from '../helpers/spare-worktrees';
+import { endDesignAgentsOfProject } from '../../artifacts/design-agent';
 import { handlerStepReporter } from '../helpers/handler-step-report';
 import type { ProjectRelocateOptions, ProjectRelocateResult, ProjectRelocateWarning } from '../../../shared/types';
 import type { IpcContext } from '../ipc-context';
-import { RefusalError } from '../../../shared/refusal';
+import { RefusalError } from '../../../shared/error-reporting/refusal';
+import { isDesignAgentSession } from '../../../shared/sessions/session-owner';
 
 /**
  * Platform-correct path equality via `path.relative` (case-insensitive on
@@ -137,9 +139,12 @@ export async function relocateProject(
   // waits out its exit-sequence grace (SessionManager.kill), awaitExit waits
   // for an agent that outlives its closed shell, and the folder move below
   // cannot start while a process still holds the old path as its cwd.
-  const transientExits: Promise<void>[] = [];
+  // A Design agent (#1370) ends, row and session folder: the task's next one starts in the moved
+  // folder. Its kill runs with the loop below, and the wait joins theirs.
+  const transientExits: Promise<void>[] = [endDesignAgentsOfProject(context, projectId)];
   for (const session of liveSessions) {
     if (!session.transient && session.taskId) continue;
+    if (isDesignAgentSession(session)) continue;
     try {
       context.sessionManager.kill(session.id);
       transientExits.push(context.sessionManager.awaitExit(session.id));

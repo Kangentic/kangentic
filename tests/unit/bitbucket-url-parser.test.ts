@@ -14,7 +14,7 @@ import {
   parseBitbucketUrl,
   repositoryRouteOf,
 } from '../../src/main/boards/adapters/bitbucket/url-parser';
-import { RefusalError } from '../../src/shared/refusal';
+import { RefusalError } from '../../src/shared/error-reporting/refusal';
 
 describe('Cloud links', () => {
   it.each([

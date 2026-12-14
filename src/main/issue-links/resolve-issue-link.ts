@@ -9,7 +9,7 @@ import {
   type IssueLinkServers,
   type IssueTracker,
   type ParsedIssueLink,
-} from '../../shared/issue-reference';
+} from '../../shared/issue-links/issue-reference';
 import { readyIssueLinkServers } from './issue-link-servers';
 import type { ExternalSource, IssueLinkRefusal, ResolveIssueLinkResult, TaskIssueLink } from '../../shared/types';
 import type { BoardAdapter, IssueLookupResult } from '../boards/shared';

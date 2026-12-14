@@ -5,7 +5,7 @@
  */
 
 import type { IpcContext } from '../ipc/ipc-context';
-import type { GitActionResult, GitCreatePullRequestInput } from '../../shared/git-work-state';
+import type { GitActionResult, GitCreatePullRequestInput } from '../../shared/git/git-work-state';
 import { holdTaskMessage } from '../held-messages/held-messages';
 import { pasteAgentMessageInBackground } from '../automations/turn-end/agent-message-delivery';
 import { agentRegistry } from '../agent/agent-registry';

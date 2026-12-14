@@ -18,10 +18,10 @@
 import type { spawn } from 'node:child_process';
 import * as nodePty from 'node-pty';
 import type { ActivityState, AgentParser, ExitSequenceStep, StreamOutputParser } from '../../../shared/types';
-import type { FromPtyHostPortMessage, ScrollbackInvokeResult, ToPtyHostPortMessage } from '../../../shared/pty-port-protocol';
+import type { FromPtyHostPortMessage, ScrollbackInvokeResult, ToPtyHostPortMessage } from '../../../shared/pty/pty-port-protocol';
 import { createWriteQueue, type WriteQueue } from '../write-queue';
 import { PromptDraftLedger, type WriteOrigin } from '../prompt-draft-ledger';
-import { writeCarriesUserContent } from '../../../shared/terminal-input-content';
+import { writeCarriesUserContent } from '../terminal-input-content';
 import { PtyBufferManager } from '../buffer/pty-buffer-manager';
 import { TranscriptWriter, type TranscriptSink } from '../buffer/transcript-writer';
 import { BackpressureController, STALE_PAUSE_CHECK_MS } from '../buffer/backpressure-controller';
@@ -56,7 +56,7 @@ import {
   retryWindowMs,
   type RootPidOutcome,
 } from './root-pid-gate';
-import { releaseConsoleInput, writeToExitedConsole } from '../spawn/exited-console-input';
+import { guardConsoleInput, releaseConsoleInput, writeToExitedConsole } from '../spawn/exited-console-input';
 import { traceTerminal } from '../terminal-trace';
 import { launchesOwnBinary } from './host-exec';
 import { LocalSpawnService, type HostSpawnService, type SpawnServiceHooks } from './host-spawn-service';
@@ -144,7 +144,7 @@ export interface PtyHostCoreDeps {
   /** Where a project's raw transcript pieces are written, or null. */
   transcriptSinkFor(projectId: string): TranscriptSink | null;
   /** Close any database handle the host holds for a project. */
-  closeProject?(projectId: string): void;
+  closeProject?(projectId: string): Promise<void>;
   /** How long to merge `outputSeen` and `ptyData` events per session. 0
    *  sends one per chunk (the in-process host); the utility process merges,
    *  so a flood costs main a few messages a second instead of one per chunk. */
@@ -588,6 +588,8 @@ export class PtyHostCore {
    * set the pid at the spawn, otherwise once it has (`root-pid-gate.ts`).
    */
   private answerOnPid(entry: PtyEntry, attempt: GatedSpawnAttempt): PtyHostSpawnResult | Promise<PtyHostSpawnResult> {
+    // Every attempt's PTY, a retry's included, gets its own input listener.
+    this.guardInput(entry, entry.pty);
     // Holds the PTY's events while the answer waits for node-pty to set the
     // pid (Windows). Null when it was set at the spawn.
     const pidGate = entry.pty.pid > 0
@@ -943,8 +945,8 @@ export class PtyHostCore {
       case 'ping':
         return 'pong' as PtyHostRequestMap[M]['result'];
       case 'closeProject':
-        this.deps.closeProject?.((params as { projectId: string }).projectId);
-        return true as PtyHostRequestMap[M]['result'];
+        return Promise.resolve(this.deps.closeProject?.((params as { projectId: string }).projectId))
+          .then(() => true) as Promise<PtyHostRequestMap[M]['result']>;
       case 'exec':
         return this.spawnService.exec(params as HostExecRequest) as Promise<PtyHostRequestMap[M]['result']>;
       case 'listProcesses':
@@ -1424,6 +1426,7 @@ export class PtyHostCore {
     const { ptyId } = params;
     const raw: RawPtyEntry = { pty: rawPty, killed: false, exited: false, spawnedAtMs, rootPin: null, rootStartedAtMs: null };
     this.rawPtys.set(ptyId, raw);
+    this.guardInput(raw, rawPty);
     // Answered once node-pty has set the pid, as a session spawn is (`spawn`).
     const pidGate = rawPty.pid > 0 ? null : new RootPidGate(rawPty);
     subscribeThroughGate(
@@ -1446,7 +1449,9 @@ export class PtyHostCore {
     return pidGate.outcome.then((outcome): PtyHostRawSpawnResult => {
       if (outcome.kind === 'failed') {
         // Not spawned again: only a session spawn is retried. The failure
-        // rejects to the probe's caller (`spawnOffMainPty`).
+        // rejects to the probe's caller (`spawnOffMainPty`). Marked exited, as a
+        // failed session spawn is, so its input's late error is dropped (`guardInput`).
+        raw.exited = true;
         pidGate.discard();
         this.rawPtys.delete(ptyId);
         return { ok: false, error: toPtyHostError(processNotStartedError(outcome.exitCode, this.now() - raw.spawnedAtMs, pidGate.longestStallMs)) };
@@ -1461,6 +1466,21 @@ export class PtyHostCore {
   }
 
   // --- Internals ------------------------------------------------------------
+
+  /**
+   * Hear the late write errors of a PTY's console input (Windows), which node-pty
+   * leaves unheard. Unheard, one throws as an uncaught exception and ends this
+   * host with every terminal it holds (Sentry DESKTOP-77). After a kill or an
+   * exit, or on an attempt a retry replaced, the console is gone and a refused
+   * write is the expected outcome (microsoft/node-pty#976), as is a write during a
+   * quit. On a live PTY, typed or queued input was lost, so main hears of it once.
+   */
+  private guardInput(holder: Pick<RawPtyEntry, 'pty' | 'killed' | 'exited'>, pty: nodePty.IPty): void {
+    guardConsoleInput(pty, (error) => {
+      if (holder.killed || holder.exited || holder.pty !== pty || this.shuttingDown) return;
+      this.handledErrors.report('console_input_write', error);
+    });
+  }
 
   /** Run `action` on a raw PTY. False when `ptyId` is not a raw PTY. */
   private withRawPty(ptyId: number, action: (rawPty: nodePty.IPty) => void): boolean {
@@ -1744,8 +1764,8 @@ export class PtyHostCore {
     }
     this.backpressure.release(entry.sessionId);
     this.flushCoalesced(entry.sessionId);
-    // Flush the transcript before main hears of the exit, as the spawn flow's
-    // exit handler did.
+    // Hand the session's last transcript chunk over before main hears of the
+    // exit. The transcript worker writes it shortly after.
     this.transcriptWriter.finalize(entry.sessionId);
     // node-pty reports 0 for a process no signal ended, and sets the exit code
     // only on a normal exit, so a signal death reads as code 0 without this.

@@ -4,6 +4,7 @@ import { Trans } from '@lingui/react/macro';
 import { TitleBar } from './TitleBar';
 import { AppRail } from './AppRail';
 import { APP_RAIL_WIDTH_CLASS } from './app-chrome';
+import { openFromChrome } from './chrome-navigation';
 import { SurfaceBoundary } from './SurfaceBoundary';
 import { StatusBar } from './StatusBar';
 import { ProjectSidebar } from '../sidebar/ProjectSidebar';
@@ -51,6 +52,8 @@ import { useViewToggle } from '../../hooks/useViewToggle';
 import { useFocusedSessionsSync } from '../../hooks/useFocusedSessionsSync';
 import { useRemoteDetailOwnersSync } from '../../hooks/useRemoteDetailOwnersSync';
 import { useMobileTerminalStreamsSync } from '../../hooks/useMobileTerminalStreamsSync';
+import { useTerminalsElsewhereSync } from '../../hooks/useTerminalsElsewhereSync';
+import { useArtifactsSettingsRequests } from '../artifacts/view/open-artifacts-agent-settings';
 import { useSshHostsSync } from '../../hooks/useSshHostsSync';
 import { useMonitorDetailOwnership } from '../monitor/useMonitorDetailOwnership';
 import { useWorkflowsDetailOwnership } from '../workflows/useWorkflowsDetailOwnership';
@@ -116,7 +119,11 @@ export function AppLayout() {
   const terminalLayout = useConfigStore(useShallow((s) => ({ terminal: s.globalConfig.terminal })));
   const currentProject = useProjectStore((s) => s.currentProject);
   const projects = useProjectStore((s) => s.projects);
-  const hydrated = useProjectStore((s) => s.hydrated);
+  const projectsHydrated = useProjectStore((s) => s.hydrated);
+  // Nothing paints before the launch check has run (App.tsx): it may open the
+  // Updates page, and the board would flash ahead of it.
+  const launchChecked = useUpdaterStore((s) => s.launchChecked);
+  const hydrated = projectsHydrated && launchChecked;
   const activeView = useBoardStore((s) => s.activeView);
   const requestBoardSearchFocus = useBoardStore((s) => s.requestBoardSearchFocus);
   const onboardingChecklistOpen = useConfigStore((s) => s.onboardingChecklistOpen);
@@ -165,6 +172,7 @@ export function AppLayout() {
       dialogSessionIds: s.dialogSessionIds,
       remoteDetailTaskIds: s.remoteDetailTaskIds,
       mobileTerminalStreamedSessionIds: s.mobileTerminalStreamedSessionIds,
+      terminalsElsewhere: s.terminalsElsewhere,
     });
     return resolveTerminalForceCollapse({
       activeSessionCount: panelSessions.active.length,
@@ -231,8 +239,9 @@ export function AppLayout() {
   // button (only rendered while the layer is open) so the two actions are never
   // overloaded onto one control again.
   const handleCommandTerminalButton = useCallback(() => {
-    if (commandBarIsOpen) closeCommandBar();
-    else openCommandBar();
+    // The title bar stays clear of Settings' dim, so the pill is live while it is
+    // open. With the panel already up under Settings, closing Settings uncovers it.
+    openFromChrome(commandBarIsOpen, () => (commandBarIsOpen ? closeCommandBar() : openCommandBar()));
   }, [commandBarIsOpen, openCommandBar, closeCommandBar]);
   // Plain Ctrl+F focuses the board search on the board view; otherwise it falls back to the global search palette
   // (resolved inside useSearchPalette).
@@ -254,6 +263,8 @@ export function AppLayout() {
   const panelShowsTerminal = terminal.showContent && terminalPanelRendered;
   useRemoteDetailOwnersSync();
   useMobileTerminalStreamsSync();
+  useTerminalsElsewhereSync();
+  useArtifactsSettingsRequests();
   useSshHostsSync();
   // The monitor's ownership half, mounted here rather than in `MonitorDetailLayer`
   // because that layer unmounts whenever the monitor is closed or detached while its
@@ -377,14 +388,22 @@ export function AppLayout() {
     else if (currentProject) openProjectSettings(currentProject.path, currentProject.name);
     else setSettingsOpen(true);
   });
-  useKeybinding('stats.toggle', () => (statsPopOut.isOpen ? statsPopOut.focus() : useUsageDashboardStore.getState().toggle()));
-  useKeybinding('monitor.toggle', () => (monitorPopOut.isOpen ? monitorPopOut.focus() : useMonitorStore.getState().toggle()));
-  useKeybinding('view.toggleWorkflows', () => (workflowsPopOut.isOpen ? workflowsPopOut.focus() : useWorkflowsPageStore.getState().toggleFromRail()));
-  useKeybinding('knowledgeGraph.toggle', () => (
+  // A page's shortcut does what its rail item does (`AppRail`), Settings included:
+  // with Settings open it closes Settings and goes there (`openFromChrome`).
+  useKeybinding('stats.toggle', () => openFromChrome(statsOpen && !statsPopOut.isOpen, () => (
+    statsPopOut.isOpen ? statsPopOut.focus() : useUsageDashboardStore.getState().toggle()
+  )));
+  useKeybinding('monitor.toggle', () => openFromChrome(monitorOpen && !monitorPopOut.isOpen, () => (
+    monitorPopOut.isOpen ? monitorPopOut.focus() : useMonitorStore.getState().toggle()
+  )));
+  useKeybinding('view.toggleWorkflows', () => openFromChrome(workflowsOpen && !workflowsPopOut.isOpen, () => (
+    workflowsPopOut.isOpen ? workflowsPopOut.focus() : useWorkflowsPageStore.getState().toggleFromRail()
+  )));
+  useKeybinding('knowledgeGraph.toggle', () => openFromChrome(knowledgeGraphOpen && !knowledgeGraphPopOut.isOpen, () => (
     knowledgeGraphPopOut.isOpen
       ? knowledgeGraphPopOut.focus()
       : useKnowledgeGraphStore.getState().toggle(currentProject?.id ?? null)
-  ));
+  )));
   useKeybinding('view.toggleSidebar', () => sidebar.toggle());
   // With no session the panel is not on screen, so the shortcut would flip only the saved
   // collapse, out of sight, and the project's first agent would then open folded.
@@ -677,8 +696,8 @@ export function AppLayout() {
         )}
 
         <div className="flex-1 flex flex-col min-w-0" ref={terminalContentColRef}>
-          {currentProject && <ViewToggle onLaunchPrompt={commandBar.launchBoardPrompt} pendingPromptId={commandBar.pendingBoardPromptId} />}
-          {currentProject ? (
+          {launchChecked && currentProject && <ViewToggle onLaunchPrompt={commandBar.launchBoardPrompt} pendingPromptId={commandBar.pendingBoardPromptId} />}
+          {launchChecked && currentProject ? (
             <>
               <HostDegradedStrip project={currentProject} />
               {activeView !== 'backlog' ? (

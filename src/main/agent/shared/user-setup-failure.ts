@@ -12,8 +12,8 @@
  * file Kangentic writes: a CLI refusing one of those is ours.
  */
 
-import { readableTerminalText } from '../../../shared/ansi-strip';
-import type { UserSetupMatch } from '../../../shared/user-configuration-error';
+import { readableTerminalText } from '../../../shared/terminal/ansi-strip';
+import type { UserSetupMatch } from '../../../shared/error-reporting/user-configuration-error';
 
 /**
  * How much of the ring's tail to read: the failure is the CLI's last word, and a

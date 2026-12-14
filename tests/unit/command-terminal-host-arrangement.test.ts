@@ -11,7 +11,7 @@ import { createWindowManagerStore } from '../../src/renderer/window-manager/stor
 import { findWindowTreeViolations } from '../../src/renderer/window-manager/store/tree-invariants';
 import { isHostArranged, windowIdsInReadingOrder } from '../../src/renderer/window-manager/tiling/host-arrangement';
 import type { TileNode } from '../../src/renderer/window-manager/store/types';
-import { MAX_COMMAND_TERMINALS } from '../../src/shared/command-terminal-name';
+import { MAX_COMMAND_TERMINALS } from '../../src/shared/command-terminal/command-terminal-name';
 
 function makeStore(windowCount: number) {
   const manager = createWindowManagerStore({ idPrefix: 'arrange-test', kind: 'command-terminal' });

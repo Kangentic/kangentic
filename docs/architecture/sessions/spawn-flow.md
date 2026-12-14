@@ -11,21 +11,24 @@ sources:
   - resource: src/main/pty/session-manager.ts
   - resource: src/main/pty/session-queue.ts
   - resource: src/main/transition-engine/session-isolation.ts
-  - resource: src/shared/task-description-limit.ts
+  - resource: src/shared/board/task-description-limit.ts
   - resource: src/main/pty/spawn/typed-launch.ts
   - resource: src/main/pty/spawn/pty-spawn.ts
   - resource: src/main/pty/spawn/agent-start-refused.ts
   - resource: src/main/transition-engine/agent-cwd.ts
   - resource: src/main/pty/lifecycle/session-spawn-flow.ts
   - resource: src/main/transition-engine/resume-prompt-delivery.ts
-  - resource: src/shared/session-track.ts
-  - resource: src/shared/abort-utils.ts
+  - resource: src/shared/sessions/session-track.ts
+  - resource: src/main/shared/abort-utils.ts
   - resource: src/main/ipc/handlers/session-resume-controllers.ts
   - resource: src/main/ipc/handlers/task-move.ts
   - resource: src/main/transition-engine/session-startup/auto-spawn.ts
   - resource: src/main/agent/handoff/index.ts
   - resource: src/main/transition-engine/early-agent.ts
   - resource: src/main/transition-engine/column-capacity.ts
+  - resource: src/shared/sessions/column-run-order.ts
+  - resource: src/main/ipc/helpers/column-run-groups.ts
+  - resource: src/renderer/utils/column-run-groups.ts
   - resource: src/main/ipc/helpers/queue-snapshot.ts
 ---
 # Spawn flow
@@ -106,10 +109,11 @@ chokepoint: the sign-in terminal (`src/main/accounts/account-login.ts`), a raw P
    - For an isolated column's session, read the checkout's HEAD (`TransitionEngineServices.readStartHead`) before the spawn, since the agent may commit in its first seconds, and record it as `sessions.start_head_sha`. A failed read records NULL and never fails the spawn. The main conversation's return recap counts commits from it ([Resume](resume.md#a-return-to-the-main-conversation-opens-on-a-recap)); startup recovery copies it onto the record it writes
    - Call `SessionManager.spawn()`
 3. `SessionManager.spawn()`:
-   - Check concurrency limit; queue if full (returns `queued` placeholder). A shell pane runs no agent, so it is never queued (`shouldQueue` returns false for a `shellFor` input)
+   - Check concurrency limit; queue if full (returns `queued` placeholder). A shell pane runs no agent and a Design agent runs beside the cap, so neither is ever queued (`shouldQueue` returns false for a `shellFor` or `designAgentFor` input, through `takesNoAgentSlot`)
    - If under limit, call `doSpawn()`:
      - Drain EVERY existing registry row for the task, not just the first match (`SessionRegistry.listByTaskId`): kill each PTY, detach its files while preserving them on disk, clear its per-session caches, then carry scrollback and geometry over from the most recently started row that is not the id being reused (a queued placeholder being promoted reuses its own id and has no scrollback). This is what keeps the in-memory registry at one row per task; a spawn that evicted only the first match left a second stale row listed ahead of the live PTY.
      - Resolve shell and arguments (platform-specific)
+     - For a local session whose agent's hooks run `node`, wait up to 5 s for the boot lookup that finds one (`awaitHookNode`) and stamp the answer on the session (`nodeOnPathAtSpawn`). A session on a host or in a WSL distro does not wait. See [Windows](../../platforms/windows.md)
      - Spawn the PTY in the `kangentic-pty-host` utility process (`PtyHostClient.spawn`; node-pty
        runs only there, see [PTY host](crash-recovery.md#pty-host)). The host reads the carry-over before it drops
        the task's earlier sessions. A Windows ConPTY whose output never connected is spawned once more
@@ -197,7 +201,7 @@ for a process, and 8,191 through cmd.exe, whether cmd.exe is the shell or a `.cm
 runs the agent. `commandLineLimit` (`src/main/pty/spawn/typed-launch.ts`) is the one answer. Linux
 limits one argument to 131,072 bytes, on its own and in a WSL distro (`launchRunsOnLinux`), which a
 description under the limit cannot reach and an imported one can. macOS has no limit per argument.
-`TASK_DESCRIPTION_MAX_LENGTH` (`src/shared/task-description-limit.ts`, 27,500) is set so a task at
+`TASK_DESCRIPTION_MAX_LENGTH` (`src/shared/board/task-description-limit.ts`, 27,500) is set so a task at
 the limit fits a native program or an npm `.ps1` or sh sibling. It covers MCP, the New Task dialog
 and the task window. `task-crud.ts` refuses a save that goes past it or grows a description already
 over it, so a longer older task keeps its other edits. A board import has no limit, and takes the
@@ -251,7 +255,11 @@ blocks its `.ps1` or the sibling is missing. So:
    it starts is carried: the launch returns it (`TypedLaunch.environment`), and `performSpawn` puts it
    on the PTY's environment after the adapter's and before the task tag and `buildSpawnEnv`, which
    keeps a `CLAUDE_CODE_*` it names (the same issue again, on 0.66.0; what is carried is in
-   [Shells and paths](../../platforms/shells-and-paths.md)). A wrapper that quotes its target in full (scoop's, or
+   [Shells and paths](../../platforms/shells-and-paths.md)). An empty `SET NAME=` is carried as an
+   unset (`TypedLaunch.unset`), and `performSpawn` takes that name off the PTY's environment (the
+   same issue again, on 0.72.0). Emptying `PATH`, `SystemRoot`, `ComSpec` or `windir` refuses the
+   start instead (`empty_value`), and `KANGENTIC_TASK_ID` and `KANGENTIC_EVENTS_PATH` are never
+   removed. A wrapper that quotes its target in full (scoop's, or
    a hand-written `"C:\tools\claude\claude.exe" %*`) starts that `.exe`, Node script or `.ps1`
    when its line says exactly what it starts, and is refused otherwise (the same issue again, on
    0.65.0; see [Shells and paths](../../platforms/shells-and-paths.md)). The shim refusal is reported, unlike a
@@ -274,7 +282,7 @@ command, and then "Didn't start" with the tip "The agent never reported that it 
 
 ## Queue
 
-- Configurable max concurrent sessions (`config.agent.maxConcurrentSessions`, config default: 8). `SessionManager` builds its `SessionQueue` with that same default, and the configured value is applied through `setMaxConcurrent()` when config loads at startup.
+- Configurable max concurrent sessions (`config.agent.maxConcurrentSessions`, config default: 8). `SessionManager` builds its `SessionQueue` with that same default, and the configured value is applied through `setMaxConcurrent()` when config loads at startup. Every reader goes through `agentSessionCap`, which returns null while `config.agent.maxConcurrentSessionsEnabled` is off; `setMaxConcurrent(null)` is no limit (`Infinity` inside the queue and from `getFreeAgentSlots`, never on a wire).
 - When the limit is reached, the session receives a `queued` status placeholder. A shell pane is exempt: it runs no agent, so no agent limit holds it.
 - When a running session exits or is suspended, `notifySlotFreed()` promotes the next queued entry.
 - Reentrancy-safe: a `_processing` flag prevents concurrent promotion, and a `_dirty` flag ensures re-iteration if the queue changed during a spawn await.
@@ -285,14 +293,15 @@ command, and then "Didn't start" with the tip "The agent never reported that it 
 
 `swimlanes.max_agents` limits one column. It shares the one queue through an injected gate (`QueueGate`, built by `createColumnCapacityGate` in `src/main/transition-engine/column-capacity.ts` and installed in `register-all.ts`, because `pty/` imports no database code). With no gate the queue is a plain FIFO.
 
-- **`mustWait`** decides a new start: true when other agents fill its column, or an earlier-entered task is already queued there. `spawn()` checks it with the global limit and reserves its slot in the same tick, so two starts cannot both take a column. Command Terminals, a workflow's own agent and shell panes belong to no column.
-- **`pick`** chooses the next entry: it walks queue order, skips a full column, and takes a column's earliest-entered entry rather than its first queued one, since worktree setup makes queue order differ from arrival. A column's order comes from `task_moves` (`listCappedColumnTasks`): the latest entry into the column, not counting a rollback, so a reorder keeps a task's place and leaving loses it.
+- **`tasks.position` is the line.** The column runs in the order its cards are drawn, so a drag within it changes who is next, and the reorder drains the queue. A column with a limit draws its cards in three groups, each by `position` (`src/shared/sessions/column-run-order.ts`): agents holding the column, tasks in line, then paused tasks and tasks with no agent. Pausing and resuming never write `position`, which is how a resumed task returns to its place. A move that names no position goes to the end, past the column's highest position, never to a task count: positions have gaps, and a count can name a place mid-line. Main reads the groups from the registry (`readRunGroups`) for the phone and the MCP tools. The board reads them from its session store (`src/renderer/utils/column-run-groups.ts`), with three rules that stop a card crossing the column and coming back: a card on top stays there through a restart in place, a card that arrives running in a full column is in line until main queues it, and one whose move is still on its way is drawn in the group it joins.
+- **`mustWait`** decides a new start: true when other agents fill its column, or a task whose card is above it is already queued there. `spawn()` checks it with the global limit and reserves its slot in the same tick, so two starts cannot both take a column. Command Terminals, a workflow's own agent and shell panes belong to no column.
+- **`pick`** chooses the next entry: it walks queue order, skips a full column, and takes the entry whose card is highest in a column rather than its first queued one (`listCappedColumnTasks`).
 - **Holders** come from the registry, not the database, whose status is unreliable after startup (`listColumnHolders`): running rows, spawns in flight, and a restart in place keeping its slot (`holdColumnSlot`). A paused or queued session holds nothing. An agent waiting on the user holds its slot.
 - **`countBlocked`** keeps `getFreeAgentSlots` honest: an entry waiting on its column claims no global slot. The workflow planner also reads `columnRoom`, so a full column leaves tasks in To Do rather than the in-memory queue.
 - **A running agent arriving in a full column** pauses in `handleTaskMove` (`'system'`, phase `queuing-for-column`) and Phase 3's `spawnAgent` queues its resume. It holds only the mover's own task lock, and nothing ever pauses another task.
-- **A queued resume keeps its conversation.** The record it resumed was retired when it queued, so `settleQueuedRecord` suspends it rather than exiting it on a quit, a pause or a move. It tells a resume from a fresh start by the row (`queuedRecordKind`: an `agent_session_id` with no `agent_never_ran_at` mark is a resume), never by the session's `resuming` flag. A queued fresh start a move ends still exits and gives up its minted `agent_session_id`, since the destination builds its own opening. One a quit or a pause interrupts is kept `suspended` with its id, its mark and its `prompt`: the mark makes the resume guard rule `never-started`, so the next start runs it fresh on that prompt instead of resuming a conversation no CLI wrote. A queued resume also keeps its column's message, which only its command carried: the record names the column it owes it in (`prompt_owed_swimlane_id`) until its promotion, and a quit, a crash or a pause keeps that, so the next start opens on it (see [Resume](resume.md#a-queued-resume-owes-its-columns-message)).
-- **Drains:** a move's Phase 1 `.finally` (a task that kept its agent frees its old column with no process ending), a rollback, `propagateStrategyToLiveSessions`, an MCP column update, and an applied `kangentic.json`.
-- **Startup** spawns a project's tasks in column-entry order (`orderByColumnEntry`), and a closed project's tasks are admitted, since a limit nothing can read must not strand them.
+- **A queued resume keeps its conversation.** The record it resumed was retired when it queued, so `settleQueuedRecord` suspends it rather than exiting it on a quit, a pause or a move. It tells a resume from a fresh start by the row (`queuedRecordKind`: an `agent_session_id` with no `agent_never_ran_at` mark is a resume), never by the session's `resuming` flag. A queued fresh start a move ends still exits and gives up its minted `agent_session_id`, since the destination builds its own opening. One a quit or a pause interrupts is kept `suspended` with its id, its mark and its `prompt`: the mark makes the resume guard rule `never-started`, so the next start runs it fresh on that prompt instead of resuming a conversation no CLI wrote. A queued resume also keeps its column's message, which only its command carried: the record names the column it owes it in (`prompt_owed_swimlane_id`) until its promotion, and a quit, a crash or a pause keeps that, so the next start opens on it (see [Resume](resume.md#a-queued-resume-owes-its-columns-message)). A message still to be typed once the agent is up, such as a column's slash command on a task's first start, is kept on the record the same way (`owed_messages`, see [Resume](resume.md#a-queued-start-owes-the-messages-it-was-to-type)).
+- **Drains:** a move's Phase 1 `.finally` (a task that kept its agent frees its old column with no process ending, and a drag within a column changes its line), an MCP reorder, a restore from Done, a rollback, `propagateStrategyToLiveSessions`, an MCP column update, and an applied `kangentic.json`.
+- **Startup** spawns a project's tasks from each column's top card down (`orderByColumnLine`), with the agents that were running at quit ahead of the tasks that were only waiting (`queued_at` or `agent_never_ran_at` is set), since a waiting card can be dragged above a running one in `position`. A closed project's tasks are admitted, since a limit nothing can read must not strand them.
 - **Known order gaps:** a task still building its worktree can be overtaken on an idle column, and a pty host loss can reorder a column. The limit and the conversations hold in both.
 
 ## Isolated Sessions (Per-Column Session Model)
@@ -302,7 +311,7 @@ A task can run on multiple parallel, independently-resumable sessions. Two ortho
 - **`session_target`** (`main` | `isolated`, default `main`) - which session track a task runs on. `main` is the task's shared main conversation (resumed as the task moves between normal columns); `isolated` is this column's own separate, context-isolated session, keyed by the swimlane id. Resolved by `resolveSessionTarget` / `resolveIsolatedSwimlaneId`; the discriminator is `sessions.isolated_swimlane_id` (`NULL` = main, swimlane id = isolated).
 - **`session_spawn_strategy`** (`create_or_resume` | `always_spawn_new`, default `create_or_resume`) - what to do with that track on entry. `create_or_resume` resumes the track's session if one exists, else spawns it; `always_spawn_new` always spawns fresh, retiring the prior session for that `(task, target)`. Read by `resolveForceFresh`, which is a plain comparison for any stored column: the DB column is `NOT NULL DEFAULT 'create_or_resume'` and `SwimlaneRepository.create` writes a concrete string, so the context-aware fallback in that function never evaluates for a real lane and survives only for a partial object.
 
-  **"Isolated means a fresh pass each entry" is enforced by the WRITERS, not the resolver.** The two interactive writers pair the fields through one shared rule, `snapSpawnStrategyToTarget` (`src/shared/session-track.ts`): moving a column to `isolated` carries its strategy to `always_spawn_new`, and back to `main` returns it to `create_or_resume`, in both cases only when the strategy still sits at the outgoing track's default, so a deliberate pairing survives. The Column Manager's conversation control and the MCP `create_column` / `update_column` handlers both call it, which is what keeps an agent-created review column identical to a hand-made one. The `kangentic.json` sync does NOT pair them: `apply-config.ts` applies each key as written. An app-written file always carries both, since `build-config.ts` emits both whenever either is non-default, but a hand-edited one naming only `sessionTarget: isolated` lands as `isolated` + `create_or_resume`.
+  **"Isolated means a fresh pass each entry" is enforced by the WRITERS, not the resolver.** The two interactive writers pair the fields through one shared rule, `snapSpawnStrategyToTarget` (`src/shared/sessions/session-track.ts`): moving a column to `isolated` carries its strategy to `always_spawn_new`, and back to `main` returns it to `create_or_resume`, in both cases only when the strategy still sits at the outgoing track's default, so a deliberate pairing survives. The Column Manager's conversation control and the MCP `create_column` / `update_column` handlers both call it, which is what keeps an agent-created review column identical to a hand-made one. The `kangentic.json` sync does NOT pair them: `apply-config.ts` applies each key as written. An app-written file always carries both, since `build-config.ts` emits both whenever either is non-default, but a hand-edited one naming only `sessionTarget: isolated` lands as `isolated` + `create_or_resume`.
 
 The four combinations:
 
@@ -352,7 +361,7 @@ When a task moves rapidly between columns (e.g. drag-and-drop corrections), spaw
 4. At each async boundary (CLI detection, worktree creation, PTY spawn), the signal is checked via `signal?.throwIfAborted()`
 5. If aborted, the spawn stops immediately - no PTY process is created
 
-The `isAbortError()` utility in `src/shared/abort-utils.ts` provides a type guard for distinguishing abort errors from real errors in catch blocks.
+The `isAbortError()` utility in `src/main/shared/abort-utils.ts` provides a type guard for distinguishing abort errors from real errors in catch blocks.
 
 A phone Resume of a paused task (`start-session` through `resumeTaskSession`) is a `SESSION_RESUME` in every respect, including the abort: it cancels an in-flight resume for the task exactly as a second desktop Resume click does, by decision, so the phone mirrors the desktop. A resume the task's row already refuses (To Do, Done, archived) cancels nothing: `resumeRefusalBeforeLock` rejects it before the abort. The one difference is how a failure shows. The desktop's invoke rejects and the renderer toasts it. The phone was answered on acceptance, so its `startTaskSession` passes an `onFailed` hook that sends the desktop spawn-blocked notice for a worktree or engine failure, as a failed phone Start does. A cancelled resume cleans up no session state, for the reason `autoSpawnForTask`'s abort gives below, and each canceller settles the task under its own lock. It used to call `removeByTaskId`, which dropped the task's paused row while the newer resume was still in its git phase: a paired phone's feed on that row ended with no `successorSessionId`, and a Pause that cancelled the resume lost the row it meant to keep.
 

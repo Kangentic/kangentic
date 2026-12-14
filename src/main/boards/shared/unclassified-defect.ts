@@ -26,7 +26,7 @@
  * carrying any of it. They describe one occurrence, so they stay out of the latch key.
  */
 
-import { isRuntimeDefect } from '../../../shared/handled-error-copy';
+import { isRuntimeDefect } from '../../../shared/error-reporting/handled-error-copy';
 import { prReporter } from '../../pr/pr-report';
 
 export type PrReadProvider = 'github' | 'azure_devops' | 'gitlab' | 'bitbucket';

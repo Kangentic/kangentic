@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { launchPage, createProject } from './helpers';
 import type { Browser, Locator, Page } from '@playwright/test';
-import { MCP_TOOL_CATEGORIES, MCP_TOOL_MANIFEST, mcpToolDocsUrl } from '../../src/shared/mcp-tool-manifest';
+import { MCP_TOOL_CATEGORIES, MCP_TOOL_MANIFEST, mcpToolDocsUrl } from '../../src/renderer/components/settings/mcp-tool-manifest';
 
 let browser: Browser;
 let page: Page;
@@ -176,10 +176,11 @@ test.describe('Settings Panel', () => {
     await closeSettings();
   });
 
-  test('shows Behavior section with session limits and toggles', async () => {
+  test('shows Behavior section with session toggles', async () => {
     await openSettings();
     await page.getByRole('button', { name: 'Behavior' }).click();
-    await expect(page.locator('text=Max Concurrent Sessions')).toBeVisible();
+    // The agent cap left Behavior for Performance > Agent queue;
+    // settings-pausing-agents.spec.ts asserts it is gone from here.
     // The Queue/Reject overflow choice was removed: Reject was never read, so a
     // request past the cap always queued.
     await expect(page.getByText('When max sessions are reached', { exact: true })).toHaveCount(0);

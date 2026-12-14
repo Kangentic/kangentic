@@ -8,6 +8,8 @@ const {
   verifyPtyHostLoads,
   verifySpawnWorkerLoads,
   verifyRetrievalCheckpointThreadLoads,
+  verifyTranscriptWorkerLoads,
+  verifyPictureThreadLoads,
   DICTATION_WORKER_EXTERNALS,
   DICTATION_WORKER_PROBE_DEPENDENCIES,
   RETRIEVAL_WORKER_EXTERNALS,
@@ -19,9 +21,9 @@ const { verifyNoSourceMaps } = require('./verify-no-source-maps');
 const { installSpawnHelper } = require('./install-spawn-helper');
 const { stageMsvcRuntime, verifyMsvcRuntimeBesideBinding } = require('./msvc-runtime');
 // The targets the local embedding model has no build for, shared with the app
-// (src/shared/embedding-runtime.ts), which reports the Knowledge Graph
+// (src/shared/retrieval/embedding-runtime.ts), which reports the Knowledge Graph
 // unavailable on them and never forks the embed worker there.
-const EMBEDDING_RUNTIME_GAPS = require('../src/shared/embedding-runtime-gaps.json');
+const EMBEDDING_RUNTIME_GAPS = require('../src/shared/retrieval/embedding-runtime-gaps.json');
 
 /** onnxruntime-node's binary directory for one target, in an unpacked tree. */
 function onnxruntimeBinaryDir(unpackedRoot, platform, targetArch) {
@@ -50,14 +52,14 @@ function embedWorkerProbePlan({ unpackedRoot, platform, targetArch, gaps = EMBED
   if (gaps.includes(target)) {
     log(
       `[afterPack] embed worker: onnxruntime-node ships no ${target} binding, and ` +
-        `src/shared/embedding-runtime-gaps.json lists ${target}, so the app reports the Knowledge Graph ` +
+        `src/shared/retrieval/embedding-runtime-gaps.json lists ${target}, so the app reports the Knowledge Graph ` +
         'unavailable here and never forks the worker. Skipping the embed worker probe only.',
     );
     return 'skip';
   }
   throw new Error(
     `[afterPack] embed worker: onnxruntime-node has no ${target} binding at ${bindingPath}, and ` +
-      `src/shared/embedding-runtime-gaps.json does not list ${target}. If packaging dropped it, check ` +
+      `src/shared/retrieval/embedding-runtime-gaps.json does not list ${target}. If packaging dropped it, check ` +
       "electron-builder.yml's files and asarUnpack for onnxruntime-node. If onnxruntime-node stopped " +
       'shipping it, list the target there so the Knowledge Graph reports itself unavailable.',
   );
@@ -313,6 +315,9 @@ module.exports = async function afterPack(context) {
   // The worker runs its WAL checkpoints on a worker thread that loads
   // better-sqlite3 itself: start it the same way and checkpoint one WAL.
   verifyRetrievalCheckpointThreadLoads({ unpackedRoot, electronBinaryPath });
+  // Main decodes an HEIC added to an artifact on a worker thread that
+  // loads libheif-js from the unpacked tree: start it the same way and decode one.
+  verifyPictureThreadLoads({ unpackedRoot, electronBinaryPath });
 
   // The pty host runs every terminal from the unpacked tree: resolve node-pty
   // there, then spawn a real process with it under the packaged Electron
@@ -326,13 +331,16 @@ module.exports = async function afterPack(context) {
   // The host starts every child process on its spawn worker thread, off the
   // thread that carries terminal I/O: start it the same way and run one child.
   verifySpawnWorkerLoads({ unpackedRoot, electronBinaryPath });
+  // And it writes the raw transcripts on its transcript worker thread, which
+  // loads better-sqlite3 itself: start that the same way and write one chunk.
+  verifyTranscriptWorkerLoads({ unpackedRoot, electronBinaryPath });
 
   // strictlyRequireAllFuses makes flipFuses throw when the binary carries a fuse
   // this config does not set, so an Electron upgrade that adds one fails the
   // build instead of shipping the new fuse at whatever default it came with.
   // Every fuse is therefore set explicitly, the last three at the defaults read
-  // off Electron 45.6.1's own wire (`electron-fuses read`). The nine fuses and
-  // their defaults are unchanged from 44.5.1 through 45.6.1.
+  // off Electron 45.7.0's own wire (`electron-fuses read`). The nine fuses and
+  // their defaults are unchanged from 44.5.1 through 45.7.0.
   await flipFusesWhenBinaryIdle(electronBinaryPath, {
     version: FuseVersion.V1,
     strictlyRequireAllFuses: true,

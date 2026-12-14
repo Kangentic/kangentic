@@ -5,7 +5,7 @@ import { hasOptOutMarker } from './helpers/opt-out-marker';
 
 // Enforces .claude/rules/activity-state-classification.md. The idle-vs-active question
 // ("does this session require user interaction?") has a single source of truth in
-// src/shared/activity-state.ts (requiresUserInteraction / isActive, backed by a
+// src/shared/activity-engine/activity-state.ts (requiresUserInteraction / isActive, backed by a
 // `satisfies Record<ActivityState, ...>` table). Re-deriving that bucket inline by
 // comparing ActivityState string literals is what let 'permission' fall into the wrong
 // bucket and produce the sidebar active/idle miscount.
@@ -79,7 +79,7 @@ describe('activity-state idle-vs-active bucketing goes through the shared classi
     expect(
       offenders,
       `Renderer code must not hand-roll the idle-vs-active question by comparing ActivityState literals. ` +
-        `Use requiresUserInteraction / isActive from src/shared/activity-state.ts. For a genuine ` +
+        `Use requiresUserInteraction / isActive from src/shared/activity-engine/activity-state.ts. For a genuine ` +
         `per-state affordance (not a bucket), add // activity-state-ok: <reason>.\nOffenders:\n${offenders.join('\n')}`,
     ).toEqual([]);
   });

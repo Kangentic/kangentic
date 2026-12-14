@@ -11,7 +11,7 @@ sources:
   - resource: src/main/pr/promoted-pull-request.ts
   - resource: src/main/activity-engine/push-command-detector.ts
   - resource: src/main/git/push-command.ts
-  - resource: src/shared/pr-url.ts
+  - resource: src/shared/git/pr-url.ts
   - resource: src/shared/types.ts
     title: PRLinkStatus, TaskResolvePrResult
 ---
@@ -126,7 +126,7 @@ The companion `head_sha` column stores the last-captured worktree HEAD commit as
 
 `pr_url` and `pr_number` must name the same PR, because Tier 1 treats `pr_number` as authoritative: a row whose URL was re-pointed while the old number survived resolves the old PR and silently reverts the URL. So every writer that accepts a URL derives the number from it when one is not supplied - `buildPrFields` in the renderer, `prNumberFromUrl` in the MCP handlers.
 
-Both go through one shared helper, `prNumberFromUrl` in `src/shared/pr-url.ts`, which matches `/pull/<n>` (GitHub), `/pullrequest/<n>` (Azure DevOps), `/-/merge_requests/<n>` (GitLab) and `/pull-requests/<n>` (Bitbucket). It lives in `src/shared/` because the renderer cannot import the main-process registry without pulling `p-queue`, `which`, and `node:child_process` into its bundle, and routing a pure regex through IPC would mean a whole 7-layer endpoint for a string operation. They previously carried separate `/pull/(\d+)` regexes, which silently produced a null number for every Azure DevOps PR URL - and a null number is an anchor Tier 1 can never use, so a pasted Azure link could not be confirmed at all.
+Both go through one shared helper, `prNumberFromUrl` in `src/shared/git/pr-url.ts`, which matches `/pull/<n>` (GitHub), `/pullrequest/<n>` (Azure DevOps), `/-/merge_requests/<n>` (GitLab) and `/pull-requests/<n>` (Bitbucket). It lives in `src/shared/` because the renderer cannot import the main-process registry without pulling `p-queue`, `which`, and `node:child_process` into its bundle, and routing a pure regex through IPC would mean a whole 7-layer endpoint for a string operation. They previously carried separate `/pull/(\d+)` regexes, which silently produced a null number for every Azure DevOps PR URL - and a null number is an anchor Tier 1 can never use, so a pasted Azure link could not be confirmed at all.
 
 ### IPC channel
 

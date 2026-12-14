@@ -1,7 +1,7 @@
 import which from 'which';
 import { execFileAsync } from '../utility-process/off-main-exec';
 import { isVersionAtLeast, parseGitVersion } from './git-version';
-import { MINIMUM_GIT_VERSION } from '../../shared/git-minimum-version';
+import { MINIMUM_GIT_VERSION } from '../../shared/git/git-minimum-version';
 
 export interface GitInfo {
   found: boolean;

@@ -13,7 +13,7 @@ import { duplexPair, type Duplex } from 'node:stream';
 import { RemoteLink, fromHelperReplyError } from '../../src/main/remote/link/remote-link';
 import { PtyHostClient } from '../../src/main/pty/host/pty-host-client';
 import type { RendererPort } from '../../src/main/pty/host/protocol';
-import type { FromPtyHostPortMessage } from '../../src/shared/pty-port-protocol';
+import type { FromPtyHostPortMessage } from '../../src/shared/pty/pty-port-protocol';
 import { MAX_FRAME_JSON_BYTES, MAX_FRAME_RAW_BYTES } from '../../src/main/remote/protocol/frame-codec';
 import { ResumeEndpoint } from '../../src/main/remote/protocol/resume-endpoint';
 import { MessagePartError, MessagePartJoiner, splitMessage } from '../../src/main/remote/protocol/message-parts';

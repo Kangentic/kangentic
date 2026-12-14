@@ -13,7 +13,7 @@ import {
   isJiraRepository,
   parseJiraInput,
 } from '../../src/main/boards/adapters/jira/url-parser';
-import { RefusalError } from '../../src/shared/refusal';
+import { RefusalError } from '../../src/shared/error-reporting/refusal';
 import { detectDeployment, normalizeSiteBase, siteBaseFromUrl } from '../../src/main/boards/adapters/jira/site';
 import { formatJqlInstant, splitOrderBy, withUpdatedSince } from '../../src/main/boards/adapters/jira/jql';
 

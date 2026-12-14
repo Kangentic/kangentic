@@ -12,7 +12,7 @@ import {
   type SafePoint,
   type SessionAccountMoverDependencies,
 } from '../../src/main/accounts/account-session-move';
-import type { AgentAccount } from '../../src/shared/agent-accounts';
+import type { AgentAccount } from '../../src/shared/agent/agent-accounts';
 
 const AGENT = 'test-agent';
 

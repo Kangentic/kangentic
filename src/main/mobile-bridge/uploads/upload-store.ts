@@ -23,7 +23,7 @@ import path from 'node:path';
 import { mediaTypeForFilename } from '../../db/repositories/attachment-utils';
 import { copyAttachmentsToHost } from '../../remote/host-attachments';
 import { agentPathsForProjectPath } from '../../remote/host-paths';
-import { sanitizeAttachmentFilename } from '../../../shared/attachment-filename';
+import { sanitizeAttachmentFilename } from '../../db/attachment-filename';
 import { mobileBridgeReporter } from '../mobile-bridge-report';
 
 export const UPLOADS_FOLDER = 'uploads';

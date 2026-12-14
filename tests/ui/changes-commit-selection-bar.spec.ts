@@ -109,7 +109,41 @@ function commitRowSelect(page: Page, subject: string): Locator {
   return page.locator('[data-testid="commit-graph-row"]').filter({ hasText: subject }).locator('[data-testid="commit-graph-row-select"]');
 }
 
-/** The top of the file list's first row: what would move if the slot above it changed height. */
+/**
+ * The commit the panel holds selected, read from the session store. A window that closes keeps
+ * its element in the DOM for the length of its exit animation, so a `toBeVisible()` on the bar or
+ * the dialog cannot tell "Escape was refused" from "Escape closed the window", and passes or
+ * fails by how fast the next assertion runs. The store answers at once and does not depend on
+ * the window being open.
+ */
+async function selectedCommitInStore(page: Page): Promise<string | null> {
+  return page.evaluate((taskId) => {
+    const stores = (window as unknown as {
+      __zustandStores: { session: { getState: () => { changesSelectedCommit: Record<string, string | null> } } };
+    }).__zustandStores;
+    return stores.session.getState().changesSelectedCommit[taskId] ?? null;
+  }, TASK_ID);
+}
+
+/**
+ * Counts the Escape keydowns that get past every capture-phase listener to a bubble-phase listener
+ * on `document`, which is where the task window listens to close itself. A surface that takes the
+ * key for itself (a menu, the panel letting go of a commit) stops it before then, so zero here
+ * means the window never saw the press. It is read at once, with no wait on an animation: a
+ * closing window keeps its bar and rows in the DOM until its exit animation ends, so asserting
+ * those is a race.
+ */
+async function countEscapesReachingTheWindow(page: Page): Promise<() => Promise<number>> {
+  await page.evaluate(() => {
+    const tracked = window as unknown as { __escapesReachingTheWindow: number };
+    tracked.__escapesReachingTheWindow = 0;
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') tracked.__escapesReachingTheWindow += 1;
+    });
+  });
+  return () => page.evaluate(() => (window as unknown as { __escapesReachingTheWindow: number }).__escapesReachingTheWindow);
+}
+
 /** The list's first row of any kind: the Working view's Changes header, a folder, or a file. */
 async function firstFileRowTop(page: Page): Promise<number> {
   const box = await page.locator('[data-testid="changes-section-row"], [data-testid="changes-directory-row"], [data-testid="changes-file-row"]').first().boundingBox();
@@ -174,8 +208,11 @@ test.describe('Changes rail: commit selection bar', () => {
       const bar = page.locator('[data-testid="commit-selection-bar"]');
       await expect(bar).toBeVisible({ timeout: 10000 });
 
+      const escapesReachingTheWindow = await countEscapesReachingTheWindow(page);
       await page.keyboard.press('Escape');
       await expect(bar).toHaveCount(0);
+      // The commit going is not enough: a window that closed under the same press drops its bar too.
+      expect(await escapesReachingTheWindow()).toBe(0);
       await expect(page.locator('[data-testid="changes-scope-select"]')).toBeVisible();
       await expect(page.locator('[data-testid="changes-file-row"][data-path="src/working-one.ts"]')).toBeVisible();
       await expect(dialog).toBeVisible();
@@ -201,8 +238,13 @@ test.describe('Changes rail: commit selection bar', () => {
       const menu = page.locator('[data-testid="changes-file-context-menu"]');
       await expect(menu).toBeVisible();
 
+      const escapesReachingTheWindow = await countEscapesReachingTheWindow(page);
       await page.keyboard.press('Escape');
       await expect(menu).toHaveCount(0);
+      // The press was handled in full before it resolved, so these read settled state. The menu
+      // took the key: the task window never saw it, and the panel did not let go of the commit.
+      expect(await escapesReachingTheWindow()).toBe(0);
+      expect(await selectedCommitInStore(page)).toBe(TIP_COMMIT);
       await expect(bar).toBeVisible();
       await expect(committedRow).toBeVisible();
       await expect(dialog).toBeVisible();
@@ -221,9 +263,13 @@ test.describe('Changes rail: commit selection bar', () => {
       const filter = page.getByPlaceholder('Filter files...');
       await filter.click();
       await filter.fill('committed');
+      // The panel yields to a focused text field, so the field has to hold focus when the key lands.
+      await expect(filter).toBeFocused();
       await page.keyboard.press('Escape');
-      await expect(bar).toBeVisible();
-      await expect(bar.locator('[data-testid="commit-selection-hash"]')).toHaveText('a1b2c3d');
+      // Read the store, not the bar: this field does not stop the key, so the task window's own
+      // Escape runs and the window closes, and a closing window keeps its bar in the DOM until the
+      // exit animation ends. What this test owns is that the panel did not let go of the commit.
+      expect(await selectedCommitInStore(page)).toBe(TIP_COMMIT);
     } finally {
       await browser.close();
     }

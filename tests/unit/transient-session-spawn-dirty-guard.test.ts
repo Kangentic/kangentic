@@ -121,7 +121,7 @@ vi.mock('../../src/main/analytics/usage', () => ({
   trackFeatureUsed: vi.fn(),
 }));
 
-// `shared/git-utils` is deliberately NOT mocked. Its real `resolveProjectRoot`
+// `shared/git/git-utils` is deliberately NOT mocked. Its real `resolveProjectRoot`
 // maps `<root>/.kangentic/worktrees/<slug>` to `<root>`, and the worktree cases
 // below only fail when `normalizeComparablePath` goes back to calling it if that
 // mapping is really present. An identity stub would let that revert pass.

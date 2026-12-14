@@ -37,11 +37,12 @@ import { SessionRepository } from '../../db/repositories/session-repository';
 import { getProjectDb } from '../../db/database';
 import { getProjectRepos, ensureTaskWorktree, createTransitionEngine, resolveSpawnOverrides, spawnAgent } from '../helpers';
 import { resolveInjectionVerifier } from '../helpers/agent-spawn';
+import { deliverOwedMessages, oweMessagesWhileQueued } from '../helpers/owed-message-delivery';
 import { claimHeldMessages, composeOpeningMessage, deferHeldUntilTurnEnd, deliverOpeningRemainder, type OpeningMessage } from '../../held-messages/held-messages';
 import type { SpawnOverrides } from '../../transition-engine/transition-engine';
 import { TaskMoveRepository } from '../../db/repositories/task-move-repository';
-import { doneColumn } from '../../../shared/workflow-route';
-import { firstMessageTemplateFor } from '../../../shared/first-message';
+import { doneColumn } from '../../../shared/workflows/workflow-route';
+import { firstMessageTemplateFor } from '../../../shared/automations/first-message';
 import { createFirstMessageGate } from '../../automations/first-message-gate';
 import { resolveProjectContext } from '../helpers/project-repos';
 import { wrapWorktreeSetupError } from '../helpers/worktree-setup-error';
@@ -49,18 +50,19 @@ import { handlerStepReporter } from '../helpers/handler-step-report';
 import { applyProfileToLane } from '../../transition-engine/column-strategy';
 import { owedPromptOf, resolveResumeLineage } from '../../transition-engine/resume-conversation-guard';
 import { owedQueuedPromptOf } from '../../transition-engine/owed-queued-prompt';
+import { owedMessagesOf } from '../../transition-engine/owed-messages';
 import { textLeftToType } from '../../transition-engine/resume-prompt-delivery';
 import { forgetRecapSession } from '../../automations/turn-end/recap-turns';
 import { loadTaskProfile } from '../helpers/task-profile';
 import { reconcileTaskSessionRef } from './session-reconcile';
 import { abortInFlightResume, registerResumeController, releaseResumeController } from './session-resume-controllers';
 import { claimSpawnProgress } from '../../transition-engine/spawn-progress';
-import { isAbortError } from '../../../shared/abort-utils';
-import { resumeBlockMessage, resumeBlockReasonForTask } from '../../../shared/session-resume-eligibility';
+import { isAbortError } from '../../shared/abort-utils';
+import { resumeBlockMessage, resumeBlockReasonForTask } from '../../../shared/sessions/session-resume-eligibility';
 import type { LaunchStartPath, Session, Task } from '../../../shared/types';
 import type { SpawnFailureStep } from '../helpers/task-git';
 import type { IpcContext } from '../ipc-context';
-import { RefusalError } from '../../../shared/refusal';
+import { RefusalError } from '../../../shared/error-reporting/refusal';
 import { reportPreflightFailure } from '../../pty/agent-launch-report';
 import { worktreeFailureCause } from '../../git/worktree-errors';
 
@@ -411,9 +413,13 @@ export function resumeTaskSession(
                 // command ran owes the column message that command carried, while
                 // the task is still in that column. A Resume opens on it.
                 const owedColumnPrompt = owedQueuedPromptOf(failedLaunch, current);
+                // The same for a message it was still to type at its agent: a
+                // column's slash command behind the task's prompt. A command the
+                // person chose for this Resume takes its place.
+                const owedMessages = options.resumePrompt ? [] : owedMessagesOf(failedLaunch, current);
                 // Opening a task sends nothing, and a quiet resume would retire
                 // the record that holds the message. It keeps its Resume button.
-                if (owedColumnPrompt && options.plainResume) {
+                if ((owedColumnPrompt || owedMessages.length > 0) && options.plainResume) {
                   options.plainResume.onDeclined();
                   return null;
                 }
@@ -479,17 +485,35 @@ export function resumeTaskSession(
                   if (resumedSessionId && options.plainResume) deferHeldUntilTurnEnd(resumedSessionId);
                   // A recap-only start withholds them, as it withholds a column's message.
                   if (resumedSessionId && !outcome?.recapOnly) {
+                    const verifier = resolveInjectionVerifier(tasks.getById(taskId)?.agent ?? null, sessionRepo, taskId);
+                    const unsentPrompt = textLeftToType(outcome);
+                    const typesPromptFirst = Boolean(unsentPrompt?.trim()) && owedMessages.length > 0;
+                    const sendOwedMessages = (): void => deliverOwedMessages(context, sessionRepo, {
+                      projectId: resolvedProjectId, taskId, sessionId: resumedSessionId, messages: owedMessages, verifier,
+                    });
+                    // Queued again, the new record owes them in the old one's place.
+                    oweMessagesWhileQueued(context, sessionRepo, {
+                      sessionId: resumedSessionId, swimlaneId: current.swimlane_id, messages: owedMessages,
+                    });
                     // What did not ride the resume's command line is typed in.
                     // This used to be dropped: the outcome was not read here.
                     deliverOpeningRemainder(context, {
                       taskId,
                       sessionId: resumedSessionId,
-                      unsentPrompt: textLeftToType(outcome),
+                      unsentPrompt,
                       held,
                       heldInPrompt: held !== null && !sentOpening.heldAfterTurn,
                       heldAfterTurn: sentOpening.heldAfterTurn,
-                      verifier: resolveInjectionVerifier(tasks.getById(taskId)?.agent ?? null, sessionRepo, taskId),
+                      verifier,
+                      // Typed ahead of the owed messages, which go once it is in:
+                      // scheduled together, they would replace it.
+                      ...(typesPromptFirst ? {
+                        onReport: (report) => {
+                          if (report.outcome !== 'cancelled') sendOwedMessages();
+                        },
+                      } : {}),
                     });
+                    if (!typesPromptFirst) sendOwedMessages();
                     heldHandedOff = true;
                   } else if (resumedSessionId && outcome?.typedOpening) {
                     // The recap is that start's whole opening, and a CLI with no

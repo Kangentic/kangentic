@@ -1,5 +1,5 @@
 import type { AutomationRunStatus, ColumnAutomation, Swimlane, Task } from '../../shared/types';
-import { doneColumn, nextOnRoute } from '../../shared/workflow-route';
+import { doneColumn, nextOnRoute } from '../../shared/workflows/workflow-route';
 import { getProjectRepos } from '../ipc/helpers/project-repos';
 import { resolveProjectDefaultBaseBranch } from '../ipc/helpers/default-base-branch';
 import { conditionCheckDeps } from '../ipc/helpers/agent-spawn';
@@ -26,9 +26,9 @@ import {
 import { waitsAt } from './workflow-wait';
 import { workflowOfTask } from './workflow-home';
 import { workflowEngineReporter } from './workflow-report';
-import { needsOwnerQuestion } from '../../shared/workflow-needs-owner';
-import { noChangesReason } from '../../shared/workflow-no-changes';
-import { finalMatchLine } from '../../shared/final-line-match';
+import { needsOwnerQuestion } from './workflow-needs-owner';
+import { noChangesReason } from './workflow-no-changes';
+import { finalMatchLine } from '../../shared/automations/final-line-match';
 import { readWorktreeWork } from '../git/worktree-head';
 
 /**
@@ -562,7 +562,7 @@ export async function runWorkflowStep(
     try {
       await handleTaskMove(
         context,
-        { taskId: task.id, targetSwimlaneId: next.id, targetPosition: repos.tasks.list(next.id).length },
+        { taskId: task.id, targetSwimlaneId: next.id },
         'workflow',
         payload.projectId,
         projectPath,

@@ -20,7 +20,7 @@ import type { TaskReportSessionRecord } from '../../src/main/db/repositories/ses
 import type { SessionActivityInterval } from '../../src/main/activity-engine/activity-interval-store';
 import type { CommandContext } from '../../src/main/agent/commands/types';
 import type { GitTaskChangesFile, GitTaskChangesResult, Swimlane, Task, TaskMoveRecord, TaskReport } from '../../src/shared/types';
-import { RefusalError } from '../../src/shared/refusal';
+import { RefusalError } from '../../src/shared/error-reporting/refusal';
 
 const reportHandledError = vi.hoisted(() => vi.fn());
 vi.mock('../../src/main/analytics/error-reporting', () => ({ reportHandledError }));

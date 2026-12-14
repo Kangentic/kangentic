@@ -9,6 +9,8 @@ sources:
   - resource: src/main/transition-engine/expired-recap-sources.ts
   - resource: src/main/agent/shared/expired-conversation-recap.ts
   - resource: src/main/agent/adapters/claude/conversation-gone.ts
+  - resource: src/main/agent/adapters/claude/resume-transcript.ts
+    title: the two report-only facts about a transcript on disk
   - resource: src/main/agent/shared/project-folders.ts
   - resource: src/main/ipc/helpers/pending-conversation-expired.ts
   - resource: src/main/ipc/handlers/session-resume.ts
@@ -25,7 +27,7 @@ sources:
     title: isTaskOpen and setTaskWindowLookup
   - resource: src/main/task-detail/left-open-task-windows.ts
     title: a window left open in a backgrounded project's saved layout counts as open
-  - resource: src/shared/session-resume-eligibility.ts
+  - resource: src/shared/sessions/session-resume-eligibility.ts
   - resource: src/main/ipc/handlers/session-reconcile.ts
   - resource: src/main/transition-engine/spawn-progress.ts
   - resource: src/main/automations/turn-end/recap-turns.ts
@@ -39,6 +41,10 @@ sources:
     title: markAgentNeverRan, the never-ran mark's freshness rule
   - resource: src/main/transition-engine/session-lifecycle.ts
     title: a queued record's promotion takes the never-ran mark off
+  - resource: src/main/transition-engine/owed-messages.ts
+    title: the messages a queued start still has to type
+  - resource: src/main/ipc/helpers/owed-message-delivery.ts
+    title: keeps them on the record, and types them at the next session
 ---
 # Resume
 
@@ -96,6 +102,29 @@ while the resume waited brought the agent back at a quiet prompt with no turn, a
 moved the card. The enter row that put the message on the queued command reads "Queued. It goes with
 the agent, which starts when the column has room." in the run log (`QUEUED_WITH_THE_AGENT`), not
 `Sent`.
+
+## A queued start owes the messages it was to type
+
+A task's first agent opens on the task's prompt, and a column's slash command cannot follow that on
+one command line. So the command is typed once the agent is up. While the agent is queued behind the
+column's limit, only the in-memory `TerminalSubmitScheduler` held that command, so a Pause then a
+Resume, or a quit, lost it. Now the queued record keeps it too, in `owed_messages`
+(`src/main/transition-engine/owed-messages.ts`): the column it is for, and each message with its
+mode and its run log row. Held messages are left out, since they have rows of their own.
+
+`oweMessagesWhileQueued` (`src/main/ipc/helpers/owed-message-delivery.ts`) writes it when the
+message is sent, and the promotion clears it (`clearQueuedMarks`). A Pause, a quit and a crash leave
+it. While the task is still in that column (`owedMessagesOf`):
+
+- The Resume button and startup recovery type the messages at the new session, after its opening
+  (`deliverOwedMessages`). A start that queues again owes them on its new record.
+- A command the person chose from the Commands menu takes their place.
+- Opening the task declines, as it does for an owed prompt.
+- The recap of an expired conversation withholds them, as it withholds a column's message.
+
+The Pause ends the scheduled delivery with nothing typed. That report is dropped while the record
+still owes the message (`isStillOwed`), so no "Command didn't run" toast appears for a command that
+Resume will send. A delivery that ends any other way is reported.
 
 ## Resume on open
 
@@ -247,7 +276,7 @@ nothing, so that start passes `suppressAutoCommand` too. A drag out of Done does
 paused branch: Done removed the worktree, so the move restores it, as an unarchive does.
 The read-stream feed tells the phone when that promise holds
 (`resumable`, see [Data feeds](../../integrations/mobile-bridge/data-feeds.md)). It is refused for three states, resolved by one shared
-rule (`sessionToggleOffer` in `src/shared/session-resume-eligibility.ts`, over `resumeBlockReasonForTask`)
+rule (`sessionToggleOffer` in `src/shared/sessions/session-resume-eligibility.ts`, over `resumeBlockReasonForTask`)
 that the main-process handler, the task detail, the card menu row, and the phone's `startTaskSession`
 (`handlers/session-start.ts`, the `start-session` verb) all read, and whose role set startup recovery shares:
 
@@ -299,7 +328,10 @@ decides before the spawn, at both chokepoints (`executeSpawnAgent` and `prepareA
 answers `{ verdict, evidence }`: the verdict is `never-started`, `expired`, or `unknown`, and the
 evidence is a summary of what the check read, in fixed values (`ResumeEvidenceSummary`). A spawn that
 still resumes carries the summary as `resumeEvidence`, and a launch report for it sends the
-`resume_*` tags ([Error reporting](../../telemetry/error-reporting.md)).
+`resume_*` tags ([Error reporting](../../telemetry/error-reporting.md)). For a transcript on disk the
+summary also holds what the adapter says of it (`describeResumeTranscript`): whether it is in the
+folder the CLI's resume from this cwd reads, and whether it holds any message. Both are for the
+report alone. The folder is one Kangentic computes, so it never decides a resume (#255).
 `assessResumeConversation` is the same check returning the verdict alone. It runs AFTER the resume-time id reconcile, so it checks
 the id actually being resumed, and on the board path after the cwd migration too, so it finds a
 migrated file where it now is (startup recovery migrates nothing). Both chokepoints build the

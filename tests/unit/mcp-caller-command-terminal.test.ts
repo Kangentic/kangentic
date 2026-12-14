@@ -16,14 +16,14 @@ import {
   isCommandTerminalBrowserOwner,
   parseCommandTerminalBrowserOwner,
   browserOwnerKind,
-} from '../../src/shared/browser-owner';
+} from '../../src/shared/browser/browser-owner';
 import {
   browserPartitionForOwner,
   browserPartitionForTask,
   parseKngPartitionDir,
   partitionDirName,
-} from '../../src/shared/browser-partition';
-import { popOutInstanceKey, parsePopOutInstanceKey } from '../../src/shared/pop-out';
+} from '../../src/shared/browser/browser-partition';
+import { popOutInstanceKey, parsePopOutInstanceKey } from '../../src/shared/pop-out/pop-out';
 
 const PROJECT = '0b5d3c6e-1111-4222-8333-944455556666';
 const TASK = '7d1e2f30-aaaa-4bbb-8ccc-ddddeeeeffff';

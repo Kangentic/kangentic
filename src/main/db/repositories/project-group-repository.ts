@@ -2,7 +2,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { getGlobalDb } from '../database';
 import type { ProjectGroup, ProjectGroupCreateInput } from '../../../shared/types';
 import { writeTransaction } from '../transaction';
-import { RefusalError } from '../../../shared/refusal';
+import { RefusalError } from '../../../shared/error-reporting/refusal';
 
 interface ProjectGroupRow {
   id: string;

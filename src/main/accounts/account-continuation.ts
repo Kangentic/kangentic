@@ -1,4 +1,4 @@
-import type { AgentAccount, AgentAccountContinuationReason, AgentAccountsConfig } from '../../shared/agent-accounts';
+import type { AgentAccount, AgentAccountContinuationReason, AgentAccountsConfig } from '../../shared/agent/agent-accounts';
 import { firstReset, hasRoom, isNearFull, nextAccountWithRoom, topAccountWithRoom } from './account-order';
 import { accountsReporter } from './account-report';
 

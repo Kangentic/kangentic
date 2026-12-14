@@ -19,8 +19,8 @@ vi.mock('../../src/main/pty/spawn/shell-resolver', () => {
   return { ShellResolver: MockShellResolver };
 });
 
-vi.mock('../../src/shared/paths', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../src/shared/paths')>()),
+vi.mock('../../src/main/shared/paths', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/main/shared/paths')>()),
   adaptCommandForShell: (command: string) => command,
   buildSpawnClearPrelude: () => '',
   isUncPath: (candidatePath: string) => /^[\\/]{2}[^\\/]/.test(candidatePath),
@@ -114,6 +114,17 @@ describe('the idle sweep and an open task', () => {
     phoneShows = null;
     vi.advanceTimersByTime(33 * MINUTE_MS);
     expect(timedOut).toContain(OPEN_SESSION);
+  });
+
+  it('leaves a Design agent alone while the task it draws for is open, and times it out after', () => {
+    seed('sess-design', { taskId: 'made-up', transient: true, designAgentFor: OPEN_TASK });
+    owners.syncOwned(1, 'board', [{ projectId: PROJECT_ID, taskId: OPEN_TASK }]);
+    vi.advanceTimersByTime(8 * 60 * MINUTE_MS);
+    expect(timedOut).not.toContain('sess-design');
+
+    owners.syncOwned(1, 'board', []);
+    vi.advanceTimersByTime(33 * MINUTE_MS);
+    expect(timedOut).toContain('sess-design');
   });
 
   it('counts only the window of the session\'s own project and task', () => {

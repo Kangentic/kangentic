@@ -449,6 +449,22 @@ describe('LineCountClient', () => {
       client.dispose();
     });
 
+    it('is reported with the number of an errno that has no constant', async () => {
+      const client = new LineCountClient();
+      const promise = client.countFiles(['/mock/a.txt']);
+      const child = lastChild();
+
+      child.emit('message', { type: 'handledError', errorName: 'Error', errno: -102, syscall: 'open' });
+
+      const reports = workerCountReports();
+      expect(reports).toHaveLength(1);
+      expect(reports[0][1]).toMatchObject({ stage: 'untracked_count_worker', errno: '-102', syscall: 'open' });
+
+      child.emit('message', { type: 'result', id: 1, entries: [] });
+      await promise;
+      client.dispose();
+    });
+
     it('sends no text from a relay whose fields are not a class name, an errno and a syscall', async () => {
       // A type does not survive the wire. Whatever arrives in these fields must
       // never become a tag, since a real failure's text names the user's file.
@@ -488,6 +504,7 @@ describe('LineCountClient', () => {
         type: 'handledError',
         errorName: 42,
         errorCode: { toString: () => 'EMFILE' },
+        errno: 'payroll.txt',
         syscall: ['open'],
       })).not.toThrow();
 

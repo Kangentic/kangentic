@@ -19,8 +19,10 @@ const mocks = vi.hoisted(() => ({
   reconcileEmbedWorker: vi.fn(),
   clearConversationExpired: vi.fn(),
   forgetCommandTerminalRestore: vi.fn(),
+  endDesignAgentsOfProject: vi.fn(async () => undefined),
 }));
 
+vi.mock('../../src/main/artifacts/design-agent', () => ({ endDesignAgentsOfProject: mocks.endDesignAgentsOfProject }));
 vi.mock('../../src/main/ipc/handlers/session-pause', () => ({ pauseTaskSession: mocks.pauseTaskSession }));
 vi.mock('../../src/main/workflows/workflow-agent', () => ({ endWorkflowAgentsOfProject: mocks.endWorkflowAgentsOfProject }));
 vi.mock('../../src/main/workflows/workflow-hidden-project', () => ({ pauseWorkflowsOfProject: mocks.pauseWorkflowsOfProject }));
@@ -125,6 +127,20 @@ describe('suspending a project whose host is being removed', () => {
 
     expect(endCommandTerminal.mock.calls.map(([sessionId]) => sessionId)).toEqual(['terminal']);
     expect(endShellPane.mock.calls.map(([sessionId]) => sessionId).sort()).toEqual(['task-shell', 'terminal-shell']);
+  });
+
+  it('ends a Design agent through its own end, never as a Command Terminal that Earlier conversations would keep', async () => {
+    const { context, endCommandTerminal, tasksOf } = makeContext({
+      sessions: [
+        { id: 'terminal', taskId: 'made-up-1', projectId: project.id, status: 'running', transient: true },
+        { id: 'design', taskId: 'made-up-2', projectId: project.id, status: 'running', transient: true, designAgentFor: 'task-1' },
+      ],
+    });
+
+    await suspendProjectForHiding(context, project, tasksOf);
+
+    expect(endCommandTerminal.mock.calls.map(([sessionId]) => sessionId)).toEqual(['terminal']);
+    expect(mocks.endDesignAgentsOfProject).toHaveBeenCalledWith(context, project.id);
   });
 
   it('goes on when one task cannot be stopped', async () => {

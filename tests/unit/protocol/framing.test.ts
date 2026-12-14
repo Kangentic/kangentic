@@ -8,6 +8,7 @@ import {
   MAX_DECODED_LENGTH,
   MAX_FRAME_LENGTH,
   RESPONSE_TOO_LARGE_ERROR_CODE,
+  UNSAVED_WORK_ERROR_CODE,
   UNSUPPORTED_VERB_ERROR_CODE,
   UnsupportedVerbError,
 } from '../../../packages/protocol/src/wire/framing';
@@ -288,6 +289,18 @@ describe('wire message framing', () => {
     expect(decodeMessage(encodeMessage(message))).toEqual(message);
   });
 
+  it('round-trips the payload of a coded refusal, which carries the unsaved-work counts', () => {
+    const message: BridgeMessage = {
+      type: 'capability-response',
+      requestId: 'req-1',
+      ok: false,
+      error: 'This task has 3 uncommitted files. Finish the move on the desktop.',
+      code: UNSAVED_WORK_ERROR_CODE,
+      payload: { uncommittedFileCount: 3, unpushedCommitCount: 0 },
+    };
+    expect(decodeMessage(encodeMessage(message))).toEqual(message);
+  });
+
   it('decodes a capability-response with no code as code undefined (an older peer sent it)', () => {
     const decoded = decodeMessage(
       rawJsonFrame({ type: 'capability-response', requestId: 'req-1', ok: false, error: 'not authorized' }),
@@ -388,6 +401,23 @@ describe('wire message framing', () => {
     const tampered = frame.slice();
     const declared = new DataView(tampered.buffer).getUint32(1, true);
     new DataView(tampered.buffer).setUint32(1, declared + 7, true);
+    expect(() => decodeMessage(tampered)).toThrow();
+  });
+
+  // A declared length below the real one is not caught by the length check:
+  // inflateSync clamps its output to the buffer it was given, so the result is
+  // exactly the declared size. The truncated JSON is what rejects the frame.
+  it('rejects a compressed frame whose declared length is shorter than its content', () => {
+    const frame = encodeMessage({
+      type: 'capability-response',
+      requestId: 'req-1',
+      ok: true,
+      payload: { text: 'compress me '.repeat(2048) },
+    });
+    expect(frame[0]).toBe(0x01);
+    const tampered = frame.slice();
+    const declared = new DataView(tampered.buffer).getUint32(1, true);
+    new DataView(tampered.buffer).setUint32(1, declared - 7, true);
     expect(() => decodeMessage(tampered)).toThrow();
   });
 

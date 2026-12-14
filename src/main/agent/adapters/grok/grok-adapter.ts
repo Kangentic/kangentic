@@ -1,10 +1,12 @@
 import { identifyGrokUserSetupFailure } from './startup-failure';
-import type { UserSetupMatch } from '../../../../shared/user-configuration-error';
+import type { UserSetupMatch } from '../../../../shared/error-reporting/user-configuration-error';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { msg } from '@lingui/core/runtime-macro';
+import { translateText } from '../../../i18n/main-i18n';
 import { execAsync, execFileAsync } from '../../../utility-process/off-main-exec';
-import { quoteCmdExecutable } from '../../../../shared/shell-quote';
+import { quoteCmdExecutable } from '../../../../shared/utils/shell-quote';
 import { GrokDetector } from './detector';
 import { GrokCommandBuilder, grokMcpWiringEnabled } from './command-builder';
 import { removeHooksFile, GROK_WSL_HOOK_COPY_NAME } from './hook-manager';
@@ -114,10 +116,14 @@ const GROK_SLASH_ARGUMENT = /^[\w.:/@+-]+$/;
  */
 export class GrokAdapter implements AgentAdapter {
   readonly name = 'grok';
+  /** Its hooks start the event bridge as a bare `node` (`AgentAdapter.hooksRunNode`). */
+  readonly hooksRunNode = true;
   // Accounts are built (`accounts.ts`, `GROK_ACCOUNT_SUPPORT`) and not enabled: no session could be
   // run on the installed version. This adapter declares none until `grok login` and a session have
   // been run with `GROK_AUTH_PATH` set.
   readonly displayName = 'Grok Build';
+  // The PreCompact hook (hook-manager.ts).
+  readonly reportsCompaction = true;
   readonly sessionType = 'grok_agent';
   readonly processNames: readonly string[] = ['grok'];
   readonly supportsCallerSessionId = true;
@@ -244,7 +250,7 @@ export class GrokAdapter implements AgentAdapter {
     // empty otherwise, so it can never prove the folder untrusted: say nothing rather than guess.
     if (place?.kind === 'ssh') return null;
     if (isFolderTrusted(workingDirectory, place ?? null)) return null;
-    return `${this.displayName} loads Kangentic's tools only in a folder you trusted in it. Trust ${path.resolve(workingDirectory)} in grok, then close Settings to retry.`;
+    return translateText(msg`${{ agentName: this.displayName }} loads Kangentic's tools only in a folder you trusted in it. Trust ${{ folderPath: path.resolve(workingDirectory) }} in grok, then close Settings to retry.`);
   }
 
   buildCommand(options: SpawnCommandOptions): string {

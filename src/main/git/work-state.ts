@@ -1,6 +1,6 @@
 /**
  * A checkout's git work state, for the Changes button's badge and the actions
- * beside it (src/shared/git-work-state.ts).
+ * beside it (src/shared/git/git-work-state.ts).
  *
  * Local and cheap: it never fetches. `unpushedCommitCount` is commits on no
  * remote-tracking branch, not `@{upstream}..HEAD`. A task branch is cut from
@@ -17,7 +17,7 @@ import { isOptionShapedRef } from './base-ref';
 import { branchAddsNothing } from './branch-adds-nothing';
 import { HOST_SHA_SHAPE } from './worktree-head';
 import { createPullRequestAvailability, pullRequestHeadLocation } from '../pr/pr-registry';
-import type { GitWorkState, GitWorkStateInput } from '../../shared/git-work-state';
+import type { GitWorkState, GitWorkStateInput } from '../../shared/git/git-work-state';
 
 const READ_TIMEOUT_MS = 20_000;
 

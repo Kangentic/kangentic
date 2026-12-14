@@ -18,7 +18,7 @@
  * the retrieval task-record sweep, the Agent Monitor push and the workflow
  * engine on every event. With no phone watching a board it reads nothing.
  */
-import { queuePlacesByTaskId } from '../../shared/queue-place';
+import { queuePlacesByTaskId } from '../../shared/sessions/queue-place';
 import type { QueueSnapshot } from '../../shared/types';
 import type { SessionManager } from '../pty/session-manager';
 import { toQueuePlaceWire } from './handlers/wire-mappers';

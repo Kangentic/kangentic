@@ -1,5 +1,5 @@
 import type { Swimlane, Task } from '../../shared/types';
-import { doneColumn, nextOnRoute, routeColumns } from '../../shared/workflow-route';
+import { doneColumn, nextOnRoute, routeColumns } from '../../shared/workflows/workflow-route';
 import { getExistingProjectDb, getProjectDb } from '../db/database';
 import { TaskRepository } from '../db/repositories/task-repository';
 import { SwimlaneRepository } from '../db/repositories/swimlane-repository';

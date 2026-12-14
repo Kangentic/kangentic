@@ -18,25 +18,42 @@ msgstr "「{taskTitle}」：{reason}"
 
 #. placeholder {0}: tipSubject.count
 #: src/renderer/components/workflows/WorkflowHeader.tsx
+#, fuzzy
 msgid "{0, plural, one {# task is paused. Resume starts it again.} other {# tasks are paused. Resume starts them again.}}"
-msgstr ""
+msgstr "{0, plural, other {# 个任务已暂停。恢复即可重新启动。}}"
 
 #: src/renderer/components/workflows/workflow-text.ts
 msgid "{blockedCount} blocked"
 msgstr "{blockedCount} 个受阻"
+
+#: src/renderer/components/workflows/WorkflowCanvas.tsx
+#, fuzzy
+msgid "{blockedLabel} waits for {blockerLabel}"
+msgstr "{blockedLabel} 等待 {blockerLabel}"
+
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+#, fuzzy
+msgid "{count, plural, one {# task running} other {# tasks running}}"
+msgstr "{count, plural, other {# 个任务正在运行}}"
 
 #: src/renderer/components/workflows/WorkflowsListBody.tsx
 #, fuzzy
 msgid "{count, plural, one {# workflow} other {# workflows}}"
 msgstr "{count, plural, other {# 个工作流}}"
 
+#: src/renderer/components/workflows/WorkflowProgressPill.tsx
+#, fuzzy
+msgid "{doneCount} of {taskCount, plural, one {# task} other {# tasks}} done, {workingCount} working"
+msgstr "{taskCount, plural, other {已完成 {doneCount}/# 个任务，{workingCount} 个进行中}}"
+
+#: src/renderer/components/workflows/WorkflowProgressPill.tsx
+#, fuzzy
+msgid "{doneCount} of {taskCount, plural, one {# task} other {# tasks}} done, {workingCount} working, {needsYouCount} waiting on you"
+msgstr "{taskCount, plural, other {已完成 {doneCount}/# 个任务，{workingCount} 个进行中，{needsYouCount} 个等待你处理}}"
+
 #: src/renderer/components/workflows/workflow-text.ts
 msgid "{doneCount} of {taskCount} done"
 msgstr "已完成 {doneCount}/{taskCount}"
-
-#: src/renderer/components/workflows/WorkflowProgressPill.tsx
-msgid "{doneCount} of {taskCount} tasks done, {workingCount} working"
-msgstr ""
 
 #: src/renderer/components/workflows/workflow-text.ts
 msgid "{inProgressCount} in progress"
@@ -63,6 +80,11 @@ msgstr "{progress}。{counts}。"
 #: src/renderer/components/workflows/workflow-text.ts
 msgid "{queuedCount} queued"
 msgstr "{queuedCount} 个排队中"
+
+#: src/renderer/components/workflows/WorkflowDialogs.tsx
+#, fuzzy
+msgid "{resetCount, plural, one {Resets # running task. Any progress will be lost.} other {Resets # running tasks. Any progress will be lost.}}"
+msgstr "{resetCount, plural, other {将重置 # 个运行中的任务。所有进度都将丢失。}}"
 
 #: src/renderer/components/workflows/WorkflowStrip.tsx
 msgid "{stopName}: done"
@@ -106,12 +128,9 @@ msgid "{workflowTitle} is complete."
 msgstr "{workflowTitle} 已完成。"
 
 #: src/renderer/components/workflows/WorkflowHeader.tsx
+#, fuzzy
 msgid "#{displayId} paused while idle in {columnName}. Resume wakes it."
-msgstr ""
-
-#: src/renderer/components/workflows/workflow-text.ts
-msgid "#{displayId}: {reason}"
-msgstr "#{displayId}：{reason}"
+msgstr "#{displayId} 在{columnName}中空闲时已暂停。恢复即可唤醒。"
 
 #: src/renderer/components/workflows/NewWorkflowMenu.tsx
 #, fuzzy
@@ -122,6 +141,12 @@ msgstr "关于项目"
 msgctxt "task activity"
 msgid "Active"
 msgstr "活跃"
+
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+#, fuzzy
+msgctxt "activity column"
+msgid "Activity"
+msgstr "活动"
 
 #: src/renderer/components/workflows/WorkflowCanvas.tsx
 msgid "Add a task to this workflow"
@@ -134,6 +159,11 @@ msgstr "添加阻塞项"
 #: src/renderer/components/workflows/WorkflowCanvas.tsx
 msgid "Add task"
 msgstr "添加任务"
+
+#: src/renderer/components/workflows/WorkflowBreadcrumb.tsx
+#, fuzzy
+msgid "Agent Monitor"
+msgstr "智能体监控"
 
 #: src/renderer/components/workflows/WorkflowCanvas.tsx
 msgid "Another project"
@@ -156,6 +186,11 @@ msgstr "受阻于"
 msgctxt "workflow section"
 msgid "Blocking"
 msgstr "正在阻塞"
+
+#: src/renderer/components/workflows/WorkflowBreadcrumb.tsx
+#, fuzzy
+msgid "Breadcrumb"
+msgstr "痕迹导航"
 
 #: src/renderer/components/workflows/WorkflowDialogs.tsx
 msgid "Cancel"
@@ -235,9 +270,10 @@ msgid "Done"
 msgstr "已完成"
 
 #: src/renderer/components/workflows/WorkflowsListBody.tsx
+#, fuzzy
 msgctxt "workflow list section"
 msgid "Draft"
-msgstr ""
+msgstr "草稿"
 
 #: src/renderer/components/workflows/WorkflowStateChip.tsx
 #, fuzzy
@@ -250,9 +286,10 @@ msgid "Drag to resize"
 msgstr "拖动调整大小"
 
 #: src/renderer/components/workflows/WorkflowsListBody.tsx
+#, fuzzy
 msgctxt "workflow list column"
 msgid "Duration"
-msgstr ""
+msgstr "时长"
 
 #: src/renderer/components/workflows/WorkflowsView.tsx
 msgid "Edit Task"
@@ -267,6 +304,7 @@ msgid "Every route starts in {name}"
 msgstr "每条路线都从 {name} 开始"
 
 #: src/renderer/components/workflows/LazyWorkflowsView.tsx
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
 msgid "Failed to load the workflows"
 msgstr "加载工作流失败"
 
@@ -436,9 +474,10 @@ msgid "Pause session"
 msgstr "暂停会话"
 
 #: src/renderer/components/workflows/WorkflowsListBody.tsx
+#, fuzzy
 msgctxt "workflow list section"
 msgid "Paused"
-msgstr ""
+msgstr "已暂停"
 
 #: src/renderer/components/workflows/WorkflowStateChip.tsx
 msgctxt "workflow state"
@@ -527,6 +566,11 @@ msgstr "恢复会话"
 msgid "Resuming agent..."
 msgstr "正在恢复智能体..."
 
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+msgctxt "Action"
+msgid "Retry"
+msgstr "重试"
+
 #: src/renderer/components/workflows/WorkflowsView.tsx
 msgid "Review the plan, and click a task to change its route or blockers."
 msgstr "查看计划，单击任务可更改其路线或阻塞项。"
@@ -552,9 +596,10 @@ msgid "Run order"
 msgstr "运行顺序"
 
 #: src/renderer/components/workflows/WorkflowsListBody.tsx
+#, fuzzy
 msgctxt "workflow list section"
 msgid "Running"
-msgstr ""
+msgstr "运行中"
 
 #: src/renderer/components/workflows/WorkflowHeader.tsx
 #: src/renderer/components/workflows/WorkflowStateChip.tsx
@@ -582,22 +627,6 @@ msgstr "显示工作流智能体"
 #: src/renderer/components/workflows/WorkflowInspector.tsx
 msgid "Skip {stepName}"
 msgstr "跳过 {stepName}"
-
-#: src/renderer/components/workflows/WorkflowStrip.tsx
-msgid "Stalled"
-msgstr "已停滞"
-
-#: src/renderer/components/workflows/workflow-text.ts
-msgid "Stalled on {stalledCount, plural, one {# task} other {# tasks}}"
-msgstr "{stalledCount, plural, other {停滞于 # 个任务}}"
-
-#: src/renderer/components/workflows/workflow-text.ts
-msgid "Stalled on #{displayId}"
-msgstr "停滞于 #{displayId}"
-
-#: src/renderer/components/workflows/WorkflowStrip.tsx
-msgid "Stalled: {reason}"
-msgstr "已停滞：{reason}"
 
 #: src/renderer/components/workflows/WorkflowHeader.tsx
 msgctxt "workflow action"
@@ -638,6 +667,11 @@ msgstr "任务"
 #: src/renderer/components/workflows/WorkflowDialogs.tsx
 msgid "Task {sourceTaskLabel} moves to Done."
 msgstr "任务 {sourceTaskLabel} 将移至「已完成」。"
+
+#: src/renderer/components/workflows/WorkflowDialogs.tsx
+#, fuzzy
+msgid "Task #{displayId}"
+msgstr "任务 #{displayId}"
 
 #: src/renderer/components/workflows/WorkflowCardMenu.tsx
 msgid "Task moved"
@@ -747,7 +781,7 @@ msgstr "工作流智能体正在运行"
 msgid "Workflow name"
 msgstr "工作流名称"
 
-#: src/renderer/components/workflows/WorkflowHeader.tsx
+#: src/renderer/components/workflows/WorkflowBreadcrumb.tsx
 #: src/renderer/components/workflows/WorkflowsListBody.tsx
 msgid "Workflows"
 msgstr "工作流"
@@ -758,5 +792,6 @@ msgid "Working"
 msgstr "工作中"
 
 #: src/renderer/components/workflows/WorkflowHeader.tsx
+#, fuzzy
 msgid "You paused #{displayId}. Resume starts it again."
-msgstr ""
+msgstr "你已暂停 #{displayId}。恢复即可重新启动。"

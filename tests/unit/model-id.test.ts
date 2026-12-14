@@ -9,7 +9,7 @@ import {
   resolveEffortSelector,
   planModelPickerRows,
   newerModelFor,
-} from '../../src/shared/model-id';
+} from '../../src/shared/agent/model-id';
 
 describe('parseModelId', () => {
   it('passes through ids with no recognized suffix', () => {

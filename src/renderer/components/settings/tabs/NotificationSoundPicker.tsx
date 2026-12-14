@@ -6,7 +6,7 @@ import { OverlayPopover } from '../../OverlayPopover';
 import { Tooltip } from '../../Tooltip';
 import { usePopoverPosition } from '../../../hooks/usePopoverPosition';
 import { previewEventSound } from '../../../utils/event-sound-player';
-import { BUILT_IN_SOUNDS } from '../../../../shared/notification-settings';
+import { BUILT_IN_SOUNDS } from '../../../../shared/notifications/notification-settings';
 import type { NotificationConfig, NotificationEventKey, NotificationSound } from '../../../../shared/types';
 import { useScopedUpdate } from '../shared';
 import { rejectionMessage } from '../../../lib/ipc-error';

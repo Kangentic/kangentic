@@ -8,7 +8,7 @@ import type {
   JiraSignInInput,
   JiraSignInResult,
 } from '../../../../shared/types';
-import { RefusalError } from '../../../../shared/refusal';
+import { RefusalError } from '../../../../shared/error-reporting/refusal';
 import { networkCode } from '../../shared/network-error';
 import { JiraAdapter } from './adapter';
 import { JiraClient, JiraHttpError, fetchCloudId, type JiraMyself } from './client';

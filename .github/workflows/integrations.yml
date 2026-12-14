@@ -48,7 +48,7 @@ on:
       - 'src/main/boards/adapters/bitbucket/constants.ts'
       - 'src/main/boards/shared/loopback-sign-in.ts'
       - 'src/shared/docs-links.ts'
-      - 'src/shared/relay.ts'
+      - 'src/shared/mobile-bridge/relay.ts'
       - 'electron-builder.yml'
       - 'packages/launcher/package.json'
       - '.github/workflows/integrations.yml'

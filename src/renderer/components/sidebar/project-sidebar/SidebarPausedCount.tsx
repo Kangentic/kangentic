@@ -1,6 +1,6 @@
 import React from 'react';
 import { plural } from '@lingui/core/macro';
-import { Plural, Trans, useLingui } from '@lingui/react/macro';
+import { Plural, Trans } from '@lingui/react/macro';
 import { ActivityMark } from '../../ActivityMark';
 import { Tooltip } from '../../Tooltip';
 import type { ProjectPausedTask } from '../../../../shared/types';
@@ -22,13 +22,12 @@ export interface SidebarPausedCountProps {
  * the room. It takes no click of its own: a click opens the project, as the rest of the row does.
  */
 export const SidebarPausedCount = React.memo(function SidebarPausedCount({ pausedTasks }: SidebarPausedCountProps) {
-  const { t } = useLingui();
   const count = pausedTasks.length;
   if (count === 0) return null;
 
   const shown = pausedTasks.slice(0, PAUSED_TIP_MAX_LINES);
   const moreCount = count - shown.length;
-  const label = t`${plural(count, { one: '# paused task', other: '# paused tasks' })}`;
+  const label = plural(count, { one: '# paused task', other: '# paused tasks' });
 
   const list = (
     <div

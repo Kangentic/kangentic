@@ -14,7 +14,7 @@ import type {
 import type { TranscriptSearchHit } from '../retrieval/memory-search';
 import type { ConversationSearchRequest } from '../retrieval/retrieval-queries';
 import type { Embedder } from '../retrieval/types';
-import { parseTicketQuery, matchesTicketPrefix } from '../../shared/ticket-query';
+import { parseTicketQuery, matchesTicketPrefix } from '../../shared/board/ticket-query';
 
 /** Map an engine transcript hit to the `conversation` SearchHit surfaced to the
  *  palette and MCP. Shared by the unified search and the similar-sessions IPC.

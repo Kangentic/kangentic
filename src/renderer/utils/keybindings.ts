@@ -1,13 +1,13 @@
 /**
  * Renderer-side keybinding helpers: platform-aware combo matching and display
  * formatting. The pure registry, types, and normalization live in
- * `src/shared/keybindings.ts`; this module is the part that touches
+ * `src/shared/keybindings/keybindings.ts`; this module is the part that touches
  * `KeyboardEvent` / `PointerEvent` and the host platform.
  */
 import { i18n, type MessageDescriptor } from '@lingui/core';
 import { msg } from '@lingui/core/runtime-macro';
-import { CLICK_TOKEN, isMouseCombo, normalizeCombo } from '../../shared/keybindings';
-import { keyStateMatchesCombo } from '../../shared/keyboard-combo-match';
+import { CLICK_TOKEN, isMouseCombo, normalizeCombo } from '../../shared/keybindings/keybindings';
+import { keyStateMatchesCombo } from '../../shared/keybindings/keyboard-combo-match';
 
 /** True on macOS, where `Mod` resolves to Cmd (metaKey) instead of Ctrl.
  *  Guard `window` so this module is safe to import in the node/unit test

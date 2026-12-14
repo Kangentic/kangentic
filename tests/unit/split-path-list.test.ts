@@ -3,7 +3,7 @@
  * A plain split on commas turned `*.{local,dev}.json` into two broken globs.
  */
 import { describe, it, expect } from 'vitest';
-import { splitPathList } from '../../src/shared/split-path-list';
+import { splitPathList } from '../../src/renderer/components/settings/split-path-list';
 
 describe('splitPathList', () => {
   it('splits, trims and drops empty entries', () => {

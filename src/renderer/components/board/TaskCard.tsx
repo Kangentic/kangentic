@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
+import { SORTABLE_ATTRIBUTES } from '../../utils/dnd-accessibility';
 import { useLingui } from '@lingui/react/macro';
 import { TaskChangesDialog } from '../dialogs/TaskChangesDialog';
 import { SendToBacklogDialog } from './SendToBacklogDialog';
@@ -11,7 +12,7 @@ import { useProjectStore } from '../../stores/project-store';
 import { useBacklogStore } from '../../stores/backlog-store';
 import { useConfigStore } from '../../stores/config-store';
 import { useToastStore } from '../../stores/toast-store';
-import { taskDetailSurfaceFor } from '../../utils/task-progress';
+import { opensOnEditForm } from '../../utils/task-progress';
 import type { Task } from '../../../shared/types';
 import { TaskContextMenu } from './TaskContextMenu';
 import { ArchivedTaskContextMenu } from './ArchivedTaskContextMenu';
@@ -23,6 +24,7 @@ import { RESTING_TRANSFORM } from './resting-transform';
 import { OpenWorkflowMenuItem } from './workflow-menu-items';
 import { useWorkflowStore } from '../../stores/workflow-store';
 import { useWorkflowsPageStore } from '../../stores/workflows-page-store';
+import { currentWorkflowOrigin } from '../workflows/workflow-origin';
 import { sendAwayRefusal, type BoardWorkflow } from '../../utils/board-workflow';
 import { boardWorkflowNow, refusedBoardMove, taskStoppedNow } from '../../utils/workflow-refusal';
 import { offersAutomationsSwitch, toggleTaskAutomations } from '../../utils/task-automations';
@@ -57,6 +59,7 @@ const TaskCardInner = function TaskCard({ task, isDragOverlay, compact, onDelete
     transition,
     isDragging,
   } = useSortable({
+    attributes: SORTABLE_ATTRIBUTES,
     id: task.id,
     data: { type: 'task' },
   });
@@ -87,7 +90,7 @@ const TaskCardInner = function TaskCard({ task, isDragOverlay, compact, onDelete
     const laneRole = useBoardStore.getState().swimlanes
       .find((lane) => lane.id === task.swimlane_id)?.role ?? null;
     setDetailTaskId(task.id, {
-      initialEdit: taskDetailSurfaceFor(displayState.kind, laneRole) === 'inert' && !task.archived_at,
+      initialEdit: opensOnEditForm(displayState.kind, laneRole, !!task.archived_at),
     });
   };
 
@@ -114,16 +117,13 @@ const TaskCardInner = function TaskCard({ task, isDragOverlay, compact, onDelete
   };
 
   const handleMoveTo = async (targetSwimlaneId: string) => {
-    const { swimlanes: currentSwimlanes, tasks: currentTasks, moveTask } = useBoardStore.getState();
+    const { swimlanes: currentSwimlanes, moveTask } = useBoardStore.getState();
     const targetName = currentSwimlanes.find((lane) => lane.id === targetSwimlaneId)?.name;
-    const laneTasks = currentTasks.filter(
-      (boardTask) => boardTask.swimlane_id === targetSwimlaneId,
-    );
     // Read once, at the click: the move and a click on its toast both name the
     // project the card was on.
     const moveProjectId = useProjectStore.getState().currentProject?.id ?? null;
     const movedTaskId = task.id;
-    await moveTask({ taskId: movedTaskId, targetSwimlaneId, targetPosition: laneTasks.length }, false, moveProjectId);
+    await moveTask({ taskId: movedTaskId, targetSwimlaneId }, false, moveProjectId);
     // If a confirmation dialog was triggered, moveTask returns early without
     // moving. Don't show a success toast in that case.
     if (useBoardStore.getState().pendingMoveConfirm) return;
@@ -140,16 +140,13 @@ const TaskCardInner = function TaskCard({ task, isDragOverlay, compact, onDelete
   };
 
   const handleArchive = async () => {
-    const { swimlanes: currentSwimlanes, tasks: currentTasks, archiveTask } = useBoardStore.getState();
+    const { swimlanes: currentSwimlanes, archiveTask } = useBoardStore.getState();
     const doneLane = currentSwimlanes.find((lane) => lane.role === 'done');
     if (!doneLane) return;
     const taskTitle = task.title;
     const taskId = task.id;
     archiveTask(taskId);
-    const laneTasks = currentTasks.filter(
-      (boardTask) => boardTask.swimlane_id === doneLane.id,
-    );
-    await window.electronAPI.tasks.move({ taskId, targetSwimlaneId: doneLane.id, targetPosition: laneTasks.length }, useProjectStore.getState().currentProject?.id ?? null);
+    await window.electronAPI.tasks.move({ taskId, targetSwimlaneId: doneLane.id }, useProjectStore.getState().currentProject?.id ?? null);
     useToastStore.getState().addToast({
       title: t`Task archived`,
       message: t`"${taskTitle}"`,
@@ -178,7 +175,7 @@ const TaskCardInner = function TaskCard({ task, isDragOverlay, compact, onDelete
   const menuSessionToggle = contextMenu ? sessionToggleRowFor(displayState.kind, menuLaneRole, task) : null;
 
   const openTaskWorkflow = (workflow: BoardWorkflow) => {
-    useWorkflowsPageStore.getState().openWorkflow(workflow.homeProjectId, workflow.workflowId, task.id);
+    useWorkflowsPageStore.getState().openWorkflow(workflow.homeProjectId, workflow.workflowId, task.id, currentWorkflowOrigin());
   };
 
   // The card's strip appears or clears as the update lands; a lost write says why.
@@ -204,8 +201,9 @@ const TaskCardInner = function TaskCard({ task, isDragOverlay, compact, onDelete
     // The open board is the new workflow's home, read at the click.
     const projectId = useProjectStore.getState().currentProject?.id ?? null;
     if (!projectId) return;
+    const origin = currentWorkflowOrigin();
     const created = await useWorkflowStore.getState().createWorkflow(projectId, task.id);
-    if (created) useWorkflowsPageStore.getState().openWorkflow(projectId, created.id);
+    if (created) useWorkflowsPageStore.getState().openWorkflow(projectId, created.id, null, origin);
   };
 
   const boardDensity = view.cardDensity;

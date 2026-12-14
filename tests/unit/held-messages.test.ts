@@ -25,6 +25,12 @@ vi.mock('../../src/main/automations/turn-end/agent-message-delivery', async (imp
   return { ...original, pasteAgentMessageInBackground: mockPaste, deliverAgentMessageInBackground: mockDeliver };
 });
 
+// The variable catalog needs the whole project (repos, git, ports). What this file
+// pins is WHICH held rows are interpolated, so the resolver hands back the task's title.
+vi.mock('../../src/main/board-prompts/prompt-template', () => ({
+  promptTemplateVarsForTask: () => ({ title: 'Retry the sync' }),
+}));
+
 const {
   claimHeldMessages,
   clearHeldMessages,
@@ -234,6 +240,29 @@ describe('claims', () => {
     expect(statuses()).toEqual(['delivered_from_hold', 'delivered_from_hold']);
     // Delivered once: a later agent does not receive them again.
     expect(claimHeldMessages(context, PROJECT_ID, TASK_ID)).toBeNull();
+  });
+
+  it('interpolates a held saved prompt at the claim, and sends every other held message exactly as written', () => {
+    const { context } = makeContext();
+    holdTaskMessage(context, { projectId: PROJECT_ID, taskId: TASK_ID, message: 'Plain text with {{title}} in it' });
+    holdTaskMessage(context, { projectId: PROJECT_ID, taskId: TASK_ID, message: 'Look at {{title}} [{{nope}}]', template: true });
+
+    // The stored rows keep the raw text: variables resolve when an agent gets them.
+    const stored = new SentSessionMessageRepository(database).listHeldForTask(TASK_ID);
+    expect(stored.map((row) => [row.message, row.template])).toEqual([
+      ['Plain text with {{title}} in it', false],
+      ['Look at {{title}} [{{nope}}]', true],
+    ]);
+
+    const claim = claimHeldMessages(context, PROJECT_ID, TASK_ID);
+    expect(claim?.text).toBe('1. Plain text with {{title}} in it\n\n2. Look at Retry the sync []');
+  });
+
+  it('hands a lone held saved prompt over with its variables resolved and nothing prepended', () => {
+    const { context } = makeContext();
+    holdTaskMessage(context, { projectId: PROJECT_ID, taskId: TASK_ID, message: 'Review {{title}}.', template: true });
+
+    expect(claimHeldMessages(context, PROJECT_ID, TASK_ID)?.text).toBe('Review Retry the sync.');
   });
 
   it('puts released messages back on hold for the next start', () => {

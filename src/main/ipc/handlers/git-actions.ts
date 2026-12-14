@@ -10,7 +10,7 @@ import type {
   GitDiscardFileInput,
   GitFileSnapshot,
   GitStageFilesInput,
-} from '../../../shared/git-work-state';
+} from '../../../shared/git/git-work-state';
 import { resolveGitTarget } from '../../git-actions/action-target';
 import { commitTarget, createPullRequestForTarget, pullPullRequestForTarget, pushTarget } from '../../git-actions/git-actions';
 import { draftGitText } from '../../git-actions/draft-text';

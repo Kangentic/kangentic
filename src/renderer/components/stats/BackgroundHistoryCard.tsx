@@ -5,7 +5,7 @@ import { Trans, useLingui } from '@lingui/react/macro';
 import { DataTable, type DataTableColumn, type DataTableColumnGroup } from '../DataTable';
 import { Tooltip } from '../Tooltip';
 import type { BackgroundDayUsage } from '../../../shared/types';
-import { BACKGROUND_CALL_JOB_LABELS, BACKGROUND_CALL_JOBS } from '../../../shared/background-call-jobs';
+import { BACKGROUND_CALL_JOB_LABELS, BACKGROUND_CALL_JOBS } from '../../../shared/usage-stats/background-call-jobs';
 import { translateText } from '../../i18n/translate';
 import { formatTokenCount } from '../../utils/format-tokens';
 import { formatCost } from '../../utils/format-session';

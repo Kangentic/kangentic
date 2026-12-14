@@ -35,6 +35,8 @@ export function reportUnrecognizedHistoryView(session: Pick<ManagedSession, 'age
     { source: 'history_view', agent, agent_cli_version: cliVersionTag(session.agentCliVersion), place: placeTagOf(session) },
     {},
     ['history-view', agent],
+    // report-warning: the find bar keeps the on-screen search; nothing the user sees fails.
+    'warning',
   );
 }
 

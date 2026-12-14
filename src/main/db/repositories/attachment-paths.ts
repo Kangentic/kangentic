@@ -1,8 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type Database from 'better-sqlite3';
-import { replacePathPrefix } from '../../../shared/paths';
-import { RefusalError } from '../../../shared/refusal';
+import { replacePathPrefix } from '../../shared/paths';
+import { RefusalError } from '../../../shared/error-reporting/refusal';
 import { writeTransaction } from '../transaction';
 
 /**

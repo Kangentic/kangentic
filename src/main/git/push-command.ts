@@ -11,17 +11,20 @@
  * this task's branch, and the hook pipeline already forwards it as the `detail`
  * of a Bash `tool_start` event.
  *
- * Pure and dependency-free so it can be exercised exhaustively in a unit test.
+ * Pure (its one import is a constant from a module with none) so it can be
+ * exercised exhaustively in a unit test.
  * Only an EXPLICIT destination is trusted: `git push` / `git push -u origin HEAD`
  * push whatever is checked out, which is the shared state this exists to avoid,
  * so both parse as "unknown" rather than as a guess.
  */
 
+import { GIT_GLOBAL_VALUE_OPTIONS } from './git-command-error';
+
 /**
  * The cap the hook bridge applies to `tool_input.command` before it becomes
  * `event.detail` (`FIELD_CAP` in `event-bridge.js`). The bridge is unbundled
  * CommonJS, so the value is duplicated here by hand, the same way
- * `src/shared/background-shell-hold.ts` carries its sentinel;
+ * `src/shared/activity-engine/background-shell-hold.ts` carries its sentinel;
  * `tests/unit/hook-detail-cap-parity.test.ts` keeps the two equal.
  */
 export const HOOK_DETAIL_CAP = 2000;
@@ -38,8 +41,6 @@ const NO_SINGLE_BRANCH_OPTIONS = new Set([
   '--dry-run', '-n', '--delete', '-d', '--tags', '--all', '--branches', '--mirror',
 ]);
 
-/** Global git options (before the subcommand) that take a separate value. */
-const GLOBAL_VALUE_OPTIONS = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--exec-path']);
 
 /**
  * Whether `name` can be handed to git (and to a PR host) as a branch name
@@ -207,7 +208,7 @@ function findPushRefspec(segment: CommandToken[]): CommandToken | null | undefin
 
   while (index < segment.length && segment[index].value.startsWith('-')) {
     const option = segment[index].value;
-    index += GLOBAL_VALUE_OPTIONS.has(option) ? 2 : 1;
+    index += GIT_GLOBAL_VALUE_OPTIONS.has(option) ? 2 : 1;
   }
   if (segment[index]?.value !== 'push') return undefined;
   index += 1;

@@ -1,4 +1,4 @@
-import { isCmdShell, isPowerShellShell } from '../../../shared/paths';
+import { isCmdShell, isPowerShellShell } from '../../shared/paths';
 import { resolveShellArgs, type ShellInvocation } from './pty-spawn';
 import { parseWslShellSpec } from '../process-tag/task-process-tag';
 

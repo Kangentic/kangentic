@@ -30,8 +30,8 @@ import { CommandBuilder } from '../../src/main/agent/adapters/claude';
 import { directLaunchOfBatchShim } from '../../src/main/agent/shared/npm-shim-target';
 import { classifyLaunchOutput } from '../../src/main/pty/agent-launch-report';
 import { buildTypedLaunch, type TypedLaunch } from '../../src/main/pty/spawn/typed-launch';
-import { stripAnsiControlCodes } from '../../src/shared/ansi-strip';
-import { quoteArg } from '../../src/shared/paths';
+import { stripAnsiControlCodes } from '../../src/shared/terminal/ansi-strip';
+import { quoteArg } from '../../src/main/shared/paths';
 
 const CMD = 'cmd.exe';
 const DEADLINE_MS = 20_000;

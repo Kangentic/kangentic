@@ -66,8 +66,11 @@ interface FakeVerifyUnpackedWorkerCall {
   ptyHostProbeBinary?: string;
   /** Set on the retrieval checkpoint thread probe's call: the Electron binary it runs. */
   checkpointThreadProbeBinary?: string;
+  pictureThreadProbeBinary?: string;
   /** Set on the host spawn worker probe's call: the Electron binary it runs. */
   spawnWorkerProbeBinary?: string;
+  /** Set on the host transcript worker probe's call: the Electron binary it runs. */
+  transcriptWorkerProbeBinary?: string;
   /** Set on the embed runtime load probe's call: the Electron binary it runs. */
   embedRuntimeProbeBinary?: string;
 }
@@ -183,11 +186,17 @@ function installFakeVerifyUnpackedWorker(
       calls.push({ unpackedRoot, checkpointThreadProbeBinary: electronBinaryPath });
       if (checkpointThreadProbeError) throw checkpointThreadProbeError;
     },
+    verifyPictureThreadLoads: ({ unpackedRoot, electronBinaryPath }: { unpackedRoot: string; electronBinaryPath: string }): void => {
+      calls.push({ unpackedRoot, pictureThreadProbeBinary: electronBinaryPath });
+    },
     verifyPtyHostLoads: ({ unpackedRoot, electronBinaryPath }: { unpackedRoot: string; electronBinaryPath: string }): void => {
       calls.push({ unpackedRoot, ptyHostProbeBinary: electronBinaryPath });
     },
     verifySpawnWorkerLoads: ({ unpackedRoot, electronBinaryPath }: { unpackedRoot: string; electronBinaryPath: string }): void => {
       calls.push({ unpackedRoot, spawnWorkerProbeBinary: electronBinaryPath });
+    },
+    verifyTranscriptWorkerLoads: ({ unpackedRoot, electronBinaryPath }: { unpackedRoot: string; electronBinaryPath: string }): void => {
+      calls.push({ unpackedRoot, transcriptWorkerProbeBinary: electronBinaryPath });
     },
     verifyEmbedRuntimeLoads: ({ unpackedRoot, electronBinaryPath }: { unpackedRoot: string; electronBinaryPath: string }): void => {
       calls.push({ unpackedRoot, embedRuntimeProbeBinary: electronBinaryPath });
@@ -456,9 +465,11 @@ describe('afterPack: computing unpackedRoot for verifyUnpackedWorkerModules', ()
         { unpackedRoot, moduleNames: ['better-sqlite3'] },
         { unpackedRoot, loadProbeBinary: binary },
         { unpackedRoot, checkpointThreadProbeBinary: binary },
+        { unpackedRoot, pictureThreadProbeBinary: binary },
         { unpackedRoot, moduleNames: ['node-pty'] },
         { unpackedRoot, ptyHostProbeBinary: binary },
         { unpackedRoot, spawnWorkerProbeBinary: binary },
+        { unpackedRoot, transcriptWorkerProbeBinary: binary },
       ]);
       expect(fakeFuses.calls).toEqual([{ electronBinaryPath: binary }]);
       // Red-green: pass a hardcoded 'win32' (or drop the call) in afterPack.js and the platform
@@ -496,9 +507,11 @@ describe('afterPack: computing unpackedRoot for verifyUnpackedWorkerModules', ()
         { unpackedRoot, moduleNames: ['better-sqlite3'] },
         { unpackedRoot, loadProbeBinary: path.join(appOutDir, 'Kangentic.exe') },
         { unpackedRoot, checkpointThreadProbeBinary: path.join(appOutDir, 'Kangentic.exe') },
+        { unpackedRoot, pictureThreadProbeBinary: path.join(appOutDir, 'Kangentic.exe') },
         { unpackedRoot, moduleNames: ['node-pty'] },
         { unpackedRoot, ptyHostProbeBinary: path.join(appOutDir, 'Kangentic.exe') },
         { unpackedRoot, spawnWorkerProbeBinary: path.join(appOutDir, 'Kangentic.exe') },
+        { unpackedRoot, transcriptWorkerProbeBinary: path.join(appOutDir, 'Kangentic.exe') },
       ]);
       // Called on every platform so it can log that it does not apply; the
       // platform it receives is what makes it a no-op off darwin.
@@ -654,7 +667,7 @@ describe('afterPack: computing unpackedRoot for verifyUnpackedWorkerModules', ()
   });
 
   // onnxruntime-node ships no darwin x64 binding, so on the Intel leg the embed worker probe would
-  // fail the package over a worker the app never forks there (src/shared/embedding-runtime.ts).
+  // fail the package over a worker the app never forks there (src/shared/retrieval/embedding-runtime.ts).
   it('on Intel macOS, skips only the embed worker probe, says so, and still runs every other gate', async () => {
     const fakeFuses = installFakeElectronFuses();
     const fakeVerify = installFakeVerifyUnpackedWorker();
@@ -671,9 +684,11 @@ describe('afterPack: computing unpackedRoot for verifyUnpackedWorkerModules', ()
         { unpackedRoot, moduleNames: ['better-sqlite3'] },
         { unpackedRoot, loadProbeBinary: binary },
         { unpackedRoot, checkpointThreadProbeBinary: binary },
+        { unpackedRoot, pictureThreadProbeBinary: binary },
         { unpackedRoot, moduleNames: ['node-pty'] },
         { unpackedRoot, ptyHostProbeBinary: binary },
         { unpackedRoot, spawnWorkerProbeBinary: binary },
+        { unpackedRoot, transcriptWorkerProbeBinary: binary },
       ]);
       expect(logSpy).toHaveBeenCalledWith(expect.stringMatching(/embed worker: onnxruntime-node ships no darwin-x64 binding.*Skipping the embed worker probe only/));
       // Red-green: hoist stageMsvcRuntime/verifyMsvcRuntimeBesideBinding out of the 'probe'
@@ -719,9 +734,11 @@ describe('afterPack: computing unpackedRoot for verifyUnpackedWorkerModules', ()
         { unpackedRoot, moduleNames: ['better-sqlite3'] },
         { unpackedRoot, loadProbeBinary: binary },
         { unpackedRoot, checkpointThreadProbeBinary: binary },
+        { unpackedRoot, pictureThreadProbeBinary: binary },
         { unpackedRoot, moduleNames: ['node-pty'] },
         { unpackedRoot, ptyHostProbeBinary: binary },
         { unpackedRoot, spawnWorkerProbeBinary: binary },
+        { unpackedRoot, transcriptWorkerProbeBinary: binary },
       ]);
       expect(logSpy).not.toHaveBeenCalledWith(expect.stringMatching(/Skipping the embed worker probe/));
       expect(fakeFuses.calls).toHaveLength(1);
@@ -809,7 +826,7 @@ describe('afterPack: embedWorkerProbePlan', () => {
     const afterPack = await importAfterPack();
     expect(() => afterPack.embedWorkerProbePlan({ unpackedRoot, platform: 'darwin', targetArch: 'x64', gaps: [], log: () => {} }))
       .toThrow(/does not list darwin-x64/);
-    const appGaps = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'shared', 'embedding-runtime-gaps.json'), 'utf8')) as string[];
+    const appGaps = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'shared', 'retrieval', 'embedding-runtime-gaps.json'), 'utf8')) as string[];
     expect(appGaps).toContain('darwin-x64');
   });
 });

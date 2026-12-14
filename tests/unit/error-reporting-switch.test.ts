@@ -217,6 +217,18 @@ describe('error reporting runtime behavior (module-state gated)', () => {
       expect(mocks.setContextSpy).not.toHaveBeenCalled();
     });
 
+    // Sentry sets a new issue's priority from the level: error is high and
+    // emails the owner, warning is medium and does not.
+    it('sets the scope level to error by default and to warning when asked', async () => {
+      const errorReporting = await importFreshErrorReporting();
+      errorReporting.initErrorReporting();
+
+      errorReporting.reportHandledError(new Error('shown'), { source: 'pty' });
+      errorReporting.reportHandledError(new Error('recovered'), { source: 'pty' }, {}, undefined, 'warning');
+
+      expect(mocks.setLevelSpy.mock.calls).toEqual([['error'], ['warning']]);
+    });
+
     it('sets each provided context on the scope alongside the tags (content goes in a context, never a tag)', async () => {
       const errorReporting = await importFreshErrorReporting();
       errorReporting.initErrorReporting();
@@ -434,7 +446,7 @@ describe('error reporting runtime behavior (module-state gated)', () => {
       // file, so there is only ever one class there.
       const errorReporting = await importFreshErrorReporting();
       const { UserConfigurationError } = await import(
-        '../../src/shared/user-configuration-error'
+        '../../src/shared/error-reporting/user-configuration-error'
       );
       errorReporting.initErrorReporting();
 
@@ -492,7 +504,7 @@ describe('error reporting runtime behavior (module-state gated)', () => {
 
     it('is false for a user configuration error', async () => {
       const errorReporting = await importFreshErrorReporting();
-      const { UserConfigurationError } = await import('../../src/shared/user-configuration-error');
+      const { UserConfigurationError } = await import('../../src/shared/error-reporting/user-configuration-error');
       errorReporting.initErrorReporting();
       expect(errorReporting.reportHandledError(new UserConfigurationError('Codex CLI not found on PATH.'), { source: 'spawn' })).toBe(false);
     });
@@ -713,7 +725,7 @@ describe('error reporting runtime behavior (module-state gated)', () => {
       const errorReporting = await importFreshErrorReporting();
       // Imported after the reset, so it is the same module instance
       // error-reporting.ts just loaded.
-      const { keepPowerMonitorBreadcrumb } = await import('../../src/shared/sentry-breadcrumbs');
+      const { keepPowerMonitorBreadcrumb } = await import('../../src/shared/error-reporting/sentry-breadcrumbs');
       mocks.sentryMock.electronBreadcrumbsIntegration.mockClear();
       errorReporting.initErrorReporting();
 
@@ -830,7 +842,7 @@ describe('error reporting runtime behavior (module-state gated)', () => {
       const errorReporting = await importFreshErrorReporting();
       // Imported after the reset, so it is the same module instance
       // error-reporting.ts just loaded.
-      const { filterBreadcrumb } = await import('../../src/shared/sentry-breadcrumbs');
+      const { filterBreadcrumb } = await import('../../src/shared/error-reporting/sentry-breadcrumbs');
       errorReporting.initErrorReporting();
 
       const options = mocks.sentryMock.init.mock.calls[0][0] as { beforeBreadcrumb: unknown };

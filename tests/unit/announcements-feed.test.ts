@@ -1,5 +1,5 @@
 /**
- * Pure-function tests for the announcements feed (src/shared/announcements.ts):
+ * Pure-function tests for the announcements feed (src/shared/release/announcements.ts):
  * tolerant parsing (malformed items skipped without poisoning siblings,
  * unknown fields ignored for forward compat, https-only links), the dotted
  * version comparator, active-selection targeting (version window, platform,
@@ -12,7 +12,7 @@ import {
   compareVersions,
   selectActiveAnnouncements,
   type Announcement,
-} from '../../src/shared/announcements';
+} from '../../src/shared/release/announcements';
 
 const NOW = new Date('2026-08-04T12:00:00Z');
 

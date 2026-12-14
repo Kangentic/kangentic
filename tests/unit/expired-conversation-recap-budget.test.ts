@@ -21,7 +21,7 @@ import {
 } from '../../src/main/agent/shared/expired-conversation-recap';
 import { INLINE_PROMPT_BUDGET, commandLineLength } from '../../src/main/agent/shared/prompt-budget';
 import { CommandBuilder } from '../../src/main/agent/adapters/claude';
-import { adaptCommandForShell, buildSpawnClearPrelude } from '../../src/shared/paths';
+import { adaptCommandForShell, buildSpawnClearPrelude } from '../../src/main/shared/paths';
 
 const CLOSING = 'Reply with a short summary of where the work stands, then wait for the next instruction from the user.';
 /** cmd.exe's longest command line. */

@@ -6,9 +6,9 @@ import { hasMoveFollowUp, hasPendingMessageDelivery, hasTurnEndGroup } from '../
 import { isTurnSettled } from '../pty/turn-settled';
 import { getInFlightSpawnProgress } from '../transition-engine/spawn-progress';
 import type { IpcContext } from '../ipc/ipc-context';
-import { workflowMoveRefusal, type WorkflowMoveOrigin } from '../../shared/workflow-lock';
-import { isMoveByAPerson } from '../../shared/task-move-origin';
-import { WORKFLOW_REFUSALS } from '../../shared/workflow-refusals';
+import { workflowMoveRefusal, type WorkflowMoveOrigin } from '../../shared/workflows/workflow-lock';
+import { isMoveByAPerson } from '../../shared/board/task-move-origin';
+import { WORKFLOW_REFUSALS } from '../../shared/workflows/workflow-refusals';
 import { workflowOfTask } from './workflow-home';
 import { workflowEngineReporter } from './workflow-report';
 

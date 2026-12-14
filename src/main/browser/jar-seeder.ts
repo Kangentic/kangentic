@@ -27,7 +27,7 @@ import { session, type Session } from 'electron';
 import {
   BROWSER_PARTITION,
   browserPartitionForProjectIdentity,
-} from '../../shared/browser-partition';
+} from '../../shared/browser/browser-partition';
 import { cookieToSetDetails, copyCookies, isLocalCookieDomain } from './cookie-seed';
 
 /** Coalesces concurrent syncs of the same task partition. */

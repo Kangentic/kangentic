@@ -33,7 +33,7 @@
 
 import { reportHandledError, type ErrorReportContexts } from '../analytics/error-reporting';
 import { sanitizeErrorMessage, trackEvent } from '../analytics/analytics';
-import { redactPaths } from '../../shared/sentry-breadcrumbs';
+import { redactPaths } from '../../shared/error-reporting/sentry-breadcrumbs';
 import { isShuttingDown } from '../shutdown-state';
 import { hostRequestCauseOf } from './host/pty-host-request-errors';
 import { settledHostGapSince, type HostSchedulingGap, type HostSchedulingGapMark } from './host/host-scheduling-gap';
@@ -87,8 +87,16 @@ export function reportTaskReapFailure(
   if (hostGap) tags.host_gap = hostGap;
   if (retried) tags.retried = 'yes';
   // Fingerprinted: the stack differs per caller (a Done move, the startup sweep, a Stop),
-  // which split one cause into several issues.
-  reportHandledError(new Error(`Task leftover ${stage} failed: ${code}`), tags, contexts, ['task-reap', stage, code]);
+  // which split one cause into several issues. The stage in it keeps a reap's warning out of
+  // a Stop's issue.
+  reportHandledError(
+    new Error(`Task leftover ${stage} failed: ${code}`),
+    tags,
+    contexts,
+    ['task-reap', stage, code],
+    // report-warning: a reap is background cleanup after a transition; only a Stop shows the user `failed`.
+    stage === 'stop' ? 'error' : 'warning',
+  );
 }
 
 /**

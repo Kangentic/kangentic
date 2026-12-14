@@ -2,7 +2,7 @@ import { useLingui } from '@lingui/react/macro';
 import { plural } from '@lingui/core/macro';
 import type { TooltipFact } from '../../Tooltip';
 import { IconBadge, type IconBadgeKind } from '../../IconBadge';
-import { gitWorkBadge, pushableCommitCount, type GitWorkBadge, type GitWorkState } from '../../../../shared/git-work-state';
+import { gitWorkBadge, pushableCommitCount, type GitWorkBadge, type GitWorkState } from '../../../../shared/git/git-work-state';
 
 const BADGE_KIND: Record<GitWorkBadge, IconBadgeKind> = {
   'pr-problems': 'problems',

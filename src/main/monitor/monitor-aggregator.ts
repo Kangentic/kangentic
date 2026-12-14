@@ -32,16 +32,17 @@ import type {
   Swimlane,
   WorkflowBoardEnds,
 } from '../../shared/types';
-import { commandTerminalDisplayName } from '../../shared/command-terminal-name';
-import { commandTerminalBrowserOwner } from '../../shared/browser-owner';
-import { isContextOccupancyKnown } from '../../shared/context-occupancy';
-import { canTaskRunAutomations } from '../../shared/automation-manifest';
-import { boardEnds, routeSteps, taskPlace } from '../../shared/workflow-route';
+import { translateText } from '../i18n/main-i18n';
+import { commandTerminalDisplayName } from '../../shared/command-terminal/command-terminal-name';
+import { commandTerminalBrowserOwner } from '../../shared/browser/browser-owner';
+import { isContextOccupancyKnown } from '../../shared/sessions/context-occupancy';
+import { canTaskRunAutomations } from '../../shared/automations/automation-manifest';
+import { boardEnds, routeSteps, taskPlace } from '../../shared/workflows/workflow-route';
 import { getProjectDb } from '../db/database';
 import { SessionRepository } from '../db/repositories/session-repository';
 import { getProjectRepos } from '../ipc/helpers/project-repos';
 import type { MonitorSnapshotSources } from './monitor-snapshot-sources';
-import { isShellPaneSession } from '../../shared/session-owner';
+import { isDesignAgentSession, isShellPaneSession } from '../../shared/sessions/session-owner';
 
 /**
  * How long an exited session stays visible as "recently finished". Exited entries
@@ -206,6 +207,8 @@ export async function buildMonitorSnapshot(context: IpcContext, sources: Monitor
     // A workflow's own agent lives only in the Workflows view (the design's
     // call): it is no task and no Command Terminal, so it has no row here.
     if (managed.workflowId) continue;
+    // A Design agent (#1370) runs with no terminal shown; its task's card is what the user sees.
+    if (isDesignAgentSession(managed)) continue;
     // A shell pane (#1302) runs no agent: it lives in its owner's window only.
     if (isShellPaneSession(managed)) continue;
 
@@ -236,7 +239,7 @@ export async function buildMonitorSnapshot(context: IpcContext, sources: Monitor
       projectId: managed.projectId,
       projectName: project.projectName,
       taskId: managed.taskId,
-      taskTitle: task?.title ?? commandTerminalDisplayName(managed.commandTerminalLabel, managed.commandTerminalSlot),
+      taskTitle: task?.title ?? commandTerminalDisplayName(managed.commandTerminalLabel, managed.commandTerminalSlot, translateText),
       // Seeded on every snapshot (below, from the pty host) so the row is
       // self-consistent and an idle session that never emits still shows
       // something. Live updates between snapshots ride MONITOR_PEEK.

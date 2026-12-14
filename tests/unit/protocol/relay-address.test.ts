@@ -3,7 +3,7 @@
  *
  * This module mirrors the mobile app's src/pairing/qr.ts relay-address
  * check byte-for-byte, and MUST stay dependency-free: it is deep-imported
- * by src/shared/relay.ts, which the renderer bundles, and pulling in the
+ * by src/shared/mobile-bridge/relay.ts, which the renderer bundles, and pulling in the
  * rest of the protocol package (crypto/primitives -> @noble/*) would drag
  * Noise crypto into the renderer bundle for no reason. The import-list
  * assertion below is what actually keeps that true - nothing else does.

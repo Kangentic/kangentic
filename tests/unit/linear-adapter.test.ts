@@ -14,7 +14,7 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import type { ExternalSource, ImportFetchInput } from '../../src/shared/types';
-import { RefusalError } from '../../src/shared/refusal';
+import { RefusalError } from '../../src/shared/error-reporting/refusal';
 import { LinearAdapter } from '../../src/main/boards/adapters/linear/adapter';
 import type {
   LinearClient,

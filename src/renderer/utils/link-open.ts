@@ -19,7 +19,7 @@
 
 import type { MessageDescriptor } from '@lingui/core';
 import { msg } from '@lingui/core/runtime-macro';
-import { CLICK_TOKEN } from '../../shared/keybindings';
+import { CLICK_TOKEN } from '../../shared/keybindings/keybindings';
 import type { LinkClickTarget } from '../../shared/types';
 import { IS_MAC, type ClickModifiers } from './keybindings';
 

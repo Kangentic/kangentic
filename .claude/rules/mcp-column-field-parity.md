@@ -49,7 +49,7 @@ decision visible:
    default is a real value (not an absent override) prints unconditionally: hiding it leaves a
    caller unable to tell a default from a write that did not take.
 5. **Do not re-implement a pairing rule the UI already has.** `snapSpawnStrategyToTarget`
-   (`src/shared/session-track.ts`) is shared by the Column Manager and the MCP handlers precisely
+   (`src/shared/sessions/session-track.ts`) is shared by the Column Manager and the MCP handlers precisely
    so an agent-created column and a hand-made one cannot differ.
 
 ## Enforcement (self-maintaining)

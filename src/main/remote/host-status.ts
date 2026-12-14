@@ -1,3 +1,5 @@
+import { msg } from '@lingui/core/runtime-macro';
+import { translateText } from '../i18n/main-i18n';
 import type { SshHostConnectionState } from '../../shared/types';
 
 /**
@@ -110,7 +112,7 @@ export class HostStatusBook {
       this.timers.delete(hostId);
       const current = this.statuses.get(hostId);
       if (current && (current.state === 'connecting' || current.state === 'reconnecting')) {
-        this.set(hostId, 'unreachable', current.detail ?? 'The connection has not come up.');
+        this.set(hostId, 'unreachable', current.detail ?? translateText(msg`The connection has not come up.`));
       }
     }, this.unreachableAfterMs));
   }

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import Database from 'better-sqlite3';
-import { isSamePath, toForwardSlash } from '../shared/paths';
+import { isSamePath, toForwardSlash } from './shared/paths';
 
 /**
  * Find the task a worktree belongs to, read-only, from the task rows in a

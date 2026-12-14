@@ -44,12 +44,18 @@ Any step in the release path that exists to guarantee something must fail when i
   replaces it, so a `needs:` entry missing from the condition lets the job run when its dependency
   FAILED. This is the specific shape that let three matrix legs race past a broken barrier. It is
   not only `always()`: `!cancelled()` reads like a cancellation guard and does the same thing, and
-  both publish jobs, the demo deploy, the poster job (`demo-posters`) and the poster gate use it.
+  both publish jobs, the demo deploy, the poster job (`demo-posters`), the poster gate and the Homebrew tap job
+  (`bump-homebrew`) use it.
 - **A job downstream of a conditional job carries a status function of its own.** The implied
   `success()` reads every job upstream, not only the direct `needs:`, and a skipped ancestor skips
   the job. `create-tag` runs only on a manual dispatch, so on every tag push it is skipped, and a
   job below it with no status function is skipped too while the run reads green. `poster-gate` ran
   on no release through v0.60.0 for exactly this reason.
+- **A package manager channel fails visibly and blocks nothing.** `bump-homebrew` runs after
+  `publish-release`, and nothing names it in `needs:`, so a failure cannot hold the release back. It
+  carries no `continue-on-error`, which would hide the failure on every release after. A missing
+  secret fails inside the job, not in a preflight. This is the one deliberate exception to the first
+  bullet, because a channel must not be able to stop a release.
 
 ## Enforcement (self-maintaining)
 
@@ -89,6 +95,11 @@ Any step in the release path that exists to guarantee something must fail when i
   set: a runner image that stopped shipping it would otherwise skip every executed case and still
   report green. The step's own version is asserted rather than regex-gated like the API tags,
   because dropping it would leave nothing to compare against. Runs via `npm run test:unit`.
+- **Test (mechanical, CI):** the same file pins the tap job: `needs:` is `publish-release` alone, no
+  job names it in `needs:`, it has no `continue-on-error` or `environment:`, its first step can fail
+  naming its secret, and that secret never reaches a preflight. `tests/unit/release-channels.test.ts`
+  pins the decisions in `scripts/release-channels.js`: a re-run of an older tag leaves the cask
+  alone, a null digest fails, and the cask expands to an asset the release manifest requires.
 - **Test (mechanical, CI):** the same file pins the five-leg matrix. Every Linux gate runs on every
   Linux leg (`startsWith(matrix.platform, 'linux')`, never `== 'linux'`, which silently skipped the
   arm64 leg's distro installs) and names no x64 package. The upgrade gates' first-arch skip counts

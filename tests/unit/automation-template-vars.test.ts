@@ -25,7 +25,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { TransitionEngine, type TransitionEngineServices } from '../../src/main/transition-engine/transition-engine';
 import { interpolateAutomationConfig } from '../../src/main/automations/interpolate-config';
-import { AUTOMATION_MANIFEST } from '../../src/shared/automation-manifest';
+import { AUTOMATION_MANIFEST } from '../../src/shared/automations/automation-manifest';
 import type { ColumnAutomation, Swimlane, Task } from '../../src/shared/types';
 
 const COLUMN_ID = 'lane-code-review';

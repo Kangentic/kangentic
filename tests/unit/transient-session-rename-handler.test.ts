@@ -59,7 +59,7 @@ vi.mock('../../src/main/analytics/usage', () => ({
   trackFeatureUsed: vi.fn(),
 }));
 
-vi.mock('../../src/shared/git-utils', () => ({
+vi.mock('../../src/shared/git/git-utils', () => ({
   resolveProjectRoot: vi.fn((projectPath: string) => projectPath),
 }));
 

@@ -6,12 +6,15 @@
  * Red-green: pass `result.pid` for a hostId spawn in `PtyHostClient.spawn`, or let `takeLiveHandles`
  * take a remote handle, and the matching test below fails.
  */
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PTY_HOST_LOST_EXIT_CODE, PtyHostClient } from '../../src/main/pty/host/pty-host-client';
 import type { PtyHostLifecycleListener, PtyHostTransport } from '../../src/main/pty/host/pty-host-client';
 import type { PtyHostEvent } from '../../src/main/pty/host/protocol';
+import { fromPtyHostError, toPtyHostError } from '../../src/main/pty/host/protocol';
+import { PtyHostTimeoutError } from '../../src/main/pty/host/pty-host-request-errors';
 import { spawnParams } from './helpers/remote-link-rig';
 import { LINK_REQUEST_TIMEOUT_MS } from '../../src/main/remote/link/link-request-timeout';
+import { HostRequestUnansweredError, hostRequestWaitOf } from '../../src/main/remote/link/host-request-unanswered-error';
 
 function fakeTransport(spawnedPid: number, request?: PtyHostTransport['request']) {
   let lifecycle: PtyHostLifecycleListener | undefined;
@@ -75,6 +78,95 @@ describe('a remote request', () => {
     await client.remote({ op: 'removeHost', hostId: 'host-a' });
 
     expect((request.mock.calls[0] as unknown[])[2]).toBeUndefined();
+  });
+});
+
+describe('how long main waits for a host', () => {
+  /** The transport's own default, which a request that names no wait gets (`UtilityPtyHostTransport`). */
+  const TRANSPORT_DEFAULT_MS = 15_000;
+
+  afterEach(() => vi.useRealTimers());
+
+  /** A transport that answers after `answerAfterMs`, unless the request's wait ends first. */
+  function slowTransport(answerAfterMs: number) {
+    const waits: Array<{ method: string; timeoutMs: number }> = [];
+    const request = (method: string, _params: unknown, options?: { timeoutMs?: number }): Promise<unknown> => {
+      const timeoutMs = options?.timeoutMs ?? TRANSPORT_DEFAULT_MS;
+      waits.push({ method, timeoutMs });
+      return new Promise((resolve, reject) => {
+        setTimeout(() => resolve({ ok: true, pid: 4321 }), answerAfterMs);
+        setTimeout(() => reject(new PtyHostTimeoutError(method)), timeoutMs);
+      });
+    };
+    return { ...fakeTransport(4321, request as unknown as PtyHostTransport['request']), waits };
+  }
+
+  // Sentry DESKTOP-69: main gave a start on a host 15 s, the link 30 s. So main failed first, naming nothing.
+  it('takes a terminal the host starts after 20 s, and still fails a local one at 15 s', async () => {
+    vi.useFakeTimers();
+    const { client } = slowTransport(20_000);
+
+    const onHost = client.spawn(spawnParams('remote-1', 'task-1', 'host-a'));
+    await vi.advanceTimersByTimeAsync(20_000);
+    const hostOutcome = await onHost;
+    expect(hostOutcome.ok && hostOutcome.pty.hostId).toBe('host-a');
+
+    const local = client.spawn(spawnParams('local-1', 'task-2'));
+    let localOutcome: Awaited<typeof local> | null = null;
+    void local.then((outcome) => { localOutcome = outcome; });
+    await vi.advanceTimersByTimeAsync(14_999);
+    expect(localOutcome).toBeNull();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(localOutcome).toMatchObject({ ok: false, error: { name: 'PtyHostTimeoutError' } });
+  });
+
+  it('outlasts the link for every read of a session on a host, and keeps the default for a local one', async () => {
+    const { client, waits } = slowTransport(0);
+    const remote = await client.spawn(spawnParams('remote-1', 'task-1', 'host-a'));
+    const local = await client.spawn(spawnParams('local-1', 'task-2'));
+    if (!remote.ok || !local.ok) throw new Error('spawn failed');
+    const readAll = async (sessionId: string, ptyId: number): Promise<number[]> => {
+      waits.length = 0;
+      await client.getScrollback(sessionId, false);
+      await client.getScrollbackForRenderer(sessionId, false, 1, 1);
+      await client.drainWrites(ptyId);
+      await client.getPromptDraft(sessionId);
+      await client.getSerializedFrame(sessionId, false);
+      await client.getSeedFrame(sessionId, false);
+      await client.getRawScrollback(sessionId);
+      await client.getOwnRawOutput(sessionId);
+      await client.getOutputPeek(sessionId);
+      await client.openHistoryView(sessionId);
+      return waits.map((wait) => wait.timeoutMs);
+    };
+
+    const hostWaits = await readAll('remote-1', remote.pty.ptyId);
+    expect(hostWaits).toHaveLength(10);
+    expect(hostWaits.every((wait) => wait > LINK_REQUEST_TIMEOUT_MS)).toBe(true);
+    expect(new Set(await readAll('local-1', local.pty.ptyId))).toEqual(new Set([TRANSPORT_DEFAULT_MS]));
+
+    waits.length = 0;
+    await client.getRawScrollback('remote-1', { timeoutMs: 500 });
+    expect(waits[0].timeoutMs).toBe(500);
+  });
+
+  it('outlasts both of the link\'s waits when it takes sessions back', async () => {
+    const request = vi.fn(async () => []);
+    const { client } = fakeTransport(4321, request as unknown as PtyHostTransport['request']);
+
+    await client.adoptRemoteSessions('host-a', [{ sessionId: 's1', cols: 80, rows: 24 }]);
+
+    const options = (request.mock.calls[0] as unknown[])[2] as { timeoutMs: number };
+    expect(options.timeoutMs).toBeGreaterThan(2 * LINK_REQUEST_TIMEOUT_MS);
+  });
+
+  it('names the call and the wait on a start the host never answered, so its report can say them', async () => {
+    const unanswered = fromPtyHostError(toPtyHostError(new HostRequestUnansweredError('lost', 'reply_lost', { hostGap: 'yes', hostTookRequest: 'yes' })));
+    const { client } = fakeTransport(4321, (async () => { throw unanswered; }) as unknown as PtyHostTransport['request']);
+
+    const outcome = await client.spawn(spawnParams('remote-1', 'task-1', 'host-a'));
+
+    expect(hostRequestWaitOf(outcome.ok ? null : outcome.error)).toMatchObject({ method: 'spawn', hostGap: 'yes', hostTookRequest: 'yes' });
   });
 });
 

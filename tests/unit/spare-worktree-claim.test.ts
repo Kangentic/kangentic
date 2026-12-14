@@ -24,7 +24,7 @@ import { clearFetchCache } from '../../src/main/git/fetch-throttle';
 import { resolveWorktreeBase } from '../../src/main/git/base-branch';
 import { isWorktreeCreationInFlight, tryHoldWorktreeCreation, waitForWorktreeCreation } from '../../src/main/git/worktree-creation-registry';
 import { WorktreeManager } from '../../src/main/git/worktree-manager';
-import { computeAutoBranchName, slugify } from '../../src/shared/slugify';
+import { computeAutoBranchName, slugify } from '../../src/shared/utils/slugify';
 import { ensureTaskWorktree } from '../../src/main/ipc/helpers/task-git';
 import { spareInputsFor, spareHooksFor } from '../../src/main/ipc/helpers/spare-worktrees';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';

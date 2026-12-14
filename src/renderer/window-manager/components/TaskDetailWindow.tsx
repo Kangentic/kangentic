@@ -26,20 +26,24 @@ import { Trans, useLingui } from '@lingui/react/macro';
 import { HeaderActionButton } from '../../components/HeaderActionButton';
 import { Tooltip } from '../../components/Tooltip';
 import { TaskWorkflowPanel } from '../../components/workflows/TaskWorkflowPanel';
+import { ArtifactsView } from '../../components/artifacts/view/ArtifactsView';
+import { ArtifactsHeaderButton } from '../../components/dialogs/task-detail/ArtifactsHeaderButton';
 import { scheduleWindowTerminalResize } from '../terminal/resize-coalescer';
 import { runTerminalLayoutChange, terminalLayoutScopeOf } from '../../utils/terminal-layout-transition';
 import { useSessionStore } from '../../stores/session-store';
 import { selectShellPaneOpen } from '../../stores/session-store/shell-pane-slice';
 import { usePopOutStore } from '../../stores/pop-out-store';
-import { popOutInstanceKey } from '../../../shared/pop-out';
+import { usePopOut } from '../../pop-out/usePopOut';
+import { popOutInstanceKey } from '../../../shared/pop-out/pop-out';
 import type { TerminalLinkBrowser } from '../../utils/terminal-links/link-targets';
 import { registerTaskLinkBrowser } from '../../utils/task-link-browser';
 import { popOutLinkBrowser } from '../../utils/pop-out-link-browser';
 import { useIsAgentDrivingSession } from '../../stores/agent-drive-store';
 import { closeBrowserForTask } from '../../components/browser/close-browser';
 import { useConfigStore } from '../../stores/config-store';
-import { resolveShortcutCommand } from '../../../shared/template-vars';
-import { taskDescriptionOverage } from '../../../shared/task-description-limit';
+import { resolveShortcutCommand } from '../../utils/template-vars';
+import { runnableShortcuts } from '../../components/command-bar/command-terminal-shortcuts';
+import { taskDescriptionOverage } from '../../../shared/board/task-description-limit';
 import { useKeybinding } from '../../hooks/useKeybinding';
 import { ConfirmDialog } from '../../components/dialogs/ConfirmDialog';
 import { SendToBacklogDialog } from '../../components/board/SendToBacklogDialog';
@@ -61,14 +65,14 @@ import {
 } from '../../components/dialogs/task-detail';
 import type { ColumnStepDirection } from '../../components/dialogs/task-detail';
 import { useLayerStore } from '../context';
-import { taskDetailSurfaceFor } from '../../utils/task-progress';
+import { opensOnEditForm, taskDetailSurfaceFor, useTaskDisplayKind } from '../../utils/task-progress';
 import { isAnyOverlayOpen } from '../../utils/overlay-gate';
 import { registerWindowCloser, unregisterWindowCloser } from '../store/window-close-registry';
 import { isWindowDormant } from '../store/types';
 import { classifySnapZone, nextSnap } from '../dnd/snap-zones';
 import type { SnapDirection } from '../dnd/snap-zones';
 import type { Task, ShortcutConfig, TaskArtifactChanges, TaskIssueLinkChanges, TaskRunMode, SessionDisplayState } from '../../../shared/types';
-import { hasArtifactChanges } from '../../../shared/task-artifacts';
+import { hasArtifactChanges } from '../../../shared/artifacts/task-artifacts';
 import { hasIssueLinkChanges } from '../../components/issue-links/issue-link-draft';
 
 /** No unsaved artifact edits. One object, so resetting to it never reads as a change. */
@@ -209,7 +213,23 @@ export function TaskDetailWindow({
   const [permissionOverride, setPermissionOverride] = useState(task.permission_mode ?? '');
   const [profileId, setProfileId] = useState<string | null>(task.profile_id ?? null);
   const [runMode, setRunMode] = useState<TaskRunMode>(task.run_mode);
-  const [isEditing, setIsEditing] = useState(!!initialEdit);
+  const currentSwimlane = swimlanes.find((swimlane) => swimlane.id === task.swimlane_id);
+  const isInTodo = currentSwimlane?.role === 'todo';
+  // For the lane-aware surface classifier (task-progress.ts). An unknown lane
+  // (the host's list not loaded yet) reads as a custom column, which holds
+  // sessions: the conservative answer.
+  const laneRole = currentSwimlane?.role ?? null;
+  const mountDisplayKind = useTaskDisplayKind(task.id);
+  // A To Do task opens on its edit form however it is opened: the card asks
+  // with `initialEdit`, and search, the Agent Monitor, a notification and a
+  // restored window do not, so the window asks the card's own classifier as it
+  // mounts, which still lets a live session through. Only in To Do: in another
+  // column a restored window can mount before its session syncs and read as
+  // sessionless, and those columns keep the face the opener asked for. Read
+  // once: a later lane or session change never pulls the user out of, or
+  // into, the form.
+  const [openedOnForm] = useState(() => !!initialEdit || (isInTodo && opensOnEditForm(mountDisplayKind, laneRole, task.archived_at !== null)));
+  const [isEditing, setIsEditing] = useState(openedOnForm);
   // An Edit asked for while this window is already mounted: a board card's menu
   // or the Monitor's row menu, on a task whose window is open, or was closed
   // with its Browser pane live and so is only parked. `initialEdit` is read
@@ -224,12 +244,40 @@ export function TaskDetailWindow({
   // Agent Monitor and is for the Monitor's own detail of that task. Taking it
   // here left this window on its edit form when its project came back.
   const retained = retainedProjectId !== undefined;
+  // An open Artifacts view gives way to the form an Edit asks for, and comes
+  // back once the form closes. A To Do task's window starts with the form in
+  // front, because the view's open flag cannot say who set it: the card's chip,
+  // a view left open in another column, or a first save an older build sent. So
+  // only the user's own navigation shows its view: the chip, whose open says so
+  // (`artifactsViewRequest`), or the Artifacts button.
+  const [formOverArtifacts, setFormOverArtifacts] = useState(() => {
+    const viewRequest = useSessionStore.getState().artifactsViewRequest;
+    return isInTodo && viewRequest?.taskId !== task.id;
+  });
+  useEffect(() => {
+    // Taken, so a later open of this task that does not ask for the view never reads it.
+    useSessionStore.getState().takeArtifactsViewRequest(task.id);
+  }, [task.id]);
   useEffect(() => useSessionStore.subscribe((state, previousState) => {
-    const request = state.taskEditRequest;
-    if (request === previousState.taskEditRequest || request?.taskId !== task.id) return;
     if (retained) return;
-    setIsEditing(true);
+    const request = state.taskEditRequest;
+    if (request !== previousState.taskEditRequest && request?.taskId === task.id) {
+      setIsEditing(true);
+      // The form may be up already, under the Artifacts view: an Edit shows it.
+      setFormOverArtifacts(true);
+    }
+    const viewRequest = state.artifactsViewRequest;
+    if (viewRequest !== previousState.artifactsViewRequest && viewRequest?.taskId === task.id) {
+      // The chip, on a task whose window is open or parked: the view comes in front.
+      setFormOverArtifacts(false);
+      state.takeArtifactsViewRequest(task.id);
+    }
   }), [task.id, retained]);
+  const wasEditingRef = useRef(isEditing);
+  useLayoutEffect(() => {
+    if (isEditing && !wasEditingRef.current) setFormOverArtifacts(true);
+    wasEditingRef.current = isEditing;
+  }, [isEditing]);
   const [descriptionPeekOpen, setDescriptionPeekOpen] = useState(false);
   // The workflow panel (#732 board 9), for a task in a workflow. It sits beside
   // the whole body, so it is there in the edit form too (a To Do task opens in
@@ -241,6 +289,8 @@ export function TaskDetailWindow({
   const toggleChangesOpen = useSessionStore((s) => s.toggleChangesOpen);
   const browserOpen = useSessionStore((s) => s.browserOpenTasks.has(task.id));
   const toggleBrowserOpen = useSessionStore((s) => s.toggleBrowserOpen);
+  const artifactsOpen = useSessionStore((state) => state.artifactsOpenTasks.has(task.id));
+  const toggleArtifactsOpen = useSessionStore((state) => state.toggleArtifactsOpen);
   // A browser exists for this task (showing, hidden, parked, or offscreen), and
   // whether an agent is driving it right now: the pill's alive dot and the
   // kebab's "Close browser" read these. Close is the user's discard, distinct
@@ -270,6 +320,20 @@ export function TaskDetailWindow({
   // different project. Forwarded explicitly per
   // `.claude/rules/project-scoped-ipc.md`.
   const browserProjectId = retainedProjectId ?? hostProjectId;
+  // The task's own project, for every artifacts call, for the reason above.
+  const artifactsProjectId = browserProjectId ?? null;
+  // The Artifacts view covers the body, or the edit form: a To Do task opens on
+  // its form, and its artifacts are a click away there too.
+  // With no project the view cannot render, so the body is not made inert under nothing.
+  // In a window of its own the view is not also mounted here (pop-out-surface-registry.md).
+  // The open flag survives, so the view comes back here when that window closes.
+  const artifactsPopOut = usePopOut('artifacts', { taskId: task.id, projectId: artifactsProjectId ?? '' });
+  // The form, or a To Do task's body once it leaves the form, stays in front of a
+  // view whose flag is set until the user's own navigation shows the view. So the
+  // view shows when its flag is set and nothing covers it: no form in front, and
+  // outside To Do no edit either.
+  const formCoversArtifacts = formOverArtifacts && (isEditing || isInTodo);
+  const artifactsShown = artifactsOpen && !formCoversArtifacts && artifactsProjectId !== null && !artifactsPopOut.isOpen;
   const handleCloseBrowser = useCallback(() => {
     void closeBrowserForTask(task.id, browserProjectId);
   }, [task.id, browserProjectId]);
@@ -282,13 +346,6 @@ export function TaskDetailWindow({
   const showShell = useSessionStore((state) => state.showShell);
 
   const isArchived = task.archived_at !== null;
-  const currentSwimlane = swimlanes.find((s) => s.id === task.swimlane_id);
-  const isInTodo = currentSwimlane?.role === 'todo';
-  // For the lane-aware surface classifier (task-progress.ts). An unknown lane
-  // (the host's list not loaded yet) reads as a custom column, which holds
-  // sessions: the conservative answer.
-  const laneRole = currentSwimlane?.role ?? null;
-
   const attachments = useAttachments(task.id, updateAttachmentCount);
   const branchConfig = useBranchConfig(task, title, isInTodo, isEditing);
 
@@ -369,7 +426,8 @@ export function TaskDetailWindow({
   const actions = useTaskActions({
     task,
     onClose: requestCloseFrozen,
-    initialEdit,
+    // A window that opened on its form closes on Cancel, however it was opened.
+    initialEdit: openedOnForm,
     title,
     description,
     prUrl,
@@ -616,30 +674,33 @@ export function TaskDetailWindow({
       if (browserOpen) toggleBrowserOpen(task.id);
       if (changesOpen) toggleChangesOpen(task.id);
       if (shellOpen) setShellOpen(task.id, false);
+      if (artifactsOpen) toggleArtifactsOpen(task.id);
       setWorkflowPanelOpen(false);
     }
     setDescriptionPeekOpen(opening);
-  }), [changeLayout, descriptionPeekOpen, browserOpen, changesOpen, shellOpen, toggleBrowserOpen, toggleChangesOpen, setShellOpen, setWorkflowPanelOpen, task.id]);
+  }), [changeLayout, descriptionPeekOpen, browserOpen, changesOpen, shellOpen, artifactsOpen, toggleBrowserOpen, toggleChangesOpen, setShellOpen, toggleArtifactsOpen, setWorkflowPanelOpen, task.id]);
 
   const handleToggleBrowser = useCallback(() => changeLayout(() => {
     if (!browserOpen) {
       if (changesOpen) toggleChangesOpen(task.id);
       if (descriptionPeekOpen) setDescriptionPeekOpen(false);
       if (shellOpen) setShellOpen(task.id, false);
+      if (artifactsOpen) toggleArtifactsOpen(task.id);
       setWorkflowPanelOpen(false);
     }
     toggleBrowserOpen(task.id);
-  }), [changeLayout, browserOpen, changesOpen, descriptionPeekOpen, shellOpen, toggleBrowserOpen, toggleChangesOpen, setShellOpen, setWorkflowPanelOpen, task.id]);
+  }), [changeLayout, browserOpen, changesOpen, descriptionPeekOpen, shellOpen, artifactsOpen, toggleBrowserOpen, toggleChangesOpen, setShellOpen, toggleArtifactsOpen, setWorkflowPanelOpen, task.id]);
 
   const handleToggleChanges = useCallback(() => changeLayout(() => {
     if (!changesOpen) {
       if (browserOpen) toggleBrowserOpen(task.id);
       if (descriptionPeekOpen) setDescriptionPeekOpen(false);
       if (shellOpen) setShellOpen(task.id, false);
+      if (artifactsOpen) toggleArtifactsOpen(task.id);
       setWorkflowPanelOpen(false);
     }
     toggleChangesOpen(task.id);
-  }), [changeLayout, browserOpen, changesOpen, descriptionPeekOpen, shellOpen, toggleBrowserOpen, toggleChangesOpen, setShellOpen, setWorkflowPanelOpen, task.id]);
+  }), [changeLayout, browserOpen, changesOpen, descriptionPeekOpen, shellOpen, artifactsOpen, toggleBrowserOpen, toggleChangesOpen, setShellOpen, toggleArtifactsOpen, setWorkflowPanelOpen, task.id]);
 
   // The shell is the fifth right-hand view. Showing it puts the others away;
   // hiding it leaves the shell running, and a press after `exit` starts a new one.
@@ -652,9 +713,45 @@ export function TaskDetailWindow({
     if (browserOpen) toggleBrowserOpen(task.id);
     if (changesOpen) toggleChangesOpen(task.id);
     if (descriptionPeekOpen) setDescriptionPeekOpen(false);
+    if (artifactsOpen) toggleArtifactsOpen(task.id);
     setWorkflowPanelOpen(false);
     void showShell(browserProjectId, shellOwner);
-  }), [changeLayout, shellOpen, browserProjectId, browserOpen, changesOpen, descriptionPeekOpen, setShellOpen, showShell, shellOwner, toggleBrowserOpen, toggleChangesOpen, setWorkflowPanelOpen, task.id]);
+  }), [changeLayout, shellOpen, browserProjectId, browserOpen, changesOpen, descriptionPeekOpen, artifactsOpen, setShellOpen, showShell, shellOwner, toggleBrowserOpen, toggleChangesOpen, toggleArtifactsOpen, setWorkflowPanelOpen, task.id]);
+
+  // The Artifacts view (#1370) covers the window body rather than sharing the
+  // split, so opening it puts every other view away. A showing Browser pane is
+  // HELD through the toggle, never discarded, so its page and any drive survive.
+  const handleToggleArtifacts = useCallback(() => changeLayout(() => {
+    // Detached, the button brings that window forward rather than opening a second view.
+    if (artifactsPopOut.isOpen) {
+      // arrival-focus-ok: the user's click on the Artifacts button raises its own pop-out window
+      artifactsPopOut.focus();
+      return;
+    }
+    // Open, but under the form: the button shows it.
+    if (formCoversArtifacts) {
+      setFormOverArtifacts(false);
+      if (artifactsOpen) return;
+    }
+    if (!artifactsOpen) {
+      if (browserOpen) toggleBrowserOpen(task.id);
+      if (changesOpen) toggleChangesOpen(task.id);
+      if (descriptionPeekOpen) setDescriptionPeekOpen(false);
+      if (shellOpen) setShellOpen(task.id, false);
+      setWorkflowPanelOpen(false);
+    }
+    toggleArtifactsOpen(task.id);
+  }), [formCoversArtifacts, artifactsPopOut, changeLayout, artifactsOpen, browserOpen, changesOpen, descriptionPeekOpen, shellOpen, toggleBrowserOpen, toggleChangesOpen, setShellOpen, toggleArtifactsOpen, setWorkflowPanelOpen, task.id]);
+
+  // It also opens by itself, on an agent's first save outside To Do, so the views this window alone holds go here.
+  const [artifactsWereOpen, setArtifactsWereOpen] = useState(artifactsOpen);
+  if (artifactsOpen !== artifactsWereOpen) {
+    setArtifactsWereOpen(artifactsOpen);
+    if (artifactsOpen) {
+      setDescriptionPeekOpen(false);
+      setWorkflowPanelOpen(false);
+    }
+  }
 
   // The workflow panel is the fourth right-hand view, and as exclusive as the
   // rest: opening it puts the others away, the shell included.
@@ -665,9 +762,10 @@ export function TaskDetailWindow({
       if (changesOpen) toggleChangesOpen(task.id);
       if (descriptionPeekOpen) setDescriptionPeekOpen(false);
       if (shellOpen) setShellOpen(task.id, false);
+      if (artifactsOpen) toggleArtifactsOpen(task.id);
     }
     setWorkflowPanelOpen(opening);
-  }), [changeLayout, workflowPanelOpen, browserOpen, changesOpen, descriptionPeekOpen, shellOpen, toggleBrowserOpen, toggleChangesOpen, setShellOpen, setWorkflowPanelOpen, task.id]);
+  }), [changeLayout, workflowPanelOpen, browserOpen, changesOpen, descriptionPeekOpen, shellOpen, artifactsOpen, toggleBrowserOpen, toggleChangesOpen, setShellOpen, toggleArtifactsOpen, setWorkflowPanelOpen, task.id]);
 
   // Opening or closing the panel moves the terminal's right edge: refit before
   // paint, as the body does for its own panels.
@@ -738,15 +836,7 @@ export function TaskDetailWindow({
     [swimlanes, task.swimlane_id, isArchived],
   );
 
-  const headerShortcuts = useMemo(
-    () => shortcuts.filter((action) => action.command && (!action.display || action.display === 'header' || action.display === 'both')),
-    [shortcuts],
-  );
-
-  const menuShortcuts = useMemo(
-    () => shortcuts.filter((action) => action.command && (!action.display || action.display === 'menu' || action.display === 'both')),
-    [shortcuts],
-  );
+  const headerShortcuts = useMemo(() => runnableShortcuts(shortcuts), [shortcuts]);
 
   const executeShortcut = useCallback((action: ShortcutConfig) => {
     const cwd = task.worktree_path ?? projectPath ?? '';
@@ -866,6 +956,7 @@ export function TaskDetailWindow({
   // New Task opened with Mod+N over the form, or a confirm, takes the key.
   const saveShortcutEnabled = windowOwnsKeys
     && isEditing
+    && !artifactsShown
     && !confirmDiscard
     && !actions.confirmDelete
     && !actions.confirmSendToBacklog
@@ -884,8 +975,10 @@ export function TaskDetailWindow({
   // The panel-toggle hotkeys stay inert while editing: edit mode swaps in the
   // edit form (not TaskDetailBody) and a kebab-less title bar, so firing one
   // would silently flip hidden state and, being capture-phase, swallow the
-  // keystroke with no visible effect until edit is left.
+  // keystroke with no visible effect until edit is left. The Artifacts view is
+  // the exception: it opens over the form.
   useKeybinding('taskDetail.toggleBrowser', handleToggleBrowser, { capture: true, enabled: windowOwnsKeys && canShowBrowser && !isEditing });
+  useKeybinding('taskDetail.toggleArtifacts', handleToggleArtifacts, { capture: true, enabled: windowOwnsKeys });
   useKeybinding('taskDetail.toggleChanges', handleToggleChanges, { capture: true, enabled: windowOwnsKeys && sessionState.canShowChanges && !isEditing });
   useKeybinding('taskDetail.toggleShell', handleToggleShell, { capture: true, enabled: windowOwnsKeys && canShowShell && !isEditing });
   useKeybinding('taskDetail.toggleDescription', handleToggleDescription, { capture: true, enabled: windowOwnsKeys && canShowDescription && !isEditing });
@@ -914,11 +1007,14 @@ export function TaskDetailWindow({
       if (event.key !== 'Escape') return;
       // A dialog over this window takes the key alone.
       if (isAnyOverlayOpen()) return;
+      // Esc never closes the Artifacts view (#1370 [27]): there it cancels a
+      // mark or leaves a live board, and one press too many must not close the window.
+      if (artifactsShown) return;
       closeWithGuard();
     };
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [isFocused, shortcutsSuppressed, closeWithGuard]);
+  }, [isFocused, shortcutsSuppressed, closeWithGuard, artifactsShown]);
 
   // Expose this window's guarded close to the central click-outside dismiss hook
   // (`useClickOutsideToClose`), so a board-background click routes through the
@@ -989,7 +1085,6 @@ export function TaskDetailWindow({
       onMoveTo={actions.handleMoveTo}
       moveTargets={moveTargets}
       headerShortcuts={headerShortcuts}
-      menuShortcuts={menuShortcuts}
       executeShortcut={executeShortcut}
       projectPath={projectPath}
       canShowChanges={sessionState.canShowChanges}
@@ -1001,6 +1096,8 @@ export function TaskDetailWindow({
       canShowBrowser={canShowBrowser}
       browserOpen={browserOpen}
       onToggleBrowser={handleToggleBrowser}
+      artifactsOpen={artifactsOpen && !formCoversArtifacts}
+      onToggleArtifacts={handleToggleArtifacts}
       browserAlive={browserAlive}
       browserCrash={browserCrash}
       browserDriving={browserDriving}
@@ -1039,21 +1136,21 @@ export function TaskDetailWindow({
       </h3>
       <div className="flex-1" />
       {/* A To Do task opens here, in the form, and that is when its workflow
-          (what it waits for, its route) matters most. The divider after it is
-          the one the session header draws before its window controls. */}
+          (what it waits for, its route) matters most. Its artifacts are here
+          too, as on every task. The divider after them is the one the session
+          header draws before its window controls. */}
+      {artifactsProjectId !== null && <ArtifactsHeaderButton open={artifactsShown} onToggle={handleToggleArtifacts} />}
       {canShowWorkflow && (
-        <>
-          <HeaderActionButton
-            icon={WorkflowIcon}
-            onClick={handleToggleWorkflow}
-            active={workflowPanelOpen}
-            tip={workflowPanelOpen ? t`Hide workflow` : t`Show workflow`}
-            ariaLabel={t`Toggle workflow`}
-            testId="workflow-toggle"
-          />
-          <div className="w-px h-5 bg-surface-hover flex-shrink-0" data-testid="edit-titlebar-divider" />
-        </>
+        <HeaderActionButton
+          icon={WorkflowIcon}
+          onClick={handleToggleWorkflow}
+          active={workflowPanelOpen}
+          tip={workflowPanelOpen ? t`Hide workflow` : t`Show workflow`}
+          ariaLabel={t`Toggle workflow`}
+          testId="workflow-toggle"
+        />
       )}
+      <div className="w-px h-5 bg-surface-hover flex-shrink-0" data-testid="edit-titlebar-divider" />
       <MaximizeToggleButton
         isMaximized={isMaximized}
         onToggle={handleToggleMaximized}
@@ -1075,7 +1172,7 @@ export function TaskDetailWindow({
 
   return (
     <>
-      <div className="flex h-full w-full flex-col overflow-hidden" data-testid="task-detail-dialog">
+      <div className="flex h-full w-full flex-col overflow-hidden" data-testid="task-detail-dialog" data-detail-task-id={task.id}>
         <div
           ref={titleBarRef}
           className="border-b border-edge flex-shrink-0 select-none"
@@ -1090,7 +1187,7 @@ export function TaskDetailWindow({
             sibling AFTER the body: nothing above a retained Browser pane changes
             shape (retained-pane-never-remounts.md). */}
         <div className="flex-1 min-h-0 flex overflow-hidden">
-        <div className={`flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden${bodyConcealed ? ' relative' : ''}`}>
+        <div className={`flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden${bodyConcealed || artifactsShown ? ' relative' : ''}`}>
           {/* The body, then the edit form: two fixed children, so the body keeps
               its place whether or not the form is up and a live pane inside it
               never remounts. Its wrapper is `contents` while the body shows, so
@@ -1104,6 +1201,9 @@ export function TaskDetailWindow({
               aria-hidden={bodyConcealed ? true : undefined}
               inert={bodyConcealed ? true : undefined}
               data-testid="task-detail-body-slot"
+              // Under the Artifacts view the body keeps its place, inert, so the
+              // terminal it took down cannot take a keystroke meant for the view.
+              {...(artifactsShown && !bodyConcealed ? { inert: true, 'aria-hidden': true } : {})}
             >
               <TaskDetailBody
                 task={task}
@@ -1135,9 +1235,9 @@ export function TaskDetailWindow({
                 browserOpen={browserOpen}
                 descriptionPeekOpen={descriptionPeekOpen}
                 retainedProjectId={retainedProjectId}
-                // The terminal comes down under the form, as it does in a
-                // dormant window: nobody can see it.
-                dormant={dormant || bodyConcealed}
+                // The terminal comes down under the form, and under the
+                // Artifacts view, as it does in a dormant window: nobody can see it.
+                dormant={dormant || bodyConcealed || artifactsShown}
                 parked={parked === true}
                 concealed={bodyConcealed}
                 linkBrowser={linkBrowser}
@@ -1149,6 +1249,8 @@ export function TaskDetailWindow({
               <div
                 className="px-4 py-4 flex-1 flex flex-col min-h-0 overflow-y-auto"
                 data-testid="task-detail-edit-scroll"
+                // Under the Artifacts view the form keeps what was typed, inert.
+                inert={artifactsShown || undefined}
               >
                 <TaskDetailEditForm
                   task={task}
@@ -1185,7 +1287,7 @@ export function TaskDetailWindow({
                   isInTodo={isInTodo}
                 />
               </div>
-              <div className="px-4 py-3 border-t border-edge flex-shrink-0">
+              <div className="px-4 py-3 border-t border-edge flex-shrink-0" inert={artifactsShown || undefined}>
                 <DialogFooterActions
                   onCancel={actions.handleCancel}
                   // A wrapper rather than handleSave itself, so the click event
@@ -1208,6 +1310,18 @@ export function TaskDetailWindow({
                 />
               </div>
             </>
+          )}
+          {/* The Artifacts view (#1370), the body column's third fixed child,
+              AFTER the body and the form: it covers them rather than replacing
+              them, so nothing above a retained Browser pane changes shape. */}
+          {artifactsShown && artifactsProjectId && (
+            <ArtifactsView
+              task={task}
+              projectId={artifactsProjectId}
+              showing={!dormant}
+              ownsKeys={windowOwnsKeys}
+              layout="full"
+            />
           )}
         </div>
         {workflowPanelOpen && canShowWorkflow && !dormant && (

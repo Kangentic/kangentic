@@ -2,9 +2,10 @@ import { EventEmitter } from 'node:events';
 import { promises as fsPromises } from 'node:fs';
 import path from 'node:path';
 import { v4 as uuidv4 } from 'uuid';
-import { isAbortError } from '../../shared/abort-utils';
-import { findLiveCommandTerminalSession, findLiveShellPaneSession, isCommandTerminalSession, isShellPaneSession, isWorkflowAgentSession, shellPaneOwnerMatches } from '../../shared/session-owner';
-import { commandTerminalDisplayName, normalizeCommandTerminalName } from '../../shared/command-terminal-name';
+import { isAbortError } from '../shared/abort-utils';
+import { findLiveCommandTerminalSession, findLiveShellPaneSession, isCommandTerminalSession, isShellPaneSession, isWorkflowAgentSession, shellPaneOwnerMatches, takesNoAgentSlot } from '../../shared/sessions/session-owner';
+import { translateText } from '../i18n/main-i18n';
+import { commandTerminalDisplayName, normalizeCommandTerminalName } from '../../shared/command-terminal/command-terminal-name';
 
 /**
  * Renderer key used when a caller does not identify itself (headless callers, and
@@ -50,7 +51,7 @@ import type { RemoteSessionRelay } from '../remote/remote-session-relay';
 import type { LiveSpawnRefusalSettler } from '../remote/live-spawn-refusal';
 import type { WriteOrigin } from './prompt-draft-ledger';
 import type { RendererPort } from './host/protocol';
-import type { ScrollbackInvokeResult } from '../../shared/pty-port-protocol';
+import type { ScrollbackInvokeResult } from '../../shared/pty/pty-port-protocol';
 import { recordTerminalTrace, traceTerminal } from './terminal-trace';
 import { InProcessPtyHostTransport, PTY_HOST_LOST_EXIT_CODE, PtyHostClient, type PtyHostTransport } from './host/pty-host-client';
 import type {
@@ -67,7 +68,7 @@ import type { QuitBy } from '../quit-cause';
 import { DEFAULT_CONFIG, EventType, PromptReason } from '../../shared/types';
 import type { HistoryViewOpenResult, ShellPaneOwner, SuspendedBy } from '../../shared/types';
 import { reportUnrecognizedHistoryView } from './history-view-report';
-import { isActive } from '../../shared/activity-state';
+import { isActive } from '../../shared/activity-engine/activity-state';
 import type {
   PermissionMode,
   Session,
@@ -93,7 +94,7 @@ import type {
 import type { TranscriptAnchor, TranscriptPositionSource } from '../agent/shared/transcript-anchor';
 import { hostPathForTarget, isPlainIdName, placeFromStored } from '../agent/shared/cli-target';
 import { headlessCliPath } from '../agent/shared/shim-launch';
-import { mergeToolBreakdowns, type ToolCallTotals } from '../../shared/tool-call-totals';
+import { mergeToolBreakdowns, type ToolCallTotals } from '../usage-stats/tool-call-totals';
 import { execFileAsync } from '../utility-process/off-main-exec';
 import { TASK_PROCESS_TAG_ENV, isValidTaskTagValue, parseWslShellSpec, type WslShellSpec } from './process-tag/task-process-tag';
 import { reapTaggedProcessesInWsl, wslReapSpecs } from './process-tag/wsl-reap';
@@ -335,6 +336,17 @@ export interface SessionManagerOptions {
    * runs in this process, which is what the unit tests use.
    */
   ptyHostTransport?: PtyHostTransport;
+}
+
+/**
+ * The `'transient-turn-ended'` event's payload: a transient session (a Command Terminal, a
+ * workflow's or a Design agent's) ended a turn. Kept off `'turn-ended'`, whose listeners act
+ * on a task's own agent.
+ */
+export interface TransientTurnEndedPayload {
+  sessionId: string;
+  /** When the turn began (epoch ms), or null when the engine never saw it begin. */
+  turnStartedAt: number | null;
 }
 
 /**
@@ -992,7 +1004,17 @@ export class SessionManager extends EventEmitter {
       // commit, so the emit is guarded.
       onTurnEnded: (sessionId, turnStartedAt, workSerial, heldReported) => {
         const session = this.registry.get(sessionId);
-        if (!session || session.transient) return;
+        if (!session) return;
+        if (session.transient) {
+          // Its own event: the board's turn-end listeners act on a task's agent, and a transient
+          // session is none. A Design agent's Publish waits on its turn end (#1370).
+          try {
+            this.emit('transient-turn-ended', { sessionId, turnStartedAt } satisfies TransientTurnEndedPayload);
+          } catch (error) {
+            sessionManagerReporter.report(error, { tags: { stage: 'transient_turn_ended_listener' } });
+          }
+          return;
+        }
         const payload: TurnEndedPayload = {
           sessionId,
           taskId: session.taskId,
@@ -1094,6 +1116,10 @@ export class SessionManager extends EventEmitter {
         // recognised ones on the task as the agent's publish, named by its title.
         this.emit('artifact-links', sessionId, { urls, title, source: 'publish' });
       },
+      onArtifactPublishedWithoutLink: (sessionId) => {
+        // A publish tool answered with no link; a Publish waiting on it says so if it fails.
+        this.emit('artifact-publish-no-link', sessionId);
+      },
       agentSessionIdOf: (sessionId) => this.registry.get(sessionId)?.agentSessionId ?? null,
       onAgentSessionId: (sessionId, agentReportedId, options) => {
         // Agent session ID capture covers four cases (the fourth is below):
@@ -1186,6 +1212,7 @@ export class SessionManager extends EventEmitter {
             hook: historyHook,
             agentName: session.agentName,
             cliTarget: session.cliTarget,
+            reportsBackgroundCommands: session.reportsBackgroundCommands,
             waitForFile: options?.conversationMoved
               ? () => this.registry.get(sessionId)?.status === 'running'
               : undefined,
@@ -1217,9 +1244,10 @@ export class SessionManager extends EventEmitter {
       // A Command Terminal is never paused: it has no task record to resume
       // in place, so a suspend ends the terminal the user was looking at (its
       // conversation only survives as an Earlier row). The sweep
-      // skips it before it times anything out. A workflow's own agent is
-      // transient too but stays in the sweep. An agent that cannot resume is
-      // skipped for the same reason: a pause would end its conversation.
+      // skips it before it times anything out. A workflow's own agent and a
+      // Design agent are transient too but stay in the sweep: each resumes.
+      // An agent that cannot resume is skipped for the same reason: a pause
+      // would end its conversation.
       isIdleTimeoutExempt: (sessionId) => {
         // A session launched hidden sits idle at its input box until its
         // task's setup script ends, and has no task record to pause.
@@ -2400,8 +2428,13 @@ export class SessionManager extends EventEmitter {
     this.terminalRepaintRestores.delete(sessionId);
   }
 
-  setMaxConcurrent(max: number): void {
-    this.sessionQueue.setMaxConcurrent(max);
+  /**
+   * The app-wide agent cap, from `agentSessionCap`. Null is no limit (the Agent queue switch is
+   * off): the queue then holds an agent only for its column's own limit. Infinity stays inside the
+   * queue and never reaches config or a wire.
+   */
+  setMaxConcurrent(max: number | null): void {
+    this.sessionQueue.setMaxConcurrent(max ?? Number.POSITIVE_INFINITY);
   }
 
   setIdleTimeout(minutes: number): void {
@@ -2461,9 +2494,12 @@ export class SessionManager extends EventEmitter {
    */
   isTaskOpen(sessionId: string): boolean {
     const session = this.registry.get(sessionId);
-    // A Command Terminal and a workflow's own agent have no task.
-    if (!session || session.transient) return false;
-    if (this.taskWindowLookup?.(session.projectId, session.taskId)) return true;
+    if (!session) return false;
+    // A Design agent is open while the task it draws for is. A Command Terminal
+    // and a workflow's own agent have no task.
+    const taskId = session.designAgentFor ?? (session.transient ? null : session.taskId);
+    if (taskId === null) return false;
+    if (this.taskWindowLookup?.(session.projectId, taskId)) return true;
     return this.mobileTerminalProbe?.hasStreamSubscriber(sessionId) === true;
   }
 
@@ -3141,15 +3177,31 @@ export class SessionManager extends EventEmitter {
   }
 
   /**
+   * Agent slots in use across every project: running and starting agents, the count the queue
+   * holds against the cap. A shell pane runs no agent and is not counted.
+   */
+  get agentSlotsInUse(): number {
+    return this.activeCount;
+  }
+
+  /**
+   * Queued sessions waiting for an agent slot. One waiting on its column claims
+   * none: it could not take a slot if it were free, and counting it would read
+   * the whole app as full.
+   */
+  get waitingForSlotCount(): number {
+    return this.sessionQueue.length - this.sessionQueue.blockedCount;
+  }
+
+  /**
    * Agent slots free right now: the app-wide cap less every running, starting
    * and queued session. The workflow engine starts no more tasks than this, so
-   * To Do stays its durable queue and nothing piles into the in-memory one. An
-   * entry waiting on its column claims no slot: it could not take one if it
-   * were free, and counting it would read the whole app as full.
+   * To Do stays its durable queue and nothing piles into the in-memory one.
+   * Infinity while the Agent queue is off (`setMaxConcurrent(null)`): callers
+   * only compare and count down, and it never goes on a wire.
    */
   getFreeAgentSlots(): number {
-    const claimedByQueue = this.sessionQueue.length - this.sessionQueue.blockedCount;
-    return Math.max(0, this.sessionQueue.maxConcurrentSessions - this.activeCount - claimedByQueue);
+    return Math.max(0, this.sessionQueue.maxConcurrentSessions - this.activeCount - this.waitingForSlotCount);
   }
 
   /** Install what the queue asks about a column's agent limit. */
@@ -3300,6 +3352,7 @@ export class SessionManager extends EventEmitter {
         transient: input.transient ?? false,
         workflowId: input.workflowId ?? null,
         shellFor: input.shellFor ?? null,
+        designAgentFor: input.designAgentFor ?? null,
         commandTerminalSlot: input.commandTerminalSlot ?? null,
         commandTerminalBranch: input.commandTerminalBranch ?? null,
         isolatedSwimlaneId: input.isolatedSwimlaneId,
@@ -3314,8 +3367,9 @@ export class SessionManager extends EventEmitter {
     }
 
     // Reserve a slot so concurrent spawn() calls see the correct count. A shell
-    // pane takes no agent slot (`shouldQueue` exempts it), so it reserves none.
-    const reservesSlot = !isShellPaneSession(input);
+    // pane and a Design agent take no agent slot (`shouldQueue` exempts them), so
+    // they reserve none.
+    const reservesSlot = !takesNoAgentSlot(input);
     if (reservesSlot) this.spawningCount++;
     try {
       return await this.doSpawn(input);
@@ -3743,6 +3797,14 @@ export class SessionManager extends EventEmitter {
     this.emit('session-changed', sessionId, toSession(session));
   }
 
+  /** Record whether a Design agent's start waits on a person (`Session.startStalled`), and announce a change. */
+  setStartStalled(sessionId: string, stalled: boolean): void {
+    const session = this.registry.get(sessionId);
+    if (!session || Boolean(session.startStalled) === stalled) return;
+    session.startStalled = stalled;
+    this.emit('session-changed', sessionId, toSession(session));
+  }
+
   /**
    * Record that Kangentic typed a command into this session as keystrokes
    * (`ManagedSession.hasSystemSubmit`), once. Nothing is announced: the
@@ -4123,7 +4185,7 @@ export class SessionManager extends EventEmitter {
     // re-delivered once the child demonstrably exists. The criterion is
     // "the stream has not entered the alt buffer yet", NOT the first-output
     // latch: pwsh 7.6's startup preamble carries the cursor-hide escape that
-    // adapter first-output detectors match (src/shared/paths.ts,
+    // adapter first-output detectors match (src/main/shared/paths.ts,
     // buildSpawnClearPrelude), so on that shell the latch reads "agent up"
     // within tens of ms of spawn while the agent is seconds away - exactly
     // the window whose resize is lost (task #573's live recurrence,
@@ -5146,6 +5208,22 @@ export class SessionManager extends EventEmitter {
   }
 
   /**
+   * Whether this session's agent has exited and only its shell is left, read
+   * from the process table now. The agent-absence sweep notices the same, up
+   * to two minutes later. This is for a caller about to paste, whose text that
+   * shell would run as commands. False where the tree cannot say: under WSL, on
+   * an SSH host, and for a launch that has not shown its agent yet.
+   */
+  async hasAgentLeft(sessionId: string): Promise<boolean> {
+    const session = this.registry.get(sessionId);
+    const shellPid = session?.pty?.pid;
+    if (!session?.agentParser || session.status !== 'running' || !shellPid) return false;
+    if (!this.canTreeJudgeAgent(session)) return false;
+    if (!hasAgentRunEvidence(session) && !this.isAgentAbsenceCandidate(sessionId)) return false;
+    return agentProcessPresenceOf(await this.listProcesses(), shellPid) === 'absent';
+  }
+
+  /**
    * Is this session judged on its launch output alone, where the tree cannot
    * judge it? Only a session on an SSH host whose adapter reports its start
    * (`reportsAgentStart`). For any other adapter a classified line can be the
@@ -6082,7 +6160,7 @@ export class SessionManager extends EventEmitter {
   renameCommandTerminal(sessionId: string, name: string | null): boolean {
     const session = this.registry.get(sessionId);
     if (!session || !isCommandTerminalSession(session)) return false;
-    const label = normalizeCommandTerminalName(name, session.commandTerminalSlot);
+    const label = normalizeCommandTerminalName(name, session.commandTerminalSlot, translateText);
     const changed = (session.commandTerminalLabel ?? null) !== label;
     if (!changed && session.commandTerminalNamedByUser) return false;
     session.commandTerminalLabel = label;
@@ -6399,6 +6477,26 @@ export class SessionManager extends EventEmitter {
   }
 
   /**
+   * The prompt on the session's screen that automated keys must wait for, or null: one
+   * its CLI reports through no hook (`AgentParser.promptHoldingKeys`). Asked beside
+   * `automatedKeysBlocker`, which reads what main holds, while the screen lives in the
+   * pty host. `settle` is false because nothing is resizing. Never rejects.
+   */
+  async automatedKeysScreenBlocker(sessionId: string): Promise<string | null> {
+    const session = this.registry.get(sessionId);
+    const parser = session?.agentParser;
+    if (!session?.pty || !parser?.promptHoldingKeys) return null;
+    try {
+      const { frame } = await this.host.getSeedFrame(sessionId, false, 0);
+      return parser.promptHoldingKeys(frame);
+    } catch (error) {
+      // An unread screen holds nothing back, as before this check.
+      sessionManagerReporter.report(error, { tags: { stage: 'screen_prompt_read' } });
+      return null;
+    }
+  }
+
+  /**
    * Cumulative ToolEnd count for this run of a session. Tracked independently
    * of the bounded event cache so captureSessionMetrics can write a faithful
    * tool_call_count even after the cache has rolled past 500 events. Per run on
@@ -6510,6 +6608,11 @@ export class SessionManager extends EventEmitter {
     return this.registry.getSessionTaskId(sessionId);
   }
 
+  /** The task a Design agent session designs for (#1370); undefined for any other session. */
+  getDesignAgentFor(sessionId: string): string | undefined {
+    return this.registry.getSession(sessionId)?.designAgentFor ?? undefined;
+  }
+
   /** The session's Command Terminal slot, or undefined when the session is
    *  unknown or not a Command Terminal (a task's agent, a workflow agent). */
   getCommandTerminalSlot(sessionId: string): string | undefined {
@@ -6518,7 +6621,7 @@ export class SessionManager extends EventEmitter {
     return session.commandTerminalSlot ?? undefined;
   }
 
-  /** The name a project's live Command Terminal in `slot` shows, as its header does. */
+  /** The name of a project's live Command Terminal in `slot`, in English: an agent reads it. */
   getCommandTerminalName(projectId: string, slot: string): string | undefined {
     const session = this.findLiveCommandTerminalSession(projectId, slot);
     if (!session) return undefined;

@@ -9,7 +9,7 @@
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import type Database from 'better-sqlite3';
-import { isHeldPause, HELD_PAUSE_SOURCES } from '../../src/shared/held-pause';
+import { isHeldPause, HELD_PAUSE_SOURCES } from '../../src/main/transition-engine/held-pause';
 import { runProjectMigrations } from '../../src/main/db/migrations/project-schema';
 import { SessionRepository } from '../../src/main/db/repositories/session-repository';
 import { openTestDatabase } from './helpers/test-database';

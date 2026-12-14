@@ -18,7 +18,7 @@ import { agentRegistry } from '../agent/agent-registry';
 import { holdTaskMessage } from '../held-messages/held-messages';
 import { MOVE_MESSAGE_MAX_CHARS } from '../agent/commands/move-message-limit';
 import { remoteGitRunnerFor } from '../git/remote-git';
-import { RefusalError } from '../../shared/refusal';
+import { RefusalError } from '../../shared/error-reporting/refusal';
 import { buildChangesCommentPayload, PICKED_DIFF_INLINE_LIMIT } from './comment-payload';
 
 const VIEWS: readonly ChangesCommentView[] = ['working', 'staged', 'branch', 'commit'];

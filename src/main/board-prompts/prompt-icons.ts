@@ -5,7 +5,7 @@
  * the closest names, so the agent can pick again in one more call.
  */
 
-import iconNameList from '../../shared/icon-names.json';
+import iconNameList from './icon-names.json';
 
 const ICON_NAMES: ReadonlySet<string> = new Set(iconNameList);
 

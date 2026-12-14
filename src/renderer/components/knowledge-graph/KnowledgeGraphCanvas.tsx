@@ -47,8 +47,8 @@ import {
 } from './knowledge-graph-scene';
 import { Tooltip } from '../Tooltip';
 import { shownTheme, useConfigStore } from '../../stores/config-store';
-import { humanizeModelId } from '../../../shared/model-id';
-import { TASK_OUTCOME_LABELS, type KnowledgeGraphTaskOutcome } from '../../../shared/knowledge-graph-task-fields';
+import { humanizeModelId } from '../../../shared/agent/model-id';
+import { TASK_OUTCOME_LABELS, type KnowledgeGraphTaskOutcome } from '../../../shared/retrieval/knowledge-graph-task-fields';
 import type { MessageDescriptor } from '@lingui/core';
 import { translateText } from '../../i18n/translate';
 import type {

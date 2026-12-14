@@ -8,7 +8,7 @@
  *   'month'        → midnight local time on the 1st of the current month
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { computePeriodCutoff } from '../../src/shared/period-cutoff';
+import { computePeriodCutoff } from '../../src/main/usage-stats/period-cutoff';
 
 describe('computePeriodCutoff', () => {
   afterEach(() => {

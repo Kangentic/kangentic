@@ -8,7 +8,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { WorkflowPausedTask, WorkflowState } from '../../src/shared/types';
-import type { ShownStateSummary } from '../../src/shared/workflow-shown-state';
+import type { ShownStateSummary } from '../../src/shared/workflows/workflow-shown-state';
 import { isRunSpanCounting, rowClock, runSpanMs, shownPauseAt } from '../../src/renderer/components/workflows/workflow-run-span';
 
 const HOUR_MS = 60 * 60 * 1000;

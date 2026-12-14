@@ -1155,6 +1155,86 @@ jobs:
     permissions:
       contents: read
 
+  # The Homebrew tap. winget and the AUR have no job here, because a community bot
+  # or maintainer moves each of them. docs/releases/deployment.md, "Install
+  # channels", says why.
+  #
+  # Runs after publish-release, beside deploy-demo, and nothing lists it in needs:.
+  # That placement is what lets it fail without blocking the release, so it carries
+  # no continue-on-error, which would also hide the failure. The run goes red with
+  # the release live, and `gh run rerun <runId> --job <jobId>` repeats just this
+  # job. It is idempotent: scripts/release-channels.js says so and exits 0 at the
+  # current version, and leaves the cask alone when a re-run tag is older than it.
+  #
+  # A missing secret fails here, not in a preflight, because a channel must not be
+  # able to stop a release. This lives in release.yml rather than in a workflow on
+  # the release event because publish-release publishes with GITHUB_TOKEN, and an
+  # event that token makes starts no workflow.
+  #
+  # `!cancelled()` replaces the implied success() gate exactly as on deploy-demo,
+  # so publish-release is named in the if: by hand.
+  bump-homebrew:
+    needs: [publish-release]
+    if: ${{ !cancelled() && needs.publish-release.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Require the tap deploy key
+        env:
+          TAP_DEPLOY_KEY: ${{ secrets.KANGENTIC_HOMEBREW_TAP_DEPLOY_KEY }}
+        run: |
+          if [ -z "$TAP_DEPLOY_KEY" ]; then
+            echo "::error::The KANGENTIC_HOMEBREW_TAP_DEPLOY_KEY secret is not set, so the Homebrew tap cannot move. The release stands. Add a write-enabled deploy key on Kangentic/homebrew-tap, store its private half in that repository secret, and re-run this job."
+            exit 1
+          fi
+          echo "The tap deploy key is set."
+
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && format('v{0}', inputs.version) || github.ref }}
+
+      - name: Check out the tap
+        uses: actions/checkout@v7
+        with:
+          repository: Kangentic/homebrew-tap
+          ssh-key: ${{ secrets.KANGENTIC_HOMEBREW_TAP_DEPLOY_KEY }}
+          path: homebrew-tap
+
+      - name: Determine version tag
+        id: version
+        shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "tag=v${INPUT_VERSION}" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=${GITHUB_REF#refs/tags/}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Write the cask
+        id: cask
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
+        run: node scripts/release-channels.js homebrew "$RELEASE_TAG" --tap-dir homebrew-tap --repo "$GITHUB_REPOSITORY"
+
+      - name: Push the cask to the tap
+        if: steps.cask.outputs.bump == 'true'
+        working-directory: homebrew-tap
+        env:
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Casks/kangentic.rb
+          git commit -m "kangentic ${RELEASE_TAG#v}"
+          git push
+          echo "Pushed kangentic ${RELEASE_TAG#v} to Kangentic/homebrew-tap."
+
   publish-npm:
     needs: [publish-release]
     if: ${{ !cancelled() && needs.publish-release.result == 'success' }}

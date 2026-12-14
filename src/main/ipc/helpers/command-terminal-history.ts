@@ -44,9 +44,10 @@ import {
   type StoredCliTarget,
 } from '../../../shared/types';
 import { serializeCliTarget } from '../../agent/shared/cli-target';
-import { normalizeCommandTerminalName } from '../../../shared/command-terminal-name';
-import { parseModelId } from '../../../shared/model-id';
-import { isCommandTerminalSession } from '../../../shared/session-owner';
+import { translateText } from '../../i18n/main-i18n';
+import { normalizeCommandTerminalName } from '../../../shared/command-terminal/command-terminal-name';
+import { parseModelId } from '../../../shared/agent/model-id';
+import { isCommandTerminalSession } from '../../../shared/sessions/session-owner';
 import { handlerStepReporter } from './handler-step-report';
 import type { CommandTerminalHistoryRepository, CommandTerminalHistoryRow } from '../../db/repositories/command-terminal-history-repository';
 
@@ -399,7 +400,7 @@ export class CommandTerminalHistory {
   rename(projectId: string, agentSessionId: string, name: string | null): boolean {
     const repository = this.repositoryOfIdleRow(projectId, agentSessionId);
     if (!repository) return false;
-    repository.setLabel(agentSessionId, normalizeCommandTerminalName(name, null), true);
+    repository.setLabel(agentSessionId, normalizeCommandTerminalName(name, null, translateText), true);
     this.deps.notifyChanged(projectId);
     return true;
   }

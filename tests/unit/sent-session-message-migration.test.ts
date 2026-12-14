@@ -41,6 +41,8 @@ const EXPECTED_COLUMNS: Array<{ name: string; notnull: number }> = [
   { name: 'status', notnull: 1 },
   { name: 'error', notnull: 0 },
   { name: 'created_at', notnull: 1 },
+  // A held saved prompt whose task variables resolve at delivery (#1403).
+  { name: 'template', notnull: 1 },
 ];
 
 describe('session_messages_sent migration + repository round-trip', () => {
@@ -73,6 +75,36 @@ describe('session_messages_sent migration + repository round-trip', () => {
     expect(() => runProjectMigrations(database)).not.toThrow();
     const columns = database.pragma('table_info(session_messages_sent)') as TableColumnInfo[];
     expect(columns).toHaveLength(EXPECTED_COLUMNS.length);
+  });
+
+  it('adds the template column once however many times the migration runs, and a row that predates it reads 0', () => {
+    // The shape of a log from before #1403: the same columns, no template.
+    database.exec('DROP TABLE session_messages_sent');
+    database.exec(`
+      CREATE TABLE session_messages_sent (
+        id TEXT PRIMARY KEY,
+        session_id TEXT REFERENCES sessions(id) ON DELETE CASCADE,
+        task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+        caller_session_id TEXT,
+        caller_task_id TEXT,
+        caller_project_id TEXT,
+        message TEXT NOT NULL,
+        status TEXT NOT NULL,
+        error TEXT,
+        created_at TEXT NOT NULL
+      )
+    `);
+    seedTask('task-old');
+    database.prepare("INSERT INTO session_messages_sent (id, task_id, message, status, created_at) VALUES ('old-row', 'task-old', 'sent before', 'held', '2026-10-01T12:00:00.000Z')").run();
+
+    runProjectMigrations(database);
+    runProjectMigrations(database);
+
+    const templateColumns = (database.pragma('table_info(session_messages_sent)') as TableColumnInfo[])
+      .filter((column) => column.name === 'template');
+    expect(templateColumns).toHaveLength(1);
+    const held = new SentSessionMessageRepository(database).listHeldForTask('task-old');
+    expect(held.map((row) => [row.message, row.template])).toEqual([['sent before', false]]);
   });
 
   it('indexes session_id and (task_id, status), the columns the reads filter on', () => {
@@ -416,6 +448,18 @@ describe('session_messages_sent migration + repository round-trip', () => {
       ]);
       // The task's log lists them too.
       expect(repository.listForTask('task-held')).toHaveLength(2);
+    });
+
+    it('stores whether a held message is a saved prompt, and reads an unflagged one as plain text', () => {
+      seedTask('task-held');
+      const repository = new SentSessionMessageRepository(database);
+      repository.insertHeld({ ...noCaller, taskId: 'task-held', message: 'plain {{title}}' });
+      repository.insertHeld({ ...noCaller, taskId: 'task-held', message: 'prompt {{title}}', template: true });
+
+      expect(repository.listHeldForTask('task-held').map((row) => [row.message, row.template])).toEqual([
+        ['plain {{title}}', false],
+        ['prompt {{title}}', true],
+      ]);
     });
 
     it('marks held messages delivered to the session that got them, once', () => {

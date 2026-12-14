@@ -4,7 +4,7 @@
  * is one height. Runs the real helpers. Tier: Unit.
  */
 import { describe, expect, it } from 'vitest';
-import type { AgentAccount, AgentAccountsCard, AgentUsageWindowShape } from '../../src/shared/agent-accounts';
+import type { AgentAccount, AgentAccountsCard, AgentUsageWindowShape } from '../../src/shared/agent/agent-accounts';
 import type { RateLimitWindow } from '../../src/shared/types';
 import {
   accountSwitchingCards,

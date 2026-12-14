@@ -10,6 +10,18 @@ export interface NativeImageLike {
   getSize(): { width: number; height: number };
 }
 
+/** Electron's `MouseWheelInputEvent`, the one input `sendInputEvent` is given here. */
+export interface WebviewWheelInputEvent {
+  type: 'mouseWheel';
+  /** In the guest's view coordinates: host px from its top left, not CSS px after zoom. */
+  x: number;
+  y: number;
+  deltaX: number;
+  deltaY: number;
+  canScroll?: boolean;
+  modifiers?: Array<'shift' | 'control' | 'alt' | 'meta'>;
+}
+
 export interface WebviewElement extends HTMLElement {
   src: string;
   loadURL(url: string): Promise<void>;
@@ -22,6 +34,8 @@ export interface WebviewElement extends HTMLElement {
   isLoading(): boolean;
   capturePage(rect?: { x: number; y: number; width: number; height: number }): Promise<NativeImageLike>;
   executeJavaScript<T = unknown>(code: string, userGesture?: boolean): Promise<T>;
+  /** Sends the page an input event, hit-tested inside the guest. */
+  sendInputEvent(event: WebviewWheelInputEvent): Promise<void>;
   setZoomFactor(factor: number): void;
   getZoomFactor(): number;
   /** Id of the guest webContents, used to register the pane for MCP targeting. Throws until attached. */
@@ -64,5 +78,12 @@ declare global {
  * with the reason attached, instead of at the JSX site.
  */
 export const ALLOW_POPUPS_ATTRIBUTE = { allowpopups: '' } as unknown as { allowpopups?: boolean };
+
+/**
+ * `plugins`, for the same reason as `allowpopups`: a boolean is dropped, a
+ * string renders. The Artifacts view's viewer needs it, because Chromium's PDF
+ * viewer is a plugin and a PDF Original shows only with it on.
+ */
+export const PLUGINS_ATTRIBUTE = { plugins: '' } as unknown as { plugins?: boolean };
 
 export type {};

@@ -1,0 +1,248 @@
+/**
+ * An artifact's picture (#1370). The Timeline lays it over the board while its
+ * slider moves, so a picture shorter than its board left a white strip below it.
+ */
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { LocalArtifact } from '../../src/shared/types';
+
+const page = vi.hoisted(() => ({
+  height: 0,
+  width: 0,
+  /** What the viewer page says its board is tall, or undefined for a page with no board. */
+  stillHeight: undefined as string | undefined,
+  /** What the viewer page says its canvas board is wide, or undefined for a page with none. */
+  stillWidth: undefined as string | undefined,
+  resizes: [] as Array<[number, number]>,
+  capturedAt: [] as number[],
+  /** The box each capture was cut to, or undefined for the whole page. */
+  capturedRects: [] as Array<{ x: number; y: number; width: number; height: number } | undefined>,
+  /** Widths a picture was shrunk to. */
+  shrunkTo: [] as number[],
+  /** What the page says about its iframes, as the JSON text the page script returns. */
+  framesJson: '[]',
+  /** The frame the page's board is shown in, as the guest lists it. */
+  boardFrameUrl: 'http://127.0.0.1/board',
+  /** What the board frame answers a selector query with. */
+  selectorAnswer: null as unknown,
+  /** The script text the board frame was asked to run. */
+  selectorScripts: [] as string[],
+}));
+
+vi.mock('../../src/main/browser/browser-lane-manager', () => ({
+  withArtifactStillPage: async (
+    input: { height: number },
+    work: (guest: unknown, resize: (width: number, height: number) => void) => Promise<unknown>,
+  ) => {
+    page.height = input.height;
+    page.width = (input as { width?: number }).width ?? 1280;
+    const image = { isEmpty: () => false, resize: ({ width }: { width: number }) => { page.shrunkTo.push(width); return image; }, toJPEG: () => Buffer.from('picture') };
+    const boardFrame = {
+      url: page.boardFrameUrl,
+      executeJavaScript: async (script: string) => {
+        page.selectorScripts.push(script);
+        return page.selectorAnswer;
+      },
+    };
+    const mainFrame = { url: 'http://127.0.0.1/viewer', framesInSubtree: [] as unknown[] };
+    mainFrame.framesInSubtree.push(mainFrame, boardFrame);
+    const guest = {
+      mainFrame,
+      executeJavaScript: async (script: string) => {
+        if (script.includes('dataset.stillHeight')) return Number(page.stillHeight);
+        if (script.includes('dataset.stillWidth')) return Number(page.stillWidth);
+        if (script.includes('dataset.still')) return 'ready';
+        if (script.includes("querySelectorAll('iframe')")) return page.framesJson;
+        if (script === '[window.innerWidth, window.innerHeight]') return [page.width, page.height];
+        if (script.includes('innerHeight')) return page.height;
+        return true;
+      },
+      capturePage: async (rect?: { x: number; y: number; width: number; height: number }) => {
+        page.capturedAt.push(page.height);
+        page.capturedRects.push(rect);
+        return image;
+      },
+    };
+    return work(guest, (width, height) => {
+      page.resizes.push([width, height]);
+      page.width = width;
+      page.height = height;
+    });
+  },
+}));
+
+const { artifactPicture, artifactStill, cropOnPage, keptStillCache, PictureSelectorMiss } = await import('../../src/main/artifacts/local/artifact-still');
+
+const artifact = {
+  id: 'aaaaaaaaaaaa',
+  name: 'Pricing',
+  kind: 'canvas',
+  original: null,
+  versions: [{ number: 1, savedAt: '2026-12-10T10:00:00.000Z', bytes: 10 }],
+} as unknown as LocalArtifact;
+
+let picture = 0;
+async function takePicture(stillHeight: string | undefined): Promise<void> {
+  page.stillHeight = stillHeight;
+  picture += 1;
+  // A key of its own, so no picture comes from memory.
+  await artifactStill(`artifact-${picture}`, artifact, async () => () => 'http://127.0.0.1/viewer');
+}
+
+describe('artifactStill', () => {
+  beforeEach(() => {
+    page.resizes = [];
+    page.capturedAt = [];
+    page.shrunkTo = [];
+  });
+
+  it('takes all of a board taller than the page', async () => {
+    await takePicture('800');
+    expect(page.resizes).toEqual([[1280, 800]]);
+    expect(page.capturedAt).toEqual([800]);
+  });
+
+  it('stops at a limit for a very long board', async () => {
+    await takePicture('30000');
+    expect(page.capturedAt).toEqual([4000]);
+  });
+
+  it('keeps the page as it is for a short board, so its card is not cropped, and for a page with no board', async () => {
+    await takePicture('400');
+    await takePicture(undefined);
+    expect(page.resizes).toEqual([]);
+    expect(page.capturedAt).toEqual([700, 700]);
+  });
+
+  // Stretched over its board, a card's small picture was blurry until the version loaded.
+  it('shrinks a picture for a card and never for the Timeline, though both are of one version', async () => {
+    const viewerUrl = async () => () => 'http://127.0.0.1/viewer';
+    await artifactStill('one-artifact', artifact, viewerUrl);
+    expect(page.shrunkTo).toEqual([524]);
+    await artifactStill('one-artifact', artifact, viewerUrl, 1);
+    expect(page.shrunkTo).toEqual([524]);
+    expect(page.capturedAt).toHaveLength(2);
+  });
+});
+
+describe('artifactPicture', () => {
+  const viewerUrl = async () => () => 'http://127.0.0.1/viewer';
+
+  beforeEach(() => {
+    page.resizes = [];
+    page.capturedAt = [];
+    page.capturedRects = [];
+    page.selectorScripts = [];
+    page.stillHeight = '900';
+    page.stillWidth = undefined;
+    page.framesJson = '[]';
+    page.selectorAnswer = null;
+  });
+
+  it('draws a copy at its board own width, scaling the height with it', async () => {
+    page.stillWidth = '800';
+    page.stillHeight = '1000';
+    await artifactPicture(artifact, viewerUrl, 1, 0);
+    expect(page.resizes).toEqual([[800, 625]]);
+  });
+
+  it('holds a copy to the widest a capture takes, and keeps the page width for a board that reports none', async () => {
+    page.stillWidth = '9000';
+    page.stillHeight = '1000';
+    await artifactPicture(artifact, viewerUrl, 1, 0);
+    expect(page.resizes).toEqual([[3840, 3000]]);
+    page.resizes = [];
+    page.stillWidth = undefined;
+    await artifactPicture(artifact, viewerUrl, 1, 0);
+    expect(page.resizes).toEqual([[1280, 1000]]);
+  });
+
+  it('cuts a copy to a box with room around it', async () => {
+    const picture = await artifactPicture(artifact, viewerUrl, 1, 0, { x: 100, y: 50, width: 200, height: 80 });
+    expect(picture).not.toBeNull();
+    expect(page.capturedRects).toEqual([{ x: 84, y: 34, width: 232, height: 112 }]);
+  });
+
+  it('draws nothing for a box off the page', async () => {
+    expect(await artifactPicture(artifact, viewerUrl, 1, 0, { x: 5000, y: 50, width: 40, height: 40 })).toBeNull();
+    expect(page.capturedRects).toEqual([]);
+  });
+
+  it('cuts a copy to the element a selector finds, placed where its frame is drawn and scaled to its zoom', async () => {
+    page.framesJson = JSON.stringify([
+      { src: 'http://127.0.0.1/elsewhere', x: 0, y: 0, zoom: 1, shown: 10 },
+      { src: 'http://127.0.0.1/board', x: 10, y: 20, zoom: 0.5, shown: 5000 },
+    ]);
+    page.selectorAnswer = [100, 40, 200, 80];
+    await artifactPicture(artifact, viewerUrl, 1, 0, { selector: '.price"; alert(1)' });
+    // The element is at (60, 40), 100 by 40 on the page, with room around it.
+    expect(page.capturedRects).toEqual([{ x: 44, y: 24, width: 132, height: 72 }]);
+    // The selector reaches the frame as one quoted string, never as code.
+    expect(page.selectorScripts[0]).toContain(JSON.stringify('.price"; alert(1)'));
+  });
+
+  it('says the selector is not one, or finds nothing, or that no board is shown', async () => {
+    page.framesJson = JSON.stringify([{ src: 'http://127.0.0.1/board', x: 0, y: 0, zoom: 1, shown: 5000 }]);
+    page.selectorAnswer = 'invalid';
+    await expect(artifactPicture(artifact, viewerUrl, 1, 0, { selector: '((' })).rejects.toMatchObject({ name: 'PictureSelectorMiss', reason: 'invalid' });
+    page.selectorAnswer = null;
+    await expect(artifactPicture(artifact, viewerUrl, 1, 0, { selector: '.none' })).rejects.toBeInstanceOf(PictureSelectorMiss);
+    page.selectorAnswer = [0, 0, 0, 10];
+    await expect(artifactPicture(artifact, viewerUrl, 1, 0, { selector: '.empty' })).rejects.toMatchObject({ reason: 'missing' });
+    // A frame with none of it on the page is not the board.
+    page.framesJson = JSON.stringify([{ src: 'http://127.0.0.1/board', x: 0, y: 0, zoom: 1, shown: 0 }]);
+    page.selectorAnswer = [0, 0, 10, 10];
+    await expect(artifactPicture(artifact, viewerUrl, 1, 0, { selector: '.x' })).rejects.toMatchObject({ reason: 'missing' });
+    expect(page.capturedRects).toEqual([]);
+  });
+});
+
+describe('keptStillCache', () => {
+  it('drops the oldest once the count passes its limit', () => {
+    const cache = keptStillCache(2, 1000);
+    cache.keep('a', '1');
+    cache.keep('b', '2');
+    cache.keep('c', '3');
+    expect([cache.get('a'), cache.get('b'), cache.get('c')]).toEqual([undefined, '2', '3']);
+  });
+
+  it('drops the oldest until the total length is within its limit', () => {
+    const cache = keptStillCache(10, 10);
+    cache.keep('a', 'xxxx');
+    cache.keep('b', 'xxxx');
+    cache.keep('c', 'xxxxxxxx');
+    expect([cache.get('a'), cache.get('b'), cache.get('c')]).toEqual([undefined, undefined, 'xxxxxxxx']);
+  });
+
+  it('keeps the one just kept even when it alone is past the length', () => {
+    const cache = keptStillCache(10, 5);
+    cache.keep('a', 'xx');
+    cache.keep('big', 'x'.repeat(50));
+    expect(cache.get('a')).toBeUndefined();
+    expect(cache.get('big')).toBe('x'.repeat(50));
+  });
+
+  it('counts a key kept again once, at its new length, and makes it the newest', () => {
+    const cache = keptStillCache(10, 10);
+    cache.keep('a', 'xxxxxx');
+    cache.keep('b', 'xx');
+    // Counted twice, 6 + 2 + 3 would pass the limit and drop b; counted once it is 2 + 3.
+    cache.keep('a', 'xxx');
+    expect(cache.get('a')).toBe('xxx');
+    expect(cache.get('b')).toBe('xx');
+    // a is now the newest, so the overflow (3 + 2 + 6 = 11) takes b and stops.
+    cache.keep('c', 'xxxxxx');
+    expect([cache.get('a'), cache.get('b'), cache.get('c')]).toEqual(['xxx', undefined, 'xxxxxx']);
+  });
+});
+
+describe('cropOnPage', () => {
+  it('cuts a copy to the selection with room around it, inside the page', () => {
+    expect(cropOnPage({ x: 100, y: 50, width: 200, height: 80 }, { width: 1280, height: 900 })).toEqual({ x: 84, y: 34, width: 232, height: 112 });
+    // At the page's edge the room stops there.
+    expect(cropOnPage({ x: 4, y: 870, width: 50, height: 40 }, { width: 1280, height: 900 })).toEqual({ x: 0, y: 854, width: 70, height: 46 });
+  });
+
+  it('copies nothing for a selection off the page', () => {
+    expect(cropOnPage({ x: 2000, y: 50, width: 40, height: 40 }, { width: 1280, height: 900 })).toBeNull();
+  });
+});

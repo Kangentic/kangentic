@@ -53,7 +53,7 @@ can do all of this, so the check lives in the app, not in a warning to whoever r
   project with leftovers, or a folder whose database was lost, may never sweep them. The Done retry
   and the `removed-worktrees/` drain wait for an owner too, because a copied database's rows can be
   stale, so only `sweepAutomationRuns` runs without the proof.
-- **A sweep does not destroy what it cannot rebuild.** `worktrees/` and `tasks/` entries move to
+- **A sweep does not destroy what it cannot rebuild.** `worktrees/`, `tasks/` and `artifacts/` entries move to
   `.kangentic/set-aside/<kind>/` (`src/main/project-ownership/set-aside.ts`) for
   `SET_ASIDE_RETENTION_MS`. `removed-worktrees/` cannot hold them: it is drained in full on every
   pass. A failed move keeps the folder, with no fallback delete. `sessions/` entries are deleted,

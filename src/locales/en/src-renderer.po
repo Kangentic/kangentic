@@ -200,6 +200,19 @@ msgstr "{count, plural, one {Counted # task as finished} other {Counted # tasks 
 msgid "{count, plural, one {Unknown variable: {variableNames}. It will be sent as written.} other {Unknown variables: {variableNames}. They will be sent as written.}}"
 msgstr "{count, plural, one {Unknown variable: {variableNames}. It will be sent as written.} other {Unknown variables: {variableNames}. They will be sent as written.}}"
 
+#: src/renderer/utils/rate-limit-window.ts
+msgid "{count}h session"
+msgstr "{count}h session"
+
+#: src/renderer/utils/rate-limit-window.ts
+msgid "{count}m session"
+msgstr "{count}m session"
+
+#: src/renderer/utils/format-session.ts
+#: src/renderer/utils/rate-limit-window.ts
+msgid "{days}d"
+msgstr "{days}d"
+
 #: src/renderer/lib/account-toasts.ts
 msgid "{failed, plural, one {# running session could not move.} other {# running sessions could not move.}}"
 msgstr "{failed, plural, one {# running session could not move.} other {# running sessions could not move.}}"
@@ -221,6 +234,10 @@ msgid "{failedCount, plural, one {Couldn't stop # process from {taskCount, plura
 msgstr "{failedCount, plural, one {Couldn't stop # process from {taskCount, plural, other {# tasks}}.} other {Couldn't stop # processes from {taskCount, plural, other {# tasks}}.}}"
 
 #: src/renderer/utils/format-session.ts
+msgid "{hours}h"
+msgstr "{hours}h"
+
+#: src/renderer/utils/format-session.ts
 msgid "{hours}h {minutes}m"
 msgstr "{hours}h {minutes}m"
 
@@ -239,6 +256,10 @@ msgstr "{keptCount, plural, one {# process from \"{taskTitle}\" is still running
 #: src/renderer/lib/leftover-processes.ts
 msgid "{keptCount, plural, one {# process from {taskCount, plural, other {# tasks}} is still running.} other {# processes from {taskCount, plural, other {# tasks}} are still running.}}"
 msgstr "{keptCount, plural, one {# process from {taskCount, plural, other {# tasks}} is still running.} other {# processes from {taskCount, plural, other {# tasks}} are still running.}}"
+
+#: src/renderer/utils/format-session.ts
+msgid "{minutes}m"
+msgstr "{minutes}m"
 
 #: src/renderer/utils/format-session.ts
 msgid "{minutes}m {seconds}s"
@@ -347,6 +368,10 @@ msgstr "#{displayId} stays in To Do. {reason}"
 #: src/renderer/components/ProjectsPicker.tsx
 msgid "1 project"
 msgstr "1 project"
+
+#: src/renderer/utils/rate-limit-window.ts
+msgid "7d weekly"
+msgstr "7d weekly"
 
 #: src/renderer/lib/pr-state.ts
 msgid "A check or build failed as of the last PR refresh"
@@ -859,6 +884,10 @@ msgstr "Delete task"
 msgid "Describe the task for the agent..."
 msgstr "Describe the task for the agent..."
 
+#: src/renderer/hooks/useProjectRelocation.tsx
+msgid "Design agent"
+msgstr "Design agent"
+
 #: src/renderer/hooks/useDictation.ts
 msgid "Dictation could not start: {reason}"
 msgstr "Dictation could not start: {reason}"
@@ -911,6 +940,30 @@ msgstr "Drag failed"
 #: src/renderer/components/DataTable.tsx
 msgid "Drag to reorder"
 msgstr "Drag to reorder"
+
+#: src/renderer/utils/dnd-accessibility.ts
+msgid "Draggable item is no longer over a drop area."
+msgstr "Draggable item is no longer over a drop area."
+
+#: src/renderer/utils/dnd-accessibility.ts
+msgid "Draggable item was dropped at position {position} of {total}."
+msgstr "Draggable item was dropped at position {position} of {total}."
+
+#: src/renderer/utils/dnd-accessibility.ts
+msgid "Draggable item was dropped."
+msgstr "Draggable item was dropped."
+
+#: src/renderer/utils/dnd-accessibility.ts
+msgid "Draggable item was moved over a drop area."
+msgstr "Draggable item was moved over a drop area."
+
+#: src/renderer/utils/dnd-accessibility.ts
+msgid "Draggable item was moved to position {position} of {total}."
+msgstr "Draggable item was moved to position {position} of {total}."
+
+#: src/renderer/utils/dnd-accessibility.ts
+msgid "Dragging was cancelled. Draggable item was dropped."
+msgstr "Dragging was cancelled. Draggable item was dropped."
 
 #: src/renderer/hooks/useTerminalFileDrop.ts
 msgid "Drop it again once the agent's current tool call ends."
@@ -1337,9 +1390,9 @@ msgstr "Paste or drop files here"
 msgid "Pick the folder that holds your code."
 msgstr "Pick the folder that holds your code."
 
-#: src/renderer/utils/board-prompt-name.ts
-msgid "Plan a workflow"
-msgstr "Plan a workflow"
+#: src/renderer/utils/dnd-accessibility.ts
+msgid "Picked up draggable item."
+msgstr "Picked up draggable item."
 
 #: src/renderer/App.tsx
 msgid "Plan complete"
@@ -1348,6 +1401,10 @@ msgstr "Plan complete"
 #: src/renderer/App.tsx
 msgid "Plan complete: {taskTitle}"
 msgstr "Plan complete: {taskTitle}"
+
+#: src/renderer/utils/rate-limit-window.ts
+msgid "Plan credits"
+msgstr "Plan credits"
 
 #: src/renderer/window-manager/components/ConversationWindow.tsx
 msgid "Pop out"
@@ -1546,14 +1603,6 @@ msgstr "Searching files and folders..."
 msgid "See update"
 msgstr "See update"
 
-#: src/renderer/hooks/useUpdateToasts.ts
-msgid "See what changed in this release."
-msgstr "See what changed in this release."
-
-#: src/renderer/hooks/useUpdateToasts.ts
-msgid "See what changed since v{previousVersion}."
-msgstr "See what changed since v{previousVersion}."
-
 #: src/renderer/window-manager/components/ConversationWindow.tsx
 msgid "Session"
 msgstr "Session"
@@ -1593,6 +1642,11 @@ msgstr "Some worktrees remain"
 #: src/renderer/components/ErrorBoundary.tsx
 msgid "Something went wrong"
 msgstr "Something went wrong"
+
+#: src/renderer/utils/dnd-accessibility.ts
+msgctxt "screen reader: an item that can be dragged into a new order"
+msgid "sortable"
+msgstr "sortable"
 
 #: src/renderer/utils/format-tokens.ts
 msgid "Specific versions"
@@ -1694,6 +1748,10 @@ msgstr "The automation did not start."
 msgid "The description is too long to start an agent with."
 msgstr "The description is too long to start an agent with."
 
+#: src/renderer/utils/template-vars.ts
+msgid "The folder the shortcut runs in: the task's worktree, else the project."
+msgstr "The folder the shortcut runs in: the task's worktree, else the project."
+
 #: src/renderer/utils/crash-notice.ts
 msgid "The last run ended in a crash at {crashedAt}."
 msgstr "The last run ended in a crash at {crashedAt}."
@@ -1726,6 +1784,10 @@ msgstr "The project folder is itself a git worktree"
 msgid "The project list may be out of sync. Try again."
 msgstr "The project list may be out of sync. Try again."
 
+#: src/renderer/utils/template-vars.ts
+msgid "The project's folder."
+msgstr "The project's folder."
+
 #: src/renderer/stores/board-store/task-slice.ts
 msgid "The running agent picks it up the next time it resumes."
 msgstr "The running agent picks it up the next time it resumes."
@@ -1742,9 +1804,17 @@ msgstr "The shell could not be read"
 msgid "The shell has ended"
 msgstr "The shell has ended"
 
+#: src/renderer/utils/template-vars.ts
+msgid "The task's branch, or the terminals' branch in a Command Terminal."
+msgstr "The task's branch, or the terminals' branch in a Command Terminal."
+
 #: src/renderer/pop-out/roots/PopOutChangesRoot.tsx
 msgid "The task's changes could not be read"
 msgstr "The task's changes could not be read"
+
+#: src/renderer/utils/template-vars.ts
+msgid "The task's title. Empty in a Command Terminal."
+msgstr "The task's title. Empty in a Command Terminal."
 
 #: src/renderer/utils/crash-notice.ts
 msgid "The window crashed and reloaded"
@@ -1766,6 +1836,10 @@ msgstr "This project is no longer in Kangentic."
 msgid "This task is no longer available."
 msgstr "This task is no longer available."
 
+#: src/renderer/pop-out/roots/PopOutArtifactsRoot.tsx
+msgid "This task is no longer on the board"
+msgstr "This task is no longer on the board"
+
 #: src/renderer/hooks/usePromptSender.ts
 msgid "This task's next agent gets the prompt first."
 msgstr "This task's next agent gets the prompt first."
@@ -1786,6 +1860,10 @@ msgstr "Tip"
 #: src/renderer/hooks/useBoardDragDrop.ts
 msgid "To Do must stay the first column."
 msgstr "To Do must stay the first column."
+
+#: src/renderer/utils/dnd-accessibility.ts
+msgid "To pick up a draggable item, press the space bar. While dragging, use the arrow keys to move the item. Press space again to drop the item in its new position, or press escape to cancel."
+msgstr "To pick up a draggable item, press the space bar. While dragging, use the arrow keys to move the item. Press space again to drop the item in its new position, or press escape to cancel."
 
 #: src/renderer/hooks/useProjectRelocation.tsx
 msgid "To:"
@@ -1819,9 +1897,9 @@ msgstr "Unknown"
 msgid "Unknown error"
 msgstr "Unknown error"
 
-#: src/renderer/hooks/useUpdateToasts.ts
-msgid "Updated to v{version}"
-msgstr "Updated to v{version}"
+#: src/renderer/utils/rate-limit-window.ts
+msgid "Usage"
+msgstr "Usage"
 
 #: src/renderer/hooks/useUpdateToasts.ts
 msgid "Version {version} is ready to install."

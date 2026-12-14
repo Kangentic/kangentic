@@ -11,7 +11,7 @@ import { WarpAdapter } from '../../src/main/agent/adapters/warp';
 import type { SpawnCommandOptions } from '../../src/main/agent/agent-adapter';
 import type { CliTarget } from '../../src/main/agent/shared/cli-target';
 import { pullHostFilesFor } from '../../src/main/remote/host-file-sync';
-import { quoteArg, toForwardSlash } from '../../src/shared/paths';
+import { quoteArg, toForwardSlash } from '../../src/main/shared/paths';
 import { makeFakeSshWorkspace, type FakeSshWorkspace } from './helpers/fake-ssh-host';
 
 let workspace: FakeSshWorkspace;

@@ -6,7 +6,7 @@
  * canvas tools, and the board's search applied to the canvas.
  *
  * Every refusal a control shows is the sentence main refuses with
- * (`src/shared/workflow-refusals.ts`), so the disabled reasons asserted here
+ * (`src/shared/workflows/workflow-refusals.ts`), so the disabled reasons asserted here
  * are main's words too.
  *
  * Assertions read state (aria attributes, data attributes, counts), never
@@ -38,9 +38,16 @@ const RUNNING_TASKS: Array<[number, string, number]> = [
 ];
 const RUNNING_LINKS: Array<[number, number]> = [[411, 413], [412, 414], [413, 415], [413, 416], [414, 417], [415, 418], [416, 418], [417, 418], [419, 418]];
 
-function plannedTask(key: string, title: string): Record<string, unknown> {
+/** Three started tasks on board 1, each planned to wait for a task the workflow creates. */
+const WAITING_TASKS: Array<[number, string, number]> = [
+  [212, 'Import CSV files', 2],
+  [214, 'Map the columns', 2],
+  [215, 'Show import errors', 3],
+];
+
+function plannedTask(key: string, title: string, existingTaskId: string | null = null): Record<string, unknown> {
   return {
-    key, title, description: `${title}, planned by the workflow agent.`, project_id: null, existing_task_id: null,
+    key, title, description: `${title}, planned by the workflow agent.`, project_id: null, existing_task_id: existingTaskId,
     route_start_swimlane_id: null, route_last_swimlane_id: null, skipped_swimlane_ids: [],
     labels: [], priority: 0, canvas_x: null, canvas_y: null,
   };
@@ -58,8 +65,9 @@ const MISSING_PROJECT_ID = 'workflows-view-missing';
  * beside the draft. `across-boards`: the running workflow with one more task,
  * #420, in Done on another board. `all-done`: the running workflow with every
  * task in Done, which has nothing left to run and is still listed.
+ * `waiting-draft`: the draft makes three started tasks wait.
  */
-type Seed = 'running' | 'draft' | 'empty-draft' | 'one-task-draft' | 'two' | 'paused' | 'across-boards' | 'all-done';
+type Seed = 'running' | 'draft' | 'empty-draft' | 'one-task-draft' | 'waiting-draft' | 'two' | 'paused' | 'across-boards' | 'all-done';
 
 /** What a test adds to a seed beyond its workflows; each is off unless asked for. */
 interface SeedExtras {
@@ -81,6 +89,15 @@ interface SeedExtras {
   sendBackOnlyLane?: string;
   /** A paused agent session on each of these tasks, with who paused it, as a card's Pause or the idle timeout leaves one. */
   pausedSessions?: Array<{ taskId: string; suspendedBy: 'user' | 'auto' }>;
+  /** The open project's name, which the breadcrumb's first crumb shows. Defaults to kangentic. */
+  projectName?: string;
+  /**
+   * A running agent on each of these tasks with its activity, as main's
+   * activity engine reports it: `thinking` works, `permission` waits on a
+   * question asked an hour and a half ago (well inside "1h", so the shared
+   * minute clock's rounding cannot move it).
+   */
+  liveSessions?: Array<{ taskId: string; activity: 'thinking' | 'permission' }>;
 }
 
 function seedScript(seed: Seed, sidebarWidth: number, iconlessColumn: string | null = null, extras: SeedExtras = {}): string {
@@ -93,6 +110,11 @@ function seedScript(seed: Seed, sidebarWidth: number, iconlessColumn: string | n
         ? { tasks: [], links: [] }
         : seed === 'one-task-draft'
         ? { tasks: [plannedTask('task-1', 'Token table')], links: [] }
+        : seed === 'waiting-draft'
+        ? {
+          tasks: [plannedTask('task-1', 'Token table'), ...WAITING_TASKS.map(([number, title]) => plannedTask(`w${number}`, title, `t${number}`))],
+          links: WAITING_TASKS.map(([number]) => ({ blocker: 'task-1', blocked: `w${number}` })),
+        }
         : {
           tasks: [plannedTask('task-1', 'Token table'), plannedTask('task-2', 'Token picker'), plannedTask('task-3', 'Token docs')],
           links: [{ blocker: 'task-1', blocked: 'task-2' }, { blocker: 'task-2', blocked: 'task-3' }],
@@ -142,8 +164,19 @@ function seedScript(seed: Seed, sidebarWidth: number, iconlessColumn: string | n
        id: 'paused-${taskId}', taskId: '${taskId}', projectId: '${PROJECT_ID}',
        pid: null, status: 'suspended', suspendedBy: '${suspendedBy}', shell: 'bash', cwd: '/mock/kangentic', startedAt: seededAt, exitCode: null,
      });`).join('\n');
-  const outsideTasks = extras.outsideTasks
-    ? `[[1208, 'Fix the release notes link', 3], [1209, 'Bump the protocol', 6], [1212, 'Tidy the changelog', 0]].forEach(function (row, index) {
+  const liveSessions = (extras.liveSessions ?? []).map(({ taskId, activity }) =>
+    `state.sessions.push({
+       id: 'live-${taskId}', taskId: '${taskId}', projectId: '${PROJECT_ID}',
+       pid: 9500, status: 'running', shell: 'bash', cwd: '/mock/kangentic', startedAt: seededAt, exitCode: null,
+     });
+     state.activityCache['live-${taskId}'] = '${activity}';
+     ${activity === 'permission' ? `state.activityReasonCache['live-${taskId}'] = { kind: 'permission', since: Date.now() - 5400000, waitKind: 'question' };` : ''}`).join('\n');
+  const outsideRows: Array<[number, string, number]> = [
+    ...(extras.outsideTasks ? [[1208, 'Fix the release notes link', 3], [1209, 'Bump the protocol', 6], [1212, 'Tidy the changelog', 0]] satisfies Array<[number, string, number]> : []),
+    ...(seed === 'waiting-draft' ? WAITING_TASKS : []),
+  ];
+  const outsideTasks = outsideRows.length > 0
+    ? `${JSON.stringify(outsideRows)}.forEach(function (row, index) {
          state.tasks.push({
            id: 't' + row[0], display_id: row[0], title: row[1], description: '',
            swimlane_id: 'lane-' + row[2], position: 100 + index, agent: 'claude', session_id: null, worktree_path: null, branch_name: null,
@@ -172,7 +205,7 @@ function seedScript(seed: Seed, sidebarWidth: number, iconlessColumn: string | n
       // The Workflow agent, so each workflow's agent starts as in a set-up install.
       state.config.workflows = { agent: 'claude', model: 'haiku', effort: null };
       ${extras.skipDeleteConfirm ? 'state.config.skipDeleteConfirm = true;' : ''}
-      state.projects.push({ id: '${PROJECT_ID}', name: 'kangentic', path: '/mock/kangentic', github_url: null, default_agent: 'claude', group_id: null, position: 0, last_opened: seededAt, created_at: seededAt });
+      state.projects.push({ id: '${PROJECT_ID}', name: ${JSON.stringify(extras.projectName ?? 'kangentic')}, path: '/mock/kangentic', github_url: null, default_agent: 'claude', group_id: null, position: 0, last_opened: seededAt, created_at: seededAt });
       state.DEFAULT_SWIMLANES.forEach(function (swimlane, index) {
         state.swimlanes.push(Object.assign({}, swimlane, { id: 'lane-' + index, position: index, created_at: seededAt }));
       });
@@ -191,6 +224,7 @@ function seedScript(seed: Seed, sidebarWidth: number, iconlessColumn: string | n
       ${outsideTasks}
       ${sessionSeed}
       ${pausedSessions}
+      ${liveSessions}
       return { currentProjectId: '${PROJECT_ID}' };
     });
   `;
@@ -208,11 +242,13 @@ async function launch(seed: Seed, options: { width?: number; sidebarWidth?: numb
     outsideTasks: options.outsideTasks,
     sendBackOnlyLane: options.sendBackOnlyLane,
     pausedSessions: options.pausedSessions,
+    projectName: options.projectName,
+    liveSessions: options.liveSessions,
   }));
   await gotoVite(page, VITE_URL);
   await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
   // Opened by title: the list is newest first, so a seed with two workflows would otherwise open on either.
-  const opensDraft = seed === 'draft' || seed === 'empty-draft' || seed === 'one-task-draft';
+  const opensDraft = seed === 'draft' || seed === 'empty-draft' || seed === 'one-task-draft' || seed === 'waiting-draft';
   await openWorkflowOnPage(page, opensDraft ? 'Theme tokens' : 'Usage budgets');
   await page.locator('[data-testid="workflows-view"]').waitFor({ state: 'visible', timeout: 15000 });
   return { browser, page };
@@ -289,7 +325,10 @@ test.describe('Workflows header', () => {
   // mark" is asserted by workflows-canvas.spec.ts 'draws a workflow's cards'.
 
   test('a running workflow shows Running, its progress, and pauses and resumes in place', async () => {
-    const { browser, page } = await launch('running');
+    // #414 (Executing) has an agent working and #413 (Merge) one asking a question.
+    const { browser, page } = await launch('running', {
+      liveSessions: [{ taskId: 't414', activity: 'thinking' }, { taskId: 't413', activity: 'permission' }],
+    });
     try {
       await expect(byTestId(page, 'workflow-name')).toContainText('Usage budgets');
       await expect(byTestId(page, 'workflow-pause')).toHaveAttribute('aria-label', 'Running. Pause workflow');
@@ -301,16 +340,23 @@ test.describe('Workflows header', () => {
       await expect(byTestId(page, 'workflow-delete')).toHaveAccessibleName('Delete workflow');
       await page.keyboard.press('Escape');
       await expect(byTestId(page, 'workflow-name-menu')).toHaveCount(0);
-      // Two done, two working, five waiting: one bar per task.
+      // Two done, one agent working, one waiting on you, five with nothing
+      // running: one dot per task, each from its task's live session.
       const pill = byTestId(page, 'workflow-progress-pill');
       await expect(byTestId(page, 'workflow-progress-count')).toHaveText('2/9');
-      await expect(pill).toHaveAccessibleName('2 of 9 tasks done, 2 working');
+      await expect(pill).toHaveAccessibleName('2 of 9 tasks done, 1 working, 1 waiting on you');
       await expect(pill.locator('i[data-bar="done"]')).toHaveCount(2);
-      await expect(pill.locator('i[data-bar="working"]')).toHaveCount(2);
-      await expect(pill.locator('i[data-bar="waiting"]')).toHaveCount(5);
-      // The done bar is the active (green) token, as the list row draws it.
+      await expect(pill.locator('i[data-bar="working"]')).toHaveCount(1);
+      await expect(pill.locator('i[data-bar="needs-you"]')).toHaveCount(1);
+      await expect(pill.locator('i[data-bar="idle"]')).toHaveCount(5);
+      // Done is the active (green) token and a wait the attention (amber) one, as the list row draws them.
       expect(await pill.locator('i[data-bar="done"]').first().evaluate((element) => getComputedStyle(element).backgroundColor))
         .toBe(await computedColor(page, 'var(--color-active)'));
+      expect(await pill.locator('i[data-bar="needs-you"]').evaluate((element) => getComputedStyle(element).backgroundColor))
+        .toBe(await computedColor(page, 'var(--color-attention)'));
+      // The working dot breathes, anchored to the document timeline so every one is in phase.
+      expect(await pill.locator('i[data-bar="working"]').evaluate((element) => element.getAnimations().map((animation) => animation.startTime)))
+        .toEqual([0]);
 
       const lifecycleBox = await byTestId(page, 'workflow-pause').boundingBox();
       const pillBox = await pill.boundingBox();
@@ -326,6 +372,29 @@ test.describe('Workflows header', () => {
       await expect(byTestId(page, 'workflow-resume')).toHaveAccessibleName('Resume');
       await byTestId(page, 'workflow-resume').click();
       await expect(byTestId(page, 'workflow-pause')).toBeVisible();
+    } finally {
+      await browser.close();
+    }
+  });
+
+  test('the list row\'s Activity names the task waiting on you, with every running task in its tip', async () => {
+    const { browser, page } = await launch('running', {
+      liveSessions: [{ taskId: 't414', activity: 'thinking' }, { taskId: 't413', activity: 'permission' }],
+    });
+    try {
+      await byTestId(page, 'workflows-back').click();
+      const activity = workflowRow(page, 'Usage budgets').locator('[data-testid="workflows-row-activity"]');
+      // The wait comes before the working task, in amber, with its clock chip in whole hours.
+      await expect(activity).toHaveAttribute('data-activity-state', 'needs-you');
+      await expect(activity).toContainText('Asking you a question');
+      await expect(activity.locator('[data-testid="activity-wait-chip"]')).toHaveText('1h');
+      // The tip lists both running tasks, the wait first.
+      await expect(activity).toHaveAccessibleDescription(/2 tasks running/);
+      await activity.hover();
+      const tipRows = page.locator('[data-tooltip-row]');
+      await expect(tipRows).toHaveCount(2);
+      await expect(tipRows.nth(0)).toContainText('#413 Asking you a question for 1h');
+      await expect(tipRows.nth(1)).toContainText('#414 Thinking');
     } finally {
       await browser.close();
     }
@@ -359,6 +428,27 @@ test.describe('Workflows header', () => {
     try {
       await byTestId(page, 'workflow-start').click();
       await expect(byTestId(page, 'workflow-start-confirm')).toContainText('Creates 1 task. It starts automatically.');
+    } finally {
+      await browser.close();
+    }
+  });
+
+  test('Start names the running tasks it resets, and resets them', async () => {
+    const { browser, page } = await launch('waiting-draft');
+    try {
+      await byTestId(page, 'workflow-start').click();
+      const confirm = byTestId(page, 'workflow-start-confirm');
+      await expect(confirm).toContainText('Resets 3 running tasks. Any progress will be lost.');
+      await expect(confirm.getByRole('listitem')).toHaveText(['Task #212', 'Task #214', 'Task #215']);
+      await expect(confirm).not.toContainText('Creates');
+
+      await confirm.getByRole('button', { name: 'Start workflow' }).click();
+      await expect(byTestId(page, 'workflow-pause')).toBeVisible();
+      const columns = await page.evaluate(async () => {
+        const rows = await window.electronAPI.tasks.list();
+        return rows.filter((row) => [212, 214, 215].includes(row.display_id)).map((row) => row.swimlane_id);
+      });
+      expect(columns).toEqual(['lane-0', 'lane-0', 'lane-0']);
     } finally {
       await browser.close();
     }
@@ -732,6 +822,11 @@ test.describe('Workflows header', () => {
         await expect(page.locator('[data-testid="workflows-paused"] [data-testid="workflows-row-name"]')).toHaveText(['Usage budgets']);
         await expect(byTestId(page, 'workflows-running')).toHaveCount(0);
         await expect(workflowRow(page, 'Usage budgets').locator('[data-testid="workflow-state-chip"]')).toHaveAttribute('data-state', 'paused');
+        // Shown Paused, the row is not shown running, so its Activity is the faint dash and no line.
+        const activity = workflowRow(page, 'Usage budgets').locator('[data-testid="workflows-row-activity"]');
+        await expect(activity).toHaveAttribute('data-activity-state', 'none');
+        await expect(activity).toHaveText('-');
+        await expect(activity.locator('svg')).toHaveCount(0);
       });
       await test.step('Resume wakes both agents, and the workflow reads Running again', async () => {
         await workflowRow(page, 'Usage budgets').locator('[data-testid="workflows-row-name"]').click();
@@ -754,25 +849,113 @@ test.describe('Workflows header', () => {
       for (const label of ['Workflows', 'Running', '2/9']) {
         expect(wideText, `"${label}" is missing from the header at full width`).toContain(label);
       }
+      // The name chip's own width at full width. While the breadcrumb still has
+      // a word to shed, nothing may squeeze the name under that or 120px,
+      // whichever is less (#1401). Past the last step the row is out of room.
+      const nameWidth = () => page.evaluate(() => (document.querySelector('[data-testid="workflow-name"]') as HTMLElement).getBoundingClientRect().width);
+      const nameFloor = Math.min(await nameWidth(), 120);
       const broken: string[] = [];
       let baseline = -1;
       for (let width = 964; width <= 1700; width += 20) {
         await page.setViewportSize({ width, height: 700 });
+        // The step is picked on the resize, a frame after it.
+        await settleFrames(page, 3);
         const reading = await page.evaluate(() => {
           const header = document.querySelector('[data-testid="workflow-header"]') as HTMLElement;
           const headerRight = Math.round(header.getBoundingClientRect().right);
-          const ids = ['workflows-back', 'workflow-name', 'workflow-pause', 'workflow-progress-pill', 'workflow-find'];
+          const ids = ['workflow-crumb-origin', 'workflows-back', 'workflow-name', 'workflow-pause', 'workflow-progress-pill', 'workflow-find'];
           const overflow = ids.filter((id) => {
             const element = document.querySelector(`[data-testid="${id}"]`);
             return element !== null && Math.round(element.getBoundingClientRect().right) > headerRight + 1;
           });
-          return { height: Math.round(header.getBoundingClientRect().height), overflow };
+          const name = (document.querySelector('[data-testid="workflow-name"]') as HTMLElement).getBoundingClientRect().width;
+          const step = Number(document.querySelector('[data-testid="workflow-breadcrumb"]')?.getAttribute('data-crumb-step') ?? '-1');
+          return { height: Math.round(header.getBoundingClientRect().height), overflow, name, step };
         });
         if (baseline < 0) baseline = reading.height;
         if (Math.abs(reading.height - baseline) > 1) broken.push(`${width}px: header is ${reading.height}px, baseline ${baseline}px`);
         for (const id of reading.overflow) broken.push(`${width}px: ${id} ends past the header's edge`);
+        if (reading.step < 2 && reading.name < nameFloor - 1) {
+          broken.push(`${width}px: the name is ${Math.round(reading.name)}px at step ${reading.step}, under ${Math.round(nameFloor)}px`);
+        }
       }
       expect(broken, 'the header breaks between its steps').toEqual([]);
+    } finally {
+      await browser.close();
+    }
+  });
+
+  // #1401. What a user loses if this goes: a breadcrumb that pushes the
+  // workflow's name off the row at the floor, or a crumb that lost its word
+  // with nothing left to say what it is.
+  test('the breadcrumb sheds the project word, then Workflows, and a hidden word moves to its tip', async () => {
+    const longName = 'kangentic-platform-services-monorepo';
+    const { browser, page } = await launch('running', { width: 1700, sidebarWidth: 400, projectName: longName });
+    try {
+      const crumbs = byTestId(page, 'workflow-breadcrumb');
+      const origin = byTestId(page, 'workflow-crumb-origin');
+      const workflows = byTestId(page, 'workflows-back');
+      const originWord = origin.locator('[data-crumb-origin-word]');
+
+      // A tip that only repeats its trigger's aria-label adds no description,
+      // so each tip is read by hovering it.
+      const tip = page.getByRole('tooltip');
+
+      await test.step('wide: both words show, and the long project word is cut at 220px with its name in the tip', async () => {
+        await expect(crumbs).toHaveAttribute('data-crumb-step', '0');
+        await expect(originWord).toBeVisible();
+        const cut = await originWord.evaluate((element) => ({ width: element.getBoundingClientRect().width, cut: element.scrollWidth > element.clientWidth }));
+        expect(cut.width).toBeLessThanOrEqual(221);
+        expect(cut.cut, 'the long name is cut').toBe(true);
+        await origin.hover();
+        await expect(tip).toHaveText(longName);
+      });
+
+      await test.step('at the 964px floor both words go, each crumb keeps its name and tip, and the name gives ground last', async () => {
+        await page.mouse.move(1, 1);
+        await page.setViewportSize({ width: 964, height: 700 });
+        await expect(crumbs).toHaveAttribute('data-crumb-step', '2');
+        await expect(originWord).toBeHidden();
+        await expect(workflows.locator('span')).toBeHidden();
+        await expect(origin).toHaveAccessibleName(longName);
+        await expect(workflows).toHaveAccessibleName('Workflows');
+        await workflows.hover();
+        await expect(tip).toHaveText('Workflows');
+        // With both words gone the crumbs have nothing left to give, and the row
+        // (Running, progress, Find, Open in new window, none of which shrink)
+        // leaves the name 108px of its 159px, measured, under the 120px name floor.
+        // This pins that it gets no narrower than that.
+        const name = await byTestId(page, 'workflow-name').evaluate((element) => element.getBoundingClientRect().width);
+        expect(name).toBeGreaterThanOrEqual(104);
+      });
+
+      await test.step('widening again brings the words back', async () => {
+        await page.setViewportSize({ width: 1700, height: 700 });
+        await expect(crumbs).toHaveAttribute('data-crumb-step', '0');
+        await expect(originWord).toBeVisible();
+      });
+    } finally {
+      await browser.close();
+    }
+  });
+
+  test('opened from the list, the first crumb is the open board\'s project: it leaves for the board, and Workflows goes to the list', async () => {
+    const { browser, page } = await launch('running');
+    try {
+      const origin = byTestId(page, 'workflow-crumb-origin');
+      // No origin: nothing opened it from a board, and the workflow has tasks on the open one.
+      await expect(origin).toHaveAttribute('data-crumb-kind', 'project');
+      await expect(origin).toHaveAccessibleName('kangentic');
+      await expect(byTestId(page, 'workflow-name')).toHaveAttribute('aria-current', 'page');
+
+      await byTestId(page, 'workflows-back').click();
+      await expect(page.locator('[data-testid="workflows-row"]')).toHaveCount(1);
+      await workflowRow(page, 'Usage budgets').locator('[data-testid="workflows-row-name"]').click();
+      await expect(origin).toHaveAccessibleName('kangentic');
+
+      await origin.click();
+      await expect(byTestId(page, 'workflows-view')).toHaveCount(0);
+      await expect(page.locator('[data-swimlane-name="To Do"]')).toBeVisible();
     } finally {
       await browser.close();
     }
@@ -1084,11 +1267,12 @@ test.describe('Workflows inspector', () => {
         .toHaveAccessibleDescription('Pause the workflow to move tasks.');
       await expect(menu.locator('[data-testid="context-archive-task"]')).toHaveAttribute('aria-disabled', 'true');
 
-      // Open on board: the page closes, and the board shows the task's window.
+      // Open on board: the page closes, and the board shows the task's window,
+      // on its edit form since the task is in To Do.
       await menu.locator('[data-testid="workflow-card-menu-open-on-board"]').click();
       await expect(byTestId(page, 'workflows-page')).toHaveCount(0);
       await expect(page.locator('[data-swimlane-name="To Do"]').first()).toBeVisible();
-      await expect(page.locator('[data-testid="task-detail-dialog"] [data-testid="task-title-text"]')).toHaveText('Phone alert at 80 percent');
+      await expect(page.locator('[data-testid="task-detail-dialog"] input[placeholder="Task title"]')).toHaveValue('Phone alert at 80 percent');
     } finally {
       await browser.close();
     }

@@ -28,7 +28,7 @@ import { getProjectDb } from '../../db/database';
 import { getProjectRepos, notifySpawnBlocked } from '../helpers';
 import { isLiftableIdlePause } from '../helpers/idle-pause-lift';
 import { handlerStepReporter } from '../helpers/handler-step-report';
-import { resumeBlockReasonForTask } from '../../../shared/session-resume-eligibility';
+import { resumeBlockReasonForTask } from '../../../shared/sessions/session-resume-eligibility';
 import { columnEnteredWhilePaused, resumeTaskSession } from './session-resume';
 import { isResumeInFlight } from './session-resume-controllers';
 import type { LaunchStartPath, Task } from '../../../shared/types';

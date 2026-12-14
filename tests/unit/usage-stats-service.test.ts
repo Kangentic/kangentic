@@ -17,7 +17,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { createUsageStatsService, type ProjectUsageReader } from '../../src/main/usage-stats/usage-stats-service';
 import { COST_GROUP_MS, LIVE_WINDOW_MS, TURN_GROUP_MS } from '../../src/main/usage-stats/bucketing';
-import { computePeriodCutoff } from '../../src/shared/period-cutoff';
+import { computePeriodCutoff } from '../../src/main/usage-stats/period-cutoff';
 // The real class, not a vi.mock stand-in: the service imports this same module,
 // so its `instanceof` check sees the error the fake reader throws.
 import { RetrievalUnavailableError } from '../../src/main/retrieval/retrieval-client';

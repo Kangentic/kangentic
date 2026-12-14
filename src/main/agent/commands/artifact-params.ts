@@ -7,8 +7,8 @@
  * without a second look at the schema.
  */
 
-import { artifactKey, artifactPlatformOf, parseArtifactUrl } from '../../../shared/artifact-platforms';
-import { artifactDisplayName, cleanArtifactName, MAX_ARTIFACT_URL_LENGTH, MAX_TASK_ARTIFACTS } from '../../../shared/task-artifacts';
+import { artifactKey, artifactPlatformOf, parseArtifactUrl } from '../../../shared/artifacts/artifact-platforms';
+import { artifactDisplayName, cleanArtifactName, MAX_ARTIFACT_URL_LENGTH, MAX_TASK_ARTIFACTS } from '../../../shared/artifacts/task-artifacts';
 import type { TaskArtifact, TaskArtifactInput } from '../../../shared/types';
 
 const SHAPE_HINT = 'Send a list such as [{ "url": "https://www.figma.com/design/abc/Checkout", "name": "Checkout flow" }]; "name" is optional.';

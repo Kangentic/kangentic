@@ -1,11 +1,11 @@
 import { create, type StateCreator } from 'zustand';
 import { refreshPinnedStore, sharedModuleState } from './hmr-store-pin';
-import { readPanelPlaces } from '../../shared/command-terminal-panel';
+import { readPanelPlaces } from '../utils/command-terminal-panel';
 import type { AppConfig, CommandTerminalPanelPlaces, ConfigSetResult, DeepPartial, AgentDetectionInfo, OnboardingBaseline, OnboardingStepKey, SerializedWorkspace, ThemeMode } from '../../shared/types';
-import type { CommandTerminalRailState } from '../../shared/command-terminal-rail';
+import type { CommandTerminalRailState } from '../../shared/command-terminal/command-terminal-rail';
 import { DEFAULT_CONFIG, resolveTheme } from '../../shared/types';
-import { deepMergeConfig } from '../../shared/object-utils';
-import { hasModelIdShape, parseModelId } from '../../shared/model-id';
+import { deepMergeConfig } from '../../shared/config/object-utils';
+import { hasModelIdShape, parseModelId } from '../../shared/agent/model-id';
 import { reportRendererFailure } from '../utils/renderer-failure';
 import { invalidateAllProjects } from './project-cache';
 
@@ -176,6 +176,10 @@ interface ConfigStore {
   // -- Settings panel UI --
   settingsOpen: boolean;
   setSettingsOpen: (open: boolean) => void;
+  /** Close Settings because the user went somewhere from the app's chrome (a rail
+   *  item, the Command Terminal, the status bar). Returns whether it was open, so a
+   *  caller can tell "uncover what is already under it" from "open something". */
+  leaveSettings: () => boolean;
   /** Last settings tab the user viewed, so closing and reopening the panel
    *  returns to the same section instead of resetting to the first tab. */
   lastSettingsTab: string | null;
@@ -655,6 +659,12 @@ const configStoreInitializer: StateCreator<ConfigStore> = (set, get) => {
         });
         refreshConfigs().then((configs) => set(withSeededWorkspace(configs)));
       }
+    },
+
+    leaveSettings: () => {
+      if (!get().settingsOpen) return false;
+      get().setSettingsOpen(false);
+      return true;
     },
 
     setLastSettingsTab: (tabId) => {

@@ -149,6 +149,35 @@ export function boundCache(
 }
 
 /**
+ * Whether the range on screen has a cost: 'known', 'unknown', or 'awaiting'
+ * when no range has been read yet.
+ *
+ * The Cost / Tokens switch shows only when cost is known. Read from the active
+ * range alone, it left the toolbar for as long as an unread range took to load,
+ * and the range buttons beside it moved under the pointer that had just clicked
+ * one. So while the active range's read is out, the answer is the newest read
+ * range's. A read that failed, or a range that is read and has no cost, is
+ * 'unknown'. Exported for tests.
+ */
+export type CostKnownState = 'known' | 'unknown' | 'awaiting';
+
+export function resolveCostKnown(
+  activeKey: string | null,
+  cache: Record<string, DashboardCacheEntry>,
+  error: string | null,
+): CostKnownState {
+  const active = activeKey ? cache[activeKey] : undefined;
+  if (active) return active.payload.kpis.costKnown ? 'known' : 'unknown';
+  if (error) return 'unknown';
+  let newest: DashboardCacheEntry | null = null;
+  for (const entry of Object.values(cache)) {
+    if (newest === null || entry.fetchedAt > newest.fetchedAt) newest = entry;
+  }
+  if (newest === null) return 'awaiting';
+  return newest.payload.kpis.costKnown ? 'known' : 'unknown';
+}
+
+/**
  * The scope actually queried: the explicitly-viewed project when set, else
  * the app's current project. A stored 'project' preference degrades to 'all'
  * when neither exists (welcome screen with no explicit pick) WITHOUT

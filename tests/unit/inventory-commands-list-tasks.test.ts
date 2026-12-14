@@ -89,6 +89,20 @@ describe('handleListTasks position reporting', () => {
     ]);
   });
 
+  it('lists a column with an agent limit in the order the board draws it', () => {
+    mockSwimlaneRepoList.mockReturnValue([{ ...TODO_LANE, max_agents: 1 }]);
+    mockTaskRepoList.mockReturnValue(GAPPED_TODO_TASKS);
+    const context = {
+      ...makeContext(),
+      readRunGroups: () => (taskId: string) => ({ 'uuid-c': 'holding', 'uuid-b': 'inLine' } as const)[taskId] ?? 'parked',
+    } as unknown as CommandContext;
+
+    const response = handleListTasks({ column: 'To Do' }, context);
+
+    expect((response.data as Array<{ id: string; position: number }>).map(({ id, position }) => [id, position]))
+      .toEqual([['uuid-c', 0], ['uuid-b', 1], ['uuid-a', 2]]);
+  });
+
   it('resets the ordinal per column when listing every column at once', () => {
     mockSwimlaneRepoList.mockReturnValue([TODO_LANE, REVIEW_LANE]);
     mockTaskRepoList.mockImplementation((swimlaneId: string) => {

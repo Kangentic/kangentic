@@ -84,8 +84,16 @@
  *   appendBackgroundStop       { toolField, tools, when, unless, idSources }
  *                              -> likewise a background_shell_end for the id the
  *                                 stop names. Both read the BackgroundCallMatch shape
- *                                 (src/shared/background-command-spec.ts), and both
+ *                                 (src/shared/agent/background-command-spec.ts), and both
  *                                 take only an id matching SHELL_ID_PATTERN.
+ *   appendBackgroundHold       { path[], holdId, expiresAfterMs }
+ *                              -> for a CLI that reports "everything is done" as one boolean:
+ *                                 false at `path` ALSO writes a background_shell_start for
+ *                                 holdId (with expiresAfterMs) before the hook's own event,
+ *                                 true a background_shell_end for it, anything else nothing.
+ *   dropWhenFieldsDiffer       { field, otherField } -> no line at all, appended ones included,
+ *                                 when both top-level fields are strings and differ (a hook
+ *                                 that fired for a subagent's conversation, not the session's).
  *   setWaitKind                { kind }             -> event.waitKind = kind, when kind is
  *                                 'question' or 'approval' (`PermissionWaitKind`).
  *   setWaitKindWhen            { path[], equals, to } -> event.waitKind = to when
@@ -105,6 +113,8 @@
  *                                 actions (or absent, with allowNoAction). event.urlsTitle =
  *                                 the string at titlePath. For a tool that publishes
  *                                 something with a link (Claude's Artifact tool).
+ *                                 event.urlsMissing = true when such a call
+ *                                 answered with no link.
  *   replyJson                  { reply }            -> the hook's answer on stdout: the
  *                                 process writes JSON(reply) before it touches the events
  *                                 file, and it is the only stdout the bridge ever writes.
@@ -207,7 +217,7 @@ function trimUrlTail(candidate) {
 // BEGIN background-call-match
 // Shared verbatim by event-bridge.js and background-shell-hint-bridge.js (a
 // workspace copy of either bridge is one file, so it cannot require a module). The shape is
-// BackgroundCallMatch in src/shared/background-command-spec.ts.
+// BackgroundCallMatch in src/shared/agent/background-command-spec.ts.
 // tests/unit/background-call-match-parity.test.ts keeps the two copies equal.
 const BACKGROUND_MATCH_SCAN_CAP = 64 * 1024;
 // Mirrors `looksLikeShellId` (src/main/activity-engine/background-shell/looks-like-shell-id.ts).
@@ -312,7 +322,8 @@ function isWaitKind(value) {
 /**
  * The events.jsonl lines one hook call reports, in the order they are written:
  * any appended background events, then the hook's own event unless a gate
- * suppressed it, then any trailing permission wait. Pure apart from
+ * suppressed it, then any trailing permission wait. None for a call a
+ * `dropWhenFieldsDiffer` directive found is not the session's own. Pure apart from
  * `logError`, which receives each diagnostic.
  *
  * @param {{ eventType: string, directives: string[], input: string, now: number,
@@ -336,6 +347,10 @@ function transformHookEvent(options) {
   // event is dropped (no append). Tracked here so the suppression survives the
   // rest of the directive loop.
   let suppressed = false;
+
+  // A dropWhenFieldsDiffer directive found the call is not the session's own:
+  // nothing is written for it, an appended event included.
+  let dropped = false;
 
   // Events an append* directive reports beside the hook's own event, written
   // before it. They do not depend on the main event: a suppressed main event
@@ -573,6 +588,30 @@ function transformHookEvent(options) {
         if (stop) appended.push({ ts: event.ts, type: 'background_shell_end', tool: stop.tool.slice(0, FIELD_CAP), detail: stop.id });
         break;
       }
+      case 'appendBackgroundHold': {
+        // "Is everything done" as one boolean, on the turn end: false opens the
+        // one hold, true closes it. A payload without it reports nothing.
+        if (typeof payload.holdId !== 'string' || !SHELL_ID_PATTERN.test(payload.holdId)) {
+          logBridgeError(`invalid appendBackgroundHold payload: ${JSON.stringify(payload)}`);
+          break;
+        }
+        const settled = valueAtPath(ctx, payload.path);
+        if (settled === false) {
+          const start = { ts: event.ts, type: 'background_shell_start', detail: payload.holdId };
+          if (Number.isFinite(payload.expiresAfterMs) && payload.expiresAfterMs > 0) start.expiresAfterMs = payload.expiresAfterMs;
+          appended.push(start);
+        } else if (settled === true) {
+          appended.push({ ts: event.ts, type: 'background_shell_end', detail: payload.holdId });
+        }
+        break;
+      }
+      case 'dropWhenFieldsDiffer': {
+        if (!ctx || typeof payload.field !== 'string' || typeof payload.otherField !== 'string') break;
+        const value = ctx[payload.field];
+        const otherValue = ctx[payload.otherField];
+        if (typeof value === 'string' && typeof otherValue === 'string' && value !== otherValue) dropped = true;
+        break;
+      }
       case 'setWaitKind': {
         if (isWaitKind(payload.kind)) event.waitKind = payload.kind;
         else logBridgeError(`invalid setWaitKind kind: ${payload.kind}`);
@@ -616,12 +655,15 @@ function transformHookEvent(options) {
           const allowed = Array.isArray(payload.actions) ? payload.actions : [];
           if (action == null ? payload.allowNoAction !== true : !allowed.includes(action)) break;
         }
+        // From here the tool ran a publish. One that answers with no link says so
+        // (`urlsMissing`), so a Publish waiting on it can tell a result it could
+        // not read from a publish that never ran.
         const response = valueAtPath(ctx, payload.responsePath);
-        if (response == null) break;
+        if (response == null) { event.urlsMissing = true; break; }
         let text;
         try {
           text = typeof response === 'string' ? response : JSON.stringify(response);
-        } catch { break; }
+        } catch { event.urlsMissing = true; break; }
         // `limit` keeps the first few: a result names what it published first,
         // and can go on to name other things (the type an artifact was made from).
         const limit = Number.isInteger(payload.limit) && payload.limit > 0 ? Math.min(payload.limit, URL_LIMIT) : URL_LIMIT;
@@ -634,7 +676,7 @@ function transformHookEvent(options) {
           urls.push(url);
           if (urls.length >= limit) break;
         }
-        if (urls.length === 0) break;
+        if (urls.length === 0) { event.urlsMissing = true; break; }
         event.urls = urls;
         const title = valueAtPath(ctx, payload.titlePath);
         if (typeof title === 'string' && title.trim().length > 0) event.urlsTitle = title.trim().slice(0, URL_TITLE_CAP);
@@ -647,6 +689,8 @@ function transformHookEvent(options) {
         logBridgeError(`unknown directive kind: ${kind}`);
     }
   }
+
+  if (dropped) return [];
 
   // An emitOnlyWhenDetailMatches gate failed: drop the hook's own event. An
   // appended background event still lands.

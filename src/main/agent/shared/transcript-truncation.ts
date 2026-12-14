@@ -17,7 +17,7 @@
  */
 
 import type { TranscriptEntry } from '../../../shared/types';
-import { truncationNoticeText } from '../../../shared/conversation-history';
+import { truncationNoticeText } from '../../../shared/conversation/conversation-history';
 
 /**
  * Largest span of SOURCE bytes any adapter's `parseTranscript` reads. Above

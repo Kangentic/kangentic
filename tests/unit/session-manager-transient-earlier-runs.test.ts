@@ -35,7 +35,7 @@ import { EventType } from '../../src/shared/types';
 import { SessionManager, type EarlierRunsSource } from '../../src/main/pty/session-manager';
 import type { ManagedSession, SessionRegistry } from '../../src/main/pty/session-registry';
 import type { SessionTelemetry } from '../../src/main/activity-engine/session-telemetry';
-import type { ToolCallTotals } from '../../src/shared/tool-call-totals';
+import type { ToolCallTotals } from '../../src/main/usage-stats/tool-call-totals';
 
 /** What a source would return for a task session's track; a transient session must never see it. */
 const EARLIER_TOTALS: ToolCallTotals = {

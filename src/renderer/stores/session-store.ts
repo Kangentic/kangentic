@@ -2,10 +2,11 @@ import { create, type StateCreator } from 'zustand';
 import { ACTIVITY_TAB, type Session, type SessionUsage, type SessionEvent } from '../../shared/types';
 import { reportRendererFailure } from '../utils/renderer-failure';
 import { useProjectStore } from './project-store';
+import { useUpdaterStore } from './updater-store';
 import { useConfigStore } from './config-store';
 import type { SessionStore, PendingTuiAnchor } from './session-store/types';
 import { buildSessionByTaskId, hasSessionState, withSessionUpserted, withoutSessionsIndexed } from './session-store/session-index';
-import { isLiveSessionStatus } from '../../shared/session-liveness';
+import { isLiveSessionStatus } from '../../shared/sessions/session-liveness';
 import { createTaskChangesPanelSlice } from './session-store/task-changes-panel-slice';
 import { createTransientSessionSlice, type TransientSessionEntry } from './session-store/transient-session-slice';
 import { createShellPaneSlice, type PreservedShellPaneState } from './session-store/shell-pane-slice';
@@ -13,6 +14,7 @@ import { planTransientRecovery } from './session-store/transient-recovery';
 import { registerSessionLifecycleHooks } from './session-lifecycle-hooks';
 import { mergeRateLimitSnapshot } from '../utils/rate-limit-window';
 import { claimArrivalFocus } from '../utils/terminal-arrival-focus';
+import { forgetReasonStarts, noteReasonStart } from '../utils/activity-reason-start';
 import { refreshPinnedStore, sharedModuleState } from './hmr-store-pin';
 
 const MAX_EVENTS_PER_SESSION = 500;
@@ -295,9 +297,11 @@ const sessionStoreInitializer: StateCreator<SessionStore> = (set, get, api) => (
   detailTaskId: null,
   detailTaskInitialEdit: false,
   taskEditRequest: null,
+  artifactsViewRequest: null,
   dialogSessionIds: [],
   remoteDetailTaskIds: [],
   mobileTerminalStreamedSessionIds: [],
+  terminalsElsewhere: [],
   pendingDetailWindowsProjectId: null,
   sessionsHydrated: false,
   scrollToEventKey: null,
@@ -508,6 +512,10 @@ const sessionStoreInitializer: StateCreator<SessionStore> = (set, get, api) => (
           }, nowMs);
         }
       }
+    }
+    if (cachedReasons) {
+      const receivedAt = Date.now();
+      for (const [sessionId, reason] of Object.entries(cachedReasons)) noteReasonStart(sessionId, reason, receivedAt);
     }
     set({
       sessions: mergedSessions,
@@ -735,7 +743,8 @@ const sessionStoreInitializer: StateCreator<SessionStore> = (set, get, api) => (
   // `.claude/rules/agent-driven-focus.md`). So this is where an open resumes a
   // task the idle timeout paused. A switch back to a project asks for the windows
   // it restores on its own (`resumeRestoredTasks`). An edit open is the form,
-  // not the agent.
+  // not the agent. It is also where an open closes the Updates page, which a
+  // launch can open on by itself and which would cover the task.
   //
   // An edit open also raises `taskEditRequest`, in the same write. The flag
   // above reaches only a window this open creates. A task whose window is
@@ -748,11 +757,17 @@ const sessionStoreInitializer: StateCreator<SessionStore> = (set, get, api) => (
       detailTaskId: id,
       detailTaskInitialEdit: editRequested,
       taskEditRequest: editRequested ? { taskId: id } : state.taskEditRequest,
+      // Only the chip's open carries it, and every other open drops it.
+      artifactsViewRequest: id !== null && options?.artifactsView ? { taskId: id } : null,
     }));
+    if (id) useUpdaterStore.getState().closePage();
     if (id && !options?.initialEdit) get().resumeOnOpen(id);
   },
   // A new object every time, which is what makes a repeat request a change.
   requestTaskEdit: (taskId) => set({ taskEditRequest: { taskId } }),
+  takeArtifactsViewRequest: (taskId) => {
+    if (get().artifactsViewRequest?.taskId === taskId) set({ artifactsViewRequest: null });
+  },
   claimDialogSession: (sessionId) =>
     set((state) =>
       state.dialogSessionIds.includes(sessionId)
@@ -821,6 +836,7 @@ const sessionStoreInitializer: StateCreator<SessionStore> = (set, get, api) => (
   },
 
   removeSession: (sessionId) => {
+    forgetReasonStarts([sessionId]);
     set((state) => (
       // Same reference when nothing is held: Zustand skips the notify, so a
       // removal for a session this window never saw (another project's, or a
@@ -860,6 +876,9 @@ const sessionStoreInitializer: StateCreator<SessionStore> = (set, get, api) => (
   },
 
   updateActivity: (sessionId, state, reason) => {
+    // The Activity column names a reason only once it has lasted a while. Noted
+    // before the set, so the updater stays pure.
+    if (reason !== undefined) noteReasonStart(sessionId, reason, Date.now());
     set((s) => {
       const updates: Partial<SessionStore> = {
         sessionActivity: { ...s.sessionActivity, [sessionId]: state },

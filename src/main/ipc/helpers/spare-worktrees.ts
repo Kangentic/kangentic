@@ -1,4 +1,4 @@
-import { worktreeFolderFromPath } from '../../../shared/worktree-folder';
+import { worktreeFolderFromPath } from '../../git/worktree-folder';
 import { worktreeSkipBeforeBase } from '../../git/worktree-manager';
 import { remoteWorktreeBackendFor } from '../../git/remote-worktree';
 import type { SpareInputs, SpareProjectHooks } from '../../git/spare-worktree';

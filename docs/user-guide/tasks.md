@@ -108,7 +108,7 @@ message once more.
 - The Done list, a Workflows card and an Agent Monitor card draw both the same way. The task detail keeps both on one row under the description, priority first, and the backlog table keeps the meter inside a tinted pill
 - **Task card status** - each card shows a contextual status bar at the bottom:
   - A spinning indicator and model name with context percentage when the agent is actively working
-  - An amber mark when the agent is waiting on you, shaped by why: an envelope when it finished its turn, a pennant when it finished and the board has stopped until you act, a speech bubble when it asked you a question (or did not say what it waits for), and a quartered shield when it wants a tool or a plan approved. Hover it for how long ("Asking you a question for 2m"); the pennant has no tip, so open the task to read why. The sidebar keeps one amber count for all four
+  - An amber mark when the agent is waiting on you, shaped by why: an envelope when it finished its turn, a pennant when it finished and the board has stopped until you act (a stalled workflow task wears it with no agent running, too), a speech bubble when it asked you a question (or did not say what it waits for), and a quartered shield when it wants a tool or a plan approved. Hover it for how long ("Asking you a question for 2m"); the pennant has no tip, so open the task to read why. The sidebar keeps one amber count for all four
   - "Starting agent..." or "Resuming agent..." during session startup
   - An agent whose CLI streams no live telemetry shows its adapter's own label in place of that spinner (for example "Telemetry: TUI only"; see `liveTelemetryUnsupported` in [Optional adapter properties](../integrations/agents/optional-properties.md))
   - "Next in line..." or "2 tasks ahead..." with a clock when waiting for a slot. The tip says what it waits for: its column's [one agent at a time](columns-and-automations.md#running-one-agent-at-a-time), or a free agent slot under Max concurrent sessions
@@ -121,26 +121,32 @@ message once more.
 ## Artifacts
 
 A task keeps links to what it is built from and what it produces: a Figma file, a requirements
-document, a diagram, a page an agent published. They show as a chip on the card, as a button in
-the task window's header, and as a count on a completed task's strip. On the card the chip comes
-after the issue and before the PR. Two pills split the row in halves, and with all three the PR
-takes a second row. A name that fits is centered, and a longer one is cut at the right edge.
+document, a diagram, a page an agent published. They show as a chip on the card, in the Artifacts
+view that the task window's header button opens, and as a count on a completed task's strip. On the
+card the chip comes after the issue and before the PR. Two pills split the row in halves, and with
+all three the PR takes a second row. A name that fits is centered, and a longer one is cut at the
+right edge.
 
-- **One artifact**: the chip shows the tool's logo and the artifact's name, and a click opens it.
-- **Several**: the chip shows a count, and a click opens a menu that lists them. Arrow keys move
-  between rows, Enter opens one, and Escape closes the menu.
+Pages and canvases an agent saves with `kangentic_artifact_save` are not links. They are local
+artifacts, kept in the project and counted on the same chip. See
+[Artifact tools](../integrations/mcp-server/artifact-tools.md).
 
-A click opens your default browser, and Ctrl click (Cmd on macOS) opens the Kangentic browser beside
-the task's terminal while its agent is running. Settings > Behavior > Links swaps the two.
+The chip shows the first artifact's name, with a chevron when there are more. A link on the card
+always opens in your default browser, whatever **Click opens links in** says. With one page or
+canvas, a click opens the task's window on the [Artifacts view](task-detail.md#artifacts-view).
+With more, a click opens a menu of them, newest first, each with its latest version and age, and a
+share icon on one you published. A link row opens the link, a page or canvas row opens it in the
+view, and **Edit artifacts** opens the view.
+In the view, a click on a link shows
+a copy of its page, and Ctrl click (Cmd on macOS) opens it in your default browser.
 
 Links get onto a task three ways:
 
 - **You add them.** Open the task's edit form, click **Add artifact** under the Branch and Pull
   request row, and paste a link. Each artifact is a row there: its name over its link, a pencil that
-  renames it in place and a remove button. The menu's **Edit artifacts** opens the form with the
-  add field ready. When a task's links were published from two agent accounts, the menu and this
-  form also name each link's account and when it was published, and the newer copy of a page comes
-  first.
+  renames it in place and a remove button. When a task's links were published from two agent
+  accounts, this form also names each link's account and when it was published, and the newer copy
+  of a page comes first.
 - **An agent adds them**, with the `kangentic_update_task` tool, when you ask it to or when it has
   one to share.
 - **Kangentic finds them.** A recognised link in the task's description, a page the agent
@@ -157,7 +163,7 @@ site.
 
 Dragging between active columns (e.g., Executing to Code Review) keeps the session alive. If the target column has a **Send message to agent** automation (e.g., `/code-review`), it is typed straight into the running agent as keystrokes - no suspend, no restart. A suspend and respawn happens only when the move needs one for its own reasons (the destination changes the model or effort); in that case the message rides along as the resume prompt instead. An agent whose resume takes no prompt gets it typed in once it is back. The source column's exit automations run first, while its session is still attached, and the destination's remaining enter automations run after the move lands.
 
-While you drag a card into another column, the cards there part at the slot it would take, and a dimmed copy of the card holds that slot. Releasing the card places it at that slot. A card dragged out of Done onto a column is restored to the same slot.
+While you drag a card into another column, the cards there part at the slot it would take, and a dimmed copy of the card holds that slot. Releasing the card places it at that slot. A card dragged out of Done onto a column is restored to the same slot. A column that runs [one agent at a time](columns-and-automations.md#running-one-agent-at-a-time) keeps its running card on top and its paused cards at the bottom, so the gap opens between them.
 
 The agent keeps its conversation across these moves; the message is the only new input it sees. A new project has no messages configured, so by default these moves simply carry the session along.
 
@@ -169,7 +175,7 @@ A message for a column that runs no agent is held until the task's next agent st
 
 ## Complete a Task
 
-Drag to Done. The worktree directory is moved aside at once and its files are deleted in the background to reclaim disk, never while another task's setup script runs. The session is suspended (not destroyed), the task is archived, and the conversation ID is preserved. The branch is deleted too when **git.autoCleanup** is on (the default) and kept when it is off. A clean move happens silently; a confirmation dialog appears only when the move would destroy real work - uncommitted files, or commits that exist only on the local branch about to be deleted - and it spells out exactly what is at risk (worktree deleted, branch kept or deleted, session history kept). A branch whose changes are already in its base, such as a squash-merged one, has no such commits. If you later unarchive the task and drag it to an active column, Kangentic recreates the worktree and the agent resumes with full conversation context.
+Drag to Done. The worktree directory is moved aside at once and its files are deleted in the background to reclaim disk, never while another task's setup script runs. The session is suspended (not destroyed), the task is archived, and the conversation ID is preserved. The branch is kept. A clean move happens silently; a confirmation dialog appears when the worktree has uncommitted files, which are lost, or, with **git.autoCleanup** on (the default), when the branch has commits on no remote, which stay on it. A branch whose changes are already in its base, such as a squash-merged one, has no such commits. If you later unarchive the task and drag it to an active column, Kangentic recreates the worktree and the agent resumes with full conversation context. The task's local artifacts stay with it, unless [Settings > Artifacts](settings.md#artifacts) > When moved to Done is Delete, which removes them on the move.
 
 Anything the task's agent left running in its folder, such as a dev server it started in the background, is stopped before the worktree is removed. When that happens a toast gives the counts, and a click on it lists each process with a **Stop** button for any that kept running: a window the agent opened, a tmux server, or a tool other work also uses (another task, or a command running in one of your terminals). A process that exits on its own after that reads **Ended** in the list, and the toast closes once nothing it named is still running. The same happens when a task returns to To Do or is deleted. Turn it off with [Stop Leftover Processes](settings.md#behavior-settings); the toast then lists what kept running and stops nothing.
 
@@ -192,9 +198,9 @@ Right-click any task card on the board to open a context menu with:
 - **Open workflow** - on a task in a workflow (see [Workflows](workflows.md#workflows))
 - **New workflow** - on a To Do task in no workflow: a new workflow with this task as its brief
 - **Move to** - submenu listing all other columns as move targets
-- **Backlog** - send the task back to the backlog (cleans up session and worktree)
+- **Backlog** - send the task back to the backlog (cleans up session and worktree, and removes its local artifacts)
 - **Archive** - move the task to Done and archive it
-- **Delete** - permanently delete the task, session, and worktree
+- **Delete** - permanently delete the task, session, worktree and local artifacts
 
 The last group holds only the actions that take a task off the active board. Everything else that
 acts on the task sits above the bottom divider, and Move to has its own section between the two
@@ -209,4 +215,4 @@ rather than its worktree.
 
 ## Return to To Do
 
-Drag to To Do to reset the task to "not started": the session is killed and its history wiped, what its agent left running is stopped (see [Complete a Task](#complete-a-task)), and the worktree is removed (the branch too, when **git.autoCleanup** is on). A task that did its own work also drops its PR link, so the next run links its own PR. A PR link you typed onto a task that never started stays. When the reset would destroy pending changes, a confirmation dialog warns that the worktree and session history will be lost before anything happens. If you drag back to an active column, a fresh session starts in a fresh worktree.
+Drag to To Do to reset the task to "not started": the session is killed and its history wiped, what its agent left running is stopped (see [Complete a Task](#complete-a-task)), and the worktree is removed (the branch too, when **git.autoCleanup** is on). A task that did its own work also drops its PR link, so the next run links its own PR. A PR link you typed onto a task that never started stays. When the reset would destroy pending changes, a confirmation dialog warns that the worktree and session history will be lost before anything happens. Its local artifacts stay. If you drag back to an active column, a fresh session starts in a fresh worktree.

@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CURSOR_SUFFIX, parsePhysicalFrame } from '../../scripts/lib/demo-frame-serializer.js';
-import { wcwidthV11 } from '../../src/shared/xterm-unicode11';
+import { wcwidthV11 } from '../../src/shared/terminal/xterm-unicode11';
 
 const FIXTURES_DIR = path.resolve(__dirname, '..', 'captures', 'fixtures', 'demo');
 

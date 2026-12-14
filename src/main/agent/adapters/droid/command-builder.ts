@@ -1,20 +1,22 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { quoteArg, isUnixLikeShell, toForwardSlash } from '../../../../shared/paths';
+import { quoteArg, isUnixLikeShell, toForwardSlash } from '../../../shared/paths';
 import { interpolateTemplate } from '../../shared/template-utils';
 import { ensureLocalGitExcludes } from '../../shared/git-exclude';
 import { cliPathForTarget, type CliTarget } from '../../shared/cli-target';
-import { kangenticMcpServer } from '../../shared/kangentic-mcp-server';
+import { kangenticMcpRelay, kangenticMcpRelayEnv, mcpRelayState } from '../../shared/kangentic-mcp-server';
+import { KANGENTIC_MCP_TOKEN_ENV } from '../../shared/mcp-relay-env';
 import { resolveBridgeScript } from '../../shared/bridge-utils';
 import { encodeHookSpec } from '../../shared/hook-utils';
+import { appendedSystemPrompt } from '../../shared/appended-system-prompt';
+import { buildDesignEditCommand, designEditMatcher } from '../../shared/design-edit-hook';
 import {
-  BROWSER_POLICY_PROMPT,
   browserPolicyMatcher,
   buildBrowserPolicyCommand,
 } from '../../shared/browser-policy-hook';
 import { prepareWslHookTransport, wslHookEventCommand, wslHookReplyCommand } from '../../shared/wsl-hook-transport';
 import { PATHS } from '../../../config/paths';
-import { buildDroidHookSettings, droidBrowserPolicySpec, DROID_HOOK_SHELL } from './hook-manager';
+import { buildDroidHookSettings, droidBrowserPolicySpec, droidDesignEditSpec, DROID_HOOK_SHELL, DROID_WSL_HOOK_COPY_NAME } from './hook-manager';
 import { droidBrowserServerNames } from './browser-servers';
 import type { PermissionMode } from '../../../../shared/types';
 
@@ -27,8 +29,8 @@ import type { PermissionMode } from '../../../../shared/types';
  *
  * Every other flag below is from Droid 0.218.0's own `droid --help` (read
  * 2026-11-03) and Factory's CLI reference
- * (https://docs.factory.com/droid-cli/cli-reference.md), and none was run
- * against a signed-in TUI:
+ * (https://docs.factory.com/droid-cli/cli-reference.md). All but
+ * `--append-system-prompt` have since run in 1.30.0's TUI on Windows:
  *   - `--settings <path>`: "runtime settings file merged for this process
  *     only". The one file Kangentic passes holds only its hooks
  *     (`hook-manager.ts`); model, BYOK `customModels[]` and the rest of the
@@ -41,17 +43,17 @@ import type { PermissionMode } from '../../../../shared/types';
  * Model selection stays in the TUI (`/model`, Ctrl+N): 0.218.0's interactive
  * `--help` lists no `--model` flag, only `droid exec --help` does.
  *
- * MCP used to be manual here, on the grounds that Droid exposes no
- * `--mcp-config` flag and the alternatives were all stateful. That is no
- * longer the whole picture: Droid expands `${NAME}` against the process
- * environment inside `headers` values at connect time, and never rewrites
- * the file with the expanded value. So Kangentic writes a project-scoped
- * `<cwd>/.factory/mcp.json` containing only the env var NAME, and supplies
- * the value through `buildEnv`. No secret reaches disk, and
- * `~/.factory/mcp.json` is never touched.
+ * MCP: Droid has no `--mcp-config` flag, and its `--settings` file carries no
+ * servers. What it reads is `<cwd>/.factory/mcp.json`, one file for every
+ * session in the folder. So Kangentic's entry there is a stdio relay that names
+ * no session, and each session's URL and token travel in its own environment
+ * (`buildEnv`), which Droid passes to the servers it starts. The entry is the
+ * same for every session, so an approval the user gives its tools once holds:
+ * Factory ties a saved one to the server's configuration. No secret reaches
+ * disk, and `~/.factory/mcp.json` is never touched.
  *
- * Verified against droid 0.189.0: `droid mcp list` in a directory carrying
- * the file below reports `kangentic  http  connected  [project]`.
+ * Measured on Droid 1.30.0 (2026-12-10): two TUI sessions in one folder each
+ * reached their own URL through one entry, and still did after `/new`.
  *
  * Other notes:
  * - Resume uses `droid --resume <uuid>`, NOT the exec-only `-s` flag.
@@ -67,6 +69,10 @@ export interface DroidCommandOptions {
   /** The launch mode: Spec Mode or an autonomy level (`droidPermissionFlags`). */
   permissionMode: PermissionMode;
   projectRoot?: string;
+  /** Text for the system prompt, beside the Agent Browser policy. */
+  systemPrompt?: string;
+  /** The only folders a Design agent's file tools may write in. */
+  editFolders?: readonly string[];
   sessionId?: string;
   resume?: boolean;
   /** Accepted for parity; the adapter spawns the interactive TUI. */
@@ -85,12 +91,13 @@ export interface DroidCommandOptions {
    */
   mcpServerEnabled?: boolean;
   mcpServerUrl?: string;
-  /** Delivered via `buildEnv`; the config file holds only the var NAME. */
+  /** Delivered via `buildEnv`, as the URL is. */
   mcpServerToken?: string;
   /**
-   * A Droid installed in a WSL distro (`CommandOptions.cliTarget`): named by
-   * the path the distro sees, its working directory too, and on NAT
-   * networking given Kangentic's server as the WSL hook transport's bridge.
+   * A Droid installed in a WSL distro or on an SSH host
+   * (`CommandOptions.cliTarget`): named by the path it sees, its working
+   * directory too, and given Kangentic's server as the WSL hook transport's
+   * script.
    */
   cliTarget?: CliTarget | null;
   /** Carry the submitted prompt's text in the Prompt event (a Command Terminal's namer). */
@@ -132,9 +139,6 @@ export function droidPermissionFlags(mode: PermissionMode): string[] {
   }
 }
 
-/** Env var Droid expands inside the mcp.json header value at connect time. */
-export const KANGENTIC_MCP_TOKEN_ENV = 'KANGENTIC_MCP_TOKEN';
-
 /** The per-session settings file, in the session's own folder beside events.jsonl. */
 export const DROID_HOOK_SETTINGS_FILE = 'droid-settings.json';
 
@@ -142,48 +146,46 @@ export const DROID_HOOK_SETTINGS_FILE = 'droid-settings.json';
 export function droidMcpWiringEnabled(
   options: DroidCommandOptions,
 ): options is DroidCommandOptions & { mcpServerUrl: string; mcpServerToken: string } {
-  return (
-    options.mcpServerEnabled !== false
-    && Boolean(options.mcpServerUrl)
-    && Boolean(options.mcpServerToken)
-  );
+  if (options.mcpServerEnabled === false || !options.mcpServerUrl || !options.mcpServerToken) return false;
+  // A distro's or a host's relay publishes into the session's own folder, which
+  // only a session with an events file has.
+  return !options.cliTarget || Boolean(options.eventsOutputPath);
+}
+
+/** Whether an entry is one a CLI starts, as the relay's is. */
+function isStdioEntry(entry: unknown): boolean {
+  return typeof entry === 'object' && entry !== null && (entry as { type?: unknown }).type === 'stdio';
 }
 
 /**
- * Kangentic's entry in `.factory/mcp.json`. The URL for a Droid on this
- * machine or in a distro on mirrored networking. A distro on NAT networking
- * cannot reach this machine's loopback, so it gets the WSL hook transport's
- * stdio bridge, prepared in the session's own directory, with the token
- * passed to the bridge in its `env` as the same `${KANGENTIC_MCP_TOKEN}`
- * reference (Factory's MCP docs: Droid expands `${VAR}` in a server's `env`
- * and `headers` at load time). Like the URL, the bridge's script path is the
- * last session's to write it; a sibling's Droid connected at its own start.
- * Null when the bridge cannot be prepared: the session then runs without
- * Kangentic's tools, as one whose server failed to start would.
+ * Kangentic's entry in `.factory/mcp.json`: the relay, the same bytes for
+ * every session in the folder (`kangenticMcpRelay`). It has no `env` block,
+ * since Droid passes its own environment to the server.
+ *
+ * On this machine the relay needs the user's node. Without one, the entry is
+ * this session's URL, which the folder's next session rewrites. When the node
+ * lookup has not answered, that URL never replaces a relay already in the file,
+ * which a running session's entry may be.
+ *
+ * Null leaves the file alone: that case, and a relay that cannot be prepared,
+ * whose session then runs without Kangentic's tools.
  */
 function droidKangenticMcpEntry(
   options: DroidCommandOptions & { mcpServerUrl: string; mcpServerToken: string },
+  existing: unknown,
 ): Record<string, unknown> | null {
-  const tokenReference = `\${${KANGENTIC_MCP_TOKEN_ENV}}`;
   const place = options.cliTarget ?? null;
-  if (place) {
-    if (!options.eventsOutputPath) return null;
+  const relayState = mcpRelayState(place);
+  if (relayState === 'yes') {
     try {
-      const server = kangenticMcpServer({
-        url: options.mcpServerUrl,
-        token: options.mcpServerToken,
-        place,
-        directory: path.dirname(options.eventsOutputPath),
-      });
-      if (server.kind === 'stdio') {
-        return { type: 'stdio', command: server.command, args: server.args, env: { [server.tokenEnv]: tokenReference } };
-      }
+      return { type: 'stdio', ...kangenticMcpRelay({ place, directory: options.cwd, copyName: DROID_WSL_HOOK_COPY_NAME }) };
     } catch (error) {
-      console.warn('[droid] Could not prepare the WSL MCP bridge; the session runs without Kangentic tools:', error);
+      console.warn('[droid] Could not prepare the MCP relay; the session runs without Kangentic tools:', error);
       return null;
     }
   }
-  return { type: 'http', url: options.mcpServerUrl, headers: { 'X-Kangentic-Token': tokenReference } };
+  if (relayState === 'unknown' && isStdioEntry(existing)) return null;
+  return { type: 'http', url: options.mcpServerUrl, headers: { 'X-Kangentic-Token': `\${${KANGENTIC_MCP_TOKEN_ENV}}` } };
 }
 
 export class DroidCommandBuilder {
@@ -203,18 +205,17 @@ export class DroidCommandBuilder {
     parts.push('--cwd', quoteArg(cliPathForTarget(options.cwd, place), shell));
 
     const settingsPath = this.writeHookSettings(options);
-    // This machine's form is the one measured on 0.218.0; a distro gets its own.
+    // This machine's path form is the one measured (0.218.0, 1.30.0); a distro gets its own.
     if (settingsPath) parts.push('--settings', quoteArg(place ? cliPathForTarget(settingsPath, place) : settingsPath, shell));
 
     parts.push(...droidPermissionFlags(options.permissionMode));
 
-    // The browser policy is one line, quoted for the host shell by quoteArg.
-    // It holds no quote, `$`, `%`, `!`, backtick or backslash, the characters
+    // One line, quoted for the host shell by quoteArg. Its only quote is an
+    // apostrophe, and it holds no `$`, `%`, `!`, backtick or backslash, the characters
     // that quoting cannot hold on every shell (pinned in
     // tests/unit/claude-browser-policy.test.ts).
-    if (options.browserAutomationEnabled === true) {
-      parts.push('--append-system-prompt', quoteArg(BROWSER_POLICY_PROMPT, shell));
-    }
+    const systemPrompt = appendedSystemPrompt(options);
+    if (systemPrompt) parts.push('--append-system-prompt', quoteArg(systemPrompt, shell));
 
     if (options.resume && options.sessionId) {
       // `--resume <uuid>` accepts the agent's own session UUID. The
@@ -264,12 +265,20 @@ export class DroidCommandBuilder {
           ? wslHookReplyCommand(wsl.hooks, wsl.place, 'browser-policy', encodeHookSpec(browserSpec))
           : buildBrowserPolicyCommand(DROID_HOOK_SHELL, toForwardSlash(resolveBridgeScript('browser-policy-bridge')), browserSpec),
       };
+      const designSpec = options.editFolders ? droidDesignEditSpec(options.editFolders, place) : null;
+      const designEdit = designSpec && {
+        matcher: designEditMatcher(designSpec),
+        command: wsl
+          ? wslHookReplyCommand(wsl.hooks, wsl.place, 'design-edit', encodeHookSpec(designSpec))
+          : buildDesignEditCommand(DROID_HOOK_SHELL, toForwardSlash(resolveBridgeScript('design-edit-bridge')), designSpec),
+      };
       const settings = buildDroidHookSettings(
         toForwardSlash(resolveBridgeScript('event-bridge')),
         toForwardSlash(options.eventsOutputPath),
         {
           capturePromptText: options.capturePromptText === true,
           browserPolicy,
+          designEdit,
           ...(wsl
             ? { eventCommand: (eventType: string, ...directives: string[]) => wslHookEventCommand(wsl.hooks, wsl.place, eventType, ...directives) }
             : {}),
@@ -288,9 +297,9 @@ export class DroidCommandBuilder {
    * Hide the Kangentic-written runtime files from git for the untracked
    * case. `<cwd>/.factory/mcp.json` gets the created-by-us carve-out: a
    * file already present may be the user's own project MCP config, possibly
-   * destined for a commit. The file holds no secret (the token is a
-   * `${KANGENTIC_MCP_TOKEN}` env reference), so this is purely about
-   * untracked-file noise in the task worktree.
+   * destined for a commit. Git shows Kangentic's entry in that one until the
+   * folder's last session ends. The entry holds no secret, but on this machine
+   * it names this install's path to the relay.
    */
   private seedGitExcludes(options: DroidCommandOptions): void {
     if (!droidMcpWiringEnabled(options)) return;
@@ -302,31 +311,30 @@ export class DroidCommandBuilder {
   }
 
   /**
-   * Write the project-scoped `<cwd>/.factory/mcp.json` entry for Kangentic's
-   * MCP server, preserving any servers the user configured there.
-   *
-   * The header value is the literal `${KANGENTIC_MCP_TOKEN}`, which Droid
-   * expands against the process environment when it opens the connection.
-   * Factory documents that the file is never rewritten with the expanded
-   * value, so the token stays out of version control even though this path
-   * is inside the user's repo. `removeMcpConfig` strips the entry on session
-   * exit so a stale URL does not linger.
+   * Write Kangentic's entry (`droidKangenticMcpEntry`) into the project's
+   * `<cwd>/.factory/mcp.json`, preserving any servers the user configured
+   * there. Written only when its bytes differ, so a session starting beside
+   * others in the folder leaves the file they loaded alone. `removeMcpConfig`
+   * strips the entry once the folder's last session ends.
    */
   writeMcpConfig(options: DroidCommandOptions): void {
     if (!droidMcpWiringEnabled(options)) return;
-    const entry = droidKangenticMcpEntry(options);
-    if (!entry) return;
 
     const factoryDir = path.join(options.cwd, '.factory');
     const configPath = path.join(factoryDir, 'mcp.json');
 
+    let existingText: string | null = null;
     let existing: { mcpServers?: Record<string, unknown> } = {};
     try {
-      const parsed = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
+      existingText = fs.readFileSync(configPath, 'utf-8');
+      const parsed = JSON.parse(existingText);
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) existing = parsed;
     } catch {
       // No existing config - start fresh.
     }
+
+    const entry = droidKangenticMcpEntry(options, existing.mcpServers?.kangentic);
+    if (!entry) return;
 
     const merged = {
       ...existing,
@@ -335,23 +343,25 @@ export class DroidCommandBuilder {
         kangentic: entry,
       },
     };
+    const mergedText = JSON.stringify(merged, null, 2);
+    if (mergedText === existingText) return;
 
     try {
       fs.mkdirSync(factoryDir, { recursive: true });
-      fs.writeFileSync(configPath, JSON.stringify(merged, null, 2));
+      fs.writeFileSync(configPath, mergedText);
     } catch (error) {
       console.error(`[droid] Failed to write MCP config: ${configPath}`, error);
     }
   }
 
   /**
-   * Environment injected into the Droid PTY, holding the value that the
-   * `${KANGENTIC_MCP_TOKEN}` reference in mcp.json resolves to. Shares
-   * `droidMcpWiringEnabled` with the config write.
+   * Environment injected into the Droid PTY: the URL and token its relay reads
+   * (`kangenticMcpRelayEnv`), which also fill the token reference of the URL
+   * entry. Shares `droidMcpWiringEnabled` with the config write.
    */
   buildDroidEnv(options: DroidCommandOptions): Record<string, string> | null {
     if (!droidMcpWiringEnabled(options)) return null;
-    return { [KANGENTIC_MCP_TOKEN_ENV]: options.mcpServerToken };
+    return kangenticMcpRelayEnv({ url: options.mcpServerUrl, token: options.mcpServerToken });
   }
 
   interpolateTemplate(template: string, variables: Record<string, string>): string {

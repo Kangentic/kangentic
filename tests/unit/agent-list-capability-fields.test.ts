@@ -123,6 +123,7 @@ describe('listAgents - supportsWorkflowAgent and kangenticMcp', () => {
       'captured-id': { ...buildFakeAdapter(), kangenticMcp: 'per-session', supportsCallerSessionId: false, capturesInteractiveSessionId: true },
       'not-read-only': { ...buildFakeAdapter(), kangenticMcp: 'per-session', supportsCallerSessionId: true, supportsReadOnlyLaunch: false },
       'no-session-id': { ...buildFakeAdapter(), kangenticMcp: 'per-session', supportsCallerSessionId: false },
+      'no-tools-on-turn-one': { ...buildFakeAdapter(), kangenticMcp: 'per-session', supportsCallerSessionId: true, kangenticMcpMissesFirstTurn: true },
       'shared-folder': { ...buildFakeAdapter(), kangenticMcp: 'shared-folder', supportsCallerSessionId: true },
       'no-mcp': { ...buildFakeAdapter(), supportsCallerSessionId: true, supportsReadOnlyLaunch: true },
     };
@@ -137,6 +138,7 @@ describe('listAgents - supportsWorkflowAgent and kangenticMcp', () => {
       'captured-id': true,
       'not-read-only': true,
       'no-session-id': false,
+      'no-tools-on-turn-one': false,
       'shared-folder': false,
       'no-mcp': false,
     });

@@ -337,7 +337,7 @@ describe('kangentic.local.json edge cases (real SQLite)', () => {
     // No color any more, and a second Done that the validator rejects.
     writeJson(localPath(), { columns: [{ id: 'lane-build' }, { name: 'Done' }] });
     const rejected = manager.applyConfig(PROJECT_ID, projectDir);
-    expect(rejected.warnings.join('\n')).toContain("duplicate column name 'Done'");
+    expect(rejected.warnings.join('\n')).toContain('duplicate column name "Done"');
     expect(swimlanes.getById('lane-build')!.color).toBe('#ff0000');
 
     writeJson(localPath(), { columns: [] });

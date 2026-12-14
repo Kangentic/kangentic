@@ -1,7 +1,7 @@
 import type { AgentAdapter } from '../agent/agent-adapter';
 import type { ShimLaunchStrategy } from '../agent/shared/shim-launch';
 import { commandLineLength } from '../agent/shared/prompt-budget';
-import { quoteArgKeepsNewlines } from '../../shared/paths';
+import { quoteArgKeepsNewlines } from '../shared/paths';
 import { isSlashCommand } from '../automations/turn-end/agent-message-delivery';
 import { commandLineLimit, launchRunsOnLinux, LINUX_ARGUMENT_BYTE_LIMIT } from '../pty/spawn/typed-launch';
 

@@ -7,7 +7,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { runAutomations } from '../../src/main/automations/automation-runner';
 import { hasGuard, rowMatchesTaskFilter } from '../../src/main/automations/row-guards';
 import { AutomationRegistry } from '../../src/main/automations/automation-registry';
-import { AUTOMATION_MANIFEST } from '../../src/shared/automation-manifest';
+import { AUTOMATION_MANIFEST } from '../../src/shared/automations/automation-manifest';
 import type { AutomationAdapter, AutomationContext } from '../../src/main/automations/shared/automation-adapter';
 import type { AutomationRunRepository } from '../../src/main/db/repositories/automation-run-repository';
 import type { AutomationRunStatus, ColumnAutomation, Swimlane, Task } from '../../src/shared/types';

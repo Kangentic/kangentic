@@ -1,4 +1,4 @@
-import { stripAnsiControlCodes } from '../../../shared/ansi-strip';
+import { stripAnsiControlCodes } from '../../../shared/terminal/ansi-strip';
 
 /**
  * Occupancy and the live model from an agent-host TUI status bar, the line

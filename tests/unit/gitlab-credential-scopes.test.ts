@@ -15,7 +15,7 @@ import {
 } from '../../src/main/boards/adapters/gitlab/credential-scopes';
 import { isReadOnlyGitLabCredential, type GitLabCredential } from '../../src/main/boards/adapters/gitlab/credential-store';
 import { GitLabHttpError } from '../../src/main/boards/adapters/gitlab/gitlab-error';
-import { RefusalError } from '../../src/shared/refusal';
+import { RefusalError } from '../../src/shared/error-reporting/refusal';
 
 const SAVED: GitLabCredential = {
   site: 'https://gitlab.com',

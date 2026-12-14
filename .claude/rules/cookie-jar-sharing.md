@@ -2,7 +2,7 @@
 paths:
   - src/main/browser/**
   - src/devtools/main/cookie-jar-routes.ts
-  - src/shared/browser-partition.ts
+  - src/shared/browser/browser-partition.ts
 ---
 
 # Rule: browser cookie jars are copied only through `cookie-seed.ts`, and localhost is never copied
@@ -40,7 +40,7 @@ per-task keying prevents; and a second, ad-hoc cookie-copy path would let that i
 - **A project's Command Terminals share one jar, `persist:kng-<projectId>-terminals`.** They run
   in one project root on one HEAD, so they serve one dev server, and one login to it is shared.
   Every jar consumer asks `browserPartitionForOwner(projectId, ownerKey)`, which maps a Command
-  Terminal owner key (`src/shared/browser-owner.ts`) to that jar and a task id to the task's, so
+  Terminal owner key (`src/shared/browser/browser-owner.ts`) to that jar and a task id to the task's, so
   an owner key never becomes a jar name the sweep cannot parse. `parseKngPartitionDir` knows it as
   `terminals`, the sweep keeps it while its project exists (like the identity jar), and Clear
   browser data enumerates it. Identity seeding reaches it through `jar-seeder.ts` like any task jar.
@@ -64,5 +64,5 @@ per-task keying prevents; and a second, ad-hoc cookie-copy path would let that i
 ## Scope
 
 The embedded-browser cookie-sharing subsystem: `src/main/browser/cookie-seed.ts`,
-`jar-seeder.ts`, `browser-partition-cleanup.ts`, the dev rig, and `src/shared/browser-partition.ts`.
+`jar-seeder.ts`, `browser-partition-cleanup.ts`, the dev rig, and `src/shared/browser/browser-partition.ts`.
 Does not govern `clearStorageData` (which wipes a jar, not copies it) or non-browser cookie use.

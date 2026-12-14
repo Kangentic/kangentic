@@ -19,6 +19,7 @@ import {
   setRemoteLaunchResolver,
   type RemoteLaunchResolverDeps,
 } from '../../src/main/remote/remote-launch';
+import { RefusalError } from '../../src/shared/error-reporting/refusal';
 
 // A folder `path.resolve` leaves alone on every OS: the resolver resolves the working directory, and a
 // Windows drive path would be taken for a relative one on Linux.
@@ -97,6 +98,9 @@ describe('a remote project', () => {
       .rejects.toThrow('Codex cannot run on a remote host yet. Choose another agent for this project');
     await expect(resolver.resolve({ projectPath: shellFolder, cwd: shellFolder, adapter: codex }))
       .rejects.toBeInstanceOf(RemoteAgentUnsupportedError);
+    // A refusal, so the IPC wrap and the spawn's report skip the user's agent choice.
+    await expect(resolver.resolve({ projectPath: shellFolder, cwd: shellFolder, adapter: codex }))
+      .rejects.toBeInstanceOf(RefusalError);
   });
 
   it('passes the host\'s own failure up, so an unreachable host fails the spawn in its words', async () => {

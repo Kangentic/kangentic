@@ -35,8 +35,8 @@ import {
   isTypeOfferedOnTrigger,
   stableAutomationTypes,
   systemColumnNeverRuns,
-} from '../../../shared/automation-manifest';
-import { describeAutomation, describeAutomationMarksInWords } from '../../../shared/automation-describe';
+} from '../../../shared/automations/automation-manifest';
+import { describeAutomation, describeAutomationMarksInWords } from '../../../shared/automations/automation-describe';
 import { englishI18n, englishText } from '../../../shared/i18n/english';
 import {
   AGENT_CONDITION_MAX_LENGTH,
@@ -47,7 +47,7 @@ import {
   legacyTextMatch,
   normalizeTextMatch,
   unmatchablePattern,
-} from '../../../shared/final-line-match';
+} from '../../../shared/automations/final-line-match';
 import { resolveMoveTarget, routeOf } from '../../automations/move-target';
 import { SwimlaneRepository } from '../../db/repositories/swimlane-repository';
 import { resolveColumn, listActiveSwimlanes } from './column-resolver';
@@ -55,7 +55,7 @@ import { boardFileNote } from './column-commands';
 import { needsRunningWorkCheck, refuseRunningWork, teardownOfColumn } from './running-work-guard';
 import { resolveTask } from './task-resolver';
 import { agentRegistry } from '../agent-registry';
-import { taskFilterFromBoard, taskFilterReadProblem, taskFilterToBoard } from '../../../shared/automation-filter';
+import { taskFilterFromBoard, taskFilterReadProblem, taskFilterToBoard } from '../../../shared/automations/automation-filter';
 import { boardPriorityLevels, type PriorityLevelName } from '../../config/board-config/priority-levels';
 import type { CommandContext, CommandHandler, CommandResponse } from './types';
 import type {

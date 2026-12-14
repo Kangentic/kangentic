@@ -114,22 +114,13 @@ msgstr "{uncommittedFileCount, plural, one {Commit edilmemiş {fileCountText} do
 
 #: src/renderer/components/board/BoardDialogs.tsx
 #, fuzzy
-msgid "{unpushedCommitCount, plural, one {{commitCountText} commit exists only on the local branch and will be lost when the branch is deleted} other {{commitCountText} commits exist only on the local branch and will be lost when the branch is deleted}}"
-msgstr "{unpushedCommitCount, plural, one {{commitCountText} commit yalnızca yerel dalda var ve dal silindiğinde kaybolacak} other {{commitCountText} commit yalnızca yerel dalda var ve dal silindiğinde kaybolacak}}"
-
-#: src/renderer/components/board/BoardDialogs.tsx
-#, fuzzy
 msgid "{unpushedCommitCount, plural, one {{commitCountText} unpushed commit} other {{commitCountText} unpushed commits}}"
 msgstr "{unpushedCommitCount, plural, one {Push edilmemiş {commitCountText} commit} other {Push edilmemiş {commitCountText} commit}}"
 
-#: src/renderer/components/board/BoardDialogs.tsx
-#, fuzzy
-msgid "{unpushedCommitCount, plural, one {<0>{commitCountText} commit exists only on branch <1>{displayBranch}</1> and will be lost when the branch is deleted</0>} other {<2>{commitCountText} commits exist only on branch <3>{displayBranch}</3> and will be lost when the branch is deleted</2>}}"
-msgstr "{unpushedCommitCount, plural, one {<0>{commitCountText} commit yalnızca <1>{displayBranch}</1> dalında var ve dal silindiğinde kaybolacak</0>} other {<2>{commitCountText} commit yalnızca <3>{displayBranch}</3> dalında var ve dal silindiğinde kaybolacak</2>}}"
-
 #: src/renderer/components/board/task-card-view.tsx
+#, fuzzy
 msgid "A terminal for this task is still running on its host."
-msgstr ""
+msgstr "Bu göreve ait bir terminal, ana makinesinde hâlâ çalışıyor."
 
 #: src/renderer/components/board/Swimlane.tsx
 #, fuzzy
@@ -151,6 +142,12 @@ msgstr "Uygula"
 msgid "Archive"
 msgstr "Arşivle"
 
+#: src/renderer/components/board/activity-line.ts
+#, fuzzy
+msgid "Asking you a question"
+msgstr "Size bir soru soruyor"
+
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/activity-reason-text.ts
 #, fuzzy
 msgid "Asking you a question for {duration}"
@@ -181,11 +178,6 @@ msgstr "Pano"
 #, fuzzy
 msgid "Board configuration changed"
 msgstr "Pano yapılandırması değişti"
-
-#: src/renderer/components/board/BoardDialogs.tsx
-#, fuzzy
-msgid "Branch <0>{displayBranch}</0> will be deleted"
-msgstr "<0>{displayBranch}</0> dalı silinecek"
 
 #: src/renderer/components/board/BoardDialogs.tsx
 #, fuzzy
@@ -304,17 +296,30 @@ msgstr "Düzenle"
 msgid "Edit column"
 msgstr "Sütunu düzenle"
 
+#: src/renderer/components/board/activity-line.ts
+#, fuzzy
+msgctxt "Agent status"
+msgid "Finished"
+msgstr "Tamamlandı"
+
+#: src/renderer/components/board/activity-line.ts
+#, fuzzy
+msgid "Finished {when}"
+msgstr "{when} tamamlandı"
+
 #: src/renderer/components/board/task-card-view.tsx
 #, fuzzy
 msgid "Folder missing"
 msgstr "Klasör eksik"
 
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/useActivityReasonTip.ts
 #, fuzzy
 msgctxt "Agent status"
 msgid "Idle"
 msgstr "Boşta"
 
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/activity-reason-text.ts
 #, fuzzy
 msgid "Idle for {duration}"
@@ -349,6 +354,11 @@ msgstr "Çalışmaya devam et"
 #, fuzzy
 msgid "Local worktree will be deleted"
 msgstr "Yerel çalışma ağacı silinecek"
+
+#: src/renderer/components/board/PromptsMenu.tsx
+#, fuzzy
+msgid "Manage prompts"
+msgstr "İstemleri yönet"
 
 #: src/renderer/components/board/BoardDialogs.tsx
 #, fuzzy
@@ -385,6 +395,11 @@ msgstr "Sıradaki..."
 msgid "No completed tasks yet"
 msgstr "Henüz tamamlanan görev yok"
 
+#: src/renderer/components/board/PromptsMenu.tsx
+#, fuzzy
+msgid "No prompts yet"
+msgstr "Henüz istem yok"
+
 #: src/renderer/components/board/ArchivedTaskContextMenu.tsx
 #, fuzzy
 msgctxt "Action"
@@ -406,12 +421,14 @@ msgstr "Otomasyonları duraklat"
 msgid "Pause session"
 msgstr "Oturumu duraklat"
 
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/task-card-view.tsx
 #, fuzzy
 msgctxt "Agent status"
 msgid "Paused"
 msgstr "Duraklatıldı"
 
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/task-card-view.tsx
 #, fuzzy
 msgctxt "Agent status"
@@ -420,8 +437,15 @@ msgstr "Boştayken duraklatıldı"
 
 #: src/renderer/components/board/PromptsButton.tsx
 #: src/renderer/components/board/PromptsMenu.tsx
+#, fuzzy
 msgid "Prompts"
-msgstr ""
+msgstr "İstemler"
+
+#: src/renderer/components/board/activity-line.ts
+#, fuzzy
+msgctxt "Agent status"
+msgid "Queued"
+msgstr "Kuyrukta"
 
 #: src/renderer/components/board/task-card-view.tsx
 #, fuzzy
@@ -504,6 +528,11 @@ msgstr "Ajan sürdürülüyor..."
 msgid "Running {toolName}"
 msgstr "{toolName} çalıştırılıyor"
 
+#: src/renderer/components/board/activity-line.ts
+#, fuzzy
+msgid "Running {toolName} for {duration}"
+msgstr "{duration} süredir {toolName} çalıştırıyor"
+
 #: src/renderer/components/board/ViewToggle.tsx
 #, fuzzy
 msgid "Search backlog..."
@@ -540,6 +569,7 @@ msgstr "Değişiklikleri göster"
 msgid "Starting agent..."
 msgstr "Ajan başlatılıyor..."
 
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/activity-reason-text.ts
 #, fuzzy
 msgctxt "Agent status"
@@ -608,6 +638,7 @@ msgstr "Bu terminalin tarayıcısındaki sayfanın belleği tükendi. Yeniden y�
 msgid "The terminal could not start. Its window shows why."
 msgstr "Terminal başlatılamadı. Nedeni penceresinde görünüyor."
 
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/activity-reason-text.ts
 #: src/renderer/components/board/useActivityReasonTip.ts
 #, fuzzy
@@ -666,11 +697,23 @@ msgstr "Boş bir aracı yuvası bekleniyor."
 msgid "Waiting for a slot in {columnName}."
 msgstr "{columnName} sütununda yuva bekleniyor."
 
+#: src/renderer/components/board/activity-line.ts
+#, fuzzy
+msgid "Waiting for your approval"
+msgstr "Onayınızı bekliyor"
+
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/activity-reason-text.ts
 #, fuzzy
 msgid "Waiting for your approval for {duration}"
 msgstr "{duration} süredir onayınızı bekliyor"
 
+#: src/renderer/components/board/activity-line.ts
+#, fuzzy
+msgid "Waiting on you"
+msgstr "Sizi bekliyor"
+
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/activity-reason-text.ts
 #, fuzzy
 msgid "Waiting on you for {duration}"

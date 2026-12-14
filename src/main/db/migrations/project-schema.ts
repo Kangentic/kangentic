@@ -5,11 +5,11 @@ import { parseStringList } from '../string-list';
 import { seedDefaultSwimlanes } from './default-data';
 import { migrateSpawnAgentConfig } from './spawn-agent-config-migration';
 import { runAutomationsMigration } from './automations-migration';
-import { worktreeFolderFromPath } from '../../../shared/worktree-folder';
+import { worktreeFolderFromPath } from '../../git/worktree-folder';
 import { SWIMLANE_ROLES } from '../../../shared/types';
-import { artifactKey } from '../../../shared/artifact-platforms';
-import { NO_CONNECTED_SERVERS, parseIssueLink } from '../../../shared/issue-reference';
-import { artifactNamesByKey, borrowArtifactNames, foldArtifacts, parseStoredArtifacts } from '../../../shared/task-artifacts';
+import { artifactKey } from '../../../shared/artifacts/artifact-platforms';
+import { NO_CONNECTED_SERVERS, parseIssueLink } from '../../../shared/issue-links/issue-reference';
+import { artifactNamesByKey, borrowArtifactNames, foldArtifacts, parseStoredArtifacts } from '../../../shared/artifacts/task-artifacts';
 import { writeTransaction } from '../transaction';
 
 const WORKFLOW_HOLDS_RELEASED_FLAG = 'workflow_task_holds_released_at';
@@ -1207,7 +1207,7 @@ export function runProjectMigrations(db: Database.Database): void {
   // a session spent in one `ActivityDisposition` bucket ('idle' - needing the
   // user, covering both ActivityState idle and permission - or 'active' -
   // the agent working on its own, ActivityState thinking; see
-  // shared/activity-state.ts's dispositionOf). The engine itself is
+  // shared/activity-engine/activity-state.ts's dispositionOf). The engine itself is
   // in-memory only (recentTransitions is a debug-only bounded ring, wiped on
   // deleteSession/dispose), and the one on-disk trace (events.jsonl) is
   // neither faithful - it records raw hook events, not committed
@@ -2292,6 +2292,22 @@ export function runProjectMigrations(db: Database.Database): void {
     db.exec('ALTER TABLE sessions ADD COLUMN prompt_owed_swimlane_id TEXT DEFAULT NULL');
   }
 
+  // Migration: the column messages a queued start still has to type at its
+  // agent, and the column that sent them, as JSON. They were held in memory
+  // alone, so a pause or a quit before the agent started lost them. NULL on
+  // every existing row, which owes none.
+  if (!sessionTurnColumns.has('owed_messages')) {
+    db.exec('ALTER TABLE sessions ADD COLUMN owed_messages TEXT DEFAULT NULL');
+  }
+
+  // Migration: when a start that still waits for its turn was queued. A quit
+  // and a crash overwrite the status that said so, and the next launch starts
+  // the agents that were running ahead of the ones that only waited. NULL on
+  // every existing row, which starts in its column's order.
+  if (!sessionTurnColumns.has('queued_at')) {
+    db.exec('ALTER TABLE sessions ADD COLUMN queued_at TEXT DEFAULT NULL');
+  }
+
   stripLegacyTextMatchNot(db);
 
   createIssueLinksTable(db);
@@ -2308,6 +2324,15 @@ export function runProjectMigrations(db: Database.Database): void {
   }
 
   rewriteTaskFiltersToTwoLists(db);
+
+  // Migration: a held saved prompt (#1403). A saved prompt may hold task
+  // template variables, which resolve against the agent that gets it, so a held
+  // one is stored as written and marked. 0 on every other row, whose text
+  // arrives exactly as it was sent.
+  const sentMessageColumns = new Set((db.pragma('table_info(session_messages_sent)') as Array<{ name: string }>).map((column) => column.name));
+  if (!sentMessageColumns.has('template')) {
+    db.exec('ALTER TABLE session_messages_sent ADD COLUMN template INTEGER NOT NULL DEFAULT 0');
+  }
 }
 
 /**
@@ -2427,7 +2452,7 @@ function createIssueLinksTable(db: Database.Database): void {
 
 /**
  * Migration: a leading `!` on a Text match now means "not"
- * (`src/shared/final-line-match.ts`). Before, punctuation was ignored, so a
+ * (`src/shared/automations/final-line-match.ts`). Before, punctuation was ignored, so a
  * saved `!Ready` meant `Ready`; this takes that `!` (and any spaces after it)
  * off every saved pattern so the row keeps doing what it did. A pattern that
  * is nothing but `!` is left as written: it never ran, and it still cannot.
@@ -2687,6 +2712,34 @@ function migrateWorkflows(db: Database.Database): void {
       used INTEGER NOT NULL,
       cols INTEGER,
       rows INTEGER
+    )
+  `);
+
+  // A task's local artifacts (task #1370): an index of the folders under
+  // `.kangentic/artifacts/<taskId>/`, as a JSON array of `LocalArtifactSummary`.
+  // The files are the truth; main rewrites this on every save and delete. Empty
+  // for every existing row, so no backfill.
+  if (!taskArtifactColumns.has('local_artifacts')) {
+    db.exec("ALTER TABLE tasks ADD COLUMN local_artifacts TEXT NOT NULL DEFAULT '[]'");
+  }
+
+  // The conversation a task's Design agent is in (task #1370), as JSON, so the
+  // next one carries it on after a restart. Null until one has been messaged,
+  // and main-only (`src/main/artifacts/design-agent-conversation.ts`).
+  if (!taskArtifactColumns.has('design_agent_conversation')) {
+    db.exec('ALTER TABLE tasks ADD COLUMN design_agent_conversation TEXT DEFAULT NULL');
+  }
+
+  // Which agent conversations have the design guide, and which text (task
+  // #1370), so a restart does not paste it again into a conversation that
+  // carries on. Keyed by the agent's own conversation id, since a resumed one
+  // runs in a new session row. A hash, never the text. A compaction drops the
+  // row (`design-guide-delivery.ts`), and rows past 30 days are pruned on insert.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS design_guide_deliveries (
+      conversation_id TEXT PRIMARY KEY,
+      guide_hash TEXT NOT NULL,
+      sent_at TEXT NOT NULL
     )
   `);
 }

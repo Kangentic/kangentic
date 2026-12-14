@@ -9,7 +9,7 @@ import { selectCommandTerminalSummary, type CommandTerminalTone } from '../../st
 import { CommandTerminalIcon } from '../command-bar/CommandTerminalIcon';
 import { commandTerminalSummaryLabel } from '../sidebar/project-sidebar/command-terminal-summary-label';
 import { IconSlot } from '../IconSlot';
-import { isWorktreePath } from '../../../shared/git-utils';
+import { isWorktreePath } from '../../../shared/git/git-utils';
 import { BrandMark } from '../BrandMark';
 import { Tooltip } from '../Tooltip';
 

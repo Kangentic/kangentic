@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { isSingleKeystroke, isSingleMouseReport } from '../../src/shared/round-trip-input';
+import { isSingleKeystroke, isSingleMouseReport } from '../../src/shared/pty/round-trip-input';
 
 const WHEEL_UP = '\x1b[<64;10;5M';
 

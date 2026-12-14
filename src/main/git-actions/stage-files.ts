@@ -11,8 +11,8 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import type { GitDiscardFileInput, GitFileSnapshot, GitStageFilesInput } from '../../shared/git-work-state';
-import { RefusalError } from '../../shared/refusal';
+import type { GitDiscardFileInput, GitFileSnapshot, GitStageFilesInput } from '../../shared/git/git-work-state';
+import { RefusalError } from '../../shared/error-reporting/refusal';
 import { assertTargetUsable, isDirectoryActionRunning, type ResolvedGitTarget } from './action-target';
 import { runGitCaptured, type CapturedGitRun } from './run-git-captured';
 import { failureLine } from './failure';

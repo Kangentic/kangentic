@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Artifact</title>
+  <link rel="stylesheet" href="viewer.css">
+</head>
+<body>
+  <div id="canvas" class="canvas" tabindex="-1">
+    <div id="layer" class="layer"></div>
+  </div>
+  <!-- A PDF Original only. Chromium's PDF viewer is a plugin, and a sandboxed
+       frame blocks plugins. The viewer puts nothing here but a .pdf file, which
+       the server sends as application/pdf with nosniff, so it never runs as HTML. -->
+  <iframe id="document" class="page" referrerpolicy="no-referrer" hidden></iframe>
+  <script src="viewer.js"></script>
+</body>
+</html>
