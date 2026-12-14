@@ -38,10 +38,14 @@ const DIST_DIR = path.resolve(__dirname, '..', '..', 'dist', 'demo');
  * 21.2 again). It rose to 22.5 MB by the 0.2 MB the card link row's fit costs a still board frame
  * (21.9 to 22.1 MB, three runs each, back to back against origin/main on 2026-12-04). It rose to
  * 22.7 MB with the project sidebar's drag into another group, which costs a still board frame 0.1 MB
- * (22.4 to 22.5 MB, five runs each, back to back against origin/main on 2026-12-07).
+ * (22.4 to 22.5 MB, five runs each, back to back against origin/main on 2026-12-07). Both budgets
+ * rose by 3.4 MB with Playwright 1.66's Chromium 160, which holds 3.2 MB more array buffers and
+ * 0.2 MB more V8 heap for the same build: the same dist/demo read 22.1 still and 26.6 looping on
+ * Chromium 159 and 25.5 and 30 on Chromium 160, three interleaved runs each on 2026-12-13, and CI's
+ * Ubuntu runner read the same pairs. The app did not grow, so the headroom is what it was.
  */
-const BOARD_STILL_BUDGET_MB = 22.7;
-const BOARD_LOOP_BUDGET_MB = 29;
+const BOARD_STILL_BUDGET_MB = 26.1;
+const BOARD_LOOP_BUDGET_MB = 32.4;
 /** Below this the read is broken, not light: a blank page reads about 0.5 MB. */
 const FLOOR_MB = 5;
 
