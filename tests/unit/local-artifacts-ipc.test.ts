@@ -448,6 +448,139 @@ describe('ARTIFACTS_RETAKE_ORIGINAL', () => {
     await call(IPC.ARTIFACTS_RETAKE_ORIGINAL, TASK_ID, artifact.id, PROJECT_ID);
     expect(hoisted.originalFromAnyLink).not.toHaveBeenCalled();
   });
+
+  // #1452: a copy taken while the page showed a sign-in kept that page's title after the retake.
+  it('renames a copy nobody named to the page it shows now, and refreshes the card index', async () => {
+    const artifact = await link({ name: 'Sign in - Claude' });
+    hoisted.originalFromAnyLink.mockResolvedValue({
+      name: 'Checkout review', kind: 'web', url: LINK, files: [{ path: 'index.html', bytes: Buffer.from('<p>review</p>') }],
+    });
+    const retaken = await call(IPC.ARTIFACTS_RETAKE_ORIGINAL, TASK_ID, artifact.id, PROJECT_ID) as { name: string };
+    expect(retaken.name).toBe('Checkout review');
+    expect((await store().get(TASK_ID, artifact.id))?.name).toBe('Checkout review');
+    expect(indexColumn()).toEqual([expect.objectContaining({ id: artifact.id, name: 'Checkout review' })]);
+  });
+
+  it('names a retaken copy after the link\'s own name on the task before the page title', async () => {
+    database.prepare('UPDATE tasks SET artifacts = ? WHERE id = ?').run(
+      JSON.stringify([{ url: LINK, name: 'Pricing review', source: 'user', added_at: '2026-01-01T00:00:00.000Z' }]),
+      TASK_ID,
+    );
+    const artifact = await link({ name: 'Sign in - Claude' });
+    const retaken = await call(IPC.ARTIFACTS_RETAKE_ORIGINAL, TASK_ID, artifact.id, PROJECT_ID) as { name: string };
+    expect(retaken.name).toBe('Pricing review');
+  });
+
+  it('keeps a name a person or an agent chose when the copy is taken again', async () => {
+    const artifact = await link({ name: 'Sign in - Claude' });
+    await store().rename(TASK_ID, artifact.id, 'Checkout pricing');
+    const retaken = await call(IPC.ARTIFACTS_RETAKE_ORIGINAL, TASK_ID, artifact.id, PROJECT_ID) as { name: string; original: { bytes: number } };
+    expect(retaken.original.bytes).toBe(Buffer.byteLength('<p>the page as it is now</p>'));
+    expect(retaken.name).toBe('Checkout pricing');
+  });
+});
+
+describe('ARTIFACTS_SNAPSHOT_ORIGINAL', () => {
+  const LINK = 'https://claude.ai/artifact/ExampleLink1234';
+  const page = { name: 'Checkout review', kind: 'claude', url: LINK, files: [{ path: 'index.html', bytes: Buffer.from('<p>review</p>') }] };
+
+  // #1452: two requests ten seconds apart while the first page still loaded made two copies.
+  it('makes one copy for two requests of one link while the first is still loading', async () => {
+    let finishLoad: (value: typeof page) => void = () => undefined;
+    hoisted.originalFromAnyLink.mockImplementation(() => new Promise((resolve) => { finishLoad = resolve; }));
+    const first = call(IPC.ARTIFACTS_SNAPSHOT_ORIGINAL, TASK_ID, LINK, PROJECT_ID) as Promise<{ id: string }>;
+    const second = call(IPC.ARTIFACTS_SNAPSHOT_ORIGINAL, TASK_ID, LINK, PROJECT_ID) as Promise<{ id: string }>;
+    await vi.waitFor(() => expect(hoisted.originalFromAnyLink).toHaveBeenCalledTimes(1));
+    finishLoad(page);
+    const [firstCopy, secondCopy] = await Promise.all([first, second]);
+    expect(secondCopy.id).toBe(firstCopy.id);
+    expect(await store().list(TASK_ID)).toHaveLength(1);
+    expect(hoisted.originalFromAnyLink).toHaveBeenCalledTimes(1);
+  });
+
+  it('hands back the copy the task already holds, and loads nothing', async () => {
+    hoisted.originalFromAnyLink.mockResolvedValue(page);
+    const copy = await call(IPC.ARTIFACTS_SNAPSHOT_ORIGINAL, TASK_ID, LINK, PROJECT_ID) as { id: string };
+    hoisted.originalFromAnyLink.mockClear();
+    const again = await call(IPC.ARTIFACTS_SNAPSHOT_ORIGINAL, TASK_ID, LINK, PROJECT_ID) as { id: string };
+    expect(again.id).toBe(copy.id);
+    expect(hoisted.originalFromAnyLink).not.toHaveBeenCalled();
+    expect(await store().list(TASK_ID)).toHaveLength(1);
+  });
+
+  it('names the copy after the link\'s name on the task, else the page title', async () => {
+    hoisted.originalFromAnyLink.mockResolvedValue({ ...page, name: 'Sign in - Claude' });
+    const untitled = await call(IPC.ARTIFACTS_SNAPSHOT_ORIGINAL, TASK_ID, LINK, PROJECT_ID) as { id: string; name: string; nameChosen?: true };
+    expect(untitled.name).toBe('Sign in - Claude');
+    expect(untitled.nameChosen).toBeUndefined();
+
+    const named = 'https://claude.ai/artifact/NamedLink1234';
+    database.prepare('UPDATE tasks SET artifacts = ? WHERE id = ?').run(
+      JSON.stringify([{ url: named, name: 'Checkout review', name_from: 'publish', source: 'publish', added_at: '2026-01-01T00:00:00.000Z' }]),
+      TASK_ID,
+    );
+    hoisted.originalFromAnyLink.mockResolvedValue({ ...page, url: named, name: 'Sign in - Claude' });
+    const copy = await call(IPC.ARTIFACTS_SNAPSHOT_ORIGINAL, TASK_ID, named, PROJECT_ID) as { name: string };
+    expect(copy.name).toBe('Checkout review');
+  });
+
+  it('clears a failed load, so the next request for the same link loads again', async () => {
+    hoisted.originalFromAnyLink.mockRejectedValueOnce(new Error('page did not load'));
+    hoisted.originalFromAnyLink.mockResolvedValueOnce(page);
+    await expect(call(IPC.ARTIFACTS_SNAPSHOT_ORIGINAL, TASK_ID, LINK, PROJECT_ID)).rejects.toThrow('page did not load');
+    const retried = await call(IPC.ARTIFACTS_SNAPSHOT_ORIGINAL, TASK_ID, LINK, PROJECT_ID) as { id: string };
+    expect(retried.id).toEqual(expect.any(String));
+    expect(hoisted.originalFromAnyLink).toHaveBeenCalledTimes(2);
+    expect(await store().list(TASK_ID)).toHaveLength(1);
+  });
+
+  it('does not merge requests for two different links on one task', async () => {
+    const other = 'https://claude.ai/artifact/OtherLink5678';
+    const finishers: Array<() => void> = [];
+    hoisted.originalFromAnyLink.mockImplementation((request: { url: URL }) => new Promise((resolve) => {
+      finishers.push(() => resolve({ ...page, url: request.url.href }));
+    }));
+    const first = call(IPC.ARTIFACTS_SNAPSHOT_ORIGINAL, TASK_ID, LINK, PROJECT_ID) as Promise<{ id: string }>;
+    const second = call(IPC.ARTIFACTS_SNAPSHOT_ORIGINAL, TASK_ID, other, PROJECT_ID) as Promise<{ id: string }>;
+    await vi.waitFor(() => expect(hoisted.originalFromAnyLink).toHaveBeenCalledTimes(2));
+    for (const finish of finishers) finish();
+    const [firstCopy, secondCopy] = await Promise.all([first, second]);
+    expect(secondCopy.id).not.toBe(firstCopy.id);
+    expect(await store().list(TASK_ID)).toHaveLength(2);
+  });
+
+  // One copy per task and link: a second card asking while the first card's page still loads
+  // must not be handed the first card's artifact.
+  it('gives each task its own copy when two tasks ask for one link at once', async () => {
+    const otherTaskId = '22222222-2e84-4348-85f6-a36480245a20';
+    database.prepare(`INSERT INTO tasks (id, display_id, title, description, swimlane_id, position, created_at, updated_at) VALUES (?, 2, 'Other task', '', 'lane-1', 1, '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')`).run(otherTaskId);
+    const finishers: Array<() => void> = [];
+    hoisted.originalFromAnyLink.mockImplementation(() => new Promise((resolve) => {
+      finishers.push(() => resolve(page));
+    }));
+    const first = call(IPC.ARTIFACTS_SNAPSHOT_ORIGINAL, TASK_ID, LINK, PROJECT_ID) as Promise<{ id: string; taskId: string }>;
+    const second = call(IPC.ARTIFACTS_SNAPSHOT_ORIGINAL, otherTaskId, LINK, PROJECT_ID) as Promise<{ id: string; taskId: string }>;
+    // Every load that starts is finished, so no promise stays in the handler's map for a later test.
+    const finish = setInterval(() => { for (const done of finishers.splice(0)) done(); }, 5);
+    const [firstCopy, secondCopy] = await Promise.all([first, second]).finally(() => clearInterval(finish));
+
+    expect(secondCopy.taskId).toBe(otherTaskId);
+    expect(secondCopy.id).not.toBe(firstCopy.id);
+    expect((await store().list(TASK_ID)).map((entry) => entry.id)).toEqual([firstCopy.id]);
+    expect((await store().list(otherTaskId)).map((entry) => entry.id)).toEqual([secondCopy.id]);
+  });
+
+  it('finds the existing copy through the link key, whatever way the same address is written', async () => {
+    // The copy on disk keeps the address as it was written then; the request is the normalized form.
+    const copy = await store().saveOriginal({
+      taskId: TASK_ID, name: 'Written copy', kind: 'web', url: 'HTTPS://Example.com/a',
+      files: [{ path: 'index.html', bytes: Buffer.from('<p>a</p>') }],
+    });
+    const again = await call(IPC.ARTIFACTS_SNAPSHOT_ORIGINAL, TASK_ID, '  https://example.com/a ', PROJECT_ID) as { id: string };
+    expect(again.id).toBe(copy.id);
+    expect(hoisted.originalFromAnyLink).not.toHaveBeenCalled();
+    expect(await store().list(TASK_ID)).toHaveLength(1);
+  });
 });
 
 describe('ARTIFACTS_LIVE_LINK_GUEST', () => {

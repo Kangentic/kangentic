@@ -49,7 +49,9 @@ the trigger as an `aria-description`.
   artifact) shows what each click does: `<Tooltip label="PR #12" rows={linkOpener.rows}>` draws
   the stacked shape, a head line over one row per click with its chips. The clicks are not
   keybindings, so the chips come from the opener, never from `keys` and never typed into a label.
-  The same hook opens the link, so the tip and the click cannot disagree.
+  The same hook opens the link, so the tip and the click cannot disagree. One exception: on a
+  board card an artifact link always opens the default browser, so it has no tip and no Ctrl
+  click alternative (`ArtifactsCardChip`, #1452).
 - **Tests never select by `title`.** Use role and name, `aria-label`, or a `data-testid`, and assert
   hover text with `toHaveAccessibleDescription`.
 

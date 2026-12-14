@@ -238,7 +238,7 @@ nameless rows borrowed the project's name for their link.
 
 | Place | One artifact | Several |
 |---|---|---|
-| Board card | The Wallpaper mark and the name; a click opens the task's window on the Artifacts view | One stacked pill with the Wallpaper mark and the first artifact's name, then a chevron; a click opens a menu of the artifacts, newest first, then Edit artifacts |
+| Board card | The Wallpaper mark and the name; a click opens a link in the default browser, and a local page or canvas in the task's window on the Artifacts view | One stacked pill with the Wallpaper mark and the first artifact's name, then a chevron; a click opens a menu of the artifacts, newest first, then Edit artifacts |
 | Task window header | The Artifacts button opens the Artifacts view, a card per link and per saved page or canvas; a link card opens its link there as its Original, and Ctrl+click opens the default browser | The same |
 | Completed task strip | The count; a click opens the Artifacts view, on the artifact when it is a local one | The count; a click opens the Artifacts view |
 | Task window actions menu | Show artifacts opens the Artifacts view | The same |
@@ -269,8 +269,10 @@ apart. The artifacts pill (`ArtifactsCardChip`, #1370) counts local pages and ca
 artifacts together, local ones first as the overview lists them. It shows the Wallpaper mark and
 the first artifact's name, a link named the way the overview names it (`listArtifacts`, so a Figma
 URL reads as its file name). Several add a chevron (`StackChevron`, #1349) and no count. With one
-artifact a click opens the task's window on the Artifacts view, straight onto the artifact when it
-is a local one, and the tip says "Show artifacts". With several the click opens `LinkListMenu`
+artifact that is a link, a click opens the link in the default browser and the pill has no tip,
+whether or not the link has a copy here (#1452). With one local page or canvas, a click opens the
+task's window on the Artifacts view, straight onto that artifact, and the tip says "Show
+artifacts". With several the click opens `LinkListMenu`
 (`wide`, 300px growing to 400px) and the tip gives the count. Each row is one artifact, newest
 first by `updatedAt` (a link with no copy by `added_at`): its mark, its name (cut with an ellipsis,
 whole in a tip only when cut), its latest version on a soft tint, a share icon when it is on the
@@ -280,9 +282,9 @@ tool's logo for a link and Kangentic's one-color brandmark (`brandmark-mono.svg`
 `BrandMark mono`) for a page or canvas made here, so no row carries the title bar's amber tip. A
 version beside a name is always the soft-tinted `VersionTag`: on these rows and on the overview
 cards. The version chip and the version menu's own list stay plain, since there the version is the
-whole label. A row opens its own
-artifact in the view (`onSelect`), and a link with no copy here opens in a browser the way a link
-pill does. "Edit artifacts" under a rule opens the view. The issue pill marks a stack the same way,
+whole label. A local page or canvas row opens that artifact in the view (`onSelect`). A link row
+opens the link in the default browser and has no tip, copy or not. "Edit artifacts" under a rule
+opens the view, where a link's copy is. The issue pill marks a stack the same way,
 and its click opens the same menu. Settings > Task > Cards has a switch for each kind (`showTaskArtifacts`,
 `showTaskIssues`, `showTaskPullRequests`, all on by default), and a card with nothing to show
 draws no row.
@@ -318,10 +320,14 @@ adds while the form is open stays when the form saves.
 
 ## How a link opens
 
-An artifact opens the way a PR pill and a terminal link do (`useLinkOpener`): a click opens the
-browser the **Click opens links in** setting names (Settings > Behavior > Links, the default
-browser unless changed), and Ctrl click (Cmd on a Mac) opens the other. In the menu, Enter and
-Ctrl+Enter do the same.
+On a board card, a link always opens in the default browser: the task is not open yet, so a
+Kangentic browser there would open a window the person did not ask for (#1452). The card ignores
+**Click opens links in**, offers no Ctrl click alternative, and shows no tip for a link.
+
+Everywhere else an artifact opens the way a PR pill and a terminal link do (`useLinkOpener`): a
+click opens the browser the **Click opens links in** setting names (Settings > Behavior > Links,
+the default browser unless changed), and Ctrl click (Cmd on a Mac) opens the other. In a menu,
+Enter and Ctrl+Enter do the same.
 
 The Kangentic browser is the Browser pane of the task's own window. It is offered while the task's
 agent is running and the project's Browser pane is on. A pane popped out into a window of its own

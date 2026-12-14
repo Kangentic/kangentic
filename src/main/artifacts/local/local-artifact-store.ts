@@ -200,6 +200,7 @@ function parseRecord(text: string, taskId: string, artifactId: string): LocalArt
     id: artifactId,
     taskId,
     name: value.name,
+    ...(value.nameChosen === true ? { nameChosen: true as const } : {}),
     kind: value.kind,
     original,
     versions,
@@ -554,7 +555,7 @@ export class LocalArtifactStore {
         const savedAt = now();
         const artifact: LocalArtifact = {
           ...current,
-          name: name ?? current.name,
+          ...(name !== null ? { name, nameChosen: true as const } : {}),
           kind,
           versions: [...current.versions.slice(0, -1), { ...latest, savedAt, bytes: staged.bytes }],
           updatedAt: savedAt,
@@ -570,7 +571,7 @@ export class LocalArtifactStore {
       const { pendingPrompt: prompt, ...rest } = current;
       const artifact: LocalArtifact = {
         ...rest,
-        name: name ?? current.name,
+        ...(name !== null ? { name, nameChosen: true as const } : {}),
         kind,
         versions: [...current.versions, { number, savedAt, bytes, ...(prompt ? { prompt } : {}) }],
         nextVersion: number + 1,
@@ -653,22 +654,33 @@ export class LocalArtifactStore {
    * over an Original an agent captured: the page it saw may need a sign-in or a
    * click this load would not have.
    * The artifact's `updatedAt` stays: a copy taken again is no new work, and the
-   * overview orders and labels cards by it.
+   * overview orders and labels cards by it. `name` renames it too, unless a person
+   * or an agent already named it (`nameChosen`); `renamed` says whether it did.
    */
-  async retakeOriginal(taskId: string, artifactId: string, files: readonly ArtifactFileInput[]): Promise<{ artifact: LocalArtifact; retaken: boolean }> {
+  async retakeOriginal(
+    taskId: string,
+    artifactId: string,
+    files: readonly ArtifactFileInput[],
+    givenName?: string,
+  ): Promise<{ artifact: LocalArtifact; retaken: boolean; renamed: boolean }> {
     checkIds(taskId, artifactId);
     checkFileInputs(files);
+    const name = givenName === undefined ? null : cleanArtifactName(givenName);
     return inTurn(taskId, artifactId, async () => {
       const current = await this.get(taskId, artifactId);
       if (!current) throw new LocalArtifactRefusal('That artifact is already gone.');
-      if (!current.original?.url || current.original.captured || current.versions.length > 0 || files.length === 0) return { artifact: current, retaken: false };
+      if (!current.original?.url || current.original.captured || current.versions.length > 0 || files.length === 0) {
+        return { artifact: current, retaken: false, renamed: false };
+      }
       const bytes = await this.writeFolder(this.artifactFolder(taskId, artifactId), ORIGINAL_FOLDER, files);
+      const renamed = name !== null && !current.nameChosen && name !== current.name;
       const artifact: LocalArtifact = {
         ...current,
+        ...(renamed ? { name } : {}),
         original: { ...current.original, file: files[0].path, bytes, savedAt: now() },
       };
       await this.writeRecord(artifact);
-      return { artifact, retaken: true };
+      return { artifact, retaken: true, renamed };
     });
   }
 
@@ -719,7 +731,8 @@ export class LocalArtifactStore {
 
   /**
    * Give the artifact a new name, the card's title. Its versions are untouched, so `updatedAt`
-   * stays and the card keeps its place. Null when the artifact is gone.
+   * stays and the card keeps its place. The name is chosen from then on, so a retake of a
+   * link's copy keeps it. Null when the artifact is gone.
    */
   async rename(taskId: string, artifactId: string, givenName: string): Promise<LocalArtifact | null> {
     checkIds(taskId, artifactId);
@@ -728,7 +741,7 @@ export class LocalArtifactStore {
     return inTurn(taskId, artifactId, async () => {
       const current = await this.get(taskId, artifactId);
       if (!current) return null;
-      const artifact: LocalArtifact = { ...current, name };
+      const artifact: LocalArtifact = { ...current, name, nameChosen: true };
       await this.writeRecord(artifact);
       return artifact;
     });

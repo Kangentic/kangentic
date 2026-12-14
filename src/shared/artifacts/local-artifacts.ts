@@ -117,7 +117,7 @@ export function summarizeLocalArtifact(artifact: LocalArtifact): LocalArtifactSu
 }
 
 /** A link as main stores an Original's: `URL.href`, or the text as written when it does not parse. */
-function linkKey(link: string): string {
+export function linkKey(link: string): string {
   try {
     return new URL(link.trim()).href;
   } catch {

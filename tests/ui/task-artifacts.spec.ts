@@ -5,8 +5,9 @@
  *
  * The rules (what a name is, what a save does to the list) are unit tests in
  * artifact-draft.test.ts and task-artifacts.test.ts. These pin what only a
- * browser proves: a click on one artifact's chip opens the task's Artifacts view and no link, a
- * chip with several opens a menu whose rows each open their own artifact, a name keeps its space
+ * browser proves: a click on a card's link opens it in the default browser with no tip, a local
+ * artifact opens the task's Artifacts view (#1452), a chip with several opens a menu whose rows
+ * each open their own artifact, a name keeps its space
  * as it is typed, a paste adds a link, and a save changes the card.
  *
  * What a user loses if this goes: a card click that opens a link or nothing
@@ -187,7 +188,7 @@ async function openAddField(page: Page): Promise<void> {
 test.describe('Artifacts on a board card', () => {
   // One page for the one-artifact card: its row fill is a read, and the click that opens
   // its link changes nothing the read depends on, so the read runs first.
-  test('one artifact fills the row, shows its name and a click opens the Artifacts view, not the link', async () => {
+  test('one link fills the row, shows its name, carries no tip and a click opens it in the default browser', async () => {
     test.setTimeout(30_000);
     const page = await openBoard({ tasks: [{ id: 'task-one', title: 'One link', lane: 'To Do', artifacts: [FIGMA] }] });
     await trackOpenExternal(page);
@@ -200,20 +201,17 @@ test.describe('Artifacts on a board card', () => {
       expect(measured.chip / measured.row).toBeGreaterThan(0.98);
     });
 
-    await test.step('one artifact shows its name and a click opens the Artifacts view, not the link', async () => {
+    await test.step('one link shows its name, has no tip, and a click opens it in the default browser (#1452)', async () => {
       await expect(one).toContainText('My File');
       // There are no count steps any more: one artifact's name just cuts off.
       await expect(one).not.toHaveAttribute('data-count-step');
       await expect(one.locator('[data-stacked-pill]')).toHaveCount(0);
-      await expect(one).toHaveAccessibleDescription('Show artifacts');
+      await expect(one).toHaveAccessibleDescription('');
 
-      // A click shows the task's artifacts in its window. It opens no link.
+      // The task is not open yet, so the link opens in the default browser and no window opens.
       await one.click();
-      await expect(dialog(page)).toBeVisible();
-      await expect(page.getByTestId('artifacts-view')).toBeVisible();
-      await expect(linkCards(page)).toHaveCount(1);
-      await expect(linkCards(page).first()).toHaveAttribute('data-artifact-url', FIGMA);
-      expect(await openedUrls(page)).toEqual([]);
+      await expect.poll(() => openedUrls(page)).toEqual([FIGMA]);
+      await expect(dialog(page)).toHaveCount(0);
     });
   });
 
@@ -249,8 +247,10 @@ test.describe('Artifacts on a board card', () => {
       await expect(many).toHaveAttribute('aria-expanded', 'true');
       const rows = menu.getByTestId('task-card-artifacts-menu-row');
       await expect(rows).toHaveCount(3);
-      // A link with no copy here opens in a browser as a link pill does (Ctrl+click: the default one), and the menu closes.
-      await rows.filter({ hasText: 'wiki.example.com' }).click({ modifiers: ['ControlOrMeta'] });
+      // A link row opens in the default browser on a plain click, with no tip, and the menu closes (#1452).
+      const wikiRow = rows.filter({ hasText: 'wiki.example.com' });
+      await expect(wikiRow).toHaveAccessibleDescription('');
+      await wikiRow.click();
       await expect.poll(() => openedUrls(page)).toEqual([WIKI]);
       await expect(menu).toHaveCount(0);
       await expect(dialog(page)).toHaveCount(0);
@@ -369,7 +369,8 @@ test.describe('Artifacts on a board card', () => {
     });
   });
 
-  test('a card whose one link has a local copy opens the Artifacts view on that copy, not the overview', async () => {
+  // #1452: a link with a copy here opened the Artifacts view, so the owner could not reach the page.
+  test('a card whose one link has a local copy opens the link, not the copy', async () => {
     test.setTimeout(30_000);
     const page = await openBoard({
       tasks: [{
@@ -377,15 +378,87 @@ test.describe('Artifacts on a board card', () => {
         localArtifacts: [{ id: 'art-copy', name: 'My File copy', versions: 1, updatedAt: '2026-12-04T10:00:00.000Z', originalUrl: FIGMA }],
       }],
     });
+    await trackOpenExternal(page);
     // The link and its copy are one artifact: the chip counts one and opens no menu.
     await expect(chip(page, 'task-copy')).toBeVisible();
     await expect(chip(page, 'task-copy')).not.toHaveAttribute('data-artifact-count', '2');
+    await expect(chip(page, 'task-copy')).toHaveAccessibleDescription('');
     await chip(page, 'task-copy').click();
+    await expect.poll(() => openedUrls(page)).toEqual([FIGMA]);
+    await expect(dialog(page)).toHaveCount(0);
+  });
+
+  // #1452: only a local artifact on the card (no link) is the one case a click still opens the view.
+  test('a card whose only artifact is a local one opens the Artifacts view on it, and describes the chip as showing artifacts', async () => {
+    test.setTimeout(30_000);
+    const page = await openBoard({
+      tasks: [{
+        id: 'task-local', title: 'Local only', lane: 'To Do', artifacts: [],
+        localArtifacts: [{ id: 'art-local', name: 'Checkout options', versions: 2, updatedAt: '2026-12-04T10:00:00.000Z' }],
+      }],
+    });
+    await trackOpenExternal(page);
+    await expect(chip(page, 'task-local')).toBeVisible();
+    await expect(chip(page, 'task-local')).toHaveAccessibleDescription('Show artifacts');
+    await chip(page, 'task-local').click();
     await expect(dialog(page)).toBeVisible();
     await expect(page.getByTestId('artifacts-view')).toBeVisible();
-    // The copy is open: its version chip is there and the overview's cards are not.
-    await expect(page.getByTestId('artifact-version-chip')).toHaveText('v1');
-    await expect(page.getByTestId('artifacts-view-overview')).toHaveCount(0);
+    await expect(page.getByTestId('artifact-version-chip')).toHaveText('v2');
+    expect(await openedUrls(page)).toEqual([]);
+  });
+
+  test('with links set to open in the Kangentic browser, a card link still opens the default browser, and a canvas row opens the view', async () => {
+    test.setTimeout(45_000);
+    const page = await openBoard({
+      config: { linkClickTarget: 'kangentic' },
+      tasks: [
+        // Running, so the task has a Kangentic browser a link could have opened in.
+        { id: 'task-running-one', title: 'One running link', lane: 'Planning', running: true, artifacts: [FIGMA] },
+        {
+          id: 'task-running-mixed', title: 'Link and canvas', lane: 'Planning', running: true, artifacts: [],
+          artifactRows: [{ url: MIRO, name: null, source: 'user', added_at: '2026-11-01T10:00:00.000Z' }],
+          localArtifacts: [
+            { id: 'art-canvas', name: 'Checkout options', versions: 2, updatedAt: '2026-12-04T10:00:00.000Z' },
+            // The link has a copy here, and its row still opens the link (#1452). The two are one row.
+            { id: 'art-miro-copy', name: 'Miro copy', versions: 1, updatedAt: '2026-12-02T10:00:00.000Z', originalUrl: MIRO },
+          ],
+        },
+      ],
+    });
+    await trackOpenExternal(page);
+
+    await test.step('the single link chip opens the default browser and opens no task window', async () => {
+      await chip(page, 'task-running-one').click();
+      await expect.poll(() => openedUrls(page)).toEqual([FIGMA]);
+      await expect(dialog(page)).toHaveCount(0);
+    });
+
+    const menu = page.getByTestId('task-card-artifacts-menu');
+    const rows = menu.getByTestId('task-card-artifacts-menu-row');
+
+    await test.step('a menu link row with a copy here has no tip after the hover dwell, and opens the default browser', async () => {
+      await chip(page, 'task-running-mixed').click();
+      await expect(rows).toHaveCount(2);
+      const linkRow = menu.locator(`[data-artifact-url="${MIRO}"]`);
+      await linkRow.hover();
+      // Intentional fixed wait: a tip that never opens cannot be polled for.
+      await page.waitForFunction(() => new Promise<boolean>((resolve) => { setTimeout(() => resolve(true), 800); }));
+      await expect(page.locator('[role="tooltip"]')).toHaveCount(0);
+      await expect(linkRow).toHaveAccessibleDescription('');
+      await linkRow.click();
+      await expect.poll(() => openedUrls(page)).toEqual([FIGMA, MIRO]);
+      await expect(menu).toHaveCount(0);
+      await expect(dialog(page)).toHaveCount(0);
+    });
+
+    await test.step('a canvas row opens the task window on that canvas in the Artifacts view', async () => {
+      await chip(page, 'task-running-mixed').click();
+      await menu.locator('[data-artifact-id="art-canvas"]').click();
+      await expect(dialog(page)).toBeVisible();
+      await expect(page.getByTestId('artifacts-view')).toBeVisible();
+      await expect(page.getByTestId('artifact-version-chip')).toHaveText('v2');
+      expect(await openedUrls(page)).toEqual([FIGMA, MIRO]);
+    });
   });
 
   test('a task with no artifacts renders no chip', async () => {

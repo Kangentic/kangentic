@@ -16,8 +16,8 @@ const ROW_CLASS = `${LINK_ROW_LAYOUT_CLASS} focus:outline-none focus-visible:bg-
 export interface LinkListItem {
   /** Its key in the list, and the link a click opens unless `onSelect` is set. */
   url: string;
-  /** The row's tip: what the link is, above the click rows. Empty for no tip. */
-  tipLabel: string;
+  /** The row's tip: what the link is, above the click rows. Omit it for no tip. */
+  tipLabel?: string;
   /** What a click does instead of opening `url`: an artifact kept here opens in the Artifacts view. */
   onSelect?: () => void;
   /** The row's two grid cells: the mark, then the text. */
@@ -39,7 +39,8 @@ interface LinkListMenuProps {
   /** The control the menu hangs from: positions it, and takes focus back when a key closes it. */
   anchorRef: RefObject<HTMLElement | null>;
   items: readonly LinkListItem[];
-  opener: LinkOpener;
+  /** How a row with no `onSelect` opens its link. A menu without one gives every row an `onSelect`. */
+  opener?: LinkOpener;
   editItem?: LinkListEditItem;
   /** True for a menu that grows with its rows from 300px to 400px, as the artifacts menu does. */
   wide?: boolean;
@@ -51,10 +52,11 @@ interface LinkListMenuProps {
  * (#1317). One row each, in the order added. Built like the task window's
  * actions menu: the same surface, border, 12px rows and hover.
  *
- * A click on a row opens it where the "Click opens links in" setting says and
- * Ctrl or Cmd click in the other browser, and Enter and Ctrl+Enter do the same
- * from the keyboard, since a key's click carries its modifiers. Arrow keys move
- * between rows. Escape closes the menu and not the window behind it.
+ * A row opens one of two ways. A row with its own `onSelect` runs it. Any other
+ * row opens its link through `opener`: where the "Click opens links in" setting
+ * says, and Ctrl or Cmd click in the other browser. Enter and Ctrl+Enter do the
+ * same from the keyboard, since a key's click carries its modifiers. Arrow keys
+ * move between rows. Escape closes the menu and not the window behind it.
  *
  * It portals to the body with fixed positioning, so a card at the board's edge
  * never clips it (`popover-escapes-clipping.md`). React still bubbles its events
@@ -155,9 +157,9 @@ export function LinkListMenu({ open, onClose, anchorRef, items, opener, editItem
           {items.map((item) => (
             <Tooltip
               key={item.url}
-              label={item.tipLabel}
+              label={item.tipLabel ?? ''}
               destination={item.onSelect ? undefined : item.url}
-              rows={item.onSelect ? undefined : opener.rows}
+              rows={item.onSelect ? undefined : opener?.rows}
               describe={false}
             >
               <button
@@ -166,7 +168,7 @@ export function LinkListMenu({ open, onClose, anchorRef, items, opener, editItem
                 className={ROW_CLASS}
                 onClick={(event) => {
                   if (item.onSelect) item.onSelect();
-                  else opener.open(item.url, event);
+                  else opener?.open(item.url, event);
                   onClose();
                   // Enter on a row is a click with no pointer behind it.
                   if (event.detail === 0) focusAnchor();

@@ -990,6 +990,11 @@ export interface LocalArtifact {
   id: string;
   taskId: string;
   name: string;
+  /**
+   * Set once a person or an agent named it. A link's copy without it takes the link's name, or
+   * the page's title, each time its Original is taken again.
+   */
+  nameChosen?: true;
   kind: LocalArtifactKind;
   original: LocalArtifactOriginal | null;
   /** Oldest first. */

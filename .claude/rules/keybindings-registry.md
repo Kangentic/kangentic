@@ -106,7 +106,8 @@ the same array.
   Hotkeys tab lists none. The chips a link's tip draws come from `PLAIN_CLICK_COMBO` and
   `MODIFIED_CLICK_COMBO` through `formatComboSegments`, never from a registry id. Do not add a
   registry entry for a mouse click: nothing listens for one on a window, and a rebindable click
-  would have to be captured in a field that also takes clicks.
+  would have to be captured in a field that also takes clicks. A board card's artifact link is the
+  one link that ignores the setting: it always opens the default browser (#1452).
 - **New shortcut = one registry entry + one `useKeybinding` call.** It then auto-appears in the
   Hotkeys settings tab and conflict detection with no further wiring.
 
