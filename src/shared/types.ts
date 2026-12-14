@@ -510,6 +510,9 @@ export interface AgentDetectionInfo {
   /** The model a Design agent runs when Settings names none (`AgentAdapter.designModel`).
    *  Absent = the CLI's own default. */
   designModel?: string;
+  /** The effort a Design agent runs at when Settings names none (`AgentAdapter.designEffort`).
+   *  Absent = the CLI's own level. */
+  designEffort?: string;
   /** True if Kangentic can run the agent as a workflow's agent: it reaches Kangentic's MCP
    *  server with a URL of its own, and its conversation can be resumed. The Workflow agent
    *  setting offers only these. */

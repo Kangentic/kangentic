@@ -402,5 +402,10 @@ first save was the plain-box pass the guide asks for. At medium the agent drew f
 before its first save. Both canvases have four boards. The high run drew each window at full
 width with Current and three options per decision. The medium run drew its windows narrower, gave
 one decision a fourth option, and left one board unchecked after its last change. One run at each
-effort is an indication, not a ranking, so the effort stays the owner's setting
-(`artifacts.designAgent.effort`).
+effort is an indication, not a ranking. The owner picked high as the default from them
+(`AgentAdapter.designEffort` on the Claude adapter), and `artifacts.designAgent.effort` still sets
+any other level.
+
+Each Design agent session's cost is now kept in the
+[`design_agent_usage` table](../../database/session-tables.md#design_agent_usage-table). No total
+in the app reads it yet.

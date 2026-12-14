@@ -3610,6 +3610,10 @@ msgstr "未设置时使用智能体自身的级别。"
 msgid "Unset runs at the agent's recommended level."
 msgstr "未设置时使用智能体推荐的级别。"
 
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Unset runs high on Claude, else the agent's own level."
+msgstr ""
+
 #: src/renderer/components/settings/accounts/AccountRow.tsx
 #, fuzzy
 msgid "Usage"

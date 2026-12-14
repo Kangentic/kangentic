@@ -4167,6 +4167,10 @@ msgstr "Sem definição, usa o nível próprio do agente."
 msgid "Unset runs at the agent's recommended level."
 msgstr "Sem definição, usa o nível recomendado do agente."
 
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Unset runs high on Claude, else the agent's own level."
+msgstr ""
+
 #: src/renderer/components/settings/accounts/AccountRow.tsx
 #, fuzzy
 msgid "Usage"

@@ -76,6 +76,7 @@ import {
 } from './design-agent-conversation';
 import { briefInFirstMessage, DESIGN_AGENT_PROMPT, forgetBriefing } from './design-agent-prompt';
 import { forgetGuide } from './design-guide-delivery';
+import { captureDesignAgentUsageInProject, forgetDesignAgentEffort, recordDesignAgentEffort } from './design-agent-usage';
 
 /** A start on its way, per task: a second send waits for it rather than starting another. */
 const starting = new Map<string, Promise<string>>();
@@ -500,6 +501,7 @@ async function launchDesignAgent(
     hostFiles = await pullHostFilesFor(adapter, cwd, cliTarget);
     await adapter.ensureTrust(cwd, cliTarget);
     const launch = await resolveShimLaunch({ agentPath: cliPath, shell, prompt: undefined });
+    const startedEffort = choice.effort ?? adapter.designEffort ?? null;
     const commandOptions: SpawnCommandOptions = {
       agentPath: launch.agentPath,
       taskId: designTaskId,
@@ -517,9 +519,9 @@ async function launchDesignAgent(
       // Names its session, which the MCP server answers as the task it designs for.
       mcpServerUrl: appendCallerSession(context.mcpServerHandle.urlForProject(projectId), sessionId),
       mcpServerToken: context.mcpServerHandle.token,
-      // Unset, the adapter's own pick for drawing (Claude: Opus), else the CLI's default.
+      // Unset, the adapter's own picks for drawing (Claude: Opus at high), else the CLI's defaults.
       model: choice.model ?? adapter.designModel ?? undefined,
-      effort: choice.effort ?? undefined,
+      effort: startedEffort ?? undefined,
       ...(adapter.takesSystemPrompt ? { systemPrompt: DESIGN_AGENT_PROMPT } : {}),
       editFolders: [drawingFolderFor(task, project.path)],
       cliTarget,
@@ -578,6 +580,7 @@ async function launchDesignAgent(
     spawnCalled = true;
     const session = await context.sessionManager.spawn(spawnInput);
     hostFiles = null;
+    recordDesignAgentEffort(session.id, startedEffort);
     // A resumed one was briefed in the conversation it carries on, and keeps the design guide it
     // had: its next message carries the guide only when the text changed or it compacted since
     // (`design-guide-delivery.ts`).
@@ -657,6 +660,9 @@ export async function endDesignAgentSession(context: IpcContext, sessionId: stri
   const session = context.sessionManager.getSession(sessionId);
   const taskId = session?.designAgentFor;
   if (!taskId) return;
+  // Before the session leaves the manager, which clears the readings this writes.
+  captureDesignAgentUsageInProject(context.sessionManager, session);
+  forgetDesignAgentEffort(sessionId);
   handedOver.delete(sessionId);
   recordedConversations.delete(sessionId);
   forgetBriefing(sessionId);

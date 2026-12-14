@@ -58,6 +58,14 @@ vi.mock('../../src/main/db/repositories/task-repository', () => ({
     }
   },
 }));
+vi.mock('../../src/main/db/repositories/design-agent-usage-repository', () => ({
+  DesignAgentUsageRepository: class {
+    record(input: UsageWrite): void {
+      // What was still registered when the write ran: an end must write before it removes.
+      usageWrites.push({ ...input, sessionStillRegistered: sessions.has(input.sessionId) });
+    }
+  },
+}));
 vi.mock('../../src/main/accounts/account-env', () => ({ buildSessionEnv: mocks.buildSessionEnv }));
 vi.mock('../../src/main/remote/remote-launch', () => ({ resolveSpawnCli: mocks.resolveSpawnCli }));
 vi.mock('../../src/main/remote/host-file-sync', () => ({
@@ -94,7 +102,21 @@ let laneRoles: Map<string, string>;
 let conversations: Map<string, string>;
 let conversationWrites: number;
 let listeners: Map<string, Array<(sessionId: string) => void>>;
-let designAgentConfig: { agent: string | null; permissionMode?: string | null; model?: string | null } | undefined;
+let designAgentConfig: { agent: string | null; permissionMode?: string | null; model?: string | null; effort?: string | null } | undefined;
+
+interface UsageWrite {
+  sessionId: string;
+  taskId: string;
+  conversationId: string | null;
+  effort: string | null;
+  cumulativeCostUsd: number;
+  toolCallCount: number;
+  sessionStillRegistered?: boolean;
+}
+/** Every row the Design agent usage writer was handed. */
+let usageWrites: UsageWrite[];
+/** What each session's CLI last reported, as the session manager caches it. */
+let usageCache: Record<string, { cost: { totalCostUsd: number; totalDurationMs: number }; contextWindow: { totalInputTokens: number; totalOutputTokens: number }; model: { id: string; displayName: string; effort?: string } }>;
 
 const kill = vi.fn();
 const awaitExit = vi.fn();
@@ -153,6 +175,9 @@ function makeContext(): Context {
     getPendingDraft,
     getOpenWork,
     getSessionAgentName: () => 'claude',
+    getUsageCache: () => usageCache,
+    getToolCallCount: () => 7,
+    getCompactionCount: () => 0,
     getSessionCliTarget: () => null,
     on: (event: string, listener: (sessionId: string) => void) => {
       listeners.set(event, [...(listeners.get(event) ?? []), listener]);
@@ -222,6 +247,8 @@ beforeEach(() => {
   conversations = new Map();
   conversationWrites = 0;
   listeners = new Map();
+  usageWrites = [];
+  usageCache = {};
 
   for (const mock of [kill, awaitExit, remove, awaitAgentReady, awaitInputReady, setStartStalled, listSessions, buildCommand, getRawScrollback, markIdleAuthoritative, locateSessionHistoryFile, isTaskOpen, getPendingDraft, getOpenWork, hasAgentLeft]) mock.mockReset();
   for (const mock of Object.values(mocks)) mock.mockReset();
@@ -348,6 +375,62 @@ describe('designAgentSessionFor', () => {
     expect(buildCommand.mock.calls[0][0]).toMatchObject({ model: 'opus' });
     expect(buildCommand.mock.calls[0][0]).toMatchObject({ effort: undefined });
     expect(buildCommand.mock.calls[1][0]).toMatchObject({ model: 'sonnet' });
+  });
+
+  it('runs at the adapter\'s drawing effort when Settings names none, and at the chosen one when it does', async () => {
+    addTask('task-default-effort');
+    addTask('task-chosen-effort');
+    mocks.agentGet.mockReturnValue({ ...mocks.agentGet(), designEffort: 'high' });
+    const { designAgentSessionFor } = await freshModule();
+
+    await designAgentSessionFor(makeContext(), PROJECT_ID, 'task-default-effort');
+    designAgentConfig = { agent: 'claude', effort: 'medium' };
+    await designAgentSessionFor(makeContext(), PROJECT_ID, 'task-chosen-effort');
+
+    expect(buildCommand.mock.calls[0][0]).toMatchObject({ effort: 'high' });
+    expect(buildCommand.mock.calls[1][0]).toMatchObject({ effort: 'medium' });
+  });
+
+  it('writes what the session spent as it ends, while its readings are still held', async () => {
+    addTask('task-spent');
+    mocks.agentGet.mockReturnValue({ ...mocks.agentGet(), designEffort: 'high' });
+    const { designAgentSessionFor, endDesignAgentSession } = await freshModule();
+    const context = makeContext();
+    const sessionId = await designAgentSessionFor(context, PROJECT_ID, 'task-spent') ?? '';
+    const session = sessions.get(sessionId);
+    if (!session) throw new Error('no session');
+    session.agentSessionId = 'conversation-spent';
+    usageCache[sessionId] = {
+      cost: { totalCostUsd: 10.04, totalDurationMs: 936_000 },
+      contextWindow: { totalInputTokens: 363_000, totalOutputTokens: 1200 },
+      // No effort from the status line, so the one it was started with is written.
+      model: { id: 'opus-id', displayName: 'Opus' },
+    };
+
+    await endDesignAgentSession(context, sessionId);
+
+    expect(usageWrites).toEqual([expect.objectContaining({
+      sessionId,
+      taskId: 'task-spent',
+      conversationId: 'conversation-spent',
+      effort: 'high',
+      cumulativeCostUsd: 10.04,
+      toolCallCount: 7,
+      sessionStillRegistered: true,
+    })]);
+    expect(sessions.has(sessionId)).toBe(false);
+  });
+
+  it('writes nothing for a session whose agent reported no usage', async () => {
+    addTask('task-silent');
+    const { designAgentSessionFor, endDesignAgentSession } = await freshModule();
+    const context = makeContext();
+    const sessionId = await designAgentSessionFor(context, PROJECT_ID, 'task-silent') ?? '';
+
+    await endDesignAgentSession(context, sessionId);
+
+    expect(usageWrites).toEqual([]);
+    expect(mocks.reportHandled).not.toHaveBeenCalled();
   });
 
   it('leaves any other agent its job in the first message, and only until the session ends', async () => {

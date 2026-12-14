@@ -78,6 +78,7 @@ export function ArtifactsTab({ globalConfig }: { globalConfig: AppConfig }) {
           testIdPrefix="design-agent-setting"
           unsetLabel={t`Task's agent`}
           defaultModel={chosen?.designModel ?? null}
+          defaultEffort={chosen?.designEffort ?? null}
         />
         {chosen && permissionMode ? (
           <CardRow {...settingProps('artifacts.designPermission')}>

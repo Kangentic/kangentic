@@ -954,10 +954,15 @@ export interface AgentAdapter {
 
   /**
    * The model a Design agent runs when Settings names none: a floating alias the CLI
-   * resolves, so it follows each release. Absent, the CLI's own default runs. Effort is
-   * left to the CLI, which picks the model's own default.
+   * resolves, so it follows each release. Absent, the CLI's own default runs.
    */
   readonly designModel?: string;
+
+  /**
+   * The effort a Design agent runs at when Settings names none: a level every model of the
+   * CLI takes, since it is passed whatever model is chosen. Absent, the CLI's own level runs.
+   */
+  readonly designEffort?: string;
 
   /** Build the shell command string to spawn the agent. */
   buildCommand(options: SpawnCommandOptions): string;

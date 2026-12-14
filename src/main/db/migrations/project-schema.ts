@@ -2750,6 +2750,34 @@ function migrateWorkflows(db: Database.Database): void {
       sent_at TEXT NOT NULL
     )
   `);
+
+  // What each Design agent session spent (#1449), one row per session, keyed by
+  // its PTY session id. A Design agent has no `sessions` row, so nothing else
+  // records its cost. Its own table rather than usage_history, whose every
+  // aggregate reads as the task's session usage: nothing reads these rows into
+  // a total yet. The cost and duration are the CLI's own running readings for
+  // the conversation, as reported, so a reader takes the highest per
+  // conversation. No foreign key to tasks: spend outlives a deleted task.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS design_agent_usage (
+      session_id TEXT PRIMARY KEY,
+      task_id TEXT NOT NULL,
+      conversation_id TEXT,
+      agent TEXT,
+      model_id TEXT,
+      model_display_name TEXT,
+      effort TEXT,
+      session_started_at TEXT NOT NULL,
+      recorded_at TEXT NOT NULL,
+      cumulative_cost_usd REAL NOT NULL,
+      cumulative_duration_ms INTEGER,
+      context_input_tokens INTEGER NOT NULL,
+      context_output_tokens INTEGER NOT NULL,
+      tool_call_count INTEGER NOT NULL,
+      compaction_count INTEGER NOT NULL
+    )
+  `);
+  db.exec('CREATE INDEX IF NOT EXISTS idx_design_agent_usage_task ON design_agent_usage(task_id, session_started_at)');
 }
 
 /**
