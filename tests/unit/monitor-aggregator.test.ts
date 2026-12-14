@@ -216,8 +216,10 @@ function makeManagedSummary(overrides: {
   startBlockedReason?: ManagedSessionSummary['startBlockedReason'];
   suspendedBy?: ManagedSessionSummary['suspendedBy'];
   shellFor?: ManagedSessionSummary['shellFor'];
+  designAgentFor?: string | null;
 }): ManagedSessionSummary {
   return {
+    ...(overrides.designAgentFor !== undefined ? { designAgentFor: overrides.designAgentFor } : {}),
     startBlockedReason: overrides.startBlockedReason ?? null,
     suspendedBy: overrides.suspendedBy ?? null,
     shellFor: overrides.shellFor ?? null,
@@ -490,6 +492,30 @@ describe('buildMonitorSnapshot', () => {
         taskId: 'shell-registry-id',
         transient: true,
         shellFor: { kind: 'command-terminal', slot: 'slot-1' },
+      }),
+      makeManagedSummary({
+        id: 'session-ct-1',
+        projectId: 'project-a',
+        taskId: 'command-terminal:project-a:slot-1',
+        transient: true,
+        commandTerminalSlot: 'slot-1',
+      }),
+    ]);
+
+    const snapshot = await buildMonitorSnapshot(context, makeSources());
+
+    expect(snapshot.rows.map((row) => row.sessionId)).toEqual(['session-ct-1']);
+  });
+
+  it('gives a task\'s Design agent no row, since its task card is what the user sees', async () => {
+    registerHealthyProject('project-a');
+    const context = makeContext([
+      makeManagedSummary({
+        id: 'session-design',
+        projectId: 'project-a',
+        taskId: 'design-registry-id',
+        transient: true,
+        designAgentFor: 'task-a',
       }),
       makeManagedSummary({
         id: 'session-ct-1',

@@ -56,6 +56,10 @@ files:
   - "node_modules/@img/**"
   - "node_modules/detect-libc/**"
   - "node_modules/semver/**"
+  # The artifact picture thread decodes an HEIC with libheif-js, an LGPL-3.0
+  # package shipped as its own unmodified files (never bundled), so a user can
+  # replace it. Unpacked below with the thread that loads it.
+  - "node_modules/libheif-js/**"
   - "!node_modules/better-sqlite3/{src,deps}/**"
   - "!node_modules/better-sqlite3/binding.gyp"
   # Build-time C++ headers only (node-addon-api). lib/ loads the prebuilt addon and never
@@ -110,6 +114,10 @@ asarUnpack:
   # The retrieval worker's checkpoint thread: a worker thread too, which loads
   # better-sqlite3 from the unpacked tree beside it.
   - ".vite/build/retrieval-checkpoint-thread.js"
+  # The artifact picture thread, a worker thread whose file Node's own loader
+  # reads, and libheif-js, which it loads from the unpacked node_modules.
+  - ".vite/build/artifact-picture-thread.js"
+  - "node_modules/libheif-js/**"
   - ".vite/build/pty-host.js"
   # The pty host's spawn worker is a worker thread, whose file Node's own
   # loader reads, so it must be a real file on every platform.
@@ -122,6 +130,7 @@ asarUnpack:
   - ".vite/build/plan-approval-bridge.js"
   - ".vite/build/background-shell-hint-bridge.js"
   - ".vite/build/browser-policy-bridge.js"
+  - ".vite/build/design-edit-bridge.js"
   - ".vite/build/mcp-relay-bridge.js"
   - ".vite/build/plugins/**"
 

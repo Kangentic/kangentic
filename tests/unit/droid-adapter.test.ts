@@ -219,6 +219,14 @@ describe('Droid Adapter', () => {
       }
     });
 
+    it('keeps a Design agent\'s file tools to its drawing folder, and holds no other agent\'s', () => {
+      const entriesOf = (overrides: Parameters<typeof spawnWithEvents>[0]) => readSettings(spawnWithEvents(overrides).settingsPath).hooks.PreToolUse;
+      expect(entriesOf({})).toHaveLength(2);
+      const entry = entriesOf({ editFolders: [path.join(tempDir, 'drawings')] })[2];
+      expect(entry.matcher).toBe('Create|Edit|ApplyPatch');
+      expect(entry.hooks[0].command).toMatch(/^node "[^"]*design-edit-bridge\.js" [A-Za-z0-9+/=]+$/);
+    });
+
     it('spawns without --settings, and does not throw, when the settings file cannot be written', () => {
       // The hooks only add detail: a failed write must never block the spawn. The events
       // file's parent is a regular file, so creating the session directory throws.
@@ -315,6 +323,14 @@ describe('Droid Adapter', () => {
       expect(on).toContain('--append-system-prompt');
       expect(on).toContain(BROWSER_POLICY_PROMPT.slice(0, 40));
       expect(off).not.toContain('--append-system-prompt');
+    });
+
+    it('joins a Design agent\'s prompt with it into one flag', () => {
+      const command = adapter.buildCommand(makeOptions({
+        cwd: tempDir, projectRoot: tempDir, prompt: 'go', shell: 'bash', browserAutomationEnabled: true, systemPrompt: 'You only draw.\nNever write code.',
+      }));
+      expect(command.match(/--append-system-prompt/g)).toHaveLength(1);
+      expect(command).toContain(`You only draw. Never write code. ${BROWSER_POLICY_PROMPT.slice(0, 40)}`);
     });
   });
 

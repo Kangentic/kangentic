@@ -155,6 +155,8 @@ Per-column session model (two orthogonal axes; see `src/shared/types.ts` and [Is
 | plan_approval | TEXT | | NULL |
 | artifacts | TEXT | NOT NULL | '[]' |
 | dismissed_artifacts | TEXT | NOT NULL | '[]' |
+| local_artifacts | TEXT | NOT NULL | '[]' |
+| design_agent_conversation | TEXT | | NULL |
 | archived_at | TEXT | | NULL |
 | created_at | TEXT | NOT NULL | |
 | updated_at | TEXT | NOT NULL | |
@@ -193,7 +195,7 @@ other workflow columns, and a value this build does not know reads as NULL.
 
 `artifacts` is the task's artifact list, a JSON array of `{ url, name, source, name_from?, added_at, account_id? }`
 in the order added (`TaskArtifact`; see [Artifacts](../integrations/artifacts.md)). `source` is
-`user`, `agent`, `publish` or `detected`. `name_from` is `publish` or `borrowed` for a name nobody
+`user`, `agent`, `publish` or `detected`. `name_from` is `publish`, `borrowed` or `link` for a name nobody
 chose, and absent for a chosen one. `account_id` is the agent account a publish came from, an id in
 the global `agent_accounts` table (never an email), and absent on any other row. `dismissed_artifacts` is a JSON array of the links a person or an agent took
 off the task, as `artifactKey` strings, so detection never adds one back. Neither is in `update()`'s
@@ -202,6 +204,23 @@ transaction. `TaskRepository.applyArtifactChanges` (detection) leaves `updated_a
 an agent publishes mid-run does not reorder the board; `update({ artifactChanges })` bumps it like
 any other edit. `rowToTask` parses `artifacts` onto the shared `Task` and strips
 `dismissed_artifacts`, which main reads through `getDismissedArtifacts`.
+
+`local_artifacts` indexes the task's local artifacts (#1370), a JSON array of
+`LocalArtifactSummary` (`{ id, name, kind, latestVersion, originalKind, originalUrl, createdAt, updatedAt }`). The files under
+`<project>/.kangentic/artifacts/<taskId>/` are the truth: main rewrites the index from disk after every
+save and delete (`refreshLocalArtifactIndex`, one at a time per task) and when an Artifacts view lists
+them. It is not in `update()`'s column list. `TaskRepository.setLocalArtifacts` writes it, returns
+whether it changed, and leaves `updated_at` alone. `rowToTask` parses it onto `Task.local_artifacts`
+through `parseLocalArtifactSummaries`, which drops a malformed entry. See
+[Artifact tools](../integrations/mcp-server/artifact-tools.md).
+
+`design_agent_conversation` is the conversation the task's Design agent last had (#1370), a JSON
+object `{ agentName, agentSessionId, sessionId, cwd, cliTarget, accountId }`, or NULL. The next
+Design agent for the task resumes it when the same agent in the same place still has it
+(`src/main/artifacts/design-agent-conversation.ts`). Written once the agent has had a message, and
+cleared at Done, a To Do reset and a delete. `setDesignAgentConversation` writes it and leaves
+`updated_at` alone, and it is not on the shared `Task`: main reads it through
+`getDesignAgentConversation`.
 
 `worktree_folder` is the DIRECTORY NAME of the task's worktree, written once and never rewritten
 (`TaskRepository.setWorktreeFolder` guards on `worktree_folder IS NULL`). New tasks get

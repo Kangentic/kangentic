@@ -2594,3 +2594,33 @@ describe('Config Manager - the agent cap is global-only', () => {
     expect(JSON.parse(fs.readFileSync(overridesPath, 'utf-8')).agent.maxConcurrentSessionsEnabled).toBe(false);
   });
 });
+
+describe('Config Manager -- artifacts.onDone (#1370)', () => {
+  it('defaults to keep on a fresh install, in the global and the effective config', async () => {
+    const configManager = await createConfigManager();
+
+    expect(configManager.load().artifacts).toEqual({ onDone: 'keep' });
+    expect(configManager.getEffectiveConfig(path.join(tmpDir, 'proj-a')).artifacts?.onDone).toBe('keep');
+  });
+
+  it('serves a global write of delete through the effective read the Done move uses, with and without a project', async () => {
+    const configManager = await createConfigManager();
+    const projectPath = path.join(tmpDir, 'proj-a');
+    fs.mkdirSync(path.join(projectPath, '.kangentic'), { recursive: true });
+    fs.writeFileSync(path.join(projectPath, '.kangentic', 'config.json'), JSON.stringify({ theme: 'ember' }));
+
+    configManager.save({ artifacts: { onDone: 'delete' } });
+
+    expect(configManager.getEffectiveConfig().artifacts?.onDone).toBe('delete');
+    // A project whose overrides say nothing of artifacts still sees the global value.
+    expect(configManager.getEffectiveConfig(projectPath).artifacts?.onDone).toBe('delete');
+    expect(JSON.parse(fs.readFileSync(configPath, 'utf-8')).artifacts).toEqual({ onDone: 'delete' });
+  });
+
+  it('keeps a saved delete across a restart', async () => {
+    (await createConfigManager()).save({ artifacts: { onDone: 'delete' } });
+
+    vi.resetModules();
+    expect((await createConfigManager()).getEffectiveConfig().artifacts?.onDone).toBe('delete');
+  });
+});

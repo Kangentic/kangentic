@@ -81,6 +81,23 @@ describe('AppBadge', () => {
     expect(show).toHaveBeenLastCalledWith(1);
   });
 
+  it('leaves out a task\'s Design agent, idle or at a permission prompt, and counts a Command Terminal', async () => {
+    const { emitter, sessions, activity, show } = setup();
+    sessions.push(
+      session({ id: 'a', transient: true, designAgentFor: 'task-1' }),
+      session({ id: 'b', transient: true, designAgentFor: 'task-1' }),
+      session({ id: 'c', transient: true }),
+    );
+    activity.a = 'idle';
+    activity.b = 'permission';
+    activity.c = 'idle';
+
+    emitter.emit('activity');
+    await flushRecount();
+
+    expect(show).toHaveBeenLastCalledWith(1);
+  });
+
   it('leaves out a running workflow step between turns, but counts its permission prompt', async () => {
     const isWorkflowStepTask = vi.fn(() => true);
     const { emitter, sessions, activity, show } = setup({ isWorkflowStepTask });

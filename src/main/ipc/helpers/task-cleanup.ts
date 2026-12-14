@@ -24,6 +24,7 @@ import type { LeftoverSweepOptions } from '../../transition-engine/resource-clea
 import { backgroundSessionHoldingConversation } from '../../transition-engine/resume-id-reconcile';
 import { removeSessionFolders } from './session-folders';
 import { closeTaskWindows } from './task-windows';
+import { endDesignAgentFor } from '../../artifacts/design-agent';
 import { stopBeforeReap } from '../../stop-script/terminal-stop';
 import { discardAnnotationDraft } from '../../browser/annotation-drafts';
 // Dev-only (dropped from prod via __KANGENTIC_DEV__ dead-code elimination).
@@ -650,6 +651,9 @@ export async function cleanupTaskSession(
   // A To Do move of a task with no worktree removes no folder, so it keeps the
   // task's shell pane running (#1302); every other caller here ends it.
   await context.sessionManager.removeByTaskId(task.id, { keepShellPanes: options.keepShellPanes === true });
+  // The task's Design agent (#1370) runs under its own made-up task id, so the
+  // removal above does not reach it. A reset or a delete ends it.
+  await endDesignAgentFor(context, resolvedProjectId, task.id);
 
   // Every session of the task is gone and its removal pushed, so a Browser
   // pop-out closing now stands up no lane and remounts no in-app pane.

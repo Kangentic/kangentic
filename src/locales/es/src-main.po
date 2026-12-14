@@ -440,6 +440,7 @@ msgid "Command Terminal - {projectName}"
 msgstr "Terminal de comandos - {projectName}"
 
 #: src/main/index.ts
+#: src/main/text-context-menu.ts
 #, fuzzy
 msgctxt "Action"
 msgid "Copy"
@@ -879,7 +880,7 @@ msgstr "El protocolo de enlace de emparejamiento falló al enviar la respuesta"
 msgid "Pairing token expired or already used"
 msgstr "El token de emparejamiento ha caducado o ya se ha usado"
 
-#: src/main/index.ts
+#: src/main/text-context-menu.ts
 #, fuzzy
 msgid "Paste"
 msgstr "Pegar"
@@ -944,6 +945,7 @@ msgid "Running agents are resuming."
 msgstr "Los agentes en ejecución se están reanudando."
 
 #: src/main/index.ts
+#: src/main/text-context-menu.ts
 #, fuzzy
 msgid "Select All"
 msgstr "Seleccionar todo"

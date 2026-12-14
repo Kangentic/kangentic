@@ -482,6 +482,38 @@ export const KEYBINDINGS: readonly KeybindingDefinition[] = [
     rebindable: true,
   },
   {
+    // Ships unbound (#1370): every short Mod+Shift letter near the other
+    // toggles is taken, and a default is the owner's pick. Bind it in Hotkeys.
+    id: 'taskDetail.toggleArtifacts',
+    label: msg`Toggle Artifacts view`,
+    description: msg`Show or hide the task's artifacts over the task window body.`,
+    group: 'Task Detail',
+    scope: 'task-dialog',
+    defaultCombo: '',
+    rebindable: true,
+  },
+  // The canvas tools in the Artifacts view (#1370 [82]), numbered in toolbar order.
+  // Bare digits, so they fire only while nothing takes text: the canvas's own page
+  // passes them on, and a note field or a terminal types them.
+  {
+    id: 'artifacts.toolDraw',
+    label: msg`Draw on the canvas`,
+    description: msg`Turn Draw on, or off when it is on.`,
+    group: 'Task Detail',
+    scope: 'task-dialog',
+    defaultCombo: '1',
+    rebindable: true,
+  },
+  {
+    id: 'artifacts.toolSelect',
+    label: msg`Select on the canvas`,
+    description: msg`Turn Select on, or off when it is on.`,
+    group: 'Task Detail',
+    scope: 'task-dialog',
+    defaultCombo: '2',
+    rebindable: true,
+  },
+  {
     id: 'taskDetail.toggleDescription',
     label: msg`Toggle description peek`,
     description: msg`Show or hide the description panel inside the task detail dialog.`,
@@ -625,27 +657,19 @@ export const KEYBINDINGS: readonly KeybindingDefinition[] = [
   // Registered so the shortcuts work, but hidden from the panel: they are
   // pane-scoped, non-rebindable, and already surfaced as buttons in the browser
   // pane toolbar, so listing them here adds only clutter. A key typed INTO the
-  // page never reaches the app's document, so main also matches Select element
-  // and Draw at the guest (`browser-pane-guest-shortcuts.ts`); the others stay
+  // page never reaches the app's document, so main also matches Mark at the
+  // guest (`browser-pane-guest-shortcuts.ts`); the others stay
   // with the page while it has focus.
   {
     id: 'browser.inspect',
-    label: msg`Select element`,
-    // Select element mode: each click on the page adds that element to the
-    // active annotation. Chrome DevTools' own key for its element picker.
+    label: msg`Mark the page`,
+    // Mark mode (#1370 [17]): a click on the page adds that element to the
+    // active annotation, and a drag draws a stroke into it. Chrome DevTools'
+    // own key for its element picker. The id predates the merge of Select
+    // element and Draw, and ids never change.
     group: 'Browser',
     scope: 'browser-pane',
     defaultCombo: 'Mod+Shift+C',
-    rebindable: false,
-    hidden: true,
-  },
-  {
-    id: 'browser.draw',
-    label: msg`Draw on the page`,
-    // Draw mode: each stroke joins the active annotation.
-    group: 'Browser',
-    scope: 'browser-pane',
-    defaultCombo: 'Mod+Shift+D',
     rebindable: false,
     hidden: true,
   },
@@ -673,6 +697,18 @@ export const KEYBINDINGS: readonly KeybindingDefinition[] = [
     hidden: true,
   },
   {
+    id: 'artifacts.sendNotes',
+    label: msg`Send every note`,
+    // From anywhere in the Artifacts view (#1370). Its two fields handle it in their
+    // own onKeyDown, and the canvas, a page of its own, passes it on. A plain Enter
+    // does the same, except at a mark, where it adds the note.
+    group: 'General',
+    scope: 'dialog',
+    defaultCombo: 'Mod+Enter',
+    rebindable: false,
+    hidden: true,
+  },
+  {
     id: 'browser.zoomIn',
     label: msg`Zoom in`,
     // Increases the embedded page zoom.
@@ -695,7 +731,7 @@ export const KEYBINDINGS: readonly KeybindingDefinition[] = [
   {
     id: 'browser.zoomReset',
     label: msg`Reset zoom`,
-    // Resets the embedded page zoom to 100%.
+    // Resets the embedded page zoom to 100%. The Artifacts view's canvas takes the same combo in its own page.
     group: 'Browser',
     scope: 'browser-pane',
     defaultCombo: 'Mod+0',

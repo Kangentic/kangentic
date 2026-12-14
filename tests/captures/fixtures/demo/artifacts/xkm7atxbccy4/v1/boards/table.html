@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1280">
+<title>Subscriptions: table</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    width: 1280px;
+    background: #f6f7f9;
+    color: #1d2330;
+    font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  header.app {
+    height: 56px; padding: 0 40px; display: flex; align-items: center; gap: 32px;
+    background: #ffffff; border-bottom: 1px solid #e3e6eb;
+  }
+  header.app h1 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
+  header.app nav { display: flex; gap: 24px; color: #5b6475; }
+  header.app nav span.on { color: #1d2330; font-weight: 600; }
+  main { padding: 32px 40px 48px; }
+  .title-row { display: flex; align-items: flex-end; justify-content: space-between; margin-bottom: 20px; }
+  .title-row h2 { margin: 0; font-size: 24px; font-weight: 700; letter-spacing: -0.015em; }
+  .title-row p { margin: 4px 0 0; color: #5b6475; }
+  .live { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #2f7a4b; }
+  .live i { width: 8px; height: 8px; border-radius: 50%; background: #2f9e5a; display: inline-block; }
+  .toolbar { display: flex; gap: 12px; align-items: center; margin-bottom: 16px; }
+  .search {
+    width: 320px; height: 36px; padding: 0 12px; display: flex; align-items: center;
+    background: #fff; border: 1px solid #d5d9e0; border-radius: 6px; color: #8a93a3;
+  }
+  .chips { display: flex; gap: 8px; }
+  .chip { height: 32px; padding: 0 12px; display: inline-flex; align-items: center; gap: 6px; border: 1px solid #d5d9e0; border-radius: 16px; background: #fff; color: #3b4352; font-size: 13px; }
+  .chip.on { background: #1d2330; border-color: #1d2330; color: #fff; }
+  .chip b { font-weight: 600; opacity: .7; }
+  .spacer { flex: 1; }
+  .btn { height: 36px; padding: 0 14px; display: inline-flex; align-items: center; border-radius: 6px; border: 1px solid #d5d9e0; background: #fff; color: #1d2330; font-weight: 500; }
+  .btn.primary { background: #2453d4; border-color: #2453d4; color: #fff; }
+
+  .panel { background: #fff; border: 1px solid #e3e6eb; border-radius: 8px; overflow: hidden; }
+  table { width: 100%; border-collapse: collapse; }
+  thead th {
+    text-align: left; font-size: 12px; font-weight: 600; color: #5b6475; text-transform: uppercase; letter-spacing: .04em;
+    padding: 10px 16px; background: #fafbfc; border-bottom: 1px solid #e3e6eb;
+  }
+  thead th.sorted::after { content: " \2193"; color: #1d2330; }
+  tbody td { padding: 14px 16px; border-bottom: 1px solid #eef0f3; vertical-align: middle; }
+  tbody tr:last-child td { border-bottom: 0; }
+  tbody tr.updated td { background: #f3f7ff; }
+  td.check, th.check { width: 44px; padding-right: 0; }
+  .box { width: 16px; height: 16px; border: 1.5px solid #b8bfcb; border-radius: 4px; display: inline-block; vertical-align: middle; }
+  .id { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 13px; color: #5b6475; }
+  .plan { font-weight: 600; }
+  .plan small { display: block; font-weight: 400; color: #8a93a3; font-size: 12px; }
+  .status { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border-radius: 12px; font-size: 12px; font-weight: 600; }
+  .status i { width: 6px; height: 6px; border-radius: 50%; display: inline-block; }
+  .s-active { background: #e6f4ec; color: #22693f; } .s-active i { background: #2f9e5a; }
+  .s-trialing { background: #e8effd; color: #1f47b3; } .s-trialing i { background: #2453d4; }
+  .s-past_due { background: #fdf0e1; color: #8f4a07; } .s-past_due i { background: #d97a10; }
+  .s-canceled { background: #eef0f3; color: #5b6475; } .s-canceled i { background: #8a93a3; }
+  .renews small { display: block; color: #8a93a3; font-size: 12px; }
+  .renews .warn { color: #b25d09; }
+  td.num, th.num { text-align: right; }
+  td.actions { text-align: right; width: 56px; color: #8a93a3; font-size: 18px; letter-spacing: 1px; }
+  .foot { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border-top: 1px solid #e3e6eb; background: #fafbfc; color: #5b6475; font-size: 13px; }
+  .pager { display: flex; gap: 6px; }
+  .pager span { min-width: 30px; height: 30px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid #d5d9e0; border-radius: 6px; background: #fff; color: #3b4352; }
+  .pager span.on { background: #1d2330; border-color: #1d2330; color: #fff; }
+  .note { margin-top: 20px; padding: 14px 16px; border: 1px dashed #c4cad4; border-radius: 8px; color: #5b6475; font-size: 13px; background: #fff; }
+  .note b { color: #1d2330; }
+</style>
+</head>
+<body>
+  <header class="app">
+    <h1>Contoso</h1>
+    <nav><span>Overview</span><span class="on">Subscriptions</span><span>Invoices</span><span>Settings</span></nav>
+  </header>
+  <main>
+    <div class="title-row">
+      <div>
+        <h2>Subscriptions</h2>
+        <p>128 subscriptions &middot; <span class="live"><i></i>Live updates on</span></p>
+      </div>
+      <div style="display:flex;gap:8px"><span class="btn">Export CSV</span><span class="btn primary">New subscription</span></div>
+    </div>
+
+    <div class="toolbar">
+      <div class="search">Search by plan or ID</div>
+      <div class="chips">
+        <span class="chip on">All <b>128</b></span>
+        <span class="chip">Active <b>97</b></span>
+        <span class="chip">Trialing <b>14</b></span>
+        <span class="chip">Past due <b>6</b></span>
+        <span class="chip">Canceled <b>11</b></span>
+      </div>
+      <div class="spacer"></div>
+      <span class="btn">Renews: next 30 days &#9662;</span>
+    </div>
+
+    <div class="panel">
+      <table>
+        <thead>
+          <tr>
+            <th class="check"><span class="box"></span></th>
+            <th>Subscription ID</th>
+            <th>Plan</th>
+            <th>Status</th>
+            <th class="sorted">Renews</th>
+            <th class="num">Seats</th>
+            <th class="num">Monthly</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="check"><span class="box"></span></td>
+            <td class="id">sub_8KQ2M4</td>
+            <td class="plan">Business<small>Annual, billed yearly</small></td>
+            <td><span class="status s-past_due"><i></i>Past due</span></td>
+            <td class="renews">Dec 15, 2026<small class="warn">in 2 days &middot; card declined</small></td>
+            <td class="num">42</td>
+            <td class="num">$1,260.00</td>
+            <td class="actions">&middot;&middot;&middot;</td>
+          </tr>
+          <tr class="updated">
+            <td class="check"><span class="box"></span></td>
+            <td class="id">sub_3VN7RT</td>
+            <td class="plan">Team<small>Monthly</small></td>
+            <td><span class="status s-active"><i></i>Active</span></td>
+            <td class="renews">Dec 17, 2026<small>in 4 days &middot; updated just now</small></td>
+            <td class="num">12</td>
+            <td class="num">$180.00</td>
+            <td class="actions">&middot;&middot;&middot;</td>
+          </tr>
+          <tr>
+            <td class="check"><span class="box"></span></td>
+            <td class="id">sub_1HX9PB</td>
+            <td class="plan">Starter<small>Monthly</small></td>
+            <td><span class="status s-trialing"><i></i>Trialing</span></td>
+            <td class="renews">Dec 20, 2026<small>trial ends in 7 days</small></td>
+            <td class="num">3</td>
+            <td class="num">$0.00</td>
+            <td class="actions">&middot;&middot;&middot;</td>
+          </tr>
+          <tr>
+            <td class="check"><span class="box"></span></td>
+            <td class="id">sub_6CJ4WE</td>
+            <td class="plan">Enterprise<small>Annual, invoiced</small></td>
+            <td><span class="status s-active"><i></i>Active</span></td>
+            <td class="renews">Dec 31, 2026<small>in 18 days</small></td>
+            <td class="num">250</td>
+            <td class="num">$6,875.00</td>
+            <td class="actions">&middot;&middot;&middot;</td>
+          </tr>
+          <tr>
+            <td class="check"><span class="box"></span></td>
+            <td class="id">sub_9TL5ZA</td>
+            <td class="plan">Team<small>Monthly</small></td>
+            <td><span class="status s-active"><i></i>Active</span></td>
+            <td class="renews">Jan 3, 2027<small>in 21 days</small></td>
+            <td class="num">8</td>
+            <td class="num">$120.00</td>
+            <td class="actions">&middot;&middot;&middot;</td>
+          </tr>
+          <tr>
+            <td class="check"><span class="box"></span></td>
+            <td class="id">sub_2FD8KY</td>
+            <td class="plan">Business<small>Monthly</small></td>
+            <td><span class="status s-past_due"><i></i>Past due</span></td>
+            <td class="renews">Jan 6, 2027<small class="warn">retry scheduled Dec 16</small></td>
+            <td class="num">25</td>
+            <td class="num">$750.00</td>
+            <td class="actions">&middot;&middot;&middot;</td>
+          </tr>
+          <tr>
+            <td class="check"><span class="box"></span></td>
+            <td class="id">sub_7RB3NC</td>
+            <td class="plan">Starter<small>Annual, billed yearly</small></td>
+            <td><span class="status s-active"><i></i>Active</span></td>
+            <td class="renews">Jan 9, 2027<small>in 27 days</small></td>
+            <td class="num">5</td>
+            <td class="num">$40.00</td>
+            <td class="actions">&middot;&middot;&middot;</td>
+          </tr>
+          <tr>
+            <td class="check"><span class="box"></span></td>
+            <td class="id">sub_4MW6GH</td>
+            <td class="plan">Team<small>Monthly</small></td>
+            <td><span class="status s-trialing"><i></i>Trialing</span></td>
+            <td class="renews">Jan 10, 2027<small>trial ends in 28 days</small></td>
+            <td class="num">10</td>
+            <td class="num">$0.00</td>
+            <td class="actions">&middot;&middot;&middot;</td>
+          </tr>
+          <tr>
+            <td class="check"><span class="box"></span></td>
+            <td class="id">sub_5QS1DV</td>
+            <td class="plan">Business<small>Annual, billed yearly</small></td>
+            <td><span class="status s-canceled"><i></i>Canceled</span></td>
+            <td class="renews">&mdash;<small>ends Jan 12, 2027</small></td>
+            <td class="num">18</td>
+            <td class="num">$540.00</td>
+            <td class="actions">&middot;&middot;&middot;</td>
+          </tr>
+          <tr>
+            <td class="check"><span class="box"></span></td>
+            <td class="id">sub_0PE2LU</td>
+            <td class="plan">Enterprise<small>Annual, invoiced</small></td>
+            <td><span class="status s-active"><i></i>Active</span></td>
+            <td class="renews">Jan 12, 2027<small>in 30 days</small></td>
+            <td class="num">120</td>
+            <td class="num">$3,300.00</td>
+            <td class="actions">&middot;&middot;&middot;</td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="foot">
+        <span>Showing 1&ndash;10 of 31 renewing in the next 30 days</span>
+        <div class="pager"><span>&lsaquo;</span><span class="on">1</span><span>2</span><span>3</span><span>4</span><span>&rsaquo;</span></div>
+      </div>
+    </div>
+
+    <div class="note"><b>Notes.</b> Dense and scannable, built for support and finance working through many rows. Sorted by renewal date. A row changed by a live update gets a pale blue tint and an "updated just now" line, and keeps its place in the list. Seats and Monthly are not in the current <code>Subscription</code> type yet; drop those columns if the API won't add them.</div>
+  </main>
+</body>
+</html>

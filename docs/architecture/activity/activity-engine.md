@@ -25,7 +25,7 @@ sources:
   - resource: src/renderer/components/board/useActivityReasonTip.ts
   - resource: src/renderer/components/terminal/TerminalPanel.tsx
   - resource: src/shared/types.ts
-    title: ActivityState, PermissionWaitKind, ActivityReason, ActivityDetectionStrategy, SessionEvent.toolId, SessionEvent.subagentId, SessionEvent.planMode, SessionEvent.waitKind, SessionEvent.launchesSubagent, SessionEvent.expiresAfterMs, SessionEvent.urls, SessionEvent.urlsTitle
+    title: ActivityState, PermissionWaitKind, ActivityReason, ActivityDetectionStrategy, SessionEvent.toolId, SessionEvent.subagentId, SessionEvent.planMode, SessionEvent.waitKind, SessionEvent.launchesSubagent, SessionEvent.expiresAfterMs, SessionEvent.urls, SessionEvent.urlsTitle, SessionEvent.urlsMissing
 ---
 # Activity engine
 
@@ -118,7 +118,7 @@ Surrounding infrastructure:
 | `src/main/agent/adapters/claude/permission-rejection-transcript.ts` | Denial detector (task #640): reads an `is_error` `tool_result` for the awaited tool id from the durable transcript and the session's subagent transcripts, once it is 2.5 s old, whatever its wording. It covers a user's denial and the CLI's own, which no hook can report |
 | `src/main/activity-engine/plan-approval-gate.ts` | Runs first in `SessionTelemetry.ingestEvents`: drops or holds the permission idle of the plan prompt, and of an allowed tool the adapter's hook answers, for a plan Kangentic approves, and emits `plan_auto_approved` (see [Plan approval gate](event-types.md#plan-approval-gate)) |
 | `src/main/activity-engine/plan-mode-trail.ts` | Each session's reported plan-mode changes (`SessionEvent.planMode`), stamped at ingest, so the turn-end runner can ask whether a session had left plan mode by a past move |
-| `src/shared/types.ts` | `ActivityState`, `ActivityReason`, `EventType`, `SessionEvent.toolId`, `SessionEvent.subagentId`, `SessionEvent.planMode`, `SessionEvent.launchesSubagent`, `SessionEvent.expiresAfterMs`, `SessionEvent.urls`, `SessionEvent.urlsTitle` |
+| `src/shared/types.ts` | `ActivityState`, `ActivityReason`, `EventType`, `SessionEvent.toolId`, `SessionEvent.subagentId`, `SessionEvent.planMode`, `SessionEvent.launchesSubagent`, `SessionEvent.expiresAfterMs`, `SessionEvent.urls`, `SessionEvent.urlsTitle`, `SessionEvent.urlsMissing` |
 
 ## ActivityState
 

@@ -188,6 +188,11 @@ msgctxt "spoken language"
 msgid "Arabic"
 msgstr "아랍어"
 
+#: src/shared/pop-out/pop-out.ts
+#, fuzzy
+msgid "Artifacts"
+msgstr "아티팩트"
+
 #: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "At a turn end the turn is over, so it sends at once."
@@ -386,9 +391,8 @@ msgid "Done"
 msgstr "완료"
 
 #: src/shared/keybindings/keybindings.ts
-#, fuzzy
-msgid "Draw on the page"
-msgstr "페이지에 그리기"
+msgid "Draw on the canvas"
+msgstr ""
 
 #: src/shared/dictation/dictation-languages.ts
 #, fuzzy
@@ -666,6 +670,10 @@ msgstr "이 프로젝트의 지난 대화를 살펴보고 내가 똑같거나 �
 #, fuzzy
 msgid "Main project checkout path. Always the base repo, even when the task has a worktree."
 msgstr "기본 프로젝트 체크아웃 경로. 작업에 작업 트리가 있어도 항상 기본 리포지토리입니다."
+
+#: src/shared/keybindings/keybindings.ts
+msgid "Mark the page"
+msgstr ""
 
 #: src/shared/automations/final-line-match.ts
 #, fuzzy
@@ -1275,9 +1283,8 @@ msgid "Search the focused terminal's output, taking this key from any program th
 msgstr "포커스된 터미널의 출력을 검색합니다. 터미널에서 실행 중인 프로그램이 이 키를 읽더라도 검색에 사용됩니다."
 
 #: src/shared/keybindings/keybindings.ts
-#, fuzzy
-msgid "Select element"
-msgstr "요소 선택"
+msgid "Select on the canvas"
+msgstr ""
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
@@ -1293,6 +1300,10 @@ msgstr "변경 사항 패널에서 이전 파일을 선택합니다."
 #, fuzzy
 msgid "Send every annotation"
 msgstr "모든 주석 보내기"
+
+#: src/shared/keybindings/keybindings.ts
+msgid "Send every note"
+msgstr ""
 
 #: src/shared/automations/automation-manifest.ts
 #, fuzzy
@@ -1367,6 +1378,10 @@ msgstr "작업 창에서 Kangentic 브라우저를 표시하거나 숨깁니다.
 #, fuzzy
 msgid "Show or hide the project sidebar."
 msgstr "프로젝트 사이드바를 표시하거나 숨깁니다."
+
+#: src/shared/keybindings/keybindings.ts
+msgid "Show or hide the task's artifacts over the task window body."
+msgstr ""
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
@@ -1626,6 +1641,10 @@ msgid "Toggle Agent Monitor"
 msgstr "에이전트 모니터 토글"
 
 #: src/shared/keybindings/keybindings.ts
+msgid "Toggle Artifacts view"
+msgstr ""
+
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Toggle between the board and the backlog view."
 msgstr "보드 보기와 백로그 보기를 전환합니다."
@@ -1701,10 +1720,18 @@ msgctxt "spoken language"
 msgid "Turkish"
 msgstr "튀르키예어"
 
+#: src/shared/keybindings/keybindings.ts
+msgid "Turn Draw on, or off when it is on."
+msgstr ""
+
 #: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "Turn on Run for {columnName} to wait there."
 msgstr "{columnName}에서 대기하려면 해당 열의 실행을 켜세요."
+
+#: src/shared/keybindings/keybindings.ts
+msgid "Turn Select on, or off when it is on."
+msgstr ""
 
 #: src/shared/dictation/dictation-languages.ts
 #, fuzzy

@@ -20,6 +20,13 @@
   button {
     user-select: none;
   }
+
+  /* An embedded page (a Browser pane, the artifact canvas) is never part of a
+     text selection. Selected, it is tinted whole, and a click on it goes to the
+     page inside, which never clears the app's own selection, so the tint stays. */
+  webview {
+    user-select: none;
+  }
 }
 
 /* ── Semantic Color Tokens ── */
@@ -987,6 +994,14 @@
 
 .overlay-content-in   { animation: dialog-content-in   var(--overlay-enter-duration) var(--overlay-enter-ease) forwards; }
 .overlay-content-out  { animation: dialog-content-out  var(--overlay-exit-duration)  var(--overlay-exit-ease)  forwards; }
+
+/* The Artifacts view's agent drawer (#1370): the drawer, handle on top,
+   slides up from where the closed handle sat and back down, on the panel's tokens.
+   The travel is the terminal's height, set inline as --agent-drawer-travel. */
+@keyframes agent-drawer-in  { from { transform: translateY(var(--agent-drawer-travel, 100%)) } }
+@keyframes agent-drawer-out { to   { transform: translateY(var(--agent-drawer-travel, 100%)) } }
+.agent-drawer-in  { animation: agent-drawer-in  var(--panel-enter-duration) var(--overlay-enter-ease) forwards; }
+.agent-drawer-out { animation: agent-drawer-out var(--panel-exit-duration)  var(--overlay-exit-ease)  forwards; }
 
 .overlay-panel-in     { animation: settings-panel-in   var(--panel-enter-duration)   var(--overlay-enter-ease) forwards; }
 .overlay-panel-out    { animation: settings-panel-out  var(--panel-exit-duration)    var(--overlay-exit-ease)  forwards; }

@@ -579,6 +579,65 @@ function verifyTranscriptWorkerLoads({ unpackedRoot, electronBinaryPath, spawn =
   log(`[afterPack] pty host transcript worker: ${String(stdout).trim()}`);
 }
 
+/**
+ * A 64 x 48 HEIC (a gradient drawn by a script, no photo) the picture thread
+ * probe decodes. The unit tests decode the same file.
+ */
+const PICTURE_PROBE_HEIC = path.join(__dirname, '..', 'tests', 'fixtures', 'artifact-pictures', 'gradient.heic');
+
+/**
+ * The script the picture thread probe runs under the packaged Electron binary:
+ * it starts the artifact picture thread (`.vite/build/artifact-picture-thread.js`,
+ * a worker thread that loads libheif-js from the unpacked node_modules) the way
+ * main does, hands it a real HEIC, and checks a PNG of the right size comes back.
+ * A thread that cannot load libheif would show every HEIC as its card.
+ */
+function buildPictureThreadLoadScript(unpackedRoot, heicPath = PICTURE_PROBE_HEIC) {
+  return [
+    "const path = require('path');",
+    "const fs = require('fs');",
+    "const { Worker } = require('worker_threads');",
+    `const root = fs.realpathSync(${JSON.stringify(unpackedRoot)});`,
+    `const bytes = new Uint8Array(fs.readFileSync(${JSON.stringify(heicPath)}));`,
+    "const finish = (code, text) => { (code === 0 ? process.stdout : process.stderr).write(text + '\\n'); process.exit(code); };",
+    "const worker = new Worker(path.join(root, '.vite', 'build', 'artifact-picture-thread.js'), { workerData: { bytes } });",
+    "const timer = setTimeout(() => finish(1, 'the picture thread started but never answered'), 30000);",
+    "worker.on('error', (error) => { clearTimeout(timer); finish(1, 'the picture thread failed: ' + (error && error.stack ? error.stack : String(error))); });",
+    "worker.on('message', (message) => {",
+    '  clearTimeout(timer);',
+    "  const png = message && message.type === 'picture' ? Buffer.from(message.png) : null;",
+    "  if (!png || png.readUInt32BE(0) !== 0x89504e47 || message.width !== 64 || message.height !== 48) { finish(1, 'the picture thread did not make a PNG: ' + JSON.stringify(message && message.type === 'picture' ? { width: message.width, height: message.height } : message)); return; }",
+    "  finish(0, 'the picture thread loaded libheif-js and decoded an HEIC to a 64x48 PNG');",
+    '});',
+  ].join('\n');
+}
+
+/**
+ * Run the picture thread probe with the packaged Electron binary as Node,
+ * before `flipFuses` turns `ELECTRON_RUN_AS_NODE` off. Throws with the child's
+ * stderr on failure; logs the verified branch on success.
+ */
+function verifyPictureThreadLoads({ unpackedRoot, electronBinaryPath, spawn = execFileSync, log = console.log }) {
+  let stdout;
+  try {
+    stdout = spawn(electronBinaryPath, ['-e', buildPictureThreadLoadScript(unpackedRoot)], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      timeout: 60_000,
+      env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+    });
+  } catch (error) {
+    const stderr = error && typeof error.stderr === 'string' ? error.stderr.trim() : '';
+    throw new Error(
+      `[afterPack] the artifact picture thread cannot decode an HEIC from ${unpackedRoot} under ${electronBinaryPath}. ` +
+        'Every HEIC added to an artifact would show as its card. ' +
+        'Check .vite/build/artifact-picture-thread.js and libheif-js in `asarUnpack` in electron-builder.yml.\n' +
+        (stderr || String(error)),
+    );
+  }
+  log(`[afterPack] artifact picture thread: ${String(stdout).trim()}`);
+}
+
 module.exports = {
   EMBED_WORKER_EXTERNALS,
   EMBED_WORKER_PROBE_DEPENDENCIES,
@@ -594,6 +653,7 @@ module.exports = {
   buildSpawnWorkerLoadScript,
   buildCheckpointThreadLoadScript,
   buildTranscriptWorkerLoadScript,
+  buildPictureThreadLoadScript,
   buildEmbedRuntimeLoadScript,
   foreignMsvcRuntimeModules,
   verifyUnpackedWorkerModules,
@@ -603,4 +663,5 @@ module.exports = {
   verifySpawnWorkerLoads,
   verifyRetrievalCheckpointThreadLoads,
   verifyTranscriptWorkerLoads,
+  verifyPictureThreadLoads,
 };

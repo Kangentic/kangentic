@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { useBoardStore } from '../stores/board-store';
 import { getSurface } from './surface-registry';
+import { useTerminalsElsewhereSync } from '../hooks/useTerminalsElsewhereSync';
 import { reloadConfig, usePopOutBootstrap } from './usePopOutBootstrap';
 import { PopOutWindowFrame } from './PopOutWindowFrame';
 import { readPopOutDescriptor } from './read-descriptor';
@@ -86,6 +87,8 @@ export function PopOutWarmShell({ kind }: { kind: PopOutKind }) {
 export function PopOutSurfaceRoot({ descriptor, seed }: { descriptor: PopOutDescriptor; seed?: unknown }) {
   const surface = getSurface(descriptor.kind);
   usePopOutBootstrap(descriptor);
+  // Monitor, Workflows and the Knowledge Graph host task details, whose terminal another window may hold.
+  useTerminalsElsewhereSync();
   // Task-scoped surfaces (changes / browser) title their window with the task's
   // title so the detached window is associable to its task; a global surface
   // (stats, Agent Monitor) has no task, so the frame falls back to its own name.

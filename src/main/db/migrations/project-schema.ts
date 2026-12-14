@@ -2714,6 +2714,34 @@ function migrateWorkflows(db: Database.Database): void {
       rows INTEGER
     )
   `);
+
+  // A task's local artifacts (task #1370): an index of the folders under
+  // `.kangentic/artifacts/<taskId>/`, as a JSON array of `LocalArtifactSummary`.
+  // The files are the truth; main rewrites this on every save and delete. Empty
+  // for every existing row, so no backfill.
+  if (!taskArtifactColumns.has('local_artifacts')) {
+    db.exec("ALTER TABLE tasks ADD COLUMN local_artifacts TEXT NOT NULL DEFAULT '[]'");
+  }
+
+  // The conversation a task's Design agent is in (task #1370), as JSON, so the
+  // next one carries it on after a restart. Null until one has been messaged,
+  // and main-only (`src/main/artifacts/design-agent-conversation.ts`).
+  if (!taskArtifactColumns.has('design_agent_conversation')) {
+    db.exec('ALTER TABLE tasks ADD COLUMN design_agent_conversation TEXT DEFAULT NULL');
+  }
+
+  // Which agent conversations have the design guide, and which text (task
+  // #1370), so a restart does not paste it again into a conversation that
+  // carries on. Keyed by the agent's own conversation id, since a resumed one
+  // runs in a new session row. A hash, never the text. A compaction drops the
+  // row (`design-guide-delivery.ts`), and rows past 30 days are pruned on insert.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS design_guide_deliveries (
+      conversation_id TEXT PRIMARY KEY,
+      guide_hash TEXT NOT NULL,
+      sent_at TEXT NOT NULL
+    )
+  `);
 }
 
 /**

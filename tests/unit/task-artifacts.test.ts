@@ -116,8 +116,8 @@ describe('applyArtifactChanges: adding a link already on the task', () => {
     expect(result.changed).toBe(false);
   });
 
-  it('lets a later publish title replace an earlier title or a borrowed name', () => {
-    for (const nameFrom of ['publish', 'borrowed'] as const) {
+  it('lets a later publish title replace an earlier title, a borrowed name or link text', () => {
+    for (const nameFrom of ['publish', 'borrowed', 'link'] as const) {
       const named: ArtifactState = { artifacts: [row(FIGMA, { name: 'Old title', name_from: nameFrom })], dismissed: [] };
       const result = applyArtifactChanges(named, { add: [{ url: FIGMA, name: 'New title' }], source: 'publish' }, NOW);
       expect(result.artifacts[0]).toEqual(row(FIGMA, { name: 'New title', name_from: 'publish' }));
@@ -136,6 +136,8 @@ describe('applyArtifactChanges: adding a link already on the task', () => {
     expect(published.artifacts[0]).toEqual(row(FIGMA, { name: 'Title', name_from: 'publish', source: 'publish' }));
     const borrowed = applyArtifactChanges(EMPTY, { add: [{ url: MIRO, name: 'Flow', nameFrom: 'borrowed' }], source: 'detected' }, NOW);
     expect(borrowed.artifacts[0]).toEqual(row(MIRO, { name: 'Flow', name_from: 'borrowed', source: 'detected' }));
+    const linkText = applyArtifactChanges(EMPTY, { add: [{ url: MIRO, name: 'Flow', nameFrom: 'link' }], source: 'detected' }, NOW);
+    expect(linkText.artifacts[0]).toEqual(row(MIRO, { name: 'Flow', name_from: 'link', source: 'detected' }));
   });
 
   it('is unchanged when nothing new is said', () => {

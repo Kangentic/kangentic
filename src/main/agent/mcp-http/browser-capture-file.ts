@@ -56,7 +56,7 @@ function isInside(parent: string, child: string): boolean {
  * The prefixes these files are written under. The session's `captures/` folder
  * also holds the pane's Send capture files, which a save must never prune.
  */
-export const BROWSER_CAPTURE_FILE_PREFIXES = ['screenshot', 'element', 'dom', 'eval'] as const;
+export const BROWSER_CAPTURE_FILE_PREFIXES = ['screenshot', 'element', 'dom', 'eval', 'artifact'] as const;
 export type BrowserCaptureFilePrefix = typeof BROWSER_CAPTURE_FILE_PREFIXES[number];
 
 function isBrowserCaptureFile(fileName: string): boolean {

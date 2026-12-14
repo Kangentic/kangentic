@@ -137,7 +137,7 @@ export function EditPhoneDialog({ device, openedAsCustom, onClose }: {
 
   const fingerprint = formatKeyFingerprint(device.deviceId);
 
-  // Portaled to the body, as WorkflowAgentPromptField's editor is: the Settings
+  // Portaled to the body, as PromptSettingField's editor is: the Settings
   // drawer animates in with a transform, which makes it the containing block of
   // every `fixed` descendant. `data-settings-layer` tells the drawer a dialog of
   // its own is open, so the drawer leaves Escape to it.

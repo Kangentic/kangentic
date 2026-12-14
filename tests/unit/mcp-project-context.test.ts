@@ -167,6 +167,11 @@ vi.mock('../../src/main/artifacts/artifact-domain-report', () => ({
   reportUnrecognisedArtifactDomains: reportUnrecognisedArtifactDomainsSpy,
 }));
 
+// A task's Design agent runs under a made-up task id, so the MCP delete ends it
+// through endDesignAgentFor; observed for its call and place only.
+const endDesignAgentForSpy = vi.hoisted(() => vi.fn(async () => undefined));
+vi.mock('../../src/main/artifacts/design-agent', () => ({ endDesignAgentFor: endDesignAgentForSpy }));
+
 // RequestResolver is imported by mcp-project-context and called with `new`.
 // Track constructor calls via a hoisted spy variable that the test body can
 // inspect after each call.
@@ -1707,6 +1712,35 @@ describe('buildCommandContextForProject - onTaskDeleted worktree teardown orderi
       worktreePath,
       expect.objectContaining({ caller: 'mcp_delete', reapLeftRunning: expectedReapLeftRunning }),
     );
+  });
+
+  it('ends the task\'s Design agent in its own project, before reaping leftovers', async () => {
+    const project = makeProject({ id: DEFAULT_ID, path: PROJECT_PATH });
+    const ipcContext = {
+      projectRepo: { getById: vi.fn(() => project), list: vi.fn(() => [project]) },
+      mainWindow: { isDestroyed: () => false, webContents: { send: vi.fn() } },
+      boardConfigManager: { writeBackForProject: vi.fn() },
+      boardEvents: { emitBoardChanged: vi.fn() },
+      configManager: { getEffectiveConfig: vi.fn(() => ({ git: { autoCleanup: false } })) },
+      sessionManager: {
+        kill: vi.fn(),
+        awaitExit: vi.fn(() => Promise.resolve()),
+        remove: vi.fn(),
+        removeByTaskId: vi.fn(),
+      },
+    } as unknown as IpcContext;
+
+    const context = buildCommandContextForProject(ipcContext, DEFAULT_ID)!;
+    context.onTaskDeleted({
+      id: 'task-design', title: 'Task Design', session_id: null, worktree_path: null, branch_name: null,
+    } as never, []);
+
+    await vi.waitFor(() => {
+      expect(reapTaskLeftovers).toHaveBeenCalled();
+    });
+    expect(endDesignAgentForSpy).toHaveBeenCalledWith(ipcContext, DEFAULT_ID, 'task-design');
+    expect(endDesignAgentForSpy.mock.invocationCallOrder[0])
+      .toBeLessThan(vi.mocked(reapTaskLeftovers).mock.invocationCallOrder[0]);
   });
 
   // Pins the `await spawnsSettled` in onTaskDeleted. `removeByTaskId` resolves

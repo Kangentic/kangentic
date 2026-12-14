@@ -103,6 +103,15 @@ describe('DesktopNotifier', () => {
     expect(flashFrame).toHaveBeenCalledTimes(1);
   });
 
+  it('raises nothing for a task\'s Design agent, idle or at a permission prompt', () => {
+    sessionManager.getSession.mockReturnValue(makeSession({ transient: true, designAgentFor: 'task-1' }));
+    buildNotifier();
+    sessionManager.emit('activity', 'sess-1', 'idle', { kind: 'idle' });
+    sessionManager.emit('activity', 'sess-1', 'permission', { kind: 'permission', since: 1, waitKind: 'approval' });
+    expect(showNotification).not.toHaveBeenCalled();
+    expect(flashFrame).not.toHaveBeenCalled();
+  });
+
   it('suppresses when the window is focused AND viewing the session project', () => {
     sessionManager.getSession.mockReturnValue(makeSession());
     focused = true;

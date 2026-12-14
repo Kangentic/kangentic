@@ -81,6 +81,8 @@ export class GeminiAdapter implements AgentAdapter {
   // Accounts are built (`accounts.ts`, `GEMINI_ACCOUNT_SUPPORT`) and not enabled: no second Google
   // account was available to run them on. This adapter declares none until they are run with two.
   readonly displayName = 'Gemini CLI';
+  // The PreCompress hook (hook-manager.ts).
+  readonly reportsCompaction = true;
   readonly sessionType = 'gemini_agent';
   readonly processNames: readonly string[] = ['gemini', '@google/gemini-cli'];
   // `--session-id <uuid>` starts a session under the id Kangentic chose

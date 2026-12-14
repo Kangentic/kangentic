@@ -362,7 +362,7 @@ export function useBrowserAnnotations({
 
   // One capture at a time. Items that join while one is taken share a single
   // capture after it, which shows every badge they added: clicking down a page
-  // in Select element mode takes two captures, not one per click.
+  // in Mark mode takes two captures, not one per click.
   const takeCapture = useCallback(async (annotationId: string, layerStatus: AnnotationLayerStatus) => {
     if (captureInFlightRef.current) {
       const queued = queuedCaptureRef.current ?? { annotationIds: new Set<string>(), status: layerStatus };

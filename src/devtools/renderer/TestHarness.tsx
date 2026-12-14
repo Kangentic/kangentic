@@ -17,13 +17,14 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
-import { Plus, FolderPlus, FileDiff, MessagesSquare, ChartColumn, Brain, ChevronsLeft, FlaskConical, MemoryStick } from 'lucide-react';
+import { Plus, FolderPlus, FileDiff, MessagesSquare, ChartColumn, Brain, ChevronsLeft, FlaskConical, MemoryStick, Wallpaper } from 'lucide-react';
 import { useBoardStore } from '../../renderer/stores/board-store';
 import { useProjectStore } from '../../renderer/stores/project-store';
 import { useToastStore } from '../../renderer/stores/toast-store';
 import { useSessionStore } from '../../renderer/stores/session-store';
 import { useUsageDashboardStore } from '../../renderer/stores/usage-dashboard-store';
 import { useConfigStore } from '../../renderer/stores/config-store';
+import { openArtifactsView } from '../../renderer/components/artifacts/artifacts-focus';
 import { EMBEDDING_MODELS } from '../../shared/retrieval/embedding-models';
 import { asSentence, describeIpcError } from '../../renderer/lib/ipc-error';
 
@@ -180,6 +181,7 @@ export function TestHarness() {
   const [seeding, setSeeding] = useState(false);
   const [seedingConversation, setSeedingConversation] = useState(false);
   const [seedingUsage, setSeedingUsage] = useState(false);
+  const [seedingArtifacts, setSeedingArtifacts] = useState(false);
   const [simulatingLowMemory, setSimulatingLowMemory] = useState(false);
   const [seedingKnowledgeGraph, setSeedingKnowledgeGraph] = useState(false);
 
@@ -444,6 +446,38 @@ export function TestHarness() {
     }
   };
 
+  // Dev-only: one sample artifact per kind of file, plus a canvas with three
+  // versions, on a new To Do task, which then opens on its Artifacts view. The
+  // title says what the task is, so dragging it into an agent column is the
+  // user's own choice.
+  const handleSeedArtifacts = async () => {
+    const dev = window.electronAPI.dev;
+    const project = useProjectStore.getState().currentProject;
+    const todoSwimlane = useBoardStore.getState().swimlanes.find((lane) => lane.role === 'todo');
+    if (!dev || !project || !todoSwimlane) {
+      useToastStore.getState().addToast({ title: 'No project open', message: 'Open a project first to seed artifacts.', variant: 'warning' });
+      return;
+    }
+    setSeedingArtifacts(true);
+    try {
+      const task = await useBoardStore.getState().createTask({
+        title: 'Sample artifacts',
+        description: 'One sample of each kind of file the Artifacts view draws, and a canvas with three versions.',
+        swimlane_id: todoSwimlane.id,
+      });
+      await dev.seedArtifacts(project.id, task.id);
+      openArtifactsView(task.id, null);
+    } catch (error) {
+      useToastStore.getState().addToast({
+        title: "Couldn't seed artifacts",
+        message: failureReason(error),
+        variant: 'error',
+      });
+    } finally {
+      setSeedingArtifacts(false);
+    }
+  };
+
   // Dev-only: read every host memory sample as low memory, so a running
   // workflow's nudges hold in the memory gate and the low spell reaches the log.
   const handleToggleLowMemory = async () => {
@@ -624,6 +658,17 @@ export function TestHarness() {
           >
             <ChartColumn size={16} />
             {seedingUsage ? 'Seeding...' : 'Seed Usage Data'}
+          </button>
+          <button
+            type="button"
+            onClick={handleSeedArtifacts}
+            disabled={seedingArtifacts}
+            className="flex items-center gap-1.5 rounded-md border border-edge bg-surface-raised px-3.5 py-2 text-[13px] font-medium text-fg hover:bg-surface disabled:opacity-50 transition-colors"
+            data-testid="dev-seed-artifacts"
+            title="Add a task holding one sample of each kind of file, and open its artifacts"
+          >
+            <Wallpaper size={16} />
+            {seedingArtifacts ? 'Seeding...' : 'Seed Artifacts'}
           </button>
           <button
             type="button"

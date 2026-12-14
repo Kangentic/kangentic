@@ -66,7 +66,7 @@ export const WSL_HOOK_RECORD_VERSION = 'K1';
  * `session-start-context` prints a fixed reply its spec carries: the account a moved session now
  * runs on (task #1248), which the node bridge prints through a `replyJson` directive.
  */
-export type WslHookReplyKind = 'plan-approval' | 'background-shell-hint' | 'browser-policy' | 'session-start-context';
+export type WslHookReplyKind = 'plan-approval' | 'background-shell-hint' | 'browser-policy' | 'design-edit' | 'session-start-context';
 
 /** The head of an `mcp` request, whose argument line is `<token> <url>` and whose body is one JSON-RPC message. */
 export const WSL_MCP_REQUEST_HEAD = 'mcp';
@@ -79,8 +79,22 @@ export const WSL_MCP_REQUEST_HEAD = 'mcp';
  */
 export const WSL_MCP_TOKEN_ENV = KANGENTIC_MCP_TOKEN_ENV;
 
-/** How long the script waits for an answer, in 10 ms tries, before it prints nothing. */
+/** How long the script waits for an answer, in 10 ms tries, before it gives up. */
 const REPLY_WAIT_TRIES = 1000;
+
+/**
+ * The `reply` argument after the spec that makes giving up a refusal: exit 2 with
+ * `WSL_REPLY_REFUSED_MESSAGE` on stderr, which a PreToolUse hook's CLI reads as a
+ * block (Claude Code and Droid both document it). Without it the script prints
+ * nothing, and the call goes through the CLI's own permission flow.
+ */
+const WSL_REPLY_REFUSE_ARGUMENT = 'refuse';
+
+/** What the agent reads when Kangentic did not answer a refusing hook. No quote, since the script prints it in single quotes. */
+export const WSL_REPLY_REFUSED_MESSAGE = 'Kangentic did not answer, so this call was refused. Try it again.';
+
+/** The kinds whose silence must refuse: a Design agent edit the hook could not check would run anywhere. */
+const REFUSING_REPLY_KINDS: ReadonlySet<WslHookReplyKind> = new Set(['design-edit']);
 
 /** How long an MCP call waits for Kangentic to take it before the script gives up and says so. */
 export const WSL_MCP_TAKE_WAIT_SECONDS = 30;
@@ -133,12 +147,19 @@ export const WSL_HOOK_SCRIPT = [
   '  reply)',
   '    # A request can carry the MCP token on its third line, so on a shared host only its owner may read it.',
   '    umask 077',
-  '    publish requests req "$1" "$2" || exit 0',
+  `    # $3 is ${WSL_REPLY_REFUSE_ARGUMENT} for a hook whose silence would let the call run: it is refused instead.`,
+  '    refuse=${3:-}',
+  '    give_up() {',
+  `      [ "$refuse" = ${WSL_REPLY_REFUSE_ARGUMENT} ] || exit 0`,
+  `      printf '%s\\n' '${WSL_REPLY_REFUSED_MESSAGE}' >&2`,
+  '      exit 2',
+  '    }',
+  '    publish requests req "$1" "$2" || give_up',
   '    response="$dir/responses/$name.res"',
   '    tries=0',
   '    while [ ! -f "$response" ]; do',
   '      tries=$((tries + 1))',
-  `      [ "$tries" -gt ${REPLY_WAIT_TRIES} ] && { rm -f "$dir/requests/$name.req"; exit 0; }`,
+  `      [ "$tries" -gt ${REPLY_WAIT_TRIES} ] && { rm -f "$dir/requests/$name.req"; give_up; }`,
   '      sleep 0.01',
   '    done',
   '    cat "$response"',
@@ -343,7 +364,8 @@ export function wslHookEventCommand(paths: WslHookPaths, place: CliPlace, eventT
  * travels in the command.
  */
 export function wslHookReplyCommand(paths: WslHookPaths, place: CliPlace, kind: WslHookReplyKind, encodedSpec: string): string {
-  return [scriptHead(paths, place), 'reply', kind, encodedSpec].join(' ');
+  const refusal = REFUSING_REPLY_KINDS.has(kind) ? [WSL_REPLY_REFUSE_ARGUMENT] : [];
+  return [scriptHead(paths, place), 'reply', kind, encodedSpec, ...refusal].join(' ');
 }
 
 /**

@@ -5,6 +5,7 @@ const http = require('http');
 const { ensureNodeModules, npmCiInvocation, stopInstall } = require('./ensure-node-modules');
 const { worktreeViteCacheDir, worktreeViteConfig } = require('./worktree-vite-config');
 const { EXTERNAL_SCRIPTS, copyExternalScripts } = require('./copy-external-scripts');
+const { buildArtifactViewer } = require('./build-artifact-viewer');
 const { writeCursorRules } = require('./cursor-rules');
 const { compileCatalogsForMainInBackground } = require('./i18n-catalogs');
 const { writeExitRecord } = require('./preview-exit-record');
@@ -222,7 +223,7 @@ const esbuildCommon = {
   platform: 'node',
   target: 'node24',
   format: 'cjs',
-  external: ['electron', 'better-sqlite3', 'node-pty', 'sherpa-onnx-node', 'sqlite-vec', '@huggingface/transformers', 'koffi'],
+  external: ['electron', 'better-sqlite3', 'node-pty', 'sherpa-onnx-node', 'sqlite-vec', '@huggingface/transformers', 'koffi', 'libheif-js'],
   conditions: ['require'],
   define: {
     'MAIN_WINDOW_VITE_DEV_SERVER_URL': JSON.stringify(`http://localhost:${port}`),
@@ -309,6 +310,8 @@ const MAIN_BUNDLES = [
   { label: 'retrieval worker', entry: 'src/main/retrieval/worker/retrieval-worker.ts', outfile: '.vite/build/retrieval-worker.js' },
   // Its checkpoint thread.
   { label: 'retrieval checkpoint thread', entry: 'src/main/retrieval/worker/checkpoint-thread/checkpoint-thread-entry.ts', outfile: '.vite/build/retrieval-checkpoint-thread.js' },
+  // The artifact picture thread: an HEIC to the PNG the viewer shows.
+  { label: 'artifact picture thread', entry: 'src/main/artifacts/local/picture/picture-thread-entry.ts', outfile: '.vite/build/artifact-picture-thread.js' },
   // The pty host, its spawn worker and its transcript worker.
   { label: 'pty host', entry: 'src/main/pty/host/pty-host-entry.ts', outfile: '.vite/build/pty-host.js' },
   { label: 'pty host spawn worker', entry: 'src/main/pty/host/spawn-worker/spawn-worker-entry.ts', outfile: '.vite/build/pty-host-spawn-worker.js' },
@@ -481,6 +484,11 @@ async function restartElectron(electronArgs, spawnEnv, { inBackground = false } 
   } catch (copyError) {
     console.warn('[dev] Could not copy external scripts for the restart:', copyError.message);
   }
+  try {
+    await buildArtifactViewer(projectDir);
+  } catch (viewerError) {
+    console.warn('[dev] Could not build the artifact viewer for the restart:', viewerError.message);
+  }
   // Electron runs what is on disk now, a partly failed build included.
   runningBundleHashes = hashRunningBuild();
   await compileCatalogsForMainInBackground(projectDir);
@@ -576,7 +584,14 @@ async function start() {
       // costs a relit badge, never a preview boot.
       console.warn('[dev] could not seed the preview announcements archive:', announcementsSeedError);
     }
-    fs.writeFileSync(path.join(ephemeralDataDir, 'config.json'), JSON.stringify({ hasCompletedFirstRun: true, lastWhatsNewShownVersion: previewAppVersion }, null, 2));
+    // The Artifacts view's Design agent, at the tier every preview column runs at
+    // (PREVIEW_MODEL and PREVIEW_EFFORT in src/devtools/main/ephemeral-projects.ts).
+    const previewDesignAgent = { agent: 'claude', model: 'haiku', effort: 'low' };
+    fs.writeFileSync(path.join(ephemeralDataDir, 'config.json'), JSON.stringify({
+      hasCompletedFirstRun: true,
+      lastWhatsNewShownVersion: previewAppVersion,
+      artifacts: { designAgent: previewDesignAgent },
+    }, null, 2));
     const preClone = (cloneDir) => new Promise((resolve) => {
       const cloneProc = spawn('git', ['clone', '--no-checkout', '--local', resolvedTarget, cloneDir], { stdio: 'inherit', windowsHide: true });
       cloneProc.on('close', () => resolve());
@@ -658,6 +673,15 @@ async function start() {
   // .claude/rules/external-scripts-parity.md.
   copyExternalScripts(projectDir);
   console.log('[dev] Copied external scripts (bridges + adapter plugins)');
+  // The canvas viewer page the loopback artifact server serves (#1370), the
+  // same step scripts/build.js runs. A failure only warns: the Artifacts view
+  // shows its error, and the rest of the app runs.
+  try {
+    await buildArtifactViewer(projectDir);
+    console.log('[dev] Built the artifact viewer page');
+  } catch (viewerError) {
+    console.warn('[dev] Could not build the artifact viewer:', viewerError.message);
+  }
   runningBundleHashes = hashRunningBuild();
 
   // Cursor's copy of .claude/rules/ and .claude/agents/ (scripts/cursor-rules.js),

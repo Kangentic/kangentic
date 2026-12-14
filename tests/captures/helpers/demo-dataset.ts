@@ -22,7 +22,7 @@ import { DEFAULT_CONFIG } from '../../../src/shared/types';
 import type { PRChecks } from '../../../src/shared/types';
 import type {
   KnowledgeGraphClustering, KnowledgeGraphCoverageSummary, KnowledgeGraphEdge, KnowledgeGraphGranularity,
-  KnowledgeGraphIndexSummary, KnowledgeGraphStatus, MonitorRowTrack, PerToolStat, ProjectRemote, SshHostConnectionState,
+  KnowledgeGraphIndexSummary, KnowledgeGraphStatus, LocalArtifact, LocalArtifactSummary, MonitorRowTrack, PerToolStat, ProjectRemote, SshHostConnectionState,
 } from '../../../src/shared/types';
 import { boardEnds, routeSteps, taskPlace, type StepColumn } from '../../../src/shared/workflows/workflow-route';
 import { resolveEmbeddingModel } from '../../../src/shared/retrieval/embedding-models';
@@ -33,6 +33,8 @@ import archivedRunsFixture from '../fixtures/demo/archived/runs.json';
 import historyFixture from '../fixtures/demo/archived/history.json';
 import knowledgeGraphFixture from '../fixtures/demo/graph/knowledge-graph.json';
 import dictationRecordingFixture from '../fixtures/demo/dictation/settings-search.json';
+import subscriptionsLayoutArtifactFixture from '../fixtures/demo/artifacts/xkm7atxbccy4/artifact.json';
+import { summarizeLocalArtifact } from '../../../src/shared/artifacts/local-artifacts';
 
 export interface DemoScrollbackMap {
   /** Session id to the serialized terminal stream replayed into that session's xterm. */
@@ -180,6 +182,12 @@ interface DemoTask {
   archivedDaysAgo?: number;
   /** The tracker issues the task is linked to (#1317), drawn as the card's issue pill. */
   issue_links?: Array<{ url: string; tracker: 'github'; issue_id: string; display_id: string; repository: string; title: string }>;
+  /**
+   * The task's local artifacts as its card and window list them (`Task.local_artifacts`), built by
+   * main's own `summarizeLocalArtifact` from an artifact an agent saved in a recording
+   * (`fixtures/demo/artifacts/`), never written by hand.
+   */
+  local_artifacts?: LocalArtifactSummary[];
 }
 
 interface DemoSession {
@@ -285,6 +293,16 @@ export const SESSION_PETCLINIC_BOOT35 = 'sess-pc-boot-35';
 // Kangentic's own MCP tools, which only the task-mcp scene seeds.
 export const TASK_VALIDATE = 'task-cw-validate';
 export const SESSION_VALIDATE = 'sess-cw-validate';
+// A design task whose agent drew a canvas and saved it with kangentic_artifact_save, which only
+// the artifacts-canvas scene seeds.
+export const TASK_SUBSCRIPTIONS_LAYOUT = 'task-cw-subscriptions-layout';
+export const SESSION_SUBSCRIPTIONS_LAYOUT = 'sess-cw-subscriptions-layout';
+/**
+ * The canvas that task's agent saved in its recording, as its `artifact.json` holds it (read back
+ * by scripts/lib/demo-mcp-capture.mjs, times moved to the frame clock). The web build serves its
+ * files beside the viewer page (demo/vite.config.mts), and the artifacts-canvas scene seeds it.
+ */
+export const DEMO_SUBSCRIPTIONS_ARTIFACT = subscriptionsLayoutArtifactFixture as LocalArtifact;
 // The redis board's two cards with an agent on the host: a plan waiting in Planning, and the
 // Executing card whose window the SSH project scene floats beside the board.
 export const TASK_REDIS_SLOWLOG = 'task-rd-slowlog';
@@ -681,6 +699,7 @@ export const DEMO_SESSIONS: DemoSession[] = [
  */
 export const DEMO_SCENE_TASKS: DemoTask[] = [
   { id: TASK_VALIDATE, projectId: PROJECT_CONTOSO, display_id: 68, title: 'Validate request bodies', description: 'Reject malformed request bodies on the API routes with a 400 that names the fields that failed', lane: 'review', position: 1, agent: 'claude', session_id: SESSION_VALIDATE, worktree_folder: 'validate-requests-yza567', branch_name: 'validate-request-bodies', pr_number: null, pr_url: null, pr_state: null, pr_merge_readiness: null, base_branch: 'main', labels: ['feature'], priority: 2, attachment_count: 0, createdDaysAgo: 1, updatedMinutesAgo: 2 },
+  { id: TASK_SUBSCRIPTIONS_LAYOUT, projectId: PROJECT_CONTOSO, display_id: 69, title: 'Subscriptions page layout', description: 'Draw two layouts for the subscriptions page, a table and cards, so the team can pick one before anyone builds it', lane: 'executing', position: 1, agent: 'claude', session_id: SESSION_SUBSCRIPTIONS_LAYOUT, worktree_folder: 'subscriptions-page-layout-c3d8f1', branch_name: 'subscriptions-page-layout', pr_number: null, pr_url: null, pr_state: null, pr_merge_readiness: null, base_branch: 'main', labels: ['design'], priority: 1, attachment_count: 0, createdDaysAgo: 1, updatedMinutesAgo: 1, local_artifacts: [summarizeLocalArtifact(DEMO_SUBSCRIPTIONS_ARTIFACT)] },
 
   // redis, on the Build server host
   { id: TASK_REDIS_SLOWLOG, projectId: PROJECT_REDIS, display_id: 6, title: 'Per-command slowlog threshold', description: 'Let one command have its own slowlog threshold, so a command that is slow by design, such as KEYS, is logged above a higher threshold than slowlog-log-slower-than', lane: 'planning', position: 0, agent: 'claude', session_id: SESSION_REDIS_SLOWLOG, worktree_folder: 'per-command-slowlog-7be2d0', branch_name: 'per-command-slowlog', pr_number: null, pr_url: null, pr_state: null, pr_merge_readiness: null, base_branch: 'unstable', labels: ['feature'], priority: 2, attachment_count: 0, createdDaysAgo: 1, updatedMinutesAgo: 3 },
@@ -714,6 +733,10 @@ export const DEMO_SCENE_SESSIONS: DemoSession[] = [
   { id: SESSION_REDIS_SLOWLOG, taskId: TASK_REDIS_SLOWLOG, projectId: PROJECT_REDIS, agent: 'claude', status: 'running', activity: 'permission', waitKind: 'approval', startedMinutesAgo: 5, model: DEMO_HOST_AGENT_MODELS.claude.model, effort: 'medium', permissionMode: 'plan', contextPercent: 24, contextWindowSize: DEMO_HOST_AGENT_MODELS.claude.contextWindowSize, costUsd: 0.74, durationMinutes: 2, peek: ['Read src/slowlog.c', 'Claude has written up a plan and is ready to execute'], events: [{ minutesAgo: 4.6, tool: 'Read', detail: 'src/slowlog.c' }, { minutesAgo: 4.2, tool: 'Bash', detail: 'grep -rn slowlogWouldLog src/' }, { minutesAgo: 3.4, tool: 'ExitPlanMode', detail: 'Plan ready for approval' }] },
   { id: SESSION_REDIS_EXPIRE, taskId: TASK_REDIS_EXPIRE, projectId: PROJECT_REDIS, agent: 'claude', status: 'running', activity: 'thinking', liveTailMs: 10000, startedMinutesAgo: 1, model: DEMO_HOST_AGENT_MODELS.claude.model, effort: 'medium', permissionMode: 'acceptEdits', contextPercent: 8, contextWindowSize: DEMO_HOST_AGENT_MODELS.claude.contextWindowSize, costUsd: 0.18, durationMinutes: 1, peek: ['Bash git log --oneline -15 -- src/expire.c', 'Read src/expire.c'], events: [{ minutesAgo: 0.2, tool: 'Bash', detail: 'git log --oneline -15 -- src/expire.c' }, { minutesAgo: 0.1, tool: 'Read', detail: 'src/expire.c' }] },
   { id: SESSION_VALIDATE, taskId: TASK_VALIDATE, projectId: PROJECT_CONTOSO, agent: 'claude', status: 'running', activity: 'thinking', liveTailMs: 11438, startedMinutesAgo: 3, model: { id: 'claude-opus-5-5', displayName: 'Opus 5.5 (1M)' }, effort: 'high', permissionMode: 'acceptEdits', contextPercent: 7, contextWindowSize: 1000000, costUsd: 0.64, durationMinutes: 3, peek: ['Merge: no automations.'], events: [{ minutesAgo: 1.4, tool: 'Bash', detail: 'npm test' }, { minutesAgo: 0.1, tool: 'kangentic_get_current_task', detail: '#68' }, { minutesAgo: 0.1, tool: 'kangentic_list_columns', detail: 'contoso-web' }], rateLimits: true },
+  // The recording stops on the save's result (the manifest's stopWhen) with the turn still going, as
+  // Validate's stops on its move, so the session is working; its numbers are the recording's last
+  // status line (89,558 tokens of context, a minute and a half in).
+  { id: SESSION_SUBSCRIPTIONS_LAYOUT, taskId: TASK_SUBSCRIPTIONS_LAYOUT, projectId: PROJECT_CONTOSO, agent: 'claude', status: 'running', activity: 'thinking', startedMinutesAgo: 2, model: { id: 'claude-opus-5-5', displayName: 'Opus 5.5 (1M)' }, effort: 'high', permissionMode: 'acceptEdits', contextPercent: 9, contextWindowSize: 1000000, costUsd: 0.58, durationMinutes: 2, peek: ['anywhere. Pass artifactId xkm7atxbccy4 to save the next version.', '✽ Transmuting… (1m 29s · ↓ 11.2k tokens · thinking with high effort)'], events: [{ minutesAgo: 1.6, tool: 'kangentic_get_current_task', detail: '#69' }, { minutesAgo: 0.6, tool: 'Write', detail: 'subscriptions-layout/boards/table.html' }, { minutesAgo: 0.2, tool: 'Write', detail: 'subscriptions-layout/boards/cards.html' }, { minutesAgo: 0.05, tool: 'kangentic_artifact_save', detail: 'Subscriptions layout' }] },
 ];
 
 /** Every task the build carries: the sample install's, then the scene-only rows. */
@@ -1778,6 +1801,7 @@ export function buildDemoPreConfig(options: {
             automations_disabled: false,
             attachment_count: task.attachment_count, archived_at: task.archivedDaysAgo ? daysAgo(task.archivedDaysAgo) : null,
             issue_links: task.issue_links || [],
+            local_artifacts: task.local_artifacts || [],
             created_at: daysAgo(task.createdDaysAgo), updated_at: minutesAgo(task.updatedMinutesAgo),
           };
           if (task.archivedDaysAgo) state.archivedTasks.push(row); else state.tasks.push(row);

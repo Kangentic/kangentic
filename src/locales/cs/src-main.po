@@ -440,6 +440,7 @@ msgid "Command Terminal - {projectName}"
 msgstr "Příkazový terminál – {projectName}"
 
 #: src/main/index.ts
+#: src/main/text-context-menu.ts
 #, fuzzy
 msgctxt "Action"
 msgid "Copy"
@@ -879,7 +880,7 @@ msgstr "Párovací handshake selhal při odesílání odpovědi"
 msgid "Pairing token expired or already used"
 msgstr "Platnost párovacího tokenu vypršela nebo už byl použit"
 
-#: src/main/index.ts
+#: src/main/text-context-menu.ts
 #, fuzzy
 msgid "Paste"
 msgstr "Vložit"
@@ -944,6 +945,7 @@ msgid "Running agents are resuming."
 msgstr "Spuštění agenti se obnovují."
 
 #: src/main/index.ts
+#: src/main/text-context-menu.ts
 #, fuzzy
 msgid "Select All"
 msgstr "Vybrat vše"

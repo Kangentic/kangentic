@@ -265,6 +265,8 @@ export class CursorAdapter implements AgentAdapter {
     overridingCredentialEnvVars: [],
   };
   readonly displayName = 'Cursor CLI';
+  // The preCompact hook (hook-config.ts).
+  readonly reportsCompaction = true;
   readonly sessionType = 'cursor_agent';
   // No processNames: on Windows `cursor-agent.cmd` runs the bundled `node.exe`
   // on `versions\<version>\index.js`, which labels as `node (index.js)` and

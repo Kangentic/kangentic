@@ -26,6 +26,13 @@ interface ConfirmDialogProps {
    * has focus, so Tab to Discard then Enter discards.
    */
   secondaryAction?: { label: string; onClick: () => void; testId?: string };
+  /**
+   * The confirm button takes initial focus, so Enter presses it. For a danger
+   * confirm the person opened on purpose from the thing it deletes (an
+   * artifact's version menu). Off by default: a danger dialog otherwise opens
+   * on Cancel and ignores Enter, so a keystroke meant elsewhere deletes nothing.
+   */
+  focusConfirm?: boolean;
   onConfirm: (dontAskAgain: boolean) => void;
   onCancel: () => void;
 }
@@ -42,6 +49,7 @@ export function ConfirmDialog({
   icon,
   confirmIcon,
   secondaryAction,
+  focusConfirm = false,
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
@@ -126,7 +134,7 @@ export function ConfirmDialog({
               onClick={() => onConfirm(dontAskAgainChecked)}
               // BaseDialog's focus trap moves focus here on open. Not autoFocus,
               // which would land first and leave the trap nothing to restore.
-              data-initial-focus={hasSecondaryAction || undefined}
+              data-initial-focus={hasSecondaryAction || focusConfirm || undefined}
               data-testid={testId ? `${testId}-confirm` : undefined}
               className={`px-4 py-1.5 text-xs rounded transition-colors ${confirmIcon ? 'inline-flex items-center gap-1.5' : ''} ${confirmStyles[variant]}`}
             >

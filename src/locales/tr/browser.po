@@ -79,6 +79,10 @@ msgctxt "Action"
 msgid "Clear"
 msgstr "Temizle"
 
+#: src/renderer/components/browser/annotations/AnnotationBar.tsx
+msgid "Click an element or drag to draw"
+msgstr ""
+
 #: src/renderer/components/browser/BrowserPane.tsx
 #, fuzzy
 msgid "Close browser"
@@ -103,16 +107,6 @@ msgstr "Ajana gönderilemedi"
 #, fuzzy
 msgid "Default URL saved"
 msgstr "Varsayılan URL kaydedildi"
-
-#: src/renderer/components/browser/annotations/AnnotationBar.tsx
-#, fuzzy
-msgid "Draw"
-msgstr "Çiz"
-
-#: src/renderer/components/browser/annotations/AnnotationBar.tsx
-#, fuzzy
-msgid "Draw on the page"
-msgstr "Sayfaya çiz"
 
 #: src/renderer/components/browser/BrowserEmptyState.tsx
 #, fuzzy
@@ -173,6 +167,11 @@ msgstr "Yerel geliştirme sunucusu, hazırlık, üretim veya herhangi bir http(s
 #, fuzzy
 msgid "Made on {madeOn}. Still sent, with the capture taken there."
 msgstr "{madeOn} üzerinde oluşturuldu. Oradaki yakalamayla yine de gönderilir."
+
+#: src/renderer/components/browser/annotations/AnnotationBar.tsx
+msgctxt "Browser pane tool that picks elements and draws on the page"
+msgid "Mark"
+msgstr ""
 
 #: src/renderer/components/browser/annotations/AnnotationBar.tsx
 #, fuzzy
@@ -302,11 +301,6 @@ msgstr "Proje varsayılanı olarak kaydet"
 #, fuzzy
 msgid "Save as project default for all tasks"
 msgstr "Tüm görevler için proje varsayılanı olarak kaydet"
-
-#: src/renderer/components/browser/annotations/AnnotationBar.tsx
-#, fuzzy
-msgid "Select element"
-msgstr "Öğe seç"
 
 #: src/renderer/components/browser/annotations/AnnotationComposer.tsx
 #: src/renderer/components/browser/BrowserPane.tsx

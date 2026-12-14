@@ -133,7 +133,7 @@ function errorCode(error: unknown): string | undefined {
  */
 const TRANSIENT_RETRY_DELAYS_MS = [100, 200, 400] as const;
 
-async function retryTransient(operation: () => Promise<void>): Promise<void> {
+export async function retryTransient(operation: () => Promise<void>): Promise<void> {
   for (let attempt = 0; ; attempt += 1) {
     try {
       await operation();

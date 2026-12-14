@@ -23,7 +23,7 @@
  * settle re-emit either.
  */
 import type { Session } from '../../shared/types';
-import { isShellPaneSession, isWorkflowAgentSession } from '../../shared/sessions/session-owner';
+import { isDesignAgentSession, isShellPaneSession, isWorkflowAgentSession } from '../../shared/sessions/session-owner';
 import type { SessionManager } from '../pty/session-manager';
 import type { BoardChangedEvent } from './board-event-bus';
 
@@ -60,8 +60,8 @@ export class SessionLifecycleBoardFeed {
     // its task id is its workflow's, which names no board row, and a phone has
     // no terminal list entry for it.
     if (isWorkflowAgentSession(session)) return;
-    // A phone never sees a shell pane (#1302).
-    if (isShellPaneSession(session)) return;
+    // A phone never sees a shell pane (#1302) or a Design agent (#1370), which has no terminal shown.
+    if (isShellPaneSession(session) || isDesignAgentSession(session)) return;
     if (session.transient) {
       // An exited row is no start. A terminal whose shell never started
       // arrives already exited (spawn-failure-handler.ts) and is removed at
@@ -75,8 +75,8 @@ export class SessionLifecycleBoardFeed {
 
   private readonly onSessionRemoved = (sessionId: string, session: Session): void => {
     if (isWorkflowAgentSession(session)) return;
-    // A phone never sees a shell pane (#1302).
-    if (isShellPaneSession(session)) return;
+    // A phone never sees a shell pane (#1302) or a Design agent (#1370).
+    if (isShellPaneSession(session) || isDesignAgentSession(session)) return;
     if (session.transient) {
       this.announcedTerminalLabels.delete(sessionId);
       this.notifyCommandTerminalsChanged(session.projectId, sessionId);

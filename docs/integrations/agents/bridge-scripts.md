@@ -1,7 +1,7 @@
 ---
 type: Reference
 title: Bridge scripts
-description: Six Node bridge scripts, the five stateless ones that hooks and status lines run, status-bridge.js, event-bridge.js, plan-approval-bridge.js (decision file, fails closed, setMode reply), background-shell-hint-bridge.js and browser-policy-bridge.js (denies other browser servers while Browser automation is on), and mcp-relay-bridge.js, the stdio MCP server that forwards to Kangentic's own, with their inputs, outputs and supported agents.
+description: Seven Node bridge scripts, the six stateless ones that hooks and status lines run, status-bridge.js, event-bridge.js, plan-approval-bridge.js (decision file, fails closed, setMode reply), background-shell-hint-bridge.js, browser-policy-bridge.js (denies other browser servers while Browser automation is on) and design-edit-bridge.js (keeps a Design agent's file edits in its drawing folder), and mcp-relay-bridge.js, the stdio MCP server that forwards to Kangentic's own, with their inputs, outputs and supported agents.
 tags: [agents, hooks, bridge-scripts]
 sources:
   - resource: src/main/agent/status-bridge.js
@@ -9,6 +9,7 @@ sources:
   - resource: src/main/agent/plan-approval-bridge.js
   - resource: src/main/agent/background-shell-hint-bridge.js
   - resource: src/main/agent/browser-policy-bridge.js
+  - resource: src/main/agent/design-edit-bridge.js
   - resource: src/main/agent/mcp-relay-bridge.js
   - resource: src/main/agent/shared/mcp-relay-env.ts
   - resource: src/main/agent/shared/browser-policy-hook.ts
@@ -22,7 +23,7 @@ sources:
 ---
 # Bridge scripts
 
-Six standalone Node.js scripts in `src/main/agent/`. Hooks and the status line run the first five. An agent CLI runs the last as an MCP server.
+Seven standalone Node.js scripts in `src/main/agent/`. Hooks and the status line run the first six. An agent CLI runs the last as an MCP server.
 
 ## `status-bridge.js`
 
@@ -75,7 +76,16 @@ Six standalone Node.js scripts in `src/main/agent/`. Hooks and the status line r
 - **Plan approval:** while the switch is on at spawn, the plan tool approval spec excludes every browser server's prefix, so the plan approval bridge never answers for one.
 - **Supported by:** Claude Code. Measured on 2.1.317 on Windows by `scripts/probe-claude-browser-deny.js`, against a local stand-in for the API: the deny held in default, acceptEdits, plan and bypassPermissions in `-p`, and in default and bypassPermissions in the interactive TUI with the shipped bridge, for the main agent and a subagent, and the model got the reason as an error tool result (`PreToolUse:<tool> hook error: <reason>`). No `PostToolUse` or `PostToolUseFailure` fires for a denied call, so the event bridge's `tool_start` stays open until the turn's Stop, which clears unmatched tool starts. Through the WSL hook transport main answers it with the bridge's own `browserPolicyReply` (reply kind `browser-policy`). Droid registers it too (`droidBrowserPolicySpec`, servers from `~/.factory/mcp.json` and the working directory's `.factory/mcp.json`), with an empty prefix and `___` for the separator, since Droid 1.30.0 names an MCP tool `<server>___<tool>`. The deny reply is from Factory's hooks reference and was not run against Droid. Nothing has measured whether Droid fires PostToolUse for a denied call. If it does not, the open `tool_start` is cleared by the turn's Stop (see [Droid](droid.md#browser-policy)).
 
-These five scripts are stateless (no persistent process), read JSON from stdin, and exit. All writes are try/catch wrapped for non-fatal failures.
+## `design-edit-bridge.js`
+
+- **Hook point:** a `PreToolUse` entry registered only for a [Design agent](../../user-guide/task-detail.md) (`CommandOptions.editFolders`), matcher the adapter's own `fileChangeTools`: Claude's `Edit|Write|MultiEdit|NotebookEdit` and Droid's `Create|Edit|ApplyPatch`. When the task's own agent draws, nothing is registered and nothing is refused.
+- **Input:** the hook payload on stdin, and a base64 spec (`DesignEditHookSpec` in `src/main/agent/shared/design-edit-hook.ts`): the watched tools and the argument that names each one's file, the folders it may write in, how the CLI writes paths, and the reply.
+- **Allows** a file inside the drawing folder (`.kangentic/drawings/<task id>` in the agent's folder) or the machine's temp folder, where agents keep scratch files. A path is resolved before it is compared, so `..` cannot leave the folder, and Windows paths compare in any case. A project kept inside the temp folder leaves that folder closed.
+- **Output:** for any other file, the CLI's deny with the reason "You only draw. Write the drawing in <folder>, then save it with kangentic_artifact_save." It fails closed: a payload it cannot read, or a watched call that names no file, is refused too.
+- **Not covered:** a shell command that writes a file, and any agent but Claude and Droid. For those the prompt is the only rule.
+- **Supported by:** Claude Code and Droid. Through the WSL hook transport, which an SSH host uses too, main answers it with the bridge's own `designEditReply` (reply kind `design-edit`) on the host's own paths and its `/tmp`. Droid's half was not run against Droid. Its `ApplyPatch` naming the file in `file_path` is from Factory's docs alone: if it sends none, every `ApplyPatch` is refused, and the agent draws with `Create` and `Edit`.
+
+These six scripts are stateless (no persistent process), read JSON from stdin, and exit. All writes are try/catch wrapped for non-fatal failures.
 
 ## `mcp-relay-bridge.js`
 

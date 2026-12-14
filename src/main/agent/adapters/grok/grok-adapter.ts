@@ -122,6 +122,8 @@ export class GrokAdapter implements AgentAdapter {
   // run on the installed version. This adapter declares none until `grok login` and a session have
   // been run with `GROK_AUTH_PATH` set.
   readonly displayName = 'Grok Build';
+  // The PreCompact hook (hook-manager.ts).
+  readonly reportsCompaction = true;
   readonly sessionType = 'grok_agent';
   readonly processNames: readonly string[] = ['grok'];
   readonly supportsCallerSessionId = true;

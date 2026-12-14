@@ -503,6 +503,12 @@ msgid "Apply a detected kangentic.json change immediately instead of asking to c
 msgstr "偵測到 kangentic.json 變更時立即套用，不再詢問確認。"
 
 #: src/renderer/components/settings/settings-registry.ts
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgid "Artifact versions"
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
+#: src/renderer/components/settings/settings-tabs.ts
 msgid "Artifacts"
 msgstr "產物"
 
@@ -805,7 +811,11 @@ msgstr "關閉所有開啟的任務視窗"
 msgid "Closes the focused task window"
 msgstr "關閉目前聚焦的任務視窗"
 
-#: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgid "Closing now will discard your edits to the design guide."
+msgstr ""
+
+#: src/renderer/components/settings/tabs/WorkflowsTab.tsx
 msgid "Closing now will discard your edits to the workflow agent prompt."
 msgstr "現在關閉將捨棄你對工作流程代理提示詞的編輯。"
 
@@ -1171,10 +1181,32 @@ msgstr "變更面板的 Git 差異預設版面：並排或內嵌 (整合)。"
 msgid "Default URL"
 msgstr "預設 URL"
 
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgctxt "artifacts on done"
+msgid "Delete"
+msgstr ""
+
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgid "Deletes the task's artifacts when it reaches Done"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/TaskTab.tsx
 msgctxt "card preview"
 msgid "Description"
 msgstr "描述"
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Design agent"
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgid "Design guide"
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Designs from the Artifacts view's notes in the background, and unset leaves that to the task's own agent."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/NotificationsTab.tsx
 msgctxt "notification table column"
@@ -1228,11 +1260,11 @@ msgstr "聽寫因連續當機而停止。請重新啟動 Kangentic 再試一次�
 msgid "Diff view"
 msgstr "差異檢視"
 
-#: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
+#: src/renderer/components/settings/tabs/PromptSettingField.tsx
 msgid "Discard"
 msgstr "捨棄"
 
-#: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
+#: src/renderer/components/settings/tabs/PromptSettingField.tsx
 msgid "Discard unsaved changes?"
 msgstr "要捨棄未儲存的變更嗎？"
 
@@ -1338,7 +1370,7 @@ msgstr "所有權限，包括日後更新新增的權限"
 msgid "Execution"
 msgstr "執行方式"
 
-#: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
+#: src/renderer/components/settings/tabs/PromptSettingField.tsx
 msgid "Expand"
 msgstr "展開"
 
@@ -1599,6 +1631,10 @@ msgstr "在應用程式各處都適用的快速鍵。"
 msgid "Hover a tile to try it on the whole app, click to keep it."
 msgstr "游標移到圖磚即可在整個應用程式試用，按一下即可保留。"
 
+#: src/renderer/components/settings/settings-registry.ts
+msgid "How every agent lays out and draws what it saves."
+msgstr ""
+
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 msgid "How it works"
 msgstr "運作方式"
@@ -1783,11 +1819,16 @@ msgstr "kangentic.json"
 msgid "Keep"
 msgstr "保留"
 
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgctxt "artifacts on done"
+msgid "Keep"
+msgstr ""
+
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Keep capturing briefly after release so the last word is not clipped."
 msgstr "放開後再擷取一下，避免最後一個字被截斷。"
 
-#: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
+#: src/renderer/components/settings/tabs/PromptSettingField.tsx
 msgid "Keep editing"
 msgstr "繼續編輯"
 
@@ -2706,8 +2747,8 @@ msgstr "要重設所有快速鍵嗎？"
 
 #: src/renderer/components/settings/keybindings/HotkeyRow.tsx
 #: src/renderer/components/settings/tabs/HotkeysTab.tsx
+#: src/renderer/components/settings/tabs/PromptSettingField.tsx
 #: src/renderer/components/settings/tabs/TerminalTab.tsx
-#: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
 msgid "Reset to default"
 msgstr "重設為預設值"
 
@@ -2793,8 +2834,8 @@ msgid "Runs one short turn to see if {agentName} takes this account again"
 msgstr "執行一次簡短回合，確認 {agentName} 是否再次接受此帳戶"
 
 #: src/renderer/components/settings/tabs/EditPhoneDialog.tsx
+#: src/renderer/components/settings/tabs/PromptSettingField.tsx
 #: src/renderer/components/settings/tabs/SshTab.tsx
-#: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
 msgid "Save"
 msgstr "儲存"
 
@@ -3173,6 +3214,10 @@ msgctxt "settings tab group"
 msgid "System"
 msgstr "系統"
 
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Takes the Artifacts view's notes instead of the task's agent."
+msgstr ""
+
 #: src/renderer/components/settings/settings-tabs.ts
 msgid "Task"
 msgstr "任務"
@@ -3202,6 +3247,10 @@ msgstr "任務摘要"
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 msgid "Task titles, descriptions, or any user-generated content"
 msgstr "任務標題、描述或任何使用者產生的內容"
+
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgid "Task's agent"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/KnowledgeGraphTab.tsx
 msgid "Tasks"
@@ -3362,8 +3411,16 @@ msgid "The local model that finds by meaning and draws the map; changing it re-i
 msgstr "依語意搜尋並繪製地圖的本機模型；變更後會在背景重新建立索引。"
 
 #: src/renderer/components/settings/settings-registry.ts
+msgid "The model it designs with. Unset runs Opus on Claude, else the agent's own default."
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
 msgid "The model it plans with. Required when the agent takes one."
 msgstr "規劃時使用的模型。代理支援模型時為必填。"
+
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgid "The original and every saved version of a task's artifacts."
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "The phone companion app for checking on agents, answering prompts, and reviewing diffs. Links out to its docs, where the install instructions live."
@@ -3390,6 +3447,10 @@ msgstr "登入未完成。"
 #, fuzzy
 msgid "The ssh program on this computer that Kangentic connects with."
 msgstr "Kangentic 連線時使用的此電腦 ssh 程式。"
+
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgid "The task's artifacts stay after it is done"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/TaskTab.tsx
 msgid "The task's description"
@@ -3660,6 +3721,14 @@ msgid "What happens to sessions when idle, on restart and when done."
 msgstr "工作階段在閒置、重新啟動和完成時的處理方式。"
 
 #: src/renderer/components/settings/settings-registry.ts
+msgid "What happens to the task's artifacts."
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "What it may do without asking; under Bypass, the default, it rarely stops to ask in the Artifacts view's drawer."
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
 msgid "What Quick Find and the Knowledge Graph search."
 msgstr "快速尋找與知識圖譜的搜尋範圍。"
 
@@ -3679,6 +3748,10 @@ msgstr "我們不收集的內容"
 #, fuzzy
 msgid "When a database write had to wait, a range for how long a background write held the database"
 msgstr "資料庫寫入需要等待時，背景寫入佔用資料庫時間的範圍"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "When a Design agent publish gets no link or a resume is turned down, the agent and a fixed reason (never the link or the conversation)"
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "When a plan finishes and the task auto-moves"
@@ -3712,6 +3785,10 @@ msgstr "閒置時"
 #: src/renderer/components/settings/tabs/PerformanceTab.tsx
 msgid "When Kangentic pauses agents that are waiting on you."
 msgstr "Kangentic 何時暫停正在等候你的代理。"
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "When moved to Done"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
@@ -3819,7 +3896,7 @@ msgid "Workflow agent"
 msgstr "工作流程代理"
 
 #: src/renderer/components/settings/settings-registry.ts
-#: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
+#: src/renderer/components/settings/tabs/WorkflowsTab.tsx
 msgid "Workflow agent prompt"
 msgstr "工作流程代理提示詞"
 

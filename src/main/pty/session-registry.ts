@@ -19,7 +19,7 @@ import type { HookNodeState } from '../agent/shared/hook-node';
 import type { AgentAccountKind } from '../../shared/agent/agent-accounts';
 import type { AgentProcessPresence } from './host/agent-process-presence';
 import type { TypedLaunchRoute } from './spawn/typed-launch';
-import { isShellPaneSession } from '../../shared/sessions/session-owner';
+import { takesNoAgentSlot } from '../../shared/sessions/session-owner';
 
 /** The first sign that an agent ran (`ManagedSession.agentRanBy`). */
 export type AgentRanSignal = 'alt_screen' | 'hook' | 'synthetic_event' | 'session_id';
@@ -93,6 +93,11 @@ export interface ManagedSession {
    */
   shellFor?: ShellPaneOwner | null;
   /**
+   * Set on a Design agent (#1370): the task whose Artifacts view it designs for. Transient,
+   * never shown, no Command Terminal (src/shared/sessions/session-owner.ts). Its `taskId` is its own.
+   */
+  designAgentFor?: string | null;
+  /**
    * For a transient (Command Terminal) session, its durable SLOT id (`slot-1`,
    * `slot-2`, ...) within its project. Undefined for task agents.
    *
@@ -144,6 +149,8 @@ export interface ManagedSession {
    * spawn for a resumed Command Terminal.
    */
   hasUserInput?: boolean;
+  /** Set by `SessionManager.setStartStalled` (see `Session.startStalled`). */
+  startStalled?: boolean;
   /**
    * Kangentic typed a command into this session as keystrokes
    * (`TerminalSubmit.submitKeystrokes`: a column's auto_command, a typed opening, a recap), which
@@ -542,6 +549,8 @@ export interface ManagedSessionSummary {
   workflowId: string | null;
   /** Set for a shell pane, which the monitor leaves out too. */
   shellFor: ShellPaneOwner | null;
+  /** Set for a Design agent, which the monitor leaves out too. */
+  designAgentFor: string | null;
   /** Command Terminal window slot (`slot-N`), so the monitor names a terminal the
    *  same way its window does. Null for task agents and for a transient spawned
    *  without one. */
@@ -575,6 +584,7 @@ export function toSession(session: ManagedSession): Session {
     transient: session.transient || undefined,
     workflowId: session.workflowId ?? null,
     shellFor: session.shellFor ?? null,
+    designAgentFor: session.designAgentFor ?? null,
     // The renderer pairs a Command Terminal window to its PTY by (project, slot)
     // in renderer-only memory, which a full page reload destroys. These two are
     // main's authoritative copy of that pairing, so `syncSessions` can re-pair a
@@ -586,6 +596,9 @@ export function toSession(session: ManagedSession): Session {
     commandTerminalNamedByUser: session.commandTerminalNamedByUser || undefined,
     commandTerminalRespawn: session.commandTerminalRespawn || undefined,
     hasUserInput: session.hasUserInput || undefined,
+    startStalled: session.startStalled || undefined,
+    designAgentName: session.designAgentFor ? session.agentName ?? null : undefined,
+    permissionMode: session.permissionMode ?? undefined,
     startBlockedReason: session.startBlockedReason ?? undefined,
     suspendedBy: session.suspendedBy ?? undefined,
     isolatedSwimlaneId: session.isolatedSwimlaneId,
@@ -853,6 +866,7 @@ export class SessionRegistry {
       transient: session.transient,
       workflowId: session.workflowId ?? null,
       shellFor: session.shellFor ?? null,
+      designAgentFor: session.designAgentFor ?? null,
       commandTerminalSlot: session.commandTerminalSlot ?? null,
       commandTerminalBranch: session.commandTerminalBranch ?? null,
       commandTerminalLabel: session.commandTerminalLabel ?? null,
@@ -875,13 +889,13 @@ export class SessionRegistry {
   /**
    * Count currently-running sessions (PTY alive). Excludes queued,
    * suspended, and exited. Used by the queue to decide whether to
-   * promote the next waiting session. A shell pane runs no agent, so it
-   * takes no agent slot.
+   * promote the next waiting session. A shell pane and a Design agent take
+   * no agent slot (`takesNoAgentSlot`).
    */
   countRunning(): number {
     let count = 0;
     for (const session of this.sessions.values()) {
-      if (session.status === 'running' && !isShellPaneSession(session)) count++;
+      if (session.status === 'running' && !takesNoAgentSlot(session)) count++;
     }
     return count;
   }

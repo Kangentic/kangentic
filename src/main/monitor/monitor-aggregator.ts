@@ -42,7 +42,7 @@ import { getProjectDb } from '../db/database';
 import { SessionRepository } from '../db/repositories/session-repository';
 import { getProjectRepos } from '../ipc/helpers/project-repos';
 import type { MonitorSnapshotSources } from './monitor-snapshot-sources';
-import { isShellPaneSession } from '../../shared/sessions/session-owner';
+import { isDesignAgentSession, isShellPaneSession } from '../../shared/sessions/session-owner';
 
 /**
  * How long an exited session stays visible as "recently finished". Exited entries
@@ -207,6 +207,8 @@ export async function buildMonitorSnapshot(context: IpcContext, sources: Monitor
     // A workflow's own agent lives only in the Workflows view (the design's
     // call): it is no task and no Command Terminal, so it has no row here.
     if (managed.workflowId) continue;
+    // A Design agent (#1370) runs with no terminal shown; its task's card is what the user sees.
+    if (isDesignAgentSession(managed)) continue;
     // A shell pane (#1302) runs no agent: it lives in its owner's window only.
     if (isShellPaneSession(managed)) continue;
 

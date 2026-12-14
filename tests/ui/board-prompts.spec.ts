@@ -5,7 +5,7 @@
  * proves: the portaled menu's keyboard and focus, the start's project held
  * across a switch, the detached panel hand-off, and which send shows a toast.
  */
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import path from 'node:path';
 import { starterPromptId } from '../../src/shared/board/board-prompts';
 import type { SpawnTransientSessionInput } from '../../src/shared/types';
@@ -144,6 +144,32 @@ async function openTaskDetail(page: Page, taskId: string): Promise<void> {
   }, taskId);
   // A second open adds a window beside the first, and the newest is last.
   await expect(page.getByTestId('task-detail-dialog').last()).toBeVisible();
+}
+
+/** A narrow header folds Prompts into the window menu, so the window takes the full width. */
+async function openMaximizedTaskDetail(page: Page, taskId: string): Promise<void> {
+  await openTaskDetail(page, taskId);
+  await page.getByTestId('task-detail-dialog').last().getByTestId('task-detail-maximize').click();
+}
+
+/** Saves enough prompts that a list of them all would be taller than any menu. */
+async function addExtraPrompts(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    for (let index = 1; index <= 8; index++) {
+      await window.electronAPI.boardConfig.applyPromptChange('/mock/project-a', {
+        kind: 'create', prompt: { id: `extra-${index}`, name: `Extra ${index}`, body: 'Extra.', icon: 'layers' }, scope: 'team',
+      });
+    }
+  });
+}
+
+/** Whether an open Prompts flyout keeps within the top and bottom edges of the menu it belongs to. */
+function staysInsideItsMenu(flyout: Locator): Promise<boolean> {
+  return flyout.evaluate((element) => {
+    const within = element.getBoundingClientRect();
+    const bounds = element.parentElement!.closest('[role="menu"]')!.getBoundingClientRect();
+    return within.top >= bounds.top - 1 && within.bottom <= bounds.bottom + 1;
+  });
 }
 
 function taskSends(page: Page): Promise<Array<{ taskId: string; promptId: string; projectId: string | null }>> {
@@ -307,7 +333,7 @@ test('a full project keeps its count and does not open the panel when a start is
 
 test('a task header send reaches a running agent with no toast, and an idle task holds it with one', async ({ page }) => {
   await boot(page);
-  await openTaskDetail(page, RUNNING_TASK_ID);
+  await openMaximizedTaskDetail(page, RUNNING_TASK_ID);
   await page.getByTestId('task-prompts-button').click();
   const menu = page.getByTestId('task-prompts-menu');
   expect(await menu.evaluate((element) => element.parentElement === document.body)).toBe(true);
@@ -334,6 +360,35 @@ test('a task header send reaches a running agent with no toast, and an idle task
   await expect(page.getByTestId('kebab-prompts')).toHaveCount(0);
 });
 
+test('the Prompts flyout stays inside its menu and scrolls past five prompts', async ({ page }) => {
+  await page.setViewportSize({ width: 964, height: 600 });
+  await boot(page);
+  await addExtraPrompts(page);
+  await openTaskDetail(page, RUNNING_TASK_ID);
+  await page.getByTestId('task-detail-dialog').locator('[aria-label="Actions"]').click();
+  const menu = page.getByRole('menu').and(page.locator('[data-dismissable-layer]'));
+  await page.getByTestId('kebab-prompts').hover();
+  const flyout = page.getByTestId('kebab-prompts-menu');
+  await expect(flyout.getByTestId('kebab-prompt-extra-8')).toBeAttached();
+
+  await expect.poll(() => staysInsideItsMenu(flyout)).toBe(true);
+
+  // About five of the fourteen rows show, and Manage prompts stays in reach below them.
+  const list = flyout.getByTestId('kebab-prompt-extra-8').locator('..');
+  const rows = await list.evaluate((element) => ({
+    shown: element.clientHeight / (element.firstElementChild as HTMLElement).offsetHeight,
+    scrolls: element.scrollHeight > element.clientHeight,
+  }));
+  expect(rows.scrolls).toBe(true);
+  expect(rows.shown).toBeGreaterThanOrEqual(3);
+  expect(rows.shown).toBeLessThan(5.5);
+  await expect(flyout.getByTestId('kebab-prompt-manage')).toBeInViewport();
+
+  await flyout.getByTestId('kebab-prompt-extra-8').click();
+  await expect.poll(() => taskSends(page)).toEqual([{ taskId: RUNNING_TASK_ID, promptId: 'extra-8', projectId: 'project-a' }]);
+  await expect(menu).toHaveCount(0);
+});
+
 test('a failed task send shows why', async ({ page }) => {
   await boot(page);
   await page.evaluate(() => {
@@ -341,7 +396,7 @@ test('a failed task send shows why', async ({ page }) => {
       throw new Error('That prompt is no longer saved in this project.');
     };
   });
-  await openTaskDetail(page, RUNNING_TASK_ID);
+  await openMaximizedTaskDetail(page, RUNNING_TASK_ID);
   await page.getByTestId('task-prompts-button').click();
   await page.getByTestId('task-prompt-option-deps-project-a').click();
   await expect(page.getByText("Couldn't send the prompt")).toBeVisible();
@@ -450,6 +505,7 @@ test('a shut prompts menu reads nothing as it closes or on a prompts change, and
 
 test('a running Command Terminal takes a prompt from its own menu', async ({ page }) => {
   await boot(page);
+  await addExtraPrompts(page);
   await pickFromToolbar(page, starterPromptId('review-board'));
   const terminal = page.getByTestId('command-terminal-window');
   await expect(terminal).toBeVisible();
@@ -458,6 +514,8 @@ test('a running Command Terminal takes a prompt from its own menu', async ({ pag
   await terminal.locator('[aria-label="Actions"]').click();
   await page.getByTestId('command-bar-kebab-prompts').hover();
   await expect(page.getByTestId('command-bar-kebab-prompt-manage')).toBeVisible();
+  await expect(page.getByTestId('command-bar-kebab-prompt-extra-8')).toBeAttached();
+  await expect.poll(() => staysInsideItsMenu(page.getByTestId('command-bar-kebab-prompts-menu'))).toBe(true);
   await page.getByTestId('command-bar-kebab-prompt-deps-project-a').click();
   await expect.poll(() => page.evaluate(() => (window as typeof window & {
     __mockSendTerminalPromptCalls?: Array<{ sessionId: string; promptId: string }>;

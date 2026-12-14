@@ -147,6 +147,7 @@ function installHost(overrides: Partial<BrowserPaneOpenerHost> = {}): void {
       return true;
     },
     detailIsOpen: () => false,
+    taskAgentLive: () => true,
     hasDetachedWindow: () => false,
     closeDetachedWindow: () => false,
     forgetSavedUrl: () => {},
@@ -542,6 +543,46 @@ describe('openPaneForCallerTask', () => {
 
       expect(result).toMatchObject({ ok: false, error: { kind: 'pane-open-timeout' } });
       expect(sent[0]).toMatchObject({ channel: IPC.BROWSER_PANE_OPEN_REQUEST, args: [PROJECT, ownerKey, 'for-user'] });
+    });
+
+    it('opens offscreen at once when the task has no agent of its own', async () => {
+      // A Design agent on a To Do or paused task. Its window mounts a pane only
+      // beside the task's own terminal, so the push could only time out and the
+      // agent could never save the app's page as an Original.
+      installHost({ taskAgentLive: () => false });
+      vi.mocked(browserPaneRegistry.getByTaskId).mockReturnValue([]);
+      vi.mocked(browserPaneRegistry.list).mockReturnValue([offscreenSurface({ sessionId: 'lane_abc12345' })] as never);
+
+      const result = await openPaneForCallerTask(openInput('http://localhost:5173', 'own-work'));
+
+      expect(result).toMatchObject({ ok: true, data: { opened: true, offscreen: true, laneId: 'lane_abc12345' } });
+      expect(openLane).toHaveBeenCalledWith(
+        expect.objectContaining({ taskId: CALLER_TASK, ownerSessionId: CALLER_SESSION, url: 'http://localhost:5173' }),
+      );
+      expect(sent).toEqual([]);
+      expect(browserUrlStore.set).not.toHaveBeenCalled();
+    });
+
+    it('reads the project URL for a task with no agent of its own, since its project is open', async () => {
+      installHost({ taskAgentLive: () => false });
+      vi.mocked(browserPaneRegistry.getByTaskId).mockReturnValue([]);
+      vi.mocked(browserPaneRegistry.list).mockReturnValue([offscreenSurface({ sessionId: 'lane_abc12345' })] as never);
+
+      await openPaneForCallerTask(openInput(undefined, 'own-work'));
+
+      expect(openLane).toHaveBeenCalledWith(expect.objectContaining({ url: 'http://localhost:3000' }));
+    });
+
+    it('keeps the page in place when that surface is already up, even with the task open', async () => {
+      installHost({ taskAgentLive: () => false, detailIsOpen: () => true });
+      vi.mocked(browserPaneRegistry.getByTaskId).mockReturnValue([offscreenSurface()] as never);
+      vi.mocked(browserPaneRegistry.list).mockReturnValue([offscreenSurface()] as never);
+
+      const result = await openPaneForCallerTask(openInput(undefined, 'own-work'));
+
+      expect(result).toMatchObject({ ok: true, data: { opened: false, navigated: false, laneId: 'lane_standin1' } });
+      expect(withGuest).not.toHaveBeenCalled();
+      expect(sent).toEqual([]);
     });
 
     it('returns the EXISTING offscreen surface rather than opening a second one', async () => {

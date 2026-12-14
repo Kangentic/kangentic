@@ -1,0 +1,16 @@
+{
+  "boards": [
+    {
+      "file": "boards/table.html",
+      "title": "Option A: Table",
+      "width": 1280,
+      "options": [{ "label": "A" }]
+    },
+    {
+      "file": "boards/cards.html",
+      "title": "Option B: Cards",
+      "width": 1280,
+      "options": [{ "label": "B" }]
+    }
+  ]
+}

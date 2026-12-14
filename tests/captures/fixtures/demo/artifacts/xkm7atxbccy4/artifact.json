@@ -1,0 +1,17 @@
+{
+  "id": "xkm7atxbccy4",
+  "taskId": "task-cw-subscriptions-layout",
+  "name": "Subscriptions layout",
+  "kind": "canvas",
+  "original": null,
+  "versions": [
+    {
+      "number": 1,
+      "savedAt": "2026-11-09T11:59:00.000Z",
+      "bytes": 23455
+    }
+  ],
+  "nextVersion": 2,
+  "createdAt": "2026-11-09T11:59:00.000Z",
+  "updatedAt": "2026-11-09T11:59:00.000Z"
+}

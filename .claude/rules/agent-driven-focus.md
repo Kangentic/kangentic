@@ -35,6 +35,13 @@ rule says so:
   a Monitor window, not the Command Terminal panel, not the app. Showing a task is the user's. The
   one exception is `pop_out`, which an agent asks for by name and which opens inactive. A
   mount-time `autoFocus` never moves focus.
+- Inside a task window the user already has, two agent paths change the view, both by the owner's
+  decision (#1370), and neither opens, raises or focuses a window. An agent's first artifact for a
+  task opens its Artifacts view, and `kangentic_artifact_open` shows the artifact and version the
+  agent names, moving a view already open on another artifact, which a first save never does.
+  Both write the task's saved window state and send `artifacts:changed` (`opens`, `shows`), and
+  both wait for three seconds without a key in that window (`artifacts-first-save.ts`). A
+  terminal that had the keyboard keeps it, in the view's agent bar.
 - A CDP click DOES move focus into the guest, unavoidably: that is how a page gets focused at all,
   and it is the same mechanism a user's own click uses. That case is bounded to the burst, SHOWN
   while it lasts, restored when it ends, and any keystroke the user makes meanwhile is routed to
@@ -142,7 +149,7 @@ reveals what that one cannot avoid.
 
   **The guest's own event capture goes with the block.** A `<webview>` does not reliably honour CSS
   stacking, so a scrim on top of it is not enough on its own: the guest's `pointerEvents` has to go
-  to `none` too, exactly as draw mode already does.
+  to `none` too, exactly as Mark mode already does.
 
   This is a correctness fix, not only honesty about the veil. Clicking into the page during a drive
   used to strand the user's typing: the click is a gesture away from the guarded element, so the
@@ -153,7 +160,7 @@ reveals what that one cannot avoid.
 
   The cost is accepted and should stay written down: the page cannot be scrolled while a run is
   open. The toolbar is outside the overlay container and stays live throughout (Close browser, the
-  note input, Draw, Inspect), and a run closes on its own timer, so a stuck veil cannot lock the
+  note input, Mark), and a run closes on its own timer, so a stuck veil cannot lock the
   pane away permanently.
 
   The interception stays as the safety net underneath, so a user who types anyway still lands in

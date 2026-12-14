@@ -76,6 +76,8 @@ export class CopilotAdapter implements AgentAdapter {
   /** Its hooks start the event bridge as a bare `node` (`AgentAdapter.hooksRunNode`). */
   readonly hooksRunNode = true;
   readonly displayName = 'GitHub Copilot CLI';
+  // The preCompact hook (hook-manager.ts).
+  readonly reportsCompaction = true;
   readonly sessionType = 'copilot_agent';
   readonly processNames: readonly string[] = ['copilot', '@github/copilot'];
 

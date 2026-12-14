@@ -66,6 +66,7 @@ interface FakeVerifyUnpackedWorkerCall {
   ptyHostProbeBinary?: string;
   /** Set on the retrieval checkpoint thread probe's call: the Electron binary it runs. */
   checkpointThreadProbeBinary?: string;
+  pictureThreadProbeBinary?: string;
   /** Set on the host spawn worker probe's call: the Electron binary it runs. */
   spawnWorkerProbeBinary?: string;
   /** Set on the host transcript worker probe's call: the Electron binary it runs. */
@@ -184,6 +185,9 @@ function installFakeVerifyUnpackedWorker(
     verifyRetrievalCheckpointThreadLoads: ({ unpackedRoot, electronBinaryPath }: { unpackedRoot: string; electronBinaryPath: string }): void => {
       calls.push({ unpackedRoot, checkpointThreadProbeBinary: electronBinaryPath });
       if (checkpointThreadProbeError) throw checkpointThreadProbeError;
+    },
+    verifyPictureThreadLoads: ({ unpackedRoot, electronBinaryPath }: { unpackedRoot: string; electronBinaryPath: string }): void => {
+      calls.push({ unpackedRoot, pictureThreadProbeBinary: electronBinaryPath });
     },
     verifyPtyHostLoads: ({ unpackedRoot, electronBinaryPath }: { unpackedRoot: string; electronBinaryPath: string }): void => {
       calls.push({ unpackedRoot, ptyHostProbeBinary: electronBinaryPath });
@@ -461,6 +465,7 @@ describe('afterPack: computing unpackedRoot for verifyUnpackedWorkerModules', ()
         { unpackedRoot, moduleNames: ['better-sqlite3'] },
         { unpackedRoot, loadProbeBinary: binary },
         { unpackedRoot, checkpointThreadProbeBinary: binary },
+        { unpackedRoot, pictureThreadProbeBinary: binary },
         { unpackedRoot, moduleNames: ['node-pty'] },
         { unpackedRoot, ptyHostProbeBinary: binary },
         { unpackedRoot, spawnWorkerProbeBinary: binary },
@@ -502,6 +507,7 @@ describe('afterPack: computing unpackedRoot for verifyUnpackedWorkerModules', ()
         { unpackedRoot, moduleNames: ['better-sqlite3'] },
         { unpackedRoot, loadProbeBinary: path.join(appOutDir, 'Kangentic.exe') },
         { unpackedRoot, checkpointThreadProbeBinary: path.join(appOutDir, 'Kangentic.exe') },
+        { unpackedRoot, pictureThreadProbeBinary: path.join(appOutDir, 'Kangentic.exe') },
         { unpackedRoot, moduleNames: ['node-pty'] },
         { unpackedRoot, ptyHostProbeBinary: path.join(appOutDir, 'Kangentic.exe') },
         { unpackedRoot, spawnWorkerProbeBinary: path.join(appOutDir, 'Kangentic.exe') },
@@ -678,6 +684,7 @@ describe('afterPack: computing unpackedRoot for verifyUnpackedWorkerModules', ()
         { unpackedRoot, moduleNames: ['better-sqlite3'] },
         { unpackedRoot, loadProbeBinary: binary },
         { unpackedRoot, checkpointThreadProbeBinary: binary },
+        { unpackedRoot, pictureThreadProbeBinary: binary },
         { unpackedRoot, moduleNames: ['node-pty'] },
         { unpackedRoot, ptyHostProbeBinary: binary },
         { unpackedRoot, spawnWorkerProbeBinary: binary },
@@ -727,6 +734,7 @@ describe('afterPack: computing unpackedRoot for verifyUnpackedWorkerModules', ()
         { unpackedRoot, moduleNames: ['better-sqlite3'] },
         { unpackedRoot, loadProbeBinary: binary },
         { unpackedRoot, checkpointThreadProbeBinary: binary },
+        { unpackedRoot, pictureThreadProbeBinary: binary },
         { unpackedRoot, moduleNames: ['node-pty'] },
         { unpackedRoot, ptyHostProbeBinary: binary },
         { unpackedRoot, spawnWorkerProbeBinary: binary },

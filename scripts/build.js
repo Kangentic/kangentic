@@ -3,6 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const esbuild = require('esbuild');
 const { copyExternalScripts } = require('./copy-external-scripts');
+const { buildArtifactViewer } = require('./build-artifact-viewer');
 const { assertNodeSupportsLingui, checkCatalogs, compileCatalogsForMain } = require('./i18n-catalogs');
 const { createSourcemapUploadLedger, createEsbuildUploadGate } = require('./sentry-upload-gate');
 
@@ -521,7 +522,7 @@ const esbuildCommon = {
   platform: 'node',
   target: 'node24',
   format: 'cjs',
-  external: ['electron', 'better-sqlite3', 'node-pty', 'sherpa-onnx-node', 'sqlite-vec', '@huggingface/transformers', 'koffi'],
+  external: ['electron', 'better-sqlite3', 'node-pty', 'sherpa-onnx-node', 'sqlite-vec', '@huggingface/transformers', 'koffi', 'libheif-js'],
   conditions: ['require'],
   define: {
     'MAIN_WINDOW_VITE_DEV_SERVER_URL': JSON.stringify(''),
@@ -687,6 +688,14 @@ async function build() {
       entryPoints: [path.join(projectDir, 'src/main/retrieval/worker/checkpoint-thread/checkpoint-thread-entry.ts')],
       outfile: path.join(projectDir, '.vite/build/retrieval-checkpoint-thread.js'),
     },
+    // The artifact picture thread (a worker thread in main): one HEIC
+    // to the PNG the viewer shows. libheif-js stays external, an LGPL package
+    // shipped unmodified and unpacked, never bundled into this file.
+    {
+      ...esbuildCommon,
+      entryPoints: [path.join(projectDir, 'src/main/artifacts/local/picture/picture-thread-entry.ts')],
+      outfile: path.join(projectDir, '.vite/build/artifact-picture-thread.js'),
+    },
     // The pty host (`kangentic-pty-host` utility process): every node-pty
     // instance and the per-chunk work on its output. node-pty and
     // better-sqlite3 stay external, resolved from the unpacked node_modules.
@@ -714,7 +723,7 @@ async function build() {
     },
   ];
   await runEsbuildBundles(bundleOptions, (options) => esbuild.build(options), { sequential: uploadSourcemaps });
-  console.log('[build] Main + preload + embed, line-count, worktree-copy, dictation and retrieval workers, the retrieval checkpoint thread, the pty host and its spawn and transcript workers built');
+  console.log('[build] Main + preload + embed, line-count, worktree-copy, dictation and retrieval workers, the retrieval checkpoint thread, the artifact picture thread, the pty host and its spawn and transcript workers built');
 
   // Copy external scripts (bridges + adapter plugins) that run outside the
   // esbuild bundle as raw .js/.mjs and must sit next to the bundle. The copy
@@ -723,6 +732,11 @@ async function build() {
   // .claude/rules/external-scripts-parity.md.
   copyExternalScripts(projectDir);
   console.log('[build] Copied external scripts (bridges + adapter plugins)');
+
+  // The canvas viewer page the loopback artifact server serves (#1370). Shared
+  // with scripts/dev.js through scripts/build-artifact-viewer.js.
+  await buildArtifactViewer(projectDir, { minify: true });
+  console.log('[build] Built the artifact viewer page');
 
   // The kangentic MCP server now runs in-process inside Electron main
   // (see src/main/agent/mcp-http-server.ts), so we no longer bundle a

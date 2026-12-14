@@ -22,6 +22,7 @@ import { MOVE_MESSAGE_MAX_CHARS } from './move-message-limit';
 import { resolveMoveTarget, routeOf } from '../../automations/move-target';
 import { checkWorkflowMoveForAgent, taskHoldRefusal } from '../../workflows/workflow-lock-check';
 import { isInWorkflow } from '../../workflows/workflow-home';
+import { removeTaskArtifacts } from '../../artifacts/local/local-artifact-service';
 // Not workflow-service.ts: the MCP server loads this module, and that service
 // imports the session handlers.
 import { setTaskPlanApproval } from '../../workflows/workflow-task-plan-approval';
@@ -1576,6 +1577,10 @@ export function handleMoveTaskToProject(
   if (task.worktree_path && fs.existsSync(task.worktree_path)) {
     return { success: false, error: `Task #${task.display_id} still has a worktree on disk and cannot be moved to another project.` };
   }
+  // Its local artifacts live in this project's folder, keyed by this task's id, and the move makes a new task.
+  if ((task.local_artifacts ?? []).length > 0) {
+    return { success: false, error: `Task #${task.display_id} has local artifacts, which cannot move to another project. Keep the task here, or ask the owner to delete its artifacts first.` };
+  }
 
   const targetDb = target.getProjectDb();
   const resolution = resolveColumn(targetDb, params.column ?? null, 'todo', {
@@ -1701,6 +1706,10 @@ export const handleDeleteTask: CommandHandler = (
 
     // Delete the task from DB
     taskRepo.delete(taskToDelete.id);
+    // Its local artifacts go with it (#1370), on the host for a remote project. Never rejects.
+    // Here, not in onTaskDeleted: a move to another project runs that callback and keeps nothing it removes.
+    // host-value-ok: removeTaskArtifacts maps the project to its host folder itself
+    void removeTaskArtifacts(context.getProjectPath(), taskToDelete.id);
 
     return {
       success: true,

@@ -83,6 +83,8 @@ const SESSION_ID_SOURCE = '(session_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]
 export class KimiAdapter implements AgentAdapter {
   readonly name = 'kimi';
   readonly displayName = 'Kimi Code';
+  // Its wire's compaction event (wire-parser.ts).
+  readonly reportsCompaction = true;
   readonly sessionType = 'kimi_agent';
   readonly processNames: readonly string[] = ['kimi', '@moonshot-ai/kimi-code'];
   /** `--session <id>` resumes and never creates (`kimi-command.md`). */

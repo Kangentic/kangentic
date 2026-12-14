@@ -207,7 +207,9 @@ and is not yet found. `--list-updates` on the probe prints the batch.
   `dispose`, and calls every module-scope `subscribe` unsubscriber inside it (E). A store marked
   `refreshes` must call `refreshPinnedStore` with its preserved binding and may have no
   module-scope `let` in its file or its slice folder; one that does not refresh carries its
-  reason. Runs in CI via `npm run test:unit`.
+  reason. It also fails a pop-out surface whose `hmrResync` does not load every store its push
+  listeners write, since a pop-out runs no `App.tsx` and misses the pushes sent during an update.
+  Runs in CI via `npm run test:unit`.
 - **Test (entry and class boundary imports):** the same file lists what `src/renderer/index.tsx`
   and `components/ErrorBoundary.tsx` may import and fails on an import outside the list, so a
   widely edited module cannot join either without a decision. It reads their own imports only; a

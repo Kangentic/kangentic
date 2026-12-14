@@ -8,14 +8,15 @@ import { kangenticMcpRelay, kangenticMcpRelayEnv, mcpRelayState } from '../../sh
 import { KANGENTIC_MCP_TOKEN_ENV } from '../../shared/mcp-relay-env';
 import { resolveBridgeScript } from '../../shared/bridge-utils';
 import { encodeHookSpec } from '../../shared/hook-utils';
+import { appendedSystemPrompt } from '../../shared/appended-system-prompt';
+import { buildDesignEditCommand, designEditMatcher } from '../../shared/design-edit-hook';
 import {
-  BROWSER_POLICY_PROMPT,
   browserPolicyMatcher,
   buildBrowserPolicyCommand,
 } from '../../shared/browser-policy-hook';
 import { prepareWslHookTransport, wslHookEventCommand, wslHookReplyCommand } from '../../shared/wsl-hook-transport';
 import { PATHS } from '../../../config/paths';
-import { buildDroidHookSettings, droidBrowserPolicySpec, DROID_HOOK_SHELL, DROID_WSL_HOOK_COPY_NAME } from './hook-manager';
+import { buildDroidHookSettings, droidBrowserPolicySpec, droidDesignEditSpec, DROID_HOOK_SHELL, DROID_WSL_HOOK_COPY_NAME } from './hook-manager';
 import { droidBrowserServerNames } from './browser-servers';
 import type { PermissionMode } from '../../../../shared/types';
 
@@ -68,6 +69,10 @@ export interface DroidCommandOptions {
   /** The launch mode: Spec Mode or an autonomy level (`droidPermissionFlags`). */
   permissionMode: PermissionMode;
   projectRoot?: string;
+  /** Text for the system prompt, beside the Agent Browser policy. */
+  systemPrompt?: string;
+  /** The only folders a Design agent's file tools may write in. */
+  editFolders?: readonly string[];
   sessionId?: string;
   resume?: boolean;
   /** Accepted for parity; the adapter spawns the interactive TUI. */
@@ -205,13 +210,12 @@ export class DroidCommandBuilder {
 
     parts.push(...droidPermissionFlags(options.permissionMode));
 
-    // The browser policy is one line, quoted for the host shell by quoteArg.
-    // It holds no quote, `$`, `%`, `!`, backtick or backslash, the characters
+    // One line, quoted for the host shell by quoteArg. Its only quote is an
+    // apostrophe, and it holds no `$`, `%`, `!`, backtick or backslash, the characters
     // that quoting cannot hold on every shell (pinned in
     // tests/unit/claude-browser-policy.test.ts).
-    if (options.browserAutomationEnabled === true) {
-      parts.push('--append-system-prompt', quoteArg(BROWSER_POLICY_PROMPT, shell));
-    }
+    const systemPrompt = appendedSystemPrompt(options);
+    if (systemPrompt) parts.push('--append-system-prompt', quoteArg(systemPrompt, shell));
 
     if (options.resume && options.sessionId) {
       // `--resume <uuid>` accepts the agent's own session UUID. The
@@ -261,12 +265,20 @@ export class DroidCommandBuilder {
           ? wslHookReplyCommand(wsl.hooks, wsl.place, 'browser-policy', encodeHookSpec(browserSpec))
           : buildBrowserPolicyCommand(DROID_HOOK_SHELL, toForwardSlash(resolveBridgeScript('browser-policy-bridge')), browserSpec),
       };
+      const designSpec = options.editFolders ? droidDesignEditSpec(options.editFolders, place) : null;
+      const designEdit = designSpec && {
+        matcher: designEditMatcher(designSpec),
+        command: wsl
+          ? wslHookReplyCommand(wsl.hooks, wsl.place, 'design-edit', encodeHookSpec(designSpec))
+          : buildDesignEditCommand(DROID_HOOK_SHELL, toForwardSlash(resolveBridgeScript('design-edit-bridge')), designSpec),
+      };
       const settings = buildDroidHookSettings(
         toForwardSlash(resolveBridgeScript('event-bridge')),
         toForwardSlash(options.eventsOutputPath),
         {
           capturePromptText: options.capturePromptText === true,
           browserPolicy,
+          designEdit,
           ...(wsl
             ? { eventCommand: (eventType: string, ...directives: string[]) => wslHookEventCommand(wsl.hooks, wsl.place, eventType, ...directives) }
             : {}),

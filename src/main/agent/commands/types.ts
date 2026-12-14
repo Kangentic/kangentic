@@ -8,6 +8,8 @@ import type { TaskKnowledge } from '../../retrieval/task-knowledge';
 import type { TaskReportReadOptions } from '../../ipc/helpers/task-report';
 import type { AgentPaths } from '../../remote/host-paths';
 import type { HostAccess } from '../../remote/host-transfer';
+import type { OriginalInput } from '../../artifacts/local/artifact-originals';
+import type { DeliveredCapture } from '../mcp-http/browser-capture-file';
 import type { PreparedAttachments } from './attachment-input';
 
 /** What `CommandContext.readAgentSlots` reports: this computer's agent slots, all projects. */
@@ -216,6 +218,17 @@ export interface CommandContext {
    * is enforced in the bridge because `via` is no permission.
    */
   stagedAttachments?: PreparedAttachments['ready'];
+  /**
+   * The page open in the caller's Browser pane, read by the
+   * `kangentic_artifact_original` registration before its handler runs. It is
+   * never a parameter: an agent cannot name what its own pane shows.
+   */
+  capturedOriginal?: OriginalInput;
+  /**
+   * Where `kangentic_artifact_picture` writes its PNG: the caller's capture folder inside its
+   * working directory, copied to the host for a remote project. Set by that registration only.
+   */
+  savePicture?: (png: Buffer) => Promise<DeliveredCapture>;
   /**
    * Tasks were re-sequenced WITHIN one column. Distinct from `onTaskMove`
    * because a reorder changes no task's column, session or worktree. It must

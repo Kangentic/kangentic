@@ -188,6 +188,11 @@ msgctxt "spoken language"
 msgid "Arabic"
 msgstr "Árabe"
 
+#: src/shared/pop-out/pop-out.ts
+#, fuzzy
+msgid "Artifacts"
+msgstr "Artefactos"
+
 #: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "At a turn end the turn is over, so it sends at once."
@@ -386,9 +391,8 @@ msgid "Done"
 msgstr "Completada"
 
 #: src/shared/keybindings/keybindings.ts
-#, fuzzy
-msgid "Draw on the page"
-msgstr "Dibujar en la página"
+msgid "Draw on the canvas"
+msgstr ""
 
 #: src/shared/dictation/dictation-languages.ts
 #, fuzzy
@@ -666,6 +670,10 @@ msgstr "Busca en mis conversaciones anteriores de este proyecto mensajes que env
 #, fuzzy
 msgid "Main project checkout path. Always the base repo, even when the task has a worktree."
 msgstr "Ruta del checkout principal del proyecto. Siempre es el repositorio base, aunque la tarea tenga un árbol de trabajo."
+
+#: src/shared/keybindings/keybindings.ts
+msgid "Mark the page"
+msgstr ""
 
 #: src/shared/automations/final-line-match.ts
 #, fuzzy
@@ -1275,9 +1283,8 @@ msgid "Search the focused terminal's output, taking this key from any program th
 msgstr "Busca en la salida del terminal enfocado y le quita esta tecla a cualquier programa del terminal que la lea."
 
 #: src/shared/keybindings/keybindings.ts
-#, fuzzy
-msgid "Select element"
-msgstr "Seleccionar elemento"
+msgid "Select on the canvas"
+msgstr ""
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
@@ -1293,6 +1300,10 @@ msgstr "Seleccionar el archivo anterior en el panel Cambios."
 #, fuzzy
 msgid "Send every annotation"
 msgstr "Enviar todas las anotaciones"
+
+#: src/shared/keybindings/keybindings.ts
+msgid "Send every note"
+msgstr ""
 
 #: src/shared/automations/automation-manifest.ts
 #, fuzzy
@@ -1367,6 +1378,10 @@ msgstr "Muestra u oculta el navegador de Kangentic en la ventana de la tarea."
 #, fuzzy
 msgid "Show or hide the project sidebar."
 msgstr "Muestra u oculta la barra lateral del proyecto."
+
+#: src/shared/keybindings/keybindings.ts
+msgid "Show or hide the task's artifacts over the task window body."
+msgstr ""
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
@@ -1626,6 +1641,10 @@ msgid "Toggle Agent Monitor"
 msgstr "Alternar monitor de agentes"
 
 #: src/shared/keybindings/keybindings.ts
+msgid "Toggle Artifacts view"
+msgstr ""
+
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Toggle between the board and the backlog view."
 msgstr "Alterna entre el tablero y la vista de backlog."
@@ -1701,10 +1720,18 @@ msgctxt "spoken language"
 msgid "Turkish"
 msgstr "Turco"
 
+#: src/shared/keybindings/keybindings.ts
+msgid "Turn Draw on, or off when it is on."
+msgstr ""
+
 #: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "Turn on Run for {columnName} to wait there."
 msgstr "Activa Run en {columnName} para poder esperar allí."
+
+#: src/shared/keybindings/keybindings.ts
+msgid "Turn Select on, or off when it is on."
+msgstr ""
 
 #: src/shared/dictation/dictation-languages.ts
 #, fuzzy

@@ -440,6 +440,7 @@ msgid "Command Terminal - {projectName}"
 msgstr "Terminale comandi - {projectName}"
 
 #: src/main/index.ts
+#: src/main/text-context-menu.ts
 #, fuzzy
 msgctxt "Action"
 msgid "Copy"
@@ -879,7 +880,7 @@ msgstr "L'handshake di associazione non è riuscito durante l'invio della rispos
 msgid "Pairing token expired or already used"
 msgstr "Token di associazione scaduto o già utilizzato"
 
-#: src/main/index.ts
+#: src/main/text-context-menu.ts
 #, fuzzy
 msgid "Paste"
 msgstr "Incolla"
@@ -944,6 +945,7 @@ msgid "Running agents are resuming."
 msgstr "Ripresa degli agenti in esecuzione in corso."
 
 #: src/main/index.ts
+#: src/main/text-context-menu.ts
 #, fuzzy
 msgid "Select All"
 msgstr "Seleziona tutto"

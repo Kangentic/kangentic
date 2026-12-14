@@ -30,7 +30,7 @@ import { trackEvent } from '../../analytics/analytics';
 import { trackFeatureUsed, trackMilestone } from '../../analytics/usage';
 import { parseModelId } from '../../../shared/agent/model-id';
 import { requiresUserInteraction } from '../../../shared/activity-engine/activity-state';
-import { isCommandTerminalSession, isShellPaneSession } from '../../../shared/sessions/session-owner';
+import { isCommandTerminalSession, isDesignAgentSession, isShellPaneSession } from '../../../shared/sessions/session-owner';
 import { captureSessionMetrics, readTranscriptToolResultTokens, refineTranscriptTokens, refineTranscriptToolCounts } from './session-metrics';
 import { captureGitChurn, resolveDefaultBaseBranch } from './git-stats-capture';
 import { markRecordExited, markRecordSuspended, promoteRecord, recoverStaleSessionId } from '../../transition-engine/session-lifecycle';
@@ -742,6 +742,9 @@ function registerSessionRecoveryHandlers(context: IpcContext): void {
     // card to toast for. Its pane shows it paused, and its own lifecycle
     // (`registerWorkflowAgentLifecycle`) records what it spent.
     if (session?.workflowId) return;
+    // A Design agent (#1370) has no task row of its own either. Its own
+    // lifecycle (`registerDesignAgentLifecycle`) ends it.
+    if (session && isDesignAgentSession(session)) return;
     // A Command Terminal is never paused: a suspend ends it, and its
     // conversation with it. The sweep never times one out
     // (SessionManager's `isIdleTimeoutExempt`); should a report reach here

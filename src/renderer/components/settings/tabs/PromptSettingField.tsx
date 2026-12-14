@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Maximize2, RotateCcw, Workflow as WorkflowIcon } from 'lucide-react';
+import { Maximize2, RotateCcw } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { TemplateTextField, type TemplateTextFieldInsert } from '../../TemplateTextField';
 import { TemplateVariablePicker } from '../../TemplateVariablePicker';
@@ -9,20 +9,37 @@ import { BaseDialog, DialogFooterActions } from '../../dialogs/BaseDialog';
 import { ConfirmDialog } from '../../dialogs/ConfirmDialog';
 import { maximizedDialogLayout, MaximizeToggleButton } from '../../dialogs/dialog-maximize';
 import { useKeybinding } from '../../../hooks/useKeybinding';
-import { DEFAULT_WORKFLOW_AGENT_PROMPT } from '../../../../shared/workflows/workflow-agent-prompt';
+import type { TaskTemplateContextName } from '../../../../shared/templates/task-template-vars';
 
 /**
- * Settings > Workflows' Workflow agent prompt: the whole first message a new
- * workflow's agent gets (#732, board 5b). A fixed 15 rows in the card, editable
- * in place and saved when it loses focus, and the same field in a larger editor
- * behind the card's Expand.
+ * A long text an agent gets, edited in a settings card: the Workflow agent
+ * prompt (#732, board 5b) and the Artifacts design guide (#1370). A fixed 15
+ * rows in the card, editable in place and saved when it loses focus, Reset to
+ * default under it, and the same field in a larger editor behind the card's
+ * Expand.
  */
 
-/** Rows the field shows in the card: the default prompt's opening fits, and the card never changes height. */
+/** What one prompt setting is: its default, its name, and the variables it takes. */
+export interface PromptSettingSpec {
+  defaultText: string;
+  /** Translated: the field's accessible name and the editor's title. */
+  label: string;
+  /** Translated: what the discard confirm says it throws away. */
+  discardMessage: string;
+  /** The editor's header icon. */
+  icon: ReactNode;
+  /** The test id stem every part derives its own from. */
+  testId: string;
+  /** The variables it offers. Unset offers none, and the text is sent as written. */
+  context?: TaskTemplateContextName;
+}
+
+/** Rows the field shows in the card: a default's opening fits, and the card never changes height. */
 const PROMPT_ROWS = 15;
 
-/** The field with Template variable joined to its right edge, and Reset to default under it. */
-export function WorkflowAgentPromptField({ value, onChange, onBlur, onReset, fill = false, testId }: {
+/** The field, with Template variable joined to its right edge when it takes variables, and Reset to default under it. */
+function PromptField({ spec, value, onChange, onBlur, onReset, fill = false, testId }: {
+  spec: PromptSettingSpec;
   value: string;
   onChange: (value: string) => void;
   onBlur?: () => void;
@@ -31,8 +48,8 @@ export function WorkflowAgentPromptField({ value, onChange, onBlur, onReset, fil
   fill?: boolean;
   testId: string;
 }) {
-  const { t } = useLingui();
   const insertRef = useRef<TemplateTextFieldInsert | null>(null);
+  const context = spec.context;
   return (
     <div className={fill ? 'flex min-h-0 flex-1 flex-col gap-2' : 'flex flex-col gap-2'}>
       {/* The Template variable button is joined to the field's right edge,
@@ -43,20 +60,22 @@ export function WorkflowAgentPromptField({ value, onChange, onBlur, onReset, fil
             value={value}
             onChange={onChange}
             onBlur={onBlur}
-            context="workflow"
+            context={context}
             testId={testId}
             rows={PROMPT_ROWS}
             fill={fill}
-            ariaLabel={t`Workflow agent prompt`}
+            ariaLabel={spec.label}
             insertRef={insertRef}
-            joinedRight
+            joinedRight={context !== undefined}
           />
         </div>
-        <TemplateVariablePicker
-          context="workflow"
-          onInsert={(chip) => insertRef.current?.(chip)}
-          testId={`${testId}-variable`}
-        />
+        {context !== undefined && (
+          <TemplateVariablePicker
+            context={context}
+            onInsert={(chip) => insertRef.current?.(chip)}
+            testId={`${testId}-variable`}
+          />
+        )}
       </div>
       <div className="flex items-center justify-end gap-3">
         <Pill
@@ -73,12 +92,12 @@ export function WorkflowAgentPromptField({ value, onChange, onBlur, onReset, fil
 }
 
 /**
- * The card's field: a draft of the stored prompt, written back when it loses
+ * The card's field: a draft of the stored text, written back when it loses
  * focus, and on unmount, since closing Settings with Escape removes a focused
  * field with no blur. The caller keys it by the stored text, so a save from the
  * editor dialog remounts it on the new value.
  */
-export function WorkflowAgentPromptSetting({ stored, onSave }: { stored: string; onSave: (next: string) => void }) {
+export function PromptSetting({ spec, stored, onSave }: { spec: PromptSettingSpec; stored: string; onSave: (next: string) => void }) {
   const [draft, setDraft] = useState(stored);
   const pendingRef = useRef<string | null>(null);
   const saveRef = useRef(onSave);
@@ -94,41 +113,43 @@ export function WorkflowAgentPromptSetting({ stored, onSave }: { stored: string;
     pendingRef.current = next === stored ? null : next;
   }, [stored]);
 
+  const defaultText = spec.defaultText;
   const handleBlur = useCallback(() => {
     if (pendingRef.current === null) return;
     const next = pendingRef.current;
     pendingRef.current = null;
     onSave(next);
-    // A blank prompt saves as unset, which sends the default. When the stored
+    // A blank text saves as unset, which sends the default. When the stored
     // text was already the default nothing remounts the field, so show the
     // default it falls back to rather than an empty field.
-    if (!next.trim()) setDraft(DEFAULT_WORKFLOW_AGENT_PROMPT);
-  }, [onSave]);
+    if (!next.trim()) setDraft(defaultText);
+  }, [onSave, defaultText]);
 
   const handleReset = useCallback(() => {
     pendingRef.current = null;
-    setDraft(DEFAULT_WORKFLOW_AGENT_PROMPT);
-    onSave(DEFAULT_WORKFLOW_AGENT_PROMPT);
-  }, [onSave]);
+    setDraft(defaultText);
+    onSave(defaultText);
+  }, [onSave, defaultText]);
 
   return (
-    <WorkflowAgentPromptField
+    <PromptField
+      spec={spec}
       value={draft}
       onChange={handleChange}
       onBlur={handleBlur}
       onReset={handleReset}
-      testId="workflow-agent-prompt"
+      testId={spec.testId}
     />
   );
 }
 
-/** The card header's Expand: the same prompt, larger. */
-export function WorkflowAgentPromptExpandButton({ onClick }: { onClick: () => void }) {
+/** The card header's Expand: the same text, larger. */
+export function PromptExpandButton({ testId, onClick }: { testId: string; onClick: () => void }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      data-testid="workflow-agent-prompt-expand"
+      data-testid={`${testId}-expand`}
       className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-edge-input bg-surface-control px-2.5 py-1 text-xs text-fg-secondary transition-colors hover:border-accent/50 hover:text-fg"
     >
       <Maximize2 size={13} aria-hidden="true" />
@@ -138,12 +159,13 @@ export function WorkflowAgentPromptExpandButton({ onClick }: { onClick: () => vo
 }
 
 /**
- * The editor: a copy of the prompt, centered on the window over its own
+ * The editor: a copy of the text, centered on the window over its own
  * backdrop, the New Backlog Task dialog's size. Save writes the copy, Cancel
  * throws it away, and a close gesture while it differs asks first. `z-[60]`, as
  * every dialog a Settings tab opens is, over the Settings drawer.
  */
-export function WorkflowAgentPromptDialog({ initial, onSave, onClose }: {
+export function PromptEditorDialog({ spec, initial, onSave, onClose }: {
+  spec: PromptSettingSpec;
   initial: string;
   onSave: (next: string) => void;
   onClose: () => void;
@@ -172,6 +194,7 @@ export function WorkflowAgentPromptDialog({ initial, onSave, onClose }: {
 
   const { dialogClassName, backdropPositionClass, backdropClassName, contentRadiusClass } =
     maximizedDialogLayout(isMaximized, 'w-[840px] max-w-[90vw] h-[80vh]');
+  const testId = spec.testId;
 
   // Portaled to the body: the Settings drawer animates in with a transform, which
   // makes it the containing block of every `fixed` descendant, so rendered in
@@ -184,8 +207,8 @@ export function WorkflowAgentPromptDialog({ initial, onSave, onClose }: {
         onClose={onClose}
         onCloseRequest={handleCloseAttempt}
         onHeaderDoubleClick={toggleMaximized}
-        title={t`Workflow agent prompt`}
-        icon={<WorkflowIcon size={16} className="text-fg-muted" />}
+        title={spec.label}
+        icon={spec.icon}
         headerRight={<MaximizeToggleButton isMaximized={isMaximized} onToggle={toggleMaximized} />}
         className={dialogClassName}
         backdropPositionClass={backdropPositionClass}
@@ -193,7 +216,7 @@ export function WorkflowAgentPromptDialog({ initial, onSave, onClose }: {
         contentRadiusClass={contentRadiusClass}
         zIndex="z-[60]"
         bodyClassName="flex min-h-0 flex-1 flex-col"
-        testId="workflow-agent-prompt-dialog"
+        testId={`${testId}-dialog`}
         // Opened over the Settings panel, so it is the topmost overlay and takes Ctrl+S.
         save={{ onSave: saveAndClose }}
         footer={
@@ -201,17 +224,18 @@ export function WorkflowAgentPromptDialog({ initial, onSave, onClose }: {
             onCancel={onClose}
             onConfirm={saveAndClose}
             confirmLabel={t`Save`}
-            cancelTestId="workflow-agent-prompt-dialog-cancel"
-            confirmTestId="workflow-agent-prompt-dialog-save"
+            cancelTestId={`${testId}-dialog-cancel`}
+            confirmTestId={`${testId}-dialog-save`}
           />
         }
       >
-        <WorkflowAgentPromptField
+        <PromptField
+          spec={spec}
           value={draft}
           onChange={setDraft}
-          onReset={() => setDraft(DEFAULT_WORKFLOW_AGENT_PROMPT)}
+          onReset={() => setDraft(spec.defaultText)}
           fill
-          testId="workflow-agent-prompt-dialog-field"
+          testId={`${testId}-dialog-field`}
         />
       </BaseDialog>
       {confirmDiscard && (
@@ -220,7 +244,7 @@ export function WorkflowAgentPromptDialog({ initial, onSave, onClose }: {
           variant="warning"
           confirmLabel={t`Discard`}
           cancelLabel={t`Keep editing`}
-          message={t`Closing now will discard your edits to the workflow agent prompt.`}
+          message={spec.discardMessage}
           onConfirm={() => { setConfirmDiscard(false); onClose(); }}
           onCancel={() => setConfirmDiscard(false)}
         />

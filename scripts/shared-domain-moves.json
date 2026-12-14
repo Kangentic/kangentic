@@ -9,6 +9,11 @@
 
   "src/shared/artifact-platforms.ts": "src/shared/artifacts/artifact-platforms.ts",
   "src/shared/task-artifacts.ts": "src/shared/artifacts/task-artifacts.ts",
+  "src/shared/artifact-marks.ts": "src/shared/artifacts/artifact-marks.ts",
+  "src/shared/artifact-viewer-protocol.ts": "src/shared/artifacts/artifact-viewer-protocol.ts",
+  "src/shared/canvas-manifest.ts": "src/shared/artifacts/canvas-manifest.ts",
+  "src/shared/design-agent-choice.ts": "src/shared/artifacts/design-agent-choice.ts",
+  "src/shared/local-artifacts.ts": "src/shared/artifacts/local-artifacts.ts",
 
   "src/shared/automation-describe.ts": "src/shared/automations/automation-describe.ts",
   "src/shared/automation-filter.ts": "src/shared/automations/automation-filter.ts",

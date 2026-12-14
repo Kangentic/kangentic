@@ -15,6 +15,8 @@
 // editing its sign-in do on a real host. `--client mcp` runs ssh-mcp-rig.client.ts: what an agent's Kangentic
 // tool calls do while the link drops and the app is away, with the real bridge script run by the host's sh.
 // `--client quit` runs ssh-quit-rig.client.ts: an agent left running by a quit, taken back by a new boot.
+// `--client artifacts` runs ssh-artifacts-rig.client.ts: a remote project's artifacts saved, read and deleted on the
+// host by its own `sh`, the refusals that keep a link from leading out of the artifacts folder, and a dropped link.
 // `--client update` runs ssh-update-rig.client.ts: an app update replacing an older program on the host, with an
 // agent stopped between turns and resumed on the new one (#1227). It packs the same bundle under two versions,
 // `--versions <old>,<new>`: below 0.65.0 the old program is stopped by its pid, from 0.65.0 by `retireIfIdle`.
@@ -194,6 +196,7 @@ async function buildBundles() {
     mcp: 'scripts/ssh-mcp-rig.client.ts',
     quit: 'scripts/ssh-quit-rig.client.ts',
     update: 'scripts/ssh-update-rig.client.ts',
+    artifacts: 'scripts/ssh-artifacts-rig.client.ts',
   }[options.client] ?? 'scripts/ssh-link-rig.client.ts';
   await esbuild.build({ ...common, plugins: [emptySentrySdk], entryPoints: [path.join(repoRoot, clientSource)], outfile: clientPath });
 

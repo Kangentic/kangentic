@@ -125,6 +125,8 @@ export function kiloAnswerEnv(server: KangenticMcpServer | null): Record<string,
 export class KiloAdapter implements AgentAdapter {
   readonly name = 'kilo';
   readonly displayName = 'Kilo CLI';
+  // OpenCode's activity plugin, which it loads, reports the compaction (opencode/plugin).
+  readonly reportsCompaction = true;
   readonly sessionType = 'kilo_agent';
   /** npm's shim runs `node bin/kilo`, which runs the bundled native `kilo.exe`. */
   readonly processNames: readonly string[] = ['kilo'];

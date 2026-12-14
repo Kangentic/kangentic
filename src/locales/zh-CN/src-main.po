@@ -428,6 +428,7 @@ msgid "Command Terminal - {projectName}"
 msgstr "命令终端 - {projectName}"
 
 #: src/main/index.ts
+#: src/main/text-context-menu.ts
 msgctxt "Action"
 msgid "Copy"
 msgstr "复制"
@@ -855,7 +856,7 @@ msgstr "配对握手在发送响应时失败"
 msgid "Pairing token expired or already used"
 msgstr "配对令牌已过期或已被使用"
 
-#: src/main/index.ts
+#: src/main/text-context-menu.ts
 msgid "Paste"
 msgstr "粘贴"
 
@@ -916,6 +917,7 @@ msgid "Running agents are resuming."
 msgstr "正在恢复运行中的智能体。"
 
 #: src/main/index.ts
+#: src/main/text-context-menu.ts
 msgid "Select All"
 msgstr "全选"
 

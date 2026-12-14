@@ -9,7 +9,10 @@
  * `ARTIFACT_PLATFORMS` without proving its pattern fails this file.
  *
  * Red-green: loosen the Figma path pattern to any path and the near-miss test
- * fails; drop `trimLinkTail`'s bracket rule and the bracket test fails.
+ * fails; drop `trimLinkTail`'s bracket rule and the bracket test fails; skip
+ * `withoutCode` or the `!` lookbehind and the code-and-image case fails; drop
+ * the blank-line bound on code spans and the backtick case fails; find the next
+ * blank line by walking the list and the linear-time case times out.
  */
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
@@ -22,6 +25,7 @@ import {
   artifactShortLink,
   findArtifactLinks,
   findLinks,
+  findNamedArtifactLinks,
   isPrivateHost,
   parseArtifactUrl,
 } from '../../src/shared/artifacts/artifact-platforms';
@@ -261,6 +265,108 @@ describe('findArtifactLinks', () => {
   it('trims a run of 200,000 stray closing brackets and still finds the link', () => {
     const link = 'https://www.figma.com/design/AbC123xyz/F';
     expect(findArtifactLinks(link + ')'.repeat(200000), { documents: false })).toEqual([link]);
+  });
+});
+
+describe('findNamedArtifactLinks', () => {
+  const figma = 'https://www.figma.com/design/AbC123xyz/My-File';
+  const miro = SAMPLE_LINKS.miro;
+
+  it('names a link by its Markdown link text, and leaves a bare link unnamed', () => {
+    expect(findNamedArtifactLinks(`Saved the [**Checkout flow**](${figma}). Board: ${miro}`, { documents: false })).toEqual([
+      { url: figma, name: 'Checkout flow', nameFrom: 'link' },
+      { url: miro },
+    ]);
+  });
+
+  it('names a link by reference: full, collapsed and shortcut, the label matched as CommonMark does', () => {
+    const named = (url: string, name: string) => ({ url, name, nameFrom: 'link' });
+    expect(findNamedArtifactLinks(`See the [Checkout flow][1].\n\n[1]: ${figma}`, { documents: false })).toEqual([named(figma, 'Checkout flow')]);
+    expect(findNamedArtifactLinks(`See the [Checkout flow][].\n\n[checkout   FLOW]: <${figma}>`, { documents: false })).toEqual([named(figma, 'Checkout flow')]);
+    expect(findNamedArtifactLinks(`See the [Launch board].\n\n  [launch board]: ${miro} "Miro"`, { documents: false })).toEqual([named(miro, 'Launch board')]);
+    // The first definition of a label counts, and a reference with no definition names nothing.
+    expect(findNamedArtifactLinks(`[Flow][a]\n\n[a]: ${miro}\n[a]: ${figma}`, { documents: false })).toEqual([named(miro, 'Flow'), { url: figma }]);
+    expect(findNamedArtifactLinks(`A [Flow][missing] at ${figma}`, { documents: false })).toEqual([{ url: figma }]);
+  });
+
+  it('takes the name of the first mention by position, inline or by reference', () => {
+    const text = `The [Pricing page][p] and the [Old pricing](${figma}).\n\n[p]: ${figma}`;
+    expect(findNamedArtifactLinks(text, { documents: false })).toEqual([{ url: figma, name: 'Pricing page', nameFrom: 'link' }]);
+  });
+
+  it('names nothing from text that is generic, an address, or a sentence', () => {
+    const sentence = 'a'.repeat(121);
+    for (const text of ['here', 'Click here.', 'this link', figma, 'figma.com/design/AbC123xyz', sentence, '  ']) {
+      expect(findNamedArtifactLinks(`See [${text}](${figma})`, { documents: false })).toEqual([{ url: figma }]);
+    }
+  });
+
+  it('leaves a link unnamed when its text names only its platform, which the logo already says', () => {
+    for (const text of ['Figma', 'the Figma file', 'Figma design', 'figma files', 'Figma canvas', 'Figma canvases']) {
+      expect(findNamedArtifactLinks(`See [${text}](${figma})`, { documents: false })).toEqual([{ url: figma }]);
+    }
+    expect(findNamedArtifactLinks(`See the [Miro board](${miro})`, { documents: false })).toEqual([{ url: miro }]);
+    // A platform whose own name is plural, with a noun after it.
+    const slides = SAMPLE_LINKS.googleslides;
+    for (const text of ['Google Slides', 'the Google Slides deck', 'Google Slide']) {
+      expect(findNamedArtifactLinks(`See [${text}](${slides})`, { documents: true })).toEqual([{ url: slides }]);
+    }
+    // The platform's name inside a real name keeps it.
+    expect(findNamedArtifactLinks(`See [Figma checkout flow](${figma})`, { documents: false })).toEqual([{ url: figma, name: 'Figma checkout flow', nameFrom: 'link' }]);
+  });
+
+  it('takes the first named mention, matched by key, and finds the same links as findArtifactLinks', () => {
+    const text = `[here](${figma}) then [Pricing page](${figma}/) then [Other](${figma})`;
+    expect(findNamedArtifactLinks(text, { documents: false })).toEqual([{ url: figma, name: 'Pricing page', nameFrom: 'link' }]);
+    expect(findNamedArtifactLinks(text, { documents: false }).map((link) => link.url)).toEqual(findArtifactLinks(text, { documents: false }));
+  });
+
+  // CommonMark's precedence, as marked and micromark read it: each case named a link from
+  // the wrong words, or from none, before the code was blanked and the brackets nested.
+  it('takes no name from code, an image or an escaped bracket, and still finds the link', () => {
+    const unnamed = [{ url: figma }];
+    expect(findNamedArtifactLinks(`Write \`[Checkout flow](${figma})\` to link it.`, { documents: false })).toEqual(unnamed);
+    expect(findNamedArtifactLinks(`\`\`\`md\n[Checkout flow](${figma})\n\`\`\``, { documents: false })).toEqual(unnamed);
+    expect(findNamedArtifactLinks(`~~~\n[Checkout flow](${figma})\n~~~`, { documents: false })).toEqual(unnamed);
+    expect(findNamedArtifactLinks(`- Step\n\n  \`\`\`\n  [Checkout flow](${figma})\n  \`\`\``, { documents: false })).toEqual(unnamed);
+    expect(findNamedArtifactLinks(`See the [Checkout flow][1].\n\n\`\`\`\n[1]: ${figma}\n\`\`\``, { documents: false })).toEqual(unnamed);
+    expect(findNamedArtifactLinks(`![Checkout flow](${figma})`, { documents: false })).toEqual(unnamed);
+    expect(findNamedArtifactLinks(`![Checkout flow][1]\n\n[1]: ${figma}`, { documents: false })).toEqual(unnamed);
+    expect(findNamedArtifactLinks(`[![Logo](https://example.org/logo.png)](${figma})`, { documents: false })).toEqual(unnamed);
+    expect(findNamedArtifactLinks(`\\[Checkout flow](${figma})`, { documents: false })).toEqual(unnamed);
+  });
+
+  it('pairs backticks as CommonMark does: same length, same paragraph, a stray one is text', () => {
+    // A single backtick waits for a single one, so the double run between is code's own text.
+    expect(findNamedArtifactLinks(`\`a \`\` b\` [Checkout flow](${figma})`, { documents: false })).toEqual([{ url: figma, name: 'Checkout flow', nameFrom: 'link' }]);
+    // A blank line ends the paragraph, so the opening backtick has no partner.
+    expect(findNamedArtifactLinks(`Use \`npm\n\n[Checkout flow](${figma}) and \`this\``, { documents: false })).toEqual([{ url: figma, name: 'Checkout flow', nameFrom: 'link' }]);
+    // A fence that never closes is left as text: a message's tail is not the whole document.
+    expect(findNamedArtifactLinks(`\`\`\`\nnpm start\n\n[Checkout flow](${figma})`, { documents: false })).toEqual([{ url: figma, name: 'Checkout flow', nameFrom: 'link' }]);
+  });
+
+  it('keeps balanced brackets and code inside link text, and reads a definition in a block quote', () => {
+    const named = (name: string) => [{ url: figma, name, nameFrom: 'link' }];
+    expect(findNamedArtifactLinks(`[Checkout [v2] flow](${figma})`, { documents: false })).toEqual(named('Checkout [v2] flow'));
+    expect(findNamedArtifactLinks(`[Checkout [v2] flow][1]\n\n[1]: ${figma}`, { documents: false })).toEqual(named('Checkout [v2] flow'));
+    expect(findNamedArtifactLinks(`[\`checkout-flow\`](${figma})`, { documents: false })).toEqual(named('checkout-flow'));
+    expect(findNamedArtifactLinks(`[The \`checkout\` flow][1]\n\n[1]: ${figma}`, { documents: false })).toEqual(named('The checkout flow'));
+    expect(findNamedArtifactLinks(`See the [Checkout flow][1].\n\n> [1]: ${figma}`, { documents: false })).toEqual(named('Checkout flow'));
+  });
+
+  // A scan that walks ahead from each bracket or backtick is quadratic on input like this, and
+  // micromark took seconds on the bracket shapes: the default test timeout is the signal.
+  it('reads hostile Markdown in linear time', () => {
+    const hostile = [
+      `${'```\n'.repeat(50_000)}[x](${figma})`,
+      `${'`a\n\n'.repeat(200_000)}[x](${figma})`,
+      `${'``a` '.repeat(200_000)}[x](${figma})`,
+      `${'[a]('.repeat(20_000)}${figma}`,
+      `${'[a]: '.repeat(20_000)}${figma} [a]`,
+      `${'[a [b] '.repeat(30_000)}](${figma})`,
+      `${'> '.repeat(100_000)}[1]: ${figma}\n[x][1]`,
+    ];
+    for (const text of hostile) expect(findNamedArtifactLinks(text, { documents: false })).toHaveLength(1);
   });
 });
 

@@ -30,9 +30,10 @@
  * completed-task report reaches main's assembler, whose import chain is Node-safe and side-effect
  * free. tests/unit/scene-registry.test.ts pins the shape.
  */
-import { DEMO_AGENT_OVERRIDES, DEMO_COLUMN_MODELS, DEMO_COMMAND_TERMINAL_EARLIER, DEMO_KNOWLEDGE_GRAPH, DEMO_LANES_BY_PROJECT, DEMO_KNOWLEDGE_GRAPH_NODE_TOTAL, DEMO_KNOWLEDGE_GRAPH_STATUS, DEMO_PROJECTS, DEMO_REDIS_ROWS, PROJECT_BOUTIQUE, PROJECT_CONTOSO, PROJECT_PETCLINIC, PROJECT_REDIS, SESSION_REDIS_EXPIRE, TASK_REDIS_EXPIRE, TASK_REDIS_SLOWLOG, SAMPLE_INSTALL_RAIL_WIDTH_PX, SESSION_API_CLIENT, SESSION_CONTOSO_TERMINAL, SESSION_EMPTY_STATES, SESSION_INTEGRATION, SESSION_MIDDLEWARE, SESSION_RATE_LIMIT, SESSION_VALIDATE, SESSION_WEBSOCKET, TASK_API_CLIENT, TASK_API_ERRORS, TASK_AUTH, TASK_INTEGRATION, TASK_LOGGING, TASK_MIDDLEWARE, TASK_RATE_LIMIT, TASK_SCHEMA, TASK_VALIDATE, TASK_WEBSOCKET, demoLaneId } from './helpers/demo-dataset';
+import { DEMO_AGENT_OVERRIDES, DEMO_COLUMN_MODELS, DEMO_COMMAND_TERMINAL_EARLIER, DEMO_KNOWLEDGE_GRAPH, DEMO_LANES_BY_PROJECT, DEMO_KNOWLEDGE_GRAPH_NODE_TOTAL, DEMO_KNOWLEDGE_GRAPH_STATUS, DEMO_PROJECTS, DEMO_REDIS_ROWS, PROJECT_BOUTIQUE, PROJECT_CONTOSO, PROJECT_PETCLINIC, PROJECT_REDIS, SESSION_REDIS_EXPIRE, TASK_REDIS_EXPIRE, TASK_REDIS_SLOWLOG, SAMPLE_INSTALL_RAIL_WIDTH_PX, SESSION_API_CLIENT, SESSION_CONTOSO_TERMINAL, SESSION_EMPTY_STATES, SESSION_INTEGRATION, SESSION_MIDDLEWARE, SESSION_RATE_LIMIT, SESSION_VALIDATE, SESSION_WEBSOCKET, DEMO_SUBSCRIPTIONS_ARTIFACT, TASK_SUBSCRIPTIONS_LAYOUT, TASK_API_CLIENT, TASK_API_ERRORS, TASK_AUTH, TASK_INTEGRATION, TASK_LOGGING, TASK_MIDDLEWARE, TASK_RATE_LIMIT, TASK_SCHEMA, TASK_VALIDATE, TASK_WEBSOCKET, demoLaneId } from './helpers/demo-dataset';
 import { DEMO_COMPLETED_TASK_CHANGES, DEMO_COMPLETED_TASK_ID, DEMO_COMPLETED_TASK_REPORT } from './helpers/demo-task-report';
 import { DEMO_BROWSER_ANNOTATION_DRAFT } from './helpers/demo-browser-annotations';
+import { ADD_NOTE_FIELD } from '../../demo/add-note';
 import { DEFAULT_CONFIG } from '../../src/shared/types';
 import { DEMO_FONT_STACKS, DEMO_TERMINAL_LINE_HEIGHT } from '../../scripts/lib/demo-fonts.mjs';
 import announcementsFeed from '../../announcements.json';
@@ -103,6 +104,10 @@ export type ChoreographyGesture =
    *  the one press besides a Browser pane Send. `into` is the terminal's host element; the pointer
    *  clicks into it first. `text` is a recording's `followUp`, so the agent's answer is recorded. */
   | { send: { into: string; text: string } }
+  /** Enter in a mark's note field (`ADD_NOTE_FIELD`, demo/add-note.ts), which must hold the focus: the note goes on
+   *  the Artifacts view's unsent list. Nothing is sent, and a cut's click on the note's remove
+   *  button puts the list back. The only other Enter a choreography presses. */
+  | { addNote: true }
   /** An option of a native select picked: the pointer clicks the field and its value changes, with
    *  the input and change events a pick sends. A page cannot draw the browser's own option list. */
   | { choose: { in: string; value: string } }
@@ -346,6 +351,23 @@ function middlewareWindowWorkspace(state: 'floating' | 'maximized') {
 function validateWindowWorkspace() {
   return taskWindowWorkspace(TASK_VALIDATE, 'Validate request bodies', 'maximized', MAXIMIZED_PLACEMENT);
 }
+
+/**
+ * The artifacts-canvas scene's task, opened on its Artifacts view with the canvas its agent saved
+ * selected, the state the detail view's own Artifacts button and kangentic_show_artifact store.
+ */
+const SUBSCRIPTIONS_ARTIFACTS_OPEN_TASKS = [{
+  id: TASK_SUBSCRIPTIONS_LAYOUT,
+  detail_view_state: JSON.stringify({ artifactsOpen: true, artifactsSelected: DEMO_SUBSCRIPTIONS_ARTIFACT.id }),
+}];
+
+/** The artifacts-canvas scene's window, maximized so the canvas is most of the frame. */
+function subscriptionsWindowWorkspace() {
+  return taskWindowWorkspace(TASK_SUBSCRIPTIONS_LAYOUT, 'Subscriptions page layout', 'maximized', MAXIMIZED_PLACEMENT);
+}
+
+/** The note the artifacts-canvas scene types on its box, the scene's own words. */
+const SUBSCRIPTIONS_NOTE = 'Keep the status chips but move the search to the right';
 
 /**
  * The redis task window's rect in the SSH project scene. The window is fitted to its session's
@@ -1387,6 +1409,16 @@ const SETTINGS_TABS_SCENES: Record<string, { ready: string; alt: string; focus?:
       switchSetting('browserAutomation.restrictNavigationToLocalhost', false),
     ],
   },
+  // When moved to Done set to Delete, then the cut, and back to Keep behind it.
+  artifacts: {
+    ready: '[data-testid="setting-row-artifacts.onDone"]',
+    alt: 'Settings on the Artifacts tab: an Artifact versions card whose one row chooses whether a task\'s artifacts are kept or deleted when it is moved to Done.',
+    choreography: [
+      pickSetting(settingRadio('artifacts.onDone', 'Delete'), 2000),
+      { cut: true },
+      pickSetting(settingRadio('artifacts.onDone', 'Keep')),
+    ],
+  },
   // The pointer over the two guides, each showing its hover. The bridge switch stays off: turning it
   // on starts a pairing a visitor cannot finish, and a guide opens a browser.
   mobile: {
@@ -1902,22 +1934,22 @@ export const SCENES: Record<string, SceneDefinition> = {
   'browser-annotations': {
     name: 'browser-annotations',
     reach: 'state',
-    description: 'The Browser pane with a saved annotation draft open (DEMO_BROWSER_ANNOTATION_DRAFT, served by browser.loadAnnotations from __mockBrowserAnnotationDrafts): three numbered badges on the guest page, the Select element, Draw and Undo bar, and one composer row per annotation above Send. The badges are the renderer\'s own annotation layer, which the shim\'s executeJavaScript runs in the guest as Electron runs it. The session stays working: an idle one would load the browser scene\'s send frame. Send is never pressed, since the one recorded Send carries a note and no annotations.',
-    alt: 'A task window with the Browser pane beside the agent\'s terminal: numbered badges 1 to 3 on the page\'s Cancel button, renewal date and Due invoice, the Select element, Draw and Undo bar over the page, and a note row for each annotation above Send.',
+    description: 'The Browser pane with a saved annotation draft open (DEMO_BROWSER_ANNOTATION_DRAFT, served by browser.loadAnnotations from __mockBrowserAnnotationDrafts): three numbered badges on the guest page, the Mark and Undo bar, and one composer row per annotation above Send. The badges are the renderer\'s own annotation layer, which the shim\'s executeJavaScript runs in the guest as Electron runs it. The session stays working: an idle one would load the browser scene\'s send frame. Send is never pressed, since the one recorded Send carries a note and no annotations.',
+    alt: 'A task window with the Browser pane beside the agent\'s terminal: numbered badges 1 to 3 on the page\'s Cancel button, renewal date and Due invoice, the Mark and Undo bar over the page, and a note row for each annotation above Send.',
     config: { workspaceByProject: { [PROJECT_CONTOSO]: middlewareWindowWorkspace('maximized') } },
     tasks: MIDDLEWARE_BROWSER_OPEN_TASKS,
     seeds: { __mockBrowserAnnotationDrafts: { [TASK_MIDDLEWARE]: DEMO_BROWSER_ANNOTATION_DRAFT } },
     ready: 'body:has([data-testid="browser-webview"] iframe[data-demo-guest-loaded]) [data-testid="annotation-row-3"]',
     // Looking around the draft: two rows hovered (the page shows that annotation's badge alone),
-    // the first made active, Draw switched on and off, and the third active again, as it opened. A
+    // the first made active, Mark switched on and off, and the third active again, as it opened. A
     // row's number focuses its note, so the last click is on the page, which leaves no field
     // focused, as the frame opened.
     choreography: [
       { hover: '[data-testid="annotation-row-1"]', ms: 1400 },
       { hover: '[data-testid="annotation-row-2"]', ms: 1400 },
       { click: '[data-testid="annotation-number-1"]', waitFor: '[data-testid="annotation-row-1"][data-active="true"]', ms: 1600 },
-      { click: '[data-testid="browser-draw-toggle"]', waitFor: '[data-testid="browser-draw-toggle"][aria-pressed="true"]', ms: 1400 },
-      { click: '[data-testid="browser-draw-toggle"]', waitFor: '[data-testid="browser-draw-toggle"][aria-pressed="false"]', ms: 900 },
+      { click: '[data-testid="browser-inspect-toggle"]', waitFor: '[data-testid="browser-inspect-toggle"][aria-pressed="true"]', ms: 1400 },
+      { click: '[data-testid="browser-inspect-toggle"]', waitFor: '[data-testid="browser-inspect-toggle"][aria-pressed="false"]', ms: 900 },
       { click: '[data-testid="annotation-number-3"]', waitFor: '[data-testid="annotation-row-3"][data-active="true"]', ms: 1200 },
       { click: '[data-testid="browser-webview"] iframe', ms: 1200 },
     ],
@@ -1943,6 +1975,37 @@ export const SCENES: Record<string, SceneDefinition> = {
     seeds: { __mockAgentListOverrides: MCP_SCENE_AGENT_LIST },
     ready: '[data-testid="task-title-text"]',
     timeline: [{ session: SESSION_VALIDATE, at: 'end', do: { move: { task: TASK_VALIDATE, to: demoLaneId(PROJECT_CONTOSO, 'testing'), origin: 'agent' } } }],
+  },
+  // The Artifacts view on a canvas an agent saved, for the local artifacts feature. The task is a
+  // scene-only Design row, and its canvas is the one its Claude Code session drew and saved with
+  // kangentic_artifact_save in its recording, against a preview seeded with this board
+  // (scripts/lib/demo-mcp-capture.mjs read it back). The web build serves the real viewer page
+  // beside it (demo/vite.config.mts), so the boards, the box and the note are the app's own. The
+  // cycle switches to Select, boxes the table's toolbar, types a note and adds it as note 1, which
+  // is the pose. The cut removes the note and puts the tool back on Draw, where the view opens.
+  'artifacts-canvas': {
+    name: 'artifacts-canvas',
+    reach: 'boot',
+    description: 'A maximized task window on its Artifacts view, opened on the canvas its Claude Code session saved with kangentic_artifact_save. The canvas holds a table layout and a cards layout for the subscriptions page, and the view opens at 100 percent on the first, Option A: Table, with the cards board below it. The task and session are scene-only rows (rows), and the canvas is the recorded save, served beside the real viewer page the web build emits. Live, the pointer picks Select, boxes the table board\'s search field and status chips, types a note and presses Enter, which puts it in the notes bar at the foot of the canvas as note 1 and sends nothing. That is the pose a still paints. The cut removes the note and puts the tool back on Draw.',
+    alt: 'A task window open on its Artifacts view: a table layout for a subscriptions page, its search field and status chips boxed as mark 1, and the note for that mark in the bar at the foot of the canvas.',
+    rows: [TASK_SUBSCRIPTIONS_LAYOUT],
+    tasks: SUBSCRIPTIONS_ARTIFACTS_OPEN_TASKS,
+    config: { workspaceByProject: { [PROJECT_CONTOSO]: subscriptionsWindowWorkspace() } },
+    seeds: { __mockLocalArtifacts: { [TASK_SUBSCRIPTIONS_LAYOUT]: [DEMO_SUBSCRIPTIONS_ARTIFACT] } },
+    ready: '[data-testid="artifact-viewer-webview"] iframe[data-demo-viewer-state="laid-out"]',
+    focus: '[data-testid="artifact-viewer-frame"]',
+    choreography: [
+      { hover: '[data-testid="artifact-tool-select"]', ms: 700 },
+      { click: '[data-testid="artifact-tool-select"]', waitFor: '[data-testid="artifact-tool-select"][aria-pressed="true"]', ms: 700 },
+      { drag: { from: { x: 0.14, y: 0.355 }, to: { x: 0.65, y: 0.435 } }, waitFor: ADD_NOTE_FIELD, ms: 600 },
+      { type: { into: ADD_NOTE_FIELD, text: SUBSCRIPTIONS_NOTE }, ms: 500 },
+      { addNote: true, waitFor: '[data-testid="artifact-note"]', ms: 1400 },
+      { pose: true },
+      { hover: '[data-testid="artifact-notes-send"]', ms: 1800 },
+      { cut: true },
+      { click: '[data-testid="artifact-note-remove"]' },
+      { click: '[data-testid="artifact-tool-draw"]', waitFor: '[data-testid="artifact-tool-draw"][aria-pressed="true"]' },
+    ],
   },
 
   // ---------------------------------------------------------------- a project on an SSH host

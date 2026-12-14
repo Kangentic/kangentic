@@ -20,6 +20,7 @@ import {
   windowFocusFingerprint,
   mayTakeArrivalFocus,
   claimArrivalFocus,
+  isArrivalClaimed,
   ARRIVAL_CLAIM_TTL_MS,
   ARRIVAL_BURST_MS,
   type ArrivalFocusInput,
@@ -508,5 +509,41 @@ describe('focusIsInTypingSurface (through mayTakeArrivalFocus, its only entry po
     // return-value-only assertion cannot see the guard's removal - only the
     // call count can.
     expect(matchesSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe('isArrivalClaimed (a host that shows its terminal only while a gesture claims it)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    advanceToFreshInstant();
+    resetWindowStores();
+    claimArrivalFocus(null);
+  });
+
+  afterEach(() => {
+    claimArrivalFocus(null);
+    vi.useRealTimers();
+  });
+
+  it('is true for the claimed session only, and false once the claim is cleared', () => {
+    expect(isArrivalClaimed('sess-a')).toBe(false);
+    claimArrivalFocus('sess-a');
+    expect(isArrivalClaimed('sess-a')).toBe(true);
+    expect(isArrivalClaimed('sess-b')).toBe(false);
+    claimArrivalFocus(null);
+    expect(isArrivalClaimed('sess-a')).toBe(false);
+  });
+
+  it('ends when a window takes the focus, and when the backstop deadline passes', () => {
+    claimArrivalFocus('sess-a');
+    boardWindowManager.store.getState().openWindow({ anchor: 'task-1', sessionId: null, title: 'Task One' });
+    expect(isArrivalClaimed('sess-a')).toBe(false);
+
+    resetWindowStores();
+    claimArrivalFocus('sess-a');
+    vi.advanceTimersByTime(ARRIVAL_CLAIM_TTL_MS);
+    expect(isArrivalClaimed('sess-a')).toBe(true);
+    vi.advanceTimersByTime(1);
+    expect(isArrivalClaimed('sess-a')).toBe(false);
   });
 });

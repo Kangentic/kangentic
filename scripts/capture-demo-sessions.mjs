@@ -743,6 +743,17 @@ for (const entry of entries) {
         code = 'plan';
       }
     }
+    // The artifact an artifact entry's agent saved, read back the same way and for the same reason.
+    if (code === 0 && mcp && mcp.writeArtifact) {
+      try {
+        // Its times are moved to the instant every frame opens at, which the scene registry declares.
+        const { DEMO_FRAME_CLOCK_MS } = await importTsModule(path.join(repoRoot, 'tests', 'captures', 'scenes.ts'));
+        await mcp.writeArtifact(path.join(fixturesDir, 'artifacts'), DEMO_FRAME_CLOCK_MS);
+      } catch (error) {
+        console.error(`[matrix] ${entry.file}: the artifact could not be read back (${error.message ?? error})`);
+        code = 'artifact';
+      }
+    }
   } finally {
     if (history) fs.writeFileSync(history.historyFile, originalHistory);
     if (send) send.cleanup();

@@ -2,6 +2,9 @@
  * A shell pane (#1302, a session whose `shellFor` is set) runs no agent, so it takes
  * no agent slot: the queue never holds it back at the global limit or at a gate,
  * it is exempt from every column limit, and the registry's running count ignores it.
+ *
+ * A Design agent (#1370, `designAgentFor` set) runs beside the cap the same way, so the owner
+ * can keep as many Artifacts views working as they open without one queueing behind the board.
  */
 import { describe, it, expect, vi } from 'vitest';
 import { SessionQueue, isColumnExempt, type QueueGate } from '../../src/main/pty/session-queue';
@@ -40,6 +43,17 @@ describe('SessionQueue and a shell pane', () => {
   });
 });
 
+describe('SessionQueue and a Design agent', () => {
+  it('never queues a Design agent, at the global limit or at a gate', () => {
+    const queue = makeQueue({ activeCount: 2, maxConcurrent: 2 });
+    const mustWait = vi.fn(() => true);
+    queue.setGate({ mustWait, pick: () => -1, countBlocked: () => 0 });
+
+    expect(queue.shouldQueue({ taskId: 'design-1', projectId: 'project-1', transient: true, designAgentFor: 'task-1' })).toBe(false);
+    expect(mustWait).not.toHaveBeenCalled();
+  });
+});
+
 describe('isColumnExempt', () => {
   it('exempts a shell pane, a Command Terminal and a workflow agent, and not a task agent', () => {
     expect(isColumnExempt({ shellFor: TASK_SHELL_OWNER })).toBe(true);
@@ -70,12 +84,13 @@ describe('SessionRegistry.countRunning and a shell pane', () => {
     } as ManagedSession;
   }
 
-  it('counts running agent rows and leaves a running shell pane out', () => {
+  it('counts running agent rows and leaves a running shell pane and Design agent out', () => {
     const registry = new SessionRegistry();
     registry.set('agent-1', row('agent-1', {}));
     registry.set('agent-2', row('agent-2', {}));
     registry.set('shell-1', row('shell-1', { transient: true, shellFor: TASK_SHELL_OWNER }));
     registry.set('shell-2', row('shell-2', { transient: true, shellFor: TERMINAL_SHELL_OWNER }));
+    registry.set('design-1', row('design-1', { transient: true, designAgentFor: 'task-agent-1' }));
 
     expect(registry.countRunning()).toBe(2);
   });

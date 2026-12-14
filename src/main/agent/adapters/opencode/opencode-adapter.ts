@@ -253,6 +253,8 @@ export function openCodeAnswerConfig(server: KangenticMcpServer | null, openCode
 export class OpenCodeAdapter implements AgentAdapter {
   readonly name = 'opencode';
   readonly displayName = 'OpenCode';
+  // The activity plugin's compaction hook (plugin/).
+  readonly reportsCompaction = true;
   readonly sessionType = 'opencode_agent';
   /** The npm package's shim runs its bundled native `opencode.exe`, so one name covers both installs. */
   readonly processNames: readonly string[] = ['opencode'];

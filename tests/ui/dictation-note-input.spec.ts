@@ -27,7 +27,7 @@
  *
  * The hotkey is rebound to `Alt+Shift+Q`, an unused combo. The default is
  * `Mouse:Back`, which Playwright cannot press, and `Mod+Shift+D` (the obvious
- * keyboard stand-in) is the Browser pane's Draw.
+ * keyboard stand-in) is the Browser pane's Mark mode.
  */
 import { test, expect } from '@playwright/test';
 import { chromium, type Browser, type CDPSession, type Page } from '@playwright/test';
@@ -1315,7 +1315,7 @@ test.describe('dictation into the Browser pane note input', () => {
     const page = await launch({ autoSubmit: false, hotkey: 'Mouse:Back' });
     try {
       await openBrowserPane(page);
-      await page.locator('[data-testid="browser-draw-toggle"]').click();
+      await page.locator('[data-testid="browser-inspect-toggle"]').click();
       const box = await page.locator('[data-testid="browser-overlay"]').boundingBox();
       if (!box) throw new Error('no drawing canvas');
       const x = box.x + box.width / 2;
@@ -1389,7 +1389,7 @@ test.describe('dictation into the Browser pane note input', () => {
     const page = await launch({ autoSubmit: false, hotkey: 'Mouse:Back' });
     try {
       await openBrowserPane(page);
-      await page.locator('[data-testid="browser-draw-toggle"]').click();
+      await page.locator('[data-testid="browser-inspect-toggle"]').click();
       const note = page.locator('[data-testid="browser-note-input"]');
       await expect(note).toBeFocused();
 
@@ -1411,30 +1411,30 @@ test.describe('dictation into the Browser pane note input', () => {
     }
   });
 
-  test('the floating bar keeps focus on the note while Draw is on, and its clicks still land', async () => {
+  test('the floating bar keeps focus on the note while Mark is on, and its clicks still land', async () => {
     const page = await launch({ autoSubmit: false, hotkey: 'Mouse:Back' });
     try {
       await openBrowserPane(page);
-      await page.locator('[data-testid="browser-draw-toggle"]').click();
+      await page.locator('[data-testid="browser-inspect-toggle"]').click();
       await strokeOnCanvas(page);
       await expect(page.locator('[data-testid="annotation-note-1"]')).toBeFocused();
 
       await page.locator('[data-testid="annotation-undo"]').click();
       await expect(page.locator('[data-testid="annotation-row-1"]')).toHaveCount(0);
-      // Draw is still on, so the single row that came back takes the focus.
+      // Mark is still on, so the single row that came back takes the focus.
       await expect(page.locator('[data-testid="browser-note-input"]')).toBeFocused();
     } finally {
       await page.context().close();
     }
   });
 
-  test('a click into the terminal still wins over Draw, so a hold goes there', async () => {
+  test('a click into the terminal still wins over Mark, so a hold goes there', async () => {
     // The converse. The note holds focus for a drawing, but a person who clicks
     // the terminal has said where they are working.
     const page = await launch({ autoSubmit: false, hotkey: 'Mouse:Back' });
     try {
       await openBrowserPane(page);
-      await page.locator('[data-testid="browser-draw-toggle"]').click();
+      await page.locator('[data-testid="browser-inspect-toggle"]').click();
       await focusTerminal(page);
 
       await backPointer(page, 'pointerdown');
@@ -1452,8 +1452,8 @@ test.describe('dictation into the Browser pane note input', () => {
     try {
       await openBrowserPane(page);
       const canvasBox = await page.locator('[data-testid="browser-overlay"]').boundingBox();
-      const toggleBox = await page.locator('[data-testid="browser-draw-toggle"]').boundingBox();
-      if (!canvasBox || !toggleBox) throw new Error('no drawing canvas or Draw button');
+      const toggleBox = await page.locator('[data-testid="browser-inspect-toggle"]').boundingBox();
+      if (!canvasBox || !toggleBox) throw new Error('no drawing canvas or Mark button');
       const canvas = { x: canvasBox.x + canvasBox.width / 2, y: canvasBox.y + canvasBox.height / 2 };
       const toggle = { x: toggleBox.x + toggleBox.width / 2, y: toggleBox.y + toggleBox.height / 2 };
       const cdp = await page.context().newCDPSession(page);
@@ -1468,7 +1468,7 @@ test.describe('dictation into the Browser pane note input', () => {
       await emitPartial(page, PARTIAL_RAW);
       await expect.poll(() => liveWritePayloads(page), { timeout: 5000 }).toContain(PARTIAL_SHOWN);
 
-      // Click Draw with Back held, the gesture as it was reported.
+      // Click Mark with Back held, the gesture as it was reported.
       await send('mousePressed', 'left', 9, toggle);
       await send('mouseReleased', 'left', 8, toggle);
       const note = page.locator('[data-testid="browser-note-input"]');
@@ -1503,7 +1503,7 @@ test.describe('dictation into the Browser pane note input', () => {
     const page = await launch({ autoSubmit: false, hotkey: 'Mouse:Back' });
     try {
       await openBrowserPane(page);
-      await page.locator('[data-testid="browser-draw-toggle"]').click();
+      await page.locator('[data-testid="browser-inspect-toggle"]').click();
       await focusTerminal(page);
       const box = await page.locator('[data-testid="browser-overlay"]').boundingBox();
       if (!box) throw new Error('no drawing canvas');
@@ -1529,15 +1529,15 @@ test.describe('dictation into the Browser pane note input', () => {
     }
   });
 
-  test('the Draw shortcut turns Draw off from the note it put focus on', async () => {
+  test('the Mark shortcut turns Mark off from the note it put focus on', async () => {
     const page = await launch({ autoSubmit: false, hotkey: 'Mouse:Back' });
     try {
       await openBrowserPane(page);
-      await page.locator('[data-testid="browser-draw-toggle"]').click();
+      await page.locator('[data-testid="browser-inspect-toggle"]').click();
       const note = page.locator('[data-testid="browser-note-input"]');
       await expect(note).toBeFocused();
 
-      await page.keyboard.press('Control+Shift+D');
+      await page.keyboard.press('Control+Shift+C');
       await expect(page.locator('[data-testid="browser-overlay"]')).toHaveCSS('pointer-events', 'none');
     } finally {
       await page.context().close();
@@ -1598,8 +1598,8 @@ test.describe('dictation into the Browser pane note input', () => {
     }
   });
 
-  test('a refused hold does not move to the note when Draw starts a stroke', async () => {
-    // A hold begun in a password field writes nowhere. Turning Draw on and
+  test('a refused hold does not move to the note when Mark starts a stroke', async () => {
+    // A hold begun in a password field writes nowhere. Turning Mark on and
     // stroking asks the hold to move to the note, and it has to stay refused.
     const page = await launch({ autoSubmit: false });
     try {
@@ -1614,9 +1614,9 @@ test.describe('dictation into the Browser pane note input', () => {
       const chip = page.locator('[data-testid="dictation-live-chip"]');
       await expect(chip.getByText('Dictation is off in password fields', { exact: true })).toBeVisible();
 
-      await page.locator('[data-testid="browser-draw-toggle"]').click();
+      await page.locator('[data-testid="browser-inspect-toggle"]').click();
       const note = page.locator('[data-testid="browser-note-input"]');
-      // Draw put focus on the note, which is what asks the hold to move.
+      // Mark put focus on the note, which is what asks the hold to move.
       await expect(note).toBeFocused();
       await strokeOnCanvas(page);
       const annotationNote = page.locator('[data-testid="annotation-note-1"]');
@@ -1635,13 +1635,13 @@ test.describe('dictation into the Browser pane note input', () => {
     }
   });
 
-  test('clicking into the note while Draw is on still places the caret there', async () => {
+  test('clicking into the note while Mark is on still places the caret there', async () => {
     const page = await launch({ autoSubmit: false });
     try {
       await openBrowserPane(page);
       const note = page.locator('[data-testid="browser-note-input"]');
       await note.fill('abcdefghij');
-      await page.locator('[data-testid="browser-draw-toggle"]').click();
+      await page.locator('[data-testid="browser-inspect-toggle"]').click();
       await expect(note).toBeFocused();
 
       const box = await note.boundingBox();

@@ -343,7 +343,31 @@ fails because someone else pushed to the branch, report it and stop - never bare
      migration notes; otherwise `None`.
    - `## Tests` - how it is verified (the CI checks plus any tests added in Step 3.5).
    - Footer: `Generated with [Claude Code](https://claude.com/claude-code)`
-3. Run: `gh pr create --base <sourceBranch> --head <branch> --title "<title>" --body-file .kangentic/PR_BODY.tmp`
+
+   **Screenshots of a change a user sees.** A PR that changes the UI or adds a feature a user sees
+   shows it under `## What`. Skip this for a change no one sees.
+   - Take each picture. When the task has a local artifact that shows the change
+     (`kangentic_artifact_list`), save the board or the part that matters with
+     `kangentic_artifact_picture`, where a `selector` or `crop` keeps it to the change. Otherwise
+     take it from a running `/preview` with `kangentic_devtools_screenshot_element` (or
+     `kangentic_devtools_screenshot` with `saveToFile`), cropped to the surface that changed, never
+     the whole window. A picture shows the sample or preview board, never the owner's real projects.
+   - Copy each file to `.kangentic/pr-pictures/<name>.png`: `mkdir -p .kangentic/pr-pictures` once,
+     then `cp <filePath> .kangentic/pr-pictures/<name>.png`, one Bash call each. Give each a name
+     that says what it shows and nothing private. `.kangentic/` is gitignored, so none is committed.
+   - Reference it in the body as `![<what it shows>](./pr-pictures/<name>.png)`. A path in a
+     `--body-file` is read from the body file's own folder, so this one resolves from `.kangentic/`.
+   - Pass one `--attach .kangentic/pr-pictures/<name>.png` per picture in item 3. `gh` uploads each
+     file and rewrites its reference to the hosted image, which renders for everyone. A draft
+     release's files would not: they are hidden from anyone without write access.
+     `--attach` needs gh 2.106 or later (`gh --version`); on an older gh, leave the pictures out and
+     say so in the report.
+3. Run: `gh pr create --base <sourceBranch> --head <branch> --title "<title>" --body-file .kangentic/PR_BODY.tmp`,
+   plus the `--attach` flags. When some pictures fail to upload, gh still creates the PR, prints its
+   URL and exits non-zero: read the URL, say which pictures failed, and go on.
+
+**A PR that already exists** (a resumed run) gets its pictures with
+`gh pr edit <pr> --body-file .kangentic/PR_BODY.tmp --attach ...` when its body has none yet.
 
 **If PR creation fails because one already exists:** run `gh pr view <branch>` and proceed to
 Step 5b with the existing PR.

@@ -598,3 +598,13 @@ Task #1304. Decision 51 found that Windows answered the pane's credential-list c
 *Left open.* An agent's left click on a `target=_blank` link still opens a popup during a drive, as it always has. Telling that click from a sign-in popup the page opens needs more than the disposition, which is the same for both. It is the existing gap this decision does not widen.
 
 *Rejected.* Leaving middle out of the pane's tool: the devtools click needs all three buttons, and one argument shape for both tools is simpler to explain. Refusing the click itself: the page's `auxclick` handler is a legitimate thing to test, and only the window it asks for is the problem.
+
+## 54. One Mark mode, with a canvas over the page
+
+Task #1370. The Browser pane had two tools, Select element and Draw, and the Artifacts view needed one that both picks and draws on a board. The signed-off design (decisions 17 and 19 of the local artifacts canvas) gives both surfaces one mode that replaces the two tools: a press that moves 4px or more draws, and a shorter press is a click that picks the element under it (`CLICK_SLOP_PX` in `src/shared/artifacts/artifact-marks.ts`, read by both). Mark keeps Select element's key, `Ctrl/Cmd+Shift+C`, and its registry id `browser.inspect`, since ids never change. `Ctrl/Cmd+Shift+D` goes back to the page.
+
+*How a click picks.* The old picker armed a script in the page that guarded every press on `window` in the capture phase and answered one pick through its return value, so the pane re-armed it after each pick and ended it through a hook (`INSPECT_CANCEL_SCRIPT`). Mark covers the page with the pane's own canvas instead and sets the guest's `pointerEvents` to `none`, as an agent drive does, so the page sees no press at all. A click asks the page what is under the point (`pickAtPointScript`), and a moving pointer outlines it (`hoverAtPointScript`). Each is one `executeJavaScript` call that adds no listener, so nothing is armed and nothing can be left behind.
+
+*What the canvas costs.* It takes the page's wheel too, so the pane passes the wheel and a middle-button drag on as wheel input (`webview.sendInputEvent`) at the pointer, and the page scrolls whichever box is under it. Ctrl+wheel zooms the pane.
+
+*The capture holds the outline off.* A pick happens with the pointer over the element, so the outline is on the page when the pick's capture is taken. `captureGuestFrame` (`guest-capture.ts`), which every capture of the pane goes through, removes it and waits one painted frame first (`MARK_CAPTURE_HOLD_SCRIPT`), and a hover drawn while a capture runs draws nothing.

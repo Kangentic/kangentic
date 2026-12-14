@@ -41,6 +41,7 @@ import { applyRuntimeConfig } from '../../config/apply-runtime-config';
 import { autoSpawnForTask, ensureLocalIgnores, leftoverSweepOptions, reapTaskLeftovers } from '../helpers';
 import { closeProjectTaskWindows, closeTaskWindows } from '../helpers/task-windows';
 import { endWorkflowAgentsOfProject } from '../../workflows/workflow-agent';
+import { endDesignAgentsOfProject } from '../../artifacts/design-agent';
 import { detachProjectFromWorkflows } from '../../workflows/workflow-project-delete';
 import { searchProjectEntries } from '../helpers/project-entry-search';
 import { discardProjectSpares, sweepSpareWorktreesAtOpen } from '../helpers/spare-worktrees';
@@ -141,6 +142,7 @@ export async function cleanupProject(context: IpcContext, projectId: string, pro
     console.warn(`[PROJECT_DELETE] Project path does not exist: ${projectPath} -- skipping filesystem cleanup`);
     // An agent started before the folder went still runs.
     await endWorkflowAgentsOfProject(context, projectId);
+    await endDesignAgentsOfProject(context, projectId);
     // Its tasks' agents too, and then their pop-outs, which would otherwise
     // outlive the project.
     await closeUnlistedTaskWindows(context, projectId);
@@ -226,6 +228,8 @@ export async function cleanupProject(context: IpcContext, projectId: string, pro
   if (!tasksRead) await closeUnlistedTaskWindows(context, projectId);
   // Its workflows' own agents run in the project root, which goes below.
   await endWorkflowAgentsOfProject(context, projectId);
+  // Its tasks' Design agents work in their worktrees, which go below.
+  await endDesignAgentsOfProject(context, projectId);
 
   // Kill whatever every task of the project left running, archived ones too,
   // once their sessions have exited and before the worktrees go: a live
