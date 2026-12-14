@@ -20,6 +20,7 @@ import type {
   ResolvedPR,
   PRState,
   PRMergeReadiness,
+  PRLookupCaller,
   PRResolveOptions,
   PRCheck,
   PRChecks,
@@ -435,7 +436,7 @@ function isNotFound(error: unknown): boolean {
  * Bitbucket and the network say into the platform-agnostic errors, so the
  * generic layer never imports a Bitbucket error type.
  */
-async function viaBitbucket<T>(remote: BitbucketRemote, stage: string, operation: (session: BitbucketSession) => Promise<T>): Promise<T> {
+async function viaBitbucket<T>(remote: BitbucketRemote, stage: string, operation: (session: BitbucketSession) => Promise<T>, caller?: PRLookupCaller): Promise<T> {
   return bitbucketQueue.add(async () => {
     const host = hostLabel(remote);
     const attempt: { credential?: BitbucketCredential } = {};
@@ -456,7 +457,7 @@ async function viaBitbucket<T>(remote: BitbucketRemote, stage: string, operation
       if (code) throw new PRResolverTransientError(`Couldn't reach ${host} (${code}).`);
       // A defect in this code is never Bitbucket's answer: report it, and keep
       // the link by reading it as "could not check".
-      if (reportUnclassifiedDefect(error, 'bitbucket', stage)) {
+      if (reportUnclassifiedDefect(error, 'bitbucket', stage, undefined, { caller })) {
         throw new PRResolverTransientError('Bitbucket answered in a shape Kangentic could not read.');
       }
       if (error instanceof BitbucketHttpError) {
@@ -825,7 +826,7 @@ export const bitbucketPRConnector: PRConnector = {
     repoCwd: string,
     branchName: string,
     baseBranch?: string,
-    _options?: PRResolveOptions,
+    options?: PRResolveOptions,
   ): Promise<ResolvedPR | null> {
     const remote = await remoteFor(repoCwd);
     if (!remote) return null;
@@ -838,10 +839,10 @@ export const bitbucketPRConnector: PRConnector = {
       // A list carries no verdict, which needs the checks: read them for the
       // one chosen pull request in the same queue slot.
       return resolved(session, best);
-    });
+    }, options?.lookupCaller);
   },
 
-  async resolveByNumber(repoCwd: string, prNumber: number, _options?: PRResolveOptions): Promise<ResolvedPR | null> {
+  async resolveByNumber(repoCwd: string, prNumber: number, options?: PRResolveOptions): Promise<ResolvedPR | null> {
     const remote = await remoteFor(repoCwd);
     if (!remote) return null;
     return viaBitbucket(remote, 'pr_number', async (session) => {
@@ -849,7 +850,7 @@ export const bitbucketPRConnector: PRConnector = {
       // An explicit id is unambiguous within the repository, so no fork guard.
       const view = await pullRequest(session, prNumber);
       return view ? resolved(session, view) : null;
-    });
+    }, options?.lookupCaller);
   },
 
   pullRequestRepository(url: string): string | null {
@@ -870,17 +871,17 @@ export const bitbucketPRConnector: PRConnector = {
 
   // The URL names the repository and its server, so the sign-in is the one for
   // that server, whatever the checkout's remote is.
-  async resolveByUrl(url: string, _repoCwd: string, _options?: PRResolveOptions): Promise<ResolvedPR | null> {
+  async resolveByUrl(url: string, _repoCwd: string, options?: PRResolveOptions): Promise<ResolvedPR | null> {
     const parsed = parseBitbucketPullRequestUrl(url, connectedBitbucketSites());
     if (!parsed) return null;
     return viaBitbucket(parsed.remote, 'pr_url', async (session) => {
       await ensureRepositoryVisible(session);
       const view = await pullRequest(session, parsed.number);
       return view ? resolved(session, view) : null;
-    });
+    }, options?.lookupCaller);
   },
 
-  async resolveByCommit(repoCwd: string, commitSha: string, branchHint?: string): Promise<ResolvedPR | null> {
+  async resolveByCommit(repoCwd: string, commitSha: string, branchHint?: string, options?: PRResolveOptions): Promise<ResolvedPR | null> {
     const remote = await remoteFor(repoCwd);
     if (!remote) return null;
     return viaBitbucket(remote, 'pr_commit', async (session) => {
@@ -903,7 +904,7 @@ export const bitbucketPRConnector: PRConnector = {
       const best = disambiguatePRCandidates(survivors, { isOpen: isOpenView, branchHint });
       // The commit tier gives no verdict, as on every host.
       return best ? toResolvedPR(best, undefined) : null;
-    });
+    }, options?.lookupCaller);
   },
 
   async listChecks(repoCwd: string, prNumber: number): Promise<PRChecks | null> {
