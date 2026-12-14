@@ -1492,8 +1492,10 @@ in one Sentry org, one triage surface.
     started 13 s later in the same folder that had already exited. A second Codex whose id
     nobody captured can still read as this session's, which only moves the answer toward
     `present`. In that exact case, the same agent in the same folder with a sibling launched
-    within 60 s of this session's span from spawn to launch, the filesystem scan drops the second
-    Codex's match as ambiguous, so its id can only come from its hook or its output. A launch is
+    within 60 s of this session's span from spawn to launch, or one whose typed line has not run
+    yet and could still launch there (up to the 120 s agent start ceiling), the filesystem scan
+    drops the second Codex's match as ambiguous, so its id can only come from its hook or its
+    output. A launch is
     when the shell ran the typed line (the session's `agentOutputAt`), or the spawn while that is
     not known. For an agent whose scan can match a session however late it
     was made (Kimi Code's), the same drop applies at any distance in time when the sibling is still
