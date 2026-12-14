@@ -1271,7 +1271,7 @@ red test can still guard an expensive miss.
 | unit/i18n-english-readers.test.ts | 16 | 0 | 2 | 0/0/0 |  | keep | no signal against it |
 | unit/i18n-hardcoded-text.test.ts | 14 | 0 | 3 | 0/0/0 | i18n | keep | named as a rule enforcement |
 | unit/i18n-locales.test.ts | 42 | 0 | 2 | 0/0/0 |  | keep | no signal against it |
-| unit/i18n-placed-values-keep-backslashes.test.ts | 4 | 0 | 1 | 0/0/0 |  | keep | no signal against it |
+| unit/i18n-placed-values-keep-backslashes.test.ts | 6 | 0 | 1 | 0/0/0 |  | keep | no signal against it |
 | unit/i18n-translation-engines.test.ts | 23 | 0 | 1 | 0/0/0 |  | keep | no signal against it |
 | unit/i18n-translation-harness.test.ts | 77 | 0 | 4 | 0/0/0 |  | keep | no signal against it |
 | unit/icon-slot.test.ts | 5 | 0 | 3 | 0/0/0 |  | keep | no signal against it |
