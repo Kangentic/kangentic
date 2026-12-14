@@ -780,6 +780,17 @@ test.describe('Workflows canvas gestures', () => {
     }
   });
 
+  test('a card tells a screen reader that the arrow keys move it', async () => {
+    // React Flow reads the node description from node.a11yDescription.default
+    // while keyboard support is on, which this canvas never turns off.
+    const { browser, page } = await launch('draft');
+    try {
+      await expect(node(page, 'task-3')).toHaveAccessibleDescription(/arrow keys/);
+    } finally {
+      await browser.close();
+    }
+  });
+
   test('arrow-key places still waiting when another workflow is picked are saved to the workflow they were made on', async () => {
     // Picking another workflow selects it in the store, which empties the canvas
     // and unmounts it; the unmount is what saves the places waiting for the keys
