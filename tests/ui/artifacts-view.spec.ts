@@ -1839,12 +1839,15 @@ test.describe('Artifacts view', () => {
     await taskWindow.getByTestId('task-detail-close').click();
     await expect(taskWindow).toHaveCount(0);
 
-    await test.step('the card\'s Artifacts chip opens the view over the form, and the button puts it away', async () => {
+    await test.step('the card\'s Artifacts chip opens the view over the form, the button puts it away, and Cancel closes the window', async () => {
       await card.getByTestId('task-card-artifacts').click();
       await expect(view).toBeVisible();
       await expect(form).toHaveAttribute('inert', '');
       await toggle.click();
       await expectOnForm();
+      // This open carried no edit intent. The window opened on its form all the same, so Cancel
+      // closes it and does not drop to a body the task does not have.
+      await closeFromForm();
     });
   });
 
