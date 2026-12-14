@@ -33,15 +33,31 @@ export function stopTree(child) {
 }
 
 /**
+ * Throws when the CLI cannot start, before any call is queued. Without a shell a bare name reaches
+ * only a real executable on PATH: on Windows an npm install puts only the `claude.cmd` shim there,
+ * so the default `claude` would fail every queued call with ENOENT and a table of failed calls.
+ */
+export function assertCliStarts(cli) {
+  try {
+    execFileSync(cli, ['--version'], { stdio: 'ignore', windowsHide: true, timeout: 30_000 });
+  } catch (error) {
+    const code = error && typeof error === 'object' && 'code' in error && error.code ? ` (${error.code})` : '';
+    throw new Error(`--cli ${cli} did not start${code}. Pass the path to the CLI's own executable; on Windows the npm shim claude.cmd cannot start without a shell.`);
+  }
+}
+
+/**
  * One call from an empty temp folder named `<tempPrefix>XXXXXX`, stopped after
  * `timeoutMs`. Never rejects: a CLI that cannot start resolves with code -1.
+ * `prepare(cwd)` may put files in the folder before the CLI starts.
  */
-export function runOnce(cli, argv, stdinText, env, { tempPrefix, timeoutMs }) {
+export function runOnce(cli, argv, stdinText, env, { tempPrefix, timeoutMs, prepare }) {
   return new Promise((resolve) => {
     const cwd = fs.mkdtempSync(path.join(os.tmpdir(), tempPrefix));
     const started = performance.now();
     let child;
     try {
+      prepare?.(cwd);
       child = spawn(cli, argv, { cwd, env, shell: false, windowsHide: true });
     } catch (error) {
       removeDirectory(cwd);

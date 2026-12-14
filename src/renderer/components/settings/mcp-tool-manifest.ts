@@ -81,7 +81,7 @@ export const MCP_TOOL_MANIFEST: McpToolManifestEntry[] = [
   { name: 'kangentic_artifact_original', label: 'Save Original', blurb: 'save the page in the agent\'s Browser pane, or a screenshot, as the Original a design starts from', category: 'tasks' },
   { name: 'kangentic_artifact_list', label: 'List Artifacts', blurb: 'a task\'s local artifacts with their versions and sizes', category: 'tasks' },
   { name: 'kangentic_artifact_read', label: 'Read Artifact', blurb: 'where one version\'s files are, and the boards a canvas lists', category: 'tasks' },
-  { name: 'kangentic_artifact_picture', label: 'Artifact Picture', blurb: 'save a PNG of a board, or one part of it, for a PR or a review, as Copy image grabs one', category: 'tasks' },
+  { name: 'kangentic_artifact_picture', label: 'Artifact Picture', blurb: 'save a PNG of a board, saved or not yet, or one part of it, as Copy image grabs one', category: 'tasks' },
   { name: 'kangentic_artifact_rename', label: 'Rename Artifact', blurb: 'change the title an artifact\'s card shows', category: 'tasks' },
   { name: 'kangentic_artifact_delete', label: 'Delete Artifact', blurb: 'delete an artifact, one version, or every version before one', category: 'tasks' },
   { name: 'kangentic_artifact_open', label: 'Show Artifact', blurb: 'switch the task\'s Artifacts view to an artifact and version, without opening a window', category: 'tasks' },

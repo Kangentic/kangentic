@@ -8,10 +8,16 @@ import { TaskRepository } from '../../db/repositories/task-repository';
 import { SessionRepository } from '../../db/repositories/session-repository';
 import { SentSessionMessageRepository } from '../../db/repositories/sent-session-message-repository';
 import type { RequestResolver } from './project-resolver';
-import type { SessionSendCoordinator, SentMessageRecord } from './session-send';
+import type { SessionSendCoordinator, SessionSendDeliverWhen, SessionSendOutcome, SentMessageRecord, SentMessageStatus } from './session-send';
 import type { HoldOutcome, HoldTaskMessageInput } from '../../held-messages/held-messages';
 import type { Task } from '../../../shared/types';
+import { RefusalError } from '../../../shared/error-reporting/refusal';
+import type { DesignAgentGateway } from '../../artifacts/design-agent-send';
+import {
+  DESIGN_SEND_REFUSALS, SEND_TASK_ID_PARAMETER, designSendReply, sendAgentParameter, sendDescriptionLead, type DesignRole,
+} from '../../artifacts/design-roles';
 import { resolveCallerTaskId } from './caller-task';
+import { mcpToolReporter } from './tool-reporting';
 
 /**
  * Steering tools: the write side of the session surface.
@@ -49,6 +55,10 @@ export interface SteeringToolDependencies {
   sessions: SteeringSessionLookup;
   /** Holds a message for a task whose agent is not running. */
   holdTaskMessage: HeldMessageHolder;
+  /** Reaches a task's Design agent, for a send with `agent: "design"` (#1449). Absent only in tests. */
+  designAgent?: DesignAgentGateway;
+  /** Who is calling, which decides how the send describes itself (`design-roles.ts`). Unset reads as no Design agent set. */
+  designRole?: DesignRole;
   /**
    * The authenticated caller's session id, parsed from the MCP URL path
    * (`/mcp/<projectId>/<sessionId>`). Undefined for a human-driven client or
@@ -75,7 +85,8 @@ export function registerSteeringTools(
   resolver: RequestResolver,
   dependencies: SteeringToolDependencies,
 ): void {
-  const { coordinator, sessions, holdTaskMessage, callerSessionId } = dependencies;
+  const { coordinator, sessions, holdTaskMessage, callerSessionId, designAgent } = dependencies;
+  const designRole: DesignRole = dependencies.designRole ?? 'unset';
 
   /**
    * Persist the provenance of a sent message into the TARGET project's
@@ -107,17 +118,134 @@ export function registerSteeringTools(
     };
   }
 
+  /**
+   * A taskId that names no task. A model sometimes writes the word where it means to leave the
+   * field out: a live Haiku run sent `taskId: "null"` for its own task and was refused (#1449).
+   */
+  function namesNoTask(taskId: string | undefined): boolean {
+    return taskId === undefined || ['', 'null', 'undefined', 'none'].includes(taskId.trim().toLowerCase());
+  }
+
+  /**
+   * A message for a task's Design agent (#1449): the task's own agent asks for a design, and
+   * the Design agent draws it. It goes one way. A running agent gets it now and the answer says
+   * so; one that is not running is started, and the answer comes back at once while the message
+   * waits for its input box. It is never held for a later agent.
+   */
+  async function sendToDesignAgent(
+    context: { getProjectDb: () => Database.Database },
+    project: { projectId: string },
+    input: { taskId: string | undefined; message: string; deliverWhen: SessionSendDeliverWhen },
+  ): Promise<McpToolResult> {
+    const callerTaskId = resolveCallerTaskId({ callerSessionId, sessions }) ?? null;
+    const ownTask = namesNoTask(input.taskId);
+    // The caller's own task lives in its own project, so another project's send names its task.
+    const callerProjectId = callerSessionId ? sessions.getSessionProjectId(callerSessionId) ?? null : null;
+    if (ownTask && callerTaskId && callerProjectId !== null && callerProjectId !== project.projectId) return errorResult(DESIGN_SEND_REFUSALS.otherProject);
+    // With no taskId it is the caller's own task: the one send a task's agent makes about itself.
+    const reference = ownTask ? callerTaskId : input.taskId;
+    if (!reference) return errorResult(DESIGN_SEND_REFUSALS.noTask);
+    const task = resolveTask(new TaskRepository(context.getProjectDb()), reference);
+    if (!task) {
+      return errorResult(
+        `No task found for "${reference}". Use kangentic_list_tasks or kangentic_find_task to get a valid task ID`
+        + `${callerTaskId ? ', or leave taskId out to mean your own task' : ''}.`,
+      );
+    }
+    if (!designAgent) return errorResult(DESIGN_SEND_REFUSALS.noneSet);
+    const refusal = designAgent.refusal(project.projectId, task.id);
+    if (refusal) return errorResult(refusal);
+
+    // The row keeps the sender's own words. A Design agent's session has no `sessions` row,
+    // so the row is keyed on the task (`insertForDesignAgent`).
+    const record = (status: SentMessageStatus, error?: string): void => {
+      try {
+        new SentSessionMessageRepository(context.getProjectDb()).insertForDesignAgent({
+          taskId: task.id,
+          message: input.message,
+          status,
+          error: error ?? null,
+          caller_session_id: callerSessionId ?? null,
+          caller_task_id: callerTaskId,
+          caller_project_id: callerProjectId,
+        });
+      } catch (caught) {
+        // The message is not undone for a log row that could not be written.
+        mcpToolReporter.report(caught, { tags: { tool: 'kangentic_send_session_message', stage: 'design_record' } });
+      }
+    };
+
+    const deliver = (): Promise<SessionSendOutcome> => designAgent.deliver(
+      { projectId: project.projectId, taskId: task.id, message: input.message },
+      (delivery) => coordinator.send({
+        targetSessionId: delivery.sessionId,
+        message: delivery.text,
+        callerSessionId,
+        deliverWhen: input.deliverWhen,
+        recordSentMessage: (sent) => {
+          if (sent.status === 'delivered' || sent.status === 'queued') delivery.landed();
+          record(sent.status, sent.error);
+        },
+      }),
+    );
+
+    if (designAgent.isUp(task.id)) {
+      let outcome: SessionSendOutcome;
+      try {
+        outcome = await deliver();
+      } catch (error) {
+        // A refusal is the Design agent's own reason: it is at a question, or its task moved on.
+        if (!(error instanceof RefusalError)) throw error;
+        return errorResult(`Task #${task.display_id}'s Design agent did not take the message. ${error.message}`);
+      }
+      if ('error' in outcome) return errorResult(outcome.error);
+      return {
+        content: [{ type: 'text' as const, text: designSendReply(task.display_id, outcome.status === 'queued' ? 'after_turn' : 'delivered') }],
+      };
+    }
+
+    // A loop of sends to an agent that never comes up would start it over and over.
+    if (!coordinator.reserveHoldSlot(`design:${task.id}`)) {
+      return errorResult(
+        `Rate limit: task #${task.display_id}'s Design agent has already been sent a burst of messages in the last few minutes. This ceiling exists to stop runaway send loops; wait for the window to roll off before sending again.`,
+      );
+    }
+    void deliver().then(
+      (outcome) => {
+        // The coordinator wrote the row for its own refusal or failure.
+        if ('error' in outcome) console.warn(`[DESIGN-AGENT] a message for task #${task.display_id} did not go in: ${outcome.error}`);
+      },
+      (error: unknown) => {
+        const reason = error instanceof Error ? error.message : String(error);
+        console.warn(`[DESIGN-AGENT] a message for task #${task.display_id} did not go in: ${reason}`);
+        // The sender has its answer already, so the row is the one place this reaches it.
+        record('failed', reason);
+        if (!(error instanceof RefusalError)) {
+          mcpToolReporter.report(error, { tags: { tool: 'kangentic_send_session_message', stage: 'design_start' } });
+        }
+      },
+    );
+    return { content: [{ type: 'text' as const, text: designSendReply(task.display_id, 'starting') }] };
+  }
+
+  const sendLead = sendDescriptionLead(designRole);
+
   // --- kangentic_send_session_message ---
   server.registerTool(
     'kangentic_send_session_message',
     {
       description:
-        'Send a message to another task\'s agent, exactly as if it had been typed into that session\'s input box. This is how one agent steers another: hand off a decision, unblock a stalled agent, answer a question a session is waiting on, or redirect work a newer decision superseded. Pair it with kangentic_get_session_events (watch for `idle` / `idle_hint`) and kangentic_get_transcript to see what the other agent is doing before and after you send. Identify the task with taskId; sessionId is optional. When the task has no running agent (paused, exited, still queued, or never started), the message is HELD for the task instead: it goes out in the opening message of the next agent that starts or resumes there, and is cleared if the task moves to Done, To Do or Backlog, or is archived or deleted. A task in Done holds nothing. The message is delivered VERBATIM - nothing is prepended, so the receiving agent sees exactly what you wrote and cannot tell it came from another agent. The one change: a held message that rides a resume command line under PowerShell or cmd.exe has each double quote turned into a single quote. Say who you are and why you are writing if that matters; provenance is recorded out-of-band in session_messages_sent, readable via kangentic_get_session_messages_sent. Delivery is not instant: it goes through the same bracketed-paste submit path a human paste uses, and takes longer when nobody has that session\'s terminal open. Pass `project` to steer a session in a different project.',
+        (sendLead === '' ? '' : `${sendLead} `)
+        + 'Send a message to another task\'s agent, exactly as if it had been typed into that session\'s input box. This is how one agent steers another: hand off a decision, unblock a stalled agent, answer a question a session is waiting on, or redirect work a newer decision superseded. Pair it with kangentic_get_session_events (watch for `idle` / `idle_hint`) and kangentic_get_transcript to see what the other agent is doing before and after you send. Identify the task with taskId; sessionId is optional. When the task has no running agent (paused, exited, still queued, or never started), the message is HELD for the task instead: it goes out in the opening message of the next agent that starts or resumes there, and is cleared if the task moves to Done, To Do or Backlog, or is archived or deleted. A task in Done holds nothing. The message is delivered VERBATIM - nothing is prepended, so the receiving agent sees exactly what you wrote and cannot tell it came from another agent. The one change: a held message that rides a resume command line under PowerShell or cmd.exe has each double quote turned into a single quote. Say who you are and why you are writing if that matters; provenance is recorded out-of-band in session_messages_sent, readable via kangentic_get_session_messages_sent. Delivery is not instant: it goes through the same bracketed-paste submit path a human paste uses, and takes longer when nobody has that session\'s terminal open. Pass `project` to steer a session in a different project.',
       inputSchema: z.object({
         taskId: z
           .string()
           .optional()
-          .describe('Task ID (numeric display ID like "42" or full UUID). The message goes to that task\'s running agent, or is held for its next one.'),
+          .describe(SEND_TASK_ID_PARAMETER),
+        agent: z
+          .enum(['task', 'design'])
+          .optional()
+          .describe(sendAgentParameter(designRole)),
         sessionId: z
           .string()
           .optional()
@@ -134,7 +262,21 @@ export function registerSteeringTools(
       }),
       annotations: MUTATING_ANNOTATIONS,
     },
-    async ({ taskId, sessionId, message, deliverWhen, project }) => {
+    async ({ taskId, agent, sessionId, message, deliverWhen, project }) => {
+      // A Design agent only draws. It steers nobody, its own task's agent included, so the two
+      // roles talk one way: the task's agent to the Design agent.
+      if (callerSessionId && sessions.getDesignAgentFor?.(callerSessionId)) {
+        return errorResult(DESIGN_SEND_REFUSALS.fromDesignAgent);
+      }
+      if (agent === 'design') {
+        if (sessionId) return errorResult(DESIGN_SEND_REFUSALS.takesNoSession);
+        return withProject(resolver, project, (context, resolved) => sendToDesignAgent(context, resolved, {
+          taskId,
+          message,
+          deliverWhen: deliverWhen ?? 'now',
+        }));
+      }
+
       if (!taskId && !sessionId) {
         return errorResult('Provide taskId to identify the task to send to (sessionId is optional).');
       }
@@ -266,7 +408,7 @@ export function registerSteeringTools(
     'kangentic_get_session_messages_sent',
     {
       description:
-        'Read the log of messages sent INTO a session by another agent via kangentic_send_session_message. This is the debugging counterpart to that tool: it answers "did my message actually go through?" for every attempt, including the ones that never produced a turn. Each entry records the caller, the exact message text, and a status: "delivered" and "queued" produced a turn in the target\'s transcript; "refused" means a guard rejected it (the `error` field says which - self-send, a target sitting at a permission prompt, a session in another project, the hop-depth backstop, or the rate limit); "failed" means delivery was attempted and threw, or a queued message\'s target exited before it flushed, so whether a turn landed is genuinely unknown. A message sent while the task had no running agent reads "held" (no session yet) until its next agent got it ("delivered_from_hold", with that session) or the task moved to Done, To Do or Backlog first ("cleared"). Provide either taskId (covers every session the task has had and its held messages, which is usually what you want) or sessionId. Pass `project` to inspect a different project.',
+        'Read the log of messages sent INTO a session by another agent via kangentic_send_session_message. This is the debugging counterpart to that tool: it answers "did my message actually go through?" for every attempt, including the ones that never produced a turn. Each entry records the caller, the exact message text, and a status: "delivered" and "queued" produced a turn in the target\'s transcript; "refused" means a guard rejected it (the `error` field says which - self-send, a target sitting at a permission prompt, a session in another project, the hop-depth backstop, or the rate limit); "failed" means delivery was attempted and threw, or a queued message\'s target exited before it flushed, so whether a turn landed is genuinely unknown. A message sent while the task had no running agent reads "held" (no session yet) until its next agent got it ("delivered_from_hold", with that session) or the task moved to Done, To Do or Backlog first ("cleared"). Each entry\'s `agent` says which of the task\'s agents it was for: "task", or "design" for its Design agent, whose entries carry no session, so read them by taskId. Provide either taskId (covers every session the task has had and its held messages, which is usually what you want) or sessionId. Pass `project` to inspect a different project.',
       inputSchema: z.object({
         taskId: z
           .string()

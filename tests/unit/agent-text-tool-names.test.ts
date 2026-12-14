@@ -12,6 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DEFAULT_DESIGN_GUIDE } from '../../src/shared/artifacts/design-guide';
 import { DESIGN_AGENT_PROMPT, DESIGN_AGENT_REMINDER } from '../../src/main/artifacts/design-agent-prompt';
+import { DESIGN_SEND } from '../../src/main/artifacts/design-roles';
 import { registeredDevtoolsToolNames, registeredMcpToolNames } from './helpers/mcp-registered-tools';
 
 const REPO_ROOT = path.resolve(__dirname, '../..');
@@ -48,6 +49,11 @@ const AGENT_TEXTS: Array<{ source: string; text: string }> = [
     text: fs.readFileSync(path.join(REPO_ROOT, 'src/main/agent/mcp-http/server-instructions.ts'), 'utf-8'),
   },
   {
+    // Every line that says who draws a design: the descriptions, the answers, the instructions line.
+    source: 'the design role text (src/main/artifacts/design-roles.ts)',
+    text: fs.readFileSync(path.join(REPO_ROOT, 'src/main/artifacts/design-roles.ts'), 'utf-8'),
+  },
+  {
     source: 'the board file (kangentic.json)',
     text: stringsIn(JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'kangentic.json'), 'utf-8'))),
   },
@@ -74,14 +80,17 @@ describe('tool names in agent-facing text', () => {
     ).toEqual([]);
   });
 
-  it('the Design column message hands the agent the design guide', () => {
+  it('the Design column message sends the design to the Design agent, with the call every tool text names', () => {
     const board = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'kangentic.json'), 'utf-8')) as {
       columns: Array<{ name: string; automations?: Record<string, Array<{ name: string; message?: string }>> }>;
     };
     const contract = board.columns
       .find((column) => column.name === 'Design')
       ?.automations?.onEnter?.find((row) => row.name === 'Design contract');
-    expect(contract?.message).toContain('{{design_guide}}');
+    // The task's agent asks and the Design agent draws (#1449). The guide rides the send, so a
+    // copy in this message would hand it to the agent that must not draw.
+    expect(contract?.message).toContain(DESIGN_SEND);
+    expect(contract?.message).not.toContain('{{design_guide}}');
   });
 
   it('the design guide names the tool that saves the page in the Browser pane', () => {

@@ -38,9 +38,10 @@ import type { SessionManager } from '../../src/main/pty/session-manager';
 // returned function synchronously runs the batch body.
 const makeMockDb = () => ({ transaction: passThroughTransaction });
 
-const { mockCaptureSessionMetrics, mockCaptureWorkflowAgentUsage, mockGetProjectDb, mockFindByAnyId } = vi.hoisted(() => ({
+const { mockCaptureSessionMetrics, mockCaptureWorkflowAgentUsage, mockCaptureDesignAgentUsage, mockGetProjectDb, mockFindByAnyId } = vi.hoisted(() => ({
   mockCaptureSessionMetrics: vi.fn(),
   mockCaptureWorkflowAgentUsage: vi.fn(),
+  mockCaptureDesignAgentUsage: vi.fn(),
   // Inline rather than the shared helper: vi.hoisted runs before imports.
   mockGetProjectDb: vi.fn(() => ({ transaction: (fn: () => void) => Object.assign(fn, { immediate: fn }) })),
   /** Shared findByAnyId stub - re-configured per test in beforeEach. */
@@ -69,6 +70,14 @@ vi.mock('../../src/main/ipc/handlers/session-metrics', () => ({
   captureWorkflowAgentUsage: mockCaptureWorkflowAgentUsage,
 }));
 
+vi.mock('../../src/main/db/repositories/design-agent-usage-repository', () => ({
+  DesignAgentUsageRepository: class {},
+}));
+
+vi.mock('../../src/main/artifacts/design-agent-usage', () => ({
+  captureDesignAgentUsage: mockCaptureDesignAgentUsage,
+}));
+
 // Imported AFTER vi.mock declarations so the mocked modules are in place.
 import {
   startMetricsSnapshotTimer,
@@ -87,7 +96,7 @@ const SNAPSHOT_INTERVAL_MS = 45_000;
 // ---------------------------------------------------------------------------
 
 /** Minimal Session stub. Only id/taskId/projectId/status are read by snapshotRunningSessions. */
-function makeSession(overrides: Partial<Pick<Session, 'id' | 'taskId' | 'projectId' | 'status' | 'transient' | 'workflowId'>> = {}): Session {
+function makeSession(overrides: Partial<Pick<Session, 'id' | 'taskId' | 'projectId' | 'status' | 'transient' | 'workflowId' | 'designAgentFor'>> = {}): Session {
   return {
     id: 'session-1',
     taskId: 'task-1',
@@ -466,5 +475,49 @@ describe('snapshotRunningSessions: a workflow\'s own agent', () => {
     vi.advanceTimersByTime(SNAPSHOT_INTERVAL_MS);
 
     expect(mockCaptureWorkflowAgentUsage).not.toHaveBeenCalled();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 5. A task's Design agent
+// ---------------------------------------------------------------------------
+
+describe('snapshotRunningSessions: a task\'s Design agent', () => {
+  // A Design agent is a transient session carrying `designAgentFor` (its task's
+  // id). It has no `sessions` row, so its spend goes to design_agent_usage and
+  // never takes the task path or the workflow path.
+  const designAgent = makeSession({
+    id: 'session-design-agent',
+    taskId: 'task-design',
+    projectId: 'proj-shared',
+    status: 'running',
+    transient: true,
+    designAgentFor: 'task-design',
+  });
+
+  it('captures its spend through captureDesignAgentUsage and never takes the task or workflow path', () => {
+    const manager = makeManagerStub([designAgent]);
+    startMetricsSnapshotTimer(manager);
+
+    vi.advanceTimersByTime(SNAPSHOT_INTERVAL_MS);
+
+    expect(mockCaptureDesignAgentUsage).toHaveBeenCalledTimes(1);
+    expect(mockCaptureDesignAgentUsage).toHaveBeenCalledWith(manager, expect.anything(), designAgent);
+    expect(mockCaptureWorkflowAgentUsage).not.toHaveBeenCalled();
+    expect(mockFindByAnyId).not.toHaveBeenCalled();
+    expect(mockCaptureSessionMetrics).not.toHaveBeenCalled();
+  });
+
+  it('leaves a task session in the same project on the task path', () => {
+    const taskSession = makeSession({ id: 'session-task', taskId: 'task-ok', projectId: 'proj-shared', status: 'running' });
+    const manager = makeManagerStub([designAgent, taskSession]);
+    startMetricsSnapshotTimer(manager);
+
+    vi.advanceTimersByTime(SNAPSHOT_INTERVAL_MS);
+
+    expect(mockCaptureDesignAgentUsage).toHaveBeenCalledTimes(1);
+    expect(mockFindByAnyId).toHaveBeenCalledTimes(1);
+    expect(mockFindByAnyId).toHaveBeenCalledWith('session-task');
+    expect(mockCaptureSessionMetrics).toHaveBeenCalledTimes(1);
   });
 });

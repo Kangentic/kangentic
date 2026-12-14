@@ -2,7 +2,7 @@
  * An artifact's picture (#1370). The Timeline lays it over the board while its
  * slider moves, so a picture shorter than its board left a white strip below it.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LocalArtifact } from '../../src/shared/types';
 
 const page = vi.hoisted(() => ({
@@ -26,13 +26,42 @@ const page = vi.hoisted(() => ({
   selectorAnswer: null as unknown,
   /** The script text the board frame was asked to run. */
   selectorScripts: [] as string[],
+  /** Hidden pages held right now, and the most held at once. */
+  openPages: 0,
+  mostOpenPages: 0,
+  /** The viewer URLs pages were opened on, in the order they opened. */
+  openedUrls: [] as string[],
+  /** How many of the next capturePage calls throw, as Chromium does under load. */
+  captureThrows: 0,
+  /** How many of the next capturePage calls never settle, as one that Chromium never answers. */
+  captureHangs: 0,
+  /** A viewer URL whose page throws before it draws anything. */
+  brokenUrl: null as string | null,
 }));
 
 vi.mock('../../src/main/browser/browser-lane-manager', () => ({
   withArtifactStillPage: async (
-    input: { height: number },
+    input: { height: number; url: string },
     work: (guest: unknown, resize: (width: number, height: number) => void) => Promise<unknown>,
   ) => {
+    page.openPages += 1;
+    page.mostOpenPages = Math.max(page.mostOpenPages, page.openPages);
+    page.openedUrls.push(input.url);
+    try {
+      // A real page takes a moment to open, which is when a second one would start beside it.
+      await new Promise((resolve) => setTimeout(resolve, 1));
+      if (input.url === page.brokenUrl) throw new Error('the page is gone');
+      return await drawOn(input, work);
+    } finally {
+      page.openPages -= 1;
+    }
+  },
+}));
+
+const drawOn = vi.hoisted(() => async (
+    input: { height: number },
+    work: (guest: unknown, resize: (width: number, height: number) => void) => Promise<unknown>,
+  ): Promise<unknown> => {
     page.height = input.height;
     page.width = (input as { width?: number }).width ?? 1280;
     const image = { isEmpty: () => false, resize: ({ width }: { width: number }) => { page.shrunkTo.push(width); return image; }, toJPEG: () => Buffer.from('picture') };
@@ -57,6 +86,14 @@ vi.mock('../../src/main/browser/browser-lane-manager', () => ({
         return true;
       },
       capturePage: async (rect?: { x: number; y: number; width: number; height: number }) => {
+        if (page.captureHangs > 0) {
+          page.captureHangs -= 1;
+          return new Promise(() => undefined);
+        }
+        if (page.captureThrows > 0) {
+          page.captureThrows -= 1;
+          throw new Error('UnknownVizError');
+        }
         page.capturedAt.push(page.height);
         page.capturedRects.push(rect);
         return image;
@@ -67,10 +104,9 @@ vi.mock('../../src/main/browser/browser-lane-manager', () => ({
       page.width = width;
       page.height = height;
     });
-  },
-}));
+  });
 
-const { artifactPicture, artifactStill, cropOnPage, keptStillCache, PictureSelectorMiss } = await import('../../src/main/artifacts/local/artifact-still');
+const { artifactPicture, artifactStill, CAPTURE_QUEUE_RELEASE_MS, cropOnPage, draftPicture, keptStillCache, PictureCaptureFailed, PictureSelectorMiss } = await import('../../src/main/artifacts/local/artifact-still');
 
 const artifact = {
   id: 'aaaaaaaaaaaa',
@@ -193,6 +229,116 @@ describe('artifactPicture', () => {
     page.selectorAnswer = [0, 0, 10, 10];
     await expect(artifactPicture(artifact, viewerUrl, 1, 0, { selector: '.x' })).rejects.toMatchObject({ reason: 'missing' });
     expect(page.capturedRects).toEqual([]);
+  });
+});
+
+// Ten pictures asked for at once each held a hidden page, and Chromium failed one with a bare
+// compositor error (#1449).
+describe('pictures drawn one at a time', () => {
+  const viewerUrlFor = (name: string) => async () => () => `http://127.0.0.1/${name}`;
+
+  beforeEach(() => {
+    page.mostOpenPages = 0;
+    page.openedUrls = [];
+    page.capturedAt = [];
+    page.captureThrows = 0;
+    page.brokenUrl = null;
+    page.stillHeight = '900';
+    page.stillWidth = undefined;
+  });
+
+  it('holds one hidden page at a time, in the order the pictures were asked for', async () => {
+    const names = Array.from({ length: 10 }, (_unused, index) => `board-${index}`);
+    const pictures = await Promise.all(names.map((name) => artifactPicture(artifact, viewerUrlFor(name), 1, 0)));
+    expect(pictures.every((picture) => picture !== null)).toBe(true);
+    expect(page.mostOpenPages).toBe(1);
+    expect(page.openedUrls).toEqual(names.map((name) => `http://127.0.0.1/${name}`));
+  });
+
+  it('draws the next picture after one whose page threw', async () => {
+    page.brokenUrl = 'http://127.0.0.1/broken';
+    const [broken, next] = await Promise.allSettled([
+      artifactPicture(artifact, viewerUrlFor('broken'), 1, 0),
+      artifactPicture(artifact, viewerUrlFor('next'), 1, 0),
+    ]);
+    expect(broken.status).toBe('rejected');
+    expect(next).toMatchObject({ status: 'fulfilled' });
+    expect(page.capturedAt).toHaveLength(1);
+  });
+
+  it('asks Chromium a second time when a capture throws', async () => {
+    page.captureThrows = 1;
+    expect(await artifactPicture(artifact, viewerUrlFor('retried'), 1, 0)).not.toBeNull();
+    expect(page.capturedAt).toHaveLength(1);
+  });
+
+  it('draws files no version holds on the still page of the board asked for, in the same line as every other picture', async () => {
+    const urlFor = (query: Record<string, string>): string => `http://127.0.0.1/draft?${new URLSearchParams(query).toString()}`;
+    const [saved, draft] = await Promise.all([
+      artifactPicture(artifact, viewerUrlFor('saved'), 1, 0),
+      draftPicture(urlFor, 2, { x: 0, y: 0, width: 100, height: 50 }),
+    ]);
+    expect(saved).not.toBeNull();
+    expect(draft).not.toBeNull();
+    expect(page.mostOpenPages).toBe(1);
+    // A saved version asks for its address first, so the draft may open ahead of it.
+    expect([...page.openedUrls].sort()).toEqual(['http://127.0.0.1/draft?v=1&still=1&b=2', 'http://127.0.0.1/saved']);
+  });
+
+  it('says the picture could not be drawn when the second ask throws too', async () => {
+    page.captureThrows = 2;
+    const failure: unknown = await artifactPicture(artifact, viewerUrlFor('failed'), 1, 0).catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(PictureCaptureFailed);
+    // Chromium's own error rides along for the report, never for the agent.
+    expect((failure as Error).cause).toMatchObject({ message: 'UnknownVizError' });
+  });
+});
+
+// One capturePage that never answered held the queue, so no card still, board still, Copy image
+// or picture drew again until restart. The queue waits on a capture for CAPTURE_QUEUE_RELEASE_MS.
+// Ordering while captures end normally is pinned above ('holds one hidden page at a time').
+// This runs last among the capture tests: the hung capture stays pending for the rest of the
+// file (its hidden page is never released), which no later capture test depends on.
+describe('a capture that never ends', () => {
+  const viewerUrlFor = (name: string) => async () => () => `http://127.0.0.1/${name}`;
+
+  beforeEach(() => {
+    page.openedUrls = [];
+    page.capturedAt = [];
+    page.captureHangs = 0;
+    page.brokenUrl = null;
+    page.stillHeight = '900';
+    page.stillWidth = undefined;
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    page.captureHangs = 0;
+  });
+
+  it('holds the next capture until the release, then lets it draw', async () => {
+    page.captureHangs = 1;
+    // Not awaited: it never settles.
+    void artifactPicture(artifact, viewerUrlFor('hung'), 1, 0);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(page.openedUrls).toEqual(['http://127.0.0.1/hung']);
+    expect(page.captureHangs).toBe(0);
+
+    const second = artifactPicture(artifact, viewerUrlFor('second'), 1, 0);
+    let secondDone = false;
+    void second.then(() => { secondDone = true; });
+
+    // Just short of the release, the second capture has not opened a page.
+    await vi.advanceTimersByTimeAsync(CAPTURE_QUEUE_RELEASE_MS - 1_000);
+    expect(page.openedUrls).toEqual(['http://127.0.0.1/hung']);
+    expect(secondDone).toBe(false);
+
+    // Past it, the second draws and finishes.
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(await second).not.toBeNull();
+    expect(page.openedUrls).toEqual(['http://127.0.0.1/hung', 'http://127.0.0.1/second']);
+    expect(page.capturedAt).toHaveLength(1);
   });
 });
 

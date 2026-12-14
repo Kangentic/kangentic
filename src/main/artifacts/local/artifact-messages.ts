@@ -84,6 +84,15 @@ function briefLines({ brief, guide }: ArtifactMessageBrief): string[] {
   ];
 }
 
+/**
+ * A message the task's own agent sends its Design agent (#1449): what the Design agent is told
+ * about its job, the design guide when its conversation lacks it, then the message as written.
+ */
+export function buildBriefMessage(message: string, about: ArtifactMessageBrief = {}): string {
+  const lead = briefLines(about);
+  return lead.length === 0 ? message : `${lead.join('\n')}\n\n${message}`;
+}
+
 /** Characters an agent's prompt reads as a command when a message opens with one. */
 const OPENS_A_COMMAND = /^[/!#&]/;
 

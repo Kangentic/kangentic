@@ -1,4 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { RefusalError } from '../../src/shared/error-reporting/refusal';
+import { DESIGN_SEND_REFUSALS, sendAgentParameter, sendDescriptionLead } from '../../src/main/artifacts/design-roles';
+import { fakeDesignAgent } from './helpers/design-agent-gateway';
 
 /**
  * Stubbed so the tool's resolution and attribution logic can be exercised
@@ -27,6 +30,9 @@ vi.mock('../../src/main/db/repositories/task-repository', () => ({
 /** Rows the tool wrote, tagged with which project DB handle received them. */
 const insertedSentMessages: Array<{ db: string; row: Record<string, unknown> }> = [];
 
+/** Rows the tool wrote for a message to a task's Design agent, which has no session row to key on. */
+const insertedDesignMessages: Array<{ db: string; row: Record<string, unknown> }> = [];
+
 /** Rows the mocked repository returns from its list methods. */
 let storedSentMessages: Array<Record<string, unknown>> = [];
 
@@ -36,6 +42,10 @@ vi.mock('../../src/main/db/repositories/sent-session-message-repository', () => 
     insert(row: Record<string, unknown>) {
       insertedSentMessages.push({ db: String(this.database), row });
       return { id: 'sent-1', created_at: '2026-07-25T00:00:00.000Z', ...row };
+    }
+    insertForDesignAgent(row: Record<string, unknown>) {
+      insertedDesignMessages.push({ db: String(this.database), row });
+      return { id: 'sent-design-1', created_at: '2026-07-25T00:00:00.000Z', ...row };
     }
     listForSession(sessionId: string) {
       return storedSentMessages.filter((row) => row.session_id === sessionId);
@@ -59,6 +69,11 @@ vi.mock('../../src/main/db/repositories/session-repository', () => ({
 
 const { registerSteeringTools, heldMessageReply } = await import('../../src/main/agent/mcp-http/steering-tools');
 type ToolHandler = (args: Record<string, unknown>) => Promise<{ content: Array<{ text: string }>; isError?: boolean }>;
+interface ToolConfig {
+  description?: string;
+  annotations?: unknown;
+  inputSchema?: { shape: Record<string, { description?: string }> };
+}
 
 function makeProject(dbHandle: string, rows: Array<{ id: string; display_id: number; title: string; session_id?: string | null }>) {
   tasksByProjectDb.set(
@@ -76,10 +91,12 @@ function makeProject(dbHandle: string, rows: Array<{ id: string; display_id: num
 function captureTool(dependencies: Parameters<typeof registerSteeringTools>[2], resolver: Parameters<typeof registerSteeringTools>[1]) {
   const handlers = new Map<string, ToolHandler>();
   const annotationsByName = new Map<string, unknown>();
+  const configsByName = new Map<string, ToolConfig>();
   const server = {
-    registerTool: (name: string, config: { annotations?: unknown }, toolHandler: ToolHandler) => {
+    registerTool: (name: string, config: ToolConfig, toolHandler: ToolHandler) => {
       handlers.set(name, toolHandler);
       annotationsByName.set(name, config.annotations);
+      configsByName.set(name, config);
     },
   };
   registerSteeringTools(server as unknown as Parameters<typeof registerSteeringTools>[0], resolver, dependencies);
@@ -88,6 +105,8 @@ function captureTool(dependencies: Parameters<typeof registerSteeringTools>[2], 
   return {
     handler: sendHandler,
     annotations: annotationsByName.get('kangentic_send_session_message'),
+    /** What an agent reads of the send tool: its description, and each parameter's. */
+    sendConfig: configsByName.get('kangentic_send_session_message'),
     handlers,
     annotationsByName,
   };
@@ -97,6 +116,7 @@ beforeEach(() => {
   tasksByProjectDb.clear();
   sessionRecordsById.clear();
   insertedSentMessages.length = 0;
+  insertedDesignMessages.length = 0;
   storedSentMessages = [];
 });
 
@@ -814,5 +834,360 @@ describe('kangentic_send_session_message registration', () => {
 
     expect(result.isError).toBe(true);
     expect(result.content[0].text).toMatch(/Rate limit/);
+  });
+
+  /**
+   * `agent: "design"` (#1449): the task's own agent asks for a design and the task's Design
+   * agent draws it. What an owner loses if these go: a brief pasted into the wrong agent, a
+   * Design agent that steers the agent that writes code, or a brief that vanishes with no row.
+   */
+  describe('agent: "design"', () => {
+    const delivered = { status: 'delivered', sessionId: 'design-session', targetActivity: 'idle', hopDepth: 1 };
+
+    /** A coordinator that plays its recorder the way the real one does when the text lands. */
+    function landingCoordinator(outcome: Record<string, unknown> = delivered, holdSlotFree = true) {
+      const send = vi.fn((request: { recordSentMessage?: (sent: { status: string; error?: string }) => void }) => {
+        request.recordSentMessage?.('error' in outcome ? { status: 'refused', error: String(outcome.error) } : { status: String(outcome.status) });
+        return Promise.resolve(outcome);
+      });
+      return { ...makeCoordinator(send, holdSlotFree), send };
+    }
+
+    it('pastes into a running Design agent, guide and all, and records the sender\'s own words against the task', async () => {
+      const { resolver } = makeResolver();
+      const coordinator = landingCoordinator();
+      const design = fakeDesignAgent({ up: true });
+      const { handler } = captureTool(
+        { coordinator, sessions: makeSessions(), holdTaskMessage: makeHolder(), designAgent: design.gateway, callerSessionId: 'caller-session' },
+        resolver,
+      );
+
+      const result = await handler({ taskId: '42', agent: 'design', message: 'Mock up the settings page.' });
+
+      expect(result.isError).toBeUndefined();
+      expect(result.content[0].text).toContain('Task #42\'s Design agent has your message.');
+      // The Design agent's session, never the task's own live agent ('target-session').
+      expect(coordinator.send).toHaveBeenCalledWith(expect.objectContaining({
+        targetSessionId: 'design-session',
+        message: '[guide]\n\nMock up the settings page.',
+        callerSessionId: 'caller-session',
+        deliverWhen: 'now',
+      }));
+      expect(design.landed).toBe(1);
+      expect(insertedDesignMessages).toEqual([{
+        db: 'target-db',
+        row: {
+          taskId: 'task-uuid-target',
+          message: 'Mock up the settings page.',
+          status: 'delivered',
+          error: null,
+          caller_session_id: 'caller-session',
+          caller_task_id: 'task-uuid-caller',
+          caller_project_id: 'caller-project',
+        },
+      }]);
+      // Nothing is held for the task's next agent, which must never read a design brief.
+      expect(insertedSentMessages).toEqual([]);
+    });
+
+    it('means the caller\'s own task when taskId is left out, which the plain send refuses', async () => {
+      const { resolver } = makeResolver();
+      const coordinator = landingCoordinator();
+      const design = fakeDesignAgent({ up: true });
+      const { handler } = captureTool(
+        // The task's own agent is not in the registry's live set here, so the plain send below
+        // reaches the hold path, where the own-task refusal lives.
+        // The caller is in the project the call resolves to, as an own-task send must be.
+        { coordinator, sessions: makeSessions({ taskId: 'task-uuid-target', live: undefined, projectId: 'target-project' }), holdTaskMessage: makeHolder(), designAgent: design.gateway, callerSessionId: 'caller-session' },
+        resolver,
+      );
+
+      const result = await handler({ agent: 'design', message: 'Draw it.' });
+
+      expect(result.isError).toBeUndefined();
+      expect(design.delivered).toEqual([{ projectId: 'target-project', taskId: 'task-uuid-target', message: 'Draw it.' }]);
+      // The same caller and task, with no agent named, is still the refused self-send.
+      const plain = await handler({ taskId: '42', message: 'Draw it.' });
+      expect(plain.isError).toBe(true);
+      expect(plain.content[0].text).toMatch(/its own task/);
+    });
+
+    // The caller's own task lives in its own project. Naming another project with no taskId would
+    // otherwise brief that project's task of the same id or number, or none, so it is refused.
+    it('refuses an own-task send when project names a project other than the caller\'s, and sends nothing', async () => {
+      const { resolver } = makeResolver({ other: makeProject('other-db', [{ id: 'task-uuid-caller', display_id: 7, title: 'Other project task' }]) });
+      const coordinator = landingCoordinator();
+      const design = fakeDesignAgent({ up: true });
+      const { handler } = captureTool(
+        // The caller's session is in 'caller-project'; the resolved project is 'other'.
+        { coordinator, sessions: makeSessions(), holdTaskMessage: makeHolder(), designAgent: design.gateway, callerSessionId: 'caller-session' },
+        resolver,
+      );
+
+      const result = await handler({ agent: 'design', project: 'other', message: 'Draw it.' });
+
+      expect(result.isError).toBe(true);
+      // withProject prefixes a non-default project's answers with a "[Project: ...]" line.
+      expect(result.content[0].text).toContain(DESIGN_SEND_REFUSALS.otherProject);
+      expect(design.delivered).toEqual([]);
+      expect(coordinator.send).not.toHaveBeenCalled();
+      expect(insertedDesignMessages).toEqual([]);
+      expect(insertedSentMessages).toEqual([]);
+    });
+
+    it('still reaches the caller\'s own task when project names the caller\'s own project', async () => {
+      const { resolver } = makeResolver({ other: makeProject('other-db', [{ id: 'task-uuid-caller', display_id: 7, title: 'Own task' }]) });
+      const coordinator = landingCoordinator();
+      const design = fakeDesignAgent({ up: true });
+      const { handler } = captureTool(
+        // The caller's session is in 'other', the same project the call resolves to.
+        { coordinator, sessions: makeSessions({ projectId: 'other' }), holdTaskMessage: makeHolder(), designAgent: design.gateway, callerSessionId: 'caller-session' },
+        resolver,
+      );
+
+      const result = await handler({ agent: 'design', project: 'other', message: 'Draw it.' });
+
+      expect(result.isError).toBeUndefined();
+      expect(design.delivered).toEqual([{ projectId: 'other', taskId: 'task-uuid-caller', message: 'Draw it.' }]);
+    });
+
+    // A live Haiku run wrote the word for the field it meant to leave out, and was refused.
+    it.each(['null', 'undefined', ' None ', ''])('reads a taskId of "%s" as left out', async (taskId) => {
+      const { resolver } = makeResolver();
+      const design = fakeDesignAgent({ up: true });
+      const { handler } = captureTool(
+        { coordinator: landingCoordinator(), sessions: makeSessions({ taskId: 'task-uuid-target', live: undefined, projectId: 'target-project' }), holdTaskMessage: makeHolder(), designAgent: design.gateway, callerSessionId: 'caller-session' },
+        resolver,
+      );
+
+      const result = await handler({ taskId, agent: 'design', message: 'Draw it.' });
+
+      expect(result.isError).toBeUndefined();
+      expect(design.delivered).toEqual([{ projectId: 'target-project', taskId: 'task-uuid-target', message: 'Draw it.' }]);
+    });
+
+    it('says a task\'s agent may leave taskId out when the one it named is not a task', async () => {
+      const { resolver } = makeResolver();
+      const design = fakeDesignAgent({ up: true });
+      const { handler } = captureTool(
+        { coordinator: landingCoordinator(), sessions: makeSessions(), holdTaskMessage: makeHolder(), designAgent: design.gateway, callerSessionId: 'caller-session' },
+        resolver,
+      );
+
+      const result = await handler({ taskId: 'this task', agent: 'design', message: 'Draw it.' });
+
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).toContain('leave taskId out to mean your own task');
+      expect(design.delivered).toEqual([]);
+    });
+
+    it('answers at once while a Design agent that was not running starts, and records the brief when it lands', async () => {
+      const { resolver } = makeResolver();
+      let release: (outcome: Record<string, unknown>) => void = () => undefined;
+      const send = vi.fn((request: { recordSentMessage?: (sent: { status: string }) => void }) => new Promise<Record<string, unknown>>((resolve) => {
+        release = (outcome) => {
+          request.recordSentMessage?.({ status: 'delivered' });
+          resolve(outcome);
+        };
+      }));
+      const coordinator = makeCoordinator(send);
+      const design = fakeDesignAgent({ up: false });
+      const { handler } = captureTool(
+        { coordinator, sessions: makeSessions(), holdTaskMessage: makeHolder(), designAgent: design.gateway },
+        resolver,
+      );
+
+      const result = await handler({ taskId: '42', agent: 'design', message: 'Draw the pricing page.' });
+
+      // The answer does not wait on the start: nothing has landed and no row is written yet.
+      expect(result.isError).toBeUndefined();
+      expect(result.content[0].text).toContain('Task #42\'s Design agent is starting');
+      expect(coordinator.reserveHoldSlot).toHaveBeenCalledWith('design:task-uuid-target');
+      expect(insertedDesignMessages).toEqual([]);
+
+      release(delivered);
+      await vi.waitFor(() => expect(insertedDesignMessages).toHaveLength(1));
+      expect(insertedDesignMessages[0].row).toMatchObject({ message: 'Draw the pricing page.', status: 'delivered' });
+      expect(design.landed).toBe(1);
+    });
+
+    it('records a start that could not run as failed, with its reason, after the answer has gone', async () => {
+      const { resolver } = makeResolver();
+      const coordinator = makeCoordinator();
+      const design = fakeDesignAgent({ up: false, startFails: new RefusalError('The Design agent is waiting for an answer in its terminal.') });
+      const { handler } = captureTool(
+        { coordinator, sessions: makeSessions(), holdTaskMessage: makeHolder(), designAgent: design.gateway },
+        resolver,
+      );
+
+      const result = await handler({ taskId: '42', agent: 'design', message: 'Draw it.' });
+
+      expect(result.isError).toBeUndefined();
+      await vi.waitFor(() => expect(insertedDesignMessages).toHaveLength(1));
+      expect(insertedDesignMessages[0].row).toMatchObject({
+        message: 'Draw it.',
+        status: 'failed',
+        error: 'The Design agent is waiting for an answer in its terminal.',
+      });
+      expect(coordinator.send).not.toHaveBeenCalled();
+      expect(design.landed).toBe(0);
+    });
+
+    it('tells the sender why a running Design agent did not take the message', async () => {
+      const { resolver } = makeResolver();
+      const refusedByGuard = landingCoordinator({ error: 'Refused: the target is waiting on a permission prompt.' });
+      const design = fakeDesignAgent({ up: true });
+      const { handler } = captureTool(
+        { coordinator: refusedByGuard, sessions: makeSessions(), holdTaskMessage: makeHolder(), designAgent: design.gateway },
+        resolver,
+      );
+
+      const result = await handler({ taskId: '42', agent: 'design', message: 'Draw it.' });
+
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).toMatch(/permission prompt/);
+      // A refused paste gave the agent no guide, so the next message still carries it.
+      expect(design.landed).toBe(0);
+      expect(insertedDesignMessages[0].row).toMatchObject({ status: 'refused' });
+    });
+
+    it('says a message waits for the turn to end when the sender asked for that', async () => {
+      const { resolver } = makeResolver();
+      const coordinator = landingCoordinator({ status: 'queued', sessionId: 'design-session', targetActivity: 'thinking', hopDepth: 1 });
+      const { handler } = captureTool(
+        { coordinator, sessions: makeSessions(), holdTaskMessage: makeHolder(), designAgent: fakeDesignAgent({ up: true }).gateway },
+        resolver,
+      );
+
+      const result = await handler({ taskId: '42', agent: 'design', message: 'Draw it.', deliverWhen: 'idle' });
+
+      expect(coordinator.send).toHaveBeenCalledWith(expect.objectContaining({ deliverWhen: 'idle' }));
+      expect(result.content[0].text).toContain('gets your message when its turn ends');
+    });
+
+    it('starts no Design agent past the send ceiling', async () => {
+      const { resolver } = makeResolver();
+      const coordinator = landingCoordinator(delivered, false);
+      const design = fakeDesignAgent({ up: false });
+      const { handler } = captureTool(
+        { coordinator, sessions: makeSessions(), holdTaskMessage: makeHolder(), designAgent: design.gateway },
+        resolver,
+      );
+
+      const result = await handler({ taskId: '42', agent: 'design', message: 'Draw it.' });
+
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).toMatch(/Rate limit/);
+      expect(design.delivered).toEqual([]);
+    });
+
+    it.each([
+      ['no Design agent is set', DESIGN_SEND_REFUSALS.noneSet],
+      ['the task is in To Do', DESIGN_SEND_REFUSALS.inToDo(42)],
+      ['the task is done', DESIGN_SEND_REFUSALS.inDone(42)],
+    ])('refuses with what to do next when %s, and starts nothing', async (_case, sentence) => {
+      const { resolver } = makeResolver();
+      const coordinator = landingCoordinator();
+      const design = fakeDesignAgent({ up: false, refusal: sentence });
+      const holdTaskMessage = makeHolder();
+      const { handler } = captureTool(
+        { coordinator, sessions: makeSessions(), holdTaskMessage, designAgent: design.gateway },
+        resolver,
+      );
+
+      const result = await handler({ taskId: '42', agent: 'design', message: 'Draw it.' });
+
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).toBe(sentence);
+      expect(design.delivered).toEqual([]);
+      expect(coordinator.send).not.toHaveBeenCalled();
+      // Never held for the task's own next agent in place of the Design agent.
+      expect(holdTaskMessage).not.toHaveBeenCalled();
+    });
+
+    it('asks for a taskId when the sender has no task of its own to mean', async () => {
+      const { resolver } = makeResolver();
+      const coordinator = landingCoordinator();
+      const design = fakeDesignAgent({ up: true });
+      const { handler } = captureTool(
+        { coordinator, sessions: makeSessions(), holdTaskMessage: makeHolder(), designAgent: design.gateway },
+        resolver,
+      );
+
+      const result = await handler({ agent: 'design', message: 'Draw it.' });
+
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).toBe(DESIGN_SEND_REFUSALS.noTask);
+      expect(design.delivered).toEqual([]);
+      expect(coordinator.send).not.toHaveBeenCalled();
+    });
+
+    it('takes no sessionId, since a task has one Design agent and Kangentic finds it', async () => {
+      const { resolver } = makeResolver();
+      const design = fakeDesignAgent({ up: true });
+      const { handler } = captureTool(
+        { coordinator: landingCoordinator(), sessions: makeSessions(), holdTaskMessage: makeHolder(), designAgent: design.gateway },
+        resolver,
+      );
+
+      const result = await handler({ sessionId: 'target-session', agent: 'design', message: 'Draw it.' });
+
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).toBe(DESIGN_SEND_REFUSALS.takesNoSession);
+      expect(design.delivered).toEqual([]);
+    });
+
+    // One way: the task's agent to the Design agent. Nothing comes back.
+    it.each([
+      ['its own task\'s agent', { taskId: '42', message: 'I am done.' }],
+      ['another task\'s agent', { sessionId: 'explicit', message: 'Look at this.' }],
+      ['a Design agent', { taskId: '42', agent: 'design', message: 'Draw this too.' }],
+    ])('refuses a Design agent\'s send to %s', async (_target, args) => {
+      const { resolver } = makeResolver();
+      const coordinator = landingCoordinator();
+      const design = fakeDesignAgent({ up: true });
+      const holdTaskMessage = makeHolder();
+      const sessions = { ...makeSessions(), getDesignAgentFor: vi.fn((sessionId: string) => (sessionId === 'design-caller' ? 'task-uuid-target' : undefined)) };
+      const { handler } = captureTool(
+        { coordinator, sessions, holdTaskMessage, designAgent: design.gateway, callerSessionId: 'design-caller' },
+        resolver,
+      );
+
+      const result = await handler(args);
+
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).toBe(DESIGN_SEND_REFUSALS.fromDesignAgent);
+      expect(coordinator.send).not.toHaveBeenCalled();
+      expect(holdTaskMessage).not.toHaveBeenCalled();
+      expect(design.delivered).toEqual([]);
+    });
+
+    it('describes the send for the role that reads it', () => {
+      const { resolver } = makeResolver();
+      const describedFor = (designRole: 'orchestrator' | 'drawer' | 'unset') => {
+        const { sendConfig } = captureTool(
+          { coordinator: makeCoordinator(), sessions: makeSessions(), holdTaskMessage: makeHolder(), designRole },
+          resolver,
+        );
+        return { tool: sendConfig?.description ?? '', agent: sendConfig?.inputSchema?.shape.agent?.description ?? '' };
+      };
+
+      const orchestrator = describedFor('orchestrator');
+      const drawer = describedFor('drawer');
+      const unset = describedFor('unset');
+
+      // The task's agent is told to send its designs; a Design agent is told the tool is not its own.
+      expect(orchestrator.tool).toContain(sendDescriptionLead('orchestrator'));
+      expect(orchestrator.agent).toBe(sendAgentParameter('orchestrator'));
+      expect(drawer.tool).toContain(sendDescriptionLead('drawer'));
+      expect(drawer.agent).toBe(sendAgentParameter('drawer'));
+      // With none set nothing points an agent at a Design agent that does not exist.
+      expect(unset.tool).not.toContain('Design agent');
+      expect(unset.agent).toContain('None is set now');
+      // Each role reads the same steering text after its own lead.
+      const steering = unset.tool;
+      expect(orchestrator.tool.endsWith(steering)).toBe(true);
+      expect(drawer.tool.endsWith(steering)).toBe(true);
+    });
   });
 });

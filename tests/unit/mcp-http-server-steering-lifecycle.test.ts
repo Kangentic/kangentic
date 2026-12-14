@@ -25,6 +25,7 @@
  * (mirrors mcp-server-config-gating.test.ts / mcp-server-network-config.test.ts).
  */
 import { describe, it, expect, afterEach, vi } from 'vitest';
+import { noDesignAgent } from './helpers/design-agent-gateway';
 import * as http from 'node:http';
 
 vi.mock('electron', () => ({
@@ -215,6 +216,7 @@ describe('startMcpHttpServer - SessionSendCoordinator lifecycle', () => {
     const steeringContext: McpSteeringContext = {
       sessionManager,
       terminalSubmit: { submitContent: vi.fn(() => Promise.resolve()) },
+      designAgent: noDesignAgent,
     };
     const resolver = makeResolver();
 
@@ -248,6 +250,7 @@ describe('startMcpHttpServer - SessionSendCoordinator lifecycle', () => {
     const steeringContext: McpSteeringContext = {
       sessionManager,
       terminalSubmit: { submitContent: vi.fn(() => Promise.resolve()) },
+      designAgent: noDesignAgent,
     };
     const resolver = makeResolver();
 
@@ -311,6 +314,7 @@ describe('startMcpHttpServer - kangentic_mark_background_service offer (task #85
     return {
       sessionManager,
       terminalSubmit: { submitContent: vi.fn(() => Promise.resolve()) },
+      designAgent: noDesignAgent,
     };
   }
 

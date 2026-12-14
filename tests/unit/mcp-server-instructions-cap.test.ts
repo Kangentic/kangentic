@@ -34,6 +34,7 @@ import {
   MCP_INSTRUCTIONS_CHARACTER_CAP,
 } from '../../src/main/agent/mcp-http/server-instructions';
 import type { RequestResolver } from '../../src/main/agent/mcp-http/project-resolver';
+import { designInstructionsLine } from '../../src/main/artifacts/design-roles';
 
 type ProjectSummary = ReturnType<RequestResolver['listProjects']>[number];
 
@@ -124,6 +125,28 @@ describe('MCP instructions character cap', () => {
     }
     expect(instructions).not.toContain(taskIdFor(INSTRUCTIONS_PANE_LIST_CAP));
     expect(instructions).not.toContain(taskIdFor(INSTRUCTIONS_PANE_LIST_CAP + 1));
+  });
+
+  // The line that sends a design to the task's Design agent (#1449) is several times the length of
+  // the one it replaces, and it sits ahead of the browser section and the project list.
+  it('still lists a typical setup for a task\'s own agent, whose design line is the long one', () => {
+    openPanes(1, 'http://localhost:5173/');
+
+    const instructions = buildServerInstructions(resolverWith(TYPICAL_PROJECT_NAMES), true, 'orchestrator');
+
+    expect(instructions.length).toBeLessThanOrEqual(MCP_INSTRUCTIONS_CHARACTER_CAP);
+    expect(instructions).toContain(designInstructionsLine('orchestrator'));
+    for (const name of TYPICAL_PROJECT_NAMES) expect(instructions).toContain(`- ${name}`);
+    expect(instructions).not.toContain('more. Call kangentic_list_projects');
+  });
+
+  it.each(['drawer', 'unset'] as const)('tells a %s caller to draw, and never to send the design on', (designRole) => {
+    const instructions = buildServerInstructions(resolverWith(['alpha']), true, designRole);
+
+    expect(instructions).toContain('For a design or a mockup, only draw.');
+    expect(instructions).not.toContain('Design agent');
+    // With no role named, the caller is one with no Design agent to send to.
+    expect(buildServerInstructions(resolverWith(['alpha']))).toBe(buildServerInstructions(resolverWith(['alpha']), true, 'unset'));
   });
 
   it('lists all 20 typical projects with five panes open', () => {

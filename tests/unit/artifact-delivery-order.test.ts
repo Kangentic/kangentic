@@ -28,6 +28,34 @@ vi.mock('../../src/main/git/remote-git', async (importOriginal) => {
   };
 });
 beforeEach(() => { remote.isRemote = false; });
+// The task's Design agent, as the send from its own agent finds it (#1449): whether Settings names
+// one, the session a start answers with, and the column its task sits in.
+const designAgent = vi.hoisted(() => ({
+  isSet: true,
+  session: (): Promise<string | null> => Promise.resolve('design-session'),
+  startedBy: [] as string[],
+  laneRole: null as string | null,
+}));
+vi.mock('../../src/main/artifacts/design-agent', () => ({
+  designAgentIsSet: () => designAgent.isSet,
+  designAgentIsUp: () => false,
+  designAgentSessionFor: (_context: unknown, _projectId: string, _taskId: string, startedBy: string) => {
+    designAgent.startedBy.push(startedBy);
+    return designAgent.session();
+  },
+}));
+vi.mock('../../src/main/ipc/helpers/project-repos', () => ({
+  getProjectRepos: () => ({
+    tasks: { getById: (taskId: string) => ({ id: taskId, display_id: 7, swimlane_id: 'lane-1' }) },
+    swimlanes: { getById: () => ({ role: designAgent.laneRole }) },
+  }),
+}));
+beforeEach(() => {
+  designAgent.isSet = true;
+  designAgent.session = () => Promise.resolve('design-session');
+  designAgent.startedBy.length = 0;
+  designAgent.laneRole = null;
+});
 
 import fs from 'node:fs';
 import os from 'node:os';
@@ -38,6 +66,8 @@ import { PasteSubmitError } from '../../src/main/pty/terminal-submit';
 import { buildVersionFor, noteBuildSave } from '../../src/main/artifacts/local/artifact-builds';
 import { sendArtifactMessage, type ArtifactDeliveryScope } from '../../src/main/artifacts/local/artifact-delivery';
 import { briefInFirstMessage, DESIGN_AGENT_REMINDER } from '../../src/main/artifacts/design-agent-prompt';
+import { designAgentGateway } from '../../src/main/artifacts/design-agent-send';
+import { DESIGN_SEND_REFUSALS } from '../../src/main/artifacts/design-roles';
 import { DEFAULT_DESIGN_GUIDE } from '../../src/shared/artifacts/design-guide';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
 import type { LocalArtifact } from '../../src/shared/types';
@@ -296,5 +326,118 @@ describe('artifact delivery order', () => {
     await expect(first).rejects.toThrow('no agent');
     await expect(second).resolves.toEqual({ outcome: 'sent', sessionId: 'session-1' });
     expect(pasted[1]).toContain('second');
+  });
+});
+
+/**
+ * A brief the task's own agent sends its Design agent (#1449) takes the path a note from the view
+ * takes. What an owner loses if these go: a brief and a note mixed in one prompt, a Design agent
+ * that draws with no guide or reads it twice, or a canvas saved over the version a brief was about.
+ */
+describe('a brief from the task\'s own agent', () => {
+  const guided = (text: string) => text.includes('<design_guide>');
+  /** The paste the send coordinator does, recorded: it lands unless a test says otherwise. */
+  function pasteInto(texts: string[], lands = true) {
+    return async (delivery: { sessionId: string; text: string; landed(): void }) => {
+      texts.push(delivery.text);
+      if (lands) delivery.landed();
+      return delivery.sessionId;
+    };
+  }
+
+  it('waits for a note the view sent first, and a note sent after waits for it', async () => {
+    const notePaste = deferred<void>();
+    const { pasted, context } = rig((payload) => (payload.includes('from the view') ? notePaste.promise : Promise.resolve()));
+    const briefs: string[] = [];
+    const gateway = designAgentGateway(context);
+
+    const note = sendArtifactMessage(context, scopeFor('task-mixed', () => Promise.resolve('design-session')), notes('from the view'));
+    const brief = gateway.deliver({ projectId: 'project-1', taskId: 'task-mixed', message: 'Draw the settings page.' }, pasteInto(briefs));
+    await settle();
+    expect(pasted).toHaveLength(1);
+    expect(briefs).toEqual([]);
+
+    notePaste.resolve();
+    await note;
+    await expect(brief).resolves.toBe('design-session');
+    expect(briefs).toHaveLength(1);
+    expect(designAgent.startedBy).toEqual(['send']);
+  });
+
+  it('carries the design guide ahead of the sender\'s words once, and a note from the view after it carries none', async () => {
+    const { pasted, context } = rig(() => Promise.resolve());
+    const briefs: string[] = [];
+    const gateway = designAgentGateway(context);
+    const target = { projectId: 'project-1', taskId: 'task-once' };
+    // The guide's record is kept per session for the run, so each test has a Design agent of its own.
+    designAgent.session = () => Promise.resolve('design-once');
+    briefInFirstMessage('design-once');
+
+    await gateway.deliver({ ...target, message: 'Draw the settings page.' }, pasteInto(briefs));
+    await gateway.deliver({ ...target, message: 'Make the header blue.' }, pasteInto(briefs));
+    await sendArtifactMessage(context, scopeFor('task-once', () => Promise.resolve('design-once')), notes('bluer'));
+
+    expect(briefs.map(guided)).toEqual([true, false]);
+    expect(pasted.map(guided)).toEqual([false]);
+    // The message is the last thing in the text, as written.
+    expect(briefs[0].endsWith('\n\nDraw the settings page.')).toBe(true);
+    // The Design agent is told its whole job once, then reminded in one line.
+    expect(briefs.map((text) => text.includes('You are the Design agent for this task.'))).toEqual([true, false]);
+    expect(briefs[1].startsWith(DESIGN_AGENT_REMINDER)).toBe(true);
+  });
+
+  it('sends the guide again after a brief that never went in', async () => {
+    const { context } = rig(() => Promise.resolve());
+    const briefs: string[] = [];
+    const gateway = designAgentGateway(context);
+    const target = { projectId: 'project-1', taskId: 'task-refused' };
+    designAgent.session = () => Promise.resolve('design-refused');
+
+    await gateway.deliver({ ...target, message: 'refused at a prompt' }, pasteInto(briefs, false));
+    await gateway.deliver({ ...target, message: 'the next one' }, pasteInto(briefs));
+
+    expect(briefs.map(guided)).toEqual([true, true]);
+  });
+
+  it('fixes every version the task is building before the brief is pasted', async () => {
+    const turn = { sessionId: 'design-session', turnStartedAt: 1000 };
+    noteBuildSave('project-1', 'task-building', 'artifact-1', turn, 1);
+    noteBuildSave('project-1', 'task-building', 'artifact-2', turn, 3);
+    noteBuildSave('project-1', 'task-other', 'artifact-1', turn, 5);
+    const { context } = rig(() => Promise.resolve());
+    const seenAtPaste: Array<number | undefined> = [];
+
+    await designAgentGateway(context).deliver({ projectId: 'project-1', taskId: 'task-building', message: 'Change both.' }, async () => {
+      seenAtPaste.push(
+        buildVersionFor('project-1', 'task-building', 'artifact-1', turn),
+        buildVersionFor('project-1', 'task-building', 'artifact-2', turn),
+        buildVersionFor('project-1', 'task-other', 'artifact-1', turn),
+      );
+    });
+
+    // A save that answers the brief makes a new version. Another task's build is left alone.
+    expect(seenAtPaste).toEqual([undefined, undefined, 5]);
+  });
+
+  it('refuses with the same sentence when the choice was cleared while the brief waited its turn', async () => {
+    designAgent.session = () => Promise.resolve(null);
+    const { context } = rig(() => Promise.resolve());
+    const briefs: string[] = [];
+
+    await expect(designAgentGateway(context).deliver({ projectId: 'project-1', taskId: 'task-cleared', message: 'Draw it.' }, pasteInto(briefs)))
+      .rejects.toThrow(DESIGN_SEND_REFUSALS.noneSet);
+    expect(briefs).toEqual([]);
+  });
+
+  it.each([
+    ['none is set', { isSet: false, laneRole: null }, DESIGN_SEND_REFUSALS.noneSet],
+    ['its task is in To Do', { isSet: true, laneRole: 'todo' }, DESIGN_SEND_REFUSALS.inToDo(7)],
+    ['its task is done', { isSet: true, laneRole: 'done' }, DESIGN_SEND_REFUSALS.inDone(7)],
+    ['its task is in a working column', { isSet: true, laneRole: null }, null],
+  ])('says before any start whether a Design agent can be sent to, when %s', (_case, state, sentence) => {
+    designAgent.isSet = state.isSet;
+    designAgent.laneRole = state.laneRole;
+    const { context } = rig(() => Promise.resolve());
+    expect(designAgentGateway(context).refusal('project-1', 'task-asked')).toBe(sentence);
   });
 });

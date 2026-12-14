@@ -401,7 +401,7 @@ describe('held messages are wired in', () => {
       ],
       [
         'the dependencies not handed to buildConfiguredMcpServer',
-        'resolveSteering(callerSessionId),',
+        'resolveSteering(projectId, callerSessionId),',
         'null,',
         'does not hand the result of its steering resolver parameter to buildConfiguredMcpServer',
       ],

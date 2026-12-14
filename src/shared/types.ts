@@ -510,6 +510,9 @@ export interface AgentDetectionInfo {
   /** The model a Design agent runs when Settings names none (`AgentAdapter.designModel`).
    *  Absent = the CLI's own default. */
   designModel?: string;
+  /** The effort a Design agent runs at when Settings names none (`AgentAdapter.designEffort`).
+   *  Absent = the CLI's own level. */
+  designEffort?: string;
   /** True if Kangentic can run the agent as a workflow's agent: it reaches Kangentic's MCP
    *  server with a URL of its own, and its conversation can be resumed. The Workflow agent
    *  setting offers only these. */
@@ -2569,6 +2572,13 @@ export type SentSessionMessageStatus =
   | 'held' | 'delivered_from_hold' | 'cleared';
 
 /**
+ * Which of a task's agents a sent message was for: its own agent, which writes
+ * its code, or its Design agent, which draws its designs (#1449). The same two
+ * words `kangentic_send_session_message` takes as `agent`.
+ */
+export type SentSessionMessageAgent = 'task' | 'design';
+
+/**
  * What main answers a `sessions.resize`. `refused` is set only when main
  * deliberately held the PTY's grid against the requested one (the mobile
  * sub-floor guard, or a replay whose bytes address a fixed grid), and `held`
@@ -2604,9 +2614,12 @@ export interface SentSessionMessage {
   /**
    * The session that RECEIVED the message. Null while a held message waits for
    * the task's next agent, which has no session yet, and for one that was
-   * cleared before an agent started.
+   * cleared before an agent started. Always null for a message to the task's
+   * Design agent, whose session has no `sessions` row to point at.
    */
   session_id: string | null;
+  /** Which of the task's agents it was for. */
+  agent: SentSessionMessageAgent;
   /** The task the message was for: the receiving session's, or the one it was held against. */
   task_id: string;
   caller_session_id: string | null;
