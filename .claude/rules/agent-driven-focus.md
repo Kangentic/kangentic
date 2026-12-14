@@ -41,7 +41,11 @@ rule says so:
   agent names, moving a view already open on another artifact, which a first save never does.
   Both write the task's saved window state and send `artifacts:changed` (`opens`, `shows`), and
   both wait for three seconds without a key in that window (`artifacts-first-save.ts`). A
-  terminal that had the keyboard keeps it, in the view's agent bar.
+  terminal that had the keyboard keeps it, in the view's agent bar. Neither reaches a task in a
+  column that runs no agent: a To Do task's first save sends no `opens`, and
+  `kangentic_artifact_open` refuses a task in To Do or Done. A To Do window opens on its edit form
+  however it is opened, and only the card's Artifacts chip or the window's Artifacts button shows
+  its view (`artifactsViewRequest`), since the saved flag cannot say who set it.
 - A CDP click DOES move focus into the guest, unavoidably: that is how a page gets focused at all,
   and it is the same mechanism a user's own click uses. That case is bounded to the burst, SHOWN
   while it lasts, restored when it ends, and any keystroke the user makes meanwhile is routed to

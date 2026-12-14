@@ -1,6 +1,7 @@
 import { test, expect, chromium } from '@playwright/test';
 import path from 'node:path';
 import { launchPage, createProject, createTask, waitForViteReady, gotoVite } from './helpers';
+import { moveToPlanningAndOpenInViewMode } from './helpers/open-task-in-view-mode';
 import type { Browser, Locator, Page } from '@playwright/test';
 
 // Each describe is isolated per worker (separate process; per-test page launch / goto reset),
@@ -1941,15 +1942,7 @@ test.describe('NewTaskDialog run-mode choice (profiles fixture)', () => {
    *     below for why that matters).
    */
   async function openTaskDetailInViewMode(taskId: string) {
-    await profilePage.evaluate((id) => {
-      const stores = (window as unknown as {
-        __zustandStores?: {
-          session?: { getState: () => { setDetailTaskId: (taskId: string) => void } };
-        };
-      }).__zustandStores;
-      if (!stores?.session) throw new Error('session store not exposed on __zustandStores');
-      stores.session.getState().setDetailTaskId(id);
-    }, taskId);
+    await moveToPlanningAndOpenInViewMode(profilePage, taskId);
     const dialog = profilePage.locator('[data-testid="task-detail-dialog"]');
     await dialog.waitFor({ state: 'visible', timeout: 5000 });
     return dialog;

@@ -57,15 +57,23 @@ describe('local artifact MCP handlers', () => {
   let root: string;
   let projectPath: string;
   let task: Task;
+  let todoLaneId: string;
+  let doneLaneId: string;
   let events: LocalArtifactsChangedEvent[];
   const listen = (event: LocalArtifactsChangedEvent): void => { events.push(event); };
 
   beforeEach(() => {
     db = new Database(':memory:');
     runProjectMigrations(db);
-    const todo = new SwimlaneRepository(db).list().find((lane) => lane.role === 'todo');
-    if (!todo) throw new Error('Seeded To Do swimlane not found');
-    task = new TaskRepository(db).create({ title: 'Pricing page', description: '', swimlane_id: todo.id });
+    const lanes = new SwimlaneRepository(db).list();
+    const todo = lanes.find((lane) => lane.role === 'todo');
+    const done = lanes.find((lane) => lane.role === 'done');
+    // An agent saves from a column that runs one.
+    const agentLane = lanes.find((lane) => lane.role !== 'todo' && lane.role !== 'done');
+    if (!todo || !done || !agentLane) throw new Error('Seeded swimlanes not found');
+    todoLaneId = todo.id;
+    doneLaneId = done.id;
+    task = new TaskRepository(db).create({ title: 'Pricing page', description: '', swimlane_id: agentLane.id });
     root = fs.mkdtempSync(path.join(os.tmpdir(), 'kng-artifact-commands-'));
     projectPath = path.join(root, 'project');
     fs.mkdirSync(projectPath);
@@ -177,6 +185,17 @@ describe('local artifact MCP handlers', () => {
     await handleArtifactSave({ path: writeCanvas('second', 'Checkout'), name: 'Checkout' }, context);
     expect(events.map((event) => event.opens)).toEqual([true, undefined, undefined]);
     expect(savedView()).toEqual({ dividerRatio: 0.4 });
+  });
+
+  it('opens nothing for a To Do task\'s first artifact, now or on its next open', async () => {
+    const tasks = new TaskRepository(db);
+    const todoTask = tasks.create({ title: 'Unstarted', description: '', swimlane_id: todoLaneId });
+    tasks.setDetailViewState(todoTask.id, JSON.stringify({ dividerRatio: 0.4 }));
+    const answer = await handleArtifactSave({ path: writeCanvas('todo', 'Pricing'), name: 'Pricing page' }, makeContext(db, projectPath, todoTask.id));
+    expect(answer.success).toBe(true);
+    expect(events).toHaveLength(1);
+    expect(events[0].opens).toBeUndefined();
+    expect(tasks.getById(todoTask.id)?.detail_view_state).toBe(JSON.stringify({ dividerRatio: 0.4 }));
   });
 
   it('opens a window that has no saved state, and leaves one that does not parse alone', async () => {
@@ -723,6 +742,23 @@ describe('local artifact MCP handlers', () => {
       const state = JSON.parse(new TaskRepository(db).getById(task.id)?.detail_view_state ?? '{}');
       expect(state).toMatchObject({ artifactsOpen: true, artifactsSelected: artifactId });
       expect((await handleArtifactOpen({ artifactId, version: 7 }, context)).error).toContain('has no v7');
+    });
+
+    it('refuses to show an artifact of a task in To Do or Done, and changes nothing', async () => {
+      const tasks = new TaskRepository(db);
+      const context = makeContext(db, projectPath, task.id);
+      const artifactId = await savedCanvas(context, 1);
+      for (const laneId of [todoLaneId, doneLaneId]) {
+        db.prepare('UPDATE tasks SET swimlane_id = ? WHERE id = ?').run(laneId, task.id);
+        tasks.setDetailViewState(task.id, JSON.stringify({ dividerRatio: 0.4 }));
+        events = [];
+        const answer = await handleArtifactOpen({ artifactId }, context);
+        expect(answer.success).toBe(false);
+        expect(answer.error).toContain('runs no agent');
+        expect(answer.error).toContain('Artifacts chip');
+        expect(events).toEqual([]);
+        expect(tasks.getById(task.id)?.detail_view_state).toBe(JSON.stringify({ dividerRatio: 0.4 }));
+      }
     });
   });
 });

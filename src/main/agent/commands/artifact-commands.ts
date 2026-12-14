@@ -14,8 +14,9 @@
 import path from 'node:path';
 import { CANVAS_MANIFEST_FILE, MAX_BOARD_TITLE_LENGTH, PAGE_ENTRY_FILE, parseCanvasManifest } from '../../../shared/artifacts/canvas-manifest';
 import { cleanArtifactName, isLocalArtifactId, latestVersion } from '../../../shared/artifacts/local-artifacts';
-import type { LocalArtifact, Task, TaskDetailViewState } from '../../../shared/types';
+import type { LocalArtifact, Swimlane, Task, TaskDetailViewState } from '../../../shared/types';
 import { TaskRepository } from '../../db/repositories/task-repository';
+import { SwimlaneRepository } from '../../db/repositories/swimlane-repository';
 import { HostTransferError } from '../../remote/host-transfer';
 import { agentPathsOf } from '../../remote/host-paths';
 import { agentRunFolderFor, drawingFolderFor } from '../../artifacts/drawing-folder';
@@ -98,6 +99,11 @@ function taskOf(params: Record<string, unknown>, context: CommandContext): { tas
   return { task, tasks };
 }
 
+/** The column a task sits in, as main has it. The renderer's copy of the board can be behind. */
+function laneOf(context: CommandContext, task: Task): Swimlane | null {
+  return new SwimlaneRepository(context.getProjectDb()).getById(task.swimlane_id) ?? null;
+}
+
 function versionLine(artifact: LocalArtifact): string {
   const versions = artifact.versions.map((version) => `v${version.number} (${version.bytes} bytes, ${version.savedAt})`).join(', ');
   return versions === '' ? 'no versions yet' : versions;
@@ -129,8 +135,11 @@ async function announceSave(store: LocalArtifactStore, context: CommandContext, 
   let opens = false;
   try {
     const { artifacts } = await refreshLocalArtifactIndex(store, tasks, taskId);
-    // The task's first artifact, made by an agent: its window opens on it.
-    opens = saved.created && artifacts.length === 1;
+    // The task's first artifact, made by an agent: its window opens on it. A To Do task's
+    // window opens on its edit form, so nothing opens the view for it, now or later.
+    const saving = tasks.getById(taskId);
+    const inTodo = saving !== undefined && laneOf(context, saving)?.role === 'todo';
+    opens = saved.created && artifacts.length === 1 && !inTodo;
     if (opens) saveArtifactsOpen(tasks, taskId, artifactId);
     const updated = tasks.getById(taskId);
     if (updated) context.onTaskPrLinkChanged?.(updated);
@@ -586,6 +595,15 @@ export async function handleArtifactOpen(params: Record<string, unknown>, contex
   const resolved = taskOf(params, context);
   if ('success' in resolved) return resolved;
   const { task, tasks } = resolved;
+  // To Do and Done run no agent. A To Do window opens on its edit form, and nothing but the
+  // owner switches either to the Artifacts view.
+  const lane = laneOf(context, task);
+  if (lane?.role === 'todo' || lane?.role === 'done') {
+    return {
+      success: false,
+      error: `Task #${task.display_id} is in ${lane.name}, which runs no agent, so nothing switches its window to the Artifacts view. The owner opens its artifacts from the Artifacts chip on its card. Tell the owner which artifact to look at instead.`,
+    };
+  }
   return answering(async () => {
     const store = storeOf(context);
     const named = await namedArtifact(params, store, task);

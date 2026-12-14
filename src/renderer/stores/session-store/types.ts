@@ -54,6 +54,13 @@ export interface CoreSessionSlice {
    *  every request writes a new object, and TaskDetailWindow subscribes and
    *  acts on the change, so a second Edit on the same task still arrives. */
   taskEditRequest: { taskId: string } | null;
+  /** The open a card's Artifacts chip asked for, the one way besides the window's own button
+   *  that shows a To Do task's Artifacts view. A new object on every chip open, null after any
+   *  other open, so a later open never inherits it. A window this open creates reads it at mount
+   *  and takes it; one already mounted, or parked, hears the change. */
+  artifactsViewRequest: { taskId: string } | null;
+  /** Clear `artifactsViewRequest` once the window it names has read it. */
+  takeArtifactsViewRequest: (taskId: string) => void;
   /** Sessions currently owned by an open task-detail window. Each window claims
    *  its own session; the bottom panel renders no terminal while this is
    *  non-empty (the panel and the windows are mutually exclusive terminal
@@ -194,7 +201,7 @@ export interface CoreSessionSlice {
   setPendingOpenTaskId: (id: string | null) => void;
   setDetailTaskId: (
     id: string | null,
-    options?: { initialEdit?: boolean },
+    options?: { initialEdit?: boolean; artifactsView?: boolean },
   ) => void;
   /** Ask the window that already hosts this task, if any, to show its edit form. */
   requestTaskEdit: (taskId: string) => void;

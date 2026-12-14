@@ -195,13 +195,15 @@ const preConfig = `
     // progress label. taskDetailSurfaceFor(displayKind, laneRole) is the ONLY
     // gate on the launch-overlay branch (unlike the terminal branch, it is
     // not also protected by a null sessionId), so this is the one state that
-    // can tell a correct laneRole apart from a dropped one there.
+    // can tell a correct laneRole apart from a dropped one there. It starts in
+    // Planning: a window opened on a To Do task mounts on its edit form, so
+    // the body is reached by sending the task back to To Do with its window open.
     state.tasks.push({
       id: '${PREPARING_TASK_ID}',
       display_id: 78,
       title: 'Preparing Row Task',
       description: '',
-      swimlane_id: laneIds['To Do'],
+      swimlane_id: laneIds['Planning'],
       position: 1,
       agent: 'claude',
       session_id: null,
@@ -285,10 +287,10 @@ async function spawnProgressLabelFor(page: Page, taskId: string): Promise<string
   }, taskId);
 }
 
-/** Opens a task-detail window by driving the store directly (bypassing
- *  TaskCard's own `initialEdit` heuristic - see task-detail-update-from-base.spec.ts),
- *  so the window mounts in VIEW mode and TaskDetailBody actually renders,
- *  rather than TaskDetailEditForm. Returns the window id once it is mounted. */
+/** Opens a task-detail window by driving the store directly, with no
+ *  `initialEdit`. For a task outside To Do with something session-shaped to
+ *  show, the window mounts in VIEW mode and TaskDetailBody renders, rather than
+ *  TaskDetailEditForm. Returns the window id once it is mounted. */
 async function openDetailWindowInViewMode(page: Page, taskId: string): Promise<string> {
   await page.evaluate((detailTaskId) => {
     (window as unknown as BoardWindow).__zustandStores.session.getState().setDetailTaskId(detailTaskId);
@@ -382,23 +384,81 @@ test.describe('A To Do task is sessionless in the renderer', () => {
     }
   });
 
-  test('a To Do task with a lingering spawn-progress label shows no launch overlay', async () => {
+  // Not covered: a To Do task with a LIVE running row opening on its terminal body. The mock
+  // mirrors main (a move into To Do removes the session, pinned by the test above), so a live
+  // row on a To Do task is only reachable by pushing one after mount, as the next test does.
+
+  test('a To Do window that drops from its form to its body keeps the Artifacts view away until the button asks', async () => {
     const { browser, page } = await launch();
     try {
-      // Precondition: the label really lands in the store (displayKind becomes
-      // 'preparing'), so a green result cannot come from the fixture never
-      // being wired up.
-      await fireSpawnProgress(page, PREPARING_TASK_ID, SPAWN_LABEL);
-      await expect.poll(async () => spawnProgressLabelFor(page, PREPARING_TASK_ID), { timeout: 3000 }).toBe(SPAWN_LABEL);
+      const dialog = page.locator('[data-testid="task-detail-dialog"]');
+      const form = dialog.locator('[data-testid="task-detail-edit-scroll"]');
+      const view = page.getByTestId('artifacts-view');
+      const toggle = page.getByTestId('artifacts-view-toggle');
+      type SessionStoreHandle = { setState: (patch: (state: { sessions: unknown[] }) => { sessions: unknown[] }) => void };
 
-      // Opened via the store directly, not a card click: TaskCard's own
-      // initialEdit heuristic would route straight to TaskDetailEditForm
-      // (which never calls taskDetailSurfaceFor at all), so the window has to
-      // mount in VIEW mode for TaskDetailBody's launch-overlay branch to be
-      // reachable either way.
+      await test.step('with the saved flag set, the window opens on its form with no view', async () => {
+        await page.evaluate((taskId) => {
+          (window as unknown as { __zustandStores: { session: { getState: () => { toggleArtifactsOpen: (id: string) => void } } } })
+            .__zustandStores.session.getState().toggleArtifactsOpen(taskId);
+        }, STALE_TASK_ID);
+        await openDetailWindowInViewMode(page, STALE_TASK_ID);
+        await expect(form).toBeVisible();
+        await expect(view).toHaveCount(0);
+      });
+
+      await test.step('a live session arriving drops the window to its body, and the view is still not shown', async () => {
+        await page.evaluate(({ taskId, projectId }) => {
+          const sessionStore = (window as unknown as { __zustandStores: { session: SessionStoreHandle } }).__zustandStores.session;
+          sessionStore.setState((state) => ({
+            sessions: [
+              ...state.sessions.filter((session) => (session as { taskId: string }).taskId !== taskId),
+              {
+                id: 'session-todo-arrived-live', taskId, projectId, pid: 4343, status: 'running', shell: 'bash',
+                cwd: '/mock/todo-stale-row-test', startedAt: new Date().toISOString(), exitCode: null,
+                resuming: false, agentSessionId: 'agent-session-todo-arrived-live',
+              },
+            ],
+          }));
+        }, { taskId: STALE_TASK_ID, projectId: PROJECT_ID });
+        await expect(form).toHaveCount(0);
+        await expect(view).toHaveCount(0);
+        await expect(toggle).toHaveAccessibleDescription('Show artifacts');
+      });
+
+      await test.step('the window\'s Artifacts button shows the view in one press', async () => {
+        await toggle.click();
+        await expect(view).toBeVisible();
+      });
+    } finally {
+      await browser.close();
+    }
+  });
+
+  test('a To Do task with a lingering spawn-progress label shows no launch overlay', async () => {
+    const { browser, page, todoLaneId } = await launch();
+    try {
+      // Opened while the task is in Planning, where the label is a real
+      // launch: a window opened on a To Do task mounts on its edit form (which
+      // never calls taskDetailSurfaceFor at all), so TaskDetailBody's
+      // launch-overlay branch is reached by a window that was already in VIEW
+      // mode when its task went back to To Do.
+      await fireSpawnProgress(page, PREPARING_TASK_ID, SPAWN_LABEL);
       const windowId = await openDetailWindowInViewMode(page, PREPARING_TASK_ID);
       const dialog = page.locator(`[data-testid="window-frame-${windowId}"]`).locator('[data-testid="task-detail-dialog"]');
       await dialog.waitFor({ state: 'visible', timeout: 5000 });
+      // The branch this test guards really is the one painting before the move.
+      await expect(dialog.locator('[data-testid="launch-overlay"]')).toHaveCount(1);
+
+      await page.evaluate(async (targetSwimlaneId) => {
+        await (window as unknown as BoardWindow).__zustandStores.board.getState()
+          .moveTask({ taskId: 'task-todo-preparing-row', targetSwimlaneId, targetPosition: 0 });
+      }, todoLaneId);
+      // Precondition: the label lingers in the store after the move
+      // (displayKind stays 'preparing'), so a green result cannot come from the
+      // move having cleared it.
+      await fireSpawnProgress(page, PREPARING_TASK_ID, SPAWN_LABEL);
+      await expect.poll(async () => spawnProgressLabelFor(page, PREPARING_TASK_ID), { timeout: 3000 }).toBe(SPAWN_LABEL);
 
       // No launch overlay (the spawn spinner + label), and no queued
       // placeholder either - neither surface belongs to a todo-role lane.

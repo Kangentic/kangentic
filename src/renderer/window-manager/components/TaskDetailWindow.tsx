@@ -65,7 +65,7 @@ import {
 } from '../../components/dialogs/task-detail';
 import type { ColumnStepDirection } from '../../components/dialogs/task-detail';
 import { useLayerStore } from '../context';
-import { taskDetailSurfaceFor } from '../../utils/task-progress';
+import { opensOnEditForm, taskDetailSurfaceFor, useTaskDisplayKind } from '../../utils/task-progress';
 import { isAnyOverlayOpen } from '../../utils/overlay-gate';
 import { registerWindowCloser, unregisterWindowCloser } from '../store/window-close-registry';
 import { isWindowDormant } from '../store/types';
@@ -213,7 +213,23 @@ export function TaskDetailWindow({
   const [permissionOverride, setPermissionOverride] = useState(task.permission_mode ?? '');
   const [profileId, setProfileId] = useState<string | null>(task.profile_id ?? null);
   const [runMode, setRunMode] = useState<TaskRunMode>(task.run_mode);
-  const [isEditing, setIsEditing] = useState(!!initialEdit);
+  const currentSwimlane = swimlanes.find((swimlane) => swimlane.id === task.swimlane_id);
+  const isInTodo = currentSwimlane?.role === 'todo';
+  // For the lane-aware surface classifier (task-progress.ts). An unknown lane
+  // (the host's list not loaded yet) reads as a custom column, which holds
+  // sessions: the conservative answer.
+  const laneRole = currentSwimlane?.role ?? null;
+  const mountDisplayKind = useTaskDisplayKind(task.id);
+  // A To Do task opens on its edit form however it is opened: the card asks
+  // with `initialEdit`, and search, the Agent Monitor, a notification and a
+  // restored window do not, so the window asks the card's own classifier as it
+  // mounts, which still lets a live session through. Only in To Do: in another
+  // column a restored window can mount before its session syncs and read as
+  // sessionless, and those columns keep the face the opener asked for. Read
+  // once: a later lane or session change never pulls the user out of, or
+  // into, the form.
+  const [openedOnForm] = useState(() => !!initialEdit || (isInTodo && opensOnEditForm(mountDisplayKind, laneRole, task.archived_at !== null)));
+  const [isEditing, setIsEditing] = useState(openedOnForm);
   // An Edit asked for while this window is already mounted: a board card's menu
   // or the Monitor's row menu, on a task whose window is open, or was closed
   // with its Browser pane live and so is only parked. `initialEdit` is read
@@ -229,16 +245,33 @@ export function TaskDetailWindow({
   // here left this window on its edit form when its project came back.
   const retained = retainedProjectId !== undefined;
   // An open Artifacts view gives way to the form an Edit asks for, and comes
-  // back once the form closes. Only entering the form does that: a To Do task's
-  // window mounts on it, and one its card's artifact chip opened shows the view.
-  const [formOverArtifacts, setFormOverArtifacts] = useState(false);
+  // back once the form closes. A To Do task's window starts with the form in
+  // front, because the view's open flag cannot say who set it: the card's chip,
+  // a view left open in another column, or a first save an older build sent. So
+  // only the user's own navigation shows its view: the chip, whose open says so
+  // (`artifactsViewRequest`), or the Artifacts button.
+  const [formOverArtifacts, setFormOverArtifacts] = useState(() => {
+    const viewRequest = useSessionStore.getState().artifactsViewRequest;
+    return isInTodo && viewRequest?.taskId !== task.id;
+  });
+  useEffect(() => {
+    // Taken, so a later open of this task that does not ask for the view never reads it.
+    useSessionStore.getState().takeArtifactsViewRequest(task.id);
+  }, [task.id]);
   useEffect(() => useSessionStore.subscribe((state, previousState) => {
-    const request = state.taskEditRequest;
-    if (request === previousState.taskEditRequest || request?.taskId !== task.id) return;
     if (retained) return;
-    setIsEditing(true);
-    // The form may be up already, under the Artifacts view: an Edit shows it.
-    setFormOverArtifacts(true);
+    const request = state.taskEditRequest;
+    if (request !== previousState.taskEditRequest && request?.taskId === task.id) {
+      setIsEditing(true);
+      // The form may be up already, under the Artifacts view: an Edit shows it.
+      setFormOverArtifacts(true);
+    }
+    const viewRequest = state.artifactsViewRequest;
+    if (viewRequest !== previousState.artifactsViewRequest && viewRequest?.taskId === task.id) {
+      // The chip, on a task whose window is open or parked: the view comes in front.
+      setFormOverArtifacts(false);
+      state.takeArtifactsViewRequest(task.id);
+    }
   }), [task.id, retained]);
   const wasEditingRef = useRef(isEditing);
   useLayoutEffect(() => {
@@ -295,7 +328,12 @@ export function TaskDetailWindow({
   // In a window of its own the view is not also mounted here (pop-out-surface-registry.md).
   // The open flag survives, so the view comes back here when that window closes.
   const artifactsPopOut = usePopOut('artifacts', { taskId: task.id, projectId: artifactsProjectId ?? '' });
-  const artifactsShown = artifactsOpen && !(isEditing && formOverArtifacts) && artifactsProjectId !== null && !artifactsPopOut.isOpen;
+  // The form, or a To Do task's body once it leaves the form, stays in front of a
+  // view whose flag is set until the user's own navigation shows the view. So the
+  // view shows when its flag is set and nothing covers it: no form in front, and
+  // outside To Do no edit either.
+  const formCoversArtifacts = formOverArtifacts && (isEditing || isInTodo);
+  const artifactsShown = artifactsOpen && !formCoversArtifacts && artifactsProjectId !== null && !artifactsPopOut.isOpen;
   const handleCloseBrowser = useCallback(() => {
     void closeBrowserForTask(task.id, browserProjectId);
   }, [task.id, browserProjectId]);
@@ -308,13 +346,6 @@ export function TaskDetailWindow({
   const showShell = useSessionStore((state) => state.showShell);
 
   const isArchived = task.archived_at !== null;
-  const currentSwimlane = swimlanes.find((s) => s.id === task.swimlane_id);
-  const isInTodo = currentSwimlane?.role === 'todo';
-  // For the lane-aware surface classifier (task-progress.ts). An unknown lane
-  // (the host's list not loaded yet) reads as a custom column, which holds
-  // sessions: the conservative answer.
-  const laneRole = currentSwimlane?.role ?? null;
-
   const attachments = useAttachments(task.id, updateAttachmentCount);
   const branchConfig = useBranchConfig(task, title, isInTodo, isEditing);
 
@@ -395,7 +426,8 @@ export function TaskDetailWindow({
   const actions = useTaskActions({
     task,
     onClose: requestCloseFrozen,
-    initialEdit,
+    // A window that opened on its form closes on Cancel, however it was opened.
+    initialEdit: openedOnForm,
     title,
     description,
     prUrl,
@@ -697,7 +729,7 @@ export function TaskDetailWindow({
       return;
     }
     // Open, but under the form: the button shows it.
-    if (isEditing && formOverArtifacts) {
+    if (formCoversArtifacts) {
       setFormOverArtifacts(false);
       if (artifactsOpen) return;
     }
@@ -709,9 +741,9 @@ export function TaskDetailWindow({
       setWorkflowPanelOpen(false);
     }
     toggleArtifactsOpen(task.id);
-  }), [isEditing, formOverArtifacts, artifactsPopOut, changeLayout, artifactsOpen, browserOpen, changesOpen, descriptionPeekOpen, shellOpen, toggleBrowserOpen, toggleChangesOpen, setShellOpen, toggleArtifactsOpen, setWorkflowPanelOpen, task.id]);
+  }), [formCoversArtifacts, artifactsPopOut, changeLayout, artifactsOpen, browserOpen, changesOpen, descriptionPeekOpen, shellOpen, toggleBrowserOpen, toggleChangesOpen, setShellOpen, toggleArtifactsOpen, setWorkflowPanelOpen, task.id]);
 
-  // It also opens by itself, on an agent's first save, so the views this window alone holds go here.
+  // It also opens by itself, on an agent's first save outside To Do, so the views this window alone holds go here.
   const [artifactsWereOpen, setArtifactsWereOpen] = useState(artifactsOpen);
   if (artifactsOpen !== artifactsWereOpen) {
     setArtifactsWereOpen(artifactsOpen);
@@ -1064,7 +1096,7 @@ export function TaskDetailWindow({
       canShowBrowser={canShowBrowser}
       browserOpen={browserOpen}
       onToggleBrowser={handleToggleBrowser}
-      artifactsOpen={artifactsOpen}
+      artifactsOpen={artifactsOpen && !formCoversArtifacts}
       onToggleArtifacts={handleToggleArtifacts}
       browserAlive={browserAlive}
       browserCrash={browserCrash}

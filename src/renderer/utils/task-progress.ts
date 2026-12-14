@@ -191,6 +191,19 @@ export function taskDetailSurfaceFor(
   return TASK_DETAIL_SURFACE[kind];
 }
 
+/**
+ * Whether a task's window opens on its edit form: it has nothing session-shaped to show and is
+ * not archived. A To Do task always does. The board card's click and the window's own mount both
+ * ask this, so a task opens on the same face however it is opened.
+ */
+export function opensOnEditForm(
+  kind: SessionDisplayState['kind'],
+  laneRole: SwimlaneRole | null | undefined,
+  archived: boolean,
+): boolean {
+  return taskDetailSurfaceFor(kind, laneRole) === 'inert' && !archived;
+}
+
 // Where a display kind sits in the session lifecycle. The phase type lives in
 // src/shared so the one Pause / Resume rule (`sessionToggleOffer`) can take it.
 const SESSION_LIFECYCLE_PHASE = {
