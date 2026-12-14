@@ -191,9 +191,11 @@ describe('IPC.TASK_RESOLVE_PR - no project open', () => {
     await handler(null, 'task-1', null);
 
     expect(linkPR).toHaveBeenCalledTimes(1);
+    // 'person' is what makes a failed read of this button report at `error`;
+    // a background word would file it as a `warning` nobody is alerted to.
     expect(linkPR).toHaveBeenCalledWith(
       context,
-      expect.objectContaining({ projectId: 'proj-1', taskId: 'task-1', force: true }),
+      expect.objectContaining({ projectId: 'proj-1', taskId: 'task-1', force: true, caller: 'person' }),
     );
   });
 });
