@@ -3,7 +3,7 @@ import type Database from 'better-sqlite3';
 import type { SentSessionMessage } from '../../../shared/types';
 
 const COLUMNS =
-  'id, session_id, task_id, caller_session_id, caller_task_id, caller_project_id, message, status, error, created_at';
+  'id, session_id, task_id, agent, caller_session_id, caller_task_id, caller_project_id, message, status, error, created_at';
 
 /** Who sent a held message. Null fields mean a human sent it with no Kangentic session of their own. */
 export interface HeldMessageCaller {
@@ -49,7 +49,7 @@ export class SentSessionMessageRepository {
    * Note this does NOT affect the realistic dead-session case: a session that
    * exited or was suspended still has its row, so its refusal is recorded.
    */
-  insert(record: Omit<SentSessionMessage, 'id' | 'created_at' | 'task_id'> & { session_id: string }): SentSessionMessage | null {
+  insert(record: Omit<SentSessionMessage, 'id' | 'created_at' | 'task_id' | 'agent'> & { session_id: string }): SentSessionMessage | null {
     const session = this.db
       .prepare('SELECT task_id FROM sessions WHERE id = ?')
       .get(record.session_id) as { task_id: string } | undefined;
@@ -59,7 +59,7 @@ export class SentSessionMessageRepository {
     const createdAt = new Date().toISOString();
     this.db.prepare(`
       INSERT INTO session_messages_sent (${COLUMNS})
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, 'task', ?, ?, ?, ?, ?, ?, ?)
     `).run(
       id,
       record.session_id,
@@ -76,7 +76,35 @@ export class SentSessionMessageRepository {
       record.error ?? null,
       createdAt,
     );
-    return { id, ...record, task_id: session.task_id, created_at: createdAt };
+    return { id, ...record, task_id: session.task_id, agent: 'task', created_at: createdAt };
+  }
+
+  /**
+   * Record one send attempt to a task's Design agent (#1449). Its session is
+   * transient and has no `sessions` row, so the row is keyed on the task alone,
+   * as a held message is, with `agent` saying whose it was.
+   */
+  insertForDesignAgent(
+    input: { taskId: string; message: string; status: 'delivered' | 'queued' | 'refused' | 'failed'; error?: string | null } & HeldMessageCaller,
+  ): SentSessionMessage {
+    const row: SentSessionMessage = {
+      id: uuidv4(),
+      session_id: null,
+      task_id: input.taskId,
+      agent: 'design',
+      caller_session_id: input.caller_session_id ?? null,
+      caller_task_id: input.caller_task_id ?? null,
+      caller_project_id: input.caller_project_id ?? null,
+      message: input.message,
+      status: input.status,
+      error: input.error ?? null,
+      created_at: new Date().toISOString(),
+    };
+    this.db.prepare(`
+      INSERT INTO session_messages_sent (${COLUMNS})
+      VALUES (?, NULL, ?, 'design', ?, ?, ?, ?, ?, ?, ?)
+    `).run(row.id, row.task_id, row.caller_session_id, row.caller_task_id, row.caller_project_id, row.message, row.status, row.error, row.created_at);
+    return row;
   }
 
   /**
@@ -91,6 +119,7 @@ export class SentSessionMessageRepository {
       id,
       session_id: null,
       task_id: input.taskId,
+      agent: 'task',
       caller_session_id: input.caller_session_id ?? null,
       caller_task_id: input.caller_task_id ?? null,
       caller_project_id: input.caller_project_id ?? null,
@@ -101,7 +130,7 @@ export class SentSessionMessageRepository {
     };
     this.db.prepare(`
       INSERT INTO session_messages_sent (${COLUMNS}, template)
-      VALUES (?, NULL, ?, ?, ?, ?, ?, 'held', NULL, ?, ?)
+      VALUES (?, NULL, ?, 'task', ?, ?, ?, ?, 'held', NULL, ?, ?)
     `).run(id, row.task_id, row.caller_session_id, row.caller_task_id, row.caller_project_id, row.message, createdAt, input.template ? 1 : 0);
     return row;
   }

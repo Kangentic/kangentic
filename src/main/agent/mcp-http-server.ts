@@ -86,6 +86,8 @@ import {
 } from './mcp-http/session-send';
 import { registerDevtoolsMcpTools } from '../../devtools/mcp/register';
 import { buildServerInstructions } from './mcp-http/server-instructions';
+import type { DesignAgentGateway } from '../artifacts/design-agent-send';
+import { designRoleOf, type DesignRole } from '../artifacts/design-roles';
 import { logMcpToolArguments, createToolArgumentNotices, type ToolArgumentNotices } from './mcp-http/tool-call-logging';
 import { trackFeatureUsed } from '../analytics/usage';
 import type { RequestResolver } from './mcp-http/project-resolver';
@@ -153,6 +155,8 @@ export interface McpSteeringContext {
   terminalSubmit: SessionSendTerminalSubmit;
   /** Hold a message for a task with no running agent (src/main/held-messages). */
   holdTaskMessage: HeldMessageHolder;
+  /** Reach a task's Design agent, and say whether a project has one set (src/main/artifacts/design-agent-send.ts). */
+  designAgent: DesignAgentGateway;
 }
 
 export type SteeringContextReader = () => McpSteeringContext | null;
@@ -175,9 +179,16 @@ export async function startMcpHttpServer(
   // depths and pending deferred deliveries are launch-scoped state), built on
   // first use because the IPC context does not exist yet at startup.
   let sessionSendCoordinator: SessionSendCoordinator | null = null;
-  const resolveSteering = (callerSessionId?: string): SteeringToolDependencies | null => {
+  const resolveSteering = (projectId: string, callerSessionId?: string): SteeringToolDependencies | null => {
     const steeringContext = getSteeringContext();
     if (!steeringContext) return null;
+    // Who draws a design here (#1449): read from the calling session and the project's setting,
+    // once per request, never from an agent's name. It words the send, the artifact tools and
+    // the instructions alike.
+    const designRole = designRoleOf({
+      isDesignAgent: Boolean(callerSessionId && steeringContext.sessionManager.getDesignAgentFor?.(callerSessionId)),
+      designAgentSet: steeringContext.designAgent.isSet(projectId),
+    });
     if (!sessionSendCoordinator) {
       sessionSendCoordinator = createSessionSendCoordinator({
         sessionManager: steeringContext.sessionManager,
@@ -188,6 +199,8 @@ export async function startMcpHttpServer(
       coordinator: sessionSendCoordinator,
       sessions: steeringContext.sessionManager,
       holdTaskMessage: steeringContext.holdTaskMessage,
+      designAgent: steeringContext.designAgent,
+      designRole,
       callerSessionId,
     };
   };
@@ -440,7 +453,9 @@ export function buildConfiguredMcpServer(
   shellPanes?: ShellPaneToolDependencies | null,
 ): McpServer {
   const browserAutomationEnabled = getBrowserAutomationConfig().enabled;
-  const instructions = buildServerInstructions(resolver, browserAutomationEnabled);
+  // Before the IPC context exists no agent runs, and none has a Design agent to send to.
+  const designRole: DesignRole = steering?.designRole ?? 'unset';
+  const instructions = buildServerInstructions(resolver, browserAutomationEnabled, designRole);
   const createdServer = new McpServer(
     { name: SERVER_NAME, version: SERVER_VERSION },
     { instructions },
@@ -469,7 +484,7 @@ export function buildConfiguredMcpServer(
   registerDiagnosticsTools(mcpServer, resolver);
   // Full server only: a workflow agent has no task to save for, and the answer run is search alone.
   // The pane it saves an Original from is the caller's own, by the same owner key the browser tools take.
-  registerArtifactTools(mcpServer, resolver, callerTaskId ?? null, browser.callerSessionId ?? null, { projectId: browser.projectId, browserOwner, getAutomationConfig: getBrowserAutomationConfig, captureDirectory: browser.captureDirectory, deliverCapture: browser.deliverCapture });
+  registerArtifactTools(mcpServer, resolver, callerTaskId ?? null, browser.callerSessionId ?? null, { projectId: browser.projectId, browserOwner, getAutomationConfig: getBrowserAutomationConfig, captureDirectory: browser.captureDirectory, deliverCapture: browser.deliverCapture }, designRole);
   if (browserAutomationEnabled) {
     registerBrowserTools(mcpServer, getBrowserAutomationConfig, browser, browserOwner);
   }
@@ -589,7 +604,7 @@ async function handleHttpRequest(
   taskCounter: TaskCounter,
   getBrowserAutomationConfig: AutomationConfigReader,
   networkConfig: McpServerNetworkConfig,
-  resolveSteering: (callerSessionId?: string) => SteeringToolDependencies | null,
+  resolveSteering: (projectId: string, callerSessionId?: string) => SteeringToolDependencies | null,
   resolveBrowser: (projectId: string, callerSessionId: string | undefined, projectPath: () => string | null) => BrowserToolDependencies,
   resolveBackgroundShells: (callerSessionId?: string) => BackgroundShellToolDependencies | null,
   resolveShellPanes: (projectId: string) => ShellPaneToolDependencies | null,
@@ -658,7 +673,7 @@ async function handleHttpRequest(
         resolver,
         taskCounter,
         getBrowserAutomationConfig,
-        resolveSteering(callerSessionId),
+        resolveSteering(projectId, callerSessionId),
         resolveBrowser(projectId, callerSessionId, () => {
           try {
             return resolver.defaultContextResolved().context.getProjectPath();

@@ -25,6 +25,7 @@
  * Heavy leaf modules are stubbed so mcp-http-server imports under node.
  */
 import { describe, it, expect, vi } from 'vitest';
+import { noDesignAgent } from './helpers/design-agent-gateway';
 
 vi.mock('electron', () => ({
   webContents: { fromId: () => null },
@@ -172,6 +173,7 @@ function fakeSteeringDependencies(): SteeringToolDependencies {
       isWritable: () => false,
     },
     holdTaskMessage: () => ({ status: 'refused', error: 'unused in this test' }),
+    designAgent: noDesignAgent,
   };
 }
 

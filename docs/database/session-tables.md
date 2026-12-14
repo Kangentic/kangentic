@@ -264,6 +264,9 @@ Provenance for messages sent into a session via `kangentic_send_session_message`
 | error | TEXT | | NULL |
 | created_at | TEXT | NOT NULL | |
 | template | INTEGER | NOT NULL | 0 |
+| agent | TEXT | NOT NULL | 'task' |
+
+`agent` says which of the task's agents the message was for: `task`, its own agent, or `design`, its Design agent (`SentSessionMessageAgent`). A Design agent's session is transient and has no `sessions` row, so a `design` row always has a NULL `session_id` and is keyed on the task. `agent` is what tells it from a held message, which is the only other row with no session: `listHeldForTask` reads `status = 'held'`, and a `design` row is never `held`, so the task's next agent is never handed a design brief.
 
 `template` is 1 on a held saved prompt only. Its `message` is stored as written, and its task template variables are filled in when the hold is claimed. Every other row is 0 and is delivered exactly as written, so a person's own `{{` text is never rewritten.
 

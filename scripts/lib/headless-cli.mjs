@@ -35,14 +35,17 @@ export function stopTree(child) {
 /**
  * One call from an empty temp folder named `<tempPrefix>XXXXXX`, stopped after
  * `timeoutMs`. Never rejects: a CLI that cannot start resolves with code -1.
+ * `prepare(cwd)` may put files in the folder first and return the argv to run
+ * with, for a call whose flags name a file there.
  */
-export function runOnce(cli, argv, stdinText, env, { tempPrefix, timeoutMs }) {
+export function runOnce(cli, argv, stdinText, env, { tempPrefix, timeoutMs, prepare }) {
   return new Promise((resolve) => {
     const cwd = fs.mkdtempSync(path.join(os.tmpdir(), tempPrefix));
     const started = performance.now();
     let child;
     try {
-      child = spawn(cli, argv, { cwd, env, shell: false, windowsHide: true });
+      const preparedArgv = prepare ? prepare(cwd) ?? argv : argv;
+      child = spawn(cli, preparedArgv, { cwd, env, shell: false, windowsHide: true });
     } catch (error) {
       removeDirectory(cwd);
       resolve({ code: -1, stdout: '', stderr: error instanceof Error ? error.message : String(error), wallMs: 0 });
