@@ -294,11 +294,14 @@ describe('uploadNativeDebugFiles', () => {
       await expect(buildModule.uploadNativeDebugFiles()).resolves.toBeUndefined();
 
       // The explicit token, so it wins over a stored `sentry` login on the
-      // build machine; the scoping guard off, so the --org and --project flags
-      // decide the target; and the CLI's usage telemetry off.
+      // build machine; the target as SDK options, not the CLI's hidden --org and
+      // --project shims; the scoping guard off, so those act as plain defaults;
+      // and the CLI's usage telemetry off.
       expect(fakeSentrySdk.factoryCalls).toEqual([
         {
           token: 'fake-token',
+          org: 'kangentic',
+          project: 'desktop',
           limitToTarget: false,
           env: expect.objectContaining({
             SENTRY_CLI_NO_TELEMETRY: '1',
@@ -310,10 +313,6 @@ describe('uploadNativeDebugFiles', () => {
         [
           'debug-files',
           'upload',
-          '--org',
-          'kangentic',
-          '--project',
-          'desktop',
           expect.stringContaining(path.join('node-pty', 'prebuilds', 'win32-x64')),
           expect.stringContaining(path.join('node-pty', 'prebuilds', 'win32-arm64')),
         ],
