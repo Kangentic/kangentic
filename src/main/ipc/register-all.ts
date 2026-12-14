@@ -41,7 +41,7 @@ import { ShellResolver } from '../pty/spawn/shell-resolver';
 import { TerminalSubmitScheduler } from '../transition-engine/terminal-submit-scheduler';
 import { createPasteEngine } from '../pty/paste-engine';
 import { TerminalSubmit } from '../pty/terminal-submit';
-import { recordKangenticTyped } from '../automations/turn-end/typed-message-ledger';
+import { recordKangenticTyped, recordKangenticTypedFailed } from '../automations/turn-end/typed-message-ledger';
 import {
   registerProjectHandlers,
   cleanupProject as cleanupProjectImpl,
@@ -312,11 +312,14 @@ export function registerAllIpc(mainWindow: BrowserWindow, mcpServerHandle: McpHt
   }));
   const pasteEngine = createPasteEngine(sessionManager);
   // Every text Kangentic types into a session is recorded, so a Text match on
-  // the user's message never reads Kangentic's own words as theirs (#1078).
+  // the user's message never reads Kangentic's own words as theirs (#1078). A
+  // text that never went in is reported too, so the design guide's record of a
+  // column's message is taken back (#1448).
   const terminalSubmit = new TerminalSubmit(
     sessionManager,
     pasteEngine,
     (sessionId, text) => recordKangenticTyped(sessionManager, sessionId, text),
+    (sessionId, text) => recordKangenticTypedFailed(sessionManager, sessionId, text),
   );
   const terminalSubmitScheduler = new TerminalSubmitScheduler(sessionManager, terminalSubmit);
   const transcriptionService = new TranscriptionService();
