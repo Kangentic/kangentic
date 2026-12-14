@@ -642,8 +642,48 @@ describe('telling the app a host connected for the first time', () => {
     sessionManager.emit('remote-link', { hostId: 'host-1', state: 'reconnecting', detail: null });
     expect(heard).toEqual(['first']);
     sessionManager.emit('remote-link', { hostId: 'host-1', state: 'connected', detail: null });
+    await vi.advanceTimersByTimeAsync(REFUSAL_AFTER_HELLO_MS);
 
     expect(heard).toEqual(['first', 'reconnected']);
+  });
+
+  it('runs no reconnect pass for a hello the helper then refuses, so a held host does not run one on every redial', async () => {
+    const sessionManager = makeSessionManager();
+    const heard: string[] = [];
+    createRemoteHosting({
+      sessionManager: sessionManager as never,
+      projects: () => projectsOf([]),
+      onHostFirstConnected: () => heard.push('first'),
+      onHostReconnected: () => heard.push('reconnected'),
+      log: () => undefined,
+    });
+    sessionManager.emit('remote-link', { hostId: 'host-1', state: 'connected', detail: null });
+    await vi.advanceTimersByTimeAsync(REFUSAL_AFTER_HELLO_MS);
+
+    for (let redial = 0; redial < 3; redial += 1) {
+      sessionManager.emit('remote-link', { hostId: 'host-1', state: 'connected', detail: null });
+      sessionManager.emit('remote-link', { hostId: 'host-1', state: 'reconnecting', detail: 'This host is in use by another Kangentic installation (OTHER-PC).' });
+      await vi.advanceTimersByTimeAsync(REFUSAL_AFTER_HELLO_MS);
+    }
+    expect(heard).toEqual(['first']);
+
+    sessionManager.emit('remote-link', { hostId: 'host-1', state: 'connected', detail: null });
+    await vi.advanceTimersByTimeAsync(REFUSAL_AFTER_HELLO_MS);
+    expect(heard).toEqual(['first', 'reconnected']);
+  });
+
+  it('runs no first-connect pass for a host whose Remove began during the wait, and leaves the pass to the next connection', async () => {
+    const { sessionManager, connected, hosting } = hostingTellingUs();
+    sessionManager.emit('remote-link', { hostId: 'host-1', state: 'connected', detail: null });
+    const releaseStarts = hosting.holdStarts('host-1');
+    await vi.advanceTimersByTimeAsync(REFUSAL_AFTER_HELLO_MS);
+    expect(connected).toEqual([]);
+
+    // The Remove did not go through, and the link came back.
+    releaseStarts();
+    sessionManager.emit('remote-link', { hostId: 'host-1', state: 'connected', detail: null });
+    await vi.advanceTimersByTimeAsync(REFUSAL_AFTER_HELLO_MS);
+    expect(connected).toEqual(['host-1']);
   });
 
   it('does not count a hello that ends before the link has stayed up, so the next one that does still resumes the tasks', async () => {

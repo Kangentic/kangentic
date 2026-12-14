@@ -178,6 +178,12 @@ test('marks a remote project with its host, and warns above the board only while
   await expect(strip).toContainText('This host is in use by another Kangentic installation (OTHER-PC).');
   await expect(strip).not.toContainText('Build server is unreachable');
 
+  // The strip text is cut short when the other computer's name is long, so its tip holds the whole sentence.
+  await strip.locator('[data-testid="host-degraded-text"]').hover();
+  await expect(page.getByRole('tooltip')).toHaveText('This host is in use by another Kangentic installation (OTHER-PC).');
+  await page.mouse.move(0, 0);
+  await expect(page.getByRole('tooltip')).toHaveCount(0);
+
   // The chip's tip names the host and puts the held sentence where the state word would be.
   await chip.hover();
   await expect(chip).toHaveAccessibleDescription('Build server: This host is in use by another Kangentic installation (OTHER-PC).');

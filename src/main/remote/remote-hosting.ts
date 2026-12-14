@@ -189,13 +189,13 @@ export function createRemoteHosting(deps: RemoteHostingDeps): RemoteHosting {
   }));
   const status = new HostStatusBook({ onChange: (hostId) => deps.onHostsChanged?.(hostId) });
   const firstConnected = new Set<string>();
-  /** A hello that has not yet stayed up long enough to count as this run's first connection. */
-  const firstConnectTimers = new Map<string, ReturnType<typeof setTimeout>>();
-  const cancelFirstConnectWait = (hostId: string): void => {
-    const timer = firstConnectTimers.get(hostId);
+  /** A hello that has not yet stayed up long enough to count as a connection: this run's first, or a return. */
+  const connectedWaits = new Map<string, ReturnType<typeof setTimeout>>();
+  const cancelConnectedWait = (hostId: string): void => {
+    const timer = connectedWaits.get(hostId);
     if (!timer) return;
     clearTimeout(timer);
-    firstConnectTimers.delete(hostId);
+    connectedWaits.delete(hostId);
   };
   const startsHeld = new Set<string>();
   /** Hosts whose program is being replaced: a start there would land on the program about to exit. */
@@ -257,13 +257,21 @@ export function createRemoteHosting(deps: RemoteHostingDeps): RemoteHosting {
     // Once per host per run, when its link first stays up: tidy the versions of the program a host kept, and
     // once its recovery has taken back the agents a quit left running, see whether the program needs replacing.
     // The helper writes its hello before it can refuse, so a connected report that ends within
-    // REFUSAL_AFTER_HELLO_MS does not use up the one pass. The next connection that stays up still takes
-    // the agents back.
-    if (event.state === 'connected' && !firstConnected.has(event.hostId) && !firstConnectTimers.has(event.hostId)) {
+    // REFUSAL_AFTER_HELLO_MS counts as neither. It does not use up the one pass, and a host another
+    // installation holds does not run a reconnect pass on every redial. The next connection that stays
+    // up still takes the agents back.
+    if (event.state === 'connected' && !connectedWaits.has(event.hostId)) {
       const hostId = event.hostId;
       const timer = setTimeout(() => {
-        firstConnectTimers.delete(hostId);
-        if (firstConnected.has(hostId)) return;
+        connectedWaits.delete(hostId);
+        // A host being removed gets no pass, and is not marked, so an aborted Remove leaves the next one to run.
+        if (startsHeld.has(hostId)) return;
+        if (firstConnected.has(hostId)) {
+          void Promise.resolve(deps.onHostReconnected?.(hostId))
+            // report-ok: project recovery reports its own failure.
+            .catch(() => undefined);
+          return;
+        }
         firstConnected.add(hostId);
         void pruneOldProgramVersions(hostId);
         void Promise.resolve(deps.onHostFirstConnected?.(hostId))
@@ -273,13 +281,9 @@ export function createRemoteHosting(deps: RemoteHostingDeps): RemoteHosting {
           .then(() => programUpdater?.consider(hostId));
       }, REFUSAL_AFTER_HELLO_MS);
       timer.unref?.();
-      firstConnectTimers.set(hostId, timer);
-    } else if (event.state === 'connected' && firstConnected.has(event.hostId)) {
-      void Promise.resolve(deps.onHostReconnected?.(event.hostId))
-        // report-ok: project recovery reports its own failure.
-        .catch(() => undefined);
+      connectedWaits.set(hostId, timer);
     } else if (event.state !== 'connected') {
-      cancelFirstConnectWait(event.hostId);
+      cancelConnectedWait(event.hostId);
     }
   });
 
@@ -411,10 +415,11 @@ export function createRemoteHosting(deps: RemoteHostingDeps): RemoteHosting {
     connectHost,
     expectFirstConnect: (hostId) => {
       firstConnected.delete(hostId);
-      cancelFirstConnectWait(hostId);
+      cancelConnectedWait(hostId);
     },
     holdStarts: (hostId) => {
       startsHeld.add(hostId);
+      cancelConnectedWait(hostId);
       // A host being removed has no program to update: a watch on it ends, and an added-again host starts over.
       programUpdater?.forgetHost(hostId);
       return () => { startsHeld.delete(hostId); };

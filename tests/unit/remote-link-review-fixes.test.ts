@@ -4,6 +4,7 @@
  * it is handed, a spawn that gets no answer is killed on its host, the helper refuses and ends spawns
  * that are still starting, and redialNow cuts a backoff short.
  */
+import { Duplex } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LinkHub } from '../../src/main/remote/link/link-hub';
 import { RemoteLink } from '../../src/main/remote/link/remote-link';
@@ -627,6 +628,35 @@ describe('RemoteLink.redialNow', () => {
     expect(drops.length).toBeGreaterThan(0);
     for (const drop of drops) expect(drop.detail).toBeNull();
     expect(reports.some((report) => report.detail === 'reconnecting')).toBe(false);
+  });
+
+  it('reports no reason for every connection a redial drops, a pending handshake beside the active one included', async () => {
+    const { link, connect, helper, reports } = await connectedLinkWithLongBackoff();
+    const endpoint = (link as unknown as { endpoint: { attach(stream: Duplex): void } }).endpoint;
+    // A stream that swallows the hello and never answers stays pending next to the active connection.
+    endpoint.attach(new Duplex({ read() {}, write(_chunk, _encoding, done) { done(); } }));
+    reports.length = 0;
+
+    link.redialNow();
+
+    // Both connections were dropped inside the call, so both reported, and neither with a reason.
+    const dropReports = reports.filter((report) => report.state === 'reconnecting');
+    expect(dropReports).toHaveLength(2);
+    for (const report of reports) expect(report.detail).toBeNull();
+
+    await settle(200);
+    expect(connect).toHaveBeenCalledTimes(2);
+    expect(link.state).toBe('connected');
+    reports.length = 0;
+
+    // The quiet flag ended with the call: a later drop nobody asked for carries its reason.
+    helper.linkStreams[helper.linkStreams.length - 1].destroy();
+    await settle(200);
+
+    const laterDrop = reports.find((report) => report.state === 'reconnecting');
+    expect(laterDrop).toBeDefined();
+    expect(laterDrop?.detail).not.toBeNull();
+    expect(laterDrop?.detail).not.toBe('');
   });
 
   it('still reports the reason of a later drop nobody asked for', async () => {

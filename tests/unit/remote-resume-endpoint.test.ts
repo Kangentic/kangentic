@@ -231,12 +231,14 @@ describe('what cannot be replayed', () => {
         return null;
       },
     });
-    const previous = makeSide('link', { identity: { name: 'previous boot' } });
+    const previous = makeSide('link', { identity: { name: 'previous boot' }, ackEveryBytes: 1 });
     connect(previous, helper);
     await settle();
     for (let index = 0; index < 8; index += 1) helper.endpoint.send({ n: index }, Buffer.alloc(900, index));
     await settle();
     expect(helper.endpoint.stats.sendOffset).toBeGreaterThan(0);
+    // The new stream must reset this, so it has to have moved first.
+    expect(helper.endpoint.stats.acknowledgedOffset).toBeGreaterThan(0);
     previous.endpoint.detach();
     await settle();
 
