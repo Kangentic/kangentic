@@ -4167,10 +4167,6 @@ msgstr "未設定の場合はエージェント自身のレベルで実行しま
 msgid "Unset runs at the agent's recommended level."
 msgstr "未設定の場合はエージェントの推奨レベルで実行します。"
 
-#: src/renderer/components/settings/settings-registry.ts
-msgid "Unset runs high on Claude, else the agent's own level."
-msgstr ""
-
 #: src/renderer/components/settings/accounts/AccountRow.tsx
 #, fuzzy
 msgid "Usage"

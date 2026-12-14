@@ -4,8 +4,9 @@
  * A task has two agents when Settings > Artifacts names a Design agent: its own agent, which
  * writes its code and asks for designs, and its Design agent, which draws them. The two may be
  * different agents and models, so the role is read from the calling session and never from an
- * agent's name. The tool descriptions, the tool answers and the server instructions each say the
- * same rule, and all three read it from here, so they cannot drift.
+ * agent's name. What a task's own agent reads when it has a Design agent (its tool descriptions,
+ * the line its tool answers end on, its server instructions) comes from here, so those cannot
+ * drift. The descriptions a drawer or an unset caller reads stay with each tool.
  *
  * The rule: a design the owner will review or pick from before it is built (a mockup, a design
  * canvas, a change or a fix to one) is the Design agent's. Anything else an agent makes is its own
@@ -78,6 +79,7 @@ export const DESIGN_SEND_REFUSALS = {
   noneSet: 'No Design agent is set, so there is nobody to send this to. The owner chooses one in Settings, Artifacts. Until then, draw the design yourself with kangentic_artifact_original and kangentic_artifact_save.',
   fromDesignAgent: 'Refused: you are a Design agent, and a Design agent sends no messages. Draw what you were asked for and save it. The owner reads your canvas in the Artifacts view and sends you notes there.',
   noTask: 'This session belongs to no task. Pass taskId to say whose Design agent gets the message.',
+  otherProject: 'Your own task is in another project. Pass taskId to say which task\'s Design agent in this project gets the message.',
   takesNoSession: 'agent: "design" takes taskId and no sessionId: a task has one Design agent, and Kangentic finds it.',
   inToDo: (displayId: number): string => `Task #${displayId} is in To Do, where it has no folder for a Design agent to draw in. Move it out of To Do, then send again.`,
   inDone: (displayId: number): string => `Task #${displayId} is done, so its Design agent is not started. Move it out of Done, then send again.`,

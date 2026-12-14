@@ -186,13 +186,26 @@ export class PictureCaptureFailed extends Error {
 let lastCapture: Promise<void> = Promise.resolve();
 
 /**
+ * How long the next capture waits on one that has not ended. Past the bounded steps (a 20 s load,
+ * the ready wait, the resize), so only a `capturePage` that never answers reaches it.
+ */
+export const CAPTURE_QUEUE_RELEASE_MS = 60_000;
+
+/**
  * One capture at a time, in the order asked. Each holds a hidden page of its own, and ten of them
- * drawn at once made Chromium fail one with a bare compositor error (#1449).
+ * drawn at once made Chromium fail one with a bare compositor error (#1449). A capture that never
+ * ends holds the queue only until the release, so it cannot stop every later picture.
  */
 function inCaptureOrder<T>(work: () => Promise<T>): Promise<T> {
   const running = lastCapture.then(work);
+  let release: ReturnType<typeof setTimeout> | undefined;
+  const released = new Promise<void>((resolve) => {
+    release = setTimeout(resolve, CAPTURE_QUEUE_RELEASE_MS);
+    release.unref?.();
+  });
   // report-ok: the same rejection goes to the capture's own caller; the next capture only waits for it to end
-  lastCapture = running.then(() => undefined, () => undefined);
+  const ended = running.then(() => undefined, () => undefined).finally(() => clearTimeout(release));
+  lastCapture = Promise.race([ended, released]);
   return running;
 }
 
@@ -268,7 +281,7 @@ export async function artifactPicture(
 }
 
 /** The version a draft's files are asked for under. No version holds them, so the number names nothing. */
-export const DRAFT_PICTURE_VERSION = 1;
+const DRAFT_PICTURE_VERSION = 1;
 
 /**
  * One board of files no version lists as one: a folder an agent has not saved yet, or one HTML

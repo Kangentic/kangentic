@@ -3610,10 +3610,6 @@ msgstr "未設定時沿用代理本身的層級。"
 msgid "Unset runs at the agent's recommended level."
 msgstr "未設定時沿用代理建議的層級。"
 
-#: src/renderer/components/settings/settings-registry.ts
-msgid "Unset runs high on Claude, else the agent's own level."
-msgstr ""
-
 #: src/renderer/components/settings/accounts/AccountRow.tsx
 #, fuzzy
 msgid "Usage"

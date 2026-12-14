@@ -20,6 +20,7 @@ import { localArtifactFs } from '../../src/main/artifacts/local/artifact-fs';
 import { closeArtifactBuild } from '../../src/main/artifacts/local/artifact-builds';
 import { ARTIFACT_ROUTING_LINE, DESIGN_SAVED_ROUTING_LINE, READ_ROUTING_LINE } from '../../src/main/artifacts/design-roles';
 import { linkBoardManifest } from '../../src/main/artifacts/local/artifact-originals';
+import { MAX_ARTIFACT_FILE_BYTES, MAX_ARTIFACT_VERSION_BYTES } from '../../src/shared/artifacts/local-artifacts';
 import { MAX_BOARD_TITLE_LENGTH } from '../../src/shared/artifacts/canvas-manifest';
 import { agentPathsForProject } from '../../src/main/remote/host-paths';
 import type { CommandContext } from '../../src/main/agent/commands/types';
@@ -638,6 +639,66 @@ describe('local artifact MCP handlers', () => {
       expect(lastLine(read.message)).toContain('Copy the folder somewhere of your own to change it');
     });
 
+    describe('an Original, and a picture', () => {
+      const PANE_PAGE = {
+        name: 'Checkout', kind: 'web' as const, url: 'http://localhost:3000/checkout', captured: true as const,
+        files: [
+          { path: 'index.html', bytes: Buffer.from('<h1>The checkout page</h1>') },
+          linkBoardManifest('Checkout', 1440),
+        ],
+      };
+      const delivered = async (bytes: Buffer) => ({ filePath: '/work/.kangentic/captures/s/artifact-1.png', fileUri: 'file:///work', bytes: bytes.byteLength, location: 'local' as const });
+
+      it('ends an Original with the saved-design line for the task\'s own agent, new or added to a canvas, and for no other caller', async () => {
+        const orchestrator: CommandContext = { ...makeContext(db, projectPath, task.id), designRole: 'orchestrator', capturedOriginal: PANE_PAGE };
+        const screenshot = path.join(root, 'home-screen.png');
+        fs.writeFileSync(screenshot, Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+
+        const fromPath = await handleArtifactOriginal({ path: screenshot }, orchestrator);
+        const fromPane = await handleArtifactOriginal({ name: 'Checkout page' }, orchestrator);
+        const saved = await handleArtifactSave({ path: writeCanvas('first-screen', 'Pricing'), name: 'Pricing page' }, orchestrator);
+        const artifactId = (saved.data as { artifactId: string }).artifactId;
+        const intoCanvas = await handleArtifactOriginal({ artifactId, name: 'Checkout screen' }, orchestrator);
+
+        for (const answer of [fromPath, fromPane, intoCanvas]) {
+          expect(answer.success).toBe(true);
+          expect(lastLine(answer.message)).toBe(DESIGN_SAVED_ROUTING_LINE);
+          expect(answer).not.toHaveProperty('routing');
+        }
+
+        for (const designRole of ['drawer' as const, 'unset' as const, undefined]) {
+          const other: CommandContext = { ...orchestrator, designRole };
+          const answers = [
+            await handleArtifactOriginal({ path: screenshot, name: `Shot ${String(designRole)}` }, other),
+            await handleArtifactOriginal({ artifactId, name: `Screen ${String(designRole)}` }, other),
+          ];
+          for (const answer of answers) {
+            expect(answer.success).toBe(true);
+            expect(answer.message).not.toContain('Design agent');
+          }
+        }
+      });
+
+      it('ends a picture with the line that sends a design to the Design agent for the task\'s own agent only', async () => {
+        const image = { toPNG: () => Buffer.from('png'), getSize: () => ({ width: 1280, height: 640 }) } as unknown as Awaited<ReturnType<typeof artifactPicture>>;
+        const base: CommandContext = { ...makeContext(db, projectPath, task.id), savePicture: vi.fn(delivered) };
+        const saved = await handleArtifactSave({ path: writeCanvas('drawn', 'Pricing'), name: 'Pricing page' }, base);
+        const artifactId = (saved.data as { artifactId: string }).artifactId;
+
+        vi.mocked(artifactPicture).mockResolvedValueOnce(image);
+        const orchestrated = await handleArtifactPicture({ artifactId }, { ...base, designRole: 'orchestrator' });
+        expect(orchestrated.success).toBe(true);
+        expect(lastLine(orchestrated.message)).toBe(ARTIFACT_ROUTING_LINE);
+
+        for (const designRole of ['drawer' as const, 'unset' as const, undefined]) {
+          vi.mocked(artifactPicture).mockResolvedValueOnce(image);
+          const answer = await handleArtifactPicture({ artifactId }, { ...base, designRole });
+          expect(answer.success).toBe(true);
+          expect(answer.message).not.toContain('Design agent');
+        }
+      });
+    });
+
     it('leaves an error as it is', async () => {
       const context: CommandContext = { ...makeContext(db, projectPath, task.id), designRole: 'orchestrator' };
       const refused = await handleArtifactRead({ artifactId: 'not an id' }, context);
@@ -865,6 +926,129 @@ describe('local artifact MCP handlers', () => {
         expect(requested).toContain('/home/dev/app/drawing');
         expect(vi.mocked(draftPicture)).not.toHaveBeenCalled();
         expect((await handleArtifactPicture({ path: '/home/dev/app/drawing' }, { ...context, hostAccess: () => null })).error).toBe(hostUnavailableRefusal().message);
+      });
+
+      // A file past a file's limit is copied, never loaded, so a picture reads it whole only when it fits a version.
+      describe('a large file beside the board', () => {
+        /** A board file of `size` bytes, made without writing them. */
+        function writeLarge(folder: string, name: string, size: number): string {
+          const file = path.join(folder, name);
+          fs.writeFileSync(file, '');
+          fs.truncateSync(file, size);
+          return file;
+        }
+
+        /** The one-off address's answer for `file` while the picture is drawn; `beforeFetch` runs first. */
+        function drawFetching(file: string, beforeFetch: () => void = () => {}): { answer: () => { status: number; bytes: number } | null } {
+          let result: { status: number; bytes: number } | null = null;
+          vi.mocked(draftPicture).mockImplementationOnce(async (urlFor) => {
+            const viewer = new URL(urlFor({ v: '1' }));
+            beforeFetch();
+            const response = await fetch(`${viewer.origin}/a/${viewer.searchParams.get('a')}/v1/${file}`);
+            result = { status: response.status, bytes: (await response.arrayBuffer()).byteLength };
+            return image;
+          });
+          return { answer: () => result };
+        }
+
+        it('serves a file past a file\'s limit that still fits a version', async () => {
+          const context: CommandContext = { ...makeContext(db, projectPath, task.id), savePicture: vi.fn(delivered) };
+          const folder = writeCanvas('unsaved', 'Pricing');
+          const size = MAX_ARTIFACT_FILE_BYTES + 1024;
+          writeLarge(folder, 'backdrop.bin', size);
+          const drawn = drawFetching('backdrop.bin');
+
+          const answer = await handleArtifactPicture({ path: folder, file: 'boards/pricing.html' }, context);
+
+          expect(answer.success).toBe(true);
+          expect(drawn.answer()).toEqual({ status: 200, bytes: size });
+        });
+
+        it('leaves out a file past a version\'s limit, and still draws the board', async () => {
+          const context: CommandContext = { ...makeContext(db, projectPath, task.id), savePicture: vi.fn(delivered) };
+          const folder = writeCanvas('unsaved', 'Pricing');
+          writeLarge(folder, 'movie.bin', MAX_ARTIFACT_VERSION_BYTES + 1);
+          const drawn = drawFetching('movie.bin');
+
+          const answer = await handleArtifactPicture({ path: folder, file: 'boards/pricing.html' }, context);
+
+          expect(answer.success).toBe(true);
+          expect(drawn.answer()?.status).toBe(404);
+          expect(context.savePicture).toHaveBeenCalledTimes(1);
+        });
+
+        it('leaves out a file the agent removed after the folder was listed, and never throws', async () => {
+          const context: CommandContext = { ...makeContext(db, projectPath, task.id), savePicture: vi.fn(delivered) };
+          const folder = writeCanvas('unsaved', 'Pricing');
+          const large = writeLarge(folder, 'backdrop.bin', MAX_ARTIFACT_FILE_BYTES + 1024);
+          const drawn = drawFetching('backdrop.bin', () => fs.rmSync(large, { force: true }));
+
+          const answer = await handleArtifactPicture({ path: folder, file: 'boards/pricing.html' }, context);
+
+          expect(answer.success).toBe(true);
+          expect(drawn.answer()?.status).toBe(404);
+        });
+
+        it('reads a remote project\'s large file through the host, and leaves it out when the host is gone', async () => {
+          const shellFolder = path.join(root, 'shell');
+          const hostFolder = '/home/dev/app/drawing';
+          const largeHostPath = `${hostFolder}/backdrop.bin`;
+          const largeSize = MAX_ARTIFACT_FILE_BYTES + 5;
+          const page = Buffer.from('<h1>Pricing</h1>');
+          const largeBytes = Buffer.from('host-backdrop');
+          const reads: Array<{ path: string; max: string }> = [];
+          // The listing script and the read script, told apart by their arguments (see host-transfer.ts).
+          const runCommand = async (request: { args: string[] }) => {
+            const [, , , target, offsetOrMax, , max] = request.args;
+            const reply = (stdout: string) => ({ code: 0, stdout, stderr: '', timedOut: false });
+            if (target === hostFolder) return reply(['KG:file:boards/pricing.html', 'KG:file:backdrop.bin', 'KG:ok'].join('\n'));
+            if (target === `${hostFolder}/boards/pricing.html`) return reply(`KG:size:${page.length}\nKG:out:${page.toString('base64')}`);
+            if (target === largeHostPath) {
+              reads.push({ path: target, max });
+              if (max === String(MAX_ARTIFACT_FILE_BYTES)) return reply(`KG:size:${largeSize}\nKG:toobig`);
+              if (max === String(MAX_ARTIFACT_VERSION_BYTES)) return reply(`KG:size:${largeBytes.length}\nKG:out:${largeBytes.toString('base64')}`);
+              return reply(`KG:size:${largeSize}\nKG:out:`);
+            }
+            return reply(`KG:missing ${String(offsetOrMax)}`);
+          };
+          const context: CommandContext = {
+            ...makeContext(db, shellFolder, task.id),
+            savePicture: vi.fn(delivered),
+            agentPaths: () => agentPathsForProject({ path: shellFolder, remote: { hostId: 'host-1', path: '/home/dev/app' } as never }),
+            hostAccess: () => ({ runCommand }) as never,
+          };
+          const fetched: Array<{ status: number; text: string }> = [];
+          vi.mocked(draftPicture).mockImplementationOnce(async (urlFor) => {
+            const viewer = new URL(urlFor({ v: '1' }));
+            const response = await fetch(`${viewer.origin}/a/${viewer.searchParams.get('a')}/v1/backdrop.bin`);
+            fetched.push({ status: response.status, text: await response.text() });
+            return image;
+          });
+
+          const answer = await handleArtifactPicture({ path: hostFolder, file: 'boards/pricing.html' }, context);
+
+          expect(answer.error).toBeUndefined();
+          expect(fetched).toEqual([{ status: 200, text: 'host-backdrop' }]);
+          // The picture read it whole, at a version's limit and not a file's, from the host's path.
+          expect(reads).toContainEqual({ path: largeHostPath, max: String(MAX_ARTIFACT_VERSION_BYTES) });
+          expect(fs.existsSync(path.join(root, 'shell', 'drawing'))).toBe(false);
+
+          // With no access to the host when the picture reads, the file is left out and the board is still drawn.
+          let hostReachable = true;
+          const flaky: CommandContext = { ...context, hostAccess: () => (hostReachable ? ({ runCommand }) as never : null) };
+          const gone: Array<{ status: number }> = [];
+          vi.mocked(draftPicture).mockImplementationOnce(async (urlFor) => {
+            // The listing is done; from here the picture's own read finds no host.
+            hostReachable = false;
+            const viewer = new URL(urlFor({ v: '1' }));
+            const response = await fetch(`${viewer.origin}/a/${viewer.searchParams.get('a')}/v1/backdrop.bin`);
+            gone.push({ status: response.status });
+            return image;
+          });
+          const second = await handleArtifactPicture({ path: hostFolder, file: 'boards/pricing.html' }, flaky);
+          expect(second.success, second.error).toBe(true);
+          expect(gone).toEqual([{ status: 404 }]);
+        });
       });
 
       it('stops serving the files when the picture fails, and says what to do next', async () => {

@@ -2,7 +2,7 @@
  * An artifact's picture (#1370). The Timeline lays it over the board while its
  * slider moves, so a picture shorter than its board left a white strip below it.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LocalArtifact } from '../../src/shared/types';
 
 const page = vi.hoisted(() => ({
@@ -33,6 +33,8 @@ const page = vi.hoisted(() => ({
   openedUrls: [] as string[],
   /** How many of the next capturePage calls throw, as Chromium does under load. */
   captureThrows: 0,
+  /** How many of the next capturePage calls never settle, as one that Chromium never answers. */
+  captureHangs: 0,
   /** A viewer URL whose page throws before it draws anything. */
   brokenUrl: null as string | null,
 }));
@@ -84,6 +86,10 @@ const drawOn = vi.hoisted(() => async (
         return true;
       },
       capturePage: async (rect?: { x: number; y: number; width: number; height: number }) => {
+        if (page.captureHangs > 0) {
+          page.captureHangs -= 1;
+          return new Promise(() => undefined);
+        }
         if (page.captureThrows > 0) {
           page.captureThrows -= 1;
           throw new Error('UnknownVizError');
@@ -100,7 +106,7 @@ const drawOn = vi.hoisted(() => async (
     });
   });
 
-const { artifactPicture, artifactStill, cropOnPage, draftPicture, keptStillCache, PictureCaptureFailed, PictureSelectorMiss } = await import('../../src/main/artifacts/local/artifact-still');
+const { artifactPicture, artifactStill, CAPTURE_QUEUE_RELEASE_MS, cropOnPage, draftPicture, keptStillCache, PictureCaptureFailed, PictureSelectorMiss } = await import('../../src/main/artifacts/local/artifact-still');
 
 const artifact = {
   id: 'aaaaaaaaaaaa',
@@ -285,6 +291,54 @@ describe('pictures drawn one at a time', () => {
     expect(failure).toBeInstanceOf(PictureCaptureFailed);
     // Chromium's own error rides along for the report, never for the agent.
     expect((failure as Error).cause).toMatchObject({ message: 'UnknownVizError' });
+  });
+});
+
+// One capturePage that never answered held the queue, so no card still, board still, Copy image
+// or picture drew again until restart. The queue waits on a capture for CAPTURE_QUEUE_RELEASE_MS.
+// Ordering while captures end normally is pinned above ('holds one hidden page at a time').
+// This runs last among the capture tests: the hung capture stays pending for the rest of the
+// file (its hidden page is never released), which no later capture test depends on.
+describe('a capture that never ends', () => {
+  const viewerUrlFor = (name: string) => async () => () => `http://127.0.0.1/${name}`;
+
+  beforeEach(() => {
+    page.openedUrls = [];
+    page.capturedAt = [];
+    page.captureHangs = 0;
+    page.brokenUrl = null;
+    page.stillHeight = '900';
+    page.stillWidth = undefined;
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    page.captureHangs = 0;
+  });
+
+  it('holds the next capture until the release, then lets it draw', async () => {
+    page.captureHangs = 1;
+    // Not awaited: it never settles.
+    void artifactPicture(artifact, viewerUrlFor('hung'), 1, 0);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(page.openedUrls).toEqual(['http://127.0.0.1/hung']);
+    expect(page.captureHangs).toBe(0);
+
+    const second = artifactPicture(artifact, viewerUrlFor('second'), 1, 0);
+    let secondDone = false;
+    void second.then(() => { secondDone = true; });
+
+    // Just short of the release, the second capture has not opened a page.
+    await vi.advanceTimersByTimeAsync(CAPTURE_QUEUE_RELEASE_MS - 1_000);
+    expect(page.openedUrls).toEqual(['http://127.0.0.1/hung']);
+    expect(secondDone).toBe(false);
+
+    // Past it, the second draws and finishes.
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(await second).not.toBeNull();
+    expect(page.openedUrls).toEqual(['http://127.0.0.1/hung', 'http://127.0.0.1/second']);
+    expect(page.capturedAt).toHaveLength(1);
   });
 });
 

@@ -122,7 +122,7 @@ export function registerSteeringTools(
    * A taskId that names no task. A model sometimes writes the word where it means to leave the
    * field out: a live Haiku run sent `taskId: "null"` for its own task and was refused (#1449).
    */
-  function namesNoTask(taskId: string | undefined): taskId is undefined {
+  function namesNoTask(taskId: string | undefined): boolean {
     return taskId === undefined || ['', 'null', 'undefined', 'none'].includes(taskId.trim().toLowerCase());
   }
 
@@ -138,8 +138,12 @@ export function registerSteeringTools(
     input: { taskId: string | undefined; message: string; deliverWhen: SessionSendDeliverWhen },
   ): Promise<McpToolResult> {
     const callerTaskId = resolveCallerTaskId({ callerSessionId, sessions }) ?? null;
+    const ownTask = namesNoTask(input.taskId);
+    // The caller's own task lives in its own project, so another project's send names its task.
+    const callerProjectId = callerSessionId ? sessions.getSessionProjectId(callerSessionId) ?? null : null;
+    if (ownTask && callerTaskId && callerProjectId !== null && callerProjectId !== project.projectId) return errorResult(DESIGN_SEND_REFUSALS.otherProject);
     // With no taskId it is the caller's own task: the one send a task's agent makes about itself.
-    const reference = namesNoTask(input.taskId) ? callerTaskId : input.taskId;
+    const reference = ownTask ? callerTaskId : input.taskId;
     if (!reference) return errorResult(DESIGN_SEND_REFUSALS.noTask);
     const task = resolveTask(new TaskRepository(context.getProjectDb()), reference);
     if (!task) {
@@ -163,7 +167,7 @@ export function registerSteeringTools(
           error: error ?? null,
           caller_session_id: callerSessionId ?? null,
           caller_task_id: callerTaskId,
-          caller_project_id: callerSessionId ? sessions.getSessionProjectId(callerSessionId) ?? null : null,
+          caller_project_id: callerProjectId,
         });
       } catch (caught) {
         // The message is not undone for a log row that could not be written.
