@@ -277,8 +277,8 @@ change.
 
 Delete what the owner asked for, which cannot be undone. With `version`, that one version; with
 `olderThan`, every version before that one, which stays; with neither, the whole artifact and its
-Original. A version that is all the artifact holds is refused, with the whole delete named instead,
-so no empty card is left. It runs the Artifacts view's own delete (`removeArtifactParts`,
+Original. The only version of an artifact that has no Original is refused, with the whole delete
+named instead, so no empty card is left. It runs the Artifacts view's own delete (`removeArtifactParts`,
 `artifact-actions.ts`): the task's lock, the server forgetting what went, and every open view
 told. Deleted numbers are never used again.
 
