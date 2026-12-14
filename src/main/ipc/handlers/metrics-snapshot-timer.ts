@@ -3,7 +3,9 @@ import { SessionRepository } from '../../db/repositories/session-repository';
 import { UsageHistoryRepository } from '../../db/repositories/usage-history-repository';
 import { timeSyncWork } from '../../diagnostics/event-loop-lag';
 import { captureSessionMetrics, captureWorkflowAgentUsage } from './session-metrics';
-import { isWorkflowAgentSession } from '../../../shared/sessions/session-owner';
+import { isDesignAgentSession, isWorkflowAgentSession } from '../../../shared/sessions/session-owner';
+import { DesignAgentUsageRepository } from '../../db/repositories/design-agent-usage-repository';
+import { captureDesignAgentUsage } from '../../artifacts/design-agent-usage';
 import type { SessionManager } from '../../pty/session-manager';
 import type { Session } from '../../../shared/types';
 import { writeTransaction } from '../../db/transaction';
@@ -74,12 +76,18 @@ function snapshotRunningSessions(sessionManager: SessionManager): void {
       const db = getProjectDb(projectId);
       const sessionRepo = new SessionRepository(db);
       const usageHistoryRepo = new UsageHistoryRepository(db);
+      const designAgentUsageRepo = new DesignAgentUsageRepository(db);
       const snapshotProjectBatch = writeTransaction(db, () => {
         for (const session of sessions) {
           try {
             // A workflow's agent has no sessions row; its spend has its own writer.
             if (isWorkflowAgentSession(session)) {
               captureWorkflowAgentUsage(sessionManager, usageHistoryRepo, session);
+              continue;
+            }
+            // Nor has a Design agent; its spend has its own table and writer.
+            if (isDesignAgentSession(session)) {
+              captureDesignAgentUsage(sessionManager, designAgentUsageRepo, session);
               continue;
             }
             // The session's own record with no fallback (see resolveOwnSessionRecord).

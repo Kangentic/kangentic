@@ -48,6 +48,11 @@ export interface AnswerAgentRowsProps {
    * Model row shows it as its placeholder and is optional, like Effort's default.
    */
   defaultModel?: string | null;
+  /**
+   * The effort the run takes when none is chosen (the Design agent's adapter pick), shown as
+   * the Effort row's placeholder while the chosen model offers it.
+   */
+  defaultEffort?: string | null;
 }
 
 /**
@@ -66,7 +71,7 @@ export interface AnswerAgentRowsProps {
  * where the run takes a model, are both required: nothing spends on an agent
  * nobody chose, and there is no project fallback.
  */
-export function AnswerAgentRows({ choice, capability = 'answer', capableAgents, onChange, settingIds, testIdPrefix, unsetLabel, defaultModel = null }: AnswerAgentRowsProps) {
+export function AnswerAgentRows({ choice, capability = 'answer', capableAgents, onChange, settingIds, testIdPrefix, unsetLabel, defaultModel = null, defaultEffort = null }: AnswerAgentRowsProps) {
   const { t } = useLingui();
   // The chosen agent: the configured one when it is installed and capable (the
   // caller's `capableAgents`), so a choice the picker cannot offer reads as
@@ -94,11 +99,11 @@ export function AnswerAgentRows({ choice, capability = 'answer', capableAgents, 
   // model is required: nothing runs on a default nobody chose.
   const takesModel = chosen !== null && (interactive ? supportsModelOverride : chosen.answerCapabilities?.model === true);
   // Effort shows wherever the run passes it on AND the CLI reports levels.
-  // Unset runs at the adapter's recommended level (an answer run) or the CLI's
-  // own (an interactive one), shown as the placeholder, so leaving it alone is a
-  // choice the user can see.
+  // Unset runs at the adapter's recommended level (an answer run), the caller's
+  // default (the Design agent's) or the CLI's own (any other interactive one),
+  // shown as the placeholder, so leaving it alone is a choice the user can see.
   const takesEffort = chosen !== null && (interactive || chosen.answerCapabilities?.effort === true) && effortLevels.length > 0;
-  const recommendedEffort = interactive ? undefined : chosen?.answerCapabilities?.defaultEffort;
+  const recommendedEffort = interactive ? defaultEffort : chosen?.answerCapabilities?.defaultEffort;
   const effortDefault = recommendedEffort && effortLevels.includes(recommendedEffort) ? recommendedEffort : null;
   // The default model's name as the picker's row shows it ("Opus"), for the placeholder.
   // The version an alias runs today stays in the picker, so an unset field names

@@ -399,6 +399,9 @@ export class ClaudeAdapter implements AgentAdapter {
   // Anthropic draws Claude Design with Opus, and its model guide starts most work there. The
   // `--model` alias follows each Opus release.
   readonly designModel = 'opus';
+  // Measured on one brief (#1449): high drew the app's real screens at full width and checked
+  // every board, where medium drew them narrower and left a board unchecked.
+  readonly designEffort = 'high';
   // Claude streams account-wide rate-limit windows in its status line, so the
   // ContextBar shows the rate-limit pill for any Claude session using the shared
   // global snapshot - even a freshly spawned one that has not reported its own yet.

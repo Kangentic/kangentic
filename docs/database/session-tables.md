@@ -1,7 +1,7 @@
 ---
 type: Reference
 title: Session tables
-description: Schema and invariants for sessions (status, suspended_by, PTY grid, tool_breakdown), usage_history per-leg cost deltas, transcript chunks, handoffs, session_messages_sent, session_typed_messages, design_guide_deliveries, the conversation_turn_usage and turn_spawn_links token ledger, session_activity_intervals, and command_terminal_history.
+description: Schema and invariants for sessions (status, suspended_by, PTY grid, tool_breakdown), usage_history per-leg cost deltas, transcript chunks, handoffs, session_messages_sent, session_typed_messages, design_guide_deliveries, design_agent_usage, the conversation_turn_usage and turn_spawn_links token ledger, session_activity_intervals, and command_terminal_history.
 tags: [database, schema, sessions, usage]
 sources:
   - resource: src/main/db/migrations/project-schema.ts
@@ -10,6 +10,8 @@ sources:
   - resource: src/main/db/repositories/session-typed-message-repository.ts
   - resource: src/main/db/repositories/design-guide-delivery-repository.ts
   - resource: src/main/artifacts/design-guide-delivery.ts
+  - resource: src/main/db/repositories/design-agent-usage-repository.ts
+  - resource: src/main/artifacts/design-agent-usage.ts
     title: when the design guide goes to an agent
   - resource: src/main/held-messages/held-messages.ts
     title: held messages, the log's held rows
@@ -312,6 +314,38 @@ Which agent conversations have the design guide, the Settings > Artifacts text e
 `guide_hash` is a SHA-256 of the trimmed guide as sent. A message carries the guide when the conversation has no row or a different hash, which is what an edit in Settings makes. A compaction deletes the row (the `Compact` event), since it summarizes the message the guide was in, and so the next message carries the guide again. A text that carried the guide and never went in (`TerminalSubmit` reports it through `recordKangenticTypedFailed`) deletes the row the same way. Only an agent that reports its compactions (`AgentAdapter.reportsCompaction`) keeps a row past the session, so any other agent gets the guide again in each new session. A session whose agent has not reported a conversation id yet is tracked in memory and gets its row once the id arrives. Each insert prunes rows older than 30 days (`GUIDE_DELIVERY_KEPT_MS`). A row that cannot be read sends the guide. A guide that reached the session another way is recorded too: every text Kangentic gives a task's session passes `recordKangenticTypedInProject`, and `noteGuideGiven` writes the row for a `<design_guide>` block it finds there, which covers a column message and a held message's first delivery.
 
 Repository: `DesignGuideDeliveryRepository` in `src/main/db/repositories/design-guide-delivery-repository.ts`; the decision is in `src/main/artifacts/design-guide-delivery.ts`.
+
+## design_agent_usage table
+
+What each Design agent session spent (#1449), one row per session. A task's Design agent is a session with no `sessions` row, so `usage_history` and the task's stats never see its cost. One measured canvas run spent $10.04 of its $11.16 there. This table is the capture only. It is separate from `usage_history`, whose every aggregate reads as session usage, so no figure in the app changes until a reader is written for it.
+
+| Column | Type | Constraints | Default |
+|--------|------|-------------|---------|
+| session_id | TEXT | PRIMARY KEY | |
+| task_id | TEXT | NOT NULL | |
+| conversation_id | TEXT | | NULL |
+| agent | TEXT | | NULL |
+| model_id | TEXT | | NULL |
+| model_display_name | TEXT | | NULL |
+| effort | TEXT | | NULL |
+| session_started_at | TEXT | NOT NULL | |
+| recorded_at | TEXT | NOT NULL | |
+| cumulative_cost_usd | REAL | NOT NULL | |
+| cumulative_duration_ms | INTEGER | | NULL |
+| context_input_tokens | INTEGER | NOT NULL | |
+| context_output_tokens | INTEGER | NOT NULL | |
+| tool_call_count | INTEGER | NOT NULL | |
+| compaction_count | INTEGER | NOT NULL | |
+
+Index: `idx_design_agent_usage_task` on (task_id, session_started_at).
+
+`session_id` is the PTY session id, and `task_id` is the task the agent draws for (`Session.designAgentFor`), with no foreign key: spend outlives a deleted task, as `usage_history`'s does. `conversation_id` is the agent's own conversation id, which a resumed Design agent shares with the session before it.
+
+`cumulative_cost_usd` and `cumulative_duration_ms` are the CLI's running readings for the whole conversation, stored as reported. A resumed session starts from where the last one ended, so a sum of the column counts a conversation once per session. A reader takes the highest reading per conversation, or the difference from the session before it, which is what `usage_history` stores. The two token columns are the context window at the last capture, not tokens consumed, as in `usage_history`. `effort` is the status line's level, else the one the session was started with (the Settings choice, else the adapter's `designEffort`). NULL is the CLI's own level.
+
+`captureDesignAgentUsage` (`src/main/artifacts/design-agent-usage.ts`) upserts the row at three points: the 45 s metrics snapshot, the synchronous quit path, and each Design agent end, before the session leaves the session manager and its readings with it. A session whose agent reported no usage writes no row.
+
+Repository: `DesignAgentUsageRepository` in `src/main/db/repositories/design-agent-usage-repository.ts`.
 
 ## conversation_turn_usage table
 

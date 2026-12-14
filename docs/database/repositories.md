@@ -389,6 +389,15 @@ The aggregation is pushed into SQL (replacing the old raw-row `listRowsAfter` + 
 
 Each read is a retrieval worker call (`usage.read`), so two failures look alike and are handled apart. In an app-wide read, a project whose database read throws is listed in `skippedProjects`, and none of its reads reach the totals, because a project's reads join them only after every one has answered. A `RetrievalUnavailableError` is not that project's fault, since the worker answers every project or none. The service stops at the first one, logs a single line, and flags the payload `indexRestarting`. The dashboard keeps its last figures under one line saying the index is restarting, and its regular refetch picks the worker back up. The MCP tool returns an error.
 
+## DesignAgentUsageRepository
+
+Operates on a per-project DB. What each Design agent session spent (#1449), in the [`design_agent_usage` table](session-tables.md#design_agent_usage-table). A Design agent has no `sessions` row, so `UsageHistoryRepository` and the task's stats never see it. Nothing reads these rows into a total yet.
+
+| Method | Description |
+|--------|-------------|
+| `record(input)` | Insert or UPSERT one session's latest readings, keyed by its PTY session id. Called by `captureDesignAgentUsage` (`src/main/artifacts/design-agent-usage.ts`) from the 45 s metrics snapshot, the synchronous quit path and each Design agent end. A conversation id, agent, model, effort or duration the capture no longer has keeps the stored one |
+| `listForTask(taskId)` | A task's Design agent sessions, oldest first |
+
 ## DevPortRepository
 
 Operates on the global DB (`getGlobalDb()`), like `ProjectRepository`. Deliberately
