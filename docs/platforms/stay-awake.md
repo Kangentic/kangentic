@@ -85,7 +85,7 @@ holding `NoIdleSleepAssertion named: "Electron"`. Electron's API takes no reason
 
 App Nap is a separate mechanism with its own holder ([macOS](macos.md#app-nap-while-an-agent-works)):
 main, the pty host and the retrieval worker each hold an `NSProcessInfo` activity that allows idle
-sleep while a session is active. The App Nap and Stay awake modules do not import each other. Held together they are harmless, since the assertion
+sleep while a session is active, local or on an SSH host (the pty host's follows a remote agent through the SSH router). The App Nap and Stay awake modules do not import each other. Held together they are harmless, since the assertion
 already makes the app ineligible for App Nap, and with Stay awake off the activity still keeps the
 app out of App Nap.
 

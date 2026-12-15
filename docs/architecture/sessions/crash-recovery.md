@@ -136,7 +136,8 @@ it through `PtyHostClient`: ordered commands, id-matched requests, ordered event
   the desktop notifier fold those exits into one "Terminals restarted" notice. The host restarts at
   once (then after 1, 5 and 15 s). Every renderer's port died with the old host, so main issues each
   a new one (`renderer-ports-lost`), then replays each renderer's focus set and the tap set, and the
-  lost agent sessions resume (see Crash Recovery above). A preload whose port is replaced fails the
+  host's SSH links are added back with each working remote session's activity sent again, so its
+  App Nap hold covers those agents too. The lost agent sessions resume (see Crash Recovery above). A preload whose port is replaced fails the
   scrollback requests the old host never answered, which the renderer's existing rejection paths
   handle. After five crashes the same core runs in main for the rest of the run, which is how
   terminals ran before the host existed; each renderer's port then ends in main, so only there does
