@@ -36,6 +36,7 @@ import type {
   StoredCliTarget,
   SessionIdCreation,
   AgentStartupScreen,
+  SpawnFolderTrust,
   SpawnHookTrust,
 } from '../../shared/types';
 import type { UserSetupMatch } from '../../shared/error-reporting/user-configuration-error';
@@ -1014,6 +1015,19 @@ export interface AgentAdapter {
    * Default (if not implemented): no value, and no report tag.
    */
   takeSpawnHookTrust?(sessionId: string): SpawnHookTrust | null;
+
+  /**
+   * Optional: what came of the folder trust `ensureTrust` recorded for the
+   * command `buildCommand` built for this session
+   * (`SpawnCommandOptions.ptySessionId`). For an agent whose CLI stops at a
+   * question about a folder it has no answer for (Codex), so a launch report
+   * that names that screen can say whether the entry was written.
+   * `performSpawn` takes it once onto the session row, and the adapter forgets
+   * it there or at `removeHooks`.
+   *
+   * Default (if not implemented): no value, and no report tag.
+   */
+  takeSpawnFolderTrust?(sessionId: string): SpawnFolderTrust | null;
 
   /**
    * Detect whether the agent has produced its first meaningful output.

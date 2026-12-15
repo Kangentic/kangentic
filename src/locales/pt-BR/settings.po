@@ -1760,6 +1760,11 @@ msgstr "Para um agente cuja inicialização falhou ou atrasou, se a CLI dele con
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "For an agent whose start failed or ran late, whether Kangentic marked its folder trusted for its CLI (never which folder)"
+msgstr "Para um agente cuja inicialização falhou ou atrasou, se o Kangentic marcou a pasta dele como confiável para a CLI dele (nunca qual pasta)"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For dictation that did not finish in time, the engine and model type, a range for how long the hold lasted, and how the dictation process answered (never what was said)"
 msgstr "Para um ditado que não terminou a tempo, o tipo de mecanismo e de modelo, uma faixa de quanto tempo durou a espera e como o processo de ditado respondeu (nunca o que foi dito)"
 

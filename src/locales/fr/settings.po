@@ -1760,6 +1760,11 @@ msgstr "Pour un agent dont le démarrage a échoué ou a pris du retard, si sa C
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "For an agent whose start failed or ran late, whether Kangentic marked its folder trusted for its CLI (never which folder)"
+msgstr "Pour un agent dont le démarrage a échoué ou a pris du retard, si Kangentic a marqué son dossier comme fiable pour sa CLI (jamais quel dossier)"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For dictation that did not finish in time, the engine and model type, a range for how long the hold lasted, and how the dictation process answered (never what was said)"
 msgstr "Pour une dictée non terminée à temps, le moteur et le type de modèle, une plage indiquant la durée du maintien, et la réponse du processus de dictée (jamais ce qui a été dit)"
 

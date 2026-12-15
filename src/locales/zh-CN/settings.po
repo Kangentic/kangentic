@@ -1523,6 +1523,11 @@ msgstr "智能体启动失败或延迟时，其 CLI 是否信任 Kangentic 的�
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "For an agent whose start failed or ran late, whether Kangentic marked its folder trusted for its CLI (never which folder)"
+msgstr "智能体启动失败或延迟时，Kangentic 是否已为其 CLI 将其文件夹标记为受信任（绝不包含是哪个文件夹）"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For dictation that did not finish in time, the engine and model type, a range for how long the hold lasted, and how the dictation process answered (never what was said)"
 msgstr "听写未及时完成时，引擎和模型类型、按住时长的范围，以及听写进程的响应方式（绝不包含所说内容）"
 

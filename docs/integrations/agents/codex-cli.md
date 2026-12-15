@@ -122,20 +122,39 @@ Codex reads MCP servers from the `mcp_servers.<name>` table in `~/.codex/config.
 
 ## Directory Trust
 
-Codex prompts "Do you trust the contents of this directory?" before it will load project-local config, hooks, or exec policies. Kangentic pre-approves the spawn directory in `~/.codex/config.toml` (`src/main/agent/adapters/codex/trust-manager.ts`):
+Codex asks whether to trust a folder ("Trust this folder?" on 0.177.4, "Do you trust the contents of this directory?" on 0.141.0) before it will load project-local config, hooks, or exec policies. Kangentic pre-approves the spawn directory in `~/.codex/config.toml` (`src/main/agent/adapters/codex/trust-manager.ts`):
 
 ```toml
 [projects.'C:\Users\dev\proj\.kangentic\worktrees\7']
 trust_level = "trusted"
 ```
 
-Measured against codex-cli 0.141.0, this cannot be left to the user answering once. Trust is keyed on the **git repo root** and is **not inherited** by nested repositories, and every Kangentic task gets its own worktree, which is its own repo root. Accepting the prompt therefore records only that one worktree and the next task prompts again: there is no answer the user can give that carries forward. The per-invocation `-c` override does not help either, because trust is resolved before config overrides are applied.
+The entry is written ahead of every launch because the screen holds the task's prompt until someone answers it. What an answer covers depends on the Codex version:
+
+- **0.141.0:** accepting recorded only that one worktree, so the next task asked again.
+- **0.177.4:** accepting saves the main checkout, by its real path (`[projects."/disk/home/dev/app"]` for a project opened as `/home/dev/app` under a linked `/home`), and the project's other worktrees are not asked about. Quitting the screen saves nothing.
+
+So on a current Codex a missing entry stops one task per project, not every task. The per-invocation `-c` override does not help on either, because trust is resolved before config overrides are applied.
+
+**A project under a linked folder needs no second entry.** Sentry DESKTOP-4C, a Linux start stopped at this screen, raised the theory that Codex looks up only the real path there. Measured on 0.177.4 on Linux on 2026-12-15, in a scratch `CODEX_HOME` with a stand-in model, it does not ask when the entry names the folder as it was opened:
+
+| Link | Folder launched | Entry | Asked |
+|------|-----------------|-------|-------|
+| At the top level (`/work`) | main checkout | as opened | no |
+| At the top level | main checkout | real path | no |
+| At the top level | worktree | the worktree, as opened | no |
+| At the top level | worktree | main checkout, real path | no |
+| At the top level | worktree | main checkout, as opened | yes |
+| One level down (`/srv/link`) | main checkout | as opened | no |
+| `/home` itself, typed into zsh | main checkout, and a worktree | as opened | no |
+
+Wherever a rollout was written, `session_meta.cwd` held the folder as opened, so the conversation scan matches it. git writes the real path into a worktree's `.git` file, which is why an entry for the main checkout counts for a worktree only by its real path. What stopped the DESKTOP-4C start is still unknown. Every Codex launch report now sends `folder_trust`, what came of the write ([error reporting](../../telemetry/error-reporting.md)).
 
 The pre-approval never overrules the user. An explicit `trust_level` already recorded for the directory is left as-is (so a deliberate `"untrusted"` survives), and a project root marked `"untrusted"` suppresses approval for the worktrees beneath it.
 
 Path comparison is shared with the relocation migration (`config-toml.ts`), because Codex stores these keys in several interchangeable spellings (single vs double quotes, forward vs back slashes, and an optional `\\?\` long-path prefix) and a missed match would append a duplicate table, which makes `config.toml` unparsable for Codex itself.
 
-The entry is also **removed** when Kangentic deletes the worktree, via the adapter contract's `onWorktreeRemoved` hook (`removeWorktreeTrust`). Without that, a per-directory key that can never be inherited accumulates one dead table per task forever: one developer machine had reached 473 entries before this landed. Only the table Kangentic writes is dropped, a sole `trust_level = "trusted"`, so a deliberate `"untrusted"` and anything the user or a future Codex added to the table survive. `$CODEX_HOME` is honored on both the write and the removal, so Kangentic always targets the file Codex will actually read. For a project whose Codex runs from a WSL distro, the removal also drops the table in the distro's `config.toml`, keyed by the `/mnt` path, while the distro runs.
+The entry is also **removed** when Kangentic deletes the worktree, via the adapter contract's `onWorktreeRemoved` hook (`removeWorktreeTrust`). Without that, the file gains one dead table per task forever: one developer machine had reached 473 entries before this landed. Only the table Kangentic writes is dropped, a sole `trust_level = "trusted"`, so a deliberate `"untrusted"` and anything the user or a future Codex added to the table survive. `$CODEX_HOME` is honored on both the write and the removal, so Kangentic always targets the file Codex will actually read. For a project whose Codex runs from a WSL distro, the removal also drops the table in the distro's `config.toml`, keyed by the `/mnt` path, while the distro runs.
 
 A removal that never ran (the app was closed, a preview was stopped, a crash) left its table behind, so `sweepRemovedFolderTrust` drops those once per launch, 60 s after startup so it never competes with a launch (`src/main/index.ts`). It reads `config.toml`, takes the headers of Kangentic-made folders (`isKangenticMadeFolder` in `src/main/agent/shared/kangentic-made-folder.ts`: a `.kangentic/worktrees/<name>` or a dev preview's project folder), and drops one only when that folder is gone and the project folder that holds it still exists. The second condition is a drive that is not mounted: Windows reports its folders as not found too, so without it a removable drive would lose every worktree's trust. Only a sole `trust_level = "trusted"` table goes, as in the removal. The gone folders are checked once more under the `config.toml` lock a spawn's trust write takes, so a worktree recreated at a gone folder's path meanwhile keeps its table. Claude runs the same sweep over `~/.claude.json` ([Claude Code](claude-code.md#removed-worktree-entries)).
 
@@ -154,7 +173,7 @@ A session whose launch already reported a failure, and that never got an id, sen
 
 Codex can also stop at one of three screens before its first turn. Each holds a prompt given on the command line, so a session stopped there draws output and runs no SessionStart hook. The adapter names the screen through `namesStartupScreen` (`STARTUP_SCREENS` in `startup-failure.ts`, read from the `rust-v0.172.0` source, not a capture), and the launch report sends it as `startup_screen`:
 
-- `trust_prompt`: folder trust, for a folder with no `trust_level = "trusted"` entry. `trust-manager.ts` writes that entry ahead of every launch, so the screen shows only when that write did not take.
+- `trust_prompt`: folder trust, for a folder with no `trust_level = "trusted"` entry. `trust-manager.ts` writes that entry ahead of every launch, so the screen shows only when the write was skipped, failed, or was undone by another program before Codex read it. One skip is the user's own: 0.177.4 stops on a folder marked `"untrusted"` too, with "Open restricted" in place of "Trust and continue" (read from `codex-rs/tui/src/onboarding/` at `rust-v0.177.4`, not run). The report's `folder_trust` tells a skip from a failure.
 - `hooks_review`: hooks review, when a hook for the folder is new or changed since it was trusted. `hook-trust.ts` covers Kangentic's own hooks only.
 - `model_migration`: the "Codex just got an upgrade" notice, raised when OpenAI's model list offers an upgrade for the configured model. Nothing Kangentic passes stops it.
 

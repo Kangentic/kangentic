@@ -1760,6 +1760,11 @@ msgstr "起動に失敗したか遅れたエージェントについて、その
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "For an agent whose start failed or ran late, whether Kangentic marked its folder trusted for its CLI (never which folder)"
+msgstr "起動に失敗したか遅れたエージェントについて、Kangentic がその CLI に対してフォルダーを信頼済みにしたかどうか (どのフォルダーかは含みません)"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For dictation that did not finish in time, the engine and model type, a range for how long the hold lasted, and how the dictation process answered (never what was said)"
 msgstr "時間内に完了しなかった音声入力について、エンジンとモデルの種類、保持が続いた時間の範囲、音声入力プロセスの応答内容 (話した内容は含みません)"
 

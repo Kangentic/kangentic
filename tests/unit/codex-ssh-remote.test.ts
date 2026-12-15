@@ -183,17 +183,22 @@ describe('a Codex session on a remote host', () => {
   it('trusts the project folder in the host\'s config.toml and keeps what the user has there', async () => {
     const workspace = await newWorkspace();
     workspace.host.files.set(configFile(workspace), USER_CONFIG);
-    await spawnOnHost(new CodexAdapter(), workspace, 'codex');
+    const adapter = new CodexAdapter();
+    await spawnOnHost(adapter, workspace, 'codex');
 
     expect(workspace.host.files.get(configFile(workspace))).toBe(`${USER_CONFIG}\n[projects.'${workspace.hostProject}']\ntrust_level = "trusted"\n`);
     expect(workspace.host.modes.get(configFile(workspace))).toBe(0o600);
+    // The launch report's `folder_trust` (DESKTOP-4C) for a session on the host.
+    expect(adapter.takeSpawnFolderTrust(SESSION_ID)).toBe('written');
   });
 
   it('does not overrule a decision the user recorded for the folder', async () => {
     const workspace = await newWorkspace();
     const denied = `[projects.'${workspace.hostProject}']\ntrust_level = "untrusted"\n`;
     workspace.host.files.set(configFile(workspace), denied);
-    await spawnOnHost(new CodexAdapter(), workspace, 'codex');
+    const adapter = new CodexAdapter();
+    await spawnOnHost(adapter, workspace, 'codex');
+    expect(adapter.takeSpawnFolderTrust(SESSION_ID)).toBe('already_untrusted');
 
     expect(workspace.host.files.get(configFile(workspace))).toBe(denied);
     expect(workspace.host.writes).not.toContain(configFile(workspace));

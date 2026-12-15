@@ -1760,6 +1760,11 @@ msgstr "Başlatılması başarısız olan veya gecikmeli çalışan bir ajan iç
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "For an agent whose start failed or ran late, whether Kangentic marked its folder trusted for its CLI (never which folder)"
+msgstr "Başlatılması başarısız olan veya gecikmeli çalışan bir ajan için Kangentic'in klasörünü CLI'ı için güvenilir olarak işaretleyip işaretlemediği (hangi klasör olduğu asla)"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For dictation that did not finish in time, the engine and model type, a range for how long the hold lasted, and how the dictation process answered (never what was said)"
 msgstr "Zamanında bitmeyen dikte için motor ve model türü, basılı tutmanın ne kadar sürdüğüne dair bir aralık ve dikte işleminin nasıl yanıt verdiği (söylenenler asla)"
 
