@@ -250,6 +250,10 @@ open cannot say who set it, so only the artifacts pill asks for the view
 Artifacts button shows it from the form. No agent switches a To Do task to it: a first save there
 sends no `opens`, and `kangentic_artifact_open` refuses a task in To Do or Done.
 
+Moving a task between two columns that both run an agent puts its Artifacts view away in every
+window showing it and shows the task's own terminal. A move from To Do or into a column with no
+agent leaves the view as it is. What was typed in the message box is kept.
+
 A board card's link row has one order on every card: issue, artifacts, PR, so it reads as the why,
 the design and the result (#1342, `task-card-view.tsx`). A missing kind leaves no gap. The row is
 filled end to end (#1330). Its pills share it equally, at most two to a row, so two pills split it
