@@ -16,6 +16,7 @@
  *   project, for a monitor-hosted detail of another project and for a board-hosted
  *   detail of the open one. A demote without it would resolve against whichever
  *   project the main process last opened (.claude/rules/project-scoped-ipc.md).
+ * - Open in new window from a monitor-hosted detail names the task's own project too.
  * - Delete from a monitor-hosted detail removes the card from the board under the
  *   monitor, which only the host's own resync can do: its write bypasses the
  *   board store.
@@ -254,6 +255,31 @@ test.describe('Writes from a task detail', () => {
 
       await expect.poll(() => demoteCalls(page)).toEqual([{ taskId, projectId: OTHER_PROJECT_ID }]);
       await expect(detail).toHaveCount(0);
+    } finally {
+      await browser.close();
+    }
+  });
+
+  // Red: `TaskDetailWindow` hands the pop-out the open board's project instead of its
+  // host's, so the new window looks for the task in a project that does not hold it.
+  // This red was run with a temporary edit to that file.
+  test('Open in new window from a monitor-hosted detail of another project names that project', async () => {
+    const taskId = 'task-mc-detail-pop-out';
+    const title = 'Other project task popped out';
+    const { browser, page } = await launch({
+      tasks: [{ id: taskId, displayId: 69, title, lane: 'Executing', session: true, otherProject: true }],
+    });
+    try {
+      await openMonitor(page);
+      const detail = await openMonitorDetail(page, taskId);
+      await detail.getByTestId('pop-out-button-task-detail').click();
+
+      const opened = () => page.evaluate(() => (window as unknown as {
+        __mockPopOut: { getCalls: () => { type: string; kind: string; params: Record<string, unknown> }[] };
+      }).__mockPopOut.getCalls().filter((call) => call.type === 'open').map((call) => ({ kind: call.kind, params: call.params })));
+      await expect.poll(opened).toEqual([
+        { kind: 'task-detail', params: { taskId, projectId: OTHER_PROJECT_ID, taskDisplayId: 69, taskTitle: title } },
+      ]);
     } finally {
       await browser.close();
     }
