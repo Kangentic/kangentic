@@ -19,6 +19,7 @@ import { translatePasteSubmitError } from '../ipc/helpers/paste-error-message';
 import { PasteSubmitError } from '../pty/terminal-submit';
 import { agentRegistry } from '../agent/agent-registry';
 import { holdTaskMessage } from '../held-messages/held-messages';
+import { taskSendTarget } from '../held-messages/send-target';
 import { translateText } from '../i18n/main-i18n';
 import { readProjectPromptFiles } from './prompt-store';
 import { interpolatePromptForTask, interpolatePromptWithoutTask } from './prompt-template';
@@ -79,17 +80,17 @@ export async function sendBoardPromptToTask(
   const task = getProjectRepos(context, resolvedProjectId).tasks.getById(taskId);
   if (!task) throw new RefusalError('Task not found');
 
-  // Liveness, not `task.session_id`: a paused agent's id can outlive its PTY.
-  const liveSession = context.sessionManager.findLiveSessionByTaskId(taskId);
-  const sessionId = liveSession && context.sessionManager.isWritable(liveSession.id) ? liveSession.id : null;
-  if (!sessionId) {
+  const target = taskSendTarget(context, taskId);
+  if (target.kind === 'hold') {
     // Held as written and marked, so its variables name the task as it is when
     // its agent starts. holdTaskMessage refuses Done, archived and over-long
     // messages with its own reason.
-    const outcome = holdTaskMessage(context, { projectId: resolvedProjectId, taskId, message, template: true });
+    const outcome = holdTaskMessage(context, { projectId: resolvedProjectId, taskId, message, template: true, sentToSession: target.sessionId });
     if (outcome.status === 'refused') throw new RefusalError(outcome.error);
-    return { outcome: 'held' };
+    // A starting agent gets it in a moment, so it is no message for the next one.
+    return { outcome: target.starting ? 'sent' : 'held' };
   }
+  const { sessionId } = target;
   await pasteIntoAgent(context, sessionId, interpolatePromptForTask(context, resolvedProjectId, task, message));
   return { outcome: 'sent' };
 }
@@ -109,7 +110,9 @@ export async function sendBoardPromptToCommandTerminal(
     : null;
   if (!session || !projectPath) throw new RefusalError('That Command Terminal is no longer running.');
   const message = resolveSavedPromptMessage(context, projectPath, promptId);
-  if (!context.sessionManager.isWritable(session.id)) throw new RefusalError('That Command Terminal is still starting. Try again in a moment.');
+  // A terminal has no task to hold the prompt for, so one whose agent is not up yet refuses it.
+  const notReady = !context.sessionManager.isWritable(session.id) || context.sessionManager.agentStartPending(session.id);
+  if (notReady) throw new RefusalError('That Command Terminal is still starting. Try again in a moment.');
   // A Command Terminal has no task, so the prompt's task variables are dropped.
   await pasteIntoAgent(context, session.id, interpolatePromptWithoutTask(message));
   return { outcome: 'sent' };

@@ -77,7 +77,7 @@ src/main/mobile-bridge/       # desktop implementation, consumes @kangentic/prot
     transcript-sync.ts         # per-subscription transcript diff engine: indexed delta upserts, chunking, reset fallback
     read-board.ts              # repository snapshot + the consolidated board-changed bus
     read-diff.ts               # DiffService (bridge-owned DiffWatcher, never IpcContext.diffWatcher)
-    send-user-message.ts       # delivery via TerminalSubmit.submitContent (bracketed paste), not a raw write; held for a task with no running agent
+    send-user-message.ts       # delivery via TerminalSubmit.submitContent (bracketed paste), not a raw write; held for a task whose agent is not running or is still starting
     pull-request-checks.ts     # read-diff's and send-user-message's pull request actions: the checks, and Send to agent
     move-task.ts               # routes through handleTaskMove (task-lifecycle-lock + transition engine)
     move-unsaved-work.ts       # refuses an unconfirmed move to To Do or Done that would delete unsaved work
@@ -94,7 +94,7 @@ src/main/mobile-bridge/       # desktop implementation, consumes @kangentic/prot
     register-push.ts             # push registration keyed by the requesting session's roster deviceId
     project-color.ts             # deterministic per-project accent color for read-board
     known-project.ts             # resolves the project a verb names (read-board, read-diff, the task verbs, a command-terminal start), refusing an id the desktop does not know
-    session-refusals.ts          # the session refusals; the unknown-session code is added for a missing row and for an ended (suspended or exited) one
+    session-refusals.ts          # the session refusals; the unknown-session code is added for a missing row and for an ended (suspended or exited) one; session-starting for a send that cannot wait for a starting agent
     index.ts                     # registers every handler with the capability router
     permission-prompt-id.ts      # builds the prompt id answer-permission-prompt binds a response to
     send-event.ts                # pushes one event to a paired phone over its session

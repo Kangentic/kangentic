@@ -16,7 +16,7 @@ import { mobileUploadStore, type UploadStore } from '../uploads/upload-store';
 import { resolveFinishedUploads } from '../uploads/resolve-uploads';
 import { pasteUploadsIntoSession } from '../uploads/paste-uploads';
 import { handleSendPullRequestProblems } from './pull-request-checks';
-import { notAcceptingInputRefusal, pasteOutcomeRefusal, refuseWithCode, unknownSessionRefusal } from './session-refusals';
+import { notAcceptingInputRefusal, pasteOutcomeRefusal, refuseWithCode, sessionStartingRefusal, unknownSessionRefusal } from './session-refusals';
 
 function deliveredResponse(request: CapabilityRequestMessage): CapabilityResponseMessage {
   const responsePayload: SendUserMessageResponsePayload = { delivered: true };
@@ -68,11 +68,34 @@ export async function handleSendUserMessage(
       return refuseWithCode(request, UPLOAD_NEEDS_LIVE_SESSION_ERROR_CODE, 'Files can be sent only to a running agent');
     }
     // No caller ids: a person sent it, as from the desktop.
-    const held = holdTaskMessage(context, { projectId: session.projectId, taskId: session.taskId, message: payload.text });
+    const held = holdTaskMessage(context, {
+      projectId: session.projectId,
+      taskId: session.taskId,
+      message: payload.text,
+      // A queued session is the one the person wrote to: it gets the message when it starts.
+      ...(isLiveSessionStatus(session.status) ? { sentToSession: session.id } : {}),
+    });
     if (held.status === 'refused') {
       // The refusal's code is unchanged, since phones branch on it; the
       // reason says why nothing was held (a task in Done, a message too long).
       return { ...notAcceptingInputRefusal(request, session), error: held.error };
+    }
+    return deliveredResponse(request);
+  }
+
+  // The shell takes input seconds before the agent in it does. A paste now would land in nothing, or in a screen the
+  // agent shows first, and the message would be lost (DESKTOP-7P). The phone waits 10 s for an answer, so the message
+  // is held at once and pasted once the agent has started. An adapter with no start signal never reads as pending.
+  if (context.sessionManager.agentStartPending(payload.sessionId)) {
+    if (resolved || session.transient || !session.taskId || !session.projectId) return sessionStartingRefusal(request);
+    const held = holdTaskMessage(context, {
+      projectId: session.projectId,
+      taskId: session.taskId,
+      message: payload.text,
+      sentToSession: session.id,
+    });
+    if (held.status === 'refused') {
+      return { type: 'capability-response', requestId: request.requestId, ok: false, error: held.error };
     }
     return deliveredResponse(request);
   }

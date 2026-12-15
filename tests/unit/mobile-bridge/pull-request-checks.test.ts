@@ -70,6 +70,7 @@ function desktop({ running = true }: { running?: boolean } = {}) {
     sessionManager: {
       findLiveSessionByTaskId: () => (running ? { id: 'session-1' } : undefined),
       isWritable: () => running,
+      agentStartPending: () => false,
       getSessionAgentName: () => 'claude',
     },
     terminalSubmit: { submitContent },

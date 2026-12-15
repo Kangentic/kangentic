@@ -867,6 +867,94 @@ describe('the session listeners of registerHeldMessageFlush', () => {
     });
   });
 
+  // A phone message sent while the agent boots is held, and the phone is told it
+  // was delivered. The session it was sent to has to get it, even one that keeps
+  // other held messages waiting (DESKTOP-7P).
+  describe('a message a person sent to a session that has not started yet (sentToSession)', () => {
+    function sendTo(context: ReturnType<typeof makeContext>['context'], sentToSession?: string): void {
+      holdTaskMessage(context, { projectId: PROJECT_ID, taskId: TASK_ID, message: 'second', ...(sentToSession ? { sentToSession } : {}) });
+    }
+
+    it('goes to a session the task\'s opening resumed without waiting for a turn to end', () => {
+      const { context } = makeContext({ id: 'session-next', status: 'running', writable: true });
+      deferHeldUntilTurnEnd('session-next');
+
+      sendTo(context, 'session-next');
+
+      // What was already held goes along, oldest first.
+      expect(mockPaste).toHaveBeenCalledTimes(1);
+      expect(mockPaste).toHaveBeenCalledWith(context, expect.objectContaining({ sessionId: 'session-next', message: '1. first\n\n2. second' }));
+    });
+
+    it('opens the session for that one hand-over: a later message nobody sent to it waits again', () => {
+      const { context } = makeContext({ id: 'session-next', status: 'running', writable: true });
+      deferHeldUntilTurnEnd('session-next');
+      sendTo(context, 'session-next');
+      mockPaste.mockClear();
+
+      holdTaskMessage(context, { projectId: PROJECT_ID, taskId: TASK_ID, message: 'a note for later' });
+      expect(mockPaste).not.toHaveBeenCalled();
+
+      sendTo(context, 'session-next');
+      expect(mockPaste).toHaveBeenCalledTimes(1);
+    });
+
+    it('waits for the turn end when nobody sent it to the session', () => {
+      const { context } = makeContext({ id: 'session-next', status: 'running', writable: true });
+      deferHeldUntilTurnEnd('session-next');
+
+      sendTo(context);
+
+      expect(mockPaste).not.toHaveBeenCalled();
+      expect(statuses()).toEqual(['held', 'held']);
+    });
+
+    it('goes to a session that opened on an expired conversation\'s recap', () => {
+      const { context } = makeContext({ id: 'session-next', status: 'running', writable: true });
+      markRecapSession('session-next');
+
+      sendTo(context, 'session-next');
+
+      expect(mockPaste).toHaveBeenCalledTimes(1);
+    });
+
+    it('goes to a queued session the task\'s opening resumed once it runs', () => {
+      const { context, sessionManager, setLive } = makeContext({ id: 'session-next', status: 'queued', writable: false });
+      deferHeldUntilTurnEnd('session-next');
+      const unsubscribe = registerHeldMessageFlush(context);
+
+      sendTo(context, 'session-next');
+      expect(mockPaste).not.toHaveBeenCalled();
+
+      setLive({ id: 'session-next', status: 'running', writable: true });
+      sessionManager.emit('session-changed', 'session-next', sessionChange());
+      vi.advanceTimersByTime(1_000);
+
+      expect(mockPaste).toHaveBeenCalledTimes(1);
+      unsubscribe();
+    });
+
+    it.each([
+      ['it exits', 'exit', ['session-next']],
+      ['it is removed', 'session-removed', ['session-next']],
+      ['it is suspended', 'session-changed', ['session-next', sessionChange({ status: 'suspended' })]],
+    ])('is forgotten with the session when %s', (_label, eventName, eventArguments) => {
+      const { context, sessionManager, setLive } = makeContext({ id: 'session-next', status: 'queued', writable: false });
+      const unsubscribe = registerHeldMessageFlush(context);
+      sendTo(context, 'session-next');
+
+      sessionManager.emit(eventName, ...eventArguments);
+      // The same id, opened again with nothing sent to it.
+      setLive({ id: 'session-next', status: 'running', writable: true });
+      deferHeldUntilTurnEnd('session-next');
+      flushHeldIfLive(context, PROJECT_ID, TASK_ID);
+
+      expect(mockPaste).not.toHaveBeenCalled();
+      expect(statuses()).toEqual(['held', 'held']);
+      unsubscribe();
+    });
+  });
+
   it.each([
     ['a transient session', { transient: true }],
     ['a session with no task', { taskId: undefined }],

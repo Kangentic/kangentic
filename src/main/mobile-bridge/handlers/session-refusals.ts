@@ -1,4 +1,5 @@
 import {
+  SESSION_STARTING_ERROR_CODE,
   UNKNOWN_SESSION_ERROR_CODE,
   UPLOAD_NOT_ON_HOST_ERROR_CODE,
   type CapabilityErrorCode,
@@ -44,6 +45,14 @@ export function notAcceptingInputRefusal(request: CapabilityRequestMessage, sess
     refusal.code = UNKNOWN_SESSION_ERROR_CODE;
   }
   return refusal;
+}
+
+/**
+ * The session's shell runs and its agent has not shown it started, so text typed now would be lost, and this message
+ * cannot be held for it: it carries files, or the session has no task. A phone that predates the code shows `error`.
+ */
+export function sessionStartingRefusal(request: CapabilityRequestMessage): CapabilityResponseMessage {
+  return refuseWithCode(request, SESSION_STARTING_ERROR_CODE, 'The agent is still starting. Try again in a moment.');
 }
 
 /**

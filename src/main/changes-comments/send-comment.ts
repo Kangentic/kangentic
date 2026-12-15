@@ -16,6 +16,7 @@ import { pathForAgent, sessionCaptureDir } from '../ipc/helpers/session-captures
 import { PasteSubmitError } from '../pty/terminal-submit';
 import { agentRegistry } from '../agent/agent-registry';
 import { holdTaskMessage } from '../held-messages/held-messages';
+import { taskSendTarget } from '../held-messages/send-target';
 import { MOVE_MESSAGE_MAX_CHARS } from '../agent/commands/move-message-limit';
 import { remoteGitRunnerFor } from '../git/remote-git';
 import { RefusalError } from '../../shared/error-reporting/refusal';
@@ -78,16 +79,16 @@ export async function sendChangesComment(
   }
   const branch = task.branch_name ?? null;
 
-  // Liveness, not `task.session_id`: a paused agent's id can outlive its PTY.
-  const liveSession = context.sessionManager.findLiveSessionByTaskId(taskId);
-  const sessionId = liveSession && context.sessionManager.isWritable(liveSession.id) ? liveSession.id : null;
-  if (!sessionId) {
+  const target = taskSendTarget(context, taskId);
+  if (target.kind === 'hold') {
     // A held message is replayed into an opening message, so the diff is cut to its cap.
     const message = buildChangesCommentPayload(input, { branch, diffBudget: inlineDiffBudget(input, branch) });
-    const outcome = holdTaskMessage(context, { projectId: resolvedProjectId, taskId, message });
+    const outcome = holdTaskMessage(context, { projectId: resolvedProjectId, taskId, message, sentToSession: target.sessionId });
     if (outcome.status === 'refused') throw new RefusalError(outcome.error);
-    return { outcome: 'held' };
+    // A starting agent gets it in a moment, so it is no message for the next one.
+    return { outcome: target.starting ? 'sent' : 'held' };
   }
+  const { sessionId } = target;
 
   // A project on a host runs its agent there, where a file written on this
   // computer does not exist, so its long diff goes inline, cut to the cap.

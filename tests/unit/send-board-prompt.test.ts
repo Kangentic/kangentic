@@ -85,6 +85,7 @@ function createContext() {
     sessionManager: {
       findLiveSessionByTaskId: vi.fn((): SessionFields | undefined => undefined),
       isWritable: vi.fn(() => true),
+      agentStartPending: vi.fn(() => false),
       getSessionAgentName: vi.fn((): string | undefined => 'claude'),
       getSession: vi.fn((): SessionFields | undefined => undefined),
     },
@@ -167,6 +168,18 @@ describe('sendBoardPromptToTask', () => {
 
     expect(context.terminalSubmit.submitContent).not.toHaveBeenCalled();
     expect(mocks.holdTaskMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it('holds it for an agent that is still starting, variables unresolved, and says it was sent', async () => {
+    context.sessionManager.findLiveSessionByTaskId.mockReturnValue({ id: 'session-1' });
+    context.sessionManager.agentStartPending.mockReturnValue(true);
+
+    await expect(send(context, 'task-1', 'review')).resolves.toEqual({ outcome: 'sent' });
+
+    expect(context.terminalSubmit.submitContent).not.toHaveBeenCalled();
+    expect(mocks.holdTaskMessage).toHaveBeenCalledWith(context, {
+      projectId: CURRENT_ID, taskId: 'task-1', message: 'Review project one.', template: true, sentToSession: 'session-1',
+    });
   });
 
   it('refuses with the hold own reason when the hold is refused', async () => {
@@ -340,8 +353,12 @@ describe('sendBoardPromptToCommandTerminal', () => {
     );
   });
 
-  it('never holds: a terminal that is not writable yet is refused as still starting', async () => {
-    context.sessionManager.isWritable.mockReturnValue(false);
+  it.each([
+    ['whose shell is not up', false, false],
+    ['whose agent has not shown it started', true, true],
+  ])('never holds: a terminal %s is refused as still starting', async (_label, writable, startPending) => {
+    context.sessionManager.isWritable.mockReturnValue(writable);
+    context.sessionManager.agentStartPending.mockReturnValue(startPending);
 
     const error = await rejection(sendToTerminal(context, 'terminal-1', 'review'));
 

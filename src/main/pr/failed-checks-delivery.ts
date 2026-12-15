@@ -15,6 +15,7 @@ import { translatePasteSubmitError } from '../ipc/helpers/paste-error-message';
 import { PasteSubmitError } from '../pty/terminal-submit';
 import { agentRegistry } from '../agent/agent-registry';
 import { holdTaskMessage } from '../held-messages/held-messages';
+import { taskSendTarget } from '../held-messages/send-target';
 import { MOVE_MESSAGE_MAX_CHARS } from '../agent/commands/move-message-limit';
 import { listPRChecks, fetchPRCheckLog, PRSignInRequiredError } from './pr-registry';
 import { RefusalError } from '../../shared/error-reporting/refusal';
@@ -167,14 +168,14 @@ export async function sendFailedPrChecks(
   const message = buildFailedChecksMessage({ prNumber, baseBranch, conflicting, failed });
   const count = failed.length + (conflicting ? 1 : 0);
 
-  // Liveness, not `task.session_id`: a paused agent's id can outlive its PTY.
-  const liveSession = context.sessionManager.findLiveSessionByTaskId(taskId);
-  const sessionId = liveSession && context.sessionManager.isWritable(liveSession.id) ? liveSession.id : null;
-  if (!sessionId) {
-    const outcome = holdTaskMessage(context, { projectId: resolvedProjectId, taskId, message });
+  const target = taskSendTarget(context, taskId);
+  if (target.kind === 'hold') {
+    const outcome = holdTaskMessage(context, { projectId: resolvedProjectId, taskId, message, sentToSession: target.sessionId });
     if (outcome.status === 'refused') throw new RefusalError(outcome.error);
-    return { outcome: 'held', count };
+    // A starting agent gets it in a moment, so it is no message for the next one.
+    return { outcome: target.starting ? 'sent' : 'held', count };
   }
+  const { sessionId } = target;
 
   const agentName = context.sessionManager.getSessionAgentName(sessionId);
   const adapter = agentName ? agentRegistry.get(agentName) : undefined;

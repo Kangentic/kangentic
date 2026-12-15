@@ -704,6 +704,35 @@ describe('deliverAgentMessageInBackground', () => {
     expect(reports[0].textReachedAgent).toBe(expected);
   });
 
+  // A launch that dies while the keys guard holds the paste wrote nothing. Red:
+  // the held message it carried was marked failed and never sent again.
+  it.each([
+    { label: 'before writing', heldStage: 'writing' as const, expected: false },
+    { label: 'at the Enter, with the text in the prompt', heldStage: 'enter' as const, expected: undefined },
+  ])('says whether a paste the keys guard held $label reached the agent', async ({ heldStage, expected }) => {
+    const context = makeContext();
+    context.terminalSubmit.submitContent.mockRejectedValueOnce(
+      new PasteSubmitError('held', 'paste-engine: held', { heldReason: 'the session exited', heldStage }),
+    );
+    const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const reports: InjectionReport[] = [];
+    deliverAgentMessageInBackground(context as never, {
+      taskId: TASK_ID,
+      sessionId: SESSION_ID,
+      message: MULTI_LINE,
+      mode: 'immediate',
+      verifier: null,
+      onOutcome: (report) => reports.push(report),
+    });
+    await settle();
+    turnWaits[0].resolve('completed');
+    await settle();
+
+    expect(reports.map((report) => report.outcome)).toEqual(['failed']);
+    expect(reports[0].textReachedAgent).toBe(expected);
+    consoleErrorSpy.mockRestore();
+  });
+
   // #1352: a card dragged back mid-turn waited for the turn to end, and the
   // agent went on with the column it had left.
   describe('into a running turn, for an agent that queues a mid-turn paste', () => {
