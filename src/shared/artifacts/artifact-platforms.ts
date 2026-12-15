@@ -129,6 +129,16 @@ function jiraName(url: URL): string | null {
 /** A YouTube video, Short, live stream, embed or playlist, on the desktop and the mobile host alike. */
 const YOUTUBE_PATH = /^\/(watch$|playlist$|(shorts|live|embed)\/[\w-]+)/;
 
+/**
+ * A Sentry issue in each shape Sentry's own routes serve: `/issues/<id>`,
+ * `/organizations/<org>/issues/<id>`, and the older `/<org>/issues/<id>` and
+ * `/<org>/<project>/issues/<id>`. The id is a number or a short id (`WEB-7R`),
+ * matched strictly, because the issue list (`/issues/`) and alert rules
+ * (`/issues/alerts/...`) share the path. `/api/0/issues/<id>` is an API
+ * endpoint, not a page.
+ */
+const SENTRY_ISSUE_PATH = /^\/(?!api\/)(?:[^/]+\/){0,2}issues\/(\d+|[A-Z0-9][A-Z0-9_-]*-[A-Z0-9]+)(\/|$)/;
+
 export const ARTIFACT_PLATFORMS: readonly ArtifactPlatform[] = [
   // ── Design and prototyping ──
   {
@@ -287,15 +297,10 @@ export const ARTIFACT_PLATFORMS: readonly ArtifactPlatform[] = [
   { id: 'linear', name: 'Linear', kind: 'tracker', detection: 'manual', patterns: [{ host: 'linear.app', path: /^\/[^/]+\/(issue|project)\// }] },
   {
     id: 'sentry', name: 'Sentry', kind: 'tracker', detection: 'manual',
-    // An issue on its organization's subdomain, and the older path that names the organization.
-    // Sentry's own URL parsers (its MCP server and CLI) read both, with a number or a short id
-    // (`WEB-7R`) as the issue id. The id is matched strictly, because the issue list (`/issues/`)
-    // and alert rules (`/issues/alerts/...`) share the path. A self-hosted Sentry on its own
-    // domain cannot be told apart by host.
-    patterns: [
-      { host: '*.sentry.io', path: /^\/issues\/(\d+|[A-Z0-9][A-Z0-9_-]*-[A-Z0-9]+)(\/|$)/ },
-      { host: 'sentry.io', path: /^\/organizations\/[^/]+\/issues\/(\d+|[A-Z0-9][A-Z0-9_-]*-[A-Z0-9]+)(\/|$)/ },
-    ],
+    // Sentry's routes are the same on every host, so an organization's subdomain, a region host
+    // (`us.sentry.io`) and the bare domain share one path. A self-hosted Sentry on its own domain
+    // cannot be told apart by host.
+    patterns: [{ host: '*.sentry.io', path: SENTRY_ISSUE_PATH }, { host: 'sentry.io', path: SENTRY_ISSUE_PATH }],
   },
   { id: 'trello', name: 'Trello', kind: 'tracker', detection: 'manual', patterns: [{ host: 'trello.com', path: /^\/[bc]\// }] },
   { id: 'gitlab', name: 'GitLab', kind: 'tracker', detection: 'manual', patterns: [{ host: 'gitlab.com', path: /^\/.+\/-\/(issues|work_items|boards|merge_requests)\/\d+/ }] },
