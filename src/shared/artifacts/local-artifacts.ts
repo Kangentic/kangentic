@@ -215,3 +215,6 @@ export function versionsBefore<Version extends { number: number }>(artifact: { v
     .filter((version) => version.number < number)
     .sort((left, right) => left.number - right.number);
 }
+
+/** The most images one message to an agent carries. The message box stops there, and main refuses more. */
+export const MAX_MESSAGE_IMAGES = 10;
