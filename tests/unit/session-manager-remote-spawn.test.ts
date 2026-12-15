@@ -352,6 +352,55 @@ describe('a pty host that restarted under an agent working on a host', () => {
     await addHostAgain();
     expect(activityCommands()).toEqual([{ type: 'setActivity', sessionId: 's1', activity: 'thinking' }]);
   });
+
+  // Posted before the link is added, the command finds no route to the host and reaches the local core as a
+  // session it does not hold, so the hold is never begun.
+  it('posts that the agent works only after the addHost request has answered', async () => {
+    const rig = await makeRig();
+    await spawnRemote(rig);
+    vi.spyOn(rig.manager, 'getActivityCache').mockReturnValue({ s1: 'thinking' });
+    let answerAddHost: () => void = () => undefined;
+    const addHostAnswered = new Promise<void>((resolve) => { answerAddHost = resolve; });
+    const handleRequest = rig.router.handleRequest.bind(rig.router) as (method: string, params: unknown) => Promise<unknown>;
+    vi.spyOn(rig.router, 'handleRequest').mockImplementation((async (method: string, params: unknown) => {
+      const answer = await handleRequest(method, params);
+      if (method === 'remote') await addHostAnswered;
+      return answer;
+    }) as never);
+    const activityCommands = () => rig.postedCommands.filter((command) => command.type === 'setActivity');
+    rig.postedCommands.length = 0;
+
+    const requesting = rig.manager.remoteHostRequest({
+      op: 'addHost',
+      hostId: 'host-a',
+      connection: { sshPath: 'ssh', args: ['host-a'], remoteCommand: 'relay', installId: 'install-a', label: 'a test computer' },
+      sessions: rig.manager.liveRemotePtys('host-a'),
+    });
+    // Long enough for the request to have been handed to the router and run, not for it to be answered.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(activityCommands()).toEqual([]);
+
+    answerAddHost();
+    await requesting;
+    expect(activityCommands()).toEqual([{ type: 'setActivity', sessionId: 's1', activity: 'thinking' }]);
+  });
+
+  // The first add of a host in a run names no sessions: the agents it holds were all spawned after the link existed.
+  it('posts nothing for an addHost that names no sessions, though an agent is working on that host', async () => {
+    const rig = await makeRig();
+    await spawnRemote(rig);
+    vi.spyOn(rig.manager, 'getActivityCache').mockReturnValue({ s1: 'thinking' });
+    expect(rig.manager.liveRemotePtys('host-a')).toHaveLength(1);
+    rig.postedCommands.length = 0;
+
+    await rig.manager.remoteHostRequest({
+      op: 'addHost',
+      hostId: 'host-a',
+      connection: { sshPath: 'ssh', args: ['host-a'], remoteCommand: 'relay', installId: 'install-a', label: 'a test computer' },
+    });
+
+    expect(rig.postedCommands.filter((command) => command.type === 'setActivity')).toEqual([]);
+  });
 });
 
 describe('spawning an agent session on a host', () => {

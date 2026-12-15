@@ -1379,6 +1379,8 @@ describe('UtilityPtyHostTransport', () => {
           { name: 'the app was focused', overrides: { focused: true } },
           { name: 'main\'s activity had failed', overrides: { main: 'failed' } },
           { name: 'the host\'s activity had failed', overrides: { host: 'failed' } },
+          { name: 'main\'s activity was unsupported', overrides: { main: 'unsupported' } },
+          { name: 'the host\'s activity was unsupported', overrides: { host: 'unsupported' } },
           { name: 'the host\'s loop was held too', overrides: { lines: [GAP_LINE, WATCHDOG_LINE] } },
           { name: 'the host wrote no line at all', overrides: { lines: [] } },
         ];

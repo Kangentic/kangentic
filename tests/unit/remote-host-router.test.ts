@@ -187,6 +187,23 @@ describe('the local core\'s App Nap hold for an agent on a host', () => {
     expect(rig.core.noteRemoteSessionEnded).toHaveBeenCalledWith('remote-1');
   });
 
+  it('ignores a late thinking for a session whose PTY exited, though the host still gets it', async () => {
+    const rig = await workingRemoteAgent();
+    rig.helperRig.fakes[0].exit(1);
+    await settle();
+    rig.core.noteRemoteActivity.mockClear();
+    const link = rig.router.hub.linkOf('host-a');
+    if (!link) throw new Error('no link');
+    const post = vi.spyOn(link, 'post');
+    const late = { type: 'setActivity', sessionId: 'remote-1', activity: 'thinking' } as const;
+
+    expect(rig.router.hub.ownsCommand(late)).toBe(true);
+    rig.router.handleCommand(late);
+
+    expect(post).toHaveBeenCalledWith(late);
+    expect(rig.core.noteRemoteActivity).not.toHaveBeenCalled();
+  });
+
   it('hears it end when its host is removed, after which no idle would find its way here', async () => {
     const rig = await workingRemoteAgent();
     await rig.router.handleRequest('remote', { op: 'removeHost', hostId: 'host-a' });
@@ -260,7 +277,7 @@ describe('forwarding a host\'s dev-server ports', () => {
     const stopped: unknown[] = [];
     const bound = new Set<number>();
     const helperRig = makeHelperRig(1, { homeDirectory: proc, baseEnv: { SHELL: '/bin/zsh' }, procDirectory: proc });
-    const core = { handleCommand: vi.fn(), handleRequest: vi.fn(), attachRendererPort: vi.fn(), liveChildCount: 0 };
+    const core = { handleCommand: vi.fn(), handleRequest: vi.fn(), attachRendererPort: vi.fn(), noteRemoteActivity: vi.fn(), noteRemoteSessionEnded: vi.fn(), liveChildCount: 0 };
     const router = new HostRouter({
       core: core as unknown as RoutedCore,
       emit: () => undefined,

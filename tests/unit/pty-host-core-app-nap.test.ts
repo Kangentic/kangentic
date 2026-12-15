@@ -151,6 +151,20 @@ describe('the pty host core\'s App Nap hold', () => {
     expect(activity.end).toHaveBeenCalledTimes(1);
   });
 
+  it('ignores a thinking that main reads out of a dead agent after its PTY exited, so the hold still ends one tail after the exit', () => {
+    const { core, activity, fakeFor } = makeCore({ withActivity: true });
+    core.spawn(spawnParams('session-1', 1));
+    core.handleCommand({ type: 'setActivity', sessionId: 'session-1', activity: 'thinking' });
+    fakeFor(1)?.exit(1);
+    vi.advanceTimersByTime(APP_NAP_TAIL_MS - 1);
+
+    core.handleCommand({ type: 'setActivity', sessionId: 'session-1', activity: 'thinking' });
+    vi.advanceTimersByTime(1);
+
+    expect(activity.begin).toHaveBeenCalledTimes(1);
+    expect(activity.end).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps holding when a replaced PTY exits late, since the session\'s new PTY is still working', () => {
     // A respawn on the same session id replaces the live PTY, and the old one's
     // exit can land after it (a young agent's kill is parked for its grace).

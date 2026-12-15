@@ -182,7 +182,8 @@ export function registerAllIpc(mainWindow: BrowserWindow, mcpServerHandle: McpHt
   const ptyHostTransport = new UtilityPtyHostTransport({
     projectsDir: PATHS.projectsDir,
     stallAtQuitFilePath: path.join(PATHS.configDir, PTY_HOST_STALL_AT_QUIT_FILE_NAME),
-    // Read only when a heartbeat stalls, long after the session manager below exists.
+    // Read only when a heartbeat stalls, long after the session manager below exists. This
+    // reference is why that one's type is written out: inferred, it would depend on itself.
     agentWorking: () => anyAgentWorking(sessionManager),
   });
   const sessionManager: SessionManager = new SessionManager({ ptyHostTransport });
