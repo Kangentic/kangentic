@@ -120,6 +120,13 @@ function unregisterCountForGuest(page: Page): Promise<number> {
       call.type === 'unregister' && call.webContentsId === expectedId).length, GUEST_ID);
 }
 
+/** Fake the guest dying while its element is still mounted, as a closing window does to it. */
+function destroyGuest(page: Page): Promise<void> {
+  return page.evaluate(() => {
+    document.querySelector('[data-testid="browser-webview"]')?.dispatchEvent(new Event('destroyed'));
+  });
+}
+
 /** Each change of the saved `open` fact this page sent to main, in order. */
 function savedOpenStates(page: Page): Promise<boolean[]> {
   return page.evaluate(() =>
@@ -606,10 +613,7 @@ test.describe('Command Terminal Browser pane', () => {
 
     await page.getByTestId('popout-close').click();
     await waitForWindowClose(page);
-    // Closing the window destroys the guest while its element is still mounted.
-    await page.evaluate(() => {
-      document.querySelector('[data-testid="browser-webview"]')?.dispatchEvent(new Event('destroyed'));
-    });
+    await destroyGuest(page);
 
     await expectPaneKeptThroughClose(page, callsBefore);
   });
@@ -670,9 +674,7 @@ test.describe('Command Terminal Browser pane', () => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
     });
     await waitForWindowClose(page);
-    await page.evaluate(() => {
-      document.querySelector('[data-testid="browser-webview"]')?.dispatchEvent(new Event('destroyed'));
-    });
+    await destroyGuest(page);
 
     await expectPaneKeptThroughClose(page, callsBefore);
   });
@@ -687,12 +689,6 @@ test.describe('Command Terminal Browser pane', () => {
     await registerGuest(page);
     await expect.poll(() => savedOpenStates(page), { timeout: 5000 }).toEqual([true]);
     return page;
-  }
-
-  function destroyGuest(page: Page): Promise<void> {
-    return page.evaluate(() => {
-      document.querySelector('[data-testid="browser-webview"]')?.dispatchEvent(new Event('destroyed'));
-    });
   }
 
   // The title bar, Alt+F4 and the OS all reach the main window as an unload.
