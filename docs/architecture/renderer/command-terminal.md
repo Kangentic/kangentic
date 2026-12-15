@@ -1153,9 +1153,19 @@ second control for what the target does.
   no shortcut of its own. A repeated keydown is dropped: Enter held on the button that opened the
   panel would otherwise start one nobody asked for.
 - **A terminal that goes live under it takes its window.** A phone can start one, and a start can
-  still be in flight when the panel was hidden. `useAdoptLateTerminals` reconciles on a change of
-  the live slots, only while the panel has no window. It never runs because a window closed, or a
-  Stop whose row is still leaving would bring its window back.
+  still be in flight when the panel was hidden. `useAdoptLateTerminals` restores the saved layout and
+  reconciles on a change of the live slots, only while the panel has no window. It never runs because
+  a window closed, or a Stop whose row is still leaving would bring its window back.
+- **A start of the panel's own takes its window beside others too.** Hide and reopen while a start is
+  in flight, and the reconcile closes its window, since nothing is live in that slot yet. If the user
+  then starts another, main refuses the taken slot and the second start moves to the next one, so the
+  panel has a window when the first start lands. That terminal used to run with no window until the
+  next open. Now the start itself asks for its window as it lands (`showLandedStart`), and the terminal
+  in focus keeps the keyboard. A phone's terminal still waits for the next open. Reading ownership off
+  a `transientSessions` entry was tried and dropped: a re-list of the sessions pairs a phone's
+  terminal too, so it took a window nobody asked for.
+- **A refused start keeps the latest choice.** An Earlier row clicked while the start was in flight
+  waits on that slot. When main refuses the slot, the request moves with the start to the next one.
 
 The last Stop still hides the panel, and so does a first start that fails.
 

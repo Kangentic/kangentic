@@ -1,7 +1,7 @@
 /**
  * Unit tests for `selectCommandTerminalSummary`, the per-project Command Terminal
- * count + activity tone that drives BOTH the title-bar glyph and the project
- * sidebar's per-row indicator.
+ * count + activity tone that drives the toolbar button, the app rail's item and the
+ * project sidebar's per-row indicator.
  *
  * Two contracts matter here:
  *

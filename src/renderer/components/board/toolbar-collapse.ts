@@ -24,11 +24,12 @@
  *
  * Up to step 3 nothing is hidden and nothing moves: an icon-only control is the same
  * button in the same place opening the same popover, with its text in a tooltip and
- * its `aria-label`. Command Terminal is the one control that can leave, because the
- * app rail's Terminal item is always on screen and does the same thing. That is why
- * there is no overflow menu here. The tooltip shows only
+ * its `aria-label`. That is why there is no overflow menu here. The tooltip shows only
  * while the label is hidden (`filtersCollapsed`, `switcherCollapsed`,
  * `primaryCollapsed`): with the label showing it would only repeat it.
+ *
+ * Command Terminal is the one control that can leave, because the app rail's Terminal
+ * item is always on screen and does the same thing.
  *
  * ## The row picks its step by measuring
  *

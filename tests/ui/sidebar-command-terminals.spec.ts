@@ -3,7 +3,7 @@
  *
  * Command Terminal PTYs stay alive when the layer is hidden AND across project
  * switches, so before this indicator the only signal that a project still had
- * terminals running was the title-bar glyph, which only ever reflects the project
+ * terminals running was the toolbar's button, which only ever reflects the project
  * you are currently looking at. These tests pin the two properties that make the
  * sidebar version trustworthy:
  *

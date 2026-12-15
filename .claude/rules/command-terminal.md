@@ -367,7 +367,10 @@ alternatives live in [docs/architecture/renderer/command-terminal.md](../../docs
   would start one too. Add terminal is absent while the panel is empty. A terminal that goes live
   while the panel shows none (a phone start, a start in flight when the panel was hidden) takes its
   window through `useAdoptLateTerminals`, which runs on a change of the live slots and never on a
-  window closing.
+  window closing. While the panel shows others, only a start of this renderer's own takes a window
+  when it lands (`showLandedStart`, called by the start itself), and focus stays where it was; a
+  phone's waits for the next open. Never read ownership off a `transientSessions` entry: a re-list
+  pairs a phone's terminal too.
 - **There is NO per-terminal close button.** A terminal's Stop destroys THAT terminal's session
   and closes its window; stopping the last one hides the panel. The header reads Stop, the title,
   the rename pencil, the pills, the kebab, then Expand (only beside another terminal). It is
@@ -572,8 +575,9 @@ alternatives live in [docs/architecture/renderer/command-terminal.md](../../docs
 - **Test (empty panel):** `tests/ui/command-terminal.spec.ts` ("Opening with nothing running") pins
   that an open starts nothing, that a click, Enter or an Earlier row starts exactly one, that a held
   Enter starts none, that a reattach never shows the target, that a terminal gone live elsewhere
-  takes its window, that a start whose slot is taken begins in the next one (and toasts once all are),
-  and Add terminal absent at zero; the detached window has a case of its own.
+  takes its window, that a start of this renderer's own that lands late takes one beside others while
+  a phone's does not, that a start whose slot is taken begins in the next one (and toasts once all
+  are) and takes a later Earlier click with it, and Add terminal absent at zero; the detached window has a case of its own.
 - **Test (the two controls):** `tests/ui/app-rail.spec.ts` (the item's place, tone, tip, lit state and
   the rail's 600px floor) and `tests/ui/toolbar-narrow-window.spec.ts` (the button dropping its word,
   then leaving the row at the narrow end on both views).

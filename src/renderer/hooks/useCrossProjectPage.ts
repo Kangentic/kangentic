@@ -69,8 +69,8 @@ export function useCrossProjectPageShowing(): boolean {
 
 /**
  * Whether any page covers the board, read now: the ones above, News and Updates.
- * News and Updates keep the title bar and the Command Terminal, so they do not
- * count above, but the board's windows are out of sight under them too.
+ * News and Updates keep the title bar's project name and the Command Terminal, so
+ * they do not count above, but the board's windows are out of sight under them too.
  */
 export function isAppPageShowing(): boolean {
   return isCrossProjectPageShowing()
