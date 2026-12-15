@@ -152,6 +152,18 @@ describe('handleArtifactsChanged on a move between two agent columns', () => {
     expect(keydownListeners).toHaveLength(0);
   });
 
+  it('a close for one task leaves another task\'s wait for a pause in typing alone', () => {
+    typingInTask = 't1';
+    handleArtifactsChanged(event({ taskId: 't1', artifactId: 'a1' }));
+    handleArtifactsChanged({ ...closes, taskId: 't2' } as LocalArtifactsChangedEvent);
+    expect(closeArtifacts).toHaveBeenCalledWith('t2', 'p1');
+    expect(openArtifacts).not.toHaveBeenCalled();
+    typingInTask = null;
+    vi.advanceTimersByTime(10_000);
+    expect(openArtifacts).toHaveBeenCalledTimes(1);
+    expect(openArtifacts).toHaveBeenCalledWith('t1', 'a1', 'p1');
+  });
+
   it('lists nothing again, since no artifact changed', () => {
     handleArtifactsChanged(closes);
     expect(applyChanged).not.toHaveBeenCalled();
