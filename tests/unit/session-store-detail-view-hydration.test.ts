@@ -223,6 +223,79 @@ describe('closeArtifacts', () => {
     expect(useSessionStore.getState().artifactsOpenTasks).toBe(before);
     expect(setDetailViewStateMock).not.toHaveBeenCalled();
   });
+
+  it('saves the view closed again when a save saying open is on its way and main has not answered', async () => {
+    let answerFirstSave: () => void = () => {};
+    setDetailViewStateMock.mockImplementationOnce(() => new Promise<void>((resolve) => { answerFirstSave = resolve; }));
+    useSessionStore.getState().hydrateDetailViewStateForTasks([makeTask('task-a', null)]);
+    useSessionStore.getState().openArtifacts('task-a', 'art-1', 'project-other');
+    vi.runAllTimers();
+    expect(setDetailViewStateMock).toHaveBeenCalledTimes(1);
+    expect(setDetailViewStateMock.mock.calls[0][1]).toEqual({ artifactsOpen: true, artifactsSelected: 'art-1' });
+
+    // Main cleared the flag for the move, and this window's first save is still unanswered.
+    useSessionStore.getState().closeArtifacts('task-a', 'project-other');
+    vi.runAllTimers();
+
+    expect(setDetailViewStateMock).toHaveBeenCalledTimes(2);
+    expect(setDetailViewStateMock).toHaveBeenLastCalledWith('task-a', { artifactsSelected: 'art-1' }, 'project-other');
+
+    answerFirstSave();
+    await vi.runAllTimersAsync();
+  });
+
+  it('saves nothing more once the earlier save has been answered', async () => {
+    useSessionStore.getState().hydrateDetailViewStateForTasks([makeTask('task-a', null)]);
+    useSessionStore.getState().openArtifacts('task-a', 'art-1', 'project-other');
+    await vi.runAllTimersAsync();
+    expect(setDetailViewStateMock).toHaveBeenCalledTimes(1);
+
+    useSessionStore.getState().closeArtifacts('task-a', 'project-other');
+    await vi.runAllTimersAsync();
+    expect(setDetailViewStateMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Text typed in an artifact's view and not sent (setArtifactsTyped)
+// ---------------------------------------------------------------------------
+
+describe('setArtifactsTyped', () => {
+  const typedMessage = { message: 'hello', markText: '', editing: null };
+  const typedMark = { message: '', markText: 'a note', editing: null };
+  const cleared = { message: '', markText: '', editing: null };
+
+  beforeEach(() => {
+    resetSliceState();
+    useSessionStore.setState({ artifactsTyped: {} });
+  });
+
+  it('keeps each artifact\'s text apart within one task', () => {
+    useSessionStore.getState().setArtifactsTyped('task-a', 'art-1', typedMessage);
+    useSessionStore.getState().setArtifactsTyped('task-a', 'art-2', typedMark);
+    useSessionStore.getState().setArtifactsTyped('task-a', 'art-1', { ...typedMessage, message: 'hello again' });
+
+    expect(useSessionStore.getState().artifactsTyped['task-a']).toEqual({
+      'art-1': { ...typedMessage, message: 'hello again' },
+      'art-2': typedMark,
+    });
+  });
+
+  it('drops only the artifact whose text was emptied', () => {
+    useSessionStore.getState().setArtifactsTyped('task-a', 'art-1', typedMessage);
+    useSessionStore.getState().setArtifactsTyped('task-a', 'art-2', typedMark);
+    useSessionStore.getState().setArtifactsTyped('task-a', 'art-1', cleared);
+
+    expect(useSessionStore.getState().artifactsTyped['task-a']).toEqual({ 'art-2': typedMark });
+  });
+
+  it('changes no state when empty text arrives for an artifact with no entry', () => {
+    useSessionStore.getState().setArtifactsTyped('task-a', 'art-2', typedMark);
+    const before = useSessionStore.getState().artifactsTyped;
+    useSessionStore.getState().setArtifactsTyped('task-a', 'art-1', cleared);
+
+    expect(useSessionStore.getState().artifactsTyped).toBe(before);
+  });
 });
 
 // ---------------------------------------------------------------------------

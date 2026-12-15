@@ -13,6 +13,7 @@
 import type { LocalArtifactsChangedEvent } from '../../../shared/types';
 import { designAgentChoice } from '../../../shared/artifacts/design-agent-choice';
 import { useConfigStore } from '../../stores/config-store';
+import { sharedModuleState } from '../../stores/hmr-store-pin';
 import { useLocalArtifactsStore } from '../../stores/local-artifacts-store';
 import { useSessionStore } from '../../stores/session-store';
 import { isTaskPoppedOut } from '../../pop-out/task-popped-out';
@@ -58,10 +59,15 @@ function openNow(taskId: string, artifactId: string, projectId: string, field: E
 
 /**
  * Each task's wait for a pause in typing. A newer ask replaces it, so the newest one opens and
- * one listener runs per task.
+ * one listener runs per task. Shared by every evaluation of this module: a wait outlives a hot
+ * update, and a move that could no longer find it would see the view open again over the terminal.
  */
-// hmr-safe: a reset only loses the handle that cancels an older wait, and that wait still opens once and stops itself.
-const pendingOpens = new Map<string, () => void>();
+const pendingOpens = sharedModuleState<Map<string, () => void>>(
+  // @ts-expect-error -- Vite handles import.meta.hot; tsc's "module": "commonjs" doesn't support it
+  import.meta.hot?.data,
+  'artifactsPendingOpens',
+  () => new Map(),
+);
 
 export function openArtifactsForAgent({ opens, shows, taskId, artifactId, projectId }: LocalArtifactsChangedEvent): void {
   if ((!opens && !shows) || artifactId === null) return;
