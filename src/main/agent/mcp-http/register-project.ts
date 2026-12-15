@@ -409,7 +409,8 @@ async function chooseBaseBranch(
 
   const overrides = context.configManager.loadProjectOverrides(projectFolder) ?? {};
   const git = { ...(overrides.git ?? {}), defaultBaseBranch: value } as AppConfig['git'];
-  if (!context.configManager.saveProjectOverrides(projectFolder, { ...overrides, git })) {
+  context.configManager.saveProjectOverrides(projectFolder, { ...overrides, git });
+  if (!await context.configManager.projectOverridesWritten(projectFolder)) {
     warnings.push(`The base branch could not be saved to the project's settings. Set it in Settings > Git.`);
   }
 

@@ -60,6 +60,11 @@ function renameRetryingWhileHeldSync(fromPath: string, toPath: string): void {
  * with the same EPERM from `rename`, so its retries cannot succeed. darwin and linux never
  * retry: a local POSIX filesystem does not refuse a rename over an open file.
  *
+ * The retry cannot wait out this process's own async read of the target. The wait blocks
+ * the thread that read needs to finish, so every attempt fails (Sentry DESKTOP-7N). A caller
+ * whose target main also reads with `fs.promises` checks `openReadBlockingRename`
+ * (`open-reads.ts`) before it calls this.
+ *
  * A target still held after the last attempt fails like any other write. There is no
  * fallback that writes the content straight onto the target. That write works only when
  * the holder allows write sharing, which a holder that refuses delete sharing rarely

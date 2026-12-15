@@ -1,12 +1,9 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import { v4 as uuidv4 } from 'uuid';
-import type { ExternalSource, ImportSource } from '../../../shared/types';
-import { safeWriteJson } from '../../safe-write';
+import type { AppConfig, ExternalSource, ImportSource } from '../../../shared/types';
+import type { ConfigManager } from '../../config/config-manager';
 
-interface ProjectImportConfig {
-  importSources?: ImportSource[];
-}
+/** The project's config.json: its settings overrides, and the saved sources beside them. */
+type ProjectImportConfig = Partial<AppConfig> & { importSources?: ImportSource[] };
 
 /** URL parser contract. Each adapter registers one via registerSourceUrlParser(). */
 export interface SourceUrlParser {
@@ -34,13 +31,16 @@ export function parseUrlForSource(source: ExternalSource, url: string): { reposi
 /**
  * Persists saved import sources in the project's .kangentic/config.json file
  * under the `importSources` key.
+ *
+ * Project settings are in the same file, so every read and write goes through
+ * `ConfigManager`. It can hold a setting that is not on disk yet, which a store
+ * reading the file itself would write over.
  */
 export class ImportSourceStore {
-  private configPath: string;
-
-  constructor(projectPath: string) {
-    this.configPath = path.join(projectPath, '.kangentic', 'config.json');
-  }
+  constructor(
+    private readonly projectPath: string,
+    private readonly configManager: Pick<ConfigManager, 'loadProjectOverrides' | 'saveProjectOverrides'>,
+  ) {}
 
   list(): ImportSource[] {
     return this.readSources();
@@ -148,27 +148,16 @@ export class ImportSourceStore {
   }
 
   private readConfig(): ProjectImportConfig {
-    try {
-      const raw = fs.readFileSync(this.configPath, 'utf-8');
-      return JSON.parse(raw) as ProjectImportConfig;
-    } catch {
-      return {};
-    }
+    return this.configManager.loadProjectOverrides(this.projectPath) ?? {};
   }
 
+  /**
+   * Degrades rather than throws: an unwritable project directory must not
+   * reject the add/remove/updateLabel call the renderer is waiting on. The
+   * change is then served from memory, and the shared write-failure-notice
+   * latch tells the user once (see safe-write.ts).
+   */
   private writeConfig(config: ProjectImportConfig): void {
-    let existing: Record<string, unknown> = {};
-    try {
-      const raw = fs.readFileSync(this.configPath, 'utf-8');
-      existing = JSON.parse(raw) as Record<string, unknown>;
-    } catch {
-      /* start fresh */
-    }
-
-    existing.importSources = config.importSources;
-    // Degrades rather than throws: an unwritable project directory must not
-    // reject the add/remove/updateLabel call the renderer is waiting on. The
-    // shared write-failure-notice latch tells the user once (see safe-write.ts).
-    safeWriteJson(this.configPath, existing, 'import_source');
+    this.configManager.saveProjectOverrides(this.projectPath, config);
   }
 }

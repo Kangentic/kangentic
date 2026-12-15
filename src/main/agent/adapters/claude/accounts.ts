@@ -18,6 +18,7 @@ import {
 } from '../../../accounts/account-support';
 import { withoutByteOrderMark } from '../../../accounts/byte-order-mark';
 import type { RateLimitWindow } from '../../../../shared/types';
+import { readFileTracked } from '../../../open-reads';
 import { execRunFailureOf } from '../../../utility-process/off-main-exec';
 import { isKangenticMadeFolder } from '../../shared/kangentic-made-folder';
 import { isPlainRecord } from '../../shared/plain-record';
@@ -480,7 +481,7 @@ async function readClaudeHomeLogin(home: string | null): Promise<{ email: string
     const stat = await fs.promises.stat(statePath);
     const cached = stateLoginCache.get(statePath);
     if (cached && cached.size === stat.size && cached.changedAtMs === stat.mtimeMs) return cached.login;
-    const text = await fs.promises.readFile(statePath, 'utf8');
+    const text = await readFileTracked(statePath);
     const login = claudeStateLogin(JSON.parse(text));
     stateLoginCache.set(statePath, { size: stat.size, changedAtMs: stat.mtimeMs, login });
     return login;
@@ -616,7 +617,7 @@ async function readClaudeIdleUsage(cliPath: string, home: string | null): Promis
   }
   let state: unknown;
   try {
-    state = JSON.parse(await fs.promises.readFile(claudeStatePathForHome(home ?? claudeHomeDir()), 'utf8'));
+    state = JSON.parse(await readFileTracked(claudeStatePathForHome(home ?? claudeHomeDir())));
   } catch {
     // report-ok: a state file that is missing or mid-write is what this error names, and the
     // account service reports it.
@@ -641,7 +642,7 @@ export function claudePlanDisplayName(state: unknown): string | null {
 async function readClaudePlanDisplayName(home: string | null): Promise<string | null> {
   try {
     const statePath = claudeStatePathForHome(home ?? claudeHomeDir());
-    return claudePlanDisplayName(JSON.parse(await fs.promises.readFile(statePath, 'utf8')));
+    return claudePlanDisplayName(JSON.parse(await readFileTracked(statePath)));
   } catch {
     return null;
   }

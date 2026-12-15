@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { openReadBlockingRename } from '../open-reads';
 import { safeWriteJson } from '../safe-write';
 import { comparable, isLexicallyInside, relativeStaysInside } from '../shared/path-containment';
 import type { DeriveContext, SharedEntry } from './account-support';
@@ -754,10 +755,15 @@ async function deriveJson(
     }
     if (homeParts) record.set(entry.name, hashParts(homeParts));
   };
-  if (entry.lock) {
-    await entry.lock(target, write);
-  } else {
+  // An account's usage and sign-in reads open this same file, which on Windows blocks the rename.
+  const writeOnceReadsClose = async (): Promise<void> => {
+    await openReadBlockingRename(target);
     write();
+  };
+  if (entry.lock) {
+    await entry.lock(target, writeOnceReadsClose);
+  } else {
+    await writeOnceReadsClose();
   }
 }
 

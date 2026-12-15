@@ -290,10 +290,14 @@ export function registerSystemHandlers(context: IpcContext): void {
     return context.configManager.loadProjectOverrides(context.currentProjectPath);
   });
 
-  ipcMain.handle(IPC.CONFIG_SET_PROJECT, (_, overrides) => {
-    if (!context.currentProjectPath) throw new RefusalError('No project open');
-    const persisted = context.configManager.saveProjectOverrides(context.currentProjectPath, overrides);
-    applyRuntimeConfig(context.sessionManager, context.configManager, context.currentProjectPath);
+  // The new overrides are served from memory as soon as they are saved, so each handler below
+  // applies them at once. `persisted` answers for the disk, and a save that met a background
+  // read of the file writes a moment later, so only the answer waits for that.
+  ipcMain.handle(IPC.CONFIG_SET_PROJECT, async (_, overrides) => {
+    const projectPath = context.currentProjectPath;
+    if (!projectPath) throw new RefusalError('No project open');
+    context.configManager.saveProjectOverrides(projectPath, overrides);
+    applyRuntimeConfig(context.sessionManager, context.configManager, projectPath);
     // The project's permission mode is what an approved plan continues in when
     // its task stays in plan mode, as in CONFIG_SET.
     if (overrides?.agent) refreshPlanApprovals();
@@ -302,7 +306,7 @@ export function registerSystemHandlers(context: IpcContext): void {
     // bare signal CONFIG_SET does so they re-fetch instead of diffing a stale base branch.
     // Same "fires either way" reasoning as CONFIG_SET's broadcast above.
     broadcast(context.mainWindow, IPC.CONFIG_CHANGED);
-    return { persisted };
+    return { persisted: await context.configManager.projectOverridesWritten(projectPath) };
   });
 
   ipcMain.handle(IPC.CONFIG_GET_PROJECT_BY_PATH, (_, projectPath: string) => {
@@ -311,10 +315,10 @@ export function registerSystemHandlers(context: IpcContext): void {
     return context.configManager.loadProjectOverrides(projectPath);
   });
 
-  ipcMain.handle(IPC.CONFIG_SET_PROJECT_BY_PATH, (_, projectPath: string, overrides) => {
+  ipcMain.handle(IPC.CONFIG_SET_PROJECT_BY_PATH, async (_, projectPath: string, overrides) => {
     const project = context.projectRepo.list().find((p) => p.path === projectPath);
     if (!project) throw new RefusalError('Unknown project path');
-    const persisted = context.configManager.saveProjectOverrides(projectPath, overrides);
+    context.configManager.saveProjectOverrides(projectPath, overrides);
     // Every project's live sessions keep a decision file, a background
     // project's too, so this one does not wait for the project to open.
     if (overrides?.agent) refreshPlanApprovals();
@@ -343,31 +347,31 @@ export function registerSystemHandlers(context: IpcContext): void {
         retrievalService.startForProject(context, project);
       });
     }
-    return { persisted };
+    return { persisted: await context.configManager.projectOverridesWritten(projectPath) };
   });
 
   // Left returning a bare count on purpose, not { persisted }: one user click here writes
   // one file PER PROJECT, so routing it through the settings panel's failure toast would
   // fire N times for a single condition. It already reports honestly - the per-project
   // check below keeps `updatedCount` truthful when some projects are unwritable.
-  ipcMain.handle(IPC.CONFIG_SYNC_DEFAULT_TO_PROJECTS, (_, partial) => {
+  ipcMain.handle(IPC.CONFIG_SYNC_DEFAULT_TO_PROJECTS, async (_, partial) => {
     const projects = context.projectRepo.list();
-    let updatedCount = 0;
     for (const project of projects) {
       const existing = context.configManager.loadProjectOverrides(project.path) || {};
       const merged = deepMergeConfig(existing, partial);
-      // One unwritable project's directory must not abort the sync for its siblings,
-      // and must not count as "updated" - saveProjectOverrides() no longer throws
-      // (see write-failure-notice.ts), so this loop needs its own per-project check
-      // to keep the returned count honest.
-      if (context.configManager.saveProjectOverrides(project.path, merged)) {
-        updatedCount++;
-      }
+      context.configManager.saveProjectOverrides(project.path, merged);
     }
     if (context.currentProjectPath) {
       applyRuntimeConfig(context.sessionManager, context.configManager, context.currentProjectPath);
     }
-    return updatedCount;
+    // One unwritable project's directory must not abort the sync for its siblings,
+    // and must not count as "updated" - saveProjectOverrides() no longer throws
+    // (see write-failure-notice.ts), so each project is asked whether its file was
+    // written, to keep the returned count honest.
+    const written = await Promise.all(
+      projects.map((project) => context.configManager.projectOverridesWritten(project.path)),
+    );
+    return written.filter(Boolean).length;
   });
 
   // === Keybindings ===

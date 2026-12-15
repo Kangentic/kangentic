@@ -12,6 +12,10 @@ import os from 'node:os';
 import type { SerializedWorkspace } from '../../src/shared/types';
 import { nativeTerminalDefaults, PREVIOUS_TERMINAL_DEFAULTS } from '../../src/shared/terminal/terminal-native-defaults';
 
+// reportHandledError pulls in @sentry/electron; the spy says what a failed write would send.
+const mocks = vi.hoisted(() => ({ reportHandledError: vi.fn() }));
+vi.mock('../../src/main/analytics/error-reporting', () => ({ reportHandledError: mocks.reportHandledError }));
+
 let tmpDir: string;
 let configPath: string;
 
@@ -2181,24 +2185,34 @@ describe('Config Manager - project overrides served from memory', () => {
   }
 
   /** Watch the background re-reads, so a test awaits the one it started. */
-  function watchProjectRereads(): { settled: () => Promise<void>; restore: () => void } {
+  function watchProjectRereads(): { settled: () => Promise<void>; readCount: () => number } {
+    const stat = vi.spyOn(fs.promises, 'stat');
     const readFile = vi.spyOn(fs.promises, 'readFile');
     return {
       settled: async () => {
-        await Promise.all(readFile.mock.results.map((result) => Promise.resolve(result.value).then(() => undefined, () => undefined)));
-        // The reader's own handler is attached first, so one more turn lets it run.
-        await new Promise((resolve) => setImmediate(resolve));
+        // The stat decides whether there is a read. The reader's own handler is attached
+        // first, so one more turn after each lets it run.
+        for (const step of [stat, readFile]) {
+          await Promise.allSettled(step.mock.results.map((result) => result.value as Promise<unknown>));
+          await nextTurn();
+        }
       },
-      restore: () => readFile.mockRestore(),
+      readCount: () => readFile.mock.calls.length,
     };
+  }
+
+  function nextTurn(): Promise<void> {
+    return new Promise((resolve) => setImmediate(resolve));
   }
 
   /**
    * Hold the background re-read of `heldPath` pending, so a test picks when and how
-   * it ends. Any other file still reads for real.
+   * it ends. Any other file still reads for real. The file must have changed, or the
+   * check ends at its stat.
    */
   function holdProjectReread(heldPath: string): {
     readCount: () => number;
+    started: (count?: number) => Promise<void>;
     finishWith: (text: string) => Promise<void>;
     failWith: (error: Error) => Promise<void>;
   } {
@@ -2215,10 +2229,17 @@ describe('Config Manager - project overrides served from memory', () => {
     const afterReaderRan = async (): Promise<void> => {
       await pendingRead.then(() => undefined, () => undefined);
       // The reader's own handlers are attached first, so one more turn lets them run.
-      await new Promise((resolve) => setImmediate(resolve));
+      await nextTurn();
     };
+    const readCount = (): number => readFile.mock.calls.filter((call) => call[0] === heldPath).length;
     return {
-      readCount: () => readFile.mock.calls.filter((call) => call[0] === heldPath).length,
+      readCount,
+      // Only `Date` is faked here, so the deadline reads the clock that is not.
+      started: async (count = 1) => {
+        const deadline = performance.now() + 5_000;
+        while (readCount() < count && performance.now() < deadline) await nextTurn();
+        expect(readCount()).toBe(count);
+      },
       finishWith: async (text) => {
         resolvePending(text);
         await afterReaderRan();
@@ -2286,17 +2307,189 @@ describe('Config Manager - project overrides served from memory', () => {
     expect(configManager.getEffectiveConfig(projectDir).theme).toBe('ember');
   });
 
-  it('does not serve a save that did not reach disk', async () => {
+  it('serves a save that did not reach disk, and says it did not', async () => {
     const projectDir = path.join(tmpDir, 'proj-unwritable');
     fs.mkdirSync(projectDir, { recursive: true });
     // A file where the .kangentic directory belongs: no write can land.
     fs.writeFileSync(path.join(projectDir, '.kangentic'), '');
     const configManager = await createConfigManager();
-    const globalTheme = configManager.getEffectiveConfig(projectDir).theme;
 
-    expect(configManager.saveProjectOverrides(projectDir, { theme: globalTheme === 'ember' ? 'forest' : 'ember' })).toBe(false);
+    expect(configManager.saveProjectOverrides(projectDir, { theme: 'ember' })).toBe(false);
 
-    expect(configManager.getEffectiveConfig(projectDir).theme).toBe(globalTheme);
+    expect(configManager.getEffectiveConfig(projectDir).theme).toBe('ember');
+    expect(await configManager.projectOverridesWritten(projectDir)).toBe(false);
+  });
+
+  /** A rename Windows refuses: errno and syscall on fields, as Node throws it. */
+  function refusedRename(): NodeJS.ErrnoException {
+    return Object.assign(new Error('EPERM: operation not permitted, rename'), { code: 'EPERM', syscall: 'rename' });
+  }
+
+  function themeOnDisk(projectDir: string): string {
+    return JSON.parse(fs.readFileSync(projectConfigPath(projectDir), 'utf-8')).theme;
+  }
+
+  /**
+   * A project on Windows with a background re-read of its config.json open, where every
+   * rename onto that file is refused until the read closes, as Windows does.
+   */
+  async function projectWithOpenReread(folderName: string) {
+    const projectDir = path.join(tmpDir, folderName);
+    writeProjectConfig(projectDir, JSON.stringify({ theme: 'forest' }));
+    stubPlatform('win32');
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const configManager = await createConfigManager();
+    configManager.getEffectiveConfig(projectDir);
+    const held = holdProjectReread(projectConfigPath(projectDir));
+    const realRename = fs.renameSync;
+    let readIsOpen = true;
+    const rename = vi.spyOn(fs, 'renameSync').mockImplementation((fromPath, toPath) => {
+      if (readIsOpen && toPath === projectConfigPath(projectDir)) throw refusedRename();
+      realRename(fromPath, toPath);
+    });
+    mocks.reportHandledError.mockClear();
+
+    writeProjectConfig(projectDir, JSON.stringify({ theme: 'clay' }, null, 2));
+    vi.setSystemTime(Date.now() + 1001);
+    configManager.getEffectiveConfig(projectDir);
+    await held.started();
+    return {
+      projectDir,
+      configManager,
+      rename,
+      closeRead: async () => {
+        readIsOpen = false;
+        await held.finishWith(JSON.stringify({ theme: 'clay' }, null, 2));
+      },
+    };
+  }
+
+  it('lands a save made while Windows refuses the rename over its own open re-read (DESKTOP-7N)', async () => {
+    const { projectDir, configManager, rename, closeRead } = await projectWithOpenReread('proj-open-read');
+
+    configManager.saveProjectOverrides(projectDir, { theme: 'ember' });
+
+    // Served at once, and a read-modify-write starts from it, not from the older file.
+    expect(configManager.getEffectiveConfig(projectDir).theme).toBe('ember');
+    expect(configManager.loadProjectOverrides(projectDir)?.theme).toBe('ember');
+    // No try that would block main while the read cannot close.
+    expect(rename).not.toHaveBeenCalled();
+
+    const written = configManager.projectOverridesWritten(projectDir);
+    await closeRead();
+
+    expect(await written).toBe(true);
+    expect(themeOnDisk(projectDir)).toBe('ember');
+    expect(configManager.getEffectiveConfig(projectDir).theme).toBe('ember');
+    expect(mocks.reportHandledError).not.toHaveBeenCalled();
+  });
+
+  it('writes once, with the newest value, for two saves made behind one open re-read', async () => {
+    const { projectDir, configManager, rename, closeRead } = await projectWithOpenReread('proj-two-saves');
+
+    configManager.saveProjectOverrides(projectDir, { theme: 'ember' });
+    configManager.saveProjectOverrides(projectDir, { theme: 'sky' });
+    await closeRead();
+
+    expect(themeOnDisk(projectDir)).toBe('sky');
+    expect(rename).toHaveBeenCalledTimes(1);
+  });
+
+  it('writes a waiting save at quit, before the read closes, and the late read changes nothing', async () => {
+    const { projectDir, configManager, closeRead } = await projectWithOpenReread('proj-quit-open-read');
+    configManager.saveProjectOverrides(projectDir, { theme: 'ember' });
+
+    configManager.flushUnwrittenProjectOverrides();
+
+    expect(themeOnDisk(projectDir)).toBe('ember');
+    await closeRead();
+    expect(themeOnDisk(projectDir)).toBe('ember');
+    expect(configManager.getEffectiveConfig(projectDir).theme).toBe('ember');
+  });
+
+  it('keeps serving a save whose write keeps failing, reports it once, and writes it at quit', async () => {
+    const projectDir = path.join(tmpDir, 'proj-keeps-failing');
+    writeProjectConfig(projectDir, JSON.stringify({ theme: 'forest' }));
+    stubPlatform('win32');
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const configManager = await createConfigManager();
+    configManager.getEffectiveConfig(projectDir);
+    mocks.reportHandledError.mockClear();
+    const rename = vi.spyOn(fs, 'renameSync').mockImplementation(() => { throw refusedRename(); });
+
+    expect(configManager.saveProjectOverrides(projectDir, { theme: 'sky' })).toBe(false);
+    expect(configManager.saveProjectOverrides(projectDir, { theme: 'ember' })).toBe(false);
+    const rereads = watchProjectRereads();
+    vi.setSystemTime(Date.now() + 1001);
+    configManager.getEffectiveConfig(projectDir);
+    await rereads.settled();
+
+    // Disk still holds 'forest', and a re-read would have served it.
+    expect(themeOnDisk(projectDir)).toBe('forest');
+    expect(configManager.getEffectiveConfig(projectDir).theme).toBe('ember');
+    expect(configManager.loadProjectOverrides(projectDir)?.theme).toBe('ember');
+    expect(await configManager.projectOverridesWritten(projectDir)).toBe(false);
+    expect(mocks.reportHandledError).toHaveBeenCalledTimes(1);
+
+    rename.mockRestore();
+    configManager.flushUnwrittenProjectOverrides();
+    expect(themeOnDisk(projectDir)).toBe('ember');
+  });
+
+  it('does not rebuild a removed project at quit for a save that never landed', async () => {
+    const projectDir = path.join(tmpDir, 'proj-removed');
+    writeProjectConfig(projectDir, JSON.stringify({ theme: 'forest' }));
+    const configManager = await createConfigManager();
+    const rename = vi.spyOn(fs, 'renameSync').mockImplementation(() => { throw refusedRename(); });
+    configManager.saveProjectOverrides(projectDir, { theme: 'ember' });
+    rename.mockRestore();
+    fs.rmSync(projectDir, { recursive: true, force: true });
+
+    configManager.flushUnwrittenProjectOverrides();
+
+    expect(fs.existsSync(projectDir)).toBe(false);
+  });
+
+  it('writes a migration at quit whose own write failed', async () => {
+    const projectDir = path.join(tmpDir, 'proj-migration-unwritten');
+    writeProjectConfig(projectDir, JSON.stringify({ theme: 'kangentic-light' }));
+    const configManager = await createConfigManager();
+    const rename = vi.spyOn(fs, 'renameSync').mockImplementation(() => { throw refusedRename(); });
+    expect(configManager.loadProjectOverrides(projectDir)?.theme).toBe('clay');
+    rename.mockRestore();
+    expect(themeOnDisk(projectDir)).toBe('kangentic-light');
+
+    configManager.flushUnwrittenProjectOverrides();
+
+    expect(themeOnDisk(projectDir)).toBe('clay');
+  });
+
+  it('does not read an unchanged file again, the one it just saved included', async () => {
+    const projectDir = path.join(tmpDir, 'proj-unchanged');
+    writeProjectConfig(projectDir, JSON.stringify({ theme: 'forest' }));
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const configManager = await createConfigManager();
+    configManager.getEffectiveConfig(projectDir);
+    const rereads = watchProjectRereads();
+
+    vi.setSystemTime(Date.now() + 1001);
+    configManager.getEffectiveConfig(projectDir);
+    await rereads.settled();
+    expect(rereads.readCount()).toBe(0);
+
+    configManager.saveProjectOverrides(projectDir, { theme: 'ember' });
+    vi.setSystemTime(Date.now() + 1001);
+    configManager.getEffectiveConfig(projectDir);
+    await rereads.settled();
+    expect(rereads.readCount()).toBe(0);
+
+    // The check itself still runs: a change is read.
+    writeProjectConfig(projectDir, JSON.stringify({ theme: 'sky' }));
+    vi.setSystemTime(Date.now() + 1001);
+    configManager.getEffectiveConfig(projectDir);
+    await rereads.settled();
+    expect(rereads.readCount()).toBe(1);
+    expect(configManager.getEffectiveConfig(projectDir).theme).toBe('sky');
   });
 
   it('keeps two projects apart', async () => {
@@ -2383,9 +2576,10 @@ describe('Config Manager - project overrides served from memory', () => {
     expect(configManager.getEffectiveConfig(projectDir).theme).toBe('forest');
     const held = holdProjectReread(projectConfigPath(projectDir));
 
+    writeProjectConfig(projectDir, JSON.stringify({ theme: 'forest' }, null, 2));
     vi.setSystemTime(Date.now() + 1001);
     configManager.getEffectiveConfig(projectDir);
-    expect(held.readCount()).toBe(1);
+    await held.started();
     configManager.saveProjectOverrides(projectDir, { theme: 'ember' });
     // The text the read was holding is another writer's edit from before the save. It
     // differs from the cached text, so only the entry check can drop it: the "text is
@@ -2403,9 +2597,10 @@ describe('Config Manager - project overrides served from memory', () => {
     expect(configManager.getEffectiveConfig(projectDir).theme).toBe('forest');
     const held = holdProjectReread(projectConfigPath(projectDir));
 
+    writeProjectConfig(projectDir, JSON.stringify({ theme: 'forest' }, null, 2));
     vi.setSystemTime(Date.now() + 1001);
     configManager.getEffectiveConfig(projectDir);
-    expect(held.readCount()).toBe(1);
+    await held.started();
     configManager.saveProjectOverrides(projectDir, { theme: 'ember' });
     // A retired theme id makes the parse migrate, and a migration writes the file. Parsing
     // the stale text after the save would write 'clay' over the saved 'ember'.
@@ -2423,20 +2618,24 @@ describe('Config Manager - project overrides served from memory', () => {
     expect(configManager.getEffectiveConfig(projectDir).theme).toBe('forest');
     const held = holdProjectReread(projectConfigPath(projectDir));
 
+    writeProjectConfig(projectDir, JSON.stringify({ theme: 'forest' }, null, 2));
     vi.setSystemTime(Date.now() + 1001);
     configManager.getEffectiveConfig(projectDir);
+    await held.started();
     // A second interval goes by with the first read still out. Without the in-flight
     // flag, the interval alone would let each of these start a read of its own.
     vi.setSystemTime(Date.now() + 1001);
     configManager.getEffectiveConfig(projectDir);
     configManager.getEffectiveConfig(projectDir);
+    await nextTurn();
     expect(held.readCount()).toBe(1);
 
     // The text is the cached text, so the read changes nothing. It must still free the flag.
     await held.finishWith(JSON.stringify({ theme: 'forest' }));
+    writeProjectConfig(projectDir, JSON.stringify({ theme: 'forest' }, null, 4));
     vi.setSystemTime(Date.now() + 1001);
     configManager.getEffectiveConfig(projectDir);
-    expect(held.readCount()).toBe(2);
+    await held.started(2);
   });
 
   it('keeps the last good overrides when the disk refuses the re-read (EACCES)', async () => {
@@ -2448,9 +2647,10 @@ describe('Config Manager - project overrides served from memory', () => {
     expect(configManager.getEffectiveConfig(projectDir).theme).toBe('forest');
     const held = holdProjectReread(projectConfigPath(projectDir));
 
+    writeProjectConfig(projectDir, JSON.stringify({ theme: 'forest' }, null, 2));
     vi.setSystemTime(Date.now() + 1001);
     configManager.getEffectiveConfig(projectDir);
-    expect(held.readCount()).toBe(1);
+    await held.started();
     await held.failWith(Object.assign(new Error('EACCES: permission denied, open'), { code: 'EACCES' }));
 
     // Only a missing file means no overrides (the deletion case above). A refused read

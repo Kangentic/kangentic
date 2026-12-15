@@ -17,6 +17,7 @@ import {
   type WslHookRecord,
   type WslHookReplyKind,
 } from '../../agent/shared/wsl-hook-transport';
+import { readFileTracked } from '../../open-reads';
 import { relayMcpMessage, type McpRelayInput } from './wsl-mcp-relay';
 import { wslTransportReporter } from './wsl-transport-report';
 
@@ -375,7 +376,7 @@ export class WslHookInbox {
     }
     if (kind === 'plan-approval') {
       const decisionPath = planApprovalDecisionPath(this.options.sessionDirectory);
-      const decision: unknown = await fsPromises.readFile(decisionPath, 'utf-8')
+      const decision: unknown = await readFileTracked(decisionPath)
         .then((raw) => JSON.parse(raw) as unknown)
         // report-ok: no decision file yet, or one caught half written, reads as no
         // decision, which planApprovalAnswer answers below.

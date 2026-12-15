@@ -37,8 +37,11 @@ of three things, and a new one must pick which before it ships:
    the tag is what the failure latch is keyed by, and by-purpose keeping means a healthy source's
    next successful write cannot silently clear an unhealthy DIFFERENT source's latch. A caller
    holding an in-memory copy of what it meant to persist (`ConfigManager`) keeps serving it
-   regardless of the write's outcome; a caller with no cache (`ImportSourceStore`) simply has
-   nothing new to read back until a later write to the same path succeeds.
+   regardless of the write's outcome; a caller with no cache (`browser-url-store.ts`) simply has
+   nothing new to read back until a later write to the same path succeeds. On Windows the rename
+   fails while main itself has the target open, and the guard's blocking retry cannot outwait that
+   (Sentry DESKTOP-7N). So a file main also reads with `fs.promises` is read through
+   `readFileTracked`, and its writer waits on `openReadBlockingRename` (`src/main/open-reads.ts`).
 2. **A deliberate throw.** Earned by a write something downstream cannot sanely proceed without -
    a write that PRECEDES a DB `INSERT` referencing its path (`attachment-repository.ts` - a
    swallowed failure would leave a row pointing at a file that does not exist), a write an agent

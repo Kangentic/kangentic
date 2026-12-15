@@ -36,6 +36,7 @@ vi.mock('../../src/main/plan-approval/workflow-plan-approval', () => ({
 }));
 
 const { PlanApprovalWriter } = await import('../../src/main/plan-approval/plan-approval-writer');
+const { readFileTracked } = await import('../../src/main/open-reads');
 const { forgetPlanApprovalSpawn, notePlanApprovalSpawn } = await import('../../src/main/plan-approval/plan-approval-spawns');
 const { __resetForTest, setSyncWriteFailureNotifier } = await import('../../src/main/config/write-failure-notice');
 
@@ -147,6 +148,34 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.useRealTimers();
   fs.rmSync(projectRoot, { recursive: true, force: true });
+});
+
+describe('PlanApprovalWriter, a decision file this process is reading', () => {
+  const originalPlatform = process.platform;
+  afterEach(() => {
+    Object.defineProperty(process, 'platform', { value: originalPlatform, configurable: true });
+  });
+
+  it('tries no write while the read is open on Windows, and writes the decision once it closes', async () => {
+    Object.defineProperty(process, 'platform', { value: 'win32', configurable: true });
+    fs.mkdirSync(sessionFolder('session-1'), { recursive: true });
+    let closeRead!: (text: string) => void;
+    vi.spyOn(fs.promises, 'readFile').mockReturnValue(new Promise<string>((resolve) => { closeRead = resolve; }));
+    const read = readFileTracked(path.join(sessionFolder('session-1'), 'plan-approval.json'));
+    const rename = vi.spyOn(fs, 'renameSync');
+
+    sessionManager.emit('session-changed', 'session-1', session('session-1'));
+    expect(rename).not.toHaveBeenCalled();
+    // The gate says what the file holds, and it holds no answer yet.
+    expect(writer.approves('session-1')).toBe(false);
+
+    closeRead('{}');
+    await read;
+    await vi.advanceTimersByTimeAsync(REFRESH_DEBOUNCE_MS);
+    expect(decisionFile('session-1')).toEqual(APPROVING);
+    expect(writer.approves('session-1')).toBe(true);
+    expect(hoisted.reportHandledError).not.toHaveBeenCalled();
+  });
 });
 
 describe('PlanApprovalWriter, a session whose folder is missing', () => {

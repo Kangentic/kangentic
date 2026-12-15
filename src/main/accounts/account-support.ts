@@ -105,7 +105,7 @@ export type SharedEntry =
        */
       writeSource?: string;
       /** Runs the read and write inside the CLI's own lock on `targetPath`, when it keeps one. */
-      lock?: (targetPath: string, operation: () => void) => Promise<void>;
+      lock?: (targetPath: string, operation: () => Promise<void>) => Promise<void>;
       /** Reads the file's text when the CLI accepts more than strict JSON (comments). Null: unreadable. */
       parse?: (text: string) => Record<string, unknown> | null;
       /**

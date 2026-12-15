@@ -6,6 +6,7 @@ import { DEFAULT_CONFIG } from '../../shared/types';
 import { normalizeLegacyBoardPromptLibrary } from '../../shared/board/board-prompts-legacy';
 import { deepMerge, deepMergeConfig } from '../../shared/config/object-utils';
 import { safeWriteJson } from '../safe-write';
+import { isRenameBlockedByOpenRead, openReadBlockingRename, readFileTracked } from '../open-reads';
 import { reportSyncWriteFailure } from './write-failure-notice';
 import { dataDirFailureTags } from './data-dir-failure';
 import { migrateLegacyGitKeys } from './legacy-git-keys';
@@ -151,23 +152,62 @@ export function pickOverridableSubset(source: DeepPartial<AppConfig>): Partial<A
 }
 
 /**
- * How often `getEffectiveConfig` re-reads a project's `.kangentic/config.json`
- * in the background, at most. A change Kangentic writes is seen at once (see
- * `saveProjectOverrides`); a hand edit or another writer's change is seen once
- * a re-read after it lands, so within about this long of the next call.
+ * How often `getEffectiveConfig` checks a project's `.kangentic/config.json`
+ * in the background, at most. The check is a stat, and the file is read again only when
+ * its time or size changed. A change Kangentic writes is seen at once (see
+ * `saveProjectOverrides`); a hand edit is seen once a check after it lands, so within
+ * about this long of the next call.
  */
 const PROJECT_OVERRIDES_REFRESH_MS = 1000;
 
+/** The `safeWriteJson` source of every project settings write. */
+const PROJECT_OVERRIDES_WRITE_SOURCE = 'config_project_override';
+
+/** What tells one version of a file from another without reading it. */
+interface FileStamp {
+  mtimeMs: number;
+  size: number;
+}
+
 /** A project's overrides as `getEffectiveConfig` serves them. */
 interface CachedProjectOverrides {
+  configPath: string;
   /** Never handed out: every read gets its own copy. */
   overrides: Partial<AppConfig> | null;
   /** The file text they were parsed from, or null when unknown (a save, a migration rewrite, no file). */
   raw: string | null;
+  /** The file these overrides match, or null when unknown, which makes the next check read it. */
+  stamp: FileStamp | null;
+  /** They were saved but are not on disk: the write waits for an open read, or it failed. */
+  unwritten: boolean;
   /** An asynchronous re-read is out. */
   refreshing: boolean;
   /** When the last asynchronous re-read started (epoch ms). */
   refreshedAt: number;
+}
+
+interface ParsedProjectOverrides {
+  overrides: Partial<AppConfig> | null;
+  /** A migration saved them, so the cache already holds an entry from that save. */
+  rewritten: boolean;
+}
+
+function projectConfigPath(projectPath: string): string {
+  return path.join(projectPath, '.kangentic', 'config.json');
+}
+
+function stampOf(stats: fs.Stats): FileStamp {
+  return { mtimeMs: stats.mtimeMs, size: stats.size };
+}
+
+function readStampSync(filePath: string): FileStamp | null {
+  try {
+    return stampOf(fs.statSync(filePath));
+  } catch {
+    // report-ok: no stamp only means the next background check reads the file, and a missing
+    // file is the usual reason.
+    return null;
+  }
 }
 
 export class ConfigManager {
@@ -178,10 +218,12 @@ export class ConfigManager {
    * spawns, moves and PR sweeps read the file 14 times for one task start: idle it
    * takes under a millisecond, under a disk load (a Done move deleting a
    * node_modules) one took 176 ms. The global config is never re-read after
-   * `load()` at all; a project's is re-read in the background instead, since
-   * `ImportSourceStore` and a hand edit write the same file.
+   * `load()` at all; a project's is checked in the background instead, since a
+   * hand edit or another instance can write the same file.
    */
   private readonly projectOverridesCache = new Map<string, CachedProjectOverrides>();
+  /** Writes waiting for an open read of their file, by `overridesKey`. Each resolves with whether it landed. */
+  private readonly queuedProjectWrites = new Map<string, Promise<boolean>>();
 
   /** One entry per folder: `C:\p`, `c:\p` and `C:/p` are the same project on Windows. */
   private overridesKey(projectPath: string): string {
@@ -492,21 +534,26 @@ export class ConfigManager {
 
   /**
    * Read a project's overrides from disk, now. Every read-modify-write of the
-   * file starts here, so it never reads the cache; it refreshes it instead.
+   * file starts here, so it never reads the cache; it refreshes it instead. The one
+   * exception is a save that is not on disk: the file still holds the value it replaces,
+   * so the saved one is returned, and the next save carries it along.
    */
   loadProjectOverrides(projectPath: string): Partial<AppConfig> | null {
-    const configPath = path.join(projectPath, '.kangentic', 'config.json');
+    const cached = this.projectOverridesCache.get(this.overridesKey(projectPath));
+    if (cached?.unwritten) return structuredClone(cached.overrides);
+    const configPath = projectConfigPath(projectPath);
+    // Taken before the read: a write between the two then shows as a change to the next check.
+    const stamp = readStampSync(configPath);
     let raw: string;
     try {
       raw = timeSyncWork('config:project-read', () => fs.readFileSync(configPath, 'utf-8'));
     } catch {
-      this.cacheProjectOverrides(projectPath, null, null);
+      this.cacheProjectOverrides(projectPath, { overrides: null, raw: null, stamp: null });
       return null;
     }
-    const parsed = this.parseProjectOverrides(projectPath, raw);
-    const overrides = parsed === undefined ? null : parsed.overrides;
-    this.cacheProjectOverrides(projectPath, overrides, parsed?.rewritten ? null : raw);
-    return overrides;
+    const parsed = this.parseProjectOverrides(projectPath, raw) ?? { overrides: null, rewritten: false };
+    this.cacheParsedOverrides(projectPath, parsed, raw, stamp);
+    return parsed.overrides;
   }
 
   /**
@@ -516,7 +563,7 @@ export class ConfigManager {
   private parseProjectOverrides(
     projectPath: string,
     raw: string,
-  ): { overrides: Partial<AppConfig> | null; rewritten: boolean } | undefined {
+  ): ParsedProjectOverrides | undefined {
     let parsed: unknown;
     try {
       parsed = JSON.parse(raw);
@@ -602,33 +649,110 @@ export class ConfigManager {
     return { overrides: overrides as Partial<AppConfig>, rewritten };
   }
 
-  /** Same non-throwing contract as `save()`, for the per-project `.kangentic/config.json`.
-   *  Returns whether the write reached disk. When it did, `getEffectiveConfig`
-   *  serves the new overrides at once; when it did not, the next read goes back
-   *  to the unchanged file, so the change is lost rather than served unsaved. */
+  /**
+   * Same non-throwing contract as `save()`, for the per-project `.kangentic/config.json`:
+   * memory takes the change first, so every reader is served the new overrides at once
+   * whatever becomes of the write.
+   *
+   * On Windows a background re-read of the file blocks the rename that lands a write, for
+   * as long as main's thread waits for it (see `open-reads.ts`). A save that meets one
+   * queues its write for when the read closes. Later saves before then replace the value
+   * that write lands.
+   *
+   * Returns false when the write failed, and true when it landed or is queued.
+   * `projectOverridesWritten` says which. A failed write is tried again by the project's
+   * next save and at quit. It has no timer, because a try against a file another program
+   * holds blocks main for 100 ms.
+   */
   saveProjectOverrides(projectPath: string, overrides: Partial<AppConfig>): boolean {
-    const configPath = path.join(projectPath, '.kangentic', 'config.json');
     const normalized = overrides?.boardPrompts === undefined ? overrides : {
       ...overrides,
       boardPrompts: normalizeLegacyBoardPromptLibrary(overrides.boardPrompts),
     };
-    const persisted = safeWriteJson(configPath, normalized, 'config_project_override');
-    if (persisted) {
-      this.cacheProjectOverrides(projectPath, normalized, null);
-    } else {
-      this.projectOverridesCache.delete(this.overridesKey(projectPath));
+    this.cacheProjectOverrides(projectPath, { overrides: normalized, raw: null, stamp: null, unwritten: true });
+    const cacheKey = this.overridesKey(projectPath);
+    if (this.queuedProjectWrites.has(cacheKey)) return true;
+    const openRead = openReadBlockingRename(projectConfigPath(projectPath));
+    if (!openRead) return this.writeUnwrittenOverrides(cacheKey);
+    this.queuedProjectWrites.set(cacheKey, openRead.then(() => {
+      this.queuedProjectWrites.delete(cacheKey);
+      return this.writeUnwrittenOverrides(cacheKey);
+    }));
+    return true;
+  }
+
+  /** Whether the project's last save is on disk, once a write it queued has run. */
+  async projectOverridesWritten(projectPath: string): Promise<boolean> {
+    const cacheKey = this.overridesKey(projectPath);
+    return this.queuedProjectWrites.get(cacheKey) ?? !this.projectOverridesCache.get(cacheKey)?.unwritten;
+  }
+
+  /**
+   * Write every project's overrides that are not on disk. For the quit, so it is synchronous
+   * and waits for nothing. A project whose folder is gone is skipped rather than rebuilt.
+   */
+  flushUnwrittenProjectOverrides(): void {
+    for (const [cacheKey, entry] of this.projectOverridesCache) {
+      if (!entry.unwritten || !fs.existsSync(path.dirname(entry.configPath))) continue;
+      if (!isRenameBlockedByOpenRead(entry.configPath)) {
+        this.writeUnwrittenOverrides(cacheKey);
+        continue;
+      }
+      // Nothing can close the open read while the quit holds main's thread, so the rename
+      // cannot work. Node opens files with write sharing, so a write onto the file does. It is
+      // not atomic, which is why only the quit, with no later turn to wait for, takes it.
+      try {
+        fs.writeFileSync(entry.configPath, `${JSON.stringify(entry.overrides, null, 2)}\n`);
+        entry.unwritten = false;
+      } catch (error) {
+        reportSyncWriteFailure(error, PROJECT_OVERRIDES_WRITE_SOURCE);
+      }
     }
-    return persisted;
+  }
+
+  /** Put a project's unwritten overrides on disk. True when they are there. */
+  private writeUnwrittenOverrides(cacheKey: string): boolean {
+    const entry = this.projectOverridesCache.get(cacheKey);
+    if (!entry?.unwritten) return true;
+    if (!safeWriteJson(entry.configPath, entry.overrides, PROJECT_OVERRIDES_WRITE_SOURCE)) return false;
+    entry.unwritten = false;
+    // Without it, the first check after every save would read the file back.
+    entry.stamp = readStampSync(entry.configPath);
+    return true;
   }
 
   /** Replace a project's cached overrides. A re-read still out finds its entry replaced and is dropped. */
-  private cacheProjectOverrides(projectPath: string, overrides: Partial<AppConfig> | null, raw: string | null): void {
+  private cacheProjectOverrides(
+    projectPath: string,
+    entry: Pick<CachedProjectOverrides, 'overrides' | 'raw' | 'stamp'> & { unwritten?: boolean },
+  ): void {
     this.projectOverridesCache.set(this.overridesKey(projectPath), {
-      overrides: overrides === null ? null : structuredClone(overrides),
-      raw,
+      configPath: projectConfigPath(projectPath),
+      overrides: structuredClone(entry.overrides),
+      raw: entry.raw,
+      stamp: entry.stamp,
+      unwritten: entry.unwritten ?? false,
       refreshing: false,
       refreshedAt: Date.now(),
     });
+  }
+
+  /**
+   * Cache what a read of the file parsed to. When a migration saved it, that save's entry
+   * stays and takes the overrides: it knows whether the file holds them, and its stamp.
+   */
+  private cacheParsedOverrides(
+    projectPath: string,
+    parsed: ParsedProjectOverrides,
+    raw: string,
+    stamp: FileStamp | null,
+  ): void {
+    const saved = parsed.rewritten ? this.projectOverridesCache.get(this.overridesKey(projectPath)) : undefined;
+    if (saved) {
+      saved.overrides = structuredClone(parsed.overrides);
+      return;
+    }
+    this.cacheProjectOverrides(projectPath, { overrides: parsed.overrides, raw, stamp });
   }
 
   /**
@@ -640,33 +764,50 @@ export class ConfigManager {
     const cached = this.projectOverridesCache.get(this.overridesKey(projectPath));
     if (!cached) return this.loadProjectOverrides(projectPath);
     this.refreshProjectOverrides(projectPath, cached);
-    return cached.overrides === null ? null : structuredClone(cached.overrides);
+    return structuredClone(cached.overrides);
   }
 
-  /** Re-read a cached project's config.json off main's thread, at most once per PROJECT_OVERRIDES_REFRESH_MS. */
+  /**
+   * Check a cached project's config.json off main's thread, at most once per
+   * PROJECT_OVERRIDES_REFRESH_MS. Overrides that are not on disk are newer than the file, so
+   * nothing is checked until they land.
+   */
   private refreshProjectOverrides(projectPath: string, entry: CachedProjectOverrides): void {
-    if (entry.refreshing || Date.now() - entry.refreshedAt < PROJECT_OVERRIDES_REFRESH_MS) return;
+    if (entry.unwritten || entry.refreshing || Date.now() - entry.refreshedAt < PROJECT_OVERRIDES_REFRESH_MS) return;
     entry.refreshing = true;
     entry.refreshedAt = Date.now();
-    const configPath = path.join(projectPath, '.kangentic', 'config.json');
+    void this.rereadProjectOverrides(projectPath, entry).finally(() => {
+      entry.refreshing = false;
+    });
+  }
+
+  /** Read the file again if it changed, and cache what it holds. */
+  private async rereadProjectOverrides(projectPath: string, entry: CachedProjectOverrides): Promise<void> {
     const cacheKey = this.overridesKey(projectPath);
-    void fs.promises.readFile(configPath, 'utf-8').then((raw) => {
-      // A save or a fresh read replaced the entry while this one was out.
-      if (this.projectOverridesCache.get(cacheKey) !== entry || raw === entry.raw) return;
-      const parsed = this.parseProjectOverrides(projectPath, raw);
-      // Text that does not parse (a writer mid-edit) keeps the last good overrides.
-      if (parsed === undefined || this.projectOverridesCache.get(cacheKey) !== entry) return;
-      this.cacheProjectOverrides(projectPath, parsed.overrides, parsed.rewritten ? null : raw);
-    }, (error: unknown) => {
+    // False once a save or a fresh read replaced the entry while this one was out.
+    const isCurrent = (): boolean => this.projectOverridesCache.get(cacheKey) === entry;
+    let stamp: FileStamp;
+    let raw: string;
+    try {
+      stamp = stampOf(await fs.promises.stat(entry.configPath));
+      const unchanged = stamp.mtimeMs === entry.stamp?.mtimeMs && stamp.size === entry.stamp.size;
+      if (unchanged || !isCurrent()) return;
+      raw = await readFileTracked(entry.configPath);
+    } catch (error) {
       // report-ok: only a missing file means no overrides. A read the disk refused keeps the
       // last good ones, and the next refresh reads again.
       const missing = (error as NodeJS.ErrnoException | null)?.code === 'ENOENT';
-      if (missing && this.projectOverridesCache.get(cacheKey) === entry) {
-        this.cacheProjectOverrides(projectPath, null, null);
-      }
-    }).finally(() => {
-      entry.refreshing = false;
-    });
+      if (missing && isCurrent()) this.cacheProjectOverrides(projectPath, { overrides: null, raw: null, stamp: null });
+      return;
+    }
+    if (!isCurrent()) return;
+    if (raw === entry.raw) {
+      entry.stamp = stamp;
+      return;
+    }
+    const parsed = this.parseProjectOverrides(projectPath, raw);
+    // Text that does not parse (a writer mid-edit) keeps the last good overrides.
+    if (parsed !== undefined) this.cacheParsedOverrides(projectPath, parsed, raw, stamp);
   }
 
   /** Extract the project-overridable subset of the current global config.

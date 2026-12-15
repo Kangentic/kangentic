@@ -35,6 +35,8 @@ interface ShutdownDependencies {
   stopUpdaterTimers: () => void;
   stopAnnouncementTimers: () => void;
   clearPendingTimers: () => void;
+  /** Writes any project setting that is served from memory and not on disk yet. */
+  flushProjectSettings: () => void;
   isEphemeral: boolean;
   /**
    * Whether this quit is a restart the app asked for (app-relaunch.ts). An
@@ -104,6 +106,8 @@ function runCleanupStep(name: string, step: () => void): void {
 export function syncShutdownCleanup(dependencies: ShutdownDependencies): PtyKillReport {
   console.log('[SHUTDOWN] cleanup:start');
   let ptyKillReport: PtyKillReport = { pids: [], killedCount: 0, deferredCount: 0 };
+  // First, so no later step can cost the user a setting they changed.
+  runCleanupStep('flushProjectSettings', () => dependencies.flushProjectSettings());
   // Clear pending timers that could fire during shutdown
   runCleanupStep('clearPendingTimers', () => dependencies.clearPendingTimers());
   runCleanupStep('stopUpdaterTimers', () => dependencies.stopUpdaterTimers());
