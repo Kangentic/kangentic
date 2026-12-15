@@ -172,8 +172,7 @@ export async function sendFailedPrChecks(
   if (target.kind === 'hold') {
     const outcome = holdTaskMessage(context, { projectId: resolvedProjectId, taskId, message, sentToSession: target.sessionId });
     if (outcome.status === 'refused') throw new RefusalError(outcome.error);
-    // A starting agent gets it in a moment, so it is no message for the next one.
-    return { outcome: target.starting ? 'sent' : 'held', count };
+    return { outcome: target.outcome, count };
   }
   const { sessionId } = target;
 

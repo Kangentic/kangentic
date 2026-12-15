@@ -20,7 +20,7 @@ import { mobileUploadStore, type UploadStore } from '../uploads/upload-store';
 import { pasteUploadsIntoSession } from '../uploads/paste-uploads';
 import { resolveFinishedUploads } from '../uploads/resolve-uploads';
 import { resolveKnownProject } from './known-project';
-import { notAcceptingInputRefusal, pasteOutcomeRefusal, refuseWithCode, unknownSessionRefusal } from './session-refusals';
+import { notAcceptingInputRefusal, pasteOutcomeRefusal, refuseWithCode, sessionStartingRefusal, unknownSessionRefusal } from './session-refusals';
 import { toWireJson } from './wire-mappers';
 
 function answer(request: CapabilityRequestMessage, payload: UploadAttachmentResponsePayload): CapabilityResponseMessage {
@@ -109,6 +109,8 @@ export async function handleUploadAttachment(
       if (!target || isShellPaneSession(target)) return unknownSessionRefusal(request, payload.sessionId);
       // A paste with no Enter has nothing to hold for a later agent, so a session with no live terminal refuses it.
       if (!context.sessionManager.isWritable(payload.sessionId)) return notAcceptingInputRefusal(request, target);
+      // Its shell takes input before its agent does, so the paths would be lost. The phone keeps the upload to paste again.
+      if (context.sessionManager.agentStartPending(payload.sessionId)) return sessionStartingRefusal(request);
       const resolved = resolveFinishedUploads(store, payload.uploadIds, deviceId, target.projectId);
       if (resolved.kind === 'refused') return refuseWithCode(request, resolved.code, resolved.error);
       const pasted = await pasteUploadsIntoSession(context, store, payload.sessionId, resolved.uploads);

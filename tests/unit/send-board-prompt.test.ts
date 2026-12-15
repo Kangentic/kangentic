@@ -168,6 +168,10 @@ describe('sendBoardPromptToTask', () => {
 
     expect(context.terminalSubmit.submitContent).not.toHaveBeenCalled();
     expect(mocks.holdTaskMessage).toHaveBeenCalledTimes(1);
+    // The person asked this session, so a queued one gets it once it runs.
+    expect(mocks.holdTaskMessage).toHaveBeenCalledWith(context, {
+      projectId: CURRENT_ID, taskId: 'task-1', message: 'Review project one.', template: true, sentToSession: 'session-1',
+    });
   });
 
   it('holds it for an agent that is still starting, variables unresolved, and says it was sent', async () => {

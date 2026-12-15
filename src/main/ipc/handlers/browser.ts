@@ -42,6 +42,7 @@ import {
   type ViewportOverrideRecord,
 } from '../../browser/viewport-override-store';
 
+import { AGENT_STARTING_REFUSAL } from '../../held-messages/send-target';
 import { PasteSubmitError } from '../../pty/terminal-submit';
 import { agentRegistry } from '../../agent/agent-registry';
 import {
@@ -243,6 +244,10 @@ export function registerBrowserHandlers(context: IpcContext): void {
     if (!isValidSessionId(input.sessionId)) {
       throw new Error('captureAndSend received malformed sessionId');
     }
+
+    // The shell takes input before the agent in it does, so a paste now would be lost. The message names
+    // files a held one cannot carry, so it is refused, and the pane keeps the notes to send again.
+    if (context.sessionManager.agentStartPending(input.sessionId)) throw new RefusalError(AGENT_STARTING_REFUSAL);
 
     // Always anchor at the project root so this directory lines up with
     // the session dir that resource-cleanup / cleanupTaskSession already

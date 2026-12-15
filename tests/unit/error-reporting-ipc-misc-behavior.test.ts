@@ -1224,7 +1224,7 @@ describe('Browser pane handlers', () => {
     const submitContent = vi.fn(async () => undefined);
     const { handlers } = await registerBrowser(
       {
-        sessionManager: { getSessionCommandCwd: vi.fn(() => projectFolder), getSessionAgentName: vi.fn(() => undefined) },
+        sessionManager: { getSessionCommandCwd: vi.fn(() => projectFolder), getSessionAgentName: vi.fn(() => undefined), agentStartPending: vi.fn(() => false) },
         terminalSubmit: { submitContent },
       },
       {

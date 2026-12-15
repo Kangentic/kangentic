@@ -41,6 +41,7 @@ const {
   deliverOpeningRemainder,
   flushHeldIfLive,
   formatHeldMessages,
+  handOverHeldMessages,
   hasHeldDeliveryPending,
   holdTaskMessage,
   registerHeldMessageFlush,
@@ -932,6 +933,37 @@ describe('the session listeners of registerHeldMessageFlush', () => {
 
       expect(mockPaste).toHaveBeenCalledTimes(1);
       unsubscribe();
+    });
+
+    it('keeps the person\'s mark while the session reads queued, so the promotion still delivers', () => {
+      const { context, sessionManager, setLive } = makeContext({ id: 'session-next', status: 'queued', writable: false });
+      deferHeldUntilTurnEnd('session-next');
+      const unsubscribe = registerHeldMessageFlush(context);
+
+      sendTo(context, 'session-next');
+      sessionManager.emit('session-changed', 'session-next', sessionChange({ status: 'queued' }));
+      expect(mockPaste).not.toHaveBeenCalled();
+
+      setLive({ id: 'session-next', status: 'running', writable: true });
+      sessionManager.emit('session-changed', 'session-next', sessionChange());
+      vi.advanceTimersByTime(1_000);
+
+      expect(mockPaste).toHaveBeenCalledTimes(1);
+      expect(mockPaste).toHaveBeenCalledWith(context, expect.objectContaining({ sessionId: 'session-next', message: '1. first\n\n2. second' }));
+      unsubscribe();
+    });
+
+    it('hands an already-held message over only when told which session it was sent to (handOverHeldMessages)', () => {
+      const { context } = makeContext({ id: 'session-next', status: 'running', writable: true });
+      deferHeldUntilTurnEnd('session-next');
+
+      handOverHeldMessages(context, { projectId: PROJECT_ID, taskId: TASK_ID });
+      expect(mockPaste).not.toHaveBeenCalled();
+      expect(statuses()).toEqual(['held']);
+
+      handOverHeldMessages(context, { projectId: PROJECT_ID, taskId: TASK_ID, sentToSession: 'session-next' });
+      expect(mockPaste).toHaveBeenCalledTimes(1);
+      expect(mockPaste).toHaveBeenCalledWith(context, expect.objectContaining({ sessionId: 'session-next', message: 'first' }));
     });
 
     it.each([

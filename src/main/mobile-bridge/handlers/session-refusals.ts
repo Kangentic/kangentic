@@ -9,6 +9,7 @@ import {
 } from '@kangentic/protocol';
 import type { Session } from '../../../shared/types';
 import { isLiveSessionStatus } from '../../../shared/sessions/session-liveness';
+import { AGENT_STARTING_REFUSAL } from '../../held-messages/send-target';
 import type { PasteUploadsOutcome } from '../uploads/paste-uploads';
 
 /**
@@ -48,11 +49,12 @@ export function notAcceptingInputRefusal(request: CapabilityRequestMessage, sess
 }
 
 /**
- * The session's shell runs and its agent has not shown it started, so text typed now would be lost, and this message
- * cannot be held for it: it carries files, or the session has no task. A phone that predates the code shows `error`.
+ * The session's shell runs and its agent has not shown it started, so text typed now would be lost, and this request
+ * cannot be held for it: it carries or pastes files, or the session has no task. A phone that predates the code shows
+ * `error`.
  */
 export function sessionStartingRefusal(request: CapabilityRequestMessage): CapabilityResponseMessage {
-  return refuseWithCode(request, SESSION_STARTING_ERROR_CODE, 'The agent is still starting. Try again in a moment.');
+  return refuseWithCode(request, SESSION_STARTING_ERROR_CODE, AGENT_STARTING_REFUSAL);
 }
 
 /**

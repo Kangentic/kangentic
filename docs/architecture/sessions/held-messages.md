@@ -21,6 +21,8 @@ sources:
     title: the run detail a moved task's message writes
   - resource: src/main/mobile-bridge/handlers/send-user-message.ts
     title: the phone's chat to a task whose agent is not running, or is still starting, is held
+  - resource: src/main/artifacts/local/artifact-delivery.ts
+    title: the Artifacts view's notes and Edit for an agent that is not running, or is still starting
   - resource: src/main/transition-engine/resume-prompt-delivery.ts
   - resource: src/main/ipc/handlers/task-move.ts
     title: a move to Done or To Do clears held messages
@@ -80,14 +82,17 @@ call it.
 - **A person's message to an agent that is still starting.** A session's shell takes input seconds
   before the agent in it does, so `isWritable` alone let a phone's message be pasted into nothing
   and lost (Sentry DESKTOP-7P, GitHub #1267). While `SessionManager.agentStartPending` is true, the
-  phone's chat, a saved prompt, a Changes comment and a pull request's problems are held for that
-  session (`sentToSession`), and it gets them once its agent is up, after the first turn when the
-  start had a prompt. The phone hears
+  phone's chat, a saved prompt, a Changes comment, a pull request's problems, and the Artifacts
+  view's notes and Edit are held for that session (`sentToSession`), and it gets them once its agent
+  is up, after the first turn when the start had a prompt. The phone hears
   `delivered: true` at once, since it waits 10 s for an answer and a start can take longer. The last
-  three ask `taskSendTarget` (`send-target.ts`) and answer `sent`, not `held`: the message is not
+  four ask `taskSendTarget` (`send-target.ts`) and answer `sent`, not `held`: the message is not
   waiting for another agent. An adapter with no start signal never reads as pending and is pasted
   into as before. A Command Terminal has no task to hold for, and files cannot be held, so the
-  phone gets `session-starting` for both. The check is in each sender rather than the paste engine,
+  phone gets `session-starting` for both, and for an `upload-attachment` `paste`. The Browser pane's
+  Send names files too, so it is refused before it writes any, and the pane keeps its notes. An
+  Artifacts note keeps its images back (`imagesNotSent`), and one that is only images is refused.
+  The check is in each sender rather than the paste engine,
   which knows no task: it could only wait past the phone's timeout, or throw and lose the message.
 - **An exit message on a move that restarts the agent** (kangentic.com #145). A move that changes
   the model or effort, crosses the plan boundary, or finds its column full, suspends the live session and resumes the same

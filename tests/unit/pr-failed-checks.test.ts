@@ -337,6 +337,8 @@ describe('sendFailedPrChecks', () => {
     await expect(sendFailedPrChecks(context, 'task-1', 'proj-1')).resolves.toEqual({ outcome: 'held', count: 1 });
     expect(submitContent).not.toHaveBeenCalled();
     expect(hoisted.holdTaskMessage).toHaveBeenCalledTimes(1);
+    // A queued session the person asked still gets it once it runs.
+    expect(hoisted.holdTaskMessage).toHaveBeenCalledWith(context, expect.objectContaining({ taskId: 'task-1', sentToSession: 'session-1' }));
   });
 
   /** Many failed Actions checks with real-length names, workflow and links. */

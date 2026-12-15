@@ -250,7 +250,7 @@ A phone draws the issue pill the desktop card draws.
 A phone's message to a starting agent is held, and what cannot be held says why.
 
 - Protocol: `CapabilityErrorCode` gains `session-starting` (`SESSION_STARTING_ERROR_CODE`). Additive; `PROTOCOL_VERSION` stays '3'. A phone that predates it shows the refusal's text.
-- Desktop: `send-user-message` holds the text while `SessionManager.agentStartPending` is true, and answers the code for a send with files or to a session with no task ([Capability verbs](capability-verbs.md#capability-verbs-1)).
+- Desktop: `send-user-message` holds the text while `SessionManager.agentStartPending` is true, and answers the code for a send with files or to a session with no task. `upload-attachment`'s `paste` answers it too ([Capability verbs](capability-verbs.md#capability-verbs-1)).
 - Grants: none.
 - Why: the text was pasted into a shell whose agent was not up, and lost (GitHub #1267). `unknown-session` and `upload-needs-live-session` would have told the person the session ended or the agent is not running.
 - The phone half is the mobile app's own change, gated on this package publishing: its record of every code stops compiling until the code is added, and the code belongs with the refusals it does not report as errors.
