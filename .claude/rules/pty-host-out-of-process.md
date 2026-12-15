@@ -96,7 +96,8 @@ at the Windows timer floor.
   pseudo console or a hangup usually ends the agent, but nothing guarantees it, and one left running
   would edit its worktree beside the resumed session. Each lost PTY is then reported through its
   own exit listener with `PTY_HOST_LOST_EXIT_CODE` (-2), the host restarts (at once, then on the
-  restart policy's backoff), main replays its focus and tap sets, and
+  restart policy's backoff), main replays its focus and tap sets, re-adds each SSH link with the
+  activity of its working sessions (so the new host's App Nap hold covers them), and
   `recoverSessionsAfterPtyHostLoss` resumes the agent sessions through the startup recovery path,
   then starts fresh the lost tasks that had no agent session id to resume, as startup does.
 - **macOS forks the host from inside the asar** (`ptyHostEntryPath`). node-pty finds its
