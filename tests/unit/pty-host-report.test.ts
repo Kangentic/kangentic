@@ -317,6 +317,17 @@ describe('the heldStep a heartbeat stall names', () => {
   });
 });
 
+// register-all.ts cannot be imported in a test, so this reads its text.
+describe('the working-agent read wiring', () => {
+  it('is handed to the transport by register-all.ts', () => {
+    const source = fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'main', 'ipc', 'register-all.ts'), 'utf8');
+    expect(
+      /new UtilityPtyHostTransport\(\{[^}]*agentWorking:\s*\(\)\s*=>\s*anyAgentWorking\(sessionManager\)/.test(source),
+      'register-all.ts must pass agentWorking: () => anyAgentWorking(sessionManager) to UtilityPtyHostTransport, or a stall with no App Nap activity held always reports.',
+    ).toBe(true);
+  });
+});
+
 // src/main/index.ts and register-all.ts cannot be imported in a test, so this reads their text.
 describe('the stall-at-quit file wiring', () => {
   const mainRoot = path.join(__dirname, '..', '..', 'src', 'main');

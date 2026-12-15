@@ -480,8 +480,11 @@ describe('UtilityPtyHostTransport', () => {
     }
 
     /** A ready host with stderr in its tail, its first ping sent and still waiting. */
-    async function hostWithPingSent(stallAtQuitFilePath?: string): Promise<{ transport: UtilityPtyHostTransport; child: FakeChild; pingId: number }> {
-      const transport = new UtilityPtyHostTransport({ projectsDir: '/mock/projects', stallAtQuitFilePath });
+    async function hostWithPingSent(
+      stallAtQuitFilePath?: string,
+      agentWorking?: () => boolean,
+    ): Promise<{ transport: UtilityPtyHostTransport; child: FakeChild; pingId: number }> {
+      const transport = new UtilityPtyHostTransport({ projectsDir: '/mock/projects', stallAtQuitFilePath, agentWorking });
       transport.setEventListener(() => undefined);
       transport.setLifecycleListener({ onHostDown: vi.fn(), onHostUp: vi.fn() });
       transport.start();
@@ -1150,7 +1153,6 @@ describe('UtilityPtyHostTransport', () => {
         { name: 'the host\'s loop was held too', arrange: () => undefined, lines: [GAP_LINE, WATCHDOG_LINE] },
         { name: 'the host wrote no gap line', arrange: () => undefined, lines: [] },
         { name: 'the app was focused', arrange: () => { appFocused = true; }, lines: [GAP_LINE] },
-        { name: 'main held no activity', arrange: () => { mainAppNap = 'none'; }, lines: [GAP_LINE] },
       ];
       for (const scenario of stillReported) {
         it(`still reports an answered stall when ${scenario.name}`, async () => {
@@ -1314,17 +1316,96 @@ describe('UtilityPtyHostTransport', () => {
         expect(console.info).toHaveBeenCalledWith(expect.stringContaining('the OS did not run it'));
       });
 
-      it('still reports when the host never said it held its activity', async () => {
-        const { child, pingId } = await hostWithPingSent();
-        child.emit('message', { type: 'appNapState', state: 'none' });
+      it('still reports when the host never said its activity state', async () => {
+        const { child, pingId } = await hostWithPingSent(undefined, () => false);
         await vi.advanceTimersByTimeAsync(11_000);
         hostWrites(GAP_LINE);
         await vi.advanceTimersByTimeAsync(500);
         reply(child, pingId, null);
-        await vi.advanceTimersByTimeAsync(LATE_BEAT_SETTLE_MS);
+        await vi.advanceTimersByTimeAsync(HOST_GAP_LINE_WAIT_MS);
 
         expect(stallReports()).toHaveLength(1);
-        expect(stallReports()[0].contexts.pty_host.hostAppNapActivity).toBe('none');
+        expect(stallReports()[0].contexts.pty_host.hostAppNapActivity).toBe('unreported');
+      });
+
+      // Sentry DESKTOP-43 on 0.72.0: nothing was running, so no process held an activity, on
+      // purpose, and macOS left the background host unrun. That is the OS too. With an agent
+      // working the hold should have been on, so a missing one still reports.
+      describe('with no activity held', () => {
+        interface IdleStall {
+          host: AppNapActivityState;
+          main: AppNapActivityState;
+          focused: boolean;
+          /** Undefined wires no reader at all. */
+          agentWorking: (() => boolean) | undefined;
+          lines: string[];
+        }
+        const NOTHING_RUNNING: IdleStall = { host: 'none', main: 'none', focused: false, agentWorking: () => false, lines: [GAP_LINE] };
+
+        /** Answered 13.7 s after the ping, its lines landing 1.5 s later, past the first read. */
+        async function answersLateThenWrites(overrides: Partial<IdleStall>): Promise<void> {
+          const stall = { ...NOTHING_RUNNING, ...overrides };
+          mainAppNap = stall.main;
+          appFocused = stall.focused;
+          const { child, pingId } = await hostWithPingSent(undefined, stall.agentWorking);
+          child.emit('message', { type: 'appNapState', state: stall.host });
+          await vi.advanceTimersByTimeAsync(13_700);
+          reply(child, pingId, null);
+          await vi.advanceTimersByTimeAsync(1_500);
+          hostWrites(...stall.lines);
+          await vi.advanceTimersByTimeAsync(HOST_GAP_LINE_WAIT_MS);
+        }
+
+        const counted: Array<{ name: string; overrides: Partial<IdleStall> }> = [
+          { name: 'neither process held one and nothing was running', overrides: {} },
+          // Each process times its own 2-minute tail, so one can end just before the other.
+          { name: 'only main still held one and nothing was running', overrides: { main: 'held' } },
+          { name: 'only the host still held one and nothing was running', overrides: { host: 'held' } },
+        ];
+        for (const scenario of counted) {
+          it(`counts an answered stall when ${scenario.name}`, async () => {
+            await answersLateThenWrites(scenario.overrides);
+
+            expect(stallReports()).toHaveLength(0);
+            expect(console.info).toHaveBeenCalledWith(expect.stringMatching(/answered a heartbeat after 13700 ms; the OS did not run it.*\(1 this run\)/));
+          });
+        }
+
+        const reported: Array<{ name: string; overrides: Partial<IdleStall> }> = [
+          { name: 'an agent was working', overrides: { agentWorking: () => true } },
+          { name: 'an agent was working and only main held one', overrides: { main: 'held', agentWorking: () => true } },
+          { name: 'an agent was working and only the host held one', overrides: { host: 'held', agentWorking: () => true } },
+          { name: 'nothing could say whether an agent was working', overrides: { agentWorking: undefined } },
+          { name: 'the app was focused', overrides: { focused: true } },
+          { name: 'main\'s activity had failed', overrides: { main: 'failed' } },
+          { name: 'the host\'s activity had failed', overrides: { host: 'failed' } },
+          { name: 'the host\'s loop was held too', overrides: { lines: [GAP_LINE, WATCHDOG_LINE] } },
+          { name: 'the host wrote no line at all', overrides: { lines: [] } },
+        ];
+        for (const scenario of reported) {
+          it(`still reports an answered stall when ${scenario.name}`, async () => {
+            await answersLateThenWrites(scenario.overrides);
+
+            expect(stallReports()).toHaveLength(1);
+            expect(stallReports()[0].tags.outcome).toBe('answered');
+          });
+        }
+
+        // The hold follows what was running during the stall, not what started after it.
+        it('reads whether an agent was working when the stall is seen, not when it is decided', async () => {
+          mainAppNap = 'none';
+          let working = false;
+          const { child, pingId } = await hostWithPingSent(undefined, () => working);
+          child.emit('message', { type: 'appNapState', state: 'none' });
+          await vi.advanceTimersByTimeAsync(11_000);
+          working = true;
+          await vi.advanceTimersByTimeAsync(2_700);
+          reply(child, pingId, null);
+          hostWrites(GAP_LINE);
+          await vi.advanceTimersByTimeAsync(LATE_BEAT_SETTLE_MS);
+
+          expect(stallReports()).toHaveLength(0);
+        });
       });
 
       it('still reports a held host that never answered, gap lines or not', async () => {

@@ -6,6 +6,8 @@
  *
  * - A spawn that names a host, and everything that follows its PTY or session, goes to the hub.
  * - Focus and tap commands go to both: every host needs to hear what a renderer shows.
+ * - A remote session's activity goes to its host, and to the core's App Nap hold: this process carries
+ *   that agent's terminal, so macOS must not nap it while the agent works (Sentry DESKTOP-43).
  * - Everything else is the core's, exactly as before. A local-only deployment never builds a router.
  *
  * The core and the hub stay unaware of each other. Imports nothing of electron.
@@ -13,6 +15,7 @@
 
 import { randomUUID } from 'node:crypto';
 import type { Duplex } from 'node:stream';
+import type { ActivityState } from '../../shared/types';
 import type { PtyHostCommand, PtyHostEvent, PtyHostMethod, PtyHostRequestMap, RendererPort } from '../pty/host/protocol';
 import { HostHandledErrors } from '../pty/host/host-handled-error';
 import type { PtyHostRequestOptions } from '../pty/host/pty-host-client';
@@ -27,6 +30,10 @@ export interface RoutedCore {
   handleCommand(command: PtyHostCommand): void;
   handleRequest<M extends PtyHostMethod>(method: M, params: PtyHostRequestMap[M]['params']): PtyHostRequestMap[M]['result'] | Promise<PtyHostRequestMap[M]['result']>;
   attachRendererPort(rendererId: number, port: RendererPort): void;
+  /** An agent on a host changed activity; this process holds its App Nap activity for it as for a local one. */
+  noteRemoteActivity(sessionId: string, activity: ActivityState): void;
+  /** That agent ended, or its session is no longer reached from here. */
+  noteRemoteSessionEnded(sessionId: string): void;
   readonly liveChildCount: number;
 }
 
@@ -75,6 +82,7 @@ export class HostRouter {
       if (event.type === 'remoteLink') this.forwarder.linkState(event.hostId, event.state);
       options.emit(event);
     });
+    this.hub.setSessionEndedListener((sessionId) => this.core.noteRemoteSessionEnded(sessionId));
   }
 
   /** The PTYs the core still runs. A link has nothing to finish at a quit: it lets go and the host's agents stay. */
@@ -96,6 +104,7 @@ export class HostRouter {
     }
     if (this.hub.ownsCommand(command)) {
       this.hub.post(command);
+      if (command.type === 'setActivity') this.core.noteRemoteActivity(command.sessionId, command.activity);
       return;
     }
     this.core.handleCommand(command);
