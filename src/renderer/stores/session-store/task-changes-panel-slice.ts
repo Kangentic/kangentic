@@ -349,6 +349,8 @@ interface TaskChangesPanelModuleState {
    */
   detailViewPendingSaves: Map<string, { state: TaskDetailViewState; projectId: string | null }>;
   detailViewSaveTimers: Map<string, ReturnType<typeof setTimeout>>;
+  /** Each task's newest save that main has not answered yet. */
+  detailViewSavesInFlight: Map<string, Promise<void>>;
   /** Set only in a popped-out task's window. See {@link setDetailViewSaveProject}. */
   saveProjectId: string | null;
 }
@@ -359,9 +361,15 @@ const taskChangesPanelModuleState = sharedModuleState<TaskChangesPanelModuleStat
   // @ts-expect-error -- Vite handles import.meta.hot; tsc's "module": "commonjs" doesn't support it
   import.meta.hot?.data,
   'taskChangesPanelModuleState',
-  () => ({ lastBrowserNavigateRequestId: 0, detailViewPendingSaves: new Map(), detailViewSaveTimers: new Map(), saveProjectId: null }),
+  () => ({
+    lastBrowserNavigateRequestId: 0,
+    detailViewPendingSaves: new Map(),
+    detailViewSaveTimers: new Map(),
+    detailViewSavesInFlight: new Map(),
+    saveProjectId: null,
+  }),
 );
-const { detailViewPendingSaves, detailViewSaveTimers } = taskChangesPanelModuleState;
+const { detailViewPendingSaves, detailViewSaveTimers, detailViewSavesInFlight } = taskChangesPanelModuleState;
 
 /** Debounce settle for persisting a task's detail-view-state blob to the DB. */
 const DETAIL_VIEW_SAVE_DEBOUNCE_MS = 500;
@@ -377,7 +385,13 @@ export async function flushDetailViewSave(taskId: string): Promise<void> {
   if (!pending) return;
   detailViewPendingSaves.delete(taskId);
   if (typeof window !== 'undefined' && window.electronAPI?.tasks?.setDetailViewState) {
-    await window.electronAPI.tasks.setDetailViewState(taskId, pending.state, pending.projectId);
+    const save = window.electronAPI.tasks.setDetailViewState(taskId, pending.state, pending.projectId);
+    detailViewSavesInFlight.set(taskId, save);
+    try {
+      await save;
+    } finally {
+      if (detailViewSavesInFlight.get(taskId) === save) detailViewSavesInFlight.delete(taskId);
+    }
   }
 }
 
@@ -609,9 +623,10 @@ export const createTaskChangesPanelSlice: StateCreator<SessionStore, [], [], Tas
   closeArtifacts: (taskId, projectId) => {
     if (!get().artifactsOpenTasks.has(taskId)) return;
     set({ artifactsOpenTasks: withoutTask(get().artifactsOpenTasks, taskId) });
-    // Main cleared the saved flag already, so this saves only to replace a save still waiting that
-    // says open. Any other save could put this window's older copy of the notes over a newer one.
-    if (detailViewPendingSaves.has(taskId)) scheduleDetailViewSave(taskId, get, projectId);
+    // Main cleared the saved flag already, so this saves only to replace a save that says open: one
+    // still waiting, or one on its way that can land after the clear. Any other save could put this
+    // window's older copy of the notes over a newer one.
+    if (detailViewPendingSaves.has(taskId) || detailViewSavesInFlight.has(taskId)) scheduleDetailViewSave(taskId, get, projectId);
   },
 
   setArtifactsPicked: (taskId, picked) => {

@@ -834,6 +834,33 @@ test.describe('Artifacts view', () => {
       await stubViewer(page);
     });
 
+    await test.step('text typed at a mark is still there after the view is put away and shown again', async () => {
+      await pick('h3');
+      await markField.fill('Half a note');
+      await page.getByTestId('artifacts-view-toggle').click();
+      await expect(page.getByTestId('artifacts-view')).toHaveCount(0);
+      await page.getByTestId('artifacts-view-toggle').click();
+      await stubViewer(page);
+      await expect(markField).toHaveValue('Half a note');
+      await markField.press('Escape');
+      await expect(markField).toHaveCount(0);
+      await expect(notes).toHaveCount(1);
+    });
+
+    await test.step('a note being rewritten keeps the rewrite after the view is put away and shown again', async () => {
+      await push({ type: 'mark', number: 1 });
+      await expect(markField).toHaveValue('Drop the fourth plan');
+      await markField.fill('Drop the fifth plan');
+      await page.getByTestId('artifacts-view-toggle').click();
+      await expect(page.getByTestId('artifacts-view')).toHaveCount(0);
+      await page.getByTestId('artifacts-view-toggle').click();
+      await stubViewer(page);
+      await expect(markField).toHaveValue('Drop the fifth plan');
+      await markField.press('Enter');
+      await expect(notes.nth(0)).toContainText('Drop the fifth plan');
+      await expect(markField).toHaveCount(0);
+    });
+
     await test.step('Enter in the message field sends every note with the message as the last, then clears', async () => {
       await field.fill('Say the total on the button');
       await field.press('Enter');
@@ -846,7 +873,7 @@ test.describe('Artifacts view', () => {
       expect(sends[0].input.artifactId).toBe('art-pricing');
       expect(sends[0].input.version).toBe(3);
       expect(sends[0].input.notes.map((note) => [note.number, note.text])).toEqual([
-        [1, 'Drop the fourth plan'],
+        [1, 'Drop the fifth plan'],
         [2, 'Say the total on the button'],
       ]);
     });
@@ -1834,10 +1861,48 @@ test.describe('Artifacts view', () => {
     await expect(form).toBeVisible();
     expect(await opened()).toEqual([]);
 
+    // Count every write to the task, and let a test make the next one fail.
+    await page.evaluate(() => {
+      const host = window as unknown as { __updateCalls: number; __failUpdates: boolean };
+      host.__updateCalls = 0;
+      host.__failUpdates = false;
+      const tasksApi = window.electronAPI.tasks;
+      const realUpdate = tasksApi.update.bind(tasksApi);
+      tasksApi.update = (...updateArguments: Parameters<typeof tasksApi.update>) => {
+        host.__updateCalls += 1;
+        if (host.__failUpdates) return Promise.reject(new Error('mock save failure'));
+        return realUpdate(...updateArguments);
+      };
+    });
+    const updateCalls = () => page.evaluate(() => (window as unknown as { __updateCalls: number }).__updateCalls);
+    const savedTitle = () => page.evaluate(async () => (await window.electronAPI.tasks.list()).find((task) => task.id === 'task-todo')?.title);
+    const titleField = page.getByTestId('task-detail-dialog').getByRole('textbox').first();
+
+    await popOut.click();
+    await page.getByTestId('task-detail-unsaved-discard').click();
+    await expect(confirm).toHaveCount(0);
+    // Discard opens the window on the SAVED title and writes nothing to the task.
+    await expect.poll(opened).toEqual(['Unstarted task']);
+    expect(await updateCalls()).toBe(0);
+    expect(await savedTitle()).toBe('Unstarted task');
+
+    // A save that fails opens no window, and the form keeps what was typed.
+    await expect(titleField).toHaveValue('Renamed task');
+    await page.evaluate(() => { (window as unknown as { __failUpdates: boolean }).__failUpdates = true; });
     await popOut.click();
     await page.getByTestId('task-detail-unsaved-confirm-confirm').click();
-    await expect.poll(opened).toEqual(['Renamed task']);
-    expect(await page.evaluate(async () => (await window.electronAPI.tasks.list()).find((task) => task.id === 'task-todo')?.title)).toBe('Renamed task');
+    await expect.poll(updateCalls).toBe(1);
+    await expect(confirm).toHaveCount(0);
+    await expect(form).toBeVisible();
+    await expect(titleField).toHaveValue('Renamed task');
+    expect(await opened()).toEqual(['Unstarted task']);
+    expect(await savedTitle()).toBe('Unstarted task');
+
+    await page.evaluate(() => { (window as unknown as { __failUpdates: boolean }).__failUpdates = false; });
+    await popOut.click();
+    await page.getByTestId('task-detail-unsaved-confirm-confirm').click();
+    await expect.poll(opened).toEqual(['Unstarted task', 'Renamed task']);
+    expect(await savedTitle()).toBe('Renamed task');
   });
 
   test('an agent\'s first save opens an open task on it once typing stops, and the terminal keeps the keyboard', async () => {

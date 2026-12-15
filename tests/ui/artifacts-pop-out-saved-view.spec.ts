@@ -52,7 +52,8 @@ function preConfigScript(taskPatch: Record<string, unknown>): string {
         laneIds[lane.name] = id;
         state.swimlanes.push(Object.assign({}, lane, { id: id, position: index, created_at: timestamp }));
       });
-      state.sessions.push({
+      // A task patched to session_id null has no running agent, as a To Do task has none.
+      if (${JSON.stringify(taskPatch.session_id !== null)}) state.sessions.push({
         id: 'sess-pop', taskId: 'task-pop', projectId: '${PROJECT_ID}', pid: 9200, status: 'running',
         shell: 'bash', cwd: '/mock/artifacts-pop-out', startedAt: timestamp, exitCode: null,
       });
@@ -171,4 +172,35 @@ test.describe('Popping a task out of its Artifacts view', () => {
       return { place: state.artifactsPlace['task-pop'], selected: state.artifactsSelected['task-pop'], open: state.artifactsOpenTasks.has('task-pop') };
     })).toEqual({ place: SAVED_PLACE, selected: 'art-notes', open: true });
   });
+
+  // A task popped out from its terminal or its edit form carries no artifactsView param. Its saved
+  // view names an artifact but is not open, so the window must open on what the task showed.
+  const SAVED_SELECTION_NOT_OPEN = { detail_view_state: JSON.stringify({ artifactsSelected: 'art-notes' }) };
+  for (const scenario of [
+    { name: 'a task popped out from its terminal opens on the terminal', taskPatch: SAVED_SELECTION_NOT_OPEN, shows: 'task-detail-dialog' },
+    { name: 'a To Do task popped out from its edit form opens on the form', taskPatch: { ...SAVED_SELECTION_NOT_OPEN, swimlane_id: 'lane-to-do', session_id: null }, shows: 'task-detail-edit-scroll' },
+  ]) {
+    test(`${scenario.name}, with the Artifacts view closed, though its saved view names an artifact`, async () => {
+      const page = await newPage(
+        scenario.taskPatch,
+        `window.electronAPI.popOut.descriptor = { kind: 'task-detail', params: { taskId: 'task-pop', projectId: '${PROJECT_ID}', taskDisplayId: 1, taskTitle: 'Pop out task' } };`,
+      );
+      await gotoVite(page, VITE_URL);
+      await expect(page.getByTestId(scenario.shows)).toBeVisible({ timeout: 15000 });
+      const readState = () => page.evaluate(() => {
+        const stores = (window as unknown as { __zustandStores: { session: { getState: () => { hydratedDetailViewTasks: Set<string>; artifactsOpenTasks: Set<string>; artifactsSelected: Record<string, string>; artifactsViewRequest: unknown } } } }).__zustandStores;
+        const state = stores.session.getState();
+        return {
+          hydrated: state.hydratedDetailViewTasks.has('task-pop'),
+          open: state.artifactsOpenTasks.has('task-pop'),
+          selected: state.artifactsSelected['task-pop'] ?? null,
+          request: state.artifactsViewRequest ?? null,
+        };
+      });
+      // The saved view was read (so the selection is the saved one), and nothing opened the view.
+      await expect.poll(readState).toEqual({ hydrated: true, open: false, selected: 'art-notes', request: null });
+      await expect(page.getByTestId('artifacts-view')).toHaveCount(0);
+      await expect(page.getByTestId(scenario.shows)).toBeVisible();
+    });
+  }
 });
