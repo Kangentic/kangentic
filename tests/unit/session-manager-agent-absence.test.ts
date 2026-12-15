@@ -1512,6 +1512,33 @@ describe('SessionManager agent-absence wiring', () => {
       expect(session.launchFailureNoted).toBeUndefined();
     });
 
+    describe('a shell refusing a word the person typed', () => {
+      const refusalOutput = '$ clear; claude --x\r\nzsh: command not found: lss\r\n$ ';
+      const grace = { reportsAgentStart: true, startedAt: insideStartBound(), firstOutputAt: Date.now() - (SPAWN_GRACE_MS + 3_000), typedLine: 'clear; claude --x' };
+
+      it('is not taken for the launch failing, so a live agent is not retired over a typo', async () => {
+        const session = seedSession({ ...grace, hasUserInput: true });
+        const read = vi.spyOn(manager, 'getLaunchOutput').mockResolvedValue(refusalOutput);
+
+        outputSeen();
+        await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(1));
+        await new Promise((resolve) => setTimeout(resolve, 0));
+
+        expect(session.launchFailureIdentifiedAt).toBeUndefined();
+        expect(requestAgentAbsenceCheck).not.toHaveBeenCalled();
+      });
+
+      it('is judged as the launch failing when nobody typed, which is the control', async () => {
+        seedSession({ ...grace });
+        vi.spyOn(manager, 'getLaunchOutput').mockResolvedValue(refusalOutput);
+
+        outputSeen();
+
+        await vi.waitFor(() => expect(isCandidate()).toBe(true));
+        expect(requestAgentAbsenceCheck).toHaveBeenCalledWith('session-1');
+      });
+    });
+
     it('keeps waiting on output that names no cause', async () => {
       seedSession({ reportsAgentStart: true, startedAt: insideStartBound(), firstOutputAt: Date.now() - (SPAWN_GRACE_MS + 3_000) });
       const read = vi.spyOn(manager, 'getLaunchOutput').mockResolvedValue('Loading personal and system profiles took 31204ms.\r\nPS C:\\project> ');

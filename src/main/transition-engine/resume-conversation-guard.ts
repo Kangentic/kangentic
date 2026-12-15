@@ -4,7 +4,7 @@ import type { AgentAdapter } from '../agent/agent-adapter';
 import { fileStateOf, isConfirmedMissing, namesAFileHere } from '../agent/shared/confirmed-missing';
 import { hostPathForTarget, isSameCliPlace, placeOfRecord, type CliPlace, type SshCliPlace } from '../agent/shared/cli-target';
 import { isSamePath } from '../shared/paths';
-import type { ConversationGoneRefusal, ResumeEvidenceSummary, ResumeTranscriptFacts, SessionRecord, SessionUsage } from '../../shared/types';
+import type { ConversationGoneAnswer, ConversationGoneRefusal, ResumeEvidenceSummary, ResumeTranscriptFacts, SessionRecord, SessionUsage } from '../../shared/types';
 import { sessionOutputPaths } from './session-paths';
 
 /**
@@ -125,9 +125,9 @@ export function resolveResumeLineage(params: {
  *    is one the agent reported: `persistTranscriptPath` copies it from the
  *    status line, and `persistHookTranscriptPath` from the SessionStart hook
  *    for a session that line never reached. The proof is the adapter's, not a
- *    file check: Claude's needs the reported path and the reader's path to
- *    fail with ENOENT and no project folder to hold `<id>.jsonl`, so a moved
- *    project still resumes.
+ *    file check. Claude's searches every home the conversation could be in
+ *    (`adapters/claude/conversation-gone.ts` has the steps), so a moved project
+ *    still resumes.
  *  - The one `expired` with no adapter proof needs the CLI's own words. A
  *    resume it answered with "No conversation found", whose recorded transcripts
  *    all failed with ENOENT, marks its record (`conversation_missing_at`), and
@@ -284,9 +284,13 @@ function missingConversationMarkOf(records: ReadonlyArray<ResumeLineageRecord | 
   return Boolean(retiring?.conversation_missing_at) && retiring?.agent_session_id === agentSessionId;
 }
 
-/** True when there is a recorded path and every one is confirmed missing (ENOENT and nothing else). */
+/**
+ * True when there is a recorded path and every one is confirmed missing (ENOENT and nothing else). A
+ * relative path would be looked up in Kangentic's own working folder, so one proves nothing.
+ */
 async function everyPathMissing(reportedPaths: ReadonlyArray<string>): Promise<boolean> {
-  if (reportedPaths.length === 0 || !reportedPaths.every(namesAFileHere)) return false;
+  if (reportedPaths.length === 0) return false;
+  if (!reportedPaths.every((reportedPath) => path.isAbsolute(reportedPath) && namesAFileHere(reportedPath))) return false;
   return (await Promise.all(reportedPaths.map(isConfirmedMissing))).every(Boolean);
 }
 
@@ -337,12 +341,15 @@ async function askHostWhetherConversationGone(
 async function proveConversationGone(
   adapter: AgentAdapter,
   args: Parameters<NonNullable<AgentAdapter['proveConversationGone']>>[0],
-): Promise<{ gone: boolean; refusedBy?: ConversationGoneRefusal }> {
+): Promise<ConversationGoneAnswer | { gone: false; refusedBy?: undefined }> {
   if (!adapter.proveConversationGone) return { gone: false };
   try {
     const answer = await adapter.proveConversationGone(args);
-    return typeof answer === 'boolean' ? { gone: answer } : answer;
+    if (typeof answer !== 'boolean') return answer;
+    return answer ? { gone: true } : { gone: false };
   } catch (error) {
+    // report-ok: a failed proof is no proof, so the resume goes ahead. One that then fails sends
+    // `resume_gone_check: error` with its launch report.
     console.warn(`[SESSION_LIFECYCLE] Conversation-gone probe failed for ${args.agentSessionId.slice(0, 8)}:`, error);
     return { gone: false, refusedBy: 'error' };
   }

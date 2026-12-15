@@ -18,6 +18,8 @@ sources:
   - resource: src/main/agent/adapters/claude/startup-failure.ts
   - resource: src/main/agent/adapters/claude/plan-carry.ts
   - resource: src/main/agent/adapters/claude/transcript-carry.ts
+  - resource: src/main/agent/adapters/claude/home-transcript.ts
+    title: where one Claude home holds a conversation's transcript
   - resource: src/main/agent/adapters/claude/tool-results-written.ts
   - resource: src/main/agent/adapters/claude/auto-memory-folder.ts
   - resource: src/main/agent/adapters/codex/accounts.ts

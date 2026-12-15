@@ -289,6 +289,32 @@ describe('a miss on a conversation that ran', () => {
     stat.mockRestore();
   });
 
+  /** What a recorded path that names no file on this computer must leave: no mark, and no fresh start over a real conversation. */
+  async function expectNoProofFrom(recordedPath: string): Promise<void> {
+    database.prepare('UPDATE sessions SET transcript_path = ? WHERE id = ?').run(recordedPath, 'ran');
+
+    await expect(outcomeOf()).resolves.toBe('left_unmarked');
+    expect(missingAt('resume-1')).toBeNull();
+
+    database.prepare('UPDATE sessions SET conversation_missing_at = ? WHERE id = ?').run('2026-01-01T00:00:09.000Z', 'resume-1');
+    await expect(nextVerdict()).resolves.toBe('unknown');
+  }
+
+  it('does not count a relative recorded path as a missing transcript, so the conversation is resumed', async () => {
+    // Windows already refuses a path with no drive, which would hide the relative-path check, so read it as POSIX.
+    const platform = Object.getOwnPropertyDescriptor(process, 'platform');
+    Object.defineProperty(process, 'platform', { value: 'linux', configurable: true });
+    try {
+      await expectNoProofFrom(path.posix.join('projects', '-work', `${AGENT_SESSION_ID}.jsonl`));
+    } finally {
+      if (platform) Object.defineProperty(process, 'platform', platform);
+    }
+  });
+
+  it.runIf(process.platform === 'win32')('does not count a Linux path on Windows as a missing transcript, so a distro\'s conversation is resumed', async () => {
+    await expectNoProofFrom(`/home/dev/.claude/projects/-home-dev-app/${AGENT_SESSION_ID}.jsonl`);
+  });
+
   it('marks nothing for a lineage that kept no transcript path', async () => {
     database.prepare('UPDATE sessions SET transcript_path = NULL').run();
 

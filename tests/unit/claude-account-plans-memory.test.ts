@@ -114,6 +114,20 @@ describe('carryClaudePlanFiles', () => {
     expect(fs.readFileSync(path.join(defaultHome, 'plans', 'calm-river.md'), 'utf8')).toBe('from account');
   });
 
+  it('never opens the transcript on a single login, so every resume does not read a big file for nothing', async () => {
+    writeTranscript('calm-river');
+    const open = vi.spyOn(fs.promises, 'open');
+    const carryWith = (homes: string[]): Promise<void> => carryClaudePlanFiles({ agentSessionId: SESSION_ID, cwd, defaultHome, toHome: defaultHome, homes });
+
+    await carryWith([defaultHome]);
+    expect(open).not.toHaveBeenCalled();
+
+    // Control: with another home to carry from, the same transcript is read for its slug.
+    await carryWith([defaultHome, accountTwo]);
+    expect(open).toHaveBeenCalled();
+    open.mockRestore();
+  });
+
   it('copies nothing for a conversation with no transcript or no slug', async () => {
     write(path.join(accountThree, 'plans', 'calm-river.md'), 'plan', 2_000);
     await carryInto(accountTwo);
@@ -273,6 +287,29 @@ describe('carryClaudeTranscript', () => {
     rename.mockRestore();
 
     expect(fs.readdirSync(path.dirname(transcriptIn(defaultHome)))).toEqual([]);
+  });
+
+  it('still copies the conversation when Windows holds the new file once, so a resume does not fail on a scanner', async () => {
+    write(transcriptIn(builtinHome), BODY);
+    const rename = vi.spyOn(fs.promises, 'rename').mockRejectedValueOnce(Object.assign(new Error('EPERM: stubbed by the test'), { code: 'EPERM' }));
+
+    await carry();
+
+    expect(rename).toHaveBeenCalledTimes(2);
+    rename.mockRestore();
+    expect(fs.readFileSync(transcriptIn(defaultHome), 'utf8')).toBe(BODY);
+    expect(fs.readdirSync(path.dirname(transcriptIn(defaultHome)))).toEqual([`${SESSION_ID}.jsonl`]);
+  });
+
+  it('throws the copy\'s own error, not the cleanup\'s, when the partial file cannot be removed either', async () => {
+    write(transcriptIn(builtinHome), BODY);
+    const rename = vi.spyOn(fs.promises, 'rename').mockRejectedValueOnce(Object.assign(new Error('EXDEV: stubbed by the test'), { code: 'EXDEV' }));
+    const remove = vi.spyOn(fs.promises, 'rm').mockRejectedValueOnce(new Error('cleanup stubbed by the test'));
+
+    await expect(carry()).rejects.toThrow('EXDEV: stubbed by the test');
+
+    rename.mockRestore();
+    remove.mockRestore();
   });
 
   it('does nothing for a conversation in neither home or a path-like id', async () => {

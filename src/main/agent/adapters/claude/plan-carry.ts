@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { isSamePath } from '../../../shared/paths';
 import type { ConversationCarryInput } from '../../../accounts/account-support';
-import { claudeProjectSlug } from './transcript-parser';
+import { findTranscriptInHome, SESSION_ID_PATTERN } from './home-transcript';
 
 /**
  * A resumed conversation's plan file, carried into the home the resume runs on (task #1070).
@@ -23,9 +23,6 @@ const TRANSCRIPT_TAIL_WINDOWS = [256 * 1024, 4 * 1024 * 1024];
 
 /** A slug as Claude makes one: words joined by dashes. Anything else is not used as a file name. */
 const SLUG_PATTERN = /^[A-Za-z0-9][A-Za-z0-9-]*$/;
-
-/** A conversation id as Claude makes one (a UUID). Anything else is not used as a file name. */
-export const SESSION_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9-]*$/;
 
 /** The slug a transcript line carries at its top level, or null. */
 function slugOfLine(line: string): string | null {
@@ -69,31 +66,6 @@ export async function readTranscriptSlug(transcriptPath: string): Promise<string
   }
 }
 
-/**
- * Where the conversation's transcript is. Every account's `projects` links to the default home's,
- * so it is there: under the folder for `cwd`, or, for a conversation that last ran in another
- * folder, under whichever project folder holds that id.
- */
-export async function findTranscript(defaultHome: string, cwd: string, agentSessionId: string): Promise<string | null> {
-  const fileName = `${agentSessionId}.jsonl`;
-  const projectsFolder = path.join(defaultHome, 'projects');
-  const expected = path.join(projectsFolder, claudeProjectSlug(cwd), fileName);
-  // report-ok: no transcript under this folder is the answer, and the other folders are tried.
-  if (await fs.promises.stat(expected).then((stats) => stats.isFile(), () => false)) return expected;
-  let projectFolders: string[];
-  try {
-    projectFolders = await fs.promises.readdir(projectsFolder);
-  } catch {
-    return null;
-  }
-  for (const projectFolder of projectFolders) {
-    const candidate = path.join(projectsFolder, projectFolder, fileName);
-    // report-ok: a project folder that does not hold this conversation is the answer.
-    if (await fs.promises.stat(candidate).then((stats) => stats.isFile(), () => false)) return candidate;
-  }
-  return null;
-}
-
 /** The conversation's plan file and its subagents' (`<slug>-agent-<id>.md`). */
 function isPlanFileOf(slug: string, fileName: string): boolean {
   return fileName === `${slug}.md` || (fileName.startsWith(`${slug}-agent-`) && fileName.endsWith('.md'));
@@ -113,7 +85,10 @@ interface PlanCopy {
  */
 export async function carryClaudePlanFiles(input: ConversationCarryInput): Promise<void> {
   if (!SESSION_ID_PATTERN.test(input.agentSessionId)) return;
-  const transcriptPath = await findTranscript(input.defaultHome, input.cwd, input.agentSessionId);
+  // A single login has no other home to carry from, so the transcript is not read for its slug.
+  if (input.homes.every((home) => isSamePath(home, input.toHome))) return;
+  // Every account's `projects` links to the default home's, so the transcript is there.
+  const transcriptPath = await findTranscriptInHome(input.defaultHome, input.cwd, input.agentSessionId);
   if (!transcriptPath) return;
   const slug = await readTranscriptSlug(transcriptPath);
   if (!slug) return;

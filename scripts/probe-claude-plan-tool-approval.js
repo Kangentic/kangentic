@@ -121,6 +121,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const http = require('node:http');
 const { spawn, spawnSync } = require('node:child_process');
+const { randomUUID } = require('node:crypto');
 
 const RUNS = ['control', 'hook', 'subagent', 'ask'];
 const MODES = ['print', 'interactive'];
@@ -812,7 +813,7 @@ async function runPlanCarry(claude, api, port, version, copyFirst) {
   const settingsPath = path.join(root, 'settings.json');
   fs.writeFileSync(settingsPath, JSON.stringify({}));
   const common = ['--permission-mode', 'plan', '--settings', settingsPath, '--setting-sources', 'project,local', '--strict-mcp-config', '--model', 'haiku'];
-  const sessionId = require('node:crypto').randomUUID();
+  const sessionId = randomUUID();
 
   api.reset();
   const first = await runPrintCommand(claude, ['-p', 'PROBE-LAYOUT-PLAN: write the plan file.', '--session-id', sessionId, ...common], runDir, layoutEnvironment(port, homeA));
@@ -866,7 +867,7 @@ async function runTranscriptCarry(claude, api, port, version, copyFirst) {
   const settingsPath = path.join(root, 'settings.json');
   fs.writeFileSync(settingsPath, JSON.stringify({}));
   const common = ['--settings', settingsPath, '--setting-sources', 'project,local', '--strict-mcp-config', '--model', 'haiku'];
-  const sessionId = require('node:crypto').randomUUID();
+  const sessionId = randomUUID();
 
   api.reset();
   const first = await runPrintCommand(claude, ['-p', 'CARRY-FIRST-PROMPT: say ok.', '--session-id', sessionId, ...common], runDir, layoutEnvironment(port, homeA));

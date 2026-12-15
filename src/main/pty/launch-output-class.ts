@@ -593,14 +593,14 @@ const WINDOWS_CLEAR_PRELUDES: readonly string[] = [buildSpawnClearPrelude('power
  */
 function quotedTermOf(rawScrollback: string, typed?: TypedInput): string | null {
   const term = termOfDecidingLine(rawScrollback, QUOTED_TERM_SHAPES, typed);
-  return term === null ? null : withoutTypedQuotes(term);
+  return term === null ? null : withoutCmdQuotes(term);
 }
 
 /**
  * A term without the double quotes cmd can keep around it
  * (`'"C:\...\claude.exe"' is not recognized`), which the head's text has not.
  */
-function withoutTypedQuotes(term: string): string {
+function withoutCmdQuotes(term: string): string {
   return term.replace(/^"+|"+$/g, '');
 }
 
@@ -725,19 +725,22 @@ export interface TypedInput {
  *
  * Only when a person typed into the session and the refused term is nowhere in the
  * line the spawn typed. With no typed line to compare there is no telling, and the
- * refusal decides. A missing `node` is Claude's hooks in Git Bash, which no typed
- * line names (DESKTOP-76), so it always decides.
+ * refusal decides. A missing `node` is an agent's hooks (`MissingProgram`), which no
+ * typed line names (DESKTOP-76), so it always decides.
  */
 function refusesUserInput(line: string, { typedLine, userTyped }: TypedInput): boolean {
   if (!userTyped || !typedLine) return false;
   for (const shape of [...QUOTED_TERM_SHAPES, ...POSIX_NOT_FOUND_SHAPES]) {
     const named = shape.exec(line);
     if (!named) continue;
-    const term = withoutTypedQuotes((named[1] ?? '').trim());
+    const term = withoutCmdQuotes((named[1] ?? '').trim());
     return term !== '' && !namesNode(term) && !typedLine.includes(term);
   }
   return false;
 }
+
+/** A `finalLinesOf` count that keeps every line of the tail it reads (`FINAL_OUTPUT_TAIL_CHARACTERS`). */
+const EVERY_TAIL_LINE = Number.POSITIVE_INFINITY;
 
 /**
  * The final lines a class is read off, newest first, without a person's own refused
@@ -748,7 +751,7 @@ function refusesUserInput(line: string, { typedLine, userTyped }: TypedInput): b
 function decidingLinesOf(rawScrollback: string, typed: TypedInput = {}): string[] {
   const deciding: string[] = [];
   let linesLeft = FINAL_LINES;
-  for (const line of finalLinesOf(rawScrollback, FINAL_OUTPUT_TAIL_CHARACTERS)) {
+  for (const line of finalLinesOf(rawScrollback, EVERY_TAIL_LINE)) {
     if (linesLeft === 0) break;
     if (refusesUserInput(line, typed)) {
       linesLeft = FINAL_LINES;
@@ -758,6 +761,15 @@ function decidingLinesOf(rawScrollback: string, typed: TypedInput = {}): string[
     linesLeft -= 1;
   }
   return deciding;
+}
+
+/**
+ * Whether the output's tail holds a shell's refusal of a word a person typed. Every line of
+ * it, since `otherFromOfLaunch` reads a refusal that far back too: a command the person ran
+ * after the word can print more than the final lines.
+ */
+function holdsRefusedUserInput(rawScrollback: string, typed: TypedInput): boolean {
+  return finalLinesOf(rawScrollback, EVERY_TAIL_LINE).some((line) => refusesUserInput(line, typed));
 }
 
 /**
@@ -796,8 +808,7 @@ export function launchOutputDetailTags(
 ): Record<string, string> {
   if (outputClass === 'other') {
     const read = otherFromOfLaunch(rawScrollback);
-    const refusedUserInput = finalLinesOf(rawScrollback).some((line) => refusesUserInput(line, { typedLine, userTyped }));
-    const { otherFrom, unknownBy }: { otherFrom: OtherFrom; unknownBy?: OtherUnknownBy } = read.otherFrom === 'shell' && refusedUserInput
+    const { otherFrom, unknownBy }: { otherFrom: OtherFrom; unknownBy?: OtherUnknownBy } = read.otherFrom === 'shell' && holdsRefusedUserInput(rawScrollback, { typedLine, userTyped })
       ? { otherFrom: 'unknown', unknownBy: 'user_typed' }
       : read;
     const otherTags: Record<string, string> = { other_from: otherFrom, clear_shape: spawnClearShapeOf(rawScrollback) };
