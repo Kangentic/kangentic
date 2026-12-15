@@ -1337,7 +1337,7 @@ in one Sentry org, one triage surface.
     prompt hook 0.5 s later, with Kangentic's folder trust and hook trust written ahead of it.
     DESKTOP-4C's event came from macOS under zsh, where no run has been made. Codex 0.172.0's own
     source (`rust-v0.172.0`, `codex-rs/tui`) draws three screens before its first turn that wait for
-    a key and hold a command-line prompt: folder trust, which Kangentic's trust entry stops; hooks
+    a key and hold a command-line prompt: folder trust, which Kangentic's trust entry stops unless the user's own answer is there; hooks
     review, for any hook new or changed since trusted, which Kangentic's hook trust covers for its own
     hooks only; and the model migration notice ("Codex just got an upgrade"), which OpenAI's model list
     raises on any version and nothing Kangentic passes stops. None of them is macOS-only. The Codex
@@ -1347,7 +1347,8 @@ in one Sentry org, one triage surface.
     `console.warn` (`startupScreenWaitsOnUser`), when no prompt had reached the agent by the window:
     the wait was the user's, not a missed capture. For Codex that is the model migration notice only.
     A folder trust screen still reports, because Kangentic writes the trust entry to stop it, so it
-    showing means that write failed. So does hooks review: it also shows when Kangentic's own hook
+    showing means that write failed or the folder holds the user's own answer (`folder_trust` says
+    which). So does hooks review: it also shows when Kangentic's own hook
     trust did not take, and its screen gives only a count, which cannot tell those hooks from the
     user's. A late id with plain output and no input is a wait Codex awaits on its own (its server
     start, a required MCP server), and still reports. A never-captured session that is no death at
