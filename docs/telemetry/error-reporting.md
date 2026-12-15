@@ -1650,7 +1650,8 @@ in one Sentry org, one triage surface.
     `no` and may still run the hooks, so `no` is a hint), `hook_trust` (the launch reports' word
     for whether the spawn passed hooks its CLI confirmed it trusts, below, sent only by an agent that
     says; DESKTOP-4C on 0.72.0 stopped at Codex's "Hooks need review" with `captured_by=hook` and
-    could not say whose hooks the screen listed) and `login` (`signed_in`, `signed_out`, `unknown`: whether the CLI holds a
+    could not say whose hooks the screen listed), `folder_trust` (the launch reports' word for what
+    came of the folder's trust entry, below, sent only by an agent that says) and `login` (`signed_in`, `signed_out`, `unknown`: whether the CLI holds a
     login, from the adapter's `sessionId.loginEvidence`, asked at the window about the home the
     session ran in, its account's folder or the agent's own. Codex reads `auth.json` there and
     runs `codex login status` only when there is none; every other agent, a CLI in a distro or on
@@ -2226,6 +2227,21 @@ in one Sentry org, one triage surface.
   without the hooks. A session on an SSH host answers from that host's own read. Other agents send
   no tag. It says whether a startup screen about hooks counted Kangentic's: Codex's "Hooks need
   review" lists every hook for the folder, the user's own and a plugin's included (DESKTOP-4C).
+
+  Every launch report of an adapter that records trust for the folder before its spawn and says what
+  came of it (`AgentAdapter.takeSpawnFolderTrust`, Codex's entry in `config.toml`) adds
+  `folder_trust`, taken at the spawn (`launchTagsOf`): `written` (the entry was added just before this
+  spawn), `already_trusted` (the folder's entry was there), `already_untrusted` (the folder was
+  recorded at any other level, which is left alone), `untrusted_root` (the user marked the project untrusted, so its worktree got no entry),
+  `quote_in_path` (the path holds a single quote, which the entry cannot hold), `write_failed`,
+  `unknown` (no outcome was kept for the folder), or `other` for a value that is none of these. Never
+  the folder. Other agents send no tag. Read it beside `startup_screen=trust_prompt`:
+  `already_untrusted` and `untrusted_root` are the user's own answer, `quote_in_path` and
+  `write_failed` explain the screen, and `written` or `already_trusted` means Codex did not use an
+  entry that was there, because another program rewrote the file in between or Codex looks the folder
+  up another way. A linked project folder is not that other way on 0.177.4
+  ([Codex CLI](../integrations/agents/codex-cli.md#directory-trust)). On an SSH host, `written` means
+  this computer's copy of the host's file, which is sent to the host before the spawn (DESKTOP-4C).
 
   Sentry DESKTOP-3Q on 0.66.0 said PowerShell did not recognize a term with the head present on
   disk, and could not say which term. Measured on PowerShell 7.7 and 5.1 on 2026-11-30: the typed

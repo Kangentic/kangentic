@@ -2,13 +2,12 @@
  * Unit tests for ensureCodexWorktreeTrust() -- pre-approves Codex's
  * per-directory trust in ~/.codex/config.toml.
  *
- * Why this has to exist at all, measured against codex-cli 0.141.0:
- * trust is keyed on the GIT REPO ROOT and is NOT inherited by nested
- * repositories, and every Kangentic task gets its own git worktree (which
- * is its own repo root). So accepting the prompt records only that one
- * worktree and the next task prompts again - there is no answer the user
- * can give once that carries forward. The per-invocation `-c` override
- * does not work either; trust is resolved before overrides apply.
+ * Why this has to exist at all: the screen holds the task's prompt until
+ * someone answers it. On codex-cli 0.141.0 accepting recorded only that one
+ * worktree, so every task asked again. On 0.177.4 the answer is saved under
+ * the main checkout and covers its worktrees, and the first task still stops.
+ * The per-invocation `-c` override does not work either; trust is resolved
+ * before overrides apply.
  *
  * Mirrors tests/unit/gemini-trust-manager.test.ts, against Codex's TOML
  * shape rather than a JSON map.
@@ -170,15 +169,42 @@ describe('ensureCodexWorktreeTrust', () => {
     // codex-project-relocation.test.ts.
     const apostropheWorktree = path.join(PROJECT, '.kangentic', 'worktrees', "owner's-task");
 
-    await expect(ensureCodexWorktreeTrust(apostropheWorktree)).resolves.toBeUndefined();
+    await expect(ensureCodexWorktreeTrust(apostropheWorktree)).resolves.toBe('quote_in_path');
 
     expect(fs.existsSync(configPath())).toBe(false);
+  });
+
+  // Sentry DESKTOP-4C: a Codex start stopped at the trust screen, and nothing said whether the entry
+  // had been written. The launch report sends these words as `folder_trust`.
+  describe('says what the write came to', () => {
+    it('written, then already_trusted for a second spawn in the folder', async () => {
+      expect(await ensureCodexWorktreeTrust(WORKTREE)).toBe('written');
+      expect(await ensureCodexWorktreeTrust(WORKTREE)).toBe('already_trusted');
+    });
+
+    // Codex 0.177.4 stops on such a folder too, so this word must not read like the trusted one.
+    it('already_untrusted for a folder the user marked untrusted', async () => {
+      writeConfig(`[projects.'${WORKTREE}']\ntrust_level = "untrusted"\n`);
+      expect(await ensureCodexWorktreeTrust(WORKTREE)).toBe('already_untrusted');
+    });
+
+    it('untrusted_root for a worktree of a project the user marked untrusted', async () => {
+      writeConfig(`[projects.'${PROJECT}']\ntrust_level = "untrusted"\n`);
+      expect(await ensureCodexWorktreeTrust(WORKTREE)).toBe('untrusted_root');
+    });
+
+    it('write_failed, without throwing, when the config folder cannot be made', async () => {
+      const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      // A regular file where the `.codex` folder must go.
+      fs.writeFileSync(path.join(tmpHome, '.codex'), 'not a folder');
+      expect(await ensureCodexWorktreeTrust(WORKTREE)).toBe('write_failed');
+      logged.mockRestore();
+    });
   });
 });
 
 describe('removeCodexWorktreeTrust', () => {
-  // Trust is keyed per directory and cannot be inherited, so Kangentic writes
-  // one entry per task worktree. Without removal on cleanup the file grows by
+  // Kangentic writes one entry per task worktree. Without removal on cleanup the file grows by
   // one dead table per task, forever - one machine had accumulated 473.
   //
   // The shared remove contract (drops the entry, no growth over cycles, other

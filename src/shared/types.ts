@@ -8759,6 +8759,12 @@ export interface AgentParser {
    */
   takeSpawnHookTrust?(sessionId: string): SpawnHookTrust | null;
   /**
+   * Optional: what came of recording trust for this session's folder before the
+   * spawn. Taken once at spawn onto the session row; the adapter forgets it there,
+   * or at `removeHooks` for a command never spawned. See `AgentAdapter.takeSpawnFolderTrust`.
+   */
+  takeSpawnFolderTrust?(sessionId: string): SpawnFolderTrust | null;
+  /**
    * Optional: whether closing the agent's console on this platform is itself a
    * graceful exit for it (it runs its own shutdown: hooks, transcript, state),
    * measured, not assumed. When true, ending the session closes the console
@@ -9909,6 +9915,17 @@ export type SessionIdHookLoadEvidence = 'events' | 'setup' | 'none' | 'replaced'
  * Every word but `confirmed` means the session ran without the hooks.
  */
 export type SpawnHookTrust = 'confirmed' | 'not_confirmed' | 'read_failed' | 'unread' | 'stale' | 'setup_failed' | 'no_hooks';
+
+/**
+ * What came of recording folder trust ahead of a spawn (`AgentParser.takeSpawnFolderTrust`), for an agent
+ * whose CLI asks about a folder it has no answer for (Codex). `written`: Kangentic added the folder's entry
+ * just before the spawn. `already_trusted`: the folder's entry was there. `already_untrusted`: the folder was
+ * recorded at another level, which is left alone, and the CLI may stop to say so. `untrusted_root`: the user marked the project untrusted, so its worktree got no entry. `quote_in_path`: the
+ * path holds a single quote, which the entry cannot hold. `write_failed`: the entry could not be written.
+ * `unknown`: no outcome was kept for the folder. None of them says the CLI still read the entry: another
+ * program can rewrite the file in between.
+ */
+export type SpawnFolderTrust = 'written' | 'already_trusted' | 'already_untrusted' | 'untrusted_root' | 'quote_in_path' | 'write_failed' | 'unknown';
 
 /** Which read of `sessionId.hookLoadEvidence` this is: at the capture window, or when the outcome settles. */
 export type SessionIdHookLoadPhase = 'window' | 'outcome';

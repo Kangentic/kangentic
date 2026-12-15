@@ -873,6 +873,17 @@ describe('performSpawn - a command too long to type', () => {
     expect(context.registry.get('silent-agent')?.hookTrust).toBeNull();
   });
 
+  // Sentry DESKTOP-4C: what came of the folder's trust entry, for a start that stopped at the trust screen.
+  it('takes the adapter\'s folder trust answer for this session\'s id onto the row', async () => {
+    const takeSpawnFolderTrust = vi.fn((sessionId: string) => (sessionId === 'trust-session' ? 'write_failed' as const : null));
+    const context = makeContext();
+    await performSpawn(makeInput({ id: 'trust-session', agentParser: { ...makeAdapter({}), takeSpawnFolderTrust } as AgentParser }), context);
+    expect(context.registry.get('trust-session')?.folderTrust).toBe('write_failed');
+
+    await performSpawn(makeInput({ id: 'silent-agent', agentParser: makeAdapter({}) }), context);
+    expect(context.registry.get('silent-agent')?.folderTrust).toBeNull();
+  });
+
   it('neither waits nor stamps an answer for an agent whose hooks need no node', async () => {
     hookNode.awaitHookNode.mockClear();
     const context = makeContext();

@@ -322,6 +322,26 @@ describe('launchTagsOf', () => {
     });
   });
 
+  // Sentry DESKTOP-4C on 0.72.0: a Codex start stopped at the folder trust screen, and no tag said
+  // whether Kangentic's entry for the folder had been written, skipped or had failed.
+  describe('folder_trust, for an agent that records trust for the folder before the spawn', () => {
+    it.each(['written', 'already_trusted', 'already_untrusted', 'untrusted_root', 'quote_in_path', 'write_failed', 'unknown'] as const)('sends the spawn\'s answer %s', (outcome) => {
+      expect(launchTagsOf(session({ folderTrust: outcome }), NOW).folder_trust).toBe(outcome);
+    });
+
+    it('reads other, never the value, when a folder reaches the stamp', () => {
+      const folder = '/home/dev/secret-project/.kangentic/worktrees/7' as unknown as 'written';
+      const tags = launchTagsOf(session({ folderTrust: folder }), NOW);
+      expect(tags.folder_trust).toBe('other');
+      expect(JSON.stringify(tags)).not.toContain('secret-project');
+    });
+
+    it('sends nothing for an agent that does not say', () => {
+      expect(launchTagsOf(session({ folderTrust: null }), NOW)).not.toHaveProperty('folder_trust');
+      expect(launchTagsOf(session({}), NOW)).not.toHaveProperty('folder_trust');
+    });
+  });
+
   it('buckets the times, so a tag is a fixed value and not a number per event', () => {
     const tags = launchTagsOf(session({ firstOutputAt: STARTED_AT_MS + 7_000 }), NOW);
     expect(tags.first_output_s).toBe('5-15');
@@ -2531,6 +2551,26 @@ describe('the session id capture reports', () => {
     it('sends no hook_trust for an agent that does not say', async () => {
       await settle({ agentName: 'antigravity' }, late);
       expect(reportHandledError.mock.calls[0][1]).not.toHaveProperty('hook_trust');
+    });
+  });
+
+  // Sentry DESKTOP-4C and DESKTOP-36: a late or missed id can sit behind the folder trust question.
+  describe('a late capture says what came of the folder\'s trust entry', () => {
+    it('sends folder_trust write_failed', async () => {
+      await settle({ agentName: 'codex', folderTrust: 'write_failed' }, late);
+      expect(reportHandledError.mock.calls[0][1]).toMatchObject({ folder_trust: 'write_failed' });
+    });
+
+    it('sends other, never the folder, when one reaches the stamp', async () => {
+      const folder = '/home/dev/secret-project/.kangentic/worktrees/7' as unknown as 'written';
+      await settle({ agentName: 'codex', folderTrust: folder }, late);
+      expect(reportHandledError.mock.calls[0][1]).toMatchObject({ folder_trust: 'other' });
+      expect(JSON.stringify(reportHandledError.mock.calls[0][1])).not.toContain('secret-project');
+    });
+
+    it('sends no folder_trust for an agent that does not say', async () => {
+      await settle({ agentName: 'antigravity' }, late);
+      expect(reportHandledError.mock.calls[0][1]).not.toHaveProperty('folder_trust');
     });
   });
 

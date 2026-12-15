@@ -43,6 +43,7 @@ import type {
   SessionIdHookLoadPhase,
   SessionIdLoginEvidence,
   SessionIdStoreEvidence,
+  SpawnFolderTrust,
   SpawnHookTrust,
 } from '../../shared/types';
 import {
@@ -291,6 +292,7 @@ export function launchTagsOf(session: ManagedSession, now: number = Date.now()):
     // whose hooks are its only start sign ever runs (DESKTOP-76).
     ...(session.hooksRunNode === true ? { node_on_path: nodeOnPathAtSpawnTag(session) } : {}),
     ...hookTrustTagsOf(session),
+    ...folderTrustTagsOf(session),
   };
 }
 
@@ -308,6 +310,22 @@ export function hookTrustTagsOf(session: Pick<ManagedSession, 'hookTrust'>): Rec
   const hookTrust = session.hookTrust;
   if (hookTrust === null || hookTrust === undefined) return {};
   return { hook_trust: SPAWN_HOOK_TRUST_WORDS.has(hookTrust) ? hookTrust : 'other' };
+}
+
+// A Record over the union, as above, so a new word fails typecheck until it is listed here.
+const SPAWN_FOLDER_TRUST_WORDS: ReadonlySet<string> = new Set(Object.keys({
+  written: true, already_trusted: true, already_untrusted: true, untrusted_root: true, quote_in_path: true, write_failed: true, unknown: true,
+} satisfies Record<SpawnFolderTrust, true>));
+
+/**
+ * What came of recording trust for the session's folder before its spawn (`AgentParser.takeSpawnFolderTrust`),
+ * for an agent that says, so a `startup_screen` of `trust_prompt` can be told from a write that failed or was
+ * skipped (DESKTOP-4C). Never the folder itself. No tag for an agent that does not say.
+ */
+export function folderTrustTagsOf(session: Pick<ManagedSession, 'folderTrust'>): Record<string, string> {
+  const folderTrust = session.folderTrust;
+  if (folderTrust === null || folderTrust === undefined) return {};
+  return { folder_trust: SPAWN_FOLDER_TRUST_WORDS.has(folderTrust) ? folderTrust : 'other' };
 }
 
 const HOOK_NODE_STATES: ReadonlySet<string> = new Set<HookNodeState>(['yes', 'login_shell', 'no', 'unknown']);
@@ -1493,6 +1511,7 @@ export function noteSessionIdCaptureWindowPassed(
       agent_started: observedTag(session.agentStartObservedAt),
       first_output: observedTag(session.firstOutputAt),
       ...hookTrustTagsOf(session),
+      ...folderTrustTagsOf(session),
     },
     storeEvidence: boundedEvidence(storeCheck, STORE_EVIDENCE_ANSWERS, STORE_EVIDENCE_WAIT_MS),
     storeCheck,
