@@ -10,10 +10,16 @@
  * and saves nothing about them either. The pane is closing because its window
  * is, not because the user closed it.
  *
- * Set on every close path a pop-out has: its Close button and Escape
- * (`PopOutWindowFrame`), Hide and Stop on the last terminal in the detached
- * Command Terminal window, and `beforeunload` for a close from outside (the OS,
- * or main). Never cleared, since nothing cancels a pop-out's unload.
+ * The main window sets it on `beforeunload` (`App`), which a close fires before
+ * it destroys the guests. A pop-out sets it on each close path it has: its Close button and
+ * Escape (`PopOutWindowFrame`), Hide and Stop on the last terminal in the
+ * detached Command Terminal window, and `beforeunload` for a close from outside
+ * (the OS, or main).
+ *
+ * Never cleared, since nothing cancels either window's unload. Our own
+ * `beforeunload` listeners only flush, and a page in a pane whose `beforeunload`
+ * refuses to leave does not hold the window open (measured on Electron 45,
+ * Windows). A reload, or a window reopened on macOS, starts with a fresh module.
  */
 
 // hmr-safe: set only in the frames before the window is gone, so an edit landing then is not a real case; a reload starts open.

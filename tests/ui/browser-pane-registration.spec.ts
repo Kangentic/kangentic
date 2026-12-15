@@ -531,6 +531,37 @@ test.describe('BrowserPaneActive - webContents registration', () => {
     expect(result).toEqual({ closedByFirst: true, openAfterSecond: true, unregisters: 0 });
   });
 
+  // Sentry DESKTOP-74: a `<webview>` removed while its window closes throws in
+  // Electron's detach. Both things that close a task's pane on their own, main's
+  // close push and the guest dying, must leave it alone once the unload started.
+  // The tests above are the converse: the same two close it in an open window.
+  test('closing the main window keeps a task pane mounted through main\'s close push and the guest dying', async () => {
+    await registerStubGuest(sharedPage, MOCK_WEB_CONTENTS_ID);
+
+    const paneState = () => sharedPage.evaluate(async (taskId: string) => {
+      // An unmount lands in the commit after the store change, so two frames are past it.
+      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      const stores = (window as unknown as {
+        __zustandStores: { session: { getState: () => { browserOpenTasks: Set<string> } } };
+      }).__zustandStores;
+      return {
+        mounted: document.querySelector('[data-testid="browser-webview"]') !== null,
+        open: stores.session.getState().browserOpenTasks.has(taskId),
+      };
+    }, TASK_ID);
+
+    await sharedPage.evaluate(({ projectId, taskId }) => {
+      window.dispatchEvent(new Event('beforeunload'));
+      window.__mockBrowser?.emitPaneCloseRequest(projectId, [taskId]);
+    }, { projectId: PROJECT_ID, taskId: TASK_ID });
+    expect(await paneState()).toEqual({ mounted: true, open: true });
+
+    await sharedPage.evaluate(() => {
+      document.querySelector('[data-testid="browser-webview"]')?.dispatchEvent(new Event('destroyed'));
+    });
+    expect(await paneState()).toEqual({ mounted: true, open: true });
+  });
+
   test('a new guest in the same element lets the old one go and registers', async () => {
     await registerStubGuest(sharedPage, MOCK_WEB_CONTENTS_ID);
     const nextGuestId = MOCK_WEB_CONTENTS_ID + 1;

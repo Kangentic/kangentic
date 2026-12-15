@@ -55,6 +55,7 @@ import { hmrResyncScheduler } from './utils/hmr-resync-scheduler';
 import { clearSnapPreviewDom } from './window-manager';
 import { clearDropGapDom } from './utils/board-drop-preview';
 import { setRebindCaptureActive } from './utils/rebind-state';
+import { markWindowClosing } from './utils/window-closing';
 import { useWindowStore, commandWindowManager, knowledgeGraphWindowManager, monitorWindowManager, workflowsWindowManager } from './window-manager/store/window-store';
 import { useWorkflowsPageStore } from './stores/workflows-page-store';
 // Whole modules, for the dev-only test handle at the bottom of this file. Each is already in the
@@ -117,6 +118,13 @@ export function App() {
   // The "A new update" toast, once per pending version, and what leaving the
   // Updates page records when this launch opened on it.
   useUpdateToasts();
+
+  // However the main window closes (the title bar, Alt+F4, the OS), it unloads
+  // before its guests are destroyed, so no pane reacts to the close.
+  useEffect(() => {
+    window.addEventListener('beforeunload', markWindowClosing);
+    return () => window.removeEventListener('beforeunload', markWindowClosing);
+  }, []);
 
   useEffect(() => {
     if (process.env.NODE_ENV !== 'production') {

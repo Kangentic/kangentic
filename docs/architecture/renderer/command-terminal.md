@@ -1105,10 +1105,19 @@ after Stop on the last terminal. That guest event also saved the layout closed, 
 window's panel lost the browser. `utils/window-closing.ts` now marks the window closing on every
 close path (the frame's Close and Escape, Hide and Stop in the detached window, and `beforeunload`
 for a close from the OS or main). While it is set, the host drops no pane, `BrowserPane` ignores
-its guest's `destroyed`, the bridge ignores main's close push, and no layout is saved. One gap is
-known. A quit's sweep (`destroyAll()`) destroys the window, which fires no `beforeunload`, and it
-stays synchronous by `synchronous-shutdown.md`. Whether the renderer still runs a guest's
-`destroyed` handler after `destroy()` is unmeasured.
+its guest's `destroyed`, the bridge ignores main's close push, and no layout is saved.
+
+The main window marks itself on `beforeunload` too (`App.tsx`), for its Command Terminal panes and
+its task panes alike, and the board's `useBrowserPaneRequestBridge` ignores a late close push the
+same way. There the error was the whole defect. Measured on Windows before the fix, with a pane of
+each kind, all five logged closes threw, yet no layout save reached main and the pane came back on
+the next launch: the renderer hears its guest die only after its own window is gone, so the save has
+nowhere to land. A page whose `beforeunload` refuses to leave did not hold the window open either, so the
+mark is never cleared.
+
+One gap is known. A quit's sweep (`destroyAll()`) destroys a detached window, which fires no
+`beforeunload`, and it stays synchronous by `synchronous-shutdown.md`. Whether the renderer still
+runs a guest's `destroyed` handler after `destroy()` is unmeasured.
 
 ## Shell pane
 
