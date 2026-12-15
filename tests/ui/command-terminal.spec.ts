@@ -5360,7 +5360,7 @@ test.describe('Command Terminal', () => {
         await expect.poll(async () => Object.keys(await transientPairingFor(page, RESTORE_PROJECT_ID))).toEqual(['slot-2']);
         await expectOneStart(page);
         expect((await spawnAttempts(page)).map((attempt) => attempt.slot)).toEqual(['slot-1', 'slot-2']);
-        await expect(page.getByTestId('toast')).toHaveCount(0);
+        expect(await toastCountRightNow(page)).toBe(0);
       } finally {
         await browser.close();
       }
@@ -5379,7 +5379,7 @@ test.describe('Command Terminal', () => {
         await expectOneStart(page);
         expect(await spawnAttempts(page)).toEqual(['slot-1', 'slot-2', 'slot-3']
           .map((slot) => ({ slot, resumeAgentSessionId: 'conversation-1' })));
-        await expect(page.getByTestId('toast')).toHaveCount(0);
+        expect(await toastCountRightNow(page)).toBe(0);
       } finally {
         await browser.close();
       }
@@ -5547,7 +5547,7 @@ test.describe('Command Terminal', () => {
           { slot: 'slot-1', resumeAgentSessionId: null },
           { slot: 'slot-2', resumeAgentSessionId: 'conversation-1' },
         ]);
-        await expect(page.getByTestId('toast')).toHaveCount(0);
+        expect(await toastCountRightNow(page)).toBe(0);
       } finally {
         await browser.close();
       }
