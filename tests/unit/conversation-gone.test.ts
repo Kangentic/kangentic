@@ -469,7 +469,8 @@ describe('proveClaudeConversationGone - the home the resume runs in', () => {
     await expect(answer([linuxPath])).resolves.toEqual({ gone: false, refusedBy: 'no_path' });
   });
 
-  it('is not proof for a distro whose recorded root is missing: its own CLAUDE_CONFIG_DIR is not known here', async () => {
+  // A WSL place exists only on Windows: on another platform its share rewrite makes a path that names no file.
+  it.runIf(process.platform === 'win32')('is not proof for a distro whose recorded root is missing: its own CLAUDE_CONFIG_DIR is not known here', async () => {
     const homeUnc = path.join(workDir, 'distro-home');
     fs.mkdirSync(path.join(homeUnc, '.claude', 'projects', '-other-project'), { recursive: true });
     const place: CliPlace = {
