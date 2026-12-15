@@ -87,8 +87,7 @@ export async function sendBoardPromptToTask(
     // messages with its own reason.
     const outcome = holdTaskMessage(context, { projectId: resolvedProjectId, taskId, message, template: true, sentToSession: target.sessionId });
     if (outcome.status === 'refused') throw new RefusalError(outcome.error);
-    // A starting agent gets it in a moment, so it is no message for the next one.
-    return { outcome: target.starting ? 'sent' : 'held' };
+    return { outcome: target.outcome };
   }
   const { sessionId } = target;
   await pasteIntoAgent(context, sessionId, interpolatePromptForTask(context, resolvedProjectId, task, message));

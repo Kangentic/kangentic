@@ -136,7 +136,7 @@ The webview runs in its own renderer process. The host renderer cannot reach int
 
 `src/main/ipc/handlers/browser.ts` (`BROWSER_CAPTURE_SEND`):
 
-1. Validates `sessionId` is a UUID (defense-in-depth against malformed IPC).
+1. Validates `sessionId` is a UUID (defense-in-depth against malformed IPC), and refuses while the session's agent is still starting (`agentStartPending`), before it writes a file: the shell would swallow the paste ([Held messages](../sessions/held-messages.md)).
 2. Writes the PNG to `<projectRoot>/.kangentic/sessions/<sessionId>/captures/capture-<timestamp>.png` via `fs.promises.writeFile` (async so libuv flushes before the agent's Read tool opens the file - avoids Windows AV sharing-violation races). `projectRoot` is the TASK's project (`input.projectId`), so a pane in a backgrounded project writes into its own. The folder and the agent-relative path come from `ipc/helpers/session-captures.ts`, which a Changes panel comment's long diff shares.
 3. Computes the @-mention path with `path.relative(cwd, absolutePngPath)`, where `cwd` is the folder main recorded for the session's agent (`getSessionCommandCwd`), and the pane's own value only for a session main does not know. Worktree-cwd tasks see `../../sessions/<sid>/captures/foo.png`; project-cwd tasks see the in-tree relative path. Cross-drive on Windows falls back to the absolute path with a console warning.
 4. With no annotations, builds today's prompt (`buildPromptPayload`): the note, a top-level `Screenshot: @<path>` for bare-token @-parsers (Claude Code, Gemini CLI), then a `<browser_context>` envelope with `<url>` and optional `<selected_text>`.

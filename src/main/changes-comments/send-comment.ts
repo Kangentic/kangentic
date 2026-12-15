@@ -85,8 +85,7 @@ export async function sendChangesComment(
     const message = buildChangesCommentPayload(input, { branch, diffBudget: inlineDiffBudget(input, branch) });
     const outcome = holdTaskMessage(context, { projectId: resolvedProjectId, taskId, message, sentToSession: target.sessionId });
     if (outcome.status === 'refused') throw new RefusalError(outcome.error);
-    // A starting agent gets it in a moment, so it is no message for the next one.
-    return { outcome: target.starting ? 'sent' : 'held' };
+    return { outcome: target.outcome };
   }
   const { sessionId } = target;
 

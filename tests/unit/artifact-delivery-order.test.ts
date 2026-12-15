@@ -5,19 +5,34 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const held = vi.hoisted(() => ({ messages: [] as string[] }));
+interface HoldCall { message: string; sentToSession?: string }
+interface HandOverCall { projectId: string; taskId: string; sentToSession?: string }
+const held = vi.hoisted(() => ({
+  messages: [] as string[],
+  inputs: [] as HoldCall[],
+  handedOver: [] as HandOverCall[],
+  /** The messages the task already holds, as the log lists them. */
+  alreadyHeld: [] as string[],
+}));
 // No project database is open, so a guide's delivery is kept in memory only.
 vi.mock('../../src/main/db/database', () => ({ getProjectDb: () => ({}), getExistingProjectDb: () => null }));
 vi.mock('../../src/main/db/repositories/sent-session-message-repository', () => ({
-  SentSessionMessageRepository: class { listHeldForTask(): [] { return []; } },
+  SentSessionMessageRepository: class { listHeldForTask(): Array<{ message: string }> { return held.alreadyHeld.map((message) => ({ message })); } },
 }));
 vi.mock('../../src/main/held-messages/held-messages', () => ({
-  holdTaskMessage: (_context: unknown, input: { message: string }) => {
+  holdTaskMessage: (_context: unknown, input: HoldCall) => {
     held.messages.push(input.message);
+    held.inputs.push(input);
     return { status: 'held' };
   },
+  handOverHeldMessages: (_context: unknown, input: HandOverCall) => { held.handedOver.push(input); },
 }));
-beforeEach(() => { held.messages.length = 0; });
+beforeEach(() => {
+  held.messages.length = 0;
+  held.inputs.length = 0;
+  held.handedOver.length = 0;
+  held.alreadyHeld.length = 0;
+});
 // Only a project the test marks as remote is on a host; every other path keeps the real answer.
 const remote = vi.hoisted(() => ({ isRemote: false, copied: [] as string[], failure: null as string | null }));
 vi.mock('../../src/main/remote/host-paths', async (importOriginal) => {
@@ -126,12 +141,13 @@ function deferred<T>() {
 const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 /** The task's own agent, with no Design agent set. */
-function taskAgentRig(agentLeft: boolean) {
+function taskAgentRig(agentLeft: boolean, state: { writable?: boolean; starting?: boolean } = {}) {
   const { pasted, context } = rig(() => Promise.resolve());
   const retired: string[] = [];
   Object.assign(context.sessionManager, {
     findLiveSessionByTaskId: () => (retired.length === 0 ? { id: 'session-1' } : undefined),
-    isWritable: () => retired.length === 0,
+    isWritable: () => retired.length === 0 && state.writable !== false,
+    agentStartPending: () => state.starting === true,
     hasAgentLeft: async () => agentLeft,
     retireAgentlessSession: (sessionId: string) => { retired.push(sessionId); },
   });
@@ -153,6 +169,59 @@ describe('a message for the task agent', () => {
     expect(held.messages).toHaveLength(1);
     expect(pasted).toEqual([]);
     expect(retired).toEqual(['session-1']);
+  });
+});
+
+describe('a message for a task agent whose shell is up before the agent', () => {
+  const own = () => scopeFor('task-starting', () => Promise.resolve(null));
+
+  it('is held for that session and never pasted, and the owner is told it was sent', async () => {
+    const { pasted, context } = taskAgentRig(false, { starting: true });
+    const result = await sendArtifactMessage(context, own(), notes('bluer'));
+    expect(result).toEqual({ outcome: 'sent', sessionId: 'session-1' });
+    expect(pasted).toEqual([]);
+    expect(held.inputs).toHaveLength(1);
+    expect(held.inputs[0].sentToSession).toBe('session-1');
+    expect(held.inputs[0].message).toContain('bluer');
+  });
+
+  it('names an image that waits in the box, since a held message carries none', async () => {
+    const { context } = taskAgentRig(false, { starting: true });
+    const result = await sendArtifactMessage(context, own(), { ...notes('bluer'), images: [{ number: 1, path: 'not-a-pasted-image.png' }] });
+    expect(result).toEqual({ outcome: 'sent', sessionId: 'session-1', imagesNotSent: [1] });
+    expect(held.inputs).toHaveLength(1);
+  });
+
+  it('refuses a message of images alone, holding and pasting nothing', async () => {
+    const { pasted, context } = taskAgentRig(false, { starting: true });
+    const images = [{ number: 1, path: path.join(pastedImageTempDir(), 'pasted-image-1-0.png') }];
+    const caught = await sendArtifactMessage(context, own(), { ...notes(''), notes: [], images }).catch((thrown: unknown) => thrown);
+    expect(caught).toBeInstanceOf(RefusalError);
+    expect((caught as RefusalError).message).toBe('The agent is still starting. Try again in a moment.');
+    expect(held.inputs).toEqual([]);
+    expect(pasted).toEqual([]);
+  });
+
+  it('is held for a live session that cannot take a paste, and the owner is told it is held', async () => {
+    const { pasted, context } = taskAgentRig(false, { writable: false });
+    const result = await sendArtifactMessage(context, own(), notes('bluer'));
+    expect(result).toEqual({ outcome: 'held', sessionId: null });
+    expect(pasted).toEqual([]);
+    expect(held.inputs).toHaveLength(1);
+    expect(held.inputs[0].sentToSession).toBe('session-1');
+  });
+
+  it('holds no second copy of a message already held, and hands the held one to the same session', async () => {
+    const { context } = taskAgentRig(false, { starting: true });
+    await sendArtifactMessage(context, own(), notes('bluer'));
+    held.alreadyHeld.push(held.messages[0]);
+    held.inputs.length = 0;
+
+    const result = await sendArtifactMessage(context, own(), notes('bluer'));
+
+    expect(result).toEqual({ outcome: 'sent', sessionId: 'session-1' });
+    expect(held.inputs).toEqual([]);
+    expect(held.handedOver).toEqual([{ projectId: 'project-1', taskId: 'task-starting', sentToSession: 'session-1' }]);
   });
 });
 

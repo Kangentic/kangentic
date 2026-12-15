@@ -420,9 +420,9 @@ async function runBackgroundPaste(
     });
     report('unconfirmed');
   } catch (error) {
-    // The paste engine says when it stopped before writing a byte (superseded
-    // behind a tool call, or held there until the session exited): then nothing
-    // of the message reached the agent.
+    // The paste engine says when it stopped before writing a byte: a newer
+    // message superseded this one, or the session exited, while the automated
+    // keys guard still held the paste back. Nothing reached the agent then.
     if (error instanceof PasteSubmitError && (error.beforeWrite || error.heldStage === 'writing')) pasteStarted = false;
     if (signal.aborted) {
       report('cancelled', SUPERSEDED_REASON);

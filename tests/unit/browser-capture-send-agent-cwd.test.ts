@@ -8,6 +8,7 @@
  * with no worktree path yet gives the project root while the agent already runs
  * in the worktree). Main's own record of the session's command folder wins, and
  * the pane's value is only the fallback for a session main does not know.
+ * A send while the agent is still starting is refused before anything is written.
  *
  * Runs the real registered handler over real folders under os.tmpdir(). Only
  * Electron, the pane registry and the lane hand-off are stubbed.
@@ -57,6 +58,7 @@ vi.mock('../../src/main/browser/browser-pane-registry', () => ({
 
 import { registerBrowserHandlers } from '../../src/main/ipc/handlers/browser';
 import { IPC } from '../../src/shared/ipc-channels';
+import { RefusalError } from '../../src/shared/error-reporting/refusal';
 import { saveAnnotationCapture } from '../../src/main/browser/annotation-drafts';
 import type { BrowserCaptureInput, BrowserPickedElement } from '../../src/shared/types';
 
@@ -70,6 +72,7 @@ let projectRoot: string;
 let worktreeDir: string;
 let otherProjectRoot: string;
 let getSessionCommandCwd: ReturnType<typeof vi.fn>;
+let agentStartPending: ReturnType<typeof vi.fn>;
 let submitContent: ReturnType<typeof vi.fn>;
 
 function makeInput(cwd: string): BrowserCaptureInput {
@@ -111,6 +114,7 @@ beforeEach(() => {
   fs.mkdirSync(otherProjectRoot, { recursive: true });
 
   getSessionCommandCwd = vi.fn(() => undefined);
+  agentStartPending = vi.fn(() => false);
   submitContent = vi.fn(async () => undefined);
   const context = {
     currentProjectPath: projectRoot,
@@ -122,6 +126,7 @@ beforeEach(() => {
       getSessionAgentName: vi.fn(() => undefined),
       getSessionProjectId: vi.fn(() => undefined),
       hasLiveSessionForTask: vi.fn(() => false),
+      agentStartPending,
       on: vi.fn(),
     },
     terminalSubmit: { submitContent },
@@ -156,6 +161,19 @@ describe('BROWSER_CAPTURE_SEND agent cwd', () => {
     const expected = path.relative(projectRoot, filePath).replace(/\\/g, '/');
     expect(expected.startsWith('..')).toBe(false);
     expect(submittedAtPath()).toBe(expected);
+  });
+});
+
+describe('BROWSER_CAPTURE_SEND while the agent is still starting', () => {
+  it('refuses with the starting sentence, submits nothing and writes no captures folder', async () => {
+    agentStartPending.mockReturnValue(true);
+
+    const caught = await sendCapture(makeInput(projectRoot)).catch((thrown: unknown) => thrown);
+
+    expect(caught).toBeInstanceOf(RefusalError);
+    expect((caught as RefusalError).message).toBe('The agent is still starting. Try again in a moment.');
+    expect(submitContent).not.toHaveBeenCalled();
+    expect(fs.existsSync(path.join(projectRoot, '.kangentic', 'sessions'))).toBe(false);
   });
 });
 

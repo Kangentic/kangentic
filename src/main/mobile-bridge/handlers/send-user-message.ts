@@ -72,7 +72,8 @@ export async function handleSendUserMessage(
       projectId: session.projectId,
       taskId: session.taskId,
       message: payload.text,
-      // A queued session is the one the person wrote to: it gets the message when it starts.
+      // A session that has not ended (queued, or running with its terminal just gone) is the one the person wrote
+      // to: it gets the message once it takes input.
       ...(isLiveSessionStatus(session.status) ? { sentToSession: session.id } : {}),
     });
     if (held.status === 'refused') {

@@ -91,6 +91,10 @@ export interface CapabilityRequestMessage {
  *   or the desktop could not check. Nothing was moved. The response's `payload`
  *   is an `UnsavedWorkRefusalPayload` with the counts. Ask the person, then
  *   send the same move with `confirmUnsavedWork: true`.
+ * - `session-starting`: the session's agent is still starting and the desktop
+ *   could not hold the request for it: a `send-user-message` with `uploadIds`
+ *   or to a session with no task, or an `upload-attachment` `paste`. Nothing
+ *   was sent, and an upload is kept. Try again in a moment.
  *
  * A peer must treat a code it does not know as a generic failure and show
  * `error` or a plain line of its own: a newer desktop may add codes.

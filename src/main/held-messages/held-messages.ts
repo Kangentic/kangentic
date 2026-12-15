@@ -141,11 +141,19 @@ export function holdTaskMessage(context: IpcContext, input: HoldTaskMessageInput
     caller_project_id: input.callerProjectId ?? null,
   });
   console.log(`[held-messages] Held a message for task ${task.id.slice(0, 8)} (#${task.display_id})`);
-  if (input.sentToSession !== undefined) wokenByPerson.add(input.sentToSession);
-  // An agent that went live while this was being decided would never start
-  // again to collect it, so it is handed over now.
-  flushHeldIfLive(context, input.projectId, task.id);
+  handOverHeldMessages(context, { projectId: input.projectId, taskId: task.id, sentToSession: input.sentToSession });
   return { status: 'held', displayId: task.display_id, rowId: row.id };
+}
+
+/**
+ * Hand a task's held messages to its agent when one is live: an agent that went
+ * live while a hold was being decided would never start again to collect it.
+ * `sentToSession` is the hold's own (`HoldTaskMessageInput`). A sender that
+ * finds the same message already held calls this instead of holding a second copy.
+ */
+export function handOverHeldMessages(context: IpcContext, input: Pick<HoldTaskMessageInput, 'projectId' | 'taskId' | 'sentToSession'>): void {
+  if (input.sentToSession !== undefined) wokenByPerson.add(input.sentToSession);
+  flushHeldIfLive(context, input.projectId, input.taskId);
 }
 
 /**

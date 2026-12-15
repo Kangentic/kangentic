@@ -2,7 +2,8 @@
  * Deliver what the Artifacts view sends (#1370): notes, an Edit, or a New
  * canvas ask. It goes to the Design agent's session when one is set ([35],
  * `design-agent.ts`), else pasted into the task's running agent, else held for
- * the task's next agent, as a Changes comment is (`send-comment.ts`).
+ * one that is still starting or for the task's next agent, as a Changes comment
+ * is (`send-comment.ts`).
  *
  * The view's capture, with each note's numbered mark drawn on it, is written
  * next to the session's other captures and named to the agent by path, and so is each
@@ -16,7 +17,8 @@ import type { ArtifactBoardSize, ArtifactImageInput, ArtifactNoteInput, Artifact
 import { VIEWER_MAX_STROKES } from '../../../shared/artifacts/artifact-viewer-protocol';
 import { MAX_MESSAGE_IMAGES } from '../../../shared/artifacts/local-artifacts';
 import { RefusalError } from '../../../shared/error-reporting/refusal';
-import { holdTaskMessage } from '../../held-messages/held-messages';
+import { handOverHeldMessages, holdTaskMessage } from '../../held-messages/held-messages';
+import { AGENT_STARTING_REFUSAL, taskSendTarget, type TaskSendTarget } from '../../held-messages/send-target';
 import { getProjectDb } from '../../db/database';
 import { SentSessionMessageRepository } from '../../db/repositories/sent-session-message-repository';
 import { isPastedImagePath, readPastedImage } from '../../ipc/helpers/clipboard-image';
@@ -245,46 +247,60 @@ export function inDeliveryOrder<T>(projectId: string, taskId: string, deliver: (
   return delivery;
 }
 
+/**
+ * Where the task's own agent takes a message. One that exited and left its shell open is retired as
+ * the absence sweep would, so the message waits for the task's next agent rather than running in
+ * that shell.
+ */
+async function taskAgentTarget(context: IpcContext, taskId: string): Promise<TaskSendTarget> {
+  const { sessionManager } = context;
+  const liveSessionId = sessionManager.findLiveSessionByTaskId(taskId)?.id;
+  if (liveSessionId !== undefined && sessionManager.isWritable(liveSessionId) && await sessionManager.hasAgentLeft(liveSessionId)) {
+    sessionManager.retireAgentlessSession(liveSessionId);
+    if (sessionManager.isWritable(liveSessionId)) throw new RefusalError('The agent just exited. Try again in a minute.');
+  }
+  return taskSendTarget(context, taskId);
+}
+
 async function deliverArtifactMessage(context: IpcContext, scope: ArtifactDeliveryScope, rawInput: unknown): Promise<ArtifactSendResult> {
   const input = checkedInput(rawInput);
   const artifact = await scope.store.get(scope.taskId, input.artifactId);
   if (!artifact) throw new RefusalError('That artifact is gone.');
   if (input.kind === 'edit' && !artifact.original) throw new RefusalError('That artifact has no Original to build from.');
 
-  // The Design agent first, then the task's own running agent.
+  // The Design agent first, whose session is past its start, then the task's own running agent.
   const designSessionId = await scope.designAgentSession();
-  let sessionId = designSessionId;
-  if (!sessionId) {
-    const live = context.sessionManager.findLiveSessionByTaskId(scope.taskId);
-    sessionId = live && context.sessionManager.isWritable(live.id) ? live.id : null;
-    // Its agent exited and left its shell open. It is retired as the absence sweep would, so the
-    // message waits for the task's next agent rather than running in that shell.
-    if (sessionId && await context.sessionManager.hasAgentLeft(sessionId)) {
-      context.sessionManager.retireAgentlessSession(sessionId);
-      if (context.sessionManager.isWritable(sessionId)) throw new RefusalError('The agent just exited. Try again in a minute.');
-      sessionId = null;
-    }
-  }
+  const target: TaskSendTarget = designSessionId ? { kind: 'paste', sessionId: designSessionId } : await taskAgentTarget(context, scope.taskId);
 
   const guide = designGuideText(context.configManager.load().artifacts?.designGuide);
   const imageNumbers = [...input.images.map((image) => image.number), ...input.refusedImages];
-  if (!sessionId) {
-    if (input.kind === 'notes' && input.notes.length === 0) throw new RefusalError('An image needs a running agent. Start the task first.');
+  if (target.kind === 'hold') {
+    if (input.kind === 'notes' && input.notes.length === 0) {
+      throw new RefusalError(target.outcome === 'sent' ? AGENT_STARTING_REFUSAL : 'An image needs a running agent. Start the task first.');
+    }
     const message = messageFor(input, artifact, null, { guide: guideDelivery(scope.projectId, null, guide, NO_CONVERSATION).guide });
     // A second press of Edit before an agent runs asks for the same thing
     // again. The next agent gets one copy, not two.
     const alreadyHeld = new SentSessionMessageRepository(getProjectDb(scope.projectId))
       .listHeldForTask(scope.taskId)
       .some((held) => held.message === message);
-    const held: ArtifactSendResult = { outcome: 'held', sessionId: null, ...(imageNumbers.length > 0 ? { imagesNotSent: imageNumbers } : {}) };
-    if (alreadyHeld) return held;
+    const held: ArtifactSendResult = {
+      outcome: target.outcome,
+      sessionId: target.outcome === 'sent' ? target.sessionId ?? null : null,
+      ...(imageNumbers.length > 0 ? { imagesNotSent: imageNumbers } : {}),
+    };
+    const hold = { projectId: scope.projectId, taskId: scope.taskId, sentToSession: target.sessionId };
+    if (alreadyHeld) {
+      handOverHeldMessages(context, hold);
+      return held;
+    }
     await keepingPrompt(scope, input, async () => {
-      const outcome = holdTaskMessage(context, { projectId: scope.projectId, taskId: scope.taskId, message });
+      const outcome = holdTaskMessage(context, { ...hold, message });
       if (outcome.status === 'refused') throw new RefusalError(outcome.error);
     });
     return held;
   }
-  const session = sessionId;
+  const { sessionId } = target;
 
   const files = await deliverMessageFiles(context, scope.projectPath, sessionId, input);
   if (input.kind === 'notes' && input.notes.length === 0 && files.images.length === 0) {
@@ -303,7 +319,7 @@ async function deliverArtifactMessage(context: IpcContext, scope: ArtifactDelive
   // Before the paste, whose confirmation can come after the agent's answering save.
   closeArtifactBuild(scope.projectId, scope.taskId, input.artifactId);
   try {
-    await keepingPrompt(scope, input, () => context.terminalSubmit.submitContent(session, payload, {
+    await keepingPrompt(scope, input, () => context.terminalSubmit.submitContent(sessionId, payload, {
       bracketed: true,
       source: 'artifact-notes',
       // A person's own notes on an artifact they are looking at. An Edit with none is Kangentic's text.
