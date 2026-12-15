@@ -41,7 +41,7 @@ const LONG_PATH_PREFIX = '\\\\?\\';
  * Honoring the env var is not optional. It is the documented way to relocate
  * Codex's whole config dir, and Kangentic MUST write trust to the same file
  * Codex will read: writing to `~/.codex/config.toml` while Codex reads
- * `$CODEX_HOME/config.toml` leaves the user prompted on every task with no
+ * `$CODEX_HOME/config.toml` leaves the user at the trust prompt with no
  * indication why. It is also what lets a test run against a throwaway config
  * instead of appending to the developer's real one.
  *

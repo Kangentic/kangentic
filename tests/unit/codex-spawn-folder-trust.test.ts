@@ -78,16 +78,34 @@ describe('CodexAdapter spawn folder trust', () => {
     expect(adapter.takeSpawnFolderTrust('session-1')).toBe('unknown');
   });
 
-  it('hands over a WSL distro\'s outcome, from the distro\'s own config', async () => {
-    const distro: CliTarget = {
+  /** A WSL target whose config.toml lives under the test's temp directory, one folder per distro name. */
+  function wslTarget(distroName: string): CliTarget {
+    return {
       kind: 'wsl',
-      distro: 'Ubuntu',
+      distro: distroName,
       linuxCliPath: '/home/dev/.local/bin/codex',
       facts: {
-        distro: 'Ubuntu', homeLinux: '/home/dev', homeUnc: path.join(tempDir, 'distro-home'), uncRoot: '\\\\wsl.localhost\\Ubuntu',
-        interactivePath: '/usr/bin', env: {}, networkingMode: 'nat',
+        distro: distroName, homeLinux: '/home/dev', homeUnc: path.join(tempDir, `distro-home-${distroName.toLowerCase()}`),
+        uncRoot: `\\\\wsl.localhost\\${distroName}`, interactivePath: '/usr/bin', env: {}, networkingMode: 'nat',
       },
     };
+  }
+
+  /** An SSH target with its own mirror of the host's home under the temp directory. No file channel, so no host command runs. */
+  function sshHostTarget(hostId: string): CliTarget {
+    return {
+      kind: 'ssh',
+      hostId,
+      home: '/home/dev',
+      shellName: 'bash',
+      localHome: path.join(tempDir, `host-home-${hostId}`),
+      roots: [{ local: project, host: '/home/dev/project' }],
+      linuxCliPath: '/home/dev/.local/bin/codex',
+    };
+  }
+
+  it('hands over a WSL distro\'s outcome, from the distro\'s own config', async () => {
+    const distro = wslTarget('Ubuntu');
     // This computer's own write in the same folder must not answer for the distro.
     await adapter.ensureTrust(worktree);
     build({ cliTarget: distro, ptySessionId: 'before-write' });
@@ -95,6 +113,40 @@ describe('CodexAdapter spawn folder trust', () => {
     await adapter.ensureTrust(worktree, distro);
     build({ cliTarget: distro });
     expect(adapter.takeSpawnFolderTrust('session-1')).toBe('written');
+  });
+
+  it('keeps one distro\'s answer from another distro in the same folder, and matches a distro by name without case', async () => {
+    await adapter.ensureTrust(worktree, wslTarget('Ubuntu'));
+    build({ cliTarget: wslTarget('Debian'), ptySessionId: 'other-distro' });
+    build({ cliTarget: wslTarget('UBUNTU'), ptySessionId: 'same-distro-other-case' });
+    expect(adapter.takeSpawnFolderTrust('other-distro')).toBe('unknown');
+    expect(adapter.takeSpawnFolderTrust('same-distro-other-case')).toBe('written');
+  });
+
+  it('keeps one SSH host\'s answer from another host and from this computer in the same folder', async () => {
+    await adapter.ensureTrust(worktree, sshHostTarget('host-a'));
+    build({ cliTarget: sshHostTarget('host-b'), ptySessionId: 'other-host' });
+    build({ ptySessionId: 'this-computer' });
+    build({ cliTarget: sshHostTarget('host-a'), ptySessionId: 'same-host' });
+    expect(adapter.takeSpawnFolderTrust('other-host')).toBe('unknown');
+    expect(adapter.takeSpawnFolderTrust('this-computer')).toBe('unknown');
+    expect(adapter.takeSpawnFolderTrust('same-host')).toBe('written');
+  });
+
+  it('drops every machine\'s answer when a worktree is removed with no place named', async () => {
+    const distro = wslTarget('Ubuntu');
+    const host = sshHostTarget('host-a');
+    await adapter.ensureTrust(worktree, distro);
+    await adapter.ensureTrust(worktree, host);
+    build({ cliTarget: distro, ptySessionId: 'distro-before' });
+    build({ cliTarget: host, ptySessionId: 'host-before' });
+    expect(adapter.takeSpawnFolderTrust('distro-before')).toBe('written');
+    expect(adapter.takeSpawnFolderTrust('host-before')).toBe('written');
+    await adapter.onWorktreeRemoved(worktree);
+    build({ cliTarget: distro, ptySessionId: 'distro-after' });
+    build({ cliTarget: host, ptySessionId: 'host-after' });
+    expect(adapter.takeSpawnFolderTrust('distro-after')).toBe('unknown');
+    expect(adapter.takeSpawnFolderTrust('host-after')).toBe('unknown');
   });
 
   it('keeps nothing for a command released unspawned, or built with no session', async () => {

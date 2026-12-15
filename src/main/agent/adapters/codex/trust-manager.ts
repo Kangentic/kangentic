@@ -208,7 +208,7 @@ function ensureWorktreeTrustSync(workingDirectory: string, place: CliPlace | nul
   const lines = content.split('\n');
 
   // Never overwrite a decision Codex or the user already recorded, in
-  // either direction.
+  // either direction. Any level but `trusted` answers `already_untrusted`.
   const hostPaths = place?.kind === 'ssh';
   const recordedLevel = readTrustLevel(lines, resolvedPath, hostPaths);
   if (recordedLevel !== null) return recordedLevel === 'trusted' ? 'already_trusted' : 'already_untrusted';

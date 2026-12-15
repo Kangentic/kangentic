@@ -148,7 +148,7 @@ So on a current Codex a missing entry stops one task per project, not every task
 | One level down (`/srv/link`) | main checkout | as opened | no |
 | `/home` itself, typed into zsh | main checkout, and a worktree | as opened | no |
 
-Wherever a rollout was written, `session_meta.cwd` held the folder as opened, so the conversation scan matches it. git writes the real path into a worktree's `.git` file, which is why an entry for the main checkout counts for a worktree only by its real path. What stopped the DESKTOP-4C start is still unknown. Every Codex launch report now sends `folder_trust`, what came of the write ([error reporting](../../telemetry/error-reporting.md)).
+Wherever a rollout was written, `session_meta.cwd` held the folder as opened, so the conversation scan matches it. git writes the real path into a worktree's `.git` file, which is why an entry for the main checkout counts for a worktree only by its real path. What stopped the DESKTOP-4C start is still unknown. Every Codex launch report sends `folder_trust`, what came of the write ([error reporting](../../telemetry/error-reporting.md)).
 
 The pre-approval never overrules the user. An explicit `trust_level` already recorded for the directory is left as-is (so a deliberate `"untrusted"` survives), and a project root marked `"untrusted"` suppresses approval for the worktrees beneath it.
 

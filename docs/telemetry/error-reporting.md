@@ -2232,14 +2232,14 @@ in one Sentry org, one triage surface.
   came of it (`AgentAdapter.takeSpawnFolderTrust`, Codex's entry in `config.toml`) adds
   `folder_trust`, taken at the spawn (`launchTagsOf`): `written` (the entry was added just before this
   spawn), `already_trusted` (the folder's entry was there), `already_untrusted` (the folder was
-  recorded at any other level, which is left alone), `untrusted_root` (the user marked the project untrusted, so its worktree got no entry),
-  `quote_in_path` (the path holds a single quote, which the entry cannot hold), `write_failed`,
-  `unknown` (no outcome was kept for the folder), or `other` for a value that is none of these. Never
-  the folder. Other agents send no tag. Read it beside `startup_screen=trust_prompt`:
-  `already_untrusted` and `untrusted_root` are the user's own answer, `quote_in_path` and
-  `write_failed` explain the screen, and `written` or `already_trusted` means Codex did not use an
-  entry that was there, because another program rewrote the file in between or Codex looks the folder
-  up another way. A linked project folder is not that other way on 0.177.4
+  recorded at any other level, which is left alone), `untrusted_root` (the user marked the project
+  untrusted, so its worktree got no entry), `quote_in_path` (the path holds a single quote, which the
+  entry cannot hold), `write_failed`, `unknown` (no outcome was kept for the folder), or `other` for a
+  value that is none of these. Never the folder. Other agents send no tag. Read it beside
+  `startup_screen=trust_prompt`: `already_untrusted` and `untrusted_root` are the user's own answer,
+  `quote_in_path` and `write_failed` explain the screen, and `written` or `already_trusted` means
+  Codex did not use an entry that was there, because another program rewrote the file in between or
+  Codex looks the folder up another way. A linked project folder is not that other way on 0.177.4
   ([Codex CLI](../integrations/agents/codex-cli.md#directory-trust)). On an SSH host, `written` means
   this computer's copy of the host's file, which is sent to the host before the spawn (DESKTOP-4C).
 
