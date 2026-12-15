@@ -17,6 +17,7 @@ vi.mock('../../src/main/boards/adapters/trello/mapper', async (importOriginal) =
   return { ...actual, mapTrelloCards: vi.fn(actual.mapTrelloCards) };
 });
 
+import { ConfigManager } from '../../src/main/config/config-manager';
 import { ImportSourceStore } from '../../src/main/boards/shared/source-store';
 import { TrelloAdapter } from '../../src/main/boards/adapters/trello/adapter';
 import { TrelloClient, TrelloError, type TrelloBoardSnapshot } from '../../src/main/boards/adapters/trello/client';
@@ -256,7 +257,7 @@ describe('Trello source URL parser registration', () => {
 
   it('registers a trello parser that a saved source goes through', () => {
     projectDir = fs.mkdtempSync(path.join(os.tmpdir(), 'trello-source-'));
-    const saved = new ImportSourceStore(projectDir).add('trello', 'https://trello.com/b/AbC123xy/sprint-board');
+    const saved = new ImportSourceStore(projectDir, new ConfigManager()).add('trello', 'https://trello.com/b/AbC123xy/sprint-board');
     expect(saved.repository).toBe('AbC123xy');
     expect(saved.label).toBe('Trello board AbC123xy');
   });

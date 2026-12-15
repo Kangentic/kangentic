@@ -242,7 +242,7 @@ describe('provisionAccountFolder copies and derived files', () => {
         events.push(`lock-start:${lockedTarget === target}`);
         await new Promise((resolve) => setImmediate(resolve));
         events.push(`exists-before:${fs.existsSync(target)}`);
-        operation();
+        await operation();
         events.push(`exists-after:${fs.existsSync(target)}`);
         await new Promise((resolve) => setImmediate(resolve));
         events.push('lock-end');
@@ -759,7 +759,7 @@ describe('provisionAccountFolder runs one refresh of an account folder at a time
         derive: (source, current) => ({ ...current, ...source }),
         lock: async (_target, operation) => {
           await gate;
-          operation();
+          await operation();
         },
       },
     ];
@@ -1051,7 +1051,7 @@ describe('provisionAccountFolder run twice together', () => {
         derive: (source, current) => ({ ...current, ...source }),
         lock: async (_target, operation) => {
           await new Promise((resolve) => setImmediate(resolve));
-          operation();
+          await operation();
         },
       },
     ];

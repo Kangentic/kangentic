@@ -184,6 +184,7 @@ describe('settings handlers that refresh plan approvals', () => {
         getEffectiveConfig: vi.fn(() => ({ agent: {}, terminal: { shell: null } })),
         save: vi.fn(() => true),
         saveProjectOverrides: vi.fn(() => true),
+        projectOverridesWritten: vi.fn(async () => true),
         loadProjectOverrides: vi.fn(() => null),
       },
       sessionManager: { setMaxConcurrent: vi.fn(), setShell: vi.fn(), setIdleTimeout: vi.fn() },

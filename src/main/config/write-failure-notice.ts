@@ -145,8 +145,8 @@ export function isRenameOntoHeldFile(error: unknown): boolean {
 
 /**
  * One wording for every source. "Its data folder" did not describe a project's
- * `.kangentic/`, and the old consequence ("Changes apply to this session") was false for
- * a project override, which keeps no in-memory copy and so loses the change outright.
+ * `.kangentic/`, and the old consequence ("Changes apply to this session") is false for a
+ * source with no in-memory copy, such as the Browser pane's URL overrides.
  *
  * The toast body, one sentence: the renderer titles it "Change not saved to disk", which
  * is what "it" refers to, so the body is only the cause and what it costs. Each body is

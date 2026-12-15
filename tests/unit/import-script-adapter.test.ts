@@ -10,6 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 import { ImportScriptAdapter } from '../../src/main/boards/adapters/import-script';
+import { ConfigManager } from '../../src/main/config/config-manager';
 import { ImportSourceStore, parseUrlForSource } from '../../src/main/boards/shared';
 import { parseScriptOutput } from '../../src/main/boards/adapters/import-script/parse-output';
 import type { ImportScriptRunner, ImportScriptRunResult } from '../../src/main/boards/adapters/import-script/runner';
@@ -334,7 +335,7 @@ describe('ImportScriptAdapter', () => {
     const { repository } = parseUrlForSource('script', script);
     const projectPath = fs.mkdtempSync(path.join(os.tmpdir(), 'import-script-label-'));
     try {
-      const saved = new ImportSourceStore(projectPath).add('script', script);
+      const saved = new ImportSourceStore(projectPath, new ConfigManager()).add('script', script);
       expect(saved.label).toBe('node scripts/list-changes.js');
       expect(saved.repository).toBe(repository);
     } finally {

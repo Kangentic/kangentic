@@ -173,6 +173,7 @@ function buildMockDependencies(
     deleteProjectFromIndex: vi.fn(),
     stopUpdaterTimers: vi.fn(),
     stopAnnouncementTimers: vi.fn(),
+    flushProjectSettings: vi.fn(),
     clearPendingTimers: vi.fn(),
     isEphemeral: false,
     isRestartRequested: () => false,
@@ -309,6 +310,14 @@ describe('syncShutdownCleanup history wire-up', () => {
     const dependencies = buildMockDependencies([]);
     syncShutdownCleanup(dependencies);
     expect(dependencies.stopAnnouncementTimers).toHaveBeenCalledTimes(1);
+  });
+
+  it('writes the project settings that are only in memory before any other step', () => {
+    const dependencies = buildMockDependencies([]);
+    syncShutdownCleanup(dependencies);
+    expect(dependencies.flushProjectSettings).toHaveBeenCalledTimes(1);
+    expect(dependencies.flushProjectSettings.mock.invocationCallOrder[0])
+      .toBeLessThan(dependencies.clearPendingTimers.mock.invocationCallOrder[0]);
   });
 
   it('returns the kill report killAll produced, so the before-quit drain has something to wait on', () => {

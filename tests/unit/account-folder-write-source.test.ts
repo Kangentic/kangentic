@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { provisionAccountFolder } from '../../src/main/accounts/account-folder';
 import type { SharedEntry } from '../../src/main/accounts/account-support';
 import { CLAUDE_ACCOUNT_SUPPORT } from '../../src/main/agent/adapters/claude/accounts';
+import { readFileTracked } from '../../src/main/open-reads';
 
 // The failure latch is keyed by the source a write names, so the source a derived file is written
 // under is what keeps one file's failed write from being cleared by another's good one.
@@ -41,6 +42,51 @@ beforeEach(() => {
 
 afterEach(() => {
   fs.rmSync(root, { recursive: true, force: true });
+});
+
+describe('a derived file this process is reading', () => {
+  const originalPlatform = process.platform;
+  afterEach(() => {
+    Object.defineProperty(process, 'platform', { value: originalPlatform, configurable: true });
+    vi.restoreAllMocks();
+  });
+
+  it('is written only once the read closes on Windows, inside its lock', async () => {
+    Object.defineProperty(process, 'platform', { value: 'win32', configurable: true });
+    const order: string[] = [];
+    let closeRead!: (text: string) => void;
+    const statePath = path.join(account, 'state.json');
+    vi.spyOn(fs.promises, 'readFile').mockReturnValue(new Promise<string>((resolve) => { closeRead = resolve; }));
+    const read = readFileTracked(statePath).then(() => { order.push('read closed'); });
+    let lockTaken!: () => void;
+    const locked = new Promise<void>((resolve) => { lockTaken = resolve; });
+    const entries: SharedEntry[] = [{
+      name: 'state.json',
+      how: 'derive-json',
+      derive: (source, current) => {
+        order.push('derived');
+        return { ...current, ...source };
+      },
+      lock: async (_targetPath, operation) => {
+        order.push('locked');
+        lockTaken();
+        await operation();
+        order.push('unlocked');
+      },
+    }];
+    fs.writeFileSync(path.join(home, 'state.json'), '{"theme":"dark"}');
+
+    const provisioned = provisionAccountFolder({ accountFolder: account, defaultHome: home, entries });
+    await locked;
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(order).toEqual(['locked']);
+
+    closeRead('{}');
+    await read;
+    await provisioned;
+    expect(order).toEqual(['locked', 'read closed', 'derived', 'unlocked']);
+    expect(JSON.parse(fs.readFileSync(statePath, 'utf-8'))).toEqual({ theme: 'dark' });
+  });
 });
 
 describe('the source a derived file is written under', () => {

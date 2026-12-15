@@ -258,7 +258,6 @@ export const UNREPORTED_CATCH_SITES: Readonly<Record<string, number>> = {
   'src/main/boards/shared/encrypted-secret-file.ts': 3,
   'src/main/boards/shared/mapping.ts': 1,
   'src/main/boards/shared/rate-limit.ts': 1,
-  'src/main/boards/shared/source-store.ts': 2,
   'src/main/browser/annotation-drafts.ts': 6,
   'src/main/browser/browser-automation-config.ts': 1,
   'src/main/browser/browser-lane-handoff.ts': 1,

@@ -15,10 +15,11 @@
  * and the read/write round trip both happen on a real filesystem rather than
  * through a mock.
  */
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
+import { ConfigManager } from '../../src/main/config/config-manager';
 import { ImportSourceStore, registerSourceUrlParser } from '../../src/main/boards/shared/source-store';
 import type { ExternalSource } from '../../src/shared/types';
 
@@ -33,11 +34,13 @@ registerSourceUrlParser(TEST_SOURCE, {
 });
 
 let tmpDir: string;
+let configManager: ConfigManager;
 let store: ImportSourceStore;
 
 beforeEach(() => {
   tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'source-store-'));
-  store = new ImportSourceStore(tmpDir);
+  configManager = new ConfigManager();
+  store = new ImportSourceStore(tmpDir, configManager);
 });
 
 afterEach(() => {
@@ -71,6 +74,21 @@ describe('ImportSourceStore against a real project directory', () => {
     const parsed = JSON.parse(raw) as { someOtherSetting?: string; importSources?: unknown[] };
     expect(parsed.someOtherSetting).toBe('keep-me');
     expect(parsed.importSources).toHaveLength(1);
+  });
+
+  it('keeps a project setting whose own write failed when a source is added after it', () => {
+    const rename = vi.spyOn(fs, 'renameSync').mockImplementation(() => { throw new Error('refused'); });
+    try {
+      expect(configManager.saveProjectOverrides(tmpDir, { theme: 'ember' })).toBe(false);
+    } finally {
+      rename.mockRestore();
+    }
+
+    store.add(TEST_SOURCE, 'https://trello.com/b/abc123');
+
+    const saved = JSON.parse(fs.readFileSync(path.join(tmpDir, '.kangentic', 'config.json'), 'utf-8'));
+    expect(saved.theme).toBe('ember');
+    expect(saved.importSources).toHaveLength(1);
   });
 
   it('remove() deletes a persisted source', () => {

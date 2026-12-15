@@ -18,6 +18,7 @@ vi.mock('electron', async () => {
 });
 
 import '../../src/main/boards/adapters/obsidian';
+import { ConfigManager } from '../../src/main/config/config-manager';
 import { ImportSourceStore } from '../../src/main/boards/shared/source-store';
 import type { ExternalSource } from '../../src/shared/types';
 
@@ -42,13 +43,13 @@ describe.each<ExternalSource>(['obsidian_notes', 'obsidian_checklist'])('ImportS
   it('refuses a folder outside any vault and stores nothing', () => {
     const outside = path.join(sandbox, 'Recipes');
     fs.mkdirSync(outside);
-    const store = new ImportSourceStore(project);
+    const store = new ImportSourceStore(project, new ConfigManager());
     expect(() => store.add(source, outside)).toThrow('Not in a vault');
     expect(store.list()).toEqual([]);
   });
 
   it('keeps the resolved folder as the repository and labels it with the vault and folder', () => {
-    const store = new ImportSourceStore(project);
+    const store = new ImportSourceStore(project, new ConfigManager());
     const added = store.add(source, path.join(vault, 'Projects'));
     expect(added).toMatchObject({ source, repository: path.resolve(vault, 'Projects'), label: 'Work: Projects' });
     expect(store.list()).toHaveLength(1);

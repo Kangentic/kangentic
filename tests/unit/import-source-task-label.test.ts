@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import type { ImportExecuteInput, ImportSource } from '../../src/shared/types';
+import type { AppConfig, ImportExecuteInput, ImportSource } from '../../src/shared/types';
 
 const capturedHandlers = new Map<string, (...args: unknown[]) => unknown>();
 
@@ -81,6 +81,7 @@ vi.mock('../../src/main/boards/adapters/trello', () => ({ registerTrelloIpcHandl
 vi.mock('../../src/main/boards/adapters/gitlab', () => ({ registerGitLabIpcHandlers: vi.fn() }));
 
 import { registerBacklogHandlers, withSourceTaskLabel } from '../../src/main/ipc/handlers/backlog';
+import { ConfigManager } from '../../src/main/config/config-manager';
 import { ImportSourceStore, registerSourceUrlParser } from '../../src/main/boards/shared/source-store';
 import { IPC } from '../../src/shared/ipc-channels';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
@@ -118,11 +119,10 @@ beforeEach(() => {
   capturedHandlers.clear();
   savedSources = [];
   sandbox = fs.mkdtempSync(path.join(os.tmpdir(), 'kangentic-source-label-'));
-  context = {
-    currentProjectId: 'proj-1',
-    currentProjectPath: sandbox,
-    configManager: { getEffectiveConfig: vi.fn(() => ({ backlog: { priorities: [] } })) },
-  } as unknown as IpcContext;
+  // The real project settings file in the sandbox, and never this computer's global config.
+  const configManager = new ConfigManager();
+  vi.spyOn(configManager, 'getEffectiveConfig').mockReturnValue({ backlog: { priorities: [] } } as unknown as AppConfig);
+  context = { currentProjectId: 'proj-1', currentProjectPath: sandbox, configManager } as unknown as IpcContext;
   registerBacklogHandlers(context);
 });
 
@@ -193,15 +193,15 @@ describe('the Label on a saved source', () => {
   });
 
   it('is changed and cleared by Edit source, and the change is what the next list reads', async () => {
-    const added = new ImportSourceStore(sandbox).add('github_issues', 'https://github.com/acme/web');
+    const added = new ImportSourceStore(sandbox, context.configManager).add('github_issues', 'https://github.com/acme/web');
     expect(added.taskLabel).toBeUndefined();
 
     const labelled = await handlerFor(IPC.BACKLOG_IMPORT_SOURCES_UPDATE)(null, { id: added.id, taskLabel: 'frontend' }) as ImportSource;
     expect(labelled.taskLabel).toBe('frontend');
-    expect(new ImportSourceStore(sandbox).list()[0].taskLabel).toBe('frontend');
+    expect(new ImportSourceStore(sandbox, context.configManager).list()[0].taskLabel).toBe('frontend');
 
     await handlerFor(IPC.BACKLOG_IMPORT_SOURCES_UPDATE)(null, { id: added.id, taskLabel: '' });
-    expect('taskLabel' in new ImportSourceStore(sandbox).list()[0]).toBe(false);
+    expect('taskLabel' in new ImportSourceStore(sandbox, context.configManager).list()[0]).toBe(false);
   });
 
   it('refuses an update for a source that is no longer saved', () => {

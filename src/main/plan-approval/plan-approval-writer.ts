@@ -5,6 +5,7 @@ import { isLiveSessionStatus } from '../../shared/sessions/session-liveness';
 import { agentRegistry } from '../agent/agent-registry';
 import { planApprovalDecisionPath, type PlanApprovalDecision } from '../agent/shared/plan-approval-hook';
 import type { IpcContext } from '../ipc/ipc-context';
+import { openReadBlockingRename } from '../open-reads';
 import { safeWriteJson } from '../safe-write';
 import { newDecisionReadCache, readPlanApprovalDecision, type DecisionReadCache } from './read-decision';
 import { notifyWorkflowsReadingBoard } from './workflow-plan-approval';
@@ -239,6 +240,15 @@ export class PlanApprovalWriter {
         console.warn(`[plan-approval] Session ${sessionId.slice(0, 8)} has no session folder (path from ${tracked.folderSource}), so no decision was written`);
       }
       this.scheduleRetry();
+      return;
+    }
+    // A WSL hook is reading the file (`wsl-hook-inbox.ts`), which on Windows blocks the
+    // rename. The pass that follows the read decides again and writes.
+    const openRead = openReadBlockingRename(tracked.decisionPath);
+    if (openRead) {
+      void openRead.then(() => {
+        if (this.sessions.has(sessionId)) this.queueRefresh();
+      });
       return;
     }
     // A folder that goes after the check fails here as a normal, reported write.

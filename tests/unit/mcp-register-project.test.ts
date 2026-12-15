@@ -167,6 +167,7 @@ function makeContext(remoteHosting?: IpcContext['remoteHosting']): IpcContext {
       overrides.set(projectPath, structuredClone(value));
       return true;
     },
+    projectOverridesWritten: async () => true,
     getProjectOverridableDefaults: () => ({}),
     getEffectiveConfig: (projectPath?: string) => ({
       mcpServer: { enabled: false },
@@ -678,7 +679,7 @@ describe('refusing a name or a branch', () => {
   });
 
   it('registers the project and warns when its base branch could not be saved to the project settings', async () => {
-    patchConfigManager({ saveProjectOverrides: () => false });
+    patchConfigManager({ projectOverridesWritten: async () => false });
 
     const outcome = await registerProjectForAgent(context, undefined, { path: makeRepo('unsaved') });
 

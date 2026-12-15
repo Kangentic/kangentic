@@ -2841,6 +2841,12 @@ function getShutdownDependencies() {
     deleteProjectFromIndex,
     stopUpdaterTimers,
     stopAnnouncementTimers,
+    // The context's manager goes last, so its value is the one left on disk if both hold the
+    // same project: windowConfigManager only stands in for it before the context exists.
+    flushProjectSettings: () => {
+      windowConfigManager.flushUnwrittenProjectOverrides();
+      getOptionalIpcContext()?.configManager.flushUnwrittenProjectOverrides();
+    },
     clearPendingTimers: () => {
       if (activateAllProjectsTimer) {
         clearTimeout(activateAllProjectsTimer);

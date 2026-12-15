@@ -88,6 +88,7 @@ function makeDeps(options: { sessionStatus?: 'running' | 'queued'; agentNeverRan
     deleteProjectFromIndex: vi.fn(),
     stopUpdaterTimers: vi.fn(),
     stopAnnouncementTimers: vi.fn(),
+    flushProjectSettings: vi.fn(),
     clearPendingTimers: vi.fn(),
     isEphemeral: false,
     isRestartRequested: () => false,
