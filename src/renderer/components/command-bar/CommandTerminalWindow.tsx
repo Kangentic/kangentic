@@ -191,7 +191,7 @@ export function CommandTerminalWindow({ managedWindow, isMaximized }: CommandTer
       terminalBackground: resolveTerminalBackground(useConfigStore.getState().config.terminal.colors),
     });
   }, [swapTargetIds, windowId, swapWindows]);
-  const { hideLayer, resumeBeside, startInNextSlot } = useCommandTerminalLayer();
+  const { hideLayer, resumeBeside, startInNextSlot, showLandedStart } = useCommandTerminalLayer();
 
   // What this window attaches to at mount, decided ONCE, before the first
   // paint, so the mount effect below only performs side effects and the two
@@ -435,6 +435,8 @@ export function CommandTerminalWindow({ managedWindow, isMaximized }: CommandTer
       .then((result) => {
         liveSessionIdRef.current = result.session.id;
         setSessionId(result.session.id);
+        // The panel may have been hidden and reopened meanwhile, which closed this window.
+        showLandedStart(currentProjectId, slot);
         // A row clicked while this terminal was still starting.
         takePendingResumeRef.current();
         if (result.checkoutError) {

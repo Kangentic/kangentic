@@ -79,7 +79,7 @@ export function bucketOf(row: MonitorSessionRow): MonitorStateBucket {
 /**
  * The activity mark a live row wears, shared by the card's glyph and the table's
  * state cell. A Command Terminal speaks the terminal marks, the identity it wears
- * in the title bar and the sidebar; a task agent speaks the agent marks, the
+ * on the toolbar and in the sidebar; a task agent speaks the agent marks, the
  * board card's own (`agentActivityMark`): the envelope for a finished turn, the
  * bubble for a question and the shield for an approval. The terminal family has
  * no wait marks, so a Command Terminal's wait keeps its idle chip. The families

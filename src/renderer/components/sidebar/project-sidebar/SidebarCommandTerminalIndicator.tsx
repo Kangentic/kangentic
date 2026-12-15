@@ -16,10 +16,10 @@ export interface SidebarCommandTerminalIndicatorProps {
 /**
  * Per-project Command Terminal presence in the sidebar row. Command Terminal PTYs
  * survive hiding the layer AND switching projects, so without this the only signal
- * a background project still has terminals running is the title-bar glyph, which
+ * a background project still has terminals running is the toolbar's button, which
  * only ever reflects the project you are currently looking at.
  *
- * Reuses the title bar's glyph and tone language rather than inventing a second
+ * Reuses that button's glyph and tone language rather than inventing a second
  * vocabulary, so a terminal waiting on input reads the same everywhere. It sits
  * BESIDE the agent thinking/idle counts (`SidebarActivityCounts`), never merged
  * into them: a Command Terminal is not a task agent.

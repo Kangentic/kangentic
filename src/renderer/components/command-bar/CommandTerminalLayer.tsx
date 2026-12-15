@@ -372,20 +372,47 @@ function restoreCommandWindows(): void {
   reconcileCommandTerminalWindows();
 }
 
+/** Give a start of this renderer's own its window when it lands and has none, beside
+ *  the terminals the panel shows. A reopen closes the window of a start still in
+ *  flight, since nothing is live in its slot yet, and the user may have started
+ *  another terminal since. Only the start itself can say the terminal is this
+ *  renderer's: a re-list of the sessions pairs a phone's terminal too, and that one
+ *  waits for the next open.
+ *
+ *  Hidden, the next open reconciles, and an empty panel takes the terminal through
+ *  `useAdoptLateTerminals`. The terminal the user is in stays in front and focused:
+ *  a late window must not take the keyboard mid-word. */
+function showLandedStart(projectId: string, slot: string): void {
+  if (useProjectStore.getState().currentProject?.id !== projectId) return;
+  const terminalArea = document.querySelector('[data-testid="command-terminal-area"]');
+  if (!terminalArea) return;
+  const before = commandWindowManager.store.getState();
+  const windows = Object.values(before.windows);
+  if (windows.length === 0 || windows.some((managedWindow) => managedWindow.anchor === slot)) return;
+  const { sessions, transientSessions } = useSessionStore.getState();
+  if (!transientSessions[transientKey(projectId, slot)]) return;
+  if (!selectLiveCommandTerminalSlots(sessions, projectId).has(slot)) return;
+  runTerminalLayoutChange(terminalLayoutScopeOf(terminalArea), () => {
+    openCommandTerminalWindowInSlot(slot);
+    const after = commandWindowManager.store.getState();
+    if (before.expandedWindowId !== null) after.setExpandedWindow(before.expandedWindowId);
+    else if (before.focusedWindowId !== null) after.focusWindow(before.focusedWindowId);
+  });
+}
+
 /** Give a terminal its window when it goes live while the panel shows none: one a
  *  phone started, or one whose start was still in flight when the panel was hidden.
  *  Without it the panel offers a new conversation while its button counts one
  *  running. Only a change of the live slots runs this, never a window closing, so a
  *  Stop whose row is still leaving does not bring its window back. With windows up,
- *  a phone's terminal still waits for the next open, as before. */
+ *  a phone's terminal waits for the next open, and a start of this renderer's own
+ *  takes its window through `showLandedStart`. */
 function useAdoptLateTerminals(): void {
   const projectId = useProjectStore((state) => state.currentProject?.id ?? null);
   const liveSlotsKey = useSessionStore((state) =>
     [...selectLiveCommandTerminalSlots(state.sessions, projectId)].sort().join(','));
   useEffect(() => {
-    if (liveSlotsKey === '') return;
-    if (Object.keys(commandWindowManager.store.getState().windows).length > 0) return;
-    reconcileCommandTerminalWindows();
+    if (liveSlotsKey !== '') restoreCommandWindows();
   }, [liveSlotsKey]);
 }
 
@@ -516,9 +543,11 @@ function useTrackHeadBranch(): void {
     refresh();
     window.electronAPI.git.subscribeDiff(projectRoot);
     // agent-focus-ok: this push opens nothing. It only re-reads HEAD and
-    // rewrites the branch text of windows that already exist; every openWindow
-    // in this file runs off a user gesture (Ctrl+Shift+P, Add terminal) or
-    // the reconcile that follows it, never off this subscription. The scan in
+    // rewrites the branch text of windows that already exist. Every openWindow
+    // in this file runs off a user gesture (Ctrl+Shift+P, Add terminal), the
+    // reconcile that follows it, or a terminal going live in a panel the user has
+    // open (`useAdoptLateTerminals`, `showLandedStart`), never off this subscription. No agent starts
+    // a Command Terminal, and a late window beside others gives focus back. The scan in
     // agent-driven-focus-sites.test.ts cannot tell the two apart, so the answer
     // is written down here. See .claude/rules/agent-driven-focus.md.
     const unsubscribe = window.electronAPI.git.onDiffChanged(refresh);
@@ -696,14 +725,21 @@ export function CommandTerminalLayer({ onHide, host = 'panel' }: { onHide: () =>
     if (!terminalArea?.isConnected || !projectId) return false;
     const nextSlot = nextSlotAfterRefusal(slot);
     if (!nextSlot) return false;
-    if (resumeAgentSessionId) {
-      useSessionStore.getState().requestCommandTerminalResume(projectId, nextSlot, resumeAgentSessionId);
+    // An Earlier row clicked while this start was in flight is waiting on the refused
+    // slot, and would go with its window. It is the later choice, so it wins.
+    const conversationToResume =
+      useSessionStore.getState().takeCommandTerminalResume(projectId, slot) ?? resumeAgentSessionId;
+    if (conversationToResume) {
+      useSessionStore.getState().requestCommandTerminalResume(projectId, nextSlot, conversationToResume);
     }
     changeLayout(() => {
       // Opened before the old one closes, so the panel never counts zero and hides.
       openCommandTerminalWindowInSlot(nextSlot);
       commandWindowManager.store.getState().closeWindow(windowId);
     });
+    // The start that holds the refused slot may be this renderer's own, landed
+    // while this window covered it.
+    showLandedStart(projectId, slot);
     return true;
   }, [changeLayout, projectId, terminalArea]);
   const { terminals: railTerminals, frontWindowId } = useRailTerminals();
@@ -778,7 +814,7 @@ export function CommandTerminalLayer({ onHide, host = 'panel' }: { onHide: () =>
 
   return (
     <PanelWidthContext.Provider value={widthChange}>
-    <CommandTerminalLayerProvider hideLayer={onHide} resumeBeside={handleResumeBeside} startInNextSlot={handleStartInNextSlot}>
+    <CommandTerminalLayerProvider hideLayer={onHide} resumeBeside={handleResumeBeside} startInNextSlot={handleStartInNextSlot} showLandedStart={showLandedStart}>
       {layerRoot === null ? (
         // The window's own title bar takes the place of the panel header.
         <div className="flex flex-1 min-h-0" data-testid="command-terminal-detached">

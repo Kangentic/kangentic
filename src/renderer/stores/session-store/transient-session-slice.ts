@@ -134,7 +134,8 @@ const EMPTY_COMMAND_TERMINAL_SUMMARY: CommandTerminalSummary = { count: 0, tone:
 
 /**
  * How many Command Terminals a project has running, and their aggregate activity
- * tone. Drives the title-bar glyph and the per-project sidebar indicator.
+ * tone. Drives the toolbar button, the app rail's item and the per-project sidebar
+ * indicator.
  *
  * Reads the SESSIONS list rather than the `transientSessions` map on purpose. That
  * map is renderer-owned window pairing, reconstructed after a reload by

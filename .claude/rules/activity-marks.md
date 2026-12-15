@@ -83,7 +83,8 @@ measurements, and the upstream geometry history live in
   root is the reduced-motion strategy (`static` / `keep-dash` / `drop-dash`), NOT a tone, and only
   the web build applies it. Test selectors key off `data-mark`.
 - **Sizes are fixed by role.** Two keylines: 18 for indicators, 20 for controls. Size floors are
-  12 for indicators and 16 for controls. Control marks render at size 20 (the app rail's Terminal and Workflows items among them), except two
+  12 for indicators and 16 for controls. The one empty-state mark, the New conversation target's
+  (`StartConversationTarget`), is neither and renders at 40. Control marks render at size 20 (the app rail's Terminal and Workflows items among them), except two
   that render at the 16 floor because each sits on one line beside its own text: the board
   toolbar's Command Terminal button, beside its name, and an open workflow's Workflows crumb
   (`WorkflowBreadcrumb`), beside the crumb's 15px word. Indicators render at 16

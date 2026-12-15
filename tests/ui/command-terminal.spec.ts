@@ -5399,6 +5399,181 @@ test.describe('Command Terminal', () => {
         await browser.close();
       }
     });
+
+    /**
+     * The first `spawnTransient` waits until `window.__releaseFirstStart()`. Main reserves the slot it
+     * was asked for meanwhile, so a later request for that slot is refused as taken. With `refuse`, the
+     * release is main's slot-taken refusal for that first start; without it, the release lets it land.
+     * Every request is logged in `__spawnAttempts` and each one that landed in `__spawnSucceeded`.
+     */
+    function holdFirstStart(options: { refuse: boolean }): string {
+      return `
+        (function () {
+          var spawnBefore = window.electronAPI.sessions.spawnTransient;
+          var reservedSlots = [];
+          var refuse = ${options.refuse};
+          var slotTakenMessage = ${JSON.stringify(decoratedInvokeMessage('CommandTerminalSlotTakenError', 'That terminal is already running.'))};
+          window.__spawnAttempts = [];
+          window.__spawnSucceeded = [];
+          window.electronAPI.sessions.spawnTransient = function (input) {
+            window.__spawnAttempts.push({ slot: input.slot, resumeAgentSessionId: input.resumeAgentSessionId || null });
+            if (reservedSlots.indexOf(input.slot) !== -1) return Promise.reject(new Error(slotTakenMessage));
+            var landed = function (result) { window.__spawnSucceeded.push(input.slot); return result; };
+            if (window.__spawnAttempts.length > 1) return spawnBefore(input).then(landed);
+            reservedSlots.push(input.slot);
+            return new Promise(function (resolve, reject) {
+              window.__releaseFirstStart = function () {
+                if (refuse) reject(new Error(slotTakenMessage));
+                else resolve(spawnBefore(input).then(landed));
+              };
+            });
+          };
+        })();
+      `;
+    }
+
+    const releaseFirstStart = (page: Page) => page.evaluate(() => (window as unknown as {
+      __releaseFirstStart: () => void;
+    }).__releaseFirstStart());
+
+    const succeededSlots = (page: Page) => page.evaluate(() => (window as unknown as {
+      __spawnSucceeded: string[];
+    }).__spawnSucceeded);
+
+    /** The slot of the window holding keyboard focus in the panel's window store. */
+    const focusedAnchor = (page: Page) => page.evaluate(() => {
+      const stores = (window as unknown as {
+        __zustandStores?: { commandWindow?: { getState: () => {
+          focusedWindowId: string | null;
+          windows: Record<string, { anchor: string }>;
+        } } };
+      }).__zustandStores;
+      const state = stores?.commandWindow?.getState();
+      return state?.focusedWindowId ? state.windows[state.focusedWindowId]?.anchor ?? null : null;
+    });
+
+    const toggleWithShortcut = (page: Page) => page.keyboard.press('Control+Shift+P');
+
+    test('a start that lands after a reopen takes a window beside the terminal started since', async () => {
+      const { browser, page } = await launchBoard(restartRestorePreConfig() + holdFirstStart({ refuse: false }));
+      try {
+        await pressToolbarButton(page);
+        await startTarget(page).click();
+        await expect.poll(async () => (await spawnAttempts(page)).length).toBe(1);
+
+        // Hidden with that start in flight, the panel reopens empty and offers the target again.
+        await toggleWithShortcut(page);
+        await expect(page.getByTestId('command-terminal-layer')).toHaveCount(0);
+        await toggleWithShortcut(page);
+        await expect(startTarget(page)).toBeVisible();
+
+        // Main holds slot-1 for the first start, so this one is refused it and moves to slot-2.
+        await startTarget(page).click();
+        await expect.poll(() => commandWindowAnchors(page)).toEqual(['slot-2']);
+        await expect.poll(() => succeededSlots(page)).toEqual(['slot-2']);
+
+        await releaseFirstStart(page);
+        await expect.poll(() => commandWindowAnchors(page)).toEqual(['slot-1', 'slot-2']);
+        await expect(page.getByTestId('command-terminal-window')).toHaveCount(2);
+        await expect(page.getByTestId('board-command-terminal-count')).toHaveText('2');
+        // The late start took no keyboard from the terminal the user is in.
+        await settleFrames(page, 20);
+        expect(await focusedAnchor(page)).toBe('slot-2');
+        expect((await succeededSlots(page)).slice().sort()).toEqual(['slot-1', 'slot-2']);
+        expect((await spawnAttempts(page)).map((attempt) => attempt.slot)).toEqual(['slot-1', 'slot-1', 'slot-2']);
+      } finally {
+        await browser.close();
+      }
+    });
+
+    test('a terminal a phone started waits for the next open while another has its window', async () => {
+      const { browser, page } = await launchBoard(restartRestorePreConfig());
+      try {
+        await pressToolbarButton(page);
+        await startTarget(page).click();
+        await expectOneStart(page);
+
+        // The row arrives by push, as a phone's start does, so nothing pairs it to its slot.
+        await page.evaluate((projectId) => {
+          const host = window as unknown as {
+            __mockPreConfigure: (configure: (state: { sessions: unknown[] }) => void) => void;
+            __zustandStores: { session: { getState: () => { upsertSession: (session: unknown) => void } } };
+          };
+          const row = {
+            id: 'from-phone', taskId: 'from-phone', projectId, pid: 4242, status: 'running', shell: 'bash',
+            cwd: '/mock/project', startedAt: new Date().toISOString(), exitCode: null, resuming: false,
+            transient: true, commandTerminalSlot: 'slot-2', commandTerminalBranch: 'main',
+          };
+          host.__mockPreConfigure((state) => { state.sessions.push(row); });
+          host.__zustandStores.session.getState().upsertSession(row);
+        }, RESTORE_PROJECT_ID);
+        await expect(page.getByTestId('board-command-terminal-count')).toHaveText('2');
+        await settleFrames(page, 20);
+        await expect(page.getByTestId('command-terminal-window')).toHaveCount(1);
+        expect(Object.keys(await transientPairingFor(page, RESTORE_PROJECT_ID))).toEqual(['slot-1']);
+
+        await toggleWithShortcut(page);
+        await expect(page.getByTestId('command-terminal-layer')).toHaveCount(0);
+        await toggleWithShortcut(page);
+        await expect(page.getByTestId('command-terminal-window')).toHaveCount(2, { timeout: 5000 });
+        await expect.poll(async () => (await transientPairingFor(page, RESTORE_PROJECT_ID))['slot-2']).toBe('from-phone');
+      } finally {
+        await browser.close();
+      }
+    });
+
+    test('a refused start keeps the Earlier row clicked while it was in flight', async () => {
+      const { browser, page } = await launchBoard(`${restartRestorePreConfig()}
+        window.__mockCommandTerminalHistory = { '${RESTORE_PROJECT_ID}': [
+          { agentSessionId: 'conversation-1', agentName: 'claude', label: 'Conversation 1', firstPrompt: null, endedAt: new Date().toISOString() },
+        ] };${holdFirstStart({ refuse: true })}`);
+      try {
+        await pressToolbarButton(page);
+        await startTarget(page).click();
+        await expect.poll(async () => (await spawnAttempts(page)).length).toBe(1);
+
+        // Nothing has reached the starting terminal, so the row takes its place and waits on its slot.
+        await page.getByTestId('command-terminal-earlier-row').click();
+        await expect.poll(() => page.evaluate((projectId) => {
+          const stores = (window as unknown as {
+            __zustandStores?: { session?: { getState: () => { pendingCommandTerminalResumes: Record<string, { agentSessionId: string }> } } };
+          }).__zustandStores;
+          return stores?.session?.getState().pendingCommandTerminalResumes[`${projectId}::slot-1`]?.agentSessionId ?? null;
+        }, RESTORE_PROJECT_ID)).toBe('conversation-1');
+
+        await releaseFirstStart(page);
+        await expect.poll(async () => Object.keys(await transientPairingFor(page, RESTORE_PROJECT_ID))).toEqual(['slot-2']);
+        expect(await spawnAttempts(page)).toEqual([
+          { slot: 'slot-1', resumeAgentSessionId: null },
+          { slot: 'slot-2', resumeAgentSessionId: 'conversation-1' },
+        ]);
+        await expect(page.getByTestId('toast')).toHaveCount(0);
+      } finally {
+        await browser.close();
+      }
+    });
+
+    test('a refusal that lands after the panel was hidden starts nothing and says so once', async () => {
+      const { browser, page } = await launchBoard(restartRestorePreConfig() + holdFirstStart({ refuse: true }));
+      try {
+        await pressToolbarButton(page);
+        await startTarget(page).click();
+        await expect.poll(async () => (await spawnAttempts(page)).length).toBe(1);
+        await toggleWithShortcut(page);
+        await expect(page.getByTestId('command-terminal-layer')).toHaveCount(0);
+
+        await releaseFirstStart(page);
+        await expect(page.getByTestId('toast')).toHaveCount(1);
+        await expect(page.getByTestId('toast').getByTestId('toast-title')).toHaveText("Couldn't start Command Terminal");
+        // Frames, not a timer: long enough for a second start or a window to appear, were there one.
+        await settleFrames(page, 20);
+        expect((await spawnAttempts(page)).map((attempt) => attempt.slot)).toEqual(['slot-1']);
+        expect(await commandWindowAnchors(page)).toEqual([]);
+        await expect(page.getByTestId('toast')).toHaveCount(1);
+      } finally {
+        await browser.close();
+      }
+    });
   });
 
   // ---------------------------------------------------------------------------
