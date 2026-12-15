@@ -2069,7 +2069,8 @@ in one Sentry org, one triage surface.
   was handed exists at report time, never the path), `command_head_since_detection` (`same`,
   `changed`, `unknown`, below), `shell_printed` (`none`, `before_launch`,
   `after_launch`, around the spawn's clear), `first_output_s`, `session_age_s` (both buckets),
-  `typed_line_bytes`, `overlay_ceiling`, `permission_mode` (the session's resolved mode, or `none`)
+  `typed_line_bytes`, `user_input` (`yes`, `no`: whether a person typed into the session, as on the
+  capture report), `overlay_ceiling`, `permission_mode` (the session's resolved mode, or `none`)
   and `account_kind` (`default`, `folder`, `key-file`, or `none` with no account). Either of the
   last two reads `other` for a value that is not one of its known words, so no free text is sent.
   They came with Sentry DESKTOP-2J, whose launches could not say they ran in bypass mode on a
@@ -2114,7 +2115,8 @@ in one Sentry org, one triage surface.
   - `unknown`: there is no handoff clear, or no prompt in front of the typed line, as on cmd, or a
     prompt of one character (`$`, `❯`), which an agent's own lines can start with. It adds
     `other_unknown_by`, which says which: `no_handoff`, `no_echo` (no row before the clear echoes
-    the typed line after a prompt, or the ring trimmed it away) or `short_prompt`. A one-character
+    the typed line after a prompt, or the ring trimmed it away), `short_prompt`, or `user_typed` (a
+    shell's refusal is there, but a word a person typed was refused too, below). A one-character
     prompt is not read even when the newest line is that prompt and nothing else, since an idle
     agent's input row reads the same and `agent_exited` judges a host launch dead
     (`shellAtBarePrompt`). Sentry DESKTOP-4Z on 0.69.0, a zsh launch on macOS, read `unknown` with
@@ -2159,6 +2161,17 @@ in one Sentry org, one triage surface.
   so a launch on an SSH host and a launch through a launcher file send neither `unrecognized_term`
   nor the `missing_program` below. A term Windows PowerShell 5.1 wraps across two lines sends no
   `unrecognized_term` either, since the one-line match cannot read it.
+
+  A refusal of a word a person typed does not decide the class (`refusesUserInput`). Sentry
+  DESKTOP-7Q was an agent that left early: the person typed at the bare PowerShell prompt, and the
+  report read `command_not_found` for their word and hid the agent's own ending. When `user_input`
+  is `yes` and the refused term is nowhere in the typed line, the line is passed over and the older
+  ones are read, in cmd, PowerShell and a POSIX shell alike. What is left can still be `other`: only
+  the last 12 lines are read, and one PowerShell 5.1 error record fills most of them. With no typed
+  line to compare (an SSH host, a launcher file) the refusal still decides, and so does a missing
+  `node`, which is Claude's hooks in Git Bash. The term is compared on the machine and never sent.
+  The same reading ends a pending launch early (`checkPendingLaunchOutput`), so a person's typing
+  error no longer does that.
 
   A `command_not_found` from a POSIX shell (bash or dash's `<shell>: [line N: ]<term>: [command ]not
   found`, zsh's `zsh: command not found: <term>`) adds `missing_program` instead, read off the

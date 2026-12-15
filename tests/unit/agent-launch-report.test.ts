@@ -1182,6 +1182,85 @@ describe('reportSessionLaunchFailure', () => {
     });
   });
 
+  // Sentry DESKTOP-7Q: an agent left early, the person typed a word at the bare PowerShell
+  // prompt, and the report blamed the word. The bytes are the committed PowerShell captures:
+  // an agent that printed and left, then the shell's own refusal of a word typed after it.
+  describe('a word a person typed after the agent left', () => {
+    const TYPED_LINE = "Clear-Host; & \"C:\\Users\\dev\\.local\\bin\\claude.exe\" --permission-mode auto \"Fix the export button\"";
+    const AGENT_FAILURE = "error: unknown option '--made-up'";
+
+    /** The refusal a capture ends on, its prompt included, naming `word` instead of the word it was recorded with. */
+    function refusalOf(capture: string, recordedWord: string, word: string): string {
+      const refusal = capture.slice(capture.lastIndexOf(`${recordedWord}`, capture.lastIndexOf("The term '")));
+      expect(refusal).toContain(`The term '${recordedWord}' is not recognized`);
+      return `${word}\r\n${refusal.replaceAll(recordedWord, word)}`;
+    }
+
+    const shells = [
+      { label: 'PowerShell 7', exited: launchCaptures.pwsh7PrintedAndExited, refusal: (word: string) => refusalOf(launchCaptures.pwsh7SplitLine, 'auto', word) },
+      { label: 'PowerShell 5.1', exited: launchCaptures.powershell51PrintedAndExited, refusal: (word: string) => refusalOf(launchCaptures.powershell51SplitLine, 'auto', word) },
+    ];
+
+    async function sentTags(output: string, overrides: Partial<ManagedSession> = {}): Promise<Record<string, string>> {
+      reportSessionLaunchFailure({
+        session: session({ shell: 'C:\\Program Files\\PowerShell\\7\\pwsh.exe', typedLine: TYPED_LINE, agentCliPath: null, hasUserInput: true, ...overrides }),
+        stage: 'agent_exited',
+        readOutput: async () => output,
+      });
+      await vi.waitFor(() => expect(reportHandledError).toHaveBeenCalledTimes(1));
+      return reportHandledError.mock.calls[0][1];
+    }
+
+    describe.each(shells)('$label', ({ exited, refusal }) => {
+      it('reads the agent\'s own failure line, not the word', async () => {
+        const tags = await sentTags(exited.replace('Something the agent printed', AGENT_FAILURE) + refusal('mistyped'));
+        expect(tags).toMatchObject({ output_class: 'unknown_option', user_input: 'yes' });
+        expect(tags).not.toHaveProperty('unrecognized_term');
+        expect(JSON.stringify(reportHandledError.mock.calls[0])).not.toContain('mistyped');
+      });
+
+      it('reads other when the agent named no failure, and never says the shell refused the launch', async () => {
+        const tags = await sentTags(exited + refusal('mistyped'));
+        expect(tags.output_class).toBe('other');
+        expect(tags.other_from).not.toBe('shell');
+      });
+
+      it('still reads command_not_found for a word of the typed line', async () => {
+        expect(await sentTags(exited + refusal('auto'))).toMatchObject({ output_class: 'command_not_found', unrecognized_term: 'line_piece' });
+      });
+
+      it('still reads command_not_found when nobody typed, and when the typed line is unknown', async () => {
+        const output = exited + refusal('mistyped');
+        expect(await sentTags(output, { hasUserInput: undefined })).toMatchObject({ output_class: 'command_not_found', unrecognized_term: 'other', user_input: 'no' });
+        reportHandledError.mockClear();
+        resetLaunchReports();
+        expect((await sentTags(output, { typedLine: null })).output_class).toBe('command_not_found');
+      });
+    });
+
+    it('names the term of the older line that decides once the typed word is passed over', async () => {
+      const [{ exited, refusal }] = shells;
+      expect(await sentTags(exited + refusal('auto') + refusal('mistyped'))).toMatchObject({ output_class: 'command_not_found', unrecognized_term: 'line_piece' });
+    });
+
+    it('says why it cannot tell who wrote the ending when only the typed word\'s error record is left', async () => {
+      expect(await sentTags(shells[1].exited + shells[1].refusal('mistyped'))).toMatchObject({ output_class: 'other', other_from: 'unknown', other_unknown_by: 'user_typed' });
+    });
+
+    const POSIX_TYPED_LINE = "clear; '/home/dev/.local/bin/claude' --permission-mode auto 'Fix the export button'";
+    it.each([
+      ['cmd', "'mistyped' is not recognized as an internal or external command,\r\noperable program or batch file.\r\n", 'cls & "C:\\Users\\dev\\claude.exe" --x', 'other'],
+      ['zsh', 'zsh: command not found: mistyped\r\n', POSIX_TYPED_LINE, 'other'],
+      ['bash', 'bash: mistyped: command not found\r\n', POSIX_TYPED_LINE, 'other'],
+      ['bash naming the head by its file name', 'bash: claude: command not found\r\n', POSIX_TYPED_LINE, 'command_not_found'],
+      ['zsh naming no term', 'zsh: command not found:\r\n', POSIX_TYPED_LINE, 'command_not_found'],
+      // Claude's hooks in Git Bash, never the person (DESKTOP-76).
+      ['Git Bash with no node for a hook', '/usr/bin/bash: line 1: node: command not found\r\n', TYPED_LINE, 'command_not_found'],
+    ])('reads %s', async (_label, output, typedLine, outputClass) => {
+      expect((await sentTags(output, { typedLine })).output_class).toBe(outputClass);
+    });
+  });
+
   // Sentry DESKTOP-76 on 0.71.0: a Claude started from Windows PowerShell 5.1 on
   // Windows 10 read `command_not_found` with no `unrecognized_term`, so the deciding
   // line was a POSIX shell's. Claude runs its hooks in Git Bash, and with no node on

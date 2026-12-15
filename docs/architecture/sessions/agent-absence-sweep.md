@@ -98,7 +98,7 @@ that streams output for the whole bound costs about ten reads. "Own" is `getLaun
 ring without the bytes a retry or resume carried over from the session it replaced, whose boundary
 the pty host's buffer manager moves with every trim (`ownOutputStartIndex`), so the last launch's
 failure line never judges this one. The launch report reads the same. It classifies the output
-with `classifySessionOutput` (the launch report's own classifier), and on an identified class stamps
+with `classifiedOutputOf` (the launch report's own classifier), and on an identified class stamps
 the session and calls `requestAgentAbsenceCheck`, so the sweep looks within seconds instead of at
 its 60s cadence. That also judges a failure such as DESKTOP-2H's `no_such_file`, which sat until
 the person paused it at 47s. At the ceiling the same timer asks the sweep to look once more. The

@@ -210,6 +210,11 @@ function shellPrintedTag(session: ManagedSession): string {
   return typeof session.firstOutputAt === 'number' ? 'before_launch' : 'none';
 }
 
+/** Whether a person typed into the session (`Session.hasUserInput`). */
+function userInputTag(session: ManagedSession): string {
+  return session.hasUserInput === true ? 'yes' : 'no';
+}
+
 /** The attempt a session is: a retry is the second, and there is no third. */
 function attemptOf(startPath: LaunchStartPath | undefined): string {
   return startPath === 'retry' ? '2' : '1';
@@ -273,6 +278,8 @@ export function launchTagsOf(session: ManagedSession, now: number = Date.now()):
     first_output_s: typeof firstOutputAt === 'number' ? secondsBucket(firstOutputAt - startedAtMs) : 'none',
     session_age_s: secondsBucket(now - startedAtMs),
     typed_line_bytes: String(session.typedLineBytes ?? 0),
+    // A person typed into the session, so its last output may answer them (DESKTOP-7Q).
+    user_input: userInputTag(session),
     overlay_ceiling: typeof session.readyCeilingAt === 'number' ? 'tripped' : 'no',
     // The mode and the account kind: a Claude folder account whose settings lost its
     // bypass acceptance stops bypass launches at a warning (DESKTOP-2J). Both are checked
@@ -371,16 +378,6 @@ export function hasAgentOwnRunEvidence(session: ManagedSession): boolean {
  */
 export function launchNeverStarted(session: ManagedSession): boolean {
   return session.reportsAgentStart === true && !hasAgentRunEvidence(session);
-}
-
-/**
- * Classify a session's output the one way both readers do: the launch report,
- * and the agent-absence sweep's check for a launch whose output already names
- * its cause (`SessionManager.checkPendingLaunchOutput`). A resuming launch asks
- * its adapter about the conversation it resumed.
- */
-export function classifySessionOutput(session: ManagedSession, rawScrollback: string): LaunchOutputClass {
-  return classifyLaunchOutput(rawScrollback, session.agentParser, session.resuming ? session.agentSessionId : null);
 }
 
 /**
@@ -1003,10 +1000,18 @@ function batchShimReportTagsOf(session: ManagedSession): Record<string, string> 
  * The class of what a launch printed, with the tags it adds. Output that named
  * no cause says who wrote it, when it can: a shell's refusal of the typed line
  * and an agent that ran and left read the same.
+ *
+ * The one reading for every reader: the launch report, and the agent-absence
+ * sweep's check for a launch whose output already names its cause
+ * (`SessionManager.checkPendingLaunchOutput`). Both halves are told the same typed
+ * line and whether a person typed, so the tags describe the line that decided the
+ * class. A resuming launch asks its adapter about the conversation it resumed.
  */
-function classifiedOutputOf(session: ManagedSession, rawScrollback: string): { outputClass: LaunchOutputClass; readTags: LaunchTags } {
-  const outputClass = classifySessionOutput(session, rawScrollback);
-  return { outputClass, readTags: launchOutputDetailTags(rawScrollback, outputClass, session.agentParser, session.typedLine) };
+export function classifiedOutputOf(session: ManagedSession, rawScrollback: string): { outputClass: LaunchOutputClass; readTags: LaunchTags } {
+  const { agentParser, typedLine } = session;
+  const userTyped = session.hasUserInput === true;
+  const outputClass = classifyLaunchOutput(rawScrollback, agentParser, session.resuming ? session.agentSessionId : null, { typedLine, userTyped });
+  return { outputClass, readTags: launchOutputDetailTags(rawScrollback, outputClass, agentParser, typedLine, userTyped) };
 }
 
 /** What `reportSessionLaunchFailure` takes. */
@@ -2104,7 +2109,7 @@ export function reportSessionIdCaptureOutcome(
       // And after the wait above, so the prompt of the id's own turn counts.
       prompt_seen: observedTag(session.promptObservedAt),
       // Whether anyone typed or pasted into it, the fact an untouched session is judged on (DESKTOP-36).
-      user_input: session.hasUserInput === true ? 'yes' : 'no',
+      user_input: userInputTag(session),
       // Whether Kangentic typed a command into it (an auto_command, a typed opening), the fact an
       // untouched board session is judged on beside `user_input` (DESKTOP-36).
       system_submit: session.hasSystemSubmit === true ? 'yes' : 'no',

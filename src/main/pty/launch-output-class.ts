@@ -302,8 +302,11 @@ export type OtherFrom = 'shell' | 'agent_exited' | 'agent_running' | 'unknown';
  *   Never compared, even for equality with the newest line: an idle agent's own
  *   input row reads as a lone `❯` or `›` too, and `agent_exited` decides whether
  *   an SSH host launch is judged dead (`shellAtBarePrompt`).
+ * - `user_typed`: a shell's refusal is there, and one of the lines it refused is a
+ *   word a person typed after the launch (`refusesUserInput`), so it does not say
+ *   the shell refused the launch.
  */
-export type OtherUnknownBy = 'no_handoff' | 'no_echo' | 'short_prompt';
+export type OtherUnknownBy = 'no_handoff' | 'no_echo' | 'short_prompt' | 'user_typed';
 
 /**
  * The two field names a PowerShell error record prints on a line of its own,
@@ -588,10 +591,17 @@ const WINDOWS_CLEAR_PRELUDES: readonly string[] = [buildSpawnClearPrelude('power
  * The term the newest line that decides the class quotes, or null when that line
  * quotes none (a POSIX shell's, fish's, nushell's) or no line decides it.
  */
-function quotedTermOf(rawScrollback: string): string | null {
-  // cmd can quote the term inside the double quotes it was typed in
-  // (`'"C:\...\claude.exe"' is not recognized`), which the head's text has not.
-  return termOfDecidingLine(rawScrollback, QUOTED_TERM_SHAPES)?.replace(/^"+|"+$/g, '') ?? null;
+function quotedTermOf(rawScrollback: string, typed?: TypedInput): string | null {
+  const term = termOfDecidingLine(rawScrollback, QUOTED_TERM_SHAPES, typed);
+  return term === null ? null : withoutTypedQuotes(term);
+}
+
+/**
+ * A term without the double quotes cmd can keep around it
+ * (`'"C:\...\claude.exe"' is not recognized`), which the head's text has not.
+ */
+function withoutTypedQuotes(term: string): string {
+  return term.replace(/^"+|"+$/g, '');
 }
 
 /**
@@ -599,8 +609,8 @@ function quotedTermOf(rawScrollback: string): string | null {
  * class, as the line has it, or null when that line matches none of them (or
  * names no term) or no line decides it.
  */
-function termOfDecidingLine(rawScrollback: string, termShapes: readonly RegExp[]): string | null {
-  for (const line of finalLinesOf(rawScrollback)) {
+function termOfDecidingLine(rawScrollback: string, termShapes: readonly RegExp[], typed?: TypedInput): string | null {
+  for (const line of decidingLinesOf(rawScrollback, typed)) {
     for (const shape of termShapes) {
       const named = shape.exec(line);
       if (named) return named[1] ?? null;
@@ -658,9 +668,9 @@ function headAt(typedLine: string, start: number): { text: string; end: number }
  * the machine. Only the word leaves: the line holds the task's prompt. Null when
  * the output quotes no term or there is no typed line to compare with.
  */
-export function unrecognizedTermOf(rawScrollback: string, typedLine: string | null | undefined): UnrecognizedTerm | null {
+export function unrecognizedTermOf(rawScrollback: string, typedLine: string | null | undefined, userTyped = false): UnrecognizedTerm | null {
   if (!typedLine) return null;
-  const term = quotedTermOf(rawScrollback);
+  const term = quotedTermOf(rawScrollback, { typedLine, userTyped });
   if (!term) return null;
   const head = typedLineHeadOf(typedLine);
   if (head && term === head.text) return 'head';
@@ -686,13 +696,52 @@ export function unrecognizedTermOf(rawScrollback: string, typedLine: string | nu
 export type MissingProgram = 'node' | 'head' | 'other';
 
 /** The term the newest line that decides the class names, when that line is a POSIX shell's `command_not_found`. */
-function posixMissingTermOf(rawScrollback: string): string | null {
-  return termOfDecidingLine(rawScrollback, POSIX_NOT_FOUND_SHAPES)?.trim() || null;
+function posixMissingTermOf(rawScrollback: string, typed?: TypedInput): string | null {
+  return termOfDecidingLine(rawScrollback, POSIX_NOT_FOUND_SHAPES, typed)?.trim() || null;
 }
 
 /** A path's last part, by either separator. */
 function fileNameOf(pathText: string): string {
   return pathText.slice(Math.max(pathText.lastIndexOf('/'), pathText.lastIndexOf('\\')) + 1);
+}
+
+/** Whether a term is the hooks' runtime, by its file name. */
+function namesNode(term: string): boolean {
+  return /^node(?:\.exe)?$/i.test(fileNameOf(term));
+}
+
+/** What the spawn typed at the shell, and whether a person typed there too. */
+export interface TypedInput {
+  /** Main's copy of the spawn's line (`ManagedSession.typedLine`). Null for a launcher file or an SSH host. */
+  typedLine?: string | null;
+  /** `Session.hasUserInput`. */
+  userTyped?: boolean;
+}
+
+/**
+ * Whether a line is a shell refusing a word a person typed, not the launch. Sentry
+ * DESKTOP-7Q: an agent left early, the person typed at the bare PowerShell prompt,
+ * and the newest refusal hid how the agent ended.
+ *
+ * Only when a person typed into the session and the refused term is nowhere in the
+ * line the spawn typed. With no typed line to compare there is no telling, and the
+ * refusal decides. A missing `node` is Claude's hooks in Git Bash, which no typed
+ * line names (DESKTOP-76), so it always decides.
+ */
+function refusesUserInput(line: string, { typedLine, userTyped }: TypedInput): boolean {
+  if (!userTyped || !typedLine) return false;
+  for (const shape of [...QUOTED_TERM_SHAPES, ...POSIX_NOT_FOUND_SHAPES]) {
+    const named = shape.exec(line);
+    if (!named) continue;
+    const term = withoutTypedQuotes((named[1] ?? '').trim());
+    return term !== '' && !namesNode(term) && !typedLine.includes(term);
+  }
+  return false;
+}
+
+/** The final lines a class is read off, newest first, without a person's own refused words. */
+function decidingLinesOf(rawScrollback: string, typed: TypedInput = {}): string[] {
+  return finalLinesOf(rawScrollback).filter((line) => !refusesUserInput(line, typed));
 }
 
 /**
@@ -701,12 +750,12 @@ function fileNameOf(pathText: string): string {
  * a path, and the line holds the task's prompt. Null when the deciding line is not
  * a POSIX shell's or there is no typed line to compare with.
  */
-export function missingProgramOf(rawScrollback: string, typedLine: string | null | undefined): MissingProgram | null {
+export function missingProgramOf(rawScrollback: string, typedLine: string | null | undefined, userTyped = false): MissingProgram | null {
   if (!typedLine) return null;
-  const term = posixMissingTermOf(rawScrollback);
+  const term = posixMissingTermOf(rawScrollback, { typedLine, userTyped });
   if (!term) return null;
   const termName = fileNameOf(term);
-  if (/^node(?:\.exe)?$/i.test(termName)) return 'node';
+  if (namesNode(term)) return 'node';
   const head = posixTypedLineHeadOf(typedLine) ?? typedLineHeadOf(typedLine)?.text;
   if (head && (term === head || termName === fileNameOf(head))) return 'head';
   return 'other';
@@ -719,24 +768,30 @@ export function missingProgramOf(rawScrollback: string, typedLine: string | null
  * `startup_screen` for the screen a launch stopped at, `unrecognized_term`
  * for a term PowerShell or cmd could not run, and `missing_program` for a program
  * a POSIX shell could not find, each against `typedLine` (main's copy of what the
- * spawn typed, never sent). Fixed words only.
+ * spawn typed, never sent). `userTyped` is the one `classifyLaunchOutput` was given,
+ * so the term is read off the line that decided. Fixed words only.
  */
 export function launchOutputDetailTags(
   rawScrollback: string,
   outputClass: LaunchOutputClass,
   agentParser?: AgentParser,
   typedLine?: string | null,
+  userTyped = false,
 ): Record<string, string> {
   if (outputClass === 'other') {
-    const { otherFrom, unknownBy } = otherFromOfLaunch(rawScrollback);
+    const read = otherFromOfLaunch(rawScrollback);
+    const refusedUserInput = finalLinesOf(rawScrollback).some((line) => refusesUserInput(line, { typedLine, userTyped }));
+    const { otherFrom, unknownBy }: { otherFrom: OtherFrom; unknownBy?: OtherUnknownBy } = read.otherFrom === 'shell' && refusedUserInput
+      ? { otherFrom: 'unknown', unknownBy: 'user_typed' }
+      : read;
     const otherTags: Record<string, string> = { other_from: otherFrom, clear_shape: spawnClearShapeOf(rawScrollback) };
     if (unknownBy) otherTags.other_unknown_by = unknownBy;
     return otherTags;
   }
   if (outputClass === 'command_not_found') {
-    const unrecognizedTerm = unrecognizedTermOf(rawScrollback, typedLine);
+    const unrecognizedTerm = unrecognizedTermOf(rawScrollback, typedLine, userTyped);
     if (unrecognizedTerm) return { unrecognized_term: unrecognizedTerm };
-    const missingProgram = missingProgramOf(rawScrollback, typedLine);
+    const missingProgram = missingProgramOf(rawScrollback, typedLine, userTyped);
     return missingProgram ? { missing_program: missingProgram } : {};
   }
   if (outputClass === 'startup_screen') {
@@ -750,7 +805,8 @@ export function launchOutputDetailTags(
  * Classify the last output into a fixed value. Only the class leaves this
  * process. The adapter speaks first, since only it knows its own CLI's words.
  * Then the shell's shapes, newest line first, so the failure that ended the
- * launch wins over an older line of the same session.
+ * launch wins over an older line of the same session. A refusal of a word a person
+ * typed is passed over, and the older lines are read on (`refusesUserInput`).
  *
  * `resumedAgentSessionId` is the conversation a resuming launch asked for, and
  * null for a fresh one, which has no conversation to miss.
@@ -759,6 +815,7 @@ export function classifyLaunchOutput(
   rawScrollback: string,
   agentParser?: AgentParser,
   resumedAgentSessionId?: string | null,
+  typed?: TypedInput,
 ): LaunchOutputClass {
   const userSetupFailure = agentParser?.identifyUserSetupFailure?.(rawScrollback);
   if (userSetupFailure) return userSetupFailure.failure;
@@ -766,7 +823,7 @@ export function classifyLaunchOutput(
     return 'conversation_missing';
   }
   if (agentParser?.namesStartupScreen?.(rawScrollback)) return 'startup_screen';
-  for (const line of finalLinesOf(rawScrollback)) {
+  for (const line of decidingLinesOf(rawScrollback, typed)) {
     for (const { outputClass, shapes } of OUTPUT_SHAPES) {
       if (shapes.some((shape) => shape.test(line))) return outputClass;
     }
