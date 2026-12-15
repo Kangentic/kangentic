@@ -1247,13 +1247,13 @@ in one Sentry org, one triage surface.
     and main's `app_nap_activity` are each `held` or `none`. With both `held`, the app held every
     activity it can ask macOS for, and the host still lost its CPU (the 0.67.0 DESKTOP-43 event
     answered after 11.5 s with four such lines and no held step). With either `none`, no agent may
-    be working: the activity is held only while one is, so macOS napping an idle app is the design
+    be working. The activity is held only while one is, so macOS napping an idle app is the design
     (the 0.72.0 DESKTOP-43 event with no live session answered after 13.7 s). A `none` while an
     agent works, here or on an SSH host, is a hold that should have been on, so it still reports, as
     do `failed`, `unreported` and `unsupported`. Whether one works is read from the live sessions
-    when the stall is seen (`anyAgentWorking`). A recent wake does not count on its own: a host the OS left unrun
-    writes the line when it runs again, so a stall with `since_wake` under 2 minutes and no new
-    line still reports. A counted stall is logged as `[pty-host] answered a heartbeat
+    when the stall is seen (`anyAgentWorking`). A recent wake does not count on its own. A host the
+    OS left unrun writes the line when it runs again, so a stall with `since_wake` under 2 minutes
+    and no new line still reports. A counted stall is logged as `[pty-host] answered a heartbeat
     after N ms; the OS did not run it...` with a count for the run, and it leaves the once-per-run
     latch alone, so a real stall later still reports. An answered stall whose host said `held` or
     `none` waits out the same second as a late beat before this is decided, because the host's

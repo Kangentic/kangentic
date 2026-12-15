@@ -849,8 +849,9 @@ export class UtilityPtyHostTransport implements PtyHostTransport {
     if (drained) {
       void drained.then(send);
     } else if (settles) {
-      // In the background with no activity missing, the host's line can land
-      // well after one settle, so it is polled for, up to HOST_GAP_LINE_WAIT_MS.
+      // In the background with every activity held or no agent working, the
+      // host's line can land well after one settle, so it is polled for, up to
+      // HOST_GAP_LINE_WAIT_MS.
       const pollsForHostLine = mayBeOsScheduling && stallMayBeOsScheduling(beat.hostAppNapActivity, beat.agentWorking);
       const settleStartedAt = Date.now();
       const armSettle = (): void => {

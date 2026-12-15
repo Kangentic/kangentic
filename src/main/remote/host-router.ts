@@ -6,7 +6,7 @@
  *
  * - A spawn that names a host, and everything that follows its PTY or session, goes to the hub.
  * - Focus and tap commands go to both: every host needs to hear what a renderer shows.
- * - A remote session's activity goes to its host, and to the core's App Nap hold: this process carries
+ * - A remote session's activity goes to its host, and to the core's App Nap hold. This process carries
  *   that agent's terminal, so macOS must not nap it while the agent works (Sentry DESKTOP-43).
  * - Everything else is the core's, exactly as before. A local-only deployment never builds a router.
  *
@@ -104,7 +104,11 @@ export class HostRouter {
     }
     if (this.hub.ownsCommand(command)) {
       this.hub.post(command);
-      if (command.type === 'setActivity') this.core.noteRemoteActivity(command.sessionId, command.activity);
+      // Only while its PTY lives. Activity main reads out of a dead agent's last hook records would
+      // otherwise begin a hold that nothing ends.
+      if (command.type === 'setActivity' && this.hub.hasLivePty(command.sessionId)) {
+        this.core.noteRemoteActivity(command.sessionId, command.activity);
+      }
       return;
     }
     this.core.handleCommand(command);

@@ -180,6 +180,8 @@ describe('a start whose answer a drop lost', () => {
     rig.client.post({ type: 'setTapped', sessionIds: ['other'] });
     await settle();
     await spawnOn(rig, 'host-a', 'other', 'task-other');
+    const ended = vi.fn();
+    rig.hub.setSessionEndedListener(ended);
 
     // The host takes the start and answers, and nothing it sends arrives.
     helper.linkStreams.at(-1)?.pause();
@@ -195,6 +197,8 @@ describe('a start whose answer a drop lost', () => {
     expect(helper.fakes[1].kill).toHaveBeenCalledTimes(1);
     expect(helper.fakes[0].kill).not.toHaveBeenCalled();
     expect(rig.hub.hostOfSession('s1')).toBeNull();
+    expect(ended).toHaveBeenCalledWith('s1');
+    expect(ended).not.toHaveBeenCalledWith('other');
   });
 });
 
@@ -256,6 +260,101 @@ describe('sessions and renderers the hub lets go of', () => {
     expect(focusPosts()).toEqual([]);
     post.mockRestore();
     await settle();
+  });
+});
+
+describe('telling main a session ended', () => {
+  function listen(rig: HubRig): ReturnType<typeof vi.fn> {
+    const ended = vi.fn();
+    rig.hub.setSessionEndedListener(ended);
+    return ended;
+  }
+
+  it('hears the exit of the PTY the session runs on', async () => {
+    const rig = makeHubRig([]);
+    const helper = makeHelperRig(1);
+    addHost(rig, 'host-a', helper);
+    teardown.push(() => rig.hub.removeHost('host-a'));
+    await settle();
+    await spawnOn(rig, 'host-a', 's1', 'task-1');
+    const ended = listen(rig);
+
+    helper.fakes[0].exit(0);
+    await settle();
+
+    expect(ended).toHaveBeenCalledTimes(1);
+    expect(ended).toHaveBeenCalledWith('s1');
+  });
+
+  it('hears only the new PTY\'s exit once a session was respawned, not the replaced PTY\'s late one', async () => {
+    const rig = makeHubRig([]);
+    const helper = makeHelperRig(2);
+    addHost(rig, 'host-a', helper);
+    teardown.push(() => rig.hub.removeHost('host-a'));
+    await settle();
+    await spawnOn(rig, 'host-a', 's1', 'task-1');
+    await spawnOn(rig, 'host-a', 's1', 'task-1');
+    const ended = listen(rig);
+
+    helper.fakes[0].exit(0);
+    await settle();
+
+    expect(ended).not.toHaveBeenCalled();
+    expect(rig.hub.hasLivePty('s1')).toBe(true);
+
+    helper.fakes[1].exit(0);
+    await settle();
+
+    expect(ended).toHaveBeenCalledTimes(1);
+    expect(ended).toHaveBeenCalledWith('s1');
+    expect(rig.hub.hasLivePty('s1')).toBe(false);
+  });
+
+  it('hears of a session whose spawn the host answered with a failure', async () => {
+    const rig = makeHubRig([]);
+    // No fake PTY is queued, so the helper's spawn throws and the host answers ok: false.
+    addHost(rig, 'host-a', makeHelperRig(0));
+    teardown.push(() => rig.hub.removeHost('host-a'));
+    await settle();
+    const ended = listen(rig);
+
+    const spawning = rig.client.spawn(spawnParams('s1', 'task-1', 'host-a'));
+    await settle();
+
+    expect(await spawning).toMatchObject({ ok: false });
+    expect(ended).toHaveBeenCalledWith('s1');
+    expect(rig.hub.hostOfSession('s1')).toBeNull();
+  });
+
+  it('hears of a session whose rejoin the host could not take, since the host no longer holds it', async () => {
+    const rig = makeHubRig([]);
+    addHost(rig, 'host-a', makeHelperRig(1));
+    teardown.push(() => rig.hub.removeHost('host-a'));
+    await settle();
+    const ended = listen(rig);
+
+    const adopting = rig.hub.adopt('host-a', [{ sessionId: 's1', ptyId: 7 }]);
+    await settle();
+
+    expect(await adopting).toEqual([{ sessionId: 's1', rejoined: false }]);
+    expect(ended).toHaveBeenCalledWith('s1');
+    expect(rig.hub.hostOfSession('s1')).toBeNull();
+  });
+
+  it('hears of a session whose rejoin failed outright, and passes the failure on', async () => {
+    const rig = makeHubRig([]);
+    addHost(rig, 'host-a', makeHelperRig(1));
+    teardown.push(() => rig.hub.removeHost('host-a'));
+    await settle();
+    const ended = listen(rig);
+    const link = rig.hub.linkOf('host-a');
+    if (!link) throw new Error('no link');
+    vi.spyOn(link, 'rejoinSessions').mockRejectedValue(new Error('the host did not answer'));
+
+    await expect(rig.hub.adopt('host-a', [{ sessionId: 's1', ptyId: 7 }])).rejects.toThrow('the host did not answer');
+
+    expect(ended).toHaveBeenCalledWith('s1');
+    expect(rig.hub.hostOfSession('s1')).toBeNull();
   });
 });
 

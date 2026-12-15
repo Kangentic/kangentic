@@ -16,9 +16,9 @@
  * events (`attachToSessionManager`). The pty host feeds its own from the
  * `setActivity` command main already posts for every change, and from its own
  * session removals and PTY exits (`pty-host-core.ts`), so the host needs no new
- * message to know when an agent works. An agent on an SSH host counts in both: the
- * pty host carries its terminal (`remote/host-router.ts`). Pure: no `electron`, no
- * analytics, safe to bundle into the host.
+ * message to know when an agent works. An agent on an SSH host counts in both,
+ * because the pty host carries its terminal (`remote/host-router.ts`). Pure: no
+ * `electron`, no analytics, safe to bundle into the host.
  *
  * Nothing here runs on the quit path: the activity ends with the process.
  */

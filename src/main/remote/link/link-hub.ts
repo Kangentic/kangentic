@@ -158,6 +158,12 @@ export class LinkHub implements PtyHostTransport {
     return this.sessionHosts.get(sessionId) ?? null;
   }
 
+  /** Whether the session's current PTY has not exited. Its route outlives the exit, until main removes the session. */
+  hasLivePty(sessionId: string): boolean {
+    const ptyId = this.sessionPtys.get(sessionId);
+    return ptyId !== undefined && this.ptyHosts.has(ptyId);
+  }
+
   /** Whether this command follows a PTY or session a link holds, so a router sends it here and not to the local core. */
   ownsCommand(command: PtyHostCommand): boolean {
     return this.linkForCommand(command) !== undefined;
@@ -303,7 +309,7 @@ export class LinkHub implements PtyHostTransport {
     // The PTY is over. Its commands after this are the late ones a renderer or main still had in flight.
     if (event.type !== 'exit') return;
     this.ptyHosts.delete(event.ptyId);
-    // A replaced PTY's late exit is not the session's: its new PTY is still running.
+    // A replaced PTY's late exit does not end the session, whose new PTY is still running.
     if (this.sessionPtys.get(event.sessionId) === event.ptyId) this.sessionEndedListener?.(event.sessionId);
   }
 }

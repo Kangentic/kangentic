@@ -2,7 +2,8 @@
  * Whether an agent can be stopped and resumed now without losing anything: the checks that need no
  * transcript read. Shared by the two things that restart a running agent on their own, a move to another
  * account (`accounts/account-session-move.ts`, task #1200) and an update of an SSH host's program
- * (`remote/program-update.ts`).
+ * (`remote/program-update.ts`). `anyAgentWorking` answers the app-wide question, for the pty host's stall
+ * report.
  */
 
 import { isActive, requiresUserInteraction } from '../../shared/activity-engine/activity-state';
@@ -37,8 +38,8 @@ export function quickSafePoint(sessionManager: SafePointReader, sessionId: strin
 }
 
 /**
- * Whether any agent is mid-turn now, here or on an SSH host: what the App Nap activity is held for
- * (`platform/app-nap-holder.ts`). Only a running session counts, because a crash or a suspend in the
+ * Whether any agent is mid-turn now, here or on an SSH host. The App Nap activity is held for exactly
+ * that (`platform/app-nap-holder.ts`). Only a running session counts, because a crash or a suspend in the
  * middle of a turn can leave its last activity reading active.
  */
 export function anyAgentWorking(sessionManager: Pick<SessionManager, 'listSessions' | 'getActivityCache'>): boolean {

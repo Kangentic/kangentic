@@ -1085,7 +1085,9 @@ export class PtyHostCore {
         session.activity = command.activity;
         // Every change main sees, so this host's App Nap hold follows main's. Only for a
         // session this host holds: an id it never had, or dropped, would hold it for good.
-        this.appNapHolder?.noteActivity(command.sessionId, command.activity);
+        // Nor for one whose PTY exited. Main reads the hook records a dead agent left after it
+        // hears of the exit, and a prompt among them reads as a new turn that nothing ends.
+        if (session.livePtyId !== null) this.appNapHolder?.noteActivity(command.sessionId, command.activity);
         return;
       }
       case 'setAgentSessionIdKnown': {
@@ -1196,7 +1198,8 @@ export class PtyHostCore {
 
   /**
    * An agent on an SSH host changed activity (`HostRouter`). This process carries its terminal, so it
-   * holds the App Nap activity for it too. The core has no session for it: the router says when it ended.
+   * holds the App Nap activity for it too. The core has no session for it, so the router says when it
+   * ended and passes nothing for one whose PTY is gone.
    */
   noteRemoteActivity(sessionId: string, activity: ActivityState): void {
     this.appNapHolder?.noteActivity(sessionId, activity);

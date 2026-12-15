@@ -130,7 +130,7 @@ export interface StallStderrFacts {
  * `process not scheduled for` 4 to 6 s lines and no held line. On 0.72.0 nothing
  * was running, so neither process held one, and the host answered after 13.7 s
  * with only such lines, of 113 to 444 s. Such a stall is counted here and kept
- * out of Sentry. A recent wake is not enough on its own: a host the OS left
+ * out of Sentry. A recent wake is not enough on its own. A host the OS left
  * unrun writes the line when it runs again, so a stall with no new line reports.
  */
 export function isOsSchedulingStall(
@@ -157,7 +157,7 @@ export function isHeldOrNone(state: string): boolean {
  * the design. `none` with an agent working is a hold that should have been on,
  * and that still reports, as do `failed`, `unsupported` and `unreported`.
  *
- * Its own check, not a wider `appMayBeDescheduled`: the browser driver counts
+ * Its own check, not a wider `appMayBeDescheduled`. The browser driver counts
  * only an app that holds its activity, and the retrieval client waits on that
  * one with no limit.
  */
@@ -182,7 +182,7 @@ let osSchedulingStallCount = 0;
 export function notePtyHostOsSchedulingStall(answeredAfterMs: number | null): void {
   osSchedulingStallCount += 1;
   const answeredAfterSuffix = answeredAfterMs === null ? '' : ` after ${answeredAfterMs} ms`;
-  console.info(`[pty-host] answered a heartbeat${answeredAfterSuffix}; the OS did not run it, with the app in the background and no App Nap activity missing, so it is not reported (${osSchedulingStallCount} this run)`);
+  console.info(`[pty-host] answered a heartbeat${answeredAfterSuffix}; the OS did not run it, with the app in the background and every App Nap activity held or no agent working, so it is not reported (${osSchedulingStallCount} this run)`);
 }
 
 /** Where a stall the app quit on waits, under the config directory, for the next launch. */

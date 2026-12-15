@@ -719,9 +719,13 @@ export class RemoteLink implements PtyHostTransport {
   private onHelperEvent(event: PtyHostEvent): void {
     if (event.type === 'exit') {
       const session = this.sessions.get(event.sessionId);
-      // The snapshot may already have reported this exit, or this is a replay of one already seen.
-      if (session && !session.alive) return;
-      if (session) session.alive = false;
+      // A respawned session's old PTY can exit after its new one started. That exit goes on as the old
+      // PTY's and leaves the session alive, or the new PTY's own exit would read as one already seen.
+      if (session?.ptyId === event.ptyId) {
+        // The snapshot may already have reported this exit, or this is a replay of one already seen.
+        if (!session.alive) return;
+        session.alive = false;
+      }
     }
     this.eventListener?.(event);
   }
