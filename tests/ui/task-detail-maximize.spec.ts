@@ -738,8 +738,10 @@ test.describe('Task Detail: the terminal through a maximize', () => {
       expect(await windowState()).toBe('floating');
 
       const overlay = await ownPage.locator('[data-testid="window-overlay"]').boundingBox();
-      const titleBar = await frame.locator('[data-testid="task-detail-titlebar"]').boundingBox();
-      if (!overlay || !titleBar) throw new Error('no overlay or title bar');
+      // The title text, not the bar's middle: the header's buttons grow in from the right and a
+      // middle that held empty space once holds one of them, which a press runs instead of a drag.
+      const titleBar = await frame.locator('[data-testid="task-detail-titlebar"] [data-testid="task-title-text"]').boundingBox();
+      if (!overlay || !titleBar) throw new Error('no overlay or title text');
       // Every hold from here: one that comes and goes is gone by a final read.
       await ownPage.evaluate((hold) => {
         const holder = window as unknown as { __frameHolds: Array<{ held: number; drawn: number | null }> };
@@ -753,7 +755,7 @@ test.describe('Task Detail: the terminal through a maximize', () => {
       }, { selector: TERMINAL_FRAME_HOLD_SELECTOR, attribute: TERMINAL_FRAME_HOLD_ATTRIBUTE });
       const since = Date.now();
 
-      // Grab the title bar's middle and take the pointer into the overlay's left edge: a screen dock.
+      // Grab the title's middle and take the pointer into the overlay's left edge: a screen dock.
       await ownPage.mouse.move(titleBar.x + titleBar.width / 2, titleBar.y + titleBar.height / 2);
       await ownPage.mouse.down();
       await ownPage.mouse.move(overlay.x + 2, overlay.y + overlay.height / 2, { steps: 14 });
