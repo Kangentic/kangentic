@@ -533,29 +533,40 @@ test.describe('Artifacts view', () => {
     const field = page.getByTestId('artifact-notes-input');
     const notes = page.getByTestId('artifact-note');
     const sends = () => page.evaluate(() => (window as unknown as { __mockArtifactSends?: Array<{ input: { notes: Array<{ number: number; text: string }>; images: Array<{ number: number; path: string }> } }> }).__mockArtifactSends ?? []);
-    /** One event carrying a file, as a browser makes it for a paste or a drag over `testId`. */
-    const carry = (testId: string, type: string, mediaType: string) => page.evaluate(async ({ target, eventType, fileType }) => {
+    /**
+     * One event carrying a file, as a browser makes it for a paste or a drag over `testId`, with
+     * `text` beside it on the clipboard when given. Answers whether the app took the event.
+     */
+    const carry = (testId: string, type: string, mediaType: string, text?: string) => page.evaluate(async ({ target, eventType, fileType, beside }) => {
       const canvas = document.createElement('canvas');
       canvas.width = 120;
       canvas.height = 300;
       const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
       const transfer = new DataTransfer();
       transfer.items.add(new File([blob as Blob], 'shot', { type: fileType }));
+      if (beside !== null) transfer.setData('text/plain', beside);
       const init = { bubbles: true, cancelable: true };
       const event = eventType === 'paste'
         ? new ClipboardEvent(eventType, { ...init, clipboardData: transfer })
         : new DragEvent(eventType, { ...init, dataTransfer: transfer });
       document.querySelector(`[data-testid="${target}"]`)?.dispatchEvent(event);
-    }, { target: testId, eventType: type, fileType: mediaType });
+      return event.defaultPrevented;
+    }, { target: testId, eventType: type, fileType: mediaType, beside: text ?? null });
 
     await test.step('a paste adds Image 1, whose tip shows the whole image', async () => {
       await field.fill('Like this');
-      await carry('artifact-notes-input', 'paste', 'image/png');
+      expect(await carry('artifact-notes-input', 'paste', 'image/png')).toBe(true);
       await expect(notes).toHaveCount(1);
       await expect(notes.nth(0)).toContainText('Image 1');
       await expect(field).toHaveValue('Like this');
       await notes.nth(0).getByTestId('artifact-note-image').hover();
       await expect(page.getByTestId('artifact-note-image-whole')).toBeVisible();
+    });
+
+    await test.step('text beside a picture on the clipboard, as a copied spreadsheet cell is, pastes as text', async () => {
+      // Left to the browser, which pastes the text. A paste the box takes is prevented at once.
+      expect(await carry('artifact-notes-input', 'paste', 'image/png', 'A1')).toBe(false);
+      await expect(notes).toHaveCount(1);
     });
 
     await test.step('an image held over the box lights it, and any other file does not', async () => {
@@ -1450,9 +1461,59 @@ test.describe('Artifacts view', () => {
       await expect(page.getByTestId('task-detail-dialog')).toBeVisible();
     });
 
+    await test.step('an agent\'s browser pane opens and closes in this window, and another task\'s is left alone', async () => {
+      // The main window leaves this task's pane requests to this window.
+      const openPane = (taskId: string) => page.evaluate(([projectId, shown]) => {
+        (window as unknown as { __mockBrowser: { emitPaneOpenRequest: (projectId: string, taskId: string) => void } }).__mockBrowser.emitPaneOpenRequest(projectId, shown);
+      }, [PROJECT_ID, taskId]);
+      const openPanes = () => page.evaluate(() => {
+        const stores = (window as unknown as { __zustandStores: { session: { getState: () => { browserOpenTasks: Set<string> } } } }).__zustandStores;
+        return [...stores.session.getState().browserOpenTasks];
+      });
+      // A task with no URL yet shows the pane's empty state.
+      const pane = page.getByTestId('task-detail-dialog').getByTestId('browser-empty-state');
+      await openPane('task-todo');
+      expect(await openPanes()).toEqual([]);
+      await openPane('task-art');
+      await expect(pane).toBeVisible();
+      await page.evaluate(([projectId]) => {
+        (window as unknown as { __mockBrowser: { emitPaneCloseRequest: (projectId: string, taskIds: string[]) => void } }).__mockBrowser.emitPaneCloseRequest(projectId, ['task-art']);
+      }, [PROJECT_ID]);
+      await expect(pane).toHaveCount(0);
+    });
+
     await test.step('a second press comes back to the same artifact', async () => {
       await page.getByTestId('artifacts-view-toggle').click();
       await expect(chip).toBeVisible();
+    });
+
+    await test.step('a view change still on its debounce is saved to the task\'s project as the window is closed from outside', async () => {
+      await stubViewer(page);
+      // One evaluate, so the debounce cannot fire between the change and the unload.
+      const written = await page.evaluate(async () => {
+        const host = window as unknown as {
+          __pushViewerEvent: (event: unknown) => void;
+          __zustandStores: { session: { getState: () => { artifactsPlace: Record<string, { zoom: number }> } } };
+        };
+        const calls: unknown[][] = [];
+        const save = window.electronAPI.tasks.setDetailViewState;
+        window.electronAPI.tasks.setDetailViewState = (...args: Parameters<typeof save>) => {
+          calls.push(args);
+          return save(...args);
+        };
+        host.__pushViewerEvent({ type: 'view', x: 5, y: 6, zoom: 0.3 });
+        const deadline = Date.now() + 2000;
+        while (host.__zustandStores.session.getState().artifactsPlace['task-art']?.zoom !== 0.3) {
+          if (Date.now() > deadline) throw new Error('The view change never reached the store.');
+          await new Promise((resolve) => setTimeout(resolve, 10));
+        }
+        const before = calls.length;
+        window.dispatchEvent(new Event('beforeunload'));
+        const atUnload = calls.slice(before);
+        window.electronAPI.tasks.setDetailViewState = save;
+        return atUnload.map(([taskId, state, projectId]) => ({ taskId, state: JSON.stringify(state), projectId }));
+      });
+      expect(written).toEqual([{ taskId: 'task-art', state: expect.stringContaining('"zoom":0.3'), projectId: PROJECT_ID }]);
     });
 
     await test.step('Escape with nothing to close closes the window', async () => {

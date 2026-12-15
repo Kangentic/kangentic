@@ -842,6 +842,17 @@ describe('local artifact MCP handlers', () => {
         expect(blank.data).toMatchObject({ failedFrames: ['frames/one.html', 'frames/two.html'] });
         drawFrom([]);
         expect((await handleArtifactPicture({ path: folder }, context)).message).not.toContain('did not load');
+
+        drawFrom([], () => picture && { ...picture, failedFrames: ['frames/one.html'] });
+        expect((await handleArtifactPicture({ path: folder }, context)).message).toContain('1 frame on this board did not load: frames/one.html.');
+
+        // A board that frames many files names five and counts the rest; the data keeps them all.
+        const many = [1, 2, 3, 4, 5, 6, 7].map((index) => `frames/${index}.html`);
+        drawFrom([], () => picture && { ...picture, failedFrames: many });
+        const capped = await handleArtifactPicture({ path: folder }, context);
+        expect(capped.message).toContain('7 frames on this board did not load: frames/1.html, frames/2.html, frames/3.html, frames/4.html, frames/5.html and 2 more.');
+        expect(capped.message).not.toContain('frames/6.html');
+        expect(capped.data).toMatchObject({ failedFrames: many });
       });
 
       it('pictures one HTML file of the folder as a board of its own, at the width asked for or 1280', async () => {
