@@ -246,10 +246,24 @@ card until each step is marked done.
 The owner chose, on 2026-12-08, to keep the move on the `Findings: applied` Text match with no
 Agent evaluation on Executing's rows. The Apply findings message now asks the agent to list each
 part of the task and each plan step as built or not built, names what does not count as unbuilt
-(a check not yet run, a commit waiting for a go-ahead, a later column's step, a follow-up declined
-with a reason), and allows `Findings: applied` only when every one is built. Otherwise the agent
+(a check not yet run, a later column's step, a follow-up declined with a reason), and allows
+`Findings: applied` only when every one is built. Otherwise the agent
 keeps building, or ends on `Still building:` with what is left. On to Code Review does not match
 that line, and Apply findings runs once a visit and has already run, so the card stays in
 Executing, idle, where the owner sees it. A card left waiting costs a nudge. A wrong
 move costs a Code Review pass and a pull request. No new row sends the agent on, because the step
 ledger filed as the follow-up task replaces this message and adds the next-step message there.
+
+Since 2026-12-15 the message also has the agent commit locally, as the owner's standing go-ahead,
+before it ends on the line. It used to count a commit waiting for a go-ahead as finished work, and
+agents asked for that go-ahead. Of 351 Apply findings runs since 2026-11-07, one wrote the line and
+then put a commit question after it (#1447), and 4 turn ends on 3 tasks left the card waiting on
+such a question once the message was spent. Answering did not move the card, because nothing asks
+for the line again in that visit. Claude Code's auto mode has told agents since 2026-12-07 to end on
+an approval question in a paragraph of its own, and commit questions on the turn before the message
+went from 35 of 288 to 18 of 63. The match stays on the last line only. Accepting the line anywhere
+would have moved two cards whose reply went on to end on `Needs owner:` (#1250, #1310).
+
+The commit also helps Code Review, which leaves its fix uncommitted on a file that was already dirty.
+The first review after an uncommitted exit left such files 111 times in 269, and after a committed
+one 5 times in 60. Those two groups were not matched, so this is a correlation.
