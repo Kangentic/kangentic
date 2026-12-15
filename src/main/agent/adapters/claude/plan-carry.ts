@@ -25,7 +25,7 @@ const TRANSCRIPT_TAIL_WINDOWS = [256 * 1024, 4 * 1024 * 1024];
 const SLUG_PATTERN = /^[A-Za-z0-9][A-Za-z0-9-]*$/;
 
 /** A conversation id as Claude makes one (a UUID). Anything else is not used as a file name. */
-const SESSION_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9-]*$/;
+export const SESSION_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9-]*$/;
 
 /** The slug a transcript line carries at its top level, or null. */
 function slugOfLine(line: string): string | null {
@@ -74,7 +74,7 @@ export async function readTranscriptSlug(transcriptPath: string): Promise<string
  * so it is there: under the folder for `cwd`, or, for a conversation that last ran in another
  * folder, under whichever project folder holds that id.
  */
-async function findTranscript(defaultHome: string, cwd: string, agentSessionId: string): Promise<string | null> {
+export async function findTranscript(defaultHome: string, cwd: string, agentSessionId: string): Promise<string | null> {
   const fileName = `${agentSessionId}.jsonl`;
   const projectsFolder = path.join(defaultHome, 'projects');
   const expected = path.join(projectsFolder, claudeProjectSlug(cwd), fileName);

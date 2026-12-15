@@ -6,6 +6,7 @@ import type { AgentAccountSupport } from '../accounts/account-support';
 import type { ResolvedAccount } from '../accounts/account-service';
 import type {
   AgentCallUsage,
+  ConversationGoneAnswer,
   ResumeTranscriptFacts,
   SessionRecord,
   AgentPermissionEntry,
@@ -1293,13 +1294,16 @@ export interface AgentAdapter {
    *
    * For a lineage with turns, the guard asks only when the agent reported a
    * path, unless `provesConversationGoneWithoutReportedPath` is set.
+   *
+   * An adapter whose proof has several steps can answer with the one that
+   * refused (`ConversationGoneAnswer`), which a failed resume's report carries.
    */
   proveConversationGone?(params: {
     agentSessionId: string;
     reportedPaths: ReadonlyArray<string>;
     cwd: string;
     place?: CliPlace | null;
-  }): Promise<boolean>;
+  }): Promise<boolean | ConversationGoneAnswer>;
 
   /**
    * Optional: true when `proveConversationGone` needs no reported path, because

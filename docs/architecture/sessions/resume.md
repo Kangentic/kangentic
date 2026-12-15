@@ -457,15 +457,30 @@ session manager announces it (`'transcript-path'`) and `persistHookTranscriptPat
   the caller to type in. A start that opens on the owed prompt hands nothing back: its caller built
   the whole opening, the carried message included.
 - **`expired`** needs turns and the adapter's proof that the file is gone
-  (`AgentAdapter.proveConversationGone`). Claude's (`adapters/claude/conversation-gone.ts`) wants an
-  absolute reported path named `<id>.jsonl`; that path and the one every reader would open both
+  (`AgentAdapter.proveConversationGone`), or the CLI's own word for it (the mark below). Claude's
+  proof (`adapters/claude/conversation-gone.ts`) wants an
+  absolute reported path named `<id>.jsonl` (a Linux path seen from Windows, a WSL session's, stops
+  here); that path and the one every reader would open both
   failing with ENOENT (the transcript locator's, which looks past the cwd to the folder the
   conversation started in, see [Where a Claude transcript is](../../integrations/agents/session-history.md#where-a-claude-transcript-is);
-  a permission or lock error is not proof, `agent/shared/confirmed-missing.ts`); the projects folder
-  two levels above the reported path readable (a WSL session's Linux path stops here); and no
-  project folder under it, a symlinked or junctioned one included, holding `<id>.jsonl` (measured at
-  16 to 22 ms over 617 folders), so a file Claude might find elsewhere always resumes. The folder
-  listing and that scan are `agent/shared/project-folders.ts`, which Qwen's proof uses too.
+  a permission or lock error is not proof, `agent/shared/confirmed-missing.ts`); and no project
+  folder, a symlinked or junctioned one included, holding `<id>.jsonl` (measured at
+  16 to 22 ms over 617 folders) in either of two places, so a file Claude might find elsewhere always
+  resumes. One is the projects folder two levels above the reported path. The other is the home this
+  resume runs in, `claudeHomeDir()/projects`: every account's `projects` links there, so it is the
+  one folder the CLI will read. Either may be missing (ENOENT), as when the recorded account's folder
+  was removed, but at least one must have been searched. Before GitHub #1269 a missing recorded
+  folder refused the proof, and the task ran the same `--resume` on every try (Sentry DESKTOP-7D).
+  The folder listing and that scan are `agent/shared/project-folders.ts`, which Qwen's proof uses too.
+  The proof names the step that refused (`ConversationGoneRefusal`), which a failed resume's report
+  sends as `resume_gone_check`.
+
+  The mark ends the loop for a cause the proof does not cover. When the CLI answers a resume with
+  "No conversation found" and every transcript path its lineage recorded fails with ENOENT,
+  `markResumeMiss` stamps the record `conversation_missing_at`. The next check reads a lineage with
+  turns whose retiring record carries it, for the same conversation, as `expired`, after it looks at
+  those paths again. A transcript on disk, or one that came back, resumes as before.
+
   Claude's own retention sweep does not race it: in Claude Code 2.1.300 it is background
   housekeeping, first run 5 s after launch and at most once a day, while `--resume` resolves its
   file at launch.
@@ -497,6 +512,10 @@ helper's command runner may skip the rc file that sets the agent's `CLAUDE_CONFI
 or `expired` (turns). Anything else is `unknown`: a present or unreadable file, a failed ask, a
 timeout, or a place with no helper, as a place read back from a record has none. The mirror copy on
 this computer decides nothing (GitHub #970, Sentry DESKTOP-2M on a host).
+
+A Claude conversation held only in `~/.claude`, while Claude runs in an inherited
+`CLAUDE_CONFIG_DIR`, is not gone and is not expired. With more than one account, the resume copies it
+into the running home first ([Accounts](../../integrations/accounts.md)).
 
 This is deliberately narrower than the `canResumeSession` transcript-presence guard reverted in
 #255 (see docs/integrations/agents/session-history.md), whose computed paths and false misses silently lost

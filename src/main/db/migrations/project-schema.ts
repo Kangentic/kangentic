@@ -2308,6 +2308,14 @@ export function runProjectMigrations(db: Database.Database): void {
     db.exec('ALTER TABLE sessions ADD COLUMN queued_at TEXT DEFAULT NULL');
   }
 
+  // Migration: when a resume's CLI said its conversation does not exist while
+  // the recorded transcript was confirmed missing (Sentry DESKTOP-7D). The next
+  // resume starts fresh with a recap instead of running the same command. NULL
+  // on every existing row, which resumes as before.
+  if (!sessionTurnColumns.has('conversation_missing_at')) {
+    db.exec('ALTER TABLE sessions ADD COLUMN conversation_missing_at TEXT DEFAULT NULL');
+  }
+
   stripLegacyTextMatchNot(db);
 
   createIssueLinksTable(db);

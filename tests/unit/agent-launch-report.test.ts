@@ -439,6 +439,9 @@ describe('launchTagsOf', () => {
     const tags = launchTagsOf(session({ resumeEvidence }), NOW);
     expect(tags).not.toHaveProperty('resume_transcript_folder');
     expect(tags).not.toHaveProperty('resume_transcript_messages');
+    expect(tags).not.toHaveProperty('resume_gone_check');
+    // Sentry DESKTOP-7D: which step of the proof refused, when the adapter says.
+    expect(launchTagsOf(session({ resumeEvidence: { ...resumeEvidence, goneCheck: 'no_root' } }), NOW).resume_gone_check).toBe('no_root');
   });
 
   it('sends no resume tags on a fresh session, or a resume with no evidence', () => {

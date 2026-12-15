@@ -17,6 +17,7 @@ sources:
   - resource: src/main/agent/adapters/claude/command-builder.ts
   - resource: src/main/agent/adapters/claude/startup-failure.ts
   - resource: src/main/agent/adapters/claude/plan-carry.ts
+  - resource: src/main/agent/adapters/claude/transcript-carry.ts
   - resource: src/main/agent/adapters/claude/tool-results-written.ts
   - resource: src/main/agent/adapters/claude/auto-memory-folder.ts
   - resource: src/main/agent/adapters/codex/accounts.ts
@@ -241,6 +242,15 @@ project root. So:
   `plans/<slug>-agent-<id>.md` from any home, keeping their modified time. Into an account folder a
   copy replaces an older one. Into the agent's own home it only adds a missing file. A failed copy
   is logged and never stops the spawn.
+- **A resume carries a conversation left in `~/.claude`** (`transcript-carry.ts`, ahead of the plan
+  file). Every account's `projects` links to the agent's own home, which is an inherited
+  `CLAUDE_CONFIG_DIR` when there is one. A conversation written before that variable was set is in
+  `~/.claude`, and Claude answers "No conversation found" (GitHub #1269). Measured on 2.1.347
+  (`scripts/probe-claude-plan-tool-approval.js --carry-transcript`): with the transcript copied
+  under the same project folder name, the resume sent its history. So when the running home holds no
+  transcript for the conversation and `~/.claude` does, the conversation's folder is copied, then
+  its transcript by a rename. It only adds files and leaves the source as it is. With one account
+  nothing is carried, since the account service returns before this step.
 - **Auto memory stays shared.** An account session's `--settings` sets `autoMemoryDirectory` to
   the home's own memory folder for the project, by its real path, and that Write ran with no
   prompt (`auto-memory-folder.ts`). Claude names the folder after the main checkout, measured for

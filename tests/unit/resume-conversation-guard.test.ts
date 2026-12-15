@@ -500,10 +500,70 @@ describe('assessResumeConversation - expired', () => {
     await expect(assess({})).resolves.toBe('unknown');
   });
 
-  it('resumes when the projects folder above the reported path does not exist (a WSL path seen from Windows)', async () => {
-    const linuxStylePath = path.join(projectPath, 'no-such-home', '.claude', 'projects', '-home-dev-app', `${AGENT_SESSION_ID}.jsonl`);
-    writeStatusFile({ currentUsage: TURN_USAGE, reportedPath: linuxStylePath });
-    await expect(assess({})).resolves.toBe('unknown');
+  describe('when the projects folder above the reported path does not exist', () => {
+    let runningHome: string;
+
+    beforeEach(() => {
+      runningHome = path.join(projectPath, 'running-home');
+      fs.mkdirSync(path.join(runningHome, 'projects', '-other-project'), { recursive: true });
+      vi.stubEnv('CLAUDE_CONFIG_DIR', runningHome);
+    });
+
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    /** The check for a conversation last run on an added account whose folder is gone. */
+    function assessRemovedAccount() {
+      const reportedPath = path.join(projectPath, 'accounts', 'claude', '2', 'projects', '-work-project', `${AGENT_SESSION_ID}.jsonl`);
+      writeStatusFile({ currentUsage: TURN_USAGE, reportedPath });
+      return assessResumeConversationWithEvidence({
+        adapter: claudeShapedAdapter(), agentSessionId: AGENT_SESSION_ID, records: [folderRecord()], cwd, projectPath, place: null,
+      });
+    }
+
+    it('reports expired for a removed account folder once the home it resumes in holds nothing (DESKTOP-7D)', async () => {
+      const { verdict, evidence } = await assessRemovedAccount();
+      expect(verdict).toBe('expired');
+      expect(evidence).not.toHaveProperty('goneCheck');
+    });
+
+    it('resumes when that home holds the conversation, and says which step refused', async () => {
+      const held = path.join(runningHome, 'projects', '-work-project', `${AGENT_SESSION_ID}.jsonl`);
+      fs.mkdirSync(path.dirname(held), { recursive: true });
+      fs.writeFileSync(held, '{"type":"user"}\n', 'utf8');
+
+      const { verdict, evidence } = await assessRemovedAccount();
+      expect(verdict).toBe('unknown');
+      expect(evidence).toMatchObject({ transcript: 'missing', goneCheck: 'running_home' });
+    });
+
+    it.runIf(process.platform === 'win32')('resumes a Linux path seen from Windows, which names no file here', async () => {
+      writeStatusFile({ currentUsage: TURN_USAGE, reportedPath: `/home/dev/.claude/projects/-home-dev-app/${AGENT_SESSION_ID}.jsonl` });
+      await expect(assess({})).resolves.toBe('unknown');
+    });
+  });
+
+  it('says error when the proof throws, and nothing for an adapter that answers with a plain false', async () => {
+    writeStatusFile({ currentUsage: TURN_USAGE });
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const goneCheckWith = async (proveConversationGone: AgentAdapter['proveConversationGone']) => (await assessResumeConversationWithEvidence({
+      adapter: { ...claudeShapedAdapter(), proveConversationGone } as AgentAdapter,
+      agentSessionId: AGENT_SESSION_ID, records: [folderRecord()], cwd, projectPath,
+    })).evidence?.goneCheck;
+
+    await expect(goneCheckWith(async () => { throw new Error('probe failed'); })).resolves.toBe('error');
+    await expect(goneCheckWith(async () => false)).resolves.toBeUndefined();
+  });
+
+  it('reads a missing-conversation mark only on the retiring record, and only for this conversation', async () => {
+    const turns = { total_input_tokens: 9100, total_output_tokens: 300, total_cost_usd: 0.4 };
+    const marked = { id: RECORD_ID, transcript_path: transcriptPath, ...turns, agent_session_id: AGENT_SESSION_ID, conversation_missing_at: '2026-12-15T09:00:00.000Z' };
+    const assessWith = (records: ResumeLineageRecord[]) => assess({ adapter: adapterWithoutProof(), records });
+
+    await expect(assessWith([marked])).resolves.toBe('expired');
+    await expect(assessWith([{ ...marked, agent_session_id: 'another-conversation' }])).resolves.toBe('unknown');
+    await expect(assessWith([{ ...marked, id: 'newer', conversation_missing_at: null }, marked])).resolves.toBe('unknown');
   });
 
   it('resumes when the file cannot be read for any reason but ENOENT', async () => {

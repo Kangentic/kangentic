@@ -23,7 +23,7 @@ import { isKangenticMadeFolder } from '../../shared/kangentic-made-folder';
 import { isPlainRecord } from '../../shared/plain-record';
 import { builtinClaudeHomeDir, claudeHomeDir, claudeStatePathForHome, isDefaultClaudeHome, withClaudeJsonFileLock } from './claude-json-lock';
 import { runClaudeCli } from './cli-run';
-import { carryClaudePlanFiles } from './plan-carry';
+import { carryClaudeConversation } from './transcript-carry';
 import { RATE_LIMIT_WINDOWS } from './status-parser';
 
 /**
@@ -773,7 +773,7 @@ export const CLAUDE_ACCOUNT_SUPPORT: FolderAccountSupport = {
   // from the packages and docs, not run on a Mac).
   homeLoginsKeptApart: true,
   sharedEntries: SHARED_ENTRIES,
-  carryConversation: carryClaudePlanFiles,
+  carryConversation: carryClaudeConversation,
   identify: identifyClaudeAccount,
   readIdleUsage: readClaudeIdleUsage,
   // The 5h and 7d windows a Claude subscription can have. A plan may have no 5h window at all,

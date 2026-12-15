@@ -94,6 +94,7 @@ import type {
   ExitSequenceStep,
   StoredCliTarget,
   AgentStartupScreen,
+  ConversationGoneAnswer,
   ResumeTranscriptFacts,
 } from '../../../../shared/types';
 import { ActivityDetection } from '../../../../shared/types';
@@ -736,7 +737,7 @@ export class ClaudeAdapter implements AgentAdapter {
     reportedPaths: ReadonlyArray<string>;
     cwd: string;
     place?: CliPlace | null;
-  }): Promise<boolean> {
+  }): Promise<ConversationGoneAnswer> {
     return proveClaudeConversationGone(params);
   }
 

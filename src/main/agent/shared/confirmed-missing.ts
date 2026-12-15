@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import path from 'node:path';
 
 /**
  * What a stat of a path proves: `present`, `missing` (ENOENT and nothing else),
@@ -24,4 +25,13 @@ export async function fileStateOf(filePath: string): Promise<FileState> {
  */
 export async function isConfirmedMissing(filePath: string): Promise<boolean> {
   return (await fileStateOf(filePath)) === 'missing';
+}
+
+/**
+ * False for a Linux path on Windows, as a WSL session with no recorded distro
+ * reports it. Windows reads `/home/...` as a folder of the current drive, where
+ * a missing file says nothing about the one in the distro.
+ */
+export function namesAFileHere(absolutePath: string): boolean {
+  return process.platform !== 'win32' || path.parse(absolutePath).root.length > 1;
 }
