@@ -18,16 +18,25 @@ vi.mock('../../src/main/held-messages/held-messages', () => ({
   },
 }));
 beforeEach(() => { held.messages.length = 0; });
-// Only a project the test marks as remote answers with a git runner; every other path keeps the real answer.
-const remote = vi.hoisted(() => ({ isRemote: false }));
-vi.mock('../../src/main/git/remote-git', async (importOriginal) => {
-  const original = await importOriginal<typeof import('../../src/main/git/remote-git')>();
+// Only a project the test marks as remote is on a host; every other path keeps the real answer.
+const remote = vi.hoisted(() => ({ isRemote: false, copied: [] as string[], failure: null as string | null }));
+vi.mock('../../src/main/remote/host-paths', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../src/main/remote/host-paths')>();
   return {
     ...original,
-    remoteGitRunnerFor: (projectPath: string) => (remote.isRemote ? ({} as ReturnType<typeof original.remoteGitRunnerFor>) : original.remoteGitRunnerFor(projectPath)),
+    agentPathsForProjectPath: (projectPath: string) => (remote.isRemote
+      ? { hostId: 'host-1', toAgent: (localPath: string) => `/srv/app/${localPath.split(/[\\/]/).pop()}` } as ReturnType<typeof original.agentPathsForProjectPath>
+      : original.agentPathsForProjectPath(projectPath)),
   };
 });
-beforeEach(() => { remote.isRemote = false; });
+vi.mock('../../src/main/remote/host-attachments', () => ({
+  copyAttachmentsToHost: async (_projectPath: string, localPaths: string[]) => {
+    remote.copied.push(...localPaths);
+    const reason = remote.failure;
+    return reason ? localPaths.map((localPath) => ({ hostPath: `/srv/app/${localPath.split(/[\\/]/).pop()}`, reason })) : [];
+  },
+}));
+beforeEach(() => { remote.isRemote = false; remote.copied.length = 0; remote.failure = null; });
 // The task's Design agent, as the send from its own agent finds it (#1449): whether Settings names
 // one, the session a start answers with, and the column its task sits in.
 const designAgent = vi.hoisted(() => ({
@@ -63,6 +72,7 @@ import path from 'node:path';
 import { afterEach } from 'vitest';
 import { RefusalError } from '../../src/shared/error-reporting/refusal';
 import { PasteSubmitError } from '../../src/main/pty/terminal-submit';
+import { pastedImageTempDir } from '../../src/main/ipc/helpers/clipboard-image';
 import { buildVersionFor, noteBuildSave } from '../../src/main/artifacts/local/artifact-builds';
 import { sendArtifactMessage, type ArtifactDeliveryScope } from '../../src/main/artifacts/local/artifact-delivery';
 import { briefInFirstMessage, DESIGN_AGENT_REMINDER } from '../../src/main/artifacts/design-agent-prompt';
@@ -219,18 +229,85 @@ describe('the capture the view sends', () => {
     expect(pasted[0]).toContain(`.kangentic/sessions/${sessionId}/captures/${files[0]}`);
   });
 
-  it('is left out for a remote project, whose agent is on a host this file is not on', async () => {
+  it('is copied to the host of a remote project and named by its path there', async () => {
     remote.isRemote = true;
     const { pasted, context } = rig(() => Promise.resolve());
     await sendArtifactMessage(context, scopeInProject('task-capture-remote'), { ...notes('bluer'), capturePngBase64 });
-    expect(fs.existsSync(capturesOf())).toBe(false);
-    expect(pasted[0]).not.toContain('captures/');
+    expect(remote.copied).toHaveLength(1);
+    expect(pasted[0]).toContain(`/srv/app/${path.basename(remote.copied[0])}`);
+  });
+
+  it('is left out when the host did not take it, and the notes still go', async () => {
+    remote.isRemote = true;
+    remote.failure = 'The host is not connected.';
+    const { pasted, context } = rig(() => Promise.resolve());
+    await sendArtifactMessage(context, scopeInProject('task-capture-no-host'), { ...notes('bluer'), capturePngBase64 });
+    expect(pasted[0]).toContain('bluer');
+    expect(pasted[0]).not.toContain('/srv/app/');
   });
 
   it('is removed again when the paste fails', async () => {
     const { context } = rig(() => Promise.reject(new Error('the terminal closed')));
     await expect(sendArtifactMessage(context, scopeInProject('task-capture-lost'), { ...notes('lost'), capturePngBase64 })).rejects.toThrow('the terminal closed');
     expect(fs.readdirSync(capturesOf())).toEqual([]);
+  });
+});
+
+describe('images from the message box', () => {
+  const sessionId = '0a1b2c3d-0000-4000-8000-000000000002';
+  let root: string;
+  let projectPath: string;
+  beforeEach(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'kng-delivery-images-'));
+    projectPath = path.join(root, 'project');
+    vi.spyOn(os, 'tmpdir').mockReturnValue(root);
+    fs.mkdirSync(pastedImageTempDir(), { recursive: true });
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 3 });
+  });
+
+  const saved = (name: string): string => {
+    const filePath = path.join(pastedImageTempDir(), name);
+    fs.writeFileSync(filePath, name);
+    return filePath;
+  };
+  const scope = (taskId: string): ArtifactDeliveryScope => ({ ...scopeFor(taskId, () => Promise.resolve(sessionId)), projectPath });
+  const imagesOnly = (images: Array<{ number: number; path: string }>) => ({ ...notes(''), notes: [], images });
+
+  it('go alone or beside notes, each copied beside the session and named by its number', async () => {
+    const { pasted, context } = rig(() => Promise.resolve());
+    const result = await sendArtifactMessage(context, scope('task-images'), imagesOnly([{ number: 1, path: saved('pasted-image-1-0.png') }]));
+    expect(result).toEqual({ outcome: 'sent', sessionId });
+    const [, agentPath] = /Image 1: @(\S+)/.exec(pasted[0]) ?? [];
+    expect(agentPath).toContain(`.kangentic/sessions/${sessionId}/captures/`);
+    expect(fs.readFileSync(path.join(projectPath, agentPath), 'utf8')).toBe('pasted-image-1-0.png');
+  });
+
+  it('that are gone are counted, and a message of nothing else is refused', async () => {
+    const { pasted, context } = rig(() => Promise.resolve());
+    const gone = path.join(pastedImageTempDir(), 'pasted-image-2-0.png');
+    const result = await sendArtifactMessage(context, scope('task-images-gone'), { ...notes('bluer'), images: [{ number: 1, path: gone }, { number: 2, path: saved('pasted-image-3-0.png') }] });
+    expect(result).toEqual({ outcome: 'sent', sessionId, imagesNotSent: [1] });
+    expect(pasted[0]).toContain('Image 2: @');
+    expect(pasted[0]).not.toContain('Image 1: @');
+    await expect(sendArtifactMessage(context, scope('task-images-gone'), imagesOnly([{ number: 1, path: gone }]))).rejects.toBeInstanceOf(RefusalError);
+  });
+
+  it('are never read from outside the pasted-image folder', async () => {
+    const { context } = rig(() => Promise.resolve());
+    const outside = path.join(root, 'pasted-image-9.png');
+    fs.writeFileSync(outside, 'secret');
+    await expect(sendArtifactMessage(context, scope('task-images-outside'), imagesOnly([{ number: 1, path: outside }]))).rejects.toThrow('Write a note first');
+  });
+
+  it('wait in the box when the message is held for the next agent', async () => {
+    const { context } = taskAgentRig(true);
+    const own = { ...scope('task-images-held'), designAgentSession: () => Promise.resolve(null) };
+    const image = { number: 1, path: saved('pasted-image-4-0.png') };
+    expect(await sendArtifactMessage(context, own, { ...notes('bluer'), images: [image] })).toEqual({ outcome: 'held', sessionId: null, imagesNotSent: [1] });
+    await expect(sendArtifactMessage(context, own, imagesOnly([image]))).rejects.toBeInstanceOf(RefusalError);
   });
 });
 

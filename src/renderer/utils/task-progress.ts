@@ -2,6 +2,7 @@ import { useCallback, useMemo } from 'react';
 import { i18n } from '@lingui/core';
 import { msg } from '@lingui/core/runtime-macro';
 import { useSessionStore } from '../stores/session-store';
+import { shownActivitySessionId } from '../stores/session-store/design-agent-session';
 import { useBoardStore } from '../stores/board-store';
 import type { Session, SessionUsage, ActivityState, SessionDisplayState, SwimlaneRole } from '../../shared/types';
 import type { SessionLifecyclePhase } from '../../shared/sessions/session-resume-eligibility';
@@ -299,6 +300,10 @@ export function getTaskProgress(inputs: {
 /**
  * React hook for TaskCard progress state. Subscribes to minimal store slices.
  * Replaces useSessionDisplayState + manual subscriptions.
+ *
+ * A running session whose turn ended reads as working while the task's Design agent works
+ * (`shownActivitySessionId`). Only `activity` follows it, never `kind`: a menu acts on the
+ * task's own session.
  */
 export function useTaskProgress(taskId: string, sessionId: string | undefined): SessionDisplayState {
   const taskSession = useSessionStore(
@@ -327,9 +332,11 @@ export function useTaskProgress(taskId: string, sessionId: string | undefined): 
   );
   const activity = useSessionStore(
     useCallback(
-      (s: ReturnType<typeof useSessionStore.getState>) =>
-        sessionId ? s.sessionActivity[sessionId] : undefined,
-      [sessionId],
+      (s: ReturnType<typeof useSessionStore.getState>) => {
+        const shownSessionId = shownActivitySessionId(s, taskId, sessionId);
+        return shownSessionId ? s.sessionActivity[shownSessionId] : undefined;
+      },
+      [sessionId, taskId],
     ),
   );
   const spawnProgressLabel = useSessionStore(

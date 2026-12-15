@@ -11,6 +11,7 @@ import type { LocalArtifactsChangedEvent } from '../../../shared/types';
 import { designAgentChoice } from '../../../shared/artifacts/design-agent-choice';
 import { useConfigStore } from '../../stores/config-store';
 import { useSessionStore } from '../../stores/session-store';
+import { isTaskPoppedOut } from '../../pop-out/task-popped-out';
 import { getLastFocusedTerminalSessionId } from '../../utils/dictation-target';
 import { claimArrivalFocus, focusIsInTypingSurface } from '../../utils/terminal-arrival-focus';
 import { msSinceTerminalKeydown } from '../../utils/terminal-typing';
@@ -60,6 +61,8 @@ const pendingOpens = new Map<string, () => void>();
 
 export function openArtifactsForAgent({ opens, shows, taskId, artifactId, projectId }: LocalArtifactsChangedEvent): void {
   if ((!opens && !shows) || artifactId === null) return;
+  // The task has a window of its own, which hears the same push and shows it there.
+  if (isTaskPoppedOut(projectId, taskId)) return;
   pendingOpens.get(taskId)?.();
   // A terminal's keys are stamped already; another field's are counted from the ask on.
   let lastFieldKeyAt = performance.now();

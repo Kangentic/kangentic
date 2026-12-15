@@ -1478,24 +1478,23 @@ describe('registerAllIpc idempotency', () => {
     async function lookupWith(openKeys: string[]) {
       const { registerAllIpc, getSessionManager } = await import('../../src/main/ipc/register-all');
       const { popOutWindowManager } = await import('../../src/main/pop-out/pop-out-window-manager');
-      const { popOutInstanceKey } = await import('../../src/shared/pop-out/pop-out');
       wired.loadedConfig.value = { workspaceByProject: {} };
       vi.spyOn(popOutWindowManager, 'listOpenKeys').mockReturnValue(openKeys);
       registerAllIpc(makeMockWindow(1));
       const setter = vi.mocked(getSessionManager().setTaskWindowLookup);
-      return { lookup: setter.mock.calls[0][0] as (projectId: string, taskId: string) => boolean, popOutInstanceKey };
+      return { lookup: setter.mock.calls[0][0] as (projectId: string, taskId: string) => boolean };
     }
 
-    it('counts a task with its Artifacts view popped out as open', async () => {
-      const { popOutInstanceKey } = await import('../../src/shared/pop-out/pop-out');
-      const { lookup } = await lookupWith([popOutInstanceKey('artifacts', { projectId: 'project-1', taskId: 'task-1' })]);
+    it('counts a task popped out into its own window as open', async () => {
+      const { taskDetailPopOutKey } = await import('../../src/shared/pop-out/pop-out');
+      const { lookup } = await lookupWith([taskDetailPopOutKey('project-1', 'task-1')]);
 
       expect(lookup('project-1', 'task-1')).toBe(true);
     }, 30000);
 
-    it('does not count another task or another project\'s Artifacts window', async () => {
-      const { popOutInstanceKey } = await import('../../src/shared/pop-out/pop-out');
-      const { lookup } = await lookupWith([popOutInstanceKey('artifacts', { projectId: 'project-1', taskId: 'task-1' })]);
+    it('does not count another task or another project\'s own window', async () => {
+      const { taskDetailPopOutKey } = await import('../../src/shared/pop-out/pop-out');
+      const { lookup } = await lookupWith([taskDetailPopOutKey('project-1', 'task-1')]);
 
       expect(lookup('project-1', 'task-2')).toBe(false);
       expect(lookup('project-2', 'task-1')).toBe(false);

@@ -94,7 +94,6 @@ export function panelArrivalSessionId(): string | null {
     dialogSessionIds: sessionState.dialogSessionIds,
     remoteDetailTaskIds: sessionState.remoteDetailTaskIds,
     mobileTerminalStreamedSessionIds: sessionState.mobileTerminalStreamedSessionIds,
-    terminalsElsewhere: sessionState.terminalsElsewhere,
   });
   return derivePanelSessionId({
     activeSessionId: sessionState.activeSessionId,

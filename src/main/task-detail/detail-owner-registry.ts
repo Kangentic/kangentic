@@ -28,11 +28,12 @@ export function detailKey(projectId: string, taskId: string): string {
 }
 
 /**
- * Which SURFACE hosts a detail. All three can live in the main window, so a
+ * Which SURFACE hosts a detail. The first three can live in the main window, so a
  * webContents id alone cannot tell the board's window layer from the monitor's or
- * the Workflows page's - they would all answer the same mount push.
+ * the Workflows page's - they would all answer the same mount push. `task-pop-out`
+ * is a task popped out into an OS window that shows nothing else (#1457).
  */
-export type DetailHost = 'board' | 'monitor' | 'workflows';
+export type DetailHost = 'board' | 'monitor' | 'workflows' | 'task-pop-out';
 
 /** Who currently holds a task detail. */
 export interface DetailOwner {
@@ -42,7 +43,7 @@ export interface DetailOwner {
 
 /** What main decided should happen to a task detail. */
 export type DetailDestination =
-  /** The requester already holds it; its window was focused, nothing remounts. */
+  /** The requester or the task's own pop-out holds it; that window was focused, nothing remounts. */
   | { kind: 'focused-existing'; owner: DetailOwner }
   /** The requester mounts it. `closedElsewhere` names the host that gave it up. */
   | { kind: 'open-here'; owner: DetailOwner; closedElsewhere: DetailOwner | null };
@@ -144,6 +145,10 @@ export class DetailOwnerRegistry {
    * monitor's copy. One rule in one direction, rather than a placement heuristic
    * the user has to predict.
    *
+   * A task popped out into its own window is the one exception: that window IS the
+   * detail, so asking for the task anywhere brings it forward. Taking it back would
+   * close the window the user made for it, and closing it is what hands it back.
+   *
    * Pure: it reads the registry but does not mutate it, so the caller routes
    * first and claims only once a host has actually mounted.
    */
@@ -154,9 +159,10 @@ export class DetailOwnerRegistry {
     };
     const existing = this.owners.get(detailKey(input.projectId, input.taskId));
 
-    if (existing
+    const heldByRequester = existing !== undefined
       && existing.webContentsId === requester.webContentsId
-      && existing.host === requester.host) {
+      && existing.host === requester.host;
+    if (existing && (heldByRequester || existing.host === 'task-pop-out')) {
       // Re-asking the surface that already has it: focus, never remount. A
       // remount would tear down and re-attach a live agent's terminal.
       this.record({

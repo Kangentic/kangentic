@@ -133,6 +133,7 @@ describe('agent-reachable window opens declare their origin', () => {
       'src/renderer/components/monitor/useMonitorDetailOwnership.ts',
       'src/renderer/components/workflows/useWorkflowsDetailOwnership.ts',
       'src/renderer/hooks/useAgentDrivenInvalidation.ts',
+      'src/renderer/pop-out/useTaskPopOutOwnership.ts',
       'src/renderer/stores/board-store/archived-tasks-slice.ts',
       'src/renderer/window-manager/bridge/useBrowserPaneRequestBridge.ts',
       'src/renderer/window-manager/bridge/useTaskDetailWindowBridge.ts',

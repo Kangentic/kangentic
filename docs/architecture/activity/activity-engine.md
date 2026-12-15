@@ -142,7 +142,10 @@ Three top-level states:
   an `activity-reason` of a waiting session. It leaves out what the notifier leaves out (a
   workflow's own agent, the idle that ends a turn which moved its own task, a running workflow
   step between turns), except a step the board has stopped, which only a person can move. It
-  touches the OS only when the number changes.
+  touches the OS only when the number changes. While a task's Design agent works, the desktop
+  notification, the badge and the phone's `turn-complete` push all wait for it
+  (`src/main/notifications/design-agent-hold.ts`): the task is not waiting on the user until both
+  agents have stopped. The held notice goes out once, when the Design agent stops.
 - **`permission`** - agent paused waiting on the user: a question it asked or an approval it wants. Distinct from `idle` so the UI can render a different affordance (the speech bubble or the quartered shield against the envelope). Both notification channels bucket it WITH `idle` through `requiresUserInteraction`; only the alert text differs. What the wait is for rides on its reason, not on a fourth state (see [The kind of a wait](#the-kind-of-a-wait)).
 
 ## ActivityReason (discriminated union)

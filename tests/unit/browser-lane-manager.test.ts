@@ -610,6 +610,18 @@ describe('one-shot snapshot and still pages', () => {
     expect(window.setContentSize).not.toHaveBeenCalled();
   });
 
+  it('a still page tells its work which frames on it did not load, each once, and never a replaced load', async () => {
+    const failed = await withArtifactStillPage(stillInput, async (_guest, _resize, failedFrames) => {
+      const listener = vi.mocked(created[0].window.webContents.on).mock.calls.find(([event]) => event === 'did-fail-load')?.[1] as (...values: unknown[]) => void;
+      listener({}, -27, 'ERR_BLOCKED_BY_RESPONSE', 'http://127.0.0.1/frames/x.html', false);
+      listener({}, -27, 'ERR_BLOCKED_BY_RESPONSE', 'http://127.0.0.1/frames/x.html', false);
+      listener({}, -3, 'ERR_ABORTED', 'http://127.0.0.1/frames/moved.html', false);
+      listener({}, -2, 'ERR_FAILED', 'http://127.0.0.1/viewer', true);
+      return failedFrames();
+    });
+    expect(failed).toEqual(['http://127.0.0.1/frames/x.html']);
+  });
+
   it('a sweep of the lanes destroys a still in flight, and the call then fails cleanly', async () => {
     let releaseLoad = (): void => undefined;
     loadGate = () => new Promise<void>((resolve) => { releaseLoad = resolve; });

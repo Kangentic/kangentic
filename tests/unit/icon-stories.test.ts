@@ -48,13 +48,12 @@ const ICON_STORIES: Readonly<Record<string, IconStory>> = {
       'components/dialogs/task-detail/ArtifactsHeaderButton.tsx',
       'components/dialogs/task-detail/TaskDetailHeader.tsx',
       'components/settings/AppSettingsPanel.tsx',
-      'pop-out/PopOutWindowFrame.tsx',
     ],
   },
   Tag: { story: 'task labels', files: ['components/dialogs/board-manager/ConditionList.tsx'] },
   LineSquiggle: { story: 'draw a mark by hand', files: ['components/artifacts/view/ArtifactToolbar.tsx'] },
   SquareMousePointer: { story: 'pick one element on a page', files: ['components/artifacts/view/ArtifactToolbar.tsx', 'components/browser/annotations/AnnotationComposer.tsx'] },
-  Square: { story: 'maximize a window', files: ['components/layout/TitleBar.tsx', 'pop-out/PopOutWindowFrame.tsx'] },
+  Square: { story: 'maximize a window', files: ['components/layout/TitleBar.tsx', 'pop-out/PopOutWindowControls.tsx'] },
   AppWindow: {
     story: 'an app window',
     files: [
@@ -102,7 +101,10 @@ const ICON_STORIES: Readonly<Record<string, IconStory>> = {
       'components/workflows/WorkflowInspector.tsx',
     ],
   },
-  StickyNote: { story: 'a task', files: ['components/settings/AppSettingsPanel.tsx'] },
+  StickyNote: {
+    story: 'a task',
+    files: ['components/settings/AppSettingsPanel.tsx', 'pop-out/PopOutWindowFrame.tsx', 'pop-out/roots/PopOutTaskDetailRoot.tsx'],
+  },
   Settings2: {
     story: 'the Column Manager',
     files: ['components/board/ColumnHeaderMenu.tsx', 'components/board/ViewToggle.tsx', 'components/dialogs/BoardManagerDialog.tsx'],

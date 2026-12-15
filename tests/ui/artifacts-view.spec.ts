@@ -128,7 +128,7 @@ async function openTaskWindow(withArtifacts: boolean | Record<string, unknown>, 
   return page;
 }
 
-interface ViewerStub { setLiveCalls: number; shows: number; resets: number; fits: number; focuses: number; glides: string[]; tools: string[]; marks: { number: number; pending?: boolean; rects?: unknown[] }[] }
+interface ViewerStub { setLiveCalls: number; shows: number; resets: number; widthFits: number; fits: number; focuses: number; glides: string[]; tools: string[]; marks: { number: number; pending?: boolean; rects?: unknown[] }[] }
 type ViewerStubWindow = Window & { __viewerStub: ViewerStub; __pushViewerEvent: (event: unknown) => void; __mockArtifactPick: unknown };
 
 /** The mock has no viewer page: stand in for its commands, its event queue, and where its marks are. */
@@ -136,7 +136,7 @@ async function stubViewer(page: Page): Promise<void> {
   await page.getByTestId('artifact-viewer-webview').waitFor({ state: 'attached' });
   await page.evaluate(() => {
     const element = document.querySelector('[data-testid="artifact-viewer-webview"]') as HTMLElement & { executeJavaScript: (code: string) => Promise<unknown>; getWebContentsId: () => number };
-    const state = { queued: [] as unknown[], waiter: null as ((events: unknown[]) => void) | null, setLiveCalls: 0, shows: 0, resets: 0, fits: 0, focuses: 0, glides: [] as string[], tools: [] as string[], marks: [] as { number: number; pending?: boolean }[] };
+    const state = { queued: [] as unknown[], waiter: null as ((events: unknown[]) => void) | null, setLiveCalls: 0, shows: 0, resets: 0, widthFits: 0, fits: 0, focuses: 0, glides: [] as string[], tools: [] as string[], marks: [] as { number: number; pending?: boolean }[] };
     const host = window as unknown as { __viewerStub: typeof state; __pushViewerEvent: (event: unknown) => void };
     host.__viewerStub = state;
     host.__pushViewerEvent = (event) => {
@@ -158,9 +158,13 @@ async function stubViewer(page: Page): Promise<void> {
         state.resets += 1;
         return Promise.resolve({ x: 0, y: 0, zoom: 1 });
       }
-      if (code.includes('.fit(')) {
+      if (code.includes('.fitView(')) {
         state.fits += 1;
-        return Promise.resolve({ x: 0, y: 0, zoom: 0.8, fitted: true });
+        return Promise.resolve({ x: 0, y: 0, zoom: 0.8, fit: 'view' });
+      }
+      if (code.includes('.fitWidth(')) {
+        state.widthFits += 1;
+        return Promise.resolve({ x: 0, y: 0, zoom: 0.9, fit: 'width' });
       }
       if (code.includes('.glideTo(')) state.glides.push(code);
       const tool = /\.setTool\("(\w+)"\)$/.exec(code);
@@ -195,7 +199,6 @@ test.describe('Artifacts view', () => {
     const toggle = page.getByTestId('artifacts-view-toggle');
     await toggle.click();
     await expect(page.getByTestId('artifacts-view-empty')).toBeVisible();
-    await expect(page.getByTestId('artifacts-view')).toHaveAttribute('data-layout', 'full');
     await expect(page.getByTestId('task-detail-body-slot')).toHaveAttribute('inert', '');
 
     await test.step('a file sent to a host shows what has crossed, and Cancel keeps nothing and says nothing', async () => {
@@ -522,6 +525,72 @@ test.describe('Artifacts view', () => {
     });
   });
 
+  test('images: a paste or a drop on the message box becomes a row with a thumbnail, sent by its path', async () => {
+    const page = await openTaskWindow(true);
+    await page.getByTestId('artifacts-view-toggle').click();
+    await page.getByTestId('artifacts-view-card').first().click();
+    const box = page.getByTestId('artifact-notes');
+    const field = page.getByTestId('artifact-notes-input');
+    const notes = page.getByTestId('artifact-note');
+    const sends = () => page.evaluate(() => (window as unknown as { __mockArtifactSends?: Array<{ input: { notes: Array<{ number: number; text: string }>; images: Array<{ number: number; path: string }> } }> }).__mockArtifactSends ?? []);
+    /** One event carrying a file, as a browser makes it for a paste or a drag over `testId`. */
+    const carry = (testId: string, type: string, mediaType: string) => page.evaluate(async ({ target, eventType, fileType }) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 120;
+      canvas.height = 300;
+      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+      const transfer = new DataTransfer();
+      transfer.items.add(new File([blob as Blob], 'shot', { type: fileType }));
+      const init = { bubbles: true, cancelable: true };
+      const event = eventType === 'paste'
+        ? new ClipboardEvent(eventType, { ...init, clipboardData: transfer })
+        : new DragEvent(eventType, { ...init, dataTransfer: transfer });
+      document.querySelector(`[data-testid="${target}"]`)?.dispatchEvent(event);
+    }, { target: testId, eventType: type, fileType: mediaType });
+
+    await test.step('a paste adds Image 1, whose tip shows the whole image', async () => {
+      await field.fill('Like this');
+      await carry('artifact-notes-input', 'paste', 'image/png');
+      await expect(notes).toHaveCount(1);
+      await expect(notes.nth(0)).toContainText('Image 1');
+      await expect(field).toHaveValue('Like this');
+      await notes.nth(0).getByTestId('artifact-note-image').hover();
+      await expect(page.getByTestId('artifact-note-image-whole')).toBeVisible();
+    });
+
+    await test.step('an image held over the box lights it, and any other file does not', async () => {
+      await carry('artifact-notes', 'dragover', 'text/plain');
+      await expect(box).not.toHaveAttribute('data-image-over');
+      await carry('artifact-notes', 'dragover', 'image/png');
+      await expect(page.getByTestId('artifact-notes-drop-hint')).toHaveText('Drop to add it as a note');
+      await carry('artifact-notes', 'drop', 'image/png');
+      await expect(box).not.toHaveAttribute('data-image-over');
+      await expect(notes).toHaveCount(2);
+      await expect(notes.nth(1)).toContainText('Image 2');
+    });
+
+    await test.step('a drop beside the box does nothing', async () => {
+      await carry('artifacts-view', 'drop', 'image/png');
+      await carry('artifact-notes', 'drop', 'text/plain');
+      await expect(notes).toHaveCount(2);
+    });
+
+    await test.step('a send held for the next agent keeps the images, and one an agent takes clears them', async () => {
+      await page.evaluate(() => { (window as unknown as { __mockArtifactSendResult: unknown }).__mockArtifactSendResult = { outcome: 'held', sessionId: null, imagesNotSent: [1, 2] }; });
+      await field.press('Enter');
+      await expect.poll(async () => (await sends()).length).toBe(1);
+      const [first] = await sends();
+      // The message is the third row, after the two images.
+      expect(first.input.notes.map((note) => [note.number, note.text])).toEqual([[3, 'Like this']]);
+      expect(first.input.images.map((image) => image.number)).toEqual([1, 2]);
+      await expect(notes).toHaveCount(2);
+      await page.evaluate(() => { (window as unknown as { __mockArtifactSendResult: unknown }).__mockArtifactSendResult = { outcome: 'sent', sessionId: 'session-1' }; });
+      await field.press('Enter');
+      await expect(notes).toHaveCount(0);
+      await page.evaluate(() => { delete (window as unknown as { __mockArtifactSendResult?: unknown }).__mockArtifactSendResult; });
+    });
+  });
+
   test('notes: a mark opens a field beside it, Enter adds the note, Escape drops only the mark, and Enter in the message field sends all', async () => {
     test.setTimeout(45_000);
     const page = await openTaskWindow(true);
@@ -678,9 +747,10 @@ test.describe('Artifacts view', () => {
       await expect.poll(sentTool).toBe('draw');
     });
 
-    await test.step('the zoom control: the percentage goes to 100%, and Fit view stays lit until a drag or a second click', async () => {
+    await test.step('the zoom control: the percentage goes to 100%, and one fit at a time stays lit until a drag or a second click', async () => {
       const percent = page.getByTestId('artifact-zoom-value');
       const fitView = page.getByTestId('artifact-fit-view');
+      const fitWidth = page.getByTestId('artifact-fit-width');
       const size = async () => {
         const box = await page.getByTestId('artifact-zoom').boundingBox();
         return [box?.x, box?.width];
@@ -703,15 +773,22 @@ test.describe('Artifacts view', () => {
       expect(await size()).toEqual(atFull);
       await push({ type: 'view', x: 0, y: 40, zoom: 0.8 });
       await expect(fitView).toHaveAttribute('aria-pressed', 'false');
-      await push({ type: 'view', x: 0, y: 0, zoom: 0.8, fitted: true });
+      await push({ type: 'view', x: 0, y: 0, zoom: 0.8, fit: 'view' });
+      await expect(fitView).toHaveAttribute('aria-pressed', 'true');
+      await fitWidth.click();
+      await expect(percent).toHaveText('90%');
+      await expect(fitWidth).toHaveAttribute('aria-pressed', 'true');
+      await expect(fitView).toHaveAttribute('aria-pressed', 'false');
+      expect(await size()).toEqual(atFull);
+      await fitView.click();
       await expect(fitView).toHaveAttribute('aria-pressed', 'true');
       await fitView.click();
       await expect(percent).toHaveText('100%');
       await expect(fitView).toHaveAttribute('aria-pressed', 'false');
       expect(await page.evaluate(() => {
-        const { resets, fits } = (window as unknown as ViewerStubWindow).__viewerStub;
-        return { resets, fits };
-      })).toEqual({ resets: 2, fits: 1 });
+        const { resets, widthFits, fits } = (window as unknown as ViewerStubWindow).__viewerStub;
+        return { resets, widthFits, fits };
+      })).toEqual({ resets: 2, widthFits: 1, fits: 2 });
     });
 
     await test.step('the draft is still there after the overview and back', async () => {
@@ -861,10 +938,10 @@ test.describe('Artifacts view', () => {
     const overviewTiles = page.locator('[data-testid="artifacts-view-new-canvas"], [data-testid="artifacts-view-card"]');
     await expect(overviewTiles.first()).toHaveAttribute('data-testid', 'artifacts-view-new-canvas');
     // Pop-out belongs to an open artifact, so no strip stands empty above the cards.
-    await expect(page.getByTestId('pop-out-button-artifacts')).toHaveCount(0);
+    await expect(page.getByTestId('pop-out-button-task-detail')).toHaveCount(0);
     await page.getByTestId('artifacts-view-new-canvas').click();
     await expect(page.getByTestId('artifact-pill')).toContainText('Untitled canvas');
-    await expect(page.getByTestId('pop-out-button-artifacts')).toBeVisible();
+    await expect(page.getByTestId('pop-out-button-task-detail')).toBeVisible();
     await expect(page.getByTestId('artifact-version-chip')).toHaveText('v1');
     await page.getByTestId('artifacts-view-back').click();
     await expect(cards).toHaveCount(2);
@@ -916,6 +993,8 @@ test.describe('Artifacts view', () => {
       expect(await insideCanvas(page.getByTestId('artifacts-view-new-canvas'))).toBe(true);
       expect(await insideCanvas(cards.last())).toBe(true);
       await expect(page.getByTestId('artifact-fit-view')).toHaveAttribute('aria-pressed', 'true');
+      // The cards wrap to the width by themselves.
+      await expect(page.getByTestId('artifact-fit-width')).toHaveCount(0);
       await expect(page.getByTestId('artifact-zoom-value')).toHaveText(`${Math.round(fittedZoom * 100)}%`);
     });
 
@@ -1227,57 +1306,157 @@ test.describe('Artifacts view', () => {
     });
   });
 
-  test('a terminal a popped-out Artifacts window holds is not drawn in the task window', async () => {
+  test('Open in new window takes the whole task, on the artifact, version and place on screen, and closing it reads the view back', async () => {
     const page = await openTaskWindow(true);
-    const pushHeld = (sessionIds: string[]) => page.evaluate((held) => {
-      (window as unknown as { __mockTerminalsElsewhere: (ids: string[]) => void }).__mockTerminalsElsewhere(held);
-    }, sessionIds);
-    const taskWindow = page.getByTestId('task-detail-dialog');
-    await expect(taskWindow.locator('.xterm')).toHaveCount(1);
-    await pushHeld(['sess-art']);
-    await expect(page.getByTestId('task-terminal-elsewhere')).toHaveText('Open in the Artifacts window');
-    await expect(page.locator('.xterm')).toHaveCount(0);
-    await pushHeld([]);
-    await expect(taskWindow.locator('.xterm')).toHaveCount(1);
+    await page.getByTestId('artifacts-view-toggle').click();
+    const popOut = page.getByTestId('pop-out-button-task-detail');
+    await expect(page.getByTestId('artifacts-view-card').first()).toBeVisible();
+    await expect(popOut).toHaveCount(0);
+    await page.getByTestId('artifacts-view-card').first().click();
+    await stubViewer(page);
+    await page.getByTestId('artifact-version-chip').click();
+    await page.getByTestId('artifact-version-row').filter({ hasText: 'v2' }).click();
+    await expect(page.getByTestId('artifact-version-chip')).toContainText('v2');
+    await page.evaluate(() => (window as unknown as ViewerStubWindow).__pushViewerEvent({ type: 'view', x: 12, y: 34, zoom: 0.5 }));
+
+    const opened = () => page.evaluate(() => (window as unknown as { __mockPopOut: { getCalls: () => { type: string; kind: string; params: unknown }[] } }).__mockPopOut.getCalls().filter((call) => call.type === 'open'));
+    await expect.poll(() => page.evaluate(() => {
+      const stores = (window as unknown as { __zustandStores: { session: { getState: () => { artifactsPlace: Record<string, { zoom: number }> } } } }).__zustandStores;
+      return stores.session.getState().artifactsPlace['task-art']?.zoom ?? null;
+    })).toBe(0.5);
+    await popOut.click();
+    await expect.poll(async () => (await opened()).length).toBe(1);
+    expect((await opened())[0]).toMatchObject({
+      kind: 'task-detail',
+      params: {
+        taskId: 'task-art', projectId: PROJECT_ID, taskDisplayId: 1, taskTitle: 'Artifacts task',
+        artifactId: LOCAL_ARTIFACTS['task-art'][0].id, version: 2, place: { x: 12, y: 34, zoom: 0.5 },
+      },
+    });
+
+    // The window saved its own view, so the board reads the task's again once it closes.
+    const firePopOuts = (keys: string[]) => page.evaluate((openKeys) => {
+      (window as unknown as { __mockFirePopOutChanged: (keys: string[]) => void }).__mockFirePopOutChanged(openKeys);
+    }, keys);
+    const artifactsOpen = () => page.evaluate(() => {
+      const stores = (window as unknown as { __zustandStores: { session: { getState: () => { artifactsOpenTasks: Set<string> } } } }).__zustandStores;
+      return stores.session.getState().artifactsOpenTasks.has('task-art');
+    });
+    const card = page.locator('[data-task-id="task-art"]');
+    // The panel's selected session outlines its card too, so nothing is selected here.
+    await page.evaluate(() => {
+      const stores = (window as unknown as { __zustandStores: { session: { setState: (patch: { activeSessionId: null }) => void } } }).__zustandStores;
+      stores.session.setState({ activeSessionId: null });
+    });
+    await expect(card).not.toHaveClass(/border-fg-faint/);
+    await firePopOuts([`task-detail:${PROJECT_ID}:task-art`]);
+    await expect(card, 'the card keeps the open-window outline').toHaveClass(/border-fg-faint/);
+    await page.evaluate(([projectId, taskId]) => window.electronAPI.tasks.setDetailViewState(taskId, JSON.stringify({ artifactsOpen: false }), projectId), [PROJECT_ID, 'task-art']);
+    expect(await artifactsOpen()).toBe(true);
+    await firePopOuts([]);
+    await expect.poll(artifactsOpen).toBe(false);
+    await expect(card).not.toHaveClass(/border-fg-faint/);
   });
 
-  test('popped out: the agent bar opens its terminal, and the Timeline keeps Escape from closing the window', async () => {
+  test('popped out: the whole task opens on its Artifacts view, the button shows its agent and comes back, and Escape yields to the terminal', async () => {
+    test.setTimeout(45_000);
     await waitForViteReady(VITE_URL);
     const browser = await chromium.launch({ headless: true });
     browsers.push(browser);
-    const page = await (await browser.newContext({ viewport: { width: 1100, height: 800 } })).newPage();
+    const page = await (await browser.newContext({ viewport: { width: 1200, height: 820 } })).newPage();
     await page.addInitScript({ path: MOCK_SCRIPT });
-    await page.addInitScript(preConfigScript(LOCAL_ARTIFACTS));
+    await page.addInitScript(preConfigScript(TWO_ARTIFACTS));
     await page.addInitScript(`
-      window.electronAPI.popOut.descriptor = { kind: 'artifacts', params: { taskId: 'task-art', projectId: '${PROJECT_ID}' } };
+      window.electronAPI.popOut.descriptor = { kind: 'task-detail', params: {
+        taskId: 'task-art', projectId: '${PROJECT_ID}', taskDisplayId: 1, taskTitle: 'Artifacts task',
+        artifactId: '${LOCAL_ARTIFACTS['task-art'][0].id}', version: 2,
+      } };
       window.__windowCloses = 0;
+      window.__windowMaximizes = 0;
+      window.__windowMinimizes = 0;
       window.electronAPI.window.close = function () { window.__windowCloses += 1; };
+      window.electronAPI.window.maximize = function () { window.__windowMaximizes += 1; };
+      window.electronAPI.window.minimize = function () { window.__windowMinimizes += 1; };
     `);
     await gotoVite(page, VITE_URL);
     const closes = () => page.evaluate(() => (window as unknown as { __windowCloses: number }).__windowCloses);
+    const chip = page.getByTestId('artifact-version-chip');
 
-    await page.getByTestId('artifacts-view-card').first().click();
-    await stubViewer(page);
-    await expect(page.getByTestId('pop-out-button-artifacts')).toHaveCount(0);
+    await test.step('it opens on the artifact and version, under the task\'s own header', async () => {
+      await stubViewer(page);
+      await expect(chip).toContainText('v2');
+      await expect(page.getByTestId('task-detail-titlebar')).toHaveCount(1);
+      await expect(page.getByTestId('task-detail-titlebar')).toContainText('Artifacts task');
+      await expect(page.getByTestId('pop-out-button-task-detail')).toHaveCount(0);
+      await expect(page.getByTestId('task-detail-maximize')).toHaveCount(0);
+      await expect(page.getByTestId('task-detail-close')).toHaveCount(0);
+      const [bar, frame] = await Promise.all([page.getByTestId('task-detail-titlebar').boundingBox(), page.getByTestId('task-detail-dialog').boundingBox()]);
+      expect(bar?.y ?? 99).toBeLessThan(4);
+      expect(frame?.width ?? 0).toBeGreaterThan(1190);
+      expect(frame?.height ?? 0).toBeGreaterThan(810);
+    });
 
-    await test.step("the bar names the task's own agent, and opens its terminal here", async () => {
-      await expect(page.locator('.xterm')).toHaveCount(0);
-      await page.getByTestId('artifact-agent-drawer-handle').click();
-      await expect(page.getByTestId('artifact-agent-drawer-body').locator('.xterm')).toHaveCount(1);
-      await page.getByTestId('artifact-agent-drawer-handle').click();
-      await expect(page.locator('.xterm')).toHaveCount(0);
+    await test.step('this window reports the task as its own', async () => {
+      await expect.poll(() => page.evaluate((key) => {
+        const api = window.electronAPI.taskDetailOwnership as unknown as { __owners: Record<string, { host: string }> };
+        return api.__owners[key]?.host ?? null;
+      }, `${PROJECT_ID}:task-art`)).toBe('task-pop-out');
+    });
+
+    await test.step('the header\'s minimize, maximize and close act on the OS window', async () => {
+      await page.getByTestId('task-detail-titlebar').getByRole('button', { name: 'Minimize' }).click();
+      expect(await page.evaluate(() => (window as unknown as { __windowMinimizes: number }).__windowMinimizes)).toBe(1);
+      await page.getByTestId('task-detail-titlebar').getByRole('button', { name: 'Maximize' }).click();
+      expect(await page.evaluate(() => (window as unknown as { __windowMaximizes: number }).__windowMaximizes)).toBe(1);
+      await page.getByTestId('popout-close').click();
+      await expect.poll(closes).toBe(1);
+      await page.evaluate(() => { (window as unknown as { __windowCloses: number }).__windowCloses = 0; });
+    });
+
+    await test.step('an agent\'s kangentic_artifact_open lands in this window', async () => {
+      const show = (artifactId: string) => page.evaluate(([projectId, shown]) => {
+        (window as unknown as { __mockAgentShowsArtifact: (projectId: string, taskId: string, artifactId: string, version: number | null) => void }).__mockAgentShowsArtifact(projectId, 'task-art', shown, null);
+      }, [PROJECT_ID, artifactId]);
+      await show('art-notes');
+      await expect(page.getByTestId('artifacts-view')).toContainText('Release notes');
+      await show('art-pricing');
+      await expect(page.getByTestId('artifacts-view')).toContainText('Pricing page');
+      await stubViewer(page);
+      await page.getByTestId('artifact-version-chip').click();
+      await page.getByTestId('artifact-version-row').filter({ hasText: 'v2' }).click();
+      await expect(chip).toContainText('v2');
+      await expect(page.getByTestId('artifact-version-row')).toHaveCount(0);
     });
 
     await test.step('the keys step the Timeline, and Escape closes it but not the window', async () => {
       const slider = page.getByTestId('artifact-timeline-slider');
       await page.getByTestId('artifacts-view-timeline').click();
-      await expect(slider).toHaveAttribute('aria-valuetext', 'v3');
-      await page.keyboard.press('ArrowLeft');
       await expect(slider).toHaveAttribute('aria-valuetext', 'v2');
+      await page.keyboard.press('ArrowLeft');
+      await expect(slider).toHaveAttribute('aria-valuetext', 'v1');
       await page.keyboard.press('Escape');
       await expect(page.getByTestId('artifact-timeline')).toHaveCount(0);
-      await expect(page.getByTestId('artifact-version-chip')).toContainText('v3');
       expect(await closes()).toBe(0);
+    });
+
+    await test.step("the Artifacts button shows the task's agent, whose terminal keeps Escape", async () => {
+      await page.getByTestId('artifacts-view-toggle').click();
+      await expect(page.getByTestId('artifacts-view')).toHaveCount(0);
+      const terminal = page.getByTestId('task-detail-dialog').locator('.xterm');
+      await expect(terminal).toHaveCount(1);
+      await terminal.locator('.xterm-helper-textarea').focus();
+      await page.keyboard.press('Escape');
+      expect(await closes()).toBe(0);
+      await expect(page.getByTestId('task-detail-dialog')).toBeVisible();
+    });
+
+    await test.step('a second press comes back to the same artifact', async () => {
+      await page.getByTestId('artifacts-view-toggle').click();
+      await expect(chip).toBeVisible();
+    });
+
+    await test.step('Escape with nothing to close closes the window', async () => {
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
       await page.keyboard.press('Escape');
       await expect.poll(closes).toBe(1);
     });
@@ -1749,7 +1928,7 @@ test.describe('Artifacts view', () => {
     await test.step('the button opens the view over the form', async () => {
       await toggle.click();
       await expect(page.getByTestId('artifacts-view-empty')).toBeVisible();
-      await expect(view).toHaveAttribute('data-layout', 'full');
+      await expect(view).toBeVisible();
       await expect(form).toHaveAttribute('inert', '');
     });
 

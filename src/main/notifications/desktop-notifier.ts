@@ -48,6 +48,7 @@
  */
 import { msg } from '@lingui/core/runtime-macro';
 import { translateText } from '../i18n/main-i18n';
+import type { DesignAgentHold } from './design-agent-hold';
 import { requiresUserInteraction } from '../../shared/activity-engine/activity-state';
 import { COMMAND_TERMINAL_NOTIFICATION_TASK_ID } from '../../shared/notifications/notification-constants';
 import { PTY_HOST_LOST_EXIT_CODE, PTY_HOST_LOST_NOTICE_WINDOW_MS } from '../../shared/pty/pty-host';
@@ -83,6 +84,11 @@ export interface DesktopNotifierOptions {
    * (`own-call-turn-wait.ts`), so it raises no idle notice.
    */
   isSessionInOwnCall?: (sessionId: string) => boolean;
+  /**
+   * Keeps an idle notice while the task's Design agent works, and sends it when that
+   * agent stops. This notifier owns it, and disposes it with itself.
+   */
+  designAgentHold?: Pick<DesignAgentHold, 'hold' | 'dispose'>;
   showNotification: (input: NotificationInput) => void;
 }
 
@@ -176,6 +182,9 @@ export class DesktopNotifier {
     // that turn belongs to the call. A permission prompt in it still notifies.
     // activity-state-ok: granular, only the idle half is the call's.
     if (state === 'idle' && this.options.isSessionInOwnCall?.(sessionId)) return;
+    // Before the focus gate, which is asked again when the notice goes out.
+    // activity-state-ok: granular, a prompt is never held.
+    if (state === 'idle' && this.options.designAgentHold?.hold(sessionId, () => this.handleActivity(sessionId, state, reason))) return;
     if (!this.shouldNotify(`idle:${sessionId}`, session.projectId)) return;
     // A running workflow task's idle is its step check's to report: a wait on
     // the user at once, a stall only once recovery runs out. A permission
@@ -282,6 +291,7 @@ export class DesktopNotifier {
       return;
     }
     if (!config.desktop.onAgentIdle) return;
+    if (notice.sessionId && this.options.designAgentHold?.hold(notice.sessionId, () => this.notifyWorkflowTask(notice), true)) return;
     const cooldownKey = `idle:${notice.sessionId ?? notice.taskId}`;
     if (!this.shouldNotify(cooldownKey, notice.projectId)) return;
     this.notify(cooldownKey, 'onAgentIdle', title, translateText(msg`${{ place }}. Waiting on you: ${{ reason }}`), notice.projectId, notice.taskId);
@@ -336,6 +346,7 @@ export class DesktopNotifier {
       this.options.sessionManager.off('activity', this.onActivity);
       this.options.sessionManager.off('exit', this.onExit);
     }
+    this.options.designAgentHold?.dispose();
     this.cooldowns.clear();
   }
 }

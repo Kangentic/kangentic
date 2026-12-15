@@ -36,11 +36,16 @@ export interface SurfaceDescriptor<K extends PopOutKind = PopOutKind> {
    *  that is adopted later has it done. It runs in a window nobody sees, so it
    *  starts nothing that keeps running. */
   prewarm?: () => void;
+  /** The root draws this window's title bar, so the frame draws none. */
+  ownsTitleBar?: boolean;
+  /** How Escape closes the window, for a root whose content may ask first
+   *  (unsaved edits). Omitted, Escape closes it at once. */
+  requestClose?: () => void;
   /** The in-app surface this pop-out is mutually exclusive with, or null for an
    *  ADDITIVE surface with no exclusive in-app counterpart (a 'changes-file'
    *  window must never unmount the inline diff pane it was opened from). See the
    *  carve-out in .claude/rules/pop-out-surface-registry.md. */
-  inAppSurface: 'stats-overlay' | 'task-changes' | 'browser-pane' | 'monitor-overlay' | 'knowledge-graph-overlay' | 'command-terminal-panel' | 'workflows-overlay' | 'shell-pane' | 'artifacts-view' | null;
+  inAppSurface: 'stats-overlay' | 'task-changes' | 'browser-pane' | 'monitor-overlay' | 'knowledge-graph-overlay' | 'command-terminal-panel' | 'workflows-overlay' | 'shell-pane' | 'task-detail-window' | null;
 }
 
 // Heterogeneous registry: each entry is fully typed via SurfaceDescriptor<K> at its

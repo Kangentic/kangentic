@@ -96,6 +96,20 @@ export function buildBriefMessage(message: string, about: ArtifactMessageBrief =
 /** Characters an agent's prompt reads as a command when a message opens with one. */
 const OPENS_A_COMMAND = /^[/!#&]/;
 
+/** An image the owner sent with a message, by the path the agent opens. */
+export interface ArtifactMessageImage {
+  number: number;
+  path: string;
+}
+
+/** One line per image, named by the number its row shows in the message box. */
+function imageLines(images: readonly ArtifactMessageImage[]): string[] {
+  return images.length === 0 ? [] : [
+    images.length === 1 ? 'The owner attached an image:' : 'The owner attached these images:',
+    ...images.map((image) => `Image ${image.number}: @${image.path}`),
+  ];
+}
+
 /** The notes of one message: the marked ones, and what the owner typed with no mark. */
 function splitNotes(notes: readonly ArtifactNoteInput[]): { marked: ArtifactNoteInput[]; unmarked: ArtifactNoteInput[]; place: 'above' | 'below' } {
   const unmarked = notes.filter((note) => note.board === null);
@@ -123,7 +137,7 @@ function withOwnersWords(wrapper: readonly string[], { unmarked, place }: Return
  * what a Design agent is told about its job (`design-agent-prompt.ts`) and the
  * design guide.
  */
-export function buildNotesMessage(artifact: LocalArtifact, version: number | 'original' | null, notes: readonly ArtifactNoteInput[], capturePath: string | null, about: ArtifactMessageBrief = {}): string {
+export function buildNotesMessage(artifact: LocalArtifact, version: number | 'original' | null, notes: readonly ArtifactNoteInput[], capturePath: string | null, about: ArtifactMessageBrief = {}, images: readonly ArtifactMessageImage[] = []): string {
   const split = splitNotes(notes);
   const { marked, unmarked, place } = split;
   const where = `${versionLabel(version)} of the local artifact "${artifact.name}"`;
@@ -132,7 +146,9 @@ export function buildNotesMessage(artifact: LocalArtifact, version: number | 'or
   const lines = [
     tag,
     ...briefLines(about),
-    marked.length === 0
+    notes.length === 0
+      ? `The owner sent ${images.length === 1 ? 'an image' : 'images'} about ${where}, with no text.`
+      : marked.length === 0
       ? `The owner wrote the text ${place} about ${where}.`
       : `The owner left ${marked.length === 1 ? 'a note' : `${marked.length} notes`} on ${where}${unmarked.length > 0 ? `, and wrote the text ${place}` : ''}.`,
     marked.length === 0
@@ -146,6 +162,7 @@ export function buildNotesMessage(artifact: LocalArtifact, version: number | 'or
   const otherVersions = [...new Set(unmarked.flatMap((note) => note.version === undefined ? [] : [versionLabel(note.version)]))];
   if (otherVersions.length > 0) lines.push(`Some of the text ${place} is about ${otherVersions.join(' and ')}.`);
   if (capturePath) lines.push(marked.length > 0 ? `The view with each note's numbered mark: @${capturePath}` : `The view as the owner saw it: @${capturePath}`);
+  lines.push(...imageLines(images));
   if (marked.length > 0) lines.push(...noteLines(marked));
   lines.push('</artifact>');
   return withOwnersWords(lines, split);
@@ -191,7 +208,7 @@ export function buildPublishMessage(artifact: LocalArtifact, version: number, pu
  * The strict v1 instructions (#1370 [34]): rebuild the Original as it is,
  * layout first, before any change. Notes ride along as the first change.
  */
-export function buildEditMessage(artifact: LocalArtifact, notes: readonly ArtifactNoteInput[], capturePath: string | null, about: ArtifactMessageBrief = {}): string {
+export function buildEditMessage(artifact: LocalArtifact, notes: readonly ArtifactNoteInput[], capturePath: string | null, about: ArtifactMessageBrief = {}, images: readonly ArtifactMessageImage[] = []): string {
   const split = splitNotes(notes);
   const { marked, unmarked, place } = split;
   const original = artifact.original;
@@ -222,7 +239,10 @@ export function buildEditMessage(artifact: LocalArtifact, notes: readonly Artifa
       ? `Once it matches, make the changes in the text ${place} too.`
       : `Once it matches, make ${unmarked.length > 0 ? `the changes in the text ${place} and these` : 'these changes'} too:`);
     if (capturePath) lines.push(marked.length > 0 ? `The Original with each note's numbered mark: @${capturePath}` : `The Original as the owner saw it: @${capturePath}`);
+    lines.push(...imageLines(images));
     if (marked.length > 0) lines.push(...noteLines(marked));
+  } else if (images.length > 0) {
+    lines.push(`Once it matches, make what the owner's ${images.length === 1 ? 'image shows' : 'images show'} too.`, ...imageLines(images));
   }
   lines.push('</artifact>');
   return withOwnersWords(lines, split);

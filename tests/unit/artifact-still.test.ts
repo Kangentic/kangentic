@@ -37,12 +37,14 @@ const page = vi.hoisted(() => ({
   captureHangs: 0,
   /** A viewer URL whose page throws before it draws anything. */
   brokenUrl: null as string | null,
+  /** The addresses of the frames on the page that did not load. */
+  failedFrames: [] as string[],
 }));
 
 vi.mock('../../src/main/browser/browser-lane-manager', () => ({
   withArtifactStillPage: async (
     input: { height: number; url: string },
-    work: (guest: unknown, resize: (width: number, height: number) => void) => Promise<unknown>,
+    work: (guest: unknown, resize: (width: number, height: number) => void, failedFrames: () => string[]) => Promise<unknown>,
   ) => {
     page.openPages += 1;
     page.mostOpenPages = Math.max(page.mostOpenPages, page.openPages);
@@ -60,7 +62,7 @@ vi.mock('../../src/main/browser/browser-lane-manager', () => ({
 
 const drawOn = vi.hoisted(() => async (
     input: { height: number },
-    work: (guest: unknown, resize: (width: number, height: number) => void) => Promise<unknown>,
+    work: (guest: unknown, resize: (width: number, height: number) => void, failedFrames: () => string[]) => Promise<unknown>,
   ): Promise<unknown> => {
     page.height = input.height;
     page.width = (input as { width?: number }).width ?? 1280;
@@ -103,7 +105,7 @@ const drawOn = vi.hoisted(() => async (
       page.resizes.push([width, height]);
       page.width = width;
       page.height = height;
-    });
+    }, () => page.failedFrames);
   });
 
 const { artifactPicture, artifactStill, CAPTURE_QUEUE_RELEASE_MS, cropOnPage, draftPicture, keptStillCache, PictureCaptureFailed, PictureSelectorMiss } = await import('../../src/main/artifacts/local/artifact-still');
@@ -196,6 +198,13 @@ describe('artifactPicture', () => {
     const picture = await artifactPicture(artifact, viewerUrl, 1, 0, { x: 100, y: 50, width: 200, height: 80 });
     expect(picture).not.toBeNull();
     expect(page.capturedRects).toEqual([{ x: 84, y: 34, width: 232, height: 112 }]);
+  });
+
+  it('names a frame that did not load by its file in the artifact, and one elsewhere by its address', async () => {
+    page.failedFrames = ['http://127.0.0.1:53245/a/token/v1.rmk2x9f0a/frames/plan%20card.html', 'https://example.com/a'];
+    expect((await artifactPicture(artifact, viewerUrl, 1, 0))?.failedFrames).toEqual(['frames/plan card.html', 'https://example.com/a']);
+    page.failedFrames = [];
+    expect((await artifactPicture(artifact, viewerUrl, 1, 0))?.failedFrames).toEqual([]);
   });
 
   it('draws nothing for a box off the page', async () => {

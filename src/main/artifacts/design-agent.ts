@@ -375,7 +375,9 @@ export function registerDesignAgentLifecycle(context: IpcContext): void {
   // Idle too long, with its task closed. It has no task row to pause, so it
   // ends, and the next one carries its conversation on.
   context.sessionManager.on('idle-timeout', (sessionId: string) => {
-    if (!context.sessionManager.getSession(sessionId)?.designAgentFor || !mayEndIdle(context, sessionId)) return;
+    const taskId = context.sessionManager.getSession(sessionId)?.designAgentFor;
+    if (!taskId || !mayEndIdle(context, sessionId)) return;
+    console.log(`[DESIGN-AGENT] ended idle: idle timeout (task ${taskId.slice(0, 8)}, session ${sessionId.slice(0, 8)})`);
     endDesignAgentSession(context, sessionId).catch((error: unknown) => {
       designAgentReporter.report(error, { tags: { stage: 'idle_end' } });
     });

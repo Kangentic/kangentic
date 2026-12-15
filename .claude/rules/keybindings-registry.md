@@ -38,7 +38,8 @@ the same array.
     the conflict checker can warn against them.
   - Structural Escape, in three shapes. A dialog's own dismissal (BaseDialog's Escape), a
     pop-out window's own dismissal (`PopOutWindowFrame`'s bubble-phase Escape closes the OS
-    window, guarded so open overlays, DOM windows, and focused text fields keep their Escape),
+    window, guarded so open overlays, DOM windows, and focused text fields keep their Escape;
+    it is the only Escape in a task's own window, where `TaskDetailWindow` adds none),
     and a TRANSIENT IN-GESTURE cancel that must beat the dialog dismissal to the event: BrowserPane's
     Esc-ends-Mark, `useWindowDrag`'s Esc-cancels-drag, the Command Terminal panel's move and
     resize (`CommandTerminalPanel.tsx`), its rail's edge drag (`useCommandTerminalRail.ts`) and its

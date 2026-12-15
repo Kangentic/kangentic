@@ -69,6 +69,35 @@ describe('AppBadge', () => {
     expect(show).not.toHaveBeenCalled();
   });
 
+  it('counts a task only once its Design agent stops, a stopped one too, and a prompt at once', async () => {
+    const { emitter, sessions, activity, reasons, show } = setup();
+    sessions.push(
+      session({ id: 'a', taskId: 'task-a' }),
+      session({ id: 'design', taskId: 'made-up', transient: true, designAgentFor: 'task-a' }),
+    );
+    activity.a = 'idle';
+    reasons.a = { kind: 'idle', since: 1, stopped: true };
+    activity.design = 'thinking';
+    emitter.emit('activity');
+    await flushRecount();
+    expect(show).not.toHaveBeenCalled();
+
+    activity.a = 'permission';
+    emitter.emit('activity');
+    await flushRecount();
+    expect(show).toHaveBeenLastCalledWith(1);
+
+    activity.a = 'idle';
+    emitter.emit('activity');
+    await flushRecount();
+    expect(show).toHaveBeenLastCalledWith(0);
+
+    activity.design = 'idle';
+    emitter.emit('activity');
+    await flushRecount();
+    expect(show).toHaveBeenLastCalledWith(1);
+  });
+
   it('leaves out a workflow agent, and counts a Command Terminal', async () => {
     const { emitter, sessions, activity, show } = setup();
     sessions.push(session({ id: 'a', workflowId: 'workflow-1' }), session({ id: 'b', transient: true }));

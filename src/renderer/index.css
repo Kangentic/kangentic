@@ -1697,3 +1697,13 @@
 .markdown-alert-warning { --markdown-alert-color: var(--kng-chart-3); }
 .markdown-alert-caution { --markdown-alert-color: var(--kng-danger); }
 
+/* A title bar drawn by a window's own content (a popped-out task's header): it drags the OS
+   window, and every control in it still takes a click. The list is the one a task window's own
+   drag skips (`TaskDetailWindow`). Windows and Linux send no hover inside a drag region, so a
+   pill whose tip says something the bar does not show carries `data-no-drag`. */
+.os-title-bar {
+  -webkit-app-region: drag;
+}
+.os-title-bar :is(button, a, input, textarea, select, [role="button"], [role="menuitem"], [contenteditable="true"], [data-no-drag]) {
+  -webkit-app-region: no-drag;
+}

@@ -10,14 +10,21 @@
  *
  * This is not the Browser pane's `annotation-model`: a note here is on one
  * board, which is what the message an agent reads names (`formatNote` in main).
+ *
+ * An image pasted or dropped into the message box is a note too (#1457). It holds a place in the
+ * list like any other, and its own "Image N" counts images alone.
  */
 
 import { VIEWER_MAX_STROKES, type ViewerMark, type ViewerPoint, type ViewerRect, type ViewerVersionRef } from '../../../../shared/artifacts/artifact-viewer-protocol';
 import { boxAround, shapeBoxes, strokesBox } from '../../../../shared/artifacts/artifact-marks';
-import type { ArtifactBoardSize, ArtifactNoteInput } from '../../../../shared/types';
+import { MAX_MESSAGE_IMAGES } from '../../../../shared/artifacts/local-artifacts';
+import type { ArtifactBoardSize, ArtifactImageInput, ArtifactNoteInput } from '../../../../shared/types';
 
 /** The most notes one Send carries, as main keeps (`artifact-delivery.ts`). */
 export const MAX_VIEW_NOTES = 50;
+
+/** The most images one Send carries. */
+export const MAX_VIEW_IMAGES = MAX_MESSAGE_IMAGES;
 
 /** The most elements one mark holds. */
 export const MAX_MARK_PICKS = 12;
@@ -39,9 +46,22 @@ export interface ArtifactNoteMark {
   boardSize?: ArtifactBoardSize;
 }
 
+/**
+ * The image an image note carries: the saved PNG, and a small picture of it for the row. The whole
+ * image is never kept here, since the draft is saved with the view's state.
+ */
+export interface ArtifactNoteImage {
+  path: string;
+  thumbnail: string;
+  width: number;
+  height: number;
+}
+
 export interface ArtifactViewNote {
   id: string;
+  /** Empty on an image note. */
   text: string;
+  image?: ArtifactNoteImage;
   /** The version the note was written on. */
   version: ViewerVersionRef;
   mark: ArtifactNoteMark | null;
@@ -170,6 +190,21 @@ export function addNote(draft: ArtifactNotesDraft, text: string, version: Viewer
   };
 }
 
+function imageCount(draft: ArtifactNotesDraft): number {
+  return draft.notes.filter((note) => note.image).length;
+}
+
+/** An image becomes the next note. It takes no mark: a waiting one stays for the note typed at it. */
+export function addImageNote(draft: ArtifactNotesDraft, image: ArtifactNoteImage, version: ViewerVersionRef, id: string): ArtifactNotesDraft {
+  if (draft.notes.length >= MAX_VIEW_NOTES || imageCount(draft) >= MAX_VIEW_IMAGES) return draft;
+  return { ...draft, notes: [...draft.notes, { id, text: '', image, version, mark: null }] };
+}
+
+/** What each image note is called, by its id: "Image 1" counts images apart from the text notes. */
+export function imageNumbers(notes: readonly ArtifactViewNote[]): Map<string, number> {
+  return new Map(notes.filter((note) => note.image).map((note, index) => [note.id, index + 1]));
+}
+
 /** A note's text rewritten. Blank text leaves it as it was. */
 export function updateNote(draft: ArtifactNotesDraft, noteId: string, text: string): ArtifactNotesDraft {
   const trimmed = text.trim();
@@ -238,11 +273,22 @@ function roundedRect(rect: ViewerRect): ViewerRect {
   return { x: Math.round(rect.x), y: Math.round(rect.y), width: Math.round(rect.width), height: Math.round(rect.height) };
 }
 
-/** The notes as main reads them, numbered in order. */
+/** The note whose version the message names: the first with text, or the first image when there is none. */
+function leadNote(draft: ArtifactNotesDraft): ArtifactViewNote | undefined {
+  return draft.notes.find((note) => !note.image) ?? draft.notes[0];
+}
+
+/** The images as main reads them, each under the number its row shows. */
+export function imagesToSend(draft: ArtifactNotesDraft): ArtifactImageInput[] {
+  return draft.notes.flatMap((note) => (note.image ? [note.image.path] : [])).map((path, index) => ({ number: index + 1, path }));
+}
+
+/** The text notes as main reads them, numbered as the list shows them: an image note takes a number too. */
 export function notesToSend(draft: ArtifactNotesDraft): ArtifactNoteInput[] {
   // The message names the first note's version; a note written on another one says its own.
-  const messageVersion = draft.notes[0]?.version;
-  return draft.notes.map((note, index) => {
+  const messageVersion = leadNote(draft)?.version;
+  return draft.notes.flatMap((note, index) => {
+    if (note.image) return [];
     const mark = note.mark;
     const rect = mark ? markRect(mark) : null;
     // Several elements are one CSS selector list, and their texts one line. A box that held no
@@ -251,7 +297,7 @@ export function notesToSend(draft: ArtifactNotesDraft): ArtifactNoteInput[] {
     const elementText = mark?.picks?.map((pick) => pick.elementText).filter(Boolean).join('; ');
     // Each shape drawn, whole: a line drawn in from past the board's edge says where it came from.
     const drawn = mark?.strokes ? shapeBoxes(mark.strokes).map(roundedRect) : [];
-    return {
+    return [{
       number: index + 1,
       text: note.text,
       board: mark ? mark.board : null,
@@ -262,13 +308,13 @@ export function notesToSend(draft: ArtifactNotesDraft): ArtifactNoteInput[] {
       ...(drawn.length > 0 ? { drawn } : {}),
       ...(drawn.length > 0 && mark?.boardSize ? { boardSize: mark.boardSize } : {}),
       ...(note.version !== messageVersion ? { version: note.version } : {}),
-    };
+    }];
   });
 }
 
-/** The version the notes were written on, which the message names: the first note's. */
+/** The version the notes were written on, which the message names. */
 export function notesVersion(draft: ArtifactNotesDraft, shown: ViewerVersionRef): ViewerVersionRef {
-  return draft.notes[0]?.version ?? shown;
+  return leadNote(draft)?.version ?? shown;
 }
 
 const isFiniteNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
@@ -332,6 +378,15 @@ function readBoardSize(value: unknown): ArtifactBoardSize | undefined {
     : undefined;
 }
 
+function readImage(value: unknown): ArtifactNoteImage | undefined {
+  if (typeof value !== 'object' || value === null) return undefined;
+  const image = value as Record<string, unknown>;
+  return typeof image.path === 'string' && typeof image.thumbnail === 'string' && image.thumbnail.startsWith('data:image/')
+    && isFiniteNumber(image.width) && isFiniteNumber(image.height) && image.width > 0 && image.height > 0
+    ? { path: image.path, thumbnail: image.thumbnail, width: image.width, height: image.height }
+    : undefined;
+}
+
 /** A saved draft read back, checked field by field: it is JSON from disk. */
 export function readNotesDraft(value: unknown): ArtifactNotesDraft {
   if (typeof value !== 'object' || value === null) return EMPTY_NOTES_DRAFT;
@@ -341,7 +396,13 @@ export function readNotesDraft(value: unknown): ArtifactNotesDraft {
     for (const entry of draft.notes.slice(0, MAX_VIEW_NOTES)) {
       if (typeof entry !== 'object' || entry === null) continue;
       const note = entry as Record<string, unknown>;
-      if (typeof note.id !== 'string' || typeof note.text !== 'string' || note.text.trim() === '' || !isVersionRef(note.version)) continue;
+      if (typeof note.id !== 'string' || typeof note.text !== 'string' || !isVersionRef(note.version)) continue;
+      const image = readImage(note.image);
+      if (image) {
+        notes.push({ id: note.id, text: '', image, version: note.version, mark: null });
+        continue;
+      }
+      if (note.text.trim() === '') continue;
       notes.push({ id: note.id, text: note.text, version: note.version, mark: readMark(note.mark) });
     }
   }

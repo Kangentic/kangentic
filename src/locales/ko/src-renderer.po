@@ -675,7 +675,7 @@ msgctxt "mouse button, drawn as a key chip after Ctrl or Cmd"
 msgid "Click"
 msgstr "클릭"
 
-#: src/renderer/pop-out/PopOutWindowFrame.tsx
+#: src/renderer/pop-out/PopOutWindowControls.tsx
 #, fuzzy
 msgid "Close"
 msgstr "닫기"
@@ -1037,6 +1037,11 @@ msgstr "레이아웃을 저장할 수 없음"
 #, fuzzy
 msgid "Couldn't save the task"
 msgstr "작업을 저장할 수 없음"
+
+#: src/renderer/utils/terminal-file-place.ts
+#, fuzzy
+msgid "Couldn't send the file to the host"
+msgstr "파일을 호스트로 보낼 수 없음"
 
 #: src/renderer/hooks/usePromptSender.ts
 #, fuzzy
@@ -1454,7 +1459,7 @@ msgstr "메인 프로세스가 변경됨"
 msgid "Make a first commit so each task gets its own worktree."
 msgstr "각 작업이 자체 작업 트리를 갖도록 첫 커밋을 만드세요."
 
-#: src/renderer/pop-out/PopOutWindowFrame.tsx
+#: src/renderer/pop-out/PopOutWindowControls.tsx
 #, fuzzy
 msgid "Maximize"
 msgstr "최대화"
@@ -1490,7 +1495,7 @@ msgstr "마이크 액세스가 거부되었습니다. OS 설정에서 허용하�
 msgid "Middle Click"
 msgstr "가운데 버튼 클릭"
 
-#: src/renderer/pop-out/PopOutWindowFrame.tsx
+#: src/renderer/pop-out/PopOutWindowControls.tsx
 #, fuzzy
 msgid "Minimize"
 msgstr "최소화"
@@ -2097,6 +2102,11 @@ msgstr "계정 전환됨"
 msgid "Switching account"
 msgstr "계정 전환 중"
 
+#: src/renderer/pop-out/useTaskPopOutOwnership.ts
+#, fuzzy
+msgid "Task"
+msgstr "작업"
+
 #: src/renderer/stores/board-store/task-completion-slice.ts
 #, fuzzy
 msgid "Task completed"
@@ -2292,7 +2302,7 @@ msgstr "이 프로젝트는 더 이상 Kangentic에 없습니다."
 msgid "This task is no longer available."
 msgstr "이 작업은 더 이상 사용할 수 없습니다."
 
-#: src/renderer/pop-out/roots/PopOutArtifactsRoot.tsx
+#: src/renderer/pop-out/roots/PopOutTaskDetailRoot.tsx
 msgid "This task is no longer on the board"
 msgstr ""
 

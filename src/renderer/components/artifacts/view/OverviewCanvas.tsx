@@ -266,7 +266,7 @@ export function OverviewCanvas({ ownsKeys, children }: OverviewCanvasProps) {
         </div>
       </div>
       <div className="pointer-events-none absolute bottom-3 right-3 z-20">
-        <ZoomControl zoom={shown.zoom} fitted={shown.fitted} onReset={glideToReset} onFit={glideToFit} />
+        <ZoomControl zoom={shown.zoom} fit={shown.fitted ? 'view' : null} onReset={glideToReset} onFitView={glideToFit} />
       </div>
     </div>
   );

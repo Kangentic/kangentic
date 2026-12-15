@@ -91,11 +91,6 @@ export const IPC = {
   ARTIFACTS_LIVE_LINK_GUEST: 'artifacts:liveLinkGuest',
   ARTIFACTS_PICK_ELEMENT: 'artifacts:pickElement',
   ARTIFACTS_LIVE_LINK_ESCAPE: 'artifacts:liveLinkEscape',
-  // A popped-out view's drawer reports the terminals it shows, and main tells
-  // the other windows to let go of them: one PTY takes one xterm.
-  ARTIFACTS_HOLD_TERMINALS: 'artifacts:holdTerminals',
-  ARTIFACTS_GET_TERMINALS_ELSEWHERE: 'artifacts:getTerminalsElsewhere',
-  ARTIFACTS_TERMINALS_ELSEWHERE: 'artifacts:terminalsElsewhere',
   // A popped-out view's Choose agent: Settings > Artifacts, in the main window.
   ARTIFACTS_OPEN_SETTINGS: 'artifacts:openSettings',
   ARTIFACTS_SETTINGS_REQUESTED: 'artifacts:settingsRequested',
@@ -191,6 +186,7 @@ export const IPC = {
   SESSION_LIST: 'session:list',
   SESSION_RESOLVE_LINK_PATHS: 'session:resolveLinkPaths',
   SESSION_REVEAL_LINK_PATH: 'session:revealLinkPath',
+  SESSION_COPY_FILE_TO_HOST: 'session:copyFileToHost',
   SESSION_GET_SCROLLBACK: 'session:getScrollback',
   /**
    * Renderer -> main (send): a renderer asks for its direct port to the pty
@@ -615,6 +611,7 @@ export const IPC = {
   // Clipboard (and the pasted-image temp directory it shares with the drop path)
   CLIPBOARD_READ_IMAGE: 'clipboard:readImage',
   CLIPBOARD_SAVE_IMAGE: 'clipboard:saveImage',
+  CLIPBOARD_READ_SAVED_IMAGE: 'clipboard:readSavedImage',
   CLIPBOARD_WRITE_TEXT: 'clipboard:writeText',
 
   // Browser pane: embedded webview capture-and-send

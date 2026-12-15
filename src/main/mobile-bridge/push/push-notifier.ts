@@ -286,6 +286,8 @@ export interface PushNotifierOptions {
    * check's to report (`notifyWorkflowTask`), so `turn-complete` skips it.
    */
   isWorkflowStepSession?: (sessionId: string) => boolean;
+  /** Keeps a finished turn's notice while the task's Design agent works (`DesignAgentHold`). Answers whether it kept it. */
+  holdForDesignAgent?: (sessionId: string, sendNotice: () => void) => boolean;
   /** Injectable for tests; defaults to the protocol package's sealPushEnvelope. */
   sealEnvelope?: typeof sealPushEnvelope;
   /** Injectable for tests; defaults to the protocol package's sealPushClear. */
@@ -568,7 +570,9 @@ export class PushNotifier {
       if (statsSnapshot?.activity !== 'idle') return;
       // A running workflow task says itself when it needs the user.
       if (this.options.isWorkflowStepSession?.(sessionId)) return;
-      this.notify(sessionId, 'turn-complete', '');
+      const sendNotice = (): void => this.notify(sessionId, 'turn-complete', '');
+      if (this.options.holdForDesignAgent?.(sessionId, sendNotice)) return;
+      sendNotice();
     }, IDLE_SETTLE_MS);
     settleTimer.unref?.();
     this.idleSettleTimers.set(sessionId, settleTimer);

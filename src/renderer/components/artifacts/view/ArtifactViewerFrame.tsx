@@ -111,8 +111,9 @@ export interface ArtifactViewerHandle {
   capture: () => Promise<string | null>;
   /** Glide back to 100%. */
   reset: () => void;
-  /** Glide to the canvas fitted to the view, and keep it fitted until a drag or a zoom. */
-  fit: () => void;
+  /** Glide to the boards as wide as the view, or to every board at once, and keep them fitted until a drag or a zoom. */
+  fitWidth: () => void;
+  fitView: () => void;
   /** Hand the canvas the keyboard, so its zoom keys work once a note is written. */
   focus: () => void;
 }
@@ -179,7 +180,7 @@ export function ArtifactViewerFrame({
   }, []);
   // The canvas says where it is once it rests. A command's own answer is heard at once, so its
   // control does not change a moment after the click.
-  const command = useCallback((name: 'reset' | 'fit') => {
+  const command = useCallback((name: 'reset' | 'fitWidth' | 'fitView') => {
     webviewRef.current?.executeJavaScript<ViewerViewState | undefined>(`window.${VIEWER_GLOBAL}.${name}(${motionReduced()})`).then((view) => {
       if (view) keepView(view);
     }).catch(() => {
@@ -190,7 +191,8 @@ export function ArtifactViewerFrame({
   useImperativeHandle(handleRef, () => ({
     focus: () => webviewRef.current?.focus(),
     reset: () => command('reset'),
-    fit: () => command('fit'),
+    fitWidth: () => command('fitWidth'),
+    fitView: () => command('fitView'),
     glideTo: (number, reduceMotion) => {
       webviewRef.current?.executeJavaScript(`window.${VIEWER_GLOBAL}.glideTo(${JSON.stringify(number)}, ${reduceMotion ? 'true' : 'false'})`).catch(() => {
         // report-ok: the viewer reloaded or detached; a glide is a convenience with nothing to redo
@@ -456,7 +458,7 @@ export function ArtifactViewerFrame({
         });
       }
       else if (event.type === 'view') {
-        keepView({ x: event.x, y: event.y, zoom: event.zoom, ...(event.fitted ? { fitted: true } : {}) });
+        keepView({ x: event.x, y: event.y, zoom: event.zoom, ...(event.fit ? { fit: event.fit } : {}) });
         refreshPlaces();
       }
     };

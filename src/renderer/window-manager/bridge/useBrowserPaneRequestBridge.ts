@@ -36,6 +36,7 @@ import { BROWSER_PANE_OPEN_TIMEOUT_MS, type Task } from '../../../shared/types';
 import { resolvePaneOpenAction } from './pane-open-action';
 import { monitorMountsDetail, taskDetailWindowInput } from './window-parking';
 import { applyAgentPaneOpen } from '../../utils/agent-pane-open';
+import { isTaskPoppedOut } from '../../pop-out/task-popped-out';
 
 /**
  * How long a window born parked may wait for its guest. Past main's own wait on
@@ -137,6 +138,8 @@ export function useBrowserPaneRequestBridge(): void {
       // its key would open a window for a task that does not exist.
       // `useCommandTerminalBrowserBridge` owns those requests.
       if (isCommandTerminalBrowserOwner(taskId)) return;
+      // The task has a window of its own, which hears the same push and mounts the pane there.
+      if (isTaskPoppedOut(projectId, taskId)) return;
       const session = useSessionStore.getState();
 
       // Open the pane BEFORE the window, so a window that mounts as a result
@@ -167,14 +170,14 @@ export function useBrowserPaneRequestBridge(): void {
   useEffect(() => {
     const browser = window.electronAPI?.browser;
     if (!browser?.onPaneCloseRequest) return;
-    return browser.onPaneCloseRequest((_projectId, taskIds) => {
+    return browser.onPaneCloseRequest((projectId, taskIds) => {
       // The ids are computed by main from the pane registry, never re-derived
       // here: `browserOpenTasks` is not project-keyed and the board store only
       // holds the OPEN project's tasks, so a pane retained for a backgrounded
       // project would be invisible to any lookup this renderer could do.
       const setBrowserOpen = useSessionStore.getState().setBrowserOpen;
       for (const taskId of taskIds) {
-        if (!isCommandTerminalBrowserOwner(taskId)) setBrowserOpen(taskId, false);
+        if (!isCommandTerminalBrowserOwner(taskId) && !isTaskPoppedOut(projectId, taskId)) setBrowserOpen(taskId, false);
       }
     });
   }, []);

@@ -174,6 +174,23 @@ async function selectorBox(guest: WebContents, selector: string): Promise<Pictur
   return { x: board.x + left * board.zoom, y: board.y + top * board.zoom, width: width * board.zoom, height: height * board.zoom };
 }
 
+/** One board drawn, and the frames on it that did not load, each by its path in the artifact or its address. */
+export interface DrawnPicture {
+  image: NativeImage;
+  failedFrames: string[];
+}
+
+/** A failed frame as the agent knows it: a file of its own by its path, anything else by its address. */
+function frameName(url: string): string {
+  try {
+    const { pathname, hostname } = new URL(url);
+    const ownFile = hostname === '127.0.0.1' ? /^\/a\/[^/]+\/[^/]+\/(.+)$/.exec(pathname) : null;
+    return ownFile ? decodeURIComponent(ownFile[1]) : url;
+  } catch { // report-ok: an address that does not parse is named as the page wrote it
+    return url;
+  }
+}
+
 /** The page was drawn and Chromium still handed back no picture, twice. Asking again is the fix. */
 export class PictureCaptureFailed extends Error {
   constructor(cause: unknown) {
@@ -224,12 +241,12 @@ async function capturedPage(guest: WebContents, rect: PictureCrop | undefined): 
   }
 }
 
-async function capture(url: string, purpose: StillPurpose, target?: PictureTarget): Promise<NativeImage | null> {
+async function capture(url: string, purpose: StillPurpose, target?: PictureTarget): Promise<DrawnPicture | null> {
   return inCaptureOrder(() => captureNow(url, purpose, target));
 }
 
-async function captureNow(url: string, purpose: StillPurpose, target?: PictureTarget): Promise<NativeImage | null> {
-  return withArtifactStillPage({ url, width: PAGE_WIDTH, height: PAGE_HEIGHT }, async (guest, resize) => {
+async function captureNow(url: string, purpose: StillPurpose, target?: PictureTarget): Promise<DrawnPicture | null> {
+  return withArtifactStillPage({ url, width: PAGE_WIDTH, height: PAGE_HEIGHT }, async (guest, resize, failedFrames) => {
     const deadline = Date.now() + READY_TIMEOUT_MS;
     for (;;) {
       const state: unknown = await guest.executeJavaScript('document.documentElement.dataset.still ?? ""');
@@ -247,13 +264,14 @@ async function captureNow(url: string, purpose: StillPurpose, target?: PictureTa
       if (!rect) return null;
     }
     const image = await capturedPage(guest, rect);
-    return image.isEmpty() ? null : image;
+    return image.isEmpty() ? null : { image, failedFrames: failedFrames().map(frameName) };
   });
 }
 
 async function draw(url: string, boardSized: boolean): Promise<string | null> {
-  const image = await capture(url, boardSized ? 'board' : 'card');
-  if (!image) return null;
+  const drawn = await capture(url, boardSized ? 'board' : 'card');
+  if (!drawn) return null;
+  const { image } = drawn;
   const still = boardSized
     ? image.toJPEG(BOARD_STILL_JPEG_QUALITY)
     : image.resize({ width: CARD_STILL_WIDTH, quality: 'good' }).toJPEG(CARD_STILL_JPEG_QUALITY);
@@ -273,7 +291,7 @@ export async function artifactPicture(
   version: number | 'original',
   board: number,
   target?: PictureTarget,
-): Promise<NativeImage | null> {
+): Promise<DrawnPicture | null> {
   const drawn = drawnVersion(artifact, version);
   if (!drawn) return null;
   const urlFor = await viewerUrl();
@@ -292,7 +310,7 @@ export async function draftPicture(
   urlFor: (query: Record<string, string>) => string,
   board: number,
   target?: PictureTarget,
-): Promise<NativeImage | null> {
+): Promise<DrawnPicture | null> {
   return capture(urlFor({ v: String(DRAFT_PICTURE_VERSION), still: '1', b: String(board) }), 'copy', target);
 }
 

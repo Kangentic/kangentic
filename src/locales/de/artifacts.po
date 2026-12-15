@@ -29,6 +29,16 @@ msgstr ""
 msgid "{count, plural, one {# artifact} other {# artifacts}}"
 msgstr "{count, plural, one {# Artefakt} other {# Artefakte}}"
 
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#, fuzzy
+msgid "{imagesLeft, plural, one {Couldn't send # image} other {Couldn't send # images}}"
+msgstr "{imagesLeft, plural, one {# Bild konnte nicht gesendet werden} other {# Bilder konnten nicht gesendet werden}}"
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#, fuzzy
+msgid "{missed, plural, one {Couldn't add # image} other {Couldn't add # images}}"
+msgstr "{missed, plural, one {# Bild konnte nicht hinzugefügt werden} other {# Bilder konnten nicht hinzugefügt werden}}"
+
 #: src/renderer/components/artifacts/view/ArtifactCard.tsx
 msgid "{name} {label}"
 msgstr ""
@@ -40,6 +50,11 @@ msgstr ""
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 msgid "A file not saved on this computer can be at most {limit}. Save it, then drop it from its folder."
 msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#, fuzzy
+msgid "A message takes up to {MAX_VIEW_IMAGES} images that can be read."
+msgstr "Eine Nachricht nimmt bis zu {MAX_VIEW_IMAGES} lesbare Bilder auf."
 
 #: src/renderer/components/artifacts/ArtifactsField.tsx
 #, fuzzy
@@ -239,6 +254,11 @@ msgstr ""
 msgid "Drop any file here"
 msgstr ""
 
+#: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
+#, fuzzy
+msgid "Drop to add it as a note"
+msgstr "Ablegen, um es als Notiz hinzuzufügen"
+
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 #, fuzzy
 msgid "Edit"
@@ -252,6 +272,11 @@ msgstr ""
 #, fuzzy
 msgid "Fit view"
 msgstr "Ansicht anpassen"
+
+#: src/renderer/components/artifacts/view/ZoomControl.tsx
+#, fuzzy
+msgid "Fit width"
+msgstr "Breite anpassen"
 
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 msgid "Got it"
@@ -273,6 +298,11 @@ msgstr ""
 #: src/renderer/components/artifacts/view/ArtifactCard.tsx
 msgid "Image"
 msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
+#, fuzzy
+msgid "Image {imageNumber}"
+msgstr "Bild {imageNumber}"
 
 #: src/renderer/components/artifacts/view/use-artifact-picture-menu.ts
 msgid "Image copied"
@@ -508,6 +538,11 @@ msgstr ""
 msgid "Show artifacts"
 msgstr ""
 
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#, fuzzy
+msgid "Still in the message box to send again."
+msgstr "Noch im Nachrichtenfeld, zum erneuten Senden."
+
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 msgid "Talk to the agent"
 msgstr ""
@@ -620,6 +655,11 @@ msgstr ""
 #, fuzzy
 msgid "Working"
 msgstr "Arbeitet"
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#, fuzzy
+msgid "Your images wait in the message box until an agent runs."
+msgstr "Deine Bilder warten im Nachrichtenfeld, bis ein Agent läuft."
 
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 msgid "Zoom and pan"

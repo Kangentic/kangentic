@@ -70,6 +70,12 @@ export interface WindowManagerLayerOptions {
    * windows float.
    */
   hostArranged?: boolean;
+  /**
+   * The layer holds one window that fills an OS window of its own: the popped-out
+   * task (`PopOutTaskDetailRoot`). Its title bar is the OS window's, so it drags,
+   * maximizes and closes that window, and it neither snaps nor floats.
+   */
+  ownsOsWindow?: boolean;
 }
 
 /** What a layer's `renderTaskDetail` receives. Mirrors WindowContent's props. */

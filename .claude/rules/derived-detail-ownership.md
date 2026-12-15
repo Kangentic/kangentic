@@ -37,6 +37,9 @@ second time - two xterms on one PTY).
   Removal scoping is what makes a handover converge in either interleaving (a stale report cannot
   erase the new owner); displacement is what lets the requester win, and the caller MUST send
   `DETAIL_CLOSE_HERE` to every displaced owner or the detail ends up mounted twice.
+- **A task in a window of its own keeps it.** Host `task-pop-out` is the one owner a requester does
+  not displace: main brings that window forward and answers `focused-existing`, so a card click,
+  search and a notification never open a second copy.
 - **Abstain rather than report empty** when a host cannot derive its set yet (no open project).
   An empty report is a destructive statement, not a neutral one.
 - **Keep the reconcile order-stable.** `ownedElsewhere` iterates in insertion order and the renderer

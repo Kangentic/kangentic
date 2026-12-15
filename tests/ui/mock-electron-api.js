@@ -3091,12 +3091,13 @@
       },
       // No agent runs in a browser, so a send is held for the next one, as main does with none running.
       // Each send is logged on window.__mockArtifactSends, so a spec reads what main would get.
+      // window.__mockArtifactSendResult answers in place of that, as main does with an agent running.
       send: async function (taskId, input, _projectId) {
         if (!window.__mockArtifactSends) window.__mockArtifactSends = [];
         window.__mockArtifactSends.push({ taskId: taskId, input: JSON.parse(JSON.stringify(input)) });
         // window.__mockArtifactSendGate, a promise, holds the send the way an agent still starting does. One that rejects fails it.
         if (window.__mockArtifactSendGate) await window.__mockArtifactSendGate;
-        return { outcome: 'held', sessionId: null };
+        return window.__mockArtifactSendResult || { outcome: 'held', sessionId: null };
       },
       // Nothing starts in a browser. Each call is logged, so a spec reads when the view asks.
       warmAgent: async function (taskId, _projectId) {
@@ -3233,22 +3234,6 @@
       pickElement: async function () {
         if (typeof window !== 'undefined' && window.__mockArtifactPick) return JSON.parse(JSON.stringify(window.__mockArtifactPick));
         return null;
-      },
-      // A popped-out view's drawer. A spec reads what one reported, and plays
-      // another window's report with __mockTerminalsElsewhere(sessionIds).
-      holdTerminals: async function (sessionIds) {
-        if (typeof window !== 'undefined') {
-          if (!window.__mockHeldTerminals) window.__mockHeldTerminals = [];
-          window.__mockHeldTerminals.push(sessionIds.slice());
-        }
-      },
-      terminalsElsewhere: async function () { return []; },
-      onTerminalsElsewhere: function (callback) {
-        if (typeof window !== 'undefined') window.__mockTerminalsElsewhere = callback;
-        // An unmounted view stops hearing the push, as the preload's listener does.
-        return function () {
-          if (typeof window !== 'undefined' && window.__mockTerminalsElsewhere === callback) window.__mockTerminalsElsewhere = undefined;
-        };
       },
       openSettings: async function () {
         if (typeof window !== 'undefined') window.__mockArtifactsSettingsOpened = true;
@@ -3596,6 +3581,12 @@
         if (!window.__mockRevealedLinkPaths) window.__mockRevealedLinkPaths = [];
         window.__mockRevealedLinkPaths.push({ sessionId: sessionId, printedPath: printedPath });
         return (window.__mockLinkPaths || []).includes(printedPath);
+      },
+      // Every mock session runs on this computer, so nothing is copied. A spec that needs a
+      // host sets window.__mockHostFiles to a function that answers, or rejects, for a path.
+      copyFileToHost: async function (_sessionId, localPath) {
+        const answer = typeof window !== 'undefined' && window.__mockHostFiles;
+        return answer ? answer(localPath) : null;
       },
       // Suspend and resume record, in call order, the project id each was
       // stamped with to window.__mockSuspendCalls / window.__mockResumeCalls as
@@ -9853,6 +9844,10 @@
       saveImage: function (pngBytes) {
         window.electronAPI.clipboard.__saveImageCalls.push(pngBytes ? pngBytes.byteLength : 0);
         return Promise.resolve('/tmp/kangentic-clipboard/pasted-image-normalized.png');
+      },
+      // One transparent pixel, for any path saveImage answers with.
+      readSavedImage: function () {
+        return Promise.resolve('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==');
       },
       // Call log for test assertions. Reset with window.electronAPI.clipboard.__writeTextCalls.length = 0.
       __writeTextCalls: [],

@@ -8,10 +8,9 @@
  * fire `localArtifactEvents`, which this module forwards as `ARTIFACTS_CHANGED`.
  */
 
-import { BrowserWindow, clipboard, ClipboardItem, ipcMain, webContents, type WebContents } from 'electron';
+import { clipboard, ClipboardItem, ipcMain, webContents, type WebContents } from 'electron';
 import { writeClipboardImage } from '../helpers/clipboard-image';
 import { previewStaysInBackground } from '../../background-preview';
-import { TerminalHolds } from '../../artifacts/terminal-holds';
 import { markLiveLinkGuest } from '../../artifacts/local/live-link-guests';
 import { pickBoardElement } from '../../artifacts/local/board-pick';
 import { IPC } from '../../../shared/ipc-channels';
@@ -35,7 +34,6 @@ import { artifactPlaceFor, artifactStoreFor, localArtifactEvents, refreshLocalAr
 import type { LocalArtifactStore } from '../../artifacts/local/local-artifact-store';
 import type { IpcContext } from '../ipc-context';
 import { broadcast } from '../../pop-out/window-broadcast';
-import { recordPush } from '../../diagnostics/ipc-recorder';
 import { withTaskLock } from '../task-lifecycle-lock';
 import { removeArtifactParts, servedViewerUrl } from '../../artifacts/local/artifact-actions';
 
@@ -142,9 +140,9 @@ export function registerLocalArtifactHandlers(context: IpcContext): void {
     const scope = scopeOf(context, projectId, taskId);
     const validArtifactId = artifactIdOf(artifactId);
     const artifact = await recordedArtifact(scope, validArtifactId, drawn === 'original' ? undefined : drawn);
-    const image = await artifactPicture(artifact, () => servedViewerUrl(scope, validArtifactId), drawn, board, validCrop);
-    if (!image) return false;
-    await writeClipboardImage(image, clipboard, (payloads) => new ClipboardItem(payloads));
+    const picture = await artifactPicture(artifact, () => servedViewerUrl(scope, validArtifactId), drawn, board, validCrop);
+    if (!picture) return false;
+    await writeClipboardImage(picture.image, clipboard, (payloads) => new ClipboardItem(payloads));
     return true;
   });
 
@@ -308,18 +306,6 @@ export function registerLocalArtifactHandlers(context: IpcContext): void {
     pickBoardElement(event.sender, webContentsId, frameUrl, x, y, width, height)
   ));
 
-  // A popped-out view's drawer, and the terminals it shows (#1370 [50]).
-  ipcMain.handle(IPC.ARTIFACTS_HOLD_TERMINALS, (event, sessionIds: unknown): void => {
-    if (!Array.isArray(sessionIds) || !sessionIds.every((sessionId): sessionId is string => typeof sessionId === 'string')) {
-      throw new RefusalError('That is not a list of sessions.');
-    }
-    const sender = event.sender;
-    const senderId = sender.id;
-    watchWindowEnd(sender, watchedTerminalHolders, () => {
-      if (terminalHolds.sync(senderId, [])) publishTerminalsElsewhere();
-    });
-    if (terminalHolds.sync(senderId, sessionIds)) publishTerminalsElsewhere();
-  });
   // The Publish buttons a window shows, so a page that lands under one raises no toast (#1370 [85]).
   ipcMain.handle(IPC.ARTIFACTS_SHOW_PUBLISH_BUTTONS, (event, keys: unknown): void => {
     if (!Array.isArray(keys) || !keys.every((key): key is string => typeof key === 'string')) {
@@ -330,7 +316,6 @@ export function registerLocalArtifactHandlers(context: IpcContext): void {
     watchWindowEnd(sender, watchedPublishButtonWindows, () => publishButtonsShown.sync(senderId, []));
     publishButtonsShown.sync(senderId, keys);
   });
-  ipcMain.handle(IPC.ARTIFACTS_GET_TERMINALS_ELSEWHERE, (event): string[] => terminalHolds.heldElsewhere(event.sender.id));
 
   // A popped-out view's Choose agent. A person clicked it, so the main window comes forward.
   ipcMain.handle(IPC.ARTIFACTS_OPEN_SETTINGS, (): void => {
@@ -344,24 +329,8 @@ export function registerLocalArtifactHandlers(context: IpcContext): void {
   });
 }
 
-/** Which terminals each popped-out view shows, across every window. */
-const terminalHolds = new TerminalHolds();
-/** Windows whose end already releases what they hold. */
-const watchedTerminalHolders = new Set<number>();
 /** Windows whose end already clears the Publish buttons they show. */
 const watchedPublishButtonWindows = new Set<number>();
-
-/** Tell each window which terminals the others hold. */
-function publishTerminalsElsewhere(): void {
-  for (const browserWindow of BrowserWindow.getAllWindows()) {
-    if (browserWindow.isDestroyed() || browserWindow.webContents.isDestroyed()) continue;
-    const target = browserWindow.webContents;
-    // Each window gets its own list, so this is no `broadcast`, which records the push itself.
-    const heldElsewhere = terminalHolds.heldElsewhere(target.id);
-    target.send(IPC.ARTIFACTS_TERMINALS_ELSEWHERE, heldElsewhere);
-    recordPush(IPC.ARTIFACTS_TERMINALS_ELSEWHERE, [heldElsewhere]);
-  }
-}
 
 /** A window that reloads, crashes or closes gives back what it reported: `release` runs then. */
 function watchWindowEnd(sender: WebContents, watched: Set<number>, release: () => void): void {

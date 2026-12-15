@@ -23,6 +23,7 @@ import { sendChangesComment } from '../../changes-comments/send-comment';
 import { sendBoardPromptToTask } from '../../board-prompts/send-board-prompt';
 import { planExitTargetFor } from '../helpers/plan-exit-target';
 import { markResumeMiss } from '../helpers/resume-miss';
+import { copyFileToSessionHost } from '../helpers/session-file-delivery';
 import { readTaskLastMessage, readTaskReport, readTaskRoute } from '../helpers/task-report';
 import { announceTaskWrite } from '../helpers/task-write-announce';
 import { handleTaskMove } from './task-move';
@@ -157,6 +158,7 @@ export function registerSessionHandlers(context: IpcContext): void {
     const facts = sessionLinkFacts(context, sessionId);
     return facts ? presentLinkPaths(printedPaths, facts) : printedPaths.map(() => false);
   });
+  ipcMain.handle(IPC.SESSION_COPY_FILE_TO_HOST, (_, sessionId: unknown, localPath: unknown) => copyFileToSessionHost(context, sessionId, localPath));
   ipcMain.handle(IPC.SESSION_REVEAL_LINK_PATH, (_, sessionId: string, printedPath: string) => {
     const facts = sessionLinkFacts(context, sessionId);
     return facts ? revealLinkPath(printedPath, facts) : false;

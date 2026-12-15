@@ -44,7 +44,7 @@ import {
   buildSpawnClearPrelude,
   quoteArg,
 } from '../../src/main/shared/paths';
-import { convertPathForShell } from '../../src/renderer/utils/terminal-clipboard';
+import { convertPathForShell } from '../../src/renderer/utils/terminal-file-place';
 
 const NU_UNDER_PWSH_DIR = '/home/dev/pwsh-tools/bin/nu';
 const FISH_UNDER_CMD_DIR = '/opt/cmd/bin/fish';

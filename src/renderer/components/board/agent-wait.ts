@@ -82,7 +82,7 @@ export function agentActivityMark(
 export interface TitleRowMark {
   /** The mark to draw while `isIdle` or `isThinking`. */
   mark: AgentActivityMarkName;
-  /** A running session whose agent is working. */
+  /** A running session whose agent is working, or a task whose Design agent works with no session of its own running. */
   isThinking: boolean;
   /** A running session waiting on the user (idle or permission). */
   isIdle: boolean;
@@ -95,13 +95,18 @@ export interface TitleRowMark {
  * display state (`getTaskProgress`). The bottom panel's session tab asks this
  * same function with the same state, so a tab can never show a state its card
  * does not. A running session is always working or waiting: `getTaskProgress`
- * reads a session with no activity yet as idle.
+ * reads a session with no activity yet as idle. With no session running, a card
+ * still shows its Design agent at work (`designAgentWorks`).
  */
 export function titleRowMark(
   displayState: SessionDisplayState,
   reason: ActivityReason | null | undefined,
+  designAgentWorks = false,
 ): TitleRowMark {
   const running = displayState.kind === 'running';
+  if (!running && designAgentWorks) {
+    return { mark: 'agent-working', isThinking: true, isIdle: false, toneClass: 'text-active' };
+  }
   const isThinking = running && isActive(displayState.activity);
   const isIdle = running && requiresUserInteraction(displayState.activity);
   return {
@@ -158,7 +163,8 @@ export function cardTitleMark(
   stalled: boolean,
   sessionMark: CardTitleMark,
 ): CardTitleMark {
-  if (!isStallFlagged(displayState, stalled)) return sessionMark;
+  // With no session running, a mark is the Design agent's, and it is at work.
+  if (sessionMark.shown || !isStallFlagged(displayState, stalled)) return sessionMark;
   return { shown: true, mark: 'agent-stopped', reason: STALLED_REASON };
 }
 

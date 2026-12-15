@@ -6,7 +6,7 @@ import type { PopOutKind, PopOutParamsByKind } from '../../shared/pop-out/pop-ou
 
 /** Always-visible pop-out control for a surface's in-app header. Opens the surface's
  *  detached window, or focuses it if already open. */
-export function PopOutButton<K extends PopOutKind>({ kind, params, label, labeled = false }: {
+export function PopOutButton<K extends PopOutKind>({ kind, params, label, labeled = false, onBeforeOpen }: {
   kind: K;
   params: PopOutParamsByKind[K];
   /** The button's name and tip, when it should not follow the window's state. */
@@ -17,11 +17,17 @@ export function PopOutButton<K extends PopOutKind>({ kind, params, label, labele
    * Browser pane are narrow and keep the icon.
    */
   labeled?: boolean;
+  /** Runs before the window opens, which waits for it: state the new window reads from disk. */
+  onBeforeOpen?: () => Promise<void>;
 }) {
   const { t } = useLingui();
   const { isOpen, open, focus } = usePopOut(kind, params);
   const name = label ?? (isOpen ? t`Focus detached window` : t`Open in new window`);
-  const handleClick = () => (isOpen ? focus() : open());
+  const handleClick = () => {
+    if (isOpen) focus();
+    else if (onBeforeOpen) void onBeforeOpen().then(open);
+    else open();
+  };
 
   if (labeled) {
     // The title bar's Command Terminal pill at rest: an edge border, round ends,

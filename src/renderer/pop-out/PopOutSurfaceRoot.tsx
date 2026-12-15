@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { useBoardStore } from '../stores/board-store';
 import { getSurface } from './surface-registry';
-import { useTerminalsElsewhereSync } from '../hooks/useTerminalsElsewhereSync';
 import { reloadConfig, usePopOutBootstrap } from './usePopOutBootstrap';
 import { PopOutWindowFrame } from './PopOutWindowFrame';
 import { readPopOutDescriptor } from './read-descriptor';
@@ -87,8 +86,6 @@ export function PopOutWarmShell({ kind }: { kind: PopOutKind }) {
 export function PopOutSurfaceRoot({ descriptor, seed }: { descriptor: PopOutDescriptor; seed?: unknown }) {
   const surface = getSurface(descriptor.kind);
   usePopOutBootstrap(descriptor);
-  // Monitor, Workflows and the Knowledge Graph host task details, whose terminal another window may hold.
-  useTerminalsElsewhereSync();
   // Task-scoped surfaces (changes / browser) title their window with the task's
   // title so the detached window is associable to its task; a global surface
   // (stats, Agent Monitor) has no task, so the frame falls back to its own name.
@@ -125,14 +122,17 @@ export function PopOutSurfaceRoot({ descriptor, seed }: { descriptor: PopOutDesc
   // header and the taskbar alike: the same value main gave the BrowserWindow.
   // Resolved through `translateText`, which takes today's string and the shared
   // list's future descriptor alike.
-  const projectTitle = isProjectPopOutKind(descriptor.kind)
+  // The popped-out task's params carry its number and title, so its window is named from first paint.
+  const paramsTitle = isProjectPopOutKind(descriptor.kind) || descriptor.kind === 'task-detail'
     ? translateText(resolveSurfaceTitle(POP_OUT_SURFACES[descriptor.kind], descriptor.params))
     : null;
   return (
     <ErrorBoundary>
       <PopOutWindowFrame
         kind={descriptor.kind}
-        title={fileParams ? `${fileParams.filePath} - ${formatTaskAnchor(fileParams.taskDisplayId, fileParams.taskTitle)}` : projectTitle ?? taskTitle ?? undefined}
+        title={fileParams ? `${fileParams.filePath} - ${formatTaskAnchor(fileParams.taskDisplayId, fileParams.taskTitle)}` : paramsTitle ?? taskTitle ?? undefined}
+        ownsTitleBar={surface.ownsTitleBar}
+        requestClose={surface.requestClose}
         documentTitle={fileParams ? translateText(resolveSurfaceTitle(POP_OUT_SURFACES[descriptor.kind], descriptor.params)) : undefined}
       >
         <surface.Root params={descriptor.params} seed={seed} />

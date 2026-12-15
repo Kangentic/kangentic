@@ -26,12 +26,27 @@ export const CLIPBOARD_TEMP_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 export const CLIPBOARD_TEMP_MAX_FILES = 40;
 
 const CLIPBOARD_TEMP_PREFIX = 'pasted-image-';
+let pastedImageCount = 0;
 
 /** The one directory every pasted image is written to, so one prune covers
  *  the clipboard captures and the normalized drop copies alike. Resolved per
  *  call rather than at module load so a test can redirect `os.tmpdir()`. */
 export function pastedImageTempDir(): string {
   return path.join(os.tmpdir(), 'kangentic-clipboard');
+}
+
+/** Whether a path names a file this app wrote into the pasted-image folder, and nothing else on the disk. */
+export function isPastedImagePath(filePath: unknown): filePath is string {
+  if (typeof filePath !== 'string') return false;
+  const name = path.basename(filePath);
+  return /^pasted-image-[\w-]+\.png$/.test(name) && path.resolve(filePath) === path.join(path.resolve(pastedImageTempDir()), name);
+}
+
+/** The bytes of a pasted image saved earlier, or null once the prune took it or for any other path. */
+export async function readPastedImage(filePath: unknown): Promise<Buffer | null> {
+  if (!isPastedImagePath(filePath)) return null;
+  // report-ok: the prune removes a pasted image after a day or 40 more, and null says it is gone
+  return fs.promises.readFile(filePath).catch(() => null);
 }
 
 function isBlob(payload: unknown): payload is Blob {
@@ -138,7 +153,8 @@ export function writePastedImage(image: NativeImage): string | null {
     // Nothing used to delete these, so the directory grew for the life of the
     // install. Disk hygiene only - it does not change what an agent is billed.
     pruneClipboardTempDir(tempDir);
-    const filePath = path.join(tempDir, `${CLIPBOARD_TEMP_PREFIX}${Date.now()}.png`);
+    // Several images dropped at once can be saved in one millisecond, so the name carries a counter too.
+    const filePath = path.join(tempDir, `${CLIPBOARD_TEMP_PREFIX}${Date.now()}-${pastedImageCount++}.png`);
     fs.writeFileSync(filePath, capClipboardImage(image).toPNG());
     return filePath;
   } catch (error) {

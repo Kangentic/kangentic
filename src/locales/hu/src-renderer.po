@@ -675,7 +675,7 @@ msgctxt "mouse button, drawn as a key chip after Ctrl or Cmd"
 msgid "Click"
 msgstr "Kattintás"
 
-#: src/renderer/pop-out/PopOutWindowFrame.tsx
+#: src/renderer/pop-out/PopOutWindowControls.tsx
 #, fuzzy
 msgid "Close"
 msgstr "Bezárás"
@@ -1037,6 +1037,11 @@ msgstr "Nem sikerült menteni az elrendezést"
 #, fuzzy
 msgid "Couldn't save the task"
 msgstr "Nem sikerült menteni a feladatot"
+
+#: src/renderer/utils/terminal-file-place.ts
+#, fuzzy
+msgid "Couldn't send the file to the host"
+msgstr "Nem sikerült elküldeni a fájlt a gazdagépre"
 
 #: src/renderer/hooks/usePromptSender.ts
 #, fuzzy
@@ -1454,7 +1459,7 @@ msgstr "A fő folyamat megváltozott"
 msgid "Make a first commit so each task gets its own worktree."
 msgstr "Hozzon létre egy első commitot, hogy minden feladat saját worktree-t kapjon."
 
-#: src/renderer/pop-out/PopOutWindowFrame.tsx
+#: src/renderer/pop-out/PopOutWindowControls.tsx
 #, fuzzy
 msgid "Maximize"
 msgstr "Teljes méret"
@@ -1490,7 +1495,7 @@ msgstr "A mikrofonhoz való hozzáférés megtagadva. Engedélyezze az operáci�
 msgid "Middle Click"
 msgstr "Középső gombos kattintás"
 
-#: src/renderer/pop-out/PopOutWindowFrame.tsx
+#: src/renderer/pop-out/PopOutWindowControls.tsx
 #, fuzzy
 msgid "Minimize"
 msgstr "Kis méret"
@@ -2097,6 +2102,11 @@ msgstr "Fiók átváltva"
 msgid "Switching account"
 msgstr "Fiókváltás folyamatban"
 
+#: src/renderer/pop-out/useTaskPopOutOwnership.ts
+#, fuzzy
+msgid "Task"
+msgstr "Feladat"
+
 #: src/renderer/stores/board-store/task-completion-slice.ts
 #, fuzzy
 msgid "Task completed"
@@ -2292,7 +2302,7 @@ msgstr "Ez a projekt már nem szerepel a Kangenticben."
 msgid "This task is no longer available."
 msgstr "Ez a feladat már nem érhető el."
 
-#: src/renderer/pop-out/roots/PopOutArtifactsRoot.tsx
+#: src/renderer/pop-out/roots/PopOutTaskDetailRoot.tsx
 msgid "This task is no longer on the board"
 msgstr ""
 

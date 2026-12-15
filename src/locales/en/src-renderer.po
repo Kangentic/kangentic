@@ -543,7 +543,7 @@ msgctxt "mouse button, drawn as a key chip after Ctrl or Cmd"
 msgid "Click"
 msgstr "Click"
 
-#: src/renderer/pop-out/PopOutWindowFrame.tsx
+#: src/renderer/pop-out/PopOutWindowControls.tsx
 msgid "Close"
 msgstr "Close"
 
@@ -835,6 +835,10 @@ msgstr "Couldn't save the layout"
 #: src/renderer/stores/workflow-store.ts
 msgid "Couldn't save the task"
 msgstr "Couldn't save the task"
+
+#: src/renderer/utils/terminal-file-place.ts
+msgid "Couldn't send the file to the host"
+msgstr "Couldn't send the file to the host"
 
 #: src/renderer/hooks/usePromptSender.ts
 msgid "Couldn't send the prompt"
@@ -1170,7 +1174,7 @@ msgstr "Main process changed"
 msgid "Make a first commit so each task gets its own worktree."
 msgstr "Make a first commit so each task gets its own worktree."
 
-#: src/renderer/pop-out/PopOutWindowFrame.tsx
+#: src/renderer/pop-out/PopOutWindowControls.tsx
 msgid "Maximize"
 msgstr "Maximize"
 
@@ -1199,7 +1203,7 @@ msgstr "Microphone access was denied. Enable it in your OS settings."
 msgid "Middle Click"
 msgstr "Middle Click"
 
-#: src/renderer/pop-out/PopOutWindowFrame.tsx
+#: src/renderer/pop-out/PopOutWindowControls.tsx
 msgid "Minimize"
 msgstr "Minimize"
 
@@ -1688,6 +1692,10 @@ msgstr "Switched account"
 msgid "Switching account"
 msgstr "Switching account"
 
+#: src/renderer/pop-out/useTaskPopOutOwnership.ts
+msgid "Task"
+msgstr "Task"
+
 #: src/renderer/stores/board-store/task-completion-slice.ts
 msgid "Task completed"
 msgstr "Task completed"
@@ -1844,7 +1852,7 @@ msgstr "This project is no longer in Kangentic."
 msgid "This task is no longer available."
 msgstr "This task is no longer available."
 
-#: src/renderer/pop-out/roots/PopOutArtifactsRoot.tsx
+#: src/renderer/pop-out/roots/PopOutTaskDetailRoot.tsx
 msgid "This task is no longer on the board"
 msgstr "This task is no longer on the board"
 

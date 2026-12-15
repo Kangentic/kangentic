@@ -324,7 +324,6 @@ function MonitorDetailBridge(): null {
   const sessions = useSessionStore((state) => state.sessions);
   // A task window's shell pane (#1302) is its own session, so it is named too.
   const shellKey = useSessionStore((state) => selectMountedShellPaneKey(state.mountedShellPanes));
-  const terminalsElsewhere = useSessionStore((state) => state.terminalsElsewhere);
   const isDetachedWindow = readPopOutDescriptor() !== null;
   useEffect(() => {
     if (!isDetachedWindow) return;
@@ -333,7 +332,7 @@ function MonitorDetailBridge(): null {
       const parsed = parseMonitorAnchor(managedWindow.anchor);
       if (!parsed) continue;
       const session = findSessionForTask(sessions, parsed.taskId);
-      if (!session || terminalsElsewhere.includes(session.id)) continue;
+      if (!session) continue;
       if (!focusedIds.includes(session.id)) focusedIds.push(session.id);
     }
     for (const shellSessionId of shellPaneSessionIdsFromKey(shellKey)) {
@@ -342,7 +341,7 @@ function MonitorDetailBridge(): null {
     void window.electronAPI?.sessions?.setFocused(focusedIds);
     // No cleanup: the window's `ErrorBoundary` releases the focus when its
     // tree is gone (see useFocusedSessionsSync for why not an unmount effect).
-  }, [windows, sessions, shellKey, terminalsElsewhere, isDetachedWindow]);
+  }, [windows, sessions, shellKey, isDetachedWindow]);
 
   return null;
 }

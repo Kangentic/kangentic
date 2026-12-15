@@ -33,7 +33,6 @@ import { runTerminalLayoutChange, terminalLayoutScopeOf } from '../../utils/term
 import { useSessionStore } from '../../stores/session-store';
 import { selectShellPaneOpen } from '../../stores/session-store/shell-pane-slice';
 import { usePopOutStore } from '../../stores/pop-out-store';
-import { usePopOut } from '../../pop-out/usePopOut';
 import { popOutInstanceKey } from '../../../shared/pop-out/pop-out';
 import type { TerminalLinkBrowser } from '../../utils/terminal-links/link-targets';
 import { registerTaskLinkBrowser } from '../../utils/task-link-browser';
@@ -64,7 +63,8 @@ import {
   adjacentSwimlane,
 } from '../../components/dialogs/task-detail';
 import type { ColumnStepDirection } from '../../components/dialogs/task-detail';
-import { useLayerStore } from '../context';
+import { useLayerStore, useWindowManager } from '../context';
+import { OS_TITLE_BAR_CLASS, PopOutWindowControls } from '../../pop-out/PopOutWindowControls';
 import { opensOnEditForm, taskDetailSurfaceFor, useTaskDisplayKind } from '../../utils/task-progress';
 import { isAnyOverlayOpen } from '../../utils/overlay-gate';
 import { registerWindowCloser, unregisterWindowCloser } from '../store/window-close-registry';
@@ -189,6 +189,8 @@ export function TaskDetailWindow({
   const updateConfig = useConfigStore((s) => s.updateConfig);
 
   const layerStore = useLayerStore();
+  // This window is the whole OS window (the task popped out), so its title bar, its maximize and its close are that window's.
+  const ownsOsWindow = useWindowManager().layer.ownsOsWindow === true;
   const toggleMaximizeWindow = layerStore((s) => s.toggleMaximizeWindow);
   const dockWindow = layerStore((s) => s.dockWindow);
   const maximizeWindow = layerStore((s) => s.maximizeWindow);
@@ -325,15 +327,12 @@ export function TaskDetailWindow({
   // The Artifacts view covers the body, or the edit form: a To Do task opens on
   // its form, and its artifacts are a click away there too.
   // With no project the view cannot render, so the body is not made inert under nothing.
-  // In a window of its own the view is not also mounted here (pop-out-surface-registry.md).
-  // The open flag survives, so the view comes back here when that window closes.
-  const artifactsPopOut = usePopOut('artifacts', { taskId: task.id, projectId: artifactsProjectId ?? '' });
   // The form, or a To Do task's body once it leaves the form, stays in front of a
   // view whose flag is set until the user's own navigation shows the view. So the
   // view shows when its flag is set and nothing covers it: no form in front, and
   // outside To Do no edit either.
   const formCoversArtifacts = formOverArtifacts && (isEditing || isInTodo);
-  const artifactsShown = artifactsOpen && !formCoversArtifacts && artifactsProjectId !== null && !artifactsPopOut.isOpen;
+  const artifactsShown = artifactsOpen && !formCoversArtifacts && artifactsProjectId !== null;
   const handleCloseBrowser = useCallback(() => {
     void closeBrowserForTask(task.id, browserProjectId);
   }, [task.id, browserProjectId]);
@@ -612,8 +611,11 @@ export function TaskDetailWindow({
   }, [windowId]);
 
   const handleToggleMaximized = useCallback(
-    () => changeLayout(() => toggleMaximizeWindow(windowId)),
-    [changeLayout, toggleMaximizeWindow, windowId],
+    () => {
+      if (ownsOsWindow) window.electronAPI.window.maximize();
+      else changeLayout(() => toggleMaximizeWindow(windowId));
+    },
+    [changeLayout, ownsOsWindow, toggleMaximizeWindow, windowId],
   );
   const handleUndock = useCallback(() => untileWindow(windowId), [untileWindow, windowId]);
   // Pop the window back to floating from whatever docked state it is in
@@ -722,12 +724,6 @@ export function TaskDetailWindow({
   // split, so opening it puts every other view away. A showing Browser pane is
   // HELD through the toggle, never discarded, so its page and any drive survive.
   const handleToggleArtifacts = useCallback(() => changeLayout(() => {
-    // Detached, the button brings that window forward rather than opening a second view.
-    if (artifactsPopOut.isOpen) {
-      // arrival-focus-ok: the user's click on the Artifacts button raises its own pop-out window
-      artifactsPopOut.focus();
-      return;
-    }
     // Open, but under the form: the button shows it.
     if (formCoversArtifacts) {
       setFormOverArtifacts(false);
@@ -741,7 +737,7 @@ export function TaskDetailWindow({
       setWorkflowPanelOpen(false);
     }
     toggleArtifactsOpen(task.id);
-  }), [formCoversArtifacts, artifactsPopOut, changeLayout, artifactsOpen, browserOpen, changesOpen, descriptionPeekOpen, shellOpen, toggleBrowserOpen, toggleChangesOpen, setShellOpen, toggleArtifactsOpen, setWorkflowPanelOpen, task.id]);
+  }), [formCoversArtifacts, changeLayout, artifactsOpen, browserOpen, changesOpen, descriptionPeekOpen, shellOpen, toggleBrowserOpen, toggleChangesOpen, setShellOpen, toggleArtifactsOpen, setWorkflowPanelOpen, task.id]);
 
   // It also opens by itself, on an agent's first save outside To Do, so the views this window alone holds go here.
   const [artifactsWereOpen, setArtifactsWereOpen] = useState(artifactsOpen);
@@ -991,10 +987,11 @@ export function TaskDetailWindow({
   const columnStepAllowed = (event: KeyboardEvent | PointerEvent) => !isTextFieldTarget(event.target);
   useKeybinding('taskDetail.moveColumnLeft', (event) => void stepColumn(event, 'left'), { capture: true, enabled: columnStepEnabled, when: columnStepAllowed });
   useKeybinding('taskDetail.moveColumnRight', (event) => void stepColumn(event, 'right'), { capture: true, enabled: columnStepEnabled, when: columnStepAllowed });
-  useKeybinding('window.snapLeft', () => handleSnapDirection('left'), { capture: true, enabled: windowOwnsKeys });
-  useKeybinding('window.snapRight', () => handleSnapDirection('right'), { capture: true, enabled: windowOwnsKeys });
-  useKeybinding('window.snapUp', () => handleSnapDirection('up'), { capture: true, enabled: windowOwnsKeys });
-  useKeybinding('window.snapDown', () => handleSnapDirection('down'), { capture: true, enabled: windowOwnsKeys });
+  const snapEnabled = windowOwnsKeys && !ownsOsWindow;
+  useKeybinding('window.snapLeft', () => handleSnapDirection('left'), { capture: true, enabled: snapEnabled });
+  useKeybinding('window.snapRight', () => handleSnapDirection('right'), { capture: true, enabled: snapEnabled });
+  useKeybinding('window.snapUp', () => handleSnapDirection('up'), { capture: true, enabled: snapEnabled });
+  useKeybinding('window.snapDown', () => handleSnapDirection('down'), { capture: true, enabled: snapEnabled });
 
   // Escape closes the focused window through the discard guard. Structural
   // dialog Escape (keybindings-registry exception, like BaseDialog): a
@@ -1002,7 +999,8 @@ export function TaskDetailWindow({
   // PTY, consumes Escape itself (reaching the agent's TUI) and this never sees
   // it; with the pointer elsewhere Escape bubbles here and closes.
   useEffect(() => {
-    if (!isFocused || shortcutsSuppressed) return;
+    // An OS window has one Escape handler, its frame's (PopOutWindowFrame), which closes through this same guard.
+    if (!isFocused || shortcutsSuppressed || ownsOsWindow) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       // A dialog over this window takes the key alone.
@@ -1014,7 +1012,7 @@ export function TaskDetailWindow({
     };
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [isFocused, shortcutsSuppressed, closeWithGuard, artifactsShown]);
+  }, [isFocused, shortcutsSuppressed, ownsOsWindow, closeWithGuard, artifactsShown]);
 
   // Expose this window's guarded close to the central click-outside dismiss hook
   // (`useClickOutsideToClose`), so a board-background click routes through the
@@ -1052,14 +1050,14 @@ export function TaskDetailWindow({
     // Only the primary button starts a window drag. Non-primary buttons (e.g. the
     // middle-click close, bound via `panel.closeViaHeaderClick`) are handled by
     // their keybinding's capture-phase listener, not here.
-    if (event.button !== 0 || isInteractiveTarget(event)) return;
+    if (ownsOsWindow || event.button !== 0 || isInteractiveTarget(event)) return;
     titleBarPointerDown(event);
-  }, [titleBarPointerDown]);
+  }, [ownsOsWindow, titleBarPointerDown]);
 
   const onTitleBarDoubleClick = useCallback((event: React.MouseEvent) => {
-    if (isInteractiveTarget(event)) return;
+    if (ownsOsWindow || isInteractiveTarget(event)) return;
     handleToggleMaximized();
-  }, [handleToggleMaximized]);
+  }, [ownsOsWindow, handleToggleMaximized]);
 
   // Title bar (view header, or the edit-mode bar)
 
@@ -1111,6 +1109,7 @@ export function TaskDetailWindow({
       isMaximized={isMaximized}
       onToggleMaximized={handleToggleMaximized}
       onUndock={isTiled ? handleUndock : undefined}
+      ownsOsWindow={ownsOsWindow}
     />
   );
 
@@ -1151,22 +1150,26 @@ export function TaskDetailWindow({
         />
       )}
       <div className="w-px h-5 bg-surface-hover flex-shrink-0" data-testid="edit-titlebar-divider" />
-      <MaximizeToggleButton
-        isMaximized={isMaximized}
-        onToggle={handleToggleMaximized}
-        testId="task-detail-maximize"
-      />
-      <Tooltip label={t`Close window`} keys="panel.close">
-        <button
-          type="button"
-          onClick={closeWithGuard}
-          data-testid="task-detail-close"
-          aria-label={t`Close window`}
-          className="p-1.5 text-fg-faint hover:text-fg-tertiary hover:bg-surface-hover rounded transition-colors flex-shrink-0"
-        >
-          <X size={16} />
-        </button>
-      </Tooltip>
+      {ownsOsWindow ? <PopOutWindowControls onClose={closeWithGuard} /> : (
+        <>
+          <MaximizeToggleButton
+            isMaximized={isMaximized}
+            onToggle={handleToggleMaximized}
+            testId="task-detail-maximize"
+          />
+          <Tooltip label={t`Close window`} keys="panel.close">
+            <button
+              type="button"
+              onClick={closeWithGuard}
+              data-testid="task-detail-close"
+              aria-label={t`Close window`}
+              className="p-1.5 text-fg-faint hover:text-fg-tertiary hover:bg-surface-hover rounded transition-colors flex-shrink-0"
+            >
+              <X size={16} />
+            </button>
+          </Tooltip>
+        </>
+      )}
     </div>
   );
 
@@ -1175,7 +1178,7 @@ export function TaskDetailWindow({
       <div className="flex h-full w-full flex-col overflow-hidden" data-testid="task-detail-dialog" data-detail-task-id={task.id}>
         <div
           ref={titleBarRef}
-          className="border-b border-edge flex-shrink-0 select-none"
+          className={`border-b border-edge flex-shrink-0 select-none ${ownsOsWindow ? OS_TITLE_BAR_CLASS : ''}`}
           data-testid="task-detail-titlebar"
           onPointerDown={onTitleBarPointerDown}
           onDoubleClick={onTitleBarDoubleClick}
@@ -1320,7 +1323,6 @@ export function TaskDetailWindow({
               projectId={artifactsProjectId}
               showing={!dormant}
               ownsKeys={windowOwnsKeys}
-              layout="full"
             />
           )}
         </div>

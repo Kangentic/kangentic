@@ -24,7 +24,7 @@ export const DEFAULT_DESIGN_GUIDE = [
   '',
   'Every choice has a code of its own, so the owner can answer "A2". A board\'s letter is its order in canvas.json: the first is A, the next B. An option\'s code is its board\'s letter and its place: A1, A2, A3 on the first board, B1, B2 on the second.',
   '',
-  'Lay a decision out in one row. Draw what is there today once, on the left, then each option to its right, all at real size and aligned at the top. Head the columns "Current", then each option\'s code ("A1", "A2"), in a heading size, with a rule after Current. Current is the baseline, not a choice: set its heading in the muted text color and the option codes in full color, and draw Current itself at full strength so it matches the real screen. When that row would be wider than 3840px, as whole pages or panels are, stack the same columns down the board instead, in the same order.',
+  'Lay a decision out in one row. Draw what is there today once, on the left, then each option to its right, all at real size and aligned at the top. Head the columns "Current", then each option\'s code ("A1", "A2"), in a heading size, with a rule after Current. Current is the baseline, not a choice: set its heading in the muted text color and the option codes in full color, and draw Current itself at full strength so it matches the real screen. When that row would be wider than 3840px, as whole pages or panels are, stack the same columns down the board instead, in the same order. Start the row at the board\'s left edge and each drawing at its column\'s left edge, never centered: the view puts every board at one left edge, so options line up from board to board.',
   '',
   'Draw three options wherever a decision has three real ones, and up to five when you find more. Draw more than five only when the owner asks for more. Never draw one per small variation. Give the board one entry in its options for each, in column order, labeled with its code, and mark the one you recommend with "recommended": true. Put a filled "Recommended" badge in the accent color beside the recommended column\'s code.',
   '',
@@ -36,7 +36,7 @@ export const DEFAULT_DESIGN_GUIDE = [
   '',
   'Once the owner picks an option, the next version drops the others and carries the pick into every board it touches. Re-letter what is left, so the codes always follow the boards\' order.',
   '',
-  'Make a board as wide as its row, with each drawing at the real width of the surface it shows. Let the content set the height: never give the body a fixed height. Write no label the drawing already says.',
+  'Make a board as wide as its row, with each drawing at the real width of the surface it shows. Let the content set the height: never give the body a fixed height. Write no label the drawing already says. Put all of a drawing\'s markup in the board itself: a board cannot load another saved file in a frame, so an <iframe src> to one stays blank.',
 ].join('\n');
 
 /** The guide an agent gets: the owner's own, or the default when none is set. */

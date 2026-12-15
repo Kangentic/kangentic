@@ -15,7 +15,8 @@ import {
   quoteForFish,
   quoteForNushell,
 } from '../../src/shared/utils/shell-quote';
-import { convertPathForShell, quoteForShell } from '../../src/renderer/utils/terminal-clipboard';
+import { quoteForShell } from '../../src/renderer/utils/terminal-clipboard';
+import { convertPathForShell } from '../../src/renderer/utils/terminal-file-place';
 
 // Curly quotes, built from code points so no editor or formatter rewrites them.
 const LEFT_DOUBLE_QUOTE = String.fromCodePoint(0x201c);

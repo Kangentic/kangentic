@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { Plus, Scan, Wand } from 'lucide-react';
+import { Maximize2, Plus, Wand } from 'lucide-react';
 import {
   Background,
   BackgroundVariant,
@@ -629,7 +629,7 @@ function ViewTools({ moved, onFitView, onAutoLayout }: {
     <div className="grid grid-cols-2 gap-2" data-testid="workflow-canvas-tools">
       <Tooltip label={t`Fit every card in view`}>
         <button type="button" onClick={onFitView} aria-label={fitViewLabel} className={tool} data-testid="workflow-fit-view">
-          <Scan size={14} className="text-fg-muted" /><span className={VIEW_TOOL_LABEL}>{fitViewLabel}</span>
+          <Maximize2 size={14} className="text-fg-muted" /><span className={VIEW_TOOL_LABEL}>{fitViewLabel}</span>
         </button>
       </Tooltip>
       <Tooltip label={tipLabel({ disabled: !moved, disabledReason: t`No card has been moved`, tip: t`Put moved cards back in the automatic layout` })}>

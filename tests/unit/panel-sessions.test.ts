@@ -177,21 +177,6 @@ describe('derivePanelSessions', () => {
     });
   });
 
-  describe('a terminal a popped-out Artifacts window shows', () => {
-    it('is left out of the tabs, and the others stay', () => {
-      const result = derivePanelSessions({
-        sessions: [makeSession({ id: 'sess-a', taskId: 'task-a' }), makeSession({ id: 'sess-b', taskId: 'task-b' })],
-        currentProjectId: 'proj-a',
-        dialogSessionIds: [],
-        remoteDetailTaskIds: [],
-        terminalsElsewhere: ['sess-a'],
-      });
-      expect(result.owned.has('sess-a')).toBe(true);
-      expect(ids(result.active)).toEqual(['sess-a', 'sess-b']);
-      expect(ids(result.visible)).toEqual(['sess-b']);
-    });
-  });
-
   // ── the state the collapse rule keys off ──
   describe('every tab detached', () => {
     it('leaves active populated and visible empty', () => {
