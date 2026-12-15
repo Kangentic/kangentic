@@ -331,8 +331,8 @@ Enter and Ctrl+Enter do the same.
 
 The Kangentic browser is the Browser pane of the task's own window. It is offered while the task's
 agent is running and the project's Browser pane is on. A pane popped out into a window of its own
-takes the link there, and that window comes to the front. A whole task in its own window (the
-Artifacts view's **Open in new window**) keeps its Browser pane in that window. Otherwise, with the task's window
+takes the link there, and that window comes to the front. A whole task in its own window (**Open
+in new window** in the task's header) keeps its Browser pane in that window. Otherwise, with the task's window
 closed, the link opens the task first and the pane loads it once the window is showing
 (`task-link-browser.ts`). If the window comes up without a pane, the link opens in the
 default browser after four seconds, so the click is never lost. Everywhere else both clicks open

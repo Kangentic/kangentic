@@ -66,6 +66,11 @@ interface SaveOptions {
    * Ctrl+S leave it unset.
    */
   closeAfterSave?: boolean;
+  /**
+   * Runs after a successful save, in place of closing or leaving the form. The prompt's Save sets
+   * it when the user asked for the task's own window: that window's claim closes this one.
+   */
+  afterSave?: () => void;
 }
 
 /**
@@ -544,7 +549,9 @@ export function useTaskActions(input: {
       // Saved: the artifact and issue edits are the task's now, and must not be sent twice.
       input.setArtifactChanges({});
       input.setIssueLinkChanges({});
-      if (!input.session || options.closeAfterSave) {
+      if (options.afterSave) {
+        options.afterSave();
+      } else if (!input.session || options.closeAfterSave) {
         input.onClose();
       } else {
         input.setIsEditing(false);

@@ -2273,6 +2273,23 @@
           updated_at: now(),
         });
 
+        // Mirror main-process behavior: a move between two columns that run an agent
+        // puts the task's Artifacts view away (closeArtifactsView). The mock folds no
+        // Board Profile over a column, so the columns' own settings decide.
+        var runsAgent = function (laneId) {
+          var lane = swimlanes.find(function (candidate) { return candidate.id === laneId; });
+          return !!lane && lane.auto_spawn === true && lane.role !== 'todo' && lane.role !== 'done';
+        };
+        if (oldSwimlaneId !== newSwimlaneId && runsAgent(oldSwimlaneId) && runsAgent(newSwimlaneId)) {
+          var savedView = tasks[idx].detail_view_state ? JSON.parse(tasks[idx].detail_view_state) : null;
+          if (savedView && savedView.artifactsOpen) {
+            delete savedView.artifactsOpen;
+            tasks[idx].detail_view_state = JSON.stringify(savedView);
+          }
+          var closed = { projectId: projectId || currentProjectId, taskId: input.taskId, artifactId: null, version: null, closes: true };
+          localArtifactListeners.slice().forEach(function (listener) { listener(closed); });
+        }
+
         // Mirror main-process behavior: moving into a lane with role 'done'
         // archives the task. See src/main/ipc/handlers/task-move.ts L236.
         // NOTE: after a Done move, tasks.list() will NOT return this task and

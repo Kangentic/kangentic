@@ -18,12 +18,13 @@ import {
   type CanvasBoard, type CanvasManifest,
 } from '../../../shared/artifacts/canvas-manifest';
 import { MAX_ARTIFACT_VERSION_BYTES, cleanArtifactName, isLocalArtifactId, latestVersion } from '../../../shared/artifacts/local-artifacts';
-import type { LocalArtifact, Swimlane, Task, TaskDetailViewState } from '../../../shared/types';
+import type { LocalArtifact, Swimlane, Task } from '../../../shared/types';
 import { TaskRepository } from '../../db/repositories/task-repository';
 import { SwimlaneRepository } from '../../db/repositories/swimlane-repository';
 import { HostTransferError, readHostBytes } from '../../remote/host-transfer';
 import { agentPathsOf } from '../../remote/host-paths';
 import { agentRunFolderFor, drawingFolderFor } from '../../artifacts/drawing-folder';
+import { saveArtifactsOpen } from '../../artifacts/artifacts-view-state';
 import type { OriginalInput } from '../../artifacts/local/artifact-originals';
 import { readHostSource, readLocalSource } from '../../artifacts/local/artifact-source-files';
 import { READABLE_COPY_FILE } from '../../artifacts/local/file-originals';
@@ -172,25 +173,6 @@ async function announceSave(store: LocalArtifactStore, context: CommandContext, 
     artifactToolsReporter.report(error, { tags: { stage: 'index_after_save' } });
   }
   localArtifactEvents.emit('changed', { projectId: context.projectId, taskId, artifactId, version, ...(opens ? { opens: true as const } : {}) });
-}
-
-/**
- * Save the task's window as open on this artifact, for a window no renderer has
- * loaded yet. One that has loaded it hears the change event and saves its own state.
- */
-function saveArtifactsOpen(tasks: TaskRepository, taskId: string, artifactId: string): void {
-  const saved = tasks.getById(taskId)?.detail_view_state ?? null;
-  let state: unknown = {};
-  try {
-    if (saved !== null) state = JSON.parse(saved);
-  } catch {
-    // report-ok: a state that does not parse is left as it is, and the window ignores it too
-    return;
-  }
-  if (typeof state !== 'object' || state === null || Array.isArray(state)) return;
-  // The view is exclusive, so a Changes panel or Browser pane left open goes away, as it does on a click.
-  const next: TaskDetailViewState = { ...state, artifactsOpen: true, artifactsSelected: artifactId, changesOpen: undefined, browserOpen: undefined };
-  tasks.setDetailViewState(taskId, JSON.stringify(next));
 }
 
 /**

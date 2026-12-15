@@ -474,6 +474,10 @@ msgstr "Проверка или сборка завершилась сбоем �
 msgid "A new update to Kangentic is available"
 msgstr "Доступно новое обновление Kangentic"
 
+#: src/renderer/window-manager/components/TaskDetailWindow.tsx
+msgid "A new window opens without your unsaved edits to this task."
+msgstr ""
+
 #: src/renderer/App.tsx
 #, fuzzy
 msgid "A project"
@@ -1986,6 +1990,10 @@ msgstr "Сохранить"
 #, fuzzy
 msgid "Save changes before closing?"
 msgstr "Сохранить изменения перед закрытием?"
+
+#: src/renderer/window-manager/components/TaskDetailWindow.tsx
+msgid "Save changes first?"
+msgstr ""
 
 #: src/renderer/hooks/useDescriptionMentions.ts
 #, fuzzy

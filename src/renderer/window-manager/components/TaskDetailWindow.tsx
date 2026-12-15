@@ -28,6 +28,8 @@ import { Tooltip } from '../../components/Tooltip';
 import { TaskWorkflowPanel } from '../../components/workflows/TaskWorkflowPanel';
 import { ArtifactsView } from '../../components/artifacts/view/ArtifactsView';
 import { ArtifactsHeaderButton } from '../../components/dialogs/task-detail/ArtifactsHeaderButton';
+import { openTaskPopOut } from '../../components/dialogs/task-detail/open-task-pop-out';
+import { PopOutButton } from '../../pop-out/PopOutButton';
 import { scheduleWindowTerminalResize } from '../terminal/resize-coalescer';
 import { runTerminalLayoutChange, terminalLayoutScopeOf } from '../../utils/terminal-layout-transition';
 import { useSessionStore } from '../../stores/session-store';
@@ -286,7 +288,8 @@ export function TaskDetailWindow({
   // edit), and opening it never moves the split row's children.
   const [workflowPanelOpen, setWorkflowPanelOpen] = useState(false);
   const canShowWorkflow = !!task.workflow_id;
-  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  // What the unsaved-edits prompt is asking about, and so what its Save and Discard go on to do.
+  const [confirmDiscard, setConfirmDiscard] = useState<'close' | 'pop-out' | null>(null);
   const changesOpen = useSessionStore((s) => s.changesOpenTasks.has(task.id));
   const toggleChangesOpen = useSessionStore((s) => s.toggleChangesOpen);
   const browserOpen = useSessionStore((s) => s.browserOpenTasks.has(task.id));
@@ -575,29 +578,40 @@ export function TaskDetailWindow({
   const closeWithGuard = useCallback(() => {
     if (confirmDiscard) return;
     if (isEditing && isEditDirty) {
-      setConfirmDiscard(true);
+      setConfirmDiscard('close');
       return;
     }
     requestCloseFrozen();
   }, [confirmDiscard, isEditing, isEditDirty, requestCloseFrozen]);
+  // Open in new window. The new window claims the task and main closes this one without asking,
+  // so unsaved edits are asked about first, as for a close.
+  const popOutTask = (savedTitle = task.title) => {
+    if (artifactsProjectId !== null) void openTaskPopOut({ ...task, title: savedTitle }, artifactsProjectId, artifactsShown);
+  };
+  const popOutWithGuard = () => {
+    if (confirmDiscard) return;
+    if (isEditing && isEditDirty) setConfirmDiscard('pop-out');
+    else popOutTask();
+  };
   // Named rather than inline in the confirm's JSX: an inline arrow that calls
   // the same setter `closeWithGuard` calls makes the compiler rules read the
   // setter as a reactive dependency of `closeWithGuard` and reject its memo.
-  const cancelDiscard = useCallback(() => setConfirmDiscard(false), []);
-  const confirmDiscardAndClose = useCallback(() => {
-    setConfirmDiscard(false);
-    requestCloseFrozen();
-  }, [requestCloseFrozen]);
+  const cancelDiscard = useCallback(() => setConfirmDiscard(null), []);
+  const confirmDiscardAndLeave = () => {
+    setConfirmDiscard(null);
+    if (confirmDiscard === 'pop-out') popOutTask();
+    else requestCloseFrozen();
+  };
   // The unsaved-edits prompt's Save. The user asked to close, so it closes even
   // when a running session would keep the window open after a plain Save. A
-  // failed save leaves the form open with the edits intact. While an earlier
-  // save is in flight the prompt stays up, because executeSave would drop this
-  // one and the close with it. Once that save lands, Save works again.
-  const saveAndClose = useCallback(() => {
+  // failed save leaves the form open with the edits intact, and opens no window.
+  // While an earlier save is in flight the prompt stays up, because executeSave
+  // would drop this one and the close with it. Once that save lands, Save works again.
+  const saveAndLeave = () => {
     if (actions.saving) return;
-    setConfirmDiscard(false);
-    void handleSave({ closeAfterSave: true });
-  }, [actions.saving, handleSave]);
+    setConfirmDiscard(null);
+    void handleSave(confirmDiscard === 'pop-out' ? { afterSave: () => popOutTask(title) } : { closeAfterSave: true });
+  };
   // The Save button is disabled on a branch-name error or a description over the
   // limit, so neither Ctrl+S nor the prompt may save then.
   const descriptionOverage = taskDescriptionOverage(description, task.description);
@@ -1061,6 +1075,16 @@ export function TaskDetailWindow({
 
   // Title bar (view header, or the edit-mode bar)
 
+  // One button for both bars. A task in a window of its own has nothing left to pop out.
+  const popOutButton = ownsOsWindow || artifactsProjectId === null ? null : (
+    <PopOutButton
+      kind="task-detail"
+      params={{ taskId: task.id, projectId: artifactsProjectId, taskDisplayId: task.display_id, taskTitle: task.title }}
+      subtle
+      onOpen={popOutWithGuard}
+    />
+  );
+
   const viewTitleBar = (
     <TaskDetailHeader
       task={task}
@@ -1109,6 +1133,7 @@ export function TaskDetailWindow({
       isMaximized={isMaximized}
       onToggleMaximized={handleToggleMaximized}
       onUndock={isTiled ? handleUndock : undefined}
+      popOutButton={popOutButton}
       ownsOsWindow={ownsOsWindow}
     />
   );
@@ -1152,6 +1177,7 @@ export function TaskDetailWindow({
       <div className="w-px h-5 bg-surface-hover flex-shrink-0" data-testid="edit-titlebar-divider" />
       {ownsOsWindow ? <PopOutWindowControls onClose={closeWithGuard} /> : (
         <>
+          {popOutButton}
           <MaximizeToggleButton
             isMaximized={isMaximized}
             onToggle={handleToggleMaximized}
@@ -1364,19 +1390,19 @@ export function TaskDetailWindow({
         />
       )}
 
-      {/* Unsaved-edits confirm. When the form can save it offers Save (save,
-          then close) beside Discard, the way an editor asks before closing a
-          file with unsaved changes. With a branch-name error it cannot save,
-          so it offers Discard alone. */}
+      {/* Unsaved-edits confirm, for a close and for Open in new window. When the
+          form can save it offers Save (save, then go on) beside Discard, the
+          way an editor asks before closing a file with unsaved changes. With a
+          branch-name error it cannot save, so it offers Discard alone. */}
       {confirmDiscard && (canSaveEdits ? (
         <ConfirmDialog
-          title={t`Save changes before closing?`}
+          title={confirmDiscard === 'pop-out' ? t`Save changes first?` : t`Save changes before closing?`}
           confirmLabel={t`Save`}
           cancelLabel={t`Keep editing`}
           message={t`Your edits to this task are not saved.`}
-          secondaryAction={{ label: t`Discard`, onClick: confirmDiscardAndClose, testId: 'task-detail-unsaved-discard' }}
+          secondaryAction={{ label: t`Discard`, onClick: confirmDiscardAndLeave, testId: 'task-detail-unsaved-discard' }}
           testId="task-detail-unsaved-confirm"
-          onConfirm={saveAndClose}
+          onConfirm={saveAndLeave}
           onCancel={cancelDiscard}
         />
       ) : (
@@ -1385,9 +1411,11 @@ export function TaskDetailWindow({
           variant="warning"
           confirmLabel={t`Discard`}
           cancelLabel={t`Keep editing`}
-          message={t`Closing now will discard your unsaved edits to this task.`}
+          message={confirmDiscard === 'pop-out'
+            ? t`A new window opens without your unsaved edits to this task.`
+            : t`Closing now will discard your unsaved edits to this task.`}
           testId="task-detail-unsaved-confirm"
-          onConfirm={confirmDiscardAndClose}
+          onConfirm={confirmDiscardAndLeave}
           onCancel={cancelDiscard}
         />
       ))}

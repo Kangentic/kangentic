@@ -6,10 +6,14 @@
  * opens or comes forward, and either ask waits for a pause in the owner's typing. Main sends
  * neither for a task whose window opens on its edit form: no `opens` in To Do, and no `shows`
  * in To Do or Done, where the tool refuses.
+ *
+ * The third ask closes the view (`closes`, #1458): the task moved between two columns that run an
+ * agent, so its windows show that agent's terminal. It follows the move with no wait.
  */
 import type { LocalArtifactsChangedEvent } from '../../../shared/types';
 import { designAgentChoice } from '../../../shared/artifacts/design-agent-choice';
 import { useConfigStore } from '../../stores/config-store';
+import { useLocalArtifactsStore } from '../../stores/local-artifacts-store';
 import { useSessionStore } from '../../stores/session-store';
 import { isTaskPoppedOut } from '../../pop-out/task-popped-out';
 import { getLastFocusedTerminalSessionId } from '../../utils/dictation-target';
@@ -88,4 +92,23 @@ export function openArtifactsForAgent({ opens, shows, taskId, artifactId, projec
     if (openOncePaused()) stop();
   }, TYPING_CHECK_MS);
   pendingOpens.set(taskId, stop);
+}
+
+/** Close the view for a move. An open still waiting for a pause in typing goes too, or it would undo this. */
+function closeArtifactsForMove(taskId: string, projectId: string): void {
+  pendingOpens.get(taskId)?.();
+  useSessionStore.getState().closeArtifacts(taskId, projectId);
+}
+
+/**
+ * One `artifacts:changed` push, for every window that hears it. A `closes` names no artifact and
+ * changed none, so nothing is listed again for it.
+ */
+export function handleArtifactsChanged(changed: LocalArtifactsChangedEvent): void {
+  if (changed.closes) {
+    closeArtifactsForMove(changed.taskId, changed.projectId);
+    return;
+  }
+  useLocalArtifactsStore.getState().applyChanged(changed);
+  openArtifactsForAgent(changed);
 }

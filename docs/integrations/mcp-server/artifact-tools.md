@@ -6,6 +6,7 @@ tags: [mcp, artifacts, canvas]
 sources:
   - resource: src/main/agent/mcp-http/artifact-tools.ts
   - resource: src/main/agent/commands/artifact-commands.ts
+  - resource: src/main/artifacts/artifacts-view-state.ts
   - resource: src/main/artifacts/local/local-artifact-store.ts
   - resource: src/main/artifacts/local/artifact-publish.ts
   - resource: src/main/artifacts/local/artifact-publish-wiring.ts

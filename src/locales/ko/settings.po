@@ -579,6 +579,7 @@ msgstr "감지된 kangentic.json 변경 사항을 확인을 묻지 않고 즉시
 msgid "Artifact versions"
 msgstr ""
 
+#: src/renderer/components/settings/mcp-tool-manifest.ts
 #: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/settings-tabs.ts
 #, fuzzy
@@ -708,6 +709,7 @@ msgctxt "cursor style"
 msgid "Block"
 msgstr "블록"
 
+#: src/renderer/components/settings/mcp-tool-manifest.ts
 #: src/renderer/components/settings/settings-tabs.ts
 #, fuzzy
 msgid "Board"
@@ -741,6 +743,7 @@ msgstr "분기"
 msgid "Browser"
 msgstr "브라우저"
 
+#: src/renderer/components/settings/mcp-tool-manifest.ts
 #: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/settings-tabs.ts
 #, fuzzy
@@ -1437,6 +1440,7 @@ msgstr "개발 트리거"
 msgid "Developer"
 msgstr "개발자"
 
+#: src/renderer/components/settings/mcp-tool-manifest.ts
 #: src/renderer/components/settings/tabs/DeveloperTab.tsx
 #, fuzzy
 msgid "Diagnostics"
@@ -3376,6 +3380,7 @@ msgstr "인증 없는 localhost 포트에서 devtools MCP 도구에 스크린샷
 msgid "Session API cost"
 msgstr "세션 API 비용"
 
+#: src/renderer/components/settings/mcp-tool-manifest.ts
 #: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/tabs/BehaviorTab.tsx
 #, fuzzy
@@ -3751,6 +3756,7 @@ msgstr "작업 제목, 설명 또는 기타 사용자 생성 콘텐츠"
 msgid "Task's agent"
 msgstr ""
 
+#: src/renderer/components/settings/mcp-tool-manifest.ts
 #: src/renderer/components/settings/tabs/KnowledgeGraphTab.tsx
 #, fuzzy
 msgid "Tasks"
@@ -4503,6 +4509,7 @@ msgstr "워크플로 완료"
 msgid "Workflow stalled"
 msgstr "워크플로 중단됨"
 
+#: src/renderer/components/settings/mcp-tool-manifest.ts
 #: src/renderer/components/settings/settings-tabs.ts
 #, fuzzy
 msgid "Workflows"

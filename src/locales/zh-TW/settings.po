@@ -507,6 +507,7 @@ msgstr "偵測到 kangentic.json 變更時立即套用，不再詢問確認。"
 msgid "Artifact versions"
 msgstr ""
 
+#: src/renderer/components/settings/mcp-tool-manifest.ts
 #: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/settings-tabs.ts
 msgid "Artifacts"
@@ -615,6 +616,7 @@ msgctxt "cursor style"
 msgid "Block"
 msgstr "區塊"
 
+#: src/renderer/components/settings/mcp-tool-manifest.ts
 #: src/renderer/components/settings/settings-tabs.ts
 msgid "Board"
 msgstr "看板"
@@ -643,6 +645,7 @@ msgstr "分支"
 msgid "Browser"
 msgstr "瀏覽器"
 
+#: src/renderer/components/settings/mcp-tool-manifest.ts
 #: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/settings-tabs.ts
 msgid "Browser automation"
@@ -1239,6 +1242,7 @@ msgstr "開發觸發器"
 msgid "Developer"
 msgstr "開發人員"
 
+#: src/renderer/components/settings/mcp-tool-manifest.ts
 #: src/renderer/components/settings/tabs/DeveloperTab.tsx
 msgid "Diagnostics"
 msgstr "診斷"
@@ -2913,6 +2917,7 @@ msgstr "以不需驗證的 localhost 連接埠，向開發人員工具 MCP 提�
 msgid "Session API cost"
 msgstr "工作階段 API 費用"
 
+#: src/renderer/components/settings/mcp-tool-manifest.ts
 #: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/tabs/BehaviorTab.tsx
 msgid "Sessions"
@@ -3252,6 +3257,7 @@ msgstr "任務標題、描述或任何使用者產生的內容"
 msgid "Task's agent"
 msgstr ""
 
+#: src/renderer/components/settings/mcp-tool-manifest.ts
 #: src/renderer/components/settings/tabs/KnowledgeGraphTab.tsx
 msgid "Tasks"
 msgstr "任務"
@@ -3908,6 +3914,7 @@ msgstr "工作流程已完成"
 msgid "Workflow stalled"
 msgstr "工作流程已停滯"
 
+#: src/renderer/components/settings/mcp-tool-manifest.ts
 #: src/renderer/components/settings/settings-tabs.ts
 msgid "Workflows"
 msgstr "工作流程"

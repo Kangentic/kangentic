@@ -5,6 +5,7 @@ import {
   resolveEffectiveAutoCommand,
   resolveColumnMessage,
   applyProfileToLane,
+  isMoveBetweenAgentColumns,
 } from '../../src/main/transition-engine/column-strategy';
 import type { BoardProfile, BoardProfileEntry, ColumnAutomation, Swimlane } from '../../src/shared/types';
 import type { LaneStrategyFields } from '../../src/main/transition-engine/column-strategy';
@@ -484,5 +485,31 @@ describe('findTaskProfile', () => {
 
   it('handles an absent profiles array', () => {
     expect(findTaskProfile({ profiles: undefined, profileId: 'profile-a', taskId: 'task-3' })).toBeNull();
+  });
+});
+
+describe('isMoveBetweenAgentColumns', () => {
+  type Column = LaneStrategyFields & Pick<Swimlane, 'role'>;
+  const column = (id: string, role: Swimlane['role'], autoSpawn: boolean): Column => ({ ...makeLane({ id, auto_spawn: autoSpawn }), role });
+  const design = column('design', null, true);
+  const planning = column('planning', null, true);
+  const review = column('review', null, false);
+  const todo = column('todo', 'todo', true);
+  const done = column('done', 'done', true);
+
+  it.each<[string, Column | null, Column | null, BoardProfile['columns'], boolean]>([
+    ['one agent column to another', design, planning, {}, true],
+    ['a reorder inside one column', design, design, {}, false],
+    ['To Do, even with auto_spawn set on it', todo, planning, {}, false],
+    ['Done, even with auto_spawn set on it', design, done, {}, false],
+    ['out of a column with no agent', review, planning, {}, false],
+    ['into a column with no agent', design, review, {}, false],
+    ['a profile that stops the agent in the column left', design, planning, { design: { autoSpawn: false } }, false],
+    ['a profile that stops the agent in the column entered', design, planning, { planning: { autoSpawn: false } }, false],
+    ['a profile that starts an agent in the column left', review, planning, { review: { autoSpawn: true } }, true],
+    ['a profile that starts an agent in the column entered', design, review, { review: { autoSpawn: true } }, true],
+    ['a column that no longer exists', null, planning, {}, false],
+  ])('%s', (_name, fromLane, toLane, columns, expected) => {
+    expect(isMoveBetweenAgentColumns(fromLane, toLane, makeProfile(columns))).toBe(expected);
   });
 });

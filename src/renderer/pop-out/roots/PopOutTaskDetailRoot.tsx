@@ -40,14 +40,15 @@ function loadTaskView(task: Task, params: PopOutTaskDetailParams): void {
       store.setArtifactsShowVersion(task.id, { artifactId: params.artifactId, version: params.version });
     }
   }
+  if (!params.artifactsView) return;
   if (!useSessionStore.getState().artifactsOpenTasks.has(task.id)) store.toggleArtifactsOpen(task.id);
   // The user's own navigation, so a To Do task shows the view rather than its form.
   useSessionStore.setState({ artifactsViewRequest: { taskId: task.id } });
 }
 
 /**
- * A task in a window of its own (#1457), opened from its Artifacts view and opening on it. It is
- * the whole task detail, so the Artifacts button puts the view away and shows the task's agent.
+ * A task in a window of its own (#1457), opened from its header and opening on the view that
+ * window showed. It is the whole task detail, with every view the task's window has.
  *
  * It borrows the Agent Monitor's window store. This renderer mounts no Monitor, so the store holds
  * this one task, under the same project and task anchor. The task's own header is the title bar.

@@ -20,7 +20,7 @@ function mountTask(projectId: string, taskId: string): void {
   const store = monitorWindowManager.store.getState();
   const anchor = monitorDetailAnchor(projectId, taskId);
   if (Object.values(store.windows).some((candidate) => candidate.anchor === anchor)) return;
-  // agent-focus-ok: only the user's click on the Artifacts view's pop-out button opens this
+  // agent-focus-ok: only the user's click on the task header's pop-out button opens this
   // window, and the task mounts inside it. An agent's browser pane reaches it through
   // task-detail-surface.tsx, which opens no window.
   const windowId = store.openWindow({

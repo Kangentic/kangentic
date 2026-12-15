@@ -120,12 +120,18 @@ export interface PopOutWorkflowsParams {
 }
 
 /**
- * Params for a whole task detail in a window of its own, opened from its Artifacts view (#1457).
+ * Params for a whole task detail in a window of its own, opened from its header (#1457, #1458).
  * The window is a separate renderer with empty stores, and a cold one drops an open's seed, so
- * what the view showed rides here as a BOOT SEED: the artifact, the version and the place on it.
+ * what the Artifacts view showed rides here as a BOOT SEED: the artifact, the version and the
+ * place on it. Every other view the window reads from the task's saved view.
  * Only the task is identity, so a second open focuses the window and moves nothing in it.
  */
 export interface PopOutTaskDetailParams extends PopOutTaskParams {
+  /**
+   * Boot seed: the Artifacts view was showing. The saved view alone cannot say so for a To Do
+   * task, whose window shows its form over a view saved open.
+   */
+  artifactsView?: boolean;
   /** Boot seed: the artifact the view had open. Left out on the overview. */
   artifactId?: string;
   /** Boot seed: the version shown. Left out for the latest. */

@@ -1,4 +1,4 @@
-import { openArtifactsForAgent } from '../../components/artifacts/artifacts-first-save';
+import { handleArtifactsChanged } from '../../components/artifacts/artifacts-first-save';
 import { enqueueEvent, enqueueSessionUpdate, enqueueUsage } from '../../lib/session-update-coalescer';
 import { useConfigStore } from '../../stores/config-store';
 import { useLocalArtifactsStore } from '../../stores/local-artifacts-store';
@@ -42,8 +42,7 @@ export const taskDetailSurface: SurfaceDescriptor<'task-detail'> = {
       agents.onListChanged(() => void useConfigStore.getState().loadAgentList()),
       monitor.onChanged((snapshot) => useMonitorStore.getState().applySnapshot(snapshot)),
       localArtifacts.onChanged((changed) => {
-        useLocalArtifactsStore.getState().applyChanged(changed);
-        if (changed.taskId === taskId) openArtifactsForAgent(changed);
+        if (changed.taskId === taskId) handleArtifactsChanged(changed);
       }),
       localArtifacts.onPublishEnded((ended) => useLocalArtifactsStore.getState().applyPublishEnded(ended)),
       sessions.onStatus((_sessionId, session) => {

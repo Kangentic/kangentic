@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { launchPage, createProject } from './helpers';
 import type { Browser, Locator, Page } from '@playwright/test';
 import { MCP_TOOL_CATEGORIES, MCP_TOOL_MANIFEST, mcpToolDocsUrl } from '../../src/renderer/components/settings/mcp-tool-manifest';
+import { englishText } from '../../src/shared/i18n/english';
 
 let browser: Browser;
 let page: Page;
@@ -1421,7 +1422,7 @@ test.describe('Settings Panel', () => {
     for (const category of MCP_TOOL_CATEGORIES) {
       const toolCount = MCP_TOOL_MANIFEST.filter((tool) => tool.category === category.id).length;
       const toggle = page.getByTestId(`mcp-tool-group-${category.id}-toggle`);
-      await expect(toggle).toContainText(category.label);
+      await expect(toggle).toContainText(englishText(category.label));
       await expect(toggle).toContainText(String(toolCount));
       await expect(toggle).toHaveAttribute('aria-expanded', category.startsClosed ? 'false' : 'true');
     }
@@ -1433,6 +1434,9 @@ test.describe('Settings Panel', () => {
     await expect(group('tasks').getByText('Create Task')).toBeVisible();
     await expect(group('tasks').getByText('Move Task', { exact: true })).toBeVisible();
     await expect(group('tasks').getByText('Delete Task')).toBeVisible();
+    // The artifact tools have a group of their own, not a place among the task tools.
+    await expect(group('artifacts').getByText('Save Artifact')).toBeVisible();
+    await expect(group('tasks').getByText('Save Artifact')).toHaveCount(0);
     await expect(group('board').getByText('List Backlog')).toBeVisible();
     await expect(group('board').getByText('Search', { exact: true })).toBeVisible();
     await expect(group('sessions').getByText('Session History')).toBeVisible();

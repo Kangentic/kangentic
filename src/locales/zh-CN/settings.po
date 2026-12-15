@@ -507,6 +507,7 @@ msgstr "检测到 kangentic.json 更改时立即应用，不再询问确认。"
 msgid "Artifact versions"
 msgstr ""
 
+#: src/renderer/components/settings/mcp-tool-manifest.ts
 #: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/settings-tabs.ts
 msgid "Artifacts"
@@ -615,6 +616,7 @@ msgctxt "cursor style"
 msgid "Block"
 msgstr "方块"
 
+#: src/renderer/components/settings/mcp-tool-manifest.ts
 #: src/renderer/components/settings/settings-tabs.ts
 msgid "Board"
 msgstr "看板"
@@ -643,6 +645,7 @@ msgstr "分支"
 msgid "Browser"
 msgstr "浏览器"
 
+#: src/renderer/components/settings/mcp-tool-manifest.ts
 #: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/settings-tabs.ts
 msgid "Browser automation"
@@ -1239,6 +1242,7 @@ msgstr "开发触发器"
 msgid "Developer"
 msgstr "开发者"
 
+#: src/renderer/components/settings/mcp-tool-manifest.ts
 #: src/renderer/components/settings/tabs/DeveloperTab.tsx
 msgid "Diagnostics"
 msgstr "诊断"
@@ -2913,6 +2917,7 @@ msgstr "在无鉴权的 localhost 端口上，向 devtools MCP 工具提供截�
 msgid "Session API cost"
 msgstr "会话 API 费用"
 
+#: src/renderer/components/settings/mcp-tool-manifest.ts
 #: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/tabs/BehaviorTab.tsx
 msgid "Sessions"
@@ -3252,6 +3257,7 @@ msgstr "任务标题、描述或任何用户生成的内容"
 msgid "Task's agent"
 msgstr ""
 
+#: src/renderer/components/settings/mcp-tool-manifest.ts
 #: src/renderer/components/settings/tabs/KnowledgeGraphTab.tsx
 msgid "Tasks"
 msgstr "任务"
@@ -3908,6 +3914,7 @@ msgstr "工作流已完成"
 msgid "Workflow stalled"
 msgstr "工作流已停滞"
 
+#: src/renderer/components/settings/mcp-tool-manifest.ts
 #: src/renderer/components/settings/settings-tabs.ts
 msgid "Workflows"
 msgstr "工作流"

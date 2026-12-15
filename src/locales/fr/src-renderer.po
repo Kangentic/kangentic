@@ -474,6 +474,10 @@ msgstr "Échec d'une vérification ou d'un build à la dernière actualisation d
 msgid "A new update to Kangentic is available"
 msgstr "Une nouvelle mise à jour de Kangentic est disponible"
 
+#: src/renderer/window-manager/components/TaskDetailWindow.tsx
+msgid "A new window opens without your unsaved edits to this task."
+msgstr ""
+
 #: src/renderer/App.tsx
 #, fuzzy
 msgid "A project"
@@ -1986,6 +1990,10 @@ msgstr "Enregistrer"
 #, fuzzy
 msgid "Save changes before closing?"
 msgstr "Enregistrer les modifications avant de fermer ?"
+
+#: src/renderer/window-manager/components/TaskDetailWindow.tsx
+msgid "Save changes first?"
+msgstr ""
 
 #: src/renderer/hooks/useDescriptionMentions.ts
 #, fuzzy

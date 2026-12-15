@@ -35,7 +35,11 @@ rule says so:
   a Monitor window, not the Command Terminal panel, not the app. Showing a task is the user's. The
   one exception is `pop_out`, which an agent asks for by name and which opens inactive. A
   mount-time `autoFocus` never moves focus.
-- Inside a task window the user already has, two agent paths change the view, both by the owner's
+- A move between two columns that run an agent puts the task's Artifacts view away in every window
+  showing it (`closes` on `artifacts:changed`, #1458), an agent's move and an automation's included.
+  It opens, raises and focuses nothing. It is the owner's decision that it goes with the move and
+  does not wait for a pause in typing. What was typed in the view is kept.
+- Inside a task window the user already has, two agent paths open or move the view, both by the owner's
   decision (#1370), and neither opens, raises or focuses a window. An agent's first artifact for a
   task opens its Artifacts view, and `kangentic_artifact_open` shows the artifact and version the
   agent names, moving a view already open on another artifact, which a first save never does.

@@ -83,6 +83,12 @@ export function ArtifactNotesPanel({ artifactName, notes, shown, text, onText, o
 
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.nativeEvent.isComposing) return;
+    // With text typed, Escape clears the box and goes no further. Empty, it is the window's.
+    if (event.key === 'Escape' && text !== '') {
+      event.stopPropagation();
+      onText('');
+      return;
+    }
     if (event.key !== 'Enter' || event.shiftKey) return;
     event.preventDefault();
     if (!event.repeat) onSend();

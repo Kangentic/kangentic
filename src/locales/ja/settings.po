@@ -579,6 +579,7 @@ msgstr "kangentic.json の変更を検出したら、確認せずにすぐ適用
 msgid "Artifact versions"
 msgstr ""
 
+#: src/renderer/components/settings/mcp-tool-manifest.ts
 #: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/settings-tabs.ts
 #, fuzzy
@@ -708,6 +709,7 @@ msgctxt "cursor style"
 msgid "Block"
 msgstr "ブロック"
 
+#: src/renderer/components/settings/mcp-tool-manifest.ts
 #: src/renderer/components/settings/settings-tabs.ts
 #, fuzzy
 msgid "Board"
@@ -741,6 +743,7 @@ msgstr "ブランチ"
 msgid "Browser"
 msgstr "ブラウザー"
 
+#: src/renderer/components/settings/mcp-tool-manifest.ts
 #: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/settings-tabs.ts
 #, fuzzy
@@ -1437,6 +1440,7 @@ msgstr "開発用トリガー"
 msgid "Developer"
 msgstr "開発者"
 
+#: src/renderer/components/settings/mcp-tool-manifest.ts
 #: src/renderer/components/settings/tabs/DeveloperTab.tsx
 #, fuzzy
 msgid "Diagnostics"
@@ -3376,6 +3380,7 @@ msgstr "devtools の MCP ツールに、スクリーンショット、入力、D
 msgid "Session API cost"
 msgstr "セッションの API コスト"
 
+#: src/renderer/components/settings/mcp-tool-manifest.ts
 #: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/tabs/BehaviorTab.tsx
 #, fuzzy
@@ -3751,6 +3756,7 @@ msgstr "タスクのタイトル、説明、その他のユーザー生成コン
 msgid "Task's agent"
 msgstr ""
 
+#: src/renderer/components/settings/mcp-tool-manifest.ts
 #: src/renderer/components/settings/tabs/KnowledgeGraphTab.tsx
 #, fuzzy
 msgid "Tasks"
@@ -4503,6 +4509,7 @@ msgstr "ワークフロー完了"
 msgid "Workflow stalled"
 msgstr "ワークフローが停止しました"
 
+#: src/renderer/components/settings/mcp-tool-manifest.ts
 #: src/renderer/components/settings/settings-tabs.ts
 #, fuzzy
 msgid "Workflows"

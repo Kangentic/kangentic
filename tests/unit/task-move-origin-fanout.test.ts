@@ -120,6 +120,7 @@ vi.mock('../../src/main/agent/shared', () => ({
 }));
 
 const mockGetProjectRepos = vi.fn();
+const mockSetDetailViewState = vi.fn();
 const mockEnsureTaskWorktree = vi.fn(async () => null);
 // The Done path's slow step. Default resolves at once; the commit-signal suite
 // swaps in a hand-resolved gate so it can assert what happened BEFORE the
@@ -156,6 +157,7 @@ vi.mock('../../src/main/workflows/workflow-lock-check', () => ({
 }));
 
 import { handleTaskMove, type TaskMoveOrigin } from '../../src/main/ipc/handlers/task-move';
+import { localArtifactEvents } from '../../src/main/artifacts/local/local-artifact-service';
 import { IPC } from '../../src/shared/ipc-channels';
 // The real registry, the one `handleTaskMove` supersedes through: a controller
 // registered here is aborted by exactly the calls that supersede turn-end work.
@@ -167,6 +169,7 @@ const SOURCE_LANE_ID = 'lane-source';
 const QUIET_TARGET_LANE_ID = 'lane-no-spawn';
 const SPAWNING_TARGET_LANE_ID = 'lane-spawning';
 const DONE_LANE_ID = 'lane-done';
+const SECOND_AGENT_LANE_ID = 'lane-second-agent';
 
 function makeTask(overrides: Partial<Task> = {}): Task {
   return {
@@ -256,6 +259,7 @@ function makeContext(task: Task | null) {
       clearArchived: vi.fn(),
       // The Done path clears the skip reason on its way out.
       setWorktreeSkipReason: vi.fn(),
+      setDetailViewState: mockSetDetailViewState,
     },
     swimlanes: {
       getById: vi.fn((id: string) =>
@@ -267,6 +271,7 @@ function makeContext(task: Task | null) {
           // auto_spawn:true makes Phase 1 return a plan and carry into Phase 2,
           // which is the only way to reach the abort path.
           [SPAWNING_TARGET_LANE_ID]: makeSwimlane(SPAWNING_TARGET_LANE_ID, { auto_spawn: true }),
+          [SECOND_AGENT_LANE_ID]: makeSwimlane(SECOND_AGENT_LANE_ID, { auto_spawn: true }),
           // role:done is the one destination whose slow work (suspend, reap,
           // worktree removal) runs INSIDE the Phase 1 lock, after the commit.
           [DONE_LANE_ID]: makeSwimlane(DONE_LANE_ID, { role: 'done', auto_spawn: false }),
@@ -495,6 +500,52 @@ describe('what each origin announces', () => {
       await move(origin);
       expect(mockAutoLinkPRForTask).toHaveBeenCalledTimes(1);
     }
+  });
+});
+
+/**
+ * A move between two columns that run an agent puts the task's Artifacts view away (#1458).
+ * Which columns those are is column-strategy's table. This is the wiring: every origin asks,
+ * and a close that fails never fails the move.
+ */
+describe('a move between two agent columns closes the Artifacts view', () => {
+  const closes: unknown[] = [];
+  const onChanged = (event: unknown) => { closes.push(event); };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    closes.length = 0;
+    localArtifactEvents.on('changed', onChanged);
+  });
+
+  afterEach(() => {
+    localArtifactEvents.off('changed', onChanged);
+    mockSetDetailViewState.mockReset();
+  });
+
+  async function move(origin: TaskMoveOrigin, fromSwimlaneId: string, targetSwimlaneId: string) {
+    const context = makeContext(makeTask({ swimlane_id: fromSwimlaneId, detail_view_state: JSON.stringify({ artifactsOpen: true }) }));
+    await handleTaskMove(context as never, { taskId: TASK_ID, targetSwimlaneId, targetPosition: 0 }, origin);
+  }
+
+  it.each<TaskMoveOrigin>(['renderer', 'agent', 'mobile', 'automation', 'auto-move'])('for a %s move', async (origin) => {
+    await move(origin, SPAWNING_TARGET_LANE_ID, SECOND_AGENT_LANE_ID);
+    expect(closes).toEqual([{ projectId: 'proj-test', taskId: TASK_ID, artifactId: null, version: null, closes: true }]);
+  });
+
+  it('but not from To Do, nor into a column with no agent', async () => {
+    await move('renderer', SOURCE_LANE_ID, SPAWNING_TARGET_LANE_ID);
+    await move('renderer', SPAWNING_TARGET_LANE_ID, QUIET_TARGET_LANE_ID);
+    expect(closes).toEqual([]);
+  });
+
+  it('and the move lands when the close fails', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    mockSetDetailViewState.mockImplementation(() => { throw new Error('database is locked'); });
+    await expect(move('renderer', SPAWNING_TARGET_LANE_ID, SECOND_AGENT_LANE_ID)).resolves.toBeUndefined();
+    expect(mockSetDetailViewState).toHaveBeenCalledTimes(1);
+    expect(mockGetProjectRepos.mock.results[0].value.tasks.move).toHaveBeenCalledTimes(1);
+    consoleError.mockRestore();
   });
 });
 

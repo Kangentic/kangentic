@@ -468,6 +468,7 @@ msgstr "Apply a detected kangentic.json change immediately instead of asking to 
 msgid "Artifact versions"
 msgstr "Artifact versions"
 
+#: src/renderer/components/settings/mcp-tool-manifest.ts
 #: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/settings-tabs.ts
 msgid "Artifacts"
@@ -572,6 +573,7 @@ msgctxt "cursor style"
 msgid "Block"
 msgstr "Block"
 
+#: src/renderer/components/settings/mcp-tool-manifest.ts
 #: src/renderer/components/settings/settings-tabs.ts
 msgid "Board"
 msgstr "Board"
@@ -599,6 +601,7 @@ msgstr "Branches"
 msgid "Browser"
 msgstr "Browser"
 
+#: src/renderer/components/settings/mcp-tool-manifest.ts
 #: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/settings-tabs.ts
 msgid "Browser automation"
@@ -1169,6 +1172,7 @@ msgstr "Dev triggers"
 msgid "Developer"
 msgstr "Developer"
 
+#: src/renderer/components/settings/mcp-tool-manifest.ts
 #: src/renderer/components/settings/tabs/DeveloperTab.tsx
 msgid "Diagnostics"
 msgstr "Diagnostics"
@@ -2739,6 +2743,7 @@ msgstr "Serves screenshots, input, DOM and state queries to the devtools MCP too
 msgid "Session API cost"
 msgstr "Session API cost"
 
+#: src/renderer/components/settings/mcp-tool-manifest.ts
 #: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/tabs/BehaviorTab.tsx
 msgid "Sessions"
@@ -3043,6 +3048,7 @@ msgstr "Task titles, descriptions, or any user-generated content"
 msgid "Task's agent"
 msgstr "Task's agent"
 
+#: src/renderer/components/settings/mcp-tool-manifest.ts
 #: src/renderer/components/settings/tabs/KnowledgeGraphTab.tsx
 msgid "Tasks"
 msgstr "Tasks"
@@ -3655,6 +3661,7 @@ msgstr "Workflow complete"
 msgid "Workflow stalled"
 msgstr "Workflow stalled"
 
+#: src/renderer/components/settings/mcp-tool-manifest.ts
 #: src/renderer/components/settings/settings-tabs.ts
 msgid "Workflows"
 msgstr "Workflows"

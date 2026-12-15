@@ -151,7 +151,7 @@ export function McpServerTab({ globalConfig }: { globalConfig: AppConfig }) {
             return (
               <CardGroupTile
                 key={category.id}
-                label={category.label}
+                label={i18n._(category.label)}
                 count={tools.length}
                 open={!closedGroups.has(category.id)}
                 onToggle={() => toggleGroup(category.id)}
