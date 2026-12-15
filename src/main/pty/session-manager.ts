@@ -105,7 +105,7 @@ import { hostSchedulingGap, type HostSchedulingGapMark } from './host/host-sched
 import { sessionManagerReporter } from './session-manager-report';
 import {
   LAUNCH_ABANDON_MS,
-  classifySessionOutput,
+  classifiedOutputOf,
   countStopBeforeShellsUsualLine,
   hasAgentRunEvidence,
   isIdentifiedFailureClass,
@@ -127,7 +127,7 @@ import {
   type LaunchTags,
   type SessionLaunchFailure,
 } from './agent-launch-report';
-import { launchOutputDetailTags, shellAtBarePrompt } from './launch-output-class';
+import { shellAtBarePrompt } from './launch-output-class';
 import { agentProcessPresenceOf, type AgentProcessPresence } from './host/agent-process-presence';
 import { leftoverLogLine, type LeftoverProcessEntry, type StopProcessOutcome, type StopProcessRequest, type StopProcessResult, type TaggedReapRequest, type TaggedReapResult, type TaskProbeEntry } from './process-tag/tagged-reap';
 
@@ -5133,7 +5133,7 @@ export class SessionManager extends EventEmitter {
    * conversation the CLI could not find, or a line the shell refused is a
    * failed launch whatever the clock says, and the person should not wait two
    * minutes for its notice. The same classifier as the launch report
-   * (`classifySessionOutput`), so the two cannot disagree. It only looks. The
+   * (`classifiedOutputOf`), so the two cannot disagree. It only looks. The
    * sweep reports once, when it judges.
    *
    * Called at the grace and on new output after it. One read at a time, then a
@@ -5179,9 +5179,9 @@ export class SessionManager extends EventEmitter {
     this.getLaunchOutput(sessionId)
       .then((rawScrollback) => {
         if (this.registry.get(sessionId) !== session || !this.awaitsLaunchStart(session)) return;
-        const outputClass = classifySessionOutput(session, rawScrollback);
+        const { outputClass, readTags } = classifiedOutputOf(session, rawScrollback);
         // Kept for a quit, which cannot read the ring (`abandonedLaunchTags`, Sentry DESKTOP-2N).
-        session.launchOutputSeen = { outputClass, detailTags: launchOutputDetailTags(rawScrollback, outputClass, session.agentParser, session.typedLine) };
+        session.launchOutputSeen = { outputClass, detailTags: readTags };
         if (!isIdentifiedFailureClass(outputClass)) {
           if (this.isHostPromptBack(session, outputClass, rawScrollback)) {
             session.launchFailureIdentifiedAt = Date.now();
