@@ -37,6 +37,7 @@ import { resolvePaneOpenAction } from './pane-open-action';
 import { monitorMountsDetail, taskDetailWindowInput } from './window-parking';
 import { applyAgentPaneOpen } from '../../utils/agent-pane-open';
 import { isTaskPoppedOut } from '../../pop-out/task-popped-out';
+import { isWindowClosing } from '../../utils/window-closing';
 
 /**
  * How long a window born parked may wait for its guest. Past main's own wait on
@@ -171,6 +172,8 @@ export function useBrowserPaneRequestBridge(): void {
     const browser = window.electronAPI?.browser;
     if (!browser?.onPaneCloseRequest) return;
     return browser.onPaneCloseRequest((projectId, taskIds) => {
+      // The window is going away and takes its panes with it (utils/window-closing.ts).
+      if (isWindowClosing()) return;
       // The ids are computed by main from the pane registry, never re-derived
       // here: `browserOpenTasks` is not project-keyed and the board store only
       // holds the OPEN project's tasks, so a pane retained for a backgrounded

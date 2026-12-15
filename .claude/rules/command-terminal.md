@@ -609,8 +609,10 @@ alternatives live in [docs/architecture/renderer/command-terminal.md](../../docs
   closes the pane, lanes, pop-out, URL and layout; a respawn keeps them), and
   `tests/ui/command-terminal-browser.spec.ts` (the pill, the split, exclusivity with Changes, the
   same registered guest across a hide, an agent's open with no focus moved, the Running row
-  globe, a saved layout reopening the pane, and a closing detached window that keeps its pane
-  mounted and saves nothing, whether its guest dies first or main's close push lands late).
+  globe, a saved layout reopening the pane, a closing detached window that keeps its pane
+  mounted and saves nothing, whether its guest dies first or main's close push lands late, and a
+  closing main window that does the same when its guest dies first, with the converse that a guest
+  dying in an open window closes its pane and saves that).
 - **Review:** the header layout ordering and the toolbar button's place are visual conventions with
   no mechanical check. `/code-review` and `ui-conventions.md` are the backstop.
 

@@ -120,6 +120,14 @@ function unregisterCountForGuest(page: Page): Promise<number> {
       call.type === 'unregister' && call.webContentsId === expectedId).length, GUEST_ID);
 }
 
+/** Each change of the saved `open` fact this page sent to main, in order. */
+function savedOpenStates(page: Page): Promise<boolean[]> {
+  return page.evaluate(() =>
+    (window.__mockBrowser?.getPaneCalls() ?? [])
+      .flatMap((call) => (call.type === 'command-terminal-state' ? [call.state.open] : []))
+      .filter((open, index, all) => open !== all[index - 1]));
+}
+
 const hostedPane = (page: Page) =>
   page.locator(`[data-testid="command-terminal-browser-pane"][data-owner-key="${OWNER_KEY}"]`);
 
@@ -261,6 +269,7 @@ test.describe('Command Terminal Browser pane', () => {
     await expect(runningGlobe).toHaveCount(0, { timeout: 5000 });
     await expect(aliveDot).toHaveCount(0);
     await expect(page.getByTestId('command-bar-browser-slot')).toHaveCount(0);
+    await expect.poll(() => savedOpenStates(page), { timeout: 5000 }).toEqual([true, false]);
   });
 
   test('a branch switch keeps the same guest bound through the respawn', async () => {
@@ -666,6 +675,45 @@ test.describe('Command Terminal Browser pane', () => {
     });
 
     await expectPaneKeptThroughClose(page, callsBefore);
+  });
+
+  /** The main window with its panel up, the pane open on a registered guest, and that layout saved. */
+  async function openMainWindowWithGuest(): Promise<Page> {
+    const page = await openFreshPage();
+    await seedUrl(page);
+    await openPanel(page);
+    await page.getByTestId('command-bar-browser-toggle').click();
+    await expect(hostedPane(page)).toHaveAttribute('data-visibility', 'showing', { timeout: 5000 });
+    await registerGuest(page);
+    await expect.poll(() => savedOpenStates(page), { timeout: 5000 }).toEqual([true]);
+    return page;
+  }
+
+  function destroyGuest(page: Page): Promise<void> {
+    return page.evaluate(() => {
+      document.querySelector('[data-testid="browser-webview"]')?.dispatchEvent(new Event('destroyed'));
+    });
+  }
+
+  // The title bar, Alt+F4 and the OS all reach the main window as an unload.
+  test('closing the main window keeps its pane mounted when the guest dies first', async () => {
+    const page = await openMainWindowWithGuest();
+    const callsBefore = await paneCallCount(page);
+
+    await page.evaluate(() => window.dispatchEvent(new Event('beforeunload')));
+    await destroyGuest(page);
+
+    await expectPaneKeptThroughClose(page, callsBefore);
+  });
+
+  // The converse: with no close under way, a dead guest still closes its pane and saves that.
+  test('a guest that dies while the main window stays open closes its pane and saves it closed', async () => {
+    const page = await openMainWindowWithGuest();
+
+    await destroyGuest(page);
+
+    await expect(hostedPane(page)).toHaveCount(0, { timeout: 5000 });
+    await expect.poll(() => savedOpenStates(page), { timeout: 5000 }).toEqual([true, false]);
   });
 
   test('a saved layout reopens the pane on first mount of its slot', async () => {
