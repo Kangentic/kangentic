@@ -1816,7 +1816,8 @@ export class AccountService {
     if (!overrideAccountId && readFirst) await this.readBeforeRanking(agent);
     const ordered = this.ordered(agent);
     if (ordered.length === 1 && ordered[0].kind === 'default' && !overrideAccountId) {
-      // One account: nothing to choose between.
+      // One account: nothing to choose between. A resume's conversation can still be in another home.
+      await this.carryConversation(adapter, ordered[0], ordered, resume);
       return { id: ordered[0].id, agent, kind: 'default', env: {} };
     }
     // A named account is taken only while it can run: a session moved onto a signed-out login

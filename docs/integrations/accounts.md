@@ -249,8 +249,8 @@ project root. So:
   (`scripts/probe-claude-plan-tool-approval.js --carry-transcript`): with the transcript copied
   under the same project folder name, the resume sent its history. So when the running home holds no
   transcript for the conversation and `~/.claude` does, the conversation's folder is copied, then
-  its transcript by a rename. It only adds files and leaves the source as it is. With one account
-  nothing is carried, since the account service returns before this step.
+  its transcript by a rename. It only adds files and leaves the source as it is. A user with one
+  account gets this too.
 - **Auto memory stays shared.** An account session's `--settings` sets `autoMemoryDirectory` to
   the home's own memory folder for the project, by its real path, and that Write ran with no
   prompt (`auto-memory-folder.ts`). Claude names the folder after the main checkout, measured for

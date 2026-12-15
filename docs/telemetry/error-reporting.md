@@ -2166,8 +2166,9 @@ in one Sentry org, one triage surface.
   DESKTOP-7Q was an agent that left early: the person typed at the bare PowerShell prompt, and the
   report read `command_not_found` for their word and hid the agent's own ending. When `user_input`
   is `yes` and the refused term is nowhere in the typed line, the line is passed over and the older
-  ones are read, in cmd, PowerShell and a POSIX shell alike. What is left can still be `other`: only
-  the last 12 lines are read, and one PowerShell 5.1 error record fills most of them. With no typed
+  ones are read, in cmd, PowerShell and a POSIX shell alike. Each such
+  word starts the count of 12 final lines again, since a PowerShell 5.1 error record is about six
+  lines and two would hide the agent's ending. With no typed
   line to compare (an SSH host, a launcher file) the refusal still decides, and so does a missing
   `node`, which is Claude's hooks in Git Bash. The term is compared on the machine and never sent.
   The same reading ends a pending launch early (`checkPendingLaunchOutput`), so a person's typing

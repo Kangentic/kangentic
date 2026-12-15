@@ -22,15 +22,15 @@ import type { UserSetupMatch } from '../../../shared/error-reporting/user-config
  */
 export const FINAL_OUTPUT_TAIL_CHARACTERS = 20_000;
 /** The lines that count. A shell's prompt and a blank line can follow the failure. */
-const FINAL_LINES = 12;
+export const FINAL_LINES = 12;
 
-/** The last lines of the output, newest first, with escapes and blank lines gone. */
-export function finalLinesOf(finalOutput: string): string[] {
+/** The last `lineCount` lines of the output, newest first, with escapes and blank lines gone. */
+export function finalLinesOf(finalOutput: string, lineCount = FINAL_LINES): string[] {
   return readableTerminalText(finalOutput.slice(-FINAL_OUTPUT_TAIL_CHARACTERS))
     .split(/\r?\n|\r/)
     .map((line) => line.trim())
     .filter((line) => line !== '')
-    .slice(-FINAL_LINES)
+    .slice(-lineCount)
     .reverse();
 }
 
