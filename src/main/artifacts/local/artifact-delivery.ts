@@ -290,6 +290,9 @@ async function deliverArtifactMessage(context: IpcContext, scope: ArtifactDelive
       ...(imageNumbers.length > 0 ? { imagesNotSent: imageNumbers } : {}),
     };
     const hold = { projectId: scope.projectId, taskId: scope.taskId, sentToSession: target.sessionId };
+    // Notes sent to an agent that is still starting ask for a new version as a pasted note does, so
+    // a save before they are delivered must not replace the version they were written on.
+    if (target.outcome === 'sent') closeArtifactBuild(scope.projectId, scope.taskId, input.artifactId);
     if (alreadyHeld) {
       handOverHeldMessages(context, hold);
       return held;

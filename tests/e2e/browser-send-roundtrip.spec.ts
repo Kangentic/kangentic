@@ -18,6 +18,7 @@ import {
   waitForRunningSession,
   waitForTaskScrollback,
   getTaskIdByTitle,
+  markAgentStarted,
 } from './helpers';
 import type { Page } from '@playwright/test';
 import path from 'node:path';
@@ -188,6 +189,8 @@ test.describe('Claude Agent -- Browser Send round-trip', () => {
     // the mock's terminal, so wait until the mock itself has started and
     // printed its marker. This task's own session, never another's.
     await waitForTaskScrollback(page, taskId, 'MOCK_CLAUDE_SESSION:', 20000);
+    // Send is refused while the agent is still starting, and a mock never says it started.
+    await markAgentStarted(page, tmpDir, taskId);
 
     // Seed the task URL so BrowserPane skips its empty state and mounts the
     // active branch with the <webview>. data: URLs are rewritten to
@@ -255,6 +258,8 @@ test.describe('Claude Agent -- Browser Send round-trip', () => {
     // The paste is echoed by the mock's terminal, so wait until the mock has
     // started and printed its marker (this task's session, not any other's).
     await waitForTaskScrollback(page, taskId, 'MOCK_CLAUDE_SESSION:', 20000);
+    // Send is refused while the agent is still starting, and a mock never says it started.
+    await markAgentStarted(page, tmpDir, taskId);
     await page.evaluate(async (id: string) => {
       await window.electronAPI.browser.setTaskUrl(id, 'data:text/html,<h1>kangentic-browser-annotate</h1>');
     }, taskId);

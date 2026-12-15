@@ -884,6 +884,40 @@ export async function waitForTaskScrollback(
 }
 
 /**
+ * Tell the app a task's mock agent has started, as Claude's SessionStart hook does.
+ *
+ * The mock CLIs print markers and draw nothing a real Claude's launch would, and they run no
+ * hooks, so the app never learns their agent started. A message sent to such a session is held
+ * until it does (`SessionManager.agentStartPending`), as it is for a real Claude that is still
+ * booting, and a Browser pane Send is refused with "still starting". A spec that sends to a mock
+ * agent calls this first, so the send meets a started agent.
+ *
+ * Writes the line the event bridge writes for the hook into the session's `events.jsonl`, which
+ * lives under the project folder given, and returns once the app has read it.
+ */
+export async function markAgentStarted(page: Page, projectDir: string, taskId: string): Promise<string> {
+  const sessionId = await page.evaluate(async (id) => {
+    const sessions: Session[] = await window.electronAPI.sessions.list();
+    return sessions.find((candidate) => candidate.taskId === id)?.id ?? null;
+  }, taskId);
+  if (!sessionId) throw new Error(`Task ${taskId} has no session to mark started`);
+  const sessionDir = path.join(projectDir, '.kangentic', 'sessions', sessionId);
+  fs.mkdirSync(sessionDir, { recursive: true });
+  fs.appendFileSync(
+    path.join(sessionDir, 'events.jsonl'),
+    JSON.stringify({ ts: Date.now(), type: 'session_start' }) + '\n',
+  );
+  await expect.poll(
+    () => page.evaluate(async (id) => {
+      const events = await window.electronAPI.sessions.getEvents(id);
+      return events.some((event) => event.type === 'session_start');
+    }, sessionId),
+    { timeout: 10000, intervals: [100, 250, 500], message: 'the app never read the session_start line' },
+  ).toBe(true);
+  return sessionId;
+}
+
+/**
  * Poll for a session belonging to `taskId` to reach status='running' via IPC,
  * without touching scrollback content. Returns its sessionId.
  *

@@ -22,7 +22,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import type { ElectronApplication, Page } from '@playwright/test';
 import { test, expect } from './shared-app';
-import { createTask, getSwimlaneIds, getTaskIdByTitle, moveTaskIpc, waitForTaskScrollback } from './helpers';
+import { createTask, getSwimlaneIds, getTaskIdByTitle, moveTaskIpc } from './helpers';
 import { ARTIFACT_VIEWER_PARTITION } from '../../src/shared/artifacts/artifact-viewer-protocol';
 import type { Session } from '../../src/shared/types';
 
@@ -164,7 +164,8 @@ test.describe('Local artifacts', () => {
       }, { timeout: 15_000, intervals: [100, 250, 500] }).toEqual({ version: 'v1', heading: 'First draft', grown: true });
       await expect(dialog.locator('[data-testid="artifact-viewer-failure"]')).toHaveCount(0);
 
-      // A note sent from the view reaches the task's own agent through its PTY, which echoes it.
+      // A note sent from the view is held for the task's own agent. The mock never reports a start,
+      // so it never takes the note, and the held-messages tests own its delivery once an agent runs.
       const note = `Make the header blue ${runId}`;
       const field = dialog.locator('[data-testid="artifact-notes-input"]');
       await field.fill(note);
@@ -175,11 +176,9 @@ test.describe('Local artifacts', () => {
       // The field clears at the press. Main has taken the send once it kept the note for the next version.
       const recordPath = path.join(tmpDir, '.kangentic', 'artifacts', taskId, saved?.[1] ?? '', 'artifact.json');
       await expect.poll(() => fs.readFileSync(recordPath, 'utf8'), { timeout: 15_000 }).toContain(note);
-      // The mock agent may still be starting. ConPTY does not echo pasted text into scrollback
-      // (as browser-send-roundtrip.spec.ts notes).
-      if (process.platform !== 'win32') await waitForTaskScrollback(page, taskId, note, 30_000);
 
-      // The agent answers with its next save, and the open view moves to v2 on the push.
+      // The agent answers with its next save. A note sent to an agent still starting asks for a new
+      // version as one pasted does, so the open view moves to v2 on the push.
       writeCanvas(sourceDir, 'Second draft');
       const second = await client.callTool({ name: 'kangentic_artifact_save', arguments: { path: sourceDir, artifactId: saved?.[1] } });
       expect(second.isError === true, JSON.stringify(second.content)).toBe(false);
