@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import type Database from 'better-sqlite3';
 import { isSamePath } from '../shared/paths';
 import { safeWriteJson } from '../safe-write';
+import { openReadBlockingRename, readFileTracked } from '../open-reads';
 import { isSpareWorktreeFolder } from '../git/spare-worktree';
 import { worktreeFoldersOf } from '../ipc/helpers/spare-worktrees';
 import type { SessionRepository } from '../db/repositories/session-repository';
@@ -117,7 +118,7 @@ function isOwnerMarker(value: unknown): value is ProjectOwnerMarker {
 async function readOwnerMarker(projectPath: string): Promise<ProjectOwnerMarker | null> {
   let raw: string;
   try {
-    raw = await fs.promises.readFile(markerPathFor(projectPath), 'utf-8');
+    raw = await readFileTracked(markerPathFor(projectPath));
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
     throw error;
@@ -248,10 +249,13 @@ export async function verifyProjectOwnership(
         // The marker moved with the folder (a relocate). Stale text costs nothing,
         // so a failed refresh does not undo what the token proved.
         if (marker && resolvedMarker && !isSamePath(resolvedMarker.projectPath, resolvedProjectPath)) {
+          await openReadBlockingRename(markerPathFor(projectPath));
           safeWriteJson(markerPathFor(projectPath), { ...marker, projectPath }, 'project_owner');
         }
         return { kind: 'owned', ownership: grantOwnership(projectPath) };
       case 'claim':
+        // Another open of this project may be reading the marker (`open-reads.ts`).
+        await openReadBlockingRename(markerPathFor(projectPath));
         return writeClaim(projectPath, databasePath, database, databaseToken)
           ? { kind: 'owned', ownership: grantOwnership(projectPath) }
           : { kind: 'unclaimed' };

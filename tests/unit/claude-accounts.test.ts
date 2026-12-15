@@ -18,6 +18,7 @@ import {
   parseClaudePlanCheck,
   parseSettingsText,
 } from '../../src/main/agent/adapters/claude/accounts';
+import { openReadBlockingRename } from '../../src/main/open-reads';
 import { provisionAccountFolder } from '../../src/main/accounts/account-folder';
 import { PlanCheckError, type PlanCheck } from '../../src/main/accounts/account-support';
 import { parseKeyFileText } from '../../src/main/accounts/key-file';
@@ -729,5 +730,97 @@ describe('Claude\'s plan check turn', () => {
 
     cliRun.runClaudeCli.mockResolvedValue('not json');
     await expect(checkPlan(ACCOUNT_FOLDER)).rejects.toBeInstanceOf(PlanCheckError);
+  });
+});
+
+// On Windows the account folder writer cannot rename onto an account's state file while this
+// process has it open, and its blocking retry would never let the read close. So each read of
+// that file must go through `readFileTracked`, and the writer waits on `openReadBlockingRename`.
+describe('reads of an account folder\'s state file are tracked for its writer', () => {
+  const originalPlatform = process.platform;
+  const CLI_PATH = '/mock/bin/claude';
+  let accountFolder: string;
+  let statePath: string;
+  let finishHeldRead: () => void;
+  let heldReadStarted: boolean;
+
+  function folderSupport(): Extract<typeof CLAUDE_ACCOUNT_SUPPORT, { kind: 'folder' }> {
+    if (CLAUDE_ACCOUNT_SUPPORT.kind !== 'folder') throw new Error('Claude is a folder account');
+    return CLAUDE_ACCOUNT_SUPPORT;
+  }
+
+  /** Holds `fs.promises.readFile` of the state file open until `finishHeldRead` is called. */
+  function holdStateFileRead(): void {
+    const originalReadFile = fs.promises.readFile.bind(fs.promises) as (file: unknown, ...rest: unknown[]) => Promise<unknown>;
+    vi.spyOn(fs.promises, 'readFile').mockImplementation(((file: unknown, ...rest: unknown[]) => {
+      if (file !== statePath) return originalReadFile(file, ...rest);
+      heldReadStarted = true;
+      return new Promise<string>((resolve) => {
+        finishHeldRead = () => resolve(fs.readFileSync(statePath, 'utf8'));
+      });
+    }) as unknown as typeof fs.promises.readFile);
+  }
+
+  /** Runs `read` while the state file's read is held, and checks the writer would wait on it. */
+  async function expectWriterWaitsWhileRead<Result>(read: () => Promise<Result>): Promise<Result> {
+    holdStateFileRead();
+    const pending = read();
+    await vi.waitFor(() => expect(heldReadStarted).toBe(true));
+    expect(openReadBlockingRename(statePath)).not.toBeNull();
+    const waiting = openReadBlockingRename(statePath);
+    finishHeldRead();
+    const result = await pending;
+    await waiting;
+    expect(openReadBlockingRename(statePath)).toBeNull();
+    return result;
+  }
+
+  beforeEach(() => {
+    cliRun.runClaudeCli.mockReset();
+    heldReadStarted = false;
+    // Win32 for the whole test: the open-read record is keyed per platform, lower-cased on win32.
+    Object.defineProperty(process, 'platform', { value: 'win32', configurable: true });
+    accountFolder = fs.mkdtempSync(path.join(os.tmpdir(), 'kangentic-claude-account-reads-'));
+    statePath = path.join(accountFolder, '.claude.json');
+    fs.writeFileSync(statePath, JSON.stringify({
+      oauthAccount: { emailAddress: 'dev@example.com', organizationUuid: 'org-a', planDisplayName: 'Ultra' },
+    }));
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    Object.defineProperty(process, 'platform', { value: originalPlatform, configurable: true });
+    fs.rmSync(accountFolder, { recursive: true, force: true });
+  });
+
+  it('the sign-in read of the state file', async () => {
+    const readHomeIdentity = folderSupport().readHomeIdentity;
+    if (!readHomeIdentity) throw new Error('Claude reads its home identity');
+
+    const login = await expectWriterWaitsWhileRead(() => readHomeIdentity(accountFolder));
+
+    expect(login).toEqual({ email: 'dev@example.com', orgId: 'org-a' });
+  });
+
+  it('the idle usage read of the state file', async () => {
+    const readIdleUsage = folderSupport().readIdleUsage;
+    if (!readIdleUsage) throw new Error('Claude reads idle usage');
+    cliRun.runClaudeCli.mockResolvedValue('');
+
+    // The file holds no usage cache, so the read ends in the named empty reading. It still read it.
+    const outcome = await expectWriterWaitsWhileRead(() => readIdleUsage(CLI_PATH, accountFolder).then(
+      () => 'read',
+      (error: unknown) => (error instanceof Error ? error.constructor.name : 'unknown'),
+    ));
+
+    expect(outcome).toBe('EmptyUsageReadError');
+  });
+
+  it('the plan name read of the state file after a sign-in check', async () => {
+    cliRun.runClaudeCli.mockResolvedValue(JSON.stringify({ loggedIn: true, email: 'dev@example.com', subscriptionType: 'max' }));
+
+    const identity = await expectWriterWaitsWhileRead(() => folderSupport().identify(CLI_PATH, accountFolder));
+
+    expect(identity).toMatchObject({ signedIn: true, plan: 'Ultra' });
   });
 });

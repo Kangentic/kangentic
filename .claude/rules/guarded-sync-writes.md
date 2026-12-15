@@ -42,6 +42,7 @@ of three things, and a new one must pick which before it ships:
    fails while main itself has the target open, and the guard's blocking retry cannot outwait that
    (Sentry DESKTOP-7N). So a file main also reads with `fs.promises` is read through
    `readFileTracked`, and its writer waits on `openReadBlockingRename` (`src/main/open-reads.ts`).
+   The quit cannot wait, so `flushUnwrittenProjectOverrides` alone writes onto such a file in place.
 2. **A deliberate throw.** Earned by a write something downstream cannot sanely proceed without -
    a write that PRECEDES a DB `INSERT` referencing its path (`attachment-repository.ts` - a
    swallowed failure would leave a row pointing at a file that does not exist), a write an agent

@@ -35,6 +35,7 @@ import {
   type WslHookReplyKind,
 } from '../../src/main/agent/shared/wsl-hook-transport';
 import { WslHookInbox } from '../../src/main/pty/readers/wsl-hook-inbox';
+import { openReadBlockingRename } from '../../src/main/open-reads';
 import type { McpRelayInput } from '../../src/main/pty/readers/wsl-mcp-relay';
 import type { CliPlace } from '../../src/main/agent/shared/cli-target';
 import { extractTool, extractToolId } from '../../src/main/agent/shared/directive-builders';
@@ -470,6 +471,42 @@ describe('the inbox answers requests', { timeout: 15_000 }, () => {
     expect(readEventLines(session.eventsPath)).toEqual([]);
     expect(writeFileSpy.mock.calls.filter(([target]) => String(target).startsWith(session.paths.responses))).toEqual([]);
     expect(fs.readdirSync(session.paths.responses)).toEqual([]);
+  });
+
+  // PlanApprovalWriter renames onto this file, which Windows refuses while this process has it
+  // open, so its writer waits on the tracked read (`open-reads.ts`). Win32 is set for the whole
+  // test because the open-read record is keyed per platform.
+  it('holds the decision file as an open read for the plan approval writer while the inbox reads it', async () => {
+    const originalPlatform = process.platform;
+    const session = prepareSession();
+    const decisionPath = planApprovalDecisionPath(session.sessionDirectory);
+    const decisionText = JSON.stringify({ approve: true, mode: 'acceptEdits', detail: 'Moved to Executing' });
+    fs.writeFileSync(decisionPath, decisionText);
+    publishHookFile(session.paths.requests, `${REQUEST_NAME}.req`, hookRecord('plan-approval', PLAN_APPROVAL_SPEC, PLAN_APPROVAL_STDIN));
+
+    const originalReadFile = fs.promises.readFile.bind(fs.promises) as (file: unknown, ...rest: unknown[]) => Promise<unknown>;
+    let decisionReadRequested = false;
+    let finishDecisionRead: () => void = () => undefined;
+    vi.spyOn(fs.promises, 'readFile').mockImplementation(((file: unknown, ...rest: unknown[]) => {
+      if (file !== decisionPath) return originalReadFile(file, ...rest);
+      decisionReadRequested = true;
+      return new Promise<string>((resolve) => { finishDecisionRead = () => resolve(decisionText); });
+    }) as unknown as typeof fs.promises.readFile);
+    Object.defineProperty(process, 'platform', { value: 'win32', configurable: true });
+    try {
+      startInbox(session.sessionDirectory, session.eventsPath);
+      await vi.waitFor(() => expect(decisionReadRequested).toBe(true), WAIT);
+
+      const writerWait = openReadBlockingRename(decisionPath);
+      expect(writerWait).not.toBeNull();
+
+      finishDecisionRead();
+      await writerWait;
+      expect(openReadBlockingRename(decisionPath)).toBeNull();
+      await vi.waitFor(() => expect(fs.existsSync(path.join(session.paths.requests, `${REQUEST_NAME}.req`))).toBe(false), WAIT);
+    } finally {
+      Object.defineProperty(process, 'platform', { value: originalPlatform, configurable: true });
+    }
   });
 
   // A relay that fails answers nothing: the bridge reports its own timeout.

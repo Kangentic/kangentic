@@ -23,6 +23,9 @@ import { ConfigManager } from '../../src/main/config/config-manager';
 import { ImportSourceStore, registerSourceUrlParser } from '../../src/main/boards/shared/source-store';
 import type { ExternalSource } from '../../src/shared/types';
 
+// A refused write below reaches the failure report, which must not reach Sentry.
+vi.mock('../../src/main/analytics/error-reporting', () => ({ reportHandledError: vi.fn() }));
+
 // This file never imports the Trello adapter, and each test file runs in its
 // own module graph, so the stand-in parser below is the only 'trello' parser
 // registered here.

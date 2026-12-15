@@ -196,6 +196,11 @@ function projectConfigPath(projectPath: string): string {
   return path.join(projectPath, '.kangentic', 'config.json');
 }
 
+/** Whether the folder a config.json lives in is there. A write to one that is gone would rebuild it. */
+function configFolderExists(configPath: string): boolean {
+  return fs.existsSync(path.dirname(configPath));
+}
+
 function stampOf(stats: fs.Stats): FileStamp {
   return { mtimeMs: stats.mtimeMs, size: stats.size };
 }
@@ -639,7 +644,7 @@ export class ConfigManager {
     // maxConcurrentSessions over), and through the merge it would set the cap, or turn the
     // queue off, while that project is open. Dropped in memory only, so every reader of the
     // effective config (the queue, the board summary, the phone, the task window) reads the
-    // global value, and the file is left as it is.
+    // global value. The read leaves the file as it is, and the project's next save drops them there.
     const overrideAgent = overrides.agent as Record<string, unknown> | undefined;
     if (overrideAgent && typeof overrideAgent === 'object') {
       delete overrideAgent.maxConcurrentSessions;
@@ -672,11 +677,13 @@ export class ConfigManager {
     this.cacheProjectOverrides(projectPath, { overrides: normalized, raw: null, stamp: null, unwritten: true });
     const cacheKey = this.overridesKey(projectPath);
     if (this.queuedProjectWrites.has(cacheKey)) return true;
-    const openRead = openReadBlockingRename(projectConfigPath(projectPath));
+    const configPath = projectConfigPath(projectPath);
+    const openRead = openReadBlockingRename(configPath);
     if (!openRead) return this.writeUnwrittenOverrides(cacheKey);
     this.queuedProjectWrites.set(cacheKey, openRead.then(() => {
       this.queuedProjectWrites.delete(cacheKey);
-      return this.writeUnwrittenOverrides(cacheKey);
+      // The read had the file open, so a folder that is missing now was removed meanwhile.
+      return configFolderExists(configPath) && this.writeUnwrittenOverrides(cacheKey);
     }));
     return true;
   }
@@ -693,7 +700,7 @@ export class ConfigManager {
    */
   flushUnwrittenProjectOverrides(): void {
     for (const [cacheKey, entry] of this.projectOverridesCache) {
-      if (!entry.unwritten || !fs.existsSync(path.dirname(entry.configPath))) continue;
+      if (!entry.unwritten || !configFolderExists(entry.configPath)) continue;
       if (!isRenameBlockedByOpenRead(entry.configPath)) {
         this.writeUnwrittenOverrides(cacheKey);
         continue;

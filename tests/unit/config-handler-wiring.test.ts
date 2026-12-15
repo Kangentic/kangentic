@@ -377,6 +377,42 @@ describe('config write handlers - report whether the write reached disk', () => 
   });
 });
 
+describe('project config write handlers - apply and broadcast before the disk answer', () => {
+  // `projectOverridesWritten` can take as long as a disk read. The running app must take the new
+  // settings and every window hear about them at once, with only the `persisted` answer waiting.
+  beforeEach(() => {
+    capturedHandlers.clear();
+    capturedOnHandlers.clear();
+    applyRuntimeConfigSpy.mockClear();
+  });
+
+  it.each([
+    ['config:setProject', (): unknown[] => [{ theme: 'dark' }]],
+    ['config:setProjectByPath', (): unknown[] => ['/repo/main', { theme: 'dark' }]],
+  ])('%s applies and broadcasts while the write answer is pending, then returns it', async (channel, makeArguments) => {
+    const context = makeContext({ currentProjectPath: '/repo/main', projectPaths: ['/repo/main'] });
+    let answerWrite: (persisted: boolean) => void = () => undefined;
+    (context.configManager.projectOverridesWritten as ReturnType<typeof vi.fn>).mockReturnValue(
+      new Promise<boolean>((resolve) => { answerWrite = resolve; }),
+    );
+    registerSystemHandlers(context as Parameters<typeof registerSystemHandlers>[0]);
+
+    const settled = vi.fn();
+    const answer = Promise.resolve(invokeHandler(channel, ...makeArguments())).then(settled);
+    // The handler runs to its await synchronously, so these have happened with the answer pending.
+    expect(applyRuntimeConfigSpy).toHaveBeenCalledTimes(1);
+    expect(context.mainWindow.webContents.send).toHaveBeenCalledWith(IPC.CONFIG_CHANGED);
+    expect(context.configManager.projectOverridesWritten).toHaveBeenCalledWith('/repo/main');
+    // Not a timed wait: it only lets the already-queued microtasks run, to show none ends the handler.
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(settled).not.toHaveBeenCalled();
+
+    answerWrite(true);
+    await answer;
+    expect(settled).toHaveBeenCalledWith({ persisted: true });
+  });
+});
+
 describe('CONFIG_SET IPC handler - retrieval-service reconcileEmbedWorker wiring', () => {
   // Regression guard: toggling Knowledge Graph settings (enabled off, etc.) must
   // release/re-hold the resident embed worker promptly rather than waiting for

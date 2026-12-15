@@ -22,17 +22,19 @@ import {
   type OwnershipFacts,
   type ProjectStanding,
 } from '../../src/main/project-ownership/project-ownership';
+import { readFileTracked } from '../../src/main/open-reads';
 import { openTestDatabase } from './helpers/test-database';
 
 // Delegates to the real write; a test flips `failWrites` to make the marker write report failure.
-const safeWriteControl = vi.hoisted(() => ({ failWrites: false }));
+const safeWriteControl = vi.hoisted(() => ({ failWrites: false, writtenPaths: [] as string[] }));
 vi.mock('../../src/main/safe-write', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../src/main/safe-write')>();
   return {
     ...actual,
-    safeWriteJson: (...args: Parameters<typeof actual.safeWriteJson>): boolean => (
-      safeWriteControl.failWrites ? false : actual.safeWriteJson(...args)
-    ),
+    safeWriteJson: (...args: Parameters<typeof actual.safeWriteJson>): boolean => {
+      safeWriteControl.writtenPaths.push(args[0]);
+      return safeWriteControl.failWrites ? false : actual.safeWriteJson(...args);
+    },
   };
 });
 
@@ -87,6 +89,7 @@ async function claimedInstance(name = 'owner'): Promise<Instance> {
 
 beforeEach(() => {
   safeWriteControl.failWrites = false;
+  safeWriteControl.writtenPaths = [];
   workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'kangentic-ownership-'));
   projectPath = path.join(workspace, 'project');
   dataDir = path.join(workspace, 'data');
@@ -326,6 +329,77 @@ describe('verifyProjectOwnership', () => {
 
     expect((await verify(fresh)).kind).toBe('unclaimed');
     expect(fs.readFileSync(path.join(projectPath, '.kangentic', 'project-owner.json'), 'utf-8')).toBe('{}');
+  });
+
+  // On Windows a rename onto a marker this process has open is refused, and another open of the
+  // project may be reading it (`open-reads.ts`). The write waits for that read to close. A parked
+  // wait shows as the one pending timer, since the wait is bounded by a timeout.
+  describe('while another read of the marker is open (Windows)', () => {
+    const originalPlatform = process.platform;
+    let finishHeldRead: () => void;
+
+    /** Holds one tracked read of `markerPath` open. Every other read of it goes to the real file. */
+    function holdOneMarkerRead(markerPath: string): Promise<string> {
+      const originalReadFile = fs.promises.readFile.bind(fs.promises) as (file: unknown, ...rest: unknown[]) => Promise<unknown>;
+      let held = false;
+      vi.spyOn(fs.promises, 'readFile').mockImplementation(((file: unknown, ...rest: unknown[]) => {
+        if (file !== markerPath || held) return originalReadFile(file, ...rest);
+        held = true;
+        return new Promise<string>((resolve) => { finishHeldRead = () => resolve('{}'); });
+      }) as unknown as typeof fs.promises.readFile);
+      return readFileTracked(markerPath).catch(() => '');
+    }
+
+    beforeEach(() => {
+      Object.defineProperty(process, 'platform', { value: 'win32', configurable: true });
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+      Object.defineProperty(process, 'platform', { value: originalPlatform, configurable: true });
+    });
+
+    /** Verifies while a read is held: parks at the wait with no write, writes once the read closes. */
+    async function expectWriteWaitsForRead(folder: string, owner: Instance, markerPath: string): Promise<ProjectStanding> {
+      const heldRead = holdOneMarkerRead(markerPath);
+      const verifying = verify(owner, folder);
+      await vi.waitFor(() => expect(vi.getTimerCount()).toBe(1));
+      expect(safeWriteControl.writtenPaths).toEqual([]);
+
+      finishHeldRead();
+      await heldRead;
+      const standing = await verifying;
+      expect(safeWriteControl.writtenPaths).toEqual([markerPath]);
+      return standing;
+    }
+
+    it('claims the folder only after the read closes', async () => {
+      // A task with an empty folder: the claim path, with no marker yet.
+      const owner = openInstance('owner');
+      addTask(owner);
+      const markerPath = path.join(projectPath, '.kangentic', 'project-owner.json');
+      fs.mkdirSync(path.dirname(markerPath), { recursive: true });
+
+      const standing = await expectWriteWaitsForRead(projectPath, owner, markerPath);
+
+      expect(standing.kind).toBe('owned');
+      expect(markerOf(projectPath)).toMatchObject({ database: owner.databasePath, projectPath });
+    });
+
+    it('refreshes the marker of a moved folder only after the read closes', async () => {
+      const owner = await claimedInstance();
+      const movedPath = path.join(workspace, 'moved');
+      fs.renameSync(projectPath, movedPath);
+      safeWriteControl.writtenPaths = [];
+      const markerPath = path.join(movedPath, '.kangentic', 'project-owner.json');
+
+      const standing = await expectWriteWaitsForRead(movedPath, owner, markerPath);
+
+      expect(standing.kind).toBe('owned');
+      expect(markerOf(movedPath)?.projectPath).toBe(movedPath);
+    });
   });
 
   describe('through a link', () => {
