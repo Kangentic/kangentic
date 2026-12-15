@@ -17,7 +17,7 @@ The Command Terminal provides quick access to Claude Code without creating a tas
 
 **Opening:** Press `Ctrl+Shift+P` (or `Cmd+Shift+P` on macOS), click the **Command Terminal** button at the right end of the board or Backlog toolbar, or click **Terminal** on the app rail. The panel opens beside the app rail, so **Terminal** stays in reach and **hides** the panel again with one click, even when it is maximized.
 
-**Starting a conversation:** opening the panel starts nothing by itself. With no terminal running it shows one **New conversation** area: click it, or press `Enter`, to start one. To pick up an earlier one instead, click it under **Earlier** in the rail. Terminals that are already running come straight back.
+**Starting a conversation:** opening the panel starts nothing by itself. With no terminal running it shows one **New conversation** area: click it, or press `Enter` or `Space`, to start one. To pick up an earlier one instead, click it under **Earlier** in the rail. Terminals that are already running come straight back.
 
 **What the buttons show:** the terminal icon on both reflects activity across the open project's terminals: its prompt blinks in green while an agent is working, it holds a steady warm amber when one needs your input, and it stays plain when idle. A small count on the toolbar button's corner says how many terminals are running in the open project. In a small window with a wide sidebar the toolbar button makes way for the search field, and **Terminal** on the app rail stays.
 

@@ -35,6 +35,8 @@ sources:
   - resource: src/renderer/components/board/CommandTerminalButton.tsx
   - resource: src/renderer/components/board/ViewToggle.tsx
     title: The toolbar that holds the button
+  - resource: src/renderer/components/board/toolbar-collapse.ts
+    title: The toolbar ladder, where the button leaves the row
   - resource: src/renderer/components/layout/app-chrome.ts
     title: The app rail's edge, where the panel's layer starts
   - resource: src/renderer/components/layout/AppRail.tsx

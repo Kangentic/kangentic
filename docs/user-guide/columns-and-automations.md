@@ -14,7 +14,7 @@ sources:
 
 ## Add a Column
 
-Click **Column Manager** at the right-hand end of the board toolbar. It opens on **All columns**,
+Click **Column Manager** in the board toolbar, right after **Priorities** and **Labels**. It opens on **All columns**,
 and **Add column** at the foot of its column list adds one. The button keeps only its icon once
 the toolbar runs short of room.
 
