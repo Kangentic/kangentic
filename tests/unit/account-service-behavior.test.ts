@@ -1473,6 +1473,22 @@ describe('AccountService.resolveForSpawn', () => {
     expect(carried).toEqual([{ toHome: home, homes: [home, other.folderPath] }]);
   });
 
+  // Sentry DESKTOP-7D: a conversation left in another home is not found by the only login either.
+  it('carries into the default home when the own login is the only account', async () => {
+    const carried: Array<{ toHome: string; homes: readonly string[]; agentSessionId: string }> = [];
+    const accountService = folderService(folderSupport({
+      carryConversation: async (input) => {
+        carried.push({ toHome: input.toHome, homes: input.homes, agentSessionId: input.agentSessionId });
+      },
+    }));
+    const own = accountService.ensureDefaultAccount(AGENT)!;
+
+    const resolved = await accountService.resolveForSpawn(AGENT, undefined, undefined, { agentSessionId: 'conversation-5', cwd: '/mock/project' });
+
+    expect(resolved).toEqual({ id: own.id, agent: AGENT, kind: 'default', env: {} });
+    expect(carried).toEqual([{ toHome: home, homes: [home], agentSessionId: 'conversation-5' }]);
+  });
+
   // Pins the fallback call: the own-login row still receives the resumed conversation's files.
   it('carries into the default home on the fallback path, when no account could be prepared', async () => {
     const carried: Array<{ toHome: string; homes: readonly string[]; agentSessionId: string }> = [];

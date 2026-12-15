@@ -12,7 +12,7 @@ import type { UserSetupFailure } from '../../shared/error-reporting/user-configu
 import type { AgentParser } from '../../shared/types';
 import { readableTerminalText } from '../../shared/terminal/ansi-strip';
 import { buildSpawnClearPrelude } from '../shared/paths';
-import { FINAL_OUTPUT_TAIL_CHARACTERS, finalLinesOf } from '../agent/shared/user-setup-failure';
+import { FINAL_LINES, FINAL_OUTPUT_TAIL_CHARACTERS, finalLinesOf } from '../agent/shared/user-setup-failure';
 import { DESIGNATION_ESCAPE, findSpawnHandoffClear, spawnClearShapeOf } from './buffer/spawn-handoff';
 
 /** What the last output said, as a fixed value. */
@@ -739,9 +739,25 @@ function refusesUserInput(line: string, { typedLine, userTyped }: TypedInput): b
   return false;
 }
 
-/** The final lines a class is read off, newest first, without a person's own refused words. */
+/**
+ * The final lines a class is read off, newest first, without a person's own refused
+ * words. Each such word starts the count of final lines again: what follows it is the
+ * shell answering the person, and PowerShell 5.1's error record is about six lines, so
+ * two words alone would push the agent's own ending out of reach.
+ */
 function decidingLinesOf(rawScrollback: string, typed: TypedInput = {}): string[] {
-  return finalLinesOf(rawScrollback).filter((line) => !refusesUserInput(line, typed));
+  const deciding: string[] = [];
+  let linesLeft = FINAL_LINES;
+  for (const line of finalLinesOf(rawScrollback, FINAL_OUTPUT_TAIL_CHARACTERS)) {
+    if (linesLeft === 0) break;
+    if (refusesUserInput(line, typed)) {
+      linesLeft = FINAL_LINES;
+      continue;
+    }
+    deciding.push(line);
+    linesLeft -= 1;
+  }
+  return deciding;
 }
 
 /**

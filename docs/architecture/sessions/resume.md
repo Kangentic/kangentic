@@ -514,7 +514,7 @@ timeout, or a place with no helper, as a place read back from a record has none.
 this computer decides nothing (GitHub #970, Sentry DESKTOP-2M on a host).
 
 A Claude conversation held only in `~/.claude`, while Claude runs in an inherited
-`CLAUDE_CONFIG_DIR`, is not gone and is not expired. With more than one account, the resume copies it
+`CLAUDE_CONFIG_DIR`, is not gone and is not expired. The resume copies it
 into the running home first ([Accounts](../../integrations/accounts.md)).
 
 This is deliberately narrower than the `canResumeSession` transcript-presence guard reverted in

@@ -1225,6 +1225,12 @@ describe('reportSessionLaunchFailure', () => {
         expect(tags.other_from).not.toBe('shell');
       });
 
+      it('reads the agent\'s own failure line behind several typed words', async () => {
+        const words = ['mistyped', 'misspelled', 'mistaken'].map(refusal).join('');
+        const tags = await sentTags(exited.replace('Something the agent printed', AGENT_FAILURE) + words);
+        expect(tags.output_class).toBe('unknown_option');
+      });
+
       it('still reads command_not_found for a word of the typed line', async () => {
         expect(await sentTags(exited + refusal('auto'))).toMatchObject({ output_class: 'command_not_found', unrecognized_term: 'line_piece' });
       });
