@@ -458,6 +458,21 @@ describe('artifact delivery order', () => {
     expect(replacedByAnswer).toEqual([undefined]);
   });
 
+  it('fixes the version the notes are on when they are held for an agent still starting, and not when held for the next one', async () => {
+    const turn = { sessionId: 'session-1', turnStartedAt: 1000 };
+    noteBuildSave('project-1', 'task-starting', 'artifact-1', turn, 1);
+    const { context } = taskAgentRig(false, { starting: true });
+    await sendArtifactMessage(context, scopeFor('task-starting', () => Promise.resolve(null)), notes('bluer'));
+    // A save before the agent takes the notes makes a new version, as one after a pasted note does.
+    expect(buildVersionFor('project-1', 'task-starting', 'artifact-1', turn)).toBeUndefined();
+
+    noteBuildSave('project-1', 'task-next', 'artifact-1', turn, 1);
+    const { context: nextContext } = taskAgentRig(false, { writable: false });
+    await sendArtifactMessage(nextContext, scopeFor('task-next', () => Promise.resolve(null)), notes('bluer'));
+    // No agent is running, so no build is in flight to fix.
+    expect(buildVersionFor('project-1', 'task-next', 'artifact-1', turn)).toBe(1);
+  });
+
   it('sends the next one after one that failed, and never waits on another task', async () => {
     const stuck = deferred<string>();
     const { pasted, context } = rig(() => Promise.resolve());

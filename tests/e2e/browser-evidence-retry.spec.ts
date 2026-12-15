@@ -25,6 +25,7 @@ import {
   getTestDataDir,
   waitForRunningSession,
   getTaskIdByTitle,
+  markAgentStarted,
   closeApp,
 } from './helpers';
 import type { ElectronApplication, Page } from '@playwright/test';
@@ -100,12 +101,14 @@ async function setupVariant(variant: Variant): Promise<{
   };
 }
 
-async function openBrowserPaneForNewTask(page: Page, title: string): Promise<string> {
+async function openBrowserPaneForNewTask(page: Page, tmpDir: string, title: string): Promise<string> {
   await createTask(page, title, 'evidence-path');
   await dragTaskToColumn(page, title, 'Code Review');
   await waitForRunningSession(page);
 
   const taskId = await getTaskIdByTitle(page, title);
+  // Send is refused while the agent is still starting, and a mock never says it started.
+  await markAgentStarted(page, tmpDir, taskId);
   await page.evaluate(async (id: string) => {
     await window.electronAPI.browser.setTaskUrl(
       id,
@@ -148,7 +151,7 @@ test.describe('Claude Agent -- Browser Send evidence/retry paths', () => {
   test('engine retry succeeds when the agent swallows the first \\r', async () => {
     const ctx = await setupVariant('eats-first-cr');
     try {
-      await openBrowserPaneForNewTask(ctx.page, 'Retry Path');
+      await openBrowserPaneForNewTask(ctx.page, ctx.tmpDir, 'Retry Path');
 
       await ctx.page.locator('[data-testid="browser-send"]').click();
 
@@ -182,7 +185,7 @@ test.describe('Claude Agent -- Browser Send evidence/retry paths', () => {
     test.slow();
     const ctx = await setupVariant('eats-all-cr');
     try {
-      await openBrowserPaneForNewTask(ctx.page, 'No Evidence');
+      await openBrowserPaneForNewTask(ctx.page, ctx.tmpDir, 'No Evidence');
 
       const sendButton = ctx.page.locator('[data-testid="browser-send"]');
       await sendButton.click();
@@ -229,7 +232,7 @@ test.describe('Claude Agent -- Browser Send evidence/retry paths', () => {
     test.slow();
     const ctx = await setupVariant('bracketed-paste-off');
     try {
-      await openBrowserPaneForNewTask(ctx.page, 'Modal Focus Path');
+      await openBrowserPaneForNewTask(ctx.page, ctx.tmpDir, 'Modal Focus Path');
 
       await ctx.page.locator('[data-testid="browser-send"]').click();
 
