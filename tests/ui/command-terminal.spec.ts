@@ -5574,6 +5574,64 @@ test.describe('Command Terminal', () => {
         await browser.close();
       }
     });
+
+    test('a start that lands after the user switched project gives the other project no window', async () => {
+      const otherProjectId = 'proj-landed-start-other';
+      // Two projects mean two lanes named To Do, so the board is awaited by the first one's id below.
+      const { browser, page } = await launchWithState(`${restartRestorePreConfig()}
+        window.__mockPreConfigure(function (state) {
+          var ts = new Date().toISOString();
+          state.projects.push({
+            id: '${otherProjectId}',
+            name: 'Other Project',
+            path: '/mock/other-project',
+            github_url: null,
+            default_agent: 'claude',
+            last_opened: ts,
+            created_at: ts,
+          });
+          state.DEFAULT_SWIMLANES.forEach(function (lane, index) {
+            state.swimlanes.push(Object.assign({}, lane, { id: 'lane-other-' + index, position: index, created_at: ts }));
+          });
+          state.sessions.push({
+            id: 'other-running', taskId: 'tag-other-running', projectId: '${otherProjectId}', pid: 4101,
+            status: 'running', shell: 'bash', cwd: '/mock/other-project', startedAt: ts,
+            exitCode: null, resuming: false, transient: true,
+            commandTerminalSlot: 'slot-2', commandTerminalBranch: 'main',
+          });
+        });${holdFirstStart({ refuse: false })}`);
+      try {
+        await page.locator('[data-swimlane-id="lane-rr-0"]').waitFor({ state: 'visible', timeout: 15000 });
+        await pressToolbarButton(page);
+        await startTarget(page).click();
+        await expect.poll(async () => (await spawnAttempts(page)).map((attempt) => attempt.slot)).toEqual(['slot-1']);
+
+        // The user moves to the other project, which hides the panel, and opens it there.
+        await page.evaluate((projectId) => (window as unknown as {
+          __zustandStores: { project: { getState: () => { openProject: (id: string) => Promise<void> } } };
+        }).__zustandStores.project.getState().openProject(projectId), otherProjectId);
+        await expect.poll(() => page.evaluate(() => (window as unknown as {
+          __zustandStores: { project: { getState: () => { currentProject: { id: string } | null } } };
+        }).__zustandStores.project.getState().currentProject?.id ?? null)).toBe(otherProjectId);
+        await expect(page.getByTestId('command-terminal-layer')).toHaveCount(0);
+        await toggleWithShortcut(page);
+        await expect.poll(() => commandWindowAnchors(page)).toEqual(['slot-2']);
+
+        // The first project's start lands while the other project's panel is open.
+        await releaseFirstStart(page);
+        await expect.poll(async () => (await transientPairingFor(page, RESTORE_PROJECT_ID))['slot-1']).toBeTruthy();
+        // Frames, not a timer: long enough for a window to appear, were there one.
+        await settleFrames(page, 20);
+        // No window for the first project's slot opened in the other project's panel, so nothing
+        // spawned or attached there.
+        expect(await commandWindowAnchors(page)).toEqual(['slot-2']);
+        await expect(page.getByTestId('command-terminal-window')).toHaveCount(1);
+        expect(await succeededSlots(page)).toEqual(['slot-1']);
+        expect((await spawnAttempts(page)).map((attempt) => attempt.slot)).toEqual(['slot-1']);
+      } finally {
+        await browser.close();
+      }
+    });
   });
 
   // ---------------------------------------------------------------------------

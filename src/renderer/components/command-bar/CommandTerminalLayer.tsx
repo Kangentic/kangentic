@@ -737,9 +737,6 @@ export function CommandTerminalLayer({ onHide, host = 'panel' }: { onHide: () =>
       openCommandTerminalWindowInSlot(nextSlot);
       commandWindowManager.store.getState().closeWindow(windowId);
     });
-    // The start that holds the refused slot may be this renderer's own, landed
-    // while this window covered it.
-    showLandedStart(projectId, slot);
     return true;
   }, [changeLayout, projectId, terminalArea]);
   const { terminals: railTerminals, frontWindowId } = useRailTerminals();
