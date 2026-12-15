@@ -238,6 +238,10 @@ msgstr "Sütun otomasyonları bu görev için çalışmaz. Otomasyonları kartı
 msgid "Column Manager"
 msgstr "Sütun yöneticisi"
 
+#: src/renderer/components/board/CommandTerminalButton.tsx
+msgid "Command Terminal"
+msgstr "Komut terminali"
+
 #: src/renderer/components/board/DoneSwimlane.tsx
 #, fuzzy
 msgid "Completed ({archivedTotalCount})"

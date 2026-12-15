@@ -9,7 +9,7 @@
 import { test, expect, type Page, type Locator } from '@playwright/test';
 import { chromium, type Browser } from '@playwright/test';
 import path from 'node:path';
-import { waitForViteReady, gotoVite, waitForDiffToSettle, VITE_URL } from './helpers';
+import { waitForViteReady, gotoVite, waitForDiffToSettle, VITE_URL, openCommandTerminal } from './helpers';
 
 const MOCK_SCRIPT = path.join(__dirname, 'mock-electron-api.js');
 const PROJECT_ID = 'proj-staging';
@@ -217,7 +217,7 @@ test.describe('Changes panel: staging in the Working view', () => {
     await page.addInitScript(preConfig({}));
     await gotoVite(page, VITE_URL);
     await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
-    await page.keyboard.press('Control+Shift+P');
+    await openCommandTerminal(page);
     await expect(page.getByTestId('command-terminal-window')).toBeVisible();
     await page.getByTestId('command-bar-changes-toggle').click();
     const tree = page.getByTestId('changes-file-tree');

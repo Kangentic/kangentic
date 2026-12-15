@@ -117,7 +117,7 @@ msgstr "Zamknij"
 msgid "Close settings"
 msgstr "Zamknij ustawienia"
 
-#: src/renderer/components/layout/TitleBar.tsx
+#: src/renderer/components/layout/AppRail.tsx
 #, fuzzy
 msgid "Command Terminal"
 msgstr "Terminal poleceń"
@@ -249,11 +249,6 @@ msgctxt "app rail item: one word, at most 9 letters or 5 CJK characters"
 msgid "Graph"
 msgstr "Graf"
 
-#: src/renderer/components/layout/TitleBar.tsx
-#, fuzzy
-msgid "Hide Command Terminal"
-msgstr "Ukryj terminal poleceń"
-
 #: src/renderer/components/layout/AppRail.tsx
 #, fuzzy
 msgid "Hide projects"
@@ -331,11 +326,6 @@ msgctxt "app rail item: one word, at most 9 letters or 5 CJK characters"
 msgid "News"
 msgstr "Nowości"
 
-#: src/renderer/components/layout/TitleBar.tsx
-#, fuzzy
-msgid "No terminals running"
-msgstr "Brak uruchomionych terminali"
-
 #: src/renderer/components/layout/WelcomeScreen.tsx
 #, fuzzy
 msgid "Not installed"
@@ -408,11 +398,6 @@ msgstr "Uruchom ponownie"
 msgid "Restart Kangentic?"
 msgstr "Uruchomić ponownie Kangentic?"
 
-#: src/renderer/components/layout/TitleBar.tsx
-#, fuzzy
-msgid "Resuming terminals..."
-msgstr "Wznawianie terminali..."
-
 #: src/renderer/components/layout/WelcomeScreen.tsx
 #, fuzzy
 msgid "Runs real terminals"
@@ -448,6 +433,12 @@ msgstr "Pokaż konfigurację"
 #, fuzzy
 msgid "Sign in to {signedOutAgentName} to run tasks."
 msgstr "Zaloguj się do {signedOutAgentName}, aby uruchamiać zadania."
+
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgctxt "app rail item: one word, at most 9 letters or 5 CJK characters"
+msgid "Terminal"
+msgstr "Terminal"
 
 #: src/renderer/components/layout/ToastItem.tsx
 #, fuzzy

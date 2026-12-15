@@ -238,6 +238,10 @@ msgstr "Automatyzacje kolumn nie są uruchamiane dla tego zadania. Wznów je z m
 msgid "Column Manager"
 msgstr "Menedżer kolumn"
 
+#: src/renderer/components/board/CommandTerminalButton.tsx
+msgid "Command Terminal"
+msgstr "Terminal poleceń"
+
 #: src/renderer/components/board/DoneSwimlane.tsx
 #, fuzzy
 msgid "Completed ({archivedTotalCount})"

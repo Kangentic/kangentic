@@ -3,7 +3,9 @@ paths:
   - "src/renderer/components/command-bar/**"
   - "src/renderer/stores/session-store/transient-session-slice.ts"
   - "src/renderer/components/sidebar/project-sidebar/SidebarCommandTerminalIndicator.tsx"
-  - "src/renderer/components/layout/TitleBar.tsx"
+  - "src/renderer/components/board/CommandTerminalButton.tsx"
+  - "src/renderer/components/board/ViewToggle.tsx"
+  - "src/renderer/components/layout/AppRail.tsx"
   - "src/renderer/hooks/useCrossProjectPage.ts"
   - "src/renderer/hooks/useCommandBar.ts"
   - "src/renderer/pop-out/roots/PopOutCommandTerminalRoot.tsx"
@@ -18,7 +20,8 @@ paths:
 
 Ctrl+Shift+P opens the Command Terminal: one PANEL over a dimmed board (BaseDialog's 60% black, no blur), holding a header
 (the window controls), a rail (Add terminal, Earlier conversations, and a
-Running list of every terminal) and up to four terminals. Each terminal is an ephemeral "transient" session with no task
+Running list of every terminal) and up to four terminals, or with none running one New conversation
+target. Each terminal is an ephemeral "transient" session with no task
 row, and each is a window of a SECOND window-manager layer (`CommandTerminalLayer` +
 `CommandTerminalWindow` in `components/command-bar/`), separate from the board task-detail layer:
 the same engine (`src/renderer/window-manager/`) instantiated twice via `createWindowManagerStore`.
@@ -44,9 +47,10 @@ alternatives live in [docs/architecture/renderer/command-terminal.md](../../docs
   the main window's current project. It counts the project's non-exited Command Terminal rows plus
   a synchronous reservation map, so a phone start and a desktop New in flight together cannot pass
   the cap or share a slot. The renderer proposes a slot only for a window it is opening, from the
-  union of window anchors and the replica's live Command Terminal rows, and handles a
-  `slot-taken` throw. Never pick or cap slots from the window store alone: a phone terminal has
-  no window.
+  union of window anchors and the replica's live Command Terminal rows. A window whose slot main
+  refuses as taken (`CommandTerminalSlotTakenError`) moves its start, an Earlier resume included, to
+  the next free slot (`startInNextSlot`) and toasts only when none is left. Never pick or cap slots
+  from the window store alone: a phone terminal has no window.
 - **The panel arranges its terminals; nothing floats.** One terminal fills the terminal area, two
   sit side by side, three are one tall beside two stacked, four are a two by two grid split by
   columns (`hostArrangementTree`, `arrangeTiles`). Starting or stopping a terminal rebuilds the
@@ -162,7 +166,7 @@ alternatives live in [docs/architecture/renderer/command-terminal.md](../../docs
   would run a cold start's checkout with nobody at the desk. A refused restore is quiet: one log
   line, and the conversation stays in Earlier. `useCommandBar.open()` and the detached window wait
   on the restore (with a ceiling, so a wedged pass never leaves the shortcut dead) before they look
-  for terminals, and a wait past 150 ms shows on the title-bar toggle (`commandBarOpening`). A model
+  for terminals, and a wait past 150 ms shows on the toolbar button and the app rail's item (`commandBarOpening`). A model
   a picker set counts once the agent's own status shows that model, since Claude's "No, go back"
   reaches nothing. Name a terminal's directory by its session, never its tag, or the project-open
   sweep deletes a restored terminal's. A queued terminal holds its slot, so everything that asks
@@ -256,14 +260,14 @@ alternatives live in [docs/architecture/renderer/command-terminal.md](../../docs
   terminal nor take its slot. That renderer seeds its own project store from the params
   and never calls `projects.open`, which would switch the main window's board. It mounts the
   terminals only once its config, session list and agent list have landed, or a window cannot
-  find the terminal already in its slot and starts a second one. It maps the session pushes the
+  find the terminal already in its slot and offers a new conversation over it. It maps the session pushes the
   way App.tsx does and publishes its own focused set, since main streams a session's bytes only to
   the renderers that named it. In the main window the panel never mounts beside it: the push that
   reports it open clears `commandBarVisible` (which is what asks main for the terminals' output),
   the mount site is guarded, and every way of opening the panel focuses the window instead.
   Closing the window brings the panel back through the pending-open flag, only while that project
-  is current and still has a terminal running: a window closed by its last Stop must not start a
-  fresh terminal.
+  is current and still has a terminal running: a window closed by its last Stop must not
+  bring up an empty panel.
 - **Naming runs in MAIN**, by `CommandTerminalNamer` on the Automation agent (its model and
   effort, in the shared answer home), and is off when no Automation agent is set: the terminal
   keeps "Command Terminal N". A resumed terminal is seeded with its conversation's label, so the
@@ -347,10 +351,23 @@ alternatives live in [docs/architecture/renderer/command-terminal.md](../../docs
   (`reconcileCommandTerminalWindows` + `planCommandWindowReconciliation` in
   `command-window-reconcile.ts`). Project switching keeps every slot's PTY alive in the map, with
   no stash or restore. The reconcile closes carried-over windows whose slot has no live session
-  for the new project (keeping one default terminal) and opens a window for every live session
-  that lacks one. It must run in `useCommandBar.open()` and in the empty-store branch of
-  `useEnsureCommandWindow`, not in a bridge effect: a carried-over window committed into the
+  for the new project and opens a window for every live session that lacks one; with none live it
+  leaves no window. It must run in `useCommandBar.open()` and in the empty-store branch of
+  `restoreCommandWindows`, not in a bridge effect: a carried-over window committed into the
   store spawns a fresh PTY under the wrong project before a later reconcile could close it.
+- **Opening the panel starts nothing.** With no terminal running, the terminal area is one New
+  conversation target (`StartConversationTarget`, `command-terminal-start-new`) beside the rail's
+  Earlier list, and a conversation starts only from that target, an Earlier row or Add terminal, in
+  the panel and the detached window alike. Before this an open started a conversation at once, and a
+  user who came to resume one had to stop a stray one first (#1253). Never add a fallback that opens
+  a window in an empty panel: a window with no live PTY spawns one on mount. The target shows only
+  once the running terminals have their windows (`populationReady`), so it never flashes over a
+  reattach, and goes as the last window closes. It takes focus as it appears, so Enter or Space
+  starts one, and it drops a repeated keydown, or Enter held on the button that opened the panel
+  would start one too. Add terminal is absent while the panel is empty. A terminal that goes live
+  while the panel shows none (a phone start, a start in flight when the panel was hidden) takes its
+  window through `useAdoptLateTerminals`, which runs on a change of the live slots and never on a
+  window closing.
 - **There is NO per-terminal close button.** A terminal's Stop destroys THAT terminal's session
   and closes its window; stopping the last one hides the panel. The header reads Stop, the title,
   the rename pencil, the pills, the kebab, then Expand (only beside another terminal). It is
@@ -391,36 +408,40 @@ alternatives live in [docs/architecture/renderer/command-terminal.md](../../docs
   `isRestorableAfterHostLoss`, as the leftover reaper does, and keeps the page, URL and layout
   for the restore. Once the restore has run, a lost slot no terminal came back to ends them
   (`restoreLostCommandTerminals`).
-- **The title bar hosts ONE terminal control: a plain open/close TOGGLE**
-  (`quick-session-button`) that never spawns, so there is always a one-click way to hide the
-  panel even when it is maximized over the backdrop. It is the title bar's only action, since it
-  is the one feature tied to the open project (every other feature is on the app rail), and it is
-  a labeled pill at the bar's right end, never beside the project name. The glyph carries the
-  aggregate activity tone, the pill a faint tint and a soft edge of it, and the name stays
-  neutral, so the pill is not the window's focal point. The count of the open project's running
-  terminals is an OUTLINED badge on the pill's corner (`CountBadge variant="outline"`), absent at
-  zero: the rail's solid badge means unread, and terminals at rest wait on nobody. The pill shows
-  its name, so its tip says what the terminals are doing or what the next press does, never the
-  name. The panel's layer starts at the rail's edge, so the rail stays in reach while it is up. Add
+- **Two controls open and hide the panel, and neither spawns.** The board and Backlog toolbars hold
+  a labeled Command Terminal button (`CommandTerminalButton`, `board-command-terminal`) at their far
+  right beside Prompts, and the app rail a Terminal item (`app-rail-command-terminal`) under Find.
+  The title bar holds neither. Both read ONE hook, `useCommandTerminalControl` (tone, count, the
+  opening spinner, the tip), so they cannot disagree; never give either a reading of its own. The
+  panel covers the toolbar, so the rail's item is the one-click way to hide it, even maximized: the
+  panel's layer starts at the rail's edge, and the rail stays in reach while it is up. The item is
+  lit while the panel is open, with Projects still lit. On the toolbar button the glyph carries the
+  aggregate activity tone and the name stays neutral. The count of the open project's running
+  terminals is an OUTLINED badge on that button's corner (`CountBadge variant="outline"`), absent at
+  zero: the rail's solid badge means unread, and terminals at rest wait on nobody, so the rail's
+  item has no count. While the button shows its name, its tip says what the terminals are doing or
+  what the next press does, never the name; once the row drops the word, the tip names it too. The
+  button is the last thing the toolbar's ladder gives up (`toolbar-collapse.ts`, step 4), because
+  the rail's item stays. Add
   terminal (`NewTerminalButton`, `command-terminal-new`; "Add", since "New" read as replacing the
   open terminal) is one labelled button at the top of the rail, in the panel and the detached
   window alike. The panel's header holds only its window controls: an Add icon there was tried
   and dropped. Add terminal is disabled with its reason once windows and live terminals together
-  hold `MAX_COMMAND_TERMINALS` slots, as are the Earlier rows. At the rail's foot it was about
-  2000px from the toggle.
-- **A page that spans projects has no Command Terminal.** Workflows, Usage, the Monitor and the
-  Graph each span projects, so the title bar there shows neither the toggle nor the project name
-  (`TitleBar`'s `showProjectContext`), and the page and the panel are never up together. Opening
+  hold `MAX_COMMAND_TERMINALS` slots, as are the Earlier rows.
+- **A page that spans projects never shows the panel.** Workflows, Usage, the Monitor and the
+  Graph each span projects, so the title bar there shows no project name (`TitleBar`'s
+  `showProjectContext`), the page covers the toolbar and its button, and the page and the panel are
+  never up together. The rail's Terminal item stays, and a press closes the page and shows the panel. Opening
   the page hides the panel (its PTYs keep running), the shortcut does nothing on the page while
-  staying bound so its key never reaches a terminal, and every other open (a notification, the
-  Monitor's terminal row, the sidebar indicator) closes the page in `useCommandBar`'s `showPanel`
-  before the panel shows. Otherwise the panel would sit over the page with no toggle to hide it.
+  staying bound so its key never reaches a terminal, and every other open (the rail's item, a
+  notification, the Monitor's terminal row, the sidebar indicator) closes the page in `useCommandBar`'s `showPanel`
+  before the panel shows. Otherwise the panel would sit over a page it has nothing to do with.
   Every one of those reads ONE check, `hooks/useCrossProjectPage.ts`, which counts a page only
   while it is in the app; never add a per-page read at a call site. News and Updates are app-wide
-  pages too, but keep the title bar and are not counted: the panel covers News, and opening it
+  pages too, but keep the project name and are not counted: the panel covers News, and opening it
   closes Updates (`showPanel`).
-- **Count and tone come from the UNSCOPED session list, through one shared selector.** Both the
-  toggle and the sidebar indicator read `selectCommandTerminalSummary`
+- **Count and tone come from the UNSCOPED session list, through one shared selector.** The toolbar
+  button, the rail's item and the sidebar indicator all read `selectCommandTerminalSummary`
   (`transient-session-slice.ts`), which derives count and tone from `sessions`
   (`isCommandTerminalSession && projectId && status === 'running'`), NOT from the
   `transientSessions` map: that map is renderer-owned window pairing whose hard-reload recovery
@@ -548,10 +569,18 @@ alternatives live in [docs/architecture/renderer/command-terminal.md](../../docs
   the detached window that adopts its running terminal and starts no second one), a removal push
   closing its window, and a branch switch keeping it. `command-terminal-branch.spec.ts` and
   `sidebar-command-terminals.spec.ts` cover the branch pill and the sidebar indicator.
+- **Test (empty panel):** `tests/ui/command-terminal.spec.ts` ("Opening with nothing running") pins
+  that an open starts nothing, that a click, Enter or an Earlier row starts exactly one, that a held
+  Enter starts none, that a reattach never shows the target, that a terminal gone live elsewhere
+  takes its window, that a start whose slot is taken begins in the next one (and toasts once all are),
+  and Add terminal absent at zero; the detached window has a case of its own.
+- **Test (the two controls):** `tests/ui/app-rail.spec.ts` (the item's place, tone, tip, lit state and
+  the rail's 600px floor) and `tests/ui/toolbar-narrow-window.spec.ts` (the button dropping its word,
+  then leaving the row at the narrow end on both views).
 - **Test (pages that span projects):** `tests/ui/workflows-page.spec.ts` ("the page has no
   Command Terminal") and `tests/ui/cross-project-pages-command-terminal.spec.ts` (Usage, Monitor,
-  Graph) assert the title bar shows neither the toggle nor the project name on the page and both
-  on the board, that the shortcut leaves the panel shut and the page open, and that an open from
+  Graph) assert the title bar shows no project name on the page and one on the board, that the page
+  covers the toolbar's button while the rail's item stays and opens the panel, that the shortcut leaves the panel shut and the page open, and that an open from
   elsewhere closes the page and shows the panel. The second also opens Usage over an open panel
   and asserts the panel hides with its terminal still running.
 - **Test (rename):** `tests/unit/session-manager-command-terminal-label.test.ts` (the rename, the
@@ -578,12 +607,12 @@ alternatives live in [docs/architecture/renderer/command-terminal.md](../../docs
   same registered guest across a hide, an agent's open with no focus moved, the Running row
   globe, a saved layout reopening the pane, and a closing detached window that keeps its pane
   mounted and saves nothing, whether its guest dies first or main's close push lands late).
-- **Review:** the header layout ordering and the title-bar placement are visual conventions with
+- **Review:** the header layout ordering and the toolbar button's place are visual conventions with
   no mechanical check. `/code-review` and `ui-conventions.md` are the backstop.
 
 ## Scope
 
 The Command Terminal panel, its layer and detached window, its transient session slice, its
-history, and the title-bar toggle. Shared window-manager behavior (the `hostArranged` option, the
+history, and the two controls that open it (the toolbar's button, the app rail's item). Shared window-manager behavior (the `hostArranged` option, the
 tile presets, the min-pane floor on tiling, expand and swap state) lives in the engine and is
 governed where the engine is, not here.

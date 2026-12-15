@@ -189,7 +189,7 @@ the same cycle as decision 35, one level down: the pill (its shortcut, or openin
 
 ## 37. Close browser is the user's discard, and Hide never is
 
-hold and park made a kept guest a sunk cost (~121 MB for as long as the session runs) with no user path to end it short of the session ending or the agent's `close_pane`. The Command Terminal already has the right two-verb model (the title-bar toggle hides and keeps every PTY; a per-window Stop destroys), so the browser copies it: the Browser pill hides and shows, and a separate **Close browser** control destroys.
+hold and park made a kept guest a sunk cost (~121 MB for as long as the session runs) with no user path to end it short of the session ending or the agent's `close_pane`. The Command Terminal already has the right two-verb model (hiding the panel keeps every PTY; a per-window Stop destroys), so the browser copies it: the Browser pill hides and shows, and a separate **Close browser** control destroys.
 
 *The control.* A labelled, red-tinted button LEADING the navigation bar ahead of Back / Forward / Reload, behind its own divider - the Command Terminal's Stop position. Three properties, each settled against a rejected alternative on a live preview:
 - PLACEMENT by slip risk. Beside Send it read as a slip away from Send; at the bottom-left it crowded the note input; the trailing end sits beside pop-out, a high-traffic control, so a slip there costs the page's state often. The leading cluster is low-traffic once people use the mouse back button, so a slip lands on something cheap.

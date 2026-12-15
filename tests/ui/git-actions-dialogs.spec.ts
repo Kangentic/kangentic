@@ -9,7 +9,7 @@
 import { test, expect, type Page, type Locator } from '@playwright/test';
 import { chromium, type Browser } from '@playwright/test';
 import path from 'node:path';
-import { waitForViteReady, gotoVite, toastCountRightNow, VITE_URL, APP_WINDOW_FLOOR } from './helpers';
+import { waitForViteReady, gotoVite, toastCountRightNow, VITE_URL, APP_WINDOW_FLOOR, openCommandTerminal } from './helpers';
 
 const MOCK_SCRIPT = path.join(__dirname, 'mock-electron-api.js');
 const PROJECT_ID = 'proj-git';
@@ -247,7 +247,7 @@ test.describe('creating a pull request', () => {
       __mockBranchSummary: { currentBranch: 'feature/x', ahead: 1, behind: 0, lastCommit: { subject: 'fix: the last commit', hash: 'abc1234', date: new Date().toISOString() } },
       __mockGitActionResult: { outcome: 'done', pullRequest: { number: 31, url: 'https://github.com/example/repo/pull/31' } },
     });
-    await page.keyboard.press('Control+Shift+P');
+    await openCommandTerminal(page);
     const terminal = page.getByTestId('command-terminal-window');
     await terminal.waitFor({ state: 'visible' });
     await terminal.getByTestId('command-bar-changes-toggle').click();

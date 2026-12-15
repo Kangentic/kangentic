@@ -1,7 +1,7 @@
 /**
  * UI tests for the Command Terminal feature.
  *
- * Tests the TitleBar button visibility, transient session filtering from
+ * Tests the board toolbar button's visibility, transient session filtering from
  * the terminal panel, and the Ctrl+Shift+P hotkey toggle behavior.
  *
  * Performance note: tests that share the same pre-configured mock state are
@@ -12,12 +12,12 @@
  * state isolation between tests.
  *
  * Tests with unique per-test spawnTransient overrides (ContextBar group) and
- * tests with different base pre-configs (TitleBar Button group) keep their
+ * tests with different base pre-configs (Toolbar button group) keep their
  * own per-test browser launches.
  *
  * Phase 2 change (Multiple terminals): the pulsing `transient-session-indicator`
- * dot was removed. Activity is now surfaced as the COLOR of the title-bar
- * terminal icon (`data-testid="quick-session-icon"`, `data-activity` attribute
+ * dot was removed. Activity is now surfaced as the COLOR of the toolbar
+ * button's terminal icon (`data-testid="board-command-terminal-icon"`, `data-activity` attribute
  * of `'rest' | 'thinking' | 'idle'`). Tests that previously asserted the dot
  * now assert the icon's data-activity attribute instead:
  *   - "session alive in background" -> data-activity = 'idle' (or NOT 'rest')
@@ -30,7 +30,7 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page } 
 import path from 'node:path';
 import {
   waitForViteReady, gotoVite, toastCountRightNow, recordLayoutChange, expectHoldThenDraw, expectNoFrameHold, expectNoFrameHoldRecovery,
-  TERMINAL_FRAME_HOLD_SELECTOR, isManagerResizeGateOpen, readTerminalTrace,
+  TERMINAL_FRAME_HOLD_SELECTOR, isManagerResizeGateOpen, readTerminalTrace, openCommandTerminal, ensureCommandTerminal,
 } from './helpers';
 
 // Each describe is isolated per worker (separate process; page.goto() in beforeEach resets
@@ -887,15 +887,15 @@ async function changesOpenEntityIds(page: Page): Promise<string[]> {
 
 test.describe('Command Terminal', () => {
   // ---------------------------------------------------------------------------
-  // TitleBar Button - these two tests use different base preconfigs so each
+  // Toolbar button - these two tests use different base preconfigs so each
   // gets its own browser launch.
   // ---------------------------------------------------------------------------
-  test.describe('TitleBar Button', () => {
+  test.describe('Toolbar button', () => {
     test('Command Terminal button is visible when a project is open', async () => {
       const { browser, page } = await launchWithState(preConfigWithTransientSession());
       try {
         await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
-        await expect(page.getByTestId('quick-session-button')).toBeVisible();
+        await expect(page.getByTestId('board-command-terminal')).toBeVisible();
       } finally {
         await browser.close();
       }
@@ -914,7 +914,7 @@ test.describe('Command Terminal', () => {
       try {
         // No project open - welcome screen visible, button should be hidden
         await expect(page.locator('[data-testid="welcome-open-project"]')).toBeVisible();
-        await expect(page.getByTestId('quick-session-button')).not.toBeVisible();
+        await expect(page.getByTestId('board-command-terminal')).not.toBeVisible();
       } finally {
         await browser.close();
       }
@@ -950,7 +950,7 @@ test.describe('Command Terminal', () => {
 
     test.describe('Background Session Indicator', () => {
       // Phase 2: the pulsing dot (`transient-session-indicator`) was removed.
-      // Activity is now shown as the COLOR of the terminal icon (`quick-session-icon`),
+      // Activity is now shown as the COLOR of the terminal icon (`board-command-terminal-icon`),
       // via a `data-activity` attribute. The icon is ALWAYS visible when a project is
       // open (activity-based, not existence-based). When a transient session with
       // 'idle' activity is in the background, the icon gets data-activity="idle".
@@ -973,7 +973,7 @@ test.describe('Command Terminal', () => {
         });
 
         // The icon should be visible (project is open)
-        const icon = sharedPage.getByTestId('quick-session-icon');
+        const icon = sharedPage.getByTestId('board-command-terminal-icon');
         await expect(icon).toBeVisible();
 
         // The preConfig seeds activityCache with 'idle' for the transient session.
@@ -992,7 +992,7 @@ test.describe('Command Terminal', () => {
           await expect(sharedPage.getByTestId('command-terminal-window')).not.toBeVisible();
 
           // Press Ctrl+Shift+P
-          await sharedPage.keyboard.press('Control+Shift+P');
+          await openCommandTerminal(sharedPage);
 
           // Command bar should appear. The title carries the window's durable slot
           // number so two terminals are tellable apart, hence "Command Terminal 1"
@@ -1019,7 +1019,7 @@ test.describe('Command Terminal', () => {
 
       test('kebab menu renders with expected items', async () => {
         // Open overlay
-        await sharedPage.keyboard.press('Control+Shift+P');
+        await openCommandTerminal(sharedPage);
         await expect(sharedPage.getByTestId('command-terminal-window')).toBeVisible();
 
         // Click the kebab menu button
@@ -1033,7 +1033,7 @@ test.describe('Command Terminal', () => {
       });
 
       test('the panel maximize button and Ctrl+Shift+M/W hotkeys toggle and hide the panel', async () => {
-        await sharedPage.keyboard.press('Control+Shift+P');
+        await openCommandTerminal(sharedPage);
         const windowContent = sharedPage.getByTestId('command-terminal-window');
         await expect(windowContent).toBeVisible();
 
@@ -1059,7 +1059,7 @@ test.describe('Command Terminal', () => {
 
         // Session alive in background: icon should NOT be 'rest'.
         // (The preConfig seeds activity='idle', so the icon stays non-rest.)
-        const icon = sharedPage.getByTestId('quick-session-icon');
+        const icon = sharedPage.getByTestId('board-command-terminal-icon');
         await expect(icon).not.toHaveAttribute('data-activity', 'rest', { timeout: 3000 });
       });
 
@@ -1071,7 +1071,7 @@ test.describe('Command Terminal', () => {
         //
         // Mirrors the X-button and Ctrl+Shift+W behavior: the PTY stays alive and
         // the icon stays non-rest after the layer closes.
-        await sharedPage.keyboard.press('Control+Shift+P');
+        await openCommandTerminal(sharedPage);
         await expect(sharedPage.getByTestId('command-terminal-window')).toBeVisible();
 
         // Click the backdrop directly (not on the window frame). The backdrop is a
@@ -1085,7 +1085,7 @@ test.describe('Command Terminal', () => {
         await expect(sharedPage.getByTestId('command-terminal-window')).not.toBeVisible({ timeout: 5000 });
 
         // Session stays alive: icon is non-rest.
-        const icon = sharedPage.getByTestId('quick-session-icon');
+        const icon = sharedPage.getByTestId('board-command-terminal-icon');
         await expect(icon).not.toHaveAttribute('data-activity', 'rest', { timeout: 3000 });
       });
     });
@@ -1133,7 +1133,7 @@ test.describe('Command Terminal', () => {
 
     test('transient session survives project switch and reattaches on return', async () => {
       // Open command terminal in Project A and close overlay (session stays in background).
-      await crossProjectPage.keyboard.press('Control+Shift+P');
+      await openCommandTerminal(crossProjectPage);
       await expect(crossProjectPage.getByTestId('command-terminal-window')).toBeVisible();
       await crossProjectPage.keyboard.press('Control+Shift+P');
       await expect(crossProjectPage.getByTestId('command-terminal-window')).not.toBeVisible({ timeout: 5000 });
@@ -1155,7 +1155,7 @@ test.describe('Command Terminal', () => {
       await crossProjectPage.locator('[role="button"]:has-text("Project Beta")').click();
 
       // No transient session for Project B; icon should be 'rest'.
-      const icon = crossProjectPage.getByTestId('quick-session-icon');
+      const icon = crossProjectPage.getByTestId('board-command-terminal-icon');
       await expect(icon).toHaveAttribute('data-activity', 'rest', { timeout: 5000 });
 
       // Switch back to Project A - the session is still in the map (stashed, not killed).
@@ -1172,13 +1172,13 @@ test.describe('Command Terminal', () => {
       ).toBe(true);
 
       // Opening the command bar should reattach to the existing session (no new spawn)
-      await crossProjectPage.keyboard.press('Control+Shift+P');
+      await openCommandTerminal(crossProjectPage);
       await expect(crossProjectPage.getByTestId('command-terminal-window')).toBeVisible();
     });
 
     test('command bar overlay closes automatically on project switch', async () => {
       // Open command terminal in Project A
-      await crossProjectPage.keyboard.press('Control+Shift+P');
+      await openCommandTerminal(crossProjectPage);
       await expect(crossProjectPage.getByTestId('command-terminal-window')).toBeVisible();
 
       // Trigger project switch programmatically (overlay backdrop blocks sidebar clicks)
@@ -1195,7 +1195,7 @@ test.describe('Command Terminal', () => {
 
     test('each project gets its own independent transient session', async () => {
       // Open and close command terminal in Project A
-      await crossProjectPage.keyboard.press('Control+Shift+P');
+      await openCommandTerminal(crossProjectPage);
       await expect(crossProjectPage.getByTestId('command-terminal-window')).toBeVisible();
       await crossProjectPage.keyboard.press('Control+Shift+P');
       await expect(crossProjectPage.getByTestId('command-terminal-window')).not.toBeVisible({ timeout: 5000 });
@@ -1214,11 +1214,11 @@ test.describe('Command Terminal', () => {
       await crossProjectPage.locator('[role="button"]:has-text("Project Beta")').click();
 
       // No transient session for Project B yet; icon should be 'rest'.
-      const icon = crossProjectPage.getByTestId('quick-session-icon');
+      const icon = crossProjectPage.getByTestId('board-command-terminal-icon');
       await expect(icon).toHaveAttribute('data-activity', 'rest', { timeout: 5000 });
 
       // Open and close command terminal in Project B (spawns a new session)
-      await crossProjectPage.keyboard.press('Control+Shift+P');
+      await openCommandTerminal(crossProjectPage);
       await expect(crossProjectPage.getByTestId('command-terminal-window')).toBeVisible();
       await crossProjectPage.keyboard.press('Control+Shift+P');
       await expect(crossProjectPage.getByTestId('command-terminal-window')).not.toBeVisible({ timeout: 5000 });
@@ -1258,7 +1258,7 @@ test.describe('Command Terminal', () => {
 
     test('deleting a project kills its transient session', async () => {
       // Open and close command terminal in Project A (creates a background transient)
-      await crossProjectPage.keyboard.press('Control+Shift+P');
+      await openCommandTerminal(crossProjectPage);
       await expect(crossProjectPage.getByTestId('command-terminal-window')).toBeVisible();
       await crossProjectPage.keyboard.press('Control+Shift+P');
       await expect(crossProjectPage.getByTestId('command-terminal-window')).not.toBeVisible({ timeout: 5000 });
@@ -1277,7 +1277,7 @@ test.describe('Command Terminal', () => {
       await crossProjectPage.locator('[role="button"]:has-text("Project Beta")').click();
 
       // Project B has no transient session; icon should be 'rest'
-      const icon = crossProjectPage.getByTestId('quick-session-icon');
+      const icon = crossProjectPage.getByTestId('board-command-terminal-icon');
       await expect(icon).toHaveAttribute('data-activity', 'rest', { timeout: 5000 });
 
       // Delete Project A via context menu
@@ -1295,7 +1295,7 @@ test.describe('Command Terminal', () => {
 
   // ---------------------------------------------------------------------------
   // Multiple terminals (Phase 2) - exercises the headline new behavior:
-  // multiple Command Terminal windows per project, spawned via the title-bar
+  // multiple Command Terminal windows per project, spawned via the rail's
   // "New terminal" button (a separate control from the open/close toggle).
   //
   // Uses a per-test browser with a deterministic spawnTransient override
@@ -1303,35 +1303,37 @@ test.describe('Command Terminal', () => {
   // since spawning a 2nd terminal calls spawnTransient again.
   // ---------------------------------------------------------------------------
   test.describe('Multiple terminals', () => {
-    test('the title-bar button only toggles the panel; Add terminal lives at the head of the rail', async () => {
-      // The title-bar terminal button is a plain open/close toggle - it never
-      // spawns a terminal, so its own glyph always shows the shell prompt
-      // (data-plus=false), and the title bar holds no other terminal control.
-      // A new terminal starts from Add terminal at the top of the rail; the
-      // panel's header holds only its window controls.
+    test('the toolbar button opens the panel and the app rail hides it; Add terminal lives at the head of the rail', async () => {
+      // The toolbar's terminal button never spawns a terminal, so its own glyph
+      // always shows the shell prompt (data-plus=false), and the title bar holds
+      // no terminal control. Another terminal starts from Add terminal at the top
+      // of the panel's rail; the panel's header holds only its window controls.
       const { browser, page } = await launchWithState(multiTerminalPreConfig());
       try {
         await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
 
         const titleBarActions = page.getByTestId('titlebar-actions');
-        await expect(page.getByTestId('quick-session-icon')).toHaveAttribute('data-plus', 'false');
+        await expect(page.getByTestId('board-command-terminal-icon')).toHaveAttribute('data-plus', 'false');
         await expect(page.getByTestId('command-terminal-new')).toHaveCount(0);
 
-        await page.getByTestId('quick-session-button').click();
+        await page.getByTestId('board-command-terminal').click();
+        await ensureCommandTerminal(page);
         await expect(page.getByTestId('command-terminal-window')).toHaveCount(1);
         await expect(page.getByTestId('command-terminal-new')).toHaveCount(1);
         await expect(page.getByTestId('command-terminal-panel-header').getByTestId('command-terminal-new')).toHaveCount(0);
-        await expect(titleBarActions.getByTestId('command-terminal-new')).toHaveCount(0);
+        await expect(titleBarActions.getByRole('button', { name: 'Command Terminal' })).toHaveCount(0);
         const railNew = page.getByTestId('command-terminal-rail').getByTestId('command-terminal-new');
         await expect(railNew).toHaveText('Add terminal');
         const railBox = await page.getByTestId('command-terminal-rail').boundingBox();
         const railNewBox = await railNew.boundingBox();
         if (!railBox || !railNewBox) throw new Error('no rail');
         expect(railNewBox.y - railBox.y).toBeLessThan(24);
-        await expect(page.getByTestId('quick-session-icon')).toHaveAttribute('data-plus', 'false');
+        await expect(page.getByTestId('board-command-terminal-icon')).toHaveAttribute('data-plus', 'false');
 
-        // Click again hides the panel, the one-click close even when it is maximized.
-        await page.getByTestId('quick-session-button').click();
+        // The panel covers the toolbar, so the app rail's item is the one-click
+        // hide, even when the panel is maximized.
+        await page.getByTestId('command-terminal-panel-maximize').click();
+        await page.getByTestId('app-rail-command-terminal').click();
         await expect(page.getByTestId('command-terminal-window')).toHaveCount(0, { timeout: 5000 });
         await expect(page.getByTestId('command-terminal-new')).toHaveCount(0);
       } finally {
@@ -1354,7 +1356,7 @@ test.describe('Command Terminal', () => {
       const { browser, page } = await launchWithState(multiTerminalPreConfig());
       try {
         await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
-        await page.keyboard.press('Control+Shift+P');
+        await openCommandTerminal(page);
         await expect(page.getByTestId('command-terminal-window')).toHaveCount(1, { timeout: 5000 });
         await page.getByTestId('command-terminal-new').click();
         await expect(page.getByTestId('command-terminal-window')).toHaveCount(2, { timeout: 5000 });
@@ -1402,7 +1404,7 @@ test.describe('Command Terminal', () => {
         await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
 
         // Open and spawn two terminals
-        await page.keyboard.press('Control+Shift+P');
+        await openCommandTerminal(page);
         await expect(page.getByTestId('command-terminal-window')).toHaveCount(1, { timeout: 5000 });
         await page.getByTestId('command-terminal-new').click();
         await expect(page.getByTestId('command-terminal-window')).toHaveCount(2, { timeout: 5000 });
@@ -1427,7 +1429,7 @@ test.describe('Command Terminal', () => {
         await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
 
         // Open the layer (one window)
-        await page.keyboard.press('Control+Shift+P');
+        await openCommandTerminal(page);
         await expect(page.getByTestId('command-terminal-window')).toHaveCount(1, { timeout: 5000 });
 
         // A freshly spawned mock terminal has no activity, so the icon starts at 'rest'.
@@ -1439,7 +1441,7 @@ test.describe('Command Terminal', () => {
             __zustandStores: { session: { getState: () => { updateActivity: (id: string, state: string) => void } } };
           }).__zustandStores.session.getState().updateActivity(sessionId, 'idle');
         }, liveEntry.sessionId);
-        await expect(page.getByTestId('quick-session-icon')).toHaveAttribute('data-activity', 'idle', { timeout: 5000 });
+        await expect(page.getByTestId('board-command-terminal-icon')).toHaveAttribute('data-activity', 'idle', { timeout: 5000 });
 
         // Stop the only terminal
         await page.getByTestId('command-bar-terminate-button').click();
@@ -1450,10 +1452,10 @@ test.describe('Command Terminal', () => {
         await expect(page.getByTestId('command-window-backdrop')).not.toBeVisible({ timeout: 3000 });
         // "New terminal" is gone too (it only exists while the layer is open)
         await expect(page.getByTestId('command-terminal-new')).toHaveCount(0);
-        // The session was killed: the title-bar icon reverts to 'rest' (no current-project
+        // The session was killed: the toolbar icon reverts to 'rest' (no current-project
         // transient sessions remain). Poll because the store cleanup is async after
         // killTransient resolves.
-        await expect(page.getByTestId('quick-session-icon')).toHaveAttribute('data-activity', 'rest', { timeout: 5000 });
+        await expect(page.getByTestId('board-command-terminal-icon')).toHaveAttribute('data-activity', 'rest', { timeout: 5000 });
       } finally {
         await browser.close();
       }
@@ -1466,7 +1468,7 @@ test.describe('Command Terminal', () => {
       const { browser, page } = await launchWithState(multiTerminalPreConfig());
       try {
         await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
-        await page.keyboard.press('Control+Shift+P');
+        await openCommandTerminal(page);
         await expect(page.getByTestId('command-terminal-window')).toHaveCount(1, { timeout: 5000 });
         await page.getByTestId('command-terminal-new').click();
         await expect(page.getByTestId('command-terminal-window')).toHaveCount(2, { timeout: 5000 });
@@ -1494,7 +1496,7 @@ test.describe('Command Terminal', () => {
       const { browser, page } = await launchWithState(multiTerminalPreConfig());
       try {
         await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
-        await page.keyboard.press('Control+Shift+P');
+        await openCommandTerminal(page);
         await expect(page.getByTestId('command-terminal-window')).toHaveCount(1, { timeout: 5000 });
         await expect.poll(async () => (await transientEntriesFor(page, MULTI_PROJECT_ID)).length).toBe(1);
         const [moving] = await transientEntriesFor(page, MULTI_PROJECT_ID);
@@ -1521,7 +1523,7 @@ test.describe('Command Terminal', () => {
       const { browser, page } = await launchWithState(multiTerminalPreConfig(), undefined, true);
       try {
         await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
-        await page.keyboard.press('Control+Shift+P');
+        await openCommandTerminal(page);
         await expect(page.getByTestId('command-terminal-window')).toHaveCount(1, { timeout: 5000 });
         await expect.poll(async () => (await transientEntriesFor(page, MULTI_PROJECT_ID)).length).toBe(1);
         const [moving] = await transientEntriesFor(page, MULTI_PROJECT_ID);
@@ -1548,7 +1550,7 @@ test.describe('Command Terminal', () => {
       const { browser, page } = await launchWithState(multiTerminalPreConfig(), undefined, true);
       try {
         await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
-        await page.keyboard.press('Control+Shift+P');
+        await openCommandTerminal(page);
         await expect(page.getByTestId('command-terminal-window')).toHaveCount(1, { timeout: 5000 });
         await expect.poll(async () => (await transientEntriesFor(page, MULTI_PROJECT_ID)).length).toBe(1);
         const [moving] = await transientEntriesFor(page, MULTI_PROJECT_ID);
@@ -1576,7 +1578,7 @@ test.describe('Command Terminal', () => {
       const { browser, page } = await launchWithState(multiTerminalPreConfig());
       try {
         await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
-        await page.keyboard.press('Control+Shift+P');
+        await openCommandTerminal(page);
         await expect(page.getByTestId('command-terminal-window')).toHaveCount(1, { timeout: 5000 });
         await expect.poll(async () => (await transientEntriesFor(page, MULTI_PROJECT_ID)).length).toBe(1);
 
@@ -1602,7 +1604,7 @@ test.describe('Command Terminal', () => {
       const { browser, page } = await launchWithState(multiTerminalPreConfig());
       try {
         await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
-        await page.keyboard.press('Control+Shift+P');
+        await openCommandTerminal(page);
         await expect(page.getByTestId('command-terminal-window')).toHaveCount(1, { timeout: 5000 });
         await expect.poll(async () => (await transientEntriesFor(page, MULTI_PROJECT_ID)).length).toBe(1);
 
@@ -1648,7 +1650,7 @@ test.describe('Command Terminal', () => {
 
         // Give the foreground project windows at slot-1 AND slot-2, so a removal
         // for the background project's slot-2 terminal has a window to wrongly close.
-        await page.keyboard.press('Control+Shift+P');
+        await openCommandTerminal(page);
         await expect(page.getByTestId('command-terminal-window')).toHaveCount(1, { timeout: 5000 });
         await page.getByTestId('command-terminal-new').click();
         await expect(page.getByTestId('command-terminal-window')).toHaveCount(2, { timeout: 5000 });
@@ -1682,7 +1684,7 @@ test.describe('Command Terminal', () => {
       const { browser, page } = await launchWithState(multiTerminalPreConfig());
       try {
         await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
-        await page.keyboard.press('Control+Shift+P');
+        await openCommandTerminal(page);
         await expect(page.getByTestId('command-terminal-window')).toHaveCount(1, { timeout: 5000 });
         await page.getByTestId('command-terminal-new').click();
         await expect(page.getByTestId('command-terminal-window')).toHaveCount(2, { timeout: 5000 });
@@ -1714,7 +1716,7 @@ test.describe('Command Terminal', () => {
       const { browser, page } = await launchWithState(multiTerminalPreConfig());
       try {
         await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
-        await page.keyboard.press('Control+Shift+P');
+        await openCommandTerminal(page);
         await expect(page.getByTestId('command-terminal-window')).toHaveCount(1, { timeout: 5000 });
 
         await injectRunningTerminal(page, { id: 'phone-started-terminal', projectId: MULTI_PROJECT_ID, slot: 'slot-2' });
@@ -1734,7 +1736,7 @@ test.describe('Command Terminal', () => {
       const { browser, page } = await launchWithState(multiTerminalPreConfig());
       try {
         await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
-        await page.keyboard.press('Control+Shift+P');
+        await openCommandTerminal(page);
         await expect(page.getByTestId('command-terminal-window')).toHaveCount(1, { timeout: 5000 });
         const newTerminalButton = page.getByTestId('command-terminal-new');
         await expect(newTerminalButton).toBeEnabled();
@@ -1773,7 +1775,7 @@ test.describe('Command Terminal', () => {
         await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
 
         // Open the first window
-        await page.keyboard.press('Control+Shift+P');
+        await openCommandTerminal(page);
         await expect(page.getByTestId('command-terminal-window')).toHaveCount(1, { timeout: 5000 });
         await expect(page.getByTestId('command-terminal-new')).toBeEnabled();
 
@@ -1835,7 +1837,7 @@ test.describe('Command Terminal', () => {
       };
 
       // Two terminals in Project A, and the user moves that panel.
-      await page.keyboard.press('Control+Shift+P');
+      await openCommandTerminal(page);
       await expect(page.getByTestId('command-terminal-window')).toHaveCount(1, { timeout: 5000 });
       await page.getByTestId('command-terminal-new').click();
       await expect(page.getByTestId('command-terminal-window')).toHaveCount(2, { timeout: 5000 });
@@ -1854,7 +1856,7 @@ test.describe('Command Terminal', () => {
       await expect(page.getByTestId('command-terminal-window')).toHaveCount(0, { timeout: 5000 });
       await page.locator('[role="button"]:has-text("Project Beta")').click();
       await expect.poll(() => activeProjectId(page), { timeout: 5000, intervals: [100, 200, 500] }).toBe(PROJECT_B_ID);
-      await page.keyboard.press('Control+Shift+P');
+      await openCommandTerminal(page);
       await expect(page.getByTestId('command-terminal-window')).toHaveCount(1, { timeout: 5000 });
       expect(Math.abs((await panelBox()).x - twoTerminalPlace.x)).toBeGreaterThan(250);
 
@@ -1873,7 +1875,7 @@ test.describe('Command Terminal', () => {
       const page = reconcilePage;
 
       // Two terminals in Project A; capture their session ids.
-      await page.keyboard.press('Control+Shift+P');
+      await openCommandTerminal(page);
       await expect(page.getByTestId('command-terminal-window')).toHaveCount(1, { timeout: 5000 });
       await page.getByTestId('command-terminal-new').click();
       await expect(page.getByTestId('command-terminal-window')).toHaveCount(2, { timeout: 5000 });
@@ -1889,12 +1891,12 @@ test.describe('Command Terminal', () => {
       await expect(page.getByTestId('command-terminal-window')).toHaveCount(0, { timeout: 5000 });
       await page.locator('[role="button"]:has-text("Project Beta")').click();
       await expect.poll(() => activeProjectId(page), { timeout: 5000, intervals: [100, 200, 500] }).toBe(PROJECT_B_ID);
-      await page.keyboard.press('Control+Shift+P');
+      await openCommandTerminal(page);
       await expect(page.getByTestId('command-terminal-window')).toHaveCount(1, { timeout: 5000 });
 
       await test.step('two terminals in project A collapse to one fresh terminal in project B', async () => {
-        // Open in Project B: reconcile trims the 2 carried windows to 1, which
-        // spawns exactly one fresh PTY for B.
+        // Open in Project B: the reconcile closes both carried windows, so nothing
+        // starts until New conversation, which spawns exactly one PTY for B.
         await expect
           .poll(() => spawnCountFor(page, PROJECT_B_ID), { timeout: 5000, intervals: [100, 200, 500] })
           .toBe(1);
@@ -1923,7 +1925,7 @@ test.describe('Command Terminal', () => {
       // Switch back to A and reopen: both windows return and reattach, no new spawns.
       await page.locator('[role="button"]:has-text("Project Alpha")').click();
       await expect.poll(() => activeProjectId(page), { timeout: 5000, intervals: [100, 200, 500] }).toBe(PROJECT_A_ID);
-      await page.keyboard.press('Control+Shift+P');
+      await openCommandTerminal(page);
       await expect(page.getByTestId('command-terminal-window')).toHaveCount(2, { timeout: 5000 });
       await expect.poll(() => commandWindowAnchors(page), { timeout: 5000, intervals: [100, 200, 500] }).toEqual(['slot-1', 'slot-2']);
 
@@ -1958,7 +1960,7 @@ test.describe('Command Terminal', () => {
           }), { timeout: 5000, intervals: [100, 200, 500] })
           .toBe(2);
 
-        await page.keyboard.press('Control+Shift+P');
+        await openCommandTerminal(page);
         await expect(page.getByTestId('command-terminal-window')).toHaveCount(1, { timeout: 5000 });
         await expect
           .poll(() => spawnCountFor(page, RECONCILE_PROJECT_ID), { timeout: 5000, intervals: [100, 200, 500] })
@@ -1992,14 +1994,14 @@ test.describe('Command Terminal', () => {
           .map((entry) => entry.branch);
         expect(recoveredBranches).toEqual(['main', 'feature/two']);
 
-        await page.keyboard.press('Control+Shift+P');
+        await openCommandTerminal(page);
         await expect(page.getByTestId('command-terminal-window')).toHaveCount(2, { timeout: 5000 });
         // Both reattached: no fresh spawns for the project.
         expect(await spawnCountFor(page, HARD_RELOAD_PROJECT_ID)).toBe(0);
 
         // Regression guard: a count/spawn match alone does not prove the SAVED
         // layout blob was restored - a reconcile that pre-populated the empty
-        // store with fresh windows (before `useEnsureCommandWindow` got a chance
+        // store with fresh windows (before `useRestoreCommandWindows` got a chance
         // to `applyWorkspace`) also reattaches both slots with 0 spawns, just in
         // a fresh layout: slot-1 first, an even split. The blob puts slot-2 first
         // at 0.3, and the panel keeps a layout that is already its preset.
@@ -2024,7 +2026,7 @@ test.describe('Command Terminal', () => {
           .poll(async () => (await transientEntriesFor(page, HARD_RELOAD_PROJECT_ID)).length, { timeout: 8000, intervals: [100, 200, 500] })
           .toBe(2);
 
-        await page.keyboard.press('Control+Shift+P');
+        await openCommandTerminal(page);
         await expect(page.getByTestId('command-terminal-window')).toHaveCount(2, { timeout: 5000 });
         await expect
           .poll(async () => (await commandTileLayout(page))?.slots ?? [], { timeout: 5000, intervals: [100, 200, 500] })
@@ -2049,7 +2051,7 @@ test.describe('Command Terminal', () => {
         // Slots 2 and 3 with nothing on slot 1: the numbering is the terminal's own
         // durable identity, not a rank, so a window keeps its name when a sibling
         // is closed. Renumbering here would rename a window the user is looking at.
-        await page.keyboard.press('Control+Shift+P');
+        await openCommandTerminal(page);
         await expect(page.getByTestId('command-terminal-window')).toHaveCount(2, { timeout: 5000 });
         await expect
           .poll(() => commandWindowAnchors(page), { timeout: 5000, intervals: [100, 200, 500] })
@@ -2070,7 +2072,7 @@ test.describe('Command Terminal', () => {
         await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
 
         // A real spawn puts slot-1 in the map, so the project is "already tracked".
-        await page.keyboard.press('Control+Shift+P');
+        await openCommandTerminal(page);
         await expect(page.getByTestId('command-terminal-window')).toHaveCount(1, { timeout: 5000 });
         await expect
           .poll(async () => (await transientEntriesFor(page, ORPHAN_RACE_PROJECT_ID)).length, { timeout: 5000, intervals: [100, 200, 500] })
@@ -2098,7 +2100,7 @@ test.describe('Command Terminal', () => {
         // The symptom the bug report opens with: the sidebar counted both PTYs
         // (it reads main's rows) while only one window existed. A pairing-only
         // assertion can pass while the layer still shows one window for two PTYs.
-        await page.keyboard.press('Control+Shift+P');
+        await openCommandTerminal(page);
         await expect(page.getByTestId('command-terminal-window')).toHaveCount(2, { timeout: 5000 });
         expect(await sidebarTerminalCount(page, ORPHAN_RACE_PROJECT_ID)).toBe(2);
         // Adopted, not respawned: still the one spawn from the top of the test.
@@ -2122,7 +2124,7 @@ test.describe('Command Terminal', () => {
           .toBe(1);
 
         await clearTransientPairings(page);
-        await page.keyboard.press('Control+Shift+P');
+        await openCommandTerminal(page);
         await expect(page.getByTestId('command-terminal-window')).toHaveCount(1, { timeout: 5000 });
 
         // Bound to the SURVIVOR, and the map re-points at it. A fresh spawn would
@@ -2151,7 +2153,7 @@ test.describe('Command Terminal', () => {
 
         await page.locator('[role="button"]:has-text("Background Project")').click();
         await expect.poll(() => activeProjectId(page), { timeout: 5000, intervals: [100, 200, 500] }).toBe(BACKGROUND_PROJECT_ID);
-        await page.keyboard.press('Control+Shift+P');
+        await openCommandTerminal(page);
         await expect(page.getByTestId('command-terminal-window')).toHaveCount(1, { timeout: 5000 });
         await expect
           .poll(() => commandWindowAnchors(page), { timeout: 5000, intervals: [100, 200, 500] })
@@ -2174,23 +2176,23 @@ test.describe('Command Terminal', () => {
       try {
         await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
 
-        // Its default window would start fresh in slot-1, the slot the restore is
-        // about to take. A second press must not start a second wait.
+        // An empty panel shown now would offer a fresh start in slot-1, the slot the
+        // restore is about to take. A second press must not start a second wait.
         await page.keyboard.press('Control+Shift+P');
         await page.keyboard.press('Control+Shift+P');
         await expect(page.getByTestId('command-terminal-window')).toHaveCount(0);
         expect(await spawnCountFor(page, RESTORE_PROJECT_ID)).toBe(0);
 
         // The press is answered: the toggle says the panel is on its way.
-        await expect(page.getByTestId('quick-session-opening')).toBeVisible({ timeout: 5000 });
-        await expect(page.getByTestId('quick-session-button')).toHaveAttribute('aria-busy', 'true');
-        await expect(page.getByTestId('quick-session-button')).toHaveAccessibleDescription('Resuming terminals...');
+        await expect(page.getByTestId('board-command-terminal-opening')).toBeVisible({ timeout: 5000 });
+        await expect(page.getByTestId('board-command-terminal')).toHaveAttribute('aria-busy', 'true');
+        await expect(page.getByTestId('board-command-terminal')).toHaveAccessibleDescription('Resuming terminals...');
 
         await injectRunningTerminal(page, { id: 'restored-1', projectId: RESTORE_PROJECT_ID, slot: 'slot-1' });
         await page.evaluate(() => (window as unknown as { __releaseRestore: () => void }).__releaseRestore());
 
         await expect(page.getByTestId('command-terminal-window')).toHaveCount(1, { timeout: 5000 });
-        await expect(page.getByTestId('quick-session-opening')).toHaveCount(0);
+        await expect(page.getByTestId('board-command-terminal-opening')).toHaveCount(0);
         await expect
           .poll(() => transientPairingFor(page, RESTORE_PROJECT_ID), { timeout: 5000, intervals: [100, 200, 500] })
           .toEqual({ 'slot-1': 'restored-1' });
@@ -2209,10 +2211,10 @@ test.describe('Command Terminal', () => {
         await page.evaluate(() => {
           (window as unknown as { __sawSpinner: boolean }).__sawSpinner = false;
           new MutationObserver(() => {
-            if (document.querySelector('[data-testid="quick-session-opening"]')) (window as unknown as { __sawSpinner: boolean }).__sawSpinner = true;
+            if (document.querySelector('[data-testid="board-command-terminal-opening"]')) (window as unknown as { __sawSpinner: boolean }).__sawSpinner = true;
           }).observe(document.body, { childList: true, subtree: true });
         });
-        await page.keyboard.press('Control+Shift+P');
+        await openCommandTerminal(page);
         await expect(page.getByTestId('command-terminal-window')).toHaveCount(1, { timeout: 5000 });
         expect(await page.evaluate(() => (window as unknown as { __sawSpinner: boolean }).__sawSpinner)).toBe(false);
       } finally {
@@ -2230,7 +2232,7 @@ test.describe('Command Terminal', () => {
           .poll(() => transientPairingFor(page, RESTORE_PROJECT_ID), { timeout: 8000, intervals: [100, 200, 500] })
           .toEqual({ 'slot-2': 'queued-1' });
 
-        await page.keyboard.press('Control+Shift+P');
+        await openCommandTerminal(page);
         const commandWindow = page.getByTestId('command-terminal-window');
         await expect(commandWindow).toHaveCount(1, { timeout: 5000 });
         await expect
@@ -2250,7 +2252,7 @@ test.describe('Command Terminal', () => {
       }));
       try {
         await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
-        await page.keyboard.press('Control+Shift+P');
+        await openCommandTerminal(page);
         const commandWindow = page.getByTestId('command-terminal-window');
         await expect(commandWindow).toHaveCount(1, { timeout: 5000 });
         await test.step('a terminal a restart just resumed shows the overlay, not its shell', async () => {
@@ -2312,7 +2314,7 @@ test.describe('Command Terminal', () => {
       try {
         await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
         expect(await recordedOpenProject(page)).toBeNull();
-        await page.keyboard.press('Control+Shift+P');
+        await openCommandTerminal(page);
         await expect(page.getByTestId('command-terminal-window')).toHaveCount(1, { timeout: 5000 });
         await expect.poll(() => recordedOpenProject(page)).toBe(RESTORE_PROJECT_ID);
         await page.keyboard.press('Control+Shift+P');
@@ -2384,11 +2386,11 @@ test.describe('Command Terminal', () => {
       return page.evaluate(() => (window as unknown as { __panelShowCount: number }).__panelShowCount);
     }
 
-    /** Press the shortcut and wait until the title-bar toggle says the open is waiting. */
+    /** Press the shortcut and wait until the toolbar button says the open is waiting. */
     async function pressAndWaitForOpening(page: Page): Promise<void> {
       await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
       await page.keyboard.press('Control+Shift+P');
-      await expect(page.getByTestId('quick-session-opening')).toBeVisible({ timeout: 5000 });
+      await expect(page.getByTestId('board-command-terminal-opening')).toBeVisible({ timeout: 5000 });
     }
 
     test('an open hidden while it waits on the restore is dropped, and the late answer shows nothing', async () => {
@@ -2398,8 +2400,8 @@ test.describe('Command Terminal', () => {
 
         await hideRequestedByStore(page);
         // The wait is over for the user at once, not when main answers.
-        await expect(page.getByTestId('quick-session-opening')).toHaveCount(0, { timeout: 3000 });
-        await expect(page.getByTestId('quick-session-button')).not.toHaveAttribute('aria-busy', 'true');
+        await expect(page.getByTestId('board-command-terminal-opening')).toHaveCount(0, { timeout: 3000 });
+        await expect(page.getByTestId('board-command-terminal')).not.toHaveAttribute('aria-busy', 'true');
 
         await releaseRestore(page);
         // Frames, not a timer: the late answer is a microtask, so this is long enough for it to land.
@@ -2407,7 +2409,7 @@ test.describe('Command Terminal', () => {
         await expect(page.getByTestId('command-terminal-layer')).toHaveCount(0);
         await expect(page.getByTestId('command-terminal-window')).toHaveCount(0);
         expect(await commandBarVisible(page)).toBe(false);
-        await expect(page.getByTestId('quick-session-opening')).toHaveCount(0);
+        await expect(page.getByTestId('board-command-terminal-opening')).toHaveCount(0);
         expect(await spawnCountFor(page, PROJECT_A_ID)).toBe(0);
       } finally {
         await browser.close();
@@ -2421,7 +2423,7 @@ test.describe('Command Terminal', () => {
 
         await page.locator('[role="button"]:has-text("Project Beta")').click();
         await expect.poll(() => activeProjectId(page), { timeout: 5000, intervals: [100, 200, 500] }).toBe(PROJECT_B_ID);
-        await expect(page.getByTestId('quick-session-opening')).toHaveCount(0, { timeout: 3000 });
+        await expect(page.getByTestId('board-command-terminal-opening')).toHaveCount(0, { timeout: 3000 });
 
         await releaseRestore(page);
         await settleFrames(page, 20);
@@ -2464,18 +2466,17 @@ test.describe('Command Terminal', () => {
         await countPanelShows(page);
 
         await hideRequestedByStore(page);
-        await expect(page.getByTestId('quick-session-opening')).toHaveCount(0, { timeout: 3000 });
+        await expect(page.getByTestId('board-command-terminal-opening')).toHaveCount(0, { timeout: 3000 });
         await page.keyboard.press('Control+Shift+P');
-        await expect(page.getByTestId('quick-session-opening')).toBeVisible({ timeout: 5000 });
+        await expect(page.getByTestId('board-command-terminal-opening')).toBeVisible({ timeout: 5000 });
 
         await releaseRestore(page);
-        await expect(page.getByTestId('command-terminal-window')).toHaveCount(1, { timeout: 5000 });
+        await expect(page.getByTestId('command-terminal-start-new')).toBeVisible({ timeout: 5000 });
         await settleFrames(page, 20);
         // Both presses' answers arrive; only the live one may show the panel.
         expect(await panelShowCount(page)).toBe(1);
-        await expect(page.getByTestId('command-terminal-window')).toHaveCount(1);
-        await expect(page.getByTestId('quick-session-opening')).toHaveCount(0);
-        expect(await spawnCountFor(page, PROJECT_A_ID)).toBe(1);
+        await expect(page.getByTestId('board-command-terminal-opening')).toHaveCount(0);
+        expect(await spawnCountFor(page, PROJECT_A_ID)).toBe(0);
       } finally {
         await browser.close();
       }
@@ -2494,7 +2495,7 @@ test.describe('Command Terminal', () => {
 
         await expect(page.getByTestId('command-terminal-layer')).toHaveCount(0);
         expect(await commandBarVisible(page)).toBe(false);
-        await expect(page.getByTestId('quick-session-opening')).toHaveCount(0);
+        await expect(page.getByTestId('board-command-terminal-opening')).toHaveCount(0);
         expect(await spawnCountFor(page, PROJECT_A_ID)).toBe(0);
       } finally {
         await browser.close();
@@ -2524,13 +2525,13 @@ test.describe('Command Terminal', () => {
       try {
         await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
         // The armed open is the one waiting: the toggle says so, and no panel mounted.
-        await expect(page.getByTestId('quick-session-opening')).toBeVisible({ timeout: 8000 });
+        await expect(page.getByTestId('board-command-terminal-opening')).toBeVisible({ timeout: 8000 });
         await expect(page.getByTestId('command-terminal-window')).toHaveCount(0);
 
         await hideRequestedByStore(page);
-        await expect(page.getByTestId('quick-session-opening')).toHaveCount(0, { timeout: 3000 });
+        await expect(page.getByTestId('board-command-terminal-opening')).toHaveCount(0, { timeout: 3000 });
 
-        await page.keyboard.press('Control+Shift+P');
+        await openCommandTerminal(page);
         await expect(page.getByTestId('command-terminal-window')).toHaveCount(1, { timeout: 5000 });
         await expect(page.getByTestId('command-window-backdrop')).toHaveClass(/overlay-backdrop-in/);
         expect(await spawnCountFor(page, RESTORE_PROJECT_ID)).toBe(0);
@@ -2583,7 +2584,7 @@ test.describe('Command Terminal', () => {
           __zustandStores: { session: { getState: () => { sessionFirstOutput: Record<string, boolean> } } };
         }).__zustandStores.session.getState().sessionFirstOutput['resumed-1'] === true), { timeout: 5000 }).toBe(true);
 
-        await page.keyboard.press('Control+Shift+P');
+        await openCommandTerminal(page);
         const commandWindow = page.getByTestId('command-terminal-window');
         await expect(commandWindow).toHaveCount(1, { timeout: 5000 });
         await settleFrames(page, 3);
@@ -2670,7 +2671,7 @@ test.describe('Command Terminal', () => {
       const { browser, page } = await launchWithState(multiTerminalPreConfig());
       try {
         await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
-        await page.keyboard.press('Control+Shift+P');
+        await openCommandTerminal(page);
         await expect(page.getByTestId('command-terminal-window')).toHaveCount(1, { timeout: 5000 });
 
         // One terminal fills the terminal area.
@@ -2734,7 +2735,7 @@ test.describe('Command Terminal', () => {
       const { browser, page } = await launchWithState(multiTerminalPreConfig());
       try {
         await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
-        await page.keyboard.press('Control+Shift+P');
+        await openCommandTerminal(page);
         const firstTerminal = page.getByTestId('command-terminal-window');
         await expect(firstTerminal).toHaveCount(1, { timeout: 5000 });
 
@@ -2823,7 +2824,7 @@ test.describe('Command Terminal', () => {
           const place = { x: 0.0371, y: 0.0517, w: 0.8913, h: 0.8677, maximized: false };
           stores.config.getState().saveCommandTerminalPanelPlaces({ one: place, two: place });
         });
-        await page.keyboard.press('Control+Shift+P');
+        await openCommandTerminal(page);
         await expect(page.getByTestId('command-terminal-window')).toHaveCount(1, { timeout: 5000 });
         await page.getByTestId('command-terminal-new').click();
         await expect(page.getByTestId('command-terminal-window')).toHaveCount(2, { timeout: 5000 });
@@ -2851,7 +2852,7 @@ test.describe('Command Terminal', () => {
       const { browser, page } = await launchWithState(multiTerminalPreConfig());
       try {
         await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
-        await page.keyboard.press('Control+Shift+P');
+        await openCommandTerminal(page);
         await expect(page.getByTestId('command-terminal-window')).toHaveCount(1, { timeout: 5000 });
 
         const panel = page.getByTestId('command-terminal-panel');
@@ -2876,7 +2877,7 @@ test.describe('Command Terminal', () => {
 
         await page.keyboard.press('Control+Shift+P');
         await expect(page.getByTestId('command-terminal-window')).toHaveCount(0, { timeout: 5000 });
-        await page.keyboard.press('Control+Shift+P');
+        await openCommandTerminal(page);
         await expect(page.getByTestId('command-terminal-window')).toHaveCount(1, { timeout: 5000 });
         const reopened = await panel.boundingBox();
         expectNear(reopened?.x ?? 0, moved?.x ?? 0, 'panel x after reopen');
@@ -2890,7 +2891,7 @@ test.describe('Command Terminal', () => {
       const { browser, page } = await launchWithState(multiTerminalPreConfig());
       try {
         await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
-        await page.keyboard.press('Control+Shift+P');
+        await openCommandTerminal(page);
         await expect(page.getByTestId('command-terminal-window')).toHaveCount(1, { timeout: 5000 });
         // The terminal settles first: its mount fit, then a refit once its footer
         // mounts, each reaching the PTY after a debounce. Only the drag's count.
@@ -2938,7 +2939,7 @@ test.describe('Command Terminal', () => {
     /** The panel open on one terminal whose startup fits have reached the PTY, with the resize log cleared. */
     async function openPanelSettled(page: Page): Promise<void> {
       await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
-      await page.keyboard.press('Control+Shift+P');
+      await openCommandTerminal(page);
       await expect(page.getByTestId('command-terminal-window')).toHaveCount(1, { timeout: 5000 });
       let previousCount = -1;
       await expect.poll(async () => {
@@ -3120,7 +3121,7 @@ test.describe('Command Terminal', () => {
       const { browser, page } = await launchWithState(multiTerminalPreConfig(), { width: 1920, height: 1080 });
       try {
         await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
-        await page.keyboard.press('Control+Shift+P');
+        await openCommandTerminal(page);
         await expect(page.getByTestId('command-terminal-window')).toHaveCount(1, { timeout: 5000 });
         const panel = page.getByTestId('command-terminal-panel');
 
@@ -3181,7 +3182,7 @@ test.describe('Command Terminal', () => {
 
           // The button stays down, so the gate can only be free because the unmount freed it: the
           // reopened panel's terminals refit when it maximizes (keyboard only, no pointer event).
-          await page.keyboard.press('Control+Shift+P');
+          await openCommandTerminal(page);
           await expect(page.getByTestId('command-terminal-window')).toHaveCount(1, { timeout: 5000 });
           await settleResizes(page);
           await page.keyboard.press('Control+Shift+M');
@@ -3285,7 +3286,7 @@ test.describe('Command Terminal', () => {
   test.describe('Expand', () => {
     async function openTerminals(page: Page, count: number): Promise<void> {
       await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
-      await page.keyboard.press('Control+Shift+P');
+      await openCommandTerminal(page);
       await expect(page.getByTestId('command-terminal-window')).toHaveCount(1, { timeout: 5000 });
       for (let opened = 2; opened <= count; opened += 1) {
         await page.getByTestId('command-terminal-new').click();
@@ -4160,7 +4161,7 @@ test.describe('Command Terminal', () => {
 
     async function openTerminalCount(page: Page, count: number): Promise<void> {
       await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
-      await page.keyboard.press('Control+Shift+P');
+      await openCommandTerminal(page);
       await expect(page.getByTestId('command-terminal-window')).toHaveCount(1, { timeout: 5000 });
       for (let opened = 2; opened <= count; opened += 1) {
         await page.getByTestId('command-terminal-new').click();
@@ -4382,7 +4383,7 @@ test.describe('Command Terminal', () => {
   test.describe('Swap', () => {
     async function openThree(page: Page): Promise<void> {
       await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
-      await page.keyboard.press('Control+Shift+P');
+      await openCommandTerminal(page);
       await expect(page.getByTestId('command-terminal-window')).toHaveCount(1, { timeout: 5000 });
       for (let opened = 2; opened <= 3; opened += 1) {
         await page.getByTestId('command-terminal-new').click();
@@ -4712,7 +4713,7 @@ test.describe('Command Terminal', () => {
      */
     async function openWithOneTerminal(page: Page): Promise<string> {
       await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
-      await page.keyboard.press('Control+Shift+P');
+      await openCommandTerminal(page);
       await expect(page.getByTestId('command-terminal-window')).toHaveCount(1, { timeout: 5000 });
       await expect.poll(async () => (await transientEntriesFor(page, EARLIER_PROJECT_ID)).length, { timeout: 5000 }).toBe(1);
       const sessionId = (await transientEntriesFor(page, EARLIER_PROJECT_ID))[0].sessionId;
@@ -5194,6 +5195,213 @@ test.describe('Command Terminal', () => {
   });
 
   // ---------------------------------------------------------------------------
+  // Opening with nothing running: the panel shows one New conversation target and
+  // starts nothing until the user picks it or an Earlier row.
+  // ---------------------------------------------------------------------------
+  test.describe('Opening with nothing running', () => {
+    const startTarget = (page: Page) => page.getByTestId('command-terminal-start-new');
+
+    /** The press alone: the shared `openCommandTerminal` also starts a conversation. */
+    const pressToolbarButton = (page: Page) => page.getByTestId('board-command-terminal').click();
+
+    async function launchBoard(preConfig: string): Promise<{ browser: Browser; page: Page }> {
+      const launched = await launchWithState(preConfig);
+      await launched.page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
+      return launched;
+    }
+
+    async function expectOneStart(page: Page): Promise<void> {
+      await expect(page.getByTestId('command-terminal-window')).toHaveCount(1, { timeout: 5000 });
+      await expect(startTarget(page)).toHaveCount(0);
+      await settleFrames(page, 20);
+      expect(await spawnCountFor(page, RESTORE_PROJECT_ID)).toBe(1);
+    }
+
+    test('an open starts nothing and offers New conversation, and a click starts one', async () => {
+      const { browser, page } = await launchBoard(restartRestorePreConfig());
+      try {
+        await pressToolbarButton(page);
+        await expect(startTarget(page)).toBeVisible();
+        // Frames, not a timer: long enough for a start to go out, were there one.
+        await settleFrames(page, 20);
+        expect(await spawnCountFor(page, RESTORE_PROJECT_ID)).toBe(0);
+        await expect(page.getByTestId('command-terminal-window')).toHaveCount(0);
+        // The target is the one way to start, so the rail offers no second one.
+        await expect(page.getByTestId('command-terminal-new')).toHaveCount(0);
+
+        await startTarget(page).click();
+        await expectOneStart(page);
+        await expect(page.getByTestId('command-terminal-new')).toBeVisible();
+      } finally {
+        await browser.close();
+      }
+    });
+
+    test('Enter right after the shortcut starts one', async () => {
+      const { browser, page } = await launchBoard(restartRestorePreConfig());
+      try {
+        await page.keyboard.press('Control+Shift+P');
+        await expect(startTarget(page)).toBeFocused();
+        await page.keyboard.press('Enter');
+        await expectOneStart(page);
+      } finally {
+        await browser.close();
+      }
+    });
+
+    test('Enter held on the toolbar button opens the panel and starts nothing', async () => {
+      const { browser, page } = await launchBoard(restartRestorePreConfig());
+      try {
+        await page.getByTestId('board-command-terminal').focus();
+        await page.keyboard.down('Enter');
+        await expect(startTarget(page)).toBeFocused();
+        // A second down with no up between is the key repeating.
+        await page.keyboard.down('Enter');
+        await page.keyboard.down('Enter');
+        await page.keyboard.up('Enter');
+        await settleFrames(page, 20);
+        expect(await spawnCountFor(page, RESTORE_PROJECT_ID)).toBe(0);
+        await expect(startTarget(page)).toBeVisible();
+      } finally {
+        await browser.close();
+      }
+    });
+
+    test('an Earlier row resumes that conversation and starts no other', async () => {
+      const { browser, page } = await launchBoard(`${restartRestorePreConfig()}
+        window.__mockCommandTerminalHistory = { '${RESTORE_PROJECT_ID}': [
+          { agentSessionId: 'conversation-1', agentName: 'claude', label: 'Conversation 1', firstPrompt: null, endedAt: new Date().toISOString() },
+        ] };`);
+      try {
+        await pressToolbarButton(page);
+        await expect(startTarget(page)).toBeVisible();
+        await page.getByTestId('command-terminal-earlier-row').click();
+        await expectOneStart(page);
+        const calls = await page.evaluate(() => (window as unknown as {
+          __mockSpawnTransientCalls: Array<{ resumeAgentSessionId?: string }>;
+        }).__mockSpawnTransientCalls);
+        expect(calls.map((call) => call.resumeAgentSessionId)).toEqual(['conversation-1']);
+      } finally {
+        await browser.close();
+      }
+    });
+
+    test('running terminals come back with no New conversation target in between', async () => {
+      const { browser, page } = await launchBoard(restartRestorePreConfig({
+        sessions: [{ id: 'live-1', slot: 'slot-1', status: 'running' }, { id: 'live-2', slot: 'slot-2', status: 'running' }],
+      }));
+      try {
+        // A flash of a frame or two would be gone before an assertion could look for it.
+        await page.evaluate(() => {
+          const host = window as unknown as { __startTargetSeen: boolean };
+          host.__startTargetSeen = false;
+          new MutationObserver(() => {
+            if (document.querySelector('[data-testid="command-terminal-start-new"]')) host.__startTargetSeen = true;
+          }).observe(document.body, { childList: true, subtree: true });
+        });
+        await pressToolbarButton(page);
+        await expect(page.getByTestId('command-terminal-window')).toHaveCount(2, { timeout: 5000 });
+        await expect.poll(() => transientPairingFor(page, RESTORE_PROJECT_ID)).toEqual({ 'slot-1': 'live-1', 'slot-2': 'live-2' });
+        expect(await page.evaluate(() => (window as unknown as { __startTargetSeen: boolean }).__startTargetSeen)).toBe(false);
+        expect(await spawnCountFor(page, RESTORE_PROJECT_ID)).toBe(0);
+      } finally {
+        await browser.close();
+      }
+    });
+
+    // A phone can start one, and a start can still be in flight when the panel was hidden.
+    test('a terminal that goes live while the panel is empty takes its window', async () => {
+      const { browser, page } = await launchBoard(restartRestorePreConfig());
+      try {
+        await pressToolbarButton(page);
+        await expect(startTarget(page)).toBeVisible();
+        await injectRunningTerminal(page, { id: 'from-phone', projectId: RESTORE_PROJECT_ID, slot: 'slot-1' });
+
+        await expect(page.getByTestId('command-terminal-window')).toHaveCount(1, { timeout: 5000 });
+        await expect(startTarget(page)).toHaveCount(0);
+        await expect.poll(() => transientPairingFor(page, RESTORE_PROJECT_ID)).toEqual({ 'slot-1': 'from-phone' });
+        expect(await spawnCountFor(page, RESTORE_PROJECT_ID)).toBe(0);
+      } finally {
+        await browser.close();
+      }
+    });
+
+    /**
+     * Main refuses these slots as held, with no row for the renderer to see: a phone's start
+     * still in flight, or a terminal an SSH host kept that is not back yet.
+     */
+    function holdSlots(slots: string[]): string {
+      return `
+        (function () {
+          var spawnBeforeRefusal = window.electronAPI.sessions.spawnTransient;
+          var heldSlots = ${JSON.stringify(slots)};
+          window.__spawnAttempts = [];
+          window.electronAPI.sessions.spawnTransient = function (input) {
+            window.__spawnAttempts.push({ slot: input.slot, resumeAgentSessionId: input.resumeAgentSessionId || null });
+            if (heldSlots.indexOf(input.slot) !== -1) {
+              return Promise.reject(new Error(${JSON.stringify(decoratedInvokeMessage('CommandTerminalSlotTakenError', 'That terminal is already running.'))}));
+            }
+            return spawnBeforeRefusal(input);
+          };
+        })();
+      `;
+    }
+
+    const spawnAttempts = (page: Page) => page.evaluate(() => (window as unknown as {
+      __spawnAttempts: Array<{ slot: string; resumeAgentSessionId: string | null }>;
+    }).__spawnAttempts);
+
+    test('a New conversation whose slot another start holds begins in the next one, with no error', async () => {
+      const { browser, page } = await launchBoard(restartRestorePreConfig() + holdSlots(['slot-1']));
+      try {
+        await pressToolbarButton(page);
+        await startTarget(page).click();
+
+        await expect.poll(async () => Object.keys(await transientPairingFor(page, RESTORE_PROJECT_ID))).toEqual(['slot-2']);
+        await expectOneStart(page);
+        expect((await spawnAttempts(page)).map((attempt) => attempt.slot)).toEqual(['slot-1', 'slot-2']);
+        await expect(page.getByTestId('toast')).toHaveCount(0);
+      } finally {
+        await browser.close();
+      }
+    });
+
+    test('an Earlier row keeps its conversation past several held slots', async () => {
+      const { browser, page } = await launchBoard(`${restartRestorePreConfig()}
+        window.__mockCommandTerminalHistory = { '${RESTORE_PROJECT_ID}': [
+          { agentSessionId: 'conversation-1', agentName: 'claude', label: 'Conversation 1', firstPrompt: null, endedAt: new Date().toISOString() },
+        ] };${holdSlots(['slot-1', 'slot-2'])}`);
+      try {
+        await pressToolbarButton(page);
+        await page.getByTestId('command-terminal-earlier-row').click();
+
+        await expect.poll(async () => Object.keys(await transientPairingFor(page, RESTORE_PROJECT_ID))).toEqual(['slot-3']);
+        await expectOneStart(page);
+        expect(await spawnAttempts(page)).toEqual(['slot-1', 'slot-2', 'slot-3']
+          .map((slot) => ({ slot, resumeAgentSessionId: 'conversation-1' })));
+        await expect(page.getByTestId('toast')).toHaveCount(0);
+      } finally {
+        await browser.close();
+      }
+    });
+
+    test('a start with every slot held tries each once and says why it failed', async () => {
+      const heldSlots = ['slot-1', 'slot-2', 'slot-3', 'slot-4'];
+      const { browser, page } = await launchBoard(restartRestorePreConfig() + holdSlots(heldSlots));
+      try {
+        await pressToolbarButton(page);
+        await startTarget(page).click();
+
+        await expect(page.getByTestId('toast').getByTestId('toast-title')).toHaveText("Couldn't start Command Terminal");
+        await expect(page.getByTestId('command-terminal-window')).toHaveCount(0);
+        expect((await spawnAttempts(page)).map((attempt) => attempt.slot)).toEqual(heldSlots);
+      } finally {
+        await browser.close();
+      }
+    });
+  });
+
+  // ---------------------------------------------------------------------------
   // Open in new window: the panel moves into a window of its own for its
   // project. The in-app panel never shows beside it, every way of opening the
   // panel brings the window forward instead, and closing the window brings the
@@ -5264,7 +5472,7 @@ test.describe('Command Terminal', () => {
 
     async function openPanelWithOneTerminal(page: Page): Promise<void> {
       await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
-      await page.keyboard.press('Control+Shift+P');
+      await openCommandTerminal(page);
       await expect(page.getByTestId('command-terminal-window')).toHaveCount(1, { timeout: 5000 });
       await expect.poll(async () => (await transientEntriesFor(page, DETACHED_PROJECT_ID)).length, { timeout: 5000 }).toBe(1);
     }
@@ -5318,7 +5526,7 @@ test.describe('Command Terminal', () => {
         };`);
       try {
         await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
-        await page.keyboard.press('Control+Shift+P');
+        await openCommandTerminal(page);
         await expect(page.getByTestId('command-terminal-window')).toHaveCount(1, { timeout: 5000 });
 
         const popOutButton = page.getByTestId('command-terminal-panel-pop-out');
@@ -5331,14 +5539,14 @@ test.describe('Command Terminal', () => {
       }
     });
 
-    test('while the window is open, Ctrl+Shift+P and the title-bar toggle bring it forward', async () => {
+    test('while the window is open, Ctrl+Shift+P and the toolbar button bring it forward', async () => {
       const { browser, page } = await launchWithState(detachedPreConfig({ liveTerminal: true }));
       try {
         await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
         await firePopOutChanged(page, [WINDOW_KEY]);
 
         await page.keyboard.press('Control+Shift+P');
-        await page.getByTestId('quick-session-button').click();
+        await page.getByTestId('board-command-terminal').click();
 
         await expect.poll(async () => (await popOutCalls(page)).filter((call) => call.type === 'focus').length, { timeout: 3000 }).toBe(2);
         expect((await popOutCalls(page)).find((call) => call.type === 'focus')).toMatchObject({
@@ -5408,8 +5616,24 @@ test.describe('Command Terminal', () => {
       }
     });
 
-    // A window booted while main is still restoring the last quit's terminals would find
-    // no terminal in its slot and start one there, which the restore is about to take.
+    test('a window with nothing running offers New conversation and starts nothing until it is clicked', async () => {
+      const { browser, page } = await launchDetachedWindow(detachedPreConfig({ liveTerminal: false }));
+      try {
+        const startTarget = page.getByTestId('command-terminal-start-new');
+        await expect(startTarget).toBeVisible({ timeout: 15000 });
+        await settleFrames(page, 20);
+        expect(await spawnCount(page)).toBe(0);
+
+        await startTarget.click();
+        await expect(page.getByTestId('command-terminal-window')).toHaveCount(1, { timeout: 5000 });
+        expect(await spawnCount(page)).toBe(1);
+      } finally {
+        await browser.close();
+      }
+    });
+
+    // A window booted while main is still restoring the last quit's terminals would offer a
+    // new conversation, and one started there could take a slot the restore is about to fill.
     test('the window waits on main\'s restore before it mounts, then attaches to the restored terminal', async () => {
       const { browser, page } = await launchDetachedWindow(`${detachedPreConfig({ liveTerminal: false })}
         window.__mockCommandTerminalRestoreGate = new Promise(function (resolve) { window.__releaseRestore = resolve; });`);
@@ -5465,7 +5689,7 @@ test.describe('Command Terminal', () => {
     });
 
     // A read the window needs that fails reports `failed`, never `ready`: mounting the
-    // terminals without the session list starts a second terminal in a slot that has one.
+    // terminals without the session list offers a new conversation over ones already running.
     const FAILED_WINDOW_TEXT = "Couldn't load the terminals for this window.";
     for (const unreadable of [
       { read: 'project list', script: `window.electronAPI.projects.list = function () { return Promise.reject(new Error('projects unavailable')); };` },
@@ -5474,8 +5698,7 @@ test.describe('Command Terminal', () => {
       { read: 'session list', script: `window.electronAPI.sessions.list = function () { return Promise.reject(new Error('sessions unavailable')); };` },
     ]) {
       test(`a window that cannot read the ${unreadable.read} says so, and starts no terminal`, async () => {
-        // No terminal is running, so a window that mounted anyway would start one: a spawn
-        // count of zero then means it never mounted.
+        // No terminal is running, so a window that mounted anyway would offer a new one.
         const { browser, page } = await launchDetachedWindow(`${detachedPreConfig({ liveTerminal: false })}
           ${unreadable.script}`);
         try {
@@ -5550,7 +5773,7 @@ test.describe('Command Terminal', () => {
       const { browser, page } = await launchWithState(multiTerminalPreConfig());
       try {
         await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
-        await page.keyboard.press('Control+Shift+P');
+        await openCommandTerminal(page);
         await expect(page.getByTestId('command-terminal-window')).toHaveCount(1, { timeout: 5000 });
         await page.getByTestId('command-terminal-new').click();
         await expect(page.getByTestId('command-terminal-window')).toHaveCount(2, { timeout: 5000 });
@@ -5625,7 +5848,7 @@ test.describe('Command Terminal', () => {
         await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
 
         // Open the overlay
-        await page.keyboard.press('Control+Shift+P');
+        await openCommandTerminal(page);
         await expect(page.getByTestId('command-terminal-window')).toBeVisible();
 
         // ContextBar should NOT be present - sessionId is still null.
@@ -5679,7 +5902,7 @@ test.describe('Command Terminal', () => {
         await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
 
         // Open the overlay - spawnTransient fires immediately with our deterministic ID.
-        await page.keyboard.press('Control+Shift+P');
+        await openCommandTerminal(page);
         await expect(page.getByTestId('command-terminal-window')).toBeVisible();
 
         // ContextBar mounts (showing the spinner pill) once sessionId is set.
@@ -5764,7 +5987,7 @@ test.describe('Command Terminal', () => {
       try {
         await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
 
-        await page.keyboard.press('Control+Shift+P');
+        await openCommandTerminal(page);
         await expect(page.getByTestId('command-terminal-window')).toBeVisible();
 
         const overlay = page.getByTestId('command-terminal-window');
@@ -5881,7 +6104,7 @@ test.describe('Command Terminal', () => {
      * write-batcher-integration.spec.ts and terminal-ctrl-c-interrupt.spec.ts.
      */
     async function openCommandBarWithMountedTerminal(page: Page): Promise<void> {
-      await page.keyboard.press('Control+Shift+P');
+      await openCommandTerminal(page);
       await expect(page.getByTestId('command-terminal-window')).toBeVisible();
 
       // Inject sessionFirstOutput so terminalReady flips to true immediately,
@@ -6016,7 +6239,7 @@ test.describe('Command Terminal', () => {
      * trivially against the wrong state.
      */
     async function openOverlayAndMarkSessionReady(page: Page): Promise<void> {
-      await page.keyboard.press('Control+Shift+P');
+      await openCommandTerminal(page);
       await expect(page.getByTestId('command-terminal-window')).toBeVisible();
       await markSessionReady(page);
     }
@@ -6052,7 +6275,7 @@ test.describe('Command Terminal', () => {
       try {
         await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
 
-        await page.keyboard.press('Control+Shift+P');
+        await openCommandTerminal(page);
         await expect(page.getByTestId('command-terminal-window')).toBeVisible();
 
         await test.step('no active session shows plain CircleStop (no activity mark at all)', async () => {
@@ -6494,7 +6717,7 @@ test.describe('Command Terminal', () => {
       await focusedPage.locator('[data-testid="backlog-view"]').waitFor({ state: 'visible', timeout: 5000 });
 
       // Open the command bar overlay (Ctrl+Shift+P).
-      await focusedPage.keyboard.press('Control+Shift+P');
+      await openCommandTerminal(focusedPage);
       await expect(focusedPage.getByTestId('command-terminal-window')).toBeVisible();
 
       // Poll until setFocused is called with the transient session ID included.
@@ -6680,7 +6903,7 @@ test.describe('Command Terminal', () => {
      * Returns the baseline cols/rows.
      */
     async function openTerminalAndSettleBaseline(page: Page): Promise<{ cols: number; rows: number }> {
-      await page.keyboard.press('Control+Shift+P');
+      await openCommandTerminal(page);
       await expect(page.getByTestId('command-terminal-window')).toBeVisible();
 
       await page.evaluate((sessionId) => {
@@ -6910,7 +7133,7 @@ test.describe('Command Terminal', () => {
       try {
         await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
 
-        await page.keyboard.press('Control+Shift+P');
+        await openCommandTerminal(page);
         await expect(page.getByTestId('command-terminal-window')).toBeVisible();
         await markFirstOutput(page, 'branch-switch-session-1');
 
@@ -7020,7 +7243,7 @@ test.describe('Command Terminal', () => {
       const { browser, page } = await launchWithState(branchSwitchPreConfig());
       try {
         await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
-        await page.keyboard.press('Control+Shift+P');
+        await openCommandTerminal(page);
         await expect(page.getByTestId('command-terminal-window')).toBeVisible();
         await markFirstOutput(page, 'branch-switch-session-1');
         await expect(page.getByTestId('command-bar-terminal-pane')).toBeAttached({ timeout: 8000 });
@@ -7099,7 +7322,7 @@ test.describe('Command Terminal', () => {
       try {
         await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
 
-        await page.keyboard.press('Control+Shift+P');
+        await openCommandTerminal(page);
         await expect(page.getByTestId('command-terminal-window')).toBeVisible();
 
         const chip = page.getByTestId('branch-picker-chip');
@@ -7154,7 +7377,7 @@ test.describe('Command Terminal', () => {
   // ---------------------------------------------------------------------------
   test.describe('Refused spawn toasts', () => {
     const SHELL_REFUSAL_SENTENCE = 'The terminal\'s shell "pwsh" did not start; check it in Settings > Terminal.';
-    const SLOT_REFUSAL_SENTENCE = 'Command Terminal slot-1 is already in use.';
+    const SLOT_REFUSAL_SENTENCE = 'Command Terminal 1 is already running.';
 
     test('a refused cold start toasts main\'s sentence without the IPC decoration and closes the window', async () => {
       // The cold-start effect's catch: it toasts the rejection and drops just
@@ -7171,6 +7394,7 @@ test.describe('Command Terminal', () => {
         await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
 
         await page.keyboard.press('Control+Shift+P');
+        await page.getByTestId('command-terminal-start-new').click();
 
         // The filter only finds the toast; the exact match on the body is the assertion.
         const refusalToast = page.getByTestId('toast').filter({ hasText: 'did not start' });
@@ -7196,7 +7420,7 @@ test.describe('Command Terminal', () => {
           window.electronAPI.sessions.spawnTransient = function (input) {
             spawnAttempts += 1;
             if (spawnAttempts === 1) return spawnBeforeRefusal(input);
-            return Promise.reject(new Error(${JSON.stringify(decoratedInvokeMessage('CommandTerminalStartError', SLOT_REFUSAL_SENTENCE))}));
+            return Promise.reject(new Error(${JSON.stringify(decoratedInvokeMessage('CommandTerminalSlotTakenError', SLOT_REFUSAL_SENTENCE))}));
           };
         })();
       `;
@@ -7204,7 +7428,7 @@ test.describe('Command Terminal', () => {
       try {
         await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
 
-        await page.keyboard.press('Control+Shift+P');
+        await openCommandTerminal(page);
         await expect(page.getByTestId('command-terminal-window')).toHaveCount(1, { timeout: 5000 });
 
         // The cold spawn has resolved and paired its slot. Switching before this
@@ -7220,7 +7444,7 @@ test.describe('Command Terminal', () => {
         await developButton.waitFor({ state: 'visible' });
         await developButton.click();
 
-        const refusalToast = page.getByTestId('toast').filter({ hasText: 'is already in use' });
+        const refusalToast = page.getByTestId('toast').filter({ hasText: 'is already running' });
         await expect(refusalToast.getByTestId('toast-body')).toHaveText(SLOT_REFUSAL_SENTENCE, { timeout: 3000 });
         await expect(refusalToast.getByTestId('toast-title')).toHaveText("Couldn't switch branch");
       } finally {

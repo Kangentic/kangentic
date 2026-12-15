@@ -57,6 +57,11 @@ msgstr "Navigateur actif pour l'agent. Fermez-le depuis le menu du terminal pour
 msgid "Clear search"
 msgstr "Effacer la recherche"
 
+#: src/renderer/components/command-bar/StartConversationTarget.tsx
+#, fuzzy
+msgid "Click here or press Enter to start"
+msgstr "Cliquez ici ou appuyez sur Entrée pour commencer"
+
 #: src/renderer/components/command-bar/CommandTerminalMenuItems.tsx
 #, fuzzy
 msgid "Close browser"
@@ -187,6 +192,7 @@ msgid "Hide changes"
 msgstr "Masquer les modifications"
 
 #: src/renderer/components/command-bar/CommandTerminalPanel.tsx
+#: src/renderer/components/command-bar/useCommandTerminalControl.tsx
 #, fuzzy
 msgid "Hide Command Terminal"
 msgstr "Masquer le terminal de commandes"
@@ -243,10 +249,20 @@ msgstr "Agrandir le panneau"
 msgid "Move to its own window"
 msgstr "Déplacer dans une fenêtre dédiée"
 
+#: src/renderer/components/command-bar/StartConversationTarget.tsx
+#, fuzzy
+msgid "New conversation"
+msgstr "Nouvelle conversation"
+
 #: src/renderer/components/command-bar/CommandTerminalRail.tsx
 #, fuzzy
 msgid "No conversations match"
 msgstr "Aucune conversation correspondante"
+
+#: src/renderer/components/command-bar/useCommandTerminalControl.tsx
+#, fuzzy
+msgid "No terminals running"
+msgstr "Aucun terminal en cours d'exécution"
 
 #: src/renderer/components/command-bar/CommandTerminalMenuItems.tsx
 #, fuzzy
@@ -328,6 +344,11 @@ msgstr "Reprendre {name}"
 #, fuzzy
 msgid "Resuming conversation..."
 msgstr "Reprise de la conversation..."
+
+#: src/renderer/components/command-bar/useCommandTerminalControl.tsx
+#, fuzzy
+msgid "Resuming terminals..."
+msgstr "Reprise des terminaux..."
 
 #: src/renderer/components/command-bar/CommandTerminalRail.tsx
 #, fuzzy

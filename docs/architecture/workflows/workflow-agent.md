@@ -42,7 +42,7 @@ The `workflows.*` and `automation.*` keys, with their types and defaults, are li
 **The workflow agent is a transient session carrying `workflowId`** (`src/shared/sessions/session-owner.ts`).
 Transient keeps it out of everything a task session drives: `sessions.task_id` is a foreign key to
 tasks, so its conversation is recorded on the workflow instead (`agent_name`, `agent_session_id`).
-`isCommandTerminalSession` keeps it out of what a Command Terminal has: the title-bar count, the
+`isCommandTerminalSession` keeps it out of what a Command Terminal has: the toolbar count, the
 slot cap and re-pairing, window reconciliation, the Monitor, the name from its first prompt, the
 leftover reap, and the phone's terminal list, lifecycle feed and push. Main ends a Command
 Terminal whose PTY exits or is suspended; the workflow agent keeps its row, as a task's agent

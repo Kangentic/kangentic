@@ -7,7 +7,7 @@ paths:
   - "src/renderer/components/monitor/**"
   - "src/renderer/components/sidebar/**"
   - "src/renderer/components/terminal/**"
-  - "src/renderer/components/layout/TitleBar.tsx"
+  - "src/renderer/components/board/CommandTerminalButton.tsx"
   - "src/renderer/components/layout/AppRail.tsx"
 ---
 # Rule: activity marks come from branding, move on composited properties, and never eat a click
@@ -83,9 +83,9 @@ measurements, and the upstream geometry history live in
   root is the reduced-motion strategy (`static` / `keep-dash` / `drop-dash`), NOT a tone, and only
   the web build applies it. Test selectors key off `data-mark`.
 - **Sizes are fixed by role.** Two keylines: 18 for indicators, 20 for controls. Size floors are
-  12 for indicators and 16 for controls. Control marks render at size 20 (the app rail's Workflows item among them), except two
-  that render at the 16 floor because each sits on one line beside its own text: the title bar's
-  Command Terminal pill, beside the pill's 12px name, and an open workflow's Workflows crumb
+  12 for indicators and 16 for controls. Control marks render at size 20 (the app rail's Terminal and Workflows items among them), except two
+  that render at the 16 floor because each sits on one line beside its own text: the board
+  toolbar's Command Terminal button, beside its name, and an open workflow's Workflows crumb
   (`WorkflowBreadcrumb`), beside the crumb's 15px word. Indicators render at 16
   (`TaskCard`, a card's Paused footer, and the sidebar's three indicator components), 14 in
   `TerminalPanel`'s session tabs, where the mark sits beside 12px text (its ring is 10.5px against

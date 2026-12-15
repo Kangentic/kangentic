@@ -117,7 +117,7 @@ msgstr "닫기"
 msgid "Close settings"
 msgstr "설정 닫기"
 
-#: src/renderer/components/layout/TitleBar.tsx
+#: src/renderer/components/layout/AppRail.tsx
 #, fuzzy
 msgid "Command Terminal"
 msgstr "명령 터미널"
@@ -249,11 +249,6 @@ msgctxt "app rail item: one word, at most 9 letters or 5 CJK characters"
 msgid "Graph"
 msgstr "그래프"
 
-#: src/renderer/components/layout/TitleBar.tsx
-#, fuzzy
-msgid "Hide Command Terminal"
-msgstr "명령 터미널 숨기기"
-
 #: src/renderer/components/layout/AppRail.tsx
 #, fuzzy
 msgid "Hide projects"
@@ -331,11 +326,6 @@ msgctxt "app rail item: one word, at most 9 letters or 5 CJK characters"
 msgid "News"
 msgstr "뉴스"
 
-#: src/renderer/components/layout/TitleBar.tsx
-#, fuzzy
-msgid "No terminals running"
-msgstr "실행 중인 터미널 없음"
-
 #: src/renderer/components/layout/WelcomeScreen.tsx
 #, fuzzy
 msgid "Not installed"
@@ -408,11 +398,6 @@ msgstr "재시작"
 msgid "Restart Kangentic?"
 msgstr "Kangentic을 재시작할까요?"
 
-#: src/renderer/components/layout/TitleBar.tsx
-#, fuzzy
-msgid "Resuming terminals..."
-msgstr "터미널 재개 중..."
-
 #: src/renderer/components/layout/WelcomeScreen.tsx
 #, fuzzy
 msgid "Runs real terminals"
@@ -448,6 +433,12 @@ msgstr "설정 표시"
 #, fuzzy
 msgid "Sign in to {signedOutAgentName} to run tasks."
 msgstr "작업을 실행하려면 {signedOutAgentName}에 로그인하세요."
+
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgctxt "app rail item: one word, at most 9 letters or 5 CJK characters"
+msgid "Terminal"
+msgstr "터미널"
 
 #: src/renderer/components/layout/ToastItem.tsx
 #, fuzzy

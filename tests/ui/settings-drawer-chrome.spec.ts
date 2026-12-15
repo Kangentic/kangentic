@@ -153,15 +153,17 @@ test('with Settings open, the chrome closes it and goes where it says', async ()
     }
 
     await test.step('the Command Terminal shortcut uncovers the open panel instead of hiding it', async () => {
-      const pill = byTestId(page, 'quick-session-button');
-      await pill.click();
-      await expect(pill).toHaveAttribute('aria-label', 'Hide Command Terminal');
+      const terminalItem = byTestId(page, 'app-rail-command-terminal');
+      const terminalPanel = byTestId(page, 'command-terminal-panel');
+      await terminalItem.click();
+      await expect(terminalPanel).toBeVisible();
       await openSettings(page);
       await page.keyboard.press('Control+Shift+P');
       await expect(panel).toHaveCount(0);
-      await expect(pill).toHaveAttribute('aria-label', 'Hide Command Terminal');
-      await pill.click();
-      await expect(pill).toHaveAttribute('aria-label', 'Command Terminal');
+      await expect(terminalPanel).toBeVisible();
+      await expect(terminalItem).toHaveAttribute('data-active', 'true');
+      await terminalItem.click();
+      await expect(terminalPanel).toHaveCount(0);
     });
 
     await test.step('the Find shortcut closes Settings and opens the search palette', async () => {

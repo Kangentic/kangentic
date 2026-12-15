@@ -4130,7 +4130,11 @@
         var usedSlots = sessions
           .filter(function (existing) { return existing.transient && !existing.workflowId && existing.projectId === input.projectId && existing.status !== 'exited'; })
           .map(function (existing) { return existing.commandTerminalSlot; });
-        if (slot && usedSlots.indexOf(slot) !== -1) throw new Error('That Command Terminal slot is already in use.');
+        // As Electron delivers main's refusal: the window acts on the class name.
+        if (slot && usedSlots.indexOf(slot) !== -1) {
+          throw new Error("Error invoking remote method 'session:spawnTransient': CommandTerminalSlotTakenError: Command Terminal "
+            + slot.replace('slot-', '') + ' is already running.');
+        }
         if (!slot) {
           for (var slotNumber = 1; slotNumber <= 4 && !slot; slotNumber += 1) {
             if (usedSlots.indexOf('slot-' + slotNumber) === -1) slot = 'slot-' + slotNumber;

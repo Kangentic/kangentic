@@ -57,6 +57,11 @@ msgstr "Navegador en ejecución para el agente. Ciérralo desde el menú del ter
 msgid "Clear search"
 msgstr "Borrar búsqueda"
 
+#: src/renderer/components/command-bar/StartConversationTarget.tsx
+#, fuzzy
+msgid "Click here or press Enter to start"
+msgstr "Haz clic aquí o pulsa Entrar para empezar"
+
 #: src/renderer/components/command-bar/CommandTerminalMenuItems.tsx
 #, fuzzy
 msgid "Close browser"
@@ -187,6 +192,7 @@ msgid "Hide changes"
 msgstr "Ocultar cambios"
 
 #: src/renderer/components/command-bar/CommandTerminalPanel.tsx
+#: src/renderer/components/command-bar/useCommandTerminalControl.tsx
 #, fuzzy
 msgid "Hide Command Terminal"
 msgstr "Ocultar terminal de comandos"
@@ -243,10 +249,20 @@ msgstr "Maximizar panel"
 msgid "Move to its own window"
 msgstr "Mover a una ventana propia"
 
+#: src/renderer/components/command-bar/StartConversationTarget.tsx
+#, fuzzy
+msgid "New conversation"
+msgstr "Nueva conversación"
+
 #: src/renderer/components/command-bar/CommandTerminalRail.tsx
 #, fuzzy
 msgid "No conversations match"
 msgstr "Ninguna conversación coincide"
+
+#: src/renderer/components/command-bar/useCommandTerminalControl.tsx
+#, fuzzy
+msgid "No terminals running"
+msgstr "No hay terminales en ejecución"
 
 #: src/renderer/components/command-bar/CommandTerminalMenuItems.tsx
 #, fuzzy
@@ -328,6 +344,11 @@ msgstr "Reanudar {name}"
 #, fuzzy
 msgid "Resuming conversation..."
 msgstr "Reanudando la conversación..."
+
+#: src/renderer/components/command-bar/useCommandTerminalControl.tsx
+#, fuzzy
+msgid "Resuming terminals..."
+msgstr "Reanudando terminales..."
 
 #: src/renderer/components/command-bar/CommandTerminalRail.tsx
 #, fuzzy

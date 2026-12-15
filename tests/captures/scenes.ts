@@ -533,8 +533,9 @@ export const BROWSER_SEND_NOTE = 'Cancel should keep the plan active until Oct 1
 /** The first Command Terminal slot; the window's durable anchor (CommandTerminalLayer.tsx). */
 const COMMAND_TERMINAL_SLOT = 'slot-1';
 
-/** The title bar's open/close toggle for the Command Terminal layer, and the windows it opens. */
-const COMMAND_TERMINAL_TOGGLE = '[data-testid="quick-session-button"]';
+/** The board toolbar's button that opens the Command Terminal panel, the app rail's item that hides it (the open panel covers the toolbar), and the windows in it. */
+const COMMAND_TERMINAL_OPEN = '[data-testid="board-command-terminal"]';
+const COMMAND_TERMINAL_HIDE = '[data-testid="app-rail-command-terminal"]';
 const COMMAND_TERMINAL_WINDOW = '[data-testid="command-terminal-window"]';
 const COMMAND_TERMINAL_SECOND = '[data-command-slot="slot-2"]';
 const COMMAND_TERMINAL_SECOND_MODEL = `${COMMAND_TERMINAL_SECOND} [data-testid^="context-bar-model-"]`;
@@ -2286,32 +2287,32 @@ export const SCENES: Record<string, SceneDefinition> = {
   'command-terminal': {
     name: 'command-terminal',
     reach: 'boot',
-    description: 'The Command Terminal panel over the dimmed board, its one terminal on the contoso terminal session the dataset seeds. The layer\'s open state is component state, so it is one click on the title bar\'s toggle, which the choreography plays up to its pose; the panel\'s rect is the one-terminal place in the global commandTerminalPanelByShape, fitted so the terminal beside the rail is as wide as the session\'s recording, like the task window. The sample install has no ended terminal conversations, so the rail shows no Earlier list, which is what the desktop shows a project in that state. The command-terminal-earlier scene shows the list, from conversations only it seeds.',
+    description: 'The Command Terminal panel over the dimmed board, its one terminal on the contoso terminal session the dataset seeds. The layer\'s open state is component state, so it is one click on the board toolbar\'s Command Terminal button, which the choreography plays up to its pose; the panel\'s rect is the one-terminal place in the global commandTerminalPanelByShape, fitted so the terminal beside the rail is as wide as the session\'s recording, like the task window. The sample install has no ended terminal conversations, so the rail shows no Earlier list, which is what the desktop shows a project in that state. The command-terminal-earlier scene shows the list, from conversations only it seeds.',
     alt: 'The Command Terminal panel open over the dimmed board, a rail with Add terminal beside a terminal running Claude Code in the project root, which has just summarized the repository and listed its npm scripts.',
     config: { commandTerminalWorkspace: commandTerminalWorkspace(), commandTerminalPanelByShape: commandTerminalPanelPlaces(true) },
     ready: COMMAND_TERMINAL_WINDOW,
-    // A person opening one: the pointer rests on the title bar's toggle, whose tip names the
-    // Command Terminal with its shortcut, and clicks it. The open panel is the pose, so the
+    // A person opening one: the pointer rests on the board toolbar's Command Terminal
+    // button, whose tip shows its shortcut, and clicks it. The open panel is the pose, so the
     // poster, a still and the rest are that panel, as they were when the click was a boot step.
     // Then the panel is maximized, and the cut restores it and hides the layer behind the veil
     // (its session keeps running, as on the desktop), so the frame fades in on the board and the
     // next cycle opens it again. Its session finished its recording, so the terminal holds;
     // restarting it would take a working stretch the scene has no opening frame for.
     choreography: [
-      { hover: COMMAND_TERMINAL_TOGGLE, ms: 1800 },
-      { click: COMMAND_TERMINAL_TOGGLE, waitFor: COMMAND_TERMINAL_WINDOW },
+      { hover: COMMAND_TERMINAL_OPEN, ms: 1800 },
+      { click: COMMAND_TERMINAL_OPEN, waitFor: COMMAND_TERMINAL_WINDOW },
       { hover: `${COMMAND_TERMINAL_WINDOW} .xterm`, ms: 600 },
       { pose: true },
       { click: COMMAND_TERMINAL_PANEL_MAXIMIZE, ms: 2600 },
       { cut: true },
       { click: COMMAND_TERMINAL_PANEL_MAXIMIZE },
-      { click: COMMAND_TERMINAL_TOGGLE, waitFor: gone(COMMAND_TERMINAL_WINDOW) },
+      { click: COMMAND_TERMINAL_HIDE, waitFor: gone(COMMAND_TERMINAL_WINDOW) },
     ],
   },
   'command-terminal-tiled': {
     name: 'command-terminal-tiled',
     reach: 'boot',
-    description: 'Two Command Terminals side by side in the maximized panel, opened the way a person opens them: the toggle reattaches the contoso terminal session, then Add terminal starts a second beside it and boots the project default agent from the boot recorded at the tiled width. The first terminal switches to its own tiled recording as it narrows (the seed\'s layoutFor). The second terminal has no inline frame, so a still of this scene fetches that boot\'s final frame. The pair is the pose and the poster. The live cycle then names the second terminal with the pencil after its title, drags the seam between the two and double-clicks it to even them, drags the rail\'s edge in and back out, and folds the rail with Hide rail and opens it again. The panel is maximized, so the rail\'s room comes from the terminals rather than the panel. The name commits on a click into the terminal, since a choreography never presses Enter. The cut stops the second terminal, so its name goes with it.',
+    description: 'Two Command Terminals side by side in the maximized panel, opened the way a person opens them: the board toolbar\'s button reattaches the contoso terminal session, then Add terminal starts a second beside it and boots the project default agent from the boot recorded at the tiled width. The first terminal switches to its own tiled recording as it narrows (the seed\'s layoutFor). The second terminal has no inline frame, so a still of this scene fetches that boot\'s final frame. The pair is the pose and the poster. The live cycle then names the second terminal with the pencil after its title, drags the seam between the two and double-clicks it to even them, drags the rail\'s edge in and back out, and folds the rail with Hide rail and opens it again. The panel is maximized, so the rail\'s room comes from the terminals rather than the panel. The name commits on a click into the terminal, since a choreography never presses Enter. The cut stops the second terminal, so its name goes with it.',
     alt: 'The Command Terminal panel with two terminals side by side, a repository summary on the left and a second Claude Code at its prompt on the right.',
     config: { commandTerminalWorkspace: commandTerminalWorkspace(), commandTerminalPanelByShape: commandTerminalPanelPlaces(false) },
     // The second window's model pill, which the context bar shows only once the session's first
@@ -2319,7 +2320,7 @@ export const SCENES: Record<string, SceneDefinition> = {
     // first output, as main's status-line push would): a still shot before that would show the
     // "Starting agent" spinner in the bar rather than the pills.
     ready: COMMAND_TERMINAL_SECOND_MODEL,
-    // The toggle opens the panel after the pointer rests on it long enough for its tip, and the
+    // The toolbar's button opens the panel after the pointer rests on it long enough for its tip, and the
     // rail's Add terminal starts a second terminal beside the first after a short rest (a labelled
     // button, so it has no tip to wait for). The pair is the pose, and the site crops its poster,
     // so nothing before it may change. Then the pointer looks at the second terminal's model pill
@@ -2341,8 +2342,8 @@ export const SCENES: Record<string, SceneDefinition> = {
     // slot-2 again, unnamed) and hides the layer behind the veil, so the frame fades in on the
     // board and the next cycle opens both again.
     choreography: [
-      { hover: COMMAND_TERMINAL_TOGGLE, ms: 1800 },
-      { click: COMMAND_TERMINAL_TOGGLE, waitFor: COMMAND_TERMINAL_WINDOW },
+      { hover: COMMAND_TERMINAL_OPEN, ms: 1800 },
+      { click: COMMAND_TERMINAL_OPEN, waitFor: COMMAND_TERMINAL_WINDOW },
       { hover: '[data-testid="command-terminal-new"]', ms: 600 },
       { click: '[data-testid="command-terminal-new"]', waitFor: COMMAND_TERMINAL_SECOND_MODEL },
       { hover: `${COMMAND_TERMINAL_SECOND} .xterm`, ms: 600 },
@@ -2359,7 +2360,7 @@ export const SCENES: Record<string, SceneDefinition> = {
       { click: COMMAND_TERMINAL_RAIL_TOGGLE, waitFor: `${COMMAND_TERMINAL_RAIL}[data-collapsed="false"]`, ms: 1400 },
       { cut: true },
       { click: `${COMMAND_TERMINAL_SECOND} [data-testid="command-bar-terminate-button"]`, waitFor: gone(COMMAND_TERMINAL_SECOND) },
-      { click: COMMAND_TERMINAL_TOGGLE, waitFor: gone(COMMAND_TERMINAL_WINDOW) },
+      { click: COMMAND_TERMINAL_HIDE, waitFor: gone(COMMAND_TERMINAL_WINDOW) },
     ],
   },
   'command-terminal-earlier': {
@@ -2373,15 +2374,15 @@ export const SCENES: Record<string, SceneDefinition> = {
     // typing stops, so a still waits for both halves of the search.
     ready: COMMAND_TERMINAL_EARLIER_TEXT_HEADING,
     focus: COMMAND_TERMINAL_RAIL,
-    // The toggle opens the panel, and the search field takes the word a keystroke at a time. The
+    // The toolbar's button opens the panel, and the search field takes the word a keystroke at a time. The
     // rows that match by name and first prompt show at once and the conversation text hits arrive
     // under them, which is the pose. Then the pointer reads the last hit, the clear button empties
     // the field and the whole list comes back, and a right-click on a row opens its menu, where the
     // pointer rests on Resume. The cut closes the panel, whose press outside the menu closes the
     // menu first, so nothing in it is chosen; the next cycle opens the panel on the full list.
     choreography: [
-      { hover: COMMAND_TERMINAL_TOGGLE, ms: 1800 },
-      { click: COMMAND_TERMINAL_TOGGLE, waitFor: COMMAND_TERMINAL_WINDOW, ms: 600 },
+      { hover: COMMAND_TERMINAL_OPEN, ms: 1800 },
+      { click: COMMAND_TERMINAL_OPEN, waitFor: COMMAND_TERMINAL_WINDOW, ms: 600 },
       { type: { into: COMMAND_TERMINAL_EARLIER_SEARCH, text: 'checkout' }, waitFor: COMMAND_TERMINAL_EARLIER_TEXT_HEADING, ms: 600 },
       { pose: true },
       { hover: earlierRow(INVOICE_CONVERSATION_SESSION_ID), ms: 2200 },
@@ -2389,7 +2390,7 @@ export const SCENES: Record<string, SceneDefinition> = {
       { contextmenu: COMMAND_TERMINAL_EARLIER_ROW, waitFor: COMMAND_TERMINAL_EARLIER_MENU, ms: 600 },
       { hover: COMMAND_TERMINAL_EARLIER_MENU_RESUME, ms: 1800 },
       { cut: true },
-      { click: COMMAND_TERMINAL_TOGGLE, waitFor: gone(COMMAND_TERMINAL_WINDOW) },
+      { click: COMMAND_TERMINAL_HIDE, waitFor: gone(COMMAND_TERMINAL_WINDOW) },
     ],
   },
 

@@ -66,7 +66,7 @@ describe('planCommandWindowReconciliation', () => {
     expect(plan.closeWindowIds).toEqual(['win-slot-1']);
   });
 
-  it('keeps only the lowest-slot window when the project has no live sessions', () => {
+  it('closes every window when the project has no live sessions, so an open starts nothing', () => {
     const plan = planCommandWindowReconciliation({
       windows: [windowRef('slot-1'), windowRef('slot-2')],
       transientSessions: {},
@@ -74,19 +74,7 @@ describe('planCommandWindowReconciliation', () => {
       projectId: PROJECT_A,
       maxWindows: MAX_WINDOWS,
     });
-    expect(plan.closeWindowIds).toEqual(['win-slot-2']);
-    expect(plan.openSlots).toEqual([]);
-  });
-
-  it('keeps the lowest EXISTING slot when slot-1 has no window', () => {
-    const plan = planCommandWindowReconciliation({
-      windows: [windowRef('slot-2'), windowRef('slot-3')],
-      transientSessions: {},
-      sessions: [],
-      projectId: PROJECT_A,
-      maxWindows: MAX_WINDOWS,
-    });
-    expect(plan.closeWindowIds).toEqual(['win-slot-3']);
+    expect(plan.closeWindowIds).toEqual(['win-slot-1', 'win-slot-2']);
     expect(plan.openSlots).toEqual([]);
   });
 
@@ -126,8 +114,7 @@ describe('planCommandWindowReconciliation', () => {
       projectId: PROJECT_A,
       maxWindows: MAX_WINDOWS,
     });
-    // No live session -> keep only the lowest-slot window.
-    expect(exited.closeWindowIds).toEqual(['win-slot-2']);
+    expect(exited.closeWindowIds).toEqual(['win-slot-1', 'win-slot-2']);
     expect(exited.openSlots).toEqual([]);
 
     const missingRow = planCommandWindowReconciliation({
@@ -137,7 +124,7 @@ describe('planCommandWindowReconciliation', () => {
       projectId: PROJECT_A,
       maxWindows: MAX_WINDOWS,
     });
-    expect(missingRow.closeWindowIds).toEqual(['win-slot-2']);
+    expect(missingRow.closeWindowIds).toEqual(['win-slot-1', 'win-slot-2']);
     expect(missingRow.openSlots).toEqual([]);
   });
 
@@ -188,7 +175,7 @@ describe('planCommandWindowReconciliation', () => {
   });
 
   it('returns a fully empty plan when there are no windows and no live sessions', () => {
-    // The empty store with no survivors: the caller opens the single default window itself.
+    // The empty store with no survivors: the panel opens on its New conversation target.
     const plan = planCommandWindowReconciliation({
       windows: [],
       transientSessions: {},
@@ -202,9 +189,9 @@ describe('planCommandWindowReconciliation', () => {
 
   it('counts a live PTY the pairing map has lost as a live slot', () => {
     // A renderer reload destroys the map while every transient PTY survives. Read
-    // from the map alone this looks like "no live sessions", which takes the
-    // keep-one-window branch and lets that window fresh-spawn over a live
-    // terminal. Main's own session rows are what close that hole.
+    // from the map alone this looks like "no live sessions", which closes both
+    // windows and opens an empty panel over terminals that are running. Main's own
+    // session rows are what close that hole.
     const plan = planCommandWindowReconciliation({
       windows: [windowRef('slot-1'), windowRef('slot-2')],
       transientSessions: {},
@@ -241,8 +228,8 @@ describe('planCommandWindowReconciliation', () => {
       projectId: PROJECT_A,
       maxWindows: MAX_WINDOWS,
     });
-    // Nothing live for project A, so the keep-one-window branch still applies.
-    expect(plan.closeWindowIds).toEqual(['win-slot-2']);
+    // Nothing live for project A.
+    expect(plan.closeWindowIds).toEqual(['win-slot-1', 'win-slot-2']);
     expect(plan.openSlots).toEqual([]);
   });
 

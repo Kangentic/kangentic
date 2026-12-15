@@ -134,6 +134,7 @@ The app rail runs down the left edge of the window, beside the sidebar. Each ite
 |------|--------------|
 | **Projects** | Shows or hides the sidebar. While a page is showing, it returns to the board. |
 | **Find** | Opens the [search palette](#search-palette) over whatever is showing, and is lit while it is open. |
+| **Terminal** | Shows or hides the [Command Terminal](command-terminal.md), and is lit while it is open. Its icon shows what your terminals are doing. |
 | **Monitor** | Opens the [Agent Monitor](agent-monitor.md#agent-monitor). |
 | **Graph** | Opens the [Knowledge Graph](knowledge-graph.md#knowledge-graph). |
 | **Usage** | Opens [Usage Stats](agent-monitor.md#usage-stats-dashboard). |
@@ -141,7 +142,7 @@ The app rail runs down the left edge of the window, beside the sidebar. Each ite
 | **News** | Opens [Announcements](#announcements). Its badge counts the ones you have not read. |
 | **Settings** | Opens [Settings](settings.md) as a drawer beside the rail. The rail stays live while it is open: any other item closes Settings and goes there. |
 
-Monitor, Graph, Usage and News each open as a page beside the rail, so the rail stays in reach, and the item of the page that is showing is lit. A page you moved to a window of its own leaves the rail on Projects, and its item brings that window to the front. The title bar keeps one control, the [Command Terminal](command-terminal.md) button. On the Monitor, Graph, Usage and Workflows pages, which cover every project, the title bar shows neither that button nor the project name.
+Monitor, Graph, Usage and News each open as a page beside the rail, so the rail stays in reach, and the item of the page that is showing is lit. A page you moved to a window of its own leaves the rail on Projects, and its item brings that window to the front. On the Monitor, Graph, Usage and Workflows pages, which cover every project, the title bar hides the project name.
 
 ## Sidebar
 
@@ -165,7 +166,7 @@ A project row also counts its paused cards: every card whose footer reads Paused
 
 ### Command Terminal Indicator
 
-Command Terminals keep running when you hide the layer and when you switch projects, so a project you are not looking at can still be holding live terminals. Each project row shows a terminal glyph and a count when it has any, alongside the agent idle/thinking counts, colored the same way as the title-bar toggle: green while a terminal is working, amber when one is waiting on you, muted when it is just sitting there. It sits next to the agent idle/thinking counts rather than merging with them, since a Command Terminal is not a task agent. Click it to switch to that project and reopen its terminals. With the sidebar hidden, the title-bar toggle still shows the open project's terminals.
+Command Terminals keep running when you hide the layer and when you switch projects, so a project you are not looking at can still be holding live terminals. Each project row shows a terminal glyph and a count when it has any, alongside the agent idle/thinking counts, colored the same way as the toolbar's Command Terminal button: green while a terminal is working, amber when one is waiting on you, muted when it is just sitting there. It sits next to the agent idle/thinking counts rather than merging with them, since a Command Terminal is not a task agent. Click it to switch to that project and reopen its terminals. With the sidebar hidden, **Terminal** on the app rail still shows the open project's.
 
 ### Announcements
 

@@ -55,6 +55,11 @@ msgstr "代理正在使用瀏覽器。請從終端機選單關閉以釋放記憶
 msgid "Clear search"
 msgstr "清除搜尋"
 
+#: src/renderer/components/command-bar/StartConversationTarget.tsx
+#, fuzzy
+msgid "Click here or press Enter to start"
+msgstr "點擊此處或按下 Enter 開始"
+
 #: src/renderer/components/command-bar/CommandTerminalMenuItems.tsx
 msgid "Close browser"
 msgstr "關閉瀏覽器"
@@ -165,6 +170,7 @@ msgid "Hide changes"
 msgstr "隱藏變更"
 
 #: src/renderer/components/command-bar/CommandTerminalPanel.tsx
+#: src/renderer/components/command-bar/useCommandTerminalControl.tsx
 msgid "Hide Command Terminal"
 msgstr "隱藏命令終端機"
 
@@ -215,10 +221,19 @@ msgstr "最大化面板"
 msgid "Move to its own window"
 msgstr "移至獨立視窗"
 
+#: src/renderer/components/command-bar/StartConversationTarget.tsx
+msgid "New conversation"
+msgstr "新對話"
+
 #: src/renderer/components/command-bar/CommandTerminalRail.tsx
 #, fuzzy
 msgid "No conversations match"
 msgstr "沒有相符的對話"
+
+#: src/renderer/components/command-bar/useCommandTerminalControl.tsx
+#, fuzzy
+msgid "No terminals running"
+msgstr "沒有執行中的終端機"
 
 #: src/renderer/components/command-bar/CommandTerminalMenuItems.tsx
 msgid "Open folder"
@@ -290,6 +305,11 @@ msgstr "恢復 {name}"
 #: src/renderer/components/command-bar/CommandTerminalWindow.tsx
 msgid "Resuming conversation..."
 msgstr "正在恢復對話..."
+
+#: src/renderer/components/command-bar/useCommandTerminalControl.tsx
+#, fuzzy
+msgid "Resuming terminals..."
+msgstr "正在恢復終端機..."
 
 #: src/renderer/components/command-bar/CommandTerminalRail.tsx
 msgctxt "Agent status"

@@ -26,7 +26,7 @@ The panel uses a VS Code-style layout: a sidebar with tab navigation on the left
 
 The panel is a drawer that slides out from the rail's edge over the project panel. It floats 8px off the rail, the title bar and the status bar (`SettingsPanelShell` in `settings/shared.tsx`). It stays modal, but its dim covers only the content area, so the rail, title bar and status bar stay bright and live. With the status bar hidden, the dim runs to the window's bottom.
 
-A click on the dim, Escape, the X or the Settings item closes it. Any other rail item closes Settings and goes where it says (`openFromChrome` in `layout/chrome-navigation.ts`), and so do its shortcut, the Command Terminal pill and shortcut, and the version pill. Projects goes back to the board. A page already open under Settings is uncovered, not toggled shut. While the drawer shows, the Settings item is the only lit one, and it reopens on the last tab.
+A click on the dim, Escape, the X or the Settings item closes it. Any other rail item closes Settings and goes where it says (`openFromChrome` in `layout/chrome-navigation.ts`), and so do its shortcut, the Command Terminal shortcut, and the version pill. Projects goes back to the board. A page already open under Settings is uncovered, not toggled shut. While the drawer shows, the Settings item is the only lit one, and it reopens on the last tab.
 
 ## Project and system tabs
 

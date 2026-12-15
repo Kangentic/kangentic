@@ -506,15 +506,15 @@ test('the first crumb sits on the list title, and the page has no Command Termin
       expect(afterName[0], 'the rule after the name is spaced 6px each side').toEqual({ left: '6px', right: '6px' });
     });
 
-    await test.step('the title bar shows no project name and no Command Terminal on the page, and both on the board', async () => {
-      await expect(page.locator('[data-testid="quick-session-button"]')).toHaveCount(0);
+    await test.step('the title bar shows no project name and no rule on the page, the rail keeps Terminal, and the board shows the name', async () => {
+      await expect(page.locator('[data-testid="app-rail-command-terminal"]')).toBeVisible();
       await expect(page.locator('[data-testid="titlebar-project-name"]')).toHaveCount(0);
       // The mock reports win32, so the cluster exists; null here would mean the check ran on nothing.
       expect(await windowControlsRules(), 'the window controls exist, with no rule in them').toBe(0);
       await closeWorkflowsPage(page);
-      await expect(page.locator('[data-testid="quick-session-button"]')).toBeVisible();
+      await expect(page.locator('[data-testid="board-command-terminal"]')).toBeVisible();
       await expect(page.locator('[data-testid="titlebar-project-name"]')).toBeVisible();
-      expect(await windowControlsRules(), 'one rule divides the toggle from the window buttons').toBe(1);
+      expect(await windowControlsRules(), 'the board puts no rule there either').toBe(0);
     });
 
     await test.step('Ctrl+Shift+P does nothing on the page', async () => {

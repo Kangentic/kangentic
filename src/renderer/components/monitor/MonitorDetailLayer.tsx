@@ -208,7 +208,7 @@ function useMonitorWorkspacePersistence(): void {
  * were displaced while it was detached. Closing every detail saves an empty layout,
  * so windows the user deliberately closed do not reappear.
  *
- * Safe to open windows here for the same reason `useEnsureCommandWindow` is: an empty
+ * Safe to open windows here for the same reason `restoreCommandWindows` is: an empty
  * store has committed zero frames, so no window mount effect can race this one.
  */
 function useRestoreMonitorWorkspace(): void {

@@ -69,10 +69,10 @@ const LONG_LOCALE = 'ru';
 /** The app's own floor, from `minWidth` / `minHeight` in src/main/index.ts. */
 const FLOOR = APP_WINDOW_FLOOR;
 /**
- * Wide enough that every control is at its natural size, for the baseline read. The app rail
- * takes 64px of it, so this is the old 1600 plus the rail.
+ * Wide enough that every control is at its natural size, for the baseline read, with the 400px
+ * project panel and the 64px app rail taken out of it.
  */
-const WIDE = { width: 1664, height: 900 };
+const WIDE = { width: 1920, height: 900 };
 
 /**
  * A project long enough in the name to exercise the title bar, a full set of
@@ -309,6 +309,8 @@ const BOARD_CONTROLS = [
   'board-search',
   'board-filter-btn',
   'column-manager-button',
+  'board-command-terminal',
+  'board-prompts-picker',
 ];
 
 const BACKLOG_CONTROLS = [
@@ -319,11 +321,13 @@ const BACKLOG_CONTROLS = [
   'backlog-filter-btn',
   'new-backlog-task-btn',
   'import-sources-btn',
+  'board-command-terminal',
+  'board-prompts-picker',
 ];
 
 /** Every label that must still be text at the wide baseline. */
-const BOARD_LABELS = ['Board', 'Backlog', 'Labels', 'Priorities', 'Filter', 'Column Manager'];
-const BACKLOG_LABELS = ['Board', 'Backlog', 'Labels', 'Priorities', 'Filter', 'New Task', 'Import Tasks'];
+const BOARD_LABELS = ['Board', 'Backlog', 'Labels', 'Priorities', 'Filter', 'Column Manager', 'Command Terminal', 'Prompts'];
+const BACKLOG_LABELS = ['Board', 'Backlog', 'Labels', 'Priorities', 'Filter', 'New Task', 'Import Tasks', 'Command Terminal', 'Prompts'];
 
 /** A control whose tip is its own name, and that name. */
 interface NamedControl {
@@ -409,7 +413,7 @@ async function expectNameTipsOnlyWhileLabelsHidden(page: Page, controls: NamedCo
   // At the floor beside the 400px sidebar the row reaches its last step, so every label is
   // hidden and each tip is the only name its icon shows.
   await page.setViewportSize(FLOOR);
-  await expect(row).toHaveAttribute('data-collapse-step', '3');
+  await expect(row).toHaveAttribute('data-collapse-step', '4');
   await expect.poll(() => page.locator(`[data-testid="${lastToCollapse}"]`).innerText()).toBe('');
   for (const control of controls) await expectNameTipOnHover(page, control);
 }
@@ -607,21 +611,18 @@ test.describe('Chrome rows at the 964x600 floor', () => {
   /**
    * The two-width checks above would both pass with a step chosen so badly that
    * the row breaks somewhere in between. With a 400px sidebar the toolbar's own
-   * width is the viewport minus 469 (rail 64 plus the panel's 405), so the English
-   * range walks the container from 495 to 1045 and crosses every step in all
-   * three ladders.
-   *
-   * The ceiling is set by the widest step any branch has. In English that is the
-   * backlog's filter controls, which keep their labels from a content box of
-   * about 1000 (a 1032px row, a 1501px viewport). Russian labels are wider, so its
-   * board sweep runs to 1714 to cross its own widest step. Stopping short leaves
-   * the widest and last-crossed step covered only by the two fixed-width tests on
-   * either side of it.
+   * width is the viewport minus 469 (rail 64 plus the panel's 405). The
+   * sweeps start on the narrowest row and end past each branch's widest step,
+   * the one where the filter controls and Command Terminal keep their words. The
+   * backlog has one control more than the board, and Russian labels are wider, so
+   * each branch has a ceiling of its own, with room for headless Linux's metrics.
+   * Stopping short would leave the widest step covered only by the two fixed-width
+   * tests on either side of it, so the sweep asserts that it saw both ends.
    */
   for (const [view, controls, locale, ceiling] of [
-    ['board', BOARD_CONTROLS, 'en', 1514],
-    ['backlog', BACKLOG_CONTROLS, 'en', 1514],
-    ['board', BOARD_CONTROLS, LONG_LOCALE, 1714],
+    ['board', BOARD_CONTROLS, 'en', 1714],
+    ['backlog', BACKLOG_CONTROLS, 'en', 1864],
+    ['board', BOARD_CONTROLS, LONG_LOCALE, 1864],
   ] as const) {
     test(`the ${view} toolbar holds at every width across the ladder${locale === 'en' ? '' : ` in ${locale}`}`, async () => {
       const { browser, page } = await launch(3, locale);
@@ -630,6 +631,7 @@ test.describe('Chrome rows at the 964x600 floor', () => {
 
         const baseline = await settledHeight(page);
         const broken: string[] = [];
+        const steps = new Set<string | null>();
 
         for (let width = FLOOR.width; width <= ceiling; width += 25) {
           await page.setViewportSize({ width, height: FLOOR.height });
@@ -642,7 +644,8 @@ test.describe('Chrome rows at the 964x600 floor', () => {
           if (searchWidth < SEARCH_FLOOR_PX) {
             broken.push(`${width}px: search squeezed to ${searchWidth}px instead of shedding a label`);
           }
-          const reading = await readRow(page, controls);
+          steps.add(await page.locator('[data-testid="view-toggle"]').getAttribute('data-collapse-step'));
+          const reading = await readRow(page, [...controls]);
           for (const control of reading.controls) {
             if (control.right > reading.rowContentRight + 1) {
               broken.push(`${width}px: ${control.testId} ends at ${control.right}, edge at ${reading.rowContentRight}`);
@@ -651,6 +654,8 @@ test.describe('Chrome rows at the 964x600 floor', () => {
         }
 
         expect(broken, `the ${view} toolbar breaks between the ladder's steps`).toEqual([]);
+        // Both ends were reached, so the sweep really crossed the ladder.
+        expect(steps.has('0') && steps.has('4'), `the sweep saw steps ${[...steps].join(', ')}`).toBe(true);
       } finally {
         await browser.close();
       }
@@ -732,6 +737,37 @@ test.describe('Chrome rows at the 964x600 floor', () => {
       await browser.close();
     }
   });
+
+  /**
+   * Command Terminal's tip says what the terminals are doing while its name shows, so it is not
+   * one of the name-tip controls below. It is also the one control that can leave the row.
+   */
+  for (const view of ['board', 'backlog'] as const) {
+    test(`on the ${view}, Command Terminal drops its word, then leaves the row only beside a 400px panel`, async () => {
+      const { browser, page } = await launch();
+      try {
+        if (view === 'backlog') await switchToBacklog(page);
+        const button = page.locator('[data-testid="board-command-terminal"]');
+        await expect(button).toContainText('Command Terminal');
+        await expect(button).toHaveAccessibleDescription(/^No terminals running/);
+
+        // Beside the 400px panel at the floor the search needs the button's room more.
+        await page.setViewportSize(FLOOR);
+        await expect(button).toBeHidden();
+        // The rail's item is the way in from here.
+        await expect(page.locator('[data-testid="app-rail-command-terminal"]')).toBeVisible();
+
+        // With the panel closed the same window keeps the button, as an icon whose tip names it.
+        await collapseSidebar(page);
+        await expect(button).toBeVisible();
+        expect((await button.innerText()).trim()).toBe('');
+        await button.hover();
+        await expect(page.locator(TIP)).toContainText('Command Terminal');
+      } finally {
+        await browser.close();
+      }
+    });
+  }
 
   /**
    * The board branch: the Board / Backlog switcher, Priorities, Labels, Filter and Column Manager.

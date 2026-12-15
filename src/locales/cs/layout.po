@@ -117,7 +117,7 @@ msgstr "Zavřít"
 msgid "Close settings"
 msgstr "Zavřít nastavení"
 
-#: src/renderer/components/layout/TitleBar.tsx
+#: src/renderer/components/layout/AppRail.tsx
 #, fuzzy
 msgid "Command Terminal"
 msgstr "Příkazový terminál"
@@ -249,11 +249,6 @@ msgctxt "app rail item: one word, at most 9 letters or 5 CJK characters"
 msgid "Graph"
 msgstr "Graf"
 
-#: src/renderer/components/layout/TitleBar.tsx
-#, fuzzy
-msgid "Hide Command Terminal"
-msgstr "Skrýt příkazový terminál"
-
 #: src/renderer/components/layout/AppRail.tsx
 #, fuzzy
 msgid "Hide projects"
@@ -331,11 +326,6 @@ msgctxt "app rail item: one word, at most 9 letters or 5 CJK characters"
 msgid "News"
 msgstr "Novinky"
 
-#: src/renderer/components/layout/TitleBar.tsx
-#, fuzzy
-msgid "No terminals running"
-msgstr "Nejsou spuštěny žádné terminály"
-
 #: src/renderer/components/layout/WelcomeScreen.tsx
 #, fuzzy
 msgid "Not installed"
@@ -408,11 +398,6 @@ msgstr "Restartovat"
 msgid "Restart Kangentic?"
 msgstr "Restartovat Kangentic?"
 
-#: src/renderer/components/layout/TitleBar.tsx
-#, fuzzy
-msgid "Resuming terminals..."
-msgstr "Obnovování terminálů..."
-
 #: src/renderer/components/layout/WelcomeScreen.tsx
 #, fuzzy
 msgid "Runs real terminals"
@@ -448,6 +433,12 @@ msgstr "Zobrazit nastavení"
 #, fuzzy
 msgid "Sign in to {signedOutAgentName} to run tasks."
 msgstr "Pro spouštění úloh se přihlaste do {signedOutAgentName}."
+
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgctxt "app rail item: one word, at most 9 letters or 5 CJK characters"
+msgid "Terminal"
+msgstr "Terminál"
 
 #: src/renderer/components/layout/ToastItem.tsx
 #, fuzzy

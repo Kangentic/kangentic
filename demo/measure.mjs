@@ -119,7 +119,7 @@ function defaultCommandTerminalState() {
         focusedTaskId: 'slot-1',
       },
     },
-    steps: [{ click: '[data-testid="quick-session-button"]', waitFor: '[data-testid="command-terminal-window"]' }],
+    steps: [{ click: '[data-testid="board-command-terminal"]', waitFor: '[data-testid="command-terminal-window"]' }],
   };
 }
 

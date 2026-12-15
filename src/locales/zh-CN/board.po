@@ -200,6 +200,10 @@ msgstr "此任务不会运行列自动化。可从卡片菜单恢复自动化。
 msgid "Column Manager"
 msgstr "列管理器"
 
+#: src/renderer/components/board/CommandTerminalButton.tsx
+msgid "Command Terminal"
+msgstr "命令终端"
+
 #: src/renderer/components/board/DoneSwimlane.tsx
 msgid "Completed ({archivedTotalCount})"
 msgstr "已完成（{archivedTotalCount}）"

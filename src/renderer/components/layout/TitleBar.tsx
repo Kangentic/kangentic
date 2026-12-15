@@ -1,14 +1,7 @@
 import React from 'react';
-import { LoaderCircle, Minus, Square, X } from 'lucide-react';
+import { Minus, Square, X } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { useShallow } from 'zustand/react/shallow';
 import { useProjectStore } from '../../stores/project-store';
-import { useSessionStore } from '../../stores/session-store';
-import { CountBadge } from '../CountBadge';
-import { selectCommandTerminalSummary, type CommandTerminalTone } from '../../stores/session-store/transient-session-slice';
-import { CommandTerminalIcon } from '../command-bar/CommandTerminalIcon';
-import { commandTerminalSummaryLabel } from '../sidebar/project-sidebar/command-terminal-summary-label';
-import { IconSlot } from '../IconSlot';
 import { isWorktreePath } from '../../../shared/git/git-utils';
 import { BrandMark } from '../BrandMark';
 import { Tooltip } from '../Tooltip';
@@ -16,70 +9,20 @@ import { Tooltip } from '../Tooltip';
 const isMac = window.electronAPI.platform === 'darwin';
 
 interface TitleBarProps {
-  /** Toggles the Command Terminal layer: opens it when closed, hides it when open. */
-  onQuickSession?: () => void;
-  commandBarOpen?: boolean;
   /**
-   * Whether the bar shows what belongs to the open project: its name and the
-   * Command Terminal controls. Off on pages that span projects, including
-   * Workflows, Usage, the Graph and the Monitor.
+   * Whether the bar shows the open project's name. Off on pages that span
+   * projects, including Workflows, Usage, the Graph and the Monitor.
    */
   showProjectContext?: boolean;
 }
 
-/**
- * The pill's edge and ground per aggregate tone. The state's colour is in the
- * glyph and the count; the pill itself takes only a faint tint and a soft edge
- * of it, and the name stays neutral, so the title bar's one control does not
- * become the window's focal point. Every class is a complete literal.
- */
-const PILL_TONE_CLASS: Record<CommandTerminalTone, string> = {
-  // Half the fill the open pill rests on, so a hovered pill never reads as open.
-  rest: 'border-edge hover:bg-surface-hover/50',
-  thinking: 'border-active/30 bg-active/[0.07] hover:bg-active/[0.12]',
-  idle: 'border-attention/30 bg-attention/[0.07] hover:bg-attention/[0.12]',
-};
-
-/** The count badge's tone: the state's colour, or a quiet grey at rest. */
-const COUNT_TONE_CLASS: Record<CommandTerminalTone, string> = {
-  rest: 'text-fg-tertiary',
-  thinking: 'text-active',
-  idle: 'text-attention',
-};
-
-export function TitleBar({
-  onQuickSession,
-  commandBarOpen,
-  showProjectContext = true,
-}: TitleBarProps) {
+export function TitleBar({ showProjectContext = true }: TitleBarProps) {
   const { t } = useLingui();
   const currentProject = useProjectStore((s) => s.currentProject);
-  const commandBarOpening = useSessionStore((s) => s.commandBarOpening);
-
-  // Aggregate activity and count across THIS project's Command Terminal sessions.
-  // The shared selector is the one each project row uses, so the title bar and the
-  // project panel can never disagree. It returns a fresh object whenever a terminal
-  // runs, so it is compared shallowly: one pass over the sessions per store
-  // update, and a re-render only when the tone or the count changes.
-  const currentProjectId = currentProject?.id ?? null;
-  const { tone: terminalTone, count: terminalCount } = useSessionStore(
-    useShallow((state) => selectCommandTerminalSummary(state.sessions, state.sessionActivity, currentProjectId)),
-  );
 
   const isWorktree = currentProject?.path ? isWorktreePath(currentProject.path) : false;
   // The project the bar speaks for: none on a page that spans projects.
   const contextProject = showProjectContext ? currentProject : null;
-  const showTerminalToggle = contextProject !== null && onQuickSession !== undefined;
-
-  // The pill shows its name, so its tip never repeats it (`one-tooltip.md`): it
-  // says what the terminals are doing, or what the next press does.
-  const terminalTip = commandBarOpening
-    ? t`Resuming terminals...`
-    : commandBarOpen
-      ? t`Hide Command Terminal`
-      : terminalCount > 0
-        ? commandTerminalSummaryLabel(terminalCount, terminalTone)
-        : t`No terminals running`;
 
   return (
     // The title bar carries no `data-dismiss-layer`, and neither does AppLayout's root
@@ -162,67 +105,10 @@ export function TitleBar({
       </div>
 
       <div className="flex items-center gap-1" data-testid="titlebar-actions" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
-        {showTerminalToggle && (
-          <Tooltip
-            label={terminalTip}
-            keys={commandBarOpen || commandBarOpening ? undefined : 'commandBar.toggle'}
-          >
-            <button
-              onClick={onQuickSession}
-              // `pr-3.5` keeps the name clear of the badge on the corner, and `mr-2`
-              // keeps the badge clear of what follows the pill.
-              className={`relative flex items-center gap-1.5 rounded-full border py-1 pl-2 pr-3.5 mr-2 text-xs font-medium transition-colors ${
-                commandBarOpen
-                  ? 'border-edge bg-surface-hover text-fg'
-                  : `${PILL_TONE_CLASS[terminalTone]} text-fg-muted hover:text-fg`
-              }`}
-              aria-label={commandBarOpen ? t`Hide Command Terminal` : t`Command Terminal`}
-              aria-busy={commandBarOpening}
-              data-testid="quick-session-button"
-              data-activity={terminalTone}
-              data-count={terminalCount}
-            >
-              {/* The activity color lives IN the glyph (stroke color = aggregate
-                  activity). The spinner is a press's answer while the panel waits
-                  for main to bring terminals back after a restart; the slot keeps
-                  a click that lands as the glyph swaps. 16 is the control floor
-                  (`activity-marks.md`), the size that fits the pill's one line. */}
-              <IconSlot size={16}>
-                {commandBarOpening
-                  ? <LoaderCircle size={14} className="animate-spin" data-testid="quick-session-opening" />
-                  : <CommandTerminalIcon tone={terminalTone} size={16} />}
-              </IconSlot>
-              <span className="whitespace-nowrap"><Trans>Command Terminal</Trans></span>
-              {terminalCount > 0 && (
-                // How many terminals run in this project, in the tone of the most
-                // urgent one. An OUTLINED badge, not the rail's solid one, which
-                // means unread. It sits round the curve of the pill's end: 3px
-                // above the pill and off its side, so it clears the window's top
-                // edge, and `ring-surface` cuts the pill's edge under it. 16px
-                // with a full-strength ring: at 14px and 60% it was hard to
-                // make out. Decorative: the tip says the count in words.
-                <span
-                  className="absolute -top-[4px] -right-[8px] flex pointer-events-none"
-                  aria-hidden="true"
-                  data-testid="quick-session-count"
-                >
-                  <CountBadge
-                    count={terminalCount}
-                    variant="outline"
-                    size="sm"
-                    className={`ring-2 ring-surface ${COUNT_TONE_CLASS[terminalTone]}`}
-                  />
-                </span>
-              )}
-            </button>
-          </Tooltip>
-        )}
         {!isMac && (
-          // `contents` keeps the three buttons and their divider direct flex items of the row;
+          // `contents` keeps the three buttons direct flex items of the row;
           // the wrapper exists only to give the cluster one selector.
           <div className="contents" data-testid="window-controls">
-            {/* Divides the toggle from the window buttons, so it goes with the toggle. */}
-            {showTerminalToggle && <div className="w-px h-4 bg-edge mx-1" />}
             <Tooltip label={t`Minimize`}>
               <button
                 onClick={() => window.electronAPI.window.minimize()}

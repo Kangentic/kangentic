@@ -15,7 +15,7 @@
 import { test, expect } from '@playwright/test';
 import { chromium, type Browser, type Page } from '@playwright/test';
 import path from 'node:path';
-import { waitForViteReady, gotoVite } from './helpers';
+import { waitForViteReady, gotoVite, openCommandTerminal } from './helpers';
 
 const MOCK_SCRIPT = path.join(__dirname, 'mock-electron-api.js');
 const VITE_URL = `http://localhost:${process.env.PLAYWRIGHT_VITE_PORT || '5173'}`;
@@ -96,7 +96,7 @@ async function launchWithState(extraScript: string): Promise<{ browser: Browser;
  * Mirrors the pattern from write-batcher-integration.spec.ts.
  */
 async function openCommandBarWithTerminal(page: Page): Promise<void> {
-  await page.keyboard.press('Control+Shift+P');
+  await openCommandTerminal(page);
   await expect(page.getByTestId('command-terminal-window')).toBeVisible();
 
   // Inject sessionFirstOutput so terminalReady flips immediately.
@@ -259,7 +259,7 @@ test.describe('terminal-clipboard: Ctrl+C with no selection notifies user interr
       });
 
       // Open overlay - spawn hangs, xterm never mounts.
-      await page.keyboard.press('Control+Shift+P');
+      await openCommandTerminal(page);
       await expect(page.getByTestId('command-terminal-window')).toBeVisible();
 
       // Intentional fixed wait - cannot poll for non-occurrence.

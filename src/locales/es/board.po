@@ -238,6 +238,10 @@ msgstr "Las automatizaciones de columna no se ejecutan para esta tarea. Reanúda
 msgid "Column Manager"
 msgstr "Administrador de columnas"
 
+#: src/renderer/components/board/CommandTerminalButton.tsx
+msgid "Command Terminal"
+msgstr "Terminal de comandos"
+
 #: src/renderer/components/board/DoneSwimlane.tsx
 #, fuzzy
 msgid "Completed ({archivedTotalCount})"

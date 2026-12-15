@@ -7,6 +7,7 @@ import { Tooltip } from '../Tooltip';
 import { SegmentedControl } from '../SegmentedControl';
 import { ToolbarSearchFilter } from '../ToolbarSearchFilter';
 import { ImportPopover } from '../backlog/ImportPopover';
+import { CommandTerminalButton } from './CommandTerminalButton';
 import { PromptsButton } from './PromptsButton';
 import { LabelsPopover } from '../backlog/manage-labels/LabelsPopover';
 import { PrioritiesPopover } from '../backlog/manage-labels/PrioritiesPopover';
@@ -32,9 +33,15 @@ interface ViewToggleProps {
   onLaunchPrompt: (projectId: string, promptId: string) => void;
   /** The prompt whose Command Terminal is starting, if any. */
   pendingPromptId?: string;
+  /** Opens the Command Terminal panel, or hides it. */
+  onToggleCommandTerminal: () => void;
+  /** Whether the Command Terminal panel is showing. */
+  commandTerminalOpen: boolean;
 }
 
-export const ViewToggle = React.memo(function ViewToggle({ onLaunchPrompt, pendingPromptId }: ViewToggleProps) {
+export const ViewToggle = React.memo(function ViewToggle({
+  onLaunchPrompt, pendingPromptId, onToggleCommandTerminal, commandTerminalOpen,
+}: ViewToggleProps) {
   const { t } = useLingui();
   const activeView = useBoardStore((state) => state.activeView);
   const setActiveView = useBoardStore((state) => state.setActiveView);
@@ -144,6 +151,19 @@ export const ViewToggle = React.memo(function ViewToggle({ onLaunchPrompt, pendi
     }
   }, [boardSearchFocusNonce, activeView]);
 
+  // The two that start or show a conversation, at the row's right end on both views.
+  const commandTerminalButton = (
+    <CommandTerminalButton
+      collapse={collapse.commandTerminalControl}
+      labelHidden={filterLabelsHidden}
+      panelOpen={commandTerminalOpen}
+      onToggle={onToggleCommandTerminal}
+    />
+  );
+  const promptsButton = (
+    <PromptsButton collapse={collapse.promptsControl} labelHidden={filterLabelsHidden} pendingPromptId={pendingPromptId} onLaunch={onLaunchPrompt} />
+  );
+
   return (
     // Every control below sheds its text on the step this row measured for its
     // own width (sidebar already subtracted), not the window's. The whole ladder
@@ -208,10 +228,29 @@ export const ViewToggle = React.memo(function ViewToggle({ onLaunchPrompt, pendi
 
       <div className={collapse.divider} />
 
-      {/* Priorities before Labels, the order a card and the task window draw them in. */}
+      {/* What shapes the board's cards and columns. Priorities before Labels, the order
+          a card and the task window draw them in, then Column Manager, which is the
+          board's alone. */}
       <div className="flex items-center gap-1.5 shrink-0">
         <PrioritiesPopover collapse={collapse.filterControl} labelHidden={filterLabelsHidden} />
         <LabelsPopover collapse={collapse.filterControl} labelHidden={filterLabelsHidden} />
+        {activeView === 'board' && (
+          // Opens the Column Manager on All columns (#1368). It wears the Filter button's
+          // outline, so it reads as a control of the board, and adding a column is the
+          // manager rail's Add column row.
+          <Tooltip label={primaryLabelHidden ? t`Column Manager` : ''}>
+            <button
+              type="button"
+              onClick={() => openBoardManager(null)}
+              aria-label={t`Column Manager`}
+              className={`flex items-center gap-1.5 py-1.5 text-sm border rounded text-fg-muted hover:text-fg border-edge/50 hover:bg-surface-hover/40 transition-colors whitespace-nowrap ${collapse.primaryAction.button}`}
+              data-testid="column-manager-button"
+            >
+              <Settings2 size={14} className="shrink-0" />
+              <span className={collapse.primaryAction.label}><Trans>Column Manager</Trans></span>
+            </button>
+          </Tooltip>
+        )}
       </div>
 
       <div className={collapse.divider} />
@@ -271,25 +310,13 @@ export const ViewToggle = React.memo(function ViewToggle({ onLaunchPrompt, pendi
       {/* `ml-2`, not `ml-auto`. An auto margin absorbs free space BEFORE
           `flex-grow` distributes it, so `ml-auto` here would stop the search
           field growing at all. The search's own `flex-1` is what pushes this
-          cluster to the right now. */}
+          cluster to the right now. An auto margin or a spacer would also make every
+          collapse step measure as the full row, since `measureStepCosts` reads this
+          cluster's right edge. */}
       {activeView === 'board' ? (
         <div key="board-actions" className="ml-2 flex items-center gap-2 shrink-0">
-          <PromptsButton collapse={collapse.promptsControl} labelHidden={filterLabelsHidden} pendingPromptId={pendingPromptId} onLaunch={onLaunchPrompt} />
-          {/* Opens the Column Manager on All columns (#1368). It wears the Filter
-              button's outline, so it reads as a control of the board, and adding a
-              column is the manager rail's Add column row. */}
-          <Tooltip label={primaryLabelHidden ? t`Column Manager` : ''}>
-            <button
-              type="button"
-              onClick={() => openBoardManager(null)}
-              aria-label={t`Column Manager`}
-              className={`flex items-center gap-1.5 py-1.5 text-sm border rounded text-fg-muted hover:text-fg border-edge/50 hover:bg-surface-hover/40 transition-colors whitespace-nowrap ${collapse.primaryAction.button}`}
-              data-testid="column-manager-button"
-            >
-              <Settings2 size={14} className="shrink-0" />
-              <span className={collapse.primaryAction.label}><Trans>Column Manager</Trans></span>
-            </button>
-          </Tooltip>
+          {commandTerminalButton}
+          {promptsButton}
         </div>
       ) : (
         <div key="backlog-actions" className="ml-2 flex items-center gap-2 shrink-0">
@@ -306,7 +333,8 @@ export const ViewToggle = React.memo(function ViewToggle({ onLaunchPrompt, pendi
             </button>
           </Tooltip>
           <ImportPopover onOpenImportDialog={setImportSource} collapse={collapse.filterControl} labelHidden={filterLabelsHidden} />
-          <PromptsButton collapse={collapse.promptsControl} labelHidden={filterLabelsHidden} pendingPromptId={pendingPromptId} onLaunch={onLaunchPrompt} />
+          {commandTerminalButton}
+          {promptsButton}
         </div>
       )}
     </div>

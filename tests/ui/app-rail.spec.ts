@@ -1,7 +1,7 @@
 /**
  * UI tests for the app rail: the 64px column at the window's left edge that
- * holds the app's features (Projects, Find, Monitor, Graph, Usage, then at the
- * foot Update, News and Settings), each an icon over its name.
+ * holds the app's features (Projects, Find, Terminal, Monitor, Graph, Usage and
+ * Workflows, then at the foot Update, News and Settings), each an icon over its name.
  *
  * One boot per seed, a `test.step` per behavior on the main one: the steps only
  * read and toggle, so a failure still names the case without paying the boot per
@@ -10,9 +10,9 @@
  * Covers what the rail owns: every item shows its name, each opens its target,
  * a view's item is lit only while the view shows, a click on the rail lands
  * while a full-window layer is up (no layer covers it), Projects goes back to
- * the board or toggles the project panel, and the Command Terminal pill in the
- * title bar shows the open project's running terminals. The Update item appears
- * only with a pending update.
+ * the board or toggles the project panel, and Terminal opens and hides the
+ * Command Terminal panel in the tone of the open project's terminals, as the
+ * toolbar's button does.
  *
  * Assertions read state and attributes. The one geometry they read is which line
  * a row starts and ends on: Projects with the panel header and the toolbar,
@@ -128,6 +128,7 @@ const NAMED_ITEMS = [
   { testId: 'usage-stats-button', name: 'Usage' },
   { testId: 'app-rail-workflows', name: 'Workflows' },
   { testId: 'open-search-button', name: 'Find' },
+  { testId: 'app-rail-command-terminal', name: 'Terminal' },
   { testId: 'update-available-button', name: 'Update' },
   { testId: 'announcements-button', name: 'News' },
   { testId: 'settings-button', name: 'Settings' },
@@ -201,7 +202,9 @@ test('the app rail names every feature, opens each, stays in reach, and goes bac
   try {
     const rail = page.locator('[data-testid="app-rail"]');
     const sidebar = page.locator('[data-testid="sidebar-area"]');
-    const pill = page.locator('[data-testid="quick-session-button"]');
+    const toolbarButton = page.locator('[data-testid="board-command-terminal"]');
+    const terminalItem = page.locator('[data-testid="app-rail-command-terminal"]');
+    const terminalPanel = page.locator('[data-testid="command-terminal-panel"]');
 
     await test.step('the rail is there with every item, each showing its name as text', async () => {
       await expect(rail).toBeVisible();
@@ -249,8 +252,10 @@ test('the app rail names every feature, opens each, stays in reach, and goes bac
       expect(overlapsRail, 'the tip starts at the rail\'s edge or past it, over no other item').toBe(false);
       await page.mouse.move(600, 400);
       await noTransition.evaluate((element) => element.remove());
-      // The title bar holds the Command Terminal pill and no rail feature.
-      await expect(pill).toContainText('Command Terminal');
+      // The toolbar holds the Command Terminal button by its name, and the title bar
+      // holds neither it nor a rail feature.
+      await expect(toolbarButton).toContainText('Command Terminal');
+      await expect(page.locator('[data-testid="titlebar-actions"]').getByRole('button', { name: 'Command Terminal' })).toHaveCount(0);
       await expect(page.locator('[data-testid="titlebar-actions"] [data-testid="settings-button"]')).toHaveCount(0);
     });
 
@@ -485,11 +490,11 @@ test('the app rail names every feature, opens each, stays in reach, and goes bac
       await page.keyboard.press('Escape');
       await expect(page.locator('[data-testid="search-palette"]')).toHaveCount(0);
       await expect(item(page, 'open-search-button')).toHaveAttribute('data-active', 'false');
-      // It sits second, right under Projects and above the first divider: the three
-      // under the divider each open a page, and Find does not.
+      // It sits second, right under Projects, with Terminal under it and the first
+      // divider below them: the items under the divider each open a page.
       const order = await rail.evaluate((element) =>
-        Array.from(element.children).slice(0, 4).map((child) => child.getAttribute('data-testid') ?? 'rule'));
-      expect(order).toEqual(['app-rail-projects', 'open-search-button', 'rule', 'agent-monitor-button']);
+        Array.from(element.children).slice(0, 5).map((child) => child.getAttribute('data-testid') ?? 'rule'));
+      expect(order).toEqual(['app-rail-projects', 'open-search-button', 'app-rail-command-terminal', 'rule', 'agent-monitor-button']);
 
       const settings = item(page, 'settings-button');
       await expect(settings).toHaveAccessibleDescription(/^Open settings/);
@@ -512,12 +517,11 @@ test('the app rail names every feature, opens each, stays in reach, and goes bac
       };
 
       await openSettings();
-      // Nothing of the panel or its dim covers the chrome: every rail item, the
-      // title bar's pill and the status bar take the pointer.
+      // Nothing of the panel or its dim covers the chrome: every rail item
+      // and the status bar take the pointer.
       for (const { testId } of NAMED_ITEMS) {
         expect(await isReachable(page, testId), `${testId} is covered while Settings is open`).toBe(true);
       }
-      expect(await isReachable(page, 'quick-session-button'), 'the Command Terminal pill is covered').toBe(true);
       expect(await isReachable(page, 'app-status-bar'), 'the status bar is covered').toBe(true);
       // The drawer slides out from the rail and settles a gap off its edge, not at the
       // window's right.
@@ -596,13 +600,16 @@ test('the app rail names every feature, opens each, stays in reach, and goes bac
       await expect(page.locator('[data-testid="monitor-page"]')).toHaveCount(0);
     });
 
-    await test.step('the Command Terminal pill shows no badge at zero and a toned count with running terminals', async () => {
-      await expect(pill).toHaveAttribute('data-count', '0');
-      await expect(page.locator('[data-testid="quick-session-count"]')).toHaveCount(0);
-      await expect(pill).toHaveAccessibleDescription(/^No terminals running/);
+    await test.step('the Command Terminal controls show the running terminals: a toned count on the toolbar\'s, a tone on the rail\'s', async () => {
+      const terminalMark = page.locator('[data-testid="app-rail-command-terminal-icon"]');
+      await expect(toolbarButton).toHaveAttribute('data-count', '0');
+      await expect(page.locator('[data-testid="board-command-terminal-count"]')).toHaveCount(0);
+      await expect(toolbarButton).toHaveAccessibleDescription(/^No terminals running/);
+      await expect(terminalItem).toHaveAccessibleDescription(/^No terminals running/);
+      await expect(terminalMark).toHaveAttribute('data-activity', 'rest');
 
       // Two running Command Terminals in the open project, one working and one
-      // waiting. Working wins, so the pill reads working.
+      // waiting. Working wins, so both controls read working.
       await page.evaluate((projectId) => {
         const stores = (window as unknown as {
           __zustandStores?: { session: { getState: () => { sessions: unknown[]; sessionActivity: Record<string, string> }; setState: (patch: unknown) => void } };
@@ -620,10 +627,14 @@ test('the app rail names every feature, opens each, stays in reach, and goes bac
         });
       }, PROJECT_ID);
 
-      await expect(pill).toHaveAttribute('data-count', '2');
-      await expect(pill).toHaveAttribute('data-activity', 'thinking');
-      await expect(page.locator('[data-testid="quick-session-count"]')).toHaveText('2');
-      await expect(pill).toHaveAccessibleDescription(/2 Command Terminals running \(working\)/);
+      await expect(toolbarButton).toHaveAttribute('data-count', '2');
+      await expect(toolbarButton).toHaveAttribute('data-activity', 'thinking');
+      await expect(page.locator('[data-testid="board-command-terminal-count"]')).toHaveText('2');
+      await expect(toolbarButton).toHaveAccessibleDescription(/2 Command Terminals running \(working\)/);
+      await expect(terminalMark).toHaveAttribute('data-activity', 'thinking');
+      await expect(terminalItem).toHaveAccessibleDescription(/2 Command Terminals running \(working\)/);
+      // The count stays off the rail, whose one badge means unread news.
+      expect((await terminalItem.innerText()).trim()).toBe('Terminal');
 
       // The working one stops: the waiting one is all that is left to read.
       await page.evaluate(() => {
@@ -636,49 +647,58 @@ test('the app rail names every feature, opens each, stays in reach, and goes bac
           sessions: state.sessions.filter((session) => session.id !== 'rail-ct-1'),
         });
       });
-      await expect(pill).toHaveAttribute('data-count', '1');
-      await expect(pill).toHaveAttribute('data-activity', 'idle');
-      await expect(pill).toHaveAccessibleDescription(/1 Command Terminal running \(needs you\)/);
+      await expect(toolbarButton).toHaveAttribute('data-count', '1');
+      await expect(toolbarButton).toHaveAttribute('data-activity', 'idle');
+      await expect(toolbarButton).toHaveAccessibleDescription(/1 Command Terminal running \(needs you\)/);
     });
 
-    await test.step('with the Command Terminal open the rail is still clickable', async () => {
-      await pill.click();
-      await expect(pill).toHaveAttribute('aria-label', 'Hide Command Terminal');
+    await test.step('with the Command Terminal open its rail item is lit beside Projects, and the rail is still clickable', async () => {
+      await expect(terminalItem).toHaveAttribute('data-active', 'false');
+      // The maximized task window still covers the toolbar here, so its button is out
+      // of reach and the rail item is the way in.
+      await terminalItem.click();
+      await expect(terminalPanel).toBeVisible();
+      await expect(terminalItem).toHaveAttribute('data-active', 'true');
+      await expect(terminalItem).toHaveAccessibleDescription('Hide Command Terminal');
+      await expect(item(page, 'app-rail-projects')).toHaveAttribute('data-active', 'true');
       for (const { testId } of NAMED_ITEMS) {
         expect(await isReachable(page, testId), `${testId} is covered by the Command Terminal layer`).toBe(true);
       }
       await item(page, 'announcements-button').click();
       await expect(page.locator('[data-testid="announcements-page"]')).toBeVisible();
       // Opening a page hides the Command Terminal.
-      await expect(pill).toHaveAttribute('aria-label', 'Command Terminal');
+      await expect(terminalPanel).toHaveCount(0);
+      await expect(terminalItem).toHaveAttribute('data-active', 'false');
       await item(page, 'app-rail-projects').click();
       await expect(page.locator('[data-testid="announcements-page"]')).toHaveCount(0);
     });
 
-    await test.step('opening the Command Terminal closes Settings, by its pill or its shortcut', async () => {
+    await test.step('opening the Command Terminal closes Settings, by its rail item or its shortcut', async () => {
       const panel = page.locator('[data-testid="settings-panel"]');
-      // The title bar is clear of Settings' dim, so the pill takes the click.
+      // Settings dims the toolbar and not the rail, so the rail item takes the click.
       await item(page, 'settings-button').click();
       await expect(panel).toBeVisible();
-      await pill.click();
+      await terminalItem.click();
       await expect(panel).toHaveCount(0);
-      await expect(pill).toHaveAttribute('aria-label', 'Hide Command Terminal');
-      // Settings opened over the panel: the pill uncovers it rather than hiding it.
+      await expect(terminalPanel).toBeVisible();
+      // Settings opened over the panel lights alone, and the item uncovers the panel
+      // rather than hiding it.
       await item(page, 'settings-button').click();
       await expect(panel).toBeVisible();
-      await pill.click();
+      await expect(terminalItem).toHaveAttribute('data-active', 'false');
+      await terminalItem.click();
       await expect(panel).toHaveCount(0);
-      await expect(pill).toHaveAttribute('aria-label', 'Hide Command Terminal');
-      await pill.click();
-      await expect(pill).toHaveAttribute('aria-label', 'Command Terminal');
+      await expect(terminalPanel).toBeVisible();
+      await terminalItem.click();
+      await expect(terminalPanel).toHaveCount(0);
       // The shortcut opens the panel the same way.
       await item(page, 'settings-button').click();
       await expect(panel).toBeVisible();
       await page.keyboard.press('Control+Shift+P');
       await expect(panel).toHaveCount(0);
-      await expect(pill).toHaveAttribute('aria-label', 'Hide Command Terminal');
-      await pill.click();
-      await expect(pill).toHaveAttribute('aria-label', 'Command Terminal');
+      await expect(terminalPanel).toBeVisible();
+      await terminalItem.click();
+      await expect(terminalPanel).toHaveCount(0);
     });
 
     await test.step('the Update item is always there, its cloud follows the update, and it opens the Updates page', async () => {
@@ -698,6 +718,17 @@ test('the app rail names every feature, opens each, stays in reach, and goes bac
       await expect(update).toHaveAttribute('data-active', 'true');
       await item(page, 'app-rail-projects').click();
       await expect(page.locator('[data-testid="updates-page"]')).toHaveCount(0);
+    });
+
+    await test.step('every item fits at the 964x600 floor, and the gap goes back to 6px at 640', async () => {
+      const readRail = () => rail.evaluate((element) => ({
+        overflow: element.scrollHeight - element.clientHeight,
+        gap: getComputedStyle(element).rowGap,
+      }));
+      await page.setViewportSize(APP_WINDOW_FLOOR);
+      await expect.poll(readRail).toEqual({ overflow: 0, gap: '2px' });
+      await page.setViewportSize({ width: APP_WINDOW_FLOOR.width, height: 640 });
+      await expect.poll(readRail).toEqual({ overflow: 0, gap: '6px' });
     });
 
     await test.step('in a window shorter than its items the rail scrolls inside itself, and the app shell does not', async () => {

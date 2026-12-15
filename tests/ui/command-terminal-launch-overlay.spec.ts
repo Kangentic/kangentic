@@ -59,7 +59,7 @@
 import { test, expect } from '@playwright/test';
 import { chromium, type Browser, type Locator, type Page } from '@playwright/test';
 import path from 'node:path';
-import { waitForViteReady, gotoVite } from './helpers';
+import { waitForViteReady, gotoVite, openCommandTerminal as openPanel } from './helpers';
 
 test.describe.configure({ mode: 'parallel' });
 
@@ -180,7 +180,7 @@ type SessionStoreHandle = {
 /** Ctrl+Shift+P once the board is up, and the window it opens. */
 async function openCommandTerminal(page: Page): Promise<Locator> {
   await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
-  await page.keyboard.press('Control+Shift+P');
+  await openPanel(page);
   const commandWindow = page.getByTestId('command-terminal-window');
   await expect(commandWindow).toBeVisible();
   return commandWindow;

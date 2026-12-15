@@ -95,7 +95,7 @@ const ACTIVITY_MARK_CONSUMERS = [
   // lucide: the set ships no finished mark. `control-pause-*` is a CONTROL on the
   // 20 keyline, not an indicator on the 18.
   //
-  // The places the monitor names ITSELF (the title-bar toggle, the panel header,
+  // The places the monitor names ITSELF (the app rail's item, the page header,
   // the empty state) are deliberately NOT on this list. Every mark means a live
   // agent STATE, so an identity glyph drawn from the set claims the surface is
   // idle; those three use a plain lucide icon instead.

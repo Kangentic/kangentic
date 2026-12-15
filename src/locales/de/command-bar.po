@@ -57,6 +57,11 @@ msgstr "Browser läuft für den Agent. Über das Terminalmenü schließen, um Sp
 msgid "Clear search"
 msgstr "Suche löschen"
 
+#: src/renderer/components/command-bar/StartConversationTarget.tsx
+#, fuzzy
+msgid "Click here or press Enter to start"
+msgstr "Zum Starten hier klicken oder Enter drücken"
+
 #: src/renderer/components/command-bar/CommandTerminalMenuItems.tsx
 #, fuzzy
 msgid "Close browser"
@@ -187,6 +192,7 @@ msgid "Hide changes"
 msgstr "Änderungen ausblenden"
 
 #: src/renderer/components/command-bar/CommandTerminalPanel.tsx
+#: src/renderer/components/command-bar/useCommandTerminalControl.tsx
 #, fuzzy
 msgid "Hide Command Terminal"
 msgstr "Befehlsterminal ausblenden"
@@ -243,10 +249,20 @@ msgstr "Panel maximieren"
 msgid "Move to its own window"
 msgstr "In eigenes Fenster verschieben"
 
+#: src/renderer/components/command-bar/StartConversationTarget.tsx
+#, fuzzy
+msgid "New conversation"
+msgstr "Neue Unterhaltung"
+
 #: src/renderer/components/command-bar/CommandTerminalRail.tsx
 #, fuzzy
 msgid "No conversations match"
 msgstr "Keine passenden Unterhaltungen"
+
+#: src/renderer/components/command-bar/useCommandTerminalControl.tsx
+#, fuzzy
+msgid "No terminals running"
+msgstr "Keine Terminals aktiv"
 
 #: src/renderer/components/command-bar/CommandTerminalMenuItems.tsx
 #, fuzzy
@@ -328,6 +344,11 @@ msgstr "{name} fortsetzen"
 #, fuzzy
 msgid "Resuming conversation..."
 msgstr "Unterhaltung wird fortgesetzt..."
+
+#: src/renderer/components/command-bar/useCommandTerminalControl.tsx
+#, fuzzy
+msgid "Resuming terminals..."
+msgstr "Terminals werden fortgesetzt..."
 
 #: src/renderer/components/command-bar/CommandTerminalRail.tsx
 #, fuzzy

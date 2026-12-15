@@ -4,7 +4,8 @@
  * open. A labelled button at the top of the rail, at the head of the list it
  * starts, in the panel and in the detached window alike. It was also tried as an
  * icon among the panel header's window controls, and dropped to keep that row to
- * the window controls. Off with its reason while every slot is taken.
+ * the window controls. Off with its reason while every slot is taken, and not there
+ * while nothing runs: the terminal area is the start target then.
  */
 
 import { SquarePlus } from 'lucide-react';

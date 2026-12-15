@@ -21,7 +21,7 @@
 import { test, expect } from '@playwright/test';
 import { chromium, type Browser, type Page } from '@playwright/test';
 import path from 'node:path';
-import { waitForViteReady, gotoVite } from './helpers';
+import { waitForViteReady, gotoVite, openCommandTerminal as openPanel } from './helpers';
 
 test.describe.configure({ mode: 'parallel' });
 
@@ -115,7 +115,7 @@ async function transientEntries(page: Page): Promise<Array<{ slot: string; sessi
 }
 
 async function openCommandTerminal(page: Page): Promise<void> {
-  await page.keyboard.press('Control+Shift+P');
+  await openPanel(page);
   await expect(page.getByTestId('command-terminal-window')).toBeVisible();
   // The cold spawn has written its entry once the pill names a branch.
   await expect.poll(async () => (await transientEntries(page))[0]?.branch, { timeout: 8000 }).toBeTruthy();
@@ -162,7 +162,7 @@ test.describe('Command Terminal: branch pill follows live HEAD', () => {
       // Hide (every PTY stays alive) and reopen: the reattach path.
       await page.keyboard.press('Control+Shift+P');
       await expect(page.getByTestId('command-terminal-window')).toBeHidden();
-      await page.keyboard.press('Control+Shift+P');
+      await openCommandTerminal(page);
       await expect(page.getByTestId('command-terminal-window')).toBeVisible();
 
       await expect(page.getByTestId('branch-picker-chip')).toContainText('feature/pill', { timeout: 8000 });

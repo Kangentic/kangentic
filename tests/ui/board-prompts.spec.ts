@@ -9,7 +9,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import path from 'node:path';
 import { starterPromptId } from '../../src/shared/board/board-prompts';
 import type { SpawnTransientSessionInput } from '../../src/shared/types';
-import { gotoVite, waitForViteReady } from './helpers';
+import { gotoVite, waitForViteReady, openCommandTerminal } from './helpers';
 
 const MOCK_SCRIPT = path.join(__dirname, 'mock-electron-api.js');
 const VITE_URL = `http://localhost:${process.env.PLAYWRIGHT_VITE_PORT || '5173'}`;
@@ -264,7 +264,7 @@ test('a start keeps its project across a switch and blocks a second pick while p
   });
   await expect.poll(() => spawnCalls(page)).toEqual([{ projectId: 'project-a', boardPromptId: 'release-project-a' }]);
   await expect(page.getByTestId('command-terminal-panel')).toHaveCount(0);
-  await expect(page.getByTestId('quick-session-button')).toHaveAttribute('data-count', '0');
+  await expect(page.getByTestId('board-command-terminal')).toHaveAttribute('data-count', '0');
 });
 
 test('hands the started session to the already detached window', async ({ page }) => {
@@ -305,6 +305,8 @@ test('a reveal asked for the panel is cleared when the window is detached by the
 
 test('an open detached host adds and focuses the supplied slot without another spawn', async ({ page }) => {
   await boot(page, { detached: true, detachedHost: true });
+  // With nothing running the window opens on New conversation and starts nothing.
+  await page.getByTestId('command-terminal-start-new').click();
   await expect.poll(() => spawnCalls(page)).toEqual([expect.objectContaining({ projectId: 'project-a', slot: 'slot-1' })]);
   const slot = await page.evaluate(async () => {
     const result = await window.electronAPI.sessions.spawnTransient({ projectId: 'project-a', boardPromptId: 'release-project-a' });
@@ -326,7 +328,7 @@ test('a full project keeps its count and does not open the panel when a start is
   await boot(page, { full: true });
   await pickFromToolbar(page, 'release-project-a');
   await expect(page.getByText("Couldn't run the prompt")).toBeVisible();
-  await expect(page.getByTestId('quick-session-button')).toHaveAttribute('data-count', '4');
+  await expect(page.getByTestId('board-command-terminal')).toHaveAttribute('data-count', '4');
   await expect(page.getByTestId('command-terminal-panel')).toHaveCount(0);
   await expect(page.getByTestId('board-prompts-picker')).toHaveAttribute('aria-busy', 'false');
 });
@@ -405,7 +407,7 @@ test('a failed task send shows why', async ({ page }) => {
 
 test('a Command Terminal that is still starting offers no Prompts, and does once it runs', async ({ page }) => {
   await boot(page, { queuedTerminal: true });
-  await page.keyboard.press('Control+Shift+P');
+  await openCommandTerminal(page);
   const terminal = page.locator('[data-testid="command-terminal-window"][data-command-slot="slot-1"]');
   await expect(terminal.getByTestId('launch-overlay')).toBeVisible();
   const row = page.locator('[data-testid="command-terminal-running-row"][data-command-slot="slot-1"]');

@@ -403,14 +403,33 @@ export async function launchWithTransientTerminal(setup: TransientTerminalSetup)
 }
 
 /**
+ * With the Command Terminal panel opening, have a terminal in it: the ones that
+ * run reattach on their own, and with none running this starts a conversation from
+ * the panel's New conversation target. Opening the panel starts nothing by itself
+ * (`command-terminal.spec.ts`, "Opening with nothing running").
+ */
+export async function ensureCommandTerminal(page: Page): Promise<void> {
+  const startTarget = page.getByTestId('command-terminal-start-new');
+  const commandWindow = page.getByTestId('command-terminal-window');
+  await expect(startTarget.or(commandWindow).first()).toBeVisible({ timeout: 10000 });
+  if (await startTarget.isVisible()) await startTarget.click();
+  await expect(commandWindow.first()).toBeVisible({ timeout: 10000 });
+}
+
+/** Open the Command Terminal with Ctrl+Shift+P, with a terminal in it. */
+export async function openCommandTerminal(page: Page): Promise<void> {
+  await page.keyboard.press('Control+Shift+P');
+  await ensureCommandTerminal(page);
+}
+
+/**
  * Open the Command Terminal with Ctrl+Shift+P and return its window once its
  * xterm is mounted. Marks the session's first output, which is what lifts the
  * launch overlay over a transient terminal that the mock never writes to.
  */
 export async function openTransientCommandTerminal(page: Page, sessionId: string): Promise<Locator> {
-  await page.keyboard.press('Control+Shift+P');
+  await openCommandTerminal(page);
   const commandWindow = page.getByTestId('command-terminal-window');
-  await expect(commandWindow).toBeVisible();
   await page.evaluate((targetSessionId) => {
     const stores = (window as unknown as {
       __zustandStores?: { session?: { getState: () => { markFirstOutput: (id: string) => void } } };

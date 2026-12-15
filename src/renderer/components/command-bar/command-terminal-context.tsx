@@ -1,9 +1,9 @@
 /**
  * Context for the command-terminal window layer. Carries the layer-level actions
  * down to a command-terminal WINDOW: "hide" (Ctrl+Shift+P / the panel-close
- * combo / backdrop click), and "resume beside" for a resume the window cannot
- * take in place, without the window needing to know how the layer is mounted
- * (or importing it). React
+ * combo / backdrop click), "resume beside" for a resume the window cannot
+ * take in place, and "start in next slot" for a start whose slot was taken,
+ * without the window needing to know how the layer is mounted (or importing it). React
  * context crosses the window-manager's body portal, so a provider above the
  * layer reaches the portaled `CommandTerminalWindow`.
  */
@@ -18,6 +18,18 @@ export interface CommandTerminalLayerContextValue {
   hideLayer: () => void;
   /** Resume an earlier conversation in a new terminal beside the others. */
   resumeBeside: (agentSessionId: string) => void;
+  /** Move a window's start, refused because another terminal took its slot, to the
+   *  next free slot. False when no slot is left or the panel is gone, and the
+   *  window then says why its start failed. */
+  startInNextSlot: (start: RefusedCommandTerminalStart) => boolean;
+}
+
+/** A start main refused because another terminal holds the slot it asked for. */
+export interface RefusedCommandTerminalStart {
+  windowId: string;
+  slot: string;
+  /** The Earlier conversation it was to resume, if any. */
+  resumeAgentSessionId: string | undefined;
 }
 
 const CommandTerminalLayerContext = createContext<CommandTerminalLayerContextValue | null>(null);
@@ -25,18 +37,20 @@ const CommandTerminalLayerContext = createContext<CommandTerminalLayerContextVal
 export function CommandTerminalLayerProvider({
   hideLayer,
   resumeBeside,
+  startInNextSlot,
   children,
 }: {
   hideLayer: () => void;
   resumeBeside: (agentSessionId: string) => void;
+  startInNextSlot: (start: RefusedCommandTerminalStart) => boolean;
   children: ReactNode;
 }) {
   // Memoize so the context value keeps a stable identity across re-renders and
   // does not re-render every `useCommandTerminalLayer()` consumer (the heavy
   // `CommandTerminalWindow`) whenever a parent re-renders.
   const value = useMemo<CommandTerminalLayerContextValue>(
-    () => ({ hideLayer, resumeBeside }),
-    [hideLayer, resumeBeside],
+    () => ({ hideLayer, resumeBeside, startInNextSlot }),
+    [hideLayer, resumeBeside, startInNextSlot],
   );
   return (
     <CommandTerminalLayerContext.Provider value={value}>

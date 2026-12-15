@@ -30,7 +30,7 @@
  */
 import { test, expect, chromium, type Browser, type Page } from '@playwright/test';
 import path from 'node:path';
-import { waitForViteReady, gotoVite } from './helpers';
+import { waitForViteReady, gotoVite, ensureCommandTerminal } from './helpers';
 
 const MOCK_SCRIPT = path.join(__dirname, 'mock-electron-api.js');
 const VITE_URL = `http://localhost:${process.env.PLAYWRIGHT_VITE_PORT || '5173'}`;
@@ -194,7 +194,8 @@ test('a bottom panel on the Backlog view leaves its WebGL slot to the open Comma
     await expect(page.locator('[data-testid="terminal-panel-container"]')).toHaveCount(0);
     await squeezeBudgetToOneSlot(page);
 
-    await page.locator('[data-testid="quick-session-button"]').click();
+    await page.locator('[data-testid="board-command-terminal"]').click();
+    await ensureCommandTerminal(page);
     await expect(page.getByTestId('command-terminal-window')).toBeVisible();
 
     // The window's xterm opens only once the session has produced output, and the mock's

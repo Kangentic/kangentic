@@ -16,8 +16,8 @@ import {
   collapseStepAttributes,
 } from '../../src/renderer/components/board/toolbar-collapse';
 
-/** Fixed widths shaped like the board branch's in English, step 0 to 3 (illustrative, not measured here). */
-const BOARD_COSTS = [728, 575, 431, 318];
+/** Fixed widths shaped like the board branch's in English, step 0 to 4 (illustrative, not measured here). */
+const BOARD_COSTS = [728, 575, 431, 318, 276];
 
 describe('chooseCollapseStep', () => {
   it('keeps every label while the widest step still leaves the search its room', () => {
@@ -28,6 +28,7 @@ describe('chooseCollapseStep', () => {
     expect(chooseCollapseStep(BOARD_COSTS, 800)).toBe(1);
     expect(chooseCollapseStep(BOARD_COSTS, 600)).toBe(2);
     expect(chooseCollapseStep(BOARD_COSTS, 500)).toBe(3);
+    expect(chooseCollapseStep(BOARD_COSTS, 440)).toBe(4);
   });
 
   it('fits a step whose width plus the room is exactly the row', () => {
@@ -37,14 +38,14 @@ describe('chooseCollapseStep', () => {
   });
 
   it('takes the last step when not even it leaves the room, since there is nothing left to give', () => {
-    expect(chooseCollapseStep(BOARD_COSTS, 300)).toBe(3);
-    expect(chooseCollapseStep(BOARD_COSTS, 0)).toBe(3);
+    expect(chooseCollapseStep(BOARD_COSTS, 300)).toBe(4);
+    expect(chooseCollapseStep(BOARD_COSTS, 0)).toBe(4);
   });
 
   it('collapses earlier for a longer language, at the same row width', () => {
     // Longer labels are wider at every step, so the same 800px row that keeps the
     // switcher's words in English has to give them up.
-    const russianCosts = [905, 690, 470, 340];
+    const russianCosts = [905, 690, 470, 340, 298];
     expect(chooseCollapseStep(BOARD_COSTS, 800)).toBe(1);
     expect(chooseCollapseStep(russianCosts, 800)).toBe(2);
   });
@@ -65,18 +66,22 @@ describe('collapseStepAttributes', () => {
       'data-collapse-filters': undefined,
       'data-collapse-switcher': undefined,
       'data-collapse-primary': undefined,
+      'data-collapse-terminal': undefined,
     });
     expect(collapseStepAttributes(2)).toEqual({
       'data-collapse-step': '2',
       'data-collapse-filters': '',
       'data-collapse-switcher': '',
       'data-collapse-primary': undefined,
+      'data-collapse-terminal': undefined,
     });
+    expect(collapseStepAttributes(3)['data-collapse-terminal']).toBeUndefined();
     expect(collapseStepAttributes(TOOLBAR_COLLAPSE_STEP_COUNT - 1)).toEqual({
-      'data-collapse-step': '3',
+      'data-collapse-step': '4',
       'data-collapse-filters': '',
       'data-collapse-switcher': '',
       'data-collapse-primary': '',
+      'data-collapse-terminal': '',
     });
   });
 
@@ -90,6 +95,8 @@ describe('collapseStepAttributes', () => {
       TOOLBAR_COLLAPSE.viewSwitcherSpacing,
       TOOLBAR_COLLAPSE.primaryAction.button,
       TOOLBAR_COLLAPSE.primaryAction.label,
+      TOOLBAR_COLLAPSE.commandTerminalControl.button,
+      TOOLBAR_COLLAPSE.commandTerminalControl.label,
       TOOLBAR_COLLAPSE.divider,
     ].join(' ');
     const keyed = new Set([...classes.matchAll(/group-data-\[([a-z-]+)\]\/toolbar:/g)].map((match) => `data-${match[1]}`));

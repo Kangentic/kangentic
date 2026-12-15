@@ -15,7 +15,7 @@ import { clearPanelEnterSkip } from '../components/command-bar/reopen-panel';
 import { ipcFailureToastFields } from '../lib/ipc-error';
 import { reportRendererFailure } from '../utils/renderer-failure';
 
-/** How long an open waits on main's restore before the title-bar toggle shows it. */
+/** How long an open waits on main's restore before the panel's buttons show it. */
 const OPEN_WAIT_INDICATOR_DELAY_MS = 150;
 
 /**
@@ -104,14 +104,15 @@ export function useCommandBar() {
     if (openWaiting.current?.projectId === projectId) return;
     const request = { projectId };
     openWaiting.current = request;
-    // A wait past this is a boot's restore, and the toggle says so. Every other
+    // A wait past this is a boot's restore, and the panel's buttons say so. Every other
     // open is answered at once, and never flashes the spinner.
     const showWaiting = setTimeout(() => {
       if (openWaiting.current === request) useSessionStore.getState().setCommandBarOpening(true);
     }, OPEN_WAIT_INDICATOR_DELAY_MS);
-    // This is the one place the panel is shown. It waits for main's restore: a
-    // default window opened ahead of it would start fresh in a slot the restore
-    // is about to take. Answered at once unless a boot's restore is still running.
+    // This is the one place the panel is shown. It waits for main's restore: opened
+    // ahead of it, the panel would say nothing runs, and a New conversation there
+    // would start fresh in a slot the restore is about to take. Answered at once
+    // unless a boot's restore is still running.
     const showPanel = (): void => {
       clearTimeout(showWaiting);
       if (openWaiting.current !== request) return;
@@ -141,7 +142,7 @@ export function useCommandBar() {
       // (and spawn) under the wrong project. Skipped when the layer is already open:
       // the population was reconciled at open time, and a mid-open reconcile could
       // transiently empty the store under the live hide-on-empty bridge.
-      // `skipWhenEmpty` defers the empty-store case to `useEnsureCommandWindow`, which
+      // `skipWhenEmpty` defers the empty-store case to `restoreCommandWindows`, which
       // restores the saved layout blob first; reconciling an empty store here would
       // open default-geometry windows and defeat that restore.
       const sessionState = useSessionStore.getState();
@@ -228,8 +229,8 @@ export function useCommandBar() {
 
   // Honour an outside request to hide the layer (the Agent Monitor deep-linking to
   // a task). Skipping the initial value keeps a mount from closing a layer that
-  // HMR just preserved. Hiding leaves every Command Terminal PTY running, the same
-  // as the title-bar toggle.
+  // HMR just preserved. Hiding leaves every Command Terminal PTY running, as a press
+  // on the app rail's Terminal item does.
   const seenHideNonce = useRef(hideNonce);
   useEffect(() => {
     if (hideNonce === seenHideNonce.current) return;
@@ -241,7 +242,7 @@ export function useCommandBar() {
     // On a page that spans projects the shortcut does nothing. It stays bound,
     // so the key is still consumed and never reaches a terminal on the page.
     if (isCrossProjectPageShowing()) return;
-    // As the title-bar pill does (`openFromChrome`): with the panel already open under
+    // As the app rail's Terminal item does (`openFromChrome`): with the panel already open under
     // Settings, closing Settings uncovers it instead of hiding it behind the dim.
     if (useConfigStore.getState().leaveSettings() && isOpen) return;
     if (isOpen) close();

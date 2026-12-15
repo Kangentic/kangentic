@@ -95,7 +95,7 @@ msgstr "Close"
 msgid "Close settings"
 msgstr "Close settings"
 
-#: src/renderer/components/layout/TitleBar.tsx
+#: src/renderer/components/layout/AppRail.tsx
 msgid "Command Terminal"
 msgstr "Command Terminal"
 
@@ -201,10 +201,6 @@ msgctxt "app rail item: one word, at most 9 letters or 5 CJK characters"
 msgid "Graph"
 msgstr "Graph"
 
-#: src/renderer/components/layout/TitleBar.tsx
-msgid "Hide Command Terminal"
-msgstr "Hide Command Terminal"
-
 #: src/renderer/components/layout/AppRail.tsx
 msgid "Hide projects"
 msgstr "Hide projects"
@@ -267,10 +263,6 @@ msgctxt "app rail item: one word, at most 9 letters or 5 CJK characters"
 msgid "News"
 msgstr "News"
 
-#: src/renderer/components/layout/TitleBar.tsx
-msgid "No terminals running"
-msgstr "No terminals running"
-
 #: src/renderer/components/layout/WelcomeScreen.tsx
 msgid "Not installed"
 msgstr "Not installed"
@@ -329,10 +321,6 @@ msgstr "Restart"
 msgid "Restart Kangentic?"
 msgstr "Restart Kangentic?"
 
-#: src/renderer/components/layout/TitleBar.tsx
-msgid "Resuming terminals..."
-msgstr "Resuming terminals..."
-
 #: src/renderer/components/layout/WelcomeScreen.tsx
 msgid "Runs real terminals"
 msgstr "Runs real terminals"
@@ -361,6 +349,11 @@ msgstr "Show setup"
 #: src/renderer/components/layout/WelcomeScreen.tsx
 msgid "Sign in to {signedOutAgentName} to run tasks."
 msgstr "Sign in to {signedOutAgentName} to run tasks."
+
+#: src/renderer/components/layout/AppRail.tsx
+msgctxt "app rail item: one word, at most 9 letters or 5 CJK characters"
+msgid "Terminal"
+msgstr "Terminal"
 
 #: src/renderer/components/layout/ToastItem.tsx
 msgid "This issue has been automatically reported to Kangentic"

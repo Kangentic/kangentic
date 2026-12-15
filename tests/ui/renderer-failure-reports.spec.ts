@@ -37,7 +37,7 @@
  */
 import { test, expect, chromium, type Browser, type Locator, type Page, type Route } from '@playwright/test';
 import path from 'node:path';
-import { launchPage, createProject, waitForViteReady, gotoVite, fireSessionData, markSessionFirstOutput, expectNoFrameHold, toastCountRightNow } from './helpers';
+import { launchPage, createProject, waitForViteReady, gotoVite, fireSessionData, markSessionFirstOutput, expectNoFrameHold, toastCountRightNow, openCommandTerminal } from './helpers';
 
 const MOCK_SCRIPT = path.join(__dirname, 'mock-electron-api.js');
 const VITE_URL = `http://localhost:${process.env.PLAYWRIGHT_VITE_PORT || '5173'}`;
@@ -422,6 +422,7 @@ test.describe('failure reports from the renderer, on a board with a project', ()
       window.electronAPI.sessions.spawnTransient = async () => { throw new Error(message); };
     }, noHandlerMessage('session:spawnTransient'));
     await page.keyboard.press('Control+Shift+P');
+    await page.locator('[data-testid="command-terminal-start-new"]').click();
     await expect(toastTitled(page, "Couldn't start Command Terminal")).toBeVisible({ timeout: 5000 });
     await expectOneReport(page, { area: 'command_terminal', operation: 'spawn', errorName: 'Error' });
   });
@@ -921,7 +922,7 @@ test.describe('failure reports from the renderer, on a running task', () => {
       await page.getByTestId('command-terminal-earlier-menu-resume').click();
     };
 
-    await page.keyboard.press('Control+Shift+P');
+    await openCommandTerminal(page);
     await expect(commandWindow).toHaveCount(1, { timeout: 5000 });
     await expect(page.getByTestId('command-terminal-earlier-row')).toHaveCount(2, { timeout: 5000 });
 
@@ -949,7 +950,7 @@ test.describe('failure reports from the renderer, on a running task', () => {
       await clearReports(page);
       await clearToasts(page);
       await setSpawnMode('none');
-      await page.keyboard.press('Control+Shift+P');
+      await openCommandTerminal(page);
       await expect(commandWindow).toHaveCount(1, { timeout: 5000 });
       await setSpawnMode('branch');
       await page.getByTestId('branch-picker-chip').click();

@@ -13,7 +13,7 @@
  */
 import { test, expect, chromium, type Page } from '@playwright/test';
 import path from 'node:path';
-import { gotoVite, launchPage, waitForViteReady } from './helpers';
+import { gotoVite, launchPage, waitForViteReady, openCommandTerminal } from './helpers';
 import type { ReleaseHistoryResult, UpdateStatus } from '../../src/shared/types';
 
 const MOCK_SCRIPT = path.join(__dirname, 'mock-electron-api.js');
@@ -711,7 +711,7 @@ test('an update still downloading is not told by leaving the landing, and every 
     await test.step('the Command Terminal shortcut closes the page and shows the panel', async () => {
       await page.getByTestId('status-bar-version-pill').click();
       await expect(updatesPage).toBeVisible();
-      await page.keyboard.press('Control+Shift+P');
+      await openCommandTerminal(page);
       await expect(updatesPage).toHaveCount(0);
       await expect(page.getByTestId('command-terminal-window').first()).toBeVisible();
     });

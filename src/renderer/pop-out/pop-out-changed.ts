@@ -96,8 +96,8 @@ function currentProjectId(): string | null {
 /**
  * A detached Command Terminal window closed: show its panel in the app again,
  * when that project is on screen and still has a terminal running. The terminal
- * that closed the window by stopping last leaves nothing to show, and opening
- * the panel then would start a terminal nobody asked for. The open goes through
+ * that closed the window by stopping last leaves nothing to show, and an empty
+ * panel over the board is not what closing a window asks for. The open goes through
  * the pending-open flag, so `useCommandBar` reconciles the windows first, as for
  * any other open.
  */

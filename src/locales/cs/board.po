@@ -238,6 +238,10 @@ msgstr "Automatizace sloupců se pro tento úkol nespouštějí. Obnovte je z na
 msgid "Column Manager"
 msgstr "Správce sloupců"
 
+#: src/renderer/components/board/CommandTerminalButton.tsx
+msgid "Command Terminal"
+msgstr "Příkazový terminál"
+
 #: src/renderer/components/board/DoneSwimlane.tsx
 #, fuzzy
 msgid "Completed ({archivedTotalCount})"

@@ -57,6 +57,11 @@ msgstr "Przeglądarka uruchomiona dla agenta. Zamknij ją z menu terminala, aby 
 msgid "Clear search"
 msgstr "Wyczyść wyszukiwanie"
 
+#: src/renderer/components/command-bar/StartConversationTarget.tsx
+#, fuzzy
+msgid "Click here or press Enter to start"
+msgstr "Kliknij tutaj lub naciśnij Enter, aby rozpocząć"
+
 #: src/renderer/components/command-bar/CommandTerminalMenuItems.tsx
 #, fuzzy
 msgid "Close browser"
@@ -187,6 +192,7 @@ msgid "Hide changes"
 msgstr "Ukryj zmiany"
 
 #: src/renderer/components/command-bar/CommandTerminalPanel.tsx
+#: src/renderer/components/command-bar/useCommandTerminalControl.tsx
 #, fuzzy
 msgid "Hide Command Terminal"
 msgstr "Ukryj terminal poleceń"
@@ -243,10 +249,20 @@ msgstr "Maksymalizuj panel"
 msgid "Move to its own window"
 msgstr "Przenieś do osobnego okna"
 
+#: src/renderer/components/command-bar/StartConversationTarget.tsx
+#, fuzzy
+msgid "New conversation"
+msgstr "Nowa rozmowa"
+
 #: src/renderer/components/command-bar/CommandTerminalRail.tsx
 #, fuzzy
 msgid "No conversations match"
 msgstr "Brak pasujących rozmów"
+
+#: src/renderer/components/command-bar/useCommandTerminalControl.tsx
+#, fuzzy
+msgid "No terminals running"
+msgstr "Brak uruchomionych terminali"
 
 #: src/renderer/components/command-bar/CommandTerminalMenuItems.tsx
 #, fuzzy
@@ -328,6 +344,11 @@ msgstr "Wznów {name}"
 #, fuzzy
 msgid "Resuming conversation..."
 msgstr "Wznawianie rozmowy..."
+
+#: src/renderer/components/command-bar/useCommandTerminalControl.tsx
+#, fuzzy
+msgid "Resuming terminals..."
+msgstr "Wznawianie terminali..."
 
 #: src/renderer/components/command-bar/CommandTerminalRail.tsx
 #, fuzzy

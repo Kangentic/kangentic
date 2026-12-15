@@ -238,6 +238,10 @@ msgstr "Автоматизации столбцов не выполняются 
 msgid "Column Manager"
 msgstr "Менеджер колонок"
 
+#: src/renderer/components/board/CommandTerminalButton.tsx
+msgid "Command Terminal"
+msgstr "Командный терминал"
+
 #: src/renderer/components/board/DoneSwimlane.tsx
 #, fuzzy
 msgid "Completed ({archivedTotalCount})"

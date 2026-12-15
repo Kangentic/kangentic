@@ -24,7 +24,7 @@
 import { test, expect } from '@playwright/test';
 import { chromium, type Browser, type Page } from '@playwright/test';
 import path from 'node:path';
-import { waitForViteReady, gotoVite } from './helpers';
+import { waitForViteReady, gotoVite, openCommandTerminal } from './helpers';
 
 // Each test launches its own page/goto, so the file can fan out across UI workers.
 test.describe.configure({ mode: 'parallel' });
@@ -100,7 +100,7 @@ async function launchWithState(extraScript: string): Promise<{ browser: Browser;
 }
 
 async function openCommandBarWithTerminal(page: Page): Promise<void> {
-  await page.keyboard.press('Control+Shift+P');
+  await openCommandTerminal(page);
   await expect(page.getByTestId('command-terminal-window')).toBeVisible();
 
   await page.evaluate((sessionId) => {

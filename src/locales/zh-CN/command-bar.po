@@ -55,6 +55,11 @@ msgstr "正在为智能体运行浏览器。可从终端菜单关闭以释放内
 msgid "Clear search"
 msgstr "清除搜索"
 
+#: src/renderer/components/command-bar/StartConversationTarget.tsx
+#, fuzzy
+msgid "Click here or press Enter to start"
+msgstr "点击此处或按 Enter 开始"
+
 #: src/renderer/components/command-bar/CommandTerminalMenuItems.tsx
 msgid "Close browser"
 msgstr "关闭浏览器"
@@ -165,6 +170,7 @@ msgid "Hide changes"
 msgstr "隐藏更改"
 
 #: src/renderer/components/command-bar/CommandTerminalPanel.tsx
+#: src/renderer/components/command-bar/useCommandTerminalControl.tsx
 msgid "Hide Command Terminal"
 msgstr "隐藏命令终端"
 
@@ -215,10 +221,19 @@ msgstr "最大化面板"
 msgid "Move to its own window"
 msgstr "移至独立窗口"
 
+#: src/renderer/components/command-bar/StartConversationTarget.tsx
+msgid "New conversation"
+msgstr "新建对话"
+
 #: src/renderer/components/command-bar/CommandTerminalRail.tsx
 #, fuzzy
 msgid "No conversations match"
 msgstr "没有匹配的对话"
+
+#: src/renderer/components/command-bar/useCommandTerminalControl.tsx
+#, fuzzy
+msgid "No terminals running"
+msgstr "没有正在运行的终端"
 
 #: src/renderer/components/command-bar/CommandTerminalMenuItems.tsx
 msgid "Open folder"
@@ -290,6 +305,11 @@ msgstr "恢复 {name}"
 #: src/renderer/components/command-bar/CommandTerminalWindow.tsx
 msgid "Resuming conversation..."
 msgstr "正在恢复对话..."
+
+#: src/renderer/components/command-bar/useCommandTerminalControl.tsx
+#, fuzzy
+msgid "Resuming terminals..."
+msgstr "正在恢复终端..."
 
 #: src/renderer/components/command-bar/CommandTerminalRail.tsx
 msgctxt "Agent status"

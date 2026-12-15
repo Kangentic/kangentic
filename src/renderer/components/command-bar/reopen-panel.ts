@@ -5,8 +5,7 @@
  * quit writes nothing, so it still names the project.
  *
  * Only over a terminal that came back. With none (auto-resume off, a transcript
- * gone), a reopened panel would start a fresh terminal, which runs a cold start's
- * checkout with nobody at the desk.
+ * gone), a reopened panel would cover the board with nothing running in it.
  *
  * Main's wait gives up at a ceiling, so Ctrl+Shift+P never hangs on a wedged
  * restore. The reopen has nobody waiting on it, so it keeps asking past that
@@ -105,7 +104,7 @@ async function relistSessions(): Promise<void> {
 export async function reopenCommandTerminalPanelAfterRestart(projectId: string): Promise<void> {
   const config = useConfigStore.getState();
   if (config.globalConfig.commandTerminalOpenProjectId !== projectId) return;
-  // The title-bar toggle shows the wait only up to main's ceiling, as an open does.
+  // The panel's buttons show the wait only up to main's ceiling, as an open does.
   useSessionStore.getState().setCommandBarOpening(true);
   let restoreOver = await restoreIsOver(projectId);
   useSessionStore.getState().setCommandBarOpening(false);

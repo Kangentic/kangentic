@@ -86,9 +86,10 @@ async function orderedByStart(page: Page): Promise<TransientRow[]> {
   );
 }
 
-/** Open the Command Terminal layer and wait for a window to be on screen. */
-async function openCommandTerminalLayer(page: Page): Promise<void> {
+/** Open the Command Terminal panel, which starts nothing by itself, and start a conversation in it. */
+async function openPanelAndStart(page: Page): Promise<void> {
   await page.keyboard.press('Control+Shift+P');
+  await page.locator('[data-testid="command-terminal-start-new"]').click({ timeout: 20000 });
   await page.locator('[data-testid="command-terminal-window"]').first()
     .waitFor({ state: 'visible', timeout: 20000 });
 }
@@ -125,7 +126,7 @@ test.describe('Command Terminal reload recovery', () => {
     // over an id-sorted list, so a lone survivor always landed on slot-1 no
     // matter which terminal it actually was. With one terminal that guess is
     // accidentally right, which is why the test needs two.
-    await openCommandTerminalLayer(page);
+    await openPanelAndStart(page);
     await expect
       .poll(async () => (await liveTerminals(page)).length, { timeout: 30000, intervals: [250, 500, 1000] })
       .toBe(1);

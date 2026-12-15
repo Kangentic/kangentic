@@ -97,8 +97,8 @@ chrome unless these are stated.
   overlaid on an icon is a solid `xs` circle, and one exists: unread announcements on the app
   rail's News item (the accent). The Changes panel's Pull request section draws the other solid
   count, in `tone="danger"`, after its label. A count overlaid on a labeled control is the
-  `outline` `sm` circle, and one exists: the running terminals on the title bar's Command Terminal
-  pill, a ring and a digit in the state's tone, so it does not read as the solid badge that means
+  `outline` `sm` circle, and one exists: the running terminals on the board toolbar's Command
+  Terminal button, a ring and a digit in the state's tone, so it does not read as the solid badge that means
   unread. It is 16px with an 11px bold digit, because an outline has no fill to carry it: at the
   solid badge's 14px it was hard to make out. A state overlaid on a header icon is `IconBadge`
   (`src/renderer/components/IconBadge.tsx`): the same 14px circle with an icon and no number, one
@@ -158,7 +158,9 @@ chrome unless these are stated.
     with one flexible child makes that child pay for everything: the board toolbar's fixed 21rem
     search meant the "Add column" label wrapped and then clipped off the right edge, with
     `body`'s `overflow-hidden` and no scrollbar to recover it. Decide the order controls give
-    ground in, and write it down.
+    ground in, and write it down. A control may leave the row as the last step only when another
+    control that is always on screen does the same thing: the toolbar drops its Command Terminal
+    button at the narrow end because the app rail's Terminal item stays.
   - **Collapse on the row's own width, not the viewport's.** Read the space the row actually
     has, with the sidebar already subtracted, so one rule covers every sidebar width and the row
     responds to a sidebar drag as well as a window resize. A threshold that does not depend on

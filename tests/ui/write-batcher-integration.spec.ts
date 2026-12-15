@@ -45,7 +45,7 @@
 import { test, expect } from '@playwright/test';
 import { chromium, type Browser, type Page } from '@playwright/test';
 import path from 'node:path';
-import { TERMINAL_TEXT_LAUNCH_ARGS, enableBracketedPaste, waitForViteReady, gotoVite } from './helpers';
+import { TERMINAL_TEXT_LAUNCH_ARGS, enableBracketedPaste, waitForViteReady, gotoVite, openCommandTerminal } from './helpers';
 
 // Each describe is isolated per worker (separate process; per-test page launch / goto reset),
 // so the file's tests can fan out across the UI workers safely.
@@ -145,7 +145,7 @@ async function launchWithState(
  */
 async function openCommandBarWithTerminal(page: Page): Promise<void> {
   // Open the overlay - spawnTransient fires immediately with our deterministic ID.
-  await page.keyboard.press('Control+Shift+P');
+  await openCommandTerminal(page);
   await expect(page.getByTestId('command-terminal-window')).toBeVisible();
 
   // Inject sessionFirstOutput so terminalReady flips to true.
@@ -251,7 +251,7 @@ test.describe('WriteBatcher - useTerminal IPC wiring', () => {
       });
 
       // Open overlay - spawn will hang, xterm never mounts, no batcher created.
-      await page.keyboard.press('Control+Shift+P');
+      await openCommandTerminal(page);
       await expect(page.getByTestId('command-terminal-window')).toBeVisible();
 
       // Intentional fixed wait - we cannot poll for non-occurrence.

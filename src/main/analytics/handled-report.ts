@@ -55,6 +55,7 @@ export const EXPECTED_FAILURE_NAMES: ReadonlySet<string> = new Set([
   'WorkflowRequestError',
   'StaleWorkflowRevisionError',
   'CommandTerminalStartError',
+  'CommandTerminalSlotTakenError',
   'AgentCwdMissingError',
   'AgentCommandTooLongError',
   // A check turn on an account that gave no answer: a timeout or no network (task #1278)
