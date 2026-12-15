@@ -114,7 +114,8 @@ export type CapabilityErrorCode =
   | 'upload-needs-live-session'
   | 'upload-not-on-host'
   | 'not-granted'
-  | 'unsaved-work';
+  | 'unsaved-work'
+  | 'session-starting';
 
 export interface CapabilityResponseMessage {
   type: 'capability-response';

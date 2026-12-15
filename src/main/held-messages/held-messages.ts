@@ -27,8 +27,10 @@ import { isExpiredRecapSession } from '../automations/turn-end/recap-turns';
  * Producers, all through `holdTaskMessage`: `kangentic_send_session_message`
  * to a task with no live agent, a Move to column message into a column that
  * runs none, the phone's chat (the mobile bridge's `send-user-message`) to a
- * task session that is not writable, a paused one above all, a setup script that
- * failed in the background, a project's Stop script saying what it stopped
+ * task session that is not writable, a paused one above all, or whose agent has
+ * not shown it started (as do a saved prompt, a Changes comment and a pull
+ * request's problems, through `taskSendTarget`), a setup script that failed in
+ * the background, a project's Stop script saying what it stopped
  * (`src/main/stop-script/parked-stop.ts`), and an exit row's message on a move
  * that restarts the agent, held once its session is suspended so the resume
  * carries it (`src/main/ipc/helpers/exit-message-carry.ts`).
@@ -47,9 +49,10 @@ import { isExpiredRecapSession } from '../automations/turn-end/recap-turns';
  * owed column message settles the held rows that message already carries
  * (`rideHeldCarriedByReplay`), so they are not pasted after it. The resume a
  * task's opening makes claims none and waits for the agent to end a turn
- * (`deferHeldUntilTurnEnd`), so opening a task never spends a turn on them. A turn end held by background shells counts.
- * The agent's Stop landed and it sits at its prompt. A drain can be hours and
- * many turns away.
+ * (`deferHeldUntilTurnEnd`), so opening a task never spends a turn on them,
+ * unless a person sends a message to it meanwhile (`sentToSession`). A turn
+ * end held by background shells counts. The agent's Stop landed and it sits at
+ * its prompt. A drain can be hours and many turns away.
  *
  * Clearing: a move to Done or To Do (`clearHeldMessages`, in the move's commit
  * block), and a delete, Backlog demote or move to another project, which take
@@ -86,6 +89,14 @@ export interface HoldTaskMessageInput {
    * it, so a person's own `{{` text always arrives as written.
    */
   template?: boolean;
+  /**
+   * The session a person sent this to, when it is queued or its agent has not
+   * shown it started. That session gets the message once it can take it, even
+   * one that holds its task's messages back (`deferHeldUntilTurnEnd`, an
+   * expired conversation's recap), and older held messages go with it: the
+   * person asked for a turn now. Never set for a message nobody is waiting on.
+   */
+  sentToSession?: string;
 }
 
 /**
@@ -130,6 +141,7 @@ export function holdTaskMessage(context: IpcContext, input: HoldTaskMessageInput
     caller_project_id: input.callerProjectId ?? null,
   });
   console.log(`[held-messages] Held a message for task ${task.id.slice(0, 8)} (#${task.display_id})`);
+  if (input.sentToSession !== undefined) wokenByPerson.add(input.sentToSession);
   // An agent that went live while this was being decided would never start
   // again to collect it, so it is handed over now.
   flushHeldIfLive(context, input.projectId, task.id);
@@ -209,6 +221,9 @@ const launchRides = new Map<string, HeldClaim>();
 
 /** Sessions holding their task's messages until the agent ends a turn. */
 const deferredToTurnEnd = new Set<string>();
+
+/** Sessions a person sent a message to before their agent started, so what is held goes to them (`sentToSession`). */
+const wokenByPerson = new Set<string>();
 
 /**
  * Whether a held message is on its way to this session's agent: claimed for a delivery in flight, riding its
@@ -533,6 +548,7 @@ export function clearHeldMessages(projectId: string, taskId: string): void {
  * first). Does nothing for a session that opened on an expired conversation's
  * recap: the messages wait for the next start, as the column's do. Nor for one
  * a task's opening resumed, until its agent ends a turn (`deferHeldUntilTurnEnd`).
+ * Neither applies once a person sent a message to the session (`sentToSession`).
  *
  * `acceptHeld` lets the paste land on a turn held only by the background work
  * its agent left (`SessionManager.isTurnHeldByBackgroundWork`). Only the release
@@ -553,10 +569,12 @@ export function flushHeldIfLive(
   try {
     const session = context.sessionManager.findLiveSessionByTaskId(taskId);
     if (!session || session.transient || !context.sessionManager.isWritable(session.id)) return;
-    if (isExpiredRecapSession(session.id)) return;
-    if (deferredToTurnEnd.has(session.id)) return;
+    const holdsMessagesBack = isExpiredRecapSession(session.id) || deferredToTurnEnd.has(session.id);
+    if (holdsMessagesBack && !wokenByPerson.has(session.id)) return;
     const claim = claimHeldMessages(context, projectId, taskId);
     if (!claim) return;
+    // Spent on this hand-over: a message held later, that nobody sent here, waits as before.
+    wokenByPerson.delete(session.id);
     taken = claim;
     console.log(`[held-messages] Handing ${claim.ids.length} held message(s) to the live agent of task ${taskId.slice(0, 8)}`);
     pasteAgentMessageInBackground(context, {
@@ -614,6 +632,7 @@ export function registerHeldMessageFlush(context: IpcContext): () => void {
     if (session.status !== 'running') {
       if (session.status !== 'queued') {
         deferredToTurnEnd.delete(sessionId);
+        wokenByPerson.delete(sessionId);
         releaseRide(sessionId, true);
         settleLaunchRide(context, sessionId);
       }
@@ -633,6 +652,7 @@ export function registerHeldMessageFlush(context: IpcContext): () => void {
   const onSessionGone = (sessionId: string): void => {
     seenRunning.delete(sessionId);
     deferredToTurnEnd.delete(sessionId);
+    wokenByPerson.delete(sessionId);
     releaseRide(sessionId, true);
     settleLaunchRide(context, sessionId);
   };
@@ -685,4 +705,5 @@ export function resetHeldMessagesForTests(): void {
   pendingRides.clear();
   launchRides.clear();
   deferredToTurnEnd.clear();
+  wokenByPerson.clear();
 }

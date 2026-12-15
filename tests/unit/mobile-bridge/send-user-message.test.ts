@@ -19,9 +19,10 @@ function fakeRequest(payload: Record<string, unknown>): CapabilityRequestMessage
   return { type: 'capability-request', requestId: 'req-1', verb: 'send-user-message', payload };
 }
 
-function contextWith(session: Record<string, unknown> | undefined, writable: boolean, submitContent = vi.fn(() => Promise.resolve())): IpcContext {
+/** `startPending`: an adapter that reports its start, whose agent has not shown it ran. */
+function contextWith(session: Record<string, unknown> | undefined, writable: boolean, submitContent = vi.fn(() => Promise.resolve()), startPending = false): IpcContext {
   return {
-    sessionManager: { getSession: vi.fn(() => session), isWritable: vi.fn(() => writable) },
+    sessionManager: { getSession: vi.fn(() => session), isWritable: vi.fn(() => writable), agentStartPending: vi.fn(() => startPending) },
     terminalSubmit: { submitContent },
   } as unknown as IpcContext;
 }
@@ -92,6 +93,12 @@ describe('handleSendUserMessage', () => {
       expect(context.terminalSubmit.submitContent).not.toHaveBeenCalled();
     });
 
+    it('names a queued session as the one the message was sent to, so it gets the message when it starts', async () => {
+      const context = contextWith({ id: 'sess-1', status: 'queued', taskId: 'task-1', projectId: 'proj-1' }, false);
+      await handleSendUserMessage(fakeRequest({ sessionId: 'sess-1', text: 'hello' }), phone, context);
+      expect(hoisted.holdTaskMessage).toHaveBeenCalledWith(context, { projectId: 'proj-1', taskId: 'task-1', message: 'hello', sentToSession: 'sess-1' });
+    });
+
     it('holds for a queued or exited task session too, as the MCP send tool does', async () => {
       for (const status of ['queued', 'exited']) {
         hoisted.holdTaskMessage.mockClear();
@@ -144,6 +151,47 @@ describe('handleSendUserMessage', () => {
     });
   });
 
+  // DESKTOP-7P: the shell takes input well before the agent in it does, so the text was pasted into nothing and lost.
+  describe('an agent that is still starting', () => {
+    const starting = { id: 'sess-1', status: 'running', taskId: 'task-1', projectId: 'proj-1' };
+    const startingContext = (session: Record<string, unknown>) => contextWith(session, true, undefined, true);
+
+    it('holds the message for that session, pastes nothing, and answers it was delivered', async () => {
+      const context = startingContext(starting);
+      const response = await handleSendUserMessage(fakeRequest({ sessionId: 'sess-1', text: 'please continue' }), phone, context);
+
+      expect(response).toMatchObject({ ok: true, payload: { delivered: true } });
+      expect(context.terminalSubmit.submitContent).not.toHaveBeenCalled();
+      expect(hoisted.holdTaskMessage).toHaveBeenCalledWith(context, {
+        projectId: 'proj-1', taskId: 'task-1', message: 'please continue', sentToSession: 'sess-1',
+      });
+    });
+
+    it('answers a refused hold with the reason the hold gave and no code, since the session is live', async () => {
+      const reason = 'The message is too long to hold.';
+      hoisted.holdTaskMessage.mockReturnValue({ status: 'refused', error: reason });
+      const context = startingContext(starting);
+      const response = await handleSendUserMessage(fakeRequest({ sessionId: 'sess-1', text: 'long' }), phone, context);
+
+      expect(response).toMatchObject({ ok: false, error: reason });
+      expect(response.code).toBeUndefined();
+      expect(context.terminalSubmit.submitContent).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['a Command Terminal', { ...starting, transient: true }],
+      ['a session with no task', { ...starting, taskId: undefined }],
+      ['a session with no project', { ...starting, projectId: undefined }],
+    ])('refuses %s with session-starting: there is no task to hold the message for', async (_label, session) => {
+      const context = startingContext(session);
+      const response = await handleSendUserMessage(fakeRequest({ sessionId: 'sess-1', text: 'hello' }), phone, context);
+
+      expect(response).toMatchObject({ ok: false, code: 'session-starting', error: 'The agent is still starting. Try again in a moment.' });
+      expect(hoisted.holdTaskMessage).not.toHaveBeenCalled();
+      expect(context.terminalSubmit.submitContent).not.toHaveBeenCalled();
+    });
+  });
+
   describe('uploadIds (protocol 0.32.0)', () => {
     let projectPath: string;
     let store: UploadStore;
@@ -166,11 +214,12 @@ describe('handleSendUserMessage', () => {
       return begun.upload;
     }
 
-    function liveContext(writable = true, submitContent = vi.fn(() => Promise.resolve()), bracketedPaste: boolean | null = null, permissionPrompt = false): IpcContext {
+    function liveContext(writable = true, submitContent = vi.fn(() => Promise.resolve()), bracketedPaste: boolean | null = null, permissionPrompt = false, startPending = false): IpcContext {
       return {
         sessionManager: {
           getSession: vi.fn(() => ({ id: 'sess-1', status: writable ? 'running' : 'suspended', taskId: 'task-1', projectId: 'proj-1' })),
           isWritable: vi.fn(() => writable),
+          agentStartPending: vi.fn(() => startPending),
           getSessionPathContext: vi.fn(() => ({ shell: 'bash', commandCwd: projectPath, cliTarget: null, projectId: 'proj-1' })),
           getSessionAgentName: vi.fn(() => undefined),
           bracketedPasteMode: vi.fn(() => bracketedPaste),
@@ -250,6 +299,17 @@ describe('handleSendUserMessage', () => {
       expect(response).toMatchObject({ ok: false, code: 'upload-needs-live-session' });
       expect(hoisted.holdTaskMessage).not.toHaveBeenCalled();
       expect(context.terminalSubmit.submitContent).not.toHaveBeenCalled();
+    });
+
+    it('refuses uploads to an agent that is still starting with session-starting, leaving them to send again', async () => {
+      const upload = await finishedUpload('shot.png');
+      const context = liveContext(true, undefined, null, false, true);
+      const response = await handleSendUserMessage(fakeRequest({ sessionId: 'sess-1', text: 'look', uploadIds: [upload.uploadId] }), phone, context, store);
+
+      expect(response).toMatchObject({ ok: false, code: 'session-starting' });
+      expect(hoisted.holdTaskMessage).not.toHaveBeenCalled();
+      expect(context.terminalSubmit.submitContent).not.toHaveBeenCalled();
+      expect(upload.pastedAt).toBeNull();
     });
 
     it('ends the only leading packet with exactly one space when text follows one file', async () => {

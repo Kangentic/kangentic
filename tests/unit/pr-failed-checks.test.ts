@@ -232,12 +232,13 @@ describe('sendFailedPrChecks', () => {
   const PR_URL = 'https://github.com/owner/repo/pull/38';
   const failedCheck: PRCheck = { id: '1', name: 'Unit', group: 'CI', url: 'https://ci/1', status: 'failed', hasLog: true };
 
-  function makeContext(live: { id: string; writable: boolean } | null) {
+  function makeContext(live: { id: string; writable: boolean; startPending?: boolean } | null) {
     const submitContent = vi.fn(async () => undefined);
     const context = {
       sessionManager: {
         findLiveSessionByTaskId: vi.fn(() => (live ? { id: live.id } : undefined)),
         isWritable: vi.fn((sessionId: string) => live?.id === sessionId && live.writable),
+        agentStartPending: vi.fn(() => live?.startPending === true),
         getSessionAgentName: vi.fn(() => 'claude'),
       },
       terminalSubmit: { submitContent },
@@ -269,6 +270,13 @@ describe('sendFailedPrChecks', () => {
     await expect(sendFailedPrChecks(context, 'task-1', 'proj-1')).resolves.toEqual({ outcome: 'held', count: 1 });
     expect(submitContent).not.toHaveBeenCalled();
     expect(hoisted.holdTaskMessage).toHaveBeenCalledWith(context, expect.objectContaining({ taskId: 'task-1', message: expect.stringContaining('Unit') }));
+  });
+
+  it('holds the message for an agent that is still starting, and says it was sent', async () => {
+    const { context, submitContent } = makeContext({ id: 'session-1', writable: true, startPending: true });
+    await expect(sendFailedPrChecks(context, 'task-1', 'proj-1')).resolves.toEqual({ outcome: 'sent', count: 1 });
+    expect(submitContent).not.toHaveBeenCalled();
+    expect(hoisted.holdTaskMessage).toHaveBeenCalledWith(context, expect.objectContaining({ taskId: 'task-1', sentToSession: 'session-1' }));
   });
 
   it('sends a check whose log will not download as its link and the reason, never failing the send', async () => {

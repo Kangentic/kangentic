@@ -420,10 +420,11 @@ async function runBackgroundPaste(
     });
     report('unconfirmed');
   } catch (error) {
+    // The paste engine says when it stopped before writing a byte (superseded
+    // behind a tool call, or held there until the session exited): then nothing
+    // of the message reached the agent.
+    if (error instanceof PasteSubmitError && (error.beforeWrite || error.heldStage === 'writing')) pasteStarted = false;
     if (signal.aborted) {
-      // The paste engine says when it stopped before writing a byte (held
-      // behind a tool call, say): then nothing of the message reached the agent.
-      if (error instanceof PasteSubmitError && error.beforeWrite) pasteStarted = false;
       report('cancelled', SUPERSEDED_REASON);
       return;
     }

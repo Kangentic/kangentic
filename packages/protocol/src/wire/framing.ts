@@ -93,6 +93,9 @@ export const NOT_GRANTED_ERROR_CODE: CapabilityErrorCode = 'not-granted';
 /** The `code` on a `move-task` that would delete unsaved work and was not confirmed. */
 export const UNSAVED_WORK_ERROR_CODE: CapabilityErrorCode = 'unsaved-work';
 
+/** The `code` on a `send-user-message` to an agent that is still starting, when the desktop cannot hold the message for it. */
+export const SESSION_STARTING_ERROR_CODE: CapabilityErrorCode = 'session-starting';
+
 const UNSUPPORTED_VERB_ERROR_NAME = 'UnsupportedVerbError';
 
 /**
