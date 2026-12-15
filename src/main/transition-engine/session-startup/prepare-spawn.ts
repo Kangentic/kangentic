@@ -348,7 +348,7 @@ async function prepareSpawnWithPull(hostFilePull: HostFilePull, input: {
       expiredLastActiveAt = lastActiveAt;
       console.log(
         `[SESSION_RECOVERY] Resume replaced by a fresh session for task ${task.id.slice(0, 8)}:`
-        + ` agent session ${resumedAgentSessionId.slice(0, 8)} was deleted by ${adapter.displayName}`,
+        + ` the ${adapter.displayName} conversation ${resumedAgentSessionId.slice(0, 8)} is gone`,
       );
       // Startup carries no task template on any session, main or isolated, and
       // a column message it owes is withheld behind a recap, as the board path

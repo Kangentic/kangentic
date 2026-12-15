@@ -374,9 +374,11 @@ export interface FolderAccountSupport extends AccountSupportBase {
   homeLoginsKeptApart?: boolean;
   sharedEntries: readonly SharedEntry[];
   /**
-   * Copies what a conversation keeps in a home's own folder (an `own-dir` entry) into the home a
-   * resume runs on, from whichever home holds the newest copy. Runs on every resume once the
-   * account is chosen and its folder is ready. Best effort: a failure never stops the spawn.
+   * Copies what a resume needs into the home it runs on: the conversation itself, when it is only in
+   * a home the CLI no longer reads, and what it keeps in a home's own folder (an `own-dir` entry),
+   * from whichever home holds the newest copy. Runs on every resume once the account is chosen and
+   * its folder is ready, for a single login too. The account service logs a failure and the spawn
+   * goes on.
    */
   carryConversation?(input: ConversationCarryInput): Promise<void>;
   /**

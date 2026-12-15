@@ -1001,11 +1001,11 @@ function batchShimReportTagsOf(session: ManagedSession): Record<string, string> 
  * no cause says who wrote it, when it can: a shell's refusal of the typed line
  * and an agent that ran and left read the same.
  *
- * The one reading for every reader: the launch report, and the agent-absence
- * sweep's check for a launch whose output already names its cause
- * (`SessionManager.checkPendingLaunchOutput`). Both halves are told the same typed
- * line and whether a person typed, so the tags describe the line that decided the
- * class. A resuming launch asks its adapter about the conversation it resumed.
+ * Every reader of a launch's output calls this one: the launch report, and
+ * `SessionManager.checkPendingLaunchOutput`, which ends a launch early on it. The
+ * class and its tags get the same typed line and whether a person typed, so the
+ * tags describe the line that decided. A resuming launch asks its adapter about
+ * the conversation it resumed.
  */
 export function classifiedOutputOf(session: ManagedSession, rawScrollback: string): { outputClass: LaunchOutputClass; readTags: LaunchTags } {
   const { agentParser, typedLine } = session;

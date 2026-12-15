@@ -10,10 +10,12 @@
  *    from the reported path. It holds one folder per project.
  *  - `home/` is what `os.homedir()` returns, so the readers' locator
  *    (`resolveClaudeTranscriptFile`) looks under `home/.claude/projects/`, a
- *    root that is deliberately NOT the one the folder scan reads. That keeps
- *    each negative case honest: only the step under test can return false.
+ *    root that is deliberately NOT the one derived from the reported path.
+ *  - The home Claude runs in is `home/.claude` too, unless a case points
+ *    `CLAUDE_CONFIG_DIR` somewhere else (`runInAnEmptyInheritedHome`). The
+ *    locator cases do, or the search of the running home would answer first.
  *
- * Every negative case ends with a control that removes the thing that made it
+ * The negative cases end with a control that removes the thing that made them
  * negative and expects true, so a false never comes from another step.
  */
 
@@ -80,6 +82,13 @@ function writeTranscript(filePath: string): void {
   fs.writeFileSync(filePath, TRANSCRIPT_BODY, 'utf8');
 }
 
+/** Claude runs in a home that holds nothing, so a file under `home/.claude` is one only the readers find. */
+function runInAnEmptyInheritedHome(): void {
+  const inheritedHome = path.join(workDir, 'inherited-home');
+  fs.mkdirSync(path.join(inheritedHome, 'projects', '-other-project'), { recursive: true });
+  vi.stubEnv('CLAUDE_CONFIG_DIR', inheritedHome);
+}
+
 describe('proveClaudeConversationGone - the baseline the negative cases flip', () => {
   it('is true when the reported file is gone and no project folder holds it', async () => {
     await expect(prove()).resolves.toBe(true);
@@ -104,18 +113,20 @@ describe('proveClaudeConversationGone - the baseline the negative cases flip', (
 });
 
 describe('proveClaudeConversationGone - the cwd locator path', () => {
+  beforeEach(runInAnEmptyInheritedHome);
+
   it('is false when the locator path for the cwd exists while the reported path is gone', async () => {
     // The adapter itself would look here first. A file at this path means the
     // conversation resumes, whatever the reported path says.
     const locatorPath = locateClaudeTranscriptFile(AGENT_SESSION_ID, cwd);
     expect(locatorPath.startsWith(tempHome)).toBe(true);
-    // The locator's projects root is not the one the folder scan reads, so the
-    // scan cannot be what answers false.
+    // The locator's projects root is neither root the proof searches itself, so
+    // neither search can be what answers false.
     expect(path.dirname(path.dirname(locatorPath))).not.toBe(projectsRoot);
     writeTranscript(locatorPath);
     expect(fs.existsSync(reportedPath)).toBe(false);
 
-    await expect(prove()).resolves.toBe(false);
+    await expect(answer()).resolves.toEqual({ gone: false, refusedBy: 'other_home' });
 
     // Control: with the locator's file removed the same call proves it gone.
     fs.rmSync(locatorPath);
@@ -126,30 +137,32 @@ describe('proveClaudeConversationGone - the cwd locator path', () => {
 describe('proveClaudeConversationGone - the path every reader opens', () => {
   // The readers find a conversation wherever Claude wrote it
   // (transcript-locator.ts): a resume from another folder keeps appending to
-  // the file under the folder it started in. Each file below sits under the
-  // HOME root, which the folder scan never reads, so only that step can answer.
+  // the file under the folder it started in. Each file below sits under
+  // `home/.claude`, which neither search reads while Claude runs in another
+  // home, so only the readers' step can answer.
+  beforeEach(runInAnEmptyInheritedHome);
 
   it('is false when the conversation is under a parent folder of the cwd', async () => {
     const projectRoot = path.join(workDir, 'project');
     const worktreeCwd = path.join(projectRoot, '.kangentic', 'worktrees', '918');
     const rootFile = locateClaudeTranscriptFile(AGENT_SESSION_ID, projectRoot);
     writeTranscript(rootFile);
-    const proveFromWorktree = async (): Promise<boolean> => (await proveClaudeConversationGone({
+    const answerFromWorktree = () => proveClaudeConversationGone({
       agentSessionId: AGENT_SESSION_ID, reportedPaths: [reportedPath], cwd: worktreeCwd,
-    })).gone;
+    });
 
-    await expect(proveFromWorktree()).resolves.toBe(false);
+    await expect(answerFromWorktree()).resolves.toEqual({ gone: false, refusedBy: 'other_home' });
 
     // Control: with the root's file removed the conversation is gone.
     fs.rmSync(rootFile);
-    await expect(proveFromWorktree()).resolves.toBe(true);
+    await expect(answerFromWorktree()).resolves.toEqual({ gone: true });
   });
 
   it('is false when the conversation is under an unrelated folder of the home projects root', async () => {
     const elsewhere = locateClaudeTranscriptFile(AGENT_SESSION_ID, path.join(workDir, 'unrelated', 'folder'));
     writeTranscript(elsewhere);
 
-    await expect(prove()).resolves.toBe(false);
+    await expect(answer()).resolves.toEqual({ gone: false, refusedBy: 'other_home' });
 
     fs.rmSync(elsewhere);
     await expect(prove()).resolves.toBe(true);
@@ -406,6 +419,17 @@ describe('proveClaudeConversationGone - the home the resume runs in', () => {
     await expect(answer([accountPath])).resolves.toEqual({ gone: false, refusedBy: 'other_home' });
 
     fs.rmSync(leftBehind);
+    await expect(answer([accountPath])).resolves.toEqual({ gone: true });
+  });
+
+  it('says another home when the recorded account holds it under a renamed folder and nowhere else does', async () => {
+    const held = path.join(accountFolder, 'projects', '-work-project-renamed', TRANSCRIPT_FILE_NAME);
+    writeTranscript(held);
+    fs.rmSync(accountPath, { force: true });
+
+    await expect(answer([accountPath])).resolves.toEqual({ gone: false, refusedBy: 'other_home' });
+
+    fs.rmSync(held);
     await expect(answer([accountPath])).resolves.toEqual({ gone: true });
   });
 

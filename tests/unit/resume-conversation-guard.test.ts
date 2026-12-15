@@ -556,6 +556,22 @@ describe('assessResumeConversation - expired', () => {
     await expect(goneCheckWith(async () => false)).resolves.toBeUndefined();
   });
 
+  it('says which step refused for a conversation with no turn, so a resume that fails anyway can be told apart', async () => {
+    const record: ResumeLineageRecord = { id: RECORD_ID, transcript_path: transcriptPath, total_input_tokens: null, total_output_tokens: null, total_cost_usd: null };
+    const assessWith = (proveConversationGone: AgentAdapter['proveConversationGone']) => assessResumeConversationWithEvidence({
+      adapter: { ...adapterWithoutProof(), proveConversationGone } as AgentAdapter,
+      agentSessionId: AGENT_SESSION_ID, records: [record], cwd, projectPath,
+    });
+
+    const refused = await assessWith(async () => ({ gone: false, refusedBy: 'running_home' }));
+    expect(refused.verdict).toBe('unknown');
+    expect(refused.evidence).toMatchObject({ turns: 'no', transcript: 'missing', goneCheck: 'running_home' });
+
+    const proven = await assessWith(async () => ({ gone: true }));
+    expect(proven.verdict).toBe('never-started');
+    expect(proven.evidence).not.toHaveProperty('goneCheck');
+  });
+
   it('reads a missing-conversation mark only on the retiring record, and only for this conversation', async () => {
     const turns = { total_input_tokens: 9100, total_output_tokens: 300, total_cost_usd: 0.4 };
     const marked = { id: RECORD_ID, transcript_path: transcriptPath, ...turns, agent_session_id: AGENT_SESSION_ID, conversation_missing_at: '2026-12-15T09:00:00.000Z' };

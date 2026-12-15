@@ -1197,8 +1197,18 @@ describe('reportSessionLaunchFailure', () => {
     }
 
     const shells = [
-      { label: 'PowerShell 7', exited: launchCaptures.pwsh7PrintedAndExited, refusal: (word: string) => refusalOf(launchCaptures.pwsh7SplitLine, 'auto', word) },
-      { label: 'PowerShell 5.1', exited: launchCaptures.powershell51PrintedAndExited, refusal: (word: string) => refusalOf(launchCaptures.powershell51SplitLine, 'auto', word) },
+      {
+        label: 'PowerShell 7',
+        exited: launchCaptures.pwsh7PrintedAndExited,
+        refusal: (word: string) => refusalOf(launchCaptures.pwsh7SplitLine, 'auto', word),
+        otherFromBehindAListing: { other_from: 'agent_exited' },
+      },
+      {
+        label: 'PowerShell 5.1',
+        exited: launchCaptures.powershell51PrintedAndExited,
+        refusal: (word: string) => refusalOf(launchCaptures.powershell51SplitLine, 'auto', word),
+        otherFromBehindAListing: { other_from: 'unknown', other_unknown_by: 'user_typed' },
+      },
     ];
 
     async function sentTags(output: string, overrides: Partial<ManagedSession> = {}): Promise<Record<string, string>> {
@@ -1211,7 +1221,7 @@ describe('reportSessionLaunchFailure', () => {
       return reportHandledError.mock.calls[0][1];
     }
 
-    describe.each(shells)('$label', ({ exited, refusal }) => {
+    describe.each(shells)('$label', ({ exited, refusal, otherFromBehindAListing }) => {
       it('reads the agent\'s own failure line, not the word', async () => {
         const tags = await sentTags(exited.replace('Something the agent printed', AGENT_FAILURE) + refusal('mistyped'));
         expect(tags).toMatchObject({ output_class: 'unknown_option', user_input: 'yes' });
@@ -1229,6 +1239,14 @@ describe('reportSessionLaunchFailure', () => {
         const words = ['mistyped', 'misspelled', 'mistaken'].map(refusal).join('');
         const tags = await sentTags(exited.replace('Something the agent printed', AGENT_FAILURE) + words);
         expect(tags.output_class).toBe('unknown_option');
+      });
+
+      it('never says the shell refused the launch once a later command printed more than the final lines', async () => {
+        const prompt = exited.slice(exited.lastIndexOf('PS '));
+        const listing = Array.from({ length: 15 }, (_unused, index) => `listed-file-${index}.txt\r\n`).join('');
+        const tags = await sentTags(`${exited}${refusal('mistyped')}Get-ChildItem\r\n${listing}${prompt}`);
+        // PowerShell 7's one-line error leaves nothing that reads as a refusal of the launch. 5.1's error record does.
+        expect(tags).toMatchObject({ output_class: 'other', ...otherFromBehindAListing });
       });
 
       it('still reads command_not_found for a word of the typed line', async () => {
@@ -1256,6 +1274,8 @@ describe('reportSessionLaunchFailure', () => {
     const POSIX_TYPED_LINE = "clear; '/home/dev/.local/bin/claude' --permission-mode auto 'Fix the export button'";
     it.each([
       ['cmd', "'mistyped' is not recognized as an internal or external command,\r\noperable program or batch file.\r\n", 'cls & "C:\\Users\\dev\\claude.exe" --x', 'other'],
+      // cmd keeps the quotes around the term, and the line it was typed from may have none.
+      ['cmd refusing the launch\'s own quoted head', "'\"C:\\Users\\dev\\claude.exe\"' is not recognized as an internal or external command,\r\noperable program or batch file.\r\n", 'cls & C:\\Users\\dev\\claude.exe --x', 'command_not_found'],
       ['zsh', 'zsh: command not found: mistyped\r\n', POSIX_TYPED_LINE, 'other'],
       ['bash', 'bash: mistyped: command not found\r\n', POSIX_TYPED_LINE, 'other'],
       ['bash naming the head by its file name', 'bash: claude: command not found\r\n', POSIX_TYPED_LINE, 'command_not_found'],

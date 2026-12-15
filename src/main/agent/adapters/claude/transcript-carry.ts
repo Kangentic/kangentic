@@ -2,9 +2,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { isSamePath } from '../../../shared/paths';
+import { renameWithRetry } from '../../../fs/directory-move';
 import type { ConversationCarryInput } from '../../../accounts/account-support';
 import { builtinClaudeHomeDir } from './claude-json-lock';
-import { carryClaudePlanFiles, findTranscript, SESSION_ID_PATTERN } from './plan-carry';
+import { findTranscriptInHome, SESSION_ID_PATTERN } from './home-transcript';
+import { carryClaudePlanFiles } from './plan-carry';
 
 /**
  * A conversation held only in `~/.claude`, copied into the home its resume reads (Sentry
@@ -23,8 +25,8 @@ import { carryClaudePlanFiles, findTranscript, SESSION_ID_PATTERN } from './plan
  */
 export async function carryClaudeTranscript(input: ConversationCarryInput, builtinHome = builtinClaudeHomeDir()): Promise<void> {
   if (!SESSION_ID_PATTERN.test(input.agentSessionId) || isSamePath(builtinHome, input.defaultHome)) return;
-  if (await findTranscript(input.defaultHome, input.cwd, input.agentSessionId)) return;
-  const source = await findTranscript(builtinHome, input.cwd, input.agentSessionId);
+  if (await findTranscriptInHome(input.defaultHome, input.cwd, input.agentSessionId)) return;
+  const source = await findTranscriptInHome(builtinHome, input.cwd, input.agentSessionId);
   if (!source) return;
 
   const targetFolder = path.join(input.defaultHome, 'projects', path.basename(path.dirname(source)));
@@ -37,9 +39,11 @@ export async function carryClaudeTranscript(input: ConversationCarryInput, built
   const partial = path.join(targetFolder, `${input.agentSessionId}.${randomUUID()}.partial`);
   try {
     await fs.promises.copyFile(source, partial);
-    await fs.promises.rename(partial, path.join(targetFolder, path.basename(source)));
+    // Windows holds a file that was just written while a scanner reads it.
+    await renameWithRetry(partial, path.join(targetFolder, path.basename(source)));
   } catch (error) {
-    await fs.promises.rm(partial, { force: true });
+    // report-ok: the copy's own failure is thrown below. A `.partial` left behind is a file Claude never reads.
+    await fs.promises.rm(partial, { force: true }).catch(() => undefined);
     throw error;
   }
 }

@@ -1161,7 +1161,7 @@ export class TransitionEngine {
         const onMainSession = isolatedSwimlaneId === null;
         console.log(
           `[spawnAgent] Resume replaced by a fresh session for task ${task.id.slice(0, 8)}:`
-          + ` agent session ${resumedAgentSessionId.slice(0, 8)} was deleted by ${adapter.displayName}`
+          + ` the ${adapter.displayName} conversation ${resumedAgentSessionId.slice(0, 8)} is gone`
           + ` (last active ${lastActiveAt ?? 'unknown'})`,
         );
         // `forceFresh` retires the old record (kept, marked exited) and

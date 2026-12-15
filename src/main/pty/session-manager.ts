@@ -5132,9 +5132,9 @@ export class SessionManager extends EventEmitter {
    * names a cause, then ask the sweep to look now: a missing CLI path, a
    * conversation the CLI could not find, or a line the shell refused is a
    * failed launch whatever the clock says, and the person should not wait two
-   * minutes for its notice. The same classifier as the launch report
-   * (`classifiedOutputOf`), so the two cannot disagree. It only looks. The
-   * sweep reports once, when it judges.
+   * minutes for its notice. `classifiedOutputOf` reads it, as it does for the
+   * launch report, so a word a person mistyped does not end the launch here
+   * either. It only looks. The sweep reports once, when it judges.
    *
    * Called at the grace and on new output after it. One read at a time, then a
    * cooldown (`launchOutputCheckIntervalMs`); output that lands meanwhile is
