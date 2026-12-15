@@ -144,6 +144,8 @@ describe('artifactPlatformOf', () => {
     ['a Sentry issue list', 'https://acme.sentry.io/issues/'],
     ['a Sentry alert rule under the issues path', 'https://acme.sentry.io/issues/alerts/rules/details/12/'],
     ['a Sentry issue list in the organization path', 'https://sentry.io/organizations/acme/issues/'],
+    ['a Sentry issue id that runs into other text', 'https://acme.sentry.io/issues/7899985131abc'],
+    ['a Sentry API endpoint', 'https://us.sentry.io/api/0/issues/7899985131/'],
     ['Excalidraw with no drawing in the fragment', 'https://excalidraw.com/'],
     ['a host that only ends like Figma', 'https://notfigma.com/design/abc123/x'],
     ['the bare domain of a wildcard pattern', 'https://framer.app/'],
@@ -187,6 +189,10 @@ describe('artifactPlatformOf', () => {
     ['sentry', 'an event inside an issue', 'https://acme.sentry.io/issues/7899985131/events/0123456789abcdef0123456789abcdef/'],
     ['sentry', 'an issue filtered by project', 'https://acme.sentry.io/issues/7899985131?project=42'],
     ['sentry', 'an issue in the organization path', 'https://sentry.io/organizations/acme/issues/7899985131/'],
+    ['sentry', 'an issue by its short id in the organization path', 'https://sentry.io/organizations/acme/issues/DESKTOP-7R/'],
+    ['sentry', 'an issue in the organization path on a region host', 'https://us.sentry.io/organizations/acme/issues/7899985131/'],
+    ['sentry', 'an issue in the older path with the organization first', 'https://sentry.io/acme/issues/DESKTOP-7R/'],
+    ['sentry', 'an issue in the older path with organization and project', 'https://sentry.io/acme/web/issues/7899985131/'],
   ])('recognises a %s link: %s', (id, _shape, link) => {
     expect(artifactPlatformOf(link)?.id).toBe(id);
   });
