@@ -55,8 +55,8 @@ hand edit made meanwhile is overwritten.
 On Windows a save can also meet Kangentic's own background read of the file. Windows refuses a rename
 onto an open file, and a retry that blocks main's thread keeps that read from ever closing it (Sentry
 DESKTOP-7N). So `src/main/open-reads.ts` records the async reads of files main also writes, and
-`saveProjectOverrides()` writes once the read closes. It returns `true` then, and
-`projectOverridesWritten()` resolves with whether the write landed. At quit nothing can close the read,
+`saveProjectOverrides()` writes once the read closes. It returns `true` at once when the write is
+queued, and `projectOverridesWritten()` resolves with whether the write landed. At quit nothing can close the read,
 so the flush writes straight onto the file, the one project settings write that is not atomic. A
 project whose `.kangentic` folder was removed while a write waited is not rebuilt, at the read's
 close or at quit.
