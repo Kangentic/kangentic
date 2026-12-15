@@ -933,7 +933,8 @@ describe('a running workflow task whose turn ends without its step done', () => 
 
     expect(notifyDesktop).toHaveBeenCalledTimes(1);
     expect(notifyDesktop).toHaveBeenCalledWith(expect.objectContaining({ kind: 'waiting', sessionId: SESSION_ID, reason: OWNER_QUESTION }));
-    expect(notifyPhone).toHaveBeenCalledWith(expect.objectContaining({ detail: `Waiting on you: ${OWNER_QUESTION}` }));
+    // The phone's notice names the waiting session, so it can wait for the task's Design agent (#1457).
+    expect(notifyPhone).toHaveBeenCalledWith(expect.objectContaining({ detail: `Waiting on you: ${OWNER_QUESTION}`, waitingSessionId: SESSION_ID }));
     expect(isUnderWorkflowRecovery(taskId)).toBe(false);
     // Only the owner can settle it, so the card wears the pennant.
     expect(sessionManager.setTaskStopped).toHaveBeenLastCalledWith(taskId, 'turn');

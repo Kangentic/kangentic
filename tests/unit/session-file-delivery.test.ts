@@ -65,6 +65,13 @@ describe('a file pasted or dropped on a terminal', () => {
     expect(fs.existsSync(host.copied[0])).toBe(false);
   });
 
+  it('is refused over 50 MB, before anything is copied', async () => {
+    // Set the length without writing the bytes: only the size is read before the refusal.
+    fs.truncateSync(dropped, 50 * 1024 * 1024 + 1);
+    await expect(copyFileToSessionHost(contextFor(), sessionId, dropped)).rejects.toThrow('The file is over 50 MB.');
+    expect(host.copied).toEqual([]);
+  });
+
   it('is refused when it is a folder or is gone', async () => {
     await expect(copyFileToSessionHost(contextFor(), sessionId, root)).rejects.toThrow('Only files can be copied to the host.');
     await expect(copyFileToSessionHost(contextFor(), sessionId, path.join(root, 'gone.png'))).rejects.toThrow('The file could not be read.');
