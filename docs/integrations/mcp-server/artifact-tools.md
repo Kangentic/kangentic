@@ -148,7 +148,10 @@ section keeps the height it reached, and scrolls once it is made live. A board i
 it live; Esc, a click outside it, or its Live button puts it back. The canvas has an edge: a pan
 stops where the boards and their padding end (`clampPan` in `view-math.ts`), so no empty space opens
 past them. Along an axis where the boards fit, the view does not move at all: centered across, at the
-top, and centered when only the padding is cut off, so no pan shows padding alone. A view the renderer restores is taken again as the boards grow, so it lands where the user
+top, and centered when only the padding is cut off, so no pan shows padding alone. Every board starts
+at the canvas's one left edge, whatever its width. Fit width zooms the widest board to the view, up to
+100%. Fit view zooms until every board shows, under the usual 10% floor when that takes it, and that
+zoom is then the lowest the canvas goes. A view the renderer restores is taken again as the boards grow, so it lands where the user
 left it once the boards are tall enough, unless the user moves the view first.
 
 The Artifacts view hosts the viewer in a `<webview>` on its own in-memory partition,
@@ -296,6 +299,11 @@ whose only board is that file, so an HTML file the canvas does not list draws li
 saved version's own address is untouched. A folder of loose HTML files, with no `canvas.json` and
 no `index.html`, is pictured only this way, and a call that names no `file` is answered with the
 folder's HTML files.
+
+**Frames that did not load.** A board is sandboxed, so it cannot frame another file of its artifact
+or a site: the file's `frame-ancestors` and the board's own policy refuse it, and the frame stays
+blank. The still page collects each subframe's failed load (`withArtifactStillPage`), and the reply
+names them and says to put the frame's markup in the board itself. `data.failedFrames` lists them.
 
 **One at a time.** Every picture, a card's and the Timeline's included, is drawn in one queue
 (`inCaptureOrder`), each in a hidden page of its own. Ten drawn at once made Chromium fail one

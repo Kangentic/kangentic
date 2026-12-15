@@ -1,5 +1,6 @@
+import { isActive } from '../activity-engine/activity-state';
 import { isLiveSessionStatus } from './session-liveness';
-import type { SessionStatus, ShellPaneOwner } from '../types';
+import type { ActivityState, SessionStatus, ShellPaneOwner } from '../types';
 
 /**
  * Who owns a live session, in one place.
@@ -32,6 +33,25 @@ export interface SessionOwnerFields {
 /** The Artifacts view's Design agent: hidden, transient, owned by a task it is not the agent of. */
 export function isDesignAgentSession(session: SessionOwnerFields): boolean {
   return !!session.designAgentFor;
+}
+
+/**
+ * Whether this session is a Design agent at work. Its task reads as working meanwhile (#1457):
+ * the board's mark, the app badge and the idle notices all ask this one question.
+ */
+export function isWorkingDesignAgent(
+  session: SessionOwnerFields & { status: SessionStatus },
+  activity: ActivityState | undefined,
+): boolean {
+  return isDesignAgentSession(session) && session.status === 'running' && isActive(activity);
+}
+
+/**
+ * Whether an agent finished its turn and waits on the owner. What a Design agent at work holds back
+ * is told once this is true again: a prompt is not it, because a prompt is never held.
+ */
+export function waitsAfterItsTurn(session: { status: SessionStatus } | undefined, activity: ActivityState | undefined): boolean {
+  return session?.status === 'running' && activity === 'idle';
 }
 
 /** A workflow's own agent (the Workflows view's agent pane). */

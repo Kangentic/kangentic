@@ -113,6 +113,8 @@ describe('task-detail ownership stays derived', () => {
       'src/renderer/components/monitor/useMonitorDetailOwnership.ts',
       // Mounted by AppLayout and by the detached Workflows root, never by the page.
       'src/renderer/components/workflows/useWorkflowsDetailOwnership.ts',
+      // Mounted by the popped-out task's root, for the life of its window.
+      'src/renderer/pop-out/useTaskPopOutOwnership.ts',
       'src/renderer/window-manager/components/WindowLayer.tsx',
     ];
     const callSites: string[] = [];

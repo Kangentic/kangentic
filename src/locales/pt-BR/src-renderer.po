@@ -675,7 +675,7 @@ msgctxt "mouse button, drawn as a key chip after Ctrl or Cmd"
 msgid "Click"
 msgstr "Clique"
 
-#: src/renderer/pop-out/PopOutWindowFrame.tsx
+#: src/renderer/pop-out/PopOutWindowControls.tsx
 #, fuzzy
 msgid "Close"
 msgstr "Fechar"
@@ -1037,6 +1037,11 @@ msgstr "Não foi possível salvar o layout"
 #, fuzzy
 msgid "Couldn't save the task"
 msgstr "Não foi possível salvar a tarefa"
+
+#: src/renderer/utils/terminal-file-place.ts
+#, fuzzy
+msgid "Couldn't send the file to the host"
+msgstr "Não foi possível enviar o arquivo ao host"
 
 #: src/renderer/hooks/usePromptSender.ts
 #, fuzzy
@@ -1454,7 +1459,7 @@ msgstr "Processo principal alterado"
 msgid "Make a first commit so each task gets its own worktree."
 msgstr "Faça um primeiro commit para que cada tarefa tenha sua própria árvore de trabalho."
 
-#: src/renderer/pop-out/PopOutWindowFrame.tsx
+#: src/renderer/pop-out/PopOutWindowControls.tsx
 #, fuzzy
 msgid "Maximize"
 msgstr "Maximizar"
@@ -1490,7 +1495,7 @@ msgstr "O acesso ao microfone foi negado. Habilite-o nas configurações do sist
 msgid "Middle Click"
 msgstr "Clique do meio"
 
-#: src/renderer/pop-out/PopOutWindowFrame.tsx
+#: src/renderer/pop-out/PopOutWindowControls.tsx
 #, fuzzy
 msgid "Minimize"
 msgstr "Minimizar"
@@ -2097,6 +2102,11 @@ msgstr "Conta trocada"
 msgid "Switching account"
 msgstr "Trocando de conta"
 
+#: src/renderer/pop-out/useTaskPopOutOwnership.ts
+#, fuzzy
+msgid "Task"
+msgstr "Tarefa"
+
 #: src/renderer/stores/board-store/task-completion-slice.ts
 #, fuzzy
 msgid "Task completed"
@@ -2292,7 +2302,7 @@ msgstr "Este projeto não está mais no Kangentic."
 msgid "This task is no longer available."
 msgstr "Esta tarefa não está mais disponível."
 
-#: src/renderer/pop-out/roots/PopOutArtifactsRoot.tsx
+#: src/renderer/pop-out/roots/PopOutTaskDetailRoot.tsx
 msgid "This task is no longer on the board"
 msgstr ""
 

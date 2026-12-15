@@ -14,6 +14,7 @@ import { ActivityMark } from '../ActivityMark';
 import { titleRowMark } from '../board/agent-wait';
 import { useActivityReasonTip } from '../board/useActivityReasonTip';
 import { useTaskProgress } from '../../utils/task-progress';
+import { shownActivitySessionId } from '../../stores/session-store/design-agent-session';
 import { slugify } from '../../utils/slugify';
 import { shellDisplayName } from '../../utils/shell-display-name';
 import { derivePanelSessions } from '../../utils/panel-sessions';
@@ -45,7 +46,6 @@ export function TerminalPanel({ collapsed = false, showContent = true, onToggleC
   const dialogSessionIds = useSessionStore((s) => s.dialogSessionIds);
   const remoteDetailTaskIds = useSessionStore((s) => s.remoteDetailTaskIds);
   const mobileTerminalStreamedSessionIds = useSessionStore((s) => s.mobileTerminalStreamedSessionIds);
-  const terminalsElsewhere = useSessionStore((state) => state.terminalsElsewhere);
 
   // Which sessions the panel shows a tab for. `active` is every running,
   // non-transient session for this project; `owned` is the ones a task-detail
@@ -67,9 +67,8 @@ export function TerminalPanel({ collapsed = false, showContent = true, onToggleC
       dialogSessionIds,
       remoteDetailTaskIds,
       mobileTerminalStreamedSessionIds,
-      terminalsElsewhere,
     }),
-    [allSessions, currentProjectId, dialogSessionIds, remoteDetailTaskIds, mobileTerminalStreamedSessionIds, terminalsElsewhere],
+    [allSessions, currentProjectId, dialogSessionIds, remoteDetailTaskIds, mobileTerminalStreamedSessionIds],
   );
 
   // Narrow the activity selector to only the panel's visible sessions.
@@ -337,7 +336,7 @@ interface SessionTabProps {
  */
 function SessionTab({ session, label, selected, shellName, onSelect, onOpenDetail }: SessionTabProps) {
   const displayState = useTaskProgress(session.taskId, session.id);
-  const activityReason = useSessionStore((state) => state.sessionActivityReason[session.id]);
+  const activityReason = useSessionStore((state) => state.sessionActivityReason[shownActivitySessionId(state, session.taskId, session.id)]);
   const { mark, isIdle, isThinking, toneClass } = titleRowMark(displayState, activityReason);
   const { tipText, icon, accessibleName } = useActivityReasonTip({ activityReason, isIdle, isThinking });
   // The two lines are each already translated; the Tooltip keeps the newline.

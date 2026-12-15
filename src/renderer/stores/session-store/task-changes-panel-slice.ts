@@ -1,7 +1,9 @@
 import { type StateCreator } from 'zustand';
+import { isTaskPoppedOut } from '../../pop-out/task-popped-out';
 import { useProjectStore } from '../project-store';
 import type { ArtifactsPlace, ChangesFileGroup, ConversationTabRequest, GitDiffScope, Task, TaskDetailViewState } from '../../../shared/types';
 import type { SessionStore } from './types';
+import { isViewerFit } from '../../../shared/artifacts/artifact-viewer-protocol';
 import type { BrowserCrashKind } from '../../../shared/browser/browser-crash';
 import { sharedModuleState } from '../hmr-store-pin';
 import { reportRendererFailure } from '../../utils/renderer-failure';
@@ -302,6 +304,11 @@ export interface TaskChangesPanelSlice {
    * also re-runs after the HMR `vite:afterUpdate` board reload.
    */
   hydrateDetailViewStateForTasks: (tasks: Task[]) => void;
+  /**
+   * Drop everything above for one task and read it again from `task`, or only drop it when there
+   * is no task left. For a popped-out task whose window closed: that window saved its own view.
+   */
+  reloadDetailViewState: (taskId: string, task: Task | null) => void;
 }
 
 interface TaskChangesPanelModuleState {
@@ -314,6 +321,8 @@ interface TaskChangesPanelModuleState {
    */
   detailViewPendingSaves: Map<string, { state: TaskDetailViewState; projectId: string | null }>;
   detailViewSaveTimers: Map<string, ReturnType<typeof setTimeout>>;
+  /** Set only in a popped-out task's window. See {@link setDetailViewSaveProject}. */
+  saveProjectId: string | null;
 }
 
 /** Shared by every evaluation of this module (see `sharedModuleState`), so a
@@ -322,15 +331,15 @@ const taskChangesPanelModuleState = sharedModuleState<TaskChangesPanelModuleStat
   // @ts-expect-error -- Vite handles import.meta.hot; tsc's "module": "commonjs" doesn't support it
   import.meta.hot?.data,
   'taskChangesPanelModuleState',
-  () => ({ lastBrowserNavigateRequestId: 0, detailViewPendingSaves: new Map(), detailViewSaveTimers: new Map() }),
+  () => ({ lastBrowserNavigateRequestId: 0, detailViewPendingSaves: new Map(), detailViewSaveTimers: new Map(), saveProjectId: null }),
 );
 const { detailViewPendingSaves, detailViewSaveTimers } = taskChangesPanelModuleState;
 
 /** Debounce settle for persisting a task's detail-view-state blob to the DB. */
 const DETAIL_VIEW_SAVE_DEBOUNCE_MS = 500;
 
-/** Write a pending blob to the DB now, clearing its timer + pending entry. */
-function flushDetailViewSave(taskId: string): void {
+/** Write a pending blob to the DB now, clearing its timer + pending entry. Settles once main has stored it. */
+export async function flushDetailViewSave(taskId: string): Promise<void> {
   const timer = detailViewSaveTimers.get(taskId);
   if (timer) {
     clearTimeout(timer);
@@ -340,8 +349,21 @@ function flushDetailViewSave(taskId: string): void {
   if (!pending) return;
   detailViewPendingSaves.delete(taskId);
   if (typeof window !== 'undefined' && window.electronAPI?.tasks?.setDetailViewState) {
-    void window.electronAPI.tasks.setDetailViewState(taskId, pending.state, pending.projectId);
+    await window.electronAPI.tasks.setDetailViewState(taskId, pending.state, pending.projectId);
   }
+}
+
+/** Write every pending blob now: as a popped-out task's window closes, and on a hot update this module accepts. */
+export function flushAllDetailViewSaves(): void {
+  for (const taskId of [...detailViewPendingSaves.keys()]) void flushDetailViewSave(taskId);
+}
+
+/**
+ * Every save from this window goes to this project. For the popped-out task's window, which has
+ * no board of its own: the ambient project is the one the main window has open.
+ */
+export function setDetailViewSaveProject(projectId: string): void {
+  taskChangesPanelModuleState.saveProjectId = projectId;
 }
 
 /** Build the persisted blob for a task from the current slice state. */
@@ -414,11 +436,17 @@ function isNonTaskDetailViewId(entityId: string): boolean {
   return NON_TASK_DETAIL_VIEW_IDS.has(entityId) || NON_TASK_DETAIL_VIEW_PREFIXES.some((prefix) => entityId.startsWith(prefix));
 }
 
-/** A saved place the blob holds, checked field by field: the blob is JSON from disk. */
+/**
+ * A saved place the blob holds, checked field by field: the blob is JSON from disk. One with
+ * `fitted`, from before Fit width and Fit view were two, is dropped: the canvas opens in whichever
+ * fit suits it, as that one did.
+ */
 function isArtifactsPlace(value: unknown): value is ArtifactsPlace {
   if (typeof value !== 'object' || value === null) return false;
   const place = value as Record<string, unknown>;
   return typeof place.artifactId === 'string'
+    && place.fitted !== true
+    && (place.fit === undefined || isViewerFit(place.fit))
     && [place.x, place.y, place.zoom].every((part) => typeof part === 'number' && Number.isFinite(part));
 }
 
@@ -434,19 +462,32 @@ function isArtifactsPlace(value: unknown): value is ArtifactsPlace {
  */
 function scheduleDetailViewSave(taskId: string, get: () => SessionStore, projectIdOverride?: string): void {
   if (isNonTaskDetailViewId(taskId)) return;
-  const projectId = projectIdOverride ?? useProjectStore.getState().currentProject?.id ?? null;
+  const projectId = projectIdOverride ?? taskChangesPanelModuleState.saveProjectId ?? useProjectStore.getState().currentProject?.id ?? null;
+  // The task's own window saves its view now, and this window's copy is stale until that one closes.
+  if (projectId !== null && isTaskPoppedOut(projectId, taskId)) return;
   detailViewPendingSaves.set(taskId, { state: buildDetailViewBlob(get(), taskId), projectId });
   const existing = detailViewSaveTimers.get(taskId);
   if (existing) clearTimeout(existing);
-  detailViewSaveTimers.set(taskId, setTimeout(() => flushDetailViewSave(taskId), DETAIL_VIEW_SAVE_DEBOUNCE_MS));
+  detailViewSaveTimers.set(taskId, setTimeout(() => void flushDetailViewSave(taskId), DETAIL_VIEW_SAVE_DEBOUNCE_MS));
 }
 
-// HMR (Pattern A flavor): flush every pending save before this module is
-// replaced so an edit made mid-debounce is not lost on Fast Refresh.
+// HMR (Pattern A flavor): flush every pending save when an update accepts this module. Vite runs
+// no dispose for a module an importer accepts, so there the old module's own timers still save.
 // @ts-expect-error -- Vite handles import.meta.hot; tsc's "module": "commonjs" doesn't support it
-import.meta.hot?.dispose(() => {
-  for (const taskId of [...detailViewPendingSaves.keys()]) flushDetailViewSave(taskId);
-});
+import.meta.hot?.dispose(flushAllDetailViewSaves);
+
+function withoutTask(taskIds: Set<string>, taskId: string): Set<string> {
+  if (!taskIds.has(taskId)) return taskIds;
+  const rest = new Set(taskIds);
+  rest.delete(taskId);
+  return rest;
+}
+
+function omitTask<Value>(byTask: Record<string, Value>, taskId: string): Record<string, Value> {
+  if (!(taskId in byTask)) return byTask;
+  const { [taskId]: _removed, ...rest } = byTask;
+  return rest;
+}
 
 /**
  * UI state for the Task Detail dialog's terminal / right-panel area, keyed by
@@ -554,7 +595,7 @@ export const createTaskChangesPanelSlice: StateCreator<SessionStore, [], [], Tas
 
   setArtifactsPlace: (taskId, place) => {
     const previous = get().artifactsPlace[taskId];
-    if (previous && previous.artifactId === place.artifactId && previous.x === place.x && previous.y === place.y && previous.zoom === place.zoom && (previous.fitted ?? false) === (place.fitted ?? false)) return;
+    if (previous && previous.artifactId === place.artifactId && previous.x === place.x && previous.y === place.y && previous.zoom === place.zoom && previous.fit === place.fit) return;
     set({ artifactsPlace: { ...get().artifactsPlace, [taskId]: place } });
     scheduleDetailViewSave(taskId, get);
   },
@@ -782,6 +823,33 @@ export const createTaskChangesPanelSlice: StateCreator<SessionStore, [], [], Tas
       set({ changesSelectedFile: { ...current, [taskId]: filePath }, changesSelectedGroup });
     }
     scheduleDetailViewSave(taskId, get);
+  },
+
+  reloadDetailViewState: (taskId, task) => {
+    const timer = detailViewSaveTimers.get(taskId);
+    if (timer) clearTimeout(timer);
+    detailViewSaveTimers.delete(taskId);
+    detailViewPendingSaves.delete(taskId);
+    const state = get();
+    set({
+      hydratedDetailViewTasks: withoutTask(state.hydratedDetailViewTasks, taskId),
+      changesOpenTasks: withoutTask(state.changesOpenTasks, taskId),
+      browserOpenTasks: withoutTask(state.browserOpenTasks, taskId),
+      artifactsOpenTasks: withoutTask(state.artifactsOpenTasks, taskId),
+      artifactsSelected: omitTask(state.artifactsSelected, taskId),
+      artifactsPlace: omitTask(state.artifactsPlace, taskId),
+      artifactsNotes: omitTask(state.artifactsNotes, taskId),
+      changesSelectedCommit: omitTask(state.changesSelectedCommit, taskId),
+      changesHistoryHeight: omitTask(state.changesHistoryHeight, taskId),
+      changesViewMode: omitTask(state.changesViewMode, taskId),
+      changesSelectedFile: omitTask(state.changesSelectedFile, taskId),
+      changesSelectedGroup: omitTask(state.changesSelectedGroup, taskId),
+      changesViewedFiles: omitTask(state.changesViewedFiles, taskId),
+      changesScope: omitTask(state.changesScope, taskId),
+      changesFileTreeWidth: omitTask(state.changesFileTreeWidth, taskId),
+      dividerRatio: omitTask(state.dividerRatio, taskId),
+    });
+    if (task) get().hydrateDetailViewStateForTasks([task]);
   },
 
   hydrateDetailViewStateForTasks: (tasks) => {

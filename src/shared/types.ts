@@ -29,7 +29,7 @@ import type {
 import type { GuestBrowserShortcut } from './browser/browser-pane-guest-shortcuts';
 import type { BrowserCrashKind } from './browser/browser-crash';
 import type { IssueTracker } from './issue-links/issue-reference';
-import type { ArtifactPickedElement } from './artifacts/artifact-viewer-protocol';
+import type { ArtifactPickedElement, ViewerFit } from './artifacts/artifact-viewer-protocol';
 import { PREVIOUS_TERMINAL_DEFAULTS } from './terminal/terminal-native-defaults';
 import {
   DEFAULT_AGENT_ACCOUNTS_CONFIG,
@@ -1084,6 +1084,20 @@ export interface ArtifactNoteInput {
   version?: number | 'original';
 }
 
+/** An image the owner put in the Design agent's message box: the saved PNG, numbered among the message's images. */
+export interface ArtifactImageInput {
+  number: number;
+  /** Where `clipboard.saveImage` put it on this computer. */
+  path: string;
+}
+
+/** A file copied to the host a terminal's session runs on. */
+export interface HostFile {
+  path: string;
+  /** The host's shell, whose quoting the pasted path takes. */
+  shellName: string;
+}
+
 /**
  * What the Artifacts view sends an agent. The text an agent reads is built in
  * main, in English: `notes` asks for the next version, and `edit` for v1 from
@@ -1096,6 +1110,8 @@ export interface ArtifactSendInput {
   /** The version the notes were written on. */
   version: number | 'original' | null;
   notes: ArtifactNoteInput[];
+  /** Images pasted or dropped into the message box. A `notes` send may carry images and no notes. */
+  images?: ArtifactImageInput[];
   /** The view with the marks drawn on it, as PNG base64, when it showed a canvas or page. */
   capturePngBase64?: string;
 }
@@ -1105,6 +1121,8 @@ export interface ArtifactSendResult {
   outcome: 'sent' | 'held';
   /** The session that took it, whose turn end ends the view's building state. */
   sessionId: string | null;
+  /** Images that did not go: their saved file is gone, or the project's host did not take them. A held message carries none. */
+  imagesNotSent?: number[];
 }
 
 /**
@@ -1131,8 +1149,8 @@ export interface ArtifactsPlace {
   x: number;
   y: number;
   zoom: number;
-  /** Fit view was on, so the canvas reopens fitted. */
-  fitted?: boolean;
+  /** This fit was on, so the canvas reopens in it. */
+  fit?: ViewerFit;
 }
 
 /** A local artifact was saved or deleted. `version` is the one saved, or null for a change that saved none. */
@@ -5319,8 +5337,8 @@ export interface MonitorSnapshot {
  * Where main decided a task detail should open. Mirrors `DetailDestination` in
  * src/main/task-detail/detail-owner-registry.ts, which owns the rules.
  */
-/** Which surface hosts a task detail. All three can live in the main window. */
-export type TaskDetailHost = 'board' | 'monitor' | 'workflows';
+/** Which surface hosts a task detail. All but `task-pop-out` can live in the main window. */
+export type TaskDetailHost = 'board' | 'monitor' | 'workflows' | 'task-pop-out';
 
 export interface TaskDetailOwner {
   webContentsId: number;
@@ -11063,11 +11081,6 @@ export interface ElectronAPI {
     onLiveLinkEscape: (callback: (webContentsId: number) => void) => () => void;
     /** A version was saved or something was deleted, by an agent or by the user. */
     onChanged: (callback: (event: LocalArtifactsChangedEvent) => void) => () => void;
-    /** The sessions whose terminals this window's drawer shows: the whole set, each time. */
-    holdTerminals: (sessionIds: string[]) => Promise<void>;
-    /** The sessions whose terminals the other windows' drawers show. */
-    terminalsElsewhere: () => Promise<string[]>;
-    onTerminalsElsewhere: (callback: (sessionIds: string[]) => void) => () => void;
     /** Opens Settings > Artifacts in the main window, for a popped-out view. */
     openSettings: () => Promise<void>;
     onSettingsRequested: (callback: () => void) => () => void;
@@ -11180,6 +11193,11 @@ export interface ElectronAPI {
      * computer cannot reach, or on a network share, answers false without being read.
      */
     resolveLinkPaths: (sessionId: string, printedPaths: string[]) => Promise<boolean[]>;
+    /**
+     * A file on this computer, copied to the SSH host the session runs on, with the path to paste
+     * there. Null for a session on this computer. Rejects when the copy did not land.
+     */
+    copyFileToHost: (sessionId: string, localPath: string) => Promise<HostFile | null>;
     /** Shows a path the session printed in the file manager. False when nothing is there. */
     revealLinkPath: (sessionId: string, printedPath: string) => Promise<boolean>;
     getScrollback: (sessionId: string) => Promise<string>;
@@ -12230,6 +12248,8 @@ export interface ElectronAPI {
      *  a decodable image (or the write failed). The drop path uses it for a
      *  format the agent CLI cannot take from a path. */
     saveImage: (pngBytes: Uint8Array) => Promise<string | null>;
+    /** A PNG `saveImage` or `readImage` wrote, as a data URL. Null for any other path, or once the file was cleaned up. */
+    readSavedImage: (filePath: string) => Promise<string | null>;
     writeText: (text: string) => Promise<void>;
   };
 

@@ -13,11 +13,13 @@
  * which its step check judges. A permission prompt always counts, and so does a
  * step the board has stopped (`automations/stopped-mark.ts`): its check found it
  * waiting on the user, or its recovery ran out, so only a person can move it.
+ * While a task's Design agent works, its agent's idle waits too, stopped or not.
  */
 import { requiresUserInteraction } from '../../shared/activity-engine/activity-state';
 import type { ActivityState, NotificationConfig } from '../../shared/types';
 import type { SessionManager } from '../pty/session-manager';
 import { isDesignAgentSession } from '../../shared/sessions/session-owner';
+import { tasksWithWorkingDesignAgent } from './design-agent-hold';
 
 /** The events that can change who is waiting. A reason refresh has its own filter. */
 const RECOUNT_EVENTS = ['activity', 'exit', 'session-changed', 'session-removed', 'pty-host-lost'] as const;
@@ -91,14 +93,17 @@ export class AppBadge {
 
     const { sessionManager, isSessionInOwnCall, isWorkflowStepTask } = this.options;
     const activity = sessionManager.getActivityCache();
+    const sessions = sessionManager.listSessions();
+    const designAgentWorks = tasksWithWorkingDesignAgent(sessions, activity);
     let count = 0;
-    for (const session of sessionManager.listSessions()) {
+    for (const session of sessions) {
       if (session.status !== 'running' || session.workflowId || isDesignAgentSession(session)) continue;
       const state = activity[session.id];
       if (!requiresUserInteraction(state)) continue;
       // activity-state-ok: granular, as in DesktopNotifier: only the idle half
       // belongs to the call or the step check, and a permission prompt counts.
       if (state === 'idle') {
+        if (designAgentWorks.has(session.taskId)) continue;
         if (isSessionInOwnCall(session.id)) continue;
         const reason = sessionManager.getActivityReason(session.id);
         const stopped = reason?.kind === 'idle' && reason.stopped === true;

@@ -349,6 +349,21 @@ describe('registerTaskDetailOwnershipHandlers - a background preview stays down 
     expect(ownerWindow.focus).toHaveBeenCalledTimes(1);
   });
 
+  it('a card click on a task in a window of its own raises that window and closes nothing', async () => {
+    const { ownerSender, survivorSender, requestOpenHandler } = await buildHarness();
+    const syncOwned = getSyncOwnedHandler();
+    syncOwned({ sender: ownerSender }, 'board', []);
+    syncOwned({ sender: ownerSender }, 'task-pop-out', [{ projectId: PROJECT_ID, taskId: TASK_ID }]);
+    ownerSender.send.mockClear();
+    const ownerWindow = stubOwnerWindow(ownerSender);
+
+    const destination = requestOpenHandler({ sender: survivorSender }, PROJECT_ID, TASK_ID, 'board');
+
+    expect(destination.kind).toBe('focused-existing');
+    expect(ownerWindow.focus).toHaveBeenCalledTimes(1);
+    expect(ownerSender.send).not.toHaveBeenCalled();
+  });
+
   // The unit tier builds with `__KANGENTIC_DEV__` false, as production does, so
   // an installed background check must change nothing: the guard is build-time.
   it('a production build raises it even with a background check installed', async () => {

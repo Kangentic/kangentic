@@ -51,6 +51,7 @@ import { readQueueSnapshot } from '../ipc/helpers/queue-snapshot';
 import { SpawnProgressFeed } from './spawn-progress-feed';
 import { PushRegistrationStore } from './push/push-registration-store';
 import { collectConnectedDeviceIds, PushNotifier } from './push/push-notifier';
+import { DesignAgentHold } from '../notifications/design-agent-hold';
 import { SpawnStallWatcher } from './push/spawn-stall-watcher';
 import { getProjectRepos } from '../ipc/helpers/project-repos';
 import { isRunningWorkflowStepTask } from '../workflows/workflow-home';
@@ -239,6 +240,7 @@ export class MobileBridgeService extends EventEmitter {
   readonly pushRegistrations = new PushRegistrationStore();
   /** Seals and sends E2E push notifications on permission/turn-complete/crash/plan/stall triggers. */
   private pushNotifier: PushNotifier | null = null;
+  private designAgentHold: DesignAgentHold | null = null;
   /** Fires PushNotifier.notifyTaskStalled() when a task's spawn sits in-flight past the stall threshold. */
   private spawnStallWatcher: SpawnStallWatcher | null = null;
   /**
@@ -328,7 +330,10 @@ export class MobileBridgeService extends EventEmitter {
       boardEvents: context.boardEvents,
     });
     this.sessionLifecycleFeed.start();
+    const designAgentHold = new DesignAgentHold(context.sessionManager);
+    this.designAgentHold = designAgentHold;
     this.pushNotifier = new PushNotifier({
+      holdForDesignAgent: designAgentHold.hold,
       sessionManager: context.sessionManager,
       registrationStore: this.pushRegistrations,
       boardEvents: context.boardEvents,
@@ -470,9 +475,14 @@ export class MobileBridgeService extends EventEmitter {
     this.pushNotifier?.notifyWorkflowComplete(input);
   }
 
-  /** Push a running workflow task that needs the user (a wait on them, a stall) to the paired phones. */
-  notifyWorkflowTask(input: { projectId: string; taskId: string; detail: string }): void {
+  /**
+   * Push a running workflow task that needs the user (a wait on them, a stall) to the paired phones.
+   * A wait names its session, and waits itself while the task's Design agent works.
+   */
+  notifyWorkflowTask(notice: { projectId: string; taskId: string; detail: string; waitingSessionId?: string }): void {
     if (!this.pushNotifier || !this.ipcContext) return;
+    const { waitingSessionId, ...input } = notice;
+    if (waitingSessionId && this.designAgentHold?.hold(waitingSessionId, () => this.notifyWorkflowTask(input))) return;
     const { taskTitle, swimlaneId } = this.readTaskForPush(this.ipcContext, input.projectId, input.taskId);
     this.pushNotifier.notifyWorkflowTask({ ...input, taskTitle, ...(swimlaneId !== undefined ? { swimlaneId } : {}) });
   }
@@ -1382,6 +1392,8 @@ export class MobileBridgeService extends EventEmitter {
     this.spawnProgressFeed = null;
     this.pushNotifier?.dispose();
     this.pushNotifier = null;
+    this.designAgentHold?.dispose();
+    this.designAgentHold = null;
     this.spawnStallWatcher?.dispose();
     this.spawnStallWatcher = null;
     this.cancelPairing('Mobile bridge service shutting down');

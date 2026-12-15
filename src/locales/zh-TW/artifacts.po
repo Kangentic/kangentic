@@ -27,6 +27,16 @@ msgstr ""
 msgid "{count, plural, one {# artifact} other {# artifacts}}"
 msgstr "{count, plural, other {# 個產物}}"
 
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#, fuzzy
+msgid "{imagesLeft, plural, one {Couldn't send # image} other {Couldn't send # images}}"
+msgstr "{imagesLeft, plural, other {無法傳送 # 張影像}}"
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#, fuzzy
+msgid "{missed, plural, one {Couldn't add # image} other {Couldn't add # images}}"
+msgstr "{missed, plural, other {無法新增 # 張影像}}"
+
 #: src/renderer/components/artifacts/view/ArtifactCard.tsx
 msgid "{name} {label}"
 msgstr ""
@@ -38,6 +48,11 @@ msgstr ""
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 msgid "A file not saved on this computer can be at most {limit}. Save it, then drop it from its folder."
 msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#, fuzzy
+msgid "A message takes up to {MAX_VIEW_IMAGES} images that can be read."
+msgstr "一則訊息最多可包含 {MAX_VIEW_IMAGES} 張可讀取的影像。"
 
 #: src/renderer/components/artifacts/ArtifactsField.tsx
 msgid "A task keeps at most {limit} artifacts. Remove one to add another."
@@ -232,6 +247,11 @@ msgstr ""
 msgid "Drop any file here"
 msgstr ""
 
+#: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
+#, fuzzy
+msgid "Drop to add it as a note"
+msgstr "放開以新增為筆記"
+
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 #, fuzzy
 msgid "Edit"
@@ -244,6 +264,11 @@ msgstr ""
 #: src/renderer/components/artifacts/view/ZoomControl.tsx
 msgid "Fit view"
 msgstr "適合畫面"
+
+#: src/renderer/components/artifacts/view/ZoomControl.tsx
+#, fuzzy
+msgid "Fit width"
+msgstr "符合寬度"
 
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 msgid "Got it"
@@ -264,6 +289,11 @@ msgstr ""
 #: src/renderer/components/artifacts/view/ArtifactCard.tsx
 msgid "Image"
 msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
+#, fuzzy
+msgid "Image {imageNumber}"
+msgstr "影像 {imageNumber}"
 
 #: src/renderer/components/artifacts/view/use-artifact-picture-menu.ts
 msgid "Image copied"
@@ -493,6 +523,11 @@ msgstr ""
 msgid "Show artifacts"
 msgstr ""
 
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#, fuzzy
+msgid "Still in the message box to send again."
+msgstr "仍在訊息框中，可再次傳送。"
+
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 msgid "Talk to the agent"
 msgstr ""
@@ -601,6 +636,11 @@ msgstr ""
 #, fuzzy
 msgid "Working"
 msgstr "執行中"
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#, fuzzy
+msgid "Your images wait in the message box until an agent runs."
+msgstr "影像會留在訊息框中，直到有代理執行。"
 
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 msgid "Zoom and pan"

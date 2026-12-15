@@ -25,6 +25,7 @@ import {
   VIEWER_MAX_STROKES,
   VIEWER_MAX_STROKE_POINTS,
   VIEWER_PRESSED_TOOLS,
+  isViewerFit,
   isViewerPdfFile,
   isViewerTool,
   type ViewerCommands,
@@ -37,6 +38,7 @@ import {
   type ViewerMarkPlace,
   type ViewerMarkPlaces,
   type ViewerPoint,
+  type ViewerFit,
   type ViewerRect,
   type ViewerShowFailure,
   type ViewerShowResult,
@@ -59,15 +61,18 @@ import {
   clampZoom,
   columnWidth,
   fitView,
+  fitWidth,
   headerScale,
   insetsAtZoom,
   initialView,
+  openFit,
   sanitizeView,
   startingBoardHeight,
   viewBetween,
   wheelPan,
   wheelZoom,
   zoomAt,
+  zoomFloor,
   type BoardSizing,
   type ViewState,
 } from './view-math';
@@ -157,9 +162,9 @@ let view: ViewState = { x: 0, y: 0, zoom: 1 };
 let glideFrame: number | null = null;
 /** Motion is off. The app says so; opened on its own, the browser's own preference does. */
 let reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-/** Fit view is on. A drag or a zoom turns it off. */
-let fitted = false;
-/** Boards that fit hold still where Fit view centered them, so turning it off moves nothing. A reset ends it. */
+/** The fit that is on. A drag or a zoom turns it off. */
+let fit: ViewerFit | null = null;
+/** Boards that fit hold still where a fit centered them, so turning it off moves nothing. A reset ends it. */
 let centered = false;
 /** Nobody has moved the view yet, so a version opens where `openView` puts it. */
 let opens = true;
@@ -252,9 +257,14 @@ let contentSize = { width: 0, height: 0 };
  */
 let restoreTarget: ViewState | null = null;
 
+/** The least this canvas zooms to, which Fit view on a tall one sets. */
+function leastZoom(): number {
+  return zoomFloor(contentSize.width, contentSize.height, canvas.clientWidth, canvas.clientHeight, insets);
+}
+
 /** `nextView` held to where the boards reach. */
 function heldView(nextView: ViewState): ViewState {
-  const zoom = clampZoom(nextView.zoom);
+  const zoom = clampZoom(nextView.zoom, leastZoom());
   const restTop = centered ? centeredTop(contentSize.height, canvas.clientHeight, zoom, insets) : null;
   return clampPan({ x: nextView.x, y: nextView.y, zoom }, contentSize.width, contentSize.height, canvas.clientWidth, canvas.clientHeight, insetsAtZoom(insets, zoom), restTop);
 }
@@ -265,7 +275,7 @@ function sameView(first: ViewState, second: ViewState): boolean {
 
 /** The view as the renderer keeps it. */
 function shownView(): ViewState {
-  return { x: view.x, y: view.y, zoom: view.zoom, ...(fitted ? { fitted } : {}) };
+  return { x: view.x, y: view.y, zoom: view.zoom, ...(fit ? { fit } : {}) };
 }
 
 function emitView(): void {
@@ -283,7 +293,7 @@ function applyView(nextView: ViewState, origin: 'user' | 'restore' | 'placed' = 
   const placed = origin === 'placed';
   if (!placed) {
     opens = false;
-    fitted = false;
+    fit = null;
     restoreTarget = origin === 'restore' ? { x: nextView.x, y: nextView.y, zoom: nextView.zoom } : null;
   }
   if (!moving && !waiting) {
@@ -325,45 +335,48 @@ function glideView(target: ViewState, whenThere?: () => void): void {
   glideFrame = window.requestAnimationFrame(step);
 }
 
-/** Fit view's place. A view being restored keeps its own, which only the boards' width being fitted uses. */
-function fittedView(): ViewState | null {
-  return fitView(restoreTarget ?? view, contentSize.width, contentSize.height, canvas.clientWidth, canvas.clientHeight, insets);
+/** Where `mode` puts the view. Fit width keeps the place down the canvas, or the one a view being restored asks for. */
+function viewFor(mode: ViewerFit, from: ViewState = restoreTarget ?? view): ViewState | null {
+  return mode === 'view'
+    ? fitView(contentSize.width, contentSize.height, canvas.clientWidth, canvas.clientHeight, insets)
+    : fitWidth(from, contentSize.width, contentSize.height, canvas.clientWidth, canvas.clientHeight, insets);
 }
 
 /** Fit the boards again. */
 function refit(): void {
-  const next = fittedView();
+  const next = fit ? viewFor(fit) : null;
   if (next && !sameView(next, view)) applyView(next, 'placed');
 }
 
-/** Turn Fit view on at once, for a version that opens fitted. */
-function fit(): void {
+/** Turn a fit on at once, for a version that opens in it. */
+function fitAtOnce(mode: ViewerFit): void {
   if (stillMode || pageShowing()) return;
-  fitted = true;
+  fit = mode;
   centered = true;
   refit();
   emitView();
 }
 
-/** Where a canvas opens: in Fit view, from the top when only its width fits. */
+/** Where a canvas opens: in Fit view, or in Fit width from the top when the whole of it would be too small to read. */
 function openView(): void {
   const home = homeView();
+  const mode = openFit(contentSize.width, contentSize.height, canvas.clientWidth, canvas.clientHeight, insets);
   // Beside the Original, home already shows both.
-  const whole = beside ? null : fitView(home, contentSize.width, contentSize.height, canvas.clientWidth, canvas.clientHeight, insets);
-  fitted = whole !== null;
-  centered = fitted;
-  applyView(whole ?? heldView(home), 'placed');
+  const opened = beside ? null : viewFor(mode, home);
+  fit = opened ? mode : null;
+  centered = opened !== null;
+  applyView(opened ?? heldView(home), 'placed');
 }
 
-/** Turn Fit view on and glide there. The view it ends at. */
-function glideToFit(): ViewState {
-  const target = stillMode || pageShowing() ? null : fittedView();
+/** Turn a fit on and glide there. The view it ends at. */
+function glideToFit(mode: ViewerFit): ViewState {
+  const target = stillMode || pageShowing() ? null : viewFor(mode);
   if (!target) return shownView();
   opens = false;
-  fitted = true;
+  fit = mode;
   centered = true;
   glideView(target);
-  return { ...target, fitted };
+  return { ...target, fit };
 }
 
 /** Glide back to 100%, at the top. The view it ends at. */
@@ -371,16 +384,16 @@ function resetView(): ViewState {
   if (stillMode || pageShowing()) return shownView();
   opens = false;
   centered = false;
-  fitted = false;
+  fit = null;
   restoreTarget = null;
   const target = heldView(homeView());
   glideView(target);
   return target;
 }
 
-/** Move the view by a scroll. One that moves nothing leaves Fit view on. */
+/** Move the view by a scroll. One that moves nothing leaves a fit on. */
 function scrollView(nextView: ViewState): void {
-  if (fitted && sameView(heldView(nextView), view)) return;
+  if (fit && sameView(heldView(nextView), view)) return;
   applyView(nextView);
 }
 
@@ -388,11 +401,11 @@ function scrollView(nextView: ViewState): void {
 function restoreView(value: unknown): boolean {
   const nextView = sanitizeView(value);
   if (!nextView) return false;
-  const wasFitted = isRecord(value) && value.fitted === true;
-  centered = wasFitted;
+  const keptFit = isRecord(value) && isViewerFit(value.fit) ? value.fit : null;
+  centered = keptFit !== null;
   applyView(nextView, 'restore');
-  if (wasFitted) {
-    fitted = true;
+  if (keptFit) {
+    fit = keptFit;
     refit();
     emitView();
   }
@@ -429,7 +442,7 @@ function reclampView(): void {
     openView();
     return;
   }
-  if (fitted) {
+  if (fit) {
     refit();
     return;
   }
@@ -464,14 +477,14 @@ function pinActionsInView(): void {
 function homeView(): ViewState {
   if (beside) {
     // Both show at once, since watching v1 take the Original's shape is the point.
-    const zoom = clampZoom(Math.min(1, canvas.clientWidth / contentSize.width));
+    const zoom = clampZoom(Math.min(1, canvas.clientWidth / contentSize.width), leastZoom());
     return { x: Math.round((canvas.clientWidth - contentSize.width * zoom) / 2), y: insetsAtZoom(insets, zoom).top, zoom };
   }
   return initialView(mounted.map((entry) => entry.board.width), canvas.clientWidth, insets.top);
 }
 
 function zoomAroundCenter(factor: number): void {
-  applyView(zoomAt(view, view.zoom * factor, canvas.clientWidth / 2, canvas.clientHeight / 2));
+  applyView(zoomAt(view, view.zoom * factor, canvas.clientWidth / 2, canvas.clientHeight / 2, leastZoom()));
 }
 
 function layoutBoards(): void {
@@ -479,7 +492,8 @@ function layoutBoards(): void {
   const width = columnWidth(mounted.map((entry) => entry.board.width));
   mounted.forEach((entry, index) => {
     entry.element.style.top = `${tops[index]}px`;
-    entry.element.style.left = `${CANVAS_PADDING + Math.round((width - entry.board.width) / 2)}px`;
+    // One left edge, so a narrow board lines up with the options over and under it.
+    entry.element.style.left = `${CANVAS_PADDING}px`;
     entry.frame.style.height = `${entry.sizing.height}px`;
   });
   const lastIndex = mounted.length - 1;
@@ -824,7 +838,7 @@ function applyBoardGesture(entry: MountedBoard, gesture: Record<string, unknown>
     const canvasBounds = canvas.getBoundingClientRect();
     const pointerX = frameBounds.left + gesture.x * view.zoom - canvasBounds.left;
     const pointerY = frameBounds.top + gesture.y * view.zoom - canvasBounds.top;
-    applyView(zoomAt(view, view.zoom * wheelZoom({ deltaMode: WheelEvent.DOM_DELTA_PIXEL, deltaY: gesture.deltaY }, canvas.clientHeight), pointerX, pointerY));
+    applyView(zoomAt(view, view.zoom * wheelZoom({ deltaMode: WheelEvent.DOM_DELTA_PIXEL, deltaY: gesture.deltaY }, canvas.clientHeight), pointerX, pointerY, leastZoom()));
   } else if (gesture.kind === 'escape') {
     // A key typed into the live board never reaches this document, so the board sends its Escape.
     setLive(null);
@@ -1326,7 +1340,7 @@ async function showMarks(): Promise<boolean> {
   const target = box ? viewShowing(view, box, canvas.clientWidth, canvas.clientHeight, insets) : null;
   if (!target) return false;
   opens = false;
-  fitted = false;
+  fit = null;
   restoreTarget = null;
   applyView(target, 'placed');
   await nextPaint();
@@ -1341,10 +1355,10 @@ function glideTo(number: unknown): boolean {
   const centerY = Number(badge.dataset.centerY);
   if (!Number.isFinite(centerX) || !Number.isFinite(centerY)) return false;
   const target = heldView(viewCenteredOn(view, { x: centerX, y: centerY }, canvas.clientWidth, canvas.clientHeight));
-  // One that moves nothing leaves Fit view on.
+  // One that moves nothing leaves a fit on.
   if (!sameView(target, view)) {
     opens = false;
-    fitted = false;
+    fit = null;
     restoreTarget = null;
   }
   glideView(target, () => popBadge(badge));
@@ -1437,7 +1451,7 @@ async function show(request: unknown): Promise<ViewerShowResult> {
   }
 
   hearMotion(request.reduceMotion);
-  const wasFitted = fitted;
+  const keptFit = fit;
   keepShownBoards();
   clearArtifact();
   if (!boards && isViewerPdfFile(request.pdf)) {
@@ -1466,8 +1480,8 @@ async function show(request: unknown): Promise<ViewerShowResult> {
       openView();
     } else {
       applyView(homeView());
-      // Every version opens fitted while Fit view is on.
-      if (wasFitted) fit();
+      // Every version opens in the fit that is on.
+      if (keptFit) fitAtOnce(keptFit);
     }
   }
   canvas.focus({ preventScroll: true });
@@ -1526,7 +1540,7 @@ canvas.addEventListener('wheel', (event) => {
   event.preventDefault();
   if (event.ctrlKey || event.metaKey) {
     const bounds = canvas.getBoundingClientRect();
-    applyView(zoomAt(view, view.zoom * wheelZoom(event, canvas.clientHeight), event.clientX - bounds.left, event.clientY - bounds.top));
+    applyView(zoomAt(view, view.zoom * wheelZoom(event, canvas.clientHeight), event.clientX - bounds.left, event.clientY - bounds.top, leastZoom()));
     return;
   }
   const scrolled = wheelPan(event, canvas.clientHeight);
@@ -1733,9 +1747,13 @@ const viewerApi: ViewerCommands = Object.freeze({
     hearMotion(motionOff);
     return resetView();
   },
-  fit: (motionOff: unknown): ViewState => {
+  fitView: (motionOff: unknown): ViewState => {
     hearMotion(motionOff);
-    return glideToFit();
+    return glideToFit('view');
+  },
+  fitWidth: (motionOff: unknown): ViewState => {
+    hearMotion(motionOff);
+    return glideToFit('width');
   },
   setInsets,
   zoomBy: (factor: unknown): void => {

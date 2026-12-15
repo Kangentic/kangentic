@@ -18,7 +18,6 @@ import { createPortal } from 'react-dom';
 import { useLingui } from '@lingui/react/macro';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { isActive, requiresUserInteraction } from '../../../../shared/activity-engine/activity-state';
-import { isLiveSessionStatus } from '../../../../shared/sessions/session-liveness';
 import { DEFAULT_PERMISSIONS, getPermissionLabel, type Session } from '../../../../shared/types';
 import { designAgentChoice } from '../../../../shared/artifacts/design-agent-choice';
 import { useSessionStore } from '../../../stores/session-store';
@@ -37,6 +36,7 @@ import { TerminalFindBar } from '../../terminal/TerminalFindBar';
 import { agentShortName } from '../../../utils/agent-display-name';
 import { modelRowLabel } from '../../../utils/format-tokens';
 import { findSessionForTask } from '../../../stores/session-store/session-index';
+import { selectDesignAgentSession } from '../../../stores/session-store/design-agent-session';
 import { ActivityMark } from '../../ActivityMark';
 import { agentActivityMark, agentWaitKind } from '../../board/agent-wait';
 import { pill } from '../../terminal/context-bar-pill';
@@ -56,13 +56,6 @@ const TAKING_UP_MS = 5_000;
 export function agentDrawerHeight(stored: number | null | undefined): number {
   if (typeof stored !== 'number' || !Number.isFinite(stored)) return AGENT_DRAWER_DEFAULT_HEIGHT;
   return Math.max(AGENT_DRAWER_MIN_HEIGHT, Math.round(stored));
-}
-
-/** The task's running Design agent, or null. */
-export function selectDesignAgentSession(sessions: readonly Session[], projectId: string, taskId: string): Session | null {
-  return sessions.find((session) => (
-    session.designAgentFor === taskId && session.projectId === projectId && isLiveSessionStatus(session.status)
-  )) ?? null;
 }
 
 /**
@@ -87,32 +80,6 @@ interface ArtifactAgentDrawerProps {
   designAgent: string | null;
   /** The task's own agent. */
   taskAgent: string | null;
-  /** In a window of its own: the main window holds the same terminal until told otherwise. */
-  detached: boolean;
-}
-
-/**
- * Popped out, an open drawer holds its session's terminal, and the main window
- * lets go of it: one PTY takes one xterm. Answers the session once main knows.
- */
-function useHeldTerminal(sessionId: string | null): string | null {
-  const [held, setHeld] = useState<string | null>(null);
-  useEffect(() => {
-    if (sessionId === null) return;
-    let cancelled = false;
-    const report = (sessionIds: string[]) => window.electronAPI.localArtifacts.holdTerminals(sessionIds).catch(() => {
-      // report-ok: main's IPC wrap reports a handler's rejection; the terminal shows either way
-    });
-    void report([sessionId]).then(() => {
-      if (!cancelled) setHeld(sessionId);
-    });
-    return () => {
-      cancelled = true;
-      setHeld(null);
-      void report([]);
-    };
-  }, [sessionId]);
-  return held;
 }
 
 /**
@@ -153,7 +120,7 @@ function useRunsOn(session: Session | null, agentName: string | null): string[] 
   return [agentShortName(agentName), model, effort, permission].filter((value): value is string => Boolean(value));
 }
 
-export function ArtifactAgentDrawer({ projectId, taskId, designAgent, taskAgent, detached }: ArtifactAgentDrawerProps) {
+export function ArtifactAgentDrawer({ projectId, taskId, designAgent, taskAgent }: ArtifactAgentDrawerProps) {
   const { t } = useLingui();
   const session = useSessionStore((state) => selectArtifactAgentSession(state.sessions, projectId, taskId, designAgent));
   const agentName = session?.designAgentFor ? session.designAgentName ?? designAgent : taskAgent;
@@ -193,8 +160,6 @@ export function ArtifactAgentDrawer({ projectId, taskId, designAgent, taskAgent,
     setPreviousSessionId(sessionId);
     setPhase('closed');
   }
-
-  const heldSessionId = useHeldTerminal(detached && phase !== 'closed' ? sessionId : null);
 
   const toggle = useCallback(() => {
     setSlides(true);
@@ -307,9 +272,7 @@ export function ArtifactAgentDrawer({ projectId, taskId, designAgent, taskAgent,
         </button>
         {phase !== 'closed' && (
           <div ref={bodyRef} className="relative overflow-hidden" style={{ height }} data-testid="artifact-agent-drawer-body">
-            {(!detached || heldSessionId === session.id) && (
-              <ArtifactAgentTerminal key={session.id} sessionId={session.id} shell={session.shell} agentName={agentName} />
-            )}
+            <ArtifactAgentTerminal key={session.id} sessionId={session.id} shell={session.shell} agentName={agentName} />
           </div>
         )}
       </div>

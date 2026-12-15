@@ -17,11 +17,13 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const listOpenMock = vi.fn<() => Promise<string[]>>();
 const setDetailViewStateMock = vi.fn();
+const getTaskDetailMock = vi.fn();
 
 (globalThis as Record<string, unknown>).window = {
   electronAPI: {
     popOut: { listOpen: listOpenMock },
     tasks: { setDetailViewState: setDetailViewStateMock },
+    monitor: { getTaskDetail: getTaskDetailMock },
   },
 };
 
@@ -95,6 +97,37 @@ describe('receivePopOutOpenSet', () => {
     receivePopOutOpenSet([CHANGES_KEY, 'stats']);
 
     expect([...useSessionStore.getState().changesOpenTasks]).toEqual(['t1']);
+  });
+
+  describe('a popped-out task', () => {
+    const TASK_KEY = 'task-detail:p1:t1';
+
+    it('takes the view its own window saved once that window closes, in place of the stale one', async () => {
+      useSessionStore.setState({
+        hydratedDetailViewTasks: new Set(['t1']),
+        artifactsOpenTasks: new Set(['t1']),
+        artifactsSelected: { t1: 'old-artifact' },
+      });
+      usePopOutStore.setState({ openInstanceKeys: { [TASK_KEY]: true } });
+      getTaskDetailMock.mockResolvedValue({ task: { id: 't1', detail_view_state: JSON.stringify({ artifactsOpen: true, artifactsSelected: 'new-artifact' }) } });
+
+      receivePopOutOpenSet([]);
+
+      await vi.waitFor(() => expect(useSessionStore.getState().artifactsSelected).toEqual({ t1: 'new-artifact' }));
+      expect(getTaskDetailMock).toHaveBeenCalledWith('p1', 't1');
+      expect(useSessionStore.getState().artifactsOpenTasks.has('t1')).toBe(true);
+    });
+
+    it('is not saved by this window while its own window has it', () => {
+      vi.useFakeTimers();
+      useProjectStore.setState({ currentProject: { id: 'p1' } as never });
+      usePopOutStore.setState({ openInstanceKeys: { [TASK_KEY]: true } });
+      useSessionStore.getState().setArtifactsSelected('t1', 'from-the-board');
+      useSessionStore.getState().setArtifactsSelected('t2', 'another-task');
+      vi.runAllTimers();
+      vi.useRealTimers();
+      expect(setDetailViewStateMock.mock.calls.map(([taskId]) => taskId)).toEqual(['t2']);
+    });
   });
 
   it('closes only the task whose window disappeared', () => {

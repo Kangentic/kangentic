@@ -13,6 +13,7 @@ import { Tooltip } from '../../Tooltip';
 import { useSessionStore } from '../../../stores/session-store';
 import { useProjectStore } from '../../../stores/project-store';
 import { selectCommandTerminalSummary } from '../../../stores/session-store/transient-session-slice';
+import { shownActivitySessionId } from '../../../stores/session-store/design-agent-session';
 import { requiresUserInteraction } from '../../../../shared/activity-engine/activity-state';
 import type { Project, ProjectPausedTask } from '../../../../shared/types';
 
@@ -61,7 +62,7 @@ function ProjectListItemImpl({
         // agent, and the two must stay readable side by side.
         if (session.status !== 'running' || session.transient) continue;
         if (session.projectId !== project.id) continue;
-        if (requiresUserInteraction(store.sessionActivity[session.id])) {
+        if (requiresUserInteraction(store.sessionActivity[shownActivitySessionId(store, session.taskId, session.id)])) {
           idleSessionsCount += 1;
         } else {
           thinkingSessionsCount += 1;

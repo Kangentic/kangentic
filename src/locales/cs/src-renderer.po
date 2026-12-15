@@ -675,7 +675,7 @@ msgctxt "mouse button, drawn as a key chip after Ctrl or Cmd"
 msgid "Click"
 msgstr "Kliknutí"
 
-#: src/renderer/pop-out/PopOutWindowFrame.tsx
+#: src/renderer/pop-out/PopOutWindowControls.tsx
 #, fuzzy
 msgid "Close"
 msgstr "Zavřít"
@@ -1037,6 +1037,11 @@ msgstr "Rozložení se nepodařilo uložit"
 #, fuzzy
 msgid "Couldn't save the task"
 msgstr "Úlohu se nepodařilo uložit"
+
+#: src/renderer/utils/terminal-file-place.ts
+#, fuzzy
+msgid "Couldn't send the file to the host"
+msgstr "Soubor se nepodařilo odeslat na hostitele"
 
 #: src/renderer/hooks/usePromptSender.ts
 #, fuzzy
@@ -1454,7 +1459,7 @@ msgstr "Hlavní proces se změnil"
 msgid "Make a first commit so each task gets its own worktree."
 msgstr "Vytvořte první commit, aby každá úloha dostala vlastní pracovní strom."
 
-#: src/renderer/pop-out/PopOutWindowFrame.tsx
+#: src/renderer/pop-out/PopOutWindowControls.tsx
 #, fuzzy
 msgid "Maximize"
 msgstr "Maximalizovat"
@@ -1490,7 +1495,7 @@ msgstr "Přístup k mikrofonu byl odepřen. Povolte ho v nastavení systému."
 msgid "Middle Click"
 msgstr "Prostřední tlačítko myši"
 
-#: src/renderer/pop-out/PopOutWindowFrame.tsx
+#: src/renderer/pop-out/PopOutWindowControls.tsx
 #, fuzzy
 msgid "Minimize"
 msgstr "Minimalizovat"
@@ -2097,6 +2102,11 @@ msgstr "Účet přepnut"
 msgid "Switching account"
 msgstr "Přepínání účtu"
 
+#: src/renderer/pop-out/useTaskPopOutOwnership.ts
+#, fuzzy
+msgid "Task"
+msgstr "Úkol"
+
 #: src/renderer/stores/board-store/task-completion-slice.ts
 #, fuzzy
 msgid "Task completed"
@@ -2292,7 +2302,7 @@ msgstr "Tento projekt už v Kangentic není."
 msgid "This task is no longer available."
 msgstr "Tato úloha již není k dispozici."
 
-#: src/renderer/pop-out/roots/PopOutArtifactsRoot.tsx
+#: src/renderer/pop-out/roots/PopOutTaskDetailRoot.tsx
 msgid "This task is no longer on the board"
 msgstr ""
 

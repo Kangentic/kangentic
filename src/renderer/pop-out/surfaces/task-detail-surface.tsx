@@ -1,0 +1,107 @@
+import { openArtifactsForAgent } from '../../components/artifacts/artifacts-first-save';
+import { enqueueEvent, enqueueSessionUpdate, enqueueUsage } from '../../lib/session-update-coalescer';
+import { useConfigStore } from '../../stores/config-store';
+import { useLocalArtifactsStore } from '../../stores/local-artifacts-store';
+import { useMonitorStore } from '../../stores/monitor-store';
+import { useProjectStore } from '../../stores/project-store';
+import { useSessionStore } from '../../stores/session-store';
+import { applyAgentPaneOpen } from '../../utils/agent-pane-open';
+import { closeThisWindow } from '../../utils/window-closing';
+import { monitorWindowManager } from '../../window-manager';
+import { requestWindowClose } from '../../window-manager/store/window-close-registry';
+import { PopOutTaskDetailRoot } from '../roots/PopOutTaskDetailRoot';
+import type { SurfaceDescriptor } from '../surface-registry';
+
+/** Through the task window's own guard, so unsaved edits still ask. */
+function closeTask(): void {
+  const [taskWindow] = Object.values(monitorWindowManager.store.getState().windows);
+  if (taskWindow) requestWindowClose(taskWindow.id);
+  else closeThisWindow();
+}
+
+/**
+ * A task's whole detail in a window of its own (#1457). This renderer runs no App.tsx, so it
+ * follows main's pushes itself (each one declared in the kind's `channels`), and maps the session
+ * ones as App.tsx does (session-replica-contract.md).
+ */
+export const taskDetailSurface: SurfaceDescriptor<'task-detail'> = {
+  kind: 'task-detail',
+  Root: PopOutTaskDetailRoot,
+  ownsTitleBar: true,
+  requestClose: closeTask,
+
+  bootstrap: ({ projectId, taskId }, { signal }) => {
+    // Subscribes this window to the task rows main pushes while a window asks for them, and reads
+    // the first one. The task's own row refetches on each (MonitorTaskDetailHost).
+    useMonitorStore.getState().open();
+    // What this window reads at boot is what it reads again after a Fast Refresh.
+    taskDetailSurface.hmrResync();
+
+    const { agents, browser, localArtifacts, monitor, sessions, tasks } = window.electronAPI;
+    const unsubscribers = [
+      agents.onListChanged(() => void useConfigStore.getState().loadAgentList()),
+      monitor.onChanged((snapshot) => useMonitorStore.getState().applySnapshot(snapshot)),
+      localArtifacts.onChanged((changed) => {
+        useLocalArtifactsStore.getState().applyChanged(changed);
+        if (changed.taskId === taskId) openArtifactsForAgent(changed);
+      }),
+      localArtifacts.onPublishEnded((ended) => useLocalArtifactsStore.getState().applyPublishEnded(ended)),
+      sessions.onStatus((_sessionId, session) => {
+        enqueueSessionUpdate(() => useSessionStore.getState().upsertSession(session));
+      }),
+      sessions.onRemoved((sessionId) => {
+        enqueueSessionUpdate(() => useSessionStore.getState().removeSession(sessionId));
+      }),
+      sessions.onExit((sessionId, exitCode, _projectId, intentional) => {
+        const current = useSessionStore.getState().sessions.find((session) => session.id === sessionId);
+        if (intentional || current?.status === 'suspended') return;
+        useSessionStore.getState().updateSessionStatus(sessionId, { status: 'exited', exitCode });
+      }),
+      sessions.onFirstOutput((sessionId) => {
+        enqueueSessionUpdate(() => useSessionStore.getState().markFirstOutput(sessionId));
+      }),
+      sessions.onActivity((sessionId, state, reason) => {
+        enqueueSessionUpdate(() => useSessionStore.getState().updateActivity(sessionId, state, reason));
+      }),
+      sessions.onUsage((sessionId, usage) => enqueueUsage(sessionId, usage)),
+      sessions.onEvent((sessionId, event) => enqueueEvent(sessionId, event)),
+      sessions.onMessageTrail?.((sessionId, entries) => {
+        enqueueSessionUpdate(() => useSessionStore.getState().updateMessageTrail(sessionId, entries));
+      }),
+      sessions.onQueueChanged((snapshot) => useSessionStore.getState().setQueueSnapshot(snapshot)),
+      tasks.onSpawnProgress((progressTaskId, label) => {
+        enqueueSessionUpdate(() => useSessionStore.getState().setSpawnProgress(progressTaskId, label));
+      }),
+      browser.onOffscreenSurfaces?.((taskIds) => useSessionStore.getState().setBrowserOffscreenTasks(taskIds)),
+      browser.onCrashedSurfaces?.((surfaces) => useSessionStore.getState().setBrowserCrashedTasks(surfaces)),
+      // The agent's own Browser pane. The main window leaves this task's requests to this one
+      // (useBrowserPaneRequestBridge), and the pane needs no host made for it: the task is here.
+      browser.onPaneOpenRequest?.((openProjectId, openTaskId, purpose) => {
+        if (openProjectId !== projectId || openTaskId !== taskId) return;
+        applyAgentPaneOpen(taskId, purpose);
+        useSessionStore.getState().refreshBrowserUrl(taskId);
+      }),
+      browser.onPaneCloseRequest?.((closeProjectId, taskIds) => {
+        if (closeProjectId === projectId && taskIds.includes(taskId)) useSessionStore.getState().setBrowserOpen(taskId, false);
+      }),
+    ];
+    for (const unsubscribe of unsubscribers) {
+      if (unsubscribe) signal.addEventListener('abort', unsubscribe);
+    }
+  },
+
+  hmrResync: () => {
+    void useProjectStore.getState().loadProjects();
+    void useConfigStore.getState().loadConfig();
+    void useConfigStore.getState().loadAgentList();
+    void useMonitorStore.getState().loadSnapshot();
+    void useSessionStore.getState().syncSessions();
+    void useSessionStore.getState().syncQueueSnapshot();
+    void useSessionStore.getState().loadBrowserOffscreenTasks();
+    void useSessionStore.getState().loadBrowserCrashedTasks();
+    // A save pushed while an update applied would otherwise stay missing until the next one.
+    void useLocalArtifactsStore.getState().loadKnownTasks();
+  },
+
+  inAppSurface: 'task-detail-window',
+};

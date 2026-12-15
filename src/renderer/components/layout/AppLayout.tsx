@@ -52,7 +52,6 @@ import { useViewToggle } from '../../hooks/useViewToggle';
 import { useFocusedSessionsSync } from '../../hooks/useFocusedSessionsSync';
 import { useRemoteDetailOwnersSync } from '../../hooks/useRemoteDetailOwnersSync';
 import { useMobileTerminalStreamsSync } from '../../hooks/useMobileTerminalStreamsSync';
-import { useTerminalsElsewhereSync } from '../../hooks/useTerminalsElsewhereSync';
 import { useArtifactsSettingsRequests } from '../artifacts/view/open-artifacts-agent-settings';
 import { useSshHostsSync } from '../../hooks/useSshHostsSync';
 import { useMonitorDetailOwnership } from '../monitor/useMonitorDetailOwnership';
@@ -172,7 +171,6 @@ export function AppLayout() {
       dialogSessionIds: s.dialogSessionIds,
       remoteDetailTaskIds: s.remoteDetailTaskIds,
       mobileTerminalStreamedSessionIds: s.mobileTerminalStreamedSessionIds,
-      terminalsElsewhere: s.terminalsElsewhere,
     });
     return resolveTerminalForceCollapse({
       activeSessionCount: panelSessions.active.length,
@@ -263,7 +261,6 @@ export function AppLayout() {
   const panelShowsTerminal = terminal.showContent && terminalPanelRendered;
   useRemoteDetailOwnersSync();
   useMobileTerminalStreamsSync();
-  useTerminalsElsewhereSync();
   useArtifactsSettingsRequests();
   useSshHostsSync();
   // The monitor's ownership half, mounted here rather than in `MonitorDetailLayer`

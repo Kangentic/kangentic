@@ -9,7 +9,7 @@ sources:
 ---
 # Session IPC channels
 
-## Sessions (61 channels)
+## Sessions (62 channels)
 | Channel | Pattern | Purpose |
 |---------|---------|---------|
 | `session:spawn` | invoke | Spawn PTY session (may queue) |
@@ -22,6 +22,7 @@ sources:
 | `pty:portRequest` | send | The preload asks, once per page load, for its own port to the pty host. Keystrokes, the output of the sessions this renderer shows, and its acks all ride that port, so typing never waits on main's event loop |
 | `pty:port` | on | Main's answer: one end of a `MessageChannelMain` whose other end went to the pty host (`attachRendererPort`). Sent again with a new port after a pty host restart |
 | `session:resize` | invoke | Resize PTY (cols/rows) |
+| `session:copyFileToHost` | invoke | Put a file pasted or dropped on a terminal where the session's agent can open it (`src/main/ipc/helpers/session-file-delivery.ts`). For a project on an SSH host it copies the file, up to 50 MB, into the session's capture folder there and answers with the host's path; a copy that did not land answers with the reason, and the renderer toasts it and types nothing. A local session keeps the path it was given |
 | `session:resetTerminal` | invoke | Clear stuck terminal modes in the session's stream and repaint by resizing, never by writing to the PTY |
 | `session:openHistoryView` | invoke | The find bar's history view: the session's agent writes its whole conversation into the terminal's normal buffer through its own keys (`AgentHistoryView`), typed by the pty host only when the screen shows the view they open. Resolves `HistoryViewOpenResult`; main reports an `unrecognized-view` to Sentry once per agent per launch |
 | `session:closeHistoryView` | invoke | Put the agent back on its own screen. Types nothing unless the view the bar opened is still showing |
@@ -103,7 +104,7 @@ from a host's complete mounted set, never accumulated from claim/release - see
 `.claude/rules/derived-detail-ownership.md`, which owns the rules.
 | Channel | Pattern | Purpose |
 |---------|---------|---------|
-| `detail:requestOpen` | invoke | Ask main where this task's detail should open. Main focuses the target window and returns `focused-existing` (the requester already holds it, so nothing remounts and a live terminal is not torn down) or `open-here` (the requester wins, naming any surface it displaced). |
+| `detail:requestOpen` | invoke | Ask main where this task's detail should open. Main focuses the target window and returns `focused-existing` (the requester already holds it, so nothing remounts and a live terminal is not torn down) or `open-here` (the requester wins, naming any surface it displaced). A task in a window of its own (host `task-pop-out`) always answers `focused-existing`: main brings that window forward, whoever asked. |
 | `detail:openHere` | on | Main telling a surface in this renderer to mount a task's detail. |
 | `detail:closeHere` | on | Main telling the PREVIOUS holder to let go, because another surface took the detail. Sent BEFORE the winner mounts, so the detail is never briefly present twice. |
 | `detail:syncOwned` | send | A host reports the COMPLETE set of details it currently owns, derived from its window store. Replaces a claim/release pair: a lost or out-of-order message cannot strand a claim, which used to make a task permanently unopenable. Owns, not merely mounts: a window RETAINED for a backgrounded project stays mounted but is excluded, since it is holding a Browser pane's guest alive rather than presenting that task's detail, and leaving it in would block the Agent Monitor from hosting the same task. Main reconciles per `(webContentsId, host)`. |

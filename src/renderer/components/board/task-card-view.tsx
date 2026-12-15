@@ -8,7 +8,9 @@ import { stripMarkdown } from '../../utils/strip-markdown';
 import { useSessionStore } from '../../stores/session-store';
 import { useConfigStore } from '../../stores/config-store';
 import { useProjectStore } from '../../stores/project-store';
+import { useTaskPoppedOut } from '../../pop-out/task-popped-out';
 import { useTaskProgress } from '../../utils/task-progress';
+import { shownActivitySessionId, workingDesignAgentId } from '../../stores/session-store/design-agent-session';
 import { useQueuePlace } from '../../hooks/useQueuePlace';
 import { isContextOccupancyKnown, contextWindowDisplayPercent } from '../../utils/format-tokens';
 import { ActivityMark } from '../ActivityMark';
@@ -239,16 +241,18 @@ export function useTaskCardViewModel(task: Task): TaskCardViewModel {
   // trail rides here for the same reason: main pushes a session's trail array
   // only when a line is new, so its reference is stable between pushes and the
   // shallow compare skips every other card's write.
-  const { sessionId, isHighlighted, isResuming, activityReason, messageTrail } = useSessionStore(
+  const { sessionId, isActiveSession, isResuming, activityReason, designAgentWorks, messageTrail } = useSessionStore(
     useShallow(
       useCallback(
         (s: ReturnType<typeof useSessionStore.getState>) => {
           const resolvedSessionId = s._sessionByTaskId.get(task.id)?.id;
+          const shownSessionId = shownActivitySessionId(s, task.id, resolvedSessionId);
           return {
             sessionId: resolvedSessionId,
-            isHighlighted: !!resolvedSessionId && resolvedSessionId === s.activeSessionId,
+            isActiveSession: !!resolvedSessionId && resolvedSessionId === s.activeSessionId,
             isResuming: s._sessionByTaskId.get(task.id)?.resuming ?? false,
-            activityReason: resolvedSessionId ? s.sessionActivityReason[resolvedSessionId] : undefined,
+            activityReason: shownSessionId ? s.sessionActivityReason[shownSessionId] : undefined,
+            designAgentWorks: workingDesignAgentId(s, task.id) !== null,
             messageTrail: resolvedSessionId ? s.sessionMessageTrails[resolvedSessionId] : undefined,
           };
         },
@@ -256,6 +260,9 @@ export function useTaskCardViewModel(task: Task): TaskCardViewModel {
       ),
     ),
   );
+  // The bottom panel hands a popped-out task's session over, so the outline reads the window too.
+  const poppedOut = useTaskPoppedOut(useProjectStore((state) => state.currentProject?.id ?? null), task.id);
+  const isHighlighted = isActiveSession || poppedOut;
   const displayState = useTaskProgress(task.id, sessionId);
   // A browser is running for this task, in ANY state: showing, hidden behind
   // the terminal, parked in a closed window, or OFFSCREEN (main's fallback
@@ -325,7 +332,7 @@ export function useTaskCardViewModel(task: Task): TaskCardViewModel {
   // See task-progress.ts for how the fallback is resolved. Which mark it draws,
   // and its tone, come from `titleRowMark`, which the bottom panel's session tab
   // asks too, so the tab and the card cannot disagree.
-  const { mark: activityMark, isIdle, isThinking, toneClass: activityMarkTone } = titleRowMark(displayState, activityReason);
+  const { mark: activityMark, isIdle, isThinking, toneClass: activityMarkTone } = titleRowMark(displayState, activityReason, designAgentWorks);
 
   // One object per change, not per render, so a host can skip re-rendering the
   // card's content when nothing in it changed (`TaskCard` does, through every

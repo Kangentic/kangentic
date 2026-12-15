@@ -5,7 +5,7 @@
  */
 
 import { VIEWER_MAX_STROKE_POINTS, type ViewerInsets, type ViewerPoint, type ViewerRect } from '../shared/artifacts/artifact-viewer-protocol';
-import { clampZoom } from '../shared/artifacts/view-zoom';
+import { MIN_ZOOM, clampZoom } from '../shared/artifacts/view-zoom';
 import type { ViewState } from './view-math';
 
 export { CLICK_SLOP_PX, badgeBoxes, boxAround, markBox, movedPastSlop, strokesBox } from '../shared/artifacts/artifact-marks';
@@ -136,7 +136,8 @@ export function viewShowing(view: ViewState, box: ViewerRect, viewportWidth: num
   const shown = shownLeft >= left - 1 && shownTop >= top - 1
     && shownLeft + box.width * view.zoom <= right + 1 && shownTop + box.height * view.zoom <= bottom + 1;
   if (shown) return null;
-  const zoom = clampZoom(Math.min(view.zoom, (right - left) / Math.max(box.width, 1), (bottom - top) / Math.max(box.height, 1)));
+  // A view already under MIN_ZOOM (a tall canvas in Fit view) stays there, since this never zooms in.
+  const zoom = clampZoom(Math.min(view.zoom, (right - left) / Math.max(box.width, 1), (bottom - top) / Math.max(box.height, 1)), Math.min(MIN_ZOOM, view.zoom));
   return {
     x: Math.round((left + right) / 2 - (box.x + box.width / 2) * zoom),
     y: Math.round((top + bottom) / 2 - (box.y + box.height / 2) * zoom),

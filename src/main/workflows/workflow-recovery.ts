@@ -1467,7 +1467,8 @@ function sendNotice(
   }
   try {
     const detail = notice.kind === 'stalled' ? `Workflow stalled: ${notice.reason}` : `Waiting on you: ${notice.reason}`;
-    context.mobileBridgeService?.notifyWorkflowTask({ projectId: notice.projectId, taskId: notice.taskId, detail });
+    const waitingSessionId = notice.kind === 'waiting' ? notice.sessionId : undefined;
+    context.mobileBridgeService?.notifyWorkflowTask({ projectId: notice.projectId, taskId: notice.taskId, detail, ...(waitingSessionId ? { waitingSessionId } : {}) });
   } catch (error) {
     // Overnight the phone is the only notice that reaches anyone.
     workflowEngineReporter.report(error, { tags: { stage: 'stall_notice' } });

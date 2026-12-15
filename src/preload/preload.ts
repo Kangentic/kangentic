@@ -331,13 +331,6 @@ const api: ElectronAPI = {
     retakeOriginal: (taskId, artifactId, projectId) => ipcRenderer.invoke(IPC.ARTIFACTS_RETAKE_ORIGINAL, taskId, artifactId, projectId),
     markLiveLinkGuest: (webContentsId) => ipcRenderer.invoke(IPC.ARTIFACTS_LIVE_LINK_GUEST, webContentsId),
     pickElement: (webContentsId, frameUrl, x, y, width, height) => ipcRenderer.invoke(IPC.ARTIFACTS_PICK_ELEMENT, webContentsId, frameUrl, x, y, width, height),
-    holdTerminals: (sessionIds) => ipcRenderer.invoke(IPC.ARTIFACTS_HOLD_TERMINALS, sessionIds),
-    terminalsElsewhere: () => ipcRenderer.invoke(IPC.ARTIFACTS_GET_TERMINALS_ELSEWHERE),
-    onTerminalsElsewhere: (callback) => {
-      const handler = (_event: Electron.IpcRendererEvent, sessionIds: string[]) => callback(sessionIds);
-      ipcRenderer.on(IPC.ARTIFACTS_TERMINALS_ELSEWHERE, handler);
-      return () => ipcRenderer.removeListener(IPC.ARTIFACTS_TERMINALS_ELSEWHERE, handler);
-    },
     openSettings: () => ipcRenderer.invoke(IPC.ARTIFACTS_OPEN_SETTINGS),
     onSettingsRequested: (callback) => {
       const handler = () => callback();
@@ -423,6 +416,7 @@ const api: ElectronAPI = {
     list: () => ipcRenderer.invoke(IPC.SESSION_LIST),
     resolveLinkPaths: (id, printedPaths) => ipcRenderer.invoke(IPC.SESSION_RESOLVE_LINK_PATHS, id, printedPaths),
     revealLinkPath: (id, printedPath) => ipcRenderer.invoke(IPC.SESSION_REVEAL_LINK_PATH, id, printedPath),
+    copyFileToHost: (id, localPath) => ipcRenderer.invoke(IPC.SESSION_COPY_FILE_TO_HOST, id, localPath),
     getScrollback: (id) => ptyPortClient.getScrollback(id),
     getFirstOutput: () => ipcRenderer.invoke(IPC.SESSION_GET_FIRST_OUTPUT),
     getUsage: (projectId?) => ipcRenderer.invoke(IPC.SESSION_GET_USAGE, projectId),
@@ -1135,6 +1129,7 @@ const api: ElectronAPI = {
   clipboard: {
     readImage: () => ipcRenderer.invoke(IPC.CLIPBOARD_READ_IMAGE),
     saveImage: (pngBytes) => ipcRenderer.invoke(IPC.CLIPBOARD_SAVE_IMAGE, pngBytes),
+    readSavedImage: (filePath) => ipcRenderer.invoke(IPC.CLIPBOARD_READ_SAVED_IMAGE, filePath),
     writeText: (text) => ipcRenderer.invoke(IPC.CLIPBOARD_WRITE_TEXT, text),
   },
 

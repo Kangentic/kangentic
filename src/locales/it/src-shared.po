@@ -188,11 +188,6 @@ msgctxt "spoken language"
 msgid "Arabic"
 msgstr "Arabo"
 
-#: src/shared/pop-out/pop-out.ts
-#, fuzzy
-msgid "Artifacts"
-msgstr "Artefatti"
-
 #: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "At a turn end the turn is over, so it sends at once."
@@ -1478,6 +1473,11 @@ msgstr "Suggerisci prompt da salvare"
 #, fuzzy
 msgid "Switch board / backlog"
 msgstr "Passa tra board e backlog"
+
+#: src/shared/pop-out/pop-out.ts
+#, fuzzy
+msgid "Task"
+msgstr "Attività"
 
 #: src/shared/templates/task-template-vars.ts
 #, fuzzy

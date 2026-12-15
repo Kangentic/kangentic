@@ -14,13 +14,20 @@ export type ViewerVersionRef = number | 'original';
 export type ViewerArtifactKind = LocalArtifactKind;
 export type ViewerTheme = 'dark' | 'light';
 
+/** A fit that is on: the boards as wide as the view, or every board at once. */
+export type ViewerFit = 'width' | 'view';
+
+export function isViewerFit(value: unknown): value is ViewerFit {
+  return value === 'width' || value === 'view';
+}
+
 export interface ViewerViewState {
   /** The layer's offset from the viewport's top left, in screen pixels. */
   x: number;
   y: number;
   zoom: number;
-  /** Fit view is on: the boards are fitted again whenever they or the view change size. */
-  fitted?: boolean;
+  /** This fit is on: the boards are fitted again whenever they or the view change size. */
+  fit?: ViewerFit;
 }
 
 /** Text the viewer draws, translated by the renderer. */
@@ -140,7 +147,7 @@ export type ViewerEvent =
   /** Enter, or Ctrl+Enter (Cmd on a Mac), was pressed with the canvas focused: send every note. */
   | { type: 'send' }
   | { type: 'failed'; version: ViewerVersionRef | null; reason: ViewerShowFailure; detail: string | null }
-  | { type: 'view'; x: number; y: number; zoom: number; fitted?: boolean }
+  | { type: 'view'; x: number; y: number; zoom: number; fit?: ViewerFit }
   /** A pan, a zoom or a glide began. A `view` follows once it rests. */
   | { type: 'moving' }
   /** A note's mark was clicked. */
@@ -220,7 +227,9 @@ export interface ViewerCommands {
    * Fit view: glide to every board at once, and fit again whenever they or the view change size,
    * until a drag or a zoom. Answers with the view it ends at.
    */
-  fit(reduceMotion: boolean): ViewerViewState;
+  fitView(reduceMotion: boolean): ViewerViewState;
+  /** Fit width: the same, with the boards as wide as the view, at the same place down the canvas. */
+  fitWidth(reduceMotion: boolean): ViewerViewState;
   /** The floating controls took more or less room. */
   setInsets(insets: ViewerInsets): void;
   zoomBy(factor: number): void;

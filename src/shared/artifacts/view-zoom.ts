@@ -5,7 +5,9 @@
 
 import type { ViewerViewState } from './artifact-viewer-protocol';
 
+/** How far out the user zooms. Fit view goes further when a canvas needs it, down to MIN_FIT_VIEW_ZOOM. */
 export const MIN_ZOOM = 0.1;
+export const MIN_FIT_VIEW_ZOOM = 0.01;
 export const MAX_ZOOM = 4;
 /** What one Ctrl+Plus or Ctrl+Minus multiplies the zoom by. */
 export const KEYBOARD_ZOOM_STEP = 1.2;
@@ -13,14 +15,15 @@ export const KEYBOARD_ZOOM_STEP = 1.2;
 /** A wheel's line, in pixels, for a mouse that reports lines. */
 const WHEEL_LINE_PX = 16;
 
-export function clampZoom(zoom: number): number {
+/** `zoom` in range. `floor` is the least it may be: lower than MIN_ZOOM on a canvas whose Fit view is. */
+export function clampZoom(zoom: number, floor: number = MIN_ZOOM): number {
   if (!Number.isFinite(zoom)) return 1;
-  return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom));
+  return Math.min(MAX_ZOOM, Math.max(floor, zoom));
 }
 
 /** Zoom to `nextZoom` keeping the canvas point under (`pointerX`, `pointerY`) where it is on screen. */
-export function zoomAt(view: ViewerViewState, nextZoom: number, pointerX: number, pointerY: number): ViewerViewState {
-  const zoom = clampZoom(nextZoom);
+export function zoomAt(view: ViewerViewState, nextZoom: number, pointerX: number, pointerY: number, floor: number = MIN_ZOOM): ViewerViewState {
+  const zoom = clampZoom(nextZoom, floor);
   const ratio = zoom / view.zoom;
   return {
     x: pointerX - (pointerX - view.x) * ratio,
@@ -29,7 +32,7 @@ export function zoomAt(view: ViewerViewState, nextZoom: number, pointerX: number
   };
 }
 
-/** How long Fit view, a reset and a glide to a mark take. */
+/** How long a fit, a reset and a glide to a mark take. */
 export const GLIDE_MS = 300;
 
 type WheelMove = Pick<WheelEvent, 'deltaMode' | 'deltaX' | 'deltaY' | 'shiftKey'>;

@@ -112,6 +112,16 @@ describe('buildNotesMessage', () => {
   });
 });
 
+describe('the owner\'s images', () => {
+  it('are named by number and path, beside notes or alone', () => {
+    const images = [{ number: 1, path: 'captures/one.png' }, { number: 2, path: 'captures/two.png' }];
+    const alone = buildNotesMessage(artifact(), 2, [], null, {}, images);
+    expect(alone).toContain('with no text');
+    expect(alone).toContain('Image 1: @captures/one.png\nImage 2: @captures/two.png');
+    expect(buildEditMessage(artifact(), [], null, {}, images.slice(0, 1))).toContain('Image 1: @captures/one.png');
+  });
+});
+
 describe('a Design agent\'s brief', () => {
   it('goes inside the wrapper of notes and of an Edit, and is absent for the task\'s own agent', () => {
     const original = artifact({ versions: [], original: { kind: 'image', bytes: 1, savedAt: '' } });

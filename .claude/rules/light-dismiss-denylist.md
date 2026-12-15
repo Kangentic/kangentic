@@ -31,6 +31,9 @@ store. It is not a dismissibility switch. There is one declaration per HOST, and
 - `WorkflowsPage.tsx`'s root (the in-app page) and `PopOutWorkflowsRoot.tsx` (the detached
   window): `"workflows"`
 
+`PopOutTaskDetailRoot.tsx` carries no marker on purpose: its one task window fills the OS window, so a
+stray press must never close it.
+
 Per HOST is the subtlety. The monitor has two hosts that share no root - the pop-out renders
 `LazyMonitor` + `MonitorDetailLayer` without `MonitorPage` - and both mount the hook via
 `MonitorDetailLayer`, so both need a marker. The Knowledge Graph has the same two-host shape. A surface that gains a second host needs a second

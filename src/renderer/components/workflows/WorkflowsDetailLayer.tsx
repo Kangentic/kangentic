@@ -41,7 +41,6 @@ function WorkflowsDetailBridge(): null {
   // publisher, and two publishers in one renderer silence each other.
   const windows = workflowsWindowManager.store((state) => state.windows);
   const sessions = useSessionStore((state) => state.sessions);
-  const terminalsElsewhere = useSessionStore((state) => state.terminalsElsewhere);
   const isDetachedWindow = readPopOutDescriptor() !== null;
   useEffect(() => {
     if (!isDetachedWindow) return;
@@ -50,11 +49,11 @@ function WorkflowsDetailBridge(): null {
       const parsed = parseMonitorAnchor(managedWindow.anchor);
       if (!parsed) continue;
       const session = findSessionForTask(sessions, parsed.taskId);
-      if (!session || terminalsElsewhere.includes(session.id)) continue;
+      if (!session) continue;
       if (!focusedIds.includes(session.id)) focusedIds.push(session.id);
     }
     void window.electronAPI?.sessions?.setFocused(focusedIds);
-  }, [windows, sessions, terminalsElsewhere, isDetachedWindow]);
+  }, [windows, sessions, isDetachedWindow]);
 
   return null;
 }

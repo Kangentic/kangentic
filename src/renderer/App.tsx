@@ -39,6 +39,7 @@ import { landsOnUpdates } from './lib/update-notices';
 import { invalidateProject } from './stores/project-cache';
 import { resolveAutoFocusTarget } from './utils/auto-focus';
 import { endsOwnCallTurn, resolveIdleToast } from './utils/idle-toast';
+import { idleToastSubject } from './stores/session-store/design-agent-session';
 import { openTaskFromNotification } from './utils/open-task-from-notification';
 import { asSentence, ipcFailureToastFields } from './lib/ipc-error';
 import { stopScriptFailureBody } from './lib/stop-script-toast';
@@ -814,7 +815,6 @@ export function App() {
             dialogSessionIds: sessionStore.dialogSessionIds,
             remoteDetailTaskIds: sessionStore.remoteDetailTaskIds,
             mobileTerminalStreamedSessionIds: sessionStore.mobileTerminalStreamedSessionIds,
-            terminalsElsewhere: sessionStore.terminalsElsewhere,
           }).owned;
 
           // Auto-focus: switch the bottom panel to the most recently idle session
@@ -848,11 +848,13 @@ export function App() {
           // fires on the opposite condition - when the user is AWAY. This covers
           // the case that one skips: the user is here, on this project, but is not
           // looking at this particular agent.
-          const toastSession = sessionStore.sessions.find((s) => s.id === sessionId);
-          if (toastSession) {
+          // A task's finished turn waits while its Design agent works, as main's half does.
+          const toastSubject = idleToastSubject(sessionStore, sessionId, state, reason);
+          if (toastSubject) {
+            const toastSession = toastSubject.session;
             const toastTask = useBoardStore.getState().tasks.find((t) => t.id === toastSession.taskId);
             const idleToast = resolveIdleToast({
-              state,
+              state: toastSubject.state,
               previousState,
               enabled: notificationConfigNow().toasts.onAgentIdle,
               // Strict, unlike `isCurrentProject` above, which is permissive when
@@ -860,11 +862,11 @@ export function App() {
               // a toast has to name a task on the board the user is looking at.
               isCurrentProject: Boolean(activeProjectId) && toastSession.projectId === activeProjectId,
               transient: Boolean(toastSession.transient),
-              ownedByDetailSurface: ownedSessionIds.has(sessionId),
+              ownedByDetailSurface: ownedSessionIds.has(toastSession.id),
               taskTitle: toastTask?.title,
-              sessionIdShort: sessionId.slice(0, 8),
+              sessionIdShort: toastSession.id.slice(0, 8),
               endsOwnCall,
-              reason,
+              reason: toastSubject.reason,
               inRunningWorkflow: toastTask !== undefined && boardWorkflowNow(toastTask)?.state === 'running',
             });
             if (idleToast) {

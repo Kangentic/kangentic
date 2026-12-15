@@ -579,7 +579,7 @@ msgctxt "mouse button, drawn as a key chip after Ctrl or Cmd"
 msgid "Click"
 msgstr "单击"
 
-#: src/renderer/pop-out/PopOutWindowFrame.tsx
+#: src/renderer/pop-out/PopOutWindowControls.tsx
 msgid "Close"
 msgstr "关闭"
 
@@ -882,6 +882,11 @@ msgstr "无法保存布局"
 #: src/renderer/stores/workflow-store.ts
 msgid "Couldn't save the task"
 msgstr "无法保存任务"
+
+#: src/renderer/utils/terminal-file-place.ts
+#, fuzzy
+msgid "Couldn't send the file to the host"
+msgstr "无法将文件发送到主机"
 
 #: src/renderer/hooks/usePromptSender.ts
 #, fuzzy
@@ -1233,7 +1238,7 @@ msgstr "主进程已更改"
 msgid "Make a first commit so each task gets its own worktree."
 msgstr "请先创建首次提交，让每个任务拥有自己的工作树。"
 
-#: src/renderer/pop-out/PopOutWindowFrame.tsx
+#: src/renderer/pop-out/PopOutWindowControls.tsx
 msgid "Maximize"
 msgstr "最大化"
 
@@ -1263,7 +1268,7 @@ msgstr "麦克风访问被拒绝。请在系统设置中启用。"
 msgid "Middle Click"
 msgstr "鼠标中键"
 
-#: src/renderer/pop-out/PopOutWindowFrame.tsx
+#: src/renderer/pop-out/PopOutWindowControls.tsx
 msgid "Minimize"
 msgstr "最小化"
 
@@ -1774,6 +1779,11 @@ msgstr "已切换账户"
 msgid "Switching account"
 msgstr "正在切换账户"
 
+#: src/renderer/pop-out/useTaskPopOutOwnership.ts
+#, fuzzy
+msgid "Task"
+msgstr "任务"
+
 #: src/renderer/stores/board-store/task-completion-slice.ts
 msgid "Task completed"
 msgstr "任务已完成"
@@ -1942,7 +1952,7 @@ msgstr "此项目已不在 Kangentic 中。"
 msgid "This task is no longer available."
 msgstr "此任务已不可用。"
 
-#: src/renderer/pop-out/roots/PopOutArtifactsRoot.tsx
+#: src/renderer/pop-out/roots/PopOutTaskDetailRoot.tsx
 msgid "This task is no longer on the board"
 msgstr ""
 

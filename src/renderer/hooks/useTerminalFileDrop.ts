@@ -5,8 +5,8 @@ import type { PastedImageCapability } from '../../shared/types';
 import { encodeImageFileAsPng } from '../components/dialogs/image-compress';
 import { useSessionStore } from '../stores/session-store';
 import { useToastStore } from '../stores/toast-store';
+import { terminalFilePlace } from '../utils/terminal-file-place';
 import {
-  convertPathForShell,
   needsImageNormalization,
   pasteDroppedItems,
   quoteForShell,
@@ -196,17 +196,20 @@ export function useTerminalFileDrop(
           ? await normalizeImageForPaste(file)
           : null;
         const effectivePath = normalizedPath ?? filePath;
-        const shellPath = shellName ? convertPathForShell(effectivePath, shellName) : effectivePath;
-        const quotedPath = quoteForShell(shellPath, shellName);
+        // A session on an SSH host gets the file on the host first. One that did not land
+        // sends nothing, and a toast has said why.
+        const place = await terminalFilePlace(sessionId, effectivePath, shellName);
+        if (!place) return;
+        const quotedPath = quoteForShell(place.path, place.shellName);
         items.push(
           isImage && !normalizedPath
-            ? resolveImagePasteText(quotedPath, shellPath, pasteImageCapability)
+            ? resolveImagePasteText(quotedPath, place.path, pasteImageCapability)
             : quotedPath,
         );
       }
 
-      // Asked again after the PNG copies, which await a decode and an IPC round
-      // trip: a prompt the agent opened meanwhile refuses the drop too.
+      // Asked again after the PNG and host copies, which await a decode and an IPC
+      // round trip: a prompt the agent opened meanwhile refuses the drop too.
       if (permissionPromptHoldsDrop(sessionId)) {
         reportDropRefused();
         return;

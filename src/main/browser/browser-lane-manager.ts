@@ -659,15 +659,23 @@ export async function withSnapshotPage<T>(
   }
 }
 
+/** A frame's load that a newer one replaced, which is not a failure. */
+const NET_ERR_ABORTED = -3;
+
 /**
  * A one-shot offscreen page for an Artifacts card's picture (#1370): the viewer
  * page on the loopback artifact server, in the viewer's own partition. Not a
  * lane, for the reasons `withSnapshotPage` gives, and simpler than a snapshot:
  * it loads only Kangentic's page, so there is no jar to seed.
+ *
+ * `failedFrames` answers the addresses of the frames on the page that have not
+ * loaded so far, each once. A board is sandboxed, so one that frames another
+ * file of its artifact is refused by that file's `frame-ancestors`, and Electron
+ * reports it like any failed load (measured on Electron 45).
  */
 export async function withArtifactStillPage<T>(
   input: { url: string; width: number; height: number },
-  work: (guest: WebContents, resize: (width: number, height: number) => void) => Promise<T>,
+  work: (guest: WebContents, resize: (width: number, height: number) => void, failedFrames: () => string[]) => Promise<T>,
 ): Promise<T> {
   const sweepGenerationAtEntry = laneSweepGeneration;
   const window = new BrowserWindow({
@@ -693,12 +701,16 @@ export async function withArtifactStillPage<T>(
   guest.setAudioMuted(true);
   guest.setWindowOpenHandler(() => ({ action: 'deny' }));
   guest.setFrameRate(LANE_FRAME_RATE);
+  const failedFrameUrls = new Set<string>();
+  guest.on('did-fail-load', (_event, errorCode, _description, url, isMainFrame) => {
+    if (!isMainFrame && errorCode !== NET_ERR_ABORTED) failedFrameUrls.add(url);
+  });
   try {
     await loadLaneUrl(guest, input.url);
     if (window.isDestroyed() || sweepGenerationAtEntry !== laneSweepGeneration) throw new RefusalError('Kangentic is closing its windows. Try again.');
     return await work(guest, (width, height) => {
       if (!window.isDestroyed()) window.setContentSize(width, height);
-    });
+    }, () => [...failedFrameUrls]);
   } finally {
     snapshotWindows.delete(window);
     if (!window.isDestroyed()) window.destroy();

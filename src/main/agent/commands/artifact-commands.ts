@@ -13,7 +13,6 @@
 
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import type { NativeImage } from 'electron';
 import {
   CANVAS_MANIFEST_FILE, MAX_BOARD_TITLE_LENGTH, MAX_BOARD_WIDTH, MIN_BOARD_WIDTH, PAGE_ENTRY_FILE, isSafeRelativeFile, parseCanvasManifest,
   type CanvasBoard, type CanvasManifest,
@@ -33,7 +32,7 @@ import { artifactStoreFor, drawingsFsFor, hostUnavailableRefusal, localArtifactE
 import { buildTurnOf, buildVersionFor, noteBuildSave } from '../../artifacts/local/artifact-builds';
 import { artifactServerKey, runningArtifactServer } from '../../artifacts/local/artifact-server';
 import { removeArtifactParts, servedViewerUrl, withOneOffViewerUrl, type ArtifactRemoval } from '../../artifacts/local/artifact-actions';
-import { artifactPicture, draftPicture, PictureCaptureFailed, PictureSelectorMiss, type PictureTarget } from '../../artifacts/local/artifact-still';
+import { artifactPicture, draftPicture, type DrawnPicture, PictureCaptureFailed, PictureSelectorMiss, type PictureTarget } from '../../artifacts/local/artifact-still';
 import { READ_ROUTING_LINE, artifactRoutingLine } from '../../artifacts/design-roles';
 import { createChokepointReporter } from '../../analytics/handled-report';
 import { resolveTask } from './task-resolver';
@@ -571,7 +570,7 @@ interface PictureSubject {
   label: string;
   /** The board's place and title, or empty for a page. */
   where: string;
-  draw: () => Promise<NativeImage | null>;
+  draw: () => Promise<DrawnPicture | null>;
   /** Where the agent finds the board's HTML, for a selector that matched nothing. */
   selectorHint: string;
   /** Said after the picture's own line. */
@@ -580,9 +579,9 @@ interface PictureSubject {
 
 /** Draw the subject, write the picture through the caller's capture folder, and answer. */
 async function pictured(subject: PictureSubject, target: PictureTarget | undefined, savePicture: NonNullable<CommandContext['savePicture']>): Promise<CommandResponse> {
-  let image: NativeImage | null;
+  let drawn: DrawnPicture | null;
   try {
-    image = await subject.draw();
+    drawn = await subject.draw();
   } catch (error) {
     if (error instanceof PictureSelectorMiss) return { success: false, error: `${error.message} ${subject.selectorHint}` };
     if (error instanceof PictureCaptureFailed) {
@@ -592,15 +591,16 @@ async function pictured(subject: PictureSubject, target: PictureTarget | undefin
     }
     throw error;
   }
-  if (!image) {
+  if (!drawn) {
     return { success: false, error: `${subject.label} has no picture: it is a PDF, audio or a plain file, its page did not draw, or the crop is off the board.` };
   }
+  const { image, failedFrames } = drawn;
   const delivered = await savePicture(image.toPNG());
   const size = image.getSize();
   const part = target === undefined ? 'the whole board' : 'selector' in target ? `the element ${target.selector} finds` : 'the crop you named';
   return {
     success: true,
-    message: `Saved a picture of ${subject.label},${subject.where} ${part}, to ${delivered.filePath} (${size.width}x${size.height} pixels). Read it with your own Read tool, or copy it where you need it. ${subject.note}`,
+    message: `Saved a picture of ${subject.label},${subject.where} ${part}, to ${delivered.filePath} (${size.width}x${size.height} pixels). Read it with your own Read tool, or copy it where you need it. ${subject.note}${failedFramesNote(failedFrames)}`,
     data: {
       filePath: delivered.filePath,
       location: delivered.location,
@@ -608,8 +608,21 @@ async function pictured(subject: PictureSubject, target: PictureTarget | undefin
       width: size.width,
       height: size.height,
       bytes: delivered.bytes,
+      ...(failedFrames.length > 0 ? { failedFrames } : {}),
     },
   };
+}
+
+/** How many of a board's failed frames the reply names. */
+const MAX_NAMED_FRAMES = 5;
+
+/** What the picture's reply says about frames that did not load, so the agent does not send a board with a blank in it. */
+function failedFramesNote(failedFrames: readonly string[]): string {
+  if (failedFrames.length === 0) return '';
+  const named = failedFrames.slice(0, MAX_NAMED_FRAMES).join(', ');
+  const more = failedFrames.length > MAX_NAMED_FRAMES ? ` and ${failedFrames.length - MAX_NAMED_FRAMES} more` : '';
+  const count = `${failedFrames.length} ${failedFrames.length === 1 ? 'frame' : 'frames'}`;
+  return ` ${count} on this board did not load: ${named}${more}. A board cannot frame another file or a site: put the frame's markup in the board itself.`;
 }
 
 function boardCountLine(count: number): string {

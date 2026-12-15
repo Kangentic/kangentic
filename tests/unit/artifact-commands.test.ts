@@ -680,18 +680,18 @@ describe('local artifact MCP handlers', () => {
       });
 
       it('ends a picture with the line that sends a design to the Design agent for the task\'s own agent only', async () => {
-        const image = { toPNG: () => Buffer.from('png'), getSize: () => ({ width: 1280, height: 640 }) } as unknown as Awaited<ReturnType<typeof artifactPicture>>;
+        const picture = { image: { toPNG: () => Buffer.from('png'), getSize: () => ({ width: 1280, height: 640 }) }, failedFrames: [] } as unknown as Awaited<ReturnType<typeof artifactPicture>>;
         const base: CommandContext = { ...makeContext(db, projectPath, task.id), savePicture: vi.fn(delivered) };
         const saved = await handleArtifactSave({ path: writeCanvas('drawn', 'Pricing'), name: 'Pricing page' }, base);
         const artifactId = (saved.data as { artifactId: string }).artifactId;
 
-        vi.mocked(artifactPicture).mockResolvedValueOnce(image);
+        vi.mocked(artifactPicture).mockResolvedValueOnce(picture);
         const orchestrated = await handleArtifactPicture({ artifactId }, { ...base, designRole: 'orchestrator' });
         expect(orchestrated.success).toBe(true);
         expect(lastLine(orchestrated.message)).toBe(ARTIFACT_ROUTING_LINE);
 
         for (const designRole of ['drawer' as const, 'unset' as const, undefined]) {
-          vi.mocked(artifactPicture).mockResolvedValueOnce(image);
+          vi.mocked(artifactPicture).mockResolvedValueOnce(picture);
           const answer = await handleArtifactPicture({ artifactId }, { ...base, designRole });
           expect(answer.success).toBe(true);
           expect(answer.message).not.toContain('Design agent');
@@ -748,7 +748,7 @@ describe('local artifact MCP handlers', () => {
 
     it('writes the picture through the caller\'s capture hook, passing the board and the selector', async () => {
       const png = Buffer.from('png-bytes');
-      vi.mocked(artifactPicture).mockResolvedValueOnce({ toPNG: () => png, getSize: () => ({ width: 1280, height: 640 }) } as unknown as Awaited<ReturnType<typeof artifactPicture>>);
+      vi.mocked(artifactPicture).mockResolvedValueOnce({ image: { toPNG: () => png, getSize: () => ({ width: 1280, height: 640 }) }, failedFrames: [] } as unknown as Awaited<ReturnType<typeof artifactPicture>>);
       const savePicture = vi.fn(async (bytes: Buffer) => ({ filePath: '/work/.kangentic/captures/s/artifact-1.png', fileUri: 'file:///work', bytes: bytes.byteLength, location: 'local' as const }));
       const context: CommandContext = { ...makeContext(db, projectPath, task.id), savePicture };
       const artifactId = await savedCanvas(context);
@@ -785,13 +785,13 @@ describe('local artifact MCP handlers', () => {
 
     // #1447 saved 15 scratch frames as boards only to look at them: a picture now takes files as they are.
     describe('of files that are not a saved board (#1449)', () => {
-      const image = { toPNG: () => Buffer.from('png'), getSize: () => ({ width: 1280, height: 640 }) } as unknown as Awaited<ReturnType<typeof draftPicture>>;
+      const picture = { image: { toPNG: () => Buffer.from('png'), getSize: () => ({ width: 1280, height: 640 }) }, failedFrames: [] } as unknown as Awaited<ReturnType<typeof draftPicture>>;
       const delivered = async (bytes: Buffer) => ({ filePath: '/work/.kangentic/captures/s/artifact-1.png', fileUri: 'file:///work', bytes: bytes.byteLength, location: 'local' as const });
       /** What the one-off address served while the picture was being drawn, and its address for after. */
       let served: { manifest: unknown; files: Record<string, string | null>; fileUrl: (file: string) => string } | null;
 
       /** Stands in for the hidden page: reads the files it would load, over the real loopback server. */
-      function drawFrom(files: string[], outcome: () => Awaited<ReturnType<typeof draftPicture>> = () => image): void {
+      function drawFrom(files: string[], outcome: () => Awaited<ReturnType<typeof draftPicture>> = () => picture): void {
         vi.mocked(draftPicture).mockImplementationOnce(async (urlFor) => {
           const viewer = new URL(urlFor({ v: '1' }));
           const fileUrl = (file: string): string => `${viewer.origin}/a/${viewer.searchParams.get('a')}/v1/${file}`;
@@ -829,6 +829,19 @@ describe('local artifact MCP handlers', () => {
         expect(new TaskRepository(db).getById(task.id)?.local_artifacts ?? []).toEqual([]);
         expect(fs.existsSync(path.join(projectPath, '.kangentic', 'artifacts'))).toBe(false);
         expect((await fetch(served?.fileUrl('boards/pricing.html') ?? '')).status).toBe(404);
+      });
+
+      // Five boards of #1447 went to the owner with a blank where each framed a sibling file.
+      it('names the frames on the board that did not load, and says nothing when all did', async () => {
+        const context: CommandContext = { ...makeContext(db, projectPath, task.id), savePicture: vi.fn(delivered) };
+        const folder = writeCanvas('unsaved', 'Pricing');
+        drawFrom([], () => picture && { ...picture, failedFrames: ['frames/one.html', 'frames/two.html'] });
+        const blank = await handleArtifactPicture({ path: folder }, context);
+        expect(blank.success).toBe(true);
+        expect(blank.message).toContain('2 frames on this board did not load: frames/one.html, frames/two.html.');
+        expect(blank.data).toMatchObject({ failedFrames: ['frames/one.html', 'frames/two.html'] });
+        drawFrom([]);
+        expect((await handleArtifactPicture({ path: folder }, context)).message).not.toContain('did not load');
       });
 
       it('pictures one HTML file of the folder as a board of its own, at the width asked for or 1280', async () => {
@@ -946,7 +959,7 @@ describe('local artifact MCP handlers', () => {
             beforeFetch();
             const response = await fetch(`${viewer.origin}/a/${viewer.searchParams.get('a')}/v1/${file}`);
             result = { status: response.status, bytes: (await response.arrayBuffer()).byteLength };
-            return image;
+            return picture;
           });
           return { answer: () => result };
         }
@@ -1022,7 +1035,7 @@ describe('local artifact MCP handlers', () => {
             const viewer = new URL(urlFor({ v: '1' }));
             const response = await fetch(`${viewer.origin}/a/${viewer.searchParams.get('a')}/v1/backdrop.bin`);
             fetched.push({ status: response.status, text: await response.text() });
-            return image;
+            return picture;
           });
 
           const answer = await handleArtifactPicture({ path: hostFolder, file: 'boards/pricing.html' }, context);
@@ -1043,7 +1056,7 @@ describe('local artifact MCP handlers', () => {
             const viewer = new URL(urlFor({ v: '1' }));
             const response = await fetch(`${viewer.origin}/a/${viewer.searchParams.get('a')}/v1/backdrop.bin`);
             gone.push({ status: response.status });
-            return image;
+            return picture;
           });
           const second = await handleArtifactPicture({ path: hostFolder, file: 'boards/pricing.html' }, flaky);
           expect(second.success, second.error).toBe(true);

@@ -33,7 +33,7 @@ import { backgroundCallSink } from '../helpers/background-call-sink';
 import { broadcast } from '../../pop-out/window-broadcast';
 import { resolveRelayUrl } from '../../../shared/mobile-bridge/relay';
 import { EXTERNAL_OPEN_SCHEMES, isAllowedExternalUrl } from '../../../shared/browser/external-url';
-import { readClipboardImage, writePastedImage } from '../helpers/clipboard-image';
+import { readClipboardImage, readPastedImage, writePastedImage } from '../helpers/clipboard-image';
 import { openPathBounded } from '../helpers/open-path';
 import { handlerStepReporter, isDefectOrEnvironmentFailure } from '../helpers/handler-step-report';
 import { resolveShellLaunch } from '../../pty/spawn/shell-launch';
@@ -923,6 +923,13 @@ export function registerSystemHandlers(context: IpcContext): void {
     );
     if (image.isEmpty()) return null;
     return writePastedImage(image);
+  });
+
+  // The whole image behind an image note's thumbnail, read when its tip opens. Only a file this
+  // app wrote into the pasted-image folder is read (`isPastedImagePath`).
+  ipcMain.handle(IPC.CLIPBOARD_READ_SAVED_IMAGE, async (_event, filePath: unknown): Promise<string | null> => {
+    const bytes = await readPastedImage(filePath);
+    return bytes ? `data:image/png;base64,${bytes.toString('base64')}` : null;
   });
 
   // Write text to the clipboard natively in the main process rather than via the web

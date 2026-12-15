@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
   EMPTY_NOTES_DRAFT,
+  MAX_VIEW_IMAGES,
   MAX_VIEW_NOTES,
+  addImageNote,
   addNote,
   addStroke,
   canSend,
+  imageNumbers,
+  imagesToSend,
   notesToSend,
   notePick,
   notesVersion,
@@ -151,6 +155,42 @@ describe('artifact notes model', () => {
     expect(draft.notes[1].mark).toBeNull();
     expect(draft.pending).toEqual({ board: 0, boardTitle: '', strokes: [[{ x: 1, y: 1 }]] });
     expect(readNotesDraft('nonsense')).toEqual(EMPTY_NOTES_DRAFT);
+  });
+});
+
+describe('image notes', () => {
+  const image = (name: string) => ({ path: `/tmp/${name}.png`, thumbnail: 'data:image/webp;base64,AA', width: 800, height: 600 });
+
+  it('hold a place in the list, count apart from text, and leave every mark its number', () => {
+    let draft = addNote(pickElement(EMPTY_NOTES_DRAFT, 0, 'Pricing', button), 'Bluer', 2, 'a');
+    draft = addImageNote(draft, image('one'), 2, 'b');
+    draft = addNote(pickElement(draft, 0, 'Pricing', { ...button, rect: { x: 10, y: 200, width: 100, height: 30 } }, 2), 'Taller', 2, 'c');
+    draft = addImageNote(draft, image('two'), 2, 'd');
+    expect([...imageNumbers(draft.notes)]).toEqual([['b', 1], ['d', 2]]);
+    expect(imagesToSend(draft)).toEqual([{ number: 1, path: '/tmp/one.png' }, { number: 2, path: '/tmp/two.png' }]);
+    // What the agent reads is numbered as the list and the canvas number it.
+    expect(notesToSend(draft).map((note) => [note.number, note.text])).toEqual([[1, 'Bluer'], [3, 'Taller']]);
+    expect(viewerMarks(draft, 2).map((mark) => mark.number)).toEqual([1, 3]);
+  });
+
+  it('leave a waiting mark for the note typed at it, and can be sent alone', () => {
+    const waiting = pickElement(EMPTY_NOTES_DRAFT, 0, 'Pricing', button);
+    expect(addImageNote(waiting, image('one'), 2, 'a').pending).toEqual(waiting.pending);
+    expect(canSend(addImageNote(EMPTY_NOTES_DRAFT, image('one'), 2, 'a'), '')).toBe(true);
+  });
+
+  it('never name the message\'s version while a text note does', () => {
+    const draft = addNote(addImageNote(EMPTY_NOTES_DRAFT, image('one'), 1, 'a'), 'Bluer', 2, 'b');
+    expect(notesVersion(draft, 3)).toBe(2);
+    expect(notesToSend(draft)[0]).not.toHaveProperty('version');
+  });
+
+  it('stop at the image cap and come back from a saved draft', () => {
+    let draft = EMPTY_NOTES_DRAFT;
+    for (let index = 0; index <= MAX_VIEW_IMAGES; index += 1) draft = addImageNote(draft, image(`n${index}`), 1, `id-${index}`);
+    expect(draft.notes).toHaveLength(MAX_VIEW_IMAGES);
+    expect(readNotesDraft(JSON.parse(JSON.stringify(draft)))).toEqual(draft);
+    expect(readNotesDraft({ notes: [{ ...draft.notes[0], image: { path: 4 } }] }).notes).toEqual([]);
   });
 });
 

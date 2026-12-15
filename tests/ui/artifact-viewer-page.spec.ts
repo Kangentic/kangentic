@@ -9,7 +9,7 @@
  * - show() names why it failed, in its result and in the event the renderer
  *   reads through `next()`, and a show that a newer one replaced never lands;
  * - setView and zoomBy refuse what is not a finite view and clamp the zoom;
- * - a canvas opens in Fit view, or at 100% when fitted it would be too small;
+ * - a canvas opens in Fit view, or in Fit width when the whole of it would be too small to read;
  * - the view stops where the boards end, and a restored view waits for the
  *   boards to grow into it.
  *
@@ -765,7 +765,7 @@ test.describe('Canvas viewer page', () => {
       };
     });
     const expectFitted = async () => {
-      expect((await currentView(page)).fitted).toBe(true);
+      expect((await currentView(page)).fit).toBe('view');
       const around = await gaps();
       expect(Math.abs(around.left - around.right)).toBeLessThan(3);
       expect(around.top).toBeGreaterThan(44);
@@ -774,8 +774,8 @@ test.describe('Canvas viewer page', () => {
 
     await test.step('fit answers with the fitted view, centered clear of the controls', async () => {
       await callViewer(page, 'reset', [true]);
-      expect((await currentView(page)).fitted).toBeUndefined();
-      const fitted = await callViewer(page, 'fit', [true]) as ViewerViewState;
+      expect((await currentView(page)).fit).toBeUndefined();
+      const fitted = await callViewer(page, 'fitView', [true]) as ViewerViewState;
       expect(fitted.zoom).not.toBe(1);
       expect(await currentView(page)).toEqual(fitted);
       await expectFitted();
@@ -812,12 +812,12 @@ test.describe('Canvas viewer page', () => {
       await page.mouse.up();
       expect(await currentView(page)).toEqual({ x: before.x, y: before.y, zoom: before.zoom });
 
-      await callViewer(page, 'fit', [true]);
+      await callViewer(page, 'fitView', [true]);
       await page.mouse.move(500, 400);
       await page.keyboard.down('Control');
       await page.mouse.wheel(0, 60);
       await page.keyboard.up('Control');
-      await expect.poll(async () => (await currentView(page)).fitted).toBeUndefined();
+      await expect.poll(async () => (await currentView(page)).fit).toBeUndefined();
       // Still about centered: a smaller canvas is not thrown to the top.
       const around = await gaps();
       expect(Math.abs((around.top - 52) - (around.bottom - 64))).toBeLessThan(20);
@@ -825,16 +825,63 @@ test.describe('Canvas viewer page', () => {
 
     await test.step('a reset goes to 100%, and a kept view comes back fitted', async () => {
       await page.setViewportSize({ width: 1000, height: 700 });
-      await callViewer(page, 'fit', [true]);
+      await callViewer(page, 'fitView', [true]);
       expect(await callViewer(page, 'reset', [true])).toEqual(await currentView(page));
       expect((await currentView(page)).zoom).toBe(1);
-      expect((await currentView(page)).fitted).toBeUndefined();
-      expect((await showVersion(page, { version: 1, kind: 'canvas', insets, view: { x: 0, y: 0, zoom: 1, fitted: true } })).ok).toBe(true);
+      expect((await currentView(page)).fit).toBeUndefined();
+      expect((await showVersion(page, { version: 1, kind: 'canvas', insets, view: { x: 0, y: 0, zoom: 1, fit: 'view' } })).ok).toBe(true);
       await expectFitted();
     });
   });
 
-  test('a canvas opens in Fit view, whatever its height, until the user moves it', async ({ page }) => {
+  test('Fit width fills the view with the boards, Fit view shows them all under 10%, and every board starts at one left edge', async ({ page }) => {
+    test.setTimeout(30_000);
+    await page.setViewportSize({ width: 1000, height: 700 });
+    const mixedManifest = JSON.stringify({
+      boards: [
+        { file: 'board-one.html', title: 'Wide', width: 1600 },
+        { file: 'board-two.html', title: 'Narrow', width: BOARD_WIDTH },
+      ],
+    });
+    await serveViewer(page, (_version, route) => route.fulfill({ status: 200, contentType: 'application/json', body: mixedManifest }));
+    await gotoViewer(page, `?a=${TOKEN}`);
+    const insets = { top: 28, bottom: 56 };
+    expect((await showVersion(page, { version: 1, kind: 'canvas', insets })).ok).toBe(true);
+    await postFromFrame(await boardFrame(page, 0), { kngBoardHeight: 5000 });
+    await postFromFrame(await boardFrame(page, 1), { kngBoardHeight: 5000 });
+    const boxes = () => page.evaluate(() => [...document.querySelectorAll('section.board')].map((board) => {
+      const { left, right, top, bottom } = board.getBoundingClientRect();
+      return { left, right, top, bottom };
+    }));
+
+    await test.step('Fit width keeps 64px beside the widest board, and the narrow one starts at its left edge', async () => {
+      const fitted = await callViewer(page, 'fitWidth', [true]) as ViewerViewState;
+      expect(fitted.fit).toBe('width');
+      const [wide, narrow] = await boxes();
+      expect(Math.abs(wide.left - 64)).toBeLessThan(2);
+      expect(Math.abs(1000 - wide.right - 64)).toBeLessThan(2);
+      expect(Math.abs(narrow.left - wide.left)).toBeLessThan(1);
+      // Another version opens in the fit that is on.
+      expect((await showVersion(page, { version: 2, kind: 'canvas', insets })).ok).toBe(true);
+      expect((await currentView(page)).fit).toBe('width');
+    });
+
+    await test.step('Fit view goes under the zoom the wheel stops at, and the wheel goes on from there', async () => {
+      await postFromFrame(await boardFrame(page, 0), { kngBoardHeight: 5000 });
+      await postFromFrame(await boardFrame(page, 1), { kngBoardHeight: 5000 });
+      await expect.poll(async () => (await callViewer(page, 'fitView', [true]) as ViewerViewState).zoom).toBeLessThan(MIN_ZOOM);
+      const { zoom } = await currentView(page);
+      const [wide, narrow] = await boxes();
+      expect(wide.top).toBeGreaterThan(0);
+      expect(narrow.bottom).toBeLessThan(700 - 56);
+      await callViewer(page, 'zoomBy', [0.5]);
+      expect((await currentView(page)).zoom).toBe(zoom);
+      await callViewer(page, 'zoomBy', [1.1]);
+      expect((await currentView(page)).zoom).toBeCloseTo(zoom * 1.1, 5);
+    });
+  });
+
+  test('a canvas opens in a fit, whatever its height, until the user moves it', async ({ page }) => {
     test.setTimeout(30_000);
     await page.setViewportSize({ width: 1000, height: 900 });
     await serveViewer(page);
@@ -858,14 +905,14 @@ test.describe('Canvas viewer page', () => {
     await test.step('it opens fitted, and one that grows once it is open stays fitted', async () => {
       await gotoViewer(page, `?a=${TOKEN}`);
       await open(1);
-      expect((await currentView(page)).fitted).toBe(true);
+      expect((await currentView(page)).fit).toBe('view');
       await drawn();
       const opened = (await currentView(page)).zoom;
       // Past the wait for its pages, so this is a page that grew later.
       await page.waitForFunction(() => new Promise((resolve) => { setTimeout(() => resolve(true), 1600); }));
       await growBoard();
       await expect.poll(async () => (await currentView(page)).zoom).not.toBe(opened);
-      expect((await currentView(page)).fitted).toBe(true);
+      expect((await currentView(page)).fit).toBe('view');
     });
 
     await test.step('one that fits only well under 100% still opens whole', async () => {
@@ -874,7 +921,7 @@ test.describe('Canvas viewer page', () => {
       await open(1);
       await drawn();
       const view = await currentView(page);
-      expect(view.fitted).toBe(true);
+      expect(view.fit).toBe('view');
       expect(view.zoom).toBeGreaterThan(0.5);
       expect(view.zoom).toBeLessThan(0.75);
       const shown = await edges();
@@ -890,7 +937,7 @@ test.describe('Canvas viewer page', () => {
         await open(version);
         await drawn();
         const view = await currentView(page);
-        expect(view.fitted).toBe(true);
+        expect(view.fit).toBe('width');
         expect(view.zoom).toBeLessThanOrEqual(1);
         const shown = await edges();
         expect(shown.top).toBeGreaterThan(0);
@@ -959,8 +1006,8 @@ test.describe('Canvas viewer page', () => {
       letGo();
       hold = null;
       await expect.poll(async () => (await seen()).zooms.length).toBeGreaterThan(5);
-      const { zoom, fitted } = await currentView(page);
-      expect(fitted).toBe(true);
+      const { zoom, fit } = await currentView(page);
+      expect(fit).toBe('width');
       expect((await seen()).told).toEqual([zoom]);
       const drawnAt = [...new Set((await seen()).zooms)];
       expect(drawnAt).toHaveLength(1);
@@ -984,7 +1031,7 @@ test.describe('Canvas viewer page', () => {
     });
   });
 
-  test('Fit view and a reset glide there, unless motion is off or the user moves first', async ({ page }) => {
+  test('a fit and a reset glide there, unless motion is off or the user moves first', async ({ page }) => {
     await page.setViewportSize({ width: 1000, height: 700 });
     await serveViewer(page);
     await gotoViewer(page, `?a=${TOKEN}`);
@@ -992,8 +1039,8 @@ test.describe('Canvas viewer page', () => {
     await callViewer(page, 'reset', [true]);
     const layerZoom = () => page.evaluate(() => new DOMMatrix(getComputedStyle(document.getElementById('layer') as HTMLElement).transform).a);
     /** Run a command and read the zoom on each frame until it stops changing, so a glide shows as many steps. */
-    const zoomsAfter = (command: 'fit' | 'reset', motionOff: boolean) => page.evaluate(async ([name, off]) => {
-      const viewer = (window as unknown as { __kngViewer: Record<string, (motionOff: boolean) => { zoom: number; fitted?: boolean }> }).__kngViewer;
+    const zoomsAfter = (command: 'fitView' | 'fitWidth' | 'reset', motionOff: boolean) => page.evaluate(async ([name, off]) => {
+      const viewer = (window as unknown as { __kngViewer: Record<string, (motionOff: boolean) => { zoom: number; fit?: string }> }).__kngViewer;
       const layer = document.getElementById('layer') as HTMLElement;
       const zoom = () => new DOMMatrix(getComputedStyle(layer).transform).a;
       const zooms = [zoom()];
@@ -1007,31 +1054,31 @@ test.describe('Canvas viewer page', () => {
     }, [command, motionOff] as const);
 
     await test.step('a command answers with the view it ends at, and the canvas glides there', async () => {
-      for (const command of ['fit', 'reset'] as const) {
+      for (const command of ['fitView', 'fitWidth', 'reset'] as const) {
         const { zooms, end } = await zoomsAfter(command, false);
         // The first frame is where it started: nothing jumps.
         expect(zooms[1]).toBe(zooms[0]);
-        expect(end.fitted).toBe(command === 'fit' ? true : undefined);
+        expect(end.fit).toBe({ fitView: 'view', fitWidth: 'width', reset: undefined }[command]);
         await expect.poll(() => currentView(page)).toEqual(end);
         expect(await layerZoom()).toBeCloseTo(end.zoom, 4);
       }
     });
 
     await test.step('with motion off it is there at once', async () => {
-      const { zooms, end } = await zoomsAfter('fit', true);
+      const { zooms, end } = await zoomsAfter('fitView', true);
       expect(zooms[1]).toBeCloseTo(end.zoom, 4);
     });
 
     await test.step('a zoom of the user\'s own ends the glide', async () => {
       await callViewer(page, 'reset', [true]);
       await page.evaluate(() => {
-        const viewer = (window as unknown as { __kngViewer: { fit: (motionOff: boolean) => void; zoomBy: (factor: number) => void } }).__kngViewer;
-        viewer.fit(false);
+        const viewer = (window as unknown as { __kngViewer: { fitView: (motionOff: boolean) => void; zoomBy: (factor: number) => void } }).__kngViewer;
+        viewer.fitView(false);
         viewer.zoomBy(2);
       });
       await page.waitForFunction(() => new Promise((resolve) => { setTimeout(() => resolve(true), 400); }));
       expect((await currentView(page)).zoom).toBe(2);
-      expect((await currentView(page)).fitted).toBeUndefined();
+      expect((await currentView(page)).fit).toBeUndefined();
     });
   });
 

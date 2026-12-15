@@ -152,10 +152,6 @@ msgctxt "spoken language"
 msgid "Arabic"
 msgstr "Arabic"
 
-#: src/shared/pop-out/pop-out.ts
-msgid "Artifacts"
-msgstr "Artifacts"
-
 #: src/shared/automations/automation-manifest.ts
 msgid "At a turn end the turn is over, so it sends at once."
 msgstr "At a turn end the turn is over, so it sends at once."
@@ -1196,6 +1192,10 @@ msgstr "Suggest prompts to save"
 #: src/shared/keybindings/keybindings.ts
 msgid "Switch board / backlog"
 msgstr "Switch board / backlog"
+
+#: src/shared/pop-out/pop-out.ts
+msgid "Task"
+msgstr "Task"
 
 #: src/shared/templates/task-template-vars.ts
 msgid "Task description with a \": \" prefix when non-empty (PTY-sanitized)."

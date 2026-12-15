@@ -27,6 +27,14 @@ msgstr "{artifactName} {versionLabel}"
 msgid "{count, plural, one {# artifact} other {# artifacts}}"
 msgstr "{count, plural, one {# artifact} other {# artifacts}}"
 
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "{imagesLeft, plural, one {Couldn't send # image} other {Couldn't send # images}}"
+msgstr "{imagesLeft, plural, one {Couldn't send # image} other {Couldn't send # images}}"
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "{missed, plural, one {Couldn't add # image} other {Couldn't add # images}}"
+msgstr "{missed, plural, one {Couldn't add # image} other {Couldn't add # images}}"
+
 #: src/renderer/components/artifacts/view/ArtifactCard.tsx
 msgid "{name} {label}"
 msgstr "{name} {label}"
@@ -38,6 +46,10 @@ msgstr "{sent} of {total} sent to the host"
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 msgid "A file not saved on this computer can be at most {limit}. Save it, then drop it from its folder."
 msgstr "A file not saved on this computer can be at most {limit}. Save it, then drop it from its folder."
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "A message takes up to {MAX_VIEW_IMAGES} images that can be read."
+msgstr "A message takes up to {MAX_VIEW_IMAGES} images that can be read."
 
 #: src/renderer/components/artifacts/ArtifactsField.tsx
 msgid "A task keeps at most {limit} artifacts. Remove one to add another."
@@ -231,6 +243,10 @@ msgstr "Drop a file or paste a link."
 msgid "Drop any file here"
 msgstr "Drop any file here"
 
+#: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
+msgid "Drop to add it as a note"
+msgstr "Drop to add it as a note"
+
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 msgid "Edit"
 msgstr "Edit"
@@ -242,6 +258,10 @@ msgstr "Edit artifacts"
 #: src/renderer/components/artifacts/view/ZoomControl.tsx
 msgid "Fit view"
 msgstr "Fit view"
+
+#: src/renderer/components/artifacts/view/ZoomControl.tsx
+msgid "Fit width"
+msgstr "Fit width"
 
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 msgid "Got it"
@@ -262,6 +282,10 @@ msgstr "Idle"
 #: src/renderer/components/artifacts/view/ArtifactCard.tsx
 msgid "Image"
 msgstr "Image"
+
+#: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
+msgid "Image {imageNumber}"
+msgstr "Image {imageNumber}"
 
 #: src/renderer/components/artifacts/view/use-artifact-picture-menu.ts
 msgid "Image copied"
@@ -489,6 +513,10 @@ msgstr "Set up an agent to draw or send notes"
 msgid "Show artifacts"
 msgstr "Show artifacts"
 
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Still in the message box to send again."
+msgstr "Still in the message box to send again."
+
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 msgid "Talk to the agent"
 msgstr "Talk to the agent"
@@ -596,6 +624,10 @@ msgstr "Without leaving the canvas."
 #: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 msgid "Working"
 msgstr "Working"
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Your images wait in the message box until an agent runs."
+msgstr "Your images wait in the message box until an agent runs."
 
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 msgid "Zoom and pan"

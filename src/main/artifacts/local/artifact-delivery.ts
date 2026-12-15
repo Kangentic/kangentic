@@ -5,26 +5,26 @@
  * the task's next agent, as a Changes comment is (`send-comment.ts`).
  *
  * The view's capture, with each note's numbered mark drawn on it, is written
- * next to the session's other captures and named to the agent by path. A held
- * message and a project on a host carry the notes as text only: a file on this
- * computer is not where that agent will run.
+ * next to the session's other captures and named to the agent by path, and so is each
+ * image from the message box. For a project on a host they are copied there
+ * (`session-file-delivery.ts`). A held message carries the notes as text only: it has no
+ * session to keep a file beside.
  */
 
-import fs from 'node:fs';
-import path from 'node:path';
 import type { IpcContext } from '../../ipc/ipc-context';
-import type { ArtifactBoardSize, ArtifactNoteInput, ArtifactNoteRect, ArtifactSendInput, ArtifactSendResult, LocalArtifact } from '../../../shared/types';
+import type { ArtifactBoardSize, ArtifactImageInput, ArtifactNoteInput, ArtifactNoteRect, ArtifactSendInput, ArtifactSendResult, LocalArtifact } from '../../../shared/types';
 import { VIEWER_MAX_STROKES } from '../../../shared/artifacts/artifact-viewer-protocol';
+import { MAX_MESSAGE_IMAGES } from '../../../shared/artifacts/local-artifacts';
 import { RefusalError } from '../../../shared/error-reporting/refusal';
 import { holdTaskMessage } from '../../held-messages/held-messages';
 import { getProjectDb } from '../../db/database';
 import { SentSessionMessageRepository } from '../../db/repositories/sent-session-message-repository';
-import { pathForAgent, sessionCaptureDir } from '../../ipc/helpers/session-captures';
+import { isPastedImagePath, readPastedImage } from '../../ipc/helpers/clipboard-image';
+import { deliverSessionFiles, type SessionFile, type SessionFileOutcome } from '../../ipc/helpers/session-file-delivery';
 import { translatePasteSubmitError } from '../../ipc/helpers/paste-error-message';
 import { PasteSubmitError } from '../../pty/terminal-submit';
 import { agentRegistry } from '../../agent/agent-registry';
-import { remoteGitRunnerFor } from '../../git/remote-git';
-import { buildEditMessage, buildNotesMessage, type ArtifactMessageBrief } from './artifact-messages';
+import { buildEditMessage, buildNotesMessage, type ArtifactMessageBrief, type ArtifactMessageImage } from './artifact-messages';
 import { closeArtifactBuild } from './artifact-builds';
 import { designAgentBrief, forgetBriefing } from '../design-agent-prompt';
 import { guideDelivery, type GuideConversation } from '../design-guide-delivery';
@@ -96,7 +96,27 @@ export function checkedNotes(value: unknown): ArtifactNoteInput[] {
   return notes;
 }
 
-function checkedInput(raw: unknown): ArtifactSendInput {
+interface CheckedSendInput extends ArtifactSendInput {
+  images: ArtifactImageInput[];
+  /** The numbers of the images that are never read, which the answer names so they stay in the box. */
+  refusedImages: number[];
+}
+
+/** The message box's images, checked: only a file this app saved as a pasted image is ever read and sent. */
+function checkedImages(value: unknown): Pick<CheckedSendInput, 'images' | 'refusedImages'> {
+  const images: ArtifactImageInput[] = [];
+  const refusedImages: number[] = [];
+  for (const entry of Array.isArray(value) ? value as unknown[] : []) {
+    const image = typeof entry === 'object' && entry !== null ? entry as Record<string, unknown> : {};
+    if (!isFiniteNumber(image.number)) continue;
+    const number = Math.floor(image.number);
+    if (images.length < MAX_MESSAGE_IMAGES && isPastedImagePath(image.path)) images.push({ number, path: image.path });
+    else refusedImages.push(number);
+  }
+  return { images, refusedImages };
+}
+
+function checkedInput(raw: unknown): CheckedSendInput {
   if (typeof raw !== 'object' || raw === null) throw new RefusalError('Write a note first');
   const input = raw as Record<string, unknown>;
   const kind = input.kind;
@@ -104,27 +124,61 @@ function checkedInput(raw: unknown): ArtifactSendInput {
   const artifactId = typeof input.artifactId === 'string' ? input.artifactId : null;
   const version = input.version === 'original' ? 'original' as const : isFiniteNumber(input.version) && input.version >= 1 ? Math.floor(input.version) : null;
   const notes = checkedNotes(input.notes);
-  if (kind === 'notes' && notes.length === 0) throw new RefusalError('Write a note first');
+  const { images, refusedImages } = checkedImages(input.images);
+  if (kind === 'notes' && notes.length === 0 && images.length === 0) throw new RefusalError('Write a note first');
   if (artifactId === null) throw new RefusalError('That artifact is gone.');
   const capture = typeof input.capturePngBase64 === 'string' && input.capturePngBase64.length > 0 ? input.capturePngBase64 : undefined;
-  return { kind, artifactId, version, notes, ...(capture ? { capturePngBase64: capture } : {}) };
+  return { kind, artifactId, version, notes, images, refusedImages, ...(capture ? { capturePngBase64: capture } : {}) };
 }
 
-/** The capture written beside the session's others, named as the agent will see it. */
-async function writeCapture(context: IpcContext, projectPath: string, sessionId: string, pngBase64: string): Promise<{ absolutePath: string; agentPath: string } | null> {
-  const bytes = Buffer.from(pngBase64, 'base64');
-  if (bytes.length === 0 || bytes.length > MAX_CAPTURE_BYTES) return null;
-  const captureDir = sessionCaptureDir(projectPath, sessionId);
-  await fs.promises.mkdir(captureDir, { recursive: true });
-  const absolutePath = path.join(captureDir, `artifact-${Date.now()}.png`);
-  await fs.promises.writeFile(absolutePath, bytes);
-  const agentCwd = context.sessionManager.getSessionCommandCwd(sessionId) ?? projectPath;
-  return { absolutePath, agentPath: pathForAgent(agentCwd, absolutePath).split(path.sep).join('/') };
+type DeliveredFile = Extract<SessionFileOutcome, { kind: 'delivered' }>;
+
+interface MessageFiles {
+  capture: DeliveredFile | null;
+  images: { number: number; file: DeliveredFile }[];
+  /** The numbers of the images that could not be put where the agent reads. */
+  imagesNotSent: number[];
 }
 
-function messageFor(input: ArtifactSendInput, artifact: LocalArtifact, capturePath: string | null, about: ArtifactMessageBrief): string {
-  if (input.kind === 'edit') return buildEditMessage(artifact, input.notes, capturePath, about);
-  return buildNotesMessage(artifact, input.version, input.notes, capturePath, about);
+/**
+ * The view's capture and the owner's images, put where the session's agent opens them. A capture
+ * that did not reach a host is left out, since the notes name their places in words. An image that
+ * did not go is counted, since nothing else in the message says what it showed.
+ */
+async function deliverMessageFiles(context: IpcContext, projectPath: string, sessionId: string, input: CheckedSendInput): Promise<MessageFiles> {
+  const target = { projectPath, sessionId, agentCwd: context.sessionManager.getSessionCommandCwd(sessionId) ?? projectPath };
+  const stamp = Date.now();
+  const files: MessageFiles = { capture: null, images: [], imagesNotSent: [...input.refusedImages] };
+  // Each file, with the number of the image it is, or null for the capture.
+  const toDeliver: { number: number | null; file: SessionFile }[] = [];
+  const captureBytes = Buffer.from(input.capturePngBase64 ?? '', 'base64');
+  if (captureBytes.length > 0 && captureBytes.length <= MAX_CAPTURE_BYTES) {
+    toDeliver.push({ number: null, file: { name: `artifact-${stamp}.png`, content: captureBytes } });
+  }
+  for (const { number, path } of input.images) {
+    const content = await readPastedImage(path);
+    if (content) toDeliver.push({ number, file: { name: `artifact-image-${number}-${stamp}.png`, content } });
+    else files.imagesNotSent.push(number);
+  }
+  const outcomes = await deliverSessionFiles(target, toDeliver.map((entry) => entry.file));
+  for (const [index, { number }] of toDeliver.entries()) {
+    const outcome = outcomes[index];
+    if (outcome.kind === 'delivered') {
+      if (number === null) files.capture = outcome;
+      else files.images.push({ number, file: outcome });
+    } else if (number !== null) files.imagesNotSent.push(number);
+  }
+  return files;
+}
+
+/** Take back files no message ended up naming. */
+async function removeMessageFiles(files: MessageFiles): Promise<void> {
+  await Promise.all([files.capture, ...files.images.map((image) => image.file)].map((file) => file?.remove()));
+}
+
+function messageFor(input: ArtifactSendInput, artifact: LocalArtifact, capturePath: string | null, about: ArtifactMessageBrief, images: readonly ArtifactMessageImage[] = []): string {
+  if (input.kind === 'edit') return buildEditMessage(artifact, input.notes, capturePath, about, images);
+  return buildNotesMessage(artifact, input.version, input.notes, capturePath, about, images);
 }
 
 /** The conversation a session's messages go to, for the guide's delivery record. */
@@ -213,33 +267,37 @@ async function deliverArtifactMessage(context: IpcContext, scope: ArtifactDelive
   }
 
   const guide = designGuideText(context.configManager.load().artifacts?.designGuide);
+  const imageNumbers = [...input.images.map((image) => image.number), ...input.refusedImages];
   if (!sessionId) {
+    if (input.kind === 'notes' && input.notes.length === 0) throw new RefusalError('An image needs a running agent. Start the task first.');
     const message = messageFor(input, artifact, null, { guide: guideDelivery(scope.projectId, null, guide, NO_CONVERSATION).guide });
     // A second press of Edit before an agent runs asks for the same thing
     // again. The next agent gets one copy, not two.
     const alreadyHeld = new SentSessionMessageRepository(getProjectDb(scope.projectId))
       .listHeldForTask(scope.taskId)
       .some((held) => held.message === message);
-    if (alreadyHeld) return { outcome: 'held', sessionId: null };
+    const held: ArtifactSendResult = { outcome: 'held', sessionId: null, ...(imageNumbers.length > 0 ? { imagesNotSent: imageNumbers } : {}) };
+    if (alreadyHeld) return held;
     await keepingPrompt(scope, input, async () => {
       const outcome = holdTaskMessage(context, { projectId: scope.projectId, taskId: scope.taskId, message });
       if (outcome.status === 'refused') throw new RefusalError(outcome.error);
     });
-    return { outcome: 'held', sessionId: null };
+    return held;
   }
   const session = sessionId;
 
-  const isRemoteProject = remoteGitRunnerFor(scope.projectPath) !== null;
-  const capture = input.capturePngBase64 && !isRemoteProject
-    ? await writeCapture(context, scope.projectPath, sessionId, input.capturePngBase64)
-    : null;
+  const files = await deliverMessageFiles(context, scope.projectPath, sessionId, input);
+  if (input.kind === 'notes' && input.notes.length === 0 && files.images.length === 0) {
+    await removeMessageFiles(files);
+    throw new RefusalError(imageNumbers.length === 1 ? 'The image could not be sent. Paste it again.' : 'The images could not be sent. Paste them again.');
+  }
   const agentName = context.sessionManager.getSessionAgentName(sessionId);
   const adapter = agentName ? agentRegistry.get(agentName) : undefined;
   const guideNow = guideDelivery(scope.projectId, sessionId, guide, guideConversationOf(context, sessionId));
-  const payload = messageFor(input, artifact, capture?.agentPath ?? null, {
+  const payload = messageFor(input, artifact, files.capture?.agentPath ?? null, {
     brief: designSessionId ? designAgentBrief(designSessionId) : null,
     guide: guideNow.guide,
-  });
+  }, files.images.map((image) => ({ number: image.number, path: image.file.agentPath })));
   const verifier = adapter?.getSubmissionVerifier?.('paste') ?? undefined;
   // The notes ask for a new version, even when the agent takes them inside the turn it is in.
   // Before the paste, whose confirmation can come after the agent's answering save.
@@ -249,16 +307,13 @@ async function deliverArtifactMessage(context: IpcContext, scope: ArtifactDelive
       bracketed: true,
       source: 'artifact-notes',
       // A person's own notes on an artifact they are looking at. An Edit with none is Kangentic's text.
-      ...(input.notes.length > 0 ? { origin: 'person' as const } : {}),
+      ...(input.notes.length > 0 || files.images.length > 0 ? { origin: 'person' as const } : {}),
       verifier,
     }));
   } catch (caught) {
     // An Edit with no notes is Kangentic's text, recorded with its guide before the paste. The
     // paste's own failure takes that record back (`TerminalSubmit`, `recordKangenticTypedFailed`).
-    if (capture) {
-      // report-ok: removing an unread capture file; a miss leaves one file the session's cleanup removes
-      await fs.promises.rm(capture.absolutePath, { force: true }).catch(() => undefined);
-    }
+    await removeMessageFiles(files);
     if (caught instanceof PasteSubmitError) {
       // refusal-wrap-ok: classified as the paste engine's own refusal just above.
       throw new RefusalError(translatePasteSubmitError(caught), { cause: caught });
@@ -267,5 +322,5 @@ async function deliverArtifactMessage(context: IpcContext, scope: ArtifactDelive
   }
   if (designSessionId) forgetBriefing(designSessionId);
   guideNow.delivered();
-  return { outcome: 'sent', sessionId };
+  return { outcome: 'sent', sessionId, ...(files.imagesNotSent.length > 0 ? { imagesNotSent: files.imagesNotSent } : {}) };
 }

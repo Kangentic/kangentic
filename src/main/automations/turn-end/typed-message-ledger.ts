@@ -1,7 +1,7 @@
 import type Database from 'better-sqlite3';
 import { getOpenProjectDb } from '../../db/database';
 import { SessionTypedMessageRepository, typedMessageKey } from '../../db/repositories/session-typed-message-repository';
-import { isCommandTerminalSession, type SessionOwnerFields } from '../../../shared/sessions/session-owner';
+import { isCommandTerminalSession, isDesignAgentSession, type SessionOwnerFields } from '../../../shared/sessions/session-owner';
 import type { UserMessageRead } from '../../../shared/automations/final-line-match';
 import type { TurnUserMessages } from '../../agent/shared/agent-reply';
 
@@ -20,6 +20,10 @@ import type { TurnUserMessages } from '../../agent/shared/agent-reply';
  * kept in memory. Only a running-work approval reads it
  * (`src/main/running-work-approval/`), and that question is asked again after a
  * restart anyway.
+ *
+ * A Design agent has no row either, runs no automations and approves nothing, so
+ * nothing reads what was typed into it. It is marked unreadable and nothing is
+ * written or logged.
  */
 
 /** Where a session lives, as the recorder needs it. */
@@ -94,7 +98,21 @@ export function recordKangenticTyped(lookup: TypedMessageSessionLookup, sessionI
   }
   // A session with no task runs no automations.
   if (!session.taskId) return;
+  if (isDesignAgentSession(session)) {
+    noteGivenText(session.projectId, sessionId, text);
+    unreliableSessions.add(sessionId);
+    return;
+  }
   recordKangenticTypedInProject(session.projectId, sessionId, text);
+}
+
+/** Tell the observer of a text a session is about to get. */
+function noteGivenText(projectId: string, sessionId: string, text: string): void {
+  try {
+    textObserver?.given(projectId, sessionId, text);
+  } catch {
+    // report-ok: the one observer reports its own failures (registerDesignGuideDelivery, stage guide_note); a throw past it costs one more copy of the guide, never the record
+  }
 }
 
 /**
@@ -106,11 +124,7 @@ export function recordKangenticTyped(lookup: TypedMessageSessionLookup, sessionI
  */
 export function recordKangenticTypedInProject(projectId: string, sessionId: string, text: string): void {
   if (typedMessageKey(text) === null) return;
-  try {
-    textObserver?.given(projectId, sessionId, text);
-  } catch {
-    // report-ok: the one observer reports its own failures (registerDesignGuideDelivery, stage guide_note); a throw past it costs one more copy of the guide, never the record below
-  }
+  noteGivenText(projectId, sessionId, text);
   try {
     const db = getOpenProjectDb(projectId);
     if (!db) {

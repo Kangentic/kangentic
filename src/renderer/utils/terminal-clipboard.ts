@@ -1,7 +1,8 @@
 import { Terminal } from '@xterm/xterm';
-import { convertPathForShell as convertPathForShellOn, dropPastePackets, quoteForShell, resolveImagePasteText } from '../../shared/terminal/terminal-paste';
+import { dropPastePackets, quoteForShell, resolveImagePasteText } from '../../shared/terminal/terminal-paste';
 import type { PastedImageCapability } from '../../shared/types';
 import { useAgentDriveStore } from '../stores/agent-drive-store';
+import { terminalFilePlace } from './terminal-file-place';
 
 // ---------------------------------------------------------------------------
 // OSC 52 clipboard sequence handling
@@ -120,11 +121,6 @@ export {
   needsImageNormalization,
 } from '../../shared/terminal/terminal-paste';
 
-/** `convertPathForShell` for a terminal on this computer, whose platform the preload reports. */
-export function convertPathForShell(filePath: string, shellName: string): string {
-  return convertPathForShellOn(filePath, shellName, window.electronAPI.platform);
-}
-
 /**
  * Deliver a file drop's items through the terminal's paste handle, one
  * `pasteText` call per packet (`dropPastePackets` says why one per item).
@@ -159,6 +155,7 @@ async function handlePaste(
   onWrite?: (data: string) => void,
   shellName?: string,
   getPastedImageCapability?: () => PastedImageCapability | undefined,
+  sessionId?: string,
 ): Promise<void> {
   // Priority 1: text clipboard
   try {
@@ -185,11 +182,13 @@ async function handlePaste(
   if (!onWrite) return;
 
   try {
-    let filePath = await window.electronAPI.clipboard.readImage();
-    if (!filePath) return;
-    if (shellName) filePath = convertPathForShell(filePath, shellName);
-    const quotedPath = quoteForShell(filePath, shellName);
-    terminal.paste(resolveImagePasteText(quotedPath, filePath, getPastedImageCapability?.()));
+    const savedPath = await window.electronAPI.clipboard.readImage();
+    if (!savedPath) return;
+    // A session on an SSH host gets the image on the host, and its path there.
+    const place = await terminalFilePlace(sessionId, savedPath, shellName);
+    if (!place) return;
+    const quotedPath = quoteForShell(place.path, place.shellName);
+    terminal.paste(resolveImagePasteText(quotedPath, place.path, getPastedImageCapability?.()));
   } catch {
     // native clipboard read failed - silently fail
   }
@@ -279,7 +278,7 @@ export function enableTerminalClipboard(
       ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key === 'V');
 
     if (isPaste) {
-      handlePaste(terminal, onWrite, shellName, getPastedImageCapability).catch(() => { /* clipboard access denied */ });
+      handlePaste(terminal, onWrite, shellName, getPastedImageCapability, sessionId).catch(() => { /* clipboard access denied */ });
       return false;
     }
 

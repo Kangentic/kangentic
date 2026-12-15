@@ -158,11 +158,6 @@ msgctxt "spoken language"
 msgid "Arabic"
 msgstr "阿拉伯文"
 
-#: src/shared/pop-out/pop-out.ts
-#, fuzzy
-msgid "Artifacts"
-msgstr "產物"
-
 #: src/shared/automations/automation-manifest.ts
 msgid "At a turn end the turn is over, so it sends at once."
 msgstr "輪次結束時，該輪次已結束，因此會立即傳送。"
@@ -1242,6 +1237,11 @@ msgstr "建議值得儲存的提示"
 #: src/shared/keybindings/keybindings.ts
 msgid "Switch board / backlog"
 msgstr "切換看板 / 待辦清單"
+
+#: src/shared/pop-out/pop-out.ts
+#, fuzzy
+msgid "Task"
+msgstr "任務"
 
 #: src/shared/templates/task-template-vars.ts
 msgid "Task description with a \": \" prefix when non-empty (PTY-sanitized)."

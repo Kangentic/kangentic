@@ -20,6 +20,8 @@ vi.mock('../../src/main/db/database', () => ({
 
 import {
   forgetTypedMessageSession,
+  onKangenticText,
+  ownersMessageCheck,
   personMessagesInTurn,
   recordKangenticTyped,
   recordKangenticTypedInProject,
@@ -193,6 +195,19 @@ describe('fails closed', () => {
     recordKangenticTyped(lookup, SESSION_ID, designContract);
     hoisted.database = database;
     expect(personMessagesInTurn(hoisted.database, SESSION_ID, { messages: ['signed off'] })).toEqual({ readable: false });
+  });
+
+  // A Design agent has no row, so each message to it logged a warning about a record nobody reads.
+  it('records nothing for a Design agent, tells the observer still, and takes none of its text for the owner\'s', () => {
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const given = vi.fn();
+    onKangenticText({ given, notDelivered: vi.fn() });
+    const designer = { projectId: PROJECT_ID, taskId: 'made-up', transient: true, designAgentFor: 'task-a' };
+    recordKangenticTyped({ getSession: () => designer }, 'session-designer', designContract);
+    expect(warned).not.toHaveBeenCalled();
+    expect(given).toHaveBeenCalledWith(PROJECT_ID, 'session-designer', designContract);
+    expect(ownersMessageCheck({ id: 'session-designer', ...designer }, hoisted.database)).toBeNull();
+    warned.mockRestore();
   });
 
   // A removed session never ends another turn, so its mark is dropped. A session that is reused

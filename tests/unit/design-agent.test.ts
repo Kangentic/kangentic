@@ -1097,9 +1097,14 @@ describe('the conversation', () => {
     activity[sessionId] = 'idle';
     arrange(sessionId);
 
+    const logged = vi.spyOn(console, 'log').mockImplementation(() => undefined);
     emit('idle-timeout', sessionId);
+    const endings = logged.mock.calls.map(([line]) => String(line)).filter((line) => line.includes('ended idle: idle timeout'));
+    logged.mockRestore();
 
     expect(kill).toHaveBeenCalledTimes(ends ? 1 : 0);
+    // The line a later "it went away" report is read against.
+    expect(endings).toHaveLength(ends ? 1 : 0);
     expect(conversations.has('task-idle')).toBe(true);
   });
 

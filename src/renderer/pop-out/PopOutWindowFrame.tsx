@@ -1,14 +1,11 @@
-import { useEffect, type CSSProperties, type ReactNode } from 'react';
-import { Activity, Brain, ChartColumn, FileDiff, GitBranch, Globe, Minus, Square, SquareTerminal, Terminal, Wallpaper, Workflow, X } from 'lucide-react';
-import { useLingui } from '@lingui/react/macro';
+import { useEffect, type ReactNode } from 'react';
+import { Activity, Brain, ChartColumn, FileDiff, GitBranch, Globe, SquareTerminal, StickyNote, Terminal, Workflow } from 'lucide-react';
 import { POP_OUT_SURFACES } from '../../shared/pop-out/pop-out';
 import { translateText } from '../i18n/translate';
 import type { PopOutKind } from '../../shared/pop-out/pop-out';
-import { Tooltip } from '../components/Tooltip';
 import { escapeOwnedElsewhere } from '../utils/escape-ownership';
 import { closeThisWindow, markWindowClosing } from '../utils/window-closing';
-
-const isMac = window.electronAPI.platform === 'darwin';
+import { PopOutTitleBar } from './PopOutTitleBar';
 
 const SURFACE_ICONS: Record<PopOutKind, typeof ChartColumn> = {
   stats: ChartColumn,
@@ -20,7 +17,7 @@ const SURFACE_ICONS: Record<PopOutKind, typeof ChartColumn> = {
   'command-terminal': SquareTerminal,
   workflows: Workflow,
   shell: Terminal,
-  artifacts: Wallpaper,
+  'task-detail': StickyNote,
 };
 
 /**
@@ -38,11 +35,19 @@ const SURFACE_ICONS: Record<PopOutKind, typeof ChartColumn> = {
  * `title` for document.title only, so a surface can show one string in the header
  * (a file's full repo-relative path) and a shorter one in the taskbar (its
  * basename, via resolveSurfaceTitle - the same value main gave the BrowserWindow).
+ *
+ * A surface that draws its own title bar (`ownsTitleBar`, the popped-out task) gets no
+ * header here, and `requestClose` is how Escape closes a window that may ask first.
  */
-export function PopOutWindowFrame({ kind, title, documentTitle, children }: { kind: PopOutKind; title?: string; documentTitle?: string; children: ReactNode }) {
-  const { t } = useLingui();
+export function PopOutWindowFrame({ kind, title, documentTitle, ownsTitleBar = false, requestClose = closeThisWindow, children }: {
+  kind: PopOutKind;
+  title?: string;
+  documentTitle?: string;
+  ownsTitleBar?: boolean;
+  requestClose?: () => void;
+  children: ReactNode;
+}) {
   const meta = POP_OUT_SURFACES[kind];
-  const Icon = SURFACE_ICONS[kind];
   // The surface's own name comes from the shared list (src/shared/pop-out/pop-out.ts),
   // resolved here, where it draws.
   const displayTitle = title ?? translateText(meta.title);
@@ -74,11 +79,11 @@ export function PopOutWindowFrame({ kind, title, documentTitle, children }: { ki
       for (const host of document.querySelectorAll('[data-window-layer-root]')) {
         if (host.childElementCount > 0) return;
       }
-      closeThisWindow();
+      requestClose();
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  }, [requestClose]);
 
   // A close from outside (the OS, or main closing the window) reaches this
   // renderer only as an unload. It runs before the window's guests are
@@ -90,52 +95,7 @@ export function PopOutWindowFrame({ kind, title, documentTitle, children }: { ki
 
   return (
     <div className="h-screen flex flex-col bg-surface">
-      <div
-        className={`relative h-10 border-b border-edge flex items-center gap-3 select-none flex-shrink-0 ${isMac ? 'pl-20 pr-3' : 'px-3'}`}
-        style={{ WebkitAppRegion: 'drag' } as CSSProperties}
-      >
-        <div className="flex items-center gap-1.5 min-w-0 flex-1">
-          <Icon size={16} className="text-fg-muted flex-shrink-0" aria-hidden />
-          <Tooltip label={displayTitle}>
-            <span className="text-sm font-semibold text-fg-secondary truncate">{displayTitle}</span>
-          </Tooltip>
-        </div>
-        {!isMac && (
-          <div className="flex items-center gap-1" style={{ WebkitAppRegion: 'no-drag' } as CSSProperties}>
-            <Tooltip label={t`Minimize`}>
-              <button
-                type="button"
-                onClick={() => window.electronAPI.window.minimize()}
-                className="p-1.5 hover:bg-surface-hover rounded text-fg-muted hover:text-fg transition-colors"
-                aria-label={t`Minimize`}
-              >
-                <Minus size={16} />
-              </button>
-            </Tooltip>
-            <Tooltip label={t`Maximize`}>
-              <button
-                type="button"
-                onClick={() => window.electronAPI.window.maximize()}
-                className="p-1.5 hover:bg-surface-hover rounded text-fg-muted hover:text-fg transition-colors"
-                aria-label={t`Maximize`}
-              >
-                <Square size={14} />
-              </button>
-            </Tooltip>
-            <Tooltip label={t`Close`}>
-              <button
-                type="button"
-                onClick={closeThisWindow}
-                className="p-1.5 hover:bg-red-600 rounded text-fg-muted hover:text-white transition-colors"
-                aria-label={t`Close`}
-                data-testid="popout-close"
-              >
-                <X size={16} />
-              </button>
-            </Tooltip>
-          </div>
-        )}
-      </div>
+      {!ownsTitleBar && <PopOutTitleBar icon={SURFACE_ICONS[kind]} title={displayTitle} />}
       <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
         {children}
       </div>

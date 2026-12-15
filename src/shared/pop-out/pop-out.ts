@@ -14,11 +14,12 @@ import { msg } from '@lingui/core/runtime-macro';
 import { IPC } from '../ipc-channels';
 import type { LocalizedText } from '../i18n/text';
 // Type-only, so the types.ts -> pop-out.ts import cycle stays erased at runtime.
-import type { GitDiffRange, GitDiffScope, GitDiffStatus, ShellPaneOwner } from '../types';
+import type { ArtifactsPlace, GitDiffRange, GitDiffScope, GitDiffStatus, ShellPaneOwner } from '../types';
+import type { ViewerVersionRef } from '../artifacts/artifact-viewer-protocol';
 
-export type PopOutKind = 'stats' | 'changes' | 'browser' | 'monitor' | 'changes-file' | 'knowledge-graph' | 'command-terminal' | 'workflows' | 'shell' | 'artifacts';
+export type PopOutKind = 'stats' | 'changes' | 'browser' | 'monitor' | 'changes-file' | 'knowledge-graph' | 'command-terminal' | 'workflows' | 'shell' | 'task-detail';
 
-export const POPOUT_KINDS: readonly PopOutKind[] = ['stats', 'changes', 'browser', 'monitor', 'changes-file', 'knowledge-graph', 'command-terminal', 'workflows', 'shell', 'artifacts'];
+export const POPOUT_KINDS: readonly PopOutKind[] = ['stats', 'changes', 'browser', 'monitor', 'changes-file', 'knowledge-graph', 'command-terminal', 'workflows', 'shell', 'task-detail'];
 
 export function isPopOutKind(value: string): value is PopOutKind {
   return (POPOUT_KINDS as readonly string[]).includes(value);
@@ -118,6 +119,25 @@ export interface PopOutWorkflowsParams {
   workflowId?: string;
 }
 
+/**
+ * Params for a whole task detail in a window of its own, opened from its Artifacts view (#1457).
+ * The window is a separate renderer with empty stores, and a cold one drops an open's seed, so
+ * what the view showed rides here as a BOOT SEED: the artifact, the version and the place on it.
+ * Only the task is identity, so a second open focuses the window and moves nothing in it.
+ */
+export interface PopOutTaskDetailParams extends PopOutTaskParams {
+  /** Boot seed: the artifact the view had open. Left out on the overview. */
+  artifactId?: string;
+  /** Boot seed: the version shown. Left out for the latest. */
+  version?: ViewerVersionRef;
+  /** Boot seed: where the view stood on the canvas. */
+  place?: ArtifactsPlace;
+  /** Boot seed: task display number, for the window title's task anchor. */
+  taskDisplayId: number;
+  /** Boot seed: task title, for the window title's task anchor. */
+  taskTitle: string;
+}
+
 export interface PopOutParamsByKind {
   stats: Record<string, never>;
   changes: PopOutTaskParams;
@@ -129,7 +149,7 @@ export interface PopOutParamsByKind {
   workflows: PopOutWorkflowsParams;
   /** `taskId` names the shell's owner: see `shellPopOutParams`. */
   shell: PopOutTaskParams;
-  artifacts: PopOutTaskParams;
+  'task-detail': PopOutTaskDetailParams;
 }
 
 /**
@@ -213,6 +233,10 @@ export function isChangesFileSeedFor(seed: unknown, filePath: string): seed is P
 // Re-exported for main and tests. The preload imports it from `pop-out-arg`.
 export { POPOUT_ARG_PREFIX, POPOUT_WARM_ARG_PREFIX } from './pop-out-arg';
 
+function taskScopedKey(kind: PopOutKind, projectId: string, taskId: string): string {
+  return `${kind}:${projectId}:${taskId}`;
+}
+
 /**
  * Stable identity for one pop-out window instance. Global surfaces (no task/project)
  * collapse to their kind; task-scoped surfaces are keyed by kind + project + task so a
@@ -223,7 +247,7 @@ export function popOutInstanceKey<K extends PopOutKind>(kind: K, params: PopOutP
   if (GLOBAL_KINDS.includes(kind)) return kind;
   if (PROJECT_KINDS.includes(kind)) return `${kind}:${(params as PopOutProjectParams).projectId}`;
   const taskParams = params as PopOutTaskParams;
-  const taskKey = `${kind}:${taskParams.projectId}:${taskParams.taskId}`;
+  const taskKey = taskScopedKey(kind, taskParams.projectId, taskParams.taskId);
   // Per-file surface: one window per file, so the file joins the key. filePath is
   // the LAST segment because repo-relative git paths contain '/' (never split a
   // key on it); scope/commitOid are deliberately excluded so re-opening the same
@@ -231,6 +255,11 @@ export function popOutInstanceKey<K extends PopOutKind>(kind: K, params: PopOutP
   // sibling.
   if (kind === 'changes-file') return `${taskKey}:${(params as PopOutChangesFileParams).filePath}`;
   return taskKey;
+}
+
+/** The key of a task's own window, for a caller that has the task and not the window's boot fields. */
+export function taskDetailPopOutKey(projectId: string, taskId: string): string {
+  return taskScopedKey('task-detail', projectId, taskId);
 }
 
 /**
@@ -534,19 +563,49 @@ export const POP_OUT_SURFACES: Readonly<Record<PopOutKind, PopOutSurfaceMeta>> =
       ...DICTATION_CHANNELS,
     ],
   },
-  // A task's Artifacts view (#1370) in a window of its own. The in-app view
-  // does not mount while it is open, and comes back when it closes.
-  artifacts: {
-    kind: 'artifacts',
+  // A whole task detail in a window of its own (#1457): its Artifacts view, its
+  // agent's terminal and its other panes. The board's window for the task closes
+  // when this one reports it (task-detail/detail-owner-registry.ts).
+  'task-detail': {
+    kind: 'task-detail',
     scope: 'task',
-    title: msg`Artifacts`,
+    title: msg`Task`,
+    resolveTitle: (params) => {
+      const taskParams = params as PopOutTaskDetailParams;
+      return formatTaskAnchor(taskParams.taskDisplayId, taskParams.taskTitle);
+    },
     defaultBounds: { width: 1200, height: 820 },
     minSize: { width: 640, height: 420 },
-    // The canvas viewer is a `<webview>`.
+    // The canvas viewer and the Browser pane are each a `<webview>`.
     needsWebview: true,
     channels: [
-      IPC.ARTIFACTS_CHANGED, IPC.ARTIFACTS_PUBLISH_ENDED, IPC.CONFIG_CHANGED, IPC.AGENT_LIST_CHANGED, IPC.SESSION_STATUS, IPC.SESSION_REMOVED,
-      IPC.SESSION_EXIT, IPC.SESSION_ACTIVITY, IPC.SESSION_FIRST_OUTPUT, IPC.SESSION_PTY_RESIZED, ...DICTATION_CHANNELS,
+      // The Artifacts view follows each save, and an agent's `kangentic_artifact_open`.
+      IPC.ARTIFACTS_CHANGED,
+      IPC.ARTIFACTS_PUBLISH_ENDED,
+      // The task row itself: its title, column, PR and session.
+      IPC.MONITOR_CHANGED,
+      // A task detail's terminals, for the reasons the 'monitor' window gives.
+      IPC.SESSION_ACTIVITY,
+      IPC.SESSION_MESSAGE_TRAIL,
+      IPC.SESSION_STATUS,
+      IPC.SESSION_REMOVED,
+      IPC.SESSION_EXIT,
+      IPC.SESSION_QUEUE_CHANGED,
+      IPC.SESSION_USAGE,
+      IPC.SESSION_EVENT,
+      IPC.SESSION_FIRST_OUTPUT,
+      IPC.SESSION_PTY_RESIZED,
+      IPC.TASK_SPAWN_PROGRESS,
+      // The Changes panel reloads from this.
+      IPC.GIT_DIFF_CHANGED,
+      // The agent's own Browser pane opens and closes here, where the task is.
+      IPC.BROWSER_PANE_OPEN_REQUEST,
+      IPC.BROWSER_PANE_CLOSE_REQUEST,
+      IPC.BROWSER_OFFSCREEN_SURFACES,
+      IPC.BROWSER_CRASHED_SURFACES,
+      IPC.CONFIG_CHANGED,
+      IPC.AGENT_LIST_CHANGED,
+      ...DICTATION_CHANNELS,
     ],
   },
   // The shell pane beside a task's agent or a Command Terminal's (#1302). The

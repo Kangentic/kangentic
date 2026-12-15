@@ -8,8 +8,8 @@ import {
   AGENT_DRAWER_MIN_HEIGHT,
   agentDrawerHeight,
   selectArtifactAgentSession,
-  selectDesignAgentSession,
 } from '../../src/renderer/components/artifacts/view/ArtifactAgentDrawer';
+import { selectDesignAgentSession } from '../../src/renderer/stores/session-store/design-agent-session';
 import type { Session } from '../../src/shared/types';
 
 function session(overrides: Partial<Session> = {}): Session {

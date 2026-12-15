@@ -149,6 +149,7 @@ export function registerArtifactTools(
         + 'Pass artifactId for a saved version or the Original, or path for a file or folder you have not saved yet, so you can check how it draws before you save it. '
         + 'Pass file to picture one HTML file as a board of its own, whether or not canvas.json lists it. '
         + 'Pass selector to cut it to the element a CSS selector finds on the board, or crop for a box in the board\'s own pixels; omit both for the whole board. It writes a file in a Kangentic captures folder inside your working directory, saves no artifact and never touches the clipboard. '
+        + 'The reply names any frame on the board that did not load. '
         + 'Use it to check your own drawing, and for a PR, an issue or a review that needs a picture of the design.',
       inputSchema: z.object({
         artifactId: z.string().max(40).optional().describe('A saved artifact, from kangentic_artifact_list. Pass this or path, not both.'),

@@ -29,6 +29,16 @@ msgstr ""
 msgid "{count, plural, one {# artifact} other {# artifacts}}"
 msgstr "{count, plural, one {# artefaktum} other {# artefaktum}}"
 
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#, fuzzy
+msgid "{imagesLeft, plural, one {Couldn't send # image} other {Couldn't send # images}}"
+msgstr "{imagesLeft, plural, one {Nem sikerült elküldeni # képet} other {Nem sikerült elküldeni # képet}}"
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#, fuzzy
+msgid "{missed, plural, one {Couldn't add # image} other {Couldn't add # images}}"
+msgstr "{missed, plural, one {Nem sikerült hozzáadni # képet} other {Nem sikerült hozzáadni # képet}}"
+
 #: src/renderer/components/artifacts/view/ArtifactCard.tsx
 msgid "{name} {label}"
 msgstr ""
@@ -40,6 +50,11 @@ msgstr ""
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 msgid "A file not saved on this computer can be at most {limit}. Save it, then drop it from its folder."
 msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#, fuzzy
+msgid "A message takes up to {MAX_VIEW_IMAGES} images that can be read."
+msgstr "Egy üzenet legfeljebb {MAX_VIEW_IMAGES} olvasható képet fogad."
 
 #: src/renderer/components/artifacts/ArtifactsField.tsx
 #, fuzzy
@@ -239,6 +254,11 @@ msgstr ""
 msgid "Drop any file here"
 msgstr ""
 
+#: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
+#, fuzzy
+msgid "Drop to add it as a note"
+msgstr "Engedje el, hogy jegyzetként hozzáadja"
+
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 #, fuzzy
 msgid "Edit"
@@ -252,6 +272,11 @@ msgstr ""
 #, fuzzy
 msgid "Fit view"
 msgstr "Nézet igazítása"
+
+#: src/renderer/components/artifacts/view/ZoomControl.tsx
+#, fuzzy
+msgid "Fit width"
+msgstr "Szélesség igazítása"
 
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 msgid "Got it"
@@ -273,6 +298,11 @@ msgstr ""
 #: src/renderer/components/artifacts/view/ArtifactCard.tsx
 msgid "Image"
 msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
+#, fuzzy
+msgid "Image {imageNumber}"
+msgstr "{imageNumber}. kép"
 
 #: src/renderer/components/artifacts/view/use-artifact-picture-menu.ts
 msgid "Image copied"
@@ -508,6 +538,11 @@ msgstr ""
 msgid "Show artifacts"
 msgstr ""
 
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#, fuzzy
+msgid "Still in the message box to send again."
+msgstr "Továbbra is az üzenetmezőben van, újraküldhető."
+
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 msgid "Talk to the agent"
 msgstr ""
@@ -620,6 +655,11 @@ msgstr ""
 #, fuzzy
 msgid "Working"
 msgstr "Folyamatban"
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#, fuzzy
+msgid "Your images wait in the message box until an agent runs."
+msgstr "A képek az üzenetmezőben várnak, amíg egy ügynök el nem indul."
 
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 msgid "Zoom and pan"

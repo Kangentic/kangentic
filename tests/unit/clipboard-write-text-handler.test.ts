@@ -449,7 +449,7 @@ describe('CLIPBOARD_SAVE_IMAGE IPC handler', () => {
 
     expect(filePath).toBeTruthy();
     expect(filePath as string).toContain(path.join(testTmpRoot, 'kangentic-clipboard'));
-    expect(path.basename(filePath as string)).toMatch(/^pasted-image-\d+\.png$/);
+    expect(path.basename(filePath as string)).toMatch(/^pasted-image-\d+-\d+\.png$/);
     // The handler hands nativeImage exactly the bytes it received, as a Buffer
     // view rather than a copy of some other slice.
     const decoded = mockNativeImage.createFromBuffer.mock.calls[0]?.[0] as Buffer;
@@ -459,6 +459,19 @@ describe('CLIPBOARD_SAVE_IMAGE IPC handler', () => {
     // RESIZED bytes were written.
     expect(resizedToPng).toHaveBeenCalledOnce();
     expect(fs.readFileSync(filePath as string)).toEqual(resizedToPng.mock.results[0]?.value);
+  });
+
+  it('reads a saved image back by its path, and nothing else on the disk', async () => {
+    mockNativeImage.createFromBuffer.mockReturnValue(makeFakeNativeImage(40, 20).image);
+    const filePath = invokeClipboardSaveImageHandler(new Uint8Array([1, 2, 3])) as string;
+    const read = capturedHandlers.get(IPC.CLIPBOARD_READ_SAVED_IMAGE);
+    if (!read) throw new Error('Handler not registered');
+    expect(await read(undefined, filePath)).toBe(`data:image/png;base64,${fs.readFileSync(filePath).toString('base64')}`);
+    const outside = path.join(testTmpRoot, 'pasted-image-1.png');
+    fs.writeFileSync(outside, 'secret');
+    expect(await read(undefined, outside)).toBeNull();
+    expect(await read(undefined, path.join(path.dirname(filePath), '..', 'pasted-image-1.png'))).toBeNull();
+    expect(await read(undefined, path.join(path.dirname(filePath), 'pasted-image-gone.png'))).toBeNull();
   });
 
   it('returns null for bytes that do not decode, without writing anything', () => {
