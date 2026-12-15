@@ -1,28 +1,32 @@
 /**
- * Where the board toolbar's controls drop their text labels as the row narrows.
+ * Where the board toolbar's controls drop their text labels as the row narrows, and
+ * the one control that leaves it.
  *
  * The app's floor is `minWidth: 964` (src/main/index.ts) and nothing clamps the
  * project panel to the window (`useSidebarResize.ts` clamps only to [200, 400]),
  * so at the floor with a saved 400px panel beside the 64px app rail the toolbar
  * row gets `964 - 64 (rail) - 400 = 500px`. The ladder below was sized against
  * 495, from when a 4px drag handle sat beside the panel, so it has 5px to spare.
- * The floor was 900 before the rail and grew by the rail's width. Its intrinsic width with
- * every label showing is about 975px on the board branch and 1100 on the backlog
- * branch in English, and more in German or Russian, so the row has to give up
+ * The floor was 900 before the rail and grew by the rail's width. With every label
+ * showing, the controls beside the search take about 955px on the board branch and 1045
+ * on the backlog branch in English, and more in German or Russian, so the row has to give up
  * half its width or more and still leave a usable search field.
  *
  * The ladder, widest to floor:
  *
  *   step 0       everything at full, search up to its 21rem cap
- *   step 1       Priorities, Labels, Filter and Import Tasks go icon-only, and
- *                Prompts keeps only its icon and chevron
+ *   step 1       Priorities, Labels, Filter, Import Tasks and Command Terminal go
+ *                icon-only, and Prompts keeps only its icon and chevron
  *   step 2       Board / Backlog go icon-only, keeping their counts
  *   step 3       Column Manager / New Task go icon-only, and the two dividers
  *                become gaps
+ *   step 4       Command Terminal leaves the row
  *
- * Nothing is hidden and nothing moves: an icon-only control is the same button in
- * the same place opening the same popover, with its text in a tooltip and its
- * `aria-label`. That is why there is no overflow menu here. The tooltip shows only
+ * Up to step 3 nothing is hidden and nothing moves: an icon-only control is the same
+ * button in the same place opening the same popover, with its text in a tooltip and
+ * its `aria-label`. Command Terminal is the one control that can leave, because the
+ * app rail's Terminal item is always on screen and does the same thing. That is why
+ * there is no overflow menu here. The tooltip shows only
  * while the label is hidden (`filtersCollapsed`, `switcherCollapsed`,
  * `primaryCollapsed`): with the label showing it would only repeat it.
  *
@@ -41,14 +45,14 @@
  * instead, as `Tabs.tsx` does for its own row: it tries each step on the row,
  * reads what everything but the search takes (the search held at zero width for
  * the read, the whole pass inside one layout with no paint between), and keeps
- * the four widths. A resize then only picks the least collapsed step whose width
+ * the five widths. A resize then only picks the least collapsed step whose width
  * plus the room fits; a label, a count or the view changing measures again.
  * `chooseCollapseStep` is that choice, and it is pure.
  *
  * The room is what the fixed English widths left the search on the spec's seeded
  * row (three backlog items and one workflow): about 151 to 154px at the first two
- * steps and 168 at the last, so in English the first two steps land within a few
- * pixels of those widths and the last fires about 16px narrower.
+ * steps and 168 at the third, so in English the first two steps land within a few
+ * pixels of those widths and the third fires about 16px narrower.
  * `toolbar-narrow-window.spec.ts` sweeps the row and holds the search to its floor
  * at every width.
  *
@@ -80,8 +84,8 @@ import { useLayoutEffect, useState, type RefObject } from 'react';
  */
 export const TOOLBAR_ROW_CLASS = '@container group/toolbar';
 
-/** The ladder's four steps, 0 (everything at full) to 3 (everything icon-only). */
-export const TOOLBAR_COLLAPSE_STEP_COUNT = 4;
+/** The ladder's five steps, 0 (everything at full) to 4 (everything icon-only, Command Terminal gone). */
+export const TOOLBAR_COLLAPSE_STEP_COUNT = 5;
 
 /**
  * The narrowest the search may get before the next step fires: roughly eleven
@@ -112,7 +116,7 @@ export function chooseCollapseStep(
   return Math.max(0, costs.length - 1);
 }
 
-/** Whether Priorities, Labels, Filter and Import Tasks are icon-only at `step`. */
+/** Whether Priorities, Labels, Filter, Import Tasks and Command Terminal are icon-only at `step`. */
 export function filtersCollapsed(step: number): boolean {
   return step >= 1;
 }
@@ -127,6 +131,11 @@ export function primaryCollapsed(step: number): boolean {
   return step >= 3;
 }
 
+/** Whether Command Terminal has left the row at `step`. */
+export function terminalCollapsed(step: number): boolean {
+  return step >= 4;
+}
+
 /**
  * The row's attributes for one step: the step itself, and one presence attribute
  * per rung that has collapsed, which the classes below key off.
@@ -137,6 +146,7 @@ export function collapseStepAttributes(step: number): Record<`data-${string}`, s
     'data-collapse-filters': filtersCollapsed(step) ? '' : undefined,
     'data-collapse-switcher': switcherCollapsed(step) ? '' : undefined,
     'data-collapse-primary': primaryCollapsed(step) ? '' : undefined,
+    'data-collapse-terminal': terminalCollapsed(step) ? '' : undefined,
   };
 }
 
@@ -273,10 +283,22 @@ export interface ToolbarCollapseClasses {
    * the floor is the difference between a backlog search field and a slot.
    */
   viewSwitcherSpacing: string;
-  /** Column Manager, or New Task. Last to give, at step 3: a primary action's word is worth most. */
+  /** Column Manager, or New Task. The last word to give, at step 3: a primary action's is worth most. */
   primaryAction: ToolbarControlCollapse;
   /**
-   * Prompts, beside the primary action on both branches. It drops its word at
+   * Command Terminal, at the row's right end beside Prompts on both branches. It
+   * drops its word at step 1 and leaves the row at step 4. Its padding is its own,
+   * not the 36px square, since a count sits on its corner.
+   *
+   * It leaves by `absolute invisible`, never `hidden`. Every measurement tries step
+   * 4 for a moment, and `display: none` ends the mark's animation: the one that
+   * starts after it has a phase of its own, out of step with every other mark
+   * (`activity-marks.spec.ts`). Invisible still takes the button out of the Tab
+   * order and the accessibility tree, and absolute takes it out of the row.
+   */
+  commandTerminalControl: ToolbarControlCollapse;
+  /**
+   * Prompts, the last control on both branches. It drops its word at
    * step 1 with Import Tasks, the other menu trigger, and keeps its chevron, so
    * it sizes to its content instead of taking the 36px square. Collapsed, the icon
    * and chevron sit 2px apart inside 6px of padding: 40px, where the label's own
@@ -305,6 +327,10 @@ export const TOOLBAR_COLLAPSE: ToolbarCollapseClasses = {
   primaryAction: {
     button: 'shrink-0 justify-center px-3 group-data-[collapse-primary]/toolbar:w-9 group-data-[collapse-primary]/toolbar:h-[34px] group-data-[collapse-primary]/toolbar:px-0',
     label: 'group-data-[collapse-primary]/toolbar:hidden',
+  },
+  commandTerminalControl: {
+    button: 'shrink-0 justify-center px-3 group-data-[collapse-filters]/toolbar:h-[34px] group-data-[collapse-filters]/toolbar:px-2 group-data-[collapse-terminal]/toolbar:absolute group-data-[collapse-terminal]/toolbar:invisible',
+    label: 'group-data-[collapse-filters]/toolbar:hidden',
   },
   promptsControl: {
     button: 'shrink-0 justify-center px-3 gap-1.5 group-data-[collapse-filters]/toolbar:h-[34px] group-data-[collapse-filters]/toolbar:px-1.5 group-data-[collapse-filters]/toolbar:gap-0.5',

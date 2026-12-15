@@ -73,9 +73,9 @@ const UNATTENDED_GIT_BUDGET_MS = 6_000;
 /**
  * Why a Command Terminal start was refused. The codes the mobile bridge reports
  * to a phone come from here, mapped in its `START_REFUSAL_CODES`. `slot-taken`
- * is internal (a desktop window asked for a slot a phone's terminal holds) and
- * only ever reaches the renderer's toast. `spawn-failed` (the shell did not
- * start) reaches a phone only as the generic start failure. `conversation-gone`
+ * is internal (a desktop window asked for a slot a phone's terminal holds): it
+ * carries a name of its own, which the window reads to start in the next free
+ * slot. `spawn-failed` (the shell did not start) reaches a phone only as the generic start failure. `conversation-gone`
  * refuses a resume of a conversation with no record, or whose agent cannot
  * resume it; `conversation-open` one that a live terminal already holds, or
  * that another resume is starting.
@@ -95,6 +95,15 @@ export class CommandTerminalStartError extends Error {
     super(message);
     this.name = 'CommandTerminalStartError';
     this.code = code;
+  }
+}
+
+/** The `slot-taken` refusal. Its name (`COMMAND_TERMINAL_SLOT_TAKEN_ERROR_NAME`) is all that
+ *  tells the window which refusal it got: a rejection crosses IPC without its `code`. */
+class CommandTerminalSlotTakenError extends CommandTerminalStartError {
+  constructor(slot: string) {
+    super('slot-taken', `${commandTerminalTitle(slot)} is already running.`);
+    this.name = 'CommandTerminalSlotTakenError';
   }
 }
 
@@ -219,7 +228,7 @@ function reserveCommandTerminalSlot(
   let slot: string | null = null;
   if (requestedSlot) {
     if (occupied.has(requestedSlot)) {
-      throw new CommandTerminalStartError('slot-taken', `${commandTerminalTitle(requestedSlot)} is already running.`);
+      throw new CommandTerminalSlotTakenError(requestedSlot);
     }
     slot = requestedSlot;
   } else {

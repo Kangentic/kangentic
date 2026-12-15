@@ -17,7 +17,7 @@
 import { test, expect } from '@playwright/test';
 import { chromium, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import path from 'node:path';
-import { waitForViteReady, gotoVite } from './helpers';
+import { waitForViteReady, gotoVite, openCommandTerminal } from './helpers';
 
 test.describe.configure({ mode: 'parallel' });
 
@@ -86,7 +86,7 @@ async function openFreshPage(extraInitScript = ''): Promise<Page> {
 }
 
 async function openPanel(page: Page): Promise<void> {
-  await page.keyboard.press('Control+Shift+P');
+  await openCommandTerminal(page);
   await expect(page.getByTestId('command-terminal-window')).toBeVisible({ timeout: 10000 });
 }
 

@@ -14,7 +14,7 @@
  */
 import { test, expect, chromium, type Browser, type Page } from '@playwright/test';
 import path from 'node:path';
-import { waitForViteReady, gotoVite } from './helpers';
+import { waitForViteReady, gotoVite, openCommandTerminal } from './helpers';
 
 test.describe.configure({ mode: 'parallel' });
 
@@ -114,7 +114,7 @@ async function launchWithState(preConfigScript: string): Promise<{ browser: Brow
 /** Open the panel, which starts its one terminal, and wait for the rail's Earlier list. */
 async function openPanel(page: Page): Promise<void> {
   await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
-  await page.keyboard.press('Control+Shift+P');
+  await openCommandTerminal(page);
   await expect(page.getByTestId('command-terminal-window')).toHaveCount(1, { timeout: 5000 });
   await expect(page.getByTestId('command-terminal-earlier')).toBeVisible();
   await waitForTerminalArrival(page);

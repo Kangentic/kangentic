@@ -169,7 +169,9 @@ test.describe('Command Terminal restart', () => {
     await page.locator('[data-swimlane-name="Planning"]').locator(`text=${title}`).first().click();
     await page.locator('[data-testid="task-detail-dialog"]').waitFor({ state: 'visible', timeout: 10_000 });
 
+    // Opening the panel starts nothing by itself.
     await page.keyboard.press('Control+Shift+P');
+    await page.locator('[data-testid="command-terminal-start-new"]').click({ timeout: 20_000 });
     await page.locator('[data-testid="command-terminal-window"]').first().waitFor({ state: 'visible', timeout: 20_000 });
     await waitForTerminalCount(page, 1);
     // Before the next terminal starts, or it starts a second one this spec never learns of.

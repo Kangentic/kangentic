@@ -1,19 +1,19 @@
 /**
  * Usage, the Agent Monitor and the Knowledge Graph span projects, so, like the
- * Workflows page (#1376, `workflows-page.spec.ts`), they have no Command
- * Terminal (task #1383, `command-terminal.md`).
+ * Workflows page (#1376, `workflows-page.spec.ts`), they never share the window
+ * with the Command Terminal panel (task #1383, `command-terminal.md`). The app
+ * rail's Terminal item stays, and takes the user back to the board with the panel.
  *
- * What a user loses if these go: a title bar that offers one project's
- * terminals and names one project on a page about every project, a panel left
- * over Usage with no pill on the page to hide it, and a Ctrl+Shift+P that opens
- * the panel over a page it does not belong to.
+ * What a user loses if these go: a title bar that names one project on a page
+ * about every project, a panel left over Usage, a Ctrl+Shift+P that opens the
+ * panel over a page it does not belong to, and a Terminal item that does nothing.
  *
  * One boot, a `test.step` per page: the steps only open pages and press keys.
  * Assertions read test ids and the live stores, never pixels.
  */
 import { test, expect, chromium, type Browser, type Page } from '@playwright/test';
 import path from 'node:path';
-import { waitForViteReady, gotoVite } from './helpers';
+import { waitForViteReady, gotoVite, ensureCommandTerminal } from './helpers';
 
 const MOCK_SCRIPT = path.join(__dirname, 'mock-electron-api.js');
 const VITE_URL = `http://localhost:${process.env.PLAYWRIGHT_VITE_PORT || '5173'}`;
@@ -70,12 +70,23 @@ function readPanel(page: Page) {
   });
 }
 
-/** The 1px rule between the Command Terminal pill and the window buttons. */
+/** Any 1px rule beside the window buttons. The title bar holds nothing they need dividing from. */
 function windowControlsRules(page: Page) {
   return page.evaluate(() => {
     const cluster = document.querySelector('[data-testid="window-controls"]');
     if (!cluster) return null;
     return Array.from(cluster.children).filter((child) => getComputedStyle(child).width === '1px').length;
+  });
+}
+
+/** Whether the page covers the board's toolbar, its Command Terminal button included. */
+function toolbarIsCovered(page: Page) {
+  return page.evaluate(() => {
+    const button = document.querySelector('[data-testid="board-command-terminal"]');
+    if (!button) return true;
+    const box = button.getBoundingClientRect();
+    const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+    return !(hit !== null && (button === hit || button.contains(hit)));
   });
 }
 
@@ -89,10 +100,11 @@ async function backToBoard(page: Page, target: CrossProjectPage): Promise<void> 
   await expect(page.locator(`[data-testid="${target.pageTestId}"]`)).toHaveCount(0);
 }
 
-test('Usage, Monitor and Graph show no project or Command Terminal, and never sit under the panel', async () => {
+test('Usage, Monitor and Graph show no project or toolbar button, and never sit under the panel', async () => {
   test.setTimeout(60000);
   const { browser, page } = await launch();
-  const pill = page.locator('[data-testid="quick-session-button"]');
+  const toolbarButton = page.locator('[data-testid="board-command-terminal"]');
+  const railItem = page.locator('[data-testid="app-rail-command-terminal"]');
   const projectName = page.locator('[data-testid="titlebar-project-name"]');
   try {
     await test.step('Usage: opening it drops a panel open still waiting on main\'s restore', async () => {
@@ -111,8 +123,8 @@ test('Usage, Monitor and Graph show no project or Command Terminal, and never si
           return gate;
         };
       });
-      const opening = page.locator('[data-testid="quick-session-opening"]');
-      await pill.click();
+      const opening = page.locator('[data-testid="board-command-terminal-opening"]');
+      await toolbarButton.click();
       await expect(opening).toBeVisible();
       await openPage(page, PAGES[0]);
       // A held open would run in the release's own microtask, before the read
@@ -126,7 +138,9 @@ test('Usage, Monitor and Graph show no project or Command Terminal, and never si
 
     for (const target of PAGES) {
       await test.step(`${target.name}: opening it with the panel up hides the panel and keeps its terminal running`, async () => {
-        await pill.click();
+        await toolbarButton.click();
+        // The first open starts the one terminal; the later ones reattach it.
+        await ensureCommandTerminal(page);
         await expect.poll(() => readPanel(page)).toEqual({ panelOpen: true, terminals: 1 });
         // The panel's layer starts at the rail's edge, so the rail is in reach above it.
         await openPage(page, target);
@@ -134,16 +148,17 @@ test('Usage, Monitor and Graph show no project or Command Terminal, and never si
         await backToBoard(page, target);
       });
 
-      await test.step(`${target.name}: the title bar drops the project name, the pill and its rule, and the board has them back`, async () => {
+      await test.step(`${target.name}: the page has no project name or toolbar button and keeps the rail's item, and the board has them all`, async () => {
         await openPage(page, target);
-        await expect(pill).toHaveCount(0);
+        expect(await toolbarIsCovered(page), 'the page covers the toolbar button').toBe(true);
+        await expect(railItem).toBeVisible();
         await expect(projectName).toHaveCount(0);
         // The mock reports win32, so the cluster exists; null would mean the check ran on nothing.
         expect(await windowControlsRules(page), 'the window controls exist, with no rule in them').toBe(0);
         await backToBoard(page, target);
-        await expect(pill).toBeVisible();
+        expect(await toolbarIsCovered(page), 'the board shows the toolbar button').toBe(false);
         await expect(projectName).toBeVisible();
-        expect(await windowControlsRules(page), 'one rule divides the pill from the window buttons').toBe(1);
+        expect(await windowControlsRules(page), 'the board puts no rule there either').toBe(0);
       });
 
       await test.step(`${target.name}: Ctrl+Shift+P does nothing on the page`, async () => {
@@ -168,7 +183,16 @@ test('Usage, Monitor and Graph show no project or Command Terminal, and never si
         });
         await expect(page.locator(`[data-testid="${target.pageTestId}"]`)).toHaveCount(0);
         await expect.poll(async () => (await readPanel(page)).panelOpen).toBe(true);
-        await pill.click();
+        await railItem.click();
+        await expect.poll(async () => (await readPanel(page)).panelOpen).toBe(false);
+      });
+
+      await test.step(`${target.name}: the rail's Terminal item closes the page and shows the panel`, async () => {
+        await openPage(page, target);
+        await railItem.click();
+        await expect(page.locator(`[data-testid="${target.pageTestId}"]`)).toHaveCount(0);
+        await expect.poll(async () => (await readPanel(page)).panelOpen).toBe(true);
+        await railItem.click();
         await expect.poll(async () => (await readPanel(page)).panelOpen).toBe(false);
       });
     }

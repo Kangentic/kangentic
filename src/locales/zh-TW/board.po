@@ -200,6 +200,10 @@ msgstr "此任務不會執行欄自動化。可從卡片選單恢復自動化。
 msgid "Column Manager"
 msgstr "欄管理"
 
+#: src/renderer/components/board/CommandTerminalButton.tsx
+msgid "Command Terminal"
+msgstr "命令終端機"
+
 #: src/renderer/components/board/DoneSwimlane.tsx
 msgid "Completed ({archivedTotalCount})"
 msgstr "已完成 ({archivedTotalCount})"

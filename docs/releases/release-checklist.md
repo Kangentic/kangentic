@@ -44,5 +44,5 @@ Steps:
 
 The launch overlay lifts on the agent's first text after the shell's own clear. The clear's bytes were measured on Windows and Linux, but not on macOS, whose terminfo may send a different erase. Run this on a macOS build whenever one ships.
 
-1. **Open a Command Terminal** (Ctrl+Shift+P, Cmd+Shift+P on macOS) in a project whose default agent is Claude. Verify the overlay goes straight to Claude's TUI within a few seconds, with no shell prompt in between and no 15 s wait.
+1. **Open a Command Terminal** (Ctrl+Shift+P, Cmd+Shift+P on macOS) in a project whose default agent is Claude, and start one with **New conversation**. Verify the overlay goes straight to Claude's TUI within a few seconds, with no shell prompt in between and no 15 s wait.
 2. **Move a task into a column that spawns an agent** and open it while the agent starts. Verify the same handoff in the task window.

@@ -47,7 +47,8 @@ function preConfig(options?: {
 }): string {
   const terminals = options?.terminals ?? [];
   const agentIdleOnAlpha = options?.agentIdleOnAlpha ?? false;
-  const terminalScript = terminals.map((terminal) => `
+  // Main stamps a slot on every Command Terminal, and the panel gives a window only to a terminal in one.
+  const terminalScript = terminals.map((terminal, index) => `
       state.sessions.push({
         id: '${terminal.id}',
         taskId: 'task-${terminal.id}',
@@ -59,6 +60,7 @@ function preConfig(options?: {
         startedAt: ts,
         exitCode: null,
         transient: true,
+        commandTerminalSlot: 'slot-${index + 1}',
       });
       ${terminal.activity ? `state.activityCache['${terminal.id}'] = '${terminal.activity}';` : ''}
   `).join('\n');
@@ -321,8 +323,8 @@ test.describe('Sidebar Command Terminal indicator', () => {
         });
       }, { timeout: 5000 }).toBe(PROJECT_B_ID);
 
-      // "New terminal" renders only while the Command Terminal layer is open, so
-      // its presence is the cheap signal that the layer reopened on the new project.
+      // Add terminal renders only while the panel is open with a terminal in it, so
+      // its presence is the cheap signal that the panel reopened on the new project.
       await expect(page.locator('[data-testid="command-terminal-new"]')).toBeVisible({ timeout: 5000 });
     } finally {
       await browser.close();

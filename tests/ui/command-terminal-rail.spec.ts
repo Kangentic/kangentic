@@ -12,7 +12,7 @@
  */
 import { test, expect, chromium, type Browser, type Page } from '@playwright/test';
 import path from 'node:path';
-import { waitForViteReady, gotoVite, isManagerResizeGateOpen, APP_WINDOW_FLOOR } from './helpers';
+import { waitForViteReady, gotoVite, isManagerResizeGateOpen, APP_WINDOW_FLOOR, openCommandTerminal } from './helpers';
 
 test.describe.configure({ mode: 'parallel' });
 
@@ -147,7 +147,7 @@ async function sessionIdsOf(page: Page, slots: readonly string[]): Promise<strin
 }
 
 async function openTerminals(page: Page, count: number): Promise<void> {
-  await page.keyboard.press('Control+Shift+P');
+  await openCommandTerminal(page);
   await expect(page.getByTestId('command-terminal-window')).toHaveCount(1, { timeout: 5000 });
   for (let opened = 2; opened <= count; opened += 1) {
     await page.getByTestId('command-terminal-new').click();

@@ -242,7 +242,7 @@ A message can use task [template variables](../architecture/automations/transiti
 
 There are three ways to use a prompt:
 
-- **Prompts** in the board toolbar, left of Column Manager (beside New Task on the backlog), starts it in a new [Command Terminal](command-terminal.md).
+- **Prompts** at the right end of the board and Backlog toolbars starts it in a new [Command Terminal](command-terminal.md).
 - **Prompts** in a task's header, after View conversation, and the same row in the task's ... menu, send it to that task's agent. A running agent gets it at once. A task with no running agent holds it, and its next agent gets it first.
 - The **Prompts** row in a Command Terminal's ... menu sends it to that terminal's agent.
 

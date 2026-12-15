@@ -88,8 +88,8 @@ export function planCommandWindowReconciliation(input: {
   // Two sources, unioned. The map is the renderer's own pairing; the session rows
   // are main's, and they are what keeps this correct when the map is behind. A
   // renderer reload destroys the map while every transient PTY survives, so a
-  // map-only read reports "no live sessions" for a project that has several, takes
-  // the branch below, and lets the kept window fresh-spawn over a live terminal.
+  // map-only read reports "no live sessions" for a project that has several, and
+  // the panel opens empty over terminals that are running.
   const liveSlots = new Set([
     ...Object.values(transientSessions)
       .filter((entry) => entry.projectId === projectId && liveSessionIds.has(entry.sessionId))
@@ -108,19 +108,10 @@ export function planCommandWindowReconciliation(input: {
     )),
   ]);
 
-  // No live session for this project: keep exactly one window (lowest slot, so
-  // the layer always opens with a terminal) and close the rest. That kept window
-  // fresh-spawns for the current project via its own mount effect. Reached on a
-  // genuine project switch to a project with no terminals - never merely because
-  // the pairing map was lost, which the union above rules out.
-  if (liveSlots.size === 0 && windows.length > 0) {
-    const bySlotAscending = [...windows].sort((first, second) => slotNumber(first.slot) - slotNumber(second.slot));
-    const [, ...surplus] = bySlotAscending;
-    return { closeWindowIds: surplus.map((managedWindow) => managedWindow.windowId), openSlots: [] };
-  }
-
-  // Otherwise every remaining window must map to a live slot (reattach) and every
-  // live slot must have a window (so a back-switch reattaches the PTY).
+  // Every remaining window must map to a live slot (reattach) and every live slot
+  // must have a window (so a back-switch reattaches the PTY). With nothing live,
+  // every window closes: a kept one would start a conversation nobody asked for,
+  // and the panel opens on its New conversation target instead.
   const closeWindowIds = windows
     .filter((managedWindow) => !liveSlots.has(managedWindow.slot))
     .map((managedWindow) => managedWindow.windowId);

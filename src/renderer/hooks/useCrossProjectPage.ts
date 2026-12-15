@@ -10,8 +10,8 @@ import { popOutInstanceKey } from '../../shared/pop-out/pop-out';
 /**
  * The pages that span projects: Usage, the Agent Monitor, the Knowledge Graph
  * and Workflows. None of them is about the open project, so while one shows in
- * the app the title bar drops the project name and the Command Terminal pill,
- * and the page and the Command Terminal panel are never up together
+ * the app the title bar drops the project name, the board's toolbar with its
+ * Command Terminal button is gone, and the page and the panel are never up together
  * (`command-terminal.md`). A page counts only while it is in the app: one in a
  * window of its own leaves the board showing here.
  *

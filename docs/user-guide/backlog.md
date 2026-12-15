@@ -12,8 +12,10 @@ The Backlog is a staging area for tasks before they reach the board. Switch betw
 
 Both views share one toolbar row, and it adapts to the space it has. As the window narrows or the
 sidebar widens, its controls drop their text and become icons in the same positions, keeping the
-label as a tooltip. Nothing is hidden and nothing moves, so every control named below is still
-where this guide says it is, just narrower. At the smallest window size the whole row is icons.
+label as a tooltip. Nothing moves, so every control named below is still
+where this guide says it is, just narrower. At the smallest window size the whole row is icons. With
+a wide sidebar there, the Command Terminal button leaves the row too, and **Terminal** on the app rail
+does the same thing.
 
 ## Creating Items
 

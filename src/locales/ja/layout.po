@@ -117,7 +117,7 @@ msgstr "閉じる"
 msgid "Close settings"
 msgstr "設定を閉じる"
 
-#: src/renderer/components/layout/TitleBar.tsx
+#: src/renderer/components/layout/AppRail.tsx
 #, fuzzy
 msgid "Command Terminal"
 msgstr "コマンドターミナル"
@@ -249,11 +249,6 @@ msgctxt "app rail item: one word, at most 9 letters or 5 CJK characters"
 msgid "Graph"
 msgstr "グラフ"
 
-#: src/renderer/components/layout/TitleBar.tsx
-#, fuzzy
-msgid "Hide Command Terminal"
-msgstr "コマンドターミナルを非表示"
-
 #: src/renderer/components/layout/AppRail.tsx
 #, fuzzy
 msgid "Hide projects"
@@ -331,11 +326,6 @@ msgctxt "app rail item: one word, at most 9 letters or 5 CJK characters"
 msgid "News"
 msgstr "ニュース"
 
-#: src/renderer/components/layout/TitleBar.tsx
-#, fuzzy
-msgid "No terminals running"
-msgstr "実行中のターミナルはありません"
-
 #: src/renderer/components/layout/WelcomeScreen.tsx
 #, fuzzy
 msgid "Not installed"
@@ -408,11 +398,6 @@ msgstr "再起動"
 msgid "Restart Kangentic?"
 msgstr "Kangentic を再起動しますか?"
 
-#: src/renderer/components/layout/TitleBar.tsx
-#, fuzzy
-msgid "Resuming terminals..."
-msgstr "ターミナルを再開しています..."
-
 #: src/renderer/components/layout/WelcomeScreen.tsx
 #, fuzzy
 msgid "Runs real terminals"
@@ -448,6 +433,12 @@ msgstr "セットアップを表示"
 #, fuzzy
 msgid "Sign in to {signedOutAgentName} to run tasks."
 msgstr "タスクを実行するには {signedOutAgentName} にサインインしてください。"
+
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgctxt "app rail item: one word, at most 9 letters or 5 CJK characters"
+msgid "Terminal"
+msgstr "ターミナル"
 
 #: src/renderer/components/layout/ToastItem.tsx
 #, fuzzy

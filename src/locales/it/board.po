@@ -238,6 +238,10 @@ msgstr "Le automazioni delle colonne non vengono eseguite per questa attività. 
 msgid "Column Manager"
 msgstr "Gestione colonne"
 
+#: src/renderer/components/board/CommandTerminalButton.tsx
+msgid "Command Terminal"
+msgstr "Terminale comandi"
+
 #: src/renderer/components/board/DoneSwimlane.tsx
 #, fuzzy
 msgid "Completed ({archivedTotalCount})"

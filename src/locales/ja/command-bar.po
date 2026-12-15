@@ -57,6 +57,11 @@ msgstr "エージェント用のブラウザーが実行中です。メモリを
 msgid "Clear search"
 msgstr "検索をクリア"
 
+#: src/renderer/components/command-bar/StartConversationTarget.tsx
+#, fuzzy
+msgid "Click here or press Enter to start"
+msgstr "ここをクリックするか Enter を押して開始"
+
 #: src/renderer/components/command-bar/CommandTerminalMenuItems.tsx
 #, fuzzy
 msgid "Close browser"
@@ -187,6 +192,7 @@ msgid "Hide changes"
 msgstr "変更を非表示"
 
 #: src/renderer/components/command-bar/CommandTerminalPanel.tsx
+#: src/renderer/components/command-bar/useCommandTerminalControl.tsx
 #, fuzzy
 msgid "Hide Command Terminal"
 msgstr "コマンドターミナルを非表示"
@@ -243,10 +249,20 @@ msgstr "パネルを最大化"
 msgid "Move to its own window"
 msgstr "専用ウィンドウに移動"
 
+#: src/renderer/components/command-bar/StartConversationTarget.tsx
+#, fuzzy
+msgid "New conversation"
+msgstr "新しい会話"
+
 #: src/renderer/components/command-bar/CommandTerminalRail.tsx
 #, fuzzy
 msgid "No conversations match"
 msgstr "一致する会話はありません"
+
+#: src/renderer/components/command-bar/useCommandTerminalControl.tsx
+#, fuzzy
+msgid "No terminals running"
+msgstr "実行中のターミナルはありません"
 
 #: src/renderer/components/command-bar/CommandTerminalMenuItems.tsx
 #, fuzzy
@@ -328,6 +344,11 @@ msgstr "{name} を再開"
 #, fuzzy
 msgid "Resuming conversation..."
 msgstr "会話を再開しています..."
+
+#: src/renderer/components/command-bar/useCommandTerminalControl.tsx
+#, fuzzy
+msgid "Resuming terminals..."
+msgstr "ターミナルを再開しています..."
 
 #: src/renderer/components/command-bar/CommandTerminalRail.tsx
 #, fuzzy

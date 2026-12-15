@@ -5007,9 +5007,9 @@ test('a new Command Terminal boots the project default agent from the recorded b
   const getUnexpectedErrors = collectUnexpectedErrors(page);
   const getRecordingRequests = recordingRequests(page);
   await gotoScene(page, { view: 'board' });
-  // The toggle reattaches the project's existing Command Terminal (its own recording); "New
+  // Opening the panel reattaches the project's existing Command Terminal (its own recording); "Add
   // terminal" is what spawns another, and that one boots the project's default agent.
-  await page.locator('[data-testid="quick-session-button"]').click();
+  await page.locator('[data-testid="board-command-terminal"]').click();
   await expect(page.locator('[data-testid="command-terminal-new"]')).toBeVisible();
   const streamed = firstStreamedSession(page, 20_000);
   await page.locator('[data-testid="command-terminal-new"]').click();
@@ -5137,7 +5137,8 @@ test('Stop on a Command Terminal ends its recorded boot: no chunk reaches it onc
     ];
   });
   await gotoScene(page, { view: 'board' });
-  // spring-petclinic has no Command Terminal yet, so opening the layer boots one alone.
+  // spring-petclinic has no Command Terminal yet, so the panel opens empty and New conversation
+  // boots one alone.
   await page.locator('[data-testid="sidebar-project-list"]').getByText('spring-pet', { exact: false }).first().click();
   // Chunks are counted at the moment killTransient resolves, in the page: that is after the seed
   // has ended the replay and taken the row, so a chunk between the click and then is legitimate,
@@ -5153,7 +5154,8 @@ test('Stop on a Command Terminal ends its recorded boot: no chunk reaches it onc
     });
     tap.arm();
   });
-  await page.locator('[data-testid="quick-session-button"]').click();
+  await page.locator('[data-testid="board-command-terminal"]').click();
+  await page.locator('[data-testid="command-terminal-start-new"]').click();
   const readTap = () => page.evaluate(() => {
     const { chunks, stopped, killedAt } = (window as unknown as { __stopTap: StopTap }).__stopTap;
     return { chunks: { ...chunks }, stopped, killedAt: { ...killedAt } };
@@ -5162,7 +5164,7 @@ test('Stop on a Command Terminal ends its recorded boot: no chunk reaches it onc
   const stopped = (await readTap()).stopped;
   if (!stopped) throw new Error('the tap never stopped a terminal');
   expect(stopped.rowExisted, 'the Monitor knew the terminal before it was stopped').toBe(true);
-  // A fresh spawn. Had the project switch not landed before the toggle click, the layer would reattach
+  // A fresh spawn. Had the project switch not landed before the panel opened, it would reattach
   // the sample install's own terminal, whose repaints the unmount guard silences and which proves nothing.
   expect(DEMO_SESSIONS.map((session) => session.id), 'a new session, not a seeded one reattached').not.toContain(stopped.sessionId);
   await expect.poll(async () => (await readTap()).killedAt[stopped.sessionId], { message: 'killTransient resolved' }).toBeGreaterThan(0);
@@ -5187,10 +5189,11 @@ test('a Command Terminal that tiles beside a new one repaints from the boot reco
   const maximizedPlace = { x: 0.18, y: 0.15, w: 0.64, h: 0.7, maximized: true };
   const maximizedPanel = { config: { commandTerminalPanelByShape: { one: maximizedPlace, two: maximizedPlace } } };
   await gotoScene(page, { view: 'board', state: encodeState(maximizedPanel) });
-  // spring-petclinic has no Command Terminal yet, so opening the layer boots one alone, at the
+  // spring-petclinic has no Command Terminal yet, so New conversation boots one alone, at the
   // single-window width.
   await page.locator('[data-testid="sidebar-project-list"]').getByText('spring-pet', { exact: false }).first().click();
-  await page.locator('[data-testid="quick-session-button"]').click();
+  await page.locator('[data-testid="board-command-terminal"]').click();
+  await page.locator('[data-testid="command-terminal-start-new"]').click();
   await expect(page.locator('[data-testid="command-terminal-new"]')).toBeVisible();
   const transientIds = () => page.evaluate(async () => {
     const api = (window as unknown as DemoElectronWindow).electronAPI;

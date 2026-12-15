@@ -15,7 +15,7 @@
 import { test, expect } from '@playwright/test';
 import { chromium, type Browser, type Locator, type Page } from '@playwright/test';
 import path from 'node:path';
-import { waitForViteReady, gotoVite, computedColor } from './helpers';
+import { waitForViteReady, gotoVite, computedColor, ensureCommandTerminal } from './helpers';
 
 test.describe.configure({ mode: 'parallel' });
 
@@ -1990,7 +1990,8 @@ test.describe('agent monitor', () => {
   test('opening the monitor hides the Command Terminal layer rather than opening behind it', async () => {
     const { browser, page } = await launchWithState(monitorPreConfig());
     try {
-      await page.getByTestId('quick-session-button').click();
+      await page.getByTestId('board-command-terminal').click();
+      await ensureCommandTerminal(page);
       await expect(page.getByTestId('command-terminal-window')).toBeVisible();
 
       await openMonitor(page);

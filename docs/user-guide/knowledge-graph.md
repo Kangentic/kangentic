@@ -146,9 +146,10 @@ indexed is listed but cannot be picked. One the graph has never shown builds its
 it is picked, which takes about a minute on a large project, and its island appears when that
 finishes.
 
-Since the map can span projects, the page has no [Command Terminal](command-terminal.md). The
-title bar shows no project name and no Command Terminal button, opening the graph hides the panel
-(its terminals keep running), and `Ctrl+Shift+P` does nothing there.
+Since the map can span projects, the page never shows the [Command Terminal](command-terminal.md). The
+title bar shows no project name, opening the graph hides the panel (its terminals keep running), and
+`Ctrl+Shift+P` does nothing there. **Terminal** on the app rail takes you back to the board and opens
+the panel.
 
 Asking follows the same scope. The box reads "Ask across 3 projects", every project's tasks go into
 one table and one search, and the agent's own searches can reach each project. Ticket numbers repeat

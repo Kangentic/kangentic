@@ -138,7 +138,7 @@ export function MonitorPage() {
             slot. The surface's own four-axis toolbar lives inside MonitorBody,
             never mixed into this header. */}
         <DetachableSurfaceHeader kind="monitor" params={{}} className={PAGE_HEADER_CLASS} popOutLabeled>
-          {/* The feature's identity glyph, matching the title-bar toggle. Not a
+          {/* The feature's identity glyph, matching its app rail item. Not a
               branding activity mark: those all mean a STATE, so one here would read
               as "this monitor is idle" rather than naming the surface. */}
           <SquareActivity size={18} className="text-fg-muted flex-shrink-0" aria-hidden />

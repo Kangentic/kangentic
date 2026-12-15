@@ -57,6 +57,11 @@ msgstr "Pro agenta běží prohlížeč. Zavřete ho z nabídky terminálu a uvo
 msgid "Clear search"
 msgstr "Vymazat hledání"
 
+#: src/renderer/components/command-bar/StartConversationTarget.tsx
+#, fuzzy
+msgid "Click here or press Enter to start"
+msgstr "Začněte kliknutím sem nebo klávesou Enter"
+
 #: src/renderer/components/command-bar/CommandTerminalMenuItems.tsx
 #, fuzzy
 msgid "Close browser"
@@ -187,6 +192,7 @@ msgid "Hide changes"
 msgstr "Skrýt změny"
 
 #: src/renderer/components/command-bar/CommandTerminalPanel.tsx
+#: src/renderer/components/command-bar/useCommandTerminalControl.tsx
 #, fuzzy
 msgid "Hide Command Terminal"
 msgstr "Skrýt příkazový terminál"
@@ -243,10 +249,20 @@ msgstr "Maximalizovat panel"
 msgid "Move to its own window"
 msgstr "Přesunout do samostatného okna"
 
+#: src/renderer/components/command-bar/StartConversationTarget.tsx
+#, fuzzy
+msgid "New conversation"
+msgstr "Nová konverzace"
+
 #: src/renderer/components/command-bar/CommandTerminalRail.tsx
 #, fuzzy
 msgid "No conversations match"
 msgstr "Žádná konverzace neodpovídá"
+
+#: src/renderer/components/command-bar/useCommandTerminalControl.tsx
+#, fuzzy
+msgid "No terminals running"
+msgstr "Nejsou spuštěny žádné terminály"
 
 #: src/renderer/components/command-bar/CommandTerminalMenuItems.tsx
 #, fuzzy
@@ -328,6 +344,11 @@ msgstr "Obnovit {name}"
 #, fuzzy
 msgid "Resuming conversation..."
 msgstr "Obnovování konverzace..."
+
+#: src/renderer/components/command-bar/useCommandTerminalControl.tsx
+#, fuzzy
+msgid "Resuming terminals..."
+msgstr "Obnovování terminálů..."
 
 #: src/renderer/components/command-bar/CommandTerminalRail.tsx
 #, fuzzy

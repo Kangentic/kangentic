@@ -18,20 +18,20 @@ import type { CommandTerminalTone } from '../../stores/session-store/transient-s
  * shared set exists to remove. This component stays as the app-facing wrapper because it owns
  * the tone -> mark mapping and the `data-activity` / `data-plus` test contract.
  *
- * Shared by the title bar (20px, the project-wide toggle) and the project sidebar (14px, per
- * project row). Callers outside the title bar MUST pass their own `testId`: the default belongs
- * to the title-bar toggle, and reusing it would make that button's test locators ambiguous.
+ * Shared by the board toolbar's button (16px), the app rail's Terminal item (20px) and each
+ * project row in the sidebar (16px). All three can be on screen together, so each passes its own
+ * `testId`.
  */
 export function CommandTerminalIcon({
   tone,
   showPlus = false,
   size = 20,
-  testId = 'quick-session-icon',
+  testId,
 }: {
   tone: CommandTerminalTone;
   showPlus?: boolean;
   size?: number;
-  testId?: string;
+  testId: string;
 }): React.ReactNode {
   // `tone` is a derived PRESENTATIONAL union (rest | thinking | idle); the idle-vs-active
   // bucketing already happened upstream via isActive / requiresUserInteraction when this

@@ -26,7 +26,7 @@ import path from 'node:path';
 import {
   waitForViteReady, gotoVite, recordLayoutChange, expectHoldThenDraw, expectNoFrameHold, expectNoFrameHoldRecovery,
   pictureStages, brightPixelsIn, markSessionFirstOutput, readTerminalTrace, settleFrames, isManagerResizeGateOpen,
-  TERMINAL_FRAME_HOLD_ATTRIBUTE, TERMINAL_FRAME_HOLD_SELECTOR, holdWasSampled, annotateUnsampledHold, describeHoldSampling,
+  TERMINAL_FRAME_HOLD_ATTRIBUTE, TERMINAL_FRAME_HOLD_SELECTOR, holdWasSampled, annotateUnsampledHold, describeHoldSampling, openCommandTerminal,
 } from './helpers';
 import { launch as launchMonitorSeed, openMonitor, byTestId, sessionIdOf } from './monitor-writes-seed';
 
@@ -1027,7 +1027,7 @@ test.describe('Task Detail: window shortcuts and the Command Terminal panel', ()
       });
       await expect(taskFrame).toHaveClass(/rounded-lg/);
 
-      await ownPage.keyboard.press('Control+Shift+P');
+      await openCommandTerminal(ownPage);
       const panel = ownPage.getByTestId('command-terminal-panel');
       await expect(panel).toBeVisible();
       await ownPage.keyboard.press('Control+Shift+M');
@@ -1066,7 +1066,7 @@ test.describe('Task Detail: window shortcuts and the Command Terminal panel', ()
       await ownPage.keyboard.press('Control+Shift+M');
       await expect(conversationFrame).toHaveClass(/rounded-lg/);
 
-      await ownPage.keyboard.press('Control+Shift+P');
+      await openCommandTerminal(ownPage);
       const panel = ownPage.getByTestId('command-terminal-panel');
       await expect(panel).toBeVisible();
       await ownPage.keyboard.press('Control+Shift+M');

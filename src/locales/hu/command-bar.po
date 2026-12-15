@@ -57,6 +57,11 @@ msgstr "Böngésző fut az ügynök számára. A memória felszabadításához z
 msgid "Clear search"
 msgstr "Keresés törlése"
 
+#: src/renderer/components/command-bar/StartConversationTarget.tsx
+#, fuzzy
+msgid "Click here or press Enter to start"
+msgstr "Kattints ide vagy nyomj Entert a kezdéshez"
+
 #: src/renderer/components/command-bar/CommandTerminalMenuItems.tsx
 #, fuzzy
 msgid "Close browser"
@@ -187,6 +192,7 @@ msgid "Hide changes"
 msgstr "Változások elrejtése"
 
 #: src/renderer/components/command-bar/CommandTerminalPanel.tsx
+#: src/renderer/components/command-bar/useCommandTerminalControl.tsx
 #, fuzzy
 msgid "Hide Command Terminal"
 msgstr "Parancsterminál elrejtése"
@@ -243,10 +249,20 @@ msgstr "Panel teljes méretre"
 msgid "Move to its own window"
 msgstr "Áthelyezés külön ablakba"
 
+#: src/renderer/components/command-bar/StartConversationTarget.tsx
+#, fuzzy
+msgid "New conversation"
+msgstr "Új beszélgetés"
+
 #: src/renderer/components/command-bar/CommandTerminalRail.tsx
 #, fuzzy
 msgid "No conversations match"
 msgstr "Nincs egyező beszélgetés"
+
+#: src/renderer/components/command-bar/useCommandTerminalControl.tsx
+#, fuzzy
+msgid "No terminals running"
+msgstr "Nincs futó terminál"
 
 #: src/renderer/components/command-bar/CommandTerminalMenuItems.tsx
 #, fuzzy
@@ -328,6 +344,11 @@ msgstr "{name} folytatása"
 #, fuzzy
 msgid "Resuming conversation..."
 msgstr "Beszélgetés folytatása..."
+
+#: src/renderer/components/command-bar/useCommandTerminalControl.tsx
+#, fuzzy
+msgid "Resuming terminals..."
+msgstr "Terminálok folytatása..."
 
 #: src/renderer/components/command-bar/CommandTerminalRail.tsx
 #, fuzzy

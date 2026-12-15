@@ -35,7 +35,7 @@
  */
 import { test, expect, chromium } from '@playwright/test';
 import path from 'node:path';
-import { launchPage, createProject, waitForBoard, waitForViteReady, gotoVite } from './helpers';
+import { launchPage, createProject, waitForBoard, waitForViteReady, gotoVite, openCommandTerminal } from './helpers';
 import type { Browser, Locator, Page } from '@playwright/test';
 
 // Most cases launch their own browser, so a busy parallel shard can spend most
@@ -780,7 +780,7 @@ test.describe('Command Terminal model popover', () => {
   test('a Command Terminal session never checks the column default footer, even with a project default', async () => {
     const { browser, page } = await launchRunningTask(PROJECT_DEFAULT_OPUS_SCRIPT);
     try {
-      await page.keyboard.press('Control+Shift+P');
+      await openCommandTerminal(page);
       const overlay = page.getByTestId('command-terminal-window');
       await expect(overlay).toBeVisible();
       await expect(overlay.locator('[data-testid="usage-bar"]')).toBeVisible({ timeout: 5000 });

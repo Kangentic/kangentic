@@ -238,6 +238,10 @@ msgstr "Spaltenautomatisierungen werden für diese Aufgabe nicht ausgeführt. Ü
 msgid "Column Manager"
 msgstr "Spaltenverwaltung"
 
+#: src/renderer/components/board/CommandTerminalButton.tsx
+msgid "Command Terminal"
+msgstr "Befehlsterminal"
+
 #: src/renderer/components/board/DoneSwimlane.tsx
 #, fuzzy
 msgid "Completed ({archivedTotalCount})"

@@ -1,7 +1,9 @@
 /**
  * The Command Terminal panel's left rail: Add terminal at its head (the only
  * place it is, `NewTerminalButton`), Running, and Earlier (the project's ended
- * conversations, newest first).
+ * conversations, newest first). With nothing running it holds Earlier alone: the
+ * terminal area is then one New conversation target (`StartConversationTarget`),
+ * and there is no terminal to add to.
  *
  * Running lists every terminal in the panel, in the order they tile, tiled or
  * with one expanded, and marks the one in front: the expanded one, else the
@@ -26,7 +28,7 @@
  *
  * The rail's edge drags (200 to 400px, 300 by default) and it folds to a 37px
  * strip (`useCommandTerminalRail`), the project sidebar's pattern. The strip
- * keeps Add terminal on the same row and lists the same terminals as Running,
+ * keeps Add terminal (while one runs) on the same row and lists the same terminals as Running,
  * each as its agent's activity mark (the one a task card shows), the one in
  * front marked. The fold button is the rail's bottom row,
  * outlined at rest: open, the whole width with the icon and "Hide"; folded, the
@@ -772,7 +774,7 @@ export function CommandTerminalRail({
       data-testid="command-terminal-rail"
       data-collapsed={folded ? 'true' : 'false'}
     >
-      {folded ? (
+      {hasRunning && (folded ? (
         // The same row as the open rail's Add terminal, so folding moves nothing.
         <div className="flex-shrink-0 pb-1">
           <div className="flex h-[38px] items-center">
@@ -783,7 +785,7 @@ export function CommandTerminalRail({
         <div className="flex-shrink-0 pb-1">
           <NewTerminalButton onNewTerminal={onNewTerminal} disabledReason={addDisabledReason} />
         </div>
-      )}
+      ))}
       {hasRunning && folded && (
         <>
           {/* The Running heading's band, its rule in place of the word, and each

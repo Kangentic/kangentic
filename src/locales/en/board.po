@@ -193,6 +193,10 @@ msgstr "Column automations don't run for this task. Resume them from the card's 
 msgid "Column Manager"
 msgstr "Column Manager"
 
+#: src/renderer/components/board/CommandTerminalButton.tsx
+msgid "Command Terminal"
+msgstr "Command Terminal"
+
 #: src/renderer/components/board/DoneSwimlane.tsx
 msgid "Completed ({archivedTotalCount})"
 msgstr "Completed ({archivedTotalCount})"

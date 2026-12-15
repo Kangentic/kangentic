@@ -170,7 +170,7 @@ src/
       layout/              # App shell, app rail, title bar, status bar
       terminal/            # xterm integration, activity log
       window-manager/      # Modeless task-detail windows: tiling, snap, drag/resize, persistence
-      CountBadge.tsx       # Count badge: the tinted pill after a label (takes its parent's tone), plus the solid overlay on the app rail and the outlined one on the title bar
+      CountBadge.tsx       # Count badge: the tinted pill after a label (takes its parent's tone), plus the solid overlay on the app rail and the outlined one on the board toolbar's Command Terminal button
       DescriptionEditor.tsx # Markdown editor with preview toggle
       FilterPopover.tsx    # Reusable filter dropdown popover
       LabelInput.tsx       # Tag-style label input with autocomplete

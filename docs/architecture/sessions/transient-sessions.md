@@ -201,11 +201,11 @@ falls back to the lowest free slot. Any other refusal logs one line and settles 
 conversation stays in Earlier. A fresh terminal never takes the place of one that cannot resume:
 it would run a cold start's checkout with nobody at the desk.
 
-With the panel closed a restored terminal behaves like a phone's. The toggle and sidebar count
+With the panel closed a restored terminal behaves like a phone's. The toolbar button, the rail's item and the sidebar count
 update live, and the next open adopts it. `useCommandBar.open()` and the detached window's mount
-gate wait on `commandTerminalRestore:wait` first, because a default window would otherwise start
-fresh in a slot the restore is about to take. The wait has a 10 s ceiling, so a wedged pass never
-leaves the shortcut dead, and past 150 ms the title-bar toggle shows a spinner, so a press at boot
+gate wait on `commandTerminalRestore:wait` first, because an empty panel would otherwise offer a
+new conversation, which could take a slot the restore is about to fill. The wait has a 10 s ceiling, so a wedged pass never
+leaves the shortcut dead, and past 150 ms the toolbar button and the rail's item show a spinner, so a press at boot
 is answered. A panel left showing at quit reopens (`reopen-panel.ts`, see
 [Command Terminal](../renderer/command-terminal.md#after-a-restart)).
 

@@ -57,6 +57,11 @@ msgstr "Для агента запущен браузер. Закройте ег
 msgid "Clear search"
 msgstr "Очистить поиск"
 
+#: src/renderer/components/command-bar/StartConversationTarget.tsx
+#, fuzzy
+msgid "Click here or press Enter to start"
+msgstr "Нажмите здесь или Enter, чтобы начать"
+
 #: src/renderer/components/command-bar/CommandTerminalMenuItems.tsx
 #, fuzzy
 msgid "Close browser"
@@ -187,6 +192,7 @@ msgid "Hide changes"
 msgstr "Скрыть изменения"
 
 #: src/renderer/components/command-bar/CommandTerminalPanel.tsx
+#: src/renderer/components/command-bar/useCommandTerminalControl.tsx
 #, fuzzy
 msgid "Hide Command Terminal"
 msgstr "Скрыть командный терминал"
@@ -243,10 +249,20 @@ msgstr "Развернуть панель"
 msgid "Move to its own window"
 msgstr "Переместить в отдельное окно"
 
+#: src/renderer/components/command-bar/StartConversationTarget.tsx
+#, fuzzy
+msgid "New conversation"
+msgstr "Новый диалог"
+
 #: src/renderer/components/command-bar/CommandTerminalRail.tsx
 #, fuzzy
 msgid "No conversations match"
 msgstr "Нет подходящих бесед"
+
+#: src/renderer/components/command-bar/useCommandTerminalControl.tsx
+#, fuzzy
+msgid "No terminals running"
+msgstr "Нет запущенных терминалов"
 
 #: src/renderer/components/command-bar/CommandTerminalMenuItems.tsx
 #, fuzzy
@@ -328,6 +344,11 @@ msgstr "Возобновить {name}"
 #, fuzzy
 msgid "Resuming conversation..."
 msgstr "Возобновление беседы..."
+
+#: src/renderer/components/command-bar/useCommandTerminalControl.tsx
+#, fuzzy
+msgid "Resuming terminals..."
+msgstr "Возобновление терминалов..."
 
 #: src/renderer/components/command-bar/CommandTerminalRail.tsx
 #, fuzzy

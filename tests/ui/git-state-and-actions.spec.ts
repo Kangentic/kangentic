@@ -7,7 +7,7 @@
 import { test, expect, type Page, type Locator } from '@playwright/test';
 import { chromium, type Browser } from '@playwright/test';
 import path from 'node:path';
-import { waitForViteReady, gotoVite, VITE_URL, APP_WINDOW_FLOOR } from './helpers';
+import { waitForViteReady, gotoVite, VITE_URL, APP_WINDOW_FLOOR, openCommandTerminal } from './helpers';
 
 const MOCK_SCRIPT = path.join(__dirname, 'mock-electron-api.js');
 const PROJECT_ID = 'proj-git';
@@ -443,7 +443,7 @@ test('a task with no worktree, on a branch that adds nothing, offers nothing to 
 
 test('a Command Terminal marks its checkout and pushes as its own terminal', async () => {
   const page = await boot({ workState: { branch: 'main', onBaseBranch: true, unpushedCommitCount: 2, pushTarget: 'main' } });
-  await page.keyboard.press('Control+Shift+P');
+  await openCommandTerminal(page);
   const terminal = page.getByTestId('command-terminal-window');
   await terminal.waitFor({ state: 'visible' });
   await expect(terminal.getByTestId('command-bar-changes-badge')).toHaveAttribute('data-badge', 'unpushed');

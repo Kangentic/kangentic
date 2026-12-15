@@ -32,10 +32,9 @@ export function PopOutButton<K extends PopOutKind>({ kind, params, label, labele
   };
 
   if (labeled) {
-    // The title bar's Command Terminal pill at rest: an edge border, round ends,
-    // 12px medium text and a 16px icon, hovering to half the hover fill. Its right
-    // padding is even with the left (that pill's wider `pr-3.5` only clears its
-    // count badge). The text names the button, so there is no tip to repeat it.
+    // A labeled pill: an edge border, round ends, 12px medium text and a 16px icon,
+    // hovering to half the hover fill. The text names the button, so there is no tip
+    // to repeat it.
     return (
       <button
         type="button"

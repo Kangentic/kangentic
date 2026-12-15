@@ -57,6 +57,11 @@ msgstr "에이전트용 브라우저가 실행 중입니다. 메모리를 확보
 msgid "Clear search"
 msgstr "검색 지우기"
 
+#: src/renderer/components/command-bar/StartConversationTarget.tsx
+#, fuzzy
+msgid "Click here or press Enter to start"
+msgstr "여기를 클릭하거나 Enter를 눌러 시작"
+
 #: src/renderer/components/command-bar/CommandTerminalMenuItems.tsx
 #, fuzzy
 msgid "Close browser"
@@ -187,6 +192,7 @@ msgid "Hide changes"
 msgstr "변경 내용 숨기기"
 
 #: src/renderer/components/command-bar/CommandTerminalPanel.tsx
+#: src/renderer/components/command-bar/useCommandTerminalControl.tsx
 #, fuzzy
 msgid "Hide Command Terminal"
 msgstr "명령 터미널 숨기기"
@@ -243,10 +249,20 @@ msgstr "패널 최대화"
 msgid "Move to its own window"
 msgstr "별도 창으로 이동"
 
+#: src/renderer/components/command-bar/StartConversationTarget.tsx
+#, fuzzy
+msgid "New conversation"
+msgstr "새 대화"
+
 #: src/renderer/components/command-bar/CommandTerminalRail.tsx
 #, fuzzy
 msgid "No conversations match"
 msgstr "일치하는 대화 없음"
+
+#: src/renderer/components/command-bar/useCommandTerminalControl.tsx
+#, fuzzy
+msgid "No terminals running"
+msgstr "실행 중인 터미널 없음"
 
 #: src/renderer/components/command-bar/CommandTerminalMenuItems.tsx
 #, fuzzy
@@ -328,6 +344,11 @@ msgstr "{name} 재개"
 #, fuzzy
 msgid "Resuming conversation..."
 msgstr "대화 재개 중..."
+
+#: src/renderer/components/command-bar/useCommandTerminalControl.tsx
+#, fuzzy
+msgid "Resuming terminals..."
+msgstr "터미널 재개 중..."
 
 #: src/renderer/components/command-bar/CommandTerminalRail.tsx
 #, fuzzy

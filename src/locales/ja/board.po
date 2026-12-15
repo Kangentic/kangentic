@@ -238,6 +238,10 @@ msgstr "このタスクではカラムの自動化は実行されません。カ
 msgid "Column Manager"
 msgstr "列マネージャー"
 
+#: src/renderer/components/board/CommandTerminalButton.tsx
+msgid "Command Terminal"
+msgstr "コマンドターミナル"
+
 #: src/renderer/components/board/DoneSwimlane.tsx
 #, fuzzy
 msgid "Completed ({archivedTotalCount})"

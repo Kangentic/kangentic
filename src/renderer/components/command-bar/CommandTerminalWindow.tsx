@@ -53,7 +53,7 @@ import { shortcutIcon } from '../../utils/swimlane-icons';
 import { resolveProjectRoot } from '../../../shared/git/git-utils';
 import { isActive, requiresUserInteraction } from '../../../shared/activity-engine/activity-state';
 import { translateText } from '../../i18n/translate';
-import { commandTerminalTitle } from '../../../shared/command-terminal/command-terminal-name';
+import { COMMAND_TERMINAL_SLOT_TAKEN_ERROR_NAME, commandTerminalTitle } from '../../../shared/command-terminal/command-terminal-name';
 import { isLiveSessionStatus } from '../../../shared/sessions/session-liveness';
 import { useLayerStore, windowIdsInReadingOrder } from '../../window-manager';
 import type { ManagedWindow } from '../../window-manager';
@@ -68,7 +68,7 @@ import { StopButtonIcon } from './StopButtonIcon';
 import { killCommandTerminalInSlot } from './stop-command-terminal';
 import { startCommandTerminalSwapDrag } from './swap-drag';
 import { PanelErrorBoundary } from '../PanelErrorBoundary';
-import { ipcFailureToastFields } from '../../lib/ipc-error';
+import { ipcErrorClassName, ipcFailureToastFields } from '../../lib/ipc-error';
 import { reportRendererFailure } from '../../utils/renderer-failure';
 import { useTaskSplitResize } from '../../hooks/useTaskSplitResize';
 import { useAgentDriveVeil } from '../../hooks/useAgentDriveVeil';
@@ -191,7 +191,7 @@ export function CommandTerminalWindow({ managedWindow, isMaximized }: CommandTer
       terminalBackground: resolveTerminalBackground(useConfigStore.getState().config.terminal.colors),
     });
   }, [swapTargetIds, windowId, swapWindows]);
-  const { hideLayer, resumeBeside } = useCommandTerminalLayer();
+  const { hideLayer, resumeBeside, startInNextSlot } = useCommandTerminalLayer();
 
   // What this window attaches to at mount, decided ONCE, before the first
   // paint, so the mount effect below only performs side effects and the two
@@ -442,11 +442,15 @@ export function CommandTerminalWindow({ managedWindow, isMaximized }: CommandTer
         }
       })
       .catch((error) => {
+        // Another terminal took this slot first. The user asked for a terminal, not for a
+        // slot, so the start moves to the next free one and there is nothing to report.
+        if (ipcErrorClassName(error) === COMMAND_TERMINAL_SLOT_TAKEN_ERROR_NAME
+          && startInNextSlot({ windowId, slot, resumeAgentSessionId })) return;
         // The window closes below and the user has no terminal. The reporter drops a refusal
         // main's wrap saw, so what it sends is a failure in this window's own start.
         reportRendererFailure('command_terminal', 'spawn', error);
-        // Main's refusals (the cap, a taken slot, a shell that did not start)
-        // are sentences written for the user; drop Electron's IPC decoration.
+        // Main's refusals (the cap, a shell that did not start) are sentences written for
+        // the user; drop Electron's IPC decoration.
         useToastStore.getState().addToast({
           title: resumeAgentSessionId ? i18n._(msg`Couldn't resume conversation`) : i18n._(msg`Couldn't start Command Terminal`),
           ...ipcFailureToastFields(error, String(error)),

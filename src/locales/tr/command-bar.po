@@ -57,6 +57,11 @@ msgstr "Ajan için tarayıcı çalışıyor. Belleği boşaltmak için terminal 
 msgid "Clear search"
 msgstr "Aramayı temizle"
 
+#: src/renderer/components/command-bar/StartConversationTarget.tsx
+#, fuzzy
+msgid "Click here or press Enter to start"
+msgstr "Başlamak için buraya tıklayın veya Enter'a basın"
+
 #: src/renderer/components/command-bar/CommandTerminalMenuItems.tsx
 #, fuzzy
 msgid "Close browser"
@@ -187,6 +192,7 @@ msgid "Hide changes"
 msgstr "Değişiklikleri gizle"
 
 #: src/renderer/components/command-bar/CommandTerminalPanel.tsx
+#: src/renderer/components/command-bar/useCommandTerminalControl.tsx
 #, fuzzy
 msgid "Hide Command Terminal"
 msgstr "Komut Terminalini Gizle"
@@ -243,10 +249,20 @@ msgstr "Paneli büyüt"
 msgid "Move to its own window"
 msgstr "Ayrı bir pencereye taşı"
 
+#: src/renderer/components/command-bar/StartConversationTarget.tsx
+#, fuzzy
+msgid "New conversation"
+msgstr "Yeni konuşma"
+
 #: src/renderer/components/command-bar/CommandTerminalRail.tsx
 #, fuzzy
 msgid "No conversations match"
 msgstr "Eşleşen konuşma yok"
+
+#: src/renderer/components/command-bar/useCommandTerminalControl.tsx
+#, fuzzy
+msgid "No terminals running"
+msgstr "Çalışan terminal yok"
 
 #: src/renderer/components/command-bar/CommandTerminalMenuItems.tsx
 #, fuzzy
@@ -328,6 +344,11 @@ msgstr "Sürdür: {name}"
 #, fuzzy
 msgid "Resuming conversation..."
 msgstr "Konuşma sürdürülüyor..."
+
+#: src/renderer/components/command-bar/useCommandTerminalControl.tsx
+#, fuzzy
+msgid "Resuming terminals..."
+msgstr "Terminaller sürdürülüyor..."
 
 #: src/renderer/components/command-bar/CommandTerminalRail.tsx
 #, fuzzy

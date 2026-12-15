@@ -3,8 +3,9 @@ import type { CommandTerminalTone } from '../../../stores/session-store/transien
 
 /**
  * One sentence for a project's running Command Terminals: how many, and what
- * the most urgent one is doing. The project sidebar's indicator and the title
- * bar's Command Terminal pill both say it, so the two cannot disagree.
+ * the most urgent one is doing. The project sidebar's indicator, the toolbar's
+ * Command Terminal button and the app rail's Terminal item all say it, so they
+ * cannot disagree.
  *
  * Call it while rendering, never at module load: `plural` reads the active
  * catalog when it runs.

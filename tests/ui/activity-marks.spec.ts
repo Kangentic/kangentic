@@ -36,7 +36,7 @@ const TRANSIENT_SESSION_ID = 'sess-mark-terminal';
 
 /**
  * `transientActivity` seeds a running Command Terminal PTY in that state, which is what makes the
- * title-bar toggle render a `terminal-*` mark. Omit it and the toggle sits at `terminal-idle`.
+ * toolbar button render a `terminal-*` mark. Omit it and the button sits at `terminal-idle`.
  */
 function preConfig(activity: string, transientActivity?: string, reasonJson?: string): string {
   const transientSession = transientActivity
@@ -154,7 +154,7 @@ test.describe('Activity marks', () => {
       // state is a solid outline with a blinking cursor, on `opacity`, which composites. The
       // period must MATCH the rotation above: both are anchored to the document timeline, and a
       // mismatch drifts the sidebar's agent ring out of lockstep with the chip beside it.
-      const terminalMark = page.getByTestId('quick-session-icon');
+      const terminalMark = page.getByTestId('board-command-terminal-icon');
       await expect(terminalMark).toHaveAttribute('data-mark', 'terminal-working', { timeout: 10000 });
       await expect
         .poll(() => readAnimation(terminalMark.locator('.kng-blink')), {
@@ -194,7 +194,7 @@ test.describe('Activity marks', () => {
     try {
       const mark = page.locator(`[data-task-id="${TASK_ID}"] [data-mark="agent-working"]`);
       await expect(mark).toBeVisible({ timeout: 15000 });
-      await expect(page.getByTestId('quick-session-icon'))
+      await expect(page.getByTestId('board-command-terminal-icon'))
         .toHaveAttribute('data-mark', 'terminal-working', { timeout: 10000 });
 
       await expect
@@ -449,7 +449,7 @@ test.describe('Activity marks', () => {
         )
         .toBe('none');
 
-      const terminalMark = page.getByTestId('quick-session-icon');
+      const terminalMark = page.getByTestId('board-command-terminal-icon');
       await expect(terminalMark).toHaveAttribute('data-mark', 'terminal-working', { timeout: 10000 });
       await expect
         .poll(

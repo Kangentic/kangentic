@@ -42,6 +42,13 @@ import type { TextTranslator } from '../i18n/text';
  */
 export const MAX_COMMAND_TERMINALS = 4;
 
+/**
+ * The class name main gives a start refused because another terminal holds the
+ * slot it asked for. Electron leaves the name in the rejection, so the window
+ * reads it (`ipcErrorClassName`) and starts in the next free slot instead.
+ */
+export const COMMAND_TERMINAL_SLOT_TAKEN_ERROR_NAME = 'CommandTerminalSlotTakenError';
+
 /** The durable slot id for slot number `slotNumber` (1-based). */
 export function commandTerminalSlotId(slotNumber: number): string {
   return `slot-${slotNumber}`;

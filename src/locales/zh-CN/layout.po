@@ -98,7 +98,7 @@ msgstr "关闭"
 msgid "Close settings"
 msgstr "关闭设置"
 
-#: src/renderer/components/layout/TitleBar.tsx
+#: src/renderer/components/layout/AppRail.tsx
 msgid "Command Terminal"
 msgstr "命令终端"
 
@@ -208,10 +208,6 @@ msgctxt "app rail item: one word, at most 9 letters or 5 CJK characters"
 msgid "Graph"
 msgstr "图表"
 
-#: src/renderer/components/layout/TitleBar.tsx
-msgid "Hide Command Terminal"
-msgstr "隐藏命令终端"
-
 #: src/renderer/components/layout/AppRail.tsx
 #, fuzzy
 msgid "Hide projects"
@@ -277,11 +273,6 @@ msgctxt "app rail item: one word, at most 9 letters or 5 CJK characters"
 msgid "News"
 msgstr "新闻"
 
-#: src/renderer/components/layout/TitleBar.tsx
-#, fuzzy
-msgid "No terminals running"
-msgstr "没有正在运行的终端"
-
 #: src/renderer/components/layout/WelcomeScreen.tsx
 msgid "Not installed"
 msgstr "未安装"
@@ -344,11 +335,6 @@ msgstr "重启"
 msgid "Restart Kangentic?"
 msgstr "重启 Kangentic？"
 
-#: src/renderer/components/layout/TitleBar.tsx
-#, fuzzy
-msgid "Resuming terminals..."
-msgstr "正在恢复终端..."
-
 #: src/renderer/components/layout/WelcomeScreen.tsx
 msgid "Runs real terminals"
 msgstr "使用真实终端"
@@ -379,6 +365,12 @@ msgstr "显示环境检查"
 #: src/renderer/components/layout/WelcomeScreen.tsx
 msgid "Sign in to {signedOutAgentName} to run tasks."
 msgstr "登录 {signedOutAgentName} 以运行任务。"
+
+#: src/renderer/components/layout/AppRail.tsx
+#, fuzzy
+msgctxt "app rail item: one word, at most 9 letters or 5 CJK characters"
+msgid "Terminal"
+msgstr "终端"
 
 #: src/renderer/components/layout/ToastItem.tsx
 #, fuzzy

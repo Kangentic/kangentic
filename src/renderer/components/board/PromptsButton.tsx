@@ -18,8 +18,8 @@ interface PromptsButtonProps {
 
 /**
  * The board toolbar's Prompts menu: each saved prompt, and a pick starts it in a
- * new Command Terminal. It sits beside Column Manager on the board and beside New
- * Task on the backlog.
+ * new Command Terminal. It is the row's last control on both views, beside the
+ * Command Terminal button.
  */
 export function PromptsButton({ collapse, labelHidden, pendingPromptId, onLaunch }: PromptsButtonProps) {
   const { t } = useLingui();

@@ -238,6 +238,10 @@ msgstr "이 작업에는 열 자동화가 실행되지 않습니다. 카드 메�
 msgid "Column Manager"
 msgstr "열 관리자"
 
+#: src/renderer/components/board/CommandTerminalButton.tsx
+msgid "Command Terminal"
+msgstr "명령 터미널"
+
 #: src/renderer/components/board/DoneSwimlane.tsx
 #, fuzzy
 msgid "Completed ({archivedTotalCount})"

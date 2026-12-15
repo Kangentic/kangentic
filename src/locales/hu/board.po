@@ -238,6 +238,10 @@ msgstr "Az oszlopautomatizálások nem futnak ennél a feladatnál. A kártya me
 msgid "Column Manager"
 msgstr "Oszlopkezelő"
 
+#: src/renderer/components/board/CommandTerminalButton.tsx
+msgid "Command Terminal"
+msgstr "Parancsterminál"
+
 #: src/renderer/components/board/DoneSwimlane.tsx
 #, fuzzy
 msgid "Completed ({archivedTotalCount})"

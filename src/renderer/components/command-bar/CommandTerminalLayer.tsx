@@ -18,6 +18,10 @@
  * `(projectId, slot)`. Without that split the window count carried over from
  * one project would spawn that many fresh PTYs in the next.
  *
+ * Opening the panel starts nothing. With no terminal running, the terminal area
+ * is one New conversation target (`StartConversationTarget`) beside the rail's
+ * Earlier list, and the user picks either.
+ *
  * Mounted by `AppLayout` only while open (Ctrl+Shift+P). The command window-store
  * instance is a module singleton that survives the mount/unmount, so hiding the
  * layer keeps the layout in memory and the PTY alive; reopening reattaches.
@@ -44,6 +48,7 @@ import type { ManagedWindow, WindowManagerLayerOptions } from '../../window-mana
 import { heldSplitSizes, TILE_GAP_PX } from '../../window-manager/tiling/resolve-layout';
 import { COMMAND_PANEL_HEADER_HEIGHT_PX, CommandTerminalPanel } from './CommandTerminalPanel';
 import { CommandTerminalRail } from './CommandTerminalRail';
+import { StartConversationTarget } from './StartConversationTarget';
 import { COMMAND_RAIL_COLLAPSED_WIDTH_PX, COMMAND_RAIL_DEFAULT_WIDTH_PX, COMMAND_RAIL_MIN_WIDTH_PX } from '../../../shared/command-terminal/command-terminal-rail';
 import type { RailCommandTerminal } from './useRailTerminalMenuActions';
 import { killCommandTerminalInSlot } from './stop-command-terminal';
@@ -57,19 +62,15 @@ import { useKeybinding } from '../../hooks/useKeybinding';
 import { getIsHmrReload } from '../../utils/hmr-flag';
 import { runTerminalLayoutChange, terminalLayoutScopeOf } from '../../utils/terminal-layout-transition';
 import { claimArrivalFocus } from '../../utils/terminal-arrival-focus';
-import { CommandTerminalLayerProvider } from './command-terminal-context';
+import { CommandTerminalLayerProvider, type RefusedCommandTerminalStart } from './command-terminal-context';
 import { COMMAND_TERMINAL_FLOOR, commandTerminalAreaMinWidth, commandTerminalGridMinimum } from './command-terminal-grid-fit';
 import { PanelWidthContext, type PanelWidthChange } from './panel-edge-push';
 import { planCommandWindowReconciliation } from './command-window-reconcile';
 import { translateText } from '../../i18n/translate';
-import { MAX_COMMAND_TERMINALS, commandTerminalSlotId, commandTerminalTitle } from '../../../shared/command-terminal/command-terminal-name';
+import { MAX_COMMAND_TERMINALS, commandTerminalSlotId, commandTerminalSlotNumber, commandTerminalTitle } from '../../../shared/command-terminal/command-terminal-name';
 import { resolveProjectRoot } from '../../../shared/git/git-utils';
 import { selectLiveCommandTerminalSlots, transientKey } from '../../stores/session-store/transient-session-slice';
 import { isLiveSessionStatus } from '../../../shared/sessions/session-liveness';
-
-/** The single command-terminal slot anchor (Phase 1 is one window; Phase 2 adds
- *  more slots). The on-disk layout is anchored by this stable id, not a task. */
-const COMMAND_SLOT_ID = 'slot-1';
 
 /** A constant sentinel project id: the command layout is GLOBAL, so the shared
  *  saver (which keys by project) always persists. */
@@ -274,6 +275,19 @@ function resumeCommandTerminalBeside(agentSessionId: string): void {
   openCommandTerminalWindowInSlot(slot);
 }
 
+/**
+ * The next slot for a start main refused because another terminal holds the one
+ * it asked for: a phone's start still in flight, or a terminal an SSH host kept
+ * that is not back yet, neither of which this renderer can see. Only slots after
+ * the refused one, so a run of refusals ends. Null when none is left.
+ */
+function nextSlotAfterRefusal(refusedSlot: string): string | null {
+  const usedSlots = occupiedCommandTerminalSlots();
+  const refusedSlotNumber = commandTerminalSlotNumber(refusedSlot) ?? MAX_COMMAND_TERMINALS;
+  for (let slotNumber = 1; slotNumber <= refusedSlotNumber; slotNumber += 1) usedSlots.add(commandTerminalSlotId(slotNumber));
+  return nextFreeSlot(usedSlots);
+}
+
 /** Reconcile the singleton window POPULATION to the current project's live
  *  transient sessions: close carried-over windows whose slot has no live session
  *  for the project, and open a window for every live session that lacks one (so a
@@ -281,14 +295,14 @@ function resumeCommandTerminalBeside(agentSessionId: string): void {
  *  (the blob); only which slots get windows is per project.
  *
  *  MUST run while the layer is UNMOUNTED (the `open()` path) or inside
- *  `useEnsureCommandWindow`'s empty-store branch, so no `CommandTerminalWindow`
+ *  `restoreCommandWindows`'s empty-store branch, so no `CommandTerminalWindow`
  *  mount effect can observe a pre-reconcile population and spawn under the wrong
  *  project. Closes are applied before opens so docking never targets a window
  *  about to close.
  *
  *  `skipWhenEmpty` (the `open()` caller) bails when the store holds no windows. An
  *  empty store has no carried-over windows to reconcile, and populating it here
- *  would open DEFAULT-geometry windows that pre-empt `useEnsureCommandWindow`'s
+ *  would open DEFAULT-geometry windows that pre-empt `restoreCommandWindows`'s
  *  saved-layout restore: its `windows.length > 0` guard would then skip
  *  `applyWorkspace`, losing the blob geometry on a first open after a hard reload
  *  with surviving PTYs. The mount effect owns the empty-store case. */
@@ -316,39 +330,63 @@ export function reconcileCommandTerminalWindows(options?: { skipWhenEmpty?: bool
   arrangeCommandTerminals();
 }
 
-/** Ensure the command layer has its windows once mounted. Runs once per mount.
+/** Give the command layer its windows once mounted, then report `onReady`, so the
+ *  empty panel's target never shows over terminals about to reattach. Runs once
+ *  per mount, and starts nothing: with no live terminal the store stays empty.
  *
  *  Non-empty store: reopen after a hide (`open()` already reconciled the
  *  population) or an HMR remount (the live layout and `transientSessions` are
  *  both HMR-preserved and consistent). Leave it alone.
  *
- *  Empty store (first open this app run): restore the GLOBAL geometry blob, then
- *  reconcile the population to this project's live sessions (trim restored
- *  windows whose slot has no live PTY, keeping one default; open windows for live
- *  PTYs the blob did not cover, e.g. hard-reload survivors re-paired by
- *  `syncSessions`), then fall back to a fresh default window if still empty. */
-function useEnsureCommandWindow(): void {
+ *  Empty store (first open this app run, or one with nothing running): with a live
+ *  terminal, restore the GLOBAL geometry blob, then reconcile the population to
+ *  this project's live sessions (trim restored windows whose slot has no live PTY;
+ *  open windows for live PTYs the blob did not cover, e.g. hard-reload survivors
+ *  re-paired by `syncSessions`). With none live the blob is left alone, since every
+ *  window it restored would close again. */
+function useRestoreCommandWindows(onReady: () => void): void {
   useEffect(() => {
-    const store = commandWindowManager.store;
-    if (Object.keys(store.getState().windows).length > 0) return;
+    restoreCommandWindows();
+    onReady();
+  }, [onReady]);
+}
 
-    const saved = useConfigStore.getState().globalConfig.commandTerminalWorkspace;
-    if (saved) {
-      // Slot anchors are always valid; the transient session is ephemeral, so the
-      // restored windows resolve to no session (reconciliation decides which stay).
-      store.getState().applyWorkspace(saved, () => null, () => true);
-    }
+function restoreCommandWindows(): void {
+  const store = commandWindowManager.store;
+  if (Object.keys(store.getState().windows).length > 0) return;
+  const projectId = useProjectStore.getState().currentProject?.id ?? null;
+  if (selectLiveCommandTerminalSlots(useSessionStore.getState().sessions, projectId).size === 0) return;
 
-    // Safe here (unlike a bridge effect on a non-empty store): an empty store
-    // committed zero window frames, so no window mount effect can spawn until this
-    // effect finishes and React re-renders the reconciled population.
+  const saved = useConfigStore.getState().globalConfig.commandTerminalWorkspace;
+  if (saved) {
+    // Slot anchors are always valid; the transient session is ephemeral, so the
+    // restored windows resolve to no session (reconciliation decides which stay).
+    store.getState().applyWorkspace(saved, () => null, () => true);
+  }
+
+  // Safe here (unlike a bridge effect on a non-empty store): an empty store
+  // committed zero window frames, so no window mount effect can spawn until this
+  // effect finishes and React re-renders the reconciled population.
+  // The reconcile also tiles a layout saved before the panel (floating or snapped
+  // windows) into the panel's preset.
+  reconcileCommandTerminalWindows();
+}
+
+/** Give a terminal its window when it goes live while the panel shows none: one a
+ *  phone started, or one whose start was still in flight when the panel was hidden.
+ *  Without it the panel offers a new conversation while its button counts one
+ *  running. Only a change of the live slots runs this, never a window closing, so a
+ *  Stop whose row is still leaving does not bring its window back. With windows up,
+ *  a phone's terminal still waits for the next open, as before. */
+function useAdoptLateTerminals(): void {
+  const projectId = useProjectStore((state) => state.currentProject?.id ?? null);
+  const liveSlotsKey = useSessionStore((state) =>
+    [...selectLiveCommandTerminalSlots(state.sessions, projectId)].sort().join(','));
+  useEffect(() => {
+    if (liveSlotsKey === '') return;
+    if (Object.keys(commandWindowManager.store.getState().windows).length > 0) return;
     reconcileCommandTerminalWindows();
-
-    if (Object.keys(store.getState().windows).length === 0) openCommandTerminalWindowInSlot(COMMAND_SLOT_ID);
-    // A layout saved before the panel (floating or snapped windows) is tiled
-    // into the panel's preset here.
-    arrangeCommandTerminals();
-  }, []);
+  }, [liveSlotsKey]);
 }
 
 /** Keep the terminals in the panel's preset while the layer is on screen: a
@@ -439,9 +477,8 @@ function useCommandWorkspacePersistence(): void {
 }
 
 /** Hide the whole layer once the LAST command window closes (the user Stopped the
- *  only remaining terminal). Watches the module-singleton store; subscribes after
- *  `useEnsureCommandWindow` has opened the first window, so the initial empty
- *  state never triggers a spurious hide. */
+ *  only remaining terminal, or a first start failed). Watches the module-singleton
+ *  store for the change to empty, so a panel opened with nothing running stays up. */
 function useHideLayerWhenEmpty(onHide: () => void): void {
   useEffect(() => {
     return commandWindowManager.store.subscribe((state, prevState) => {
@@ -493,14 +530,19 @@ function useTrackHeadBranch(): void {
   }, [projectId, rawProjectPath, refreshBranches]);
 }
 
-/** Layer bridges: ensure the window exists, persist the global layout, hide the
- *  layer when the last terminal is Stopped, keep the branch pills honest, and
- *  bind the panel-close combo to hide. Mounted inside the layer's portal. */
-function CommandBridges({ onHide }: { onHide: () => void }): null {
-  useEnsureCommandWindow();
+/** Layer bridges: bring back the running terminals' windows, persist the global
+ *  layout, hide the layer when the last terminal is Stopped, keep the branch pills
+ *  honest, and bind the panel-close combo to hide. Mounted inside the layer's portal. */
+function CommandBridges({ onHide, onReady, onEmptied }: {
+  onHide: () => void;
+  onReady: () => void;
+  onEmptied: () => void;
+}): null {
+  useRestoreCommandWindows(onReady);
+  useAdoptLateTerminals();
   useArrangeOnPopulationChange();
   useCommandWorkspacePersistence();
-  useHideLayerWhenEmpty(onHide);
+  useHideLayerWhenEmpty(onEmptied);
   useTrackHeadBranch();
   // The panel-close combo hides the whole layer (keeps the PTY alive). Capture
   // phase so it beats the embedded xterm's key handling. Ctrl+Shift+P (toggle) is
@@ -582,6 +624,15 @@ export function CommandTerminalLayer({ onHide, host = 'panel' }: { onHide: () =>
   const projectId = useProjectStore((state) => state.currentProject?.id ?? null);
   const projectName = useProjectStore((state) => state.currentProject?.name ?? '');
   const terminalCount = commandWindowManager.store((state) => Object.keys(state.windows).length);
+  // The running terminals have their windows, so a count of zero means nothing runs.
+  // Off again as the last one closes: the layer is leaving, and the target would
+  // flash in a detached window until the OS closes it.
+  const [populationReady, setPopulationReady] = useState(false);
+  const handleReady = useCallback(() => setPopulationReady(true), []);
+  const handleEmptied = useCallback(() => {
+    setPopulationReady(false);
+    onHide();
+  }, [onHide]);
   const expanded = commandWindowManager.store((state) => state.expandedWindowId !== null);
   const gridMinimum = commandTerminalGridMinimum(terminalCount, expanded, COMMAND_LAYER_OPTIONS.minSize);
   // The whole grid's minimum, expanded or not: a shape with no place of its own
@@ -639,6 +690,22 @@ export function CommandTerminalLayer({ onHide, host = 'panel' }: { onHide: () =>
   const handleResumeBeside = useCallback((agentSessionId: string) => {
     changeLayout(() => resumeCommandTerminalBeside(agentSessionId));
   }, [changeLayout]);
+  const handleStartInNextSlot = useCallback(({ windowId, slot, resumeAgentSessionId }: RefusedCommandTerminalStart): boolean => {
+    // Hidden meanwhile: a window opened now would start nothing until the next open,
+    // and the reconcile closes it then.
+    if (!terminalArea?.isConnected || !projectId) return false;
+    const nextSlot = nextSlotAfterRefusal(slot);
+    if (!nextSlot) return false;
+    if (resumeAgentSessionId) {
+      useSessionStore.getState().requestCommandTerminalResume(projectId, nextSlot, resumeAgentSessionId);
+    }
+    changeLayout(() => {
+      // Opened before the old one closes, so the panel never counts zero and hides.
+      openCommandTerminalWindowInSlot(nextSlot);
+      commandWindowManager.store.getState().closeWindow(windowId);
+    });
+    return true;
+  }, [changeLayout, projectId, terminalArea]);
   const { terminals: railTerminals, frontWindowId } = useRailTerminals();
   // A rail entry's click: expanded over the others while one is expanded, else
   // the focused tile. The frame stops being inert on the commit after an
@@ -711,7 +778,7 @@ export function CommandTerminalLayer({ onHide, host = 'panel' }: { onHide: () =>
 
   return (
     <PanelWidthContext.Provider value={widthChange}>
-    <CommandTerminalLayerProvider hideLayer={onHide} resumeBeside={handleResumeBeside}>
+    <CommandTerminalLayerProvider hideLayer={onHide} resumeBeside={handleResumeBeside} startInNextSlot={handleStartInNextSlot}>
       {layerRoot === null ? (
         // The window's own title bar takes the place of the panel header.
         <div className="flex flex-1 min-h-0" data-testid="command-terminal-detached">
@@ -750,8 +817,12 @@ export function CommandTerminalLayer({ onHide, host = 'panel' }: { onHide: () =>
           portalHost={terminalArea}
           overlayTestId="command-window-overlay"
           overlayClassName="absolute inset-0 pointer-events-none"
-          bridges={<CommandBridges onHide={onHide} />}
+          bridges={<CommandBridges onHide={onHide} onReady={handleReady} onEmptied={handleEmptied} />}
         />
+      )}
+      {terminalArea && populationReady && terminalCount === 0 && createPortal(
+        <StartConversationTarget onStart={handleNewTerminal} />,
+        terminalArea,
       )}
     </CommandTerminalLayerProvider>
     </PanelWidthContext.Provider>

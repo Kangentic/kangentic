@@ -47,6 +47,10 @@ msgstr "Browser running for the agent. Close it from the terminal's menu to free
 msgid "Clear search"
 msgstr "Clear search"
 
+#: src/renderer/components/command-bar/StartConversationTarget.tsx
+msgid "Click here or press Enter to start"
+msgstr "Click here or press Enter to start"
+
 #: src/renderer/components/command-bar/CommandTerminalMenuItems.tsx
 msgid "Close browser"
 msgstr "Close browser"
@@ -152,6 +156,7 @@ msgid "Hide changes"
 msgstr "Hide changes"
 
 #: src/renderer/components/command-bar/CommandTerminalPanel.tsx
+#: src/renderer/components/command-bar/useCommandTerminalControl.tsx
 msgid "Hide Command Terminal"
 msgstr "Hide Command Terminal"
 
@@ -197,9 +202,17 @@ msgstr "Maximize panel"
 msgid "Move to its own window"
 msgstr "Move to its own window"
 
+#: src/renderer/components/command-bar/StartConversationTarget.tsx
+msgid "New conversation"
+msgstr "New conversation"
+
 #: src/renderer/components/command-bar/CommandTerminalRail.tsx
 msgid "No conversations match"
 msgstr "No conversations match"
+
+#: src/renderer/components/command-bar/useCommandTerminalControl.tsx
+msgid "No terminals running"
+msgstr "No terminals running"
 
 #: src/renderer/components/command-bar/CommandTerminalMenuItems.tsx
 msgid "Open folder"
@@ -265,6 +278,10 @@ msgstr "Resume {name}"
 #: src/renderer/components/command-bar/CommandTerminalWindow.tsx
 msgid "Resuming conversation..."
 msgstr "Resuming conversation..."
+
+#: src/renderer/components/command-bar/useCommandTerminalControl.tsx
+msgid "Resuming terminals..."
+msgstr "Resuming terminals..."
 
 #: src/renderer/components/command-bar/CommandTerminalRail.tsx
 msgctxt "Agent status"

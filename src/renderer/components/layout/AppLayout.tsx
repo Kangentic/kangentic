@@ -231,14 +231,13 @@ export function AppLayout() {
   // Closes a terminal's window when main ends it (a phone's Stop, the agent
   // exiting), mounted here so it runs while the layer is hidden.
   useCloseCommandWindowOnRemoval();
-  // The title-bar terminal button is a plain open/close toggle, so there is always
-  // a discoverable one-click way to hide the layer even when a window is maximized
-  // over the backdrop. "Spawn another terminal" is a separate, adjacent title-bar
-  // button (only rendered while the layer is open) so the two actions are never
-  // overloaded onto one control again.
+  // The toolbar's button and the app rail's Terminal item share this plain open/close
+  // toggle. It never starts a terminal: that is the panel's own Add terminal, or its
+  // New conversation target while nothing runs. The rail stays clear of the panel, so
+  // its item is always a one-click way to hide it, even maximized over the backdrop.
   const handleCommandTerminalButton = useCallback(() => {
-    // The title bar stays clear of Settings' dim, so the pill is live while it is
-    // open. With the panel already up under Settings, closing Settings uncovers it.
+    // The rail stays clear of Settings' dim, so its item is live while it is open.
+    // With the panel already up under Settings, closing Settings uncovers it.
     openFromChrome(commandBarIsOpen, () => (commandBarIsOpen ? closeCommandBar() : openCommandBar()));
   }, [commandBarIsOpen, openCommandBar, closeCommandBar]);
   // Plain Ctrl+F focuses the board search on the board view; otherwise it falls back to the global search palette
@@ -304,8 +303,7 @@ export function AppLayout() {
   // A page that spans projects (Usage, the Monitor, the Graph, Workflows) and
   // the Command Terminal panel are never up together. The panel sits ABOVE these
   // pages in the ladder (45 vs 42), so without this a page opens UNDERNEATH it
-  // and, with no title-bar pill on the page, nothing there could hide it. Hiding
-  // keeps every Command Terminal PTY alive, so reopening the layer reattaches
+  // and the user never sees what they asked for. Hiding keeps every Command Terminal PTY alive, so reopening the layer reattaches
   // them. ONE effect on the shared flag, not one per page. Going from one such
   // page straight to another keeps the flag true, so this does not fire again.
   // That is fine because opening the panel always closes the page first.
@@ -586,11 +584,7 @@ export function AppLayout() {
     <div className="h-screen flex flex-col bg-surface">
       <FocusedSessionsSync panelShowsTerminal={panelShowsTerminal} />
       <SurfaceBoundary surface="title-bar">
-        <TitleBar
-          onQuickSession={handleCommandTerminalButton}
-          commandBarOpen={commandBar.isOpen}
-          showProjectContext={!crossProjectPageShowing}
-        />
+        <TitleBar showProjectContext={!crossProjectPageShowing} />
       </SurfaceBoundary>
 
       {/* The rail and the board share this row. The rail is chrome, like the title
@@ -607,6 +601,8 @@ export function AppLayout() {
             onToggleProjects={sidebar.toggle}
             onOpenSearch={searchPalette.open}
             searchOpen={searchPalette.isOpen}
+            onToggleCommandTerminal={handleCommandTerminalButton}
+            commandTerminalOpen={commandBar.isOpen}
           />
         </SurfaceBoundary>
       </div>
@@ -693,7 +689,14 @@ export function AppLayout() {
         )}
 
         <div className="flex-1 flex flex-col min-w-0" ref={terminalContentColRef}>
-          {launchChecked && currentProject && <ViewToggle onLaunchPrompt={commandBar.launchBoardPrompt} pendingPromptId={commandBar.pendingBoardPromptId} />}
+          {launchChecked && currentProject && (
+            <ViewToggle
+              onLaunchPrompt={commandBar.launchBoardPrompt}
+              pendingPromptId={commandBar.pendingBoardPromptId}
+              onToggleCommandTerminal={handleCommandTerminalButton}
+              commandTerminalOpen={commandBar.isOpen}
+            />
+          )}
           {launchChecked && currentProject ? (
             <>
               <HostDegradedStrip project={currentProject} />

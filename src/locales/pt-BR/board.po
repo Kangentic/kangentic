@@ -238,6 +238,10 @@ msgstr "As automações de coluna não são executadas para esta tarefa. Retome-
 msgid "Column Manager"
 msgstr "Gerenciador de colunas"
 
+#: src/renderer/components/board/CommandTerminalButton.tsx
+msgid "Command Terminal"
+msgstr "Terminal de comandos"
+
 #: src/renderer/components/board/DoneSwimlane.tsx
 #, fuzzy
 msgid "Completed ({archivedTotalCount})"

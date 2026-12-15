@@ -9,7 +9,7 @@
  */
 import { test, expect, chromium, type Browser, type Page } from '@playwright/test';
 import path from 'node:path';
-import { waitForViteReady, gotoVite } from './helpers';
+import { waitForViteReady, gotoVite, openCommandTerminal } from './helpers';
 
 test.describe.configure({ mode: 'parallel' });
 
@@ -64,7 +64,7 @@ async function launch(options: { holdSpawn?: boolean } = {}): Promise<{ browser:
 }
 
 async function openTerminals(page: Page, count: number): Promise<void> {
-  await page.keyboard.press('Control+Shift+P');
+  await openCommandTerminal(page);
   await expect(page.getByTestId('command-terminal-window')).toHaveCount(1, { timeout: 5000 });
   for (let opened = 2; opened <= count; opened += 1) {
     await page.getByTestId('command-terminal-new').click();
@@ -334,7 +334,7 @@ test.describe('Renaming a Command Terminal', () => {
   test('Rename is off with its reason while the terminal is still starting', async () => {
     const { browser, page } = await launch({ holdSpawn: true });
     try {
-      await page.keyboard.press('Control+Shift+P');
+      await openCommandTerminal(page);
       const terminal = terminalOf(page, 'slot-1');
       const pencil = terminal.getByTestId('command-bar-rename');
       await expect(pencil).toBeDisabled({ timeout: 5000 });

@@ -13,6 +13,7 @@ import { useWorkflowsPageStore } from '../../stores/workflows-page-store';
 import { useWorkflowStore } from '../../stores/workflow-store';
 import { workflowShownState } from '../../../shared/workflows/workflow-shown-state';
 import { ActivityMark } from '../ActivityMark';
+import { CommandTerminalControlMark, useCommandTerminalControl } from '../command-bar/useCommandTerminalControl';
 import { usePopOut } from '../../pop-out/usePopOut';
 import { warmStatsDashboard } from '../stats/LazyStatsDashboard';
 import { warmKnowledgeGraph } from '../knowledge-graph/LazyKnowledgeGraph';
@@ -41,6 +42,10 @@ interface AppRailProps {
   onOpenSearch: () => void;
   /** Whether Quick Find's search box is open. */
   searchOpen: boolean;
+  /** Opens the Command Terminal panel, or hides it. Closes Settings first (`openFromChrome`). */
+  onToggleCommandTerminal: () => void;
+  /** Whether the Command Terminal panel is showing. */
+  commandTerminalOpen: boolean;
 }
 
 interface RailItemProps {
@@ -131,10 +136,11 @@ function RailRule() {
  * over its name. It replaces the title bar's row of icon-only buttons, whose
  * names showed only in tooltips.
  *
- * Top to bottom: Projects and Find, a rule, Monitor, Graph and Usage, then at the
- * foot Update, News, a rule and Settings. Command
- * Terminal is not here: it is the one feature tied to the open project, so it
- * stays in the title bar.
+ * Top to bottom: Projects, Find and Terminal, a rule, Monitor, Graph, Usage and
+ * Workflows, then at the foot Update, News, a rule and Settings. Terminal opens the
+ * open project's Command Terminal, as the toolbar's button does. The toolbar is gone
+ * on the rail's pages and lies under the panel while it is open, so this item is
+ * the way in from a page and the one-click way to hide the panel.
  *
  * The rail is chrome, like the title bar. It carries no `data-dismiss-layer`,
  * so a click on its empty space closes nothing, and every layer under the title
@@ -155,9 +161,12 @@ function RailRule() {
  * translator needs to know that. Without the limit, drafts came back as
  * "Einstellungen" and "Configurações", which do not fit.
  */
-export function AppRail({ projectsOpen, projectsAvailable, onToggleProjects, onOpenSearch, searchOpen }: AppRailProps) {
+export function AppRail({
+  projectsOpen, projectsAvailable, onToggleProjects, onOpenSearch, searchOpen, onToggleCommandTerminal, commandTerminalOpen,
+}: AppRailProps) {
   const { t } = useLingui();
   const currentProject = useProjectStore((state) => state.currentProject);
+  const commandTerminal = useCommandTerminalControl(commandTerminalOpen);
 
   const settingsOpen = useConfigStore((state) => state.settingsOpen);
   const setSettingsOpen = useConfigStore((state) => state.setSettingsOpen);
@@ -266,10 +275,11 @@ export function AppRail({ projectsOpen, projectsAvailable, onToggleProjects, onO
       // items, with no scrollbar drawn in its 64px. Without that it overflowed
       // the app shell, which then scrolled as a whole: a press on anything
       // low in the window pulled the title bar off the top. The window floor
-      // is tall enough for every item (503 of its 524px), so this is for a
-      // window forced shorter. No padding at either end: Projects and Settings
-      // meet the lines at the rail's top and foot.
-      className={`${APP_RAIL_WIDTH_CLASS} flex-shrink-0 min-h-0 flex flex-col items-center gap-1.5 overflow-y-auto overflow-x-hidden [scrollbar-width:none] bg-surface border-r border-edge select-none`}
+      // is tall enough for every item (516 of its 524px) at the 2px gap a window
+      // under 640px tall takes, so this is for a window forced shorter. At 640 the
+      // items fit at the full 6px gap. No padding at either end: Projects and
+      // Settings meet the lines at the rail's top and foot.
+      className={`${APP_RAIL_WIDTH_CLASS} flex-shrink-0 min-h-0 flex flex-col items-center gap-1.5 [@media(max-height:639px)]:gap-0.5 overflow-y-auto overflow-x-hidden [scrollbar-width:none] bg-surface border-r border-edge select-none`}
       aria-label={t`App features`}
       data-testid="app-rail"
     >
@@ -285,8 +295,8 @@ export function AppRail({ projectsOpen, projectsAvailable, onToggleProjects, onO
         testId="app-rail-projects"
         fit={PROJECTS_FIT}
       />
-      {/* Second, beside Projects and above the divider: the two that work over
-          whatever is showing, where the three under the divider each open a
+      {/* Second, above the divider with Projects and Terminal: the items that work
+          over whatever is showing, where the ones under the divider each open a
           page. Find is the one used from anywhere, so it is not last. Lit while
           its search box is open, as Settings is for its panel: an item that
           never lit read as broken beside the others. The test id keeps its old
@@ -303,9 +313,25 @@ export function AppRail({ projectsOpen, projectsAvailable, onToggleProjects, onO
         onClick={() => openFromChrome(searchOpen, onOpenSearch)}
         testId="open-search-button"
       />
+      {/* The mark takes the terminals' tone and blinks while one works, and it
+          carries no count badge: the tip says how many run. Lit while the panel is
+          open, with Projects still lit, since the panel floats over the board. It
+          goes dark under Settings as the others do: Settings dims the panel too, and
+          a press then uncovers the panel. The handler already goes through
+          `openFromChrome`. */}
+      <RailItem
+        name={<Trans context="app rail item: one word, at most 9 letters or 5 CJK characters">Terminal</Trans>}
+        icon={<CommandTerminalControlMark control={commandTerminal} size={20} testIdPrefix="app-rail-command-terminal" />}
+        ariaLabel={t`Command Terminal`}
+        tip={commandTerminal.tip}
+        keys={commandTerminal.keys}
+        active={lit(commandTerminalOpen)}
+        onClick={onToggleCommandTerminal}
+        testId="app-rail-command-terminal"
+      />
       <RailRule />
       {/* Named for the surface it opens, and never toned: activity colour belongs
-          where an agent runs (the board card, the Command Terminal pill, the
+          where an agent runs (the board card, the Command Terminal's controls, the
           project rows), and the monitor is a view over those. */}
       <RailItem
         name={<Trans context="app rail item: one word, at most 9 letters or 5 CJK characters">Monitor</Trans>}

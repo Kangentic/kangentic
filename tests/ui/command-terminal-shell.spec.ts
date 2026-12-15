@@ -9,7 +9,7 @@
  */
 import { test, expect, chromium, type Browser, type Page } from '@playwright/test';
 import path from 'node:path';
-import { waitForViteReady, gotoVite } from './helpers';
+import { waitForViteReady, gotoVite, openCommandTerminal } from './helpers';
 
 const MOCK_SCRIPT = path.join(__dirname, 'mock-electron-api.js');
 const VITE_URL = `http://localhost:${process.env.PLAYWRIGHT_VITE_PORT || '5173'}`;
@@ -60,7 +60,7 @@ test('the shell pill and its shortcut show the terminal\'s own shell beside it',
   await gotoVite(page, VITE_URL);
   await page.waitForLoadState('load');
   await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
-  await page.keyboard.press('Control+Shift+P');
+  await openCommandTerminal(page);
   const terminalWindow = page.getByTestId('command-terminal-window');
   await expect(terminalWindow).toBeVisible({ timeout: 10000 });
 
