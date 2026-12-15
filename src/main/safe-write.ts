@@ -34,12 +34,12 @@ function renameRetryingWhileHeldSync(fromPath: string, toPath: string): void {
 
 /**
  * Guarded, atomic JSON write for the small per-machine/per-project state files main
- * writes synchronously from a timer, an IPC handler, or an event callback (config,
- * import sources, browser URL overrides, the mobile-bridge roster and identity, the
- * Asana token). None of those callers has anywhere to send a rejection when the
- * target volume goes away mid-session (a timer has no caller at all; `config:setSync`
- * is an `ipcMain.on`, where a throw is an uncaught exception, not a rejection) - see
- * DESKTOP-14/DESKTOP-13. This is the shared guard: mkdir (unless told not to, below)
+ * writes synchronously from a timer, an IPC handler, or an event callback (the global
+ * config, a project's overrides with its import sources, browser URL overrides, the
+ * mobile-bridge roster and identity, the Asana token). None of those callers has
+ * anywhere to send a rejection when the target volume goes away mid-session (a timer has
+ * no caller at all; `config:setSync` is an `ipcMain.on`, where a throw is an uncaught
+ * exception, not a rejection) - see DESKTOP-14/DESKTOP-13. This is the shared guard: mkdir (unless told not to, below)
  * + write-to-temp + rename, all inside one try, reporting through the source-keyed latch in
  * `./config/write-failure-notice.ts` on failure instead of throwing.
  *

@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import path from 'node:path';
+import { comparable } from './shared/path-containment';
 
 /**
  * The files this process is reading asynchronously right now.
@@ -21,8 +21,7 @@ const OPEN_READ_WAIT_MS = 5_000;
 
 /** One entry per file: `C:\p\x` and `c:/p/X` are the same file on Windows. */
 function fileKey(filePath: string): string {
-  const resolved = path.resolve(filePath);
-  return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+  return comparable(filePath, process.platform);
 }
 
 /**

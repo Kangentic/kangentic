@@ -2395,6 +2395,19 @@ describe('Config Manager - project overrides served from memory', () => {
     expect(rename).toHaveBeenCalledTimes(1);
   });
 
+  it('does not rebuild a project removed while its save waited for the read', async () => {
+    const { projectDir, configManager, closeRead } = await projectWithOpenReread('proj-removed-open-read');
+    configManager.saveProjectOverrides(projectDir, { theme: 'ember' });
+    const written = configManager.projectOverridesWritten(projectDir);
+    // What a project delete removes.
+    fs.rmSync(path.join(projectDir, '.kangentic'), { recursive: true, force: true });
+
+    await closeRead();
+
+    expect(await written).toBe(false);
+    expect(fs.existsSync(path.join(projectDir, '.kangentic'))).toBe(false);
+  });
+
   it('writes a waiting save at quit, before the read closes, and the late read changes nothing', async () => {
     const { projectDir, configManager, closeRead } = await projectWithOpenReread('proj-quit-open-read');
     configManager.saveProjectOverrides(projectDir, { theme: 'ember' });
@@ -2434,6 +2447,106 @@ describe('Config Manager - project overrides served from memory', () => {
     rename.mockRestore();
     configManager.flushUnwrittenProjectOverrides();
     expect(themeOnDisk(projectDir)).toBe('ember');
+  });
+
+  it('lands the next save after a failed one, says so, and resumes the background check', async () => {
+    const projectDir = path.join(tmpDir, 'proj-failed-then-saved');
+    writeProjectConfig(projectDir, JSON.stringify({ theme: 'forest' }));
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const configManager = await createConfigManager();
+    configManager.getEffectiveConfig(projectDir);
+    const rename = vi.spyOn(fs, 'renameSync').mockImplementation(() => { throw refusedRename(); });
+    expect(configManager.saveProjectOverrides(projectDir, { theme: 'sky' })).toBe(false);
+    expect(await configManager.projectOverridesWritten(projectDir)).toBe(false);
+    rename.mockRestore();
+
+    expect(configManager.saveProjectOverrides(projectDir, { theme: 'ember' })).toBe(true);
+
+    expect(themeOnDisk(projectDir)).toBe('ember');
+    expect(await configManager.projectOverridesWritten(projectDir)).toBe(true);
+    // Another writer's change is read again, which an unwritten entry would never allow.
+    const rereads = watchProjectRereads();
+    writeProjectConfig(projectDir, JSON.stringify({ theme: 'rust', note: 'edited by hand' }));
+    vi.setSystemTime(Date.now() + 1001);
+    configManager.getEffectiveConfig(projectDir);
+    await rereads.settled();
+    expect(configManager.getEffectiveConfig(projectDir).theme).toBe('rust');
+  });
+
+  it('keeps serving, reports, and answers false when a queued write still fails once the read closes', async () => {
+    const { projectDir, configManager, rename, closeRead } = await projectWithOpenReread('proj-queued-fails');
+    // Unlike the helper's default, the rename stays refused after the read closes.
+    rename.mockImplementation(() => { throw refusedRename(); });
+    configManager.saveProjectOverrides(projectDir, { theme: 'ember' });
+    const written = configManager.projectOverridesWritten(projectDir);
+
+    await closeRead();
+
+    expect(await written).toBe(false);
+    expect(themeOnDisk(projectDir)).toBe('clay');
+    expect(configManager.getEffectiveConfig(projectDir).theme).toBe('ember');
+    expect(await configManager.projectOverridesWritten(projectDir)).toBe(false);
+    expect(mocks.reportHandledError).toHaveBeenCalledTimes(1);
+    expect(mocks.reportHandledError.mock.calls[0][1]).toMatchObject({ source: 'config_project_override' });
+  });
+
+  it('writes onto the file at quit while the read is open, and a failure there is reported, not thrown', async () => {
+    const { projectDir: openProject, configManager } = await projectWithOpenReread('proj-flush-open-read');
+    const failedProject = path.join(tmpDir, 'proj-flush-failed-earlier');
+    const healthyProject = path.join(tmpDir, 'proj-flush-healthy');
+    fs.mkdirSync(failedProject, { recursive: true });
+    // A file where the .kangentic directory belongs: the save cannot land yet.
+    fs.writeFileSync(path.join(failedProject, '.kangentic'), '');
+    configManager.saveProjectOverrides(openProject, { theme: 'ember' });
+    expect(configManager.saveProjectOverrides(failedProject, { theme: 'sky' })).toBe(false);
+    // A save that lands clears the report latch, so the quit's own failure is the one counted.
+    expect(configManager.saveProjectOverrides(healthyProject, { theme: 'forest' })).toBe(true);
+    mocks.reportHandledError.mockClear();
+    fs.rmSync(path.join(failedProject, '.kangentic'));
+    fs.mkdirSync(path.join(failedProject, '.kangentic'));
+    const realWriteFileSync = fs.writeFileSync;
+    vi.spyOn(fs, 'writeFileSync').mockImplementation((...writeArguments) => {
+      if (writeArguments[0] === projectConfigPath(openProject)) {
+        throw Object.assign(new Error('EIO: i/o error, write'), { code: 'EIO', syscall: 'write' });
+      }
+      return realWriteFileSync(...writeArguments);
+    });
+
+    expect(() => configManager.flushUnwrittenProjectOverrides()).not.toThrow();
+
+    expect(mocks.reportHandledError).toHaveBeenCalledTimes(1);
+    expect(mocks.reportHandledError.mock.calls[0][1]).toMatchObject({ source: 'config_project_override' });
+    // The project after the failed one is still written.
+    expect(themeOnDisk(failedProject)).toBe('sky');
+    expect(themeOnDisk(openProject)).toBe('clay');
+    expect(configManager.getEffectiveConfig(openProject).theme).toBe('ember');
+  });
+
+  it('takes the stamp before the read, so a write after it is read by the next check', async () => {
+    const projectDir = path.join(tmpDir, 'proj-stamp-first');
+    writeProjectConfig(projectDir, JSON.stringify({ theme: 'forest' }));
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const configManager = await createConfigManager();
+    const realReadFileSync = fs.readFileSync;
+    let landed = false;
+    vi.spyOn(fs, 'readFileSync').mockImplementation(((...readArguments: Parameters<typeof fs.readFileSync>) => {
+      const text = realReadFileSync(...readArguments);
+      if (readArguments[0] === projectConfigPath(projectDir) && !landed) {
+        landed = true;
+        // A different size, so the stamp differs whatever the clock's resolution.
+        writeProjectConfig(projectDir, JSON.stringify({ theme: 'ember', note: 'written meanwhile' }));
+      }
+      return text;
+    }) as typeof fs.readFileSync);
+    expect(configManager.loadProjectOverrides(projectDir)?.theme).toBe('forest');
+    const rereads = watchProjectRereads();
+
+    vi.setSystemTime(Date.now() + 1001);
+    configManager.getEffectiveConfig(projectDir);
+    await rereads.settled();
+
+    expect(rereads.readCount()).toBe(1);
+    expect(configManager.getEffectiveConfig(projectDir).theme).toBe('ember');
   });
 
   it('does not rebuild a removed project at quit for a save that never landed', async () => {

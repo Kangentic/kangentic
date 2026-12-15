@@ -44,6 +44,8 @@ const { __resetForTest, setSyncWriteFailureNotifier } = await import('../../src/
 // to the retry contract and should show up here.
 const REFRESH_DEBOUNCE_MS = 100;
 const WRITE_RETRY_MS = 1_000;
+// Mirrors `open-reads.ts`.
+const OPEN_READ_WAIT_MS = 5_000;
 
 const APPROVING: PlanApprovalDecision = { approve: true, mode: 'acceptEdits', detail: 'Moved to Executing' };
 const DECLINING: PlanApprovalDecision = { approve: false, mode: 'acceptEdits', detail: 'Moved to Executing' };
@@ -175,6 +177,29 @@ describe('PlanApprovalWriter, a decision file this process is reading', () => {
     expect(decisionFile('session-1')).toEqual(APPROVING);
     expect(writer.approves('session-1')).toBe(true);
     expect(hoisted.reportHandledError).not.toHaveBeenCalled();
+  });
+
+  it('tries the write after the wait when the read never ends, and reports that it failed', async () => {
+    Object.defineProperty(process, 'platform', { value: 'win32', configurable: true });
+    fs.mkdirSync(sessionFolder('session-1'), { recursive: true });
+    let closeRead!: (text: string) => void;
+    vi.spyOn(fs.promises, 'readFile').mockReturnValue(new Promise<string>((resolve) => { closeRead = resolve; }));
+    const read = readFileTracked(path.join(sessionFolder('session-1'), 'plan-approval.json'));
+    const rename = vi.spyOn(fs, 'renameSync').mockImplementation(() => {
+      throw Object.assign(new Error('EPERM: operation not permitted, rename'), { code: 'EPERM', syscall: 'rename' });
+    });
+
+    sessionManager.emit('session-changed', 'session-1', session('session-1'));
+    await vi.advanceTimersByTimeAsync(OPEN_READ_WAIT_MS);
+
+    // A failure no one hears about would leave the agent waiting at its plan with no reason why.
+    expect(rename).toHaveBeenCalled();
+    expect(hoisted.reportHandledError).toHaveBeenCalledTimes(1);
+    expect(writer.approves('session-1')).toBe(false);
+
+    // The read is module state: left open, it would hold up the next test's write.
+    closeRead('{}');
+    await read;
   });
 });
 
