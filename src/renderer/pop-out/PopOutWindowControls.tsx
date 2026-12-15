@@ -2,19 +2,18 @@ import { Minus, Square, X } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
 import { Tooltip } from '../components/Tooltip';
 import { closeThisWindow } from '../utils/window-closing';
-
-const isMac = window.electronAPI.platform === 'darwin';
+import { IS_MAC } from '../utils/keybindings';
 
 /**
  * A title bar drawn by the window's own content: it drags the OS window (`.os-title-bar`), and on
  * macOS it clears the native traffic lights.
  */
-export const OS_TITLE_BAR_CLASS = isMac ? 'os-title-bar pl-20' : 'os-title-bar';
+export const OS_TITLE_BAR_CLASS = IS_MAC ? 'os-title-bar pl-20' : 'os-title-bar';
 
 /** Minimize, maximize and close for THIS OS window. macOS has its own, so it draws none. */
 export function PopOutWindowControls({ onClose = closeThisWindow }: { onClose?: () => void }) {
   const { t } = useLingui();
-  if (isMac) return null;
+  if (IS_MAC) return null;
   return (
     <div className="flex items-center gap-1 flex-shrink-0">
       <Tooltip label={t`Minimize`}>

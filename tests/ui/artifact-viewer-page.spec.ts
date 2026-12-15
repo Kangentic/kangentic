@@ -867,8 +867,14 @@ test.describe('Canvas viewer page', () => {
     });
 
     await test.step('Fit view goes under the zoom the wheel stops at, and the wheel goes on from there', async () => {
-      await postFromFrame(await boardFrame(page, 0), { kngBoardHeight: 5000 });
-      await postFromFrame(await boardFrame(page, 1), { kngBoardHeight: 5000 });
+      // Version 1 stays on screen, holding the canvas's height, until version 2's own boards report
+      // theirs. So the heights go to version 2's frames, and the zooms wait for version 1 to leave.
+      for (const boardName of ['board-one.html', 'board-two.html']) {
+        const suffix = `/v2/${boardName}`;
+        await expect.poll(() => page.frames().some((frame) => frame.url().endsWith(suffix))).toBe(true);
+        await postFromFrame(page.frames().find((frame) => frame.url().endsWith(suffix)) as Frame, { kngBoardHeight: 5000 });
+      }
+      await expect.poll(() => page.frames().filter((frame) => frame.url().includes('/v1/')).length).toBe(0);
       await expect.poll(async () => (await callViewer(page, 'fitView', [true]) as ViewerViewState).zoom).toBeLessThan(MIN_ZOOM);
       const { zoom } = await currentView(page);
       const [wide, narrow] = await boxes();

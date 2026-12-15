@@ -11,7 +11,7 @@
  */
 import { test, expect, chromium, type Browser, type Page } from '@playwright/test';
 import path from 'node:path';
-import { waitForViteReady, gotoVite } from './helpers';
+import { waitForViteReady, gotoVite, toastCountRightNow } from './helpers';
 
 const MOCK_SCRIPT = path.join(__dirname, 'mock-electron-api.js');
 const VITE_URL = `http://localhost:${process.env.PLAYWRIGHT_VITE_PORT || '5173'}`;
@@ -126,8 +126,9 @@ test.describe('Artifacts view image messages', () => {
       await answerWith({ outcome: 'sent', sessionId: 'session-1' });
       await field.click();
       await field.press('Enter');
+      await expect.poll(async () => (await sends()).length).toBe(3);
       await expect(notes).toHaveCount(0);
-      await expect(toastTitle("Couldn't send 1 image")).toHaveCount(0);
+      expect(await toastCountRightNow(page, "Couldn't send 1 image")).toBe(0);
     });
 
     await test.step('an eleventh image adds no row and a toast names the limit', async () => {
