@@ -381,6 +381,10 @@ msgstr "A check or build failed as of the last PR refresh"
 msgid "A new update to Kangentic is available"
 msgstr "A new update to Kangentic is available"
 
+#: src/renderer/window-manager/components/TaskDetailWindow.tsx
+msgid "A new window opens without your unsaved edits to this task."
+msgstr "A new window opens without your unsaved edits to this task."
+
 #: src/renderer/App.tsx
 msgid "A project"
 msgstr "A project"
@@ -1598,6 +1602,10 @@ msgstr "Save"
 #: src/renderer/window-manager/components/TaskDetailWindow.tsx
 msgid "Save changes before closing?"
 msgstr "Save changes before closing?"
+
+#: src/renderer/window-manager/components/TaskDetailWindow.tsx
+msgid "Save changes first?"
+msgstr "Save changes first?"
 
 #: src/renderer/hooks/useDescriptionMentions.ts
 msgid "Searching files and folders..."

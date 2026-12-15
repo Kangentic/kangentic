@@ -1171,6 +1171,11 @@ export interface LocalArtifactsChangedEvent {
    * No window opens or comes forward. Never sent for a task in To Do or Done: the tool refuses.
    */
   shows?: { version: number | 'original' | null };
+  /**
+   * The task moved from one column that runs an agent to another (#1458), so every window showing
+   * it puts its Artifacts view away and shows the task's own agent. No artifact changed.
+   */
+  closes?: true;
 }
 
 /** A Publish the Design agent is working on (#1370 [85]): main holds it, so a reopened view still shows it. */

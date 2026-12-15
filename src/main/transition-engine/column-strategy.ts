@@ -23,6 +23,7 @@
 
 import { hasGuard, hasGuardBesidesTaskLines, rowMatchesTaskFilter } from '../automations/row-guards';
 import type { FilterableTaskFacts } from '../../shared/automations/automation-filter';
+import { NEVER_AUTO_SPAWN_ROLES } from '../../shared/types';
 import type {
   AutoCommandMode,
   BoardProfile,
@@ -210,6 +211,21 @@ export function applyProfileToLane<TLane extends LaneStrategyFields>(
   if (!lane) return null;
   if (!profile) return lane;
   return { ...lane, ...resolveColumnStrategy({ lane, profile, columns }) };
+}
+
+/**
+ * Whether a move goes from one column that runs an agent to another (#1458). The columns decide
+ * it, by their settings under the task's profile, never whether an agent was running at that
+ * moment. False for a reorder inside one column.
+ */
+export function isMoveBetweenAgentColumns(
+  fromLane: (LaneStrategyFields & Pick<Swimlane, 'role'>) | null | undefined,
+  toLane: (LaneStrategyFields & Pick<Swimlane, 'role'>) | null | undefined,
+  profile: BoardProfile | null | undefined,
+): boolean {
+  if (!fromLane || !toLane || fromLane.id === toLane.id) return false;
+  return [fromLane, toLane].every((lane) =>
+    (lane.role === null || !NEVER_AUTO_SPAWN_ROLES.has(lane.role)) && resolveColumnStrategy({ lane, profile }).auto_spawn);
 }
 
 /**

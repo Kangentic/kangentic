@@ -178,6 +178,8 @@ interface TaskDetailHeaderProps {
   /** When provided (the window is tiled), render a "pop out" control that floats
    *  this pane out of the tiling - the only reliable undock in a full layout. */
   onUndock?: () => void;
+  /** The task window's own "Open in new window" button, the same one its edit form's bar draws. */
+  popOutButton?: ReactNode;
   /** The window is an OS window of its own, so the header ends in that window's controls. */
   ownsOsWindow?: boolean;
 }
@@ -229,6 +231,7 @@ export function TaskDetailHeader({
   isMaximized,
   onToggleMaximized,
   onUndock,
+  popOutButton,
   ownsOsWindow = false,
 }: TaskDetailHeaderProps) {
   const { t } = useLingui();
@@ -644,7 +647,7 @@ export function TaskDetailHeader({
         </div>
       )}
 
-      {/* Trailing controls: overflow menu + divider + pop-out (tiled) + maximize +
+      {/* Trailing controls: overflow menu + divider + undock (tiled) + pop-out + maximize +
           close. flex-shrink-0 and measured as one unit so it is always reserved. */}
       <div ref={trailingRef} className="flex items-center gap-3 flex-shrink-0">
         {/* Actions */}
@@ -698,7 +701,7 @@ export function TaskDetailHeader({
           )}
         </KebabMenu>
 
-        {/* Divider + Pop out (tiled only) + Maximize + Close */}
+        {/* Divider + Pop out of tiling (tiled only) + Open in new window + Maximize + Close */}
         <div className="w-px h-5 bg-surface-hover flex-shrink-0" />
         {onUndock && (
           <Tooltip label={t`Pop out of tiling`}>
@@ -714,6 +717,7 @@ export function TaskDetailHeader({
         )}
         {ownsOsWindow ? <PopOutWindowControls onClose={onClose} /> : (
           <>
+            {popOutButton}
             <MaximizeToggleButton
               isMaximized={isMaximized}
               onToggle={onToggleMaximized}

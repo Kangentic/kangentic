@@ -26,6 +26,7 @@ import {
 } from '../helpers';
 import { closeTaskWindows } from '../helpers/task-windows';
 import { endTaskShellPanes } from '../../shell-pane/shell-pane-service';
+import { closeArtifactsView } from '../../artifacts/artifacts-view-state';
 import { endDesignAgentFor } from '../../artifacts/design-agent';
 import { removeTaskArtifactsOnDone } from '../../artifacts/local/local-artifact-service';
 import { showAutomationNotification } from '../../automations/shared/show-automation-notification';
@@ -57,7 +58,7 @@ import { agentRegistry } from '../../agent/agent-registry';
 import { prepareInjectionPlan, resolveReportedEffort, restartPhaseFor } from '../../transition-engine/injection-plan';
 import type { InjectionReport } from '../../transition-engine/terminal-submit-scheduler';
 import { resolveIsolatedSwimlaneId, resolveForceFresh } from '../../transition-engine/session-isolation';
-import { resolveEffectiveAutoCommand, resolveColumnMessage, applyProfileToLane } from '../../transition-engine/column-strategy';
+import { resolveEffectiveAutoCommand, resolveColumnMessage, applyProfileToLane, isMoveBetweenAgentColumns } from '../../transition-engine/column-strategy';
 import { canTaskRunAutomations } from '../../../shared/automations/automation-manifest';
 import { loadTaskProfile } from '../helpers/task-profile';
 import { exitAgentEndingReason, moveEndsAgent } from '../helpers/move-ends-agent';
@@ -608,7 +609,8 @@ export async function handleTaskMove(
       // spawnAgent would have switched it. Same task, different horsepower
       // depending on whether a session happened to be live.
       const rawToLane = swimlanes.getById(input.targetSwimlaneId);
-      const toLane = applyProfileToLane(rawToLane, loadTaskProfile(context, task, resolvedProjectPath)) ?? rawToLane;
+      const taskProfile = loadTaskProfile(context, task, resolvedProjectPath);
+      const toLane = applyProfileToLane(rawToLane, taskProfile) ?? rawToLane;
 
       // Only send the full prompt template (title + description + attachments) when
       // starting from To Do. Non-To Do sources are resuming previously-started
@@ -757,6 +759,19 @@ export async function handleTaskMove(
           // The board keeps the card in its old column until the move settles.
           taskMoveReporter.report(pushError, { tags: { stage: 'commit_push' } });
           console.error(`[TASK_MOVE] Commit-time push failed for task ${input.taskId.slice(0, 8)}:`, pushError);
+        }
+      }
+
+      // A move between two agent columns shows the task's own agent in every
+      // window on the task (#1458). Here, for every origin, so the window
+      // switches with the move and not after the spawn below.
+      if (!isShuttingDown() && isMoveBetweenAgentColumns(fromLane, rawToLane, taskProfile)) {
+        try {
+          closeArtifactsView(tasks, resolvedProjectId, input.taskId);
+        } catch (closeError) {
+          // The window stays on the Artifacts view, and the move goes on.
+          taskMoveReporter.report(closeError, { tags: { stage: 'close_artifacts_view' } });
+          console.error(`[TASK_MOVE] Closing the Artifacts view failed for task ${input.taskId.slice(0, 8)}:`, closeError);
         }
       }
 

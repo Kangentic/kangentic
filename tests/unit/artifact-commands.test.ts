@@ -12,6 +12,7 @@ import { runProjectMigrations } from '../../src/main/db/migrations/project-schem
 import { SwimlaneRepository } from '../../src/main/db/repositories/swimlane-repository';
 import { TaskRepository } from '../../src/main/db/repositories/task-repository';
 import { handleArtifactDelete, handleArtifactList, handleArtifactOpen, handleArtifactOriginal, handleArtifactPicture, handleArtifactRead, handleArtifactRename, handleArtifactSave, localArtifactsMoveRefusal, MAX_CARD_NAME_LENGTH } from '../../src/main/agent/commands/artifact-commands';
+import { closeArtifactsView } from '../../src/main/artifacts/artifacts-view-state';
 import { artifactPicture, draftPicture, PictureCaptureFailed, PictureSelectorMiss } from '../../src/main/artifacts/local/artifact-still';
 import { closeArtifactServer } from '../../src/main/artifacts/local/artifact-server';
 import { LocalArtifactRefusal, LocalArtifactStore } from '../../src/main/artifacts/local/local-artifact-store';
@@ -211,6 +212,23 @@ describe('local artifact MCP handlers', () => {
     tasks.setDetailViewState(other.id, '{not json');
     await handleArtifactSave({ path: writeCanvas('other', 'Other'), name: 'Other' }, makeContext(db, projectPath, other.id));
     expect(tasks.getById(other.id)?.detail_view_state).toBe('{not json');
+  });
+
+  it('a move that closes the view clears only its open flag, and tells the windows even when the saved state is closed or broken', () => {
+    const tasks = new TaskRepository(db);
+    const kept = { dividerRatio: 0.4, artifactsSelected: 'art-1', artifactsNotes: { 'art-1': { version: 1, notes: [] } } };
+    const closed = { projectId: 'project-1', taskId: task.id, artifactId: null, version: null, closes: true };
+    for (const [saved, after] of [
+      [JSON.stringify({ ...kept, artifactsOpen: true }), JSON.stringify(kept)],
+      [JSON.stringify(kept), JSON.stringify(kept)],
+      ['{not json', '{not json'],
+    ]) {
+      events.length = 0;
+      tasks.setDetailViewState(task.id, saved);
+      closeArtifactsView(tasks, 'project-1', task.id);
+      expect(tasks.getById(task.id)?.detail_view_state).toBe(after);
+      expect(events).toEqual([closed]);
+    }
   });
 
   it('saves a single HTML file as a page', async () => {

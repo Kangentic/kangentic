@@ -474,6 +474,10 @@ msgstr "前回の PR 更新時点で、チェックまたはビルドが失敗�
 msgid "A new update to Kangentic is available"
 msgstr "Kangentic の新しいアップデートがあります"
 
+#: src/renderer/window-manager/components/TaskDetailWindow.tsx
+msgid "A new window opens without your unsaved edits to this task."
+msgstr ""
+
 #: src/renderer/App.tsx
 #, fuzzy
 msgid "A project"
@@ -1986,6 +1990,10 @@ msgstr "保存"
 #, fuzzy
 msgid "Save changes before closing?"
 msgstr "閉じる前に変更を保存しますか?"
+
+#: src/renderer/window-manager/components/TaskDetailWindow.tsx
+msgid "Save changes first?"
+msgstr ""
 
 #: src/renderer/hooks/useDescriptionMentions.ts
 #, fuzzy

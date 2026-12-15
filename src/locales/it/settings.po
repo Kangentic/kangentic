@@ -579,6 +579,7 @@ msgstr "Applica subito una modifica rilevata a kangentic.json invece di chiedere
 msgid "Artifact versions"
 msgstr ""
 
+#: src/renderer/components/settings/mcp-tool-manifest.ts
 #: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/settings-tabs.ts
 #, fuzzy
@@ -708,6 +709,7 @@ msgctxt "cursor style"
 msgid "Block"
 msgstr "Blocco"
 
+#: src/renderer/components/settings/mcp-tool-manifest.ts
 #: src/renderer/components/settings/settings-tabs.ts
 #, fuzzy
 msgid "Board"
@@ -741,6 +743,7 @@ msgstr "Rami"
 msgid "Browser"
 msgstr "Browser"
 
+#: src/renderer/components/settings/mcp-tool-manifest.ts
 #: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/settings-tabs.ts
 #, fuzzy
@@ -1437,6 +1440,7 @@ msgstr "Trigger dev"
 msgid "Developer"
 msgstr "Sviluppatore"
 
+#: src/renderer/components/settings/mcp-tool-manifest.ts
 #: src/renderer/components/settings/tabs/DeveloperTab.tsx
 #, fuzzy
 msgid "Diagnostics"
@@ -3376,6 +3380,7 @@ msgstr "Fornisce screenshot, input, query DOM e di stato agli strumenti MCP di d
 msgid "Session API cost"
 msgstr "Costo API della sessione"
 
+#: src/renderer/components/settings/mcp-tool-manifest.ts
 #: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/tabs/BehaviorTab.tsx
 #, fuzzy
@@ -3751,6 +3756,7 @@ msgstr "Titoli e descrizioni dei task o qualsiasi contenuto generato dall'utente
 msgid "Task's agent"
 msgstr ""
 
+#: src/renderer/components/settings/mcp-tool-manifest.ts
 #: src/renderer/components/settings/tabs/KnowledgeGraphTab.tsx
 #, fuzzy
 msgid "Tasks"
@@ -4503,6 +4509,7 @@ msgstr "Flusso di lavoro completato"
 msgid "Workflow stalled"
 msgstr "Flusso di lavoro bloccato"
 
+#: src/renderer/components/settings/mcp-tool-manifest.ts
 #: src/renderer/components/settings/settings-tabs.ts
 #, fuzzy
 msgid "Workflows"

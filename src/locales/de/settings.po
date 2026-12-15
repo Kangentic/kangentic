@@ -579,6 +579,7 @@ msgstr "Eine erkannte Änderung an kangentic.json sofort übernehmen, ohne Best�
 msgid "Artifact versions"
 msgstr ""
 
+#: src/renderer/components/settings/mcp-tool-manifest.ts
 #: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/settings-tabs.ts
 #, fuzzy
@@ -708,6 +709,7 @@ msgctxt "cursor style"
 msgid "Block"
 msgstr "Block"
 
+#: src/renderer/components/settings/mcp-tool-manifest.ts
 #: src/renderer/components/settings/settings-tabs.ts
 #, fuzzy
 msgid "Board"
@@ -741,6 +743,7 @@ msgstr "Branches"
 msgid "Browser"
 msgstr "Browser"
 
+#: src/renderer/components/settings/mcp-tool-manifest.ts
 #: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/settings-tabs.ts
 #, fuzzy
@@ -1437,6 +1440,7 @@ msgstr "Dev-Auslöser"
 msgid "Developer"
 msgstr "Entwickler"
 
+#: src/renderer/components/settings/mcp-tool-manifest.ts
 #: src/renderer/components/settings/tabs/DeveloperTab.tsx
 #, fuzzy
 msgid "Diagnostics"
@@ -3376,6 +3380,7 @@ msgstr "Stellt Screenshots, Eingaben, DOM- und Statusabfragen für die Devtools-
 msgid "Session API cost"
 msgstr "API-Kosten der Sitzung"
 
+#: src/renderer/components/settings/mcp-tool-manifest.ts
 #: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/tabs/BehaviorTab.tsx
 #, fuzzy
@@ -3751,6 +3756,7 @@ msgstr "Aufgabentitel, Beschreibungen oder andere nutzergenerierte Inhalte"
 msgid "Task's agent"
 msgstr ""
 
+#: src/renderer/components/settings/mcp-tool-manifest.ts
 #: src/renderer/components/settings/tabs/KnowledgeGraphTab.tsx
 #, fuzzy
 msgid "Tasks"
@@ -4503,6 +4509,7 @@ msgstr "Workflow abgeschlossen"
 msgid "Workflow stalled"
 msgstr "Workflow ins Stocken geraten"
 
+#: src/renderer/components/settings/mcp-tool-manifest.ts
 #: src/renderer/components/settings/settings-tabs.ts
 #, fuzzy
 msgid "Workflows"

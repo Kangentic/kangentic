@@ -188,6 +188,12 @@ async function stubViewer(page: Page): Promise<void> {
   });
 }
 
+/** A move made by something other than a drag, as an automation or an agent makes one. */
+async function moveTask(page: Page, taskId: string, laneId: string): Promise<void> {
+  await page.evaluate(([movedTaskId, targetSwimlaneId, projectId]) =>
+    window.electronAPI.tasks.move({ taskId: movedTaskId, targetSwimlaneId, targetPosition: 0 }, projectId), [taskId, laneId, PROJECT_ID]);
+}
+
 test.afterEach(async () => {
   while (browsers.length > 0) await browsers.pop()?.close();
 });
@@ -809,6 +815,25 @@ test.describe('Artifacts view', () => {
       await expect(notes).toHaveCount(1);
     });
 
+    await test.step('Escape clears a typed message and keeps the notes, the view and the window', async () => {
+      await field.fill('Never mind');
+      await field.press('Escape');
+      await expect(field).toHaveValue('');
+      await expect(field).toBeFocused();
+      await expect(notes).toHaveCount(1);
+      await expect(page.getByTestId('artifacts-view')).toBeVisible();
+      await expect(taskWindow).toBeVisible();
+    });
+
+    await test.step('a message typed and not sent is still there after the view is put away and shown again', async () => {
+      await field.fill('Half a thought');
+      await page.getByTestId('artifacts-view-toggle').click();
+      await expect(page.getByTestId('artifacts-view')).toHaveCount(0);
+      await page.getByTestId('artifacts-view-toggle').click();
+      await expect(field).toHaveValue('Half a thought');
+      await stubViewer(page);
+    });
+
     await test.step('Enter in the message field sends every note with the message as the last, then clears', async () => {
       await field.fill('Say the total on the button');
       await field.press('Enter');
@@ -948,11 +973,8 @@ test.describe('Artifacts view', () => {
     // New canvas comes before every artifact, so a long list never pushes it out of view.
     const overviewTiles = page.locator('[data-testid="artifacts-view-new-canvas"], [data-testid="artifacts-view-card"]');
     await expect(overviewTiles.first()).toHaveAttribute('data-testid', 'artifacts-view-new-canvas');
-    // Pop-out belongs to an open artifact, so no strip stands empty above the cards.
-    await expect(page.getByTestId('pop-out-button-task-detail')).toHaveCount(0);
     await page.getByTestId('artifacts-view-new-canvas').click();
     await expect(page.getByTestId('artifact-pill')).toContainText('Untitled canvas');
-    await expect(page.getByTestId('pop-out-button-task-detail')).toBeVisible();
     await expect(page.getByTestId('artifact-version-chip')).toHaveText('v1');
     await page.getByTestId('artifacts-view-back').click();
     await expect(cards).toHaveCount(2);
@@ -1320,10 +1342,13 @@ test.describe('Artifacts view', () => {
   test('Open in new window takes the whole task, on the artifact, version and place on screen, and closing it reads the view back', async () => {
     const page = await openTaskWindow(true);
     await page.getByTestId('artifacts-view-toggle').click();
-    const popOut = page.getByTestId('pop-out-button-task-detail');
+    // In the task header beside Maximize, in every view, and never on the canvas.
+    const popOut = page.getByTestId('task-detail-titlebar').getByTestId('pop-out-button-task-detail');
     await expect(page.getByTestId('artifacts-view-card').first()).toBeVisible();
-    await expect(popOut).toHaveCount(0);
+    await expect(popOut).toBeVisible();
     await page.getByTestId('artifacts-view-card').first().click();
+    await expect(page.getByTestId('artifacts-view').getByTestId('pop-out-button-task-detail')).toHaveCount(0);
+    expect(await popOut.evaluate((button) => button.nextElementSibling?.getAttribute('data-testid'))).toBe('task-detail-maximize');
     await stubViewer(page);
     await page.getByTestId('artifact-version-chip').click();
     await page.getByTestId('artifact-version-row').filter({ hasText: 'v2' }).click();
@@ -1341,9 +1366,18 @@ test.describe('Artifacts view', () => {
       kind: 'task-detail',
       params: {
         taskId: 'task-art', projectId: PROJECT_ID, taskDisplayId: 1, taskTitle: 'Artifacts task',
-        artifactId: LOCAL_ARTIFACTS['task-art'][0].id, version: 2, place: { x: 12, y: 34, zoom: 0.5 },
+        artifactsView: true, artifactId: LOCAL_ARTIFACTS['task-art'][0].id, version: 2, place: { x: 12, y: 34, zoom: 0.5 },
       },
     });
+
+    // From the terminal it names the task alone, so the window opens on the terminal.
+    await page.getByTestId('artifacts-view-toggle').click();
+    await expect(page.getByTestId('artifacts-view')).toHaveCount(0);
+    await popOut.click();
+    await expect.poll(async () => (await opened()).length).toBe(2);
+    expect((await opened())[1].params).toEqual({ taskId: 'task-art', projectId: PROJECT_ID, taskDisplayId: 1, taskTitle: 'Artifacts task' });
+    await page.getByTestId('artifacts-view-toggle').click();
+    await expect(page.getByTestId('artifacts-view')).toBeVisible();
 
     // The window saved its own view, so the board reads the task's again once it closes.
     const firePopOuts = (keys: string[]) => page.evaluate((openKeys) => {
@@ -1380,7 +1414,7 @@ test.describe('Artifacts view', () => {
     await page.addInitScript(`
       window.electronAPI.popOut.descriptor = { kind: 'task-detail', params: {
         taskId: 'task-art', projectId: '${PROJECT_ID}', taskDisplayId: 1, taskTitle: 'Artifacts task',
-        artifactId: '${LOCAL_ARTIFACTS['task-art'][0].id}', version: 2,
+        artifactsView: true, artifactId: '${LOCAL_ARTIFACTS['task-art'][0].id}', version: 2,
       } };
       window.__windowCloses = 0;
       window.__windowMaximizes = 0;
@@ -1483,6 +1517,14 @@ test.describe('Artifacts view', () => {
     });
 
     await test.step('a second press comes back to the same artifact', async () => {
+      await page.getByTestId('artifacts-view-toggle').click();
+      await expect(chip).toBeVisible();
+    });
+
+    await test.step('a move between two agent columns shows the terminal in this window too', async () => {
+      await moveTask(page, 'task-art', 'lane-executing');
+      await expect(page.getByTestId('artifacts-view')).toHaveCount(0);
+      await expect(page.getByTestId('task-detail-dialog').locator('.xterm')).toHaveCount(1);
       await page.getByTestId('artifacts-view-toggle').click();
       await expect(chip).toBeVisible();
     });
@@ -1751,6 +1793,52 @@ test.describe('Artifacts view', () => {
   const agentSavesFirst = (page: Page) => page.evaluate(({ projectId, artifact }) => {
     (window as unknown as { __mockAgentSavesArtifact: (projectId: string, artifact: unknown) => void }).__mockAgentSavesArtifact(projectId, artifact);
   }, { projectId: PROJECT_ID, artifact: TWO_ARTIFACTS['task-art'][1] });
+
+  test('a move between two agent columns shows the terminal, and no other move switches', async () => {
+    test.setTimeout(30_000);
+    const page = await openTaskWindow(true);
+    const view = page.getByTestId('artifacts-view');
+    const terminal = page.getByTestId('task-detail-dialog').locator('.xterm');
+    await page.getByTestId('artifacts-view-toggle').click();
+    await page.getByTestId('artifacts-view-card').first().click();
+    await stubViewer(page);
+
+    await moveTask(page, 'task-art', 'lane-executing');
+    await expect(view).toHaveCount(0);
+    await expect(terminal).toHaveCount(1);
+    await expect(page.getByTestId('task-detail-dialog')).toBeVisible();
+    // The view opens again on the artifact it had.
+    await page.getByTestId('artifacts-view-toggle').click();
+    await expect(page.getByTestId('artifact-version-chip')).toHaveText('v3');
+
+    // A place in the same column is not a move to another agent column.
+    await moveTask(page, 'task-art', 'lane-executing');
+    await expect(view).toBeVisible();
+  });
+
+  test('a pop-out from a form with unsaved edits asks first, and Save opens the window only after the save', async () => {
+    const page = await bootBoard({});
+    await page.locator('[data-task-id="task-todo"]').getByText('Unstarted task').first().click();
+    const form = page.getByTestId('task-detail-edit-scroll');
+    const popOut = page.getByTestId('pop-out-button-task-detail');
+    const confirm = page.getByTestId('task-detail-unsaved-confirm');
+    const opened = () => page.evaluate(() => (window as unknown as { __mockPopOut: { getCalls: () => { type: string; params: { taskTitle?: string } }[] } }).__mockPopOut.getCalls().filter((call) => call.type === 'open').map((call) => call.params.taskTitle));
+    await expect(form).toBeVisible();
+    await page.getByTestId('task-detail-dialog').getByRole('textbox').first().fill('Renamed task');
+
+    await popOut.click();
+    await expect(confirm).toBeVisible();
+    expect(await opened()).toEqual([]);
+    await confirm.getByRole('button', { name: 'Keep editing' }).click();
+    await expect(confirm).toHaveCount(0);
+    await expect(form).toBeVisible();
+    expect(await opened()).toEqual([]);
+
+    await popOut.click();
+    await page.getByTestId('task-detail-unsaved-confirm-confirm').click();
+    await expect.poll(opened).toEqual(['Renamed task']);
+    expect(await page.evaluate(async () => (await window.electronAPI.tasks.list()).find((task) => task.id === 'task-todo')?.title)).toBe('Renamed task');
+  });
 
   test('an agent\'s first save opens an open task on it once typing stops, and the terminal keeps the keyboard', async () => {
     test.setTimeout(45_000);

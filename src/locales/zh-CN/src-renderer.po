@@ -407,6 +407,10 @@ msgstr "上次刷新拉取请求时，有检查或构建失败"
 msgid "A new update to Kangentic is available"
 msgstr "Kangentic 有新的更新可用"
 
+#: src/renderer/window-manager/components/TaskDetailWindow.tsx
+msgid "A new window opens without your unsaved edits to this task."
+msgstr ""
+
 #: src/renderer/App.tsx
 msgid "A project"
 msgstr "某个项目"
@@ -1678,6 +1682,10 @@ msgstr "保存"
 #: src/renderer/window-manager/components/TaskDetailWindow.tsx
 msgid "Save changes before closing?"
 msgstr "关闭前保存更改？"
+
+#: src/renderer/window-manager/components/TaskDetailWindow.tsx
+msgid "Save changes first?"
+msgstr ""
 
 #: src/renderer/hooks/useDescriptionMentions.ts
 msgid "Searching files and folders..."

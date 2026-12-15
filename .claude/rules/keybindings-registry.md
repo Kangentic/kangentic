@@ -92,6 +92,11 @@ the same array.
     It yields through `escapeOwnedElsewhere`, and Enter yields to a focused button. A key typed
     into the canvas reaches it as the viewer's `viewKey` event. `tests/ui/artifacts-view.spec.ts`
     pins it.
+    TYPED TEXT in a box that Escape clears is the same shape with a React handler on the box's own
+    input, as `LabelInput` does: the Command Terminal rail's search (`CommandTerminalRail.tsx`) and
+    the Artifacts view's message box (`ArtifactNotesPanel.tsx`). With text typed, Escape clears it
+    and calls `stopPropagation`, so the window under it stays open. With the box empty the key goes
+    on as before. `tests/ui/artifacts-view.spec.ts` pins the message box.
     Escape is registered display-only as
     `dialog.dismiss` and is not rebindable; none of the three shapes adds an entry, since a
     second entry for the same physical key would only invent a phantom conflict.

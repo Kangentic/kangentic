@@ -187,6 +187,45 @@ describe('openArtifacts', () => {
 });
 
 // ---------------------------------------------------------------------------
+// A move between two agent columns closes the view (closeArtifacts)
+// ---------------------------------------------------------------------------
+
+describe('closeArtifacts', () => {
+  beforeEach(() => {
+    resetSliceState();
+  });
+
+  it('closes the view, keeps the open artifact, and saves nothing, since main cleared the saved flag', () => {
+    useSessionStore.getState().hydrateDetailViewStateForTasks([
+      makeTask('task-a', JSON.stringify({ artifactsOpen: true, artifactsSelected: 'art-1' })),
+    ]);
+    useSessionStore.getState().closeArtifacts('task-a', 'project-other');
+
+    expect(useSessionStore.getState().artifactsOpenTasks.has('task-a')).toBe(false);
+    expect(useSessionStore.getState().artifactsSelected['task-a']).toBe('art-1');
+    vi.runAllTimers();
+    expect(setDetailViewStateMock).not.toHaveBeenCalled();
+  });
+
+  it('replaces a save still waiting that says open', () => {
+    useSessionStore.getState().hydrateDetailViewStateForTasks([makeTask('task-a', null)]);
+    useSessionStore.getState().openArtifacts('task-a', 'art-1', 'project-other');
+    useSessionStore.getState().closeArtifacts('task-a', 'project-other');
+    vi.runAllTimers();
+    expect(setDetailViewStateMock).toHaveBeenCalledTimes(1);
+    expect(setDetailViewStateMock).toHaveBeenCalledWith('task-a', { artifactsSelected: 'art-1' }, 'project-other');
+  });
+
+  it('does nothing for a task whose view is not open, or that no board has loaded', () => {
+    const before = useSessionStore.getState().artifactsOpenTasks;
+    useSessionStore.getState().closeArtifacts('task-far', 'project-other');
+    vi.runAllTimers();
+    expect(useSessionStore.getState().artifactsOpenTasks).toBe(before);
+    expect(setDetailViewStateMock).not.toHaveBeenCalled();
+  });
+});
+
+// ---------------------------------------------------------------------------
 // Behavior 1: Idempotency guard
 // ---------------------------------------------------------------------------
 

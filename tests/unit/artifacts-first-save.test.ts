@@ -5,6 +5,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const openArtifacts = vi.fn();
+const closeArtifacts = vi.fn();
+const applyChanged = vi.fn();
 const setArtifactsSelected = vi.fn();
 const setArtifactsShowVersion = vi.fn();
 
@@ -12,12 +14,16 @@ vi.mock('../../src/renderer/stores/session-store', () => ({
   useSessionStore: {
     getState: () => ({
       openArtifacts,
+      closeArtifacts,
       setArtifactsSelected,
       setArtifactsShowVersion,
       artifactsOpenTasks: new Set<string>(),
       sessions: [],
     }),
   },
+}));
+vi.mock('../../src/renderer/stores/local-artifacts-store', () => ({
+  useLocalArtifactsStore: { getState: () => ({ applyChanged }) },
 }));
 vi.mock('../../src/renderer/stores/config-store', () => ({
   useConfigStore: { getState: () => ({ config: { artifacts: {} } }) },
@@ -32,7 +38,7 @@ vi.mock('../../src/renderer/utils/terminal-arrival-focus', () => ({
   focusIsInTypingSurface: () => typingInTask !== null,
 }));
 
-import { openArtifactsForAgent } from '../../src/renderer/components/artifacts/artifacts-first-save';
+import { handleArtifactsChanged, openArtifactsForAgent } from '../../src/renderer/components/artifacts/artifacts-first-save';
 import type { LocalArtifactsChangedEvent } from '../../src/shared/types';
 
 function event(overrides: Partial<LocalArtifactsChangedEvent> = {}): LocalArtifactsChangedEvent {
@@ -51,6 +57,8 @@ function fieldIn(taskId: string): unknown {
 beforeEach(() => {
   vi.useFakeTimers();
   openArtifacts.mockClear();
+  closeArtifacts.mockClear();
+  applyChanged.mockClear();
   setArtifactsSelected.mockClear();
   setArtifactsShowVersion.mockClear();
   typingInTask = null;
@@ -128,5 +136,26 @@ describe('openArtifactsForAgent', () => {
     openArtifactsForAgent(event({ opens: undefined, shows: { version: 2 } } as Partial<LocalArtifactsChangedEvent>));
     expect(setArtifactsShowVersion).toHaveBeenCalledWith('t1', { artifactId: 'a1', version: 2 });
     expect(openArtifacts).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('handleArtifactsChanged on a move between two agent columns', () => {
+  const closes = { projectId: 'p1', taskId: 't1', artifactId: null, version: null, closes: true } as LocalArtifactsChangedEvent;
+
+  it('closes at once while the owner types, and an open still waiting never undoes it', () => {
+    typingInTask = 't1';
+    handleArtifactsChanged(event());
+    handleArtifactsChanged(closes);
+    expect(closeArtifacts).toHaveBeenCalledWith('t1', 'p1');
+    vi.advanceTimersByTime(10_000);
+    expect(openArtifacts).not.toHaveBeenCalled();
+    expect(keydownListeners).toHaveLength(0);
+  });
+
+  it('lists nothing again, since no artifact changed', () => {
+    handleArtifactsChanged(closes);
+    expect(applyChanged).not.toHaveBeenCalled();
+    handleArtifactsChanged(event());
+    expect(applyChanged).toHaveBeenCalledTimes(1);
   });
 });

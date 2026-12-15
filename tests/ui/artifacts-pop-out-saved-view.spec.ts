@@ -1,7 +1,7 @@
 /**
- * Popping a task out of its Artifacts view (#1457) hands the new window the task's saved view.
+ * Popping a task out of its window (#1457) hands the new window the task's saved view.
  *
- * - PopOutTaskButton runs `flushDetailViewSave` BEFORE the open, so a view change made inside the
+ * - openTaskPopOut runs `flushDetailViewSave` BEFORE the open, so a view change made inside the
  *   500 ms save debounce is on the task's row by the time the new window reads it.
  * - PopOutTaskDetailRoot hydrates the saved view first (loadTaskView), so a window opened with no
  *   artifact in its params still opens on the artifact and place the task last saved.

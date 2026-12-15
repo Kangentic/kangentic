@@ -3,7 +3,7 @@ import { isTaskPoppedOut } from '../../pop-out/task-popped-out';
 import { useProjectStore } from '../project-store';
 import type { ArtifactsPlace, ChangesFileGroup, ConversationTabRequest, GitDiffScope, Task, TaskDetailViewState } from '../../../shared/types';
 import type { SessionStore } from './types';
-import { isViewerFit } from '../../../shared/artifacts/artifact-viewer-protocol';
+import { isViewerFit, type ViewerVersionRef } from '../../../shared/artifacts/artifact-viewer-protocol';
 import type { BrowserCrashKind } from '../../../shared/browser/browser-crash';
 import { sharedModuleState } from '../hmr-store-pin';
 import { reportRendererFailure } from '../../utils/renderer-failure';
@@ -24,6 +24,19 @@ export interface CompletedViewRequest {
 export interface BrowserNavigateRequest {
   url: string;
   id: number;
+}
+
+/** The version picked in an artifact's view. Null is the latest. */
+export interface ArtifactsPickedVersion {
+  artifactId: string;
+  version: ViewerVersionRef | null;
+}
+
+/** An artifact view's unsent text: the message box, the waiting mark's note, and a note being rewritten. */
+export interface ArtifactsTypedText {
+  message: string;
+  markText: string;
+  editing: { noteId: string; text: string } | null;
 }
 
 export interface TaskChangesPanelSlice {
@@ -211,6 +224,8 @@ export interface TaskChangesPanelSlice {
   toggleArtifactsOpen: (taskId: string) => void;
   /** Open the Artifacts view on one artifact, for an agent's first save. Never closes it. `projectId` is the task's, which may not be the open one. */
   openArtifacts: (taskId: string, artifactId: string, projectId: string) => void;
+  /** Put the Artifacts view away, for a move between two agent columns. `projectId` as above. */
+  closeArtifacts: (taskId: string, projectId: string) => void;
   /** Show one artifact, or the overview with null. */
   setArtifactsSelected: (taskId: string, artifactId: string | null) => void;
   /**
@@ -220,6 +235,19 @@ export interface TaskChangesPanelSlice {
   artifactsShowVersion: Record<string, { artifactId: string; version: number | 'original' | null }>;
   /** Ask the view to show one version (null: the newest), or with no request take the ask back once shown. */
   setArtifactsShowVersion: (taskId: string, request: { artifactId: string; version: number | 'original' | null } | null) => void;
+  /**
+   * The version picked in the artifact on screen, per task, for the header's pop-out. Null is the
+   * latest. In memory only, and gone with the artifact's view.
+   */
+  artifactsPicked: Record<string, ArtifactsPickedVersion>;
+  setArtifactsPicked: (taskId: string, picked: ArtifactsPickedVersion | null) => void;
+  /**
+   * What was typed in an artifact's view and not sent when the view went away, keyed by task ID,
+   * then artifact ID. A move can close the view mid-sentence. In memory only.
+   */
+  artifactsTyped: Record<string, Record<string, ArtifactsTypedText>>;
+  /** Keep what is typed on one artifact, or drop it when every field is empty. */
+  setArtifactsTyped: (taskId: string, artifactId: string, typed: ArtifactsTypedText) => void;
   /** Where the view last was in an artifact's canvas, per task. */
   artifactsPlace: Record<string, ArtifactsPlace>;
   setArtifactsPlace: (taskId: string, place: ArtifactsPlace) => void;
@@ -510,6 +538,8 @@ export const createTaskChangesPanelSlice: StateCreator<SessionStore, [], [], Tas
   artifactsOpenTasks: new Set<string>(),
   artifactsSelected: {},
   artifactsShowVersion: {},
+  artifactsPicked: {},
+  artifactsTyped: {},
   artifactsPlace: {},
   artifactsNotes: {},
   browserOpenTasks: new Set<string>(),
@@ -574,6 +604,25 @@ export const createTaskChangesPanelSlice: StateCreator<SessionStore, [], [], Tas
     // A task not hydrated has the rest of its saved state in the database only, so a save
     // from here would erase it. Main wrote this change to the row already.
     if (get().hydratedDetailViewTasks.has(taskId)) scheduleDetailViewSave(taskId, get, projectId);
+  },
+
+  closeArtifacts: (taskId, projectId) => {
+    if (!get().artifactsOpenTasks.has(taskId)) return;
+    set({ artifactsOpenTasks: withoutTask(get().artifactsOpenTasks, taskId) });
+    // Main cleared the saved flag already, so this saves only to replace a save still waiting that
+    // says open. Any other save could put this window's older copy of the notes over a newer one.
+    if (detailViewPendingSaves.has(taskId)) scheduleDetailViewSave(taskId, get, projectId);
+  },
+
+  setArtifactsPicked: (taskId, picked) => {
+    set({ artifactsPicked: picked ? { ...get().artifactsPicked, [taskId]: picked } : omitTask(get().artifactsPicked, taskId) });
+  },
+
+  setArtifactsTyped: (taskId, artifactId, typed) => {
+    const { [artifactId]: previous, ...others } = get().artifactsTyped[taskId] ?? {};
+    const empty = typed.message === '' && typed.markText === '' && typed.editing === null;
+    if (empty && !previous) return;
+    set({ artifactsTyped: { ...get().artifactsTyped, [taskId]: empty ? others : { ...others, [artifactId]: typed } } });
   },
 
   setArtifactsSelected: (taskId, artifactId) => {

@@ -1,7 +1,7 @@
 import { deepEqual } from '../../../shared/config/object-utils';
 import { useConfigStore } from '../../stores/config-store';
 import { useLocalArtifactsStore } from '../../stores/local-artifacts-store';
-import { openArtifactsForAgent } from '../../components/artifacts/artifacts-first-save';
+import { handleArtifactsChanged } from '../../components/artifacts/artifacts-first-save';
 import { useMonitorStore } from '../../stores/monitor-store';
 import { useSessionStore } from '../../stores/session-store';
 import { PopOutMonitorRoot } from '../roots/PopOutMonitorRoot';
@@ -123,10 +123,7 @@ export const monitorSurface: SurfaceDescriptor<'monitor'> = {
     // A hosted task detail's Artifacts view lists from this window's own store,
     // and this renderer never mounts App.tsx, so it follows the push itself
     // (declared in this surface's `channels`).
-    const unsubscribeArtifacts = window.electronAPI.localArtifacts.onChanged((changed) => {
-      useLocalArtifactsStore.getState().applyChanged(changed);
-      openArtifactsForAgent(changed);
-    });
+    const unsubscribeArtifacts = window.electronAPI.localArtifacts.onChanged(handleArtifactsChanged);
     signal.addEventListener('abort', unsubscribeArtifacts);
     const unsubscribePublishEnded = window.electronAPI.localArtifacts.onPublishEnded((ended) => {
       useLocalArtifactsStore.getState().applyPublishEnded(ended);

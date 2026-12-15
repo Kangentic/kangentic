@@ -15,7 +15,7 @@ vi.mock('react', async (importOriginal) => {
   return { ...original, useEffect: (effect: () => void | (() => void)) => { effect(); } };
 });
 
-import { openArtifactsForAgent } from '../../src/renderer/components/artifacts/artifacts-first-save';
+import { handleArtifactsChanged, openArtifactsForAgent } from '../../src/renderer/components/artifacts/artifacts-first-save';
 import { useBrowserPaneRequestBridge } from '../../src/renderer/window-manager/bridge/useBrowserPaneRequestBridge';
 import { useWindowStore, monitorWindowManager } from '../../src/renderer/window-manager/store/window-store';
 import { useBoardStore } from '../../src/renderer/stores/board-store';
@@ -98,6 +98,15 @@ describe('an agent\'s first artifact', () => {
     openArtifactsForAgent({ ...event, opens: undefined, shows: { version: 2 } } as LocalArtifactsChangedEvent);
     expect(useSessionStore.getState().artifactsOpenTasks.has(TASK)).toBe(false);
     expect(useSessionStore.getState().artifactsShowVersion[TASK]).toBeUndefined();
+  });
+});
+
+describe('a move between two agent columns', () => {
+  it('closes the main window\'s own copy of the view too while the task is popped out, so it comes back on the terminal', () => {
+    useSessionStore.setState({ artifactsOpenTasks: new Set([TASK]) });
+    setPoppedOut(true);
+    handleArtifactsChanged({ projectId: PROJECT, taskId: TASK, artifactId: null, version: null, closes: true });
+    expect(useSessionStore.getState().artifactsOpenTasks.has(TASK)).toBe(false);
   });
 });
 

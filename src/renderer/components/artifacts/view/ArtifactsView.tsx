@@ -5,6 +5,7 @@ import { Trans, useLingui } from '@lingui/react/macro';
 import { plural } from '@lingui/core/macro';
 import { useKeybinding } from '../../../hooks/useKeybinding';
 import { useSessionStore } from '../../../stores/session-store';
+import type { ArtifactsTypedText } from '../../../stores/session-store/task-changes-panel-slice';
 import { artifactSendKey, artifactStillKey, localArtifactsKey, useLocalArtifactsStore, type ArtifactSendOnItsWay } from '../../../stores/local-artifacts-store';
 import { useConfigStore, shownTheme } from '../../../stores/config-store';
 import { useArtifactAgent, type ArtifactAgent } from './artifact-agent';
@@ -14,8 +15,6 @@ import { ipcFailureToastFields } from '../../../lib/ipc-error';
 import { formatBytes } from '../../../lib/format-bytes';
 import { ConfirmDialog } from '../../dialogs/ConfirmDialog';
 import { Tooltip } from '../../Tooltip';
-import { readPopOutDescriptor } from '../../../pop-out/read-descriptor';
-import { PopOutTaskButton } from './PopOutTaskButton';
 import { isActive, requiresUserInteraction } from '../../../../shared/activity-engine/activity-state';
 import { THEME_BASES, type ArtifactBoardSize, type ArtifactSendInput, type ArtifactSendResult, type LocalArtifact, type Task } from '../../../../shared/types';
 import { MOUSE_BACK_BUTTON, MOUSE_FORWARD_BUTTON, type ArtifactPickedElement, type ViewerFit, type ViewerInsets, type ViewerMark, type ViewerMarkPlaces, type ViewerPoint, type ViewerPressedTool, type ViewerRect, type ViewerTool, type ViewerToolKeys, type ViewerVersionRef, type ViewerViewState } from '../../../../shared/artifacts/artifact-viewer-protocol';
@@ -259,6 +258,12 @@ interface ArtifactDetailProps {
 function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeName, building, initialView, onView, onBack, agent }: ArtifactDetailProps) {
   const { t } = useLingui();
   const [picked, setPicked] = useState<ViewerVersionRef | null>(null);
+  // The task header's pop-out opens on this version too.
+  useEffect(() => {
+    const { setArtifactsPicked } = useSessionStore.getState();
+    setArtifactsPicked(task.id, { artifactId: artifact.id, version: picked });
+    return () => setArtifactsPicked(task.id, null);
+  }, [task.id, artifact.id, picked]);
   // A version an agent asked to show (kangentic_artifact_open), taken once this artifact is up.
   const showRequest = useSessionStore((state) => state.artifactsShowVersion[task.id] ?? null);
   const takeShowRequest = useSessionStore((state) => state.setArtifactsShowVersion);
@@ -385,10 +390,19 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
   const [places, setPlaces] = useState<ViewerMarkPlaces | null>(null);
   const [moving, setMoving] = useState(false);
   // The text at the waiting mark, the note its mark reopened, and the message: each its own field.
-  const [markText, setMarkText] = useState('');
-  const [editing, setEditing] = useState<{ noteId: string; text: string } | null>(null);
+  // Kept when the view goes away: a move closes it whatever is being typed (#1458).
+  const [keptText] = useState(() => useSessionStore.getState().artifactsTyped[taskId]?.[artifactId]);
+  const [markText, setMarkText] = useState(keptText?.markText ?? '');
+  const [editing, setEditing] = useState(keptText?.editing ?? null);
   const [markCount, setMarkCount] = useState(0);
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useState(keptText?.message ?? '');
+  const typedRef = useRef<ArtifactsTypedText>({ message, markText, editing });
+  useLayoutEffect(() => {
+    typedRef.current = { message, markText, editing };
+  }, [message, markText, editing]);
+  useEffect(() => () => {
+    useSessionStore.getState().setArtifactsTyped(taskId, artifactId, typedRef.current);
+  }, [taskId, artifactId]);
   /** The element the newest pick added to the waiting mark, which a double click takes back. */
   const lastAddedPickRef = useRef<{ board: number; selector: string; before: ArtifactNotesDraft } | null>(null);
 
@@ -625,6 +639,11 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
       else {
         await store.deleteArtifact(projectId, task.id, artifact.id);
         setDraft(EMPTY_NOTES_DRAFT);
+        // Its typed text goes with it. The ref too: the view can unmount before it renders again.
+        setMessage('');
+        setMarkText('');
+        setEditing(null);
+        typedRef.current = { message: '', markText: '', editing: null };
       }
       if (request.kind === 'version' && picked === request.version) setPicked(null);
     } catch (error) {
@@ -749,24 +768,17 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
     <ArtifactPublishButton projectId={projectId} taskId={task.id} artifact={artifact} shown={shown} state={publishState} />
   ) : null;
 
-  // In the task's own window there is nothing left to pop out.
-  const popOutButton = readPopOutDescriptor()?.kind === 'task-detail' ? null : (
-    <PopOutTaskButton task={task} projectId={projectId} artifactId={artifact.id} version={picked} />
-  );
-
   const noteFieldProps = { moving, clear: NOTE_FIELD_CLEAR, focusKey: markCount, onSendAll: sendAll };
 
   return (
     <div ref={detailRef} className="@container relative flex min-h-0 flex-1 flex-col" data-artifact-detail>
       <FloatingRow
         left={pill}
-        right={publishButton || timelineButton || popOutButton ? (
+        right={publishButton || timelineButton ? (
           <>
             {publishButton}
-            {publishButton && (timelineButton || popOutButton) && <PillDivider />}
+            {publishButton && timelineButton && <PillDivider />}
             {timelineButton}
-            {timelineButton && popOutButton && <PillDivider />}
-            {popOutButton}
           </>
         ) : null}
       />

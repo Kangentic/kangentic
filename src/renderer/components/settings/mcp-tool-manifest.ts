@@ -26,9 +26,11 @@
  * from `name` with no per-tool hardcoding.
  */
 
+import type { MessageDescriptor } from '@lingui/core';
+import { msg } from '@lingui/core/runtime-macro';
 import { DOCS_URLS } from '../../../shared/docs-links';
 
-export type McpToolCategoryId = 'tasks' | 'board' | 'workflows' | 'sessions' | 'browser' | 'diagnostics';
+export type McpToolCategoryId = 'tasks' | 'artifacts' | 'board' | 'workflows' | 'sessions' | 'browser' | 'diagnostics';
 
 export interface McpToolManifestEntry {
   /** Registered tool name. MUST match a registerTool('...') literal under src/main/agent/mcp-http/*-tools.ts. */
@@ -43,20 +45,21 @@ export interface McpToolManifestEntry {
 
 export interface McpToolCategory {
   id: McpToolCategoryId;
-  /** Sentence case, like every settings label. */
-  label: string;
+  /** Sentence case, like every settings label. Resolved where the panel renders it. */
+  label: MessageDescriptor;
   /** The panel shows this group closed on every visit: dev-leaning tools most users never open. */
   startsClosed?: boolean;
 }
 
 /** Categories in panel render order. The diagnostics group sorts last and starts closed. */
 export const MCP_TOOL_CATEGORIES: McpToolCategory[] = [
-  { id: 'tasks', label: 'Tasks' },
-  { id: 'board', label: 'Board' },
-  { id: 'workflows', label: 'Workflows' },
-  { id: 'sessions', label: 'Sessions' },
-  { id: 'browser', label: 'Browser automation' },
-  { id: 'diagnostics', label: 'Diagnostics', startsClosed: true },
+  { id: 'tasks', label: msg`Tasks` },
+  { id: 'artifacts', label: msg`Artifacts` },
+  { id: 'board', label: msg`Board` },
+  { id: 'workflows', label: msg`Workflows` },
+  { id: 'sessions', label: msg`Sessions` },
+  { id: 'browser', label: msg`Browser automation` },
+  { id: 'diagnostics', label: msg`Diagnostics`, startsClosed: true },
 ];
 
 export const MCP_TOOL_MANIFEST: McpToolManifestEntry[] = [
@@ -76,15 +79,15 @@ export const MCP_TOOL_MANIFEST: McpToolManifestEntry[] = [
   { name: 'kangentic_link_issue', label: 'Link Issue', blurb: 'link a tracker issue or another pull request to a task by its URL or #number, or take one off', category: 'tasks' },
   { name: 'kangentic_delete_task', label: 'Delete Task', blurb: 'permanently remove a task, its attachments, and session records', category: 'tasks' },
   { name: 'kangentic_remove_task_attachment', label: 'Remove Attachment', blurb: 'detach a file from a board task or backlog item by attachment ID', category: 'tasks' },
-  // Local artifacts (artifact-tools.ts)
-  { name: 'kangentic_artifact_save', label: 'Save Artifact', blurb: 'save an HTML page or a design canvas to the task as a new version, kept in the project and off the web', category: 'tasks' },
-  { name: 'kangentic_artifact_original', label: 'Save Original', blurb: 'save the page in the agent\'s Browser pane, or a screenshot, as the Original a design starts from', category: 'tasks' },
-  { name: 'kangentic_artifact_list', label: 'List Artifacts', blurb: 'a task\'s local artifacts with their versions and sizes', category: 'tasks' },
-  { name: 'kangentic_artifact_read', label: 'Read Artifact', blurb: 'where one version\'s files are, and the boards a canvas lists', category: 'tasks' },
-  { name: 'kangentic_artifact_picture', label: 'Artifact Picture', blurb: 'save a PNG of a board, saved or not yet, or one part of it, as Copy image grabs one', category: 'tasks' },
-  { name: 'kangentic_artifact_rename', label: 'Rename Artifact', blurb: 'change the title an artifact\'s card shows', category: 'tasks' },
-  { name: 'kangentic_artifact_delete', label: 'Delete Artifact', blurb: 'delete an artifact, one version, or every version before one', category: 'tasks' },
-  { name: 'kangentic_artifact_open', label: 'Show Artifact', blurb: 'switch the task\'s Artifacts view to an artifact and version, without opening a window', category: 'tasks' },
+  // ── Artifacts (artifact-tools.ts) - a task's local pages and canvases ──
+  { name: 'kangentic_artifact_save', label: 'Save Artifact', blurb: 'save an HTML page or a design canvas to the task as a new version, kept in the project and off the web', category: 'artifacts' },
+  { name: 'kangentic_artifact_original', label: 'Save Original', blurb: 'save the page in the agent\'s Browser pane, or a screenshot, as the Original a design starts from', category: 'artifacts' },
+  { name: 'kangentic_artifact_list', label: 'List Artifacts', blurb: 'a task\'s local artifacts with their versions and sizes', category: 'artifacts' },
+  { name: 'kangentic_artifact_read', label: 'Read Artifact', blurb: 'where one version\'s files are, and the boards a canvas lists', category: 'artifacts' },
+  { name: 'kangentic_artifact_picture', label: 'Artifact Picture', blurb: 'save a PNG of a board, saved or not yet, or one part of it, as Copy image grabs one', category: 'artifacts' },
+  { name: 'kangentic_artifact_rename', label: 'Rename Artifact', blurb: 'change the title an artifact\'s card shows', category: 'artifacts' },
+  { name: 'kangentic_artifact_delete', label: 'Delete Artifact', blurb: 'delete an artifact, one version, or every version before one', category: 'artifacts' },
+  { name: 'kangentic_artifact_open', label: 'Show Artifact', blurb: 'switch the task\'s Artifacts view to an artifact and version, without opening a window', category: 'artifacts' },
 
   // ── Board (columns from task-tools.ts, backlog from session-tools.ts, projects/search from project-tools.ts + search-tools.ts) ──
   { name: 'kangentic_list_columns', label: 'List Columns', blurb: 'see every board column with its task counts', category: 'board' },
