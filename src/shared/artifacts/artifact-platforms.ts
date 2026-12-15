@@ -285,6 +285,18 @@ export const ARTIFACT_PLATFORMS: readonly ArtifactPlatform[] = [
   { id: 'azuredevops', name: 'Azure DevOps', kind: 'tracker', detection: 'manual', patterns: [{ host: 'dev.azure.com', path: /\/_(workitems|boards|wiki)\// }] },
   { id: 'jira', name: 'Jira', kind: 'tracker', detection: 'manual', nameFromUrl: jiraName, patterns: [{ host: '*.atlassian.net', path: /^\/browse\/[A-Z][A-Z0-9]*-\d+/ }] },
   { id: 'linear', name: 'Linear', kind: 'tracker', detection: 'manual', patterns: [{ host: 'linear.app', path: /^\/[^/]+\/(issue|project)\// }] },
+  {
+    id: 'sentry', name: 'Sentry', kind: 'tracker', detection: 'manual',
+    // An issue on its organization's subdomain, and the older path that names the organization.
+    // Sentry's own URL parsers (its MCP server and CLI) read both, with a number or a short id
+    // (`WEB-7R`) as the issue id. The id is matched strictly, because the issue list (`/issues/`)
+    // and alert rules (`/issues/alerts/...`) share the path. A self-hosted Sentry on its own
+    // domain cannot be told apart by host.
+    patterns: [
+      { host: '*.sentry.io', path: /^\/issues\/(\d+|[A-Z0-9][A-Z0-9_-]*-[A-Z0-9]+)(\/|$)/ },
+      { host: 'sentry.io', path: /^\/organizations\/[^/]+\/issues\/(\d+|[A-Z0-9][A-Z0-9_-]*-[A-Z0-9]+)(\/|$)/ },
+    ],
+  },
   { id: 'trello', name: 'Trello', kind: 'tracker', detection: 'manual', patterns: [{ host: 'trello.com', path: /^\/[bc]\// }] },
   { id: 'gitlab', name: 'GitLab', kind: 'tracker', detection: 'manual', patterns: [{ host: 'gitlab.com', path: /^\/.+\/-\/(issues|work_items|boards|merge_requests)\/\d+/ }] },
   { id: 'bitbucket', name: 'Bitbucket', kind: 'tracker', detection: 'manual', patterns: [{ host: 'bitbucket.org', path: /^\/[^/]+\/[^/]+\/pull-requests\/\d+/ }] },
@@ -669,13 +681,16 @@ export function findLinks(text: string): string[] {
   return found;
 }
 
-const PRIVATE_SUFFIXES = ['.local', '.localhost', '.internal', '.intranet', '.lan', '.home', '.home.arpa', '.corp', '.test', '.example', '.invalid'];
+const PRIVATE_SUFFIXES = ['.local', '.localhost', '.internal', '.intranet', '.lan', '.home', '.home.arpa', '.corp', '.test', '.example', '.invalid', '.ts.net'];
 
 /**
- * Whether a host is one that only means something inside a private network: a
- * bare name, an IP address, or a reserved suffix. Such a host is never
- * reported anywhere. A fully qualified name's trailing dot (`nas.local.`) is
- * not part of the name.
+ * Whether a host is one never to report anywhere: a name that only means
+ * something inside a private network (a bare name, an IP address, a reserved
+ * suffix), or a Tailscale machine name (`.ts.net`). Tailscale Funnel can make
+ * that machine public, but it is still one person's machine, and its name is
+ * never useful to report. Each suffix keeps its leading dot, so `notts.net` is
+ * not private. A fully qualified name's trailing dot (`nas.local.`) is not part
+ * of the name.
  */
 export function isPrivateHost(hostname: string): boolean {
   const host = hostname.toLowerCase().replace(/\.$/, '');

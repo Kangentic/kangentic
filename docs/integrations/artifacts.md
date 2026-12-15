@@ -160,6 +160,7 @@ Two agents have no transcript reader. For those, `registerArtifactDetection` sca
 | Azure DevOps | manual | `dev.azure.com/.../_workitems/`, `/_boards/`, `/_wiki/` |
 | Jira | manual | `<site>.atlassian.net/browse/<KEY-1>` |
 | Linear | manual | `linear.app/<team>/issue/` and `/project/` |
+| Sentry | manual | `<org>.sentry.io/issues/<id>` and `sentry.io/organizations/<org>/issues/<id>`, the id a number or a short id such as `WEB-7R` |
 | Trello | manual | `trello.com/b/` (a board) and `trello.com/c/` (a card) |
 | GitLab | manual | `gitlab.com/<path>/-/issues/<n>`, `/-/work_items/<n>`, `/-/boards/<n>` and `/-/merge_requests/<n>` |
 | Bitbucket | manual | `bitbucket.org/<workspace>/<repo>/pull-requests/<n>` |
@@ -174,7 +175,7 @@ where a tool's logo and name would be.
 ### Logos
 
 `src/renderer/components/artifact-platform-marks.ts` holds one mark per platform, drawn by
-`ArtifactPlatformLogo` (`VendorMark.tsx`) in `currentColor`. 37 platforms have one, from Simple
+`ArtifactPlatformLogo` (`VendorMark.tsx`) in `currentColor`. 38 platforms have one, from Simple
 Icons and lobehub/lobe-icons. Zeplin, Canva, UXPin, Axure, ProtoPie, Balsamiq, Uizard, Stitch,
 Bolt, Whimsical, zeroheight and Azure DevOps have none in either set and draw the link icon.
 
