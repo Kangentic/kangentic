@@ -82,6 +82,7 @@ const SAMPLE_LINKS: Record<string, string> = {
   azuredevops: 'https://dev.azure.com/org/project/_workitems/edit/12',
   jira: 'https://acme.atlassian.net/browse/ENG-12',
   linear: 'https://linear.app/acme/issue/ENG-1',
+  sentry: 'https://acme.sentry.io/issues/7899985131/',
   trello: 'https://trello.com/c/Xk92LmQa/138-invite-emails',
   gitlab: 'https://gitlab.com/acme/web/-/work_items/214',
   bitbucket: 'https://bitbucket.org/acme/web/pull-requests/12',
@@ -136,6 +137,13 @@ describe('artifactPlatformOf', () => {
     ['an Outline collection', 'https://acme.getoutline.com/collection/engineering-AbCdE12345'],
     ['an Outline doc path with no 10-character id', 'https://acme.getoutline.com/doc/launch-plan-abc'],
     ['an Outline doc path with an id longer than 10 characters', 'https://acme.getoutline.com/doc/launch-plan-CB6Ipl9Cdcextra'],
+    ['the Sentry marketing home page', 'https://sentry.io/'],
+    ['a Sentry marketing page', 'https://sentry.io/welcome/'],
+    ['a Sentry docs page about issues', 'https://docs.sentry.io/product/issues/'],
+    ['a Sentry blog post', 'https://blog.sentry.io/issues-explained/'],
+    ['a Sentry issue list', 'https://acme.sentry.io/issues/'],
+    ['a Sentry alert rule under the issues path', 'https://acme.sentry.io/issues/alerts/rules/details/12/'],
+    ['a Sentry issue list in the organization path', 'https://sentry.io/organizations/acme/issues/'],
     ['Excalidraw with no drawing in the fragment', 'https://excalidraw.com/'],
     ['a host that only ends like Figma', 'https://notfigma.com/design/abc123/x'],
     ['the bare domain of a wildcard pattern', 'https://framer.app/'],
@@ -175,6 +183,10 @@ describe('artifactPlatformOf', () => {
     ['github', 'a project', 'https://github.com/orgs/acme/projects/4'],
     ['github', 'a gist', 'https://gist.github.com/octocat/6cad326836d38bd3a7ae'],
     ['github', 'a Pages site', 'https://acme.github.io/docs/'],
+    ['sentry', 'an issue by its short id', 'https://acme.sentry.io/issues/DESKTOP-7R/'],
+    ['sentry', 'an event inside an issue', 'https://acme.sentry.io/issues/7899985131/events/0123456789abcdef0123456789abcdef/'],
+    ['sentry', 'an issue filtered by project', 'https://acme.sentry.io/issues/7899985131?project=42'],
+    ['sentry', 'an issue in the organization path', 'https://sentry.io/organizations/acme/issues/7899985131/'],
   ])('recognises a %s link: %s', (id, _shape, link) => {
     expect(artifactPlatformOf(link)?.id).toBe(id);
   });
@@ -225,7 +237,7 @@ describe('findArtifactLinks', () => {
   });
 
   it('never returns a tracker link', () => {
-    const text = `${SAMPLE_LINKS.github} ${SAMPLE_LINKS.jira} ${SAMPLE_LINKS.linear} ${SAMPLE_LINKS.trello} ${SAMPLE_LINKS.gitlab} ${SAMPLE_LINKS.bitbucket} https://gitlab.com/acme/web/-/merge_requests/7`;
+    const text = `${SAMPLE_LINKS.github} ${SAMPLE_LINKS.jira} ${SAMPLE_LINKS.linear} ${SAMPLE_LINKS.sentry} ${SAMPLE_LINKS.trello} ${SAMPLE_LINKS.gitlab} ${SAMPLE_LINKS.bitbucket} https://gitlab.com/acme/web/-/merge_requests/7`;
     expect(findArtifactLinks(text, { documents: false })).toEqual([]);
     expect(findArtifactLinks(text, { documents: true })).toEqual([]);
   });
@@ -504,7 +516,12 @@ describe('isPrivateHost', () => {
     expect(isPrivateHost('example.com.')).toBe(false);
   });
 
-  it.each(['figma.com', 'example.org', 'docs.google.com'])('does not treat %s as private', (host) => {
+  it.each(['my-box.tail1234.ts.net', 'my-box.tail1234.ts.net.'])('treats the Tailscale machine %s as private', (host) => {
+    expect(isPrivateHost(host)).toBe(true);
+  });
+
+  // `notts.net` ends in the same letters as a Tailscale name and is somebody's public site.
+  it.each(['figma.com', 'example.org', 'docs.google.com', 'notts.net', 'www.notts.net'])('does not treat %s as private', (host) => {
     expect(isPrivateHost(host)).toBe(false);
   });
 });

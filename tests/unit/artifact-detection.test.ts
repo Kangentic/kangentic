@@ -91,6 +91,8 @@ describe('unrecognisedArtifactDomain', () => {
     // Sentry DESKTOP-6R: an agent added an Outline document link.
     'https://acme.getoutline.com/doc/launch-plan-CB6Ipl9Cdc',
     'https://docs.getoutline.com/s/guide',
+    // Sentry DESKTOP-7R: an agent added a link into a Sentry organization.
+    'https://acme.sentry.io/issues/7899985131/',
   ])('is null for the recognised link %s', (link) => {
     expect(unrecognisedArtifactDomain(link)).toBeNull();
   });
@@ -99,12 +101,20 @@ describe('unrecognisedArtifactDomain', () => {
     expect(unrecognisedArtifactDomain('https://github.com/owner/repo')).toBe('github.com');
   });
 
-  it.each(['http://localhost:3000/design', 'https://build-server/x', 'http://10.0.0.5/x', 'https://wiki.internal/page'])(
-    'is null for the private host in %s',
-    (link) => {
-      expect(unrecognisedArtifactDomain(link)).toBeNull();
-    },
-  );
+  it.each([
+    'http://localhost:3000/design',
+    'https://build-server/x',
+    'http://10.0.0.5/x',
+    'https://wiki.internal/page',
+    // Sentry DESKTOP-7T: a Tailscale machine name.
+    'https://my-box.tail1234.ts.net/report',
+  ])('is null for the private host in %s', (link) => {
+    expect(unrecognisedArtifactDomain(link)).toBeNull();
+  });
+
+  it('still reports a site whose name only ends like a Tailscale one', () => {
+    expect(unrecognisedArtifactDomain('https://notts.net/x')).toBe('notts.net');
+  });
 
   it('treats a fully qualified name\'s trailing dot as not part of the host', () => {
     expect(unrecognisedArtifactDomain('https://example.com./a')).toBe('example.com');

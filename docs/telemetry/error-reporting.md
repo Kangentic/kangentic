@@ -599,7 +599,9 @@ in one Sentry org, one triage surface.
   path, no query, no fragment, no name, no task. A host that only means something inside a private
   network is never sent (`isPrivateHost`: `localhost`, a bare name, an IP address, and the `.local`,
   `.localhost`, `.internal`, `.intranet`, `.lan`, `.home`, `.home.arpa`, `.corp`, `.test`,
-  `.example` and `.invalid` suffixes). Each install reports a
+  `.example` and `.invalid` suffixes). A Tailscale machine name (`.ts.net`) is never sent
+  either. Tailscale Funnel can make one public, but it is still one person's machine, never a
+  platform to support. Each install reports a
   domain once and at most 100 domains, remembered in `analytics-usage.json`, and nothing is sent
   while error reporting is off. A company's own public domain can still name that company, which is
   the cost of this report, and why Settings > Privacy lists it under what is collected.

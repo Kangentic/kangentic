@@ -8,8 +8,9 @@
  * `acme.sharepoint.com` goes as `*.sharepoint.com`). Each site is sent once per
  * install. A host that only means
  * something inside a private network (a bare name, an IP address, `.local`,
- * `.internal`, ...) is never sent, and nothing is sent with error reporting
- * off. Listed in Settings > Privacy and `docs/telemetry/error-reporting.md`.
+ * `.internal`, ...) is never sent, nor is a Tailscale machine name (`.ts.net`),
+ * and nothing is sent with error reporting off. Listed in Settings > Privacy
+ * and `docs/telemetry/error-reporting.md`.
  */
 
 import { artifactPlatformOf, isPrivateHost, parseArtifactUrl } from '../../shared/artifacts/artifact-platforms';
