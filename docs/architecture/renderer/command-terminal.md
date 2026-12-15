@@ -46,6 +46,8 @@ sources:
     title: A terminal's browser ends with the terminal
   - resource: src/main/browser/command-terminal-browser-store.ts
   - resource: src/shared/browser/browser-owner.ts
+  - resource: src/renderer/utils/window-closing.ts
+    title: A closing window keeps its Browser panes
 ---
 # Command Terminal
 
@@ -1112,8 +1114,8 @@ its task panes alike, and the board's `useBrowserPaneRequestBridge` ignores a la
 same way. There the error was the whole defect. Measured on Windows before the fix, with a pane of
 each kind, all five logged closes threw, yet no layout save reached main and the pane came back on
 the next launch: the renderer hears its guest die only after its own window is gone, so the save has
-nowhere to land. A page whose `beforeunload` refuses to leave did not hold the window open either, so the
-mark is never cleared.
+nowhere to land. The mark is never cleared, because nothing cancels the close: a page in a pane whose
+`beforeunload` refuses to leave did not hold the window open.
 
 One gap is known. A quit's sweep (`destroyAll()`) destroys a detached window, which fires no
 `beforeunload`, and it stays synchronous by `synchronous-shutdown.md`. Whether the renderer still
