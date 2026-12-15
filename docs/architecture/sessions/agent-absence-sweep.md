@@ -705,10 +705,10 @@ Three things keep this safe:
   line, and that mark on a conversation that ran would replay a finished prompt into it. A lineage
   with turns gets a mark of its own, `conversation_missing_at`, and only when every transcript path
   it recorded fails with ENOENT. The retry then reads `expired` and starts fresh with a recap (Sentry
-  DESKTOP-7D). With a transcript on disk, or no path recorded, the resume stays unmarked and resumes
-  as before. It gets no retry: the retry would run the same `--resume`
-  and get the same answer, so `markResumeMiss` answers `left_unmarked` and the listener goes straight
-  to the notice (Sentry DESKTOP-2M). Doubt answers the same way: no adapter, no project path, or no
+  DESKTOP-7D). With a transcript on disk, or no path recorded, the record stays unmarked, and the
+  next Resume still runs `--resume` as before. This one gets no automatic retry: the retry would run
+  the same `--resume` and get the same answer, so `markResumeMiss` answers `left_unmarked` and the
+  listener goes straight to the notice (Sentry DESKTOP-2M). Doubt answers the same way: no adapter, no project path, or no
   agent session id on the record. A record on an SSH host is doubt too, but it answers `host_retry`
   and keeps its retry, because that retry's check asks the host.
 - **It runs after the pause,** because the report's read of the output is still pending when the
