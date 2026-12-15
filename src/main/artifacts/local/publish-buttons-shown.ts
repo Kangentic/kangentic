@@ -1,8 +1,8 @@
 /**
  * Which Publish buttons each window shows (#1370 [85]), as `projectId:taskId:artifactId:version`
  * keys. A Publish that lands while its button is on screen raises no toast, because the button
- * turns to Published where the person is looking. The button can be in a popped-out Artifacts
- * window or the detached Agent Monitor while only the main window toasts, so main keeps every
+ * turns to Published where the person is looking. The button can be in a task's own window
+ * or the detached Agent Monitor while only the main window toasts, so main keeps every
  * window's set. A window reports its whole set each time, so a lost report is repaired by the
  * next, and a window that goes takes its set with it.
  */

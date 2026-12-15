@@ -12,7 +12,7 @@ import { publishButtonKey } from '../../../shared/artifacts/local-artifacts';
  * needs none: the button there turns to Published, so a Publish button on screen for that
  * version holds the success toast back. Every window reports the buttons it shows
  * (`showPublishButton`), and main answers on the end whether a window the person can see shows
- * one (`buttonShown`), since a popped-out Artifacts window shows it while the main window toasts.
+ * one (`buttonShown`), since a task popped out to its own window shows it while the main window toasts.
  * A failure always toasts, since the button only goes back to Publish and cannot say why.
  */
 

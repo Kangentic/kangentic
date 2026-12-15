@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { PublishButtonsShown } from '../../src/main/artifacts/local/publish-buttons-shown';
 import { publishButtonKey } from '../../src/shared/artifacts/local-artifacts';
 
-// A Publish button can be on screen in a popped-out Artifacts window while only the main
+// A Publish button can be on screen in a task's own window while only the main
 // window toasts, so main keeps each window's buttons and answers which windows show one.
 describe('PublishButtonsShown', () => {
   const key = publishButtonKey('project-1', 'task-1', 'art000000001', 2);
