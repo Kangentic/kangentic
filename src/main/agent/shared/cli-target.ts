@@ -464,7 +464,7 @@ export function isSameCliPlace(storedCliTarget: string | null | undefined, place
 }
 
 /** What makes two places the same: a distro by name without case, a host by id, this machine as null. */
-function placeIdentity(place: CliPlace | StoredCliTarget | null): string | null {
+export function placeIdentity(place: CliPlace | StoredCliTarget | null): string | null {
   if (!place) return null;
   return place.kind === 'ssh' ? `ssh:${place.hostId}` : `wsl:${place.distro.toLowerCase()}`;
 }

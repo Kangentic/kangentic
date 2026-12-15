@@ -1412,11 +1412,11 @@ describe('Codex Adapter', () => {
 
   describe('onWorktreeRemoved', () => {
     // Same CODEX_HOME sandboxing as the ensureTrust block above - this writes
-    // to and reads back the same config.toml. Codex trust is keyed per
-    // directory and cannot be inherited, so a worktree Kangentic deletes must
-    // have its trust table dropped or ~/.codex/config.toml accumulates one
-    // dead entry per task forever (463 entries on one developer machine
-    // before this existed - see codex-trust-manager.test.ts).
+    // to and reads back the same config.toml. Kangentic writes one trust table
+    // per task worktree, so a worktree it deletes must have its table dropped
+    // or ~/.codex/config.toml accumulates one dead entry per task forever
+    // (463 entries on one developer machine before this existed - see
+    // codex-trust-manager.test.ts).
     //
     // notify-adapters-worktree-removed.test.ts proves the fan-out calls
     // whatever `onWorktreeRemoved` a mocked adapter exposes; this proves the

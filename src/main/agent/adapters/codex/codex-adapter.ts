@@ -29,7 +29,7 @@ import { CodexProgramStatusParser } from './program-status-parser';
 import { CODEX_SUBAGENT_SPAWN_TOOL, parseCodexSubagentUsage, statCodexSubagentTranscripts } from './subagent-usage';
 import { codexTranscriptToolCounts, codexTranscriptToolResultTokens, codexTranscriptUsage } from './transcript-usage';
 import { runCliPrintSummarize, buildSummarizePrompt } from '../../shared/auto-name';
-import { isPlainIdName, placeFromStored, resolveCliTarget, type CliPlace } from '../../shared/cli-target';
+import { isPlainIdName, placeFromStored, placeIdentity, resolveCliTarget, type CliPlace } from '../../shared/cli-target';
 import { runCliPrintAnswer } from '../../shared/cli-answer';
 import { SharedFolderHolds } from '../../shared/shared-folder-holds';
 import type {
@@ -51,13 +51,17 @@ import { ActivityDetection } from '../../../../shared/types';
 /** How long a spawn waits for the hook trust, model list and help reads before going without them. */
 const SPAWN_READS_SETTLE_MS = 8_000;
 
+/** How every `folderTrustKey` for this folder ends, whatever the machine. */
+function folderTrustKeyEnd(folder: string): string {
+  return `\n${normalizeForCompare(path.resolve(folder))}`;
+}
+
 /**
  * One folder on one machine, however a caller spells it. `ensureTrust` and `buildCommand` both name the
  * folder as this computer does, so a host or a distro is told apart by its place alone.
  */
 function folderTrustKey(folder: string, place: CliPlace | null | undefined): string {
-  const machine = place?.kind === 'ssh' ? `ssh:${place.hostId}` : place ? `wsl:${place.distro}` : 'local';
-  return `${machine}\n${normalizeForCompare(path.resolve(folder))}`;
+  return `${placeIdentity(place ?? null) ?? 'local'}${folderTrustKeyEnd(folder)}`;
 }
 
 /**
@@ -137,7 +141,7 @@ export class CodexAdapter implements AgentAdapter {
   /**
    * What the last trust write for each folder came to, by `folderTrustKey`. `ensureTrust` has no session
    * id, so `buildCommand` reads it from here. Read and kept, never taken: an early agent and its task's
-   * start share one folder. Dropped when the worktree is removed.
+   * start share one folder. Dropped for every machine when the worktree is removed.
    */
   private readonly folderTrust = new Map<string, FolderTrustOutcome>();
 
@@ -282,8 +286,8 @@ export class CodexAdapter implements AgentAdapter {
   async ensureTrust(workingDirectory: string, place?: CliPlace | null): Promise<void> {
     // Codex stops at a directory-trust dialog for a folder it has no answer
     // for, and the task's prompt waits behind it. See trust-manager.ts for
-    // why one answer from the user is not enough. A Codex in a WSL distro
-    // keeps its trust in the distro's config.toml.
+    // what one answer from the user covers. A Codex in a WSL distro keeps
+    // its trust in the distro's config.toml.
     const folderTrustOutcome = await ensureWorktreeTrust(workingDirectory, place ?? null);
     this.folderTrust.set(folderTrustKey(workingDirectory, place), folderTrustOutcome);
     // A Codex on a host is never detected here, so its hook trust is read now, from the host, once
@@ -858,7 +862,12 @@ export class CodexAdapter implements AgentAdapter {
    * dead table per task, forever.
    */
   async onWorktreeRemoved(worktreePath: string, place?: CliPlace | null): Promise<void> {
-    this.folderTrust.delete(folderTrustKey(worktreePath, place));
+    // Every machine's answer goes: the removal of a worktree on an SSH host names no place, nor does
+    // one whose distro is stopped.
+    const keyEnd = folderTrustKeyEnd(worktreePath);
+    for (const key of this.folderTrust.keys()) {
+      if (key.endsWith(keyEnd)) this.folderTrust.delete(key);
+    }
     await removeWorktreeTrust(worktreePath, place ?? null);
   }
 

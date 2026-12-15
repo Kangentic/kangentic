@@ -9920,10 +9920,11 @@ export type SpawnHookTrust = 'confirmed' | 'not_confirmed' | 'read_failed' | 'un
  * What came of recording folder trust ahead of a spawn (`AgentParser.takeSpawnFolderTrust`), for an agent
  * whose CLI asks about a folder it has no answer for (Codex). `written`: Kangentic added the folder's entry
  * just before the spawn. `already_trusted`: the folder's entry was there. `already_untrusted`: the folder was
- * recorded at another level, which is left alone, and the CLI may stop to say so. `untrusted_root`: the user marked the project untrusted, so its worktree got no entry. `quote_in_path`: the
- * path holds a single quote, which the entry cannot hold. `write_failed`: the entry could not be written.
- * `unknown`: no outcome was kept for the folder. None of them says the CLI still read the entry: another
- * program can rewrite the file in between.
+ * recorded at another level, which is left alone, and the CLI may stop to say so. `untrusted_root`: the user
+ * marked the project untrusted, so its worktree got no entry. `quote_in_path`: the path holds a single quote,
+ * which the entry cannot hold. `write_failed`: the entry could not be written. `unknown`: no outcome was kept
+ * for the folder. None of them says the CLI still read the entry: another program can rewrite the file in
+ * between.
  */
 export type SpawnFolderTrust = 'written' | 'already_trusted' | 'already_untrusted' | 'untrusted_root' | 'quote_in_path' | 'write_failed' | 'unknown';
 

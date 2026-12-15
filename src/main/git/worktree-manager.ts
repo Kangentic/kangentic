@@ -2518,9 +2518,9 @@ export async function prepareStaleWorktreeForCreation(
  *
  * The consumer is per-directory state an agent CLI keeps in a GLOBAL config
  * file, which nothing else would ever clean up. Codex is the motivating case:
- * its directory trust lives in `~/.codex/config.toml` keyed by path and is not
- * inherited by subdirectories, so Kangentic writes one entry per task worktree
- * and would otherwise leave one dead entry behind per task, forever.
+ * its directory trust lives in `~/.codex/config.toml` keyed by path, and
+ * Kangentic writes one entry per task worktree, so it would otherwise leave one
+ * dead entry behind per task, forever.
  */
 type WorktreeRemovedListener = (worktreePath: string) => Promise<void>;
 

@@ -1761,7 +1761,7 @@ msgstr "Sikertelenül vagy késve induló ágensnél az, hogy a CLI-je megbízot
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
 msgid "For an agent whose start failed or ran late, whether Kangentic marked its folder trusted for its CLI (never which folder)"
-msgstr "Sikertelenül vagy késve induló ágensnél az, hogy a Kangentic megbízhatónak jelölte-e a mappáját a CLI-je számára (az soha, hogy melyik mappát)"
+msgstr "Sikertelenül vagy késve induló ágensnél az, hogy a Kangentic megbízhatónak jelölte-e a mappáját a CLI-je számára (soha nem az, hogy melyik mappa)"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
