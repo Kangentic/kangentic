@@ -174,6 +174,16 @@ describe('the pty host core\'s App Nap hold', () => {
     expect(activity.begin).not.toHaveBeenCalled();
   });
 
+  it('holds for an agent on an SSH host the router tells it of, until that session ends', () => {
+    const { core, activity } = makeCore({ withActivity: true });
+    core.noteRemoteActivity('remote-1', 'thinking');
+    expect(activity.begin).toHaveBeenCalledTimes(1);
+
+    core.noteRemoteSessionEnded('remote-1');
+    vi.advanceTimersByTime(APP_NAP_TAIL_MS);
+    expect(activity.end).toHaveBeenCalledTimes(1);
+  });
+
   it('relays a failure as its stage\'s fixed code, once', () => {
     const { events, reporter } = makeCore({ withActivity: true });
     reporter().report(new Error('dlopen failed'), { tags: { stage: 'load' } });

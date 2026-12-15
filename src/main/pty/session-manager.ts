@@ -1724,8 +1724,18 @@ export class SessionManager extends EventEmitter {
   }
 
   /** Add or remove an SSH host's link, or ask its helper, through the pty host that holds the links (#913). */
-  remoteHostRequest(request: RemoteHostRequest): Promise<unknown> {
-    return this.host.remote(request);
+  async remoteHostRequest(request: RemoteHostRequest): Promise<unknown> {
+    const answer = await this.host.remote(request);
+    // A pty host that restarted routes these sessions again, and has not heard that their agents work:
+    // without this it holds no App Nap activity for them until the next change.
+    if (request.op === 'addHost' && request.sessions) {
+      const activityCache = this.getActivityCache();
+      for (const { sessionId } of request.sessions) {
+        const activity = activityCache[sessionId];
+        if (isActive(activity)) this.host.post({ type: 'setActivity', sessionId, activity });
+      }
+    }
+    return answer;
   }
 
   /** The live PTYs held on one SSH host, which its `addHost` carries after the pty host restarted. */

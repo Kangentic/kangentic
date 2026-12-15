@@ -61,6 +61,7 @@ export class LinkHub implements PtyHostTransport {
   private tapped: string[] = [];
   private eventListener: ((event: PtyHostEvent) => void) | null = null;
   private handlers: RemoteLinkHandlers = {};
+  private sessionEndedListener: ((sessionId: string) => void) | null = null;
 
   /**
    * Add a host and start dialing it. A host already added keeps its link, and with it the routes of
@@ -132,9 +133,7 @@ export class LinkHub implements PtyHostTransport {
     this.links.delete(hostId);
     for (const [ptyId, owner] of this.ptyHosts) if (owner === hostId) this.ptyHosts.delete(ptyId);
     for (const [sessionId, owner] of this.sessionHosts) {
-      if (owner !== hostId) continue;
-      this.sessionHosts.delete(sessionId);
-      this.sessionPtys.delete(sessionId);
+      if (owner === hostId) this.dropSessionRoute(sessionId);
     }
   }
 
@@ -145,6 +144,14 @@ export class LinkHub implements PtyHostTransport {
   /** What each link's reconcile reports, for every host. */
   setHandlers(handlers: RemoteLinkHandlers): void {
     this.handlers = handlers;
+  }
+
+  /**
+   * Hear of each session whose agent exited, or that no command finds here any more: lost, removed, never
+   * started, or on a host that was removed. A dropped link is none of these. May fire twice for one session.
+   */
+  setSessionEndedListener(listener: (sessionId: string) => void): void {
+    this.sessionEndedListener = listener;
   }
 
   hostOfSession(sessionId: string): string | null {
@@ -249,15 +256,19 @@ export class LinkHub implements PtyHostTransport {
 
   private forgetPty(ptyId: number, sessionId: string): void {
     this.ptyHosts.delete(ptyId);
-    this.sessionHosts.delete(sessionId);
-    this.sessionPtys.delete(sessionId);
+    this.dropSessionRoute(sessionId);
   }
 
   private forgetSession(sessionId: string): void {
     const ptyId = this.sessionPtys.get(sessionId);
     if (ptyId !== undefined) this.ptyHosts.delete(ptyId);
+    this.dropSessionRoute(sessionId);
+  }
+
+  private dropSessionRoute(sessionId: string): void {
     this.sessionHosts.delete(sessionId);
     this.sessionPtys.delete(sessionId);
+    this.sessionEndedListener?.(sessionId);
   }
 
   private linkForCommand(command: PtyHostCommand): RemoteLink | undefined {
@@ -290,6 +301,9 @@ export class LinkHub implements PtyHostTransport {
   private onLinkEvent(event: PtyHostEvent): void {
     this.eventListener?.(event);
     // The PTY is over. Its commands after this are the late ones a renderer or main still had in flight.
-    if (event.type === 'exit') this.ptyHosts.delete(event.ptyId);
+    if (event.type !== 'exit') return;
+    this.ptyHosts.delete(event.ptyId);
+    // A replaced PTY's late exit is not the session's: its new PTY is still running.
+    if (this.sessionPtys.get(event.sessionId) === event.ptyId) this.sessionEndedListener?.(event.sessionId);
   }
 }

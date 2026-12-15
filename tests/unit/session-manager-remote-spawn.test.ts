@@ -329,6 +329,31 @@ describe('an agent session id that arrives for a session on a host', () => {
   });
 });
 
+describe('a pty host that restarted under an agent working on a host', () => {
+  // The new process never heard the agent start its turn, so without this macOS may nap it until the next change.
+  it('is told again that the agent works, after its link is added back, and nothing of an idle one', async () => {
+    const rig = await makeRig();
+    await spawnRemote(rig);
+    const activityCache = vi.spyOn(rig.manager, 'getActivityCache');
+    const addHostAgain = () => rig.manager.remoteHostRequest({
+      op: 'addHost',
+      hostId: 'host-a',
+      connection: { sshPath: 'ssh', args: ['host-a'], remoteCommand: 'relay', installId: 'install-a', label: 'a test computer' },
+      sessions: rig.manager.liveRemotePtys('host-a'),
+    });
+    const activityCommands = () => rig.postedCommands.filter((command) => command.type === 'setActivity');
+
+    rig.postedCommands.length = 0;
+    activityCache.mockReturnValue({ s1: 'idle' });
+    await addHostAgain();
+    expect(activityCommands()).toEqual([]);
+
+    activityCache.mockReturnValue({ s1: 'thinking' });
+    await addHostAgain();
+    expect(activityCommands()).toEqual([{ type: 'setActivity', sessionId: 's1', activity: 'thinking' }]);
+  });
+});
+
 describe('spawning an agent session on a host', () => {
   it('pushes the session\'s files before the agent exists, then starts the host\'s login shell in the project folder', async () => {
     const rig = await makeRig();

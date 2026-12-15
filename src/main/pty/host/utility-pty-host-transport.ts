@@ -54,11 +54,12 @@ import {
 } from './protocol';
 import { HOST_STDERR_SETTLE_MS, PtyHostExitedError, PtyHostTimeoutError, noteTimeoutFacts } from './pty-host-request-errors';
 import {
-  appMayBeDescheduled,
+  isHeldOrNone,
   isOsSchedulingStall,
   notePtyHostOsSchedulingStall,
   recordPtyHostStallAtQuit,
   reportPtyHostHeartbeatStall,
+  stallMayBeOsScheduling,
   type PtyHostHeartbeatStall,
   type PtyHostHeartbeatStallOutcome,
 } from './pty-host-report';
@@ -94,8 +95,8 @@ export const HEARTBEAT_LATE_TIMER_MS = MAIN_TIMER_LATE_MS;
 export const LATE_BEAT_SETTLE_MS = HOST_STDERR_SETTLE_MS;
 /**
  * How long an answered stall waits for the host's own watchdog line, read every
- * `LATE_BEAT_SETTLE_MS`, when the host held its activity and the app is in the
- * background with main's activity held. The descheduled host writes the line
+ * `LATE_BEAT_SETTLE_MS`, when macOS may have left the host unrun
+ * (`stallMayBeOsScheduling`). The descheduled host writes the line
  * once the OS runs it again, and main may resume later still: on 0.70.0 main's
  * threshold timer fired 4.3 s late and one read 1 s after the answer missed it
  * (Sentry DESKTOP-43). Under 16 s on purpose: `settlingStall` is one slot, and
@@ -205,6 +206,8 @@ interface HeartbeatBeat {
   inFlight: string[];
   /** The host's own App Nap activity as it last said, read when the stall was seen. */
   hostAppNapActivity: ProcessAppNapState;
+  /** An agent was working when the stall was seen, so `none` is not an idle app's (`stallMayBeOsScheduling`). */
+  agentWorking: boolean;
   /** The stall was handed to the report once, whichever way it ended first. */
   ended: boolean;
 }
@@ -222,6 +225,10 @@ export interface UtilityPtyHostTransportOptions {
   /** Where a heartbeat stall the app quits on is written for the next launch
    *  to report (`recordPtyHostStallAtQuit`). Without one it is dropped. */
   stallAtQuitFilePath?: string;
+  /** Whether any agent is working now (`anyAgentWorking`). A stall with no App
+   *  Nap activity held is the OS only when none is. Without it, one is assumed
+   *  to be, so that stall reports. */
+  agentWorking?: () => boolean;
 }
 
 export class UtilityPtyHostTransport implements PtyHostTransport {
@@ -695,8 +702,9 @@ export class UtilityPtyHostTransport implements PtyHostTransport {
    * sleep or a held main loop, and reports nothing. One over
    * `HEARTBEAT_LATE_TIMER_MS` late reports only when the host's watchdog wrote
    * a line during it (`mainHeldNotHost`). One the host answered while the OS
-   * did not run it, by its own watchdog, with every activity held and the app
-   * in the background, is logged and counted, not sent (`isOsSchedulingStall`).
+   * did not run it, by its own watchdog, with the app in the background and
+   * every activity held or no agent working, is logged and counted, not sent
+   * (`isOsSchedulingStall`).
    */
   private startHeartbeat(): void {
     this.stopHeartbeat();
@@ -714,6 +722,7 @@ export class UtilityPtyHostTransport implements PtyHostTransport {
         timerLateMs: 0,
         inFlight: [],
         hostAppNapActivity: this.hostAppNapState,
+        agentWorking: true,
         ended: false,
       };
       this.currentBeat = beat;
@@ -728,6 +737,7 @@ export class UtilityPtyHostTransport implements PtyHostTransport {
         beat.timerLateMs = timerLateMs;
         beat.inFlight = this.pendingMethodsBesidePing();
         beat.hostAppNapActivity = this.hostAppNapState;
+        beat.agentWorking = this.options.agentWorking?.() ?? true;
         console.warn(`[pty-host] has not answered a heartbeat for ${HEARTBEAT_UNRESPONSIVE_MS / 1000} s; terminals may be stalled`);
       }, HEARTBEAT_UNRESPONSIVE_MS);
       warnTimer.unref();
@@ -812,11 +822,11 @@ export class UtilityPtyHostTransport implements PtyHostTransport {
     // The host a quit shuts down exits too; that stall is the quit's to record.
     if (this.shuttingDown) return;
     const late = beat.timerLateMs > HEARTBEAT_LATE_TIMER_MS;
-    // A host that held its activity and answered may have been the OS's to run.
-    // Its watchdog writes the line that says so as the host resumes, the same
-    // moment it answers, and the line comes on another pipe, so this waits out
-    // the settle too before it decides.
-    const mayBeOsScheduling = outcome === 'answered' && beat.hostAppNapActivity === 'held';
+    // A host that answered, and held its activity or had none to hold, may have
+    // been the OS's to run. Its watchdog writes the line that says so as the
+    // host resumes, the same moment it answers, and the line comes on another
+    // pipe, so this waits out the settle too before it decides.
+    const mayBeOsScheduling = outcome === 'answered' && isHeldOrNone(beat.hostAppNapActivity);
     const settles = late || mayBeOsScheduling;
     const send = (): void => {
       if (settles) {
@@ -839,9 +849,9 @@ export class UtilityPtyHostTransport implements PtyHostTransport {
     if (drained) {
       void drained.then(send);
     } else if (settles) {
-      // In the background with every activity held, the host's line can land
+      // In the background with no activity missing, the host's line can land
       // well after one settle, so it is polled for, up to HOST_GAP_LINE_WAIT_MS.
-      const pollsForHostLine = mayBeOsScheduling && appMayBeDescheduled();
+      const pollsForHostLine = mayBeOsScheduling && stallMayBeOsScheduling(beat.hostAppNapActivity, beat.agentWorking);
       const settleStartedAt = Date.now();
       const armSettle = (): void => {
         const settling: SettlingStall = {
@@ -894,7 +904,7 @@ export class UtilityPtyHostTransport implements PtyHostTransport {
   private isOsSchedulingBeat(beat: HeartbeatBeat, outcome: PtyHostHeartbeatStallOutcome): boolean {
     const stderrTail = beat.stderrTail;
     if (!stderrTail) return false;
-    return isOsSchedulingStall(outcome, beat.hostAppNapActivity, {
+    return isOsSchedulingStall(outcome, beat.hostAppNapActivity, beat.agentWorking, {
       newHeldLines: stderrTail.watchdogLinesSeen() > beat.watchdogLinesSeenBefore,
       newNotScheduledLines: stderrTail.notScheduledLinesSeen() > beat.notScheduledLinesSeenBefore,
     });

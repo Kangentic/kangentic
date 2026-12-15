@@ -122,24 +122,51 @@ export interface StallStderrFacts {
 
 /**
  * Whether a stall is the OS, not the host: it was answered, the host's own
- * watchdog says the OS did not run it and nothing held its loop, main and the
- * host both held their App Nap activity, and the app was in the background.
+ * watchdog says the OS did not run it and nothing held its loop, and the app
+ * was in a state where macOS may do that (`stallMayBeOsScheduling`).
  *
- * On 0.67.0 a hidden Mac did exactly that (Sentry DESKTOP-43): the host held
- * its activity, answered after 11.5 s, and its stderr held four `process not
- * scheduled for` 4 to 6 s lines and no held line. The activity is all the app
- * can ask of macOS, so that stall is counted here and kept out of Sentry. A
- * stall with a held line, a host that never said `held`, a focused app, or an
- * outcome other than `answered` still reports.
+ * Sentry DESKTOP-43 showed both ways a background Mac gets there. On 0.67.0 the
+ * host held its activity, answered after 11.5 s, and its stderr held four
+ * `process not scheduled for` 4 to 6 s lines and no held line. On 0.72.0 nothing
+ * was running, so neither process held one, and the host answered after 13.7 s
+ * with only such lines, of 113 to 444 s. Such a stall is counted here and kept
+ * out of Sentry. A recent wake is not enough on its own: a host the OS left
+ * unrun writes the line when it runs again, so a stall with no new line reports.
  */
 export function isOsSchedulingStall(
   outcome: PtyHostHeartbeatStallOutcome,
   hostAppNapActivity: ProcessAppNapState,
+  agentWorking: boolean,
   stderrFacts: StallStderrFacts,
 ): boolean {
-  if (outcome !== 'answered' || hostAppNapActivity !== 'held') return false;
+  if (outcome !== 'answered') return false;
   if (stderrFacts.newHeldLines || !stderrFacts.newNotScheduledLines) return false;
-  return appMayBeDescheduled();
+  return stallMayBeOsScheduling(hostAppNapActivity, agentWorking);
+}
+
+/** A process that holds its App Nap activity, or that holds none and never failed to. Only macOS has either. */
+export function isHeldOrNone(state: string): boolean {
+  return state === 'held' || state === 'none';
+}
+
+/**
+ * Whether macOS may have left the host unrun with the app doing nothing wrong:
+ * the app is in the background, and main and the host each held their App Nap
+ * activity or had no reason to. The activity is all the app can ask of macOS,
+ * and it is held only while an agent works, so `none` with nothing running is
+ * the design. `none` with an agent working is a hold that should have been on,
+ * and that still reports, as do `failed`, `unsupported` and `unreported`.
+ *
+ * Its own check, not a wider `appMayBeDescheduled`: the browser driver counts
+ * only an app that holds its activity, and the retrieval client waits on that
+ * one with no limit.
+ */
+export function stallMayBeOsScheduling(hostAppNapActivity: ProcessAppNapState, agentWorking: boolean): boolean {
+  const tags = runStateTags();
+  if (tags.app_focused !== 'no') return false;
+  if (!isHeldOrNone(hostAppNapActivity) || !isHeldOrNone(tags.app_nap_activity)) return false;
+  const bothHeld = hostAppNapActivity === 'held' && tags.app_nap_activity === 'held';
+  return bothHeld || !agentWorking;
 }
 
 /** The app is in the background and main holds its App Nap activity: when the hidden Mac left processes unrun. */
@@ -155,7 +182,7 @@ let osSchedulingStallCount = 0;
 export function notePtyHostOsSchedulingStall(answeredAfterMs: number | null): void {
   osSchedulingStallCount += 1;
   const answeredAfterSuffix = answeredAfterMs === null ? '' : ` after ${answeredAfterMs} ms`;
-  console.info(`[pty-host] answered a heartbeat${answeredAfterSuffix}; the OS did not run it, with every App Nap activity held and the app in the background, so it is not reported (${osSchedulingStallCount} this run)`);
+  console.info(`[pty-host] answered a heartbeat${answeredAfterSuffix}; the OS did not run it, with the app in the background and no App Nap activity missing, so it is not reported (${osSchedulingStallCount} this run)`);
 }
 
 /** Where a stall the app quit on waits, under the config directory, for the next launch. */

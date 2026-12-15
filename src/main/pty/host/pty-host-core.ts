@@ -1194,6 +1194,18 @@ export class PtyHostCore {
     return reaper.probe(request);
   }
 
+  /**
+   * An agent on an SSH host changed activity (`HostRouter`). This process carries its terminal, so it
+   * holds the App Nap activity for it too. The core has no session for it: the router says when it ended.
+   */
+  noteRemoteActivity(sessionId: string, activity: ActivityState): void {
+    this.appNapHolder?.noteActivity(sessionId, activity);
+  }
+
+  noteRemoteSessionEnded(sessionId: string): void {
+    this.appNapHolder?.noteSessionGone(sessionId);
+  }
+
   /** Begin and end one App Nap activity here, for main's check after the launch settles. */
   appNapSelfCheck(): Promise<AppNapCheckResult> {
     if (!this.appNapActivity) return Promise.resolve({ outcome: 'unsupported', errorName: null });
