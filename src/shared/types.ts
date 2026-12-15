@@ -2408,6 +2408,16 @@ export interface SessionRecord {
    */
   agent_never_ran_at: string | null;
   /**
+   * When this RESUME's CLI said its conversation does not exist, for a
+   * conversation that had turns and whose recorded transcript is confirmed
+   * missing (UTC ISO, Sentry DESKTOP-7D). The next resume of it starts fresh
+   * with a recap while every recorded path is still missing. Its own column,
+   * not `launch_failed_at`: that one replays the lineage's prompt, which this
+   * conversation already answered. Written by
+   * `SessionRepository.markConversationMissing`. Null on every other record.
+   */
+  conversation_missing_at: string | null;
+  /**
    * The column a queued RESUME was written for, while its command has not run.
    * Its `prompt` is that column's message, which lives nowhere else, so a quit, a
    * crash or a pause before the promotion leaves it owed. Startup recovery and the
@@ -9930,7 +9940,10 @@ export interface SessionIdHookLoadEvidenceOptions {
  *   reads for the spawn's cwd (`ResumeTranscriptFacts`).
  * - `transcriptMessages`: for a transcript on disk, whether it holds any message.
  *
- * The last two are absent for a transcript that is not on disk or is on an SSH host, and for an
+ * - `goneCheck`: which step of the adapter's proof that the conversation is gone refused, for an
+ *   adapter that says. Absent when no proof was asked for, or when it held.
+ *
+ * The two `transcript*` facts are absent for a transcript that is not on disk or is on an SSH host, and for an
  * agent whose adapter reads neither. Sentry DESKTOP-7D was a resume refused with its transcript on
  * disk, which nothing else here could explain. They are for the report and decide nothing.
  */
@@ -9942,7 +9955,26 @@ export interface ResumeEvidenceSummary {
   account?: ResumeAccountMatch;
   transcriptFolder?: ResumeTranscriptFacts['folder'];
   transcriptMessages?: ResumeTranscriptFacts['messages'];
+  goneCheck?: ConversationGoneRefusal;
 }
+
+/**
+ * Which step of an adapter's proof that a conversation is gone found no proof
+ * (`AgentAdapter.proveConversationGone`), as a fixed word.
+ *
+ * - `no_path`: no recorded path names this conversation on this computer.
+ * - `recorded_path`: the recorded file is there, or could not be proven missing.
+ * - `running_home`: the home the resume runs in may hold the conversation.
+ * - `other_home`: another home may hold it, where the resume does not look.
+ * - `root_unreadable`: a projects folder failed to open for something other than being missing.
+ * - `no_root`: no projects folder could be searched at all.
+ * - `error`: the proof threw.
+ */
+export type ConversationGoneRefusal =
+  | 'no_path' | 'recorded_path' | 'running_home' | 'other_home' | 'root_unreadable' | 'no_root' | 'error';
+
+/** An adapter's proof that a conversation is gone, with the step that refused when it is not proven. */
+export type ConversationGoneAnswer = { gone: true } | { gone: false; refusedBy: ConversationGoneRefusal };
 
 /** What an adapter says of a transcript on disk, for a resume's report (`AgentAdapter.describeResumeTranscript`). */
 export interface ResumeTranscriptFacts {

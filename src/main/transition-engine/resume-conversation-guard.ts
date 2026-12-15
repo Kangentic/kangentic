@@ -1,10 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { AgentAdapter } from '../agent/agent-adapter';
-import { fileStateOf } from '../agent/shared/confirmed-missing';
+import { fileStateOf, isConfirmedMissing, namesAFileHere } from '../agent/shared/confirmed-missing';
 import { hostPathForTarget, isSameCliPlace, placeOfRecord, type CliPlace, type SshCliPlace } from '../agent/shared/cli-target';
 import { isSamePath } from '../shared/paths';
-import type { ResumeEvidenceSummary, ResumeTranscriptFacts, SessionRecord, SessionUsage } from '../../shared/types';
+import type { ConversationGoneRefusal, ResumeEvidenceSummary, ResumeTranscriptFacts, SessionRecord, SessionUsage } from '../../shared/types';
 import { sessionOutputPaths } from './session-paths';
 
 /**
@@ -14,8 +14,9 @@ import { sessionOutputPaths } from './session-paths';
  *   wrote it. Start fresh with the spawn's own prompt; there is nothing to lose
  *   and nothing to carry.
  * - `expired`: the conversation had turns and its file is proven gone (Claude
- *   deletes transcripts older than `cleanupPeriodDays`), or it is in the home
- *   of a place the spawn's CLI no longer runs in. Start fresh with a recap of
+ *   deletes transcripts older than `cleanupPeriodDays`), or its CLI already
+ *   said it does not exist and every recorded transcript is still missing, or it
+ *   is in the home of a place the spawn's CLI no longer runs in. Start fresh with a recap of
  *   what the task holds.
  * - `unknown`: anything else. Resume exactly as before.
  */
@@ -28,7 +29,7 @@ export type StartOverReason = Exclude<ResumeConversationVerdict, 'unknown'>;
 export type ResumeLineageRecord = Pick<
   SessionRecord,
   'id' | 'transcript_path' | 'total_input_tokens' | 'total_output_tokens' | 'total_cost_usd'
-> & Partial<Pick<SessionRecord, 'cli_target' | 'launch_failed_at' | 'prompt' | 'agent_session_id' | 'agent_never_ran_at' | 'started_at'>>;
+> & Partial<Pick<SessionRecord, 'cli_target' | 'launch_failed_at' | 'prompt' | 'agent_session_id' | 'agent_never_ran_at' | 'conversation_missing_at' | 'started_at'>>;
 
 /**
  * A transcript path an agent reported, as Kangentic can open it: a Linux path
@@ -127,6 +128,12 @@ export function resolveResumeLineage(params: {
  *    file check: Claude's needs the reported path and the reader's path to
  *    fail with ENOENT and no project folder to hold `<id>.jsonl`, so a moved
  *    project still resumes.
+ *  - The one `expired` with no adapter proof needs the CLI's own words. A
+ *    resume it answered with "No conversation found", whose recorded transcripts
+ *    all failed with ENOENT, marks its record (`conversation_missing_at`), and
+ *    the next start reads that mark only while they are still missing. Without it
+ *    a proof that cannot hold runs the same `--resume` forever (Sentry
+ *    DESKTOP-7D). A transcript on disk never takes this path.
  *  - Absence of evidence is never evidence. A missing session folder with no
  *    path on any row, a malformed report, an adapter with no status pipeline,
  *    or no reported path all give `unknown`. Mocked E2E resumes hit that
@@ -233,6 +240,9 @@ export async function assessResumeConversationWithEvidence(params: ResumeConvers
       : {}),
   };
   const withEvidence = (verdict: ResumeConversationVerdict): ResumeConversationAssessment => ({ verdict, evidence });
+  const withRefusal = (goneCheck: ConversationGoneRefusal | undefined): ResumeConversationAssessment => (
+    { verdict: 'unknown', evidence: goneCheck ? { ...evidence, goneCheck } : evidence }
+  );
 
   const proofArgs = { agentSessionId, reportedPaths, cwd, place: newestPlace ?? null };
 
@@ -247,15 +257,37 @@ export async function assessResumeConversationWithEvidence(params: ResumeConvers
     // path a row kept from the agent's status line is left (Sentry DESKTOP-2M).
     // That path is missing, and the adapter proves the conversation gone from
     // every place it could be, so a resume would print "No conversation found".
-    if (!firstAgentReport && transcript === 'missing' && await proveConversationGone(adapter, proofArgs)) {
-      return { ...withEvidence('never-started'), promptOwed: true };
+    if (!firstAgentReport && transcript === 'missing') {
+      const proof = await proveConversationGone(adapter, proofArgs);
+      if (proof.gone) return { ...withEvidence('never-started'), promptOwed: true };
+      return withRefusal(proof.refusedBy);
     }
     return withEvidence('unknown');
   }
 
+  // The CLI already said this conversation does not exist, and nothing has brought its file back.
+  if (missingConversationMarkOf(records, agentSessionId) && await everyPathMissing(reportedPaths)) return withEvidence('expired');
+
   // With no reported path, only an adapter whose conversations live in one store it finds itself is asked.
   if (reportedPaths.length === 0 && !adapter.provesConversationGoneWithoutReportedPath) return withEvidence('unknown');
-  return withEvidence(await proveConversationGone(adapter, proofArgs) ? 'expired' : 'unknown');
+  const proof = await proveConversationGone(adapter, proofArgs);
+  return proof.gone ? withEvidence('expired') : withRefusal(proof.refusedBy);
+}
+
+/**
+ * Whether the retiring record is a resume of this conversation that its CLI answered with "no such
+ * conversation" (`conversation_missing_at`). A record of another id, as after a /clear fork, says
+ * nothing about this one.
+ */
+function missingConversationMarkOf(records: ReadonlyArray<ResumeLineageRecord | null | undefined>, agentSessionId: string): boolean {
+  const retiring = records.find(Boolean);
+  return Boolean(retiring?.conversation_missing_at) && retiring?.agent_session_id === agentSessionId;
+}
+
+/** True when there is a recorded path and every one is confirmed missing (ENOENT and nothing else). */
+async function everyPathMissing(reportedPaths: ReadonlyArray<string>): Promise<boolean> {
+  if (reportedPaths.length === 0 || !reportedPaths.every(namesAFileHere)) return false;
+  return (await Promise.all(reportedPaths.map(isConfirmedMissing))).every(Boolean);
 }
 
 /**
@@ -298,17 +330,21 @@ async function askHostWhetherConversationGone(
   }
 }
 
-/** The adapter's proof that a conversation is gone. False when it has none, or when it fails. */
+/**
+ * The adapter's proof that a conversation is gone. Not gone when it has none, or when it fails, and
+ * `refusedBy` says which step refused where the adapter tells.
+ */
 async function proveConversationGone(
   adapter: AgentAdapter,
   args: Parameters<NonNullable<AgentAdapter['proveConversationGone']>>[0],
-): Promise<boolean> {
-  if (!adapter.proveConversationGone) return false;
+): Promise<{ gone: boolean; refusedBy?: ConversationGoneRefusal }> {
+  if (!adapter.proveConversationGone) return { gone: false };
   try {
-    return await adapter.proveConversationGone(args);
+    const answer = await adapter.proveConversationGone(args);
+    return typeof answer === 'boolean' ? { gone: answer } : answer;
   } catch (error) {
     console.warn(`[SESSION_LIFECYCLE] Conversation-gone probe failed for ${args.agentSessionId.slice(0, 8)}:`, error);
-    return false;
+    return { gone: false, refusedBy: 'error' };
   }
 }
 
@@ -459,6 +495,20 @@ export function lineageHadTurns(params: {
   projectPath: string;
 }): boolean {
   return readLineageEvidence(params).hadTurns;
+}
+
+/**
+ * Whether every transcript the agent reported for a lineage is confirmed missing, for a caller about
+ * to mark a conversation its CLI said does not exist (`conversation_missing_at`). The check asks the
+ * same of the same paths before it reads that mark. False for a lineage that reported none.
+ */
+export function lineageTranscriptsMissing(params: {
+  adapter: AgentAdapter;
+  agentSessionId: string;
+  records: ReadonlyArray<ResumeLineageRecord | null | undefined>;
+  projectPath: string;
+}): Promise<boolean> {
+  return everyPathMissing(readLineageEvidence(params).reportedPaths);
 }
 
 /**

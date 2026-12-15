@@ -39,6 +39,7 @@ export function workflowAgentSessionRecord(input: {
     suspended_by: null,
     launch_failed_at: null,
     agent_never_ran_at: null,
+    conversation_missing_at: null,
     prompt_owed_swimlane_id: null,
     owed_messages: null,
     queued_at: null,

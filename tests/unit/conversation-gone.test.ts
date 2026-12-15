@@ -19,9 +19,11 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import fs from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { proveClaudeConversationGone } from '../../src/main/agent/adapters/claude/conversation-gone';
+import type { CliPlace } from '../../src/main/agent/shared/cli-target';
 import { locateClaudeTranscriptFile } from '../../src/main/agent/adapters/claude/transcript-parser';
 import {
   clearClaudeTranscriptLocatorCacheForTests,
@@ -52,16 +54,25 @@ beforeEach(() => {
   cwd = path.join(workDir, 'work-project');
   // Every case runs against a temp home, so the real ~/.claude never decides one.
   vi.spyOn(os, 'homedir').mockReturnValue(tempHome);
+  // `claudeHomeDir()` reads `os` through a namespace import, which a spy reaches only once it is synced.
+  syncBuiltinESMExports();
 });
 
 afterEach(() => {
   vi.restoreAllMocks();
+  syncBuiltinESMExports();
+  vi.unstubAllEnvs();
   clearClaudeTranscriptLocatorCacheForTests();
   fs.rmSync(workDir, { recursive: true, force: true });
 });
 
-function prove(reportedPaths: ReadonlyArray<string> = [reportedPath]): Promise<boolean> {
-  return proveClaudeConversationGone({ agentSessionId: AGENT_SESSION_ID, reportedPaths, cwd });
+async function prove(reportedPaths: ReadonlyArray<string> = [reportedPath]): Promise<boolean> {
+  return (await answer(reportedPaths)).gone;
+}
+
+/** The whole answer: whether the conversation is gone and, when that is not proven, which step refused. */
+function answer(reportedPaths: ReadonlyArray<string> = [reportedPath], place: CliPlace | null = null) {
+  return proveClaudeConversationGone({ agentSessionId: AGENT_SESSION_ID, reportedPaths, cwd, place });
 }
 
 function writeTranscript(filePath: string): void {
@@ -123,9 +134,9 @@ describe('proveClaudeConversationGone - the path every reader opens', () => {
     const worktreeCwd = path.join(projectRoot, '.kangentic', 'worktrees', '918');
     const rootFile = locateClaudeTranscriptFile(AGENT_SESSION_ID, projectRoot);
     writeTranscript(rootFile);
-    const proveFromWorktree = (): Promise<boolean> => proveClaudeConversationGone({
+    const proveFromWorktree = async (): Promise<boolean> => (await proveClaudeConversationGone({
       agentSessionId: AGENT_SESSION_ID, reportedPaths: [reportedPath], cwd: worktreeCwd,
-    });
+    })).gone;
 
     await expect(proveFromWorktree()).resolves.toBe(false);
 
@@ -336,5 +347,113 @@ describe('proveClaudeConversationGone - only an absolute reported path names a f
   it('skips a path that names another conversation and judges the one that names this one', async () => {
     const otherConversationPath = path.join(projectsRoot, '-work-project', `${OTHER_SESSION_ID}.jsonl`);
     await expect(prove([otherConversationPath, reportedPath])).resolves.toBe(true);
+  });
+});
+
+/**
+ * Sentry DESKTOP-7D, GitHub #1269: a conversation last ran on an added account and
+ * was resumed on the default login, where Claude found nothing. The proof refused,
+ * so every Resume ran the same `--resume`.
+ *
+ * `tempHome/.claude` is the home Claude runs in here, unless a case names another
+ * one through `CLAUDE_CONFIG_DIR`, as an inherited variable does.
+ */
+describe('proveClaudeConversationGone - the home the resume runs in', () => {
+  let runningRoot: string;
+  let accountFolder: string;
+  /** What an added account's session reported: `<account folder>/projects/<slug>/<id>.jsonl`. */
+  let accountPath: string;
+
+  beforeEach(() => {
+    runningRoot = path.join(tempHome, '.claude', 'projects');
+    fs.mkdirSync(path.join(runningRoot, '-other-project'), { recursive: true });
+    accountFolder = path.join(workDir, 'accounts', 'claude', '2');
+    accountPath = path.join(accountFolder, 'projects', '-work-project', TRANSCRIPT_FILE_NAME);
+  });
+
+  it('is gone when the recorded account folder no longer exists and the running home holds nothing', async () => {
+    expect(fs.existsSync(accountFolder)).toBe(false);
+    await expect(answer([accountPath])).resolves.toEqual({ gone: true });
+  });
+
+  it('is gone when the account folder is there and its projects link leads nowhere', async () => {
+    fs.mkdirSync(accountFolder, { recursive: true });
+    const formerHome = path.join(workDir, 'former-home');
+    fs.mkdirSync(path.join(formerHome, 'projects'), { recursive: true });
+    fs.symlinkSync(path.join(formerHome, 'projects'), path.join(accountFolder, 'projects'), 'junction');
+    fs.rmSync(formerHome, { recursive: true, force: true });
+    expect(fs.lstatSync(path.join(accountFolder, 'projects')).isSymbolicLink()).toBe(true);
+
+    await expect(answer([accountPath])).resolves.toEqual({ gone: true });
+  });
+
+  it('is not gone while the running home holds it under any folder', async () => {
+    const held = path.join(runningRoot, '-work-project-renamed', TRANSCRIPT_FILE_NAME);
+    writeTranscript(held);
+    await expect(answer([accountPath])).resolves.toEqual({ gone: false, refusedBy: 'running_home' });
+
+    fs.rmSync(held);
+    await expect(answer([accountPath])).resolves.toEqual({ gone: true });
+  });
+
+  it('says another home when only ~/.claude holds it and Claude now runs in an inherited home', async () => {
+    const inheritedHome = path.join(workDir, 'inherited-home');
+    fs.mkdirSync(path.join(inheritedHome, 'projects', '-other-project'), { recursive: true });
+    vi.stubEnv('CLAUDE_CONFIG_DIR', inheritedHome);
+    const leftBehind = path.join(runningRoot, '-work-project', TRANSCRIPT_FILE_NAME);
+    writeTranscript(leftBehind);
+
+    await expect(answer([accountPath])).resolves.toEqual({ gone: false, refusedBy: 'other_home' });
+
+    fs.rmSync(leftBehind);
+    await expect(answer([accountPath])).resolves.toEqual({ gone: true });
+  });
+
+  it('searches an inherited home, where the readers do not look', async () => {
+    const inheritedHome = path.join(workDir, 'inherited-home');
+    writeTranscript(path.join(inheritedHome, 'projects', '-work-project-renamed', TRANSCRIPT_FILE_NAME));
+    vi.stubEnv('CLAUDE_CONFIG_DIR', inheritedHome);
+
+    // The recorded root is readable and empty, so without a search of the running home this reads as gone.
+    await expect(answer()).resolves.toEqual({ gone: false, refusedBy: 'running_home' });
+  });
+
+  it('is not proof when neither the recorded root nor the running home is there', async () => {
+    fs.rmSync(path.join(tempHome, '.claude'), { recursive: true, force: true });
+    await expect(answer([accountPath])).resolves.toEqual({ gone: false, refusedBy: 'no_root' });
+  });
+
+  it.each(['the recorded root', 'the running home'])('is not proof when %s fails to open for anything but ENOENT', async (which) => {
+    const unreadable = which === 'the running home' ? runningRoot : path.dirname(path.dirname(accountPath));
+    const realStat = fs.promises.stat.bind(fs.promises) as (...args: unknown[]) => Promise<unknown>;
+    vi.spyOn(fs.promises, 'stat').mockImplementation((async (...args: unknown[]) => {
+      if (path.resolve(String(args[0])) === unreadable) throw Object.assign(new Error('EACCES: stubbed by the test'), { code: 'EACCES' });
+      return realStat(...args);
+    }) as unknown as typeof fs.promises.stat);
+
+    await expect(answer([accountPath])).resolves.toEqual({ gone: false, refusedBy: 'root_unreadable' });
+  });
+
+  it('names no usable path and a recorded file that is there as their own reasons', async () => {
+    await expect(answer([])).resolves.toEqual({ gone: false, refusedBy: 'no_path' });
+    writeTranscript(accountPath);
+    await expect(answer([accountPath])).resolves.toEqual({ gone: false, refusedBy: 'recorded_path' });
+  });
+
+  it.runIf(process.platform === 'win32')('is not proof for a Linux path, which names no file on Windows', async () => {
+    const linuxPath = `/home/dev/.claude/projects/-home-dev-app/${TRANSCRIPT_FILE_NAME}`;
+    await expect(answer([linuxPath])).resolves.toEqual({ gone: false, refusedBy: 'no_path' });
+  });
+
+  it('is not proof for a distro whose recorded root is missing: its own CLAUDE_CONFIG_DIR is not known here', async () => {
+    const homeUnc = path.join(workDir, 'distro-home');
+    fs.mkdirSync(path.join(homeUnc, '.claude', 'projects', '-other-project'), { recursive: true });
+    const place: CliPlace = {
+      kind: 'wsl',
+      distro: 'Ubuntu',
+      facts: { distro: 'Ubuntu', homeLinux: '/home/dev', homeUnc, uncRoot: workDir, interactivePath: '', env: {}, networkingMode: 'unknown' },
+    };
+    // The running home is there and empty, and that alone decides nothing in a distro.
+    await expect(answer([accountPath], place)).resolves.toEqual({ gone: false, refusedBy: 'no_root' });
   });
 });

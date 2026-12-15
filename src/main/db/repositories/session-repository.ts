@@ -20,7 +20,7 @@ import { writeTransaction } from '../transaction';
  * fillTranscriptPath the SessionStart hook's.
  */
 type SessionInsertInput = Omit<SessionRecord,
-  'total_cost_usd' | 'total_input_tokens' | 'total_output_tokens' | 'model_id' | 'model_display_name' | 'used_percentage' | 'applied_model' | 'applied_effort' | 'total_duration_ms' | 'tool_call_count' | 'lines_added' | 'lines_removed' | 'files_changed' | 'tool_breakdown' | 'compaction_count' | 'last_pty_cols' | 'last_pty_rows' | 'result_tokens_read_at' | 'transcript_path' | 'cli_target' | 'start_head_sha' | 'launch_failed_at' | 'agent_never_ran_at' | 'prompt_owed_swimlane_id' | 'owed_messages' | 'queued_at' | 'start_blocked_reason' | 'open_turn' | 'carried_owner_turn'
+  'total_cost_usd' | 'total_input_tokens' | 'total_output_tokens' | 'model_id' | 'model_display_name' | 'used_percentage' | 'applied_model' | 'applied_effort' | 'total_duration_ms' | 'tool_call_count' | 'lines_added' | 'lines_removed' | 'files_changed' | 'tool_breakdown' | 'compaction_count' | 'last_pty_cols' | 'last_pty_rows' | 'result_tokens_read_at' | 'transcript_path' | 'cli_target' | 'start_head_sha' | 'launch_failed_at' | 'agent_never_ran_at' | 'conversation_missing_at' | 'prompt_owed_swimlane_id' | 'owed_messages' | 'queued_at' | 'start_blocked_reason' | 'open_turn' | 'carried_owner_turn'
 > & { cli_target?: string | null; start_head_sha?: string | null; transcript_path?: string | null };
 
 /**
@@ -302,6 +302,7 @@ export class SessionRepository {
       compaction_count: 0,
       launch_failed_at: null,
       agent_never_ran_at: null,
+      conversation_missing_at: null,
       prompt_owed_swimlane_id: null,
       owed_messages: null,
       queued_at: queuedAt,
@@ -886,6 +887,11 @@ export class SessionRepository {
   /** Mark a fresh launch as never having started (`SessionRecord.launch_failed_at`). */
   markLaunchFailed(id: string): void {
     this.db.prepare('UPDATE sessions SET launch_failed_at = ? WHERE id = ?').run(new Date().toISOString(), id);
+  }
+
+  /** Mark a resume whose conversation is gone, by its CLI's word and its missing transcript (`SessionRecord.conversation_missing_at`). */
+  markConversationMissing(id: string): void {
+    this.db.prepare('UPDATE sessions SET conversation_missing_at = ? WHERE id = ?').run(new Date().toISOString(), id);
   }
 
   /** Record why this start never reached an agent (`SessionRecord.start_blocked_reason`). */

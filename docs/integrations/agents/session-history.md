@@ -436,8 +436,8 @@ it is over the 6,000-character cap. See [How the resume prompt arrives](../../ar
 > SessionStart hook payload, or the copy on the session row). A deleted conversation also
 > needs the adapter's own proof (`AgentAdapter.proveConversationGone`): for Claude, the reported
 > file and the one every reader would open (the locator's, which looks past the cwd) both ENOENT,
-> the projects folder above readable, and no project folder
-> holding the file; for Gemini, the hook-reported chat missing and no project's `chats` folder
+> and no project folder holding the file, in the reported path's home or in the one the resume runs
+> in, at least one of them searched; for Gemini, the hook-reported chat missing and no project's `chats` folder
 > under Gemini's `tmp` holding a file for the id. Absence of evidence is never evidence, so a missing report leaves today's
 > behavior untouched, which is exactly what keeps the mocked resumes below passing. A wrong
 > verdict costs a new conversation, never data: the old record is kept and the new one opens on a

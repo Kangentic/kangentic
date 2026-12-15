@@ -2495,7 +2495,14 @@ in one Sentry org, one triage surface.
   conversation was written on. An override, or a signed-out or `replaced` conversation account, puts a resume on
   another account, whose config folder holds no such conversation. `changed` says the accounts
   differ, not that the difference lost the conversation. `none` is an agent with no accounts.
-  None of them carries a path or an account id. The stat runs after the cwd migration, so
+  `resume_gone_check` is which step of the adapter's proof that the conversation is gone refused
+  (`ConversationGoneRefusal`, Claude today), sent only when the check asked for the proof and it did
+  not hold: `no_path` (no reported path this computer can look up), `recorded_path` (the recorded
+  file is there, or its absence is not proven), `running_home` (the home this resume runs in may
+  hold it), `other_home` (another home does), `root_unreadable` (a projects folder could not be
+  listed), `no_root` (neither projects folder exists, so nothing was searched) or `error` (the proof
+  threw). Sentry DESKTOP-7D's events fit two of these and could not say which. It decides nothing.
+  None of these tags carries a path or an account id. The stat runs after the cwd migration, so
   `resume_cwd: moved` with `resume_transcript: missing` can be a file the migration moved, not a
   deleted conversation. Only the two task spawn chokepoints run the check, so a workflow agent's
   resume and a Command Terminal's Earlier conversation carry no `resume_*` tags.

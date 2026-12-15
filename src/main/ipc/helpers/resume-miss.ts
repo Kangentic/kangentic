@@ -2,7 +2,7 @@ import { agentRegistry } from '../../agent/agent-registry';
 import { getProjectDb } from '../../db/database';
 import { SessionRepository } from '../../db/repositories/session-repository';
 import { hostOfRecord } from '../../remote/record-host';
-import { lineageHadTurns, resolveResumeLineage } from '../../transition-engine/resume-conversation-guard';
+import { lineageHadTurns, lineageTranscriptsMissing, resolveResumeLineage } from '../../transition-engine/resume-conversation-guard';
 import type { IpcContext } from '../ipc-context';
 import { withTaskLock } from '../task-lifecycle-lock';
 import { handlerStepReporter } from './handler-step-report';
@@ -19,8 +19,11 @@ import { handlerStepReporter } from './handler-step-report';
  * and the CLI's own words on this resume are what decide.
  *
  * The turns check stays, on the write and not only on the verdict: a moved project
- * prints the same line, and a mark would replay the prompt into a conversation
- * that ran, so a miss with turns stays unmarked and resumes as before.
+ * prints the same line, and that mark would replay the prompt into a conversation
+ * that ran. A miss with turns gets a mark of its own instead, and only when every
+ * transcript the agent reported is confirmed missing (`conversation_missing_at`,
+ * Sentry DESKTOP-7D): the next start is fresh with a recap. With a transcript on
+ * disk, or none ever reported, it stays unmarked and resumes as before.
  *
  * Runs after the pause, because the report's read of the output is still pending
  * when the pause is accepted. It awaits that read itself: `mayRetryLaunch` returns
@@ -38,7 +41,8 @@ import { handlerStepReporter } from './handler-step-report';
  *
  * - `marked`: the next start is fresh, so the retry runs.
  * - `left_unmarked`: a miss this record still owns, kept unmarked because its lineage
- *   had turns or because of doubt (no adapter, no project path, no agent session id).
+ *   had turns and its transcript is not confirmed missing, or because of doubt (no
+ *   adapter, no project path, no agent session id).
  *   On a resume, the retry would run the same `--resume` and get the same answer
  *   (DESKTOP-2M), so the task gets the notice instead. A fresh launch keeps its retry.
  * - `host_retry`: a miss on an SSH host, kept unmarked, whose retry runs: its check asks
@@ -74,9 +78,15 @@ export async function markResumeMiss(
         retiringRecordId: sessionId,
         resumedAgentSessionId: latest.agent_session_id,
       });
-      if (lineageHadTurns({ adapter, agentSessionId: latest.agent_session_id, records: lineage, projectPath })) {
-        console.log(`[AGENT-LAUNCH] session=${sessionId.slice(0, 8)} resume found no conversation and the lineage has turns, so it stays unmarked and is not retried`);
-        return 'left_unmarked';
+      const lineageParams = { adapter, agentSessionId: latest.agent_session_id, records: lineage, projectPath };
+      if (lineageHadTurns(lineageParams)) {
+        if (!(await lineageTranscriptsMissing(lineageParams))) {
+          console.log(`[AGENT-LAUNCH] session=${sessionId.slice(0, 8)} resume found no conversation and the lineage has turns, so it stays unmarked and is not retried`);
+          return 'left_unmarked';
+        }
+        sessionRepo.markConversationMissing(sessionId);
+        console.log(`[AGENT-LAUNCH] session=${sessionId.slice(0, 8)} resume found no conversation and its transcript is gone, so the next start is fresh with a recap`);
+        return 'marked';
       }
       sessionRepo.markLaunchFailed(sessionId);
       console.log(`[AGENT-LAUNCH] session=${sessionId.slice(0, 8)} resume found no conversation and the lineage has no turns, so the next start is fresh`);

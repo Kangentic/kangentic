@@ -234,6 +234,8 @@ function resumeEvidenceTagsOf(session: ManagedSession): Record<string, string> {
     ...(evidence.account ? { resume_account: evidence.account } : {}),
     ...(evidence.transcriptFolder ? { resume_transcript_folder: evidence.transcriptFolder } : {}),
     ...(evidence.transcriptMessages ? { resume_transcript_messages: evidence.transcriptMessages } : {}),
+    // Which step of the proof that the conversation is gone refused (DESKTOP-7D).
+    ...(evidence.goneCheck ? { resume_gone_check: evidence.goneCheck } : {}),
   };
 }
 

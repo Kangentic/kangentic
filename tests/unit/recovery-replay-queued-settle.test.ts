@@ -189,6 +189,7 @@ describe('a recovered replay that queues behind a full column', () => {
       prompt: OWED,
       prompt_owed_swimlane_id: laneId,
       agent_never_ran_at: null,
+      conversation_missing_at: null,
     });
   });
 

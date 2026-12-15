@@ -89,6 +89,11 @@
  *   carry    without the file, ExitPlanMode opened "Exit plan mode? Claude wants to exit plan
  *            mode" with no plan; with it copied in, the usual plan dialog on the account's copy.
  *
+ * Transcript carry (GitHub #1269): `--carry-transcript` resumes a conversation on a home that does
+ * not share `projects` with the one that holds it, without and then with the transcript copied in.
+ * Measured 2026-12-15 on Claude Code 2.1.347, Windows 11, print mode: without it, "No conversation
+ * found with session ID" and exit 1; with it, the resume sent the first run's prompt again.
+ *
  * Tool results (task #1136): `--layouts control,real,protected-junction --target tool-results
  * --permission-modes default [--copy-from tool-results|captures]`. The probe's `snap` tool returns an
  * inline image, as a Kangentic screenshot tool does, and writes the same bytes to
@@ -283,6 +288,7 @@ class FakeAnthropicApi {
     this.layoutResults = [];
     this.layoutPaths = [];
     this.requests = [];
+    this.userTexts = [];
     this.toolNamesSeen = new Set();
     this.server = http.createServer((request, response) => this.handle(request, response));
   }
@@ -304,6 +310,7 @@ class FakeAnthropicApi {
     this.layoutPaths = [];
     this.snapSpill = null;
     this.requests = [];
+    this.userTexts = [];
   }
 
   handle(request, response) {
@@ -339,6 +346,7 @@ class FakeAnthropicApi {
         ? [message.content]
         : (message.content ?? []).filter((block) => block.type === 'text').map((block) => block.text))
       .join('\n');
+    this.userTexts.push(userText);
     // Claude can follow a tool result with a user message of its own (a context
     // note), so the results are every user block after the last assistant turn.
     const lastAssistant = messages.map((message) => message.role).lastIndexOf('assistant');
@@ -841,6 +849,55 @@ async function runPlanCarry(claude, api, port, version, copyFirst) {
   return record;
 }
 
+/**
+ * `--carry-transcript`: a conversation held on home A (the sandboxed ~/.claude), then resumed on
+ * home B, whose `projects` is its own and not a link to A's. Run without and then with A's
+ * transcript copied under the same project folder name. `resumedWithHistory` is whether the
+ * request the resume sent carried the first run's prompt.
+ */
+async function runTranscriptCarry(claude, api, port, version, copyFirst) {
+  const root = makeSandbox('kangentic-transcript-carry-probe-');
+  const runDir = path.join(root, 'project');
+  fs.mkdirSync(runDir);
+  const homeA = buildLayout(root, 'control', 'plan', runDir);
+  const homeB = path.join(root, 'account');
+  fs.mkdirSync(path.join(homeB, 'projects'), { recursive: true });
+  writeTrustedState(path.join(homeB, '.claude.json'), runDir);
+  const settingsPath = path.join(root, 'settings.json');
+  fs.writeFileSync(settingsPath, JSON.stringify({}));
+  const common = ['--settings', settingsPath, '--setting-sources', 'project,local', '--strict-mcp-config', '--model', 'haiku'];
+  const sessionId = require('node:crypto').randomUUID();
+
+  api.reset();
+  const first = await runPrintCommand(claude, ['-p', 'CARRY-FIRST-PROMPT: say ok.', '--session-id', sessionId, ...common], runDir, layoutEnvironment(port, homeA));
+  const projectsA = path.join(homeA.claudeHome, 'projects');
+  const projectFolder = fs.existsSync(projectsA)
+    ? fs.readdirSync(projectsA).find((folder) => fs.existsSync(path.join(projectsA, folder, `${sessionId}.jsonl`))) ?? null
+    : null;
+  if (copyFirst && projectFolder) {
+    fs.mkdirSync(path.join(homeB, 'projects', projectFolder), { recursive: true });
+    fs.copyFileSync(path.join(projectsA, projectFolder, `${sessionId}.jsonl`), path.join(homeB, 'projects', projectFolder, `${sessionId}.jsonl`));
+  }
+
+  api.reset();
+  const resume = await runPrintCommand(claude, ['-p', 'CARRY-SECOND-PROMPT: say ok.', '--resume', sessionId, ...common], runDir, layoutEnvironment(port, { ...homeA, configDir: homeB }));
+  const record = {
+    at: new Date().toISOString(),
+    platform: process.platform,
+    version,
+    scenario: copyFirst ? 'transcript-copied' : 'transcript-missing',
+    firstRun: { exitCode: first.exitCode, transcriptWritten: projectFolder !== null },
+    resumedWithHistory: api.userTexts.some((text) => text.includes('CARRY-FIRST-PROMPT') && text.includes('CARRY-SECOND-PROMPT')),
+    resume,
+  };
+  try {
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  } catch (error) {
+    record.cleanup = `left ${root}: ${error.code}`;
+  }
+  return record;
+}
+
 // ---------------------------------------------------------------------------
 // One run.
 // ---------------------------------------------------------------------------
@@ -1088,10 +1145,11 @@ async function main() {
   const version = (versionResult.stdout ?? '').trim().split(' ')[0];
   const api = new FakeAnthropicApi();
   const port = await api.listen();
-  if (process.argv.includes('--carry')) {
+  if (process.argv.includes('--carry') || process.argv.includes('--carry-transcript')) {
+    const runCarry = process.argv.includes('--carry-transcript') ? runTranscriptCarry : runPlanCarry;
     try {
       for (const copyFirst of [false, true]) {
-        const line = JSON.stringify(await runPlanCarry(claude, api, port, version, copyFirst));
+        const line = JSON.stringify(await runCarry(claude, api, port, version, copyFirst));
         console.log(line);
         if (outPath) fs.appendFileSync(outPath, line + '\n');
       }
