@@ -464,7 +464,7 @@ msgstr "Оригинал"
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 #, fuzzy
 msgid "Paste a Figma, claude.ai or any link"
-msgstr "Вставьте ссылку на Figma, claude.ai или любую другую"
+msgstr "Вставьте ссылку на Figma, claude.ai или другую"
 
 #: src/renderer/components/artifacts/ArtifactsField.tsx
 #, fuzzy

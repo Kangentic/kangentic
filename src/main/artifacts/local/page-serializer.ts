@@ -8,7 +8,10 @@
  */
 
 import type { Session, WebFrameMain } from 'electron';
+import { msg } from '@lingui/core/runtime-macro';
 import { closedCssText, cssPieces, cssText, withImportsRead } from '../../agent/shared/css-pieces';
+import { translateText } from '../../i18n/main-i18n';
+import { escapeHtml } from '../../shared/escape-html';
 
 const MAX_SNAPSHOT_IMAGES = 80;
 /** Of the pictures and fonts its stylesheets load, beside the page's own images. */
@@ -35,8 +38,9 @@ const PLAIN_MEDIA_TYPE = /^[a-z0-9][a-z0-9.+-]*\/[a-z0-9][a-z0-9.+-]*$/i;
  * A web component's shadow root is copied as a declarative one, with its own styles in
  * it: without it a menu that its component keeps closed is drawn open. What a frame
  * embeds is another page and is not copied, so each frame a person could see becomes a
- * box its size that says so and names the site, never a gap. Kangentic's own marks on
- * a page open in a Browser pane are left out (`ANNOTATION_LAYER_HOST_ATTRIBUTE`,
+ * box its size, never a gap. This script has no translations, so it leaves the box empty
+ * with the site's name on it, and main writes what it says (`inlineFiles`). Kangentic's
+ * own marks on a page open in a Browser pane are left out (`ANNOTATION_LAYER_HOST_ATTRIBUTE`,
  * `MARK_OUTLINE_ATTRIBUTE` in the renderer's Browser pane).
  */
 export const SERIALIZE_PAGE_SCRIPT = `(async () => {
@@ -120,12 +124,11 @@ export const SERIALIZE_PAGE_SCRIPT = `(async () => {
     try { const url = new URL(address, document.baseURI); if (address && /^https?:$/.test(url.protocol)) host = url.hostname; } catch {}
     const computed = getComputedStyle(live);
     const box = document.createElement('div');
-    box.setAttribute('data-kangentic-left-out', '');
+    box.setAttribute('data-kangentic-left-out', host);
     for (const name of ['position', 'top', 'left', 'margin', 'float', 'z-index', 'transform', 'vertical-align']) box.style.setProperty(name, computed.getPropertyValue(name));
     box.style.cssText += ';box-sizing:border-box;flex:none;overflow:hidden;align-items:center;justify-content:center;text-align:center;padding:4px;'
       + 'border:1px dashed #8c959f;background:#f6f8fa;color:#57606a;font:13px/1.4 system-ui,sans-serif;'
       + 'display:' + (computed.display.startsWith('inline') ? 'inline-flex' : 'flex') + ';width:' + live.offsetWidth + 'px;height:' + live.offsetHeight + 'px';
-    box.textContent = 'Embedded content was not copied' + (host ? ' (' + host + ')' : '');
     node.replaceWith(box);
   });
   const frameset = clone.querySelector('frameset');
@@ -306,6 +309,11 @@ function underConditions(css: string, conditions: readonly string[]): string {
   return conditions.reduceRight((inner, condition) => `${condition} {\n${inner}\n}`, css);
 }
 
+/** What the box in place of an embedded frame says, in the app's language. `host` is empty for a frame with no web address. */
+function leftOutText(host: string): string {
+  return translateText(host === '' ? msg`Embedded content was not copied` : msg`Embedded content was not copied (${{ host }})`);
+}
+
 /**
  * The page as one file: each image it drew, and each picture and font its styles drew with, fetched
  * through the page's own jar and written in as a data URL. A file that does not come back is left out.
@@ -424,7 +432,9 @@ export async function inlineFiles(session: Session, page: SerializedPage): Promi
   const attributeTexts = written.slice(sheets.length).map((text) => text.replace(/&/g, '&amp;').replace(/"/g, '&quot;'));
 
   // One pass over the page. A token past the image cap, or one whose image did not come back, is left blank.
-  return page.html.replace(/"kng-(image|style)-(\d+)"|<style data-kng="(\d+)"><\/style>/g, (token, kind: string | undefined, number: string, root: string) => {
+  const places = /"kng-(image|style)-(\d+)"|<style data-kng="(\d+)"><\/style>|(<div data-kangentic-left-out="([^"]*)"[^>]*>)<\/div>/g;
+  return page.html.replace(places, (token, kind: string | undefined, number: string, root: string, box: string | undefined, host: string) => {
+    if (box !== undefined) return `${box}${escapeHtml(leftOutText(host))}</div>`;
     if (kind === undefined) return `<style>${sheetTexts.get(Number(root)) ?? ''}</style>`;
     const index = Number(number);
     if (kind === 'style') return index < attributeTexts.length ? `"${attributeTexts[index]}"` : token;

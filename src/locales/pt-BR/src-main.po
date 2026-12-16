@@ -62,6 +62,12 @@ msgstr "{configPath} não é um JSON ao qual o Kangentic possa adicionar seu ser
 msgid "{count, plural, one {# agent needs you} other {# agents need you}}"
 msgstr "{count, plural, one {# agente precisa de você} many {# de agentes precisam de você} other {# agentes precisam de você}}"
 
+#. editButton is the label of the Edit button in the Artifacts view, already translated.
+#: src/main/artifacts/local/artifact-originals.ts
+#, fuzzy
+msgid "{editButton} asks the agent to rebuild it from Figma."
+msgstr "{editButton} pede ao agente para recriá-lo a partir do Figma."
+
 #: src/main/notifications/custom-sound.ts
 #, fuzzy
 msgid "{fileName} is {megabytes} MB, over the 2 MB limit"
@@ -72,6 +78,16 @@ msgstr "{fileName} tem {megabytes} MB, acima do limite de 2 MB"
 msgid "{fileName} is not a wav, mp3, ogg or m4a file"
 msgstr "{fileName} não é um arquivo wav, mp3, ogg ou m4a"
 
+#: src/main/artifacts/local/claude-canvas-original.ts
+#, fuzzy
+msgid "{leftOut, plural, one {# more board} other {# more boards}}"
+msgstr "{leftOut, plural, one {Mais # quadro} many {Mais # de quadros} other {Mais # quadros}}"
+
+#: src/main/artifacts/local/claude-canvas-original.ts
+#, fuzzy
+msgid "{leftOut, plural, one {This canvas has # more board than a copy can hold.} other {This canvas has # more boards than a copy can hold.}}"
+msgstr "{leftOut, plural, one {Este canvas tem # quadro a mais do que uma cópia comporta.} many {Este canvas tem # de quadros a mais do que uma cópia comporta.} other {Este canvas tem # quadros a mais do que uma cópia comporta.}}"
+
 #: src/main/notifications/desktop-notifier.ts
 #, fuzzy
 msgid "{place}. Stalled: {reason}"
@@ -81,6 +97,12 @@ msgstr "{place}. Travado: {reason}"
 #, fuzzy
 msgid "{place}. Waiting on you: {reason}"
 msgstr "{place}. Aguardando você: {reason}"
+
+#. playButton is the label of the Play button on the board, already translated.
+#: src/main/artifacts/local/claude-canvas-original.ts
+#, fuzzy
+msgid "{playButton} opens the canvas on claude.ai."
+msgstr "{playButton} abre o canvas no claude.ai."
 
 #: src/main/config/board-config/config-helpers.ts
 #, fuzzy
@@ -510,6 +532,26 @@ msgstr "O Droid não transmite telemetria em tempo real para o Kangentic.\n"
 msgid "Droid needs Node.js to run a workflow. Install it, then restart Kangentic."
 msgstr "O Droid precisa do Node.js para executar um fluxo de trabalho. Instale-o e reinicie o Kangentic."
 
+#: src/main/artifacts/local/artifact-originals.ts
+#, fuzzy
+msgid "Edit"
+msgstr "Editar"
+
+#: src/main/artifacts/local/page-serializer.ts
+#, fuzzy
+msgid "Embedded content was not copied"
+msgstr "O conteúdo incorporado não foi copiado"
+
+#: src/main/artifacts/local/page-serializer.ts
+#, fuzzy
+msgid "Embedded content was not copied ({host})"
+msgstr "O conteúdo incorporado não foi copiado ({host})"
+
+#: src/main/artifacts/local/artifact-originals.ts
+#, fuzzy
+msgid "Figma file: {address}"
+msgstr "Arquivo do Figma: {address}"
+
 #: src/main/boards/adapters/obsidian/vault-reader.ts
 #, fuzzy
 msgid "Folder not found: {folder}"
@@ -863,6 +905,11 @@ msgstr "O Ollama não envia telemetria em tempo real ao Kangentic."
 msgid "Open in default browser"
 msgstr "Abrir no navegador padrão"
 
+#: src/main/artifacts/local/claude-canvas-original.ts
+#, fuzzy
+msgid "Other pages"
+msgstr "Outras páginas"
+
 #: src/main/agent/adapters/warp/warp-adapter.ts
 #, fuzzy
 msgid "Oz CLI does not report live telemetry to Kangentic.\n"
@@ -927,6 +974,11 @@ msgstr "O token de acesso pessoal não pode ficar vazio."
 #, fuzzy
 msgid "planExitTarget references unknown column \"{columnName}\". Cleared."
 msgstr "planExitTarget faz referência à coluna desconhecida \"{columnName}\". Valor removido."
+
+#: src/main/artifacts/local/claude-canvas-original.ts
+#, fuzzy
+msgid "Play"
+msgstr "Reproduzir"
 
 #: src/main/db/global-db-dialog.ts
 #, fuzzy
@@ -1068,6 +1120,11 @@ msgstr "O arquivo não é um objeto JSON."
 msgid "The host is not connected."
 msgstr "O host não está conectado."
 
+#: src/main/artifacts/local/claude-canvas-original.ts
+#, fuzzy
+msgid "The list of this canvas's boards could not be read, so a board on another of its pages is not here."
+msgstr "Não foi possível ler a lista de quadros deste canvas, portanto um quadro em outra de suas páginas não está aqui."
+
 #: src/main/remote/remote-board-config.ts
 #, fuzzy
 msgid "The log has the details."
@@ -1131,6 +1188,21 @@ msgid "This Antigravity session has not reported live telemetry to Kangentic.\n"
 msgstr "Esta sessão do Antigravity não enviou telemetria em tempo real ao Kangentic.\n"
 "Versões mais antigas do agy não oferecem suporte a isso; o rodapé da TUI do agy\n"
 "mostra o modelo e o esforço ativos."
+
+#: src/main/artifacts/local/claude-canvas-original.ts
+#, fuzzy
+msgid "This board could not be copied. claude.ai did not show it in time."
+msgstr "Não foi possível copiar este quadro. O claude.ai não o exibiu a tempo."
+
+#: src/main/artifacts/local/claude-canvas-original.ts
+#, fuzzy
+msgid "This board could not be copied. It is larger than 25 MB."
+msgstr "Não foi possível copiar este quadro. Ele tem mais de 25 MB."
+
+#: src/main/artifacts/local/claude-canvas-original.ts
+#, fuzzy
+msgid "This board could not be copied. The boards before it fill the 80 MB a copy may hold."
+msgstr "Não foi possível copiar este quadro. Os quadros anteriores ocupam os 80 MB que uma cópia pode conter."
 
 #: src/main/boards/adapters/trello/ipc-handlers.ts
 #: src/main/boards/adapters/trello/oauth.ts

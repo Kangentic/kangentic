@@ -14,6 +14,8 @@
  */
 
 import type { WebContents, WebFrameMain } from 'electron';
+import type { MessageDescriptor } from '@lingui/core';
+import { msg, plural } from '@lingui/core/runtime-macro';
 import { beforeBodyEnd } from '../../../artifact-viewer/board-height-reporter';
 import {
   MAX_BOARD_TITLE_LENGTH, MAX_CANVAS_BOARDS, PAGE_ENTRY_FILE, isRecord, validateCanvasManifest,
@@ -21,6 +23,7 @@ import {
 import { MAX_ARTIFACT_FILE_BYTES, MAX_ARTIFACT_VERSION_BYTES } from '../../../shared/artifacts/local-artifacts';
 import { RefusalError } from '../../../shared/error-reporting/refusal';
 import { allowedBoardWidth, canvasManifestFile } from './canvas-manifest-file';
+import { translateText } from '../../i18n/main-i18n';
 import { escapeHtml } from '../../shared/escape-html';
 import { wrapperPage } from './file-originals';
 import type { ArtifactFileInput } from './local-artifact-store';
@@ -74,6 +77,7 @@ function boardTitle(...candidates: unknown[]): string {
     const title = candidate.replace(/[\p{Cc}\s]+/gu, ' ').trim().slice(0, MAX_BOARD_TITLE_LENGTH).trim();
     if (title !== '') return title;
   }
+  // English in every language: it is saved as the board's title, and an agent reads it back.
   return 'Board';
 }
 
@@ -125,14 +129,22 @@ function boardFileName(index: number): string {
   return index === 0 ? PAGE_ENTRY_FILE : `board-${String(index + 1).padStart(2, '0')}.html`;
 }
 
-/** A board that says in words what it stands for. Never a blank box. */
-function noticePage(title: string, reason: string): Buffer {
-  return wrapperPage(title, `<div class="link">${escapeHtml(reason)}<br><br>Play opens the canvas on claude.ai.</div>`);
+/**
+ * A board that says in words what it stands for. Never a blank box. The page is saved, so it
+ * keeps the language the app ran in when the canvas was copied.
+ */
+function noticePage(title: string, reason: MessageDescriptor): Buffer {
+  const playButton = translateText(msg`Play`);
+  const nextStep = translateText(msg({
+    message: '{playButton} opens the canvas on claude.ai.',
+    comment: 'playButton is the label of the Play button on the board, already translated.',
+  }), { playButton });
+  return wrapperPage(title, `<div class="link">${escapeHtml(translateText(reason))}<br><br>${escapeHtml(nextStep)}</div>`);
 }
 
-const NOT_READ = 'This board could not be copied. claude.ai did not show it in time.';
-const TOO_LARGE = 'This board could not be copied. It is larger than 25 MB.';
-const NO_ROOM = 'This board could not be copied. The boards before it fill the 80 MB a copy may hold.';
+const NOT_READ = msg`This board could not be copied. claude.ai did not show it in time.`;
+const TOO_LARGE = msg`This board could not be copied. It is larger than 25 MB.`;
+const NO_ROOM = msg`This board could not be copied. The boards before it fill the 80 MB a copy may hold.`;
 
 /** How many of a canvas's boards a copy reads. Past the limit, the last place says how many were left out. */
 function boardsToRead(boards: readonly ClaudeBoard[]): ClaudeBoard[] {
@@ -148,12 +160,21 @@ function boardsToRead(boards: readonly ClaudeBoard[]): ClaudeBoard[] {
 export function canvasOriginalFiles(boards: readonly ClaudeBoard[], pages: ReadonlyMap<string, string | null>, listRead: boolean): ArtifactFileInput[] {
   const entries: { title: string; width: number; page: string | null | undefined }[] = boardsToRead(boards)
     .map((board) => ({ title: board.title, width: board.width, page: pages.get(board.file) }));
-  const notices: { title: string; reason: string }[] = [];
+  const notices: { title: MessageDescriptor; reason: MessageDescriptor }[] = [];
   const leftOut = boards.length - entries.length;
   if (leftOut > 0) {
-    notices.push({ title: `${leftOut} more boards`, reason: `This canvas has ${leftOut} more boards than a copy can hold.` });
+    notices.push({
+      title: msg`${plural({ leftOut }, { one: '# more board', other: '# more boards' })}`,
+      reason: msg`${plural({ leftOut }, {
+        one: 'This canvas has # more board than a copy can hold.',
+        other: 'This canvas has # more boards than a copy can hold.',
+      })}`,
+    });
   } else if (!listRead && entries.length < MAX_CANVAS_BOARDS) {
-    notices.push({ title: 'Other pages', reason: 'The list of this canvas\'s boards could not be read, so a board on another of its pages is not here.' });
+    notices.push({
+      title: msg`Other pages`,
+      reason: msg`The list of this canvas's boards could not be read, so a board on another of its pages is not here.`,
+    });
   }
 
   // Set aside first, so a notice always fits whatever the boards take.
@@ -172,8 +193,10 @@ export function canvasOriginalFiles(boards: readonly ClaudeBoard[], pages: Reado
   const listedBoards = entries.map((entry, index) => ({ file: boardFileName(index), title: entry.title, width: entry.width }));
   for (const notice of notices) {
     const path = boardFileName(files.length);
-    files.push({ path, bytes: noticePage(notice.title, notice.reason) });
-    listedBoards.push({ file: path, title: notice.title, width: DEFAULT_BOARD_WIDTH });
+    // Held to a title's length: a longer one fails the manifest check below, and the whole copy with it.
+    const title = boardTitle(translateText(notice.title));
+    files.push({ path, bytes: noticePage(title, notice.reason) });
+    listedBoards.push({ file: path, title, width: DEFAULT_BOARD_WIDTH });
   }
 
   const manifest = { boards: listedBoards };

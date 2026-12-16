@@ -39,10 +39,17 @@ import { I18N_UNCONVERTED_TOAST_FILES } from './helpers/i18n-unconverted-toast-f
 // object built in a variable first (`const toast = { title: 'Saved' }; addToast(toast)`), and a
 // shorthand field bound to a literal const (`addToast({ title, message })`).
 //
+// A third scan covers the pages main writes to disk for an artifact (src/main/artifacts/), which the
+// Artifacts view draws. Words outside a tag in the body handed to `wrapperPage(title, body)`, or in the
+// literal handed to `escapeHtml(...)`, are hard-coded. A sentence handed to a function that builds the
+// page is out of its reach: type that parameter `MessageDescriptor`, as `noticePage` does, and tsc
+// refuses a plain string.
+//
 // The scans parse the TSX AST, as native-title.test.ts does.
 
 const REPO_ROOT = path.resolve(__dirname, '../..');
 const RENDERER_ROOT = path.join(REPO_ROOT, 'src/renderer');
+const ARTIFACTS_ROOT = path.join(REPO_ROOT, 'src/main/artifacts');
 const EXEMPT_DIRECTORY = 'src/renderer/components/debug/';
 const MARKER = 'i18n-ok';
 
@@ -59,7 +66,7 @@ const HAS_LETTER = /\p{L}/u;
 
 interface HardcodedTextSite {
   line: number;
-  kind: 'jsx-text' | 'jsx-expression' | 'prop' | 'module-scope-t' | 'toast';
+  kind: 'jsx-text' | 'jsx-expression' | 'prop' | 'module-scope-t' | 'toast' | 'saved-page';
   text: string;
 }
 
@@ -196,6 +203,42 @@ function literalTexts(expression: ts.Expression, constantText: ConstantLookup = 
     if (operator === ts.SyntaxKind.PlusToken) return [...textsOf(expression.left), ...textsOf(expression.right)];
   }
   return [];
+}
+
+/** The calls that write text into a saved page, and which argument holds it. */
+const SAVED_PAGE_CALL_ARGUMENT = new Map([['wrapperPage', 1], ['escapeHtml', 0]]);
+
+/** A template as one string, so a tag split around a placeholder still reads as a tag. */
+function withPlaceholdersBlank(expression: ts.Expression): ts.Expression | string {
+  if (!ts.isTemplateExpression(expression)) return expression;
+  return [expression.head.text, ...expression.templateSpans.map((span) => span.literal.text)].join('0');
+}
+
+/** Every literal in one file's source that puts words on a page main saves. */
+function scanSavedPageSource(fileLabel: string, source: string): HardcodedTextSite[] {
+  const sourceFile = ts.createSourceFile(fileLabel, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const lines = source.split('\n');
+  const constantText = constantLookup(sourceFile, lines, () => undefined);
+  const sites: HardcodedTextSite[] = [];
+  const visit = (node: ts.Node): void => {
+    if (ts.isCallExpression(node)) {
+      const argumentIndex = SAVED_PAGE_CALL_ARGUMENT.get(calleeName(node.expression) ?? '');
+      const argument = argumentIndex === undefined ? undefined : node.arguments[argumentIndex];
+      if (argument) {
+        const whole = withPlaceholdersBlank(argument);
+        const words = (typeof whole === 'string' ? [whole] : literalTexts(whole, constantText))
+          .map((html) => html.replace(/<[^>]*>|&[a-z0-9#]+;/gi, ' '))
+          .find((text) => HAS_LETTER.test(text));
+        const line = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line;
+        if (words !== undefined && !hasOptOutMarker(lines, line, MARKER)) {
+          sites.push({ line: line + 1, kind: 'saved-page', text: words.trim().replace(/\s+/g, ' ').slice(0, 60) });
+        }
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return sites;
 }
 
 function tagNameOf(element: ts.JsxOpeningElement | ts.JsxSelfClosingElement, sourceFile: ts.SourceFile): string {
@@ -420,6 +463,35 @@ describe('literal toast text detector (fixtures)', () => {
     expect(kinds("dismissToast('Saved');")).toEqual([]);
     // A marker needs its reason.
     expect(kinds("addToast({\n  // i18n-ok:\n  title: 'Kangentic',\n  message: m,\n});")).toEqual(['Kangentic']);
+  });
+});
+
+describe('literal text on the pages main saves for an artifact', () => {
+  const savedPageFiles = collectSourceFiles(ARTIFACTS_ROOT, /\.ts$/);
+
+  it('reads the files that write such a page', () => {
+    const writers = savedPageFiles.filter((filePath) => /\bwrapperPage\(/.test(fs.readFileSync(filePath, 'utf8')));
+    expect(writers.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('has none', () => {
+    const offenders = savedPageFiles.flatMap((filePath) => scanSavedPageSource(filePath, fs.readFileSync(filePath, 'utf8'))
+      .map((site) => `${relativePosix(filePath)}:${site.line} "${site.text}"`));
+    expect(
+      offenders,
+      'Put the words through `translateText(msg...)` (src/main/i18n/main-i18n.ts) when the page is built, '
+      + 'then `escapeHtml` (see .claude/rules/i18n.md). Text that must stay as written takes // i18n-ok: <reason>.',
+    ).toEqual([]);
+  });
+
+  it('tells words from tags, and leaves translated and marked text alone (fixtures)', () => {
+    const texts = (source: string) => scanSavedPageSource('fixture.ts', source).map((site) => site.text);
+    expect(texts('wrapperPage(name, `<div class="link">Figma file: ${escapeHtml(url)}<br>Edit it.</div>`);')).toEqual(['Figma file: 0 Edit it.']);
+    expect(texts("wrapperPage(name, escapeHtml('Not copied'));")).toEqual(['Not copied']);
+    expect(texts("const REASON = 'Not copied';\nescapeHtml(REASON);")).toEqual(['Not copied']);
+    expect(texts('wrapperPage(title, `<div class="center"><img src="${encodeURI(copy)}" alt="">&nbsp;</div>`);')).toEqual([]);
+    expect(texts('wrapperPage(title, `<p>${escapeHtml(translateText(msg\`Not copied\`))}</p>`);')).toEqual([]);
+    expect(texts("// i18n-ok: the product name\nescapeHtml('Kangentic');")).toEqual([]);
   });
 });
 

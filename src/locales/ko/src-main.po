@@ -62,6 +62,12 @@ msgstr "{configPath}은(는) Kangentic이 서버를 추가할 수 있는 JSON이
 msgid "{count, plural, one {# agent needs you} other {# agents need you}}"
 msgstr "{count, plural, other {에이전트 #개가 사용자의 확인을 기다리는 중}}"
 
+#. editButton is the label of the Edit button in the Artifacts view, already translated.
+#: src/main/artifacts/local/artifact-originals.ts
+#, fuzzy
+msgid "{editButton} asks the agent to rebuild it from Figma."
+msgstr "{editButton} 버튼을 누르면 에이전트에게 Figma를 바탕으로 다시 만들도록 요청합니다."
+
 #: src/main/notifications/custom-sound.ts
 #, fuzzy
 msgid "{fileName} is {megabytes} MB, over the 2 MB limit"
@@ -72,6 +78,16 @@ msgstr "{fileName}의 크기가 {megabytes}MB로 2MB 제한을 초과합니다"
 msgid "{fileName} is not a wav, mp3, ogg or m4a file"
 msgstr "{fileName}은(는) wav, mp3, ogg 또는 m4a 파일이 아닙니다"
 
+#: src/main/artifacts/local/claude-canvas-original.ts
+#, fuzzy
+msgid "{leftOut, plural, one {# more board} other {# more boards}}"
+msgstr "{leftOut, plural, other {보드 #개 더 있음}}"
+
+#: src/main/artifacts/local/claude-canvas-original.ts
+#, fuzzy
+msgid "{leftOut, plural, one {This canvas has # more board than a copy can hold.} other {This canvas has # more boards than a copy can hold.}}"
+msgstr "{leftOut, plural, other {이 캔버스에는 사본에 담을 수 있는 것보다 보드가 #개 더 있습니다.}}"
+
 #: src/main/notifications/desktop-notifier.ts
 #, fuzzy
 msgid "{place}. Stalled: {reason}"
@@ -81,6 +97,12 @@ msgstr "{place}. 중단됨: {reason}"
 #, fuzzy
 msgid "{place}. Waiting on you: {reason}"
 msgstr "{place}. 응답 대기 중: {reason}"
+
+#. playButton is the label of the Play button on the board, already translated.
+#: src/main/artifacts/local/claude-canvas-original.ts
+#, fuzzy
+msgid "{playButton} opens the canvas on claude.ai."
+msgstr "{playButton} 버튼을 누르면 claude.ai에서 캔버스가 열립니다."
 
 #: src/main/config/board-config/config-helpers.ts
 #, fuzzy
@@ -510,6 +532,26 @@ msgstr "Droid는 Kangentic에 실시간 원격 분석 데이터를 스트리밍�
 msgid "Droid needs Node.js to run a workflow. Install it, then restart Kangentic."
 msgstr "Droid가 워크플로를 실행하려면 Node.js가 필요합니다. 설치한 후 Kangentic을 다시 시작하세요."
 
+#: src/main/artifacts/local/artifact-originals.ts
+#, fuzzy
+msgid "Edit"
+msgstr "편집"
+
+#: src/main/artifacts/local/page-serializer.ts
+#, fuzzy
+msgid "Embedded content was not copied"
+msgstr "포함된 콘텐츠가 복사되지 않았습니다"
+
+#: src/main/artifacts/local/page-serializer.ts
+#, fuzzy
+msgid "Embedded content was not copied ({host})"
+msgstr "포함된 콘텐츠가 복사되지 않았습니다({host})"
+
+#: src/main/artifacts/local/artifact-originals.ts
+#, fuzzy
+msgid "Figma file: {address}"
+msgstr "Figma 파일: {address}"
+
 #: src/main/boards/adapters/obsidian/vault-reader.ts
 #, fuzzy
 msgid "Folder not found: {folder}"
@@ -863,6 +905,11 @@ msgstr "Ollama는 Kangentic에 실시간 원격 분석 데이터를 보고하지
 msgid "Open in default browser"
 msgstr "기본 브라우저에서 열기"
 
+#: src/main/artifacts/local/claude-canvas-original.ts
+#, fuzzy
+msgid "Other pages"
+msgstr "다른 페이지"
+
 #: src/main/agent/adapters/warp/warp-adapter.ts
 #, fuzzy
 msgid "Oz CLI does not report live telemetry to Kangentic.\n"
@@ -927,6 +974,11 @@ msgstr "개인용 액세스 토큰은 비워 둘 수 없습니다."
 #, fuzzy
 msgid "planExitTarget references unknown column \"{columnName}\". Cleared."
 msgstr "planExitTarget이 알 수 없는 열 \"{columnName}\"을(를) 참조합니다. 값을 지웠습니다."
+
+#: src/main/artifacts/local/claude-canvas-original.ts
+#, fuzzy
+msgid "Play"
+msgstr "재생"
 
 #: src/main/db/global-db-dialog.ts
 #, fuzzy
@@ -1068,6 +1120,11 @@ msgstr "파일이 JSON 객체가 아닙니다."
 msgid "The host is not connected."
 msgstr "호스트가 연결되어 있지 않습니다."
 
+#: src/main/artifacts/local/claude-canvas-original.ts
+#, fuzzy
+msgid "The list of this canvas's boards could not be read, so a board on another of its pages is not here."
+msgstr "이 캔버스의 보드 목록을 읽을 수 없어 다른 페이지에 있는 보드는 여기에 표시되지 않습니다."
+
 #: src/main/remote/remote-board-config.ts
 #, fuzzy
 msgid "The log has the details."
@@ -1131,6 +1188,21 @@ msgid "This Antigravity session has not reported live telemetry to Kangentic.\n"
 msgstr "이 Antigravity 세션은 Kangentic에 실시간 원격 분석을 보고하지 않았습니다.\n"
 "이전 agy 버전은 이를 지원하지 않습니다. 활성 모델과 작업량은\n"
 "agy TUI 바닥글에 표시됩니다."
+
+#: src/main/artifacts/local/claude-canvas-original.ts
+#, fuzzy
+msgid "This board could not be copied. claude.ai did not show it in time."
+msgstr "이 보드를 복사할 수 없습니다. claude.ai가 제시간에 보드를 표시하지 않았습니다."
+
+#: src/main/artifacts/local/claude-canvas-original.ts
+#, fuzzy
+msgid "This board could not be copied. It is larger than 25 MB."
+msgstr "이 보드를 복사할 수 없습니다. 크기가 25MB를 초과합니다."
+
+#: src/main/artifacts/local/claude-canvas-original.ts
+#, fuzzy
+msgid "This board could not be copied. The boards before it fill the 80 MB a copy may hold."
+msgstr "이 보드를 복사할 수 없습니다. 앞의 보드들이 사본의 최대 용량인 80MB를 모두 차지했습니다."
 
 #: src/main/boards/adapters/trello/ipc-handlers.ts
 #: src/main/boards/adapters/trello/oauth.ts

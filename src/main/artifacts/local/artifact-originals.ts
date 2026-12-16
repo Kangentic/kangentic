@@ -21,6 +21,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { WebContents, WebFrameMain } from 'electron';
+import { msg } from '@lingui/core/runtime-macro';
 import { RefusalError } from '../../../shared/error-reporting/refusal';
 import { MAX_ARTIFACT_FILE_BYTES, cleanArtifactName } from '../../../shared/artifacts/local-artifacts';
 import type { LocalArtifactOriginalKind } from '../../../shared/types';
@@ -29,6 +30,7 @@ import { DEFAULT_LANE_WIDTH, withSnapshotPage } from '../../browser/browser-lane
 import { MAX_BOARD_TITLE_LENGTH, PAGE_ENTRY_FILE } from '../../../shared/artifacts/canvas-manifest';
 import { allowedBoardWidth, canvasManifestFile } from './canvas-manifest-file';
 import { originalFromClaudeCanvas } from './claude-canvas-original';
+import { translateText } from '../../i18n/main-i18n';
 import { escapeHtml } from '../../shared/escape-html';
 import { wrapperPage } from './file-originals';
 import { savedFrame } from './page-serializer';
@@ -52,6 +54,8 @@ export interface OriginalInput {
 const SNAPSHOT_SETTLE_MS = 1_500;
 /** How long a claude.ai page may take to put its artifact frame up. */
 const CLAUDE_FRAME_WAIT_MS = 10_000;
+/** The name of an Original nothing else names. English in every language: it is saved, and an agent reads it back. */
+const UNNAMED_ORIGINAL = 'Original';
 /**
  * The manifest of an Original that is one page, such as a link's: one board, so it
  * has a Play that opens the real site (#1370 [41]). The board is as wide as the page
@@ -82,7 +86,7 @@ export async function originalFromPath(fileName: unknown, sourcePath: unknown, t
   }
   if (size === 0) throw new RefusalError('That file is empty.');
   const shownName = typeof fileName === 'string' && fileName.length > 0 ? fileName : path.basename(sourcePath);
-  const name = cleanArtifactName(path.basename(shownName, path.extname(shownName))) ?? 'Original';
+  const name = cleanArtifactName(path.basename(shownName, path.extname(shownName))) ?? UNNAMED_ORIGINAL;
   const converted = await convertFileAtReporting({
     fileName: shownName,
     copyFrom: { place: 'local', path: sourcePath, size, ...transfer },
@@ -97,7 +101,7 @@ export async function originalFromFile(fileName: unknown, dataBase64: unknown): 
   const bytes = Buffer.from(dataBase64, 'base64');
   if (bytes.length === 0) throw new RefusalError('That file is empty.');
   if (bytes.length > MAX_ARTIFACT_FILE_BYTES) throw new RefusalError('That file is larger than 25 MB.');
-  const name = cleanArtifactName(path.basename(fileName, path.extname(fileName))) ?? 'Original';
+  const name = cleanArtifactName(path.basename(fileName, path.extname(fileName))) ?? UNNAMED_ORIGINAL;
   return { name, ...(await convertFileReporting(fileName, bytes)) };
 }
 
@@ -171,6 +175,7 @@ export function figmaOriginal(url: URL, picture: Buffer | null, pageTitle = ''):
   // The page names the file ("Home Page - Figma", "Kit | Figma"); a link's last
   // path part is a slug at best and a number at worst.
   const titled = cleanArtifactName(pageTitle.replace(FIGMA_TITLE_SEPARATOR, ''));
+  // `Figma file` is saved as the artifact's name, so it stays English in every language.
   const name = titled ?? cleanArtifactName(decodedPathPart(url.pathname.split('/').filter(Boolean).pop() ?? '').replace(/-/g, ' ')) ?? 'Figma file';
   if (picture && picture.length > 0) {
     return {
@@ -184,7 +189,15 @@ export function figmaOriginal(url: URL, picture: Buffer | null, pageTitle = ''):
       ],
     };
   }
-  const page = wrapperPage(name, `<div class="link">Figma file: ${escapeHtml(url.href)}<br><br>Edit asks the agent to rebuild it from Figma.</div>`);
+  // The page is saved, so it keeps the language the app runs in now.
+  const address = url.href;
+  const editButton = translateText(msg`Edit`);
+  const link = translateText(msg`Figma file: ${{ address }}`);
+  const nextStep = translateText(msg({
+    message: '{editButton} asks the agent to rebuild it from Figma.',
+    comment: 'editButton is the label of the Edit button in the Artifacts view, already translated.',
+  }), { editButton });
+  const page = wrapperPage(name, `<div class="link">${escapeHtml(link)}<br><br>${escapeHtml(nextStep)}</div>`);
   return { name, kind: 'figma', url: url.href, files: [{ path: PAGE_ENTRY_FILE, bytes: page }, linkBoardManifest(name)] };
 }
 
@@ -285,14 +298,14 @@ export async function originalFromLink(input: { projectId: string; taskId: strin
     // A claude.ai page with no content frame is a sign-in or a dead link, so there is no canvas in it.
     const canvas = input.kind === 'claude' && frame !== guest.mainFrame ? await originalFromClaudeCanvas(guest, frame) : null;
     if (canvas) {
-      const name = cleanArtifactName(canvas.title ?? '') ?? cleanArtifactName(guest.getTitle()) ?? 'Original';
+      const name = cleanArtifactName(canvas.title ?? '') ?? cleanArtifactName(guest.getTitle()) ?? UNNAMED_ORIGINAL;
       return { name, kind: input.kind, url: input.url.href, files: canvas.files };
     }
     const standIn = (input.kind === 'claude' && frame === guest.mainFrame) || await standsInForLink(guest, input.url);
     const { title, html } = await savedFrame(guest.session, frame);
     const bytes = Buffer.from(html, 'utf8');
     if (bytes.length > MAX_ARTIFACT_FILE_BYTES) throw new RefusalError('That page is larger than 25 MB.');
-    const name = cleanArtifactName(title) ?? cleanArtifactName(input.url.hostname) ?? 'Original';
+    const name = cleanArtifactName(title) ?? cleanArtifactName(input.url.hostname) ?? UNNAMED_ORIGINAL;
     return {
       name,
       kind: input.kind,

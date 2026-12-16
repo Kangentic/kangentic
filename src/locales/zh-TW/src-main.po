@@ -62,6 +62,12 @@ msgstr "{configPath} 不是 Kangentic 可加入其伺服器的 JSON"
 msgid "{count, plural, one {# agent needs you} other {# agents need you}}"
 msgstr "{count, plural, other {# 個代理需要你處理}}"
 
+#. editButton is the label of the Edit button in the Artifacts view, already translated.
+#: src/main/artifacts/local/artifact-originals.ts
+#, fuzzy
+msgid "{editButton} asks the agent to rebuild it from Figma."
+msgstr "「{editButton}」會要求代理程式從 Figma 重新建置。"
+
 #: src/main/notifications/custom-sound.ts
 #, fuzzy
 msgid "{fileName} is {megabytes} MB, over the 2 MB limit"
@@ -72,6 +78,16 @@ msgstr "{fileName} 大小為 {megabytes} MB，超過 2 MB 上限"
 msgid "{fileName} is not a wav, mp3, ogg or m4a file"
 msgstr "{fileName} 不是 wav、mp3、ogg 或 m4a 檔案"
 
+#: src/main/artifacts/local/claude-canvas-original.ts
+#, fuzzy
+msgid "{leftOut, plural, one {# more board} other {# more boards}}"
+msgstr "{leftOut, plural, other {還有 # 個畫板}}"
+
+#: src/main/artifacts/local/claude-canvas-original.ts
+#, fuzzy
+msgid "{leftOut, plural, one {This canvas has # more board than a copy can hold.} other {This canvas has # more boards than a copy can hold.}}"
+msgstr "{leftOut, plural, other {此畫布比副本可容納的數量多出 # 個畫板。}}"
+
 #: src/main/notifications/desktop-notifier.ts
 msgid "{place}. Stalled: {reason}"
 msgstr "{place}。已停滯：{reason}"
@@ -79,6 +95,12 @@ msgstr "{place}。已停滯：{reason}"
 #: src/main/notifications/desktop-notifier.ts
 msgid "{place}. Waiting on you: {reason}"
 msgstr "{place}。等待你處理：{reason}"
+
+#. playButton is the label of the Play button on the board, already translated.
+#: src/main/artifacts/local/claude-canvas-original.ts
+#, fuzzy
+msgid "{playButton} opens the canvas on claude.ai."
+msgstr "「{playButton}」會在 claude.ai 上開啟畫布。"
 
 #: src/main/config/board-config/config-helpers.ts
 #, fuzzy
@@ -495,6 +517,26 @@ msgstr "Droid 不會將即時遙測資料串流至 Kangentic。\n"
 msgid "Droid needs Node.js to run a workflow. Install it, then restart Kangentic."
 msgstr "Droid 需要 Node.js 才能執行工作流程。請安裝後重新啟動 Kangentic。"
 
+#: src/main/artifacts/local/artifact-originals.ts
+#, fuzzy
+msgid "Edit"
+msgstr "編輯"
+
+#: src/main/artifacts/local/page-serializer.ts
+#, fuzzy
+msgid "Embedded content was not copied"
+msgstr "未複製內嵌內容"
+
+#: src/main/artifacts/local/page-serializer.ts
+#, fuzzy
+msgid "Embedded content was not copied ({host})"
+msgstr "未複製內嵌內容 ({host})"
+
+#: src/main/artifacts/local/artifact-originals.ts
+#, fuzzy
+msgid "Figma file: {address}"
+msgstr "Figma 檔案：{address}"
+
 #: src/main/boards/adapters/obsidian/vault-reader.ts
 #, fuzzy
 msgid "Folder not found: {folder}"
@@ -839,6 +881,11 @@ msgstr "Ollama 不會向 Kangentic 回報即時遙測資料。"
 msgid "Open in default browser"
 msgstr "在預設瀏覽器中開啟"
 
+#: src/main/artifacts/local/claude-canvas-original.ts
+#, fuzzy
+msgid "Other pages"
+msgstr "其他頁面"
+
 #: src/main/agent/adapters/warp/warp-adapter.ts
 #, fuzzy
 msgid "Oz CLI does not report live telemetry to Kangentic.\n"
@@ -902,6 +949,11 @@ msgstr "個人存取權杖不可為空。"
 #, fuzzy
 msgid "planExitTarget references unknown column \"{columnName}\". Cleared."
 msgstr "planExitTarget 參照了不明的欄「{columnName}」。已清除。"
+
+#: src/main/artifacts/local/claude-canvas-original.ts
+#, fuzzy
+msgid "Play"
+msgstr "播放"
 
 #: src/main/db/global-db-dialog.ts
 msgid "Quit"
@@ -1036,6 +1088,11 @@ msgstr "該檔案不是 JSON 物件。"
 msgid "The host is not connected."
 msgstr "主機未連線。"
 
+#: src/main/artifacts/local/claude-canvas-original.ts
+#, fuzzy
+msgid "The list of this canvas's boards could not be read, so a board on another of its pages is not here."
+msgstr "無法讀取此畫布的畫板清單，因此位於其他頁面的畫板不會顯示在這裡。"
+
 #: src/main/remote/remote-board-config.ts
 #, fuzzy
 msgid "The log has the details."
@@ -1098,6 +1155,21 @@ msgid "This Antigravity session has not reported live telemetry to Kangentic.\n"
 msgstr "此 Antigravity 工作階段尚未向 Kangentic 回報即時遙測資料。\n"
 "舊版 agy 不支援此功能；agy TUI 頁尾會顯示使用中的\n"
 "模型和推理強度。"
+
+#: src/main/artifacts/local/claude-canvas-original.ts
+#, fuzzy
+msgid "This board could not be copied. claude.ai did not show it in time."
+msgstr "無法複製此畫板。claude.ai 未及時顯示該畫板。"
+
+#: src/main/artifacts/local/claude-canvas-original.ts
+#, fuzzy
+msgid "This board could not be copied. It is larger than 25 MB."
+msgstr "無法複製此畫板。其大小超過 25 MB。"
+
+#: src/main/artifacts/local/claude-canvas-original.ts
+#, fuzzy
+msgid "This board could not be copied. The boards before it fill the 80 MB a copy may hold."
+msgstr "無法複製此畫板。前面的畫板已占滿副本可容納的 80 MB。"
 
 #: src/main/boards/adapters/trello/ipc-handlers.ts
 #: src/main/boards/adapters/trello/oauth.ts

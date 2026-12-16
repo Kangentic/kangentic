@@ -328,7 +328,7 @@ export function ArtifactNameMenu({ name, icon, onOpenInBrowser, onDelete, confir
         role="menu"
         transformOrigin={placement.vertical === 'above' ? 'bottom center' : 'top center'}
         {...(confirming ? { inert: true } : {})}
-        className={`fixed ${confirming ? 'z-[49]' : 'z-[2147483646]'} flex w-[240px] max-w-[calc(100vw-16px)] flex-col rounded-md border border-edge-input bg-surface-raised py-1 shadow-xl`}
+        className={`fixed ${confirming ? 'z-[49]' : 'z-[2147483646]'} flex w-max min-w-[240px] max-w-[calc(100vw-16px)] flex-col rounded-md border border-edge-input bg-surface-raised py-1 shadow-xl`}
         data-testid="artifact-name-menu"
       >
         <div className="flex flex-col" onClick={stop} onMouseDown={stop} onPointerDown={stop} onKeyDown={stop}>

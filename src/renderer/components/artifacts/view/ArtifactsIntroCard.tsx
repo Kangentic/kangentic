@@ -18,7 +18,8 @@ function FeatureTile({ picture, title, line }: { picture: ReactNode; title: Reac
       >
         {picture}
       </div>
-      <div className="px-3 py-2">
+      {/* Balanced: a translation that needs a second line never leaves one character on it. */}
+      <div className="text-balance px-3 py-2">
         <div className="text-sm font-medium text-fg">{title}</div>
         <div className="text-xs text-fg-muted">{line}</div>
       </div>

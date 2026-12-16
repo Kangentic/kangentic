@@ -227,7 +227,7 @@ export function KnowledgeGraphNodeDetail({
             hint={t`Passages this conversation was split into for search. Longer conversations produce more.`}
           />
           {node.lastActivityMs ? (
-            <PanelRow label={t`Last active`} value={new Date(node.lastActivityMs).toLocaleDateString()} />
+            <PanelRow label={t`Last active`} value={new Date(node.lastActivityMs).toLocaleDateString(i18n.locale || undefined)} />
           ) : null}
         </dl>
 
@@ -316,7 +316,7 @@ export function KnowledgeGraphNodeDetail({
                               pointing at itself. */}
                           {neighbor.node.lastActivityMs ? (
                             <span className="tabular-nums">
-                              {new Date(neighbor.node.lastActivityMs).toLocaleDateString()}
+                              {new Date(neighbor.node.lastActivityMs).toLocaleDateString(i18n.locale || undefined)}
                             </span>
                           ) : null}
                         </span>

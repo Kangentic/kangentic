@@ -56,6 +56,7 @@ export async function originalFromPane(request: PaneOriginalRequest): Promise<Dr
   if (bytes.length > MAX_ARTIFACT_FILE_BYTES) {
     return { ok: false, error: { kind: 'page-not-saved', detail: 'That page is larger than 25 MB. Pass path to a screenshot of it instead.' } };
   }
+  // `Original` is saved as the artifact's name, so it stays English in every language.
   const name = cleanArtifactName(page.title) ?? cleanArtifactName(address.hostname) ?? 'Original';
   return {
     ok: true,

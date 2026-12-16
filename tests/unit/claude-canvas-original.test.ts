@@ -6,12 +6,15 @@
  */
 import { readFileSync } from 'node:fs';
 import type { WebContents, WebFrameMain } from 'electron';
+import { i18n } from '@lingui/core';
+import { msg } from '@lingui/core/runtime-macro';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { boardSlug, canvasBoardList, canvasOriginalFiles, originalFromClaudeCanvas, type ClaudeBoard } from '../../src/main/artifacts/local/claude-canvas-original';
 import type { ArtifactFileInput } from '../../src/main/artifacts/local/local-artifact-store';
 import { MAX_CANVAS_BOARDS, parseCanvasManifest, type CanvasBoard } from '../../src/shared/artifacts/canvas-manifest';
 import { MAX_ARTIFACT_FILE_BYTES, MAX_ARTIFACT_VERSION_BYTES } from '../../src/shared/artifacts/local-artifacts';
 import { RefusalError } from '../../src/shared/error-reporting/refusal';
+import { PSEUDO_MARKER, activatePseudoLocale, restoreEnglishLocale } from './helpers/pseudo-locale';
 
 function textOf(files: readonly ArtifactFileInput[], path: string): string {
   const file = files.find((entry) => entry.path === path);
@@ -136,6 +139,39 @@ describe('canvasOriginalFiles', () => {
   it('says other pages may be missing when the canvas\'s list could not be read', () => {
     const files = canvasOriginalFiles([board('Main')], new Map([['Main', '<h1>Main</h1>']]), false);
     expect(textOf(files, 'board-02.html')).toContain('could not be read');
+  });
+
+  describe('in another language', () => {
+    afterEach(restoreEnglishLocale);
+
+    it('writes each notice in it, and names the Play button as the button reads', async () => {
+      await activatePseudoLocale();
+      const playLine = `${PSEUDO_MARKER}${PSEUDO_MARKER}Play opens the canvas on claude.ai.`;
+      const unread = canvasOriginalFiles([board('Main'), board('Large')], new Map([['Large', null]]), false);
+      for (const [file, reason] of [['index.html', 'This board could not be copied.'], ['board-02.html', 'This board could not be copied.'], ['board-03.html', 'The list of this canvas']]) {
+        expect(textOf(unread, file)).toContain(`${PSEUDO_MARKER}${reason}`);
+        expect(textOf(unread, file)).toContain(playLine);
+      }
+      // A title claude.ai gave stays as it is. Only Kangentic's own is translated.
+      expect(boardsIn(unread).map((entry) => entry.title)).toEqual(['Main', 'Large', `${PSEUDO_MARKER}Other pages`]);
+
+      const large = 'a'.repeat(MAX_ARTIFACT_FILE_BYTES);
+      const names = ['One', 'Two', 'Three', 'Four'];
+      const full = canvasOriginalFiles(names.map((name) => board(name)), new Map(names.map((name) => [name, large])), true);
+      expect(textOf(full, 'board-04.html')).toContain(`${PSEUDO_MARKER}This board could not be copied. The boards before it`);
+
+      const many = canvasOriginalFiles(Array.from({ length: MAX_CANVAS_BOARDS + 5 }, (_unused, index) => board(`Board ${index}`)), new Map(), true);
+      expect(boardsIn(many).at(-1)?.title).toBe(`${PSEUDO_MARKER}6 more boards`);
+      expect(textOf(many, `board-${MAX_CANVAS_BOARDS}.html`)).toContain(`${PSEUDO_MARKER}This canvas has 6 more boards`);
+    });
+
+    it('keeps the copy when a translated title is longer than a board may have, and its markup out of the page', () => {
+      i18n.loadAndActivate({ locale: 'de', messages: { [msg`Other pages`.id]: `<b>Andere</b> ${'x'.repeat(200)}`, [msg`Play`.id]: '<i>Los</i>' } });
+      const files = canvasOriginalFiles([board('Main')], new Map([['Main', '<h1>Main</h1>']]), false);
+      expect(boardsIn(files).at(-1)?.title).toHaveLength(120);
+      expect(textOf(files, 'board-02.html')).toContain('&lt;b&gt;Andere&lt;/b&gt;');
+      expect(textOf(files, 'board-02.html')).toContain('&lt;i&gt;Los&lt;/i&gt; opens the canvas');
+    });
   });
 });
 
