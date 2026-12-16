@@ -11,6 +11,7 @@ import { test, expect, type Frame, type Page } from '@playwright/test';
 import type { Session, WebContents, WebFrameMain } from 'electron';
 import { claudeArtifactFrame } from '../../src/main/artifacts/local/claude-artifact-frame';
 import { originalFromClaudeCanvas } from '../../src/main/artifacts/local/claude-canvas-original';
+import { checkClaudeShell } from '../../src/main/artifacts/local/claude-shell-check';
 import type { ArtifactFileInput } from '../../src/main/artifacts/local/local-artifact-store';
 import { SERIALIZE_PAGE_SCRIPT, savedFrame } from '../../src/main/artifacts/local/page-serializer';
 
@@ -98,8 +99,10 @@ test('a Design canvas is copied board by board, one on another page of it includ
   await content.waitForSelector('iframe');
 
   const guest = { mainFrame: electronFrame(page.mainFrame()), session, isDestroyed: () => page.isClosed() } as unknown as WebContents;
-  const original = await originalFromClaudeCanvas(guest, electronFrame(content));
+  const reported: string[] = [];
+  const original = await originalFromClaudeCanvas(guest, electronFrame(content), (assumption) => { reported.push(assumption); });
 
+  expect(reported).toEqual([]);
   expect(original?.title).toBe('Checkout flow');
   const files = original?.files ?? [];
   expect(JSON.parse(textOf(files, 'canvas.json'))).toEqual({
@@ -399,4 +402,33 @@ test('a frameset page is copied as a body of one labeled box per visible frame',
     'Embedded content was not copied (left.test)',
     'Embedded content was not copied (right.test)',
   ]);
+});
+
+test('claude.ai\'s shell is told from a new one by the frame it holds, and a React artifact drawn in it is neither', async ({ page }) => {
+  const full = 'display:block;border:0;width:100vw;height:100vh';
+  const artifact = (style: string) => `<iframe style="${style}" srcdoc="<h1>Sums</h1>"></iframe>`;
+  // A data URL, so nothing leaves the machine.
+  const addressed = `<iframe style="${full}" src="data:text/html,<h1>Sums</h1>"></iframe>`;
+  const holdsAnother = async (body: string, title = 'Claude User Content'): Promise<boolean> => {
+    await page.setContent(`<!doctype html><title>${title}</title><body style="margin:0">${body}</body>`);
+    const guest = { isDestroyed: () => page.isClosed() } as unknown as WebContents;
+    const reported: string[] = [];
+    await checkClaudeShell(guest, electronFrame(page.mainFrame()), (assumption) => { reported.push(assumption); });
+    return reported.includes('shell_layout');
+  };
+
+  await test.step('a new shell is one whose frame is not the artifact\'s', async () => {
+    expect(await holdsAnother(addressed)).toBe(true);
+    expect(await holdsAnother(artifact(full) + artifact('display:none'))).toBe(true);
+    expect(await holdsAnother(artifact('border:0;width:300px;height:100px'))).toBe(true);
+  });
+  await test.step('today\'s shell, a React artifact and any other page are not', async () => {
+    expect(await holdsAnother(artifact(full))).toBe(false);
+    expect(await holdsAnother('<div id="root"><h1>App</h1></div>')).toBe(false);
+    expect(await holdsAnother(`<h1>App</h1>${addressed}`)).toBe(false);
+    expect(await holdsAnother(`<svg width="40" height="40"></svg>${addressed}`)).toBe(false);
+    // It may be a React artifact that has not drawn yet.
+    expect(await holdsAnother('<div id="root"></div>')).toBe(false);
+    expect(await holdsAnother(addressed, 'Quarterly report')).toBe(false);
+  });
 });
