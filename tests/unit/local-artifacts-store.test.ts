@@ -191,6 +191,10 @@ describe('local artifacts store bookkeeping', () => {
     const made = artifact({ id: 'fresh', versions: [] });
     const newCanvas = vi.fn(async () => made);
     stubApi({ newCanvas });
+    // The view that asks for one has listed the task, which is what a list again is for.
+    list.mockResolvedValueOnce([]);
+    await useLocalArtifactsStore.getState().fetchTask('p1', 't1');
+    list.mockClear();
     list.mockResolvedValue([made]);
     const result = await useLocalArtifactsStore.getState().newCanvas('p1', 't1');
     expect(result.id).toBe('fresh');
