@@ -42,10 +42,12 @@ export function LinkOpeningView({ projectId, taskId, url, name, copy, onBack }: 
     return focused === null || focused === document.body || focused === focusAtOpenRef.current || (rootRef.current?.contains(focused) ?? false);
   }, []);
 
-  // The page may have been signed in to, so the link is copied once more. When it still can't be
-  // opened the view falls back to the overview, never to this page again.
-  const leaveLive = useCallback(() => {
-    void copyArtifactLink(projectId, taskId, url, { showsLive: false });
+  // A page that was only looked at is still one that can't be opened, so leaving it goes straight
+  // to the overview. One that moved may have been signed in to, so the link is copied once more.
+  // When it still can't be opened the view falls back to the overview, never to this page again.
+  const leaveLive = useCallback((moved: boolean) => {
+    if (moved) void copyArtifactLink(projectId, taskId, url, { showsLive: false });
+    else useSessionStore.getState().setArtifactsLink(taskId, null);
   }, [projectId, taskId, url]);
 
   // The page went with its window or its project, not by a way of leaving it: the view opens on
