@@ -363,8 +363,30 @@ test.describe('Canvas viewer page', () => {
       await expect.poll(async () => (await heights()).at(-1)).toBe(800);
     });
 
+    // Started after the load, so the load's look found nothing: only the animation's own start says so.
+    await test.step('takes a slide a style starts after the load', async () => {
+      await show(`<style>${slides}</style>${markLoaded}<div style="height:100px"></div>`);
+      await loaded();
+      await expect.poll(heights).toEqual([100]);
+      await page.evaluate(() => {
+        const board = document.querySelector('iframe')?.contentDocument;
+        if (!board) throw new Error('no board');
+        const late = board.createElement('div');
+        late.className = 'slide';
+        late.id = 'late';
+        late.style.height = '900px';
+        board.body.append(late);
+      });
+      // The page grew, so it says where the slide is on its way.
+      await expect.poll(heights).toEqual([100, 600]);
+      await act('#late', 'finish');
+      await expect.poll(heights).toEqual([100, 600, 1000]);
+    });
+
     await test.step('does not wait for an animation that cannot move', async () => {
-      await show(`<style>${slides}</style>${markLoaded}<div id="held" style="height:50px"></div>
+      // The empty box's animation follows the scroll, so it has no end to wait for.
+      await show(`<style>${slides} .scrolled { animation: spin linear; animation-timeline: scroll(); }</style>${markLoaded}
+        <div class="scrolled" style="width:0;height:0"></div><div id="held" style="height:50px"></div>
         <div class="slide" id="arrives" style="height:900px"></div>
         <script>document.getElementById('held').animate([{ transform: 'translateY(-400px)' }, {}], 60000).playbackRate = 0</script>`);
       await loaded();
