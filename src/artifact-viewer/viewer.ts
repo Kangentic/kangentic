@@ -7,8 +7,9 @@
  *
  * Every board is a frame with `sandbox="allow-scripts"` and no
  * `allow-same-origin`, so its scripts run in an opaque origin and cannot reach
- * this page. It posts its height (the reporter the server adds to every HTML
- * file), and a report is taken only from that board's own frame.
+ * this page. It posts its height and the color that fills it (the reporter the
+ * server adds to every HTML file), and a report is taken only from that board's
+ * own frame.
  *
  * The renderer drives the page through `webview.executeJavaScript`, calling
  * `window.__kngViewer.<command>()`, and reads what happened here through the
@@ -151,6 +152,7 @@ let stillBoard = 0;
 interface BesideBoard {
   element: HTMLElement;
   frame: HTMLIFrameElement;
+  frameBox: HTMLElement;
   width: number;
   sizing: BoardSizing;
 }
@@ -610,7 +612,7 @@ function mountBeside(folderUrl: string): BesideBoard {
   frameBox.append(frame, shield);
   element.append(header, frameBox);
   layer.append(element);
-  return { element, frame, width, sizing: { height: startingBoardHeight(width), changes: 0, lastChange: 0 } };
+  return { element, frame, frameBox, width, sizing: { height: startingBoardHeight(width), changes: 0, lastChange: 0 } };
 }
 
 function mountBoard(board: CanvasBoard, index: number, folderUrl: string, onCanvas: boolean): MountedBoard {
@@ -903,7 +905,25 @@ const closeBoardMenu = (event: Event) => {
 window.addEventListener('pointerdown', closeBoardMenu, true);
 window.addEventListener('keydown', closeBoardMenu, true);
 
+/**
+ * Give the box behind a board the color that fills its page. A board is drawn by a process of its
+ * own, which paints little more than the part in view, so a fast scroll shows this box until the
+ * page catches up (#1467). White behind a dark board was a flash. Null is a page with no fill.
+ */
+function colorFrameBox(frameBox: HTMLElement, color: unknown): void {
+  // A picture's white is the page's own, as a browser shows it.
+  if (stillMode || (color !== null && !isColor(color))) return;
+  frameBox.style.backgroundColor = color ?? '';
+}
+
 window.addEventListener('message', (event) => {
+  const colored = isRecord(event.data) && 'kngBoardColor' in event.data
+    ? [...mounted, ...(beside ? [beside] : [])].find((candidate) => candidate.frame.contentWindow === event.source)
+    : undefined;
+  if (colored) {
+    colorFrameBox(colored.frameBox, event.data.kngBoardColor);
+    return;
+  }
   if (beside && beside.frame.contentWindow === event.source) {
     if (isRecord(event.data) && typeof event.data.kngBoardHeight === 'number') heardFrames.add(beside.frame);
     const resized = isRecord(event.data) ? acceptBoardHeight(beside.sizing, event.data.kngBoardHeight) : null;
@@ -1720,6 +1740,11 @@ window.addEventListener('blur', () => {
 // The command object the renderer calls
 // ---------------------------------------------------------------------------
 
+/** A CSS color from outside this page, short enough to be one. */
+function isColor(value: unknown): value is string {
+  return typeof value === 'string' && value.length <= 80 && CSS.supports('color', value);
+}
+
 function setTheme(theme: unknown, colors?: unknown): void {
   const value: ViewerTheme = theme === 'light' ? 'light' : 'dark';
   const root = document.documentElement;
@@ -1727,7 +1752,7 @@ function setTheme(theme: unknown, colors?: unknown): void {
   if (!isRecord(colors)) return;
   // The app's own theme colors, so the canvas is the window's, whichever theme is picked.
   for (const [property, color] of [['--viewer-background', colors.background], ['--viewer-dot', colors.dot]] as const) {
-    if (typeof color === 'string' && color.length <= 80 && CSS.supports('color', color)) root.style.setProperty(property, color);
+    if (isColor(color)) root.style.setProperty(property, color);
   }
 }
 

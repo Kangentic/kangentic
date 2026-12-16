@@ -153,7 +153,18 @@ than the frame. An element counts only as far down as the boxes around it let it
 screenshot cropped by an `overflow: hidden` box adds no empty space under the board. Content sized in
 viewport units changes with its frame, so a growth that repeats the last one, a shrink after a
 shrink, or the eighth change stops the sizing: a board with a `100vh` section keeps the height it
-reached, and scrolls once it is made live. A board is a still the pointer pans across until Play or a
+reached, and scrolls once it is made live.
+
+The same script posts the color that fills the page, and the viewer gives it to the box behind the
+board. Chromium draws a board in a process of its own and paints little more than the part in view,
+so a fast scroll shows that box until the page catches up, and a white one flashed behind a dark
+board (#1467). The color is the opaque background of the innermost element that covers the whole
+page, else the page's own. A page with neither keeps a white box: a dark card with a margin around
+it, a gradient with no color set under it, or sections that fill the page only together. It is read when the script measures the
+height, so a live board that changes its color without changing size keeps the first one. A card's
+picture and Copy always draw on white.
+
+A board is a still the pointer pans across until Play or a
 double click makes it live; Esc, a click outside it, or its Live button puts it back.
 The canvas has an edge: a pan
 stops where the boards and their padding end (`clampPan` in `view-math.ts`), so no empty space opens

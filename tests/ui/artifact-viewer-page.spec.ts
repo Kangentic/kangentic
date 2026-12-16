@@ -1327,4 +1327,94 @@ test.describe('Canvas viewer page', () => {
     expect((await showVersion(page, { version: 'original', kind: 'page', beside: 'original' })).ok).toBe(true);
     await expect(page.locator('section.board-beside')).toHaveCount(0);
   });
+
+  // While a board scrolls into view, Chromium shows the box behind its page until the page has
+  // painted there, so a white box flashed behind a dark board (#1467). No tier sees that paint;
+  // this pins the color of the box.
+  test('the box behind a board has the color that fills the board\'s page, and is white when none does', async ({ page }) => {
+    test.setTimeout(60_000);
+    const WHITE = 'rgb(255, 255, 255)';
+    const DARK = 'rgb(24, 24, 27)';
+    const fill = (style: string, inside = '') => `<div style="height:900px;${style}">${inside}</div>`;
+    let pageHtml = '';
+    await serveViewer(page);
+    // Every board and the Original carry the script the server adds, as the app serves them.
+    await page.route((url) => isArtifactHost(url) && url.pathname.startsWith(`/a/${TOKEN}/`) && url.pathname.endsWith('.html'), (route) => route.fulfill({
+      status: 200,
+      contentType: CONTENT_TYPES['.html'],
+      body: `<!doctype html><html>${pageHtml}${boardHeightReporter('*')}</html>`,
+    }));
+    await gotoViewer(page, `?a=${TOKEN}`);
+    const box = page.locator('section.board:not([data-leaving]):not(.board-beside) .board-frame').first();
+    const showPage = async (html: string, request: Record<string, unknown> = {}) => {
+      pageHtml = html;
+      expect((await showVersion(page, { version: 1, kind: 'canvas', ...request })).ok).toBe(true);
+      // Laid out, so every page has said its height, and its color comes right after it.
+      await expect(page.locator('html')).toHaveAttribute('data-viewer-state', 'laid-out');
+      await expect(page.locator('section.board[data-leaving]')).toHaveCount(0);
+    };
+
+    const filled: [string, string, string][] = [
+      ['a dark element that fills a page with no color of its own', `<body style="margin:0"><div><div>${fill(`background:${DARK}`)}</div></div>`, DARK],
+      ['a dark element over a light page color', `<body style="margin:0;background:#ededeb">${fill(`background:${DARK}`)}`, DARK],
+      ['the page\'s own color, around content with margins', `<body style="margin:40px;background:${DARK}">${fill('')}`, DARK],
+      ['a dark element with a dot grid drawn over its color', `<body style="margin:0">${fill(`background:radial-gradient(circle, #3f3f46 1px, transparent 1px) 0 0 / 22px 22px ${DARK}`)}`, DARK],
+      ['a light element that fills a dark page', `<body style="margin:0;background:${DARK}">${fill('background:rgb(250, 249, 245)')}`, 'rgb(250, 249, 245)'],
+    ];
+    for (const [name, html, color] of filled) {
+      await test.step(name, async () => {
+        await showPage(html);
+        await expect(box).toHaveCSS('background-color', color);
+      });
+    }
+
+    const unfilled: [string, string][] = [
+      ['a page with no color', `<body style="margin:0">${fill('')}`],
+      ['a gradient with no color under it', `<body style="margin:0">${fill('background:linear-gradient(#18181b, #27272a)')}`],
+      ['a dark card with a white margin around it', `<body style="margin:24px">${fill(`background:${DARK}`)}`],
+      ['a dark band over the top of a taller page', `<body style="margin:0"><div style="height:200px;background:${DARK}"></div>${fill('')}`],
+      ['a dark element the page shows through', `<body style="margin:0">${fill('background:rgba(24, 24, 27, 0.5)')}`],
+      ['a hidden dark overlay', `<body style="margin:0">${fill('')}<div style="position:absolute;inset:0;height:900px;opacity:0;background:${DARK}"></div>`],
+    ];
+    for (const [name, html] of unfilled) {
+      await test.step(name, async () => {
+        await showPage(html);
+        // A later message from the same frame is read after the page's own, so nothing is still on its way.
+        await postFromFrame(await boardFrame(page, 0), { kngBoardHeight: 950 });
+        await expect(page.locator('section.board iframe').first()).toHaveCSS('height', '950px');
+        await expect(box).toHaveCSS('background-color', WHITE);
+      });
+    }
+
+    await test.step('only the board\'s own frame colors its box, and only with a color', async () => {
+      await showPage(`<body style="margin:0">${fill(`background:${DARK}`)}`);
+      await expect(box).toHaveCSS('background-color', DARK);
+      await page.evaluate(() => { window.postMessage({ kngBoardColor: 'rgb(1, 2, 3)' }, '*'); });
+      const first = await boardFrame(page, 0);
+      for (const color of ['url(http://example.invalid/x.png)', 'no color', 7, `rgb(1, 2, 3)${' '.repeat(80)}`]) await postFromFrame(first, { kngBoardColor: color });
+      await postFromFrame(await boardFrame(page, 1), { kngBoardColor: 'rgb(1, 2, 3)' });
+      await expect(page.locator('section.board .board-frame').nth(1)).toHaveCSS('background-color', 'rgb(1, 2, 3)');
+      await expect(box).toHaveCSS('background-color', DARK);
+      // The page has no fill any more.
+      await postFromFrame(first, { kngBoardColor: null });
+      await expect(box).toHaveCSS('background-color', WHITE);
+    });
+
+    await test.step('the Original beside a version has its own color too', async () => {
+      await page.route((url) => url.pathname.startsWith(`/a/${TOKEN}/original/`), (route) => route.fulfill({
+        status: 200,
+        contentType: CONTENT_TYPES['.html'],
+        body: `<!doctype html><html><body style="margin:0">${fill('background:rgb(40, 0, 60)')}${boardHeightReporter('*')}</html>`,
+      }));
+      await showPage(`<body style="margin:0">${fill(`background:${DARK}`)}`, { beside: 'original' });
+      await expect(page.locator('section.board-beside .board-frame')).toHaveCSS('background-color', 'rgb(40, 0, 60)');
+      await expect(box).toHaveCSS('background-color', DARK);
+    });
+
+    await test.step('a picture\'s page keeps its white', async () => {
+      await gotoViewer(page, `?a=${TOKEN}&v=1&still=1`);
+      await expect(page.locator('html')).toHaveAttribute('data-still', 'ready', { timeout: 10_000 });
+      await expect(box).toHaveCSS('background-color', WHITE);
+    });
+  });
 });

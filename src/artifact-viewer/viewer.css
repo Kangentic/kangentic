@@ -168,7 +168,8 @@ body {
 }
 
 /* The box keeps a transparent 1px border so the page sits where it always did; the edge
-   itself is drawn by ::after. */
+   itself is drawn by ::after. The box shows for a moment where a fast scroll outruns the page,
+   so viewer.ts gives it the color that fills the page. White is for a page with no fill. */
 .board-frame {
   position: relative;
   border: 1px solid transparent;
