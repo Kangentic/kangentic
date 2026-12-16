@@ -16,9 +16,11 @@
 import type { WebContents, WebFrameMain } from 'electron';
 import { beforeBodyEnd } from '../../../artifact-viewer/board-height-reporter';
 import {
-  CANVAS_MANIFEST_FILE, MAX_BOARD_TITLE_LENGTH, MAX_BOARD_WIDTH, MAX_CANVAS_BOARDS, MIN_BOARD_WIDTH, PAGE_ENTRY_FILE, isRecord, validateCanvasManifest,
+  MAX_BOARD_TITLE_LENGTH, MAX_CANVAS_BOARDS, PAGE_ENTRY_FILE, isRecord, validateCanvasManifest,
 } from '../../../shared/artifacts/canvas-manifest';
 import { MAX_ARTIFACT_FILE_BYTES, MAX_ARTIFACT_VERSION_BYTES } from '../../../shared/artifacts/local-artifacts';
+import { RefusalError } from '../../../shared/error-reporting/refusal';
+import { allowedBoardWidth, canvasManifestFile } from './canvas-manifest-file';
 import { escapeHtml, wrapperPage } from './file-originals';
 import type { ArtifactFileInput } from './local-artifact-store';
 import { savedFrame } from './page-serializer';
@@ -90,7 +92,7 @@ export function canvasBoardList(manifest: unknown, marked: readonly MarkedBoard[
   // A board with no page, or one the list does not name, is on the first.
   const pageOf = (file: string): number => {
     const entry = listed[file];
-    return isRecord(entry) ? Math.max(0, pageIds.indexOf(entry.page)) : 0;
+    return isRecord(entry) && typeof entry.page === 'string' ? Math.max(0, pageIds.indexOf(entry.page)) : 0;
   };
   return files
     .map((file) => {
@@ -103,7 +105,7 @@ export function canvasBoardList(manifest: unknown, marked: readonly MarkedBoard[
         board: {
           file,
           title: boardTitle(entry.title, shown?.title, file.replace(BOARD_FILE_ENDING, '')),
-          width: Math.min(MAX_BOARD_WIDTH, Math.max(MIN_BOARD_WIDTH, width)),
+          width: allowedBoardWidth(width),
           height: height === null ? null : Math.min(MAX_BOARD_HEIGHT, height),
         },
       };
@@ -132,18 +134,19 @@ const TOO_LARGE = 'This board could not be copied. It is larger than 25 MB.';
 const NO_ROOM = 'This board could not be copied. The boards before it fill the 80 MB a copy may hold.';
 
 /** How many of a canvas's boards a copy reads. Past the limit, the last place says how many were left out. */
-export function boardsToRead(boards: readonly ClaudeBoard[]): ClaudeBoard[] {
+function boardsToRead(boards: readonly ClaudeBoard[]): ClaudeBoard[] {
   return boards.length > MAX_CANVAS_BOARDS ? boards.slice(0, MAX_CANVAS_BOARDS - 1) : [...boards];
 }
 
 /**
- * The files of the copy. `pages` holds each board's HTML by its claude.ai file name; a
- * board with none, one too large and one past the copy's total each become a page that
- * says so. `listRead` is false when only the page shown could be listed.
+ * The files of the copy. `pages` holds each board's HTML by its claude.ai file name, or
+ * null for one that was read and is larger than a file may be. A board not in it, one too
+ * large and one past the copy's total each become a page that says so. `listRead` is false
+ * when only the page shown could be listed.
  */
-export function canvasOriginalFiles(boards: readonly ClaudeBoard[], pages: ReadonlyMap<string, string>, listRead: boolean): ArtifactFileInput[] {
-  const entries: { title: string; width: number; page: string | null }[] = boardsToRead(boards)
-    .map((board) => ({ title: board.title, width: board.width, page: pages.get(board.file) ?? null }));
+export function canvasOriginalFiles(boards: readonly ClaudeBoard[], pages: ReadonlyMap<string, string | null>, listRead: boolean): ArtifactFileInput[] {
+  const entries: { title: string; width: number; page: string | null | undefined }[] = boardsToRead(boards)
+    .map((board) => ({ title: board.title, width: board.width, page: pages.get(board.file) }));
   const notices: { title: string; reason: string }[] = [];
   const leftOut = boards.length - entries.length;
   if (leftOut > 0) {
@@ -157,12 +160,13 @@ export function canvasOriginalFiles(boards: readonly ClaudeBoard[], pages: Reado
   let room = MAX_ARTIFACT_VERSION_BYTES - 1024 * 1024 - [...noticeBytes.values()].reduce((sum, bytes) => sum + bytes, 0);
   const files: ArtifactFileInput[] = entries.map((entry, index) => {
     const path = boardFileName(index);
-    if (entry.page === null) return { path, bytes: noticePage(entry.title, NOT_READ) };
-    const bytes = Buffer.from(entry.page, 'utf8');
-    if (bytes.length > MAX_ARTIFACT_FILE_BYTES) return { path, bytes: noticePage(entry.title, TOO_LARGE) };
-    if (bytes.length > room) return { path, bytes: noticePage(entry.title, NO_ROOM) };
-    room -= bytes.length;
-    return { path, bytes };
+    if (entry.page === undefined) return { path, bytes: noticePage(entry.title, NOT_READ) };
+    if (entry.page === null) return { path, bytes: noticePage(entry.title, TOO_LARGE) };
+    const size = Buffer.byteLength(entry.page, 'utf8');
+    if (size > MAX_ARTIFACT_FILE_BYTES) return { path, bytes: noticePage(entry.title, TOO_LARGE) };
+    if (size > room) return { path, bytes: noticePage(entry.title, NO_ROOM) };
+    room -= size;
+    return { path, bytes: Buffer.from(entry.page, 'utf8') };
   });
   const listedBoards = entries.map((entry, index) => ({ file: boardFileName(index), title: entry.title, width: entry.width }));
   for (const notice of notices) {
@@ -174,7 +178,7 @@ export function canvasOriginalFiles(boards: readonly ClaudeBoard[], pages: Reado
   const manifest = { boards: listedBoards };
   const checked = validateCanvasManifest(manifest);
   if ('error' in checked) throw new Error('The copy of a claude.ai canvas listed its boards wrongly');
-  return [...files, { path: CANVAS_MANIFEST_FILE, bytes: Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`, 'utf8') }];
+  return [...files, canvasManifestFile(manifest)];
 }
 
 /** Runs in the content frame: the canvas's own list of its boards, as claude.ai's page fetches it, or null. */
@@ -263,16 +267,24 @@ function boardAddresses(boards: readonly ClaudeBoard[]): Map<string, string> {
   return new Map([...bySlug].flatMap(([slug, files]) => (slug !== '' && files.length === 1 ? [[files[0], `#artboard-${slug}`] as const] : [])));
 }
 
+/** The page went away under the read, as it does when the app closes its windows. */
+function refuseIfClosed(guest: WebContents): void {
+  if (guest.isDestroyed()) throw new RefusalError('Kangentic is closing its windows. Try again.');
+}
+
 /**
- * Each wanted board's HTML, by its claude.ai file name. Every board that has drawn is read
+ * Each wanted board's HTML, by its claude.ai file name, or null for one larger than a file
+ * may be, which is not held while the rest are read. Every board that has drawn is read
  * as it appears, and when nothing new appears the next missing one is asked for by its
  * address. What is not read by the deadline is left out, and its place says so.
  */
-async function readBoards(guest: WebContents, content: WebFrameMain, all: readonly ClaudeBoard[]): Promise<Map<string, string>> {
+async function readBoards(guest: WebContents, content: WebFrameMain, all: readonly ClaudeBoard[]): Promise<Map<string, string | null>> {
   const wanted = new Map(boardsToRead(all).map((board) => [board.file, board]));
   const addresses = boardAddresses(all);
   const toAsk = [...wanted.keys()].filter((file) => addresses.has(file));
-  const pages = new Map<string, string>();
+  const pages = new Map<string, string | null>();
+  // Frames whose board is done with. One that answered null may still become a board, so it is asked again.
+  const finished = new Set<WebFrameMain>();
   const seenDrawn = new Set<string>();
   const failures = new Map<string, number>();
   const waiting = (file: string): boolean => wanted.has(file) && !pages.has(file) && (failures.get(file) ?? 0) < 2;
@@ -280,7 +292,7 @@ async function readBoards(guest: WebContents, content: WebFrameMain, all: readon
   let askAt = Date.now() + MOUNT_QUIET_MS;
 
   while (Date.now() < deadline && !guest.isDestroyed() && [...wanted.keys()].some(waiting)) {
-    const frames = framesUnder(content);
+    const frames = framesUnder(content).filter((frame) => !finished.has(frame));
     const answers = await Promise.all(frames.map((frame) => ask(frame, READ_FRAME_SCRIPT)));
     for (const [index, answer] of answers.entries()) {
       if (!isBoardFrame(answer) || !answer.drawn || !waiting(answer.file)) continue;
@@ -290,11 +302,15 @@ async function readBoards(guest: WebContents, content: WebFrameMain, all: readon
         askAt = Math.max(askAt, Date.now() + POLL_MS * 2);
         continue;
       }
+      const timeLeft = deadline - Date.now();
+      if (timeLeft <= 0) break;
       const height = wanted.get(answer.file)?.height ?? null;
       try {
-        const { html } = await within(savedFrame(guest.session, frames[index]), BOARD_READ_TIMEOUT_MS);
+        const { html } = await within(savedFrame(guest.session, frames[index]), Math.min(BOARD_READ_TIMEOUT_MS, timeLeft));
         // claude.ai's frame is the board's height, and a board may fill it (`height: 100%`).
-        pages.set(answer.file, height === null ? html : beforeBodyEnd(html, `<style>html{height:${height}px!important}</style>`));
+        const page = height === null ? html : beforeBodyEnd(html, `<style>html{height:${height}px!important}</style>`);
+        pages.set(answer.file, Buffer.byteLength(page, 'utf8') > MAX_ARTIFACT_FILE_BYTES ? null : page);
+        finished.add(frames[index]);
       } catch {
         // report-ok: a board that went away mid-read is tried once more, and one that fails twice says so on the canvas
         failures.set(answer.file, (failures.get(answer.file) ?? 0) + 1);
@@ -305,7 +321,7 @@ async function readBoards(guest: WebContents, content: WebFrameMain, all: readon
       const next = toAsk.findIndex(waiting);
       const [file] = next === -1 ? [] : toAsk.splice(next, 1);
       // Nothing is left to ask for, so a board still missing has had every chance but time.
-      if (file === undefined) break;
+      if (file === undefined || guest.isDestroyed()) break;
       await ask(guest.mainFrame, `location.hash = ${JSON.stringify(addresses.get(file))}`);
       askAt = Date.now() + ADDRESSED_BOARD_WAIT_MS;
     }
@@ -317,18 +333,23 @@ async function readBoards(guest: WebContents, content: WebFrameMain, all: readon
 /**
  * The canvas `content` shows as an Original's name and files, or null when the page is no
  * canvas, or one whose markup this does not know. Null costs a plain artifact one fetch.
+ * A canvas with no board read is refused, so a retake never puts a canvas of notices over
+ * a good copy. One with some read is saved, as any page is saved as it stands.
  */
 export async function originalFromClaudeCanvas(guest: WebContents, content: WebFrameMain): Promise<{ title: string | null; files: ArtifactFileInput[] } | null> {
   const list = await ask(content, READ_LIST_SCRIPT, LIST_FETCH_TIMEOUT_MS + FRAME_ANSWER_TIMEOUT_MS);
   const manifest = isRecord(list) && isRecord(list.boards) ? list : null;
   let marked = markedBoards(await ask(content, READ_MARKUP_SCRIPT));
   const deadline = Date.now() + (manifest ? MARKUP_WAIT_MS : 0);
-  while (marked.length === 0 && Date.now() < deadline) {
+  while (marked.length === 0 && Date.now() < deadline && !guest.isDestroyed()) {
     await delay(POLL_MS);
     marked = markedBoards(await ask(content, READ_MARKUP_SCRIPT));
   }
+  refuseIfClosed(guest);
   if (marked.length === 0) return null;
   const boards = canvasBoardList(manifest, marked);
   const pages = await readBoards(guest, content, boards);
+  refuseIfClosed(guest);
+  if (pages.size === 0) throw new RefusalError('claude.ai did not show this canvas\'s boards in time. Try again.');
   return { title: typeof manifest?.title === 'string' ? manifest.title : null, files: canvasOriginalFiles(boards, pages, manifest !== null) };
 }

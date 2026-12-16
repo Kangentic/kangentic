@@ -26,7 +26,8 @@ import { MAX_ARTIFACT_FILE_BYTES, cleanArtifactName } from '../../../shared/arti
 import type { LocalArtifactOriginalKind } from '../../../shared/types';
 import type { ArtifactCopySource, ArtifactFileInput } from './local-artifact-store';
 import { DEFAULT_LANE_WIDTH, withSnapshotPage } from '../../browser/browser-lane-manager';
-import { CANVAS_MANIFEST_FILE, MAX_BOARD_TITLE_LENGTH, MAX_BOARD_WIDTH, MIN_BOARD_WIDTH, PAGE_ENTRY_FILE } from '../../../shared/artifacts/canvas-manifest';
+import { MAX_BOARD_TITLE_LENGTH, PAGE_ENTRY_FILE } from '../../../shared/artifacts/canvas-manifest';
+import { allowedBoardWidth, canvasManifestFile } from './canvas-manifest-file';
 import { originalFromClaudeCanvas } from './claude-canvas-original';
 import { escapeHtml, wrapperPage } from './file-originals';
 import { savedFrame } from './page-serializer';
@@ -49,14 +50,13 @@ const SNAPSHOT_SETTLE_MS = 1_500;
 /** How long a claude.ai page may take to put its artifact frame up. */
 const CLAUDE_FRAME_WAIT_MS = 10_000;
 /**
- * A link's Original is one board, so it has a Play that opens the real site
- * (#1370 [41]). The board is as wide as the page the copy was taken in: the
- * snapshot window's width, or a Browser pane's.
+ * The manifest of an Original that is one page, such as a link's: one board, so it
+ * has a Play that opens the real site (#1370 [41]). The board is as wide as the page
+ * the copy was taken in: the snapshot window's width, or a Browser pane's. A
+ * claude.ai canvas lists its own boards (`canvasOriginalFiles`).
  */
 export function linkBoardManifest(title: string, pageWidth: number = DEFAULT_LANE_WIDTH): ArtifactFileInput {
-  const width = Math.min(MAX_BOARD_WIDTH, Math.max(MIN_BOARD_WIDTH, Math.round(pageWidth)));
-  const manifest = { boards: [{ file: PAGE_ENTRY_FILE, title: title.slice(0, MAX_BOARD_TITLE_LENGTH), width }] };
-  return { path: CANVAS_MANIFEST_FILE, bytes: Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`, 'utf8') };
+  return canvasManifestFile({ boards: [{ file: PAGE_ENTRY_FILE, title: title.slice(0, MAX_BOARD_TITLE_LENGTH), width: allowedBoardWidth(pageWidth) }] });
 }
 
 /**

@@ -261,6 +261,31 @@ test.describe('Canvas viewer page', () => {
       expect(await reported(`<div style="height:300px;overflow:hidden">${placed}</div>`)).toBe(900);
       expect(await reported(`<div style="height:300px;overflow:hidden;position:relative">${placed}</div>`)).toBe(300);
     });
+    await test.step('an inline box and a table row crop nothing, an inline-block box does', async () => {
+      // The span is one line high, so only a part placed in it can hang below it.
+      expect(await reported(`<span style="display:inline;position:relative;overflow:hidden">x${tall('position:absolute;top:0')}</span>`)).toBe(900);
+      // The row grows to its cell, so only a part placed in the cell can hang below the row.
+      const hangs = '<div style="height:300px"></div><div style="position:absolute;top:0;height:900px"></div>';
+      expect(await reported(`<table style="border-collapse:collapse"><tr style="overflow:hidden"><td style="position:relative;padding:0">${hangs}</td></tr></table>`)).toBe(900);
+      expect(await reported(`<div style="display:inline-block;width:100px;height:300px;overflow:hidden">${tall()}</div>`)).toBe(300);
+    });
+    await test.step('a fixed part is cropped only by a box that holds it', async () => {
+      const fixed = '<div style="position:fixed;top:0;height:900px"></div>';
+      expect(await reported(`<div style="height:300px;overflow:hidden">${fixed}</div>`)).toBe(900);
+      expect(await reported(`<div style="height:300px;overflow:hidden;transform:translateZ(0)">${fixed}</div>`)).toBe(300);
+    });
+    await test.step('an absolute part is cropped by a static box that holds it', async () => {
+      const placed = tall('position:absolute;top:0');
+      for (const holds of ['filter:blur(1px)', 'will-change:transform', 'contain:layout']) {
+        expect(await reported(`<div style="height:300px;overflow:hidden;${holds}">${placed}</div>`), holds).toBe(300);
+      }
+    });
+    await test.step('of two boxes the tighter one decides', async () => {
+      expect(await reported(`<div style="height:200px;overflow:hidden"><div style="height:300px;overflow:hidden">${tall()}</div></div>`)).toBe(200);
+    });
+    await test.step('contain: paint crops with overflow left visible', async () => {
+      expect(await reported(`<div style="height:300px;contain:paint">${tall()}</div>`)).toBe(300);
+    });
   });
 
   test('a board wider than the view keeps its Play on screen, and Play makes it live', async ({ page }) => {

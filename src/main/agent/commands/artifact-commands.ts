@@ -14,7 +14,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {
-  CANVAS_MANIFEST_FILE, MAX_BOARD_TITLE_LENGTH, MAX_BOARD_WIDTH, MIN_BOARD_WIDTH, PAGE_ENTRY_FILE, isSafeRelativeFile, parseCanvasManifest,
+  CANVAS_MANIFEST_FILE, MAX_BOARD_TITLE_LENGTH, MAX_BOARD_WIDTH, MIN_BOARD_WIDTH, PAGE_ENTRY_FILE, isSafeRelativeFile,
   type CanvasBoard, type CanvasManifest,
 } from '../../../shared/artifacts/canvas-manifest';
 import { MAX_ARTIFACT_VERSION_BYTES, cleanArtifactName, isLocalArtifactId, latestVersion } from '../../../shared/artifacts/local-artifacts';
@@ -27,6 +27,7 @@ import { agentRunFolderFor, drawingFolderFor } from '../../artifacts/drawing-fol
 import { saveArtifactsOpen } from '../../artifacts/artifacts-view-state';
 import type { OriginalInput } from '../../artifacts/local/artifact-originals';
 import { readHostSource, readLocalSource } from '../../artifacts/local/artifact-source-files';
+import { listedBoards } from '../../artifacts/local/canvas-manifest-file';
 import { READABLE_COPY_FILE } from '../../artifacts/local/file-originals';
 import { LocalArtifactRefusal, checkVersionFiles, type ArtifactFileInput, type LocalArtifactStore } from '../../artifacts/local/local-artifact-store';
 import { artifactStoreFor, drawingsFsFor, hostUnavailableRefusal, localArtifactEvents, refreshLocalArtifactIndex, type ArtifactPlace } from '../../artifacts/local/local-artifact-service';
@@ -258,8 +259,7 @@ function boardFileName(title: string): string {
 function capturedPageOf(captured: OriginalInput): { bytes: Buffer; width: number } {
   const page = captured.files.find((file) => file.path === PAGE_ENTRY_FILE);
   const manifestFile = captured.files.find((file) => file.path === CANVAS_MANIFEST_FILE);
-  const parsed = manifestFile && 'bytes' in manifestFile ? parseCanvasManifest(manifestFile.bytes.toString('utf8')) : null;
-  const width = parsed && 'manifest' in parsed ? parsed.manifest.boards[0]?.width : undefined;
+  const width = listedBoards(manifestFile && 'bytes' in manifestFile ? manifestFile.bytes : null)[0]?.width;
   if (!page || !('bytes' in page) || width === undefined) throw new Error('A pane capture came without its page or its width.');
   return { bytes: page.bytes, width };
 }
@@ -526,12 +526,6 @@ function loneBoardManifest(file: string, width: number | null, listed: readonly 
   const title = (known?.title ?? file).slice(0, MAX_BOARD_TITLE_LENGTH);
   const manifest: CanvasManifest = { boards: [{ file, title, width: width ?? known?.width ?? LONE_BOARD_WIDTH }] };
   return Buffer.from(JSON.stringify(manifest), 'utf8');
-}
-
-/** The boards a `canvas.json` lists, or none when there is no file or it does not parse. */
-function listedBoards(manifestBytes: Buffer | null): CanvasBoard[] {
-  const parsed = manifestBytes ? parseCanvasManifest(manifestBytes.toString('utf8')) : null;
-  return parsed && 'manifest' in parsed ? parsed.manifest.boards : [];
 }
 
 /** One file of an unsaved folder: its bytes, or a file too large to hold read from where it is. */

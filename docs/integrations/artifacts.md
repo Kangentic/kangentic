@@ -12,6 +12,7 @@ sources:
   - resource: src/main/artifacts/artifact-domain-report.ts
   - resource: src/main/artifacts/local/artifact-originals.ts
   - resource: src/main/artifacts/local/claude-canvas-original.ts
+  - resource: src/main/artifacts/local/canvas-manifest-file.ts
   - resource: src/main/artifacts/local/page-serializer.ts
   - resource: src/main/agent/commands/artifact-params.ts
   - resource: src/renderer/components/artifacts/ArtifactsChip.tsx
@@ -258,14 +259,17 @@ so each board's frame is read, and claude.ai's toolbar is not in the copy. claud
 of a large canvas's boards up, and one canvas page at a time, so a board that is not up is opened by
 its `#artboard-` address in the hidden page. A board that could not be read says so in its place,
 and so does one past 25 MB or past the 80 MB a copy may hold. A copy holds 60 boards; on a larger
-canvas the last place says how many were left out. claude.ai's sticky notes are not copied.
+canvas the last place says how many were left out. claude.ai's sticky notes are not copied. When no
+board at all could be read, nothing is saved and an earlier copy stays. One board read is enough to
+replace it.
 
 The reader depends on claude.ai's own markup, which can change without notice. A canvas it does not
 recognize is saved as one page, with a labeled box where each board was.
 
 **Embedded frames.** A page's copy leaves out what its frames embed. Each frame a person could see
-becomes a box its size that reads "Embedded content was not copied" and names the site. Hidden frames
-and 1-pixel ones are dropped. A page `kangentic_artifact_original` captures is saved the same way.
+becomes a box its size that reads "Embedded content was not copied" and names the site. A frame nobody
+could see is dropped: a hidden one, a transparent one, one placed off the page's top or left, and a
+1-pixel one. A page `kangentic_artifact_original` captures is saved the same way.
 
 **Fonts.** The artifact server lets a page load nothing from another site, so a font from Google
 Fonts is not in the copy. The text uses the next font the board names, usually the system's.
