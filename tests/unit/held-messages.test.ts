@@ -156,7 +156,7 @@ describe('formatting the opening message', () => {
     expect(formatHeldMessages([note('An older guide.', 'Make it blue.'), note('One decision per board.', 'Make it wider.')])).toBe(both);
     expect(formatHeldMessages([note('One decision per board.', 'Make it blue.')])).toBe(note('One decision per board.', 'Make it blue.'));
     // The newest message ends with its guide, so its block has no line end. The older note keeps its own
-    // line end after the moved block, and the newest is left with no block and no stray line.
+    // line end after the moved block, and the newest keeps the line end that stood before its block.
     const guideLast = `<artifact>\nMake it wider.\n${designGuideBlock('One decision per board.')}`;
     const moved = formatHeldMessages([note('An older guide.', 'Make it blue.'), guideLast]);
     expect(moved).toBe(`1. ${note('One decision per board.', 'Make it blue.')}\n\n2. <artifact>\nMake it wider.\n`);
