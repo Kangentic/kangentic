@@ -298,6 +298,50 @@ describe('originalFromLink', () => {
     });
   });
 
+  describe('the page claude.ai draws an artifact in', () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+      reports.reportHandledMessage.mockClear();
+      resetClaudeLayoutReports();
+    });
+    afterEach(() => { vi.useRealTimers(); });
+
+    /** A copy whose page answers the shell question with `holdsAnother`. What the question finds is tested in a browser. */
+    async function copy(kind: 'claude' | 'web', holdsAnother: () => unknown, isDestroyed: () => boolean = () => false) {
+      const page = (script: string): unknown => {
+        if (script.includes('Claude User Content')) return holdsAnother();
+        if (script.includes('importNode')) return { html: '<h1>Zebra secret</h1>', images: [], styles: [], attributeStyles: [], base: 'https://example.com/', loaded: [], fontRanges: [], title: 'Zebra secret', width: 1280 };
+        return script.includes('project/canvas.json') ? null : [];
+      };
+      const main = framed('https://claude.ai/public/artifacts/x', page, [framed('https://abc.claudeusercontent.com/', page)]);
+      vi.mocked(withSnapshotPage).mockImplementation(async (_options, read) => read({ mainFrame: main, session: {}, isDestroyed } as unknown as WebContents));
+      const copying = originalFromLink({ projectId: 'p', taskId: 't', url: new URL('https://claude.ai/public/artifacts/x'), kind });
+      await vi.advanceTimersByTimeAsync(40_000);
+      return openedOriginal(await copying).name;
+    }
+
+    it('is reported once when it holds the artifact in a new way, and the copy still goes on', async () => {
+      expect(await copy('claude', () => true)).toBe('Zebra secret');
+      expect(await copy('claude', () => true)).toBe('Zebra secret');
+      // The fixed words are all that leaves: no link, no title, nothing on the page.
+      expect(reports.reportHandledMessage.mock.calls).toEqual([[
+        'claude.ai artifact page was not laid out as expected',
+        { layout_assumption: 'shell_layout' },
+        ['claude-artifact-layout', 'shell_layout'],
+      ]]);
+    });
+
+    it.each([
+      ['is laid out as it was', 'claude', () => false],
+      ['never answers', 'claude', () => new Promise(() => {})],
+      ['throws as it goes away', 'claude', () => { throw new Error('gone'); }],
+      ['is not claude.ai\'s', 'web', () => true],
+    ] as const)('sends nothing when it %s, and the copy still goes on', async (_case, kind, holdsAnother) => {
+      expect(await copy(kind, holdsAnother)).toBe('Zebra secret');
+      expect(reports.reportHandledMessage).not.toHaveBeenCalled();
+    });
+  });
+
   describe('a claude.ai Design canvas', () => {
     const canvasFiles = [{ path: 'board-1.html', bytes: Buffer.from('<p>one</p>') }];
     const pageAnswer = (script: string): unknown => (script.includes('importNode') ? { html: '<h1>Page</h1>', images: [], styles: [], attributeStyles: [], base: 'https://example.com/', loaded: [], fontRanges: [], title: 'Page', width: 1280 } : null);

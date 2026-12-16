@@ -32,6 +32,7 @@ import { allowedBoardWidth, canvasManifestFile } from './canvas-manifest-file';
 import { claudeArtifactFrame, claudeArtifactName } from './claude-artifact-frame';
 import { originalFromClaudeCanvas } from './claude-canvas-original';
 import { reportClaudeLayout } from './claude-layout-report';
+import { checkClaudeShell } from './claude-shell-check';
 import { translateText } from '../../i18n/main-i18n';
 import { escapeHtml } from '../../shared/escape-html';
 import { wrapperPage } from './file-originals';
@@ -368,11 +369,12 @@ export async function originalFromLink(input: { projectId: string; taskId: strin
     if (page === 'unopened') return { outcome: 'unopened' };
     const frame = input.kind === 'claude' ? await claudeContentFrame(guest) : guest.mainFrame;
     if (!frame) return { outcome: 'unopened' };
-    const canvas = input.kind === 'claude' ? await originalFromClaudeCanvas(guest, frame) : null;
+    const canvas = input.kind === 'claude' ? await originalFromClaudeCanvas(guest, frame, reportClaudeLayout) : null;
     if (canvas) {
       const name = cleanArtifactName(canvas.title ?? '') ?? cleanArtifactName(guest.getTitle()) ?? UNNAMED_ORIGINAL;
       return { outcome: 'opened', original: { name, kind: input.kind, url: input.url.href, files: canvas.files } };
     }
+    if (input.kind === 'claude') await checkClaudeShell(guest, frame, reportClaudeLayout);
     const { title, html } = await savedFrame(guest.session, input.kind === 'claude' ? await claudeArtifactFrame(frame) : frame);
     const bytes = Buffer.from(html, 'utf8');
     if (bytes.length > MAX_ARTIFACT_FILE_BYTES) throw new RefusalError('That page is larger than 25 MB.');

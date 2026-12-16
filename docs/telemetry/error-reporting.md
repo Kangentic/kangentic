@@ -9,6 +9,7 @@ sources:
   - resource: src/main/artifacts/local/artifact-publish-report.ts
   - resource: src/main/artifacts/local/artifact-picture-report.ts
   - resource: src/main/artifacts/local/claude-layout-report.ts
+  - resource: src/main/artifacts/local/claude-shell-check.ts
   - resource: src/main/artifacts/design-agent-resume-report.ts
   - resource: src/renderer/error-reporting.ts
   - resource: src/shared/error-reporting/sentry-data-collection.ts
@@ -636,12 +637,16 @@ in one Sentry org, one triage surface.
     page's own markup, which can change without notice. One tag, `layout_assumption`:
     `content_frame_timeout` (a frame stayed on the content host for the whole 10 s wait and never
     became the artifact's), `canvas_without_boards` (the canvas's list names boards and its markup
-    holds none), `no_board_read` (boards are marked and none was read) or `boards_missing` (some
-    were read and one was not). A slow network can end the same way, so one event proves
+    holds none), `no_board_read` (boards are marked and none was read), `boards_missing` (some
+    were read and one was not) or `shell_layout` (`claude-shell-check.ts`: the page around an
+    artifact made in a chat draws nothing of its own and holds a frame that is not the one
+    full-size `srcdoc` frame an HTML artifact is). A slow network can end the same way, so one event proves
     nothing, and many of one value are the sign of a change. A link the person cannot open, an empty canvas,
     a board too large to keep, a board that shares its address with another, and a page closed under
-    the copy send nothing. Two changes stay invisible: content moved to another host reads as a link
-    that won't open, and a warm-up page under a new path is copied as if it were the artifact.
+    the copy send nothing. Neither does a shell that draws something beside a frame, or one with no
+    frame at all, since a React artifact can look like either. Two changes stay invisible: content
+    moved to another host reads as a link that won't open, and a warm-up page under a new path is
+    copied as if it were the artifact.
   - `Design agent resume rejected` (`src/main/artifacts/design-agent-resume-report.ts`): a stored
     conversation passed every check before the spawn and the agent still exited or said it has no
     such conversation, so the start went on fresh. Tags: `agent`, `resume_cause` (`exited` or

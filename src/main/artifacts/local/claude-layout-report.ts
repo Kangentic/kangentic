@@ -16,9 +16,13 @@ import { reportHandledMessage } from '../../analytics/error-reporting';
  * Which part did not fit. `content_frame_timeout`: the page held a frame on the content host for
  * the whole wait and never the artifact's own. `canvas_without_boards`: its list names boards and
  * its markup holds none. `no_board_read`: it marks boards and none of them was read.
- * `boards_missing`: some were read, and one with an address of its own was not.
+ * `boards_missing`: some were read, and one with an address of its own was not. `shell_layout`:
+ * the page around an artifact made in a chat holds a frame that is not the artifact's
+ * (`claude-shell-check.ts`).
  */
-export type ClaudeLayoutAssumption = 'content_frame_timeout' | 'canvas_without_boards' | 'no_board_read' | 'boards_missing';
+export type ClaudeLayoutAssumption = 'content_frame_timeout' | 'canvas_without_boards' | 'no_board_read' | 'boards_missing' | 'shell_layout';
+
+export type ClaudeLayoutReport = (assumption: ClaudeLayoutAssumption) => void;
 
 const sent = new Set<ClaudeLayoutAssumption>();
 

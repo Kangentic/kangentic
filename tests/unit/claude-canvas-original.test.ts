@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const reports = vi.hoisted(() => ({ reportHandledMessage: vi.fn((..._args: unknown[]) => true) }));
 vi.mock('../../src/main/analytics/error-reporting', () => ({ reportHandledMessage: reports.reportHandledMessage }));
 
-import { resetClaudeLayoutReports } from '../../src/main/artifacts/local/claude-layout-report';
+import { reportClaudeLayout, resetClaudeLayoutReports } from '../../src/main/artifacts/local/claude-layout-report';
 import { boardSlug, canvasBoardList, canvasOriginalFiles, originalFromClaudeCanvas, type ClaudeBoard } from '../../src/main/artifacts/local/claude-canvas-original';
 import type { ArtifactFileInput } from '../../src/main/artifacts/local/local-artifact-store';
 import { MAX_CANVAS_BOARDS, parseCanvasManifest, type CanvasBoard } from '../../src/shared/artifacts/canvas-manifest';
@@ -234,7 +234,7 @@ describe('originalFromClaudeCanvas', () => {
 
   async function run(canvas: FakeCanvas): Promise<{ result: Awaited<ReturnType<typeof originalFromClaudeCanvas>>; addresses: string[] }> {
     const { guest, content, addresses } = canvasPage(canvas);
-    const reading = originalFromClaudeCanvas(guest, content);
+    const reading = originalFromClaudeCanvas(guest, content, reportClaudeLayout);
     await vi.advanceTimersByTimeAsync(200_000);
     return { result: await reading, addresses };
   }
@@ -290,7 +290,7 @@ describe('originalFromClaudeCanvas', () => {
     const { guest, content, addresses } = canvasPage(canvas);
     adjust?.(guest);
     const startedAt = Date.now();
-    const outcome = originalFromClaudeCanvas(guest, content).then(
+    const outcome = originalFromClaudeCanvas(guest, content, reportClaudeLayout).then(
       (result) => ({ result, error: undefined as unknown, elapsed: Date.now() - startedAt }),
       (error: unknown) => ({ result: null, error, elapsed: Date.now() - startedAt }),
     );

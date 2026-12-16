@@ -12,7 +12,7 @@ import type { WebContents, WebFrameMain } from 'electron';
 import { cleanArtifactName } from '../../../shared/artifacts/local-artifacts';
 
 /** The title of claude.ai's shell, whatever artifact is in it. */
-const SHELL_TITLE = 'Claude User Content';
+export const SHELL_TITLE = 'Claude User Content';
 
 /** Whether the page shows nothing of its own around a frame that fills it. */
 const HOLDS_ONLY_A_FRAME_SCRIPT = `(() => {

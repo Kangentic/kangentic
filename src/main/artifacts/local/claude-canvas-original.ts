@@ -11,7 +11,8 @@
  * The names read here (`data-mega-artboard`, `project/canvas.json`, `#dc-root`) are
  * claude.ai's own markup and can change without notice. A page where they are missing
  * answers null, and the caller saves it as one page, as it saves any other. Where the list says
- * there were boards, that is reported (`claude-layout-report.ts`).
+ * there were boards, that is reported (`claude-layout-report.ts`). The caller hands the report in:
+ * it loads Electron, and a browser test runs this file without it.
  */
 
 import type { WebContents, WebFrameMain } from 'electron';
@@ -26,7 +27,7 @@ import { RefusalError } from '../../../shared/error-reporting/refusal';
 import { allowedBoardWidth, canvasManifestFile } from './canvas-manifest-file';
 import { translateText } from '../../i18n/main-i18n';
 import { escapeHtml } from '../../shared/escape-html';
-import { reportClaudeLayout } from './claude-layout-report';
+import type { ClaudeLayoutReport } from './claude-layout-report';
 import { wrapperPage } from './file-originals';
 import type { ArtifactFileInput } from './local-artifact-store';
 import { savedFrame } from './page-serializer';
@@ -362,7 +363,7 @@ async function readBoards(guest: WebContents, content: WebFrameMain, all: readon
  * A canvas with no board read is refused, so a retake never puts a canvas of notices over
  * a good copy. One with some read is saved, as any page is saved as it stands.
  */
-export async function originalFromClaudeCanvas(guest: WebContents, content: WebFrameMain): Promise<{ title: string | null; files: ArtifactFileInput[] } | null> {
+export async function originalFromClaudeCanvas(guest: WebContents, content: WebFrameMain, report: ClaudeLayoutReport): Promise<{ title: string | null; files: ArtifactFileInput[] } | null> {
   const list = await ask(content, READ_LIST_SCRIPT, LIST_FETCH_TIMEOUT_MS + FRAME_ANSWER_TIMEOUT_MS);
   const manifest = isRecord(list) && isRecord(list.boards) ? list : null;
   let marked = markedBoards(await ask(content, READ_MARKUP_SCRIPT));
@@ -374,18 +375,18 @@ export async function originalFromClaudeCanvas(guest: WebContents, content: WebF
   refuseIfClosed(guest);
   if (marked.length === 0) {
     // A canvas whose list is empty has no board to mark.
-    if (isRecord(manifest?.boards) && Object.keys(manifest.boards).length > 0) reportClaudeLayout('canvas_without_boards');
+    if (isRecord(manifest?.boards) && Object.keys(manifest.boards).length > 0) report('canvas_without_boards');
     return null;
   }
   const boards = canvasBoardList(manifest, marked);
   const pages = await readBoards(guest, content, boards);
   refuseIfClosed(guest);
   if (pages.size === 0) {
-    reportClaudeLayout('no_board_read');
+    report('no_board_read');
     throw new RefusalError('claude.ai did not show this canvas\'s boards in time. Try again.');
   }
   // One too large to keep was read. One whose address could mean two boards could not be asked for.
   const addresses = boardAddresses(boards);
-  if (boardsToRead(boards).some(({ file }) => addresses.has(file) && !pages.has(file))) reportClaudeLayout('boards_missing');
+  if (boardsToRead(boards).some(({ file }) => addresses.has(file) && !pages.has(file))) report('boards_missing');
   return { title: typeof manifest?.title === 'string' ? manifest.title : null, files: canvasOriginalFiles(boards, pages, manifest !== null) };
 }
