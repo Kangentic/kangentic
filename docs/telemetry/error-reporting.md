@@ -1683,7 +1683,7 @@ in one Sentry org, one triage surface.
     `found`, `empty`, `dropped` for a match another session could own, one a Codex scan still
     waits on included, `failed`), `id_store`
     (`present`, `absent`, `unknown`: whether the agent's own store holds this session, from the
-    adapter's `sessionId.storeEvidence`: for Codex a rollout in today's or yesterday's UTC folder
+    adapter's `sessionId.storeEvidence`: for Codex a rollout in the UTC yesterday, today or tomorrow folder
     made since the spawn in the session's cwd, whose id no other session of this run captured and
     that is no subagent's, for OpenCode a `session` or `session_v2` row
     of `opencode.db` made since the spawn in the session's cwd, which until DESKTOP-3A was only

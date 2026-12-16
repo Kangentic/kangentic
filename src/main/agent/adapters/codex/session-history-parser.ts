@@ -21,7 +21,8 @@ import { nextFirstMessageScanDelayMs } from '../../shared/first-message-scan';
 /**
  * Parser for Codex CLI's native session history files (rollout JSONL).
  *
- * Path: `~/.codex/sessions/<UTC-YYYY>/<MM>/<DD>/rollout-<ts>-<sessionId>.jsonl`
+ * Path: `~/.codex/sessions/<YYYY>/<MM>/<DD>/rollout-<ts>-<sessionId>.jsonl`, dated by the
+ * local clock (`codexRecentSessionsDirs`)
  *
  * File format: append-only JSONL, one JSON object per line. Each entry
  * has `timestamp`, `type`, and `payload` fields. Recognized types we care
@@ -48,7 +49,7 @@ import { nextFirstMessageScanDelayMs } from '../../shared/first-message-scan';
  */
 export class CodexSessionHistoryParser {
   /**
-   * Scan Codex's `sessions/<today>/` and `<yesterday>/` (UTC) for a rollout
+   * Scan Codex's recent `sessions` folders (`codexRecentSessionsDirs`) for a rollout
    * whose `session_meta` says it was made by this spawn, and return its
    * session UUID. The only capture path for a Codex whose hooks did not load
    * and whose banner names no id.
@@ -130,8 +131,8 @@ export class CodexSessionHistoryParser {
         createdFloorMs: spawnedAtMs - 1000,
         createdCeilMs: launchedAtMs + 30_000,
       };
-      // Read each pass: a scan this long can cross UTC midnight.
-      const directories = Array.from(new Set([codexSessionsDirForToday(place), codexSessionsDirForYesterday(place)]));
+      // Read each pass: a scan this long can cross midnight.
+      const directories = codexRecentSessionsDirs(place);
       const found = findSpawnRollout(directories, matchWindow, scanState, options.claimedSessionIds?.(), options.mayBeAnotherSessions);
       if (found) return found;
       if (attempt + 1 >= maxAttempts) return null;
@@ -145,7 +146,7 @@ export class CodexSessionHistoryParser {
 
   /**
    * Whether Codex wrote a rollout for this session, in the folders
-   * `captureSessionIdFromFilesystem` reads (today's and yesterday's, UTC). For
+   * `captureSessionIdFromFilesystem` reads (`codexRecentSessionsDirs`). For
    * the session-id report only: `absent` says this session has no conversation
    * on disk, which an id still missing would follow from. A fixed word, never a
    * path.
@@ -183,7 +184,7 @@ export class CodexSessionHistoryParser {
   static async storeEvidence(options: SessionIdStoreEvidenceOptions): Promise<SessionIdStoreEvidence> {
     const place = placeFromStored(options.cliTarget ?? null);
     if (place?.kind === 'ssh') return 'unknown';
-    const directories = Array.from(new Set([codexSessionsDirForToday(place), codexSessionsDirForYesterday(place)]));
+    const directories = codexRecentSessionsDirs(place);
     const answers = await Promise.all(directories.map((directory) => pathStoreEvidence(directory, 'directory')));
     if (options.spawnedAt && answers.includes('present')) {
       const normalizedCwd = normalizeCwdForCompare(cliPathForTarget(options.cwd, place));
@@ -213,9 +214,6 @@ export class CodexSessionHistoryParser {
     const place = placeFromStored(options.cliTarget ?? null);
     // As in captureSessionIdFromFilesystem: a host's rollouts are not on this computer.
     if (place?.kind === 'ssh') return null;
-    // UTC date for the directory structure. Codex writes the file under
-    // the current UTC date regardless of local timezone.
-    const directory = codexSessionsDirForToday(place);
     // Embed the session UUID in the filename regex. Codex writes:
     //   rollout-<ISO-timestamp>-<sessionUUID>.jsonl
     // We don't know the timestamp prefix, but the UUID suffix is unique.
@@ -224,16 +222,11 @@ export class CodexSessionHistoryParser {
 
     const maxAttempts = 10;
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
-      const found = findMatchingFile(directory, pattern);
-      if (found) return found;
-      // On the first attempt, also check yesterday's dir in case the
-      // session spans a UTC date rollover.
-      if (attempt === 0) {
-        const yesterday = codexSessionsDirForYesterday(place);
-        if (yesterday !== directory) {
-          const foundYesterday = findMatchingFile(yesterday, pattern);
-          if (foundYesterday) return foundYesterday;
-        }
+      // Every folder on every attempt: the file can still be unwritten, and the
+      // local date it will be written under can be any of them.
+      for (const directory of codexRecentSessionsDirs(place)) {
+        const found = findMatchingFile(directory, pattern);
+        if (found) return found;
       }
       await sleep(500);
     }
@@ -558,8 +551,24 @@ function parseTimestamp(value: unknown): number {
 }
 
 /**
- * Compute `~/.codex/sessions/<YYYY>/<MM>/<DD>/` using the current UTC
- * date. Cross-platform path construction via path.join. `place` is where the
+ * The folders a rollout of a session running now can be in: UTC today's,
+ * yesterday's and tomorrow's. Codex names the folder by the LOCAL date
+ * (`now_local()` in `rollout/src/recorder.rs`, rust-v0.177.4), and a local date is
+ * never more than a day off the UTC one, so the three hold every time zone's. A
+ * distro's zone is not known here, which is why this computer's is not read
+ * instead. UTC yesterday also covers a session that began before midnight.
+ * Reading UTC today and yesterday alone missed every rollout written between
+ * local and UTC midnight on a computer east of UTC.
+ */
+export function codexRecentSessionsDirs(place: CliPlace | null = null): string[] {
+  const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000);
+  return [codexSessionsDirForToday(place), codexSessionsDirForYesterday(place), codexSessionsDirForDate(tomorrow, place)];
+}
+
+/**
+ * Compute `~/.codex/sessions/<YYYY>/<MM>/<DD>/` for the current UTC date.
+ * Codex's own folder can be a day either side of it (`codexRecentSessionsDirs`).
+ * Cross-platform path construction via path.join. `place` is where the
  * CLI runs when it is not this machine: a distro Codex writes under its own home.
  */
 export function codexSessionsDirForToday(place: CliPlace | null = null): string {
@@ -757,7 +766,7 @@ function findSpawnRollout(
     try {
       names = fs.readdirSync(directory);
     } catch {
-      // report-ok: no folder yet (the first Codex run of a UTC day) is the answer for this pass.
+      // report-ok: no folder yet (the first Codex run of a day, or a day that has not come) is the answer for this pass.
       continue;
     }
     for (const name of names) {
@@ -814,7 +823,7 @@ function normalizeCwdForCompare(raw: string): string {
  * skipping anything that fails to stat. Used by `hasRolloutCreatedSince`
  * so it can filter by mtime before reading a candidate. Returns an empty
  * array when the directory does not exist (e.g. first-ever Codex run
- * on a new UTC day).
+ * on a new day).
  */
 function safeReaddirWithStats(directory: string): Array<{ name: string; mtimeMs: number }> {
   let names: string[];

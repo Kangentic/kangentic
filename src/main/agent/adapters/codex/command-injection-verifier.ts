@@ -5,11 +5,7 @@ import {
   createSubmittedTextSubmissionVerifier,
   type UserTurnRecord,
 } from '../../shared/submitted-text-verifier';
-import {
-  codexSessionsDirForToday,
-  codexSessionsDirForYesterday,
-  findMatchingFile,
-} from './session-history-parser';
+import { codexRecentSessionsDirs, findMatchingFile } from './session-history-parser';
 
 /**
  * Codex's `command-injection` verifier.
@@ -54,10 +50,9 @@ export function clearCodexRolloutPathCache(): void {
  * window it would be called inside, and it re-scans on every attempt with no
  * cache at all.
  *
- * Codex writes `rollout-<ISO-timestamp>-<sessionUUID>.jsonl` under a UTC-dated
- * directory. The timestamp prefix is unknown, so the first resolution scans;
- * afterwards the memo answers. The yesterday fallback covers a session that
- * spans a UTC date rollover. `place` is where the CLI runs when it is not this
+ * Codex writes `rollout-<ISO-timestamp>-<sessionUUID>.jsonl` under a folder named by
+ * the local date. The timestamp prefix is unknown, so the first resolution scans
+ * the recent folders (`codexRecentSessionsDirs`); afterwards the memo answers. `place` is where the CLI runs when it is not this
  * machine: a distro Codex writes its rollouts in the distro's home.
  */
 export function resolveCodexRolloutPath(agentSessionId: string, place: CliPlace | null = null): string | null {
@@ -70,7 +65,7 @@ export function resolveCodexRolloutPath(agentSessionId: string, place: CliPlace 
   const escapedId = agentSessionId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const pattern = new RegExp(`^rollout-.*-${escapedId}\\.jsonl$`);
 
-  for (const directory of [codexSessionsDirForToday(place), codexSessionsDirForYesterday(place)]) {
+  for (const directory of codexRecentSessionsDirs(place)) {
     const found = findMatchingFile(directory, pattern);
     if (found) {
       resolvedRolloutPaths.set(agentSessionId, found);

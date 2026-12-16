@@ -2356,8 +2356,8 @@ describe('agent-display-name - codex entry', () => {
 });
 
 describe('CodexAdapter.locateSessionHistoryFile - any day, no wait', () => {
-  // It used to be the live-telemetry locate, which looks only in today's and
-  // yesterday's UTC folders and polls 5 s for anything older. Every on-demand
+  // It used to be the live-telemetry locate, which looks only in the folders
+  // around today and polls 5 s for anything older. Every on-demand
   // read of an older conversation (the index, the archive, the handoff, a
   // Command Terminal's Earlier conversations row) then found nothing.
   const ROLLOUT_ID = '019df02a-e744-7de2-8f30-63d9ae3ab36a';
