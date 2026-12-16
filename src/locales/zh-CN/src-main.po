@@ -867,6 +867,11 @@ msgstr "不在仓库中：{folder}"
 msgid "Not secure - {host}"
 msgstr "不安全：{host}"
 
+#: src/main/ipc/handlers/search.ts
+#, fuzzy
+msgid "Nothing in the indexed conversations matched that question, so there is nothing to answer from."
+msgstr "已编入索引的对话中没有与该问题匹配的内容，因此无法据此作答。"
+
 #: src/main/index.ts
 msgid "OK"
 msgstr "确定"
@@ -1253,6 +1258,11 @@ msgstr "未知站点"
 #, fuzzy
 msgid "Unsupported source: {source}"
 msgstr "不支持的来源：{source}"
+
+#: src/main/ipc/handlers/search.ts
+#, fuzzy
+msgid "Untitled conversation"
+msgstr "未命名对话"
 
 #: src/main/remote/remote-board-config.ts
 #, fuzzy

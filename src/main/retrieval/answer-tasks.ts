@@ -34,6 +34,7 @@
 import type { KnowledgeGraphNode, KnowledgeGraphProjection } from '../../shared/types';
 import type { KnowledgeGraphTaskFacts, KnowledgeGraphTaskField } from '../../shared/retrieval/knowledge-graph-task-fields';
 import { constantFields, KNOWLEDGE_GRAPH_TASK_FIELDS } from '../../shared/retrieval/knowledge-graph-task-fields';
+import { UNTITLED_CONVERSATION } from './related-query-text';
 
 /**
  * Tasks the table may carry.
@@ -176,7 +177,7 @@ export function buildAnswerTaskTable(
         key,
         docKeys: [node.docKey],
         displayId: node.displayId,
-        title: node.title ?? 'Untitled',
+        title: node.title ?? UNTITLED_CONVERSATION,
         sessions: 1,
         costUsd: node.costUsd,
         durationMs: node.durationMs,

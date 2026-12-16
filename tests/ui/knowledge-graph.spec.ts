@@ -1030,6 +1030,21 @@ test.describe('knowledge graph', () => {
     }
   });
 
+  test('dates follow the app\'s language, not the system\'s', async () => {
+    // The browser runs in en-US, so a date with no locale reads 11/14/2023 here.
+    const { browser, page } = await launchWithState(`${snapshotScript({ projection: projectionLiteral(12) })}
+      window.__mockPreConfigure(function (state) { state.config.displayLanguage = 'de'; });`);
+    try {
+      await openKnowledgeGraph(page);
+      await selectVisibleNode(page);
+      // The 14th or the 15th by the runner's time zone. Its own date, then its three neighbors'.
+      const dates = page.locator('[data-testid="knowledge-graph-detail"]').getByText(/^1[45]\.11\.2023$/);
+      await expect(dates).toHaveCount(4);
+    } finally {
+      await browser.close();
+    }
+  });
+
   test('the selected conversation shows its task\'s summary under its title, and nothing without one', async () => {
     // Read on select, from the node's own project, rather than shipped in
     // every snapshot. With summaries off main answers null, and the panel is as

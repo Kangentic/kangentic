@@ -867,6 +867,11 @@ msgstr "不在 Obsidian 保存庫中：{folder}"
 msgid "Not secure - {host}"
 msgstr "不安全 - {host}"
 
+#: src/main/ipc/handlers/search.ts
+#, fuzzy
+msgid "Nothing in the indexed conversations matched that question, so there is nothing to answer from."
+msgstr "已編製索引的對話中沒有與該問題相符的內容，因此沒有可用來回答的依據。"
+
 #: src/main/index.ts
 msgid "OK"
 msgstr "確定"
@@ -1253,6 +1258,11 @@ msgstr "未知網站"
 #, fuzzy
 msgid "Unsupported source: {source}"
 msgstr "不支援的來源：{source}"
+
+#: src/main/ipc/handlers/search.ts
+#, fuzzy
+msgid "Untitled conversation"
+msgstr "未命名對話"
 
 #: src/main/remote/remote-board-config.ts
 #, fuzzy

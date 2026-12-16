@@ -890,6 +890,11 @@ msgstr "Nincs Obsidian-tárolóban: {folder}"
 msgid "Not secure - {host}"
 msgstr "Nem biztonságos – {host}"
 
+#: src/main/ipc/handlers/search.ts
+#, fuzzy
+msgid "Nothing in the indexed conversations matched that question, so there is nothing to answer from."
+msgstr "Az indexelt beszélgetésekben nincs a kérdésnek megfelelő találat, ezért nincs miből válaszolni."
+
 #: src/main/index.ts
 #, fuzzy
 msgid "OK"
@@ -1288,6 +1293,11 @@ msgstr "Ismeretlen webhely"
 #, fuzzy
 msgid "Unsupported source: {source}"
 msgstr "Nem támogatott forrás: {source}"
+
+#: src/main/ipc/handlers/search.ts
+#, fuzzy
+msgid "Untitled conversation"
+msgstr "Névtelen beszélgetés"
 
 #: src/main/remote/remote-board-config.ts
 #, fuzzy

@@ -890,6 +890,11 @@ msgstr "保管庫内にありません: {folder}"
 msgid "Not secure - {host}"
 msgstr "保護されていない通信 - {host}"
 
+#: src/main/ipc/handlers/search.ts
+#, fuzzy
+msgid "Nothing in the indexed conversations matched that question, so there is nothing to answer from."
+msgstr "インデックス済みの会話にその質問と一致する内容がないため、回答の根拠となる情報がありません。"
+
 #: src/main/index.ts
 #, fuzzy
 msgid "OK"
@@ -1288,6 +1293,11 @@ msgstr "不明なサイト"
 #, fuzzy
 msgid "Unsupported source: {source}"
 msgstr "サポートされていないソース: {source}"
+
+#: src/main/ipc/handlers/search.ts
+#, fuzzy
+msgid "Untitled conversation"
+msgstr "無題の会話"
 
 #: src/main/remote/remote-board-config.ts
 #, fuzzy

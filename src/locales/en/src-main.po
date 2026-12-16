@@ -722,6 +722,10 @@ msgstr "Not in a vault: {folder}"
 msgid "Not secure - {host}"
 msgstr "Not secure - {host}"
 
+#: src/main/ipc/handlers/search.ts
+msgid "Nothing in the indexed conversations matched that question, so there is nothing to answer from."
+msgstr "Nothing in the indexed conversations matched that question, so there is nothing to answer from."
+
 #: src/main/index.ts
 msgid "OK"
 msgstr "OK"
@@ -1045,6 +1049,10 @@ msgstr "Unknown site"
 #: src/main/ipc/handlers/backlog.ts
 msgid "Unsupported source: {source}"
 msgstr "Unsupported source: {source}"
+
+#: src/main/ipc/handlers/search.ts
+msgid "Untitled conversation"
+msgstr "Untitled conversation"
 
 #: src/main/remote/remote-board-config.ts
 msgid "Writing kangentic.json to the host failed. The log has the details."

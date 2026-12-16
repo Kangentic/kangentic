@@ -890,6 +890,11 @@ msgstr "Non si trova in un vault: {folder}"
 msgid "Not secure - {host}"
 msgstr "Non sicuro - {host}"
 
+#: src/main/ipc/handlers/search.ts
+#, fuzzy
+msgid "Nothing in the indexed conversations matched that question, so there is nothing to answer from."
+msgstr "Nessun contenuto nelle conversazioni indicizzate corrisponde alla domanda, quindi non ci sono elementi su cui basare una risposta."
+
 #: src/main/index.ts
 #, fuzzy
 msgid "OK"
@@ -1288,6 +1293,11 @@ msgstr "Sito sconosciuto"
 #, fuzzy
 msgid "Unsupported source: {source}"
 msgstr "Origine non supportata: {source}"
+
+#: src/main/ipc/handlers/search.ts
+#, fuzzy
+msgid "Untitled conversation"
+msgstr "Conversazione senza titolo"
 
 #: src/main/remote/remote-board-config.ts
 #, fuzzy
