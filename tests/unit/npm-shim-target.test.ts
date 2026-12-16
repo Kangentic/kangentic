@@ -21,6 +21,7 @@ import {
   directLaunchOfBatchShim,
   batchShimGiveUpOf,
   batchShimGiveUpDetailOf,
+  batchShimProgramsOf,
   batchShimShapeOf,
   MAX_SHIM_HOPS,
 } from '../../src/main/agent/shared/npm-shim-target';
@@ -1515,6 +1516,47 @@ describe('directLaunchOfBatchShim', () => {
       expect(directLaunchOfBatchShim(shimPath, { readFile: () => pnpmShim, fileExists: () => true })).toBeNull();
       expect(batchShimGiveUpOf(shimPath, { readFile: () => pnpmShim, fileExists: () => true })).toBe('node_path');
     });
+  });
+});
+
+// What a refused term is compared with, so a launch report can say cmd could not find the shim's own program.
+describe('batchShimProgramsOf', () => {
+  const directory = path.join(os.tmpdir(), 'shims');
+  const outer = path.join(directory, 'claude.cmd');
+  const inner = path.join(directory, 'node_modules', '.bin', 'claude.cmd');
+  const programsOf = (files: Record<string, string>, onDisk: string[] = []): string[] => batchShimProgramsOf(outer, {
+    readFile: (candidate) => {
+      if (files[candidate] === undefined) throw new Error('ENOENT');
+      return files[candidate];
+    },
+    fileExists: (candidate) => files[candidate] !== undefined || onDisk.includes(candidate),
+    environment: {},
+  });
+
+  it('names a target that is not on disk', () => {
+    expect(programsOf({ [outer]: npmDirectCmdShim('bin\\claude.exe') })).toEqual([path.join(directory, 'bin', 'claude.exe')]);
+  });
+
+  it('names every path of a chain', () => {
+    expect(programsOf({
+      [outer]: npmDirectCmdShim('node_modules\\.bin\\claude.cmd'),
+      [inner]: npmDirectCmdShim('..\\claude-code\\claude.exe'),
+    })).toEqual([inner, path.join(directory, 'node_modules', 'claude-code', 'claude.exe')]);
+  });
+
+  it('names the node a script runs through beside the script', () => {
+    const script = path.join(directory, 'cli.js');
+    expect(programsOf({ [outer]: npmCmdShim('cli.js') }, [script])).toEqual([script, 'node']);
+  });
+
+  it('names the target a wrapper quotes in full, and none it roots at a variable', () => {
+    expect(programsOf({ [outer]: '@echo off\r\n"C:\\tools\\claude.exe" %*\r\n' })).toEqual(['C:\\tools\\claude.exe']);
+    expect(programsOf({ [outer]: '@echo off\r\n"C:\\%TOOLS%\\claude.exe" %*\r\n' })).toEqual([]);
+  });
+
+  it('ends at a shim that names itself, and names nothing for one it cannot read', () => {
+    expect(programsOf({ [outer]: npmDirectCmdShim('claude.cmd') })).toEqual([outer]);
+    expect(programsOf({})).toEqual([]);
   });
 });
 

@@ -1178,7 +1178,7 @@ describe('TransitionEngine - a retry detects the CLI again once it changed on di
       binaryName: 'kangentic-replaced-cli-test',
       fallbackPaths: [cliPath, movedPath],
       parseVersion: (raw) => raw.trim() || null,
-    });
+    }, { programWaitMs: 20, programPollMs: 5 });
     mockAdapter.detect.mockImplementation(() => detector.detect(null) as ReturnType<typeof mockAdapter.detect>);
   }
 

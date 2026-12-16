@@ -147,6 +147,88 @@ export function missingNpmShimTarget(
   }
 }
 
+/** The first two bytes of every Windows program. */
+const WINDOWS_PROGRAM_MAGIC = 'MZ';
+
+/**
+ * Whether the program a Windows CLI path starts is whole on disk: the path itself, or
+ * the target of an npm shim. False while an update replaces it. Measured on Claude Code
+ * 2.1.347 to 2.1.349 under npm 11: the updater renames `claude.exe` aside (0.7 s with its
+ * shim and folder still there), npm then removes the folder and the shims, and a 1 KB
+ * shell-script placeholder named `claude.exe` stands in for 2 to 3 s until the package's
+ * install script puts the program over it.
+ *
+ * Only what is plainly missing or plainly no program reads false. A file that is there
+ * and cannot be opened (a Store alias, a scanner's hold) reads true, since that says
+ * nothing about an update.
+ */
+export function isWindowsCliProgramWhole(cliPath: string): boolean {
+  if (isMissing(cliPath)) return false;
+  const programPath = isNpmShimCandidate(cliPath) ? npmShimTargetPath(cliPath) : cliPath;
+  if (programPath === null) return true;
+  const state = programFileStateOf(programPath);
+  return state === 'whole' || state === 'unreadable';
+}
+
+/** What is at a program's path: a whole program, some other file in its place, nothing, or a file that cannot be opened. */
+type ProgramFileState = 'whole' | 'not_a_program' | 'missing' | 'unreadable';
+
+function programFileStateOf(programPath: string): ProgramFileState {
+  if (isMissing(programPath)) return 'missing';
+  if (!/\.exe$/i.test(programPath)) return 'whole';
+  let descriptor: number | null = null;
+  try {
+    descriptor = fs.openSync(programPath, 'r');
+    const head = Buffer.alloc(WINDOWS_PROGRAM_MAGIC.length);
+    const bytesRead = fs.readSync(descriptor, head, 0, head.length, 0);
+    return head.toString('latin1', 0, bytesRead) === WINDOWS_PROGRAM_MAGIC ? 'whole' : 'not_a_program';
+  } catch (error) {
+    // report-ok: a file that cannot be opened is one of the answers, and a launch goes on from it.
+    return (error as NodeJS.ErrnoException).code === 'ENOENT' ? 'missing' : 'unreadable';
+  } finally {
+    if (descriptor !== null) fs.closeSync(descriptor);
+  }
+}
+
+/**
+ * The state of the program an npm shim starts, as a fixed word for a launch report.
+ * `set_aside` is a program that is gone with the copy an updater renamed
+ * (`claude.exe.old.<time>`) still beside it. An update leaves that for under a second,
+ * so one read after the launch failed is an update that was cut short, which nothing
+ * finishes. `unknown` for a shim that names no program of its own.
+ */
+export type ShimProgramState = ProgramFileState | 'set_aside' | 'unknown';
+
+export function shimProgramStateOf(shimPath: string): ShimProgramState {
+  const programPath = npmShimTargetPath(shimPath);
+  if (programPath === null) return 'unknown';
+  const state = programFileStateOf(programPath);
+  return state === 'missing' && hasSetAsideCopy(programPath) ? 'set_aside' : state;
+}
+
+/** Whether the folder of a program that is gone holds the copy an updater renamed. */
+function hasSetAsideCopy(programPath: string): boolean {
+  const prefix = `${path.basename(programPath)}.old.`.toLowerCase();
+  try {
+    return fs.readdirSync(path.dirname(programPath)).some((name) => name.toLowerCase().startsWith(prefix));
+  } catch {
+    // report-ok: the folder is gone too, so there is no copy in it.
+    return false;
+  }
+}
+
+/** Whether a path names nothing. Any failure but "not there" reads false. */
+function isMissing(candidatePath: string): boolean {
+  try {
+    fs.lstatSync(candidatePath);
+    return false;
+  } catch (error) {
+    // report-ok: a path that names nothing is the answer asked for, and any other failure reads as there.
+    const code = (error as NodeJS.ErrnoException).code;
+    return code === 'ENOENT' || code === 'ENOTDIR';
+  }
+}
+
 /** The program a batch shim would start, and the script it would hand that program. */
 export interface BatchShimLaunch {
   /**
@@ -1555,6 +1637,44 @@ export function batchShimGiveUpDetailOf(
 ): BatchShimGiveUpDetail | null {
   const outcome = batchShimLaunchOutcome(shimPath, dependencies);
   return 'gaveUp' in outcome ? outcome : null;
+}
+
+/**
+ * The programs a `.cmd` shim's chain names, on disk or not, outermost first: each
+ * target rooted at a shim's folder or quoted in full by a wrapper, then the
+ * program the last one runs through (`node`, `pwsh`). A launch report compares
+ * cmd's "is not recognized" term with them, since cmd names the shim's own
+ * program there and never the shim (Sentry DESKTOP-76 and 3Q on 0.72.0). Empty
+ * for a shim that cannot be read, or whose target holds a `%`, which cmd expands.
+ */
+export function batchShimProgramsOf(shimPath: string, dependencies: NpmShimTargetDependencies = {}): string[] {
+  const readFromDisk = dependencies.readFile ?? readShimFromDisk;
+  // The chain is walked twice, here and for the program it runs through, and read once.
+  const contents = new Map<string, string>();
+  const readFile = (candidatePath: string): string => {
+    const content = contents.get(candidatePath) ?? readFromDisk(candidatePath);
+    contents.set(candidatePath, content);
+    return content;
+  };
+  const programs: string[] = [];
+  let current = shimPath;
+  for (let hop = 1; hop <= MAX_SHIM_HOPS; hop += 1) {
+    let content: string;
+    try {
+      content = readFile(current);
+    } catch {
+      // report-ok: a target that is gone is the case this exists for, and it names no further program.
+      break;
+    }
+    const relativeTarget = parseNpmShimTarget(content);
+    const target = relativeTarget === null ? programLineOf(content).absolute?.target ?? null : underShimFolder(current, relativeTarget);
+    if (target === null || target.includes('%') || programs.includes(target)) break;
+    programs.push(target);
+    if (!isWindowsBatchShim(target)) break;
+    current = target;
+  }
+  const program = directLaunchOfBatchShim(shimPath, { ...dependencies, readFile })?.program;
+  return program === undefined || programs.includes(program) ? programs : [...programs, program];
 }
 
 function readShimFromDisk(candidatePath: string): string {
