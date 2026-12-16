@@ -173,6 +173,24 @@ describe('fitting the boards', () => {
     expect(fitWidth(fitted, 1300, 6000, 1200, 700, insets)).toEqual(fitted);
   });
 
+  it('Fit width holds the top of the view when the view changes size, there and back', () => {
+    const fitted = (view: typeof home, width: number, height: number) => {
+      const next = fitWidth(view, 1300, 6000, width, height, insets, 'top');
+      if (!next) throw new Error('nothing to fit');
+      return next;
+    };
+    const atTop = fitted(home, 700, 500);
+    const wider = fitted(atTop, 1200, 700);
+    expect(wider.zoom).toBeGreaterThan(atTop.zoom);
+    // The first board's top is where a canvas opens it, not scrolled off.
+    expect(wider.y).toBe(insetsAtZoom(insets, wider.zoom).top);
+    expect(fitted(wider, 700, 500)).toEqual(atTop);
+    // Part way down, the same line of the page stays at the top.
+    const scrolled = { ...atTop, y: -900 };
+    const lineAtTop = (view: typeof home) => (insetsAtZoom(insets, view.zoom).top - view.y) / view.zoom;
+    expect(Math.abs(lineAtTop(fitted(scrolled, 1200, 700)) - lineAtTop(scrolled))).toBeLessThan(2);
+  });
+
   it('Fit width never draws a narrow canvas past 100%, and centers one that fits whole', () => {
     // A phone's page: its width alone would fit at about 350%.
     expect(fitWidth(home, 390, 3000, 1200, 700, insets)).toMatchObject({ x: Math.round((1200 - 390) / 2), zoom: 1 });
