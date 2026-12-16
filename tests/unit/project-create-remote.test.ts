@@ -154,5 +154,7 @@ describe('PROJECT_CREATE with a remote', () => {
 
     expect(prepareRemoteProject).not.toHaveBeenCalled();
     expect(context.projectRepo.create.mock.calls[0][0]).toMatchObject({ path: '/mock/projects/local' });
+    // A new install whose first project is made in New Project gets a Design agent this computer has.
+    expect(chooseFirstDesignAgent).toHaveBeenCalledWith(context);
   });
 });

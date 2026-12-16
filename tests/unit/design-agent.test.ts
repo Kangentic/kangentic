@@ -14,6 +14,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Session, SpawnSessionInput } from '../../src/shared/types';
+import { sessionOutputPaths } from '../../src/main/transition-engine/session-paths';
 
 const mocks = vi.hoisted(() => ({
   agentGet: vi.fn(),
@@ -351,6 +352,10 @@ describe('designAgentSessionFor', () => {
     expect(options.taskId).toBe(input.taskId);
     expect(options.cwd).toBe('/work/trees/task-wt');
     expect(options.editFolders).toEqual([path.join('/work/trees/task-wt', '.kangentic', 'drawings', 'task-wt')]);
+    // The session tools read a session's files by these names, so its agent writes them.
+    const outputPaths = sessionOutputPaths(path.join(projectRoot, '.kangentic', 'sessions', input.id ?? ''));
+    expect(input).toMatchObject(outputPaths);
+    expect(options).toMatchObject(outputPaths);
   });
 
   it('tells an agent that takes system prompt text its job at the start, so a message only reminds it', async () => {
