@@ -603,8 +603,8 @@ export class CodexAdapter implements AgentAdapter {
   /**
    * On demand, any day's rollout: the whole sessions tree newest-first, with
    * no wait. The live telemetry keeps `CodexSessionHistoryParser.locate`
-   * (`runtime.sessionHistory`), which polls today's and yesterday's folders for a
-   * rollout the CLI is about to write.
+   * (`runtime.sessionHistory`), which polls the UTC yesterday, today and tomorrow
+   * folders for a rollout the CLI is about to write.
    */
   async locateSessionHistoryFile(agentSessionId: string, _cwd: string, place?: CliPlace | null): Promise<string | null> {
     return findCodexTranscriptFile(agentSessionId, place ?? null);
