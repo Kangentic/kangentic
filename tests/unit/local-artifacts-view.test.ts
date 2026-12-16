@@ -9,10 +9,12 @@ import {
   artifactBytes,
   artifactCardKind,
   buildingVersionOf,
+  linkName,
   pairLinksWithLocalCopies,
   shownVersion,
   versionsNewestFirst,
 } from '../../src/renderer/components/artifacts/view/artifacts-view-model';
+import { artifactDisplayName } from '../../src/shared/artifacts/task-artifacts';
 import { pairLinksWithCopies, parseLocalArtifactSummaries, summarizeLocalArtifact, versionsBefore } from '../../src/shared/artifacts/local-artifacts';
 import type { ArtifactLinkCopy, ArtifactPublishing, LocalArtifact } from '../../src/shared/types';
 
@@ -79,6 +81,32 @@ describe('artifacts view model', () => {
     expect(artifactCardKind(document('notes.odt'))).toEqual({ type: 'named', name: '.odt' });
     // No extension: never a bare "." with nothing after it.
     expect(artifactCardKind(document('README'))).toEqual({ type: 'original' });
+  });
+
+  describe('naming a link while it opens', () => {
+    const URL_OPENED = 'https://example.com/pricing';
+    const onTask = [{ url: URL_OPENED, name: 'Task link name', source: 'user' as const, added_at: '2026-12-01T00:00:00.000Z' }];
+    const copy = artifact({ name: 'Old record name', versions: [], original: { kind: 'web', url: URL_OPENED, file: 'index.html', bytes: 10, savedAt: '2026-12-01T00:00:00.000Z' } });
+
+    it('takes the task\'s own name first, then an old record\'s, then what the address says', () => {
+      expect(linkName(URL_OPENED, onTask, [copy])).toBe('Task link name');
+      expect(linkName(URL_OPENED, [], [copy])).toBe('Old record name');
+      const fromAddress = linkName(URL_OPENED, [], []);
+      expect(fromAddress).not.toBe('Old record name');
+      expect(fromAddress).not.toBe('');
+      expect(fromAddress).toBe(artifactDisplayName({ url: URL_OPENED, name: null }));
+    });
+
+    it('matches a link written without its trailing slash', () => {
+      const slashed = artifact({ name: 'Home copy', versions: [], original: { kind: 'web', url: 'https://example.com/', file: 'index.html', bytes: 10, savedAt: '2026-12-01T00:00:00.000Z' } });
+      expect(linkName('https://example.com', [], [slashed])).toBe('Home copy');
+      const link = [{ url: 'https://example.com/', name: 'Home link', source: 'user' as const, added_at: '2026-12-01T00:00:00.000Z' }];
+      expect(linkName('https://example.com', link, [])).toBe('Home link');
+    });
+
+    it('skips a copy that has no link', () => {
+      expect(linkName(URL_OPENED, [], [artifact({ name: 'Canvas', original: null })])).toBe(artifactDisplayName({ url: URL_OPENED, name: null }));
+    });
   });
 
   describe('pairing a task link with the copy its first open made', () => {

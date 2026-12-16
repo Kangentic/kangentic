@@ -137,17 +137,23 @@ describe('originalFromLink', () => {
     ['a sign-in on the same site that comes back to the path', 'web', { address: 'https://example.com/login?return_to=%2Freport' }, 'unopened'],
     ['a sign-in elsewhere that names no way back', 'web', { address: 'https://example.com/login', asksForPassword: true }, 'unopened'],
     ['a page the site moved', 'web', { address: 'https://example.com/en/report' }, 'opened'],
+    ['a moved page with a password field', 'web', { address: 'https://example.com/en/report/', asksForPassword: true }, 'provisional'],
+    ['a sign-in whose path only starts with the link\'s letters', 'web', { address: 'https://example.com/report-login', asksForPassword: true }, 'unopened'],
     ['a claude.ai page with no artifact in it', 'claude', {}, 'unopened'],
-  ] as const)('tells a link that opened from one that did not: %s', async (_case, kind, answer, expected) => {
+    // A front page has no path, so a redirect off it is a sign-in only when it names the way back.
+    ['a front page with a password field', 'web', { address: 'https://example.com/', asksForPassword: true }, 'provisional', 'https://example.com/'],
+    ['a front page that sends everyone to a page with a password field', 'web', { address: 'https://example.com/home', asksForPassword: true }, 'provisional', 'https://example.com/'],
+    ['a front page that sends to a sign-in and back', 'web', { address: 'https://login.example.com/?next=https%3A%2F%2Fexample.com%2F' }, 'unopened', 'https://example.com/'],
+  ] as const)('tells a link that opened from one that did not: %s', async (_case, kind, answer, expected, link = 'https://example.com/report') => {
     vi.useFakeTimers();
     try {
-      const main = framed('https://example.com/report', (script) => {
-        if (script.includes('responseStatus')) return { address: 'https://example.com/report', status: 200, asksForPassword: false, ...answer };
+      const main = framed(link, (script) => {
+        if (script.includes('responseStatus')) return { address: link, status: 200, asksForPassword: false, ...answer };
         if (script.includes('importNode')) return { html: '<p>page</p>', images: [], styles: [], attributeStyles: [], base: 'https://example.com/', loaded: [], fontRanges: [], title: 'Page', width: 1280 };
         return [];
       });
       vi.mocked(withSnapshotPage).mockImplementation(async (_options, read) => read({ mainFrame: main, session: {}, isDestroyed: () => false } as unknown as WebContents));
-      const copying = originalFromLink({ projectId: 'p', taskId: 't', url: new URL('https://example.com/report'), kind });
+      const copying = originalFromLink({ projectId: 'p', taskId: 't', url: new URL(link), kind });
       await vi.advanceTimersByTimeAsync(30_000);
       expect(outcomeOf(await copying)).toBe(expected);
     } finally {

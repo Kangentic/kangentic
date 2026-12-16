@@ -144,7 +144,7 @@ export function neverCopied(artifact: Pick<LocalArtifact, 'original' | 'versions
   return artifact.original?.standIn === true && artifact.original.url !== undefined && artifact.versions.length === 0;
 }
 
-/** A link as main stores an Original's:`URL.href`, or the text as written when it does not parse. */
+/** A link as main stores an Original's: `URL.href`, or the text as written when it does not parse. */
 export function linkKey(link: string): string {
   try {
     return new URL(link.trim()).href;
