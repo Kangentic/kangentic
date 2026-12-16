@@ -185,7 +185,7 @@ function decodedPathPart(part: string): string {
  * A Figma link's Original: the link, and a picture of what the page showed
  * when it was added (#1370 [41]). Figma draws on a canvas a saved page cannot
  * carry, so the copy is a picture. With no picture, a page that names the link.
- * Nothing judges what the picture shows.
+ * It does not judge the page: `originalFromFigma` does, before it calls this.
  */
 export function figmaOriginal(url: URL, picture: Buffer | null, pageTitle = ''): OriginalInput {
   // The page names the file ("Home Page - Figma", "Kit | Figma"); a link's last
@@ -232,12 +232,14 @@ const PAGE_ANSWER_SCRIPT = `(() => {
 
 /**
  * Whether the site moved `link` and kept its path, as a language prefix, a trailing
- * slash or another host does. The page is still the link's own. A link to a site's
- * front page has no path to keep, so only the same address counts.
+ * slash or another host does. The page is still the link's own. Whole path parts are
+ * matched, so `/a` is not kept by `/auth/login`. A link to a site's front page has no
+ * path to keep, so only the same address counts.
  */
 function keptThePath(link: URL, landed: URL): boolean {
-  const path = link.pathname.replace(/\/+$/, '');
-  return path === '' ? landed.host === link.host && landed.pathname === link.pathname : landed.pathname.includes(path);
+  const linkPath = link.pathname.replace(/\/+$/, '');
+  if (linkPath === '') return landed.host === link.host && landed.pathname === link.pathname;
+  return `${landed.pathname}/`.includes(`${linkPath}/`);
 }
 
 /** Whether `landed` carries `link` along to come back to, as a sign-in does (`?next=/report`). */

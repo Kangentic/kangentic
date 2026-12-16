@@ -125,6 +125,8 @@ function resetSliceState(): void {
     browserHeldTasks: new Set<string>(),
     artifactsOpenTasks: new Set<string>(),
     artifactsSelected: {},
+    artifactsLink: {},
+    artifactsPlace: {},
     maximizedTasks: new Set<string>(),
     hydratedDetailViewTasks: new Set<string>(),
   });
@@ -253,6 +255,67 @@ describe('closeArtifacts', () => {
     useSessionStore.getState().closeArtifacts('task-a', 'project-other');
     await vi.runAllTimersAsync();
     expect(setDetailViewStateMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// A link being opened in the Artifacts view (artifactsLink, #1470). It is
+// per task, session only, and each way the person or an agent moves the view
+// away from it ends it for that task alone.
+// Red condition: drop the setArtifactsLink(taskId, null) call from any one of
+// toggleArtifactsOpen, openArtifacts, closeArtifacts or setArtifactsSelected,
+// or the artifactsLink line from reloadDetailViewState, and its case fails.
+// Moving the setArtifactsSelected clear below its unchanged check fails the
+// null-to-null case.
+// ---------------------------------------------------------------------------
+
+describe('artifactsLink - ended per task by each way out, never saved', () => {
+  const LINK_A = 'https://example.com/first';
+  const LINK_B = 'https://example.com/second';
+
+  beforeEach(() => {
+    vi.advanceTimersByTime(1000);
+    resetSliceState();
+  });
+
+  const ways: Array<[string, () => void]> = [
+    ['toggling the view', () => useSessionStore.getState().toggleArtifactsOpen('task-a')],
+    ['an agent opening the view on a task whose view was closed', () => useSessionStore.getState().openArtifacts('task-a', 'art-1')],
+    ['closing the view', () => {
+      useSessionStore.getState().openArtifacts('task-a', 'art-1');
+      useSessionStore.getState().setArtifactsLink('task-a', LINK_A);
+      useSessionStore.getState().closeArtifacts('task-a');
+    }],
+    ['Back with the selection already empty (null to null)', () => useSessionStore.getState().setArtifactsSelected('task-a', null)],
+    ['picking another artifact', () => useSessionStore.getState().setArtifactsSelected('task-a', 'art-2')],
+    ['forgetting the task', () => useSessionStore.getState().reloadDetailViewState('task-a', null)],
+  ];
+
+  it.each(ways)('%s ends that task\'s link and leaves another task\'s link', (_label, way) => {
+    useSessionStore.getState().setArtifactsLink('task-a', LINK_A);
+    useSessionStore.getState().setArtifactsLink('task-b', LINK_B);
+
+    way();
+
+    expect(useSessionStore.getState().artifactsLink['task-a']).toBeUndefined();
+    expect(useSessionStore.getState().artifactsLink['task-b']).toBe(LINK_B);
+  });
+
+  it('setting the same link again changes no state', () => {
+    useSessionStore.getState().setArtifactsLink('task-a', LINK_A);
+    const before = useSessionStore.getState().artifactsLink;
+    useSessionStore.getState().setArtifactsLink('task-a', LINK_A);
+    expect(useSessionStore.getState().artifactsLink).toBe(before);
+  });
+
+  it('is never written to the saved detail view state', () => {
+    useSessionStore.getState().hydrateDetailViewStateForTasks([makeTask('task-a', null)]);
+    useSessionStore.getState().setArtifactsLink('task-a', LINK_A);
+    useSessionStore.getState().setArtifactsPlace('task-a', { artifactId: 'art-1', x: 1, y: 2, zoom: 1 });
+    vi.advanceTimersByTime(1000);
+
+    expect(setDetailViewStateMock).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(setDetailViewStateMock.mock.calls[0][1])).not.toContain('example.com');
   });
 });
 

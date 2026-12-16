@@ -656,6 +656,91 @@ test.describe('Artifacts view', () => {
       });
     });
 
+    test('a link pasted while a file is being brought in still opens, and the file that lands later stays a card', async () => {
+      test.setTimeout(45_000);
+      const page = await openLinkedTask();
+      // A file with a path on disk is held by the mock until __mockFinishArtifactImport() is called.
+      await page.evaluate(() => { (window as unknown as { __mockArtifactImportToHost: { totalBytes: number } }).__mockArtifactImportToHost = { totalBytes: 1000 }; });
+      await hold(page, FIRST);
+
+      await test.step('a dropped file is being brought in, and a pasted link opens beside it', async () => {
+        await overview(page).evaluate((element) => {
+          const transfer = new DataTransfer();
+          transfer.items.add(new File(['x'], 'brief.txt', { type: 'text/plain' }));
+          element.dispatchEvent(new DragEvent('drop', { dataTransfer: transfer, bubbles: true, cancelable: true }));
+        });
+        await expect.poll(() => page.evaluate(() => typeof (window as unknown as { __mockFinishArtifactImport?: unknown }).__mockFinishArtifactImport)).toBe('function');
+        await page.evaluate((link) => {
+          const transfer = new DataTransfer();
+          transfer.setData('text/plain', link);
+          document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true }));
+        }, FIRST);
+        await expect(spinner(page)).toBeVisible();
+        await expect(page.getByTestId('artifact-link-opening-name')).toHaveText('First page');
+      });
+
+      await test.step('the file lands after the person moved on: the link stays open and the file is a card', async () => {
+        await page.evaluate(() => (window as unknown as { __mockFinishArtifactImport: () => void }).__mockFinishArtifactImport());
+        await expect.poll(() => listed(page)).toBe(1);
+        // The list the import asked for has landed, so a jump to the file would have shown by now.
+        await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        await expect(spinner(page)).toBeVisible();
+        await expect(page.getByTestId('artifacts-view-name')).toHaveCount(0);
+        await page.getByTestId('artifacts-view-back').click();
+        await expect(overview(page)).toBeVisible();
+        await expect(page.getByTestId('artifacts-view-card')).toHaveCount(1);
+        await expect(page.getByTestId('artifacts-view-card')).toContainText('brief');
+      });
+    });
+
+    test('the mouse back button leaves a link being opened, and the forward button does not jump to the artifact left before', async () => {
+      test.setTimeout(45_000);
+      const page = await openLinkedTask(LOCAL_ARTIFACTS);
+      // Leave an artifact first, so the forward button has somewhere to go.
+      await page.getByTestId('artifacts-view-card').first().click();
+      await expect(page.getByTestId('artifact-version-chip')).toBeVisible();
+      await page.getByTestId('artifacts-view-back').click();
+      await expect(overview(page)).toBeVisible();
+
+      await hold(page, FIRST);
+      await linkCard(page, FIRST).click();
+      await expect(spinner(page)).toBeVisible();
+
+      await test.step('forward does nothing while the link is open', async () => {
+        // Playwright's mouse has no back or forward button, so the press is dispatched as the browser sends it.
+        await opening(page).dispatchEvent('mouseup', { button: 4, bubbles: true });
+        await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        await expect(spinner(page)).toBeVisible();
+        await expect(page.getByTestId('artifact-version-chip')).toHaveCount(0);
+      });
+
+      await test.step('back returns to the overview', async () => {
+        await opening(page).dispatchEvent('mouseup', { button: 3, bubbles: true });
+        await expect(overview(page)).toBeVisible();
+        await expect(opening(page)).toHaveCount(0);
+      });
+    });
+
+    test('a live page that goes with its window is not loaded again when the window reopens', async () => {
+      test.setTimeout(45_000);
+      const page = await openLinkedTask();
+      await plan(page, FIRST, { unopened: true });
+      await linkCard(page, FIRST).click();
+      await expect(live(page)).toBeVisible();
+
+      // The window closing is not a way of leaving the page: it goes with its window. A pointer press
+      // outside the page would leave it first, so the close button is pressed from the keyboard.
+      await page.getByTestId('task-detail-close').focus();
+      await page.keyboard.press('Enter');
+      await expect(page.getByTestId('task-detail-dialog')).toHaveCount(0);
+
+      await page.locator('[data-task-id="task-art"]').getByText('Artifacts task').first().click();
+      await page.getByTestId('task-detail-dialog').waitFor({ state: 'visible', timeout: 5000 });
+      await expect(overview(page)).toBeVisible();
+      await expect(live(page)).toHaveCount(0);
+      await expect(opening(page)).toHaveCount(0);
+    });
+
     test('a page an older build saved in a link\'s place has no picture, loads nothing, and a click tries the link', async () => {
       test.setTimeout(45_000);
       const page = await openLinkedTask({
