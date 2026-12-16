@@ -275,6 +275,8 @@ When nothing is saved, an earlier copy stays, and a link being opened shows its 
 **An artifact made in a chat** (`claude-artifact-frame.ts`). claude.ai draws it inside a page of its own.
 A React artifact is copied from that page. An HTML one is the single frame that fills it, so that frame
 is copied instead. The copy takes the artifact's own page title, or the name claude.ai shows when it has none.
+claude.ai draws a Markdown one with no frame on its content host, so it counts as a page with no artifact
+in it: nothing is saved and the live page shows.
 
 **A Design canvas** (`claude-canvas-original.ts`). claude.ai draws each board in a frame of its own,
 so each board's frame is read, and claude.ai's toolbar is not in the copy. claude.ai keeps only some
