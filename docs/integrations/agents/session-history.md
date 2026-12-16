@@ -91,19 +91,19 @@ All three fields are optional in the sense that any combination is valid - parse
 ## Key design principles
 
 - **KISS**: no directory snapshotting, claim registries, timestamp windows, or provisional candidates. The PTY scraper gives us the session UUID; the filename contains that UUID; we look up the file directly. Two sessions cannot collide because the UUID in the filename is tied to our own PTY by construction.
-- **Cross-platform**: every path uses `os.homedir()` + `path.join`. Directory listings use `fs.readdirSync`. No shell-outs. UTC dates via `toISOString().slice(0, 10)`. CRLF-tolerant line splitting.
+- **Cross-platform**: every path uses `os.homedir()` + `path.join`. Directory listings use `fs.readdirSync`. No shell-outs. Dates via `toISOString().slice(0, 10)`; Codex names its folders by the local date, so its readers look a day either side of the UTC one. CRLF-tolerant line splitting.
 - **Graceful degradation**: if the history file never appears, disappears mid-session, or contains malformed content, the parser logs a WARN and the PtyActivityTracker fallback keeps the session alive.
 - **Defensive parsing**: every field access goes through `unknown`-based type guards (`isRecord`, `toNumber`, etc.). No `any` casts. No assumptions about field presence.
 
 ## Codex
 
-**File path**: `~/.codex/sessions/<UTC-YYYY>/<UTC-MM>/<UTC-DD>/rollout-<iso-timestamp>-<sessionUUID>.jsonl`
+**File path**: `~/.codex/sessions/<YYYY>/<MM>/<DD>/rollout-<iso-timestamp>-<sessionUUID>.jsonl`, dated by the computer's local clock
 
 **Format**: append-only JSONL. One JSON object per line. CRLF or LF line endings tolerated. `isFullRewrite: false` - parser receives newly-appended bytes on each file-change event.
 
 **Parser**: `src/main/agent/adapters/codex/session-history-parser.ts`
 
-**Locate**: the live attach (`CodexSessionHistoryParser.locate`, `runtime.sessionHistory`) polls today's and yesterday's UTC folders for up to 5 s, for a rollout the CLI is about to write. Every on-demand read (`locateSessionHistoryFile`: the index, the archive, the handoff, a Command Terminal's Earlier conversations row) walks the whole date tree newest day first with no wait (`findCodexTranscriptFile`, on `fs.promises` because several of those callers run on main). Before that split the on-demand reads used the live locate too, so a conversation older than yesterday read as missing after 5 s.
+**Locate**: the live attach (`CodexSessionHistoryParser.locate`, `runtime.sessionHistory`) polls the UTC yesterday, today and tomorrow folders (`codexRecentSessionsDirs`, which hold every time zone's local date) for up to 5 s, for a rollout the CLI is about to write. Every on-demand read (`locateSessionHistoryFile`: the index, the archive, the handoff, a Command Terminal's Earlier conversations row) walks the whole date tree newest day first with no wait (`findCodexTranscriptFile`, on `fs.promises` because several of those callers run on main). Before that split the on-demand reads used the live locate too, so a conversation older than yesterday read as missing after 5 s.
 
 ### Line entries we depend on
 

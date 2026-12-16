@@ -8,6 +8,7 @@ import {
   codexSessionsDirForToday,
   codexSessionsDirForYesterday,
 } from '../../src/main/agent/adapters/codex/session-history-parser';
+import { clearCodexRolloutPathCache, resolveCodexRolloutPath } from '../../src/main/agent/adapters/codex/command-injection-verifier';
 import { locateCodexTranscriptFile } from '../../src/main/agent/adapters/codex/transcript-parser';
 
 /**
@@ -121,6 +122,37 @@ describe('rollout locators follow CODEX_HOME', () => {
     });
     expect(captured).toBe(SESSION_ID);
   }, 15_000);
+
+  // Codex names the folder by the computer's LOCAL date (`now_local()` in `rollout/src/recorder.rs`
+  // at rust-v0.177.4), which is a day off the UTC date for part of every day outside UTC.
+  describe.each([
+    { where: 'east of UTC, where it is already tomorrow', day: '21' },
+    { where: 'west of UTC, where it is still yesterday', day: '19' },
+  ])('a rollout in the folder of the local date, $where', ({ day }) => {
+    beforeEach(() => clearCodexRolloutPathCache());
+
+    it('is captured by the folder scan', async () => {
+      plantRollout('2026', '10', day, SESSION_ID);
+      const captured = await CodexSessionHistoryParser.captureSessionIdFromFilesystem({ spawnedAt: NOW, cwd: ROLLOUT_CWD, maxAttempts: 1 });
+      expect(captured).toBe(SESSION_ID);
+    });
+
+    it('is located when Codex writes it after the first look', async () => {
+      const locating = CodexSessionHistoryParser.locate({ agentSessionId: SESSION_ID, cwd: ROLLOUT_CWD });
+      const planted = plantRollout('2026', '10', day, SESSION_ID);
+      expect(await locating).toBe(planted);
+    }, 15_000);
+
+    it('reads as present to the store check', async () => {
+      plantRollout('2026', '10', day, SESSION_ID);
+      expect(await CodexSessionHistoryParser.storeEvidence({ spawnedAt: NOW, cwd: ROLLOUT_CWD })).toBe('present');
+    });
+
+    it('is found by the submit check', () => {
+      const planted = plantRollout('2026', '10', day, SESSION_ID);
+      expect(resolveCodexRolloutPath(SESSION_ID)).toBe(planted);
+    });
+  });
 
   it('locateCodexTranscriptFile walks the dated tree under <CODEX_HOME>/sessions to an older day', () => {
     const planted = plantRollout('2026', '03', '14', SESSION_ID);
