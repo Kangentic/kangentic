@@ -231,6 +231,7 @@ and the agent. Closing that window closes the task.
 | A link opens the real page instead of a copy | You can't open it as you are signed in. Sign in or switch accounts there, then press Escape |
 | A copied page shows a sign-in page | Press Play, sign in, and press Escape |
 | claude.ai did not show its boards in time | The earlier copy stays. Open the overview to copy it again |
+| A long Markdown artifact from claude.ai shows only its first screen | Press Play to read the whole page |
 | The Design agent has stopped to ask something | Click the bar under the message field and answer in its terminal |
 
 ## More
