@@ -1753,8 +1753,13 @@ msgstr "W przypadku agenta, którego nie udało się uruchomić na hoście SSH, 
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
-msgid "For an agent that failed to start, where its hooks found Node.js, the file type of its command, and fixed codes for a program the shell could not start and what its last line looked like (never the name or the line)"
-msgstr "W przypadku agenta, którego nie udało się uruchomić, miejsce, w którym jego hooki znalazły Node.js, typ pliku jego polecenia oraz stałe kody programu, którego powłoka nie mogła uruchomić, i postaci jej ostatniego wiersza (nigdy nazwa ani sam wiersz)"
+msgid "For an agent that failed to start, fixed codes for a command its shell's own startup could not run and for what the shell showed last (never the text)"
+msgstr "W przypadku agenta, którego nie udało się uruchomić, stałe kody polecenia, którego powłoka nie mogła wykonać podczas własnego uruchamiania, oraz tego, co powłoka pokazała jako ostatnie (nigdy sam tekst)"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
+msgid "For an agent that failed to start, where its hooks found Node.js, the file type of its command, and a fixed code for a program the shell could not start (never its name)"
+msgstr "W przypadku agenta, którego nie udało się uruchomić, miejsce, w którym jego hooki znalazły Node.js, typ pliku jego polecenia oraz stały kod programu, którego powłoka nie mogła uruchomić (nigdy jego nazwa)"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy

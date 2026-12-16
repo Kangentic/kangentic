@@ -153,9 +153,9 @@ const WINDOWS_PROGRAM_MAGIC = 'MZ';
 /**
  * Whether the program a Windows CLI path starts is whole on disk: the path itself, or
  * the target of an npm shim. False while an update replaces it. Measured on Claude Code
- * 2.1.347 to 2.1.349 under npm 11: the updater renames `claude.exe` aside (0.7 s with its
+ * 2.1.347 to 2.1.349 under npm 11: the updater renames `claude.exe` aside (0.75 s with its
  * shim and folder still there), npm then removes the folder and the shims, and a 1 KB
- * shell-script placeholder named `claude.exe` stands in for 2 to 3 s until the package's
+ * shell-script placeholder named `claude.exe` stands in for 3.2 s until the package's
  * install script puts the program over it.
  *
  * Only what is plainly missing or plainly no program reads false. A file that is there
@@ -173,6 +173,10 @@ export function isWindowsCliProgramWhole(cliPath: string): boolean {
 /** What is at a program's path: a whole program, some other file in its place, nothing, or a file that cannot be opened. */
 type ProgramFileState = 'whole' | 'not_a_program' | 'missing' | 'unreadable';
 
+/**
+ * Read what is at a program's path now. Only an `.exe` is opened: a shim's target can be a
+ * script, which starts with no magic bytes, so any other file that is there reads `whole`.
+ */
 function programFileStateOf(programPath: string): ProgramFileState {
   if (isMissing(programPath)) return 'missing';
   if (!/\.exe$/i.test(programPath)) return 'whole';
@@ -1640,7 +1644,7 @@ export function batchShimGiveUpDetailOf(
 }
 
 /**
- * The programs a `.cmd` shim's chain names, on disk or not, outermost first: each
+ * The programs a `.cmd` or `.ps1` shim's chain names, on disk or not, outermost first: each
  * target rooted at a shim's folder or quoted in full by a wrapper, then the
  * program the last one runs through (`node`, `pwsh`). A launch report compares
  * cmd's "is not recognized" term with them, since cmd names the shim's own

@@ -639,12 +639,16 @@ describe('PtyHostCore.awaitAgentExit', () => {
     agent: FakeProcess;
     withOrphanApi?: boolean;
     params?: { shellPid?: number };
+    /** The shell's handle could not be pinned, so its creation time is unknown. */
+    unpinned?: boolean;
   }) {
     let finishListing: () => void = () => undefined;
     toolhelp.list.mockImplementation(() => new Promise((resolve) => {
       finishListing = () => resolve([{ pid: options.agent.pid, ppid: options.agent.ppid, image: options.agent.image }]);
     }));
-    const rig = makeCore({ table: new FakeProcessTable([options.agent]), withOrphanApi: options.withOrphanApi });
+    const table = new FakeProcessTable([options.agent]);
+    if (options.unpinned) vi.spyOn(table.api, 'pinRoot').mockReturnValue(null);
+    const rig = makeCore({ table, withOrphanApi: options.withOrphanApi });
     rig.core.spawn(spawnParams());
     await vi.advanceTimersByTimeAsync(0);
     const read = rig.core.handleRequest('listProcesses', options.params ?? { shellPid: ROOT_PID });
@@ -678,6 +682,14 @@ describe('PtyHostCore.awaitAgentExit', () => {
     const { answered } = await readAcrossAKill({ agent, withOrphanApi, params });
 
     expect(answered).toEqual([{ pid: 600, ppid: agent.ppid, comm: 'claude' }]);
+  });
+
+  // Without the shell's creation time a child cannot be told from one an earlier owner of the pid left.
+  it('Windows: marks nothing when the shell\'s creation time is unknown, so the read says unknown', async () => {
+    const { answered } = await readAcrossAKill({ agent: closingAgent, unpinned: true });
+
+    expect(answered).toEqual([{ pid: 600, ppid: ROOT_PID, comm: 'claude' }]);
+    expect(agentProcessPresenceOf(answered, ROOT_PID)).toBe('unknown');
   });
 
   it('POSIX: once main\'s listing has answered, a later kill takes its own listing', async () => {

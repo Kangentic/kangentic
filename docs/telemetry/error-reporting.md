@@ -2251,9 +2251,9 @@ in one Sentry org, one triage surface.
   nor the `missing_program` below.
 
   A refusal from before the shell ran the typed line does not decide the class (`startupRefusalsOf`):
-  a cmd `AutoRun` or a profile that names a command the computer lacks, which the launch does not
-  run. The report then says how the launch itself went, and adds `startup_refused: yes` to an
-  `other`. Through 0.72.0 such a line decided it, so a computer with one read `command_not_found`
+  a cmd `AutoRun` or a profile that names a command the computer lacks, or a program that would not
+  start (cmd's "Access is denied." among them), which the launch does not run. The report then says
+  how the launch itself went, and adds `startup_refused: yes` to an `other`. Through 0.72.0 such a line decided it, so a computer with one read `command_not_found`
   and `other` for every cmd launch, the two words a missing shim program gave
   (`cmdStartupCommandMissing` in `launch-output-captures.json`, recorded with `cmd /k` in place of a
   registry change).
@@ -2276,6 +2276,10 @@ in one Sentry org, one triage surface.
   | A program another process holds open | `file_in_use` | the same |
   | An empty file | `permission_denied`, after about 5 s | `exec_format` |
   | A program cut off partway | `other`, `agent_running`, with `agent_process` `absent`: cmd prints nothing | `exec_format` |
+
+  cmd's lines name no cause for a launch on an SSH host (`TypedInput.onHost`). A host is always
+  Linux, so there they are text the agent showed, and a host launch is ended on its output with no
+  process check.
 
   A refusal of a word a person typed does not decide the class (`refusesUserInput`). Sentry
   DESKTOP-7Q was an agent that left early: the person typed at the bare PowerShell prompt, and the

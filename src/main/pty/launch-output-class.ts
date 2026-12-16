@@ -116,6 +116,13 @@ const CMD_NOT_A_PROGRAM = /^This version of .+ is not compatible with the versio
 const CMD_FILE_IN_USE = /^The process cannot access the file because it is being used by another process\.$/;
 const CMD_ACCESS_DENIED = /^Access is denied\.$/;
 
+/** Every line cmd refuses a command with. Only cmd words them so, and only Windows runs it. */
+const CMD_REFUSALS: readonly RegExp[] = [CMD_UNRECOGNIZED_TERM, CMD_PATH_NOT_FOUND, CMD_NOT_A_PROGRAM, CMD_FILE_IN_USE, CMD_ACCESS_DENIED];
+
+/** PowerShell's two reports of such a program, as `CMD_NOT_A_PROGRAM` and `CMD_FILE_IN_USE` are cmd's. */
+const POWERSHELL_NOT_A_PROGRAM = new RegExp(`${POWERSHELL_FAILED_TO_RUN}.*The specified executable is not a valid application for this OS platform`);
+const POWERSHELL_FILE_IN_USE = new RegExp(`${POWERSHELL_FAILED_TO_RUN}.*The process cannot access the file because it is being used by another process`);
+
 /**
  * The `command_not_found` lines of a POSIX shell, the term as their first group.
  * zsh: `zsh: command not found: claude`. bash and dash: `bash: claude: command not
@@ -199,14 +206,14 @@ const OUTPUT_SHAPES: ReadonlyArray<{ outputClass: LaunchOutputClass; shapes: rea
       // fish: `exec: Failed to execute process: '/opt/claude' the file could not be run by the operating system.`
       /^exec: Failed to execute process: '.*' the file could not be run by the operating system\.$/,
       CMD_NOT_A_PROGRAM,
-      new RegExp(`${POWERSHELL_FAILED_TO_RUN}.*The specified executable is not a valid application for this OS platform`),
+      POWERSHELL_NOT_A_PROGRAM,
     ],
   },
   {
     outputClass: 'file_in_use',
     shapes: [
       CMD_FILE_IN_USE,
-      new RegExp(`${POWERSHELL_FAILED_TO_RUN}.*The process cannot access the file because it is being used by another process`),
+      POWERSHELL_FILE_IN_USE,
     ],
   },
   {
@@ -308,8 +315,8 @@ export function lineTooLongSentence(rawScrollback: string): string | null {
  * Who wrote the output a launch ended on when its class is `other`.
  *
  * - `shell`: the shell refused the typed line, by a PowerShell error record or
- *   error position line, or a POSIX shell's own `bash:` line or cmd's "is not
- *   recognized" followed by its prompt.
+ *   error position line, or by a POSIX shell's own `bash:` line or one of cmd's
+ *   refusals (`CMD_REFUSALS`) followed by its prompt.
  * - `agent_exited`: the typed line's command printed and ended, and the shell's
  *   prompt came back.
  * - `agent_running`: the prompt did not come back, so the command still holds
@@ -700,7 +707,7 @@ export function shellAtBarePrompt(rawScrollback: string): boolean {
 const SHELL_REFUSAL_SHAPES: Readonly<Record<TypedLaunchFamily, readonly RegExp[]>> = {
   posix: POSIX_SHELL_DIAGNOSTICS,
   powershell: [POWERSHELL_ERROR_POSITION, POWERSHELL_CONCISE_ERROR_POSITION],
-  cmd: [CMD_UNRECOGNIZED_TERM, CMD_PATH_NOT_FOUND, CMD_NOT_A_PROGRAM, CMD_FILE_IN_USE, CMD_ACCESS_DENIED],
+  cmd: CMD_REFUSALS,
 };
 
 /**
@@ -737,9 +744,9 @@ function otherFromOfLaunch(rawScrollback: string): { otherFrom: OtherFrom; launc
  *   the shell split in two.
  * - `prelude`: a piece of the clear prelude ahead of the head, as when the line
  *   lost its front inside `Clear-Host`.
- * - `shim_program`: none of the line's text, and a program the head's `.cmd` shim
- *   starts (`TypedInput.shimPrograms`). cmd names the shim's own program when that
- *   file is gone from a folder that is still there, never the shim it ran.
+ * - `shim_program`: none of the line's text, and a program the head's `.cmd` or `.ps1`
+ *   shim starts (`TypedInput.shimPrograms`). The shell names the shim's own program when
+ *   that file is gone from a folder that is still there, never the shim it ran.
  * - `other`: none of them.
  *
  * Measured on PowerShell 7.7 and 5.1: the line quotes every head, and a front
@@ -801,7 +808,7 @@ function termOfDecidingLine(rawScrollback: string, termShapes: readonly RegExp[]
       const named = shape.exec(line);
       if (named) return named[1] ?? null;
     }
-    if (OUTPUT_SHAPES.some(({ shapes }) => shapes.some((shape) => shape.test(line)))) return null;
+    if (classOfLine(line, typed) !== null) return null;
   }
   return null;
 }
@@ -859,6 +866,8 @@ export function unrecognizedTermOf(rawScrollback: string, typedLine: string | nu
   const quotedTerm = quotedTermOf(rawScrollback, { ...typed, typedLine });
   if (!quotedTerm) return null;
   const term = withoutSpaces(quotedTerm);
+  // Every text holds the empty one, so a term of spaces alone would read as a piece of the line.
+  if (!term) return null;
   const head = typedLineHeadOf(typedLine);
   const headText = head === null ? null : withoutSpaces(head.text);
   if (headText !== null && term === headText) return 'head';
@@ -905,6 +914,12 @@ export interface TypedInput {
   typedLine?: string | null;
   /** `Session.hasUserInput`. */
   userTyped?: boolean;
+  /**
+   * Whether the shell runs on an SSH host, which is always Linux. cmd's lines
+   * (`CMD_REFUSALS`) name no cause there: no shell on it prints them, so they are text the
+   * agent showed, and a host launch is ended on its output with no process check behind it.
+   */
+  onHost?: boolean;
   /**
    * The programs the command head's `.cmd` or `.ps1` shim names (`batchShimProgramsOf`), for a
    * head that is one. A function, since it reads the shim: asked only for a refused
@@ -1013,16 +1028,23 @@ function decidingLinesOf(rawScrollback: string, typed: TypedInput = {}): string[
   return deciding;
 }
 
+/** The shells' lines for a program of their own startup that would not start, which quote no term to compare. */
+const STARTUP_PROGRAM_REFUSALS: readonly RegExp[] = [
+  CMD_PATH_NOT_FOUND, CMD_NOT_A_PROGRAM, CMD_FILE_IN_USE, CMD_ACCESS_DENIED, POWERSHELL_NOT_A_PROGRAM, POWERSHELL_FILE_IN_USE,
+];
+
 /**
- * Which of the tail's lines, by their place in it, are the shell refusing a term of its own
- * startup: a cmd `AutoRun` or a profile that names a command this computer lacks. Such a
- * line is ahead of the clear the typed line starts with, and names nothing the launch runs.
+ * Which of the tail's lines, by their place in it, are the shell refusing a command of its own
+ * startup: a cmd `AutoRun` or a profile that names a command this computer lacks, or one it
+ * may not run. Such a line is ahead of the clear the typed line starts with, and says nothing
+ * of what the launch runs.
  * On 0.72.0 it decided the class, so every cmd launch on such a computer read
  * `command_not_found` with the term `other`, as a shim whose program is gone did
  * (Sentry DESKTOP-76 and 3Q).
  */
 function startupRefusalsOf(rawScrollback: string, lines: readonly string[], typed: TypedInput): ReadonlySet<number> {
-  const refusals = new Set(lines.flatMap((line, index) => (refusesForeignTerm(line, typed) ? [index] : [])));
+  const refusesCommand = (line: string): boolean => refusesForeignTerm(line, typed) || STARTUP_PROGRAM_REFUSALS.some((shape) => shape.test(line));
+  const refusals = new Set(lines.flatMap((line, index) => (refusesCommand(line) ? [index] : [])));
   if (refusals.size === 0) return refusals;
   const handoff = findSpawnHandoffClear(rawScrollback, false);
   if (!handoff) return new Set();
@@ -1099,6 +1121,12 @@ export function launchOutputDetailTags(
   return {};
 }
 
+/** The class one line names, or null. */
+function classOfLine(line: string, typed: TypedInput = {}): LaunchOutputClass | null {
+  if (typed.onHost === true && CMD_REFUSALS.some((shape) => shape.test(line))) return null;
+  return OUTPUT_SHAPES.find(({ shapes }) => shapes.some((shape) => shape.test(line)))?.outputClass ?? null;
+}
+
 /**
  * Classify the last output into a fixed value. Only the class leaves this
  * process. The adapter speaks first, since only it knows its own CLI's words.
@@ -1122,9 +1150,8 @@ export function classifyLaunchOutput(
   }
   if (agentParser?.namesStartupScreen?.(rawScrollback)) return 'startup_screen';
   for (const line of decidingLinesOf(rawScrollback, typed)) {
-    for (const { outputClass, shapes } of OUTPUT_SHAPES) {
-      if (shapes.some((shape) => shape.test(line))) return outputClass;
-    }
+    const outputClass = classOfLine(line, typed);
+    if (outputClass !== null) return outputClass;
   }
   return 'other';
 }

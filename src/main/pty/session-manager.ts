@@ -5371,8 +5371,9 @@ export class SessionManager extends EventEmitter {
    * The one way a host session is a candidate: a launch past its grace whose
    * output named a cause, or showed the shell's prompt back after an
    * unclassified line (`launchFailureIdentifiedAt`), from an adapter that
-   * reports its start and showed none (`launchNeverStarted`), with its link up. Never silence and never the ceiling, since no process
-   * check backs it: a wrong read here would end a live agent on the host.
+   * reports its start and showed none (`launchNeverStarted`), with its link up.
+   * Never silence and never the ceiling, since no process check backs it: a
+   * wrong read here would end a live agent on the host.
    * Its running, evidence and grace guards mirror the tree arm of
    * `isAgentAbsenceCandidate` on purpose, so a change to one is owed the other.
    */

@@ -1753,8 +1753,13 @@ msgstr "SSH ホストで起動に失敗したエージェントについて、�
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
-msgid "For an agent that failed to start, where its hooks found Node.js, the file type of its command, and fixed codes for a program the shell could not start and what its last line looked like (never the name or the line)"
-msgstr "起動に失敗したエージェントについて、フックが Node.js を検出した場所、コマンドのファイル形式、シェルが起動できなかったプログラムとシェルの最後の行の形を示す固定コード (プログラム名や行の内容は含みません)"
+msgid "For an agent that failed to start, fixed codes for a command its shell's own startup could not run and for what the shell showed last (never the text)"
+msgstr "起動に失敗したエージェントについて、シェル自身の起動時に実行できなかったコマンドと、シェルが最後に表示した内容の形を示す固定コード (テキストは含みません)"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
+msgid "For an agent that failed to start, where its hooks found Node.js, the file type of its command, and a fixed code for a program the shell could not start (never its name)"
+msgstr "起動に失敗したエージェントについて、フックが Node.js を検出した場所、コマンドのファイル形式、シェルが起動できなかったプログラムを示す固定コード (プログラム名は含みません)"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy

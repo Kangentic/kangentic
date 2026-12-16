@@ -2809,6 +2809,39 @@ describe('TransitionEngine - executeSpawnAgent throws a typed error when the age
     expect(sessionManager.spawnedSessions).toHaveLength(0);
   });
 
+  it('rejects with the abort, not "CLI not found", when the start is aborted while detection finds nothing', async () => {
+    const controller = new AbortController();
+    mockAdapter.detect.mockImplementation(async () => {
+      controller.abort();
+      return { found: false, path: null, version: null };
+    });
+    const sessionManager = makeSessionManager();
+    const { runSpawn } = makeEngine({ sessionManager });
+
+    const failure = await runSpawn(makeTask(), undefined, controller.signal).then(() => null, (error: unknown) => error);
+
+    expect(failure).toMatchObject({ name: 'AbortError' });
+    expect(failure).not.toBeInstanceOf(AgentCliNotFoundError);
+    expect(mockAdapter.ensureTrust).not.toHaveBeenCalled();
+    expect(sessionManager.spawnedSessions).toHaveLength(0);
+  });
+
+  it('writes no trust entry when the start is aborted while detection runs and still finds the CLI', async () => {
+    const controller = new AbortController();
+    mockAdapter.detect.mockImplementation(async () => {
+      controller.abort();
+      return { found: true, path: '/usr/bin/claude', version: '1.0.0' };
+    });
+    const sessionManager = makeSessionManager();
+    const { runSpawn } = makeEngine({ sessionManager });
+
+    const failure = await runSpawn(makeTask(), undefined, controller.signal).then(() => null, (error: unknown) => error);
+
+    expect(failure).toMatchObject({ name: 'AbortError' });
+    expect(mockAdapter.ensureTrust).not.toHaveBeenCalled();
+    expect(sessionManager.spawnedSessions).toHaveLength(0);
+  });
+
   it('carries the shared, non-doubled "CLI not found" message', async () => {
     const task = makeTask();
     const { runSpawn } = makeEngine({});

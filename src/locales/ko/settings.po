@@ -1753,8 +1753,13 @@ msgstr "SSH 호스트에서 시작에 실패한 에이전트의 경우 연결이
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
-msgid "For an agent that failed to start, where its hooks found Node.js, the file type of its command, and fixed codes for a program the shell could not start and what its last line looked like (never the name or the line)"
-msgstr "시작에 실패한 에이전트의 경우 에이전트의 후크가 Node.js를 찾은 위치, 명령의 파일 형식, 셸이 시작하지 못한 프로그램과 셸의 마지막 줄 형태를 나타내는 고정 코드(프로그램 이름이나 줄 내용은 포함하지 않음)"
+msgid "For an agent that failed to start, fixed codes for a command its shell's own startup could not run and for what the shell showed last (never the text)"
+msgstr "시작에 실패한 에이전트의 경우 셸이 자체 시작 과정에서 실행하지 못한 명령과 셸이 마지막으로 표시한 내용의 형태를 나타내는 고정 코드(텍스트는 포함하지 않음)"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
+msgid "For an agent that failed to start, where its hooks found Node.js, the file type of its command, and a fixed code for a program the shell could not start (never its name)"
+msgstr "시작에 실패한 에이전트의 경우 에이전트의 후크가 Node.js를 찾은 위치, 명령의 파일 형식, 셸이 시작하지 못한 프로그램을 나타내는 고정 코드(프로그램 이름은 포함하지 않음)"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
