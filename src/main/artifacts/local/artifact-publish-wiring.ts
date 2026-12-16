@@ -99,6 +99,7 @@ export function registerArtifactPublishing(context: IpcContext): void {
   context.sessionManager.on('artifact-publish-no-link', (sessionId: string) => publisher.onPublishWithoutLink(sessionId));
   // A Design agent's session is transient, so its turn ends on the transient event, never 'turn-ended'.
   context.sessionManager.on('transient-turn-ended', (payload: TransientTurnEndedPayload) => publisher.onTurnEnded(payload.sessionId, payload.turnStartedAt));
-  context.sessionManager.on('exit', (sessionId: string) => publisher.onSessionGone(sessionId));
+  context.sessionManager.on('exit', (sessionId: string) => publisher.onSessionGone(sessionId, context.sessionManager.agentDiedUnasked(sessionId)));
+  // Every deliberate end of a Design agent removes its row before its exit lands, so this one is never a failure.
   context.sessionManager.on('session-removed', (sessionId: string) => publisher.onSessionGone(sessionId));
 }

@@ -480,7 +480,7 @@ describe('a Publish with no link', () => {
     expect(unknownSite.noLinkReports).toEqual(['design-1 timed-out unrecognised_link']);
   });
 
-  it('reports nothing for a publish that worked, an agent that exited, or a link it could not save', async () => {
+  it('reports nothing for a publish that worked, an agent someone stopped, or a link it could not save', async () => {
     const published = rig();
     await published.publisher.publish(published.request());
     published.publisher.onPublishWithoutLink('design-1');
@@ -498,6 +498,16 @@ describe('a Publish with no link', () => {
     await settled();
 
     expect([...published.noLinkReports, ...exited.noLinkReports, ...unsaved.noLinkReports]).toEqual([]);
+  });
+
+  it('reports an agent that died under a Publish, with what its tool had done, and still ends it once', async () => {
+    const died = rig();
+    await died.publisher.publish(died.request());
+    died.publisher.onPublishWithoutLink('design-1');
+    died.publisher.onSessionGone('design-1', true);
+    died.publisher.onSessionGone('design-1', true);
+    expect(died.noLinkReports).toEqual(['design-1 agent-exited no_link']);
+    expect(died.ended).toEqual([expect.objectContaining({ failure: 'agent-exited' })]);
   });
 
   it('marks nothing for a session with no Publish waiting', async () => {

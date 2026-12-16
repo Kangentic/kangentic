@@ -10,7 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { afterAll, describe, expect, it } from 'vitest';
-import { ARTIFACT_VIEWER_FOLDER } from '../../src/main/artifacts/local/artifact-server';
+import { ARTIFACT_VIEWER_FILES, ARTIFACT_VIEWER_FOLDER } from '../../src/main/artifacts/local/artifact-server';
 
 const projectDir = path.resolve(__dirname, '..', '..');
 const requireScript = createRequire(__filename);
@@ -25,6 +25,10 @@ describe('artifact viewer build', () => {
 
   it('builds into the folder main serves the viewer from', () => {
     expect(ARTIFACT_VIEWER.outDir).toBe(`.vite/build/${ARTIFACT_VIEWER_FOLDER}`);
+  });
+
+  it('writes exactly the files main reports when one is missing', () => {
+    expect([...ARTIFACT_VIEWER_FILES.keys()].sort()).toEqual([...ARTIFACT_VIEWER.staticFiles, ARTIFACT_VIEWER.outFile].sort());
   });
 
   it('writes the page, its stylesheet and a script that defines the command object, and loads nothing inline', async () => {

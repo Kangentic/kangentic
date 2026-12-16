@@ -6,6 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LocalArtifact } from '../../src/shared/types';
 import { END_ENTRANCES_SCRIPT } from '../../src/main/artifacts/local/board-frames';
 
+const reports = vi.hoisted(() => ({ reportHandledError: vi.fn((..._args: unknown[]) => true) }));
+vi.mock('../../src/main/analytics/error-reporting', () => ({ reportHandledError: reports.reportHandledError }));
+
 const page = vi.hoisted(() => ({
   height: 0,
   width: 0,
@@ -34,6 +37,11 @@ const page = vi.hoisted(() => ({
   selectorScripts: [] as string[],
   /** Hidden pages held right now, and the most held at once. */
   openPages: 0,
+  /** What the page says of itself: `ready`, `failed`, or `pending` for good. */
+  still: 'ready',
+  /** Why a page that failed says it did. */
+  stillReason: '',
+  imageEmpty: false,
   mostOpenPages: 0,
   /** The viewer URLs pages were opened on, in the order they opened. */
   openedUrls: [] as string[],
@@ -72,7 +80,7 @@ const drawOn = vi.hoisted(() => async (
   ): Promise<unknown> => {
     page.height = input.height;
     page.width = (input as { width?: number }).width ?? 1280;
-    const image = { isEmpty: () => false, resize: ({ width }: { width: number }) => { page.shrunkTo.push(width); return image; }, toJPEG: () => Buffer.from('picture') };
+    const image = { isEmpty: () => page.imageEmpty, resize: ({ width }: { width: number }) => { page.shrunkTo.push(width); return image; }, toJPEG: () => Buffer.from('picture') };
     const boardFrame = {
       url: page.boardFrameUrl,
       executeJavaScript: async (script: string) => {
@@ -94,7 +102,8 @@ const drawOn = vi.hoisted(() => async (
         if (script.includes('[data-still-board] iframe')) return page.boardFrameUrl;
         if (script.includes('dataset.stillHeight')) return Number(page.stillHeight);
         if (script.includes('dataset.stillWidth')) return Number(page.stillWidth);
-        if (script.includes('dataset.still')) return 'ready';
+        if (script.includes('dataset.stillReason')) return page.stillReason;
+        if (script.includes('dataset.still')) return page.still;
         if (script.includes("querySelectorAll('iframe')")) return page.framesJson;
         if (script === '[window.innerWidth, window.innerHeight]') return [page.width, page.height];
         if (script.includes('innerHeight')) return page.height;
@@ -122,6 +131,8 @@ const drawOn = vi.hoisted(() => async (
   });
 
 const { artifactPicture, artifactStill, CAPTURE_QUEUE_RELEASE_MS, cropOnPage, draftPicture, keptStillCache, PictureCaptureFailed, PictureSelectorMiss } = await import('../../src/main/artifacts/local/artifact-still');
+
+const { resetPictureReports } = await import('../../src/main/artifacts/local/artifact-picture-report');
 
 const artifact = {
   id: 'aaaaaaaaaaaa',
@@ -282,36 +293,36 @@ describe('artifactPicture', () => {
   it('draws a copy at its board own width, scaling the height with it', async () => {
     page.stillWidth = '800';
     page.stillHeight = '1000';
-    await artifactPicture(artifact, viewerUrl, 1, 0);
+    await artifactPicture(artifact, viewerUrl, 1, 0, 'copy');
     expect(page.resizes).toEqual([[800, 625]]);
   });
 
   it('holds a copy to the widest a capture takes, and keeps the page width for a board that reports none', async () => {
     page.stillWidth = '9000';
     page.stillHeight = '1000';
-    await artifactPicture(artifact, viewerUrl, 1, 0);
+    await artifactPicture(artifact, viewerUrl, 1, 0, 'copy');
     expect(page.resizes).toEqual([[3840, 3000]]);
     page.resizes = [];
     page.stillWidth = undefined;
-    await artifactPicture(artifact, viewerUrl, 1, 0);
+    await artifactPicture(artifact, viewerUrl, 1, 0, 'copy');
     expect(page.resizes).toEqual([[1280, 1000]]);
   });
 
   it('cuts a copy to a box with room around it', async () => {
-    const picture = await artifactPicture(artifact, viewerUrl, 1, 0, { x: 100, y: 50, width: 200, height: 80 });
+    const picture = await artifactPicture(artifact, viewerUrl, 1, 0, 'copy', { x: 100, y: 50, width: 200, height: 80 });
     expect(picture).not.toBeNull();
     expect(page.capturedRects).toEqual([{ x: 84, y: 34, width: 232, height: 112 }]);
   });
 
   it('names a frame that did not load by its file in the artifact, and one elsewhere by its address', async () => {
     page.failedFrames = ['http://127.0.0.1:53245/a/token/v1.rmk2x9f0a/frames/plan%20card.html', 'https://example.com/a'];
-    expect((await artifactPicture(artifact, viewerUrl, 1, 0))?.failedFrames).toEqual(['frames/plan card.html', 'https://example.com/a']);
+    expect((await artifactPicture(artifact, viewerUrl, 1, 0, 'copy'))?.failedFrames).toEqual(['frames/plan card.html', 'https://example.com/a']);
     page.failedFrames = [];
-    expect((await artifactPicture(artifact, viewerUrl, 1, 0))?.failedFrames).toEqual([]);
+    expect((await artifactPicture(artifact, viewerUrl, 1, 0, 'copy'))?.failedFrames).toEqual([]);
   });
 
   it('draws nothing for a box off the page', async () => {
-    expect(await artifactPicture(artifact, viewerUrl, 1, 0, { x: 5000, y: 50, width: 40, height: 40 })).toBeNull();
+    expect(await artifactPicture(artifact, viewerUrl, 1, 0, 'copy', { x: 5000, y: 50, width: 40, height: 40 })).toBeNull();
     expect(page.capturedRects).toEqual([]);
   });
 
@@ -321,7 +332,7 @@ describe('artifactPicture', () => {
       { src: 'http://127.0.0.1/board', x: 10, y: 20, zoom: 0.5, shown: 5000 },
     ]);
     page.selectorAnswer = [100, 40, 200, 80];
-    await artifactPicture(artifact, viewerUrl, 1, 0, { selector: '.price"; alert(1)' });
+    await artifactPicture(artifact, viewerUrl, 1, 0, 'copy', { selector: '.price"; alert(1)' });
     // The element is at (60, 40), 100 by 40 on the page, with room around it.
     expect(page.capturedRects).toEqual([{ x: 44, y: 24, width: 132, height: 72 }]);
     // The selector reaches the frame as one quoted string, never as code.
@@ -331,15 +342,15 @@ describe('artifactPicture', () => {
   it('says the selector is not one, or finds nothing, or that no board is shown', async () => {
     page.framesJson = JSON.stringify([{ src: 'http://127.0.0.1/board', x: 0, y: 0, zoom: 1, shown: 5000 }]);
     page.selectorAnswer = 'invalid';
-    await expect(artifactPicture(artifact, viewerUrl, 1, 0, { selector: '((' })).rejects.toMatchObject({ name: 'PictureSelectorMiss', reason: 'invalid' });
+    await expect(artifactPicture(artifact, viewerUrl, 1, 0, 'copy', { selector: '((' })).rejects.toMatchObject({ name: 'PictureSelectorMiss', reason: 'invalid' });
     page.selectorAnswer = null;
-    await expect(artifactPicture(artifact, viewerUrl, 1, 0, { selector: '.none' })).rejects.toBeInstanceOf(PictureSelectorMiss);
+    await expect(artifactPicture(artifact, viewerUrl, 1, 0, 'copy', { selector: '.none' })).rejects.toBeInstanceOf(PictureSelectorMiss);
     page.selectorAnswer = [0, 0, 0, 10];
-    await expect(artifactPicture(artifact, viewerUrl, 1, 0, { selector: '.empty' })).rejects.toMatchObject({ reason: 'missing' });
+    await expect(artifactPicture(artifact, viewerUrl, 1, 0, 'copy', { selector: '.empty' })).rejects.toMatchObject({ reason: 'missing' });
     // A frame with none of it on the page is not the board.
     page.framesJson = JSON.stringify([{ src: 'http://127.0.0.1/board', x: 0, y: 0, zoom: 1, shown: 0 }]);
     page.selectorAnswer = [0, 0, 10, 10];
-    await expect(artifactPicture(artifact, viewerUrl, 1, 0, { selector: '.x' })).rejects.toMatchObject({ reason: 'missing' });
+    await expect(artifactPicture(artifact, viewerUrl, 1, 0, 'copy', { selector: '.x' })).rejects.toMatchObject({ reason: 'missing' });
     expect(page.capturedRects).toEqual([]);
   });
 });
@@ -361,7 +372,7 @@ describe('pictures drawn one at a time', () => {
 
   it('holds one hidden page at a time, in the order the pictures were asked for', async () => {
     const names = Array.from({ length: 10 }, (_unused, index) => `board-${index}`);
-    const pictures = await Promise.all(names.map((name) => artifactPicture(artifact, viewerUrlFor(name), 1, 0)));
+    const pictures = await Promise.all(names.map((name) => artifactPicture(artifact, viewerUrlFor(name), 1, 0, 'copy')));
     expect(pictures.every((picture) => picture !== null)).toBe(true);
     expect(page.mostOpenPages).toBe(1);
     expect(page.openedUrls).toEqual(names.map((name) => `http://127.0.0.1/${name}`));
@@ -370,8 +381,8 @@ describe('pictures drawn one at a time', () => {
   it('draws the next picture after one whose page threw', async () => {
     page.brokenUrl = 'http://127.0.0.1/broken';
     const [broken, next] = await Promise.allSettled([
-      artifactPicture(artifact, viewerUrlFor('broken'), 1, 0),
-      artifactPicture(artifact, viewerUrlFor('next'), 1, 0),
+      artifactPicture(artifact, viewerUrlFor('broken'), 1, 0, 'copy'),
+      artifactPicture(artifact, viewerUrlFor('next'), 1, 0, 'copy'),
     ]);
     expect(broken.status).toBe('rejected');
     expect(next).toMatchObject({ status: 'fulfilled' });
@@ -380,14 +391,14 @@ describe('pictures drawn one at a time', () => {
 
   it('asks Chromium a second time when a capture throws', async () => {
     page.captureThrows = 1;
-    expect(await artifactPicture(artifact, viewerUrlFor('retried'), 1, 0)).not.toBeNull();
+    expect(await artifactPicture(artifact, viewerUrlFor('retried'), 1, 0, 'copy')).not.toBeNull();
     expect(page.capturedAt).toHaveLength(1);
   });
 
   it('draws files no version holds on the still page of the board asked for, in the same line as every other picture', async () => {
     const urlFor = (query: Record<string, string>): string => `http://127.0.0.1/draft?${new URLSearchParams(query).toString()}`;
     const [saved, draft] = await Promise.all([
-      artifactPicture(artifact, viewerUrlFor('saved'), 1, 0),
+      artifactPicture(artifact, viewerUrlFor('saved'), 1, 0, 'copy'),
       draftPicture(urlFor, 2, { x: 0, y: 0, width: 100, height: 50 }),
     ]);
     expect(saved).not.toBeNull();
@@ -399,10 +410,98 @@ describe('pictures drawn one at a time', () => {
 
   it('says the picture could not be drawn when the second ask throws too', async () => {
     page.captureThrows = 2;
-    const failure: unknown = await artifactPicture(artifact, viewerUrlFor('failed'), 1, 0).catch((error: unknown) => error);
+    const failure: unknown = await artifactPicture(artifact, viewerUrlFor('failed'), 1, 0, 'copy').catch((error: unknown) => error);
     expect(failure).toBeInstanceOf(PictureCaptureFailed);
     // Chromium's own error rides along for the report, never for the agent.
     expect((failure as Error).cause).toMatchObject({ message: 'UnknownVizError' });
+  });
+});
+
+// Nothing throws when a picture does not draw, so a viewer that stopped drawing every card reached nobody.
+describe('a picture that did not draw', () => {
+  const SECRET_URL = 'http://127.0.0.1/Fix-Acme-billing';
+  const viewerUrl = async () => () => SECRET_URL;
+  let key = 0;
+  const askers = {
+    card: () => artifactStill(`undrawn-${key += 1}`, artifact, viewerUrl),
+    board: () => artifactStill(`undrawn-${key += 1}`, artifact, viewerUrl, 1),
+    copy: () => artifactPicture(artifact, viewerUrl, 1, 0, 'copy'),
+    agent: () => artifactPicture(artifact, viewerUrl, 1, 0, 'agent'),
+    draft: () => draftPicture(() => SECRET_URL, 0),
+  };
+  const sent = () => reports.reportHandledError.mock.calls.map(([, tags, , fingerprint, level]) => ({ tags, fingerprint, level }));
+
+  beforeEach(() => {
+    reports.reportHandledError.mockClear();
+    resetPictureReports();
+    page.stillHeight = '900';
+    page.stillWidth = undefined;
+  });
+  afterEach(() => {
+    page.still = 'ready';
+    page.stillReason = '';
+    page.imageEmpty = false;
+    vi.useRealTimers();
+  });
+
+  it('reports what it was for and the viewer own reason, an error only for the copy a person asked for', async () => {
+    page.still = 'failed';
+    page.stillReason = 'bad_manifest';
+    for (const [pictureFor, level] of [['card', 'warning'], ['board', 'warning'], ['copy', 'error'], ['agent', 'warning']] as const) {
+      reports.reportHandledError.mockClear();
+      expect(await askers[pictureFor]()).toBeNull();
+      expect(sent()).toEqual([{
+        tags: { source: 'artifact_picture', error_name: 'Error', picture_for: pictureFor, picture_outcome: 'failed', picture_reason: 'bad_manifest' },
+        fingerprint: ['artifact-picture', pictureFor, 'failed'],
+        level,
+      }]);
+      const [error, ...rest] = reports.reportHandledError.mock.calls[0];
+      expect((error as Error).message).toBe('Handled artifact_picture failure: Error');
+      expect(JSON.stringify(rest) + (error as Error).stack).not.toMatch(/acme|Pricing/i);
+      // Once per kind per run.
+      await askers[pictureFor]();
+      expect(reports.reportHandledError).toHaveBeenCalledTimes(1);
+    }
+    // A draft is the agent's picture too, so its repeat is the one already sent.
+    reports.reportHandledError.mockClear();
+    expect(await askers.draft()).toBeNull();
+    expect(reports.reportHandledError).not.toHaveBeenCalled();
+  });
+
+  it('sends nothing the page wrote as its reason', async () => {
+    page.still = 'failed';
+    page.stillReason = 'Fix Acme billing';
+    await askers.card();
+    expect(sent()).toMatchObject([{ tags: { picture_outcome: 'failed', picture_reason: 'unknown' } }]);
+  });
+
+  it('tells a page that never said it was ready from one that drew an empty image', async () => {
+    page.imageEmpty = true;
+    expect(await askers.copy()).toBeNull();
+    page.imageEmpty = false;
+    page.still = 'pending';
+    vi.useFakeTimers();
+    const late = askers.card();
+    await vi.advanceTimersByTimeAsync(13_000);
+    expect(await late).toBeNull();
+    expect(sent()).toMatchObject([
+      { tags: { picture_for: 'copy', picture_outcome: 'empty' }, level: 'error' },
+      { tags: { picture_for: 'card', picture_outcome: 'timed_out' }, level: 'warning' },
+    ]);
+  });
+
+  it('sends nothing for a picture that drew, a kind with no picture, a crop off the board, or a version deleted under it', async () => {
+    expect(await askers.copy()).not.toBeNull();
+    expect(await artifactPicture(artifact, viewerUrl, 1, 0, 'copy', { x: 5000, y: 50, width: 40, height: 40 })).toBeNull();
+    for (const kind of ['pdf', 'audio', 'file']) {
+      const original = { ...artifact, versions: [], original: { kind, file: 'a', savedAt: '2026-12-10T10:00:00.000Z', bytes: 10 } } as unknown as LocalArtifact;
+      expect(await artifactPicture(original, viewerUrl, 'original', 0, 'copy')).toBeNull();
+      expect(await artifactStill(`undrawn-${kind}`, original, viewerUrl)).toBeNull();
+    }
+    page.still = 'failed';
+    page.stillReason = 'not_found';
+    expect(await askers.card()).toBeNull();
+    expect(reports.reportHandledError).not.toHaveBeenCalled();
   });
 });
 
@@ -432,12 +531,12 @@ describe('a capture that never ends', () => {
   it('holds the next capture until the release, then lets it draw', async () => {
     page.captureHangs = 1;
     // Not awaited: it never settles.
-    void artifactPicture(artifact, viewerUrlFor('hung'), 1, 0);
+    void artifactPicture(artifact, viewerUrlFor('hung'), 1, 0, 'copy');
     await vi.advanceTimersByTimeAsync(100);
     expect(page.openedUrls).toEqual(['http://127.0.0.1/hung']);
     expect(page.captureHangs).toBe(0);
 
-    const second = artifactPicture(artifact, viewerUrlFor('second'), 1, 0);
+    const second = artifactPicture(artifact, viewerUrlFor('second'), 1, 0, 'copy');
     let secondDone = false;
     void second.then(() => { secondDone = true; });
 

@@ -1,6 +1,8 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import {
+  ARTIFACT_VIEWER_RENDERER_NAME,
   BROWSER_GUEST_RENDERER_NAME,
+  markArtifactViewerWebContents,
   markBrowserGuestWebContents,
   rendererNameForReporting,
   resetRendererClassificationForTests,
@@ -60,6 +62,14 @@ describe('rendererNameForReporting', () => {
       rendererNameForReporting(destroyedContents(3)),
       'a lane, popup or guest closed inside the SDK\'s 5 s minidump poll throws on getType(); answering "ours" there would ship its page URL, stack and minidump',
     ).toBe(BROWSER_GUEST_RENDERER_NAME);
+  });
+
+  it('names the Artifacts viewer apart from a Browser pane page, though it is a <webview> marked as one too', () => {
+    markBrowserGuestWebContents(21);
+    markArtifactViewerWebContents(21);
+    expect(rendererNameForReporting(contents(21, 'webview'))).toBe(ARTIFACT_VIEWER_RENDERER_NAME);
+    expect(rendererNameForReporting(destroyedContents(21))).toBe(ARTIFACT_VIEWER_RENDERER_NAME);
+    expect(rendererNameForReporting(contents(22, 'webview'))).toBe(BROWSER_GUEST_RENDERER_NAME);
   });
 
   it('leaves an unmarked WebContents whose getType throws unnamed, and does not throw', () => {

@@ -85,3 +85,10 @@ describe('the DB open notifier is registered at startup', () => {
     expect(source('src/main/index.ts')).toContain('setDbOpenFailureNotifier((error, failure) => {');
   });
 });
+
+describe('an Artifacts viewer is named before it can crash', () => {
+  // Also in index.ts. What the name does to a crash runs in native-crash-event.test.ts.
+  it('marks the guest of the viewer partition as its webContents is created', () => {
+    expect(source('src/main/index.ts')).toContain('if (isArtifactViewerGuest) markArtifactViewerWebContents(contents.id);');
+  });
+});

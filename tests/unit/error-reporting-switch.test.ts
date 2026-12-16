@@ -1014,6 +1014,41 @@ describe('error reporting runtime behavior (module-state gated)', () => {
       expect(minidumpCount(hint)).toBe(0);
     });
 
+    // The viewer is our page drawing an artifact, so its crash is told apart and still drops the content.
+    it('files an artifact viewer crash under its own title, without the page or its dump', async () => {
+      const beforeSend = await initAndGetBeforeSend();
+      const hint = minidumpHint(OUR_APP_MODULES, { _version: '0.39.0' });
+      const viewerCrash = {
+        level: 'fatal',
+        platform: 'native',
+        release: 'Kangentic@0.39.0',
+        tags: { 'event.environment': 'native', 'event.process': 'artifact-viewer', 'exit.reason': 'oom' },
+        exception: {
+          values: [{ type: 'OutOfMemoryError', value: 'Renderer reached heap limit', stacktrace: { frames: [{ function: 'drawAcmeBilling' }] } }],
+        },
+        contexts: {
+          electron: {
+            crashed_url: 'http://127.0.0.1:51234/viewer/index.html?token=abcdef',
+            details: { reason: 'oom', exitCode: -536870904 },
+            'crashpad.process_type': 'renderer',
+          },
+        },
+      };
+
+      const result = beforeSend(viewerCrash, hint);
+
+      expect(result).toMatchObject({
+        level: 'warning',
+        message: 'An artifact viewer page crashed',
+        fingerprint: ['artifact-viewer-crash', 'oom'],
+        tags: { 'event.process': 'artifact-viewer', 'exit.reason': 'oom' },
+      });
+      expect(result?.exception).toBeUndefined();
+      expect(JSON.stringify(result)).not.toContain('127.0.0.1');
+      expect(JSON.stringify(result)).not.toContain('drawAcmeBilling');
+      expect(minidumpCount(hint)).toBe(0);
+    });
+
     it('leaves our own renderer crash, its stack, and its dump alone', async () => {
       const beforeSend = await initAndGetBeforeSend();
       const hint = minidumpHint(OUR_APP_MODULES, { _version: '0.39.0' });
@@ -1142,6 +1177,7 @@ describe('error reporting runtime behavior (module-state gated)', () => {
       const matches = (message: string) =>
         options.ignoreErrors.some((pattern) => (typeof pattern === 'string' ? message.includes(pattern) : pattern.test(message)));
       expect(matches("'browser-guest' process exited with 'abnormal-exit'")).toBe(true);
+      expect(matches("'artifact-viewer' process exited with 'abnormal-exit'")).toBe(true);
       // Our own renderer's exit keeps reporting, as before.
       expect(matches("'renderer' process exited with 'crashed'")).toBe(false);
     });

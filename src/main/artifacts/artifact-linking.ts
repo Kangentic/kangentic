@@ -13,11 +13,15 @@
 
 import { IPC } from '../../shared/ipc-channels';
 import type { Task, TaskArtifactInput, TaskArtifactSource } from '../../shared/types';
+import { createChokepointReporter } from '../analytics/handled-report';
+import { getExistingProjectDb } from '../db/database';
 import { getProjectRepos } from '../ipc/helpers/project-repos';
 import type { IpcContext } from '../ipc/ipc-context';
 import { sendToRenderer } from '../ipc/send-to-renderer';
 import { reportUnrecognisedArtifactDomains } from './artifact-domain-report';
 import { isArtifactPublishLink } from './local/artifact-publish';
+
+const artifactLinkReporter = createChokepointReporter('artifact_link');
 
 export interface LinkArtifactsOptions {
   /** The task, by id. */
@@ -52,9 +56,13 @@ export function linkArtifacts(context: IpcContext, options: LinkArtifactsOptions
 
   let repos: ReturnType<typeof getProjectRepos>;
   try {
+    // A deleted project, whose database file is gone. Opening it would make a new one.
+    if (!getExistingProjectDb(projectId)) return null;
     repos = getProjectRepos(context, projectId);
-  } catch {
-    // The project's database closed (a project switch, shutdown).
+  } catch (error) {
+    // The link is lost. A quit is skipped by the reporter, and so is a file that cannot be
+    // opened, which the open's own notifier reported. A closed database opens again here.
+    artifactLinkReporter.report(error, { tags: { link_source: options.source } });
     return null;
   }
   const { tasks } = repos;

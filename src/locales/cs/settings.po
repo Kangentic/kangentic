@@ -4379,6 +4379,11 @@ msgstr "Když agent dokončí svůj tah, má dotaz nebo potřebuje vaše schvál
 msgid "When an agent session ends unexpectedly. Desktop alerts on error exits only; toasts cover clean exits too."
 msgstr "Když relace agenta neočekávaně skončí. Upozornění na ploše jen při ukončení s chybou; toasty pokrývají i čistá ukončení."
 
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
+msgid "When an artifact or its picture does not draw, or a copied claude.ai page is laid out in a new way, a fixed reason (never the artifact or its link)"
+msgstr "Když se artefakt nebo jeho obrázek nevykreslí nebo když má zkopírovaná stránka claude.ai nové rozvržení, pevně daný důvod (nikdy artefakt ani odkaz na něj)"
+
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "When every task in a workflow reaches Done"

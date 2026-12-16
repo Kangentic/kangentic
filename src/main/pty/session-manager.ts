@@ -108,6 +108,8 @@ import {
   LAUNCH_ABANDON_MS,
   classifiedOutputOf,
   countStopBeforeShellsUsualLine,
+  endedOnItsOwn,
+  exitFactTags,
   hasAgentOwnRunEvidence,
   hasAgentRunEvidence,
   isIdentifiedFailureClass,
@@ -1404,6 +1406,10 @@ export class SessionManager extends EventEmitter {
         const hookSession = rawLines.length > 0 ? this.registry.get(sessionId) : undefined;
         if (hookSession) {
           hookSession.agentHookLineAt ??= Date.now();
+          for (const event of events) {
+            if (event.type === EventType.SessionEnd) hookSession.agentAnnouncedEndAt = Date.now();
+            if (event.type === EventType.SessionStart) hookSession.agentAnnouncedEndAt = null;
+          }
           this.telemetry.notifyHookLines(sessionId);
         }
         this.telemetry.captureHookSessionIds(sessionId, rawLines);
@@ -2160,6 +2166,25 @@ export class SessionManager extends EventEmitter {
   }
 
   /**
+   * A Design agent was gone before it reached its input box, asked before its row is
+   * removed. It is transient, so the exit listener that reports a task's agent skips it,
+   * and `noteLaunchEnded` says nothing once the agent showed it ran. Its shell may still
+   * be up (`hasAgentLeft` found it empty), which `exit_by` `agent` says. An end that was
+   * ours, a quit and a lost host are not its failure. `unwatched` is a start no message
+   * had asked for yet. It is the session's one launch report, whoever gets there first.
+   */
+  noteDesignAgentExitedAtStart(sessionId: string, unwatched: boolean): void {
+    const session = this.registry.get(sessionId);
+    if (!session || isShuttingDown()) return;
+    const shellExited = session.status === 'exited';
+    if (shellExited && (session.exitCode === PTY_HOST_LOST_EXIT_CODE || !endedOnItsOwn(session))) return;
+    this.reportLaunchOf(session, 'agent_exited', {
+      extraTags: shellExited ? exitFactTags(session) : { exit_by: 'agent' },
+      unwatched,
+    });
+  }
+
+  /**
    * The launches a quit is about to end that a person gave up on, by the same
    * test as `noteLaunchEnded`. Synchronous, for the quit path: no exit listener
    * runs there, so these go on disk for the next launch (`abandoned-launches.ts`).
@@ -2266,7 +2291,7 @@ export class SessionManager extends EventEmitter {
   private reportLaunchOf(
     session: ManagedSession,
     stage: LaunchStage,
-    options: Partial<Pick<SessionLaunchFailure, 'extraTags' | 'onlyWhenIdentified' | 'agentProcess' | 'readOutput'>> = {},
+    options: Partial<Pick<SessionLaunchFailure, 'extraTags' | 'onlyWhenIdentified' | 'agentProcess' | 'readOutput' | 'unwatched'>> = {},
   ): void {
     reportSessionLaunchFailure({
       session,
@@ -6695,6 +6720,21 @@ export class SessionManager extends EventEmitter {
   /** The task a Design agent session designs for (#1370); undefined for any other session. */
   getDesignAgentFor(sessionId: string): string | undefined {
     return this.registry.getSession(sessionId)?.designAgentFor ?? undefined;
+  }
+
+  /**
+   * Whether a session that has exited lost its agent with nobody asking for it: no
+   * stop of ours, no SessionEnd from the agent (a typed `/exit` sends one), no quit
+   * and no lost pty host, which reports itself. Asked from an `exit` listener, where
+   * the row is still held. The exit's own `intentional` flag cannot answer it: an
+   * agent that died and left its shell open is ended by the absence sweep, through
+   * `kill()`.
+   */
+  agentDiedUnasked(sessionId: string): boolean {
+    const session = this.registry.get(sessionId);
+    if (!session || session.status !== 'exited' || isShuttingDown()) return false;
+    if (session.exitCode === PTY_HOST_LOST_EXIT_CODE || typeof session.agentAnnouncedEndAt === 'number') return false;
+    return endedOnItsOwn(session);
   }
 
   /** The session's Command Terminal slot, or undefined when the session is

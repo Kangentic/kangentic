@@ -48,6 +48,15 @@ describe('a Publish that ended with no link', () => {
     );
   });
 
+  it('names an agent that died under the Publish as its own failure', () => {
+    reportPublishWithoutLink({ failure: 'agent-exited', agent: 'claude', publishTool: 'not_seen' });
+    expect(mocks.reportHandledMessage.mock.calls).toEqual([[
+      'Artifact publish ended with no link',
+      { publish_failure: 'agent-exited', agent: 'claude', publish_tool: 'not_seen' },
+      ['artifact-publish-no-link', 'agent-exited', 'claude', 'not_seen'],
+    ]]);
+  });
+
   it('is sent once per tag set in a run, and again for a different one', () => {
     reportPublishWithoutLink({ failure: 'no-link', agent: 'claude', publishTool: 'no_link' });
     reportPublishWithoutLink({ failure: 'no-link', agent: 'claude', publishTool: 'no_link' });

@@ -10,7 +10,8 @@
  *
  * The names read here (`data-mega-artboard`, `project/canvas.json`, `#dc-root`) are
  * claude.ai's own markup and can change without notice. A page where they are missing
- * answers null, and the caller saves it as one page, as it saves any other.
+ * answers null, and the caller saves it as one page, as it saves any other. Where the list says
+ * there were boards, that is reported (`claude-layout-report.ts`).
  */
 
 import type { WebContents, WebFrameMain } from 'electron';
@@ -25,6 +26,7 @@ import { RefusalError } from '../../../shared/error-reporting/refusal';
 import { allowedBoardWidth, canvasManifestFile } from './canvas-manifest-file';
 import { translateText } from '../../i18n/main-i18n';
 import { escapeHtml } from '../../shared/escape-html';
+import { reportClaudeLayout } from './claude-layout-report';
 import { wrapperPage } from './file-originals';
 import type { ArtifactFileInput } from './local-artifact-store';
 import { savedFrame } from './page-serializer';
@@ -370,10 +372,20 @@ export async function originalFromClaudeCanvas(guest: WebContents, content: WebF
     marked = markedBoards(await ask(content, READ_MARKUP_SCRIPT));
   }
   refuseIfClosed(guest);
-  if (marked.length === 0) return null;
+  if (marked.length === 0) {
+    // A canvas whose list is empty has no board to mark.
+    if (isRecord(manifest?.boards) && Object.keys(manifest.boards).length > 0) reportClaudeLayout('canvas_without_boards');
+    return null;
+  }
   const boards = canvasBoardList(manifest, marked);
   const pages = await readBoards(guest, content, boards);
   refuseIfClosed(guest);
-  if (pages.size === 0) throw new RefusalError('claude.ai did not show this canvas\'s boards in time. Try again.');
+  if (pages.size === 0) {
+    reportClaudeLayout('no_board_read');
+    throw new RefusalError('claude.ai did not show this canvas\'s boards in time. Try again.');
+  }
+  // One too large to keep was read. One whose address could mean two boards could not be asked for.
+  const addresses = boardAddresses(boards);
+  if (boardsToRead(boards).some(({ file }) => addresses.has(file) && !pages.has(file))) reportClaudeLayout('boards_missing');
   return { title: typeof manifest?.title === 'string' ? manifest.title : null, files: canvasOriginalFiles(boards, pages, manifest !== null) };
 }

@@ -346,6 +346,13 @@ export interface ManagedSession {
    */
   agentHookLineAt?: number | null;
   /**
+   * Epoch ms the agent's own SessionEnd hook said it is ending, on every session,
+   * cleared by a later SessionStart (a `/clear` sends both). Only a hook's line sets
+   * it, never the SessionEnd a kill makes. `agentEndSignaledAt` is a Command
+   * Terminal's and drives its sweep. This one only says the agent left in order.
+   */
+  agentAnnouncedEndAt?: number | null;
+  /**
    * Epoch ms of the agent's first Prompt event: someone sent the agent a prompt.
    * Never PTY output standing in for one (`PromptReason.PtyActivity`), which a
    * boot frame produces. Read by the session-id report.

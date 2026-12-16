@@ -3542,6 +3542,10 @@ msgstr "When an agent finishes its turn, has a question, or needs your approval"
 msgid "When an agent session ends unexpectedly. Desktop alerts on error exits only; toasts cover clean exits too."
 msgstr "When an agent session ends unexpectedly. Desktop alerts on error exits only; toasts cover clean exits too."
 
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "When an artifact or its picture does not draw, or a copied claude.ai page is laid out in a new way, a fixed reason (never the artifact or its link)"
+msgstr "When an artifact or its picture does not draw, or a copied claude.ai page is laid out in a new way, a fixed reason (never the artifact or its link)"
+
 #: src/renderer/components/settings/settings-registry.ts
 msgid "When every task in a workflow reaches Done"
 msgstr "When every task in a workflow reaches Done"

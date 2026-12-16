@@ -31,6 +31,7 @@ import { MAX_BOARD_TITLE_LENGTH, PAGE_ENTRY_FILE } from '../../../shared/artifac
 import { allowedBoardWidth, canvasManifestFile } from './canvas-manifest-file';
 import { claudeArtifactFrame, claudeArtifactName } from './claude-artifact-frame';
 import { originalFromClaudeCanvas } from './claude-canvas-original';
+import { reportClaudeLayout } from './claude-layout-report';
 import { translateText } from '../../i18n/main-i18n';
 import { escapeHtml } from '../../shared/escape-html';
 import { wrapperPage } from './file-originals';
@@ -298,8 +299,11 @@ function delay(milliseconds: number): Promise<void> {
 /** The addresses of a page's frames, as its markup names them. A frame's own `url` stays blank until its page answers. */
 const FRAME_ADDRESSES_SCRIPT = '[...document.querySelectorAll(\'iframe\')].map((frame) => frame.src)';
 
-/** Whether a claude.ai page holds any frame on its content host, the warm-up one included: its artifact may still come. */
-async function holdsClaudeFrame(main: WebFrameMain): Promise<boolean> {
+/**
+ * Whether a claude.ai page holds any frame on its content host, the warm-up one included: its
+ * artifact may still come. Null when the page did not answer.
+ */
+async function holdsClaudeFrame(main: WebFrameMain): Promise<boolean | null> {
   try {
     const addresses: unknown = await main.executeJavaScript(FRAME_ADDRESSES_SCRIPT);
     return Array.isArray(addresses) && addresses.some((address) => (
@@ -307,7 +311,7 @@ async function holdsClaudeFrame(main: WebFrameMain): Promise<boolean> {
     ));
   } catch {
     // report-ok: a page that moved on while it was asked has no answer yet, and the wait asks again
-    return true;
+    return null;
   }
 }
 
@@ -322,6 +326,7 @@ async function claudeContentFrame(guest: WebContents): Promise<WebFrameMain | nu
   const main = guest.mainFrame;
   const startedAt = Date.now();
   let lastHeldAt = startedAt;
+  let holdsFrame = false;
   while (Date.now() - startedAt < CLAUDE_FRAME_WAIT_MS) {
     const frame = findClaudeContentFrame(main);
     if (frame) {
@@ -329,10 +334,15 @@ async function claudeContentFrame(guest: WebContents): Promise<WebFrameMain | nu
       await delay(SNAPSHOT_SETTLE_MS);
       return frame;
     }
-    if (await holdsClaudeFrame(main)) lastHeldAt = Date.now();
+    const held = await holdsClaudeFrame(main);
+    if (held !== null) holdsFrame = held;
+    // No answer counts as held: the page is busy, not empty.
+    if (held !== false) lastHeldAt = Date.now();
     else if (Date.now() - lastHeldAt >= CLAUDE_NO_FRAME_MS) return null;
     await delay(250);
   }
+  // A frame was there to the end and never became the artifact's. A page that closed is neither.
+  if (holdsFrame && !guest.isDestroyed()) reportClaudeLayout('content_frame_timeout');
   return null;
 }
 

@@ -9,6 +9,11 @@ import type { WebContents, WebFrameMain } from 'electron';
 import { i18n } from '@lingui/core';
 import { msg } from '@lingui/core/runtime-macro';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const reports = vi.hoisted(() => ({ reportHandledMessage: vi.fn((..._args: unknown[]) => true) }));
+vi.mock('../../src/main/analytics/error-reporting', () => ({ reportHandledMessage: reports.reportHandledMessage }));
+
+import { resetClaudeLayoutReports } from '../../src/main/artifacts/local/claude-layout-report';
 import { boardSlug, canvasBoardList, canvasOriginalFiles, originalFromClaudeCanvas, type ClaudeBoard } from '../../src/main/artifacts/local/claude-canvas-original';
 import type { ArtifactFileInput } from '../../src/main/artifacts/local/local-artifact-store';
 import { MAX_CANVAS_BOARDS, parseCanvasManifest, type CanvasBoard } from '../../src/shared/artifacts/canvas-manifest';
@@ -176,7 +181,23 @@ describe('canvasOriginalFiles', () => {
 });
 
 describe('originalFromClaudeCanvas', () => {
-  beforeEach(() => { vi.useFakeTimers(); });
+  beforeEach(() => {
+    vi.useFakeTimers();
+    reports.reportHandledMessage.mockClear();
+    resetClaudeLayoutReports();
+  });
+
+  /** The parts of the page reported as not laid out as expected, after checking nothing else left. */
+  function layoutReports(): string[] {
+    return reports.reportHandledMessage.mock.calls.map(([message, tags, fingerprint]) => {
+      const { layout_assumption: assumption } = tags as { layout_assumption: string };
+      expect([message, tags, fingerprint]).toEqual([
+        'claude.ai artifact page was not laid out as expected', { layout_assumption: assumption }, ['claude-artifact-layout', assumption],
+      ]);
+      return assumption;
+    });
+  }
+
   afterEach(() => { vi.useRealTimers(); });
 
   interface FakeCanvas {
@@ -235,6 +256,7 @@ describe('originalFromClaudeCanvas', () => {
     expect(textOf(files, 'index.html')).toContain('html{height:600px!important}');
     expect(textOf(files, 'board-02.html')).toContain('<h1>Other Page.dc.html</h1>');
     expect(boardsIn(files).map((entry) => entry.title)).toEqual(['Main', 'Other Page']);
+    expect(layoutReports()).toEqual([]);
   });
 
   it('keeps the other boards when one fails, never answers, or never comes up, and says so in its place', async () => {
@@ -250,6 +272,17 @@ describe('originalFromClaudeCanvas', () => {
     const files = result?.files ?? [];
     expect(textOf(files, 'index.html')).toContain('<h1>Good.dc.html</h1>');
     for (const path of ['board-02.html', 'board-03.html', 'board-04.html']) expect(textOf(files, path)).toContain('This board could not be copied');
+    expect(layoutReports()).toEqual(['boards_missing']);
+  });
+
+  it('sends nothing for a board that shares its address with another, which claude.ai would not bring up', async () => {
+    const { result } = await run({
+      list: null,
+      marked: ['Good.dc.html', 'Dup A.dc.html', 'Dup-A.dc.html'].map(mark),
+      mounted: [boardFrame('Good.dc.html')],
+    });
+    expect(textOf(result?.files ?? [], 'board-02.html')).toContain('This board could not be copied');
+    expect(layoutReports()).toEqual([]);
   });
 
   /** Runs a read to its end, whether it returns or rejects, and says when the fake clock ended it. */
@@ -301,6 +334,7 @@ describe('originalFromClaudeCanvas', () => {
     expect(result).toBeNull();
     expect(error).toBeInstanceOf(RefusalError);
     expect(addresses).toEqual(['#artboard-unique']);
+    expect(layoutReports()).toEqual(['no_board_read']);
   });
 
   it('refuses when the guest is destroyed, whether before the boards are read or while one is', async () => {
@@ -318,6 +352,7 @@ describe('originalFromClaudeCanvas', () => {
       expect(outcome.error).toBeInstanceOf(RefusalError);
       expect((outcome.error as Error).message).toBe('Kangentic is closing its windows. Try again.');
     }
+    expect(layoutReports()).toEqual([]);
   });
 
   it('holds the read deadline when every board hangs: no read runs past it, and none outlasts a board\'s own limit', async () => {
@@ -347,6 +382,7 @@ describe('originalFromClaudeCanvas', () => {
     expect(textOf(files, 'index.html')).toContain('larger than 25 MB');
     expect(textOf(files, 'index.html')).not.toContain('did not show it in time');
     expect(textOf(files, 'board-02.html')).toContain('<h1>Small.dc.html</h1>');
+    expect(layoutReports()).toEqual([]);
   });
 
   it('does not ask a frame again once its board is read, and reads a board on its second look', async () => {
@@ -366,7 +402,11 @@ describe('originalFromClaudeCanvas', () => {
 
   it('answers null for a page that is no canvas, so it is saved as one page', async () => {
     expect((await run({ list: null, marked: [], mounted: [] })).result).toBeNull();
+    // A canvas with nothing on it yet marks nothing either.
+    expect((await run({ list: { boards: {} }, marked: [], mounted: [] })).result).toBeNull();
+    expect(layoutReports()).toEqual([]);
     // claude.ai's list is there and its markup is not what this knows.
     expect((await run({ list: { boards: { 'Main.dc.html': {} } }, marked: [], mounted: [] })).result).toBeNull();
+    expect(layoutReports()).toEqual(['canvas_without_boards']);
   });
 });

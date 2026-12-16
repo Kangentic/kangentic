@@ -1,6 +1,6 @@
 import type { ErrorEvent } from '@sentry/electron/main';
 import { moduleBasename, reportableModuleName } from './reportable-module-name';
-import { BROWSER_GUEST_RENDERER_NAME } from './renderer-classification';
+import { ARTIFACT_VIEWER_RENDERER_NAME, BROWSER_GUEST_RENDERER_NAME } from './renderer-classification';
 import type { PreviousRun, RunExit } from './run-uptime';
 import { HARD_SHUTDOWN_DEADLINE_MS } from '../shutdown-deadline';
 
@@ -217,6 +217,10 @@ export const BROWSER_GUEST_CRASH_MESSAGE = 'A Browser pane page crashed';
 
 /** Grouped by exit reason only, so an out-of-memory and a crash stay two issues and no page splits them. */
 export const BROWSER_GUEST_CRASH_FINGERPRINT_PREFIX = 'browser-guest-crash';
+
+/** The same for the Artifacts viewer, whose page is ours and whose content is not. */
+export const ARTIFACT_VIEWER_CRASH_MESSAGE = 'An artifact viewer page crashed';
+export const ARTIFACT_VIEWER_CRASH_FINGERPRINT_PREFIX = 'artifact-viewer-crash';
 
 function requireRange(totalBytes: number, offset: number, length: number, what: string): void {
   if (offset < 0 || length < 0 || offset + length > totalBytes) {
@@ -629,14 +633,16 @@ function toForeignCrashWarning(
 }
 
 /**
- * Whether the SDK attributed this native crash to a Browser pane page: its
- * `getRendererName` returned BROWSER_GUEST_RENDERER_NAME for the crashed
+ * Whether the SDK attributed this native crash to a page that holds the user's
+ * content, a Browser pane page or the Artifacts viewer: its `getRendererName`
+ * returned BROWSER_GUEST_RENDERER_NAME or ARTIFACT_VIEWER_RENDERER_NAME for the crashed
  * WebContents (renderer-classification.ts). Only the live `render-process-gone`
  * path can stamp it; a guest dump found at the next startup has no WebContents
  * to ask and stays an ordinary renderer crash.
  */
 export function isBrowserGuestCrashEvent(event: ErrorEvent): boolean {
-  return event.tags?.['event.process'] === BROWSER_GUEST_RENDERER_NAME;
+  const crashedProcess = event.tags?.['event.process'];
+  return crashedProcess === BROWSER_GUEST_RENDERER_NAME || crashedProcess === ARTIFACT_VIEWER_RENDERER_NAME;
 }
 
 /**
@@ -675,12 +681,17 @@ export function restoreOwnRendererProcessTag(event: ErrorEvent): void {
  * (`contexts.electron.details`), the versions, the OS, and our own scope.
  * Breadcrumbs stay because the breadcrumb policy (src/shared/error-reporting/sentry-breadcrumbs.ts)
  * already drops every guest URL from them.
+ *
+ * The Artifacts viewer's crash loses the same things, since its page draws what an
+ * agent wrote or a copied web page, and takes its own title and grouping.
  */
 export function toBrowserGuestCrashWarning(event: ErrorEvent): ErrorEvent {
   const exitReason = event.tags?.['exit.reason'];
   event.level = 'warning';
-  event.message = BROWSER_GUEST_CRASH_MESSAGE;
-  event.fingerprint = [BROWSER_GUEST_CRASH_FINGERPRINT_PREFIX, typeof exitReason === 'string' ? exitReason : 'unknown'];
+  const isArtifactViewer = event.tags?.['event.process'] === ARTIFACT_VIEWER_RENDERER_NAME;
+  event.message = isArtifactViewer ? ARTIFACT_VIEWER_CRASH_MESSAGE : BROWSER_GUEST_CRASH_MESSAGE;
+  const fingerprintPrefix = isArtifactViewer ? ARTIFACT_VIEWER_CRASH_FINGERPRINT_PREFIX : BROWSER_GUEST_CRASH_FINGERPRINT_PREFIX;
+  event.fingerprint = [fingerprintPrefix, typeof exitReason === 'string' ? exitReason : 'unknown'];
   delete event.exception;
 
   const electronContext = event.contexts?.electron;

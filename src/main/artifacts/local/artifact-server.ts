@@ -229,6 +229,18 @@ export function isAllowedHost(hostHeader: string | undefined, port: number): boo
  */
 export const ARTIFACT_VIEWER_FOLDER = 'artifact-viewer';
 
+/**
+ * The viewer's own files, each with the word its report carries. One that is not
+ * there means a broken build, so it is reported. Any other name is a request for a
+ * file the viewer never had. Pinned to what the build writes
+ * (`tests/unit/artifact-viewer-build.test.ts`).
+ */
+export const ARTIFACT_VIEWER_FILES: ReadonlyMap<string, string> = new Map([
+  ['index.html', 'page'],
+  ['viewer.css', 'style'],
+  ['viewer.js', 'script'],
+]);
+
 export interface ArtifactServerOptions {
   /** The folder the built viewer page is served from; null when it is not built. */
   viewerRoot: () => string | null;
@@ -277,6 +289,8 @@ export class ArtifactServer {
     });
     httpServer.on('error', (error) => {
       console.error('[artifact-server] Server error:', error);
+      // Before the server is up this is a failed listen(), which rejects the start below.
+      if (instance) artifactServerReporter.report(error, { tags: { stage: 'server_error' } });
     });
     await new Promise<void>((resolve, reject) => {
       httpServer.once('error', reject);
@@ -397,6 +411,7 @@ export class ArtifactServer {
       const root = this.options.viewerRoot();
       const bytes = root ? await readInside(root, parsed.file) : null;
       if (!bytes) {
+        reportMissingViewerFile(parsed.file);
         response.statusCode = 404;
         response.end();
         return;
@@ -572,6 +587,13 @@ export class ArtifactServer {
   }
 }
 
+/** A viewer file that is not in the build leaves every artifact blank, and arrives as a 404 that nothing throws. */
+function reportMissingViewerFile(file: string): void {
+  const viewerFile = ARTIFACT_VIEWER_FILES.get(file);
+  if (!viewerFile) return;
+  artifactServerReporter.report(new Error('A viewer file is missing'), { tags: { stage: 'viewer_file', viewer_file: viewerFile } });
+}
+
 /** A file under `root`, never outside it, and never through a link. */
 async function readInside(root: string, relativePath: string): Promise<Buffer | null> {
   const resolvedRoot = path.resolve(root);
@@ -581,7 +603,7 @@ async function readInside(root: string, relativePath: string): Promise<Buffer | 
     const stat = await fs.lstat(target);
     if (!stat.isFile()) return null;
     return await fs.readFile(target);
-  } catch { // report-ok: a viewer file that is not there is a 404
+  } catch { // report-ok: the caller reports a file of the viewer's own, and any other is a 404
     return null;
   }
 }

@@ -1,6 +1,7 @@
 /**
  * The one report a failed Publish sends: it ended with no link while waiting on
- * the Design agent's publish tool (`no-link` or `timed-out`). The Publish reads
+ * the Design agent's publish tool (`no-link` or `timed-out`), or because the agent
+ * died under it (`agent-exited`, never a stop someone asked for). The Publish reads
  * its link out of that tool's result (Claude's `Artifact` tool, through its
  * PostToolUse hook), a contract no test of ours can run, so a change to the
  * tool's name, its input or its result shows here first.
@@ -22,7 +23,7 @@ import type { ArtifactPublishFailure } from '../../../shared/types';
 export type PublishToolOutcome = 'no_link' | 'unrecognised_link' | 'unfinished' | 'not_seen';
 
 export interface PublishWithoutLinkReport {
-  failure: Extract<ArtifactPublishFailure, 'no-link' | 'timed-out'>;
+  failure: Extract<ArtifactPublishFailure, 'no-link' | 'timed-out' | 'agent-exited'>;
   /** The Design agent's adapter name, or `unknown` once its session is gone. */
   agent: string;
   publishTool: PublishToolOutcome;

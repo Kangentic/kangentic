@@ -4379,6 +4379,11 @@ msgstr "Cuando un agente termina su turno, tiene una pregunta o necesita tu apro
 msgid "When an agent session ends unexpectedly. Desktop alerts on error exits only; toasts cover clean exits too."
 msgstr "Cuando una sesión de agente termina inesperadamente. Las alertas de escritorio solo avisan de salidas con error; las notificaciones también cubren salidas normales."
 
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
+msgid "When an artifact or its picture does not draw, or a copied claude.ai page is laid out in a new way, a fixed reason (never the artifact or its link)"
+msgstr "Cuando un artefacto o su imagen no se dibuja, o una página copiada de claude.ai tiene una estructura nueva, un motivo fijo (nunca el artefacto ni su enlace)"
+
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "When every task in a workflow reaches Done"

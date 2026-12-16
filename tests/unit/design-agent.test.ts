@@ -133,6 +133,7 @@ const isTaskOpen = vi.fn();
 const getPendingDraft = vi.fn();
 const getOpenWork = vi.fn();
 const hasAgentLeft = vi.fn();
+const noteDesignAgentExitedAtStart = vi.fn();
 /** The agent queue: slots left, and sessions waiting for one. */
 let freeSlots: number;
 let waitingForSlot: number;
@@ -168,6 +169,7 @@ function makeContext(): Context {
     awaitInputReady,
     awaitStartupDrawn,
     hasAgentLeft,
+    noteDesignAgentExitedAtStart,
     setStartStalled,
     getRawScrollback,
     markIdleAuthoritative,
@@ -253,7 +255,7 @@ beforeEach(() => {
   usageWrites = [];
   usageCache = {};
 
-  for (const mock of [kill, awaitExit, remove, awaitAgentReady, awaitInputReady, awaitStartupDrawn, setStartStalled, listSessions, buildCommand, getRawScrollback, markIdleAuthoritative, locateSessionHistoryFile, isTaskOpen, getPendingDraft, getOpenWork, hasAgentLeft]) mock.mockReset();
+  for (const mock of [kill, awaitExit, remove, awaitAgentReady, awaitInputReady, awaitStartupDrawn, setStartStalled, listSessions, buildCommand, getRawScrollback, markIdleAuthoritative, locateSessionHistoryFile, isTaskOpen, getPendingDraft, getOpenWork, hasAgentLeft, noteDesignAgentExitedAtStart]) mock.mockReset();
   for (const mock of Object.values(mocks)) mock.mockReset();
 
   listSessions.mockImplementation(() => [...sessions.values()]);
@@ -576,6 +578,44 @@ describe('designAgentSessionFor', () => {
     expect(sessions.size).toBe(0);
   });
 
+  it.each([
+    ['left its shell open', () => hasAgentLeft.mockResolvedValue(true)],
+    ['took its shell with it', () => awaitInputReady.mockImplementation(async (sessionId: string) => {
+      const session = sessions.get(sessionId);
+      if (session) session.status = 'exited';
+      return false;
+    })],
+  ])('tells the launch report of an agent that %s before its input box, while its row is still held', async (_how, arrange) => {
+    addTask('task-exits');
+    arrange();
+    const heldWhenTold: boolean[] = [];
+    noteDesignAgentExitedAtStart.mockImplementation((sessionId: string) => { heldWhenTold.push(sessions.has(sessionId)); });
+    const { designAgentSessionFor } = await freshModule();
+
+    await expect(designAgentSessionFor(makeContext(), PROJECT_ID, 'task-exits')).rejects.toMatchObject({ name: 'RefusalError' });
+
+    // A message waited on it, so it is not an unwatched start.
+    expect(noteDesignAgentExitedAtStart).toHaveBeenCalledExactlyOnceWith(spawnInputs[0].id, false);
+    expect(heldWhenTold).toEqual([true]);
+  });
+
+  it('tells the launch report nothing of a start that ended because its task did', async () => {
+    addTask('task-ended-early');
+    let answerInput = (_atInput: boolean): void => undefined;
+    awaitInputReady.mockReturnValue(new Promise<boolean>((resolve) => { answerInput = resolve; }));
+    const { designAgentSessionFor, endDesignAgentFor } = await freshModule();
+    const context = makeContext();
+    const start = designAgentSessionFor(context, PROJECT_ID, 'task-ended-early');
+    const refused = expect(start).rejects.toMatchObject({ name: 'RefusalError' });
+    await vi.waitFor(() => expect(awaitInputReady).toHaveBeenCalled());
+
+    await endDesignAgentFor(context, PROJECT_ID, 'task-ended-early');
+    answerInput(false);
+
+    await refused;
+    expect(noteDesignAgentExitedAtStart).not.toHaveBeenCalled();
+  });
+
   it('hands a started agent over only once its startup screen is drawn', async () => {
     addTask('task-drawing');
     let drawn = (): void => undefined;
@@ -770,6 +810,23 @@ describe('warmDesignAgent', () => {
     vi.advanceTimersByTime(60_000);
     expect(kill).toHaveBeenCalledTimes(1);
     logged.mockRestore();
+  });
+
+  it('says an agent that exited as the view opened was unwatched, until a message joins its start', async () => {
+    hasAgentLeft.mockResolvedValue(true);
+    addTask('task-unwatched');
+    addTask('task-joined');
+    const { warmDesignAgent, designAgentSessionFor } = await freshModule();
+    const context = makeContext();
+
+    warmDesignAgent(context, PROJECT_ID, 'task-unwatched');
+    await vi.waitFor(() => expect(noteDesignAgentExitedAtStart).toHaveBeenCalledTimes(1));
+    expect(noteDesignAgentExitedAtStart).toHaveBeenLastCalledWith(spawnInputs[0].id, true);
+
+    warmDesignAgent(context, PROJECT_ID, 'task-joined');
+    await expect(designAgentSessionFor(context, PROJECT_ID, 'task-joined')).rejects.toMatchObject({ name: 'RefusalError' });
+    expect(noteDesignAgentExitedAtStart).toHaveBeenCalledTimes(2);
+    expect(noteDesignAgentExitedAtStart).toHaveBeenLastCalledWith(spawnInputs[1].id, false);
   });
 
   it('leaves one alone whose first message is on its way', async () => {

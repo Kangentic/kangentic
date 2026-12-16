@@ -797,7 +797,7 @@ describe('local artifact MCP handlers', () => {
       expect(answer.message).toContain('board 0 "Pricing"');
       expect(answer.data).toMatchObject({ filePath: '/work/.kangentic/captures/s/artifact-1.png', location: 'local', width: 1280, height: 640 });
       expect(savePicture).toHaveBeenCalledWith(png);
-      expect(vi.mocked(artifactPicture).mock.calls[0]?.slice(2)).toEqual([1, 0, { selector: '#plans' }]);
+      expect(vi.mocked(artifactPicture).mock.calls[0]?.slice(2)).toEqual([1, 0, 'agent', { selector: '#plans' }]);
     });
 
     it('shows the picture in the answer to an agent that draws, and only names the file to the task\'s own agent', async () => {

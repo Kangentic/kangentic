@@ -755,7 +755,7 @@ export async function handleArtifactPicture(params: Record<string, unknown>, con
     return pictured(context, {
       label,
       where: whereOf(pick.board, boards[pick.board]?.title ?? ''),
-      draw: () => artifactPicture(artifact, () => servedViewerUrl(scope, artifact.id), version, pick.board, target),
+      draw: () => artifactPicture(artifact, () => servedViewerUrl(scope, artifact.id), version, pick.board, 'agent', target),
       selectorHint,
       note,
     }, target, savePicture);

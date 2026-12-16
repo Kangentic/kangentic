@@ -20,6 +20,11 @@
  * its webContents here (`markBrowserGuestWebContents`) at creation, so this
  * module depends on nothing in the browser layer.
  *
+ * The Artifacts viewer is a fourth, with a name of its own. Its page is ours and
+ * what it shows is not, so its crash is reduced the same way and filed apart: a
+ * crash there is ours to look at, where the user's own page is not. It is a
+ * `<webview>` too, so its mark (`markArtifactViewerWebContents`) is read first.
+ *
  * The mark is never removed, because the SDK names a crashed renderer LATE. Its
  * live crash path calls getRendererName only once the dump has been written and
  * stopped changing, which its minidump loader polls for up to 5 s. A surface
@@ -41,11 +46,20 @@ import type { WebContents } from 'electron';
 /** The `event.process` tag, and the name in `'<name>' process exited with ...`. */
 export const BROWSER_GUEST_RENDERER_NAME = 'browser-guest';
 
+/** The same for the Artifacts viewer, in a task window or drawing a picture off screen. */
+export const ARTIFACT_VIEWER_RENDERER_NAME = 'artifact-viewer';
+
 const browserGuestWebContentsIds = new Set<number>();
+const artifactViewerWebContentsIds = new Set<number>();
 
 /** Called by the code that creates a guest, a pane popup, or a lane, with its webContents id. */
 export function markBrowserGuestWebContents(webContentsId: number): void {
   browserGuestWebContentsIds.add(webContentsId);
+}
+
+/** Called by the code that creates a page for the Artifacts viewer, with its webContents id. */
+export function markArtifactViewerWebContents(webContentsId: number): void {
+  artifactViewerWebContentsIds.add(webContentsId);
 }
 
 /**
@@ -53,6 +67,12 @@ export function markBrowserGuestWebContents(webContentsId: number): void {
  * its crash and breadcrumb handlers, and an exception there would cost the event.
  */
 export function rendererNameForReporting(contents: Pick<WebContents, 'id' | 'getType'>): string | undefined {
+  try {
+    // Ahead of the type check, which would call the viewer a Browser pane page.
+    if (artifactViewerWebContentsIds.has(contents.id)) return ARTIFACT_VIEWER_RENDERER_NAME;
+  } catch {
+    // report-ok: a destroyed page may not answer; its type and the mark below still name it
+  }
   try {
     if (contents.getType() === 'webview') return BROWSER_GUEST_RENDERER_NAME;
   } catch {
@@ -69,4 +89,5 @@ export function rendererNameForReporting(contents: Pick<WebContents, 'id' | 'get
 /** For tests: forget every mark. */
 export function resetRendererClassificationForTests(): void {
   browserGuestWebContentsIds.clear();
+  artifactViewerWebContentsIds.clear();
 }
