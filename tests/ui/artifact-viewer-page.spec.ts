@@ -701,6 +701,46 @@ test.describe('Canvas viewer page', () => {
     for (const board of await arriving.all()) await expect(board).toHaveCSS('opacity', '1');
     // Drawn now, so the fit takes their size.
     await expect.poll(() => currentView(page)).not.toEqual(before);
+
+    // A kept view that reaches past the boards waits for them to grow into it. A board that grows
+    // while the version before still shows must not move it there early.
+    const far = { x: 0, y: -1500, zoom: 1 };
+    const grown = await page.evaluate(async (view) => {
+      const viewer = (window as unknown as { __kngViewer: { show(request: unknown): Promise<unknown>; getView(): unknown } }).__kngViewer;
+      await viewer.show({ version: 3, kind: 'canvas', view });
+      const atShow = viewer.getView();
+      const source = document.querySelector<HTMLIFrameElement>('section.board:not([data-leaving]) iframe')?.contentWindow;
+      window.dispatchEvent(new MessageEvent('message', { data: { kngBoardHeight: 3000 }, source }));
+      return { atShow, afterReport: viewer.getView() };
+    }, far);
+    expect(grown.afterReport).toEqual(grown.atShow);
+    await expect.poll(async () => (await currentView(page)).y).toBe(far.y);
+  });
+
+  test('a new version on a canvas nobody moved stays put until its boards are drawn, then opens for them', async ({ page }) => {
+    test.setTimeout(30_000);
+    // Twelve boards: too tall to read whole, so this version opens in another fit than the one before.
+    const tallManifest = JSON.stringify({
+      boards: Array.from({ length: 12 }, (_, index) => ({ file: `board-${index}.html`, title: `Board ${index}`, width: BOARD_WIDTH })),
+    });
+    await serveViewer(page, (version, route) => version === 2
+      ? route.fulfill({ status: 200, contentType: 'application/json', body: tallManifest })
+      : fulfillManifest(route));
+    await gotoViewer(page, `?a=${TOKEN}`);
+    expect((await showVersion(page, { version: 1, kind: 'canvas' })).ok).toBe(true);
+    for (const index of [0, 1]) await postFromFrame(await boardFrame(page, index), { kngBoardHeight: 120 });
+    await expect(page.locator('html')).toHaveAttribute('data-viewer-state', 'laid-out');
+    const before = await currentView(page);
+    expect(before.fit).toBe('view');
+    // The renderer sends no view with another version number.
+    const during = await page.evaluate(async () => {
+      const viewer = (window as unknown as { __kngViewer: { show(request: unknown): Promise<unknown>; getView(): unknown } }).__kngViewer;
+      await viewer.show({ version: 2, kind: 'canvas' });
+      return viewer.getView();
+    });
+    expect(during).toEqual(before);
+    await expect(page.locator('section.board[data-leaving]')).toHaveCount(0);
+    await expect.poll(async () => (await currentView(page)).fit).toBe('width');
   });
 
   test('a note shows its number on each element it picked and on its drawing', async ({ page }) => {
