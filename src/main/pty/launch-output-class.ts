@@ -31,6 +31,8 @@ export type LaunchOutputClass =
   | 'launcher_unreadable'
   /** The command's file is not a program this machine can run. */
   | 'exec_format'
+  /** Windows could not start the command's file, or a program its shim starts, while another process holds it. */
+  | 'file_in_use'
   /** macOS refused the command's binary for its CPU type. */
   | 'bad_cpu_type'
   /** The shell says the command was killed (SIGKILL). */
@@ -63,6 +65,7 @@ const LAUNCH_OUTPUT_CLASSES: Readonly<Record<LaunchOutputClass, true>> = {
   bad_interpreter: true,
   launcher_unreadable: true,
   exec_format: true,
+  file_in_use: true,
   bad_cpu_type: true,
   killed: true,
   crashed: true,
@@ -93,6 +96,25 @@ export function isLaunchOutputClass(value: string): value is LaunchOutputClass {
 const CMD_UNRECOGNIZED_TERM = /^'([^']+)' is not recognized as an internal or external command/;
 const POWERSHELL_UNRECOGNIZED_TERM = /^[^:]+\s?: The term '([^']+)' is not recognized/;
 const QUOTED_TERM_SHAPES: readonly RegExp[] = [CMD_UNRECOGNIZED_TERM, POWERSHELL_UNRECOGNIZED_TERM];
+
+/** cmd's line for a quoted head whose folder is gone, or a redirect's missing file. It names no term. Shared with `OUTPUT_SHAPES`. */
+const CMD_PATH_NOT_FOUND = /^The system cannot find the (?:path|file) specified/;
+
+/**
+ * How PowerShell opens its report of a program that is there and would not start, with the
+ * reason after it: `Program 'claude.exe' failed to run: ...`, and in PowerShell 7 the error's
+ * name ahead of that (`ResourceUnavailable: `).
+ */
+const POWERSHELL_FAILED_TO_RUN = String.raw`^(?:[^\s:]+: )?Program '[^']*' failed to run: `;
+
+/**
+ * cmd's lines for a program that is there and would not start: the 1 KB placeholder an npm
+ * package ships in its program's place until its install script runs, a file another process
+ * holds, and one it may not open. Whole lines, so the words inside another sentence do not count.
+ */
+const CMD_NOT_A_PROGRAM = /^This version of .+ is not compatible with the version of Windows you're running\./;
+const CMD_FILE_IN_USE = /^The process cannot access the file because it is being used by another process\.$/;
+const CMD_ACCESS_DENIED = /^Access is denied\.$/;
 
 /**
  * The `command_not_found` lines of a POSIX shell, the term as their first group.
@@ -176,6 +198,15 @@ const OUTPUT_SHAPES: ReadonlyArray<{ outputClass: LaunchOutputClass; shapes: rea
       /^(?:[\w./-]*\/)?zsh:\s(?:\d+:\s)?exec format error:\s/,
       // fish: `exec: Failed to execute process: '/opt/claude' the file could not be run by the operating system.`
       /^exec: Failed to execute process: '.*' the file could not be run by the operating system\.$/,
+      CMD_NOT_A_PROGRAM,
+      new RegExp(`${POWERSHELL_FAILED_TO_RUN}.*The specified executable is not a valid application for this OS platform`),
+    ],
+  },
+  {
+    outputClass: 'file_in_use',
+    shapes: [
+      CMD_FILE_IN_USE,
+      new RegExp(`${POWERSHELL_FAILED_TO_RUN}.*The process cannot access the file because it is being used by another process`),
     ],
   },
   {
@@ -193,6 +224,7 @@ const OUTPUT_SHAPES: ReadonlyArray<{ outputClass: LaunchOutputClass; shapes: rea
       /^(?:[\w./-]*\/)?[a-z]*sh:\s(?:\d+:\s)?permission denied:/,
       /^(?:[\w./-]*\/)?[a-z]*sh:\s(?:line \d+:\s)?(?:\d+:\s)?[^:]+:\s(?:Permission denied|cannot execute)/,
       /^fish: The file .* is not executable/,
+      CMD_ACCESS_DENIED,
     ],
   },
   {
@@ -210,7 +242,7 @@ const OUTPUT_SHAPES: ReadonlyArray<{ outputClass: LaunchOutputClass; shapes: rea
     shapes: [
       /^(?:[\w./-]*\/)?[a-z]*sh:\s(?:\d+:\s)?no such file or directory:/,
       /^(?:[\w./-]*\/)?[a-z]*sh:\s(?:line \d+:\s)?(?:\d+:\s)?[^:]+:\s(?:[^:]+:\s)?No such file or directory/,
-      /^The system cannot find the (?:path|file) specified/,
+      CMD_PATH_NOT_FOUND,
     ],
   },
   {
@@ -276,9 +308,10 @@ export function lineTooLongSentence(rawScrollback: string): string | null {
  * Who wrote the output a launch ended on when its class is `other`.
  *
  * - `shell`: the shell refused the typed line, by a PowerShell error record or
- *   error position line, or a POSIX shell's own `bash:` line followed by its prompt.
- * - `agent_exited`: on a POSIX shell or PowerShell, the typed line's command
- *   printed and ended, and the shell's prompt came back.
+ *   error position line, or a POSIX shell's own `bash:` line or cmd's "is not
+ *   recognized" followed by its prompt.
+ * - `agent_exited`: the typed line's command printed and ended, and the shell's
+ *   prompt came back.
  * - `agent_running`: the prompt did not come back, so the command still holds
  *   the terminal.
  * - `unknown`: nothing says (no handoff clear, or no prompt to compare against).
@@ -286,7 +319,8 @@ export function lineTooLongSentence(rawScrollback: string): string | null {
  * These answers compare the prompt as drawn before the line with the newest line
  * after it. A prompt that changes between draws (an exit status, a clock) reads
  * `agent_running` for a command that ended, and a prompt of one character (`$`,
- * `❯`) is not compared at all, since an agent's own lines can start with it.
+ * `❯`) is not compared at all, since an agent's own lines can start with it. cmd's
+ * is read only when it is a folder and `>`, its default (`CMD_FOLDER_PROMPT`).
  */
 export type OtherFrom = 'shell' | 'agent_exited' | 'agent_running' | 'unknown';
 
@@ -296,8 +330,13 @@ export type OtherFrom = 'shell' | 'agent_exited' | 'agent_running' | 'unknown';
  * clear found, and could not say which of the last two it was.
  *
  * - `no_handoff`: the output holds no handoff clear to read the typed line before.
- * - `no_echo`: no row before the clear echoes the typed line after a prompt, as on
- *   cmd, or once the ring has trimmed the start of the session away.
+ *   `newest_line` (`NewestLine`) says what it holds instead.
+ * - `no_echo`: no row before the clear echoes the typed line after a prompt this can
+ *   read, as once the ring has trimmed the start of the session away, or on a cmd
+ *   whose prompt is not its folder.
+ * - `echo_cleared`: cmd, whose `cls` took its echo before ConPTY drew it, with no
+ *   prompt drawn before or after. A running agent reads this way, and so does one
+ *   that left a cmd whose prompt is not its folder (`cmdPromptWithoutEcho`).
  * - `short_prompt`: a row echoes it, after a prompt of one character (`$`, `❯`).
  *   Never compared, even for equality with the newest line: an idle agent's own
  *   input row reads as a lone `❯` or `›` too, and `agent_exited` decides whether
@@ -306,7 +345,22 @@ export type OtherFrom = 'shell' | 'agent_exited' | 'agent_running' | 'unknown';
  *   word a person typed after the launch (`refusesUserInput`), so it does not say
  *   the shell refused the launch.
  */
-export type OtherUnknownBy = 'no_handoff' | 'no_echo' | 'short_prompt' | 'user_typed';
+export type OtherUnknownBy = 'no_handoff' | 'no_echo' | 'echo_cleared' | 'short_prompt' | 'user_typed';
+
+/**
+ * The shape of the last thing a shell showed when it never ran the typed line, sent
+ * as `newest_line` beside `other_unknown_by=no_handoff`. Sentry DESKTOP-5P and 2E, a
+ * zsh on Arch on 0.72.0, read `no_handoff` and nothing about what the person saw.
+ *
+ * - `question`: it ends in `?`, a choice such as `[Y/n]`, or a `:` with the cursor
+ *   still after it. What a startup file that waits for an answer prints.
+ * - `typed_line`: Kangentic's line is there, and nothing came after it.
+ * - `bare_prompt`: it ends on a prompt mark, with no typed line.
+ * - `text`: anything else, a percentage (`50%`) and a prompt with text drawn at its
+ *   right edge among them.
+ * - `none`: no readable line.
+ */
+export type NewestLine = 'question' | 'typed_line' | 'bare_prompt' | 'text' | 'none';
 
 /**
  * The two field names a PowerShell error record prints on a line of its own,
@@ -343,6 +397,19 @@ const POSIX_TYPED_LINE_START = 'clear; ';
 /** What a PowerShell typed line puts in front of the command, a literal for the same reason. */
 const POWERSHELL_TYPED_LINE_START = 'Clear-Host; ';
 
+/** What a cmd typed line puts in front of the command, a literal for the same reason. */
+const CMD_TYPED_LINE_START = 'cls & ';
+
+/**
+ * cmd's default prompt (`$P$G`) at the start of a row: the folder it is in, by drive
+ * or share, then `>`. No Windows path holds one of the characters left out, so
+ * nothing but a prompt ends a folder that way.
+ */
+const CMD_FOLDER_PROMPT = /^(?:[A-Za-z]:\\|\\\\)[^<>|"*?:/]*>/;
+
+/** The first line cmd prints, whose word for "Version" is in the system's language. */
+const CMD_BANNER = /^Microsoft Windows \[\S+ [\d.]+\]/;
+
 /**
  * The line PowerShell prints under the echo of a line it could not run, marking
  * where in it the error is: `+             ~~~~~~~~~`. PowerShell 7 ends it with a
@@ -351,6 +418,30 @@ const POWERSHELL_TYPED_LINE_START = 'Clear-Host; ';
  * no program (`launch-output-captures.json`, `pwsh7NotAProgram`).
  */
 const POWERSHELL_ERROR_POSITION = /^\+\s+~+\.?$/;
+
+/** The same line in the report PowerShell 7 prints for an error inside a script, as a `.ps1` shim's is. */
+const POWERSHELL_CONCISE_ERROR_POSITION = /^\|\s+~+$/;
+
+/**
+ * The first row of an error record Windows PowerShell 5.1 prints, for the two refusals read
+ * off one, and its last row. 5.1 wraps the record to the terminal itself, so in a narrow one
+ * its sentence is cut over several rows, and the path in it in the middle of a name.
+ */
+const POWERSHELL_RECORD_START = new RegExp(`^[^:]+\\s?: The term '|${POWERSHELL_FAILED_TO_RUN}`);
+const POWERSHELL_RECORD_END = /^\+\s*FullyQualifiedErrorId\s*:/;
+
+/** More rows than such a record takes in a terminal 40 columns wide. */
+const POWERSHELL_RECORD_ROWS = 60;
+
+/**
+ * The rows PowerShell 7 prints over the message of an error inside a script: where it is
+ * (`&: C:\npm\claude.ps1:12`, group 1 the error's name), `Line |`, then the line itself. The
+ * message follows behind a gutter (`| The term '...`), wrapped at spaces.
+ */
+const POWERSHELL_CONCISE_HEADER = /^([^\s:]+): .+:\d+$/;
+const POWERSHELL_CONCISE_TITLE = /^Line \|$/;
+const POWERSHELL_CONCISE_SOURCE = /^\d+ \|/;
+const POWERSHELL_CONCISE_ROW = /^\|\s*/;
 
 /**
  * The header PowerShell 7 prints over a line it could not parse, with no error
@@ -361,7 +452,7 @@ const POWERSHELL_ERROR_POSITION = /^\+\s+~+\.?$/;
 const POWERSHELL_PARSE_ERROR_HEADER = /^ParserError:$/;
 
 /** Which shell a typed launch was read from. */
-type TypedLaunchFamily = 'posix' | 'powershell';
+type TypedLaunchFamily = 'posix' | 'powershell' | 'cmd';
 
 /** The prompt a shell drew before the typed line, and which shell drew it. */
 interface ShellPrompt {
@@ -435,16 +526,52 @@ type SpawnHandoff = NonNullable<ReturnType<typeof findSpawnHandoffClear>>;
 /**
  * The prompt a shell drew before the typed line, and the lines printed after the
  * shell ran it. Null when no row before the handoff clear echoes a typed line, as
- * on cmd, whose line starts otherwise, or once the ring has trimmed the start of
- * the session away, or when the prompt is one character.
+ * once the ring has trimmed the start of the session away, or when the prompt is
+ * one character. cmd's echo can be missing and its prompt still read
+ * (`cmdPromptWithoutEcho`). cmd's row is read first: it names the shell by its
+ * prompt and its line, and the task prompt on it can hold the other two's starts.
  */
 function typedLaunchOf(rawScrollback: string, handoff: SpawnHandoff, shellRows: readonly string[]): TypedLaunch | null {
-  const found = posixPromptOf(shellRows) ?? powershellPromptOf(shellRows);
-  if (!found) return null;
   // Only the tail after the clear, as `finalLinesOf` reads: the newest line decides,
   // and a long session's ring holds hundreds of kilobytes of repaint before it.
   const printedFrom = Math.max(handoff.index + handoff.length, rawScrollback.length - FINAL_OUTPUT_TAIL_CHARACTERS);
-  return { ...found, printed: readableLines(rawScrollback.slice(printedFrom)) };
+  const printed = readableLines(rawScrollback.slice(printedFrom));
+  const found = cmdPromptOf(shellRows) ?? posixPromptOf(shellRows) ?? powershellPromptOf(shellRows) ?? cmdPromptWithoutEcho(shellRows, printed);
+  return found ? { ...found, printed } : null;
+}
+
+/** cmd's prompt, from the newest row that echoes its typed line after one. */
+function cmdPromptOf(shellRows: readonly string[]): ShellPrompt | null {
+  for (let rowIndex = shellRows.length - 1; rowIndex >= 0; rowIndex--) {
+    const row = shellRows[rowIndex];
+    const prompt = CMD_FOLDER_PROMPT.exec(row)?.[0];
+    if (prompt !== undefined && row.slice(prompt.length).trimStart().startsWith(CMD_TYPED_LINE_START)) return shellPromptOrNull('cmd', prompt);
+  }
+  return null;
+}
+
+/**
+ * cmd's prompt when no row echoes the typed line. ConPTY draws a frame at a time, so
+ * what `cls` clears before the next frame never reaches the output. Measured on
+ * Windows 11 build 26300 with a 1.6 KB line: typed 600 ms after the spawn the echo was
+ * drawn every time, typed at once it never was, and in between some runs drew the
+ * prompt alone (`launch-output-captures.json`, `cmdLaunchSource`).
+ *
+ * So the prompt drawn alone in front of the clear is taken, and failing that a newest
+ * line that is a prompt and nothing else: cmd prints one only once it has the terminal
+ * back. cmd is known by its banner, since its line is not there to name it.
+ */
+function cmdPromptWithoutEcho(shellRows: readonly string[], printed: readonly string[]): ShellPrompt | null {
+  if (!isCmdSession(shellRows)) return null;
+  for (const row of [shellRows.at(-1), printed.at(-1)]) {
+    if (row !== undefined && CMD_FOLDER_PROMPT.exec(row)?.[0] === row) return shellPromptOrNull('cmd', row);
+  }
+  return null;
+}
+
+/** Whether the rows a shell drew before the clear open with cmd's banner. */
+function isCmdSession(shellRows: readonly string[]): boolean {
+  return shellRows.some((row) => CMD_BANNER.test(row));
 }
 
 /**
@@ -493,12 +620,46 @@ function shellRowsBeforeHandoff(rawScrollback: string, handoff: SpawnHandoff): s
 /**
  * Why `typedLaunchOf` found no prompt in the same rows: a row echoes the typed
  * line after a prompt `shellPromptOrNull` turns down as too short
- * (`short_prompt`), or none does (`no_echo`). Read only for a launch already
- * headed for `unknown`.
+ * (`short_prompt`), cmd's clear took the echo (`echo_cleared`), or none does
+ * (`no_echo`). Read only for a launch already headed for `unknown`.
  */
 function missingPromptOf(shellRows: readonly string[]): OtherUnknownBy {
   const tooShort = (family: TypedLaunchFamily, prompt: string | null): boolean => prompt !== null && shellPromptOrNull(family, prompt) === null;
-  return tooShort('posix', posixEchoedPrompt(shellRows)) || tooShort('powershell', powershellEchoedPrompt(shellRows)) ? 'short_prompt' : 'no_echo';
+  if (tooShort('posix', posixEchoedPrompt(shellRows)) || tooShort('powershell', powershellEchoedPrompt(shellRows))) return 'short_prompt';
+  const echoed = shellRows.some((row) => row.includes(CMD_TYPED_LINE_START));
+  return isCmdSession(shellRows) && !echoed ? 'echo_cleared' : 'no_echo';
+}
+
+/** Any of the starts a typed line can have, by the shell it is typed into. */
+const TYPED_LINE_STARTS: readonly string[] = [POSIX_TYPED_LINE_START, POWERSHELL_TYPED_LINE_START, CMD_TYPED_LINE_START];
+
+/** The reverse-video `%` (`#` for root) zsh draws where output ended with no newline, ahead of its prompt. */
+const ZSH_MISSING_NEWLINE_MARK = /\x1b\[7m[%#]\x1b\[(?:27|0)?m/g;
+
+/** A choice a question ends on, its answers between slashes: `[Y/n]`, `(yes/no)`. */
+const CHOICE_END = /[[(]\w{1,6}(?:\/\w{1,6})+[\])]$/;
+
+/** A number and `%`, which is progress and no csh or zsh prompt. */
+const PERCENTAGE_END = /\d\s*%$/;
+
+/**
+ * The shape of the newest line of output that holds no handoff clear (`NewestLine`).
+ * A typed line is cut off its row first, since the terminal echoes it after a
+ * question that does not read yet: what stands in front of it is the question. Every
+ * shape was read off a real zsh 5.9 stopped in its startup files
+ * (`launch-output-captures.json`, `zshStartupSource`).
+ */
+function newestLineOf(rawScrollback: string): NewestLine {
+  const tail = withoutSteppedBackKeys(rawScrollback.slice(-FINAL_OUTPUT_TAIL_CHARACTERS).replace(ZSH_MISSING_NEWLINE_MARK, ''));
+  const newest = readableLines(tail).at(-1);
+  if (newest === undefined) return 'none';
+  const typedAt = Math.min(...TYPED_LINE_STARTS.map((start) => newest.indexOf(start)).filter((index) => index !== -1));
+  const holdsTypedLine = Number.isFinite(typedAt);
+  const shown = holdsTypedLine ? newest.slice(0, typedAt).trim() : newest;
+  const cursorAfterIt = holdsTypedLine || !/[\r\n]\s*$/.test(readableTerminalText(tail));
+  if (shown.endsWith('?') || CHOICE_END.test(shown) || (shown.endsWith(':') && cursorAfterIt)) return 'question';
+  if (holdsTypedLine) return 'typed_line';
+  return PROMPT_END_MARK.test(shown) && !PERCENTAGE_END.test(shown) ? 'bare_prompt' : 'text';
 }
 
 /**
@@ -509,9 +670,10 @@ function missingPromptOf(shellRows: readonly string[]): OtherUnknownBy {
  *
  * The answer is whether the prompt the typed line was echoed after is the newest
  * line again: a command that ended gives the terminal back to the shell, which
- * draws it. Every shape here was printed by a real bash, zsh, or PowerShell under
- * ConPTY (`tests/fixtures/launch-output-captures.json`). Every PowerShell launch
- * of Sentry DESKTOP-4Z read `unknown` here before PowerShell's line was read.
+ * draws it. Every shape here was printed by a real bash, zsh, or a PowerShell or cmd
+ * under ConPTY (`tests/fixtures/launch-output-captures.json`). Every PowerShell launch
+ * of Sentry DESKTOP-4Z read `unknown` here before PowerShell's line was read, and
+ * every cmd launch of DESKTOP-2J and 2E on 0.72.0 before cmd's was.
  *
  * The answer alone, for tests: the report reads it through
  * `launchOutputDetailTags`, which adds `other_unknown_by` beside it.
@@ -526,8 +688,8 @@ export function otherFromOf(rawScrollback: string): OtherFrom {
  * asks only that it start with it. What ends a live agent on an SSH host needs this:
  * an agent's own line that opens with the prompt's text (a transcript it prints)
  * would pass the prefix test. A prompt with text drawn to its right (zsh's
- * `RPROMPT`) reads false and keeps waiting. A PowerShell launch reads false: its
- * prompt is read for the report only, and this answer judges a launch.
+ * `RPROMPT`) reads false and keeps waiting. A PowerShell or cmd launch reads false:
+ * its prompt is read for the report only, and this answer judges a launch.
  */
 export function shellAtBarePrompt(rawScrollback: string): boolean {
   const { otherFrom, launch } = otherFromOfLaunch(rawScrollback);
@@ -537,7 +699,8 @@ export function shellAtBarePrompt(rawScrollback: string): boolean {
 /** The lines that say the shell refused the typed line, by the shell it was typed into. */
 const SHELL_REFUSAL_SHAPES: Readonly<Record<TypedLaunchFamily, readonly RegExp[]>> = {
   posix: POSIX_SHELL_DIAGNOSTICS,
-  powershell: [POWERSHELL_ERROR_POSITION],
+  powershell: [POWERSHELL_ERROR_POSITION, POWERSHELL_CONCISE_ERROR_POSITION],
+  cmd: [CMD_UNRECOGNIZED_TERM, CMD_PATH_NOT_FOUND, CMD_NOT_A_PROGRAM, CMD_FILE_IN_USE, CMD_ACCESS_DENIED],
 };
 
 /**
@@ -545,9 +708,10 @@ const SHELL_REFUSAL_SHAPES: Readonly<Record<TypedLaunchFamily, readonly RegExp[]
  * `unknown` why (`unknownBy`).
  */
 function otherFromOfLaunch(rawScrollback: string): { otherFrom: OtherFrom; launch: TypedLaunch | null; unknownBy?: OtherUnknownBy } {
-  const finalLines = finalLinesOf(rawScrollback);
-  if (finalLines.some((line) => POWERSHELL_ERROR_RECORD_FIELD.test(line))) return { otherFrom: 'shell', launch: null };
   const handoff = findSpawnHandoffClear(rawScrollback, false);
+  // An error record ahead of the clear is a profile's, and says nothing of the typed line.
+  const finalLines = finalLinesOf(handoff ? rawScrollback.slice(handoff.index + handoff.length) : rawScrollback);
+  if (finalLines.some((line) => POWERSHELL_ERROR_RECORD_FIELD.test(line))) return { otherFrom: 'shell', launch: null };
   const shellRows = handoff ? shellRowsBeforeHandoff(rawScrollback, handoff) : [];
   const launch = handoff ? typedLaunchOf(rawScrollback, handoff, shellRows) : null;
   if (!launch) {
@@ -573,7 +737,10 @@ function otherFromOfLaunch(rawScrollback: string): { otherFrom: OtherFrom; launc
  *   the shell split in two.
  * - `prelude`: a piece of the clear prelude ahead of the head, as when the line
  *   lost its front inside `Clear-Host`.
- * - `other`: none of the line's text.
+ * - `shim_program`: none of the line's text, and a program the head's `.cmd` shim
+ *   starts (`TypedInput.shimPrograms`). cmd names the shim's own program when that
+ *   file is gone from a folder that is still there, never the shim it ran.
+ * - `other`: none of them.
  *
  * Measured on PowerShell 7.7 and 5.1: the line quotes every head, and a front
  * loss that cuts into the quote leaves one open, so PowerShell waits at `>>` or
@@ -582,7 +749,7 @@ function otherFromOfLaunch(rawScrollback: string): { otherFrom: OtherFrom; launc
  * `prelude` names the loss that leaves the head to run (DESKTOP-3Q on 0.69.0 read
  * `other` with the head present, which this word can now tell apart).
  */
-export type UnrecognizedTerm = 'head' | 'head_tail' | 'line_piece' | 'prelude' | 'other';
+export type UnrecognizedTerm = 'head' | 'head_tail' | 'line_piece' | 'prelude' | 'shim_program' | 'other';
 
 /** The clear preludes a PowerShell or cmd line opens with (`buildSpawnClearPrelude`). */
 const WINDOWS_CLEAR_PRELUDES: readonly string[] = [buildSpawnClearPrelude('powershell'), buildSpawnClearPrelude('cmd.exe')];
@@ -602,6 +769,25 @@ function quotedTermOf(rawScrollback: string, typed?: TypedInput): string | null 
  */
 function withoutCmdQuotes(term: string): string {
   return term.replace(/^"+|"+$/g, '');
+}
+
+/**
+ * Text with its whitespace out, to compare a term with. Windows PowerShell 5.1 cuts a path
+ * wider than the terminal over two rows, so a term read off them holds a space it never had.
+ */
+function withoutSpaces(text: string): string {
+  return text.replace(/\s+/g, '');
+}
+
+/**
+ * Whether a term is one of the programs the head's shim names. Without case, as
+ * Windows matches a path, and with a run of separators read as one: `%dp0%` ends in a
+ * backslash and the shim writes another after it, so cmd prints `npm\\node_modules`.
+ */
+function namesShimProgram(term: string, { shimPrograms }: TypedInput): boolean {
+  const comparable = (program: string): string => withoutSpaces(program).replace(/[\\/]+/g, '\\').toLowerCase();
+  const wanted = comparable(term);
+  return shimPrograms?.().some((program) => comparable(program) === wanted) ?? false;
 }
 
 /**
@@ -668,19 +854,22 @@ function headAt(typedLine: string, start: number): { text: string; end: number }
  * the machine. Only the word leaves: the line holds the task's prompt. Null when
  * the output quotes no term or there is no typed line to compare with.
  */
-export function unrecognizedTermOf(rawScrollback: string, typedLine: string | null | undefined, userTyped = false): UnrecognizedTerm | null {
+export function unrecognizedTermOf(rawScrollback: string, typedLine: string | null | undefined, typed: Omit<TypedInput, 'typedLine'> = {}): UnrecognizedTerm | null {
   if (!typedLine) return null;
-  const term = quotedTermOf(rawScrollback, { typedLine, userTyped });
-  if (!term) return null;
+  const quotedTerm = quotedTermOf(rawScrollback, { ...typed, typedLine });
+  if (!quotedTerm) return null;
+  const term = withoutSpaces(quotedTerm);
   const head = typedLineHeadOf(typedLine);
-  if (head && term === head.text) return 'head';
+  const headText = head === null ? null : withoutSpaces(head.text);
+  if (headText !== null && term === headText) return 'head';
   const prelude = WINDOWS_CLEAR_PRELUDES.find((candidate) => typedLine.startsWith(candidate)) ?? '';
   // Found after the head before read as its tail or the prelude: a split can
   // start a piece at any byte, so a short piece (`e` of `--permission-mode`) may
   // also end the head, and the prelude holds `e` as well.
-  if (typedLine.indexOf(term, head?.end ?? prelude.length) !== -1) return 'line_piece';
+  if (withoutSpaces(typedLine.slice(head?.end ?? prelude.length)).includes(term)) return 'line_piece';
   if (prelude.includes(term)) return 'prelude';
-  return head && head.text.endsWith(term) ? 'head_tail' : 'other';
+  if (headText !== null && headText.endsWith(term)) return 'head_tail';
+  return namesShimProgram(term, typed) ? 'shim_program' : 'other';
 }
 
 /**
@@ -716,6 +905,12 @@ export interface TypedInput {
   typedLine?: string | null;
   /** `Session.hasUserInput`. */
   userTyped?: boolean;
+  /**
+   * The programs the command head's `.cmd` or `.ps1` shim names (`batchShimProgramsOf`), for a
+   * head that is one. A function, since it reads the shim: asked only for a refused
+   * term that is nowhere in the typed line.
+   */
+  shimPrograms?: () => readonly string[];
 }
 
 /**
@@ -726,15 +921,22 @@ export interface TypedInput {
  * Only when a person typed into the session and the refused term is nowhere in the
  * line the spawn typed. With no typed line to compare there is no telling, and the
  * refusal decides. A missing `node` is an agent's hooks (`MissingProgram`), which no
- * typed line names (DESKTOP-76), so it always decides.
+ * typed line names (DESKTOP-76), so it always decides. So does a program the head's
+ * shim starts, which the line names no more than it does `node`.
  */
-function refusesUserInput(line: string, { typedLine, userTyped }: TypedInput): boolean {
-  if (!userTyped || !typedLine) return false;
+function refusesUserInput(line: string, typed: TypedInput): boolean {
+  return typed.userTyped === true && refusesForeignTerm(line, typed);
+}
+
+/** Whether a line is a shell refusing a term that neither the typed line nor the head's shim names. */
+function refusesForeignTerm(line: string, typed: TypedInput): boolean {
+  const { typedLine } = typed;
+  if (!typedLine) return false;
   for (const shape of [...QUOTED_TERM_SHAPES, ...POSIX_NOT_FOUND_SHAPES]) {
     const named = shape.exec(line);
     if (!named) continue;
     const term = withoutCmdQuotes((named[1] ?? '').trim());
-    return term !== '' && !namesNode(term) && !typedLine.includes(term);
+    return term !== '' && !namesNode(term) && !withoutSpaces(typedLine).includes(withoutSpaces(term)) && !namesShimProgram(term, typed);
   }
   return false;
 }
@@ -742,25 +944,91 @@ function refusesUserInput(line: string, { typedLine, userTyped }: TypedInput): b
 /** A `finalLinesOf` count that keeps every line of the tail it reads (`FINAL_OUTPUT_TAIL_CHARACTERS`). */
 const EVERY_TAIL_LINE = Number.POSITIVE_INFINITY;
 
+/** A PowerShell error printed over several rows, as one line, and the row after it. */
+interface WholeError {
+  line: string;
+  nextRow: number;
+}
+
+/** The 5.1 error record that starts at `row`, its rows joined, or null. */
+function errorRecordAt(rows: readonly string[], row: number): WholeError | null {
+  if (!POWERSHELL_RECORD_START.test(rows[row])) return null;
+  const recordRows = rows.slice(row, row + POWERSHELL_RECORD_ROWS);
+  const lastRow = recordRows.findIndex((recordRow) => POWERSHELL_RECORD_END.test(recordRow));
+  return lastRow === -1 ? null : { line: recordRows.slice(0, lastRow + 1).join(' '), nextRow: row + lastRow + 1 };
+}
+
+/**
+ * The PowerShell 7 report of an error inside a script that starts at `row`, as the one line
+ * PowerShell 7 prints for the same error in a typed line (`&: The term '...' is not
+ * recognized`), or null.
+ */
+function scriptErrorAt(rows: readonly string[], row: number): WholeError | null {
+  const header = POWERSHELL_CONCISE_HEADER.exec(rows[row]);
+  if (!header || !POWERSHELL_CONCISE_TITLE.test(rows[row + 1] ?? '') || !POWERSHELL_CONCISE_SOURCE.test(rows[row + 2] ?? '')) return null;
+  const message: string[] = [];
+  let nextRow = row + 3;
+  for (; nextRow < rows.length && POWERSHELL_CONCISE_ROW.test(rows[nextRow]); nextRow++) {
+    if (!POWERSHELL_CONCISE_ERROR_POSITION.test(rows[nextRow])) message.push(rows[nextRow].replace(POWERSHELL_CONCISE_ROW, ''));
+  }
+  return message.length === 0 ? null : { line: `${header[1]}: ${message.join(' ')}`, nextRow };
+}
+
+/** Every line of the tail, newest first, each PowerShell error put back on one line. */
+function wholeTailLinesOf(rawScrollback: string): string[] {
+  const rows = finalLinesOf(rawScrollback, EVERY_TAIL_LINE).reverse();
+  const lines: string[] = [];
+  for (let row = 0; row < rows.length;) {
+    const error = errorRecordAt(rows, row) ?? scriptErrorAt(rows, row);
+    lines.push(error ? error.line : rows[row]);
+    row = error ? error.nextRow : row + 1;
+  }
+  return lines.reverse();
+}
+
 /**
  * The final lines a class is read off, newest first, without a person's own refused
  * words. Each such word starts the count of final lines again: what follows it is the
  * shell answering the person, and PowerShell 5.1's error record is about six lines, so
  * two words alone would push the agent's own ending out of reach.
+ *
+ * Without the shell's refusals from before it ran the typed line either
+ * (`startupRefusalsOf`), which say nothing of the launch.
  */
 function decidingLinesOf(rawScrollback: string, typed: TypedInput = {}): string[] {
   const deciding: string[] = [];
   let linesLeft = FINAL_LINES;
-  for (const line of finalLinesOf(rawScrollback, EVERY_TAIL_LINE)) {
+  const lines = wholeTailLinesOf(rawScrollback);
+  const startupRefusals = startupRefusalsOf(rawScrollback, lines, typed);
+  for (const [index, line] of lines.entries()) {
     if (linesLeft === 0) break;
     if (refusesUserInput(line, typed)) {
       linesLeft = FINAL_LINES;
       continue;
     }
+    if (startupRefusals.has(index)) continue;
     deciding.push(line);
     linesLeft -= 1;
   }
   return deciding;
+}
+
+/**
+ * Which of the tail's lines, by their place in it, are the shell refusing a term of its own
+ * startup: a cmd `AutoRun` or a profile that names a command this computer lacks. Such a
+ * line is ahead of the clear the typed line starts with, and names nothing the launch runs.
+ * On 0.72.0 it decided the class, so every cmd launch on such a computer read
+ * `command_not_found` with the term `other`, as a shim whose program is gone did
+ * (Sentry DESKTOP-76 and 3Q).
+ */
+function startupRefusalsOf(rawScrollback: string, lines: readonly string[], typed: TypedInput): ReadonlySet<number> {
+  const refusals = new Set(lines.flatMap((line, index) => (refusesForeignTerm(line, typed) ? [index] : [])));
+  if (refusals.size === 0) return refusals;
+  const handoff = findSpawnHandoffClear(rawScrollback, false);
+  if (!handoff) return new Set();
+  // Newest first, so the lines after the clear are the first of the tail's.
+  const linesAfterClear = wholeTailLinesOf(rawScrollback.slice(handoff.index + handoff.length)).length;
+  return new Set([...refusals].filter((index) => index >= linesAfterClear));
 }
 
 /**
@@ -769,7 +1037,7 @@ function decidingLinesOf(rawScrollback: string, typed: TypedInput = {}): string[
  * after the word can print more than the final lines.
  */
 function holdsRefusedUserInput(rawScrollback: string, typed: TypedInput): boolean {
-  return finalLinesOf(rawScrollback, EVERY_TAIL_LINE).some((line) => refusesUserInput(line, typed));
+  return wholeTailLinesOf(rawScrollback).some((line) => refusesUserInput(line, typed));
 }
 
 /**
@@ -778,9 +1046,9 @@ function holdsRefusedUserInput(rawScrollback: string, typed: TypedInput): boolea
  * a path, and the line holds the task's prompt. Null when the deciding line is not
  * a POSIX shell's or there is no typed line to compare with.
  */
-export function missingProgramOf(rawScrollback: string, typedLine: string | null | undefined, userTyped = false): MissingProgram | null {
+export function missingProgramOf(rawScrollback: string, typedLine: string | null | undefined, typed: Omit<TypedInput, 'typedLine'> = {}): MissingProgram | null {
   if (!typedLine) return null;
-  const term = posixMissingTermOf(rawScrollback, { typedLine, userTyped });
+  const term = posixMissingTermOf(rawScrollback, { ...typed, typedLine });
   if (!term) return null;
   const termName = fileNameOf(term);
   if (namesNode(term)) return 'node';
@@ -792,33 +1060,36 @@ export function missingProgramOf(rawScrollback: string, typedLine: string | null
 /**
  * The tags a launch's class adds, read from the same output: `other_from` and
  * `clear_shape` (`spawnClearShapeOf`) for output that named no cause, with
- * `other_unknown_by` (`OtherUnknownBy`) when `other_from` reads `unknown`,
+ * `other_unknown_by` (`OtherUnknownBy`) when `other_from` reads `unknown` and
+ * `newest_line` (`NewestLine`) when the shell never ran the line, and
+ * `startup_refused` when the shell refused a command of its own startup,
  * `startup_screen` for the screen a launch stopped at, `unrecognized_term`
  * for a term PowerShell or cmd could not run, and `missing_program` for a program
- * a POSIX shell could not find, each against `typedLine` (main's copy of what the
- * spawn typed, never sent). `userTyped` is the one `classifyLaunchOutput` was given,
+ * a POSIX shell could not find, each against the typed line (main's copy of what the
+ * spawn typed, never sent). `typed` is the one `classifyLaunchOutput` was given,
  * so the term is read off the line that decided. Fixed words only.
  */
 export function launchOutputDetailTags(
   rawScrollback: string,
   outputClass: LaunchOutputClass,
   agentParser?: AgentParser,
-  typedLine?: string | null,
-  userTyped = false,
+  typed: TypedInput = {},
 ): Record<string, string> {
   if (outputClass === 'other') {
     const read = otherFromOfLaunch(rawScrollback);
-    const { otherFrom, unknownBy }: { otherFrom: OtherFrom; unknownBy?: OtherUnknownBy } = read.otherFrom === 'shell' && holdsRefusedUserInput(rawScrollback, { typedLine, userTyped })
+    const { otherFrom, unknownBy }: { otherFrom: OtherFrom; unknownBy?: OtherUnknownBy } = read.otherFrom === 'shell' && holdsRefusedUserInput(rawScrollback, typed)
       ? { otherFrom: 'unknown', unknownBy: 'user_typed' }
       : read;
     const otherTags: Record<string, string> = { other_from: otherFrom, clear_shape: spawnClearShapeOf(rawScrollback) };
     if (unknownBy) otherTags.other_unknown_by = unknownBy;
+    if (unknownBy === 'no_handoff') otherTags.newest_line = newestLineOf(rawScrollback);
+    if (startupRefusalsOf(rawScrollback, wholeTailLinesOf(rawScrollback), typed).size > 0) otherTags.startup_refused = 'yes';
     return otherTags;
   }
   if (outputClass === 'command_not_found') {
-    const unrecognizedTerm = unrecognizedTermOf(rawScrollback, typedLine, userTyped);
+    const unrecognizedTerm = unrecognizedTermOf(rawScrollback, typed.typedLine, typed);
     if (unrecognizedTerm) return { unrecognized_term: unrecognizedTerm };
-    const missingProgram = missingProgramOf(rawScrollback, typedLine, userTyped);
+    const missingProgram = missingProgramOf(rawScrollback, typed.typedLine, typed);
     return missingProgram ? { missing_program: missingProgram } : {};
   }
   if (outputClass === 'startup_screen') {

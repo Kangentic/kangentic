@@ -1753,8 +1753,8 @@ msgstr "U agenta, jehož spuštění na hostiteli SSH selhalo, zda přerušené 
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
-msgid "For an agent that failed to start, where its hooks found Node.js and a fixed code for a program the shell could not find (never its name)"
-msgstr "U agenta, jehož spuštění selhalo, kde jeho hooky našly Node.js, a pevný kód programu, který shell nenašel (nikdy jeho název)"
+msgid "For an agent that failed to start, where its hooks found Node.js, the file type of its command, and fixed codes for a program the shell could not start and what its last line looked like (never the name or the line)"
+msgstr "U agenta, jehož spuštění selhalo, kde jeho hooky našly Node.js, typ souboru jeho příkazu a pevné kódy programu, který shell nedokázal spustit, a podoby jeho posledního řádku (nikdy název ani samotný řádek)"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy

@@ -5,8 +5,9 @@
  * already ended, `unknown` a listing that cannot say.
  */
 import { describe, it, expect } from 'vitest';
-import { agentProcessPresenceOf } from '../../src/main/pty/host/agent-process-presence';
+import { agentProcessPresenceOf, markShellsChildren } from '../../src/main/pty/host/agent-process-presence';
 import type { ProcessInfo } from '../../src/main/activity-engine/background-shell/process-tree';
+import type { HostProcessInfo } from '../../src/main/pty/host/protocol';
 
 const SHELL_PID = 100;
 
@@ -50,5 +51,51 @@ describe('agentProcessPresenceOf', () => {
     ];
 
     expect(agentProcessPresenceOf(rows, SHELL_PID)).toBe('absent');
+  });
+
+  // Sentry DESKTOP-76 and DESKTOP-2J: on Windows the kill lands while the listing is
+  // still being taken, so the shell is gone from it and the agent it started is not.
+  it('reads present from a listing without the shell when the host marked a child as the shell\'s', () => {
+    const rows: HostProcessInfo[] = [{ pid: 200, ppid: SHELL_PID, comm: 'claude', startedByShell: true }];
+
+    expect(agentProcessPresenceOf(rows, SHELL_PID)).toBe('present');
+  });
+
+  it.each<{ label: string; row: HostProcessInfo }>([
+    { label: 'a child nothing vouches for, which a reused pid could own', row: { pid: 200, ppid: SHELL_PID, comm: 'claude' } },
+    { label: 'a marked console host', row: { pid: 200, ppid: SHELL_PID, comm: 'conhost', startedByShell: true } },
+  ])('reads unknown, never absent, from a listing without the shell that holds $label', ({ row }) => {
+    expect(agentProcessPresenceOf([row], SHELL_PID)).toBe('unknown');
+  });
+});
+
+describe('markShellsChildren', () => {
+  const shell = { pid: SHELL_PID, startedAtMs: 5_000 };
+  const startTimes = new Map([[200, 4_999], [210, 5_000], [220, 9_000]]);
+
+  it('marks the direct children the shell could have started, and opens no other process', () => {
+    const rows: HostProcessInfo[] = [
+      { pid: 200, ppid: SHELL_PID, comm: 'left-by-an-earlier-owner' },
+      { pid: 210, ppid: SHELL_PID, comm: 'claude' },
+      { pid: 230, ppid: SHELL_PID, comm: 'gone-before-it-was-read' },
+      { pid: 220, ppid: 210, comm: 'node' },
+    ];
+    const opened: number[] = [];
+    const marked = markShellsChildren(rows, shell, (pid) => {
+      opened.push(pid);
+      return startTimes.get(pid) ?? null;
+    });
+
+    expect(marked.filter((row) => row.startedByShell).map((row) => row.pid)).toEqual([210]);
+    expect(opened).toEqual([200, 210, 230]);
+  });
+
+  it('opens nothing when the listing still holds the shell, whose own row answers', () => {
+    const rows: HostProcessInfo[] = [{ pid: SHELL_PID, ppid: 1, comm: 'cmd' }, { pid: 210, ppid: SHELL_PID, comm: 'claude' }];
+    const marked = markShellsChildren(rows, shell, () => {
+      throw new Error('opened a process');
+    });
+
+    expect(marked).toEqual(rows);
   });
 });

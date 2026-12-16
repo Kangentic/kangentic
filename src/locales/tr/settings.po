@@ -1753,8 +1753,8 @@ msgstr "Bir SSH ana bilgisayarında başlatılamayan bir ajan için kopan bir ba
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
-msgid "For an agent that failed to start, where its hooks found Node.js and a fixed code for a program the shell could not find (never its name)"
-msgstr "Başlatılamayan bir ajan için hook'larının Node.js'i nerede bulduğu ve kabuğun bulamadığı bir programa dair sabit bir kod (programın adı asla)"
+msgid "For an agent that failed to start, where its hooks found Node.js, the file type of its command, and fixed codes for a program the shell could not start and what its last line looked like (never the name or the line)"
+msgstr "Başlatılamayan bir ajan için hook'larının Node.js'i nerede bulduğu, komutunun dosya türü ve kabuğun başlatamadığı bir program ile son satırının biçimine dair sabit kodlar (ad veya satır asla)"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy

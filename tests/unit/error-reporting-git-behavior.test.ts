@@ -871,14 +871,29 @@ describe('the PR ladder\'s git reads', () => {
 
   it('reports a ref listing git refused as refs_read, and answers with no branches', async () => {
     hoisted.makeGit = () => fakeGit(async () => {
-      throw gitRefusal(`fatal: not a git repository (or any of the parent directories): ${USER_SLUG}/.git`);
+      throw gitRefusal(`fatal: malformed object at 'refs/remotes/origin/${USER_SLUG}'`);
     });
     const { readRefsPointingAtSha } = await import('../../src/main/git/worktree-head');
 
     expect(await readRefsPointingAtSha(projectPath, HEAD_SHA, 'main')).toEqual({ remoteBranches: [], pointsAtBaseTip: false });
 
-    expect(onlyGitWorktreeTags()).toMatchObject({ source: 'git_worktree', stage: 'refs_read', git_cause: 'not_a_repository' });
+    expect(onlyGitWorktreeTags()).toMatchObject({ source: 'git_worktree', stage: 'refs_read', git_cause: 'broken_ref' });
     expectNoUserText();
+  });
+
+  // Sentry DESKTOP-6B: a project that is a plain folder has no refs to read, so nothing failed.
+  it('reports nothing for a folder that is not a repository, and answers with no branches', async () => {
+    // This test's own copy of the class: the modules are re-imported per test, and the skip reads it by `instanceof`.
+    const { GitCommandError: CurrentGitCommandError } = await import('../../src/main/git/git-command-error');
+    hoisted.makeGit = () => fakeGit(async () => {
+      const stderr = `fatal: not a git repository (or any of the parent directories): ${USER_SLUG}/.git\n`;
+      throw new CurrentGitCommandError({ stdout: '', stderr, exitCode: 128 });
+    });
+    const { readRefsPointingAtSha } = await import('../../src/main/git/worktree-head');
+
+    expect(await readRefsPointingAtSha(projectPath, HEAD_SHA, 'main')).toEqual({ remoteBranches: [], pointsAtBaseTip: false });
+
+    expect(reports()).toEqual([]);
   });
 
   it('reports nothing from either read for a folder that is gone', async () => {

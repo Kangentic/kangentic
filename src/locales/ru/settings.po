@@ -1753,8 +1753,8 @@ msgstr "Для агента, который не запустился на хо�
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
-msgid "For an agent that failed to start, where its hooks found Node.js and a fixed code for a program the shell could not find (never its name)"
-msgstr "Для агента, который не запустился: где его хуки нашли Node.js и фиксированный код для программы, которую не нашла оболочка (но не её имя)"
+msgid "For an agent that failed to start, where its hooks found Node.js, the file type of its command, and fixed codes for a program the shell could not start and what its last line looked like (never the name or the line)"
+msgstr "Для агента, который не запустился: где его хуки нашли Node.js, тип файла его команды и фиксированные коды для программы, которую не смогла запустить оболочка, и для вида её последней строки (но не имя и не сама строка)"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy

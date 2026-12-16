@@ -763,9 +763,10 @@ export class PtyHostClient {
     return this.transport.request('exec', request, { timeoutMs });
   }
 
-  /** The process table, from the host's persistent probe. */
-  listProcesses(): Promise<HostProcessInfo[]> {
-    return this.transport.request('listProcesses', {});
+  /** The process table, from the host's persistent probe. With a PTY root about to
+   *  be killed, that shell's children come back marked (`HostProcessInfo.startedByShell`). */
+  listProcesses(shellPid?: number): Promise<HostProcessInfo[]> {
+    return this.transport.request('listProcesses', shellPid === undefined ? {} : { shellPid });
   }
 
   /**

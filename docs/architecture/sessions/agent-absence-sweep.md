@@ -598,9 +598,16 @@ by `mayReportAbandoned`, the test `noteLaunchEnded` and the quit's list share), 
 waits for the answer. Neither waits for it. On POSIX the host already holds a task's kill until its
 pre-kill listing answers (`KILL_SNAPSHOT_CAP_MS`), and a `listProcesses` still out when the kill lands
 is that listing, so the read sees the shell's children before the hangup re-parents them. On Windows
-Toolhelp starts before the host handles the kill and never loses a parent pid. A listing that no
-longer holds the shell reads `unknown`, never `absent`. Changing the 15 s bound for a resume waits on
-what these numbers show.
+nothing holds the kill, and it reaches the host right behind the request. Toolhelp runs on a pool
+thread and takes 8 to 15 ms, so the shell is already gone from the listing: measured through the real
+host core on Windows 11, none of 16 listings held the shell and all 16 held the agent, still closing.
+A Windows child keeps its dead parent's pid, so main sends the shell's pid with the request and the
+host marks that shell's direct children that were created no earlier than it (`markShellsChildren`),
+which tells them from a process whose parent reused the pid. A marked child that is not a console
+host reads `present`: 24 of 24 runs after the change, with the kill still returning in under 1 ms. A
+listing that holds neither the shell nor a marked child reads `unknown`, never `absent`, since an
+agent that closed as fast as its shell leaves nothing to find. Changing the 15 s bound for a resume
+waits on what these numbers show.
 
 The same decision posts the read of what the launch printed (`launchOutputAtEnd`), and the exit's
 report uses it. Read at the exit, the row could already be gone (a kill, then a remove, then the

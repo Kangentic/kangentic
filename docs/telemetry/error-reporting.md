@@ -1055,7 +1055,8 @@ in one Sentry org, one triage surface.
     the shared `git_cause`, `exit_code` and `timed_out` when git failed. What is skipped, each
     with its own test: a rename onto a branch that exists or from one that is gone, and a remove
     of a branch that is gone or checked out (git's own refusals, read from its English text as
-    `gitFailureCause` does, so a git in another language reports them once a run), a job the
+    `gitFailureCause` does, so a git in another language reports them once a run), a `refs_read`
+    in a folder that is not a repository (a plain project folder has no refs, Sentry DESKTOP-6B), a job the
     project's close cleared from the queue, a missing folder, a watch the OS refused for
     want of watches or handles (`ENOSPC`, `EMFILE`, `ENFILE`: Linux answers `ENOSPC` once the
     user's inotify limit is spent), a watch Windows refused with `EISDIR` (libuv's mapping of
@@ -2120,7 +2121,9 @@ in one Sentry org, one triage surface.
   `none` with no typed line: how the typed line reached its program; `shim_direct` is a `.cmd` head
   the line stepped around, so cmd never read the line), `command_head` (`present`, `missing`, or `unknown`
   for no recorded path, a bare command name or a WSL shell: whether the CLI path the command builder
-  was handed exists at report time, never the path), `command_head_since_detection` (`same`,
+  was handed exists at report time, never the path), `command_head_kind` (`exe`, `batch` for a
+  `.cmd` or `.bat`, `ps1` for the shim PowerShell runs in its place, `other`, or `unknown` for no recorded path or a bare name: that path's
+  extension and nothing else), `command_head_since_detection` (`same`,
   `changed`, `unknown`, below), `shell_printed` (`none`, `before_launch`,
   `after_launch`, around the spawn's clear), `first_output_s`, `session_age_s` (both buckets),
   `typed_line_bytes`, `user_input` (`yes`, `no`: whether a person typed into the session, as on the
@@ -2136,8 +2139,9 @@ in one Sentry org, one triage surface.
   Windows a cmd redirect whose file is not there, which reads the same "cannot find the file"),
   `bad_interpreter` (the command exists and its shebang's interpreter does not),
   `launcher_unreadable` (the shell could not read the launcher file its typed line names, such as
-  `cat: <dir>/launch.sh: No such file or directory`), `exec_format` (the command's file is not a
-  program this machine runs), `bad_cpu_type` (macOS refused the binary for its CPU type, zsh's
+  `cat: <dir>/launch.sh: No such file or directory`), `exec_format` (the command's file, or the
+  program its shim starts, is not a program this machine runs), `file_in_use` (Windows could not start
+  it because another process holds it, below), `bad_cpu_type` (macOS refused the binary for its CPU type, zsh's
   `bad CPU type in executable:`), `killed` (the shell reported the command killed, such as bash's
   and dash's `Killed` or zsh's `killed`), `crashed` (a segmentation fault, bus error, abort or illegal instruction), `unknown_option`, `line_too_long`,
   `conversation_missing`, `startup_screen`, `login_required`, `bad_configuration`, `other`,
@@ -2153,8 +2157,10 @@ in one Sentry org, one triage surface.
   - `shell`: the last lines hold a PowerShell error record (a line that starts with `CategoryInfo`
     or `FullyQualifiedErrorId`), or a line in the shell's own framing sits ahead of its prompt
     again: on a POSIX shell a named shell such as `bash: ` or `fish: `, zsh's `(eval):1: ` inside
-    the launcher's `eval`, or nushell's `Error: nu::`, and on PowerShell the line of `~` that marks
-    where in the typed line the error is (`+   ~~~~`). PowerShell 7 prints that line and no error
+    the launcher's `eval`, or nushell's `Error: nu::`, on cmd its `is not recognized` line,
+    "The system cannot find the path specified." or its lines for a program that would not start
+    (below), and on PowerShell the line of `~` that marks where in the typed line, or in a `.ps1`
+    shim, the error is (`+   ~~~~`, or `|   ~~~~` for a shim under PowerShell 7). PowerShell 7 prints that line and no error
     record. A line PowerShell 7 refused at parse time runs nothing, `Clear-Host` included, so with
     no handoff clear a `ParserError:` header among the last lines reads `shell` too. Either way the
     shell refused the typed line.
@@ -2164,12 +2170,19 @@ in one Sentry org, one triage surface.
     back when the newest line starts with it. On PowerShell the text before `Clear-Host; ` must end
     in `>`, and the prompt is that text up to its first `>`: PSReadLine draws the first typed keys,
     then the prompt's last `>` again ahead of the rest, so the row reads
-    `PS C:\project> C> Clear-Host; ...` under ConPTY on PowerShell 7.7 and 5.1.
+    `PS C:\project> C> Clear-Host; ...` under ConPTY on PowerShell 7.7 and 5.1. On cmd the prompt is
+    a drive or share path ending in `>` in front of the echoed `cls & `. ConPTY sends frames, so a
+    line typed as cmd starts can be cleared before it is ever drawn (no echo in 8 of 8 runs typed
+    at once with a line of up to 1.6 KB, an echo in 12 of 12 typed after 600 ms). A cmd launch with
+    no echo is read by its prompt alone: the folder prompt drawn before the clear, or the one that
+    came back after it.
   - `agent_running`: the prompt did not come back, so the command still holds the terminal.
-  - `unknown`: there is no handoff clear, or no prompt in front of the typed line, as on cmd, or a
+  - `unknown`: there is no handoff clear, or no prompt in front of the typed line, or a
     prompt of one character (`$`, `❯`), which an agent's own lines can start with. It adds
     `other_unknown_by`, which says which: `no_handoff`, `no_echo` (no row before the clear echoes
-    the typed line after a prompt, or the ring trimmed it away), `short_prompt`, or `user_typed` (a
+    the typed line after a prompt, or the ring trimmed it away), `echo_cleared` (cmd cleared the
+    line before ConPTY drew it, and no prompt has come back, so the command may still hold the
+    terminal), `short_prompt`, or `user_typed` (a
     shell's refusal is there, but a word a person typed was refused too, below). A one-character
     prompt is not read even when the newest line is that prompt and nothing else, since an idle
     agent's input row reads the same and `agent_exited` judges a host launch dead
@@ -2178,14 +2191,30 @@ in one Sentry org, one triage surface.
     draws the prompt and the line again after the terminal's own echo (`zshTypeaheadBeforePrompt`
     in `launch-output-captures.json`, beside `zshOneCharPrompt`).
 
+  `no_handoff` adds `newest_line`, the shape of the last thing the shell showed, since a shell
+  that never ran the typed line can be waiting on its own startup files. Sentry DESKTOP-5P and 2E
+  on 0.72.0 were zsh launches that said `no_handoff` and nothing more:
+  - `question`: it ends in `?`, in a choice such as `[Y/n]`, or in a `:` with the cursor after it.
+  - `typed_line`: Kangentic's line is there and never ran.
+  - `bare_prompt`: it ends in a prompt mark, with no typed line.
+  - `text`: anything else, a percentage such as `50%` included. A prompt with text drawn at its
+    right edge (zsh's `RPROMPT`) reads `text` too.
+  - `none`: no readable line.
+
+  The terminal echoes the typed line after a question that does not read yet, so the line is cut
+  off before the rest is judged. The shapes come from zsh 5.9 stopped in its startup files
+  (`zshStartupSource` in `launch-output-captures.json`). The question in those captures is a
+  stand-in, not the one the reports came from. Only the word leaves.
+
   A prompt that changes between draws (an exit status, a clock) reads `agent_running` for a command
-  that ended. Through 0.68.0 every PowerShell launch read `unknown` (Sentry DESKTOP-4Z, a Codex on
+  that ended. Through 0.72.0 every cmd launch read `unknown` by `no_echo` (Sentry DESKTOP-2J and
+  2E), because only a POSIX shell's and PowerShell's lines were read. Through 0.68.0 every PowerShell launch read `unknown` (Sentry DESKTOP-4Z, a Codex on
   PowerShell whose `alt_screen` launch read the same whether it died early or the sweep retired it
   while it still drew). The ConPTY captures in `launch-output-captures.json` (`pwsh7*` and
   `powershell51*`: an agent that printed and exited, one that held the terminal, one in the alt
   screen that left it and exited, one that stayed there, and a file that is no program) pin each
-  answer. The SSH host judgment (`shellAtBarePrompt`) still reads only a POSIX shell's prompt, so a
-  PowerShell launch's answer is sent and never judges one.
+  answer, as `cmd*` does for cmd. The SSH host judgment (`shellAtBarePrompt`) still reads only a POSIX shell's prompt, so a
+  PowerShell or cmd launch's answer is sent and never judges one.
 
   Output that is `other` also adds `clear_shape`, the shell's clear as the output shows it
   (`spawnClearShapeOf`, `src/main/pty/buffer/spawn-handoff.ts`): `ed2` (`\x1b[2J`, a POSIX
@@ -2207,20 +2236,52 @@ in one Sentry org, one triage surface.
     pieces.
   - `prelude`: a piece of the clear prelude ahead of the head (`Clear-Host; `), as when the line
     lost its front inside `Clear-Host`.
-  - `other`: none of the line's text.
+  - `shim_program`: none of the line's text, and a program the head's `.cmd` or `.ps1` shim starts.
+    When that file is gone and its folder is not, the shell names it and never the shim
+    (`cmdShimTargetMissing` in `launch-output-captures.json`). An update of an npm-installed Claude
+    leaves exactly that for about 0.75 s (below). Sentry DESKTOP-76 and 3Q on 0.72.0 said `other`
+    with the head present, which fits it. The shim is read only for a term that is nowhere in the
+    line (`batchShimProgramsOf`), and the paths are compared on the machine.
+  - `other`: none of the above.
 
   A term found after the head reads `line_piece` before a term that ends the head reads
   `head_tail`, since a split can start a piece at any byte. It reads `line_piece` before `prelude`
   too, since a short piece such as `e` is in both. Only a local spawn keeps its typed line,
   so a launch on an SSH host and a launch through a launcher file send neither `unrecognized_term`
-  nor the `missing_program` below. A term Windows PowerShell 5.1 wraps across two lines sends no
-  `unrecognized_term` either, since the one-line match cannot read it.
+  nor the `missing_program` below.
+
+  A refusal from before the shell ran the typed line does not decide the class (`startupRefusalsOf`):
+  a cmd `AutoRun` or a profile that names a command the computer lacks, which the launch does not
+  run. The report then says how the launch itself went, and adds `startup_refused: yes` to an
+  `other`. Through 0.72.0 such a line decided it, so a computer with one read `command_not_found`
+  and `other` for every cmd launch, the two words a missing shim program gave
+  (`cmdStartupCommandMissing` in `launch-output-captures.json`, recorded with `cmd /k` in place of a
+  registry change).
+
+  PowerShell breaks one error over several rows, and the classes read it as one line
+  (`wholeTailLinesOf`). Windows PowerShell 5.1 wraps its error record to the terminal by itself, in
+  the middle of a path in a narrow one, so terms are compared with their spaces out. PowerShell 7
+  prints an error inside a script, which a `.ps1` shim's is, as a `Line |` report with the message
+  behind a gutter. Through 0.72.0 such a launch read `other`, whatever the shell had said.
+
+  A shim's program that is there and would not start has a class of its own. Each was captured from
+  cmd, Windows PowerShell 5.1 and PowerShell 7.7 (`shimTargetSource` in
+  `launch-output-captures.json`). Through 0.72.0 all of them read `other`:
+
+  | What is at the program's path | cmd | Either PowerShell |
+  |---|---|---|
+  | Nothing, its folder there | `command_not_found`, `shim_program` | the same |
+  | Nothing, its folder gone too | `no_such_file` | `command_not_found`, `shim_program` |
+  | The 1 KB placeholder the package ships | `exec_format` | the same |
+  | A program another process holds open | `file_in_use` | the same |
+  | An empty file | `permission_denied`, after about 5 s | `exec_format` |
+  | A program cut off partway | `other`, `agent_running`, with `agent_process` `absent`: cmd prints nothing | `exec_format` |
 
   A refusal of a word a person typed does not decide the class (`refusesUserInput`). Sentry
   DESKTOP-7Q was an agent that left early: the person typed at the bare PowerShell prompt, and the
   report read `command_not_found` for their word and hid the agent's own ending. When `user_input`
-  is `yes` and the refused term is nowhere in the typed line, the line is passed over and the older
-  ones are read, in cmd, PowerShell and a POSIX shell alike. Each such
+  is `yes` and the refused term is nowhere in the typed line and no program the head's shim starts,
+  the line is passed over and the older ones are read, in cmd, PowerShell and a POSIX shell alike. Each such
   word starts the count of 12 final lines again, since a PowerShell 5.1 error record is about six
   lines and two would hide the agent's ending. With no typed
   line to compare (an SSH host, a launcher file) the refusal still decides, and so does a missing
@@ -2390,12 +2451,20 @@ in one Sentry org, one triage surface.
   cause stays `no_conversation` whatever the class, so one issue holds them all. On 0.64.0 it said
   `command_head=present` beside `no_such_file` under PowerShell, so cmd ran only because the head
   is a `.cmd` shim and a path its chain names was gone. Nothing had read the shim, because the
-  4271-byte line was typed whole. So an `agent_exited` or `never_started` report on Windows whose
-  class is `no_such_file` and whose head is a batch shim (`isWindowsBatchShim`) on this disk (no WSL
+  4271-byte line was typed whole. So an `agent_exited`, `never_started` or `abandoned` report on Windows whose
+  class is `no_such_file`, `exec_format`, `file_in_use` or `permission_denied`, or
+  `command_not_found` with an `unrecognized_term` of `shim_program` or
+  `other`, and whose head is a `.cmd`, `.bat` or `.ps1` shim (`isNpmShimCandidate`) on this disk (no WSL
   shell, no SSH host, no CLI run on another host through `cliTarget`) reads the shim when it reports (`batchShimReportTagsOf`). `batch_shim` is its give-up word as above, or
   `resolves` for a shim this would start directly, with `batch_shim_shape`, `batch_shim_arguments`,
   `batch_shim_starts`, `batch_shim_lines`, `batch_shim_ps1`, `shim_target`, `shim_target_kind`, `batch_shim_variable` and `batch_shim_variable_name` as for a
-  refusal (below). This read expands a shim's `%NAME%` against the environment its launch read it
+  refusal (below). `shim_program_state` says what is at that program's path when the report is sent
+  (`shimProgramStateOf`): `whole`, `not_a_program` (a file with no Windows program header, as the
+  placeholder), `missing`, `set_aside` (missing, with the copy an updater renamed to
+  `<program>.old.<time>` still beside it), `unreadable`, or `unknown` for a shim that names no program
+  under its own folder. A `.ps1` head the batch reader cannot follow sends the state alone, since that
+  reader's give-up word is about batch files. After a launch that could not start the program, `whole` is an update that has
+  since ended and `set_aside` one that was cut short, which nothing finishes. This read expands a shim's `%NAME%` against the environment its launch read it
   against: main's, with the adapter's variables on top (`ManagedSession.adapterEnv`, kept in main and
   never sent), so a `SET` that names a variable only the adapter adds reads `resolves` here too. `target_missing` alone says an
   npm-shaped shim's own target is gone, and with `absolute_path` and `shim_target=missing` it says a
@@ -2612,8 +2681,12 @@ in one Sentry org, one triage surface.
   shell but a console host. Main reads it from the pty host's process table where it decides to
   end the launch (`noteAgentProcessBeforeEnd`, in `kill()` and `suspend()`), before the kill or the
   exit sequence reaches the agent, and never waits for it: read at the exit, the hangup would
-  already have ended a live agent. It reads `unknown` when the read fails, when the listing no
-  longer holds the shell, for a WSL shell, and for a quit, where nothing can read. It also reads
+  already have ended a live agent. On Windows the kill can still end the shell before the listing
+  is taken (both kills of Sentry DESKTOP-2J and 76 on 0.72.0 read `unknown`). A listing without the
+  shell reads `present` when it holds a child the pty host vouches for by its creation time, and
+  `unknown` otherwise, never `absent`
+  ([Agent absence sweep](../architecture/sessions/agent-absence-sweep.md)). It also reads `unknown`
+  when the read fails, for a WSL shell, and for a quit, where nothing can read. It also reads
   `unknown` for a launch ended just short of the abandon bound whose exit lands past it: the read
   is posted only for a launch already past the bound, so a quick Stop costs no listing.
 

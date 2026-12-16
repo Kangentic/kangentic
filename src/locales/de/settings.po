@@ -1753,8 +1753,8 @@ msgstr "Bei einem Agent, der auf einem SSH-Host nicht starten konnte, ob durch e
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
-msgid "For an agent that failed to start, where its hooks found Node.js and a fixed code for a program the shell could not find (never its name)"
-msgstr "Bei einem Agent, der nicht starten konnte, wo seine Hooks Node.js gefunden haben, und ein fester Code für ein Programm, das die Shell nicht finden konnte (nie dessen Name)"
+msgid "For an agent that failed to start, where its hooks found Node.js, the file type of its command, and fixed codes for a program the shell could not start and what its last line looked like (never the name or the line)"
+msgstr "Bei einem Agent, der nicht starten konnte, wo seine Hooks Node.js gefunden haben, der Dateityp seines Befehls und feste Codes für ein Programm, das die Shell nicht starten konnte, und für die Form ihrer letzten Zeile (nie der Name oder die Zeile)"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy

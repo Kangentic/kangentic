@@ -54,12 +54,12 @@ import {
 } from './lifecycle/session-id-manager';
 import { cliIdentitySinceDetection, type CliIdentitySinceDetection } from '../agent/shared/cli-identity';
 import { cliVersionTag } from '../agent/shared/cli-version-tag';
-import { batchShimEnvironmentOf, batchShimGiveUpDetailOf, isWindowsBatchShim, type BatchShimGiveUpDetail } from '../agent/shared/npm-shim-target';
+import { batchShimEnvironmentOf, batchShimGiveUpDetailOf, batchShimProgramsOf, isNpmShimCandidate, isWindowsBatchShim, shimProgramStateOf, type BatchShimGiveUpDetail } from '../agent/shared/npm-shim-target';
 import { isPlainSetupScriptExit, WorktreeSetupScriptError } from '../git/worktree-errors';
 import { isAgentAccountKind } from '../../shared/agent/agent-accounts';
 import { isPermissionMode } from '../../shared/workflows/workflow-run-settings';
 import type { AgentProcessPresence } from './host/agent-process-presence';
-import { classifyLaunchOutput, isLaunchOutputClass, launchOutputDetailTags, type LaunchOutputClass } from './launch-output-class';
+import { classifyLaunchOutput, isLaunchOutputClass, launchOutputDetailTags, type LaunchOutputClass, type TypedInput } from './launch-output-class';
 import { networkStateIfKnown, networkStateNow, type NetworkState } from './launch-network-state';
 import { AGENT_READY_CEILING_MS, AGENT_START_CEILING_MS } from './lifecycle/agent-output-tracker';
 import { parseWslShellSpec } from './process-tag/task-process-tag';
@@ -192,6 +192,22 @@ function checkableCliPathOf(session: ManagedSession): string | null {
 }
 
 /**
+ * What kind of file the command's head is, by its extension alone: an `exe`, a `batch`
+ * shim cmd runs a program of its own from, the `ps1` one PowerShell runs in its place
+ * (`resolveShimLaunch`), or `other`, which every POSIX CLI is.
+ * Sentry DESKTOP-76 and 3Q on 0.72.0 could not say: with `unrecognized_term` `other`,
+ * an `exe` head rules out a shim whose program is gone. `unknown` when no path was
+ * recorded, or a bare name the shell looks up. Nothing is read from the file.
+ */
+function commandHeadKindTag(session: ManagedSession): string {
+  const head = session.agentCliPath;
+  if (!head || !/[\\/]/.test(head)) return 'unknown';
+  if (isWindowsBatchShim(head)) return 'batch';
+  if (/\.ps1$/i.test(head)) return 'ps1';
+  return /\.exe$/i.test(head) ? 'exe' : 'other';
+}
+
+/**
  * Whether the command head still resolves to the file detection found
  * (`cli-identity.ts`): `changed` is a CLI replaced, repointed or removed under a
  * running app since detection, which the macOS install behind DESKTOP-2E and
@@ -274,6 +290,7 @@ export function launchTagsOf(session: ManagedSession, now: number = Date.now()):
     // `shim_direct`: a `.cmd` head the line stepped around, so cmd never read it (DESKTOP-4Z).
     typed_route: session.typedRoute ?? 'none',
     command_head: commandHeadTag(session),
+    command_head_kind: commandHeadKindTag(session),
     command_head_since_detection: commandHeadSinceDetectionTag(session),
     shell_printed: shellPrintedTag(session),
     first_output_s: typeof firstOutputAt === 'number' ? secondsBucket(firstOutputAt - startedAtMs) : 'none',
@@ -415,7 +432,7 @@ export function isUserSetupFailureClass(outputClass: LaunchOutputClass): outputC
 
 /**
  * True for a cause a second launch of the same line cannot change. The shell's
- * own classes (`exec_format`, `killed`, `crashed`, `launcher_unreadable`) keep
+ * own classes (`exec_format`, `file_in_use`, `killed`, `crashed`, `launcher_unreadable`) keep
  * their retry: the file under the command can change between two launches, as
  * a CLI update replaces it, and the CLI identity tag exists because it does.
  */
@@ -961,7 +978,7 @@ function sendClassifiedFailure(
   outputClass: LaunchOutputClass,
   options: Pick<LaunchFailure, 'outcomeTags' | 'unwatched'> = {},
 ): void {
-  const shimTags = SHIM_READ_STAGES.has(stage) && outputClass === 'no_such_file' ? batchShimReportTagsOf(session) : {};
+  const shimTags = SHIM_READ_STAGES.has(stage) && mayNameShimsProgram(outputClass, tags) ? batchShimReportTagsOf(session) : {};
   sendClassOfFailure(stage, cause, { ...tags, ...shimTags }, outputClass, { ...options, sessionLabel: session.id.slice(0, 8) });
 }
 
@@ -996,32 +1013,77 @@ export function reportRecordedAbandonedLaunch(tags: LaunchTags): void {
   sendClassOfFailure('abandoned', causeOf(outputClass), tags, outputClass);
 }
 
-/** The stages whose `no_such_file` reads the head's shim: a launch that never ran, or whose agent died at start. */
-const SHIM_READ_STAGES: ReadonlySet<LaunchStage> = new Set<LaunchStage>(['agent_exited', 'never_started']);
+/**
+ * The stages that read the head's shim: a launch that never ran, whose agent died
+ * at start, or that a person gave up on.
+ */
+const SHIM_READ_STAGES: ReadonlySet<LaunchStage> = new Set<LaunchStage>(['agent_exited', 'never_started', 'abandoned']);
 
 /**
- * What the command head's `.cmd` shim says, for a launch on Windows that
- * printed cmd's "cannot find the path". Read now, with one small read of the
- * shim, as `launchRefusal` reads one. The shell ran cmd only because the head
- * is a shim, so something its chain names is missing (Sentry DESKTOP-4Z, whose
- * 4271-byte line was typed whole, so nothing had read the shim).
+ * Whether what a launch printed can be about a program the head's shim starts: cmd's
+ * "cannot find the path", a program that is there and would not start, or a refused
+ * term that is nowhere in the typed line.
+ */
+const SHIM_PROGRAM_CLASSES: ReadonlySet<LaunchOutputClass> = new Set<LaunchOutputClass>(['no_such_file', 'exec_format', 'file_in_use', 'permission_denied']);
+
+function mayNameShimsProgram(outputClass: LaunchOutputClass, tags: LaunchTags): boolean {
+  if (SHIM_PROGRAM_CLASSES.has(outputClass)) return true;
+  return outputClass === 'command_not_found' && (tags.unrecognized_term === 'shim_program' || tags.unrecognized_term === 'other');
+}
+
+/**
+ * The command head when it is a `.cmd`, `.bat` or `.ps1` shim on this computer's disk, or
+ * null. Off Windows, for a WSL shell or a CLI on a host, it is no file this can read.
+ */
+function localShimHeadOf(session: ManagedSession): string | null {
+  const head = session.agentCliPath;
+  if (process.platform !== 'win32' || !head) return null;
+  if (session.hostId || session.cliTarget || parseWslShellSpec(session.shell) !== null) return null;
+  // A Windows path, read the same way on any host that runs this.
+  return path.win32.isAbsolute(head) && isNpmShimCandidate(head) ? head : null;
+}
+
+/**
+ * What the command head's `.cmd` shim says, for a launch on Windows whose output can
+ * be about the shim's own program (`mayNameShimsProgram`). Read now, with one small
+ * read of the shim, as `launchRefusal` reads one. Sentry DESKTOP-4Z printed cmd's
+ * "cannot find the path" for a 4271-byte line typed whole, so nothing had read the
+ * shim, and DESKTOP-76 and 3Q on 0.72.0 a term nowhere in the line.
  *
  * `batch_shim` is the give-up word, or `resolves` for a shim this would start
  * directly. `batch_shim_shape`, `batch_shim_ps1`, `shim_target` and
- * `shim_target_kind` follow it as for a refusal (`batchShimDetailTags`). Fixed
- * words only, never the shim's text or a path. Empty off Windows, for a WSL
- * shell or a CLI on a host (whose head is not on this disk), and for a head
- * that is not a batch shim. The shim is read against the environment its
- * launch read it against, main's with the adapter's variables on top.
+ * `shim_target_kind` follow it as for a refusal (`batchShimDetailTags`).
+ * `shim_program_state` says what is at the program's path now (`shimProgramStateOf`):
+ * `whole` after a launch that could not start it is an update that has since ended, and
+ * `set_aside` one that was cut short. Fixed words only, never the shim's text or a path.
+ * Empty for a head that is not a shim on this disk (`localShimHeadOf`). The shim is read against the
+ * environment its launch read it against, main's with the adapter's variables on top.
  */
 function batchShimReportTagsOf(session: ManagedSession): Record<string, string> {
-  const head = session.agentCliPath;
-  if (process.platform !== 'win32' || !head) return {};
-  if (session.hostId || session.cliTarget || parseWslShellSpec(session.shell) !== null) return {};
-  // A Windows path, read the same way on any host that runs this.
-  if (!path.win32.isAbsolute(head) || !isWindowsBatchShim(head)) return {};
+  const head = localShimHeadOf(session);
+  if (head === null) return {};
   const detail = batchShimGiveUpDetailOf(head, { environment: batchShimEnvironmentOf(session.adapterEnv) });
-  return detail === null ? { batch_shim: 'resolves' } : batchShimDetailTags(detail);
+  const state = shimProgramStateOf(head);
+  if (detail === null) return { batch_shim: 'resolves', shim_program_state: state };
+  // Why the batch reader gave up says nothing true of a PowerShell script npm did not write.
+  if (state === 'unknown' && !isWindowsBatchShim(head)) return { shim_program_state: state };
+  return { ...batchShimDetailTags(detail), shim_program_state: state };
+}
+
+/**
+ * The programs the command head's shim names (`batchShimProgramsOf`), read the first
+ * time they are asked for and kept for this classification: `classifiedOutputOf` runs on
+ * every check of a pending launch, and nearly all of those never ask.
+ */
+function shimProgramsReaderOf(session: ManagedSession): () => readonly string[] {
+  let programs: readonly string[] | null = null;
+  return () => {
+    if (programs === null) {
+      const head = localShimHeadOf(session);
+      programs = head === null ? [] : batchShimProgramsOf(head, { environment: batchShimEnvironmentOf(session.adapterEnv) });
+    }
+    return programs;
+  };
 }
 
 /**
@@ -1031,15 +1093,15 @@ function batchShimReportTagsOf(session: ManagedSession): Record<string, string> 
  *
  * Every reader of a launch's output calls this one: the launch report, and
  * `SessionManager.checkPendingLaunchOutput`, which ends a launch early on it. The
- * class and its tags get the same typed line and whether a person typed, so the
- * tags describe the line that decided. A resuming launch asks its adapter about
- * the conversation it resumed.
+ * class and its tags get the same typed line, whether a person typed and the programs
+ * the head's shim names, so the tags describe the line that decided. A resuming launch
+ * asks its adapter about the conversation it resumed.
  */
 export function classifiedOutputOf(session: ManagedSession, rawScrollback: string): { outputClass: LaunchOutputClass; readTags: LaunchTags } {
   const { agentParser, typedLine } = session;
-  const userTyped = session.hasUserInput === true;
-  const outputClass = classifyLaunchOutput(rawScrollback, agentParser, session.resuming ? session.agentSessionId : null, { typedLine, userTyped });
-  return { outputClass, readTags: launchOutputDetailTags(rawScrollback, outputClass, agentParser, typedLine, userTyped) };
+  const typed: TypedInput = { typedLine, userTyped: session.hasUserInput === true, shimPrograms: shimProgramsReaderOf(session) };
+  const outputClass = classifyLaunchOutput(rawScrollback, agentParser, session.resuming ? session.agentSessionId : null, typed);
+  return { outputClass, readTags: launchOutputDetailTags(rawScrollback, outputClass, agentParser, typed) };
 }
 
 /** What `reportSessionLaunchFailure` takes. */

@@ -2231,8 +2231,10 @@ export class SessionManager extends EventEmitter {
    * exit sequence reaches the agent: read at the exit, a live agent the hangup
    * already ended would read `absent`. On POSIX the host's kill waits for a
    * listing still out (`PtyHostCore`), so the read sees the shell's children
-   * before the hangup re-parents them. A WSL shell's agent lives in the distro,
-   * where no host listing reaches, so it reads `unknown`.
+   * before the hangup re-parents them. On Windows nothing holds the kill, so the
+   * host is told the shell's pid and vouches for the children it left
+   * (`markShellsChildren`). A WSL shell's agent lives in the distro, where no
+   * host listing reaches, so it reads `unknown`.
    *
    * The read of what the launch printed is posted here too, for the same
    * report. At the exit the row may already be gone (a kill, then a remove,
@@ -2254,7 +2256,7 @@ export class SessionManager extends EventEmitter {
       session.agentProcessAtEnd = Promise.resolve('unknown');
       return;
     }
-    session.agentProcessAtEnd = this.host.listProcesses().then(
+    session.agentProcessAtEnd = this.host.listProcesses(shellPid).then(
       (rows) => agentProcessPresenceOf(rows, shellPid),
       // report-ok: the host could not list processes (down or restarting). The
       // abandoned-launch report still goes, with agent_process as the fixed `unknown`.
