@@ -767,15 +767,15 @@ test.describe('ContextBar model popover - short window', () => {
       if (!startBox) throw new Error('model trigger has no box');
       const distanceFromBottom = viewport.height - startBox.y;
       await page.setViewportSize({ width: viewport.width, height: Math.round(distanceFromBottom + TARGET_TRIGGER_TOP_PX) });
-      // The popover anchors to where the trigger is at open and nothing re-measures
-      // while it is open, so wait for the trigger to hold still, not just to move.
-      let previousTop = Number.NaN;
+      // Wait for the trigger to reach where this resize puts it. The bottom panel is
+      // too tall for the short window until its height clamp lands (a ResizeObserver,
+      // then a height transition), and until then the trigger holds still below the
+      // window. If it moves between a press and its release, the click never reaches
+      // it. The popover also anchors to where the trigger is at open.
       await expect.poll(async () => {
         const top = (await trigger.boundingBox())?.y ?? Number.POSITIVE_INFINITY;
-        const steady = top === previousTop;
-        previousTop = top;
-        return steady && top < POPOVER_CAP_PX;
-      }, { timeout: 5000, intervals: [100] }).toBe(true);
+        return Math.abs(top - TARGET_TRIGGER_TOP_PX);
+      }, { timeout: 5000 }).toBeLessThanOrEqual(PLACEMENT_TOLERANCE_PX);
 
       await trigger.click();
       const popover = page.locator('[data-testid="context-bar-model-popover"]');

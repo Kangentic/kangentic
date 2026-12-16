@@ -755,18 +755,14 @@ test.describe('ContextBar tool-call popover in a short window', () => {
       const distanceFromBottom = viewport.height - startBox.y;
       await page.setViewportSize({ width: viewport.width, height: Math.round(distanceFromBottom + TARGET_TRIGGER_TOP_PX) });
       // Precondition, so the case cannot pass vacuously: the 30-row table
-      // cannot fit in the room above the trigger. Wait for the trigger to hold
-      // still, not just to first move: the popover anchors to where the trigger
-      // is at open and nothing re-measures while it is open, so a layout pass
-      // that lands after the click (seen under worker contention) would move
-      // the trigger up under an already-anchored popover.
-      let previousTop = Number.NaN;
+      // cannot fit in the room above the trigger. Wait for the trigger to reach
+      // where this resize puts it: the bottom panel's height clamp lands a while
+      // after the resize, and until then the trigger holds still below the window.
+      // A click then can miss it, and the popover anchors to where it is at open.
       await expect.poll(async () => {
         const top = (await trigger.boundingBox())?.y ?? Number.POSITIVE_INFINITY;
-        const steady = top === previousTop;
-        previousTop = top;
-        return steady && top < 340;
-      }, { timeout: 5000, intervals: [100] }).toBe(true);
+        return Math.abs(top - TARGET_TRIGGER_TOP_PX);
+      }, { timeout: 5000 }).toBeLessThanOrEqual(PLACEMENT_TOLERANCE_PX);
 
       await trigger.click();
       await expect(page.locator('[data-testid="session-summary-by-tool"]')).toBeVisible({ timeout: 3000 });
