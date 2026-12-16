@@ -142,7 +142,7 @@ describe('originalFromLink', () => {
         vi.mocked(withSnapshotPage).mockImplementation(async (_options, read) => read({ mainFrame: main, session: {}, isDestroyed: () => false, getTitle: () => 'Unit prices - Claude' } as unknown as WebContents));
         const copying = originalFromLink({ projectId: 'p', taskId: 't', url: new URL('https://claude.ai/public/artifacts/x'), kind: 'claude' });
         await vi.advanceTimersByTimeAsync(30_000);
-        const original = await copying;
+        const original = openedOriginal(await copying);
         const page = original.files[0];
         return [original.name, 'bytes' in page ? page.bytes.toString('utf8') : ''];
       };
