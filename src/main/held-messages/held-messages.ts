@@ -6,6 +6,7 @@ import type { TurnEndedPayload } from '../pty/session-manager';
 import { MOVE_MESSAGE_MAX_CHARS } from '../agent/commands/move-message-limit';
 import { getProjectDb } from '../db/database';
 import { createChokepointReporter } from '../analytics/handled-report';
+import { withOneGuide } from '../artifacts/design-guide-block';
 import { SentSessionMessageRepository, type HeldSessionMessage } from '../db/repositories/sent-session-message-repository';
 import { interpolateTaskTemplate } from '../agent/shared';
 import { promptTemplateVarsForTask } from '../board-prompts/prompt-template';
@@ -160,11 +161,12 @@ export function handOverHeldMessages(context: IpcContext, input: Pick<HoldTaskMe
  * Several held messages as ONE message: oldest first, numbered, a blank line
  * between. A single one goes as written, with no number. No heading and no
  * sender line: a message goes in verbatim, because an attribution prefix made
- * the receiving agent read it as an injection and refuse it.
+ * the receiving agent read it as an injection and refuse it. Notes from the
+ * Artifacts view share one copy of the design guide each was held with.
  */
 export function formatHeldMessages(messages: readonly string[]): string {
   if (messages.length === 1) return messages[0];
-  return messages.map((message, index) => `${index + 1}. ${message}`).join('\n\n');
+  return withOneGuide(messages).map((message, index) => `${index + 1}. ${message}`).join('\n\n');
 }
 
 export interface OpeningMessage {

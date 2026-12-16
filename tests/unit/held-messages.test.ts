@@ -11,6 +11,7 @@ import { runProjectMigrations } from '../../src/main/db/migrations/project-schem
 import type { InjectionReport } from '../../src/main/transition-engine/terminal-submit-scheduler';
 import type { HeldClaim } from '../../src/main/held-messages/held-messages';
 import { MOVE_MESSAGE_MAX_CHARS } from '../../src/main/agent/commands/move-message-limit';
+import { designGuideBlock } from '../../src/main/artifacts/design-guide-block';
 
 let database: Database.Database;
 
@@ -145,6 +146,15 @@ describe('formatting the opening message', () => {
   it('numbers several, oldest first, with a blank line between', () => {
     expect(formatHeldMessages(['Two findings need a decision.\n- The retry cap is 5.', 'Lower the cap to 3.']))
       .toBe('1. Two findings need a decision.\n- The retry cap is 5.\n\n2. Lower the cap to 3.');
+  });
+
+  it('gives several artifact notes one design guide, the newest, ahead of the first of them', () => {
+    const note = (guide: string, text: string) => `<artifact>\n${designGuideBlock(guide)}\n${text}\n</artifact>`;
+    const both = `1. ${note('One decision per board.', 'Make it blue.')}\n\n2. <artifact>\nMake it wider.\n</artifact>`;
+    expect(formatHeldMessages([note('One decision per board.', 'Make it blue.'), note('One decision per board.', 'Make it wider.')])).toBe(both);
+    // Edited in Settings between the two: the agent gets only the guide that holds now.
+    expect(formatHeldMessages([note('An older guide.', 'Make it blue.'), note('One decision per board.', 'Make it wider.')])).toBe(both);
+    expect(formatHeldMessages([note('One decision per board.', 'Make it blue.')])).toBe(note('One decision per board.', 'Make it blue.'));
   });
 
   it('puts the held messages after the column\'s message, a blank line between', () => {

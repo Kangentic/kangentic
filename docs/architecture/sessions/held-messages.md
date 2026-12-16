@@ -132,6 +132,8 @@ message**, after the column's own message:
 - Oldest first, numbered, a blank line between each (`formatHeldMessages`). A single held message
   goes as written, with no number. No heading and no sender line: a message goes in verbatim,
   because an attribution prefix made the receiving agent read it as an injection and refuse it.
+  Each note held from the Artifacts view carries the design guide, so several share one copy, the
+  newest, where the first stood (`withOneGuide`, `src/main/artifacts/design-guide-block.ts`).
   One thing changes a held message that rides a resume command line under PowerShell or cmd.exe:
   each `"` in it becomes `'`, as in every prompt the command builders quote there. A typed delivery
   keeps every character.
