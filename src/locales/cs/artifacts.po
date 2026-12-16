@@ -281,7 +281,7 @@ msgstr "Odstranit v{versionNumber}"
 #: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 #, fuzzy
 msgid "Design agent"
-msgstr "Návrhový agent"
+msgstr "Agent Design"
 
 #: src/renderer/components/artifacts/view/ArtifactToolbar.tsx
 #, fuzzy
@@ -687,7 +687,7 @@ msgstr "Agent Design skončil bez odkazu."
 #: src/renderer/components/artifacts/publish-toasts.ts
 #, fuzzy
 msgid "The Design agent stopped before it published."
-msgstr "Agent Design se zastavil dříve, než stránku publikoval."
+msgstr "Agent Design se zastavil dříve, než publikoval."
 
 #: src/renderer/components/artifacts/view/use-artifact-picture-menu.ts
 #, fuzzy

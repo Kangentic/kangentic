@@ -4351,7 +4351,7 @@ msgstr "Cuando una escritura en la base de datos tuvo que esperar, un rango de c
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
 msgid "When a Design agent publish gets no link or a resume is turned down, the agent and a fixed reason (never the link or the conversation)"
-msgstr "Cuando una publicación del agente de Design no obtiene enlace o se rechaza una reanudación, el agente y un motivo fijo (nunca el enlace ni la conversación)"
+msgstr "Cuando una publicación del agente de diseño no obtiene enlace o se rechaza una reanudación, el agente y un motivo fijo (nunca el enlace ni la conversación)"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy

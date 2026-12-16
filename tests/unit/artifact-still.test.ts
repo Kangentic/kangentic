@@ -215,6 +215,19 @@ describe('artifactStill', () => {
     expect(asked).toEqual([expect.objectContaining({ still: '1', b: '0' })]);
   });
 
+  // Chromium's PDF viewer draws its own chrome, so a PDF version has no picture and its card keeps an icon.
+  it('answers null, and opens no page, for a version that is a PDF', async () => {
+    const pdfArtifact = {
+      ...artifact,
+      versions: [{ number: 1, savedAt: '2026-12-10T10:00:00.000Z', bytes: 10, pdf: 'report.pdf' }],
+    } as unknown as LocalArtifact;
+    const opened = page.openedUrls.length;
+    const viewerUrl = async () => () => 'http://127.0.0.1/viewer';
+    expect(await artifactStill('pdf-artifact', pdfArtifact, viewerUrl)).toBeNull();
+    expect(await artifactStill('pdf-artifact', pdfArtifact, viewerUrl, 1)).toBeNull();
+    expect(page.openedUrls).toHaveLength(opened);
+  });
+
   it('stops at a limit for a very long board', async () => {
     await takePicture('30000');
     expect(page.capturedAt).toEqual([4000]);

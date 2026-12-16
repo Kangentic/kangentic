@@ -19,6 +19,7 @@ sources:
   - resource: src/main/agent/commands/account-commands.ts
   - resource: src/main/accounts/account-task-switch.ts
   - resource: src/main/agent/commands/structured-transcript.ts
+  - resource: src/main/artifacts/design-agent-record.ts
 ---
 # Session tools
 

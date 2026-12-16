@@ -21,7 +21,8 @@ import {
 import { MAX_ARTIFACT_FILE_BYTES, MAX_ARTIFACT_VERSION_BYTES } from '../../../shared/artifacts/local-artifacts';
 import { RefusalError } from '../../../shared/error-reporting/refusal';
 import { allowedBoardWidth, canvasManifestFile } from './canvas-manifest-file';
-import { escapeHtml, wrapperPage } from './file-originals';
+import { escapeHtml } from '../../shared/escape-html';
+import { wrapperPage } from './file-originals';
 import type { ArtifactFileInput } from './local-artifact-store';
 import { savedFrame } from './page-serializer';
 

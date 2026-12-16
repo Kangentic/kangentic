@@ -3730,7 +3730,7 @@ msgstr "システム"
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Takes the Artifacts view's notes instead of the task's agent."
-msgstr "タスクのエージェントの代わりに成果物ビューのメモを受け取ります。"
+msgstr "タスクのエージェントの代わりにアーティファクトビューのメモを受け取ります。"
 
 #: src/renderer/components/settings/settings-tabs.ts
 #, fuzzy
@@ -4351,7 +4351,7 @@ msgstr "データベースへの書き込みが待たされたとき、バック
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
 msgid "When a Design agent publish gets no link or a resume is turned down, the agent and a fixed reason (never the link or the conversation)"
-msgstr "Design エージェントの公開でリンクを取得できなかった場合、または再開が拒否された場合の、エージェントと定型の理由 (リンクや会話の内容は含みません)"
+msgstr "デザインエージェントの公開でリンクを取得できなかった場合、または再開が拒否された場合の、エージェントと定型の理由 (リンクや会話の内容は含みません)"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy

@@ -8,16 +8,19 @@
  */
 
 import type { Session, WebFrameMain } from 'electron';
-import { cssPieces, cssText } from '../../agent/shared/css-pieces';
+import { closedCssText, cssPieces, cssText, withImportsRead } from '../../agent/shared/css-pieces';
 
 const MAX_SNAPSHOT_IMAGES = 80;
 /** Of the pictures and fonts its stylesheets load, beside the page's own images. */
 const MAX_SNAPSHOT_STYLE_FILES = 80;
-const MAX_SNAPSHOT_IMAGE_BYTES = 30 * 1024 * 1024;
-/** How long one image may take, so a page whose image never answers still saves. */
-const SNAPSHOT_IMAGE_TIMEOUT_MS = 10_000;
-/** How many of a page's images are asked for at once. */
-const SNAPSHOT_IMAGE_FETCHES = 6;
+/** Of every file main fetches for one page, its stylesheets included. */
+const MAX_SNAPSHOT_FILE_BYTES = 30 * 1024 * 1024;
+/** How long one file may take, so a page whose image never answers still saves. */
+const SNAPSHOT_FILE_TIMEOUT_MS = 10_000;
+/** How many of a page's files are asked for at once. */
+const SNAPSHOT_FILE_FETCHES = 6;
+/** Sheets of another site that import each other are followed this far. */
+const MAX_IMPORT_DEPTH = 4;
 /** A media type with no character that would end the quoted attribute it is written into. */
 const PLAIN_MEDIA_TYPE = /^[a-z0-9][a-z0-9.+-]*\/[a-z0-9][a-z0-9.+-]*$/i;
 
@@ -27,7 +30,8 @@ const PLAIN_MEDIA_TYPE = /^[a-z0-9][a-z0-9.+-]*\/[a-z0-9][a-z0-9.+-]*$/i;
  * bytes. Its stylesheets come beside the HTML, each with the address its own `url()`s
  * count from and the conditions it applies under, and main writes them in. `loaded`
  * is every file the page took, so main fetches the fonts and pictures it drew and not
- * the hundreds a stylesheet may name; null once the browser stopped counting them.
+ * the hundreds a stylesheet may name; null when the list is short: the browser stops counting
+ * at 250, and a page can clear its own, which shows as an image or a sheet it lacks.
  * A web component's shadow root is copied as a declarative one, with its own styles in
  * it: without it a menu that its component keeps closed is drawn open. What a frame
  * embeds is another page and is not copied, so each frame a person could see becomes a
@@ -60,7 +64,11 @@ export const SERIALIZE_PAGE_SCRIPT = `(async () => {
     flush();
   };
   const taken = performance.getEntriesByType('resource');
-  const loaded = taken.length >= 250 ? null : taken.map((entry) => entry.name);
+  const names = new Set(taken.map((entry) => entry.name.split('#')[0]));
+  const uncounted = (address) => /^https?:/i.test(address || '') && !names.has(address.split('#')[0]);
+  const cleared = taken.length === 0 || Array.from(document.images).some((image) => image.naturalWidth > 0 && uncounted(image.currentSrc))
+    || Array.from(document.styleSheets).some((sheet) => uncounted(sheet.href));
+  const loaded = taken.length >= 250 || cleared ? null : Array.from(names);
   const fontRanges = Array.from(document.fonts).filter((face) => face.status === 'loaded').map((face) => face.unicodeRange);
   // Copied into a document that runs nothing, so no web component starts again in the copy.
   const still = document.implementation.createHTMLDocument('');
@@ -204,7 +212,7 @@ export interface SerializedPage {
   attributeStyles: string[];
   /** What an address in the page itself counts from. */
   base: string;
-  /** Every file the page loaded. Null when it took more than the browser counts. A browser counts none that another site's sheet loaded. */
+  /** Every file the page loaded. Null when the browser's own list of them is short. A browser counts none that another site's sheet loaded. */
   loaded: string[] | null;
   /** The `unicode-range` of each web font the page drew with. */
   fontRanges: string[];
@@ -241,7 +249,7 @@ async function aFewAtATime<Item>(items: readonly Item[], work: (item: Item) => P
       await work(item);
     }
   };
-  await Promise.all(Array.from({ length: Math.min(SNAPSHOT_IMAGE_FETCHES, items.length) }, workRemaining));
+  await Promise.all(Array.from({ length: Math.min(SNAPSHOT_FILE_FETCHES, items.length) }, workRemaining));
 }
 
 /** The address of a file `css` loads, without its `#part`, or null for one that is no file: a data URL, or a part of the page itself. */
@@ -269,6 +277,35 @@ function withoutUnusedFontSlices(css: string, used: ReadonlySet<string>): string
   });
 }
 
+/** The at-rules an `@import`'s condition stands for, the outermost first: `layer(a) supports(b) c` is a layer, a feature and a media query. */
+function importConditions(condition: string): string[] {
+  let rest = condition;
+  const conditions: string[] = [];
+  const layer = /^layer(?:\(([^)]*)\))?(?![\w(-])/i.exec(rest);
+  if (layer) {
+    conditions.push(`@layer ${layer[1] ?? ''}`.trim());
+    rest = rest.slice(layer[0].length).trim();
+  }
+  if (/^supports\(/i.test(rest)) {
+    let open = 0;
+    let end = rest.indexOf('(');
+    for (; end < rest.length; end += 1) {
+      if (rest[end] === '(') open += 1;
+      else if (rest[end] === ')') open -= 1;
+      if (open === 0) break;
+    }
+    conditions.push(`@supports (${rest.slice(rest.indexOf('(') + 1, end)})`);
+    rest = rest.slice(end + 1).trim();
+  }
+  if (rest !== '') conditions.push(`@media ${rest}`);
+  return conditions;
+}
+
+/** `css` inside the at-rules it applies under, the outermost first. */
+function underConditions(css: string, conditions: readonly string[]): string {
+  return conditions.reduceRight((inner, condition) => `${condition} {\n${inner}\n}`, css);
+}
+
 /**
  * The page as one file: each image it drew, and each picture and font its styles drew with, fetched
  * through the page's own jar and written in as a data URL. A file that does not come back is left out.
@@ -277,20 +314,66 @@ export async function inlineFiles(session: Session, page: SerializedPage): Promi
   const request = async (address: string): Promise<Response | null> => {
     // A `file:` or `blob:` address is nothing the jar can fetch, and reading a file of this computer into a page is not its business.
     if (!/^https?:/i.test(address)) return null;
-    const response = await session.fetch(address, { signal: AbortSignal.timeout(SNAPSHOT_IMAGE_TIMEOUT_MS) });
+    const response = await session.fetch(address, { signal: AbortSignal.timeout(SNAPSHOT_FILE_TIMEOUT_MS) });
     return response.ok ? response : null;
+  };
+  let total = 0;
+  /** The response's bytes, or null once the page's files pass their limit. Counted as they come, since a response need not say its size. */
+  const bytesOf = async (response: Response): Promise<Buffer | null> => {
+    if (total + Number(response.headers.get('content-length')) > MAX_SNAPSHOT_FILE_BYTES) {
+      await response.body?.cancel();
+      return null;
+    }
+    const chunks: Uint8Array[] = [];
+    const reader = response.body?.getReader();
+    for (let part = await reader?.read(); part && !part.done; part = await reader?.read()) {
+      total += part.value.length;
+      if (total > MAX_SNAPSHOT_FILE_BYTES) {
+        await reader?.cancel();
+        return null;
+      }
+      chunks.push(part.value);
+    }
+    return Buffer.concat(chunks);
   };
 
   const usedRanges = new Set(page.fontRanges.map(fontRange));
+  const sheetTextsByAddress = new Map<string, Promise<string>>();
+  const sheetText = (address: string): Promise<string> => {
+    let text = sheetTextsByAddress.get(address);
+    if (!text) {
+      text = (async () => {
+        try {
+          const response = await request(address);
+          return withoutUnusedFontSlices((response && await bytesOf(response))?.toString('utf8') ?? '', usedRanges);
+        } catch {
+          // report-ok: a stylesheet the site would not give back leaves its part of the saved still unstyled
+          return '';
+        }
+      })();
+      sheetTextsByAddress.set(address, text);
+    }
+    return text;
+  };
+  /** A sheet main fetched, the sheets it imports in their places and each address written whole, since those count from other sheets. */
+  const fetchedSheet = async (address: string, importedBy: readonly string[]): Promise<string> => {
+    const pieces = await withImportsRead(cssPieces(await sheetText(address)), async (imported, condition) => {
+      const file = styleFile(imported, address);
+      const chain = [...importedBy, address];
+      // A sheet that imports one it came from adds nothing, in a browser as here.
+      if (!file || chain.includes(file.address) || chain.length > MAX_IMPORT_DEPTH) return '';
+      return underConditions(await fetchedSheet(file.address, chain), importConditions(condition));
+    });
+    return closedCssText(pieces.map((piece) => {
+      const file = piece.kind === 'url' ? styleFile(piece.address, address) : null;
+      return file ? { kind: 'url' as const, address: file.address + file.part } : piece;
+    }));
+  };
   const sheets = page.styles.map((style) => ({ ...style, css: style.css ?? '', counted: style.css !== null }));
   // By address: every copy of a web component links the same sheet.
   await aFewAtATime([...new Set(sheets.flatMap((sheet) => (sheet.counted ? [] : [sheet.base])))], async (address) => {
-    try {
-      const css = withoutUnusedFontSlices(await (await request(address))?.text() ?? '', usedRanges);
-      for (const sheet of sheets) if (!sheet.counted && sheet.base === address) sheet.css = css;
-    } catch {
-      // report-ok: a stylesheet the site would not give back leaves its part of the saved still unstyled
-    }
+    const css = await fetchedSheet(address, []);
+    for (const sheet of sheets) if (!sheet.counted && sheet.base === address) sheet.css = css;
   });
 
   const styles = [...sheets, ...page.attributeStyles.map((css) => ({ css, base: page.base, conditions: [], root: 0, counted: true }))]
@@ -305,15 +388,13 @@ export async function inlineFiles(session: Session, page: SerializedPage): Promi
   }
 
   const dataUrls = new Map<string, string>();
-  let total = 0;
   await aFewAtATime([...new Set([...page.images.slice(0, MAX_SNAPSHOT_IMAGES), ...styleFiles])], async (address) => {
-    if (total >= MAX_SNAPSHOT_IMAGE_BYTES) return;
+    if (total >= MAX_SNAPSHOT_FILE_BYTES) return;
     try {
       const response = await request(address);
       if (!response) return;
-      const bytes = Buffer.from(await response.arrayBuffer());
-      total += bytes.length;
-      if (total > MAX_SNAPSHOT_IMAGE_BYTES) return;
+      const bytes = await bytesOf(response);
+      if (!bytes) return;
       // The type is written inside a quoted attribute, so a header that is not a plain media type is not copied.
       const declared = (response.headers.get('content-type') ?? '').split(';')[0].trim();
       const type = PLAIN_MEDIA_TYPE.test(declared) ? declared : 'image/png';
@@ -333,7 +414,7 @@ export async function inlineFiles(session: Session, page: SerializedPage): Promi
       // An empty data URL, so the saved page asks nothing of the site.
       return { kind: 'url' as const, address: dataUrl ? `${dataUrl}${file.part}` : 'data:,' };
     }));
-    return style.conditions.reduceRight((inner, condition) => `${condition} {\n${inner}\n}`, css);
+    return underConditions(css, style.conditions);
   });
   // A `</style` in a string would end the element; CSS reads the escaped slash as a slash.
   const sheetTexts = new Map<number, string>();

@@ -1397,7 +1397,7 @@ msgstr "Descrição"
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Design agent"
-msgstr "Agente de design"
+msgstr "Agente de Design"
 
 #: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/tabs/ArtifactsTab.tsx
@@ -3730,7 +3730,7 @@ msgstr "Sistema"
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Takes the Artifacts view's notes instead of the task's agent."
-msgstr "Recebe as notas da visualização Artefatos no lugar do agente."
+msgstr "Recebe as notas da visualização Artefatos no lugar do agente da tarefa."
 
 #: src/renderer/components/settings/settings-tabs.ts
 #, fuzzy
@@ -4396,7 +4396,7 @@ msgstr "Quando o Kangentic pausa agentes que aguardam sua ação."
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "When moved to Done"
-msgstr "Ao mover para Done"
+msgstr "Ao mover para Concluído"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy

@@ -597,7 +597,7 @@ msgstr "Sélectionner"
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
 #, fuzzy
 msgid "Send a message to the Design agent"
-msgstr "Envoyer un message à l’agent Design"
+msgstr "Envoyer un message à l’agent de design"
 
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
 #, fuzzy
@@ -682,12 +682,12 @@ msgstr "La vue Artefacts"
 #: src/renderer/components/artifacts/publish-toasts.ts
 #, fuzzy
 msgid "The Design agent finished without a link."
-msgstr "L’agent Design a terminé sans fournir de lien."
+msgstr "L’agent de design a terminé sans fournir de lien."
 
 #: src/renderer/components/artifacts/publish-toasts.ts
 #, fuzzy
 msgid "The Design agent stopped before it published."
-msgstr "L’agent Design s’est arrêté avant la publication."
+msgstr "L’agent de design s’est arrêté avant la publication."
 
 #: src/renderer/components/artifacts/view/use-artifact-picture-menu.ts
 #, fuzzy

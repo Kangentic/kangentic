@@ -336,7 +336,10 @@ const localArtifactsStoreInitializer: StateCreator<LocalArtifactsStore> = (set, 
   importFile: async (projectId, taskId, input, options) => {
     if (options?.staysCard) {
       const taskKey = localArtifactsKey(projectId, taskId);
-      const count = (change: number) => set((state) => ({ cardsComing: { ...state.cardsComing, [taskKey]: (state.cardsComing[taskKey] ?? 0) + change } }));
+      const count = (change: number) => set((state) => {
+        const { [taskKey]: coming = 0, ...others } = state.cardsComing;
+        return { cardsComing: coming + change > 0 ? { ...others, [taskKey]: coming + change } : others };
+      });
       count(1);
       try {
         const artifact = await get().importFile(projectId, taskId, input);

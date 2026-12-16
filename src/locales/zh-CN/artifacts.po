@@ -90,7 +90,7 @@ msgstr "添加自 {origin}"
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 #, fuzzy
 msgid "All artifacts"
-msgstr "所有工件"
+msgstr "所有产物"
 
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 #, fuzzy
@@ -119,7 +119,7 @@ msgstr "音频"
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 #, fuzzy
 msgid "Back to all artifacts"
-msgstr "返回所有工件"
+msgstr "返回所有产物"
 
 #: src/renderer/components/artifacts/view/LiveLinkPage.tsx
 #, fuzzy
@@ -188,12 +188,12 @@ msgstr "无法删除"
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 #, fuzzy
 msgid "Couldn't list this task's artifacts."
-msgstr "无法列出此任务的工件。"
+msgstr "无法列出此任务的产物。"
 
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
 #, fuzzy
 msgid "Couldn't load this artifact."
-msgstr "无法加载此工件。"
+msgstr "无法加载此产物。"
 
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 #, fuzzy
@@ -204,12 +204,12 @@ msgstr "无法创建画布"
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 #, fuzzy
 msgid "Couldn't open the artifact"
-msgstr "无法打开工件"
+msgstr "无法打开产物"
 
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
 #, fuzzy
 msgid "Couldn't open this artifact."
-msgstr "无法打开此工件。"
+msgstr "无法打开此产物。"
 
 #: src/renderer/components/artifacts/publish-toasts.ts
 #, fuzzy
@@ -274,7 +274,7 @@ msgstr "删除 v{versionNumber}"
 #: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 #, fuzzy
 msgid "Design agent"
-msgstr "设计智能体"
+msgstr "Design 智能体"
 
 #: src/renderer/components/artifacts/view/ArtifactToolbar.tsx
 #, fuzzy
@@ -295,7 +295,7 @@ msgstr "将任意文件拖放到此处"
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
 #, fuzzy
 msgid "Drop to add it as a note"
-msgstr "松开以添加为笔记"
+msgstr "松开以添加为备注"
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 #, fuzzy
@@ -358,7 +358,7 @@ msgstr "位于 {projectName}。其任务已删除。"
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 #, fuzzy
 msgid "It fills the task window, so your artifacts get the whole screen."
-msgstr "它会填满任务窗口，让你的工件占据整个屏幕。"
+msgstr "它会填满任务窗口，让你的产物占据整个屏幕。"
 
 #: src/renderer/components/artifacts/publish-toasts.ts
 #, fuzzy
@@ -394,7 +394,7 @@ msgstr "新建画布"
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 #, fuzzy
 msgid "No artifacts yet"
-msgstr "暂无工件"
+msgstr "暂无产物"
 
 #: src/renderer/components/artifacts/publish-toasts.ts
 #, fuzzy
@@ -419,7 +419,7 @@ msgstr "备注 {number}"
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
 #, fuzzy
 msgid "Notes"
-msgstr "笔记"
+msgstr "备注"
 
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 #, fuzzy
@@ -520,12 +520,12 @@ msgstr "移除产物"
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
 #, fuzzy
 msgid "Remove note"
-msgstr "移除笔记"
+msgstr "移除备注"
 
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
 #, fuzzy
 msgid "Remove note {number}"
-msgstr "移除笔记 {number}"
+msgstr "移除备注 {number}"
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 #, fuzzy
@@ -597,7 +597,7 @@ msgstr "全部发送"
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
 #, fuzzy
 msgid "Send notes to the agent"
-msgstr "将笔记发送给智能体"
+msgstr "将备注发送给智能体"
 
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
 #, fuzzy
@@ -661,7 +661,7 @@ msgstr "智能体的轮次已结束，但未保存版本。"
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 #, fuzzy
 msgid "The Artifacts view"
-msgstr "工件视图"
+msgstr "产物视图"
 
 #: src/renderer/components/artifacts/publish-toasts.ts
 #, fuzzy
@@ -686,12 +686,12 @@ msgstr "页面已发布，但无法保存其链接。"
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
 #, fuzzy
 msgid "The view lost its link to this artifact."
-msgstr "视图已失去与此工件的连接。"
+msgstr "视图已失去与此产物的连接。"
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 #, fuzzy
 msgid "This artifact has no versions left."
-msgstr "此工件已没有任何版本。"
+msgstr "此产物已没有任何版本。"
 
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
 #, fuzzy

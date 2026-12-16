@@ -1397,7 +1397,7 @@ msgstr "Opis"
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Design agent"
-msgstr "Agent projektowy"
+msgstr "Agent Design"
 
 #: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/tabs/ArtifactsTab.tsx
@@ -1408,7 +1408,7 @@ msgstr "Wytyczne projektowe"
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Designs from the Artifacts view's notes in the background, and unset leaves that to the task's own agent."
-msgstr "Projektuje w tle na podstawie uwag z widoku Artefakty, a bez ustawienia robi to własny agent zadania."
+msgstr "Projektuje w tle na podstawie notatek z widoku Artefakty, a bez ustawienia robi to własny agent zadania."
 
 #: src/renderer/components/settings/tabs/NotificationsTab.tsx
 #, fuzzy
@@ -3730,7 +3730,7 @@ msgstr "System"
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Takes the Artifacts view's notes instead of the task's agent."
-msgstr "Przejmuje uwagi z widoku Artefakty zamiast agenta zadania."
+msgstr "Przejmuje notatki z widoku Artefakty zamiast agenta zadania."
 
 #: src/renderer/components/settings/settings-tabs.ts
 #, fuzzy

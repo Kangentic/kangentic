@@ -7,6 +7,8 @@
  */
 
 import type { WebContents } from 'electron';
+import { isRecord } from '../../../shared/artifacts/canvas-manifest';
+import { frameAt, within } from './board-frames';
 
 /** A stylesheet of the board, in the page's order: one written on the page, or one it links. */
 export interface DrawnStyle {
@@ -29,17 +31,20 @@ export interface DrawnBoard {
   inlineStyles: string[];
   /** Its scripts, to say whether the board does more than draw itself once. */
   scripts: { source: string | null; text: string }[];
-  /** An element a flat copy cannot hold (a frame, a video, a `<canvas>`), or an inline handler. */
+  /** An element a flat copy cannot hold (a frame, a video, a `<canvas>`), an inline handler, or a form that runs a script. */
   needsItsPage: boolean;
 }
 
-/** The token a read leaves where main writes an address or a `style`. Letters and digits, so no escape touches it. */
-export function boardToken(nonce: string, kind: 'reference' | 'style', index: number): string {
-  return `kng${kind}${nonce}n${index}e`;
+/**
+ * Each token a read leaves where main writes an address or a `style`, its kind and its index as
+ * groups. Letters and digits, so no escape touches one.
+ */
+export function boardTokenPattern(nonce: string): RegExp {
+  return new RegExp(`kng(reference|style)${nonce}n(\\d+)e`, 'g');
 }
 
 /**
- * Runs in the board's own frame. The live page is only read: every change is on a copy. `nonce` is
+ * Runs in the board's own frame.The live page is only read: every change is on a copy. `nonce` is
  * Kangentic's own random word of letters and digits.
  */
 export function readBoardScript(nonce: string): string {
@@ -74,7 +79,10 @@ export function readBoardScript(nonce: string): string {
     .map((script) => ({ source: script.getAttribute('src'), text: script.textContent || '' }));
   const handled = [root, body, ...body.querySelectorAll('*')].some((element) => Array.from(element.attributes)
     .some((attribute) => /^on/i.test(attribute.name) && !/^on(load|error)$/i.test(attribute.name)));
-  const needsItsPage = handled || body.localName !== 'body'
+  // A form can run a script too, through its address.
+  const submitsScript = Array.from(body.querySelectorAll('[action], [formaction]')).some((element) => ['action', 'formaction']
+    .some((name) => /^javascript:/i.test((element.getAttribute(name) || '').replace(/[\\u0000-\\u0020]/g, ''))));
+  const needsItsPage = handled || submitsScript || body.localName !== 'body'
     || document.querySelector('iframe, frame, object, embed, canvas, video, audio, portal') !== null
     || Array.from(body.querySelectorAll('*')).some((element) => element.shadowRoot !== null);
 
@@ -143,23 +151,22 @@ export const READ_FRAMES_SCRIPT = `Array.from(document.querySelectorAll('#layer 
 
 const isText = (value: unknown): value is string => typeof value === 'string';
 
-function isRecordValue(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
+/** A size as `getComputedStyle` writes it. It goes into a sheet, so no other text passes. */
+const PIXELS = /^\d+(\.\d+)?px$/;
 
 /** The board came back from its own frame, where its own script ran first, so every field is checked. */
 export function isDrawnBoard(value: unknown): value is DrawnBoard {
-  if (!isRecordValue(value)) return false;
+  if (!isRecord(value)) return false;
   const pairs = (candidate: unknown): boolean => Array.isArray(candidate) && candidate.every((pair) => Array.isArray(pair) && pair.length === 2 && pair.every(isText));
   return pairs(value.rootAttributes) && pairs(value.bodyAttributes)
-    && isText(value.rootFontSize) && isText(value.html)
+    && isText(value.rootFontSize) && PIXELS.test(value.rootFontSize) && isText(value.html)
     && (value.bodyBackground === null || isText(value.bodyBackground))
     && typeof value.plainWhite === 'boolean' && typeof value.needsItsPage === 'boolean'
     && Array.isArray(value.references) && value.references.every(isText)
     && Array.isArray(value.inlineStyles) && value.inlineStyles.every(isText)
-    && Array.isArray(value.styles) && value.styles.every((style) => isRecordValue(style) && isText(style.media)
+    && Array.isArray(value.styles) && value.styles.every((style) => isRecord(style) && isText(style.media)
       && (style.css === null || isText(style.css)) && (style.href === null || isText(style.href)))
-    && Array.isArray(value.scripts) && value.scripts.every((script) => isRecordValue(script) && isText(script.text) && (script.source === null || isText(script.source)));
+    && Array.isArray(value.scripts) && value.scripts.every((script) => isRecord(script) && isText(script.text) && (script.source === null || isText(script.source)));
 }
 
 /** One board of the hidden page: where it was served from, its height, and what its frame answered, or null when it could not be read. */
@@ -179,16 +186,6 @@ const FRAME_ANSWER_MS = 15_000;
 
 const delay = (milliseconds: number): Promise<void> => new Promise((resolve) => { setTimeout(resolve, milliseconds); });
 
-/** `work`, or null once `milliseconds` pass: a script in a frame that went away never settles. */
-async function withinTime(work: Promise<unknown>, milliseconds: number): Promise<unknown> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    return await Promise.race([work, new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), milliseconds); })]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 /**
  * Every board of the canvas the viewer page in `guest` shows, or null when the page did not lay
  * out `expected` boards in time. `nonce` marks the tokens each read leaves in its markup.
@@ -202,12 +199,14 @@ export async function readBoards(guest: WebContents, expected: number, nonce: st
   await delay(SETTLE_MS);
   const frames: unknown = await guest.executeJavaScript(READ_FRAMES_SCRIPT);
   if (!Array.isArray(frames) || frames.length !== expected) return null;
-  const boards: ReadBoard[] = [];
+  const laidOut: { address: string; height: number }[] = [];
   for (const entry of frames as unknown[]) {
-    if (!isRecordValue(entry) || !isText(entry.address) || typeof entry.height !== 'number' || entry.height <= 0) return null;
-    const frame = guest.mainFrame.framesInSubtree.find((candidate) => candidate !== guest.mainFrame && candidate.url === entry.address);
-    const answer = frame ? await withinTime(frame.executeJavaScript(readBoardScript(nonce)), FRAME_ANSWER_MS) : null;
-    boards.push({ address: entry.address, height: entry.height, board: isDrawnBoard(answer) ? answer : null });
+    if (!isRecord(entry) || !isText(entry.address) || typeof entry.height !== 'number' || entry.height <= 0) return null;
+    laidOut.push({ address: entry.address, height: entry.height });
   }
-  return boards;
+  // Asked together, so boards that never answer cost one wait between them.
+  return Promise.all(laidOut.map(async ({ address, height }): Promise<ReadBoard> => {
+    const answer = await within(FRAME_ANSWER_MS, () => frameAt(guest, address)?.executeJavaScript(readBoardScript(nonce)));
+    return { address, height, board: isDrawnBoard(answer) ? answer : null };
+  }));
 }

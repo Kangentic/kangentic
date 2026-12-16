@@ -1397,7 +1397,7 @@ msgstr "Описание"
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Design agent"
-msgstr "Агент-дизайнер"
+msgstr "Агент Design"
 
 #: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/tabs/ArtifactsTab.tsx

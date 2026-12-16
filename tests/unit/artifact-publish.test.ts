@@ -129,6 +129,7 @@ function rig(options: { holdPaste?: boolean; pasteFails?: Error; bindFails?: Err
       store,
       build: async () => built(),
       designAgentSession: async () => 'design-1',
+      inTurn: (paste) => paste(),
       ...overrides,
     }),
   };
@@ -205,6 +206,45 @@ describe('writing the files first', () => {
     test.publisher.onLinks('design-1', [PAGE]);
     await settled();
     expect(test.bound.map((publish) => publish.url)).toEqual([PAGE]);
+  });
+
+  it('lets a note sent meanwhile go first, and the end of that note\'s turn is not its own', async () => {
+    const test = rig();
+    let finishBuild: (build: PublishBuild) => void = () => undefined;
+    let noteIn: () => void = () => undefined;
+    // The note holds the agent's turn when the files are done.
+    const note = new Promise<void>((resolve) => { noteIn = resolve; });
+    const publishing = test.publisher.publish(test.request({
+      build: () => new Promise((resolve) => { finishBuild = resolve; }),
+      inTurn: async (paste) => { await note; await paste(); },
+    }));
+    await settled();
+    const noteTurnStartedAt = test.clock.now;
+    finishBuild(built());
+    await settled();
+    expect(test.pastes).toEqual([]);
+    test.publisher.onLinks('design-1', [OTHER_PAGE]);
+    test.clock.now += 1_000;
+    noteIn();
+    await publishing;
+    expect(test.pastes).toHaveLength(1);
+    test.publisher.onTurnEnded('design-1', noteTurnStartedAt);
+    test.advance(PUBLISH_LINK_GRACE_MS * 2);
+    expect(test.ended).toEqual([]);
+    expect(test.bound).toEqual([]);
+  });
+
+  it('pastes nothing when its agent exits while the request waits its turn', async () => {
+    const test = rig();
+    let turnCame: () => void = () => undefined;
+    const turn = new Promise<void>((resolve) => { turnCame = resolve; });
+    const publishing = test.publisher.publish(test.request({ inTurn: async (paste) => { await turn; await paste(); } }));
+    await settled();
+    test.publisher.onSessionGone('design-1');
+    turnCame();
+    await publishing;
+    expect(test.pastes).toEqual([]);
+    expect(test.ended).toEqual([expect.objectContaining({ failure: 'agent-exited' })]);
   });
 
   it('asks nothing of an agent that exited while they were written', async () => {

@@ -1381,7 +1381,7 @@ msgstr "A projekt oldalsávjának megjelenítése vagy elrejtése."
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Show or hide the task's artifacts over the task window body."
-msgstr "A feladat összetevőinek megjelenítése vagy elrejtése a feladatablak törzse felett."
+msgstr "A feladat artefaktumainak megjelenítése vagy elrejtése a feladatablak törzse felett."
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
@@ -1653,7 +1653,7 @@ msgstr "Ügynökfigyelő be/ki"
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Toggle Artifacts view"
-msgstr "Összetevők nézet be/ki"
+msgstr "Artefaktumok nézet be/ki"
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy

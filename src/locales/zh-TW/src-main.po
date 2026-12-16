@@ -608,7 +608,7 @@ msgstr "Kangentic 無法識別代理「{agentName}」。"
 #: src/main/remote/remote-board-config.ts
 #, fuzzy
 msgid "kangentic.json could not be applied, so the board loaded from the local database. {reason}"
-msgstr "無法套用 kangentic.json,因此已從本機資料庫載入看板。{reason}"
+msgstr "無法套用 kangentic.json，因此已從本機資料庫載入看板。{reason}"
 
 #: src/main/config/board-config-manager.ts
 #, fuzzy
@@ -683,7 +683,7 @@ msgstr "kangentic.json 包含此組建無法讀取的自動化，因此在修正
 #: src/main/remote/remote-board-config.ts
 #, fuzzy
 msgid "kangentic.json is 1 MB or larger, more than Kangentic reads from a host."
-msgstr "kangentic.json 大小達 1 MB 以上,超過 Kangentic 從主機讀取的上限。"
+msgstr "kangentic.json 大小達 1 MB 以上，超過 Kangentic 從主機讀取的上限。"
 
 #: src/main/config/board-config/apply-config.ts
 #, fuzzy

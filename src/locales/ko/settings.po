@@ -1397,7 +1397,7 @@ msgstr "설명"
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Design agent"
-msgstr "디자인 에이전트"
+msgstr "Design 에이전트"
 
 #: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/tabs/ArtifactsTab.tsx
@@ -4381,7 +4381,7 @@ msgstr "에이전트 세션이 예기치 않게 종료될 때. 데스크톱 알�
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "When every task in a workflow reaches Done"
-msgstr "워크플로의 모든 작업이 Done에 도달할 때"
+msgstr "워크플로의 모든 작업이 완료 열에 도달할 때"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -4396,7 +4396,7 @@ msgstr "Kangentic이 응답 대기 중인 에이전트를 일시 중지하는 �
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "When moved to Done"
-msgstr "Done으로 이동 시"
+msgstr "완료로 이동 시"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy

@@ -682,12 +682,12 @@ msgstr "La vista Artefactos"
 #: src/renderer/components/artifacts/publish-toasts.ts
 #, fuzzy
 msgid "The Design agent finished without a link."
-msgstr "El agente de Design terminó sin un enlace."
+msgstr "El agente de diseño terminó sin un enlace."
 
 #: src/renderer/components/artifacts/publish-toasts.ts
 #, fuzzy
 msgid "The Design agent stopped before it published."
-msgstr "El agente de Design se detuvo antes de publicar."
+msgstr "El agente de diseño se detuvo antes de publicar."
 
 #: src/renderer/components/artifacts/view/use-artifact-picture-menu.ts
 #, fuzzy

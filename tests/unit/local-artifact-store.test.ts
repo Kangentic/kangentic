@@ -16,7 +16,7 @@ import { runHostCommand } from '../../src/main/remote/helper/host-command';
 import type { HostCommandAccess } from '../../src/main/remote/host-transfer';
 import { LocalArtifactRefusal, LocalArtifactStore, checkVersionFiles } from '../../src/main/artifacts/local/local-artifact-store';
 import { parseCanvasManifest } from '../../src/shared/artifacts/canvas-manifest';
-import { MAX_ARTIFACT_FILES, MAX_ARTIFACT_VERSION_BYTES, shownPdf, versionsBefore } from '../../src/shared/artifacts/local-artifacts';
+import { MAX_ARTIFACT_FILES, MAX_ARTIFACT_VERSION_BYTES, shownPdf, summarizeLocalArtifact, versionsBefore } from '../../src/shared/artifacts/local-artifacts';
 import { readHostSource, readLocalSource } from '../../src/main/artifacts/local/artifact-source-files';
 
 const TASK_ID = 'e6c16486-2e84-4348-85f6-a36480245a20';
@@ -213,6 +213,22 @@ describe('LocalArtifactStore', () => {
     await restarted.deleteVersions(TASK_ID, artifact.id, [2]);
     expect((await store.get(TASK_ID, artifact.id))?.published).toEqual(published);
     expect(await store.setPublished(TASK_ID, 'zzzzzzzzzzzz', published)).toBeNull();
+  });
+
+  it('keeps a published canvas\'s form and file list through a restart, and the row the view gets leaves the files out', async () => {
+    const { artifact } = await store.saveVersion({ taskId: TASK_ID, name: 'Board', files: canvas() });
+    const published = {
+      url: 'https://claude.ai/public/artifacts/0000aaaa-1111-2222-3333-444455556666', version: 1, form: 'canvas' as const,
+      files: ['canvas.json', 'boards/a.html'], publishedAt: '2026-12-10T00:00:00.000Z',
+    };
+    await store.setPublished(TASK_ID, artifact.id, published);
+    const restarted = new LocalArtifactStore(localArtifactFs(projectPath));
+    const read = await restarted.get(TASK_ID, artifact.id);
+    expect(read?.published).toEqual(published);
+    const { files: _files, ...listed } = published;
+    const summary = summarizeLocalArtifact(read!);
+    expect(summary.published).toEqual(listed);
+    expect(summary.published).not.toHaveProperty('files');
   });
 
   it('takes back the notes of a send that failed, and only those', async () => {

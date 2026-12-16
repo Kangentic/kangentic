@@ -1111,7 +1111,7 @@ msgstr "Popište úkol pro agenta..."
 #: src/renderer/hooks/useProjectRelocation.tsx
 #, fuzzy
 msgid "Design agent"
-msgstr "Návrhový agent"
+msgstr "Agent Design"
 
 #: src/renderer/hooks/useDictation.ts
 #, fuzzy

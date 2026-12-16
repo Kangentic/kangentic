@@ -159,7 +159,7 @@ const HELD_STAGE_LABELS: Record<PasteHeldStage, string> = {
 };
 
 export class PasteSubmitError extends Error {
-  /** `held`: an automated paste the session could not take (see `PasteOptions.automated`). */
+  /** `held`: the session could not take the keys. An automated paste waits for it first (`PasteOptions.automated`); a person's is held only by an exit after the paste. */
   readonly code: 'aborted' | 'timeout' | 'no-submission-evidence' | 'held';
   /** Set on a `no-submission-evidence` throw. */
   readonly facts?: PasteFailureFacts;
@@ -607,6 +607,10 @@ export function createPasteEngine(sessionManager: SessionManager): PasteEngine {
         const settleStart = Date.now();
         const settle = await waitForPasteSettle(sessionManager, sessionId, packet.length, linkedSignal, sessionManager.pasteShownAs(sessionId, safeText.length));
         const settleMs = Date.now() - settleStart;
+        if (settle.reason === 'exited') {
+          const heldReason = 'the session exited';
+          throw new PasteSubmitError('held', `paste-engine: ${source} held before ${HELD_STAGE_LABELS.enter}: ${heldReason}`, { heldReason, heldStage: 'enter' });
+        }
 
         // Send \r through the queue (not writeRaw). The queue's setImmediate-
         // paced drain ships \r in a distinct event-loop tick, which matches

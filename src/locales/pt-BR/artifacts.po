@@ -150,7 +150,7 @@ msgstr "Cancelar"
 #: src/renderer/components/artifacts/view/ArtifactToolbar.tsx
 #, fuzzy
 msgid "Canvas tools"
-msgstr "Ferramentas de tela"
+msgstr "Ferramentas de canvas"
 
 #: src/renderer/components/artifacts/view/ArtifactNoAgentRow.tsx
 #, fuzzy
@@ -281,7 +281,7 @@ msgstr "Excluir v{versionNumber}"
 #: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 #, fuzzy
 msgid "Design agent"
-msgstr "Agente de design"
+msgstr "Agente de Design"
 
 #: src/renderer/components/artifacts/view/ArtifactToolbar.tsx
 #, fuzzy

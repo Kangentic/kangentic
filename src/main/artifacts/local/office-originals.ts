@@ -22,7 +22,8 @@
 
 import path from 'node:path';
 import { strFromU8, unzipSync } from 'fflate';
-import { MAX_TABLE_ROWS, escapeHtml } from './file-originals-shared';
+import { escapeHtml } from '../../shared/escape-html';
+import { MAX_TABLE_ROWS } from './file-originals-shared';
 
 export type OfficeFormat = 'docx' | 'xlsx' | 'pptx';
 

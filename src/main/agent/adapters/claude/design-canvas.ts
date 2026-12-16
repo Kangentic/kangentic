@@ -8,6 +8,7 @@
  */
 
 import path from 'node:path';
+import { escapeHtml } from '../../../shared/escape-html';
 import type { FlatBoard, PublishFile } from '../../shared/artifact-publishing';
 import { cssPieces, cssText, type CssPiece } from '../../shared/css-pieces';
 
@@ -83,10 +84,12 @@ export function boardSheet(css: string): string {
       }
     }
   }
-  return cssText(written.map((piece): CssPiece => (piece.kind === 'string' ? { kind: 'string', text: piece.text.replaceAll('{{', '\\7b \\7b ') } : piece)))
-    // `{{ }}` is a hole the type fills in, and `</style` would end the sheet.
-    .replaceAll('{{', '{ {')
-    .replaceAll('</', '<\\/');
+  return inStyleElement(cssText(written.map((piece): CssPiece => (piece.kind === 'string' ? { kind: 'string', text: piece.text.replaceAll('{{', '\\7b \\7b ') } : piece))));
+}
+
+/** CSS as a `<style>` of the type holds it: `{{ }}` is a hole the type fills in, and `</style` would end the sheet. */
+function inStyleElement(css: string): string {
+  return css.replaceAll('{{', '{ {').replaceAll('</', '<\\/');
 }
 
 const FONT_TYPES = new Map([['.woff2', 'font/woff2'], ['.woff', 'font/woff'], ['.ttf', 'font/ttf'], ['.otf', 'font/otf']]);
@@ -110,10 +113,6 @@ function withFontsInside(css: string, fonts: ReadonlyMap<string, string>): strin
   return cssText(cssPieces(css).map((piece): CssPiece => (piece.kind === 'url' ? { kind: 'url', address: fonts.get(piece.address) ?? piece.address } : piece)));
 }
 
-function escaped(text: string): string {
-  return text.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
-}
-
 /** Markup with no `{{`, which the type would fill in. The space between them takes no room. */
 function withoutHoles(html: string): string {
   return html.replaceAll('{{', '{&#8203;{');
@@ -123,22 +122,22 @@ function withoutHoles(html: string): string {
 function attributeList(pairs: FlatBoard['rootAttributes'], declarations: string): string {
   const own = pairs.filter(([name]) => /^[a-z_][\w:.-]*$/i.test(name) && name.toLowerCase() !== 'style');
   const style = pairs.find(([name]) => name.toLowerCase() === 'style')?.[1].trim().replace(/;?$/, ';') ?? '';
-  return withoutHoles([...own, ['style', `${style}${declarations}`] as const].map(([name, value]) => ` ${name}="${escaped(value)}"`).join(''));
+  return withoutHoles([...own, ['style', `${style}${declarations}`] as const].map(([name, value]) => ` ${name}="${escapeHtml(value)}"`).join(''));
 }
 
 function boardFile(board: FlatBoard, fonts: ReadonlyMap<string, string>, width: number, height: number): string {
   const rules = [
     PAGE_STYLES,
     // `rem` counts in the document's own font size, which is the type's page here.
-    `html{font-size:${board.rootFontSize}!important}`,
+    inStyleElement(`html{font-size:${board.rootFontSize}!important}`),
     boardSheet(withFontsInside(board.css, fonts)),
   ];
   // A browser spreads a body's background over the whole page. Here the root is the whole page.
   const background = board.bodyBackground ?? (board.plainWhite ? '#ffffff' : null);
-  if (background !== null) rules.push(`${ROOT_ELEMENT}{background:${background}!important}${BODY_ELEMENT}{background:none!important}`);
+  if (background !== null) rules.push(inStyleElement(`${ROOT_ELEMENT}{background:${background}!important}${BODY_ELEMENT}{background:none!important}`));
   const preview = JSON.stringify({ $preview: { width, height } });
   return [
-    `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${withoutHoles(escaped(board.title))}</title>`,
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${withoutHoles(escapeHtml(board.title))}</title>`,
     `<script src="./support.js"></script></head><body><x-dc><helmet><style>${rules.join('\n')}</style></helmet>`,
     `<${ROOT_ELEMENT} ${ROOT_MARK}=""${attributeList(board.rootAttributes, `width:${width}px;height:${height}px`)}>`
       + `<${BODY_ELEMENT}${attributeList(board.bodyAttributes, '')}>${withoutHoles(board.html)}</${BODY_ELEMENT}></${ROOT_ELEMENT}>`,
@@ -181,7 +180,7 @@ export function designCanvasFiles(title: string, boards: readonly FlatBoard[]): 
   };
   const written = [
     { path: DESIGN_CANVAS_INDEX, bytes: Buffer.from(`${JSON.stringify(index, null, 2)}\n`, 'utf8') },
-    ...[...files].map(([path, bytes]) => ({ path, bytes })),
+    ...[...files].map(([filePath, bytes]) => ({ path: filePath, bytes })),
   ];
   const indexBytes = written[0].bytes.length;
   const fits = written.length <= MAX_CANVAS_FILES && written.slice(1).every((file) => file.bytes.length + indexBytes <= DESIGN_UPLOAD_BYTES);

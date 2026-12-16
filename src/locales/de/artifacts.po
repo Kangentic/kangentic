@@ -766,7 +766,7 @@ msgstr "Was soll hier geändert werden?"
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 #, fuzzy
 msgid "Without leaving the canvas."
-msgstr "Ohne die Arbeitsfläche zu verlassen."
+msgstr "Ohne das Canvas zu verlassen."
 
 #: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 #, fuzzy

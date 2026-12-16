@@ -1375,7 +1375,7 @@ msgstr "此任务位于「待办」列。请将其移至其他列以启动其智
 #: src/shared/git/worktree-refusals.ts
 #, fuzzy
 msgid "This task's agent runs on a remote server."
-msgstr "此任务的代理在远程服务器上运行。"
+msgstr "此任务的智能体在远程服务器上运行。"
 
 #: src/shared/automations/automation-manifest.ts
 msgctxt "automation field"

@@ -388,7 +388,7 @@ msgstr "Concluída"
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Draw on the canvas"
-msgstr "Desenhar na tela"
+msgstr "Desenhar no canvas"
 
 #: src/shared/dictation/dictation-languages.ts
 #, fuzzy
@@ -1282,7 +1282,7 @@ msgstr "Pesquisa na saída do terminal em foco, tirando esta tecla de qualquer p
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Select on the canvas"
-msgstr "Selecionar na tela"
+msgstr "Selecionar no canvas"
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy

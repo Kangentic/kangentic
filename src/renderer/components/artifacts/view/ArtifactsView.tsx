@@ -5,7 +5,6 @@ import { Trans, useLingui } from '@lingui/react/macro';
 import { plural } from '@lingui/core/macro';
 import { useKeybinding } from '../../../hooks/useKeybinding';
 import { useSessionStore } from '../../../stores/session-store';
-import type { ArtifactsTypedText } from '../../../stores/session-store/task-changes-panel-slice';
 import { artifactSendKey, artifactStillKey, localArtifactsKey, useLocalArtifactsStore, type ArtifactSendOnItsWay } from '../../../stores/local-artifacts-store';
 import { useConfigStore, shownTheme } from '../../../stores/config-store';
 import { useArtifactAgent, type ArtifactAgent } from './artifact-agent';
@@ -399,16 +398,9 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
   const [editing, setEditing] = useState(keptText?.editing ?? null);
   const [markCount, setMarkCount] = useState(0);
   const [message, setMessage] = useState(keptText?.message ?? '');
-  const typedRef = useRef<ArtifactsTypedText>({ message, markText, editing });
-  useLayoutEffect(() => {
-    typedRef.current = { message, markText, editing };
-  }, [message, markText, editing]);
   useEffect(() => {
     useSessionStore.getState().setArtifactsTyped(taskId, artifactId, { message, markText, editing }, projectId);
   }, [taskId, artifactId, projectId, message, markText, editing]);
-  useEffect(() => () => {
-    useSessionStore.getState().setArtifactsTyped(taskId, artifactId, typedRef.current, projectId);
-  }, [taskId, artifactId, projectId]);
   /** The element the newest pick added to the waiting mark, which a double click takes back. */
   const lastAddedPickRef = useRef<{ board: number; selector: string; before: ArtifactNotesDraft } | null>(null);
 
@@ -645,11 +637,11 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
       else {
         await store.deleteArtifact(projectId, task.id, artifact.id);
         setDraft(EMPTY_NOTES_DRAFT);
-        // Its typed text goes with it. The ref too: the view can unmount before it renders again.
+        // Its typed text goes with it. The store too: the view can unmount before it renders again.
         setMessage('');
         setMarkText('');
         setEditing(null);
-        typedRef.current = { message: '', markText: '', editing: null };
+        useSessionStore.getState().setArtifactsTyped(task.id, artifact.id, { message: '', markText: '', editing: null }, projectId);
       }
       if (request.kind === 'version' && picked === request.version) setPicked(null);
     } catch (error) {

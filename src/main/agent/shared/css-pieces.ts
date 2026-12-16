@@ -95,7 +95,7 @@ export function cssPieces(css: string): CssPiece[] {
 }
 
 /** An address as a quoted `url()`. */
-export function cssUrl(address: string): string {
+function cssUrl(address: string): string {
   return `url("${address.replace(/["\\\n\r]/g, (character) => `\\${character.charCodeAt(0).toString(16)} `)}")`;
 }
 
@@ -105,4 +105,52 @@ export function cssText(pieces: readonly CssPiece[]): string {
     if (piece.kind === 'comment') return '/**/';
     return piece.kind === 'url' ? cssUrl(piece.address) : piece.text;
   }).join('');
+}
+
+/** The sheet's text with each block it leaves open closed, so it does not swallow the sheet after it. */
+export function closedCssText(pieces: readonly CssPiece[]): string {
+  let open = 0;
+  for (const piece of pieces) {
+    if (piece.kind !== 'text') continue;
+    for (const character of piece.text) {
+      if (character === '{') open += 1;
+      else if (character === '}') open = Math.max(0, open - 1);
+    }
+  }
+  return cssText(pieces) + '}'.repeat(open);
+}
+
+const OPENS_IMPORT = /@import\s*$/i;
+const OPENS_CHARSET = /@charset\s*$/i;
+
+/**
+ * A sheet with each `@import` replaced by the text `read` gives for its address and for what
+ * follows it up to the `;`, which says when it applies. Its `@charset` is dropped, since the text
+ * is already read.
+ */
+export async function withImportsRead(sheet: readonly CssPiece[], read: (address: string, condition: string) => Promise<string>): Promise<CssPiece[]> {
+  const pieces = [...sheet];
+  const written: CssPiece[] = [];
+  for (let index = 0; index < pieces.length; index += 1) {
+    const piece = pieces[index];
+    const next = pieces[index + 1];
+    const opensImport = piece.kind === 'text' && OPENS_IMPORT.test(piece.text) && (next?.kind === 'string' || next?.kind === 'url');
+    const opensCharset = piece.kind === 'text' && OPENS_CHARSET.test(piece.text) && next?.kind === 'string';
+    if (piece.kind !== 'text' || (!opensImport && !opensCharset)) {
+      written.push(piece);
+      continue;
+    }
+    const after = pieces[index + 2];
+    const tail = after?.kind === 'text' ? after.text : '';
+    const end = tail.indexOf(';');
+    if (after?.kind === 'text') pieces[index + 2] = { kind: 'text', text: end === -1 ? '' : tail.slice(end + 1) };
+    index += 1;
+    written.push({ kind: 'text', text: piece.text.replace(opensImport ? OPENS_IMPORT : OPENS_CHARSET, '') });
+    if (!opensImport) continue;
+    // A string is read as the `url()` it stands for, so its escapes are read too.
+    const [source] = next.kind === 'string' ? cssPieces(`url(${next.text})`) : [next];
+    const condition = (end === -1 ? tail : tail.slice(0, end)).trim();
+    written.push({ kind: 'text', text: source.kind === 'url' ? `${await read(source.address, condition)}\n` : '\n' });
+  }
+  return written;
 }

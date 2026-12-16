@@ -2030,7 +2030,7 @@ msgstr "Hexa színérték"
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
 msgid "Hide artifacts"
-msgstr "Összetevők elrejtése"
+msgstr "Artefaktumok elrejtése"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
@@ -3524,7 +3524,7 @@ msgstr "Mind a(z) {callCount} megjelenítése"
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
 msgid "Show artifacts"
-msgstr "Összetevők megjelenítése"
+msgstr "Artefaktumok megjelenítése"
 
 #: src/renderer/components/dialogs/task-detail/changes/DiffViewOptionsMenu.tsx
 #, fuzzy
@@ -4090,7 +4090,7 @@ msgstr "Teendő"
 #: src/renderer/components/dialogs/task-detail/ArtifactsHeaderButton.tsx
 #, fuzzy
 msgid "Toggle artifacts"
-msgstr "Összetevők megjelenítése/elrejtése"
+msgstr "Artefaktumok megjelenítése/elrejtése"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy

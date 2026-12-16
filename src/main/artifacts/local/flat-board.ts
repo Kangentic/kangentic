@@ -7,9 +7,10 @@
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import type { FlatBoard, PublishFile } from '../../agent/shared/artifact-publishing';
-import { cssPieces, cssText, type CssPiece } from '../../agent/shared/css-pieces';
+import { closedCssText, cssPieces, cssText, withImportsRead, type CssPiece } from '../../agent/shared/css-pieces';
 import { boardHeightReporter } from '../../../artifact-viewer/board-height-reporter';
-import { boardToken, type DrawnBoard, type ReadBoard } from './drawn-boards';
+import { escapeHtml } from '../../shared/escape-html';
+import { boardTokenPattern, type DrawnBoard, type ReadBoard } from './drawn-boards';
 
 export interface FlatBoardInput {
   title: string;
@@ -75,25 +76,9 @@ function dataAddress(address: string): { type: string; bytes: Buffer } | null {
   return { type, bytes: parameters.includes('base64') ? Buffer.from(bytes.toString('latin1'), 'base64') : bytes };
 }
 
-function attributeText(value: string): string {
-  return value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
-}
-
-/** The sheet's text with each block it leaves open closed, so it does not swallow the sheet after it. */
-function closedSheet(pieces: readonly CssPiece[]): string {
-  let open = 0;
-  for (const piece of pieces) {
-    if (piece.kind !== 'text') continue;
-    for (const character of piece.text) {
-      if (character === '{') open += 1;
-      else if (character === '}') open = Math.max(0, open - 1);
-    }
-  }
-  return cssText(pieces) + '}'.repeat(open);
-}
-
 class BoardFiles {
   private readonly byPath = new Map<string, PublishFile>();
+  private readonly keptFiles = new Map<string, Promise<string | null>>();
   /** `/a/<token>/<version>/` on the server the board came from. */
   private readonly root: string;
 
@@ -143,46 +128,37 @@ class BoardFiles {
     }
     // The view loads nothing from anywhere else, so a copy that did would not be the board.
     const served = this.served(written, base);
-    const bytes = served ? await this.read(served.file) : null;
-    return served && bytes ? this.keep(bytes, path.posix.extname(served.file).toLowerCase()) + served.hash : NO_FILE;
+    const kept = served ? await this.keptFile(served.file) : null;
+    return served && kept ? kept + served.hash : NO_FILE;
+  }
+
+  /** Where the version's file went, read once however often the board names it: on a host, a read is a round trip. */
+  private keptFile(file: string): Promise<string | null> {
+    let kept = this.keptFiles.get(file);
+    if (!kept) {
+      kept = this.read(file).then((bytes) => (bytes ? this.keep(bytes, path.posix.extname(file).toLowerCase()) : null));
+      this.keptFiles.set(file, kept);
+    }
+    return kept;
   }
 }
 
 /** A picture named by a bare string, which only a full parser tells from any other string. */
 const NAMES_PICTURE_BY_STRING = /image-set\(\s*["']/i;
-const OPENS_IMPORT = /@import\s*$/i;
-const OPENS_CHARSET = /@charset\s*$/i;
 
 /** One sheet's text with its imports read in, each address moved and its `@charset` dropped. */
 async function flatSheet(css: string, base: string, files: BoardFiles, depth: number): Promise<string> {
   if (NAMES_PICTURE_BY_STRING.test(css)) throw new KeepsItsPage();
-  const pieces = cssPieces(css);
-  const written: CssPiece[] = [];
-  for (let index = 0; index < pieces.length; index += 1) {
-    const piece = pieces[index];
-    const next = pieces[index + 1];
-    const opensImport = piece.kind === 'text' && OPENS_IMPORT.test(piece.text) && (next?.kind === 'string' || next?.kind === 'url');
-    const opensCharset = piece.kind === 'text' && OPENS_CHARSET.test(piece.text) && next?.kind === 'string';
-    if (piece.kind !== 'text' || (!opensImport && !opensCharset)) {
-      written.push(piece.kind === 'url' ? { kind: 'url', address: await files.moved(piece.address, base) } : piece);
-      continue;
-    }
-    // What follows the address up to its `;` says when the import applies.
-    const after = pieces[index + 2];
-    const tail = after?.kind === 'text' ? after.text : '';
-    const end = tail.indexOf(';');
-    if (after?.kind === 'text') pieces[index + 2] = { kind: 'text', text: end === -1 ? '' : tail.slice(end + 1) };
-    index += 1;
-    written.push({ kind: 'text', text: piece.text.replace(opensImport ? OPENS_IMPORT : OPENS_CHARSET, '') });
-    if (!opensImport) continue;
-    const condition = (end === -1 ? tail : tail.slice(0, end)).trim();
+  const pieces = await withImportsRead(cssPieces(css), async (address, condition) => {
     if (/\b(layer|supports)\b/i.test(condition)) throw new KeepsItsPage();
-    // A string is read as the `url()` it stands for, so its escapes are read too.
-    const [source] = next.kind === 'string' ? cssPieces(`url(${next.text})`) : [next];
-    const imported = source.kind === 'url' ? await linkedSheet(source.address, base, files, depth + 1) : '';
-    written.push({ kind: 'text', text: condition === '' ? `${imported}\n` : `@media ${condition}{${imported}}\n` });
-  }
-  return closedSheet(written);
+    const imported = await linkedSheet(address, base, files, depth + 1);
+    return condition === '' ? imported : `@media ${condition}{${imported}}`;
+  });
+  return closedCssText(await movedPieces(pieces, base, files));
+}
+
+async function movedPieces(pieces: readonly CssPiece[], base: string, files: BoardFiles): Promise<CssPiece[]> {
+  return Promise.all(pieces.map(async (piece): Promise<CssPiece> => (piece.kind === 'url' ? { kind: 'url', address: await files.moved(piece.address, base) } : piece)));
 }
 
 /** A sheet by its address: one of the version's files, or nothing, since the view loads no other. */
@@ -200,9 +176,7 @@ async function linkedSheet(address: string, base: string, files: BoardFiles, dep
 /** A `style` attribute's text, or a computed value, with each address moved. */
 async function flatDeclarations(declarations: string, files: BoardFiles): Promise<string> {
   if (NAMES_PICTURE_BY_STRING.test(declarations)) throw new KeepsItsPage();
-  const pieces = await Promise.all(cssPieces(declarations).map(async (piece): Promise<CssPiece> =>
-    (piece.kind === 'url' ? { kind: 'url', address: await files.moved(piece.address, files.boardAddress) } : piece)));
-  return cssText(pieces);
+  return cssText(await movedPieces(cssPieces(declarations), files.boardAddress, files));
 }
 
 /** Whether a script of the board does more than build the picture. Kangentic's own, which the server adds, does not count. */
@@ -237,14 +211,10 @@ async function flatten(input: FlatBoardInput, board: DrawnBoard): Promise<FlatBo
     sheets.push(media === '' || media.toLowerCase() === 'all' ? css : `@media ${media}{${css}}`);
   }
 
-  let { html } = board;
-  // Split and joined, since an address can hold what `replace` reads as a pattern.
-  for (const [index, reference] of board.references.entries()) {
-    html = html.split(boardToken(input.nonce, 'reference', index)).join(attributeText(await files.moved(reference, files.boardAddress)));
-  }
-  for (const [index, declarations] of board.inlineStyles.entries()) {
-    html = html.split(boardToken(input.nonce, 'style', index)).join(attributeText(await flatDeclarations(declarations, files)));
-  }
+  const written: Record<'reference' | 'style', string[]> = { reference: [], style: [] };
+  for (const reference of board.references) written.reference.push(escapeHtml(await files.moved(reference, files.boardAddress)));
+  for (const declarations of board.inlineStyles) written.style.push(escapeHtml(await flatDeclarations(declarations, files)));
+  const html = board.html.replace(boardTokenPattern(input.nonce), (token, kind: 'reference' | 'style', index: string) => written[kind][Number(index)] ?? token);
   const attributes = (pairs: readonly [string, string][]): Promise<[string, string][]> => Promise.all(pairs.map(async ([name, value]): Promise<[string, string]> =>
     [name, name.toLowerCase() === 'style' ? await flatDeclarations(value, files) : value]));
 

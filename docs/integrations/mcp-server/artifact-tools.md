@@ -12,9 +12,12 @@ sources:
   - resource: src/main/artifacts/local/artifact-publish-wiring.ts
   - resource: src/main/artifacts/local/publish-build.ts
   - resource: src/main/artifacts/local/drawn-boards.ts
+  - resource: src/main/artifacts/local/board-frames.ts
+  - resource: src/main/artifacts/local/shown-picture.ts
   - resource: src/main/artifacts/local/flat-board.ts
   - resource: src/main/artifacts/local/stacked-page.ts
   - resource: src/main/agent/shared/artifact-publishing.ts
+  - resource: src/main/agent/shared/css-pieces.ts
   - resource: src/main/agent/adapters/claude/artifact-publishing.ts
   - resource: src/main/agent/adapters/claude/design-canvas.ts
   - resource: src/main/artifacts/local/artifact-source-files.ts

@@ -195,13 +195,15 @@ export function registerLocalArtifactHandlers(context: IpcContext): void {
   });
 
   // Resolves once the request is in the Design agent's terminal; the outcome is ARTIFACTS_PUBLISH_ENDED.
-  // Queued behind the task's earlier sends, so it never pastes into the middle of one.
+  // The agent's start and the paste each take their turn behind the task's earlier sends, so it never
+  // pastes into the middle of one. The files are written between the two, where no note waits for them.
   ipcMain.handle(IPC.ARTIFACTS_PUBLISH, async (_event, taskId: unknown, artifactId: unknown, version: unknown, projectId: unknown): Promise<void> => {
     const scope = scopeOf(context, projectId, taskId);
     const validArtifactId = artifactIdOf(artifactId);
     const number = versionOf(version);
     const publishing = designAgentPublishing(context, scope.projectId);
-    await inDeliveryOrder(scope.projectId, scope.taskId, () => activeArtifactPublisher().publish({
+    const inTurn = <Result>(run: () => Promise<Result>): Promise<Result> => inDeliveryOrder(scope.projectId, scope.taskId, run);
+    await activeArtifactPublisher().publish({
       projectId: scope.projectId,
       taskId: scope.taskId,
       artifactId: validArtifactId,
@@ -221,8 +223,9 @@ export function registerLocalArtifactHandlers(context: IpcContext): void {
           unfinished,
         });
       }),
-      designAgentSession: () => designAgentSessionFor(context, scope.projectId, scope.taskId),
-    }));
+      designAgentSession: () => inTurn(() => designAgentSessionFor(context, scope.projectId, scope.taskId)),
+      inTurn,
+    });
   });
 
   ipcMain.handle(IPC.ARTIFACTS_PUBLISHING, (_event, taskId: unknown, projectId: unknown): ArtifactPublishing[] => {

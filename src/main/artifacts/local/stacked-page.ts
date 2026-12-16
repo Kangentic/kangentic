@@ -6,6 +6,7 @@
  */
 
 import { MAX_BOARD_HEIGHT } from '../../../artifact-viewer/view-math';
+import { escapeHtml } from '../../shared/escape-html';
 
 /** The folder the version's files are in, beside the page. */
 export const STACKED_BOARDS_FOLDER = 'boards';
@@ -16,10 +17,6 @@ export interface StackedBoard {
   title: string;
   width: number;
   height: number;
-}
-
-function escaped(text: string): string {
-  return text.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 }
 
 const LIGHT = '--background:#f4f4f5;--dot:#d4d4d8;--foreground:#18181b;--border:#d4d4d8;color-scheme:light;';
@@ -75,13 +72,13 @@ export function stackedPage(name: string, boards: readonly StackedBoard[]): stri
   const sections = boards.map((board) => {
     const source = [STACKED_BOARDS_FOLDER, ...board.file.split('/')].map(encodeURIComponent).join('/');
     const height = Math.ceil(board.height);
-    return `<section><h2>${escaped(board.title)}</h2><div class="frame" style="width:${board.width}px;height:${height}px">`
-      + `<iframe src="${source}" title="${escaped(board.title)}" width="${board.width}" height="${height}" scrolling="no" loading="lazy"></iframe></div></section>`;
+    return `<section><h2>${escapeHtml(board.title)}</h2><div class="frame" style="width:${board.width}px;height:${height}px">`
+      + `<iframe src="${source}" title="${escapeHtml(board.title)}" width="${board.width}" height="${height}" scrolling="no" loading="lazy"></iframe></div></section>`;
   });
   return [
     '<!doctype html>',
     '<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">',
-    `<title>${escaped(name)}</title>`,
+    `<title>${escapeHtml(name)}</title>`,
     `<style>${STYLES}</style></head><body><main>`,
     ...sections,
     `</main><script>${FIT_SCRIPT}</script></body></html>`,
