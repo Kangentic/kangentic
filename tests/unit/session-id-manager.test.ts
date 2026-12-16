@@ -1,13 +1,14 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { SessionIdManager, type SessionIdCaptureSource } from '../../src/main/pty/lifecycle/session-id-manager';
 import { AGENT_START_CEILING_MS } from '../../src/main/pty/lifecycle/agent-output-tracker';
-import type { AgentParser } from '../../src/shared/types';
+import type { AgentParser, StoredCliTarget } from '../../src/shared/types';
 
 function makeAdapter(sessionIdStrategy: Partial<{
   fromOutput: (data: string) => string | null;
   fromFilesystem: (input: { spawnedAt: Date; cwd: string; shouldContinue?: () => boolean }) => Promise<string | null>;
   fromHook: (hookContext: string) => string | null;
   filesystemMatchWithinSpawnWindow: boolean;
+  conversationStartsAtFirstPrompt: boolean;
 }>): AgentParser {
   return {
     detectFirstOutput: (data: string) => data.length > 0,
@@ -19,6 +20,7 @@ function makeAdapter(sessionIdStrategy: Partial<{
         fromFilesystem: sessionIdStrategy.fromFilesystem,
         fromHook: sessionIdStrategy.fromHook,
         filesystemMatchWithinSpawnWindow: sessionIdStrategy.filesystemMatchWithinSpawnWindow,
+        conversationStartsAtFirstPrompt: sessionIdStrategy.conversationStartsAtFirstPrompt,
       },
     },
   } as unknown as AgentParser;
@@ -580,6 +582,248 @@ describe('SessionIdManager', () => {
       const { typedLineRanAt } = scan.mock.calls[0][0] as { typedLineRanAt: () => Date | null };
       lineRanAt.set('s1', Number.NaN);
       expect(typedLineRanAt()).toBeNull();
+    });
+  });
+
+  // A hook-less Codex gets its id only from the folder scan, and a group started together in one
+  // folder each dropped its match for good, so none ever got an id (Sentry DESKTOP-36, GitHub
+  // #1291). The scan here is a stand-in for Codex's: it polls, skips a claimed file, keeps to its
+  // own window, and asks the manager about each file. The real one runs in codex-adapter.test.ts.
+  describe('init with filesystem strategy: a scan that asks whether a file may be another session\'s', () => {
+    type ScanOptions = Parameters<NonNullable<NonNullable<NonNullable<AgentParser['runtime']>['sessionId']>['fromFilesystem']>>[0];
+    const CEILING_MS = SessionIdManager.CAPTURE_CEILING_MS;
+    let files: Array<{ id: string; stampedAt: number }>;
+    let prompted: Set<string>;
+    let spawnedAtOf: Map<string, number>;
+    let outcomes: Array<{ sessionId: string; filesystemScan: string }>;
+    let judged: SessionIdManager;
+
+    beforeEach(() => {
+      files = [];
+      prompted = new Set();
+      spawnedAtOf = new Map();
+      outcomes = [];
+      judged = new SessionIdManager({
+        hasAgentSessionId: (id) => capturedIds.has(id),
+        notifyAgentSessionId: (id, capturedId, source) => {
+          capturedIds.set(id, capturedId);
+          judged.noteCaptured(id, source);
+        },
+        sessionExists: (id) => existingSessions.has(id),
+        agentSessionIdOf: (id) => capturedIds.get(id) ?? null,
+        claimedSessionIdsBesides: (id) => new Set([...capturedIds].filter(([holder]) => holder !== id).map(([, held]) => held)),
+        mayHaveBeenPrompted: (id) => prompted.has(id),
+        onCaptureOutcome: (sessionId, outcome) => { outcomes.push({ sessionId, filesystemScan: outcome.filesystemScan }); },
+      });
+    });
+
+    async function pollFiles(options: ScanOptions): Promise<string | null> {
+      const spawnedAt = options.spawnedAt.getTime();
+      for (;;) {
+        for (const file of files) {
+          if (options.claimedSessionIds?.().has(file.id)) continue;
+          if (file.stampedAt < spawnedAt - 1_000 || file.stampedAt > spawnedAt + 30_000) continue;
+          if (options.mayBeAnotherSessions?.({ agentSessionId: file.id, startedAt: new Date(file.stampedAt) })) continue;
+          return file.id;
+        }
+        if (Date.now() - spawnedAt > CEILING_MS - 2_000) return null;
+        await new Promise((resolve) => setTimeout(resolve, 1_000));
+        if (!options.shouldContinue?.()) return null;
+      }
+    }
+
+    function startCodex(sessionId: string): void {
+      existingSessions.add(sessionId);
+      spawnedAtOf.set(sessionId, Date.now());
+      judged.init(
+        sessionId,
+        makeAdapter({ fromFilesystem: pollFiles, filesystemMatchWithinSpawnWindow: true, conversationStartsAtFirstPrompt: true }),
+        '/project',
+        'codex',
+      );
+    }
+
+    /** Codex writes the file at the first turn, stamped with its launch. */
+    function firstTurn(sessionId: string): void {
+      prompted.add(sessionId);
+      files.push({ id: `${sessionId}-id`, stampedAt: spawnedAtOf.get(sessionId)! + 300 });
+    }
+
+    function close(sessionId: string): void {
+      judged.removeSession(sessionId);
+      existingSessions.delete(sessionId);
+    }
+
+    function dropWarnings(): string[] {
+      return warnSpy.mock.calls.map((call) => String(call[0])).filter((message) => message.includes('Dropped a session ID'));
+    }
+
+    it.each([
+      { first: 'a', second: 'b' },
+      { first: 'b', second: 'a' },
+    ])('gives two sessions started 18 s apart their own ids when $first is typed into first', async ({ first, second }) => {
+      startCodex('a');
+      await vi.advanceTimersByTimeAsync(18_000);
+      startCodex('b');
+      await vi.advanceTimersByTimeAsync(10_000);
+      firstTurn(first);
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect([...capturedIds]).toEqual([[first, `${first}-id`]]);
+      firstTurn(second);
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(Object.fromEntries(capturedIds)).toEqual({ a: 'a-id', b: 'b-id' });
+    });
+
+    it('gives the sessions at 0 s and 51 s their ids, and the three prompted at 69 s none', async () => {
+      startCodex('a');
+      await vi.advanceTimersByTimeAsync(51_000);
+      startCodex('b');
+      await vi.advanceTimersByTimeAsync(18_000);
+      for (const sessionId of ['c', 'd', 'e']) startCodex(sessionId);
+      await vi.advanceTimersByTimeAsync(5_000);
+      for (const sessionId of ['b', 'c', 'd', 'e', 'a']) firstTurn(sessionId);
+      await vi.advanceTimersByTimeAsync(CEILING_MS);
+      expect(Object.fromEntries(capturedIds)).toEqual({ a: 'a-id', b: 'b-id' });
+    });
+
+    it('gives the only prompted one of three started together its id, and nobody else', async () => {
+      for (const sessionId of ['a', 'b', 'c']) startCodex(sessionId);
+      await vi.advanceTimersByTimeAsync(20_000);
+      firstTurn('b');
+      await vi.advanceTimersByTimeAsync(CEILING_MS);
+      expect([...capturedIds]).toEqual([['b', 'b-id']]);
+    });
+
+    it('gives the last of three its id once the other two hold theirs', async () => {
+      for (const sessionId of ['a', 'b', 'c']) startCodex(sessionId);
+      for (const sessionId of ['a', 'b', 'c']) firstTurn(sessionId);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(capturedIds.size).toBe(0);
+      // Their ids arrive another way, such as the exit summary.
+      capturedIds.set('a', 'a-id');
+      capturedIds.set('b', 'b-id');
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(capturedIds.get('c')).toBe('c-id');
+    });
+
+    it('gives neither of two prompted sessions an id when they started together, and says so once each', async () => {
+      startCodex('a');
+      startCodex('b');
+      firstTurn('a');
+      prompted.add('b');
+      await vi.advanceTimersByTimeAsync(CEILING_MS);
+      expect(capturedIds.size).toBe(0);
+      expect(dropWarnings()).toHaveLength(2);
+    });
+
+    // Input reaches main as an event. A file seen on the same pass as a sibling that reads as never
+    // prompted may be that sibling's, with its event still on the way.
+    it('does not take a sibling\'s file when the sibling\'s input is recorded just after the file is seen', async () => {
+      startCodex('a');
+      startCodex('b');
+      prompted.add('a');
+      files.push({ id: 'b-id', stampedAt: Date.now() + 300 });
+      // The scans poll each second, so this is past the pass that first sees the file and before the next.
+      await vi.advanceTimersByTimeAsync(1_500);
+      expect(capturedIds.size).toBe(0);
+      prompted.add('b');
+      await vi.advanceTimersByTimeAsync(CEILING_MS);
+      expect(capturedIds.size).toBe(0);
+    });
+
+    it('never hands over the file of a sibling closed with no id', async () => {
+      startCodex('a');
+      await vi.advanceTimersByTimeAsync(10_000);
+      startCodex('b');
+      prompted.add('a');
+      firstTurn('b');
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(capturedIds.size).toBe(0);
+      close('b');
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(capturedIds.size).toBe(0);
+      // Its own file is still its own.
+      firstTurn('a');
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect([...capturedIds]).toEqual([['a', 'a-id']]);
+    });
+
+    it('never gives a session nobody prompted the file of a sibling closed before any scan saw it', async () => {
+      startCodex('a');
+      startCodex('b');
+      await vi.advanceTimersByTimeAsync(5_200);
+      firstTurn('b');
+      close('b');
+      await vi.advanceTimersByTimeAsync(CEILING_MS);
+      expect(capturedIds.size).toBe(0);
+    });
+
+    it('takes its own file once a sibling that got its own id first is closed', async () => {
+      startCodex('a');
+      startCodex('b');
+      firstTurn('a');
+      firstTurn('b');
+      await vi.advanceTimersByTimeAsync(5_000);
+      capturedIds.set('b', 'b-id');
+      judged.noteCaptured('b', 'output');
+      close('b');
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(capturedIds.get('a')).toBe('a-id');
+    });
+
+    // A sibling with a draft and no turn. The launches alone tell these two apart, as before.
+    it('keeps the match of a session started over a minute after a sibling that was typed into', async () => {
+      startCodex('a');
+      prompted.add('a');
+      await vi.advanceTimersByTimeAsync(61_000);
+      startCodex('b');
+      firstTurn('b');
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect([...capturedIds]).toEqual([['b', 'b-id']]);
+    });
+
+    it('reads a scan that ended, or is reported, with a file still in doubt as dropped', async () => {
+      startCodex('a');
+      startCodex('b');
+      firstTurn('a');
+      firstTurn('b');
+      await vi.advanceTimersByTimeAsync(31_000);
+      close('b');
+      await vi.advanceTimersByTimeAsync(CEILING_MS);
+      expect(outcomes).toEqual([
+        { sessionId: 'b', filesystemScan: 'dropped' },
+        { sessionId: 'a', filesystemScan: 'dropped' },
+      ]);
+    });
+
+    it('reads a scan that only ever saw a sibling\'s file as empty', async () => {
+      startCodex('a');
+      startCodex('b');
+      firstTurn('b');
+      await vi.advanceTimersByTimeAsync(CEILING_MS + 1_000);
+      expect([...capturedIds]).toEqual([['b', 'b-id']]);
+      expect(outcomes).toEqual([{ sessionId: 'a', filesystemScan: 'empty' }]);
+      expect(dropWarnings()).toEqual([]);
+    });
+
+    it('counts a sibling whose agent makes its conversation at launch, prompted or not', async () => {
+      const atLaunch = makeAdapter({ fromFilesystem: pollFiles, filesystemMatchWithinSpawnWindow: true });
+      for (const sessionId of ['a', 'b']) {
+        existingSessions.add(sessionId);
+        judged.init(sessionId, atLaunch, '/project', 'codex');
+      }
+      files.push({ id: 'b-id', stampedAt: Date.now() + 300 });
+      prompted.add('a');
+      await vi.advanceTimersByTimeAsync(CEILING_MS);
+      expect(capturedIds.size).toBe(0);
+    });
+
+    // A distro's clock can drift from this computer's, so a stamp there cannot be compared.
+    it('hands a session in a WSL distro no such question', () => {
+      existingSessions.add('s1');
+      const scan = vi.fn().mockReturnValue(new Promise(() => undefined));
+      judged.init('s1', makeAdapter({ fromFilesystem: scan }), '/project', 'codex', false, { kind: 'wsl', distro: 'Ubuntu' } as StoredCliTarget);
+      expect((scan.mock.calls[0][0] as ScanOptions).mayBeAnotherSessions).toBeUndefined();
     });
   });
 

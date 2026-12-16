@@ -1567,7 +1567,15 @@ in one Sentry org, one triage surface.
     scanning for its id, or dropped its own match less than 5 minutes after its spawn
     (`folderMatchConflict` in `src/main/pty/lifecycle/session-id-manager.ts`). Codex's scan also
     waits for a first message, but declares that it only matches a session made near its own launch
-    (`filesystemMatchWithinSpawnWindow`), so only the 60 s rule applies to a Codex sibling. The
+    (`filesystemMatchWithinSpawnWindow`), so only the 60 s rule applies to a Codex sibling.
+    That drop was final, and a dropped Codex went on blocking the others, so DESKTOP-36 came back on
+    0.72.0 as five Codex sessions started in one folder in 69 s with no id between them (GitHub
+    #1291). A Codex scan now asks about each rollout before it takes it (`mayBeAnotherSessions`)
+    and waits where its match was dropped, until each sibling inside that 60 s is ruled out: the
+    rollout's stamp is from before the sibling's spawn, the sibling has another id, or nobody ever
+    prompted it. Two prompted sessions started together still get no id from the scan, and their
+    `fs_scan` reads `dropped`. A Codex in a WSL distro keeps the final drop, since its clock can
+    drift from this computer's. The store check's
     match is not cut off at the next spawn in the folder.
     A session typed into stamps its `session_meta` at its launch, which a slow shell can put 30 to
     60 s after its spawn (GitHub #1261), so a sibling launched inside that span would hide the
@@ -1672,7 +1680,8 @@ in one Sentry org, one triage surface.
     never ran no longer stays in this report when it is still running at the ceiling, and goes to
     the launch report as `id_ceiling`),
     `typed_line_s` (above), `fs_scan` (what the filesystem pathway did: `none`, `pending`,
-    `found`, `empty`, `dropped` for a match another session could own, `failed`), `id_store`
+    `found`, `empty`, `dropped` for a match another session could own, one a Codex scan still
+    waits on included, `failed`), `id_store`
     (`present`, `absent`, `unknown`: whether the agent's own store holds this session, from the
     adapter's `sessionId.storeEvidence`: for Codex a rollout in today's or yesterday's UTC folder
     made since the spawn in the session's cwd, whose id no other session of this run captured and

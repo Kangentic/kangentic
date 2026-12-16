@@ -9080,6 +9080,17 @@ export interface AdapterRuntimeStrategy {
        * stays at `spawnedAt`. Codex reads it.
        */
       typedLineRanAt?: () => Date | null;
+      /**
+       * Whether a file this scan would take may be another session's, judged by
+       * when that file says its conversation started (`startedAt`). On yes the
+       * scan leaves the file, goes on polling, and asks again on each pass: the
+       * answer turns to no once the other session has its own id. A scan whose
+       * files carry the launch time asks it for every match before it returns
+       * one, and the manager then skips its own check on that match. Absent for
+       * a CLI in a WSL distro, whose clock can drift from this computer's. Codex
+       * asks it (GitHub #1291).
+       */
+      mayBeAnotherSessions?: (candidate: { agentSessionId: string; startedAt: Date }) => boolean;
     }): Promise<string | null>;
     /**
      * True when `fromFilesystem` only matches a session made within a minute of
@@ -9160,8 +9171,9 @@ export interface AdapterRuntimeStrategy {
      * prompt rather than at launch. A Command Terminal of such an agent that
      * nobody typed into has no conversation to capture, whatever its store
      * says: the store check can find another process's conversation in the same
-     * folder (Sentry DESKTOP-36 on 0.65.0). Read only by the session-id capture
-     * report, never by the capture itself. Codex, OpenCode, Antigravity and Kimi declare it.
+     * folder (Sentry DESKTOP-36 on 0.65.0). Read by the session-id capture
+     * report, and by the folder scan's `mayBeAnotherSessions`, where a file is
+     * never an unprompted session's. Codex, OpenCode, Antigravity and Kimi declare it.
      */
     readonly conversationStartsAtFirstPrompt?: boolean;
   };
