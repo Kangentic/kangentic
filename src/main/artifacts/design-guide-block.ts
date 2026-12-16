@@ -33,14 +33,15 @@ export function designGuideBlock(guide: string): string {
  * of every note it is for, and the other blocks are taken out.
  */
 export function withOneGuide(texts: readonly string[]): string[] {
-  const blocks = new RegExp(`${GUIDE_OPEN}\\n${GUIDE_REPLACES}\\n[\\s\\S]*?\\n${GUIDE_CLOSE}\\n?`, 'g');
-  const newest = texts.flatMap((text) => text.match(blocks) ?? []).at(-1);
+  const blocks = new RegExp(`(${GUIDE_OPEN}\\n${GUIDE_REPLACES}\\n[\\s\\S]*?\\n${GUIDE_CLOSE})(\\n?)`, 'g');
+  const newest = texts.flatMap((text) => [...text.matchAll(blocks)]).at(-1)?.[1];
   if (newest === undefined) return [...texts];
   let placed = false;
-  return texts.map((text) => text.replace(blocks, () => {
+  return texts.map((text) => text.replace(blocks, (_match, _block: string, lineEnd: string) => {
     if (placed) return '';
     placed = true;
-    return newest;
+    // The end of line is the replaced block's own: a guide that ended its message has none.
+    return newest + lineEnd;
   }));
 }
 

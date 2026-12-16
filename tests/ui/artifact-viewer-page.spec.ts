@@ -306,19 +306,91 @@ test.describe('Canvas viewer page', () => {
       document.body.replaceChildren(frame);
     }, `<!doctype html><body style="margin:0">${body}${boardHeightReporter('*')}</body>`);
     const heights = () => page.evaluate(() => (window as unknown as { heights: number[] }).heights);
-    await show(`<style>
-      @keyframes slide { from { transform: translateY(-400px); } }
+    // True once the board's own load listeners have run (the timeout runs after them), so the reporter is
+    // waiting on every animation the page started. Registered before the reporter's script.
+    const markLoaded = `<script>addEventListener('load', () => setTimeout(() => { window.loaded = true; }))</script>`;
+    const loaded = () => expect.poll(() => page.evaluate(
+      () => (document.querySelector('iframe')?.contentWindow as { loaded?: boolean } | null | undefined)?.loaded === true,
+    )).toBe(true);
+    // The animation of the board's element `selector`, ended or paused at its end by the test. Returns once
+    // the frame has run what that queued and a message posted after it has reached this page, so a height
+    // the board was going to say has been said.
+    const act = (selector: string, action: 'finish' | 'pause-at-end') => page.evaluate(async ([target, what]) => {
+      const frame = document.querySelector('iframe');
+      const frameWindow = frame?.contentWindow;
+      const animation = frame?.contentDocument?.getAnimations().find((candidate) => (candidate.effect as KeyframeEffect | null)?.target?.matches(target));
+      if (!frameWindow || !animation) throw new Error(`no animation on ${target}`);
+      if (what === 'finish') {
+        animation.finish();
+        await animation.finished;
+      } else {
+        animation.pause();
+        animation.currentTime = 60_000;
+      }
+      await new Promise<void>((resolve) => frameWindow.setTimeout(resolve));
+      await new Promise<void>((resolve) => {
+        const onMessage = (event: MessageEvent) => {
+          if (event.data !== 'after-the-board') return;
+          removeEventListener('message', onMessage);
+          resolve();
+        };
+        addEventListener('message', onMessage);
+        postMessage('after-the-board', '*');
+      });
+    }, [selector, action] as const);
+    // Each slide holds its start for 60 s and jumps to its end, so a measure on the way always reads the
+    // same height, and the test says when each one ends.
+    const slides = `@keyframes slide { from { transform: translateY(-400px); } }
       @keyframes spin { to { transform: rotate(360deg); } }
-      .first { animation: slide 0.1s; } .last { animation: slide 0.3s; } .forever { animation: spin 1s linear infinite; }
-    </style><div class="forever" style="width:10px;height:10px"></div>
-      <div class="first" style="height:490px"></div><div class="last" style="height:400px"></div>`);
-    await expect.poll(async () => (await heights()).at(-1)).toBe(900);
-    // Said once it is all at rest, not at each part's end: a board takes only so many heights.
-    expect((await heights()).length).toBeLessThanOrEqual(2);
+      .slide { animation: slide 60s steps(1, end); } .forever { animation: spin 1s linear infinite; }`;
+
+    await test.step('says its height once all of it is at rest, not at each part\'s end', async () => {
+      // On the way: first ends at 300, last at 500. First at rest ends at 700, last at rest at 900.
+      await show(`<style>${slides}</style>${markLoaded}<div class="forever" style="width:10px;height:10px"></div>
+        <div class="slide" id="first" style="height:690px"></div><div class="slide" id="last" style="height:200px"></div>`);
+      await loaded();
+      await expect.poll(heights).toEqual([500]);
+      // A post at first's end would say 700, which only first at rest gives.
+      await act('#first', 'finish');
+      expect(await heights()).toEqual([500]);
+      await act('#last', 'finish');
+      await expect.poll(heights).toEqual([500, 900]);
+    });
 
     // Moved by a script, which fires no event on the page when it ends.
-    await show(`<div style="height:800px"></div><script>document.querySelector('div').animate([{ transform: 'translateY(-400px)' }, {}], 300)</script>`);
-    await expect.poll(async () => (await heights()).at(-1)).toBe(800);
+    await test.step('takes a slide a script runs', async () => {
+      await show(`<div style="height:800px"></div><script>document.querySelector('div').animate([{ transform: 'translateY(-400px)' }, {}], 300)</script>`);
+      await expect.poll(async () => (await heights()).at(-1)).toBe(800);
+    });
+
+    await test.step('does not wait for an animation that cannot move', async () => {
+      await show(`<style>${slides}</style>${markLoaded}<div id="held" style="height:50px"></div>
+        <div class="slide" id="arrives" style="height:900px"></div>
+        <script>document.getElementById('held').animate([{ transform: 'translateY(-400px)' }, {}], 60000).playbackRate = 0</script>`);
+      await loaded();
+      await expect.poll(heights).toEqual([550]);
+      await act('#arrives', 'finish');
+      await expect.poll(heights).toEqual([550, 950]);
+    });
+
+    await test.step('reports the board\'s arrival after a script pauses what it was waiting for', async () => {
+      await show(`<style>${slides}</style>${markLoaded}<div class="slide" id="paused" style="height:900px"></div>`);
+      await loaded();
+      await expect.poll(heights).toEqual([500]);
+      // Paused at its end it looks at rest, and it never ends. The board looks again each second.
+      await act('#paused', 'pause-at-end');
+      await expect.poll(heights, { timeout: 10_000 }).toEqual([500, 900]);
+    });
+
+    await test.step('leaves a transition alone: a hover moves a card without resizing the board', async () => {
+      await show(`<style>#card { height: 900px; transform: translateY(-400px); transition: transform 60s steps(1, end); }</style>${markLoaded}
+        <div id="card"></div>
+        <script>document.body.getBoundingClientRect(); document.getElementById('card').style.transform = 'none'</script>`);
+      await loaded();
+      await expect.poll(heights).toEqual([500]);
+      await act('#card', 'finish');
+      expect(await heights()).toEqual([500]);
+    });
   });
 
   test('a file\'s page keeps as much space under what it shows as over it', async ({ page }) => {

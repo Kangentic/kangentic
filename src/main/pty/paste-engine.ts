@@ -545,6 +545,12 @@ export function createPasteEngine(sessionManager: SessionManager): PasteEngine {
       const verifier = options.verifier;
       const allowAnyDataFallback = options.allowAnyDataFallback ?? true;
 
+      const heldBefore = (stage: PasteHeldStage, reason: string): PasteSubmitError => new PasteSubmitError(
+        'held',
+        `paste-engine: ${source} held before ${HELD_STAGE_LABELS[stage]}: ${reason}`,
+        { heldReason: reason, heldStage: stage },
+      );
+
       /**
        * Wait until the session may take this automated paste's keys, then
        * return; throw `held` when it never could. A person's paste skips it.
@@ -564,19 +570,10 @@ export function createPasteEngine(sessionManager: SessionManager): PasteEngine {
             ...(stage === 'writing' ? { beforeWrite: true as const } : {}),
           });
         }
-        const reason = cleared === 'exited'
+        throw heldBefore(stage, cleared === 'exited'
           ? SESSION_EXITED_REASON
-          : (automatedKeysHoldReason(sessionManager, sessionId) ?? 'the session could not take keys in time');
-        throw new PasteSubmitError('held', `paste-engine: ${source} held before ${HELD_STAGE_LABELS[stage]}: ${reason}`, {
-          heldReason: reason,
-          heldStage: stage,
-        });
+          : (automatedKeysHoldReason(sessionManager, sessionId) ?? 'the session could not take keys in time'));
       };
-      const exitedBefore = (stage: PasteHeldStage): PasteSubmitError => new PasteSubmitError(
-        'held',
-        `paste-engine: ${source} held before ${HELD_STAGE_LABELS[stage]}: ${SESSION_EXITED_REASON}`,
-        { heldReason: SESSION_EXITED_REASON, heldStage: stage },
-      );
       await awaitClearance('writing', options.signal, options.clearanceTimeoutMs ?? null);
 
       const timeoutController = new AbortController();
@@ -629,7 +626,7 @@ export function createPasteEngine(sessionManager: SessionManager): PasteEngine {
         const settleStart = Date.now();
         const settle = await waitForPasteSettle(sessionManager, sessionId, packet.length, linkedSignal, sessionManager.pasteShownAs(sessionId, safeText.length));
         const settleMs = Date.now() - settleStart;
-        if (sessionExited) throw exitedBefore('enter');
+        if (sessionExited) throw heldBefore('enter', SESSION_EXITED_REASON);
 
         // Send \r through the queue (not writeRaw). The queue's setImmediate-
         // paced drain ships \r in a distinct event-loop tick, which matches
@@ -639,7 +636,7 @@ export function createPasteEngine(sessionManager: SessionManager): PasteEngine {
         // sees stale state). Routing through the queue + draining gives
         // ConPTY a clean separation between the close marker and \r.
         await awaitClearance('enter', linkedSignal, totalTimeoutMs);
-        if (sessionExited) throw exitedBefore('enter');
+        if (sessionExited) throw heldBefore('enter', SESSION_EXITED_REASON);
         const tWriteEnter = Date.now();
         sessionManager.write(sessionId, '\r');
         await sessionManager.drain(sessionId);
@@ -690,7 +687,7 @@ export function createPasteEngine(sessionManager: SessionManager): PasteEngine {
             );
           }
           await awaitClearance('retry-enter', linkedSignal, totalTimeoutMs);
-          if (sessionExited) throw exitedBefore('retry-enter');
+          if (sessionExited) throw heldBefore('retry-enter', SESSION_EXITED_REASON);
           retried = true;
           const tRetryEnter = Date.now();
           sessionManager.write(sessionId, '\r');
@@ -712,7 +709,9 @@ export function createPasteEngine(sessionManager: SessionManager): PasteEngine {
             evidenceResult = 'first-window-data';
           }
         }
-        if (evidenceResult === 'exited') throw exitedBefore('retry-enter');
+        // An exit in the first window stops here before any retry, so nothing more
+        // was pressed. Output before it is no proof of a submit: an agent prints as it exits.
+        if (evidenceResult === 'exited') throw heldBefore('retry-enter', SESSION_EXITED_REASON);
         const evidenceMs = Date.now() - evidenceStart;
 
         if (evidenceResult === 'timeout') {

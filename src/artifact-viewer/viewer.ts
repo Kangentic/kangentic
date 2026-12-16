@@ -341,7 +341,10 @@ function glideView(target: ViewState, whenThere?: () => void): void {
   glideFrame = window.requestAnimationFrame(step);
 }
 
-/** Where `mode` puts the view. Fit width keeps the place down the canvas, or the one a view being restored asks for. */
+/**
+ * Where `mode` puts the view. Fit width keeps the place down the canvas, or the one a view being
+ * restored asks for: what is at the middle of the view stays there, or at its top with `hold` 'top'.
+ */
 function viewFor(mode: ViewerFit, from: ViewState = restoreTarget ?? view, hold: 'middle' | 'top' = 'middle'): ViewState | null {
   return mode === 'view'
     ? fitView(contentSize.width, contentSize.height, canvas.clientWidth, canvas.clientHeight, insets)

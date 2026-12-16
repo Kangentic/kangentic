@@ -916,6 +916,34 @@ describe('PasteEngine.pasteAndSubmit', () => {
       expect(mockSessionManager.writeCalls.map((call) => call.data)).toEqual(['\r', '\r']);
     });
 
+    /** Past the first window and the second Enter's drain, so the retry window is open. */
+    async function reachRetryWindow(firstWindowOutput: string): Promise<{ send: Promise<unknown> }> {
+      const { send } = await reachFirstEvidenceWindow();
+      const outcome = send.then(() => null, (error: unknown) => error);
+      if (firstWindowOutput) mockSessionManager.emitData('s1', firstWindowOutput);
+      await tick();
+      vi.advanceTimersByTime(3001);
+      await tick();
+      mockSessionManager.flushDrain();
+      await tick();
+      expect(mockSessionManager.writeCalls.map((call) => call.data)).toEqual(['\r', '\r']);
+      return { send: outcome };
+    }
+
+    it('takes the first window\'s output as proof when the session exits in the retry window', async () => {
+      const { send } = await reachRetryWindow('the whole reply to the message ' + 'x'.repeat(40));
+      mockSessionManager.emit('exit', 's1', 0);
+      await tick();
+      expect(await send).toBeNull();
+    });
+
+    it('says the session exited when it exits in the retry window with no output before it', async () => {
+      const { send } = await reachRetryWindow('');
+      mockSessionManager.emit('exit', 's1', 0);
+      await tick();
+      expect(await send).toMatchObject({ code: 'held', heldStage: 'retry-enter', heldReason: 'the session exited' });
+    });
+
     it('still fails a send when neither window saw a turn or output', async () => {
       const { send } = await reachFirstEvidenceWindow();
       send.catch(() => undefined);
@@ -1026,6 +1054,40 @@ describe('PasteEngine.pasteAndSubmit', () => {
     expect(await Promise.race([failure, Promise.resolve('still waiting')])).toMatchObject({ code: 'held', heldStage, heldReason: 'the session exited' });
     expect(mockSessionManager.writeCalls).toHaveLength(enters);
     expect(mockSessionManager.listenerCount('exit')).toBe(0);
+  });
+
+  it('does not fail a send for another session\'s exit', async () => {
+    const send = engine.pasteAndSubmit('s1', 'hello', { timeoutMs: 30000 });
+    await tick();
+    mockSessionManager.flushDrain();
+    await tick();
+    vi.advanceTimersByTime(1100);
+    await tick();
+    mockSessionManager.flushDrain();
+    await tick();
+    expect(mockSessionManager.writeCalls).toHaveLength(1);
+    mockSessionManager.emit('exit', 's2-different', 0);
+    await tick();
+    mockSessionManager.emitActivity('s1', 'thinking');
+    await tick();
+    await expect(send).resolves.toBeUndefined();
+  });
+
+  it('fails at once when the session exits after the Enter was written and before its drain ends', async () => {
+    const failure = engine.pasteAndSubmit('s1', 'hello', { timeoutMs: 30000 }).then(() => null, (error: unknown) => error);
+    await tick();
+    mockSessionManager.flushDrain();
+    await tick();
+    vi.advanceTimersByTime(1100);
+    await tick();
+    expect(mockSessionManager.writeCalls).toHaveLength(1);
+    mockSessionManager.emit('exit', 's1', 0);
+    await tick();
+    mockSessionManager.flushDrain();
+    await tick();
+    // No timer advanced since the exit, so the 3 s evidence window was never waited on.
+    expect(await Promise.race([failure, Promise.resolve('still waiting')])).toMatchObject({ code: 'held', heldStage: 'retry-enter', heldReason: 'the session exited' });
+    expect(mockSessionManager.writeCalls).toHaveLength(1);
   });
 
   it('detects mode-off when enable + disable appear in a single data chunk (correct order wins)', async () => {

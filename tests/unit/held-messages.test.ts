@@ -155,6 +155,15 @@ describe('formatting the opening message', () => {
     // Edited in Settings between the two: the agent gets only the guide that holds now.
     expect(formatHeldMessages([note('An older guide.', 'Make it blue.'), note('One decision per board.', 'Make it wider.')])).toBe(both);
     expect(formatHeldMessages([note('One decision per board.', 'Make it blue.')])).toBe(note('One decision per board.', 'Make it blue.'));
+    // The newest message ends with its guide, so its block has no line end. The older note keeps its own
+    // line end after the moved block, and the newest is left with no block and no stray line.
+    const guideLast = `<artifact>\nMake it wider.\n${designGuideBlock('One decision per board.')}`;
+    const moved = formatHeldMessages([note('An older guide.', 'Make it blue.'), guideLast]);
+    expect(moved).toBe(`1. ${note('One decision per board.', 'Make it blue.')}\n\n2. <artifact>\nMake it wider.\n`);
+    expect(moved).toContain('</design_guide>\nMake it blue.');
+    expect(moved.match(/<design_guide>/g)).toHaveLength(1);
+    // A guide that ends the first message stays its end, with no line added after it.
+    expect(formatHeldMessages([guideLast, note('One decision per board.', 'Make it blue.')]).startsWith(`1. ${guideLast}\n\n2. `)).toBe(true);
   });
 
   it('puts the held messages after the column\'s message, a blank line between', () => {
