@@ -205,6 +205,14 @@ describe('buildEditMessage', () => {
     expect(word).toContain('Read readable.md beside it instead');
   });
 
+  it('says a claude.ai canvas is one, so v1 is built from its boards and not as one page', () => {
+    const original = { kind: 'claude' as const, url: 'https://claude.ai/artifact/x', file: 'index.html', bytes: 1, savedAt: '' };
+    const canvas = buildEditMessage(artifact({ versions: [], original }), [], null, { originalBoards: 4 });
+    expect(canvas).toContain('canvas.json lists its 4 boards in order');
+    expect(canvas).toContain('build v1 as a canvas with the same boards');
+    expect(buildEditMessage(artifact({ versions: [], original }), [], null, { originalBoards: 1 })).toContain('is a saved web page');
+  });
+
   it('carries notes as the first change once it matches', () => {
     const message = buildEditMessage(artifact({ original: { kind: 'image', bytes: 1, savedAt: '' } }), [note({ board: 0 })], 'c.png');
     expect(message).toContain('Once it matches, make these changes too:');

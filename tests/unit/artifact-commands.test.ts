@@ -780,6 +780,31 @@ describe('local artifact MCP handlers', () => {
       expect(vi.mocked(artifactPicture).mock.calls[0]?.slice(2)).toEqual([1, 0, { selector: '#plans' }]);
     });
 
+    it('reads and pictures an Original saved from a claude.ai canvas board by board', async () => {
+      const store = new LocalArtifactStore(localArtifactFs(projectPath));
+      const original = await store.saveOriginal({
+        taskId: task.id,
+        name: 'Checkout',
+        kind: 'claude',
+        url: 'https://claude.ai/artifact/x',
+        files: [
+          { path: 'index.html', bytes: Buffer.from('<h1>Pay</h1>') },
+          { path: 'board-02.html', bytes: Buffer.from('<h1>Receipt</h1>') },
+          { path: 'canvas.json', bytes: Buffer.from(JSON.stringify({ boards: [{ file: 'index.html', title: 'Pay', width: 900 }, { file: 'board-02.html', title: 'Receipt', width: 600 }] })) },
+        ],
+      });
+      vi.mocked(artifactPicture).mockClear();
+      vi.mocked(artifactPicture).mockResolvedValueOnce({ image: { toPNG: () => Buffer.from('png'), getSize: () => ({ width: 600, height: 300 }) }, failedFrames: [] } as unknown as Awaited<ReturnType<typeof artifactPicture>>);
+      const context: CommandContext = {
+        ...makeContext(db, projectPath, task.id),
+        savePicture: vi.fn(async (bytes: Buffer) => ({ filePath: '/work/a.png', fileUri: 'file:///work', bytes: bytes.byteLength, location: 'local' as const })),
+      };
+      expect((await handleArtifactRead({ artifactId: original.id }, context)).message).toContain('- board-02.html: "Receipt", 600px wide');
+      const answer = await handleArtifactPicture({ artifactId: original.id, board: 1 }, context);
+      expect(answer.message).toContain('board 1 "Receipt"');
+      expect(vi.mocked(artifactPicture).mock.calls[0]?.slice(2, 4)).toEqual(['original', 1]);
+    });
+
     it('refuses a board past the canvas, both a crop and a selector, a missing selector, and a connection with no capture folder', async () => {
       const context: CommandContext = { ...makeContext(db, projectPath, task.id), savePicture: vi.fn() };
       const artifactId = await savedCanvas(context);

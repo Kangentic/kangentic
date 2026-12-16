@@ -12,7 +12,8 @@ import { MAX_ARTIFACT_FILE_BYTES, cleanArtifactName } from '../../../shared/arti
 import { withGuest, type DriverResult } from '../../browser/browser-pane-driver';
 import type { ResolvedBrowserAutomationConfig } from '../../browser/browser-automation-config';
 import { boundedEvaluate } from '../../browser/cdp/bounded-evaluate';
-import { SERIALIZE_PAGE_SCRIPT, inlineImages, isSerializedPage, linkBoardManifest, type OriginalInput } from './artifact-originals';
+import { linkBoardManifest, type OriginalInput } from './artifact-originals';
+import { SERIALIZE_PAGE_SCRIPT, inlineImages, isSerializedPage } from './page-serializer';
 
 export interface PaneOriginalRequest {
   projectId: string;

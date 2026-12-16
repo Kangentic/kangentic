@@ -424,13 +424,12 @@ export async function handleArtifactRead(params: Record<string, unknown>, contex
     if (version === 'original' && artifact.original) {
       lines.push(`The Original is ${artifact.original.kind}${artifact.original.url ? ` from ${artifact.original.url}` : ''}${artifact.original.file ? `, file ${artifact.original.file}` : ''}.`);
       if (artifact.original.readable) lines.push(`You cannot read that file as it is. Read ${artifact.original.readable} beside it, a readable copy of it.`);
+      // A claude.ai canvas link is saved with a file per board. Any other Original is one page.
+      const boards = listedBoards(await store.readFile(task.id, artifact.id, version, CANVAS_MANIFEST_FILE));
+      if (boards.length > 1) lines.push(...boardLines(boards));
     } else if (artifact.kind === 'canvas') {
-      const manifestBytes = await store.readFile(task.id, artifact.id, version, CANVAS_MANIFEST_FILE);
-      const parsed = manifestBytes ? parseCanvasManifest(manifestBytes.toString('utf8')) : null;
-      if (parsed && 'manifest' in parsed) {
-        lines.push(`${CANVAS_MANIFEST_FILE} lists ${parsed.manifest.boards.length} boards:`);
-        for (const board of parsed.manifest.boards) lines.push(`- ${board.file}: "${board.title}", ${board.width}px wide`);
-      }
+      const boards = listedBoards(await store.readFile(task.id, artifact.id, version, CANVAS_MANIFEST_FILE));
+      if (boards.length > 0) lines.push(...boardLines(boards));
     } else {
       lines.push(`The page is ${PAGE_ENTRY_FILE}.`);
       // A version saved from an Office file keeps the same readable copy beside it.
@@ -465,12 +464,20 @@ async function namedArtifact(
   return { artifact };
 }
 
-/** A canvas version's boards, in order. A page and an Original are one board with no title. */
+/** A canvas's boards as a read lists them. */
+function boardLines(boards: readonly CanvasBoard[]): string[] {
+  return [
+    `${CANVAS_MANIFEST_FILE} lists ${boards.length} boards:`,
+    ...boards.map((board) => `- ${board.file}: "${board.title}", ${board.width}px wide`),
+  ];
+}
+
+/** A canvas's boards, in order. A page is one board with no title, and so is an Original with one. */
 async function boardsOf(store: LocalArtifactStore, taskId: string, artifact: LocalArtifact, version: number | 'original'): Promise<Array<{ title: string }>> {
-  if (version === 'original' || artifact.kind !== 'canvas') return [{ title: '' }];
-  const manifestBytes = await store.readFile(taskId, artifact.id, version, CANVAS_MANIFEST_FILE);
-  const parsed = manifestBytes ? parseCanvasManifest(manifestBytes.toString('utf8')) : null;
-  return parsed && 'manifest' in parsed ? parsed.manifest.boards.map((board) => ({ title: board.title })) : [{ title: '' }];
+  if (version !== 'original' && artifact.kind !== 'canvas') return [{ title: '' }];
+  const boards = listedBoards(await store.readFile(taskId, artifact.id, version, CANVAS_MANIFEST_FILE));
+  if (boards.length === 0 || (version === 'original' && boards.length === 1)) return [{ title: '' }];
+  return boards.map((board) => ({ title: board.title }));
 }
 
 /** A crop in a board's own pixels, the element a selector finds, nothing for the whole board, or the error to return. */

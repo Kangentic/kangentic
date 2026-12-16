@@ -14,6 +14,7 @@
 
 import type { IpcContext } from '../../ipc/ipc-context';
 import type { ArtifactBoardSize, ArtifactImageInput, ArtifactNoteInput, ArtifactNoteRect, ArtifactSendInput, ArtifactSendResult, LocalArtifact } from '../../../shared/types';
+import { CANVAS_MANIFEST_FILE, parseCanvasManifest } from '../../../shared/artifacts/canvas-manifest';
 import { VIEWER_MAX_STROKES } from '../../../shared/artifacts/artifact-viewer-protocol';
 import { MAX_MESSAGE_IMAGES } from '../../../shared/artifacts/local-artifacts';
 import { RefusalError } from '../../../shared/error-reporting/refusal';
@@ -178,6 +179,13 @@ async function removeMessageFiles(files: MessageFiles): Promise<void> {
   await Promise.all([files.capture, ...files.images.map((image) => image.file)].map((file) => file?.remove()));
 }
 
+/** How many boards the Original's `canvas.json` lists, or none when it has no readable one. */
+async function originalBoardCount(scope: ArtifactDeliveryScope, artifact: LocalArtifact): Promise<number> {
+  const manifestBytes = await scope.store.readFile(scope.taskId, artifact.id, 'original', CANVAS_MANIFEST_FILE);
+  const parsed = manifestBytes ? parseCanvasManifest(manifestBytes.toString('utf8')) : null;
+  return parsed && 'manifest' in parsed ? parsed.manifest.boards.length : 0;
+}
+
 function messageFor(input: ArtifactSendInput, artifact: LocalArtifact, capturePath: string | null, about: ArtifactMessageBrief, images: readonly ArtifactMessageImage[] = []): string {
   if (input.kind === 'edit') return buildEditMessage(artifact, input.notes, capturePath, about, images);
   return buildNotesMessage(artifact, input.version, input.notes, capturePath, about, images);
@@ -273,12 +281,13 @@ async function deliverArtifactMessage(context: IpcContext, scope: ArtifactDelive
   const target: TaskSendTarget = designSessionId ? { kind: 'paste', sessionId: designSessionId } : await taskAgentTarget(context, scope.taskId);
 
   const guide = designGuideText(context.configManager.load().artifacts?.designGuide);
+  const originalBoards = input.kind === 'edit' ? await originalBoardCount(scope, artifact) : 0;
   const imageNumbers = [...input.images.map((image) => image.number), ...input.refusedImages];
   if (target.kind === 'hold') {
     if (input.kind === 'notes' && input.notes.length === 0) {
       throw new RefusalError(target.outcome === 'sent' ? AGENT_STARTING_REFUSAL : 'An image needs a running agent. Start the task first.');
     }
-    const message = messageFor(input, artifact, null, { guide: guideDelivery(scope.projectId, null, guide, NO_CONVERSATION).guide });
+    const message = messageFor(input, artifact, null, { guide: guideDelivery(scope.projectId, null, guide, NO_CONVERSATION).guide, originalBoards });
     // A second press of Edit before an agent runs asks for the same thing
     // again. The next agent gets one copy, not two.
     const alreadyHeld = new SentSessionMessageRepository(getProjectDb(scope.projectId))
@@ -316,6 +325,7 @@ async function deliverArtifactMessage(context: IpcContext, scope: ArtifactDelive
   const payload = messageFor(input, artifact, files.capture?.agentPath ?? null, {
     brief: designSessionId ? designAgentBrief(designSessionId) : null,
     guide: guideNow.guide,
+    originalBoards,
   }, files.images.map((image) => ({ number: image.number, path: image.file.agentPath })));
   const verifier = adapter?.getSubmissionVerifier?.('paste') ?? undefined;
   // The notes ask for a new version, even when the agent takes them inside the turn it is in.
