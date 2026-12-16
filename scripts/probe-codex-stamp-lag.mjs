@@ -101,9 +101,13 @@ function loadAppCode() {
     logLevel: 'silent',
   });
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'kangentic-stamp-lag-'));
-  const file = path.join(folder, 'app-code.cjs');
-  fs.writeFileSync(file, bundle.outputFiles[0].text);
-  return require(file);
+  try {
+    const file = path.join(folder, 'app-code.cjs');
+    fs.writeFileSync(file, bundle.outputFiles[0].text);
+    return require(file);
+  } finally {
+    fs.rmSync(folder, { recursive: true, force: true });
+  }
 }
 
 /** The stand-in model: one plain line for every request, in the Responses dialect. */
@@ -292,6 +296,11 @@ async function main() {
   writeConfig(model.address().port, folders);
 
   const spinners = [];
+  // A hidden child has its own console on Windows, so Ctrl+C never reaches it.
+  process.once('SIGINT', () => {
+    for (const spinner of spinners) spinner.kill();
+    process.exit(130);
+  });
   for (let index = 0; index < spinnerCount; index += 1) {
     spinners.push(spawn(process.execPath, ['-e', 'for (;;) {}'], { stdio: 'ignore', windowsHide: true }));
   }

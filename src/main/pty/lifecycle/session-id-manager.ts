@@ -1,7 +1,8 @@
 import path from 'node:path';
 import { stripAnsiEscapes } from '../buffer/transcript-writer';
 import { AGENT_START_CEILING_MS } from './agent-output-tracker';
-import type { AgentParser, StoredCliTarget } from '../../../shared/types';
+import { KILL_GRACE_MS } from './deferred-kill';
+import type { AgentParser, FolderScanCandidate, StoredCliTarget } from '../../../shared/types';
 
 /**
  * Chunk-boundary-safe scanner for extracting agent session IDs from PTY output.
@@ -133,20 +134,30 @@ interface SpawnEntry {
   startsAtFirstPrompt: boolean;
   /** The spawn's PTY exited (a suspend, a crash, the agent's own exit). Its folder scan stops. */
   exited: boolean;
-  /** The spawn had an id of its own, kept for after its row is gone. */
+  /** The spawn had an id of its own, kept for a removal that comes after its row is gone. */
   identified: boolean;
+  /** Set once the session is removed. From then on its row is gone, or is another spawn's under the same id. */
+  departure: SpawnDeparture | null;
   /** The files this spawn's scan asked about (`mayBeAnotherSessions`), by agent session id. */
   candidates: Map<string, FolderCandidate>;
 }
 
+/** What a spawn's row said as the session was removed. A row already gone reads as prompted, the side that gives no wrong id. */
+interface SpawnDeparture {
+  at: number;
+  typedLineRanAt: number | null;
+  neverPrompted: boolean;
+}
+
 /** What a scan was last told about one file it found. */
 interface FolderCandidate {
-  /** The spawns that could own it. One that leaves with no id stays, since the file may be the one it wrote. */
-  blockers: Set<SpawnEntry>;
-  /** This session could own it too, so leaving it to another is a match dropped. */
-  mayBeOwn: boolean;
-  /** Asked about and found to be no other session's. */
-  cleared: boolean;
+  /**
+   * `own`: no other session's, so the scan takes it. `in_doubt`: this session's
+   * or a sibling's. `unprompted`: seen once, with no prompt recorded here yet.
+   * `not_own`: there before this session's first prompt, which is final.
+   */
+  verdict: 'own' | 'in_doubt' | 'unprompted' | 'not_own';
+  /** The drop was logged. Once for each file, since the scan asks on every pass. */
   warned: boolean;
 }
 
@@ -237,10 +248,18 @@ function folderKey(cwd: string): string {
  * ever got an id (Sentry DESKTOP-36, GitHub #1291). A file is not a sibling's
  * when the launches are over a minute apart, as above, or when any of these
  * facts holds:
- *   - the file's stamp is from before the sibling was spawned;
+ *   - the file's stamp is from before the sibling was spawned, or after it closed;
  *   - the sibling has another id;
  *   - the sibling was never prompted, for an agent that writes its file at the
  *     first prompt.
+ * Here a sibling counts after its row is removed too (`departed`), unless it had
+ * an id: the file may be the one it wrote, and nothing will ever say. A result
+ * judged by `folderMatchConflict` alone (Kimi's, OpenCode's, a WSL distro's)
+ * still counts registered rows only. It has no stamp to clear a closed sibling
+ * by, so counting one would refuse a terminal reopened in its folder its id for
+ * good.
+ * A file that was there before this session's own first prompt is not its own
+ * either, whoever made it.
  * There is no rule on how soon after a launch the stamp comes. It took 131 ms to
  * 58 s as the machine got busier (`scripts/probe-codex-stamp-lag.mjs`), so no
  * bound is both safe and useful. Two prompted sessions launched together
@@ -259,16 +278,20 @@ export class SessionIdManager {
    *  (OpenCode's is 5 s before the spawn to 30 s after; Codex's 1 s before the
    *  spawn to 30 s after the launch). */
   private static readonly FOLDER_SCAN_AMBIGUITY_MS = 60_000;
+  /** How far a file's stamp may read before the spawn that made it. The same
+   *  second Codex's scan allows below its own spawn (`createdFloorMs` in
+   *  `captureSessionIdFromFilesystem`), so the two agree on whose a file can be. */
+  private static readonly STAMP_SLACK_MS = 1_000;
   /** See `SESSION_ID_CAPTURE_CEILING_MS`. */
   static readonly CAPTURE_CEILING_MS = SESSION_ID_CAPTURE_CEILING_MS;
 
   private scanners = new Map<string, SessionIdScanner>();
   private diagnosticTimers = new Map<string, ReturnType<typeof setTimeout>>();
-  /** How far a file's stamp may read before the spawn that made it, as each scan's own floor allows. */
-  private static readonly STAMP_SLACK_MS = 1_000;
 
   /** The current spawn of each session with a capture strategy. */
   private spawns = new Map<string, SpawnEntry>();
+  /** Spawns removed with no id, for as long as a scan could still find a file one wrote. */
+  private departed: SpawnEntry[] = [];
   /** Sessions past the window with no id, until the outcome is known. */
   private pastWindow = new Map<string, { spawnedAt: number; ceiling: ReturnType<typeof setTimeout> }>();
 
@@ -311,6 +334,7 @@ export class SessionIdManager {
       startsAtFirstPrompt: strategy.conversationStartsAtFirstPrompt === true,
       exited: false,
       identified: hasKnownAgentSessionId,
+      departure: null,
       candidates: new Map(),
     };
     this.spawns.set(sessionId, spawnEntry);
@@ -352,7 +376,7 @@ export class SessionIdManager {
       const typedLineRanAt = this.callbacks.typedLineRanAt
         ? (): Date | null => {
           if (this.spawns.get(sessionId) !== spawnEntry) return null;
-          const ranAtMs = this.typedLineRanAtOf(sessionId, spawnEntry);
+          const ranAtMs = this.typedLineRanAtOf(spawnEntry);
           return ranAtMs === null ? null : new Date(ranAtMs);
         }
         : undefined;
@@ -360,7 +384,7 @@ export class SessionIdManager {
       // compared with no spawn here, and its match is checked by launch alone.
       const mayBeAnotherSessions = cliTarget
         ? undefined
-        : (candidate: { agentSessionId: string; startedAt: Date }): boolean => this.mayBeAnotherSessions(spawnEntry, candidate);
+        : (candidate: FolderScanCandidate): boolean => this.mayBeAnotherSessions(spawnEntry, candidate);
       strategy.fromFilesystem({ spawnedAt, cwd, cliTarget, shouldContinue, claimedSessionIds, typedLineRanAt, mayBeAnotherSessions })
         .then((capturedId) => {
           if (!capturedId) {
@@ -418,8 +442,9 @@ export class SessionIdManager {
   }
 
   /** When this spawn's shell ran its typed line, or null: not yet, not known, or a time before the spawn (another spawn's). */
-  private typedLineRanAtOf(sessionId: string, spawnEntry: { spawnedAt: number }): number | null {
-    const ranAtMs = this.callbacks.typedLineRanAt?.(sessionId) ?? null;
+  private typedLineRanAtOf(spawnEntry: SpawnEntry): number | null {
+    if (spawnEntry.departure) return spawnEntry.departure.typedLineRanAt;
+    const ranAtMs = this.callbacks.typedLineRanAt?.(spawnEntry.sessionId) ?? null;
     if (ranAtMs === null || !Number.isFinite(ranAtMs) || ranAtMs < spawnEntry.spawnedAt) return null;
     return ranAtMs;
   }
@@ -553,12 +578,30 @@ export class SessionIdManager {
    */
   removeSession(sessionId: string): void {
     this.settleNever(sessionId, 'removed');
-    // Read while the row may still be there: a scan waiting on this spawn's file asks later.
     const spawnEntry = this.spawns.get(sessionId);
-    if (spawnEntry && this.holdsAgentSessionId(sessionId)) spawnEntry.identified = true;
+    if (spawnEntry) this.noteDeparted(spawnEntry);
     this.clearDiagnostic(sessionId);
     this.scanners.delete(sessionId);
     this.spawns.delete(sessionId);
+  }
+
+  /**
+   * Keep what a sibling's scan needs to know of a spawn that leaves with no id.
+   * Its row is read here for the last time, and may be gone already (a suspended
+   * placeholder that replaced an exited row).
+   */
+  private noteDeparted(spawnEntry: SpawnEntry): void {
+    const now = Date.now();
+    // A scan started as a spawn closed is the last that can find its file, and ends at the ceiling.
+    const longestWait = SessionIdManager.CAPTURE_CEILING_MS + KILL_GRACE_MS + SessionIdManager.STAMP_SLACK_MS;
+    this.departed = this.departed.filter((other) => other.departure !== null && now - other.departure.at <= longestWait);
+    if (spawnEntry.identified || this.holdsAgentSessionId(spawnEntry.sessionId)) return;
+    spawnEntry.departure = {
+      at: now,
+      typedLineRanAt: this.typedLineRanAtOf(spawnEntry),
+      neverPrompted: this.neverPrompted(spawnEntry),
+    };
+    this.departed.push(spawnEntry);
   }
 
   /**
@@ -568,7 +611,7 @@ export class SessionIdManager {
    * an id already held still drops it.
    */
   private folderMatchConflict(own: SpawnEntry, capturedId: string): string | null {
-    const cleared = own.candidates.get(capturedId)?.cleared === true;
+    const cleared = own.candidates.get(capturedId)?.verdict === 'own';
     for (const other of this.registeredSpawnsSharingFolder(own)) {
       const otherAgentSessionId = this.callbacks.agentSessionIdOf(other.sessionId);
       if (otherAgentSessionId === capturedId) return `session ${other.sessionId.slice(0, 8)} already holds it`;
@@ -590,11 +633,11 @@ export class SessionIdManager {
   private siblingConflict(own: SpawnEntry, other: SpawnEntry): string | null {
     // This session's window, with the ambiguity slack on each side: from its
     // spawn, where every scan's floor is, to its launch.
-    const ownLaunchedAt = this.typedLineRanAtOf(own.sessionId, own) ?? own.spawnedAt;
+    const ownLaunchedAt = this.typedLineRanAtOf(own) ?? own.spawnedAt;
     const ownWindowStart = own.spawnedAt - SessionIdManager.FOLDER_SCAN_AMBIGUITY_MS;
     const ownWindowEnd = ownLaunchedAt + SessionIdManager.FOLDER_SCAN_AMBIGUITY_MS;
     const now = Date.now();
-    const otherLaunch = this.possibleLaunchOf(other.sessionId, other, now);
+    const otherLaunch = this.possibleLaunchOf(other, now);
     const launchedClose = otherLaunch.latest >= ownWindowStart && otherLaunch.earliest <= ownWindowEnd;
     if (launchedClose) {
       return `session ${other.sessionId.slice(0, 8)} of the same agent launched in the same folder at nearly the same time`;
@@ -618,54 +661,68 @@ export class SessionIdManager {
    * A scan's `mayBeAnotherSessions`: whether a file it found could be a sibling's,
    * by the facts in the class comment. Asked again on each pass.
    *
-   * "Never prompted" clears a file only from its second pass on. Input reaches
+   * "Never prompted" settles a file only from its second pass on. Input reaches
    * this process as an event, so on the pass that first sees a file the event of
    * the prompt that made it can still be waiting behind this read.
    */
-  private mayBeAnotherSessions(own: SpawnEntry, file: { agentSessionId: string; startedAt: Date }): boolean {
+  private mayBeAnotherSessions(own: SpawnEntry, file: FolderScanCandidate): boolean {
     const seenBefore = own.candidates.get(file.agentSessionId);
-    const candidate: FolderCandidate = seenBefore
-      ?? { blockers: new Set(), mayBeOwn: false, cleared: false, warned: false };
+    if (seenBefore?.verdict === 'not_own') return true;
+    const candidate: FolderCandidate = seenBefore ?? { verdict: 'unprompted', warned: false };
     own.candidates.set(file.agentSessionId, candidate);
+    // A session nobody prompted made no conversation, so a file already there is
+    // not its own, and its first prompt later must not make it so.
+    if (this.neverPrompted(own)) {
+      candidate.verdict = seenBefore ? 'not_own' : 'unprompted';
+      return true;
+    }
 
-    const registered = this.registeredSpawnsSharingFolder(own);
-    // A sibling that left with no id may have written this file, and nothing will ever say.
-    const blockers = new Set([...candidate.blockers].filter((blocker) => !blocker.identified && !registered.includes(blocker)));
+    candidate.verdict = 'own';
     let conflict: string | null = null;
-    for (const other of registered) {
-      if (other.agentName !== own.agentName || this.holdsAgentSessionId(other.sessionId)) continue;
-      if (file.startedAt.getTime() < other.spawnedAt - SessionIdManager.STAMP_SLACK_MS) continue;
+    for (const other of this.possibleOwnersBesides(own, file)) {
       const siblingConflict = this.siblingConflict(own, other);
       if (!siblingConflict) continue;
       const neverPrompted = this.neverPrompted(other);
       if (neverPrompted && seenBefore) continue;
-      blockers.add(other);
+      candidate.verdict = 'in_doubt';
       if (!neverPrompted) conflict ??= siblingConflict;
     }
-    candidate.blockers = blockers;
-    // A session nobody prompted made no conversation, so no file is its own, a closed sibling's included.
-    candidate.mayBeOwn = !this.neverPrompted(own);
-    candidate.cleared = candidate.mayBeOwn && blockers.size === 0;
-    if (conflict && candidate.mayBeOwn && !candidate.warned) {
+    if (conflict && !candidate.warned) {
       candidate.warned = true;
       console.warn(
         `[${own.agentName}] Dropped a session ID found in the folder for ${own.sessionId.slice(0, 8)}: ${conflict}. `
         + 'The scan asks again on each pass.',
       );
     }
-    return !candidate.cleared;
+    return candidate.verdict !== 'own';
+  }
+
+  /** The spawns of the same agent in this folder with no id, registered or departed, that were there when the file was stamped. */
+  private possibleOwnersBesides(own: SpawnEntry, file: FolderScanCandidate): SpawnEntry[] {
+    const stampedAt = file.startedAt.getTime();
+    const registered = this.registeredSpawnsSharingFolder(own).filter((other) => !this.holdsAgentSessionId(other.sessionId));
+    const departed = this.departed.filter((other) => other.folder === own.folder);
+    return [...registered, ...departed].filter((other) => other.agentName === own.agentName
+      && stampedAt >= other.spawnedAt - SessionIdManager.STAMP_SLACK_MS
+      && stampedAt <= this.lastStampOf(other));
+  }
+
+  /** The latest a spawn's agent can have stamped a file. One removed before its PTY exited may run on for the kill's grace. */
+  private lastStampOf({ departure, exited }: SpawnEntry): number {
+    if (!departure) return Infinity;
+    return exited ? departure.at : departure.at + KILL_GRACE_MS;
   }
 
   /** Nothing has gone into this session, and its agent makes a conversation only when something does. */
   private neverPrompted(spawnEntry: SpawnEntry): boolean {
+    if (spawnEntry.departure) return spawnEntry.departure.neverPrompted;
     return spawnEntry.startsAtFirstPrompt && this.callbacks.mayHaveBeenPrompted?.(spawnEntry.sessionId) === false;
   }
 
   /** Whether this spawn's scan left a file that could be its own to a sibling, and nobody has claimed it since. */
   private waitsOnAnotherSession(spawnEntry: SpawnEntry): boolean {
     const claimed = this.callbacks.claimedSessionIdsBesides?.(spawnEntry.sessionId);
-    return [...spawnEntry.candidates].some(([agentSessionId, candidate]) => candidate.mayBeOwn
-      && candidate.blockers.size > 0
+    return [...spawnEntry.candidates].some(([agentSessionId, candidate]) => candidate.verdict === 'in_doubt'
       && !claimed?.has(agentSessionId));
   }
 
@@ -683,10 +740,12 @@ export class SessionIdManager {
    * run at 100 s, A keeps its match and B drops its own, since A's launch lies
    * inside B's slack.
    */
-  private possibleLaunchOf(sessionId: string, spawnEntry: { spawnedAt: number }, now: number): { earliest: number; latest: number } {
-    const ranAtMs = this.typedLineRanAtOf(sessionId, spawnEntry);
+  private possibleLaunchOf(spawnEntry: SpawnEntry, now: number): { earliest: number; latest: number } {
+    const ranAtMs = this.typedLineRanAtOf(spawnEntry);
     if (ranAtMs !== null) return { earliest: ranAtMs, latest: ranAtMs };
-    const lineMayStillRun = this.callbacks.typedLineRanAt !== undefined && now - spawnEntry.spawnedAt < AGENT_START_CEILING_MS;
-    return { earliest: spawnEntry.spawnedAt, latest: lineMayStillRun ? Math.max(spawnEntry.spawnedAt, now) : spawnEntry.spawnedAt };
+    // A departed spawn launched by the time it closed, if at all.
+    const until = spawnEntry.departure?.at ?? now;
+    const lineMayHaveRun = this.callbacks.typedLineRanAt !== undefined && until - spawnEntry.spawnedAt < AGENT_START_CEILING_MS;
+    return { earliest: spawnEntry.spawnedAt, latest: lineMayHaveRun ? Math.max(spawnEntry.spawnedAt, until) : spawnEntry.spawnedAt };
   }
 }

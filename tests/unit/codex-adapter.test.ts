@@ -1933,6 +1933,47 @@ describe('Codex Adapter', () => {
           expect(countCallsFor(openSpy, filePath)).toBe(1);
         });
 
+        it('never asks about a rollout stamped past the ceiling, and asks once the ceiling moves past it', async () => {
+          const id = 'e8e8e8e8-f9f9-4a0a-8b1b-2c2c2c2c2c2c';
+          const cwd = '/tmp/task-past-ceiling';
+          const spawnedAt = new Date();
+          writeRollout(id, cwd, new Date(spawnedAt.getTime() + 45_000));
+          const mayBeAnotherSessions = vi.fn().mockReturnValue(false);
+          let typedLineRanAt: Date | null = null;
+          const scan = CodexSessionHistoryParser.captureSessionIdFromFilesystem({
+            spawnedAt, cwd, shouldContinue: () => true, typedLineRanAt: () => typedLineRanAt, mayBeAnotherSessions,
+          });
+          await vi.advanceTimersByTimeAsync(9_000);
+          expect(mayBeAnotherSessions).not.toHaveBeenCalled();
+          typedLineRanAt = new Date(spawnedAt.getTime() + 44_000);
+          await vi.advanceTimersByTimeAsync(1_500);
+          expect(mayBeAnotherSessions).toHaveBeenCalledWith({ agentSessionId: id, startedAt: new Date(spawnedAt.getTime() + 45_000) });
+          await expect(scan).resolves.toBe(id);
+        });
+
+        it('never asks about a held rollout whose id another session now claims, and asks again once it is released', async () => {
+          const id = 'f9f9f9f9-0a0a-4b1b-8c2c-3d3d3d3d3d3d';
+          const cwd = '/tmp/task-held-claim-asked';
+          const spawnedAt = new Date();
+          writeRollout(id, cwd, new Date(spawnedAt.getTime() + 3_000));
+          const claimed = new Set<string>();
+          const mayBeAnotherSessions = vi.fn().mockReturnValue(true);
+          const scan = CodexSessionHistoryParser.captureSessionIdFromFilesystem({
+            spawnedAt, cwd, shouldContinue: () => true, claimedSessionIds: () => claimed, mayBeAnotherSessions,
+          });
+          await vi.advanceTimersByTimeAsync(1_500);
+          expect(mayBeAnotherSessions).toHaveBeenCalled();
+          claimed.add(id);
+          mayBeAnotherSessions.mockClear();
+          await vi.advanceTimersByTimeAsync(4_500);
+          expect(mayBeAnotherSessions).not.toHaveBeenCalled();
+          claimed.delete(id);
+          mayBeAnotherSessions.mockReturnValue(false);
+          await vi.advanceTimersByTimeAsync(1_500);
+          expect(mayBeAnotherSessions).toHaveBeenCalled();
+          await expect(scan).resolves.toBe(id);
+        });
+
         it('reads a complete first line that is not JSON once, however many passes follow', async () => {
           const filePath = path.join(sessionsDir, 'rollout-2026-01-01T00-00-00-7a7a7a7a-8b8b-4c9c-8dad-bebebebebebe.jsonl');
           fs.writeFileSync(filePath, 'this is not json\n');
@@ -2014,11 +2055,8 @@ describe('Codex Adapter', () => {
         let capturedIds: Map<string, string>;
         let warnings: string[];
 
-        beforeEach(() => {
-          openTerminals = new Set();
-          capturedIds = new Map();
-          warnings = [];
-          manager = new SessionIdManager({
+        function makeSharedRootManager(mayHaveBeenPrompted?: (sessionId: string) => boolean): SessionIdManager {
+          return new SessionIdManager({
             hasAgentSessionId: (sessionId) => capturedIds.has(sessionId),
             notifyAgentSessionId: (sessionId, capturedId) => { capturedIds.set(sessionId, capturedId); },
             sessionExists: (sessionId) => openTerminals.has(sessionId),
@@ -2026,7 +2064,15 @@ describe('Codex Adapter', () => {
             claimedSessionIdsBesides: (sessionId) => new Set(
               [...capturedIds].filter(([holder]) => holder !== sessionId).map(([, claimedId]) => claimedId),
             ),
+            mayHaveBeenPrompted,
           });
+        }
+
+        beforeEach(() => {
+          openTerminals = new Set();
+          capturedIds = new Map();
+          warnings = [];
+          manager = makeSharedRootManager();
           vi.spyOn(console, 'warn').mockImplementation((message: unknown) => { warnings.push(String(message)); });
           vi.spyOn(console, 'log').mockImplementation(() => {});
         });
@@ -2093,16 +2139,7 @@ describe('Codex Adapter', () => {
         it('never takes the newer terminal\'s rollout, and still gets its own, when they started 18 s apart', async () => {
           const olderRolloutId = 'dfdfdfdf-e0e0-41f1-8202-131313131313';
           const prompted = new Set<string>();
-          manager = new SessionIdManager({
-            hasAgentSessionId: (sessionId) => capturedIds.has(sessionId),
-            notifyAgentSessionId: (sessionId, capturedId) => { capturedIds.set(sessionId, capturedId); },
-            sessionExists: (sessionId) => openTerminals.has(sessionId),
-            agentSessionIdOf: (sessionId) => capturedIds.get(sessionId) ?? null,
-            claimedSessionIdsBesides: (sessionId) => new Set(
-              [...capturedIds].filter(([holder]) => holder !== sessionId).map(([, claimedId]) => claimedId),
-            ),
-            mayHaveBeenPrompted: (sessionId) => prompted.has(sessionId),
-          });
+          manager = makeSharedRootManager((sessionId) => prompted.has(sessionId));
           const startedAtMs = Date.now();
           openTerminal(olderTerminal);
           await vi.advanceTimersByTimeAsync(18_000);

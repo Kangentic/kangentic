@@ -3,6 +3,7 @@ import path from 'node:path';
 import {
   EventType,
   AgentTool,
+  type FolderScanCandidate,
   type RateLimitWindow,
   type SessionHistoryParseResult,
   type SessionUsage,
@@ -107,7 +108,7 @@ export class CodexSessionHistoryParser {
     shouldContinue?: () => boolean;
     claimedSessionIds?: () => ReadonlySet<string>;
     typedLineRanAt?: () => Date | null;
-    mayBeAnotherSessions?: (candidate: { agentSessionId: string; startedAt: Date }) => boolean;
+    mayBeAnotherSessions?: (candidate: FolderScanCandidate) => boolean;
   }): Promise<string | null> {
     // A Codex in a WSL distro writes its rollouts in the distro's home and
     // records the cwd it was given, the `/mnt` form of ours.
@@ -727,7 +728,7 @@ interface RolloutMatchWindow {
 interface RolloutScanState {
   /** Files that can never be this spawn's, by full path. */
   ruledOut: Set<string>;
-  /** Rollouts this spawn may have made, by folder and floor, that no pass has taken yet: path to id and stamp. */
+  /** Rollouts in this spawn's cwd, stamped no earlier than its floor, that no pass has taken yet: path to id and stamp. */
   held: Map<string, HeldRollout>;
 }
 
@@ -753,7 +754,7 @@ function findSpawnRollout(
   matchWindow: RolloutMatchWindow,
   scanState: RolloutScanState,
   claimedSessionIds: ReadonlySet<string> | undefined,
-  mayBeAnotherSessions: ((candidate: { agentSessionId: string; startedAt: Date }) => boolean) | undefined,
+  mayBeAnotherSessions: ((candidate: FolderScanCandidate) => boolean) | undefined,
 ): string | null {
   const { ruledOut, held } = scanState;
   const isOwn = (rollout: HeldRollout): boolean => rollout.createdAtMs <= matchWindow.createdCeilMs

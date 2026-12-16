@@ -9086,11 +9086,12 @@ export interface AdapterRuntimeStrategy {
        * scan leaves the file, goes on polling, and asks again on each pass: the
        * answer turns to no once the other session has its own id. A scan whose
        * files carry the launch time asks it for every match before it returns
-       * one, and the manager then skips its own check on that match. Absent for
-       * a CLI in a WSL distro, whose clock can drift from this computer's. Codex
-       * asks it (GitHub #1291).
+       * one. The manager then does not judge that match by the launches again,
+       * and drops it only if another session came to hold the id meanwhile.
+       * Absent for a CLI in a WSL distro, whose clock can drift from this
+       * computer's. Codex asks it (GitHub #1291).
        */
-      mayBeAnotherSessions?: (candidate: { agentSessionId: string; startedAt: Date }) => boolean;
+      mayBeAnotherSessions?: (candidate: FolderScanCandidate) => boolean;
     }): Promise<string | null>;
     /**
      * True when `fromFilesystem` only matches a session made within a minute of
@@ -9173,7 +9174,8 @@ export interface AdapterRuntimeStrategy {
      * says: the store check can find another process's conversation in the same
      * folder (Sentry DESKTOP-36 on 0.65.0). Read by the session-id capture
      * report, and by the folder scan's `mayBeAnotherSessions`, where a file is
-     * never an unprompted session's. Codex, OpenCode, Antigravity and Kimi declare it.
+     * never an unprompted session's. Codex, OpenCode, Kilo, Antigravity and Kimi
+     * declare it.
      */
     readonly conversationStartsAtFirstPrompt?: boolean;
   };
@@ -9927,6 +9929,12 @@ export type SessionIdCreationOutcome = 'ok' | 'failed' | 'timeout' | 'no_id' | '
 export type SessionIdCreation =
   | { agentSessionId: string; outcome: 'ok' }
   | { agentSessionId: null; outcome: 'failed' | 'timeout' | 'no_id' | 'not_asked' };
+
+/** A session file a folder scan found (`sessionId.fromFilesystem`): its id, and when it says its conversation started. */
+export interface FolderScanCandidate {
+  agentSessionId: string;
+  startedAt: Date;
+}
 
 /** Whether an agent's session store exists (`sessionId.storeEvidence`). */
 export type SessionIdStoreEvidence = 'present' | 'absent' | 'unknown';
