@@ -968,7 +968,10 @@ describe('a reap that ran out of time while the OS did not run the pty host', ()
 
     /** Run real I/O and the given timers until `condition` holds. */
     async function until(condition: () => boolean): Promise<void> {
-      for (let turn = 0; turn < 200 && !condition(); turn += 1) {
+      // The reap resolves its folders on real I/O, which can outlast any count of loop turns on a
+      // busy runner. Only setTimeout is faked, so this deadline is real time.
+      const deadline = Date.now() + 4_000;
+      while (!condition() && Date.now() < deadline) {
         await settled();
         await vi.advanceTimersByTimeAsync(0);
       }
