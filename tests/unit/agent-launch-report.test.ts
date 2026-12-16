@@ -993,8 +993,12 @@ describe('reportSessionLaunchFailure', () => {
       for (const name of SHIM_TAG_NAMES) expect(reportHandledError.mock.calls[0][1]).not.toHaveProperty(name);
     });
 
-    async function sentShimTags(overrides: Partial<ManagedSession>, stage: 'never_started' | 'abandoned' = 'never_started'): Promise<Record<string, string>> {
-      reportSessionLaunchFailure({ session: session({ shell: 'pwsh', ...overrides }), stage, readOutput: async () => CMD_PATH_NOT_FOUND });
+    async function sentShimTags(
+      overrides: Partial<ManagedSession>,
+      stage: 'never_started' | 'abandoned' = 'never_started',
+      printed: string = CMD_PATH_NOT_FOUND,
+    ): Promise<Record<string, string>> {
+      reportSessionLaunchFailure({ session: session({ shell: 'pwsh', ...overrides }), stage, readOutput: async () => printed });
       await vi.waitFor(() => expect(reportHandledError).toHaveBeenCalledTimes(1));
       return reportHandledError.mock.calls[0][1];
     }
@@ -1086,12 +1090,18 @@ describe('reportSessionLaunchFailure', () => {
 
     it.each([
       ['a WSL shell', { shell: 'wsl.exe -d Ubuntu' }],
-      ['a session on an SSH host', { hostId: 'host-1' }],
       ['a CLI that runs in a WSL distro', { cliTarget: { kind: 'wsl', distro: 'Ubuntu' } as StoredCliTarget }],
       ['a relative head', { agentCliPath: 'codex.cmd' }],
       ['no head at all', { agentCliPath: undefined }],
     ])('reads no shim for %s, whose head is not this disk\'s Windows shim', async (_label, overrides) => {
       const tags = await sentShimTags({ agentCliPath: wrapper.shimPath(), ...overrides });
+      expect(tags.output_class).toBe('no_such_file');
+      for (const name of SHIM_TAG_NAMES) expect(tags).not.toHaveProperty(name);
+    });
+
+    it('reads no shim for a session on an SSH host, whose head is not on this disk', async () => {
+      const printed = 'bash: /opt/claude: No such file or directory\r\n';
+      const tags = await sentShimTags({ agentCliPath: wrapper.shimPath(), hostId: 'host-1' }, 'never_started', printed);
       expect(tags.output_class).toBe('no_such_file');
       for (const name of SHIM_TAG_NAMES) expect(tags).not.toHaveProperty(name);
     });
@@ -1120,8 +1130,7 @@ describe('reportSessionLaunchFailure', () => {
       existsSync.mockImplementation((candidate: unknown) => !String(candidate).endsWith('claude.exe'));
     });
 
-    async function sentTags(stage: 'never_started' | 'abandoned', overrides: Partial<ManagedSession> = {}): Promise<Record<string, string>> {
-      const printed = output();
+    async function sentTags(stage: 'never_started' | 'abandoned', overrides: Partial<ManagedSession> = {}, printed: string = output()): Promise<Record<string, string>> {
       reportSessionLaunchFailure({ session: launch(overrides), stage, readOutput: async () => printed });
       await vi.waitFor(() => expect(reportHandledError).toHaveBeenCalledTimes(1));
       return reportHandledError.mock.calls[0][1];
@@ -1171,8 +1180,11 @@ describe('reportSessionLaunchFailure', () => {
     });
 
     it('reads no shim for a session on an SSH host, whose head is not on this disk', async () => {
-      const tags = await sentTags('never_started', { hostId: 'host-1' });
-      expect(tags.unrecognized_term).toBe('other');
+      // PowerShell runs on Linux too. It quotes the program this shim names, so a read of the shim would say `shim_program`.
+      const program = path.join(shimFolder(), 'node_modules\\@anthropic-ai\\claude-code\\bin\\claude.exe');
+      const printed = `&: The term '${program}' is not recognized as a name of a cmdlet, function, script file, or executable program.\r\n`;
+      const tags = await sentTags('never_started', { hostId: 'host-1' }, printed);
+      expect(tags).toMatchObject({ output_class: 'command_not_found', unrecognized_term: 'other' });
       for (const name of SHIM_TAG_NAMES) expect(tags).not.toHaveProperty(name);
     });
   });
@@ -1239,7 +1251,7 @@ describe('reportSessionLaunchFailure', () => {
         ].join('\n'));
       });
 
-      async function sentTags(capture: 'cmdTargetPlaceholder' | 'cmdTargetInUse' | 'pwsh7TargetMissing' | 'powershell51TargetMissingNarrow'): Promise<Record<string, string>> {
+      async function sentTags(capture: 'cmdTargetPlaceholder' | 'cmdTargetInUse' | 'cmdTargetEmpty' | 'pwsh7TargetMissing' | 'powershell51TargetMissingNarrow'): Promise<Record<string, string>> {
         const cmd = capture.startsWith('cmd');
         const launch = session({ shell: cmd ? 'cmd.exe' : 'pwsh.exe', resuming: false, agentCliPath: cmd ? cmdHead() : ps1Head(), typedLine: typedLineOf(capture) });
         reportSessionLaunchFailure({ session: launch, stage: 'never_started', readOutput: async () => launchCaptures[capture] });
@@ -1257,6 +1269,12 @@ describe('reportSessionLaunchFailure', () => {
       it('is not a program while the package\'s placeholder stands there', async () => {
         realFs.writeFileSync(path.join(binFolder(), 'claude.exe'), 'echo "Error: native binary not installed."\n');
         expect(await sentTags('cmdTargetInUse')).toMatchObject({ output_class: 'file_in_use', shim_program_state: 'not_a_program' });
+      });
+
+      // cmd answers "Access is denied." for a program file with nothing in it, which reads permission_denied.
+      it('reads the shim for a launch that never started with permission_denied, and says an empty program is no program', async () => {
+        realFs.writeFileSync(path.join(binFolder(), 'claude.exe'), '');
+        expect(await sentTags('cmdTargetEmpty')).toMatchObject({ output_class: 'permission_denied', batch_shim: 'resolves', shim_program_state: 'not_a_program' });
       });
 
       it('gives a .ps1 npm did not write no word from the batch reader', async () => {
@@ -1345,6 +1363,122 @@ describe('reportSessionLaunchFailure', () => {
     it('sends no startup_refused for a launch whose shell started clean', () => {
       const typed = { typedLine: launchCaptures.cmdLaunchTypedLines.cmdStartupCommandMissing };
       expect(launchOutputDetailTags(launchCaptures.cmdPrintedAndExited, 'other', undefined, typed)).not.toHaveProperty('startup_refused');
+    });
+
+    // Each line below is put into the real cmdStartupCommandMissing capture, in place of the refusal
+    // it was recorded with (ahead of the clear) or of the agent's line (after it).
+    describe('a cmd refusal line, by where it was printed', () => {
+      const capture = launchCaptures.cmdStartupCommandMissing;
+      const typed = { typedLine: launchCaptures.cmdLaunchTypedLines.cmdStartupCommandMissing };
+      const FOREIGN_TERM = "'missing-startup-tool' is not recognized as an internal or external command,\r\noperable program or batch file.";
+      const ENDING_LINE = 'Something the agent printed';
+      const CMD_LINES = [
+        ['Access is denied.', 'permission_denied'],
+        ['The system cannot find the path specified.', 'no_such_file'],
+        ['The process cannot access the file because it is being used by another process.', 'file_in_use'],
+        ["This version of C:\\Users\\dev\\claude.exe is not compatible with the version of Windows you're running. Check your computer's system information and then contact the software publisher.", 'exec_format'],
+      ] as const;
+
+      function replaced(recorded: string, recordedLine: string, line: string): string {
+        expect(recorded).toContain(recordedLine);
+        return recorded.replace(recordedLine, () => line);
+      }
+      const startupLine = (line: string): string => replaced(capture, FOREIGN_TERM, line);
+      const endingLine = (line: string): string => replaced(capture, ENDING_LINE, line);
+
+      it.each(CMD_LINES)('passes over "%s" printed ahead of the clear, and says so', (line) => {
+        const output = startupLine(line);
+        expect(classifyLaunchOutput(output, undefined, null, typed)).toBe('other');
+        expect(launchOutputDetailTags(output, 'other', undefined, typed)).toMatchObject({ other_from: 'agent_exited', startup_refused: 'yes' });
+      });
+
+      it.each(CMD_LINES)('still reads "%s" after the clear, and with no clear at all, as %s', (line, outputClass) => {
+        expect(classifyLaunchOutput(endingLine(line), undefined, null, typed)).toBe(outputClass);
+        expect(classifyLaunchOutput(`${line}\r\n`, undefined, null, typed)).toBe(outputClass);
+      });
+
+      it('still reads a foreign term after the clear, and with no clear at all', () => {
+        expect(classifyLaunchOutput(endingLine(FOREIGN_TERM), undefined, null, typed)).toBe('command_not_found');
+        expect(classifyLaunchOutput(`${FOREIGN_TERM}\r\n`, undefined, null, typed)).toBe('command_not_found');
+        expect(launchOutputDetailTags(`${FOREIGN_TERM}\r\n`, 'command_not_found', undefined, typed)).toEqual({ unrecognized_term: 'other' });
+      });
+
+      it('does not pass over a refusal of the term the typed line runs, ahead of the clear', () => {
+        const headRefusal = "'C:\\Users\\Public\\kcap\\npm\\claude.cmd' is not recognized as an internal or external command,\r\noperable program or batch file.";
+        const output = startupLine(headRefusal);
+        expect(classifyLaunchOutput(output, undefined, null, typed)).toBe('command_not_found');
+        expect(launchOutputDetailTags(output, 'command_not_found', undefined, typed)).toEqual({ unrecognized_term: 'head' });
+      });
+
+      describe('on an SSH host, where no shell prints cmd\'s lines', () => {
+        const POWERSHELL_NOT_A_PROGRAM = "Program 'claude.exe' failed to run: The specified executable is not a valid application for this OS platform.\r\n";
+
+        it.each([...CMD_LINES, [FOREIGN_TERM, 'command_not_found']] as const)('reads "%s" as other, and as %s on a local session', (line, outputClass) => {
+          const output = `${line}\r\n`;
+          expect(classifiedOutputOf(session({ resuming: false }), output).outputClass).toBe(outputClass);
+          expect(classifiedOutputOf(session({ resuming: false, hostId: 'host-1' }), output).outputClass).toBe('other');
+        });
+
+        it('still reads the line PowerShell prints, which runs on Linux too', () => {
+          expect(classifiedOutputOf(session({ resuming: false, hostId: 'host-1' }), POWERSHELL_NOT_A_PROGRAM).outputClass).toBe('exec_format');
+        });
+      });
+    });
+
+    it('sends no unrecognized_term for a refused term that is only spaces', () => {
+      const cmdTyped = 'cls & "C:\\Users\\dev\\claude.exe" --x';
+      const cmdSpaces = "'   ' is not recognized as an internal or external command,\r\noperable program or batch file.\r\n";
+      const powershellTyped = 'Clear-Host; & "C:\\Users\\dev\\claude.exe" --x';
+      const powershellSpaces = "&: The term '   ' is not recognized as a name of a cmdlet, function, script file, or executable program.\r\n";
+      for (const [output, typedLine] of [[cmdSpaces, cmdTyped], [powershellSpaces, powershellTyped]]) {
+        expect(classifyLaunchOutput(output)).toBe('command_not_found');
+        expect(unrecognizedTermOf(output, typedLine)).toBeNull();
+        expect(launchOutputDetailTags(output, 'command_not_found', undefined, { typedLine })).toEqual({});
+      }
+    });
+
+    // PowerShell's error record from a profile, ahead of the clear, says nothing of how the launch ended.
+    it.each([
+      ['PowerShell 7', launchCaptures.pwsh7PrintedAndExited],
+      ['PowerShell 5.1', launchCaptures.powershell51PrintedAndExited],
+    ])('does not read a profile\'s error record ahead of the clear as the shell refusing the launch (%s)', (_label, exited) => {
+      const profileRecord = [
+        "oh-my-posh : The term 'oh-my-posh' is not recognized as the name of a cmdlet, function, script file, or operable program.",
+        '+ CategoryInfo          : ObjectNotFound: (oh-my-posh:String) [], CommandNotFoundException',
+        '+ FullyQualifiedErrorId : CommandNotFoundException',
+        '',
+        '',
+      ].join('\r\n');
+      const clean = launchOutputDetailTags(exited, 'other');
+      expect(clean.other_from).not.toBe('shell');
+      // Drawn at the top of the screen the capture starts with, as a profile prints it before the prompt.
+      const withRecord = exited.replace('\u001b[H', () => `\u001b[H${profileRecord}`);
+      expect(withRecord).not.toBe(exited);
+      expect(launchOutputDetailTags(withRecord, 'other').other_from).toBe(clean.other_from);
+    });
+
+    describe('a shim\'s program as the shell printed it', () => {
+      const typedLine = 'cls & "C:\\Users\\dev\\npm\\claude.cmd" --x';
+      const shimPrograms = (): string[] => ['C:\\Users\\dev\\npm\\node_modules\\@anthropic-ai\\claude-code\\bin\\claude.exe'];
+      const refusalOf = (term: string): string => `'${term}' is not recognized as an internal or external command,\r\noperable program or batch file.\r\n`;
+
+      it.each([
+        ['lower case', 'c:\\users\\dev\\npm\\node_modules\\@anthropic-ai\\claude-code\\bin\\claude.exe'],
+        ['upper case', 'C:\\USERS\\DEV\\NPM\\NODE_MODULES\\@ANTHROPIC-AI\\CLAUDE-CODE\\BIN\\CLAUDE.EXE'],
+        ['forward slashes', 'C:/Users/dev/npm/node_modules/@anthropic-ai/claude-code/bin/claude.exe'],
+        ['a doubled backslash', 'C:\\Users\\dev\\npm\\\\node_modules\\@anthropic-ai\\claude-code\\bin\\claude.exe'],
+      ])('matches it printed in %s', (_label, term) => {
+        expect(unrecognizedTermOf(refusalOf(term), typedLine, { shimPrograms })).toBe('shim_program');
+      });
+
+      it('does not match a program the shim does not name', () => {
+        expect(unrecognizedTermOf(refusalOf('C:\\Users\\dev\\npm\\other.exe'), typedLine, { shimPrograms })).toBe('other');
+      });
+    });
+
+    it('leaves a PowerShell 5.1 record start with no end row as it is', () => {
+      const output = "oh-my-posh : The term 'oh-my-posh' is not recognized as the name of a cmdlet\r\nKilled\r\n";
+      expect(classifyLaunchOutput(output)).toBe('killed');
     });
 
     it('reads a single-quoted head the way it reads a double-quoted one', () => {
@@ -1814,6 +1948,7 @@ describe('reportSessionLaunchFailure', () => {
         ['cmd at its prompt with no line typed', 'Microsoft Windows [Version 10.0.26300.10251]\r\n\r\nC:\\Users\\Public\\kcap>', 'bare_prompt'],
         // zsh marks a missing newline with a reverse-video `%` before it draws its prompt.
         ['zsh stopped between its newline mark and its prompt', 'Loading the theme\r\n\x1b[1m\x1b[7m%\x1b[27m\x1b[1m\x1b[0m      \r \r', 'text'],
+        // The rest are written here, not captured: the shapes a question can end in.
         ['a line that ends in a colon and has ended', 'Installing these plugins:\r\n', 'text'],
         ['a colon still waiting', 'Password: ', 'question'],
         ['a choice in round brackets', 'Update now (y/N) ', 'question'],
@@ -1853,6 +1988,8 @@ describe('reportSessionLaunchFailure', () => {
         for (const text of ['Something the agent printed', 'invoices', 'kcap', 'claude']) expect(sent).not.toContain(text);
       });
 
+      // A stand-in: cmd starts on a share only with its `DisableUNCCheck` registry value set, so the share's
+      // prompt is put into a real capture.
       it('reads the prompt on a network share', () => {
         expect(otherFromOf(launchCaptures.cmdPrintedAndExited.replaceAll(CAPTURED_PROMPT, '\\\\fileserver\\projects>'))).toBe('agent_exited');
       });

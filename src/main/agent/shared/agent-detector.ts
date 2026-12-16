@@ -255,8 +255,8 @@ export class AgentDetector {
    * they reach stays uncached, so an install repaired later is seen by the next start.
    */
   private readonly lostToReplacement = new Set<string>();
-  /** Starts waiting for an update to finish, keyed like `cached`. */
-  private readonly updateWaits = new Map<string, Promise<AgentInfo>>();
+  /** Starts waiting for an update to finish, keyed like `cached`, each with the answer from before it. */
+  private readonly updateWaits = new Map<string, { found: AgentInfo; wait: Promise<AgentInfo> }>();
   /** Remembered detections still running. A live detection never joins one. */
   private readonly rememberedInflight = new Map<string, Promise<AgentInfo>>();
   /** Told the path of a cached CLI that changed on disk, before it is detected again. */
@@ -312,22 +312,23 @@ export class AgentDetector {
    * On Windows a start waits, bounded, for a cached CLI whose program an update is
    * replacing (`detectThroughUpdate`). The shim is unchanged for the first part of one,
    * so the cache answered it and the shell refused the program (Sentry DESKTOP-76, 3Q
-   * and 2J). Every call for that key shares the one wait: once the cached answer is
-   * dropped, a second start would read nothing on PATH and keep that NOT FOUND.
+   * and 2J). Every start for that key shares the one wait: once the cached answer is
+   * dropped, a second start would read nothing on PATH and keep that NOT FOUND. A list
+   * (`allowRemembered`) is never held by it, and shows the answer from before the update.
    */
   async detect(overridePath?: string | null, options?: DetectOptions): Promise<AgentInfo> {
     const key = overridePath || '';
     const updating = this.updateWaits.get(key);
-    if (updating) return updating;
+    if (updating) return options?.allowRemembered ? updating.found : updating.wait;
     const found = this.cached.get(key);
-    if (!found || options?.allowRemembered || !this.isBeingReplaced(found)) return this.detectNow(overridePath, options, false);
+    if (!found || options?.allowRemembered || !this.isBeingReplaced(found)) return this.detectNow(overridePath, options);
 
     const wait = this.detectThroughUpdate(overridePath, found);
-    this.updateWaits.set(key, wait);
+    this.updateWaits.set(key, { found, wait });
     try {
       return await wait;
     } finally {
-      if (this.updateWaits.get(key) === wait) this.updateWaits.delete(key);
+      if (this.updateWaits.get(key)?.wait === wait) this.updateWaits.delete(key);
     }
   }
 
@@ -337,19 +338,27 @@ export class AgentDetector {
    * found, wait for the program to be whole. One that never is, as after an update that
    * was cut short, is detected again as replaced, so the start is refused as NOT FOUND or
    * runs another install on PATH, and neither is typed at a shell that cannot run it.
+   *
+   * A refresh (`invalidateCache`) during the wait does not end it: the update finishes
+   * either way, and the start would be refused seconds before it could run. The NOT FOUND
+   * such a refresh read from the half-done install is looked at again here.
    */
   private async detectThroughUpdate(overridePath: string | null | undefined, found: AgentInfo): Promise<AgentInfo> {
     if (found.path && !fs.existsSync(found.path)) {
-      const moved = await this.detectNow(overridePath, undefined, false);
+      const moved = await this.detectNow(overridePath);
       if (moved.found) return moved;
     }
     const whole = await this.waitForWholeProgram(found);
-    const cachedResult = this.cached.get(overridePath || '');
-    return this.detectNow(overridePath, undefined, cachedResult === undefined || (cachedResult === found && !whole));
+    const key = overridePath || '';
+    const current = this.cached.get(key);
+    if (current && !current.found) this.cached.delete(key);
+    const neverCameBack = current === found && !whole;
+    return this.detectNow(overridePath, { replaced: !current?.found || neverCameBack });
   }
 
   /** `detect` without the wait. `replaced` says the caller saw the cached CLI's program go. */
-  private async detectNow(overridePath: string | null | undefined, options: DetectOptions | undefined, replaced: boolean): Promise<AgentInfo> {
+  private async detectNow(overridePath: string | null | undefined, options: DetectOptions & { replaced?: boolean } = {}): Promise<AgentInfo> {
+    const replaced = options.replaced === true;
     const key = overridePath || '';
     const cachedResult = this.cached.get(key);
     const afterReplacement = cachedResult === undefined
@@ -359,7 +368,7 @@ export class AgentDetector {
     const running = this.inflight.get(key);
     if (running) return running;
     // A replaced file has no remembered answer worth reading: it is probed live.
-    if (!afterReplacement && options?.allowRemembered && isAgentProbeStoreEnabled()) return this.detectRemembered(key, overridePath);
+    if (!afterReplacement && options.allowRemembered && isAgentProbeStoreEnabled()) return this.detectRemembered(key, overridePath);
 
     const generation = this.generation;
     const walk: DetectionWalk = { allowRemembered: false, usedMemory: false, afterReplacement };

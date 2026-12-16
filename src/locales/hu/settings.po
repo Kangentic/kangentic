@@ -1753,8 +1753,13 @@ msgstr "SSH-gazdagépen nem induló ágensnél az, hogy egy megszakadt kapcsolat
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
-msgid "For an agent that failed to start, where its hooks found Node.js, the file type of its command, and fixed codes for a program the shell could not start and what its last line looked like (never the name or the line)"
-msgstr "Nem induló ügynöknél az, hogy a hookjai hol találták meg a Node.js-t, a parancsának fájltípusa, valamint rögzített kódok a parancsértelmező által el nem indítható programról és az utolsó sorának alakjáról (soha nem a név vagy a sor)"
+msgid "For an agent that failed to start, fixed codes for a command its shell's own startup could not run and for what the shell showed last (never the text)"
+msgstr "Nem induló ügynöknél rögzített kódok arról a parancsról, amelyet a parancsértelmező a saját indulásakor nem tudott futtatni, és arról, amit a parancsértelmező utoljára megjelenített (soha nem a szöveg)"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
+msgid "For an agent that failed to start, where its hooks found Node.js, the file type of its command, and a fixed code for a program the shell could not start (never its name)"
+msgstr "Nem induló ügynöknél az, hogy a hookjai hol találták meg a Node.js-t, a parancsának fájltípusa, valamint egy rögzített kód a parancsértelmező által el nem indítható programról (soha nem a neve)"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy

@@ -896,6 +896,39 @@ describe('the PR ladder\'s git reads', () => {
     expect(reports()).toEqual([]);
   });
 
+  // git says "not a repository" for a damaged .git too, and that one is a failure.
+  it('reports a folder whose .git is there but damaged as refs_read, though git says it is not a repository', async () => {
+    fs.mkdirSync(path.join(projectPath, '.git'));
+    const { GitCommandError: CurrentGitCommandError } = await import('../../src/main/git/git-command-error');
+    hoisted.makeGit = () => fakeGit(async () => {
+      const stderr = 'fatal: not a git repository (or any of the parent directories): .git\n';
+      throw new CurrentGitCommandError({ stdout: '', stderr, exitCode: 128 });
+    });
+    const { readRefsPointingAtSha } = await import('../../src/main/git/worktree-head');
+
+    expect(await readRefsPointingAtSha(projectPath, HEAD_SHA, 'main')).toEqual({ remoteBranches: [], pointsAtBaseTip: false });
+
+    expect(onlyGitWorktreeTags()).toMatchObject({ source: 'git_worktree', stage: 'refs_read' });
+  });
+
+  it('reports nothing for a remote project\'s folder that git calls not a repository, whatever this computer holds there', async () => {
+    // A local .git would read as damaged, so only the host's answer can make this expected.
+    fs.mkdirSync(path.join(projectPath, '.git'));
+    const { GitCommandError: CurrentGitCommandError } = await import('../../src/main/git/git-command-error');
+    const { setRemoteGitResolver } = await import('../../src/main/git/remote-git');
+    setRemoteGitResolver((directory) => (directory === projectPath ? ({} as unknown as import('../../src/main/git/remote-git').RemoteGitRunner) : null));
+    hoisted.makeGit = () => fakeGit(async () => {
+      const stderr = 'fatal: not a git repository (or any of the parent directories): .git\n';
+      throw new CurrentGitCommandError({ stdout: '', stderr, exitCode: 128 });
+    });
+    const { readRefsPointingAtSha } = await import('../../src/main/git/worktree-head');
+
+    expect(await readRefsPointingAtSha(projectPath, HEAD_SHA, 'main')).toEqual({ remoteBranches: [], pointsAtBaseTip: false });
+
+    expect(reports()).toEqual([]);
+    setRemoteGitResolver(null);
+  });
+
   it('reports nothing from either read for a folder that is gone', async () => {
     const gonePath = path.join(workspace, USER_SLUG, 'reclaimed');
     const { isShaContainedInRef, readRefsPointingAtSha } = await import('../../src/main/git/worktree-head');

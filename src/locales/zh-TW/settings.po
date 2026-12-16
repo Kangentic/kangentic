@@ -1516,8 +1516,13 @@ msgstr "代理在 SSH 主機上啟動失敗時，連線中斷是否導致主機�
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
-msgid "For an agent that failed to start, where its hooks found Node.js, the file type of its command, and fixed codes for a program the shell could not start and what its last line looked like (never the name or the line)"
-msgstr "代理啟動失敗時，其 hook 在何處找到 Node.js、其命令的檔案類型，以及表示 shell 無法啟動的程式和 shell 最後一行形式的固定代碼（絕不包含程式名稱或該行內容）"
+msgid "For an agent that failed to start, fixed codes for a command its shell's own startup could not run and for what the shell showed last (never the text)"
+msgstr "代理啟動失敗時，表示 shell 自身啟動時無法執行的命令以及 shell 最後顯示內容形式的固定代碼（絕不包含文字）"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
+msgid "For an agent that failed to start, where its hooks found Node.js, the file type of its command, and a fixed code for a program the shell could not start (never its name)"
+msgstr "代理啟動失敗時，其 hook 在何處找到 Node.js、其命令的檔案類型，以及表示 shell 無法啟動的程式的固定代碼（絕不包含程式名稱）"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy

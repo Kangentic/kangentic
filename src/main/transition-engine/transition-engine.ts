@@ -997,6 +997,9 @@ export class TransitionEngine {
     // once for this spawn. A distro CLI runs in that distro's shell, whatever
     // the Terminal setting says.
     const spawnCli = await resolveSpawnCli({ projectPath: appConfig.projectPath, cwd, adapter, cliPathOverride });
+    // Detection can wait seconds for a CLI an update is replacing, and a cancelled start writes no trust
+    // entry and shows no "not found".
+    signal?.throwIfAborted();
     if (!spawnCli) throw new AgentCliNotFoundError(agentName, adapter.displayName);
     const { remoteLaunch, cliTarget } = spawnCli;
     const detectedCliPath = spawnCli.cliPath;
@@ -1761,6 +1764,8 @@ export class TransitionEngine {
     if (intent.mode === 'resume') return null;
 
     const detection = await adapter.detect(appConfig.cliPathOverrides[agentName] ?? null);
+    // As in `spawnAgentWithPull`: the wait for an update can outlast the start.
+    signal?.throwIfAborted();
     if (!detection.found || !detection.path) return null;
     const cliTarget = await resolveCliTarget(detection.path, adapter.supportsWslCli === true);
     const permissionMode = resolveEffectivePermissionMode(

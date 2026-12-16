@@ -75,7 +75,8 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
-  fs.rmSync(root, { recursive: true, force: true });
+  // Windows can hold a program file a scanner is still reading.
+  fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 
 describe('AgentDetector waits out an update of the CLI it found', () => {
@@ -149,15 +150,13 @@ describe('AgentDetector waits out an update of the CLI it found', () => {
   it('uses the CLI at once where PATH puts it now, when the path it found is gone', async () => {
     const movedPath = path.join(root, 'moved.exe');
     fs.writeFileSync(movedPath, WHOLE_PROGRAM);
-    const detector = makeDetector();
+    // A wait here would outlast the test, so an answer at all means there was none.
+    const detector = makeDetector(60_000);
     await detector.detect();
     fs.rmSync(shimPath, { force: true });
     vi.mocked(which).mockResolvedValue([movedPath] as unknown as string);
 
-    const start = detector.detect();
-
-    expect(await stillWaiting(start)).toBe(false);
-    expect(await start).toMatchObject({ found: true, path: movedPath });
+    expect(await detector.detect()).toMatchObject({ found: true, path: movedPath });
   });
 
   it('answers a list from the cache without waiting', async () => {
@@ -166,6 +165,72 @@ describe('AgentDetector waits out an update of the CLI it found', () => {
     fs.rmSync(programPath, { force: true });
 
     expect(await detector.detect(null, { allowRemembered: true })).toMatchObject({ found: true, path: shimPath });
+  });
+
+  it('runs the other install on PATH when the wait runs out on a placeholder', async () => {
+    const otherPath = path.join(root, 'other-install', 'testcli.exe');
+    fs.mkdirSync(path.dirname(otherPath), { recursive: true });
+    fs.writeFileSync(otherPath, WHOLE_PROGRAM);
+    const detector = makeDetector(40);
+    await detector.detect();
+    writeProgram(PLACEHOLDER);
+    vi.mocked(which).mockResolvedValue([otherPath] as unknown as string);
+
+    expect(await detector.detect()).toMatchObject({ found: true, path: otherPath });
+  });
+
+  it('finishes a wait whose cache was invalidated, and drops the NOT FOUND read in the gap', async () => {
+    const detector = makeDetector(60_000);
+    await detector.detect();
+    fs.rmSync(packageFolder, { recursive: true, force: true });
+    fs.rmSync(shimPath, { force: true });
+
+    const start = detector.detect();
+    expect(await stillWaiting(start)).toBe(true);
+    detector.invalidateCache();
+    vi.mocked(which).mockResolvedValue(null as unknown as string);
+    expect((await detector.detect()).found).toBe(false);
+
+    writeProgram(WHOLE_PROGRAM);
+    writeShim();
+    vi.mocked(which).mockResolvedValue([shimPath] as unknown as string);
+
+    expect(await start).toMatchObject({ found: true, path: shimPath });
+    expect(await detector.detect()).toMatchObject({ found: true, path: shimPath });
+  });
+
+  it('shows a list the answer from before the update at once, and the waiting start still finishes', async () => {
+    const detector = makeDetector(60_000);
+    const before = await detector.detect();
+    writeProgram(PLACEHOLDER);
+
+    const start = detector.detect();
+    expect(await stillWaiting(start)).toBe(true);
+    const listed = await detector.detect(null, { allowRemembered: true });
+
+    expect(listed).toBe(before);
+    expect(listed).toMatchObject({ found: true, version: '1.2.3', path: shimPath });
+    expect(await stillWaiting(start)).toBe(true);
+    writeProgram(WHOLE_PROGRAM);
+    expect(await start).toMatchObject({ found: true, path: shimPath });
+  });
+
+  it('shows a list the answer from before the update when the shim itself is gone', async () => {
+    const detector = makeDetector(60_000);
+    const before = await detector.detect();
+    fs.rmSync(packageFolder, { recursive: true, force: true });
+    fs.rmSync(shimPath, { force: true });
+    vi.mocked(which).mockResolvedValue(null as unknown as string);
+
+    const start = detector.detect();
+    expect(await stillWaiting(start)).toBe(true);
+    const listed = await detector.detect(null, { allowRemembered: true });
+
+    expect(listed).toBe(before);
+    writeProgram(WHOLE_PROGRAM);
+    writeShim();
+    vi.mocked(which).mockResolvedValue([shimPath] as unknown as string);
+    expect(await start).toMatchObject({ found: true, path: shimPath });
   });
 
   it('answers a whole program from the cache, with no second probe', async () => {

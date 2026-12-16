@@ -244,6 +244,24 @@ describe('launchEarlyAgent', () => {
     expect((sessionManager.spawned[0] as SpawnInput & { startPath?: string }).startPath).toBe('board');
   });
 
+  it('rejects with the abort, writes no trust entry and starts nothing when the start is aborted during detection', async () => {
+    const controller = new AbortController();
+    // Detection outlasts the start: the abort lands while it runs, and it still finds the CLI.
+    mockAdapter.detect.mockImplementationOnce(async () => {
+      controller.abort();
+      return { found: true, path: '/usr/bin/claude', version: '1.0.0' };
+    });
+    const sessionManager = makeSessionManager();
+    const { engine } = makeEngine(sessionManager, makeSessionRepo());
+
+    await expect(engine.launchEarlyAgent({
+      task: makeTask() as never, worktreePath: WORKTREE, agentOverride: 'claude', signal: controller.signal,
+    })).rejects.toMatchObject({ name: 'AbortError' });
+
+    expect(mockAdapter.ensureTrust).not.toHaveBeenCalled();
+    expect(sessionManager.spawn).not.toHaveBeenCalled();
+  });
+
   it('launches nothing for an agent that cannot take its first prompt typed', async () => {
     mockAdapter.firstPromptMayBeTyped = undefined;
     const sessionManager = makeSessionManager();
