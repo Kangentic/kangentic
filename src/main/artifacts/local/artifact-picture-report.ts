@@ -18,7 +18,10 @@ export type PictureFor = StillPurpose | 'agent';
 /** How a picture ended with nothing: the page said it failed, never said it was ready, or drew nothing. */
 export type PictureOutcome = 'failed' | 'timed_out' | 'empty';
 
-/** Why the page said it failed: the viewer's own reason, or no board where one was asked for. */
+/**
+ * Why the page said it failed: the viewer's own reason, or `no_board` for a page that showed and
+ * holds no board, as a PDF does. A board past the last one is the viewer's `not_found`.
+ */
 export type PictureFailureReason = ViewerShowFailure | 'no_board' | 'unknown';
 
 const artifactPictureReporter = createChokepointReporter('artifact_picture');

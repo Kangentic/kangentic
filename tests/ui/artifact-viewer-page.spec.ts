@@ -1533,11 +1533,28 @@ test.describe('Canvas viewer page', () => {
 
   test('a picture page that names no board loads every one for a Publish, and one past the last board fails', async ({ page }) => {
     test.setTimeout(30_000);
-    await serveViewer(page);
+    // What the manifest request answers, changed between the page loads below.
+    let manifestAnswer: (route: Route) => Promise<void> = (route) => fulfillManifest(route);
+    await serveViewer(page, (_version, route) => manifestAnswer(route));
     await gotoViewer(page, `?a=${TOKEN}&v=1&still=1`);
     await expect(page.locator('section.board iframe')).toHaveCount(2);
+    // The show itself fails for a board past the last one, and its own reason is what the page gives.
     await gotoViewer(page, `?a=${TOKEN}&v=1&still=1&b=99`);
     await expect(page.locator('html')).toHaveAttribute('data-still', 'failed', { timeout: 10_000 });
+    await expect(page.locator('html')).toHaveAttribute('data-still-reason', 'not_found');
+    // A show that fails for another cause gives that cause, not one fixed reason.
+    manifestAnswer = (route) => route.fulfill({ status: 200, contentType: 'application/json', body: 'not json' });
+    await gotoViewer(page, `?a=${TOKEN}&v=1&still=1`);
+    await expect(page.locator('html')).toHaveAttribute('data-still', 'failed', { timeout: 10_000 });
+    await expect(page.locator('html')).toHaveAttribute('data-still-reason', 'bad_manifest');
+    manifestAnswer = (route) => route.fulfill({ status: 500, body: '' });
+    await gotoViewer(page, `?a=${TOKEN}&v=1&still=1`);
+    await expect(page.locator('html')).toHaveAttribute('data-still', 'failed', { timeout: 10_000 });
+    await expect(page.locator('html')).toHaveAttribute('data-still-reason', 'load_failed');
+    // A PDF shows and mounts no board, so the page gives a reason of its own.
+    await gotoViewer(page, `?a=${TOKEN}&v=original&still=1&pdf=Brief.pdf`);
+    await expect(page.locator('html')).toHaveAttribute('data-still', 'failed', { timeout: 10_000 });
+    await expect(page.locator('html')).toHaveAttribute('data-still-reason', 'no_board');
   });
 
   test('beside the Original: a version shows it as a still next to its own boards, and the next show drops it', async ({ page }) => {

@@ -5,6 +5,7 @@
  */
 import type { NativeImage, WebContents } from 'electron';
 import { withArtifactStillPage } from '../../browser/browser-lane-manager';
+import { VIEWER_SHOW_FAILURES } from '../../../shared/artifacts/artifact-viewer-protocol';
 import { latestVersion, shownPdf, versionRevision } from '../../../shared/artifacts/local-artifacts';
 import type { LocalArtifact } from '../../../shared/types';
 import { END_ENTRANCES_SCRIPT, frameAt, within } from './board-frames';
@@ -273,7 +274,7 @@ interface NotDrawn {
 }
 
 /** The reasons a still page gives (`data-still-reason`). Anything else reads `unknown`, so no page text can be one. */
-const PICTURE_FAILURE_REASONS: ReadonlySet<unknown> = new Set<PictureFailureReason>(['no_token', 'not_found', 'bad_manifest', 'load_failed', 'no_board']);
+const PICTURE_FAILURE_REASONS: ReadonlySet<unknown> = new Set<PictureFailureReason>([...VIEWER_SHOW_FAILURES, 'no_board']);
 
 function isPictureFailureReason(value: unknown): value is PictureFailureReason {
   return PICTURE_FAILURE_REASONS.has(value);
@@ -282,7 +283,7 @@ function isPictureFailureReason(value: unknown): value is PictureFailureReason {
 async function capture(url: string, pictureFor: PictureFor, target?: PictureTarget): Promise<DrawnPicture | null> {
   const captured = await inCaptureOrder(() => captureNow(url, pictureFor === 'agent' ? 'copy' : pictureFor, target));
   if (!('notDrawn' in captured)) return captured;
-  // A selection off the board has nothing to draw, and a version's files go when it is deleted under the capture.
+  // A selection off the board has nothing to draw. `not_found` is a version deleted under the capture, or a board it does not have.
   if (captured.notDrawn !== 'off_board' && captured.reason !== 'not_found') reportPictureNotDrawn(pictureFor, captured.notDrawn, captured.reason);
   return null;
 }

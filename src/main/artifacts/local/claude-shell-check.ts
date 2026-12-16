@@ -6,8 +6,9 @@
  * A shell that draws nothing of its own around any other frame fits neither, so its copy is an
  * empty page. Two cases look like claude.ai's own and cannot be told from it, so nothing is sent:
  * a shell with no frame may hold a React artifact that has not drawn yet, and a shell that draws
- * something beside a frame may hold one that embeds a page. A React artifact that draws nothing but an embedded page is
- * reported by mistake, which the report's "one event proves nothing" allows for.
+ * something beside a frame may hold one that embeds a page. A React artifact that draws nothing
+ * but an embedded page is reported by mistake, which the report's "one event proves nothing"
+ * allows for.
  *
  * Only types load Electron here, so a browser test runs it. That is why the caller hands the report in.
  */

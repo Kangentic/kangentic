@@ -79,7 +79,10 @@ export function isViewerPdfFile(value: unknown): value is string {
     && value.length <= 200;
 }
 
-export type ViewerShowFailure = 'no_token' | 'not_found' | 'bad_manifest' | 'load_failed';
+/** Why the viewer could not show a version. A list, so main can check the word a still page gives against it. */
+export const VIEWER_SHOW_FAILURES = ['no_token', 'not_found', 'bad_manifest', 'load_failed'] as const;
+
+export type ViewerShowFailure = (typeof VIEWER_SHOW_FAILURES)[number];
 
 export type ViewerShowResult =
   | { ok: true; kind: ViewerArtifactKind; boards: number }

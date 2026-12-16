@@ -586,12 +586,14 @@ export function reportLaunchFailure(failure: LaunchFailure): void {
       ? error
       : fixedMessageCopyOf(error, stage, cause);
   sendAtOutcome(failure.outcomeTags ?? null, (outcomeTags) => {
-    if (failure.unwatched) {
-      // report-warning: Kangentic started this agent ahead of any request, and the next message starts it again.
-      reportHandledError(sent, { ...eventTags, ...outcomeTags }, {}, ['agent-launch', stage, cause, 'unwatched'], 'warning');
-      return;
-    }
-    reportHandledError(sent, { ...eventTags, ...outcomeTags }, {}, ['agent-launch', stage, cause], failure.level ?? 'error');
+    reportHandledError(
+      sent,
+      { ...eventTags, ...outcomeTags },
+      {},
+      ['agent-launch', stage, cause, ...(failure.unwatched ? ['unwatched'] : [])],
+      // report-warning: Kangentic started an unwatched agent ahead of any request, and the next message starts it again.
+      failure.unwatched ? 'warning' : failure.level ?? 'error',
+    );
   });
 }
 
@@ -957,11 +959,10 @@ function sendClassifiedFailure(
   cause: string,
   tags: LaunchTags,
   outputClass: LaunchOutputClass,
-  outcomeTags: LaunchFailure['outcomeTags'] = null,
-  unwatched = false,
+  options: Pick<LaunchFailure, 'outcomeTags' | 'unwatched'> = {},
 ): void {
   const shimTags = SHIM_READ_STAGES.has(stage) && outputClass === 'no_such_file' ? batchShimReportTagsOf(session) : {};
-  sendClassOfFailure(stage, cause, { ...tags, ...shimTags }, outputClass, session.id.slice(0, 8), outcomeTags, unwatched);
+  sendClassOfFailure(stage, cause, { ...tags, ...shimTags }, outputClass, { ...options, sessionLabel: session.id.slice(0, 8) });
 }
 
 /** The send `sendClassifiedFailure` and a recorded abandoned launch share. */
@@ -970,9 +971,7 @@ function sendClassOfFailure(
   cause: string,
   tags: LaunchTags,
   outputClass: LaunchOutputClass,
-  sessionLabel?: string,
-  outcomeTags: LaunchFailure['outcomeTags'] = null,
-  unwatched = false,
+  options: Pick<LaunchFailure, 'sessionLabel' | 'outcomeTags' | 'unwatched'> = {},
 ): void {
   const userSetupFailure = isUserSetupFailureClass(outputClass) ? outputClass : null;
   if (userSetupFailure) trackEvent('spawn_failed', { agent: tags.agent, reason: userSetupFailure });
@@ -980,10 +979,8 @@ function sendClassOfFailure(
     stage,
     cause,
     tags: { ...tags, output_class: outputClass },
-    ...(sessionLabel ? { sessionLabel } : {}),
     ...(userSetupFailure ? { error: new AgentUserSetupError(userSetupFailure) } : {}),
-    outcomeTags,
-    ...(unwatched ? { unwatched } : {}),
+    ...options,
   });
 }
 
@@ -1086,7 +1083,7 @@ export function reportSessionLaunchFailure(failure: SessionLaunchFailure): void 
     if (isShuttingDown()) return outputClass;
     if (onlyWhenIdentified === true && !isIdentifiedFailureClass(outputClass)) return outputClass;
     const judgeTag = networkAtJudge ? {} : networkAtJudgeKnownTag();
-    sendClassifiedFailure(session, stage, causeOf(outputClass), { ...tags, ...laterTags, ...networkTagOf(session), ...judgeTag }, outputClass, networkAtJudge, unwatched);
+    sendClassifiedFailure(session, stage, causeOf(outputClass), { ...tags, ...laterTags, ...networkTagOf(session), ...judgeTag }, outputClass, { outcomeTags: networkAtJudge, unwatched });
     return outputClass;
   };
   const sendOnceRead = (outputClass: LaunchOutputClass, readTags: LaunchTags = {}): LaunchOutputClass | Promise<LaunchOutputClass> => {
