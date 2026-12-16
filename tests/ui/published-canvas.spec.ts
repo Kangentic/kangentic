@@ -266,13 +266,15 @@ test.describe('A published canvas', () => {
 
   test('takes a board that slides into place at rest, however long it takes to arrive', async ({ page }) => {
     const files = {
-      'canvas.json': Buffer.from(JSON.stringify({ boards: [{ file: 'slides.html', title: 'Slides', width: 400 }] })),
+      'canvas.json': Buffer.from(JSON.stringify({ boards: [{ file: 'slides.html', title: 'Slides', width: 400 }, { file: 'scripted.html', title: 'Scripted', width: 400 }] })),
       'slides.html': Buffer.from(`<!doctype html><html><head><style>@keyframes slide { from { transform: translateY(-400px) } }
         body { margin: 0 } div { height: 900px; animation: slide 60s }</style></head><body><div>Arrives</div></body></html>`),
+      // Moved by a script, whose animation ends with no event on the page.
+      'scripted.html': Buffer.from(`<!doctype html><html><body style="margin:0"><div style="height:900px">Arrives</div>
+        <script>document.querySelector('div').animate([{ transform: 'translateY(-400px)' }, {}], 60000)</script></body></html>`),
     };
     await serveVersion(page, files);
-    const [read] = await readThroughViewer(page, 1);
-    expect(read.height).toBe(900);
+    expect((await readThroughViewer(page, 2)).map((read) => read.height)).toEqual([900, 900]);
   });
 
   test('as one page shows every board under its title, and fits a narrow window', async ({ page }) => {

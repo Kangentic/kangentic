@@ -100,7 +100,7 @@ describe('withBoardHeightReporter', () => {
       const listeners = new Map<string, () => void>();
       const frameWindow = { parent: { postMessage: (message: unknown) => posted.push(message) }, scrollY: 0, innerWidth: 900, rootWidth: frame.rootWidth };
       const root = { scrollHeight: 800, clientHeight: frame.clientHeight, getBoundingClientRect: () => ({ width: frameWindow.rootWidth }) };
-      const pageState = { documentElement: root, scrollingElement: root, body: page, readyState: 'interactive', fonts: { status: 'loaded', ready: new Promise<void>(() => undefined) } };
+      const pageState = { documentElement: root, scrollingElement: root, body: page, readyState: 'interactive', fonts: { status: 'loaded', ready: new Promise<void>(() => undefined) }, getAnimations: () => [] };
       const run = new Function('window', 'addEventListener', 'ResizeObserver', 'document', 'getComputedStyle', script);
       run(
         frameWindow,
