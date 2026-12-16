@@ -69,6 +69,29 @@ describe('canvasBoardList', () => {
     ]);
   });
 
+  it('keeps a hostile or odd list from naming, sizing or shaping a board past what a canvas may hold', () => {
+    const boards = canvasBoardList({
+      boards: {
+        'Tall.dc.html': { w: 800, h: 90_000, title: '  Line\none\t two\u0007  ' },
+        'Long.dc.html': { title: 'a'.repeat(300) },
+        // A size that is not a positive number, and a title that is not text, fall back to what the page shows.
+        'Odd.dc.html': { w: 0, h: -4, title: 7 },
+        'Plain.dc.html': 'not an entry',
+      },
+    }, [
+      { file: 'Odd.dc.html', title: 'From the page', width: 700, height: 350 },
+      // A name an object already has is a board of the page like any other.
+      { file: 'constructor', title: '', width: 500, height: null },
+    ]);
+    expect(boards.map((entry) => [entry.file, entry.title, entry.width, entry.height])).toEqual([
+      ['Tall.dc.html', 'Line one two', 800, 20_000],
+      ['Long.dc.html', 'a'.repeat(120), 1280, null],
+      ['Odd.dc.html', 'From the page', 700, 350],
+      ['Plain.dc.html', 'Plain', 1280, null],
+      ['constructor', 'constructor', 500, null],
+    ]);
+  });
+
   it('lists the boards the page shows when the canvas\'s list could not be read', () => {
     expect(canvasBoardList(null, [{ file: 'Main.dc.html', title: '', width: null, height: null }]))
       .toEqual([{ file: 'Main.dc.html', title: 'Main', width: 1280, height: null }]);

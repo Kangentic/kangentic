@@ -805,6 +805,42 @@ describe('local artifact MCP handlers', () => {
       expect(vi.mocked(artifactPicture).mock.calls[0]?.slice(2, 4)).toEqual(['original', 1]);
     });
 
+    it('reads and pictures an Original saved as one page as one board, whether its canvas.json lists one board or cannot be read', async () => {
+      const store = new LocalArtifactStore(localArtifactFs(projectPath));
+      const context: CommandContext = {
+        ...makeContext(db, projectPath, task.id),
+        savePicture: vi.fn(async (bytes: Buffer) => ({ filePath: '/work/a.png', fileUri: 'file:///work', bytes: bytes.byteLength, location: 'local' as const })),
+      };
+      const picture = { image: { toPNG: () => Buffer.from('png'), getSize: () => ({ width: 1280, height: 640 }) }, failedFrames: [] } as unknown as Awaited<ReturnType<typeof artifactPicture>>;
+      const manifests = {
+        'one listed board': JSON.stringify({ boards: [{ file: 'index.html', title: 'Pricing page', width: 1280 }] }),
+        'a canvas.json that does not parse': '{ not json',
+      };
+      for (const [name, manifest] of Object.entries(manifests)) {
+        const original = await store.saveOriginal({
+          taskId: task.id,
+          name: `Page, ${name}`,
+          kind: 'web',
+          url: 'https://example.test/page',
+          files: [{ path: 'index.html', bytes: Buffer.from('<h1>Pricing</h1>') }, { path: 'canvas.json', bytes: Buffer.from(manifest) }],
+        });
+        // Only a copy with several boards lists them. A page's one board is not announced.
+        const read = await handleArtifactRead({ artifactId: original.id }, context);
+        expect(read.success, name).toBe(true);
+        expect(read.message, name).not.toContain('boards:');
+        expect(read.message, name).toContain('The Original is web from https://example.test/page, file index.html.');
+
+        vi.mocked(artifactPicture).mockClear();
+        vi.mocked(artifactPicture).mockResolvedValueOnce(picture);
+        const first = await handleArtifactPicture({ artifactId: original.id }, context);
+        expect(first.success, name).toBe(true);
+        // A page has no board title to name, so the picture's message names none.
+        expect(first.message, name).not.toContain('"Pricing page"');
+        expect(vi.mocked(artifactPicture).mock.calls[0]?.slice(2, 4)).toEqual(['original', 0]);
+        expect((await handleArtifactPicture({ artifactId: original.id, board: 1 }, context)).error, name).toContain('has 1 board');
+      }
+    });
+
     it('refuses a board past the canvas, both a crop and a selector, a missing selector, and a connection with no capture folder', async () => {
       const context: CommandContext = { ...makeContext(db, projectPath, task.id), savePicture: vi.fn() };
       const artifactId = await savedCanvas(context);
