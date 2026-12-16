@@ -48,10 +48,19 @@ export function boardHeightReporter(origin: string): string {
   // padding and border stay, so the drawing keeps the margin it was given. A
   // body with nothing measurable in it (a drawing in pseudo-elements) is its
   // own box. The body is watched too, because its content can change inside a
-  // frame taller than it, which leaves the root's size alone.
-  const measure = 'const measure=()=>{const body=document.body;if(!body)return document.documentElement.scrollHeight;'
+  // frame taller than it, which leaves the root's size alone. An element counts
+  // only as far down as the boxes around it let it show: a screenshot cropped by
+  // an `overflow: hidden` box put its hidden part under the board as empty space.
+  // An absolutely placed one is not clipped by a box it is not placed in. Only an
+  // element lower than the lowest so far is checked, and only up to the box that
+  // crops it, so a long list in a scrolling box costs a few reads a row.
+  const shownBottom = 'const shownBottom=(element,body,bottom,floor)=>{let position=getComputedStyle(element).position;'
+    + 'for(let parent=element.parentElement;parent&&parent!==body&&bottom>floor&&position!==\'fixed\';parent=parent.parentElement){'
+    + 'const style=getComputedStyle(parent);if(position===\'absolute\'&&style.position===\'static\'&&style.transform===\'none\')continue;'
+    + 'if(style.overflowY!==\'visible\')bottom=Math.min(bottom,parent.getBoundingClientRect().bottom);position=style.position;}return bottom;};';
+  const measure = shownBottom + 'const measure=()=>{const body=document.body;if(!body)return document.documentElement.scrollHeight;'
     + 'const style=getComputedStyle(body);let bottom=-1;'
-    + 'for(const element of body.getElementsByTagName(\'*\')){const box=element.getBoundingClientRect();if(box.height>0&&box.bottom>bottom)bottom=box.bottom;}'
+    + 'for(const element of body.getElementsByTagName(\'*\')){const box=element.getBoundingClientRect();if(box.height>0&&box.bottom>bottom)bottom=Math.max(bottom,shownBottom(element,body,box.bottom,bottom));}'
     + 'bottom=bottom<0?body.getBoundingClientRect().bottom:bottom+(parseFloat(style.paddingBottom)||0)+(parseFloat(style.borderBottomWidth)||0);'
     + 'return bottom+(parseFloat(style.marginBottom)||0)+window.scrollY;};';
   return `<script>(()=>{if(window.parent===window)return;${measure}let last=-1;const post=()=>{const height=Math.ceil(measure());if(height!==last){last=height;window.parent.postMessage({kngBoardHeight:height},${target});}};const observer=new ResizeObserver(post);observer.observe(document.documentElement);if(document.body)observer.observe(document.body);addEventListener('load',post);post();${gestures}})();</script>`;

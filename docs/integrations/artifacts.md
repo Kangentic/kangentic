@@ -1,7 +1,7 @@
 ---
 type: Reference
 title: Artifacts
-description: "The links a task keeps to its designs, diagrams, documents and published pages: the platform table, how a link gets onto a task (a person, an agent over MCP, detection), where it shows, how it opens, and the unrecognised-domain report."
+description: "The links a task keeps to its designs, diagrams, documents and published pages: the platform table, how a link gets onto a task (a person, an agent over MCP, detection), where it shows, how it opens, what opening one saves, and the unrecognised-domain report."
 tags: [artifacts, links, detection, mcp]
 sources:
   - resource: src/shared/artifacts/artifact-platforms.ts
@@ -10,6 +10,9 @@ sources:
   - resource: src/main/db/repositories/task-repository.ts
   - resource: src/main/artifacts/artifact-detection.ts
   - resource: src/main/artifacts/artifact-domain-report.ts
+  - resource: src/main/artifacts/local/artifact-originals.ts
+  - resource: src/main/artifacts/local/claude-canvas-original.ts
+  - resource: src/main/artifacts/local/page-serializer.ts
   - resource: src/main/agent/commands/artifact-params.ts
   - resource: src/renderer/components/artifacts/ArtifactsChip.tsx
   - resource: src/renderer/components/StackChevron.tsx
@@ -234,6 +237,38 @@ Rows stored before these rules were folded once per database by a migration
 (`foldStoredArtifacts`, flag `artifacts_folded_at` in `schema_meta`). Each Claude canvas's deep-link
 rows became its first row, named by the first name in the group, dismissed links were re-keyed, and
 nameless rows borrowed the project's name for their link.
+
+## What opening a link saves
+
+Opening a link in the Artifacts view saves a copy of it as a local artifact's Original, taken in a
+hidden page that shares the task's browser sign-in. Until the artifact has a version, the overview
+takes the copy again each time it opens, and the new copy replaces the old one's files whole. Nothing
+judges what the page showed (#1370 [41]): a sign-in page, or the "not found" page of a deleted link,
+is saved as it stands, over an earlier copy too. Play opens the real page whatever the copy holds,
+and signing in there brings the content back at the next copy.
+
+| Link | What is saved |
+|---|---|
+| A claude.ai Design canvas | A canvas: one HTML file per board and a `canvas.json` that lists them in claude.ai's order, with its titles and widths |
+| Any other claude.ai artifact, or a web page | One HTML page: scripts dropped, styles inlined, images inside the file |
+| Figma | The link and a picture of what the page showed |
+
+**A Design canvas** (`claude-canvas-original.ts`). claude.ai draws each board in a frame of its own,
+so each board's frame is read, and claude.ai's toolbar is not in the copy. claude.ai keeps only some
+of a large canvas's boards up, and one canvas page at a time, so a board that is not up is opened by
+its `#artboard-` address in the hidden page. A board that could not be read says so in its place,
+and so does one past 25 MB or past the 80 MB a copy may hold. A copy holds 60 boards; on a larger
+canvas the last place says how many were left out. claude.ai's sticky notes are not copied.
+
+The reader depends on claude.ai's own markup, which can change without notice. A canvas it does not
+recognize is saved as one page, with a labeled box where each board was.
+
+**Embedded frames.** A page's copy leaves out what its frames embed. Each frame a person could see
+becomes a box its size that reads "Embedded content was not copied" and names the site. Hidden frames
+and 1-pixel ones are dropped. A page `kangentic_artifact_original` captures is saved the same way.
+
+**Fonts.** The artifact server lets a page load nothing from another site, so a font from Google
+Fonts is not in the copy. The text uses the next font the board names, usually the system's.
 
 ## Where it shows
 

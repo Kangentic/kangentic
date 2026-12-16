@@ -230,6 +230,12 @@ describe('LocalArtifactStore', () => {
     // A copy taken again is no new work: the overview's order and "time ago" stay.
     expect(retaken.artifact.updatedAt).toBe(linked.updatedAt);
 
+    // A canvas that lost a board is copied without it: no file of the copy before stays.
+    await store.retakeOriginal(TASK_ID, linked.id, [...page('<p>signed in</p>'), { path: 'board-02.html', bytes: Buffer.from('<p>second</p>') }]);
+    expect(await store.readFile(TASK_ID, linked.id, 'original', 'board-02.html')).not.toBeNull();
+    await store.retakeOriginal(TASK_ID, linked.id, page('<p>signed in</p>'));
+    expect(await store.readFile(TASK_ID, linked.id, 'original', 'board-02.html')).toBeNull();
+
     await store.saveVersion({ taskId: TASK_ID, artifactId: linked.id, files: page('<p>v1</p>') });
     const frozen = await store.retakeOriginal(TASK_ID, linked.id, page('<p>changed again</p>'));
     expect(frozen.retaken).toBe(false);

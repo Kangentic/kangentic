@@ -26,6 +26,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { MOUSE_BACK_BUTTON, type ViewerEvent, type ViewerShowResult, type ViewerViewState } from '../../src/shared/artifacts/artifact-viewer-protocol';
 import { MAX_ZOOM, MIN_ZOOM } from '../../src/artifact-viewer/view-math';
+import { boardHeightReporter } from '../../src/artifact-viewer/board-height-reporter';
 
 const { buildArtifactViewer } = require('../../scripts/build-artifact-viewer.js') as {
   buildArtifactViewer: (projectDir: string, options?: { outDir?: string }) => Promise<string>;
@@ -236,6 +237,29 @@ test.describe('Canvas viewer page', () => {
       await postFromFrame(secondBoard, { kngBoardHeight: 700 });
       await expect(secondFrameBox).toHaveCSS('height', '700px');
       await expect(firstFrameBox).toHaveCSS('height', '900px');
+    });
+  });
+
+  test('a board says it is as tall as what it shows, not as what a box on it crops', async ({ page }) => {
+    const reported = (body: string): Promise<number> => page.evaluate((srcdoc) => new Promise<number>((resolve) => {
+      addEventListener('message', (event) => resolve((event.data as { kngBoardHeight: number }).kngBoardHeight), { once: true });
+      const frame = document.createElement('iframe');
+      frame.width = '400';
+      frame.height = '250';
+      frame.srcdoc = srcdoc;
+      document.body.replaceChildren(frame);
+    }), `<!doctype html><body style="margin:0">${body}${boardHeightReporter('*')}</body>`);
+    const tall = (style = '') => `<div style="height:900px;${style}"></div>`;
+    await test.step('a tall picture cropped by its box counts as far as the box', async () => {
+      expect(await reported(`<div style="height:300px;overflow:hidden">${tall('margin-top:-100px')}</div>`)).toBe(300);
+    });
+    await test.step('what hangs out of a box that does not crop it still counts', async () => {
+      expect(await reported(`<div style="height:300px">${tall()}</div>`)).toBe(900);
+    });
+    await test.step('an absolutely placed part is cropped only by a box it is placed in', async () => {
+      const placed = tall('position:absolute;top:0');
+      expect(await reported(`<div style="height:300px;overflow:hidden">${placed}</div>`)).toBe(900);
+      expect(await reported(`<div style="height:300px;overflow:hidden;position:relative">${placed}</div>`)).toBe(300);
     });
   });
 

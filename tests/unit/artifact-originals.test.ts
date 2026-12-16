@@ -5,11 +5,13 @@
  * branch here is one a hostile or broken input reaches.
  */
 import { describe, expect, it, vi } from 'vitest';
-import type { Session } from 'electron';
+import type { Session, WebContents, WebFrameMain } from 'electron';
 
 // The link snapshot opens an offscreen page; nothing here loads one.
 vi.mock('../../src/main/browser/browser-lane-manager', () => ({ withSnapshotPage: vi.fn(), DEFAULT_LANE_WIDTH: 1280 }));
-const { figmaOriginal, inlineImages } = await import('../../src/main/artifacts/local/artifact-originals');
+const { figmaOriginal, originalFromLink } = await import('../../src/main/artifacts/local/artifact-originals');
+const { withSnapshotPage } = await import('../../src/main/browser/browser-lane-manager');
+const { inlineImages } = await import('../../src/main/artifacts/local/page-serializer');
 
 describe('figmaOriginal with a malformed link', () => {
   it('names the Original from a path part with a bad percent escape, without throwing', () => {
@@ -24,6 +26,37 @@ describe('figmaOriginal with a malformed link', () => {
   it('still decodes a good percent escape', () => {
     const original = figmaOriginal(new URL('https://www.figma.com/design/abc/Caf%C3%A9-menu'), null);
     expect(original.name).toBe('Caf\u00e9 menu');
+  });
+});
+
+describe('originalFromLink', () => {
+  function framed(url: string, answer: (script: string) => unknown, framesInSubtree: WebFrameMain[] = []): WebFrameMain {
+    return { url, framesInSubtree, executeJavaScript: async (script: string) => answer(script) } as unknown as WebFrameMain;
+  }
+
+  it('saves a page that is no Design canvas as one page with one board, a claude.ai artifact included', async () => {
+    vi.useFakeTimers();
+    try {
+      const pageScript = (text: string) => (script: string): unknown => {
+        if (script.includes('cloneNode')) return { html: `<h1>${text}</h1>`, images: [], title: text, width: 1280 };
+        return script.includes('project/canvas.json') ? null : [];
+      };
+      const content = framed('https://abc.claudeusercontent.com/', pageScript('Pricing table'));
+      const main = framed('https://claude.ai/artifact/x', pageScript('The toolbar around it'), [content]);
+      vi.mocked(withSnapshotPage).mockImplementation(async (_options, read) => read({ mainFrame: main, session: {}, isDestroyed: () => false } as unknown as WebContents));
+      for (const [kind, name] of [['claude', 'Pricing table'], ['web', 'The toolbar around it']] as const) {
+        const copying = originalFromLink({ projectId: 'p', taskId: 't', url: new URL('https://claude.ai/artifact/x'), kind });
+        await vi.advanceTimersByTimeAsync(30_000);
+        const original = await copying;
+        expect(original.name).toBe(name);
+        expect(original.files.map((file) => ('bytes' in file ? [file.path, file.bytes.toString('utf8')] : []))).toEqual([
+          ['index.html', `<h1>${name}</h1>`],
+          ['canvas.json', expect.stringContaining(`"title": "${name}"`)],
+        ]);
+      }
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

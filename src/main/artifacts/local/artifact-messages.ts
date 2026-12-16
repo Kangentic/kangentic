@@ -75,6 +75,8 @@ function noteLines(marked: readonly ArtifactNoteInput[]): string[] {
 export interface ArtifactMessageBrief {
   brief?: string | null;
   guide?: string | null;
+  /** For an Edit: how many boards the Original holds. A claude.ai canvas is saved with a file per board. */
+  originalBoards?: number;
 }
 
 function briefLines({ brief, guide }: ArtifactMessageBrief): string[] {
@@ -224,9 +226,11 @@ export function buildEditMessage(artifact: LocalArtifact, notes: readonly Artifa
           ? `Its Original is an image. Read it with ${READ_TOOL}, version "original".`
           : original.kind === 'pdf'
             ? `Its Original is a PDF. Read it with ${READ_TOOL}, version "original".`
-            : original.kind === 'web' || original.kind === 'claude'
-              ? `Its Original is a saved web page${original.url ? ` (${original.url})` : ''}. Read it with ${READ_TOOL}, version "original".`
-              : `Its Original is the file ${original.file ?? ''} (${original.kind}). Read it with ${READ_TOOL}, version "original".`;
+            : (about.originalBoards ?? 0) > 1
+              ? `Its Original is a canvas${original.url ? ` saved from ${original.url}` : ''}: canvas.json lists its ${about.originalBoards} boards in order, each an HTML file of its own. Read it with ${READ_TOOL}, version "original", and build v1 as a canvas with the same boards.`
+              : original.kind === 'web' || original.kind === 'claude'
+                ? `Its Original is a saved web page${original.url ? ` (${original.url})` : ''}. Read it with ${READ_TOOL}, version "original".`
+                : `Its Original is the file ${original.file ?? ''} (${original.kind}). Read it with ${READ_TOOL}, version "original".`;
   const lines = [
     tag,
     ...briefLines(about),

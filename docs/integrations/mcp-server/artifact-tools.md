@@ -13,6 +13,7 @@ sources:
   - resource: src/main/artifacts/local/artifact-source-files.ts
   - resource: src/main/artifacts/local/pane-original.ts
   - resource: src/main/artifacts/local/artifact-originals.ts
+  - resource: src/main/artifacts/local/page-serializer.ts
   - resource: src/main/artifacts/drawing-folder.ts
   - resource: src/shared/artifacts/design-guide.ts
   - resource: src/main/artifacts/design-guide-block.ts
@@ -143,7 +144,8 @@ from an artifact, which posts the bottom of its content to the server's origin, 
 a report only from that board's own frame. A board starts at 16 by 10 of its width, then takes the
 height its content reports, taller or shorter, so a card drawn on a wide board leaves no empty frame
 under it. The script reads every element's bottom rather than `scrollHeight`, which is never less
-than the frame. Content sized in viewport units changes with its frame, so a growth that repeats the
+than the frame. An element counts only as far down as the boxes around it let it show, so a
+screenshot cropped by an `overflow: hidden` box adds no empty space under the board. Content sized in viewport units changes with its frame, so a growth that repeats the
 last one, a shrink after a shrink, or the eighth change stops the sizing: a board with a `100vh`
 section keeps the height it reached, and scrolls once it is made live. A board is a still the pointer pans across until Play or a double click makes
 it live; Esc, a click outside it, or its Live button puts it back. The canvas has an edge: a pan
@@ -226,11 +228,13 @@ Save the app as it is now as a new artifact's Original, the page a design starts
 
 With no `path` it reads the page open in the caller's own Browser pane
 (`src/main/artifacts/local/pane-original.ts`), through `withGuest` at the observe tier, so the page is
-not loaded again and the user keeps the pane. The saved page is a still: scripts and frames are
-dropped, styles are inlined and images become data URLs, the same script a pasted link's Original
-runs. Its board is as wide as the page was. With the Agent Browser off, with no page open, or past
-25 MB, the tool refuses. An app with no web page passes `path` instead. A picture the owner pasted is
-a reference for what they want, never the Original.
+not loaded again and the user keeps the pane. The saved page is a still: scripts are
+dropped, styles are inlined, images become data URLs, and a visible embedded frame becomes a box its
+size that says its content was not copied. It is the same script a link's Original runs
+([What opening a link saves](../artifacts.md#what-opening-a-link-saves)). Its board is as wide as
+the page was. With the Agent Browser off, with no page open, or past 25 MB, the tool refuses. An app
+with no web page passes `path` instead. A picture the owner pasted is a reference for what they
+want, never the Original.
 
 The answer names the Original's folder and a drawing folder, `.kangentic/drawings/<task id>` in the
 task's worktree, or in the project folder for a task with none. The agent copies the Original there,
@@ -257,7 +261,8 @@ caller's task.
 ## kangentic_artifact_read
 
 Find one version of an artifact: the folder its files are in where the agent runs, and for a
-canvas the boards its `canvas.json` lists.
+canvas the boards its `canvas.json` lists. An Original copied from a claude.ai Design canvas lists
+its boards too, and `kangentic_artifact_picture` takes their places.
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
