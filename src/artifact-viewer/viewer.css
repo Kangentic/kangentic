@@ -226,6 +226,12 @@ body {
   pointer-events: none;
 }
 
+/* The next version, out of sight until then: its boards wait at a height nobody has measured, on
+   white, and stuck out around a shorter board. They are mounted after the ones leaving. */
+.board[data-leaving] ~ .board:not([data-leaving]) {
+  opacity: 0;
+}
+
 .board-picture {
   position: absolute;
   z-index: 2;

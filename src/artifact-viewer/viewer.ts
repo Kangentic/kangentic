@@ -346,9 +346,15 @@ function glideView(target: ViewState, whenThere?: () => void): void {
  * restored asks for: what is at the middle of the view stays there, or at its top with `hold` 'top'.
  */
 function viewFor(mode: ViewerFit, from: ViewState = restoreTarget ?? view, hold: 'middle' | 'top' = 'middle'): ViewState | null {
+  const { width, height } = shownSize();
   return mode === 'view'
-    ? fitView(contentSize.width, contentSize.height, canvas.clientWidth, canvas.clientHeight, insets)
-    : fitWidth(from, contentSize.width, contentSize.height, canvas.clientWidth, canvas.clientHeight, insets, hold);
+    ? fitView(width, height, canvas.clientWidth, canvas.clientHeight, insets)
+    : fitWidth(from, width, height, canvas.clientWidth, canvas.clientHeight, insets, hold);
+}
+
+/** The size of the boards on screen, which a fit fits: the version before's, until the next one is drawn. */
+function shownSize(): { width: number; height: number } {
+  return leaving.length > 0 ? leavingSize : contentSize;
 }
 
 /** Fit the boards again after they or the view changed size. What is at the top of the view stays there. */
@@ -369,7 +375,8 @@ function fitAtOnce(mode: ViewerFit): void {
 /** Where a canvas opens: in Fit view, or in Fit width from the top when the whole of it would be too small to read. */
 function openView(): void {
   const home = homeView();
-  const mode = openFit(contentSize.width, contentSize.height, canvas.clientWidth, canvas.clientHeight, insets);
+  const { width, height } = shownSize();
+  const mode = openFit(width, height, canvas.clientWidth, canvas.clientHeight, insets);
   // Beside the Original, home already shows both.
   const opened = beside ? null : viewFor(mode, home);
   fit = opened ? mode : null;
@@ -536,10 +543,11 @@ function layoutBoards(): void {
   }
   contentSize = { width: contentWidth, height: contentBottom + CANVAS_PADDING };
   // A page reports its height once it loads. Until then the version before it holds the pan limit, so the view stays put.
-  if (leaving.length > 0) contentSize.height = Math.max(contentSize.height, leavingHeight);
+  if (leaving.length > 0) contentSize.height = Math.max(contentSize.height, leavingSize.height);
   layer.style.width = `${contentSize.width}px`;
   layer.style.height = `${contentSize.height}px`;
-  reclampView();
+  // The version before is what shows, so the view moves for the new boards once, when they do.
+  if (leaving.length === 0) reclampView();
   pinActionsInView();
   // A board that grew moves the boards below it, and shows more of an element it cut.
   renderAllMarks();
@@ -713,7 +721,7 @@ function mountBoard(board: CanvasBoard, index: number, folderUrl: string, onCanv
 
 /** The version before, drawn until the next one's pages have loaded, so a version change never flashes. */
 let leaving: HTMLElement[] = [];
-let leavingHeight = 0;
+let leavingSize = { width: 0, height: 0 };
 let leavingTimer: number | null = null;
 /** Counts the shows that mounted boards, so a page that loads late ends only its own. */
 let mountGeneration = 0;
@@ -735,7 +743,7 @@ function keepShownBoards(): void {
   // Passed before its pages loaded, so what is on screen is still the version before it.
   if (leaving.length > 0) return;
   leaving = [...mounted.map((entry) => entry.element), ...(beside ? [beside.element] : [])];
-  leavingHeight = contentSize.height;
+  leavingSize = { ...contentSize };
   for (const element of leaving) element.dataset.leaving = '';
 }
 
