@@ -292,7 +292,7 @@ test.describe('Canvas viewer page', () => {
   });
 
   test('a board whose content slides into place is as tall as where it comes to rest', async ({ page }) => {
-    await page.evaluate((srcdoc) => {
+    const show = (body: string) => page.evaluate((srcdoc) => {
       const heights: number[] = [];
       Object.assign(window, { heights });
       addEventListener('message', (event) => {
@@ -304,16 +304,21 @@ test.describe('Canvas viewer page', () => {
       frame.height = '250';
       frame.srcdoc = srcdoc;
       document.body.replaceChildren(frame);
-    }, `<!doctype html><style>
+    }, `<!doctype html><body style="margin:0">${body}${boardHeightReporter('*')}</body>`);
+    const heights = () => page.evaluate(() => (window as unknown as { heights: number[] }).heights);
+    await show(`<style>
       @keyframes slide { from { transform: translateY(-400px); } }
       @keyframes spin { to { transform: rotate(360deg); } }
       .first { animation: slide 0.1s; } .last { animation: slide 0.3s; } .forever { animation: spin 1s linear infinite; }
-    </style><body style="margin:0"><div class="forever" style="width:10px;height:10px"></div>
-      <div class="first" style="height:490px"></div><div class="last" style="height:400px"></div>${boardHeightReporter('*')}</body>`);
-    const heights = () => page.evaluate(() => (window as unknown as { heights: number[] }).heights);
+    </style><div class="forever" style="width:10px;height:10px"></div>
+      <div class="first" style="height:490px"></div><div class="last" style="height:400px"></div>`);
     await expect.poll(async () => (await heights()).at(-1)).toBe(900);
     // Said once it is all at rest, not at each part's end: a board takes only so many heights.
     expect((await heights()).length).toBeLessThanOrEqual(2);
+
+    // Moved by a script, which fires no event on the page when it ends.
+    await show(`<div style="height:800px"></div><script>document.querySelector('div').animate([{ transform: 'translateY(-400px)' }, {}], 300)</script>`);
+    await expect.poll(async () => (await heights()).at(-1)).toBe(800);
   });
 
   test('a file\'s page keeps as much space under what it shows as over it', async ({ page }) => {
