@@ -231,6 +231,9 @@ export function userFacingDetailOf(error: unknown): string | undefined {
   return error instanceof PasteSubmitError ? pasteFailureDetail(error) : undefined;
 }
 
+/** The `heldReason` of a paste its session's exit stopped. */
+export const SESSION_EXITED_REASON = 'the session exited';
+
 const BRACKETED_PASTE_START = '\x1b[200~';
 const BRACKETED_PASTE_END = '\x1b[201~';
 /** TUI broadcasts these sequences to enable/disable bracketed-paste mode.
@@ -391,8 +394,8 @@ function waitForPasteSettle(
 
 /** `first-window-data`: neither window saw a turn start or proof, but the first
  *  window saw output past the floor, so the retry Enter was a no-op after a
- *  submit whose hook never came. */
-type EvidenceResult = 'verifier' | 'activity' | 'data' | 'first-window-data' | 'timeout';
+ *  submit whose hook never came. `exited`: the session ended with no proof. */
+type EvidenceResult = 'verifier' | 'activity' | 'data' | 'first-window-data' | 'exited' | 'timeout';
 
 /**
  * Cursor-blip floor for the post-`\r` data path. After the carriage return
@@ -417,7 +420,8 @@ export const POST_ENTER_DATA_FLOOR_BYTES = 50;
  *   3. Post-`\r` data bytes crossing POST_ENTER_DATA_FLOOR_BYTES. Disabled
  *      via `allowAnyDataFallback: false` for tests that want isolated paths.
  *
- * Resolves `'timeout'` instead of rejecting so the caller can retry.
+ * Resolves `'timeout'` instead of rejecting so the caller can retry, and
+ * `'exited'` as soon as the session ends, since no proof can follow.
  *
  * Fresh-window: `tWriteEnter` is captured by the caller right before
  * the `\r` write. Bytes received before that timestamp do not count
@@ -446,6 +450,7 @@ function waitForSubmissionEvidence(
     const cleanup = (): void => {
       sessionManager.off('data-tap', onData);
       sessionManager.off('activity', onActivity);
+      sessionManager.off('exit', onExit);
       signal.removeEventListener('abort', onAbort);
       clearTimeout(timer);
     };
@@ -485,6 +490,10 @@ function waitForSubmissionEvidence(
       if (activity === 'thinking') finish('activity');
     };
 
+    const onExit = (...args: unknown[]): void => {
+      if (args[0] === sessionId) finish('exited');
+    };
+
     const onAbort = (): void => {
       if (resolved) return;
       resolved = true;
@@ -494,6 +503,7 @@ function waitForSubmissionEvidence(
 
     sessionManager.on('data-tap', onData);
     sessionManager.on('activity', onActivity);
+    sessionManager.on('exit', onExit);
     signal.addEventListener('abort', onAbort, { once: true });
     const timer = setTimeout(() => finish('timeout'), timeoutMs);
 
@@ -555,13 +565,18 @@ export function createPasteEngine(sessionManager: SessionManager): PasteEngine {
           });
         }
         const reason = cleared === 'exited'
-          ? 'the session exited'
+          ? SESSION_EXITED_REASON
           : (automatedKeysHoldReason(sessionManager, sessionId) ?? 'the session could not take keys in time');
         throw new PasteSubmitError('held', `paste-engine: ${source} held before ${HELD_STAGE_LABELS[stage]}: ${reason}`, {
           heldReason: reason,
           heldStage: stage,
         });
       };
+      const exitedBefore = (stage: PasteHeldStage): PasteSubmitError => new PasteSubmitError(
+        'held',
+        `paste-engine: ${source} held before ${HELD_STAGE_LABELS[stage]}: ${SESSION_EXITED_REASON}`,
+        { heldReason: SESSION_EXITED_REASON, heldStage: stage },
+      );
       await awaitClearance('writing', options.signal, options.clearanceTimeoutMs ?? null);
 
       const timeoutController = new AbortController();
@@ -591,10 +606,17 @@ export function createPasteEngine(sessionManager: SessionManager): PasteEngine {
         if (offIdx > onIdx) pasteModeOff = true;
         else if (onIdx > offIdx) pasteModeOff = false;
       };
+      // An exit can land between two waits, and an agent turns paste mode off as
+      // it exits, which would read as an open prompt.
+      let sessionExited = false;
+      const monitorExit = (...args: unknown[]): void => {
+        if (args[0] === sessionId) sessionExited = true;
+      };
       // The pty host forwards this session's raw output for the whole call:
       // the paste-mode monitor, the settle and the evidence wait all read it.
       const releaseTap = sessionManager.subscribeDataTap(sessionId);
       sessionManager.on('data-tap', monitorPasteMode);
+      sessionManager.on('exit', monitorExit);
 
       try {
         await sessionManager.drain(sessionId);
@@ -607,10 +629,7 @@ export function createPasteEngine(sessionManager: SessionManager): PasteEngine {
         const settleStart = Date.now();
         const settle = await waitForPasteSettle(sessionManager, sessionId, packet.length, linkedSignal, sessionManager.pasteShownAs(sessionId, safeText.length));
         const settleMs = Date.now() - settleStart;
-        if (settle.reason === 'exited') {
-          const heldReason = 'the session exited';
-          throw new PasteSubmitError('held', `paste-engine: ${source} held before ${HELD_STAGE_LABELS.enter}: ${heldReason}`, { heldReason, heldStage: 'enter' });
-        }
+        if (sessionExited) throw exitedBefore('enter');
 
         // Send \r through the queue (not writeRaw). The queue's setImmediate-
         // paced drain ships \r in a distinct event-loop tick, which matches
@@ -620,6 +639,7 @@ export function createPasteEngine(sessionManager: SessionManager): PasteEngine {
         // sees stale state). Routing through the queue + draining gives
         // ConPTY a clean separation between the close marker and \r.
         await awaitClearance('enter', linkedSignal, totalTimeoutMs);
+        if (sessionExited) throw exitedBefore('enter');
         const tWriteEnter = Date.now();
         sessionManager.write(sessionId, '\r');
         await sessionManager.drain(sessionId);
@@ -646,7 +666,7 @@ export function createPasteEngine(sessionManager: SessionManager): PasteEngine {
           && (isSlashCommand(safeText) || !sessionManager.expectsTurnAfterSubmit(sessionId));
         const firstWindowOutput = { bytes: 0 };
         const retryWindowOutput = { bytes: 0 };
-        let evidenceResult = await waitForSubmissionEvidence(
+        let evidenceResult: EvidenceResult = sessionExited ? 'exited' : await waitForSubmissionEvidence(
           sessionManager, sessionId, EVIDENCE_FIRST_WAIT_MS, linkedSignal,
           verifier, tWriteEnter, firstWindowTakesData, firstWindowOutput,
         );
@@ -670,6 +690,7 @@ export function createPasteEngine(sessionManager: SessionManager): PasteEngine {
             );
           }
           await awaitClearance('retry-enter', linkedSignal, totalTimeoutMs);
+          if (sessionExited) throw exitedBefore('retry-enter');
           retried = true;
           const tRetryEnter = Date.now();
           sessionManager.write(sessionId, '\r');
@@ -684,13 +705,14 @@ export function createPasteEngine(sessionManager: SessionManager): PasteEngine {
           // the retry's no-op Enter nothing to show. A repaint still got its
           // retry Enter, which is what the first window waited for.
           if (
-            evidenceResult === 'timeout'
+            (evidenceResult === 'timeout' || evidenceResult === 'exited')
             && allowAnyDataFallback
             && firstWindowOutput.bytes >= POST_ENTER_DATA_FLOOR_BYTES
           ) {
             evidenceResult = 'first-window-data';
           }
         }
+        if (evidenceResult === 'exited') throw exitedBefore('retry-enter');
         const evidenceMs = Date.now() - evidenceStart;
 
         if (evidenceResult === 'timeout') {
@@ -719,6 +741,7 @@ export function createPasteEngine(sessionManager: SessionManager): PasteEngine {
         throw caughtError;
       } finally {
         sessionManager.off('data-tap', monitorPasteMode);
+        sessionManager.off('exit', monitorExit);
         releaseTap();
         clearTimeout(timeoutTimer);
         disposeLink();

@@ -109,3 +109,36 @@ test('the Design agent card: Permission follows the chosen agent, resets when th
     await browser.close();
   }
 });
+
+// Detecting the installed agents takes seconds after a launch. "Task's agent" is what an unset
+// Design agent means, so showing it for a stored one tells the user the wrong agent draws.
+test('the Design agent card: a stored agent never reads as the task\'s agent while agents are detected', async () => {
+  test.setTimeout(45_000);
+  await waitForViteReady(VITE_URL);
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const page = await (await browser.newContext({ viewport: { width: 1700, height: 950 } })).newPage();
+    await page.addInitScript({ path: MOCK_SCRIPT });
+    await page.addInitScript(seedScript);
+    await page.addInitScript(`
+      const listAgents = window.electronAPI.agents.list;
+      const detected = new Promise((resolve) => { window.__finishAgentDetection = resolve; });
+      window.electronAPI.agents.list = async (...listArguments) => { await detected; return listAgents(...listArguments); };
+    `);
+    await gotoVite(page, VITE_URL);
+    await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
+    const agent = page.getByTestId('design-agent-setting-agent');
+    await expect(async () => {
+      if (!(await page.getByTestId('settings-panel').isVisible())) await page.getByTestId('settings-button').click();
+      await page.getByTestId('settings-tab-artifacts').click({ timeout: 2000 });
+      await expect(agent).toBeVisible({ timeout: 2000 });
+    }).toPass({ timeout: 12_000 });
+
+    await expect(agent).toHaveAttribute('placeholder', 'Checking...');
+    await page.evaluate(() => (window as unknown as { __finishAgentDetection: () => void }).__finishAgentDetection());
+    await expect(agent).toHaveValue('Claude Code');
+    await expect(agent).toHaveAttribute('placeholder', "Task's agent");
+  } finally {
+    await browser.close();
+  }
+});

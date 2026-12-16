@@ -81,6 +81,9 @@ export function AnswerAgentRows({ choice, capability = 'answer', capableAgents, 
     [capableAgents, choice.agent],
   );
   const chosenName = chosen?.name ?? null;
+  // Agents take seconds to detect after launch. Until then a stored choice has no row to show, and
+  // the unset label would name the wrong agent.
+  const choiceUnread = useConfigStore((state) => !state.agentListLoaded) && choice.agent !== null;
   const { info, models, supportsModelOverride } = useAgentCapabilityResolution(chosenName);
   // The chosen model's own levels when the CLI reports them per model (Droid),
   // else the agent's: the same rule the run applies before passing a level.
@@ -120,7 +123,7 @@ export function AnswerAgentRows({ choice, capability = 'answer', capableAgents, 
           // than carrying a flag the new agent will reject.
           onChange={(next) => onChange({ agent: next === '' ? null : next, model: null, effort: null })}
           options={capableAgents.map((agent) => ({ value: agent.name, label: agent.displayName }))}
-          placeholder={unsetLabel ?? t`Choose an agent`}
+          placeholder={choiceUnread ? t`Checking...` : unsetLabel ?? t`Choose an agent`}
           placeholderVariant="muted"
           allowClear={unsetLabel !== undefined}
           testId={`${testIdPrefix}-agent`}

@@ -827,6 +827,7 @@ msgid "Checking"
 msgstr "Vérification"
 
 #: src/renderer/components/settings/keybindings/KeyCaptureInput.tsx
+#: src/renderer/components/settings/tabs/answer-agent-rows.tsx
 #, fuzzy
 msgid "Checking..."
 msgstr "Vérification..."

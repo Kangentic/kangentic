@@ -993,6 +993,41 @@ describe('PasteEngine.pasteAndSubmit', () => {
     await expect(promise).rejects.toThrow('bracketed-paste mode');
   });
 
+  // Claude turns paste mode off as it exits. Red: the failure says a prompt is open, seconds later.
+  it.each([
+    { name: 'while the gap before the Enter runs out', beforeEnter: true, heldStage: 'enter', enters: 0 },
+    { name: 'after the Enter', beforeEnter: false, heldStage: 'retry-enter', enters: 1 },
+  ])('says the session exited, at once, when it exits $name', async ({ beforeEnter, heldStage, enters }) => {
+    const failure = engine.pasteAndSubmit('s1', 'hello', { timeoutMs: 30000 }).then(() => null, (error: unknown) => error);
+    await tick();
+    mockSessionManager.flushDrain();
+    await tick();
+    mockSessionManager.emitData('s1', '[Pasted]');
+    // The output settled at 250 ms, and the gap runs to 1000 ms.
+    vi.advanceTimersByTime(300);
+    await tick();
+    const exitNow = async (): Promise<void> => {
+      mockSessionManager.emitData('s1', '\x1b[?2004l');
+      mockSessionManager.emit('exit', 's1', 0);
+      await tick();
+    };
+    if (beforeEnter) await exitNow();
+    vi.advanceTimersByTime(800);
+    await tick();
+    expect(mockSessionManager.writeCalls).toHaveLength(enters);
+    if (!beforeEnter) {
+      mockSessionManager.flushDrain();
+      await tick();
+      mockSessionManager.emit('exit', 's2-different', 0);
+      await exitNow();
+    }
+
+    // No timer runs after the exit, so nothing waited out the evidence window.
+    expect(await Promise.race([failure, Promise.resolve('still waiting')])).toMatchObject({ code: 'held', heldStage, heldReason: 'the session exited' });
+    expect(mockSessionManager.writeCalls).toHaveLength(enters);
+    expect(mockSessionManager.listenerCount('exit')).toBe(0);
+  });
+
   it('detects mode-off when enable + disable appear in a single data chunk (correct order wins)', async () => {
     // Regression: presence-only checks misclassified "...ON...OFF..." as ON.
     // The last-position check should detect that OFF is most-recent in this chunk.

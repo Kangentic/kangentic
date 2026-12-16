@@ -1848,6 +1848,32 @@ test.describe('Artifacts view', () => {
     await expect(card).not.toHaveClass(/border-fg-faint/);
   });
 
+  test('popped out on macOS: the header ends in no divider, since the system draws the window buttons', async () => {
+    await waitForViteReady(VITE_URL);
+    const browser = await chromium.launch({ headless: true });
+    browsers.push(browser);
+    // A running task has the session header, and an unstarted one the edit form's title bar.
+    for (const [taskId, divider] of [['task-art', 'task-detail-controls-divider'], ['task-todo', 'edit-titlebar-divider']]) {
+      for (const platform of ['darwin', 'win32'] as const) {
+        await test.step(`${taskId} on ${platform}`, async () => {
+          const page = await (await browser.newContext({ viewport: { width: 1200, height: 820 } })).newPage();
+          await page.addInitScript((shown) => { window.__mockPlatform = shown; }, platform);
+          await page.addInitScript({ path: MOCK_SCRIPT });
+          await page.addInitScript(preConfigScript(TWO_ARTIFACTS));
+          await page.addInitScript(`window.electronAPI.popOut.descriptor = { kind: 'task-detail', params: {
+            taskId: '${taskId}', projectId: '${PROJECT_ID}', taskDisplayId: 1, taskTitle: 'Sample task',
+          } };`);
+          await gotoVite(page, VITE_URL);
+          await expect(page.getByTestId('artifacts-view-toggle')).toBeVisible();
+          const drawn = platform === 'darwin' ? 0 : 1;
+          await expect(page.getByTestId('popout-close')).toHaveCount(drawn);
+          await expect(page.getByTestId(divider)).toHaveCount(drawn);
+          await page.close();
+        });
+      }
+    }
+  });
+
   test('popped out: the whole task opens on its Artifacts view, the button shows its agent and comes back, and Escape yields to the terminal', async () => {
     test.setTimeout(45_000);
     await waitForViteReady(VITE_URL);

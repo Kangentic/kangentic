@@ -16,7 +16,7 @@ import { KebabMenu, KebabMenuItem, KebabMenuDivider } from '../../KebabMenu';
 import { CommandSearchList } from './CommandSearchList';
 import { useHeaderPillOverflow, type HeaderPillSpec } from './useHeaderPillOverflow';
 import { MaximizeToggleButton } from '../dialog-maximize';
-import { PopOutWindowControls } from '../../../pop-out/PopOutWindowControls';
+import { OS_DRAWS_WINDOW_CONTROLS, PopOutWindowControls } from '../../../pop-out/PopOutWindowControls';
 import { useToastStore } from '../../../stores/toast-store';
 import { useTaskDetailHost } from './task-detail-host';
 import { shortRefLabel, useBaseRefKind } from '../../../hooks/useBaseRefKind';
@@ -702,7 +702,7 @@ export function TaskDetailHeader({
         </KebabMenu>
 
         {/* Divider + Pop out of tiling (tiled only) + Open in new window + Maximize + Close */}
-        <div className="w-px h-5 bg-surface-hover flex-shrink-0" />
+        {!(ownsOsWindow && OS_DRAWS_WINDOW_CONTROLS) && <div className="w-px h-5 bg-surface-hover flex-shrink-0" data-testid="task-detail-controls-divider" />}
         {onUndock && (
           <Tooltip label={t`Pop out of tiling`}>
             <button
