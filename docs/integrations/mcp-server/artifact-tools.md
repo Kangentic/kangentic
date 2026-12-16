@@ -158,22 +158,22 @@ reached, and scrolls once it is made live.
 The same script posts the color that fills the page, and the viewer gives it to the box behind the
 board. Chromium draws a board in a process of its own and paints little more than the part in view,
 so a fast scroll shows that box until the page catches up, and a white one flashed behind a dark
-board (#1467). The color is the opaque background of the innermost element that covers the whole
-page, else the page's own. A page with neither keeps a white box: a dark card with a margin around
-it, a gradient with no color set under it, or sections that fill the page only together. It is read when the script measures the
-height, so a live board that changes its color without changing size keeps the first one. A card's
-picture and Copy always draw on white.
+board (#1467). The color is the opaque background of the last element, in the page's order, that
+covers the whole page, else the page's own. A page with neither keeps a white box: a dark card with a
+margin around it, a gradient with no color set under it, or sections that fill the page only
+together. It is read when the script measures the height, so a live board that changes its color
+without changing size keeps the first one. A card's picture and Copy always draw on white.
 
-A board is a still the pointer pans across until Play or a
-double click makes it live; Esc, a click outside it, or its Live button puts it back.
-The canvas has an edge: a pan
-stops where the boards and their padding end (`clampPan` in `view-math.ts`), so no empty space opens
-past them. Along an axis where the boards fit, the view does not move at all: centered across, at the
-top, and centered when only the padding is cut off, so no pan shows padding alone. Every board starts
-at the canvas's one left edge, whatever its width. Fit width zooms the widest board to the view, up to
-100%. Fit view zooms until every board shows, under the usual 10% floor when that takes it, and that
-zoom is then the lowest the canvas goes. A view the renderer restores is taken again as the boards grow, so it lands where the user
-left it once the boards are tall enough, unless the user moves the view first.
+A board is a still the pointer pans across until Play or a double click makes it live; Esc, a click
+outside it, or its Live button puts it back. The canvas has an edge: a pan stops where the boards
+and their padding end (`clampPan` in `view-math.ts`), so no empty space opens past them. Along an
+axis where the boards fit, the view does not move at all: centered across, at the top, and centered
+when only the padding is cut off, so no pan shows padding alone. Every board starts at the canvas's
+one left edge, whatever its width. Fit width zooms the widest board to the view, up to 100%. Fit
+view zooms until every board shows, under the usual 10% floor when that takes it, and that zoom is
+then the lowest the canvas goes. A view the renderer restores is taken again as the boards grow, so
+it lands where the user left it once the boards are tall enough, unless the user moves the view
+first.
 
 The Artifacts view hosts the viewer in a `<webview>` on its own in-memory partition,
 `ARTIFACT_VIEWER_PARTITION`. Main tells that guest from a Browser pane by its session, so two

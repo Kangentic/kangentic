@@ -1360,6 +1360,8 @@ test.describe('Canvas viewer page', () => {
       ['the page\'s own color, around content with margins', `<body style="margin:40px;background:${DARK}">${fill('')}`, DARK],
       ['a dark element with a dot grid drawn over its color', `<body style="margin:0">${fill(`background:radial-gradient(circle, #3f3f46 1px, transparent 1px) 0 0 / 22px 22px ${DARK}`)}`, DARK],
       ['a light element that fills a dark page', `<body style="margin:0;background:${DARK}">${fill('background:rgb(250, 249, 245)')}`, 'rgb(250, 249, 245)'],
+      ['the root\'s color, around a clear body with margins', `<style>html{background:${DARK}}</style><body style="margin:40px">${fill('')}`, DARK],
+      ['the root\'s color over a body of another color that leaves the page uncovered', `<style>html{background:${DARK}}</style><body style="margin:40px;background:rgb(250, 249, 245)">${fill('')}`, DARK],
     ];
     for (const [name, html, color] of filled) {
       await test.step(name, async () => {
@@ -1375,6 +1377,12 @@ test.describe('Canvas viewer page', () => {
       ['a dark band over the top of a taller page', `<body style="margin:0"><div style="height:200px;background:${DARK}"></div>${fill('')}`],
       ['a dark element the page shows through', `<body style="margin:0">${fill('background:rgba(24, 24, 27, 0.5)')}`],
       ['a hidden dark overlay', `<body style="margin:0">${fill('')}<div style="position:absolute;inset:0;height:900px;opacity:0;background:${DARK}"></div>`],
+      ['a dark overlay that is not visible', `<body style="margin:0">${fill('')}<div style="position:absolute;inset:0;height:900px;visibility:hidden;background:${DARK}"></div>`],
+      ['a dark element over the left half only', `<body style="margin:0">${fill('')}<div style="position:absolute;top:0;left:0;width:50%;height:900px;background:${DARK}"></div>`],
+      ['a dark element over the right half only', `<body style="margin:0">${fill('')}<div style="position:absolute;top:0;right:0;width:50%;height:900px;background:${DARK}"></div>`],
+      ['a dark element that starts below the top and reaches the bottom', `<body style="margin:0"><div style="height:40px"></div><div style="height:860px;background:${DARK}"></div>`],
+      ['a dark element with a slash in its color (oklch)', `<body style="margin:0">${fill('background:oklch(0.2 0.01 280 / 0.5)')}`],
+      ['a dark element with a slash in its color (color function)', `<body style="margin:0">${fill('background:color(srgb 0.1 0.1 0.1 / 0.5)')}`],
     ];
     for (const [name, html] of unfilled) {
       await test.step(name, async () => {
@@ -1394,9 +1402,30 @@ test.describe('Canvas viewer page', () => {
       for (const color of ['url(http://example.invalid/x.png)', 'no color', 7, `rgb(1, 2, 3)${' '.repeat(80)}`]) await postFromFrame(first, { kngBoardColor: color });
       await postFromFrame(await boardFrame(page, 1), { kngBoardColor: 'rgb(1, 2, 3)' });
       await expect(page.locator('section.board .board-frame').nth(1)).toHaveCSS('background-color', 'rgb(1, 2, 3)');
+      // A later message from the same first frame is read after its invalid colors, so none is still on its way.
+      await postFromFrame(first, { kngBoardHeight: 950 });
+      await expect(page.locator('section.board iframe').first()).toHaveCSS('height', '950px');
       await expect(box).toHaveCSS('background-color', DARK);
       // The page has no fill any more.
       await postFromFrame(first, { kngBoardColor: null });
+      await expect(box).toHaveCSS('background-color', WHITE);
+    });
+
+    await test.step('a page that changes its own fill and height says so again, with nothing posted for it', async () => {
+      await showPage(`<body style="margin:0">${fill('')}`);
+      await expect(box).toHaveCSS('background-color', WHITE);
+      const frame = await boardFrame(page, 0);
+      await frame.evaluate((color) => { (document.body.firstElementChild as HTMLElement).style.cssText = `height:1200px;background:${color}`; }, DARK);
+      await expect(box).toHaveCSS('background-color', DARK);
+      await frame.evaluate(() => { (document.body.firstElementChild as HTMLElement).style.cssText = 'height:1000px'; });
+      await expect(box).toHaveCSS('background-color', WHITE);
+    });
+
+    await test.step('a frame that goes to a page with no fill loses the color it had', async () => {
+      await showPage(`<body style="margin:0">${fill(`background:${DARK}`)}`);
+      await expect(box).toHaveCSS('background-color', DARK);
+      pageHtml = `<body style="margin:0">${fill('')}`;
+      await (await boardFrame(page, 0)).evaluate(() => { location.href = 'board-one.html?again=1'; });
       await expect(box).toHaveCSS('background-color', WHITE);
     });
 
@@ -1412,8 +1441,12 @@ test.describe('Canvas viewer page', () => {
     });
 
     await test.step('a picture\'s page keeps its white', async () => {
+      pageHtml = `<body style="margin:0">${fill(`background:${DARK}`)}`;
       await gotoViewer(page, `?a=${TOKEN}&v=1&still=1`);
       await expect(page.locator('html')).toHaveAttribute('data-still', 'ready', { timeout: 10_000 });
+      // The page's color is posted right after its height; a later message from the same frame is read after both.
+      await postFromFrame(await boardFrame(page, 0), { kngBoardHeight: 950 });
+      await expect(page.locator('section.board iframe').first()).toHaveCSS('height', '950px');
       await expect(box).toHaveCSS('background-color', WHITE);
     });
   });
