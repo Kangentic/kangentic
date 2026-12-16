@@ -246,6 +246,10 @@ hidden page that shares the task's browser sign-in. Until the artifact has a ver
 takes the copy again each time it opens, and the new copy replaces the old one's files whole. Play
 opens the real page whatever the copy holds, and leaving it copies the page again.
 
+The one copy the overview leaves alone is an error or sign-in page an older build saved in a link's
+place (`standIn`, with no version). It counts as never copied: the card draws no picture, and a
+click tries the link again.
+
 Main judges the page before it saves anything (`judgePage`, #1470):
 
 | What loaded | What happens |
