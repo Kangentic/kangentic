@@ -295,9 +295,9 @@ export class AgentDetector {
    * Before this, a CLI path saved while startup detection ran was overwritten
    * by the old path, and every spawn after it started the old CLI.
    *
-   * Two tiers. With no options every probe runs, and the result is what a
-   * spawn uses. With `allowRemembered` a probe whose file is unchanged since an
-   * earlier launch is answered from the probe store with no process started,
+   * Two tiers. With no options every probe behind the answer is a live one, and
+   * the result is what a spawn uses. With `allowRemembered` a probe whose file
+   * is unchanged since an earlier launch is answered from the probe store with no process started,
    * and that result is kept apart, marked `remembered`: it is shown, never
    * spawned from. A live result, cached or still running, always answers
    * first, so a remembered one is used only until something probes for real.
