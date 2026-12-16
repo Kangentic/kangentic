@@ -243,10 +243,23 @@ nameless rows borrowed the project's name for their link.
 
 Opening a link in the Artifacts view saves a copy of it as a local artifact's Original, taken in a
 hidden page that shares the task's browser sign-in. Until the artifact has a version, the overview
-takes the copy again each time it opens, and the new copy replaces the old one's files whole. Nothing
-judges what the page showed (#1370 [41]), except a canvas with no readable board (below): a sign-in
-page, or the "not found" page of a deleted link, is saved as it stands, over an earlier copy too. Play opens the real page whatever the copy holds,
-and signing in there brings the content back at the next copy.
+takes the copy again each time it opens, and the new copy replaces the old one's files whole. Play
+opens the real page whatever the copy holds, and leaving it copies the page again.
+
+Main judges the page before it saves anything (`judgePage`, #1470):
+
+| What loaded | What happens |
+|---|---|
+| An error answer (status 400 or above) | Nothing is saved |
+| Another address that carries the link to come back to (`?next=/report`) | Nothing is saved |
+| Another address with a password field | Nothing is saved, or a `provisional` copy when the link is a site's front page |
+| A claude.ai page with no artifact in it | Nothing is saved |
+| The link's own address with a password field | A copy marked `provisional`, which never replaces a copy known to be the link's own page |
+| Anything else | A copy |
+
+An address that keeps the link's path as whole parts is still the link's own, so `/en/report` is
+`/report` and `/report-login` is not. A sign-in that none of these tell apart is copied as a page.
+When nothing is saved, an earlier copy stays, and a link being opened shows its live page instead.
 
 | Link | What is saved |
 |---|---|
