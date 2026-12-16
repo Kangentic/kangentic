@@ -126,8 +126,38 @@ describe('originalFromFigma', () => {
 
 describe('originalFromLink', () => {
   function framed(url: string, answer: (script: string) => unknown, framesInSubtree: WebFrameMain[] = []): WebFrameMain {
-    return { url, framesInSubtree, executeJavaScript: async (script: string) => answer(script) } as unknown as WebFrameMain;
+    return { url, frames: framesInSubtree, framesInSubtree, executeJavaScript: async (script: string) => answer(script) } as unknown as WebFrameMain;
   }
+
+  it('copies the artifact inside claude.ai\'s shell, never the shell, and names it', async () => {
+    vi.useFakeTimers();
+    try {
+      const pageScript = (html: string, title: string, holdsOnlyAFrame: boolean) => (script: string): unknown => {
+        if (script.includes('importNode')) return { html, images: [], styles: [], attributeStyles: [], base: 'https://example.com/', loaded: [], fontRanges: [], title, width: 1280 };
+        if (script.includes('innerWidth * 0.9')) return holdsOnlyAFrame;
+        return script.includes('project/canvas.json') ? null : [];
+      };
+      const copyOf = async (content: WebFrameMain) => {
+        const main = framed('https://claude.ai/public/artifacts/x', pageScript('The toolbar', 'The toolbar', false), [content]);
+        vi.mocked(withSnapshotPage).mockImplementation(async (_options, read) => read({ mainFrame: main, session: {}, isDestroyed: () => false, getTitle: () => 'Unit prices - Claude' } as unknown as WebContents));
+        const copying = originalFromLink({ projectId: 'p', taskId: 't', url: new URL('https://claude.ai/public/artifacts/x'), kind: 'claude' });
+        await vi.advanceTimersByTimeAsync(30_000);
+        const original = await copying;
+        const page = original.files[0];
+        return [original.name, 'bytes' in page ? page.bytes.toString('utf8') : ''];
+      };
+      const shell = 'https://www.claudeusercontent.com/artifact/published';
+      const titled = framed('about:srcdoc', pageScript('<h1>Sums</h1>', 'Sums', false));
+      const untitled = framed('about:srcdoc', pageScript('<h1>Sums</h1>', '', false));
+      // An HTML artifact is a frame in the shell, and keeps its own title when it has one.
+      expect(await copyOf(framed(shell, pageScript('', 'Claude User Content', true), [titled]))).toEqual(['Sums', '<h1>Sums</h1>']);
+      expect(await copyOf(framed(shell, pageScript('', 'Claude User Content', true), [untitled]))).toEqual(['Unit prices', '<h1>Sums</h1>']);
+      // A React one draws in the shell itself, whatever it embeds.
+      expect(await copyOf(framed(shell, pageScript('<h1>App</h1>', 'Claude User Content', false), [titled]))).toEqual(['Unit prices', '<h1>App</h1>']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 
   it('saves a page that is no Design canvas as one page with one board, a claude.ai artifact included', async () => {
     vi.useFakeTimers();

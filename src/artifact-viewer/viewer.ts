@@ -342,15 +342,15 @@ function glideView(target: ViewState, whenThere?: () => void): void {
 }
 
 /** Where `mode` puts the view. Fit width keeps the place down the canvas, or the one a view being restored asks for. */
-function viewFor(mode: ViewerFit, from: ViewState = restoreTarget ?? view): ViewState | null {
+function viewFor(mode: ViewerFit, from: ViewState = restoreTarget ?? view, hold: 'middle' | 'top' = 'middle'): ViewState | null {
   return mode === 'view'
     ? fitView(contentSize.width, contentSize.height, canvas.clientWidth, canvas.clientHeight, insets)
-    : fitWidth(from, contentSize.width, contentSize.height, canvas.clientWidth, canvas.clientHeight, insets);
+    : fitWidth(from, contentSize.width, contentSize.height, canvas.clientWidth, canvas.clientHeight, insets, hold);
 }
 
-/** Fit the boards again. */
+/** Fit the boards again after they or the view changed size. What is at the top of the view stays there. */
 function refit(): void {
-  const next = fit ? viewFor(fit) : null;
+  const next = fit ? viewFor(fit, undefined, 'top') : null;
   if (next && !sameView(next, view)) applyView(next, 'placed');
 }
 

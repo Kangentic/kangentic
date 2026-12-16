@@ -153,16 +153,21 @@ export function fitView(contentWidth: number, contentHeight: number, viewportWid
 
 /**
  * Fit width: the boards as wide as the view, never past 100%, at `view`'s place
- * down the canvas. Boards that fit top to bottom too are centered, as in Fit
- * view. Null while nothing has a size.
+ * down the canvas. `hold` is the part of the view that stays put: its middle, or
+ * its top when the view itself changed size, so a page read from its top still
+ * shows it. Boards that fit top to bottom too are centered, as in Fit view. Null
+ * while nothing has a size.
  */
-export function fitWidth(view: ViewState, contentWidth: number, contentHeight: number, viewportWidth: number, viewportHeight: number, insets: ViewerInsets = NO_INSETS): ViewState | null {
+export function fitWidth(view: ViewState, contentWidth: number, contentHeight: number, viewportWidth: number, viewportHeight: number, insets: ViewerInsets = NO_INSETS, hold: 'middle' | 'top' = 'middle'): ViewState | null {
   if (contentWidth <= 0 || contentHeight <= 0 || viewportWidth <= 0 || viewportHeight <= 0) return null;
   const { width } = fitZooms(contentWidth, contentHeight, viewportWidth, viewportHeight, insets);
   const zoom = clampZoom(Math.min(1, width));
   const kept = zoomAt(view, zoom, viewportWidth / 2, viewportHeight / 2);
+  const fitInsets = insetsAtZoom(insets, zoom);
+  // The top inset changes with the zoom, so the place is measured from it at each zoom.
+  const y = hold === 'top' ? fitInsets.top + (view.y - insetsAtZoom(insets, view.zoom).top) * (zoom / view.zoom) : kept.y;
   const restTop = centeredTop(contentHeight, viewportHeight, zoom, insets);
-  return clampPan({ ...kept, y: Math.round(kept.y) }, contentWidth, contentHeight, viewportWidth, viewportHeight, insetsAtZoom(insets, zoom), restTop);
+  return clampPan({ ...kept, y: Math.round(y) }, contentWidth, contentHeight, viewportWidth, viewportHeight, fitInsets, restTop);
 }
 
 /**

@@ -937,6 +937,13 @@ test.describe('Canvas viewer page', () => {
       expect(Math.abs(wide.left - 64)).toBeLessThan(2);
       expect(Math.abs(1000 - wide.right - 64)).toBeLessThan(2);
       expect(Math.abs(narrow.left - wide.left)).toBeLessThan(1);
+      // A wider window draws the boards larger, and what was at the top of the view stays there.
+      await page.setViewportSize({ width: 1600, height: 900 });
+      await expect.poll(async () => (await currentView(page)).zoom).toBeGreaterThan(fitted.zoom * 1.5);
+      expect(Math.abs((await boxes())[0].top - wide.top)).toBeLessThan(30);
+      await page.setViewportSize({ width: 1000, height: 700 });
+      await expect.poll(async () => (await currentView(page)).zoom).toBeCloseTo(fitted.zoom, 5);
+      expect(Math.abs((await boxes())[0].top - wide.top)).toBeLessThan(2);
       // Another version opens in the fit that is on.
       expect((await showVersion(page, { version: 2, kind: 'canvas', insets })).ok).toBe(true);
       expect((await currentView(page)).fit).toBe('width');

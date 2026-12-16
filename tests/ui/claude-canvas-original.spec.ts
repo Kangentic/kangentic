@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test, expect, type Frame, type Page } from '@playwright/test';
 import type { Session, WebContents, WebFrameMain } from 'electron';
+import { claudeArtifactFrame } from '../../src/main/artifacts/local/claude-artifact-frame';
 import { originalFromClaudeCanvas } from '../../src/main/artifacts/local/claude-canvas-original';
 import type { ArtifactFileInput } from '../../src/main/artifacts/local/local-artifact-store';
 import { SERIALIZE_PAGE_SCRIPT, savedFrame } from '../../src/main/artifacts/local/page-serializer';
@@ -62,6 +63,8 @@ const SITE_PAGE = `<!doctype html><iframe name="content" src="${CONTENT}" width=
 /** The parts of Electron's frame the copy uses, over Playwright's. */
 function electronFrame(frame: Frame): WebFrameMain {
   return {
+    get url() { return frame.url(); },
+    get frames() { return frame.childFrames().map(electronFrame); },
     get framesInSubtree() { return frame.childFrames().map(electronFrame); },
     executeJavaScript: (script: string) => frame.evaluate(script),
   } as unknown as WebFrameMain;
@@ -115,6 +118,19 @@ test('a Design canvas is copied board by board, one on another page of it includ
     });
     expect(drawn).toEqual({ color: 'rgb(1, 2, 3)', height: 400 });
   });
+});
+
+test('an HTML artifact is read from the frame that fills claude.ai\'s empty shell, and a page that only embeds one is read itself', async ({ page }) => {
+  const embed = (style: string) => `<iframe style="border:0;${style}" srcdoc="<title>Inner</title><h1>Sums</h1>"></iframe>`;
+  const titleReadFrom = async (body: string): Promise<string> => {
+    await page.setContent(`<!doctype html><title>Shell</title><body style="margin:0">${body}</body>`);
+    await expect(page.frameLocator('iframe').locator('h1')).toBeAttached();
+    return (await savedFrame(session, await claudeArtifactFrame(electronFrame(page.mainFrame())))).title;
+  };
+  const full = 'display:block;width:100vw;height:100vh';
+  expect(await titleReadFrom(embed(full))).toBe('Inner');
+  expect(await titleReadFrom(`<h1>Report</h1>${embed(full)}`)).toBe('Shell');
+  expect(await titleReadFrom(embed('width:300px;height:100px'))).toBe('Shell');
 });
 
 test('a saved page keeps the pictures and fonts its styles draw with, and leaves the rest of what they name', async ({ page }) => {

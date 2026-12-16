@@ -29,6 +29,7 @@ import type { ArtifactCopySource, ArtifactFileInput } from './local-artifact-sto
 import { DEFAULT_LANE_WIDTH, withSnapshotPage } from '../../browser/browser-lane-manager';
 import { MAX_BOARD_TITLE_LENGTH, PAGE_ENTRY_FILE } from '../../../shared/artifacts/canvas-manifest';
 import { allowedBoardWidth, canvasManifestFile } from './canvas-manifest-file';
+import { claudeArtifactFrame, claudeArtifactName } from './claude-artifact-frame';
 import { originalFromClaudeCanvas } from './claude-canvas-original';
 import { translateText } from '../../i18n/main-i18n';
 import { escapeHtml } from '../../shared/escape-html';
@@ -362,10 +363,11 @@ export async function originalFromLink(input: { projectId: string; taskId: strin
       const name = cleanArtifactName(canvas.title ?? '') ?? cleanArtifactName(guest.getTitle()) ?? UNNAMED_ORIGINAL;
       return { outcome: 'opened', original: { name, kind: input.kind, url: input.url.href, files: canvas.files } };
     }
-    const { title, html } = await savedFrame(guest.session, frame);
+    const { title, html } = await savedFrame(guest.session, input.kind === 'claude' ? await claudeArtifactFrame(frame) : frame);
     const bytes = Buffer.from(html, 'utf8');
     if (bytes.length > MAX_ARTIFACT_FILE_BYTES) throw new RefusalError('That page is larger than 25 MB.');
-    const name = cleanArtifactName(title) ?? cleanArtifactName(input.url.hostname) ?? UNNAMED_ORIGINAL;
+    const shownName = input.kind === 'claude' ? claudeArtifactName(title, guest) : cleanArtifactName(title);
+    const name = shownName ?? cleanArtifactName(input.url.hostname) ?? UNNAMED_ORIGINAL;
     return {
       outcome: 'opened',
       original: {
