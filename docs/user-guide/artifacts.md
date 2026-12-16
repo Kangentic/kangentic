@@ -79,8 +79,9 @@ switch accounts there. That covers an error page, a page that sends you elsewher
 claude.ai page with no artifact in it. Nothing is saved yet. The sign-in is the one the task's
 [Browser pane](task-detail.md#browser-pane) uses. To leave the page, press Escape, click outside, click
 the **Live** chip or press the mouse's back button, which goes back through the page's own history
-first. Once you have signed in, Kangentic copies the page and shows the copy. If you only looked, or it
-still can't be opened, you are back at the overview.
+first. When a sign-in has moved the page on, Kangentic copies it and shows the copy. If you only looked,
+or it still can't be opened, you are back at the overview. If you signed in and the page stayed where it
+was, click the link's card again to copy it.
 
 A page that asks for a password at the link's own address is copied as it is. Press **Play** on that
 copy, or on any other, to open the real page, and leaving it copies the page again. Until there is a

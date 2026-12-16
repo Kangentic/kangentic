@@ -414,14 +414,45 @@ test.describe('Artifacts view', () => {
         __mockBrowser.emitGuestMouseButton(webContentsId, 'back', 'down', at);
         __mockBrowser.emitGuestMouseButton(webContentsId, 'back', 'up', at + 40);
       }, guestId);
+      const pressForward = (guestId: number) => page.evaluate((webContentsId) => {
+        const { __mockBrowser } = window as unknown as { __mockBrowser: { emitGuestMouseButton: (id: number, button: string, phase: string, at: number) => void } };
+        const at = Date.now();
+        __mockBrowser.emitGuestMouseButton(webContentsId, 'forward', 'down', at);
+        __mockBrowser.emitGuestMouseButton(webContentsId, 'forward', 'up', at + 40);
+      }, guestId);
       const pagesBack = () => page.evaluate(() => (window as unknown as { __livePagesBack: number }).__livePagesBack);
+      const pagesForward = () => page.evaluate(() => (window as unknown as { __livePagesForward: number }).__livePagesForward);
       await goLive();
       await page.evaluate(() => {
-        const counted = window as unknown as { __livePagesBack: number };
+        const counted = window as unknown as { __livePagesBack: number; __livePagesForward: number; __liveCanGoForward: boolean };
         counted.__livePagesBack = 0;
+        counted.__livePagesForward = 0;
+        counted.__liveCanGoForward = false;
         const element = document.querySelector('[data-testid="artifact-live-link-webview"]');
-        Object.assign(element as HTMLElement, { canGoBack: () => counted.__livePagesBack === 0, goBack: () => { counted.__livePagesBack += 1; } });
+        Object.assign(element as HTMLElement, {
+          canGoBack: () => counted.__livePagesBack === 0,
+          goBack: () => { counted.__livePagesBack += 1; },
+          canGoForward: () => counted.__liveCanGoForward,
+          goForward: () => { counted.__livePagesForward += 1; },
+        });
       });
+      // The forward button does nothing while the page has no forward history, and the page stays live.
+      await pressForward(GUEST_ID);
+      await expect(overlay).toBeVisible();
+      expect(await pagesForward()).toBe(0);
+      await page.evaluate(() => { (window as unknown as { __liveCanGoForward: boolean }).__liveCanGoForward = true; });
+      // Another guest's press is not this page's.
+      await pressForward(7);
+      expect(await pagesForward()).toBe(0);
+      await pressForward(GUEST_ID);
+      await expect.poll(pagesForward).toBe(1);
+      await expect(overlay).toBeVisible();
+      // A back press on the app's own UI (the Live chip) is the host's, never given to the live page.
+      await page.evaluate(() => {
+        document.querySelector('[data-testid="artifact-live-link-chip"]')?.dispatchEvent(new PointerEvent('pointerdown', { button: 3, bubbles: true }));
+      });
+      await expect(overlay).toBeVisible();
+      expect(await pagesBack()).toBe(0);
       // Another guest's press is not this page's.
       await pressBack(7);
       expect(await pagesBack()).toBe(0);
@@ -470,12 +501,45 @@ test.describe('Artifacts view', () => {
     const copiesAsked = (page: Page) => page.evaluate(() => ((window as unknown as LinkWindow).__mockSnapshotOriginalCalls ?? []).map((call) => call.url));
     const listed = (page: Page) => page.evaluate(async (projectId) => (await window.electronAPI.localArtifacts.list('task-art', projectId)).length, PROJECT_ID);
 
+    type PageEvent = { name: string; isMainFrame?: boolean };
+    const dispatchPageEvents = (page: Page, events: PageEvent[]) => page.getByTestId('artifact-live-link-webview').evaluate((element, sent) => {
+      for (const { name, ...details } of sent) element.dispatchEvent(Object.assign(new Event(name), details));
+    }, events);
     /** The live page as Electron reports it: the link loading, then each `later` event. */
-    const livePageEvents = (page: Page, later: { name: string; isMainFrame?: boolean }[] = []) => page.getByTestId('artifact-live-link-webview').evaluate((element, events) => {
-      for (const { name, ...details } of [{ name: 'did-navigate' }, { name: 'did-stop-loading' }, ...events]) {
-        element.dispatchEvent(Object.assign(new Event(name), details));
-      }
-    }, later);
+    const livePageEvents = (page: Page, later: PageEvent[] = []) => dispatchPageEvents(page, [{ name: 'did-navigate' }, { name: 'did-stop-loading' }, ...later]);
+    /**
+     * Holds back the timers the live page's cover cap and the jar sync cap set (both 3000 ms), so the
+     * cover lifts only on `did-stop-loading` until `release` runs them. No wall-clock is read.
+     */
+    const holdCoverCap = (page: Page) => page.evaluate(() => {
+      type Held = { held: Map<number, () => void>; hold: boolean };
+      const host = window as unknown as { __coverCap: Held };
+      const held = new Map<number, () => void>();
+      host.__coverCap = { held, hold: true };
+      let nextId = -1;
+      const realSetTimeout = window.setTimeout.bind(window);
+      const realClearTimeout = window.clearTimeout.bind(window);
+      window.setTimeout = ((callback: () => void, delay?: number, ...rest: unknown[]) => {
+        if (host.__coverCap.hold && delay === 3000) {
+          nextId -= 1;
+          held.set(nextId, callback);
+          return nextId;
+        }
+        return realSetTimeout(callback, delay, ...rest);
+      }) as unknown as typeof window.setTimeout;
+      window.clearTimeout = ((id?: number) => {
+        if (typeof id === 'number' && held.delete(id)) return;
+        realClearTimeout(id);
+      }) as typeof window.clearTimeout;
+    });
+    const releaseCoverCap = (page: Page) => page.evaluate(() => {
+      const state = (window as unknown as { __coverCap: { held: Map<number, () => void>; hold: boolean } }).__coverCap;
+      state.hold = false;
+      const callbacks = Array.from(state.held.values());
+      state.held.clear();
+      for (const callback of callbacks) callback();
+      return callbacks.length;
+    });
     const SIGN_IN = [{ name: 'did-navigate' }, { name: 'did-stop-loading' }];
 
     const LINKS_SCRIPT = `window.__mockPreConfigure(function (state) {
@@ -552,6 +616,8 @@ test.describe('Artifacts view', () => {
       test.setTimeout(45_000);
       const page = await openLinkedTask();
       await plan(page, FIRST, { unopened: true });
+      // The cover's 3 s cap is held back, so only the page's own events can lift the cover until a step lets it run.
+      await holdCoverCap(page);
 
       await test.step('the live page comes up and nothing is saved', async () => {
         await linkCard(page, FIRST).click();
@@ -562,10 +628,21 @@ test.describe('Artifacts view', () => {
       });
 
       await test.step('the app\'s own surface covers the page until it has loaded, so no white box shows', async () => {
-        await expect(page.getByTestId('artifact-live-link-loading')).toBeVisible();
+        const covering = page.getByTestId('artifact-live-link-loading');
+        await expect(covering).toBeVisible();
+        // The link itself, then a router rewriting its address and a frame loading, all before the page has
+        // loaded. None of them lifts the cover, and none of them counts as the person moving the page.
+        await dispatchPageEvents(page, [
+          { name: 'did-navigate' },
+          { name: 'did-navigate-in-page', isMainFrame: true },
+          { name: 'did-frame-navigate', isMainFrame: false },
+        ]);
+        await expect(covering).toBeVisible();
+        // Only the page finishing loading lifts it here, since the cap is held.
+        await dispatchPageEvents(page, [{ name: 'did-stop-loading' }]);
+        await expect(covering).toHaveCount(0);
         // A frame inside the page that moves is not the page moving.
-        await livePageEvents(page, [{ name: 'did-navigate-in-page', isMainFrame: false }]);
-        await expect(page.getByTestId('artifact-live-link-loading')).toHaveCount(0);
+        await dispatchPageEvents(page, [{ name: 'did-navigate-in-page', isMainFrame: false }]);
       });
 
       await test.step('Escape from a page only looked at goes straight to the overview, with no second copy', async () => {
@@ -590,6 +667,32 @@ test.describe('Artifacts view', () => {
         await expect(live(page)).toHaveCount(0);
         expect(await copiesAsked(page)).toEqual([FIRST, FIRST, FIRST]);
         expect(await listed(page)).toBe(0);
+      });
+
+      await test.step('a sign-in form in a frame of the page counts as moving it, once the page has loaded', async () => {
+        await linkCard(page, FIRST).click();
+        await expect(live(page)).toBeVisible();
+        await livePageEvents(page, [{ name: 'did-frame-navigate', isMainFrame: false }]);
+        await page.keyboard.press('Escape');
+        await expect(overview(page)).toBeVisible();
+        await expect(live(page)).toHaveCount(0);
+        // The click copied once, and so did leaving a page that moved.
+        expect(await copiesAsked(page)).toEqual([FIRST, FIRST, FIRST, FIRST, FIRST]);
+      });
+
+      await test.step('the cover lifts after its cap even when the page never reports it has loaded', async () => {
+        await linkCard(page, FIRST).click();
+        await expect(live(page)).toBeVisible();
+        await expect(page.getByTestId('artifact-live-link-loading')).toBeVisible();
+        // Only the link itself arrived: no did-stop-loading, as for a page that keeps loading.
+        await dispatchPageEvents(page, [{ name: 'did-navigate' }]);
+        await expect(page.getByTestId('artifact-live-link-loading')).toBeVisible();
+        expect(await releaseCoverCap(page)).toBeGreaterThan(0);
+        await expect(page.getByTestId('artifact-live-link-loading')).toHaveCount(0);
+        // The cap uncovered it without any move, so leaving asks for no copy beyond the click's own.
+        await page.keyboard.press('Escape');
+        await expect(overview(page)).toBeVisible();
+        expect(await copiesAsked(page)).toEqual([FIRST, FIRST, FIRST, FIRST, FIRST, FIRST]);
       });
 
       await test.step('leaving it after a sign-in shows the spinner, then the copied artifact', async () => {
