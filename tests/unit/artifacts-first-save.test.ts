@@ -10,6 +10,14 @@ const applyChanged = vi.fn();
 const setArtifactsSelected = vi.fn();
 const setArtifactsShowVersion = vi.fn();
 
+/** What the task's view shows, as the session store holds it. */
+const view = {
+  artifactsOpenTasks: new Set<string>(),
+  artifactsSelected: {} as Record<string, string>,
+  artifactsLink: {} as Record<string, string>,
+};
+const fetchTask = vi.fn(async () => {});
+
 vi.mock('../../src/renderer/stores/session-store', () => ({
   useSessionStore: {
     getState: () => ({
@@ -17,13 +25,13 @@ vi.mock('../../src/renderer/stores/session-store', () => ({
       closeArtifacts,
       setArtifactsSelected,
       setArtifactsShowVersion,
-      artifactsOpenTasks: new Set<string>(),
+      ...view,
       sessions: [],
     }),
   },
 }));
 vi.mock('../../src/renderer/stores/local-artifacts-store', () => ({
-  useLocalArtifactsStore: { getState: () => ({ applyChanged }) },
+  useLocalArtifactsStore: { getState: () => ({ applyChanged, fetchTask }) },
 }));
 vi.mock('../../src/renderer/stores/config-store', () => ({
   useConfigStore: { getState: () => ({ config: { artifacts: {} } }) },
@@ -63,6 +71,10 @@ beforeEach(() => {
   setArtifactsShowVersion.mockClear();
   typingInTask = null;
   keydownListeners = [];
+  view.artifactsOpenTasks = new Set<string>();
+  view.artifactsSelected = {};
+  view.artifactsLink = {};
+  fetchTask.mockClear();
   vi.stubGlobal('window', {
     setInterval: globalThis.setInterval,
     clearInterval: globalThis.clearInterval,
@@ -136,6 +148,42 @@ describe('openArtifactsForAgent', () => {
     openArtifactsForAgent(event({ opens: undefined, shows: { version: 2 } } as Partial<LocalArtifactsChangedEvent>));
     expect(setArtifactsShowVersion).toHaveBeenCalledWith('t1', { artifactId: 'a1', version: 2 });
     expect(openArtifacts).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a first save while the task\'s view is already open', () => {
+  beforeEach(() => {
+    view.artifactsOpenTasks = new Set(['t1']);
+  });
+
+  it('moves a view left on its overview, once the list holds the artifact', async () => {
+    let answer: () => void = () => {};
+    fetchTask.mockImplementationOnce(() => new Promise<void>((resolve) => { answer = resolve; }));
+    openArtifactsForAgent(event());
+    expect(fetchTask).toHaveBeenCalledWith('p1', 't1');
+    expect(setArtifactsSelected).not.toHaveBeenCalled();
+
+    answer();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(setArtifactsSelected).toHaveBeenCalledWith('t1', 'a1');
+  });
+
+  // The jump #1470 removed: the view leaving what the owner is looking at.
+  it.each([
+    ['an artifact', () => { view.artifactsSelected = { t1: 'other' }; }],
+    ['a link that is being opened', () => { view.artifactsLink = { t1: 'https://example.test/pricing' }; }],
+  ])('leaves a view that shows %s', async (_what, show) => {
+    show();
+    openArtifactsForAgent(event());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(setArtifactsSelected).not.toHaveBeenCalled();
+  });
+
+  it('leaves what the owner opened while the list was read', async () => {
+    fetchTask.mockImplementationOnce(async () => { view.artifactsLink = { t1: 'https://example.test/pricing' }; });
+    openArtifactsForAgent(event());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(setArtifactsSelected).not.toHaveBeenCalled();
   });
 });
 
