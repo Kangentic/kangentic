@@ -267,9 +267,10 @@ The reader depends on claude.ai's own markup, which can change without notice. A
 recognize is saved as one page, with a labeled box where each board was.
 
 **Embedded frames.** A page's copy leaves out what its frames embed. Each frame a person could see
-becomes a box its size that reads "Embedded content was not copied" and names the site. A frame nobody
-could see is dropped: a hidden one, a transparent one, one placed off the page's top or left, and a
-1-pixel one. A page `kangentic_artifact_original` captures is saved the same way.
+becomes a box its size that reads "Embedded content was not copied", in the app's language, and names
+the site. A frame nobody could see is dropped: a hidden one, a transparent one, one placed off the
+page's top or left, and a 1-pixel one. A page `kangentic_artifact_original` captures is saved the
+same way.
 
 **Fonts.** The artifact server lets a page load nothing from another site, so a font from Google
 Fonts is not in the copy. The text uses the next font the board names, usually the system's.

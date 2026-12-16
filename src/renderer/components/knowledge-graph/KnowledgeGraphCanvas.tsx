@@ -1936,8 +1936,8 @@ function RegionHoverCard({
   const flipY = y + HOVER_CARD_MAX_HEIGHT > containerHeight;
   let activeRange: string | null = null;
   if (summary.latest > 0) {
-    const earliestDate = new Date(summary.earliest).toLocaleDateString();
-    const latestDate = new Date(summary.latest).toLocaleDateString();
+    const earliestDate = new Date(summary.earliest).toLocaleDateString(i18n.locale || undefined);
+    const latestDate = new Date(summary.latest).toLocaleDateString(i18n.locale || undefined);
     activeRange = t`${earliestDate} to ${latestDate}`;
   }
   const doneCount = summary.done;
@@ -2076,7 +2076,7 @@ function HoverCard({
         {node.durationMs ? <HoverFact label={t`Ran for`} value={formatDuration(node.durationMs)} /> : null}
         {spend ? <HoverFact label={t`Cost`} value={spend} /> : null}
         {node.lastActivityMs ? (
-          <HoverFact label={t`Last active`} value={new Date(node.lastActivityMs).toLocaleDateString()} />
+          <HoverFact label={t`Last active`} value={new Date(node.lastActivityMs).toLocaleDateString(i18n.locale || undefined)} />
         ) : null}
       </dl>
     </div>

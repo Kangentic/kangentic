@@ -62,6 +62,12 @@ msgstr "{configPath} není JSON, do kterého může Kangentic přidat svůj serv
 msgid "{count, plural, one {# agent needs you} other {# agents need you}}"
 msgstr "{count, plural, one {# agent vás potřebuje} few {# agenti vás potřebují} many {# agenta vás potřebuje} other {# agentů vás potřebuje}}"
 
+#. editButton is the label of the Edit button in the Artifacts view, already translated.
+#: src/main/artifacts/local/artifact-originals.ts
+#, fuzzy
+msgid "{editButton} asks the agent to rebuild it from Figma."
+msgstr "{editButton} požádá agenta o opětovné sestavení z Figmy."
+
 #: src/main/notifications/custom-sound.ts
 #, fuzzy
 msgid "{fileName} is {megabytes} MB, over the 2 MB limit"
@@ -72,6 +78,16 @@ msgstr "{fileName} má {megabytes} MB, což překračuje limit 2 MB"
 msgid "{fileName} is not a wav, mp3, ogg or m4a file"
 msgstr "{fileName} není soubor wav, mp3, ogg ani m4a"
 
+#: src/main/artifacts/local/claude-canvas-original.ts
+#, fuzzy
+msgid "{leftOut, plural, one {# more board} other {# more boards}}"
+msgstr "{leftOut, plural, one {# další nástěnka} few {# další nástěnky} many {# další nástěnky} other {# dalších nástěnek}}"
+
+#: src/main/artifacts/local/claude-canvas-original.ts
+#, fuzzy
+msgid "{leftOut, plural, one {This canvas has # more board than a copy can hold.} other {This canvas has # more boards than a copy can hold.}}"
+msgstr "{leftOut, plural, one {Toto plátno má o # nástěnku více, než se vejde do kopie.} few {Toto plátno má o # nástěnky více, než se vejde do kopie.} many {Toto plátno má o # nástěnky více, než se vejde do kopie.} other {Toto plátno má o # nástěnek více, než se vejde do kopie.}}"
+
 #: src/main/notifications/desktop-notifier.ts
 #, fuzzy
 msgid "{place}. Stalled: {reason}"
@@ -81,6 +97,12 @@ msgstr "{place}. Zaseknuto: {reason}"
 #, fuzzy
 msgid "{place}. Waiting on you: {reason}"
 msgstr "{place}. Čeká na vás: {reason}"
+
+#. playButton is the label of the Play button on the board, already translated.
+#: src/main/artifacts/local/claude-canvas-original.ts
+#, fuzzy
+msgid "{playButton} opens the canvas on claude.ai."
+msgstr "{playButton} otevře plátno na claude.ai."
 
 #: src/main/config/board-config/config-helpers.ts
 #, fuzzy
@@ -510,6 +532,26 @@ msgstr "Droid neposílá do Kangentic živou telemetrii.\n"
 msgid "Droid needs Node.js to run a workflow. Install it, then restart Kangentic."
 msgstr "Droid potřebuje ke spuštění pracovního postupu Node.js. Nainstalujte ho a pak Kangentic restartujte."
 
+#: src/main/artifacts/local/artifact-originals.ts
+#, fuzzy
+msgid "Edit"
+msgstr "Upravit"
+
+#: src/main/artifacts/local/page-serializer.ts
+#, fuzzy
+msgid "Embedded content was not copied"
+msgstr "Vložený obsah nebyl zkopírován"
+
+#: src/main/artifacts/local/page-serializer.ts
+#, fuzzy
+msgid "Embedded content was not copied ({host})"
+msgstr "Vložený obsah nebyl zkopírován ({host})"
+
+#: src/main/artifacts/local/artifact-originals.ts
+#, fuzzy
+msgid "Figma file: {address}"
+msgstr "Soubor Figma: {address}"
+
 #: src/main/boards/adapters/obsidian/vault-reader.ts
 #, fuzzy
 msgid "Folder not found: {folder}"
@@ -863,6 +905,11 @@ msgstr "Ollama neposílá do Kangentic telemetrii v reálném čase."
 msgid "Open in default browser"
 msgstr "Otevřít ve výchozím prohlížeči"
 
+#: src/main/artifacts/local/claude-canvas-original.ts
+#, fuzzy
+msgid "Other pages"
+msgstr "Další stránky"
+
 #: src/main/agent/adapters/warp/warp-adapter.ts
 #, fuzzy
 msgid "Oz CLI does not report live telemetry to Kangentic.\n"
@@ -927,6 +974,11 @@ msgstr "Osobní přístupový token nesmí být prázdný."
 #, fuzzy
 msgid "planExitTarget references unknown column \"{columnName}\". Cleared."
 msgstr "planExitTarget odkazuje na neznámý sloupec „{columnName}“. Hodnota byla vymazána."
+
+#: src/main/artifacts/local/claude-canvas-original.ts
+#, fuzzy
+msgid "Play"
+msgstr "Přehrát"
 
 #: src/main/db/global-db-dialog.ts
 #, fuzzy
@@ -1068,6 +1120,11 @@ msgstr "Soubor není objekt JSON."
 msgid "The host is not connected."
 msgstr "Hostitel není připojen."
 
+#: src/main/artifacts/local/claude-canvas-original.ts
+#, fuzzy
+msgid "The list of this canvas's boards could not be read, so a board on another of its pages is not here."
+msgstr "Seznam nástěnek tohoto plátna se nepodařilo načíst, takže nástěnka na jiné z jeho stránek tu chybí."
+
 #: src/main/remote/remote-board-config.ts
 #, fuzzy
 msgid "The log has the details."
@@ -1131,6 +1188,21 @@ msgid "This Antigravity session has not reported live telemetry to Kangentic.\n"
 msgstr "Tato relace Antigravity neodeslala do Kangentic živou telemetrii.\n"
 "Starší verze agy to neumí; aktivní model a úsilí\n"
 "zobrazuje zápatí TUI agy."
+
+#: src/main/artifacts/local/claude-canvas-original.ts
+#, fuzzy
+msgid "This board could not be copied. claude.ai did not show it in time."
+msgstr "Tuto nástěnku se nepodařilo zkopírovat. Web claude.ai ji nezobrazil včas."
+
+#: src/main/artifacts/local/claude-canvas-original.ts
+#, fuzzy
+msgid "This board could not be copied. It is larger than 25 MB."
+msgstr "Tuto nástěnku se nepodařilo zkopírovat. Je větší než 25 MB."
+
+#: src/main/artifacts/local/claude-canvas-original.ts
+#, fuzzy
+msgid "This board could not be copied. The boards before it fill the 80 MB a copy may hold."
+msgstr "Tuto nástěnku se nepodařilo zkopírovat. Nástěnky před ní zaplnily 80 MB, které kopie smí obsahovat."
 
 #: src/main/boards/adapters/trello/ipc-handlers.ts
 #: src/main/boards/adapters/trello/oauth.ts

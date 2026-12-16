@@ -464,7 +464,7 @@ msgstr "Eredeti"
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 #, fuzzy
 msgid "Paste a Figma, claude.ai or any link"
-msgstr "Illesszen be egy Figma-, claude.ai- vagy bármilyen más hivatkozást"
+msgstr "Figma-, claude.ai- vagy más hivatkozás beillesztése"
 
 #: src/renderer/components/artifacts/ArtifactsField.tsx
 #, fuzzy

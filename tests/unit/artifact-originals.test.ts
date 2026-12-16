@@ -6,6 +6,9 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Session, WebContents, WebFrameMain } from 'electron';
+import { i18n } from '@lingui/core';
+import { msg } from '@lingui/core/runtime-macro';
+import { PSEUDO_MARKER, activatePseudoLocale, restoreEnglishLocale } from './helpers/pseudo-locale';
 
 // The link snapshot opens an offscreen page; nothing here loads one.
 vi.mock('../../src/main/browser/browser-lane-manager', () => ({ withSnapshotPage: vi.fn(), DEFAULT_LANE_WIDTH: 1280 }));
@@ -32,6 +35,21 @@ describe('figmaOriginal with a malformed link', () => {
   it('still decodes a good percent escape', () => {
     const original = figmaOriginal(new URL('https://www.figma.com/design/abc/Caf%C3%A9-menu'), null);
     expect(original.name).toBe('Caf\u00e9 menu');
+  });
+});
+
+describe('a Figma page with no picture, in another language', () => {
+  afterEach(restoreEnglishLocale);
+
+  it('is written in it, names the Edit button as the button reads, and keeps the saved name', async () => {
+    await activatePseudoLocale();
+    const original = figmaOriginal(new URL('https://www.figma.com/'), null);
+    // Saved as the artifact's name, which an agent reads back, so it stays English.
+    expect(original.name).toBe('Figma file');
+    const page = original.files[0];
+    const html = 'bytes' in page ? page.bytes.toString('utf8') : '';
+    expect(html).toContain(`${PSEUDO_MARKER}Figma file: https://www.figma.com/<br>`);
+    expect(html).toContain(`${PSEUDO_MARKER}${PSEUDO_MARKER}Edit asks the agent to rebuild it from Figma.`);
   });
 });
 
@@ -244,6 +262,27 @@ describe('inlineFiles', () => {
     const html = await inlineFiles(session, pageOf(Array.from({ length: 11 }, (_, index) => `https://example.com/${index}`)));
     const sources = [...html.matchAll(/<img src="([^"]*)">/g)].map((match) => match[1]);
     expect(sources).toEqual(Array.from({ length: 11 }, (_, index) => dataUrl(`bytes of ${index}`)));
+  });
+
+  describe('the box in place of an embedded frame', () => {
+    afterEach(restoreEnglishLocale);
+    const box = (host: string) => `<div data-kangentic-left-out="${host}" style="width:10px">`;
+    const framesPage = () => ({ ...pageOf([]), html: `<body>${box('videos.test')}</div>${box('')}</div></body>` });
+
+    it('says in the app\'s language that its content was not copied, and names the site it has', async () => {
+      const { session } = sessionFetching(() => respond(Buffer.from('')));
+      expect(await inlineFiles(session, framesPage()))
+        .toBe(`<body>${box('videos.test')}Embedded content was not copied (videos.test)</div>${box('')}Embedded content was not copied</div></body>`);
+      await activatePseudoLocale();
+      expect(await inlineFiles(session, framesPage()))
+        .toBe(`<body>${box('videos.test')}${PSEUDO_MARKER}Embedded content was not copied (videos.test)</div>${box('')}${PSEUDO_MARKER}Embedded content was not copied</div></body>`);
+    });
+
+    it('writes a translation as text, never as markup', async () => {
+      i18n.loadAndActivate({ locale: 'de', messages: { [msg`Embedded content was not copied`.id]: '<script>x</script> & mehr' } });
+      const { session } = sessionFetching(() => respond(Buffer.from('')));
+      expect(await inlineFiles(session, framesPage())).toContain(`${box('')}&lt;script&gt;x&lt;/script&gt; &amp; mehr</div>`);
+    });
   });
 
   describe('the files a page\'s own styles name', () => {
