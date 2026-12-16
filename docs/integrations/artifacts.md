@@ -265,7 +265,7 @@ When nothing is saved, an earlier copy stays, and a link being opened shows its 
 |---|---|
 | A claude.ai Design canvas | A canvas: one HTML file per board and a `canvas.json` that lists them in claude.ai's order, with its titles and widths |
 | Any other claude.ai artifact, or a web page | One HTML page: scripts dropped, styles inlined, images inside the file |
-| Figma | The link and a picture of what the page showed |
+| Figma | The link and a picture of what the page showed, or a `provisional` page naming the link when there is no picture |
 
 **A Design canvas** (`claude-canvas-original.ts`). claude.ai draws each board in a frame of its own,
 so each board's frame is read, and claude.ai's toolbar is not in the copy. claude.ai keeps only some
