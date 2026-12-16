@@ -114,7 +114,7 @@ import { popOutWindowManager } from './pop-out/pop-out-window-manager';
 import { noteWake } from './browser/wake-clock';
 import { noteCpuSpeedLimit } from './browser/cpu-speed-limit';
 import { destroyAllLanes } from './browser/browser-lane-manager';
-import { markBrowserGuestWebContents } from './analytics/renderer-classification';
+import { markArtifactViewerWebContents, markBrowserGuestWebContents } from './analytics/renderer-classification';
 import { trackGuestCrash } from './browser/guest-crash-state';
 import { sweepOrphanedBrowserPartitions } from './browser/browser-partition-cleanup';
 import { loadReactDevTools } from './devtools';
@@ -777,6 +777,8 @@ app.on('web-contents-created', (_event, contents) => {
   // Browser pane: no pane tool shortcut is its, and it zooms its own canvas.
   // Electron hands back one Session per partition, so identity tells them apart.
   const isArtifactViewerGuest = contents.session === session.fromPartition(ARTIFACT_VIEWER_PARTITION);
+  // Its crash is filed apart from a crash in the user's own page.
+  if (isArtifactViewerGuest) markArtifactViewerWebContents(contents.id);
 
   // Drop the `Electron/` token from the guest's user agent, which some web
   // application firewalls reject as a bot (decision 41). This runs at guest

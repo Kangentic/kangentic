@@ -3803,6 +3803,11 @@ msgstr "代理完成輪次、有疑問或需要你核准時"
 msgid "When an agent session ends unexpectedly. Desktop alerts on error exits only; toasts cover clean exits too."
 msgstr "代理工作階段意外結束時。桌面通知只在錯誤結束時發出；提示也涵蓋正常結束。"
 
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
+msgid "When an artifact or its picture does not draw, or a copied claude.ai page is laid out in a new way, a fixed reason (never the artifact or its link)"
+msgstr "當產物或其圖片無法繪製，或複製的 claude.ai 頁面採用新的版面配置時，記錄固定的原因（絕不包含產物或其連結）"
+
 #: src/renderer/components/settings/settings-registry.ts
 msgid "When every task in a workflow reaches Done"
 msgstr "工作流程中每個任務都到達「已完成」時"

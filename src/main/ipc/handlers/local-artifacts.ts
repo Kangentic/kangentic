@@ -142,7 +142,7 @@ export function registerLocalArtifactHandlers(context: IpcContext): void {
     const scope = scopeOf(context, projectId, taskId);
     const validArtifactId = artifactIdOf(artifactId);
     const artifact = await recordedArtifact(scope, validArtifactId, drawn === 'original' ? undefined : drawn);
-    const picture = await artifactPicture(artifact, () => servedViewerUrl(scope, validArtifactId), drawn, board, validCrop);
+    const picture = await artifactPicture(artifact, () => servedViewerUrl(scope, validArtifactId), drawn, board, 'copy', validCrop);
     if (!picture) return false;
     await writeClipboardImage(picture.image, clipboard, (payloads) => new ClipboardItem(payloads));
     return true;

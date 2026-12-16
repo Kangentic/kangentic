@@ -6,7 +6,7 @@ import { ARTIFACT_VIEWER_PARTITION } from '../../shared/artifacts/artifact-viewe
 import { syncJarFromIdentity } from './jar-seeder';
 import { applyBrowserUserAgent } from './browser-user-agent';
 import { installEmbeddedBrowserSessionPolicy } from './guest-session-policy';
-import { markBrowserGuestWebContents } from '../analytics/renderer-classification';
+import { markArtifactViewerWebContents, markBrowserGuestWebContents } from '../analytics/renderer-classification';
 import { armGuest, markAgentControl } from './passkey-guard';
 import { trackGuestCrash } from './guest-crash-state';
 import { RefusalError } from '../../shared/error-reporting/refusal';
@@ -701,7 +701,7 @@ export async function withArtifactStillPage<T>(
   });
   snapshotWindows.add(window);
   const guest = window.webContents;
-  markBrowserGuestWebContents(guest.id);
+  markArtifactViewerWebContents(guest.id);
   installEmbeddedBrowserSessionPolicy(guest.session);
   // An artifact's page may play sound or open a window; a picture of it does neither.
   guest.setAudioMuted(true);

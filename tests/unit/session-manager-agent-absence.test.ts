@@ -821,6 +821,69 @@ describe('SessionManager agent-absence wiring', () => {
       expect((reportHandledError.mock.calls[0][0] as Error).name).toBe('AgentLaunchAgentExitedError');
     });
 
+    describe('a Design agent gone before its input box', () => {
+      /** One that showed it ran, with what it printed still in the host. */
+      function seedDesignAgent(overrides: Partial<ManagedSession> = {}): ManagedSession {
+        vi.spyOn(manager, 'getLaunchOutput').mockResolvedValue('could not draw Acme billing\r\n$ ');
+        return seedSession({
+          agentName: 'claude', startPath: 'design_agent', transient: true, designAgentFor: 'task-1',
+          firstOutputAt: Date.now(), agentRanAt: Date.now(), agentStartObservedAt: Date.now(), ...overrides,
+        });
+      }
+      const settleReads = (): Promise<void> => new Promise((resolve) => { setTimeout(resolve, 20); });
+      function endLaunch(session: ManagedSession): void {
+        (manager as unknown as {
+          noteLaunchEnded(row: ManagedSession, ending: { exitCode: number; signal: number | null; intentional: boolean }): void;
+        }).noteLaunchEnded(session, { exitCode: 1, signal: null, intentional: false });
+      }
+
+      it.each([
+        { how: 'left its shell open', overrides: {}, unwatched: false, level: 'error', exitTags: { exit_by: 'agent' } },
+        { how: 'took its shell with it', overrides: { status: 'exited', pty: null, exitCode: 1 } as Partial<ManagedSession>, unwatched: false, level: 'error', exitTags: { exit_by: 'pty', exit_code: '1' } },
+        { how: 'nobody had messaged', overrides: {}, unwatched: true, level: 'warning', exitTags: { exit_by: 'agent' } },
+      ])('is sent once when it $how, at $level, with none of its output', async ({ overrides, unwatched, level, exitTags }) => {
+        const session = seedDesignAgent(overrides);
+        // The exit's own report says nothing, because the agent ran.
+        endLaunch(session);
+        expect(reportHandledError).not.toHaveBeenCalled();
+
+        manager.noteDesignAgentExitedAtStart('session-1', unwatched);
+        manager.noteDesignAgentExitedAtStart('session-1', unwatched);
+        endLaunch(session);
+        await vi.waitFor(() => expect(reportHandledError).toHaveBeenCalled());
+        await settleReads();
+
+        expect(reportHandledError).toHaveBeenCalledTimes(1);
+        const [error, tags, , fingerprint, sentLevel] = reportHandledError.mock.calls[0];
+        expect(error.message).toBe('Agent launch failed: agent_exited (other)');
+        expect(tags).toMatchObject({ stage: 'agent_exited', agent: 'claude', start_path: 'design_agent', ...exitTags });
+        expect(sentLevel).toBe(level);
+        expect(fingerprint.includes('unwatched')).toBe(unwatched);
+        expect(JSON.stringify(reportHandledError.mock.calls)).not.toContain('Acme');
+      });
+
+      it('keeps the report of one somebody waited on when an unwatched one went first', async () => {
+        seedDesignAgent();
+        manager.noteDesignAgentExitedAtStart('session-1', true);
+        seedDesignAgent({ id: 'session-2' });
+        manager.noteDesignAgentExitedAtStart('session-2', false);
+        await vi.waitFor(() => expect(reportHandledError).toHaveBeenCalledTimes(2));
+        expect(reportHandledError.mock.calls.map((call) => call[4])).toEqual(['warning', 'error']);
+      });
+
+      it.each([
+        { label: 'one stopped on purpose', overrides: { status: 'exited', pty: null, exitCode: 1, intentionalExit: true } as Partial<ManagedSession>, quitting: false },
+        { label: 'one lost with the pty host', overrides: { status: 'exited', pty: null, exitCode: PTY_HOST_LOST_EXIT_CODE } as Partial<ManagedSession>, quitting: false },
+        { label: 'one a quit ended', overrides: {}, quitting: true },
+      ])('sends nothing for $label', async ({ overrides, quitting }) => {
+        seedDesignAgent(overrides);
+        shutdown.active = quitting;
+        manager.noteDesignAgentExitedAtStart('session-1', false);
+        await settleReads();
+        expect(reportHandledError).not.toHaveBeenCalled();
+      });
+    });
+
     // Sentry DESKTOP-4Z: the death at start is settled minutes after the exit, by
     // the capture ceiling, and its report read nothing of what the agent printed.
     describe('a death at start settled at the capture ceiling', () => {

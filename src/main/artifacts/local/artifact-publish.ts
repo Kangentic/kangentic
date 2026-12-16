@@ -31,7 +31,7 @@ import type { ArtifactPublishEndedEvent, ArtifactPublishFailure, ArtifactPublish
 import { buildPublishMessage } from './artifact-messages';
 import type { LocalArtifactStore } from './local-artifact-store';
 import type { PublishBuild } from './publish-build';
-import type { PublishToolOutcome } from './artifact-publish-report';
+import type { PublishToolOutcome, PublishWithoutLinkReport } from './artifact-publish-report';
 
 /** No link and no turn end by then: the agent is stuck, or answered somewhere we cannot read. */
 export const PUBLISH_DEADLINE_MS = 10 * 60_000;
@@ -100,7 +100,7 @@ export interface ArtifactPublisherDeps {
   ended: (event: ArtifactPublishEndedEvent) => void;
   report: (error: unknown, stage: string) => void;
   /** A Publish that waited on the publish tool ended with no link: say what the tool did. */
-  reportNoLink: (sessionId: string, failure: 'no-link' | 'timed-out', publishTool: PublishToolOutcome) => void;
+  reportNoLink: (sessionId: string, failure: PublishWithoutLinkReport['failure'], publishTool: PublishToolOutcome) => void;
 }
 
 interface PendingPublish {
@@ -141,7 +141,8 @@ export interface ArtifactPublisher {
   /** The session's publish tool ran a publish and answered with no link. */
   onPublishWithoutLink: (sessionId: string) => void;
   onTurnEnded: (sessionId: string, turnStartedAt: number | null) => void;
-  onSessionGone: (sessionId: string) => void;
+  /** `agentDied`: the agent ended with nobody asking it to, which is a failure to report and not a stop. */
+  onSessionGone: (sessionId: string, agentDied?: boolean) => void;
 }
 
 export function createArtifactPublisher(deps: ArtifactPublisherDeps): ArtifactPublisher {
@@ -306,8 +307,9 @@ export function createArtifactPublisher(deps: ArtifactPublisherDeps): ArtifactPu
       awaitLink(record);
     },
 
-    onSessionGone(sessionId) {
+    onSessionGone(sessionId, agentDied = false) {
       const record = pending.get(sessionId);
+      if (record && agentDied) deps.reportNoLink(sessionId, 'agent-exited', record.publishTool);
       if (record) fail(record, 'agent-exited');
       bound.delete(sessionId);
       finishingTimedOut.delete(sessionId);

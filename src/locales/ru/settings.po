@@ -4379,6 +4379,11 @@ msgstr "Когда агент завершает ход, задаёт вопро
 msgid "When an agent session ends unexpectedly. Desktop alerts on error exits only; toasts cover clean exits too."
 msgstr "Когда сеанс агента неожиданно завершается. Уведомления на рабочем столе — только при выходе с ошибкой; всплывающие уведомления — и при штатном выходе."
 
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
+msgid "When an artifact or its picture does not draw, or a copied claude.ai page is laid out in a new way, a fixed reason (never the artifact or its link)"
+msgstr "Если артефакт или его изображение не отрисовывается либо скопированная страница claude.ai имеет новую структуру: типовая причина (без артефакта и ссылки на него)"
+
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "When every task in a workflow reaches Done"

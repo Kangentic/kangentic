@@ -1458,7 +1458,7 @@ async function readManifest(folderUrl: string): Promise<{ boards: CanvasBoard[] 
   let response: Response;
   try {
     response = await fetch(`${folderUrl}${CANVAS_MANIFEST_FILE}`, { cache: 'no-cache' });
-  } catch { // report-ok: a page in a guest cannot report; the renderer hears 'failed' and shows it
+  } catch { // report-ok: a page in a guest cannot report; the renderer hears 'failed', shows it and reports it
     return { failure: 'load_failed', detail: null };
   }
   if (response.status === 404) return { missing: true };
@@ -1466,7 +1466,7 @@ async function readManifest(folderUrl: string): Promise<{ boards: CanvasBoard[] 
   let text: string;
   try {
     text = await response.text();
-  } catch { // report-ok: a body that stopped mid-read is a failed load, which the renderer hears as 'failed'
+  } catch { // report-ok: a body that stopped mid-read is a failed load, which the renderer hears as 'failed' and reports
     return { failure: 'load_failed', detail: null };
   }
   const parsed = parseCanvasManifest(text);
@@ -1875,6 +1875,7 @@ if (standaloneVersion !== null) {
     void shown.then((result) => {
       const entry = mounted[0];
       if (!result.ok || !entry) {
+        document.documentElement.dataset.stillReason = result.ok ? 'no_board' : result.reason;
         document.documentElement.dataset.still = 'failed';
         return;
       }

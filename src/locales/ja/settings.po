@@ -4379,6 +4379,11 @@ msgstr "エージェントがターンを終えたか、質問があるか、承
 msgid "When an agent session ends unexpectedly. Desktop alerts on error exits only; toasts cover clean exits too."
 msgstr "エージェントのセッションが予期せず終了したとき。デスクトップ通知はエラー終了時のみ、トーストは正常終了時にも表示されます。"
 
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
+msgid "When an artifact or its picture does not draw, or a copied claude.ai page is laid out in a new way, a fixed reason (never the artifact or its link)"
+msgstr "アーティファクトやその画像が描画されない場合、またはコピーした claude.ai ページのレイアウトが新しくなっている場合の、定型の理由 (アーティファクトやそのリンクは含みません)"
+
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "When every task in a workflow reaches Done"

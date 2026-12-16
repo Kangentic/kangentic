@@ -11,6 +11,9 @@ import { msg } from '@lingui/core/runtime-macro';
 import { PSEUDO_MARKER, activatePseudoLocale, restoreEnglishLocale } from './helpers/pseudo-locale';
 import type { LinkOriginal, OriginalInput } from '../../src/main/artifacts/local/artifact-originals';
 
+const reports = vi.hoisted(() => ({ reportHandledMessage: vi.fn((..._args: unknown[]) => true) }));
+vi.mock('../../src/main/analytics/error-reporting', () => ({ reportHandledMessage: reports.reportHandledMessage, reportHandledError: vi.fn() }));
+
 // The link snapshot opens an offscreen page; nothing here loads one.
 vi.mock('../../src/main/browser/browser-lane-manager', () => ({ withSnapshotPage: vi.fn(), DEFAULT_LANE_WIDTH: 1280 }));
 // The canvas reader runs for real unless a test answers for it, so the page tests keep their path.
@@ -19,6 +22,7 @@ vi.mock('../../src/main/artifacts/local/claude-canvas-original', async (importOr
   return { ...actual, originalFromClaudeCanvas: vi.fn(actual.originalFromClaudeCanvas) };
 });
 const { figmaOriginal, originalFromFigma, originalFromLink } = await import('../../src/main/artifacts/local/artifact-originals');
+const { resetClaudeLayoutReports } = await import('../../src/main/artifacts/local/claude-layout-report');
 const { originalFromClaudeCanvas } = await import('../../src/main/artifacts/local/claude-canvas-original');
 const { withSnapshotPage } = await import('../../src/main/browser/browser-lane-manager');
 const { inlineFiles } = await import('../../src/main/artifacts/local/page-serializer');
@@ -222,11 +226,16 @@ describe('originalFromLink', () => {
   describe('a claude.ai page that is still loading', () => {
     const WARM_UP = 'https://abc.claudeusercontent.com/_warmup';
     const CONTENT = 'https://abc.claudeusercontent.com/';
-    beforeEach(() => { vi.useFakeTimers(); });
+    const SILENT = 'no answer';
+    beforeEach(() => {
+      vi.useFakeTimers();
+      reports.reportHandledMessage.mockClear();
+      resetClaudeLayoutReports();
+    });
     afterEach(() => { vi.useRealTimers(); });
 
     /** A page whose content frames are what `framesAt` gives for the time since it loaded. */
-    function open(framesAt: (elapsedMs: number) => string[]) {
+    function open(framesAt: (elapsedMs: number) => string[], isDestroyed: () => boolean = () => false) {
       const page = (text: string) => (script: string): unknown => {
         if (script.includes('responseStatus')) return { address: 'https://claude.ai/artifact/x', status: 200, asksForPassword: false };
         if (script.includes('importNode')) return { html: `<h1>${text}</h1>`, images: [], styles: [], attributeStyles: [], base: CONTENT, loaded: [], fontRanges: [], title: text, width: 1280 };
@@ -236,10 +245,15 @@ describe('originalFromLink', () => {
       const addresses = () => framesAt(Date.now() - startedAt);
       const main = {
         url: 'https://claude.ai/artifact/x',
-        get framesInSubtree() { return addresses().map((address) => framed(address, page(address === WARM_UP ? 'Blank' : 'Pricing table'))); },
-        executeJavaScript: async (script: string) => (script.includes("querySelectorAll('iframe')") && !script.includes('importNode') ? addresses() : page('Around it')(script)),
+        // A page that answers nothing has no frame to find.
+        get framesInSubtree() { return addresses().filter((address) => address !== SILENT).map((address) => framed(address, page(address === WARM_UP ? 'Blank' : 'Pricing table'))); },
+        executeJavaScript: async (script: string) => {
+          if (!script.includes("querySelectorAll('iframe')") || script.includes('importNode')) return page('Around it')(script);
+          if (addresses().includes(SILENT)) throw new Error('the page is busy');
+          return addresses();
+        },
       } as unknown as WebFrameMain;
-      vi.mocked(withSnapshotPage).mockImplementation(async (_options, read) => read({ mainFrame: main, session: {}, isDestroyed: () => false } as unknown as WebContents));
+      vi.mocked(withSnapshotPage).mockImplementation(async (_options, read) => read({ mainFrame: main, session: {}, isDestroyed } as unknown as WebContents));
       return originalFromLink({ projectId: 'p', taskId: 't', url: new URL('https://claude.ai/artifact/x'), kind: 'claude' });
     }
 
@@ -248,18 +262,39 @@ describe('originalFromLink', () => {
       void open((elapsedMs) => (elapsedMs < 600 ? [WARM_UP] : [])).then((answer) => { copy = answer; });
       await vi.advanceTimersByTimeAsync(4_000);
       expect(copy).toEqual({ outcome: 'unopened' });
+      // A link this person cannot open is no change to claude.ai's page.
+      expect(reports.reportHandledMessage).not.toHaveBeenCalled();
     });
 
     it('is waited for while it warms up, and copied from its own frame, never the blank one before it', async () => {
       const copying = open((elapsedMs) => [elapsedMs < 7_000 ? WARM_UP : CONTENT]);
       await vi.advanceTimersByTimeAsync(30_000);
       expect(openedOriginal(await copying).name).toBe('Pricing table');
+      expect(reports.reportHandledMessage).not.toHaveBeenCalled();
     });
 
-    it('does not open when it never gets past warming up, rather than saving the page around it', async () => {
-      const copying = open(() => [WARM_UP]);
+    it('does not open when it never gets past warming up, rather than saving the page around it, and says so once', async () => {
+      for (const _attempt of [1, 2]) {
+        const copying = open(() => [WARM_UP]);
+        await vi.advanceTimersByTimeAsync(30_000);
+        expect(await copying).toEqual({ outcome: 'unopened' });
+      }
+      // The fixed words are all that leaves: no link, no frame's address.
+      expect(reports.reportHandledMessage.mock.calls).toEqual([[
+        'claude.ai artifact page was not laid out as expected',
+        { layout_assumption: 'content_frame_timeout' },
+        ['claude-artifact-layout', 'content_frame_timeout'],
+      ]]);
+    });
+
+    it.each([
+      ['never answers', () => [SILENT], () => false],
+      ['closed under the wait', () => [WARM_UP], () => true],
+    ] as const)('sends nothing for a page that %s, since no frame was seen to stay', async (_case, framesAt, isDestroyed) => {
+      const copying = open(framesAt as () => string[], isDestroyed);
       await vi.advanceTimersByTimeAsync(30_000);
       expect(await copying).toEqual({ outcome: 'unopened' });
+      expect(reports.reportHandledMessage).not.toHaveBeenCalled();
     });
   });
 

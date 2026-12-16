@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { browserPartitionForTask } from '../../src/shared/browser/browser-partition';
 import {
+  ARTIFACT_VIEWER_RENDERER_NAME,
   BROWSER_GUEST_RENDERER_NAME,
   rendererNameForReporting,
   resetRendererClassificationForTests,
@@ -585,6 +586,12 @@ describe('one-shot snapshot and still pages', () => {
     releaseSeed();
     expect(await settled).toMatch(/closing its windows/);
     expect(created).toHaveLength(0);
+  });
+
+  it('names a still page the Artifacts viewer for crash reporting, not a Browser pane page', async () => {
+    await withArtifactStillPage(stillInput, async () => 'picture');
+    const webContentsId = created[0].window.webContents.id;
+    expect(rendererNameForReporting({ id: webContentsId, getType: () => 'window' })).toBe(ARTIFACT_VIEWER_RENDERER_NAME);
   });
 
   it('a still page is destroyed after its work, also when the work throws', async () => {

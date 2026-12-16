@@ -4379,6 +4379,11 @@ msgstr "에이전트가 차례를 마치거나, 질문이 있거나, 승인이 �
 msgid "When an agent session ends unexpectedly. Desktop alerts on error exits only; toasts cover clean exits too."
 msgstr "에이전트 세션이 예기치 않게 종료될 때. 데스크톱 알림은 오류 종료 시에만, 토스트는 정상 종료 시에도 표시됩니다."
 
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
+msgid "When an artifact or its picture does not draw, or a copied claude.ai page is laid out in a new way, a fixed reason (never the artifact or its link)"
+msgstr "아티팩트나 해당 그림이 그려지지 않거나 복사된 claude.ai 페이지의 레이아웃이 새로운 방식으로 바뀐 경우, 미리 정해진 사유(아티팩트나 링크는 포함하지 않음)"
+
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "When every task in a workflow reaches Done"

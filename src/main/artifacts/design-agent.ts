@@ -613,6 +613,15 @@ async function launchDesignAgent(
       const cause = await untilEnded(resumeFailure(), signal);
       if (cause) throw new ResumeFailedError(adapter.name, cause, cliTarget?.kind ?? 'local');
     };
+    /**
+     * A refusal reaches no report, so the launch report is told before the row goes. A task still
+     * in `warmed` has had no message: its agent was started as the view opened, and the next
+     * message starts it again.
+     */
+    const exitedAsItStarted = (): RefusalError => {
+      context.sessionManager.noteDesignAgentExitedAtStart(session.id, warmed.has(taskId));
+      return new RefusalError(EXITED_AS_IT_STARTED);
+    };
     try {
       if (signal.aborted) throw new RefusalError(ENDED_WHILE_STARTING);
       // Its first message is pasted, so it waits until the agent is at its input box. It takes no
@@ -623,12 +632,12 @@ async function launchDesignAgent(
       await failResume();
       if (atInput) await untilEnded(context.sessionManager.awaitStartupDrawn(session.id, signal), signal);
       const current = context.sessionManager.getSession(session.id);
-      if (!current || current.status === 'exited') throw new RefusalError(EXITED_AS_IT_STARTED);
+      if (!current || current.status === 'exited') throw exitedAsItStarted();
       // An agent that exited and left its shell open, as a resume another adapter's CLI refuses does
       // (only some can name the refusal), would take the first message as a shell command.
       if (await untilEnded(context.sessionManager.hasAgentLeft(session.id), signal)) {
         if (resumed) throw new ResumeFailedError(adapter.name, 'exited', cliTarget?.kind ?? 'local');
-        throw new RefusalError(EXITED_AS_IT_STARTED);
+        throw exitedAsItStarted();
       }
       if (!atInput) {
         // A sign-in or a trust prompt, most often. It stays up, and its bar shows, for the person to answer.

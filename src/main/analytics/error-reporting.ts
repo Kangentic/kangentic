@@ -628,8 +628,8 @@ export function initErrorReporting(options: { previousRun?: PreviousRun | null }
       // class cannot go in ignoreErrors below.
       beforeSend: beforeSendEvent,
       // Names a Browser pane page's renderer 'browser-guest' (a <webview> guest,
-      // a popup it opened, or an offscreen lane), so beforeSend can reduce its
-      // crash to a warning without the page's URL, JavaScript stack, or memory.
+      // a popup it opened, or an offscreen lane) and the Artifacts viewer's
+      // 'artifact-viewer', so beforeSend can reduce its crash to a warning without the page's URL, JavaScript stack, or memory.
       // Our own windows return undefined. The SDK's live native-crash path turns
       // that into 'unknown' rather than 'renderer', and beforeSend puts
       // 'renderer' back (restoreOwnRendererProcessTag).
@@ -688,11 +688,11 @@ export function initErrorReporting(options: { previousRun?: PreviousRun | null }
         // (a lone crash it relaunches past) fires this integration at all.
         /'GPU' process exited with 'abnormal-exit'/,
         // A Browser pane page's renderer exiting abnormally (getRendererName
-        // above names it 'browser-guest'). It is the user's page, not our UI,
-        // and the message carries nothing that could say why. A pane page that
+        // above names it 'browser-guest', or 'artifact-viewer' for the Artifacts
+        // viewer). It holds the user's page or an artifact, not our UI, and the message carries nothing that could say why. A pane page that
         // actually CRASHES still arrives, as the reduced native warning beforeSend
         // builds; the breadcrumb survives this filter too.
-        /'browser-guest' process exited with/,
+        /'(?:browser-guest|artifact-viewer)' process exited with/,
         // The renderer's copy of a rejected `ipcMain.handle` handler. Main's wrap
         // (ipc-handler-report.ts) sees every one of those and reports the defects
         // itself, with main's stack, so the renderer copy is a duplicate, or a

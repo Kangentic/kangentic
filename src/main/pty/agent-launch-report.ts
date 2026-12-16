@@ -449,6 +449,11 @@ export interface LaunchFailure {
   outcomeTags?: Promise<Record<string, string>> | null;
   /** `warning` only for a launch the user saw work (`HandledReportLevel`). Defaults to `error`. */
   level?: HandledReportLevel;
+  /**
+   * A start nobody asked for and nobody saw fail. It goes as a `warning`, latched and
+   * grouped apart, so it neither spends nor lowers the report of one somebody waited on.
+   */
+  unwatched?: boolean;
 }
 
 function builtError(stage: LaunchStage, cause: string): Error {
@@ -551,7 +556,7 @@ function logLaunchFailure(failure: LaunchFailure): void {
 export function claimLaunchReport(failure: LaunchFailure): Record<string, string> | null {
   logLaunchFailure(failure);
   const { stage, cause, tags, error } = failure;
-  const key = `${stage}:${cause}:${tags.attempt ?? '1'}:${tags.agent ?? 'none'}:${isUserConfigurationError(error) ? 'excluded' : 'reported'}`;
+  const key = `${stage}:${cause}:${tags.attempt ?? '1'}:${tags.agent ?? 'none'}:${isUserConfigurationError(error) ? 'excluded' : 'reported'}${failure.unwatched ? ':unwatched' : ''}`;
   if (reported.has(key)) return null;
   reported.add(key);
   return {
@@ -581,6 +586,11 @@ export function reportLaunchFailure(failure: LaunchFailure): void {
       ? error
       : fixedMessageCopyOf(error, stage, cause);
   sendAtOutcome(failure.outcomeTags ?? null, (outcomeTags) => {
+    if (failure.unwatched) {
+      // report-warning: Kangentic started this agent ahead of any request, and the next message starts it again.
+      reportHandledError(sent, { ...eventTags, ...outcomeTags }, {}, ['agent-launch', stage, cause, 'unwatched'], 'warning');
+      return;
+    }
     reportHandledError(sent, { ...eventTags, ...outcomeTags }, {}, ['agent-launch', stage, cause], failure.level ?? 'error');
   });
 }
@@ -948,9 +958,10 @@ function sendClassifiedFailure(
   tags: LaunchTags,
   outputClass: LaunchOutputClass,
   outcomeTags: LaunchFailure['outcomeTags'] = null,
+  unwatched = false,
 ): void {
   const shimTags = SHIM_READ_STAGES.has(stage) && outputClass === 'no_such_file' ? batchShimReportTagsOf(session) : {};
-  sendClassOfFailure(stage, cause, { ...tags, ...shimTags }, outputClass, session.id.slice(0, 8), outcomeTags);
+  sendClassOfFailure(stage, cause, { ...tags, ...shimTags }, outputClass, session.id.slice(0, 8), outcomeTags, unwatched);
 }
 
 /** The send `sendClassifiedFailure` and a recorded abandoned launch share. */
@@ -961,6 +972,7 @@ function sendClassOfFailure(
   outputClass: LaunchOutputClass,
   sessionLabel?: string,
   outcomeTags: LaunchFailure['outcomeTags'] = null,
+  unwatched = false,
 ): void {
   const userSetupFailure = isUserSetupFailureClass(outputClass) ? outputClass : null;
   if (userSetupFailure) trackEvent('spawn_failed', { agent: tags.agent, reason: userSetupFailure });
@@ -971,6 +983,7 @@ function sendClassOfFailure(
     ...(sessionLabel ? { sessionLabel } : {}),
     ...(userSetupFailure ? { error: new AgentUserSetupError(userSetupFailure) } : {}),
     outcomeTags,
+    ...(unwatched ? { unwatched } : {}),
   });
 }
 
@@ -1047,6 +1060,8 @@ export interface SessionLaunchFailure {
    * Left out, the report has no such tag.
    */
   agentProcess?: Promise<AgentProcessPresence>;
+  /** See `LaunchFailure.unwatched`. */
+  unwatched?: boolean;
 }
 
 /**
@@ -1060,7 +1075,7 @@ export interface SessionLaunchFailure {
  * since nothing sent then would land.
  */
 export function reportSessionLaunchFailure(failure: SessionLaunchFailure): void {
-  const { session, stage, readOutput, extraTags, onlyWhenIdentified, agentProcess } = failure;
+  const { session, stage, readOutput, extraTags, onlyWhenIdentified, agentProcess, unwatched } = failure;
   if (session.launchFailureNoted === true) return;
   session.launchFailureNoted = true;
   const tags = { ...launchTagsOf(session), ...extraTags };
@@ -1071,7 +1086,7 @@ export function reportSessionLaunchFailure(failure: SessionLaunchFailure): void 
     if (isShuttingDown()) return outputClass;
     if (onlyWhenIdentified === true && !isIdentifiedFailureClass(outputClass)) return outputClass;
     const judgeTag = networkAtJudge ? {} : networkAtJudgeKnownTag();
-    sendClassifiedFailure(session, stage, causeOf(outputClass), { ...tags, ...laterTags, ...networkTagOf(session), ...judgeTag }, outputClass, networkAtJudge);
+    sendClassifiedFailure(session, stage, causeOf(outputClass), { ...tags, ...laterTags, ...networkTagOf(session), ...judgeTag }, outputClass, networkAtJudge, unwatched);
     return outputClass;
   };
   const sendOnceRead = (outputClass: LaunchOutputClass, readTags: LaunchTags = {}): LaunchOutputClass | Promise<LaunchOutputClass> => {
@@ -1753,7 +1768,7 @@ function retiredBySweep(session: ManagedSession): boolean {
  * leaves it `exited` with `intentionalExit` set. The sweep's retirement is the
  * CLI's own end, seen late, so it still counts.
  */
-function endedOnItsOwn(session: ManagedSession): boolean {
+export function endedOnItsOwn(session: ManagedSession): boolean {
   return session.intentionalExit !== true || retiredBySweep(session);
 }
 
@@ -1761,7 +1776,7 @@ function endedOnItsOwn(session: ManagedSession): boolean {
  * How a session that ended on its own ended. `exitCode` is masked to 0 for a
  * shell the sweep retired, so `exit_by` says which one the code belongs to.
  */
-function exitFactTags(session: ManagedSession): LaunchTags {
+export function exitFactTags(session: ManagedSession): LaunchTags {
   return {
     exit_code: session.exitCode === null ? 'unknown' : String(session.exitCode),
     exit_by: retiredBySweep(session) ? 'sweep' : 'pty',

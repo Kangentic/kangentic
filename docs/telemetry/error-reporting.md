@@ -7,6 +7,8 @@ sources:
   - resource: src/main/analytics/error-reporting.ts
   - resource: src/main/artifacts/artifact-domain-report.ts
   - resource: src/main/artifacts/local/artifact-publish-report.ts
+  - resource: src/main/artifacts/local/artifact-picture-report.ts
+  - resource: src/main/artifacts/local/claude-layout-report.ts
   - resource: src/main/artifacts/design-agent-resume-report.ts
   - resource: src/renderer/error-reporting.ts
   - resource: src/shared/error-reporting/sentry-data-collection.ts
@@ -227,9 +229,10 @@ in one Sentry org, one triage surface.
     reported once"). `ignoreErrors` cannot hold this rule, because it cannot see whether
     the app is quitting.
   - The same integration's message for a Browser pane page's renderer,
-    `'browser-guest' process exited with ...`. The page is the user's, not ours, and a pane page
-    that actually crashes still arrives once, as the reduced native warning described under
-    "A Browser pane page's crash becomes a warning without the page" below.
+    `'browser-guest' process exited with ...`, and for the Artifacts viewer's,
+    `'artifact-viewer' process exited with ...`. What either page holds is the user's, not ours,
+    and one that actually crashes still arrives once, as the reduced native warning described
+    under "A Browser pane page's crash becomes a warning without the page" below.
   - `BENIGN_RENDERER_ERRORS` (`src/shared/error-reporting/benign-renderer-errors.ts`) is spread in, so the one
     registry drives the monaco error funnel, the UI-test collector, and Sentry. Patterns there
     must stay unanchored: monaco re-throws as `message + '\n\n' + stack`.
@@ -311,6 +314,12 @@ in one Sentry org, one triage surface.
   Our own windows get no name, and the SDK's live native-crash path turns that into
   `event.process: unknown` rather than `renderer`; `beforeSend` puts `renderer` back when the
   dump's `crashpad.process_type` annotation says renderer (`restoreOwnRendererProcessTag`).
+- **An Artifacts viewer's crash is the same warning under its own name.** The viewer is also a
+  webview guest, and the page that draws an artifact's picture is an offscreen window, so both used
+  to read as a Browser pane page. The page is ours, but what it draws is an agent's work or a copied
+  web page, so the event loses the same things. `markArtifactViewerWebContents` names those
+  renderers `artifact-viewer`, and the warning is titled "An artifact viewer page crashed" and
+  grouped by exit reason apart from a pane page's.
 - **Native crashes in processes that are not ours become one warning, and their dumps never
   upload.** This happens in `beforeSend` (`beforeSendEvent` -> `filterNativeCrashEvent`), the only
   hook that can see the minidump attachment. On macOS a task's mach exception ports are inherited
@@ -605,14 +614,34 @@ in one Sentry org, one triage surface.
   domain once and at most 100 domains, remembered in `analytics-usage.json`, and nothing is sent
   while error reporting is off. A company's own public domain can still name that company, which is
   the cost of this report, and why Settings > Privacy lists it under what is collected.
-- **Two more `info` reports watch an agent CLI contract no test can run** (#1370). Both are fixed
-  messages, sent once per tag set per run, and carry no link, id, path or agent text.
+- **Three more `info` reports watch an outside contract no test can run** (#1370): an agent CLI's,
+  and claude.ai's page. All are fixed messages, sent once per tag set per run, and carry no link,
+  id, path, agent text or page text.
   - `Artifact publish ended with no link` (`src/main/artifacts/local/artifact-publish-report.ts`): a
-    Publish failed `no-link` or `timed-out`. Tags: `publish_failure`, `agent` (the adapter name),
-    and `publish_tool`, what the Design agent's publish tool did while the Publish waited: `no_link`
-    (it ran and its result held no link, which the bridge marks as `SessionEvent.urlsMissing`),
-    `unrecognised_link` (links to no platform Kangentic knows) or `not_seen`. A Publish reads its
+    Publish failed `no-link`, `timed-out` or `agent-exited`. Tags: `publish_failure`, `agent` (the
+    adapter name), and `publish_tool`, what the Design agent's publish tool did while the Publish
+    waited: `no_link` (it ran and its result held no link, which the bridge marks as
+    `SessionEvent.urlsMissing`), `unrecognised_link` (links to no platform Kangentic knows),
+    `unfinished` (it made a page and did not upload all of it) or `not_seen`. A Publish reads its
     link out of Claude's `Artifact` tool result, so a change there shows here first.
+    `agent-exited` is sent only when nobody asked for the end (`SessionManager.agentDiedUnasked`):
+    a stop, a task move, a typed `/exit` (the agent's SessionEnd announces it), a quit and a lost
+    pty host send nothing. An agent that died and left its shell open is ended by the
+    agent-absence sweep through `kill()`, so the exit's `intentional` flag alone cannot tell them
+    apart. Two gaps: the sweep does not judge a Design agent on WSL or an SSH host, so a death
+    there shows as `timed-out`, and one whose next message replaces its session before the sweep
+    looks is not reported.
+  - `claude.ai artifact page was not laid out as expected`
+    (`src/main/artifacts/local/claude-layout-report.ts`): copying a claude.ai artifact reads that
+    page's own markup, which can change without notice. One tag, `layout_assumption`:
+    `content_frame_timeout` (a frame stayed on the content host for the whole 10 s wait and never
+    became the artifact's), `canvas_without_boards` (the canvas's list names boards and its markup
+    holds none), `no_board_read` (boards are marked and none was read) or `boards_missing` (some
+    were read and one was not). A slow network can end the same way, so one event proves
+    nothing, and many of one value are the sign of a change. A link the person cannot open, an empty canvas,
+    a board too large to keep, a board that shares its address with another, and a page closed under
+    the copy send nothing. Two changes stay invisible: content moved to another host reads as a link
+    that won't open, and a warm-up page under a new path is copied as if it were the artifact.
   - `Design agent resume rejected` (`src/main/artifacts/design-agent-resume-report.ts`): a stored
     conversation passed every check before the spawn and the agent still exited or said it has no
     such conversation, so the start went on fresh. Tags: `agent`, `resume_cause` (`exited` or
@@ -1133,7 +1162,7 @@ in one Sentry org, one triage surface.
     `attachment_heal`), `db_open` and
     `db_migration` (tags `database`, `stage`: `open`, `pragma`, `migrate`, `initialize`), `held_messages`, `session_handlers` (tag `stage`),
     `session_transcript_path` (a write of the agent's reported transcript path to its session row
-    that threw; tag `stage`: `status_line`, `session_start_hook`), `accounts`, `agent_list` (a defect in the agent inventory's deferred read of the agents in use; tag `stage`: `in_use_read`), `artifact_detection`, `artifact_server` (the loopback server that serves local artifacts), `local_artifacts` (the store and index behind them; tag `stage`: `prompt` for a send whose notes could not be kept as the next version's prompt), `artifact_file_conversion` (a defect in the reader that draws a Word, Excel or PowerPoint file, or in the thread that turns an HEIC into a PNG, which then shows as its card; tag `file_kind`: `docx`, `xlsx`, `pptx`, `heic`; for the picture thread also `thread_outcome`: `timeout`, `crash`, `failed`, and `thread_error`, the class name of the error the thread hit; nothing of the file is sent), `metrics_snapshot`, `diff_watch_lost` (a Changes panel file watch that
+    that threw; tag `stage`: `status_line`, `session_start_hook`), `accounts`, `agent_list` (a defect in the agent inventory's deferred read of the agents in use; tag `stage`: `in_use_read`), `artifact_detection`, `artifact_link` (a link an agent, a publish or a person added that was lost because the project's database threw; tag `link_source`; a deleted project sends nothing), `artifact_server` (the loopback server that serves local artifacts; tag `stage`: `viewer_file` for one of the viewer's own files missing from the build, with `viewer_file`: `page`, `style`, `script`, and `server_error` for an error on the server once it was up), `artifact_picture` (a picture of an artifact that did not draw, `src/main/artifacts/local/artifact-picture-report.ts`; tags `picture_for`: `card`, `board`, `copy`, `agent`, `picture_outcome`: `failed`, `timed_out`, `empty`, and for `failed` a `picture_reason`: `no_token`, `bad_manifest`, `load_failed`, `no_board`, `unknown`; `error` for Copy image, whose user sees it fail, and `warning` for the rest, so it is fingerprinted by purpose and outcome; a file the viewer has no picture for, a crop outside its board and a version that is gone send nothing), `local_artifacts` (the store and index behind them; tag `stage`: `prompt` for a send whose notes could not be kept as the next version's prompt), `artifact_file_conversion` (a defect in the reader that draws a Word, Excel or PowerPoint file, or in the thread that turns an HEIC into a PNG, which then shows as its card; tag `file_kind`: `docx`, `xlsx`, `pptx`, `heic`; for the picture thread also `thread_outcome`: `timeout`, `crash`, `failed`, and `thread_error`, the class name of the error the thread hit; nothing of the file is sent), `metrics_snapshot`, `diff_watch_lost` (a Changes panel file watch that
     failed after it was armed, which Node emits as an `'error'` on the watcher, DESKTOP-58, as
     against the `diff_watch` stage of `git_worktree` below, a watch that could not be opened; tag
     `watch`: `tree`, `git_meta`, `git_logs`, and `rearm`: `held` when the watch armed again,
@@ -1779,9 +1808,19 @@ in one Sentry org, one triage surface.
     `send_to_backlog`), `new_task` (`create`), `changes` (`pixel_diff_worker`,
     `pixel_diff_compare`), `conversation` (`live_poll`), `description` (`paste_markdown`),
     `markdown` (`pipeline_load`, `code_colorize`, `image_load`), `language` (`suggestion`),
-    `knowledge_graph` (`scene_build`), `icon_picker` (`catalog_load`) and `settings` (`write`).
+    `knowledge_graph` (`scene_build`), `icon_picker` (`catalog_load`), `settings` (`write`) and
+    `artifacts` (below).
     Two hooks: `projects` / `switch_load` (a project opens with none of its windows restored)
     and `terminal` / `frame_hold_answer`.
+    The Artifacts viewer is a page in a webview with no Sentry, so `ArtifactViewerFrame` reports for
+    it as `artifacts`: `viewer_bad_manifest`, `viewer_load_failed` and `viewer_no_token` (the
+    viewer's own reason for the error it shows), `viewer_script_missing` (the page loaded without
+    its script), `viewer_show` (the viewer threw), `viewer_page_load` (the page did not load, with
+    Chromium's `error_code` in a `viewer_page` context), `viewer_event` (one event from the viewer
+    that failed) and `viewer_events_lost` (three polls in a row failed with the viewer still
+    there). The viewer's detail line can quote the artifact, so it is never passed on. A version
+    deleted or replaced under an open view (`not_found`), a show a newer one overtook, and a view
+    that closed or reloaded send nothing.
     The pixel diff runs in a web worker, which cannot report: a failed comparison relays the
     error's class name alone, and the client reports it under that name. A Knowledge Graph scene
     that cannot get a WebGL context throws `WebglRendererUnavailableError` and reports nothing,
@@ -2330,7 +2369,13 @@ in one Sentry org, one triage surface.
   tags over it, which win where both name a fact (`agent`, `agent_cli_version`, `start_path`,
   `shell`), then `output_class`, `other_from` and `clear_shape` as above, `exit_code` (`unknown` with
   none on the row) and `exit_by` (`pty`, or `sweep` for a shell the agent-absence sweep retired,
-  whose code the retirement masks to 0). Until Sentry DESKTOP-4Z it had none of the last four, and
+  whose code the retirement masks to 0). A Design agent that was gone before it reached its input
+  box reports `agent_exited` too (`SessionManager.noteDesignAgentExitedAtStart`, with `start_path`
+  `design_agent`), since its start is refused with a `RefusalError` and refusals never report. Its
+  `exit_by` can be `agent`: the CLI left and its shell is still up, so there is no `exit_code`. When
+  a message was waiting it is an `error`. When the agent was only being started as the view opened,
+  it is a `warning` with `unwatched` as a last fingerprint word and its own latch, so it neither
+  spends nor lowers the report of a start someone waited on. Until Sentry DESKTOP-4Z it had none of the last four, and
   could not say why the agent left. On 0.63.0 it said `no_such_file`, cmd's "cannot find the path",
   and still could not say whose path, because it had no `command_head` or `launcher`. Its output is
   read when the ceiling settles it, minutes after the exit, because the host keeps an exited

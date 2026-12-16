@@ -9,6 +9,7 @@ import { latestVersion, shownPdf, versionRevision } from '../../../shared/artifa
 import type { LocalArtifact } from '../../../shared/types';
 import { END_ENTRANCES_SCRIPT, frameAt, within } from './board-frames';
 import { PAGE_HEIGHT, PAGE_WIDTH, pictureSize, type StillPurpose } from './picture-size';
+import { reportPictureNotDrawn, type PictureFailureReason, type PictureFor, type PictureOutcome } from './artifact-picture-report';
 
 /** How long the page may take to lay out again at its board's height. */
 const RESIZE_TIMEOUT_MS = 1_000;
@@ -265,17 +266,38 @@ async function capturedPage(guest: WebContents, rect: PictureCrop | undefined): 
   }
 }
 
-async function capture(url: string, purpose: StillPurpose, target?: PictureTarget): Promise<DrawnPicture | null> {
-  return inCaptureOrder(() => captureNow(url, purpose, target));
+/** A capture that drew nothing: how it ended, and the page's reason when it gave one. */
+interface NotDrawn {
+  notDrawn: PictureOutcome | 'off_board';
+  reason?: PictureFailureReason;
 }
 
-async function captureNow(url: string, purpose: StillPurpose, target?: PictureTarget): Promise<DrawnPicture | null> {
-  return withArtifactStillPage({ url, width: PAGE_WIDTH, height: PAGE_HEIGHT }, async (guest, resize, failedFrames) => {
+/** The reasons a still page gives (`data-still-reason`). Anything else reads `unknown`, so no page text can be one. */
+const PICTURE_FAILURE_REASONS: ReadonlySet<unknown> = new Set<PictureFailureReason>(['no_token', 'not_found', 'bad_manifest', 'load_failed', 'no_board']);
+
+function isPictureFailureReason(value: unknown): value is PictureFailureReason {
+  return PICTURE_FAILURE_REASONS.has(value);
+}
+
+async function capture(url: string, pictureFor: PictureFor, target?: PictureTarget): Promise<DrawnPicture | null> {
+  const captured = await inCaptureOrder(() => captureNow(url, pictureFor === 'agent' ? 'copy' : pictureFor, target));
+  if (!('notDrawn' in captured)) return captured;
+  // A selection off the board has nothing to draw, and a version's files go when it is deleted under the capture.
+  if (captured.notDrawn !== 'off_board' && captured.reason !== 'not_found') reportPictureNotDrawn(pictureFor, captured.notDrawn, captured.reason);
+  return null;
+}
+
+async function captureNow(url: string, purpose: StillPurpose, target?: PictureTarget): Promise<DrawnPicture | NotDrawn> {
+  return withArtifactStillPage({ url, width: PAGE_WIDTH, height: PAGE_HEIGHT }, async (guest, resize, failedFrames): Promise<DrawnPicture | NotDrawn> => {
     const deadline = Date.now() + READY_TIMEOUT_MS;
     for (;;) {
       const state: unknown = await guest.executeJavaScript('document.documentElement.dataset.still ?? ""');
       if (state === 'ready') break;
-      if (state === 'failed' || Date.now() > deadline) return null;
+      if (state === 'failed') {
+        const reason: unknown = await guest.executeJavaScript('document.documentElement.dataset.stillReason ?? ""');
+        return { notDrawn: 'failed', reason: isPictureFailureReason(reason) ? reason : 'unknown' };
+      }
+      if (Date.now() > deadline) return { notDrawn: 'timed_out' };
       await new Promise((resolve) => setTimeout(resolve, READY_POLL_MS));
     }
     await boardDrawn(guest);
@@ -286,10 +308,10 @@ async function captureNow(url: string, purpose: StillPurpose, target?: PictureTa
       const pageSize: unknown = await guest.executeJavaScript('[window.innerWidth, window.innerHeight]');
       const [pageWidth, pageHeight] = Array.isArray(pageSize) ? pageSize.map(Number) : [0, 0];
       rect = cropOnPage(crop, { width: pageWidth, height: pageHeight }) ?? undefined;
-      if (!rect) return null;
+      if (!rect) return { notDrawn: 'off_board' };
     }
     const image = await capturedPage(guest, rect);
-    return image.isEmpty() ? null : { image, failedFrames: failedFrames().map(frameName) };
+    return image.isEmpty() ? { notDrawn: 'empty' } : { image, failedFrames: failedFrames().map(frameName) };
   });
 }
 
@@ -308,19 +330,21 @@ async function draw(url: string, boardSized: boolean): Promise<string | null> {
  * each time and kept nowhere: it is asked for once, by a person, and is larger than a still.
  * With `target`, only that part of the board: a selection's box (#1370 [80]), or the element an
  * agent's selector finds (`kangentic_artifact_picture`).
- * Null when there is nothing to draw (a PDF, an audio file, a plain file) or the page failed.
+ * Null when there is nothing to draw (a PDF, an audio file, a plain file) or the page failed,
+ * which is reported under `pictureFor`.
  */
 export async function artifactPicture(
   artifact: LocalArtifact,
   viewerUrl: () => Promise<(query: Record<string, string>) => string>,
   version: number | 'original',
   board: number,
+  pictureFor: Extract<PictureFor, 'copy' | 'agent'>,
   target?: PictureTarget,
 ): Promise<DrawnPicture | null> {
   const drawn = drawnVersion(artifact, version);
   if (!drawn) return null;
   const urlFor = await viewerUrl();
-  return capture(urlFor({ ...drawn.query, still: '1', b: String(board) }), 'copy', target);
+  return capture(urlFor({ ...drawn.query, still: '1', b: String(board) }), pictureFor, target);
 }
 
 /** The version a draft's files are asked for under. No version holds them, so the number names nothing. */
@@ -336,7 +360,7 @@ export async function draftPicture(
   board: number,
   target?: PictureTarget,
 ): Promise<DrawnPicture | null> {
-  return capture(urlFor({ v: String(DRAFT_PICTURE_VERSION), still: '1', b: String(board) }), 'copy', target);
+  return capture(urlFor({ v: String(DRAFT_PICTURE_VERSION), still: '1', b: String(board) }), 'agent', target);
 }
 
 /**

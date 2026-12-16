@@ -4379,6 +4379,11 @@ msgstr "Amikor egy ügynök befejezi a körét, kérdése van, vagy jóváhagyá
 msgid "When an agent session ends unexpectedly. Desktop alerts on error exits only; toasts cover clean exits too."
 msgstr "Amikor egy ügynök munkamenete váratlanul véget ér. Asztali értesítés csak hibás kilépéskor; a felugró értesítések a szabályos kilépéseket is jelzik."
 
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
+msgid "When an artifact or its picture does not draw, or a copied claude.ai page is laid out in a new way, a fixed reason (never the artifact or its link)"
+msgstr "Ha egy artefaktum vagy a képe nem rajzolódik ki, vagy egy másolt claude.ai-oldal elrendezése megváltozott, egy rögzített ok (soha nem az artefaktum vagy a hivatkozása)"
+
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "When every task in a workflow reaches Done"

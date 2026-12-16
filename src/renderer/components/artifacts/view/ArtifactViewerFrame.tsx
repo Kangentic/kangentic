@@ -127,6 +127,46 @@ function themeColors(): ViewerThemeColors {
 const PNG_DATA_URL_PREFIX = 'data:image/png;base64,';
 
 /**
+ * Report a failure the viewer page showed. The page cannot report, so this does, with the reason
+ * alone: its detail can quote the artifact. A version whose files are gone was deleted or
+ * replaced under the open view, which is no defect.
+ */
+function reportViewerFailure(reason: ViewerShowFailure): void {
+  const error = new Error('The artifact viewer showed a failure');
+  if (reason === 'bad_manifest') reportRendererFailure('artifacts', 'viewer_bad_manifest', error);
+  else if (reason === 'load_failed') reportRendererFailure('artifacts', 'viewer_load_failed', error);
+  else if (reason === 'no_token') reportRendererFailure('artifacts', 'viewer_no_token', error);
+}
+
+/**
+ * Whether the page in the webview has its viewer, asked once the page is done loading, or null
+ * when nothing answers because the page is going away. `other_page` is the browser's own error
+ * page, which `did-fail-load` reports.
+ */
+async function viewerPresence(webview: WebviewElement): Promise<'present' | 'missing' | 'other_page' | null> {
+  const question = `new Promise((resolve) => {
+    const answer = () => resolve(window.${VIEWER_GLOBAL} ? 'present' : location.protocol === 'http:' ? 'missing' : 'other_page');
+    if (document.readyState === 'complete') answer();
+    else window.addEventListener('load', answer, { once: true });
+  })`;
+  try {
+    return await webview.executeJavaScript<'present' | 'missing' | 'other_page'>(question);
+  } catch {
+    // report-ok: the page went away under the question, which is what null says.
+    return null;
+  }
+}
+
+/** Chromium's code for a load something newer replaced. */
+const ERR_ABORTED = -3;
+
+/** What a webview's `did-fail-load` carries. Its URL holds the artifact's token, so it is never read. */
+type ViewerLoadFailedEvent = Event & { errorCode?: number; isMainFrame?: boolean };
+
+/** How many event polls in a row may fail while the viewer is there, before its events count as lost. */
+const MAX_FAILED_POLLS = 3;
+
+/**
  * One local artifact in the canvas viewer page (`src/artifact-viewer/`), served
  * by the loopback server and hosted in a `<webview>`. The renderer drives it
  * through `window.__kngViewer` with `executeJavaScript`, and reads its events
@@ -158,6 +198,9 @@ export function ArtifactViewerFrame({
   // Bumped on every dom-ready, so a reload of the viewer shows the version again
   // and starts a fresh poll.
   const [readyGeneration, setReadyGeneration] = useState(0);
+  // The same count, moved at the event itself: an answer that lands before the render that a new
+  // page's dom-ready asks for is told apart by it.
+  const pageLoadsRef = useRef(0);
   // The theme the page loads with. A later change is a command, not a reload.
   const themeRef = useRef(theme);
   useEffect(() => { themeRef.current = theme; }, [theme]);
@@ -263,11 +306,23 @@ export function ArtifactViewerFrame({
     const onReady = () => {
       // A reload of the page (a crash, a dev reload) opens where the user was.
       pendingViewRef.current = lastViewRef.current;
+      pageLoadsRef.current += 1;
       setReadyGeneration((generation) => generation + 1);
     };
+    // The page itself did not load: the loopback server is down, or refused it.
+    const onLoadFailed = (event: Event) => {
+      const { errorCode, isMainFrame } = event as ViewerLoadFailedEvent;
+      if (isMainFrame !== true || errorCode === ERR_ABORTED) return;
+      setFailure({ reason: t`Couldn't load this artifact.`, detail: null });
+      reportRendererFailure('artifacts', 'viewer_page_load', new Error('The artifact viewer page did not load'), { viewer_page: { error_code: errorCode ?? 0 } });
+    };
     webview.addEventListener('dom-ready', onReady);
-    return () => webview.removeEventListener('dom-ready', onReady);
-  }, [viewerUrl]);
+    webview.addEventListener('did-fail-load', onLoadFailed);
+    return () => {
+      webview.removeEventListener('dom-ready', onReady);
+      webview.removeEventListener('did-fail-load', onLoadFailed);
+    };
+  }, [viewerUrl, t]);
 
   // Each show starts with the insets of the moment; a change while it shows is a command, not a reload.
   const insetsRef = useRef(insets);
@@ -289,6 +344,7 @@ export function ArtifactViewerFrame({
     const webview = webviewRef.current;
     if (!webview || readyGeneration === 0) return;
     let cancelled = false;
+    const pageLoad = pageLoadsRef.current;
     const shownKey = `${version}:${besideOriginal ? 'beside' : ''}`;
     // The version the Timeline goes back to as it closes keeps the place too.
     const holdsView = shownKeyRef.current === shownKey || viewOnlyRef.current || shownViewOnlyRef.current;
@@ -307,11 +363,19 @@ export function ArtifactViewerFrame({
       ...(pdf ? { pdf } : {}),
     };
     webview.executeJavaScript<ViewerShowResult>(`window.${VIEWER_GLOBAL}.show(${JSON.stringify(request)})`).then((result) => {
+      // Overtaken by a newer show, or closed: whatever it found is not what the view shows.
       if (cancelled) return;
       setFailure(result.ok ? null : { reason: failureText(result.reason), detail: result.detail });
-    }).catch((error: unknown) => {
-      // report-ok: the webview detached or reloaded under the call; the next dom-ready shows it again.
-      if (!cancelled) setFailure({ reason: t`Couldn't load this artifact.`, detail: describeIpcError(error) });
+      if (!result.ok) reportViewerFailure(result.reason);
+    }).catch(async (error: unknown) => {
+      if (cancelled) return;
+      setFailure({ reason: t`Couldn't load this artifact.`, detail: describeIpcError(error) });
+      // Three things reject the call. The page went away under it (a reload, whose dom-ready shows
+      // the version again), the viewer's script never loaded, or the viewer threw. Only the page knows.
+      const presence = await viewerPresence(webview);
+      if (cancelled || pageLoadsRef.current !== pageLoad) return;
+      if (presence === 'missing') reportRendererFailure('artifacts', 'viewer_script_missing', error);
+      else if (presence === 'present') reportRendererFailure('artifacts', 'viewer_show', error);
     });
     return () => { cancelled = true; };
     // failureText reads only `t`, which is listed. `drawnOriginalSavedAt` is not
@@ -394,12 +458,15 @@ export function ArtifactViewerFrame({
     const webview = webviewRef.current;
     if (!webview || readyGeneration === 0) return;
     let stopped = false;
+    const pageLoad = pageLoadsRef.current;
     /** The newest pick, and the element main found for it once it answers. */
     let lastPick: { pickId: number; board: number; selector: string | null } | null = null;
     let withdrawnPickId: number | null = null;
     const handle = (event: ViewerEvent) => {
-      if (event.type === 'failed') setFailure({ reason: failureText(event.reason), detail: event.detail });
-      else if (event.type === 'loaded') {
+      if (event.type === 'failed') {
+        setFailure({ reason: failureText(event.reason), detail: event.detail });
+        reportViewerFailure(event.reason);
+      } else if (event.type === 'loaded') {
         setFailure(null);
         setLiveBoard(null);
         setLoadedGeneration((generation) => generation + 1);
@@ -463,16 +530,32 @@ export function ArtifactViewerFrame({
       }
     };
     const poll = async () => {
+      let failedPolls = 0;
       while (!stopped) {
         let events: ViewerEvent[];
         try {
           events = await webview.executeJavaScript<ViewerEvent[]>(`window.${VIEWER_GLOBAL}.next()`);
-        } catch {
-          // report-ok: the page reloaded or the webview detached; a new dom-ready starts another loop.
+        } catch (error) {
+          // A page that reloaded or went away ends the loop, and a new dom-ready starts another. One
+          // that never got its viewer is the show's to report. With the viewer there, a loop that
+          // ended would leave the canvas on screen and deaf, so it asks again.
+          const presence = stopped ? null : await viewerPresence(webview);
+          if (stopped || presence !== 'present' || pageLoadsRef.current !== pageLoad) return;
+          failedPolls += 1;
+          if (failedPolls < MAX_FAILED_POLLS) continue;
+          reportRendererFailure('artifacts', 'viewer_events_lost', error);
           return;
         }
         if (stopped) return;
-        for (const event of events) handle(event);
+        failedPolls = 0;
+        for (const event of events) {
+          try {
+            handle(event);
+          } catch (error) {
+            // One event that failed must not cost the ones after it.
+            reportRendererFailure('artifacts', 'viewer_event', error);
+          }
+        }
       }
     };
     void poll();

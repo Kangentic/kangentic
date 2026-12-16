@@ -21,17 +21,25 @@ import { SwimlaneRepository } from '../../src/main/db/repositories/swimlane-repo
 
 const mocks = vi.hoisted(() => ({
   databases: new Map<string, unknown>(),
+  /** Projects whose database file is there and does not open. */
+  broken: new Map<string, Error>(),
+  reportHandledError: vi.fn((..._report: unknown[]) => true),
+  shuttingDown: false,
   sendToRenderer: vi.fn(),
   reportDomains: vi.fn(),
 }));
 
-vi.mock('../../src/main/db/database', () => ({
-  getProjectDb: (projectId: string) => {
-    const database = mocks.databases.get(projectId);
-    if (!database) throw new Error(`Project database ${projectId} is not open`);
-    return database;
-  },
-}));
+vi.mock('../../src/main/db/database', () => {
+  const open = (projectId: string): unknown => {
+    const failure = mocks.broken.get(projectId);
+    if (failure) throw failure;
+    return mocks.databases.get(projectId) ?? null;
+  };
+  return { getProjectDb: open, getExistingProjectDb: open };
+});
+
+vi.mock('../../src/main/analytics/error-reporting', () => ({ reportHandledError: mocks.reportHandledError }));
+vi.mock('../../src/main/shutdown-state', () => ({ isShuttingDown: () => mocks.shuttingDown }));
 
 vi.mock('../../src/main/ipc/send-to-renderer', () => ({
   sendToRenderer: mocks.sendToRenderer,
@@ -43,6 +51,7 @@ vi.mock('../../src/main/artifacts/artifact-domain-report', () => ({
 
 import { announceArtifactsChanged, linkArtifacts } from '../../src/main/artifacts/artifact-linking';
 import { setActiveArtifactPublisher, type ArtifactPublisher } from '../../src/main/artifacts/local/artifact-publish';
+import { markReported } from '../../src/main/analytics/handled-report';
 import { IPC } from '../../src/shared/ipc-channels';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
 
@@ -74,6 +83,8 @@ describe('linkArtifacts', () => {
 
     mocks.databases.clear();
     mocks.databases.set(PROJECT_ID, database);
+    mocks.broken.clear();
+    mocks.reportHandledError.mockClear();
     mocks.sendToRenderer.mockReset();
     mocks.reportDomains.mockReset();
 
@@ -206,10 +217,35 @@ describe('linkArtifacts', () => {
     expect(urls()).toEqual([]);
   });
 
-  it('returns null, and does not throw, when the project database cannot be opened', () => {
-    expect(() => linkArtifacts(context, { taskId, projectId: 'closed-project', artifacts: [{ url: MIRO }], source: 'agent' })).not.toThrow();
-    expect(linkArtifacts(context, { taskId, projectId: 'closed-project', artifacts: [{ url: MIRO }], source: 'agent' })).toBeNull();
+  it('returns null and reports nothing for a deleted project, whose database is gone', () => {
+    expect(linkArtifacts(context, { taskId, projectId: 'deleted-project', artifacts: [{ url: MIRO }], source: 'agent' })).toBeNull();
     expect(mocks.sendToRenderer).not.toHaveBeenCalled();
+    expect(mocks.reportHandledError).not.toHaveBeenCalled();
+  });
+
+  it('returns null, and reports with no user text, when the project database fails', () => {
+    mocks.broken.set('broken-project', Object.assign(new Error('disk I/O error at C:\\Users\\dev\\Acme.db'), { name: 'SqliteError', code: 'SQLITE_IOERR' }));
+    expect(linkArtifacts(context, { taskId, projectId: 'broken-project', artifacts: [{ url: MIRO }], source: 'detected' })).toBeNull();
+    expect(mocks.reportHandledError).toHaveBeenCalledTimes(1);
+    const [sent, ...rest] = mocks.reportHandledError.mock.calls[0];
+    expect(rest[0]).toMatchObject({ source: 'artifact_link', link_source: 'detected' });
+    expect(`${(sent as Error).message} ${JSON.stringify(rest)}`).not.toMatch(/acme|miro|broken-project/i);
+  });
+
+  it('leaves a quit, and an open failure its own notifier reported, unreported', () => {
+    const unopened = new Error('unable to open database file');
+    markReported(unopened);
+    mocks.broken.set('unopened-project', unopened);
+    expect(linkArtifacts(context, { taskId, projectId: 'unopened-project', artifacts: [{ url: MIRO }], source: 'agent' })).toBeNull();
+
+    mocks.broken.set('closing-project', new TypeError('The database connection is not open'));
+    mocks.shuttingDown = true;
+    try {
+      expect(linkArtifacts(context, { taskId, projectId: 'closing-project', artifacts: [{ url: MIRO }], source: 'agent' })).toBeNull();
+    } finally {
+      mocks.shuttingDown = false;
+    }
+    expect(mocks.reportHandledError).not.toHaveBeenCalled();
   });
 
   it('announces a changed write on the quiet channel and the board event, and reports the added hosts', () => {
