@@ -267,11 +267,23 @@ test.describe('A published canvas', () => {
   test('takes a board that slides into place at rest, however long it takes to arrive', async ({ page }) => {
     const files = {
       'canvas.json': Buffer.from(JSON.stringify({ boards: [{ file: 'slides.html', title: 'Slides', width: 400 }, { file: 'scripted.html', title: 'Scripted', width: 400 }] })),
+      // An infinite spinner and an animation held at a playback rate of 0 come first in the page's order.
+      // Neither can end, so the slide must still be ended after them. Neither adds to the 900.
       'slides.html': Buffer.from(`<!doctype html><html><head><style>@keyframes slide { from { transform: translateY(-400px) } }
-        body { margin: 0 } div { height: 900px; animation: slide 60s }</style></head><body><div>Arrives</div></body></html>`),
+        @keyframes spin { to { transform: rotate(360deg) } }
+        body { margin: 0 } .spin { position: absolute; width: 10px; height: 10px; animation: spin 1s linear infinite }
+        .held { height: 0 } .slide { height: 900px; animation: slide 60s }</style></head>
+        <body><div class="spin"></div><div class="held"></div>
+        <script>document.querySelector('.held').animate([{ transform: 'translateY(-400px)' }, {}], 60000).playbackRate = 0</script>
+        <div class="slide">Arrives</div></body></html>`),
       // Moved by a script, whose animation ends with no event on the page.
-      'scripted.html': Buffer.from(`<!doctype html><html><body style="margin:0"><div style="height:900px">Arrives</div>
-        <script>document.querySelector('div').animate([{ transform: 'translateY(-400px)' }, {}], 60000)</script></body></html>`),
+      'scripted.html': Buffer.from(`<!doctype html><html><body style="margin:0"><div id="spin" style="position:absolute;width:10px;height:10px"></div>
+        <div id="held" style="height:0"></div><div id="slide" style="height:900px">Arrives</div><script>
+          const byId = (id) => document.getElementById(id);
+          byId('spin').animate([{ transform: 'rotate(360deg)' }], { duration: 1000, iterations: Infinity });
+          byId('held').animate([{ transform: 'translateY(-400px)' }, {}], 60000).playbackRate = 0;
+          byId('slide').animate([{ transform: 'translateY(-400px)' }, {}], 60000);
+        </script></body></html>`),
     };
     await serveVersion(page, files);
     expect((await readThroughViewer(page, 2)).map((read) => read.height)).toEqual([900, 900]);

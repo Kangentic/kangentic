@@ -1,5 +1,5 @@
 import type { SessionManager } from './session-manager';
-import type { PasteEngine, PasteOnlyOptions, PasteOptions } from './paste-engine';
+import { SESSION_EXITED_REASON, type PasteEngine, type PasteOnlyOptions, type PasteOptions } from './paste-engine';
 import { sanitizeForPty } from '../shared/paths';
 import { EventType, IdleReason, PromptReason, type SessionEvent } from '../../shared/types';
 import { waitForOutputSettle } from './output-settle';
@@ -691,7 +691,7 @@ export class TerminalSubmit {
     const result = await waitUntilAutomatedKeysClear(this.sessionManager, sessionId, { signal, source });
     if (result === 'clear') return null;
     if (result === 'aborted') throw new Error('aborted');
-    return 'the session exited';
+    return SESSION_EXITED_REASON;
   }
 
   /**

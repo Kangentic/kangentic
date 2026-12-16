@@ -11,10 +11,11 @@ import type { WebContents, WebFrameMain } from 'electron';
  * Run in a board's own frame: every animation that ends jumps to its end, so a board that slides or
  * fades in is read and pictured at rest, however long it takes to arrive. The `resize` has the board
  * say its height again (`board-height-reporter.ts`). Only for a hidden page: on screen, it plays.
+ * One a script holds still at a playback rate of 0 cannot be ended, and stays where it is.
  */
 export const END_ENTRANCES_SCRIPT = `(() => {
   for (const animation of document.getAnimations()) {
-    if (animation.playState === 'running' && animation.timeline === document.timeline && Number.isFinite(animation.effect?.getComputedTiming().endTime)) animation.finish();
+    if (animation.playState === 'running' && animation.timeline === document.timeline && Number.isFinite(animation.effect?.getComputedTiming().endTime)) try { animation.finish(); } catch {}
   }
   dispatchEvent(new Event('resize'));
 })()`;

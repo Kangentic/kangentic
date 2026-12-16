@@ -124,13 +124,20 @@ test('an HTML artifact is read from the frame that fills claude.ai\'s empty shel
   const embed = (style: string) => `<iframe style="border:0;${style}" srcdoc="<title>Inner</title><h1>Sums</h1>"></iframe>`;
   const titleReadFrom = async (body: string): Promise<string> => {
     await page.setContent(`<!doctype html><title>Shell</title><body style="margin:0">${body}</body>`);
-    await expect(page.frameLocator('iframe').locator('h1')).toBeAttached();
+    for (let index = 0; index < await page.locator('iframe').count(); index += 1) {
+      await expect(page.frameLocator(`iframe >> nth=${index}`).locator('h1')).toBeAttached();
+    }
     return (await savedFrame(session, await claudeArtifactFrame(electronFrame(page.mainFrame())))).title;
   };
   const full = 'display:block;width:100vw;height:100vh';
   expect(await titleReadFrom(embed(full))).toBe('Inner');
   expect(await titleReadFrom(`<h1>Report</h1>${embed(full)}`)).toBe('Shell');
   expect(await titleReadFrom(embed('width:300px;height:100px'))).toBe('Shell');
+  // Two frames: the shell holds more than the artifact, so the shell is read.
+  expect(await titleReadFrom(embed(full) + embed(full))).toBe('Shell');
+  // One full frame that is not a srcdoc (a data URL, so nothing leaves the machine): not claude.ai's artifact frame.
+  const dataFrame = `<iframe style="border:0;${full}" src="data:text/html,<title>Inner</title><h1>Sums</h1>"></iframe>`;
+  expect(await titleReadFrom(dataFrame)).toBe('Shell');
 });
 
 test('a saved page keeps the pictures and fonts its styles draw with, and leaves the rest of what they name', async ({ page }) => {
