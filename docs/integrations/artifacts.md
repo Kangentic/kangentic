@@ -244,8 +244,8 @@ nameless rows borrowed the project's name for their link.
 Opening a link in the Artifacts view saves a copy of it as a local artifact's Original, taken in a
 hidden page that shares the task's browser sign-in. Until the artifact has a version, the overview
 takes the copy again each time it opens, and the new copy replaces the old one's files whole. Nothing
-judges what the page showed (#1370 [41]): a sign-in page, or the "not found" page of a deleted link,
-is saved as it stands, over an earlier copy too. Play opens the real page whatever the copy holds,
+judges what the page showed (#1370 [41]), except a canvas with no readable board (below): a sign-in
+page, or the "not found" page of a deleted link, is saved as it stands, over an earlier copy too. Play opens the real page whatever the copy holds,
 and signing in there brings the content back at the next copy.
 
 | Link | What is saved |
@@ -258,8 +258,8 @@ and signing in there brings the content back at the next copy.
 so each board's frame is read, and claude.ai's toolbar is not in the copy. claude.ai keeps only some
 of a large canvas's boards up, and one canvas page at a time, so a board that is not up is opened by
 its `#artboard-` address in the hidden page. A board that could not be read says so in its place,
-and so does one past 25 MB or past the 80 MB a copy may hold. A copy holds 60 boards; on a larger
-canvas the last place says how many were left out. claude.ai's sticky notes are not copied. When no
+and so does one past 25 MB or past the 80 MB a copy may hold. A copy holds 59 boards, and on a larger
+canvas its 60th place says how many were left out. claude.ai's sticky notes are not copied. When no
 board at all could be read, nothing is saved and an earlier copy stays. One board read is enough to
 replace it.
 
