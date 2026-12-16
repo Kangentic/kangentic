@@ -63,7 +63,7 @@ once there is a v1.
 | You bring in | What you see |
 |---|---|
 | A claude.ai Design canvas | Each of its boards, in its own place |
-| A web page, or any other claude.ai artifact | A copy of the page as one board |
+| A web page, or a claude.ai artifact made in a chat | A copy of the page as one board. A Markdown artifact cannot be copied |
 | A picture, PDF, video or sound | The file, shown or played in the view |
 | Markdown, CSV or TSV | A page, or a table |
 | Other text | The text |
@@ -231,7 +231,7 @@ and the agent. Closing that window closes the task.
 | A link opens the real page instead of a copy | You can't open it as you are signed in. Sign in or switch accounts there, then press Escape |
 | A copied page shows a sign-in page | Press Play, sign in, and press Escape |
 | claude.ai did not show its boards in time | The earlier copy stays. Open the overview to copy it again |
-| A long Markdown artifact from claude.ai shows only its first screen | Press Play to read the whole page |
+| A Markdown artifact from claude.ai opens the real page and saves no copy | That kind cannot be copied. Save its text as a `.md` file and drop the file in |
 | The Design agent has stopped to ask something | Click the bar under the message field and answer in its terminal |
 
 ## More
