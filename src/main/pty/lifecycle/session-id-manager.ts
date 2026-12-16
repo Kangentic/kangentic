@@ -250,7 +250,8 @@ function folderKey(cwd: string): string {
  * ever got an id (Sentry DESKTOP-36, GitHub #1291). A file is not a sibling's
  * when the launches are over a minute apart, as above, or when any of these
  * facts holds:
- *   - the file's stamp is from before the sibling was spawned, or after its PTY exited;
+ *   - the file's stamp is from before the sibling was spawned, or, once the
+ *     sibling is removed, from after its PTY exited;
  *   - the sibling has another id;
  *   - the sibling was never prompted, for an agent that writes its file at the
  *     first prompt.

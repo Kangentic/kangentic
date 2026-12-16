@@ -63,8 +63,8 @@ describe('Codex session id store evidence', () => {
   });
 });
 
-// Codex reduces today's and yesterday's folder answers: present > unknown > absent.
-describe('Codex storeEvidence reduction of the two folder answers', () => {
+// Codex reduces its recent folders' answers: present > unknown > absent.
+describe('Codex storeEvidence reduction of the folder answers', () => {
   let codexHome: string;
   const originalCodexHome = process.env.CODEX_HOME;
 
