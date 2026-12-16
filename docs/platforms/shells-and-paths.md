@@ -479,9 +479,8 @@ the cache as before. The check costs one realpath and one stat per call.
 On Windows a start that finds the CLI's program being replaced waits for it. Before it answers,
 `detect` asks `isWindowsCliProgramWhole` (`src/main/agent/shared/npm-shim-target.ts`) whether the
 path, and the program its npm shim starts, is on disk and, for an `.exe`, begins as a Windows program
-does. An
-npm-installed Claude Code updating itself from 2.1.347 to 2.1.349 took about 4 s, measured on
-Windows 11 with npm 11: `claude.exe` was renamed aside for 0.75 s with the shim and the folder still
+does. An npm-installed Claude Code updating itself from 2.1.347 to 2.1.349 took about 4 s, measured
+on Windows 11 with npm 11: `claude.exe` was renamed aside for 0.75 s with the shim and the folder still
 there, then the folder was gone for 0.14 s, then a 1 KB placeholder that is not a program stood in
 for 3.2 s until the package's install script replaced it. A start in any of those three typed a
 command that could not run, and no Claude showed as running (#1021). Now `detect` looks for another
@@ -492,7 +491,7 @@ new version.
 
 An update cut short never ends. Stopped while `claude.exe` is renamed aside, the updater leaves
 only `claude.exe.old.<time>` behind, and closing the terminal it runs in is enough. After 15 s such
-an install is NOT FOUND, which is not kept, so the start is refused with "Claude Code not found"
+an install is NOT FOUND, which is not kept, so the start is refused with "Claude Code not found on PATH"
 rather than typed at a shell, and the next start looks again. Kangentic does not repair it:
 reinstalling Claude Code does. A list that takes a remembered answer (below) never waits: while a
 start is waiting, it shows the answer from before the update. A Refresh does not end the wait of a

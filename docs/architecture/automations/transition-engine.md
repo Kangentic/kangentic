@@ -307,6 +307,8 @@ When a task moves rapidly between columns (e.g. user drags to the wrong column a
 The transition engine threads an `AbortSignal` through the execution chain:
 
 - `runAutomations()` checks the signal before each row, and combines it with that row's own `timeoutMs` for the adapter
+- `executeSpawnAgent()` checks the signal right after agent detection, which can wait for a CLI an
+  update is replacing, so a cancelled start writes no trust entry
 - `executeSpawnAgent()` checks the signal as a final gate before creating the PTY process
 
 If the signal is aborted, the method throws an `AbortError` which the caller catches and ignores (the newer transition takes over). This prevents orphaned PTY processes from accumulating.
