@@ -77,10 +77,11 @@ import { handlerStepReporter, isDefectOrEnvironmentFailure } from '../helpers/ha
  */
 const NO_SOURCES_ANSWER = msg`Nothing in the indexed conversations matched that question, so there is nothing to answer from.`;
 
-/** A source row's title as the window shows it. A conversation with no task and no name
- *  carries the agent's English placeholder, and the map names it in the app's language. */
-function shownTitle(source: { taskId: string | null; title: string }): string {
-  return source.taskId === null && source.title === UNTITLED_CONVERSATION
+/** A source row's title as the window shows it. A row with no board task carries the agent's
+ *  English placeholder, and the map names it in the app's language. `displayId` is what tells:
+ *  a deleted task's conversations keep its `taskId` until the next index sweep. */
+function shownTitle(source: { displayId: number | null; title: string }): string {
+  return source.displayId === null && source.title === UNTITLED_CONVERSATION
     ? translateText(msg`Untitled conversation`)
     : source.title;
 }

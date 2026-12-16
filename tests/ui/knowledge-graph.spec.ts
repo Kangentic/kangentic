@@ -1036,6 +1036,48 @@ test.describe('knowledge graph', () => {
       window.__mockPreConfigure(function (state) { state.config.displayLanguage = 'de'; });`);
     try {
       await openKnowledgeGraph(page);
+      await expect(page.locator('[data-testid="knowledge-graph-canvas"]')).toHaveAttribute('data-drawn-count', '12');
+      await expect.poll(async () => (await visibleNodeTitles(page)).length).toBeGreaterThan(0);
+      await waitForCameraAsleep(page);
+
+      await test.step('the region card writes its date range in German', async () => {
+        // The pill wins the pointer over whatever sits behind it, so its centre is a sure aim.
+        // Read just before the move, once the map has stopped.
+        const pill = await page.evaluate(() => {
+          const element = Array.from(document.querySelectorAll('[data-testid="knowledge-graph-cluster-label"]'))
+            .find((candidate) => Number((candidate as HTMLElement).style.opacity || '0') > 0);
+          if (!element) return null;
+          const rect = element.getBoundingClientRect();
+          return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+        });
+        if (!pill) throw new Error('no region label is drawn');
+        await page.mouse.move(pill.x, pill.y);
+        const regionCard = page.locator('[data-testid="knowledge-graph-region-card"]');
+        await expect(regionCard).toBeVisible();
+        await expect(regionCard).toContainText(/1[45]\.11\.2023.*1[45]\.11\.2023/);
+      });
+
+      await test.step('the conversation card writes its last-active date in German', async () => {
+        // A drawn title's start, where its node is, clear of the floating panels and of every
+        // region label, since a label would win the pointer and show the region card instead.
+        const aim = await page.evaluate(() => {
+          const labels = Array.from(document.querySelectorAll('[data-testid="knowledge-graph-cluster-label"]'))
+            .map((element) => element.getBoundingClientRect());
+          return Array.from(document.querySelectorAll('[data-testid="knowledge-graph-node-title"]'))
+            .map((element) => ({ element: element as HTMLElement, rect: element.getBoundingClientRect() }))
+            .filter(({ element }) => Number(element.style.opacity || '0') > 0)
+            .map(({ rect }) => ({ x: rect.left + Math.min(12, rect.width / 2), y: rect.top + rect.height / 2 }))
+            .find((point) => point.x > 280 && point.x < window.innerWidth - 440 && point.y > 60
+              && !labels.some((label) => point.x >= label.left - 8 && point.x <= label.right + 8
+                && point.y >= label.top - 8 && point.y <= label.bottom + 8)) ?? null;
+        });
+        if (!aim) throw new Error('no drawn title clear of the panels and the region labels');
+        await page.mouse.move(aim.x, aim.y);
+        const nodeCard = page.locator('[data-testid="knowledge-graph-hover-card"]');
+        await expect(nodeCard).toBeVisible();
+        await expect(nodeCard).toContainText(/1[45]\.11\.2023/);
+      });
+
       await selectVisibleNode(page);
       // The 14th or the 15th by the runner's time zone. Its own date, then its three neighbors'.
       const dates = page.locator('[data-testid="knowledge-graph-detail"]').getByText(/^1[45]\.11\.2023$/);

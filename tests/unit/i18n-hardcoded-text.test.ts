@@ -208,9 +208,13 @@ function literalTexts(expression: ts.Expression, constantText: ConstantLookup = 
 /** The calls that write text into a saved page, and which argument holds it. */
 const SAVED_PAGE_CALL_ARGUMENT = new Map([['wrapperPage', 1], ['escapeHtml', 0]]);
 
-/** A template as one string, so a tag split around a placeholder still reads as a tag. */
-function withPlaceholdersBlank(expression: ts.Expression): ts.Expression | string {
-  if (!ts.isTemplateExpression(expression)) return expression;
+/**
+ * A template as one string, or undefined for any other expression, so a tag split around a
+ * placeholder still reads as a tag. Each placeholder becomes `0`, which is not a letter, so
+ * it never counts as a word, and the text on either side of it stays apart.
+ */
+function templateAsText(expression: ts.Expression): string | undefined {
+  if (!ts.isTemplateExpression(expression)) return undefined;
   return [expression.head.text, ...expression.templateSpans.map((span) => span.literal.text)].join('0');
 }
 
@@ -225,8 +229,8 @@ function scanSavedPageSource(fileLabel: string, source: string): HardcodedTextSi
       const argumentIndex = SAVED_PAGE_CALL_ARGUMENT.get(calleeName(node.expression) ?? '');
       const argument = argumentIndex === undefined ? undefined : node.arguments[argumentIndex];
       if (argument) {
-        const whole = withPlaceholdersBlank(argument);
-        const words = (typeof whole === 'string' ? [whole] : literalTexts(whole, constantText))
+        const template = templateAsText(argument);
+        const words = (template === undefined ? literalTexts(argument, constantText) : [template])
           .map((html) => html.replace(/<[^>]*>|&[a-z0-9#]+;/gi, ' '))
           .find((text) => HAS_LETTER.test(text));
         const line = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line;

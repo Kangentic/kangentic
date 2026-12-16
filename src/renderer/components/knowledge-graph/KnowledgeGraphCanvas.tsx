@@ -47,6 +47,7 @@ import {
 } from './knowledge-graph-scene';
 import { Tooltip } from '../Tooltip';
 import { shownTheme, useConfigStore } from '../../stores/config-store';
+import { formatNumericDate } from '../../lib/datetime';
 import { humanizeModelId } from '../../../shared/agent/model-id';
 import { TASK_OUTCOME_LABELS, type KnowledgeGraphTaskOutcome } from '../../../shared/retrieval/knowledge-graph-task-fields';
 import type { MessageDescriptor } from '@lingui/core';
@@ -1936,8 +1937,8 @@ function RegionHoverCard({
   const flipY = y + HOVER_CARD_MAX_HEIGHT > containerHeight;
   let activeRange: string | null = null;
   if (summary.latest > 0) {
-    const earliestDate = new Date(summary.earliest).toLocaleDateString(i18n.locale || undefined);
-    const latestDate = new Date(summary.latest).toLocaleDateString(i18n.locale || undefined);
+    const earliestDate = formatNumericDate(summary.earliest);
+    const latestDate = formatNumericDate(summary.latest);
     activeRange = t`${earliestDate} to ${latestDate}`;
   }
   const doneCount = summary.done;
@@ -2076,7 +2077,7 @@ function HoverCard({
         {node.durationMs ? <HoverFact label={t`Ran for`} value={formatDuration(node.durationMs)} /> : null}
         {spend ? <HoverFact label={t`Cost`} value={spend} /> : null}
         {node.lastActivityMs ? (
-          <HoverFact label={t`Last active`} value={new Date(node.lastActivityMs).toLocaleDateString(i18n.locale || undefined)} />
+          <HoverFact label={t`Last active`} value={formatNumericDate(node.lastActivityMs)} />
         ) : null}
       </dl>
     </div>

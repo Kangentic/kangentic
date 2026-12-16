@@ -29,6 +29,7 @@ import { Trans, useLingui } from '@lingui/react/macro';
 import { PanelRow } from './PanelRow';
 import { Tooltip } from '../Tooltip';
 import { tipLabel } from '../../utils/tooltip';
+import { formatNumericDate } from '../../lib/datetime';
 import { humanizeModelId } from '../../../shared/agent/model-id';
 import { useToastStore } from '../../stores/toast-store';
 import { useKnowledgeGraphStore } from '../../stores/knowledge-graph-store';
@@ -227,7 +228,7 @@ export function KnowledgeGraphNodeDetail({
             hint={t`Passages this conversation was split into for search. Longer conversations produce more.`}
           />
           {node.lastActivityMs ? (
-            <PanelRow label={t`Last active`} value={new Date(node.lastActivityMs).toLocaleDateString(i18n.locale || undefined)} />
+            <PanelRow label={t`Last active`} value={formatNumericDate(node.lastActivityMs)} />
           ) : null}
         </dl>
 
@@ -316,7 +317,7 @@ export function KnowledgeGraphNodeDetail({
                               pointing at itself. */}
                           {neighbor.node.lastActivityMs ? (
                             <span className="tabular-nums">
-                              {new Date(neighbor.node.lastActivityMs).toLocaleDateString(i18n.locale || undefined)}
+                              {formatNumericDate(neighbor.node.lastActivityMs)}
                             </span>
                           ) : null}
                         </span>
