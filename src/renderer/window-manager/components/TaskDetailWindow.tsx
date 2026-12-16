@@ -66,7 +66,7 @@ import {
 } from '../../components/dialogs/task-detail';
 import type { ColumnStepDirection } from '../../components/dialogs/task-detail';
 import { useLayerStore, useWindowManager } from '../context';
-import { OS_TITLE_BAR_CLASS, PopOutWindowControls } from '../../pop-out/PopOutWindowControls';
+import { OS_DRAWS_WINDOW_CONTROLS, OS_TITLE_BAR_CLASS, PopOutWindowControls } from '../../pop-out/PopOutWindowControls';
 import { opensOnEditForm, taskDetailSurfaceFor, useTaskDisplayKind } from '../../utils/task-progress';
 import { isAnyOverlayOpen } from '../../utils/overlay-gate';
 import { registerWindowCloser, unregisterWindowCloser } from '../store/window-close-registry';
@@ -1174,7 +1174,7 @@ export function TaskDetailWindow({
           testId="workflow-toggle"
         />
       )}
-      <div className="w-px h-5 bg-surface-hover flex-shrink-0" data-testid="edit-titlebar-divider" />
+      {!(ownsOsWindow && OS_DRAWS_WINDOW_CONTROLS) && <div className="w-px h-5 bg-surface-hover flex-shrink-0" data-testid="edit-titlebar-divider" />}
       {ownsOsWindow ? <PopOutWindowControls onClose={closeWithGuard} /> : (
         <>
           {popOutButton}

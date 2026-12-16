@@ -130,6 +130,7 @@ test('a saved page keeps the pictures and fonts its styles draw with, and leaves
     },
     [`${SITE}static/site.css`]: {
       type: 'text/css', body: `@import url("parts/tile.css") screen;
+        @import url("print.css") print;
         @font-face{font-family:Sample;src:url(fonts/sample.woff2) format("woff2")}
         .hero{font:40px Sample;width:200px;background:url(img/hero.svg)} .hero:hover{background:url(img/hover.svg)}
         .hero::after{content:"url(img/hero.svg) </style>"}`,
@@ -154,6 +155,13 @@ test('a saved page keeps the pictures and fonts its styles draw with, and leaves
     return range.getBoundingClientRect().width;
   });
   const liveWidth = await widthOf();
+  // Electron's Chromium leaves an imported sheet's own media empty, where Playwright's newer one fills it in.
+  await page.evaluate(() => {
+    const media = Object.getOwnPropertyDescriptor(StyleSheet.prototype, 'media');
+    Object.defineProperty(StyleSheet.prototype, 'media', {
+      get(this: CSSStyleSheet) { return this.ownerRule ? { mediaText: '' } : media?.get?.call(this); },
+    });
+  });
 
   const asked: string[] = [];
   const jar = {

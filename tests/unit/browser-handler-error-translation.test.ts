@@ -42,6 +42,11 @@ describe('translatePasteSubmitError', () => {
     expect(translatePasteSubmitError(error)).toBe('Paste was cancelled.');
   });
 
+  it('says the session ended when that is what stopped the paste', () => {
+    const error = new PasteSubmitError('held', 'x', { heldReason: 'the session exited', heldStage: 'enter' });
+    expect(translatePasteSubmitError(error)).toBe('The agent exited before it took the message. Send it again.');
+  });
+
   it('reads a held paste as cancelled too (the code has no message of its own)', () => {
     const error = new PasteSubmitError('held', 'paste-engine: browser-capture held before the paste: the session cannot take keys');
     expect(translatePasteSubmitError(error)).toBe('Paste was cancelled.');

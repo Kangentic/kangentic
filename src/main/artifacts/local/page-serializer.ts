@@ -63,6 +63,8 @@ export const SERIALIZE_PAGE_SCRIPT = `(async () => {
       const imported = within.slice();
       if (rule.supportsText) imported.push('@supports (' + rule.supportsText + ')');
       if (rule.layerName !== null && rule.layerName !== undefined) imported.push('@layer ' + rule.layerName);
+      // From the rule: Chromium 156 leaves the imported sheet's own media empty. A later one fills it in, and the same query twice changes nothing.
+      if (rule.media.mediaText) imported.push('@media ' + rule.media.mediaText);
       readSheet(rule.styleSheet, imported, root);
     }
     flush();

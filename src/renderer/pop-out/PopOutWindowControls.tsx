@@ -10,10 +10,13 @@ import { IS_MAC } from '../utils/keybindings';
  */
 export const OS_TITLE_BAR_CLASS = IS_MAC ? 'os-title-bar pl-20' : 'os-title-bar';
 
+/** Whether the OS draws the window controls, which leaves a header nothing to set a divider before. */
+export const OS_DRAWS_WINDOW_CONTROLS = IS_MAC;
+
 /** Minimize, maximize and close for THIS OS window. macOS has its own, so it draws none. */
 export function PopOutWindowControls({ onClose = closeThisWindow }: { onClose?: () => void }) {
   const { t } = useLingui();
-  if (IS_MAC) return null;
+  if (OS_DRAWS_WINDOW_CONTROLS) return null;
   return (
     <div className="flex items-center gap-1 flex-shrink-0">
       <Tooltip label={t`Minimize`}>

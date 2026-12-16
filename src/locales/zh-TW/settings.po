@@ -718,6 +718,7 @@ msgid "Checking"
 msgstr "檢查中"
 
 #: src/renderer/components/settings/keybindings/KeyCaptureInput.tsx
+#: src/renderer/components/settings/tabs/answer-agent-rows.tsx
 msgid "Checking..."
 msgstr "正在檢查..."
 

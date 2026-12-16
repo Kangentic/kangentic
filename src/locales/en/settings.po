@@ -669,6 +669,7 @@ msgid "Checking"
 msgstr "Checking"
 
 #: src/renderer/components/settings/keybindings/KeyCaptureInput.tsx
+#: src/renderer/components/settings/tabs/answer-agent-rows.tsx
 msgid "Checking..."
 msgstr "Checking..."
 

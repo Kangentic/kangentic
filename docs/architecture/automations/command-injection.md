@@ -427,7 +427,7 @@ An enter message rides the move and its run row is written "Sent" at once, so a 
 
 The two contexts solve different problems: `'paste'` confirms one-shot paste submissions of arbitrary user prompts, while `'command-injection'` confirms each link in a multi-command chain landed cleanly. They share an interface (`getSubmissionVerifier`) so adapters declare what they support per context, and the renderer/IPC layer never has to branch on agent name.
 
-**The wait before the Enter.** A paste's Enter waits for the output to settle after the write. A paste longer than an adapter's `longPasteShownAs.overCharacters` (Codex, 1,000 characters) also waits until the TUI has drawn the paste placeholder, because an Enter that arrives while the agent still reads the paste joins the text as a newline. A session that exits during the wait gets no Enter: the paste fails as held, with the reason `the session exited`.
+**The wait before the Enter.** A paste's Enter waits for the output to settle after the write. A paste longer than an adapter's `longPasteShownAs.overCharacters` (Codex, 1,000 characters) also waits until the TUI has drawn the paste placeholder, because an Enter that arrives while the agent still reads the paste joins the text as a newline. A session that exits during the wait gets no Enter: the paste fails as held, with the reason `the session exited`. An exit after the Enter, with no proof yet that the agent took it, fails the same way and at once (`retry-enter`). An agent turns bracketed paste off as it exits, and waiting out the window blamed an open prompt.
 
 **OR-combine vs poll-and-retry.** The two contexts also differ in how the engine consumes the verifier:
 
