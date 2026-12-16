@@ -5,21 +5,10 @@
  */
 import type { NativeImage, WebContents } from 'electron';
 import { withArtifactStillPage } from '../../browser/browser-lane-manager';
-import { latestVersion, versionRevision } from '../../../shared/artifacts/local-artifacts';
+import { latestVersion, shownPdf, versionRevision } from '../../../shared/artifacts/local-artifacts';
 import type { LocalArtifact } from '../../../shared/types';
+import { PAGE_HEIGHT, PAGE_WIDTH, pictureSize, type StillPurpose } from './picture-size';
 
-/** Wide enough that a page lays out as it does on a desktop. */
-const PAGE_WIDTH = 1280;
-const PAGE_HEIGHT = 700;
-/** The most of a tall board a picture holds, so one long page does not cost a huge one. */
-const MAX_PAGE_HEIGHT = 4000;
-/**
- * A copied image's bounds. It is drawn at its board's own width, so its text reads as it
- * does on the canvas at 100%, and may be taller than a card's. Chromium refuses a capture past
- * 16384 pixels on a side.
- */
-const MAX_COPY_WIDTH = 3840;
-const MAX_COPY_HEIGHT = 12_000;
 /** How long the page may take to lay out again at its board's height. */
 const RESIZE_TIMEOUT_MS = 1_000;
 const RESIZE_POLL_MS = 30;
@@ -30,7 +19,15 @@ const CARD_STILL_JPEG_QUALITY = 82;
 const BOARD_STILL_JPEG_QUALITY = 92;
 /** How long a page may take to say its boards are drawn. */
 const READY_TIMEOUT_MS = 12_000;
-const READY_POLL_MS = 150;
+const READY_POLL_MS = 30;
+/**
+ * The longest a loaded board may go on drawing before its picture is taken. All of it is spent
+ * only on a board with scripts, frames or videos of its own. Nothing says when the first two are
+ * done, and a video that says it holds a frame has not drawn it yet.
+ */
+const BOARD_DRAWN_MAX_MS = 700;
+/** How long a board's videos may take to load a frame before that wait starts. */
+const VIDEOS_LOADED_MAX_MS = 3_000;
 const MAX_KEPT_STILLS = 120;
 /** The most the kept pictures hold together, about 48 MB of text: a board's picture is a data URL that can pass a megabyte. */
 const MAX_KEPT_STILL_CHARACTERS = 48 * 1024 * 1024;
@@ -64,6 +61,8 @@ const stillsInFlight = new Map<string, Promise<string | null>>();
 /** What a picture is of, or null when there is nothing to draw: its card keeps an icon. */
 function drawnVersion(artifact: LocalArtifact, asked: number | 'original' | undefined): { query: Record<string, string>; savedAt: string } | null {
   const number = asked === undefined ? latestVersion(artifact) : asked === 'original' ? null : asked;
+  // Chromium's PDF viewer draws its own chrome.
+  if (shownPdf(artifact, number ?? 'original') !== null) return null;
   if (number !== null) {
     const savedAt = artifact.versions.find((version) => version.number === number)?.savedAt;
     if (savedAt === undefined) return null;
@@ -71,9 +70,58 @@ function drawnVersion(artifact: LocalArtifact, asked: number | 'original' | unde
     return { query: { v: String(number), ...(revision ? { r: revision } : {}) }, savedAt };
   }
   const original = artifact.original;
-  // Chromium's PDF viewer draws its own chrome, and audio and a plain file have no picture.
+  // Audio and a plain file have no picture.
   if (!original || original.kind === 'pdf' || original.kind === 'audio' || original.kind === 'file') return null;
   return { query: { v: 'original' }, savedAt: original.savedAt };
+}
+
+/**
+ * Run in the pictured board's own frame: settled once a page with nothing but markup has drawn
+ * its fonts, pictures and entrance animations. False for any other page,
+ * and for one without the script the server adds. That script is the page's only one (`board-height-reporter.ts`).
+ */
+const BOARD_DRAWN_SCRIPT = `(async () => {
+  if (document.scripts.length > 1 || document.querySelector('iframe, frame, object, embed, video')) return false;
+  await document.fonts.ready;
+  await Promise.allSettled([...document.images].map((image) => image.decode()));
+  await Promise.allSettled(document.getAnimations().filter((animation) => animation.playState === 'running' && Number.isFinite(animation.effect?.getComputedTiming().endTime)).map((animation) => animation.finished));
+  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  return true;
+})()`;
+
+/**
+ * Run in the pictured board's own frame: settled once each of its videos has a frame, or has none
+ * to load. The picture leaves out their controls, whose loading circle goes on turning for a while
+ * over a video that has loaded, and so was in every picture of one.
+ */
+const VIDEOS_LOADED_SCRIPT = `Promise.all([...document.querySelectorAll('video')].map((video) => {
+  video.controls = false;
+  if (video.readyState >= 2 || video.error || video.preload === 'none' || video.networkState === 0 || video.networkState === 3) return null;
+  return new Promise((resolve) => { for (const event of ['loadeddata', 'error']) video.addEventListener(event, () => resolve(null), { once: true }); });
+})).then(() => true)`;
+
+/** The frame of the board the still page shows. */
+async function boardFrame(guest: WebContents): Promise<Electron.WebFrameMain | undefined> {
+  const source: unknown = await guest.executeJavaScript("document.querySelector('[data-still-board] iframe')?.src ?? null");
+  return guest.mainFrame.framesInSubtree.find((candidate) => candidate !== guest.mainFrame && candidate.url === source);
+}
+
+/** What `asked` resolves to, or null once `longestMs` has passed or it failed. */
+async function within(longestMs: number, asked: Promise<unknown>): Promise<unknown> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const longest = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), longestMs); });
+  const answer = await Promise.race([longest, asked.catch(() => null)]); // report-ok: a board that cannot be asked is given the longest wait
+  clearTimeout(timer);
+  return answer;
+}
+
+/** Wait until the board is drawn, or as long as one may take. Nothing it does can fail a picture. */
+async function boardDrawn(guest: WebContents): Promise<void> {
+  const frame = await within(BOARD_DRAWN_MAX_MS, boardFrame(guest)) as Electron.WebFrameMain | undefined | null;
+  if (frame) await within(VIDEOS_LOADED_MAX_MS, frame.executeJavaScript(VIDEOS_LOADED_SCRIPT));
+  const longest = new Promise<void>((resolve) => setTimeout(resolve, BOARD_DRAWN_MAX_MS));
+  const drawn = frame ? within(BOARD_DRAWN_MAX_MS, frame.executeJavaScript(BOARD_DRAWN_SCRIPT)) : Promise.resolve(null);
+  await Promise.race([longest, drawn.then((answer) => (answer === true ? undefined : longest))]);
 }
 
 /** A number the still page reports on its root, or null when it reported none. */
@@ -83,23 +131,11 @@ async function readNumber(guest: WebContents, field: 'stillHeight' | 'stillWidth
 }
 
 /**
- * The page's size for the whole board. A card's and the Timeline's picture keep the page's
- * width. A copy takes its canvas board's own width, which scales the board's height with it.
- */
-async function wholeBoardSize(guest: WebContents, purpose: StillPurpose): Promise<{ width: number; height: number }> {
-  const reportedHeight = await readNumber(guest, 'stillHeight') ?? PAGE_HEIGHT;
-  if (purpose !== 'copy') return { width: PAGE_WIDTH, height: Math.min(MAX_PAGE_HEIGHT, Math.max(PAGE_HEIGHT, Math.ceil(reportedHeight))) };
-  const boardWidth = await readNumber(guest, 'stillWidth');
-  const width = boardWidth === null ? PAGE_WIDTH : Math.min(MAX_COPY_WIDTH, Math.round(boardWidth));
-  return { width, height: Math.min(MAX_COPY_HEIGHT, Math.ceil(reportedHeight * width / PAGE_WIDTH)) };
-}
-
-/**
  * Make the page as big as its board. The Timeline lays a picture over the
  * board while its slider moves, so one cut short would leave the rest uncovered.
  */
 async function showWholeBoard(guest: WebContents, resize: (width: number, height: number) => void, purpose: StillPurpose): Promise<void> {
-  const { width, height } = await wholeBoardSize(guest, purpose);
+  const { width, height } = pictureSize(purpose, await readNumber(guest, 'stillHeight'), await readNumber(guest, 'stillWidth'));
   if (width === PAGE_WIDTH && height === PAGE_HEIGHT) return;
   resize(width, height);
   const deadline = Date.now() + RESIZE_TIMEOUT_MS;
@@ -109,9 +145,6 @@ async function showWholeBoard(guest: WebContents, resize: (width: number, height
   // Drawn at the new size. The timer ends it on a page that draws no frame.
   await guest.executeJavaScript('new Promise((drawn) => { setTimeout(() => drawn(true), 500); requestAnimationFrame(() => requestAnimationFrame(() => drawn(true))); })');
 }
-
-/** A card's picture, the Timeline's board, or a copy for the clipboard. */
-type StillPurpose = 'card' | 'board' | 'copy';
 
 /** A part of a board, in its own pixels: the selection a copy is cut to. */
 export interface PictureCrop {
@@ -213,7 +246,7 @@ export const CAPTURE_QUEUE_RELEASE_MS = 60_000;
  * drawn at once made Chromium fail one with a bare compositor error (#1449). A capture that never
  * ends holds the queue only until the release, so it cannot stop every later picture.
  */
-function inCaptureOrder<T>(work: () => Promise<T>): Promise<T> {
+export function inCaptureOrder<T>(work: () => Promise<T>): Promise<T> {
   const running = lastCapture.then(work);
   let release: ReturnType<typeof setTimeout> | undefined;
   const released = new Promise<void>((resolve) => {
@@ -254,6 +287,7 @@ async function captureNow(url: string, purpose: StillPurpose, target?: PictureTa
       if (state === 'failed' || Date.now() > deadline) return null;
       await new Promise((resolve) => setTimeout(resolve, READY_POLL_MS));
     }
+    await boardDrawn(guest);
     await showWholeBoard(guest, resize, purpose);
     let rect: PictureCrop | undefined;
     if (target) {
@@ -335,7 +369,7 @@ export async function artifactStill(
   if (running) return running;
   const work = (async () => {
     const urlFor = await viewerUrl();
-    const still = await draw(urlFor({ ...drawn.query, still: '1' }), boardSized);
+    const still = await draw(urlFor({ ...drawn.query, still: '1', b: '0' }), boardSized);
     if (still) keptStills.keep(key, still);
     return still;
   })().finally(() => stillsInFlight.delete(key));

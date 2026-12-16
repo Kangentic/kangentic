@@ -575,6 +575,13 @@ export class TaskRepository {
     cachedStatement(this.db, 'UPDATE tasks SET design_agent_conversation = ? WHERE id = ?').run(conversation, taskId);
   }
 
+  /** Every task's stored Design agent conversation, to find the task one belongs to. */
+  listDesignAgentConversations(): { taskId: string; conversation: string }[] {
+    return this.db
+      .prepare('SELECT id AS taskId, design_agent_conversation AS conversation FROM tasks WHERE design_agent_conversation IS NOT NULL')
+      .all() as { taskId: string; conversation: string }[];
+  }
+
   /** The links taken off a task, which detection never adds back. Main-only, like the fork point. */
   getDismissedArtifacts(taskId: string): string[] {
     const row = this.db.prepare('SELECT dismissed_artifacts FROM tasks WHERE id = ?').get(taskId) as { dismissed_artifacts: string | null } | undefined;

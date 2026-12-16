@@ -625,8 +625,9 @@ msgid "Kangentic does not know the agent \"{agentName}\"."
 msgstr "O Kangentic não conhece o agente \"{agentName}\"."
 
 #: src/main/remote/remote-board-config.ts
+#, fuzzy
 msgid "kangentic.json could not be applied, so the board loaded from the local database. {reason}"
-msgstr ""
+msgstr "Não foi possível aplicar o kangentic.json, então o quadro foi carregado do banco de dados local. {reason}"
 
 #: src/main/config/board-config-manager.ts
 #, fuzzy
@@ -689,8 +690,9 @@ msgid "kangentic.json has no columns defined."
 msgstr "kangentic.json não tem colunas definidas."
 
 #: src/main/remote/remote-board-config.ts
+#, fuzzy
 msgid "kangentic.json has not been read from the host yet."
-msgstr ""
+msgstr "O kangentic.json ainda não foi lido do host."
 
 #: src/main/config/board-config-manager.ts
 #, fuzzy
@@ -698,8 +700,9 @@ msgid "kangentic.json holds automations this build cannot read, so board edits a
 msgstr "kangentic.json contém automações que esta compilação não consegue ler, portanto as edições do quadro não serão salvas nele até que o arquivo seja corrigido."
 
 #: src/main/remote/remote-board-config.ts
+#, fuzzy
 msgid "kangentic.json is 1 MB or larger, more than Kangentic reads from a host."
-msgstr ""
+msgstr "O kangentic.json tem 1 MB ou mais, acima do que o Kangentic lê de um host."
 
 #: src/main/config/board-config/apply-config.ts
 #, fuzzy
@@ -1061,12 +1064,14 @@ msgid "The file is not a JSON object."
 msgstr "O arquivo não é um objeto JSON."
 
 #: src/main/remote/remote-board-config.ts
+#, fuzzy
 msgid "The host is not connected."
-msgstr ""
+msgstr "O host não está conectado."
 
 #: src/main/remote/remote-board-config.ts
+#, fuzzy
 msgid "The log has the details."
-msgstr ""
+msgstr "O log contém os detalhes."
 
 #: src/main/agent/adapters/kilo/remote-client.ts
 #, fuzzy
@@ -1213,8 +1218,9 @@ msgid "Unsupported source: {source}"
 msgstr "Origem não compatível: {source}"
 
 #: src/main/remote/remote-board-config.ts
+#, fuzzy
 msgid "Writing kangentic.json to the host failed. The log has the details."
-msgstr ""
+msgstr "Falha ao gravar o kangentic.json no host. O log contém os detalhes."
 
 #: src/main/boards/adapters/bitbucket/oauth.ts
 #, fuzzy

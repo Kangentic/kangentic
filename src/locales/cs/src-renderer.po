@@ -475,8 +475,9 @@ msgid "A new update to Kangentic is available"
 msgstr "Je k dispozici nová aktualizace aplikace Kangentic"
 
 #: src/renderer/window-manager/components/TaskDetailWindow.tsx
+#, fuzzy
 msgid "A new window opens without your unsaved edits to this task."
-msgstr ""
+msgstr "Nové okno se otevře bez neuložených úprav této úlohy."
 
 #: src/renderer/App.tsx
 #, fuzzy
@@ -1108,8 +1109,9 @@ msgid "Describe the task for the agent..."
 msgstr "Popište úkol pro agenta..."
 
 #: src/renderer/hooks/useProjectRelocation.tsx
+#, fuzzy
 msgid "Design agent"
-msgstr ""
+msgstr "Návrhový agent"
 
 #: src/renderer/hooks/useDictation.ts
 #, fuzzy
@@ -1992,8 +1994,9 @@ msgid "Save changes before closing?"
 msgstr "Uložit změny před zavřením?"
 
 #: src/renderer/window-manager/components/TaskDetailWindow.tsx
+#, fuzzy
 msgid "Save changes first?"
-msgstr ""
+msgstr "Uložit nejprve změny?"
 
 #: src/renderer/hooks/useDescriptionMentions.ts
 #, fuzzy
@@ -2311,8 +2314,9 @@ msgid "This task is no longer available."
 msgstr "Tato úloha již není k dispozici."
 
 #: src/renderer/pop-out/roots/PopOutTaskDetailRoot.tsx
+#, fuzzy
 msgid "This task is no longer on the board"
-msgstr ""
+msgstr "Tento úkol už na nástěnce není"
 
 #: src/renderer/hooks/usePromptSender.ts
 #, fuzzy

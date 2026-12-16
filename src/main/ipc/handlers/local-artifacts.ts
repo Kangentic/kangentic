@@ -19,9 +19,11 @@ import { cleanArtifactName, isArtifactTaskId, isLocalArtifactId, linkKey } from 
 import type { ArtifactImportProgress, ArtifactPublishing, ArtifactSendResult, LocalArtifact, LocalArtifactUrls, LocalArtifactsChangedEvent } from '../../../shared/types';
 import { guideConversationOf, inDeliveryOrder, sendArtifactMessage } from '../../artifacts/local/artifact-delivery';
 import { activeArtifactPublisher } from '../../artifacts/local/artifact-publish';
+import { buildPublish } from '../../artifacts/local/publish-build';
+import { agentRunFolderFor, drawingFolderFor } from '../../artifacts/drawing-folder';
 import { publishButtonsShown } from '../../artifacts/local/publish-buttons-shown';
 import { linkKind, originalFromAnyLink, originalFromFile, originalFromPath, type OriginalInput } from '../../artifacts/local/artifact-originals';
-import { designAgentPublishTool, designAgentSessionFor, registerDesignAgentLifecycle, warmDesignAgent } from '../../artifacts/design-agent';
+import { designAgentPublishing, designAgentSessionFor, registerDesignAgentLifecycle, warmDesignAgent } from '../../artifacts/design-agent';
 import { registerDesignGuideDelivery } from '../../artifacts/design-guide-delivery';
 import { getProjectDb } from '../../db/database';
 import { TaskRepository } from '../../db/repositories/task-repository';
@@ -30,7 +32,7 @@ import { announceArtifactsChanged } from '../../artifacts/artifact-linking';
 import { artifactServerKey as serverKey } from '../../artifacts/local/artifact-server';
 import { artifactPicture, artifactStill, type PictureCrop } from '../../artifacts/local/artifact-still';
 import { BLANK_CANVAS_NAME, blankCanvasFiles } from '../../artifacts/local/blank-canvas';
-import { artifactPlaceFor, artifactStoreFor, localArtifactEvents, refreshLocalArtifactIndex, type ArtifactPlace } from '../../artifacts/local/local-artifact-service';
+import { artifactPlaceFor, artifactStoreFor, drawingsFsFor, localArtifactEvents, refreshLocalArtifactIndex, type ArtifactPlace } from '../../artifacts/local/local-artifact-service';
 import type { LocalArtifactStore } from '../../artifacts/local/local-artifact-store';
 import type { IpcContext } from '../ipc-context';
 import { broadcast } from '../../pop-out/window-broadcast';
@@ -185,6 +187,10 @@ export function registerLocalArtifactHandlers(context: IpcContext): void {
       taskId: scope.taskId,
       store: scope.store,
       designAgentSession: () => designAgentSessionFor(context, scope.projectId, scope.taskId),
+      drawingFolder: () => {
+        const task = scope.tasks.getById(scope.taskId);
+        return task ? drawingFolderFor(task, project.path) : null;
+      },
     }, input);
   });
 
@@ -194,13 +200,27 @@ export function registerLocalArtifactHandlers(context: IpcContext): void {
     const scope = scopeOf(context, projectId, taskId);
     const validArtifactId = artifactIdOf(artifactId);
     const number = versionOf(version);
+    const publishing = designAgentPublishing(context, scope.projectId);
     await inDeliveryOrder(scope.projectId, scope.taskId, () => activeArtifactPublisher().publish({
       projectId: scope.projectId,
       taskId: scope.taskId,
       artifactId: validArtifactId,
       version: number,
       store: scope.store,
-      publishTool: designAgentPublishTool(context, scope.projectId),
+      build: publishing && ((artifact, unfinished) => {
+        const task = scope.tasks.getById(scope.taskId);
+        const project = context.projectRepo.getById(scope.projectId);
+        if (!task || !project) throw new RefusalError('That task is no longer on the board.');
+        return buildPublish({
+          artifact,
+          version: number,
+          store: scope.store,
+          publishing,
+          drawings: drawingsFsFor(scope.place, agentRunFolderFor(task, project.path)),
+          viewerUrl: () => servedViewerUrl(scope, validArtifactId),
+          unfinished,
+        });
+      }),
       designAgentSession: () => designAgentSessionFor(context, scope.projectId, scope.taskId),
     }));
   });
@@ -280,7 +300,7 @@ export function registerLocalArtifactHandlers(context: IpcContext): void {
     // A copy nobody named follows the link's name on the task, else the page it shows now.
     const name = linkNameOnTask(scope, source.url) ?? original.name;
     return withTaskLock(scope.taskId, async () => {
-      const { artifact: next, retaken, renamed } = await scope.store.retakeOriginal(scope.taskId, validArtifactId, original.files, name);
+      const { artifact: next, retaken, renamed } = await scope.store.retakeOriginal(scope.taskId, validArtifactId, original.files, name, original.standIn === true);
       // The server never caches `original/`, so the next read is the new copy. A new name is in the
       // task row's index too, which the card reads.
       if (renamed) await afterChange(context, scope, validArtifactId);

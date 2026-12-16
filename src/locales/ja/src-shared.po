@@ -386,8 +386,9 @@ msgid "Done"
 msgstr "完了"
 
 #: src/shared/keybindings/keybindings.ts
+#, fuzzy
 msgid "Draw on the canvas"
-msgstr ""
+msgstr "キャンバスに描画"
 
 #: src/shared/dictation/dictation-languages.ts
 #, fuzzy
@@ -667,8 +668,9 @@ msgid "Main project checkout path. Always the base repo, even when the task has 
 msgstr "メインプロジェクトのチェックアウトパス。タスクにワークツリーがある場合も、常にベースリポジトリです。"
 
 #: src/shared/keybindings/keybindings.ts
+#, fuzzy
 msgid "Mark the page"
-msgstr ""
+msgstr "ページにマークを付ける"
 
 #: src/shared/automations/final-line-match.ts
 #, fuzzy
@@ -1278,8 +1280,9 @@ msgid "Search the focused terminal's output, taking this key from any program th
 msgstr "フォーカス中のターミナルの出力を検索します。このキーを読み取るプログラムが実行中でも、このキーが優先されます。"
 
 #: src/shared/keybindings/keybindings.ts
+#, fuzzy
 msgid "Select on the canvas"
-msgstr ""
+msgstr "キャンバスで選択"
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
@@ -1297,8 +1300,9 @@ msgid "Send every annotation"
 msgstr "すべての注釈を送信"
 
 #: src/shared/keybindings/keybindings.ts
+#, fuzzy
 msgid "Send every note"
-msgstr ""
+msgstr "すべてのメモを送信"
 
 #: src/shared/automations/automation-manifest.ts
 #, fuzzy
@@ -1375,8 +1379,9 @@ msgid "Show or hide the project sidebar."
 msgstr "プロジェクト サイドバーを表示または非表示にします。"
 
 #: src/shared/keybindings/keybindings.ts
+#, fuzzy
 msgid "Show or hide the task's artifacts over the task window body."
-msgstr ""
+msgstr "タスク ウィンドウの本文の上に、タスクのアーティファクトを表示または非表示にします。"
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
@@ -1540,8 +1545,9 @@ msgid "The column this automation belongs to."
 msgstr "このオートメーションが属するカラム。"
 
 #: src/shared/templates/task-template-vars.ts
+#, fuzzy
 msgid "The design guide from Settings > Artifacts, for a column whose agent draws a canvas."
-msgstr ""
+msgstr "[設定] > [アーティファクト] のデザインガイド。エージェントがキャンバスを描画するカラム向けです。"
 
 #: src/shared/templates/task-template-vars.ts
 #, fuzzy
@@ -1645,8 +1651,9 @@ msgid "Toggle Agent Monitor"
 msgstr "エージェント モニターの切り替え"
 
 #: src/shared/keybindings/keybindings.ts
+#, fuzzy
 msgid "Toggle Artifacts view"
-msgstr ""
+msgstr "アーティファクト ビューの切り替え"
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
@@ -1725,8 +1732,9 @@ msgid "Turkish"
 msgstr "トルコ語"
 
 #: src/shared/keybindings/keybindings.ts
+#, fuzzy
 msgid "Turn Draw on, or off when it is on."
-msgstr ""
+msgstr "描画をオンにします。オンの場合はオフにします。"
 
 #: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
@@ -1734,8 +1742,9 @@ msgid "Turn on Run for {columnName} to wait there."
 msgstr "そこで待機するには、{columnName} の実行をオンにしてください。"
 
 #: src/shared/keybindings/keybindings.ts
+#, fuzzy
 msgid "Turn Select on, or off when it is on."
-msgstr ""
+msgstr "選択をオンにします。オンの場合はオフにします。"
 
 #: src/shared/dictation/dictation-languages.ts
 #, fuzzy

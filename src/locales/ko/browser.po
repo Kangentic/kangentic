@@ -80,8 +80,9 @@ msgid "Clear"
 msgstr "지우기"
 
 #: src/renderer/components/browser/annotations/AnnotationBar.tsx
+#, fuzzy
 msgid "Click an element or drag to draw"
-msgstr ""
+msgstr "요소를 클릭하거나 드래그하여 그리기"
 
 #: src/renderer/components/browser/BrowserPane.tsx
 #, fuzzy
@@ -169,9 +170,10 @@ msgid "Made on {madeOn}. Still sent, with the capture taken there."
 msgstr "{madeOn}에서 작성됨. 해당 위치의 캡처와 함께 전송됩니다."
 
 #: src/renderer/components/browser/annotations/AnnotationBar.tsx
+#, fuzzy
 msgctxt "Browser pane tool that picks elements and draws on the page"
 msgid "Mark"
-msgstr ""
+msgstr "표시"
 
 #: src/renderer/components/browser/annotations/AnnotationBar.tsx
 #, fuzzy

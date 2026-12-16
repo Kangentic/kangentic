@@ -1,4 +1,5 @@
 import type { AnswerStreamEvent } from './shared/cli-answer';
+import type { ArtifactPublishing } from './shared/artifact-publishing';
 import type { CliPlace, CliTarget, SshCliPlace } from './shared/cli-target';
 import type { RemoteFileDeclaration } from './shared/remote-files';
 import type { BackgroundCommandSupport } from '../../shared/agent/background-command-spec';
@@ -792,12 +793,12 @@ export interface AgentAdapter {
   readonly supportsPlanAutoApproval?: boolean;
 
   /**
-   * The name of the CLI's tool that publishes a page and answers with its link, which the
-   * adapter's hooks report as `SessionEvent.urls` (`extractToolUrls`). As the Design agent it
-   * can then publish a local artifact (#1370), and the request names this tool. Absent: the
-   * Artifacts view shows no Publish for this agent.
+   * How the CLI's own tool publishes a local artifact (#1370) as the Design agent: the tool,
+   * whose link the adapter's hooks report as `SessionEvent.urls` (`extractToolUrls`), the calls
+   * that upload the files Kangentic wrote, and the host's canvas format when it has one. Absent:
+   * the Artifacts view shows no Publish for this agent.
    */
-  readonly artifactPublishTool?: string;
+  readonly artifactPublishing?: ArtifactPublishing;
 
   /**
    * True when the CLI, resumed with no permission-mode flag, starts in the mode
@@ -953,6 +954,13 @@ export interface AgentAdapter {
    * without it gets such text again in each new session instead.
    */
   readonly reportsCompaction?: boolean;
+
+  /**
+   * True when the agent runs the tool calls of one response in the order it sent them, each after
+   * the one before it. A message to it may then ask for an edit, the save and the check in one
+   * response, where an agent without this would save files still being written.
+   */
+  readonly runsCallsInOrder?: boolean;
 
   /**
    * The model a Design agent runs when Settings names none: a floating alias the CLI

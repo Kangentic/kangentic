@@ -34,7 +34,8 @@ import { cliPathForTarget, parseWslCliPath, peekCliTarget, placeFromStored, reso
 import { resolveRunTranscriptPath, type RunTranscriptInput } from '../../shared/run-transcript-path';
 import { migrateClaudeProjectData } from './project-relocation';
 import { CLAUDE_FILE_CHANGE_TOOLS } from './file-change-tools';
-import { CLAUDE_ARTIFACT_PUBLISH_TOOL, removeHooks as removeClaudeHooks } from './hook-manager';
+import { CLAUDE_ARTIFACT_PUBLISHING } from './artifact-publishing';
+import { removeHooks as removeClaudeHooks } from './hook-manager';
 import { mayApproveClaudePlanTool } from './plan-tool-approval';
 import { runWithSubscriptionFallback } from './subscription-fallback';
 import { runCliPrintSummarize, buildSummarizePrompt, SUMMARIZE_JSON_OUTPUT_BUDGET } from '../../shared/auto-name';
@@ -333,6 +334,8 @@ export class ClaudeAdapter implements AgentAdapter {
   readonly displayName = 'Claude Code';
   // The PreCompact hook (hook-manager.ts).
   readonly reportsCompaction = true;
+  // Only read-only calls next to each other run side by side; a save waits for the edits sent before it.
+  readonly runsCallsInOrder = true;
   readonly sessionType = 'claude_agent';
   readonly processNames: readonly string[] = ['claude', '@anthropic-ai/claude-code'];
   readonly supportsCallerSessionId = true;
@@ -369,9 +372,9 @@ export class ClaudeAdapter implements AgentAdapter {
   // approver never ran for AskUserQuestion, whose dialog still showed. A second
   // entry matched to MCP tools answers an allowed one (plan-tool-approval.ts).
   readonly supportsPlanAutoApproval = true;
-  // The Artifact tool publishes a page to claude.ai and answers with its link, which
+  // The Artifact tool publishes a page or a canvas to claude.ai and answers with its link, which
   // PostToolUse reports (hook-manager.ts, CLAUDE_ARTIFACT_PUBLISH_SPEC).
-  readonly artifactPublishTool = CLAUDE_ARTIFACT_PUBLISH_TOOL;
+  readonly artifactPublishing = CLAUDE_ARTIFACT_PUBLISHING;
   // The SessionStart hook prints `sessionStartContext` as `additionalContext` (hook-manager.ts; a WSL
   // or SSH launch through the transport's `session-start-context` reply),
   // which a resumed conversation reads with no turn: probed headless (`-p --resume`) on 2.1.332 (task #1248).
@@ -400,9 +403,10 @@ export class ClaudeAdapter implements AgentAdapter {
   // Anthropic draws Claude Design with Opus, and its model guide starts most work there. The
   // `--model` alias follows each Opus release.
   readonly designModel = 'opus';
-  // Measured on one brief (#1449): high drew the app's real screens at full width and checked
-  // every board, where medium drew them narrower and left a board unchecked.
-  readonly designEffort = 'high';
+  // Measured on Opus 5.5, three runs a level: medium drew the same canvas as high in 149 s
+  // against 178 s and answered a small note in 13 s against 23 s, with no difference to see. low
+  // finished a canvas sooner but sketched it later (`docs/integrations/mcp-server/artifact-tools.md`).
+  readonly designEffort = 'medium';
   // Claude streams account-wide rate-limit windows in its status line, so the
   // ContextBar shows the rate-limit pill for any Claude session using the shared
   // global snapshot - even a freshly spawned one that has not reported its own yet.

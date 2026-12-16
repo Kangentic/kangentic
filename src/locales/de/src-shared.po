@@ -386,8 +386,9 @@ msgid "Done"
 msgstr "Erledigt"
 
 #: src/shared/keybindings/keybindings.ts
+#, fuzzy
 msgid "Draw on the canvas"
-msgstr ""
+msgstr "Auf der Arbeitsfläche zeichnen"
 
 #: src/shared/dictation/dictation-languages.ts
 #, fuzzy
@@ -667,8 +668,9 @@ msgid "Main project checkout path. Always the base repo, even when the task has 
 msgstr "Pfad zum Haupt-Checkout des Projekts. Immer das Basis-Repository, auch wenn die Aufgabe einen Worktree hat."
 
 #: src/shared/keybindings/keybindings.ts
+#, fuzzy
 msgid "Mark the page"
-msgstr ""
+msgstr "Seite markieren"
 
 #: src/shared/automations/final-line-match.ts
 #, fuzzy
@@ -1278,8 +1280,9 @@ msgid "Search the focused terminal's output, taking this key from any program th
 msgstr "Ausgabe des fokussierten Terminals durchsuchen. Diese Taste wird jedem dort laufenden Programm entzogen, das sie liest."
 
 #: src/shared/keybindings/keybindings.ts
+#, fuzzy
 msgid "Select on the canvas"
-msgstr ""
+msgstr "Auf der Arbeitsfläche auswählen"
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
@@ -1297,8 +1300,9 @@ msgid "Send every annotation"
 msgstr "Alle Anmerkungen senden"
 
 #: src/shared/keybindings/keybindings.ts
+#, fuzzy
 msgid "Send every note"
-msgstr ""
+msgstr "Alle Notizen senden"
 
 #: src/shared/automations/automation-manifest.ts
 #, fuzzy
@@ -1375,8 +1379,9 @@ msgid "Show or hide the project sidebar."
 msgstr "Projektseitenleiste ein- oder ausblenden."
 
 #: src/shared/keybindings/keybindings.ts
+#, fuzzy
 msgid "Show or hide the task's artifacts over the task window body."
-msgstr ""
+msgstr "Artefakte der Aufgabe über dem Inhalt des Aufgabenfensters ein- oder ausblenden."
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
@@ -1540,8 +1545,9 @@ msgid "The column this automation belongs to."
 msgstr "Die Spalte, zu der diese Automatisierung gehört."
 
 #: src/shared/templates/task-template-vars.ts
+#, fuzzy
 msgid "The design guide from Settings > Artifacts, for a column whose agent draws a canvas."
-msgstr ""
+msgstr "Der Design-Leitfaden aus Einstellungen > Artefakte, für eine Spalte, deren Agent ein Canvas zeichnet."
 
 #: src/shared/templates/task-template-vars.ts
 #, fuzzy
@@ -1645,8 +1651,9 @@ msgid "Toggle Agent Monitor"
 msgstr "Agent-Monitor umschalten"
 
 #: src/shared/keybindings/keybindings.ts
+#, fuzzy
 msgid "Toggle Artifacts view"
-msgstr ""
+msgstr "Artefaktansicht umschalten"
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
@@ -1725,8 +1732,9 @@ msgid "Turkish"
 msgstr "Türkisch"
 
 #: src/shared/keybindings/keybindings.ts
+#, fuzzy
 msgid "Turn Draw on, or off when it is on."
-msgstr ""
+msgstr "„Zeichnen“ einschalten oder, wenn aktiv, ausschalten."
 
 #: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
@@ -1734,8 +1742,9 @@ msgid "Turn on Run for {columnName} to wait there."
 msgstr "Aktivieren Sie Run für {columnName}, um dort zu warten."
 
 #: src/shared/keybindings/keybindings.ts
+#, fuzzy
 msgid "Turn Select on, or off when it is on."
-msgstr ""
+msgstr "„Auswählen“ einschalten oder, wenn aktiv, ausschalten."
 
 #: src/shared/dictation/dictation-languages.ts
 #, fuzzy

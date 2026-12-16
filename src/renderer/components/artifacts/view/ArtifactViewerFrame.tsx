@@ -37,7 +37,7 @@ interface ArtifactViewerFrameProps {
   version: ViewerVersionRef;
   /** The shown version's revision: a new one (its build saved again) loads it again in place. */
   revision?: string | null;
-  /** A PDF Original's file, shown by Chromium's PDF viewer while the Original is open. */
+  /** The file of the PDF on screen, shown by Chromium's PDF viewer. */
   pdf?: string | null;
   theme: ViewerTheme;
   /** The app theme's name: the canvas takes that theme's own colors. */
@@ -304,7 +304,7 @@ export function ArtifactViewerFrame({
       reduceMotion: motionReduced(),
       ...(besideOriginal ? { beside: 'original' as const } : {}),
       ...(view ? { view } : {}),
-      ...(version === 'original' && pdf ? { pdf } : {}),
+      ...(pdf ? { pdf } : {}),
     };
     webview.executeJavaScript<ViewerShowResult>(`window.${VIEWER_GLOBAL}.show(${JSON.stringify(request)})`).then((result) => {
       if (cancelled) return;
@@ -487,7 +487,7 @@ export function ArtifactViewerFrame({
           ref={webviewRef as unknown as Ref<HTMLElement>}
           src={viewerUrl}
           partition={ARTIFACT_VIEWER_PARTITION}
-          // Chromium's PDF viewer is a plugin: a PDF Original shows only with this on.
+          // Chromium's PDF viewer is a plugin: a PDF shows only with this on.
           {...PLUGINS_ATTRIBUTE}
           style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }}
           data-testid="artifact-viewer-webview"

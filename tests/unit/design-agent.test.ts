@@ -123,6 +123,7 @@ const awaitExit = vi.fn();
 const remove = vi.fn();
 const awaitAgentReady = vi.fn();
 const awaitInputReady = vi.fn();
+const awaitStartupDrawn = vi.fn();
 const setStartStalled = vi.fn();
 const listSessions = vi.fn();
 const getRawScrollback = vi.fn();
@@ -164,6 +165,7 @@ function makeContext(): Context {
     remove,
     awaitAgentReady,
     awaitInputReady,
+    awaitStartupDrawn,
     hasAgentLeft,
     setStartStalled,
     getRawScrollback,
@@ -250,7 +252,7 @@ beforeEach(() => {
   usageWrites = [];
   usageCache = {};
 
-  for (const mock of [kill, awaitExit, remove, awaitAgentReady, awaitInputReady, setStartStalled, listSessions, buildCommand, getRawScrollback, markIdleAuthoritative, locateSessionHistoryFile, isTaskOpen, getPendingDraft, getOpenWork, hasAgentLeft]) mock.mockReset();
+  for (const mock of [kill, awaitExit, remove, awaitAgentReady, awaitInputReady, awaitStartupDrawn, setStartStalled, listSessions, buildCommand, getRawScrollback, markIdleAuthoritative, locateSessionHistoryFile, isTaskOpen, getPendingDraft, getOpenWork, hasAgentLeft]) mock.mockReset();
   for (const mock of Object.values(mocks)) mock.mockReset();
 
   listSessions.mockImplementation(() => [...sessions.values()]);
@@ -259,6 +261,7 @@ beforeEach(() => {
   remove.mockImplementation((sessionId: string) => { sessions.delete(sessionId); });
   awaitAgentReady.mockResolvedValue(true);
   awaitInputReady.mockResolvedValue(true);
+  awaitStartupDrawn.mockResolvedValue(undefined);
   hasAgentLeft.mockResolvedValue(false);
   setStartStalled.mockImplementation((sessionId: string, stalled: boolean) => {
     const session = sessions.get(sessionId);
@@ -525,9 +528,9 @@ describe('designAgentSessionFor', () => {
   });
 
   it.each([
-    ['done', 'This task is done.'],
+    ['done', 'The Design agent does not run in Done. Move the task out of Done first.'],
     // It has no worktree, so the agent would draw against the project's own checkout.
-    ['todo', 'This task is in To Do.'],
+    ['todo', 'The Design agent does not run in To Do. Move the task out of To Do first.'],
   ])('refuses a task in a %s lane and spawns nothing', async (laneRole, refusal) => {
     addTask('task-closed-lane', null, laneRole);
     const { designAgentSessionFor } = await freshModule();
@@ -566,6 +569,21 @@ describe('designAgentSessionFor', () => {
       message: 'The Design agent exited as it started.',
     });
     expect(sessions.size).toBe(0);
+  });
+
+  it('hands a started agent over only once its startup screen is drawn', async () => {
+    addTask('task-drawing');
+    let drawn = (): void => undefined;
+    awaitStartupDrawn.mockReturnValueOnce(new Promise<void>((resolve) => { drawn = resolve; }));
+    const { designAgentSessionFor } = await freshModule();
+    let handedOver = false;
+    const start = designAgentSessionFor(makeContext(), PROJECT_ID, 'task-drawing').then((sessionId) => { handedOver = true; return sessionId; });
+    await vi.waitFor(() => expect(awaitStartupDrawn).toHaveBeenCalled());
+    expect(handedOver).toBe(false);
+
+    drawn();
+
+    expect(await start).toBe(spawnInputs[0].id);
   });
 
   it('replaces an exited earlier row with a new start', async () => {

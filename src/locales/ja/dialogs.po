@@ -2028,8 +2028,9 @@ msgstr "16 進数のカラー値"
 
 #: src/renderer/components/dialogs/task-detail/ArtifactsHeaderButton.tsx
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "Hide artifacts"
-msgstr ""
+msgstr "アーティファクトを非表示"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
@@ -3521,8 +3522,9 @@ msgstr "{callCount} 件すべて表示"
 
 #: src/renderer/components/dialogs/task-detail/ArtifactsHeaderButton.tsx
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "Show artifacts"
-msgstr ""
+msgstr "アーティファクトを表示"
 
 #: src/renderer/components/dialogs/task-detail/changes/DiffViewOptionsMenu.tsx
 #, fuzzy
@@ -4086,8 +4088,9 @@ msgid "To Do"
 msgstr "未着手"
 
 #: src/renderer/components/dialogs/task-detail/ArtifactsHeaderButton.tsx
+#, fuzzy
 msgid "Toggle artifacts"
-msgstr ""
+msgstr "アーティファクトの表示/非表示を切り替え"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy

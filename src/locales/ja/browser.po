@@ -80,8 +80,9 @@ msgid "Clear"
 msgstr "クリア"
 
 #: src/renderer/components/browser/annotations/AnnotationBar.tsx
+#, fuzzy
 msgid "Click an element or drag to draw"
-msgstr ""
+msgstr "要素をクリックするか、ドラッグして描画"
 
 #: src/renderer/components/browser/BrowserPane.tsx
 #, fuzzy
@@ -169,9 +170,10 @@ msgid "Made on {madeOn}. Still sent, with the capture taken there."
 msgstr "{madeOn} で作成。そこで取得したキャプチャと共に送信されます。"
 
 #: src/renderer/components/browser/annotations/AnnotationBar.tsx
+#, fuzzy
 msgctxt "Browser pane tool that picks elements and draws on the page"
 msgid "Mark"
-msgstr ""
+msgstr "マーク"
 
 #: src/renderer/components/browser/annotations/AnnotationBar.tsx
 #, fuzzy

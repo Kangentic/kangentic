@@ -167,7 +167,7 @@ export function ArtifactTimeline({ projectId, artifact, timeline, ownsKeys, shor
         />
         {/* Drawn once its width is known, so nothing slides into place as the panel opens. */}
         {width > 0 && <span
-          className="absolute top-2.5 h-1 rounded-full bg-accent-emphasis transition-[width] duration-[120ms]"
+          className="absolute top-2.5 h-1 rounded-full bg-accent-emphasis transition-[width] duration-[120ms] motion-reduce:transition-none [.no-motion_&]:transition-none"
           style={{ left: place(0), width: place(index) - place(0) }}
         />}
         {stops.map((stop, stopIndex) => dotShows(stops.length, stopIndex) && (
@@ -180,14 +180,14 @@ export function ArtifactTimeline({ projectId, artifact, timeline, ownsKeys, shor
           </span>
         ))}
         {width > 0 && <span
-          className="pointer-events-none absolute top-1 -ml-2 h-4 w-4 rounded-full border-4 border-accent-emphasis bg-white ring-2 ring-surface-raised transition-[left] duration-[120ms] group-focus-visible/slider:ring-[3px] group-focus-visible/slider:ring-accent"
+          className="pointer-events-none absolute top-1 -ml-2 h-4 w-4 rounded-full border-4 border-accent-emphasis bg-white ring-2 ring-surface-raised transition-[left] duration-[120ms] motion-reduce:transition-none [.no-motion_&]:transition-none group-focus-visible/slider:ring-[3px] group-focus-visible/slider:ring-accent"
           style={{ left: place(index) }}
           data-testid="artifact-timeline-knob"
         />}
       </div>
       {!short && <div className="-mx-1 mt-2 overflow-hidden p-1">
         <div
-          className="flex gap-2 transition-transform duration-[120ms]"
+          className="flex gap-2 transition-transform duration-[120ms] motion-reduce:transition-none [.no-motion_&]:transition-none"
           style={{ transform: `translateX(${-first * layout.pitch}px)` }}
         >
           {width > 0 && stops.map((stop, stopIndex) => {
@@ -258,7 +258,7 @@ export function ArtifactTimeline({ projectId, artifact, timeline, ownsKeys, shor
             {/* A new version's prompt starts at its top. */}
             <div
               key={current?.version}
-              className={`h-full select-text overflow-y-auto pl-2.5 pr-1.5 text-[13px] leading-[19px] [overflow-wrap:anywhere] [scrollbar-width:thin] ${prompt.length > 0 ? 'text-fg' : 'text-fg-muted'}`}
+              className={`h-full select-text overflow-y-auto pl-2.5 pr-1.5 text-[13px] leading-[19px] [overflow-wrap:anywhere] ${prompt.length > 0 ? 'text-fg' : 'text-fg-muted'}`}
               data-testid="artifact-timeline-prompt-text"
             >
               {prompt.length === 0 ? noPrompt : prompt.length === 1 ? <p className="whitespace-pre-wrap">{prompt[0]}</p> : (

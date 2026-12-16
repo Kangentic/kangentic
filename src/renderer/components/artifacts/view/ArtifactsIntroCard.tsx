@@ -91,7 +91,7 @@ export function ArtifactsIntroCard({ onDismiss }: ArtifactsIntroCardProps) {
         ref={cardRef}
         role="dialog"
         aria-labelledby="artifacts-intro-title"
-        className="flex max-h-full w-full max-w-[860px] flex-col gap-3 overflow-y-auto rounded-xl border border-edge bg-surface-raised p-4 shadow-xl [scrollbar-width:thin]"
+        className="flex max-h-full w-full max-w-[860px] flex-col gap-3 overflow-y-auto rounded-xl border border-edge bg-surface-raised p-4 shadow-xl"
         data-testid="artifacts-intro-card"
       >
         <div>

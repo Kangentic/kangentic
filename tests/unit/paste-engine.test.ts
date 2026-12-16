@@ -94,6 +94,13 @@ class MockSessionManager extends EventEmitter {
     return this.turnExpected;
   }
 
+  /** The text the agent shows for a long paste (`SessionManager.pasteShownAs`). */
+  shownAs: RegExp | undefined = undefined;
+
+  pasteShownAs(_sessionId: string, _characters: number): RegExp | undefined {
+    return this.shownAs;
+  }
+
   /** The blocker cleared: the tool call ended, as its hook event says. */
   clearBlocker(sessionId: string): void {
     this.blocker = null;
@@ -398,6 +405,80 @@ describe('PasteEngine.pasteAndSubmit', () => {
     await reachEvidenceWait();
     await emitEvidence();
     await expect(promise).resolves.toBeUndefined();
+  });
+
+  // Codex on Windows reads a paste as keys, about half a millisecond each, and shows none of it
+  // until it has them all. An Enter sent meanwhile joined the text, so the message sat unsent in
+  // its prompt while the sender was told it went.
+  describe('an agent that is slow to read a paste in', () => {
+    const EMPTY_FRAME = '\x1b[?2026h\x1b[?2026l';
+
+    /** Let `durationMs` pass with an empty frame every 100 ms. */
+    async function emptyFrames(durationMs: number): Promise<void> {
+      for (let elapsed = 0; elapsed < durationMs; elapsed += 100) {
+        mockSessionManager.emitData('s1', EMPTY_FRAME + EMPTY_FRAME);
+        vi.advanceTimersByTime(100);
+        await tick();
+      }
+    }
+
+    async function pasteLongText(): Promise<Promise<void>> {
+      mockSessionManager.shownAs = /\[PastedContent\d+chars\]/;
+      const promise = engine.pasteAndSubmit('s1', 'x'.repeat(1_000));
+      await tick();
+      mockSessionManager.flushDrain();
+      await tick();
+      // Its first key erases the prompt's hint line, which is not the paste showing.
+      mockSessionManager.emitData('s1', '\x1b[30;3H   \x1b[26;3H?');
+      return promise;
+    }
+
+    it('presses Enter once the text it shows for a long paste is there, and no sooner', async () => {
+      const sent = pasteLongText();
+      await tick();
+      await emptyFrames(2_500);
+      expect(mockSessionManager.writeCalls).toHaveLength(0);
+
+      // ConPTY can write a blank as a cursor move, and split the text between chunks.
+      mockSessionManager.emitData('s1', '\x1b[38;5;6m[Pasted\x1b[1CContent 10');
+      mockSessionManager.emitData('s1', '00 chars]');
+      vi.advanceTimersByTime(250);
+      await tick();
+      expect(mockSessionManager.writeCalls).toEqual([{ id: 's1', data: '\r' }]);
+
+      await reachEvidenceWait();
+      await emitEvidence();
+      await expect(sent).resolves.toBeUndefined();
+    });
+
+    it('presses Enter at a longer cap when that text never shows', async () => {
+      const sent = pasteLongText();
+      await tick();
+      await emptyFrames(3_500);
+      expect(mockSessionManager.writeCalls).toEqual([{ id: 's1', data: '\r' }]);
+
+      await reachEvidenceWait();
+      await emitEvidence();
+      await expect(sent).resolves.toBeUndefined();
+    });
+
+    it('does not take empty frames for a submit, and presses Enter again', async () => {
+      const promise = engine.pasteAndSubmit('s1', 'hello', { timeoutMs: 30000 });
+      await tick();
+      mockSessionManager.flushDrain();
+      await tick();
+      mockSessionManager.emitData('s1', 'hello');
+      vi.advanceTimersByTime(1_000);
+      await tick();
+      await reachEvidenceWait();
+
+      await emptyFrames(3_000);
+      expect(mockSessionManager.writeCalls).toHaveLength(2);
+
+      await reachEvidenceWait();
+      await emitEvidence();
+      await expect(promise).resolves.toBeUndefined();
+    });
   });
 
   it('ignores data events for other sessions', async () => {

@@ -576,8 +576,9 @@ msgstr "감지된 kangentic.json 변경 사항을 확인을 묻지 않고 즉시
 
 #: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+#, fuzzy
 msgid "Artifact versions"
-msgstr ""
+msgstr "아티팩트 버전"
 
 #: src/renderer/components/settings/mcp-tool-manifest.ts
 #: src/renderer/components/settings/settings-registry.ts
@@ -942,8 +943,9 @@ msgid "Closes the focused task window"
 msgstr "포커스된 작업 창을 닫습니다"
 
 #: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+#, fuzzy
 msgid "Closing now will discard your edits to the design guide."
-msgstr ""
+msgstr "지금 닫으면 디자인 가이드의 편집 내용이 삭제됩니다."
 
 #: src/renderer/components/settings/tabs/WorkflowsTab.tsx
 #, fuzzy
@@ -1376,13 +1378,15 @@ msgid "Default URL"
 msgstr "기본 URL"
 
 #: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+#, fuzzy
 msgctxt "artifacts on done"
 msgid "Delete"
-msgstr ""
+msgstr "삭제"
 
 #: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+#, fuzzy
 msgid "Deletes the task's artifacts when it reaches Done"
-msgstr ""
+msgstr "작업이 완료 열로 이동하면 작업의 아티팩트를 삭제합니다"
 
 #: src/renderer/components/settings/tabs/TaskTab.tsx
 #, fuzzy
@@ -1391,17 +1395,20 @@ msgid "Description"
 msgstr "설명"
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "Design agent"
-msgstr ""
+msgstr "디자인 에이전트"
 
 #: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+#, fuzzy
 msgid "Design guide"
-msgstr ""
+msgstr "디자인 가이드"
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "Designs from the Artifacts view's notes in the background, and unset leaves that to the task's own agent."
-msgstr ""
+msgstr "아티팩트 보기의 메모를 바탕으로 백그라운드에서 디자인합니다. 설정하지 않으면 작업의 자체 에이전트가 맡습니다."
 
 #: src/renderer/components/settings/tabs/NotificationsTab.tsx
 #, fuzzy
@@ -1897,8 +1904,9 @@ msgid "Hover a tile to try it on the whole app, click to keep it."
 msgstr "타일에 마우스를 올리면 앱 전체에 미리 적용되고, 클릭하면 유지됩니다."
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "How every agent lays out and draws what it saves."
-msgstr ""
+msgstr "모든 에이전트가 저장할 결과물을 배치하고 그리는 방식입니다."
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
@@ -2115,9 +2123,10 @@ msgid "Keep"
 msgstr "유지"
 
 #: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+#, fuzzy
 msgctxt "artifacts on done"
 msgid "Keep"
-msgstr ""
+msgstr "유지"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -3719,8 +3728,9 @@ msgid "System"
 msgstr "시스템"
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "Takes the Artifacts view's notes instead of the task's agent."
-msgstr ""
+msgstr "작업의 에이전트 대신 아티팩트 보기의 메모를 받습니다."
 
 #: src/renderer/components/settings/settings-tabs.ts
 #, fuzzy
@@ -3758,8 +3768,9 @@ msgid "Task titles, descriptions, or any user-generated content"
 msgstr "작업 제목, 설명 또는 기타 사용자 생성 콘텐츠"
 
 #: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+#, fuzzy
 msgid "Task's agent"
-msgstr ""
+msgstr "작업의 에이전트"
 
 #: src/renderer/components/settings/mcp-tool-manifest.ts
 #: src/renderer/components/settings/tabs/KnowledgeGraphTab.tsx
@@ -3951,8 +3962,9 @@ msgid "The local model that finds by meaning and draws the map; changing it re-i
 msgstr "의미로 검색하고 맵을 그리는 로컬 모델입니다. 변경하면 백그라운드에서 다시 인덱싱합니다."
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "The model it designs with. Unset runs Opus on Claude, else the agent's own default."
-msgstr ""
+msgstr "디자인에 사용할 모델입니다. 설정하지 않으면 Claude에서는 Opus, 그 외에는 에이전트의 기본 모델로 실행됩니다."
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -3960,8 +3972,9 @@ msgid "The model it plans with. Required when the agent takes one."
 msgstr "계획에 사용하는 모델입니다. 에이전트가 모델을 받는 경우 필수입니다."
 
 #: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+#, fuzzy
 msgid "The original and every saved version of a task's artifacts."
-msgstr ""
+msgstr "작업 아티팩트의 원본과 저장된 모든 버전입니다."
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -3994,8 +4007,9 @@ msgid "The ssh program on this computer that Kangentic connects with."
 msgstr "Kangentic이 연결에 사용하는 이 컴퓨터의 ssh 프로그램입니다."
 
 #: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+#, fuzzy
 msgid "The task's artifacts stay after it is done"
-msgstr ""
+msgstr "작업이 완료된 후에도 작업의 아티팩트를 유지합니다"
 
 #: src/renderer/components/settings/tabs/TaskTab.tsx
 #, fuzzy
@@ -4300,12 +4314,14 @@ msgid "What happens to sessions when idle, on restart and when done."
 msgstr "유휴, 다시 시작, 완료 시 세션을 처리하는 방식입니다."
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "What happens to the task's artifacts."
-msgstr ""
+msgstr "작업의 아티팩트를 처리하는 방법입니다."
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "What it may do without asking; under Bypass, the default, it rarely stops to ask in the Artifacts view's drawer."
-msgstr ""
+msgstr "묻지 않고 할 수 있는 작업입니다. 기본값인 Bypass에서는 아티팩트 보기의 서랍에서 멈추고 묻는 일이 거의 없습니다."
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -4333,8 +4349,9 @@ msgid "When a database write had to wait, a range for how long a background writ
 msgstr "데이터베이스 쓰기가 기다려야 했을 때, 백그라운드 쓰기가 데이터베이스를 붙잡고 있던 시간의 범위"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "When a Design agent publish gets no link or a resume is turned down, the agent and a fixed reason (never the link or the conversation)"
-msgstr ""
+msgstr "Design 에이전트의 게시에서 링크를 받지 못하거나 재개가 거부된 경우, 해당 에이전트와 미리 정해진 사유(링크나 대화 내용은 포함하지 않음)"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -4377,8 +4394,9 @@ msgid "When Kangentic pauses agents that are waiting on you."
 msgstr "Kangentic이 응답 대기 중인 에이전트를 일시 중지하는 시점."
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "When moved to Done"
-msgstr ""
+msgstr "Done으로 이동 시"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy

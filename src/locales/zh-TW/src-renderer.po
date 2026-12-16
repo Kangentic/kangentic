@@ -408,8 +408,9 @@ msgid "A new update to Kangentic is available"
 msgstr "Kangentic 有新的更新可用"
 
 #: src/renderer/window-manager/components/TaskDetailWindow.tsx
+#, fuzzy
 msgid "A new window opens without your unsaved edits to this task."
-msgstr ""
+msgstr "新視窗開啟時不會包含你對此任務未儲存的編輯。"
 
 #: src/renderer/App.tsx
 msgid "A project"
@@ -944,8 +945,9 @@ msgid "Describe the task for the agent..."
 msgstr "描述要交給代理的任務..."
 
 #: src/renderer/hooks/useProjectRelocation.tsx
+#, fuzzy
 msgid "Design agent"
-msgstr ""
+msgstr "設計代理"
 
 #: src/renderer/hooks/useDictation.ts
 msgid "Dictation could not start: {reason}"
@@ -1684,8 +1686,9 @@ msgid "Save changes before closing?"
 msgstr "關閉前要儲存變更嗎？"
 
 #: src/renderer/window-manager/components/TaskDetailWindow.tsx
+#, fuzzy
 msgid "Save changes first?"
-msgstr ""
+msgstr "要先儲存變更嗎？"
 
 #: src/renderer/hooks/useDescriptionMentions.ts
 msgid "Searching files and folders..."
@@ -1961,8 +1964,9 @@ msgid "This task is no longer available."
 msgstr "此任務已無法使用。"
 
 #: src/renderer/pop-out/roots/PopOutTaskDetailRoot.tsx
+#, fuzzy
 msgid "This task is no longer on the board"
-msgstr ""
+msgstr "此任務已不在看板上"
 
 #: src/renderer/hooks/usePromptSender.ts
 #, fuzzy

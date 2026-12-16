@@ -271,9 +271,9 @@ describe('setArtifactsTyped', () => {
   });
 
   it('keeps each artifact\'s text apart within one task', () => {
-    useSessionStore.getState().setArtifactsTyped('task-a', 'art-1', typedMessage);
-    useSessionStore.getState().setArtifactsTyped('task-a', 'art-2', typedMark);
-    useSessionStore.getState().setArtifactsTyped('task-a', 'art-1', { ...typedMessage, message: 'hello again' });
+    useSessionStore.getState().setArtifactsTyped('task-a', 'art-1', typedMessage, 'project-a');
+    useSessionStore.getState().setArtifactsTyped('task-a', 'art-2', typedMark, 'project-a');
+    useSessionStore.getState().setArtifactsTyped('task-a', 'art-1', { ...typedMessage, message: 'hello again' }, 'project-a');
 
     expect(useSessionStore.getState().artifactsTyped['task-a']).toEqual({
       'art-1': { ...typedMessage, message: 'hello again' },
@@ -282,19 +282,41 @@ describe('setArtifactsTyped', () => {
   });
 
   it('drops only the artifact whose text was emptied', () => {
-    useSessionStore.getState().setArtifactsTyped('task-a', 'art-1', typedMessage);
-    useSessionStore.getState().setArtifactsTyped('task-a', 'art-2', typedMark);
-    useSessionStore.getState().setArtifactsTyped('task-a', 'art-1', cleared);
+    useSessionStore.getState().setArtifactsTyped('task-a', 'art-1', typedMessage, 'project-a');
+    useSessionStore.getState().setArtifactsTyped('task-a', 'art-2', typedMark, 'project-a');
+    useSessionStore.getState().setArtifactsTyped('task-a', 'art-1', cleared, 'project-a');
 
     expect(useSessionStore.getState().artifactsTyped['task-a']).toEqual({ 'art-2': typedMark });
   });
 
   it('changes no state when empty text arrives for an artifact with no entry', () => {
-    useSessionStore.getState().setArtifactsTyped('task-a', 'art-2', typedMark);
+    useSessionStore.getState().setArtifactsTyped('task-a', 'art-2', typedMark, 'project-a');
     const before = useSessionStore.getState().artifactsTyped;
-    useSessionStore.getState().setArtifactsTyped('task-a', 'art-1', cleared);
+    useSessionStore.getState().setArtifactsTyped('task-a', 'art-1', cleared, 'project-a');
 
     expect(useSessionStore.getState().artifactsTyped).toBe(before);
+  });
+
+  // A message half typed was gone after a restart, while the notes beside it came back.
+  it('saves what is typed with the task, and a restart brings it back', () => {
+    useSessionStore.getState().hydrateDetailViewStateForTasks([makeTask('task-a', null)]);
+    const reopened = { message: 'hello', markText: '', editing: { noteId: 'note-1', text: 'half a no' } };
+    useSessionStore.getState().setArtifactsTyped('task-a', 'art-1', reopened, 'project-a');
+    vi.runAllTimers();
+    expect(setDetailViewStateMock).toHaveBeenLastCalledWith('task-a', { artifactsTyped: { 'art-1': reopened } }, 'project-a');
+    const saved = JSON.stringify(setDetailViewStateMock.mock.lastCall?.[1]);
+
+    resetSliceState();
+    useSessionStore.setState({ artifactsTyped: {} });
+    useSessionStore.getState().hydrateDetailViewStateForTasks([makeTask('task-a', saved)]);
+    expect(useSessionStore.getState().artifactsTyped['task-a']).toEqual({ 'art-1': reopened });
+  });
+
+  it('reads back only text from a damaged save', () => {
+    useSessionStore.getState().hydrateDetailViewStateForTasks([
+      makeTask('task-a', JSON.stringify({ artifactsTyped: { 'art-1': { message: 4, markText: 'kept', editing: { noteId: 1 } }, 'art-2': null, 'art-3': {} } })),
+    ]);
+    expect(useSessionStore.getState().artifactsTyped['task-a']).toEqual({ 'art-1': { message: '', markText: 'kept', editing: null } });
   });
 });
 

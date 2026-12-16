@@ -62,7 +62,7 @@ describe('withBoardHeightReporter', () => {
       { parent },
       (type: string, listener: (event: Record<string, unknown>) => void) => listeners.set(type, listener),
       class { observe(): void { /* the height is not under test */ } },
-      { documentElement: { scrollHeight: 100 } },
+      { documentElement: { scrollHeight: 100, getBoundingClientRect: () => ({ width: 900 }) } },
     );
     posted.length = 0;
     const keydown = listeners.get('keydown');
@@ -92,21 +92,80 @@ describe('withBoardHeightReporter', () => {
     const style = { paddingBottom: '28px', borderBottomWidth: '0px', marginBottom: '0px' };
 
     /** Runs the reporter in a framed page whose body is `page`, and returns what it posted and watched. */
-    function report(page: object): { posted: unknown[]; observed: unknown[] } {
+    function report(page: object, frame = { rootWidth: 900, clientHeight: 800 }): { posted: unknown[]; observed: unknown[]; fire: (type: string) => void; pageState: { readyState: string; fonts: { status: string; ready: Promise<void> } }; layOut: (size: { rootWidth: number; clientHeight: number }) => void } {
       const script = /^<script>([\s\S]*)<\/script>$/.exec(boardHeightReporter(origin))?.[1];
       if (!script) throw new Error('the reporter is not one script');
       const posted: unknown[] = [];
       const observed: unknown[] = [];
+      const listeners = new Map<string, () => void>();
+      const frameWindow = { parent: { postMessage: (message: unknown) => posted.push(message) }, scrollY: 0, innerWidth: 900, rootWidth: frame.rootWidth };
+      const root = { scrollHeight: 800, clientHeight: frame.clientHeight, getBoundingClientRect: () => ({ width: frameWindow.rootWidth }) };
+      const pageState = { documentElement: root, scrollingElement: root, body: page, readyState: 'interactive', fonts: { status: 'loaded', ready: new Promise<void>(() => undefined) } };
       const run = new Function('window', 'addEventListener', 'ResizeObserver', 'document', 'getComputedStyle', script);
       run(
-        { parent: { postMessage: (message: unknown) => posted.push(message) }, scrollY: 0 },
-        () => undefined,
+        frameWindow,
+        (type: string, listener: () => void) => listeners.set(type, listener),
         class { observe(target: unknown): void { observed.push(target); } },
-        { documentElement: { scrollHeight: 800 }, body: page },
+        pageState,
         () => style,
       );
-      return { posted, observed };
+      const fire = (type: string): void => listeners.get(type)?.();
+      const layOut = (size: { rootWidth: number; clientHeight: number }): void => {
+        frameWindow.rootWidth = size.rootWidth;
+        root.clientHeight = size.clientHeight;
+        fire('resize');
+      };
+      return { posted, observed, fire, pageState, layOut };
     }
+
+    it('waits for the page to be laid out, so a page that loaded with no boxes yet never sets the height', () => {
+      // Seen in Chromium: the window has its size and the page is complete, and its root is 0 wide.
+      let bottom = 0;
+      const line = { getBoundingClientRect: () => ({ bottom, height: 24 }) };
+      const { posted, fire, pageState, layOut } = report({ ...box(0, 0), getElementsByTagName: () => [line] }, { rootWidth: 0, clientHeight: 300 });
+      pageState.readyState = 'complete';
+      fire('load');
+      expect(posted).toEqual([]);
+      bottom = 62;
+      layOut({ rootWidth: 480, clientHeight: 300 });
+      expect(posted).toEqual([{ kngBoardHeight: 90 }, { kngBoardColor: null }]);
+    });
+
+    it('waits for a page still loading to have boxes and its web font, and reports it empty once it has loaded', () => {
+      let bottom = 0;
+      const line = { getBoundingClientRect: () => ({ bottom, height: bottom }) };
+      const page = { getBoundingClientRect: () => ({ bottom, height: bottom }), getElementsByTagName: () => [line] };
+      const { posted, fire, pageState } = report(page);
+      expect(posted).toEqual([]);
+      pageState.fonts.status = 'loading';
+      bottom = 113;
+      fire('resize');
+      expect(posted).toEqual([]);
+      pageState.fonts.status = 'loaded';
+      bottom = 106;
+      fire('resize');
+      expect(posted).toEqual([{ kngBoardHeight: 134 }, { kngBoardColor: null }]);
+
+      bottom = 0;
+      const empty = report(page);
+      empty.pageState.readyState = 'complete';
+      empty.fire('load');
+      expect(empty.posted).toEqual([{ kngBoardHeight: 0 }, { kngBoardColor: null }]);
+    });
+
+    it('says which changes the content made by itself, and which came with a new frame height', () => {
+      let bottom = 372;
+      const line = { getBoundingClientRect: () => ({ bottom, height: 24 }) };
+      const { posted, fire, layOut } = report({ ...box(800, 800), getElementsByTagName: () => [line] }, { rootWidth: 900, clientHeight: 563 });
+      // The viewer fits the frame to it, and nothing follows; then the web font loads.
+      layOut({ rootWidth: 900, clientHeight: 400 });
+      bottom = 332;
+      fire('load');
+      // A `vh` block follows the frame's next height.
+      bottom = 272;
+      layOut({ rootWidth: 900, clientHeight: 360 });
+      expect(posted).toEqual([{ kngBoardHeight: 400 }, { kngBoardColor: null }, { kngBoardHeight: 360, kngOwnChange: true }, { kngBoardHeight: 300 }]);
+    });
 
     it('is the bottom of the content plus the body padding, so a short drawing in a taller frame shrinks its board', () => {
       // An 800 frame holding a card that ends at 150, a badge placed below it, and an empty script.
@@ -152,7 +211,7 @@ describe('withBoardHeightReporter', () => {
       { parent },
       (type: string, listener: (event: Record<string, unknown>) => void) => listeners.set(type, listener),
       class { observe(): void { /* the height is not under test */ } },
-      { documentElement: { scrollHeight: 100 } },
+      { documentElement: { scrollHeight: 100, getBoundingClientRect: () => ({ width: 900 }) } },
     );
     listeners.get('keydown')?.({ key: 'Escape', isComposing: false });
     // The height and the color on start, then the Escape gesture: all to the origin exactly as given.
@@ -161,7 +220,9 @@ describe('withBoardHeightReporter', () => {
 
   it('posts only to the server origin and only from a framed page', () => {
     const reporter = boardHeightReporter(origin);
-    expect(reporter).toContain(`postMessage({kngBoardHeight:height},"${origin}")`);
+    const targets = [...reporter.matchAll(/postMessage\((?:\{[^}]*\}+|message),("[^"]*")\)/g)].map((match) => match[1]);
+    expect(targets.length).toBe(reporter.split('postMessage(').length - 1);
+    expect(new Set(targets)).toEqual(new Set([JSON.stringify(origin)]));
     expect(reporter).toContain('if(window.parent===window)return;');
   });
 });
@@ -284,7 +345,8 @@ describe('ArtifactServer', () => {
     expect(answer.headers['cross-origin-resource-policy']).toBeUndefined();
     expect(answer.headers['cache-control']).toContain('immutable');
     expect(answer.headers['x-content-type-options']).toBe('nosniff');
-    expect(answer.headers['access-control-allow-origin']).toBeUndefined();
+    // The opaque origin and no other: a web font or a module script beside a board loads only with it.
+    expect(answer.headers['access-control-allow-origin']).toBe('null');
     expect(server.register('project:task:artifact', async () => null)).toBe(token);
   });
 

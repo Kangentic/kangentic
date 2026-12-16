@@ -31,7 +31,7 @@ function pane(options: { url?: string; page?: unknown; error?: string | null; fe
 }
 
 function pageOf(html: string, extra: Partial<{ images: string[]; title: string; width: number }> = {}) {
-  return { html, images: [], title: 'Pricing', width: 1440, ...extra };
+  return { html, images: [], styles: [], attributeStyles: [], base: 'https://example.com/', loaded: [], fontRanges: [], title: 'Pricing', width: 1440, ...extra };
 }
 
 describe('originalFromPane', () => {

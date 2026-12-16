@@ -16,10 +16,10 @@ import type { ArtifactPublishFailure } from '../../../shared/types';
 /**
  * What the session's publish tool did while the Publish waited. `no_link`: it ran
  * a publish and its result carried no link. `unrecognised_link`: its result
- * carried links, none to a platform Kangentic knows. `not_seen`: no result of a
- * publish reached us.
+ * carried links, none to a platform Kangentic knows. `unfinished`: it made a page
+ * and did not upload all of it. `not_seen`: no result of a publish reached us.
  */
-export type PublishToolOutcome = 'no_link' | 'unrecognised_link' | 'not_seen';
+export type PublishToolOutcome = 'no_link' | 'unrecognised_link' | 'unfinished' | 'not_seen';
 
 export interface PublishWithoutLinkReport {
   failure: Extract<ArtifactPublishFailure, 'no-link' | 'timed-out'>;

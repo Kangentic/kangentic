@@ -21,6 +21,7 @@ import { pickOverridableSubset } from '../../config/config-manager';
 import { RefusalError } from '../../../shared/error-reporting/refusal';
 import { handlerStepReporter } from './handler-step-report';
 import { isSamePath } from '../../shared/paths';
+import { chooseFirstDesignAgent } from '../../artifacts/first-design-agent';
 
 /**
  * Sync the project-level MCP config file with the current settings.
@@ -238,6 +239,7 @@ export async function registerLocalProject(
   // flow, which skips the dialog).
   const name = overrides?.name?.trim() || path.basename(normalized);
   const defaultAgent = overrides?.defaultAgent ?? await resolveDefaultAgent(context.configManager);
+  await chooseFirstDesignAgent(context);
   const project = context.projectRepo.create({
     name,
     path: normalized,
@@ -274,6 +276,7 @@ export async function createProjectFromInput(context: IpcContext, requested: Pro
     if (!admin) throw new RefusalError('Remote projects are not available.');
     input = await admin.prepareRemoteProject(requested);
   }
+  await chooseFirstDesignAgent(context);
   // Explicit input wins; the inherited defaults only fill what it left unset.
   let project: Project;
   try {

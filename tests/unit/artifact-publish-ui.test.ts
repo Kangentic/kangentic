@@ -12,26 +12,30 @@ const PUBLISHED_V4 = { url: PAGE, version: 4, accountId: 'account-1', publishedA
 
 describe('publishButtonState', () => {
   it('names the version on screen', () => {
-    expect(publishButtonState({ canPublish: true, shown: 5, published: PUBLISHED_V4, publishingVersion: undefined }))
+    expect(publishButtonState({ canPublish: true, pdf: false, shown: 5, published: PUBLISHED_V4, publishingVersion: undefined }))
       .toEqual({ kind: 'publish', version: 5 });
   });
 
   it('reads Published when the version on screen is the one on the web', () => {
-    expect(publishButtonState({ canPublish: true, shown: 4, published: PUBLISHED_V4, publishingVersion: undefined }))
+    expect(publishButtonState({ canPublish: true, pdf: false, shown: 4, published: PUBLISHED_V4, publishingVersion: undefined }))
       .toEqual({ kind: 'published', version: 4, url: PAGE });
   });
 
   it('shows a running Publish whatever version is on screen', () => {
-    expect(publishButtonState({ canPublish: true, shown: 5, published: PUBLISHED_V4, publishingVersion: 3 }))
+    expect(publishButtonState({ canPublish: true, pdf: false, shown: 5, published: PUBLISHED_V4, publishingVersion: 3 }))
       .toEqual({ kind: 'publishing', version: 3 });
   });
 
   it('shows nothing without a Design agent that can publish', () => {
-    expect(publishButtonState({ canPublish: false, shown: 4, published: PUBLISHED_V4, publishingVersion: undefined })).toBeNull();
+    expect(publishButtonState({ canPublish: false, pdf: false, shown: 4, published: PUBLISHED_V4, publishingVersion: undefined })).toBeNull();
+  });
+
+  it('never offers to publish a PDF, which a published page cannot show', () => {
+    expect(publishButtonState({ canPublish: true, pdf: true, shown: 1, published: undefined, publishingVersion: undefined })).toBeNull();
   });
 
   it('never offers to publish the Original', () => {
-    expect(publishButtonState({ canPublish: true, shown: 'original', published: undefined, publishingVersion: undefined })).toBeNull();
+    expect(publishButtonState({ canPublish: true, pdf: false, shown: 'original', published: undefined, publishingVersion: undefined })).toBeNull();
   });
 });
 

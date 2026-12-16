@@ -148,6 +148,26 @@ describe('local artifact MCP handlers', () => {
     expect(fs.readFileSync(board(2), 'utf8')).toBe('<h1>Second build</h1>');
   });
 
+  it('says so when a save holds the same files as the version before it, over it or after it', async () => {
+    let turnStartedAt = 1000;
+    const context: CommandContext = { ...makeContext(db, projectPath, task.id), callerSessionId: 'session-a', getSessionTurnStartedAt: () => turnStartedAt };
+    const first = await handleArtifactSave({ path: writeCanvas('same-1', 'Draft'), name: 'Pricing page' }, context);
+    expect(first.message).not.toContain('Every file is the same');
+    const artifactId = (first.data as { artifactId: string }).artifactId;
+
+    const again = await handleArtifactSave({ path: writeCanvas('same-2', 'Draft'), artifactId }, context);
+    expect(again.success).toBe(true);
+    expect(again.message).toContain('Every file is the same as the save it replaced, so nothing changed');
+
+    // The same length with other text, so only the bytes tell the two apart.
+    const edited = await handleArtifactSave({ path: writeCanvas('same-3', 'Other'), artifactId }, context);
+    expect(edited.message).not.toContain('Every file is the same');
+
+    turnStartedAt = 2000;
+    const nextTurn = await handleArtifactSave({ path: writeCanvas('same-4', 'Other'), artifactId }, context);
+    expect(nextTurn.message).toContain('so v2 changes nothing');
+  });
+
   it('makes a new version when the owner\'s notes close the build while the save copies its files', async () => {
     const context: CommandContext = { ...makeContext(db, projectPath, task.id), callerSessionId: 'session-a', getSessionTurnStartedAt: () => 1000 };
     const first = await handleArtifactSave({ path: writeCanvas('copy-1', 'Draft'), name: 'Pricing page' }, context);
@@ -780,6 +800,24 @@ describe('local artifact MCP handlers', () => {
       expect(vi.mocked(artifactPicture).mock.calls[0]?.slice(2)).toEqual([1, 0, { selector: '#plans' }]);
     });
 
+    it('shows the picture in the answer to an agent that draws, and only names the file to the task\'s own agent', async () => {
+      const base: CommandContext = { ...makeContext(db, projectPath, task.id), savePicture: vi.fn(async (bytes: Buffer) => ({ filePath: '/work/a.png', fileUri: 'file:///work', bytes: bytes.byteLength, location: 'local' as const })) };
+      const saved = await handleArtifactSave({ path: writeCanvas('shown', 'Pricing'), name: 'Shown page' }, base);
+      const { artifactId } = saved.data as { artifactId: string };
+      const picture = { image: { toPNG: () => Buffer.from('png'), getSize: () => ({ width: 1280, height: 640 }) }, failedFrames: [] } as unknown as Awaited<ReturnType<typeof artifactPicture>>;
+
+      vi.mocked(artifactPicture).mockResolvedValueOnce(picture);
+      const drawer = await handleArtifactPicture({ artifactId }, { ...base, designRole: 'drawer' });
+      expect(drawer.picture).toEqual({ base64: Buffer.from('png').toString('base64'), mimeType: 'image/png' });
+      expect(drawer.message).toContain('It is shown below.');
+      expect(drawer.message).not.toContain('Read tool');
+
+      vi.mocked(artifactPicture).mockResolvedValueOnce(picture);
+      const orchestrator = await handleArtifactPicture({ artifactId }, { ...base, designRole: 'orchestrator' });
+      expect(orchestrator.picture).toBeUndefined();
+      expect(orchestrator.message).toContain('Read it with your own Read tool');
+    });
+
     it('reads and pictures an Original saved from a claude.ai canvas board by board', async () => {
       const store = new LocalArtifactStore(localArtifactFs(projectPath));
       const original = await store.saveOriginal({
@@ -799,7 +837,13 @@ describe('local artifact MCP handlers', () => {
         ...makeContext(db, projectPath, task.id),
         savePicture: vi.fn(async (bytes: Buffer) => ({ filePath: '/work/a.png', fileUri: 'file:///work', bytes: bytes.byteLength, location: 'local' as const })),
       };
-      expect((await handleArtifactRead({ artifactId: original.id }, context)).message).toContain('- board-02.html: "Receipt", 600px wide');
+      const read = await handleArtifactRead({ artifactId: original.id }, context);
+      expect(read.message).toContain('- board-02.html: "Receipt", 600px wide');
+      // The record says page until a version is saved. An agent is told what the Original is.
+      expect(read.message).toContain('"Checkout" (canvas), the Original');
+      const list = await handleArtifactList({}, context);
+      expect(list.message).toContain('"Checkout" (canvas)');
+      expect((list.data as { artifacts: { kind: string }[] }).artifacts[0].kind).toBe('canvas');
       const answer = await handleArtifactPicture({ artifactId: original.id, board: 1 }, context);
       expect(answer.message).toContain('board 1 "Receipt"');
       expect(vi.mocked(artifactPicture).mock.calls[0]?.slice(2, 4)).toEqual(['original', 1]);
@@ -828,6 +872,7 @@ describe('local artifact MCP handlers', () => {
         const read = await handleArtifactRead({ artifactId: original.id }, context);
         expect(read.success, name).toBe(true);
         expect(read.message, name).not.toContain('boards:');
+        expect(read.message, name).toContain(`"Page, ${name}" (page)`);
         expect(read.message, name).toContain('The Original is web from https://example.test/page, file index.html.');
 
         vi.mocked(artifactPicture).mockClear();

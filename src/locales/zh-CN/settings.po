@@ -504,8 +504,9 @@ msgstr "检测到 kangentic.json 更改时立即应用，不再询问确认。"
 
 #: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+#, fuzzy
 msgid "Artifact versions"
-msgstr ""
+msgstr "工件版本"
 
 #: src/renderer/components/settings/mcp-tool-manifest.ts
 #: src/renderer/components/settings/settings-registry.ts
@@ -815,8 +816,9 @@ msgid "Closes the focused task window"
 msgstr "关闭当前聚焦的任务窗口"
 
 #: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+#, fuzzy
 msgid "Closing now will discard your edits to the design guide."
-msgstr ""
+msgstr "现在关闭将放弃你对设计指南所做的编辑。"
 
 #: src/renderer/components/settings/tabs/WorkflowsTab.tsx
 msgid "Closing now will discard your edits to the workflow agent prompt."
@@ -1185,13 +1187,15 @@ msgid "Default URL"
 msgstr "默认 URL"
 
 #: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+#, fuzzy
 msgctxt "artifacts on done"
 msgid "Delete"
-msgstr ""
+msgstr "删除"
 
 #: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+#, fuzzy
 msgid "Deletes the task's artifacts when it reaches Done"
-msgstr ""
+msgstr "任务进入“已完成”时删除其产物"
 
 #: src/renderer/components/settings/tabs/TaskTab.tsx
 msgctxt "card preview"
@@ -1199,17 +1203,20 @@ msgid "Description"
 msgstr "描述"
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "Design agent"
-msgstr ""
+msgstr "设计智能体"
 
 #: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+#, fuzzy
 msgid "Design guide"
-msgstr ""
+msgstr "设计指南"
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "Designs from the Artifacts view's notes in the background, and unset leaves that to the task's own agent."
-msgstr ""
+msgstr "在后台根据“工件”视图的备注进行设计；未设置时由任务自身的智能体处理。"
 
 #: src/renderer/components/settings/tabs/NotificationsTab.tsx
 msgctxt "notification table column"
@@ -1641,8 +1648,9 @@ msgid "Hover a tile to try it on the whole app, click to keep it."
 msgstr "悬停在色块上可预览整个应用，单击即可保留。"
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "How every agent lays out and draws what it saves."
-msgstr ""
+msgstr "所有智能体如何布局和绘制其保存的内容。"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 msgid "How it works"
@@ -1829,9 +1837,10 @@ msgid "Keep"
 msgstr "保留"
 
 #: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+#, fuzzy
 msgctxt "artifacts on done"
 msgid "Keep"
-msgstr ""
+msgstr "保留"
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Keep capturing briefly after release so the last word is not clipped."
@@ -3225,8 +3234,9 @@ msgid "System"
 msgstr "系统"
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "Takes the Artifacts view's notes instead of the task's agent."
-msgstr ""
+msgstr "代替任务的智能体接收“工件”视图的备注。"
 
 #: src/renderer/components/settings/settings-tabs.ts
 msgid "Task"
@@ -3259,8 +3269,9 @@ msgid "Task titles, descriptions, or any user-generated content"
 msgstr "任务标题、描述或任何用户生成的内容"
 
 #: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+#, fuzzy
 msgid "Task's agent"
-msgstr ""
+msgstr "任务的智能体"
 
 #: src/renderer/components/settings/mcp-tool-manifest.ts
 #: src/renderer/components/settings/tabs/KnowledgeGraphTab.tsx
@@ -3422,16 +3433,18 @@ msgid "The local model that finds by meaning and draws the map; changing it re-i
 msgstr "按语义检索并绘制图谱的本地模型；更改后会在后台重新索引。"
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "The model it designs with. Unset runs Opus on Claude, else the agent's own default."
-msgstr ""
+msgstr "用于设计的模型。未设置时，Claude 使用 Opus，其他智能体使用各自的默认模型。"
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "The model it plans with. Required when the agent takes one."
 msgstr "规划所用的模型。智能体支持指定模型时必填。"
 
 #: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+#, fuzzy
 msgid "The original and every saved version of a task's artifacts."
-msgstr ""
+msgstr "任务产物的原始版本和每个已保存的版本。"
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "The phone companion app for checking on agents, answering prompts, and reviewing diffs. Links out to its docs, where the install instructions live."
@@ -3460,8 +3473,9 @@ msgid "The ssh program on this computer that Kangentic connects with."
 msgstr "此计算机上 Kangentic 用于连接的 ssh 程序。"
 
 #: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+#, fuzzy
 msgid "The task's artifacts stay after it is done"
-msgstr ""
+msgstr "任务完成后保留其产物"
 
 #: src/renderer/components/settings/tabs/TaskTab.tsx
 msgid "The task's description"
@@ -3732,12 +3746,14 @@ msgid "What happens to sessions when idle, on restart and when done."
 msgstr "会话在空闲、重启和完成时的处理方式。"
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "What happens to the task's artifacts."
-msgstr ""
+msgstr "如何处理任务的工件。"
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "What it may do without asking; under Bypass, the default, it rarely stops to ask in the Artifacts view's drawer."
-msgstr ""
+msgstr "无需询问即可执行的操作；在默认的 Bypass 模式下，它很少会在“工件”视图的抽屉中停下来询问。"
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "What Quick Find and the Knowledge Graph search."
@@ -3761,8 +3777,9 @@ msgid "When a database write had to wait, a range for how long a background writ
 msgstr "数据库写入需要等待时，后台写入占用数据库时长的范围"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "When a Design agent publish gets no link or a resume is turned down, the agent and a fixed reason (never the link or the conversation)"
-msgstr ""
+msgstr "当 Design 智能体发布后未获得链接或恢复会话被拒绝时，记录所用智能体和一个固定原因（绝不含链接或对话内容）"
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "When a plan finishes and the task auto-moves"
@@ -3798,8 +3815,9 @@ msgid "When Kangentic pauses agents that are waiting on you."
 msgstr "Kangentic 何时暂停等待你操作的智能体。"
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "When moved to Done"
-msgstr ""
+msgstr "移至 Done 时"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy

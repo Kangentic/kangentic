@@ -34,3 +34,12 @@ export const MUTATING_ANNOTATIONS = {
   readOnlyHint: false,
   idempotentHint: false,
 } as const;
+
+/**
+ * `_meta` for a tool its caller uses in almost every turn: Claude Code puts it in the agent's
+ * context from the start, where other tools wait behind a ToolSearch call (measured at about 3 s,
+ * and again after each compaction). Other clients ignore the key. It costs context in every
+ * conversation that gets it, so it goes to one kind of caller and never to all
+ * (https://code.claude.com/docs/en/mcp).
+ */
+export const ALWAYS_LOADED_META = { 'anthropic/alwaysLoad': true } as const;

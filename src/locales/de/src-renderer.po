@@ -475,8 +475,9 @@ msgid "A new update to Kangentic is available"
 msgstr "Ein neues Update für Kangentic ist verfügbar"
 
 #: src/renderer/window-manager/components/TaskDetailWindow.tsx
+#, fuzzy
 msgid "A new window opens without your unsaved edits to this task."
-msgstr ""
+msgstr "Ein neues Fenster wird ohne Ihre nicht gespeicherten Änderungen an dieser Aufgabe geöffnet."
 
 #: src/renderer/App.tsx
 #, fuzzy
@@ -1108,8 +1109,9 @@ msgid "Describe the task for the agent..."
 msgstr "Aufgabe für den Agenten beschreiben..."
 
 #: src/renderer/hooks/useProjectRelocation.tsx
+#, fuzzy
 msgid "Design agent"
-msgstr ""
+msgstr "Design-Agent"
 
 #: src/renderer/hooks/useDictation.ts
 #, fuzzy
@@ -1992,8 +1994,9 @@ msgid "Save changes before closing?"
 msgstr "Änderungen vor dem Schließen speichern?"
 
 #: src/renderer/window-manager/components/TaskDetailWindow.tsx
+#, fuzzy
 msgid "Save changes first?"
-msgstr ""
+msgstr "Änderungen zuerst speichern?"
 
 #: src/renderer/hooks/useDescriptionMentions.ts
 #, fuzzy
@@ -2311,8 +2314,9 @@ msgid "This task is no longer available."
 msgstr "Diese Aufgabe ist nicht mehr verfügbar."
 
 #: src/renderer/pop-out/roots/PopOutTaskDetailRoot.tsx
+#, fuzzy
 msgid "This task is no longer on the board"
-msgstr ""
+msgstr "Diese Aufgabe ist nicht mehr auf dem Board"
 
 #: src/renderer/hooks/usePromptSender.ts
 #, fuzzy

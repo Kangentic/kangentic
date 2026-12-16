@@ -386,8 +386,9 @@ msgid "Done"
 msgstr "Kész"
 
 #: src/shared/keybindings/keybindings.ts
+#, fuzzy
 msgid "Draw on the canvas"
-msgstr ""
+msgstr "Rajzolás a vásznon"
 
 #: src/shared/dictation/dictation-languages.ts
 #, fuzzy
@@ -667,8 +668,9 @@ msgid "Main project checkout path. Always the base repo, even when the task has 
 msgstr "A projekt fő checkout útvonala. Mindig az alaptároló, akkor is, ha a feladatnak van worktree-je."
 
 #: src/shared/keybindings/keybindings.ts
+#, fuzzy
 msgid "Mark the page"
-msgstr ""
+msgstr "Oldal megjelölése"
 
 #: src/shared/automations/final-line-match.ts
 #, fuzzy
@@ -1278,8 +1280,9 @@ msgid "Search the focused terminal's output, taking this key from any program th
 msgstr "Keresés a fókuszban lévő terminál kimenetében. Ez a billentyű elsőbbséget élvez a terminálban futó, azt figyelő programokkal szemben."
 
 #: src/shared/keybindings/keybindings.ts
+#, fuzzy
 msgid "Select on the canvas"
-msgstr ""
+msgstr "Kijelölés a vásznon"
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
@@ -1297,8 +1300,9 @@ msgid "Send every annotation"
 msgstr "Minden annotáció küldése"
 
 #: src/shared/keybindings/keybindings.ts
+#, fuzzy
 msgid "Send every note"
-msgstr ""
+msgstr "Minden jegyzet küldése"
 
 #: src/shared/automations/automation-manifest.ts
 #, fuzzy
@@ -1375,8 +1379,9 @@ msgid "Show or hide the project sidebar."
 msgstr "A projekt oldalsávjának megjelenítése vagy elrejtése."
 
 #: src/shared/keybindings/keybindings.ts
+#, fuzzy
 msgid "Show or hide the task's artifacts over the task window body."
-msgstr ""
+msgstr "A feladat összetevőinek megjelenítése vagy elrejtése a feladatablak törzse felett."
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
@@ -1540,8 +1545,9 @@ msgid "The column this automation belongs to."
 msgstr "Az oszlop, amelyhez ez az automatizálás tartozik."
 
 #: src/shared/templates/task-template-vars.ts
+#, fuzzy
 msgid "The design guide from Settings > Artifacts, for a column whose agent draws a canvas."
-msgstr ""
+msgstr "A Beállítások > Artefaktumok lapon megadott tervezési útmutató olyan oszlophoz, amelynek ágense vásznat rajzol."
 
 #: src/shared/templates/task-template-vars.ts
 #, fuzzy
@@ -1645,8 +1651,9 @@ msgid "Toggle Agent Monitor"
 msgstr "Ügynökfigyelő be/ki"
 
 #: src/shared/keybindings/keybindings.ts
+#, fuzzy
 msgid "Toggle Artifacts view"
-msgstr ""
+msgstr "Összetevők nézet be/ki"
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
@@ -1725,8 +1732,9 @@ msgid "Turkish"
 msgstr "török"
 
 #: src/shared/keybindings/keybindings.ts
+#, fuzzy
 msgid "Turn Draw on, or off when it is on."
-msgstr ""
+msgstr "A Rajzolás bekapcsolása, vagy kikapcsolása, ha már be van kapcsolva."
 
 #: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
@@ -1734,8 +1742,9 @@ msgid "Turn on Run for {columnName} to wait there."
 msgstr "A várakozáshoz kapcsolja be a Futtatás beállítást ennél az oszlopnál: {columnName}."
 
 #: src/shared/keybindings/keybindings.ts
+#, fuzzy
 msgid "Turn Select on, or off when it is on."
-msgstr ""
+msgstr "A Kijelölés bekapcsolása, vagy kikapcsolása, ha már be van kapcsolva."
 
 #: src/shared/dictation/dictation-languages.ts
 #, fuzzy

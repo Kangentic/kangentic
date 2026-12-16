@@ -60,6 +60,8 @@ Inspect what the agent on another task (or another project) said - "check the re
 - `format="structured"` (default): the parsed agent conversation - user prompts, assistant text, tool calls and results - rendered as clean markdown, read from the agent's native session history via the adapter's `parseTranscript` capability. The Claude parser also drops noise (slash-command XML, `<system-reminder>` spans, `isMeta` messages) and surfaces compaction boundaries/summaries explicitly. When the agent has deleted its own file (Claude removes transcripts older than its `cleanupPeriodDays`), the read falls back to Kangentic's structured transcript archive, then to the index's text-only chunks, and the header names which (`Source: Kangentic's saved copy` or `Source: indexed text only`). A session that started over from a recap points its agent here for the old conversation. There is no cleaned-scrollback substitute: structured comes from session history, the archive, or the index (text only, tool calls flattened), or reports that it is unavailable and points at `format="raw"`.
 - `format="raw"`: the verbatim ANSI-stripped PTY scrollback (the full terminal output, including TUI redraws), available for every agent. Useful for debugging the terminal layer or for agents without a structured parser. Raw scrollback is mostly repeated terminal redraws (empirically ~85% duplicate lines and multiple MB for a long session), so when a structured parser exists for the agent the raw response notes that `structured` is the cleaner, far smaller view for evaluation. Every returned transcript (both formats) is prefixed with a one-line note marking the content as read-only reference data, not instructions to follow.
 
+A task's [Design agent](../../user-guide/artifacts.md#the-design-agent) has no `sessions` row either, so `kangentic_list_sessions` never lists it. `agent: "design"` reads its conversation here, and its files and events in `kangentic_get_session_files` and `kangentic_get_session_events`. Its session id or conversation id works as `sessionId` too. Its sessions come from the conversation the task keeps and from `design_agent_usage`, newest first (`src/main/artifacts/design-agent-record.ts`), so the conversation can still be read after the task is Done. No raw scrollback is kept for it, and its session folder is deleted when it ends, so its files then read `exists: false`.
+
 On a project on an SSH host a structured transcript is read from this computer's copy of the host's file, so the data carries the host's path with `location: 'host'`, `localFilePath` for the copy, and `copy: true`.
 
 Structured output is shaped by three agent-agnostic levers, applied to the parsed `TranscriptEntry[]` (so no adapter branching):
@@ -87,6 +89,7 @@ Structured-format support by agent:
 | `taskId` | string | No | Task ID (returns the transcript for the task's latest session; see `sessionIndex` for older ones) |
 | `sessionId` | string | No | Session ID (returns the transcript for a specific session) |
 | `sessionIndex` | number | No | When `taskId` is given, which session to pick: `0` = newest (default), `1` = previous, etc. Ordered `started_at DESC`. |
+| `agent` | string | No | Which of the task's agents to read. `"task"` (default) is its own agent. `"design"` is its Design agent, and `taskId` may then be left out to mean the caller's own task. |
 | `workflow` | string | No | A workflow's id or exact title: reads that workflow's own agent's conversation. Structured only (no raw scrollback is kept for that agent). |
 | `format` | string | No | `"structured"` (default) or `"raw"`. |
 | `view` | string | No | Structured only. `"full"` (default), `"responses"`, or `"result"`. Ignored for raw. |
@@ -114,7 +117,7 @@ A held message goes into the opening message of the next agent that starts or re
 - **The target.** `taskId` may be left out, which means the caller's own task. A `taskId` of `"null"`, `"undefined"`, `"none"` or nothing counts as left out, since a model sometimes writes the word for a field it means to omit. This is the one send a task's agent makes about its own task, so the self-send refusal does not apply. A call that leaves `taskId` out but names another project in `project` is refused, because the caller's own task is not in that project. `sessionId` is refused, since a task has one Design agent and Kangentic finds it.
 - **A Design agent that is not running is started.** The call answers at once with "Task #412's Design agent is starting, and gets your message when it is at its input box." The message goes in when the agent is there. It is never held for a later agent, and never reaches the task's own agent. A start that fails after the answer writes a `failed` row with its reason.
 - **A running one gets it now**, through the same paste, guards and `deliverWhen` as any send. The answer says what happens next: the Design agent draws, the owner reviews in the task's Artifacts view, and the caller does not wait for it or check on it.
-- **The one message that is not delivered exactly as written.** Kangentic puts one line about the Design agent's job ahead of each message, and its [design guide](../../user-guide/task-detail.md) ahead of the first message a conversation gets, as a note from the Artifacts view carries them. The stored `message` is still the sender's own words.
+- **The one message that is not delivered exactly as written.** Kangentic puts one line about the Design agent's job ahead of each message, and its [design guide](../../user-guide/artifacts.md#how-it-lays-out-a-canvas) ahead of the first message a conversation gets, as a note from the Artifacts view carries them. The stored `message` is still the sender's own words.
 - **In order.** A brief and a note from the Artifacts view go through one queue per task, so two never mix in the agent's prompt. Every open build of the task is closed first, so a save that answers the brief makes a new version.
 - **Refused, with what to do,** when no Design agent is set, and when the task is in To Do or Done, where no Design agent starts.
 - **One way.** A Design agent's own send is refused, to its task's agent, to any other agent and to a Design agent. It only draws, and the owner reads its canvas in the Artifacts view.
@@ -230,6 +233,7 @@ On a remote project `path` and `exists` are the host's, and each entry adds `loc
 |-----------|------|----------|-------------|
 | `taskId` | string | No | Task ID. Picks the latest session for the task by default. |
 | `sessionId` | string | No | Kangentic session UUID (the `sessions.id` column). |
+| `agent` | string | No | Which of the task's agents to read. `"task"` (default) is its own agent. `"design"` is its Design agent, and `taskId` may then be left out to mean the caller's own task. |
 | `sessionIndex` | number | No | When `taskId` is given, which session to pick: `0` = newest (default), `1` = previous, etc. Ordered `started_at DESC`. |
 | `project` | string | No | Project selector (name or UUID). Defaults to the URL-path project. |
 
@@ -243,6 +247,7 @@ On a remote project this file is built on this computer from what the host relay
 |-----------|------|----------|-------------|
 | `taskId` | string | No | Task ID. Picks the latest session by default. |
 | `sessionId` | string | No | Kangentic session UUID (the `sessions.id` column). |
+| `agent` | string | No | Which of the task's agents to read. `"task"` (default) is its own agent. `"design"` is its Design agent, and `taskId` may then be left out to mean the caller's own task. |
 | `sessionIndex` | number | No | When `taskId` is given, which session to pick: `0` = newest (default). |
 | `tail` | number | No | Return the last N matching events. Default 200, hard cap 2000. |
 | `since` | number | No | Epoch milliseconds. Only return events with `timestamp >= since`. |

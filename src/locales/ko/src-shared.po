@@ -386,8 +386,9 @@ msgid "Done"
 msgstr "완료"
 
 #: src/shared/keybindings/keybindings.ts
+#, fuzzy
 msgid "Draw on the canvas"
-msgstr ""
+msgstr "캔버스에 그리기"
 
 #: src/shared/dictation/dictation-languages.ts
 #, fuzzy
@@ -667,8 +668,9 @@ msgid "Main project checkout path. Always the base repo, even when the task has 
 msgstr "기본 프로젝트 체크아웃 경로. 작업에 작업 트리가 있어도 항상 기본 리포지토리입니다."
 
 #: src/shared/keybindings/keybindings.ts
+#, fuzzy
 msgid "Mark the page"
-msgstr ""
+msgstr "페이지에 표시"
 
 #: src/shared/automations/final-line-match.ts
 #, fuzzy
@@ -1278,8 +1280,9 @@ msgid "Search the focused terminal's output, taking this key from any program th
 msgstr "포커스된 터미널의 출력을 검색합니다. 터미널에서 실행 중인 프로그램이 이 키를 읽더라도 검색에 사용됩니다."
 
 #: src/shared/keybindings/keybindings.ts
+#, fuzzy
 msgid "Select on the canvas"
-msgstr ""
+msgstr "캔버스에서 선택"
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
@@ -1297,8 +1300,9 @@ msgid "Send every annotation"
 msgstr "모든 주석 보내기"
 
 #: src/shared/keybindings/keybindings.ts
+#, fuzzy
 msgid "Send every note"
-msgstr ""
+msgstr "모든 메모 보내기"
 
 #: src/shared/automations/automation-manifest.ts
 #, fuzzy
@@ -1375,8 +1379,9 @@ msgid "Show or hide the project sidebar."
 msgstr "프로젝트 사이드바를 표시하거나 숨깁니다."
 
 #: src/shared/keybindings/keybindings.ts
+#, fuzzy
 msgid "Show or hide the task's artifacts over the task window body."
-msgstr ""
+msgstr "작업 창 본문 위에 작업의 아티팩트를 표시하거나 숨깁니다."
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
@@ -1540,8 +1545,9 @@ msgid "The column this automation belongs to."
 msgstr "이 자동화가 속한 열."
 
 #: src/shared/templates/task-template-vars.ts
+#, fuzzy
 msgid "The design guide from Settings > Artifacts, for a column whose agent draws a canvas."
-msgstr ""
+msgstr "설정 > 아티팩트의 디자인 가이드. 에이전트가 캔버스를 그리는 열에 사용합니다."
 
 #: src/shared/templates/task-template-vars.ts
 #, fuzzy
@@ -1645,8 +1651,9 @@ msgid "Toggle Agent Monitor"
 msgstr "에이전트 모니터 토글"
 
 #: src/shared/keybindings/keybindings.ts
+#, fuzzy
 msgid "Toggle Artifacts view"
-msgstr ""
+msgstr "아티팩트 보기 토글"
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
@@ -1725,8 +1732,9 @@ msgid "Turkish"
 msgstr "튀르키예어"
 
 #: src/shared/keybindings/keybindings.ts
+#, fuzzy
 msgid "Turn Draw on, or off when it is on."
-msgstr ""
+msgstr "그리기를 켜거나, 켜져 있으면 끕니다."
 
 #: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
@@ -1734,8 +1742,9 @@ msgid "Turn on Run for {columnName} to wait there."
 msgstr "{columnName}에서 대기하려면 해당 열의 실행을 켜세요."
 
 #: src/shared/keybindings/keybindings.ts
+#, fuzzy
 msgid "Turn Select on, or off when it is on."
-msgstr ""
+msgstr "선택을 켜거나, 켜져 있으면 끕니다."
 
 #: src/shared/dictation/dictation-languages.ts
 #, fuzzy

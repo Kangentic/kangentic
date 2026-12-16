@@ -5,6 +5,8 @@
  * inside a content frame of another origin. The waits and the files are unit tested in
  * tests/unit/claude-canvas-original.test.ts.
  */
+import fs from 'node:fs';
+import path from 'node:path';
 import { test, expect, type Frame, type Page } from '@playwright/test';
 import type { Session, WebContents, WebFrameMain } from 'electron';
 import { originalFromClaudeCanvas } from '../../src/main/artifacts/local/claude-canvas-original';
@@ -113,6 +115,122 @@ test('a Design canvas is copied board by board, one on another page of it includ
     });
     expect(drawn).toEqual({ color: 'rgb(1, 2, 3)', height: 400 });
   });
+});
+
+test('a saved page keeps the pictures and fonts its styles draw with, and leaves the rest of what they name', async ({ page }) => {
+  const png = (color: string) => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="${color}"/></svg>`);
+  const font = fs.readFileSync(path.join(__dirname, '../../node_modules/@fontsource/inconsolata/files/inconsolata-latin-900-normal.woff2'));
+  const files: Record<string, { type: string; body: string | Buffer }> = {
+    [SITE]: {
+      type: 'text/html', body: `<!doctype html><link rel="stylesheet" href="/static/site.css"><link rel="stylesheet" href="https://cdn.test/theme/cdn.css">
+        <link rel="stylesheet" media="print" href="/static/print.css">
+        <div class="hero">Hero</div><div class="tile">Tile</div><div class="badge">Badge</div>
+        <p style="height:20px;background-image:url('static/img/inline.svg')">Inline &amp; more</p>
+        <img id="picked" srcset="/static/img/wide.svg 2x"><svg width="20" height="20"><image href="/static/img/drawn.svg" width="20" height="20"/></svg>`,
+    },
+    [`${SITE}static/site.css`]: {
+      type: 'text/css', body: `@import url("parts/tile.css") screen;
+        @font-face{font-family:Sample;src:url(fonts/sample.woff2) format("woff2")}
+        .hero{font:40px Sample;width:200px;background:url(img/hero.svg)} .hero:hover{background:url(img/hover.svg)}
+        .hero::after{content:"url(img/hero.svg) </style>"}`,
+    },
+    [`${SITE}static/parts/tile.css`]: { type: 'text/css', body: '.tile{height:30px;background:url(../img/tile.svg)}' },
+    [`${SITE}static/print.css`]: { type: 'text/css', body: 'div{display:none}' },
+    // A sheet of another site: the page may draw with it and may not read it.
+    'https://cdn.test/theme/cdn.css': { type: 'text/css', body: '/* it\'s theirs */ .badge{height:30px;background:url(badge.svg)}' },
+    'https://cdn.test/theme/badge.svg': { type: 'image/svg+xml', body: png('rgb(1,0,0)') },
+    [`${SITE}static/fonts/sample.woff2`]: { type: 'font/woff2', body: font },
+    ...Object.fromEntries(['hero', 'hover', 'tile', 'inline', 'wide', 'drawn'].map((name) => [`${SITE}static/img/${name}.svg`, { type: 'image/svg+xml', body: png('rgb(2,0,0)') }])),
+  };
+  await page.route('**/*', (route) => {
+    const file = files[route.request().url()];
+    return file ? route.fulfill({ contentType: file.type, body: file.body }) : route.fulfill({ status: 404, body: '' });
+  });
+  await page.goto(SITE);
+  await page.evaluate(() => document.fonts.ready);
+  const widthOf = () => page.locator('.hero').evaluate((hero) => {
+    const range = document.createRange();
+    range.selectNodeContents(hero.firstChild ?? hero);
+    return range.getBoundingClientRect().width;
+  });
+  const liveWidth = await widthOf();
+
+  const asked: string[] = [];
+  const jar = {
+    fetch: async (address: string) => {
+      asked.push(address);
+      const file = files[address];
+      return file ? new Response(file.body as BodyInit, { headers: { 'content-type': file.type } }) : new Response('', { status: 404 });
+    },
+  } as unknown as Session;
+  const { html } = await savedFrame(jar, electronFrame(page.mainFrame()));
+  expect(asked).not.toContain(`${SITE}static/img/hover.svg`);
+
+  // The saved page alone: anything it still asks the sites for fails.
+  const stray: string[] = [];
+  await page.unroute('**/*');
+  await page.route('**/*', (route) => {
+    if (route.request().url() === 'https://saved.test/') return route.fulfill({ contentType: 'text/html', body: html });
+    stray.push(route.request().url());
+    return route.abort();
+  });
+  await page.goto('https://saved.test/');
+  await page.evaluate(() => document.fonts.ready);
+  const drawn = await page.evaluate(() => {
+    const backgroundOf = (selector: string) => getComputedStyle(document.querySelector(selector) as Element).backgroundImage.slice(0, 24);
+    const picked = document.querySelector('#picked') as HTMLImageElement;
+    return {
+      backgrounds: ['.hero', '.tile', '.badge', 'p'].map(backgroundOf),
+      picked: [picked.naturalWidth, picked.width],
+      drawn: document.querySelector('image')?.getAttribute('href')?.slice(0, 19),
+      text: document.querySelector('p')?.textContent,
+      after: getComputedStyle(document.querySelector('.hero') as Element, '::after').content,
+    };
+  });
+  expect(drawn).toEqual({
+    backgrounds: Array.from({ length: 4 }, () => 'url("data:image/svg+xml;'),
+    picked: [8, 4],
+    drawn: 'data:image/svg+xml;',
+    text: 'Inline & more',
+    after: '"url(img/hero.svg) </style>"',
+  });
+  // The web font's own width, which no fallback face has.
+  expect(Math.abs(await widthOf() - liveWidth)).toBeLessThan(0.5);
+  expect(await page.evaluate(() => document.fonts.check('40px Sample'))).toBe(true);
+  expect(stray.filter((address) => !address.endsWith('/favicon.ico'))).toEqual([]);
+});
+
+test('a web component keeps its shadow root, so a menu it holds closed is not drawn open', async ({ page }) => {
+  await serve(page, {
+    [SITE]: `<!doctype html><style>site-menu:not(:defined){display:none} late-part:not(:defined){display:none}</style>
+      <site-menu><a slot="item">Tools</a></site-menu><late-part>Not ready</late-part><script>
+        let started = 0;
+        customElements.define('site-badge', class extends HTMLElement { constructor() { super(); this.attachShadow({ mode: 'open' }).innerHTML = '<style>b{color:rgb(4,5,6)}</style><b>New</b><input>'; } });
+        customElements.define('site-menu', class extends HTMLElement {
+          constructor() {
+            super(); started += 1; document.title = 'started ' + started;
+            const root = this.attachShadow({ mode: 'open' });
+            const sheet = new CSSStyleSheet(); sheet.replaceSync('.panel{display:none} .open{color:rgb(1,2,3)}');
+            root.adoptedStyleSheets = [sheet];
+            root.innerHTML = '<button class="open">Menu</button><img src="/picture.png"><site-badge></site-badge><div class="panel"><slot name="item"></slot></div>';
+            root.querySelector('site-badge').shadowRoot.querySelector('input').value = 'typed';
+          }
+        });
+      </script>`,
+  });
+  await page.goto(SITE);
+  const { html } = await savedFrame(session, electronFrame(page.mainFrame()));
+  expect(await page.title()).toBe('started 1');
+
+  await page.unroute('**/*');
+  await page.route('**/*', (route) => route.fulfill({ contentType: 'text/html', body: html }));
+  await page.goto('https://saved.test/');
+  await expect(page.getByText('Menu')).toHaveCSS('color', 'rgb(1, 2, 3)');
+  await expect(page.getByText('New')).toHaveCSS('color', 'rgb(4, 5, 6)');
+  await expect(page.locator('input')).toHaveValue('typed');
+  await expect(page.locator('img')).toHaveAttribute('src', /^data:image\/png;base64,/);
+  await expect(page.getByText('Tools')).toBeHidden();
+  await expect(page.getByText('Not ready')).toBeHidden();
 });
 
 test('a page\'s embedded frames are labeled where a person saw them, and dropped where they did not', async ({ page }) => {

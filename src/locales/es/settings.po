@@ -576,8 +576,9 @@ msgstr "Aplicar de inmediato un cambio detectado en kangentic.json en lugar de p
 
 #: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+#, fuzzy
 msgid "Artifact versions"
-msgstr ""
+msgstr "Versiones de artefactos"
 
 #: src/renderer/components/settings/mcp-tool-manifest.ts
 #: src/renderer/components/settings/settings-registry.ts
@@ -942,8 +943,9 @@ msgid "Closes the focused task window"
 msgstr "Cierra la ventana de tarea enfocada"
 
 #: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+#, fuzzy
 msgid "Closing now will discard your edits to the design guide."
-msgstr ""
+msgstr "Si cierras ahora, se descartarán tus cambios en la guía de diseño."
 
 #: src/renderer/components/settings/tabs/WorkflowsTab.tsx
 #, fuzzy
@@ -1376,13 +1378,15 @@ msgid "Default URL"
 msgstr "URL predeterminada"
 
 #: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+#, fuzzy
 msgctxt "artifacts on done"
 msgid "Delete"
-msgstr ""
+msgstr "Eliminar"
 
 #: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+#, fuzzy
 msgid "Deletes the task's artifacts when it reaches Done"
-msgstr ""
+msgstr "Elimina los artefactos de la tarea cuando llega a Done"
 
 #: src/renderer/components/settings/tabs/TaskTab.tsx
 #, fuzzy
@@ -1391,17 +1395,20 @@ msgid "Description"
 msgstr "Descripción"
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "Design agent"
-msgstr ""
+msgstr "Agente de diseño"
 
 #: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+#, fuzzy
 msgid "Design guide"
-msgstr ""
+msgstr "Guía de diseño"
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "Designs from the Artifacts view's notes in the background, and unset leaves that to the task's own agent."
-msgstr ""
+msgstr "Diseña en segundo plano a partir de las notas de la vista Artefactos; sin definir, se encarga el propio agente de la tarea."
 
 #: src/renderer/components/settings/tabs/NotificationsTab.tsx
 #, fuzzy
@@ -1897,8 +1904,9 @@ msgid "Hover a tile to try it on the whole app, click to keep it."
 msgstr "Pasa el cursor sobre un mosaico para probarlo en toda la aplicación y haz clic para conservarlo."
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "How every agent lays out and draws what it saves."
-msgstr ""
+msgstr "Cómo organiza y dibuja cada agente lo que guarda."
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
@@ -2115,9 +2123,10 @@ msgid "Keep"
 msgstr "Mantener"
 
 #: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+#, fuzzy
 msgctxt "artifacts on done"
 msgid "Keep"
-msgstr ""
+msgstr "Conservar"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -3719,8 +3728,9 @@ msgid "System"
 msgstr "Sistema"
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "Takes the Artifacts view's notes instead of the task's agent."
-msgstr ""
+msgstr "Recibe las notas de Artefactos en vez del agente de la tarea."
 
 #: src/renderer/components/settings/settings-tabs.ts
 #, fuzzy
@@ -3758,8 +3768,9 @@ msgid "Task titles, descriptions, or any user-generated content"
 msgstr "Títulos y descripciones de tareas, o cualquier contenido generado por el usuario"
 
 #: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+#, fuzzy
 msgid "Task's agent"
-msgstr ""
+msgstr "Agente de la tarea"
 
 #: src/renderer/components/settings/mcp-tool-manifest.ts
 #: src/renderer/components/settings/tabs/KnowledgeGraphTab.tsx
@@ -3951,8 +3962,9 @@ msgid "The local model that finds by meaning and draws the map; changing it re-i
 msgstr "El modelo local que busca por significado y dibuja el mapa; al cambiarlo se reindexa en segundo plano."
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "The model it designs with. Unset runs Opus on Claude, else the agent's own default."
-msgstr ""
+msgstr "El modelo con el que diseña. Sin definir, se usa Opus en Claude o, en otros casos, el predeterminado del agente."
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -3960,8 +3972,9 @@ msgid "The model it plans with. Required when the agent takes one."
 msgstr "El modelo con el que planifica. Obligatorio si el agente lo admite."
 
 #: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+#, fuzzy
 msgid "The original and every saved version of a task's artifacts."
-msgstr ""
+msgstr "El original y cada versión guardada de los artefactos de la tarea."
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -3994,8 +4007,9 @@ msgid "The ssh program on this computer that Kangentic connects with."
 msgstr "El programa ssh de este equipo con el que se conecta Kangentic."
 
 #: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+#, fuzzy
 msgid "The task's artifacts stay after it is done"
-msgstr ""
+msgstr "Los artefactos de la tarea se conservan cuando esta finaliza"
 
 #: src/renderer/components/settings/tabs/TaskTab.tsx
 #, fuzzy
@@ -4300,12 +4314,14 @@ msgid "What happens to sessions when idle, on restart and when done."
 msgstr "Qué ocurre con las sesiones inactivas, al reiniciar y al terminar."
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "What happens to the task's artifacts."
-msgstr ""
+msgstr "Qué ocurre con los artefactos de la tarea."
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "What it may do without asking; under Bypass, the default, it rarely stops to ask in the Artifacts view's drawer."
-msgstr ""
+msgstr "Lo que puede hacer sin preguntar; con Bypass, el valor predeterminado, rara vez se detiene a preguntar en el panel de la vista Artefactos."
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -4333,8 +4349,9 @@ msgid "When a database write had to wait, a range for how long a background writ
 msgstr "Cuando una escritura en la base de datos tuvo que esperar, un rango de cuánto tiempo la retuvo una escritura en segundo plano"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "When a Design agent publish gets no link or a resume is turned down, the agent and a fixed reason (never the link or the conversation)"
-msgstr ""
+msgstr "Cuando una publicación del agente de Design no obtiene enlace o se rechaza una reanudación, el agente y un motivo fijo (nunca el enlace ni la conversación)"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -4377,8 +4394,9 @@ msgid "When Kangentic pauses agents that are waiting on you."
 msgstr "Cuándo Kangentic pausa los agentes que esperan una respuesta."
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "When moved to Done"
-msgstr ""
+msgstr "Al mover a Done"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy

@@ -11,6 +11,7 @@ import { useToastStore } from '../../../stores/toast-store';
 import { designAgentChoice } from '../../../../shared/artifacts/design-agent-choice';
 import type { LocalArtifact, LocalArtifactPublished } from '../../../../shared/types';
 import type { ViewerVersionRef } from '../../../../shared/artifacts/artifact-viewer-protocol';
+import { shownPdf } from '../../../../shared/artifacts/local-artifacts';
 import { Tooltip } from '../../Tooltip';
 import { VersionTag } from '../VersionTag';
 import { showPublishButton } from '../publish-toasts';
@@ -45,7 +46,7 @@ export function usePublishButtonState(projectId: string, taskId: string, artifac
   const canPublish = useDesignAgentPublishes();
   const artifactId = artifact.id;
   const publishingVersion = useLocalArtifactsStore((state) => state.publishing[artifactSendKey(projectId, taskId, artifactId)]);
-  return publishButtonState({ canPublish, shown, published: artifact.published, publishingVersion });
+  return publishButtonState({ canPublish, shown, pdf: shownPdf(artifact, shown) !== null, published: artifact.published, publishingVersion });
 }
 
 const BUTTON_CLASS = 'flex flex-shrink-0 items-center gap-1.5 whitespace-nowrap rounded px-2 py-1 text-xs transition-colors';

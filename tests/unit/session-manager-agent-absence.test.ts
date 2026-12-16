@@ -258,6 +258,68 @@ describe('SessionManager agent-absence wiring', () => {
       answer([SHELL]);
       expect(await manager.hasAgentLeft('session-1')).toBe(true);
     });
+
+    // The first frame's stand-in Prompt is the only sign an agent like Codex gives before its
+    // first message, and the shell's own output makes it. Read once, a listing taken as the shell
+    // runs the launch line finds no agent yet, and a healthy Design agent was ended as it started.
+    it('waits for the process of an agent only a stand-in says ran', async () => {
+      vi.useFakeTimers();
+      seedSession({ startedAt: new Date().toISOString(), agentHookObservedAt: Date.now() });
+      answer([SHELL]);
+      const left = manager.hasAgentLeft('session-1');
+      await vi.advanceTimersByTimeAsync(1_000);
+      answer([SHELL, CLI]);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(await left).toBe(false);
+    });
+
+    it('is true when that process never appears', async () => {
+      vi.useFakeTimers();
+      seedSession({ startedAt: new Date().toISOString(), agentHookObservedAt: Date.now() });
+      answer([SHELL]);
+      const left = manager.hasAgentLeft('session-1');
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(await left).toBe(true);
+    });
+  });
+
+  describe('awaitStartupDrawn, asked before the first paste', () => {
+    function startWait(): { done: () => boolean; stop: () => void } {
+      const stop = new AbortController();
+      let done = false;
+      void manager.awaitStartupDrawn('session-1', stop.signal).then(() => { done = true; });
+      return { done: () => done, stop: () => stop.abort() };
+    }
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      seedSession();
+    });
+
+    it('holds while the agent draws and ends once it goes quiet, empty repaints aside', async () => {
+      const wait = startWait();
+      for (let frame = 0; frame < 4; frame += 1) {
+        await vi.advanceTimersByTimeAsync(400);
+        manager.emit('data-tap', 'session-1', 'OpenAI Codex');
+      }
+      expect(wait.done()).toBe(false);
+      for (let frame = 0; frame < 7; frame += 1) {
+        manager.emit('data-tap', 'session-1', '\x1b[?2026h\x1b[?2026l');
+        await vi.advanceTimersByTimeAsync(100);
+      }
+      expect(wait.done()).toBe(true);
+    });
+
+    it('gives up on an agent that draws nothing, and ends at once when the start is given up', async () => {
+      const silent = startWait();
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(silent.done()).toBe(true);
+
+      const stopped = startWait();
+      stopped.stop();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(stopped.done()).toBe(true);
+    });
   });
 
   describe('a launch that ended before its agent showed it ran', () => {

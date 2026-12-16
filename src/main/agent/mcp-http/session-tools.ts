@@ -7,6 +7,8 @@ import { TRANSCRIPT_TAIL_MAX, TRANSCRIPT_CHAR_BUDGET_MAX } from '../../../shared
 import type { RequestResolver } from './project-resolver';
 import { LABEL_ENTRY_GUIDE, LABEL_ENTRY_SCHEMA, PRIORITY_GUIDE, PRIORITY_SCHEMA } from './label-priority-schema';
 
+const READ_AGENT_PARAMETER = 'Which of the task\'s agents to read. "task" (default) is its own agent. "design" is its Design agent, which draws its designs and is not in kangentic_list_sessions; leave taskId out to mean your own task\'s.';
+
 /**
  * Register the read-focused tools on an McpServer:
  *   - Session inspection (list, history, transcript, files, events, handoff)
@@ -167,6 +169,7 @@ export function registerSessionTools(
       inputSchema: z.object({
         taskId: z.string().optional().describe('Task ID (numeric display ID like "42" or full UUID). Returns the transcript from the most recent session for this task (see sessionIndex for older ones).'),
         sessionId: z.string().optional().describe('Session UUID for a specific session. Use kangentic_list_sessions to find session IDs.'),
+        agent: z.enum(['task', 'design']).optional().describe(READ_AGENT_PARAMETER),
         workflow: z.string().optional().describe('A workflow\'s id or exact title: read that workflow\'s own agent\'s conversation (structured only). Use instead of taskId and sessionId.'),
         sessionIndex: z.number().int().min(0).optional().describe('When taskId is given, which session to pick: 0 = newest (default), 1 = previous, etc. Sessions are ordered started_at DESC.'),
         format: z.enum(['structured', 'raw']).optional().describe('"structured" (default) = parsed conversation as markdown from native session history; "raw" = verbatim ANSI-stripped terminal scrollback.'),
@@ -180,9 +183,10 @@ export function registerSessionTools(
       }),
       annotations: READ_ONLY_ANNOTATIONS,
     },
-    async ({ taskId, sessionId, workflow, sessionIndex, format, view, tail, search, aroundUuid, context, maxChars, project }) => withProject(resolver, project, (ctx) => callHandler('get_transcript', {
+    async ({ taskId, sessionId, agent, workflow, sessionIndex, format, view, tail, search, aroundUuid, context, maxChars, project }) => withProject(resolver, project, (ctx) => callHandler('get_transcript', {
       taskId: taskId ?? null,
       sessionId: sessionId ?? null,
+      agent: agent ?? null,
       workflow: workflow ?? null,
       sessionIndex: sessionIndex ?? null,
       format: format ?? null,
@@ -203,13 +207,14 @@ export function registerSessionTools(
       inputSchema: z.object({
         taskId: z.string().optional().describe('Task ID (numeric display ID like "42" or full UUID). Picks the latest session for the task by default.'),
         sessionId: z.string().optional().describe('Kangentic session UUID (the sessions.id column). Use kangentic_list_sessions to find session ids.'),
+        agent: z.enum(['task', 'design']).optional().describe(READ_AGENT_PARAMETER),
         sessionIndex: z.number().int().min(0).optional().describe('When taskId is given, which session to pick: 0 = newest (default), 1 = previous, etc. Sessions are ordered started_at DESC.'),
         project: z.string().optional().describe(PROJECT_SELECTOR_DESCRIPTION),
       }),
       annotations: READ_ONLY_ANNOTATIONS,
     },
-    async ({ taskId, sessionId, sessionIndex, project }) => withProject(resolver, project, async (ctx) => {
-      const result = await runHandler('get_session_files', { taskId, sessionId, sessionIndex }, ctx);
+    async ({ taskId, sessionId, agent, sessionIndex, project }) => withProject(resolver, project, async (ctx) => {
+      const result = await runHandler('get_session_files', { taskId, sessionId, agent, sessionIndex }, ctx);
       if (!result.success) {
         return { content: [{ type: 'text' as const, text: `Failed to get session files: ${result.error}` }], isError: true };
       }
@@ -225,6 +230,7 @@ export function registerSessionTools(
       inputSchema: z.object({
         taskId: z.string().optional().describe('Task ID (numeric display ID or UUID). Picks the latest session by default.'),
         sessionId: z.string().optional().describe('Kangentic session UUID (sessions.id column).'),
+        agent: z.enum(['task', 'design']).optional().describe(READ_AGENT_PARAMETER),
         sessionIndex: z.number().int().min(0).optional().describe('When taskId is given, which session to pick: 0 = newest (default).'),
         tail: z.number().int().min(1).max(2000).optional().describe('Return the last N matching events. Default 200, hard cap 2000.'),
         since: z.number().int().optional().describe('Epoch milliseconds. Only return events with timestamp >= since.'),
@@ -233,8 +239,8 @@ export function registerSessionTools(
       }),
       annotations: READ_ONLY_ANNOTATIONS,
     },
-    async ({ taskId, sessionId, sessionIndex, tail, since, eventTypes, project }) => withProject(resolver, project, async (ctx) => {
-      const result = await runHandler('get_session_events', { taskId, sessionId, sessionIndex, tail, since, eventTypes }, ctx);
+    async ({ taskId, sessionId, agent, sessionIndex, tail, since, eventTypes, project }) => withProject(resolver, project, async (ctx) => {
+      const result = await runHandler('get_session_events', { taskId, sessionId, agent, sessionIndex, tail, since, eventTypes }, ctx);
       if (!result.success) {
         return { content: [{ type: 'text' as const, text: `Failed to get session events: ${result.error}` }], isError: true };
       }

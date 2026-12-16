@@ -24,14 +24,15 @@ interface RegisteredTool {
   /** The SDK parses a call's arguments with this, which drops any it does not name. */
   inputSchema: { parse: (args: unknown) => unknown };
   callback: (args: unknown) => Promise<unknown>;
+  _meta?: Record<string, unknown>;
 }
 
 /** The artifact tools as one caller's connection registers them. */
 function registeredFor(designRole?: DesignRole): Map<string, RegisteredTool> {
   const tools = new Map<string, RegisteredTool>();
   const server = {
-    registerTool: (name: string, config: Pick<RegisteredTool, 'inputSchema' | 'description'>, callback: RegisteredTool['callback']) => {
-      tools.set(name, { description: config.description, inputSchema: config.inputSchema, callback });
+    registerTool: (name: string, config: Pick<RegisteredTool, 'inputSchema' | 'description' | '_meta'>, callback: RegisteredTool['callback']) => {
+      tools.set(name, { description: config.description, inputSchema: config.inputSchema, callback, _meta: config._meta });
     },
   };
   const resolver = {
@@ -64,6 +65,21 @@ describe('the kangentic_artifact_original tool', () => {
     const [params, context] = artifactOriginal.mock.calls[0];
     expect(params).toMatchObject({ artifactId: 'abcdefghijkl', name: 'Checkout page' });
     expect(context).toMatchObject({ callerTaskId: 'task-1', capturedOriginal: captured });
+  });
+});
+
+describe('the tools a Design agent has from the start', () => {
+  const loadedFor = (role?: DesignRole) => [...registeredFor(role)].filter(([, tool]) => tool._meta?.['anthropic/alwaysLoad'] === true).map(([name]) => name);
+
+  it('are the ones it draws with, and no other agent pays their context', () => {
+    expect(loadedFor('drawer')).toEqual(['kangentic_artifact_save', 'kangentic_artifact_read', 'kangentic_artifact_picture']);
+    expect(loadedFor('orchestrator')).toEqual([]);
+    expect(loadedFor()).toEqual([]);
+  });
+
+  it('are described within the 4,096 characters Claude Code keeps of one it loads up front', () => {
+    const tools = registeredFor('drawer');
+    for (const name of loadedFor('drawer')) expect(tools.get(name)?.description.length, name).toBeLessThan(4096);
   });
 });
 

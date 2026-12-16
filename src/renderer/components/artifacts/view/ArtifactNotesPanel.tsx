@@ -140,7 +140,7 @@ export function ArtifactNotesPanel({ artifactName, notes, shown, text, onText, o
       {noteCount > 0 && (
         <ol
           ref={listRef}
-          className="max-h-[128px] overflow-y-auto border-b border-edge px-2 py-1 [scrollbar-width:thin]"
+          className="max-h-[129px] overflow-y-auto border-b border-edge px-2 py-1 [&::-webkit-scrollbar-track]:mt-3"
           aria-label={t`Notes`}
           data-testid="artifact-notes-list"
         >

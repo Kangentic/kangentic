@@ -1,7 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod/v4';
 import { callHandler, withProject, PROJECT_SELECTOR_DESCRIPTION } from './handler-helpers';
-import { READ_ONLY_ANNOTATIONS, MUTATING_ANNOTATIONS } from './annotations';
+import { ALWAYS_LOADED_META, READ_ONLY_ANNOTATIONS, MUTATING_ANNOTATIONS } from './annotations';
 import type { AutomationConfigReader } from './browser-tools';
 import type { RequestResolver } from './project-resolver';
 import { originalFromPane } from '../../artifacts/local/pane-original';
@@ -46,6 +46,8 @@ export function registerArtifactTools(
   designRole: DesignRole = 'unset',
 ): void {
   const sendsDesigns = designRole === 'orchestrator';
+  // A Design agent saves, reads and pictures in nearly every turn, so it never waits to find these.
+  const drawingMeta = designRole === 'drawer' ? { _meta: ALWAYS_LOADED_META } : {};
 
   // --- kangentic_artifact_save ---
   server.registerTool(
@@ -63,6 +65,7 @@ export function registerArtifactTools(
         project: z.string().optional().describe(PROJECT_SELECTOR_DESCRIPTION),
       }),
       annotations: MUTATING_ANNOTATIONS,
+      ...drawingMeta,
     },
     async ({ path, name, artifactId, taskId, project }) => withProject(resolver, project, (ctx) => callHandler('artifact_save', {
       path,
@@ -133,6 +136,7 @@ export function registerArtifactTools(
         project: z.string().optional().describe(PROJECT_SELECTOR_DESCRIPTION),
       }),
       annotations: READ_ONLY_ANNOTATIONS,
+      ...drawingMeta,
     },
     async ({ artifactId, version, taskId, project }) => withProject(resolver, project, (ctx) => callHandler('artifact_read', {
       artifactId,
@@ -146,6 +150,7 @@ export function registerArtifactTools(
     'kangentic_artifact_picture',
     {
       description: 'Save a picture of one board as a PNG file you can read or attach, the way the owner\'s Copy image grabs one. It is drawn at the board\'s own width. '
+        + (sendsDesigns ? '' : 'The answer shows you the picture too, so you need not open the file. ')
         + 'Pass artifactId for a saved version or the Original, or path for a file or folder you have not saved yet, so you can check how it draws before you save it. '
         + 'Pass file to picture one HTML file as a board of its own, whether or not canvas.json lists it. '
         + 'Pass selector to cut it to the element a CSS selector finds on the board, or crop for a box in the board\'s own pixels; omit both for the whole board. It writes a file in a Kangentic captures folder inside your working directory, saves no artifact and never touches the clipboard. '
@@ -164,6 +169,7 @@ export function registerArtifactTools(
         project: z.string().optional().describe(PROJECT_SELECTOR_DESCRIPTION),
       }),
       annotations: READ_ONLY_ANNOTATIONS,
+      ...drawingMeta,
     },
     async ({ artifactId, path: sourcePath, version, board, file, width, selector, crop, taskId, project }) => withProject(resolver, project, (ctx) => callHandler('artifact_picture', {
       artifactId,

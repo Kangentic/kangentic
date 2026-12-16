@@ -1,6 +1,6 @@
 import type { SessionManager } from './session-manager';
 import type { SubmissionVerifier } from '../../shared/types';
-import { waitForOutputSettle, type OutputSettleResult } from './output-settle';
+import { drawsNothing, waitForOutputSettle, type OutputSettleResult } from './output-settle';
 import { automatedKeysHoldReason, waitForAutomatedKeysClearance, waitUntilAutomatedKeysClear } from './automated-keys-guard';
 import { isSlashCommand } from './slash-command';
 
@@ -16,7 +16,9 @@ import { isSlashCommand } from './slash-command';
  *   2. chunked writeRaw of `\e[200~payload\e[201~` (1KB chunks with
  *      setImmediate yields - keeps ConPTY's child-side reads atomic)
  *   3. wait for output-settle (data + 250ms idle, capped per-byte,
- *      floored at MIN_GAP_MS for React's commit cycle)
+ *      floored at MIN_GAP_MS for React's commit cycle). For a long paste to
+ *      an agent that declares how it shows one (`longPasteShownAs`), the
+ *      data is that text, and the cap doubles
  *   4. queue write of `\r` + drain (queue path matches what real user
  *      keystrokes take; writeRaw misroutes Enter on Claude Code)
  *   5. wait for submission evidence. The optional `SubmissionVerifier`
@@ -263,10 +265,10 @@ export const EVIDENCE_FIRST_WAIT_MS = 3000;
 /** Shorter retry window: if the first \r got swallowed, the second one
  *  should be processed faster (no paste-commit race). */
 export const EVIDENCE_RETRY_WAIT_MS = 2000;
-/* Worst-case end-to-end budget = MIN_GAP_MS + capMs + EVIDENCE_FIRST_WAIT_MS
+/* Worst-case end-to-end budget = MIN_GAP_MS + settleLimitMs + EVIDENCE_FIRST_WAIT_MS
  * + EVIDENCE_RETRY_WAIT_MS ~= 7s for a small payload, more for large pastes
- * (capMs scales with packet length). `timeoutMs` defaults to the larger of
- * DEFAULT_PASTE_TIMEOUT_MS and capMs + PASTE_TIMEOUT_MARGIN_MS, which keeps it
+ * (the settle scales with packet length). `timeoutMs` defaults to the larger of
+ * DEFAULT_PASTE_TIMEOUT_MS and settleLimitMs + PASTE_TIMEOUT_MARGIN_MS, which keeps it
  * comfortably above this sum. */
 const DEFAULT_PASTE_TIMEOUT_MS = 15000;
 const PASTE_TIMEOUT_MARGIN_MS = 8000;
@@ -274,6 +276,11 @@ const PASTE_TIMEOUT_MARGIN_MS = 8000;
 /** The longest the settle waits for a packet's output, which scales with its length. */
 function settleCapMs(packetLength: number): number {
   return Math.max(SETTLE_CAP_MIN_MS, Math.round(packetLength * SETTLE_CAP_PER_BYTE_MS) + SETTLE_CAP_MIN_MS);
+}
+
+/** The longest the settle waits for the text an agent shows for a long paste (`longPasteShownAs`). */
+function settleLimitMs(packetLength: number): number {
+  return 2 * settleCapMs(packetLength);
 }
 
 /** Strip CR and other C0 controls that would corrupt paste; keep \t and \n. */
@@ -365,11 +372,13 @@ function waitForPasteSettle(
   sessionId: string,
   packetLength: number,
   signal: AbortSignal,
+  shownAs?: RegExp,
 ): Promise<SettleResult> {
   return waitForOutputSettle(sessionManager, sessionId, {
     event: 'data-tap',
     idleMs: OUTPUT_SETTLE_IDLE_MS,
-    capMs: settleCapMs(packetLength),
+    capMs: shownAs ? settleLimitMs(packetLength) : settleCapMs(packetLength),
+    until: shownAs,
     floorMs: MIN_GAP_MS,
     signal,
     abortError: (stage) => {
@@ -456,6 +465,8 @@ function waitForSubmissionEvidence(
       // is a wider change.
       if (Date.now() < tWriteEnter) return;
       const chunk = args[1];
+      // An empty repaint says the agent is alive, not that it took the Enter.
+      if (drawsNothing(chunk)) return;
       if (typeof chunk === 'string') {
         postWriteBytes += chunk.length;
         if (postEnterOutput) postEnterOutput.bytes = postWriteBytes;
@@ -518,8 +529,8 @@ export function createPasteEngine(sessionManager: SessionManager): PasteEngine {
         bracketed,
       );
       const packet = packets.join('');
-      // Past about 20 KB the settle cap alone reaches the 15 s default.
-      const totalTimeoutMs = options.timeoutMs ?? Math.max(DEFAULT_PASTE_TIMEOUT_MS, settleCapMs(packet.length) + PASTE_TIMEOUT_MARGIN_MS);
+      // Past about 5 KB the settle's bound and the margin pass the 15 s default.
+      const totalTimeoutMs = options.timeoutMs ?? Math.max(DEFAULT_PASTE_TIMEOUT_MS, settleLimitMs(packet.length) + PASTE_TIMEOUT_MARGIN_MS);
       const source = options.source ?? 'unknown';
       const verifier = options.verifier;
       const allowAnyDataFallback = options.allowAnyDataFallback ?? true;
@@ -594,7 +605,7 @@ export function createPasteEngine(sessionManager: SessionManager): PasteEngine {
         const writeMs = Date.now() - writeStart;
 
         const settleStart = Date.now();
-        const settle = await waitForPasteSettle(sessionManager, sessionId, packet.length, linkedSignal);
+        const settle = await waitForPasteSettle(sessionManager, sessionId, packet.length, linkedSignal, sessionManager.pasteShownAs(sessionId, safeText.length));
         const settleMs = Date.now() - settleStart;
 
         // Send \r through the queue (not writeRaw). The queue's setImmediate-
@@ -715,7 +726,7 @@ export function createPasteEngine(sessionManager: SessionManager): PasteEngine {
       const start = Date.now();
       const packets = wirePackets(rawPackets, options.bracketed ?? true);
       const totalLength = packets.reduce((total, packet) => total + packet.length, 0);
-      const totalTimeoutMs = options.timeoutMs ?? Math.max(DEFAULT_PASTE_TIMEOUT_MS, settleCapMs(totalLength) + PASTE_TIMEOUT_MARGIN_MS);
+      const totalTimeoutMs = options.timeoutMs ?? Math.max(DEFAULT_PASTE_TIMEOUT_MS, settleLimitMs(totalLength) + PASTE_TIMEOUT_MARGIN_MS);
       const source = options.source ?? 'unknown';
       const timeoutController = new AbortController();
       const timeoutTimer = setTimeout(() => timeoutController.abort(), totalTimeoutMs);

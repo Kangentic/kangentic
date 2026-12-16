@@ -1,0 +1,229 @@
+---
+type: Guide
+title: Artifacts
+description: "The Artifacts view from a first canvas to a published one: opening it, starting a canvas or bringing in a link or a file, looking around, leaving notes with Draw and Select, Edit, the Design agent and its design guide, versions and the Timeline, Copy image, Publish, the view in a window of its own, and what to do when a send, a copy or a publish fails."
+tags: [artifacts, canvas, design, publish]
+sources:
+  - resource: src/renderer/components/artifacts/view/
+  - resource: src/renderer/components/artifacts/publish-toasts.ts
+  - resource: src/renderer/stores/local-artifacts-store.ts
+  - resource: src/main/artifacts/design-agent.ts
+  - resource: src/main/artifacts/first-design-agent.ts
+  - resource: src/shared/artifacts/design-guide.ts
+---
+# Artifacts
+
+An artifact is something a task is built from or has made: a design canvas, a web page, a PDF, a
+picture, a report. The Artifacts view shows a task's artifacts in its window. You look at a design
+there, mark what you want changed, and an agent draws the next version.
+
+Pages and canvases are saved as files in the project, under `.kangentic/artifacts/`. Nothing goes on
+the web until you press **Publish**.
+
+## Open the view
+
+Click **Artifacts** in the task window's header, left of Search. Click it again to go back to the
+terminal. The artifacts pill on a board card opens a page or a canvas straight in the view, and opens
+a link in your default browser. A To Do task opens on its form, and the same button is in the form's
+title bar.
+
+The first time you open the view on a computer, a card names its six features. **Got it**, Escape or
+a click outside puts it away for good.
+
+The view also opens by itself the first time an agent saves an artifact for a task, except in To Do.
+If you are typing in the terminal, it waits until you have paused for three seconds, and the terminal
+keeps the keyboard. If the task is closed, the view is there when you open it next. Hide the view once
+and no later save opens it. You can still ask the agent to show you an artifact, and it switches the
+view to it.
+
+The view goes away when the task moves from one column that runs an agent to another, such as Design
+to Planning, so you see the agent start work. Your notes and what you were typing are there when you
+open it again.
+
+Opening Changes, Browser, the description, the shell or the Workflow panel puts the view away, and
+opening the view puts those away. Escape closes neither the view nor the task window while it shows.
+
+## Start or bring something in
+
+The overview has a card for each artifact, newest change first, then the task's links. A task with
+none shows the same three ways to start:
+
+- **New canvas.** Opens a blank board. Write what you want drawn and send it.
+- **A file.** Drop one or more files anywhere on the view. Any type and any size works. A file dragged
+  out of a web page can be at most 25 MB.
+- **A link.** Paste it with Ctrl+V. Kangentic copies the page, so you can mark it up.
+
+What you bring in is kept as the **Original**. Later versions are built from it, and it never changes
+once there is a v1.
+
+| You bring in | What you see |
+|---|---|
+| A claude.ai Design canvas | Each of its boards, in its own place |
+| A web page, or any other claude.ai page | A copy of the page as one board |
+| A picture, PDF, video or sound | The file, shown or played in the view |
+| Markdown, CSV or TSV | A page, or a table |
+| Other text | The text |
+| Anything else | A card with its name, type and size. The agent can still read the file |
+
+On an SSH project the file is sent to the host. Its card shows how much has crossed, with a
+**Cancel** that keeps nothing.
+
+### A page behind a sign-in
+
+Press **Play** on the copy. The real page opens in the view, and you sign in there. The sign-in is the
+one the task's [Browser pane](task-detail.md#browser-pane) uses. Press Escape, click outside or click
+the **Live** chip to go back, and Kangentic copies the page again, now signed in. Until there is a v1,
+opening the overview copies the page again too. An error page or a sign-in page never replaces a good
+copy. No agent's browser tools can reach this page.
+
+## Look around
+
+A canvas is a column of boards that share one left edge.
+
+| To | Do this |
+|---|---|
+| Pan | Scroll, or hold Space and drag, or drag with the middle button |
+| Zoom | Ctrl and scroll, or Ctrl+Plus and Ctrl+Minus |
+| Go to 100% | Ctrl+0, or click the percentage |
+| Fill the view with the widest board | **Fit width** |
+| See every board at once | **Fit view** |
+| Use a board: click its buttons, play its video | **Play** on the board, or double-click it |
+| Go back to the overview | The button at the left of the artifact's name, or the mouse's back button |
+
+On a Mac, use Cmd for Ctrl. Fit width and Fit view stay on as the window changes size, until you pan or zoom. The overview
+pans and zooms the same way.
+
+Click the artifact's name for **Open in default browser** and **Delete**. Delete removes the Original
+and every version.
+
+## Leave notes
+
+The toolbar at the bottom left has two tools. Press 1 or 2 to switch between them.
+
+- **Draw** is on when a canvas opens. Drag to draw a line or a circle around what you mean.
+- **Select** picks the element you click. Drag a box to pick several elements as one mark, or an empty
+  spot.
+
+Each mark gets a number and a field beside it. Type the note and press Enter to add it. Shift+Enter
+starts a new line, and Escape drops the mark. Click a number to open its note again. Click the lit
+tool to turn it off, and dragging moves the canvas.
+
+The field at the bottom is for the artifact as a whole. Paste or drop pictures into it, and each
+becomes a note of its own. Your notes stack above the field, and a click on one moves the view to its
+mark.
+
+**Send**, Enter or Ctrl+Enter sends everything in one message, with a picture of the board and its
+marks. The fields clear at once, so you can write the next note while the agent works. Several sends
+reach it in order. Notes you have not sent are kept when you close the task or restart Kangentic.
+
+If the agent is paused, your notes wait until it resumes. If it is still starting, it gets them once
+it is up.
+
+## Edit
+
+An artifact with only its Original shows **Edit** beside its name. Edit asks the agent to build v1: a
+copy of the Original it can change, with your notes as its first changes. v1 draws beside the faded
+Original while it is built.
+
+## The Design agent
+
+Without a Design agent, your notes go to the task's own agent. With one, they go to a second agent
+that only draws, so the task's agent keeps coding. Pick it in **Settings > Artifacts > Design agent**,
+or with **Choose agent** in the view when the task has no agent at all. A new install starts with Claude
+here if Claude Code is installed when you add your first project. Pick **Task's agent** there to have the
+task's own agent draw.
+
+- It starts when you open an artifact and runs in the background. It does not count toward Max
+  concurrent sessions.
+- It only draws. A note that asks for a code change gets a drawing of the change. Claude and Droid are
+  refused when they try to edit a file outside their drawing folder.
+- The task's own agent sends it work too. Ask that agent for a mockup, and it passes the request on.
+- The bar under the message field names it, with its model, effort and permissions, and shows whether
+  it is working. Click the bar to see its terminal or answer a question it asks. Drag the drawer's top
+  edge to resize it.
+- It remembers its conversation across a pause and a restart. It ends when you close the task and its
+  turn is done, and starts again when you come back. It forgets the conversation when the task moves
+  to Done or To Do or is deleted.
+- A task in To Do or Done takes no notes for it. The send is refused and your notes stay, so move the
+  task first.
+
+While it works, the task's card shows it working.
+
+### How it lays out a canvas
+
+**Settings > Artifacts > Design guide** holds the text every drawing agent gets. The default asks for:
+
+- the real screen, with each change drawn in place
+- one board per decision, with today's screen headed Current and three options beside it, up to five
+- a code for every option: A1, A2, A3 on the first board, B1, B2 on the next, so you can answer "A2"
+- one option marked **Recommended**
+- a quick sketch first, then a save after each pass, so you watch the canvas come together
+
+Edit the guide and the next message carries the new one. A column can give its agent the guide before
+the first drawing, with `{{design_guide}}` in the column's message.
+
+## Versions
+
+Each turn of the agent makes one version. Its first save in a turn makes v3, and its later saves that
+turn replace v3. A new save moves the view to it.
+
+Click the version beside the name to pick another one, or to delete one. **Delete previous versions**
+removes every version older than the one showing. A share icon marks the version that is on the web.
+
+**Timeline**, at the top right, steps through the versions with a slider, the pictures, or the Left
+and Right arrows. The zoom and the spot hold, so you can see what changed. **Prompt** shows the notes
+that asked for that version. Enter keeps the version you are on, and Escape goes back to the one you
+started from.
+
+A note sent from an older version starts from that version's files. The result is still saved as the
+newest.
+
+## Copy a picture
+
+**Copy** on a board's title row puts that board on the clipboard as a picture, at its own size. To
+copy part of one, pick it with Select, right-click it and choose **Copy image**. A card in the
+overview and a card in the Timeline have Copy image on a right-click too.
+
+## Publish
+
+**Publish** puts the version on screen on the web, through the Design agent. It shows only when the
+Design agent is one that can publish, which today is Claude.
+
+It reads **Publishing v4** while the agent works, which can take half a minute, and you can leave
+meanwhile. Then it reads **Published v4**. Click it to open the page. The tip names the account it was
+published from. The page is private to that account until you share it on claude.ai. If you are
+somewhere else when it ends, a toast tells you, and a click on the toast opens the page.
+
+A canvas goes up as one canvas, with every board in order under its title. A canvas with a board that
+reacts to clicks, keeps moving or plays a video goes up as one page with every board on it instead, so
+those boards still work.
+
+Publish another version, newer or older, and the same link shows it. The link changes only when a
+published canvas gains a board that needs the one-page form. The earlier canvas then stays as it was.
+The Original is never published, and a page you linked never changes.
+
+## In a window of its own
+
+**Open in new window**, left of Maximize in the task's header, moves the whole task into its own
+window, on the same artifact, version and spot. The Artifacts button there switches between the view
+and the agent. Closing that window closes the task.
+
+## When something goes wrong
+
+| What you see | What to do |
+|---|---|
+| A send fails | Your notes come back to the list. Read the reason in the toast, then send again |
+| A picture stays in the message box | It could not reach the host, or the agent has not started. Send again once it runs |
+| "Publish" fails | The toast gives the reason and has **Retry**. The bar at the bottom opens the agent's terminal, where it may have said more |
+| No Publish button | Set the Design agent to Claude in Settings > Artifacts |
+| A copied page shows a sign-in page | Press Play, sign in, and press Escape |
+| claude.ai did not show its boards in time | The earlier copy stays. Open the overview to copy it again |
+| The Design agent has stopped to ask something | Click the bar under the message field and answer in its terminal |
+
+## More
+
+- [Settings > Artifacts](settings.md#artifacts) covers the Design agent, the design guide and what
+  happens to artifacts when a task is done.
+- [Linked artifacts](../integrations/artifacts.md) covers links on a task: how they get there, how
+  they open, and the sites Kangentic recognizes.
+- [Artifact tools](../integrations/mcp-server/artifact-tools.md) covers what agents save and how.

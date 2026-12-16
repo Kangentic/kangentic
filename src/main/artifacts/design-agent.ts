@@ -50,6 +50,7 @@ import { requiresUserInteraction } from '../../shared/activity-engine/activity-s
 import { isLiveSessionStatus } from '../../shared/sessions/session-liveness';
 import { designAgentChoice, designAgentPermission } from '../../shared/artifacts/design-agent-choice';
 import { agentRegistry } from '../agent/agent-registry';
+import type { ArtifactPublishing } from '../agent/shared/artifact-publishing';
 import { resolveShimLaunch } from '../agent/shared/shim-launch';
 import { serializeCliTarget, shellForTarget, toStoredCliTarget } from '../agent/shared/cli-target';
 import { resolveFreshAgentSessionId } from '../agent/shared/fresh-agent-session-id';
@@ -65,6 +66,7 @@ import { AGENT_READY_CEILING_MS } from '../pty/lifecycle/agent-output-tracker';
 import { OPENING_INPUT_WAIT_MS } from '../automations/turn-end/agent-message-delivery';
 import { worktreeSkipBeforeBase } from '../git/worktree-manager';
 import { getProjectRepos } from '../ipc/helpers/project-repos';
+import { sessionOutputPaths } from '../transition-engine/session-paths';
 import { workflowMemoryGate } from '../workflows/workflow-memory-gate';
 import { drawingFolderFor } from './drawing-folder';
 import {
@@ -171,10 +173,10 @@ function chosenDesignAgent(context: IpcContext, projectId: string): string | nul
   return choice ? JSON.stringify(choice) : null;
 }
 
-/** The publish tool of the Design agent Settings names, or null when none is set or it cannot publish. */
-export function designAgentPublishTool(context: IpcContext, projectId: string): string | null {
+/** How the Design agent Settings names publishes, or null when none is set or it cannot. */
+export function designAgentPublishing(context: IpcContext, projectId: string): ArtifactPublishing | null {
   const choice = designChoiceFor(context, projectId);
-  return choice ? agentRegistry.get(choice.agent)?.artifactPublishTool ?? null : null;
+  return choice ? agentRegistry.get(choice.agent)?.artifactPublishing ?? null : null;
 }
 
 /** Whether Settings names a Design agent for a project. */
@@ -268,7 +270,8 @@ function awaitsWorktree(context: IpcContext, project: Project, task: Task): bool
 /**
  * Start a task's Design agent ahead of its first message, as a canvas opens.
  * Skipped on low memory, and for a task in To Do or Done or one whose worktree
- * is not made yet. The first send starts it instead.
+ * is not made yet. The first send starts it instead, except in To Do or Done,
+ * where a send is refused.
  */
 export function warmDesignAgent(context: IpcContext, projectId: string, taskId: string): void {
   const chosen = chosenDesignAgent(context, projectId);
@@ -447,9 +450,9 @@ async function launchDesignAgent(
   const task = repos.tasks.getById(taskId);
   if (!task) throw new RefusalError('That task is gone.');
   const lane = repos.swimlanes.getById(task.swimlane_id);
-  if (lane?.role === 'done') throw new RefusalError('This task is done. Move it out of Done to send the Design agent notes.');
+  if (lane?.role === 'done') throw new RefusalError('The Design agent does not run in Done. Move the task out of Done first.');
   // A To Do task has no worktree, so the agent would draw against the project's own checkout.
-  if (lane?.role === 'todo') throw new RefusalError('This task is in To Do. Move it out of To Do to send the Design agent notes.');
+  if (lane?.role === 'todo') throw new RefusalError('The Design agent does not run in To Do. Move the task out of To Do first.');
 
   // An exited row from an earlier run (it exited on its own, or a host was lost) is replaced.
   for (const stale of designAgentSessionsOf(context, taskId)) await endDesignAgentSession(context, stale.id);
@@ -497,8 +500,8 @@ async function launchDesignAgent(
   // moment it starts; a failure throws to the ARTIFACTS_SEND handler, which rejects, and the
   // Artifacts view shows the reason.
   fs.mkdirSync(sessionDirectory, { recursive: true });
-  const statusOutputPath = path.join(sessionDirectory, 'status.json');
-  const eventsOutputPath = path.join(sessionDirectory, 'activity.json');
+  // The names every session's files have, so the tools that read them find these.
+  const { statusOutputPath, eventsOutputPath } = sessionOutputPaths(sessionDirectory);
 
   let hostFiles: HostFileSync | null = null;
   let spawnCalled = false;
@@ -524,7 +527,7 @@ async function launchDesignAgent(
       // Names its session, which the MCP server answers as the task it designs for.
       mcpServerUrl: appendCallerSession(context.mcpServerHandle.urlForProject(projectId), sessionId),
       mcpServerToken: context.mcpServerHandle.token,
-      // Unset, the adapter's own picks for drawing (Claude: Opus at high), else the CLI's defaults.
+      // Unset, the adapter's own picks for drawing (Claude: Opus at medium), else the CLI's defaults.
       model: choice.model ?? adapter.designModel ?? undefined,
       effort: startedEffort ?? undefined,
       ...(adapter.takesSystemPrompt ? { systemPrompt: DESIGN_AGENT_PROMPT } : {}),
@@ -618,6 +621,7 @@ async function launchDesignAgent(
       await failResume();
       const atInput = await untilEnded(context.sessionManager.awaitInputReady(session.id, OPENING_INPUT_WAIT_MS), signal);
       await failResume();
+      if (atInput) await untilEnded(context.sessionManager.awaitStartupDrawn(session.id, signal), signal);
       const current = context.sessionManager.getSession(session.id);
       if (!current || current.status === 'exited') throw new RefusalError(EXITED_AS_IT_STARTED);
       // An agent that exited and left its shell open, as a resume another adapter's CLI refuses does

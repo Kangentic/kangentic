@@ -11,7 +11,7 @@ import { createChokepointReporter } from '../../analytics/handled-report';
 import type { TaskRepository } from '../../db/repositories/task-repository';
 import { agentPathsForProjectPath, type AgentPaths } from '../../remote/host-paths';
 import { hostAccessFor, type HostAccess } from '../../remote/host-transfer';
-import { DRAWINGS_FOLDER } from '../drawing-folder';
+import { DRAWINGS_FOLDER, PUBLISH_FOLDER_SUFFIX } from '../drawing-folder';
 import { localArtifactFs, type ArtifactFs } from './artifact-fs';
 import { hostArtifactFs } from './host-artifact-fs';
 import { LocalArtifactRefusal, LocalArtifactStore } from './local-artifact-store';
@@ -126,6 +126,7 @@ async function deleteTaskFolder(projectPath: string, taskId: string, stage: stri
     await store.deleteTask(taskId);
     const drawings = artifactFsFor(place, DRAWINGS_FOLDER);
     await drawings.removeTree(drawings.join(drawings.root, taskId));
+    await drawings.removeTree(drawings.join(drawings.root, `${taskId}${PUBLISH_FOLDER_SUFFIX}`));
     return store;
   } catch (error) {
     localArtifactsReporter.report(error, { tags: { stage } });

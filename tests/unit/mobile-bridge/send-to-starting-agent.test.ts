@@ -47,6 +47,7 @@ class StartingSession extends EventEmitter {
   automatedKeysBlocker = () => (this.started ? null : 'the agent has not shown it started');
   automatedKeysScreenBlocker = async () => null;
   expectsTurnAfterSubmit = () => false;
+  pasteShownAs = () => undefined;
   // Both waits can end without the agent's own start signal, so the keys guard is the last check.
   awaitAgentLaunched = async () => true;
   awaitInputReady = async () => true;

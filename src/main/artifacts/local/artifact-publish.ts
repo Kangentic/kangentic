@@ -12,11 +12,13 @@
  * that closes or reloads asks `publishing` and still shows it. It is registered
  * before the paste, so a link that arrives first is still its own. It ends on:
  *
- * - a link from the session (its publish tool's result, or its own message), bound
- *   to the artifact and never added to the task's links (`isArtifactPublishLink`);
- * - a turn end with no link, after a grace for a link read from its message. Only a
- *   turn that began after the paste counts: a turn the agent was already in ends
- *   before it reads the request;
+ * - enough of the publish tool's results naming one link, bound to the artifact and
+ *   never added to the task's links (`isArtifactPublishLink`). A publish can take
+ *   several uploads, so the first link can be a page still missing files: the adapter
+ *   says how many results a whole one takes (`PublishCalls`);
+ * - a turn end short of that, after a grace for a late read. Only a turn that began
+ *   after the paste counts: a turn the agent was already in ends before it reads the
+ *   request. A page left half filled is kept for the next try to fill;
  * - its session ending, or no answer in `PUBLISH_DEADLINE_MS`.
  *
  * The outcome is pushed (`ArtifactPublishEndedEvent`) and carries no text of the
@@ -25,9 +27,10 @@
 
 import { RefusalError } from '../../../shared/error-reporting/refusal';
 import { artifactPlatformOf } from '../../../shared/artifacts/artifact-platforms';
-import type { ArtifactPublishEndedEvent, ArtifactPublishFailure, ArtifactPublishing } from '../../../shared/types';
+import type { ArtifactPublishEndedEvent, ArtifactPublishFailure, ArtifactPublishing, LocalArtifact, LocalArtifactPublishedForm } from '../../../shared/types';
 import { buildPublishMessage } from './artifact-messages';
 import type { LocalArtifactStore } from './local-artifact-store';
+import type { PublishBuild } from './publish-build';
 import type { PublishToolOutcome } from './artifact-publish-report';
 
 /** No link and no turn end by then: the agent is stuck, or answered somewhere we cannot read. */
@@ -48,10 +51,18 @@ export interface PublishRequest {
   artifactId: string;
   version: number;
   store: LocalArtifactStore;
-  /** The publish tool of the Design agent Settings names, or null when it has none or none is set. */
-  publishTool: string | null;
+  /** Write the files for the Design agent to upload, or null when the one Settings names cannot publish or none is set. */
+  build: ((artifact: LocalArtifact, unfinished: UnfinishedPage | null) => Promise<PublishBuild>) | null;
   /** The Design agent's session, started when there is none; null when no Design agent is set. */
   designAgentSession: () => Promise<string | null>;
+}
+
+/** A page a Publish made and did not finish filling. */
+export interface UnfinishedPage {
+  url: string;
+  form: LocalArtifactPublishedForm;
+  /** What it was to hold: some of it may be there. */
+  files: string[];
 }
 
 /** A link to write: the Publish it ends and the page. */
@@ -62,6 +73,8 @@ export interface BoundPublish {
   version: number;
   store: LocalArtifactStore;
   url: string;
+  form: LocalArtifactPublishedForm;
+  files: string[];
   accountId: string | null;
 }
 
@@ -96,8 +109,11 @@ interface PendingPublish {
   artifactName: string;
   version: number;
   store: LocalArtifactStore;
-  previousUrl: string | null;
-  submittedAt: number;
+  /** What was written for the agent to upload, and when it was asked to. Null until then. */
+  build: PublishBuild | null;
+  submittedAt: number | null;
+  /** How many results named each link so far. */
+  results: Map<string, number>;
   confirmed: boolean;
   /** A turn that began after the paste ended before the paste was confirmed. */
   turnEndedEarly: boolean;
@@ -135,6 +151,9 @@ export function createArtifactPublisher(deps: ArtifactPublisherDeps): ArtifactPu
    * link can still come, and a new Publish then would take it for another artifact.
    */
   const finishingTimedOut = new Set<string>();
+  /** The page each artifact's last Publish left unfinished, so the next one fills it and leaves no stray behind. */
+  const unfinished = new Map<string, UnfinishedPage>();
+  const artifactKey = (record: { projectId: string; taskId: string; artifactId: string }): string => `${record.projectId}:${record.taskId}:${record.artifactId}`;
 
   const settle = (record: PendingPublish): boolean => {
     if (pending.get(record.sessionId) !== record) return false;
@@ -157,6 +176,8 @@ export function createArtifactPublisher(deps: ArtifactPublisherDeps): ArtifactPu
   const fail = (record: PendingPublish, failure: ArtifactPublishFailure): void => {
     if (!settle(record)) return;
     if (failure === 'timed-out') finishingTimedOut.add(record.sessionId);
+    const [url] = record.results.keys();
+    if (url !== undefined && record.build && url !== record.build.previousUrl) unfinished.set(artifactKey(record), { url, form: record.build.form, files: record.build.files });
     if (failure === 'no-link' || failure === 'timed-out') deps.reportNoLink(record.sessionId, failure, record.publishTool);
     deps.ended({ ...fields(record), outcome: 'failed', failure });
   };
@@ -171,7 +192,7 @@ export function createArtifactPublisher(deps: ArtifactPublisherDeps): ArtifactPu
 
   return {
     async publish(request) {
-      if (!request.publishTool) throw new RefusalError(NO_PUBLISHING_AGENT);
+      if (!request.build) throw new RefusalError(NO_PUBLISHING_AGENT);
       if (inFlight(request.projectId, request.taskId, request.artifactId)) throw new RefusalError(ALREADY_PUBLISHING);
       const artifact = await request.store.get(request.taskId, request.artifactId);
       if (!artifact) throw new RefusalError('That artifact is gone.');
@@ -190,8 +211,9 @@ export function createArtifactPublisher(deps: ArtifactPublisherDeps): ArtifactPu
         artifactName: artifact.name,
         version: request.version,
         store: request.store,
-        previousUrl: artifact.published?.url ?? null,
-        submittedAt: deps.now(),
+        build: null,
+        submittedAt: null,
+        results: new Map(),
         confirmed: false,
         turnEndedEarly: false,
         publishTool: 'not_seen',
@@ -200,7 +222,11 @@ export function createArtifactPublisher(deps: ArtifactPublisherDeps): ArtifactPu
       };
       pending.set(sessionId, record);
       try {
-        await deps.submit(sessionId, buildPublishMessage(artifact, request.version, request.publishTool, deps.briefFor(sessionId)));
+        record.build = await request.build(artifact, unfinished.get(artifactKey(record)) ?? null);
+        // Its agent exited while the files were written, which its end already said.
+        if (pending.get(sessionId) !== record) return;
+        record.submittedAt = deps.now();
+        await deps.submit(sessionId, buildPublishMessage(artifact, request.version, record.build.calls.lines, deps.briefFor(sessionId)));
       } catch (caught) {
         settle(record);
         throw caught;
@@ -226,18 +252,27 @@ export function createArtifactPublisher(deps: ArtifactPublisherDeps): ArtifactPu
 
     onLinks(sessionId, urls) {
       const record = pending.get(sessionId);
-      if (!record) return;
+      // A link before the request went in is of something else the agent published.
+      if (!record?.build || record.submittedAt === null) return;
+      const { previousUrl, calls, form, files } = record.build;
       const links = urls.filter(isPublishedPageLink);
       if (links.length === 0) {
         if (urls.length > 0) record.publishTool = 'unrecognised_link';
         return;
       }
-      const url = record.previousUrl !== null && links.includes(record.previousUrl) ? record.previousUrl : links[0];
+      const url = previousUrl !== null && links.includes(previousUrl) ? previousUrl : links[0];
+      const results = (record.results.get(url) ?? 0) + 1;
+      record.results.set(url, results);
+      if (results < (url === previousUrl ? calls.resultsToUpdate : calls.resultsToCreate)) {
+        record.publishTool = 'unfinished';
+        return;
+      }
       if (!settle(record)) return;
+      unfinished.delete(artifactKey(record));
       const sessionLinks = bound.get(sessionId) ?? new Set<string>();
       sessionLinks.add(url);
       bound.set(sessionId, sessionLinks);
-      deps.bind({ ...fields(record), store: record.store, url, accountId: deps.accountOf(sessionId) }).then(
+      deps.bind({ ...fields(record), store: record.store, url, form, files, accountId: deps.accountOf(sessionId) }).then(
         () => deps.ended({ ...fields(record), outcome: 'published', url }),
         (error: unknown) => { // report-ok: deps.report is artifactPublishReporter, a chokepoint reporter bound in artifact-publish-wiring.ts
           deps.report(error, 'bind');
@@ -256,7 +291,7 @@ export function createArtifactPublisher(deps: ArtifactPublisherDeps): ArtifactPu
       const record = pending.get(sessionId);
       if (!record) return;
       // The turn the agent was in when the request arrived: it has not read it yet.
-      if (turnStartedAt !== null && turnStartedAt < record.submittedAt) return;
+      if (record.submittedAt === null || (turnStartedAt !== null && turnStartedAt < record.submittedAt)) return;
       if (!record.confirmed) {
         record.turnEndedEarly = true;
         return;

@@ -10,6 +10,13 @@ sources:
   - resource: src/main/artifacts/local/local-artifact-store.ts
   - resource: src/main/artifacts/local/artifact-publish.ts
   - resource: src/main/artifacts/local/artifact-publish-wiring.ts
+  - resource: src/main/artifacts/local/publish-build.ts
+  - resource: src/main/artifacts/local/drawn-boards.ts
+  - resource: src/main/artifacts/local/flat-board.ts
+  - resource: src/main/artifacts/local/stacked-page.ts
+  - resource: src/main/agent/shared/artifact-publishing.ts
+  - resource: src/main/agent/adapters/claude/artifact-publishing.ts
+  - resource: src/main/agent/adapters/claude/design-canvas.ts
   - resource: src/main/artifacts/local/artifact-source-files.ts
   - resource: src/main/artifacts/local/pane-original.ts
   - resource: src/main/artifacts/local/artifact-originals.ts
@@ -37,6 +44,7 @@ sources:
   - resource: src/main/artifacts/local/board-pick.ts
   - resource: src/main/artifacts/local/artifact-actions.ts
   - resource: src/main/artifacts/local/artifact-still.ts
+  - resource: src/main/artifacts/local/picture-size.ts
   - resource: src/renderer/components/artifacts/artifacts-first-save.ts
   - resource: src/renderer/components/artifacts/view/artifact-notes-model.ts
 ---
@@ -103,6 +111,9 @@ becomes an Original (`src/main/artifacts/local/file-originals.ts`):
 | Any other UTF-8 text (code, JSON, YAML, logs) | Text. JSON is indented |
 | Anything else, a TIFF included, or a picture or video the app cannot decode | A card with its type, name and size |
 | A text, table, notebook or Office file over 25 MB, or an HEIC over 200 MB or 64 megapixels | The same card: drawing it would hold it all in memory. The file is kept whole beside it |
+
+A PDF takes no marks and its card has no picture. Publish is not offered on one, because a published
+page runs no PDF viewer and would be empty.
 
 An agent cannot read a Word, Excel or PowerPoint file, so each also gets `readable.md` beside it: the
 same headings, text, tables and notes as Markdown. Its pictures are files in `pictures/`, which the
@@ -198,8 +209,9 @@ opens on every computer.
 The version is written into a staging folder and renamed in whole, then `artifact.json` is
 updated, so a reader never sees half a version. Saves of one artifact run one at a time, and a
 task's new artifacts are made one at a time, so the 50-artifact count holds. The answer
-names the artifact id, the version and its folder where the agent runs, and the task's
-`local_artifacts` index is rewritten so the card and an open Artifacts view update. When that index
+names the artifact id, the version and its folder where the agent runs. When every file is the same
+as in the version before it, the answer says so, so an agent that saved the wrong folder finds out.
+The task's `local_artifacts` index is rewritten so the card and an open Artifacts view update. When that index
 write fails after the version is on disk, the save still answers success (a retry would make a
 second version), and the next list rewrites the index from disk.
 
@@ -209,17 +221,35 @@ which the view's Timeline shows. A save that replaces a version leaves its promp
 could not be written never stop the send.
 
 A version published from the Artifacts view is kept in `artifact.json` as `published`: the page's
-link, the version on it, the account the Design agent ran on, and when. The Design agent publishes
-it with its adapter's publish tool (`artifactPublishTool`), copying the version's files unchanged
-into `.kangentic/drawings/<taskId>/publish-v<N>/` first. A canvas goes up as one page that links
-each board. The request is fixed English, makes no version and is never a `pendingPrompt`. The link
-the agent answers with is bound to that artifact, matched to the request by its session, and is
-never added to the task's links. A republish passes the `published` link as the page to update, so
-the link stays the same. It never passes the link an Original was copied from: Publish always makes
-a page of its own. Writes that save a version or delete one keep `published`, and setting it leaves
-`updatedAt` alone. One Publish runs per Design agent at a time. It fails when the turn that read the
-request ends with no link from the publish tool (after a 5 second grace), when the agent's session
-ends, or after 10 minutes.
+link, the version on it, the account the Design agent ran on, when, its `form` (`page` or `canvas`)
+and the files it holds. Kangentic writes every file to upload into
+`.kangentic/drawings/<taskId>-publish/<artifactId>-v<N>/` where the Design agent runs, on the host for an
+SSH project, and clears `<taskId>-publish/` first (`publish-build.ts`). The request then lists the exact calls of the agent's publish tool, from its
+adapter's `artifactPublishing`, so the agent uploads and draws nothing. The request is fixed
+English, makes no version and is never a `pendingPrompt`. What goes up depends on the artifact:
+
+- **A page** goes up as its own files.
+- **A canvas goes up as one canvas** when the adapter can draw one (`canvasFiles`). Claude's uses
+  claude.ai's Design canvas, so every board is there in order with its title and background. Each
+  board is read out of a hidden viewer page after its scripts have run, and its styles, pictures and
+  fonts become files beside it (`drawn-boards.ts`, `flat-board.ts`). Claude's adapter writes the fonts
+  into the board instead, because claude.ai refuses a font file beside one.
+- **Any other canvas goes up as one page** with every board under its title, each in its own frame
+  (`stacked-page.ts`), which follows the board's height as the view does. One board is enough to send the whole canvas there: one whose script reacts
+  or keeps moving (a listener, a timer, an animation), one with an inline handler, a frame, a
+  `<canvas>`, a video or a sound, one under 40 or over 8000 pixels on a side, or a file past 16 MB.
+
+A republish updates the same page, so the link stays the same, and takes away files the new version
+no longer holds. claude.ai cannot turn a page into a canvas or back. So a canvas that once went up as
+one page stays one page, on its link, whatever its boards hold later. One that went up as a canvas
+and gains a board that needs the page gets a new link, and the earlier canvas stays as it was. So does
+a canvas published before it had a `form`, when a canvas was a page of links. Publish never passes the link an Original was copied
+from: it always makes a page of its own. The link the agent answers with is bound to that artifact,
+matched to the request by its session, and is never added to the task's links. It counts once every
+upload has answered with it. When some did not, the Publish fails, and the next try fills that same
+page. Writes that save a version or delete one keep `published`, and setting it leaves `updatedAt`
+alone. One Publish runs per Design agent at a time. It fails when the turn that read the request ends
+short of that (after a 5 second grace), when the agent's session ends, or after 10 minutes.
 
 A task's artifacts are removed when the task is deleted (from the board, in bulk, by an agent's
 `kangentic_delete_task`) and when it is sent back to the Backlog. A move to Done removes them only
@@ -273,8 +303,9 @@ can still both write. A `path` is refused: a screenshot is a file the agent can 
 ## kangentic_artifact_list
 
 List a task's local artifacts: each one's id, name, kind (`page` or `canvas`), its versions with
-their sizes and save times, and its Original when there is one. Takes `taskId`, defaulting to the
-caller's task.
+their sizes and save times, and its Original when there is one. An artifact with only its Original is
+listed as what that is: a canvas, a page, or the file's own kind, such as `image` or `pdf`. Takes
+`taskId`, defaulting to the caller's task.
 
 ## kangentic_artifact_read
 
@@ -328,6 +359,17 @@ folder's HTML files.
 or a site: the file's `frame-ancestors` and the board's own policy refuse it, and the frame stays
 blank. The still page collects each subframe's failed load (`withArtifactStillPage`), and the reply
 names them and says to put the frame's markup in the board itself. `data.failedFrames` lists them.
+
+**The answer shows the picture.** An agent that draws gets the PNG's path and the picture itself
+(`shownPicture`, `src/main/artifacts/local/shown-picture.ts`), scaled down when it is large, so the
+agent does not spend a second call reading the file. A task's own agent whose Design agent draws gets
+the path alone, since it only passes the picture on.
+
+**Taken as soon as the board is drawn.** The hidden page loads only the board it pictures. Main asks
+that board's own frame when its fonts, images and entrance animations are done (`boardDrawn`,
+`artifact-still.ts`), and takes the picture then. A board with scripts, frames or videos of its own
+cannot say when it is done, so it gets the full 700 ms. Measured on the same 44 artifacts,
+all their card pictures went from 38.7 s to about 11 s, and a plain board from about 1 s to 0.15 s.
 
 **One at a time.** Every picture, a card's and the Timeline's included, is drawn in one queue
 (`inCaptureOrder`), each in a hidden page of its own. Ten drawn at once made Chromium fail one
@@ -405,9 +447,9 @@ or an Edit whose paste failed. The next note then carries the guide again.
 The built-in guide names the tools by their real names, and
 `tests/unit/agent-text-tool-names.test.ts` fails on a `kangentic_*` name in the guide, the Design
 agent's prompt, the server instructions or a `kangentic.json` message that no tool is registered
-under. It asks for a canvas built in passes: a first save within a few minutes, with every board's
-headings, wells and options as plain boxes, then a save after each pass that changes what the owner
-sees. Each pass builds on the files the last one saved. Saves in one turn replace that turn's
+under. It asks for a canvas built in passes. The first save is a sketch made after one look at the
+screen: every board's headings, wells and options as plain boxes. The long reading comes after it,
+then a save after each pass that changes what the owner sees. Each pass builds on the files the last one saved. Saves in one turn replace that turn's
 version, so the owner watches one version improve. It asks for one check of the render with
 `kangentic_artifact_picture`, on the last pass, with one picture per board. The first local canvas
 run (#1447) saved first after 19 minutes and took 26 pictures, which is what the paragraph answers.
@@ -434,9 +476,28 @@ first save was the plain-box pass the guide asks for. At medium the agent drew f
 before its first save. Both canvases have four boards. The high run drew each window at full
 width with Current and three options per decision. The medium run drew its windows narrower, gave
 one decision a fourth option, and left one board unchecked after its last change. One run at each
-effort is an indication, not a ranking. The owner picked high as the default from them
-(`AgentAdapter.designEffort` on the Claude adapter), and `artifacts.designAgent.effort` still sets
-any other level.
+effort is an indication, not a ranking. High was the default from these two until the speed measurement below.
+
+**Measured again for speed (2026-12-16).** Three prompts went to three fresh tasks at each
+level, all on Opus 5.5: draw a one-decision canvas, change a button from a note, and add a second
+option to a board. Times are the means of three runs, from the send to the end of the turn:
+
+| | Before, medium | Now, low | Now, medium | Now, high |
+|---|---|---|---|---|
+| First sketch of a canvas | 57 s | 54 s | 42 s | 43 s |
+| Canvas finished | 142 s | 129 s | 149 s | 178 s |
+| Small note | 16.5 s | 15.0 s | 12.7 s | 23.0 s |
+| Second option | 30.5 s | 25.0 s | 27.6 s | 32.0 s |
+
+Runs vary a lot: the three finished canvases at medium took 115, 120 and 210 s. "Now" is three
+changes together. The artifact tools are loaded from the start (`anthropic/alwaysLoad`), a message
+names the drawing folder and the board files and asks for the copy, the edits and the save in one
+response (`AgentAdapter.runsCallsInOrder`), and the guide asks for the sketch first. The finished
+canvases at the three levels were not visibly different, so medium is the default
+(`AgentAdapter.designEffort` on the Claude adapter): it sketches as soon as high, finishes sooner
+and answers a note in about half the time. A four-board brief at medium was sketched in 32 s and
+finished in 3 min 44 s, each screen at full width. `artifacts.designAgent.effort` still sets any
+other level.
 
 Each Design agent session's cost is now kept in the
 [`design_agent_usage` table](../../database/session-tables.md#design_agent_usage-table). No total

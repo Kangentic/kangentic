@@ -78,7 +78,7 @@ Seven standalone Node.js scripts in `src/main/agent/`. Hooks and the status line
 
 ## `design-edit-bridge.js`
 
-- **Hook point:** a `PreToolUse` entry registered only for a [Design agent](../../user-guide/task-detail.md) (`CommandOptions.editFolders`), matcher the adapter's own `fileChangeTools`: Claude's `Edit|Write|MultiEdit|NotebookEdit` and Droid's `Create|Edit|ApplyPatch`. When the task's own agent draws, nothing is registered and nothing is refused.
+- **Hook point:** a `PreToolUse` entry registered only for a [Design agent](../../user-guide/artifacts.md#the-design-agent) (`CommandOptions.editFolders`), matcher the adapter's own `fileChangeTools`: Claude's `Edit|Write|MultiEdit|NotebookEdit` and Droid's `Create|Edit|ApplyPatch`. When the task's own agent draws, nothing is registered and nothing is refused.
 - **Input:** the hook payload on stdin, and a base64 spec (`DesignEditHookSpec` in `src/main/agent/shared/design-edit-hook.ts`): the watched tools and the argument that names each one's file, the folders it may write in, how the CLI writes paths, and the reply.
 - **Allows** a file inside the drawing folder (`.kangentic/drawings/<task id>` in the agent's folder) or the machine's temp folder, where agents keep scratch files. A path is resolved before it is compared, so `..` cannot leave the folder, and Windows paths compare in any case. A project kept inside the temp folder leaves that folder closed.
 - **Output:** for any other file, the CLI's deny with the reason "You only draw. Write the drawing in <folder>, then save it with kangentic_artifact_save." It fails closed: a payload it cannot read, or a watched call that names no file, is refused too.

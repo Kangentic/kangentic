@@ -74,6 +74,7 @@ const state = vi.hoisted(() => ({
 
 const capturedHandlers = new Map<string, (...args: unknown[]) => unknown>();
 
+vi.mock('../../src/main/artifacts/first-design-agent', () => ({ chooseFirstDesignAgent: vi.fn(async () => {}) }));
 vi.mock('electron', () => ({
   ipcMain: {
     handle: vi.fn((channel: string, handler: (...args: unknown[]) => unknown) => {
@@ -339,6 +340,7 @@ vi.mock('../../src/main/ipc/helpers/recovery-report', async (importOriginal) => 
 // Import under test (after all vi.mock declarations)
 // ---------------------------------------------------------------------------
 
+import { chooseFirstDesignAgent } from '../../src/main/artifacts/first-design-agent';
 import { refreshIssueLinkTitles } from '../../src/main/issue-links/issue-link-refresh';
 import { announceTaskBoardChange } from '../../src/main/ipc/helpers/task-write-announce';
 import { reportRecoveryPassFailure } from '../../src/main/ipc/helpers/recovery-report';
@@ -1196,6 +1198,8 @@ describe('PROJECT_OPEN cold-open block (registerProjectHandlers)', () => {
     // The creation itself is counted here: adding a folder is the common way
     // to create a project and it never reaches PROJECT_CREATE.
     expect(vi.mocked(trackEvent)).toHaveBeenCalledWith('project_create');
+    // A new install's first project is when its Design agent is chosen.
+    expect(chooseFirstDesignAgent).toHaveBeenCalledWith(context);
 
     // The next open (the same id, now registered) is the first real view.
     context.projectRepo.list.mockReturnValue([project]);

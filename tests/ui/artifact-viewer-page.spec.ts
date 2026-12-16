@@ -24,9 +24,12 @@ import { test, expect, type Frame, type Page, type Route } from '@playwright/tes
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { PNG } from 'pngjs';
 import { MOUSE_BACK_BUTTON, type ViewerEvent, type ViewerShowResult, type ViewerViewState } from '../../src/shared/artifacts/artifact-viewer-protocol';
 import { MAX_ZOOM, MIN_ZOOM } from '../../src/artifact-viewer/view-math';
 import { boardHeightReporter } from '../../src/artifact-viewer/board-height-reporter';
+import { convertFile } from '../../src/main/artifacts/local/file-originals';
+import { PAGE_HEIGHT, PAGE_WIDTH, pictureSize } from '../../src/main/artifacts/local/picture-size';
 
 const { buildArtifactViewer } = require('../../scripts/build-artifact-viewer.js') as {
   buildArtifactViewer: (projectDir: string, options?: { outDir?: string }) => Promise<string>;
@@ -286,6 +289,30 @@ test.describe('Canvas viewer page', () => {
     await test.step('contain: paint crops with overflow left visible', async () => {
       expect(await reported(`<div style="height:300px;contain:paint">${tall()}</div>`)).toBe(300);
     });
+  });
+
+  test('a file\'s page keeps as much space under what it shows as over it', async ({ page }) => {
+    for (const [fileName, selector, bytes] of [
+      ['Release bundle.zip', '.card', Buffer.from([0x50, 0x4b, 0x03, 0x04, 0])],
+      ['Chime.mp3', 'audio', Buffer.from([0])],
+      ['Orders.csv', '.grid', Buffer.from('a,b\n1,2\n')],
+    ] as const) {
+      const entry = convertFile(fileName, bytes).files.find((file) => file.path === 'index.html');
+      if (!entry || !('bytes' in entry)) throw new Error(`no page for ${fileName}`);
+      // The player stays: a file that cannot play swaps it for the card.
+      const html = entry.bytes.toString('utf8').replace(/ onerror="[^"]*"/, '').replace('</body>', `${boardHeightReporter('*')}</body>`);
+      await page.setContent('<iframe style="width:800px;height:900px;border:0"></iframe>');
+      const height = await page.locator('iframe').evaluate((frame: HTMLIFrameElement, source) => new Promise<number>((resolve) => {
+        addEventListener('message', (event) => { if (event.data?.kngBoardHeight) resolve(event.data.kngBoardHeight); });
+        frame.srcdoc = source;
+      }), html);
+      const box = await page.frameLocator('iframe').locator(selector).evaluate((element) => {
+        const rect = element.getBoundingClientRect();
+        return { top: rect.top, bottom: rect.bottom };
+      });
+      expect(box.top, fileName).toBeGreaterThan(0);
+      expect(Math.abs(height - box.bottom - box.top), fileName).toBeLessThanOrEqual(1);
+    }
   });
 
   test('a board wider than the view keeps its Play on screen, and Play makes it live', async ({ page }) => {
@@ -1313,6 +1340,75 @@ test.describe('Canvas viewer page', () => {
     expect(Math.abs(drawnHeight - (STARTING_HEIGHT * viewWidth) / BOARD_WIDTH)).toBeLessThan(2);
   });
 
+  test('a picture of a dark board ends on the board, with no white row under it', async ({ page }) => {
+    test.setTimeout(45_000);
+    const width = 1440;
+    // 905 rows at 1440 wide are 804.4 at the page's 1280, which rounded up twice to 906.
+    // Chromium ends a 905.4px element at row 905, which the board reported as 906.
+    const boards = {
+      'a dark page': '<body style="margin:0;background:#111827"><div style="height:905px"></div>',
+      'a dark element with a part pixel': '<body style="margin:0"><div style="height:905.4px;background:#111827"></div>',
+    };
+    let body = '';
+    await serveViewer(page, (_version, route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ boards: [{ file: 'dark.html', title: 'Dark', width }] }) }));
+    await page.route(`${ORIGIN}/a/${TOKEN}/v1/dark.html`, (route) => route.fulfill({ status: 200, contentType: CONTENT_TYPES['.html'], body: `<!doctype html><html>${body}${boardHeightReporter('*')}</body></html>` }));
+    for (const [name, purpose] of Object.keys(boards).flatMap((board) => [[board, 'copy'], [board, 'board']] as [keyof typeof boards, 'copy' | 'board'][])) {
+      body = boards[name];
+      await page.setViewportSize({ width: PAGE_WIDTH, height: PAGE_HEIGHT });
+      await gotoViewer(page, `?a=${TOKEN}&v=1&still=1`);
+      const root = page.locator('html');
+      await expect(root).toHaveAttribute('data-still', 'ready', { timeout: 10_000 });
+      const size = pictureSize(purpose, Number(await root.getAttribute('data-still-height')), Number(await root.getAttribute('data-still-width')));
+      if (purpose === 'copy') expect(size).toEqual({ width, height: 905 });
+      await page.setViewportSize(size);
+      // The bottom row, read once the page is drawn at its new size.
+      await expect.poll(async () => {
+        const image = PNG.sync.read(await page.screenshot({ clip: { x: 0, y: size.height - 1, width: size.width, height: 1 } }));
+        return [...image.data.subarray(0, 3)];
+      }, { message: `${name}, ${purpose}`, timeout: 10_000 }).toEqual([0x11, 0x18, 0x27]);
+    }
+  });
+
+  test('a card\'s picture of a short board shows that board alone, on its own color', async ({ page }) => {
+    test.setTimeout(45_000);
+    const colors: Record<string, string> = { 'first.html': 'rgb(17, 24, 39)', 'second.html': 'rgb(200, 30, 30)' };
+    const boards = Object.keys(colors).map((file) => ({ file, title: 'A title over the board', width: BOARD_WIDTH }));
+    await serveViewer(page, (_version, route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ boards }) }));
+    await page.route((url) => isArtifactHost(url) && path.basename(url.pathname) in colors, (route) => route.fulfill({
+      status: 200,
+      contentType: CONTENT_TYPES['.html'],
+      body: `<!doctype html><html><body style="margin:0;background:${colors[path.basename(new URL(route.request().url()).pathname)]}"><div style="height:80px"></div>${boardHeightReporter('*')}</body></html>`,
+    }));
+    await page.setViewportSize({ width: PAGE_WIDTH, height: PAGE_HEIGHT });
+    for (const [index, file] of Object.keys(colors).entries()) {
+      await gotoViewer(page, `?a=${TOKEN}&v=1&still=1&b=${index}`);
+      await expect(page.locator('html')).toHaveAttribute('data-still', 'ready', { timeout: 10_000 });
+      // No other board is loaded for it: a long canvas made each picture wait for all of them.
+      await expect(page.locator('section.board iframe')).toHaveCount(1);
+      // Every pixel is the board's color: no title row, no board above or below, no white. Two steps
+      // of 255 is what blending the board's edge with the same color rounds to.
+      const wanted = (colors[file].match(/\d+/g) ?? []).map(Number);
+      await expect.poll(async () => {
+        const { data } = PNG.sync.read(await page.screenshot());
+        const others = new Set<string>();
+        for (let offset = 0; offset < data.length; offset += 4) {
+          const pixel = [data[offset], data[offset + 1], data[offset + 2]];
+          if (pixel.some((channel, index) => Math.abs(channel - wanted[index]) > 2)) others.add(pixel.join(', '));
+        }
+        return [...others];
+      }, { message: file, timeout: 10_000 }).toEqual([]);
+    }
+  });
+
+  test('a picture page that names no board loads every one for a Publish, and one past the last board fails', async ({ page }) => {
+    test.setTimeout(30_000);
+    await serveViewer(page);
+    await gotoViewer(page, `?a=${TOKEN}&v=1&still=1`);
+    await expect(page.locator('section.board iframe')).toHaveCount(2);
+    await gotoViewer(page, `?a=${TOKEN}&v=1&still=1&b=99`);
+    await expect(page.locator('html')).toHaveAttribute('data-still', 'failed', { timeout: 10_000 });
+  });
+
   test('beside the Original: a version shows it as a still next to its own boards, and the next show drops it', async ({ page }) => {
     test.setTimeout(30_000);
     await openViewer(page);
@@ -1440,14 +1536,15 @@ test.describe('Canvas viewer page', () => {
       await expect(box).toHaveCSS('background-color', DARK);
     });
 
-    await test.step('a picture\'s page keeps its white', async () => {
-      pageHtml = `<body style="margin:0">${fill(`background:${DARK}`)}`;
+    await test.step('a picture of a page with no color is white, as a browser shows it', async () => {
+      pageHtml = `<body style="margin:0">${fill('')}`;
       await gotoViewer(page, `?a=${TOKEN}&v=1&still=1`);
       await expect(page.locator('html')).toHaveAttribute('data-still', 'ready', { timeout: 10_000 });
       // The page's color is posted right after its height; a later message from the same frame is read after both.
       await postFromFrame(await boardFrame(page, 0), { kngBoardHeight: 950 });
       await expect(page.locator('section.board iframe').first()).toHaveCSS('height', '950px');
       await expect(box).toHaveCSS('background-color', WHITE);
+      await expect(page.locator('#canvas')).toHaveCSS('background-color', WHITE);
     });
   });
 });

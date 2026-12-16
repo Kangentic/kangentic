@@ -238,10 +238,16 @@ describe('acceptBoardHeight', () => {
   it('takes a taller report and ignores one that is the same height or not a number', () => {
     expect(acceptBoardHeight(start, 1400)).toEqual({ height: 1400, changes: 1, lastChange: 900 });
     expect(acceptBoardHeight(start, 500)).toBeNull();
-    expect(acceptBoardHeight(start, 501)).toBeNull();
     expect(acceptBoardHeight(start, '900')).toBeNull();
     expect(acceptBoardHeight(start, Number.POSITIVE_INFINITY)).toBeNull();
     expect(acceptBoardHeight(start, 10 ** 9)?.height).toBe(MAX_BOARD_HEIGHT);
+  });
+
+  it('takes a first report one pixel off, ignores a later one, and still follows a real change after it', () => {
+    const first = acceptBoardHeight(start, 499);
+    expect(first).toEqual({ height: 499, changes: 1, lastChange: 0 });
+    expect(first ? acceptBoardHeight(first, 498) : 'unreached').toBeNull();
+    expect(first ? acceptBoardHeight(first, 300) : null).toEqual({ height: 300, changes: 2, lastChange: -199 });
   });
 
   it('shrinks to a short drawing, so a card on a wide board leaves no empty frame under it', () => {
@@ -269,6 +275,11 @@ describe('acceptBoardHeight', () => {
     const second = first ? acceptBoardHeight(first, 200) : null;
     expect(second).toEqual({ height: 400, changes: MAX_BOARD_HEIGHT_CHANGES, lastChange: -400 });
     expect(second ? acceptBoardHeight(second, 900) : 'unreached').toBeNull();
+  });
+
+  it('takes a second shrink the content made by itself, such as a web font that loads late', () => {
+    const first = acceptBoardHeight({ height: 800, changes: 0, lastChange: 0 }, 400);
+    expect(first ? acceptBoardHeight(first, 360, true) : null).toEqual({ height: 360, changes: 2, lastChange: -40 });
   });
 
   it('stops after the cap on changes', () => {

@@ -625,8 +625,9 @@ msgid "Kangentic does not know the agent \"{agentName}\"."
 msgstr "Kangentic, \"{agentName}\" aracısını tanımıyor."
 
 #: src/main/remote/remote-board-config.ts
+#, fuzzy
 msgid "kangentic.json could not be applied, so the board loaded from the local database. {reason}"
-msgstr ""
+msgstr "kangentic.json uygulanamadı, bu nedenle pano yerel veritabanından yüklendi. {reason}"
 
 #: src/main/config/board-config-manager.ts
 #, fuzzy
@@ -689,8 +690,9 @@ msgid "kangentic.json has no columns defined."
 msgstr "kangentic.json dosyasında tanımlı sütun yok."
 
 #: src/main/remote/remote-board-config.ts
+#, fuzzy
 msgid "kangentic.json has not been read from the host yet."
-msgstr ""
+msgstr "kangentic.json henüz ana makineden okunmadı."
 
 #: src/main/config/board-config-manager.ts
 #, fuzzy
@@ -698,8 +700,9 @@ msgid "kangentic.json holds automations this build cannot read, so board edits a
 msgstr "kangentic.json bu sürümün okuyamadığı otomasyonlar içeriyor, bu nedenle dosya düzeltilene kadar pano düzenlemeleri bu dosyaya kaydedilmez."
 
 #: src/main/remote/remote-board-config.ts
+#, fuzzy
 msgid "kangentic.json is 1 MB or larger, more than Kangentic reads from a host."
-msgstr ""
+msgstr "kangentic.json 1 MB veya daha büyük; bu, Kangentic'in bir ana makineden okuduğu sınırı aşıyor."
 
 #: src/main/config/board-config/apply-config.ts
 #, fuzzy
@@ -1061,12 +1064,14 @@ msgid "The file is not a JSON object."
 msgstr "Dosya bir JSON nesnesi değil."
 
 #: src/main/remote/remote-board-config.ts
+#, fuzzy
 msgid "The host is not connected."
-msgstr ""
+msgstr "Ana makine bağlı değil."
 
 #: src/main/remote/remote-board-config.ts
+#, fuzzy
 msgid "The log has the details."
-msgstr ""
+msgstr "Ayrıntılar günlükte."
 
 #: src/main/agent/adapters/kilo/remote-client.ts
 #, fuzzy
@@ -1213,8 +1218,9 @@ msgid "Unsupported source: {source}"
 msgstr "Desteklenmeyen kaynak: {source}"
 
 #: src/main/remote/remote-board-config.ts
+#, fuzzy
 msgid "Writing kangentic.json to the host failed. The log has the details."
-msgstr ""
+msgstr "kangentic.json ana makineye yazılamadı. Ayrıntılar günlükte."
 
 #: src/main/boards/adapters/bitbucket/oauth.ts
 #, fuzzy

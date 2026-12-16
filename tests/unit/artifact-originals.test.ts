@@ -17,7 +17,7 @@ vi.mock('../../src/main/artifacts/local/claude-canvas-original', async (importOr
 const { figmaOriginal, originalFromLink } = await import('../../src/main/artifacts/local/artifact-originals');
 const { originalFromClaudeCanvas } = await import('../../src/main/artifacts/local/claude-canvas-original');
 const { withSnapshotPage } = await import('../../src/main/browser/browser-lane-manager');
-const { inlineImages } = await import('../../src/main/artifacts/local/page-serializer');
+const { inlineFiles } = await import('../../src/main/artifacts/local/page-serializer');
 
 describe('figmaOriginal with a malformed link', () => {
   it('names the Original from a path part with a bad percent escape, without throwing', () => {
@@ -44,7 +44,7 @@ describe('originalFromLink', () => {
     vi.useFakeTimers();
     try {
       const pageScript = (text: string) => (script: string): unknown => {
-        if (script.includes('cloneNode')) return { html: `<h1>${text}</h1>`, images: [], title: text, width: 1280 };
+        if (script.includes('importNode')) return { html: `<h1>${text}</h1>`, images: [], styles: [], attributeStyles: [], base: 'https://example.com/', loaded: [], fontRanges: [], title: text, width: 1280 };
         return script.includes('project/canvas.json') ? null : [];
       };
       const content = framed('https://abc.claudeusercontent.com/', pageScript('Pricing table'));
@@ -65,9 +65,35 @@ describe('originalFromLink', () => {
     }
   });
 
+  // A page that only stands in for the link's own never replaces a good copy, so the copy says which it is.
+  it.each([
+    ['the page itself', 'web', {}, undefined],
+    ['a page with an error answer', 'web', { status: 404 }, true],
+    ['a page that asks for a password', 'web', { asksForPassword: true }, true],
+    ['a sign-in that comes back to the link', 'web', { address: 'https://login.example.com/?next=https%3A%2F%2Fexample.com%2Freport' }, true],
+    ['a sign-in on the same site that comes back to the path', 'web', { address: 'https://example.com/login?return_to=%2Freport' }, true],
+    ['a page the site moved', 'web', { address: 'https://example.com/en/report' }, undefined],
+    ['a claude.ai page with no artifact in it', 'claude', {}, true],
+  ] as const)('says whether the copy stands in for the link: %s', async (_case, kind, answer, standIn) => {
+    vi.useFakeTimers();
+    try {
+      const main = framed('https://example.com/report', (script) => {
+        if (script.includes('responseStatus')) return { address: 'https://example.com/report', status: 200, asksForPassword: false, ...answer };
+        if (script.includes('importNode')) return { html: '<p>page</p>', images: [], styles: [], attributeStyles: [], base: 'https://example.com/', loaded: [], fontRanges: [], title: 'Page', width: 1280 };
+        return [];
+      });
+      vi.mocked(withSnapshotPage).mockImplementation(async (_options, read) => read({ mainFrame: main, session: {}, isDestroyed: () => false } as unknown as WebContents));
+      const copying = originalFromLink({ projectId: 'p', taskId: 't', url: new URL('https://example.com/report'), kind });
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect((await copying).standIn).toBe(standIn);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   describe('a claude.ai Design canvas', () => {
     const canvasFiles = [{ path: 'board-1.html', bytes: Buffer.from('<p>one</p>') }];
-    const pageAnswer = (script: string): unknown => (script.includes('cloneNode') ? { html: '<h1>Page</h1>', images: [], title: 'Page', width: 1280 } : null);
+    const pageAnswer = (script: string): unknown => (script.includes('importNode') ? { html: '<h1>Page</h1>', images: [], styles: [], attributeStyles: [], base: 'https://example.com/', loaded: [], fontRanges: [], title: 'Page', width: 1280 } : null);
 
     async function copy(kind: 'claude' | 'web', withContentFrame: boolean, pageTitle = '') {
       const content = framed('https://abc.claudeusercontent.com/', pageAnswer);
@@ -106,13 +132,14 @@ describe('originalFromLink', () => {
   });
 });
 
-describe('inlineImages', () => {
+describe('inlineFiles', () => {
   const MEGABYTE = 1024 * 1024;
 
   interface FakeResponse {
     ok: boolean;
     headers: Headers;
     arrayBuffer: () => Promise<ArrayBuffer>;
+    text?: () => Promise<string>;
   }
 
   function respond(bytes: Buffer, contentType?: string): FakeResponse {
@@ -131,6 +158,11 @@ describe('inlineImages', () => {
   const pageOf = (images: string[]) => ({
     html: `<html>${images.map((_, index) => `<img src="kng-image-${index}">`).join('')}</html>`,
     images,
+    styles: [],
+    attributeStyles: [],
+    base: 'https://example.com/',
+    loaded: [],
+    fontRanges: [],
     title: 'Page',
     width: 1280,
   });
@@ -139,7 +171,7 @@ describe('inlineImages', () => {
 
   it('fetches only http and https addresses', async () => {
     const { session, fetch } = sessionFetching((address) => respond(Buffer.from(address), 'image/png'));
-    const html = await inlineImages(session, pageOf([
+    const html = await inlineFiles(session, pageOf([
       'file:///C:/Users/dev/secret.png', 'blob:https://example.com/1', 'https://example.com/a.png', 'http://example.com/b.png', 'ftp://example.com/c.png',
     ]));
     expect(fetch.mock.calls.map((call) => call[0]).sort()).toEqual(['http://example.com/b.png', 'https://example.com/a.png']);
@@ -149,7 +181,7 @@ describe('inlineImages', () => {
   it('starts no further fetch once the bytes taken pass 30 MB', async () => {
     // Eight images, six asked for at once: the first answer is over the cap, so the other two never start.
     const { session, fetch } = sessionFetching((address) => respond(address.endsWith('/0.png') ? Buffer.alloc(31 * MEGABYTE) : Buffer.from('small'), 'image/png'));
-    const html = await inlineImages(session, pageOf(Array.from({ length: 8 }, (_, index) => `https://example.com/${index}.png`)));
+    const html = await inlineFiles(session, pageOf(Array.from({ length: 8 }, (_, index) => `https://example.com/${index}.png`)));
     expect(fetch).toHaveBeenCalledTimes(6);
     // The cap is spent, so no image after it is kept, asked for or not.
     expect(html).toBe(`<html>${'<img src="">'.repeat(8)}</html>`);
@@ -157,7 +189,7 @@ describe('inlineImages', () => {
 
   it('asks for at most 80 images and leaves the rest of the page blank', async () => {
     const { session, fetch } = sessionFetching(() => respond(Buffer.from('p'), 'image/png'));
-    const html = await inlineImages(session, pageOf(Array.from({ length: 85 }, (_, index) => `https://example.com/${index}.png`)));
+    const html = await inlineFiles(session, pageOf(Array.from({ length: 85 }, (_, index) => `https://example.com/${index}.png`)));
     expect(fetch).toHaveBeenCalledTimes(80);
     expect(html).not.toContain('kng-image-');
     expect(html.match(/<img src="data:image\/png;base64,/g)).toHaveLength(80);
@@ -167,15 +199,29 @@ describe('inlineImages', () => {
   it('writes a response type that is not a plain media type as image/png, so nothing of the header reaches the page', async () => {
     const hostile = 'image/png" onerror="alert(1)';
     const { session } = sessionFetching((address) => respond(Buffer.from('pixels'), address.includes('hostile') ? hostile : address.includes('webp') ? 'image/webp; charset=binary' : undefined));
-    const html = await inlineImages(session, pageOf(['https://example.com/hostile.png', 'https://example.com/a.webp', 'https://example.com/none.png']));
+    const html = await inlineFiles(session, pageOf(['https://example.com/hostile.png', 'https://example.com/a.webp', 'https://example.com/none.png']));
     expect(html).not.toContain('onerror');
     expect(html).not.toContain('alert');
     expect(html).toContain(`<img src="${dataUrl('pixels', 'image/png')}"><img src="${dataUrl('pixels', 'image/webp')}"><img src="${dataUrl('pixels', 'image/png')}">`);
   });
 
+  it('takes from another site\'s stylesheet only the font slices the page drew with', async () => {
+    const face = (name: string, range: string) => `@font-face { font-family: Sample; src: url(${name}.woff2) format('woff2'); unicode-range: ${range}; }`;
+    const { session, fetch } = sessionFetching((address) => (address.endsWith('.css')
+      ? { ...respond(Buffer.from('')), text: async () => [face('cyrillic', 'U+0400-045F'), face('latin', 'U+0000-00FF, U+0131'), face('wild', 'U+4??')].join('\n') }
+      : respond(Buffer.from('font'), 'font/woff2')));
+    const html = await inlineFiles(session, {
+      ...pageOf([]), html: '<style data-kng="0"></style>', styles: [{ css: null, base: 'https://fonts.test/v1/sample.css', conditions: ['@media screen'], root: 0 }],
+      fontRanges: ['U+0-FF, U+131', 'U+400-4FF'],
+    });
+    expect(fetch.mock.calls.map((call) => call[0])).toEqual(['https://fonts.test/v1/sample.css', 'https://fonts.test/v1/latin.woff2', 'https://fonts.test/v1/wild.woff2']);
+    expect(html).toMatch(/^<style>@media screen \{/);
+    expect(html.match(/url\("data:font\/woff2;base64,/g)).toHaveLength(2);
+  });
+
   it('puts each image at its own token in one pass, so image 1 never takes the place of image 10', async () => {
     const { session } = sessionFetching((address) => respond(Buffer.from(`bytes of ${address.split('/').pop()}`), 'image/png'));
-    const html = await inlineImages(session, pageOf(Array.from({ length: 11 }, (_, index) => `https://example.com/${index}`)));
+    const html = await inlineFiles(session, pageOf(Array.from({ length: 11 }, (_, index) => `https://example.com/${index}`)));
     const sources = [...html.matchAll(/<img src="([^"]*)">/g)].map((match) => match[1]);
     expect(sources).toEqual(Array.from({ length: 11 }, (_, index) => dataUrl(`bytes of ${index}`)));
   });

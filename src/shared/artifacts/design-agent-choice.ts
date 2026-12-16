@@ -7,7 +7,9 @@
  *
  * Unlike the Workflow agent, unset is a real choice: the task's own agent designs. So no
  * gap blocks anything, and a choice the machine cannot run is refused with its reason at
- * send time, never routed to the task's agent behind the owner's back.
+ * send time, never routed to the task's agent behind the owner's back. A new install starts
+ * with an agent set when one that can publish is installed
+ * (`src/main/artifacts/first-design-agent.ts`), and clearing it stays cleared.
  */
 
 import type { AgentPermissionEntry, ArtifactsConfig, PermissionMode } from '../types';

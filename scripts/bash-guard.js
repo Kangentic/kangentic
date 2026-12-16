@@ -22,10 +22,11 @@ const FORBIDDEN_UNLESS_SINGLE_QUOTED = ['`', '$('];
  * Claude Code saves a long tool result under `~/.claude/projects/`, which it
  * protects. It takes a `sed` with a pattern for an edit there and asks the
  * user, and no allow rule in settings.json stops that: the protected-path
- * check runs before the rules. Read and Grep open the same file unasked.
+ * check runs before the rules. Read and Grep open the same file unasked. The
+ * reader can stand behind `env`, variables it sets (`LC_ALL=C sed`), or a path.
  */
 const SAVED_TOOL_RESULT = /[\\/]projects[\\/].+[\\/]tool-results[\\/]/;
-const TEXT_READER = /^\s*(sed|awk|cat|head|tail|less|more|grep|rg)\s/;
+const TEXT_READER = /^\s*(?:(?:env|command|[A-Za-z_]\w*=(?:"[^"]*"|'[^']*'|[^\s"'])*)\s+)*(?:[^\s"']*\/)?(?:sed|awk|cat|head|tail|less|more|grep|rg)(?:\.exe)?\s/;
 
 /**
  * Walk `str` char-by-char, tracking single/double quote state and backslash

@@ -12,7 +12,7 @@ import { findProjectMentions, type ProjectMention } from './project-mention';
  * signatures.
  */
 export interface McpToolResult {
-  content: Array<{ type: 'text'; text: string }>;
+  content: Array<{ type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string }>;
   isError?: boolean;
   [key: string]: unknown;
 }
@@ -102,7 +102,7 @@ export async function runHandler(
 
 /**
  * Run a handler and wrap its result as a default-shaped MCP tool result
- * (single text content block, optional `isError` flag on failure).
+ * (one text content block, then the picture when the handler shows one, and `isError` on failure).
  * Tools that need richer formatting (structured data, multi-block
  * content) use `runHandler` directly.
  */
@@ -120,7 +120,10 @@ export async function callHandler(
     };
   }
   return {
-    content: [{ type: 'text' as const, text: response.message ?? JSON.stringify(response.data ?? {}) }],
+    content: [
+      { type: 'text' as const, text: response.message ?? JSON.stringify(response.data ?? {}) },
+      ...(response.picture ? [{ type: 'image' as const, data: response.picture.base64, mimeType: response.picture.mimeType }] : []),
+    ],
   };
 }
 

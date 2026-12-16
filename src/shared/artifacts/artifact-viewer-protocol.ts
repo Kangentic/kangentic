@@ -59,7 +59,7 @@ export interface ViewerShowRequest {
   /** Where to put the canvas, when the view remembers one. */
   view?: ViewerViewState;
   labels?: Partial<ViewerLabels>;
-  /** A PDF Original's file in `original/`, shown by Chromium's PDF viewer instead of the page. */
+  /** The PDF the version is, by its file in the version's folder, shown by Chromium's PDF viewer instead of the page. */
   pdf?: string;
   /** The version's revision (`versionRevision`), so a version its build replaced loads fresh. */
   revision?: string;

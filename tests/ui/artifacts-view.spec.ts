@@ -136,7 +136,7 @@ async function stubViewer(page: Page): Promise<void> {
   await page.getByTestId('artifact-viewer-webview').waitFor({ state: 'attached' });
   await page.evaluate(() => {
     const element = document.querySelector('[data-testid="artifact-viewer-webview"]') as HTMLElement & { executeJavaScript: (code: string) => Promise<unknown>; getWebContentsId: () => number };
-    const state = { queued: [] as unknown[], waiter: null as ((events: unknown[]) => void) | null, setLiveCalls: 0, shows: 0, resets: 0, widthFits: 0, fits: 0, focuses: 0, glides: [] as string[], tools: [] as string[], marks: [] as { number: number; pending?: boolean }[] };
+    const state = { queued: [] as unknown[], waiter: null as ((events: unknown[]) => void) | null, setLiveCalls: 0, shows: 0, shown: '', resets: 0, widthFits: 0, fits: 0, focuses: 0, glides: [] as string[], tools: [] as string[], marks: [] as { number: number; pending?: boolean }[] };
     const host = window as unknown as { __viewerStub: typeof state; __pushViewerEvent: (event: unknown) => void };
     host.__viewerStub = state;
     host.__pushViewerEvent = (event) => {
@@ -151,6 +151,7 @@ async function stubViewer(page: Page): Promise<void> {
     element.executeJavaScript = (code) => {
       if (code.includes('.show(')) {
         state.shows += 1;
+        state.shown = code;
         return Promise.resolve({ ok: true });
       }
       if (code.includes('.setLive(null)')) state.setLiveCalls += 1;
@@ -246,6 +247,19 @@ test.describe('Artifacts view', () => {
     await expect(page.getByTestId('artifacts-view-empty')).toHaveCount(0);
     await expect(page.getByTestId('artifacts-view-name')).toContainText('Release bundle');
     await expect(page.getByText("Couldn't bring it in")).toHaveCount(0);
+
+    await test.step('several files dropped at once are all added, and the overview stays', async () => {
+      await page.getByTestId('artifacts-view-back').click();
+      const cards = page.getByTestId('artifacts-view-card');
+      await expect(cards).toHaveCount(1);
+      await cards.first().evaluate((card) => {
+        const transfer = new DataTransfer();
+        for (const name of ['Orders.csv', 'Notes.md', 'Logo.png']) transfer.items.add(new File([new Uint8Array([0x41])], name));
+        card.dispatchEvent(new DragEvent('drop', { dataTransfer: transfer, bubbles: true, cancelable: true }));
+      });
+      await expect(cards).toHaveCount(4);
+      for (const name of ['Orders', 'Notes', 'Logo']) await expect(cards.filter({ hasText: name })).toHaveCount(1);
+    });
   });
 
   test('the first open shows the intro card once, and Escape puts it away for good', async () => {
@@ -584,6 +598,24 @@ test.describe('Artifacts view', () => {
       await expect(box).not.toHaveAttribute('data-image-over');
       await expect(notes).toHaveCount(2);
       await expect(notes.nth(1)).toContainText('Image 2');
+    });
+
+    await test.step('four notes fit, and a fifth scrolls with the app\'s own scrollbar', async () => {
+      const list = page.getByTestId('artifact-notes-list');
+      const overflow = () => list.evaluate((element) => element.scrollHeight - element.clientHeight);
+      await carry('artifact-notes', 'drop', 'image/png');
+      await carry('artifact-notes', 'drop', 'image/png');
+      await expect(notes).toHaveCount(4);
+      expect(await overflow()).toBe(0);
+      await carry('artifact-notes', 'drop', 'image/png');
+      await expect(notes).toHaveCount(5);
+      expect(await overflow()).toBeGreaterThan(0);
+      // scrollbar-width turns every ::-webkit-scrollbar style off, which left a white system scrollbar.
+      expect(await list.evaluate((element) => getComputedStyle(element).scrollbarWidth)).toBe('auto');
+      for (let count = 4; count >= 2; count -= 1) {
+        await notes.nth(count).getByRole('button').last().click();
+        await expect(notes).toHaveCount(count);
+      }
     });
 
     await test.step('a drop beside the box does nothing', async () => {
@@ -1962,6 +1994,20 @@ test.describe('Artifacts view', () => {
     await expect(page.getByTestId('task-detail-dialog')).toHaveCount(1);
   });
 
+  test('a version that is a PDF is handed to the PDF viewer, with nothing to mark it with', async () => {
+    const [pricing] = LOCAL_ARTIFACTS['task-art'];
+    const page = await openTaskWindow({
+      'task-art': [{ ...pricing, versions: [{ ...pricing.versions[0], pdf: 'Project brief.pdf' }] }],
+    });
+    await page.getByTestId('artifacts-view-toggle').click();
+    await page.getByTestId('artifacts-view-card').first().click();
+    await stubViewer(page);
+    await page.evaluate(() => (window as unknown as { __pushViewerEvent: (event: unknown) => void }).__pushViewerEvent({ type: 'ready' }));
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __viewerStub: { shown: string } }).__viewerStub.shown)).toContain('"pdf":"Project brief.pdf"');
+    await expect(page.getByTestId('artifact-notes-input')).toBeVisible();
+    await expect(page.getByTestId('artifact-tool-draw')).toHaveCount(0);
+  });
+
   test('the Timeline: the keys step through versions, Escape goes back, Enter and the canvas keep, and a new save waits', async () => {
     test.setTimeout(60_000);
     const [pricing] = LOCAL_ARTIFACTS['task-art'];
@@ -1997,6 +2043,15 @@ test.describe('Artifacts view', () => {
       await expect(cards).toHaveCount(4);
       await expect(chosen).toContainText('v3');
       await expect(prompt).toHaveText('Larger type Drop the third plan');
+    });
+
+    await test.step('with Animations off a step moves nothing on its way', async () => {
+      const sliding = () => panel.evaluate((element) => [...element.querySelectorAll('*')]
+        .filter((child) => /left|width|transform/.test(getComputedStyle(child).transitionProperty)).length);
+      await expect.poll(sliding).toBeGreaterThan(0);
+      await page.evaluate(() => document.documentElement.classList.add('no-motion'));
+      expect(await sliding()).toBe(0);
+      await page.evaluate(() => document.documentElement.classList.remove('no-motion'));
     });
 
     await test.step('Left steps back to the Original, and the canvas follows', async () => {

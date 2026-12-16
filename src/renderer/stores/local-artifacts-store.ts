@@ -70,9 +70,14 @@ interface LocalArtifactsStore {
   /**
    * Bring a dropped file in. A file on disk gets an import id, so a copy to a
    * remote project's host reports its progress in `imports` and can be canceled.
-   * A canceled one rejects with `ArtifactImportCanceled`.
+   * A canceled one rejects with `ArtifactImportCanceled`. `staysCard` is for one of several
+   * dropped together: the view opens a new artifact it did not know, and these stay cards.
    */
-  importFile: (projectId: string, taskId: string, input: ArtifactImportFileInput) => Promise<LocalArtifact>;
+  importFile: (projectId: string, taskId: string, input: ArtifactImportFileInput, options?: { staysCard: boolean }) => Promise<LocalArtifact>;
+  /** Files coming in that stay cards, counted per task. Main's push can list one before its import answers with its id. */
+  cardsComing: Record<string, number>;
+  /** The artifacts those files became. */
+  cardsAdded: Record<string, true>;
   /** A dropped file copying now, per task. Kept here, so the bar and its Cancel outlive the view. */
   imports: Record<string, ArtifactImport>;
   cancelImport: (projectId: string, taskId: string) => Promise<void>;
@@ -325,8 +330,22 @@ const localArtifactsStoreInitializer: StateCreator<LocalArtifactsStore> = (set, 
   },
 
   imports: {},
+  cardsComing: {},
+  cardsAdded: {},
 
-  importFile: async (projectId, taskId, input) => {
+  importFile: async (projectId, taskId, input, options) => {
+    if (options?.staysCard) {
+      const taskKey = localArtifactsKey(projectId, taskId);
+      const count = (change: number) => set((state) => ({ cardsComing: { ...state.cardsComing, [taskKey]: (state.cardsComing[taskKey] ?? 0) + change } }));
+      count(1);
+      try {
+        const artifact = await get().importFile(projectId, taskId, input);
+        set((state) => ({ cardsAdded: { ...state.cardsAdded, [artifact.id]: true } }));
+        return artifact;
+      } finally {
+        count(-1);
+      }
+    }
     if (!('sourcePath' in input)) return window.electronAPI.localArtifacts.importFile(taskId, input, projectId);
     const key = localArtifactsKey(projectId, taskId);
     const importId = crypto.randomUUID();

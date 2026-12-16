@@ -4,9 +4,9 @@
  * each goes (`artifact-delivery.ts`).
  */
 
-import { boardLetter } from '../../../shared/artifacts/canvas-manifest';
+import { MAX_CANVAS_BOARDS, boardLetter } from '../../../shared/artifacts/canvas-manifest';
 import { latestVersion } from '../../../shared/artifacts/local-artifacts';
-import type { ArtifactBoardSize, ArtifactNoteInput, ArtifactNoteRect, LocalArtifact } from '../../../shared/types';
+import type { ArtifactBoardSize, ArtifactNoteInput, ArtifactNoteRect, LocalArtifact, LocalArtifactOriginalKind } from '../../../shared/types';
 import { designGuideBlockLines } from '../design-guide-block';
 
 /** The MCP tools the messages name, spelled once. */
@@ -46,12 +46,16 @@ function formatShape(shape: ArtifactNoteRect, board: ArtifactBoardSize | undefin
 }
 
 /** One note as a line: its number, where it points, then what it says. */
-export function formatNote(note: ArtifactNoteInput): string {
+export function formatNote(note: ArtifactNoteInput, boardFiles: readonly string[] = []): string {
   const where: string[] = [];
   // Written on another version than the message names, so the place is on that one.
   if (note.version !== undefined) where.push(note.version === 'original' ? 'on the Original' : `on v${note.version}`);
   // By the letter the view shows, so a note's "A2" and its place name the same board.
-  if (note.board !== null) where.push(note.boardTitle ? `board ${boardLetter(note.board)} "${note.boardTitle}"` : `board ${boardLetter(note.board)}`);
+  // Its file too, unless the note is on a version whose files these are not.
+  if (note.board !== null) {
+    const file = note.version === undefined ? boardFiles[note.board] : undefined;
+    where.push(`board ${boardLetter(note.board)}${note.boardTitle ? ` "${note.boardTitle}"` : ''}${file ? ` in ${file}` : ''}`);
+  }
   if (note.selector) where.push(note.elementText ? `element ${note.selector} ("${note.elementText}")` : `element ${note.selector}`);
   // A drawing goes beside the element it marks, never in its place: a line drawn in from past the board says where it came from.
   for (const shape of note.drawn ?? []) where.push(formatShape(shape, note.boardSize));
@@ -63,9 +67,9 @@ export function formatNote(note: ArtifactNoteInput): string {
 /** What a drawn place is measured from, said once when a note drew. */
 const DRAWN_PLACES = 'A drawn place is in the board\'s pixels, from its top left corner. A drawing can reach past the board\'s edges, into the canvas around it.';
 
-function noteLines(marked: readonly ArtifactNoteInput[]): string[] {
+function noteLines(marked: readonly ArtifactNoteInput[], boardFiles: readonly string[] = []): string[] {
   const drew = marked.some((note) => (note.drawn?.length ?? 0) > 0);
-  return ['', ...(drew ? [DRAWN_PLACES] : []), ...marked.map(formatNote)];
+  return ['', ...(drew ? [DRAWN_PLACES] : []), ...marked.map((note) => formatNote(note, boardFiles))];
 }
 
 /**
@@ -77,6 +81,18 @@ export interface ArtifactMessageBrief {
   guide?: string | null;
   /** For an Edit: how many boards the Original holds. A claude.ai canvas is saved with a file per board. */
   originalBoards?: number;
+  /** For notes: where the version's files are, so the agent asks no tool for them. Absent when they could not be read. */
+  files?: ArtifactMessageFiles | null;
+  /** The one folder a Design agent may draw in (`drawing-folder.ts`), as the agent reads it. */
+  drawingFolder?: string | null;
+  /** The agent runs one response's calls in order (`AgentAdapter.runsCallsInOrder`). */
+  callsRunInOrder?: boolean;
+}
+
+/** A version's folder where the agent works, and each board's file in it, in order. */
+export interface ArtifactMessageFiles {
+  folder: string;
+  boardFiles: readonly string[];
 }
 
 function briefLines({ brief, guide }: ArtifactMessageBrief): string[] {
@@ -134,6 +150,19 @@ function withOwnersWords(wrapper: readonly string[], { unmarked, place }: Return
   return place === 'above' ? `${words}\n\n${wrapper.join('\n')}` : `${wrapper.join('\n')}\n\n${words}`;
 }
 
+/** Every step the agent takes alone costs the owner 2 to 5 seconds of waiting. */
+const IN_ONE_RESPONSE = 'Your calls run in the order you send them, so send your edits, the save and the picture that checks them together in one response.';
+
+/** What to do with the notes, and where the files are. Naming them saves the agent a step to ask. */
+function changeLine(artifact: LocalArtifact, hasMarks: boolean, saves: string, { files, drawingFolder }: ArtifactMessageBrief): string {
+  const change = hasMarks ? 'make the changes' : 'make the change';
+  if (files) return `Its files are in ${files.folder}. ${hasMarks ? 'Copy' : 'If it asks for a change, copy'} them${drawingFolder ? ` into ${drawingFolder}` : ''}, ${change} in the copy, then ${saves}`;
+  if (latestVersion(artifact) === null && !artifact.original) return `It is blank, with no files to read. Draw what is asked for${drawingFolder ? ` in ${drawingFolder}` : ''}, then ${saves}`;
+  return hasMarks
+    ? `Read it with ${READ_TOOL} if you need its files, ${change}, then ${saves}`
+    : `If it asks for a change, read the artifact with ${READ_TOOL} if you need its files, ${change}, then ${saves}`;
+}
+
 /**
  * Notes on one version: make the changes and save the next version. `about` is
  * what a Design agent is told about its job (`design-agent-prompt.ts`) and the
@@ -153,9 +182,8 @@ export function buildNotesMessage(artifact: LocalArtifact, version: number | 'or
       : marked.length === 0
       ? `The owner wrote the text ${place} about ${where}.`
       : `The owner left ${marked.length === 1 ? 'a note' : `${marked.length} notes`} on ${where}${unmarked.length > 0 ? `, and wrote the text ${place}` : ''}.`,
-    marked.length === 0
-      ? `If it asks for a change, read the artifact with ${READ_TOOL} if you need its files, make the change, then ${saves}`
-      : `Read it with ${READ_TOOL} if you need its files, make the changes, then ${saves}`,
+    changeLine(artifact, marked.length > 0, saves, about),
+    ...(about.callsRunInOrder ? [IN_ONE_RESPONSE] : []),
   ];
   const newest = latestVersion(artifact);
   if (version !== null && newest !== null && version !== newest) {
@@ -165,46 +193,34 @@ export function buildNotesMessage(artifact: LocalArtifact, version: number | 'or
   if (otherVersions.length > 0) lines.push(`Some of the text ${place} is about ${otherVersions.join(' and ')}.`);
   if (capturePath) lines.push(marked.length > 0 ? `The view with each note's numbered mark: @${capturePath}` : `The view as the owner saw it: @${capturePath}`);
   lines.push(...imageLines(images));
-  if (marked.length > 0) lines.push(...noteLines(marked));
+  if (marked.length > 0) lines.push(...noteLines(marked, about.files?.boardFiles));
   lines.push('</artifact>');
   return withOwnersWords(lines, split);
 }
 
 /**
- * The folder a publish copies a version into, relative to where the agent runs. A publish tool
- * takes files from the working folder, and a version lives outside a task's worktree; a Design
- * agent may write only in its drawing folder (`drawing-folder.ts`), so the copy goes there.
- */
-export function publishFolder(taskId: string, version: number): string {
-  return `.kangentic/drawings/${taskId}/publish-v${version}`;
-}
-
-/**
  * The owner pressed Publish (#1370 [85]): put one version on the web with the agent's publish
- * tool. Fixed text: it carries no note of the owner's and makes no version. Only the page this
- * artifact was published to before is updated in place, never the link its Original came from
- * ([89B]: Publish always makes a new page).
+ * tool. Fixed text: it carries no note of the owner's and makes no version. `calls` are the
+ * adapter's own, over files Kangentic already wrote (`publish-build.ts`), so the agent copies and
+ * decides nothing. Only a page this artifact was published to before is updated in place, never
+ * the link its Original came from ([89B]: Publish always makes a new page).
  */
-export function buildPublishMessage(artifact: LocalArtifact, version: number, publishTool: string, brief: string | null = null): string {
-  const folder = publishFolder(artifact.taskId, version);
-  const shape = artifact.kind === 'canvas'
-    ? `It is a canvas: canvas.json lists its boards, each a whole HTML file. Publish index.html as the page, a list of the boards in canvas.json's order, each linked by its title to its own file, with the board files as the page's supporting files, unchanged.`
-    : 'It is a page: publish index.html, with the other files in the folder as its supporting files.';
-  const where = artifact.published
-    ? `It was published before, at ${artifact.published.url}. Update that page in place: pass that link as the page to update. Do not make a new one.`
-    : 'Publish it as a new page.';
+export function buildPublishMessage(artifact: LocalArtifact, version: number, calls: readonly string[], brief: string | null = null): string {
   return [
     `<artifact name="${attribute(artifact.name)}" id="${artifact.id}" version="${version}">`,
     ...(brief ? [brief] : []),
-    `The owner asked you to publish v${version} of the local artifact "${artifact.name}" to the web with your ${publishTool} tool.`,
-    `Find its files with ${READ_TOOL}, taskId "${artifact.taskId}", artifactId "${artifact.id}" and version ${version}, and copy them unchanged into ${folder} in your working folder. Publish from there.`,
-    shape,
-    where,
-    `Title it "${attribute(artifact.name)}". Change nothing in the files, and do not save a version with ${SAVE_TOOL}.`,
+    `The owner pressed Publish on v${version} of the local artifact "${artifact.name}". That is their go-ahead to put it on the web, so make the calls below as they are written and ask nothing.`,
+    // Each of these was doubted by an agent that then published nothing.
+    `Kangentic has just written the files to upload for v${version}, and cleared what an earlier publish left there. Git ignores their folder, so a file search can say it is empty or missing when it is not.`,
+    ...calls,
+    `Save no version with ${SAVE_TOOL}. If a call fails, try it once more, then say why it failed.`,
     'When it is published, answer with its link and nothing else.',
     '</artifact>',
   ].join('\n');
 }
+
+/** Originals that are one picture themselves, so v1 has to draw what they show. */
+const PICTURE_ORIGINALS: ReadonlySet<LocalArtifactOriginalKind> = new Set(['image', 'pdf', 'figma']);
 
 /**
  * The strict v1 instructions (#1370 [34]): rebuild the Original as it is,
@@ -223,9 +239,9 @@ export function buildEditMessage(artifact: LocalArtifact, notes: readonly Artifa
       : original.kind === 'figma'
         ? `Its Original is a Figma file: ${original.url ?? ''}. Read it with the Figma tools you have.`
         : original.kind === 'image'
-          ? `Its Original is an image. Read it with ${READ_TOOL}, version "original".`
+          ? `Its Original is an image. Read it with ${READ_TOOL}, version "original". A screen, a document or a diagram in it is rebuilt as HTML. A photo or an illustration stays the picture it is: copy its file into v1. The board is as wide as the image, with nothing around it.`
           : original.kind === 'pdf'
-            ? `Its Original is a PDF. Read it with ${READ_TOOL}, version "original".`
+            ? `Its Original is a PDF. Read it with ${READ_TOOL}, version "original". Build v1 as a canvas with one board per page of the PDF, in order, titled "Page 1", "Page 2" and so on. Each board is the size of its page at 96 pixels an inch (816 by 1056 for Letter, 794 by 1123 for A4), with nothing around the page. A PDF of one page, or of more than ${MAX_CANVAS_BOARDS}, is one index.html that wide, its pages one under another.`
             : (about.originalBoards ?? 0) > 1
               ? `Its Original is a canvas${original.url ? ` saved from ${original.url}` : ''}: canvas.json lists its ${about.originalBoards} boards in order, each an HTML file of its own. Read it with ${READ_TOOL}, version "original", and build v1 as a canvas with the same boards.`
               : original.kind === 'web' || original.kind === 'claude'
@@ -235,7 +251,10 @@ export function buildEditMessage(artifact: LocalArtifact, notes: readonly Artifa
     tag,
     ...briefLines(about),
     `Build v1 of the local artifact "${artifact.name}" from its Original. ${source}`,
-    'Match it first: the same sections in the same order, the same sizes, text and colors. v1 is the Original rebuilt as HTML, not a redesign.',
+    'Match it first: the same sections in the same order, the same sizes, text and colors, and any option codes it has, such as 2A or 6B, as they are. v1 is the Original rebuilt as HTML, not a redesign.',
+    ...(original && PICTURE_ORIGINALS.has(original.kind)
+      ? []
+      : ['Keep every picture in it as the picture it is: copy its file or its data: address into v1. Redraw one as HTML only when a note asks for a change to what it shows.']),
     `A page is one index.html. Several screens are a canvas: canvas.json plus one HTML file per board. Save it with ${SAVE_TOOL}, taskId "${artifact.taskId}" and artifactId "${artifact.id}", which makes it v1. Save as you go: the owner watches each save arrive, and every save this turn replaces v1, so the build stays one version. ${STAYS_LOCAL}`,
   ];
   if (notes.length > 0) {

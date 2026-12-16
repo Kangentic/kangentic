@@ -27,8 +27,11 @@ function toUnicodeEscape(character: string): string {
   return `\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`;
 }
 
-/** The script, posting to `origin` only; the demo, whose origin a build cannot know, passes `*`. */
-export function boardHeightReporter(origin: string): string {
+/**
+ * The script, posting to `origin` only; the demo, whose origin a build cannot know, passes `*`. A
+ * published page passes `*` too, with no gestures: it has no canvas to pan, and the browser's own zoom stays.
+ */
+export function boardHeightReporter(origin: string, options: { gestures: boolean } = { gestures: true }): string {
   const target = JSON.stringify(origin).replace(UNSAFE_SCRIPT_CHARACTERS, toUnicodeEscape);
   // A live board takes the pointer and the keyboard, so it also hands the
   // canvas what stays the canvas's on a live board (#1370): a middle-button
@@ -90,10 +93,23 @@ export function boardHeightReporter(origin: string): string {
     + 'const color=solid(element);if(color&&element.checkVisibility?.({opacityProperty:true,visibilityProperty:true})!==false)return color;}'
     + 'return solid(document.documentElement)||solid(document.body);};';
   // The first color is always sent, null too: a frame that went to another page still has the last
-  // page's color behind it.
-  const post = `let last=-1;let lastColor;const post=()=>{const {bottom,wide}=measure();const height=Math.ceil(bottom);if(height!==last){last=height;window.parent.postMessage({kngBoardHeight:height},${target});}`
+  // page's color behind it. The height is rounded, never rounded up: Chromium draws an edge on the
+  // nearest pixel, so a dark element 905.4px tall ends at 905, and a 906px frame had a white row.
+  //
+  // Nothing is measured before the page has a box. A board is drawn by a process of its own,
+  // where `load` can run before the first layout: the window has its size, every box is 0, and the
+  // report of 0 shrank the board. The sizing then stopped wherever the next reports left it, so the
+  // same board opened at one height and then another. The first layout measures it, through the
+  // observer. A page still loading is not measured empty or without its web font either.
+  //
+  // A height that changed while the frame kept its own is the content's own change (a font or a
+  // picture that loaded), which `acceptBoardHeight` takes as it is. The frame's height is the one
+  // its layout used: `innerHeight` can change before `vh` does.
+  const post = `let last=-1;let lastColor;let lastFrame=-1;const post=()=>{const frame=(document.scrollingElement||document.documentElement).clientHeight;if(frame===0||document.documentElement.getBoundingClientRect().width===0)return;`
+    + `const {bottom,wide}=measure();const height=Math.round(bottom);if(document.readyState!=='complete'&&(height===0||document.fonts?.status==='loading'))return;const own=last>=0&&frame===lastFrame;lastFrame=frame;`
+    + `if(height!==last){last=height;const message={kngBoardHeight:height};if(own)message.kngOwnChange=true;window.parent.postMessage(message,${target});}`
     + `const color=fillColor(bottom,wide);if(color!==lastColor){lastColor=color;window.parent.postMessage({kngBoardColor:color},${target});}};`;
-  return `<script>(()=>{if(window.parent===window)return;${measure}${fillColor}${post}const observer=new ResizeObserver(post);observer.observe(document.documentElement);if(document.body)observer.observe(document.body);addEventListener('load',post);post();${gestures}})();</script>`;
+  return `<script>(()=>{if(window.parent===window)return;${measure}${fillColor}${post}const observer=new ResizeObserver(post);observer.observe(document.documentElement);if(document.body)observer.observe(document.body);addEventListener('load',post);addEventListener('resize',post);post();document.fonts?.ready.then(post);${options.gestures ? gestures : ''}})();</script>`;
 }
 
 /** `html` with `addition` before its last `</body>`, or at its end when it has none. */
