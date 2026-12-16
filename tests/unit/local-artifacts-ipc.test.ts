@@ -22,6 +22,7 @@ const hoisted = vi.hoisted(() => ({
   designAgentPublishing: vi.fn(),
   designAgentSessionFor: vi.fn(),
   buildPublish: vi.fn(),
+  artifactPicture: vi.fn(),
   /** The folder that stands for the SSH host's disk, and what the store was asked to reach on it. */
   hostDisk: '',
   hostReached: vi.fn(),
@@ -44,6 +45,11 @@ vi.mock('electron', () => ({
     on: vi.fn(),
   },
   webContents: { fromId: (id: number) => hoisted.guests.get(id) ?? null },
+}));
+// A picture is drawn on a hidden page (artifact-still.test.ts): here, only what Copy image asks it for.
+vi.mock('../../src/main/artifacts/local/artifact-still', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../src/main/artifacts/local/artifact-still')>(),
+  artifactPicture: hoisted.artifactPicture,
 }));
 // A link's page is loaded in a real window; the retake guard is what these tests are about.
 vi.mock('../../src/main/artifacts/local/artifact-originals', async (importOriginal) => ({
@@ -165,6 +171,7 @@ beforeEach(() => {
   hoisted.designAgentPublishing.mockReset();
   hoisted.designAgentSessionFor.mockReset();
   hoisted.buildPublish.mockReset();
+  hoisted.artifactPicture.mockReset();
   events = [];
   recordEvent = (event) => { events.push(event); };
   localArtifactEvents.on('changed', recordEvent);
@@ -437,6 +444,16 @@ describe('ARTIFACTS_COPY_PICTURE refusals', () => {
   it('refuses a version the artifact does not record, but not for the original', async () => {
     const artifactId = await seedArtifact(1);
     await expect(call(IPC.ARTIFACTS_COPY_PICTURE, TASK_ID, artifactId, PROJECT_ID, 2, 0)).rejects.toThrow('That version is gone.');
+  });
+});
+
+describe('ARTIFACTS_COPY_PICTURE with nothing drawn', () => {
+  // The purpose picks the report's level: only Copy image shows its failure, so only it is an error.
+  it('asks for the picture as a copy and answers false', async () => {
+    const artifactId = await seedArtifact(1);
+    await expect(call(IPC.ARTIFACTS_COPY_PICTURE, TASK_ID, artifactId, PROJECT_ID, 1, 0)).resolves.toBe(false);
+    expect(hoisted.artifactPicture).toHaveBeenCalledTimes(1);
+    expect(hoisted.artifactPicture.mock.calls[0][4]).toBe('copy');
   });
 });
 

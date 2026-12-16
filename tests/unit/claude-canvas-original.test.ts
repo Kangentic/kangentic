@@ -37,6 +37,21 @@ function board(file: string, overrides: Partial<ClaudeBoard> = {}): ClaudeBoard 
   return { file, title: file, width: 800, height: 600, ...overrides };
 }
 
+describe('reportClaudeLayout', () => {
+  beforeEach(() => {
+    reports.reportHandledMessage.mockClear();
+    resetClaudeLayoutReports();
+  });
+
+  it('counts a part as sent only once a report went, so one made while reporting was off is made again', () => {
+    reports.reportHandledMessage.mockReturnValueOnce(false);
+    reportClaudeLayout('no_board_read');
+    reportClaudeLayout('no_board_read');
+    reportClaudeLayout('no_board_read');
+    expect(reports.reportHandledMessage).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('canvasBoardList', () => {
   it('follows the canvas\'s order page by page, then adds boards it does not order', () => {
     const boards = canvasBoardList({
