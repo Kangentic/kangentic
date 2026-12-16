@@ -2346,6 +2346,14 @@ test.describe('Artifacts view', () => {
     await expect(page.getByTestId('artifacts-view')).toHaveCount(0);
   });
 
+  test('an agent\'s first save opens over a view left on its empty overview', async () => {
+    const page = await openTaskWindow(false);
+    await page.getByTestId('artifacts-view-toggle').click();
+    await expect(page.getByTestId('artifacts-view-empty')).toBeVisible();
+    await agentSavesFirst(page);
+    await expect(page.getByTestId('artifact-version-chip')).toHaveText('v1');
+  });
+
   test('an agent\'s first save in a closed task opens no window, and the task opens on it', async () => {
     const page = await bootBoard({});
     const card = page.locator('[data-task-id="task-art"]').getByText('Artifacts task').first();

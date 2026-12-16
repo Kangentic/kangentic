@@ -1,6 +1,7 @@
 /**
  * The Artifacts view switching by itself (#1370 [61]), on two asks main sends. An agent's save
- * that made a task's first artifact (`opens`) opens the view on it. An agent's
+ * that made a task's first artifact (`opens`) opens the view on it, or moves a view left on its
+ * overview to it. An agent's
  * `kangentic_artifact_open` (`shows`) opens it, or switches a view already open, to that
  * artifact and version. The task's window does it now or the next time it opens. No window
  * opens or comes forward, and either ask waits for a pause in the owner's typing. Main sends
@@ -39,13 +40,27 @@ function isTerminal(field: Element): boolean {
 
 type Shows = LocalArtifactsChangedEvent['shows'];
 
+/** The task's view is open with no artifact picked and no link being opened (#1470). */
+function isOnOverview(taskId: string): boolean {
+  const { artifactsOpenTasks, artifactsSelected, artifactsLink } = useSessionStore.getState();
+  return artifactsOpenTasks.has(taskId) && !artifactsSelected[taskId] && !artifactsLink[taskId];
+}
+
+/** The view lets go of a pick its list does not hold, so the list comes first. What the owner opens meanwhile stays. */
+async function selectOnceListed(taskId: string, artifactId: string, projectId: string): Promise<void> {
+  if (!isOnOverview(taskId)) return;
+  await useLocalArtifactsStore.getState().fetchTask(projectId, taskId);
+  if (isOnOverview(taskId)) useSessionStore.getState().setArtifactsSelected(taskId, artifactId);
+}
+
 function openNow(taskId: string, artifactId: string, projectId: string, field: Element | null, shows: Shows): void {
   const store = useSessionStore.getState();
   // A version is asked for before the view mounts, so the artifact's view finds it on arrival.
   if (shows) store.setArtifactsShowVersion(taskId, { artifactId, version: shows.version });
   if (store.artifactsOpenTasks.has(taskId)) {
-    // A first save never moves a view the owner has open. An agent asked to show one does.
+    // An agent asked to show one moves an open view. A first save moves only one left on its overview.
     if (shows) store.setArtifactsSelected(taskId, artifactId);
+    else void selectOnceListed(taskId, artifactId, projectId);
     return;
   }
   if (field && isTerminal(field)) {
