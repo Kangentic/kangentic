@@ -890,6 +890,11 @@ msgstr "Hors d’un coffre : {folder}"
 msgid "Not secure - {host}"
 msgstr "Non sécurisé - {host}"
 
+#: src/main/ipc/handlers/search.ts
+#, fuzzy
+msgid "Nothing in the indexed conversations matched that question, so there is nothing to answer from."
+msgstr "Aucun élément des conversations indexées ne correspond à cette question, il n'y a donc rien sur quoi fonder une réponse."
+
 #: src/main/index.ts
 #, fuzzy
 msgid "OK"
@@ -1288,6 +1293,11 @@ msgstr "Site inconnu"
 #, fuzzy
 msgid "Unsupported source: {source}"
 msgstr "Source non prise en charge : {source}"
+
+#: src/main/ipc/handlers/search.ts
+#, fuzzy
+msgid "Untitled conversation"
+msgstr "Conversation sans titre"
 
 #: src/main/remote/remote-board-config.ts
 #, fuzzy

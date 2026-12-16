@@ -103,7 +103,7 @@ import { timeSyncWork } from '../diagnostics/event-loop-lag';
 import { toBoardTaskFacts } from './board-task-facts';
 import type { BoardTaskFacts } from './answer-tasks';
 import type { ChunkPlacement, Embedder } from './types';
-import { contentWords, passageKey, PASSAGES_SHOWN, relatedQueryTexts } from './related-query-text';
+import { contentWords, passageKey, PASSAGES_SHOWN, relatedQueryTexts, UNTITLED_CONVERSATION } from './related-query-text';
 
 export { contentWords, passageKey, PASSAGES_SHOWN, relatedQueryTexts };
 
@@ -342,7 +342,7 @@ export function rollUpRelatedWork(input: RollUpInput): RelatedWorkTask[] {
       key: entry.key,
       taskId: entry.node.taskId,
       displayId: entry.node.displayId,
-      title: entry.node.title ?? 'Untitled',
+      title: entry.node.title ?? UNTITLED_CONVERSATION,
       score,
       relevance: entry.best,
       strength: top > 0 ? score / top : 0,

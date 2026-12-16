@@ -1,11 +1,12 @@
 import { ipcMain } from 'electron';
 import { createHash } from 'node:crypto';
+import { msg } from '@lingui/core/runtime-macro';
 import { onReported } from '../../analytics/ipc-handler-report';
 import { IPC } from '../../../shared/ipc-channels';
 import { runSearchEverything } from '../../search/search-core';
 import { retrievalService } from '../../retrieval/retrieval-service';
 import { graphService } from '../../retrieval/graph-facade';
-import { buildAnswerPrompt, buildFollowUpPrompt, NO_SOURCES_ANSWER, parseAnswerRefs } from '../../retrieval/answer-prompt';
+import { buildAnswerPrompt, buildFollowUpPrompt, parseAnswerRefs } from '../../retrieval/answer-prompt';
 import { answerSessionPool, type PooledAnswerSession, type PrimedAnswerChat } from '../../retrieval/answer-session-pool';
 import { AnswerSessionError } from '../../agent/shared/answer-session/stdin-json-session';
 import { runCliForChat, stopCliRunsForChat } from '../../agent/shared/cli-print';
@@ -30,7 +31,8 @@ import { resolveAnswerRun, type AnswerRun } from '../../retrieval/answer-run';
 import { retrievalClient, RetrievalUnavailableError } from '../../retrieval/retrieval-client';
 import { INDEX_RESTARTING, searchConversations } from '../../retrieval/retrieval-queries';
 import { embedQueryTexts } from '../../retrieval/query-vectors';
-import { passageKey, PASSAGES_SHOWN, relatedQueryTexts } from '../../retrieval/related-query-text';
+import { passageKey, PASSAGES_SHOWN, relatedQueryTexts, UNTITLED_CONVERSATION } from '../../retrieval/related-query-text';
+import { translateText } from '../../i18n/main-i18n';
 import type { ProjectIndexSummaryRow } from '../../retrieval/worker/methods';
 import type { PreparedAnswer } from '../../retrieval/worker/answer-prepare';
 import type {
@@ -67,6 +69,21 @@ function isCallerSegment(value: unknown): value is string {
 
 import type { IpcContext } from '../ipc-context';
 import { handlerStepReporter, isDefectOrEnvironmentFailure } from '../helpers/handler-step-report';
+
+/**
+ * The answer when there is nothing to answer from, given WITHOUT spawning an
+ * agent. Sending a question with nothing to read can only produce this same
+ * sentence at the cost of a real CLI call.
+ */
+const NO_SOURCES_ANSWER = msg`Nothing in the indexed conversations matched that question, so there is nothing to answer from.`;
+
+/** A source row's title as the window shows it. A conversation with no task and no name
+ *  carries the agent's English placeholder, and the map names it in the app's language. */
+function shownTitle(source: { taskId: string | null; title: string }): string {
+  return source.taskId === null && source.title === UNTITLED_CONVERSATION
+    ? translateText(msg`Untitled conversation`)
+    : source.title;
+}
 
 /**
  * The chat's warm session under this run, or null when the agent has none.
@@ -409,7 +426,7 @@ export function registerSearchHandlers(context: IpcContext): void {
         if (taskTable.rows.length === 0) {
           return {
             ok: true,
-            answer: NO_SOURCES_ANSWER,
+            answer: translateText(NO_SOURCES_ANSWER),
             rows: [],
             related: [],
             handedCount: 0,
@@ -463,7 +480,7 @@ export function registerSearchHandlers(context: IpcContext): void {
           key: task.key,
           taskId: task.taskId,
           displayId: task.displayId,
-          title: task.title,
+          title: shownTitle(task),
           strength: task.strength,
           docKeys: task.docKeys,
           passage: task.sessionId ? { sessionId: task.sessionId, turnUuid: task.turnUuid } : null,
@@ -630,7 +647,7 @@ export function registerSearchHandlers(context: IpcContext): void {
             key: row.key,
             taskId: row.taskId,
             displayId: row.displayId,
-            title: row.title,
+            title: shownTitle(row),
             strength: 1,
             docKeys: row.docKeys,
             passage: null,

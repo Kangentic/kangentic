@@ -13,6 +13,8 @@
  */
 
 import { describe, it, expect, vi, beforeAll, beforeEach, afterAll, afterEach } from 'vitest';
+import { i18n } from '@lingui/core';
+import { msg } from '@lingui/core/runtime-macro';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -723,6 +725,50 @@ describe('the Ask handler', () => {
     expect(result.rows).toEqual([]);
     expect(answerSpy).not.toHaveBeenCalled();
     expect(relatedSpy).not.toHaveBeenCalled();
+  });
+
+  describe('in German', () => {
+    beforeEach(() => {
+      i18n.loadAndActivate({
+        locale: 'de',
+        messages: {
+          [msg`Untitled conversation`.id]: 'Unbenannte Unterhaltung',
+          [msg`Nothing in the indexed conversations matched that question, so there is nothing to answer from.`.id]: 'Nichts gefunden.',
+        },
+      });
+    });
+    afterEach(() => i18n.activate('en'));
+
+    it('translates the answer it gives itself when there is nothing to answer from', async () => {
+      vi.mocked(graphDouble.snapshotFor).mockReturnValue({
+        projectId: 'project-1',
+        projection: { nodes: [], edges: [], clusterings: [] },
+        coverage: {}, building: false, stale: false, semanticAvailable: true,
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any -- narrow test double
+      } as any);
+      mockAdapters = [baseAdapter(vi.fn(async () => 'should never run'))];
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the context is a narrow test double
+      registerSearchHandlers(makeContext() as any);
+
+      expect(await ask('something nothing matches')).toMatchObject({ ok: true, answer: 'Nichts gefunden.' });
+    });
+
+    it('names a conversation with no task and no name for the window, and leaves the prompt and a task titled the same alone', async () => {
+      mockRelated = relatedWork([
+        relatedTask({ key: 'conversation:c', taskId: null, displayId: null, title: 'Untitled' }),
+        relatedTask({ title: 'Untitled' }),
+      ]);
+      const answerSpy = vi.fn(async () => 'An answer.');
+      mockAdapters = [baseAdapter(answerSpy)];
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the context is a narrow test double
+      registerSearchHandlers(makeContext() as any);
+
+      const result = await ask('what was that conversation about?');
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.related.map((task) => task.title)).toEqual(['Unbenannte Unterhaltung', 'Untitled']);
+      expect(answerSpy.mock.calls[0][0]).not.toContain('Unbenannte');
+    });
   });
 
   it('carries the whole board, and returns rows for the tasks the answer is about', async () => {

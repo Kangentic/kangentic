@@ -400,12 +400,3 @@ export function parseAnswerRefs(
   const mentioned = keysIn(text).filter((key) => trust.has(key));
   return { selected, mentioned, text };
 }
-
-/**
- * What to say when there is nothing to answer from.
- *
- * Answered WITHOUT spawning an agent. Sending a question with nothing to read
- * can only produce this same sentence at the cost of a real CLI call.
- */
-export const NO_SOURCES_ANSWER =
-  'Nothing in the indexed conversations matched that question, so there is nothing to answer from.';

@@ -18,6 +18,10 @@ export const PASSAGES_SHOWN = 12;
  *  this the embedding blurs. */
 export const TASK_TEXT_CHARS = 1_200;
 
+/** What the agent reads for a conversation with no name. A row sent to the window shows a
+ *  translated one instead (`shownTitle` in `ipc/handlers/search.ts`). */
+export const UNTITLED_CONVERSATION = 'Untitled';
+
 /** Where a task's best passage is kept in `ProjectRelatedWork.passages`. */
 export function passageKey(projectId: string, chunkId: number): string {
   return `${projectId}:${chunkId}`;
