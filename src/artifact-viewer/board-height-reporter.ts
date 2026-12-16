@@ -109,7 +109,14 @@ export function boardHeightReporter(origin: string, options: { gestures: boolean
     + `const {bottom,wide}=measure();const height=Math.round(bottom);if(document.readyState!=='complete'&&(height===0||document.fonts?.status==='loading'))return;const own=last>=0&&frame===lastFrame;lastFrame=frame;`
     + `if(height!==last){last=height;const message={kngBoardHeight:height};if(own)message.kngOwnChange=true;window.parent.postMessage(message,${target});}`
     + `const color=fillColor(bottom,wide);if(color!==lastColor){lastColor=color;window.parent.postMessage({kngBoardColor:color},${target});}};`;
-  return `<script>(()=>{if(window.parent===window)return;${measure}${fillColor}${post}const observer=new ResizeObserver(post);observer.observe(document.documentElement);if(document.body)observer.observe(document.body);addEventListener('load',post);addEventListener('resize',post);post();document.fonts?.ready.then(post);${options.gestures ? gestures : ''}})();</script>`;
+  // Content that slides or scales into place is first measured on its way, and no box changes size
+  // when it arrives, so the page is measured again at the end of its last such animation, and not at
+  // each one's: a board takes only so many heights (`MAX_BOARD_HEIGHT_CHANGES`). One that repeats for
+  // good or follows a scroll is not waited for. A transition is left out: it is how a hover moves a
+  // card, and that must not resize the board.
+  const settled = 'const arriving=(animation)=>animation.playState===\'running\'&&animation.timeline===document.timeline&&animation.effect?.getComputedTiming().endTime!==Infinity;'
+    + 'addEventListener(\'animationend\',()=>{if(!document.getAnimations().some(arriving))post();});';
+  return `<script>(()=>{if(window.parent===window)return;${measure}${fillColor}${post}const observer=new ResizeObserver(post);observer.observe(document.documentElement);if(document.body)observer.observe(document.body);addEventListener('load',post);addEventListener('resize',post);post();document.fonts?.ready.then(post);${settled}${options.gestures ? gestures : ''}})();</script>`;
 }
 
 /** `html` with `addition` before its last `</body>`, or at its end when it has none. */

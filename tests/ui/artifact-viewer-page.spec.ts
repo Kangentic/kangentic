@@ -291,6 +291,31 @@ test.describe('Canvas viewer page', () => {
     });
   });
 
+  test('a board whose content slides into place is as tall as where it comes to rest', async ({ page }) => {
+    await page.evaluate((srcdoc) => {
+      const heights: number[] = [];
+      Object.assign(window, { heights });
+      addEventListener('message', (event) => {
+        const height = (event.data as { kngBoardHeight?: number }).kngBoardHeight;
+        if (height !== undefined) heights.push(height);
+      });
+      const frame = document.createElement('iframe');
+      frame.width = '400';
+      frame.height = '250';
+      frame.srcdoc = srcdoc;
+      document.body.replaceChildren(frame);
+    }, `<!doctype html><style>
+      @keyframes slide { from { transform: translateY(-400px); } }
+      @keyframes spin { to { transform: rotate(360deg); } }
+      .first { animation: slide 0.1s; } .last { animation: slide 0.3s; } .forever { animation: spin 1s linear infinite; }
+    </style><body style="margin:0"><div class="forever" style="width:10px;height:10px"></div>
+      <div class="first" style="height:490px"></div><div class="last" style="height:400px"></div>${boardHeightReporter('*')}</body>`);
+    const heights = () => page.evaluate(() => (window as unknown as { heights: number[] }).heights);
+    await expect.poll(async () => (await heights()).at(-1)).toBe(900);
+    // Said once it is all at rest, not at each part's end: a board takes only so many heights.
+    expect((await heights()).length).toBeLessThanOrEqual(2);
+  });
+
   test('a file\'s page keeps as much space under what it shows as over it', async ({ page }) => {
     for (const [fileName, selector, bytes] of [
       ['Release bundle.zip', '.card', Buffer.from([0x50, 0x4b, 0x03, 0x04, 0])],
