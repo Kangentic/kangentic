@@ -145,6 +145,8 @@ interface SpawnEntry {
 /** What a spawn's row said as the session was removed. A row already gone reads as prompted, the side that gives no wrong id. */
 interface SpawnDeparture {
   at: number;
+  /** The latest its agent can have stamped a file: its PTY's exit, or the end of the kill's grace until that is seen. */
+  lastStampAt: number;
   typedLineRanAt: number | null;
   neverPrompted: boolean;
 }
@@ -237,9 +239,9 @@ function folderKey(cwd: string): string {
  * from its saved plan, a task starts a new conversation); a wrong one would
  * make a Resume reopen another session's conversation. A session that ended or
  * was paused still counts while its row is registered: the file the scan found
- * may be the one it wrote before it stopped. Sessions in their own worktree
- * never share a folder, so this only touches sessions in a shared checkout
- * (no-worktree tasks, Command Terminals, a workflow's agent).
+ * may be the one it wrote before it stopped. Sessions running at once share a
+ * folder only in a shared checkout (no-worktree tasks, Command Terminals, a
+ * workflow's agent). In a task's own worktree they follow one another.
  *
  * A scan whose files carry their launch time (Codex's) is not judged on its
  * result but asks about each file while it polls (`mayBeAnotherSessions`), and
@@ -248,7 +250,7 @@ function folderKey(cwd: string): string {
  * ever got an id (Sentry DESKTOP-36, GitHub #1291). A file is not a sibling's
  * when the launches are over a minute apart, as above, or when any of these
  * facts holds:
- *   - the file's stamp is from before the sibling was spawned, or after it closed;
+ *   - the file's stamp is from before the sibling was spawned, or after its PTY exited;
  *   - the sibling has another id;
  *   - the sibling was never prompted, for an agent that writes its file at the
  *     first prompt.
@@ -546,11 +548,19 @@ export class SessionIdManager {
    * The session's PTY exited. Its folder scan stops at its next poll, so a row
    * kept after the exit (suspended, or exited with no id) neither takes a
    * sibling's session nor reads as a sibling still scanning. The exit hint and
-   * the scrollback scan still give its id.
+   * the scrollback scan still give its id. A session removed first exits a
+   * moment later, and can have made no file stamped after that.
    */
   noteExited(sessionId: string): void {
     const spawnEntry = this.spawns.get(sessionId);
-    if (spawnEntry) spawnEntry.exited = true;
+    if (spawnEntry) {
+      spawnEntry.exited = true;
+      return;
+    }
+    const now = Date.now();
+    for (const { sessionId: departedId, departure } of this.departed) {
+      if (departedId === sessionId && departure) departure.lastStampAt = Math.min(departure.lastStampAt, now);
+    }
   }
 
   /**
@@ -598,6 +608,7 @@ export class SessionIdManager {
     if (spawnEntry.identified || this.holdsAgentSessionId(spawnEntry.sessionId)) return;
     spawnEntry.departure = {
       at: now,
+      lastStampAt: spawnEntry.exited ? now : now + KILL_GRACE_MS,
       typedLineRanAt: this.typedLineRanAtOf(spawnEntry),
       neverPrompted: this.neverPrompted(spawnEntry),
     };
@@ -704,13 +715,7 @@ export class SessionIdManager {
     const departed = this.departed.filter((other) => other.folder === own.folder);
     return [...registered, ...departed].filter((other) => other.agentName === own.agentName
       && stampedAt >= other.spawnedAt - SessionIdManager.STAMP_SLACK_MS
-      && stampedAt <= this.lastStampOf(other));
-  }
-
-  /** The latest a spawn's agent can have stamped a file. One removed before its PTY exited may run on for the kill's grace. */
-  private lastStampOf({ departure, exited }: SpawnEntry): number {
-    if (!departure) return Infinity;
-    return exited ? departure.at : departure.at + KILL_GRACE_MS;
+      && stampedAt <= (other.departure?.lastStampAt ?? Infinity));
   }
 
   /** Nothing has gone into this session, and its agent makes a conversation only when something does. */

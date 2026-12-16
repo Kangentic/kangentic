@@ -799,6 +799,27 @@ describe('SessionIdManager', () => {
       expect([...capturedIds]).toEqual([['a', 'a-id']]);
     });
 
+    // A task moved on before its id was found starts again at once in the same worktree. A pause
+    // sees the exit before the row goes, and a reset removes the row first.
+    it.each([
+      { order: 'before', exitsBeforeRemoval: true },
+      { order: 'after', exitsBeforeRemoval: false },
+    ])('gives a restarted session its own file when the prompted one before it exited $order its removal', async ({ exitsBeforeRemoval }) => {
+      startCodex('b');
+      prompted.add('b');
+      await vi.advanceTimersByTimeAsync(3_000);
+      if (exitsBeforeRemoval) judged.noteExited('b');
+      close('b');
+      if (!exitsBeforeRemoval) {
+        await vi.advanceTimersByTimeAsync(200);
+        judged.noteExited('b');
+      }
+      startCodex('a');
+      firstTurn('a');
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect([...capturedIds]).toEqual([['a', 'a-id']]);
+    });
+
     // Codex writes no file before its first prompt, so a file already there is another Codex's,
     // such as one started outside Kangentic. A prompt that comes later must not make it takeable.
     it('never takes, at its first prompt, a file that was there before it', async () => {
