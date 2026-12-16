@@ -38,6 +38,9 @@ export const SERIALIZE_PAGE_SCRIPT = `(async () => {
   const liveFields = Array.from(document.querySelectorAll('input, textarea, select'));
   const liveFrames = Array.from(document.querySelectorAll('iframe, frame, object, embed'));
   const clone = document.documentElement.cloneNode(true);
+  // Listed before any is replaced: an object holds its fallback, so taking one out would shift the pairs after it.
+  const clonedCanvases = Array.from(clone.querySelectorAll('canvas'));
+  const clonedFields = Array.from(clone.querySelectorAll('input, textarea, select'));
   Array.from(clone.querySelectorAll('iframe, frame, object, embed')).forEach((node, index) => {
     const live = liveFrames[index];
     const place = live ? live.getBoundingClientRect() : null;
@@ -63,7 +66,7 @@ export const SERIALIZE_PAGE_SCRIPT = `(async () => {
     body.append(...frameset.querySelectorAll('[data-kangentic-left-out]'));
     frameset.replaceWith(body);
   }
-  Array.from(clone.querySelectorAll('canvas')).forEach((node, index) => {
+  clonedCanvases.forEach((node, index) => {
     const live = liveCanvases[index];
     try {
       const image = document.createElement('img');
@@ -74,7 +77,7 @@ export const SERIALIZE_PAGE_SCRIPT = `(async () => {
       node.replaceWith(image);
     } catch { node.remove(); }
   });
-  Array.from(clone.querySelectorAll('input, textarea, select')).forEach((node, index) => {
+  clonedFields.forEach((node, index) => {
     const live = liveFields[index];
     if (!live) return;
     if (node.tagName === 'TEXTAREA') node.textContent = live.value;

@@ -14,7 +14,7 @@
 
 import type { IpcContext } from '../../ipc/ipc-context';
 import type { ArtifactBoardSize, ArtifactImageInput, ArtifactNoteInput, ArtifactNoteRect, ArtifactSendInput, ArtifactSendResult, LocalArtifact } from '../../../shared/types';
-import { CANVAS_MANIFEST_FILE, parseCanvasManifest } from '../../../shared/artifacts/canvas-manifest';
+import { CANVAS_MANIFEST_FILE } from '../../../shared/artifacts/canvas-manifest';
 import { VIEWER_MAX_STROKES } from '../../../shared/artifacts/artifact-viewer-protocol';
 import { MAX_MESSAGE_IMAGES } from '../../../shared/artifacts/local-artifacts';
 import { RefusalError } from '../../../shared/error-reporting/refusal';
@@ -29,6 +29,7 @@ import { PasteSubmitError } from '../../pty/terminal-submit';
 import { agentRegistry } from '../../agent/agent-registry';
 import { buildEditMessage, buildNotesMessage, type ArtifactMessageBrief, type ArtifactMessageImage } from './artifact-messages';
 import { closeArtifactBuild } from './artifact-builds';
+import { listedBoards } from './canvas-manifest-file';
 import { designAgentBrief, forgetBriefing } from '../design-agent-prompt';
 import { guideDelivery, type GuideConversation } from '../design-guide-delivery';
 import { designGuideText } from '../../../shared/artifacts/design-guide';
@@ -181,9 +182,13 @@ async function removeMessageFiles(files: MessageFiles): Promise<void> {
 
 /** How many boards the Original's `canvas.json` lists, or none when it has no readable one. */
 async function originalBoardCount(scope: ArtifactDeliveryScope, artifact: LocalArtifact): Promise<number> {
-  const manifestBytes = await scope.store.readFile(scope.taskId, artifact.id, 'original', CANVAS_MANIFEST_FILE);
-  const parsed = manifestBytes ? parseCanvasManifest(manifestBytes.toString('utf8')) : null;
-  return parsed && 'manifest' in parsed ? parsed.manifest.boards.length : 0;
+  if (artifact.original?.kind !== 'claude') return 0;
+  try {
+    return listedBoards(await scope.store.readFile(scope.taskId, artifact.id, 'original', CANVAS_MANIFEST_FILE)).length;
+  } catch {
+    // report-ok: the count only words the message. Without it the Edit still sends, and the agent finds the boards when it reads the Original
+    return 0;
+  }
 }
 
 function messageFor(input: ArtifactSendInput, artifact: LocalArtifact, capturePath: string | null, about: ArtifactMessageBrief, images: readonly ArtifactMessageImage[] = []): string {

@@ -13,11 +13,13 @@ sources:
   - resource: src/main/artifacts/local/artifact-source-files.ts
   - resource: src/main/artifacts/local/pane-original.ts
   - resource: src/main/artifacts/local/artifact-originals.ts
+  - resource: src/main/artifacts/local/claude-canvas-original.ts
   - resource: src/main/artifacts/local/page-serializer.ts
   - resource: src/main/artifacts/drawing-folder.ts
   - resource: src/shared/artifacts/design-guide.ts
   - resource: src/main/artifacts/design-guide-block.ts
   - resource: src/main/artifacts/local/artifact-delivery.ts
+  - resource: src/main/artifacts/local/artifact-messages.ts
   - resource: src/main/artifacts/local/file-originals.ts
   - resource: src/main/artifacts/local/office-originals.ts
   - resource: src/main/artifacts/local/convert-file-reporting.ts
@@ -25,6 +27,7 @@ sources:
   - resource: src/main/artifacts/local/local-artifact-service.ts
   - resource: src/shared/artifacts/canvas-manifest.ts
   - resource: src/artifact-viewer/viewer.ts
+  - resource: src/artifact-viewer/board-height-reporter.ts
   - resource: src/artifact-viewer/view-math.ts
   - resource: src/artifact-viewer/mark-math.ts
   - resource: src/shared/artifacts/artifact-viewer-protocol.ts
@@ -145,10 +148,12 @@ a report only from that board's own frame. A board starts at 16 by 10 of its wid
 height its content reports, taller or shorter, so a card drawn on a wide board leaves no empty frame
 under it. The script reads every element's bottom rather than `scrollHeight`, which is never less
 than the frame. An element counts only as far down as the boxes around it let it show, so a
-screenshot cropped by an `overflow: hidden` box adds no empty space under the board. Content sized in viewport units changes with its frame, so a growth that repeats the
-last one, a shrink after a shrink, or the eighth change stops the sizing: a board with a `100vh`
-section keeps the height it reached, and scrolls once it is made live. A board is a still the pointer pans across until Play or a double click makes
-it live; Esc, a click outside it, or its Live button puts it back. The canvas has an edge: a pan
+screenshot cropped by an `overflow: hidden` box adds no empty space under the board. Content sized in
+viewport units changes with its frame, so a growth that repeats the last one, a shrink after a
+shrink, or the eighth change stops the sizing: a board with a `100vh` section keeps the height it
+reached, and scrolls once it is made live. A board is a still the pointer pans across until Play or a
+double click makes it live; Esc, a click outside it, or its Live button puts it back.
+The canvas has an edge: a pan
 stops where the boards and their padding end (`clampPan` in `view-math.ts`), so no empty space opens
 past them. Along an axis where the boards fit, the view does not move at all: centered across, at the
 top, and centered when only the padding is cut off, so no pan shows padding alone. Every board starts

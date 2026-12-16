@@ -89,6 +89,7 @@ import { RefusalError } from '../../src/shared/error-reporting/refusal';
 import { PasteSubmitError } from '../../src/main/pty/terminal-submit';
 import { pastedImageTempDir } from '../../src/main/ipc/helpers/clipboard-image';
 import { buildVersionFor, noteBuildSave } from '../../src/main/artifacts/local/artifact-builds';
+import { canvasManifestFile } from '../../src/main/artifacts/local/canvas-manifest-file';
 import { sendArtifactMessage, type ArtifactDeliveryScope } from '../../src/main/artifacts/local/artifact-delivery';
 import { briefInFirstMessage, DESIGN_AGENT_REMINDER } from '../../src/main/artifacts/design-agent-prompt';
 import { designAgentGateway } from '../../src/main/artifacts/design-agent-send';
@@ -222,6 +223,47 @@ describe('a message for a task agent whose shell is up before the agent', () => 
     expect(result).toEqual({ outcome: 'sent', sessionId: 'session-1' });
     expect(held.inputs).toEqual([]);
     expect(held.handedOver).toEqual([{ projectId: 'project-1', taskId: 'task-starting', sentToSession: 'session-1' }]);
+  });
+});
+
+describe('an Edit on a claude.ai canvas Original', () => {
+  const claudeArtifact: LocalArtifact = {
+    ...artifact,
+    original: { kind: 'claude', url: 'https://claude.ai/design/canvas-1', bytes: 10, savedAt: '2026-01-01T00:00:00.000Z' },
+  };
+  const manifestOf = (count: number) => canvasManifestFile({
+    boards: Array.from({ length: count }, (_, index) => ({ file: `board-${index + 1}.html`, title: `Board ${index + 1}`, width: 1280 })),
+  }).bytes;
+  const editScope = (taskId: string, readManifest: () => Promise<Buffer | null>): ArtifactDeliveryScope => {
+    const base = scopeFor(taskId, () => Promise.resolve(null));
+    return { ...base, store: { ...base.store, get: async () => claudeArtifact, readFile: readManifest } as unknown as ArtifactDeliveryScope['store'] };
+  };
+  const edit = { kind: 'edit', artifactId: 'artifact-1', version: null, notes: [] };
+  const namesBoards = (message: string) => message.includes('canvas.json lists its 3 boards in order');
+
+  it('names the boards canvas.json lists, pasted into a running agent and held for a task with none', async () => {
+    const running = taskAgentRig(false);
+    await sendArtifactMessage(running.context, editScope('task-edit-running', async () => manifestOf(3)), edit);
+    expect(running.pasted.map(namesBoards)).toEqual([true]);
+
+    const absent = taskAgentRig(true);
+    const scope = editScope('task-edit-held', async () => manifestOf(3));
+    expect(await sendArtifactMessage(absent.context, scope, edit)).toEqual({ outcome: 'held', sessionId: null });
+    expect(held.messages.map(namesBoards)).toEqual([true]);
+
+    // A second press while the first is still held keeps one held message and hands that one over.
+    held.alreadyHeld.push(held.messages[0]);
+    await sendArtifactMessage(absent.context, scope, edit);
+    expect(held.inputs).toHaveLength(1);
+    expect(held.handedOver).toHaveLength(1);
+  });
+
+  it('still sends, worded as one page, when canvas.json cannot be read', async () => {
+    const { pasted, context } = taskAgentRig(false);
+    await sendArtifactMessage(context, editScope('task-edit-unreadable', async () => { throw new Error('read failed'); }), edit);
+    expect(pasted).toHaveLength(1);
+    expect(pasted[0]).toContain('Its Original is a saved web page');
+    expect(namesBoards(pasted[0])).toBe(false);
   });
 });
 

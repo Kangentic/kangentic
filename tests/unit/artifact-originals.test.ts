@@ -4,12 +4,18 @@
  * written inline. Both take what a web page or a pasted link hands them, so each
  * branch here is one a hostile or broken input reaches.
  */
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Session, WebContents, WebFrameMain } from 'electron';
 
 // The link snapshot opens an offscreen page; nothing here loads one.
 vi.mock('../../src/main/browser/browser-lane-manager', () => ({ withSnapshotPage: vi.fn(), DEFAULT_LANE_WIDTH: 1280 }));
+// The canvas reader runs for real unless a test answers for it, so the page tests keep their path.
+vi.mock('../../src/main/artifacts/local/claude-canvas-original', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/main/artifacts/local/claude-canvas-original')>();
+  return { ...actual, originalFromClaudeCanvas: vi.fn(actual.originalFromClaudeCanvas) };
+});
 const { figmaOriginal, originalFromLink } = await import('../../src/main/artifacts/local/artifact-originals');
+const { originalFromClaudeCanvas } = await import('../../src/main/artifacts/local/claude-canvas-original');
 const { withSnapshotPage } = await import('../../src/main/browser/browser-lane-manager');
 const { inlineImages } = await import('../../src/main/artifacts/local/page-serializer');
 
@@ -57,6 +63,46 @@ describe('originalFromLink', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  describe('a claude.ai Design canvas', () => {
+    const canvasFiles = [{ path: 'board-1.html', bytes: Buffer.from('<p>one</p>') }];
+    const pageAnswer = (script: string): unknown => (script.includes('cloneNode') ? { html: '<h1>Page</h1>', images: [], title: 'Page', width: 1280 } : null);
+
+    async function copy(kind: 'claude' | 'web', withContentFrame: boolean, pageTitle = '') {
+      const content = framed('https://abc.claudeusercontent.com/', pageAnswer);
+      const main = framed('https://claude.ai/design/x', pageAnswer, withContentFrame ? [content] : []);
+      vi.mocked(withSnapshotPage).mockImplementation(async (_options, read) => read({
+        mainFrame: main, session: {}, isDestroyed: () => false, getTitle: () => pageTitle,
+      } as unknown as WebContents));
+      const copying = originalFromLink({ projectId: 'p', taskId: 't', url: new URL('https://claude.ai/design/x'), kind });
+      await vi.advanceTimersByTimeAsync(30_000);
+      return copying;
+    }
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      vi.mocked(originalFromClaudeCanvas).mockReset();
+    });
+    afterEach(() => { vi.useRealTimers(); });
+
+    it.each([
+      ['the canvas title', 'Brand board', 'Tab title', 'Brand board'],
+      ['the page title when the canvas has none', null, 'Tab title', 'Tab title'],
+      ['Original when neither has one', null, '', 'Original'],
+    ])('is saved with its own files and named by %s', async (_case, canvasTitle, pageTitle, expectedName) => {
+      vi.mocked(originalFromClaudeCanvas).mockResolvedValue({ title: canvasTitle, files: canvasFiles });
+      const original = await copy('claude', true, pageTitle);
+      expect(original).toMatchObject({ name: expectedName, kind: 'claude', url: 'https://claude.ai/design/x', files: canvasFiles });
+    });
+
+    it('is never looked for in a claude.ai page with no content frame, or in a link that is not claude.ai, which save as one page', async () => {
+      for (const [kind, withContentFrame] of [['claude', false], ['web', true]] as const) {
+        const original = await copy(kind, withContentFrame);
+        expect(original.files.map((file) => file.path)).toEqual(['index.html', 'canvas.json']);
+      }
+      expect(originalFromClaudeCanvas).not.toHaveBeenCalled();
+    });
   });
 });
 

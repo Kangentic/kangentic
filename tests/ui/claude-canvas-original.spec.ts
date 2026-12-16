@@ -85,6 +85,7 @@ function textOf(files: readonly ArtifactFileInput[], path: string): string {
 test.describe.configure({ mode: 'parallel' });
 
 test('a Design canvas is copied board by board, one on another page of it included', async ({ page }) => {
+  test.setTimeout(30_000);
   await serve(page, { [SITE]: SITE_PAGE, [CONTENT]: CONTENT_PAGE });
   await page.goto(SITE);
   const content = page.frame({ name: 'content' });
@@ -136,4 +137,58 @@ test('a page\'s embedded frames are labeled where a person saw them, and dropped
   const after = await boxes.first().boundingBox();
   for (const side of ['x', 'y', 'width', 'height'] as const) expect(Math.abs((after?.[side] ?? -100) - (before?.[side] ?? 0))).toBeLessThanOrEqual(2);
   await expect(page.locator('h1')).toHaveText('Report');
+});
+
+test('an object holding fallback content does not shift the canvases and fields after it, and its box names its host', async ({ page }) => {
+  // Offline: the object's address is answered by serve() with a 404, so nothing leaves the machine.
+  await serve(page, {
+    [SITE]: `<!doctype html><body style="margin:0">
+      <object data="https://objects.test/clip.pdf" style="display:block;width:300px;height:150px">
+        <canvas id="inside" width="20" height="20"></canvas><input id="inside-field">
+      </object>
+      <canvas id="later" width="30" height="30"></canvas><input id="later-field"></body>`,
+  });
+  await page.goto(SITE);
+  const live = await page.evaluate(() => {
+    const paint = (id: string, color: string): string => {
+      const canvas = document.getElementById(id) as HTMLCanvasElement;
+      const context = canvas.getContext('2d');
+      if (context) { context.fillStyle = color; context.fillRect(0, 0, canvas.width, canvas.height); }
+      return canvas.toDataURL();
+    };
+    const inside = paint('inside', 'rgb(255,0,0)');
+    const later = paint('later', 'rgb(0,0,255)');
+    (document.getElementById('inside-field') as HTMLInputElement).value = 'inside value';
+    (document.getElementById('later-field') as HTMLInputElement).value = 'later value';
+    return { inside, later };
+  });
+  expect(live.inside).not.toBe(live.later);
+
+  const { html } = await savedFrame(session, electronFrame(page.mainFrame()));
+  expect(html).not.toContain('<object');
+  expect(html).not.toContain(live.inside);
+  await page.setContent(html);
+  await expect(page.locator('[data-kangentic-left-out]')).toHaveText('Embedded content was not copied (objects.test)');
+  await expect(page.locator('img')).toHaveCount(1);
+  expect(await page.locator('img').getAttribute('src')).toBe(live.later);
+  await expect(page.locator('input')).toHaveCount(1);
+  await expect(page.locator('input')).toHaveValue('later value');
+});
+
+test('a frameset page is copied as a body of one labeled box per visible frame', async ({ page }) => {
+  await serve(page, {
+    [SITE]: `<!doctype html><frameset cols="0,50%,*">
+      <frame src="https://hidden.test/"><frame src="https://left.test/"><frame src="https://right.test/"></frameset>`,
+  });
+  await page.goto(SITE);
+  const { html } = await savedFrame(session, electronFrame(page.mainFrame()));
+  expect(html).not.toContain('<frameset');
+  expect(html).not.toContain('<frame ');
+
+  await page.setContent(html);
+  await expect(page.locator('frameset')).toHaveCount(0);
+  await expect(page.locator('body > [data-kangentic-left-out]')).toHaveText([
+    'Embedded content was not copied (left.test)',
+    'Embedded content was not copied (right.test)',
+  ]);
 });

@@ -4,12 +4,14 @@
  * one that was never there. The scripts themselves run in a real browser in
  * tests/ui/claude-canvas-original.spec.ts; here the frames are stand-ins.
  */
+import { readFileSync } from 'node:fs';
 import type { WebContents, WebFrameMain } from 'electron';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { boardSlug, canvasBoardList, canvasOriginalFiles, originalFromClaudeCanvas, type ClaudeBoard } from '../../src/main/artifacts/local/claude-canvas-original';
 import type { ArtifactFileInput } from '../../src/main/artifacts/local/local-artifact-store';
 import { MAX_CANVAS_BOARDS, parseCanvasManifest, type CanvasBoard } from '../../src/shared/artifacts/canvas-manifest';
 import { MAX_ARTIFACT_FILE_BYTES, MAX_ARTIFACT_VERSION_BYTES } from '../../src/shared/artifacts/local-artifacts';
+import { RefusalError } from '../../src/shared/error-reporting/refusal';
 
 function textOf(files: readonly ArtifactFileInput[], path: string): string {
   const file = files.find((entry) => entry.path === path);
@@ -45,6 +47,25 @@ describe('canvasBoardList', () => {
       ['Loose', 640, 480],
       ['Only on the page', 700, 300],
       ['Later', 3840, 700],
+    ]);
+  });
+
+  it('puts a board with no page on the first even when a page without an id sits after it', () => {
+    const boards = canvasBoardList({
+      pages: [{ id: 'one' }, { name: 'No id' }, { id: 'three' }],
+      order: ['Loose.dc.html', 'First.dc.html', 'Third.dc.html'],
+      boards: { 'Loose.dc.html': {}, 'First.dc.html': { page: 'one' }, 'Third.dc.html': { page: 'three' } },
+    }, []);
+    expect(boards.map((entry) => entry.file)).toEqual(['Loose.dc.html', 'First.dc.html', 'Third.dc.html']);
+  });
+
+  it('replays a real claude.ai project file: its order, titles and sizes, with no pages', () => {
+    const project: unknown = JSON.parse(readFileSync(new URL('../fixtures/claude-canvas-project.json', import.meta.url), 'utf8'));
+    expect(canvasBoardList(project, []).map((entry) => [entry.title, entry.width, entry.height])).toEqual([
+      ['Overview', 1700, 560],
+      ['First option', 1700, 3410],
+      ['Second option', 1700, 3500],
+      ['Third option', 1700, 2000],
     ]);
   });
 
@@ -170,6 +191,118 @@ describe('originalFromClaudeCanvas', () => {
     const files = result?.files ?? [];
     expect(textOf(files, 'index.html')).toContain('<h1>Good.dc.html</h1>');
     for (const path of ['board-02.html', 'board-03.html', 'board-04.html']) expect(textOf(files, path)).toContain('This board could not be copied');
+  });
+
+  /** Runs a read to its end, whether it returns or rejects, and says when the fake clock ended it. */
+  async function settle(canvas: FakeCanvas, adjust?: (guest: WebContents) => void): Promise<{ result: Awaited<ReturnType<typeof originalFromClaudeCanvas>>; error: unknown; addresses: string[]; elapsed: number }> {
+    const { guest, content, addresses } = canvasPage(canvas);
+    adjust?.(guest);
+    const startedAt = Date.now();
+    const outcome = originalFromClaudeCanvas(guest, content).then(
+      (result) => ({ result, error: undefined as unknown, elapsed: Date.now() - startedAt }),
+      (error: unknown) => ({ result: null, error, elapsed: Date.now() - startedAt }),
+    );
+    await vi.advanceTimersByTimeAsync(200_000);
+    return { ...(await outcome), addresses };
+  }
+
+  /** A guest that goes away when `destroy` is called, and whose `mainFrame` then throws as Electron's does. */
+  function destroyable(): { destroy: () => void; adjust: (guest: WebContents) => void } {
+    let destroyed = false;
+    return {
+      destroy: () => { destroyed = true; },
+      adjust: (guest) => {
+        const mainFrame = guest.mainFrame;
+        guest.isDestroyed = () => destroyed;
+        Object.defineProperty(guest, 'mainFrame', { get: () => { if (destroyed) throw new Error('Object has been destroyed'); return mainFrame; } });
+      },
+    };
+  }
+
+  /** A frame that counts what it is asked: its looks (is it drawn) and its reads. */
+  function watched(frame: WebFrameMain): { frame: WebFrameMain; counts: { looks: number; reads: number } } {
+    const counts = { looks: 0, reads: 0 };
+    const original = frame.executeJavaScript.bind(frame);
+    frame.executeJavaScript = (script: string) => {
+      if (script.includes('cloneNode')) counts.reads += 1; else counts.looks += 1;
+      return original(script);
+    };
+    return { frame, counts };
+  }
+
+  const savedPage = (html: string): { html: string; images: never[]; title: string; width: number } => ({ html, images: [], title: '', width: 800 });
+
+  it('refuses a canvas with no board read, and never asks for an address two boards share or one with no name', async () => {
+    const { result, error, addresses } = await settle({
+      list: null,
+      // The first two differ only in punctuation, so they share a slug. The third has no Latin letter or digit.
+      marked: ['Dup A.dc.html', 'Dup-A.dc.html', '日本.dc.html', 'Unique.dc.html'].map(mark),
+      mounted: [],
+    });
+    expect(result).toBeNull();
+    expect(error).toBeInstanceOf(RefusalError);
+    expect(addresses).toEqual(['#artboard-unique']);
+  });
+
+  it('refuses when the guest is destroyed, whether before the boards are read or while one is', async () => {
+    const before = destroyable();
+    // Gone with nothing marked, a page that is no canvas must not be taken for one a person can save as a page.
+    const early = await settle({ list: null, get marked() { before.destroy(); return []; }, mounted: [] }, before.adjust);
+    const during = destroyable();
+    const late = await settle({
+      list: null,
+      marked: [mark('A.dc.html')],
+      mounted: [boardFrame('A.dc.html', async () => { during.destroy(); return savedPage('<body>A</body>'); })],
+    }, during.adjust);
+    for (const outcome of [early, late]) {
+      expect(outcome.result).toBeNull();
+      expect(outcome.error).toBeInstanceOf(RefusalError);
+      expect((outcome.error as Error).message).toBe('Kangentic is closing its windows. Try again.');
+    }
+  });
+
+  it('holds the read deadline when every board hangs: no read runs past it, and none outlasts a board\'s own limit', async () => {
+    let started = 0;
+    const hang = (): Promise<unknown> => { started += 1; return new Promise(() => {}); };
+    const { error, elapsed } = await settle({
+      list: null,
+      marked: [mark('A.dc.html'), mark('B.dc.html')],
+      mounted: [boardFrame('A.dc.html', hang), boardFrame('B.dc.html', hang)],
+    });
+    expect(error).toBeInstanceOf(RefusalError);
+    expect(started).toBe(1);
+    // The deadline for two boards is under one board's own limit (30 s), so a read not capped to the time left ends later.
+    expect(elapsed).toBeLessThan(30_000);
+  });
+
+  it('says a page over 25 MB is too large, not slow, and keeps a smaller board read after it', async () => {
+    const { result } = await settle({
+      list: null,
+      marked: [mark('Big.dc.html'), mark('Small.dc.html')],
+      mounted: [
+        boardFrame('Big.dc.html', async () => savedPage(`<body>${'a'.repeat(MAX_ARTIFACT_FILE_BYTES)}</body>`)),
+        boardFrame('Small.dc.html'),
+      ],
+    });
+    const files = result?.files ?? [];
+    expect(textOf(files, 'index.html')).toContain('larger than 25 MB');
+    expect(textOf(files, 'index.html')).not.toContain('did not show it in time');
+    expect(textOf(files, 'board-02.html')).toContain('<h1>Small.dc.html</h1>');
+  });
+
+  it('does not ask a frame again once its board is read, and reads a board on its second look', async () => {
+    const done = watched(boardFrame('Done.dc.html'));
+    // A board that draws a little more between its first look and its second.
+    const drawing = watched(boardFrame('Drawing.dc.html', async () => savedPage(`<body>looks-${drawing.counts.looks}</body>`)));
+    const { result } = await settle({
+      list: null,
+      // The third never mounts, so the read keeps waiting for it until the deadline.
+      marked: [mark('Done.dc.html'), mark('Drawing.dc.html'), mark('Absent.dc.html')],
+      mounted: [done.frame, drawing.frame],
+    });
+    // A look, the second look it is read on, and the read: never a fourth.
+    expect(done.counts).toEqual({ looks: 2, reads: 1 });
+    expect(textOf(result?.files ?? [], 'board-02.html')).toContain('looks-2');
   });
 
   it('answers null for a page that is no canvas, so it is saved as one page', async () => {
