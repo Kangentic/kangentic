@@ -644,7 +644,8 @@ in one Sentry org, one triage surface.
     nothing, and many of one value are the sign of a change. A link the person cannot open, an empty canvas,
     a board too large to keep, a board that shares its address with another, and a page closed under
     the copy send nothing. Neither does a shell that draws something beside a frame, or one with no
-    frame at all, since a React artifact can look like either. Two changes stay invisible: content
+    frame at all, since a React artifact can look like either. A React artifact that draws nothing
+    but one embedded page does send `shell_layout`. Two changes stay invisible: content
     moved to another host reads as a link that won't open, and a warm-up page under a new path is
     copied as if it were the artifact.
   - `Design agent resume rejected` (`src/main/artifacts/design-agent-resume-report.ts`): a stored
