@@ -476,6 +476,26 @@ that this re-detection reaches is not kept, because an update caught mid-swap le
 `PATH` for a moment. A path with no record (a WSL path, a file that could not be read) answers from
 the cache as before. The check costs one realpath and one stat per call.
 
+On Windows a start that finds the CLI's program being replaced waits for it. Before it answers,
+`detect` asks `isWindowsCliProgramWhole` (`src/main/agent/shared/npm-shim-target.ts`) whether the
+path, and the program its npm shim starts, is on disk and begins as a Windows program does. An
+npm-installed Claude Code updating itself from 2.1.347 to 2.1.349 took about 4 s, measured on
+Windows 11 with npm 11: `claude.exe` was renamed aside for 0.75 s with the shim and the folder still
+there, then the folder was gone for 0.14 s, then a 1 KB placeholder that is not a program stood in
+for 3.2 s until the package's install script replaced it. A start in any of those three typed a
+command that could not run, and no Claude showed as running (#1021). Now `detect` looks for another
+install when the found path itself is gone, and otherwise checks again every 100 ms
+(`PROGRAM_POLL_MS`) for up to 15 s (`PROGRAM_WAIT_MS`), one wait shared by every start that asks
+meanwhile. In the same run, the starts that fell inside the update answered once it ended, with the
+new version.
+
+An update cut short never ends. Stopped while `claude.exe` is renamed aside, the updater leaves
+only `claude.exe.old.<time>` behind, and closing the terminal it runs in is enough. After 15 s such
+an install is NOT FOUND, which is not kept, so the start is refused with "Claude Code not found"
+rather than typed at a shell, and the next start looks again. Kangentic does not repair it:
+reinstalling Claude Code does. A list that takes a remembered answer (below) never starts a wait, but
+one asked for while a start is waiting shares that wait. macOS and Linux never wait.
+
 A launch does not probe to draw its lists. Each probe's answer is kept across launches in
 `agent-probe-cache.json` in the config folder (`src/main/agent/shared/agent-probe-store.ts`),
 filed under the detector, its version command and the path, with the identity of every file

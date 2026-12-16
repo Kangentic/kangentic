@@ -45,7 +45,8 @@ On first use, `ClaudeDetector` locates the Claude CLI:
    Electron did not inherit the shell `PATH`
 4. Cache the result for the app lifetime (`invalidateCache()` resets), and drop it when the file at
    that path changes on disk. Before each answer from the cache, detection checks the file against
-   the one it found (`src/main/agent/shared/cli-identity.ts`). A changed file is detected again
+   the one it found (`src/main/agent/shared/cli-identity.ts`). On Windows a start waits up to 15 s
+   for a Claude an update is replacing ([Shells and paths](../../platforms/shells-and-paths.md)). A changed file is detected again
    live, and Claude drops the `--help` capabilities it kept for the path, because the native
    installer replaces itself in the background at the same path. A NOT FOUND that rests on a
    probe failure saying nothing about the install is returned but not kept, so the next detection

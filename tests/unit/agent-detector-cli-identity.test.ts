@@ -33,12 +33,13 @@ import {
 let root: string;
 let cliPath: string;
 
+/** The wait for an update to finish is short here: `agent-detector-cli-update.test.ts` covers it. */
 function makeDetector(fallbackPaths: string[] = []): AgentDetector {
   return new AgentDetector({
     binaryName: 'testcli',
     fallbackPaths,
     parseVersion: (raw) => raw.trim() || null,
-  });
+  }, { programWaitMs: 20, programPollMs: 5 });
 }
 
 beforeEach(() => {
