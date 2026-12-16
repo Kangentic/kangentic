@@ -873,17 +873,25 @@ test.describe('failure reports from the renderer, on a running task', () => {
 
     /** What the page in the webview answers. A string that starts with "throw" rejects. */
     interface PageAnswers { show: unknown; presence: string; polls: unknown[] }
-    interface ViewerHost { __viewerPage: PageAnswers & { presenceAsks: number; heldShows: Array<(result: unknown) => void> } }
+    interface ViewerHost {
+      __viewerPage: PageAnswers & {
+        presenceAsks: number;
+        showAsks: number;
+        heldShows: Array<(result: unknown) => void>;
+        heldPresences: Array<(presence: string) => void>;
+      };
+    }
     await page.evaluate(() => {
       const element = document.querySelector('[data-testid="artifact-viewer-webview"]');
       if (!element) throw new Error('no viewer webview');
       const host = window as unknown as ViewerHost;
-      host.__viewerPage = { show: { ok: true }, presence: 'present', polls: [], presenceAsks: 0, heldShows: [] };
+      host.__viewerPage = { show: { ok: true }, presence: 'present', polls: [], presenceAsks: 0, showAsks: 0, heldShows: [], heldPresences: [] };
       Object.assign(element, {
         getWebContentsId: () => 31,
         executeJavaScript: async (code: string) => {
           const answers = host.__viewerPage;
           if (code.includes('.show(')) {
+            answers.showAsks += 1;
             if (answers.show === 'held') return new Promise((resolve) => { answers.heldShows.push(resolve); });
             if (typeof answers.show === 'string') throw new Error(answers.show);
             return answers.show;
@@ -891,6 +899,7 @@ test.describe('failure reports from the renderer, on a running task', () => {
           if (code.includes('readyState')) {
             answers.presenceAsks += 1;
             if (answers.presence === 'gone') throw new Error('the page went away');
+            if (answers.presence === 'held') return new Promise((resolve) => { answers.heldPresences.push(resolve); });
             return answers.presence;
           }
           if (code.includes('.next()')) {
@@ -909,7 +918,7 @@ test.describe('failure reports from the renderer, on a running task', () => {
       await clearReports(page);
       await page.evaluate((next) => {
         const host = window as unknown as ViewerHost;
-        Object.assign(host.__viewerPage, { show: { ok: true }, presence: 'present', polls: [], presenceAsks: 0 }, next);
+        Object.assign(host.__viewerPage, { show: { ok: true }, presence: 'present', polls: [], presenceAsks: 0, showAsks: 0, heldPresences: [] }, next);
         document.querySelector('[data-testid="artifact-viewer-webview"]')?.dispatchEvent(new Event('dom-ready'));
       }, answers);
     }
@@ -959,14 +968,42 @@ test.describe('failure reports from the renderer, on a running task', () => {
       expect(await readReports(page)).toEqual([]);
     });
 
+    await test.step('a show that threw, whose presence answer comes after the page loaded again, reports nothing', async () => {
+      const heldPresenceCount = () => page.evaluate(() => (window as unknown as ViewerHost).__viewerPage.heldPresences.length);
+      await loadViewer({ show: `throw ${USER_TEXT}`, presence: 'held' });
+      await expect.poll(heldPresenceCount).toBe(1);
+      // One synchronous step: the page loads again and the held answer arrives, so the show's
+      // continuation runs in a microtask, before React commits the new load and cancels the old show.
+      await page.evaluate(() => {
+        const host = window as unknown as ViewerHost;
+        host.__viewerPage.show = { ok: true };
+        host.__viewerPage.presence = 'present';
+        document.querySelector('[data-testid="artifact-viewer-webview"]')?.dispatchEvent(new Event('dom-ready'));
+        for (const resolve of host.__viewerPage.heldPresences.splice(0)) resolve('present');
+      });
+      // The new load asked for its own show (the first load asked once), which succeeded.
+      await expect.poll(() => page.evaluate(() => (window as unknown as ViewerHost).__viewerPage.showAsks)).toBe(2);
+      await expect(failure).toHaveCount(0);
+      expect(await readReports(page)).toEqual([]);
+    });
+
     await test.step('an event that throws reports viewer_event, and the event after it is still heard', async () => {
       await page.evaluate((message) => {
-        window.electronAPI.localArtifacts.pickElement = () => { throw new TypeError(message); };
+        const localArtifacts = window.electronAPI.localArtifacts as unknown as { pickElement: unknown };
+        (window as unknown as { __realPickElement: unknown }).__realPickElement = localArtifacts.pickElement;
+        localArtifacts.pickElement = () => { throw new TypeError(message); };
       }, LEAKY_TYPE_ERROR_MESSAGE);
-      const pick = { type: 'pick', pickId: 1, board: 0, boardTitle: USER_TEXT, frameUrl: '', x: 1, y: 1 };
-      await loadViewer({ polls: [[pick, failedEvent('not_found')]] });
-      await expect(failure).toContainText("This version's files are gone.");
-      await expectOneReport(page, artifacts('viewer_event', 'TypeError'));
+      try {
+        const pick = { type: 'pick', pickId: 1, board: 0, boardTitle: USER_TEXT, frameUrl: '', x: 1, y: 1 };
+        await loadViewer({ polls: [[pick, failedEvent('not_found')]] });
+        await expect(failure).toContainText("This version's files are gone.");
+        await expectOneReport(page, artifacts('viewer_event', 'TypeError'));
+      } finally {
+        await page.evaluate(() => {
+          const localArtifacts = window.electronAPI.localArtifacts as unknown as { pickElement: unknown };
+          localArtifacts.pickElement = (window as unknown as { __realPickElement: unknown }).__realPickElement;
+        });
+      }
     });
 
     await test.step('a poll that fails while the viewer is there is asked again, and reports viewer_events_lost only once it keeps failing', async () => {
@@ -975,6 +1012,17 @@ test.describe('failure reports from the renderer, on a running task', () => {
       expect(await readReports(page)).toEqual([]);
       await loadViewer({ polls: [`throw ${USER_TEXT}`, `throw ${USER_TEXT}`, `throw ${USER_TEXT}`] });
       await expectOneReport(page, artifacts('viewer_events_lost'));
+    });
+
+    await test.step('a poll that answers clears the count of failed polls, so failures with an answer between them report nothing', async () => {
+      // Two failures, an answer, two failures: four failed polls in all, never three in a row.
+      // The first answer is a harmless `live` event. The last is a version gone, which shows and
+      // reports nothing, so the failure on screen shows the loop read its last entry.
+      await loadViewer({ polls: ['throw', 'throw', [{ type: 'live', board: 0 }], 'throw', 'throw', [failedEvent('not_found')]] });
+      await expect(failure).toContainText("This version's files are gone.");
+      // Every failed poll asked whether the viewer is there.
+      expect(await presenceAsks()).toBe(4);
+      expect(await readReports(page)).toEqual([]);
     });
 
     await test.step('a viewer page that does not load shows and reports viewer_page_load, and an aborted or inner load does not', async () => {

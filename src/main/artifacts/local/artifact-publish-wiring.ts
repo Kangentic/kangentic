@@ -100,6 +100,7 @@ export function registerArtifactPublishing(context: IpcContext): void {
   // A Design agent's session is transient, so its turn ends on the transient event, never 'turn-ended'.
   context.sessionManager.on('transient-turn-ended', (payload: TransientTurnEndedPayload) => publisher.onTurnEnded(payload.sessionId, payload.turnStartedAt));
   context.sessionManager.on('exit', (sessionId: string) => publisher.onSessionGone(sessionId, context.sessionManager.agentDiedUnasked(sessionId)));
-  // Every deliberate end of a Design agent removes its row before its exit lands, so this one is never a failure.
+  // `endDesignAgentSession` removes the row before its exit lands, so a removal is an end of ours and
+  // never a failure. A sweep, a quit and a lost host keep the row, so the `exit` above judges those.
   context.sessionManager.on('session-removed', (sessionId: string) => publisher.onSessionGone(sessionId));
 }

@@ -3,9 +3,9 @@
  * and the own-window process tag restore (src/main/analytics/native-crash-event.ts) silently
  * depend on.
  *
- * isBrowserGuestCrashEvent decides a native crash belongs to a Browser pane page by reading
+ * isGuestPageCrashEvent decides a native crash belongs to a Browser pane page by reading
  * `tags['event.process']`, which only works if the SDK stamps that tag from the
- * `getRendererName` option (renderer-classification.ts). toBrowserGuestCrashWarning then
+ * `getRendererName` option (renderer-classification.ts). toGuestPageCrashWarning then
  * deletes `contexts.electron` keys by the `crashpad.` prefix and by the name `crashed_url`,
  * which only works if the SDK still writes the dump's annotations and the page URL there.
  * If an SDK bump changed any of that, the scrub would stop matching and the page's URL, its
@@ -43,9 +43,9 @@ import {
   rendererNameForReporting,
 } from '../../src/main/analytics/renderer-classification';
 import {
-  isBrowserGuestCrashEvent,
+  isGuestPageCrashEvent,
   restoreOwnRendererProcessTag,
-  toBrowserGuestCrashWarning,
+  toGuestPageCrashWarning,
 } from '../../src/main/analytics/native-crash-event';
 
 const REPO_ROOT = path.resolve(__dirname, '../..');
@@ -249,7 +249,7 @@ function readRendererCrashContract(sourceText: string): RendererCrashContract {
       contextsLiteral && ts.isObjectLiteralExpression(contextsLiteral) ? propertyValue(contextsLiteral, 'electron') : undefined;
     if (!electronLiteral || !ts.isObjectLiteralExpression(electronLiteral)) {
       throw new SdkContractDrift(
-        "@sentry/electron's renderer crash event no longer carries a `contexts.electron` object next to its `tags`. native-crash-event.ts's toBrowserGuestCrashWarning deletes `crashed_url` from there, so the page URL would no longer be found.",
+        "@sentry/electron's renderer crash event no longer carries a `contexts.electron` object next to its `tags`. native-crash-event.ts's toGuestPageCrashWarning deletes `crashed_url` from there, so the page URL would no longer be found.",
       );
     }
 
@@ -270,7 +270,7 @@ function readRendererCrashContract(sourceText: string): RendererCrashContract {
   }
 
   throw new SdkContractDrift(
-    "@sentry/electron no longer stamps event.process from getRendererName(contents) on a renderer crash (no `tags` entry is computed from a getRendererName call). The Browser pane crash scrub in native-crash-event.ts (isBrowserGuestCrashEvent) would stop matching, and a pane page's URL, JavaScript stack and minidump would ship.",
+    "@sentry/electron no longer stamps event.process from getRendererName(contents) on a renderer crash (no `tags` entry is computed from a getRendererName call). The Browser pane crash scrub in native-crash-event.ts (isGuestPageCrashEvent) would stop matching, and a pane page's URL, JavaScript stack and minidump would ship.",
   );
 }
 
@@ -424,16 +424,16 @@ function checkProcessTag(sourceText: string): string[] {
       `on a renderer crash of a <webview> guest the SDK stamps ${JSON.stringify(stampedForGuest)}, not the ${JSON.stringify(BROWSER_GUEST_RENDERER_NAME)} that getRendererName returned. The name must pass through unchanged.`,
     );
   }
-  if (!isBrowserGuestCrashEvent(asErrorEvent({ tags: { [contract.tagKey]: stampedForGuest } }))) {
+  if (!isGuestPageCrashEvent(asErrorEvent({ tags: { [contract.tagKey]: stampedForGuest } }))) {
     problems.push(
-      `the SDK stores the crashed process under tags[${JSON.stringify(contract.tagKey)}], but isBrowserGuestCrashEvent reads tags['event.process'], so it would not recognise a Browser pane page's crash.`,
+      `the SDK stores the crashed process under tags[${JSON.stringify(contract.tagKey)}], but isGuestPageCrashEvent reads tags['event.process'], so it would not recognise a Browser pane page's crash.`,
     );
   }
 
   const stampedForOwnWindow = contract.stampFor('renderer', classifyForSdk, OWN_WINDOW_CONTENTS);
-  if (isBrowserGuestCrashEvent(asErrorEvent({ tags: { [contract.tagKey]: stampedForOwnWindow } }))) {
+  if (isGuestPageCrashEvent(asErrorEvent({ tags: { [contract.tagKey]: stampedForOwnWindow } }))) {
     problems.push(
-      `a crash of Kangentic's own window is stamped ${JSON.stringify(stampedForOwnWindow)} and isBrowserGuestCrashEvent takes it for a Browser pane page, which would strip its stack.`,
+      `a crash of Kangentic's own window is stamped ${JSON.stringify(stampedForOwnWindow)} and isGuestPageCrashEvent takes it for a Browser pane page, which would strip its stack.`,
     );
   }
   return problems;
@@ -451,7 +451,7 @@ function checkCrashpadPrefix(sourceText: string): string[] {
 }
 
 /**
- * toBrowserGuestCrashWarning deletes `crashed_url` by name and keeps `details`. A renamed key
+ * toGuestPageCrashWarning deletes `crashed_url` by name and keeps `details`. A renamed key
  * would leak the page URL, and an added one is page data nobody has looked at, so the set is
  * pinned exactly rather than just checked for `crashed_url`.
  */
@@ -461,7 +461,7 @@ function checkRendererCrashElectronContext(sourceText: string): string[] {
   const { electronContextKeys } = outcome.value;
   if (electronContextKeys.join(',') !== ['crashed_url', 'details'].join(',')) {
     return [
-      `the SDK's renderer crash event now builds contexts.electron with [${electronContextKeys.join(', ')}] instead of [crashed_url, details]. toBrowserGuestCrashWarning deletes crashed_url and keeps details; decide what a new or renamed key carries before the scrub is allowed to ignore it.`,
+      `the SDK's renderer crash event now builds contexts.electron with [${electronContextKeys.join(', ')}] instead of [crashed_url, details]. toGuestPageCrashWarning deletes crashed_url and keeps details; decide what a new or renamed key carries before the scrub is allowed to ignore it.`,
     ];
   }
   return [];
@@ -494,10 +494,10 @@ function checkScrubEndToEnd(sourceText: string): string[] {
     exception: { values: [{ type: 'OutOfMemoryError', value: 'Renderer reached heap limit' }] },
   });
 
-  if (!isBrowserGuestCrashEvent(event)) {
+  if (!isGuestPageCrashEvent(event)) {
     return ['an event shaped by the SDK for a <webview> guest crash is not recognised as a Browser pane page crash.'];
   }
-  const survivingKeys = Object.keys(toBrowserGuestCrashWarning(event).contexts?.electron ?? {});
+  const survivingKeys = Object.keys(toGuestPageCrashWarning(event).contexts?.electron ?? {});
   if (survivingKeys.join(',') !== 'details') {
     return [
       `after the Browser pane scrub, contexts.electron still holds [${survivingKeys.join(', ')}] where only [details] should remain. Whatever survives ships with the event.`,
@@ -738,7 +738,7 @@ describe('the contract checks can fail', () => {
 
   it('flag an SDK that moves the process tag to another key', () => {
     const source = fakeSdkSource({ tagKey: 'process' });
-    expect(checkProcessTag(source).join('\n')).toMatch(/isBrowserGuestCrashEvent reads tags\['event\.process'\]/);
+    expect(checkProcessTag(source).join('\n')).toMatch(/isGuestPageCrashEvent reads tags\['event\.process'\]/);
     expect(checkScrubEndToEnd(source).join('\n')).toMatch(/not recognised as a Browser pane page crash/);
   });
 

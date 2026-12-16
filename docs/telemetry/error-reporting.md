@@ -305,7 +305,7 @@ in one Sentry org, one triage surface.
   exception frames. The SDK's `getRendererName` (`renderer-classification.ts`) names those
   renderers `browser-guest`. Each surface's webContents is marked when it is created and never
   unmarked, because the SDK asks only after the dump has settled, up to 5 s after the crash, and
-  a surface closed by then would otherwise read as ours. `beforeSend` (`toBrowserGuestCrashWarning` in
+  a surface closed by then would otherwise read as ours. `beforeSend` (`toGuestPageCrashWarning` in
   `native-crash-event.ts`) rewrites the event into a warning titled "A Browser pane page crashed",
   grouped by exit reason, with the exception, `crashed_url`, every `crashpad.*` annotation and the
   minidump removed. The exit reason and code, the versions and our own scope stay, so guest crash
@@ -640,14 +640,14 @@ in one Sentry org, one triage surface.
     holds none), `no_board_read` (boards are marked and none was read), `boards_missing` (some
     were read and one was not) or `shell_layout` (`claude-shell-check.ts`: the page around an
     artifact made in a chat draws nothing of its own and holds a frame that is not the one
-    full-size `srcdoc` frame an HTML artifact is). A slow network can end the same way, so one event proves
-    nothing, and many of one value are the sign of a change. A link the person cannot open, an empty canvas,
-    a board too large to keep, a board that shares its address with another, and a page closed under
-    the copy send nothing. Neither does a shell that draws something beside a frame, or one with no
-    frame at all, since a React artifact can look like either. A React artifact that draws nothing
-    but one embedded page does send `shell_layout`. Two changes stay invisible: content
-    moved to another host reads as a link that won't open, and a warm-up page under a new path is
-    copied as if it were the artifact.
+    full-size `srcdoc` frame an HTML artifact is). A slow network can end the same way, so one
+    event proves nothing, and many of one value are the sign of a change. A link the person cannot
+    open, an empty canvas, a board too large to keep, a board that shares its address with another,
+    and a page closed under the copy send nothing. Neither does a shell that draws something beside
+    a frame, or one with no frame at all, since a React artifact can look like either. A React
+    artifact that draws nothing but one embedded page does send `shell_layout`. Two changes stay
+    invisible: content moved to another host reads as a link that won't open, and a warm-up page
+    under a new path is copied as if it were the artifact.
   - `Design agent resume rejected` (`src/main/artifacts/design-agent-resume-report.ts`): a stored
     conversation passed every check before the spawn and the agent still exited or said it has no
     such conversation, so the start went on fresh. Tags: `agent`, `resume_cause` (`exited` or

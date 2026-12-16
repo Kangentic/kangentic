@@ -830,7 +830,6 @@ describe('SessionManager agent-absence wiring', () => {
           firstOutputAt: Date.now(), agentRanAt: Date.now(), agentStartObservedAt: Date.now(), ...overrides,
         });
       }
-      const settleReads = (): Promise<void> => new Promise((resolve) => { setTimeout(resolve, 20); });
       function endLaunch(session: ManagedSession): void {
         (manager as unknown as {
           noteLaunchEnded(row: ManagedSession, ending: { exitCode: number; signal: number | null; intentional: boolean }): void;
@@ -848,10 +847,13 @@ describe('SessionManager agent-absence wiring', () => {
         expect(reportHandledError).not.toHaveBeenCalled();
 
         manager.noteDesignAgentExitedAtStart('session-1', unwatched);
+        // A report starts its read of the output at once, so the same read says nothing else started one.
+        const read = session.launchOutputRead;
+        expect(read).toBeDefined();
         manager.noteDesignAgentExitedAtStart('session-1', unwatched);
         endLaunch(session);
+        expect(session.launchOutputRead).toBe(read);
         await vi.waitFor(() => expect(reportHandledError).toHaveBeenCalled());
-        await settleReads();
 
         expect(reportHandledError).toHaveBeenCalledTimes(1);
         const [error, tags, , fingerprint, sentLevel] = reportHandledError.mock.calls[0];
@@ -875,11 +877,13 @@ describe('SessionManager agent-absence wiring', () => {
         { label: 'one stopped on purpose', overrides: { status: 'exited', pty: null, exitCode: 1, intentionalExit: true } as Partial<ManagedSession>, quitting: false },
         { label: 'one lost with the pty host', overrides: { status: 'exited', pty: null, exitCode: PTY_HOST_LOST_EXIT_CODE } as Partial<ManagedSession>, quitting: false },
         { label: 'one a quit ended', overrides: {}, quitting: true },
-      ])('sends nothing for $label', async ({ overrides, quitting }) => {
-        seedDesignAgent(overrides);
+      ])('sends nothing for $label', ({ overrides, quitting }) => {
+        const session = seedDesignAgent(overrides);
         shutdown.active = quitting;
         manager.noteDesignAgentExitedAtStart('session-1', false);
-        await settleReads();
+        // No report was claimed and no read of the output began, so none can follow.
+        expect(session.launchFailureNoted).not.toBe(true);
+        expect(session.launchOutputRead).toBeUndefined();
         expect(reportHandledError).not.toHaveBeenCalled();
       });
     });

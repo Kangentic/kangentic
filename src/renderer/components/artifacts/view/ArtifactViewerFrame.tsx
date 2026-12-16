@@ -127,30 +127,41 @@ function themeColors(): ViewerThemeColors {
 const PNG_DATA_URL_PREFIX = 'data:image/png;base64,';
 
 /**
+ * The operation each failure the viewer page shows is reported under, or null for one that is no
+ * defect: a version whose files are gone was deleted or replaced under the open view.
+ */
+const VIEWER_FAILURE_OPERATIONS = {
+  bad_manifest: 'viewer_bad_manifest',
+  load_failed: 'viewer_load_failed',
+  no_token: 'viewer_no_token',
+  not_found: null,
+} as const satisfies Record<ViewerShowFailure, `viewer_${ViewerShowFailure}` | null>;
+
+/**
  * Report a failure the viewer page showed. The page cannot report, so this does, with the reason
- * alone: its detail can quote the artifact. A version whose files are gone was deleted or
- * replaced under the open view, which is no defect.
+ * alone: its detail can quote the artifact.
  */
 function reportViewerFailure(reason: ViewerShowFailure): void {
-  const error = new Error('The artifact viewer showed a failure');
-  if (reason === 'bad_manifest') reportRendererFailure('artifacts', 'viewer_bad_manifest', error);
-  else if (reason === 'load_failed') reportRendererFailure('artifacts', 'viewer_load_failed', error);
-  else if (reason === 'no_token') reportRendererFailure('artifacts', 'viewer_no_token', error);
+  const operation = VIEWER_FAILURE_OPERATIONS[reason];
+  if (operation) reportRendererFailure('artifacts', operation, new Error('The artifact viewer showed a failure'));
 }
+
+/** What the page in the webview turned out to be. */
+type ViewerPresence = 'present' | 'missing' | 'other_page';
 
 /**
  * Whether the page in the webview has its viewer, asked once the page is done loading, or null
  * when nothing answers because the page is going away. `other_page` is the browser's own error
  * page, which `did-fail-load` reports.
  */
-async function viewerPresence(webview: WebviewElement): Promise<'present' | 'missing' | 'other_page' | null> {
+async function viewerPresence(webview: WebviewElement): Promise<ViewerPresence | null> {
   const question = `new Promise((resolve) => {
     const answer = () => resolve(window.${VIEWER_GLOBAL} ? 'present' : location.protocol === 'http:' ? 'missing' : 'other_page');
     if (document.readyState === 'complete') answer();
     else window.addEventListener('load', answer, { once: true });
   })`;
   try {
-    return await webview.executeJavaScript<'present' | 'missing' | 'other_page'>(question);
+    return await webview.executeJavaScript<ViewerPresence>(question);
   } catch {
     // report-ok: the page went away under the question, which is what null says.
     return null;

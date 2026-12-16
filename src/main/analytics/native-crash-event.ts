@@ -640,7 +640,7 @@ function toForeignCrashWarning(
  * path can stamp it; a guest dump found at the next startup has no WebContents
  * to ask and stays an ordinary renderer crash.
  */
-export function isBrowserGuestCrashEvent(event: ErrorEvent): boolean {
+export function isGuestPageCrashEvent(event: ErrorEvent): boolean {
   const crashedProcess = event.tags?.['event.process'];
   return crashedProcess === BROWSER_GUEST_RENDERER_NAME || crashedProcess === ARTIFACT_VIEWER_RENDERER_NAME;
 }
@@ -685,7 +685,7 @@ export function restoreOwnRendererProcessTag(event: ErrorEvent): void {
  * The Artifacts viewer's crash loses the same things, since its page draws what an
  * agent wrote or a copied web page, and takes its own title and grouping.
  */
-export function toBrowserGuestCrashWarning(event: ErrorEvent): ErrorEvent {
+export function toGuestPageCrashWarning(event: ErrorEvent): ErrorEvent {
   const exitReason = event.tags?.['exit.reason'];
   event.level = 'warning';
   const isArtifactViewer = event.tags?.['event.process'] === ARTIFACT_VIEWER_RENDERER_NAME;

@@ -614,9 +614,10 @@ async function launchDesignAgent(
       if (cause) throw new ResumeFailedError(adapter.name, cause, cliTarget?.kind ?? 'local');
     };
     /**
-     * A refusal reaches no report, so the launch report is told before the row goes. A task still
-     * in `warmed` has had no message: its agent was started as the view opened, and the next
-     * message starts it again.
+     * A refusal reaches no report, so the launch report is told before the row goes. A row
+     * already gone was removed by an end of ours, and nothing is sent for it. A task still in
+     * `warmed` has had no message: its agent was started as the view opened, and the next message
+     * starts it again.
      */
     const exitedAsItStarted = (): RefusalError => {
       context.sessionManager.noteDesignAgentExitedAtStart(session.id, warmed.has(taskId));
