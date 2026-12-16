@@ -250,6 +250,10 @@ test.describe('A published canvas', () => {
       '<p id="t">0</p><script>setInterval(() => {}, 1000)</script>',
       '<iframe srcdoc="<p>Inside</p>"></iframe>',
       '<canvas width="40" height="40"></canvas>',
+      // A form runs a script through its address, with no handler or script element to show it.
+      '<form action="javascript:void 0"><button>Go</button></form>',
+      '<form><button formaction="  JavaScript:void 0">Go</button></form>',
+      '<form action="https://example.invalid/submit"><button>Go</button></form>',
       '<p>Plain</p>',
     ].map((body, index) => ({ title: `Board ${index}`, width: 400, html: `<!doctype html><html><body>${body}</body></html>` }));
     const files: Record<string, Buffer> = { 'canvas.json': Buffer.from(JSON.stringify({ boards: held.map((board, index) => ({ file: `${index}.html`, title: board.title, width: board.width })) })) };
@@ -257,7 +261,7 @@ test.describe('A published canvas', () => {
     await serveVersion(page, files);
     const reads = await readThroughViewer(page, held.length);
     const flat = await Promise.all(held.map((board, index) => flatten(files, board, reads[index])));
-    expect(flat.map((board) => board !== null)).toEqual([false, false, false, false, false, true]);
+    expect(flat.map((board) => board !== null)).toEqual([false, false, false, false, false, false, false, true, true]);
   });
 
   test('as one page shows every board under its title, and fits a narrow window', async ({ page }) => {

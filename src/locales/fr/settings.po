@@ -3974,7 +3974,7 @@ msgstr "Le modèle avec lequel il planifie. Requis si l'agent en accepte un."
 #: src/renderer/components/settings/tabs/ArtifactsTab.tsx
 #, fuzzy
 msgid "The original and every saved version of a task's artifacts."
-msgstr "L’original et chaque version enregistrée des artefacts."
+msgstr "L'original et chaque version enregistrée des artefacts."
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -4351,7 +4351,7 @@ msgstr "Lorsqu'une écriture dans la base de données a dû attendre, une plage 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
 msgid "When a Design agent publish gets no link or a resume is turned down, the agent and a fixed reason (never the link or the conversation)"
-msgstr "Lorsqu'une publication de l'agent Design n'obtient aucun lien ou qu'une reprise est refusée, l'agent et un motif prédéfini (jamais le lien ni la conversation)"
+msgstr "Lorsqu'une publication de l'agent de design n'obtient aucun lien ou qu'une reprise est refusée, l'agent et un motif prédéfini (jamais le lien ni la conversation)"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy

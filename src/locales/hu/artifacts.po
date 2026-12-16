@@ -95,7 +95,7 @@ msgstr "Hozzáadva innen: {origin}"
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 #, fuzzy
 msgid "All artifacts"
-msgstr "Összes összetevő"
+msgstr "Összes artefaktum"
 
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 #, fuzzy
@@ -126,7 +126,7 @@ msgstr "Hang"
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 #, fuzzy
 msgid "Back to all artifacts"
-msgstr "Vissza az összes összetevőhöz"
+msgstr "Vissza az összes artefaktumhoz"
 
 #: src/renderer/components/artifacts/view/LiveLinkPage.tsx
 #, fuzzy
@@ -195,12 +195,12 @@ msgstr "Nem sikerült törölni"
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 #, fuzzy
 msgid "Couldn't list this task's artifacts."
-msgstr "Nem sikerült listázni a feladat összetevőit."
+msgstr "Nem sikerült listázni a feladat artefaktumait."
 
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
 #, fuzzy
 msgid "Couldn't load this artifact."
-msgstr "Nem sikerült betölteni az összetevőt."
+msgstr "Nem sikerült betölteni az artefaktumot."
 
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 #, fuzzy
@@ -211,12 +211,12 @@ msgstr "Nem sikerült létrehozni a vásznat"
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 #, fuzzy
 msgid "Couldn't open the artifact"
-msgstr "Nem sikerült megnyitni az összetevőt"
+msgstr "Nem sikerült megnyitni az artefaktumot"
 
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
 #, fuzzy
 msgid "Couldn't open this artifact."
-msgstr "Nem sikerült megnyitni az összetevőt."
+msgstr "Nem sikerült megnyitni az artefaktumot."
 
 #: src/renderer/components/artifacts/publish-toasts.ts
 #, fuzzy
@@ -367,7 +367,7 @@ msgstr "Itt: {projectName}. A hozzá tartozó feladat törölve lett."
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 #, fuzzy
 msgid "It fills the task window, so your artifacts get the whole screen."
-msgstr "Kitölti a feladatablakot, így az összetevők a teljes képernyőt megkapják."
+msgstr "Kitölti a feladatablakot, így az artefaktumok a teljes képernyőt megkapják."
 
 #: src/renderer/components/artifacts/publish-toasts.ts
 #, fuzzy
@@ -403,7 +403,7 @@ msgstr "Új vászon"
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 #, fuzzy
 msgid "No artifacts yet"
-msgstr "Még nincsenek összetevők"
+msgstr "Még nincsenek artefaktumok"
 
 #: src/renderer/components/artifacts/publish-toasts.ts
 #, fuzzy
@@ -423,7 +423,7 @@ msgstr "Nincsenek verziók"
 #: src/renderer/components/artifacts/view/MarkNoteField.tsx
 #, fuzzy
 msgid "Note {number}"
-msgstr "{number}. megjegyzés"
+msgstr "{number}. jegyzet"
 
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
 #, fuzzy
@@ -581,7 +581,7 @@ msgstr "Nagyítás visszaállítása 100%-ra"
 #: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 #, fuzzy
 msgid "Resize the agent drawer"
-msgstr "Az ágens paneljének átméretezése"
+msgstr "Az ügynök paneljének átméretezése"
 
 #: src/renderer/components/artifacts/publish-toasts.ts
 #, fuzzy
@@ -597,7 +597,7 @@ msgstr "Kijelölés"
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
 #, fuzzy
 msgid "Send a message to the Design agent"
-msgstr "Üzenet küldése a Design ügynöknek"
+msgstr "Üzenet küldése a tervezőügynöknek"
 
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
 #, fuzzy
@@ -632,7 +632,7 @@ msgstr "Állítson be egy ügynököt a rajzoláshoz vagy jegyzetek küldéséhe
 #: src/renderer/components/artifacts/ArtifactsChip.tsx
 #, fuzzy
 msgid "Show artifacts"
-msgstr "Összetevők megjelenítése"
+msgstr "Artefaktumok megjelenítése"
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 #, fuzzy
@@ -677,17 +677,17 @@ msgstr "Az ügynök köre verzió mentése nélkül ért véget."
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 #, fuzzy
 msgid "The Artifacts view"
-msgstr "Az Összetevők nézet"
+msgstr "Az Artefaktumok nézet"
 
 #: src/renderer/components/artifacts/publish-toasts.ts
 #, fuzzy
 msgid "The Design agent finished without a link."
-msgstr "A Design ügynök hivatkozás nélkül fejezte be a munkát."
+msgstr "A tervezőügynök hivatkozás nélkül fejezte be a munkát."
 
 #: src/renderer/components/artifacts/publish-toasts.ts
 #, fuzzy
 msgid "The Design agent stopped before it published."
-msgstr "A Design ügynök a közzététel előtt leállt."
+msgstr "A tervezőügynök a közzététel előtt leállt."
 
 #: src/renderer/components/artifacts/view/use-artifact-picture-menu.ts
 #, fuzzy
@@ -702,12 +702,12 @@ msgstr "Az oldal közzé lett téve, de a hivatkozását nem sikerült menteni."
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
 #, fuzzy
 msgid "The view lost its link to this artifact."
-msgstr "A nézet elvesztette a kapcsolatot ezzel az összetevővel."
+msgstr "A nézet elvesztette a kapcsolatot ezzel az artefaktummal."
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 #, fuzzy
 msgid "This artifact has no versions left."
-msgstr "Ennek az összetevőnek nem maradt verziója."
+msgstr "Ennek az artefaktumnak nem maradt verziója."
 
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
 #, fuzzy

@@ -231,7 +231,7 @@ msgstr "Nie udało się opublikować {name}"
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 #, fuzzy
 msgid "Couldn't send the notes"
-msgstr "Nie udało się wysłać uwag"
+msgstr "Nie udało się wysłać notatek"
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 #, fuzzy
@@ -281,7 +281,7 @@ msgstr "Usuń v{versionNumber}"
 #: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 #, fuzzy
 msgid "Design agent"
-msgstr "Agent projektowy"
+msgstr "Agent Design"
 
 #: src/renderer/components/artifacts/view/ArtifactToolbar.tsx
 #, fuzzy
@@ -423,7 +423,7 @@ msgstr "Brak wersji"
 #: src/renderer/components/artifacts/view/MarkNoteField.tsx
 #, fuzzy
 msgid "Note {number}"
-msgstr "Uwaga {number}"
+msgstr "Notatka {number}"
 
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
 #, fuzzy

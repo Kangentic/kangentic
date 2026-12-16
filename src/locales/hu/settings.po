@@ -578,7 +578,7 @@ msgstr "Az észlelt kangentic.json-változás azonnali alkalmazása megerősít�
 #: src/renderer/components/settings/tabs/ArtifactsTab.tsx
 #, fuzzy
 msgid "Artifact versions"
-msgstr "Összetevők verziói"
+msgstr "Artefaktumok verziói"
 
 #: src/renderer/components/settings/mcp-tool-manifest.ts
 #: src/renderer/components/settings/settings-registry.ts
@@ -1386,7 +1386,7 @@ msgstr "Törlés"
 #: src/renderer/components/settings/tabs/ArtifactsTab.tsx
 #, fuzzy
 msgid "Deletes the task's artifacts when it reaches Done"
-msgstr "Törli a feladat összetevőit, amikor az a Kész oszlopba kerül"
+msgstr "Törli a feladat artefaktumait, amikor az a Kész oszlopba kerül"
 
 #: src/renderer/components/settings/tabs/TaskTab.tsx
 #, fuzzy
@@ -1408,7 +1408,7 @@ msgstr "Tervezési útmutató"
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Designs from the Artifacts view's notes in the background, and unset leaves that to the task's own agent."
-msgstr "A háttérben tervez az Összetevők nézet jegyzetei alapján; beállítás nélkül ez a feladat saját ügynökére marad."
+msgstr "A háttérben tervez az Artefaktumok nézet jegyzetei alapján; beállítás nélkül ez a feladat saját ügynökére marad."
 
 #: src/renderer/components/settings/tabs/NotificationsTab.tsx
 #, fuzzy
@@ -3730,7 +3730,7 @@ msgstr "Rendszer"
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Takes the Artifacts view's notes instead of the task's agent."
-msgstr "A feladat ügynöke helyett fogadja az Összetevők nézet jegyzeteit."
+msgstr "A feladat ügynöke helyett fogadja az Artefaktumok nézet jegyzeteit."
 
 #: src/renderer/components/settings/settings-tabs.ts
 #, fuzzy
@@ -3974,7 +3974,7 @@ msgstr "A modell, amellyel tervez. Kötelező, ha az ügynök támogatja."
 #: src/renderer/components/settings/tabs/ArtifactsTab.tsx
 #, fuzzy
 msgid "The original and every saved version of a task's artifacts."
-msgstr "A feladat összetevőinek eredeti és összes mentett verziója."
+msgstr "A feladat artefaktumainak eredeti és összes mentett verziója."
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -4009,7 +4009,7 @@ msgstr "Ezen a gépen lévő ssh program, amellyel a Kangentic csatlakozik."
 #: src/renderer/components/settings/tabs/ArtifactsTab.tsx
 #, fuzzy
 msgid "The task's artifacts stay after it is done"
-msgstr "A feladat összetevői a befejezése után is megmaradnak"
+msgstr "A feladat artefaktumai a befejezése után is megmaradnak"
 
 #: src/renderer/components/settings/tabs/TaskTab.tsx
 #, fuzzy
@@ -4316,12 +4316,12 @@ msgstr "Mi történik a munkamenetekkel tétlenül, újraindításkor és a vég
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "What happens to the task's artifacts."
-msgstr "Mi történjen a feladat összetevőivel."
+msgstr "Mi történjen a feladat artefaktumaival."
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "What it may do without asking; under Bypass, the default, it rarely stops to ask in the Artifacts view's drawer."
-msgstr "Mit tehet meg kérdés nélkül; az alapértelmezett Bypass módban ritkán áll meg kérdezni az Összetevők nézet paneljén."
+msgstr "Mit tehet meg kérdés nélkül; az alapértelmezett Bypass módban ritkán áll meg kérdezni az Artefaktumok nézet paneljén."
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -4351,7 +4351,7 @@ msgstr "Ha egy adatbázis-írásnak várnia kellett, egy tartomány arról, menn
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
 msgid "When a Design agent publish gets no link or a resume is turned down, the agent and a fixed reason (never the link or the conversation)"
-msgstr "Ha egy Design-ágens közzététele nem kap hivatkozást, vagy egy folytatást elutasítanak, az ágens és egy rögzített ok (soha nem a hivatkozás vagy a beszélgetés)"
+msgstr "Ha egy tervezőügynök közzététele nem kap hivatkozást, vagy egy folytatást elutasítanak, az ügynök és egy rögzített ok (soha nem a hivatkozás vagy a beszélgetés)"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy

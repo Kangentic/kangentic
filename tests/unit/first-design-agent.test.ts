@@ -36,9 +36,9 @@ function makeInstall({ projects = 0, hasCompletedFirstRun = false, artifacts = {
   };
 }
 
-function addAgent(name: string, publishes: boolean, detect: () => Promise<{ found: boolean }>) {
+function addAgent(name: string, publishes: boolean, detect: () => Promise<{ found: boolean }>, remoteCliName?: string) {
   const detectSpy = vi.fn(detect);
-  registry.adapters.set(name, { artifactPublishing: publishes ? {} : undefined, detect: detectSpy });
+  registry.adapters.set(name, { artifactPublishing: publishes ? {} : undefined, detect: detectSpy, remoteCliName });
   return detectSpy;
 }
 
@@ -83,6 +83,23 @@ describe('chooseFirstDesignAgent', () => {
     await chooseFirstDesignAgent(dependencies);
 
     expect(save).not.toHaveBeenCalled();
+  });
+
+  it('asks the host, never this computer, for a first project on a host', async () => {
+    // Installed here and unable to run on a host, installed here and not there, then the reverse.
+    const here = [
+      addAgent('local-only', true, installed),
+      addAgent('not-there', true, installed, 'not-there-cli'),
+      addAgent('there', true, missing, 'there-cli'),
+    ];
+    const { dependencies, save } = makeInstall();
+    const installedOnHost = vi.fn(async (cliName: string) => cliName === 'there-cli');
+
+    await chooseFirstDesignAgent(dependencies, installedOnHost);
+
+    expect(save.mock.calls).toEqual([[{ artifacts: { designAgent: { agent: 'there' } } }]]);
+    expect(installedOnHost.mock.calls).toEqual([['not-there-cli'], ['there-cli']]);
+    for (const detect of here) expect(detect).not.toHaveBeenCalled();
   });
 
   it('keeps a choice made while the CLI was looked for', async () => {

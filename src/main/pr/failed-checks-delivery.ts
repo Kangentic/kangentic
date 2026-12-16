@@ -19,6 +19,7 @@ import { taskSendTarget } from '../held-messages/send-target';
 import { MOVE_MESSAGE_MAX_CHARS } from '../agent/commands/move-message-limit';
 import { listPRChecks, fetchPRCheckLog, PRSignInRequiredError } from './pr-registry';
 import { RefusalError } from '../../shared/error-reporting/refusal';
+import { escapeHtml } from '../shared/escape-html';
 
 /** The most one check's log may take, however few checks failed. */
 export const PER_CHECK_LOG_MAX_CHARS = 6_000;
@@ -43,9 +44,6 @@ export interface FailedChecksMessageInput {
   failed: FailedCheckReport[];
 }
 
-const escapeAttribute = (value: string): string =>
-  value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-
 /**
  * The message the agent gets: one lead line naming what to fix, then one
  * `<failed_check>` block per check with its link and log tail. Nothing about
@@ -64,9 +62,9 @@ export function buildFailedChecksMessage(input: FailedChecksMessageInput): strin
     lead = `PR #${input.prNumber} has ${checks}. Find the cause in the logs below and fix it.`;
   }
   const blocks = input.failed.map(({ check, log, noLogReason }) => {
-    const attributes = [`name="${escapeAttribute(check.name)}"`];
-    if (check.group) attributes.push(`workflow="${escapeAttribute(check.group)}"`);
-    if (check.url) attributes.push(`url="${escapeAttribute(check.url)}"`);
+    const attributes = [`name="${escapeHtml(check.name)}"`];
+    if (check.group) attributes.push(`workflow="${escapeHtml(check.group)}"`);
+    if (check.url) attributes.push(`url="${escapeHtml(check.url)}"`);
     const body = log ?? `No log: ${noLogReason ?? 'this check has no log'}.`;
     return `<failed_check ${attributes.join(' ')}>\n${body}\n</failed_check>`;
   });

@@ -11,7 +11,7 @@ import { test, expect, type Frame, type Page } from '@playwright/test';
 import type { Session, WebContents, WebFrameMain } from 'electron';
 import { originalFromClaudeCanvas } from '../../src/main/artifacts/local/claude-canvas-original';
 import type { ArtifactFileInput } from '../../src/main/artifacts/local/local-artifact-store';
-import { savedFrame } from '../../src/main/artifacts/local/page-serializer';
+import { SERIALIZE_PAGE_SCRIPT, savedFrame } from '../../src/main/artifacts/local/page-serializer';
 
 const SITE = 'https://canvas.test/';
 const CONTENT = 'https://content.test/app/';
@@ -198,6 +198,65 @@ test('a saved page keeps the pictures and fonts its styles draw with, and leaves
   expect(Math.abs(await widthOf() - liveWidth)).toBeLessThan(0.5);
   expect(await page.evaluate(() => document.fonts.check('40px Sample'))).toBe(true);
   expect(stray.filter((address) => !address.endsWith('/favicon.ico'))).toEqual([]);
+});
+
+test('the page script lists the files the page loaded, and answers null once the browser\'s own list cannot be trusted', async ({ page }) => {
+  const picture = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="rgb(2,0,0)"/></svg>');
+  const files: Record<string, { type: string; body: string | Buffer }> = {
+    [`${SITE}with-image`]: { type: 'text/html', body: '<!doctype html><img id="drawn" src="/picture.svg"><p>Image</p>' },
+    [`${SITE}with-data-image`]: { type: 'text/html', body: `<!doctype html><img src="data:image/svg+xml;base64,${picture.toString('base64')}"><p>Data</p>` },
+    [`${SITE}with-sheet`]: { type: 'text/html', body: '<!doctype html><link rel="stylesheet" href="/theme.css"><p>Sheet</p>' },
+    [`${SITE}picture.svg`]: { type: 'image/svg+xml', body: picture },
+    [`${SITE}theme.css`]: { type: 'text/css', body: 'p{color:rgb(1,2,3)}' },
+    [`${SITE}other.txt`]: { type: 'text/plain', body: 'other' },
+  };
+  await page.route('**/*', (route) => {
+    const file = files[route.request().url()];
+    return file ? route.fulfill({ contentType: file.type, body: file.body }) : route.fulfill({ status: 404, body: '' });
+  });
+  const loadedOf = async (): Promise<string[] | null> => (await page.evaluate(SERIALIZE_PAGE_SCRIPT) as { loaded: string[] | null }).loaded;
+  /** The timing list emptied and then refilled by one unrelated file: short, but not empty. */
+  const clearedButNotEmpty = async (): Promise<void> => {
+    await page.evaluate(async () => {
+      performance.clearResourceTimings();
+      await fetch('/other.txt');
+    });
+    await page.waitForFunction(() => performance.getEntriesByType('resource').length > 0);
+  };
+
+  await test.step('a page whose list holds what it drew answers the list', async () => {
+    await page.goto(`${SITE}with-image`);
+    await expect.poll(loadedOf).toEqual(expect.arrayContaining([`${SITE}picture.svg`]));
+    await page.goto(`${SITE}with-sheet`);
+    await expect.poll(loadedOf).toEqual(expect.arrayContaining([`${SITE}theme.css`]));
+  });
+
+  await test.step('an empty list is null, though nothing the page drew is missing from it', async () => {
+    await page.goto(`${SITE}with-data-image`);
+    await page.evaluate(() => performance.clearResourceTimings());
+    expect(await loadedOf()).toBeNull();
+  });
+
+  await test.step('a drawn http image missing from the list is null', async () => {
+    await page.goto(`${SITE}with-image`);
+    await expect(page.locator('#drawn')).toHaveJSProperty('naturalWidth', 8);
+    await clearedButNotEmpty();
+    expect(await loadedOf()).toBeNull();
+  });
+
+  await test.step('a stylesheet missing from the list is null', async () => {
+    await page.goto(`${SITE}with-sheet`);
+    await expect(page.locator('p')).toHaveCSS('color', 'rgb(1, 2, 3)');
+    await clearedButNotEmpty();
+    expect(await loadedOf()).toBeNull();
+  });
+
+  await test.step('a drawn data image is nothing the list counts, so it does not null it', async () => {
+    await page.goto(`${SITE}with-data-image`);
+    await expect(page.locator('img')).toHaveJSProperty('naturalWidth', 8);
+    await clearedButNotEmpty();
+    expect(await loadedOf()).toEqual([`${SITE}other.txt`]);
+  });
 });
 
 test('a web component keeps its shadow root, so a menu it holds closed is not drawn open', async ({ page }) => {

@@ -491,7 +491,7 @@ msgstr "Pubblica"
 #: src/renderer/components/artifacts/view/ArtifactVersionMenu.tsx
 #, fuzzy
 msgid "Published"
-msgstr "Pubblicati"
+msgstr "Pubblicato"
 
 #: src/renderer/components/artifacts/view/ArtifactPublishButton.tsx
 #, fuzzy
@@ -597,7 +597,7 @@ msgstr "Seleziona"
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
 #, fuzzy
 msgid "Send a message to the Design agent"
-msgstr "Invia un messaggio all'agente Design"
+msgstr "Invia un messaggio all'agente di design"
 
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
 #, fuzzy
@@ -682,12 +682,12 @@ msgstr "La vista Artefatti"
 #: src/renderer/components/artifacts/publish-toasts.ts
 #, fuzzy
 msgid "The Design agent finished without a link."
-msgstr "L'agente Design ha terminato senza fornire un link."
+msgstr "L'agente di design ha terminato senza fornire un link."
 
 #: src/renderer/components/artifacts/publish-toasts.ts
 #, fuzzy
 msgid "The Design agent stopped before it published."
-msgstr "L'agente Design si è arrestato prima della pubblicazione."
+msgstr "L'agente di design si è arrestato prima della pubblicazione."
 
 #: src/renderer/components/artifacts/view/use-artifact-picture-menu.ts
 #, fuzzy

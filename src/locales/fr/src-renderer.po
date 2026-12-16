@@ -2316,7 +2316,7 @@ msgstr "Cette tâche n'est plus disponible."
 #: src/renderer/pop-out/roots/PopOutTaskDetailRoot.tsx
 #, fuzzy
 msgid "This task is no longer on the board"
-msgstr "Cette tâche n’est plus sur le tableau"
+msgstr "Cette tâche n'est plus sur le tableau"
 
 #: src/renderer/hooks/usePromptSender.ts
 #, fuzzy

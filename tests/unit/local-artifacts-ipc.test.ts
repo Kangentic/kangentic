@@ -19,6 +19,20 @@ const hoisted = vi.hoisted(() => ({
   /** The pages `webContents.fromId` knows, by id. */
   guests: new Map<number, { isDestroyed: () => boolean; getType: () => string; hostWebContents: unknown }>(),
   originalFromAnyLink: vi.fn(),
+  designAgentPublishing: vi.fn(),
+  designAgentSessionFor: vi.fn(),
+  buildPublish: vi.fn(),
+}));
+
+// A Publish's build and the Design agent are doubled: what is pinned is how the handler wires them.
+vi.mock('../../src/main/artifacts/design-agent', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../src/main/artifacts/design-agent')>(),
+  designAgentPublishing: hoisted.designAgentPublishing,
+  designAgentSessionFor: hoisted.designAgentSessionFor,
+}));
+vi.mock('../../src/main/artifacts/local/publish-build', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../src/main/artifacts/local/publish-build')>(),
+  buildPublish: hoisted.buildPublish,
 }));
 
 vi.mock('electron', () => ({
@@ -47,9 +61,13 @@ const { isLiveLinkGuest } = await import('../../src/main/artifacts/local/live-li
 const { IPC } = await import('../../src/shared/ipc-channels');
 const { RefusalError } = await import('../../src/shared/error-reporting/refusal');
 const { withTaskLock } = await import('../../src/main/ipc/task-lifecycle-lock');
+const { createArtifactPublisher, setActiveArtifactPublisher, NO_PUBLISHING_AGENT } = await import('../../src/main/artifacts/local/artifact-publish');
+const { inDeliveryOrder } = await import('../../src/main/artifacts/local/artifact-delivery');
 
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
-import type { LocalArtifactsChangedEvent } from '../../src/shared/types';
+import type { ArtifactPublishing, LocalArtifact, LocalArtifactsChangedEvent } from '../../src/shared/types';
+import type { PublishRequest } from '../../src/main/artifacts/local/artifact-publish';
+import type { PublishBuildInput } from '../../src/main/artifacts/local/publish-build';
 
 const { broadcast } = await import('../../src/main/pop-out/window-broadcast');
 
@@ -123,6 +141,9 @@ beforeEach(() => {
   hoisted.handlers.clear();
   hoisted.guests.clear();
   hoisted.originalFromAnyLink.mockReset();
+  hoisted.designAgentPublishing.mockReset();
+  hoisted.designAgentSessionFor.mockReset();
+  hoisted.buildPublish.mockReset();
   events = [];
   recordEvent = (event) => { events.push(event); };
   localArtifactEvents.on('changed', recordEvent);
@@ -130,6 +151,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  setActiveArtifactPublisher(null);
   localArtifactEvents.removeAllListeners('changed');
   database.close();
   fs.rmSync(projectDirectory, { recursive: true, force: true, maxRetries: 3 });
@@ -636,5 +658,148 @@ describe('scope refusals', () => {
     // Nothing above reached the store.
     expect(await recordedVersions(artifactId)).toEqual([1]);
     expect(events).toEqual([]);
+  });
+});
+
+describe('ARTIFACTS_PUBLISH', () => {
+  const PUBLISHING = { limits: { fileBytes: 1024 } } as unknown as ArtifactPublishing;
+  const BUILT = { form: 'page', files: ['index.html'], previousUrl: null, calls: { lines: ['upload index.html'], resultsToCreate: 1, resultsToUpdate: 1 } };
+
+  function deferred<Value = void>() {
+    let resolve!: (value: Value) => void;
+    const promise = new Promise<Value>((settle) => { resolve = settle; });
+    return { promise, resolve };
+  }
+
+  /** The real publisher over doubled edges: the paste is `submit`, everything else is inert. */
+  function publisherSubmitting(submit: (sessionId: string, payload: string) => Promise<void>) {
+    return createArtifactPublisher({
+      now: () => 1,
+      setTimer: () => null,
+      clearTimer: () => undefined,
+      submit,
+      briefFor: () => '',
+      briefed: () => undefined,
+      accountOf: () => null,
+      taskTitleOf: () => 'Task',
+      buttonShown: () => false,
+      bind: async () => undefined,
+      ended: () => undefined,
+      report: () => undefined,
+      reportNoLink: () => undefined,
+    });
+  }
+
+  it('hands the build the version, the artifact, its store and the drawings of the folder the agent runs in', async () => {
+    const worktree = path.join(projectDirectory, 'worktree-a');
+    database.prepare('UPDATE tasks SET worktree_path = ? WHERE id = ?').run(worktree, TASK_ID);
+    const artifactId = await seedArtifact(2);
+    hoisted.designAgentPublishing.mockReturnValue(PUBLISHING);
+    hoisted.buildPublish.mockResolvedValue(BUILT);
+    const unfinished = { url: 'https://example.com/page', form: 'page' as const, files: ['index.html'] };
+    let request: PublishRequest | undefined;
+    setActiveArtifactPublisher({
+      publish: async (given: PublishRequest) => { request = given; await given.build?.(await given.store.get(TASK_ID, artifactId) as LocalArtifact, unfinished); },
+    } as unknown as ReturnType<typeof createArtifactPublisher>);
+
+    await call(IPC.ARTIFACTS_PUBLISH, TASK_ID, artifactId, 1, PROJECT_ID);
+
+    expect(request).toMatchObject({ projectId: PROJECT_ID, taskId: TASK_ID, artifactId, version: 1 });
+    expect(hoisted.buildPublish).toHaveBeenCalledTimes(1);
+    const input = hoisted.buildPublish.mock.calls[0][0] as PublishBuildInput;
+    expect(input.version).toBe(1);
+    expect(input.artifact.id).toBe(artifactId);
+    expect(input.store).toBe(request?.store);
+    expect(input.publishing).toBe(PUBLISHING);
+    expect(input.unfinished).toBe(unfinished);
+    // The worktree's own drawings, not the project folder's.
+    expect(input.drawings.root).toBe(path.join(worktree, '.kangentic', 'drawings'));
+  });
+
+  it('builds for the version the person chose, not the latest', async () => {
+    const artifactId = await seedArtifact(3);
+    hoisted.designAgentPublishing.mockReturnValue(PUBLISHING);
+    hoisted.buildPublish.mockResolvedValue(BUILT);
+    setActiveArtifactPublisher({
+      publish: async (given: PublishRequest) => { await given.build?.(await given.store.get(TASK_ID, artifactId) as LocalArtifact, null); },
+    } as unknown as ReturnType<typeof createArtifactPublisher>);
+
+    await call(IPC.ARTIFACTS_PUBLISH, TASK_ID, artifactId, 2, PROJECT_ID);
+
+    expect((hoisted.buildPublish.mock.calls[0][0] as PublishBuildInput).version).toBe(2);
+  });
+
+  it('offers no build when no Design agent can publish, so the publisher refuses and nothing is written', async () => {
+    const artifactId = await seedArtifact(1);
+    hoisted.designAgentPublishing.mockReturnValue(null);
+    setActiveArtifactPublisher(publisherSubmitting(async () => undefined));
+
+    await expect(call(IPC.ARTIFACTS_PUBLISH, TASK_ID, artifactId, 1, PROJECT_ID)).rejects.toThrow(NO_PUBLISHING_AGENT);
+    await expect(call(IPC.ARTIFACTS_PUBLISH, TASK_ID, artifactId, 1, PROJECT_ID)).rejects.toBeInstanceOf(RefusalError);
+    expect(hoisted.buildPublish).not.toHaveBeenCalled();
+    expect(hoisted.designAgentSessionFor).not.toHaveBeenCalled();
+  });
+
+  it('refuses a build for a task that left the board while the Publish waited', async () => {
+    const artifactId = await seedArtifact(1);
+    hoisted.designAgentPublishing.mockReturnValue(PUBLISHING);
+    setActiveArtifactPublisher({
+      publish: async (given: PublishRequest) => {
+        database.prepare('DELETE FROM tasks WHERE id = ?').run(TASK_ID);
+        await given.build?.(await given.store.get(TASK_ID, artifactId) as LocalArtifact, null);
+      },
+    } as unknown as ReturnType<typeof createArtifactPublisher>);
+
+    await expect(call(IPC.ARTIFACTS_PUBLISH, TASK_ID, artifactId, 1, PROJECT_ID)).rejects.toThrow('That task is no longer on the board.');
+    expect(hoisted.buildPublish).not.toHaveBeenCalled();
+  });
+
+  /** A Publish through the real publisher, its build held until `releaseBuild`. */
+  async function publishWithBuildHeld() {
+    const artifactId = await seedArtifact(1);
+    hoisted.designAgentPublishing.mockReturnValue(PUBLISHING);
+    hoisted.designAgentSessionFor.mockResolvedValue('design-session');
+    const buildHeld = deferred();
+    hoisted.buildPublish.mockImplementation(async () => { await buildHeld.promise; return BUILT; });
+    const submitted: string[] = [];
+    setActiveArtifactPublisher(publisherSubmitting(async (sessionId) => { submitted.push(sessionId); }));
+    const publishing = call(IPC.ARTIFACTS_PUBLISH, TASK_ID, artifactId, 1, PROJECT_ID);
+    // The build has started once the session is resolved and the artifact read.
+    await vi.waitFor(() => expect(hoisted.buildPublish).toHaveBeenCalledTimes(1));
+    return { publishing, submitted, releaseBuild: buildHeld.resolve };
+  }
+
+  it('builds outside the task\'s delivery queue, so a message sent meanwhile goes in first', async () => {
+    const { publishing, submitted, releaseBuild } = await publishWithBuildHeld();
+    const order: string[] = [];
+    const message = inDeliveryOrder(PROJECT_ID, TASK_ID, async () => { order.push('message'); });
+    // A negative assertion has no condition to poll: the message either ran while the build was held or it did not.
+    const winner = await Promise.race([message.then(() => 'message'), new Promise<string>((settle) => { setTimeout(() => settle('waited'), 100); })]);
+    expect(winner).toBe('message');
+    expect(submitted).toEqual([]);
+
+    releaseBuild();
+    await publishing;
+    await message;
+    expect(order).toEqual(['message']);
+    expect(submitted).toEqual(['design-session']);
+  });
+
+  it('pastes inside the task\'s delivery queue, behind a message already waiting', async () => {
+    const { publishing, submitted, releaseBuild } = await publishWithBuildHeld();
+    const messageRunning = deferred();
+    const messageStarted = deferred();
+    const message = inDeliveryOrder(PROJECT_ID, TASK_ID, async () => { messageStarted.resolve(); await messageRunning.promise; });
+    await messageStarted.promise;
+
+    releaseBuild();
+    // Nothing to poll for a paste that must not happen yet: give it the time it would need.
+    await new Promise<void>((settle) => { setTimeout(settle, 100); });
+    expect(submitted).toEqual([]);
+
+    messageRunning.resolve();
+    await message;
+    await publishing;
+    expect(submitted).toEqual(['design-session']);
   });
 });

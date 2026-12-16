@@ -647,7 +647,7 @@ msgstr "Ajanla konuşun"
 #: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 #, fuzzy
 msgid "Task's agent"
-msgstr "Görevin aracısı"
+msgstr "Görevin ajanı"
 
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 #, fuzzy
@@ -682,12 +682,12 @@ msgstr "Yapıtlar görünümü"
 #: src/renderer/components/artifacts/publish-toasts.ts
 #, fuzzy
 msgid "The Design agent finished without a link."
-msgstr "Design ajanı bağlantı vermeden tamamlandı."
+msgstr "Tasarım ajanı bağlantı vermeden tamamlandı."
 
 #: src/renderer/components/artifacts/publish-toasts.ts
 #, fuzzy
 msgid "The Design agent stopped before it published."
-msgstr "Design ajanı yayımlamadan önce durdu."
+msgstr "Tasarım ajanı yayımlamadan önce durdu."
 
 #: src/renderer/components/artifacts/view/use-artifact-picture-menu.ts
 #, fuzzy

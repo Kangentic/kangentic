@@ -281,7 +281,7 @@ msgstr "Удалить v{versionNumber}"
 #: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 #, fuzzy
 msgid "Design agent"
-msgstr "Агент-дизайнер"
+msgstr "Агент Design"
 
 #: src/renderer/components/artifacts/view/ArtifactToolbar.tsx
 #, fuzzy

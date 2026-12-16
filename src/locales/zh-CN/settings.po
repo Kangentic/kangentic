@@ -506,7 +506,7 @@ msgstr "检测到 kangentic.json 更改时立即应用，不再询问确认。"
 #: src/renderer/components/settings/tabs/ArtifactsTab.tsx
 #, fuzzy
 msgid "Artifact versions"
-msgstr "工件版本"
+msgstr "产物版本"
 
 #: src/renderer/components/settings/mcp-tool-manifest.ts
 #: src/renderer/components/settings/settings-registry.ts
@@ -1205,7 +1205,7 @@ msgstr "描述"
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Design agent"
-msgstr "设计智能体"
+msgstr "Design 智能体"
 
 #: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/tabs/ArtifactsTab.tsx
@@ -1216,7 +1216,7 @@ msgstr "设计指南"
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Designs from the Artifacts view's notes in the background, and unset leaves that to the task's own agent."
-msgstr "在后台根据“工件”视图的备注进行设计；未设置时由任务自身的智能体处理。"
+msgstr "在后台根据“产物”视图的备注进行设计；未设置时由任务自身的智能体处理。"
 
 #: src/renderer/components/settings/tabs/NotificationsTab.tsx
 msgctxt "notification table column"
@@ -3236,7 +3236,7 @@ msgstr "系统"
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Takes the Artifacts view's notes instead of the task's agent."
-msgstr "代替任务的智能体接收“工件”视图的备注。"
+msgstr "代替任务的智能体接收“产物”视图的备注。"
 
 #: src/renderer/components/settings/settings-tabs.ts
 msgid "Task"
@@ -3748,12 +3748,12 @@ msgstr "会话在空闲、重启和完成时的处理方式。"
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "What happens to the task's artifacts."
-msgstr "如何处理任务的工件。"
+msgstr "如何处理任务的产物。"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "What it may do without asking; under Bypass, the default, it rarely stops to ask in the Artifacts view's drawer."
-msgstr "无需询问即可执行的操作；在默认的 Bypass 模式下，它很少会在“工件”视图的抽屉中停下来询问。"
+msgstr "无需询问即可执行的操作；在默认的 Bypass 模式下，它很少会在“产物”视图的抽屉中停下来询问。"
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "What Quick Find and the Knowledge Graph search."
@@ -3817,7 +3817,7 @@ msgstr "Kangentic 何时暂停等待你操作的智能体。"
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "When moved to Done"
-msgstr "移至 Done 时"
+msgstr "移至“已完成”时"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy

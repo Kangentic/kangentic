@@ -7,6 +7,7 @@ import type { NativeImage, WebContents } from 'electron';
 import { withArtifactStillPage } from '../../browser/browser-lane-manager';
 import { latestVersion, shownPdf, versionRevision } from '../../../shared/artifacts/local-artifacts';
 import type { LocalArtifact } from '../../../shared/types';
+import { frameAt, within } from './board-frames';
 import { PAGE_HEIGHT, PAGE_WIDTH, pictureSize, type StillPurpose } from './picture-size';
 
 /** How long the page may take to lay out again at its board's height. */
@@ -103,24 +104,15 @@ const VIDEOS_LOADED_SCRIPT = `Promise.all([...document.querySelectorAll('video')
 /** The frame of the board the still page shows. */
 async function boardFrame(guest: WebContents): Promise<Electron.WebFrameMain | undefined> {
   const source: unknown = await guest.executeJavaScript("document.querySelector('[data-still-board] iframe')?.src ?? null");
-  return guest.mainFrame.framesInSubtree.find((candidate) => candidate !== guest.mainFrame && candidate.url === source);
-}
-
-/** What `asked` resolves to, or null once `longestMs` has passed or it failed. */
-async function within(longestMs: number, asked: Promise<unknown>): Promise<unknown> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const longest = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), longestMs); });
-  const answer = await Promise.race([longest, asked.catch(() => null)]); // report-ok: a board that cannot be asked is given the longest wait
-  clearTimeout(timer);
-  return answer;
+  return frameAt(guest, source);
 }
 
 /** Wait until the board is drawn, or as long as one may take. Nothing it does can fail a picture. */
 async function boardDrawn(guest: WebContents): Promise<void> {
-  const frame = await within(BOARD_DRAWN_MAX_MS, boardFrame(guest)) as Electron.WebFrameMain | undefined | null;
-  if (frame) await within(VIDEOS_LOADED_MAX_MS, frame.executeJavaScript(VIDEOS_LOADED_SCRIPT));
+  const frame = await within(BOARD_DRAWN_MAX_MS, () => boardFrame(guest)) as Electron.WebFrameMain | undefined | null;
+  if (frame) await within(VIDEOS_LOADED_MAX_MS, () => frame.executeJavaScript(VIDEOS_LOADED_SCRIPT));
   const longest = new Promise<void>((resolve) => setTimeout(resolve, BOARD_DRAWN_MAX_MS));
-  const drawn = frame ? within(BOARD_DRAWN_MAX_MS, frame.executeJavaScript(BOARD_DRAWN_SCRIPT)) : Promise.resolve(null);
+  const drawn = frame ? within(BOARD_DRAWN_MAX_MS, () => frame.executeJavaScript(BOARD_DRAWN_SCRIPT)) : Promise.resolve(null);
   await Promise.race([longest, drawn.then((answer) => (answer === true ? undefined : longest))]);
 }
 

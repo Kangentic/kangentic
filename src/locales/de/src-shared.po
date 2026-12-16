@@ -388,7 +388,7 @@ msgstr "Erledigt"
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Draw on the canvas"
-msgstr "Auf der Arbeitsfläche zeichnen"
+msgstr "Auf dem Canvas zeichnen"
 
 #: src/shared/dictation/dictation-languages.ts
 #, fuzzy
@@ -1282,7 +1282,7 @@ msgstr "Ausgabe des fokussierten Terminals durchsuchen. Diese Taste wird jedem d
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Select on the canvas"
-msgstr "Auf der Arbeitsfläche auswählen"
+msgstr "Auf dem Canvas auswählen"
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy

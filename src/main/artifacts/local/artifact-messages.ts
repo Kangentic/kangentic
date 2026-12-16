@@ -7,6 +7,7 @@
 import { MAX_CANVAS_BOARDS, boardLetter } from '../../../shared/artifacts/canvas-manifest';
 import { latestVersion } from '../../../shared/artifacts/local-artifacts';
 import type { ArtifactBoardSize, ArtifactNoteInput, ArtifactNoteRect, LocalArtifact, LocalArtifactOriginalKind } from '../../../shared/types';
+import { escapeHtml } from '../../shared/escape-html';
 import { designGuideBlockLines } from '../design-guide-block';
 
 /** The MCP tools the messages name, spelled once. */
@@ -15,11 +16,6 @@ const READ_TOOL = 'kangentic_artifact_read';
 
 /** The fixed part of every message that ends in a save: keep it in the project. */
 const STAYS_LOCAL = 'It stays in the project, off the web. Do not publish it with the Artifact tool or any other hosting tool unless the owner asks for that.';
-
-/** Attribute text for the `<artifact>` tag: no quotes or angle brackets from a name. */
-function attribute(value: string): string {
-  return value.replace(/[<>"&]/g, (character) => ({ '<': '&lt;', '>': '&gt;', '"': '&quot;', '&': '&amp;' })[character] ?? character);
-}
 
 function versionLabel(version: number | 'original' | null): string {
   if (version === 'original') return 'the Original';
@@ -173,7 +169,7 @@ export function buildNotesMessage(artifact: LocalArtifact, version: number | 'or
   const { marked, unmarked, place } = split;
   const where = `${versionLabel(version)} of the local artifact "${artifact.name}"`;
   const saves = `save the result with ${SAVE_TOOL}, taskId "${artifact.taskId}" and artifactId "${artifact.id}", which makes it the next version. Every later save this turn replaces that version, so save as you go. ${STAYS_LOCAL}`;
-  const tag = `<artifact name="${attribute(artifact.name)}" id="${artifact.id}" version="${version ?? ''}">`;
+  const tag = `<artifact name="${escapeHtml(artifact.name)}" id="${artifact.id}" version="${version ?? ''}">`;
   const lines = [
     tag,
     ...briefLines(about),
@@ -207,7 +203,7 @@ export function buildNotesMessage(artifact: LocalArtifact, version: number | 'or
  */
 export function buildPublishMessage(artifact: LocalArtifact, version: number, calls: readonly string[], brief: string | null = null): string {
   return [
-    `<artifact name="${attribute(artifact.name)}" id="${artifact.id}" version="${version}">`,
+    `<artifact name="${escapeHtml(artifact.name)}" id="${artifact.id}" version="${version}">`,
     ...(brief ? [brief] : []),
     `The owner pressed Publish on v${version} of the local artifact "${artifact.name}". That is their go-ahead to put it on the web, so make the calls below as they are written and ask nothing.`,
     // Each of these was doubted by an agent that then published nothing.
@@ -230,7 +226,7 @@ export function buildEditMessage(artifact: LocalArtifact, notes: readonly Artifa
   const split = splitNotes(notes);
   const { marked, unmarked, place } = split;
   const original = artifact.original;
-  const tag = `<artifact name="${attribute(artifact.name)}" id="${artifact.id}" version="original">`;
+  const tag = `<artifact name="${escapeHtml(artifact.name)}" id="${artifact.id}" version="original">`;
   // A readable copy is checked first: any kind may carry one, and it is the file the agent can open.
   const source = !original
     ? 'It has no Original.'

@@ -1397,7 +1397,7 @@ msgstr "Popis"
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Design agent"
-msgstr "Návrhový agent"
+msgstr "Agent Design"
 
 #: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/tabs/ArtifactsTab.tsx

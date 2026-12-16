@@ -682,12 +682,12 @@ msgstr "アーティファクトビュー"
 #: src/renderer/components/artifacts/publish-toasts.ts
 #, fuzzy
 msgid "The Design agent finished without a link."
-msgstr "Design エージェントはリンクを返さずに終了しました。"
+msgstr "デザインエージェントはリンクを返さずに終了しました。"
 
 #: src/renderer/components/artifacts/publish-toasts.ts
 #, fuzzy
 msgid "The Design agent stopped before it published."
-msgstr "Design エージェントは公開前に停止しました。"
+msgstr "デザインエージェントは公開前に停止しました。"
 
 #: src/renderer/components/artifacts/view/use-artifact-picture-menu.ts
 #, fuzzy

@@ -17,11 +17,12 @@ import { isViewerPdfFile } from '../../../shared/artifacts/artifact-viewer-proto
 import type { LocalArtifactOriginalKind } from '../../../shared/types';
 import { MAX_ARTIFACT_FILE_BYTES } from '../../../shared/artifacts/local-artifacts';
 import type { ArtifactCopySource, ArtifactFileInput } from './local-artifact-store';
-import { MAX_TABLE_ROWS, escapeHtml } from './file-originals-shared';
+import { escapeHtml } from '../../shared/escape-html';
+import { MAX_TABLE_ROWS } from './file-originals-shared';
 import { OFFICE_EXTENSIONS, OfficeFileError, officeBlocks, officeHtml, officeMarkdown, type OfficeFormat } from './office-originals';
 import { MAX_PICTURE_FILE_BYTES, PictureFileError, isHeic, type PictureDecoder } from './picture/picture-formats';
 
-export { MAX_TABLE_ROWS, escapeHtml };
+export { MAX_TABLE_ROWS };
 
 /** The agent-readable copy kept beside a file an agent cannot read (an Office file). */
 export const READABLE_COPY_FILE = 'readable.md';

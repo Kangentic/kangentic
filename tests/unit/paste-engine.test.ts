@@ -451,6 +451,37 @@ describe('PasteEngine.pasteAndSubmit', () => {
       await expect(sent).resolves.toBeUndefined();
     });
 
+    it('finds that text when an escape inside it is split between chunks', async () => {
+      const sent = pasteLongText();
+      await tick();
+      await emptyFrames(100);
+      mockSessionManager.emitData('s1', '[Pasted\x1b[38;5');
+      mockSessionManager.emitData('s1', ';6m Content 1000 chars]');
+      // Past the gap every paste keeps before its Enter, and short of the cap.
+      vi.advanceTimersByTime(1_000);
+      await tick();
+      expect(mockSessionManager.writeCalls).toEqual([{ id: 's1', data: '\r' }]);
+
+      await reachEvidenceWait();
+      await emitEvidence();
+      await expect(sent).resolves.toBeUndefined();
+    });
+
+    it('stops at once, with no Enter, when the session exits before that text shows', async () => {
+      const sent = pasteLongText();
+      const failure = expect(sent).rejects.toMatchObject({ code: 'held', heldReason: 'the session exited', heldStage: 'enter' });
+      await tick();
+      await emptyFrames(100);
+      mockSessionManager.emit('exit', 's2-different', 0);
+      await tick();
+      mockSessionManager.emit('exit', 's1', 0);
+      await tick();
+      // No timer runs after the exit, so nothing waited for the cap.
+      await failure;
+      expect(mockSessionManager.writeCalls).toHaveLength(0);
+      expect(mockSessionManager.listenerCount('exit')).toBe(0);
+    });
+
     it('presses Enter at a longer cap when that text never shows', async () => {
       const sent = pasteLongText();
       await tick();

@@ -573,7 +573,7 @@ msgstr "Todos os projetos"
 #: src/renderer/stores/workflow-store.ts
 #, fuzzy
 msgid "Already in Done: {tasks}."
-msgstr "Já em Done: {tasks}."
+msgstr "Já em Concluído: {tasks}."
 
 #: src/renderer/components/ErrorBoundary.tsx
 #, fuzzy
@@ -1111,7 +1111,7 @@ msgstr "Descreva a tarefa para o agente..."
 #: src/renderer/hooks/useProjectRelocation.tsx
 #, fuzzy
 msgid "Design agent"
-msgstr "Agente de design"
+msgstr "Agente de Design"
 
 #: src/renderer/hooks/useDictation.ts
 #, fuzzy

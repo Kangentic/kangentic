@@ -14,7 +14,7 @@ vi.mock('../../src/main/artifacts/local/claude-canvas-original', async (importOr
   const actual = await importOriginal<typeof import('../../src/main/artifacts/local/claude-canvas-original')>();
   return { ...actual, originalFromClaudeCanvas: vi.fn(actual.originalFromClaudeCanvas) };
 });
-const { figmaOriginal, originalFromLink } = await import('../../src/main/artifacts/local/artifact-originals');
+const { figmaOriginal, originalFromFigma, originalFromLink } = await import('../../src/main/artifacts/local/artifact-originals');
 const { originalFromClaudeCanvas } = await import('../../src/main/artifacts/local/claude-canvas-original');
 const { withSnapshotPage } = await import('../../src/main/browser/browser-lane-manager');
 const { inlineFiles } = await import('../../src/main/artifacts/local/page-serializer');
@@ -32,6 +32,37 @@ describe('figmaOriginal with a malformed link', () => {
   it('still decodes a good percent escape', () => {
     const original = figmaOriginal(new URL('https://www.figma.com/design/abc/Caf%C3%A9-menu'), null);
     expect(original.name).toBe('Caf\u00e9 menu');
+  });
+});
+
+describe('originalFromFigma', () => {
+  const link = new URL('https://www.figma.com/design/abc/Home');
+  const PNG = Buffer.from('png-bytes');
+
+  async function copy(options: { picture: boolean; answer?: unknown }) {
+    vi.useFakeTimers();
+    try {
+      const guest = {
+        mainFrame: { executeJavaScript: async () => options.answer ?? { address: link.href, status: 200, asksForPassword: false } },
+        capturePage: async () => ({ isEmpty: () => !options.picture, toPNG: () => PNG }),
+        getTitle: () => 'Home',
+      } as unknown as WebContents;
+      vi.mocked(withSnapshotPage).mockImplementation(async (_options, read) => read(guest));
+      const copying = originalFromFigma({ projectId: 'p', taskId: 't', url: link });
+      await vi.advanceTimersByTimeAsync(30_000);
+      return await copying;
+    } finally {
+      vi.useRealTimers();
+    }
+  }
+
+  it.each([
+    ['a picture of the page itself', true, undefined, undefined],
+    ['no picture coming back', false, undefined, true],
+    ['a sign-in page that comes back to the link', true, { address: 'https://login.example.com/?next=https%3A%2F%2Fwww.figma.com%2Fdesign%2Fabc%2FHome', status: 200, asksForPassword: false }, true],
+    ['a page that asks for a password', true, { address: link.href, status: 200, asksForPassword: true }, true],
+  ] as const)('says whether the copy stands in for the link: %s', async (_case, picture, answer, standIn) => {
+    expect((await copy({ picture, answer })).standIn).toBe(standIn);
   });
 });
 
@@ -135,22 +166,11 @@ describe('originalFromLink', () => {
 describe('inlineFiles', () => {
   const MEGABYTE = 1024 * 1024;
 
-  interface FakeResponse {
-    ok: boolean;
-    headers: Headers;
-    arrayBuffer: () => Promise<ArrayBuffer>;
-    text?: () => Promise<string>;
+  function respond(bytes: Buffer, contentType?: string): Response {
+    return new Response(new Uint8Array(bytes), { headers: contentType === undefined ? {} : { 'content-type': contentType } });
   }
 
-  function respond(bytes: Buffer, contentType?: string): FakeResponse {
-    return {
-      ok: true,
-      headers: new Headers(contentType === undefined ? {} : { 'content-type': contentType }),
-      arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length) as ArrayBuffer,
-    };
-  }
-
-  function sessionFetching(answer: (address: string) => FakeResponse) {
+  function sessionFetching(answer: (address: string) => Response) {
     const fetch = vi.fn(async (address: string) => answer(address));
     return { session: { fetch } as unknown as Session, fetch };
   }
@@ -208,7 +228,7 @@ describe('inlineFiles', () => {
   it('takes from another site\'s stylesheet only the font slices the page drew with', async () => {
     const face = (name: string, range: string) => `@font-face { font-family: Sample; src: url(${name}.woff2) format('woff2'); unicode-range: ${range}; }`;
     const { session, fetch } = sessionFetching((address) => (address.endsWith('.css')
-      ? { ...respond(Buffer.from('')), text: async () => [face('cyrillic', 'U+0400-045F'), face('latin', 'U+0000-00FF, U+0131'), face('wild', 'U+4??')].join('\n') }
+      ? respond(Buffer.from([face('cyrillic', 'U+0400-045F'), face('latin', 'U+0000-00FF, U+0131'), face('wild', 'U+4??')].join('\n')), 'text/css')
       : respond(Buffer.from('font'), 'font/woff2')));
     const html = await inlineFiles(session, {
       ...pageOf([]), html: '<style data-kng="0"></style>', styles: [{ css: null, base: 'https://fonts.test/v1/sample.css', conditions: ['@media screen'], root: 0 }],
@@ -224,5 +244,152 @@ describe('inlineFiles', () => {
     const html = await inlineFiles(session, pageOf(Array.from({ length: 11 }, (_, index) => `https://example.com/${index}`)));
     const sources = [...html.matchAll(/<img src="([^"]*)">/g)].map((match) => match[1]);
     expect(sources).toEqual(Array.from({ length: 11 }, (_, index) => dataUrl(`bytes of ${index}`)));
+  });
+
+  describe('the files a page\'s own styles name', () => {
+    const styleOf = (css: string) => ({ css, base: 'https://example.com/site.css', conditions: [] as string[], root: 0 });
+    const styledPage = (css: string, loaded: string[] | null) => ({ ...pageOf([]), html: '<style data-kng="0"></style>', styles: [styleOf(css)], loaded });
+    const fetchedAddresses = (fetch: { mock: { calls: unknown[][] } }) => fetch.mock.calls.map((call) => call[0]);
+
+    it('fetches every file a style names when the page has no usable timing list, and only the listed ones when it has one', async () => {
+      const css = '.a{background:url(a.png)} .b{background:url(b.png)}';
+      const answer = () => respond(Buffer.from('pixels'), 'image/png');
+
+      const withoutList = sessionFetching(answer);
+      await inlineFiles(withoutList.session, styledPage(css, null));
+      expect(fetchedAddresses(withoutList.fetch).sort()).toEqual(['https://example.com/a.png', 'https://example.com/b.png']);
+
+      // A list that lacks a file is a statement that the page did not load it, not that the list is short.
+      const withList = sessionFetching(answer);
+      await inlineFiles(withList.session, styledPage(css, ['https://example.com/a.png#part']));
+      expect(fetchedAddresses(withList.fetch)).toEqual(['https://example.com/a.png']);
+
+      const withEmptyList = sessionFetching(answer);
+      await inlineFiles(withEmptyList.session, styledPage(css, []));
+      expect(withEmptyList.fetch).not.toHaveBeenCalled();
+    });
+
+    it('asks for at most 80 of the files its styles name', async () => {
+      const css = Array.from({ length: 85 }, (_, index) => `.n${index}{background:url(f${index}.png)}`).join('\n');
+      const { session, fetch } = sessionFetching(() => respond(Buffer.from('p'), 'image/png'));
+      await inlineFiles(session, styledPage(css, null));
+      expect(fetch).toHaveBeenCalledTimes(80);
+    });
+  });
+
+  describe('@import in a sheet of another site', () => {
+    const MAIN = 'https://fonts.test/v1/main.css';
+    const sheetPage = (): ReturnType<typeof pageOf> => ({
+      ...pageOf([]), html: '<style data-kng="0"></style>', styles: [{ css: null, base: MAIN, conditions: [], root: 0 }],
+    });
+    const sheetsAnswering = (sheets: Record<string, string>) => sessionFetching((address) => (address in sheets
+      ? respond(Buffer.from(sheets[address]), 'text/css')
+      : respond(Buffer.from('pixels'), 'image/png')));
+
+    it('writes the imported rules in the import\'s place, under its layer, feature and media condition, counting urls from the imported sheet', async () => {
+      const { session, fetch } = sheetsAnswering({
+        [MAIN]: '.before{order:1}\n@import url("parts/a.css") layer(theme) supports(display:grid) screen and (min-width:600px);\n.after{order:3}',
+        'https://fonts.test/v1/parts/a.css': '@import "../shared/b.css";\n.a{background:url(img/a.png)}',
+        'https://fonts.test/v1/shared/b.css': '.b{order:2}',
+      });
+      const html = await inlineFiles(session, sheetPage());
+
+      const wrapped = '@layer theme {\n@supports (display:grid) {\n@media screen and (min-width:600px) {\n';
+      expect(html).toContain(wrapped);
+      expect(html.indexOf('.before')).toBeLessThan(html.indexOf(wrapped));
+      expect(html.indexOf(wrapped)).toBeLessThan(html.indexOf('.a{'));
+      expect(html.indexOf('.a{')).toBeLessThan(html.indexOf('.after'));
+      // The nested import and the picture count from the sheet that names them, not from the page or the sheet that imported it.
+      expect(fetchedAddresses(fetch)).toContain('https://fonts.test/v1/shared/b.css');
+      expect(fetchedAddresses(fetch)).toContain('https://fonts.test/v1/parts/img/a.png');
+      expect(html).toContain('.b{order:2}');
+      expect(html).toMatch(/\.a\{background:url\("data:image\/png;base64,/);
+      expect(html).not.toContain('@import');
+    });
+
+    it('ends an import cycle and repeats nothing', async () => {
+      const { session } = sheetsAnswering({
+        [MAIN]: '@import "a.css";\n.main{order:0}',
+        'https://fonts.test/v1/a.css': '@import "b.css";\n.rule-a{order:1}',
+        'https://fonts.test/v1/b.css': '@import "a.css";\n@import "main.css";\n.rule-b{order:2}',
+      });
+      const html = await inlineFiles(session, sheetPage());
+      expect(html.match(/\.rule-a\{/g)).toHaveLength(1);
+      expect(html.match(/\.rule-b\{/g)).toHaveLength(1);
+      expect(html.match(/\.main\{/g)).toHaveLength(1);
+    });
+
+    it('follows nested imports four levels deep and no further', async () => {
+      const sheets: Record<string, string> = { [MAIN]: '@import "s1.css";\n.r0{order:0}' };
+      for (let level = 1; level <= 7; level += 1) sheets[`https://fonts.test/v1/s${level}.css`] = `@import "s${level + 1}.css";\n.r${level}{order:${level}}`;
+      const { session, fetch } = sheetsAnswering(sheets);
+      const html = await inlineFiles(session, sheetPage());
+      for (let level = 0; level <= 4; level += 1) expect(html).toContain(`.r${level}{`);
+      expect(html).not.toContain('.r5{');
+      expect(fetchedAddresses(fetch)).not.toContain('https://fonts.test/v1/s5.css');
+    });
+
+    function fetchedAddresses(fetch: { mock: { calls: unknown[][] } }): unknown[] {
+      return fetch.mock.calls.map((call) => call[0]);
+    }
+  });
+
+  describe('the 30 MB budget of every file a page takes', () => {
+    /** A response of `chunkCount` chunks of 1 MB, read only as asked for. */
+    function streamed(chunkCount: number, headers: Record<string, string> = {}) {
+      const state = { pulled: 0, cancelled: false };
+      const body = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          state.pulled += 1;
+          if (state.pulled > chunkCount) controller.close();
+          else controller.enqueue(new Uint8Array(MEGABYTE));
+        },
+        cancel() { state.cancelled = true; },
+      }, { highWaterMark: 0 });
+      return { state, response: new Response(body, { headers: { 'content-type': 'image/png', ...headers } }) };
+    }
+
+    it('refuses a response whose Content-Length is over what is left, without reading its body', async () => {
+      const { state, response } = streamed(40, { 'content-length': String(31 * MEGABYTE) });
+      const { session } = sessionFetching((address) => (address.endsWith('/big.png') ? response : respond(Buffer.from('small'), 'image/png')));
+      const html = await inlineFiles(session, pageOf(['https://example.com/big.png', 'https://example.com/small.png']));
+      expect(state.pulled).toBe(0);
+      expect(state.cancelled).toBe(true);
+      // A refused file costs the page nothing else.
+      expect(html).toBe(`<html><img src=""><img src="${dataUrl('small')}"></html>`);
+    });
+
+    it.each([
+      ['sends no Content-Length', {}],
+      ['lies about its Content-Length', { 'content-length': '10' }],
+    ])('cuts off a response that %s once the running total passes 30 MB', async (_name, headers) => {
+      const { state, response } = streamed(40, headers);
+      const { session } = sessionFetching(() => response);
+      const html = await inlineFiles(session, pageOf(['https://example.com/endless.png']));
+      expect(html).toBe('<html><img src=""></html>');
+      expect(state.cancelled).toBe(true);
+      // The 31st megabyte is the first past the budget; nothing after it is read.
+      expect(state.pulled).toBe(31);
+    });
+
+    it('counts a stylesheet toward the same total as the images', async () => {
+      const sheetAddress = 'https://fonts.test/v1/big.css';
+      const page = () => ({ ...pageOf([]), html: '<style data-kng="0"></style>', styles: [{ css: null, base: sheetAddress, conditions: [], root: 0 }], loaded: null });
+      const imageOf = (megabytes: number) => respond(Buffer.alloc(megabytes * MEGABYTE), 'image/png');
+      const sessionWith = (sheetBytes: number) => sessionFetching((address) => (address === sheetAddress
+        ? respond(Buffer.from(`.a{background:url(a.png)}/*${'x'.repeat(sheetBytes)}*/`), 'text/css')
+        : imageOf(11)));
+
+      // The sheet is 20 MB: 11 MB more is over the budget and the picture is left blank.
+      const big = sessionWith(20 * MEGABYTE);
+      const withBigSheet = await inlineFiles(big.session, page());
+      expect(big.fetch).toHaveBeenCalledTimes(2);
+      expect(withBigSheet).toContain('url("data:,")');
+
+      // The same picture beside a small sheet is kept, so the blank above is the sheet's weight.
+      const small = sessionWith(1000);
+      const withSmallSheet = await inlineFiles(small.session, page());
+      expect(withSmallSheet).toContain('url("data:image/png;base64,');
+    });
   });
 });

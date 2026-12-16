@@ -1096,7 +1096,7 @@ msgstr "傳送全部標註"
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Send every note"
-msgstr "傳送全部附註"
+msgstr "傳送全部備註"
 
 #: src/shared/automations/automation-manifest.ts
 msgid "Send message to agent"
@@ -1163,7 +1163,7 @@ msgstr "顯示或隱藏專案側邊欄。"
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Show or hide the task's artifacts over the task window body."
-msgstr "在任務視窗主體上方顯示或隱藏任務的成品。"
+msgstr "在任務視窗主體上方顯示或隱藏任務的產物。"
 
 #: src/shared/keybindings/keybindings.ts
 msgid "Snap down: restore when maximized, or move a half-snapped window to its bottom corner (Win11 stateful snap)."
@@ -1389,7 +1389,7 @@ msgstr "切換代理監控"
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Toggle Artifacts view"
-msgstr "切換成品檢視"
+msgstr "切換產物檢視"
 
 #: src/shared/keybindings/keybindings.ts
 msgid "Toggle between the board and the backlog view."

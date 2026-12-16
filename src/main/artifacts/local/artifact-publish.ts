@@ -4,9 +4,9 @@
  * artifact's `published` record.
  *
  * The request is fixed English text (`buildPublishMessage`). It keeps no note as
- * a prompt and makes no version. It is pasted on the task's delivery queue, so it
- * reaches the agent after anything sent before it, and the queue is let go once
- * the paste is in: a publish can take minutes, and nothing waits behind it.
+ * a prompt and makes no version. The files are written first, then it is pasted on
+ * the task's delivery queue, so it reaches the agent after anything sent before it.
+ * Only the paste holds the queue: a publish can take minutes, and nothing waits behind it.
  *
  * Main holds each Publish until it ends, one per Design agent session, so a view
  * that closes or reloads asks `publishing` and still shows it. It is registered
@@ -55,6 +55,8 @@ export interface PublishRequest {
   build: ((artifact: LocalArtifact, unfinished: UnfinishedPage | null) => Promise<PublishBuild>) | null;
   /** The Design agent's session, started when there is none; null when no Design agent is set. */
   designAgentSession: () => Promise<string | null>;
+  /** Run the paste after everything sent to the agent before it. Writing the files stays outside, so no note waits for them. */
+  inTurn: (paste: () => Promise<void>) => Promise<void>;
 }
 
 /** A page a Publish made and did not finish filling. */
@@ -222,11 +224,16 @@ export function createArtifactPublisher(deps: ArtifactPublisherDeps): ArtifactPu
       };
       pending.set(sessionId, record);
       try {
-        record.build = await request.build(artifact, unfinished.get(artifactKey(record)) ?? null);
-        // Its agent exited while the files were written, which its end already said.
-        if (pending.get(sessionId) !== record) return;
-        record.submittedAt = deps.now();
-        await deps.submit(sessionId, buildPublishMessage(artifact, request.version, record.build.calls.lines, deps.briefFor(sessionId)));
+        const build = await request.build(artifact, unfinished.get(artifactKey(record)) ?? null);
+        record.build = build;
+        await request.inTurn(async () => {
+          // Its agent exited while the files were written or the request waited, which its end already said.
+          if (pending.get(sessionId) !== record) return;
+          // Only now: a note sent while the files were written has its own turn, whose end is not this one's.
+          record.submittedAt = deps.now();
+          await deps.submit(sessionId, buildPublishMessage(artifact, request.version, build.calls.lines, deps.briefFor(sessionId)));
+        });
+        if (record.submittedAt === null) return;
       } catch (caught) {
         settle(record);
         throw caught;

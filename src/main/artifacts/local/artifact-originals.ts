@@ -29,7 +29,8 @@ import { DEFAULT_LANE_WIDTH, withSnapshotPage } from '../../browser/browser-lane
 import { MAX_BOARD_TITLE_LENGTH, PAGE_ENTRY_FILE } from '../../../shared/artifacts/canvas-manifest';
 import { allowedBoardWidth, canvasManifestFile } from './canvas-manifest-file';
 import { originalFromClaudeCanvas } from './claude-canvas-original';
-import { escapeHtml, wrapperPage } from './file-originals';
+import { escapeHtml } from '../../shared/escape-html';
+import { wrapperPage } from './file-originals';
 import { savedFrame } from './page-serializer';
 import { convertFileAtReporting, convertFileReporting } from './convert-file-reporting';
 

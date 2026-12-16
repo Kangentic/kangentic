@@ -281,7 +281,7 @@ msgstr "v{versionNumber} 삭제"
 #: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 #, fuzzy
 msgid "Design agent"
-msgstr "디자인 에이전트"
+msgstr "Design 에이전트"
 
 #: src/renderer/components/artifacts/view/ArtifactToolbar.tsx
 #, fuzzy

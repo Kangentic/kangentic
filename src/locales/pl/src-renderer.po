@@ -1111,7 +1111,7 @@ msgstr "Opisz zadanie dla agenta..."
 #: src/renderer/hooks/useProjectRelocation.tsx
 #, fuzzy
 msgid "Design agent"
-msgstr "Agent projektowy"
+msgstr "Agent Design"
 
 #: src/renderer/hooks/useDictation.ts
 #, fuzzy

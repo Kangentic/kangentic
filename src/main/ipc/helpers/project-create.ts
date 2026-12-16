@@ -272,11 +272,14 @@ export async function registerLocalProject(
 export async function createProjectFromInput(context: IpcContext, requested: ProjectCreateInput): Promise<Project> {
   let input = requested;
   if (requested.remote) {
-    const admin = context.remoteHosting?.admin;
-    if (!admin) throw new RefusalError('Remote projects are not available.');
-    input = await admin.prepareRemoteProject(requested);
+    const hosting = context.remoteHosting;
+    if (!hosting?.admin) throw new RefusalError('Remote projects are not available.');
+    input = await hosting.admin.prepareRemoteProject(requested);
+    const { hostId } = requested.remote;
+    await chooseFirstDesignAgent(context, async (cliName) => (await hosting.probeAgent(hostId, cliName)).status === 'found');
+  } else {
+    await chooseFirstDesignAgent(context);
   }
-  await chooseFirstDesignAgent(context);
   // Explicit input wins; the inherited defaults only fill what it left unset.
   let project: Project;
   try {

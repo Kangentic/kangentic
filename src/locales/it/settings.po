@@ -3730,7 +3730,7 @@ msgstr "Sistema"
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Takes the Artifacts view's notes instead of the task's agent."
-msgstr "Riceve le note della vista Artefatti al posto dell'agente."
+msgstr "Riceve le note della vista Artefatti al posto dell'agente dell'attività."
 
 #: src/renderer/components/settings/settings-tabs.ts
 #, fuzzy
@@ -4351,7 +4351,7 @@ msgstr "Quando una scrittura nel database ha dovuto attendere, un intervallo di 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
 msgid "When a Design agent publish gets no link or a resume is turned down, the agent and a fixed reason (never the link or the conversation)"
-msgstr "Quando una pubblicazione dell'agente Design non ottiene un link o una ripresa viene rifiutata, l'agente e un motivo predefinito (mai il link o la conversazione)"
+msgstr "Quando una pubblicazione dell'agente di design non ottiene un link o una ripresa viene rifiutata, l'agente e un motivo predefinito (mai il link o la conversazione)"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
