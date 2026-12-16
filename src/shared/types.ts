@@ -968,12 +968,23 @@ export interface LocalArtifactOriginal {
   readable?: string;
   /** An agent captured it as it stood (`kangentic_artifact_original`), so nothing loads the link over it. */
   captured?: true;
-  /** The page came back in place of what the link names: a sign-in, or an error page. Any later copy replaces it. */
+  /** The page opened but may not be the one the link means (it asks for a password, or gave no picture). Any later copy replaces it. */
+  provisional?: true;
+  /**
+   * A sign-in or an error page saved in place of what the link names, by a build before #1470.
+   * Nothing writes it now. With no version it counts as never copied (`neverCopied`).
+   */
   standIn?: true;
   /** Bytes in `original/`. */
   bytes: number;
   savedAt: string;
 }
+
+/**
+ * What copying a link came to. `unopened` saved nothing: this person can't open it (an error
+ * answer, a sign-in elsewhere, a claude.ai page with no artifact), so the view shows the live page.
+ */
+export type ArtifactLinkCopy = { outcome: 'saved'; artifact: LocalArtifact } | { outcome: 'unopened' };
 
 /** One saved version. Never changes once written; its number is never reused. */
 export interface LocalArtifactVersion {
@@ -11144,9 +11155,9 @@ export interface ElectronAPI {
     cancelImport: (importId: string, projectId: string) => Promise<void>;
     /** A dropped file's copy to a host moved on. Sent only to the window that dropped it. */
     onImportProgress: (callback: (progress: ArtifactImportProgress) => void) => () => void;
-    /** A web page or claude.ai link saved as a page, or a Figma link kept, as a new artifact's Original. */
-    snapshotOriginal: (taskId: string, url: string, projectId: string) => Promise<LocalArtifact>;
-    /** Copy a link's Original again while it has no version; returns the artifact either way. */
+    /** A web page or claude.ai link saved as a page, or a Figma link kept, as a new artifact's Original. A link that can't be opened saves nothing. */
+    snapshotOriginal: (taskId: string, url: string, projectId: string) => Promise<ArtifactLinkCopy>;
+    /** Copy a link's Original again while it has no version; returns the artifact either way. A link that can't be opened keeps the copy it has. */
     retakeOriginal: (taskId: string, artifactId: string, projectId: string) => Promise<LocalArtifact>;
     /** The webview showing a live link board: main forwards an Escape typed into it. */
     markLiveLinkGuest: (webContentsId: number) => Promise<void>;

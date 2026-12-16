@@ -92,7 +92,7 @@ msgstr "Hozzáadva: {age}"
 msgid "Added from {origin}"
 msgstr "Hozzáadva innen: {origin}"
 
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#: src/renderer/components/artifacts/view/FloatingPill.tsx
 #, fuzzy
 msgid "All artifacts"
 msgstr "Összes artefaktum"
@@ -123,12 +123,12 @@ msgstr "Kérje meg az ügynököt, hogy tegyen közzé egyet."
 msgid "Audio"
 msgstr "Hang"
 
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#: src/renderer/components/artifacts/view/FloatingPill.tsx
 #, fuzzy
 msgid "Back to all artifacts"
 msgstr "Vissza az összes artefaktumhoz"
 
-#: src/renderer/components/artifacts/view/LiveLinkPage.tsx
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
 #, fuzzy
 msgid "Back to the saved copy"
 msgstr "Vissza a mentett másolathoz"
@@ -178,6 +178,7 @@ msgid "Copy image"
 msgstr "Kép másolása"
 
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
+#: src/renderer/components/artifacts/view/open-artifact-link.ts
 #, fuzzy
 msgid "Couldn't bring it in"
 msgstr "Nem sikerült behozni"
@@ -373,6 +374,11 @@ msgstr "Kitölti a feladatablakot, így az artefaktumok a teljes képernyőt meg
 #, fuzzy
 msgid "Its task was deleted."
 msgstr "A hozzá tartozó feladat törölve lett."
+
+#: src/renderer/components/artifacts/view/LinkOpeningView.tsx
+#, fuzzy
+msgid "Leave the live page"
+msgstr "Kilépés az élő oldalról"
 
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 #, fuzzy
@@ -728,6 +734,11 @@ msgstr "Ennek a verziónak a fájljai már nem találhatók."
 #, fuzzy
 msgid "Timeline"
 msgstr "Idővonal"
+
+#: src/renderer/components/artifacts/view/LinkOpeningView.tsx
+#, fuzzy
+msgid "Try again"
+msgstr "Újrapróbálkozás"
 
 #: src/renderer/components/artifacts/view/ArtifactCard.tsx
 #, fuzzy

@@ -92,7 +92,7 @@ msgstr "{age} 추가됨"
 msgid "Added from {origin}"
 msgstr "{origin}에서 추가됨"
 
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#: src/renderer/components/artifacts/view/FloatingPill.tsx
 #, fuzzy
 msgid "All artifacts"
 msgstr "모든 아티팩트"
@@ -123,12 +123,12 @@ msgstr "에이전트에게 아티팩트 게시를 요청하세요."
 msgid "Audio"
 msgstr "오디오"
 
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#: src/renderer/components/artifacts/view/FloatingPill.tsx
 #, fuzzy
 msgid "Back to all artifacts"
 msgstr "모든 아티팩트로 돌아가기"
 
-#: src/renderer/components/artifacts/view/LiveLinkPage.tsx
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
 #, fuzzy
 msgid "Back to the saved copy"
 msgstr "저장된 사본으로 돌아가기"
@@ -178,6 +178,7 @@ msgid "Copy image"
 msgstr "이미지 복사"
 
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
+#: src/renderer/components/artifacts/view/open-artifact-link.ts
 #, fuzzy
 msgid "Couldn't bring it in"
 msgstr "가져올 수 없음"
@@ -373,6 +374,11 @@ msgstr "작업 창을 가득 채우므로 아티팩트를 전체 화면으로 �
 #, fuzzy
 msgid "Its task was deleted."
 msgstr "해당 작업이 삭제되었습니다."
+
+#: src/renderer/components/artifacts/view/LinkOpeningView.tsx
+#, fuzzy
+msgid "Leave the live page"
+msgstr "라이브 페이지 나가기"
 
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 #, fuzzy
@@ -728,6 +734,11 @@ msgstr "이 버전의 파일이 더 이상 없습니다."
 #, fuzzy
 msgid "Timeline"
 msgstr "타임라인"
+
+#: src/renderer/components/artifacts/view/LinkOpeningView.tsx
+#, fuzzy
+msgid "Try again"
+msgstr "다시 시도"
 
 #: src/renderer/components/artifacts/view/ArtifactCard.tsx
 #, fuzzy

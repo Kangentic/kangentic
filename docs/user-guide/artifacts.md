@@ -53,13 +53,17 @@ none shows the same three ways to start:
   out of a web page can be at most 25 MB.
 - **A link.** Paste it with Ctrl+V. Kangentic copies the page, so you can mark it up.
 
+A link opens as soon as you click its card, paste it or drop it, and its copy appears when it is
+ready. You can go back or open something else while it loads. The copy is then kept on its card, and
+the view stays where you are. If the copy fails, the view says why and has **Try again**.
+
 What you bring in is kept as the **Original**. Later versions are built from it, and it never changes
 once there is a v1.
 
 | You bring in | What you see |
 |---|---|
 | A claude.ai Design canvas | Each of its boards, in its own place |
-| A web page, or any other claude.ai page | A copy of the page as one board |
+| A web page, or any other claude.ai artifact | A copy of the page as one board |
 | A picture, PDF, video or sound | The file, shown or played in the view |
 | Markdown, CSV or TSV | A page, or a table |
 | Other text | The text |
@@ -70,11 +74,17 @@ On an SSH project the file is sent to the host. Its card shows how much has cros
 
 ### A page behind a sign-in
 
-Press **Play** on the copy. The real page opens in the view, and you sign in there. The sign-in is the
-one the task's [Browser pane](task-detail.md#browser-pane) uses. Press Escape, click outside or click
-the **Live** chip to go back, and Kangentic copies the page again, now signed in. Until there is a v1,
-opening the overview copies the page again too. An error page or a sign-in page never replaces a good
-copy. No agent's browser tools can reach this page.
+When a link can't be opened, the view shows the real page instead of a copy, so you can sign in or
+switch accounts there. That covers an error page, a page that sends you elsewhere to sign in, and a
+claude.ai page with no artifact in it. Nothing is saved yet. The sign-in is the one the task's
+[Browser pane](task-detail.md#browser-pane) uses. Press Escape, click outside or click the **Live**
+chip to leave the page, and Kangentic copies it, now signed in, and shows the copy. If it still can't
+be opened, you are back at the overview.
+
+A page that asks for a password at the link's own address is copied as it is. Press **Play** on that
+copy, or on any other, to open the real page, and leaving it copies the page again. Until there is a
+v1, opening the overview copies the page again too. An error page or a sign-in page never replaces a
+good copy. No agent's browser tools can reach the real page.
 
 ## Look around
 
@@ -218,6 +228,7 @@ and the agent. Closing that window closes the task.
 | A picture stays in the message box | It could not reach the host, or the agent has not started. Send again once it runs |
 | "Publish" fails | The toast gives the reason and has **Retry**. The bar at the bottom opens the agent's terminal, where it may have said more |
 | No Publish button | Set the Design agent to Claude in Settings > Artifacts |
+| A link opens the real page instead of a copy | You can't open it as you are signed in. Sign in or switch accounts there, then press Escape |
 | A copied page shows a sign-in page | Press Play, sign in, and press Escape |
 | claude.ai did not show its boards in time | The earlier copy stays. Open the overview to copy it again |
 | The Design agent has stopped to ask something | Click the bar under the message field and answer in its terminal |

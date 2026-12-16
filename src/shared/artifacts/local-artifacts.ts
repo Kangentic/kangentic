@@ -135,7 +135,16 @@ export function summarizeLocalArtifact(artifact: LocalArtifact): LocalArtifactSu
   };
 }
 
-/** A link as main stores an Original's: `URL.href`, or the text as written when it does not parse. */
+/**
+ * Whether a link's artifact holds only a page saved in place of the link's own (`standIn`, from a
+ * build before #1470), so the link counts as never copied: its card shows no picture, nothing
+ * takes it again by itself, and a click tries the link.
+ */
+export function neverCopied(artifact: Pick<LocalArtifact, 'original' | 'versions'>): boolean {
+  return artifact.original?.standIn === true && artifact.original.url !== undefined && artifact.versions.length === 0;
+}
+
+/** A link as main stores an Original's:`URL.href`, or the text as written when it does not parse. */
 export function linkKey(link: string): string {
   try {
     return new URL(link.trim()).href;

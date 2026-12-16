@@ -75,7 +75,7 @@ msgstr "Added {age}"
 msgid "Added from {origin}"
 msgstr "Added from {origin}"
 
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#: src/renderer/components/artifacts/view/FloatingPill.tsx
 msgid "All artifacts"
 msgstr "All artifacts"
 
@@ -100,11 +100,11 @@ msgstr "Ask your agent to publish one."
 msgid "Audio"
 msgstr "Audio"
 
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#: src/renderer/components/artifacts/view/FloatingPill.tsx
 msgid "Back to all artifacts"
 msgstr "Back to all artifacts"
 
-#: src/renderer/components/artifacts/view/LiveLinkPage.tsx
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
 msgid "Back to the saved copy"
 msgstr "Back to the saved copy"
 
@@ -145,6 +145,7 @@ msgid "Copy image"
 msgstr "Copy image"
 
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
+#: src/renderer/components/artifacts/view/open-artifact-link.ts
 msgid "Couldn't bring it in"
 msgstr "Couldn't bring it in"
 
@@ -302,6 +303,10 @@ msgstr "It fills the task window, so your artifacts get the whole screen."
 #: src/renderer/components/artifacts/publish-toasts.ts
 msgid "Its task was deleted."
 msgstr "Its task was deleted."
+
+#: src/renderer/components/artifacts/view/LinkOpeningView.tsx
+msgid "Leave the live page"
+msgstr "Leave the live page"
 
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 msgid "Link to bring in"
@@ -588,6 +593,10 @@ msgstr "This version's files are gone."
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 msgid "Timeline"
 msgstr "Timeline"
+
+#: src/renderer/components/artifacts/view/LinkOpeningView.tsx
+msgid "Try again"
+msgstr "Try again"
 
 #: src/renderer/components/artifacts/view/ArtifactCard.tsx
 msgid "Updated {age}"

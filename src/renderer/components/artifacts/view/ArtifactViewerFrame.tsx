@@ -498,6 +498,7 @@ export function ArtifactViewerFrame({
           projectId={projectId}
           taskId={taskId}
           url={liveLinkUrl}
+          leaveTip={t`Back to the saved copy`}
           onLeave={leaveLive}
           onClosed={onLiveLinkPageClosed}
         />

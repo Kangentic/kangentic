@@ -453,6 +453,13 @@ describe('findClaudeContentFrame', () => {
     expect(findClaudeContentFrame(mainWith([evil, content]))).toBe(content);
   });
 
+  it('skips the blank frame claude.ai shows while a slow artifact loads, so it is never copied as one', () => {
+    const warmUp = fakeFrame('https://abc123.claudeusercontent.com/_warmup');
+    const content = fakeFrame('https://abc123.claudeusercontent.com/x');
+    expect(findClaudeContentFrame(mainWith([warmUp]))).toBeUndefined();
+    expect(findClaudeContentFrame(mainWith([warmUp, content]))).toBe(content);
+  });
+
   it('returns undefined when only main and a look-alike host are present', () => {
     const evil = fakeFrame('https://evilclaudeusercontent.com/x');
     expect(findClaudeContentFrame(mainWith([evil]))).toBeUndefined();

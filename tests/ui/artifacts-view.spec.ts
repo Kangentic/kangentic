@@ -407,6 +407,284 @@ test.describe('Artifacts view', () => {
     });
   });
 
+  test.describe('opening a link (#1470)', () => {
+    const FIRST = 'https://example.com/first';
+    const SECOND = 'https://example.com/second';
+    const opening = (page: Page) => page.getByTestId('artifact-link-opening');
+    const spinner = (page: Page) => page.getByTestId('artifact-link-spinner');
+    const overview = (page: Page) => page.getByTestId('artifacts-view-overview');
+    const live = (page: Page) => page.getByTestId('artifact-live-link');
+    const linkCard = (page: Page, url: string) => page.locator(`[data-testid="artifacts-view-link-card"][data-artifact-url="${url}"]`);
+
+    type LinkPlan = { failure?: string; unopened?: boolean };
+    type LinkWindow = Window & {
+      __mockLinkCopies: Record<string, LinkPlan & { gate?: Promise<void> }>;
+      __openLinkGates: Record<string, () => void>;
+      __mockSnapshotOriginalCalls?: { url: string }[];
+    };
+    /** Hold a link's copy until `release`, which can say how it ends. */
+    const hold = (page: Page, url: string) => page.evaluate((link) => {
+      const host = window as unknown as LinkWindow;
+      host.__openLinkGates = host.__openLinkGates ?? {};
+      const gate = new Promise<void>((resolve) => { host.__openLinkGates[link] = resolve; });
+      host.__mockLinkCopies = { ...host.__mockLinkCopies, [link]: { gate } };
+    }, url);
+    const release = (page: Page, url: string, plan: LinkPlan = {}) => page.evaluate(([link, ending]) => {
+      const host = window as unknown as LinkWindow;
+      host.__mockLinkCopies = { ...host.__mockLinkCopies, [link]: ending };
+      host.__openLinkGates[link]();
+    }, [url, plan] as const);
+    const plan = (page: Page, url: string, ending: LinkPlan) => page.evaluate(([link, next]) => {
+      const host = window as unknown as LinkWindow;
+      host.__mockLinkCopies = { ...host.__mockLinkCopies, [link]: next };
+    }, [url, ending] as const);
+    const copiesAsked = (page: Page) => page.evaluate(() => ((window as unknown as LinkWindow).__mockSnapshotOriginalCalls ?? []).map((call) => call.url));
+    const listed = (page: Page) => page.evaluate(async (projectId) => (await window.electronAPI.localArtifacts.list('task-art', projectId)).length, PROJECT_ID);
+
+    const LINKS_SCRIPT = `window.__mockPreConfigure(function (state) {
+      state.tasks.find(function (task) { return task.id === 'task-art'; }).artifacts = ${JSON.stringify([
+        { url: FIRST, name: 'First page', source: 'user', added_at: '2026-12-01T10:00:00.000Z' },
+        { url: SECOND, name: 'Second page', source: 'user', added_at: '2026-12-01T10:00:00.000Z' },
+      ])};
+    });`;
+
+    async function openLinkedTask(seed: Record<string, unknown> = {}): Promise<Page> {
+      const page = await openTaskWindow(seed, LINKS_SCRIPT);
+      await page.getByTestId('artifacts-view-toggle').click();
+      await expect(overview(page)).toBeVisible();
+      return page;
+    }
+
+    test('a click opens the link at once, and a copy that ends late moves nothing on screen', async () => {
+      test.setTimeout(45_000);
+      const page = await openLinkedTask();
+
+      await test.step('the link shows its name, the way back and a spinner, and nothing that needs a copy', async () => {
+        await hold(page, FIRST);
+        await linkCard(page, FIRST).click();
+        await expect(spinner(page)).toBeVisible();
+        await expect(page.getByTestId('artifact-link-opening-name')).toHaveText('First page');
+        for (const testId of ['artifacts-view-edit', 'artifact-viewer-frame', 'artifact-zoom-value', 'artifacts-view-corner']) {
+          await expect(page.getByTestId(testId)).toHaveCount(0);
+        }
+      });
+
+      await test.step('Back works while it loads, its card spins, and New canvas stays usable', async () => {
+        await page.getByTestId('artifacts-view-back').click();
+        await expect(overview(page)).toBeVisible();
+        await expect(linkCard(page, FIRST).getByTestId('artifacts-view-link-card-busy')).toBeVisible();
+        await expect(page.getByTestId('artifacts-view-new-canvas')).toBeEnabled();
+      });
+
+      await test.step('the copy that ends now is kept, and the overview stays', async () => {
+        await release(page, FIRST);
+        await expect(linkCard(page, FIRST).getByTestId('artifact-card-age')).toBeVisible();
+        await expect(linkCard(page, FIRST).getByTestId('artifacts-view-link-card-busy')).toHaveCount(0);
+        await expect(overview(page)).toBeVisible();
+        await expect(opening(page)).toHaveCount(0);
+      });
+    });
+
+    test('a second link opens while the first is still copied, and the first ending leaves it on screen', async () => {
+      test.setTimeout(45_000);
+      const page = await openLinkedTask();
+      await hold(page, FIRST);
+      await linkCard(page, FIRST).click();
+      await expect(spinner(page)).toBeVisible();
+      await page.getByTestId('artifacts-view-back').click();
+
+      await test.step('the second opens its own view, then its copy in the same place', async () => {
+        await hold(page, SECOND);
+        await linkCard(page, SECOND).click();
+        await expect(page.getByTestId('artifact-link-opening-name')).toHaveText('Second page');
+        await release(page, SECOND);
+        await expect(page.getByTestId('artifacts-view-name')).toContainText('Second page');
+        await expect(opening(page)).toHaveCount(0);
+      });
+
+      await test.step('the first is saved, and the second stays', async () => {
+        await release(page, FIRST);
+        await expect.poll(() => listed(page)).toBe(2);
+        // The list the save asked for has landed, so a jump would have shown by now.
+        await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        await expect(page.getByTestId('artifacts-view-name')).toContainText('Second page');
+      });
+    });
+
+    test('a link that can\'t be opened shows its live page, and leaving it copies once more', async () => {
+      test.setTimeout(45_000);
+      const page = await openLinkedTask();
+      await plan(page, FIRST, { unopened: true });
+
+      await test.step('the live page comes up and nothing is saved', async () => {
+        await linkCard(page, FIRST).click();
+        await expect(live(page)).toBeVisible();
+        await expect(page.getByTestId('artifact-live-link-webview')).toHaveAttribute('src', FIRST);
+        await expect(page.getByTestId('artifact-live-link-webview')).toHaveAttribute('partition', 'persist:kng-projartifactsview-taskart');
+        expect(await listed(page)).toBe(0);
+      });
+
+      await test.step('Escape with no sign-in goes to the overview and stays there', async () => {
+        await page.keyboard.press('Escape');
+        await expect(overview(page)).toBeVisible();
+        expect(await copiesAsked(page)).toEqual([FIRST, FIRST]);
+        await expect(live(page)).toHaveCount(0);
+        await expect(page.getByTestId('task-detail-dialog')).toBeVisible();
+        await expect(linkCard(page, FIRST).getByTestId('artifact-card-age')).toHaveCount(0);
+        expect(await listed(page)).toBe(0);
+      });
+
+      await test.step('leaving it after a sign-in shows the spinner, then the copied artifact', async () => {
+        await linkCard(page, FIRST).click();
+        await expect(live(page)).toBeVisible();
+        await hold(page, FIRST);
+        await page.getByTestId('artifact-live-link-chip').click();
+        await expect(live(page)).toHaveCount(0);
+        await expect(spinner(page)).toBeVisible();
+        await release(page, FIRST);
+        await expect(page.getByTestId('artifacts-view-name')).toContainText('First page');
+        expect(await listed(page)).toBe(1);
+      });
+    });
+
+    test('the live page takes the keyboard only while the person has not moved it since the click', async () => {
+      test.setTimeout(45_000);
+      const page = await openLinkedTask();
+      const loadLivePage = () => page.getByTestId('artifact-live-link-webview').evaluate((element) => {
+        const guest = element as HTMLElement & { getWebContentsId: () => number; focus: () => void };
+        const host = window as unknown as { __liveFocuses: number };
+        host.__liveFocuses = 0;
+        guest.getWebContentsId = () => 77;
+        guest.focus = () => { host.__liveFocuses += 1; };
+        guest.dispatchEvent(new Event('dom-ready'));
+        return host.__liveFocuses;
+      });
+
+      await plan(page, FIRST, { unopened: true });
+      await linkCard(page, FIRST).click();
+      await expect(live(page)).toBeVisible();
+      expect(await loadLivePage()).toBe(1);
+      await page.getByTestId('artifact-live-link-chip').click();
+      await expect(overview(page)).toBeVisible();
+
+      await hold(page, SECOND);
+      await linkCard(page, SECOND).click();
+      await expect(spinner(page)).toBeVisible();
+      await page.evaluate(() => {
+        const field = document.createElement('textarea');
+        document.body.append(field);
+        field.focus();
+      });
+      await release(page, SECOND, { unopened: true });
+      await expect(live(page)).toBeVisible();
+      expect(await loadLivePage()).toBe(0);
+    });
+
+    test('a copy that fails says why in place and can be tried again, and says it in a toast once left', async () => {
+      test.setTimeout(45_000);
+      const page = await openLinkedTask();
+      const REASON = 'claude.ai did not show this canvas\'s boards in time.';
+
+      await test.step('the reason is in the view, with no toast', async () => {
+        await plan(page, FIRST, { failure: REASON });
+        await linkCard(page, FIRST).click();
+        await expect(page.getByTestId('artifact-link-failure')).toContainText(REASON);
+        expect(await toastCountRightNow(page)).toBe(0);
+      });
+
+      await test.step('trying again copies and shows it', async () => {
+        await hold(page, FIRST);
+        await page.getByTestId('artifact-link-retry').click();
+        await expect(spinner(page)).toBeVisible();
+        await release(page, FIRST);
+        await expect(page.getByTestId('artifacts-view-name')).toContainText('First page');
+      });
+
+      await test.step('a failure after the person went back is a toast, and the overview stays', async () => {
+        await page.getByTestId('artifacts-view-back').click();
+        await hold(page, SECOND);
+        await linkCard(page, SECOND).click();
+        await expect(spinner(page)).toBeVisible();
+        await page.getByTestId('artifacts-view-back').click();
+        await release(page, SECOND, { failure: REASON });
+        await expect(page.getByText("Couldn't bring it in")).toBeVisible();
+        await expect(overview(page)).toBeVisible();
+      });
+    });
+
+    test('popped out: a late copy moves nothing, and Escape leaves the live page without closing the window', async () => {
+      test.setTimeout(45_000);
+      await waitForViteReady(VITE_URL);
+      const browser = await chromium.launch({ headless: true });
+      browsers.push(browser);
+      const page = await (await browser.newContext({ viewport: { width: 1200, height: 820 } })).newPage();
+      await page.addInitScript({ path: MOCK_SCRIPT });
+      await page.addInitScript(preConfigScript({}));
+      await page.addInitScript(`${LINKS_SCRIPT}
+        window.electronAPI.popOut.descriptor = { kind: 'task-detail', params: {
+          taskId: 'task-art', projectId: '${PROJECT_ID}', taskDisplayId: 1, taskTitle: 'Artifacts task', artifactsView: true,
+        } };
+        window.__windowCloses = 0;
+        window.electronAPI.window.close = function () { window.__windowCloses += 1; };`);
+      await gotoVite(page, VITE_URL);
+      await expect(overview(page)).toBeVisible();
+
+      await test.step('a link opens at once, Back works, and the second stays as the first ends', async () => {
+        await hold(page, FIRST);
+        await linkCard(page, FIRST).click();
+        await expect(spinner(page)).toBeVisible();
+        await page.getByTestId('artifacts-view-back').click();
+        await linkCard(page, SECOND).click();
+        await expect(page.getByTestId('artifacts-view-name')).toContainText('Second page');
+        await release(page, FIRST, { unopened: true });
+        await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        await expect(page.getByTestId('artifacts-view-name')).toContainText('Second page');
+      });
+
+      await test.step('the live page, Escape with no sign-in, then a sign-in', async () => {
+        await page.getByTestId('artifacts-view-back').click();
+        await linkCard(page, FIRST).click();
+        await expect(live(page)).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(overview(page)).toBeVisible();
+        expect(await page.evaluate(() => (window as unknown as { __windowCloses: number }).__windowCloses)).toBe(0);
+        await linkCard(page, FIRST).click();
+        await expect(live(page)).toBeVisible();
+        await plan(page, FIRST, {});
+        await page.getByTestId('artifact-live-link-chip').click();
+        await expect(page.getByTestId('artifacts-view-name')).toContainText('First page');
+      });
+    });
+
+    test('a page an older build saved in a link\'s place has no picture, loads nothing, and a click tries the link', async () => {
+      test.setTimeout(45_000);
+      const page = await openLinkedTask({
+        'task-art': [{
+          id: 'art-old', taskId: 'task-art', name: 'Page not found', kind: 'page',
+          original: { kind: 'web', url: FIRST, file: 'index.html', bytes: 10, savedAt: '2026-12-01T10:00:00.000Z', standIn: true },
+          versions: [], nextVersion: 1, createdAt: '2026-12-01T10:00:00.000Z', updatedAt: '2026-12-01T10:00:00.000Z',
+        }, {
+          id: 'art-good', taskId: 'task-art', name: 'Second page', kind: 'page',
+          original: { kind: 'web', url: SECOND, file: 'index.html', bytes: 10, savedAt: '2026-12-01T10:00:00.000Z' },
+          versions: [], nextVersion: 1, createdAt: '2026-12-01T10:00:00.000Z', updatedAt: '2026-12-01T10:00:00.000Z',
+        }],
+      });
+
+      // The good copy is taken again as before, so once it is, the old one had its turn and was passed over.
+      await expect.poll(() => page.evaluate(() => ((window as unknown as { __mockRetakeOriginalCalls?: { artifactId: string }[] }).__mockRetakeOriginalCalls ?? []).map((call) => call.artifactId))).toEqual(['art-good']);
+      await expect(linkCard(page, SECOND).getByTestId('artifacts-view-link-card-busy')).toHaveCount(0);
+      expect(await copiesAsked(page)).toEqual([]);
+      await expect(linkCard(page, FIRST).getByTestId('artifact-card-age')).toHaveCount(0);
+      await expect(linkCard(page, FIRST).getByTestId('artifact-card-still')).toHaveCount(0);
+
+      await linkCard(page, FIRST).click();
+      await expect(page.getByTestId('artifacts-view-name')).toBeVisible();
+      expect(await copiesAsked(page)).toEqual([FIRST]);
+      // It is filled in where it was: no second card, no second record.
+      expect(await listed(page)).toBe(2);
+    });
+  });
+
   test('an artifact opens on its newest version, and a version delete is confirmed', async () => {
     test.setTimeout(45_000);
     const page = await openTaskWindow(true);

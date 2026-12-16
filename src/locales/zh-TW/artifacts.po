@@ -87,7 +87,7 @@ msgstr "新增於 {age}"
 msgid "Added from {origin}"
 msgstr "新增自 {origin}"
 
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#: src/renderer/components/artifacts/view/FloatingPill.tsx
 #, fuzzy
 msgid "All artifacts"
 msgstr "所有產物"
@@ -116,12 +116,12 @@ msgstr "請代理發佈一個。"
 msgid "Audio"
 msgstr "音訊"
 
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#: src/renderer/components/artifacts/view/FloatingPill.tsx
 #, fuzzy
 msgid "Back to all artifacts"
 msgstr "返回所有產物"
 
-#: src/renderer/components/artifacts/view/LiveLinkPage.tsx
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
 #, fuzzy
 msgid "Back to the saved copy"
 msgstr "返回已儲存的複本"
@@ -171,6 +171,7 @@ msgid "Copy image"
 msgstr "複製影像"
 
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
+#: src/renderer/components/artifacts/view/open-artifact-link.ts
 #, fuzzy
 msgid "Couldn't bring it in"
 msgstr "無法匯入"
@@ -364,6 +365,11 @@ msgstr "它會填滿任務視窗，讓您的產物使用整個畫面。"
 #, fuzzy
 msgid "Its task was deleted."
 msgstr "其任務已刪除。"
+
+#: src/renderer/components/artifacts/view/LinkOpeningView.tsx
+#, fuzzy
+msgid "Leave the live page"
+msgstr "離開即時頁面"
 
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 #, fuzzy
@@ -712,6 +718,11 @@ msgstr "此版本的檔案已不存在。"
 #, fuzzy
 msgid "Timeline"
 msgstr "時間軸"
+
+#: src/renderer/components/artifacts/view/LinkOpeningView.tsx
+#, fuzzy
+msgid "Try again"
+msgstr "再試一次"
 
 #: src/renderer/components/artifacts/view/ArtifactCard.tsx
 #, fuzzy
