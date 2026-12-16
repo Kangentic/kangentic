@@ -40,14 +40,27 @@ const EDITOR_RULES = `
  * the board and holds a picture, so a copy that drops it too early gives the board the wrong one.
  */
 const TURN_EDITOR_ON = `
-  document.documentElement.style.cssText = '--dc-editor-host-vpad: 0px; touch-action: none; --dc-chrome-unit: 5.4px;';
+  document.documentElement.style.cssText = '--dc-editor-host-vpad: 0px; touch-action: none; --dc-chrome-unit: 5.4px; --dc-board-own: 7px;';
+  document.documentElement.setAttribute('data-dc-editor-theme', '');
   document.body.setAttribute('data-dc-editor-on', '');
   const heading = root.querySelector('h1');
   heading.setAttribute('data-dc-editor-editing', ''); heading.setAttribute('data-dc-editor-selected', ''); heading.setAttribute('contenteditable', 'true');
+  heading.setAttribute('data-dc-drag-follower', '');
+  const note = root.querySelector('p');
+  note.setAttribute('data-dc-dragging', ''); note.setAttribute('data-dc-tpl', 'card');
   const overlay = document.createElement('div');
   overlay.setAttribute('data-dc-editor-overlay-root', '');
   overlay.innerHTML = '<img src="${CONTENT}handle.png">Resize handle';
-  root.before(overlay);`;
+  root.before(overlay);
+  // After the board, so the first .sc-host on the page is still the board's own.
+  const dragProxy = document.createElement('div');
+  dragProxy.setAttribute('data-dc-editor-drag-proxy', '');
+  dragProxy.textContent = 'Drag proxy';
+  root.after(dragProxy);
+  const holdsBoard = document.createElement('div');
+  holdsBoard.setAttribute('data-dc-editor-overlay', '');
+  holdsBoard.innerHTML = '<div class="sc-host"><span>Kept board text</span></div>';
+  root.after(holdsBoard);`;
 
 /** A board's own page: its source sits in `x-dc` until its runtime draws it. */
 function boardSource(text: string, afterDraw = ''): string {
@@ -139,7 +152,7 @@ test('a Design canvas is copied board by board, one on another page of it includ
 
   await test.step('the live board keeps its editor: it is the owner\'s canvas, and it saves itself', async () => {
     const live = await content.evaluate(() => (window as unknown as { leftBoard: string }).leftBoard);
-    for (const kept of ['<body data-dc-editor-on="">', 'Resize handle', 'data-dc-editor-editing=""', '--dc-chrome-unit']) expect(live).toContain(kept);
+    for (const kept of ['<body data-dc-editor-on="">', 'Resize handle', 'data-dc-editor-editing=""', '--dc-chrome-unit', 'Drag proxy', 'data-dc-drag-follower', 'data-dc-editor-theme']) expect(live).toContain(kept);
   });
 
   await test.step('a saved board keeps its styles and the height claude.ai gave it', async () => {
@@ -166,8 +179,8 @@ test('a Design canvas is copied board by board, one on another page of it includ
           animations: document.getAnimations().length,
           editable: Array.from(document.querySelectorAll('[contenteditable]'), (element) => element.tagName),
           pictures: document.images.length,
-          editorAttributes: Array.from(document.querySelectorAll('*')).flatMap((element) => element.getAttributeNames()).filter((name) => name.startsWith('data-dc-editor')),
-          editorProperties: Array.from(document.documentElement.style).filter((name) => name.startsWith('--dc-')),
+          editorAttributes: Array.from(document.querySelectorAll('*')).flatMap((element) => element.getAttributeNames()).filter((name) => /^data-dc-(editor|dragging$|drag-follower$)/.test(name)),
+          editorProperties: Array.from(document.documentElement.style).filter((name) => /^--dc-(editor-|chrome-unit$)/.test(name)),
         };
       });
     };
@@ -178,6 +191,14 @@ test('a Design canvas is copied board by board, one on another page of it includ
     expect(await drawnBoard('index.html')).toEqual(reader);
     // claude.ai's own style on the page is not the editor's.
     expect(await page.evaluate(() => document.documentElement.style.touchAction)).toBe('none');
+    // index.html is the page drawn last. What is the board's own stays: a custom property that only
+    // starts like the editor's, claude.ai's template marker, and an overlay that holds board content.
+    expect(await page.evaluate(() => ({
+      ownProperty: document.documentElement.style.getPropertyValue('--dc-board-own'),
+      template: document.querySelector('p')?.getAttribute('data-dc-tpl'),
+      keptBoardText: Array.from(document.querySelectorAll('.sc-host span'), (element) => element.textContent),
+      dragProxy: document.body.textContent?.includes('Drag proxy'),
+    }))).toEqual({ ownProperty: '7px', template: 'card', keptBoardText: ['Kept board text'], dragProxy: false });
   });
 });
 

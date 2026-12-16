@@ -23,8 +23,8 @@ interface LiveLinkPageProps {
   /** Asked once, as the page first loads. Absent after Play, which was the person's own click a moment ago. */
   mayTakeFocus?: () => boolean;
   /**
-   * Leave live: Esc, the Live chip, a click outside the page, or back from its first page. `moved` is whether the page went
-   * anywhere after it first loaded, as a sign-in makes it do. A page that was only looked at has not.
+   * Leave live: Esc, the Live chip, a click outside the page, or back from its first page. `moved` is whether the page, or a
+   * frame inside it, went anywhere after it first loaded, as a sign-in makes it do. A page that was only looked at has not.
    */
   onLeave: (moved: boolean) => void;
   /** The page went away, however it went. */
@@ -39,8 +39,8 @@ interface LiveLinkPageProps {
  * registered with the pane registry, so no `kangentic_browser_*` tool can find
  * or drive it.
  *
- * Leaving live (Esc, the chip, a click outside) closes it, and its host decides whether to
- * copy the link again, since the person may have signed in or moved the page.
+ * Leaving live (Esc, the chip, a click outside, back from its first page) closes it, and its host
+ * decides whether to copy the link again, since the person may have signed in or moved the page.
  */
 export function LiveLinkPage({ projectId, taskId, url, leaveTip, mayTakeFocus, onLeave, onClosed }: LiveLinkPageProps) {
   const { t } = useLingui();
@@ -52,6 +52,8 @@ export function LiveLinkPage({ projectId, taskId, url, leaveTip, mayTakeFocus, o
   // Until the page has loaded it is a blank white box, so the app's own surface covers it.
   const [loaded, setLoaded] = useState(false);
   const arrivedRef = useRef(false);
+  // Set as the page is uncovered. Nobody can act on a page they cannot see.
+  const uncoveredRef = useRef(false);
   const movedRef = useRef(false);
   const onLeaveRef = useRef(() => onLeave(movedRef.current));
   useEffect(() => { onLeaveRef.current = () => onLeave(movedRef.current); }, [onLeave]);
@@ -73,9 +75,9 @@ export function LiveLinkPage({ projectId, taskId, url, leaveTip, mayTakeFocus, o
     return () => { cancelled = true; clearTimeout(timeout); };
   }, [projectId, taskId]);
 
-  // However the page goes, the copy is taken again once. Deferred one tick and
-  // cancelled by the effect running again, so StrictMode's rehearsal unmount in
-  // development copies nothing.
+  // However the page goes, its host is told once. Deferred one tick and cancelled
+  // by the effect running again, so StrictMode's rehearsal unmount in development
+  // tells it nothing.
   const pendingCloseRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     if (pendingCloseRef.current !== null) {
@@ -114,21 +116,33 @@ export function LiveLinkPage({ projectId, taskId, url, leaveTip, mayTakeFocus, o
       if (arrivedRef.current) movedRef.current = true;
       arrivedRef.current = true;
     };
+    // A page that rewrites its own address as it loads has not moved, so these two count only once
+    // the person can see it.
     const onNavigateInPage = (event: Event) => {
-      if ((event as Event & { isMainFrame?: boolean }).isMainFrame !== false) movedRef.current = true;
+      if (uncoveredRef.current && (event as Event & { isMainFrame?: boolean }).isMainFrame !== false) movedRef.current = true;
     };
-    const onLoaded = () => setLoaded(true);
+    // A sign-in form may sit in a frame of its own. A frame that loads late counts too, which only
+    // costs a copy. One that only changes its hash does not.
+    const onFrameNavigate = (event: Event) => {
+      if (uncoveredRef.current && (event as Event & { isMainFrame?: boolean }).isMainFrame === false) movedRef.current = true;
+    };
+    const onLoaded = () => {
+      uncoveredRef.current = true;
+      setLoaded(true);
+    };
     // A page that keeps loading is still shown: it may be usable long before its last request ends.
     const uncover = setTimeout(onLoaded, LOAD_COVER_CAP_MS);
     webview.addEventListener('dom-ready', onReady);
     webview.addEventListener('did-navigate', onNavigate);
     webview.addEventListener('did-navigate-in-page', onNavigateInPage);
+    webview.addEventListener('did-frame-navigate', onFrameNavigate);
     webview.addEventListener('did-stop-loading', onLoaded);
     return () => {
       clearTimeout(uncover);
       webview.removeEventListener('dom-ready', onReady);
       webview.removeEventListener('did-navigate', onNavigate);
       webview.removeEventListener('did-navigate-in-page', onNavigateInPage);
+      webview.removeEventListener('did-frame-navigate', onFrameNavigate);
       webview.removeEventListener('did-stop-loading', onLoaded);
     };
   }, [jarSynced]);

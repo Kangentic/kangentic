@@ -265,9 +265,11 @@ Main judges the page before it saves anything (`judgePage`, #1470):
 An address that keeps the link's path as whole parts is still the link's own, so `/en/report` is
 `/report` and `/report-login` is not. A sign-in that none of these tell apart is copied as a page.
 When nothing is saved, an earlier copy stays, and a link being opened shows its live page instead.
-Leaving that page goes straight to the overview when the page never moved after it loaded. When it
-did, as a sign-in makes it do, the link is copied once more and its artifact opens. The mouse's back
-button in the page goes through the page's own history first, then leaves it as Escape does.
+Leaving that page goes straight to the overview when neither it nor a frame inside it moved after it
+loaded. When one did, as a sign-in makes it do, the link is copied once more and its artifact opens. A
+sign-in that moves neither, such as a popup whose opener only redraws itself, is not seen, and the
+next click on the card copies the link. The mouse's back button in the page goes through the page's own
+history first, then leaves it as Escape does.
 
 | Link | What is saved |
 |---|---|

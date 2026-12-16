@@ -142,7 +142,7 @@ export interface ArtifactImport {
 
 /**
  * A link's copy, from the click on. `showsLive`: a link that can't be opened shows its live page.
- * False for the copy taken as that page is left, so leaving it never brings it back.
+ * False for the copy taken as a page that moved is left, so leaving it never brings it back.
  */
 export type ArtifactLinkCopyState =
   | { status: 'copying'; showsLive: boolean }
