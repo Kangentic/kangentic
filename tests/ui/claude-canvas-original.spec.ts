@@ -28,20 +28,44 @@ const BOARD_LIST = {
   },
 };
 
+/** Rules of claude.ai's editor, as a real board carries them. Every board has them, and they apply only where the editor is on. */
+const EDITOR_RULES = `
+  body[data-dc-editor-on]:not([data-dc-editor-tool="interact"]) * { cursor: default !important; user-select: none !important; }
+  body[data-dc-editor-on]:not([data-dc-editor-tool="interact"]) :not([data-dc-editor-overlay-root]):not([data-dc-editor-overlay-root] *) { pointer-events: auto !important; transition: none !important; animation: none !important; }
+  html:not([data-dc-canvas]) body[data-dc-editor-on] .sc-host:not(.sc-host .sc-host) { min-height: calc(100vh - var(--dc-editor-host-vpad,0px)); }
+  html:not([data-dc-canvas]) body[data-dc-editor-on]:not([data-dc-capturing]) .sc-host:not(.sc-host .sc-host) { background: var(--dc-editor-host-bg,#fff); }`;
+
+/**
+ * claude.ai's editor turned on in a drawn board, its heading being edited. Its overlay comes before
+ * the board and holds a picture, so a copy that drops it too early gives the board the wrong one.
+ */
+const TURN_EDITOR_ON = `
+  document.documentElement.style.cssText = '--dc-editor-host-vpad: 0px; touch-action: none; --dc-chrome-unit: 5.4px;';
+  document.body.setAttribute('data-dc-editor-on', '');
+  const heading = root.querySelector('h1');
+  heading.setAttribute('data-dc-editor-editing', ''); heading.setAttribute('data-dc-editor-selected', ''); heading.setAttribute('contenteditable', 'true');
+  const overlay = document.createElement('div');
+  overlay.setAttribute('data-dc-editor-overlay-root', '');
+  overlay.innerHTML = '<img src="${CONTENT}handle.png">Resize handle';
+  root.before(overlay);`;
+
 /** A board's own page: its source sits in `x-dc` until its runtime draws it. */
-function boardSource(text: string): string {
-  return `<!doctype html><style>html,body{height:100%;margin:0}h1{color:rgb(1,2,3)}</style><x-dc hidden>source</x-dc>
+function boardSource(text: string, afterDraw = ''): string {
+  return `<!doctype html><style>html,body{height:100%;margin:0}@keyframes pulse{to{opacity:.5}}h1{color:rgb(1,2,3);animation:pulse 9s infinite}${EDITOR_RULES}</style><x-dc hidden>source</x-dc>
     <script>setTimeout(() => {
       const root = document.createElement('div');
       root.id = 'dc-root';
-      root.innerHTML = '<div class="sc-host"><h1>${text}</h1><img src="${CONTENT}picture.png"></div>';
+      root.innerHTML = '<div class="sc-host"><h1>${text}</h1><img src="${CONTENT}picture.png"><p contenteditable="true">Note</p></div>';
       document.querySelector('x-dc').replaceWith(root);
+      ${afterDraw}
     }, 200);</script>`;
 }
 
 const CONTENT_PAGE = `<!doctype html><header>Canvas toolbar</header><main></main><script>
-  const sources = ${JSON.stringify({ 'Main.dc.html': boardSource('Pay now'), 'Second Page.dc.html': boardSource('Receipt sent') }).replace(/<\/script/g, '<\\/script')};
+  const sources = ${JSON.stringify({ 'Main.dc.html': boardSource('Pay now', TURN_EDITOR_ON), 'Second Page.dc.html': boardSource('Receipt sent') }).replace(/<\/script/g, '<\\/script')};
   const show = (file, width, height, title) => {
+    // What the live board held when the copy was done with it.
+    window.leftBoard = document.querySelector('iframe')?.contentDocument.documentElement.outerHTML;
     const place = document.createElement('div');
     place.setAttribute('data-mega-artboard', file);
     place.style.cssText = 'position:relative;width:' + width + 'px;height:' + height + 'px';
@@ -72,7 +96,7 @@ function electronFrame(frame: Frame): WebFrameMain {
 }
 
 const session = {
-  fetch: async () => new Response(Buffer.from('picture'), { headers: { 'content-type': 'image/png' } }),
+  fetch: async (address: string) => new Response(Buffer.from(path.posix.basename(address, '.png')), { headers: { 'content-type': 'image/png' } }),
 } as unknown as Session;
 
 async function serve(page: Page, pages: Record<string, string>): Promise<void> {
@@ -113,6 +137,11 @@ test('a Design canvas is copied board by board, one on another page of it includ
   expect(textOf(files, 'index.html')).not.toContain('Canvas toolbar');
   expect(textOf(files, 'index.html')).toContain(`data:image/png;base64,${Buffer.from('picture').toString('base64')}`);
 
+  await test.step('the live board keeps its editor: it is the owner\'s canvas, and it saves itself', async () => {
+    const live = await content.evaluate(() => (window as unknown as { leftBoard: string }).leftBoard);
+    for (const kept of ['<body data-dc-editor-on="">', 'Resize handle', 'data-dc-editor-editing=""', '--dc-chrome-unit']) expect(live).toContain(kept);
+  });
+
   await test.step('a saved board keeps its styles and the height claude.ai gave it', async () => {
     await page.setContent(textOf(files, 'index.html'));
     const drawn = await page.evaluate(() => {
@@ -120,6 +149,35 @@ test('a Design canvas is copied board by board, one on another page of it includ
       return { color: heading ? getComputedStyle(heading).color : '', height: document.documentElement.offsetHeight };
     });
     expect(drawn).toEqual({ color: 'rgb(1, 2, 3)', height: 400 });
+  });
+
+  await test.step('a board claude.ai\'s editor was on in is drawn as the others are, no taller than its content', async () => {
+    const drawnBoard = async (file: string) => {
+      // The size the viewer starts a 900px board at: 16 by 10.
+      await page.setViewportSize({ width: 900, height: 562 });
+      await page.setContent(textOf(files, file));
+      return page.evaluate(() => {
+        const bottomOf = (selector: string) => document.querySelector(selector)?.getBoundingClientRect().bottom ?? -1;
+        const heading = getComputedStyle(document.querySelector('h1') as Element);
+        return {
+          emptyBelowContent: bottomOf('.sc-host') - bottomOf('p') > 40,
+          background: getComputedStyle(document.querySelector('.sc-host') as Element).backgroundColor,
+          userSelect: heading.userSelect,
+          animations: document.getAnimations().length,
+          editable: Array.from(document.querySelectorAll('[contenteditable]'), (element) => element.tagName),
+          pictures: document.images.length,
+          editorAttributes: Array.from(document.querySelectorAll('*')).flatMap((element) => element.getAttributeNames()).filter((name) => name.startsWith('data-dc-editor')),
+          editorProperties: Array.from(document.documentElement.style).filter((name) => name.startsWith('--dc-')),
+        };
+      });
+    };
+    const reader = {
+      emptyBelowContent: false, background: 'rgba(0, 0, 0, 0)', userSelect: 'auto', animations: 1, editable: ['P'], pictures: 1, editorAttributes: [], editorProperties: [],
+    };
+    expect(await drawnBoard('board-02.html')).toEqual(reader);
+    expect(await drawnBoard('index.html')).toEqual(reader);
+    // claude.ai's own style on the page is not the editor's.
+    expect(await page.evaluate(() => document.documentElement.style.touchAction)).toBe('none');
   });
 });
 

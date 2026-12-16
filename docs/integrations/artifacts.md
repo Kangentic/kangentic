@@ -287,6 +287,10 @@ canvas its 60th place says how many were left out. claude.ai's sticky notes are 
 board at all could be read, nothing is saved and an earlier copy stays. One board read is enough to
 replace it.
 
+claude.ai turns its own editor on in the first board of a canvas, which makes that board as tall as
+its frame, on white, with its animations and text selection off. The copy leaves the editor's marks
+and overlays out, so every board is saved as a reader sees it. The live canvas is not changed.
+
 The reader depends on claude.ai's own markup, which can change without notice. A canvas it does not
 recognize is saved as one page, with a labeled box where each board was.
 

@@ -42,8 +42,12 @@ const PLAIN_MEDIA_TYPE = /^[a-z0-9][a-z0-9.+-]*\/[a-z0-9][a-z0-9.+-]*$/i;
  * with the site's name on it, and main writes what it says (`inlineFiles`). Kangentic's
  * own marks on a page open in a Browser pane are left out (`ANNOTATION_LAYER_HOST_ATTRIBUTE`,
  * `MARK_OUTLINE_ATTRIBUTE` in the renderer's Browser pane).
+ *
+ * `cleanCopy` is script that takes out of the copy what one site adds to its own pages. It works on
+ * `clone`, the copied `<html>`, and `inCopy(selector)`, never on the page. It runs after each copied
+ * element is paired with the live one in its place, since taking one out sooner would shift the rest.
  */
-export const SERIALIZE_PAGE_SCRIPT = `(async () => {
+const serializePageScript = (cleanCopy: string): string => `(async () => {
   const absolute = (value) => { try { return new URL(value, document.baseURI).href; } catch { return null; } };
   const styles = [];
   const readSheet = (sheet, conditions, root) => {
@@ -159,6 +163,7 @@ export const SERIALIZE_PAGE_SCRIPT = `(async () => {
     else node.setAttribute('value', live.value);
   });
   inCopy(ownMarks).forEach((node) => node.remove());
+  ${cleanCopy}
   roots.forEach((root, index) => {
     if (root === clone || !styles.some((style) => style.root === index)) return;
     // In the place of the root's own, so a rule that counts its elements counts the same.
@@ -197,6 +202,9 @@ export const SERIALIZE_PAGE_SCRIPT = `(async () => {
   const style = document.createElement('style'); style.setAttribute('data-kng', '0'); head.appendChild(style);
   return { html: '<!doctype html>\\n' + clone.outerHTML, images, styles, attributeStyles, base: document.baseURI, loaded, fontRanges, title: document.title || '', width: window.innerWidth };
 })()`;
+
+/** The script for any page, with nothing of one site's to take out. */
+export const SERIALIZE_PAGE_SCRIPT = serializePageScript('');
 
 export interface SerializedStyle {
   /** Null for a sheet of another site, which the page may not read and main fetches. */
@@ -444,9 +452,9 @@ export async function inlineFiles(session: Session, page: SerializedPage): Promi
   });
 }
 
-/** One frame's page as a whole HTML file, its images, fonts and styles inside it. */
-export async function savedFrame(session: Session, frame: WebFrameMain): Promise<{ title: string; html: string }> {
-  const result: unknown = await frame.executeJavaScript(SERIALIZE_PAGE_SCRIPT);
+/** One frame's page as a whole HTML file, its images, fonts and styles inside it. `cleanCopy` is `serializePageScript`'s. */
+export async function savedFrame(session: Session, frame: WebFrameMain, cleanCopy = ''): Promise<{ title: string; html: string }> {
+  const result: unknown = await frame.executeJavaScript(serializePageScript(cleanCopy));
   if (!isSerializedPage(result)) throw new Error('The page serializer returned no page');
   return { title: result.title, html: await inlineFiles(session, result) };
 }
