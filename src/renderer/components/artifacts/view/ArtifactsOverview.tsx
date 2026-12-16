@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type DragEvent } from 'react';
 import { FileText, FileUp, Globe, Image as ImageIcon, LoaderCircle, Plus, Wallpaper } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { ArtifactImportCanceled, localArtifactsKey, useLocalArtifactsStore } from '../../../stores/local-artifacts-store';
+import { ArtifactImportCanceled, artifactLinkCopyKey, localArtifactsKey, useLocalArtifactsStore } from '../../../stores/local-artifacts-store';
 import { useToastStore } from '../../../stores/toast-store';
 import { formatComboSegments } from '../../../utils/keybindings';
 import { MODIFIED_CLICK_COMBO, PLAIN_CLICK_COMBO } from '../../../utils/link-open';
@@ -13,13 +13,14 @@ import { ArtifactPlatformLogo } from '../../VendorMark';
 import { useArtifactAccountNames } from '../useArtifactAccountNames';
 import { listArtifacts } from '../../../../shared/artifacts/task-artifacts';
 import { parseArtifactUrl } from '../../../../shared/artifacts/artifact-platforms';
-import { MAX_ARTIFACT_FILE_BYTES } from '../../../../shared/artifacts/local-artifacts';
+import { MAX_ARTIFACT_FILE_BYTES, neverCopied } from '../../../../shared/artifacts/local-artifacts';
 import type { LocalArtifact, Task } from '../../../../shared/types';
 import { reportRendererFailure } from '../../../utils/renderer-failure';
 import { ArtifactCard } from './ArtifactCard';
 import { OverviewCanvas } from './OverviewCanvas';
 import { pairLinksWithLocalCopies } from './artifacts-view-model';
 import { openInDefaultBrowser } from './open-in-default-browser';
+import { openArtifactLink } from './open-artifact-link';
 import { fileToBase64 } from './file-to-base64';
 import { useArtifactStills } from './use-artifact-stills';
 
@@ -108,9 +109,15 @@ export function ArtifactsOverview({ task, projectId, showing, ownsKeys, artifact
   ], [t]);
   const [dragOver, setDragOver] = useState(false);
   const [bringing, setBringing] = useState(false);
-  // The link whose first open is copying it, for its card's spinner.
-  const [bringingLink, setBringingLink] = useState<string | null>(null);
   const [link, setLink] = useState('');
+  const linkCopies = useLocalArtifactsStore((state) => state.linkCopies);
+  const isCopying = (url: string) => linkCopies[artifactLinkCopyKey(projectId, task.id, url)]?.status === 'copying';
+  // False once anything else took this overview's place: what it was bringing in then stays a card (#1470).
+  const mountedRef = useRef(false);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
   const retaking = useLocalArtifactsStore((state) => state.retaking);
   const retakeKeyPrefix = `${localArtifactsKey(projectId, task.id)}:`;
 
@@ -118,6 +125,7 @@ export function ArtifactsOverview({ task, projectId, showing, ownsKeys, artifact
   // so a page the person has since signed in to shows what it shows now
   // (#1370 [41]). The card keeps the old copy until the new one is written.
   // One at a time: each loads the page in a hidden window for seconds.
+  // A link that never opened waits for a click (#1470).
   const retakenThisOpenRef = useRef(false);
   useEffect(() => {
     if (!showing) {
@@ -126,18 +134,20 @@ export function ArtifactsOverview({ task, projectId, showing, ownsKeys, artifact
     }
     if (artifacts === null || retakenThisOpenRef.current) return;
     retakenThisOpenRef.current = true;
-    const stale = artifacts.filter((artifact) => artifact.original?.url && !artifact.original.captured && artifact.versions.length === 0);
+    const stale = artifacts.filter((artifact) => artifact.original?.url && !artifact.original.captured && artifact.versions.length === 0 && !neverCopied(artifact));
     void (async () => {
       for (const artifact of stale) await useLocalArtifactsStore.getState().retakeOriginal(projectId, task.id, artifact.id);
     })();
   }, [showing, artifacts, projectId, task.id]);
+
+  const openLink = (url: string) => openArtifactLink(projectId, task.id, url);
 
   /** False when the person canceled it. */
   const bringIn = async (work: () => Promise<LocalArtifact>, { failureTitle = t`Couldn't bring it in`, opens = true } = {}): Promise<boolean> => {
     setBringing(true);
     try {
       const artifact = await work();
-      if (opens) onOpen(artifact.id);
+      if (opens && mountedRef.current) onOpen(artifact.id);
     } catch (error) {
       // report-ok: the person's own Cancel is no failure; otherwise main's IPC wrap reports a handler's rejection and the toast says why it failed.
       if (error instanceof ArtifactImportCanceled) return false;
@@ -153,14 +163,14 @@ export function ArtifactsOverview({ task, projectId, showing, ownsKeys, artifact
     // One with no place on disk (dragged from a web page) carries its bytes, which have a cap.
     const sourcePath = window.electronAPI.webUtils.getPathForFile(file);
     if (sourcePath) {
-      return bringIn(() => useLocalArtifactsStore.getState().importFile(projectId, task.id, { fileName: file.name, sourcePath }, { staysCard: !opens }), { opens });
+      return bringIn(() => useLocalArtifactsStore.getState().importFile(projectId, task.id, { fileName: file.name, sourcePath }), { opens });
     }
     if (file.size > MAX_ARTIFACT_FILE_BYTES) {
       const limit = formatBytes(MAX_ARTIFACT_FILE_BYTES);
       useToastStore.getState().addToast({ title: t`Couldn't bring it in`, message: t`A file not saved on this computer can be at most ${limit}. Save it, then drop it from its folder.`, variant: 'error' });
       return true;
     }
-    return bringIn(async () => useLocalArtifactsStore.getState().importFile(projectId, task.id, { fileName: file.name, dataBase64: await fileToBase64(file) }, { staysCard: !opens }), { opens });
+    return bringIn(async () => useLocalArtifactsStore.getState().importFile(projectId, task.id, { fileName: file.name, dataBase64: await fileToBase64(file) }), { opens });
   };
 
   // One file opens. Several stay here as cards, one after another, and a Cancel stops the rest.
@@ -180,7 +190,7 @@ export function ArtifactsOverview({ task, projectId, showing, ownsKeys, artifact
       return;
     }
     const dropped = event.dataTransfer.getData('text/uri-list') || event.dataTransfer.getData('text/plain');
-    if (dropped.trim()) void bringIn(() => useLocalArtifactsStore.getState().snapshotOriginal(projectId, task.id, dropped.trim().split(/\s+/)[0]));
+    if (dropped.trim()) openLink(dropped.trim().split(/\s+/)[0]);
   };
 
   const onDragOver = (event: DragEvent<HTMLDivElement>) => {
@@ -194,22 +204,14 @@ export function ArtifactsOverview({ task, projectId, showing, ownsKeys, artifact
     const value = link.trim();
     if (!value) return;
     setLink('');
-    void bringIn(() => useLocalArtifactsStore.getState().snapshotOriginal(projectId, task.id, value));
+    openLink(value);
   };
 
-  const openLink = (url: string, withModifier: boolean) => {
-    if (withModifier) {
-      void window.electronAPI.shell.openExternal(url);
-      return;
-    }
-    const copy = copyByLink.get(url);
-    if (copy) {
-      onOpen(copy.id);
-      return;
-    }
-    if (bringing) return;
-    setBringingLink(url);
-    void bringIn(() => useLocalArtifactsStore.getState().snapshotOriginal(projectId, task.id, url)).finally(() => setBringingLink(null));
+  // A card click goes to the copy it has. Any other link opens at once and is copied there.
+  const openLinkCard = (url: string, copy: LocalArtifact | null, withModifier: boolean) => {
+    if (withModifier) void window.electronAPI.shell.openExternal(url);
+    else if (copy) onOpen(copy.id);
+    else openLink(url);
   };
 
   const dropProps = { onDragOver, onDragLeave: () => setDragOver(false), onDrop };
@@ -217,7 +219,7 @@ export function ArtifactsOverview({ task, projectId, showing, ownsKeys, artifact
   // Ctrl+V anywhere in the overview brings in what is on the clipboard, a link
   // or a file. A text field or a terminal keeps its own paste.
   const bringInPasted = useEffectEvent((event: ClipboardEvent) => {
-    if (event.defaultPrevented || bringing) return;
+    if (event.defaultPrevented) return;
     const target = event.target instanceof Element ? event.target : null;
     if (!target || target.closest('input, textarea, [contenteditable="true"], .xterm')) return;
     // Two task windows can each show an overview: the paste belongs to the one it came from.
@@ -225,10 +227,10 @@ export function ArtifactsOverview({ task, projectId, showing, ownsKeys, artifact
     if (frame && target !== document.body && !frame.contains(target)) return;
     const files = [...(event.clipboardData?.files ?? [])];
     const text = event.clipboardData?.getData('text/plain').trim() ?? '';
-    if (files.length === 0 && !parseArtifactUrl(text)) return;
+    if (files.length > 0 ? bringing : !parseArtifactUrl(text)) return;
     event.preventDefault();
     if (files.length > 0) void bringInFiles(files);
-    else void bringIn(() => useLocalArtifactsStore.getState().snapshotOriginal(projectId, task.id, text));
+    else openLink(text);
   });
   useEffect(() => {
     if (!showing) return;
@@ -238,7 +240,7 @@ export function ArtifactsOverview({ task, projectId, showing, ownsKeys, artifact
   }, [showing]);
 
   // In card order. A card shows its icon until its picture is drawn.
-  const stillRequests = useMemo(() => (showing && artifacts ? artifacts.map((artifact) => ({ artifact })) : null), [showing, artifacts]);
+  const stillRequests = useMemo(() => (showing && artifacts ? artifacts.filter((artifact) => !neverCopied(artifact)).map((artifact) => ({ artifact })) : null), [showing, artifacts]);
   useArtifactStills(projectId, stillRequests);
 
   if (artifacts !== null && local.length === 0 && links.length === 0) {
@@ -289,7 +291,6 @@ export function ArtifactsOverview({ task, projectId, showing, ownsKeys, artifact
                   aria-label={t`Link to bring in`}
                   className="min-w-0 flex-1 bg-transparent py-1 text-xs text-fg outline-none placeholder:text-fg-faint"
                   data-testid="artifacts-view-link-input"
-                  disabled={bringing}
                 />
                 <span className="flex flex-shrink-0 items-center gap-0.5" aria-hidden="true">
                   {formatComboSegments(PASTE_COMBO).map((segment) => (
@@ -325,27 +326,35 @@ export function ArtifactsOverview({ task, projectId, showing, ownsKeys, artifact
           {bringing ? <LoaderCircle size={18} className="animate-spin" aria-hidden="true" /> : <Plus size={18} aria-hidden="true" />}
           <Trans>New canvas</Trans>
         </button>
-        {ownCards.map((artifact) => (
-          <ArtifactCard
-            key={artifact.id}
-            projectId={projectId}
-            taskId={task.id}
-            artifact={artifact}
-            name={artifact.name}
-            url={artifact.original?.url ?? null}
-            age={formatTimeAgo(artifact.updatedAt)}
-            busy={Boolean(retaking[`${retakeKeyPrefix}${artifact.id}`])}
-            busyTestId="artifacts-view-card-retaking"
-            onClick={(event) => {
-              if (event.ctrlKey || event.metaKey) void openInDefaultBrowser(projectId, task.id, artifact, t`Couldn't open the artifact`);
-              else onOpen(artifact.id);
-            }}
-            data-testid="artifacts-view-card"
-          />
-        ))}
+        {ownCards.map((artifact) => {
+          const url = artifact.original?.url ?? null;
+          // The link of a page saved in its place: no picture of that page, and a click tries the link.
+          const uncopiedUrl = neverCopied(artifact) ? url : null;
+          return (
+            <ArtifactCard
+              key={artifact.id}
+              projectId={projectId}
+              taskId={task.id}
+              artifact={uncopiedUrl ? null : artifact}
+              name={artifact.name}
+              url={url}
+              age={uncopiedUrl ? null : formatTimeAgo(artifact.updatedAt)}
+              busy={Boolean(retaking[`${retakeKeyPrefix}${artifact.id}`]) || (uncopiedUrl !== null && isCopying(uncopiedUrl))}
+              busyTestId="artifacts-view-card-retaking"
+              onClick={(event) => {
+                const withModifier = event.ctrlKey || event.metaKey;
+                if (uncopiedUrl) openLinkCard(uncopiedUrl, null, withModifier);
+                else if (withModifier) void openInDefaultBrowser(projectId, task.id, artifact, t`Couldn't open the artifact`);
+                else onOpen(artifact.id);
+              }}
+              data-testid="artifacts-view-card"
+            />
+          );
+        })}
         {links.map((item) => {
-          const copy = copyByLink.get(item.artifact.url) ?? null;
-          const busy = bringingLink === item.artifact.url || (copy !== null && Boolean(retaking[`${retakeKeyPrefix}${copy.id}`]));
+          const held = copyByLink.get(item.artifact.url) ?? null;
+          const copy = held && !neverCopied(held) ? held : null;
+          const busy = isCopying(item.artifact.url) || (copy !== null && Boolean(retaking[`${retakeKeyPrefix}${copy.id}`]));
           return (
             <Tooltip key={item.artifact.url} label={item.tool} destination={item.artifact.url} rows={linkClickRows} describe={false}>
               <ArtifactCard
@@ -360,7 +369,7 @@ export function ArtifactsOverview({ task, projectId, showing, ownsKeys, artifact
                 account={item.account ? { name: item.account.name, time: formatPublishTime(item.account.publishedAt) } : null}
                 busy={busy}
                 busyTestId="artifacts-view-link-card-busy"
-                onClick={(event) => openLink(item.artifact.url, event.ctrlKey || event.metaKey)}
+                onClick={(event) => openLinkCard(item.artifact.url, copy, event.ctrlKey || event.metaKey)}
                 data-testid="artifacts-view-link-card"
                 data-artifact-url={item.artifact.url}
               />

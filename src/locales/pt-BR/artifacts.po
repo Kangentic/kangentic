@@ -92,7 +92,7 @@ msgstr "Adicionado {age}"
 msgid "Added from {origin}"
 msgstr "Adicionado de {origin}"
 
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#: src/renderer/components/artifacts/view/FloatingPill.tsx
 #, fuzzy
 msgid "All artifacts"
 msgstr "Todos os artefatos"
@@ -123,12 +123,12 @@ msgstr "Peça ao seu agente para publicar um."
 msgid "Audio"
 msgstr "Áudio"
 
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#: src/renderer/components/artifacts/view/FloatingPill.tsx
 #, fuzzy
 msgid "Back to all artifacts"
 msgstr "Voltar para todos os artefatos"
 
-#: src/renderer/components/artifacts/view/LiveLinkPage.tsx
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
 #, fuzzy
 msgid "Back to the saved copy"
 msgstr "Voltar para a cópia salva"
@@ -178,6 +178,7 @@ msgid "Copy image"
 msgstr "Copiar imagem"
 
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
+#: src/renderer/components/artifacts/view/open-artifact-link.ts
 #, fuzzy
 msgid "Couldn't bring it in"
 msgstr "Não foi possível importar"
@@ -373,6 +374,11 @@ msgstr "Ela preenche a janela da tarefa, para que seus artefatos ocupem a tela i
 #, fuzzy
 msgid "Its task was deleted."
 msgstr "A tarefa correspondente foi excluída."
+
+#: src/renderer/components/artifacts/view/LinkOpeningView.tsx
+#, fuzzy
+msgid "Leave the live page"
+msgstr "Sair da página ao vivo"
 
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 #, fuzzy
@@ -728,6 +734,11 @@ msgstr "Os arquivos desta versão não existem mais."
 #, fuzzy
 msgid "Timeline"
 msgstr "Linha do tempo"
+
+#: src/renderer/components/artifacts/view/LinkOpeningView.tsx
+#, fuzzy
+msgid "Try again"
+msgstr "Tentar novamente"
 
 #: src/renderer/components/artifacts/view/ArtifactCard.tsx
 #, fuzzy

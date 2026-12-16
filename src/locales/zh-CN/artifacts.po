@@ -87,7 +87,7 @@ msgstr "添加于 {age}"
 msgid "Added from {origin}"
 msgstr "添加自 {origin}"
 
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#: src/renderer/components/artifacts/view/FloatingPill.tsx
 #, fuzzy
 msgid "All artifacts"
 msgstr "所有产物"
@@ -116,12 +116,12 @@ msgstr "让你的智能体发布一个。"
 msgid "Audio"
 msgstr "音频"
 
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#: src/renderer/components/artifacts/view/FloatingPill.tsx
 #, fuzzy
 msgid "Back to all artifacts"
 msgstr "返回所有产物"
 
-#: src/renderer/components/artifacts/view/LiveLinkPage.tsx
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
 #, fuzzy
 msgid "Back to the saved copy"
 msgstr "返回已保存的副本"
@@ -171,6 +171,7 @@ msgid "Copy image"
 msgstr "复制图片"
 
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
+#: src/renderer/components/artifacts/view/open-artifact-link.ts
 #, fuzzy
 msgid "Couldn't bring it in"
 msgstr "无法导入"
@@ -364,6 +365,11 @@ msgstr "它会填满任务窗口，让你的产物占据整个屏幕。"
 #, fuzzy
 msgid "Its task was deleted."
 msgstr "其任务已删除。"
+
+#: src/renderer/components/artifacts/view/LinkOpeningView.tsx
+#, fuzzy
+msgid "Leave the live page"
+msgstr "离开实时页面"
 
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 #, fuzzy
@@ -712,6 +718,11 @@ msgstr "此版本的文件已不存在。"
 #, fuzzy
 msgid "Timeline"
 msgstr "时间线"
+
+#: src/renderer/components/artifacts/view/LinkOpeningView.tsx
+#, fuzzy
+msgid "Try again"
+msgstr "重试"
 
 #: src/renderer/components/artifacts/view/ArtifactCard.tsx
 #, fuzzy

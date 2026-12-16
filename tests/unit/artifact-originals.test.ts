@@ -9,6 +9,7 @@ import type { Session, WebContents, WebFrameMain } from 'electron';
 import { i18n } from '@lingui/core';
 import { msg } from '@lingui/core/runtime-macro';
 import { PSEUDO_MARKER, activatePseudoLocale, restoreEnglishLocale } from './helpers/pseudo-locale';
+import type { LinkOriginal, OriginalInput } from '../../src/main/artifacts/local/artifact-originals';
 
 // The link snapshot opens an offscreen page; nothing here loads one.
 vi.mock('../../src/main/browser/browser-lane-manager', () => ({ withSnapshotPage: vi.fn(), DEFAULT_LANE_WIDTH: 1280 }));
@@ -21,6 +22,17 @@ const { figmaOriginal, originalFromFigma, originalFromLink } = await import('../
 const { originalFromClaudeCanvas } = await import('../../src/main/artifacts/local/claude-canvas-original');
 const { withSnapshotPage } = await import('../../src/main/browser/browser-lane-manager');
 const { inlineFiles } = await import('../../src/main/artifacts/local/page-serializer');
+
+/** A copy that may only be a weak one is provisional: the next good copy takes its place. */
+function outcomeOf(copy: LinkOriginal): 'opened' | 'provisional' | 'unopened' {
+  if (copy.outcome === 'unopened') return 'unopened';
+  return copy.original.provisional ? 'provisional' : 'opened';
+}
+
+function openedOriginal(copy: LinkOriginal): OriginalInput {
+  if (copy.outcome !== 'opened') throw new Error('The link did not open.');
+  return copy.original;
+}
 
 describe('figmaOriginal with a malformed link', () => {
   it('names the Original from a path part with a bad percent escape, without throwing', () => {
@@ -75,12 +87,12 @@ describe('originalFromFigma', () => {
   }
 
   it.each([
-    ['a picture of the page itself', true, undefined, undefined],
-    ['no picture coming back', false, undefined, true],
-    ['a sign-in page that comes back to the link', true, { address: 'https://login.example.com/?next=https%3A%2F%2Fwww.figma.com%2Fdesign%2Fabc%2FHome', status: 200, asksForPassword: false }, true],
-    ['a page that asks for a password', true, { address: link.href, status: 200, asksForPassword: true }, true],
-  ] as const)('says whether the copy stands in for the link: %s', async (_case, picture, answer, standIn) => {
-    expect((await copy({ picture, answer })).standIn).toBe(standIn);
+    ['a picture of the page itself', true, undefined, 'opened'],
+    ['no picture coming back', false, undefined, 'provisional'],
+    ['a sign-in page that comes back to the link', true, { address: 'https://login.example.com/?next=https%3A%2F%2Fwww.figma.com%2Fdesign%2Fabc%2FHome', status: 200, asksForPassword: false }, 'unopened'],
+    ['a page that asks for a password', true, { address: link.href, status: 200, asksForPassword: true }, 'provisional'],
+  ] as const)('tells a link that opened from one that did not: %s', async (_case, picture, answer, expected) => {
+    expect(outcomeOf(await copy({ picture, answer }))).toBe(expected);
   });
 });
 
@@ -102,7 +114,7 @@ describe('originalFromLink', () => {
       for (const [kind, name] of [['claude', 'Pricing table'], ['web', 'The toolbar around it']] as const) {
         const copying = originalFromLink({ projectId: 'p', taskId: 't', url: new URL('https://claude.ai/artifact/x'), kind });
         await vi.advanceTimersByTimeAsync(30_000);
-        const original = await copying;
+        const original = openedOriginal(await copying);
         expect(original.name).toBe(name);
         expect(original.files.map((file) => ('bytes' in file ? [file.path, file.bytes.toString('utf8')] : []))).toEqual([
           ['index.html', `<h1>${name}</h1>`],
@@ -114,16 +126,19 @@ describe('originalFromLink', () => {
     }
   });
 
-  // A page that only stands in for the link's own never replaces a good copy, so the copy says which it is.
+  // A link that did not open saves nothing and shows its live page (#1470). A public page with a
+  // password field of its own opened, so it is still copied.
   it.each([
-    ['the page itself', 'web', {}, undefined],
-    ['a page with an error answer', 'web', { status: 404 }, true],
-    ['a page that asks for a password', 'web', { asksForPassword: true }, true],
-    ['a sign-in that comes back to the link', 'web', { address: 'https://login.example.com/?next=https%3A%2F%2Fexample.com%2Freport' }, true],
-    ['a sign-in on the same site that comes back to the path', 'web', { address: 'https://example.com/login?return_to=%2Freport' }, true],
-    ['a page the site moved', 'web', { address: 'https://example.com/en/report' }, undefined],
-    ['a claude.ai page with no artifact in it', 'claude', {}, true],
-  ] as const)('says whether the copy stands in for the link: %s', async (_case, kind, answer, standIn) => {
+    ['the page itself', 'web', {}, 'opened'],
+    ['a page with an error answer', 'web', { status: 404 }, 'unopened'],
+    ['a page with a password field at the link\'s own address', 'web', { asksForPassword: true }, 'provisional'],
+    ['that page with a slash the site added', 'web', { address: 'https://example.com/report/', asksForPassword: true }, 'provisional'],
+    ['a sign-in that comes back to the link', 'web', { address: 'https://login.example.com/?next=https%3A%2F%2Fexample.com%2Freport' }, 'unopened'],
+    ['a sign-in on the same site that comes back to the path', 'web', { address: 'https://example.com/login?return_to=%2Freport' }, 'unopened'],
+    ['a sign-in elsewhere that names no way back', 'web', { address: 'https://example.com/login', asksForPassword: true }, 'unopened'],
+    ['a page the site moved', 'web', { address: 'https://example.com/en/report' }, 'opened'],
+    ['a claude.ai page with no artifact in it', 'claude', {}, 'unopened'],
+  ] as const)('tells a link that opened from one that did not: %s', async (_case, kind, answer, expected) => {
     vi.useFakeTimers();
     try {
       const main = framed('https://example.com/report', (script) => {
@@ -134,10 +149,48 @@ describe('originalFromLink', () => {
       vi.mocked(withSnapshotPage).mockImplementation(async (_options, read) => read({ mainFrame: main, session: {}, isDestroyed: () => false } as unknown as WebContents));
       const copying = originalFromLink({ projectId: 'p', taskId: 't', url: new URL('https://example.com/report'), kind });
       await vi.advanceTimersByTimeAsync(30_000);
-      expect((await copying).standIn).toBe(standIn);
+      expect(outcomeOf(await copying)).toBe(expected);
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  describe('a claude.ai page that is still loading', () => {
+    const WARM_UP = 'https://abc.claudeusercontent.com/_warmup';
+    const CONTENT = 'https://abc.claudeusercontent.com/';
+    beforeEach(() => { vi.useFakeTimers(); });
+    afterEach(() => { vi.useRealTimers(); });
+
+    /** A page whose content frames are what `framesAt` gives for the time since it loaded. */
+    function open(framesAt: (elapsedMs: number) => string[]) {
+      const page = (text: string) => (script: string): unknown => {
+        if (script.includes('responseStatus')) return { address: 'https://claude.ai/artifact/x', status: 200, asksForPassword: false };
+        if (script.includes('importNode')) return { html: `<h1>${text}</h1>`, images: [], styles: [], attributeStyles: [], base: CONTENT, loaded: [], fontRanges: [], title: text, width: 1280 };
+        return script.includes('project/canvas.json') ? null : [];
+      };
+      const startedAt = Date.now();
+      const addresses = () => framesAt(Date.now() - startedAt);
+      const main = {
+        url: 'https://claude.ai/artifact/x',
+        get framesInSubtree() { return addresses().map((address) => framed(address, page(address === WARM_UP ? 'Blank' : 'Pricing table'))); },
+        executeJavaScript: async (script: string) => (script.includes("querySelectorAll('iframe')") && !script.includes('importNode') ? addresses() : page('Around it')(script)),
+      } as unknown as WebFrameMain;
+      vi.mocked(withSnapshotPage).mockImplementation(async (_options, read) => read({ mainFrame: main, session: {}, isDestroyed: () => false } as unknown as WebContents));
+      return originalFromLink({ projectId: 'p', taskId: 't', url: new URL('https://claude.ai/artifact/x'), kind: 'claude' });
+    }
+
+    it('is known not to open in under 5 s when nothing is being loaded into it', async () => {
+      let copy: LinkOriginal | null = null;
+      void open((elapsedMs) => (elapsedMs < 600 ? [WARM_UP] : [])).then((answer) => { copy = answer; });
+      await vi.advanceTimersByTimeAsync(4_000);
+      expect(copy).toEqual({ outcome: 'unopened' });
+    });
+
+    it('is waited for while it warms up, and copied from its own frame, never the blank one before it', async () => {
+      const copying = open((elapsedMs) => [elapsedMs < 7_000 ? WARM_UP : CONTENT]);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(openedOriginal(await copying).name).toBe('Pricing table');
+    });
   });
 
   describe('a claude.ai Design canvas', () => {
@@ -167,15 +220,13 @@ describe('originalFromLink', () => {
       ['Original when neither has one', null, '', 'Original'],
     ])('is saved with its own files and named by %s', async (_case, canvasTitle, pageTitle, expectedName) => {
       vi.mocked(originalFromClaudeCanvas).mockResolvedValue({ title: canvasTitle, files: canvasFiles });
-      const original = await copy('claude', true, pageTitle);
+      const original = openedOriginal(await copy('claude', true, pageTitle));
       expect(original).toMatchObject({ name: expectedName, kind: 'claude', url: 'https://claude.ai/design/x', files: canvasFiles });
     });
 
-    it('is never looked for in a claude.ai page with no content frame, or in a link that is not claude.ai, which save as one page', async () => {
-      for (const [kind, withContentFrame] of [['claude', false], ['web', true]] as const) {
-        const original = await copy(kind, withContentFrame);
-        expect(original.files.map((file) => file.path)).toEqual(['index.html', 'canvas.json']);
-      }
+    it('is never looked for in a claude.ai page with no content frame, which did not open, or in a link that is not claude.ai, which saves as one page', async () => {
+      expect(await copy('claude', false)).toEqual({ outcome: 'unopened' });
+      expect(openedOriginal(await copy('web', true)).files.map((file) => file.path)).toEqual(['index.html', 'canvas.json']);
       expect(originalFromClaudeCanvas).not.toHaveBeenCalled();
     });
   });

@@ -229,6 +229,14 @@ export interface TaskChangesPanelSlice {
   /** Show one artifact, or the overview with null. */
   setArtifactsSelected: (taskId: string, artifactId: string | null) => void;
   /**
+   * The link the Artifacts view is opening in place of an artifact (#1470), per task: its page is
+   * being copied, its copy failed, or it can't be opened and shows live. In memory only. Every
+   * other choice of what the view shows ends it, so a copy that finishes later moves nothing.
+   */
+  artifactsLink: Record<string, string>;
+  /** Show a link being opened, or end it with null. */
+  setArtifactsLink: (taskId: string, url: string | null) => void;
+  /**
    * A version an agent asked the view to show (`kangentic_artifact_open`), per task, until the
    * artifact's view takes it. Kept in memory only: it is a request, not a place.
    */
@@ -564,6 +572,7 @@ export const createTaskChangesPanelSlice: StateCreator<SessionStore, [], [], Tas
   dividerRatio: {},
   artifactsOpenTasks: new Set<string>(),
   artifactsSelected: {},
+  artifactsLink: {},
   artifactsShowVersion: {},
   artifactsPicked: {},
   artifactsTyped: {},
@@ -609,6 +618,7 @@ export const createTaskChangesPanelSlice: StateCreator<SessionStore, [], [], Tas
     if (next.has(taskId)) next.delete(taskId);
     else next.add(taskId);
     set({ artifactsOpenTasks: next });
+    get().setArtifactsLink(taskId, null);
     scheduleDetailViewSave(taskId, get);
   },
 
@@ -627,6 +637,7 @@ export const createTaskChangesPanelSlice: StateCreator<SessionStore, [], [], Tas
         ? { browserOpenTasks: without(current.browserOpenTasks), browserHeldTasks: new Set(current.browserHeldTasks).add(taskId) }
         : {}),
     });
+    current.setArtifactsLink(taskId, null);
     current.setShellOpen(taskId, false);
     // A task not hydrated has the rest of its saved state in the database only, so a save
     // from here would erase it. Main wrote this change to the row already.
@@ -636,6 +647,7 @@ export const createTaskChangesPanelSlice: StateCreator<SessionStore, [], [], Tas
   closeArtifacts: (taskId, projectId) => {
     if (!get().artifactsOpenTasks.has(taskId)) return;
     set({ artifactsOpenTasks: withoutTask(get().artifactsOpenTasks, taskId) });
+    get().setArtifactsLink(taskId, null);
     // Main cleared the saved flag already, so this saves only to replace a save that says open: one
     // still waiting, or one on its way that can land after the clear. Any other save could put this
     // window's older copy of the notes over a newer one.
@@ -656,7 +668,14 @@ export const createTaskChangesPanelSlice: StateCreator<SessionStore, [], [], Tas
     scheduleDetailViewSave(taskId, get, projectId);
   },
 
+  setArtifactsLink: (taskId, url) => {
+    if ((get().artifactsLink[taskId] ?? null) === url) return;
+    set({ artifactsLink: url === null ? omitTask(get().artifactsLink, taskId) : { ...get().artifactsLink, [taskId]: url } });
+  },
+
   setArtifactsSelected: (taskId, artifactId) => {
+    // Before the unchanged check: Back from a link being opened leaves the overview selected, as it was.
+    get().setArtifactsLink(taskId, null);
     if ((get().artifactsSelected[taskId] ?? null) === artifactId) return;
     const artifactsSelected = { ...get().artifactsSelected };
     if (artifactId) artifactsSelected[taskId] = artifactId;
@@ -917,6 +936,7 @@ export const createTaskChangesPanelSlice: StateCreator<SessionStore, [], [], Tas
       browserOpenTasks: withoutTask(state.browserOpenTasks, taskId),
       artifactsOpenTasks: withoutTask(state.artifactsOpenTasks, taskId),
       artifactsSelected: omitTask(state.artifactsSelected, taskId),
+      artifactsLink: omitTask(state.artifactsLink, taskId),
       artifactsPlace: omitTask(state.artifactsPlace, taskId),
       artifactsNotes: omitTask(state.artifactsNotes, taskId),
       artifactsTyped: omitTask(state.artifactsTyped, taskId),

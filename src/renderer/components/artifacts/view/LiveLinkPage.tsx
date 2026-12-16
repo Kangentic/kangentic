@@ -14,24 +14,28 @@ interface LiveLinkPageProps {
   projectId: string;
   taskId: string;
   url: string;
+  /** What the Live chip's tip says it does. */
+  leaveTip: string;
+  /** Asked once, as the page first loads. Absent after Play, which was the person's own click a moment ago. */
+  mayTakeFocus?: () => boolean;
   /** Leave live: Esc, the Live chip, or a click outside the page. */
   onLeave: () => void;
-  /** The page went away, however it went. The Original is copied again from what it shows now. */
+  /** The page went away, however it went. */
   onClosed: () => void;
 }
 
 /**
- * A link's board made live (#1370 [41]): the real site, over the canvas, at
- * 100%. It runs in the task's own browser jar, so a sign-in here is the
+ * A link's board made live (#1370 [41]), or a link that can't be opened (#1470):
+ * the real site, over the canvas, at 100%. It runs in the task's own browser jar, so a sign-in here is the
  * project's sign-in, and a popup opens its own window through the same policy
  * a Browser pane's does. It is not the task's Browser pane: it is never
  * registered with the pane registry, so no `kangentic_browser_*` tool can find
  * or drive it.
  *
- * Leaving live (Esc, the chip, a click outside) closes it, and closing it copies
- * the Original again, since the person may have signed in or moved the page.
+ * Leaving live (Esc, the chip, a click outside) closes it, and its host copies the
+ * link again, since the person may have signed in or moved the page.
  */
-export function LiveLinkPage({ projectId, taskId, url, onLeave, onClosed }: LiveLinkPageProps) {
+export function LiveLinkPage({ projectId, taskId, url, leaveTip, mayTakeFocus, onLeave, onClosed }: LiveLinkPageProps) {
   const { t } = useLingui();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const webviewRef = useRef<WebviewElement | null>(null);
@@ -42,6 +46,8 @@ export function LiveLinkPage({ projectId, taskId, url, onLeave, onClosed }: Live
   useEffect(() => { onLeaveRef.current = onLeave; }, [onLeave]);
   const onClosedRef = useRef(onClosed);
   useEffect(() => { onClosedRef.current = onClosed; }, [onClosed]);
+  const mayTakeFocusRef = useRef(mayTakeFocus);
+  useEffect(() => { mayTakeFocusRef.current = mayTakeFocus; }, [mayTakeFocus]);
 
   // Seed the task's jar from the project's sign-ins before the page loads, and
   // install the write-back that carries a sign-in made here to the project.
@@ -88,8 +94,8 @@ export function LiveLinkPage({ projectId, taskId, url, onLeave, onClosed }: Live
         // Without it Esc typed into the page does nothing; the chip and a click outside still leave.
         reportRendererFailure('local-artifacts', 'mark-live-link-guest', error);
       });
-      // Play was the person's own click, so the page takes the keyboard.
-      if (firstLoad) webview.focus();
+      // The person asked for this page, so it takes the keyboard, unless they have moved on meanwhile.
+      if (firstLoad && (mayTakeFocusRef.current?.() ?? true)) webview.focus();
     };
     webview.addEventListener('dom-ready', onReady);
     return () => webview.removeEventListener('dom-ready', onReady);
@@ -129,7 +135,7 @@ export function LiveLinkPage({ projectId, taskId, url, onLeave, onClosed }: Live
     <div ref={containerRef} className="absolute inset-0 z-30 flex flex-col bg-surface" data-testid="artifact-live-link">
       {/* The chip sits above the page, never on it: a webview does not honour CSS stacking for the pointer. */}
       <div className="flex h-9 flex-shrink-0 items-center justify-end border-b border-edge px-2">
-        <Tooltip label={t`Back to the saved copy`}>
+        <Tooltip label={leaveTip}>
           <button
             type="button"
             onClick={() => onLeaveRef.current()}

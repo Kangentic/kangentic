@@ -46,14 +46,29 @@ export interface OriginalInput {
   readable?: string;
   /** An agent captured these files, so they are never taken again from `url`. */
   captured?: true;
-  /** The page that came back stands in for the link's own (`standsInForLink`). */
-  standIn?: true;
+  /** The page opened but may not be the one meant (`judgePage`), so any later copy replaces this one. */
+  provisional?: true;
 }
+
+/**
+ * What a link came to. `unopened` is a link this person cannot open: an error answer, a
+ * sign-in somewhere else, or a claude.ai page with no artifact in it. There is nothing to
+ * save, and the view shows the live page instead (#1470).
+ */
+export type LinkOriginal = { outcome: 'opened'; original: OriginalInput } | { outcome: 'unopened' };
 
 /** How long a link's page may take to load and draw before it is saved as it stands. */
 const SNAPSHOT_SETTLE_MS = 1_500;
 /** How long a claude.ai page may take to put its artifact frame up. */
 const CLAUDE_FRAME_WAIT_MS = 10_000;
+/**
+ * How long a settled claude.ai page may hold no frame on its content host before its artifact
+ * counts as one that won't open. claude.ai puts a warm-up frame there while the page loads and
+ * keeps it until the content's own frame is in, however slow the artifact is, and takes it down
+ * when the artifact can't be shown. Measured 2026-12-16: the frame was gone 0.6 s into a missing
+ * artifact, and stayed through a data request held for 6 s on one that opened.
+ */
+const CLAUDE_NO_FRAME_MS = 1_000;
 /**
  * The manifest of an Original that is one page, such as a link's: one board, so it
  * has a Play that opens the real site (#1370 [41]). The board is as wide as the page
@@ -129,12 +144,16 @@ export function isClaudeContentHost(hostname: string): boolean {
   return isHostOrSubdomain(hostname.toLowerCase(), 'claudeusercontent.com');
 }
 
-/** The frame under `main` that holds a claude.ai artifact's content, if one has appeared yet. */
+/** The empty page claude.ai loads on its content host while it asks for the artifact. */
+const CLAUDE_WARM_UP_PATH = '/_warmup';
+
+/** The frame under `main` that holds a claude.ai artifact's content, if one has appeared yet. The warm-up frame holds none. */
 export function findClaudeContentFrame(main: WebFrameMain): WebFrameMain | undefined {
   return main.framesInSubtree.find((candidate) => {
     if (candidate === main) return false;
     try {
-      return isClaudeContentHost(new URL(candidate.url).hostname);
+      const address = new URL(candidate.url);
+      return isClaudeContentHost(address.hostname) && address.pathname !== CLAUDE_WARM_UP_PATH;
     } catch {
       // report-ok: a frame still on about:blank has no host yet; the caller asks again
       return false;
@@ -166,8 +185,7 @@ function decodedPathPart(part: string): string {
  * A Figma link's Original: the link, and a picture of what the page showed
  * when it was added (#1370 [41]). Figma draws on a canvas a saved page cannot
  * carry, so the copy is a picture. With no picture, a page that names the link.
- * Nothing judges what the picture shows: a sign-in page is copied as it stands,
- * and Play on the board signs in.
+ * Nothing judges what the picture shows.
  */
 export function figmaOriginal(url: URL, picture: Buffer | null, pageTitle = ''): OriginalInput {
   // The page names the file ("Home Page - Figma", "Kit | Figma"); a link's last
@@ -212,71 +230,111 @@ const PAGE_ANSWER_SCRIPT = `(() => {
   };
 })()`;
 
-/** Whether `landed` is another page that carries `link` along to come back to, as a sign-in does (`?next=/report`). */
+/**
+ * Whether the site moved `link` and kept its path, as a language prefix, a trailing
+ * slash or another host does. The page is still the link's own. A link to a site's
+ * front page has no path to keep, so only the same address counts.
+ */
+function keptThePath(link: URL, landed: URL): boolean {
+  const path = link.pathname.replace(/\/+$/, '');
+  return path === '' ? landed.host === link.host && landed.pathname === link.pathname : landed.pathname.includes(path);
+}
+
+/** Whether `landed` carries `link` along to come back to, as a sign-in does (`?next=/report`). */
 function comesBackTo(link: URL, landed: URL): boolean {
-  if (landed.host === link.host && landed.pathname === link.pathname) return false;
   return [...landed.searchParams.values()].some((value) => value.includes(link.host) || (link.pathname.length > 1 && value.includes(link.pathname)));
 }
 
 /**
- * Whether the page that loaded stands in for the one the link names: an error
- * answer, a page that asks for a password, or one that sent the person elsewhere
- * to sign in and come back. It never stops a first copy, which the person sees as
- * it stands (#1370 [41]). It only keeps a copy taken again from replacing a good
- * one. A sign-in none of these tell apart still replaces it.
+ * What the page that loaded is to the link. `unopened`: an error answer, or a page
+ * elsewhere that asks for a password or means to come back to the link, as a sign-in
+ * does. `unsure`: a page at the link's own address with a password field in it, which
+ * may be a sign-in or a public page with one in its header. It is copied, and the copy
+ * is `provisional`. A sign-in none of these tell apart reads as `opened`.
  */
-async function standsInForLink(guest: WebContents, link: URL): Promise<boolean> {
+async function judgePage(guest: WebContents, link: URL): Promise<'opened' | 'unsure' | 'unopened'> {
   try {
     const answer: unknown = await guest.mainFrame.executeJavaScript(PAGE_ANSWER_SCRIPT);
-    if (typeof answer !== 'object' || answer === null) return false;
+    if (typeof answer !== 'object' || answer === null) return 'opened';
     const { address, status, asksForPassword } = answer as { address?: unknown; status?: unknown; asksForPassword?: unknown };
-    if (asksForPassword === true || (typeof status === 'number' && status >= 400)) return true;
-    return typeof address === 'string' && URL.canParse(address) && comesBackTo(link, new URL(address));
+    if (typeof status === 'number' && status >= 400) return 'unopened';
+    const landed = typeof address === 'string' && URL.canParse(address) ? new URL(address) : null;
+    if (landed && !keptThePath(link, landed)) {
+      if (comesBackTo(link, landed)) return 'unopened';
+      // A front page that sends everyone on (`/` to `/home`) says nothing about a sign-in by itself.
+      if (asksForPassword === true && link.pathname.length > 1) return 'unopened';
+    }
+    return asksForPassword === true ? 'unsure' : 'opened';
   } catch {
     // report-ok: a page that moved on while it was asked has no answer, and its copy is saved as any other
-    return false;
+    return 'opened';
   }
 }
 
 /** A Figma link, pictured from an offscreen page in the task's browser jar. */
-export async function originalFromFigma(input: { projectId: string; taskId: string; url: URL }): Promise<OriginalInput> {
-  const shot = await withSnapshotPage({ projectId: input.projectId, ownerKey: input.taskId, url: input.url.href }, async (guest) => {
-    await delay(FIGMA_SETTLE_MS);
+export async function originalFromFigma(input: { projectId: string; taskId: string; url: URL }): Promise<LinkOriginal> {
+  return withSnapshotPage({ projectId: input.projectId, ownerKey: input.taskId, url: input.url.href }, async (guest): Promise<LinkOriginal> => {
+    await delay(SNAPSHOT_SETTLE_MS);
+    if (await judgePage(guest, input.url) === 'unopened') return { outcome: 'unopened' };
+    await delay(FIGMA_SETTLE_MS - SNAPSHOT_SETTLE_MS);
     const image = await guest.capturePage();
-    return { picture: image.isEmpty() ? null : image.toPNG(), title: guest.getTitle(), standIn: await standsInForLink(guest, input.url) };
+    const picture = image.isEmpty() ? null : image.toPNG();
+    // Asked again: Figma's own scripts may send the person to its sign-in only once they run.
+    const page = await judgePage(guest, input.url);
+    if (page === 'unopened') return { outcome: 'unopened' };
+    // With no picture the copy is only a page that names the link, which says less than any picture before it.
+    const provisional = page === 'unsure' || picture === null;
+    return { outcome: 'opened', original: { ...figmaOriginal(input.url, picture, guest.getTitle()), ...(provisional ? { provisional: true as const } : {}) } };
   });
-  // With no picture the copy is only a page that names the link, which says less than any picture before it.
-  return { ...figmaOriginal(input.url, shot.picture, shot.title), ...(shot.standIn || shot.picture === null ? { standIn: true as const } : {}) };
 }
 
 function delay(milliseconds: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }
 
+/** The addresses of a page's frames, as its markup names them. A frame's own `url` stays blank until its page answers. */
+const FRAME_ADDRESSES_SCRIPT = '[...document.querySelectorAll(\'iframe\')].map((frame) => frame.src)';
+
+/** Whether a claude.ai page holds any frame on its content host, the warm-up one included: its artifact may still come. */
+async function holdsClaudeFrame(main: WebFrameMain): Promise<boolean> {
+  try {
+    const addresses: unknown = await main.executeJavaScript(FRAME_ADDRESSES_SCRIPT);
+    return Array.isArray(addresses) && addresses.some((address) => (
+      typeof address === 'string' && URL.canParse(address) && isClaudeContentHost(new URL(address).hostname)
+    ));
+  } catch {
+    // report-ok: a page that moved on while it was asked has no answer yet, and the wait asks again
+    return true;
+  }
+}
+
 /**
- * The frame that holds the content: a claude.ai artifact draws inside a frame of
- * its own. A claude.ai page that shows no such frame (it asked for a sign-in, or
- * the link is gone) is copied as it stands, like any page: Kangentic never
- * decides what a sign-in page looks like, the person sees the copy (#1370 [41]).
+ * The frame a claude.ai artifact draws its content in, or null when the page has
+ * none to show: the link is gone, it is another account's, or claude.ai asks for a
+ * sign-in. A slow artifact gets the whole wait. It ends early only once the page has
+ * held no frame on the content host for `CLAUDE_NO_FRAME_MS`, never by the page's
+ * text, which changes with the language.
  */
-async function contentFrame(guest: WebContents, kind: LocalArtifactOriginalKind): Promise<WebFrameMain> {
+async function claudeContentFrame(guest: WebContents): Promise<WebFrameMain | null> {
   const main = guest.mainFrame;
-  if (kind !== 'claude') return main;
-  const deadline = Date.now() + CLAUDE_FRAME_WAIT_MS;
-  while (Date.now() < deadline) {
+  const startedAt = Date.now();
+  let lastHeldAt = startedAt;
+  while (Date.now() - startedAt < CLAUDE_FRAME_WAIT_MS) {
     const frame = findClaudeContentFrame(main);
     if (frame) {
       // Its own content draws after the frame appears.
       await delay(SNAPSHOT_SETTLE_MS);
       return frame;
     }
+    if (await holdsClaudeFrame(main)) lastHeldAt = Date.now();
+    else if (Date.now() - lastHeldAt >= CLAUDE_NO_FRAME_MS) return null;
     await delay(250);
   }
-  return main;
+  return null;
 }
 
 /** A link's Original by its kind: a Figma picture, or the page saved as HTML. */
-export function originalFromAnyLink(input: { projectId: string; taskId: string; url: URL; kind: LocalArtifactOriginalKind }): Promise<OriginalInput> {
+export function originalFromAnyLink(input: { projectId: string; taskId: string; url: URL; kind: LocalArtifactOriginalKind }): Promise<LinkOriginal> {
   return input.kind === 'figma'
     ? originalFromFigma({ projectId: input.projectId, taskId: input.taskId, url: input.url })
     : originalFromLink(input);
@@ -289,27 +347,32 @@ export function originalFromAnyLink(input: { projectId: string; taskId: string; 
  * closed again once the page is saved. It is not the task's browser surface:
  * nothing can drive it and nothing on screen changes (`withSnapshotPage`).
  */
-export async function originalFromLink(input: { projectId: string; taskId: string; url: URL; kind: LocalArtifactOriginalKind }): Promise<OriginalInput> {
-  return withSnapshotPage({ projectId: input.projectId, ownerKey: input.taskId, url: input.url.href }, async (guest) => {
+export async function originalFromLink(input: { projectId: string; taskId: string; url: URL; kind: LocalArtifactOriginalKind }): Promise<LinkOriginal> {
+  return withSnapshotPage({ projectId: input.projectId, ownerKey: input.taskId, url: input.url.href }, async (guest): Promise<LinkOriginal> => {
     await delay(SNAPSHOT_SETTLE_MS);
-    const frame = await contentFrame(guest, input.kind);
-    // A claude.ai page with no content frame is a sign-in or a dead link, so there is no canvas in it.
-    const canvas = input.kind === 'claude' && frame !== guest.mainFrame ? await originalFromClaudeCanvas(guest, frame) : null;
+    // Asked before the wait for a frame, so an error answer or a sign-in is known in the settle's time.
+    const page = await judgePage(guest, input.url);
+    if (page === 'unopened') return { outcome: 'unopened' };
+    const frame = input.kind === 'claude' ? await claudeContentFrame(guest) : guest.mainFrame;
+    if (!frame) return { outcome: 'unopened' };
+    const canvas = input.kind === 'claude' ? await originalFromClaudeCanvas(guest, frame) : null;
     if (canvas) {
       const name = cleanArtifactName(canvas.title ?? '') ?? cleanArtifactName(guest.getTitle()) ?? UNNAMED_ORIGINAL;
-      return { name, kind: input.kind, url: input.url.href, files: canvas.files };
+      return { outcome: 'opened', original: { name, kind: input.kind, url: input.url.href, files: canvas.files } };
     }
-    const standIn = (input.kind === 'claude' && frame === guest.mainFrame) || await standsInForLink(guest, input.url);
     const { title, html } = await savedFrame(guest.session, frame);
     const bytes = Buffer.from(html, 'utf8');
     if (bytes.length > MAX_ARTIFACT_FILE_BYTES) throw new RefusalError('That page is larger than 25 MB.');
     const name = cleanArtifactName(title) ?? cleanArtifactName(input.url.hostname) ?? UNNAMED_ORIGINAL;
     return {
-      name,
-      kind: input.kind,
-      url: input.url.href,
-      files: [{ path: PAGE_ENTRY_FILE, bytes }, linkBoardManifest(name)],
-      ...(standIn ? { standIn: true as const } : {}),
+      outcome: 'opened',
+      original: {
+        name,
+        kind: input.kind,
+        url: input.url.href,
+        files: [{ path: PAGE_ENTRY_FILE, bytes }, linkBoardManifest(name)],
+        ...(page === 'unsure' ? { provisional: true as const } : {}),
+      },
     };
   });
 }

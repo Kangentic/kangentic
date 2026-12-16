@@ -92,7 +92,7 @@ msgstr "{age}に追加"
 msgid "Added from {origin}"
 msgstr "{origin} から追加"
 
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#: src/renderer/components/artifacts/view/FloatingPill.tsx
 #, fuzzy
 msgid "All artifacts"
 msgstr "すべてのアーティファクト"
@@ -123,12 +123,12 @@ msgstr "エージェントに公開を依頼してください。"
 msgid "Audio"
 msgstr "音声"
 
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#: src/renderer/components/artifacts/view/FloatingPill.tsx
 #, fuzzy
 msgid "Back to all artifacts"
 msgstr "すべてのアーティファクトに戻る"
 
-#: src/renderer/components/artifacts/view/LiveLinkPage.tsx
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
 #, fuzzy
 msgid "Back to the saved copy"
 msgstr "保存済みのコピーに戻る"
@@ -178,6 +178,7 @@ msgid "Copy image"
 msgstr "画像をコピー"
 
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
+#: src/renderer/components/artifacts/view/open-artifact-link.ts
 #, fuzzy
 msgid "Couldn't bring it in"
 msgstr "取り込めませんでした"
@@ -373,6 +374,11 @@ msgstr "タスクウィンドウ全体に表示されるため、アーティフ
 #, fuzzy
 msgid "Its task was deleted."
 msgstr "タスクは削除されました。"
+
+#: src/renderer/components/artifacts/view/LinkOpeningView.tsx
+#, fuzzy
+msgid "Leave the live page"
+msgstr "ライブページを離れる"
 
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 #, fuzzy
@@ -728,6 +734,11 @@ msgstr "このバージョンのファイルはなくなっています。"
 #, fuzzy
 msgid "Timeline"
 msgstr "タイムライン"
+
+#: src/renderer/components/artifacts/view/LinkOpeningView.tsx
+#, fuzzy
+msgid "Try again"
+msgstr "再試行"
 
 #: src/renderer/components/artifacts/view/ArtifactCard.tsx
 #, fuzzy

@@ -3208,17 +3208,35 @@
           artifactImportProgressListeners = artifactImportProgressListeners.filter(function (listener) { return listener !== callback; });
         };
       },
+      // No page loads in a browser, so a link copies at once unless a spec says otherwise in
+      // window.__mockLinkCopies[href]: { gate: a promise that holds it, failure: a string it fails
+      // with, unopened: true for a page this person can't open }. It is read once the gate opens.
+      // Each ask is logged on window.__mockSnapshotOriginalCalls.
       snapshotOriginal: async function (taskId, url, projectId) {
         var parsed;
         try { parsed = new URL(url); } catch (_error) { throw new Error('That is not a web address.'); }
+        if (typeof window !== 'undefined') {
+          if (!window.__mockSnapshotOriginalCalls) window.__mockSnapshotOriginalCalls = [];
+          window.__mockSnapshotOriginalCalls.push({ taskId: taskId, url: parsed.href, projectId: projectId });
+          var planOf = function () { return (window.__mockLinkCopies || {})[parsed.href] || {}; };
+          if (planOf().gate) await planOf().gate;
+          if (planOf().failure) throw new Error(planOf().failure);
+          if (planOf().unopened) return { outcome: 'unopened' };
+        }
         var host = parsed.hostname.replace(/^www\./, '');
         var kind = /(^|\.)figma\.com$/.test(host) ? 'figma' : /(^|\.)claude\.ai$/.test(host) ? 'claude' : 'web';
         // As main does: one copy per task and link, the newest when there are several.
         var existing = localArtifactsOf(taskId)
           .filter(function (entry) { return entry.original && entry.original.url && mockLinkKey(entry.original.url) === parsed.href; })
           .sort(function (left, right) { return String(right.createdAt || '').localeCompare(String(left.createdAt || '')); })[0];
-        if (existing) return JSON.parse(JSON.stringify(existing));
-        return addMockOriginal(projectId, taskId, mockLinkNameOnTask(taskId, parsed.href) || host, { kind: kind, url: parsed.href, file: 'index.html' });
+        // A page saved in place of the link's own, by an older build, is filled in where it is.
+        if (existing && existing.original.standIn && existing.versions.length === 0) {
+          existing.original = { kind: kind, url: parsed.href, file: 'index.html', bytes: 10, savedAt: new Date().toISOString() };
+          existing.updatedAt = new Date().toISOString();
+          announceLocalArtifactChange(projectId, taskId, existing.id);
+        }
+        if (existing) return { outcome: 'saved', artifact: JSON.parse(JSON.stringify(existing)) };
+        return { outcome: 'saved', artifact: addMockOriginal(projectId, taskId, mockLinkNameOnTask(taskId, parsed.href) || host, { kind: kind, url: parsed.href, file: 'index.html' }) };
       },
       // No page loads in a browser, so a retake writes nothing; the calls are kept for a spec to read.
       retakeOriginal: async function (taskId, artifactId, projectId) {

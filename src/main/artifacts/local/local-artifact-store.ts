@@ -195,6 +195,7 @@ function parseRecord(text: string, taskId: string, artifactId: string): LocalArt
       ...(typeof value.original.file === 'string' ? { file: value.original.file } : {}),
       ...(typeof value.original.readable === 'string' && isSafeRelativeFile(value.original.readable) ? { readable: value.original.readable } : {}),
       ...(value.original.captured === true ? { captured: true as const } : {}),
+      ...(value.original.provisional === true ? { provisional: true as const } : {}),
       ...(value.original.standIn === true ? { standIn: true as const } : {}),
       bytes: typeof value.original.bytes === 'number' ? value.original.bytes : 0,
       savedAt: typeof value.original.savedAt === 'string' ? value.original.savedAt : now(),
@@ -302,8 +303,8 @@ export interface SaveOriginalInput {
   readable?: string;
   /** An agent captured these files, so a link's copy is never taken again over them. */
   captured?: true;
-  /** A sign-in or an error page came back in place of what the link names. */
-  standIn?: true;
+  /** The page may not be the one the link means, so any later copy replaces it. */
+  provisional?: true;
 }
 
 export class LocalArtifactStore {
@@ -693,7 +694,7 @@ export class LocalArtifactStore {
           ...(input.files[0] ? { file: input.files[0].path } : {}),
           ...(input.readable && input.files.some((file) => file.path === input.readable) ? { readable: input.readable } : {}),
           ...(input.captured ? { captured: true as const } : {}),
-          ...(input.standIn ? { standIn: true as const } : {}),
+          ...(input.provisional ? { provisional: true as const } : {}),
           bytes,
           savedAt,
         },
@@ -717,9 +718,10 @@ export class LocalArtifactStore {
    * deleting every version lets it refresh again. Checked inside the artifact's
    * turn, so an agent's save that lands first wins. `retaken` says which. Never
    * over an Original an agent captured: the page it saw may need a sign-in or a
-   * click this load would not have. And a page that stands in for the link's own
-   * (`standIn`: a sign-in that lapsed, a link since deleted) never replaces a copy
-   * of the link's own page, so opening the view loses nothing.
+   * click this load would not have. And a `provisional` copy (it may be a sign-in
+   * that lapsed) replaces only another one or a stand-in, never a copy known to be
+   * the link's own page, so opening the view loses nothing. Any copy taken over a
+   * stand-in clears its mark: the link has been copied now.
    * The artifact's `updatedAt` stays: a copy taken again is no new work, and the
    * overview orders and labels cards by it. `name` renames it too, unless a person
    * or an agent already named it (`nameChosen`); `renamed` says whether it did.
@@ -729,7 +731,7 @@ export class LocalArtifactStore {
     artifactId: string,
     files: readonly ArtifactFileInput[],
     givenName?: string,
-    standIn = false,
+    provisional = false,
   ): Promise<{ artifact: LocalArtifact; retaken: boolean; renamed: boolean }> {
     checkIds(taskId, artifactId);
     checkFileInputs(files);
@@ -740,14 +742,14 @@ export class LocalArtifactStore {
       if (!current.original?.url || current.original.captured || current.versions.length > 0 || files.length === 0) {
         return { artifact: current, retaken: false, renamed: false };
       }
-      const { standIn: heldStandIn, ...held } = current.original;
-      if (standIn && !heldStandIn) return { artifact: current, retaken: false, renamed: false };
+      const { standIn: heldStandIn, provisional: heldProvisional, ...held } = current.original;
+      if (provisional && !heldStandIn && !heldProvisional) return { artifact: current, retaken: false, renamed: false };
       const bytes = await this.writeFolder(this.artifactFolder(taskId, artifactId), ORIGINAL_FOLDER, files);
       const renamed = name !== null && !current.nameChosen && name !== current.name;
       const artifact: LocalArtifact = {
         ...current,
         ...(renamed ? { name } : {}),
-        original: { ...held, ...(standIn ? { standIn: true as const } : {}), file: files[0].path, bytes, savedAt: now() },
+        original: { ...held, ...(provisional ? { provisional: true as const } : {}), file: files[0].path, bytes, savedAt: now() },
       };
       await this.writeRecord(artifact);
       return { artifact, retaken: true, renamed };

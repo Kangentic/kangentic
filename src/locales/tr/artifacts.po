@@ -92,7 +92,7 @@ msgstr "Eklendi: {age}"
 msgid "Added from {origin}"
 msgstr "Eklendiği yer: {origin}"
 
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#: src/renderer/components/artifacts/view/FloatingPill.tsx
 #, fuzzy
 msgid "All artifacts"
 msgstr "Tüm yapıtlar"
@@ -123,12 +123,12 @@ msgstr "Ajanınızdan bir tane yayımlamasını isteyin."
 msgid "Audio"
 msgstr "Ses"
 
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#: src/renderer/components/artifacts/view/FloatingPill.tsx
 #, fuzzy
 msgid "Back to all artifacts"
 msgstr "Tüm yapıtlara dön"
 
-#: src/renderer/components/artifacts/view/LiveLinkPage.tsx
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
 #, fuzzy
 msgid "Back to the saved copy"
 msgstr "Kaydedilen kopyaya dön"
@@ -178,6 +178,7 @@ msgid "Copy image"
 msgstr "Görüntüyü kopyala"
 
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
+#: src/renderer/components/artifacts/view/open-artifact-link.ts
 #, fuzzy
 msgid "Couldn't bring it in"
 msgstr "İçeri aktarılamadı"
@@ -373,6 +374,11 @@ msgstr "Görev penceresini kaplar, böylece yapıtlarınız tüm ekranı kullan�
 #, fuzzy
 msgid "Its task was deleted."
 msgstr "Görevi silindi."
+
+#: src/renderer/components/artifacts/view/LinkOpeningView.tsx
+#, fuzzy
+msgid "Leave the live page"
+msgstr "Canlı sayfadan ayrıl"
 
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 #, fuzzy
@@ -728,6 +734,11 @@ msgstr "Bu sürümün dosyaları artık yok."
 #, fuzzy
 msgid "Timeline"
 msgstr "Zaman çizelgesi"
+
+#: src/renderer/components/artifacts/view/LinkOpeningView.tsx
+#, fuzzy
+msgid "Try again"
+msgstr "Yeniden dene"
 
 #: src/renderer/components/artifacts/view/ArtifactCard.tsx
 #, fuzzy

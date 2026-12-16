@@ -102,6 +102,7 @@ The renderer and the viewer talk through `webview.executeJavaScript` into the vi
 `postMessage` never reaches the embedder, and there is no `sendToHost`, so no board can send the app
 a message of its own.
 
-A link Original played live is the one exception to all of the above, on purpose: it is the real
-site, in the task's own browser partition, so a sign-in works. It is a separate guest
-(`LiveLinkPage`), shown only while live.
+A link shown live is the one exception to all of the above, on purpose: it is the real site, in the
+task's own browser partition, so a sign-in works. It is a separate guest (`LiveLinkPage`), shown only
+while live: when someone presses Play on a link Original, or opens a link that can't be copied as
+they are signed in.

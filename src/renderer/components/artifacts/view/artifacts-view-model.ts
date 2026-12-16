@@ -1,6 +1,7 @@
-import type { LocalArtifact, LocalArtifactVersion } from '../../../../shared/types';
+import type { LocalArtifact, LocalArtifactVersion, TaskArtifact } from '../../../../shared/types';
 import type { ViewerVersionRef } from '../../../../shared/artifacts/artifact-viewer-protocol';
-import { latestVersion, pairLinksWithCopies, type LinkCopies } from '../../../../shared/artifacts/local-artifacts';
+import { latestVersion, linkKey, pairLinksWithCopies, type LinkCopies } from '../../../../shared/artifacts/local-artifacts';
+import { artifactDisplayName } from '../../../../shared/artifacts/task-artifacts';
 
 /**
  * What the Artifacts view decides without a DOM (#1370): which version shows,
@@ -49,6 +50,15 @@ export function versionsBytes(versions: readonly LocalArtifactVersion[]): number
 /** The overview's pairing of the task's links with their copies (`pairLinksWithCopies`, #1370 [20]). */
 export function pairLinksWithLocalCopies(links: readonly string[], local: readonly LocalArtifact[]): LinkCopies<LocalArtifact> {
   return pairLinksWithCopies(links, local, (artifact) => artifact.original?.url);
+}
+
+/** What a link is called while it opens: its name on the task, an old record's, else what its address says. */
+export function linkName(url: string, links: readonly TaskArtifact[], local: readonly LocalArtifact[]): string {
+  const key = linkKey(url);
+  const onTask = links.find((link) => linkKey(link.url) === key);
+  if (onTask) return artifactDisplayName(onTask);
+  return local.find((artifact) => artifact.original?.url !== undefined && linkKey(artifact.original.url) === key)?.name
+    ?? artifactDisplayName({ url, name: null });
 }
 
 /** What an overview card says its artifact is, as a fact the card turns into words. */

@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { GalleryThumbnails, Grid2x2, PencilSparkles } from 'lucide-react';
+import { GalleryThumbnails, PencilSparkles } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { plural } from '@lingui/core/macro';
 import { useKeybinding } from '../../../hooks/useKeybinding';
 import { useSessionStore } from '../../../stores/session-store';
-import { artifactSendKey, artifactStillKey, localArtifactsKey, useLocalArtifactsStore, type ArtifactSendOnItsWay } from '../../../stores/local-artifacts-store';
+import { artifactLinkCopyKey, artifactSendKey, artifactStillKey, localArtifactsKey, useLocalArtifactsStore, type ArtifactSendOnItsWay } from '../../../stores/local-artifacts-store';
 import { useConfigStore, shownTheme } from '../../../stores/config-store';
 import { useArtifactAgent, type ArtifactAgent } from './artifact-agent';
 import { ArtifactNoAgentRow } from './ArtifactNoAgentRow';
@@ -13,7 +13,6 @@ import { useToastStore } from '../../../stores/toast-store';
 import { ipcFailureToastFields } from '../../../lib/ipc-error';
 import { formatBytes } from '../../../lib/format-bytes';
 import { ConfirmDialog } from '../../dialogs/ConfirmDialog';
-import { Tooltip } from '../../Tooltip';
 import { isActive, requiresUserInteraction } from '../../../../shared/activity-engine/activity-state';
 import { THEME_BASES, type ArtifactBoardSize, type ArtifactSendInput, type ArtifactSendResult, type LocalArtifact, type Task } from '../../../../shared/types';
 import { MOUSE_BACK_BUTTON, MOUSE_FORWARD_BUTTON, type ArtifactPickedElement, type ViewerFit, type ViewerInsets, type ViewerMark, type ViewerMarkPlaces, type ViewerPoint, type ViewerPressedTool, type ViewerRect, type ViewerTool, type ViewerToolKeys, type ViewerVersionRef, type ViewerViewState } from '../../../../shared/artifacts/artifact-viewer-protocol';
@@ -35,8 +34,11 @@ import { motionReduced } from '../../../utils/motion-reduced';
 import { isAnyOverlayOpen } from '../../../utils/overlay-gate';
 import { ArtifactPublishButton, usePublishButtonState } from './ArtifactPublishButton';
 import { ArtifactNameMenu, ArtifactVersionMenu, type ArtifactDeleteRequest } from './ArtifactVersionMenu';
-import { artifactBytes, buildingVersionOf, shownVersion, versionsBytes } from './artifacts-view-model';
-import { latestVersion, shownPdf, versionRevision, versionsBefore } from '../../../../shared/artifacts/local-artifacts';
+import { LinkOpeningView } from './LinkOpeningView';
+import { ArtifactPill, FloatingRow, PillDivider } from './FloatingPill';
+import { PILL_CLASS } from './floating-pill-classes';
+import { artifactBytes, buildingVersionOf, linkName, shownVersion, versionsBytes } from './artifacts-view-model';
+import { latestVersion, neverCopied, shownPdf, versionRevision, versionsBefore } from '../../../../shared/artifacts/local-artifacts';
 import { openInDefaultBrowser } from './open-in-default-browser';
 import { ArtifactsIntroCard } from './ArtifactsIntroCard';
 import { ZoomControl } from './ZoomControl';
@@ -57,10 +59,6 @@ interface ArtifactsViewProps {
   ownsKeys: boolean;
 }
 
-/** A control floating over the canvas. */
-const PILL_CLASS = 'pointer-events-auto flex min-w-0 items-center gap-0.5 rounded-[9px] border border-edge bg-surface-raised p-1 shadow-lg';
-/** The two pills at the top stand one height, whichever buttons each holds. */
-const TOP_PILL_HEIGHT = 'min-h-[38px]';
 /** How far the floating controls reach over the canvas: the pills at the top, the message field at the bottom. */
 const VIEWER_INSETS: ViewerInsets = { top: 28, bottom: 56 };
 /** A PDF is Chromium's own viewer, with its toolbar at the top: it fills the room between the floating controls. */
@@ -74,20 +72,6 @@ const NO_MARKS: ViewerMark[] = [];
 const NO_SENDS: readonly ArtifactSendOnItsWay[] = [];
 const NOTE_FIELD_CLEAR = { top: 56, bottom: 72 };
 const HEADER_BUTTON_CLASS = 'flex flex-shrink-0 items-center gap-1.5 whitespace-nowrap rounded px-2 py-1 text-xs text-fg-tertiary transition-colors hover:bg-surface-hover hover:text-fg';
-
-function PillDivider() {
-  return <span className="mx-0.5 h-4 w-px flex-shrink-0 bg-edge" aria-hidden="true" />;
-}
-
-/** The top row over an open artifact: its pill at the left, the view's own buttons at the right. */
-function FloatingRow({ left, right }: { left: ReactNode; right: ReactNode }) {
-  return (
-    <div className="pointer-events-none absolute inset-x-3 top-3 z-20 flex items-start justify-between gap-2">
-      <div className="min-w-0">{left}</div>
-      {right && <div className={`${PILL_CLASS} ${TOP_PILL_HEIGHT} flex-shrink-0`} data-testid="artifacts-view-corner">{right}</div>}
-    </div>
-  );
-}
 
 /**
  * Ends the view's building state at the turn end of the session that took the
@@ -146,7 +130,26 @@ export function ArtifactsView({ task, projectId, showing, ownsKeys }: ArtifactsV
   }, [projectId, task.id]);
 
   const artifacts = entry?.artifacts ?? null;
-  const selected = artifacts && selectedId ? artifacts.find((artifact) => artifact.id === selectedId) ?? null : null;
+  // One that holds only a page saved in place of its link's own has nothing to show: its card tries the link.
+  const selected = artifacts && selectedId ? artifacts.find((artifact) => artifact.id === selectedId && !neverCopied(artifact)) ?? null : null;
+
+  // A link being opened (#1470) shows in the artifact's place from the click on. Its copy only
+  // records how it ended; opening what it saved is decided here, while the view still shows that
+  // link, so one that ends after the person moved on changes nothing on screen.
+  const setLink = useSessionStore((state) => state.setArtifactsLink);
+  const linkUrl = useSessionStore((state) => state.artifactsLink[task.id] ?? null);
+  const linkCopy = useLocalArtifactsStore((state) => (linkUrl ? state.linkCopies[artifactLinkCopyKey(projectId, task.id, linkUrl)] ?? null : null));
+  const copiedId = linkCopy?.status === 'saved' ? linkCopy.artifactId : null;
+  const copiedIsListed = copiedId !== null && (artifacts?.some((artifact) => artifact.id === copiedId) ?? false);
+  // Over: the copy taken as its live page was left still can't be opened, or what it saved is already deleted.
+  const linkIsOver = linkUrl !== null && (linkCopy === null
+    || (linkCopy.status === 'unopened' && !linkCopy.showsLive)
+    || (copiedId !== null && artifacts !== null && !copiedIsListed));
+  useEffect(() => {
+    if (copiedId !== null && copiedIsListed) select(copiedId);
+    else if (linkIsOver) setLink(task.id, null);
+  }, [copiedId, copiedIsListed, linkIsOver, select, setLink, task.id]);
+  const openingLink = linkUrl !== null && linkCopy !== null && !linkIsOver ? { url: linkUrl, copy: linkCopy } : null;
 
   // The Design agent starts while the person looks, so a first message does not wait for it.
   // The lane and the worktree are deps because main skips a task in To Do, or one whose worktree is not made yet.
@@ -164,25 +167,10 @@ export function ArtifactsView({ task, projectId, showing, ownsKeys }: ArtifactsV
     if (artifacts && selectedId && !selected) select(null);
   }, [artifacts, selectedId, selected, select]);
 
-  // A new artifact the person brought, or an agent's first save after New canvas, opens.
-  // Several files dropped together stay cards.
-  const knownIdsRef = useRef<Set<string> | null>(null);
-  useEffect(() => {
-    if (!artifacts) return;
-    const ids = new Set(artifacts.map((artifact) => artifact.id));
-    const known = knownIdsRef.current;
-    knownIdsRef.current = ids;
-    if (!known || selectedId) return;
-    const { cardsComing, cardsAdded } = useLocalArtifactsStore.getState();
-    if (cardsComing[key]) return;
-    const added = artifacts.find((artifact) => !known.has(artifact.id) && !cardsAdded[artifact.id]);
-    if (added) select(added.id);
-  }, [artifacts, key, select, selectedId]);
-
   // The artifact last gone back from, which the mouse's forward button opens again.
   const [leftId, setLeftId] = useState<string | null>(null);
   const goBack = useCallback(() => {
-    setLeftId(selectedId);
+    if (selectedId) setLeftId(selectedId);
     select(null);
   }, [select, selectedId]);
 
@@ -199,13 +187,23 @@ export function ArtifactsView({ task, projectId, showing, ownsKeys }: ArtifactsV
         if (!event.currentTarget.contains(event.target as Node)) return;
         event.preventDefault();
         if (event.button === MOUSE_BACK_BUTTON) {
-          if (selected) goBack();
-        } else if (!selected && artifacts?.some((artifact) => artifact.id === leftId)) {
+          if (selected || openingLink) goBack();
+        } else if (!selected && !openingLink && artifacts?.some((artifact) => artifact.id === leftId)) {
           select(leftId);
         }
       }}
     >
-      {selected ? (
+      {openingLink ? (
+        <LinkOpeningView
+          key={openingLink.url}
+          projectId={projectId}
+          taskId={task.id}
+          url={openingLink.url}
+          name={linkName(openingLink.url, task.artifacts ?? [], artifacts ?? [])}
+          copy={openingLink.copy}
+          onBack={goBack}
+        />
+      ) : selected ? (
         <ArtifactDetail
           key={selected.id}
           task={task}
@@ -228,7 +226,7 @@ export function ArtifactsView({ task, projectId, showing, ownsKeys }: ArtifactsV
           ownsKeys={ownsKeys}
           artifacts={artifacts}
           failed={entry?.failed ?? false}
-          onOpen={(artifactId) => select(artifactId)}
+          onOpen={select}
         />
       )}
       <ArtifactAgentDrawer
@@ -695,19 +693,7 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
 
   const pill = (
     <>
-      <div className={`${PILL_CLASS} ${TOP_PILL_HEIGHT}`} data-testid="artifact-pill">
-        <Tooltip label={t`All artifacts`}>
-          <button
-            type="button"
-            onClick={onBack}
-            aria-label={t`Back to all artifacts`}
-            className="flex-shrink-0 rounded p-1.5 text-fg-muted transition-colors hover:bg-surface-hover hover:text-fg"
-            data-testid="artifacts-view-back"
-          >
-            <Grid2x2 size={14} aria-hidden="true" />
-          </button>
-        </Tooltip>
-        <PillDivider />
+      <ArtifactPill onBack={onBack}>
         <ArtifactNameMenu
           name={artifact.name}
           icon={<ArtifactSourceIcon url={artifact.original?.url ?? null} />}
@@ -731,7 +717,7 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
             building={buildingVersion}
           />
         )}
-      </div>
+      </ArtifactPill>
       {noVersionAfter !== null && (latest ?? 0) <= noVersionAfter && !building && (
         <div className={`${PILL_CLASS} mt-1.5 w-fit`}>
           <span className="truncate px-1.5 py-0.5 text-xs text-danger" role="status" data-testid="artifacts-view-no-version">

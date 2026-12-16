@@ -92,7 +92,7 @@ msgstr "Добавлено {age}"
 msgid "Added from {origin}"
 msgstr "Добавлено из {origin}"
 
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#: src/renderer/components/artifacts/view/FloatingPill.tsx
 #, fuzzy
 msgid "All artifacts"
 msgstr "Все артефакты"
@@ -123,12 +123,12 @@ msgstr "Попросите агента опубликовать артефак�
 msgid "Audio"
 msgstr "Аудио"
 
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#: src/renderer/components/artifacts/view/FloatingPill.tsx
 #, fuzzy
 msgid "Back to all artifacts"
 msgstr "Назад ко всем артефактам"
 
-#: src/renderer/components/artifacts/view/LiveLinkPage.tsx
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
 #, fuzzy
 msgid "Back to the saved copy"
 msgstr "Вернуться к сохранённой копии"
@@ -178,6 +178,7 @@ msgid "Copy image"
 msgstr "Копировать изображение"
 
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
+#: src/renderer/components/artifacts/view/open-artifact-link.ts
 #, fuzzy
 msgid "Couldn't bring it in"
 msgstr "Не удалось добавить"
@@ -373,6 +374,11 @@ msgstr "Оно заполняет окно задачи, поэтому арте
 #, fuzzy
 msgid "Its task was deleted."
 msgstr "Задача удалена."
+
+#: src/renderer/components/artifacts/view/LinkOpeningView.tsx
+#, fuzzy
+msgid "Leave the live page"
+msgstr "Покинуть живую страницу"
 
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 #, fuzzy
@@ -728,6 +734,11 @@ msgstr "Файлы этой версии больше не существуют.
 #, fuzzy
 msgid "Timeline"
 msgstr "Хронология"
+
+#: src/renderer/components/artifacts/view/LinkOpeningView.tsx
+#, fuzzy
+msgid "Try again"
+msgstr "Повторить попытку"
 
 #: src/renderer/components/artifacts/view/ArtifactCard.tsx
 #, fuzzy

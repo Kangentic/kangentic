@@ -4,7 +4,7 @@
  * which version the view shows and what each delete removes.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { localArtifactsKey, useLocalArtifactsStore } from '../../src/renderer/stores/local-artifacts-store';
+import { artifactLinkCopyKey, localArtifactsKey, useLocalArtifactsStore } from '../../src/renderer/stores/local-artifacts-store';
 import {
   artifactBytes,
   artifactCardKind,
@@ -14,7 +14,7 @@ import {
   versionsNewestFirst,
 } from '../../src/renderer/components/artifacts/view/artifacts-view-model';
 import { pairLinksWithCopies, parseLocalArtifactSummaries, summarizeLocalArtifact, versionsBefore } from '../../src/shared/artifacts/local-artifacts';
-import type { ArtifactPublishing, LocalArtifact } from '../../src/shared/types';
+import type { ArtifactLinkCopy, ArtifactPublishing, LocalArtifact } from '../../src/shared/types';
 
 function artifact(overrides: Partial<LocalArtifact> = {}): LocalArtifact {
   return {
@@ -191,6 +191,73 @@ describe('local artifacts store', () => {
     expect(retakeOriginal).toHaveBeenCalledTimes(2);
     expect(useLocalArtifactsStore.getState().retaking['p1:t1:a1']).toBeUndefined();
     expect(useLocalArtifactsStore.getState().retakeAgain['p1:t1:a1']).toBeUndefined();
+  });
+
+  describe('copying a link (#1470)', () => {
+    const LINK = 'https://example.test/pricing';
+    const copied = (id: string) => artifact({ id, versions: [], original: { kind: 'web', url: LINK, file: 'index.html', bytes: 1, savedAt: '2026-12-05T00:00:00.000Z' } });
+    const copyState = (url = LINK) => useLocalArtifactsStore.getState().linkCopies[artifactLinkCopyKey('p1', 't1', url)];
+    const answers: Array<(answer: ArtifactLinkCopy) => void> = [];
+    const snapshotOriginal = vi.fn<(taskId: string, url: string, projectId: string) => Promise<ArtifactLinkCopy>>(
+      () => new Promise((resolve) => { answers.push(resolve); }),
+    );
+
+    beforeEach(() => {
+      answers.length = 0;
+      snapshotOriginal.mockClear();
+      vi.stubGlobal('window', { electronAPI: { localArtifacts: { list, publishing, snapshotOriginal } } });
+      useLocalArtifactsStore.setState({ linkCopies: {} });
+    });
+
+    it('lists the copy in the same write that says it is saved, and a list read before the save cannot take it away', async () => {
+      list.mockResolvedValueOnce([]);
+      await useLocalArtifactsStore.getState().fetchTask('p1', 't1');
+      let answerOldList: (value: LocalArtifact[]) => void = () => {};
+      list.mockImplementationOnce(() => new Promise((resolve) => { answerOldList = resolve; }));
+      const oldList = useLocalArtifactsStore.getState().fetchTask('p1', 't1');
+      // The list that follows the save never answers here, so only the copy itself can have put it in.
+      list.mockImplementation(() => new Promise(() => {}));
+
+      const seen: Array<{ saved: boolean; listed: boolean }> = [];
+      const unsubscribe = useLocalArtifactsStore.subscribe((state) => seen.push({
+        saved: copyState()?.status === 'saved',
+        listed: state.byKey[localArtifactsKey('p1', 't1')]?.artifacts?.some((entry) => entry.id === 'copy') ?? false,
+      }));
+      const copying = useLocalArtifactsStore.getState().copyLink('p1', 't1', LINK, true);
+      answers[0]({ outcome: 'saved', artifact: copied('copy') });
+      await copying;
+      answerOldList([]);
+      await oldList;
+      unsubscribe();
+
+      expect(copyState()).toEqual({ status: 'saved', artifactId: 'copy' });
+      expect(seen.filter((state) => state.saved).every((state) => state.listed)).toBe(true);
+      expect(useLocalArtifactsStore.getState().byKey[localArtifactsKey('p1', 't1')]?.artifacts?.map((entry) => entry.id)).toEqual(['copy']);
+    });
+
+    it('joins a copy that is running, whichever way the address is written, and copies another link beside it', async () => {
+      const store = useLocalArtifactsStore.getState();
+      const first = store.copyLink('p1', 't1', 'https://example.test', true);
+      await expect(store.copyLink('p1', 't1', 'https://example.test/', true)).resolves.toBeNull();
+      void store.copyLink('p1', 't1', LINK, true);
+      expect(snapshotOriginal).toHaveBeenCalledTimes(2);
+      answers[0]({ outcome: 'unopened' });
+      await first;
+      expect(copyState('https://example.test/')).toEqual({ status: 'unopened', showsLive: true });
+      expect(copyState()).toEqual({ status: 'copying', showsLive: true });
+    });
+
+    it('lets the live page show again only when the link is opened again, not for the copy taken as it was left', async () => {
+      const store = useLocalArtifactsStore.getState();
+      const left = store.copyLink('p1', 't1', LINK, false);
+      answers[0]({ outcome: 'unopened' });
+      await expect(left).resolves.toEqual({ status: 'unopened', showsLive: false });
+
+      const leftAgain = store.copyLink('p1', 't1', LINK, false);
+      await store.copyLink('p1', 't1', LINK, true);
+      answers[1]({ outcome: 'unopened' });
+      await expect(leftAgain).resolves.toEqual({ status: 'unopened', showsLive: true });
+    });
   });
 
   it('shows a Publish as running until it ends, in this window or another, and drops it when the ask fails', async () => {
