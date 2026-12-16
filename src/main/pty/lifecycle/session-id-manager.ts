@@ -94,6 +94,13 @@ export interface SessionIdManagerCallbacks {
    */
   typedLineRanAt?(sessionId: string): number | null;
   /**
+   * False only when nothing has gone into the session since its spawn: no opening
+   * prompt, no key or paste, nothing Kangentic typed. Read for an agent that makes
+   * its conversation at the first prompt, whose unprompted session owns no file.
+   * Without it every session reads as prompted.
+   */
+  mayHaveBeenPrompted?(sessionId: string): boolean;
+  /**
    * No capture path fired within the diagnostic window. Main snapshots the
    * session's facts here, while its row is certain to exist; it reports nothing
    * yet, since an id can still arrive. The pty host, which bundles this module
@@ -107,10 +114,41 @@ export interface SessionIdManagerCallbacks {
 
 /**
  * What the filesystem pathway did for a session. `dropped` is a match another
- * session could own (the folder-match check), `empty` a scan that found nothing
- * in its budget, `pending` one still polling.
+ * session could own (the folder-match check, or a scan that ended or is reported
+ * while it still waits to learn whose a file is), `empty` a scan that found
+ * nothing in its budget, `pending` one still polling.
  */
 type FilesystemScanOutcome = 'none' | 'pending' | 'found' | 'empty' | 'dropped' | 'failed';
+
+/** One spawn of a session with a capture strategy: where and when it started, and what its folder scan did. */
+interface SpawnEntry {
+  sessionId: string;
+  folder: string;
+  agentName: string;
+  spawnedAt: number;
+  filesystemScan: FilesystemScanOutcome;
+  /** The adapter's `filesystemMatchWithinSpawnWindow`: its scan cannot take a session started a minute later. */
+  matchWithinSpawnWindow: boolean;
+  /** The adapter's `conversationStartsAtFirstPrompt`: an unprompted session of it owns no file. */
+  startsAtFirstPrompt: boolean;
+  /** The spawn's PTY exited (a suspend, a crash, the agent's own exit). Its folder scan stops. */
+  exited: boolean;
+  /** The spawn had an id of its own, kept for after its row is gone. */
+  identified: boolean;
+  /** The files this spawn's scan asked about (`mayBeAnotherSessions`), by agent session id. */
+  candidates: Map<string, FolderCandidate>;
+}
+
+/** What a scan was last told about one file it found. */
+interface FolderCandidate {
+  /** The spawns that could own it. One that leaves with no id stays, since the file may be the one it wrote. */
+  blockers: Set<SpawnEntry>;
+  /** This session could own it too, so leaving it to another is a match dropped. */
+  mayBeOwn: boolean;
+  /** Asked about and found to be no other session's. */
+  cleared: boolean;
+  warned: boolean;
+}
 
 /**
  * How long after its spawn a session may take to give its id before the miss is
@@ -191,6 +229,22 @@ function folderKey(cwd: string): string {
  * may be the one it wrote before it stopped. Sessions in their own worktree
  * never share a folder, so this only touches sessions in a shared checkout
  * (no-worktree tasks, Command Terminals, a workflow's agent).
+ *
+ * A scan whose files carry their launch time (Codex's) is not judged on its
+ * result but asks about each file while it polls (`mayBeAnotherSessions`), and
+ * waits where the result would have been dropped. Dropping was final, and a
+ * dropped session went on blocking the rest, so none of a group started together
+ * ever got an id (Sentry DESKTOP-36, GitHub #1291). A file is not a sibling's
+ * when the launches are over a minute apart, as above, or when any of these
+ * facts holds:
+ *   - the file's stamp is from before the sibling was spawned;
+ *   - the sibling has another id;
+ *   - the sibling was never prompted, for an agent that writes its file at the
+ *     first prompt.
+ * There is no rule on how soon after a launch the stamp comes. It took 131 ms to
+ * 58 s as the machine got busier (`scripts/probe-codex-stamp-lag.mjs`), so no
+ * bound is both safe and useful. Two prompted sessions launched together
+ * therefore wait on each other and get no id here.
  */
 export class SessionIdManager {
   /** Rolling buffer size for session-ID capture. Must be at least 2x the max
@@ -210,17 +264,11 @@ export class SessionIdManager {
 
   private scanners = new Map<string, SessionIdScanner>();
   private diagnosticTimers = new Map<string, ReturnType<typeof setTimeout>>();
-  /** Where and when each session with a capture strategy started, and what its folder scan did. */
-  private spawns = new Map<string, {
-    folder: string;
-    agentName: string;
-    spawnedAt: number;
-    filesystemScan: FilesystemScanOutcome;
-    /** The adapter's `filesystemMatchWithinSpawnWindow`: its scan cannot take a session started a minute later. */
-    matchWithinSpawnWindow: boolean;
-    /** The spawn's PTY exited (a suspend, a crash, the agent's own exit). Its folder scan stops. */
-    exited: boolean;
-  }>();
+  /** How far a file's stamp may read before the spawn that made it, as each scan's own floor allows. */
+  private static readonly STAMP_SLACK_MS = 1_000;
+
+  /** The current spawn of each session with a capture strategy. */
+  private spawns = new Map<string, SpawnEntry>();
   /** Sessions past the window with no id, until the outcome is known. */
   private pastWindow = new Map<string, { spawnedAt: number; ceiling: ReturnType<typeof setTimeout> }>();
 
@@ -253,13 +301,17 @@ export class SessionIdManager {
     const strategy = agentParser?.runtime?.sessionId;
     if (!strategy) return;
     const spawnedAt = new Date();
-    const spawnEntry = {
+    const spawnEntry: SpawnEntry = {
+      sessionId,
       folder: folderKey(cwd),
       agentName,
       spawnedAt: spawnedAt.getTime(),
-      filesystemScan: (strategy.fromFilesystem ? 'pending' : 'none') as FilesystemScanOutcome,
+      filesystemScan: strategy.fromFilesystem ? 'pending' : 'none',
       matchWithinSpawnWindow: strategy.filesystemMatchWithinSpawnWindow === true,
+      startsAtFirstPrompt: strategy.conversationStartsAtFirstPrompt === true,
       exited: false,
+      identified: hasKnownAgentSessionId,
+      candidates: new Map(),
     };
     this.spawns.set(sessionId, spawnEntry);
 
@@ -304,10 +356,15 @@ export class SessionIdManager {
           return ranAtMs === null ? null : new Date(ranAtMs);
         }
         : undefined;
-      strategy.fromFilesystem({ spawnedAt, cwd, cliTarget, shouldContinue, claimedSessionIds, typedLineRanAt })
+      // A distro's clock can drift from this computer's, so its files' stamps are
+      // compared with no spawn here, and its match is checked by launch alone.
+      const mayBeAnotherSessions = cliTarget
+        ? undefined
+        : (candidate: { agentSessionId: string; startedAt: Date }): boolean => this.mayBeAnotherSessions(spawnEntry, candidate);
+      strategy.fromFilesystem({ spawnedAt, cwd, cliTarget, shouldContinue, claimedSessionIds, typedLineRanAt, mayBeAnotherSessions })
         .then((capturedId) => {
           if (!capturedId) {
-            spawnEntry.filesystemScan = 'empty';
+            spawnEntry.filesystemScan = this.waitsOnAnotherSession(spawnEntry) ? 'dropped' : 'empty';
             return;
           }
           spawnEntry.filesystemScan = 'found';
@@ -316,7 +373,7 @@ export class SessionIdManager {
           if (this.spawns.get(sessionId) !== spawnEntry) return;
           if (this.callbacks.hasAgentSessionId(sessionId)) return;
           if (!this.callbacks.sessionExists(sessionId)) return;
-          const conflict = this.folderMatchConflict(sessionId, capturedId);
+          const conflict = this.folderMatchConflict(spawnEntry, capturedId);
           if (conflict) {
             spawnEntry.filesystemScan = 'dropped';
             console.warn(`[${agentName}] Dropped a session ID found in the folder for ${sessionId.slice(0, 8)}: ${conflict}.`);
@@ -340,6 +397,8 @@ export class SessionIdManager {
    * path that delivered it.
    */
   noteCaptured(sessionId: string, source: SessionIdCaptureSource): void {
+    const spawnEntry = this.spawns.get(sessionId);
+    if (spawnEntry) spawnEntry.identified = true;
     const pending = this.pastWindow.get(sessionId);
     if (!pending) return;
     this.settlePastWindow(sessionId);
@@ -366,7 +425,10 @@ export class SessionIdManager {
   }
 
   private filesystemScanOf(sessionId: string): FilesystemScanOutcome {
-    return this.spawns.get(sessionId)?.filesystemScan ?? 'none';
+    const spawnEntry = this.spawns.get(sessionId);
+    if (!spawnEntry) return 'none';
+    if (spawnEntry.filesystemScan === 'pending' && this.waitsOnAnotherSession(spawnEntry)) return 'dropped';
+    return spawnEntry.filesystemScan;
   }
 
   /**
@@ -456,14 +518,6 @@ export class SessionIdManager {
   }
 
   /**
-   * Cancel the diagnostic timer without dropping the scanner. Called
-   * from the PTY exit handler so a spurious "not captured" warning
-   * cannot fire after exit, but the scanner remains available for
-   * the suspend-time scrollback fallback. A session already past the
-   * window keeps waiting for its outcome: a paused row is never removed,
-   * and its ceiling is what reports it.
-   */
-  /**
    * The session's PTY exited. Its folder scan stops at its next poll, so a row
    * kept after the exit (suspended, or exited with no id) neither takes a
    * sibling's session nor reads as a sibling still scanning. The exit hint and
@@ -474,6 +528,14 @@ export class SessionIdManager {
     if (spawnEntry) spawnEntry.exited = true;
   }
 
+  /**
+   * Cancel the diagnostic timer without dropping the scanner. Called
+   * from the PTY exit handler so a spurious "not captured" warning
+   * cannot fire after exit, but the scanner remains available for
+   * the suspend-time scrollback fallback. A session already past the
+   * window keeps waiting for its outcome: a paused row is never removed,
+   * and its ceiling is what reports it.
+   */
   clearDiagnostic(sessionId: string): void {
     const timer = this.diagnosticTimers.get(sessionId);
     if (timer) {
@@ -491,6 +553,9 @@ export class SessionIdManager {
    */
   removeSession(sessionId: string): void {
     this.settleNever(sessionId, 'removed');
+    // Read while the row may still be there: a scan waiting on this spawn's file asks later.
+    const spawnEntry = this.spawns.get(sessionId);
+    if (spawnEntry && this.holdsAgentSessionId(sessionId)) spawnEntry.identified = true;
     this.clearDiagnostic(sessionId);
     this.scanners.delete(sessionId);
     this.spawns.delete(sessionId);
@@ -498,42 +563,110 @@ export class SessionIdManager {
 
   /**
    * Why a folder scan's match for this session could be another session's, or
-   * null when it can only be its own. See the class comment.
+   * null when it can only be its own. See the class comment. A match the scan
+   * asked about before it took it was judged on more than the launches, so only
+   * an id already held still drops it.
    */
-  private folderMatchConflict(sessionId: string, capturedId: string): string | null {
-    const own = this.spawns.get(sessionId);
-    if (!own) return null;
+  private folderMatchConflict(own: SpawnEntry, capturedId: string): string | null {
+    const cleared = own.candidates.get(capturedId)?.cleared === true;
+    for (const other of this.registeredSpawnsSharingFolder(own)) {
+      const otherAgentSessionId = this.callbacks.agentSessionIdOf(other.sessionId);
+      if (otherAgentSessionId === capturedId) return `session ${other.sessionId.slice(0, 8)} already holds it`;
+      if (cleared || other.agentName !== own.agentName || otherAgentSessionId !== null) continue;
+      const conflict = this.siblingConflict(own, other);
+      if (conflict) return conflict;
+    }
+    return null;
+  }
+
+  /** The other sessions in this spawn's folder whose rows are still registered. */
+  private registeredSpawnsSharingFolder(own: SpawnEntry): SpawnEntry[] {
+    return [...this.spawns.values()].filter((other) => other.sessionId !== own.sessionId
+      && other.folder === own.folder
+      && this.callbacks.sessionExists(other.sessionId));
+  }
+
+  /** Why a sibling of the same agent with no id could own this session's match, by when the two started, or null. */
+  private siblingConflict(own: SpawnEntry, other: SpawnEntry): string | null {
     // This session's window, with the ambiguity slack on each side: from its
     // spawn, where every scan's floor is, to its launch.
-    const ownLaunchedAt = this.typedLineRanAtOf(sessionId, own) ?? own.spawnedAt;
+    const ownLaunchedAt = this.typedLineRanAtOf(own.sessionId, own) ?? own.spawnedAt;
     const ownWindowStart = own.spawnedAt - SessionIdManager.FOLDER_SCAN_AMBIGUITY_MS;
     const ownWindowEnd = ownLaunchedAt + SessionIdManager.FOLDER_SCAN_AMBIGUITY_MS;
     const now = Date.now();
-    for (const [otherId, other] of this.spawns) {
-      if (otherId === sessionId || other.folder !== own.folder || !this.callbacks.sessionExists(otherId)) continue;
-      const otherAgentSessionId = this.callbacks.agentSessionIdOf(otherId);
-      if (otherAgentSessionId === capturedId) return `session ${otherId.slice(0, 8)} already holds it`;
-      if (other.agentName !== own.agentName || otherAgentSessionId !== null) continue;
-      const otherLaunch = this.possibleLaunchOf(otherId, other, now);
-      const launchedClose = otherLaunch.latest >= ownWindowStart && otherLaunch.earliest <= ownWindowEnd;
-      if (launchedClose) {
-        return `session ${otherId.slice(0, 8)} of the same agent launched in the same folder at nearly the same time`;
-      }
-      // A scan that waits for a first message (Kimi's, up to the ceiling) can see
-      // a sibling's session however far apart the two started. So a sibling still
-      // scanning, or one that dropped its own match and has not reached the
-      // ceiling, could own this match too. A sibling whose scan only matches a
-      // session made near its own launch (Codex's) is left to the check above.
-      // That check covers one whose line has not run yet, whose launch can be any
-      // time up to now.
-      if (other.matchWithinSpawnWindow) continue;
-      const siblingStillScanning = other.filesystemScan === 'pending'
-        || (other.filesystemScan === 'dropped' && now - other.spawnedAt < SESSION_ID_CAPTURE_CEILING_MS);
-      if (siblingStillScanning) {
-        return `session ${otherId.slice(0, 8)} of the same agent in the same folder is still waiting for its id`;
-      }
+    const otherLaunch = this.possibleLaunchOf(other.sessionId, other, now);
+    const launchedClose = otherLaunch.latest >= ownWindowStart && otherLaunch.earliest <= ownWindowEnd;
+    if (launchedClose) {
+      return `session ${other.sessionId.slice(0, 8)} of the same agent launched in the same folder at nearly the same time`;
     }
-    return null;
+    // A scan that waits for a first message (Kimi's, up to the ceiling) can see
+    // a sibling's session however far apart the two started. So a sibling still
+    // scanning, or one that dropped its own match and has not reached the
+    // ceiling, could own this match too. A sibling whose scan only matches a
+    // session made near its own launch (Codex's) is left to the check above.
+    // That check covers one whose line has not run yet, whose launch can be any
+    // time up to now.
+    if (other.matchWithinSpawnWindow) return null;
+    const siblingStillScanning = other.filesystemScan === 'pending'
+      || (other.filesystemScan === 'dropped' && now - other.spawnedAt < SESSION_ID_CAPTURE_CEILING_MS);
+    return siblingStillScanning
+      ? `session ${other.sessionId.slice(0, 8)} of the same agent in the same folder is still waiting for its id`
+      : null;
+  }
+
+  /**
+   * A scan's `mayBeAnotherSessions`: whether a file it found could be a sibling's,
+   * by the facts in the class comment. Asked again on each pass.
+   *
+   * "Never prompted" clears a file only from its second pass on. Input reaches
+   * this process as an event, so on the pass that first sees a file the event of
+   * the prompt that made it can still be waiting behind this read.
+   */
+  private mayBeAnotherSessions(own: SpawnEntry, file: { agentSessionId: string; startedAt: Date }): boolean {
+    const seenBefore = own.candidates.get(file.agentSessionId);
+    const candidate: FolderCandidate = seenBefore
+      ?? { blockers: new Set(), mayBeOwn: false, cleared: false, warned: false };
+    own.candidates.set(file.agentSessionId, candidate);
+
+    const registered = this.registeredSpawnsSharingFolder(own);
+    // A sibling that left with no id may have written this file, and nothing will ever say.
+    const blockers = new Set([...candidate.blockers].filter((blocker) => !blocker.identified && !registered.includes(blocker)));
+    let conflict: string | null = null;
+    for (const other of registered) {
+      if (other.agentName !== own.agentName || this.holdsAgentSessionId(other.sessionId)) continue;
+      if (file.startedAt.getTime() < other.spawnedAt - SessionIdManager.STAMP_SLACK_MS) continue;
+      const siblingConflict = this.siblingConflict(own, other);
+      if (!siblingConflict) continue;
+      const neverPrompted = this.neverPrompted(other);
+      if (neverPrompted && seenBefore) continue;
+      blockers.add(other);
+      if (!neverPrompted) conflict ??= siblingConflict;
+    }
+    candidate.blockers = blockers;
+    // A session nobody prompted made no conversation, so no file is its own, a closed sibling's included.
+    candidate.mayBeOwn = !this.neverPrompted(own);
+    candidate.cleared = candidate.mayBeOwn && blockers.size === 0;
+    if (conflict && candidate.mayBeOwn && !candidate.warned) {
+      candidate.warned = true;
+      console.warn(
+        `[${own.agentName}] Dropped a session ID found in the folder for ${own.sessionId.slice(0, 8)}: ${conflict}. `
+        + 'The scan asks again on each pass.',
+      );
+    }
+    return !candidate.cleared;
+  }
+
+  /** Nothing has gone into this session, and its agent makes a conversation only when something does. */
+  private neverPrompted(spawnEntry: SpawnEntry): boolean {
+    return spawnEntry.startsAtFirstPrompt && this.callbacks.mayHaveBeenPrompted?.(spawnEntry.sessionId) === false;
+  }
+
+  /** Whether this spawn's scan left a file that could be its own to a sibling, and nobody has claimed it since. */
+  private waitsOnAnotherSession(spawnEntry: SpawnEntry): boolean {
+    const claimed = this.callbacks.claimedSessionIdsBesides?.(spawnEntry.sessionId);
+    return [...spawnEntry.candidates].some(([agentSessionId, candidate]) => candidate.mayBeOwn
+      && candidate.blockers.size > 0
+      && !claimed?.has(agentSessionId));
   }
 
   /**

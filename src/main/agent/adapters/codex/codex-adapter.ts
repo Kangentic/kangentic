@@ -495,7 +495,8 @@ export class CodexAdapter implements AgentAdapter {
       loginEvidence: codexLoginEvidence,
       // Codex writes its rollout, and so has an id, only once a prompt starts the first
       // turn: an untouched terminal wrote none on 0.171.0 (Windows). So an untouched Command
-      // Terminal's `present` store is another Codex's rollout in the folder (DESKTOP-36).
+      // Terminal's `present` store is another Codex's rollout in the folder (DESKTOP-36), and
+      // the folder scan never gives it one or waits on it for a sibling's (GitHub #1291).
       conversationStartsAtFirstPrompt: true,
     },
     sessionHistory: {

@@ -1912,6 +1912,27 @@ describe('Codex Adapter', () => {
           void scan;
         });
 
+        it('reads a rollout that may be another session\'s once, and takes it once it may not', async () => {
+          const id = 'd7d7d7d7-e8e8-49f9-8a0a-1b1b1b1b1b1b';
+          const cwd = '/tmp/task-in-doubt';
+          const spawnedAt = new Date();
+          const createdAt = new Date(spawnedAt.getTime() + 3_000);
+          const filePath = writeRollout(id, cwd, createdAt);
+          const openSpy = vi.spyOn(fs, 'openSync');
+          const mayBeAnotherSessions = vi.fn().mockReturnValue(true);
+          const scan = CodexSessionHistoryParser.captureSessionIdFromFilesystem({
+            spawnedAt, cwd, shouldContinue: () => true, mayBeAnotherSessions,
+          });
+          await vi.advanceTimersByTimeAsync(5_500);
+          expect(mayBeAnotherSessions.mock.calls.length).toBeGreaterThan(3);
+          expect(mayBeAnotherSessions).toHaveBeenLastCalledWith({ agentSessionId: id, startedAt: createdAt });
+          expect(countCallsFor(openSpy, filePath)).toBe(1);
+          mayBeAnotherSessions.mockReturnValue(false);
+          await vi.advanceTimersByTimeAsync(1_500);
+          await expect(scan).resolves.toBe(id);
+          expect(countCallsFor(openSpy, filePath)).toBe(1);
+        });
+
         it('reads a complete first line that is not JSON once, however many passes follow', async () => {
           const filePath = path.join(sessionsDir, 'rollout-2026-01-01T00-00-00-7a7a7a7a-8b8b-4c9c-8dad-bebebebebebe.jsonl');
           fs.writeFileSync(filePath, 'this is not json\n');
@@ -2065,6 +2086,40 @@ describe('Codex Adapter', () => {
           await vi.advanceTimersByTimeAsync(10_000);
 
           expect([...capturedIds]).toEqual([[owner, rolloutId]]);
+        });
+
+        // GitHub #1291. The older terminal's scan meets the newer one's rollout first, inside its
+        // own window. It used to take that match, drop it, and stop.
+        it('never takes the newer terminal\'s rollout, and still gets its own, when they started 18 s apart', async () => {
+          const olderRolloutId = 'dfdfdfdf-e0e0-41f1-8202-131313131313';
+          const prompted = new Set<string>();
+          manager = new SessionIdManager({
+            hasAgentSessionId: (sessionId) => capturedIds.has(sessionId),
+            notifyAgentSessionId: (sessionId, capturedId) => { capturedIds.set(sessionId, capturedId); },
+            sessionExists: (sessionId) => openTerminals.has(sessionId),
+            agentSessionIdOf: (sessionId) => capturedIds.get(sessionId) ?? null,
+            claimedSessionIdsBesides: (sessionId) => new Set(
+              [...capturedIds].filter(([holder]) => holder !== sessionId).map(([, claimedId]) => claimedId),
+            ),
+            mayHaveBeenPrompted: (sessionId) => prompted.has(sessionId),
+          });
+          const startedAtMs = Date.now();
+          openTerminal(olderTerminal);
+          await vi.advanceTimersByTimeAsync(18_000);
+          openTerminal(newerTerminal);
+          await vi.advanceTimersByTimeAsync(10_000);
+          // Both were typed into, so only the stamps tell the rollouts apart.
+          prompted.add(olderTerminal);
+          prompted.add(newerTerminal);
+          codexWritesRollout(new Date(startedAtMs + 18_300));
+          await vi.advanceTimersByTimeAsync(10_000);
+          expect([...capturedIds]).toEqual([]);
+
+          const olderPath = writeRollout(olderRolloutId, cwd, new Date(startedAtMs + 300));
+          const now = new Date();
+          fs.utimesSync(olderPath, now, now);
+          await vi.advanceTimersByTimeAsync(10_000);
+          expect(Object.fromEntries(capturedIds)).toEqual({ [olderTerminal]: olderRolloutId, [newerTerminal]: rolloutId });
         });
       });
     });

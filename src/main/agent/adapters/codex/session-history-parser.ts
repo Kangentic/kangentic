@@ -83,13 +83,18 @@ export class CodexSessionHistoryParser {
    * its name, so a scan that runs this long never takes a sibling's. Each file
    * is stat'd and read at most once per scan: one ruled out by its age or its
    * complete first line stays ruled out, since neither changes, and only a first
-   * line with no newline yet is read again. A rollout stamped past the current
-   * bound is not ruled out: the line's time can arrive after the file does, so
-   * its stamp is kept and tested again on each pass without a read. A poll over
-   * a full day's folder then costs one readdir per folder.
+   * line with no newline yet is read again. A rollout this spawn may have made is
+   * kept with its stamp and tested again on each pass without a read, because the
+   * answer can change: the line's time can arrive after a file stamped past the
+   * current bound does, and a sibling that could own the file can get its own id.
+   * A poll over a full day's folder then costs one readdir per folder.
    *
-   * Known limitation: two spawns in the same cwd within about a second of each
-   * other could both match. The manager drops such a match
+   * Two spawns in one cwd started close together can both match one rollout. So
+   * the scan asks about each match before it takes it (`mayBeAnotherSessions`,
+   * answered by `SessionIdManager` from the rollout's stamp), and one that may be
+   * another session's is held and asked about again on each pass. It used to
+   * return the match, and the manager dropped it for good (GitHub #1291). A
+   * distro session is given no such question, and its match is checked once
    * (`SessionIdManager.folderMatchConflict`).
    */
   static async captureSessionIdFromFilesystem(options: {
@@ -101,6 +106,7 @@ export class CodexSessionHistoryParser {
     shouldContinue?: () => boolean;
     claimedSessionIds?: () => ReadonlySet<string>;
     typedLineRanAt?: () => Date | null;
+    mayBeAnotherSessions?: (candidate: { agentSessionId: string; startedAt: Date }) => boolean;
   }): Promise<string | null> {
     // A Codex in a WSL distro writes its rollouts in the distro's home and
     // records the cwd it was given, the `/mnt` form of ours.
@@ -110,7 +116,7 @@ export class CodexSessionHistoryParser {
     if (place?.kind === 'ssh') return null;
     const spawnedAtMs = options.spawnedAt.getTime();
     const normalizedCwd = normalizeCwdForCompare(cliPathForTarget(options.cwd, place));
-    const scanState: RolloutScanState = { ruledOut: new Set<string>(), pastCeiling: new Map() };
+    const scanState: RolloutScanState = { ruledOut: new Set<string>(), held: new Map() };
     const maxAttempts = options.maxAttempts ?? Infinity;
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
       // Read each pass: the shell may run the typed line while the scan polls.
@@ -126,7 +132,7 @@ export class CodexSessionHistoryParser {
       };
       // Read each pass: a scan this long can cross UTC midnight.
       const directories = Array.from(new Set([codexSessionsDirForToday(place), codexSessionsDirForYesterday(place)]));
-      const found = findSpawnRollout(directories, matchWindow, scanState, options.claimedSessionIds?.());
+      const found = findSpawnRollout(directories, matchWindow, scanState, options.claimedSessionIds?.(), options.mayBeAnotherSessions);
       if (found) return found;
       if (attempt + 1 >= maxAttempts) return null;
       const delayMs = nextFirstMessageScanDelayMs(spawnedAtMs);
@@ -712,8 +718,13 @@ interface RolloutMatchWindow {
 interface RolloutScanState {
   /** Files that can never be this spawn's, by full path. */
   ruledOut: Set<string>;
-  /** This spawn's rollouts in all but their stamp, which lies past the bound when read: path to id and stamp. */
-  pastCeiling: Map<string, { id: string; createdAtMs: number }>;
+  /** Rollouts this spawn may have made, by folder and floor, that no pass has taken yet: path to id and stamp. */
+  held: Map<string, HeldRollout>;
+}
+
+interface HeldRollout {
+  id: string;
+  createdAtMs: number;
 }
 
 /**
@@ -723,20 +734,23 @@ interface RolloutScanState {
  * Neither changes: a file last written before the floor existed before the
  * spawn, and a complete first line is written once. A first line with no
  * newline yet is read again on the next pass. A claimed id is skipped by its
- * name and not remembered. A rollout that fails only by a stamp past the bound
- * joins `pastCeiling` instead, and is tested again on each pass without a read,
- * because the bound moves once the shell runs the typed line.
+ * name and not remembered. Any other rollout joins `held`, and each pass tests
+ * it again without a read: its stamp against the bound, which moves once the
+ * shell runs the typed line, then `mayBeAnotherSessions`, whose answer changes as
+ * the siblings get their ids.
  */
 function findSpawnRollout(
   directories: readonly string[],
   matchWindow: RolloutMatchWindow,
   scanState: RolloutScanState,
   claimedSessionIds: ReadonlySet<string> | undefined,
+  mayBeAnotherSessions: ((candidate: { agentSessionId: string; startedAt: Date }) => boolean) | undefined,
 ): string | null {
-  const { ruledOut, pastCeiling } = scanState;
-  for (const held of pastCeiling.values()) {
-    if (claimedSessionIds?.has(held.id)) continue;
-    if (held.createdAtMs <= matchWindow.createdCeilMs) return held.id;
+  const { ruledOut, held } = scanState;
+  const isOwn = (rollout: HeldRollout): boolean => rollout.createdAtMs <= matchWindow.createdCeilMs
+    && !mayBeAnotherSessions?.({ agentSessionId: rollout.id, startedAt: new Date(rollout.createdAtMs) });
+  for (const rollout of held.values()) {
+    if (!claimedSessionIds?.has(rollout.id) && isOwn(rollout)) return rollout.id;
   }
   for (const directory of directories) {
     let names: string[];
@@ -752,7 +766,7 @@ function findSpawnRollout(
       const candidateId = nameMatch[1];
       if (claimedSessionIds?.has(candidateId)) continue;
       const filePath = path.join(directory, name);
-      if (ruledOut.has(filePath) || pastCeiling.has(filePath)) continue;
+      if (ruledOut.has(filePath) || held.has(filePath)) continue;
       let mtimeMs: number;
       try {
         mtimeMs = fs.statSync(filePath).mtimeMs;
@@ -768,17 +782,18 @@ function findSpawnRollout(
       if (read.kind === 'pending') continue;
       const meta = read.kind === 'meta' ? read.meta : null;
       // A subagent's rollout: its id would resume the child, not the session.
-      const ownSpawnByAllButCeiling = meta !== null
+      const mayBeThisSpawns = meta !== null
         && meta.id === candidateId
         && !meta.isSubagent
         && normalizeCwdForCompare(meta.cwd) === matchWindow.normalizedCwd
         && meta.createdAtMs >= matchWindow.createdFloorMs;
-      if (!ownSpawnByAllButCeiling) {
+      if (!mayBeThisSpawns) {
         ruledOut.add(filePath);
         continue;
       }
-      if (meta.createdAtMs <= matchWindow.createdCeilMs) return candidateId;
-      pastCeiling.set(filePath, { id: candidateId, createdAtMs: meta.createdAtMs });
+      const rollout: HeldRollout = { id: candidateId, createdAtMs: meta.createdAtMs };
+      held.set(filePath, rollout);
+      if (isOwn(rollout)) return candidateId;
     }
   }
   return null;

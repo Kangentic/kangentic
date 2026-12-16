@@ -386,6 +386,44 @@ describe('a session whose id the capture window did not see', () => {
     expect(claimedSessionIdsBesides('no-such-session')).toEqual(new Set());
   });
 
+  // The folder scan takes a file only once no prompted sibling could own it, so a prompt this
+  // answer misses hands one terminal another's conversation (GitHub #1291).
+  describe('whether a session may have been prompted, as the id manager asks it', () => {
+    function askedOf(manager: SessionManager): (sessionId: string) => boolean {
+      const { sessionIdManager } = manager as unknown as { sessionIdManager: { callbacks: SessionIdManagerCallbacks } };
+      const mayHaveBeenPrompted = sessionIdManager.callbacks.mayHaveBeenPrompted;
+      if (!mayHaveBeenPrompted) throw new Error('SessionManager passes no prompted callback');
+      return mayHaveBeenPrompted;
+    }
+
+    it('is no only for a session started with no prompt that nothing has gone into', async () => {
+      const manager = makeManager();
+      const sessionId = await spawnAgentSession(manager, 'none');
+      expect(askedOf(manager)(sessionId)).toBe(false);
+    });
+
+    it.each([
+      { what: 'a person typed', act: (manager: SessionManager, sessionId: string) => manager.markUserInput(sessionId) },
+      { what: 'Kangentic typed a command', act: (manager: SessionManager, sessionId: string) => manager.markSystemSubmit(sessionId) },
+      { what: 'a hook reported a prompt', act: (manager: SessionManager, sessionId: string) => ingestAgentEvent(manager, sessionId, EventType.Prompt) },
+    ])('is yes once $what', async ({ act }) => {
+      const manager = makeManager();
+      const sessionId = await spawnAgentSession(manager, 'none');
+      act(manager, sessionId);
+      expect(askedOf(manager)(sessionId)).toBe(true);
+    });
+
+    it.each(['command_line', 'typed', undefined] as const)('is yes for an opening prompt of %s', async (openingPrompt) => {
+      const manager = makeManager();
+      const sessionId = await spawnAgentSession(manager, openingPrompt);
+      expect(askedOf(manager)(sessionId)).toBe(true);
+    });
+
+    it('is yes for a session whose row is gone', () => {
+      expect(askedOf(makeManager())('no-such-session')).toBe(true);
+    });
+  });
+
   describe('the ids other sessions claimed', () => {
     type ClaimInternals = {
       claimedSessionIdsBesides(session: ManagedSession): ReadonlySet<string>;

@@ -960,6 +960,14 @@ export class SessionManager extends EventEmitter {
         return session ? this.claimedSessionIdsBesides(session) : new Set<string>();
       },
       typedLineRanAt: (id) => this.registry.get(id)?.agentOutputAt ?? null,
+      mayHaveBeenPrompted: (id) => {
+        const session = this.registry.get(id);
+        // A row that is gone, or a spawn that did not say how its prompt went in, proves nothing.
+        if (!session || session.openingPrompt !== 'none') return true;
+        return session.hasUserInput === true
+          || session.hasSystemSubmit === true
+          || typeof session.promptObservedAt === 'number';
+      },
       onCaptureWindowPassed: (id) => {
         const session = this.registry.get(id);
         if (!session) return;
