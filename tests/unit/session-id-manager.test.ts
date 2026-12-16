@@ -599,12 +599,9 @@ describe('SessionIdManager', () => {
     let outcomes: Array<{ sessionId: string; filesystemScan: string }>;
     let judged: SessionIdManager;
 
-    beforeEach(() => {
-      files = [];
-      prompted = new Set();
-      spawnedAtOf = new Map();
-      outcomes = [];
-      judged = new SessionIdManager({
+    /** `typedLineRanAt` is left out unless a test gives one, as for a manager that reads every launch as the spawn. */
+    function makeJudged(typedLineRanAt?: (sessionId: string) => number | null): SessionIdManager {
+      return new SessionIdManager({
         hasAgentSessionId: (id) => capturedIds.has(id),
         notifyAgentSessionId: (id, capturedId, source) => {
           capturedIds.set(id, capturedId);
@@ -613,9 +610,19 @@ describe('SessionIdManager', () => {
         sessionExists: (id) => existingSessions.has(id),
         agentSessionIdOf: (id) => capturedIds.get(id) ?? null,
         claimedSessionIdsBesides: (id) => new Set([...capturedIds].filter(([holder]) => holder !== id).map(([, held]) => held)),
-        mayHaveBeenPrompted: (id) => prompted.has(id),
+        // As SessionManager answers it: a row that is gone proves nothing, so it reads as prompted.
+        mayHaveBeenPrompted: (id) => !existingSessions.has(id) || prompted.has(id),
+        typedLineRanAt,
         onCaptureOutcome: (sessionId, outcome) => { outcomes.push({ sessionId, filesystemScan: outcome.filesystemScan }); },
       });
+    }
+
+    beforeEach(() => {
+      files = [];
+      prompted = new Set();
+      spawnedAtOf = new Map();
+      outcomes = [];
+      judged = makeJudged();
     });
 
     async function pollFiles(options: ScanOptions): Promise<string | null> {
@@ -1068,6 +1075,31 @@ describe('SessionIdManager', () => {
       files.push({ id: 'a-id', stampedAt: Date.now() + offsetMs });
       await vi.advanceTimersByTimeAsync(5_000);
       expect([...capturedIds]).toEqual(taken ? [['a', 'a-id']] : []);
+    });
+
+    // A closed sibling's row is gone, so when its shell ran the typed line is what was read at the
+    // close. A slow shell launches its agent long after the spawn, close to a session started then.
+    it.each([
+      { line: 'ran 100 s after its spawn', lineRanAfterMs: 100_000, closedAfterMs: 130_000 },
+      // It launched by its close, if at all, however long the scan goes on after that.
+      { line: 'was never seen to run', lineRanAfterMs: null, closedAfterMs: 105_000 },
+    ])('never takes the file of a closed sibling whose line $line', async ({ lineRanAfterMs, closedAfterMs }) => {
+      const lineRanAt = new Map<string, number>();
+      judged = makeJudged((sessionId) => (existingSessions.has(sessionId) ? lineRanAt.get(sessionId) ?? null : null));
+      const startedAt = Date.now();
+      startCodex('b');
+      prompted.add('b');
+      await vi.advanceTimersByTimeAsync(100_000);
+      startCodex('a');
+      prompted.add('a');
+      if (lineRanAfterMs !== null) lineRanAt.set('b', startedAt + lineRanAfterMs);
+      await vi.advanceTimersByTimeAsync(closedAfterMs - 100_000);
+      close('b');
+      // Past the time a line is still watched for, counted from b's spawn.
+      await vi.advanceTimersByTimeAsync(20_000);
+      files.push({ id: 'b-id', stampedAt: startedAt + 100_300 });
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect([...capturedIds]).toEqual([]);
     });
 
     // A distro's clock can drift from this computer's, so a stamp there cannot be compared.
