@@ -4,6 +4,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LocalArtifact } from '../../src/shared/types';
+import { END_ENTRANCES_SCRIPT } from '../../src/main/artifacts/local/board-frames';
 
 const page = vi.hoisted(() => ({
   height: 0,
@@ -27,6 +28,8 @@ const page = vi.hoisted(() => ({
   /** What the board frame answers when asked whether it is drawn: false for a page with scripts of its own. */
   drawn: (async () => true) as () => Promise<boolean>,
   videosLoaded: (async () => true) as (script: string) => Promise<unknown>,
+  /** What the board frame was asked, in order: to end its entrance animations, and whether it is drawn. */
+  settling: [] as string[],
   /** The script text the board frame was asked to run. */
   selectorScripts: [] as string[],
   /** Hidden pages held right now, and the most held at once. */
@@ -73,7 +76,11 @@ const drawOn = vi.hoisted(() => async (
     const boardFrame = {
       url: page.boardFrameUrl,
       executeJavaScript: async (script: string) => {
-        if (script.includes('document.fonts.ready')) return page.drawn();
+        if (script === END_ENTRANCES_SCRIPT) return void page.settling.push('ended');
+        if (script.includes('document.fonts.ready')) {
+          page.settling.push('drawn');
+          return page.drawn();
+        }
         if (script.includes("querySelectorAll('video')")) return page.videosLoaded(script);
         page.selectorScripts.push(script);
         return page.selectorAnswer;
@@ -195,6 +202,13 @@ describe('artifactStill', () => {
       page.videosLoaded = async () => true;
       vi.useRealTimers();
     }
+  });
+
+  // A board that slid in for longer than a picture waits was pictured on its way, and cut short.
+  it('ends a board\'s entrance animations before it asks whether the board is drawn', async () => {
+    page.settling = [];
+    await takePicture('800');
+    expect(page.settling).toEqual(['ended', 'drawn']);
   });
 
   // The loading circle belongs to a video's controls and turns on after the video has loaded, so it was in every picture of one.

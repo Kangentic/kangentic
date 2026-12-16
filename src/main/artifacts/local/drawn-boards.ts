@@ -8,7 +8,7 @@
 
 import type { WebContents } from 'electron';
 import { isRecord } from '../../../shared/artifacts/canvas-manifest';
-import { frameAt, within } from './board-frames';
+import { END_ENTRANCES_SCRIPT, frameAt, within } from './board-frames';
 
 /** A stylesheet of the board, in the page's order: one written on the page, or one it links. */
 export interface DrawnStyle {
@@ -196,6 +196,8 @@ export async function readBoards(guest: WebContents, expected: number, nonce: st
     if (Date.now() > deadline) return null;
     await delay(LAYOUT_POLL_MS);
   }
+  const boardFrames = guest.mainFrame.framesInSubtree.filter((frame) => frame !== guest.mainFrame);
+  await Promise.all(boardFrames.map((frame) => within(SETTLE_MS, () => frame.executeJavaScript(END_ENTRANCES_SCRIPT))));
   await delay(SETTLE_MS);
   const frames: unknown = await guest.executeJavaScript(READ_FRAMES_SCRIPT);
   if (!Array.isArray(frames) || frames.length !== expected) return null;

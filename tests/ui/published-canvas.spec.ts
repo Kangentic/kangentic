@@ -264,6 +264,17 @@ test.describe('A published canvas', () => {
     expect(flat.map((board) => board !== null)).toEqual([false, false, false, false, false, false, false, true, true]);
   });
 
+  test('takes a board that slides into place at rest, however long it takes to arrive', async ({ page }) => {
+    const files = {
+      'canvas.json': Buffer.from(JSON.stringify({ boards: [{ file: 'slides.html', title: 'Slides', width: 400 }] })),
+      'slides.html': Buffer.from(`<!doctype html><html><head><style>@keyframes slide { from { transform: translateY(-400px) } }
+        body { margin: 0 } div { height: 900px; animation: slide 60s }</style></head><body><div>Arrives</div></body></html>`),
+    };
+    await serveVersion(page, files);
+    const [read] = await readThroughViewer(page, 1);
+    expect(read.height).toBe(900);
+  });
+
   test('as one page shows every board under its title, and fits a narrow window', async ({ page }) => {
     test.setTimeout(30_000);
     const boards = [{ file: 'a b.html', title: 'First <one>', width: 900, height: 300 }, { file: 'c.html', title: 'Second', width: 400, height: 200.4 }];
