@@ -410,7 +410,8 @@ test.describe('Artifacts view', () => {
   test.describe('opening a link (#1470)', () => {
     const FIRST = 'https://example.com/first';
     const SECOND = 'https://example.com/second';
-    const opening = (page: Page) => page.getByTestId('artifact-link-opening');
+    const PASTED = 'https://example.com/pasted';
+    const opening =(page: Page) => page.getByTestId('artifact-link-opening');
     const spinner = (page: Page) => page.getByTestId('artifact-link-spinner');
     const overview = (page: Page) => page.getByTestId('artifacts-view-overview');
     const live = (page: Page) => page.getByTestId('artifact-live-link');
@@ -719,6 +720,11 @@ test.describe('Artifacts view', () => {
         await expect(overview(page)).toBeVisible();
         await expect(opening(page)).toHaveCount(0);
       });
+
+      await test.step('the link did not take the place of the artifact left before it, which forward opens', async () => {
+        await overview(page).dispatchEvent('mouseup', { button: 4, bubbles: true });
+        await expect(page.getByTestId('artifact-version-chip')).toBeVisible();
+      });
     });
 
     test('a live page that goes with its window is not loaded again when the window reopens', async () => {
@@ -752,8 +758,14 @@ test.describe('Artifacts view', () => {
           id: 'art-good', taskId: 'task-art', name: 'Second page', kind: 'page',
           original: { kind: 'web', url: SECOND, file: 'index.html', bytes: 10, savedAt: '2026-12-01T10:00:00.000Z' },
           versions: [], nextVersion: 1, createdAt: '2026-12-01T10:00:00.000Z', updatedAt: '2026-12-01T10:00:00.000Z',
+        }, {
+          // A link the person pasted, so no task link carries it: its record has a card of its own.
+          id: 'art-pasted', taskId: 'task-art', name: 'Sign in', kind: 'page',
+          original: { kind: 'web', url: PASTED, file: 'index.html', bytes: 10, savedAt: '2026-12-01T10:00:00.000Z', standIn: true },
+          versions: [], nextVersion: 1, createdAt: '2026-12-01T10:00:00.000Z', updatedAt: '2026-12-01T10:00:00.000Z',
         }],
       });
+      const ownCard = page.getByTestId('artifacts-view-card');
 
       // The good copy is taken again as before, so once it is, the old one had its turn and was passed over.
       await expect.poll(() => page.evaluate(() => ((window as unknown as { __mockRetakeOriginalCalls?: { artifactId: string }[] }).__mockRetakeOriginalCalls ?? []).map((call) => call.artifactId))).toEqual(['art-good']);
@@ -766,7 +778,18 @@ test.describe('Artifacts view', () => {
       await expect(page.getByTestId('artifacts-view-name')).toBeVisible();
       expect(await copiesAsked(page)).toEqual([FIRST]);
       // It is filled in where it was: no second card, no second record.
-      expect(await listed(page)).toBe(2);
+      expect(await listed(page)).toBe(3);
+
+      await test.step('one with a card of its own shows no picture or age either, and its click tries the link', async () => {
+        await page.getByTestId('artifacts-view-back').click();
+        await expect(ownCard).toContainText('Sign in');
+        await expect(ownCard.getByTestId('artifact-card-age')).toHaveCount(0);
+        await expect(ownCard.getByTestId('artifact-card-still')).toHaveCount(0);
+        await ownCard.click();
+        await expect(page.getByTestId('artifacts-view-name')).toContainText('Sign in');
+        expect(await copiesAsked(page)).toEqual([FIRST, PASTED]);
+        expect(await listed(page)).toBe(3);
+      });
     });
   });
 
