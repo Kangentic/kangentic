@@ -112,19 +112,19 @@ describe('withBoardHeightReporter', () => {
       // An 800 frame holding a card that ends at 150, a badge placed below it, and an empty script.
       const page = { ...box(800, 800), getElementsByTagName: () => [box(150, 120), box(196, 20), box(0, 0)] };
       const { posted, observed } = report(page);
-      expect(posted).toEqual([{ kngBoardHeight: 224 }]);
+      expect(posted).toEqual([{ kngBoardHeight: 224 }, { kngBoardColor: null }]);
       expect(observed).toContain(page);
     });
 
     it('ignores a height the drawing set on its body', () => {
       // An agent's `body { height: 620px }` above a drawing that ends at 300.
       const page = { ...box(620, 620), getElementsByTagName: () => [box(300, 260)] };
-      expect(report(page).posted).toEqual([{ kngBoardHeight: 328 }]);
+      expect(report(page).posted).toEqual([{ kngBoardHeight: 328 }, { kngBoardColor: null }]);
     });
 
     it('is the body itself when nothing in it has a height', () => {
       const page = { ...box(400, 400), getElementsByTagName: () => [box(0, 0)] };
-      expect(report(page).posted).toEqual([{ kngBoardHeight: 400 }]);
+      expect(report(page).posted).toEqual([{ kngBoardHeight: 400 }, { kngBoardColor: null }]);
     });
   });
 
@@ -155,8 +155,8 @@ describe('withBoardHeightReporter', () => {
       { documentElement: { scrollHeight: 100 } },
     );
     listeners.get('keydown')?.({ key: 'Escape', isComposing: false });
-    // The height post on start, then the Escape gesture: both to the origin exactly as given.
-    expect(targets).toEqual([hostile, hostile]);
+    // The height and the color on start, then the Escape gesture: all to the origin exactly as given.
+    expect(targets).toEqual([hostile, hostile, hostile]);
   });
 
   it('posts only to the server origin and only from a framed page', () => {

@@ -73,23 +73,26 @@ export function boardHeightReporter(origin: string): string {
     + 'const box=boxOf(parent,boxes);'
     + 'if(!box.holds&&(position===\'fixed\'||(position===\'absolute\'&&box.position===\'static\')))continue;'
     + 'bottom=Math.min(bottom,box.edge);position=box.position;}return bottom;};';
-  const measure = boxOf + shownBottom + 'let wide=[];const measure=()=>{wide=[];const body=document.body;if(!body)return document.documentElement.scrollHeight;'
+  const measure = boxOf + shownBottom + 'const measure=()=>{const wide=[];const body=document.body;if(!body)return{bottom:document.documentElement.scrollHeight,wide};'
     + 'const widen=(element,box)=>{if(box.top+window.scrollY<=1&&box.left<=1&&box.right>=window.innerWidth-1)wide.push([element,box.bottom+window.scrollY]);};widen(body,body.getBoundingClientRect());'
     + 'const style=getComputedStyle(body);let bottom=-1;const boxes=new Map();'
     + 'for(const element of body.getElementsByTagName(\'*\')){const box=element.getBoundingClientRect();widen(element,box);if(box.height>0&&box.bottom>bottom)bottom=Math.max(bottom,shownBottom(element,body,box.bottom,bottom,boxes));}'
     + 'bottom=bottom<0?body.getBoundingClientRect().bottom:bottom+(parseFloat(style.paddingBottom)||0)+(parseFloat(style.borderBottomWidth)||0);'
-    + 'return bottom+(parseFloat(style.marginBottom)||0)+window.scrollY;};';
-  // The color that fills the page: an opaque background on the innermost element that covers the
-  // whole page, since that one is drawn last, else the page's own. Null when neither is there, or
-  // when a fill leaves part of the page uncovered, and the box behind the board stays white. An
-  // image over the color changes nothing: a dot grid on a dark board is still a dark board.
-  // `wide` is what `measure` found at the page's top, from one side to the other.
+    + 'return{bottom:bottom+(parseFloat(style.marginBottom)||0)+window.scrollY,wide};};';
+  // The color that fills the page: the opaque background of the last element in the page's order
+  // that covers the whole page, since a later one is usually drawn over an earlier one, else the
+  // page's own. Null when neither is there, or when a fill leaves part of the page uncovered, and
+  // the box behind the board stays white. An image over the color changes nothing: a dot grid on a
+  // dark board is still a dark board. `wide` is what `measure` found at the page's top, from one
+  // side to the other.
   const fillColor = 'const solid=(element)=>{const color=getComputedStyle(element).backgroundColor||\'\';return color&&!color.startsWith(\'rgba(\')&&!color.includes(\'/\')?color:null;};'
-    + 'const fillColor=(height)=>{if(!document.body)return null;for(const [element,bottom] of wide.reverse()){if(bottom<height-1)continue;'
+    + 'const fillColor=(height,wide)=>{if(!document.body)return null;for(const [element,bottom] of wide.reverse()){if(bottom<height-1)continue;'
     + 'const color=solid(element);if(color&&element.checkVisibility?.({opacityProperty:true,visibilityProperty:true})!==false)return color;}'
     + 'return solid(document.documentElement)||solid(document.body);};';
-  const post = `let last=-1;let lastColor=null;const post=()=>{const measured=measure();const height=Math.ceil(measured);if(height!==last){last=height;window.parent.postMessage({kngBoardHeight:height},${target});}`
-    + `const color=fillColor(measured);if(color!==lastColor){lastColor=color;window.parent.postMessage({kngBoardColor:color},${target});}};`;
+  // The first color is always sent, null too: a frame that went to another page still has the last
+  // page's color behind it.
+  const post = `let last=-1;let lastColor;const post=()=>{const {bottom,wide}=measure();const height=Math.ceil(bottom);if(height!==last){last=height;window.parent.postMessage({kngBoardHeight:height},${target});}`
+    + `const color=fillColor(bottom,wide);if(color!==lastColor){lastColor=color;window.parent.postMessage({kngBoardColor:color},${target});}};`;
   return `<script>(()=>{if(window.parent===window)return;${measure}${fillColor}${post}const observer=new ResizeObserver(post);observer.observe(document.documentElement);if(document.body)observer.observe(document.body);addEventListener('load',post);post();${gestures}})();</script>`;
 }
 

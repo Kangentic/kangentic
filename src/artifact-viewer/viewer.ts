@@ -917,6 +917,7 @@ function colorFrameBox(frameBox: HTMLElement, color: unknown): void {
 }
 
 window.addEventListener('message', (event) => {
+  // A color is a message of its own, and says nothing about the layout.
   const colored = isRecord(event.data) && 'kngBoardColor' in event.data
     ? [...mounted, ...(beside ? [beside] : [])].find((candidate) => candidate.frame.contentWindow === event.source)
     : undefined;
