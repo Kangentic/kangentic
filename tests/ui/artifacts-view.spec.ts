@@ -405,6 +405,34 @@ test.describe('Artifacts view', () => {
       await expect(overlay).toHaveCount(0);
       await expect.poll(shows).toBeGreaterThan(settled);
     });
+
+    await test.step('the mouse back button in the page goes through its own history first, then leaves live', async () => {
+      // The page takes the mouse, so main sends the press back, as it does for a Browser pane.
+      const pressBack = (guestId: number) => page.evaluate((webContentsId) => {
+        const { __mockBrowser } = window as unknown as { __mockBrowser: { emitGuestMouseButton: (id: number, button: string, phase: string, at: number) => void } };
+        const at = Date.now();
+        __mockBrowser.emitGuestMouseButton(webContentsId, 'back', 'down', at);
+        __mockBrowser.emitGuestMouseButton(webContentsId, 'back', 'up', at + 40);
+      }, guestId);
+      const pagesBack = () => page.evaluate(() => (window as unknown as { __livePagesBack: number }).__livePagesBack);
+      await goLive();
+      await page.evaluate(() => {
+        const counted = window as unknown as { __livePagesBack: number };
+        counted.__livePagesBack = 0;
+        const element = document.querySelector('[data-testid="artifact-live-link-webview"]');
+        Object.assign(element as HTMLElement, { canGoBack: () => counted.__livePagesBack === 0, goBack: () => { counted.__livePagesBack += 1; } });
+      });
+      // Another guest's press is not this page's.
+      await pressBack(7);
+      expect(await pagesBack()).toBe(0);
+      await pressBack(GUEST_ID);
+      await expect.poll(pagesBack).toBe(1);
+      await expect(overlay).toBeVisible();
+      await pressBack(GUEST_ID);
+      await expect(overlay).toHaveCount(0);
+      expect(await pagesBack()).toBe(1);
+      await expect(page.getByTestId('task-detail-dialog')).toBeVisible();
+    });
   });
 
   test.describe('opening a link (#1470)', () => {
@@ -441,6 +469,14 @@ test.describe('Artifacts view', () => {
     }, [url, ending] as const);
     const copiesAsked = (page: Page) => page.evaluate(() => ((window as unknown as LinkWindow).__mockSnapshotOriginalCalls ?? []).map((call) => call.url));
     const listed = (page: Page) => page.evaluate(async (projectId) => (await window.electronAPI.localArtifacts.list('task-art', projectId)).length, PROJECT_ID);
+
+    /** The live page as Electron reports it: the link loading, then each `later` event. */
+    const livePageEvents = (page: Page, later: { name: string; isMainFrame?: boolean }[] = []) => page.getByTestId('artifact-live-link-webview').evaluate((element, events) => {
+      for (const { name, ...details } of [{ name: 'did-navigate' }, { name: 'did-stop-loading' }, ...events]) {
+        element.dispatchEvent(Object.assign(new Event(name), details));
+      }
+    }, later);
+    const SIGN_IN = [{ name: 'did-navigate' }, { name: 'did-stop-loading' }];
 
     const LINKS_SCRIPT = `window.__mockPreConfigure(function (state) {
       state.tasks.find(function (task) { return task.id === 'task-art'; }).artifacts = ${JSON.stringify([
@@ -512,7 +548,7 @@ test.describe('Artifacts view', () => {
       });
     });
 
-    test('a link that can\'t be opened shows its live page, and leaving it copies once more', async () => {
+    test('a link that can\'t be opened shows its live page, and leaving it copies again only once the page has moved', async () => {
       test.setTimeout(45_000);
       const page = await openLinkedTask();
       await plan(page, FIRST, { unopened: true });
@@ -525,19 +561,41 @@ test.describe('Artifacts view', () => {
         expect(await listed(page)).toBe(0);
       });
 
-      await test.step('Escape with no sign-in goes to the overview and stays there', async () => {
+      await test.step('the app\'s own surface covers the page until it has loaded, so no white box shows', async () => {
+        await expect(page.getByTestId('artifact-live-link-loading')).toBeVisible();
+        // A frame inside the page that moves is not the page moving.
+        await livePageEvents(page, [{ name: 'did-navigate-in-page', isMainFrame: false }]);
+        await expect(page.getByTestId('artifact-live-link-loading')).toHaveCount(0);
+      });
+
+      await test.step('Escape from a page only looked at goes straight to the overview, with no second copy', async () => {
+        // Held, so a copy asked for here would keep its spinner up.
+        await hold(page, FIRST);
         await page.keyboard.press('Escape');
         await expect(overview(page)).toBeVisible();
-        expect(await copiesAsked(page)).toEqual([FIRST, FIRST]);
+        expect(await copiesAsked(page)).toEqual([FIRST]);
         await expect(live(page)).toHaveCount(0);
         await expect(page.getByTestId('task-detail-dialog')).toBeVisible();
         await expect(linkCard(page, FIRST).getByTestId('artifact-card-age')).toHaveCount(0);
         expect(await listed(page)).toBe(0);
       });
 
+      await test.step('leaving one that moved copies once more, and one still not opened ends on the overview', async () => {
+        await plan(page, FIRST, { unopened: true });
+        await linkCard(page, FIRST).click();
+        await expect(live(page)).toBeVisible();
+        await livePageEvents(page, [{ name: 'did-navigate-in-page', isMainFrame: true }]);
+        await page.keyboard.press('Escape');
+        await expect(overview(page)).toBeVisible();
+        await expect(live(page)).toHaveCount(0);
+        expect(await copiesAsked(page)).toEqual([FIRST, FIRST, FIRST]);
+        expect(await listed(page)).toBe(0);
+      });
+
       await test.step('leaving it after a sign-in shows the spinner, then the copied artifact', async () => {
         await linkCard(page, FIRST).click();
         await expect(live(page)).toBeVisible();
+        await livePageEvents(page, SIGN_IN);
         await hold(page, FIRST);
         await page.getByTestId('artifact-live-link-chip').click();
         await expect(live(page)).toHaveCount(0);
@@ -651,6 +709,7 @@ test.describe('Artifacts view', () => {
         expect(await page.evaluate(() => (window as unknown as { __windowCloses: number }).__windowCloses)).toBe(0);
         await linkCard(page, FIRST).click();
         await expect(live(page)).toBeVisible();
+        await livePageEvents(page, SIGN_IN);
         await plan(page, FIRST, {});
         await page.getByTestId('artifact-live-link-chip').click();
         await expect(page.getByTestId('artifacts-view-name')).toContainText('First page');
