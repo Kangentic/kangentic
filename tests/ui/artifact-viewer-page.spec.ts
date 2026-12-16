@@ -679,11 +679,28 @@ test.describe('Canvas viewer page', () => {
       await route.fulfill({ status: 200, contentType: CONTENT_TYPES['.html'], body: BOARD_HTML });
     });
     const leaving = page.locator('section.board[data-leaving]');
-    await showVersion(page, { version: 2, kind: 'canvas' });
-    expect(await leaving.count()).toBe(2);
+    const arriving = page.locator('section.board:not([data-leaving])');
+    // Boards shorter than the height a board waits at.
+    for (const index of [0, 1]) await postFromFrame(await boardFrame(page, index), { kngBoardHeight: 120 });
+    await expect(page.locator('html')).toHaveAttribute('data-viewer-state', 'laid-out');
+    const before = await currentView(page);
+    expect(before.fit).toBeTruthy();
+    // Read in the same turn as the show: the viewer holds the version before for 1.5 s at most.
+    const during = await page.evaluate(async (view) => {
+      const viewer = (window as unknown as { __kngViewer: { show(request: unknown): Promise<unknown>; getView(): unknown } }).__kngViewer;
+      await viewer.show({ version: 2, kind: 'canvas', view });
+      const opacities = (selector: string) => [...document.querySelectorAll(selector)].map((board) => getComputedStyle(board).opacity);
+      return { leaving: opacities('section.board[data-leaving]'), arriving: opacities('section.board:not([data-leaving])'), view: viewer.getView() };
+    }, before);
+    // The next one waits at a height nobody measured yet, on white. Shown, it stuck out below a
+    // shorter board, and a fit that counted it zoomed the canvas out and back.
+    expect(during).toEqual({ leaving: ['1', '1'], arriving: ['0', '0'], view: before });
     release();
     await expect(leaving).toHaveCount(0);
     await expect(page.locator('section.board')).toHaveCount(2);
+    for (const board of await arriving.all()) await expect(board).toHaveCSS('opacity', '1');
+    // Drawn now, so the fit takes their size.
+    await expect.poll(() => currentView(page)).not.toEqual(before);
   });
 
   test('a note shows its number on each element it picked and on its drawing', async ({ page }) => {
