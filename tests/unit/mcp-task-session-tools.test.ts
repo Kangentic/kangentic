@@ -189,6 +189,8 @@ interface ToolConfig {
   description?: string;
   inputSchema?: {
     shape: Record<string, { description: string | undefined }>;
+    /** The SDK parses a call's arguments with this, which drops any it does not name. */
+    parse: (args: unknown) => Record<string, unknown>;
   };
 }
 
@@ -1889,5 +1891,32 @@ describe('kangentic_update_backlog_item attachments wiring', () => {
     expect(mockWithProject).toHaveBeenCalledOnce();
     const [, passedSelector] = mockWithProject.mock.calls[0];
     expect(passedSelector).toBe('Beta');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The session tools that can read a task's Design agent in place of its own
+// agent. design-agent-session-lookup.test.ts covers the handlers underneath,
+// which it calls directly, so only this sees the tool layer drop `agent`, and
+// an agent asking for the design conversation then gets its task's own.
+// ---------------------------------------------------------------------------
+
+describe('the session tools that read a task\'s Design agent', () => {
+  it.each([
+    ['kangentic_get_transcript', 'get_transcript', mockCallHandler],
+    ['kangentic_get_session_files', 'get_session_files', mockRunHandler],
+    ['kangentic_get_session_events', 'get_session_events', mockRunHandler],
+  ])('%s hands `agent` from the parsed arguments to %s', async (toolName, handlerName, handlerSpy) => {
+    vi.clearAllMocks();
+    const server = makeFakeServer();
+    registerSessionTools(server as never, makeResolver());
+    const inputSchema = server.getConfig(toolName).inputSchema;
+    if (!inputSchema) throw new Error(`Tool "${toolName}" has no input schema`);
+
+    await server.getHandler(toolName)(inputSchema.parse({ taskId: '42', agent: 'design' }));
+
+    expect(handlerSpy.mock.calls).toEqual([
+      expect.arrayContaining([handlerName, expect.objectContaining({ taskId: '42', agent: 'design' })]),
+    ]);
   });
 });

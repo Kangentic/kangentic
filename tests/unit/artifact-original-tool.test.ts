@@ -6,13 +6,19 @@
  * The same registration words each artifact tool for the caller's role (#1449), and hands the
  * role to the command, which words the answer. Lose either and a task's own agent is told to
  * draw the design its Design agent draws.
+ *
+ * `kangentic_artifact_picture` answers with the picture beside its words. Lose it on the way out
+ * and the agent reads "It is shown below." with nothing below.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const artifactOriginal = vi.hoisted(() => vi.fn(async (_params: unknown, _context: unknown) => ({ success: true, message: 'saved' })));
 const artifactSave = vi.hoisted(() => vi.fn(async (_params: unknown, _context: unknown) => ({ success: true, message: 'saved' })));
 const captured = vi.hoisted(() => ({ name: 'Checkout', files: [] }));
-vi.mock('../../src/main/agent/commands', () => ({ commandHandlers: { artifact_original: artifactOriginal, artifact_save: artifactSave } }));
+const artifactPicture = vi.hoisted(() => vi.fn(async (_params: unknown, _context: unknown): Promise<{ success: boolean; message: string; picture?: { base64: string; mimeType: string } }> => (
+  { success: true, message: 'Saved the picture.' }
+)));
+vi.mock('../../src/main/agent/commands', () => ({ commandHandlers: { artifact_original: artifactOriginal, artifact_save: artifactSave, artifact_picture: artifactPicture } }));
 vi.mock('../../src/main/artifacts/local/pane-original', () => ({ originalFromPane: vi.fn(async () => ({ ok: true, data: captured })) }));
 
 import { registerArtifactTools } from '../../src/main/agent/mcp-http/artifact-tools';
@@ -65,6 +71,28 @@ describe('the kangentic_artifact_original tool', () => {
     const [params, context] = artifactOriginal.mock.calls[0];
     expect(params).toMatchObject({ artifactId: 'abcdefghijkl', name: 'Checkout page' });
     expect(context).toMatchObject({ callerTaskId: 'task-1', capturedOriginal: captured });
+  });
+});
+
+describe('the kangentic_artifact_picture tool', () => {
+  const picture = () => {
+    const tool = toolOf(registeredFor('drawer'), 'kangentic_artifact_picture');
+    return tool.callback(tool.inputSchema.parse({ artifactId: 'abcdefghijkl' }));
+  };
+
+  it('shows the picture after the words, when the command drew one to show', async () => {
+    artifactPicture.mockResolvedValueOnce({ success: true, message: 'Saved the picture. It is shown below.', picture: { base64: 'aGVsbG8=', mimeType: 'image/png' } });
+
+    expect(await picture()).toEqual({
+      content: [
+        { type: 'text', text: 'Saved the picture. It is shown below.' },
+        { type: 'image', data: 'aGVsbG8=', mimeType: 'image/png' },
+      ],
+    });
+  });
+
+  it('answers in words alone when there is none to show', async () => {
+    expect(await picture()).toEqual({ content: [{ type: 'text', text: 'Saved the picture.' }] });
   });
 });
 

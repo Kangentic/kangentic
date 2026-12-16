@@ -18,6 +18,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { EventEmitter } from 'node:events';
 
 const mocks = vi.hoisted(() => ({
+  publisherDependencies: [] as unknown[],
   publisher: {
     publish: vi.fn(),
     publishing: vi.fn(() => []),
@@ -45,13 +46,17 @@ vi.mock('../../src/main/analytics/analytics', () => ({
 
 vi.mock('../../src/main/artifacts/local/artifact-publish', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/main/artifacts/local/artifact-publish')>()),
-  createArtifactPublisher: () => mocks.publisher,
+  createArtifactPublisher: (dependencies: unknown) => {
+    mocks.publisherDependencies.push(dependencies);
+    return mocks.publisher;
+  },
 }));
 
 import { SessionManager, type TransientTurnEndedPayload, type TurnEndedPayload } from '../../src/main/pty/session-manager';
 import type { ManagedSession, SessionRegistry } from '../../src/main/pty/session-registry';
 import type { SessionTelemetry } from '../../src/main/activity-engine/session-telemetry';
 import { registerArtifactPublishing } from '../../src/main/artifacts/local/artifact-publish-wiring';
+import type { ArtifactPublisherDeps, BoundPublish } from '../../src/main/artifacts/local/artifact-publish';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
 
 interface TurnEndCallback {
@@ -130,5 +135,30 @@ describe('registerArtifactPublishing', () => {
     sessionManager.emit('exit', 'design-1', 0);
     sessionManager.emit('session-removed', 'design-2');
     expect(mocks.publisher.onSessionGone.mock.calls).toEqual([['design-1'], ['design-2']]);
+  });
+
+  // The next Publish updates the same link only from the record's form and file list.
+  it('records what a Publish sent up: its link, its form and its files', async () => {
+    const dependencies = mocks.publisherDependencies.at(-1) as ArtifactPublisherDeps;
+    // No artifact comes back, so the bind ends at its refusal, after the record it asked for.
+    const setPublished = vi.fn(async () => null);
+
+    await expect(dependencies.bind({
+      projectId: 'project-1',
+      taskId: 'task-1',
+      artifactId: 'abcdefghijkl',
+      version: 2,
+      url: 'https://claude.ai/artifact/AbC123',
+      form: 'canvas',
+      files: ['project/canvas.json', 'project/Main.dc.html'],
+      store: { setPublished },
+    } as unknown as BoundPublish)).rejects.toThrow();
+
+    expect(setPublished).toHaveBeenCalledWith('task-1', 'abcdefghijkl', expect.objectContaining({
+      url: 'https://claude.ai/artifact/AbC123',
+      version: 2,
+      form: 'canvas',
+      files: ['project/canvas.json', 'project/Main.dc.html'],
+    }));
   });
 });
