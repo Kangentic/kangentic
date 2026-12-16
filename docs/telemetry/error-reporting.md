@@ -1556,28 +1556,27 @@ in one Sentry org, one triage surface.
     the same terminal, removed about 30 s in, reading `present` from the rollout of a Codex
     started 13 s later in the same folder that had already exited. A second Codex whose id
     nobody captured can still read as this session's, which only moves the answer toward
-    `present`. In that exact case, the same agent in the same folder with a sibling launched
-    within 60 s of this session's span from spawn to launch, or one whose typed line has not run
-    yet and could still launch there (up to the 120 s agent start ceiling), the filesystem scan
-    drops the second Codex's match as ambiguous, so its id can only come from its hook or its
-    output. A launch is
+    `present`. The filesystem scan finds a match ambiguous in that same case: the same agent in the
+    same folder with a sibling launched within 60 s of this session's span from spawn to launch,
+    or one whose typed line has not run yet and could still launch there (up to the 120 s agent
+    start ceiling). What a Codex scan then does with the match is below. A launch is
     when the shell ran the typed line (the session's `agentOutputAt`), or the spawn while that is
     not known. For an agent whose scan can match a session however late it
-    was made (Kimi Code's), the same drop applies at any distance in time when the sibling is still
+    was made (Kimi Code's), the match is dropped at any distance in time when the sibling is still
     scanning for its id, or dropped its own match less than 5 minutes after its spawn
     (`folderMatchConflict` in `src/main/pty/lifecycle/session-id-manager.ts`). Codex's scan also
     waits for a first message, but declares that it only matches a session made near its own launch
     (`filesystemMatchWithinSpawnWindow`), so only the 60 s rule applies to a Codex sibling.
-    That drop was final, and a dropped Codex went on blocking the others, so DESKTOP-36 came back on
-    0.72.0 as five Codex sessions started in one folder in 69 s with no id between them (GitHub
-    #1291). A Codex scan now asks about each rollout before it takes it (`mayBeAnotherSessions`)
-    and waits where its match was dropped, until each sibling inside that 60 s is ruled out: the
-    rollout's stamp is from before the sibling's spawn or after its close, the sibling has another
-    id, or nobody ever prompted it. A sibling closed with no id still counts. Two prompted sessions
-    started together still get no id from the scan, and their
-    `fs_scan` reads `dropped`. A Codex in a WSL distro keeps the final drop, since its clock can
-    drift from this computer's. The store check's
-    match is not cut off at the next spawn in the folder.
+    A Codex match found ambiguous was dropped for good, and a dropped Codex went on blocking the
+    others, so DESKTOP-36 came back on 0.72.0 as five Codex sessions started in one folder in 69 s
+    with no id between them (GitHub #1291). A Codex scan now asks about each rollout before it
+    takes it (`mayBeAnotherSessions`) and waits where its match was dropped, until each sibling
+    inside that 60 s is ruled out: the rollout's stamp is more than 1 s before the sibling's spawn
+    or after its close, the sibling has another id, or nobody ever prompted it. A sibling closed
+    with no id still counts. Two prompted sessions started together still get no id from the scan,
+    and their `fs_scan` reads `dropped`. A Codex in a WSL distro keeps the final drop, since its
+    clock can drift from this computer's. The store check's match is not cut off at the next spawn
+    in the folder.
     A session typed into stamps its `session_meta` at its launch, which a slow shell can put 30 to
     60 s after its spawn (GitHub #1261), so a sibling launched inside that span would hide the
     session's own rollout and drop a real miss.
