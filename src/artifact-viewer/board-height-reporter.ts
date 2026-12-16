@@ -1,10 +1,11 @@
 /**
  * The script every artifact board page carries (#1370). A board is a sandboxed frame with an
  * opaque origin, so the viewer cannot read its height; the board posts it instead, and the
- * viewer takes it only from that board's own frame. Opened on its own (no parent), it does
- * nothing. The loopback server adds it to each HTML file it serves (`artifact-server.ts`), and
- * the web demo's build adds it to the recorded boards it ships (`demo/vite.config.mts`), since a
- * static server adds nothing.
+ * viewer takes it only from that board's own frame. It posts the color that fills the page too,
+ * for the box behind the board (#1467). Opened on its own (no parent), it does nothing. The
+ * loopback server adds it to each HTML file it serves (`artifact-server.ts`), and the web demo's
+ * build adds it to the recorded boards it ships (`demo/vite.config.mts`), since a static server
+ * adds nothing.
  */
 import { MOUSE_BACK_BUTTON } from '../shared/artifacts/artifact-viewer-protocol';
 
@@ -72,12 +73,24 @@ export function boardHeightReporter(origin: string): string {
     + 'const box=boxOf(parent,boxes);'
     + 'if(!box.holds&&(position===\'fixed\'||(position===\'absolute\'&&box.position===\'static\')))continue;'
     + 'bottom=Math.min(bottom,box.edge);position=box.position;}return bottom;};';
-  const measure = boxOf + shownBottom + 'const measure=()=>{const body=document.body;if(!body)return document.documentElement.scrollHeight;'
+  const measure = boxOf + shownBottom + 'let wide=[];const measure=()=>{wide=[];const body=document.body;if(!body)return document.documentElement.scrollHeight;'
+    + 'const widen=(element,box)=>{if(box.top+window.scrollY<=1&&box.left<=1&&box.right>=window.innerWidth-1)wide.push([element,box.bottom+window.scrollY]);};widen(body,body.getBoundingClientRect());'
     + 'const style=getComputedStyle(body);let bottom=-1;const boxes=new Map();'
-    + 'for(const element of body.getElementsByTagName(\'*\')){const box=element.getBoundingClientRect();if(box.height>0&&box.bottom>bottom)bottom=Math.max(bottom,shownBottom(element,body,box.bottom,bottom,boxes));}'
+    + 'for(const element of body.getElementsByTagName(\'*\')){const box=element.getBoundingClientRect();widen(element,box);if(box.height>0&&box.bottom>bottom)bottom=Math.max(bottom,shownBottom(element,body,box.bottom,bottom,boxes));}'
     + 'bottom=bottom<0?body.getBoundingClientRect().bottom:bottom+(parseFloat(style.paddingBottom)||0)+(parseFloat(style.borderBottomWidth)||0);'
     + 'return bottom+(parseFloat(style.marginBottom)||0)+window.scrollY;};';
-  return `<script>(()=>{if(window.parent===window)return;${measure}let last=-1;const post=()=>{const height=Math.ceil(measure());if(height!==last){last=height;window.parent.postMessage({kngBoardHeight:height},${target});}};const observer=new ResizeObserver(post);observer.observe(document.documentElement);if(document.body)observer.observe(document.body);addEventListener('load',post);post();${gestures}})();</script>`;
+  // The color that fills the page: an opaque background on the innermost element that covers the
+  // whole page, since that one is drawn last, else the page's own. Null when neither is there, or
+  // when a fill leaves part of the page uncovered, and the box behind the board stays white. An
+  // image over the color changes nothing: a dot grid on a dark board is still a dark board.
+  // `wide` is what `measure` found at the page's top, from one side to the other.
+  const fillColor = 'const solid=(element)=>{const color=getComputedStyle(element).backgroundColor||\'\';return color&&!color.startsWith(\'rgba(\')&&!color.includes(\'/\')?color:null;};'
+    + 'const fillColor=(height)=>{if(!document.body)return null;for(const [element,bottom] of wide.reverse()){if(bottom<height-1)continue;'
+    + 'const color=solid(element);if(color&&element.checkVisibility?.({opacityProperty:true,visibilityProperty:true})!==false)return color;}'
+    + 'return solid(document.documentElement)||solid(document.body);};';
+  const post = `let last=-1;let lastColor=null;const post=()=>{const measured=measure();const height=Math.ceil(measured);if(height!==last){last=height;window.parent.postMessage({kngBoardHeight:height},${target});}`
+    + `const color=fillColor(measured);if(color!==lastColor){lastColor=color;window.parent.postMessage({kngBoardColor:color},${target});}};`;
+  return `<script>(()=>{if(window.parent===window)return;${measure}${fillColor}${post}const observer=new ResizeObserver(post);observer.observe(document.documentElement);if(document.body)observer.observe(document.body);addEventListener('load',post);post();${gestures}})();</script>`;
 }
 
 /** `html` with `addition` before its last `</body>`, or at its end when it has none. */
