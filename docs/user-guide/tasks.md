@@ -128,12 +128,12 @@ all three the PR takes a second row. A name that fits is centered, and a longer 
 right edge.
 
 Pages and canvases an agent saves with `kangentic_artifact_save` are not links. They are local
-artifacts, kept in the project and counted on the same chip. See
-[Artifact tools](../integrations/mcp-server/artifact-tools.md).
+artifacts, kept in the project and counted on the same chip. [Artifacts](artifacts.md) is the guide
+to viewing, marking up and publishing them.
 
 The chip shows the first artifact's name, with a chevron when there are more. A link on the card
 always opens in your default browser, whatever **Click opens links in** says. With one page or
-canvas, a click opens the task's window on the [Artifacts view](task-detail.md#artifacts-view).
+canvas, a click opens the task's window on the [Artifacts view](artifacts.md).
 With more, a click opens a menu of them, newest first, each with its latest version and age, and a
 share icon on one you published. A link row opens the link, a page or canvas row opens it in the
 view, and **Edit artifacts** opens the view.

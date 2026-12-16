@@ -13,6 +13,7 @@ import path from 'node:path';
 import { micromark } from 'micromark';
 import { gfm, gfmHtml } from 'micromark-extension-gfm';
 import { CANVAS_MANIFEST_FILE, PAGE_ENTRY_FILE, isSafeRelativeFile } from '../../../shared/artifacts/canvas-manifest';
+import { isViewerPdfFile } from '../../../shared/artifacts/artifact-viewer-protocol';
 import type { LocalArtifactOriginalKind } from '../../../shared/types';
 import { MAX_ARTIFACT_FILE_BYTES } from '../../../shared/artifacts/local-artifacts';
 import type { ArtifactCopySource, ArtifactFileInput } from './local-artifact-store';
@@ -61,6 +62,8 @@ export function safeFileName(fileName: string, fallback: string): string {
   return name.length <= 120 && isSafeRelativeFile(name) ? name : fallback;
 }
 
+// The space around a card, a player or a table is padding on what holds it, never its own margin:
+// a board's height counts the body's padding and no child's margin (`board-height-reporter.ts`).
 const PAGE_STYLE = [
   'html,body{margin:0;background:#fff;color:#1f2328}',
   'body{font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}',
@@ -71,7 +74,8 @@ const PAGE_STYLE = [
   '.media{height:100vh;display:flex;align-items:center;justify-content:center;background:#000}',
   '.media video{max-width:100%;max-height:100vh;width:auto;height:auto}',
   '.media .card{background:#fff}',
-  'audio{width:min(560px,100%);margin:48px auto;display:block}',
+  'body:has(>audio){padding:48px 0}',
+  'audio{width:min(560px,100%);margin:0 auto;display:block}',
   '.link{padding:48px;color:#333}',
   '.text{margin:0;padding:24px;font:13px/1.5 ui-monospace,"Cascadia Code",Consolas,monospace;white-space:pre-wrap;word-break:break-word;tab-size:4}',
   '.doc{max-width:860px;margin:0 auto;padding:32px 40px}',
@@ -80,9 +84,10 @@ const PAGE_STYLE = [
   '.doc table,.grid{border-collapse:collapse}',
   '.doc th,.doc td,.grid th,.grid td{border:1px solid #d0d7de;padding:4px 10px;text-align:left;vertical-align:top}',
   '.doc img{max-width:100%}',
-  '.grid{margin:16px;font-size:13px}',
+  'body:has(>.grid){padding-bottom:16px}',
+  '.grid{margin:16px 16px 0;font-size:13px}',
   '.grid th{background:#f6f8fa;font-weight:600}',
-  '.more{padding:0 16px 16px;color:#656d76;font-size:12px}',
+  '.more{padding:16px 16px 0;color:#656d76;font-size:12px}',
   '.nb .cell{margin:0 0 16px}',
   '.nb .code{display:flex;gap:8px}',
   '.nb .prompt{flex:none;width:48px;text-align:right;color:#656d76;font:12px/1.5 ui-monospace,Consolas,monospace;padding-top:12px}',
@@ -97,7 +102,8 @@ const PAGE_STYLE = [
   '.office .notes{margin:12px 0;padding:8px 12px;background:#f6f8fa;border-radius:6px;color:#57606a;font-size:13px}',
   '.office hr{border:0;border-top:1px solid #d0d7de;margin:32px 0}',
   '.office img{max-width:100%}',
-  '.card{margin:64px auto;width:min(360px,calc(100% - 32px));display:flex;gap:16px;align-items:center;padding:20px;border:1px solid #d0d7de;border-radius:10px}',
+  'body:has(>.card:not([hidden])),.center:has(>.card:not([hidden])){padding:64px 0}',
+  '.card{margin:0 auto;width:min(360px,calc(100% - 32px));display:flex;gap:16px;align-items:center;padding:20px;border:1px solid #d0d7de;border-radius:10px}',
   '.sheet{flex:none;width:48px;height:60px;border:2px solid #8c959f;border-radius:4px;display:flex;align-items:flex-end;justify-content:center;padding-bottom:6px;box-sizing:border-box;font:600 10px/1 system-ui,sans-serif;color:#57606a;text-transform:uppercase}',
   '.facts{min-width:0}',
   '.name{font-weight:600;overflow-wrap:anywhere}',
@@ -355,6 +361,18 @@ function browserDrawnPage(extension: string, kept: string, title: string, size: 
     return { kind: 'audio', body: playable(`<audio src="${source}" controls preload="metadata" onerror="${SHOW_CARD}"></audio>`, title, size) };
   }
   return null;
+}
+
+/**
+ * The PDF a saved version is, when its files are the two `browserDrawnPage` makes of one: the PDF
+ * and the page that embeds it. Null for a page an agent wrote, whatever files it keeps beside it.
+ */
+export function savedPdf(files: readonly ArtifactFileInput[]): string | null {
+  const pdf = files.find((file) => isViewerPdfFile(file.path));
+  const page = files.find((file) => file.path === PAGE_ENTRY_FILE);
+  if (files.length !== 2 || !pdf || !page || !('bytes' in page)) return null;
+  const embed = browserDrawnPage('.pdf', pdf.path, '', 0)?.body;
+  return embed !== undefined && page.bytes.includes(embed) ? pdf.path : null;
 }
 
 /**

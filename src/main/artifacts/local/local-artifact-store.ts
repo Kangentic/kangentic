@@ -48,7 +48,9 @@ import type {
   LocalArtifactPublished,
   LocalArtifactVersion,
 } from '../../../shared/types';
+import { isViewerPdfFile } from '../../../shared/artifacts/artifact-viewer-protocol';
 import { RefusalError } from '../../../shared/error-reporting/refusal';
+import { savedPdf } from './file-originals';
 import { isAbandonedStaging, mapInBatches, stagingName, type ArtifactCopySource, type ArtifactFs, type ArtifactReadHandle } from './artifact-fs';
 
 export type { ArtifactCopySource, ArtifactReadHandle };
@@ -86,6 +88,9 @@ const CREATE_TURN = '+create';
  * (`isAbandonedStaging`), since another app may be filling one this map never saw.
  */
 const stagingInFlight = new Map<string, string>();
+
+/** The largest save compared with the version before it. On an SSH project each file is read back from the host. */
+const MAX_COMPARED_BYTES = 64 * 1024 * 1024;
 
 /** Files a save wrote into a staging folder, not yet renamed into place. */
 interface StagedFolder {
@@ -180,7 +185,7 @@ function parseRecord(text: string, taskId: string, artifactId: string): LocalArt
     // Only a number a folder can have: anything else would name no folder, or another one.
     if (!isRecord(version) || !isVersionNumber(version.number) || typeof version.savedAt !== 'string') continue;
     const prompt = parsePrompt(version.prompt);
-    versions.push({ number: version.number, savedAt: version.savedAt, bytes: typeof version.bytes === 'number' ? version.bytes : 0, ...(prompt ? { prompt } : {}) });
+    versions.push({ number: version.number, savedAt: version.savedAt, bytes: typeof version.bytes === 'number' ? version.bytes : 0, ...(isViewerPdfFile(version.pdf) ? { pdf: version.pdf } : {}), ...(prompt ? { prompt } : {}) });
   }
   versions.sort((left, right) => left.number - right.number);
   const original = isRecord(value.original) && isOriginalKind(value.original.kind)
@@ -190,6 +195,7 @@ function parseRecord(text: string, taskId: string, artifactId: string): LocalArt
       ...(typeof value.original.file === 'string' ? { file: value.original.file } : {}),
       ...(typeof value.original.readable === 'string' && isSafeRelativeFile(value.original.readable) ? { readable: value.original.readable } : {}),
       ...(value.original.captured === true ? { captured: true as const } : {}),
+      ...(value.original.standIn === true ? { standIn: true as const } : {}),
       bytes: typeof value.original.bytes === 'number' ? value.original.bytes : 0,
       savedAt: typeof value.original.savedAt === 'string' ? value.original.savedAt : now(),
     }
@@ -296,6 +302,8 @@ export interface SaveOriginalInput {
   readable?: string;
   /** An agent captured these files, so a link's copy is never taken again over them. */
   captured?: true;
+  /** A sign-in or an error page came back in place of what the link names. */
+  standIn?: true;
 }
 
 export class LocalArtifactStore {
@@ -370,6 +378,33 @@ export class LocalArtifactStore {
     if (!isSafeRelativeFile(relativePath)) return null;
     const folder = this.contentFolder(taskId, artifactId, version);
     return this.fileSystem.openRead(this.fileSystem.join(folder, ...relativePath.split('/')));
+  }
+
+  /** Every file of a version, by its path in it, to copy from where it is. Refused when the version's folder is gone. */
+  async versionFiles(taskId: string, artifactId: string, version: number): Promise<{ path: string; source: ArtifactCopySource }[]> {
+    return this.filesUnder(this.contentFolder(taskId, artifactId, version));
+  }
+
+  private async filesUnder(root: string): Promise<{ path: string; source: ArtifactCopySource }[]> {
+    const files: { path: string; source: ArtifactCopySource }[] = [];
+    const walk = async (folder: string, prefix: string): Promise<void> => {
+      const entries = await this.fileSystem.listDir(folder);
+      if (entries === null) throw new LocalArtifactRefusal('That version is gone.');
+      const found = await mapInBatches(entries.filter((entry) => !entry.isDirectory), IO_CONCURRENCY, async (entry) => {
+        const filePath = this.fileSystem.join(folder, entry.name);
+        const handle = await this.fileSystem.openRead(filePath);
+        // A link, which no save writes, opens as nothing.
+        if (!handle) return null;
+        await handle.close();
+        return { path: `${prefix}${entry.name}`, source: { place: this.fileSystem.location, path: filePath, size: handle.size } };
+      });
+      files.push(...found.filter((file) => file !== null));
+      for (const entry of entries.filter((candidate) => candidate.isDirectory)) {
+        await walk(this.fileSystem.join(folder, entry.name), `${prefix}${entry.name}/`);
+      }
+    };
+    await walk(root, '');
+    return files;
   }
 
   private async writeRecord(artifact: LocalArtifact): Promise<void> {
@@ -455,6 +490,29 @@ export class LocalArtifactStore {
     stagingInFlight.delete(staged.path);
   }
 
+  /**
+   * Whether the staged files are the ones `version` already holds, so a save can say it changed
+   * nothing. Files are read only when every path and size agrees, and one difference ends it.
+   */
+  private async holdsSameFiles(staged: StagedFolder, parent: string, version: LocalArtifactVersion): Promise<boolean> {
+    if (staged.bytes !== version.bytes || staged.bytes > MAX_COMPARED_BYTES) return false;
+    try {
+      const byPath = (files: { path: string; source: ArtifactCopySource }[]) => files.sort((first, second) => (first.path < second.path ? -1 : 1));
+      const [incoming, saved] = await Promise.all([this.filesUnder(staged.path), this.filesUnder(this.fileSystem.join(parent, versionFolder(version.number)))]);
+      byPath(incoming);
+      byPath(saved);
+      if (incoming.length !== saved.length) return false;
+      if (incoming.some((file, index) => file.path !== saved[index].path || file.source.size !== saved[index].source.size)) return false;
+      for (const [index, file] of incoming.entries()) {
+        const [next, before] = await Promise.all([file, saved[index]].map((each) => this.fileSystem.readFile(each.source.path, MAX_ARTIFACT_FILE_BYTES)));
+        if (!next || !before || !next.equals(before)) return false;
+      }
+      return true;
+    } catch { // report-ok: the save goes on either way, and only loses the line that says nothing changed
+      return false;
+    }
+  }
+
   private async discardStaged(staged: StagedFolder): Promise<void> {
     try {
       await this.fileSystem.removeTree(staged.path);
@@ -497,11 +555,14 @@ export class LocalArtifactStore {
   /**
    * Save a new version: a new artifact when `artifactId` is omitted. With
    * `replaceVersion` naming the latest version, the save replaces that version's
-   * files instead, and `replaced` says so.
+   * files instead, and `replaced` says so. `unchanged` says the files are the ones
+   * the version before this save already held.
    */
-  async saveVersion(input: SaveVersionInput): Promise<{ artifact: LocalArtifact; version: number; created: boolean; replaced: boolean }> {
+  async saveVersion(input: SaveVersionInput): Promise<{ artifact: LocalArtifact; version: number; created: boolean; replaced: boolean; unchanged: boolean }> {
     checkIds(input.taskId, input.artifactId);
     const kind = checkVersionFiles(input.files);
+    const pdfFile = savedPdf(input.files);
+    const pdf = pdfFile !== null ? { pdf: pdfFile } : {};
     const name = input.name === undefined ? null : cleanArtifactName(input.name);
     if (input.name !== undefined && name === null) throw new LocalArtifactRefusal('The name is empty. Give the artifact a short name.');
 
@@ -523,13 +584,13 @@ export class LocalArtifactStore {
           name,
           kind,
           original: null,
-          versions: [{ number: 1, savedAt, bytes }],
+          versions: [{ number: 1, savedAt, bytes, ...pdf }],
           nextVersion: 2,
           createdAt: savedAt,
           updatedAt: savedAt,
         };
         await this.writeRecord(artifact);
-        return { artifact, version: 1, created: true, replaced: false };
+        return { artifact, version: 1, created: true, replaced: false, unchanged: false };
       }).catch(async (error: unknown) => {
         await this.discardNewArtifact(input.taskId, artifactId, staged);
         throw error;
@@ -548,20 +609,23 @@ export class LocalArtifactStore {
       if (!current) throw missing();
       await this.removeUnrecordedVersions(current);
       const latest = current.versions[current.versions.length - 1] ?? null;
+      const unchanged = latest !== null && await this.holdsSameFiles(staged, folder, latest);
+      // Read after the comparison: notes that reach the agent while it runs still close the build.
       const replaceVersion = typeof input.replaceVersion === 'function' ? input.replaceVersion() : input.replaceVersion;
       if (latest && replaceVersion === latest.number) {
         // The build's own version: its files are replaced whole, as a save places any version.
         await this.placeStaged(staged, folder, versionFolder(latest.number));
         const savedAt = now();
+        const { pdf: _earlierPdf, ...kept } = latest;
         const artifact: LocalArtifact = {
           ...current,
           ...(name !== null ? { name, nameChosen: true as const } : {}),
           kind,
-          versions: [...current.versions.slice(0, -1), { ...latest, savedAt, bytes: staged.bytes }],
+          versions: [...current.versions.slice(0, -1), { ...kept, savedAt, bytes: staged.bytes, ...pdf }],
           updatedAt: savedAt,
         };
         await this.writeRecord(artifact);
-        return { artifact, version: latest.number, created: false, replaced: true };
+        return { artifact, version: latest.number, created: false, replaced: true, unchanged };
       }
       const number = current.nextVersion;
       if (!isVersionNumber(number)) throw new LocalArtifactRefusal('This artifact has had as many versions as one may. Save a new artifact instead.');
@@ -573,12 +637,12 @@ export class LocalArtifactStore {
         ...rest,
         ...(name !== null ? { name, nameChosen: true as const } : {}),
         kind,
-        versions: [...current.versions, { number, savedAt, bytes, ...(prompt ? { prompt } : {}) }],
+        versions: [...current.versions, { number, savedAt, bytes, ...pdf, ...(prompt ? { prompt } : {}) }],
         nextVersion: number + 1,
         updatedAt: savedAt,
       };
       await this.writeRecord(artifact);
-      return { artifact, version: number, created: false, replaced: false };
+      return { artifact, version: number, created: false, replaced: false, unchanged };
     }).catch(async (error: unknown) => {
       await this.discardStaged(staged);
       throw error;
@@ -629,6 +693,7 @@ export class LocalArtifactStore {
           ...(input.files[0] ? { file: input.files[0].path } : {}),
           ...(input.readable && input.files.some((file) => file.path === input.readable) ? { readable: input.readable } : {}),
           ...(input.captured ? { captured: true as const } : {}),
+          ...(input.standIn ? { standIn: true as const } : {}),
           bytes,
           savedAt,
         },
@@ -652,7 +717,9 @@ export class LocalArtifactStore {
    * deleting every version lets it refresh again. Checked inside the artifact's
    * turn, so an agent's save that lands first wins. `retaken` says which. Never
    * over an Original an agent captured: the page it saw may need a sign-in or a
-   * click this load would not have.
+   * click this load would not have. And a page that stands in for the link's own
+   * (`standIn`: a sign-in that lapsed, a link since deleted) never replaces a copy
+   * of the link's own page, so opening the view loses nothing.
    * The artifact's `updatedAt` stays: a copy taken again is no new work, and the
    * overview orders and labels cards by it. `name` renames it too, unless a person
    * or an agent already named it (`nameChosen`); `renamed` says whether it did.
@@ -662,6 +729,7 @@ export class LocalArtifactStore {
     artifactId: string,
     files: readonly ArtifactFileInput[],
     givenName?: string,
+    standIn = false,
   ): Promise<{ artifact: LocalArtifact; retaken: boolean; renamed: boolean }> {
     checkIds(taskId, artifactId);
     checkFileInputs(files);
@@ -672,12 +740,14 @@ export class LocalArtifactStore {
       if (!current.original?.url || current.original.captured || current.versions.length > 0 || files.length === 0) {
         return { artifact: current, retaken: false, renamed: false };
       }
+      const { standIn: heldStandIn, ...held } = current.original;
+      if (standIn && !heldStandIn) return { artifact: current, retaken: false, renamed: false };
       const bytes = await this.writeFolder(this.artifactFolder(taskId, artifactId), ORIGINAL_FOLDER, files);
       const renamed = name !== null && !current.nameChosen && name !== current.name;
       const artifact: LocalArtifact = {
         ...current,
         ...(renamed ? { name } : {}),
-        original: { ...current.original, file: files[0].path, bytes, savedAt: now() },
+        original: { ...held, ...(standIn ? { standIn: true as const } : {}), file: files[0].path, bytes, savedAt: now() },
       };
       await this.writeRecord(artifact);
       return { artifact, retaken: true, renamed };

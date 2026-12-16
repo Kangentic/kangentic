@@ -227,15 +227,23 @@ export interface BoardSizing {
  * above other content. A shrink after a shrink is a block sized as a share of
  * the frame (`50vh`), which would halve the board on every report. The cap
  * stops anything else. Returns null when the report changes nothing.
+ *
+ * `ownChange` is a change made while the frame kept its height, so nothing followed the frame: a web
+ * font that loads after the board shrank to its first measure shrinks it again.
  */
-export function acceptBoardHeight(current: BoardSizing, reported: unknown): BoardSizing | null {
+export function acceptBoardHeight(current: BoardSizing, reported: unknown, ownChange = false): BoardSizing | null {
   if (typeof reported !== 'number' || !Number.isFinite(reported)) return null;
   if (current.changes >= MAX_BOARD_HEIGHT_CHANGES) return null;
   const height = Math.min(MAX_BOARD_HEIGHT, Math.max(MIN_BOARD_HEIGHT, Math.ceil(reported)));
   const change = height - current.height;
-  if (Math.abs(change) <= 1) return null;
+  if (change === 0) return null;
+  if (Math.abs(change) <= 1) {
+    // The first report is taken whole, since one pixel too tall is a white row under a dark board.
+    // It counts as no growth or shrink, so it never stops a real one after it.
+    return current.changes === 0 ? { height, changes: 1, lastChange: 0 } : null;
+  }
   const repeatsGrowth = change > 0 && current.lastChange > 0 && Math.abs(change - current.lastChange) <= 2;
   const shrinksAgain = change < 0 && current.lastChange < 0;
-  if (repeatsGrowth || shrinksAgain) return { ...current, changes: MAX_BOARD_HEIGHT_CHANGES };
+  if (!ownChange && (repeatsGrowth || shrinksAgain)) return { ...current, changes: MAX_BOARD_HEIGHT_CHANGES };
   return { height, changes: current.changes + 1, lastChange: change };
 }

@@ -17,10 +17,21 @@ import type { CommandContext, CommandResponse } from './types';
 import type { SessionRecord } from '../../../shared/types';
 import { resolveWorkflow, WorkflowRequestError } from '../../workflows/workflow-service';
 import { workflowAgentSessionRecord } from '../../workflows/workflow-agent-record';
+import { designAgentSessionRecords, findDesignAgentSessionRecord, type DesignAgentSessionRecord } from '../../artifacts/design-agent-record';
 import { sliceKeepingPairs } from '../shared/slice-keeping-pairs';
 
 type TranscriptFormat = 'structured' | 'raw';
 
+/** A Design agent's session in the shape the transcript readers take (it has no `sessions` row). */
+function sessionRecordOfDesignAgent(session: DesignAgentSessionRecord): SessionRecord {
+  const { id, taskId, agentSessionId, sessionType, cwd, cliTarget, startedAt } = session;
+  return {
+    ...workflowAgentSessionRecord({ agentSessionId: agentSessionId ?? '', sessionType, cwd, cliTarget, startedAt: startedAt ?? '' }),
+    id,
+    task_id: taskId,
+    agent_session_id: agentSessionId,
+  };
+}
 
 /**
  * MCP command handler: get_transcript
@@ -58,8 +69,10 @@ export async function handleGetTranscript(
   params: Record<string, unknown>,
   context: CommandContext,
 ): Promise<CommandResponse> {
-  const rawTaskId = typeof params.taskId === 'string' ? params.taskId : undefined;
+  const wantsDesignAgent = params.agent === 'design';
   const sessionId = typeof params.sessionId === 'string' ? params.sessionId : undefined;
+  // A task's own agent asking for the Design agent means its own task's, as a send to it does.
+  const rawTaskId = typeof params.taskId === 'string' ? params.taskId : (wantsDesignAgent && !sessionId ? context.callerTaskId ?? undefined : undefined);
 
   // Validate format BEFORE narrowing - never cast user-supplied input
   // before checking it's in the allowed set. null/undefined both mean
@@ -142,9 +155,13 @@ export async function handleGetTranscript(
       if (!task) {
         return { success: false, error: `Task not found: ${rawTaskId}` };
       }
-      const sessions = sessionRepo.listForTaskNewestFirst(task.id);
+      // host-value-ok: the folder a finished task's Design agent ran in, read by the adapter on this computer
+      const designSessions = designAgentSessionRecords(db, task.id, context.getProjectPath());
+      const sessions = wantsDesignAgent ? designSessions.map(sessionRecordOfDesignAgent) : sessionRepo.listForTaskNewestFirst(task.id);
       if (sessions.length === 0) {
-        return { success: true, message: 'No session found for this task.' };
+        if (wantsDesignAgent) return { success: true, message: 'This task\'s Design agent has no conversation yet.' };
+        const hint = designSessions.length > 0 ? ' Its Design agent has one: pass agent "design" to read it.' : '';
+        return { success: true, message: `No session found for this task.${hint}` };
       }
       record = sessions[sessionIndex];
       if (!record) {
@@ -155,6 +172,11 @@ export async function handleGetTranscript(
       }
     } else if (sessionId) {
       record = sessionRepo.findByAnyId(sessionId);
+      if (!record) {
+        // host-value-ok: as above
+        const designSession = findDesignAgentSessionRecord(db, sessionId, context.getProjectPath());
+        if (designSession) record = sessionRecordOfDesignAgent(designSession);
+      }
     }
 
     if (!record) {

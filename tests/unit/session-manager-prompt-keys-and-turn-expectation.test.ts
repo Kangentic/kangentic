@@ -1,5 +1,5 @@
 /**
- * Two reads the push-to-talk and paste paths make of a live session:
+ * Three reads the push-to-talk and paste paths make of a live session:
  *
  *  - `SessionManager.getPromptEndKeys` is what dictation prepends to its write
  *    and to its erase, so the cursor sits at the end of the draft first. It must
@@ -10,8 +10,10 @@
  *    agent reports activity through hooks expects a turn: mid-turn a submitted
  *    message queues, at a permission prompt the Enter answers it, and an agent
  *    read from the PTY may never fire a hook.
+ *  - `SessionManager.pasteShownAs` is the text the paste engine waits for before
+ *    it presses Enter on a long paste. Only an agent that declares one has it.
  *
- * Both run against a real SessionManager with the real activity engine. The key
+ * All run against a real SessionManager with the real activity engine. The key
  * chain is proven from the real Claude adapter, so dropping `promptEndKeys` from
  * it turns the Claude case red.
  *
@@ -49,6 +51,7 @@ import * as pty from 'node-pty';
 import { SessionManager } from '../../src/main/pty/session-manager';
 import type { SessionTelemetry } from '../../src/main/activity-engine/session-telemetry';
 import { ClaudeAdapter } from '../../src/main/agent/adapters/claude/claude-adapter';
+import { CodexAdapter } from '../../src/main/agent/adapters/codex/codex-adapter';
 import {
   ActivityDetection,
   EventType,
@@ -194,5 +197,19 @@ describe('SessionManager.expectsTurnAfterSubmit', () => {
 
   it('is false for an unknown session', () => {
     expect(manager.expectsTurnAfterSubmit('no-such-session')).toBe(false);
+  });
+});
+
+describe('SessionManager.pasteShownAs', () => {
+  it("is Codex's own words for a long paste, and nothing for one it shows as typed", async () => {
+    const sessionId = await spawnWith('task-codex-paste', new CodexAdapter() as unknown as AgentParser);
+    // Captured from Codex 0.171.0, its spaces removed as the settle reads it.
+    expect(manager.pasteShownAs(sessionId, 7_833)?.test('[Pasted Content 7833 chars]'.replace(/ /g, ''))).toBe(true);
+    expect(manager.pasteShownAs(sessionId, 1_000)).toBeUndefined();
+  });
+
+  it('is nothing for an agent that declares none', async () => {
+    const sessionId = await spawnWith('task-claude-paste', new ClaudeAdapter() as unknown as AgentParser);
+    expect(manager.pasteShownAs(sessionId, 50_000)).toBeUndefined();
   });
 });

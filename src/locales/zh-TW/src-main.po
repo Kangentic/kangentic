@@ -606,8 +606,9 @@ msgid "Kangentic does not know the agent \"{agentName}\"."
 msgstr "Kangentic 無法識別代理「{agentName}」。"
 
 #: src/main/remote/remote-board-config.ts
+#, fuzzy
 msgid "kangentic.json could not be applied, so the board loaded from the local database. {reason}"
-msgstr ""
+msgstr "無法套用 kangentic.json,因此已從本機資料庫載入看板。{reason}"
 
 #: src/main/config/board-config-manager.ts
 #, fuzzy
@@ -670,8 +671,9 @@ msgid "kangentic.json has no columns defined."
 msgstr "kangentic.json 未定義任何欄。"
 
 #: src/main/remote/remote-board-config.ts
+#, fuzzy
 msgid "kangentic.json has not been read from the host yet."
-msgstr ""
+msgstr "尚未從主機讀取 kangentic.json。"
 
 #: src/main/config/board-config-manager.ts
 #, fuzzy
@@ -679,8 +681,9 @@ msgid "kangentic.json holds automations this build cannot read, so board edits a
 msgstr "kangentic.json 包含此組建無法讀取的自動化，因此在修正該檔案之前，看板的編輯不會儲存至其中。"
 
 #: src/main/remote/remote-board-config.ts
+#, fuzzy
 msgid "kangentic.json is 1 MB or larger, more than Kangentic reads from a host."
-msgstr ""
+msgstr "kangentic.json 大小達 1 MB 以上,超過 Kangentic 從主機讀取的上限。"
 
 #: src/main/config/board-config/apply-config.ts
 #, fuzzy
@@ -1029,12 +1032,14 @@ msgid "The file is not a JSON object."
 msgstr "該檔案不是 JSON 物件。"
 
 #: src/main/remote/remote-board-config.ts
+#, fuzzy
 msgid "The host is not connected."
-msgstr ""
+msgstr "主機未連線。"
 
 #: src/main/remote/remote-board-config.ts
+#, fuzzy
 msgid "The log has the details."
-msgstr ""
+msgstr "詳細資料請參閱記錄。"
 
 #: src/main/agent/adapters/kilo/remote-client.ts
 #, fuzzy
@@ -1178,8 +1183,9 @@ msgid "Unsupported source: {source}"
 msgstr "不支援的來源：{source}"
 
 #: src/main/remote/remote-board-config.ts
+#, fuzzy
 msgid "Writing kangentic.json to the host failed. The log has the details."
-msgstr ""
+msgstr "無法將 kangentic.json 寫入主機。詳細資料請參閱記錄。"
 
 #: src/main/boards/adapters/bitbucket/oauth.ts
 #, fuzzy

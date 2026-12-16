@@ -520,7 +520,7 @@ export interface AgentDetectionInfo {
   /** True if Kangentic can approve the agent's plans for it (`AgentAdapter.supportsPlanAutoApproval`).
    *  A plan column's Plan approval offers Automatic only for these. */
   supportsPlanAutoApproval?: boolean;
-  /** True if, as the Design agent, it can publish a local artifact (`AgentAdapter.artifactPublishTool`).
+  /** True if, as the Design agent, it can publish a local artifact (`AgentAdapter.artifactPublishing`).
    *  The Artifacts view shows Publish only for these. */
   publishesArtifacts?: boolean;
   /** Discovered at detection time; absent for adapters that do not implement discovery. */
@@ -968,6 +968,8 @@ export interface LocalArtifactOriginal {
   readable?: string;
   /** An agent captured it as it stood (`kangentic_artifact_original`), so nothing loads the link over it. */
   captured?: true;
+  /** The page came back in place of what the link names: a sign-in, or an error page. Any later copy replaces it. */
+  standIn?: true;
   /** Bytes in `original/`. */
   bytes: number;
   savedAt: string;
@@ -980,6 +982,8 @@ export interface LocalArtifactVersion {
   savedAt: string;
   /** Bytes in the version folder. */
   bytes: number;
+  /** The one PDF this version is, by its file beside the page: the view opens it in Chromium's PDF viewer. */
+  pdf?: string;
   /** What the owner asked for, one entry per note. Absent when nothing was recorded. */
   prompt?: string[];
 }
@@ -1012,13 +1016,20 @@ export interface LocalArtifact {
   updatedAt: string;
 }
 
+/** What a publish made: one web page, or a canvas in the host's own format. A link of one kind never becomes the other. */
+export type LocalArtifactPublishedForm = 'page' | 'canvas';
+
 /**
  * A local artifact's page on the web (#1370 [85]). One link per artifact: a republish or a
- * rollback updates that page in place. The account the publish ran on, by id, never an email.
+ * rollback updates that page in place, unless a canvas gains a board only a page can show, which makes a new link. The account the publish ran on, by id, never an email.
  */
 export interface LocalArtifactPublished {
   url: string;
   version: number;
+  /** What the link opens. Absent on a page published before the form was recorded, which a publish never updates. */
+  form?: LocalArtifactPublishedForm;
+  /** The files it was last given, by path, so an update can take away what it no longer holds. Only the record has them. */
+  files?: string[];
   accountId?: string;
   /** UTC ISO 8601. */
   publishedAt: string;
@@ -1563,6 +1574,8 @@ export interface TaskDetailViewState {
    * shape is the renderer's notes model, which checks it field by field on read.
    */
   artifactsNotes?: Record<string, unknown>;
+  /** What is typed in an artifact's fields and not sent, per artifact id. Checked on read, as the notes are. */
+  artifactsTyped?: Record<string, unknown>;
   /** Changes panel split-vs-expanded mode. */
   changesViewMode?: 'split' | 'expanded';
   /** Selected diff file path in the Changes panel. */
@@ -8994,6 +9007,14 @@ export interface AdapterRuntimeStrategy {
    * input is measured or documented. Unset keeps the turn-end wait.
    */
   readonly pasteQueuesMidTurn?: boolean;
+
+  /**
+   * What the CLI draws in its prompt for a paste longer than `overCharacters`,
+   * read with escapes and spaces removed. Set it for a CLI that can take long to
+   * read a paste in: the paste engine then presses Enter only once this shows,
+   * since an Enter that arrives while it still reads joins the text as a newline.
+   */
+  readonly longPasteShownAs?: { readonly pattern: RegExp; readonly overCharacters: number };
 
   /**
    * How the agent's real CLI session ID is captured for resume support.

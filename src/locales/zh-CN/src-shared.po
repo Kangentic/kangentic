@@ -322,8 +322,9 @@ msgid "Done"
 msgstr "已完成"
 
 #: src/shared/keybindings/keybindings.ts
+#, fuzzy
 msgid "Draw on the canvas"
-msgstr ""
+msgstr "在画布上绘制"
 
 #: src/shared/dictation/dictation-languages.ts
 msgctxt "spoken language"
@@ -561,8 +562,9 @@ msgid "Main project checkout path. Always the base repo, even when the task has 
 msgstr "项目主检出路径。始终为基础仓库，即使任务拥有工作树也是如此。"
 
 #: src/shared/keybindings/keybindings.ts
+#, fuzzy
 msgid "Mark the page"
-msgstr ""
+msgstr "标记页面"
 
 #: src/shared/automations/final-line-match.ts
 msgid "Matching a message runs on agent turn end only."
@@ -1075,8 +1077,9 @@ msgid "Search the focused terminal's output, taking this key from any program th
 msgstr "搜索当前聚焦终端的输出；该快捷键会从其中正在读取它的程序处抢走。"
 
 #: src/shared/keybindings/keybindings.ts
+#, fuzzy
 msgid "Select on the canvas"
-msgstr ""
+msgstr "在画布上选择"
 
 #: src/shared/keybindings/keybindings.ts
 msgid "Select the next file in the Changes panel."
@@ -1091,8 +1094,9 @@ msgid "Send every annotation"
 msgstr "发送全部标注"
 
 #: src/shared/keybindings/keybindings.ts
+#, fuzzy
 msgid "Send every note"
-msgstr ""
+msgstr "发送全部备注"
 
 #: src/shared/automations/automation-manifest.ts
 msgid "Send message to agent"
@@ -1157,8 +1161,9 @@ msgid "Show or hide the project sidebar."
 msgstr "显示或隐藏项目侧边栏。"
 
 #: src/shared/keybindings/keybindings.ts
+#, fuzzy
 msgid "Show or hide the task's artifacts over the task window body."
-msgstr ""
+msgstr "在任务窗口主体上方显示或隐藏任务的产物。"
 
 #: src/shared/keybindings/keybindings.ts
 msgid "Snap down: restore when maximized, or move a half-snapped window to its bottom corner (Win11 stateful snap)."
@@ -1292,8 +1297,9 @@ msgid "The column this automation belongs to."
 msgstr "此自动化所属的列。"
 
 #: src/shared/templates/task-template-vars.ts
+#, fuzzy
 msgid "The design guide from Settings > Artifacts, for a column whose agent draws a canvas."
-msgstr ""
+msgstr "“设置 > 产物”中的设计指南，用于智能体会绘制画布的列。"
 
 #: src/shared/templates/task-template-vars.ts
 msgid "The linked tracker issue's key, such as a Jira key or a GitHub issue number."
@@ -1381,8 +1387,9 @@ msgid "Toggle Agent Monitor"
 msgstr "切换智能体监控"
 
 #: src/shared/keybindings/keybindings.ts
+#, fuzzy
 msgid "Toggle Artifacts view"
-msgstr ""
+msgstr "切换产物视图"
 
 #: src/shared/keybindings/keybindings.ts
 msgid "Toggle between the board and the backlog view."
@@ -1448,8 +1455,9 @@ msgid "Turkish"
 msgstr "土耳其语"
 
 #: src/shared/keybindings/keybindings.ts
+#, fuzzy
 msgid "Turn Draw on, or off when it is on."
-msgstr ""
+msgstr "开启“绘制”，已开启时则关闭。"
 
 #: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
@@ -1457,8 +1465,9 @@ msgid "Turn on Run for {columnName} to wait there."
 msgstr "为 {columnName} 开启运行后才能在此等待。"
 
 #: src/shared/keybindings/keybindings.ts
+#, fuzzy
 msgid "Turn Select on, or off when it is on."
-msgstr ""
+msgstr "开启“选择”，已开启时则关闭。"
 
 #: src/shared/dictation/dictation-languages.ts
 msgctxt "spoken language"

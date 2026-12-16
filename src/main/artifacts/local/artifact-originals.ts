@@ -43,6 +43,8 @@ export interface OriginalInput {
   readable?: string;
   /** An agent captured these files, so they are never taken again from `url`. */
   captured?: true;
+  /** The page that came back stands in for the link's own (`standsInForLink`). */
+  standIn?: true;
 }
 
 /** How long a link's page may take to load and draw before it is saved as it stands. */
@@ -188,14 +190,51 @@ export function figmaOriginal(url: URL, picture: Buffer | null, pageTitle = ''):
 /** How long a Figma page may take to draw its file before the picture is taken. */
 const FIGMA_SETTLE_MS = 6_000;
 
+/** What a loaded page says about itself, read in the page. */
+const PAGE_ANSWER_SCRIPT = `(() => {
+  const navigation = performance.getEntriesByType('navigation')[0];
+  return {
+    address: location.href,
+    status: navigation ? navigation.responseStatus : 0,
+    asksForPassword: [...document.querySelectorAll('input[type="password"]')].some((field) => field.getClientRects().length > 0),
+  };
+})()`;
+
+/** Whether `landed` is another page that carries `link` along to come back to, as a sign-in does (`?next=/report`). */
+function comesBackTo(link: URL, landed: URL): boolean {
+  if (landed.host === link.host && landed.pathname === link.pathname) return false;
+  return [...landed.searchParams.values()].some((value) => value.includes(link.host) || (link.pathname.length > 1 && value.includes(link.pathname)));
+}
+
+/**
+ * Whether the page that loaded stands in for the one the link names: an error
+ * answer, a page that asks for a password, or one that sent the person elsewhere
+ * to sign in and come back. It never stops a first copy, which the person sees as
+ * it stands (#1370 [41]). It only keeps a copy taken again from replacing a good
+ * one. A sign-in none of these tell apart still replaces it.
+ */
+async function standsInForLink(guest: WebContents, link: URL): Promise<boolean> {
+  try {
+    const answer: unknown = await guest.mainFrame.executeJavaScript(PAGE_ANSWER_SCRIPT);
+    if (typeof answer !== 'object' || answer === null) return false;
+    const { address, status, asksForPassword } = answer as { address?: unknown; status?: unknown; asksForPassword?: unknown };
+    if (asksForPassword === true || (typeof status === 'number' && status >= 400)) return true;
+    return typeof address === 'string' && URL.canParse(address) && comesBackTo(link, new URL(address));
+  } catch {
+    // report-ok: a page that moved on while it was asked has no answer, and its copy is saved as any other
+    return false;
+  }
+}
+
 /** A Figma link, pictured from an offscreen page in the task's browser jar. */
 export async function originalFromFigma(input: { projectId: string; taskId: string; url: URL }): Promise<OriginalInput> {
   const shot = await withSnapshotPage({ projectId: input.projectId, ownerKey: input.taskId, url: input.url.href }, async (guest) => {
     await delay(FIGMA_SETTLE_MS);
     const image = await guest.capturePage();
-    return { picture: image.isEmpty() ? null : image.toPNG(), title: guest.getTitle() };
+    return { picture: image.isEmpty() ? null : image.toPNG(), title: guest.getTitle(), standIn: await standsInForLink(guest, input.url) };
   });
-  return figmaOriginal(input.url, shot.picture, shot.title);
+  // With no picture the copy is only a page that names the link, which says less than any picture before it.
+  return { ...figmaOriginal(input.url, shot.picture, shot.title), ...(shot.standIn || shot.picture === null ? { standIn: true as const } : {}) };
 }
 
 function delay(milliseconds: number): Promise<void> {
@@ -248,10 +287,17 @@ export async function originalFromLink(input: { projectId: string; taskId: strin
       const name = cleanArtifactName(canvas.title ?? '') ?? cleanArtifactName(guest.getTitle()) ?? 'Original';
       return { name, kind: input.kind, url: input.url.href, files: canvas.files };
     }
+    const standIn = (input.kind === 'claude' && frame === guest.mainFrame) || await standsInForLink(guest, input.url);
     const { title, html } = await savedFrame(guest.session, frame);
     const bytes = Buffer.from(html, 'utf8');
     if (bytes.length > MAX_ARTIFACT_FILE_BYTES) throw new RefusalError('That page is larger than 25 MB.');
     const name = cleanArtifactName(title) ?? cleanArtifactName(input.url.hostname) ?? 'Original';
-    return { name, kind: input.kind, url: input.url.href, files: [{ path: PAGE_ENTRY_FILE, bytes }, linkBoardManifest(name)] };
+    return {
+      name,
+      kind: input.kind,
+      url: input.url.href,
+      files: [{ path: PAGE_ENTRY_FILE, bytes }, linkBoardManifest(name)],
+      ...(standIn ? { standIn: true as const } : {}),
+    };
   });
 }

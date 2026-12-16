@@ -33,6 +33,8 @@ async function bindPublished(context: IpcContext, publish: BoundPublish): Promis
   const artifact = await publish.store.setPublished(publish.taskId, publish.artifactId, {
     url: publish.url,
     version: publish.version,
+    form: publish.form,
+    files: publish.files,
     ...(publish.accountId ? { accountId: publish.accountId } : {}),
     publishedAt: new Date().toISOString(),
   });

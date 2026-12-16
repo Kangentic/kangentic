@@ -1,6 +1,6 @@
 /**
  * A page read as it stands and saved as one HTML file: the script that runs in the
- * page, and the images main fetches for it. Used for a link's page
+ * page, and the images, fonts and stylesheets main fetches for it. Used for a link's page
  * (`artifact-originals.ts`), each board of a claude.ai canvas
  * (`claude-canvas-original.ts`) and the page in a Browser pane (`pane-original.ts`).
  *
@@ -8,8 +8,11 @@
  */
 
 import type { Session, WebFrameMain } from 'electron';
+import { cssPieces, cssText } from '../../agent/shared/css-pieces';
 
 const MAX_SNAPSHOT_IMAGES = 80;
+/** Of the pictures and fonts its stylesheets load, beside the page's own images. */
+const MAX_SNAPSHOT_STYLE_FILES = 80;
 const MAX_SNAPSHOT_IMAGE_BYTES = 30 * 1024 * 1024;
 /** How long one image may take, so a page whose image never answers still saves. */
 const SNAPSHOT_IMAGE_TIMEOUT_MS = 10_000;
@@ -19,29 +22,86 @@ const SNAPSHOT_IMAGE_FETCHES = 6;
 const PLAIN_MEDIA_TYPE = /^[a-z0-9][a-z0-9.+-]*\/[a-z0-9][a-z0-9.+-]*$/i;
 
 /**
- * Runs in the page being saved: its HTML with scripts dropped, its stylesheets
- * inlined, every canvas made an image, and each image's address replaced by a
- * token main fills with the image's bytes. What a frame embeds is another page and
- * is not copied, so each frame a person could see becomes a box its size that says
- * so and names the site, never a gap. Kangentic's own marks on
+ * Runs in the page being saved: its HTML with scripts dropped, every canvas made an
+ * image, and each image's address replaced by a token main fills with the image's
+ * bytes. Its stylesheets come beside the HTML, each with the address its own `url()`s
+ * count from and the conditions it applies under, and main writes them in. `loaded`
+ * is every file the page took, so main fetches the fonts and pictures it drew and not
+ * the hundreds a stylesheet may name; null once the browser stopped counting them.
+ * A web component's shadow root is copied as a declarative one, with its own styles in
+ * it: without it a menu that its component keeps closed is drawn open. What a frame
+ * embeds is another page and is not copied, so each frame a person could see becomes a
+ * box its size that says so and names the site, never a gap. Kangentic's own marks on
  * a page open in a Browser pane are left out (`ANNOTATION_LAYER_HOST_ATTRIBUTE`,
  * `MARK_OUTLINE_ATTRIBUTE` in the renderer's Browser pane).
  */
 export const SERIALIZE_PAGE_SCRIPT = `(async () => {
   const absolute = (value) => { try { return new URL(value, document.baseURI).href; } catch { return null; } };
   const styles = [];
-  for (const sheet of Array.from(document.styleSheets)) {
-    try { styles.push(Array.from(sheet.cssRules).map((rule) => rule.cssText).join('\\n')); }
-    catch { if (sheet.href) { try { const response = await fetch(sheet.href); if (response.ok) styles.push(await response.text()); } catch {} } }
-  }
-  const liveCanvases = Array.from(document.querySelectorAll('canvas'));
-  const liveFields = Array.from(document.querySelectorAll('input, textarea, select'));
-  const liveFrames = Array.from(document.querySelectorAll('iframe, frame, object, embed'));
-  const clone = document.documentElement.cloneNode(true);
+  const readSheet = (sheet, conditions, root) => {
+    if (!sheet || sheet.disabled) return;
+    const within = sheet.media && sheet.media.mediaText ? conditions.concat('@media ' + sheet.media.mediaText) : conditions;
+    const base = sheet.href || document.baseURI;
+    let rules;
+    try { rules = Array.from(sheet.cssRules); }
+    catch { if (sheet.href) styles.push({ css: null, base, conditions: within, root }); return; }
+    let texts = [];
+    const flush = () => { if (texts.length > 0) styles.push({ css: texts.join('\\n'), base, conditions: within, root }); texts = []; };
+    for (const rule of rules) {
+      // A browser takes no font from a shadow root's styles.
+      if (root > 0 && rule instanceof CSSFontFaceRule) continue;
+      if (!(rule instanceof CSSImportRule)) { texts.push(rule.cssText); continue; }
+      flush();
+      const imported = within.slice();
+      if (rule.supportsText) imported.push('@supports (' + rule.supportsText + ')');
+      if (rule.layerName !== null && rule.layerName !== undefined) imported.push('@layer ' + rule.layerName);
+      readSheet(rule.styleSheet, imported, root);
+    }
+    flush();
+  };
+  const taken = performance.getEntriesByType('resource');
+  const loaded = taken.length >= 250 ? null : taken.map((entry) => entry.name);
+  const fontRanges = Array.from(document.fonts).filter((face) => face.status === 'loaded').map((face) => face.unicodeRange);
+  // Copied into a document that runs nothing, so no web component starts again in the copy.
+  const still = document.implementation.createHTMLDocument('');
+  const clone = still.importNode(document.documentElement, true);
+  const ownMarks = '[data-kangentic-annotations], [data-kangentic-inspector]';
+  // The page and each shadow root in it, beside its copy: a search of the page does not enter a root.
+  const liveRoots = [];
+  const roots = [];
+  const addRoot = (liveRoot, root) => {
+    const index = roots.length;
+    liveRoots.push(liveRoot); roots.push(root);
+    for (const sheet of [...liveRoot.styleSheets, ...liveRoot.adoptedStyleSheets]) readSheet(sheet, [], index);
+    const copies = Array.from(root.querySelectorAll('*'));
+    Array.from(liveRoot === document ? document.documentElement.querySelectorAll('*') : liveRoot.querySelectorAll('*')).forEach((live, place) => {
+      if (!live.matches(':defined')) copies[place].classList.add('kng-undefined');
+      if (!live.shadowRoot || live.closest(ownMarks)) return;
+      const template = still.createElement('template');
+      template.setAttribute('shadowrootmode', 'open');
+      template.content.append(...Array.from(live.shadowRoot.childNodes, (node) => still.importNode(node, true)));
+      addRoot(live.shadowRoot, template.content);
+      copies[place].prepend(template);
+    });
+  };
+  addRoot(document, clone);
+  const inLive = (selector) => liveRoots.flatMap((root) => Array.from(root.querySelectorAll(selector)));
+  const inCopy = (selector) => roots.flatMap((root) => Array.from(root.querySelectorAll(selector)));
+  const liveImages = inLive('img');
+  const liveCanvases = inLive('canvas');
+  const liveFields = inLive('input, textarea, select');
+  const liveFrames = inLive('iframe, frame, object, embed');
   // Listed before any is replaced: an object holds its fallback, so taking one out would shift the pairs after it.
-  const clonedCanvases = Array.from(clone.querySelectorAll('canvas'));
-  const clonedFields = Array.from(clone.querySelectorAll('input, textarea, select'));
-  Array.from(clone.querySelectorAll('iframe, frame, object, embed')).forEach((node, index) => {
+  const clonedCanvases = inCopy('canvas');
+  const clonedFields = inCopy('input, textarea, select');
+  inCopy('img').forEach((node, index) => {
+    const live = liveImages[index];
+    if (!live || !live.currentSrc) return;
+    // A picture picked from a srcset has the size its density gives it, which its file alone does not say.
+    if (live.currentSrc !== live.src && live.naturalWidth > 0 && !node.hasAttribute('width') && !node.hasAttribute('height')) node.setAttribute('width', String(live.naturalWidth));
+    node.setAttribute('src', live.currentSrc);
+  });
+  inCopy('iframe, frame, object, embed').forEach((node, index) => {
     const live = liveFrames[index];
     const place = live ? live.getBoundingClientRect() : null;
     const seen = live && live.clientWidth > 1 && live.clientHeight > 1 && place.right + scrollX > 0 && place.bottom + scrollY > 0
@@ -85,80 +145,215 @@ export const SERIALIZE_PAGE_SCRIPT = `(async () => {
     else if (live.type === 'checkbox' || live.type === 'radio') { if (live.checked) node.setAttribute('checked', ''); else node.removeAttribute('checked'); }
     else node.setAttribute('value', live.value);
   });
-  clone.querySelectorAll('[data-kangentic-annotations], [data-kangentic-inspector]').forEach((node) => node.remove());
-  clone.querySelectorAll('script, noscript, style, link[rel~="stylesheet"], link[rel~="preload"], link[rel~="modulepreload"], link[rel~="prefetch"], base, meta[http-equiv]').forEach((node) => node.remove());
-  clone.querySelectorAll('*').forEach((node) => { for (const attribute of Array.from(node.attributes)) { if (/^on/i.test(attribute.name)) node.removeAttribute(attribute.name); } });
+  inCopy(ownMarks).forEach((node) => node.remove());
+  roots.forEach((root, index) => {
+    if (root === clone || !styles.some((style) => style.root === index)) return;
+    // In the place of the root's own, so a rule that counts its elements counts the same.
+    const own = root.querySelector('style, link[rel~="stylesheet"]');
+    const style = document.createElement('style'); style.setAttribute('data-kng', String(index));
+    if (own) own.replaceWith(style); else root.append(style);
+  });
+  inCopy('script, noscript, style:not([data-kng]), link[rel~="stylesheet"], link[rel~="preload"], link[rel~="modulepreload"], link[rel~="prefetch"], base, meta[http-equiv]').forEach((node) => node.remove());
+  inCopy('*').forEach((node) => { for (const attribute of Array.from(node.attributes)) { if (/^on/i.test(attribute.name)) node.removeAttribute(attribute.name); } });
   const images = [];
-  clone.querySelectorAll('img, source').forEach((node) => {
-    const source = node.getAttribute('src');
-    const address = source ? absolute(source) : null;
-    node.removeAttribute('srcset'); node.removeAttribute('loading');
+  const leaveToken = (node, name, value) => {
+    const address = value ? absolute(value) : null;
     if (!address || address.startsWith('data:')) return;
-    node.setAttribute('src', 'kng-image-' + images.length);
+    node.setAttribute(name, 'kng-image-' + images.length);
     images.push(address);
+  };
+  inCopy('img, source').forEach((node) => {
+    node.removeAttribute('srcset'); node.removeAttribute('loading');
+    leaveToken(node, 'src', node.getAttribute('src'));
+  });
+  inCopy('video[poster]').forEach((node) => leaveToken(node, 'poster', node.getAttribute('poster')));
+  inCopy('image').forEach((node) => {
+    const value = node.getAttribute('href') || node.getAttribute('xlink:href');
+    node.removeAttribute('xlink:href');
+    if (value) node.setAttribute('href', value);
+    leaveToken(node, 'href', value);
+  });
+  const attributeStyles = [];
+  inCopy('[style*="url("]').forEach((node) => {
+    attributeStyles.push(node.getAttribute('style'));
+    node.setAttribute('style', 'kng-style-' + (attributeStyles.length - 1));
   });
   let head = clone.querySelector('head');
   if (!head) { head = document.createElement('head'); clone.insertBefore(head, clone.firstChild); }
   const charset = document.createElement('meta'); charset.setAttribute('charset', 'utf-8'); head.insertBefore(charset, head.firstChild);
-  const style = document.createElement('style'); style.textContent = styles.join('\\n'); head.appendChild(style);
-  return { html: '<!doctype html>\\n' + clone.outerHTML, images, title: document.title || '', width: window.innerWidth };
+  const style = document.createElement('style'); style.setAttribute('data-kng', '0'); head.appendChild(style);
+  return { html: '<!doctype html>\\n' + clone.outerHTML, images, styles, attributeStyles, base: document.baseURI, loaded, fontRanges, title: document.title || '', width: window.innerWidth };
 })()`;
+
+export interface SerializedStyle {
+  /** Null for a sheet of another site, which the page may not read and main fetches. */
+  css: string | null;
+  /** What its `url()`s count from. */
+  base: string;
+  /** The at-rules it applies under, the outermost first. */
+  conditions: string[];
+  /** The root it styles: 0 is the page, and each shadow root after it. */
+  root: number;
+}
 
 export interface SerializedPage {
   html: string;
   images: string[];
+  styles: SerializedStyle[];
+  /** Each `style` attribute that loads a file, its place in the HTML held by a token. */
+  attributeStyles: string[];
+  /** What an address in the page itself counts from. */
+  base: string;
+  /** Every file the page loaded. Null when it took more than the browser counts. A browser counts none that another site's sheet loaded. */
+  loaded: string[] | null;
+  /** The `unicode-range` of each web font the page drew with. */
+  fontRanges: string[];
   title: string;
   /** The page's width in CSS pixels when it was read. */
   width: number;
+}
+
+const isStrings = (value: unknown): value is string[] => Array.isArray(value) && value.every((entry) => typeof entry === 'string');
+
+function isSerializedStyle(value: unknown): value is SerializedStyle {
+  if (typeof value !== 'object' || value === null) return false;
+  const candidate = value as Record<string, unknown>;
+  return (candidate.css === null || typeof candidate.css === 'string') && typeof candidate.base === 'string' && isStrings(candidate.conditions)
+    && typeof candidate.root === 'number';
 }
 
 export function isSerializedPage(value: unknown): value is SerializedPage {
   if (typeof value !== 'object' || value === null) return false;
   const candidate = value as Record<string, unknown>;
   return typeof candidate.html === 'string' && typeof candidate.title === 'string' && typeof candidate.width === 'number'
-    && Array.isArray(candidate.images) && candidate.images.every((entry) => typeof entry === 'string');
+    && typeof candidate.base === 'string' && isStrings(candidate.images) && isStrings(candidate.attributeStyles) && isStrings(candidate.fontRanges)
+    && (candidate.loaded === null || isStrings(candidate.loaded))
+    && Array.isArray(candidate.styles) && candidate.styles.every(isSerializedStyle);
 }
 
-/** Each image the page drew, fetched through the page's own jar, as a data URL in place of its token. */
-export async function inlineImages(session: Session, page: SerializedPage): Promise<string> {
-  const addresses = page.images.slice(0, MAX_SNAPSHOT_IMAGES);
-  const replacements = addresses.map(() => '');
-  let total = 0;
+/** Runs `work` over every item, a few at a time: one after another, a page of slow files took each one's whole timeout in turn. */
+async function aFewAtATime<Item>(items: readonly Item[], work: (item: Item) => Promise<void>): Promise<void> {
   let nextIndex = 0;
-  // A few at a time: one after another, a page of slow images took each one's whole timeout in turn.
-  const fetchRemaining = async (): Promise<void> => {
-    while (nextIndex < addresses.length) {
-      const index = nextIndex;
+  const workRemaining = async (): Promise<void> => {
+    while (nextIndex < items.length) {
+      const item = items[nextIndex];
       nextIndex += 1;
-      const address = addresses[index];
-      // A `file:` or `blob:` address is nothing the jar can fetch, and reading a file of this computer into a page is not its business.
-      if (!/^https?:/i.test(address) || total >= MAX_SNAPSHOT_IMAGE_BYTES) continue;
-      try {
-        const response = await session.fetch(address, { signal: AbortSignal.timeout(SNAPSHOT_IMAGE_TIMEOUT_MS) });
-        if (!response.ok) continue;
-        const bytes = Buffer.from(await response.arrayBuffer());
-        total += bytes.length;
-        if (total > MAX_SNAPSHOT_IMAGE_BYTES) continue;
-        // The type is written inside a quoted attribute, so a header that is not a plain media type is not copied.
-        const declared = (response.headers.get('content-type') ?? '').split(';')[0].trim();
-        const type = PLAIN_MEDIA_TYPE.test(declared) ? declared : 'image/png';
-        replacements[index] = `data:${type};base64,${bytes.toString('base64')}`;
-      } catch {
-        // report-ok: an image the page could not give back stays blank in the saved still
-      }
+      await work(item);
     }
   };
-  await Promise.all(Array.from({ length: Math.min(SNAPSHOT_IMAGE_FETCHES, addresses.length) }, fetchRemaining));
-  // One pass over the page. A token past the image cap, or one whose image did not come back, is left blank.
-  return page.html.replace(/"kng-image-(\d+)"/g, (token, written: string) => {
-    const index = Number(written);
-    return index < page.images.length ? `"${replacements[index] ?? ''}"` : token;
+  await Promise.all(Array.from({ length: Math.min(SNAPSHOT_IMAGE_FETCHES, items.length) }, workRemaining));
+}
+
+/** The address of a file `css` loads, without its `#part`, or null for one that is no file: a data URL, or a part of the page itself. */
+function styleFile(address: string, base: string): { address: string; part: string } | null {
+  if (address === '' || address.startsWith('#') || /^data:/i.test(address) || !URL.canParse(address, base)) return null;
+  const url = new URL(address, base);
+  const part = url.hash;
+  url.hash = '';
+  return { address: url.href, part };
+}
+
+/** A `unicode-range` written one way: `U+0000-00FF, U+4??` and `U+0-FF,U+400-4FF` are the same ranges. */
+function fontRange(text: string): string {
+  return text.split(',').map((part) => {
+    const [first, last = first] = part.trim().replace(/^u\+/i, '').split('-');
+    return `${parseInt(first.replace(/\?/g, '0'), 16)}-${parseInt(last.replace(/\?/g, 'f'), 16)}`;
+  }).join();
+}
+
+/** `css` without the font slices the page drew nothing with. A font service cuts one font into a hundred. */
+function withoutUnusedFontSlices(css: string, used: ReadonlySet<string>): string {
+  return css.replace(/@font-face\s*\{[^}]*\}/gi, (face) => {
+    const range = /unicode-range\s*:([^;}]+)/i.exec(face);
+    return !range || used.has(fontRange(range[1])) ? face : '';
   });
 }
 
-/** One frame's page as a whole HTML file, its images inside it. */
+/**
+ * The page as one file: each image it drew, and each picture and font its styles drew with, fetched
+ * through the page's own jar and written in as a data URL. A file that does not come back is left out.
+ */
+export async function inlineFiles(session: Session, page: SerializedPage): Promise<string> {
+  const request = async (address: string): Promise<Response | null> => {
+    // A `file:` or `blob:` address is nothing the jar can fetch, and reading a file of this computer into a page is not its business.
+    if (!/^https?:/i.test(address)) return null;
+    const response = await session.fetch(address, { signal: AbortSignal.timeout(SNAPSHOT_IMAGE_TIMEOUT_MS) });
+    return response.ok ? response : null;
+  };
+
+  const usedRanges = new Set(page.fontRanges.map(fontRange));
+  const sheets = page.styles.map((style) => ({ ...style, css: style.css ?? '', counted: style.css !== null }));
+  // By address: every copy of a web component links the same sheet.
+  await aFewAtATime([...new Set(sheets.flatMap((sheet) => (sheet.counted ? [] : [sheet.base])))], async (address) => {
+    try {
+      const css = withoutUnusedFontSlices(await (await request(address))?.text() ?? '', usedRanges);
+      for (const sheet of sheets) if (!sheet.counted && sheet.base === address) sheet.css = css;
+    } catch {
+      // report-ok: a stylesheet the site would not give back leaves its part of the saved still unstyled
+    }
+  });
+
+  const styles = [...sheets, ...page.attributeStyles.map((css) => ({ css, base: page.base, conditions: [], root: 0, counted: true }))]
+    .map((style) => ({ ...style, pieces: cssPieces(style.css) }));
+  const loaded = page.loaded && new Set(page.loaded.map((address) => address.split('#')[0]));
+  const styleFiles = new Set<string>();
+  for (const style of styles) {
+    for (const piece of style.pieces) {
+      const file = piece.kind === 'url' ? styleFile(piece.address, style.base) : null;
+      if (file && styleFiles.size < MAX_SNAPSHOT_STYLE_FILES && (!loaded || !style.counted || loaded.has(file.address))) styleFiles.add(file.address);
+    }
+  }
+
+  const dataUrls = new Map<string, string>();
+  let total = 0;
+  await aFewAtATime([...new Set([...page.images.slice(0, MAX_SNAPSHOT_IMAGES), ...styleFiles])], async (address) => {
+    if (total >= MAX_SNAPSHOT_IMAGE_BYTES) return;
+    try {
+      const response = await request(address);
+      if (!response) return;
+      const bytes = Buffer.from(await response.arrayBuffer());
+      total += bytes.length;
+      if (total > MAX_SNAPSHOT_IMAGE_BYTES) return;
+      // The type is written inside a quoted attribute, so a header that is not a plain media type is not copied.
+      const declared = (response.headers.get('content-type') ?? '').split(';')[0].trim();
+      const type = PLAIN_MEDIA_TYPE.test(declared) ? declared : 'image/png';
+      dataUrls.set(address, `data:${type};base64,${bytes.toString('base64')}`);
+    } catch {
+      // report-ok: a file the page could not give back stays blank in the saved still
+    }
+  });
+
+  const written = styles.map((style) => {
+    const css = cssText(style.pieces.map((piece) => {
+      // No script runs in the copy to define a web component, so what was not defined in the page is marked instead.
+      if (piece.kind === 'text') return { ...piece, text: piece.text.replace(/:defined\b/g, ':not(.kng-undefined)') };
+      const file = piece.kind === 'url' ? styleFile(piece.address, style.base) : null;
+      if (!file) return piece;
+      const dataUrl = dataUrls.get(file.address);
+      // An empty data URL, so the saved page asks nothing of the site.
+      return { kind: 'url' as const, address: dataUrl ? `${dataUrl}${file.part}` : 'data:,' };
+    }));
+    return style.conditions.reduceRight((inner, condition) => `${condition} {\n${inner}\n}`, css);
+  });
+  // A `</style` in a string would end the element; CSS reads the escaped slash as a slash.
+  const sheetTexts = new Map<number, string>();
+  sheets.forEach((sheet, index) => {
+    sheetTexts.set(sheet.root, `${sheetTexts.get(sheet.root) ?? ''}${written[index].replace(/<\/(?=style)/gi, '<\\/')}\n`);
+  });
+  const attributeTexts = written.slice(sheets.length).map((text) => text.replace(/&/g, '&amp;').replace(/"/g, '&quot;'));
+
+  // One pass over the page. A token past the image cap, or one whose image did not come back, is left blank.
+  return page.html.replace(/"kng-(image|style)-(\d+)"|<style data-kng="(\d+)"><\/style>/g, (token, kind: string | undefined, number: string, root: string) => {
+    if (kind === undefined) return `<style>${sheetTexts.get(Number(root)) ?? ''}</style>`;
+    const index = Number(number);
+    if (kind === 'style') return index < attributeTexts.length ? `"${attributeTexts[index]}"` : token;
+    return index < page.images.length ? `"${(index < MAX_SNAPSHOT_IMAGES && dataUrls.get(page.images[index])) || ''}"` : token;
+  });
+}
+
+/** One frame's page as a whole HTML file, its images, fonts and styles inside it. */
 export async function savedFrame(session: Session, frame: WebFrameMain): Promise<{ title: string; html: string }> {
   const result: unknown = await frame.executeJavaScript(SERIALIZE_PAGE_SCRIPT);
   if (!isSerializedPage(result)) throw new Error('The page serializer returned no page');
-  return { title: result.title, html: await inlineImages(session, result) };
+  return { title: result.title, html: await inlineFiles(session, result) };
 }

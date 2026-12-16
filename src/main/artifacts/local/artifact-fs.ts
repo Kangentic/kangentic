@@ -246,7 +246,13 @@ export function localArtifactFs(projectPath: string, folder: string = ARTIFACTS_
       const stat = await plainFileInside(filePath);
       if (!stat) return null;
       if (stat.size > maxBytes) throw new Error(`${path.basename(filePath)} is ${stat.size} bytes, over the ${maxBytes}-byte limit.`);
-      return fs.readFile(filePath);
+      try {
+        return await fs.readFile(filePath);
+      } catch (error) {
+        // Removed since the checks above, as a delete running beside a list of the task does.
+        if (isMissing(error)) return null;
+        throw error;
+      }
     },
     async openRead(filePath) {
       if (!(await plainFileInside(filePath))) return null;

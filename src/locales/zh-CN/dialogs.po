@@ -1728,8 +1728,9 @@ msgstr "十六进制颜色值"
 
 #: src/renderer/components/dialogs/task-detail/ArtifactsHeaderButton.tsx
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "Hide artifacts"
-msgstr ""
+msgstr "隐藏产物"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 msgid "Hide browser"
@@ -2976,8 +2977,9 @@ msgstr "显示全部 {callCount} 项"
 
 #: src/renderer/components/dialogs/task-detail/ArtifactsHeaderButton.tsx
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "Show artifacts"
-msgstr ""
+msgstr "显示产物"
 
 #: src/renderer/components/dialogs/task-detail/changes/DiffViewOptionsMenu.tsx
 msgid "Show blame"
@@ -3450,8 +3452,9 @@ msgid "To Do"
 msgstr "待办"
 
 #: src/renderer/components/dialogs/task-detail/ArtifactsHeaderButton.tsx
+#, fuzzy
 msgid "Toggle artifacts"
-msgstr ""
+msgstr "切换产物显示"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 msgid "Toggle browser"

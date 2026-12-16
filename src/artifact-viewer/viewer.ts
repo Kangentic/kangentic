@@ -3,7 +3,7 @@
  * artifact server (`/viewer/index.html?a=<token>`) inside a `<webview>`, and it
  * lays out one artifact as boards stacked top to bottom in one transformed layer
  * the user pans and zooms. A page is one board at the view's width, and only a
- * PDF Original leaves the canvas, for Chromium's own viewer.
+ * PDF leaves the canvas, for Chromium's own viewer.
  *
  * Every board is a frame with `sandbox="allow-scripts"` and no
  * `allow-same-origin`, so its scripts run in an opaque origin and cannot reach
@@ -94,8 +94,8 @@ interface MountedBoard {
 }
 
 const NEXT_POLL_MS = 20000;
-/** How long a loaded board may draw before a card's picture of it is taken. */
-const STILL_SETTLE_MS = 700;
+/** How long a loaded board may take to say its height before its picture is taken without it. */
+const STILL_HEIGHT_WAIT_MS = 700;
 
 const canvas = document.getElementById('canvas') as HTMLDivElement;
 const layer = document.getElementById('layer') as HTMLDivElement;
@@ -147,6 +147,10 @@ let insets: ViewerInsets = NO_INSETS;
 let stillMode = false;
 /** Which board a picture is of: the first, unless `b` names another for a copy. */
 let stillBoard = 0;
+/** Whether only that board is mounted. A Publish reads every board out of the same page, so it names none. */
+let stillAlone = false;
+/** Whether the pictured board's page has loaded, so its next height report means it can be taken. */
+let stillLoaded = false;
 
 /** The Original, faded, to the right of the boards while v1 draws itself (#1370 [33]). */
 interface BesideBoard {
@@ -430,11 +434,29 @@ function pageOrigin(entry: MountedBoard): { left: number; top: number } {
 
 /** The first board's page, its top left at the corner, scaled to the page's width. */
 function placeStill(): void {
-  const entry = mounted[stillBoard];
+  const entry = mounted[0];
   if (!entry) return;
   const zoom = canvas.clientWidth / entry.board.width;
   const { left, top } = pageOrigin(entry);
+  entry.element.dataset.stillBoard = '';
   layer.style.transform = `translate(${-left * zoom}px, ${-top * zoom}px) scale(${zoom})`;
+}
+
+/**
+ * Say how big the pictured board is drawn, again whenever it grows, and that it can be taken once
+ * its page has loaded. Main then waits for what the page itself is still drawing (`artifact-still.ts`).
+ */
+function reportStill(heightKnown: boolean): void {
+  const entry = mounted[0];
+  if (!entry) return;
+  const root = document.documentElement;
+  // Never rounded: main scales it to the picture's width, and a height rounded up here becomes a
+  // white row there.
+  root.dataset.stillHeight = String(entry.sizing.height * canvas.clientWidth / entry.board.width);
+  // A canvas board's own width, so a copy is drawn at its real size. A page is laid
+  // out to the view's width, so it has none of its own.
+  if (entry.board.file !== PAGE_ENTRY_FILE) root.dataset.stillWidth = String(entry.board.width);
+  if (stillLoaded && heightKnown) root.dataset.still = 'ready';
 }
 
 /** Take the pan limit again after the boards or the view changed size. */
@@ -587,6 +609,9 @@ function boardFrame(width: number, title: string, url: string): HTMLIFrameElemen
   frame.title = title;
   frame.width = String(width);
   frame.style.width = `${width}px`;
+  // Before it joins the page: a frame with no height is 150px tall, and a board that measured
+  // itself there first came out at another height than one that did not.
+  frame.style.height = `${startingBoardHeight(width)}px`;
   frame.src = url;
   return frame;
 }
@@ -911,8 +936,9 @@ window.addEventListener('keydown', closeBoardMenu, true);
  * page catches up (#1467). White behind a dark board was a flash. Null is a page with no fill.
  */
 function colorFrameBox(frameBox: HTMLElement, color: unknown): void {
-  // A picture's white is the page's own, as a browser shows it.
-  if (stillMode || (color !== null && !isColor(color))) return;
+  if (color !== null && !isColor(color)) return;
+  // A card's picture is never shorter than a card, so its board's own color fills what a short board leaves.
+  if (stillMode && mounted[0]?.frameBox === frameBox) canvas.style.backgroundColor = color ?? '';
   frameBox.style.backgroundColor = color ?? '';
 }
 
@@ -927,7 +953,7 @@ window.addEventListener('message', (event) => {
   }
   if (beside && beside.frame.contentWindow === event.source) {
     if (isRecord(event.data) && typeof event.data.kngBoardHeight === 'number') heardFrames.add(beside.frame);
-    const resized = isRecord(event.data) ? acceptBoardHeight(beside.sizing, event.data.kngBoardHeight) : null;
+    const resized = isRecord(event.data) ? acceptBoardHeight(beside.sizing, event.data.kngBoardHeight, event.data.kngOwnChange === true) : null;
     if (resized) {
       beside.sizing = resized;
       layoutBoards();
@@ -943,12 +969,13 @@ window.addEventListener('message', (event) => {
     return;
   }
   if (typeof event.data.kngBoardHeight === 'number') heardFrames.add(entry.frame);
-  const resized = acceptBoardHeight(entry.sizing, event.data.kngBoardHeight);
+  const resized = acceptBoardHeight(entry.sizing, event.data.kngBoardHeight, event.data.kngOwnChange === true);
   if (resized) {
     entry.sizing = resized;
     layoutBoards();
     announceView();
   }
+  if (stillMode && entry === mounted[0]) reportStill(heardFrames.has(entry.frame));
   markLaidOut();
 });
 
@@ -1488,6 +1515,11 @@ async function show(request: unknown): Promise<ViewerShowResult> {
   }
   const kind = boards ? 'canvas' : 'page';
   if (!boards) boards = [pageBoard()];
+  // One board's picture loads that board alone: the rest of a long canvas only made it wait.
+  if (stillAlone) {
+    boards = boards.slice(stillBoard, stillBoard + 1);
+    if (boards.length === 0) return fail(version, 'not_found', null);
+  }
   document.documentElement.dataset.viewerState = 'loading';
   framesLoaded = false;
   mounted = boards.map((board, index) => mountBoard(board, index, folderUrl, kind === 'canvas'));
@@ -1832,28 +1864,22 @@ if (standaloneVersion !== null) {
   // `data-still="ready"`, and takes it.
   stillMode = initialQuery.get('still') === '1';
   const boardParam = initialQuery.get('b');
-  stillBoard = boardParam !== null && /^\d{1,4}$/.test(boardParam) ? Number(boardParam) : 0;
+  stillAlone = stillMode && boardParam !== null && /^\d{1,4}$/.test(boardParam);
+  stillBoard = stillAlone ? Number(boardParam) : 0;
   if (stillMode) document.documentElement.dataset.still = 'pending';
   const shown = show({ version, ...(pdf !== null ? { pdf } : {}), ...(revision !== null ? { revision } : {}) });
   if (stillMode) {
     void shown.then((result) => {
-      const entry = mounted[stillBoard];
+      const entry = mounted[0];
       if (!result.ok || !entry) {
         document.documentElement.dataset.still = 'failed';
         return;
       }
       placeStill();
       entry.frame.addEventListener('load', () => {
-        // The page's own images, fonts and first video frame come just after its load.
-        window.setTimeout(() => {
-          const settled = mounted[stillBoard];
-          // How tall the board is drawn here, so the picture can take all of it.
-          if (settled) document.documentElement.dataset.stillHeight = String(Math.ceil(settled.sizing.height * canvas.clientWidth / settled.board.width));
-          // A canvas board's own width, so a copy is drawn at its real size. A page is laid
-          // out to the view's width, so it has none of its own.
-          if (settled && settled.board.file !== PAGE_ENTRY_FILE) document.documentElement.dataset.stillWidth = String(settled.board.width);
-          document.documentElement.dataset.still = 'ready';
-        }, STILL_SETTLE_MS);
+        stillLoaded = true;
+        reportStill(heardFrames.has(entry.frame));
+        window.setTimeout(() => reportStill(true), STILL_HEIGHT_WAIT_MS);
       }, { once: true });
     });
   }

@@ -405,7 +405,7 @@ function hashRunningBuild() {
 
 /** Source trees the Electron bundles are built from. A change in one runs the
  *  in-memory build; only a changed OUTPUT raises the notice. */
-const MAIN_SOURCE_DIRS = ['src/main', 'src/preload', 'src/shared', 'src/devtools', 'packages/protocol/src']
+const MAIN_SOURCE_DIRS = ['src/main', 'src/preload', 'src/shared', 'src/artifact-viewer', 'src/devtools', 'packages/protocol/src']
   .map((relativeDir) => path.join(projectDir, relativeDir))
   .filter((sourceDir) => fs.existsSync(sourceDir));
 

@@ -242,12 +242,12 @@ export interface TaskChangesPanelSlice {
   artifactsPicked: Record<string, ArtifactsPickedVersion>;
   setArtifactsPicked: (taskId: string, picked: ArtifactsPickedVersion | null) => void;
   /**
-   * What was typed in an artifact's view and not sent when the view went away, keyed by task ID,
-   * then artifact ID. A move can close the view mid-sentence. In memory only.
+   * What is typed in an artifact's view and not sent, keyed by task ID, then artifact ID. A move
+   * can close the view mid-sentence, and a restart can end the app there.
    */
   artifactsTyped: Record<string, Record<string, ArtifactsTypedText>>;
-  /** Keep what is typed on one artifact, or drop it when every field is empty. */
-  setArtifactsTyped: (taskId: string, artifactId: string, typed: ArtifactsTypedText) => void;
+  /** Keep what is typed on one artifact, or drop it when every field is empty. `projectId` is the task's: a view that closes on a project switch saves after the open one changed. */
+  setArtifactsTyped: (taskId: string, artifactId: string, typed: ArtifactsTypedText, projectId: string) => void;
   /** Where the view last was in an artifact's canvas, per task. */
   artifactsPlace: Record<string, ArtifactsPlace>;
   setArtifactsPlace: (taskId: string, place: ArtifactsPlace) => void;
@@ -422,6 +422,8 @@ function buildDetailViewBlob(state: SessionStore, taskId: string): TaskDetailVie
   if (artifactsPlace) blob.artifactsPlace = artifactsPlace;
   const artifactsNotes = state.artifactsNotes[taskId];
   if (artifactsNotes && Object.keys(artifactsNotes).length > 0) blob.artifactsNotes = artifactsNotes;
+  const artifactsTyped = state.artifactsTyped[taskId];
+  if (artifactsTyped && Object.keys(artifactsTyped).length > 0) blob.artifactsTyped = artifactsTyped;
   const selectedCommit = state.changesSelectedCommit[taskId];
   if (selectedCommit) blob.changesSelectedCommit = selectedCommit;
   const historyHeight = state.changesHistoryHeight[taskId];
@@ -490,6 +492,17 @@ function isArtifactsPlace(value: unknown): value is ArtifactsPlace {
     && place.fitted !== true
     && (place.fit === undefined || isViewerFit(place.fit))
     && [place.x, place.y, place.zoom].every((part) => typeof part === 'number' && Number.isFinite(part));
+}
+
+/** Text typed in an artifact's fields, read back field by field: it is JSON from disk. Null when nothing is typed. */
+function readTypedText(value: unknown): ArtifactsTypedText | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const typed = value as Record<string, unknown>;
+  const message = typeof typed.message === 'string' ? typed.message : '';
+  const markText = typeof typed.markText === 'string' ? typed.markText : '';
+  const reopened = typeof typed.editing === 'object' && typed.editing !== null ? typed.editing as Record<string, unknown> : {};
+  const editing = typeof reopened.noteId === 'string' && typeof reopened.text === 'string' ? { noteId: reopened.noteId, text: reopened.text } : null;
+  return message === '' && markText === '' && editing === null ? null : { message, markText, editing };
 }
 
 /**
@@ -633,11 +646,14 @@ export const createTaskChangesPanelSlice: StateCreator<SessionStore, [], [], Tas
     set({ artifactsPicked: picked ? { ...get().artifactsPicked, [taskId]: picked } : omitTask(get().artifactsPicked, taskId) });
   },
 
-  setArtifactsTyped: (taskId, artifactId, typed) => {
+  setArtifactsTyped: (taskId, artifactId, typed, projectId) => {
     const { [artifactId]: previous, ...others } = get().artifactsTyped[taskId] ?? {};
     const empty = typed.message === '' && typed.markText === '' && typed.editing === null;
     if (empty && !previous) return;
+    if (previous && previous.message === typed.message && previous.markText === typed.markText
+      && previous.editing?.noteId === typed.editing?.noteId && previous.editing?.text === typed.editing?.text) return;
     set({ artifactsTyped: { ...get().artifactsTyped, [taskId]: empty ? others : { ...others, [artifactId]: typed } } });
+    scheduleDetailViewSave(taskId, get, projectId);
   },
 
   setArtifactsSelected: (taskId, artifactId) => {
@@ -903,6 +919,7 @@ export const createTaskChangesPanelSlice: StateCreator<SessionStore, [], [], Tas
       artifactsSelected: omitTask(state.artifactsSelected, taskId),
       artifactsPlace: omitTask(state.artifactsPlace, taskId),
       artifactsNotes: omitTask(state.artifactsNotes, taskId),
+      artifactsTyped: omitTask(state.artifactsTyped, taskId),
       changesSelectedCommit: omitTask(state.changesSelectedCommit, taskId),
       changesHistoryHeight: omitTask(state.changesHistoryHeight, taskId),
       changesViewMode: omitTask(state.changesViewMode, taskId),
@@ -937,6 +954,7 @@ export const createTaskChangesPanelSlice: StateCreator<SessionStore, [], [], Tas
     const artifactsSelected = { ...get().artifactsSelected };
     const artifactsPlace = { ...get().artifactsPlace };
     const artifactsNotes = { ...get().artifactsNotes };
+    const artifactsTyped = { ...get().artifactsTyped };
     const changesSelectedCommit = { ...get().changesSelectedCommit };
     const changesHistoryHeight = { ...get().changesHistoryHeight };
     const changesViewMode = { ...get().changesViewMode };
@@ -971,6 +989,14 @@ export const createTaskChangesPanelSlice: StateCreator<SessionStore, [], [], Tas
         }
         if (Object.keys(restored).length > 0) artifactsNotes[task.id] = restored;
       }
+      if (typeof blob.artifactsTyped === 'object' && blob.artifactsTyped !== null) {
+        const restored: Record<string, ArtifactsTypedText> = {};
+        for (const [artifactId, saved] of Object.entries(blob.artifactsTyped)) {
+          const typed = readTypedText(saved);
+          if (typed) restored[artifactId] = typed;
+        }
+        if (Object.keys(restored).length > 0) artifactsTyped[task.id] = restored;
+      }
       if (blob.changesSelectedCommit !== undefined) changesSelectedCommit[task.id] = blob.changesSelectedCommit;
       if (blob.changesHistoryHeight !== undefined) changesHistoryHeight[task.id] = blob.changesHistoryHeight;
       if (blob.changesViewMode !== undefined) changesViewMode[task.id] = blob.changesViewMode;
@@ -991,6 +1017,7 @@ export const createTaskChangesPanelSlice: StateCreator<SessionStore, [], [], Tas
       artifactsSelected,
       artifactsPlace,
       artifactsNotes,
+      artifactsTyped,
       changesSelectedCommit,
       changesHistoryHeight,
       changesViewMode,

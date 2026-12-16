@@ -100,6 +100,14 @@ export class DesignAgentUsageRepository {
     );
   }
 
+  /** The task a session drew for, by its session id or its conversation id. */
+  taskOfSession(anyId: string): string | undefined {
+    const row = this.db
+      .prepare('SELECT task_id FROM design_agent_usage WHERE session_id = ? OR conversation_id = ? ORDER BY session_started_at DESC LIMIT 1')
+      .get(anyId, anyId) as { task_id: string } | undefined;
+    return row?.task_id;
+  }
+
   /** A task's Design agent sessions, oldest first. */
   listForTask(taskId: string): DesignAgentUsageRow[] {
     const rows = this.db

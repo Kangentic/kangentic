@@ -76,7 +76,14 @@ describe('images the message could not carry', () => {
   const scope = (taskId: string): ArtifactDeliveryScope => ({
     projectId: 'project-1', projectPath, taskId,
     designAgentSession: () => Promise.resolve(held ? null : sessionId),
-    store: { get: async () => artifact, addPendingPrompt: async () => {}, dropPendingPrompt: async () => {} } as unknown as ArtifactDeliveryScope['store'],
+    store: {
+      location: 'local',
+      get: async () => artifact,
+      contentFolder: (_task: string, artifactId: string, version: number | 'original') => `/artifacts/${artifactId}/v${version}`,
+      readFile: async () => null,
+      addPendingPrompt: async () => {},
+      dropPendingPrompt: async () => {},
+    } as unknown as ArtifactDeliveryScope['store'],
   });
   const withNotes = (images: Array<{ number: number; path: string }>) => ({
     kind: 'notes', artifactId: 'artifact-1', version: 1, notes: [{ number: 1, text: 'bluer', board: null }], images,

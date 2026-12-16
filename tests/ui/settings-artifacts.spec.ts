@@ -19,10 +19,10 @@ const PROJECT_ID = 'settings-artifacts-proj';
 
 // Claude offers Plan (Read-Only). Codex is found here too, and its list has no such label.
 const seedScript = `
-  // Claude's adapter declares a design effort of high, which main sends on the agent list.
+  // Claude's adapter declares a design effort of medium, which main sends on the agent list.
   window.__mockAgentListOverrides = {
-    claude: { designEffort: 'high' },
-    codex: { found: true, path: '/usr/bin/codex', version: '1.0.0' },
+    claude: { designEffort: 'medium' },
+    codex: { found: true, path: '/usr/bin/codex', version: '1.0.0', capabilities: { supportsModelOverride: true } },
   };
   window.__mockPreConfigure(function (state) {
     var ts = new Date().toISOString();
@@ -68,7 +68,7 @@ test('the Design agent card: Permission follows the chosen agent, resets when th
       const effort = page.getByTestId('design-agent-setting-effort');
       const storedEffort = () => page.evaluate(async () => (await window.electronAPI.config.getGlobal()).artifacts?.designAgent?.effort ?? null);
       await expect(effort).toHaveValue('');
-      await expect(effort).toHaveAttribute('placeholder', 'high');
+      await expect(effort).toHaveAttribute('placeholder', 'medium');
       expect(await storedEffort()).toBeNull();
       await effort.click();
       await page.getByTestId('design-agent-setting-effort-option-low').click();
@@ -77,7 +77,7 @@ test('the Design agent card: Permission follows the chosen agent, resets when th
       // Clearing the pick returns to the default rather than to a stored level.
       await card.getByRole('button', { name: 'Clear' }).nth(1).click();
       await expect(effort).toHaveValue('');
-      await expect(effort).toHaveAttribute('placeholder', 'high');
+      await expect(effort).toHaveAttribute('placeholder', 'medium');
       await expect.poll(storedEffort).toBeNull();
     });
 
@@ -95,6 +95,8 @@ test('the Design agent card: Permission follows the chosen agent, resets when th
       await expect.poll(storedPermission).toBeNull();
       // Bypass is what the Design agent defaults to, and Codex offers it as Full Access.
       await expect(permission).toHaveValue('Full Access');
+      // Codex has no model of its own for designs, and the row is optional, so it asks for nothing.
+      await expect(model).toHaveAttribute('placeholder', 'Agent default');
     });
 
     await test.step('clearing the agent hands the design to the task\'s agent and hides the rows', async () => {

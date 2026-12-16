@@ -77,7 +77,7 @@ function ImportProgress({ projectId, taskId, className = '' }: { projectId: stri
         aria-valuemax={running.totalBytes}
         aria-valuenow={running.sentBytes}
       >
-        <div className="h-full w-full origin-left bg-accent transition-transform" style={{ transform: `scaleX(${fraction})` }} />
+        <div className="h-full w-full origin-left bg-accent transition-transform motion-reduce:transition-none [.no-motion_&]:transition-none" style={{ transform: `scaleX(${fraction})` }} />
       </div>
       <span className="text-[11px] text-fg-faint">{t`${sent} of ${total} sent to the host`}</span>
     </div>
@@ -132,42 +132,51 @@ export function ArtifactsOverview({ task, projectId, showing, ownsKeys, artifact
     })();
   }, [showing, artifacts, projectId, task.id]);
 
-  const bringIn = async (work: () => Promise<LocalArtifact>, failureTitle: string = t`Couldn't bring it in`) => {
+  /** False when the person canceled it. */
+  const bringIn = async (work: () => Promise<LocalArtifact>, { failureTitle = t`Couldn't bring it in`, opens = true } = {}): Promise<boolean> => {
     setBringing(true);
     try {
       const artifact = await work();
-      onOpen(artifact.id);
+      if (opens) onOpen(artifact.id);
     } catch (error) {
       // report-ok: the person's own Cancel is no failure; otherwise main's IPC wrap reports a handler's rejection and the toast says why it failed.
-      if (error instanceof ArtifactImportCanceled) return;
+      if (error instanceof ArtifactImportCanceled) return false;
       useToastStore.getState().addToast({ title: failureTitle, ...ipcFailureToastFields(error), variant: 'error' });
     } finally {
       setBringing(false);
     }
+    return true;
   };
 
-  const bringInFile = (file: File) => {
+  const bringInFile = async (file: File, opens: boolean): Promise<boolean> => {
     // A file on disk is copied from where it is, at any size, so main never holds it.
     // One with no place on disk (dragged from a web page) carries its bytes, which have a cap.
     const sourcePath = window.electronAPI.webUtils.getPathForFile(file);
     if (sourcePath) {
-      void bringIn(() => useLocalArtifactsStore.getState().importFile(projectId, task.id, { fileName: file.name, sourcePath }));
-      return;
+      return bringIn(() => useLocalArtifactsStore.getState().importFile(projectId, task.id, { fileName: file.name, sourcePath }, { staysCard: !opens }), { opens });
     }
     if (file.size > MAX_ARTIFACT_FILE_BYTES) {
       const limit = formatBytes(MAX_ARTIFACT_FILE_BYTES);
       useToastStore.getState().addToast({ title: t`Couldn't bring it in`, message: t`A file not saved on this computer can be at most ${limit}. Save it, then drop it from its folder.`, variant: 'error' });
-      return;
+      return true;
     }
-    void bringIn(async () => useLocalArtifactsStore.getState().importFile(projectId, task.id, { fileName: file.name, dataBase64: await fileToBase64(file) }));
+    return bringIn(async () => useLocalArtifactsStore.getState().importFile(projectId, task.id, { fileName: file.name, dataBase64: await fileToBase64(file) }, { staysCard: !opens }), { opens });
+  };
+
+  // One file opens. Several stay here as cards, one after another, and a Cancel stops the rest.
+  const bringInFiles = async (files: readonly File[]) => {
+    for (const file of files) {
+      if (!await bringInFile(file, files.length === 1)) return;
+    }
   };
 
   const onDrop = (event: DragEvent<HTMLDivElement>) => {
     event.preventDefault();
     setDragOver(false);
-    const file = event.dataTransfer.files[0];
-    if (file) {
-      bringInFile(file);
+    // Read now: the event's file list empties once the handler returns.
+    const files = [...event.dataTransfer.files];
+    if (files.length > 0) {
+      void bringInFiles(files);
       return;
     }
     const dropped = event.dataTransfer.getData('text/uri-list') || event.dataTransfer.getData('text/plain');
@@ -179,7 +188,7 @@ export function ArtifactsOverview({ task, projectId, showing, ownsKeys, artifact
     if (!dragOver) setDragOver(true);
   };
 
-  const newCanvas = () => bringIn(() => useLocalArtifactsStore.getState().newCanvas(projectId, task.id), t`Couldn't make a canvas`);
+  const newCanvas = () => bringIn(() => useLocalArtifactsStore.getState().newCanvas(projectId, task.id), { failureTitle: t`Couldn't make a canvas` });
 
   const submitLink = () => {
     const value = link.trim();
@@ -214,11 +223,11 @@ export function ArtifactsOverview({ task, projectId, showing, ownsKeys, artifact
     // Two task windows can each show an overview: the paste belongs to the one it came from.
     const frame = rootRef.current?.closest('[data-testid^="window-frame-"]');
     if (frame && target !== document.body && !frame.contains(target)) return;
-    const file = event.clipboardData?.files[0];
+    const files = [...(event.clipboardData?.files ?? [])];
     const text = event.clipboardData?.getData('text/plain').trim() ?? '';
-    if (!file && !parseArtifactUrl(text)) return;
+    if (files.length === 0 && !parseArtifactUrl(text)) return;
     event.preventDefault();
-    if (file) bringInFile(file);
+    if (files.length > 0) void bringInFiles(files);
     else void bringIn(() => useLocalArtifactsStore.getState().snapshotOriginal(projectId, task.id, text));
   });
   useEffect(() => {

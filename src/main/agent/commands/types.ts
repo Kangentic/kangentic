@@ -356,6 +356,8 @@ export interface CommandResponse {
   data?: unknown;
   error?: string;
   message?: string;
+  /** A picture the agent sees in the answer itself, beside `message` (`callHandler`). */
+  picture?: { base64: string; mimeType: 'image/png' | 'image/jpeg' };
 }
 
 /**

@@ -12,16 +12,19 @@ msgid "\"{taskTitle}\""
 msgstr "「{taskTitle}」"
 
 #: src/renderer/components/artifacts/publish-toasts.ts
+#, fuzzy
 msgid "\"{taskTitle}\" in {projectName}"
-msgstr ""
+msgstr "{projectName} 中的「{taskTitle}」"
 
 #: src/renderer/components/artifacts/view/ArtifactTimeline.tsx
+#, fuzzy
 msgid "{artifactName} {stopLabel}"
-msgstr ""
+msgstr "{artifactName} {stopLabel}"
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#, fuzzy
 msgid "{artifactName} {versionLabel}"
-msgstr ""
+msgstr "{artifactName} {versionLabel}"
 
 #: src/renderer/components/artifacts/ArtifactsChip.tsx
 msgid "{count, plural, one {# artifact} other {# artifacts}}"
@@ -38,16 +41,19 @@ msgid "{missed, plural, one {Couldn't add # image} other {Couldn't add # images}
 msgstr "{missed, plural, other {无法添加 # 张图像}}"
 
 #: src/renderer/components/artifacts/view/ArtifactCard.tsx
+#, fuzzy
 msgid "{name} {label}"
-msgstr ""
+msgstr "{name} {label}"
 
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
+#, fuzzy
 msgid "{sent} of {total} sent to the host"
-msgstr ""
+msgstr "已向主机发送 {sent}/{total}"
 
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
+#, fuzzy
 msgid "A file not saved on this computer can be at most {limit}. Save it, then drop it from its folder."
-msgstr ""
+msgstr "未保存在此计算机上的文件不能超过 {limit}。请先保存,再从所在文件夹拖入。"
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 #, fuzzy
@@ -59,8 +65,9 @@ msgid "A task keeps at most {limit} artifacts. Remove one to add another."
 msgstr "每个任务最多保留 {limit} 个产物。请先移除一个再添加。"
 
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
+#, fuzzy
 msgid "Add a message"
-msgstr ""
+msgstr "添加消息"
 
 #: src/renderer/components/artifacts/ArtifactsField.tsx
 msgid "Add an artifact link"
@@ -71,20 +78,24 @@ msgid "Add artifact"
 msgstr "添加产物"
 
 #: src/renderer/components/artifacts/view/ArtifactCard.tsx
+#, fuzzy
 msgid "Added {age}"
-msgstr ""
+msgstr "添加于 {age}"
 
 #: src/renderer/components/artifacts/view/ArtifactTimeline.tsx
+#, fuzzy
 msgid "Added from {origin}"
-msgstr ""
+msgstr "添加自 {origin}"
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#, fuzzy
 msgid "All artifacts"
-msgstr ""
+msgstr "所有工件"
 
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
+#, fuzzy
 msgid "All local, every version kept"
-msgstr ""
+msgstr "全部存于本地，保留每个版本"
 
 #: src/renderer/components/artifacts/ArtifactsField.tsx
 msgid "Artifact name"
@@ -96,48 +107,58 @@ msgid "Artifacts"
 msgstr "产物"
 
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
+#, fuzzy
 msgid "Ask your agent to publish one."
-msgstr ""
+msgstr "让你的智能体发布一个。"
 
 #: src/renderer/components/artifacts/view/ArtifactCard.tsx
+#, fuzzy
 msgid "Audio"
-msgstr ""
+msgstr "音频"
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#, fuzzy
 msgid "Back to all artifacts"
-msgstr ""
+msgstr "返回所有工件"
 
 #: src/renderer/components/artifacts/view/LiveLinkPage.tsx
+#, fuzzy
 msgid "Back to the saved copy"
-msgstr ""
+msgstr "返回已保存的副本"
 
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
+#, fuzzy
 msgid "Bring in anything"
-msgstr ""
+msgstr "导入任何内容"
 
 #: src/renderer/components/artifacts/view/ArtifactVersionMenu.tsx
+#, fuzzy
 msgid "Building v{building}"
-msgstr ""
+msgstr "正在构建 v{building}"
 
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 msgid "Cancel"
 msgstr "取消"
 
 #: src/renderer/components/artifacts/view/ArtifactToolbar.tsx
+#, fuzzy
 msgid "Canvas tools"
-msgstr ""
+msgstr "画布工具"
 
 #: src/renderer/components/artifacts/view/ArtifactNoAgentRow.tsx
+#, fuzzy
 msgid "Choose agent"
-msgstr ""
+msgstr "选择智能体"
 
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
+#, fuzzy
 msgid "Click or circle it, then type or speak."
-msgstr ""
+msgstr "点击或圈出内容，然后输入或说话。"
 
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
+#, fuzzy
 msgid "Comment on anything"
-msgstr ""
+msgstr "评论任何内容"
 
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
 #, fuzzy
@@ -145,61 +166,75 @@ msgid "Copy"
 msgstr "复制"
 
 #: src/renderer/components/artifacts/view/ArtifactPictureMenu.tsx
+#, fuzzy
 msgid "Copy image"
-msgstr ""
+msgstr "复制图片"
 
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
+#, fuzzy
 msgid "Couldn't bring it in"
-msgstr ""
+msgstr "无法导入"
 
 #: src/renderer/components/artifacts/view/use-artifact-picture-menu.ts
+#, fuzzy
 msgid "Couldn't copy image"
-msgstr ""
+msgstr "无法复制图像"
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#, fuzzy
 msgid "Couldn't delete"
-msgstr ""
+msgstr "无法删除"
 
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
+#, fuzzy
 msgid "Couldn't list this task's artifacts."
-msgstr ""
+msgstr "无法列出此任务的工件。"
 
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+#, fuzzy
 msgid "Couldn't load this artifact."
-msgstr ""
+msgstr "无法加载此工件。"
 
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
+#, fuzzy
 msgid "Couldn't make a canvas"
-msgstr ""
+msgstr "无法创建画布"
 
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#, fuzzy
 msgid "Couldn't open the artifact"
-msgstr ""
+msgstr "无法打开工件"
 
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+#, fuzzy
 msgid "Couldn't open this artifact."
-msgstr ""
+msgstr "无法打开此工件。"
 
 #: src/renderer/components/artifacts/publish-toasts.ts
+#, fuzzy
 msgid "Couldn't publish {artifactName}"
-msgstr ""
+msgstr "无法发布 {artifactName}"
 
 #: src/renderer/components/artifacts/view/ArtifactPublishButton.tsx
+#, fuzzy
 msgid "Couldn't publish {name}"
-msgstr ""
+msgstr "无法发布 {name}"
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#, fuzzy
 msgid "Couldn't send the notes"
-msgstr ""
+msgstr "无法发送备注"
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#, fuzzy
 msgid "Couldn't start the edit"
-msgstr ""
+msgstr "无法开始编辑"
 
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
+#, fuzzy
 msgid "Ctrl+wheel zooms. The wheel pans."
-msgstr ""
+msgstr "Ctrl+滚轮缩放，滚轮平移。"
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 #: src/renderer/components/artifacts/view/ArtifactVersionMenu.tsx
@@ -207,45 +242,55 @@ msgid "Delete"
 msgstr "删除"
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#, fuzzy
 msgid "Delete {name}?"
-msgstr ""
+msgstr "删除 {name}？"
 
 #: src/renderer/components/artifacts/view/ArtifactVersionMenu.tsx
+#, fuzzy
 msgid "Delete previous versions"
-msgstr ""
+msgstr "删除以前的版本"
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#, fuzzy
 msgid "Delete v{first} through v{last}?"
-msgstr ""
+msgstr "删除 v{first} 到 v{last}？"
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#, fuzzy
 msgid "Delete v{first}?"
-msgstr ""
+msgstr "删除 v{first}？"
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#, fuzzy
 msgid "Delete v{version}?"
-msgstr ""
+msgstr "删除 v{version}？"
 
 #: src/renderer/components/artifacts/view/ArtifactVersionMenu.tsx
+#, fuzzy
 msgid "Delete v{versionNumber}"
-msgstr ""
+msgstr "删除 v{versionNumber}"
 
 #: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
+#, fuzzy
 msgid "Design agent"
-msgstr ""
+msgstr "设计智能体"
 
 #: src/renderer/components/artifacts/view/ArtifactToolbar.tsx
+#, fuzzy
 msgctxt "canvas tool"
 msgid "Draw"
-msgstr ""
+msgstr "绘制"
 
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
+#, fuzzy
 msgid "Drop a file or paste a link."
-msgstr ""
+msgstr "拖入文件或粘贴链接。"
 
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
+#, fuzzy
 msgid "Drop any file here"
-msgstr ""
+msgstr "将任意文件拖放到此处"
 
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
 #, fuzzy
@@ -258,8 +303,9 @@ msgid "Edit"
 msgstr "编辑"
 
 #: src/renderer/components/artifacts/ArtifactsChip.tsx
+#, fuzzy
 msgid "Edit artifacts"
-msgstr ""
+msgstr "编辑产物"
 
 #: src/renderer/components/artifacts/view/ZoomControl.tsx
 msgid "Fit view"
@@ -271,24 +317,28 @@ msgid "Fit width"
 msgstr "适应宽度"
 
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
+#, fuzzy
 msgid "Got it"
-msgstr ""
+msgstr "知道了"
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 msgid "Held for the next agent"
 msgstr "留给下一个智能体"
 
 #: src/renderer/components/artifacts/view/ArtifactToolbar.tsx
+#, fuzzy
 msgid "Hotkey"
-msgstr ""
+msgstr "快捷键"
 
 #: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
+#, fuzzy
 msgid "Idle"
-msgstr ""
+msgstr "空闲"
 
 #: src/renderer/components/artifacts/view/ArtifactCard.tsx
+#, fuzzy
 msgid "Image"
-msgstr ""
+msgstr "图像"
 
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
 #, fuzzy
@@ -296,33 +346,40 @@ msgid "Image {imageNumber}"
 msgstr "图像 {imageNumber}"
 
 #: src/renderer/components/artifacts/view/use-artifact-picture-menu.ts
+#, fuzzy
 msgid "Image copied"
-msgstr ""
+msgstr "已复制图像"
 
 #: src/renderer/components/artifacts/publish-toasts.ts
+#, fuzzy
 msgid "In {projectName}. Its task was deleted."
-msgstr ""
+msgstr "位于 {projectName}。其任务已删除。"
 
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
+#, fuzzy
 msgid "It fills the task window, so your artifacts get the whole screen."
-msgstr ""
+msgstr "它会填满任务窗口，让你的工件占据整个屏幕。"
 
 #: src/renderer/components/artifacts/publish-toasts.ts
+#, fuzzy
 msgid "Its task was deleted."
-msgstr ""
+msgstr "其任务已删除。"
 
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
+#, fuzzy
 msgid "Link to bring in"
-msgstr ""
+msgstr "要导入的链接"
 
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
 #: src/renderer/components/artifacts/view/LiveLinkPage.tsx
+#, fuzzy
 msgid "Live"
-msgstr ""
+msgstr "实时"
 
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
+#, fuzzy
 msgid "Message about {artifactName}"
-msgstr ""
+msgstr "关于 {artifactName} 的消息"
 
 #: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 #, fuzzy
@@ -330,36 +387,44 @@ msgid "Needs you"
 msgstr "待你处理"
 
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
+#, fuzzy
 msgid "New canvas"
-msgstr ""
+msgstr "新建画布"
 
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
+#, fuzzy
 msgid "No artifacts yet"
-msgstr ""
+msgstr "暂无工件"
 
 #: src/renderer/components/artifacts/publish-toasts.ts
+#, fuzzy
 msgid "No link came back within 10 minutes."
-msgstr ""
+msgstr "10 分钟内未返回链接。"
 
 #: src/renderer/components/artifacts/view/ArtifactTimeline.tsx
+#, fuzzy
 msgid "No prompt"
-msgstr ""
+msgstr "无提示词"
 
 #: src/renderer/components/artifacts/view/ArtifactVersionMenu.tsx
+#, fuzzy
 msgid "No versions"
-msgstr ""
+msgstr "无版本"
 
 #: src/renderer/components/artifacts/view/MarkNoteField.tsx
+#, fuzzy
 msgid "Note {number}"
-msgstr ""
+msgstr "备注 {number}"
 
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
+#, fuzzy
 msgid "Notes"
-msgstr ""
+msgstr "笔记"
 
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
+#, fuzzy
 msgid "Open here"
-msgstr ""
+msgstr "在此处打开"
 
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 #: src/renderer/components/artifacts/view/ArtifactVersionMenu.tsx
@@ -368,12 +433,14 @@ msgid "Open in default browser"
 msgstr "在默认浏览器中打开"
 
 #: src/renderer/components/artifacts/view/ArtifactPublishButton.tsx
+#, fuzzy
 msgid "Open the published page"
-msgstr ""
+msgstr "打开已发布的页面"
 
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
+#, fuzzy
 msgid "or"
-msgstr ""
+msgstr "或"
 
 #: src/renderer/components/artifacts/view/ArtifactCard.tsx
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
@@ -381,90 +448,109 @@ msgstr ""
 #: src/renderer/components/artifacts/view/ArtifactTimeline.tsx
 #: src/renderer/components/artifacts/view/ArtifactVersionMenu.tsx
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+#, fuzzy
 msgid "Original"
-msgstr ""
+msgstr "原始版本"
 
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
+#, fuzzy
 msgid "Paste a Figma, claude.ai or any link"
-msgstr ""
+msgstr "粘贴 Figma、claude.ai 或任意链接"
 
 #: src/renderer/components/artifacts/ArtifactsField.tsx
 msgid "Paste a link to add an artifact"
 msgstr "粘贴链接以添加产物"
 
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+#, fuzzy
 msgid "Play"
-msgstr ""
+msgstr "播放"
 
 #: src/renderer/components/artifacts/view/ArtifactTimeline.tsx
+#, fuzzy
 msgid "Prompt"
-msgstr ""
+msgstr "提示词"
 
 #: src/renderer/components/artifacts/view/ArtifactPublishButton.tsx
+#, fuzzy
 msgid "Publish"
-msgstr ""
+msgstr "发布"
 
 #: src/renderer/components/artifacts/ArtifactsChip.tsx
 #: src/renderer/components/artifacts/view/ArtifactPublishButton.tsx
 #: src/renderer/components/artifacts/view/ArtifactVersionMenu.tsx
+#, fuzzy
 msgid "Published"
-msgstr ""
+msgstr "已发布"
 
 #: src/renderer/components/artifacts/view/ArtifactPublishButton.tsx
+#, fuzzy
 msgid "Published {age}"
-msgstr ""
+msgstr "{age}发布"
 
 #: src/renderer/components/artifacts/publish-toasts.ts
+#, fuzzy
 msgid "Published {artifactName}"
-msgstr ""
+msgstr "已发布 {artifactName}"
 
 #: src/renderer/components/artifacts/view/ArtifactPublishButton.tsx
+#, fuzzy
 msgid "Published from {account}"
-msgstr ""
+msgstr "从 {account} 发布"
 
 #: src/renderer/components/artifacts/view/ArtifactPublishButton.tsx
+#, fuzzy
 msgid "Published v{version} {age}"
-msgstr ""
+msgstr "{age}发布 v{version}"
 
 #: src/renderer/components/artifacts/view/ArtifactPublishButton.tsx
+#, fuzzy
 msgid "Published v{version} from {account}"
-msgstr ""
+msgstr "从 {account} 发布了 v{version}"
 
 #: src/renderer/components/artifacts/view/ArtifactPublishButton.tsx
+#, fuzzy
 msgid "Publishing"
-msgstr ""
+msgstr "正在发布"
 
 #: src/renderer/components/artifacts/ArtifactsField.tsx
 msgid "Remove artifact"
 msgstr "移除产物"
 
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
+#, fuzzy
 msgid "Remove note"
-msgstr ""
+msgstr "移除笔记"
 
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
+#, fuzzy
 msgid "Remove note {number}"
-msgstr ""
+msgstr "移除笔记 {number}"
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#, fuzzy
 msgid "Removes every version ({bytes}). This can't be undone."
-msgstr ""
+msgstr "将移除所有版本（{bytes}）。此操作无法撤消。"
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#, fuzzy
 msgid "Removes every version before v{version} ({bytes}). This can't be undone."
-msgstr ""
+msgstr "将移除 v{version} 之前的所有版本（{bytes}）。此操作无法撤消。"
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#, fuzzy
 msgid "Removes the original and every version ({bytes}). This can't be undone."
-msgstr ""
+msgstr "将移除原始版本和所有版本（{bytes}）。此操作无法撤消。"
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#, fuzzy
 msgid "Removes v{first} ({bytes}). This can't be undone."
-msgstr ""
+msgstr "将移除 v{first}（{bytes}）。此操作无法撤消。"
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#, fuzzy
 msgid "Removes v{version} ({bytes}). This can't be undone."
-msgstr ""
+msgstr "将移除 v{version}（{bytes}）。此操作无法撤消。"
 
 #: src/renderer/components/artifacts/ArtifactsField.tsx
 msgid "Rename artifact"
@@ -479,49 +565,59 @@ msgid "Reset zoom to 100%"
 msgstr "重置缩放至 100%"
 
 #: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
+#, fuzzy
 msgid "Resize the agent drawer"
-msgstr ""
+msgstr "调整智能体抽屉大小"
 
 #: src/renderer/components/artifacts/publish-toasts.ts
 msgid "Retry"
 msgstr "重试"
 
 #: src/renderer/components/artifacts/view/ArtifactToolbar.tsx
+#, fuzzy
 msgctxt "canvas tool"
 msgid "Select"
-msgstr ""
+msgstr "选择"
 
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
+#, fuzzy
 msgid "Send a message to the Design agent"
-msgstr ""
+msgstr "向 Design 智能体发送消息"
 
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
+#, fuzzy
 msgid "Send a message to the task's agent"
-msgstr ""
+msgstr "向任务的智能体发送消息"
 
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
+#, fuzzy
 msgid "Send all"
-msgstr ""
+msgstr "全部发送"
 
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
+#, fuzzy
 msgid "Send notes to the agent"
-msgstr ""
+msgstr "将笔记发送给智能体"
 
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
+#, fuzzy
 msgid "Sending"
-msgstr ""
+msgstr "正在发送"
 
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
+#, fuzzy
 msgid "Sent to the host"
-msgstr ""
+msgstr "已发送到主机"
 
 #: src/renderer/components/artifacts/view/ArtifactNoAgentRow.tsx
+#, fuzzy
 msgid "Set up an agent to draw or send notes"
-msgstr ""
+msgstr "设置智能体以绘制或发送备注"
 
 #: src/renderer/components/artifacts/ArtifactsChip.tsx
+#, fuzzy
 msgid "Show artifacts"
-msgstr ""
+msgstr "显示产物"
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 #, fuzzy
@@ -529,80 +625,98 @@ msgid "Still in the message box to send again."
 msgstr "仍在消息框中，可再次发送。"
 
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
+#, fuzzy
 msgid "Talk to the agent"
-msgstr ""
+msgstr "与智能体对话"
 
 #: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
+#, fuzzy
 msgid "Task's agent"
-msgstr ""
+msgstr "任务的智能体"
 
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
+#, fuzzy
 msgid "Terminal one click away"
-msgstr ""
+msgstr "一键打开终端"
 
 #: src/renderer/components/artifacts/view/ArtifactCard.tsx
+#, fuzzy
 msgid "Text"
-msgstr ""
+msgstr "文本"
 
 #: src/renderer/components/artifacts/ArtifactsField.tsx
 msgid "That is not a link. Paste one that starts with http or https."
 msgstr "这不是链接。请粘贴以 http 或 https 开头的地址。"
 
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
+#, fuzzy
 msgid "The agent's bar slides it up."
-msgstr ""
+msgstr "点击智能体栏即可向上滑出。"
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#, fuzzy
 msgid "The agent's turn ended without saving a version."
-msgstr ""
+msgstr "智能体的轮次已结束，但未保存版本。"
 
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
+#, fuzzy
 msgid "The Artifacts view"
-msgstr ""
+msgstr "工件视图"
 
 #: src/renderer/components/artifacts/publish-toasts.ts
+#, fuzzy
 msgid "The Design agent finished without a link."
-msgstr ""
+msgstr "Design 智能体已完成，但未提供链接。"
 
 #: src/renderer/components/artifacts/publish-toasts.ts
+#, fuzzy
 msgid "The Design agent stopped before it published."
-msgstr ""
+msgstr "Design 智能体在发布前已停止。"
 
 #: src/renderer/components/artifacts/view/use-artifact-picture-menu.ts
+#, fuzzy
 msgid "The page did not finish drawing."
-msgstr ""
+msgstr "页面未完成绘制。"
 
 #: src/renderer/components/artifacts/publish-toasts.ts
+#, fuzzy
 msgid "The page was published, but its link could not be saved."
-msgstr ""
+msgstr "页面已发布，但无法保存其链接。"
 
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+#, fuzzy
 msgid "The view lost its link to this artifact."
-msgstr ""
+msgstr "视图已失去与此工件的连接。"
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#, fuzzy
 msgid "This artifact has no versions left."
-msgstr ""
+msgstr "此工件已没有任何版本。"
 
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+#, fuzzy
 msgid "This canvas has a canvas.json the view cannot read."
-msgstr ""
+msgstr "此画布的 canvas.json 无法被视图读取。"
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#, fuzzy
 msgid "This task's next agent gets your message first."
-msgstr ""
+msgstr "此任务的下一个智能体会首先收到你的消息。"
 
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+#, fuzzy
 msgid "This version's files are gone."
-msgstr ""
+msgstr "此版本的文件已不存在。"
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#, fuzzy
 msgid "Timeline"
-msgstr ""
+msgstr "时间线"
 
 #: src/renderer/components/artifacts/view/ArtifactCard.tsx
+#, fuzzy
 msgid "Updated {age}"
-msgstr ""
+msgstr "更新于 {age}"
 
 #: src/renderer/components/artifacts/ArtifactsChip.tsx
 #: src/renderer/components/artifacts/publish-toasts.ts
@@ -613,24 +727,27 @@ msgid "v{version}"
 msgstr "v{version}"
 
 #: src/renderer/components/artifacts/view/ArtifactVersionMenu.tsx
+#, fuzzy
 msgid "v{versionNumber}"
-msgstr ""
+msgstr "v{versionNumber}"
 
 #: src/renderer/components/artifacts/view/ArtifactTimeline.tsx
 msgid "Version"
 msgstr "版本"
 
 #: src/renderer/components/artifacts/view/ArtifactCard.tsx
+#, fuzzy
 msgid "Video"
-msgstr ""
+msgstr "视频"
 
 #: src/renderer/components/artifacts/view/MarkNoteField.tsx
 msgid "What should change here?"
 msgstr "这里应该改成什么样？"
 
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
+#, fuzzy
 msgid "Without leaving the canvas."
-msgstr ""
+msgstr "无需离开画布。"
 
 #: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 #, fuzzy
@@ -643,5 +760,6 @@ msgid "Your images wait in the message box until an agent runs."
 msgstr "图像会留在消息框中，直到有智能体运行。"
 
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
+#, fuzzy
 msgid "Zoom and pan"
-msgstr ""
+msgstr "缩放和平移"

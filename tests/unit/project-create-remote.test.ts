@@ -61,6 +61,7 @@ vi.mock('../../src/main/ipc/helpers/project-entry-search', () => ({
   searchProjectEntries: vi.fn(async () => ({ entries: [], truncated: false })),
 }));
 vi.mock('../../src/main/analytics/analytics', () => ({ trackEvent: vi.fn() }));
+vi.mock('../../src/main/artifacts/first-design-agent', () => ({ chooseFirstDesignAgent: vi.fn(async () => {}) }));
 vi.mock('../../src/main/shutdown-state', () => ({ isShuttingDown: vi.fn(() => false) }));
 vi.mock('../../src/main/git/original-fs', () => ({
   default: {
@@ -76,6 +77,7 @@ vi.mock('../../src/main/git/original-fs', () => ({
 }));
 
 import { registerProjectHandlers } from '../../src/main/ipc/handlers/projects';
+import { chooseFirstDesignAgent } from '../../src/main/artifacts/first-design-agent';
 import { IPC } from '../../src/shared/ipc-channels';
 
 const SHELL_FOLDER = '/mock/shells/remote-app';
@@ -124,6 +126,8 @@ describe('PROJECT_CREATE with a remote', () => {
 
     expect(prepareRemoteProject).toHaveBeenCalledTimes(1);
     expect(prepareRemoteProject.mock.calls[0][0]).toBe(requested);
+    // A new install whose first project is on a host gets its Design agent too.
+    expect(chooseFirstDesignAgent).toHaveBeenCalledWith(context);
     expect(context.projectRepo.create).toHaveBeenCalledTimes(1);
     expect(context.projectRepo.create.mock.calls[0][0]).toMatchObject({ path: SHELL_FOLDER, remote });
     expect(context.projectRepo.create.mock.calls[0][0]).not.toMatchObject({ path: '/home/dev/app' });

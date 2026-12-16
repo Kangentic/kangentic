@@ -576,8 +576,9 @@ msgstr "Algılanan kangentic.json değişikliğini onay istemeden hemen uygula."
 
 #: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+#, fuzzy
 msgid "Artifact versions"
-msgstr ""
+msgstr "Yapıt sürümleri"
 
 #: src/renderer/components/settings/mcp-tool-manifest.ts
 #: src/renderer/components/settings/settings-registry.ts
@@ -942,8 +943,9 @@ msgid "Closes the focused task window"
 msgstr "Odaktaki görev penceresini kapatır"
 
 #: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+#, fuzzy
 msgid "Closing now will discard your edits to the design guide."
-msgstr ""
+msgstr "Şimdi kapatırsanız tasarım kılavuzunda yaptığınız düzenlemeler kaybolur."
 
 #: src/renderer/components/settings/tabs/WorkflowsTab.tsx
 #, fuzzy
@@ -1376,13 +1378,15 @@ msgid "Default URL"
 msgstr "Varsayılan URL"
 
 #: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+#, fuzzy
 msgctxt "artifacts on done"
 msgid "Delete"
-msgstr ""
+msgstr "Sil"
 
 #: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+#, fuzzy
 msgid "Deletes the task's artifacts when it reaches Done"
-msgstr ""
+msgstr "Görev Done sütununa ulaştığında yapıtlarını siler"
 
 #: src/renderer/components/settings/tabs/TaskTab.tsx
 #, fuzzy
@@ -1391,17 +1395,20 @@ msgid "Description"
 msgstr "Açıklama"
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "Design agent"
-msgstr ""
+msgstr "Tasarım ajanı"
 
 #: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+#, fuzzy
 msgid "Design guide"
-msgstr ""
+msgstr "Tasarım kılavuzu"
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "Designs from the Artifacts view's notes in the background, and unset leaves that to the task's own agent."
-msgstr ""
+msgstr "Yapıtlar görünümündeki notlara göre arka planda tasarım yapar; ayarlanmazsa bu iş görevin kendi ajanına kalır."
 
 #: src/renderer/components/settings/tabs/NotificationsTab.tsx
 #, fuzzy
@@ -1897,8 +1904,9 @@ msgid "Hover a tile to try it on the whole app, click to keep it."
 msgstr "Tüm uygulamada denemek için bir kutucuğun üzerine gelin, korumak için tıklayın."
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "How every agent lays out and draws what it saves."
-msgstr ""
+msgstr "Her ajanın kaydettiklerini nasıl düzenleyip çizdiği."
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
@@ -2115,9 +2123,10 @@ msgid "Keep"
 msgstr "Koru"
 
 #: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+#, fuzzy
 msgctxt "artifacts on done"
 msgid "Keep"
-msgstr ""
+msgstr "Sakla"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -3719,8 +3728,9 @@ msgid "System"
 msgstr "Sistem"
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "Takes the Artifacts view's notes instead of the task's agent."
-msgstr ""
+msgstr "Yapıtlar görünümündeki notları görevin ajanı yerine alır."
 
 #: src/renderer/components/settings/settings-tabs.ts
 #, fuzzy
@@ -3758,8 +3768,9 @@ msgid "Task titles, descriptions, or any user-generated content"
 msgstr "Görev başlıkları, açıklamaları veya kullanıcının oluşturduğu herhangi bir içerik"
 
 #: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+#, fuzzy
 msgid "Task's agent"
-msgstr ""
+msgstr "Görevin aracısı"
 
 #: src/renderer/components/settings/mcp-tool-manifest.ts
 #: src/renderer/components/settings/tabs/KnowledgeGraphTab.tsx
@@ -3951,8 +3962,9 @@ msgid "The local model that finds by meaning and draws the map; changing it re-i
 msgstr "Anlama göre bulan ve haritayı çizen yerel model; değiştirilirse arka planda yeniden dizinler."
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "The model it designs with. Unset runs Opus on Claude, else the agent's own default."
-msgstr ""
+msgstr "Tasarım yaparken kullandığı model. Ayarlanmazsa Claude'da Opus, diğerlerinde ajanın kendi varsayılanı çalışır."
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -3960,8 +3972,9 @@ msgid "The model it plans with. Required when the agent takes one."
 msgstr "Planlamada kullandığı model. Ajan model kabul ediyorsa gereklidir."
 
 #: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+#, fuzzy
 msgid "The original and every saved version of a task's artifacts."
-msgstr ""
+msgstr "Bir görevin yapıtlarının özgün hâli ve kaydedilen tüm sürümleri."
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -3994,8 +4007,9 @@ msgid "The ssh program on this computer that Kangentic connects with."
 msgstr "Bu bilgisayarda Kangentic'in bağlanırken kullandığı ssh programı."
 
 #: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+#, fuzzy
 msgid "The task's artifacts stay after it is done"
-msgstr ""
+msgstr "Görevin yapıtları, görev tamamlandıktan sonra da kalır"
 
 #: src/renderer/components/settings/tabs/TaskTab.tsx
 #, fuzzy
@@ -4300,12 +4314,14 @@ msgid "What happens to sessions when idle, on restart and when done."
 msgstr "Boştayken, yeniden başlatmada ve bitince oturumlara ne olacağı."
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "What happens to the task's artifacts."
-msgstr ""
+msgstr "Görevin yapıtlarına ne olacağı."
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "What it may do without asking; under Bypass, the default, it rarely stops to ask in the Artifacts view's drawer."
-msgstr ""
+msgstr "Sormadan neler yapabileceği; varsayılan olan Bypass modunda, Yapıtlar görünümünün çekmecesinde nadiren durup sorar."
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -4333,8 +4349,9 @@ msgid "When a database write had to wait, a range for how long a background writ
 msgstr "Bir veritabanı yazması beklemek zorunda kaldığında, bir arka plan yazmasının veritabanını ne kadar süre tuttuğuna dair bir aralık"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "When a Design agent publish gets no link or a resume is turned down, the agent and a fixed reason (never the link or the conversation)"
-msgstr ""
+msgstr "Bir Design ajanı yayını bağlantı almadığında veya bir sürdürme isteği reddedildiğinde, ajan ve sabit bir neden (bağlantı veya konuşma asla)"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -4377,8 +4394,9 @@ msgid "When Kangentic pauses agents that are waiting on you."
 msgstr "Kangentic'in sizi bekleyen ajanları ne zaman duraklatacağı."
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "When moved to Done"
-msgstr ""
+msgstr "Done sütununa taşındığında"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy

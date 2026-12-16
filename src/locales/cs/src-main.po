@@ -625,8 +625,9 @@ msgid "Kangentic does not know the agent \"{agentName}\"."
 msgstr "Kangentic nezná agenta „{agentName}“."
 
 #: src/main/remote/remote-board-config.ts
+#, fuzzy
 msgid "kangentic.json could not be applied, so the board loaded from the local database. {reason}"
-msgstr ""
+msgstr "Soubor kangentic.json se nepodařilo použít, proto se nástěnka načetla z místní databáze. {reason}"
 
 #: src/main/config/board-config-manager.ts
 #, fuzzy
@@ -689,8 +690,9 @@ msgid "kangentic.json has no columns defined."
 msgstr "Soubor kangentic.json nemá definované žádné sloupce."
 
 #: src/main/remote/remote-board-config.ts
+#, fuzzy
 msgid "kangentic.json has not been read from the host yet."
-msgstr ""
+msgstr "Soubor kangentic.json zatím nebyl z hostitele načten."
 
 #: src/main/config/board-config-manager.ts
 #, fuzzy
@@ -698,8 +700,9 @@ msgid "kangentic.json holds automations this build cannot read, so board edits a
 msgstr "Soubor kangentic.json obsahuje automatizace, které toto sestavení nedokáže načíst, takže úpravy nástěnky se do něj nebudou ukládat, dokud nebude opraven."
 
 #: src/main/remote/remote-board-config.ts
+#, fuzzy
 msgid "kangentic.json is 1 MB or larger, more than Kangentic reads from a host."
-msgstr ""
+msgstr "Soubor kangentic.json má 1 MB nebo více, což je více, než kolik Kangentic z hostitele čte."
 
 #: src/main/config/board-config/apply-config.ts
 #, fuzzy
@@ -1061,12 +1064,14 @@ msgid "The file is not a JSON object."
 msgstr "Soubor není objekt JSON."
 
 #: src/main/remote/remote-board-config.ts
+#, fuzzy
 msgid "The host is not connected."
-msgstr ""
+msgstr "Hostitel není připojen."
 
 #: src/main/remote/remote-board-config.ts
+#, fuzzy
 msgid "The log has the details."
-msgstr ""
+msgstr "Podrobnosti najdete v protokolu."
 
 #: src/main/agent/adapters/kilo/remote-client.ts
 #, fuzzy
@@ -1213,8 +1218,9 @@ msgid "Unsupported source: {source}"
 msgstr "Nepodporovaný zdroj: {source}"
 
 #: src/main/remote/remote-board-config.ts
+#, fuzzy
 msgid "Writing kangentic.json to the host failed. The log has the details."
-msgstr ""
+msgstr "Zápis souboru kangentic.json na hostitele se nezdařil. Podrobnosti najdete v protokolu."
 
 #: src/main/boards/adapters/bitbucket/oauth.ts
 #, fuzzy

@@ -2028,8 +2028,9 @@ msgstr "Valor hexadecimal da cor"
 
 #: src/renderer/components/dialogs/task-detail/ArtifactsHeaderButton.tsx
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "Hide artifacts"
-msgstr ""
+msgstr "Ocultar artefatos"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
@@ -3521,8 +3522,9 @@ msgstr "Mostrar todas as {callCount}"
 
 #: src/renderer/components/dialogs/task-detail/ArtifactsHeaderButton.tsx
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "Show artifacts"
-msgstr ""
+msgstr "Mostrar artefatos"
 
 #: src/renderer/components/dialogs/task-detail/changes/DiffViewOptionsMenu.tsx
 #, fuzzy
@@ -4086,8 +4088,9 @@ msgid "To Do"
 msgstr "A fazer"
 
 #: src/renderer/components/dialogs/task-detail/ArtifactsHeaderButton.tsx
+#, fuzzy
 msgid "Toggle artifacts"
-msgstr ""
+msgstr "Alternar artefatos"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy

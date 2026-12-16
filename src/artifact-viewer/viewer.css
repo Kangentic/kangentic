@@ -52,9 +52,15 @@ body {
   display: none;
 }
 
-:root[data-still] .layer,
 :root[data-still] .canvas {
   background: #ffffff;
+}
+
+/* The boards around the pictured one, and its own title row. Still laid out and drawn, since a
+   Publish reads every board out of this same page. */
+:root[data-still] .board:not([data-still-board]),
+:root[data-still] .board-header {
+  opacity: 0;
 }
 
 /* The toolbar's choice: Draw draws from anywhere, Select picks and boxes with the arrow,

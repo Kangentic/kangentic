@@ -13,7 +13,7 @@ import { withGuest, type DriverResult } from '../../browser/browser-pane-driver'
 import type { ResolvedBrowserAutomationConfig } from '../../browser/browser-automation-config';
 import { boundedEvaluate } from '../../browser/cdp/bounded-evaluate';
 import { linkBoardManifest, type OriginalInput } from './artifact-originals';
-import { SERIALIZE_PAGE_SCRIPT, inlineImages, isSerializedPage } from './page-serializer';
+import { SERIALIZE_PAGE_SCRIPT, inlineFiles, isSerializedPage } from './page-serializer';
 
 export interface PaneOriginalRequest {
   projectId: string;
@@ -52,7 +52,7 @@ export async function originalFromPane(request: PaneOriginalRequest): Promise<Dr
   if (evaluated.error !== null || !isSerializedPage(page)) {
     return { ok: false, error: { kind: 'page-not-saved', detail: `The page in the Browser pane could not be read${evaluated.error ? `: ${evaluated.error}` : '.'}` } };
   }
-  const bytes = Buffer.from(await inlineImages(session, page), 'utf8');
+  const bytes = Buffer.from(await inlineFiles(session, page), 'utf8');
   if (bytes.length > MAX_ARTIFACT_FILE_BYTES) {
     return { ok: false, error: { kind: 'page-not-saved', detail: 'That page is larger than 25 MB. Pass path to a screenshot of it instead.' } };
   }

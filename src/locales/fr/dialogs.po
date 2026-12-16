@@ -2028,8 +2028,9 @@ msgstr "Valeur hexadécimale de la couleur"
 
 #: src/renderer/components/dialogs/task-detail/ArtifactsHeaderButton.tsx
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "Hide artifacts"
-msgstr ""
+msgstr "Masquer les artefacts"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
@@ -3521,8 +3522,9 @@ msgstr "Afficher les {callCount}"
 
 #: src/renderer/components/dialogs/task-detail/ArtifactsHeaderButton.tsx
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "Show artifacts"
-msgstr ""
+msgstr "Afficher les artefacts"
 
 #: src/renderer/components/dialogs/task-detail/changes/DiffViewOptionsMenu.tsx
 #, fuzzy
@@ -4086,8 +4088,9 @@ msgid "To Do"
 msgstr "À faire"
 
 #: src/renderer/components/dialogs/task-detail/ArtifactsHeaderButton.tsx
+#, fuzzy
 msgid "Toggle artifacts"
-msgstr ""
+msgstr "Afficher/masquer les artefacts"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy

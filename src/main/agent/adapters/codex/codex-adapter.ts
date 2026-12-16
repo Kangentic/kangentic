@@ -445,6 +445,9 @@ export class CodexAdapter implements AgentAdapter {
     // (no TUI redraws), so PtyActivityTracker's silence timer
     // (`PTY_SILENCE_THRESHOLD_MS`) fires reliably for a session without hooks.
     reportsTurnEnd: true,
+    // On Windows Codex reads a paste as keys, 0.48 to 0.5 ms each on 0.171.0, and draws
+    // nothing until it has them all: 3.8 s for 7,833 characters. "[Pasted Content 7833 chars]".
+    longPasteShownAs: { pattern: /\[PastedContent\d+chars\]/, overCharacters: 1000 },
     activity: ActivityDetection.hooksAndPty(),
     sessionId: {
       fromHook(hookContext) {

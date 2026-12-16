@@ -1,6 +1,5 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type Database from 'better-sqlite3';
 import { TaskRepository } from '../../db/repositories/task-repository';
 import { sessionOutputPaths } from '../../transition-engine/session-paths';
 import { agentRegistry } from '../../agent/agent-registry';
@@ -9,6 +8,7 @@ import { agentPathsOf, type AgentPaths } from '../../remote/host-paths';
 import type { HostAccess } from '../../remote/host-transfer';
 import type { ValueLocation } from '../../../shared/types';
 import { readBoundedTail } from './bounded-tail-read';
+import { designAgentSessionRecords, findDesignAgentSessionRecord, type DesignAgentSessionRecord } from '../../artifacts/design-agent-record';
 import { resolveTask } from './task-resolver';
 import type { CommandContext, CommandHandler, CommandResponse } from './types';
 
@@ -18,8 +18,10 @@ interface SessionRow {
   session_type: string;
   agent_session_id: string | null;
   cwd: string;
-  status: string;
-  started_at: string;
+  /** Null for a Design agent's session, which keeps no status. */
+  status: string | null;
+  /** Null for a Design agent's session that has reported no usage yet. */
+  started_at: string | null;
   exited_at: string | null;
   suspended_at: string | null;
   /** Where the session's CLI ran when it was not this machine (`placeOfRecord`). */
@@ -35,12 +37,34 @@ const MAX_TAIL = 2000;
  *  200KB session-history cap rather than sharing it. */
 const MAX_EVENTS_READ_BYTES = 1024 * 1024;
 
+/** A Design agent's session as these tools read one. It has no `sessions` row. */
+function rowOfDesignAgent(session: DesignAgentSessionRecord): SessionRow {
+  return {
+    id: session.id,
+    task_id: session.taskId,
+    session_type: session.sessionType,
+    agent_session_id: session.agentSessionId,
+    cwd: session.cwd, // host-value-ok: handed on as a row's, and mapped where the answer is built
+    status: null,
+    started_at: session.startedAt,
+    exited_at: null,
+    suspended_at: null,
+    cli_target: session.cliTarget,
+    transcript_path: null,
+  };
+}
+
 function resolveSession(
-  database: Database.Database,
+  context: CommandContext,
   params: Record<string, unknown>,
 ): { session?: SessionRow; error?: string } {
+  const database = context.getProjectDb();
+  // host-value-ok: the folder a finished task's Design agent ran in, mapped to the host where it is answered
+  const projectPath = context.getProjectPath();
+  const wantsDesignAgent = params.agent === 'design';
   const sessionId = params.sessionId as string | undefined;
-  const taskId = params.taskId as string | undefined;
+  // A task's own agent asking for the Design agent means its own task's, as a send to it does.
+  const taskId = (params.taskId as string | undefined) ?? (wantsDesignAgent && !sessionId ? context.callerTaskId ?? undefined : undefined);
   const sessionIndex = typeof params.sessionIndex === 'number' ? (params.sessionIndex as number) : 0;
 
   if (!sessionId && !taskId) {
@@ -53,8 +77,9 @@ function resolveSession(
               transcript_path
        FROM sessions WHERE id = ?`,
     ).get(sessionId) as SessionRow | undefined;
-    if (!row) return { error: `Session "${sessionId}" not found` };
-    return { session: row };
+    if (row) return { session: row };
+    const designSession = findDesignAgentSessionRecord(database, sessionId, projectPath);
+    return designSession ? { session: rowOfDesignAgent(designSession) } : { error: `Session "${sessionId}" not found` };
   }
 
   const taskIdValue = taskId;
@@ -63,14 +88,17 @@ function resolveSession(
   const task = resolveTask(taskRepository, taskIdValue);
   if (!task) return { error: `Task "${taskId}" not found` };
 
-  const rows = database.prepare(
+  const designRows = designAgentSessionRecords(database, task.id, projectPath).map(rowOfDesignAgent);
+  const rows = wantsDesignAgent ? designRows : database.prepare(
     `SELECT id, task_id, session_type, agent_session_id, cwd, status, started_at, exited_at, suspended_at, cli_target,
             transcript_path
      FROM sessions WHERE task_id = ? ORDER BY started_at DESC`,
   ).all(task.id) as SessionRow[];
 
   if (rows.length === 0) {
-    return { error: `No sessions found for task "${task.title}"` };
+    if (wantsDesignAgent) return { error: `Task "${task.title}"'s Design agent has not run yet` };
+    const hint = designRows.length > 0 ? '. Its Design agent has one: pass agent "design"' : '';
+    return { error: `No sessions found for task "${task.title}"${hint}` };
   }
   const picked = rows[sessionIndex];
   if (!picked) {
@@ -158,8 +186,7 @@ export async function handleGetSessionFiles(
   params: Record<string, unknown>,
   context: CommandContext,
 ): Promise<CommandResponse> {
-  const database = context.getProjectDb();
-  const resolved = resolveSession(database, params);
+  const resolved = resolveSession(context, params);
   if (resolved.error || !resolved.session) {
     return { success: false, error: resolved.error ?? 'Unknown error resolving session' };
   }
@@ -197,7 +224,7 @@ export async function handleGetSessionFiles(
       files: Object.fromEntries(fileKeys.map((key, index) => [key, entries[index]])),
       nativeSessionFile: nativeSessionFilePath ? entries[fileKeys.length] : null,
     },
-    message: `Session ${session.id} (${session.status}) at ${hostSessionDir}`,
+    message: `Session ${session.id} (${session.status ?? 'Design agent'}) at ${hostSessionDir}`,
   };
 }
 
@@ -237,8 +264,7 @@ export const handleGetSessionEvents: CommandHandler = async (
   params: Record<string, unknown>,
   context: CommandContext,
 ): Promise<CommandResponse> => {
-  const database = context.getProjectDb();
-  const resolved = resolveSession(database, params);
+  const resolved = resolveSession(context, params);
   if (resolved.error || !resolved.session) {
     return { success: false, error: resolved.error ?? 'Unknown error resolving session' };
   }

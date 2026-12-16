@@ -411,6 +411,9 @@ export class ArtifactServer {
       response.end();
       return;
     }
+    // A sandboxed board's origin is opaque, and Chromium loads a web font or a module script only
+    // where the server allows that origin. `connect-src 'none'` still stops a board reading any file.
+    response.setHeader('Access-Control-Allow-Origin', 'null');
     // Only a version is cached. A build that replaces it drops this cache
     // (forgetVersion) and gives it a new revision, so a browser asks for the new
     // address. The Original is read fresh each time, in case it is taken again.

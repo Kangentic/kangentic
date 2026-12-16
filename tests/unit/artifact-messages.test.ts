@@ -81,6 +81,38 @@ describe('formatNote', () => {
   });
 });
 
+describe('what saves the agent a step', () => {
+  const files = { folder: '/work/artifacts/art-1/v1', boardFiles: ['cart.html', 'payment.html'] };
+
+  it('names the folder and each noted board\'s file, but not for a note on another version', () => {
+    const message = buildNotesMessage(artifact(), 1, [note({ board: 1, boardTitle: 'Payment' }), note({ number: 2, board: 0, version: 3 })], null, { files });
+    expect(message).toContain('Its files are in /work/artifacts/art-1/v1. Copy them, make the changes in the copy, then save the result');
+    expect(message).toContain('1. [board B "Payment" in payment.html] ');
+    expect(message).toContain('2. [on v3, board A] ');
+  });
+
+  it('asks for a change only when the owner\'s own text wants one', () => {
+    expect(buildNotesMessage(artifact(), 1, [note()], null, { files })).toContain('Its files are in /work/artifacts/art-1/v1. If it asks for a change, copy them, make the change in the copy');
+  });
+
+  it('names the one folder a Design agent may draw in, for a copy and for a blank canvas', () => {
+    const drawingFolder = '/work/drawings/task-1';
+    expect(buildNotesMessage(artifact(), 1, [note({ board: 0 })], null, { files, drawingFolder })).toContain('Copy them into /work/drawings/task-1, make the changes in the copy');
+    expect(buildNotesMessage(artifact({ versions: [] }), null, [note()], null, { drawingFolder })).toContain('Draw what is asked for in /work/drawings/task-1, then');
+  });
+
+  it('says a blank canvas has nothing to read', () => {
+    const message = buildNotesMessage(artifact({ versions: [] }), null, [note()], null);
+    expect(message).toContain('It is blank, with no files to read.');
+    expect(message).not.toContain('kangentic_artifact_read');
+  });
+
+  it('asks for the edits, the save and the picture in one response only from an agent that runs them in order', () => {
+    expect(buildNotesMessage(artifact(), 1, [note()], null, { callsRunInOrder: true })).toContain('together in one response');
+    expect(buildNotesMessage(artifact(), 1, [note()], null)).not.toContain('in one response');
+  });
+});
+
 describe('buildNotesMessage', () => {
   it('names the artifact and version, asks for the next version with the right ids, and keeps it local', () => {
     const message = buildNotesMessage(artifact(), 1, [note({ board: 0 }), note({ number: 2, text: 'Tighten spacing', board: 1 })], 'captures/a.png');
@@ -157,37 +189,20 @@ describe('the design guide', () => {
 });
 
 describe('buildPublishMessage', () => {
-  const published = { url: 'https://claude.ai/public/artifacts/0000aaaa-1111-2222-3333-444455556666', version: 1, publishedAt: '2026-12-10T00:00:00.000Z' };
-
-  it('asks the agent to publish one version of a page with its publish tool, saving nothing', () => {
-    const message = buildPublishMessage(artifact(), 1, 'Artifact');
+  it('names the version, carries the calls to make, and asks for the link with nothing saved', () => {
+    const message = buildPublishMessage(artifact(), 1, ['CALL ONE', 'CALL TWO']);
     expect(message).toContain('<artifact name="Pricing page" id="art-1" version="1">');
-    expect(message).toContain('publish v1 of the local artifact "Pricing page" to the web with your Artifact tool');
-    expect(message).toContain('kangentic_artifact_read, taskId "task-1", artifactId "art-1" and version 1');
-    expect(message).toContain('.kangentic/drawings/task-1/publish-v1');
-    expect(message).toContain('It is a page: publish index.html');
-    expect(message).toContain('do not save a version with kangentic_artifact_save');
-    expect(message).toContain('Publish it as a new page.');
+    expect(message).toContain('The owner pressed Publish on v1 of the local artifact "Pricing page"');
+    // An agent that published from this folder before took it for the earlier files, and refused.
+    expect(message).toContain('Kangentic has just written the files to upload for v1');
+    expect(message).toContain('Git ignores their folder');
+    expect(message).toContain('CALL ONE\nCALL TWO\n');
+    expect(message).toContain('Save no version with kangentic_artifact_save');
     expect(message.trimEnd().endsWith('</artifact>')).toBe(true);
   });
 
-  it('asks for one page linking a canvas\'s boards, which are whole HTML files', () => {
-    expect(buildPublishMessage(artifact({ kind: 'canvas' }), 1, 'Artifact')).toContain('It is a canvas: canvas.json lists its boards');
-  });
-
-  it('updates the page it published before, and only that one', () => {
-    expect(buildPublishMessage(artifact({ published }), 1, 'Artifact')).toContain(`It was published before, at ${published.url}. Update that page in place`);
-  });
-
-  it('never updates the link an Original came from: Publish always makes a new page', () => {
-    const fromClaude = artifact({ original: { kind: 'claude', url: 'https://claude.ai/public/artifacts/9999bbbb-1111-2222-3333-444455556666', bytes: 1, savedAt: '' } });
-    const message = buildPublishMessage(fromClaude, 1, 'Artifact');
-    expect(message).not.toContain('9999bbbb');
-    expect(message).toContain('Publish it as a new page.');
-  });
-
   it('carries a Design agent\'s brief inside the tag', () => {
-    expect(buildPublishMessage(artifact(), 1, 'Artifact', 'Only draw.')).toMatch(/<artifact [^>]*>\nOnly draw\.\n/);
+    expect(buildPublishMessage(artifact(), 1, [], 'Only draw.')).toMatch(/<artifact [^>]*>\nOnly draw\.\n/);
   });
 });
 
@@ -200,6 +215,11 @@ describe('buildEditMessage', () => {
     const pdf = buildEditMessage(artifact({ original: { kind: 'pdf', bytes: 1, savedAt: '' } }), [], null);
     expect(pdf).toContain('kangentic_artifact_read, version "original"');
     expect(pdf).not.toContain('Once it matches');
+    // Told nothing of its size, an agent drew the page in the middle of a viewer's gray.
+    expect(pdf).toContain('one board per page of the PDF');
+    expect(pdf).toContain('with nothing around the page');
+    const image = buildEditMessage(artifact({ original: { kind: 'image', bytes: 1, savedAt: '' } }), [], null);
+    expect(image).toContain('A photo or an illustration stays the picture it is');
     // An agent cannot read a Word file, so it is pointed at the copy beside it.
     const word = buildEditMessage(artifact({ original: { kind: 'document', file: 'plan.docx', readable: 'readable.md', bytes: 1, savedAt: '' } }), [], null);
     expect(word).toContain('Read readable.md beside it instead');
@@ -211,6 +231,16 @@ describe('buildEditMessage', () => {
     expect(canvas).toContain('canvas.json lists its 4 boards in order');
     expect(canvas).toContain('build v1 as a canvas with the same boards');
     expect(buildEditMessage(artifact({ versions: [], original }), [], null, { originalBoards: 1 })).toContain('is a saved web page');
+  });
+
+  it('keeps the pictures and codes of a copied page, and never asks to keep an Original that is itself a picture', () => {
+    const built = (kind: 'claude' | 'web' | 'image' | 'pdf') => buildEditMessage(artifact({ versions: [], original: { kind, bytes: 1, savedAt: '' } }), [], null);
+    for (const kind of ['claude', 'web'] as const) {
+      expect(built(kind), kind).toContain('Keep every picture in it as the picture it is');
+      expect(built(kind), kind).toContain('only when a note asks');
+    }
+    for (const kind of ['image', 'pdf'] as const) expect(built(kind), kind).not.toContain('Keep every picture');
+    expect(built('claude')).toContain('any option codes it has, such as 2A or 6B, as they are');
   });
 
   it('carries notes as the first change once it matches', () => {

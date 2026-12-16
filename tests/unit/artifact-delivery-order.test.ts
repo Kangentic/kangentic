@@ -128,7 +128,14 @@ function rig(submit: (payload: string) => Promise<void>) {
 function scopeFor(taskId: string, designAgentSession: () => Promise<string | null>): ArtifactDeliveryScope {
   return {
     projectId: 'project-1', projectPath: 'project', taskId, designAgentSession,
-    store: { get: async () => artifact, addPendingPrompt: async () => {}, dropPendingPrompt: async () => {} } as unknown as ArtifactDeliveryScope['store'],
+    store: {
+      location: 'local',
+      get: async () => artifact,
+      contentFolder: (_task: string, artifactId: string, version: number | 'original') => `/artifacts/${artifactId}/v${version}`,
+      readFile: async () => null,
+      addPendingPrompt: async () => {},
+      dropPendingPrompt: async () => {},
+    } as unknown as ArtifactDeliveryScope['store'],
   };
 }
 
@@ -223,6 +230,46 @@ describe('a message for a task agent whose shell is up before the agent', () => 
     expect(result).toEqual({ outcome: 'sent', sessionId: 'session-1' });
     expect(held.inputs).toEqual([]);
     expect(held.handedOver).toEqual([{ projectId: 'project-1', taskId: 'task-starting', sentToSession: 'session-1' }]);
+  });
+});
+
+describe('where the noted files are', () => {
+  const boardsFile = canvasManifestFile({ boards: [{ file: 'cart.html', title: 'Cart', width: 1280 }, { file: 'payment.html', title: 'Payment', width: 1280 }] }).bytes;
+  const noteOnPayment = { kind: 'notes', artifactId: 'artifact-1', version: 1, notes: [{ number: 1, text: 'bluer', board: 1, boardTitle: 'Payment' }] };
+  const scopeWith = (taskId: string, store: Record<string, unknown>): ArtifactDeliveryScope => {
+    const base = scopeFor(taskId, () => Promise.resolve(null));
+    return { ...base, store: { ...base.store, ...store } as unknown as ArtifactDeliveryScope['store'] };
+  };
+
+  it('is said with the noted board\'s own file, so the agent asks no tool for them', async () => {
+    const { pasted, context } = taskAgentRig(false);
+    await sendArtifactMessage(context, scopeWith('task-files', { readFile: async () => boardsFile }), noteOnPayment);
+    expect(pasted[0]).toContain('Its files are in /artifacts/artifact-1/v1.');
+    expect(pasted[0]).toContain('[board B "Payment" in payment.html]');
+    expect(pasted[0]).not.toContain('kangentic_artifact_read');
+  });
+
+  it('is said with the folder a Design agent may draw in, and the task\'s own agent is given none', async () => {
+    const drawingFolder = () => path.join('work', 'drawings', 'task-1');
+    const toDesign = rig(() => Promise.resolve());
+    await sendArtifactMessage(toDesign.context, { ...scopeFor('task-draws', () => Promise.resolve('design-session')), drawingFolder }, noteOnPayment);
+    expect(toDesign.pasted[0]).toContain(`Copy them into ${drawingFolder()},`);
+    const toTask = taskAgentRig(false);
+    await sendArtifactMessage(toTask.context, { ...scopeFor('task-own', () => Promise.resolve(null)), drawingFolder }, noteOnPayment);
+    expect(toTask.pasted[0]).toContain('Copy them, make the changes in the copy');
+  });
+
+  it('never stops a note when the version cannot be read', async () => {
+    const { pasted, context } = taskAgentRig(false);
+    await sendArtifactMessage(context, scopeWith('task-files-unread', { readFile: async () => { throw new Error('the host is gone'); } }), noteOnPayment);
+    expect(pasted[0]).toContain('[board B "Payment"] bluer');
+  });
+
+  it('is left to the read tool for a version that is gone', async () => {
+    const { pasted, context } = taskAgentRig(false);
+    await sendArtifactMessage(context, scopeWith('task-files-gone', {}), { ...noteOnPayment, version: 9 });
+    expect(pasted[0]).toContain('Read it with kangentic_artifact_read');
+    expect(pasted[0]).not.toContain('Its files are in');
   });
 });
 
@@ -354,7 +401,7 @@ describe('the capture the view sends', () => {
     const { pasted, context } = rig(() => Promise.resolve());
     await sendArtifactMessage(context, scopeInProject('task-capture-no-host'), { ...notes('bluer'), capturePngBase64 });
     expect(pasted[0]).toContain('bluer');
-    expect(pasted[0]).not.toContain('/srv/app/');
+    expect(pasted[0]).not.toContain('@/srv/app/');
   });
 
   it('is removed again when the paste fails', async () => {

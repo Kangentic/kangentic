@@ -35,6 +35,7 @@ import { buildTurnOf, buildVersionFor, noteBuildSave } from '../../artifacts/loc
 import { artifactServerKey, runningArtifactServer } from '../../artifacts/local/artifact-server';
 import { removeArtifactParts, servedViewerUrl, withOneOffViewerUrl, type ArtifactRemoval } from '../../artifacts/local/artifact-actions';
 import { artifactPicture, draftPicture, type DrawnPicture, PictureCaptureFailed, PictureSelectorMiss, type PictureTarget } from '../../artifacts/local/artifact-still';
+import { shownPicture } from '../../artifacts/local/shown-picture';
 import { READ_ROUTING_LINE, artifactRoutingLine } from '../../artifacts/design-roles';
 import { createChokepointReporter } from '../../analytics/handled-report';
 import { resolveTask } from './task-resolver';
@@ -227,12 +228,17 @@ export async function handleArtifactSave(params: Record<string, unknown>, contex
       : saved.replaced
         ? `Saved over v${saved.version} of "${saved.artifact.name}" (artifact ${saved.artifact.id}), the version this turn is building.`
         : `Saved v${saved.version} of "${saved.artifact.name}" (artifact ${saved.artifact.id}).`;
+    const same = !saved.unchanged
+      ? ''
+      : saved.replaced
+        ? ' Every file is the same as the save it replaced, so nothing changed. If you meant to change something, check that your files were written, then save again.'
+        : ` Every file is the same as the version before it, so v${saved.version} changes nothing. If you meant to change something, check that your files were written, then save again.`;
     const next = turn
       ? `Until your turn ends, or the owner's notes reach you, each save with artifactId ${saved.artifact.id} replaces v${saved.version}; the first save after that makes a new version.`
       : `Pass artifactId ${saved.artifact.id} to save the next version.`;
     return {
       success: true,
-      message: `${lead} It is in the project, in the task's Artifacts view, and was not published anywhere. ${next}`,
+      message: `${lead}${same} It is in the project, in the task's Artifacts view, and was not published anywhere. ${next}`,
       data: {
         artifactId: saved.artifact.id,
         version: saved.version,
@@ -379,6 +385,19 @@ export async function localArtifactsMoveRefusal(taskReference: string, context: 
   return `Task #${task.display_id} has local artifacts, which cannot move to another project. Keep the task here, or ask the owner to delete its artifacts first.`;
 }
 
+/** What an Original is to an agent: a canvas when it lists several boards, a page when it is a saved web page, else its own kind. */
+async function originalKind(store: LocalArtifactStore, artifact: LocalArtifact): Promise<string> {
+  if (!artifact.original) return artifact.kind;
+  if (artifact.original.kind !== 'web' && artifact.original.kind !== 'claude') return artifact.original.kind;
+  const boards = listedBoards(await store.readFile(artifact.taskId, artifact.id, 'original', CANVAS_MANIFEST_FILE));
+  return boards.length > 1 ? 'canvas' : 'page';
+}
+
+/** An artifact's kind as a list names it. The record says `page` until a version is saved, whatever the Original is. */
+async function shownKind(store: LocalArtifactStore, artifact: LocalArtifact): Promise<string> {
+  return artifact.versions.length > 0 ? artifact.kind : originalKind(store, artifact);
+}
+
 export async function handleArtifactList(params: Record<string, unknown>, context: CommandContext): Promise<CommandResponse> {
   const resolved = taskOf(params, context);
   if ('success' in resolved) return resolved;
@@ -389,15 +408,16 @@ export async function handleArtifactList(params: Record<string, unknown>, contex
     if (artifacts.length === 0) {
       return { success: true, message: `Task #${task.display_id} has no local artifacts. kangentic_artifact_save saves one.`, data: { artifacts: [] } };
     }
-    const lines = artifacts.map((artifact) => {
+    const kinds = await Promise.all(artifacts.map((artifact) => shownKind(store, artifact)));
+    const lines = artifacts.map((artifact, index) => {
       const original = artifact.original ? ` Original: ${artifact.original.kind}${artifact.original.url ? ` from ${artifact.original.url}` : ''}.` : '';
-      return `- ${artifact.id}: "${artifact.name}" (${artifact.kind}), ${versionLine(artifact)}.${original}`;
+      return `- ${artifact.id}: "${artifact.name}" (${kinds[index]}), ${versionLine(artifact)}.${original}`;
     });
     return {
       success: true,
       message: [`Task #${task.display_id} has ${artifacts.length} local ${artifacts.length === 1 ? 'artifact' : 'artifacts'}:`, ...lines].join('\n'),
       data: {
-        artifacts: artifacts.map((artifact) => ({ id: artifact.id, name: artifact.name, kind: artifact.kind, latestVersion: latestVersion(artifact), versions: artifact.versions })),
+        artifacts: artifacts.map((artifact, index) => ({ id: artifact.id, name: artifact.name, kind: kinds[index], latestVersion: latestVersion(artifact), versions: artifact.versions })),
         location: store.location,
       },
     };
@@ -420,7 +440,8 @@ export async function handleArtifactRead(params: Record<string, unknown>, contex
 
     const folder = folderForAgent(store, context, task.id, artifact.id, version);
     const label = versionLabel(version);
-    const lines = [`"${artifact.name}" (${artifact.kind}), ${label}. Its files are in ${folder}`];
+    const kind = version === 'original' ? await originalKind(store, artifact) : artifact.kind;
+    const lines = [`"${artifact.name}" (${kind}), ${label}. Its files are in ${folder}`];
     if (version === 'original' && artifact.original) {
       lines.push(`The Original is ${artifact.original.kind}${artifact.original.url ? ` from ${artifact.original.url}` : ''}${artifact.original.file ? `, file ${artifact.original.file}` : ''}.`);
       if (artifact.original.readable) lines.push(`You cannot read that file as it is. Read ${artifact.original.readable} beside it, a readable copy of it.`);
@@ -560,8 +581,12 @@ interface PictureSubject {
   note: string;
 }
 
-/** Draw the subject, write the picture through the caller's capture folder, and answer. */
-async function pictured(subject: PictureSubject, target: PictureTarget | undefined, savePicture: NonNullable<CommandContext['savePicture']>): Promise<CommandResponse> {
+/**
+ * Draw the subject, write the picture through the caller's capture folder, and answer. An agent that
+ * draws also sees it in the answer, which saves it a second step to open the file (3 to 5 s).
+ * A task's own agent pictures a design to attach it somewhere, so it gets the file alone.
+ */
+async function pictured(context: CommandContext, subject: PictureSubject, target: PictureTarget | undefined, savePicture: NonNullable<CommandContext['savePicture']>): Promise<CommandResponse> {
   let drawn: DrawnPicture | null;
   try {
     drawn = await subject.draw();
@@ -578,12 +603,19 @@ async function pictured(subject: PictureSubject, target: PictureTarget | undefin
     return { success: false, error: `${subject.label} has no picture: it is a PDF, audio or a plain file, its page did not draw, or the crop is off the board.` };
   }
   const { image, failedFrames } = drawn;
-  const delivered = await savePicture(image.toPNG());
+  const png = image.toPNG();
+  const delivered = await savePicture(png);
   const size = image.getSize();
+  const shown = context.designRole === 'orchestrator' ? null : shownPicture(image, png, agentPathsOf(context).hostId !== null);
+  const look = !shown
+    ? 'Read it with your own Read tool, or copy it where you need it.'
+    : shown.width === size.width
+      ? 'It is shown below.'
+      : `It is shown below at ${shown.width}x${shown.height}. Pass selector or crop to see a part of it at full size.`;
   const part = target === undefined ? 'the whole board' : 'selector' in target ? `the element ${target.selector} finds` : 'the crop you named';
   return {
     success: true,
-    message: `Saved a picture of ${subject.label},${subject.where} ${part}, to ${delivered.filePath} (${size.width}x${size.height} pixels). Read it with your own Read tool, or copy it where you need it. ${subject.note}${failedFramesNote(failedFrames)}`,
+    message: `Saved a picture of ${subject.label},${subject.where} ${part}, to ${delivered.filePath} (${size.width}x${size.height} pixels). ${look} ${subject.note}${failedFramesNote(failedFrames)}`,
     data: {
       filePath: delivered.filePath,
       location: delivered.location,
@@ -593,6 +625,7 @@ async function pictured(subject: PictureSubject, target: PictureTarget | undefin
       bytes: delivered.bytes,
       ...(failedFrames.length > 0 ? { failedFrames } : {}),
     },
+    ...(shown ? { picture: { base64: shown.base64, mimeType: shown.mimeType } } : {}),
   };
 }
 
@@ -654,7 +687,7 @@ async function draftPictureOf(
     const held = byPath.get(file);
     return held ? draftFileBytes(context, held) : null;
   };
-  return pictured({
+  return pictured(context, {
     label: sourcePath,
     where,
     draw: () => withOneOffViewerUrl(read, (urlFor) => draftPicture(urlFor, board, target)),
@@ -706,7 +739,7 @@ export async function handleArtifactPicture(params: Record<string, unknown>, con
       const read = (file: string): Promise<Buffer | null> => (file === CANVAS_MANIFEST_FILE
         ? Promise.resolve(lone)
         : store.readFile(task.id, artifact.id, version, file));
-      return pictured({
+      return pictured(context, {
         label,
         where: ` ${boardFile},`,
         draw: () => withOneOffViewerUrl(read, (urlFor) => draftPicture(urlFor, 0, target)),
@@ -719,7 +752,7 @@ export async function handleArtifactPicture(params: Record<string, unknown>, con
       return { success: false, error: `${versionLabel(version)} of "${artifact.name}" has ${boardCountLine(boards.length)}.` };
     }
     const scope = { projectId: context.projectId, taskId: task.id, place: placeOf(context) };
-    return pictured({
+    return pictured(context, {
       label,
       where: whereOf(pick.board, boards[pick.board]?.title ?? ''),
       draw: () => artifactPicture(artifact, () => servedViewerUrl(scope, artifact.id), version, pick.board, target),

@@ -151,9 +151,9 @@ describe('originalFromClaudeCanvas', () => {
     byAddress?: Record<string, WebFrameMain>;
   }
 
-  function boardFrame(file: string | null, read: () => Promise<unknown> = async () => ({ html: `<body><h1>${file}</h1></body>`, images: [], title: '', width: 800 })): WebFrameMain {
+  function boardFrame(file: string | null, read: () => Promise<unknown> = async () => ({ html: `<body><h1>${file}</h1></body>`, images: [], styles: [], attributeStyles: [], base: 'https://example.com/', loaded: [], fontRanges: [], title: '', width: 800 })): WebFrameMain {
     return {
-      executeJavaScript: (script: string) => (script.includes('cloneNode') ? read() : Promise.resolve(file === null ? null : { file, drawn: true })),
+      executeJavaScript: (script: string) => (script.includes('importNode') ? read() : Promise.resolve(file === null ? null : { file, drawn: true })),
     } as unknown as WebFrameMain;
   }
 
@@ -247,13 +247,13 @@ describe('originalFromClaudeCanvas', () => {
     const counts = { looks: 0, reads: 0 };
     const original = frame.executeJavaScript.bind(frame);
     frame.executeJavaScript = (script: string) => {
-      if (script.includes('cloneNode')) counts.reads += 1; else counts.looks += 1;
+      if (script.includes('importNode')) counts.reads += 1; else counts.looks += 1;
       return original(script);
     };
     return { frame, counts };
   }
 
-  const savedPage = (html: string): { html: string; images: never[]; title: string; width: number } => ({ html, images: [], title: '', width: 800 });
+  const savedPage = (html: string) => ({ html, images: [], styles: [], attributeStyles: [], base: 'https://example.com/', loaded: [], fontRanges: [], title: '', width: 800 });
 
   it('refuses a canvas with no board read, and never asks for an address two boards share or one with no name', async () => {
     const { result, error, addresses } = await settle({

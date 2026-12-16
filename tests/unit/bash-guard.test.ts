@@ -124,6 +124,9 @@ describe('bash-guard', () => {
       `cat ${SAVED_POSIX}`,
       `  head -n 20 ${SAVED_POSIX}`,
       `grep -n Tags ${SAVED_POSIX}`,
+      `env LC_ALL=C.UTF-8 sed -n "138,139p" ${SAVED_POSIX}`,
+      `LC_ALL="C" LANG=C sed -n 1,40p ${SAVED_POSIX}`,
+      `/usr/bin/sed -n 1,40p ${SAVED_POSIX}`,
     ])('blocks %s', (command) => {
       const result = runGuard(command);
       expect(result).not.toBeNull();
@@ -133,6 +136,7 @@ describe('bash-guard', () => {
 
     it('allows a program that takes the saved result as its input', () => {
       expect(runGuard(`node parse.js "${SAVED}"`)).toBeNull();
+      expect(runGuard(`env MODE=sed node parse.js "${SAVED}"`)).toBeNull();
     });
 
     it('allows a text reader on any other file', () => {

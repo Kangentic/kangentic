@@ -11,7 +11,9 @@ import {
   type ArtifactPublisherDeps,
   type BoundPublish,
   type PublishRequest,
+  type UnfinishedPage,
 } from '../../src/main/artifacts/local/artifact-publish';
+import type { PublishBuild } from '../../src/main/artifacts/local/publish-build';
 
 /**
  * A Publish (#1370 [85]): the owner asks the Design agent to publish one
@@ -37,6 +39,14 @@ function artifact(overrides: Partial<LocalArtifact> = {}): LocalArtifact {
     ...overrides,
   };
 }
+
+/** What was written for the agent: one upload, unless a case says otherwise. */
+function built(overrides: Partial<PublishBuild> = {}): PublishBuild {
+  return { form: 'page', files: ['index.html'], previousUrl: null, calls: { lines: ['CALL ONE'], resultsToUpdate: 1, resultsToCreate: 1 }, ...overrides };
+}
+
+/** A canvas: made empty, then filled by one upload. */
+const CANVAS = built({ form: 'canvas', files: ['project/canvas.json'], calls: { lines: ['CREATE', 'UPLOAD'], resultsToUpdate: 1, resultsToCreate: 2 } });
 
 interface Rig {
   publisher: ReturnType<typeof createArtifactPublisher>;
@@ -117,7 +127,7 @@ function rig(options: { holdPaste?: boolean; pasteFails?: Error; bindFails?: Err
       artifactId: 'art000000001',
       version: 2,
       store,
-      publishTool: 'Artifact',
+      build: async () => built(),
       designAgentSession: async () => 'design-1',
       ...overrides,
     }),
@@ -130,7 +140,7 @@ const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 describe('asking for a Publish', () => {
   it('is refused, with nothing pasted, when the Design agent cannot publish or none is set', async () => {
     const test = rig();
-    await expect(test.publisher.publish(test.request({ publishTool: null }))).rejects.toThrow(NO_PUBLISHING_AGENT);
+    await expect(test.publisher.publish(test.request({ build: null }))).rejects.toThrow(NO_PUBLISHING_AGENT);
     await expect(test.publisher.publish(test.request({ designAgentSession: async () => null }))).rejects.toThrow(NO_PUBLISHING_AGENT);
     expect(test.pastes).toEqual([]);
   });
@@ -146,7 +156,8 @@ describe('asking for a Publish', () => {
     await test.publisher.publish(test.request());
     expect(test.pastes).toHaveLength(1);
     expect(test.pastes[0].sessionId).toBe('design-1');
-    expect(test.pastes[0].payload).toContain('publish v2 of the local artifact "Pricing page"');
+    expect(test.pastes[0].payload).toContain('pressed Publish on v2 of the local artifact "Pricing page"');
+    expect(test.pastes[0].payload).toContain('CALL ONE');
     expect(test.publisher.publishing('project-1', 'task-1')).toEqual([{ artifactId: 'art000000001', version: 2 }]);
     expect(test.publisher.publishing('project-1', 'task-2')).toEqual([]);
   });
@@ -164,6 +175,96 @@ describe('asking for a Publish', () => {
     await expect(test.publisher.publish(test.request())).rejects.toThrow('paste failed');
     expect(test.publisher.publishing('project-1', 'task-1')).toEqual([]);
     expect(test.ended).toEqual([]);
+  });
+});
+
+describe('writing the files first', () => {
+  it('shows as running while they are written, and ends with nothing asked when they cannot be', async () => {
+    const test = rig();
+    let failBuild: (error: Error) => void = () => undefined;
+    const publishing = test.publisher.publish(test.request({ build: () => new Promise((_resolve, reject) => { failBuild = reject; }) }));
+    await settled();
+    expect(test.publisher.publishing('project-1', 'task-1')).toHaveLength(1);
+    failBuild(new Error('The boards could not be drawn.'));
+    await expect(publishing).rejects.toThrow('The boards could not be drawn.');
+    expect(test.publisher.publishing('project-1', 'task-1')).toEqual([]);
+    expect(test.pastes).toEqual([]);
+  });
+
+  it('takes no link and no turn end from before the request went in', async () => {
+    const test = rig();
+    let finishBuild: (build: PublishBuild) => void = () => undefined;
+    const publishing = test.publisher.publish(test.request({ build: () => new Promise((resolve) => { finishBuild = resolve; }) }));
+    await settled();
+    test.publisher.onLinks('design-1', [OTHER_PAGE]);
+    test.publisher.onTurnEnded('design-1', null);
+    finishBuild(built());
+    await publishing;
+    test.advance(PUBLISH_LINK_GRACE_MS * 2);
+    expect(test.ended).toEqual([]);
+    test.publisher.onLinks('design-1', [PAGE]);
+    await settled();
+    expect(test.bound.map((publish) => publish.url)).toEqual([PAGE]);
+  });
+
+  it('asks nothing of an agent that exited while they were written', async () => {
+    const test = rig();
+    let finishBuild: (build: PublishBuild) => void = () => undefined;
+    const publishing = test.publisher.publish(test.request({ build: () => new Promise((resolve) => { finishBuild = resolve; }) }));
+    await settled();
+    test.publisher.onSessionGone('design-1');
+    finishBuild(built());
+    await publishing;
+    expect(test.pastes).toEqual([]);
+    expect(test.ended).toEqual([expect.objectContaining({ failure: 'agent-exited' })]);
+  });
+});
+
+// The first link of a canvas is the empty one its type was made with.
+describe('a Publish of several uploads', () => {
+  it('ends once the last one is in, not at the first link', async () => {
+    const test = rig();
+    await test.publisher.publish(test.request({ build: async () => CANVAS }));
+    test.publisher.onLinks('design-1', [PAGE]);
+    await settled();
+    expect(test.ended).toEqual([]);
+    test.publisher.onLinks('design-1', [PAGE]);
+    await settled();
+    expect(test.ended).toEqual([expect.objectContaining({ outcome: 'published', url: PAGE })]);
+    expect(test.bound).toEqual([expect.objectContaining({ form: 'canvas', files: ['project/canvas.json'] })]);
+  });
+
+  it('needs no create to update the canvas it made before', async () => {
+    const test = rig();
+    await test.publisher.publish(test.request({ build: async () => ({ ...CANVAS, previousUrl: PAGE }) }));
+    test.publisher.onLinks('design-1', [PAGE]);
+    await settled();
+    expect(test.ended).toEqual([expect.objectContaining({ outcome: 'published', url: PAGE })]);
+  });
+
+  it('that stops halfway fails, and the next try is handed the page it left to fill', async () => {
+    const test = rig();
+    const handed: (UnfinishedPage | null)[] = [];
+    const build: PublishRequest['build'] = async (_artifact, unfinished) => {
+      handed.push(unfinished);
+      return { ...CANVAS, previousUrl: unfinished?.url ?? null };
+    };
+    await test.publisher.publish(test.request({ build }));
+    test.publisher.onLinks('design-1', [PAGE]);
+    test.publisher.onTurnEnded('design-1', test.clock.now);
+    test.advance(PUBLISH_LINK_GRACE_MS);
+    expect(test.ended).toEqual([expect.objectContaining({ outcome: 'failed', failure: 'no-link' })]);
+    expect(test.noLinkReports).toEqual(['design-1 no-link unfinished']);
+    expect(test.bound).toEqual([]);
+
+    await test.publisher.publish(test.request({ build }));
+    test.publisher.onLinks('design-1', [PAGE]);
+    await settled();
+    expect(test.bound.map((publish) => publish.url)).toEqual([PAGE]);
+
+    // Filled, so a later publish goes by the artifact's own record.
+    await test.publisher.publish(test.request({ build }));
+    expect(handed).toEqual([null, { url: PAGE, form: 'canvas', files: ['project/canvas.json'] }, null]);
   });
 });
 
@@ -225,8 +326,8 @@ describe('the link', () => {
   });
 
   it('keeps the page a republish updated, when the agent reports it with others', async () => {
-    const test = rig({ stored: artifact({ published: { url: PAGE, version: 1, publishedAt: '' } }) });
-    await test.publisher.publish(test.request());
+    const test = rig();
+    await test.publisher.publish(test.request({ build: async () => built({ previousUrl: PAGE }) }));
     test.publisher.onLinks('design-1', [OTHER_PAGE, PAGE]);
     await settled();
     expect(test.bound[0].url).toBe(PAGE);

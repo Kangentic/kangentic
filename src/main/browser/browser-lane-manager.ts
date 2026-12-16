@@ -241,6 +241,12 @@ const LANE_LOAD_TIMEOUT_MS = 20_000;
  *  exists for). */
 const JAR_SEED_TIMEOUT_MS = 3_000;
 
+/**
+ * Frames per second for an artifact's picture page. It lives about a second with nobody watching,
+ * and its picture waits for frames, so a lane's 10 a second made each of those waits 100 ms.
+ */
+const STILL_FRAME_RATE = 60;
+
 /** Load a lane's first URL, bounded. Abandons rather than cancels - Electron
  *  exposes no way to cancel an in-flight `loadURL` - which is fine here because
  *  the caller destroys the lane on failure. */
@@ -700,7 +706,7 @@ export async function withArtifactStillPage<T>(
   // An artifact's page may play sound or open a window; a picture of it does neither.
   guest.setAudioMuted(true);
   guest.setWindowOpenHandler(() => ({ action: 'deny' }));
-  guest.setFrameRate(LANE_FRAME_RATE);
+  guest.setFrameRate(STILL_FRAME_RATE);
   const failedFrameUrls = new Set<string>();
   guest.on('did-fail-load', (_event, errorCode, _description, url, isMainFrame) => {
     if (!isMainFrame && errorCode !== NET_ERR_ABORTED) failedFrameUrls.add(url);

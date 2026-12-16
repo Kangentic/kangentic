@@ -66,8 +66,9 @@ msgid "Clear"
 msgstr "清除"
 
 #: src/renderer/components/browser/annotations/AnnotationBar.tsx
+#, fuzzy
 msgid "Click an element or drag to draw"
-msgstr ""
+msgstr "按一下元素或拖曳以繪製"
 
 #: src/renderer/components/browser/BrowserPane.tsx
 msgid "Close browser"
@@ -140,9 +141,10 @@ msgid "Made on {madeOn}. Still sent, with the capture taken there."
 msgstr "標註於 {madeOn}。仍會傳送，並附上當時的擷圖。"
 
 #: src/renderer/components/browser/annotations/AnnotationBar.tsx
+#, fuzzy
 msgctxt "Browser pane tool that picks elements and draws on the page"
 msgid "Mark"
-msgstr ""
+msgstr "標記"
 
 #: src/renderer/components/browser/annotations/AnnotationBar.tsx
 msgid "Move the annotation bar"

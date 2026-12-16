@@ -44,6 +44,7 @@ import { AGENT_READY_CEILING_MS, AGENT_START_CEILING_MS } from './lifecycle/agen
 import { disposeAdapterAttachment, releaseCommandHold, removeAdapterHooks } from './lifecycle/adapter-lifecycle';
 import { safeKillPty } from './lifecycle/pty-kill';
 import { DEFAULT_PTY_COLS, DEFAULT_PTY_ROWS, performSpawn, type RejoinSpawn } from './lifecycle/session-spawn-flow';
+import { waitForOutputSettle } from './output-settle';
 import { SessionRegistry, toSession, filterCacheByProject, isSyntheticSessionEvent, type AgentRanSignal, type ManagedSession, type ManagedSessionSummary, type SuspendedPlaceholderInput } from './session-registry';
 import { AgentBatchShimUnresolvedError, AgentStartRefusedError } from './spawn/pty-spawn';
 import type { RemoteHostRequest, RemoteSessionRoute } from '../remote/protocol/messages';
@@ -107,6 +108,7 @@ import {
   LAUNCH_ABANDON_MS,
   classifiedOutputOf,
   countStopBeforeShellsUsualLine,
+  hasAgentOwnRunEvidence,
   hasAgentRunEvidence,
   isIdentifiedFailureClass,
   isLaunchRetryPointless,
@@ -180,6 +182,19 @@ const EVENTS_A_HIDDEN_SESSION_EMITS: ReadonlySet<string | symbol> = new Set(['ou
 const HIDDEN_SESSION_EXIT = 'hidden-session-exit';
 /** How often `awaitAltScreen` reads the alt-screen mirror while it waits. */
 const ALT_SCREEN_POLL_MS = 100;
+/**
+ * `awaitStartupDrawn`: the quiet that ends an agent's startup drawing, and the
+ * longest it waits. Codex 0.171.0 paused 340 ms between its first frame and its last.
+ */
+const STARTUP_DRAWN_IDLE_MS = 600;
+const STARTUP_DRAWN_CAP_MS = 5_000;
+/**
+ * How long `hasAgentLeft` waits for the process of a launch whose agent has not
+ * reported itself, and how often it looks. The launch line runs the agent within
+ * a second or so, and Windows may scan the program first.
+ */
+const AGENT_PROCESS_WAIT_MS = 5_000;
+const AGENT_PROCESS_POLL_MS = 250;
 /**
  * How long a Reset terminal repaint holds its first resize leg before putting the
  * grid back (`resetTerminal`), which is how long the child's frame sits a row short.
@@ -1911,6 +1926,30 @@ export class SessionManager extends EventEmitter {
       if (!session || (session.status !== 'queued' && !session.pty)) return false;
       if (signal?.aborted || Date.now() >= deadline) return false;
       await new Promise<void>((resolve) => setTimeout(resolve, ALT_SCREEN_POLL_MS));
+    }
+  }
+
+  /**
+   * Wait until an agent just launched has stopped drawing its startup screen.
+   * For a caller about to paste the first message into an agent whose input box
+   * `awaitInputReady` cannot tell apart: the paste engine reads the first output
+   * after its paste as that text showing, and startup frames would pass for it.
+   * Resolves at once for an agent that wait does know, and when `signal` fires.
+   */
+  async awaitStartupDrawn(sessionId: string, signal: AbortSignal): Promise<void> {
+    if (this.inputInAlternateScreen.has(sessionId)) return;
+    const stopped = new Error('stopped waiting for the startup screen');
+    try {
+      await waitForOutputSettle(this, sessionId, {
+        event: 'data-tap',
+        idleMs: STARTUP_DRAWN_IDLE_MS,
+        capMs: STARTUP_DRAWN_CAP_MS,
+        floorMs: 0,
+        signal,
+        abortError: () => stopped,
+      });
+    } catch (error) {
+      if (error !== stopped) throw error;
     }
   }
 
@@ -5243,6 +5282,12 @@ export class SessionManager extends EventEmitter {
    * to two minutes later. This is for a caller about to paste, whose text that
    * shell would run as commands. False where the tree cannot say: under WSL, on
    * an SSH host, and for a launch that has not shown its agent yet.
+   *
+   * Some agents (Codex) report nothing until their first message, so all that
+   * says one ran is the stand-in its first frame made, which the shell's output
+   * makes too. A listing then can be taken before the shell has started the agent,
+   * so for a launch still in its grace a missing process is looked for again
+   * before it counts as gone.
    */
   async hasAgentLeft(sessionId: string): Promise<boolean> {
     const session = this.registry.get(sessionId);
@@ -5250,7 +5295,16 @@ export class SessionManager extends EventEmitter {
     if (!session?.agentParser || session.status !== 'running' || !shellPid) return false;
     if (!this.canTreeJudgeAgent(session)) return false;
     if (!hasAgentRunEvidence(session) && !this.isAgentAbsenceCandidate(sessionId)) return false;
-    return agentProcessPresenceOf(await this.listProcesses(), shellPid) === 'absent';
+    const elapsedMs = launchElapsedMs(session);
+    const mayStillStart = !hasAgentOwnRunEvidence(session) && elapsedMs !== null && elapsedMs < AGENT_SPAWN_GRACE_MS;
+    const deadline = Date.now() + (mayStillStart ? AGENT_PROCESS_WAIT_MS : 0);
+    for (;;) {
+      if (agentProcessPresenceOf(await this.listProcesses(), shellPid) !== 'absent') return false;
+      if (Date.now() >= deadline) return true;
+      await new Promise<void>((resolve) => setTimeout(resolve, AGENT_PROCESS_POLL_MS));
+      // Its shell ended meanwhile: the caller reads that off the session's row.
+      if (this.registry.get(sessionId)?.pty?.pid !== shellPid) return false;
+    }
   }
 
   /**
@@ -6700,6 +6754,12 @@ export class SessionManager extends EventEmitter {
    */
   pasteQueuesMidTurn(sessionId: string): boolean {
     return this.registry.get(sessionId)?.agentParser?.runtime?.pasteQueuesMidTurn === true;
+  }
+
+  /** The text the session's agent shows for a paste this long (`AdapterRuntimeStrategy.longPasteShownAs`), or undefined. */
+  pasteShownAs(sessionId: string, characters: number): RegExp | undefined {
+    const longPaste = this.registry.get(sessionId)?.agentParser?.runtime?.longPasteShownAs;
+    return longPaste && characters > longPaste.overCharacters ? longPaste.pattern : undefined;
   }
 
   /**

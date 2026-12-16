@@ -5485,7 +5485,7 @@
             ],
             defaultPermission: 'acceptEdits',
             supportsSummarize: true,
-            // Claude's adapter names a publish tool (artifactPublishTool), so it can publish an artifact.
+            // Claude's adapter says how it publishes (artifactPublishing), so it can publish an artifact.
             publishesArtifacts: true,
             // KEEP IN SYNC with canReadTurnUserMessages: Claude reads a turn's
             // window, so a Text match on the user's message can run (#1078).

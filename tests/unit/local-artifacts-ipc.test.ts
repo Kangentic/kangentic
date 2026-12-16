@@ -449,6 +449,16 @@ describe('ARTIFACTS_RETAKE_ORIGINAL', () => {
     expect(hoisted.originalFromAnyLink).not.toHaveBeenCalled();
   });
 
+  it('keeps the copy it has, and announces nothing, when the page only stands in for the link', async () => {
+    const artifact = await link();
+    hoisted.originalFromAnyLink.mockResolvedValue({
+      name: 'Not found', kind: 'web', url: LINK, standIn: true, files: [{ path: 'index.html', bytes: Buffer.from('<p>404</p>') }],
+    });
+    const returned = await call(IPC.ARTIFACTS_RETAKE_ORIGINAL, TASK_ID, artifact.id, PROJECT_ID) as { name: string; original: { bytes: number } };
+    expect(returned).toMatchObject({ name: 'Pricing page', original: { bytes: artifact.original?.bytes } });
+    expect(events).toEqual([]);
+  });
+
   // #1452: a copy taken while the page showed a sign-in kept that page's title after the retake.
   it('renames a copy nobody named to the page it shows now, and refreshes the card index', async () => {
     const artifact = await link({ name: 'Sign in - Claude' });

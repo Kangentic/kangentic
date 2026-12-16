@@ -16,7 +16,7 @@ import type { IpcContext } from '../../ipc/ipc-context';
 import type { ArtifactBoardSize, ArtifactImageInput, ArtifactNoteInput, ArtifactNoteRect, ArtifactSendInput, ArtifactSendResult, LocalArtifact } from '../../../shared/types';
 import { CANVAS_MANIFEST_FILE } from '../../../shared/artifacts/canvas-manifest';
 import { VIEWER_MAX_STROKES } from '../../../shared/artifacts/artifact-viewer-protocol';
-import { MAX_MESSAGE_IMAGES } from '../../../shared/artifacts/local-artifacts';
+import { MAX_MESSAGE_IMAGES, latestVersion } from '../../../shared/artifacts/local-artifacts';
 import { RefusalError } from '../../../shared/error-reporting/refusal';
 import { handOverHeldMessages, holdTaskMessage } from '../../held-messages/held-messages';
 import { AGENT_STARTING_REFUSAL, taskSendTarget, type TaskSendTarget } from '../../held-messages/send-target';
@@ -26,8 +26,9 @@ import { isPastedImagePath, readPastedImage } from '../../ipc/helpers/clipboard-
 import { deliverSessionFiles, type SessionFile, type SessionFileOutcome } from '../../ipc/helpers/session-file-delivery';
 import { translatePasteSubmitError } from '../../ipc/helpers/paste-error-message';
 import { PasteSubmitError } from '../../pty/terminal-submit';
+import { agentPathsForProjectPath } from '../../remote/host-paths';
 import { agentRegistry } from '../../agent/agent-registry';
-import { buildEditMessage, buildNotesMessage, type ArtifactMessageBrief, type ArtifactMessageImage } from './artifact-messages';
+import { buildEditMessage, buildNotesMessage, type ArtifactMessageBrief, type ArtifactMessageFiles, type ArtifactMessageImage } from './artifact-messages';
 import { closeArtifactBuild } from './artifact-builds';
 import { listedBoards } from './canvas-manifest-file';
 import { designAgentBrief, forgetBriefing } from '../design-agent-prompt';
@@ -50,6 +51,8 @@ export interface ArtifactDeliveryScope {
   store: LocalArtifactStore;
   /** The Design agent's session to paste into, started when there is none yet; null when no Design agent is set. */
   designAgentSession: () => Promise<string | null>;
+  /** The folder a Design agent draws in, on this computer (`drawingFolderFor`). Read once its session is up, since the start can make the worktree. */
+  drawingFolder?: () => string | null;
 }
 
 function isFiniteNumber(value: unknown): value is number {
@@ -189,6 +192,32 @@ async function originalBoardCount(scope: ArtifactDeliveryScope, artifact: LocalA
     // report-ok: the count only words the message. Without it the Edit still sends, and the agent finds the boards when it reads the Original
     return 0;
   }
+}
+
+/**
+ * Where the agent finds the files of the version the notes are on, and each board's file. Null for
+ * an Original, whose readable copy only kangentic_artifact_read explains, and when nothing is saved.
+ */
+async function notedFiles(scope: ArtifactDeliveryScope, artifact: LocalArtifact, input: ArtifactSendInput): Promise<ArtifactMessageFiles | null> {
+  const version = input.version ?? latestVersion(artifact);
+  if (input.kind !== 'notes' || typeof version !== 'number' || !artifact.versions.some((entry) => entry.number === version)) return null;
+  const { store } = scope;
+  const folder = store.contentFolder(scope.taskId, artifact.id, version);
+  // A host store already holds host paths; a local one is this computer's, the agent's own.
+  const agentFolder = store.location === 'host' ? folder : agentPathsForProjectPath(scope.projectPath).toAgent(folder);
+  let boardFiles: string[] = [];
+  try {
+    boardFiles = listedBoards(await store.readFile(scope.taskId, artifact.id, version, CANVAS_MANIFEST_FILE)).map((board) => board.file);
+  } catch {
+    // report-ok: the board files only save the agent a look. Without them it finds each board in the folder named above
+  }
+  return { folder: agentFolder, boardFiles };
+}
+
+/** The Design agent's drawing folder as it reads it: the host's for a project on one. Edits anywhere else are refused. */
+function agentDrawingFolder(scope: ArtifactDeliveryScope): string | null {
+  const folder = scope.drawingFolder?.() ?? null;
+  return folder && agentPathsForProjectPath(scope.projectPath).toAgent(folder);
 }
 
 function messageFor(input: ArtifactSendInput, artifact: LocalArtifact, capturePath: string | null, about: ArtifactMessageBrief, images: readonly ArtifactMessageImage[] = []): string {
@@ -331,6 +360,9 @@ async function deliverArtifactMessage(context: IpcContext, scope: ArtifactDelive
     brief: designSessionId ? designAgentBrief(designSessionId) : null,
     guide: guideNow.guide,
     originalBoards,
+    files: await notedFiles(scope, artifact, input),
+    drawingFolder: designSessionId ? agentDrawingFolder(scope) : null,
+    callsRunInOrder: adapter?.runsCallsInOrder === true,
   }, files.images.map((image) => ({ number: image.number, path: image.file.agentPath })));
   const verifier = adapter?.getSubmissionVerifier?.('paste') ?? undefined;
   // The notes ask for a new version, even when the agent takes them inside the turn it is in.

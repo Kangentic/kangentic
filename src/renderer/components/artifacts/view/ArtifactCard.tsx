@@ -12,7 +12,7 @@ import { artifactCardKind, type ArtifactCardKind } from './artifacts-view-model'
 import { PublishedShareButton } from './ArtifactPublishButton';
 import { ArtifactPictureMenu } from './ArtifactPictureMenu';
 import { useArtifactPictureMenu } from './use-artifact-picture-menu';
-import { latestVersion } from '../../../../shared/artifacts/local-artifacts';
+import { latestVersion, shownPdf } from '../../../../shared/artifacts/local-artifacts';
 
 /**
  * Where an artifact came from: its tool's own mark, a globe for any other web
@@ -32,6 +32,7 @@ const PREVIEW_ICON_SIZE = 30;
 function PreviewIcon({ artifact, url, platformId }: { artifact: LocalArtifact | null; url: string | null; platformId?: string | null }): ReactNode {
   const original = artifact?.versions.length === 0 ? artifact.original : null;
   const extension = original?.file?.split('.').pop()?.toLowerCase() ?? '';
+  if (artifact && shownPdf(artifact, latestVersion(artifact)) !== null) return <FileText size={PREVIEW_ICON_SIZE} aria-hidden="true" />;
   switch (original?.kind) {
     case 'video': return <FilePlay size={PREVIEW_ICON_SIZE} aria-hidden="true" />;
     case 'audio': return <FileHeadphone size={PREVIEW_ICON_SIZE} aria-hidden="true" />;

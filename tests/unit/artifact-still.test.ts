@@ -24,6 +24,9 @@ const page = vi.hoisted(() => ({
   boardFrameUrl: 'http://127.0.0.1/board',
   /** What the board frame answers a selector query with. */
   selectorAnswer: null as unknown,
+  /** What the board frame answers when asked whether it is drawn: false for a page with scripts of its own. */
+  drawn: (async () => true) as () => Promise<boolean>,
+  videosLoaded: (async () => true) as (script: string) => Promise<unknown>,
   /** The script text the board frame was asked to run. */
   selectorScripts: [] as string[],
   /** Hidden pages held right now, and the most held at once. */
@@ -70,6 +73,8 @@ const drawOn = vi.hoisted(() => async (
     const boardFrame = {
       url: page.boardFrameUrl,
       executeJavaScript: async (script: string) => {
+        if (script.includes('document.fonts.ready')) return page.drawn();
+        if (script.includes("querySelectorAll('video')")) return page.videosLoaded(script);
         page.selectorScripts.push(script);
         return page.selectorAnswer;
       },
@@ -79,6 +84,7 @@ const drawOn = vi.hoisted(() => async (
     const guest = {
       mainFrame,
       executeJavaScript: async (script: string) => {
+        if (script.includes('[data-still-board] iframe')) return page.boardFrameUrl;
         if (script.includes('dataset.stillHeight')) return Number(page.stillHeight);
         if (script.includes('dataset.stillWidth')) return Number(page.stillWidth);
         if (script.includes('dataset.still')) return 'ready';
@@ -137,6 +143,76 @@ describe('artifactStill', () => {
     await takePicture('800');
     expect(page.resizes).toEqual([[1280, 800]]);
     expect(page.capturedAt).toEqual([800]);
+  });
+
+  // Every picture waited 700 ms after its board loaded, so a card drew that much later than it could.
+  it('takes a board as soon as it says it is drawn, and gives one that cannot say the longest wait', async () => {
+    vi.useFakeTimers();
+    try {
+      const takenAfter = async (drawn: () => Promise<boolean>): Promise<number> => {
+        page.drawn = drawn;
+        page.capturedAt = [];
+        const asked = Date.now();
+        const taking = takePicture('800');
+        while (page.capturedAt.length === 0 && Date.now() - asked < 5_000) await vi.advanceTimersByTimeAsync(10);
+        await taking;
+        return Date.now() - asked;
+      };
+      expect(await takenAfter(async () => true)).toBeLessThan(100);
+      // A page with scripts, a frame that throws, and one that never answers.
+      for (const slow of [async () => false, async () => { throw new Error('the frame is gone'); }, () => new Promise<boolean>(() => undefined)]) {
+        const waited = await takenAfter(slow);
+        expect(waited).toBeGreaterThanOrEqual(700);
+        expect(waited).toBeLessThan(900);
+      }
+    } finally {
+      page.drawn = async () => true;
+      vi.useRealTimers();
+    }
+  });
+
+  it('starts that wait once a video has a frame, and takes one that never loads anyway', async () => {
+    vi.useFakeTimers();
+    try {
+      page.drawn = async () => false;
+      const takenAfter = async (videosLoaded: () => Promise<unknown>): Promise<number> => {
+        page.videosLoaded = videosLoaded;
+        page.capturedAt = [];
+        const asked = Date.now();
+        const taking = takePicture('800');
+        while (page.capturedAt.length === 0 && Date.now() - asked < 8_000) await vi.advanceTimersByTimeAsync(10);
+        await taking;
+        return Date.now() - asked;
+      };
+      const loadedLate = await takenAfter(() => new Promise((resolve) => setTimeout(() => resolve(true), 1_500)));
+      expect(loadedLate).toBeGreaterThanOrEqual(2_200);
+      expect(loadedLate).toBeLessThan(2_400);
+      const neverLoaded = await takenAfter(() => new Promise(() => undefined));
+      expect(neverLoaded).toBeGreaterThanOrEqual(3_700);
+      expect(neverLoaded).toBeLessThan(3_900);
+    } finally {
+      page.drawn = async () => true;
+      page.videosLoaded = async () => true;
+      vi.useRealTimers();
+    }
+  });
+
+  // The loading circle belongs to a video's controls and turns on after the video has loaded, so it was in every picture of one.
+  it('takes a video without its controls', async () => {
+    const videos = [{ controls: true, readyState: 4 }, { controls: true, readyState: 0, preload: 'none' }];
+    page.videosLoaded = (script) => new Function('document', `return ${script}`)({ querySelectorAll: () => videos }) as Promise<unknown>;
+    try {
+      await takePicture('800');
+    } finally {
+      page.videosLoaded = async () => true;
+    }
+    expect(videos.map((video) => video.controls)).toEqual([false, false]);
+  });
+
+  it('names the one board a card shows, so the viewer loads no other', async () => {
+    const asked: Array<Record<string, string>> = [];
+    await artifactStill('first-board', artifact, async () => (query) => { asked.push(query); return 'http://127.0.0.1/viewer'; });
+    expect(asked).toEqual([expect.objectContaining({ still: '1', b: '0' })]);
   });
 
   it('stops at a limit for a very long board', async () => {

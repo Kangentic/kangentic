@@ -14,6 +14,12 @@ import type { Task } from '../../shared/types';
 
 export const DRAWINGS_FOLDER = 'drawings';
 
+/**
+ * Ends the name of the folder a Publish is uploaded from (`publish-build.ts`), beside the task's
+ * drawings and never in them: an agent saves its whole drawing folder as a version.
+ */
+export const PUBLISH_FOLDER_SUFFIX = '-publish';
+
 /** The folder the task's agent runs in, on this computer: its worktree, else the project's own folder. */
 export function agentRunFolderFor(task: Pick<Task, 'worktree_path'>, projectPath: string): string {
   return task.worktree_path ?? resolveProjectRoot(projectPath);

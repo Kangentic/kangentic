@@ -129,14 +129,15 @@ export function AnswerAgentRows({ choice, capability = 'answer', capableAgents, 
 
       {/* Rendered once the chosen agent's run takes a model, and REQUIRED then:
           there is no "agent default" to fall back on, for the same reason there
-          is no default agent. */}
+          is no default agent. Where unset is a real answer (the Design agent), the
+          agent runs on its own model and the row says so. */}
       {takesModel ? (
         <CardRow {...settingProps(settingIds.model)}>
           <ModelCombobox
             value={choice.model ?? ''}
             onChange={(next) => onChange({ model: next === '' ? null : next })}
             availableModels={models}
-            placeholder={modelDefault ?? t`Choose a model`}
+            placeholder={modelDefault ?? (unsetLabel === undefined ? t`Choose a model` : t`Agent default`)}
             placeholderVariant={modelDefault ? 'resolved' : 'muted'}
             testId={`${testIdPrefix}-model`}
             onOpen={() => useConfigStore.getState().rescanModels()}

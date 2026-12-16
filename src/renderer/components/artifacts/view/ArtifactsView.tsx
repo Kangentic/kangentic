@@ -37,7 +37,7 @@ import { isAnyOverlayOpen } from '../../../utils/overlay-gate';
 import { ArtifactPublishButton, usePublishButtonState } from './ArtifactPublishButton';
 import { ArtifactNameMenu, ArtifactVersionMenu, type ArtifactDeleteRequest } from './ArtifactVersionMenu';
 import { artifactBytes, buildingVersionOf, shownVersion, versionsBytes } from './artifacts-view-model';
-import { latestVersion, versionRevision, versionsBefore } from '../../../../shared/artifacts/local-artifacts';
+import { latestVersion, shownPdf, versionRevision, versionsBefore } from '../../../../shared/artifacts/local-artifacts';
 import { openInDefaultBrowser } from './open-in-default-browser';
 import { ArtifactsIntroCard } from './ArtifactsIntroCard';
 import { ZoomControl } from './ZoomControl';
@@ -166,6 +166,7 @@ export function ArtifactsView({ task, projectId, showing, ownsKeys }: ArtifactsV
   }, [artifacts, selectedId, selected, select]);
 
   // A new artifact the person brought, or an agent's first save after New canvas, opens.
+  // Several files dropped together stay cards.
   const knownIdsRef = useRef<Set<string> | null>(null);
   useEffect(() => {
     if (!artifacts) return;
@@ -173,9 +174,11 @@ export function ArtifactsView({ task, projectId, showing, ownsKeys }: ArtifactsV
     const known = knownIdsRef.current;
     knownIdsRef.current = ids;
     if (!known || selectedId) return;
-    const added = artifacts.find((artifact) => !known.has(artifact.id));
+    const { cardsComing, cardsAdded } = useLocalArtifactsStore.getState();
+    if (cardsComing[key]) return;
+    const added = artifacts.find((artifact) => !known.has(artifact.id) && !cardsAdded[artifact.id]);
     if (added) select(added.id);
-  }, [artifacts, select, selectedId]);
+  }, [artifacts, key, select, selectedId]);
 
   // The artifact last gone back from, which the mouse's forward button opens again.
   const [leftId, setLeftId] = useState<string | null>(null);
@@ -390,7 +393,7 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
   const [places, setPlaces] = useState<ViewerMarkPlaces | null>(null);
   const [moving, setMoving] = useState(false);
   // The text at the waiting mark, the note its mark reopened, and the message: each its own field.
-  // Kept when the view goes away: a move closes it whatever is being typed (#1458).
+  // Kept as it is typed: a move closes the view whatever is being typed (#1458), and a quit does too.
   const [keptText] = useState(() => useSessionStore.getState().artifactsTyped[taskId]?.[artifactId]);
   const [markText, setMarkText] = useState(keptText?.markText ?? '');
   const [editing, setEditing] = useState(keptText?.editing ?? null);
@@ -400,9 +403,12 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
   useLayoutEffect(() => {
     typedRef.current = { message, markText, editing };
   }, [message, markText, editing]);
+  useEffect(() => {
+    useSessionStore.getState().setArtifactsTyped(taskId, artifactId, { message, markText, editing }, projectId);
+  }, [taskId, artifactId, projectId, message, markText, editing]);
   useEffect(() => () => {
-    useSessionStore.getState().setArtifactsTyped(taskId, artifactId, typedRef.current);
-  }, [taskId, artifactId]);
+    useSessionStore.getState().setArtifactsTyped(taskId, artifactId, typedRef.current, projectId);
+  }, [taskId, artifactId, projectId]);
   /** The element the newest pick added to the waiting mark, which a double click takes back. */
   const lastAddedPickRef = useRef<{ board: number; selector: string; before: ArtifactNotesDraft } | null>(null);
 
@@ -666,7 +672,8 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
   // v1 draws itself beside what it is drawn from, until its turn ends [33].
   const besideOriginal = building !== null && building.latestAtSend === null && typeof shown === 'number'
     && artifact.original !== null && artifact.original.kind !== 'pdf';
-  const pdfShowing = shown === 'original' && artifact.original?.kind === 'pdf';
+  const pdf = shownPdf(artifact, shown);
+  const pdfShowing = pdf !== null;
   // Looking through versions, nothing is marked or sent.
   const takesNotes = hasAgent && !timelineOpen;
 
@@ -794,7 +801,7 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
           artifactId={artifact.id}
           version={shown}
           revision={shownRevision}
-          pdf={artifact.original?.kind === 'pdf' ? artifact.original.file ?? null : null}
+          pdf={pdf}
           theme={THEME_BASES[themeName]}
           themeName={themeName}
           besideOriginal={besideOriginal}
