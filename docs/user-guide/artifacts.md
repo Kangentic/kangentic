@@ -130,8 +130,8 @@ Original while it is built.
 Without a Design agent, your notes go to the task's own agent. With one, they go to a second agent
 that only draws, so the task's agent keeps coding. Pick it in **Settings > Artifacts > Design agent**,
 or with **Choose agent** in the view when the task has no agent at all. A new install starts with Claude
-here if Claude Code is installed when you add your first project. Pick **Task's agent** there to have the
-task's own agent draw.
+here if Claude Code is installed when you add your first project. For a project on an SSH host, it must be
+installed on that host. Pick **Task's agent** there to have the task's own agent draw.
 
 - It starts when you open an artifact and runs in the background. It does not count toward Max
   concurrent sessions.
@@ -187,20 +187,22 @@ overview and a card in the Timeline have Copy image on a right-click too.
 ## Publish
 
 **Publish** puts the version on screen on the web, through the Design agent. It shows only when the
-Design agent is one that can publish, which today is Claude.
+Design agent is one that can publish, which today is Claude. A PDF version has no Publish, because a
+published page cannot show a PDF.
 
 It reads **Publishing v4** while the agent works, which can take half a minute, and you can leave
 meanwhile. Then it reads **Published v4**. Click it to open the page. The tip names the account it was
 published from. The page is private to that account until you share it on claude.ai. If you are
 somewhere else when it ends, a toast tells you, and a click on the toast opens the page.
 
-A canvas goes up as one canvas, with every board in order under its title. A canvas with a board that
-reacts to clicks, keeps moving or plays a video goes up as one page with every board on it instead, so
-those boards still work.
+A canvas goes up as one canvas, with every board in order under its title. The whole canvas goes up as
+one page with every board on it instead when a board reacts to clicks, keeps moving, plays a video or a
+sound, uses a frame or a `<canvas>`, or is very small or very large. Those boards still work there.
 
-Publish another version, newer or older, and the same link shows it. The link changes only when a
-published canvas gains a board that needs the one-page form. The earlier canvas then stays as it was.
-The Original is never published, and a page you linked never changes.
+Publish another version, newer or older, and the same link shows it. A canvas that went up as one page
+stays one page on that link. The link changes only when a published canvas gains a board that needs the
+one-page form. The earlier canvas then stays as it was. The Original is never published, and a page you
+linked never changes.
 
 ## In a window of its own
 
