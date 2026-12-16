@@ -814,7 +814,7 @@ function useGoneWrapperShim(): { shimPath: () => string; setPlatform: (platform:
   afterEach(() => {
     Object.defineProperty(process, 'platform', { value: originalPlatform, configurable: true });
     existsSync.mockReturnValue(true);
-    realFs.rmSync(root, { recursive: true, force: true });
+    realFs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   });
   return {
     shimPath: () => shimPath,
@@ -1298,7 +1298,7 @@ describe('reportSessionLaunchFailure', () => {
         ['with its folder there', false],
         ['with its folder gone too', true],
       ])('is missing, %s, when nothing was set aside', async (_label, folderGone) => {
-        if (folderGone) realFs.rmSync(binFolder(), { recursive: true, force: true });
+        if (folderGone) realFs.rmSync(binFolder(), { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
         expect(await sentTags('pwsh7TargetMissing')).toMatchObject({ shim_program_state: 'missing' });
       });
     });

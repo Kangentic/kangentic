@@ -1056,7 +1056,8 @@ in one Sentry org, one triage surface.
     with its own test: a rename onto a branch that exists or from one that is gone, and a remove
     of a branch that is gone or checked out (git's own refusals, read from its English text as
     `gitFailureCause` does, so a git in another language reports them once a run), a `refs_read`
-    in a folder that is not a repository (a plain project folder has no refs, Sentry DESKTOP-6B), a job the
+    in a folder with no `.git` (a plain project folder has no refs, Sentry DESKTOP-6B; a damaged
+    `.git` still reports, and an SSH host's answer is taken as it is), a job the
     project's close cleared from the queue, a missing folder, a watch the OS refused for
     want of watches or handles (`ENOSPC`, `EMFILE`, `ENFILE`: Linux answers `ENOSPC` once the
     user's inotify limit is spent), a watch Windows refused with `EISDIR` (libuv's mapping of
