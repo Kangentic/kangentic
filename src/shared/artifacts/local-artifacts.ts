@@ -218,6 +218,9 @@ export function parseLocalArtifactSummaries(text: string | null | undefined): Lo
   return summaries;
 }
 
+/** The name of an Original nothing else names. English in every language: it is saved, and an agent reads it back. */
+export const UNNAMED_ORIGINAL = 'Original';
+
 /** A name as an agent or a person gave it: trimmed, one line, cut to the limit. Null when nothing is left. */
 export function cleanArtifactName(value: unknown): string | null {
   if (typeof value !== 'string') return null;

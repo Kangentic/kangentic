@@ -6,6 +6,7 @@ import {
   formatShortDateTime,
   formatClockTime,
   formatDate,
+  formatNumericDate,
   formatTime,
   formatRelativeTime,
   formatTimeAgo,
@@ -156,6 +157,21 @@ describe('formatDate', () => {
     __setLocaleForTests('en-GB');
     const gbString = formatDate(SAMPLE_ISO);
     expect(usString).not.toEqual(gbString);
+  });
+});
+
+describe('formatNumericDate', () => {
+  it('writes a date-only numeric form in the forced locale', () => {
+    __setLocaleForTests('de-DE');
+    expect(formatNumericDate(SAMPLE_ISO)).toMatch(/^\d{1,2}\.\d{1,2}\.\d{4}$/);
+    __setLocaleForTests('en-US');
+    expect(formatNumericDate(SAMPLE_ISO)).toMatch(/^\d{1,2}\/\d{1,2}\/\d{4}$/);
+  });
+
+  it('returns an empty string for a missing or invalid date', () => {
+    __setLocaleForTests('en-US');
+    expect(formatNumericDate(null)).toBe('');
+    expect(formatNumericDate('not a date')).toBe('');
   });
 });
 

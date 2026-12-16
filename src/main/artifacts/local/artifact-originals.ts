@@ -23,7 +23,7 @@ import path from 'node:path';
 import type { WebContents, WebFrameMain } from 'electron';
 import { msg } from '@lingui/core/runtime-macro';
 import { RefusalError } from '../../../shared/error-reporting/refusal';
-import { MAX_ARTIFACT_FILE_BYTES, cleanArtifactName } from '../../../shared/artifacts/local-artifacts';
+import { MAX_ARTIFACT_FILE_BYTES, UNNAMED_ORIGINAL, cleanArtifactName } from '../../../shared/artifacts/local-artifacts';
 import type { LocalArtifactOriginalKind } from '../../../shared/types';
 import type { ArtifactCopySource, ArtifactFileInput } from './local-artifact-store';
 import { DEFAULT_LANE_WIDTH, withSnapshotPage } from '../../browser/browser-lane-manager';
@@ -54,8 +54,6 @@ export interface OriginalInput {
 const SNAPSHOT_SETTLE_MS = 1_500;
 /** How long a claude.ai page may take to put its artifact frame up. */
 const CLAUDE_FRAME_WAIT_MS = 10_000;
-/** The name of an Original nothing else names. English in every language: it is saved, and an agent reads it back. */
-const UNNAMED_ORIGINAL = 'Original';
 /**
  * The manifest of an Original that is one page, such as a link's: one board, so it
  * has a Play that opens the real site (#1370 [41]). The board is as wide as the page

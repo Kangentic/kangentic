@@ -769,6 +769,51 @@ describe('the Ask handler', () => {
       expect(result.related.map((task) => task.title)).toEqual(['Unbenannte Unterhaltung', 'Untitled']);
       expect(answerSpy.mock.calls[0][0]).not.toContain('Unbenannte');
     });
+
+    it('names a deleted task\'s conversation by its missing ticket, not its task id', async () => {
+      // A deleted task's conversation keeps its taskId until the next index sweep,
+      // but it has no ticket and no name. Only a row with a ticket keeps 'Untitled'.
+      mockRelated = relatedWork([
+        relatedTask({ key: 'task-gone', taskId: 'task-gone', displayId: null, title: 'Untitled' }),
+        relatedTask({ title: 'Untitled' }),
+      ]);
+      mockAdapters = [baseAdapter(vi.fn(async () => 'An answer.'))];
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the context is a narrow test double
+      registerSearchHandlers(makeContext() as any);
+
+      const result = await ask('what was that conversation about?');
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.related.map((task) => task.title)).toEqual(['Unbenannte Unterhaltung', 'Untitled']);
+    });
+
+    it('names a row the answer takes from the table alone the same way', async () => {
+      // Neither row is in the search's handed set, so both come from the fallback
+      // row. Costs fix the table order: C1 is the taskless conversation, #700 the task.
+      const conversationNode = {
+        ...graphNode('conversation::doc-9', 'unused', 0, 'unused', 50),
+        taskId: null, displayId: null, title: null,
+      };
+      const untitledTaskNode = graphNode('conversation::doc-8', 'task-700', 700, 'Untitled', 40);
+      vi.mocked(graphDouble.snapshotFor).mockReturnValue({
+        projectId: 'project-1',
+        projection: { ...MOCK_PROJECTION, nodes: [conversationNode, untitledTaskNode] },
+        coverage: {}, building: false, stale: false, semanticAvailable: true,
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any -- narrow test double
+      } as any);
+      mockRelated = relatedWork([]);
+      mockAdapters = [baseAdapter(vi.fn(async () => 'C1 and #700.\nSELECTED: C1, #700'))];
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the context is a narrow test double
+      registerSearchHandlers(makeContext() as any);
+
+      const result = await ask('which work has no name?');
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.rows.map((row) => [row.displayId, row.title])).toEqual([
+        [null, 'Unbenannte Unterhaltung'],
+        [700, 'Untitled'],
+      ]);
+    });
   });
 
   it('carries the whole board, and returns rows for the tasks the answer is about', async () => {

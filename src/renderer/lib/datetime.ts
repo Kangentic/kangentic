@@ -94,6 +94,13 @@ export function formatDate(value: DateLike): string {
   return getDateTimeFormatter({ dateStyle: 'medium' }).format(date);
 }
 
+/** Numeric date only ("11/14/2023", "14.11.2023"), for a narrow card or list row. */
+export function formatNumericDate(value: DateLike): string {
+  const date = toDate(value);
+  if (!date) return '';
+  return getDateTimeFormatter({}).format(date);
+}
+
 /** Medium time only. 24-hour in locales that use it, 12-hour otherwise. */
 export function formatTime(value: DateLike): string {
   const date = toDate(value);

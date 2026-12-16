@@ -17,7 +17,7 @@ import {
   CANVAS_MANIFEST_FILE, MAX_BOARD_TITLE_LENGTH, MAX_BOARD_WIDTH, MIN_BOARD_WIDTH, PAGE_ENTRY_FILE, isSafeRelativeFile,
   type CanvasBoard, type CanvasManifest,
 } from '../../../shared/artifacts/canvas-manifest';
-import { MAX_ARTIFACT_VERSION_BYTES, cleanArtifactName, isLocalArtifactId, latestVersion } from '../../../shared/artifacts/local-artifacts';
+import { MAX_ARTIFACT_VERSION_BYTES, UNNAMED_ORIGINAL, cleanArtifactName, isLocalArtifactId, latestVersion } from '../../../shared/artifacts/local-artifacts';
 import type { LocalArtifact, Swimlane, Task } from '../../../shared/types';
 import { TaskRepository } from '../../db/repositories/task-repository';
 import { SwimlaneRepository } from '../../db/repositories/swimlane-repository';
@@ -338,9 +338,8 @@ export async function handleArtifactOriginal(params: Record<string, unknown>, co
     if (intoArtifact) return captureBoardInto(params, context, task, captured!);
     const store = storeOf(context);
     const paths = agentPathsOf(context);
-    // `Original` is saved as the artifact's name, so it stays English in every language.
     const source: OriginalInput = sourcePath !== ''
-      ? { name: cleanArtifactName(baseName) ?? 'Original', kind: 'image', captured: true, files: await filesAtAgentPath(context, sourcePath) }
+      ? { name: cleanArtifactName(baseName) ?? UNNAMED_ORIGINAL, kind: 'image', captured: true, files: await filesAtAgentPath(context, sourcePath) }
       : captured!;
     const given = typeof params.name === 'string' ? cleanArtifactName(params.name) : null;
     const name = given ?? source.name;

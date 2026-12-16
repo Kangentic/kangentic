@@ -1,7 +1,7 @@
 /**
  * The parts of related work both processes need: the text a search runs on
  * (the question's content words, and the texts its query vectors are embedded
- * from) and how its results are keyed.
+ * from), how its results are keyed, and the title a result with no name gets.
  *
  * Pure, and kept apart from `related-work.ts`, which reads the index and runs
  * only in the retrieval worker: main embeds `relatedQueryTexts` before it calls

@@ -8,7 +8,7 @@
  */
 
 import { PAGE_ENTRY_FILE } from '../../../shared/artifacts/canvas-manifest';
-import { MAX_ARTIFACT_FILE_BYTES, cleanArtifactName } from '../../../shared/artifacts/local-artifacts';
+import { MAX_ARTIFACT_FILE_BYTES, UNNAMED_ORIGINAL, cleanArtifactName } from '../../../shared/artifacts/local-artifacts';
 import { withGuest, type DriverResult } from '../../browser/browser-pane-driver';
 import type { ResolvedBrowserAutomationConfig } from '../../browser/browser-automation-config';
 import { boundedEvaluate } from '../../browser/cdp/bounded-evaluate';
@@ -56,8 +56,7 @@ export async function originalFromPane(request: PaneOriginalRequest): Promise<Dr
   if (bytes.length > MAX_ARTIFACT_FILE_BYTES) {
     return { ok: false, error: { kind: 'page-not-saved', detail: 'That page is larger than 25 MB. Pass path to a screenshot of it instead.' } };
   }
-  // `Original` is saved as the artifact's name, so it stays English in every language.
-  const name = cleanArtifactName(page.title) ?? cleanArtifactName(address.hostname) ?? 'Original';
+  const name = cleanArtifactName(page.title) ?? cleanArtifactName(address.hostname) ?? UNNAMED_ORIGINAL;
   return {
     ok: true,
     data: { name, kind: 'web', url: address.href, captured: true, files: [{ path: PAGE_ENTRY_FILE, bytes }, linkBoardManifest(name, page.width)] },
