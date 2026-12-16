@@ -6,6 +6,7 @@
  * error. The platform, the distro facts and wsl.exe are injected.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import fs from 'node:fs';
 
 vi.mock('which', () => ({ default: vi.fn() }));
 vi.mock('../../src/main/agent/shared/exec-version', () => ({ execVersion: vi.fn() }));
@@ -64,8 +65,16 @@ describe('AgentDetector - a CLI inside a WSL distro', () => {
     detector.onCliReplaced(replaced);
 
     const first = await detector.detect(CLI_PATH);
+    // Nor does the check for an update in progress read the path: that stat starts the distro too.
+    const stat = vi.spyOn(fs, 'lstatSync').mockImplementation(() => {
+      throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
+    });
     const second = await detector.detect(CLI_PATH);
 
+    // Restored before the assertion, so a failure here cannot leave it throwing for the next test.
+    const statCalls = stat.mock.calls.length;
+    stat.mockRestore();
+    expect(statCalls).toBe(0);
     expect(second).toBe(first);
     expect(runWsl).toHaveBeenCalledTimes(1);
     expect(replaced).not.toHaveBeenCalled();
