@@ -69,11 +69,16 @@ describe('originalFromFigma', () => {
   const link = new URL('https://www.figma.com/design/abc/Home');
   const PNG = Buffer.from('png-bytes');
 
-  async function copy(options: { picture: boolean; answer?: unknown }) {
+  /** `laterAnswer` is what the page says once it has been up for 3 s. */
+  async function copy(options: { picture: boolean; answer?: unknown; laterAnswer?: unknown }) {
     vi.useFakeTimers();
     try {
+      const loadedAt = Date.now();
       const guest = {
-        mainFrame: { executeJavaScript: async () => options.answer ?? { address: link.href, status: 200, asksForPassword: false } },
+        mainFrame: {
+          executeJavaScript: async () => (Date.now() - loadedAt >= 3_000 ? options.laterAnswer ?? options.answer : options.answer)
+            ?? { address: link.href, status: 200, asksForPassword: false },
+        },
         capturePage: async () => ({ isEmpty: () => !options.picture, toPNG: () => PNG }),
         getTitle: () => 'Home',
       } as unknown as WebContents;
@@ -93,6 +98,29 @@ describe('originalFromFigma', () => {
     ['a page that asks for a password', true, { address: link.href, status: 200, asksForPassword: true }, 'provisional'],
   ] as const)('tells a link that opened from one that did not: %s', async (_case, picture, answer, expected) => {
     expect(outcomeOf(await copy({ picture, answer }))).toBe(expected);
+  });
+
+  it('does not open when Figma sends to its sign-in only once its own scripts run', async () => {
+    const signIn = { address: 'https://login.example.com/?next=https%3A%2F%2Fwww.figma.com%2Fdesign%2Fabc%2FHome', status: 200, asksForPassword: false };
+    expect(outcomeOf(await copy({ picture: true, laterAnswer: signIn }))).toBe('unopened');
+  });
+
+  it('knows a link that answers with an error before it waits for the drawing', async () => {
+    vi.useFakeTimers();
+    try {
+      const guest = {
+        mainFrame: { executeJavaScript: async () => ({ address: link.href, status: 404, asksForPassword: false }) },
+        capturePage: async () => ({ isEmpty: () => false, toPNG: () => PNG }),
+        getTitle: () => 'Home',
+      } as unknown as WebContents;
+      vi.mocked(withSnapshotPage).mockImplementation(async (_options, read) => read(guest));
+      let ended: LinkOriginal | null = null;
+      void originalFromFigma({ projectId: 'p', taskId: 't', url: link }).then((answer) => { ended = answer; });
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(ended).toEqual({ outcome: 'unopened' });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
@@ -196,6 +224,12 @@ describe('originalFromLink', () => {
       const copying = open((elapsedMs) => [elapsedMs < 7_000 ? WARM_UP : CONTENT]);
       await vi.advanceTimersByTimeAsync(30_000);
       expect(openedOriginal(await copying).name).toBe('Pricing table');
+    });
+
+    it('does not open when it never gets past warming up, rather than saving the page around it', async () => {
+      const copying = open(() => [WARM_UP]);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(await copying).toEqual({ outcome: 'unopened' });
     });
   });
 
