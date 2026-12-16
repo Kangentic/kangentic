@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { SessionIdManager, type SessionIdCaptureSource } from '../../src/main/pty/lifecycle/session-id-manager';
 import { AGENT_START_CEILING_MS } from '../../src/main/pty/lifecycle/agent-output-tracker';
+import { KILL_GRACE_MS } from '../../src/main/pty/lifecycle/deferred-kill';
 import type { AgentParser, StoredCliTarget } from '../../src/shared/types';
 
 function makeAdapter(sessionIdStrategy: Partial<{
@@ -758,6 +759,70 @@ describe('SessionIdManager', () => {
       expect(capturedIds.size).toBe(0);
     });
 
+    it('never gives a prompted session the file of a sibling closed before any scan saw it', async () => {
+      startCodex('a');
+      await vi.advanceTimersByTimeAsync(10_000);
+      startCodex('b');
+      prompted.add('a');
+      await vi.advanceTimersByTimeAsync(5_200);
+      firstTurn('b');
+      close('b');
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(capturedIds.size).toBe(0);
+      // Its own file is from before the closed sibling was spawned, so it is still its own.
+      firstTurn('a');
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect([...capturedIds]).toEqual([['a', 'a-id']]);
+    });
+
+    // A closed session keeps what it was at the close: the same id spawned again is another spawn.
+    it('never gives a respawn under the same id the file its earlier spawn wrote', async () => {
+      startCodex('a');
+      prompted.add('a');
+      await vi.advanceTimersByTimeAsync(5_000);
+      close('a');
+      startCodex('a');
+      files.push({ id: 'earlier-id', stampedAt: Date.now() - 200 });
+      await vi.advanceTimersByTimeAsync(CEILING_MS);
+      expect(capturedIds.size).toBe(0);
+    });
+
+    it('gives a session its own file when it was stamped after a prompted sibling had closed', async () => {
+      startCodex('b');
+      prompted.add('b');
+      await vi.advanceTimersByTimeAsync(5_000);
+      close('b');
+      await vi.advanceTimersByTimeAsync(5_000);
+      startCodex('a');
+      firstTurn('a');
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect([...capturedIds]).toEqual([['a', 'a-id']]);
+    });
+
+    // Codex writes no file before its first prompt, so a file already there is another Codex's,
+    // such as one started outside Kangentic. A prompt that comes later must not make it takeable.
+    it('never takes, at its first prompt, a file that was there before it', async () => {
+      startCodex('a');
+      files.push({ id: 'foreign-id', stampedAt: Date.now() + 2_000 });
+      await vi.advanceTimersByTimeAsync(5_000);
+      firstTurn('a');
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect([...capturedIds]).toEqual([['a', 'a-id']]);
+    });
+
+    it('gives a session its file when a sibling nobody prompted is closed just after the file is seen', async () => {
+      startCodex('a');
+      startCodex('b');
+      await vi.advanceTimersByTimeAsync(5_200);
+      firstTurn('a');
+      // Past the pass that first sees the file, and before the next.
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(capturedIds.size).toBe(0);
+      close('b');
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect([...capturedIds]).toEqual([['a', 'a-id']]);
+    });
+
     it('takes its own file once a sibling that got its own id first is closed', async () => {
       startCodex('a');
       startCodex('b');
@@ -816,6 +881,172 @@ describe('SessionIdManager', () => {
       prompted.add('a');
       await vi.advanceTimersByTimeAsync(CEILING_MS);
       expect(capturedIds.size).toBe(0);
+    });
+
+    /** A session of any agent in any folder whose scan never finds anything, so it only ever counts as a sibling. */
+    function startOther(
+      sessionId: string,
+      agentName: string,
+      folder: string,
+      hasKnownAgentSessionId = false,
+    ): void {
+      existingSessions.add(sessionId);
+      spawnedAtOf.set(sessionId, Date.now());
+      judged.init(
+        sessionId,
+        makeAdapter({
+          fromFilesystem: () => new Promise<string | null>(() => undefined),
+          filesystemMatchWithinSpawnWindow: true,
+          conversationStartsAtFirstPrompt: true,
+        }),
+        folder,
+        agentName,
+        hasKnownAgentSessionId,
+      );
+    }
+
+    // The scan held one file, the sibling's. Once the sibling has that id, nothing was dropped.
+    it('reads a scan whose only held file was claimed by the sibling that owns it as empty, not dropped', async () => {
+      startCodex('a');
+      startCodex('b');
+      prompted.add('a');
+      prompted.add('b');
+      files.push({ id: 'b-id', stampedAt: Date.now() + 300 });
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(capturedIds.size).toBe(0);
+      capturedIds.set('b', 'b-id');
+      await vi.advanceTimersByTimeAsync(CEILING_MS + 1_000);
+      expect(outcomes).toEqual([{ sessionId: 'a', filesystemScan: 'empty' }]);
+    });
+
+    describe.each([
+      { state: 'registered' },
+      { state: 'departed' },
+    ])('a prompted sibling with no id that is $state', ({ state }) => {
+      it.each([
+        { reason: 'of another agent in the same folder', agentName: 'claude', folder: '/project' },
+        { reason: 'of the same agent in another folder', agentName: 'codex', folder: '/elsewhere' },
+      ])('does not make a session wait when it is $reason', async ({ agentName, folder }) => {
+        startCodex('a');
+        startOther('x', agentName, folder);
+        prompted.add('x');
+        if (state === 'departed') close('x');
+        firstTurn('a');
+        await vi.advanceTimersByTimeAsync(5_000);
+        expect([...capturedIds]).toEqual([['a', 'a-id']]);
+        expect(dropWarnings()).toEqual([]);
+      });
+    });
+
+    // A spawn that had an id leaves no record to block a later session in its folder, however the
+    // removal learns it had one.
+    it.each([
+      {
+        how: 'noteCaptured saw the id and its row is already gone at the removal',
+        hasKnownAgentSessionId: false,
+        beforeClose: () => {
+          capturedIds.set('x', 'x-id');
+          judged.noteCaptured('x', 'output');
+          capturedIds.delete('x');
+        },
+      },
+      {
+        how: 'its row still holds an id that never reached noteCaptured',
+        hasKnownAgentSessionId: false,
+        beforeClose: () => { capturedIds.set('x', 'x-id'); },
+      },
+      {
+        how: 'it started with a known id and its row is gone at the removal',
+        hasKnownAgentSessionId: true,
+        beforeClose: () => undefined,
+      },
+    ])('gives a session close by its own file when a sibling closed whose id is known: $how', async ({ hasKnownAgentSessionId, beforeClose }) => {
+      startCodex('a');
+      startOther('x', 'codex', '/project', hasKnownAgentSessionId);
+      prompted.add('x');
+      beforeClose();
+      close('x');
+      firstTurn('a');
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect([...capturedIds].filter(([sessionId]) => sessionId === 'a')).toEqual([['a', 'a-id']]);
+      expect(dropWarnings()).toEqual([]);
+    });
+
+    // The scan was cleared to take the file, and a sibling got that id before the result arrived.
+    it('still drops a match the scan was cleared to take when a registered sibling came to hold that id', async () => {
+      startCodex('b');
+      await vi.advanceTimersByTimeAsync(61_000);
+      existingSessions.add('a');
+      prompted.add('a');
+      let askedAboutFile: boolean | undefined;
+      judged.init(
+        'a',
+        makeAdapter({
+          fromFilesystem: async (options: ScanOptions) => {
+            askedAboutFile = options.mayBeAnotherSessions?.({
+              agentSessionId: 'shared-id',
+              startedAt: new Date(options.spawnedAt.getTime() + 300),
+            });
+            capturedIds.set('b', 'shared-id');
+            return 'shared-id';
+          },
+          filesystemMatchWithinSpawnWindow: true,
+          conversationStartsAtFirstPrompt: true,
+        }),
+        '/project',
+        'codex',
+      );
+      await vi.advanceTimersByTimeAsync(0);
+      expect(askedAboutFile).toBe(false);
+      expect(capturedIds.has('a')).toBe(false);
+      expect(dropWarnings()).toHaveLength(1);
+      expect(dropWarnings()[0]).toContain('already holds it');
+    });
+
+    // A file may be stamped up to one second before the sibling's spawn and still be the sibling's.
+    it.each([
+      { offsetMs: -1_000, taken: false },
+      { offsetMs: -1_001, taken: true },
+    ])('with a file stamped $offsetMs ms from a prompted sibling\'s spawn, taken is $taken', async ({ offsetMs, taken }) => {
+      startCodex('a');
+      await vi.advanceTimersByTimeAsync(2_000);
+      startOther('b', 'codex', '/project');
+      prompted.add('a');
+      prompted.add('b');
+      files.push({ id: 'a-id', stampedAt: spawnedAtOf.get('b')! + offsetMs });
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect([...capturedIds]).toEqual(taken ? [['a', 'a-id']] : []);
+    });
+
+    it('says nothing of a file whose only blocker is a sibling nobody prompted, on the pass that first sees it, and takes it on the next', async () => {
+      startCodex('a');
+      startCodex('b');
+      firstTurn('a');
+      await vi.advanceTimersByTimeAsync(1_500);
+      expect(capturedIds.size).toBe(0);
+      expect(dropWarnings()).toEqual([]);
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect([...capturedIds]).toEqual([['a', 'a-id']]);
+      expect(dropWarnings()).toEqual([]);
+    });
+
+    // A closed sibling may still write for the kill's grace unless its PTY had exited by then.
+    it.each([
+      { exited: false, offsetMs: KILL_GRACE_MS, taken: false },
+      { exited: false, offsetMs: KILL_GRACE_MS + 1, taken: true },
+      { exited: true, offsetMs: 0, taken: false },
+      { exited: true, offsetMs: 1, taken: true },
+    ])('with the sibling\'s PTY exited $exited, a file stamped $offsetMs ms after its close is taken: $taken', async ({ exited, offsetMs, taken }) => {
+      startCodex('a');
+      startCodex('b');
+      prompted.add('a');
+      prompted.add('b');
+      await vi.advanceTimersByTimeAsync(10_000);
+      if (exited) judged.noteExited('b');
+      close('b');
+      files.push({ id: 'a-id', stampedAt: Date.now() + offsetMs });
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect([...capturedIds]).toEqual(taken ? [['a', 'a-id']] : []);
     });
 
     // A distro's clock can drift from this computer's, so a stamp there cannot be compared.

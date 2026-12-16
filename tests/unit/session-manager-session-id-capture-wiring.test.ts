@@ -396,7 +396,7 @@ describe('a session whose id the capture window did not see', () => {
       return mayHaveBeenPrompted;
     }
 
-    it('is no only for a session started with no prompt that nothing has gone into', async () => {
+    it('answers false for a session started with no prompt that nothing has gone into', async () => {
       const manager = makeManager();
       const sessionId = await spawnAgentSession(manager, 'none');
       expect(askedOf(manager)(sessionId)).toBe(false);
@@ -406,20 +406,20 @@ describe('a session whose id the capture window did not see', () => {
       { what: 'a person typed', act: (manager: SessionManager, sessionId: string) => manager.markUserInput(sessionId) },
       { what: 'Kangentic typed a command', act: (manager: SessionManager, sessionId: string) => manager.markSystemSubmit(sessionId) },
       { what: 'a hook reported a prompt', act: (manager: SessionManager, sessionId: string) => ingestAgentEvent(manager, sessionId, EventType.Prompt) },
-    ])('is yes once $what', async ({ act }) => {
+    ])('answers true once $what', async ({ act }) => {
       const manager = makeManager();
       const sessionId = await spawnAgentSession(manager, 'none');
       act(manager, sessionId);
       expect(askedOf(manager)(sessionId)).toBe(true);
     });
 
-    it.each(['command_line', 'typed', undefined] as const)('is yes for an opening prompt of %s', async (openingPrompt) => {
+    it.each(['command_line', 'typed', undefined] as const)('answers true for an opening prompt of %s', async (openingPrompt) => {
       const manager = makeManager();
       const sessionId = await spawnAgentSession(manager, openingPrompt);
       expect(askedOf(manager)(sessionId)).toBe(true);
     });
 
-    it('is yes for a session whose row is gone', () => {
+    it('answers true for a session whose row is gone', () => {
       expect(askedOf(makeManager())('no-such-session')).toBe(true);
     });
   });

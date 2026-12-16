@@ -1572,8 +1572,9 @@ in one Sentry org, one triage surface.
     0.72.0 as five Codex sessions started in one folder in 69 s with no id between them (GitHub
     #1291). A Codex scan now asks about each rollout before it takes it (`mayBeAnotherSessions`)
     and waits where its match was dropped, until each sibling inside that 60 s is ruled out: the
-    rollout's stamp is from before the sibling's spawn, the sibling has another id, or nobody ever
-    prompted it. Two prompted sessions started together still get no id from the scan, and their
+    rollout's stamp is from before the sibling's spawn or after its close, the sibling has another
+    id, or nobody ever prompted it. A sibling closed with no id still counts. Two prompted sessions
+    started together still get no id from the scan, and their
     `fs_scan` reads `dropped`. A Codex in a WSL distro keeps the final drop, since its clock can
     drift from this computer's. The store check's
     match is not cut off at the next spawn in the folder.

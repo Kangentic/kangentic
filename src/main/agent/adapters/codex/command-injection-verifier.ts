@@ -52,8 +52,9 @@ export function clearCodexRolloutPathCache(): void {
  *
  * Codex writes `rollout-<ISO-timestamp>-<sessionUUID>.jsonl` under a folder named by
  * the local date. The timestamp prefix is unknown, so the first resolution scans
- * the recent folders (`codexRecentSessionsDirs`); afterwards the memo answers. `place` is where the CLI runs when it is not this
- * machine: a distro Codex writes its rollouts in the distro's home.
+ * the recent folders (`codexRecentSessionsDirs`); afterwards the memo answers.
+ * `place` is where the CLI runs when it is not this machine: a distro Codex
+ * writes its rollouts in the distro's home.
  */
 export function resolveCodexRolloutPath(agentSessionId: string, place: CliPlace | null = null): string | null {
   const memoised = resolvedRolloutPaths.get(agentSessionId);
