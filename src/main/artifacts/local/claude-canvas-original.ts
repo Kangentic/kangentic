@@ -12,7 +12,8 @@
  * claude.ai's own markup and can change without notice. A page where they are missing
  * answers null, and the caller saves it as one page, as it saves any other. Where the list says
  * there were boards, that is reported (`claude-layout-report.ts`). The caller hands the report in:
- * it loads Electron, and a browser test runs this file without it.
+ * it loads Electron, and a browser test runs this file without it. The editor's names
+ * (`LEAVE_OUT_EDITOR_SCRIPT`) can change too, and a board without them is saved as it stands.
  */
 
 import type { WebContents, WebFrameMain } from 'electron';
@@ -240,6 +241,22 @@ const READ_FRAME_SCRIPT = `(() => {
   return { file, drawn };
 })()`;
 
+/**
+ * Runs on the copy of a board (`cleanCopy` in `page-serializer.ts`): claude.ai's editor taken out.
+ * claude.ai turns its editor on in a board, the first one when a canvas opens, and its rules then make
+ * the board as tall as its frame, on white, with no animation and no text to select. Its stylesheet is
+ * in every board and applies to nothing once these are gone, so it stays. A `contenteditable` of the
+ * board's own stays too. The live board is never touched: it is the owner's canvas and saves itself.
+ */
+const LEAVE_OUT_EDITOR_SCRIPT = `
+  inCopy('[data-dc-editor-overlay-root], [data-dc-editor-overlay], [data-dc-editor-drag-proxy]').forEach((node) => { if (!node.querySelector('.sc-host')) node.remove(); });
+  inCopy('[data-dc-editor-editing]').forEach((node) => node.removeAttribute('contenteditable'));
+  for (const node of [clone, ...inCopy('*')]) {
+    for (const name of node.getAttributeNames()) { if (/^data-dc-(editor-|dragging$|drag-follower$)/.test(name)) node.removeAttribute(name); }
+  }
+  for (const name of Array.from(clone.style)) { if (/^--dc-(editor-|chrome-unit$)/.test(name)) clone.style.removeProperty(name); }
+`;
+
 function delay(milliseconds: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }
@@ -333,7 +350,7 @@ async function readBoards(guest: WebContents, content: WebFrameMain, all: readon
       if (timeLeft <= 0) break;
       const height = wanted.get(answer.file)?.height ?? null;
       try {
-        const { html } = await within(savedFrame(guest.session, frames[index]), Math.min(BOARD_READ_TIMEOUT_MS, timeLeft));
+        const { html } = await within(savedFrame(guest.session, frames[index], LEAVE_OUT_EDITOR_SCRIPT), Math.min(BOARD_READ_TIMEOUT_MS, timeLeft));
         // claude.ai's frame is the board's height, and a board may fill it (`height: 100%`).
         const page = height === null ? html : beforeBodyEnd(html, `<style>html{height:${height}px!important}</style>`);
         pages.set(answer.file, Buffer.byteLength(page, 'utf8') > MAX_ARTIFACT_FILE_BYTES ? null : page);
