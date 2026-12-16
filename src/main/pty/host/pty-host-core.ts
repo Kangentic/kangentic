@@ -36,6 +36,7 @@ import { captureThreadCpuProfile } from '../../diagnostics/thread-cpu-profile';
 import { isProcessAlive } from '../../shared/process-liveness';
 import type { ProcessInfo } from '../../activity-engine/background-shell/process-tree';
 import { HostProcessTable } from './host-process-table';
+import { markShellsChildren } from './agent-process-presence';
 import { endDeadRootOrphans, type DeadRootOrphanApi, type PinnedRoot } from './dead-root-orphans';
 import {
   KILL_SNAPSHOT_CAP_MS,
@@ -78,6 +79,7 @@ import { emptyCensus, type CensusLiveRoot, type HostMemoryCensusRequest, type Ho
 import {
   toPtyHostError,
   type HostExecRequest,
+  type HostProcessInfo,
   type PtyHostCommand,
   type PtyHostRawSpawnParams,
   type PtyHostRawSpawnResult,
@@ -950,7 +952,7 @@ export class PtyHostCore {
       case 'exec':
         return this.spawnService.exec(params as HostExecRequest) as Promise<PtyHostRequestMap[M]['result']>;
       case 'listProcesses':
-        return this.listProcessTable() as Promise<PtyHostRequestMap[M]['result']>;
+        return this.listProcessesFor((params as PtyHostRequestMap['listProcesses']['params']).shellPid) as Promise<PtyHostRequestMap[M]['result']>;
       case 'reapTaggedProcesses':
         return this.reapTaggedProcesses(params as TaggedReapRequest) as Promise<PtyHostRequestMap[M]['result']>;
       case 'stopReportedProcess':
@@ -1607,6 +1609,8 @@ export class PtyHostCore {
    * meanwhile waits for (`listDescendantsBeforeKill`). The kill waits on one
    * listing either way, under the same cap, so this adds no wait to it. Only
    * where a pre-kill listing is taken at all: the utility host on POSIX.
+   * Windows holds no kill, and reads the dead shell's children instead
+   * (`listProcessesFor`).
    */
   private listProcessTable(): Promise<ProcessInfo[]> {
     this.processTable ??= new HostProcessTable({
@@ -1625,6 +1629,25 @@ export class PtyHostCore {
       this.preKillListing = shared;
     }
     return listing;
+  }
+
+  /**
+   * The process table, with the children of a shell main is about to kill marked
+   * when the listing no longer holds it (`markShellsChildren`). The shell's
+   * creation time is read as the request arrives: the kill is the next message,
+   * and the PTY's entry goes with its exit. Windows only, where the orphan API
+   * pinned the root. The kill is not held for any of it.
+   */
+  private listProcessesFor(shellPid: number | undefined): Promise<HostProcessInfo[]> {
+    const listing = this.listProcessTable();
+    const api = this.orphanApi;
+    if (shellPid === undefined || !api || !this.onWindows) return listing;
+    const startedAtMs = [...this.ptys.values()].find((entry) => entry.pty.pid === shellPid)?.rootStartedAtMs ?? null;
+    if (startedAtMs === null) return listing;
+    // Synchronous native reads on the terminal thread, labelled for the lag report.
+    return listing.then((rows) => timeSyncWork('listing:shellChildren', () => (
+      markShellsChildren(rows, { pid: shellPid, startedAtMs }, (pid) => api.identityOf(pid)?.startedAtMs ?? null)
+    )));
   }
 
   /** Remember a root main killed, for a reap's wait (`exited-root-wait.ts`). */

@@ -100,7 +100,7 @@ export function PrivacyTab() {
             <li><Trans>For a pull request read whose output could not be read, a fixed code for its shape, a size range, what asked for it and a range for how long it ran (never the output)</Trans></li>
             <li><Trans>For an agent that failed to start, whether the computer was online and could look up names (never which network)</Trans></li>
             <li><Trans>For an agent that failed to start on an SSH host, whether a dropped connection lost the host&apos;s answer and whether the host had the request (never which host)</Trans></li>
-            <li><Trans>For an agent that failed to start, where its hooks found Node.js and a fixed code for a program the shell could not find (never its name)</Trans></li>
+            <li><Trans>For an agent that failed to start, where its hooks found Node.js, the file type of its command, and fixed codes for a program the shell could not start and what its last line looked like (never the name or the line)</Trans></li>
             <li><Trans>For an agent whose start failed or ran late, whether its CLI trusted Kangentic&apos;s hooks</Trans></li>
             <li><Trans>For an agent whose start failed or ran late, whether Kangentic marked its folder trusted for its CLI (never which folder)</Trans></li>
             <li><Trans>For dictation that did not finish in time, the engine and model type, a range for how long the hold lasted, and how the dictation process answered (never what was said)</Trans></li>

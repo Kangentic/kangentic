@@ -132,6 +132,7 @@ import type { ManagedSession } from '../../src/main/pty/session-registry';
 import type { SessionIdCaptureSource } from '../../src/main/pty/lifecycle/session-id-manager';
 import { PromptReason, type AgentParser } from '../../src/shared/types';
 import type { ProcessInfo } from '../../src/main/activity-engine/background-shell/process-tree';
+import type { HostProcessInfo } from '../../src/main/pty/host/protocol';
 
 /** Mirrors AGENT_SPAWN_GRACE_MS in session-manager.ts (module-private). */
 const SPAWN_GRACE_MS = 30_000;
@@ -569,7 +570,7 @@ describe('SessionManager agent-absence wiring', () => {
      */
     describe('whether an agent process existed when the launch was ended', () => {
       const SHELL_PID = 4242;
-      let answerListing: (rows: ProcessInfo[]) => void;
+      let answerListing: (rows: HostProcessInfo[]) => void;
       let failListing: (error: Error) => void;
       let listProcesses: ReturnType<typeof vi.fn>;
 
@@ -612,6 +613,16 @@ describe('SessionManager agent-absence wiring', () => {
         expect(listProcesses).toHaveBeenCalledTimes(1);
         // The listing has not answered, and the shell was closed anyway.
         expect(killedPtys).toEqual([SHELL_PID]);
+      });
+
+      // Sentry DESKTOP-76 and DESKTOP-2J: both kills on Windows read `unknown`.
+      it('names the shell it is about to kill, and reads the agent it left from a listing without it', async () => {
+        const session = seedAbandonable();
+        manager.kill('session-1');
+        expect(listProcesses).toHaveBeenCalledWith(SHELL_PID);
+        answerListing([{ pid: 5000, ppid: SHELL_PID, comm: 'claude', startedByShell: true }]);
+
+        expect(await exitAfterEnd(session)).toMatchObject({ ended_by: 'kill', agent_process: 'present' });
       });
 
       it('reads unknown when the read fails', async () => {

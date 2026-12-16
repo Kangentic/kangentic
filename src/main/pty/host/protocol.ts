@@ -395,6 +395,9 @@ export interface HostProcessInfo {
   pid: number;
   ppid: number;
   comm: string;
+  /** Set on a child of the request's `shellPid` when that shell is gone from the
+   *  listing and the child's creation time shows it was the shell's (`markShellsChildren`). */
+  startedByShell?: true;
 }
 
 /**
@@ -467,8 +470,9 @@ export interface PtyHostRequestMap {
    *  the calling thread on Windows) does not block main. */
   exec: { params: HostExecRequest; result: HostExecResult };
   /** The whole process table, from `host-process-table.ts`: a Toolhelp
-   *  snapshot on Windows, `ps` on POSIX. */
-  listProcesses: { params: Record<string, never>; result: HostProcessInfo[] };
+   *  snapshot on Windows, `ps` on POSIX. `shellPid` names a PTY root about to be
+   *  killed, whose children the host then marks (`startedByShell`, Windows only). */
+  listProcesses: { params: { shellPid?: number }; result: HostProcessInfo[] };
   /** Kill what these tasks left running: processes carrying a task's
    *  `KANGENTIC_TASK_ID` tag and working inside its directories, minus what is
    *  shared or protected (`process-tag/reap-plan.ts`). Concurrent requests

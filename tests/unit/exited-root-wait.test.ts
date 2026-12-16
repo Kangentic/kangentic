@@ -33,7 +33,15 @@ import {
 import { PtyHostCore } from '../../src/main/pty/host/pty-host-core';
 import type { PtyHostSpawnParams } from '../../src/main/pty/host/protocol';
 import type { HostSpawnService } from '../../src/main/pty/host/host-spawn-service';
+import { agentProcessPresenceOf } from '../../src/main/pty/host/agent-process-presence';
 import type { ProcessInfo } from '../../src/main/activity-engine/background-shell/process-tree';
+
+/** The Toolhelp snapshot `listProcesses` reads on Windows, set per test. */
+const toolhelp = vi.hoisted(() => ({ list: vi.fn() }));
+vi.mock('../../src/main/pty/process-tag/win32-reader', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/main/pty/process-tag/win32-reader')>()),
+  listWin32Processes: toolhelp.list,
+}));
 
 const ROOT_PID = 500;
 const SPAWNED_AT = 10_000;
@@ -618,6 +626,58 @@ describe('PtyHostCore.awaitAgentExit', () => {
     alive.clear();
     await advance(rig, DEAD_ROOT_ORPHAN_POLL_MS * 2);
     await expect(wait).resolves.toMatchObject({ found: ['claude'] });
+  });
+
+  /**
+   * Windows: the kill is not held for the listing, so main's read of an abandoned launch's
+   * agent meets a table the shell has already left. The agent is still closing in it, under
+   * the dead shell's pid. Measured on Windows 11 through this core with a real cmd and the
+   * kill posted right behind the listing: the shell was in none of 16 listings, and the
+   * closing agent was in all 16.
+   */
+  async function readAcrossAKill(options: {
+    agent: FakeProcess;
+    withOrphanApi?: boolean;
+    params?: { shellPid?: number };
+  }) {
+    let finishListing: () => void = () => undefined;
+    toolhelp.list.mockImplementation(() => new Promise((resolve) => {
+      finishListing = () => resolve([{ pid: options.agent.pid, ppid: options.agent.ppid, image: options.agent.image }]);
+    }));
+    const rig = makeCore({ table: new FakeProcessTable([options.agent]), withOrphanApi: options.withOrphanApi });
+    rig.core.spawn(spawnParams());
+    await vi.advanceTimersByTimeAsync(0);
+    const read = rig.core.handleRequest('listProcesses', options.params ?? { shellPid: ROOT_PID });
+    killThenExit(rig);
+    const killedBeforeTheListing = vi.mocked(rig.fakeFor(ROOT_PID).pty.kill).mock.calls.length > 0;
+    finishListing();
+    return { answered: await read, killedBeforeTheListing };
+  }
+
+  const closingAgent: FakeProcess = { pid: 600, ppid: ROOT_PID, image: 'claude.exe', startedAtMs: SPAWNED_AT + 2_000 };
+
+  it('Windows: marks the agent of a shell the kill ended before the listing was taken, and holds no kill for it', async () => {
+    const { answered, killedBeforeTheListing } = await readAcrossAKill({ agent: closingAgent });
+
+    expect(killedBeforeTheListing).toBe(true);
+    expect(agentProcessPresenceOf(answered, ROOT_PID)).toBe('present');
+  });
+
+  it('Windows: never marks a child created before the shell, which an earlier owner of the pid left', async () => {
+    const { answered } = await readAcrossAKill({ agent: { ...closingAgent, startedAtMs: ROOT_CREATED_AT - 1 } });
+
+    expect(agentProcessPresenceOf(answered, ROOT_PID)).toBe('unknown');
+  });
+
+  it.each<{ label: string; withOrphanApi: boolean; params: { shellPid?: number } }>([
+    { label: 'the orphan API is not loaded', withOrphanApi: false, params: { shellPid: ROOT_PID } },
+    { label: 'the request names no shell, as the watcher\'s does not', withOrphanApi: true, params: {} },
+    { label: 'the named pid is no PTY root of this host', withOrphanApi: true, params: { shellPid: 999 } },
+  ])('Windows: marks nothing when $label', async ({ withOrphanApi, params }) => {
+    const agent = { ...closingAgent, ppid: params.shellPid ?? ROOT_PID };
+    const { answered } = await readAcrossAKill({ agent, withOrphanApi, params });
+
+    expect(answered).toEqual([{ pid: 600, ppid: agent.ppid, comm: 'claude' }]);
   });
 
   it('POSIX: once main\'s listing has answered, a later kill takes its own listing', async () => {
