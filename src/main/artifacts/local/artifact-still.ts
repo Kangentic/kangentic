@@ -7,7 +7,7 @@ import type { NativeImage, WebContents } from 'electron';
 import { withArtifactStillPage } from '../../browser/browser-lane-manager';
 import { latestVersion, shownPdf, versionRevision } from '../../../shared/artifacts/local-artifacts';
 import type { LocalArtifact } from '../../../shared/types';
-import { frameAt, within } from './board-frames';
+import { END_ENTRANCES_SCRIPT, frameAt, within } from './board-frames';
 import { PAGE_HEIGHT, PAGE_WIDTH, pictureSize, type StillPurpose } from './picture-size';
 
 /** How long the page may take to lay out again at its board's height. */
@@ -78,14 +78,12 @@ function drawnVersion(artifact: LocalArtifact, asked: number | 'original' | unde
 
 /**
  * Run in the pictured board's own frame: settled once a page with nothing but markup has drawn
- * its fonts, pictures and entrance animations. False for any other page,
- * and for one without the script the server adds. That script is the page's only one (`board-height-reporter.ts`).
+ * its fonts and pictures. False for any other page, and for one without the script the server adds. That script is the page's only one (`board-height-reporter.ts`).
  */
 const BOARD_DRAWN_SCRIPT = `(async () => {
   if (document.scripts.length > 1 || document.querySelector('iframe, frame, object, embed, video')) return false;
   await document.fonts.ready;
   await Promise.allSettled([...document.images].map((image) => image.decode()));
-  await Promise.allSettled(document.getAnimations().filter((animation) => animation.playState === 'running' && Number.isFinite(animation.effect?.getComputedTiming().endTime)).map((animation) => animation.finished));
   await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   return true;
 })()`;
@@ -111,6 +109,7 @@ async function boardFrame(guest: WebContents): Promise<Electron.WebFrameMain | u
 async function boardDrawn(guest: WebContents): Promise<void> {
   const frame = await within(BOARD_DRAWN_MAX_MS, () => boardFrame(guest)) as Electron.WebFrameMain | undefined | null;
   if (frame) await within(VIDEOS_LOADED_MAX_MS, () => frame.executeJavaScript(VIDEOS_LOADED_SCRIPT));
+  if (frame) await within(BOARD_DRAWN_MAX_MS, () => frame.executeJavaScript(END_ENTRANCES_SCRIPT));
   const longest = new Promise<void>((resolve) => setTimeout(resolve, BOARD_DRAWN_MAX_MS));
   const drawn = frame ? within(BOARD_DRAWN_MAX_MS, () => frame.executeJavaScript(BOARD_DRAWN_SCRIPT)) : Promise.resolve(null);
   await Promise.race([longest, drawn.then((answer) => (answer === true ? undefined : longest))]);

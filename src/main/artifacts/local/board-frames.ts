@@ -7,6 +7,17 @@
 
 import type { WebContents, WebFrameMain } from 'electron';
 
+/**
+ * Run in a board's own frame: every animation that ends jumps to its end, so a board that slides or
+ * fades in is read and pictured at rest, however long it takes to arrive. The board then says its
+ * height again (`board-height-reporter.ts`). Only for a hidden page: on screen, it plays.
+ */
+export const END_ENTRANCES_SCRIPT = `(() => {
+  for (const animation of document.getAnimations()) {
+    if (animation.playState === 'running' && animation.timeline === document.timeline && Number.isFinite(animation.effect?.getComputedTiming().endTime)) animation.finish();
+  }
+})()`;
+
 /** The frame loaded from `address`, or undefined when the page has none. */
 export function frameAt(guest: WebContents, address: unknown): WebFrameMain | undefined {
   return guest.mainFrame.framesInSubtree.find((candidate) => candidate !== guest.mainFrame && candidate.url === address);
