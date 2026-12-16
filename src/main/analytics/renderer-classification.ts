@@ -24,6 +24,8 @@
  * what it shows is not, so its crash is reduced the same way and filed apart: a
  * crash there is ours to look at, where the user's own page is not. It is a
  * `<webview>` too, so its mark (`markArtifactViewerWebContents`) is read first.
+ * The SDK's breadcrumbs still call it `browser-guest`: they take a page's name once, as it is
+ * created and before our own listener marks it. A crash asks again, and gets the mark.
  *
  * The mark is never removed, because the SDK names a crashed renderer LATE. Its
  * live crash path calls getRendererName only once the dump has been written and
