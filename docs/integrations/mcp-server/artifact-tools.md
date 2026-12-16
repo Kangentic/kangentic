@@ -15,6 +15,8 @@ sources:
   - resource: src/main/artifacts/local/artifact-originals.ts
   - resource: src/main/artifacts/local/claude-canvas-original.ts
   - resource: src/main/artifacts/local/page-serializer.ts
+  - resource: src/main/artifacts/local/canvas-manifest-file.ts
+  - resource: src/main/artifacts/design-roles.ts
   - resource: src/main/artifacts/drawing-folder.ts
   - resource: src/shared/artifacts/design-guide.ts
   - resource: src/main/artifacts/design-guide-block.ts
