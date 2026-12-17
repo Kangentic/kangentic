@@ -23,6 +23,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import {
+  pageHasZoom,
   planCapture,
   plannedPixelBound,
   surfacePixelBound,
@@ -614,5 +615,38 @@ describe('under an override, a recorded pane larger than the real one is capped 
       expect(plannedPixelBound(withCurrent({ width: value, height: 749 }), state)).toEqual({ width: 1400, height: 749 });
       expect(plannedPixelBound(withCurrent({ width: 740, height: value }), state)).toEqual({ width: 740, height: 900 });
     });
+  });
+});
+
+describe('pageHasZoom', () => {
+  const stateAt = (zoom: number, devicePixelRatio: number, width: number): PageCaptureState => ({
+    zoom,
+    devicePixelRatio,
+    viewport: { width, height: 700 },
+    scroll: { x: 0, y: 0 },
+    content: { width, height: 700 },
+    emulated: true,
+  });
+
+  it('agrees through the rounding a fitted override and a fractional display scale bring', () => {
+    // Read from a live guest at display scales 1, 1.25 and 1.5.
+    expect(pageHasZoom(stateAt(0.4625, 0.4625000059604645, 1600), { width: 740, deviceScaleFactor: 0 }, 1)).toBe(true);
+    expect(pageHasZoom(stateAt(0.25, 0.3125, 3801), { width: 950, deviceScaleFactor: 0 }, 1.25)).toBe(true);
+    expect(pageHasZoom(stateAt(1.5, 2.25, 493), { width: 740, deviceScaleFactor: 0 }, 1.5)).toBe(true);
+  });
+
+  it('sees a page that took neither the new zoom nor the new override, though its width still fits', () => {
+    // 1600 at main's 1.5 is the 2400 the override asks for, by chance.
+    expect(pageHasZoom(stateAt(1.5, 0.4625, 1600), { width: 2400, deviceScaleFactor: 0 }, 1)).toBe(false);
+  });
+
+  it('sees a page at the old zoom whose own scale factor gives the ratio asked for', () => {
+    // An explicit ratio of 2 sends 2 / zoom, so old and new zooms both read 2.
+    expect(pageHasZoom(stateAt(1.5, 2, 2027), { width: 1500, deviceScaleFactor: 2 / 1.5 }, 1)).toBe(false);
+  });
+
+  it('compares the ratio alone with no override', () => {
+    expect(pageHasZoom(stateAt(1, 1.25, 740), null, 1.25)).toBe(true);
+    expect(pageHasZoom(stateAt(1, 0.25, 2960), null, 1)).toBe(false);
   });
 });

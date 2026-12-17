@@ -113,6 +113,16 @@ vi.mock('../../src/main/browser/cdp/cdp', () => ({
   runtimeEvaluate: (...args: unknown[]) => runtimeEvaluate(...(args as [])),
 }));
 
+/** What keeps a pane nobody can see drawing. `null` draws nothing, as for a page with no host. */
+let onHold: (() => void) | null = null;
+const endHold = vi.fn();
+vi.mock('../../src/main/browser/cdp/guest-capture-hold', () => ({
+  holdGuestRendering: () => {
+    onHold?.();
+    return { outcome: onHold ? 'armed' : 'no_host', end: endHold };
+  },
+}));
+
 vi.mock('../../src/main/browser/browser-lane-manager', () => ({
   DEFAULT_LANE_WIDTH: 1280,
   DEFAULT_LANE_HEIGHT: 800,
@@ -881,6 +891,45 @@ describe('an emulated pane says when it is showing a crop', () => {
 
     expect(outcome.visibleFraction).toBe(1);
     expect(outcome.note).toBeNull();
+  });
+});
+
+describe('a pane nobody can see still has its old zoom until something draws it', () => {
+  // Measured on Electron 45.6.1: resized and then given a viewport, such a pane
+  // kept laying out at the old zoom for as long as nothing drew it, so the call
+  // waited its full bound and described the old layout as a clamp.
+  afterEach(() => {
+    onHold = null;
+    endHold.mockClear();
+  });
+
+  it('draws the pane while it waits, so the reply describes the layout asked for', async () => {
+    metricsWithRatio(2054, 1081, 0.4625);
+    onHold = () => metricsWithRatio(3800, 2000, 0.25);
+
+    const outcome = await applyViewport(guestOf(), entryOf(), { width: 3800, height: 2000 }, 'agent-1');
+
+    expect(outcome).toMatchObject({ exact: true, viewport: { width: 3800, height: 2000 }, deviceScaleFactor: 0.25 });
+    expect(outcome.note ?? '').not.toContain('clamped');
+    expect(endHold).toHaveBeenCalled();
+  });
+
+  it('describes the layout a reset goes back to, not the one it undid', async () => {
+    metricsWithRatio(2080, 2996, 0.25);
+    onHold = () => metricsWithRatio(740, 749, 1);
+
+    const outcome = await clearViewport(guestOf(), entryOf());
+
+    expect(outcome).toMatchObject({ viewport: { width: 740, height: 749 }, deviceScaleFactor: 1 });
+    expect(endHold).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops drawing it when the wait throws', async () => {
+    metricsWithRatio(2054, 1081, 0.4625);
+    onHold = () => runtimeEvaluate.mockRejectedValue(new Error('the guest is gone'));
+
+    await expect(applyViewport(guestOf(), entryOf(), { width: 3800, height: 2000 }, 'agent-1')).rejects.toThrow('the guest is gone');
+    expect(endHold).toHaveBeenCalledTimes(1);
   });
 });
 

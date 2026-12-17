@@ -1307,6 +1307,43 @@ describe('withGuest reports a driver failure', () => {
       expect(JSON.stringify(tags)).not.toContain('user text');
     });
 
+    it('sends how far past the pane the image was and what a second plan did', async () => {
+      vi.mocked(webContents.fromId).mockReturnValue(oversizedGuest(TALL_PAGE) as never);
+
+      await capture({ fullPage: true });
+
+      // 1600 over 740 is the worse axis. The page read the same twice.
+      expect(reportedTags()).toMatchObject({ capture_overshoot: '1.6-3', capture_replan: 'same' });
+    });
+
+    it('reports one shape of refusal once, however far past the pane each image was', async () => {
+      for (const details of [{ overshoot: '<1.1', replan: 'same' }, { overshoot: '>3', replan: 'changed' }]) {
+        const refusal = Object.assign(new Error('refused'), { name: 'CaptureExceedsSurface' }, WELL_FORMED, details);
+        await withGuest(options, async () => {
+          throw refusal;
+        });
+      }
+
+      expect(reportHandledError).toHaveBeenCalledTimes(1);
+    });
+
+    it('drops a detail outside its fixed words and keeps the five tags', async () => {
+      const refusal = Object.assign(new Error('refused'), { name: 'CaptureExceedsSurface' }, WELL_FORMED, {
+        overshoot: '1600x1001',
+        replan: 'https://example.test/checkout',
+      });
+
+      await withGuest(options, async () => {
+        throw refusal;
+      });
+
+      expect(reportedTags()).toMatchObject({ target: 'viewport', widget_size: 'reported' });
+      const sent = JSON.stringify(vi.mocked(reportHandledError).mock.calls[0].slice(1));
+      expect(sent).not.toContain('capture_');
+      expect(sent).not.toContain('1600x1001');
+      expect(sent).not.toContain('example.test');
+    });
+
     it('does tag a well-formed CaptureExceedsSurface built the same way, so the cases above fail for their fields', async () => {
       const wellFormed = Object.assign(new Error('refused'), { name: 'CaptureExceedsSurface' }, WELL_FORMED);
 

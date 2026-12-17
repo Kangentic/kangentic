@@ -218,7 +218,15 @@ the two surfaces forking the CDP driver (so click/type/screenshot semantics drif
   ruled out, so that request is refused too. Key the return on the plan's own `clip === null`
   and `captureBeyondViewport`, and on the CDP session's own record of an override, never on the
   planner's inputs, which are missing when the page cannot describe itself. The refusal is the
-  backstop if Chromium's sizing ever changes under the planner. Do not "restore resolution" by
+  backstop if Chromium's sizing ever changes under the planner.
+  The page's state is read with `readSettledPageState`, never `readPageCaptureState` alone. A clip
+  multiplies the page's CSS size by MAIN's zoom, and the page can trail it: after a pane resize
+  Chromium holds a zoom change back until a frame is drawn, so a pane nobody can see keeps the old
+  one. Main ahead tiled the image (Sentry DESKTOP-48 on 0.72.0). Main behind cropped it inside the
+  bound, which nothing refuses, so only the wait covers that direction. The wait holds the guest
+  drawing until `pageHasZoom`, for at most 800 ms. A CLIPPED capture still past the pane is read,
+  planned and taken once more, once per call, an element's box included, and every number in the
+  response comes from that second reading. Do not "restore resolution" by
   raising the emulated scale factor: that is exactly what shipped the tiling.
 - **`eval` is gated off by default.** `kangentic_browser_eval` uses the `eval` capability, which the
   driver blocks unless `AppConfig.browserAutomation.allowEval` is on. Do not ship an ungated
@@ -388,8 +396,13 @@ the two surfaces forking the CDP driver (so click/type/screenshot semantics drif
   `tests/unit/devtools-screenshot-budget.test.ts` pins both directions of the refusal: a clip-free
   viewport capture with no override is returned past a stale bound, and a clipped one, a full
   page with no clip, one under an override, and one whose override cannot be read are refused.
+  Its "a page still at the zoom before the last change" block pins the wait in both directions, the
+  second plan and the numbers that come from it, a refusal after exactly two captures, and one
+  capture for a clip-free refusal. `browser-viewport-override.test.ts` pins that `set_viewport` and
+  its reset draw a hidden pane before they describe it.
   `tests/unit/error-reporting-mcp-browser-behavior.test.ts` runs a refused capture through the
-  driver and pins the tags its report carries. The required `surface` field makes a new call site
+  driver and pins the tags its report carries, and that `capture_overshoot` and `capture_replan`
+  stay out of the latch key. The required `surface` field makes a new call site
   decide at typecheck.
 - **Test (visible in the UI):** `tests/ui/browser-offscreen-surface.spec.ts` drives the real board
   and task detail: the card globe and the pill's alive dot light for an offscreen surface and go

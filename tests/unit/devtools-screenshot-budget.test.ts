@@ -28,8 +28,11 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
+const { windowOf } = vi.hoisted(() => ({ windowOf: vi.fn<(contents: unknown) => unknown>(() => null) }));
+
 vi.mock('electron', () => ({
   app: { getVersion: vi.fn(() => '0.0.0') },
+  BrowserWindow: { fromWebContents: windowOf },
 }));
 
 // ---------------------------------------------------------------------------
@@ -122,6 +125,8 @@ beforeEach(() => {
   vi.mocked(mockRuntimeEvaluate).mockReset();
   vi.mocked(mockGetDeviceMetrics).mockReset();
   vi.mocked(mockIsDebuggerAttached).mockReset();
+  windowOf.mockReset();
+  windowOf.mockReturnValue(null);
 
   // Establish sensible defaults. Individual tests override as needed.
   vi.mocked(mockGetLayoutMetrics).mockResolvedValue(FAKE_LAYOUT);
@@ -729,6 +734,199 @@ describe('captureScreenshotWithBudget - a pane capture', () => {
 
     const result = await captureScreenshotWithBudget(fakeWebContents, { ...PANE });
     expect(result!.note).toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// A page whose zoom trails main's: Sentry DESKTOP-48 on 0.72.0
+// ---------------------------------------------------------------------------
+describe('captureScreenshotWithBudget - a page still at the zoom before the last change', () => {
+  // Measured: a pane resized and then set to zoom 1.5 while nothing drew it.
+  // Main's zoom and the override moved at once. The page stayed at 0.74, so it
+  // laid the 1500x1050 override out at 2027x1419.
+  const PANE = { surface: { widget: { width: 740, height: 749 }, widgetSource: 'reported', displayScale: 1 } } as const;
+  const OVERRIDE = { width: 1500, height: 1050, deviceScaleFactor: 0 };
+  const STALE_PAGE = { width: 2027, height: 1419, devicePixelRatio: 0.74, scrollX: 0, scrollY: 0, contentWidth: 2027, contentHeight: 1419 };
+  const SETTLED_PAGE = { width: 1000, height: 700, devicePixelRatio: 1.5, scrollX: 0, scrollY: 0, contentWidth: 1000, contentHeight: 700 };
+  const SETTLED_DENSITY = 0.74;
+
+  let page: typeof STALE_PAGE;
+  let requests: { clip?: { width: number; height: number; scale: number }; format?: string; quality?: number }[];
+
+  /** No host window, so nothing can draw the page before the capture does. */
+  const undrawnGuest = { getZoomFactor: () => 1.5, isDestroyed: () => false } as unknown as import('electron').WebContents;
+
+  /** A guest in a covered window: the hold's own `capturePage` is what draws it. */
+  function coveredGuest(mainZoom: number, onDraw: () => void): import('electron').WebContents {
+    windowOf.mockReturnValue({ isMinimized: () => false, isVisible: () => true });
+    return {
+      getZoomFactor: () => mainZoom,
+      isDestroyed: () => false,
+      hostWebContents: { capturePage: async () => ({}), isDestroyed: () => false },
+      capturePage: async () => {
+        onDraw();
+        return {};
+      },
+    } as unknown as import('electron').WebContents;
+  }
+
+  /** Sized by Chromium's own rule for a clip at display scale 1. */
+  function imageOfLastRequest(): { width: number; height: number } {
+    const clip = requests[requests.length - 1].clip;
+    if (!clip) return { width: OVERRIDE.width, height: OVERRIDE.height };
+    return { width: Math.round(clip.width * clip.scale), height: Math.round(clip.height * clip.scale) };
+  }
+
+  function quad(x: number, y: number, width: number, height: number): never {
+    return { content: [x, y, x + width, y, x + width, y + height, x, y + height] } as never;
+  }
+
+  beforeEach(() => {
+    page = STALE_PAGE;
+    requests = [];
+    vi.mocked(mockGetDeviceMetrics).mockReturnValue(OVERRIDE);
+    vi.mocked(mockRuntimeEvaluate).mockImplementation(async () => ({ value: page, error: null }) as never);
+    vi.mocked(mockGetLayoutMetrics).mockImplementation(async () => ({
+      viewportWidth: page.width,
+      viewportHeight: page.height,
+      deviceScaleFactor: page.devicePixelRatio,
+      contentWidth: page.contentWidth,
+      contentHeight: page.contentHeight,
+    }));
+    vi.mocked(mockDecodeImageDimensions).mockImplementation(imageOfLastRequest);
+    // The capture draws the page, which is when it takes the new zoom.
+    vi.mocked(mockCaptureScreenshot).mockImplementation(async (_guest, options) => {
+      requests.push(options as (typeof requests)[number]);
+      page = SETTLED_PAGE;
+      return base64OfSize(100);
+    });
+  });
+
+  it("plans again from a second reading and returns that image, with that plan's density", async () => {
+    const result = await captureScreenshotWithBudget(undrawnGuest, { ...PANE });
+
+    expect(requests).toHaveLength(2);
+    // The first request really was past the pane, so this is the refused shape.
+    expect(requests[0].clip!.width * requests[0].clip!.scale).toBeGreaterThan(1400);
+    expect(result).toMatchObject({
+      width: 740, height: 518, viewportWidth: 1000, viewportHeight: 700, deviceScaleFactor: 1.5, retries: 0,
+    });
+    expect(result!.pixelsPerCssPixel).toBeCloseTo(SETTLED_DENSITY, 6);
+    expect(result!.note).toContain('1000x700');
+  });
+
+  it('refuses after exactly two captures when the second is past the pane too', async () => {
+    vi.mocked(mockCaptureScreenshot).mockImplementation(async (_guest, options) => {
+      requests.push(options as (typeof requests)[number]);
+      return base64OfSize(100);
+    });
+
+    await expect(captureScreenshotWithBudget(undrawnGuest, { ...PANE })).rejects.toMatchObject({
+      name: 'CaptureExceedsSurface', target: 'viewport', clipped: true, emulation: 'on', overshoot: '1.6-3', replan: 'same',
+    });
+    expect(requests).toHaveLength(2);
+  });
+
+  it('says the plan changed when the second one differed, and sizes the overshoot from the second image', async () => {
+    vi.mocked(mockDecodeImageDimensions).mockImplementation(() =>
+      requests.length === 1 ? { width: 3000, height: 2000 } : { width: 800, height: 518 });
+
+    await expect(captureScreenshotWithBudget(undrawnGuest, { ...PANE })).rejects.toMatchObject({
+      overshoot: '<1.1', replan: 'changed',
+    });
+    expect(requests).toHaveLength(2);
+  });
+
+  it('refuses on the first image when the page cannot be read again', async () => {
+    vi.mocked(mockRuntimeEvaluate).mockImplementation(async () =>
+      (requests.length === 0 ? { value: STALE_PAGE, error: null } : { value: null, error: 'renderer blocked' }) as never);
+
+    await expect(captureScreenshotWithBudget(undrawnGuest, { ...PANE })).rejects.toMatchObject({ replan: 'none' });
+    expect(requests).toHaveLength(1);
+  });
+
+  it('takes one capture for a clip-free refusal, which has no plan to correct', async () => {
+    page = { ...SETTLED_PAGE, width: 400, height: 280 };
+    vi.mocked(mockDecodeImageDimensions).mockReturnValue({ width: 1500, height: 1050 });
+
+    await expect(captureScreenshotWithBudget(undrawnGuest, { ...PANE })).rejects.toMatchObject({
+      clipped: false, replan: 'none',
+    });
+    expect(requests).toHaveLength(1);
+    expect(requests[0].clip).toBeUndefined();
+  });
+
+  it('plans a byte-budget retry from the second reading, never the first', async () => {
+    vi.mocked(mockCaptureScreenshot).mockImplementation(async (_guest, options) => {
+      requests.push(options as (typeof requests)[number]);
+      page = SETTLED_PAGE;
+      return base64OfSize(requests.length < 3 ? 500_000 : 100);
+    });
+
+    const result = await captureScreenshotWithBudget(undrawnGuest, { ...PANE, maxBytes: 200_000 });
+
+    expect(requests).toHaveLength(3);
+    expect(requests[2]).toMatchObject({ format: 'jpeg', clip: requests[1].clip });
+    expect(result!.pixelsPerCssPixel).toBeCloseTo(SETTLED_DENSITY, 6);
+  });
+
+  it('measures an element again before its second capture, since the new zoom moved it', async () => {
+    vi.mocked(mockGetBoundingBox).mockImplementation(async () =>
+      page === STALE_PAGE ? quad(0, 0, 2000, 1400) : quad(50, 20, 900, 600));
+
+    const result = await captureElementClip(undrawnGuest, '.panel', { ...PANE });
+
+    expect(requests).toHaveLength(2);
+    expect(requests[1].clip).toMatchObject({ x: 75, y: 30, width: 1350, height: 900 });
+    expect(result).toMatchObject({
+      elementClip: { selector: '.panel', box: { x: 50, y: 20, width: 900, height: 600 } },
+    });
+  });
+
+  it('refuses when the element is gone by the second reading', async () => {
+    vi.mocked(mockGetBoundingBox).mockImplementation(async () =>
+      page === STALE_PAGE ? quad(0, 0, 2000, 1400) : null);
+
+    await expect(captureElementClip(undrawnGuest, '.panel', { ...PANE })).rejects.toMatchObject({
+      target: 'element', replan: 'none',
+    });
+    expect(requests).toHaveLength(1);
+  });
+
+  it('draws a covered page and waits for its zoom, so the first plan is already right', async () => {
+    const guest = coveredGuest(1.5, () => { page = SETTLED_PAGE; });
+
+    const result = await captureScreenshotWithBudget(guest, { ...PANE });
+
+    expect(requests).toHaveLength(1);
+    expect(result).toMatchObject({ width: 740, height: 518, viewportWidth: 1000 });
+  });
+
+  it('waits when the page trails the other way, where the image would be a silent crop', async () => {
+    // Measured: main at 0.25 with the page still at 0.4625. The clip covered
+    // about half of each axis and came back inside the bound, so nothing refused it.
+    vi.mocked(mockGetDeviceMetrics).mockReturnValue({ width: 950, height: 500, deviceScaleFactor: 0 });
+    page = { ...STALE_PAGE, width: 2054, height: 1081, devicePixelRatio: 0.4625 };
+    const guest = coveredGuest(0.25, () => {
+      page = { ...SETTLED_PAGE, width: 3800, height: 2000, devicePixelRatio: 0.25 };
+    });
+
+    await captureScreenshotWithBudget(guest, { ...PANE });
+
+    expect(requests).toHaveLength(1);
+    // The whole 950x500 emulated view.
+    expect(requests[0].clip).toMatchObject({ width: 950, height: 500 });
+  });
+
+  it('measures an element only once the page has its zoom', async () => {
+    const guest = coveredGuest(1.5, () => { page = SETTLED_PAGE; });
+    vi.mocked(mockGetBoundingBox).mockImplementation(async () =>
+      page === STALE_PAGE ? quad(0, 0, 2000, 1400) : quad(50, 20, 200, 100));
+
+    const result = await captureElementClip(guest, '.panel', { ...PANE });
+
+    expect(requests).toHaveLength(1);
+    expect(result).toMatchObject({ elementClip: { box: { x: 50, y: 20, width: 200, height: 100 } } });
   });
 });
 
