@@ -23,9 +23,14 @@ import { pathToFileURL } from 'node:url';
 import { importTsModule } from './bundle-ts-module.mjs';
 import { ARTIFACT_SAVED_BEFORE_FRAME_MS } from './demo-mcp-capture.mjs';
 
-/** The conversation file Claude keeps for a session id, under the folder it names after `cwd`. */
+/** The folder Claude keeps a working directory's conversations in, named after `cwd`. */
+export function claudeHistoryFolder(homeDir, cwd) {
+  return path.join(homeDir, '.claude', 'projects', cwd.replace(/[^a-zA-Z0-9]/g, '-'));
+}
+
+/** The conversation file Claude keeps for a session id, in `cwd`'s folder. */
 export function claudeHistoryFile(homeDir, cwd, conversationId) {
-  return path.join(homeDir, '.claude', 'projects', cwd.replace(/[^a-zA-Z0-9]/g, '-'), `${conversationId}.jsonl`);
+  return path.join(claudeHistoryFolder(homeDir, cwd), `${conversationId}.jsonl`);
 }
 
 /**
@@ -38,9 +43,10 @@ export async function sceneSendInput(repoRoot, sceneName) {
   const { startDemoServer } = await import(pathToFileURL(path.join(repoRoot, 'demo', 'static-server.mjs')).href);
   const { chromium } = await import('@playwright/test');
   const server = await startDemoServer({ distDir: path.join(repoRoot, 'dist', 'demo') });
-  // Bundled Chromium with Playwright's default arguments (tests/unit/demo-launches-no-extensions.test.ts).
-  const browser = await chromium.launch({ headless: true });
+  let browser = null;
   try {
+    // Bundled Chromium with Playwright's default arguments (tests/unit/demo-launches-no-extensions.test.ts).
+    browser = await chromium.launch({ headless: true });
     const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
     await page.goto(`${server.url}?view=${encodeURIComponent(sceneName)}&still=1&embed=1`);
     await page.waitForSelector('html[data-demo-ready="1"]', { timeout: 30_000 });
@@ -51,7 +57,7 @@ export async function sceneSendInput(repoRoot, sceneName) {
     const { capturePngBase64: _picture, ...input } = sends[0].input;
     return input;
   } finally {
-    await browser.close();
+    if (browser) await browser.close();
     await server.close();
   }
 }
@@ -88,8 +94,8 @@ export function placeArtifact({ fixtureFolder, storeRoot, previewTaskId, pending
   const target = path.join(storeRoot, previewTaskId, record.id);
   fs.rmSync(target, { recursive: true, force: true });
   fs.cpSync(fixtureFolder, target, { recursive: true });
-  const { pendingPrompt: _recorded, ...rest } = record;
-  const placed = pendingPrompt ? { ...rest, taskId: previewTaskId, pendingPrompt } : { ...rest, taskId: previewTaskId };
+  const { pendingPrompt: _recordedNotes, ...rest } = record;
+  const placed = { ...rest, taskId: previewTaskId, ...(pendingPrompt ? { pendingPrompt } : {}) };
   fs.writeFileSync(path.join(target, 'artifact.json'), `${JSON.stringify(placed, null, 2)}\n`);
   return { placed, folder: target };
 }
@@ -111,21 +117,43 @@ export async function artifactNotesPayload({ repoRoot, placed, artifactFolder, i
   });
 }
 
-/** Write the payload where --paste-file reads it. Returns the path and its removal. */
+/**
+ * Write the payload where --paste-file reads it, in a temp folder of its own so two runs never
+ * share a file. Returns the path and its removal.
+ */
 export function writePayloadFile(payload, label) {
-  const payloadPath = path.join(os.tmpdir(), `kangentic-artifact-send-${label}.txt`);
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'kangentic-artifact-send-'));
+  const payloadPath = path.join(folder, `${label}.txt`);
   fs.writeFileSync(payloadPath, payload);
-  return { payloadPath, remove: () => fs.rmSync(payloadPath, { force: true }) };
+  return { payloadPath, remove: () => fs.rmSync(folder, { recursive: true, force: true }) };
+}
+
+/**
+ * How long a recorded send turn took on its own clock: from the paste's Enter to the end of the
+ * capture. The end is `durationMs`, taken after the cut, the agent's exit sequence and the
+ * capture's own processing, so it runs a few seconds past the save. Both the rig's spacing and
+ * the committed record's check read it from here.
+ */
+export function sendTurnMs(recording) {
+  return recording.durationMs - recording.paste.enterAtMs;
 }
 
 const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/;
 
+/** Where `value` holds an ISO time, as `where`-rooted paths. */
+function timePaths(value, where) {
+  if (typeof value === 'string') return ISO_TIME.test(value) ? [where] : [];
+  if (Array.isArray(value)) return value.flatMap((item, index) => timePaths(item, `${where}[${index}]`));
+  if (value && typeof value === 'object') return Object.entries(value).flatMap(([key, item]) => timePaths(item, `${where}.${key}`));
+  return [];
+}
+
 /**
  * The record a send turn saved, its times in the frame's terms. The versions saved before keep the
  * times the recording so far gave them, all moved back by the reply's length on the recording's own
- * clock (from the paste's Enter to the cut on the save), and the new version lands
- * `ARTIFACT_SAVED_BEFORE_FRAME_MS` before the frame's clock. So each version is one recorded turn
- * after the one before it, and the days between capture runs never reach a frame.
+ * clock (`sendTurnMs`), and the new version lands `ARTIFACT_SAVED_BEFORE_FRAME_MS` before the
+ * frame's clock. So each version is one recorded turn after the one before it, and the days between
+ * capture runs never reach a frame. Any other time in the record fails it, since nothing here moves it.
  */
 export function spaceVersionsByTurn(previous, saved, frameClockMs, turnMs) {
   if (!Number.isFinite(turnMs) || turnMs <= 0) throw new Error('[artifact-send] a send turn needs its recorded length to space its version by');
@@ -139,17 +167,11 @@ export function spaceVersionsByTurn(previous, saved, frameClockMs, turnMs) {
     return before ? { ...version, savedAt: earlier(before.savedAt) } : { ...version, savedAt: newest };
   });
   const record = { ...saved, versions, createdAt: earlier(previous.createdAt), updatedAt: newest };
-  const stray = [];
-  const collect = (value, where) => {
-    if (typeof value === 'string' && ISO_TIME.test(value)) stray.push(where);
-    else if (Array.isArray(value)) value.forEach((item, index) => collect(item, `${where}[${index}]`));
-    else if (value && typeof value === 'object') Object.entries(value).forEach(([key, item]) => collect(item, `${where}.${key}`));
-  };
-  const { versions: _versions, createdAt: _createdAt, updatedAt: _updatedAt, ...rest } = record;
-  collect(rest, 'record');
+  const { versions: _movedVersions, createdAt: _movedCreatedAt, updatedAt: _movedUpdatedAt, ...unmovedRecord } = record;
+  const stray = timePaths(unmovedRecord, 'record');
   for (const version of versions) {
-    const { savedAt: _savedAt, ...versionRest } = version;
-    collect(versionRest, `v${version.number}`);
+    const { savedAt: _movedSavedAt, ...unmovedVersion } = version;
+    stray.push(...timePaths(unmovedVersion, `v${version.number}`));
   }
   if (stray.length > 0) throw new Error(`[artifact-send] the saved record holds times this does not move: ${stray.join(', ')}`);
   return record;

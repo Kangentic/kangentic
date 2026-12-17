@@ -70,11 +70,13 @@ describe('recorded demo artifacts', () => {
       const asOfEach = artifact.versions.map((version) => artifactAsOfVersion(artifact, version.number));
       for (const seed of seededBy) {
         const seeded = seed.artifacts.find((candidate) => candidate.id === artifact.id);
+        expect(seeded, `${seed.scene} lost ${artifact.id} from its seed`).toBeDefined();
+        if (!seeded) continue;
         expect(asOfEach, `${seed.scene} seeds another ${artifact.id} than the recording as of one of its versions`).toContainEqual(seeded);
         // The card lists what the view opens: a scene on an earlier record patches the row's index to it.
-        const patched = SCENES[seed.scene].tasks?.find((task) => task.id === artifact.taskId)?.local_artifacts as unknown;
+        const patched = SCENES[seed.scene].tasks?.find((task) => task.id === artifact.taskId)?.local_artifacts;
         const cardLists = patched ?? row?.local_artifacts;
-        expect(cardLists, `${seed.scene}'s card lists another ${artifact.id} than the one it seeds`).toContainEqual(summarizeLocalArtifact(seeded as LocalArtifact));
+        expect(cardLists, `${seed.scene}'s card lists another ${artifact.id} than the one it seeds`).toContainEqual(summarizeLocalArtifact(seeded));
       }
       expect(asOfEach.at(-1), 'the record as of its newest version is the recording').toEqual(artifact);
     }

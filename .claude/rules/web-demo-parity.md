@@ -309,8 +309,9 @@ three things staying in step, and each is enforced rather than remembered.
   `localStorage` key that does not start with `kng-`, or one it cannot resolve, and when
   `demo/boot.js` stops removing that prefix before the renderer mounts. Every frame shares one
   origin, so a key one frame wrote was read by the next (`artifacts-canvas` failed every other
-  boot on its stored canvas tool). `static-demo.spec.ts` boots each Artifacts scene twice in one
-  browser. Runs via `npm run test:unit`.
+  boot on its stored canvas tool). Runs via `npm run test:unit`. In the demo tier
+  (`npm run test:demo`), `static-demo.spec.ts` boots each Artifacts scene that stores a canvas tool
+  twice in one browser.
 - **Test (mechanical, CI):** `tests/unit/demo-browser-send-seeded.test.ts` fails when a browser
   send the manifest lists is missing or not whole (no paste, Enter sooner than the paste engine
   sends it, a reply cut short, another grid than the tiled pane's, no trail), when the frame it
@@ -321,8 +322,9 @@ three things staying in step, and each is enforced rather than remembered.
 - **Test (mechanical, CI):** `tests/unit/demo-artifact-send-seeded.test.ts` fails when an
   artifact send the manifest lists is missing or not whole (no paste, a paste that is not main's
   note block for its version, Enter before the paste, a question answered before it, a reply not
-  cut on its save, no trail), when a saved version's Prompt is not the note its send pasted or a
-  note is left pending, and when a version has no still or `artifacts-timeline` seeds anything
+  cut on its save or a cut that matches nothing the reply printed, no trail), when a saved
+  version's Prompt is not the note its send pasted, it is not one recorded reply after the version
+  before it, or a note is left pending, and when a version has no still or `artifacts-timeline` seeds anything
   but the whole recording. Runs via `npm run test:unit`.
 - **Test (mechanical, CI):** `tests/unit/demo-workflow-request-seeded.test.ts` fails when the
   workflow agent recording `workflow-create` types to carries no request, or one other than the

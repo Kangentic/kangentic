@@ -13,7 +13,11 @@ import { DEMO_SUBSCRIPTIONS_ARTIFACT } from '../captures/helpers/demo-dataset';
 import { DEMO_FIXTURES_DIR } from '../captures/helpers/demo-scrollback';
 import { loadDemoArtifacts, loadDemoArtifactStills } from '../captures/helpers/demo-artifacts';
 import { SCENES } from '../captures/scenes';
+import { sendTurnMs } from '../../scripts/lib/demo-artifact-send.mjs';
 import type { LocalArtifact } from '../../src/shared/types';
+
+// The capture's own --stop-when reading, so the check below runs the rig's code over the recording.
+const { stopWhenTail } = require('../../scripts/capture-agent-scrollback.js') as { stopWhenTail: (raw: string, fromIndex?: number | null) => string };
 
 interface ArtifactSendListing {
   file: string;
@@ -30,6 +34,14 @@ interface SendRecording {
   paste?: { atMs: number; enterAtMs: number; text: string };
   answers?: Array<{ atMs: number }>;
   messageTrail?: unknown[];
+  stream: Array<{ t: number; data: string }>;
+}
+
+/** The reply's output as --stop-when read it at the cut: the stream after the paste's Enter. */
+function replyTail(recording: SendRecording, enterAtMs: number): string {
+  const beforeEnter = recording.stream.filter((window) => window.t < enterAtMs).map((window) => window.data).join('');
+  const whole = recording.stream.map((window) => window.data).join('');
+  return stopWhenTail(whole, beforeEnter.length);
 }
 
 const manifest = JSON.parse(fs.readFileSync(path.join(DEMO_FIXTURES_DIR, 'manifest.json'), 'utf-8')) as { artifactSends?: ArtifactSendListing[] };
@@ -53,7 +65,10 @@ function readSend(send: ArtifactSendListing): SendRecording {
   return JSON.parse(fs.readFileSync(path.join(DEMO_FIXTURES_DIR, send.file), 'utf-8')) as SendRecording;
 }
 
-const rerecord = 'run "node scripts/capture-demo-sessions.mjs --only artifact-send" against a /preview of this checkout';
+// The committed record already holds every send's version, so a send re-records only after the
+// first turn, which writes the record back to v1 in a new conversation whose id the sends resume.
+const rerecord = 'against a /preview of this checkout, run "node scripts/capture-demo-sessions.mjs --only subscriptions-layout-mcp", put its conversation id in the manifest\'s artifactSends captureSessionId, then run "--only artifact-send"';
+const redrawStills = 'run "node scripts/capture-demo-sessions.mjs --only artifact-send --artifact-stills" against a /preview of this checkout';
 
 describe('recorded artifact sends', () => {
   it('lists the sends that saved v2 and v3 of the subscriptions canvas', () => {
@@ -76,7 +91,9 @@ describe('recorded artifact sends', () => {
       expect(paste.enterAtMs, `${send.file} sent Enter before its paste`).toBeGreaterThan(paste.atMs);
       // Cut on the save the reply made, so the reply made exactly one version (module comment).
       expect(recording.stopReason, `${send.file} stopped on ${recording.stopReason}, not on its save`).toBe('stop-when');
-      expect(new RegExp(send.stopWhen, 'i').test('Saved v2 of "Subscriptions layout"'), `${send.file}'s stopWhen does not match main's save line`).toBe(true);
+      // The cut matched in the reply itself, read as the capture read it, never in the pasted note.
+      expect(new RegExp(send.stopWhen, 'i').test(replyTail(recording, paste.enterAtMs)), `${send.file}'s stopWhen matches nothing the reply printed`).toBe(true);
+      expect(new RegExp(send.stopWhen, 'i').test(paste.text), `${send.file}'s stopWhen matches the pasted note, so the reprint could cut it`).toBe(false);
       for (const answer of recording.answers ?? []) {
         expect(answer.atMs, `${send.file} answered a question before its note went in`).toBeGreaterThan(paste.enterAtMs);
       }
@@ -85,7 +102,9 @@ describe('recorded artifact sends', () => {
   });
 
   it('gives each saved version the note that asked for it as its Prompt', () => {
-    const artifact = recorded[DEMO_SUBSCRIPTIONS_ARTIFACT.id]?.artifact as LocalArtifact;
+    const artifact = recorded[DEMO_SUBSCRIPTIONS_ARTIFACT.id]?.artifact;
+    expect(artifact, `no recording of ${DEMO_SUBSCRIPTIONS_ARTIFACT.id}; ${rerecord}`).toBeDefined();
+    if (!artifact) return;
     expect(artifact.versions.map((version) => version.number)).toEqual([1, ...sends.map((send) => send.version + 1)]);
     expect(artifact.versions[0].prompt, 'v1 came from the first turn, which no note asked for').toBeUndefined();
     for (const send of sends) {
@@ -95,11 +114,24 @@ describe('recorded artifact sends', () => {
     expect(artifact.pendingPrompt ?? [], 'a note is pending that no version took').toEqual([]);
   });
 
+  it('spaces each saved version one recorded reply after the version its note was on', () => {
+    // spaceVersionsByTurn moves every earlier time by the same span, so each gap is its own turn.
+    const artifact = recorded[DEMO_SUBSCRIPTIONS_ARTIFACT.id]?.artifact;
+    expect(artifact, `no recording of ${DEMO_SUBSCRIPTIONS_ARTIFACT.id}; ${rerecord}`).toBeDefined();
+    for (const send of sends) {
+      const before = artifact?.versions.find((version) => version.number === send.version);
+      const saved = artifact?.versions.find((version) => version.number === send.version + 1);
+      expect(before && saved, `${send.file} names v${send.version}, which the record does not hold with the version after it`).toBeTruthy();
+      if (!before || !saved) continue;
+      expect(Date.parse(saved.savedAt) - Date.parse(before.savedAt), `v${send.version + 1} is not one recorded reply (${send.file}) after v${send.version}`).toBe(sendTurnMs(readSend(send)));
+    }
+  });
+
   it('has a still of every version, which the Timeline scene shows', () => {
     const stills = loadDemoArtifactStills(recorded);
     for (const version of DEMO_SUBSCRIPTIONS_ARTIFACT.versions) {
       const still = stills[`${DEMO_SUBSCRIPTIONS_ARTIFACT.id}:${version.number}`];
-      expect(still, `no still for v${version.number}; ${rerecord}`).toBeDefined();
+      expect(still, `no still for v${version.number}; ${redrawStills}`).toBeDefined();
       // A JPEG, as main's ARTIFACTS_STILL draws it.
       expect(still?.subarray(0, 3).toString('hex')).toBe('ffd8ff');
     }

@@ -72,6 +72,7 @@ interface CaptureScrollbackModule {
   endsOnPermissionQuestion: (raw: string) => boolean;
   pastePacket: (text: string) => string;
   missedSecondTurn: (turn: { followUp: string | null; followUpSent: boolean; pasteRequested: boolean; pasteSent: boolean; reason: string }) => string | null;
+  stopWhenTail: (raw: string, fromIndex?: number | null) => string;
   PASTE_TIMINGS: {
     settleIdleMs: number;
     minGapMs: number;
@@ -107,7 +108,7 @@ interface WslTeardownHelpers {
 
 const require = createRequire(import.meta.url);
 const { settleWslLeftovers, collectChanges } = require('../../scripts/capture-agent-scrollback.js') as WslTeardownHelpers;
-const { parseArgs, buildCommand, endsOnPermissionQuestion, pastePacket, missedSecondTurn, PASTE_TIMINGS, CLAUDE_READ_ONLY_TOOLS, wslSpawnArgs, withoutDriveMounts, WSL_AGENT_ENV } = require('../../scripts/capture-agent-scrollback.js') as CaptureScrollbackModule & WslLaunchHelpers;
+const { parseArgs, buildCommand, endsOnPermissionQuestion, stopWhenTail, pastePacket, missedSecondTurn, PASTE_TIMINGS, CLAUDE_READ_ONLY_TOOLS, wslSpawnArgs, withoutDriveMounts, WSL_AGENT_ENV } = require('../../scripts/capture-agent-scrollback.js') as CaptureScrollbackModule & WslLaunchHelpers;
 
 describe('a capture in a WSL distro', () => {
   // A share path, built as a string only: parseArgs touches no disk.
@@ -410,6 +411,32 @@ describe('endsOnPermissionQuestion: the follow-up is never typed into the agent\
 
   it('is false for a question the agent asks in its own reply, which the follow-up answers', () => {
     expect(endsOnPermissionQuestion('Both tasks run every column. Do you want to skip Planning on the client task?\r\n')).toBe(false);
+  });
+});
+
+describe('stopWhenTail: what --stop-when reads', () => {
+  // A cut that read the pasted note or the reprint before the Enter would end an Artifacts
+  // recording before the agent saved, so the saved version would be missing from the capture.
+  it('reads the last 8192 characters when no start is given', () => {
+    const raw = `NEEDLE${'x'.repeat(8192)}`;
+    expect(stopWhenTail(raw)).toBe('x'.repeat(8192));
+    expect(stopWhenTail('short NEEDLE')).toBe('short NEEDLE');
+  });
+
+  it('reads nothing before the start, even when the string is short', () => {
+    const raw = 'Saved v2 pasted';
+    expect(stopWhenTail(raw, 6)).toBe('v2 pasted');
+    expect(stopWhenTail(raw, raw.length)).toBe('');
+  });
+
+  it('still reads at most the last 8192 characters when the start is earlier', () => {
+    const raw = `NEEDLE${'x'.repeat(8192)}`;
+    expect(stopWhenTail(raw, 0)).toBe('x'.repeat(8192));
+  });
+
+  it('turns a cursor-forward into the space it draws and drops other CSI sequences', () => {
+    expect(stopWhenTail('Saved\x1b[1Cv2\x1b[1Cof')).toBe('Saved v2 of');
+    expect(stopWhenTail('\x1b[3CSaved\x1b[2K\x1b[38;5;214mv2\x1b[0m')).toBe(' Savedv2');
   });
 });
 

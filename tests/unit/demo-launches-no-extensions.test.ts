@@ -31,6 +31,7 @@ const KNOWN_LAUNCH_SITES = [
   'demo/measure.mjs',
   'tests/demo/static-demo.spec.ts',
   'scripts/capture-demo-sessions.mjs',
+  'scripts/lib/demo-artifact-send.mjs',
   'scripts/hmr-guest-probe.mjs',
 ];
 
