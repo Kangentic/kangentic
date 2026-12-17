@@ -1408,6 +1408,11 @@ test.describe('usage dashboard', () => {
             byModel: [],
             byAgent: [],
             byEffort: [],
+            // A range whose Design agents spent nothing still carries the figures (#1453).
+            designAgents: {
+              totals: { costUsd: 0, toolCallCount: 0, inputTokens: 0, outputTokens: 0, sessionCount: 0 },
+              byModelEffort: [],
+            },
           };
         };
       })();
@@ -1427,6 +1432,9 @@ test.describe('usage dashboard', () => {
       // with no calls) reads as no calls, and the history table is not drawn.
       await expect(page.locator('[data-testid="background-card-empty"]')).toHaveText('No background calls in this range');
       await expect(page.locator('[data-testid="background-history"]')).toHaveCount(0);
+      // Zero Design agent cost draws no Design agents card and no Cost subline about it.
+      await expect(page.locator('[data-testid="design-agents-card"]')).toHaveCount(0);
+      await expect(page.locator('[data-testid="kpi-cost"]')).not.toContainText('Design agents');
     } finally {
       await browser.close();
     }

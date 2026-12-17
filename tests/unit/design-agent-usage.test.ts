@@ -20,6 +20,7 @@ vi.mock('../../src/main/agent/shared/cli-target', () => ({ isSameCliPlace: () =>
 vi.mock('../../src/main/agent/shared/workflow-agent-capability', () => ({ canResumeConversationById: () => true }));
 vi.mock('../../src/main/db/repositories/task-repository', () => ({ TaskRepository: class {} }));
 
+import { agentRegistry } from '../../src/main/agent/agent-registry';
 import { runProjectMigrations } from '../../src/main/db/migrations/project-schema';
 import { DesignAgentUsageRepository } from '../../src/main/db/repositories/design-agent-usage-repository';
 import {
@@ -217,6 +218,27 @@ describe('Design agent usage capture', () => {
 
     expect(repository.listForTask('task-1')).toHaveLength(1);
     expect(ledgerLegs(database)).toEqual([]);
+  });
+
+  it('books the ledger row under the agent registry\'s session type for the session\'s agent, and null for an unknown agent', () => {
+    const expectedSessionType = agentRegistry.get('claude')?.sessionType;
+    // Positive control: a null expectation would make the first assertion vacuous.
+    expect(expectedSessionType).toBeTruthy();
+    const sessionTypeOf = (sessionId: string) => (database.prepare('SELECT session_type FROM usage_history WHERE session_record_id = ?').get(sessionId) as { session_type: string | null }).session_type;
+
+    usageCache['session-known'] = usageOf(1);
+    captureDesignAgentUsage(sessionManager, repos, session('session-known', { agentSessionId: 'conversation-known' }));
+    expect(sessionTypeOf('session-known')).toBe(expectedSessionType);
+
+    usageCache['session-unknown'] = usageOf(1);
+    const unknownAgentManager = { ...sessionManager, getSessionAgentName: () => 'no-such-agent' };
+    captureDesignAgentUsage(unknownAgentManager, repos, session('session-unknown', { agentSessionId: 'conversation-unknown' }));
+    expect(sessionTypeOf('session-unknown')).toBeNull();
+
+    usageCache['session-nameless'] = usageOf(1);
+    const namelessManager = { ...sessionManager, getSessionAgentName: () => undefined };
+    captureDesignAgentUsage(namelessManager, repos, session('session-nameless', { agentSessionId: 'conversation-nameless' }));
+    expect(sessionTypeOf('session-nameless')).toBeNull();
   });
 
   it('writes the effort the status line reports, else the one the session was started with', () => {

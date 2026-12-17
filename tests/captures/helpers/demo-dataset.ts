@@ -1835,6 +1835,8 @@ export function buildDemoPreConfig(options: {
             sessionId: data.archivedSessionIds[summary.taskId],
             totalCostUsd: summary.costUsd, totalInputTokens: summary.inputTokens, totalOutputTokens: summary.outputTokens,
             modelDisplayName: summary.modelDisplayName, durationMs: summary.durationMs,
+            // The sample install records no Design agent, so none of its cost is Design spend.
+            designAgentCostUsd: 0,
             toolCallCount: toolBreakdown.reduce(function (sum, tool) { return sum + tool.callCount; }, 0),
             compactionCount: 0, linesAdded: summary.linesAdded, linesRemoved: summary.linesRemoved, filesChanged: summary.filesChanged,
             taskCreatedAt: daysAgo(task.createdDaysAgo),

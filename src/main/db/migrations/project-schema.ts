@@ -2796,14 +2796,24 @@ function migrateWorkflows(db: Database.Database): void {
  * (`captureDesignAgentUsage`), keyed by the same PTY session id, so a session
  * already in the ledger is left alone and the pass is idempotent. A session
  * with no conversation stays out, as the capture keeps it out: with no lineage
- * it would book the whole conversation again. Then each lineage it touched is
- * measured again, so each leg holds only its own share of the running cost.
- * The session type is the agent's, which this row never stored: null, as a
- * `usage_history` row whose session is gone has.
+ * it would book the whole conversation again. Then every Design agent
+ * conversation is measured again, so each leg holds only its own share of the
+ * running cost. The session type is the agent's, which this row never stored:
+ * null, as a `usage_history` row whose session is gone has.
+ *
+ * It runs on every open, not once: a capture whose ledger write failed after
+ * its `design_agent_usage` write is repaired at the next open. Do not gate it
+ * behind a `schema_meta` flag. With nothing missing it is one small SELECT.
  */
 function backfillDesignAgentLedger(db: Database.Database): void {
   writeTransaction(db, () => {
-    const inserted = db.prepare(`
+    const missing = db.prepare(`
+      SELECT session_id FROM design_agent_usage d
+       WHERE d.conversation_id IS NOT NULL
+         AND NOT EXISTS (SELECT 1 FROM usage_history h WHERE h.session_record_id = d.session_id)
+    `).all() as Array<{ session_id: string }>;
+    if (missing.length === 0) return;
+    const insertLeg = db.prepare(`
       INSERT INTO usage_history
         (id, session_record_id, recorded_at, session_started_at, session_type,
          conversation_id, cumulative_cost_usd, cumulative_duration_ms,
@@ -2818,13 +2828,7 @@ function backfillDesignAgentLedger(db: Database.Database): void {
         FROM design_agent_usage d
        WHERE d.session_id = ?
     `);
-    const missing = db.prepare(`
-      SELECT session_id FROM design_agent_usage d
-       WHERE d.conversation_id IS NOT NULL
-         AND NOT EXISTS (SELECT 1 FROM usage_history h WHERE h.session_record_id = d.session_id)
-    `).all() as Array<{ session_id: string }>;
-    if (missing.length === 0) return;
-    for (const row of missing) inserted.run(uuidv4(), row.session_id);
+    for (const row of missing) insertLeg.run(uuidv4(), row.session_id);
     db.exec(`
       UPDATE usage_history
          SET ${LINEAGE_DELTA_SET_SQL}

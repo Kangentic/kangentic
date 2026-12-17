@@ -23,6 +23,7 @@ import type {
   TaskReportConversation,
   TaskReportKnowledge,
   TaskReportAgentKind,
+  TaskReportAgentTokenSource,
   TaskReportAgentUsage,
   TaskReportAgentsTotal,
   TaskReportRouteColumn,
@@ -542,11 +543,13 @@ function ledgerTokensByKind(ledger: ReadonlyArray<TaskConversationUsageRow>, iso
 
 /**
  * Main's and Isolated's tokens from the session rows, when the ledger cannot
- * be read: each conversation's latest reading, as the summary takes it, over
- * the records that reported usage (a cost) only. Input includes cache, and
- * there is no cache read figure.
+ * be read or holds nothing for the task: each conversation's latest reading, as
+ * the summary takes it, over the records that reported usage (a cost) only.
+ * Input includes cache, and there is no cache read figure. A conversation is
+ * Isolated by the same set the conversation split uses, so its tokens and its
+ * cost land on one row.
  */
-function sessionTokensByKind(sessions: ReadonlyArray<TaskReportSessionRecord>): Map<TaskReportAgentKind, AgentTokens> {
+function sessionTokensByKind(sessions: ReadonlyArray<TaskReportSessionRecord>, isolatedConversations: ReadonlySet<string>): Map<TaskReportAgentKind, AgentTokens> {
   const latestByConversation = new Map<string, TaskReportSessionRecord>();
   for (const record of sessions) {
     if (record.total_cost_usd === null) continue;
@@ -559,8 +562,8 @@ function sessionTokensByKind(sessions: ReadonlyArray<TaskReportSessionRecord>): 
     if (isNewer) latestByConversation.set(conversationId, record);
   }
   const tokensByKind = new Map<TaskReportAgentKind, AgentTokens>();
-  for (const record of latestByConversation.values()) {
-    addTokens(tokensByKind, record.isolated_swimlane_id ? 'isolated' : 'main', {
+  for (const [conversationId, record] of latestByConversation) {
+    addTokens(tokensByKind, isolatedConversations.has(conversationId) ? 'isolated' : 'main', {
       inputTokens: record.total_input_tokens ?? 0,
       outputTokens: record.total_output_tokens ?? 0,
       cacheReadTokens: null,
@@ -612,7 +615,7 @@ function designAgentRow(rows: ReadonlyArray<DesignAgentUsageRow>): TaskReportAge
   }
   let costUsd = 0;
   for (const highest of highestByConversation.values()) costUsd += highest;
-  const model = newest.modelId || newest.modelDisplayName
+  const model = (newest.modelId || newest.modelDisplayName)
     ? baseModelLabel(newest.modelDisplayName, parseModelId(newest.modelId ?? '').baseId)
     : null;
   return {
@@ -629,6 +632,16 @@ function designAgentRow(rows: ReadonlyArray<DesignAgentUsageRow>): TaskReportAge
 }
 
 /**
+ * Where the Agents card's tokens come from: the ledger once it holds a turn of
+ * the task, else the session rows. A ledger that reads but holds nothing yet
+ * (the index has not caught up) falls back as an unreadable one does, so the
+ * card never shows dashes over tokens the session rows hold.
+ */
+function agentTokenSourceOf(ledger: TaskReportInput['ledger']): TaskReportAgentTokenSource {
+  return ledger !== null && ledger.length > 0 ? 'ledger' : 'sessions';
+}
+
+/**
  * The Agents card: Main, Isolated and Design, each only when it ran. A
  * conversation is Isolated by its records' own flag, never by its column,
  * which can since have been deleted: cost and tokens then still land on one row.
@@ -638,7 +651,9 @@ function agentsOf(input: TaskReportInput, conversations: ReadonlyArray<TaskRepor
   for (const record of input.sessions) {
     if (record.isolated_swimlane_id) isolatedConversations.add(record.agent_session_id ?? record.id);
   }
-  const tokensByKind = input.ledger === null ? sessionTokensByKind(input.sessions) : ledgerTokensByKind(input.ledger, isolatedConversations);
+  const tokensByKind = input.ledger !== null && agentTokenSourceOf(input.ledger) === 'ledger'
+    ? ledgerTokensByKind(input.ledger, isolatedConversations)
+    : sessionTokensByKind(input.sessions, isolatedConversations);
   const isIsolated = (conversation: TaskReportConversation) => isolatedConversations.has(conversation.conversationId);
   const rows = [
     taskAgentRow('main', conversations.filter((conversation) => !isIsolated(conversation)), tokensByKind.get('main')),
@@ -744,7 +759,7 @@ export function assembleTaskReport(input: TaskReportInput): TaskReport {
     activity,
     conversations,
     agents,
-    agentTokenSource: input.ledger === null ? 'sessions' : 'ledger',
+    agentTokenSource: agentTokenSourceOf(input.ledger),
     backgroundCalls,
     totals,
     knowledge: knowledgeOf(input.knowledge),

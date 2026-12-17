@@ -749,7 +749,7 @@ const COMPLETED_TASK_CHANGES = { [DEMO_COMPLETED_TASK_ID]: DEMO_COMPLETED_TASK_C
  * details on its row, which opens the task's window and closes the dialog. Clicks, not a restored
  * window: workspace restore keeps a window only for a task on the board, and an archived one is not.
  * Then the window's maximize toggle, because the floating window cuts both tabs off after their
- * first card or two: Files changed on Summary, and Models and tokens and Background calls on Usage.
+ * first card or two: Files changed on Summary, and Agents and Background calls on Usage.
  */
 const COMPLETED_TASK_STEPS: DemoBootStep[] = [
   { click: '[data-testid="expand-completed-btn"]', waitFor: '[data-testid="completed-tasks-dialog"]' },

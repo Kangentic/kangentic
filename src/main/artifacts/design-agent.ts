@@ -51,6 +51,7 @@ import { isLiveSessionStatus } from '../../shared/sessions/session-liveness';
 import { designAgentChoice, designAgentPermission } from '../../shared/artifacts/design-agent-choice';
 import { agentRegistry } from '../agent/agent-registry';
 import { retrievalClient } from '../retrieval/retrieval-client';
+import type { MethodParams } from '../retrieval/worker/protocol';
 import { collectRemoteTargets } from '../retrieval/remote-targets';
 import type { TransientTurnEndedPayload } from '../pty/session-manager';
 import type { ArtifactPublishing } from '../agent/shared/artifact-publishing';
@@ -397,19 +398,30 @@ export function registerDesignAgentLifecycle(context: IpcContext): void {
   });
 }
 
+type TurnWriteParams = MethodParams<'index.offTaskAgentTurns'>;
+
+/**
+ * The Design agent sessions with a turn write in the worker, by session id, and
+ * the write a later turn end asked for meanwhile. Each write walks the whole
+ * transcript (over WSL or SSH for a remote project), so a session never has two
+ * at once: turn ends that land during one collapse into a single write after it.
+ */
+const turnWrites = new Map<string, { next: TurnWriteParams | null }>();
+
 /**
  * Its turns' tokens into the ledger the Usage page reads, in the retrieval
  * worker, with no task id: the task's own token figures stay its agent's, and
  * its canvas conversation never becomes a Knowledge Graph document. Fire and
  * forget, at each turn end and as it ends: the ledger upserts by turn, so a
- * missed write is recovered by the next.
+ * missed write is recovered by the next. The parameters are read now, so a
+ * write queued as the session ends still runs once it has left the manager.
  */
 function recordDesignAgentTurns(context: IpcContext, session: Session): void {
   try {
     const agentName = context.sessionManager.getSessionAgentName(session.id);
     const sessionType = agentName ? agentRegistry.get(agentName)?.sessionType : undefined;
     if (!sessionType || !session.agentSessionId || !session.cwd) return;
-    retrievalClient.call('index.offTaskAgentTurns', {
+    const params: TurnWriteParams = {
       projectId: session.projectId,
       sessionId: session.id,
       agentSessionId: session.agentSessionId,
@@ -418,15 +430,32 @@ function recordDesignAgentTurns(context: IpcContext, session: Session): void {
       cliTarget: context.sessionManager.getSessionCliTarget(session.id),
       transcriptPath: context.sessionManager.getReportedTranscriptPath(session.id),
       remoteTargets: collectRemoteTargets(agentRegistry),
-    }).catch((error: unknown) => {
-      // The client reports a worker defect itself, which this then skips; a worker that is
-      // down is expected, and the next turn writes what this one missed.
-      designAgentReporter.report(error, { tags: { stage: 'turn_index' } });
-    });
+    };
+    const inFlight = turnWrites.get(session.id);
+    if (inFlight) {
+      inFlight.next = params;
+      return;
+    }
+    sendTurnWrite(params);
   } catch (error) {
     // A throw before the call is a defect that leaves every turn of its out of the Usage page.
     designAgentReporter.report(error, { tags: { stage: 'turn_index' } });
   }
+}
+
+function sendTurnWrite(params: TurnWriteParams): void {
+  const write: { next: TurnWriteParams | null } = { next: null };
+  turnWrites.set(params.sessionId, write);
+  retrievalClient.call('index.offTaskAgentTurns', params)
+    .catch((error: unknown) => {
+      // The client reports a worker defect itself, which this then skips; a worker that is
+      // down is expected, and the next turn writes what this one missed.
+      designAgentReporter.report(error, { tags: { stage: 'turn_index' } });
+    })
+    .finally(() => {
+      turnWrites.delete(params.sessionId);
+      if (write.next) sendTurnWrite(write.next);
+    });
 }
 
 /** What holds a task's idle pause off holds this end off (the 'idle-timeout' listener in `ipc/handlers/sessions.ts`). */

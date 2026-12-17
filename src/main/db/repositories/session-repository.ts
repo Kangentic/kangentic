@@ -4,6 +4,7 @@ import { mergeToolBreakdowns, type ToolCallTotals } from '../../usage-stats/tool
 import { HELD_PAUSE_SOURCES } from '../../transition-engine/held-pause';
 import { serializeOwedMessages, type OwedMessage } from '../../transition-engine/owed-messages';
 import { writeTransaction } from '../transaction';
+import { tableExists } from '../table-exists';
 
 /**
  * Fields accepted by insert(). Caller must provide `id` (the PTY session ID)
@@ -1145,29 +1146,8 @@ export class SessionRepository {
    */
   private selectSummaryRows(taskId?: string): SummaryRow[] {
     const costedFilter = taskId === undefined ? '' : ' AND task_id = @taskId';
-    const churnFilter = taskId === undefined ? '' : 'WHERE task_id = @taskId';
-    const designFilter = taskId === undefined ? '' : 'WHERE task_id = @taskId';
-    // The Design agent's spend (#1453): its readings are cumulative per
-    // conversation, so each conversation's highest reading, summed per task.
-    // The retrieval worker opens a database without migrating it, so an older
-    // file has no table and reads no Design cost.
-    const designSource = this.hasDesignAgentUsageTable()
-      ? `SELECT task_id,
-                COALESCE(SUM(lineage_cost_usd), 0) AS design_cost_usd,
-                MIN(lineage_started_at) AS design_started_at,
-                MAX(lineage_session_id) AS design_session_id
-         FROM (
-           SELECT task_id,
-                  MAX(cumulative_cost_usd) AS lineage_cost_usd,
-                  MIN(session_started_at) AS lineage_started_at,
-                  MAX(session_id) AS lineage_session_id
-           FROM design_agent_usage
-           ${designFilter}
-           GROUP BY task_id, COALESCE(conversation_id, session_id)
-         )
-         GROUP BY task_id`
-      : `SELECT NULL AS task_id, 0 AS design_cost_usd, NULL AS design_started_at, NULL AS design_session_id
-         WHERE 0`;
+    const taskWhere = taskId === undefined ? '' : 'WHERE task_id = @taskId';
+    const designSource = this.designTotalsSql(taskWhere);
     const statement = this.db.prepare(
       `WITH costed AS (
          SELECT id, task_id, agent_session_id, total_cost_usd, total_input_tokens,
@@ -1213,7 +1193,7 @@ export class SessionRepository {
                 COALESCE(SUM(lines_removed), 0) AS total_lines_removed,
                 MAX(COALESCE(files_changed, 0)) AS max_files_changed
          FROM sessions
-         ${churnFilter}
+         ${taskWhere}
          GROUP BY task_id
        ),
        lineage_tokens AS (
@@ -1272,10 +1252,31 @@ export class SessionRepository {
     return (taskId === undefined ? statement.all() : statement.all({ taskId })) as SummaryRow[];
   }
 
-  private hasDesignAgentUsageTable(): boolean {
-    return this.db.prepare(
-      "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'design_agent_usage'"
-    ).get() !== undefined;
+  /**
+   * The summary's `design_totals` source (#1453): each task's Design agent
+   * spend. Its readings are cumulative per conversation, so each conversation's
+   * highest reading, summed per task. The retrieval worker opens a database
+   * without migrating it, so an older file has no table, and this source then
+   * yields no rows and no Design cost.
+   */
+  private designTotalsSql(taskWhere: string): string {
+    if (!tableExists(this.db, 'design_agent_usage')) {
+      return 'SELECT NULL AS task_id, 0 AS design_cost_usd, NULL AS design_started_at, NULL AS design_session_id WHERE 0';
+    }
+    return `SELECT task_id,
+                COALESCE(SUM(lineage_cost_usd), 0) AS design_cost_usd,
+                MIN(lineage_started_at) AS design_started_at,
+                MAX(lineage_session_id) AS design_session_id
+         FROM (
+           SELECT task_id,
+                  MAX(cumulative_cost_usd) AS lineage_cost_usd,
+                  MIN(session_started_at) AS lineage_started_at,
+                  MAX(session_id) AS lineage_session_id
+           FROM design_agent_usage
+           ${taskWhere}
+           GROUP BY task_id, COALESCE(conversation_id, session_id)
+         )
+         GROUP BY task_id`;
   }
 
   /**

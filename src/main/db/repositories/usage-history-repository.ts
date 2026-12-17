@@ -1,6 +1,7 @@
 import type Database from 'better-sqlite3';
 import { v4 as uuidv4 } from 'uuid';
 import { writeTransaction } from '../transaction';
+import { tableExists } from '../table-exists';
 
 /**
  * One-row window aggregate of usage_history (SUM/COUNT/MIN/MAX pushed into
@@ -472,12 +473,10 @@ export class UsageHistoryRepository {
     sinceMs: number | null,
     untilMs: number | null,
   ): DesignAgentGroupRow[] {
-    const hasTable = this.db
-      .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'design_agent_usage'")
-      .get() !== undefined;
-    if (!hasTable) return [];
+    if (!tableExists(this.db, 'design_agent_usage')) return [];
     const { clauses, params } = this.buildWindowClause(since, until);
-    const turnClauses = ['subagent_id IS NULL', 'ts IS NOT NULL'];
+    // Only Design agent sessions' turns: the join below drops every other session anyway.
+    const turnClauses = ['subagent_id IS NULL', 'ts IS NOT NULL', 'session_id IN (SELECT session_id FROM design_agent_usage)'];
     const turnParams: number[] = [];
     if (sinceMs !== null) {
       turnClauses.push('ts >= ?');
