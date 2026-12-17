@@ -3246,6 +3246,22 @@ for (const { scene } of TOOL_STORING_SCENES) {
   });
 }
 
+// The build emits each version's still and keys it `id:version` (demo/vite.config.mts,
+// planArtifactStills). A miss is quiet: the mock answers null and the card keeps its icon, so the
+// scene still plays with a clean console.
+test('view=artifacts-timeline draws each version\'s own still on its Timeline card', async ({ page }) => {
+  await gotoScene(page, { view: 'artifacts-timeline', embed: '1', still: '1' });
+  const pictures = () => page.getByTestId('artifact-timeline-card').evaluateAll((cards) => cards.map((card) => {
+    const image = card.querySelector('img');
+    return {
+      version: card.getAttribute('data-version'),
+      drawn: image !== null && image.complete && image.naturalWidth > 0,
+      still: image === null ? null : (/-v(\d+)-[0-9a-f]{8}\.jpg$/.exec(new URL(image.src).pathname)?.[1] ?? image.src),
+    };
+  }));
+  await expect.poll(pictures, { timeout: 15_000 }).toEqual(['1', '2', '3'].map((version) => ({ version, drawn: true, still: version })));
+});
+
 type HostScrollProof = 'a scroll in the frame' | 'the canvas focused';
 
 /** What a cycle did inside a frame hosted half on screen, counted by an init script in the frame. */
