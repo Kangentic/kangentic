@@ -570,6 +570,25 @@ describe('usage-stats service: Design agents', () => {
     expect(call?.sinceIso).toBe(computePeriodCutoff('today'));
   });
 
+  it('bounds the Design agent read to a custom window on both clocks, once per project', async () => {
+    const sinceMs = new Date(2026, 3, 1).getTime();
+    const untilMs = new Date(2026, 5, 1).getTime();
+    const { service, readerCalls } = makeService([{ id: 'p1', name: 'One' }]);
+
+    await service.getDashboardStats({ kind: 'project', projectId: 'p1' }, 'month', null, { sinceMs, untilMs });
+
+    // One read: the previous window has no Design agents card. The ISO pair bounds the
+    // sessions and the ms pair bounds their turns' tokens.
+    expect(readerCalls.filter((readerCall) => readerCall.method === 'listDesignAgentGroups')).toEqual([{
+      projectId: 'p1',
+      method: 'listDesignAgentGroups',
+      sinceIso: new Date(sinceMs).toISOString(),
+      untilIso: new Date(untilMs).toISOString(),
+      sinceMs,
+      untilMs,
+    }]);
+  });
+
   it('reports an empty Design agents block when none ran', async () => {
     const { service } = makeService([{ id: 'p1', name: 'One' }]);
 
