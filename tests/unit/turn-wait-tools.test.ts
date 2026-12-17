@@ -68,20 +68,27 @@ function capture(options: {
   noDesignAgent?: boolean;
   designSessionId?: string;
   enteredAt?: number;
+  /** The coordinator's pending count, by session. */
+  pending?: Record<string, number>;
+  /** A gateway a test drives itself, in place of the fake one. */
+  designGateway?: Dependencies['designAgent'];
   engine: StubEngine;
 }): ToolHandler {
   let handler: ToolHandler | undefined;
   const server = { registerTool: (_name: string, _config: unknown, toolHandler: ToolHandler) => { handler = toolHandler; } };
   const resolver = { resolveProject: () => ({ context: { getProjectDb: () => 'db' }, projectId: 'project-1', projectName: 'p', isDefault: true }) };
   const dependencies = {
-    coordinator: { pendingFor: () => 0, lastEnteredAt: () => options.enteredAt ?? null },
+    coordinator: {
+      pendingFor: (sessionId: string) => options.pending?.[sessionId] ?? 0,
+      lastEnteredAt: () => options.enteredAt ?? null,
+    },
     sessions: {
       findLiveSessionByTaskId: () => (options.liveTaskSession ? { id: options.liveTaskSession } : undefined),
       getSessionTaskId: (sessionId: string) => (sessionId === options.callerSessionId ? options.callerTaskId : undefined),
     },
     designAgent: options.noDesignAgent
       ? undefined
-      : fakeDesignAgent({ up: options.designUp, sessionId: options.designSessionId ?? 'design-session' }).gateway,
+      : options.designGateway ?? fakeDesignAgent({ up: options.designUp, sessionId: options.designSessionId ?? 'design-session' }).gateway,
     callerSessionId: options.callerSessionId,
     engine: options.engine,
   } as unknown as Dependencies;
@@ -242,6 +249,68 @@ describe('kangentic_wait_for_turn', () => {
     expect(waitSinceValues).toEqual([START]);
     expect(result.content[0].text).toContain('"outcome": "timeout"');
     expect(result.content[0].text).toContain('has not finished a turn yet');
+  });
+
+  it('waits for a Design agent that is still starting, asked by the resolved project and task, not reporting it not_running', async () => {
+    const engine = new StubEngine();
+    const start = { sessionId: null as string | null, arriving: true };
+    const liveSession = vi.fn(() => start.sessionId);
+    const arriving = vi.fn(() => start.arriving);
+    const designGateway = { ...fakeDesignAgent().gateway, liveSession, arriving };
+    const handler = capture({ callerSessionId: 'command-terminal', designGateway, engine });
+
+    const pending = handler({ taskId: '7', agent: 'design' }, {});
+    await vi.advanceTimersByTimeAsync(2_000);
+    // Up: it takes its first turn and ends it.
+    start.sessionId = 'design-session';
+    start.arriving = false;
+    engine.states['design-session'] = 'idle';
+    engine.transitions['design-session'] = [
+      { ts: START + 500, from: 'idle', to: 'thinking' },
+      { ts: START + 1_500, from: 'thinking', to: 'idle' },
+    ];
+    await vi.advanceTimersByTimeAsync(1_000);
+    const result = await pending;
+
+    expect(result.content[0].text).toContain('"outcome": "idle"');
+    expect(liveSession).toHaveBeenCalledWith(TASK.id);
+    expect(arriving).toHaveBeenCalledWith('project-1', TASK.id);
+  });
+
+  it('keeps waiting while the coordinator still holds a message for the session, though a turn has ended', async () => {
+    const engine = new StubEngine();
+    engine.states['task-session'] = 'idle';
+    engine.transitions['task-session'] = [
+      { ts: START - 9_000, from: 'idle', to: 'thinking' },
+      { ts: START - 4_000, from: 'thinking', to: 'idle' },
+    ];
+    landedAt = START - 10_000;
+    const handler = capture({ callerSessionId: 'command-terminal', liveTaskSession: 'task-session', pending: { 'task-session': 1 }, engine });
+
+    const pending = handler({ taskId: '7', timeoutMs: 1_000 }, {});
+    await vi.advanceTimersByTimeAsync(1_000);
+    const text = (await pending).content[0].text;
+
+    expect(JSON.parse(text.slice(text.indexOf('{')))).toMatchObject({ outcome: 'timeout', pendingSends: 1 });
+  });
+
+  it('takes an explicit since as given, and still counts no turn that ended before the last message\'s Enter', async () => {
+    const engine = new StubEngine();
+    engine.states['task-session'] = 'idle';
+    engine.transitions['task-session'] = [
+      { ts: START - 40_000, from: 'idle', to: 'thinking' },
+      { ts: START - 30_000, from: 'thinking', to: 'idle' },
+    ];
+    landedAt = START - 5_000;
+    const handler = capture({ callerSessionId: 'command-terminal', liveTaskSession: 'task-session', enteredAt: START - 20_000, engine });
+
+    const pending = handler({ taskId: '7', since: START - 60_000, timeoutMs: 1_000 }, {});
+    await vi.advanceTimersByTimeAsync(1_000);
+    const text = (await pending).content[0].text;
+
+    expect(waitSinceValues).toEqual([START - 60_000]);
+    expect(landedQueries).toEqual([]);
+    expect(JSON.parse(text.slice(text.indexOf('{')))).toMatchObject({ outcome: 'timeout', turnEndedAt: null });
   });
 
   it('when a later message entered after the row landed, the wait counts from the row (the earlier of the two)', async () => {

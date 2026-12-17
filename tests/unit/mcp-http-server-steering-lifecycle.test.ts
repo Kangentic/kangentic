@@ -278,6 +278,41 @@ describe('startMcpHttpServer - SessionSendCoordinator lifecycle', () => {
 });
 
 /**
+ * #1497: `kangentic_wait_for_turn` registers only when the steering dependencies
+ * carry the activity engine. That field is optional, so a server that stops
+ * handing its SessionManager over still type-checks and offers every other
+ * steering tool. mcp-server-config-gating.test.ts hands the builder an engine
+ * itself, so only a real server launch sees `resolveSteering` drop it.
+ */
+describe('startMcpHttpServer - kangentic_wait_for_turn offer (#1497)', () => {
+  let handle: McpHttpServerHandle | undefined;
+
+  afterEach(() => {
+    handle?.close();
+    handle = undefined;
+  });
+
+  it('offers the tool on a real server launch, with the SessionManager as its engine', async () => {
+    const steeringContext: McpSteeringContext = {
+      sessionManager: createFakeSteeringSessionManager(),
+      terminalSubmit: { submitContent: vi.fn(() => Promise.resolve()) },
+      designAgent: noDesignAgent,
+    };
+    const resolver = makeResolver();
+    handle = await startMcpHttpServer(
+      (projectId) => (projectId === 'proj-1' ? resolver : null),
+      () => ({ enabled: false, allowInteraction: false, allowNavigation: false, allowEval: false, restrictNavigationToLocalhost: false }),
+      { bindAddress: '127.0.0.1' },
+      () => steeringContext,
+    );
+
+    const reply = await postJsonRpc(Number(new URL(handle.baseUrl).port), '/mcp/proj-1/task-session-42', handle.token, { method: 'tools/list' });
+
+    expect((reply.body?.result?.tools ?? []).map((tool) => tool.name)).toContain('kangentic_wait_for_turn');
+  });
+});
+
+/**
  * Task #857: `kangentic_mark_background_service` marks the shells of the session
  * that calls it, so it is offered only to a connection whose URL names a task
  * session (`/mcp/<projectId>/<callerSessionId>`), and it is wired to the
