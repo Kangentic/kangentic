@@ -864,7 +864,8 @@ in one Sentry org, one triage surface.
     `1.6-3`, `>3`), how many times the pane's recorded size the refused image was on its worse axis,
     and `capture_replan` (`same`, `changed`, `none`), whether the second plan asked for another
     size, or no second image came back. A clipped capture is planned and taken twice before it is
-    refused, so `same` means the planner's inputs had settled and were still wrong. A plain viewport
+    refused, so `same` means a second reading of the page gave a plan of the same size. It does not say
+    the page had taken main's zoom, since the wait for that can run out. A plain viewport
     capture with no override that comes back larger than the recorded pane is returned, not
     refused, and reports nothing. The error's `detail` is never sent. The latch keys on tags, so
     each combination reports once per run, and those reports count toward the source's 25-key

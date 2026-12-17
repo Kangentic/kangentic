@@ -192,7 +192,8 @@ export interface CaptureRefusalDiagnostics {
   overshoot: CaptureOvershoot;
   /**
    * What planning again did: the second plan asked for the `same` size or a
-   * `changed` one, or `none` when there was no second image.
+   * `changed` one, or `none` when there was no second image. A byte-budget
+   * retry refused after a second plan carries that plan's answer.
    */
   replan: CaptureReplan;
 }
@@ -335,6 +336,9 @@ export async function readPageCaptureState(webContents: WebContents): Promise<Pa
  *
  * Not for a surface that is not a guest, which is planned with no bound. When
  * the hold cannot arm, nothing will draw the page, so there is nothing to wait for.
+ *
+ * A reading that fails during the wait says nothing about the zoom, so it
+ * neither ends the wait nor replaces the last reading that answered.
  */
 export async function readSettledPageState(
   webContents: WebContents,
@@ -349,7 +353,7 @@ export async function readSettledPageState(
     const deadline = Date.now() + PAGE_ZOOM_SETTLE_MS;
     while (hold.outcome === 'armed' && !settled() && Date.now() < deadline) {
       await new Promise((resolve) => setTimeout(resolve, PAGE_ZOOM_POLL_MS));
-      state = await readPageCaptureState(webContents);
+      state = (await readPageCaptureState(webContents)) ?? state;
     }
     return state;
   } finally {
@@ -370,6 +374,9 @@ export interface ViewportCaptureDescription {
  * This is the density of a capture with no byte-budget downscale (`scale` 1).
  * A screenshot that had to shrink to fit `maxBytes` holds fewer pixels than
  * this describes, and nothing here knows that it happened.
+ *
+ * Without `knownState` the page is read with `readSettledPageState`, so the
+ * call can hold the guest drawing and wait for its zoom.
  */
 export async function describeViewportCapture(
   webContents: WebContents,
@@ -438,7 +445,8 @@ async function captureWithPlan(
 ): Promise<ScreenshotResponse | null> {
   const surface = options.surface ?? null;
   let subject = firstSubject;
-  let plannedAgain = false;
+  /** Set once, when the second plan returns an image. Past that, a refused clip is not planned again. */
+  let replan: CaptureReplan = 'none';
   const inlineCeiling = options.inlineCeiling ?? DEFAULT_INLINE_BYTE_CEILING;
   const effectiveBudget =
     typeof options.maxBytes === 'number' && options.maxBytes > 0
@@ -462,7 +470,7 @@ async function captureWithPlan(
   /** One capture. `refusal` is set when the image is past the pane and something sized it. */
   const attemptWith = async (
     plan: CapturePlan,
-  ): Promise<{ attempt: CaptureAttempt; refusal: ((replan: CaptureReplan) => CaptureExceedsSurface) | null } | null> => {
+  ): Promise<{ attempt: CaptureAttempt; refusal: (() => CaptureExceedsSurface) | null } | null> => {
     // Read before the capture, not after. Every path that turns an override ON
     // runs inside this guest's drive lock, so it cannot change under the
     // capture. The pane's own clear button can turn one OFF mid-capture, and a
@@ -491,7 +499,8 @@ async function captureWithPlan(
         return { attempt, refusal: null };
       }
       const targetKind = subject.target.kind;
-      const refusal = (replan: CaptureReplan): CaptureExceedsSurface =>
+      // Built when it is thrown, so it carries the `replan` of that moment.
+      const refusal = (): CaptureExceedsSurface =>
         new CaptureExceedsSurface({ width: attempt.width, height: attempt.height }, pane.bound, {
           target: targetKind === 'fullPage' ? 'full_page' : targetKind,
           clipped: plan.clip !== null,
@@ -510,16 +519,16 @@ async function captureWithPlan(
     const first = await attemptWith(firstPlan);
     if (!first) return null;
     if (!first.refusal) return { attempt: first.attempt, plan: firstPlan };
-    if (firstPlan.clip === null || plannedAgain) throw first.refusal('none');
-    plannedAgain = true;
+    if (firstPlan.clip === null || replan !== 'none') throw first.refusal();
     const secondSubject = await readAgain();
     // With no reading there is no plan, only the request planning replaced.
-    if (!secondSubject?.pageState) throw first.refusal('none');
+    if (!secondSubject?.pageState) throw first.refusal();
     subject = secondSubject;
     const secondPlan = planFor(densityScale);
     const second = await attemptWith(secondPlan);
-    if (!second) throw first.refusal('none');
-    if (second.refusal) throw second.refusal(asksForSameSize(firstPlan, secondPlan) ? 'same' : 'changed');
+    if (!second) throw first.refusal();
+    replan = asksForSameSize(firstPlan, secondPlan) ? 'same' : 'changed';
+    if (second.refusal) throw second.refusal();
     return { attempt: second.attempt, plan: secondPlan };
   };
 

@@ -924,6 +924,34 @@ describe('a pane nobody can see still has its old zoom until something draws it'
     expect(endHold).toHaveBeenCalledTimes(1);
   });
 
+  it('draws the pane again for a zoom alone, whose width already matches when the first wait ends', async () => {
+    // The page's width does not change with the zoom, so the first wait returns
+    // at once with the old ratio. Only the second hold brings the new one.
+    metricsWithRatio(1000, 700, 1);
+    getDeviceMetrics.mockReturnValue({ width: 1500, height: 1050 });
+    let holds = 0;
+    onHold = () => {
+      holds += 1;
+      if (holds === 2) metricsWithRatio(1000, 700, 1.5);
+    };
+
+    const outcome = await applyViewport(guestOf(), entryOf(), { zoom: 1.5 }, 'agent-1');
+
+    expect(holds).toBe(2);
+    expect(outcome.deviceScaleFactor).toBe(1.5);
+  });
+
+  it('stops drawing it when a re-read during the settle wait throws', async () => {
+    metricsWithRatio(2054, 1081, 0.4625);
+    const guest = guestOf() as unknown as import('electron').WebContents;
+    onHold = () => {
+      vi.mocked(guest.getZoomFactor).mockImplementation(() => { throw new Error('the guest is destroyed'); });
+    };
+
+    await expect(clearViewport(guest, entryOf())).rejects.toThrow('the guest is destroyed');
+    expect(endHold).toHaveBeenCalledTimes(1);
+  });
+
   it('stops drawing it when the wait throws', async () => {
     metricsWithRatio(2054, 1081, 0.4625);
     onHold = () => runtimeEvaluate.mockRejectedValue(new Error('the guest is gone'));
