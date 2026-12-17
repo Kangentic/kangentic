@@ -10,6 +10,8 @@ sources:
     title: Finding a preview instance
   - resource: src/devtools/main/inspection-server.ts
     title: The bridge routes, including click and script
+  - resource: src/devtools/main/artifact-picture-route.ts
+    title: The board picture route
   - resource: src/main/native-context-menu.ts
     title: The native menu a right click reports and closes
 ---
@@ -33,5 +35,7 @@ Tool categories:
 - **Cross-instance:** `run_command` - run a product MCP command inside a specific preview instance
 - **Sessions:** `pty_input`, `inject_session_event`, `capture_trace` - `inject_session_event` and `pty_input` raw bytes are gated additionally by `developer.previewEvalEnabled`
 - **Terminal:** `pty_pipeline`, `terminal_state`, `terminal_forensics` - `pty_pipeline` reports per-session backpressure (pending / in-flight bytes, paused, scrollback size). `terminal_state` is the cross-process join: every mounted xterm's grid and pixel geometry next to that session's PTY dimensions, with `ptyMatchesGrid` / `colsDrift` / `gridOverflowPx` derived, plus `composedCols` / `composedColsSampleCount` / `composedMatchesPty` - the width the agent TUI is actually composing rows at, measured from full-width rule runs and ECH spans in its raw byte ring (null outside alt-screen), with the sample count saying how many byte-stream samples corroborate it; `composedMatchesPty` false while `ptyMatchesGrid` is true means every Kangentic layer agrees and the child itself missed a resize (the spawn-window ConPTY race). The response also carries the main and renderer lifecycle traces merged by timestamp (fits, PTY resizes, repaint-settle decisions, replay start / write / abort / done). Neither process can see a grid-vs-PTY mismatch or a replay ordering bug alone, which is why this is one call rather than two. `terminal_forensics` narrows to ONE session and answers which rows rather than how many: the renderer's xterm viewport row by row, main's own frame re-parsed to rows, and the raw PTY byte ring with control bytes escaped. Text missing from the raw tail means the agent never sent it (upstream); present there and in main's grid but not the renderer's means it was lost in the IPC / queue / write path; present in both grids means the fault is paint. Capture while the TUI is idle - main's grid comes from a bare serialize with no tail fold, so a mid-stream capture can trail the renderer by a frame
+
+The bridge also has one artifact route that no tool wraps. `POST /artifact-picture` (`src/devtools/main/artifact-picture-route.ts`) answers one board of a saved artifact version as the PNG that Copy image draws. The web demo's capture rig (`scripts/capture-demo-sessions.mjs`) records its board pictures through it. It reads any project's artifacts, so `developer.previewEvalEnabled` gates it.
 
 These tools are excluded from production builds at compile time and have no effect in shipped binaries.
