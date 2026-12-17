@@ -217,7 +217,8 @@ answers inside its budget. The desktop's own open ignores the outcome. See
 **What the sweep leaves running.** An agent whose task is open is never paused for being idle
 (`SessionManager.isTaskOpen`). Open is a task window in any renderer (the board's, the Agent
 Monitor's, the detached Monitor's), read from main's `DetailOwnerRegistry` through
-`setTaskWindowLookup`, or the task's screen on a paired phone (`MobileTerminalProbe`). A window the
+`setTaskWindowLookup`, or the task's screen on a paired phone (`MobileTerminalProbe`). A Design agent counts as open while
+the task it draws for is. A window the
 user closed and one kept only for its Browser pane are not in that registry. A Monitor window counts
 while the Monitor is closed, because it is still there when the Monitor reopens. The bottom panel
 does not count: it picks a tab by itself. The focused-session set was not used, because it drops a

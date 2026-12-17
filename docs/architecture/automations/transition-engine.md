@@ -45,7 +45,7 @@ When a task moves from one column to another, the IPC handler (`task:move`) chec
 
 | Priority | Condition | Action |
 |----------|-----------|--------|
-| 1 | Target is **To Do** (role=`todo`) | Drop the PR link of a task that did its own work as the move commits (`forgetPRLinkOnTodoReset`, see [PR linking](../../integrations/pull-requests/pr-linking.md#where-pr-state-is-persisted)), then kill session, reap what the task left running, remove worktree (and branch when `git.autoCleanup` is on), then run the destination's On enter group after the lock (Notify and Webhook only) |
+| 1 | Target is **To Do** (role=`todo`) | Drop the PR link of a task that did its own work as the move commits (`forgetPRLinkOnTodoReset`, see [PR linking](../../integrations/pull-requests/pr-linking.md#where-pr-state-is-persisted)), then kill session, reap what the task left running, remove worktree (and branch when `git.autoCleanup` is on; the next project open deletes a To Do task's branch either way, unless the task was restored from Done, see [Worktree lifecycle](../worktrees/worktree-lifecycle.md)), then run the destination's On enter group after the lock (Notify and Webhook only) |
 | 2 | Target is **Done** (role=`done`) | Suspend session (resumable), reap what the task left running, archive task, then run the destination's On enter group after the lock (Notify, Webhook, and Run script in the project checkout) |
 | 2.5 | Target has `auto_spawn=false` (non-todo, non-done) | Suspend session, then run the destination's On enter group after the lock |
 | 3 | Task has **active session** | A model or effort change, or a move across the plan boundary as the session reports it, suspends and respawns with the destination's CLI flags, except for an adapter that declares `resumeKeepsSessionModel` (OpenCode 2), where a model or effort change restarts nothing and waits for the task's next fresh session. A column message alone is injected into the running session. Any other permission change, or none, keeps it alive. |
@@ -310,6 +310,7 @@ The transition engine threads an `AbortSignal` through the execution chain:
 - `executeSpawnAgent()` checks the signal right after agent detection, which can wait for a CLI an
   update is replacing, so a cancelled start writes no trust entry
 - `executeSpawnAgent()` checks the signal as a final gate before creating the PTY process
+- `launchEarlyAgent()` checks it at the same two places
 
 If the signal is aborted, the method throws an `AbortError` which the caller catches and ignores (the newer transition takes over). This prevents orphaned PTY processes from accumulating.
 

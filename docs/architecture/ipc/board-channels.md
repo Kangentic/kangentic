@@ -121,7 +121,7 @@ A task's local artifacts (#1370), read from and deleted on the machine the proje
 | Channel | Pattern | Purpose |
 |---------|---------|---------|
 | `artifacts:list` | invoke | The task's artifacts, read from disk, oldest first. Rewrites the task's `local_artifacts` index from what it read, and announces the board change when the index changed |
-| `artifacts:urls` | invoke | Where the Artifacts view loads one artifact from: the loopback server's origin, the artifact's base URL under its per-launch token, and the viewer page's URL |
+| `artifacts:urls` | invoke | Where the Artifacts view loads one artifact from: the viewer page's URL on the loopback server (`viewerUrl`), which carries this launch's token. The viewer reads the artifact's files from the same origin |
 | `artifacts:deleteVersion` | invoke | Delete one version, under the task lock. Refused with a `RefusalError` when the artifact or the version is gone |
 | `artifacts:deletePreviousVersions` | invoke | Delete every version older than the one named, under the task lock. Refused when the named version is not one the artifact holds, so a number past the newest never takes every version |
 | `artifacts:delete` | invoke | Delete the whole artifact, its Original included, under the task lock, and drop its server token |

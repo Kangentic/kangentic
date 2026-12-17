@@ -1,5 +1,5 @@
-<!-- readme-translation source-blob=873fa7fd14c4ff954f602df4b28b0f7add338476 -->
-> Ez a(z) [README.md](../README.md) gépi fordítása a(z) `873fa7f` revízió alapján. Az angol változat a mérvadó.
+<!-- readme-translation source-blob=261a3f50a461ba8a89aa7bdc36b0d99f1783e7c3 -->
+> Ez a(z) [README.md](../README.md) gépi fordítása a(z) `261a3f5` változat alapján. Az angol nyelvű változat az irányadó.
 
 <p align="center">
   <a href="https://www.kangentic.com"><img src="https://raw.githubusercontent.com/Kangentic/branding/main/resources/web/logo.png" alt="Kangentic logó" width="96" /></a>
@@ -8,8 +8,8 @@
 <h1 align="center">Kangentic</h1>
 
 <p align="center">
-  <strong>Húzz be egy kártyát. Elindul egy ügynök.</strong><br />
-  Ügynökalapú fejlesztői környezet AI-kódolóügynökökhöz.
+  <strong>Áthúz egy kártyát. Elindul egy ügynök.</strong><br />
+  Ügynökalapú fejlesztői környezet AI kódolóügynökökhöz.
 </p>
 
 <p align="center">
@@ -23,7 +23,7 @@
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="https://kangentic.github.io/kangentic/readme/board-dark.png" />
       <source media="(prefers-color-scheme: light)" srcset="https://kangentic.github.io/kangentic/readme/board-light.png" />
-      <img src="https://kangentic.github.io/kangentic/readme/board-dark.png" alt="A Kangentic tábla a To Do, Planning, Executing és Code Review oszlopokban lévő feladatokkal. Minden futó kártya az ügynöke legutóbbi üzenetét mutatja, a kiválasztott ügynök terminálja pedig a tábla alatt látható. Megnyitja az élő demót." width="900" />
+      <img src="https://kangentic.github.io/kangentic/readme/board-dark.png" alt="A Kangentic tábla a To Do, Planning, Executing és Code Review oszlopokban lévő feladatokkal. Minden futó kártya az ügynöke legutóbbi üzenetét mutatja, a kijelölt ügynök terminálja pedig a tábla alatt van megnyitva. Megnyitja az élő demót." width="900" />
     </picture>
   </a>
 </p>
@@ -56,44 +56,44 @@
 
 ## Mire való?
 
-Egy kódolóügynök önállóan is végig tud vinni egy feladatot, a git worktree-k pedig lehetővé teszik, hogy egyszerre több is fusson. Ekkor már te leszel a szűk keresztmetszet: melyik ügynök vár egy promptra, melyik végzett, és hol tart az egyes ágak munkája. A Kangentic minden munkamenetet egyetlen táblára tesz, és megjelöli azokat, amelyeknek rád van szükségük.
+Egy kódolóügynök önállóan is végig tud vinni egy feladatot, a git worktree-k révén pedig egyszerre több is futhat. Innentől Ön a szűk keresztmetszet: melyik ügynök vár promptra, melyik végzett, és hová kerültek az egyes ágak. A Kangentic egyetlen táblára teszi az összes munkamenetet, és megjelöli azokat, amelyeknek Önre van szükségük.
 
-### Futtasd az ügynökeidet egyetlen tábláról
+### Ügynökök futtatása egyetlen tábláról
 
-- **Egy tábla, minden ügynök.** Minden kártya mutatja a modelljét, a környezeti ablak kihasználtságát és az ügynök utolsó üzenetét, és megjelöli azokat, amelyeknek rád van szükségük.
-- **Kangentic Mobile.** Párosítsd egyszer a telefonodat, és utána a géped mellől távol is ránézhetsz az ügynökökre, megválaszolhatod a kérdést, amelynél egy ügynök megállt, és átnézheted a diffjét. A kapcsolat végpontok közötti titkosítású, a Kangentic továbbítókiszolgálóján vagy egy saját üzemeltetésűn keresztül. Elérhető az [App Store](https://apps.apple.com/app/kangentic/id6794952339) és a [Google Play](https://play.google.com/store/apps/details?id=com.kangentic.mobile) áruházban.
-- **Tizenhat ügynök-CLI.** Tervezz a Claude Code-dal és építs a Codexszel, vagy használj mindenhol egyetlen CLI-t. A Kangentic a már meglévő CLI-jeidet futtatja a már beállított hitelesítő adataiddal. Nincs API-kulcs, nincs proxy, nincs Kangentic-fiók.
-- **Ügynökök távoli gépen.** Helyezz el egy projektet egy SSH-n keresztül elérhető Linux-gépen, és annak tárolója, ügynökei, buildjei és tesztjei ott futnak. A tábla a saját számítógépeden marad, az ügynökök pedig megszakadt kapcsolat esetén vagy az alkalmazásból való kilépés után is tovább dolgoznak. A beállításról és a korlátozásokról lásd: [SSH távoli gépek](https://www.kangentic.com/features/ssh-remote-hosts/).
-- **Minden projekt egy helyen.** Minden tárolónak saját táblája van, az Agent Monitor pedig az összesben futó ügynököket mutatja.
-- **Áttekintés a táblán.** A Changes panel mutatja az egyes feladatok diffjét és commitelőzményeit. A GitHubon vagy az Azure DevOpsban csatolt pull request mutatja az állapotát, és azt, hogy egyesíthető-e.
-- **Ingyenes és nyílt forráskódú.** AGPL-3.0, minden funkcióval és fizetős csomag nélkül.
+- **Egy tábla, minden ügynök.** Minden kártya mutatja a modellt, a kontextusablak kihasználtságát és az ügynök legutóbbi üzenetét, és jelölés látható azokon, amelyeknek Önre van szükségük.
+- **Kangentic Mobile.** Egyszer kell párosítania a telefonját, utána az íróasztalától távol is ránézhet az ügynökökre, megválaszolhatja a kérdést, amelynél valamelyik megállt, és átnézheti a diffjét. A kapcsolat végpontok között titkosított, és a Kangentic továbbítószerverén vagy egy saját üzemeltetésűn keresztül működik. Letölthető az [App Store](https://apps.apple.com/app/kangentic/id6794952339) vagy a [Google Play](https://play.google.com/store/apps/details?id=com.kangentic.mobile) áruházból.
+- **Tizenhat ügynök-CLI.** Tervezzen a Claude Code-dal és fejlesszen a Codexszel, vagy használja mindenhol ugyanazt a CLI-t. A Kangentic a már meglévő CLI-ket futtatja a már beállított hitelesítő adatokkal. Nem kell API-kulcs, proxy vagy Kangentic-fiók.
+- **Ügynökök távoli gépen.** Helyezzen el egy projektet egy SSH-n keresztül elérhető Linux-gépen, és a hozzá tartozó repó, ügynökök, buildek és tesztek ott futnak. A tábla a saját számítógépén marad, az ügynökök pedig akkor is tovább dolgoznak, ha megszakad a kapcsolat, vagy ha kilép az alkalmazásból. A beállítást és a korlátokat az [SSH-s távoli gépek](https://www.kangentic.com/features/ssh-remote-hosts/) oldal ismerteti.
+- **Minden projekt egy helyen.** Minden repó saját táblát kap, az Agent Monitor pedig az összes táblán futó ügynököket mutatja.
+- **Átnézés a táblán.** A Changes panel megjeleníti az egyes feladatok diffjét és commitelőzményeit. A csatolt GitHub- vagy Azure DevOps-beli pull request mutatja az állapotát, és azt, hogy készen áll-e az egyesítésre.
+- **Ingyenes és nyílt forráskódú.** AGPL-3.0 licencű, minden funkciót tartalmaz, és nincs fizetős csomagja.
 
-### A munkafolyamat alakítása
+### A munkafolyamat kialakítása
 
-- **Oszlopok.** Nevezd át, add hozzá és kösd át az oszlopokat, amíg a tábla nem igazodik ahhoz, ahogyan szállítasz. Minden oszlopnak saját ügynöke, modellje, erőfeszítési szintje és engedélymódja van. A beállítás a tárolóval együtt kerül commitolásra a `kangentic.json` fájlban, így a csapattársak ugyanazt a táblát kapják, a feladatok és az ügynök-munkamenetek viszont mindenkinek a saját gépén maradnak.
-- **Automatizálások.** Amikor egy feladat belép egy oszlopba, amikor az ügynöke befejez egy kört, vagy amikor a feladat elhagyja az oszlopot, az oszlop üzenetet vagy perjeles parancsot küldhet az ügynöknek, futtathat egy szkriptet, meghívhat egy webhookot, értesíthet téged, vagy áthelyezheti a feladatot a következő oszlopba. Egy hétköznapi szavakkal megfogalmazott feltétel, amelyet egy ügynök ellenőriz, dönti el, hogy egy lépés lefut-e.
-- **Munkafolyamatok.** Adj egy rövid leírást a munkafolyamat-ügynöknek, nézd át az általa megtervezett, egymáshoz kapcsolt feladatokat, és nyomd meg a Start gombot. Minden feladat akkor indul, amikor a feladatok, amelyekre vár, elérik a Done oszlopot, és egy munkafolyamat több projektre is kiterjedhet.
-- **A táblán dolgozó ügynökök.** A Kangentic MCP-kiszolgálója lehetővé teszi, hogy egy futó ügynök feladatokat hozzon létre, áthelyezze a saját kártyáját, korábbi beszélgetésekben keressen, és üzenetet küldjön egy másik feladat ügynökének, így egy promptban leírt szabály is továbbviheti a munkát.
+- **Oszlopok.** Nevezze át, bővítse és kösse át az oszlopokat, amíg a tábla nem illeszkedik ahhoz, ahogyan Ön szállítja a szoftvert. Minden oszlopnak saját ügynöke, modellje, erőfeszítési szintje és engedélyezési módja van. A beállítás a repóval együtt commitolható a `kangentic.json` fájlban, így a csapattársak ugyanazt a táblát kapják, a feladatok és az ügynök-munkamenetek viszont mindenkinek a saját gépén maradnak.
+- **Automatizálások.** Amikor egy feladat belép egy oszlopba, amikor az ügynöke befejez egy kört, vagy amikor a feladat elhagyja az oszlopot, az oszlop üzenetet vagy perjeles parancsot küldhet az ügynöknek, szkriptet futtathat, webhookot hívhat, értesítheti Önt, vagy áthelyezheti a feladatot a következő oszlopba. Egy hétköznapi nyelven megfogalmazott, ügynök által ellenőrzött feltétel dönti el, hogy egy lépés lefut-e.
+- **Munkafolyamatok.** Adjon rövid leírást a munkafolyamat-ügynöknek, nézze át az általa megtervezett, összekapcsolt feladatokat, és nyomja meg a Start gombot. Minden feladat akkor indul el, amikor azok a feladatok, amelyekre vár, elérik a Done oszlopot, és egy munkafolyamat több projektre is kiterjedhet.
+- **A táblát kezelő ügynökök.** A Kangentic MCP-kiszolgálója révén egy futó ügynök feladatokat hozhat létre, áthelyezheti a saját kártyáját, kereshet a korábbi beszélgetésekben, és üzenhet egy másik feladat ügynökének, így egy promptba írt szabály is továbbviheti a munkát.
 
-## Neked való?
+## Önnek való?
 
-**Jó választás, ha:**
+**Jó választás, ha Ön:**
 
-- egyszerre több kódolóügynököt futtatsz, és elveszíted a fonalat, hogy melyik vár rád.
-- több projekt vagy ügyfél között zsonglőrködsz a feladatokkal, és minden ügynököt egyetlen nézetben szeretnél látni.
-- a Claude Code-ot, a Codexet és más CLI-ket szeretnéd vegyesen használni a már meglévő előfizetéseiddel.
-- többlépéses munkafolyamatod van, és projektenként szeretnéd testre szabni az ügynökeit és automatizálásait.
-- a telefonodról szeretnél válaszolni az ügynökeidnek, amikor nem vagy a gépnél.
+- egyszerre több kódolóügynököt futtat, és nem tudja követni, melyik vár Önre.
+- több projekt vagy ügyfél feladatai között egyensúlyoz, és minden ügynököt egy nézetben szeretne látni.
+- a Claude Code-ot, a Codexet és más CLI-ket vegyesen használná a már kifizetett előfizetéseivel.
+- többlépéses munkafolyamattal dolgozik, és projektenként szeretné testre szabni az ügynökeit és az automatizálásait.
+- a telefonjáról szeretne válaszolni az ügynökeinek, amikor nincs a gépnél.
 
-**Valószínűleg nem neked való, ha:**
+**Valószínűleg nem Önnek való, ha Ön:**
 
-- inkább egyszerre egy feladaton dolgozol, az elejétől a végéig.
-- egyetlen projekten dolgozol, és ritkán váltasz.
-- nem használsz ügynök-CLI-ket, vagy az olyan alkalmazásokat részesíted előnyben, mint a Cursor vagy a Claude Desktop.
-- a fejlesztési folyamatodban nincs szükséged munkafolyamatokra vagy automatizálásokra.
-- egy hosztolt szolgáltatást szeretnél az ügynökeid futtatására, telepítendő alkalmazás nélkül.
+- szívesebben dolgozik egyszerre egy feladaton, az elejétől a végéig.
+- egyetlen projekten dolgozik, és ritkán vált.
+- nem használ ügynök-CLI-ket, vagy jobban kedveli az olyan alkalmazásokat, mint a Cursor vagy a Claude Desktop.
+- nem veszi hasznát munkafolyamatoknak vagy automatizálásoknak a fejlesztés során.
+- üzemeltetett szolgáltatással szeretné futtatni az ügynökeit, telepítendő alkalmazás nélkül.
 
-Ha hasznosnak tűnik, egy ⭐ segít más fejlesztőknek megtalálni a Kangenticet.
+Ha hasznosnak találja, egy ⭐ segít más fejlesztőknek rátalálni a Kangenticre.
 
 ## Telepítés
 
@@ -101,47 +101,54 @@ Ha hasznosnak tűnik, egy ⭐ segít más fejlesztőknek megtalálni a Kangentic
 npx kangentic
 ```
 
-Ez letölti a platformodhoz tartozó legújabb kiadást a [GitHub Releases](https://github.com/Kangentic/kangentic/releases/latest) oldalról, telepíti, majd megnyitja. Ezután az alkalmazás magától frissül. A telepítők a kiadások oldalán is megtalálhatók, ha inkább magad futtatnád valamelyiket.
+Ez letölti a platformjának megfelelő legújabb kiadást a [GitHub Releases](https://github.com/Kangentic/kangentic/releases/latest) oldalról, telepíti, majd megnyitja. Az alkalmazás ezután magától frissül. A telepítők a kiadások oldalán is megtalálhatók, ha inkább saját maga futtatná valamelyiket.
+
+Vagy használja a csomagkezelőjét. Az alkalmazás bármelyik után is magától frissül.
+
+```bash
+brew install kangentic/tap/kangentic   # macOS
+winget install Kangentic.Kangentic     # Windows
+```
 
 **Követelmények**
 
-- Windows x64, macOS 13 vagy újabb Apple Silicon vagy Intel processzoron, illetve Linux x64 vagy arm64 (`.deb` vagy `.rpm`).
+- Windows x64, macOS 13 vagy újabb Apple Silicon vagy Intel processzorral, illetve Linux x64 vagy arm64 (`.deb` vagy `.rpm`).
 - Node.js 20 vagy újabb az `npx` használatához, valamint Git 2.26 vagy újabb.
 - Legalább egy [támogatott ügynök-CLI](#supported-agents), telepítve és bejelentkezve.
 
-A WSL-felhasználók a Windows-verziót telepítik, és terminálhéjként kiválaszthatnak egy WSL-disztribúciót. A disztribúción belül telepített ügynök-CLI ott fut, ha az elérési útját a disztribúcióban lévő példányra állítod. Magát a projektet tartsd Windows-meghajtón. A [telepítési útmutató](https://www.kangentic.com/guide/installation/) minden platformot ismertet.
+A WSL-felhasználók a Windows-verziót telepítik, és WSL-disztribúciót is választhatnak terminálhéjként. A disztribúcióban telepített ügynök-CLI ott fut, ha az elérési útját a disztribúcióban lévő példányra állítja. Magát a projektet tartsa Windows-meghajtón. A [telepítési útmutató](https://www.kangentic.com/guide/installation/) minden platformra kitér.
 
 ## Hogyan működik?
 
-1. **Konfiguráld a táblát.** Tartsd meg az alapértelmezett oszlopokat, vagy alakítsd át őket, és válaszd ki, melyik ügynököt és engedélymódot futtassa mindegyik.
-2. **Hozz létre egy feladatot.** Adj meg neki egy címet és egy promptot, vagy importálj egyet a következők egyikéből: GitHub Issues, GitHub Projects, Azure DevOps, Asana, Jira, Linear, Trello, GitLab vagy egy Obsidian-tároló.
-3. **Húzd át a futtatáshoz.** A Kangentic létrehozza a worktree-t, alkalmazza az oszlop engedélymódját, és elindítja az ügynököt.
-4. **Nézd, ahogy kódol.** Kövesd az ügynököt az élő termináljában, válaszolj, amikor kérdez, és húzd tovább a kártyát, amikor elkészült.
+1. **Állítsa be a tábláját.** Tartsa meg az alapértelmezett oszlopokat, vagy alakítsa át őket, és válassza ki, melyik milyen ügynökkel és engedélyezési móddal fusson.
+2. **Hozzon létre egy feladatot.** Adjon meg egy címet és egy promptot, vagy importáljon egy feladatot innen: GitHub Issues, GitHub Projects, Azure DevOps, Asana, Jira, Linear, Trello, GitLab vagy egy Obsidian-tároló.
+3. **Húzza át a futtatáshoz.** A Kangentic létrehozza a worktree-t, alkalmazza az oszlop engedélyezési módját, és elindítja az ügynököt.
+4. **Nézze, ahogy kódol.** Kövesse az ügynököt az élő termináljában, válaszoljon, amikor kérdez, és húzza tovább a kártyát, amikor elkészült.
 
 <a name="supported-agents"></a>
 ## Támogatott ügynökök
 
-[Claude Code](https://docs.anthropic.com/en/docs/claude-code), [Codex CLI](https://developers.openai.com/codex/cli), [Gemini CLI](https://github.com/google-gemini/gemini-cli), [Cursor CLI](https://cursor.com/docs/cli/overview), [GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/cli-getting-started), [Grok Build](https://github.com/xai-org/grok-build), [Antigravity CLI](https://antigravity.google/docs/cli/getting-started), [Goose CLI](https://github.com/aaif-goose/goose), [OpenCode](https://opencode.ai/docs), [Kilo CLI](https://kilo.ai/docs/cli), [Aider](https://aider.chat/), [Qwen Code](https://github.com/QwenLM/qwen-code), [Kimi Code](https://github.com/MoonshotAI/kimi-code), [Factory Droid](https://docs.factory.ai/cli/getting-started/overview), [Warp (Oz CLI)](https://docs.warp.dev/reference/cli/cli), valamint az [Ollama](https://ollama.com) helyi modellekhez, egyfordulós csevegésként.
+[Claude Code](https://docs.anthropic.com/en/docs/claude-code), [Codex CLI](https://developers.openai.com/codex/cli), [Gemini CLI](https://github.com/google-gemini/gemini-cli), [Cursor CLI](https://cursor.com/docs/cli/overview), [GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/cli-getting-started), [Grok Build](https://github.com/xai-org/grok-build), [Antigravity CLI](https://antigravity.google/docs/cli/getting-started), [Goose CLI](https://github.com/aaif-goose/goose), [OpenCode](https://opencode.ai/docs), [Kilo CLI](https://kilo.ai/docs/cli), [Aider](https://aider.chat/), [Qwen Code](https://github.com/QwenLM/qwen-code), [Kimi Code](https://github.com/MoonshotAI/kimi-code), [Factory Droid](https://docs.factory.ai/cli/getting-started/overview), [Warp (Oz CLI)](https://docs.warp.dev/reference/cli/cli), valamint az [Ollama](https://ollama.com) a helyi modellekhez, egykörös csevegésként.
 
-Az újraindítás utáni folytatás, az MCP-táblaeszközök és az előzmények átadása a következő ügynöknek a CLI-től függ. Lásd: [mit támogatnak az egyes ügynökök](https://www.kangentic.com/features/agent-orchestration/#supported-agents).
+Az újraindítás utáni folytatás, az MCP-s táblaeszközök és az előzmények átadása a következő ügynöknek a CLI-től függ. Lásd: [mit támogatnak az egyes ügynökök](https://www.kangentic.com/features/agent-orchestration/#supported-agents).
 
 ## Nyelvek
 
-A Kangentic felülete az oldal tetején felsorolt összes nyelven elérhető. A Settings > Language menüpontban módosíthatod, és a Kangentic ezen a nyelven indul újra. A fordítások gépi fordítások, és bárki átnézheti őket; a [Fordítások](../docs/contributing/translations.md) leírás elmagyarázza, hogyan javíthatsz ki egyet.
+A Kangentic felülete az oldal tetején felsorolt összes nyelven elérhető. A nyelvet a Settings > Language alatt módosíthatja, a Kangentic pedig az új nyelven indul újra. A fordítások géppel készültek, és bárki átnézheti őket; a [Fordítások](../docs/contributing/translations.md) oldal ismerteti, hogyan javítható egy fordítás.
 
 ## Adatok és adatvédelem
 
-A tábláid, feladataid és átirataid egy helyi SQLite-adatbázisban maradnak. Az ügynök-CLI-k a saját fiókjaiddal érik el a saját szolgáltatóikat, ugyanúgy, ahogy a terminálodban tennék.
+A táblái, feladatai és átiratai egy helyi SQLite-adatbázisban maradnak. Az ügynök-CLI-k az Ön saját fiókjaival érik el a saját szolgáltatóikat, ugyanúgy, ahogy a terminálban tennék.
 
-A kiadási buildek alapértelmezés szerint névtelen használati eseményeket (Umami) és hibajelentéseket (Sentry) küldenek. A használati események soha nem tartalmaznak feladatszöveget, promptokat vagy kódot. A `KANGENTIC_TELEMETRY=0` beállításával mindkettőt kikapcsolhatod, a `KANGENTIC_ERROR_REPORTING=0` beállításával pedig csak a hibajelentéseket. Alkalmazáson belüli kapcsoló nincs. Az alkalmazás a frissítéseket és a közleményeket is ellenőrzi a GitHubon. A teljes listát lásd az [adatvédelmi szabályzatban](https://www.kangentic.com/privacy/).
+A kiadott buildek alapértelmezés szerint névtelen használati eseményeket (Umami) és hibajelentéseket (Sentry) küldenek. A használati események soha nem tartalmaznak feladatszöveget, promptot vagy kódot. A `KANGENTIC_TELEMETRY=0` beállítással mindkettő kikapcsolható, a `KANGENTIC_ERROR_REPORTING=0` beállítással pedig csak a hibajelentések. Az alkalmazásban nincs erre kapcsoló. Az alkalmazás a GitHubon is ellenőrzi a frissítéseket és a közleményeket. A teljes listát az [adatvédelmi szabályzat](https://www.kangentic.com/privacy/) tartalmazza.
 
 ## Dokumentáció
 
-Kezdd a [gyors kezdéssel](https://www.kangentic.com/getting-started/), majd olvasd el a [dokumentációt](https://www.kangentic.com/overview/) az oszlopokról, az automatizálásokról, a munkafolyamatokról, az MCP-kiszolgálóról és a konfigurációról.
+Kezdje a [gyors kezdéssel](https://www.kangentic.com/getting-started/), majd folytassa a [dokumentációval](https://www.kangentic.com/overview/), amely az oszlopokat, az automatizálásokat, a munkafolyamatokat, az MCP-kiszolgálót és a konfigurációt ismerteti.
 
 ## Fejlesztés
 
-A forrásból való buildeléshez Node.js 22.14 vagy újabb, illetve 24 vagy újabb verzió szükséges.
+A forráskódból való buildeléshez Node.js 22.14 vagy újabb, illetve 24 vagy újabb szükséges.
 
 ```bash
 git clone https://github.com/Kangentic/kangentic.git
@@ -152,16 +159,16 @@ npm start
 
 ## Közreműködés
 
-A projekt felépítéséről, a tesztekről és a konvenciókról lásd: [CONTRIBUTING.md](../CONTRIBUTING.md). A közreműködők az első pull requestjük egyesítése előtt aláírják a [CLA](../CLA.md) dokumentumot.
+A projekt felépítését, a teszteket és a konvenciókat a [CONTRIBUTING.md](../CONTRIBUTING.md) ismerteti. A közreműködők az első pull requestjük egyesítése előtt aláírnak egy [CLA](../CLA.md)-t.
 
 ## Támogatás
 
-- [GitHub Discussions](https://github.com/Kangentic/kangentic/discussions): kérdésekhez és funkciókérésekhez
-- [GitHub Issues](https://github.com/Kangentic/kangentic/issues): hibajelentésekhez
-- [support@kangentic.com](mailto:support@kangentic.com), ha nem szeretnél nyilvánosan posztolni
+- [GitHub Discussions](https://github.com/Kangentic/kangentic/discussions) a kérdésekhez és funkciókérésekhez
+- [GitHub Issues](https://github.com/Kangentic/kangentic/issues) a hibajelentésekhez
+- [support@kangentic.com](mailto:support@kangentic.com), ha inkább nem írna nyilvánosan
 
-Biztonsági probléma jelentéséhez lásd: [SECURITY.md](../SECURITY.md).
+Biztonsági probléma bejelentéséhez lásd: [SECURITY.md](../SECURITY.md).
 
 ## Licenc
 
-[AGPL-3.0](../LICENSE). Kereskedelmi licencért írj a licensing@kangentic.com címre.
+[AGPL-3.0](../LICENSE). Kereskedelmi licencért írjon a licensing@kangentic.com címre.

@@ -52,6 +52,10 @@ Operates on a per-project DB.
 | `setWaits(taskId, waitSwimlaneIds)` | A workflow task's Asked Waits (`wait_swimlane_ids`), the columns where its card stops for the user; an empty list writes NULL. A route change writes it in the same transaction as `setRoute`. Does not bump `updated_at` |
 | `setCanvasPosition(taskId, canvasX, canvasY)` | Where a hand placed the card on the Workflows canvas, or `null, null` for the auto layout. Never bumps `updated_at`, so a card drag costs no re-index |
 | `setPlanApproval(taskId, planApproval)` | A workflow task's own plan approval (`plan_approval`), or null to follow the plan columns on its route. Does not bump `updated_at` |
+| `setLocalArtifacts(taskId, summaries)` | Replace the task's index of local artifacts with what is on disk. Returns whether it changed. Does not bump `updated_at` |
+| `getDesignAgentConversation(taskId)` | The conversation the task's Design agent resumes, or null |
+| `setDesignAgentConversation(taskId, conversation)` | Record that conversation, or null to forget it. Does not bump `updated_at` |
+| `listDesignAgentConversations()` | Every Design agent conversation this board's tasks hold |
 | `listByWorkflow(workflowId)` | Every task of a workflow on this board, archived (Done) included, by display id |
 | `listWorkflowMemberships()` | Distinct `{ workflow_id, workflow_project_id }` of this board's workflow tasks, archived included. What a project delete reads before its database goes |
 | `releaseAllWorkflowMembers()` | Take every task on this board out of its workflow (the deleted board's own tasks, on a project delete). Returns the count; no `updated_at` |
@@ -398,6 +402,16 @@ Operates on a per-project DB. What each Design agent session spent (#1449), in t
 |--------|-------------|
 | `record(input)` | Insert or UPSERT one session's latest readings, keyed by its PTY session id. Called by `captureDesignAgentUsage` (`src/main/artifacts/design-agent-usage.ts`) from the 45 s metrics snapshot, the synchronous quit path and each Design agent end. A conversation id, agent, model, effort or duration the capture no longer has keeps the stored one |
 | `listForTask(taskId)` | A task's Design agent sessions, oldest first |
+
+## DesignGuideDeliveryRepository
+
+Operates on a per-project DB. Which design guide each conversation already has, in the [`design_guide_deliveries` table](session-tables.md#design_guide_deliveries-table), so the guide is sent once and again only when it changed.
+
+| Method | Description |
+|--------|-------------|
+| `guideHashFor(conversationId)` | The hash of the guide the conversation has, or null |
+| `record(conversationId, guide, now?)` | Upsert the guide's hash for a conversation, and prune rows older than 30 days (`GUIDE_DELIVERY_KEPT_MS`) |
+| `forget(conversationId)` | Drop the row, when the conversation compacted or the message that carried the guide never went in |
 
 ## DevPortRepository
 

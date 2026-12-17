@@ -66,8 +66,9 @@ fetch: HEAD's tree equals the base's tree or the fork point's tree (the base mer
 `git merge-tree --write-tree <base> HEAD` gives the base's own tree (a squash merge with nothing
 merged back). A conflict, a missing base or a git older than 2.38 answers no, so a doubtful branch
 keeps its actions. The full check is four git calls, about 330 ms on Windows for a diverged branch
-in this repository, so the answer is kept per pair of base and HEAD commits, and a repeat read costs
-the one `rev-parse` that names them. A conflict or an old git is kept as "adds something" too. The
+in this repository, so the answer is kept per pair of base and tip commits, and a repeat read costs
+the one `rev-parse` that names them. The tip is HEAD, except when a Done move judges a branch whose
+worktree is gone (below). A conflict or an old git is kept as "adds something" too. The
 answer is `addsNothingToBase`. The counts stay as git reports them, and
 `pushableCommitCount` reads 0 for such a branch, so the not-pushed badge, its tooltip row, the
 line, Push, Publish branch and Create pull request all go away together. Uncommitted files still
@@ -76,7 +77,8 @@ reads the same check through `git:branchSummary` (`addsNothing`) and draws the b
 
 **A Done move asks the same check before it warns of unpushed commits.** With auto-cleanup on, the
 move counts commits that exist only on the local branch (`countLocalOnlyCommits` in
-`src/main/git/local-only-commits.ts`). It keeps the branch either way. A commit on a remote, or one `git cherry` finds in the base
+`src/main/git/local-only-commits.ts`). With the worktree gone it counts the task branch's own ref
+(`refs/heads/<name>`) against the task's base, not the HEAD of the project folder. It keeps the branch either way. A commit on a remote, or one `git cherry` finds in the base
 by patch-id, does not count. That still leaves a squash merge, since its patch-id matches none of
 the branch's commits. A PR the task already stores as merged clears them with no further git call and no network. Otherwise
 `branchAddsNothing` runs next, and a branch that adds nothing reads 0 with no network and no linked

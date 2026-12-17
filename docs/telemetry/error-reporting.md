@@ -691,7 +691,7 @@ in one Sentry org, one triage surface.
   message is `Handled <source> failure: <ErrorName>` over the original frames (`pathFreeCopy`),
   never `error.message`, a runtime error's included: V8 quotes the property it could not read and
   Node's `ERR_INVALID_ARG_*` quotes the value it got, either of which can be a title. Tags are `source`,
-  `error_name`, `errno`, `syscall`, `git_cause`, `git_subcommand`, `az_server_code` and the `paste_*` facts when the error carries them, and the chokepoint's own short enums.
+  `error_name`, `errno`, `syscall`, `git_cause`, `git_subcommand`, `git_binary`, `az_server_code` and the `paste_*` facts when the error carries them, and the chokepoint's own short enums.
   `errno` and `cause_errno` are the error's code when it is a constant such as `ENOENT`, else its
   numeric `errno` (`errnoTagOf`), for a system error libuv has no name for. The number is a tag
   only: the fingerprint, the latch key and the choice to report still read the constant.
@@ -1505,7 +1505,7 @@ in one Sentry org, one triage surface.
     exit the capture report's own read sees goes to the launch report too, whatever settled the
     outcome. That is a never-captured session whose settled print reads `other` with
     `other_from` `agent_exited`, read before Kangentic stopped it, with no prompt seen, nothing
-    typed into it, and a store not `present`. A print read after a stop does not count: a stop
+    typed into it by a person or by Kangentic, and a store not `present`. A print read after a stop does not count: a stop
     can type the agent's exit sequence, and the shell's prompt then follows it. Its launch report
     carries that print and its `output_read`. DESKTOP-36 on 0.69.0 was a Codex 0.171.0 under PowerShell that drew its alt
     screen and was gone before the 30 s window read, with its row removed minutes later, so the
@@ -1914,7 +1914,7 @@ in one Sentry org, one triage surface.
   the host, not when main sent it. `host_exited`: the host exited before it answered, or was still
   down when the budget ran out. `host_error`: any other rejection. A failure in
   a scan pass also carries a `pass` tag. `first`: nothing was signalled yet. `second`: the
-  graceful kills went out. `last`: the force pass ran as well, possibly with no target.
+  graceful kills went out. `last`: the survivor check after the force pass, which ran, possibly with no target.
   `reader_load`, the three host codes, `wsl_error`, and a `reap_error` from the home-directory
   lookup (which runs before any scan), carry no `pass` tag. A `window_list` failure also carries a
   `cause` tag saying how `lsappinfo`'s last attempt failed. `spawn_error`: it never started, or the
@@ -2486,7 +2486,7 @@ in one Sentry org, one triage surface.
   (`shimProgramStateOf`): `whole`, `not_a_program` (a file with no Windows program header, as the
   placeholder), `missing`, `set_aside` (missing, with the copy an updater renamed to
   `<program>.old.<time>` still beside it), `unreadable`, or `unknown` for a shim that names no program
-  under its own folder. A `.ps1` head the batch reader cannot follow sends the state alone, since that
+  of its own. A `.ps1` head the batch reader cannot follow sends the state alone, since that
   reader's give-up word is about batch files. After a launch that could not start the program, `whole` is an update that has
   since ended and `set_aside` one that was cut short, which nothing finishes. This read expands a shim's `%NAME%` against the environment its launch read it
   against: main's, with the adapter's variables on top (`ManagedSession.adapterEnv`, kept in main and
@@ -2557,10 +2557,10 @@ in one Sentry org, one triage surface.
   `connected` throughout, `dropped` and back, `down` at the end, or `unknown` with no report yet), and
   `errno: HOST_NO_ANSWER` from the code. `link_state` checks the link's own split: a `down` on a
   `HOST_NO_ANSWER` event would say the split is wrong. Two tags come from the link itself, each
-  `yes` or `no`: `host_gap` (a drop lost part of the host's stream during the wait) and
+  `yes` or `no`: `host_gap` (a drop lost part of the host's stream during the wait, or the program on the host restarted) and
   `host_took_request` (the host acknowledged the request). Sentry DESKTOP-7F read `connected` and
   nothing said its answer had been sent and lost. An event with `host_gap: no` has another cause. A
-  request whose answer a drop lost (`HOST_REPLY_LOST`) is filed with the same tags. The same wait at
+  request whose answer a drop lost is filed with the same tags and `errno: HOST_REPLY_LOST`. The same wait at
   a host step of the spawn (the relay's registration, or the spawn on the host) reaches `recordSpawnFailure` at `pty_spawn`,
   which sends the same tags (a spawn sends no `link_state`) and `errno` under the cause `host_no_answer`,
   as a `RemoteHostNoAnswerError` from its own line with a fixed message, and keeps its `app_error`

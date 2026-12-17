@@ -272,7 +272,7 @@ Save the app as it is now as a new artifact's Original, the page a design starts
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `path` | string | No | Absolute path where the agent runs, of a screenshot of the app (`.png`, `.jpg`, `.webp` or `.gif`). Omit to save the page in the agent's Browser pane |
+| `path` | string | No | Absolute path where the agent runs, of a screenshot of the app (`.png`, `.jpg`, `.jpeg`, `.webp` or `.gif`). Omit to save the page in the agent's Browser pane |
 | `name` | string | No | A short title for the card, as for `kangentic_artifact_save`. Omit to use the page's title, or the screenshot's file name, when that fits in 40 characters. A longer one is refused and asks for `name`. With `artifactId` it is the board's title |
 | `artifactId` | string | No | An artifact of this task. The pane's page is written into the task's drawing folder as one more board file, and no artifact is made. Takes no `path` |
 | `taskId` | string | No | Task id or `#number`. Defaults to the caller's own task |
@@ -307,8 +307,11 @@ can still both write. A `path` is refused: a screenshot is a file the agent can 
 
 List a task's local artifacts: each one's id, name, kind (`page` or `canvas`), its versions with
 their sizes and save times, and its Original when there is one. An artifact with only its Original is
-listed as what that is: a canvas, a page, or the file's own kind, such as `image` or `pdf`. Takes
-`taskId`, defaulting to the caller's task.
+listed as what that is: a canvas, a page, or the file's own kind, such as `image` or `pdf`.
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `taskId` | string | No | Defaults to the caller's own task |
 
 ## kangentic_artifact_read
 
@@ -390,9 +393,13 @@ selector that finds nothing is refused with the reason.
 
 ## kangentic_artifact_rename
 
-Rename an artifact: `artifactId` and `name`, the card's title, held to the same 40 characters
-`kangentic_artifact_save` holds a new name to. Its versions and its place in the card list do not
-change.
+Rename an artifact. Its versions and its place in the card list do not change.
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `artifactId` | string | Yes | From `kangentic_artifact_list` |
+| `name` | string | Yes | The card's title, up to 40 characters, as `kangentic_artifact_save` holds a new name to |
+| `taskId` | string | No | Defaults to the caller's own task |
 
 A rename, and a `kangentic_artifact_save` that passes `name` for an existing artifact, mark the
 name as chosen (`nameChosen` in `artifact.json`). A link's copy without that mark is named after
@@ -410,6 +417,13 @@ named instead, so no empty card is left. It runs the Artifacts view's own delete
 `artifact-actions.ts`): the task's lock, the server forgetting what went, and every open view
 told. Deleted numbers are never used again.
 
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `artifactId` | string | Yes | From `kangentic_artifact_list` |
+| `version` | number | No | The one version to delete. Not with `olderThan` |
+| `olderThan` | number | No | Deletes every version before this one. Not with `version` |
+| `taskId` | string | No | Defaults to the caller's own task |
+
 ## kangentic_artifact_open
 
 Show an artifact, at `version` when one is named, in the task's Artifacts view, for when the owner
@@ -418,6 +432,12 @@ with `shows`. The task's window switches to it now when the owner has the task o
 same pause in their typing a first save waits for, or the next time they open it. A view already
 open on another artifact moves to this one, which a first save never does. It never opens a window,
 raises one, or brings Kangentic forward, since showing a task is the owner's.
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `artifactId` | string | Yes | From `kangentic_artifact_list` |
+| `version` | number or `"original"` | No | The version to show |
+| `taskId` | string | No | Defaults to the caller's own task |
 
 It is refused for a task in To Do or Done, the columns that run no agent, and writes nothing. A To
 Do task's window opens on its edit form, and only the owner switches either to the Artifacts view,

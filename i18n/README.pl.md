@@ -1,5 +1,5 @@
-<!-- readme-translation source-blob=873fa7fd14c4ff954f602df4b28b0f7add338476 -->
-> To jest tłumaczenie maszynowe pliku [README.md](../README.md) w wersji `873fa7f`. Wersja angielska jest wersją kanoniczną.
+<!-- readme-translation source-blob=261a3f50a461ba8a89aa7bdc36b0d99f1783e7c3 -->
+> To jest tłumaczenie maszynowe pliku [README.md](../README.md) w wersji `261a3f5`. Wersją kanoniczną jest wersja angielska.
 
 <p align="center">
   <a href="https://www.kangentic.com"><img src="https://raw.githubusercontent.com/Kangentic/branding/main/resources/web/logo.png" alt="Logo Kangentic" width="96" /></a>
@@ -8,8 +8,8 @@
 <h1 align="center">Kangentic</h1>
 
 <p align="center">
-  <strong>Przeciągnij kartę. Agent rusza do pracy.</strong><br />
-  Agentowe środowisko programistyczne dla agentów AI do kodowania.
+  <strong>Przeciągasz kartę. Agent rusza.</strong><br />
+  Agentowe środowisko programistyczne dla agentów AI piszących kod.
 </p>
 
 <p align="center">
@@ -23,7 +23,7 @@
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="https://kangentic.github.io/kangentic/readme/board-dark.png" />
       <source media="(prefers-color-scheme: light)" srcset="https://kangentic.github.io/kangentic/readme/board-light.png" />
-      <img src="https://kangentic.github.io/kangentic/readme/board-dark.png" alt="Tablica Kangentic z zadaniami w kolumnach To Do, Planning, Executing i Code Review. Każda uruchomiona karta pokazuje ostatnią wiadomość swojego agenta, a terminal wybranego agenta jest otwarty pod tablicą. Otwiera demo na żywo." width="900" />
+      <img src="https://kangentic.github.io/kangentic/readme/board-dark.png" alt="Tablica Kangentic z zadaniami w kolumnach To Do, Planning, Executing i Code Review. Każda karta z działającym agentem pokazuje jego ostatnią wiadomość, a pod tablicą otwarty jest terminal wybranego agenta. Otwiera demo na żywo." width="900" />
     </picture>
   </a>
 </p>
@@ -54,46 +54,46 @@
 </p>
 <!-- /language-switcher -->
 
-## Co robi
+## Do czego służy
 
-Agent kodujący potrafi samodzielnie poprowadzić zadanie, a drzewa robocze git pozwalają uruchomić kilka agentów naraz. Wtedy ograniczeniem stajesz się ty: który agent czeka na polecenie, który skończył i dokąd trafiła każda gałąź. Kangentic umieszcza każdą sesję na jednej tablicy i oznacza te, które potrzebują ciebie.
+Agent kodujący potrafi samodzielnie poprowadzić zadanie, a drzewa robocze Git pozwalają uruchomić kilku agentów naraz. Ograniczeniem stajesz się wtedy Ty: musisz wiedzieć, który agent czeka na polecenie, który skończył i gdzie trafiła każda gałąź. Kangentic umieszcza wszystkie sesje na jednej tablicy i oznacza te, które wymagają Twojej uwagi.
 
 ### Uruchamiaj agentów z jednej tablicy
 
-- **Jedna tablica, każdy agent.** Każda karta pokazuje swój model, jaka część okna kontekstu jest zajęta i co agent powiedział ostatnio, a te, które potrzebują ciebie, są oznaczone.
-- **Kangentic Mobile.** Sparuj telefon raz, a potem sprawdzaj agentów, odpowiadaj na pytanie, na którym agent się zatrzymał, i przeglądaj jego diff z dala od biurka. Połączenie jest szyfrowane end-to-end, przez przekaźnik Kangentic albo taki, który hostujesz samodzielnie. Pobierz z [App Store](https://apps.apple.com/app/kangentic/id6794952339) lub [Google Play](https://play.google.com/store/apps/details?id=com.kangentic.mobile).
-- **Szesnaście CLI agentów.** Planuj z Claude Code i buduj z Codex albo używaj jednego CLI wszędzie. Kangentic uruchamia CLI, które już masz, z poświadczeniami, które już skonfigurowałeś. Bez klucza API, bez proxy, bez konta Kangentic.
-- **Agenci na zdalnym hoście.** Umieść projekt na maszynie z systemem Linux, z którą łączysz się przez SSH, a jego repozytorium, agenci, kompilacje i testy będą działać właśnie tam. Tablica zostaje na twoim komputerze, a agenci pracują dalej mimo zerwanego połączenia lub po zamknięciu aplikacji. Konfigurację i ograniczenia opisuje strona [Zdalne hosty SSH](https://www.kangentic.com/features/ssh-remote-hosts/).
-- **Wszystkie projekty w jednym miejscu.** Każde repozytorium ma własną tablicę, a Monitor agentów pokazuje agentów działających we wszystkich z nich.
-- **Przegląd na tablicy.** Panel Zmiany pokazuje diff i historię commitów każdego zadania. Powiązany pull request w GitHub lub Azure DevOps pokazuje swój stan i to, czy jest gotowy do scalenia.
-- **Darmowy i open source.** AGPL-3.0, ze wszystkimi funkcjami i bez płatnego planu.
+- **Jedna tablica, wszyscy agenci.** Każda karta pokazuje model, stopień wykorzystania okna kontekstu i ostatnią wypowiedź agenta, a karty wymagające Twojej uwagi są oznaczone.
+- **Kangentic Mobile.** Sparuj telefon raz, a potem sprawdzaj agentów, odpowiadaj na pytanie, na którym któryś się zatrzymał, i przeglądaj jego diff z dala od biurka. Połączenie jest szyfrowane end-to-end i przechodzi przez serwer pośredniczący Kangentic lub Twój własny. Pobierz z [App Store](https://apps.apple.com/app/kangentic/id6794952339) lub [Google Play](https://play.google.com/store/apps/details?id=com.kangentic.mobile).
+- **Szesnaście agentowych CLI.** Planuj z Claude Code i buduj z Codex albo używaj wszędzie jednego CLI. Kangentic uruchamia CLI, które już masz, z poświadczeniami, które już masz skonfigurowane. Bez klucza API, bez proxy, bez konta Kangentic.
+- **Agenci na zdalnym hoście.** Umieść projekt na maszynie z systemem Linux dostępnej przez SSH, a jego repozytorium, agenci, kompilacje i testy będą działać właśnie tam. Tablica pozostaje na Twoim komputerze, a agenci pracują dalej mimo zerwanego połączenia lub po zamknięciu aplikacji. Konfigurację i ograniczenia opisuje strona [Zdalne hosty SSH](https://www.kangentic.com/features/ssh-remote-hosts/).
+- **Wszystkie projekty w jednym miejscu.** Każde repozytorium ma własną tablicę, a Agent Monitor pokazuje agentów działających we wszystkich repozytoriach.
+- **Przegląd na tablicy.** Panel Changes pokazuje diff i historię commitów każdego zadania. Powiązany pull request w GitHub lub Azure DevOps pokazuje swój stan i to, czy jest gotowy do scalenia.
+- **Darmowy i open source.** Licencja AGPL-3.0, wszystkie funkcje w zestawie i żadnego płatnego planu.
 
-### Dostosuj przepływ pracy
+### Dopasuj przepływ pracy
 
-- **Kolumny.** Zmieniaj nazwy, dodawaj i przepinaj kolumny, aż tablica będzie odpowiadać temu, jak wydajesz kod. Każda kolumna ma własnego agenta, model, poziom wysiłku i tryb uprawnień. Konfiguracja trafia do commitów razem z repozytorium w `kangentic.json`, więc członkowie zespołu dostają tę samą tablicę, a zadania i sesje agentów zostają na komputerze każdej osoby.
-- **Automatyzacje.** Gdy zadanie trafia do kolumny, gdy jego agent kończy turę lub gdy zadanie ją opuszcza, kolumna może wysłać agentowi wiadomość lub polecenie z ukośnikiem, uruchomić skrypt, wywołać webhook, powiadomić cię lub przenieść zadanie do następnej kolumny. O tym, czy krok zostanie wykonany, decyduje warunek zapisany zwykłymi słowami i sprawdzany przez agenta.
-- **Przepływy pracy.** Przekaż agentowi przepływu pracy krótki opis, przejrzyj zaplanowane przez niego powiązane zadania i naciśnij Start. Każde zadanie rusza, gdy zadania, na które czeka, trafią do Done, a jeden przepływ pracy może obejmować kilka projektów.
-- **Agenci, którzy obsługują tablicę.** Serwer MCP Kangentic pozwala działającemu agentowi tworzyć zadania, przenosić własną kartę, przeszukiwać wcześniejsze rozmowy i wysyłać wiadomości do agenta innego zadania, więc reguła zapisana w prompcie może popychać pracę dalej.
+- **Kolumny.** Zmieniaj nazwy kolumn, dodawaj je i przestawiaj ich powiązania, aż tablica będzie odpowiadać temu, jak dostarczasz oprogramowanie. Każda kolumna ma własnego agenta, model, poziom wysiłku i tryb uprawnień. Konfiguracja jest commitowana razem z repozytorium w pliku `kangentic.json`, więc zespół dostaje tę samą tablicę, a zadania i sesje agentów pozostają na komputerze każdej osoby.
+- **Automatyzacje.** Gdy zadanie trafia do kolumny, gdy jego agent kończy turę lub gdy zadanie opuszcza kolumnę, kolumna może wysłać agentowi wiadomość lub polecenie z ukośnikiem, uruchomić skrypt, wywołać webhook, powiadomić Cię lub przenieść zadanie do następnej kolumny. O tym, czy krok zostanie wykonany, decyduje warunek zapisany zwykłymi słowami i sprawdzany przez agenta.
+- **Przepływy pracy.** Przekaż agentowi przepływu pracy opis, przejrzyj zaplanowane przez niego powiązane zadania i naciśnij Start. Każde zadanie rusza, gdy zadania, na które czeka, trafią do kolumny Done, a jeden przepływ pracy może obejmować kilka projektów.
+- **Agenci, którzy obsługują tablicę.** Serwer MCP w Kangentic pozwala działającemu agentowi tworzyć zadania, przenosić własną kartę, przeszukiwać wcześniejsze rozmowy i wysyłać wiadomości do agenta innego zadania, więc reguła zapisana w prompcie może posuwać pracę naprzód.
 
-## Czy to dla ciebie?
+## Czy to narzędzie dla Ciebie?
 
-**Dobrze się sprawdzi, jeśli:**
+**Sprawdzi się, jeśli:**
 
-- uruchamiasz kilku agentów kodujących naraz i tracisz orientację, który z nich czeka na ciebie.
-- żonglujesz zadaniami w kilku projektach lub dla kilku klientów i chcesz widzieć wszystkich agentów w jednym widoku.
+- uruchamiasz kilku agentów kodujących naraz i gubisz się w tym, który na Ciebie czeka.
+- żonglujesz zadaniami w kilku projektach lub u kilku klientów i chcesz widzieć wszystkich agentów w jednym widoku.
 - chcesz łączyć Claude Code, Codex i inne CLI w ramach planów, za które już płacisz.
 - masz wieloetapowy przepływ pracy i chcesz dostosować jego agentów i automatyzacje do każdego projektu.
-- chcesz odpowiadać agentom z telefonu, gdy odejdziesz od biurka.
+- chcesz odpowiadać agentom z telefonu, gdy odchodzisz od komputera.
 
-**Raczej nie jest dla ciebie, jeśli:**
+**Raczej się nie sprawdzi, jeśli:**
 
 - wolisz pracować nad jednym zadaniem naraz, od początku do końca.
 - pracujesz w jednym projekcie i rzadko się przełączasz.
-- nie używasz CLI agentów albo wolisz aplikacje takie jak Cursor czy Claude Desktop.
-- w swoim sposobie pracy nie potrzebujesz przepływów pracy ani automatyzacji.
-- chcesz hostowanej usługi, która uruchamia agentów, bez instalowania aplikacji.
+- nie używasz agentowych CLI lub wolisz aplikacje takie jak Cursor czy Claude Desktop.
+- nie potrzebujesz przepływów pracy ani automatyzacji w swoim sposobie programowania.
+- chcesz hostowanej usługi, która uruchamia agentów bez instalowania aplikacji.
 
-Jeśli wygląda to na przydatne, ⭐ pomaga innym programistom znaleźć Kangentic.
+Jeśli wygląda to na przydatne narzędzie, ⭐ pomoże innym programistom znaleźć Kangentic.
 
 ## Instalacja
 
@@ -101,47 +101,54 @@ Jeśli wygląda to na przydatne, ⭐ pomaga innym programistom znaleźć Kangent
 npx kangentic
 ```
 
-To polecenie pobiera najnowsze wydanie dla twojej platformy z [GitHub Releases](https://github.com/Kangentic/kangentic/releases/latest), instaluje je i otwiera. Potem aplikacja aktualizuje się sama. Instalatory są też dostępne na stronie wydań, jeśli wolisz uruchomić któryś samodzielnie.
+To polecenie pobiera najnowsze wydanie dla Twojej platformy z [GitHub Releases](https://github.com/Kangentic/kangentic/releases/latest), instaluje je i otwiera. Później aplikacja aktualizuje się sama. Instalatory są też dostępne na stronie wydań, jeśli wolisz uruchomić instalator samodzielnie.
+
+Możesz też użyć menedżera pakietów. W obu przypadkach aplikacja nadal aktualizuje się sama.
+
+```bash
+brew install kangentic/tap/kangentic   # macOS
+winget install Kangentic.Kangentic     # Windows
+```
 
 **Wymagania**
 
 - Windows x64, macOS 13 lub nowszy na Apple Silicon lub Intel albo Linux x64 lub arm64 (`.deb` lub `.rpm`).
 - Node.js 20 lub nowszy dla `npx` oraz Git 2.26 lub nowszy.
-- Co najmniej jedno [obsługiwane CLI agenta](#supported-agents), zainstalowane i zalogowane.
+- Co najmniej jedno [obsługiwane agentowe CLI](#supported-agents), zainstalowane i zalogowane.
 
-Użytkownicy WSL instalują wersję dla Windows i mogą wybrać dystrybucję WSL jako powłokę terminala. CLI agenta zainstalowane w dystrybucji działa w niej, gdy ustawisz jego ścieżkę na kopię z tej dystrybucji. Sam projekt trzymaj na dysku Windows. [Przewodnik instalacji](https://www.kangentic.com/guide/installation/) omawia każdą platformę.
+Użytkownicy WSL instalują wersję dla systemu Windows i mogą wybrać dystrybucję WSL jako powłokę terminala. Agentowe CLI zainstalowane w dystrybucji działa w niej, gdy ustawisz jego ścieżkę na kopię z tej dystrybucji. Sam projekt trzymaj na dysku systemu Windows. [Przewodnik instalacji](https://www.kangentic.com/guide/installation/) omawia każdą platformę.
 
 ## Jak to działa
 
-1. **Skonfiguruj tablicę.** Zostaw domyślne kolumny lub je przebuduj i wybierz agenta oraz tryb uprawnień dla każdej z nich.
-2. **Utwórz zadanie.** Nadaj mu tytuł i prompt albo zaimportuj je z GitHub Issues, GitHub Projects, Azure DevOps, Asana, Jira, Linear, Trello, GitLab lub sejfu Obsidian.
+1. **Skonfiguruj tablicę.** Zachowaj domyślne kolumny lub je zmień, a potem wybierz agenta i tryb uprawnień dla każdej z nich.
+2. **Utwórz zadanie.** Nadaj mu tytuł i wpisz prompt albo zaimportuj zadanie z GitHub Issues, GitHub Projects, Azure DevOps, Asana, Jira, Linear, Trello, GitLab lub magazynu Obsidian.
 3. **Przeciągnij, aby uruchomić.** Kangentic tworzy drzewo robocze, stosuje tryb uprawnień kolumny i uruchamia agenta.
 4. **Obserwuj, jak koduje.** Śledź agenta w jego terminalu na żywo, odpowiadaj, gdy pyta, i przeciągnij kartę dalej, gdy skończy.
 
 <a name="supported-agents"></a>
 ## Obsługiwani agenci
 
-[Claude Code](https://docs.anthropic.com/en/docs/claude-code), [Codex CLI](https://developers.openai.com/codex/cli), [Gemini CLI](https://github.com/google-gemini/gemini-cli), [Cursor CLI](https://cursor.com/docs/cli/overview), [GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/cli-getting-started), [Grok Build](https://github.com/xai-org/grok-build), [Antigravity CLI](https://antigravity.google/docs/cli/getting-started), [Goose CLI](https://github.com/aaif-goose/goose), [OpenCode](https://opencode.ai/docs), [Kilo CLI](https://kilo.ai/docs/cli), [Aider](https://aider.chat/), [Qwen Code](https://github.com/QwenLM/qwen-code), [Kimi Code](https://github.com/MoonshotAI/kimi-code), [Factory Droid](https://docs.factory.ai/cli/getting-started/overview), [Warp (Oz CLI)](https://docs.warp.dev/reference/cli/cli) oraz [Ollama](https://ollama.com) dla modeli lokalnych jako czat jednoturowy.
+[Claude Code](https://docs.anthropic.com/en/docs/claude-code), [Codex CLI](https://developers.openai.com/codex/cli), [Gemini CLI](https://github.com/google-gemini/gemini-cli), [Cursor CLI](https://cursor.com/docs/cli/overview), [GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/cli-getting-started), [Grok Build](https://github.com/xai-org/grok-build), [Antigravity CLI](https://antigravity.google/docs/cli/getting-started), [Goose CLI](https://github.com/aaif-goose/goose), [OpenCode](https://opencode.ai/docs), [Kilo CLI](https://kilo.ai/docs/cli), [Aider](https://aider.chat/), [Qwen Code](https://github.com/QwenLM/qwen-code), [Kimi Code](https://github.com/MoonshotAI/kimi-code), [Factory Droid](https://docs.factory.ai/cli/getting-started/overview), [Warp (Oz CLI)](https://docs.warp.dev/reference/cli/cli) oraz [Ollama](https://ollama.com) dla modeli lokalnych w formie jednoturowego czatu.
 
-Wznawianie po ponownym uruchomieniu, narzędzia tablicy MCP i przekazywanie historii następnemu agentowi zależą od CLI. Zobacz, [co obsługuje każdy agent](https://www.kangentic.com/features/agent-orchestration/#supported-agents).
+Wznawianie po ponownym uruchomieniu, narzędzia MCP do obsługi tablicy i przekazywanie historii następnemu agentowi zależą od CLI. Zobacz, [co obsługuje każdy agent](https://www.kangentic.com/features/agent-orchestration/#supported-agents).
 
 ## Języki
 
-Interfejs Kangentic jest dostępny w każdym języku wymienionym na górze tej strony. Zmienisz go w Settings > Language, a Kangentic uruchomi się ponownie w wybranym języku. Tłumaczenia są maszynowe i otwarte na weryfikację, a dokument [Tłumaczenia](../docs/contributing/translations.md) wyjaśnia, jak poprawić tłumaczenie.
+Interfejs Kangentic jest dostępny w każdym języku wymienionym u góry tej strony. Język zmienisz w Settings > Language, a Kangentic uruchomi się w nim ponownie. Tłumaczenia są maszynowe i otwarte na poprawki, a strona [Tłumaczenia](../docs/contributing/translations.md) wyjaśnia, jak je poprawić.
 
 ## Dane i prywatność
 
-Twoje tablice, zadania i transkrypcje pozostają w lokalnej bazie danych SQLite. CLI agentów łączą się z własnymi dostawcami w ramach twoich kont, tak jak w twoim terminalu.
+Twoje tablice, zadania i transkrypcje pozostają w lokalnej bazie danych SQLite. Agentowe CLI łączą się z własnymi dostawcami przez Twoje konta, tak jak w Twoim terminalu.
 
-Wersje wydaniowe domyślnie wysyłają anonimowe zdarzenia użycia (Umami) i raporty błędów (Sentry). Zdarzenia użycia nigdy nie zawierają treści zadań, promptów ani kodu. Ustaw `KANGENTIC_TELEMETRY=0`, aby wyłączyć jedno i drugie, lub `KANGENTIC_ERROR_REPORTING=0`, aby wyłączyć tylko raporty błędów. W aplikacji nie ma przełącznika. Aplikacja sprawdza też w GitHub dostępność aktualizacji i ogłoszeń. Pełną listę znajdziesz w [polityce prywatności](https://www.kangentic.com/privacy/).
+Kompilacje wydań domyślnie wysyłają anonimowe zdarzenia użycia (Umami) i raporty o błędach (Sentry). Zdarzenia użycia nigdy nie zawierają treści zadań, promptów ani kodu. Ustaw `KANGENTIC_TELEMETRY=0`, aby wyłączyć jedno i drugie, lub `KANGENTIC_ERROR_REPORTING=0`, aby wyłączyć tylko raporty o błędach. W aplikacji nie ma takiego przełącznika. Aplikacja sprawdza też GitHub pod kątem aktualizacji i ogłoszeń. Pełną listę zawiera [polityka prywatności](https://www.kangentic.com/privacy/).
 
 ## Dokumentacja
 
 Zacznij od [szybkiego startu](https://www.kangentic.com/getting-started/), a potem przejdź do [dokumentacji](https://www.kangentic.com/overview/), która opisuje kolumny, automatyzacje, przepływy pracy, serwer MCP i konfigurację.
 
-## Rozwój
+## Programowanie
 
-Budowanie ze źródeł wymaga Node.js 22.14 lub nowszego albo 24 lub nowszego.
+Kompilacja ze źródeł wymaga Node.js 22.14 lub nowszego albo 24 lub nowszego.
 
 ```bash
 git clone https://github.com/Kangentic/kangentic.git
@@ -156,12 +163,12 @@ Strukturę projektu, testy i konwencje opisuje [CONTRIBUTING.md](../CONTRIBUTING
 
 ## Wsparcie
 
-- [GitHub Discussions](https://github.com/Kangentic/kangentic/discussions) – pytania i propozycje funkcji
-- [GitHub Issues](https://github.com/Kangentic/kangentic/issues) – zgłoszenia błędów
+- [GitHub Discussions](https://github.com/Kangentic/kangentic/discussions): pytania i propozycje funkcji
+- [GitHub Issues](https://github.com/Kangentic/kangentic/issues): zgłoszenia błędów
 - [support@kangentic.com](mailto:support@kangentic.com), jeśli wolisz nie pisać publicznie
 
 Aby zgłosić problem z bezpieczeństwem, zobacz [SECURITY.md](../SECURITY.md).
 
 ## Licencja
 
-[AGPL-3.0](../LICENSE). W sprawie licencji komercyjnej napisz na licensing@kangentic.com.
+[AGPL-3.0](../LICENSE). W sprawie licencji komercyjnej napisz na adres licensing@kangentic.com.
