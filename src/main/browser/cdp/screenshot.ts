@@ -12,6 +12,7 @@ import {
   getLayoutMetrics,
   isDebuggerAttached,
   runtimeEvaluate,
+  type LayoutMetrics,
   type ScreenshotOptions,
 } from './cdp';
 import {
@@ -19,6 +20,7 @@ import {
   SURFACE_BOUND_TOLERANCE_PX,
   currentPaneDip,
   currentPanePixelBound,
+  pageHasZoom,
   planCapture,
   plannedPixelBound,
   surfacePixelBound,
@@ -29,6 +31,7 @@ import {
   type PageCaptureState,
   type Size,
 } from './capture-bounds';
+import { holdGuestRendering } from './guest-capture-hold';
 
 export type { GuestCaptureSurface } from './capture-bounds';
 
@@ -45,7 +48,8 @@ export type { GuestCaptureSurface } from './capture-bounds';
  *      (a clip, a full page, or a viewport override) and still comes back
  *      larger than its pane is refused rather than returned. One whose request
  *      carried none is returned. Nothing can have tiled it, so the recorded
- *      pane size was the thing that was wrong.
+ *      pane size was the thing that was wrong. A clipped one is planned and
+ *      taken once more before it is refused.
  *   3. Fit-to-budget: when `maxBytes` is provided, retry with progressively
  *      smaller jpeg quality / density until the decoded image fits, or give up
  *      and persist to disk.
@@ -72,6 +76,14 @@ const MIN_RETRY_QUALITY = 35;
 const MIN_RETRY_SCALE = 0.5;
 const ROLLING_FILE_CAP = 100;
 const MAX_FILE_AGE_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * How long a capture waits for the page to take the zoom main already reports.
+ * Measured on Electron 45.6.1: 8 ms on a visible page, 301 ms on a busy one.
+ * Past it the capture goes ahead, and the second plan and the refusal answer.
+ */
+const PAGE_ZOOM_SETTLE_MS = 800;
+const PAGE_ZOOM_POLL_MS = 16;
 
 /**
  * Element-clip metadata returned alongside element captures so the agent
@@ -176,6 +188,31 @@ export interface CaptureRefusalDiagnostics {
   clipped: boolean;
   emulation: CaptureEmulation;
   widgetSource: GuestCaptureSurface['widgetSource'];
+  /** How far past the pane the refused image was, on its worse axis. A bucket, never a size. */
+  overshoot: CaptureOvershoot;
+  /**
+   * What planning again did: the second plan asked for the `same` size or a
+   * `changed` one, or `none` when there was no second image.
+   */
+  replan: CaptureReplan;
+}
+
+export type CaptureOvershoot = '<1.1' | '1.1-1.6' | '1.6-3' | '>3';
+export type CaptureReplan = 'same' | 'changed' | 'none';
+
+function overshootBucket(image: Size, bound: Size): CaptureOvershoot {
+  const ratio = Math.max(image.width / bound.width, image.height / bound.height);
+  if (ratio < 1.1) return '<1.1';
+  if (ratio < 1.6) return '1.1-1.6';
+  return ratio <= 3 ? '1.6-3' : '>3';
+}
+
+/** Whether two plans ask Chromium for one size. Scroll moves a clip and never sizes it, so it is left out. */
+function asksForSameSize(first: CapturePlan, second: CapturePlan): boolean {
+  if (!first.clip || !second.clip) return first.clip === second.clip;
+  return first.clip.width === second.clip.width
+    && first.clip.height === second.clip.height
+    && first.clip.scale === second.clip.scale;
 }
 
 /**
@@ -187,7 +224,8 @@ export interface CaptureRefusalDiagnostics {
  * is a tiled image an agent would read as a broken page. Refused rather than
  * returned. The planner sizes every request it plans inside the bound, so this
  * is the backstop for a request it could not plan (the page could not describe
- * itself) and for the day Chromium's sizing rule changes under it.
+ * itself), for a page whose zoom still trailed main's after a second plan, and
+ * for the day Chromium's sizing rule changes under it.
  *
  * It does not fire for a viewport request with no clip and no override.
  * Chromium asks for no size there and returns the surface as it is, so an
@@ -208,8 +246,10 @@ export class CaptureExceedsSurface extends Error implements CaptureRefusalDiagno
   readonly clipped: boolean;
   readonly emulation: CaptureEmulation;
   readonly widgetSource: GuestCaptureSurface['widgetSource'];
+  readonly overshoot: CaptureOvershoot;
+  readonly replan: CaptureReplan;
 
-  constructor(image: Size, bound: Size, diagnostics: CaptureRefusalDiagnostics) {
+  constructor(image: Size, bound: Size, diagnostics: Omit<CaptureRefusalDiagnostics, 'overshoot'>) {
     super(
       `The screenshot came back ${image.width}x${image.height}, larger than the ${bound.width}x${bound.height} pixels this pane can render, so Chromium tiled it and nothing was returned. Retry; if it happens again, kangentic_browser_set_viewport { reset: true } clears any viewport override, and kangentic_browser_pop_out gives the page a real window.`,
     );
@@ -218,6 +258,8 @@ export class CaptureExceedsSurface extends Error implements CaptureRefusalDiagno
     this.clipped = diagnostics.clipped;
     this.emulation = diagnostics.emulation;
     this.widgetSource = diagnostics.widgetSource;
+    this.overshoot = overshootBucket(image, bound);
+    this.replan = diagnostics.replan;
   }
 }
 
@@ -282,6 +324,39 @@ export async function readPageCaptureState(webContents: WebContents): Promise<Pa
   };
 }
 
+/**
+ * The page's state, read once the page has the zoom main reports for it.
+ *
+ * A page that already has it is read once and nothing else happens. One that
+ * does not is held drawing, which is what delivers the zoom to a pane nobody
+ * can see (`capture-bounds.ts`, "The page can trail main's zoom"), and is read
+ * until it agrees. Planning from the first reading tiled the image or cropped
+ * it, depending on which way the page trailed.
+ *
+ * Not for a surface that is not a guest, which is planned with no bound. When
+ * the hold cannot arm, nothing will draw the page, so there is nothing to wait for.
+ */
+export async function readSettledPageState(
+  webContents: WebContents,
+  surface: GuestCaptureSurface | null,
+): Promise<PageCaptureState | null> {
+  let state = await readPageCaptureState(webContents);
+  const settled = (): boolean =>
+    !state || !surface || pageHasZoom(state, getDeviceMetrics(webContents), surface.displayScale);
+  if (settled()) return state;
+  const hold = holdGuestRendering(webContents);
+  try {
+    const deadline = Date.now() + PAGE_ZOOM_SETTLE_MS;
+    while (hold.outcome === 'armed' && !settled() && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, PAGE_ZOOM_POLL_MS));
+      state = await readPageCaptureState(webContents);
+    }
+    return state;
+  } finally {
+    hold.end();
+  }
+}
+
 export interface ViewportCaptureDescription {
   image: Size;
   pixelsPerCssPixel: number;
@@ -301,7 +376,7 @@ export async function describeViewportCapture(
   surface: GuestCaptureSurface | null,
   knownState?: PageCaptureState | null,
 ): Promise<ViewportCaptureDescription | null> {
-  const state = knownState === undefined ? await readPageCaptureState(webContents) : knownState;
+  const state = knownState === undefined ? await readSettledPageState(webContents, surface) : knownState;
   if (!state) return null;
   const plan = planCapture(state, { kind: 'viewport' }, surface);
   return {
@@ -323,28 +398,47 @@ export async function captureScreenshotWithBudget(
   webContents: WebContents,
   options: ScreenshotCaptureOptions,
 ): Promise<ScreenshotResponse | null> {
-  return captureWithPlan(
-    webContents,
-    options,
-    options.fullPage === true ? { kind: 'fullPage' } : { kind: 'viewport' },
-    null,
-  );
+  const target: CaptureTarget = options.fullPage === true ? { kind: 'fullPage' } : { kind: 'viewport' };
+  const readSubject = async (): Promise<CaptureSubject> => ({
+    pageState: await readSettledPageState(webContents, options.surface ?? null),
+    layout: await getLayoutMetrics(webContents),
+    target,
+    clipMeta: null,
+  });
+  return captureWithPlan(webContents, options, await readSubject(), readSubject);
+}
+
+/** Everything a plan is made from, read together so the parts describe one moment. */
+interface CaptureSubject {
+  pageState: PageCaptureState | null;
+  layout: LayoutMetrics | null;
+  target: CaptureTarget;
+  clipMeta: ElementClipMeta | null;
 }
 
 /**
  * Plan, capture, and retry until the image fits the budget.
  *
- * Layout metrics and the page state are read once, before the first capture,
- * because the plan depends on them. Retries re-plan with a smaller density
- * rather than re-reading: nothing a retry does changes the page.
+ * `firstSubject` is read before the first capture, because the plan depends on
+ * it. A byte-budget retry re-plans from it with a smaller density rather than
+ * re-reading: nothing a retry does changes the page.
+ *
+ * A clipped capture that comes back past the pane is the exception. Its clip
+ * was sized from a reading that was wrong by the time Chromium drew it, so
+ * `readAgain` takes a second one and the capture is planned and taken once
+ * more, once per call. Everything after that, the response's numbers and every
+ * later retry, comes from the second reading. `readAgain` answers null when
+ * there is nothing left to capture (an element that went away).
  */
 async function captureWithPlan(
   webContents: WebContents,
   options: ScreenshotCaptureOptions,
-  target: CaptureTarget,
-  clipMeta: ElementClipMeta | null,
+  firstSubject: CaptureSubject,
+  readAgain: () => Promise<CaptureSubject | null>,
 ): Promise<ScreenshotResponse | null> {
   const surface = options.surface ?? null;
+  let subject = firstSubject;
+  let plannedAgain = false;
   const inlineCeiling = options.inlineCeiling ?? DEFAULT_INLINE_BYTE_CEILING;
   const effectiveBudget =
     typeof options.maxBytes === 'number' && options.maxBytes > 0
@@ -356,28 +450,19 @@ async function captureWithPlan(
   let densityScale = 1;
   let retries = 0;
 
-  const [layoutResult, pageState] = await Promise.all([
-    getLayoutMetrics(webContents),
-    readPageCaptureState(webContents),
-  ]);
-  const metricsAvailable = layoutResult !== null;
-  const layout = layoutResult ?? {
-    viewportWidth: 0,
-    viewportHeight: 0,
-    deviceScaleFactor: 1,
-    contentWidth: 0,
-    contentHeight: 0,
-  };
   const planFor = (scale: number): CapturePlan =>
-    pageState
-      ? planCapture(pageState, target, surface, { densityScale: scale })
-      : unplannedCapture(target, scale, layout.deviceScaleFactor);
+    subject.pageState
+      ? planCapture(subject.pageState, subject.target, surface, { densityScale: scale })
+      : unplannedCapture(subject.target, scale, subject.layout?.deviceScaleFactor ?? 1);
   // The RECORDED bound, not the one the planner may have lowered to the page's
   // own pixels. The refusal asks whether the image is past what the pane was
   // recorded to hold, and a lower bound here would only add refusals.
   const pane = surface ? { surface, bound: surfacePixelBound(surface) } : null;
 
-  const attemptWith = async (plan: CapturePlan): Promise<CaptureAttempt | null> => {
+  /** One capture. `refusal` is set when the image is past the pane and something sized it. */
+  const attemptWith = async (
+    plan: CapturePlan,
+  ): Promise<{ attempt: CaptureAttempt; refusal: ((replan: CaptureReplan) => CaptureExceedsSurface) | null } | null> => {
     // Read before the capture, not after. Every path that turns an override ON
     // runs inside this guest's drive lock, so it cannot change under the
     // capture. The pane's own clear button can turn one OFF mid-capture, and a
@@ -389,8 +474,8 @@ async function captureWithPlan(
       clip: plan.clip ?? undefined,
       captureBeyondViewport: plan.captureBeyondViewport,
     });
+    if (!attempt) return null;
     if (
-      attempt &&
       pane &&
       (attempt.width > pane.bound.width + SURFACE_BOUND_TOLERANCE_PX ||
         attempt.height > pane.bound.height + SURFACE_BOUND_TOLERANCE_PX)
@@ -402,21 +487,45 @@ async function captureWithPlan(
       // for it, so it is refused like any other clip. Keyed on the plan's own
       // request and the session's own record, never on the planner's inputs,
       // which are missing when the page could not describe itself.
-      if (plan.clip === null && !plan.captureBeyondViewport && emulation === 'off') return attempt;
-      throw new CaptureExceedsSurface({ width: attempt.width, height: attempt.height }, pane.bound, {
-        target: target.kind === 'fullPage' ? 'full_page' : target.kind,
-        clipped: plan.clip !== null,
-        emulation,
-        widgetSource: pane.surface.widgetSource,
-      });
+      if (plan.clip === null && !plan.captureBeyondViewport && emulation === 'off') {
+        return { attempt, refusal: null };
+      }
+      const targetKind = subject.target.kind;
+      const refusal = (replan: CaptureReplan): CaptureExceedsSurface =>
+        new CaptureExceedsSurface({ width: attempt.width, height: attempt.height }, pane.bound, {
+          target: targetKind === 'fullPage' ? 'full_page' : targetKind,
+          clipped: plan.clip !== null,
+          emulation,
+          widgetSource: pane.surface.widgetSource,
+          replan,
+        });
+      return { attempt, refusal };
     }
-    return attempt;
+    return { attempt, refusal: null };
   };
 
-  let plan = planFor(densityScale);
-  const firstAttempt = await attemptWith(plan);
-  if (!firstAttempt) return null;
-  let attempt = firstAttempt;
+  /** Plan and capture at the current density, planning a refused clip once more before giving up on it. */
+  const capturePlanned = async (): Promise<{ attempt: CaptureAttempt; plan: CapturePlan } | null> => {
+    const firstPlan = planFor(densityScale);
+    const first = await attemptWith(firstPlan);
+    if (!first) return null;
+    if (!first.refusal) return { attempt: first.attempt, plan: firstPlan };
+    if (firstPlan.clip === null || plannedAgain) throw first.refusal('none');
+    plannedAgain = true;
+    const secondSubject = await readAgain();
+    // With no reading there is no plan, only the request planning replaced.
+    if (!secondSubject?.pageState) throw first.refusal('none');
+    subject = secondSubject;
+    const secondPlan = planFor(densityScale);
+    const second = await attemptWith(secondPlan);
+    if (!second) throw first.refusal('none');
+    if (second.refusal) throw second.refusal(asksForSameSize(firstPlan, secondPlan) ? 'same' : 'changed');
+    return { attempt: second.attempt, plan: secondPlan };
+  };
+
+  const firstCapture = await capturePlanned();
+  if (!firstCapture) return null;
+  let { attempt, plan } = firstCapture;
 
   while (attempt.byteLength > effectiveBudget) {
     if (format !== 'jpeg') {
@@ -431,11 +540,9 @@ async function captureWithPlan(
       break;
     }
     retries += 1;
-    const nextPlan = planFor(densityScale);
-    const next = await attemptWith(nextPlan);
+    const next = await capturePlanned();
     if (!next) break;
-    attempt = next;
-    plan = nextPlan;
+    ({ attempt, plan } = next);
   }
 
   const overInlineCeiling = attempt.byteLength > inlineCeiling;
@@ -445,19 +552,20 @@ async function captureWithPlan(
     attempt.byteLength > options.maxBytes;
   const persist = overInlineCeiling || overUserBudget;
 
+  const { pageState, target, layout } = subject;
   const baseFields = {
     format,
     byteLength: attempt.byteLength,
     width: attempt.width,
     height: attempt.height,
-    viewportWidth: layout.viewportWidth,
-    viewportHeight: layout.viewportHeight,
-    deviceScaleFactor: layout.deviceScaleFactor,
+    viewportWidth: layout?.viewportWidth ?? 0,
+    viewportHeight: layout?.viewportHeight ?? 0,
+    deviceScaleFactor: layout?.deviceScaleFactor ?? 1,
     pixelsPerCssPixel: plan.pixelsPerCssPixel,
-    metricsAvailable,
+    metricsAvailable: layout !== null,
     scale: densityScale,
     fullPage: options.fullPage === true,
-    elementClip: clipMeta,
+    elementClip: subject.clipMeta,
     retries,
     note: surface && pageState ? captureNote(target, plan, pageState, surface, attempt) : null,
   } as const;
@@ -709,30 +817,49 @@ export function resetShotsDir(projectRoot: string): void {
  * viewport. The planner turns it into a clip, which Chromium reads in DIP and
  * relative to the document. Passing the box through unconverted, as this did
  * before, captured the wrong region on any zoomed or scrolled page.
+ *
+ * The box is measured after the page has its zoom, and again for a second
+ * plan: a zoom change reflows the page, and an old box names the wrong region
+ * with no error.
  */
 export async function captureElementClip(
   webContents: WebContents,
   selector: string,
   options: Omit<ScreenshotCaptureOptions, 'fullPage'>,
 ): Promise<ScreenshotResponse | { error: 'selector-not-found' } | null> {
+  const readSubject = async (): Promise<CaptureSubject | null> => {
+    const pageState = await readSettledPageState(webContents, options.surface ?? null);
+    const rect = await elementRect(webContents, selector);
+    if (!rect) return null;
+    return {
+      pageState,
+      layout: await getLayoutMetrics(webContents),
+      target: { kind: 'element', box: rect },
+      clipMeta: { selector, box: { ...rect } },
+    };
+  };
+  const subject = await readSubject();
+  if (!subject) return { error: 'selector-not-found' };
+  return captureWithPlan(
+    webContents,
+    { ...options, fullPage: false, format: options.format ?? 'png' },
+    subject,
+    readSubject,
+  );
+}
+
+/** An element's content box in CSS pixels, relative to the viewport. Null when nothing matches. */
+async function elementRect(webContents: WebContents, selector: string): Promise<CssRect | null> {
   const box = await getBoundingBox(webContents, selector);
-  if (!box || !Array.isArray(box.content) || box.content.length < 8) {
-    return { error: 'selector-not-found' };
-  }
+  if (!box || !Array.isArray(box.content) || box.content.length < 8) return null;
   const xs = [box.content[0], box.content[2], box.content[4], box.content[6]];
   const ys = [box.content[1], box.content[3], box.content[5], box.content[7]];
   const minX = Math.min(...xs);
   const minY = Math.min(...ys);
-  const rect: CssRect = {
+  return {
     x: minX,
     y: minY,
     width: Math.max(...xs) - minX,
     height: Math.max(...ys) - minY,
   };
-  return captureWithPlan(
-    webContents,
-    { ...options, fullPage: false, format: options.format ?? 'png' },
-    { kind: 'element', box: rect },
-    { selector, box: { ...rect } },
-  );
 }

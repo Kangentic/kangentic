@@ -10,10 +10,12 @@ import {
 import {
   describeViewportCapture,
   readPageCaptureState,
+  readSettledPageState,
   type GuestCaptureSurface,
   type ViewportCaptureDescription,
 } from './cdp/screenshot';
 import { BELOW_ONE_TO_ONE, currentPaneDip } from './cdp/capture-bounds';
+import { holdGuestRendering } from './cdp/guest-capture-hold';
 import {
   DEFAULT_LANE_HEIGHT,
   DEFAULT_LANE_WIDTH,
@@ -994,7 +996,16 @@ export async function applyViewport(
     }
     // Within a pixel, not exactly: the override is rounded to whole pixels
     // before being divided by the zoom again, so a fitted 1080 lands on 1079.
-    measured = await waitForViewport(webContents, (size) => Math.abs(size.width - target.width) <= 2);
+    //
+    // Held drawing while it waits. A pane nobody can see, resized just before
+    // this, keeps its old zoom until something draws it (`capture-bounds.ts`).
+    // The wait then ran out and the reply described the old layout as a clamp.
+    const hold = holdGuestRendering(webContents);
+    try {
+      measured = await waitForViewport(webContents, (size) => Math.abs(size.width - target.width) <= 2);
+    } finally {
+      hold.end();
+    }
   }
 
   const viewport = measured ?? target;
@@ -1008,8 +1019,12 @@ export async function applyViewport(
   const limits = displayLimits(webContents, mechanism, windowMax);
 
   // The page's own ratio, measured: the one number that means the same thing
-  // on all three mechanisms, and the one the agent asked about.
-  const pageState = await readPageCaptureState(webContents);
+  // on all three mechanisms, and the one the agent asked about. Settled on a
+  // docked pane, since a `zoom` alone can leave the width above unchanged.
+  const pageState = await readSettledPageState(
+    webContents,
+    mechanism === 'device-emulation' ? guestCaptureSurface(webContents, entry) : null,
+  );
   const devicePixelRatio = pageState?.devicePixelRatio ?? 0;
 
   // How much of the emulated layout the USER's pane can actually show. Only
@@ -1203,6 +1218,7 @@ export async function clearViewport(
   const existing = getViewportOverride(webContents.id);
   const mechanism = resolveMechanism(entry);
   let measured: ViewportSize | null = null;
+  let settledState: Awaited<ReturnType<typeof readSettledPageState>> = null;
   let note: string | null = null;
 
   if (mechanism === 'lane-resize') {
@@ -1218,6 +1234,9 @@ export async function clearViewport(
   } else if (mechanism === 'device-emulation') {
     await clearDeviceMetrics(webContents);
     if (existing) webContents.setZoomFactor(existing.zoomBefore);
+    // Waits for the page to take the restored zoom, or the reply describes the
+    // layout this just undid.
+    settledState = await readSettledPageState(webContents, guestCaptureSurface(webContents, entry));
     measured = await readViewport(webContents);
   } else {
     // A pop-out window keeps whatever size it is at: the window is the user's
@@ -1237,7 +1256,7 @@ export async function clearViewport(
   pushViewportOverride(webContents, null);
 
   const viewport = measured ?? { width: 0, height: 0 };
-  const pageState = await readPageCaptureState(webContents);
+  const pageState = settledState ?? await readPageCaptureState(webContents);
   return {
     mechanism,
     requested: viewport,

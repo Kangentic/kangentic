@@ -859,7 +859,12 @@ in one Sentry org, one triage surface.
     for a pane that had not reported its size). `widget_size` names where the recorded size came
     from. The refusal checks the image against that recorded size, and the read of the pane taken
     at capture time under an override is not reported. The five tags describe Kangentic's own
-    request and hold no size, selector or page content, so they are not a new data class either. A plain viewport
+    request and hold no size, selector or page content, so they are not a new data class either.
+    Two more go out as detail tags, outside the latch key: `capture_overshoot` (`<1.1`, `1.1-1.6`,
+    `1.6-3`, `>3`), how many times the pane's recorded size the refused image was on its worse axis,
+    and `capture_replan` (`same`, `changed`, `none`), whether the second plan asked for another
+    size, or no second image came back. A clipped capture is planned and taken twice before it is
+    refused, so `same` means the planner's inputs had settled and were still wrong. A plain viewport
     capture with no override that comes back larger than the recorded pane is returned, not
     refused, and reports nothing. The error's `detail` is never sent. The latch keys on tags, so
     each combination reports once per run, and those reports count toward the source's 25-key

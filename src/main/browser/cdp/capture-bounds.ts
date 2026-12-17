@@ -56,6 +56,20 @@
  *     0.64.0, an element under an override). When the read gives no answer,
  *     the record stands, and the refusal in `screenshot.ts` is the backstop.
  *
+ * ## The page can trail main's zoom
+ *
+ * A clip is the page's CSS size times MAIN's zoom, so it is only right when
+ * the two describe one moment. `setZoomFactor` changes main's value at once.
+ * The page gets it with its next visual update, and Chromium holds that back
+ * while an earlier one, a pane resize for instance, waits for a drawn frame
+ * (`SynchronizeVisualProperties`, `render_widget_host_impl.cc`). A pane
+ * nobody can see draws none. Measured on Electron 45.6.1: a visible page
+ * trailed for up to 8 ms, or 301 ms while busy, and a hidden one until a
+ * capture drew it. Main ahead of the page asks for too much and tiles (Sentry
+ * DESKTOP-48 on 0.72.0). Main below it asks for too little, and the image is a
+ * crop that fits the bound, so nothing refuses it. `screenshot.ts` waits for
+ * `pageHasZoom` before it plans.
+ *
  * ## Units, all measured
  *
  *   - A clip is in DIP, which is CSS pixels times the page zoom, and it is
@@ -167,6 +181,9 @@ export const BELOW_ONE_TO_ONE = 0.995;
  * whole number of CSS pixels.
  */
 export const SURFACE_BOUND_TOLERANCE_PX = 2;
+
+/** How far the page's ratio may sit from main's zoom and still be the same zoom. Float rounding, not a step. */
+const ZOOM_AGREEMENT_TOLERANCE = 0.01;
 
 /** The most pixels a guest capture can hold on each axis, as recorded. */
 export function surfacePixelBound(surface: GuestCaptureSurface): Size {
@@ -282,6 +299,31 @@ export function currentPaneDip(surface: GuestCaptureSurface): Size {
     width: current && fromCurrent.width < recorded.width ? current.width : surface.widget.width,
     height: current && fromCurrent.height < recorded.height ? current.height : surface.widget.height,
   };
+}
+
+/**
+ * Whether the page has laid itself out at the zoom main reports for it.
+ *
+ * `deviceScaleFactor` is the override's own, where 0 means the display's. The
+ * ratio alone is not enough under an override: one that names its own scale
+ * factor sends `requested / zoom`, so a page that has neither yet can report
+ * the same ratio by chance. The width catches that, since the page lays an
+ * override out at `width / zoom`. The width alone is not enough either, for a
+ * zoom change that keeps the same layout width.
+ */
+export function pageHasZoom(
+  state: PageCaptureState,
+  override: { width: number; deviceScaleFactor: number } | null,
+  displayScale: number,
+): boolean {
+  const zoom = positiveOr(state.zoom, 1);
+  const scaleFactor = positiveOr(override?.deviceScaleFactor ?? 0, positiveOr(displayScale, 1));
+  const expectedRatio = scaleFactor * zoom;
+  if (Math.abs(state.devicePixelRatio - expectedRatio) > expectedRatio * ZOOM_AGREEMENT_TOLERANCE) return false;
+  if (!override) return true;
+  // The page counts whole CSS pixels and the override is whole DIP, so each can
+  // round by one of its own.
+  return Math.abs(state.viewport.width * zoom - override.width) <= zoom + 1;
 }
 
 /** The density at which `region` fills the surface's pixels on its tighter axis. */
