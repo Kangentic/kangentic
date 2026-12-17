@@ -181,6 +181,20 @@ describe('the browser note the capture pastes', () => {
     expect(() => parseArgs([...base, '--stop-after', '10'])).toThrow(/waits for the turn to end/);
   });
 
+  it('takes a --stop-when that cuts the reply on its first save', () => {
+    // An Artifacts note's reply is cut where the agent saves, as its first turn was: a save from
+    // the rig's terminal is in no known turn, so each later one would make another version.
+    const base = ['--agent', 'claude', '--cwd', os.tmpdir(), '--project', 'contoso-web', '--out', path.join(os.tmpdir(), 'out.json'), '--paste-file', path.join(os.tmpdir(), 'note.txt')];
+    expect(parseArgs([...base, '--stop-when', 'Saved v\\d']).stopWhen?.source).toBe('Saved v\\d');
+  });
+
+  it('answers questions only in the reply to a paste', () => {
+    // A first turn's permission question is what a scene shows waiting; answering it would hide it.
+    const base = ['--agent', 'claude', '--cwd', os.tmpdir(), '--project', 'contoso-web', '--out', path.join(os.tmpdir(), 'out.json')];
+    expect(() => parseArgs([...base, '--answer-yes'])).toThrow(/--answer-yes answers the reply to a --paste-file/);
+    expect(parseArgs([...base, '--paste-file', path.join(os.tmpdir(), 'note.txt'), '--answer-yes']).answerYes).toBe(true);
+  });
+
   it('is entered on the paste engine\'s own clock', () => {
     // The web demo plays the recording from the paste to the Enter, so a capture that waited
     // another span than the engine would record a Send the desktop never makes.

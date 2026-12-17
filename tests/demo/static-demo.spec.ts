@@ -3213,6 +3213,39 @@ for (const { scene, cycles } of CHOREOGRAPHED_SCENES) {
   });
 }
 
+// A browser keeps one localStorage per origin, so a frame opens on what the last frame of the site
+// stored. artifacts-canvas clicks Select and waits for it to light, and a frame that started with
+// Select stored turned it off instead and posted kangentic-demo-error, every other boot on
+// kangentic.com. demo/boot.js clears the renderer's `kng-` keys at boot. Each Artifacts scene is
+// booted here as a still, which plays its pose and stores the tool it left lit, and then again
+// under loop=1 in the same page, which has to play a whole cycle.
+const ARTIFACTS_SCENES = CHOREOGRAPHED_SCENES.filter((entry) => entry.scene.name.startsWith('artifacts-'));
+
+test('the registry carries the Artifacts scenes that boot twice in one browser', () => {
+  // Vacuity guard: one of them has to leave a tool stored, or the second boot proves nothing.
+  expect(ARTIFACTS_SCENES.some((entry) => JSON.stringify(entry.scene.choreography).includes('artifact-tool-select'))).toBe(true);
+});
+
+for (const { scene } of ARTIFACTS_SCENES) {
+  test(`view=${scene.name} boots twice in a row in one browser`, async ({ page }) => {
+    test.setTimeout(firstCycleTimeoutMs(scene) + 45_000);
+    const getUnexpectedErrors = collectUnexpectedErrors(page);
+    await setChoreographyRate(page, CHOREOGRAPHY_TEST_RATE);
+    await gotoScene(page, { view: scene.name, embed: '1' });
+    if (JSON.stringify(scene.choreography).includes('artifact-tool-select')) {
+      await expect.poll(() => page.evaluate(() => window.localStorage.getItem('kng-artifact-tool')), {
+        message: 'the still played its pose and left Select stored',
+      }).toBe('select');
+    }
+    await gotoScene(page, { view: scene.name, embed: '1', loop: '1' });
+    const root = page.locator('html');
+    await expect(root).toHaveAttribute('data-demo-choreography', 'playing', { timeout: 15_000 });
+    await expect(root).toHaveAttribute('data-demo-cycles', '1', { timeout: firstCycleTimeoutMs(scene) });
+    await expect(root).not.toHaveAttribute('data-demo-choreography', 'stopped');
+    expect(getUnexpectedErrors()).toEqual([]);
+  });
+}
+
 type HostScrollProof = 'a scroll in the frame' | 'the canvas focused';
 
 /** What a cycle did inside a frame hosted half on screen, counted by an init script in the frame. */

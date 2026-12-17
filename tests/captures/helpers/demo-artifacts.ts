@@ -69,6 +69,36 @@ export function loadDemoArtifacts(artifactsDir: string = DEMO_ARTIFACTS_DIR): Re
   return artifacts;
 }
 
+/**
+ * Each version's still as main rendered it in the preview the capture recorded against
+ * (scripts/capture-demo-sessions.mjs, writeArtifactStills), keyed `id:version` as the mock's
+ * `localArtifacts.still` reads them. They sit outside the artifact's folder, which the capture
+ * replaces whole. An artifact with stills has one for every version it lists, and none for a
+ * version it does not, so a still never shows another save's picture.
+ */
+export const DEMO_ARTIFACT_STILLS_DIR = path.join(DEMO_FIXTURES_DIR, 'artifact-stills');
+
+export function loadDemoArtifactStills(artifacts: Record<string, DemoArtifact>, stillsDir: string = DEMO_ARTIFACT_STILLS_DIR): Record<string, Buffer> {
+  const stills: Record<string, Buffer> = {};
+  if (!fs.existsSync(stillsDir)) return stills;
+  for (const entry of fs.readdirSync(stillsDir, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const recorded = artifacts[entry.name];
+    if (!recorded) throw new Error(`${path.join(stillsDir, entry.name)} holds stills for an artifact nothing recorded`);
+    // A JPEG, as main draws a still (src/main/artifacts/local/artifact-still.ts).
+    const listed = new Set(recorded.artifact.versions.map((version) => `v${version.number}.jpg`));
+    const found = fs.readdirSync(path.join(stillsDir, entry.name)).sort();
+    for (const name of found) {
+      if (!listed.has(name)) throw new Error(`${path.join(stillsDir, entry.name, name)} is a still for a version ${entry.name} does not list`);
+      stills[`${entry.name}:${name.slice(1, -'.jpg'.length)}`] = fs.readFileSync(path.join(stillsDir, entry.name, name));
+    }
+    for (const name of listed) {
+      if (!found.includes(name)) throw new Error(`${entry.name} has stills but none for ${name.slice(0, -'.jpg'.length)}; run "node scripts/capture-demo-sessions.mjs --only artifact-send --artifact-stills"`);
+    }
+  }
+  return stills;
+}
+
 /** The folder each on-disk folder is served under: the segment the Artifacts view builds for it. */
 export function servedSegments(artifact: LocalArtifact): Record<string, string> {
   const segments: Record<string, string> = {};

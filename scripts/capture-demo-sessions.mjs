@@ -62,6 +62,9 @@
  *   node scripts/capture-demo-sessions.mjs --root <dir>     scratch root (default: the home directory;
  *                                                            the clones land at ~\work\... and ~\oss\...)
  *   node scripts/capture-demo-sessions.mjs --wsl <distro>   the distro a `linux` repo records in
+ *   node scripts/capture-demo-sessions.mjs --artifact-stills
+ *                                                            draw the recorded artifacts' stills again
+ *                                                            in the running /preview, with no agent turn
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -72,6 +75,8 @@ import { importTsModule } from './lib/bundle-ts-module.mjs';
 import { buildScaffoldRepo, stageScaffoldRefresh } from './lib/demo-scaffold-repo.mjs';
 import { prepareMcpCapture, prepareWorkflowAgentCapture } from './lib/demo-mcp-capture.mjs';
 import { applyRecordedChanges, excludeFromGit } from './lib/demo-browser-send.mjs';
+import { artifactNotesPayload, claudeHistoryFile, pendingPromptOf, placeArtifact, sceneSendInput, spaceVersionsByTurn, typedSendInput, writePayloadFile } from './lib/demo-artifact-send.mjs';
+import { evaluateInPreview } from './lib/preview-bridge.mjs';
 import { HOST_IDENTITY } from './lib/demo-sanitizer.js';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -85,6 +90,7 @@ const argv = process.argv.slice(2);
 const readFlag = (name) => { const index = argv.indexOf(name); return index === -1 ? null : argv[index + 1]; };
 const only = readFlag('--only');
 const skipExisting = argv.includes('--skip-existing');
+const artifactStillsOnly = argv.includes('--artifact-stills');
 // The scratch clones live under the recording user's HOME at the same relative paths the sample
 // install gives them (~\work\contoso-web, ~\oss\spring-petclinic). Every CLI prints the working
 // directory somewhere, several as a tilde path and full-screen TUIs truncated to a column, and a
@@ -235,6 +241,37 @@ function browserSendEntries() {
 }
 
 /**
+ * The artifact sends: notes from the Artifacts view, each asking the task's agent for the next
+ * version of the canvas its recording saved, in the manifest's order. They run in one
+ * conversation, so each resumes the conversation the one before it left, and its reply is cut on
+ * its first save (`stopWhen`), the way the first turn was: a save from the rig's own terminal is in
+ * no turn main knows, so each later save would make another version.
+ */
+function artifactSendEntries() {
+  return (manifest.artifactSends ?? []).map((send, index) => {
+    const source = manifest.captures.find((capture) => capture.file === send.recording);
+    if (!source || !source.mcp || !source.artifact) throw new Error(`[matrix] artifactSends names ${send.recording}, which is no artifact recording in the manifest`);
+    if (!send.scene === !send.note) throw new Error(`[matrix] ${send.file} names its note by a scene that adds it or as typed text, one of the two`);
+    return {
+      kind: 'artifactSend',
+      ...send,
+      order: index,
+      agent: 'claude',
+      mode: source.mode,
+      mcp: true,
+      artifact: true,
+      claudeSettings: source.claudeSettings,
+      prompt: '',
+      min: 5,
+      idle: 6,
+      timeout: send.timeout ?? 600,
+      stopWhen: send.stopWhen,
+      answerYes: true,
+    };
+  });
+}
+
+/**
  * Put a session's recorded edits back on a freshly reset tree, so a resumed conversation finds the
  * code it says it wrote (scripts/lib/demo-browser-send.mjs).
  */
@@ -340,6 +377,129 @@ function withoutRigExit(historyText) {
   if (exitIndex > 0 && lines[exitIndex - 1].includes('local-command-caveat')) drop.add(exitIndex - 1);
   if (lines[exitIndex + 1] && lines[exitIndex + 1].includes('<local-command-stdout>')) drop.add(exitIndex + 1);
   return lines.filter((_, index) => !drop.has(index)).join('\n');
+}
+
+/**
+ * The conversation the artifact sends resume, as it was before the first of them: they run in one
+ * conversation, each on the one the last left, so it is put back once, after the matrix.
+ */
+const artifactSendHistory = { file: null, original: null };
+
+/** The design guide the preview's Settings hold, or the default, as main reads it for a note. */
+async function previewDesignGuide(port) {
+  const stored = await evaluateInPreview(port, 'window.electronAPI.config.get().then((config) => (config.artifacts || {}).designGuide ?? null)');
+  const guides = await importTsModule(path.join(repoRoot, 'src', 'shared', 'artifacts', 'design-guide.ts'));
+  return guides.designGuideText(stored);
+}
+
+/**
+ * Each version's still as main renders it for the Timeline's cards (a JPEG, artifact-still.ts),
+ * beside the recording. The preview's store holds the record under its own task: the one an agent
+ * just saved, or the committed recording placed there (--artifact-stills).
+ */
+async function writeArtifactStills(mcp, artifactId) {
+  const record = JSON.parse(fs.readFileSync(path.join(fixturesDir, 'artifacts', artifactId, 'artifact.json'), 'utf-8'));
+  const outDir = path.join(fixturesDir, 'artifact-stills', artifactId);
+  fs.rmSync(outDir, { recursive: true, force: true });
+  fs.mkdirSync(outDir, { recursive: true });
+  for (const version of record.versions) {
+    const dataUrl = await evaluateInPreview(mcp.port, `window.electronAPI.localArtifacts.still(${JSON.stringify(mcp.previewTaskId)}, ${JSON.stringify(artifactId)}, ${JSON.stringify(mcp.projectId)}, ${version.number})`, 120_000);
+    const match = typeof dataUrl === 'string' ? dataUrl.match(/^data:image\/jpeg;base64,(.+)$/) : null;
+    if (!match) throw new Error(`[matrix] the preview drew no JPEG still for v${version.number} (${typeof dataUrl === 'string' ? dataUrl.slice(0, 24) : String(dataUrl)})`);
+    fs.writeFileSync(path.join(outDir, `v${version.number}.jpg`), Buffer.from(match[1], 'base64'));
+  }
+  console.error(`[matrix] ${record.versions.length} still(s) written to ${outDir}`);
+}
+
+/**
+ * --artifact-stills: the stills drawn again from the committed recording, with no agent turn. The
+ * last send's entry names the task and artifact; the record is placed as it was read back.
+ */
+async function redrawArtifactStills(entry, root) {
+  let mcp = null;
+  try {
+    mcp = await prepareMcpCapture({ repoRoot, dataset, entry, root });
+    placeArtifact({ fixtureFolder: path.join(fixturesDir, 'artifacts', entry.artifactId), storeRoot: mcp.artifactStoreRoot, previewTaskId: mcp.previewTaskId });
+    await writeArtifactStills(mcp, entry.artifactId);
+    return 0;
+  } catch (error) {
+    console.error(`[matrix] ${entry.artifactId} stills: ${error.message ?? error}`);
+    return 'stills';
+  } finally {
+    if (mcp) await mcp.cleanup().catch((error) => console.error(`[matrix] cleanup failed (${error.message ?? error})`));
+  }
+}
+
+/**
+ * One artifact send (artifactSendEntries): the conversation resumed in its task's worktree against
+ * a seeded preview holding the recording so far, the note pasted as main pastes it, and the version
+ * the agent saved read back with its still. Returns the matrix's status code.
+ */
+async function runArtifactSend(entry, root) {
+  const session = dataset.findDemoSession(entry.sessionId);
+  const task = session && dataset.DEMO_ALL_TASKS.find((candidate) => candidate.id === session.taskId);
+  if (!task || !task.worktree_folder) {
+    console.error(`[matrix] ${entry.file}: ${entry.sessionId}'s task has no worktree to resume in`);
+    return 'prepare';
+  }
+  const worktree = path.join(root, '.kangentic', 'worktrees', task.worktree_folder);
+  const historyFile = claudeHistoryFile(os.homedir(), worktree, entry.captureSessionId);
+  if (!fs.existsSync(historyFile)) {
+    console.error(`[matrix] ${entry.file}: no conversation ${entry.captureSessionId} in Claude's history for ${worktree}; re-recording the first turn is the owner's call`);
+    return 'no conversation';
+  }
+  if (artifactSendHistory.file === null) {
+    artifactSendHistory.file = historyFile;
+    artifactSendHistory.original = fs.readFileSync(historyFile);
+  }
+  const historyText = withoutRigExit(fs.readFileSync(historyFile, 'utf-8'));
+  fs.writeFileSync(historyFile, historyText);
+
+  const fixtureFolder = path.join(fixturesDir, 'artifacts', entry.artifactId);
+  const previous = JSON.parse(fs.readFileSync(path.join(fixtureFolder, 'artifact.json'), 'utf-8'));
+  const newest = Math.max(...previous.versions.map((version) => version.number));
+  if (newest !== entry.version) {
+    console.error(`[matrix] ${entry.file}: the note is on v${entry.version}, and the recording so far ends at v${newest}; record the sends in order`);
+    return 'prepare';
+  }
+  let mcp = null;
+  let payloadFile = null;
+  try {
+    const input = entry.scene
+      ? await sceneSendInput(repoRoot, entry.scene)
+      : await typedSendInput(repoRoot, entry.artifactId, entry.note, entry.version);
+    if (input.artifactId !== entry.artifactId || input.version !== entry.version) {
+      throw new Error(`[matrix] ${entry.file}: the view sent notes on ${input.artifactId} v${input.version}, not ${entry.artifactId} v${entry.version}`);
+    }
+    mcp = await prepareMcpCapture({ repoRoot, dataset, entry, root });
+    const { placed, folder } = placeArtifact({ fixtureFolder, storeRoot: mcp.artifactStoreRoot, previewTaskId: mcp.previewTaskId, pendingPrompt: pendingPromptOf(input) });
+    // The guide rides a conversation's first note, and a column's message that names it.
+    const guide = historyText.includes('<design_guide>') ? null : await previewDesignGuide(mcp.port);
+    const payload = await artifactNotesPayload({ repoRoot, placed, artifactFolder: folder, input, guide });
+    payloadFile = writePayloadFile(payload, `${entry.sessionId}-${entry.order}`);
+    console.error(`[matrix] ${entry.file}: payload\n${payload}`);
+    const code = await runCapture(entry, mcp.cwd, [...mcp.args, '--resume', entry.captureSessionId, '--paste-file', payloadFile.payloadPath]);
+    if (code !== 0) return code;
+    const recording = JSON.parse(fs.readFileSync(path.join(fixturesDir, entry.file), 'utf-8'));
+    if (recording.stopReason !== 'stop-when' || !recording.paste) throw new Error(`[matrix] ${entry.file}: the reply ended on ${recording.stopReason}, not on its save`);
+    const turnMs = recording.durationMs - recording.paste.enterAtMs;
+    const { DEMO_FRAME_CLOCK_MS } = await importTsModule(path.join(repoRoot, 'tests', 'captures', 'scenes.ts'));
+    await mcp.writeArtifact(path.join(fixturesDir, 'artifacts'), DEMO_FRAME_CLOCK_MS, (saved, frameClockMs) => spaceVersionsByTurn(previous, saved, frameClockMs, turnMs));
+    await writeArtifactStills(mcp, entry.artifactId);
+    return 0;
+  } catch (error) {
+    console.error(`[matrix] ${entry.file}: ${error.message ?? error}`);
+    return 'artifact';
+  } finally {
+    if (payloadFile) payloadFile.remove();
+    if (mcp) {
+      try {
+        await mcp.cleanup();
+      } catch (error) {
+        console.error(`[matrix] ${entry.file}: cleanup failed (${error.message ?? error}); the next mcp capture retries it`);
+      }
+    }
+  }
 }
 
 /** Run a program in the `--wsl` distro, its output returned, or streamed when `inherit` is set. */
@@ -565,6 +725,8 @@ function runCapture(entry, cwd, extraArgs = []) {
   if (entry.timeout) args.push('--timeout', String(entry.timeout));
   if (entry.stopAfter) args.push('--stop-after', String(entry.stopAfter));
   if (entry.stopWhen) args.push('--stop-when', entry.stopWhen);
+  // An artifact send's reply copies and edits files, which Claude asks the owner about.
+  if (entry.answerYes) args.push('--answer-yes');
   // The user's answer to the reply's choices, typed once the first turn ends.
   if (entry.followUp) args.push('--follow-up', entry.followUp);
   if (entry.min) args.push('--min', String(entry.min));
@@ -641,9 +803,10 @@ const entries = [
   ...derivedTerminalEntries(),
   ...derivedResumeEntries(),
   ...browserSendEntries(),
+  ...artifactSendEntries(),
   ...workflowAgentEntries(),
 ];
-console.error(`[matrix] ${entries.filter((entry) => entry.kind === 'session').length} sessions (${manifest.captures.length} in the manifest, the rest tiled variants), ${entries.filter((entry) => entry.kind === 'spawn').length} spawn boots, ${entries.filter((entry) => entry.kind === 'terminal').length} terminal boots, ${entries.filter((entry) => entry.kind === 'resume').length} resume boots, ${entries.filter((entry) => entry.kind === 'send').length} browser sends`);
+console.error(`[matrix] ${entries.filter((entry) => entry.kind === 'session').length} sessions (${manifest.captures.length} in the manifest, the rest tiled variants), ${entries.filter((entry) => entry.kind === 'spawn').length} spawn boots, ${entries.filter((entry) => entry.kind === 'terminal').length} terminal boots, ${entries.filter((entry) => entry.kind === 'resume').length} resume boots, ${entries.filter((entry) => entry.kind === 'send').length} browser sends, ${entries.filter((entry) => entry.kind === 'artifactSend').length} artifact sends`);
 
 const refreshed = new Set();
 const results = [];
@@ -655,6 +818,7 @@ for (const entry of entries) {
     results.push({ file: entry.file, status: 'skipped' });
     continue;
   }
+  if (artifactStillsOnly && entry.kind !== 'artifactSend') continue;
   const spec = manifest.repos[entry.project];
   if (spec.linux && !wslDistro) {
     console.error(`[matrix] ${entry.file}: ${entry.project} records in a WSL distro; name it with --wsl <distro>. Skipped`);
@@ -684,6 +848,17 @@ for (const entry of entries) {
   }
   await resetRepo(repo);
   console.error(`\n[matrix] ${entry.file}: ${entry.agent} on ${entry.project}${entry.kind === 'session' ? '' : ` (${entry.kind} boot)`}`);
+  if (entry.kind === 'artifactSend') {
+    const lastSend = entry.order === (manifest.artifactSends ?? []).length - 1;
+    if (artifactStillsOnly && !lastSend) {
+      results.push({ file: entry.file, status: 'skipped (--artifact-stills draws from the last send)' });
+      continue;
+    }
+    const code = artifactStillsOnly ? await redrawArtifactStills(entry, cwd) : await runArtifactSend(entry, cwd);
+    results.push({ file: entry.file, status: code === 0 ? 'captured' : `failed (${code})` });
+    await resetRepo(repo);
+    continue;
+  }
   // A resume records against the history file with the rig's /exit dropped, and the original goes
   // back byte for byte afterwards, which also undoes whatever the resume appended: the committed
   // trails and transcripts were derived from that file.
@@ -770,6 +945,9 @@ for (const entry of entries) {
   results.push({ file: entry.file, status: code === 0 ? 'captured' : `failed (${code})` });
   await resetRepo(repo);
 }
+
+// The committed trails came from the conversation as it was before the artifact sends resumed it.
+if (artifactSendHistory.file) fs.writeFileSync(artifactSendHistory.file, artifactSendHistory.original);
 
 console.error('\n[matrix] summary');
 for (const result of results) console.error(`  ${result.status.padEnd(12)} ${result.file}`);

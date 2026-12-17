@@ -128,6 +128,29 @@
     };
   })();
 
+  // ---------------------------------------------------------------- the app's own storage
+  // The renderer keeps a few choices in localStorage under `kng-` keys (the canvas tool, a Browser
+  // pane's annotation bar corner, the resolved theme). On the desktop that is one person's window.
+  // Here every frame of one origin shares it, so a frame would open on what the last frame left:
+  // artifacts-canvas clicks Select and waits for it to light, and a frame that started with Select
+  // already stored turned it off instead and posted an error, every other boot. Each frame is the
+  // sample install opened fresh, so those keys go before the renderer reads them. Only `kng-` keys:
+  // the frame is cross-origin to the site, but a page that serves it on its own origin keeps its own.
+  // tests/unit/demo-renderer-storage.test.ts holds every renderer key to the prefix.
+  (function forgetAppStorage() {
+    try {
+      var storage = window.localStorage;
+      var keys = [];
+      for (var index = 0; index < storage.length; index++) {
+        var key = storage.key(index);
+        if (key !== null && key.indexOf('kng-') === 0) keys.push(key);
+      }
+      keys.forEach(function (key) { storage.removeItem(key); });
+    } catch (error) {
+      // Storage the browser blocks holds nothing a frame could open on.
+    }
+  })();
+
   // Hand-maintained mirror of ThemeMode in src/shared/types.ts. Nothing ties the two
   // together, so a theme added there has to be added here or ?theme=<id> is refused.
   var APP_THEMES = ['dark', 'light', 'rust', 'clay',

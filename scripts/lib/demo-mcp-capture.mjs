@@ -406,13 +406,19 @@ export async function prepareMcpCapture({ repoRoot, dataset, entry, root }) {
   }
   // taskKeys maps each preview task id to the dataset key it was seeded from.
   const previewTaskId = Object.entries(seeded.projects[0].taskKeys).find(([, key]) => key === recordedTask.id)?.[0];
+  const projectId = seeded.projects[0].projectId;
   const writeArtifact = entry.artifact
-    ? (outDir, frameClockMs) => writeSavedArtifact({ port, root, entry, projectId: seeded.projects[0].projectId, previewTaskId, datasetTaskId: recordedTask.id, outDir, frameClockMs })
+    ? (outDir, frameClockMs, rebase = rebaseArtifactTimes) => writeSavedArtifact({ port, root, entry, projectId, previewTaskId, datasetTaskId: recordedTask.id, outDir, frameClockMs, rebase })
     : undefined;
   return {
     cwd: worktree,
     args: ['--mcp-config', launch.mcpConfigPath, '--settings', launch.settingsPath, '--scratch-root', root],
     writeArtifact,
+    // Where an artifact send places the recording so far (scripts/lib/demo-artifact-send.mjs).
+    port,
+    projectId,
+    previewTaskId,
+    artifactStoreRoot: path.join(root, '.kangentic', 'artifacts'),
     cleanup: release,
   };
 }
@@ -455,11 +461,13 @@ export function rebaseArtifactTimes(record, frameClockMs) {
  * The artifact the recorded agent saved, read back for the web build: its `artifact.json` and
  * every version folder, from the project's `.kangentic/artifacts/` where the save wrote them.
  * The task id becomes the dataset's, and every text file gets the recording's rewrite. Exactly
- * one artifact with a version is expected; anything else fails the entry. Writes
+ * one artifact with a version is expected; anything else fails the entry. Its times go through
+ * `rebase`: one offset for a first save (rebaseArtifactTimes), one recorded turn per version for an
+ * artifact send (spaceVersionsByTurn in demo-artifact-send.mjs). Writes
  * `<outDir>/<artifactId>/`, replacing what an earlier recording left there. Runs before the
  * cleanup, whose project removal deletes `.kangentic/`.
  */
-async function writeSavedArtifact({ port, root, entry, projectId, previewTaskId, datasetTaskId, outDir, frameClockMs }) {
+async function writeSavedArtifact({ port, root, entry, projectId, previewTaskId, datasetTaskId, outDir, frameClockMs, rebase }) {
   if (!Number.isFinite(frameClockMs)) throw new Error('[mcp] an artifact read back needs the frame clock its times are moved to');
   if (!previewTaskId) throw new Error('[mcp] the seeded board did not report the recorded task\'s id');
   const listed = await evaluateInPreview(port, `window.electronAPI.localArtifacts.list(${JSON.stringify(previewTaskId)}, ${JSON.stringify(projectId)})`);
@@ -469,7 +477,7 @@ async function writeSavedArtifact({ port, root, entry, projectId, previewTaskId,
   const source = path.join(root, '.kangentic', 'artifacts', previewTaskId, artifactId);
   const record = JSON.parse(fs.readFileSync(path.join(source, 'artifact.json'), 'utf-8'));
   const sanitizer = buildSanitizer({ project: entry.project, cwd: root });
-  const artifact = rebaseArtifactTimes(sanitizeDeep({ ...record, taskId: datasetTaskId }, sanitizer), frameClockMs);
+  const artifact = rebase(sanitizeDeep({ ...record, taskId: datasetTaskId }, sanitizer), frameClockMs);
   const target = path.join(outDir, artifactId);
   fs.rmSync(target, { recursive: true, force: true });
   let fileCount = 0;

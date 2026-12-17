@@ -23,7 +23,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { buildSync, transformSync, type BuildOptions } from 'esbuild';
-import { bakeBoardHtml, bakedFaceStyle, demoArtifactToken, loadDemoArtifacts, servedSegments } from '../tests/captures/helpers/demo-artifacts';
+import { bakeBoardHtml, bakedFaceStyle, demoArtifactToken, loadDemoArtifacts, loadDemoArtifactStills, servedSegments } from '../tests/captures/helpers/demo-artifacts';
 import { buildDemoPreConfig, buildDemoSceneRowScripts, buildDemoSendFrameScripts, DEMO_PROJECTS, DEMO_SCENE_TASKS, shippedKnowledgeGraph } from '../tests/captures/helpers/demo-dataset';
 import { buildCellWidthTable, loadDemoChanges, loadDemoEnds, loadDemoHistory, loadDemoMessageTrails, loadDemoOpenFrames, loadDemoPeeks, loadDemoPeekTimelines, loadDemoRecordings, loadDemoScrollback, loadDemoSendFrames, loadDemoTiledFrames, loadDemoTranscripts, readLiveTailMs, type DemoRecordingEntry, type DemoSendEntry } from '../tests/captures/helpers/demo-scrollback';
 // The cap main keeps per session, so a replayed trail slices exactly as a pushed one does.
@@ -150,6 +150,22 @@ function planArtifactAssets(base: string, files: PlannedAsset[]): Record<string,
 }
 
 /**
+ * Each recorded version's still (loadDemoArtifactStills), emitted as a file of its own under a
+ * hashed name, and the URL by `id:version` the mock's `localArtifacts.still` answers with. An
+ * `<img>` takes the URL as it takes main's data URL, and no frame carries the pictures in its seed.
+ */
+function planArtifactStills(base: string, files: PlannedAsset[]): Record<string, string> {
+  const stills: Record<string, string> = {};
+  for (const [key, bytes] of Object.entries(loadDemoArtifactStills(loadDemoArtifacts()))) {
+    const fileName = hashedName(`artifact-stills/${key.replace(':', '-v')}.jpg`, bytes);
+    files.push({ fileName, source: bytes });
+    stills[key] = `${base}${fileName}`;
+  }
+  console.log(`[demo] artifact stills emitted: ${Object.keys(stills).length}`);
+  return stills;
+}
+
+/**
  * A content hash in the file name, as Vite gives its own chunks. GitHub Pages caches every file
  * for ten minutes, and a visitor mid-session across a release must never pair a new seed with an
  * old recording: a recording replays only into the grid its seed describes, and a stale one
@@ -251,6 +267,7 @@ function planDemoAssets(version: string, base: string): { scripts: string[]; fil
   }
   console.log(`[demo] guest pages emitted: ${Object.keys(guestPages).length}`);
   const artifactViewers = planArtifactAssets(base, files);
+  const artifactStills = planArtifactStills(base, files);
   // Each scene-only row's recorded sessions, one classic script per row (demo-dataset.ts,
   // buildDemoSceneRowScripts), which the seed leaves out. demo/boot.js writes a row's script into
   // the page ahead of the seed only on a frame whose scene names the row, so no other frame loads
@@ -288,7 +305,7 @@ function planDemoAssets(version: string, base: string): { scripts: string[]; fil
   const demoFonts = { faces: fontFaces, stacks: DEMO_FONT_STACKS, terminalLineHeight: DEMO_TERMINAL_LINE_HEIGHT };
   console.log(`[demo] fonts emitted: ${fontFaces.length} faces, ${fontFaces.filter((face) => face.awaited).length} awaited before ready`);
   const scripts = [
-    { name: 'demo-scenes.js', source: buildScenesScript(version, sceneRowScripts, `window.__demoRecordings = ${JSON.stringify(index)};\nwindow.__demoGuestPages = ${JSON.stringify(guestPages)};\nwindow.__demoSendFrameScripts = ${JSON.stringify(sendFrameScripts)};\nwindow.__demoFonts = ${JSON.stringify(demoFonts)};\nwindow.__mockArtifactViewers = ${JSON.stringify(artifactViewers)};\n`) },
+    { name: 'demo-scenes.js', source: buildScenesScript(version, sceneRowScripts, `window.__demoRecordings = ${JSON.stringify(index)};\nwindow.__demoGuestPages = ${JSON.stringify(guestPages)};\nwindow.__demoSendFrameScripts = ${JSON.stringify(sendFrameScripts)};\nwindow.__demoFonts = ${JSON.stringify(demoFonts)};\nwindow.__mockArtifactViewers = ${JSON.stringify(artifactViewers)};\nwindow.__mockArtifactStills = ${JSON.stringify(artifactStills)};\n`) },
     { name: 'demo-boot.js', source: readFileSync(BOOT_SCRIPT_PATH, 'utf8') },
     { name: 'demo-webview.js', source: readFileSync(WEBVIEW_SHIM_PATH, 'utf8') },
     { name: 'mock-electron-api.js', source: readFileSync(MOCK_SCRIPT_PATH, 'utf8') },

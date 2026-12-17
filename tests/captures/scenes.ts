@@ -30,11 +30,12 @@
  * completed-task report reaches main's assembler, whose import chain is Node-safe and side-effect
  * free. tests/unit/scene-registry.test.ts pins the shape.
  */
-import { DEMO_AGENT_OVERRIDES, DEMO_COLUMN_MODELS, DEMO_COMMAND_TERMINAL_EARLIER, DEMO_KNOWLEDGE_GRAPH, DEMO_LANES_BY_PROJECT, DEMO_KNOWLEDGE_GRAPH_NODE_TOTAL, DEMO_KNOWLEDGE_GRAPH_STATUS, DEMO_PROJECTS, DEMO_REDIS_ROWS, PROJECT_BOUTIQUE, PROJECT_CONTOSO, PROJECT_PETCLINIC, PROJECT_REDIS, SESSION_REDIS_EXPIRE, TASK_REDIS_EXPIRE, TASK_REDIS_SLOWLOG, SAMPLE_INSTALL_RAIL_WIDTH_PX, SESSION_API_CLIENT, SESSION_CONTOSO_TERMINAL, SESSION_EMPTY_STATES, SESSION_INTEGRATION, SESSION_MIDDLEWARE, SESSION_RATE_LIMIT, SESSION_VALIDATE, SESSION_WEBSOCKET, DEMO_SUBSCRIPTIONS_ARTIFACT, TASK_SUBSCRIPTIONS_LAYOUT, TASK_API_CLIENT, TASK_API_ERRORS, TASK_AUTH, TASK_INTEGRATION, TASK_LOGGING, TASK_MIDDLEWARE, TASK_RATE_LIMIT, TASK_SCHEMA, TASK_VALIDATE, TASK_WEBSOCKET, demoLaneId } from './helpers/demo-dataset';
+import { DEMO_AGENT_OVERRIDES, DEMO_COLUMN_MODELS, DEMO_COMMAND_TERMINAL_EARLIER, DEMO_KNOWLEDGE_GRAPH, DEMO_LANES_BY_PROJECT, DEMO_KNOWLEDGE_GRAPH_NODE_TOTAL, DEMO_KNOWLEDGE_GRAPH_STATUS, DEMO_PROJECTS, DEMO_REDIS_ROWS, PROJECT_BOUTIQUE, PROJECT_CONTOSO, PROJECT_PETCLINIC, PROJECT_REDIS, SESSION_REDIS_EXPIRE, TASK_REDIS_EXPIRE, TASK_REDIS_SLOWLOG, SAMPLE_INSTALL_RAIL_WIDTH_PX, SESSION_API_CLIENT, SESSION_CONTOSO_TERMINAL, SESSION_EMPTY_STATES, SESSION_INTEGRATION, SESSION_MIDDLEWARE, SESSION_RATE_LIMIT, SESSION_VALIDATE, SESSION_WEBSOCKET, DEMO_SUBSCRIPTIONS_ARTIFACT, artifactAsOfVersion, TASK_SUBSCRIPTIONS_LAYOUT, TASK_API_CLIENT, TASK_API_ERRORS, TASK_AUTH, TASK_INTEGRATION, TASK_LOGGING, TASK_MIDDLEWARE, TASK_RATE_LIMIT, TASK_SCHEMA, TASK_VALIDATE, TASK_WEBSOCKET, demoLaneId } from './helpers/demo-dataset';
 import { DEMO_COMPLETED_TASK_CHANGES, DEMO_COMPLETED_TASK_ID, DEMO_COMPLETED_TASK_REPORT } from './helpers/demo-task-report';
 import { DEMO_BROWSER_ANNOTATION_DRAFT } from './helpers/demo-browser-annotations';
 import { ADD_NOTE_FIELD } from '../../demo/add-note';
 import { DEFAULT_CONFIG } from '../../src/shared/types';
+import { summarizeLocalArtifact } from '../../src/shared/artifacts/local-artifacts';
 import { DEMO_FONT_STACKS, DEMO_TERMINAL_LINE_HEIGHT } from '../../scripts/lib/demo-fonts.mjs';
 import announcementsFeed from '../../announcements.json';
 import contosoHistory from './fixtures/demo/history/contoso-web.json';
@@ -360,6 +361,19 @@ const SUBSCRIPTIONS_ARTIFACTS_OPEN_TASKS = [{
   id: TASK_SUBSCRIPTIONS_LAYOUT,
   detail_view_state: JSON.stringify({ artifactsOpen: true, artifactsSelected: DEMO_SUBSCRIPTIONS_ARTIFACT.id }),
 }];
+
+/**
+ * The subscriptions canvas as its first turn saved it: the artifacts-canvas scene opens on v1, so
+ * the card lists that record too, as main's index would have read then.
+ */
+const SUBSCRIPTIONS_ARTIFACT_V1 = artifactAsOfVersion(DEMO_SUBSCRIPTIONS_ARTIFACT, 1);
+const SUBSCRIPTIONS_ARTIFACTS_OPEN_TASKS_V1 = [{
+  ...SUBSCRIPTIONS_ARTIFACTS_OPEN_TASKS[0],
+  local_artifacts: [summarizeLocalArtifact(SUBSCRIPTIONS_ARTIFACT_V1)],
+}];
+
+/** The Timeline's slider at a stop, 0 being v1, which each arrow the cycle presses waits for. */
+const timelineAt = (stop: number) => `[data-testid="artifact-timeline-slider"][aria-valuenow="${stop}"]`;
 
 /** The artifacts-canvas scene's window, maximized so the canvas is most of the frame. */
 function subscriptionsWindowWorkspace() {
@@ -1415,7 +1429,7 @@ const SETTINGS_TABS_SCENES: Record<string, { ready: string; alt: string; focus?:
   // When moved to Done set to Delete, then the cut, and back to Keep behind it.
   artifacts: {
     ready: '[data-testid="setting-row-artifacts.onDone"]',
-    alt: 'Settings on the Artifacts tab: an Artifact versions card whose one row chooses whether a task\'s artifacts are kept or deleted when it is moved to Done.',
+    alt: 'Settings on the Artifacts tab: a Design agent card left on Task\'s agent, a Design guide card holding the text every drawing agent gets, and an Artifact versions card whose one row chooses whether a task\'s artifacts are kept or deleted when it is moved to Done.',
     choreography: [
       pickSetting(settingRadio('artifacts.onDone', 'Delete'), 2000),
       { cut: true },
@@ -1992,9 +2006,10 @@ export const SCENES: Record<string, SceneDefinition> = {
     description: 'A maximized task window on its Artifacts view, opened on the canvas its Claude Code session saved with kangentic_artifact_save. The canvas holds a table layout and a cards layout for the subscriptions page, and the view opens at 100 percent on the first, Option A: Table, with the cards board below it. The task and session are scene-only rows (rows), and the canvas is the recorded save, served beside the real viewer page the web build emits. Live, the pointer picks Select, boxes the table board\'s search field and status chips, types a note and presses Enter, which puts it in the notes bar at the foot of the canvas as note 1 and sends nothing. That is the pose a still paints. The cut removes the note and puts the tool back on Draw.',
     alt: 'A task window open on its Artifacts view: a table layout for a subscriptions page, its search field and status chips boxed as mark 1, and the note for that mark in the bar at the foot of the canvas.',
     rows: [TASK_SUBSCRIPTIONS_LAYOUT],
-    tasks: SUBSCRIPTIONS_ARTIFACTS_OPEN_TASKS,
+    tasks: SUBSCRIPTIONS_ARTIFACTS_OPEN_TASKS_V1,
     config: { workspaceByProject: { [PROJECT_CONTOSO]: subscriptionsWindowWorkspace() } },
-    seeds: { __mockLocalArtifacts: { [TASK_SUBSCRIPTIONS_LAYOUT]: [DEMO_SUBSCRIPTIONS_ARTIFACT] } },
+    // The record as of v1, so the view opens on the canvas the first turn saved.
+    seeds: { __mockLocalArtifacts: { [TASK_SUBSCRIPTIONS_LAYOUT]: [SUBSCRIPTIONS_ARTIFACT_V1] } },
     ready: '[data-testid="artifact-viewer-webview"] iframe[data-demo-viewer-state="laid-out"]',
     focus: '[data-testid="artifact-viewer-frame"]',
     choreography: [
@@ -2008,6 +2023,38 @@ export const SCENES: Record<string, SceneDefinition> = {
       { cut: true },
       { click: '[data-testid="artifact-note-remove"]' },
       { click: '[data-testid="artifact-tool-draw"]', waitFor: '[data-testid="artifact-tool-draw"][aria-pressed="true"]' },
+    ],
+  },
+  // The same canvas with every version its session saved: v1 from the first turn, then v2 and v3,
+  // each saved by a turn the matrix recorded by resuming the conversation and pasting the note the
+  // way Send delivers it (manifest artifactSends). So each later version's Prompt is the note that
+  // asked for it, written by main's own send path, and each card's picture is main's still of that
+  // version. The cycle opens the Timeline, steps back to v1 and forward to v2, and opens v2's
+  // Prompt, which is the pose. It then closes the Prompt, steps to v3 and closes the Timeline,
+  // which is where the view opens. Nothing is written, so there is no cut.
+  'artifacts-timeline': {
+    name: 'artifacts-timeline',
+    reach: 'boot',
+    description: 'A maximized task window on its Artifacts view, opened on the subscriptions canvas its Claude Code session saved three times: the first turn drew v1, and two later turns, each answering a note sent from the view, saved v2 and v3. The task and session are scene-only rows (rows), and every version is the recorded save, served beside the real viewer page. Live, the pointer opens the Timeline, which starts on v3 with a card per version, steps back to v1 and forward to v2 with the arrow keys, the canvas following each stop, and opens v2\'s Prompt, the note that asked for it. That is the pose a still paints. The cycle then closes the Prompt, steps to v3 and closes the Timeline.',
+    alt: 'A task window\'s Artifacts view with the Timeline open on v2 of a subscriptions layout: a slider over three versions with a picture of each, and the note that asked for v2.',
+    rows: [TASK_SUBSCRIPTIONS_LAYOUT],
+    tasks: SUBSCRIPTIONS_ARTIFACTS_OPEN_TASKS,
+    config: { workspaceByProject: { [PROJECT_CONTOSO]: subscriptionsWindowWorkspace() } },
+    seeds: { __mockLocalArtifacts: { [TASK_SUBSCRIPTIONS_LAYOUT]: [DEMO_SUBSCRIPTIONS_ARTIFACT] } },
+    ready: '[data-testid="artifact-viewer-webview"] iframe[data-demo-viewer-state="laid-out"]',
+    focus: '[data-testid="artifact-viewer-frame"]',
+    choreography: [
+      { hover: '[data-testid="artifacts-view-timeline"]', ms: 700 },
+      { click: '[data-testid="artifacts-view-timeline"]', waitFor: timelineAt(2), ms: 1400 },
+      { key: 'ArrowLeft', waitFor: timelineAt(1), ms: 1200 },
+      { key: 'ArrowLeft', waitFor: timelineAt(0), ms: 1600 },
+      { key: 'ArrowRight', waitFor: timelineAt(1), ms: 1000 },
+      { click: '[data-testid="artifact-timeline-prompt-toggle"]', waitFor: '[data-testid="artifact-timeline-prompt-toggle"][aria-expanded="true"]', ms: 1400 },
+      { pose: true },
+      { hover: '[data-testid="artifact-timeline-prompt-text"]', ms: 1800 },
+      { click: '[data-testid="artifact-timeline-prompt-toggle"]', waitFor: '[data-testid="artifact-timeline-prompt-toggle"][aria-expanded="false"]', ms: 700 },
+      { key: 'ArrowRight', waitFor: timelineAt(2), ms: 1000 },
+      { click: '[data-testid="artifacts-view-timeline"]', waitFor: '[data-testid="artifacts-view-timeline"][aria-pressed="false"]' },
     ],
   },
 

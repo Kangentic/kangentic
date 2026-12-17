@@ -7,11 +7,27 @@
   "versions": [
     {
       "number": 1,
-      "savedAt": "2026-11-09T11:59:00.000Z",
+      "savedAt": "2026-11-09T11:57:35.261Z",
       "bytes": 23455
+    },
+    {
+      "number": 2,
+      "savedAt": "2026-11-09T11:58:25.239Z",
+      "bytes": 23455,
+      "prompt": [
+        "Keep the status chips but move the search to the right"
+      ]
+    },
+    {
+      "number": 3,
+      "savedAt": "2026-11-09T11:59:00.000Z",
+      "bytes": 24308,
+      "prompt": [
+        "Make the past due rows stand out"
+      ]
     }
   ],
-  "nextVersion": 2,
-  "createdAt": "2026-11-09T11:59:00.000Z",
+  "nextVersion": 4,
+  "createdAt": "2026-11-09T11:57:35.261Z",
   "updatedAt": "2026-11-09T11:59:00.000Z"
 }
