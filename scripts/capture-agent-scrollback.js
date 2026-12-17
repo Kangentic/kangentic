@@ -52,7 +52,9 @@
  *          --read-only              (claude only) the read-only launch a workflow's own agent gets:
  *                                   the read and search tools, Kangentic's server as the only one,
  *                                   and no Claude in Chrome
- *          --scratch-root <dir>     the scratch clone when --cwd is a worktree inside it, so the
+ *          --add-dir <dir>          (claude only, repeatable, not with --wsl) a folder the agent may
+ *                                   read without asking, as the desktop's --add-dir
+ *          --scratch-root <dir>    the scratch clone when --cwd is a worktree inside it, so the
  *                                   sanitizer rewrites the clone to the project's home and the
  *                                   worktree keeps its own path under it
  *          --wsl <distro>           (claude only) run the agent inside that WSL distro, as a Linux
