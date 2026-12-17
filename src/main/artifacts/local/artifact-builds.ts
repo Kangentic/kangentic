@@ -64,8 +64,9 @@ export function noteBuildSave(projectId: string, taskId: string, artifactId: str
 /**
  * Fix the artifact's open build, so the next save makes a new version. Called when
  * notes or Edit reach an agent: they ask for a new version, and an agent that takes
- * a message mid-turn (Claude Code queues it into the running turn) would otherwise
- * overwrite the version the notes were written on.
+ * a message mid-turn (Claude Code takes it with the running turn's next tool result,
+ * or runs it as the next turn when no tool call is left) would otherwise overwrite
+ * the version the notes were written on.
  */
 export function closeArtifactBuild(projectId: string, taskId: string, artifactId: string): void {
   openBuilds.delete(buildKey(projectId, taskId, artifactId));

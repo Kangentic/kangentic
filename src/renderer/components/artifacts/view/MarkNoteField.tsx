@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, type KeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useLingui } from '@lingui/react/macro';
 import { fitTextarea } from '../../dialogs/task-detail/changes/LineCommentField';
 import type { ViewerMarkPlaces } from '../../../../shared/artifacts/artifact-viewer-protocol';
@@ -35,8 +35,17 @@ export function MarkNoteField({ number, pending, places, text, onText, moving, c
 
   // The field draws once the canvas says where its mark is, so it waits for that too.
   const placed = place !== null;
+  // A save reloads the page, which clears its marks until the view sends them again, so the mark
+  // is missing from a place read or two (#1482). The field stays through that, hidden where it
+  // was: unmounted, it lost the caret and pulled the keyboard back from wherever it had gone.
+  const [drawn, setDrawn] = useState(placed);
+  if (placed && !drawn) setDrawn(true);
+  // Each new mark takes the keyboard once. Its place coming back after a reload is not a new mark.
+  const focusedKeyRef = useRef(0);
   useEffect(() => {
-    if (placed && focusKey > 0) textareaRef.current?.focus();
+    if (!placed || focusKey === 0 || focusedKeyRef.current === focusKey) return;
+    focusedKeyRef.current = focusKey;
+    textareaRef.current?.focus();
   }, [focusKey, placed]);
 
   // Placed after every render: its height follows its text, and its mark moves with the canvas.
@@ -78,11 +87,11 @@ export function MarkNoteField({ number, pending, places, text, onText, moving, c
     }
   };
 
-  if (!place) return null;
+  if (!drawn) return null;
   return (
     <div
       ref={rootRef}
-      className={`absolute z-10 flex w-[280px] max-w-[calc(100%-16px)] items-end gap-2 rounded-lg border border-edge-input bg-surface-raised px-2.5 py-1.5 shadow-lg ${moving ? 'pointer-events-none opacity-0' : ''}`}
+      className={`absolute z-10 flex w-[280px] max-w-[calc(100%-16px)] items-end gap-2 rounded-lg border border-edge-input bg-surface-raised px-2.5 py-1.5 shadow-lg ${moving || !placed ? 'pointer-events-none opacity-0' : ''}`}
       data-testid="artifact-mark-note"
     >
       <span

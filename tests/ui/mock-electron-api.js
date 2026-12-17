@@ -1364,7 +1364,14 @@
   // The Publish buttons the page reported through showPublishButtons, as main keeps them per window.
   var artifactPublishButtonsShown = [];
   var artifactPublishEndedListeners = [];
+  // No agent turn ends in a browser: a spec ends a send's build with
+  // __mockEndArtifactBuild({ projectId, taskId, artifactId, sessionId }), the push main sends once
+  // the turn that read the send ends (artifact-answer-turns.ts).
+  var artifactBuildEndedListeners = [];
   if (typeof window !== 'undefined') {
+    window.__mockEndArtifactBuild = function (event) {
+      artifactBuildEndedListeners.slice().forEach(function (listener) { listener(event); });
+    };
     window.__mockLiveLinkEscape = function (webContentsId) {
       liveLinkEscapeListeners.slice().forEach(function (listener) { listener(webContentsId); });
     };
@@ -3165,6 +3172,12 @@
         artifactPublishEndedListeners.push(callback);
         return function () {
           artifactPublishEndedListeners = artifactPublishEndedListeners.filter(function (listener) { return listener !== callback; });
+        };
+      },
+      onBuildEnded: function (callback) {
+        artifactBuildEndedListeners.push(callback);
+        return function () {
+          artifactBuildEndedListeners = artifactBuildEndedListeners.filter(function (listener) { return listener !== callback; });
         };
       },
       importFile: async function (taskId, input, projectId) {

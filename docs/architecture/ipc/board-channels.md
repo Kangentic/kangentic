@@ -22,6 +22,8 @@ sources:
     title: notifyProjectListChanged, which pushes project:listChanged
   - resource: src/main/ipc/handlers/local-artifacts.ts
     title: The local artifact channels
+  - resource: src/main/artifacts/local/artifact-answer-turns.ts
+    title: Which turn end answers a send, behind artifacts:buildEnded
 ---
 # Board IPC channels
 
@@ -115,7 +117,7 @@ sources:
 | `attachment:getDataUrl` | invoke | Get data URL for display |
 | `attachment:open` | invoke | Open attachment in the system default application. Resolves to `''` on success or an error string the renderer surfaces as a toast; races a timeout so the invoke is always answered, and reveals the file in the file manager when no default app handles it |
 
-## Local artifacts (25 channels)
+## Local artifacts (26 channels)
 A task's local artifacts (#1370), read from and deleted on the machine the project's files live on (the host for an SSH project). An invoke that reads or changes a task's artifacts names the project it was made in as its last argument. Handlers in `src/main/ipc/handlers/local-artifacts.ts`; see [Artifact tools](../../integrations/mcp-server/artifact-tools.md).
 
 | Channel | Pattern | Purpose |
@@ -131,6 +133,7 @@ A task's local artifacts (#1370), read from and deleted on the machine the proje
 | `artifacts:publishing` | invoke | The task's Publishes still running, `{ artifactId, version }[]`. Main holds them, so a window opened later or reloaded shows the spinner |
 | `artifacts:showPublishButtons` | invoke | A window reports the Publish buttons it shows, as `projectId:taskId:artifactId:version` keys (`publishButtonKey`), the whole set each time (`src/main/artifacts/local/publish-buttons-shown.ts`). Main reads it when a Publish ends. A reload, crash or close clears the window's set |
 | `artifacts:publishEnded` | on | Event: a Publish ended. `{ projectId, taskId, artifactId, version, artifactName, taskTitle, buttonShown, outcome, url?, failure? }`, with `taskTitle` null when the task is gone, `buttonShown` true when a visible, unminimized window shows that version's Publish button (a task popped out to its own window counts, so a page that lands there raises no toast), with `failure` one of `no-link` (the turn that read the request ended with no link), `agent-exited`, `timed-out` or `not-saved`. Sent to every window, and only the main window toasts it (`publish-toasts.ts`). On `published` the link is already in `artifact.json` as `published` and `artifacts:changed` follows |
+| `artifacts:buildEnded` | on | Event: the turn that read a send's notes or Edit ended, `{ projectId, taskId, artifactId, sessionId }`, saved or not (`src/main/artifacts/local/artifact-answer-turns.ts`). Main reads it off the agent's own hook events, because Claude takes a paste with the running turn's next tool result, or runs it as the next turn when no tool call is left, so the first Stop after a send is not always its answer. The view ends its building state only when the session and artifact match, and shows "The agent's turn ended without saving a version." when no new version came. Sent to every window |
 | `artifacts:newCanvas` | invoke | Make an artifact with one blank board as its v1, for the overview's New canvas card, and return it |
 | `artifacts:still` | invoke | The picture an artifact's card shows, or one version's for the Timeline, as a JPEG data URL, or null for one with nothing to draw (a PDF, a sound, a plain file). Drawn once per save in a page nobody sees and kept in memory, never on disk |
 | `artifacts:copy-picture` | invoke | Copy image, from the right-click menu of a card, a Timeline card or a selection on the canvas, or a board's Copy button: one board of a version or of the Original, drawn out of sight at the board's own width (a page at 1280) and put on the clipboard as a PNG in main. An optional crop, a selection's box in board pixels, cuts the copy to that part with a 16px margin. Kept nowhere. Returns false when there is nothing to draw or the page did not finish |

@@ -291,6 +291,8 @@ interface BackgroundPasteInput {
    * `automation` when unset.
    */
   source?: 'automation' | 'held-message';
+  /** The paste's Enter went in (`PasteOptions.onEntered`). */
+  onEntered?: (at: number) => void;
 }
 
 async function runBackgroundPaste(
@@ -417,6 +419,7 @@ async function runBackgroundPaste(
       source: `${input.source ?? 'automation'}:${input.taskId.slice(0, 8)}`,
       signal,
       automated: true,
+      ...(input.onEntered ? { onEntered: input.onEntered } : {}),
     });
     report('unconfirmed');
   } catch (error) {

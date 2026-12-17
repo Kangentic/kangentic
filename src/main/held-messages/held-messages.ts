@@ -60,6 +60,31 @@ import { isExpiredRecapSession } from '../automations/turn-end/recap-turns';
  * the task's log rows with the task (`TaskRepository.delete`).
  */
 
+/**
+ * Who hears that a paste of held messages went into an agent's input (its Enter
+ * went in), with the held rows it carried. The Artifacts view's answer tracker
+ * reads it: notes held for an agent still starting reach the agent here, not when
+ * they were sent (#1482).
+ */
+type HeldPasteEnteredListener = (sessionId: string, rowIds: readonly string[]) => void;
+const heldPasteEnteredListeners = new Set<HeldPasteEnteredListener>();
+
+export function onHeldPasteEntered(listener: HeldPasteEnteredListener): () => void {
+  heldPasteEnteredListeners.add(listener);
+  return () => heldPasteEnteredListeners.delete(listener);
+}
+
+function heldPasteEntered(sessionId: string, rowIds: readonly string[]): void {
+  for (const listener of heldPasteEnteredListeners) {
+    try {
+      listener(sessionId, rowIds);
+    } catch (error) {
+      // A listener's failure must not fail the paste, whose Enter already went in.
+      heldMessagesReporter.report(error, { tags: { stage: 'held_paste_entered_listener' } });
+    }
+  }
+}
+
 /** What a hold answers its producer. */
 export type HoldOutcome =
   | { status: 'held'; displayId: number; rowId: string }
@@ -480,6 +505,7 @@ export function pasteHeldAfterTurn(context: IpcContext, claim: HeldClaim, sessio
     sessionId,
     message: claim.text,
     onOutcome: (report) => settleClaimFromReport(claim, report, { flushOnRelease: true }),
+    onEntered: () => heldPasteEntered(sessionId, claim.ids),
     source: 'held-message',
   });
 }
@@ -592,6 +618,7 @@ export function flushHeldIfLive(
       sessionId: session.id,
       message: claim.text,
       onOutcome: (report) => settleClaimFromReport(claim, report, { flushOnRelease: false }),
+      onEntered: () => heldPasteEntered(session.id, claim.ids),
       acceptHeld: options.acceptHeld,
       source: 'held-message',
     });

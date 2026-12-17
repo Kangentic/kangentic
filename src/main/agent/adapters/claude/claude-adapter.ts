@@ -553,10 +553,12 @@ export class ClaudeAdapter implements AgentAdapter {
   readonly runtime: AdapterRuntimeStrategy = {
     // Its Stop hook reaches the engine as an Idle event.
     reportsTurnEnd: true,
-    // A paste while a turn runs is queued (a `queue-operation enqueue` and a
-    // `queued_command` attachment in the transcript) and taken at the next tool
-    // boundary of that same turn. The MCP send tool and the phone have pasted
-    // into a busy Claude this way since #529.
+    // A paste while a turn runs is queued (a `queue-operation enqueue`) and taken
+    // with the next tool result of that same turn (a `queued_command` attachment).
+    // With no tool call left, the turn stops and Claude runs the paste as the next
+    // turn (a plain user line, `promptSource: "queued"`). One Design agent session
+    // did both on kangentic.com #188 (`artifact-answer-turns.ts`). The MCP send tool
+    // and the phone have pasted into a busy Claude this way since #529.
     pasteQueuesMidTurn: true,
     activity: ActivityDetection.hooks(),
     statusFile: {

@@ -122,14 +122,16 @@ tool to turn it off, and dragging moves the canvas.
 
 The field at the bottom is for the artifact as a whole. Paste or drop pictures into it, and each
 becomes a note of its own. Your notes stack above the field, and a click on one moves the view to its
-mark.
+mark. While a mark's field is open with nothing typed in it, text you send from the bottom field
+becomes that mark's note.
 
 **Send**, Enter or Ctrl+Enter sends everything in one message, with a picture of the board and its
 marks. The fields clear at once, so you can write the next note while the agent works. Several sends
 reach it in order. Notes you have not sent are kept when you close the task or restart Kangentic.
 
 If the agent is paused, your notes wait until it resumes. If it is still starting, it gets them once
-it is up.
+it is up. Notes sent while the agent is busy reach it in the turn it is in, or start its next turn.
+The version menu shows the version on its way until the turn that read them ends.
 
 ## Edit
 
