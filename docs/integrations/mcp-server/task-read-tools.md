@@ -237,7 +237,7 @@ This tool has no live overlay, so the `live` period prints the line too.
 
 Get session metrics for a specific task or across all tasks. Across all tasks, each row starts with the task's `#N`, so the agent can follow one up.
 
-Cost and agent runtime are the completed task view's: each conversation's running total read once, then added across conversations, so a resumed task is not counted once per `--resume` (see the `sessions` table in [Session tables](../../database/session-tables.md#sessions-table)). With a `taskId`, the runtime line reads `Agent runtime`. Cost includes the task's Design agent (#1453), and when more than one agent spent, the line splits it: `Cost: $11.2400 (Main $1.20, Design $10.04)`, the parts named Main, Isolated and Design as on the Usage tab's Agents card. `data.agents` carries those rows. A task report that cannot be read leaves the plain Cost line and is reported.
+Cost and agent runtime are the completed task view's: each conversation's running total read once, then added across conversations, so a resumed task is not counted once per `--resume` (see the `sessions` table in [Session tables](../../database/session-tables.md#sessions-table)). With a `taskId`, the runtime line reads `Agent runtime`. Cost includes the task's Design agent (#1453), and when more than one agent spent, the line splits it: `Cost: $11.1600 (Main $1.0400, Isolated $0.0800, Design $10.0400)`, the parts named Main, Isolated and Design as on the Usage tab's Agents card. `data.agents` carries those rows. A task report that cannot be read leaves the plain Cost line and is reported.
 
 With a `taskId`, the response also carries `bySubagentType`: the task's Task-tool
 subagent fan-out from `conversation_turn_usage`, one row per subagent type with its
