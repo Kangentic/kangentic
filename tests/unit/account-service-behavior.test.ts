@@ -1684,6 +1684,55 @@ describe('AccountService.refreshUsage', () => {
         expect(await accountService.refreshUsage(own.id)).toBe(false);
         expect(reports.map((entry) => entry.slice(0, 3))).toEqual([['usage-read-empty', AGENT, { kind: 'default', reason: 'no-cache' }]]);
         expect(repository.getById(own.id)?.lastUsage).toEqual(GOOD);
+        // Stored before the source was recorded: nothing can say whether the home had a cache.
+        expect(reports[0][4]).toEqual({ reading_source: 'unknown', agent_cli_version: 'unknown' });
+      });
+
+      // Sentry DESKTOP-4E on 0.73.1: a no-cache report with no facts, from an account whose stored
+      // reading may have come only from a running session's report, which proves no cache. Such a
+      // home is still reported: on Claude Code 2.1.352 the first `/usage` run writes the cache.
+      const VERSION = { resolveCliVersion: async () => '2.1.319 (Claude Code)' };
+
+      function readsThen(firstReads: Array<RateLimitWindow[]>): () => Promise<RateLimitWindow[] | null> {
+        const queue = [...firstReads];
+        return async () => {
+          const next = queue.shift();
+          if (next) return next;
+          throw new EmptyUsageReadError('no-cache');
+        };
+      }
+
+      it('says the readings were all live, with the CLI version, when only a live report stored one', async () => {
+        const accountService = folderService(folderSupport({ readIdleUsage: noCache }), VERSION);
+        const own = accountService.ensureDefaultAccount(AGENT)!;
+        accountService.recordUsage([{ ...sevenDay(5, NOW + 86_400), accountId: own.id }]);
+
+        expect(await accountService.refreshUsage(own.id)).toBe(false);
+        expect(reports).toHaveLength(1);
+        const [problem, agent, facts, , tags] = reports[0];
+        expect([problem, agent, facts]).toEqual(['usage-read-empty', AGENT, { kind: 'default', reason: 'no-cache' }]);
+        expect(tags).toEqual({ reading_source: 'live', agent_cli_version: '2.1.319' });
+      });
+
+      it('says an idle read had found a cache when one stored the last reading', async () => {
+        const accountService = folderService(folderSupport({ readIdleUsage: readsThen([[sevenDay(5, NOW + 86_400)]]) }), VERSION);
+        const own = accountService.ensureDefaultAccount(AGENT)!;
+
+        expect(await accountService.refreshUsage(own.id)).toBe(true);
+        expect(await accountService.refreshUsage(own.id)).toBe(false);
+        expect(reports).toHaveLength(1);
+        expect(reports[0][4]).toEqual({ reading_source: 'idle', agent_cli_version: '2.1.319' });
+      });
+
+      it('still says idle when live reports came after the idle read', async () => {
+        const accountService = folderService(folderSupport({ readIdleUsage: readsThen([[sevenDay(5, NOW + 86_400)]]) }), VERSION);
+        const own = accountService.ensureDefaultAccount(AGENT)!;
+
+        expect(await accountService.refreshUsage(own.id)).toBe(true);
+        accountService.recordUsage([{ ...sevenDay(40, NOW + 86_400), accountId: own.id }]);
+        expect(await accountService.refreshUsage(own.id)).toBe(false);
+        expect(reports).toHaveLength(1);
+        expect(reports[0][4]).toEqual({ reading_source: 'idle', agent_cli_version: '2.1.319' });
       });
     });
 

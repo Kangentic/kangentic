@@ -1267,6 +1267,14 @@ export class AccountService {
    * the home before the CLI's first usage fetch (an API-key login, a CLI that has not shown its
    * usage yet), so it is logged and not reported: Sentry DESKTOP-4E took that state for a fault
    * and reported it on every launch. Once the account had a reading, losing the cache is reported.
+   * A running session's report stores a reading too, so a stored reading does not prove an idle read
+   * ever found a cache in the home. The report says which kind of reading the home had
+   * (`reading_source`): `idle` when an idle read once found a cache there, `live` when only
+   * sessions' reports were stored, `unknown` for readings from before that was recorded. Sentry
+   * DESKTOP-4E's 0.73.1 `no-cache` event could not say which, nor the CLI's version. A `live` home
+   * is still reported: measured on Claude Code 2.1.352 (Linux, task #1494), a subscription home
+   * signed in fresh, with no cache, held one after the first `claude -p /usage` run. The read is
+   * itself the first usage fetch, so a run that worked and left no cache is a fault in any home.
    *
    * A stale cache is also how a plan that ran out reads (task #1279), so it runs a check turn
    * first, at most once per 15 minutes (`checkPlanWhenInDoubt`). The read waits for it, up to
@@ -1317,8 +1325,10 @@ export class AccountService {
    * Sentry DESKTOP-4E event had no way to say it: how a failed run ended (a timeout, an offline
    * moment and a CLI too old for a flag looked the same), how old a stale cache was (one that never
    * refreshes, or one that missed a pass), and the CLI's version (a plan whose windows are all null
-   * could not be told from a release that changed what it writes), and what the plan check after a
-   * stale read did. A reason that names its own cause has no tags, and looks up no version.
+   * could not be told from a release that changed what it writes), what the plan check after a
+   * stale read did, and for a missing cache whether an idle read had ever found one in the home
+   * (`reading_source`: a home whose readings all came from live reports, or a cache that went). A
+   * reason that names its own cause has no tags, and looks up no version.
    */
   private async emptyUsageTags(
     account: AgentAccount,
@@ -1338,6 +1348,11 @@ export class AccountService {
         };
       case 'no-windows':
         return { agent_cli_version: await this.cliVersionTagOf(account.agent) };
+      case 'no-cache':
+        return {
+          reading_source: this.dependencies.repository.usageSourceOf(account.id) ?? 'unknown',
+          agent_cli_version: await this.cliVersionTagOf(account.agent),
+        };
       default:
         return {};
     }
@@ -1437,7 +1452,7 @@ export class AccountService {
     // changed, and a kept line would contradict the absent set it is stored beside.
     const stored = (this.dependencies.repository.getById(accountId)?.lastUsage ?? [])
       .filter((window) => !absentWindowIds?.includes(window.id));
-    this.dependencies.repository.updateUsage(accountId, keepFullWindows(stored, windows, this.nowSeconds()), absentWindowIds);
+    this.dependencies.repository.updateUsage(accountId, keepFullWindows(stored, windows, this.nowSeconds()), absentWindowIds, 'idle');
     this.changed();
     return true;
   }
@@ -1782,7 +1797,7 @@ export class AccountService {
       const absent = account.absentWindowIds ?? [];
       const stillAbsent = absent.filter((id) => !reported.some((rateLimitWindow) => rateLimitWindow.id === id));
       if (sameUsage(previous, next) && stillAbsent.length === absent.length) continue;
-      this.dependencies.repository.updateUsage(accountId, next, stillAbsent.length === absent.length ? undefined : stillAbsent);
+      this.dependencies.repository.updateUsage(accountId, next, stillAbsent.length === absent.length ? undefined : stillAbsent, 'live');
       changed.push(accountId);
     }
     if (changed.length > 0) this.changed();
