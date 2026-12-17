@@ -92,6 +92,7 @@ describe('kangentic_rename_workflow', () => {
     const response = await handleRenameWorkflow({ workflow: workflow.id, title: 'Release 0.73.1' }, commandContext);
 
     expect(response).toMatchObject({ success: true, message: 'Renamed "Release 0.74.0" to "Release 0.73.1".' });
+    expect(response.data).toEqual({ id: workflow.id, title: 'Release 0.73.1', previousTitle: 'Release 0.74.0' });
     expect(storedTitle(workflow.id)).toBe('Release 0.73.1');
     expect(emit.mock.calls.map(([event]) => event.projectId)).toContain('home');
   });
@@ -105,6 +106,15 @@ describe('kangentic_rename_workflow', () => {
       expect(response.error).toMatch(/title is required|A workflow needs a name/);
     }
     expect(storedTitle(workflow.id)).toBe('Usage budgets');
+  });
+
+  it('lets a workflow take its own name in another case, since it is not its own namesake', async () => {
+    const workflow = service.createWorkflow('home', { title: 'Release 0.74.0' });
+
+    const response = await handleRenameWorkflow({ workflow: workflow.id, title: 'release 0.74.0' }, commandContext);
+
+    expect(response.success).toBe(true);
+    expect(storedTitle(workflow.id)).toBe('release 0.74.0');
   });
 
   it('refuses another workflow\'s name in any case, which would leave neither reachable by title', async () => {

@@ -43,6 +43,7 @@ import {
   setTaskRoute,
   startWorkflow,
   unlinkTasks,
+  workflowTitleKey,
   type LinkEndSelector,
   type NeverStartedDeletion,
   type PlannedTaskInput,
@@ -535,9 +536,9 @@ export const handleRenameWorkflow: CommandHandler = async (params, context) => {
     const workflow = workflowParam(params, context);
     const title = stringParam(params, 'title', true).trim();
     if (!title) throw new WorkflowRequestError('A workflow needs a name.');
-    const wanted = title.toLowerCase();
+    const wanted = workflowTitleKey(title);
     const namesake = new WorkflowRepository(context.getProjectDb()).listAll()
-      .find((other) => other.id !== workflow.id && other.title.trim().toLowerCase() === wanted);
+      .find((other) => other.id !== workflow.id && workflowTitleKey(other.title) === wanted);
     if (namesake) {
       throw new WorkflowRequestError(`Another workflow here is already named "${namesake.title}". Pick another name, or rename that one first.`);
     }
