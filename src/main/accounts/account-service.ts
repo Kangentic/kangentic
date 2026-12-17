@@ -1350,6 +1350,7 @@ export class AccountService {
         return { agent_cli_version: await this.cliVersionTagOf(account.agent) };
       case 'no-cache':
         return {
+          // The row's `usage_source`, with a reading of unknown origin sent as `unknown`.
           reading_source: this.dependencies.repository.usageSourceOf(account.id) ?? 'unknown',
           agent_cli_version: await this.cliVersionTagOf(account.agent),
         };

@@ -88,6 +88,16 @@ export interface AgentAccountInsert {
 /** What stored an account's usage reading: an idle read of the agent's own cache, or a running session's report. */
 export type AccountUsageSource = 'idle' | 'live';
 
+/**
+ * The `usage_source` assignment `updateUsage` adds for each source. SQLite reads the right-hand
+ * side from the row as it was before the update, so `live` lands only on a row that held no reading
+ * and no source.
+ */
+const USAGE_SOURCE_SET: Record<AccountUsageSource, string> = {
+  idle: ", usage_source = 'idle'",
+  live: ", usage_source = CASE WHEN usage_source IS NULL AND last_usage_at IS NULL THEN 'live' ELSE usage_source END",
+};
+
 /** What a sign-in read stores on a row. */
 export interface AgentAccountIdentityUpdate {
   email: string | null;
@@ -232,12 +242,7 @@ export class AgentAccountRepository {
    * idle read that came before. Left out, the column keeps its value.
    */
   updateUsage(id: string, windows: RateLimitWindow[], absentWindowIds?: readonly string[], source?: AccountUsageSource): void {
-    // SQLite reads the right-hand sides from the row as it was before this update.
-    const sourceSet = source === 'idle'
-      ? ", usage_source = 'idle'"
-      : source === 'live'
-        ? ", usage_source = CASE WHEN usage_source IS NULL AND last_usage_at IS NULL THEN 'live' ELSE usage_source END"
-        : '';
+    const sourceSet = source === undefined ? '' : USAGE_SOURCE_SET[source];
     if (absentWindowIds === undefined) {
       this.database()
         .prepare(`UPDATE agent_accounts SET last_usage_json = ?, last_usage_at = ?${sourceSet} WHERE id = ?`)

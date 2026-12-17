@@ -725,8 +725,8 @@ found one yet. `unknown` means the readings predate the column. DESKTOP-4E's 0.7
 Code 2.1.352 in a Linux container (task #1494), a subscription home signed in fresh had no cache,
 and held one after the first `claude -p /usage --no-session-persistence --safe-mode` run. The idle
 read is itself the first usage fetch on a subscription login, so a run that exited 0 and left no
-cache is a fault whatever the home's readings were. Not measured on Windows or macOS. An account whose sign-in read says
-it has no subscription (`no-subscription`) is not read for idle usage at all, because such a login
+cache is a fault whatever the home's readings were. Not measured on Windows or macOS.
+An account whose sign-in read says it has no subscription (`no-subscription`) is not read for idle usage at all, because such a login
 has no plan windows. A Claude cache whose
 windows are all null is `no-windows`. A cache with some null windows is a reading, and names the
 null ones absent (`absentWindowIds`): the plan does not have them (see "The adapter contract"). One whose `utilization` names none

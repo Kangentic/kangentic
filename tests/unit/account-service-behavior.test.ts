@@ -1689,7 +1689,7 @@ describe('AccountService.refreshUsage', () => {
       });
 
       // Sentry DESKTOP-4E on 0.73.1: a no-cache report with no facts, from an account whose stored
-      // reading may have come only from a running session's report, which proves no cache. Such a
+      // reading may have come only from a running session's report, which says nothing of a cache. Such a
       // home is still reported: on Claude Code 2.1.352 the first `/usage` run writes the cache.
       const VERSION = { resolveCliVersion: async () => '2.1.319 (Claude Code)' };
 
