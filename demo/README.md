@@ -214,13 +214,33 @@ on that message. Ready fires only once the scene's `ready` element exists (a res
 mounts a beat after the swimlanes, and a page lifting its poster on the message must not see the
 board without the window the caption describes). The boot has 20 seconds to get there before it
 shows the error card, because a Changes scene on a slow machine can need more than 10 seconds.
-A page must not hide the frame with `opacity: 0` while it waits, and should hide it under a cover
-instead. An Artifacts scene is ready once the viewer page has heard every board report its height
-(`laid-out`, `src/artifact-viewer/viewer.ts`). Each board is a sandboxed frame with an opaque
-origin, and Chromium does not render such a frame under an `opacity: 0` ancestor. Its height
-reporter never fires, so `artifacts-canvas` and `artifacts-timeline` never report ready. Measured
-in the full Chromium build on 2026-12-17, with a host on another site: the same host at opacity 1
-readies both, and `task` readies at opacity 0 in 8 seconds.
+A page must not hide the frame with `opacity: 0` while it waits, and must not put a fully opaque
+element over it either. kangentic.com keeps a booting frame at `opacity: 0.01` and shows it on the
+ready message. An Artifacts scene is ready once the viewer page has heard every board report its
+height (`laid-out`, `src/artifact-viewer/viewer.ts`). Each board is a sandboxed frame with an opaque
+origin, and Chromium does not render such a frame under an `opacity: 0` ancestor or an opaque cover.
+Its height reporter never fires, so `artifacts-canvas` and `artifacts-timeline` never report ready.
+Measured in the full Chromium build on 2026-12-17, with a host on another site: the same host at
+opacity 1 readies both, and `task` readies at opacity 0 in 8 seconds. kangentic.com #192 measured
+opacity 0.01 readying `artifacts-canvas` in 6 seconds in Chromium 156, and an opaque cover stalling
+it as opacity 0 does. The viewer also sizes
+each board to its height only at `laid-out`, so every board below the first moves then. A
+choreography step that points at a board waits for it first (`ARTIFACT_VIEWER_LAID_OUT` in
+`tests/captures/scenes.ts`, held by `scene-registry.test.ts`). The table board, the one
+`artifacts-canvas` boxes, keeps its place through that, so today the wait guards a later point on a
+board below it rather than this scene's box.
+
+A page that sandboxes the frame must also allow it `focus-without-user-activation`. Chrome 158 and
+later refuse script focus in a sandboxed frame without it, so a scene that adds a note
+(`artifacts-canvas`) finds its field unfocused and posts `kangentic-demo-error`. kangentic.com's
+frames carry `sandbox="allow-scripts allow-same-origin allow-forms"`, `credentialless`,
+`referrerpolicy="no-referrer"` and `allow="focus-without-user-activation"`.
+The inline figures are also `inert` and loop (`loop=1`), and the full size dialog boots the scene
+once. `tests/demo/site-embed.spec.ts` boots every scene with a choreography in both shapes, the
+inline figure at 1600 by 1000 and the dialog at 2560 by 1251, on a host on another site, on
+Playwright's Chromium, which runs ahead of Chrome stable. It also boots `artifacts-canvas` with its board files held 1.5 seconds, and once
+without the `allow`, where it must fail on the unfocused field. When that last case starts
+passing, Chrome has changed the policy and the site can drop the attribute.
 
 `focus` is the rect around the scene's `focus`
 elements as fractions of the frame (`{ x, y, w, h }`), or null when the scene names none: a dialog

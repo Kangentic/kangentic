@@ -490,6 +490,18 @@ three things staying in step, and each is enforced rather than remembered.
   inside `.github/workflows/deploy-demo.yml` before the Pages deploy. The spec starts its static
   server from a worker fixture and never a file-level `beforeAll`, which would fix the shard cut
   at the file's midpoint (`tests/unit/ui-shard-plan.test.ts`).
+- **Test (behavior, CI):** `tests/demo/site-embed.spec.ts` boots every scene with a choreography
+  in a frame shaped like kangentic.com's (its `sandbox`, `credentialless`, `referrerpolicy` and
+  `allow="focus-without-user-activation"`, on a host on another site, held at opacity 0.01 until
+  ready), as an `inert` looping inline figure at 1600 by 1000 and as the full size dialog at 2560
+  by 1251, and fails on a frame that does not post
+  `kangentic-demo-ready`. It runs on Playwright's Chromium, ahead of Chrome stable, so a Chrome
+  change that breaks a scene on the site fails before a release whatever Chromium the desktop
+  ships. It boots `artifacts-canvas` with its board files held 1.5 seconds (v0.73.1's frame-fraction
+  drag fails that), and once without the `allow`, which must fail on the unfocused note field:
+  when that case passes, Chrome changed the policy and the site can drop the attribute.
+  `tests/unit/scene-registry.test.ts` fails a choreography that points at an Artifacts board
+  before a step waits for the viewer's `laid-out` (`ARTIFACT_VIEWER_LAID_OUT`).
 - **Test (behavior, CI):** `tests/demo/heap-budget.spec.ts` boots one board frame, still and
   looping, on a host page and fails when its JS heap after a forced GC passes a stated budget, the
   number kangentic.com caps its figures by. It reads through `demo/heap.mjs`, the same read

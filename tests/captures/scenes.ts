@@ -406,9 +406,21 @@ const SUBSCRIPTIONS_NOTE = 'Keep the status chips but move the search to the rig
  */
 const SUBSCRIPTIONS_BOX = { left: 48, top: 158, right: 860, bottom: 222 };
 
+/** The Artifacts view's viewer page: the iframe the webview stand-in makes (demo/webview-shim.js). */
+export const ARTIFACT_VIEWER_FRAME = '[data-testid="artifact-viewer-webview"] iframe';
+
+/**
+ * The viewer once every board has reported its height (`laid-out`, src/artifact-viewer/viewer.ts),
+ * which the shim copies onto its iframe. The viewer makes each board's frame at a default size and
+ * sizes it to its height only then, so every board below the first moves at that moment. A step
+ * pointing into the viewer waits for it first (tests/unit/scene-registry.test.ts), as a scene's
+ * `ready` does, so a point on any board lands where the board ends up.
+ */
+export const ARTIFACT_VIEWER_LAID_OUT = `${ARTIFACT_VIEWER_FRAME}[data-demo-viewer-state="laid-out"]`;
+
 /** A point on the subscriptions canvas's table board, through the viewer page to the board's frame. */
 function subscriptionsTableAt(x: number, y: number): ChoreographyElementPoint {
-  return { on: ['[data-testid="artifact-viewer-webview"] iframe', 'iframe[title="A. Table"]'], x, y };
+  return { on: [ARTIFACT_VIEWER_FRAME, 'iframe[title="A. Table"]'], x, y };
 }
 
 /**
@@ -2041,10 +2053,12 @@ export const SCENES: Record<string, SceneDefinition> = {
     config: { workspaceByProject: { [PROJECT_CONTOSO]: subscriptionsWindowWorkspace() } },
     // The record as of v1, so the view opens on the canvas the first turn saved.
     seeds: { __mockLocalArtifacts: { [TASK_SUBSCRIPTIONS_LAYOUT]: [SUBSCRIPTIONS_ARTIFACT_V1] } },
-    ready: '[data-testid="artifact-viewer-webview"] iframe[data-demo-viewer-state="laid-out"]',
+    ready: ARTIFACT_VIEWER_LAID_OUT,
     focus: '[data-testid="artifact-viewer-frame"]',
     choreography: [
-      { hover: '[data-testid="artifact-tool-select"]', ms: 700 },
+      // The box below is a point on a board, and the boards take their heights at the viewer's
+      // `laid-out`. A still plays to the pose before boot.js waits for `ready`, so this waits here.
+      { hover: '[data-testid="artifact-tool-select"]', waitFor: ARTIFACT_VIEWER_LAID_OUT, ms: 700 },
       { click: '[data-testid="artifact-tool-select"]', waitFor: '[data-testid="artifact-tool-select"][aria-pressed="true"]', ms: 700 },
       { drag: { from: subscriptionsTableAt(SUBSCRIPTIONS_BOX.left, SUBSCRIPTIONS_BOX.top), to: subscriptionsTableAt(SUBSCRIPTIONS_BOX.right, SUBSCRIPTIONS_BOX.bottom) }, waitFor: ADD_NOTE_FIELD, ms: 600 },
       { type: { into: ADD_NOTE_FIELD, text: SUBSCRIPTIONS_NOTE }, ms: 500 },
@@ -2072,7 +2086,7 @@ export const SCENES: Record<string, SceneDefinition> = {
     tasks: SUBSCRIPTIONS_ARTIFACTS_OPEN_TASKS,
     config: { workspaceByProject: { [PROJECT_CONTOSO]: subscriptionsWindowWorkspace() } },
     seeds: { __mockLocalArtifacts: { [TASK_SUBSCRIPTIONS_LAYOUT]: [DEMO_SUBSCRIPTIONS_ARTIFACT] } },
-    ready: '[data-testid="artifact-viewer-webview"] iframe[data-demo-viewer-state="laid-out"]',
+    ready: ARTIFACT_VIEWER_LAID_OUT,
     focus: '[data-testid="artifact-viewer-frame"]',
     choreography: [
       { hover: '[data-testid="artifacts-view-timeline"]', ms: 700 },

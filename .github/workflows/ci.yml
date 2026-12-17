@@ -295,10 +295,13 @@ jobs:
   # other check. deploy-demo.yml runs the same tier unsharded on the release path.
   #
   # PWTEST_SHARD_WEIGHTS levels the halves. Playwright cuts by test count, and the
-  # slow playback tests sit together late in static-demo.spec.ts: an even cut of
-  # run 44134798608's 335 tests is 410s against 812s, and 6:5 puts the cut where
-  # the seconds halve (607s and 614s, summed over what `--shard=1/2 --list` prints
-  # under each). Two things hold that up, and tests/unit/ui-shard-plan.test.ts
+  # slow playback tests sit together late in static-demo.spec.ts, after the 160
+  # quick site-frame boots of site-embed.spec.ts: an even cut of the 543 tests is
+  # 499s against 1514s, and 21:11 puts the cut where the seconds halve (1012s and
+  # 1002s, summed over what `--shard=1/2 --list` and `--shard=2/2 --list` print
+  # under it). The seconds are run 50128127273's per test, and a local Windows run's
+  # for site-embed.spec.ts, which CI had not run yet: re-derive them from CI's own
+  # logs once it has. Two things hold that up, and tests/unit/ui-shard-plan.test.ts
   # pins both. The variable is internal to Playwright (lib/cli/testActions.js), so
   # the test reads the installed copy for it. And static-demo.spec.ts starts its
   # server from a worker fixture, never a file-level beforeAll: Playwright cuts the
@@ -323,7 +326,7 @@ jobs:
         shardIndex: [1, 2]
         shardTotal: [2]
     env:
-      PWTEST_SHARD_WEIGHTS: '6:5'
+      PWTEST_SHARD_WEIGHTS: '21:11'
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
