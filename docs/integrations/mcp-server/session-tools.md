@@ -291,7 +291,7 @@ The answer is about a turn, not a state. An agent that is idle may not have star
 
 The Enter check covers the moment between a paste and the agent showing as working. In that moment the agent still reads idle with nothing pending, and its previous turn's end would otherwise pass. The wait times from the Enter, not from the paste's proof of submission, because that proof can come after a short turn has already ended.
 
-With `since` left out, the wait uses the time the caller's newest message to that agent went in. While the agent still runs, that is the message's Enter. After a restart, it is the message's `session_messages_sent` row, and with neither, it is the call's own start. The row is written once the paste proved it submitted, which can be after the turn it started has begun or even ended. So "send, then wait" catches a turn that ended before the wait began, and an agent that never started a turn keeps the wait going.
+With `since` left out, the wait uses the time the caller's newest message to that agent went in. It takes the earlier of that message's `session_messages_sent` row and the Enter of the last paste into the running session. The row is written once the paste proved it submitted, which can be after the turn it started has begun or even ended, so the Enter is the better time while the agent still runs. When a later message from someone else went in, the row is the earlier one. With no row from the caller, it is the call's own start. So "send, then wait" catches a turn that ended before the wait began, and an agent that never started a turn keeps the wait going.
 
 | `outcome` | Meaning |
 |-----------|---------|
@@ -311,7 +311,7 @@ One call waits at most 45 s, the ceiling `kangentic_browser_wait` measured again
 | `timeoutMs` | number | No | Longest wait in milliseconds. Default 30000, at most 45000. |
 | `project` | string | No | Project selector (name or UUID). Defaults to the URL-path project. |
 
-Returns one sentence, then a JSON block: `outcome`, `state` (the engine state at the answer, or `null` with no session), `sessionId`, `turnEndedAt` (UTC ISO 8601, or `null`), `turnStarted` (whether a turn began at or after `since`), `pendingSends` and `waitedMs`.
+Returns a short answer in words, then a JSON block: `outcome`, `state` (the engine state at the answer, or `null` with no session), `sessionId`, `turnEndedAt` (UTC ISO 8601, or `null`), `turnStarted` (whether a turn began at or after `since`), `pendingSends` and `waitedMs`.
 
 ## kangentic_reserve_dev_ports
 
