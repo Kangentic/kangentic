@@ -23,9 +23,9 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { buildSync, transformSync, type BuildOptions } from 'esbuild';
-import { bakeBoardHtml, bakedFaceStyle, demoArtifactToken, loadDemoArtifacts, loadDemoArtifactStills, servedSegments, type DemoArtifact } from '../tests/captures/helpers/demo-artifacts';
-import { buildDemoPreConfig, buildDemoSceneRowScripts, buildDemoSendFrameScripts, DEMO_PROJECTS, DEMO_SCENE_TASKS, shippedKnowledgeGraph } from '../tests/captures/helpers/demo-dataset';
-import { buildCellWidthTable, loadDemoChanges, loadDemoEnds, loadDemoHistory, loadDemoMessageTrails, loadDemoOpenFrames, loadDemoPeeks, loadDemoPeekTimelines, loadDemoRecordings, loadDemoScrollback, loadDemoSendFrames, loadDemoTiledFrames, loadDemoTranscripts, readLiveTailMs, type DemoRecordingEntry, type DemoSendEntry } from '../tests/captures/helpers/demo-scrollback';
+import { bakeBoardHtml, bakedFaceStyle, demoArtifactToken, loadDemoArtifactPictures, loadDemoArtifacts, loadDemoArtifactStills, servedSegments, type DemoArtifact } from '../tests/captures/helpers/demo-artifacts';
+import { artifactAsOfVersion, buildDemoPreConfig, buildDemoSceneRowScripts, buildDemoSendFrameScripts, DEMO_PROJECTS, DEMO_SCENE_TASKS, shippedKnowledgeGraph } from '../tests/captures/helpers/demo-dataset';
+import { buildCellWidthTable, loadDemoChanges, loadDemoEnds, loadDemoHistory, loadDemoMessageTrails, loadDemoOpenFrames, loadDemoPeeks, loadDemoPeekTimelines, loadDemoRecordings, loadDemoScrollback, loadDemoSendFrames, loadDemoTiledFrames, loadDemoTranscripts, readLiveTailMs, type DemoArtifactSendEntry, type DemoRecordingEntry, type DemoSendEntry } from '../tests/captures/helpers/demo-scrollback';
 // The cap main keeps per session, so a replayed trail slices exactly as a pushed one does.
 import { MESSAGE_TRAIL_MAX_ENTRIES } from '../src/main/agent/message-trail-tracker';
 import { SCENES } from '../tests/captures/scenes';
@@ -166,6 +166,23 @@ function planArtifactStills(base: string, files: PlannedAsset[], artifacts: Reco
 }
 
 /**
+ * Each board's Copy image picture (loadDemoArtifactPictures), emitted as a file of its own under a
+ * hashed name, and the URL by `id:version:board` the web demo's Copy fetches (demo/artifact-copy.ts).
+ * Nothing fetches one until a visitor copies, so no frame pays for them.
+ */
+function planArtifactPictures(base: string, files: PlannedAsset[], artifacts: Record<string, DemoArtifact>): Record<string, string> {
+  const pictures: Record<string, string> = {};
+  for (const [key, bytes] of Object.entries(loadDemoArtifactPictures(artifacts))) {
+    const [artifactId, version, board] = key.split(':');
+    const fileName = hashedName(`artifact-pictures/${artifactId}-v${version}-${board}.png`, bytes);
+    files.push({ fileName, source: bytes });
+    pictures[key] = `${base}${fileName}`;
+  }
+  console.log(`[demo] artifact board pictures emitted: ${Object.keys(pictures).length}`);
+  return pictures;
+}
+
+/**
  * A content hash in the file name, as Vite gives its own chunks. GitHub Pages caches every file
  * for ten minutes, and a visitor mid-session across a release must never pair a new seed with an
  * old recording: a recording replays only into the grid its seed describes, and a stale one
@@ -216,6 +233,28 @@ function planDemoAssets(version: string, base: string): { scripts: string[]; fil
     files.push({ fileName, source });
     return { file: fileName.slice('recordings/'.length), cols: entry.cols, rows: entry.rows, note: entry.note, atMs: entry.atMs, enterAtMs: entry.enterAtMs };
   };
+  // Read once: every version folder of every recorded artifact, which the artifact sends and both
+  // asset planners below take.
+  const recordedArtifacts = loadDemoArtifacts();
+  // An artifact send is a browser send that also names what its notes are held to (demo/artifact-send.ts)
+  // and the record on each side of its save: `rests` as the scene opens (the version the notes
+  // were on), and `lands`, the version its reply saved, which the seed adds where the recording
+  // was cut on that save (demo-dataset.ts, scheduleSendClock).
+  const emitArtifactSend = (entry: DemoArtifactSendEntry) => {
+    const recorded = recordedArtifacts[entry.artifactId];
+    if (!recorded) throw new Error(`[demo] ${entry.file} sends notes on artifact ${entry.artifactId}, which nothing recorded.`);
+    if (!recorded.artifact.versions.some((version) => version.number === entry.version + 1)) {
+      throw new Error(`[demo] ${entry.file}'s reply saved no v${entry.version + 1} in the recorded artifact ${entry.artifactId}.`);
+    }
+    return {
+      ...emitSend(entry),
+      artifactId: entry.artifactId,
+      version: entry.version,
+      boardFiles: entry.boardFiles,
+      rests: artifactAsOfVersion(recorded.artifact, entry.version),
+      lands: artifactAsOfVersion(recorded.artifact, entry.version + 1),
+    };
+  };
   // The agent transcripts the conversation viewer shows, one file per session the manifest
   // marks, under their own directory: a still frame fetches no recording, and a transcript is
   // fetched only when a viewer opens.
@@ -248,13 +287,14 @@ function planDemoAssets(version: string, base: string): { scripts: string[]; fil
       return [id, { ...indexed, followUp: { atMs, enterAtMs, keyMs, text } }];
     })),
     sends: Object.fromEntries(Object.entries(recordings.sends).map(([id, entry]) => [id, emitSend(entry)])),
+    artifactSends: Object.fromEntries(Object.entries(recordings.artifactSends).map(([id, entry]) => [id, emitArtifactSend(entry)])),
     geometry: recordings.geometry,
     transcriptsBase: `${base}transcripts/`,
     transcripts,
     knowledgeGraph: `${base}${knowledgeGraphFile}`,
   };
   const tiledCount = Object.values(index.sessions).filter((entry) => entry.tiled).length;
-  console.log(`[demo] recordings emitted: ${Object.keys(index.sessions).length} sessions (${tiledCount} with a tiled sibling), ${Object.keys(index.spawns).length} spawn boots, ${Object.keys(index.terminals).length} terminal boots, ${Object.keys(index.resumes).length} resume boots, ${Object.keys(index.workflowAgents).length} workflow agents, ${Object.keys(index.sends).length} browser sends, ${Object.keys(transcripts).length} transcripts, the Knowledge Graph (${Math.round(knowledgeGraphSource.length / 1024)} KB)`);
+  console.log(`[demo] recordings emitted: ${Object.keys(index.sessions).length} sessions (${tiledCount} with a tiled sibling), ${Object.keys(index.spawns).length} spawn boots, ${Object.keys(index.terminals).length} terminal boots, ${Object.keys(index.resumes).length} resume boots, ${Object.keys(index.workflowAgents).length} workflow agents, ${Object.keys(index.sends).length} browser sends, ${Object.keys(index.artifactSends).length} artifact sends, ${Object.keys(transcripts).length} transcripts, the Knowledge Graph (${Math.round(knowledgeGraphSource.length / 1024)} KB)`);
   // The guest pages: what each project's dev URL shows, for the Browser pane's iframe
   // stand-in (demo/webview-shim.js). Keyed by the URL the pane shows, valued by the hashed file.
   const guestPages: Record<string, string> = {};
@@ -266,10 +306,9 @@ function planDemoAssets(version: string, base: string): { scripts: string[]; fil
     guestPages[project.dev_url] = `${base}${fileName}`;
   }
   console.log(`[demo] guest pages emitted: ${Object.keys(guestPages).length}`);
-  // Read once: every version folder of every recorded artifact, which both planners take.
-  const recordedArtifacts = loadDemoArtifacts();
   const artifactViewers = planArtifactAssets(base, files, recordedArtifacts);
   const artifactStills = planArtifactStills(base, files, recordedArtifacts);
+  const artifactPictures = planArtifactPictures(base, files, recordedArtifacts);
   // Each scene-only row's recorded sessions, one classic script per row (demo-dataset.ts,
   // buildDemoSceneRowScripts), which the seed leaves out. demo/boot.js writes a row's script into
   // the page ahead of the seed only on a frame whose scene names the row, so no other frame loads
@@ -292,7 +331,7 @@ function planDemoAssets(version: string, base: string): { scripts: string[]; fil
     const fileName = hashedName(`send-frames/${sessionId}.js`, source);
     files.push({ fileName, source });
     sendFrameScripts[sessionId] = `${base}${fileName}`;
-    console.log(`[demo] browser send rest frame emitted: ${fileName} (${Math.round(source.length / 1024)} KB)`);
+    console.log(`[demo] send rest frame emitted: ${fileName} (${Math.round(source.length / 1024)} KB)`);
   }
   // The faces every frame draws in (scripts/lib/demo-fonts.mjs), one hashed file each under fonts/.
   // demo/boot.js registers them from this list, waits for the awaited ones before it reports ready,
@@ -307,7 +346,7 @@ function planDemoAssets(version: string, base: string): { scripts: string[]; fil
   const demoFonts = { faces: fontFaces, stacks: DEMO_FONT_STACKS, terminalLineHeight: DEMO_TERMINAL_LINE_HEIGHT };
   console.log(`[demo] fonts emitted: ${fontFaces.length} faces, ${fontFaces.filter((face) => face.awaited).length} awaited before ready`);
   const scripts = [
-    { name: 'demo-scenes.js', source: buildScenesScript(version, sceneRowScripts, `window.__demoRecordings = ${JSON.stringify(index)};\nwindow.__demoGuestPages = ${JSON.stringify(guestPages)};\nwindow.__demoSendFrameScripts = ${JSON.stringify(sendFrameScripts)};\nwindow.__demoFonts = ${JSON.stringify(demoFonts)};\nwindow.__mockArtifactViewers = ${JSON.stringify(artifactViewers)};\nwindow.__mockArtifactStills = ${JSON.stringify(artifactStills)};\n`) },
+    { name: 'demo-scenes.js', source: buildScenesScript(version, sceneRowScripts, `window.__demoRecordings = ${JSON.stringify(index)};\nwindow.__demoGuestPages = ${JSON.stringify(guestPages)};\nwindow.__demoSendFrameScripts = ${JSON.stringify(sendFrameScripts)};\nwindow.__demoFonts = ${JSON.stringify(demoFonts)};\nwindow.__mockArtifactViewers = ${JSON.stringify(artifactViewers)};\nwindow.__mockArtifactStills = ${JSON.stringify(artifactStills)};\nwindow.__demoArtifactPictures = ${JSON.stringify(artifactPictures)};\n`) },
     { name: 'demo-boot.js', source: readFileSync(BOOT_SCRIPT_PATH, 'utf8') },
     { name: 'demo-webview.js', source: readFileSync(WEBVIEW_SHIM_PATH, 'utf8') },
     { name: 'mock-electron-api.js', source: readFileSync(MOCK_SCRIPT_PATH, 'utf8') },

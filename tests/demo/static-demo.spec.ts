@@ -918,7 +918,6 @@ function hostStartY(half: HostHalf): number {
 
 /** Where the demo server serves the page that hosts a frame half on screen. */
 const HALF_ON_SCREEN_HOST_PATH = '/host-half-on-screen.html';
-
 /**
  * Scrolls the host before the frame loads: Chromium paints no frames for a cross-origin frame
  * that is off screen, so one hosted below the fold never boots. The recorder samples every
@@ -3263,6 +3262,124 @@ test('view=artifacts-timeline draws each version\'s own still on its Timeline ca
     };
   }));
   await expect.poll(pictures, { timeout: 15_000 }).toEqual(['1', '2', '3'].map((version) => ({ version, drawn: true, still: version })));
+});
+
+/** The Artifacts view's canvas page, the webview stand-in's iframe, and the table board inside it. */
+const ARTIFACT_VIEWER_FRAME = '[data-testid="artifact-viewer-webview"] iframe';
+const TABLE_BOARD_FRAME = 'iframe[title="Option A: Table"]';
+/** The width the subscriptions boards lay out at, in their own pixels (canvas.json). */
+const SUBSCRIPTIONS_BOARD_WIDTH = 1280;
+
+/** What the mock kept of each Send a frame that plays nothing made (mock-electron-api.js). */
+async function sentNotes(page: Page): Promise<Array<{ selector?: string; elementText?: string; text: string }>> {
+  return page.evaluate(() => {
+    const sends = (window as unknown as { __mockArtifactSends?: Array<{ input: { notes: Array<{ selector?: string; elementText?: string; text: string }> } }> }).__mockArtifactSends ?? [];
+    return sends.flatMap((send) => send.input.notes);
+  });
+}
+
+// The scene's box is a drag between two points on the table board, in the board's own pixels
+// (scenes.ts, SUBSCRIPTIONS_BOX), and the pick is main's own script run over a copy of the board
+// (demo/board-pick.ts). So at every frame size the site embeds, the mark holds the search field and
+// the status chips. At 2000 wide the drag once landed on the table header instead.
+for (const viewport of [{ width: 1280, height: 800 }, { width: 1600, height: 1000 }, { width: 2000, height: 1020 }, { width: 2560, height: 1440 }]) {
+  test(`view=artifacts-canvas marks the search field and the status chips at ${viewport.width} by ${viewport.height}`, async ({ browser }) => {
+    const context = await browser.newContext({ viewport });
+    try {
+      const page = await context.newPage();
+      const getUnexpectedErrors = collectUnexpectedErrors(page);
+      // A still plays nothing, so its Send goes to the mock, which keeps what the view sent.
+      await gotoScene(page, { view: 'artifacts-canvas', embed: '1', still: '1' });
+      await page.getByTestId('artifact-notes-send').click();
+      await expect.poll(() => sentNotes(page)).toHaveLength(1);
+      const [note] = await sentNotes(page);
+      expect(note.selector).toBe('main > div.toolbar > div.search, main > div.toolbar > div.chips');
+      expect(note.elementText).toMatch(/^Search by plan or ID; All 128 Active 97/);
+      expect(getUnexpectedErrors()).toEqual([]);
+    } finally {
+      await context.close();
+    }
+  });
+}
+
+test('view=artifacts-canvas: a Select click marks the element under the pointer', async ({ page }) => {
+  const getUnexpectedErrors = collectUnexpectedErrors(page);
+  await gotoScene(page, { view: 'artifacts-canvas', embed: '1', still: '1' });
+  const board = page.frameLocator(ARTIFACT_VIEWER_FRAME).locator(TABLE_BOARD_FRAME);
+  const box = await board.boundingBox();
+  expect(box, 'the table board is on screen').not.toBeNull();
+  if (!box) return;
+  // Export CSV, at (1041, 129) on the board's own page (fixtures/demo/artifact-pictures).
+  const zoom = box.width / SUBSCRIPTIONS_BOARD_WIDTH;
+  await page.mouse.click(box.x + 1041 * zoom, box.y + 129 * zoom);
+  const field = page.getByTestId('artifact-mark-note-input');
+  await expect(field).toBeFocused();
+  await field.fill('Make this a link');
+  await field.press('Enter');
+  await page.getByTestId('artifact-notes-send').click();
+  await expect.poll(() => sentNotes(page)).toHaveLength(2);
+  const picked = (await sentNotes(page)).find((note) => note.text === 'Make this a link');
+  // The board draws its buttons as spans (fixtures/demo/artifacts/.../boards/table.html).
+  expect(picked?.elementText).toBe('Export CSV');
+  expect(picked?.selector).toBe('main > div.title-row > div > span.btn:nth-of-type(1)');
+  expect(getUnexpectedErrors()).toEqual([]);
+});
+
+test('view=artifacts-canvas: Send with the scene\'s note plays the recorded turn, and v2 lands on its save', async ({ page }) => {
+  // The session rests on the frame before send 1's paste (artifact-send-1-...json). The visitor's
+  // notes format to the block that recording pasted (demo/artifact-send.ts), so the seed answers
+  // sent, plays the reply, and adds the version it saved where the capture cut it.
+  test.setTimeout(120_000);
+  const getUnexpectedErrors = collectUnexpectedErrors(page);
+  await gotoScene(page, { view: 'artifacts-canvas', embed: '1' });
+  await page.getByTestId('artifact-notes-send').click();
+  const versions = () => page.evaluate(async () => {
+    const list = await window.electronAPI.localArtifacts.list('task-cw-subscriptions-layout', 'proj-contoso-web');
+    return list[0]?.versions.map((version) => version.number) ?? [];
+  });
+  await expect.poll(versions, { timeout: 90_000, message: 'the recorded reply saved v2' }).toEqual([1, 2]);
+  await expect(page.getByTestId('toast')).toHaveCount(0);
+  expect(getUnexpectedErrors()).toEqual([]);
+});
+
+test('view=artifacts-canvas: Send with another note is refused with the reason, and the notes stay', async ({ page }) => {
+  const getUnexpectedErrors = collectUnexpectedErrors(page);
+  await gotoScene(page, { view: 'artifacts-canvas', embed: '1' });
+  const notesBefore = await page.getByTestId('artifact-note').count();
+  await page.getByTestId('artifact-notes-input').fill('Make the header blue');
+  await page.getByTestId('artifact-notes-send').click();
+  const toast = page.getByTestId('toast');
+  await expect(toast.getByTestId('toast-body')).toHaveText('The demo has no agent to answer this note.');
+  // Every note stays, and the view keeps the typed message on the list beside them.
+  await expect(page.getByTestId('artifact-note')).toHaveCount(notesBefore + 1);
+  await expect(page.getByTestId('artifact-notes-list')).toContainText('Make the header blue');
+  const versions = await page.evaluate(async () => {
+    const list = await window.electronAPI.localArtifacts.list('task-cw-subscriptions-layout', 'proj-contoso-web');
+    return list[0]?.versions.map((version) => version.number) ?? [];
+  });
+  expect(versions, 'nothing was saved for a note no agent answered').toEqual([1]);
+  expect(getUnexpectedErrors()).toEqual([]);
+});
+
+test('view=artifacts-canvas: Copy puts main\'s recorded picture of the board on the clipboard', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 1600, height: 1000 }, permissions: ['clipboard-read', 'clipboard-write'] });
+  try {
+    const page = await context.newPage();
+    const getUnexpectedErrors = collectUnexpectedErrors(page);
+    await gotoScene(page, { view: 'artifacts-canvas', embed: '1', still: '1' });
+    await page.frameLocator(ARTIFACT_VIEWER_FRAME).locator('.board-copy').first().click();
+    await expect(page.getByTestId('toast-title')).toHaveText('Image copied');
+    const copied = await page.evaluate(async () => {
+      const [item] = await navigator.clipboard.read();
+      const bitmap = await createImageBitmap(await item.getType('image/png'));
+      return { width: bitmap.width, height: bitmap.height };
+    });
+    // The board at its own width, as main draws a copy (artifact-pictures/<id>/v1-0.png).
+    expect(copied).toEqual({ width: SUBSCRIPTIONS_BOARD_WIDTH, height: 1118 });
+    expect(getUnexpectedErrors()).toEqual([]);
+  } finally {
+    await context.close();
+  }
 });
 
 type HostScrollProof = 'a scroll in the frame' | 'the canvas focused';

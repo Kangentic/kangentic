@@ -272,6 +272,30 @@ async function handleRequest(
     });
   }
 
+  // One board of a saved version as Copy image draws it, for the demo capture rig
+  // (scripts/capture-demo-sessions.mjs). Answered as a PNG instead of written to
+  // the clipboard. Behind Allow Unsafe Operations, like /eval: it reads any
+  // project's artifacts. Loaded on use, since the still page reaches Electron.
+  if (route === 'POST /artifact-picture') {
+    if (!options.getEvalEnabled()) {
+      return respondError(
+        response,
+        403,
+        'eval-disabled',
+        'Settings → Developer → Allow Unsafe Operations is off (gates the artifact picture; it reads any project).',
+      );
+    }
+    const body = await readJsonBody(request);
+    if (body === null) {
+      return respondError(response, 400, 'invalid-json', 'Request body must be valid JSON.');
+    }
+    const { respondArtifactPicture } = await import('./artifact-picture-route');
+    return respondArtifactPicture(body, options.getIpcContext(), {
+      json: (statusCode, payload) => respondJson(response, statusCode, payload),
+      error: (statusCode, kind, detail) => respondError(response, statusCode, kind, detail),
+    });
+  }
+
   // Graceful quit for tooling. scripts/dev.js posts here when a stop file asks
   // it to shut a preview down, so Electron runs its real quit path (before-quit,
   // the synchronous cleanup, the PTY exit-callback drain) instead of being

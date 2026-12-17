@@ -78,8 +78,11 @@ three things staying in step, and each is enforced rather than remembered.
   Cancel and a draft's revert end a cycle where Save and a promote would not. The one Enter that
   is not a send is an `addNote`, pressed only in a focused Artifacts view mark note field
   (`ADD_NOTE_FIELD`, `demo/add-note.ts`): it puts the note on the unsent list and sends nothing,
-  and the cut's click on the note's remove button takes it back. Two presses start a
-  recorded agent turn rather than a write: a Browser pane Send, and a `send`, the request a
+  and the cut's click on the note's remove button takes it back. A step points at a selector, a
+  point as fractions of the frame, or a point in an element's own pixels on a same-origin frame's
+  page, which lands on the same part of an Artifacts board at every frame size. Three presses start
+  a recorded agent turn rather than a write: a Browser pane Send, an Artifacts view Send whose
+  notes format to the block its recording pasted, and a `send`, the request a
   workflow agent's recording was answering, typed into its terminal and sent with Enter. The seed
   plays the recording's echo key by key and its turn only for that exact text, and takes either
   back as the cut's reset starts, the one thing the seed does on the cut's phase), a
@@ -177,7 +180,14 @@ three things staying in step, and each is enforced rather than remembered.
   on. That frame ships as its own script, which `demo/boot.js` writes into the page, as it writes
   a scene-only row's, only on a frame whose scene shows the session finished. The screenshot the
   agent reads is the guest page the matrix rendered; the shim's capture is a blank image the mock
-  keeps nothing of.
+  keeps nothing of. An Artifacts view Send is the same. A scene names one recorded artifact send,
+  and its session rests on the frame before the paste. Send plays it only when main's own
+  `checkedNotes` and `formatNote` turn the visitor's notes into the block it pasted
+  (`demo/artifact-send.ts`). It adds the version the reply saved where the capture cut it, and
+  refuses any other notes with the reason, never the mock's "held" answer. The pick a Select click
+  or box makes is main's own `pickScript` and `isPicked`, run over a same-origin copy of the board.
+  Copy image writes main's own picture of the board, recorded by the stills pass, never a blank
+  image, and says so when the demo has none or the browser refuses the clipboard.
 - **A session's clock is the recording's, and it runs whether or not a terminal is open.** A
   session the board shows as working opens its recording a fixed span before the end and plays
   that span out; when a recording that ran to the agent's own end reaches it, the session flips to
@@ -325,7 +335,13 @@ three things staying in step, and each is enforced rather than remembered.
   cut on its save or a cut that matches nothing the reply printed, no trail), when a saved
   version's Prompt is not the note its send pasted, it is not one recorded reply after the version
   before it, or a note is left pending, and when a version has no still or `artifacts-timeline` seeds anything
-  but the whole recording. Runs via `npm run test:unit`.
+  but the whole recording. It also fails when a board of a version has no picture for Copy image,
+  when the send a scene plays is not indexed or does not rest on the frame before its paste, and
+  when the Send input the recording keeps does not match its own paste through
+  `sendsRecordedNotes`, or a changed note does. Runs via `npm run test:unit`.
+  `static-demo.spec.ts` holds `artifacts-canvas` to a box on the search field and status chips at
+  1280, 1600, 2000 and 2560 wide, a Select click that marks the element under it, a Send that
+  lands v2, another note refused with its notes kept, and Copy writing the board's picture.
 - **Test (mechanical, CI):** `tests/unit/demo-workflow-request-seeded.test.ts` fails when the
   workflow agent recording `workflow-create` types to carries no request, or one other than the
   scene's `send`, sent sooner than its keys could be typed, with output still arriving as the first

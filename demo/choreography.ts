@@ -352,9 +352,53 @@ function scrollIntoMiddle(element: Element, behavior: ScrollBehavior): void {
   horizontal?.scrollTo({ left, behavior });
 }
 
+/**
+ * The element an element point's selector path names: each selector but the last finds a
+ * same-origin iframe in the page before it, and the last finds the element in the innermost one.
+ * Null until every step of the path is there.
+ */
+function elementOnPath(path: string[]): Element | null {
+  let page: Document = document;
+  for (let index = 0; index < path.length; index++) {
+    const found = page.querySelector(path[index]);
+    if (!found) return null;
+    if (index === path.length - 1) return found;
+    const inner = reachableDocumentOf(found);
+    if (!inner) return null;
+    page = inner;
+  }
+  return null;
+}
+
+async function waitForElementOnPath(path: string[], timeoutMs = STEP_TIMEOUT_MS): Promise<Element> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const element = elementOnPath(path);
+    if (element) return element;
+    if (Date.now() > deadline) throw new Error(`the choreography waited ${timeoutMs / 1000}s for ${path.join(' >> ')}`);
+    await nextFrame();
+  }
+}
+
+/**
+ * A point on an element in its own CSS pixels, in the app's viewport: moved by where its page sits
+ * and scaled by the zoom it is drawn at (the canvas's transform, then each frame's).
+ */
+function pointOn(element: Element, at: { x: number; y: number }): Point {
+  const rect = element.getBoundingClientRect();
+  const layoutWidth = element instanceof (realmOf(element).HTMLElement) ? (element as HTMLElement).offsetWidth : rect.width;
+  const zoom = layoutWidth > 0 ? rect.width / layoutWidth : 1;
+  const placement = placementOf(element.ownerDocument.defaultView);
+  return {
+    x: placement.x + (rect.left + at.x * zoom) * placement.scale,
+    y: placement.y + (rect.top + at.y * zoom) * placement.scale,
+  };
+}
+
 async function resolveTarget(target: ChoreographyTarget): Promise<Point> {
-  if (typeof target !== 'string') return { x: target.x * window.innerWidth, y: target.y * window.innerHeight };
-  return centreOf(await waitForElement(target));
+  if (typeof target === 'string') return centreOf(await waitForElement(target));
+  if ('on' in target) return pointOn(await waitForElementOnPath(target.on), target);
+  return { x: target.x * window.innerWidth, y: target.y * window.innerHeight };
 }
 
 /**
@@ -363,6 +407,15 @@ async function resolveTarget(target: ChoreographyTarget): Promise<Point> {
  * element that is replaced is found again by its selector; one that is gone keeps its last centre.
  */
 async function locate(target: ChoreographyTarget): Promise<() => Point> {
+  if (typeof target !== 'string' && 'on' in target) {
+    let element = await waitForElementOnPath(target.on);
+    let last = pointOn(element, target);
+    return () => {
+      if (!element.isConnected) element = elementOnPath(target.on) ?? element;
+      if (element.isConnected) last = pointOn(element, target);
+      return last;
+    };
+  }
   if (typeof target !== 'string') {
     const fixed = await resolveTarget(target);
     return () => fixed;

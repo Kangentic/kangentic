@@ -9,7 +9,9 @@ import { VIEWER_SHOW_FAILURES } from '../../../shared/artifacts/artifact-viewer-
 import { latestVersion, shownPdf, versionRevision } from '../../../shared/artifacts/local-artifacts';
 import type { LocalArtifact } from '../../../shared/types';
 import { END_ENTRANCES_SCRIPT, frameAt, within } from './board-frames';
-import { PAGE_HEIGHT, PAGE_WIDTH, pictureSize, type StillPurpose } from './picture-size';
+import { PAGE_HEIGHT, PAGE_WIDTH, cropOnPage, pictureSize, type PictureCrop, type StillPurpose } from './picture-size';
+
+export { cropOnPage, type PictureCrop };
 import { reportPictureNotDrawn, type PictureFailureReason, type PictureFor, type PictureOutcome } from './artifact-picture-report';
 
 /** How long the page may take to lay out again at its board's height. */
@@ -137,26 +139,6 @@ async function showWholeBoard(guest: WebContents, resize: (width: number, height
   }
   // Drawn at the new size. The timer ends it on a page that draws no frame.
   await guest.executeJavaScript('new Promise((drawn) => { setTimeout(() => drawn(true), 500); requestAnimationFrame(() => requestAnimationFrame(() => drawn(true))); })');
-}
-
-/** A part of a board, in its own pixels: the selection a copy is cut to. */
-export interface PictureCrop {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
-
-/** Room left around a copied selection, so its edges are not cut flush. */
-const CROP_MARGIN = 16;
-
-/** The crop, widened by the margin and held inside the page. Null when nothing of it is on the page. */
-export function cropOnPage(crop: PictureCrop, page: { width: number; height: number }): PictureCrop | null {
-  const left = Math.max(0, Math.floor(crop.x - CROP_MARGIN));
-  const top = Math.max(0, Math.floor(crop.y - CROP_MARGIN));
-  const right = Math.min(page.width, Math.ceil(crop.x + crop.width + CROP_MARGIN));
-  const bottom = Math.min(page.height, Math.ceil(crop.y + crop.height + CROP_MARGIN));
-  return right > left && bottom > top ? { x: left, y: top, width: right - left, height: bottom - top } : null;
 }
 
 /** What a picture is cut to: a box in the board's own pixels, or the element a CSS selector finds on it. */

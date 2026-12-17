@@ -2197,10 +2197,13 @@ export function buildDemoPreConfig(options: {
       // receiving a note from the Browser pane (send-<sessionId>.json) rests where that recording's
       // Send starts: the conversation resumed, finished, and waiting at its prompt. A still paints
       // that frame and a live terminal holds it, frozen there as a paused session's is, so a Send
-      // plays on from exactly what the visitor sees (playSend).
+      // plays on from exactly what the visitor sees (playSend). A session the matrix recorded
+      // receiving notes from the Artifacts view (manifest artifactSends, the one a scene plays)
+      // rests the same way, and its send names the artifact (send.artifactId).
       var sendRests = {};
       data.sessions.forEach(function (session) {
         var send = recordings && recordings.sends ? recordings.sends[session.id] : null;
+        if (!send && recordings && recordings.artifactSends) send = recordings.artifactSends[session.id] || null;
         if (!send || session.activity !== 'idle' || !replays[session.id] || !sendFrames[session.id]) return;
         scrollback[session.id] = sendFrames[session.id];
         replays[session.id] = { file: send.file, grid: gridOf(send), startedAt: null, tail: 0, projectId: session.projectId, frozenElapsedMs: send.atMs };
@@ -4788,9 +4791,42 @@ export function buildDemoPreConfig(options: {
       window.electronAPI.browser.captureAndSend = function (input) {
         var answer = originalCaptureAndSend.apply(this, arguments);
         var rest = input ? sendRests[input.sessionId] : null;
-        if (!live || !rest || replays[input.sessionId] !== rest.entry || !sameNote(input.note, rest.send.note)) return answer;
+        if (!live || !rest || rest.send.artifactId || replays[input.sessionId] !== rest.entry || !sameNote(input.note, rest.send.note)) return answer;
         return answer.then(function (result) {
           return playSend(input.sessionId, rest).then(function () { return result; });
+        });
+      };
+      // ---- notes sent from the Artifacts view ------------------------------------------------
+      // Send, as main runs it (artifact-delivery.ts): the notes pasted into the task's running
+      // agent, answered 'sent' once it took them, and the view showing the build. Here the
+      // recording of exactly that plays on from the frame the session rests on, for the notes it
+      // was recorded with: the visitor's notes put through main's own checks and formatter must
+      // come out as the note block the recording pasted (demo/artifact-send.ts). Any other notes
+      // are refused with the reason, since no agent here could answer them, and the view keeps
+      // them; so is every Send on a task with no recorded one, where the mock would answer that a
+      // next agent holds it. A frame that plays nothing (a still, the capture rig) goes to the
+      // mock, which keeps what was sent for the rig to read.
+      var NO_AGENT_FOR_NOTE = 'The demo has no agent to answer this note.';
+      function artifactSendRestOf(taskId) {
+        var session = data.sessions.find(function (candidate) {
+          var rest = sendRests[candidate.id];
+          return candidate.taskId === taskId && !!rest && !!rest.send.artifactId;
+        });
+        return session ? session.id : null;
+      }
+      var originalArtifactSend = window.electronAPI.localArtifacts.send;
+      window.electronAPI.localArtifacts.send = function (taskId) {
+        if (!live) return originalArtifactSend.apply(this, arguments);
+        var sessionId = artifactSendRestOf(taskId);
+        if (!sessionId) return Promise.reject(new Error(NO_AGENT_FOR_NOTE));
+        var input = arguments[1];
+        var rest = sendRests[sessionId];
+        var matches = window.__demoSendsRecordedNotes;
+        // A Send already playing has an agent at work on it, which is not the recording's agent at rest.
+        if (replays[sessionId] !== rest.entry || typeof matches !== 'function') return Promise.reject(new Error(NO_AGENT_FOR_NOTE));
+        return matches(input, rest.send).then(function (recorded) {
+          if (!recorded || replays[sessionId] !== rest.entry) throw new Error(NO_AGENT_FOR_NOTE);
+          return playSend(sessionId, rest).then(function () { return { outcome: 'sent', sessionId: sessionId }; });
         });
       };
       function monitorPeekOf(sessionId) {
@@ -4827,7 +4863,7 @@ export function buildDemoPreConfig(options: {
             if (terminalShows(sessionId)) repaintSession(sessionId, entry, mountedGeometry[sessionId]);
             else scheduleSessionClock(sessionId, entry, {});
           }, function (error) {
-            console.error('[demo] the browser send recording for ' + sessionId + ' did not load', error);
+            console.error('[demo] the send recording for ' + sessionId + ' did not load', error);
             settleSendCall(play);
           });
         });
@@ -4866,6 +4902,10 @@ export function buildDemoPreConfig(options: {
         });
         at(recordingEndMs(recording), function () {
           if (recording.peek && recording.peek.length) setMonitorPeek(sessionId, recording.peek);
+          // An artifact send's recording was cut on its reply's save, so the version lands here, as
+          // main announces it. The turn's end was never recorded, so the build stays shown and the
+          // session working: no build-ended is sent for a moment nobody saw.
+          if (send.lands && window.__mockAgentSavesVersion) window.__mockAgentSavesVersion(entry.projectId, send.lands);
           if (endedOnItsOwn(recording)) finishSession(sessionId);
         });
       }
@@ -4887,6 +4927,11 @@ export function buildDemoPreConfig(options: {
           mockState.messageTrailCache[sessionId] = play.trailBefore;
           if (window.__mockFireMessageTrail) window.__mockFireMessageTrail(sessionId, play.trailBefore.slice(), rest.entry.projectId);
           setMonitorPeek(sessionId, play.peekBefore);
+          // An artifact send also takes back the version its reply saved, and the build it started:
+          // the turn that read the notes is gone, as when main sees it end.
+          var sent = rest.send;
+          if (sent.rests && window.__mockRestoreArtifact) window.__mockRestoreArtifact(rest.entry.projectId, sent.rests);
+          if (sent.rests && window.__mockEndArtifactBuild) window.__mockEndArtifactBuild({ projectId: rest.entry.projectId, taskId: sent.rests.taskId, artifactId: sent.artifactId, sessionId: sessionId });
           settleSendCall(play);
         });
       }

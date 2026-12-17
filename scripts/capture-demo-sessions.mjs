@@ -76,7 +76,7 @@ import { buildScaffoldRepo, stageScaffoldRefresh } from './lib/demo-scaffold-rep
 import { prepareMcpCapture, prepareWorkflowAgentCapture } from './lib/demo-mcp-capture.mjs';
 import { applyRecordedChanges, excludeFromGit } from './lib/demo-browser-send.mjs';
 import { artifactNotesPayload, claudeHistoryFile, claudeHistoryFolder, pendingPromptOf, placeArtifact, sceneSendInput, sendTurnMs, spaceVersionsByTurn, typedSendInput, writePayloadFile } from './lib/demo-artifact-send.mjs';
-import { evaluateInPreview } from './lib/preview-bridge.mjs';
+import { evaluateInPreview, postToPreview } from './lib/preview-bridge.mjs';
 import { HOST_IDENTITY } from './lib/demo-sanitizer.js';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -432,11 +432,27 @@ async function writeArtifactStills(mcp, artifactId) {
     if (!match) throw new Error(`[matrix] the preview drew no JPEG still for v${version.number} (${typeof dataUrl === 'string' ? dataUrl.slice(0, 24) : String(dataUrl)})`);
     stills.push({ name: `v${version.number}.jpg`, bytes: Buffer.from(match[1], 'base64') });
   }
+  // Each board as Copy image draws it (src/devtools/main/artifact-picture-route.ts), the PNG the web
+  // demo's Copy puts on a visitor's clipboard. Answered by the route, so the clipboard is not touched.
+  const pictures = [];
+  for (const version of record.versions) {
+    const manifest = JSON.parse(fs.readFileSync(path.join(fixturesDir, 'artifacts', artifactId, `v${version.number}`, 'canvas.json'), 'utf-8'));
+    for (let board = 0; board < manifest.boards.length; board += 1) {
+      const drawn = await postToPreview(mcp.port, '/artifact-picture', { projectId: mcp.projectId, taskId: mcp.previewTaskId, artifactId, version: version.number, board }, 120_000);
+      if (typeof drawn?.png !== 'string') throw new Error(`[matrix] the preview drew no picture of board ${board} in v${version.number}`);
+      pictures.push({ name: `v${version.number}-${board}.png`, bytes: Buffer.from(drawn.png, 'base64') });
+    }
+  }
   const outDir = path.join(fixturesDir, 'artifact-stills', artifactId);
   fs.rmSync(outDir, { recursive: true, force: true });
   fs.mkdirSync(outDir, { recursive: true });
   for (const still of stills) fs.writeFileSync(path.join(outDir, still.name), still.bytes);
   console.error(`[matrix] ${stills.length} still(s) written to ${outDir}`);
+  const picturesDir = path.join(fixturesDir, 'artifact-pictures', artifactId);
+  fs.rmSync(picturesDir, { recursive: true, force: true });
+  fs.mkdirSync(picturesDir, { recursive: true });
+  for (const picture of pictures) fs.writeFileSync(path.join(picturesDir, picture.name), picture.bytes);
+  console.error(`[matrix] ${pictures.length} board picture(s) written to ${picturesDir}`);
 }
 
 /**
@@ -510,6 +526,10 @@ async function runArtifactSend(entry, root) {
     if (code !== 0) return code;
     const recording = JSON.parse(fs.readFileSync(path.join(fixturesDir, entry.file), 'utf-8'));
     if (recording.stopReason !== 'stop-when' || !recording.paste) throw new Error(`[matrix] ${entry.file}: the reply ended on ${recording.stopReason}, not on its save`);
+    // The Send the view made, kept beside the paste it became: a scene's Send plays only for these
+    // notes (demo/artifact-send.ts), and demo-artifact-send-seeded.test.ts runs that match over it.
+    recording.sendInput = input;
+    fs.writeFileSync(path.join(fixturesDir, entry.file), JSON.stringify(recording, null, 2), 'utf-8');
     const turnMs = sendTurnMs(recording);
     const { DEMO_FRAME_CLOCK_MS } = await importTsModule(path.join(repoRoot, 'tests', 'captures', 'scenes.ts'));
     await mcp.writeArtifact(path.join(fixturesDir, 'artifacts'), DEMO_FRAME_CLOCK_MS, (saved, frameClockMs) => spaceVersionsByTurn(previous, saved, frameClockMs, turnMs));
