@@ -2786,6 +2786,51 @@ function migrateWorkflows(db: Database.Database): void {
     )
   `);
   db.exec('CREATE INDEX IF NOT EXISTS idx_design_agent_usage_task ON design_agent_usage(task_id, session_started_at)');
+
+  backfillDesignAgentLedger(db);
+}
+
+/**
+ * Puts the Design agent sessions captured before #1453 into `usage_history`,
+ * which every Usage figure reads. The capture writes both tables from then on
+ * (`captureDesignAgentUsage`), keyed by the same PTY session id, so a session
+ * already in the ledger is left alone and the pass is idempotent. A session
+ * with no conversation stays out, as the capture keeps it out: with no lineage
+ * it would book the whole conversation again. Then each lineage it touched is
+ * measured again, so each leg holds only its own share of the running cost.
+ * The session type is the agent's, which this row never stored: null, as a
+ * `usage_history` row whose session is gone has.
+ */
+function backfillDesignAgentLedger(db: Database.Database): void {
+  writeTransaction(db, () => {
+    const inserted = db.prepare(`
+      INSERT INTO usage_history
+        (id, session_record_id, recorded_at, session_started_at, session_type,
+         conversation_id, cumulative_cost_usd, cumulative_duration_ms,
+         total_cost_usd, total_input_tokens, total_output_tokens,
+         total_duration_ms, tool_call_count, model_id, model_display_name,
+         compaction_count, agent, effort)
+      SELECT ?, d.session_id, d.recorded_at, d.session_started_at, NULL,
+             d.conversation_id, d.cumulative_cost_usd, d.cumulative_duration_ms,
+             d.cumulative_cost_usd, d.context_input_tokens, d.context_output_tokens,
+             d.cumulative_duration_ms, d.tool_call_count, d.model_id, d.model_display_name,
+             d.compaction_count, d.agent, d.effort
+        FROM design_agent_usage d
+       WHERE d.session_id = ?
+    `);
+    const missing = db.prepare(`
+      SELECT session_id FROM design_agent_usage d
+       WHERE d.conversation_id IS NOT NULL
+         AND NOT EXISTS (SELECT 1 FROM usage_history h WHERE h.session_record_id = d.session_id)
+    `).all() as Array<{ session_id: string }>;
+    if (missing.length === 0) return;
+    for (const row of missing) inserted.run(uuidv4(), row.session_id);
+    db.exec(`
+      UPDATE usage_history
+         SET ${LINEAGE_DELTA_SET_SQL}
+       WHERE conversation_id IN (SELECT conversation_id FROM design_agent_usage WHERE conversation_id IS NOT NULL)
+    `);
+  })();
 }
 
 /**

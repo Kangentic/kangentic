@@ -22,7 +22,8 @@ import { readBoundedTail } from './bounded-tail-read';
 import { resolveTask } from './task-resolver';
 import { legDeltas } from '../../usage-stats/leg-deltas';
 import { DEFAULT_CONFIG } from '../../../shared/types';
-import type { SessionSummary, SubagentUsageTotals, Task, TaskFanOut } from '../../../shared/types';
+import type { SessionSummary, SubagentUsageTotals, Task, TaskFanOut, TaskReportAgentKind, TaskReportAgentUsage } from '../../../shared/types';
+import { mcpCommandReporter } from '../mcp-http/tool-reporting';
 import type { AgentSlotsReading, CommandContext, CommandHandler, CommandResponse } from './types';
 import { describePriorityScale, labelColorsOf, priorityScaleOf } from './label-and-priority';
 import { describeLabelPalette } from '../../../shared/board/label-palette';
@@ -30,6 +31,36 @@ import { describeLabelPalette } from '../../../shared/board/label-palette';
 /** Fan-out rows printed before collapsing the tail into a "+N more" line. The
  *  rows are heaviest-first, so the cap keeps the expensive ones. */
 const MAX_FAN_OUT_LINES = 5;
+
+/** Each agent's name in the cost split. Agent text stays English. */
+const AGENT_KIND_NAMES: Record<TaskReportAgentKind, string> = { main: 'Main', isolated: 'Isolated', design: 'Design' };
+
+/**
+ * The task's per-agent rows (#1453), from the database alone: the split needs
+ * no index, so the read never waits on the worker. Empty where the context
+ * cannot read the report (a test context) or the read fails.
+ */
+async function taskAgentsFor(context: CommandContext, taskId: string): Promise<TaskReportAgentUsage[]> {
+  if (!context.readTaskReport) return [];
+  try {
+    const report = await context.readTaskReport(taskId, { includeLedger: false, includeIndex: false });
+    return report.agents;
+  } catch (error) {
+    // The stats print without the split, as they did before it.
+    mcpCommandReporter.report(error, { tags: { command: 'get_task_stats', stage: 'agents' } });
+    return [];
+  }
+}
+
+/**
+ * "Main $1.0200, Isolated $0.0800, Design $10.0400": the agents that spent,
+ * once two or more did. Null otherwise, since one agent's share is the total.
+ */
+export function formatCostSplit(agents: ReadonlyArray<TaskReportAgentUsage>): string | null {
+  const spent = agents.filter((agent) => agent.costUsd !== null && agent.costUsd > 0);
+  if (spent.length < 2) return null;
+  return spent.map((agent) => `${AGENT_KIND_NAMES[agent.kind]} $${(agent.costUsd ?? 0).toFixed(4)}`).join(', ');
+}
 
 /** Every task's session summary: from the retrieval worker where the context
  *  offers it (it aggregates every session row), read here in a test context. */
@@ -86,11 +117,13 @@ export const handleGetTaskStats: CommandHandler = async (
       // The index is restarting: the stats print without the subagent lines.
     }
     const subagentTurns = bySubagentType.reduce((total, row) => total + row.turnCount, 0);
+    const agents = await taskAgentsFor(context, task.id);
+    const costSplit = formatCostSplit(agents);
 
     const lines = [
       `Stats for "${task.title}":`,
       `  Tokens: ${summary.totalInputTokens.toLocaleString()} input + ${summary.totalOutputTokens.toLocaleString()} output = ${(summary.totalInputTokens + summary.totalOutputTokens).toLocaleString()} total`,
-      `  Cost: $${summary.totalCostUsd.toFixed(4)}`,
+      `  Cost: $${summary.totalCostUsd.toFixed(4)}${costSplit === null ? '' : ` (${costSplit})`}`,
       `  Agent runtime: ${Math.round(summary.durationMs / 1000)}s`,
       `  Tool calls: ${summary.toolCallCount}`,
       `  Sessions compacted: ${summary.compactionCount}`,
@@ -132,7 +165,7 @@ export const handleGetTaskStats: CommandHandler = async (
     return {
       success: true,
       message: lines.join('\n'),
-      data: { ...summary, bySubagentType, fanOuts },
+      data: { ...summary, bySubagentType, fanOuts, agents },
     };
   }
 

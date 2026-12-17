@@ -87,8 +87,9 @@ The handler (`src/main/agent/commands/task-report-commands.ts`) calls the view's
 - **Changes.** Each changed file from git, biggest change first, with status, lines added and removed, and `binary`, at most 200 with `fileCount`. `totals` is set only when one span of history holds the whole change, which is when the view's header strip prefers it. A git failure costs this section only. `changes` is then null and `changesError` says why.
 - **Summary state.** Whether a summary is written (with its text), pending, switched off, or not readable because indexing is off.
 - **Activity.** `activity` is `{ activeMs, waitingMs, approvalMs }`: the time the task's agents worked, the time they waited on you, and the part of that wait spent on an approval, from the activity-interval ledger over the task's span. It is null for a task with no recorded interval. It sits beside the `TaskReportWire` fields rather than in them, so the phone's guard drops it and the protocol is unchanged. The view's per-band timeline is left out, since a long task has hundreds of bands.
+- **Agents.** `agents` is the Usage tab's Agents rows (#1453): one per agent that spent, `kind` `main`, `isolated` or `design`, each with its model, effort, conversation count, input, output and cache read tokens, tool calls and cost. `agentsTotal` sums them, and the costs add up to the summary's cost. `agentTokenSource` says where Main's and Isolated's tokens came from: `ledger` (the turn ledger) or `sessions` (each conversation's session totals, with no cache read, when indexing is off). The Design row's tokens are null. Like `activity`, these sit beside the `TaskReportWire` fields.
 
-The turn ledger the Usage tab reads is left out. An unknown task returns an error naming the id.
+The turn ledger itself is left out. An unknown task returns an error naming the id.
 
 ## kangentic_get_current_task
 
@@ -219,6 +220,12 @@ terminal names), from `background_calls`: the call count, cost, the four token t
 calls per job. `data.background` carries the totals and the per-job figures; its per-day rows are a
 series, kept only with `includeSeries`. None of it is added to any session figure.
 
+A `Design agents (in the totals above)` line reports what the tasks' Design agents spent in the
+range (#1453): cost, tool calls, tokens, and the cost per model and effort. Unlike Background, a
+Design agent is a session, so this spend is already inside the totals and breakdowns. The line is
+left out when nothing was spent, and `data.designAgents` carries the totals and the per-model rows.
+This tool has no live overlay, so the `live` period prints the line too.
+
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `period` | string | No | Time range: "live" (trailing 2 hours), "today", "week", "month", or "all" (default). "today"/"week"/"month" start at the machine's local midnight / Monday / 1st of month. |
@@ -230,7 +237,7 @@ series, kept only with `includeSeries`. None of it is added to any session figur
 
 Get session metrics for a specific task or across all tasks. Across all tasks, each row starts with the task's `#N`, so the agent can follow one up.
 
-Cost and agent runtime are the completed task view's: each conversation's running total read once, then added across conversations, so a resumed task is not counted once per `--resume` (see the `sessions` table in [Session tables](../../database/session-tables.md#sessions-table)). With a `taskId`, the runtime line reads `Agent runtime`.
+Cost and agent runtime are the completed task view's: each conversation's running total read once, then added across conversations, so a resumed task is not counted once per `--resume` (see the `sessions` table in [Session tables](../../database/session-tables.md#sessions-table)). With a `taskId`, the runtime line reads `Agent runtime`. Cost includes the task's Design agent (#1453), and when more than one agent spent, the line splits it: `Cost: $11.2400 (Main $1.20, Design $10.04)`, the parts named Main, Isolated and Design as on the Usage tab's Agents card. `data.agents` carries those rows. A task report that cannot be read leaves the plain Cost line and is reported.
 
 With a `taskId`, the response also carries `bySubagentType`: the task's Task-tool
 subagent fan-out from `conversation_turn_usage`, one row per subagent type with its

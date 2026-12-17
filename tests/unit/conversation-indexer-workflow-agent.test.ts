@@ -1,6 +1,6 @@
 /**
  * A workflow's own agent's turns reach the token ledger, and nothing else
- * (`ConversationIndexer.recordWorkflowAgentTurns` in
+ * (`ConversationIndexer.recordOffTaskAgentTurns` in
  * src/main/retrieval/conversation/conversation-indexer.ts).
  *
  * The agent has no `sessions` row: it is a transient session carrying the
@@ -125,13 +125,13 @@ function count(database: TestDatabase, table: string): number {
   return (database.prepare(`SELECT COUNT(*) AS total FROM ${table}`).get() as { total: number }).total;
 }
 
-describe('ConversationIndexer.recordWorkflowAgentTurns', () => {
+describe('ConversationIndexer.recordOffTaskAgentTurns', () => {
   it('writes each turn to the ledger under the given session id and conversation, with no task', async () => {
     const transcriptPath = temporaryFile('conversation.jsonl');
     writeTranscript(transcriptPath, 12);
     const { database, indexer } = harness(claudeAdapter(transcriptPath));
 
-    expect(await indexer.recordWorkflowAgentTurns('project-1', OWNER)).toBe('indexed');
+    expect(await indexer.recordOffTaskAgentTurns('project-1', OWNER)).toBe('indexed');
 
     const rows = ledger(database);
     expect(rows).toHaveLength(12);
@@ -162,7 +162,7 @@ describe('ConversationIndexer.recordWorkflowAgentTurns', () => {
     const chunksBefore = count(database, 'memory_chunks');
     const stateBefore = count(database, 'memory_index_state');
 
-    expect(await indexer.recordWorkflowAgentTurns('project-1', OWNER)).toBe('indexed');
+    expect(await indexer.recordOffTaskAgentTurns('project-1', OWNER)).toBe('indexed');
 
     expect(count(database, 'memory_chunks')).toBe(chunksBefore);
     expect(count(database, 'memory_index_state')).toBe(stateBefore);
@@ -174,12 +174,12 @@ describe('ConversationIndexer.recordWorkflowAgentTurns', () => {
     writeTranscript(transcriptPath, 6);
     const { database, indexer } = harness(claudeAdapter(transcriptPath));
 
-    await indexer.recordWorkflowAgentTurns('project-1', OWNER);
-    await indexer.recordWorkflowAgentTurns('project-1', OWNER);
+    await indexer.recordOffTaskAgentTurns('project-1', OWNER);
+    await indexer.recordOffTaskAgentTurns('project-1', OWNER);
     expect(ledger(database)).toHaveLength(6);
 
     // The workflow's agent resumed in a new PTY: the same conversation, a new session id.
-    await indexer.recordWorkflowAgentTurns('project-1', { ...OWNER, sessionId: 'pty-workflow-agent-2' });
+    await indexer.recordOffTaskAgentTurns('project-1', { ...OWNER, sessionId: 'pty-workflow-agent-2' });
     const rows = ledger(database);
     expect(rows).toHaveLength(6);
     expect(rows.every((row) => row.sessionId === 'pty-workflow-agent-2')).toBe(true);
@@ -189,22 +189,22 @@ describe('ConversationIndexer.recordWorkflowAgentTurns', () => {
     const transcriptPath = temporaryFile('conversation.jsonl');
     writeTranscript(transcriptPath, 4);
     const { database, indexer } = harness(claudeAdapter(transcriptPath));
-    await indexer.recordWorkflowAgentTurns('project-1', OWNER);
+    await indexer.recordOffTaskAgentTurns('project-1', OWNER);
     expect(ledger(database)).toHaveLength(4);
 
     writeTranscript(transcriptPath, 9);
-    await indexer.recordWorkflowAgentTurns('project-1', OWNER);
+    await indexer.recordOffTaskAgentTurns('project-1', OWNER);
 
     expect(ledger(database)).toHaveLength(9);
   });
 
   it('answers unsupported for an adapter with no transcript parser, and for a session type with no adapter', async () => {
     const noParser = harness({ displayName: 'No parser', locateSessionHistoryFile: async () => null });
-    expect(await noParser.indexer.recordWorkflowAgentTurns('project-1', OWNER)).toBe('unsupported');
+    expect(await noParser.indexer.recordOffTaskAgentTurns('project-1', OWNER)).toBe('unsupported');
     expect(ledger(noParser.database)).toEqual([]);
 
     const noAdapter = harness(undefined);
-    expect(await noAdapter.indexer.recordWorkflowAgentTurns('project-1', OWNER)).toBe('unsupported');
+    expect(await noAdapter.indexer.recordOffTaskAgentTurns('project-1', OWNER)).toBe('unsupported');
     expect(ledger(noAdapter.database)).toEqual([]);
   });
 
@@ -212,14 +212,14 @@ describe('ConversationIndexer.recordWorkflowAgentTurns', () => {
     const emptyPath = temporaryFile('empty.jsonl');
     writeTranscript(emptyPath, 0);
     const empty = harness(claudeAdapter(emptyPath));
-    expect(await empty.indexer.recordWorkflowAgentTurns('project-1', OWNER)).toBe('missing-source');
+    expect(await empty.indexer.recordOffTaskAgentTurns('project-1', OWNER)).toBe('missing-source');
     expect(ledger(empty.database)).toEqual([]);
 
     const gone = harness({
       displayName: 'Gone',
       parseTranscriptWindow: async () => ({ entries: [], nextByteOffset: 0, totalBytes: 0, sourcePath: null }),
     });
-    expect(await gone.indexer.recordWorkflowAgentTurns('project-1', OWNER)).toBe('missing-source');
+    expect(await gone.indexer.recordOffTaskAgentTurns('project-1', OWNER)).toBe('missing-source');
     expect(ledger(gone.database)).toEqual([]);
   });
 
@@ -227,7 +227,7 @@ describe('ConversationIndexer.recordWorkflowAgentTurns', () => {
     const parseTranscript = vi.fn(async () => ({ entries: [], sourcePath: null }));
     const { indexer } = harness({ displayName: 'Whole file only', parseTranscript });
 
-    expect(await indexer.recordWorkflowAgentTurns('project-1', OWNER)).toBe('missing-source');
+    expect(await indexer.recordOffTaskAgentTurns('project-1', OWNER)).toBe('missing-source');
     expect(parseTranscript).toHaveBeenCalledWith(AGENT_SESSION_ID, '/work', null, null);
   });
 
@@ -239,7 +239,7 @@ describe('ConversationIndexer.recordWorkflowAgentTurns', () => {
       },
       getAdapter: () => claudeAdapter('/mock/never-read.jsonl') as never,
     });
-    expect(await noDatabase.recordWorkflowAgentTurns('project-1', OWNER)).toBe('error');
+    expect(await noDatabase.recordOffTaskAgentTurns('project-1', OWNER)).toBe('error');
 
     const failing = harness({
       displayName: 'Failing',
@@ -247,7 +247,7 @@ describe('ConversationIndexer.recordWorkflowAgentTurns', () => {
         throw new Error('The transcript is unreadable.');
       },
     });
-    expect(await failing.indexer.recordWorkflowAgentTurns('project-1', OWNER)).toBe('error');
+    expect(await failing.indexer.recordOffTaskAgentTurns('project-1', OWNER)).toBe('error');
     expect(ledger(failing.database)).toEqual([]);
     expect(warn).toHaveBeenCalledTimes(1);
     expect(String(warn.mock.calls[0][0])).toContain(OWNER.sessionId);

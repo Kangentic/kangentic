@@ -2876,10 +2876,10 @@ export const SCENES: Record<string, SceneDefinition> = {
   'completed-task-usage': {
     name: 'completed-task-usage',
     reach: 'boot',
-    description: 'The same completed task view, maximized, after a click on Usage, for the Completed tasks docs: the Runs table over two conversations (main, and Code Review\'s isolated one) with its per-tool popovers, Models and tokens from the run\'s own ledger (one model, so one row), and the background calls with Code Review\'s Agent evaluation met once and not met once, then the summary call. The same scene seed as completed-task.',
-    alt: 'The Usage tab of the completed CI/CD pipeline task: four runs across a main and a Code Review conversation, each with its column, model, active and waiting time, cost and tool calls, then tokens by kind and background calls that ran once and skipped once.',
+    description: 'The same completed task view, maximized, after a click on Usage, for the Completed tasks docs: the Runs table over two conversations (main, and Code Review\'s isolated one) with its per-tool popovers, the Agents card from the run\'s own ledger (the main conversation and Code Review\'s isolated one, with a Total), and the background calls with Code Review\'s Agent evaluation met once and not met once, then the summary call. The same scene seed as completed-task.',
+    alt: 'The Usage tab of the completed CI/CD pipeline task: four runs across a main and a Code Review conversation, each with its column, model, time, cost and tool calls, then what each agent spent, and background calls that ran once and skipped once.',
     seeds: { __mockTaskReports: COMPLETED_TASK_REPORTS, __mockTaskChanges: COMPLETED_TASK_CHANGES },
-    ready: '[data-testid="completed-models"]',
+    ready: '[data-testid="completed-agents"]',
     focus: '[data-testid="task-detail-dialog"]',
     steps: [
       ...COMPLETED_TASK_STEPS,

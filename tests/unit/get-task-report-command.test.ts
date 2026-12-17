@@ -136,10 +136,13 @@ function stubContext(taskReport: TaskReport, taskChanges: GitTaskChangesResult |
 
 /**
  * The wire result, after checking it survives JSON and the phone's guard unchanged. `activity`
- * rides beside the wire for agents only: the phone's guard drops it, so it is set aside first.
+ * and the agents' spend ride beside the wire for agents only: the phone's guard drops them, so
+ * they are set aside first.
  */
 function wireOf(data: unknown): TaskReportWire {
-  const { activity: _activity, ...wire } = data as TaskReportWire & { activity?: unknown };
+  const { activity: _activity, agents: _agents, agentsTotal: _agentsTotal, agentTokenSource: _agentTokenSource, ...wire } = data as TaskReportWire & {
+    activity?: unknown; agents?: unknown; agentsTotal?: unknown; agentTokenSource?: unknown;
+  };
   expect(parseTaskReportWire(JSON.parse(JSON.stringify(data)) as JsonValue)).toEqual(wire);
   return wire as TaskReportWire;
 }
@@ -240,6 +243,27 @@ describe('get_task_report', () => {
     // The three totals only: the bands are the view's, and would cost an agent hundreds of rows.
     expect(trackedData.activity).toEqual({ activeMs: 18 * MINUTE, waitingMs: 5 * MINUTE, approvalMs: 5 * MINUTE });
     expect(untrackedData.activity).toBeNull();
+  });
+
+  it('gives an agent each agent\'s spend and the total beside the wire (#1453)', async () => {
+    const taskReport = report({
+      sessions: [session('record-1', 10, 60)],
+      designAgentUsage: [{
+        sessionId: 'pty-1', taskId: TASK_UUID, conversationId: 'design-a', agent: 'claude', modelId: 'claude-opus-5-5', modelDisplayName: 'Opus 5.5',
+        effort: 'high', sessionStartedAt: at(1), recordedAt: at(2), cumulativeCostUsd: 10.04, cumulativeDurationMs: null,
+        contextInputTokens: 0, contextOutputTokens: 0, toolCallCount: 6, compactionCount: 0,
+      }],
+    });
+    const { context } = stubContext(taskReport, changes({ emptyReason: 'indexing-off' }));
+
+    const response = await handleGetTaskReport({ taskId: TASK_UUID }, context);
+
+    const data = response.data as { agents: Array<{ kind: string; costUsd: number | null }>; agentsTotal: { costUsd: number | null }; agentTokenSource: string };
+    wireOf(data);
+    expect(data.agents.map((agent) => [agent.kind, agent.costUsd])).toEqual([['main', 1.2], ['design', 10.04]]);
+    expect(data.agentsTotal.costUsd).toBeCloseTo(11.24, 10);
+    expect(data.agentTokenSource).toBe('sessions');
+    expect(response.message).toBeUndefined();
   });
 
   it('reports a task with no sessions from its moves alone', async () => {

@@ -69,10 +69,11 @@ export interface IndexMethods {
     result: { outcome: IndexOutcome; changesIndexed: number };
   };
   /**
-   * A workflow's own agent's turns into the token ledger only (Stats), never the
-   * search index: it has no session record and its conversation is not task work.
+   * The turns of an agent with no session record (a workflow's own agent, a task's
+   * Design agent) into the token ledger only (Stats), never the search index: its
+   * conversation is not the task's own work.
    */
-  'index.workflowAgentTurns': {
+  'index.offTaskAgentTurns': {
     /** `cliTarget`: where the agent's CLI runs when it is not this machine (a WSL distro). */
     params: {
       projectId: string;
@@ -237,9 +238,9 @@ export const indexHandlers: IndexHandlers = {
     return { outcome, changesIndexed: changed?.indexed ?? 0 };
   },
 
-  'index.workflowAgentTurns': async ({ projectId, sessionId, agentSessionId, sessionType, cwd, cliTarget, transcriptPath, remoteTargets }, context) => {
+  'index.offTaskAgentTurns': async ({ projectId, sessionId, agentSessionId, sessionType, cwd, cliTarget, transcriptPath, remoteTargets }, context) => {
     adoptRemoteTargets(agentRegistry, remoteTargets);
-    const outcome = await indexerFor(context).recordWorkflowAgentTurns(projectId, { sessionId, agentSessionId, sessionType, cwd, cliTarget, transcriptPath });
+    const outcome = await indexerFor(context).recordOffTaskAgentTurns(projectId, { sessionId, agentSessionId, sessionType, cwd, cliTarget, transcriptPath });
     return { outcome };
   },
 

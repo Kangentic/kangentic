@@ -2,6 +2,7 @@ import type Database from 'better-sqlite3';
 import type { SubagentUsageTotals } from '../../shared/types';
 import {
   UsageHistoryRepository,
+  type DesignAgentGroupRow,
   type UsageCostGroupRow,
   type UsageRollupRow,
   type UsageWindowTotals,
@@ -85,6 +86,18 @@ export interface ProjectUsageReader {
    * above. Empty for a database main has not migrated since the table arrived.
    */
   listBackgroundCallGroups(sinceIso: string | null, untilIso: string | null, groupMs: number): BackgroundCallGroupRow[];
+  /**
+   * The window's Design agent sessions grouped by agent, model and effort
+   * (#1453). Unlike background calls these rows are already in every session
+   * read above; this says how much of them was Design agents. Empty for a
+   * database main has not migrated since the table arrived.
+   */
+  listDesignAgentGroups(
+    sinceIso: string | null,
+    untilIso: string | null,
+    sinceMs: number | null,
+    untilMs: number | null,
+  ): DesignAgentGroupRow[];
 }
 
 export type UsageReadName = keyof ProjectUsageReader;
@@ -115,5 +128,7 @@ export function localUsageReader(db: Database.Database): ProjectUsageReader {
     getActivityTotals: (sinceMs, untilMs) => new ActivityIntervalStore(db).getActivityTotals(sinceMs, untilMs),
     listBackgroundCallGroups: (sinceIso, untilIso, groupMs) =>
       new BackgroundCallRepository(db).listGroups(sinceIso, untilIso, groupMs),
+    listDesignAgentGroups: (sinceIso, untilIso, sinceMs, untilMs) =>
+      usageHistory.listDesignAgentGroups(sinceIso, untilIso, sinceMs, untilMs),
   };
 }

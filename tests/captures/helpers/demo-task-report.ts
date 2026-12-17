@@ -15,13 +15,13 @@
  *   which shared the run's $2.12 by each phase's tokens at Opus's relative prices and rounded it to
  *   the cent by largest remainder. tests/unit/demo-archived-summaries.test.ts holds the four runs
  *   to the row.
- * - Models and tokens: main's ledger over the transcript (`extractTurnUsageRecords`, grouped as
- *   `getTaskModelUsage` groups it). The run made every turn on one model, so there is one row.
+ * - Agents: main's ledger over the transcript (`extractTurnUsageRecords`). Its totals are the
+ *   run's own; how they split between the two conversations is authored (below).
  * - Files changed: the clone's git status, most-changed first.
  * - The summary and the two condition reasons say what the transcript's own notes say.
  *
  * What is authored, since no recording holds it: which column each phase ran in, the second
- * conversation (one headless run is one conversation), the time between runs, the moves, the two
+ * conversation (one headless run is one conversation) and its share of the ledger, the time between runs, the moves, the two
  * commits (the run committed nothing), the three background calls, each run's active and waiting
  * spans (a headless run records no activity interval), and the summary's wording.
  * Because the commits are authored, git has neither, so the view's Changes tab shows main's answer
@@ -35,7 +35,7 @@
 import { assembleTaskReport } from '../../../src/main/ipc/helpers/task-report-assemble';
 import type { TaskReportSessionRecord } from '../../../src/main/db/repositories/session-repository';
 import type { TaskBackgroundCallRow } from '../../../src/main/db/repositories/background-call-repository';
-import type { TaskModelUsageRow } from '../../../src/main/retrieval/conversation/conversation-usage-store';
+import type { TaskConversationUsageRow } from '../../../src/main/retrieval/conversation/conversation-usage-store';
 import type { TaskKnowledge } from '../../../src/main/retrieval/task-knowledge';
 import type { SessionActivityInterval } from '../../../src/main/activity-engine/activity-interval-store';
 import type { ActivityState, AutomationRun, GitTaskChangesResult, Swimlane, TaskMoveRecord, TaskReport } from '../../../src/shared/types';
@@ -218,9 +218,15 @@ const BACKGROUND_CALLS: TaskBackgroundCallRow[] = [
   { id: 'call-summary', job: 'task_summary', swimlaneId: null, modelId: CHECK_MODEL, effort: 'low', tokens: 9_300, costUsd: 0.006, durationMs: 6_200, startedAt: timestampAt(DONE_MS + 18_000) },
 ];
 
-/** main's ledger over the run's transcript. Every turn ran on one model, so its one row sums the four token kinds. */
-const LEDGER: TaskModelUsageRow[] = [
-  { modelId: run.model, subagentType: null, turns: 35, freshInputTokens: 74, cacheWriteTokens: 44_173, cacheReadTokens: 1_630_559, outputTokens: 14_595 },
+/**
+ * main's ledger over the run's transcript (35 turns; 74 fresh, 44,173 cache write, 1,630,559 cache
+ * read and 14,595 output tokens), split between the two conversations. The split is authored: each
+ * conversation's input and output are its phases' own (671,185 and 6,795 for the main one, 1,003,621
+ * and 7,800 for the review one), and the kinds within them are shared out by that input.
+ */
+const LEDGER: TaskConversationUsageRow[] = [
+  { agentSessionId: MAIN_CONVERSATION, turns: 17, freshInputTokens: 37, cacheWriteTokens: 17_703, cacheReadTokens: 653_445, outputTokens: 6_795 },
+  { agentSessionId: REVIEW_CONVERSATION, turns: 18, freshInputTokens: 37, cacheWriteTokens: 26_470, cacheReadTokens: 977_114, outputTokens: 7_800 },
 ];
 
 /** The run committed nothing; these are the change as it reached main, in the run's own two steps. */

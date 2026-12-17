@@ -20,7 +20,7 @@ vi.mock('../../src/main/retrieval/conversation/conversation-indexer', () => ({
     sweepProject = vi.fn(async () => { order.push('conversations'); });
     indexSession = vi.fn(async () => { order.push('session'); return 'indexed'; });
     indexSubagentUsage = vi.fn(async () => { order.push('subagents'); return 'indexed'; });
-    recordWorkflowAgentTurns = vi.fn(async (projectId: string, owner: unknown) => {
+    recordOffTaskAgentTurns = vi.fn(async (projectId: string, owner: unknown) => {
       order.push('workflow-agent-turns');
       workflowTurnCalls.push({ projectId, owner, adoptedBefore: adopted.length });
       return workflowTurnOutcome.value;
@@ -162,7 +162,7 @@ describe('retrieval worker index methods', () => {
   });
 
   it('records a workflow agent\'s turns with the owner main named, after learning the remote servers, and answers the outcome alone', async () => {
-    const result = await indexHandlers['index.workflowAgentTurns']({
+    const result = await indexHandlers['index.offTaskAgentTurns']({
       projectId: 'project-1',
       sessionId: 'pty-agent-1',
       agentSessionId: 'conversation-1',
@@ -186,7 +186,7 @@ describe('retrieval worker index methods', () => {
   it('passes the indexer\'s outcome through unchanged', async () => {
     for (const outcome of ['unsupported', 'missing-source', 'error']) {
       workflowTurnOutcome.value = outcome;
-      const result = await indexHandlers['index.workflowAgentTurns']({
+      const result = await indexHandlers['index.offTaskAgentTurns']({
         projectId: 'project-1', sessionId: 'pty-agent-1', agentSessionId: 'conversation-1', sessionType: 'claude_agent', cwd: '/mock/project', remoteTargets: [],
       }, context);
       expect(result).toEqual({ outcome });

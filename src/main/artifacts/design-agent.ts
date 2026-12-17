@@ -50,6 +50,9 @@ import { requiresUserInteraction } from '../../shared/activity-engine/activity-s
 import { isLiveSessionStatus } from '../../shared/sessions/session-liveness';
 import { designAgentChoice, designAgentPermission } from '../../shared/artifacts/design-agent-choice';
 import { agentRegistry } from '../agent/agent-registry';
+import { retrievalClient } from '../retrieval/retrieval-client';
+import { collectRemoteTargets } from '../retrieval/remote-targets';
+import type { TransientTurnEndedPayload } from '../pty/session-manager';
 import type { ArtifactPublishing } from '../agent/shared/artifact-publishing';
 import { resolveShimLaunch } from '../agent/shared/shim-launch';
 import { serializeCliTarget, shellForTarget, toStoredCliTarget } from '../agent/shared/cli-target';
@@ -388,6 +391,42 @@ export function registerDesignAgentLifecycle(context: IpcContext): void {
   // A session that leaves by another way than endDesignAgentSession (a project's removal, a
   // task's reap) takes its started effort with it.
   context.sessionManager.on('session-removed', (sessionId: string) => forgetDesignAgentEffort(sessionId));
+  context.sessionManager.on('transient-turn-ended', (payload: TransientTurnEndedPayload) => {
+    const session = context.sessionManager.getSession(payload.sessionId);
+    if (session?.designAgentFor) recordDesignAgentTurns(context, session);
+  });
+}
+
+/**
+ * Its turns' tokens into the ledger the Usage page reads, in the retrieval
+ * worker, with no task id: the task's own token figures stay its agent's, and
+ * its canvas conversation never becomes a Knowledge Graph document. Fire and
+ * forget, at each turn end and as it ends: the ledger upserts by turn, so a
+ * missed write is recovered by the next.
+ */
+function recordDesignAgentTurns(context: IpcContext, session: Session): void {
+  try {
+    const agentName = context.sessionManager.getSessionAgentName(session.id);
+    const sessionType = agentName ? agentRegistry.get(agentName)?.sessionType : undefined;
+    if (!sessionType || !session.agentSessionId || !session.cwd) return;
+    retrievalClient.call('index.offTaskAgentTurns', {
+      projectId: session.projectId,
+      sessionId: session.id,
+      agentSessionId: session.agentSessionId,
+      sessionType,
+      cwd: session.cwd,
+      cliTarget: context.sessionManager.getSessionCliTarget(session.id),
+      transcriptPath: context.sessionManager.getReportedTranscriptPath(session.id),
+      remoteTargets: collectRemoteTargets(agentRegistry),
+    }).catch((error: unknown) => {
+      // The client reports a worker defect itself, which this then skips; a worker that is
+      // down is expected, and the next turn writes what this one missed.
+      designAgentReporter.report(error, { tags: { stage: 'turn_index' } });
+    });
+  } catch (error) {
+    // A throw before the call is a defect that leaves every turn of its out of the Usage page.
+    designAgentReporter.report(error, { tags: { stage: 'turn_index' } });
+  }
 }
 
 /** What holds a task's idle pause off holds this end off (the 'idle-timeout' listener in `ipc/handlers/sessions.ts`). */
@@ -681,6 +720,7 @@ export async function endDesignAgentSession(context: IpcContext, sessionId: stri
   if (!taskId) return;
   // Before the session leaves the manager, which clears the readings this writes.
   captureDesignAgentUsageInProject(context.sessionManager, session);
+  recordDesignAgentTurns(context, session);
   forgetDesignAgentEffort(sessionId);
   handedOver.delete(sessionId);
   recordedConversations.delete(sessionId);

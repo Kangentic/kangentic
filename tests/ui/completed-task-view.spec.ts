@@ -7,8 +7,8 @@
  * read, the summary states and when the last message is read, the Conversation
  * tab, the Route, Commits and Files changed cards, the Runs table (its Total
  * row, repeat columns) and its per-tool
- * popover (which fetches nothing), the Models and tokens card (ledger and
- * fallback), Background calls, the Completed Tasks dialog's Agent runtime
+ * popover (which fetches nothing), the Agents card (ledger and session
+ * totals) and the header strip's cost split, Background calls, the Completed Tasks dialog's Agent runtime
  * column, and the Done column's section.
  *
  * Every Total row reads `report.totals`, which main computes
@@ -272,7 +272,8 @@ function reportRun(
 const FULL_REPORT_TOTALS = {
   // The three runs: 1.85 + 24.19 + 16.74, and 722,000 + 3,900,000 + 1,415,000 ms.
   runs: { runCount: 3, runtimeMs: 6_037_000, costUsd: 42.78, toolCallCount: 538, compactionCount: 1 },
-  models: { turns: 248, freshInputTokens: 524, cacheWriteTokens: 1_187_000, cacheReadTokens: 78_240_000, outputTokens: 266_900 },
+  // Main, Isolated and Design: $26.04 + $16.74 + $4.80, the strip's $47.58.
+  agents: { inputTokens: 1_187_524, outputTokens: 266_900, cacheReadTokens: 78_240_000, toolCallCount: 550, costUsd: 47.58 },
   // The title, call-1 once (it answered two automations), and call-2.
   backgroundCalls: { durationMs: 37_500, costUsd: 0.007, tokens: 25_900 },
 };
@@ -280,7 +281,7 @@ const FULL_REPORT_TOTALS = {
 /** A report in #797's shape: a route with a repeat column, two conversations, the ledger, and fired calls. */
 function fullReport(overrides: Record<string, unknown> = {}) {
   const summary = {
-    sessionId: SESSION_ID, totalCostUsd: 47.58, totalInputTokens: 93_000_000, totalOutputTokens: 282_000,
+    sessionId: SESSION_ID, totalCostUsd: 47.58, designAgentCostUsd: 4.8, totalInputTokens: 93_000_000, totalOutputTokens: 282_000,
     modelDisplayName: 'Opus 5.5', durationMs: 7_020_000, toolCallCount: 630, compactionCount: 1,
     linesAdded: 789, linesRemoved: 103, filesChanged: 13, taskCreatedAt: '2026-10-13T03:00:00.000Z',
     startedAt: '2026-10-13T03:04:00.000Z', exitedAt: '2026-10-13T05:03:00.000Z', exitCode: 0,
@@ -321,11 +322,13 @@ function fullReport(overrides: Record<string, unknown> = {}) {
         ],
       },
     ],
-    models: [
-      { model: 'Opus 5.5', subagent: null, turns: 237, freshInputTokens: 498, cacheWriteTokens: 984_000, cacheReadTokens: 76_600_000, outputTokens: 233_000 },
-      { model: 'Haiku 5.5', subagent: 'doc-auditor', turns: 11, freshInputTokens: 26, cacheWriteTokens: 203_000, cacheReadTokens: 1_640_000, outputTokens: 33_900 },
+    agents: [
+      { kind: 'main', model: 'Opus 5.5', effort: 'xhigh', conversationCount: 1, inputTokens: 984_498, outputTokens: 233_000, cacheReadTokens: 76_600_000, toolCallCount: 264, costUsd: 26.04 },
+      { kind: 'isolated', model: 'Opus 5.5', effort: 'xhigh', conversationCount: 1, inputTokens: 203_026, outputTokens: 33_900, cacheReadTokens: 1_640_000, toolCallCount: 274, costUsd: 16.74 },
+      // The Design agent's turns are not the task's, so it has no tokens.
+      { kind: 'design', model: 'Opus 5.5', effort: 'high', conversationCount: 1, inputTokens: null, outputTokens: null, cacheReadTokens: null, toolCallCount: 12, costUsd: 4.8 },
     ],
-    modelFallback: [],
+    agentTokenSource: 'ledger',
     backgroundCalls: [
       { callId: 'call-title', job: 'task_title', column: null, automationName: null, automationType: null, condition: null, outcome: null, reason: null, startedAt: '2026-10-13T03:03:00.000Z', model: 'Haiku 5.5', effort: 'low', durationMs: 2_400, costUsd: 0.001, tokens: 2_100 },
       { callId: 'call-1', job: 'condition_check', column: EXECUTING, automationName: 'Apply findings', automationType: 'send_message', condition: 'The final message lists findings.', outcome: 'ran', reason: 'The reply lists two findings.', startedAt: '2026-10-13T04:10:00.000Z', model: 'Haiku 5.5', effort: 'low', durationMs: 5_100, costUsd: 0.004, tokens: 14_800 },
@@ -1035,9 +1038,15 @@ test.describe('Completed task view', () => {
       await expect(runs.locator('[data-testid="completed-copy-conversation-id"]')).toHaveText('abc12345');
       await expect(runs.locator('[data-testid="completed-runs-total"]')).toContainText('17s');
       await expect(runs.locator('[data-testid="completed-runs-total"]')).toContainText('$0.08');
-      // No ledger behind the mock's derived report: the session totals stand in.
-      await expect(page.locator('[data-testid="completed-models-fallback"]')).toContainText('From session totals');
-      await expect(page.locator('[data-testid="completed-models-fallback"]')).toContainText('12.5k');
+      // No ledger behind the mock's derived report: the session totals stand in, one Main row with no Total.
+      const agents = page.locator('[data-testid="completed-agents"]');
+      await expect(agents).toContainText('From session totals');
+      await expect(agents.locator('thead')).toContainText('Input with cache');
+      await expect(agents.locator('[data-testid="completed-agent-row"]')).toHaveCount(1);
+      await expect(agents.locator('[data-testid="completed-agent-row"]')).toContainText('12.5k');
+      await expect(agents.locator('[data-testid="completed-agents-total"]')).toHaveCount(0);
+      // One agent spent, so the strip's Cost has no split to show.
+      await expect(page.locator('[data-testid="completed-metric-cost"]')).toHaveAccessibleDescription('');
     } finally {
       await browser.close();
     }
@@ -1105,13 +1114,14 @@ test.describe('Completed task view', () => {
       // Total never moves.
       await expect(runs.locator('tbody tr').last()).toHaveAttribute('data-testid', 'completed-runs-total');
 
-      // Models: Turns starts highest first, and a second click puts the fewest on top.
-      const models = page.locator('[data-testid="completed-models"]');
-      await page.getByTestId('completed-models-sort-turns').click();
-      await expect(models.locator('[data-testid="completed-model-row"]').first()).toContainText('Opus 5.5');
-      await page.getByTestId('completed-models-sort-turns').click();
-      await expect(models.locator('[data-testid="completed-model-row"]').first()).toContainText('Haiku 5.5');
-      await expect(models.locator('tbody tr').last()).toHaveAttribute('data-testid', 'completed-models-total');
+      // Agents: Cost starts highest first, and a second click puts the cheapest on top.
+      const agents = page.locator('[data-testid="completed-agents"]');
+      const agentKinds = agents.locator('[data-testid="completed-agent-row"]');
+      await page.getByTestId('completed-agents-sort-cost').click();
+      await expect(agentKinds.first()).toHaveAttribute('data-agent-kind', 'main');
+      await page.getByTestId('completed-agents-sort-cost').click();
+      await expect(agentKinds.first()).toHaveAttribute('data-agent-kind', 'design');
+      await expect(agents.locator('tbody tr').last()).toHaveAttribute('data-testid', 'completed-agents-total');
     } finally {
       await browser.close();
     }
@@ -1267,19 +1277,32 @@ test.describe('Completed task view', () => {
 
   // One launch for the two read-only Usage tab cards on the full report. Each step keeps the title of
   // the test it came from.
-  test('the Usage tab reads the Models and tokens ledger and the Background calls card', async () => {
+  test('the Usage tab reads the Agents card, the strip splits its Cost, and the Background calls card', async () => {
     test.slow();
     const { browser, page } = await launchWithState(makePreConfig({ withSummary: true, report: fullReport() }));
     try {
       await openCompletedTask(page);
       await openUsageTab(page);
 
-      await test.step('Models and tokens reads the ledger, names a subagent, and totals two or more rows', async () => {
-        const models = page.locator('[data-testid="completed-models"]');
-        await expect(models.locator('[data-testid="completed-model-row"]')).toHaveCount(2);
-        await expect(models).toContainText('doc-auditor subagent');
-        await expect(models).toContainText('76.6M');
-        await expect(models.locator('[data-testid="completed-models-total"]')).toContainText('248');
+      await test.step('Agents lists Main, Isolated and Design, a dash for Design tokens, and a Total', async () => {
+        const agents = page.locator('[data-testid="completed-agents"]');
+        const rows = agents.locator('[data-testid="completed-agent-row"]');
+        await expect(rows).toHaveCount(3);
+        await expect(rows.nth(0)).toHaveAttribute('data-agent-kind', 'main');
+        await expect(rows.nth(1)).toHaveAttribute('data-agent-kind', 'isolated');
+        await expect(rows.nth(2)).toHaveAttribute('data-agent-kind', 'design');
+        await expect(agents.locator('thead th')).toHaveText(['Agent', 'Model', 'Effort', 'Input', 'Output', 'Cache read', 'Tool calls', 'Cost']);
+        await expect(rows.nth(0)).toContainText('76.6M');
+        // Input, Output and Cache read on the Design row are dashes.
+        await expect(rows.nth(2).locator('td')).toHaveText(['Design', 'Opus 5.5', 'high', '-', '-', '-', '12', '$4.80']);
+        await expect(agents.locator('[data-testid="completed-agents-total"]')).toContainText('$47.58');
+        await expect(agents).not.toContainText('From session totals');
+      });
+
+      await test.step('the strip\'s Cost tip splits it by agent', async () => {
+        const cost = page.locator('[data-testid="completed-header-strip"] [data-testid="completed-metric-cost"]');
+        await expect(cost).toContainText('$47.58');
+        await expect(cost).toHaveAccessibleDescription(/^Main \$26\.04\s+Isolated \$16\.74\s+Design \$4\.80$/);
       });
 
       await test.step('Background calls lists every check with its outcome and reason, and shows the report\'s total', async () => {
@@ -1314,12 +1337,12 @@ test.describe('Completed task view', () => {
 
   test('the Usage Total rows show report.totals, not a sum of the rows above them', async () => {
     // These totals are deliberately NOT the sum of the rows `fullReport` seeds (the rows sum to
-    // $42.78 and 6,037,000 ms of runtime, 248 turns, and 40.7k background tokens in 42.6s), so
+    // $42.78 and 6,037,000 ms of runtime, 550 agent tool calls, and 40.7k background tokens in 42.6s), so
     // the test proves the cards read `report.totals`. A card that summed its rows would show those.
     const report = fullReport({
       totals: {
         runs: { runCount: 3, runtimeMs: 3_600_000, costUsd: 99.5, toolCallCount: 538, compactionCount: 1 },
-        models: { turns: 999, freshInputTokens: 524, cacheWriteTokens: 1_187_000, cacheReadTokens: 78_240_000, outputTokens: 266_900 },
+        agents: { inputTokens: 1_187_524, outputTokens: 266_900, cacheReadTokens: 78_240_000, toolCallCount: 999, costUsd: 99.5 },
         backgroundCalls: { durationMs: 61_000, costUsd: 0.5, tokens: 77_000 },
       },
     });
@@ -1331,9 +1354,10 @@ test.describe('Completed task view', () => {
       const runsTotal = page.locator('[data-testid="completed-runs"] [data-testid="completed-runs-total"] td');
       await expect(runsTotal.nth(2)).toHaveText('1h');
       await expect(runsTotal.nth(3)).toHaveText('$99.50');
-      // Models Total cells: label, Turns, then the four token kinds.
-      const modelsTotal = page.locator('[data-testid="completed-models"] [data-testid="completed-models-total"] td');
-      await expect(modelsTotal.nth(1)).toHaveText('999');
+      // Agents Total cells: label, the three token kinds, Tool calls, Cost.
+      const agentsTotal = page.locator('[data-testid="completed-agents"] [data-testid="completed-agents-total"] td');
+      await expect(agentsTotal.nth(4)).toHaveText('999');
+      await expect(agentsTotal.nth(5)).toHaveText('$99.50');
       await expect(page.locator('[data-testid="completed-background-calls-total"] td')).toHaveText(['Total', '1m 1s', '$0.50', '77k']);
     } finally {
       await browser.close();
@@ -1462,11 +1486,11 @@ test.describe('Completed task view', () => {
           [...document.querySelectorAll(`[data-testid="${testId}"] thead th`)].map((header) => [header.textContent, header.getBoundingClientRect().left]),
         );
         const runs = leftEdges('completed-runs');
-        const models = leftEdges('completed-models');
+        const agents = leftEdges('completed-agents');
         const background = leftEdges('completed-background-calls');
         const offsets = headerPairs.map(([runsHeader, backgroundHeader]) => Math.abs((runs.get(runsHeader) ?? 0) - (background.get(backgroundHeader) ?? Infinity)));
         // Every card's first data column starts on the same line.
-        offsets.push(Math.abs((models.get('Turns') ?? 0) - (runs.get('Started') ?? Infinity)));
+        offsets.push(Math.abs((agents.get('Model') ?? 0) - (runs.get('Started') ?? Infinity)));
         return Math.max(...offsets);
       }, pairs)).toBeLessThan(2);
     } finally {

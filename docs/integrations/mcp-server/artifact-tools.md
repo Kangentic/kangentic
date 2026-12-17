@@ -535,5 +535,7 @@ finished in 3 min 44 s, each screen at full width. `artifacts.designAgent.effort
 other level.
 
 Each Design agent session's cost is now kept in the
-[`design_agent_usage` table](../../database/session-tables.md#design_agent_usage-table). No total
-in the app reads it yet.
+[`design_agent_usage` table](../../database/session-tables.md#design_agent_usage-table) and in
+`usage_history`. The task's cost includes it, split out on the Usage tab's Agents card, the header
+strip's Cost tip and `kangentic_get_task_stats`, and the Usage page counts it with a Design agents
+card of its own (#1453).

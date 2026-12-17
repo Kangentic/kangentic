@@ -228,11 +228,11 @@ describe('the workflow agent\'s turn recording sends the reported path to the re
     } as unknown as IpcContext;
   });
 
-  it('carries the reported path in the index.workflowAgentTurns payload', async () => {
+  it('carries the reported path in the index.offTaskAgentTurns payload', async () => {
     await pauseWorkflowAgent(context, 'workflow-1');
 
     expect(harness.retrievalCall).toHaveBeenCalledTimes(1);
-    expect(harness.retrievalCall).toHaveBeenCalledWith('index.workflowAgentTurns', expect.objectContaining({
+    expect(harness.retrievalCall).toHaveBeenCalledWith('index.offTaskAgentTurns', expect.objectContaining({
       sessionId: 'pty-agent',
       agentSessionId: 'conversation-1',
       cwd,
@@ -245,7 +245,7 @@ describe('the workflow agent\'s turn recording sends the reported path to the re
 
     await pauseWorkflowAgent(context, 'workflow-1');
 
-    expect(harness.retrievalCall).toHaveBeenCalledWith('index.workflowAgentTurns', expect.objectContaining({ transcriptPath: null }));
+    expect(harness.retrievalCall).toHaveBeenCalledWith('index.offTaskAgentTurns', expect.objectContaining({ transcriptPath: null }));
   });
 });
 

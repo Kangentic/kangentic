@@ -51,8 +51,9 @@ interface StoredRow {
 
 /**
  * What each Design agent session spent (#1449). A Design agent has no
- * `sessions` row, so the task's stats and the usage ledger never see it. This
- * is the capture only: no total reads these rows yet.
+ * `sessions` row, so these rows are where its spend lives: the task summary
+ * and report read them, and each capture also writes the session's leg to
+ * `usage_history` for the Usage page (#1453).
  */
 export class DesignAgentUsageRepository {
   constructor(private db: Database.Database) {}

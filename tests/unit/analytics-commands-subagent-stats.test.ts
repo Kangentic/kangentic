@@ -17,7 +17,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { CommandContext } from '../../src/main/agent/commands/types';
-import type { SessionSummary, SubagentUsageTotals } from '../../src/shared/types';
+import type { SessionSummary, SubagentUsageTotals, TaskReport, TaskReportAgentKind, TaskReportAgentUsage } from '../../src/shared/types';
 
 const {
   mockGetById,
@@ -81,7 +81,7 @@ vi.mock('../../src/main/retrieval/retrieval-client', async () => {
   };
 });
 
-import { handleGetTaskStats } from '../../src/main/agent/commands/analytics-commands';
+import { formatCostSplit, handleGetTaskStats } from '../../src/main/agent/commands/analytics-commands';
 
 const TASK = { id: 'task-uuid-1', title: 'Fix the flaky test', display_id: 42 };
 
@@ -208,6 +208,57 @@ describe('handleGetTaskStats subagent breakdown', () => {
         [42, 'Fix the flaky test'],
         [7, 'Add relay pairing'],
       ]);
+    });
+  });
+
+  describe('the Cost line split by agent (#1453)', () => {
+    function agent(kind: TaskReportAgentKind, costUsd: number | null): TaskReportAgentUsage {
+      return { kind, model: 'Opus 5.5', effort: 'high', conversationCount: 1, inputTokens: null, outputTokens: null, cacheReadTokens: null, toolCallCount: 0, costUsd };
+    }
+
+    function contextWithAgents(agents: TaskReportAgentUsage[] | Error): { context: CommandContext; readTaskReport: ReturnType<typeof vi.fn> } {
+      const readTaskReport = vi.fn(async () => {
+        if (agents instanceof Error) throw agents;
+        return { agents } as unknown as TaskReport;
+      });
+      return { context: { getProjectDb: vi.fn(() => ({}) as never), readTaskReport } as unknown as CommandContext, readTaskReport };
+    }
+
+    beforeEach(() => {
+      mockGetSubagentTotalsByType.mockReturnValue([]);
+      mockGetSummaryForTask.mockReturnValue(makeSummary({ totalCostUsd: 11.16 }));
+    });
+
+    it('prints each agent that spent after the Cost, from a report read that waits on no index', async () => {
+      const { context, readTaskReport } = contextWithAgents([agent('main', 1.04), agent('isolated', 0.08), agent('design', 10.04)]);
+
+      const response = await handleGetTaskStats({ taskId: TASK.id }, context);
+
+      expect(response.message).toContain('Cost: $11.1600 (Main $1.0400, Isolated $0.0800, Design $10.0400)');
+      expect(readTaskReport).toHaveBeenCalledWith(TASK.id, { includeLedger: false, includeIndex: false });
+      expect((response.data as { agents: TaskReportAgentUsage[] }).agents.map((entry) => entry.kind)).toEqual(['main', 'isolated', 'design']);
+    });
+
+    it('prints the plain Cost when only one agent spent, since its share is the whole', async () => {
+      const { context } = contextWithAgents([agent('main', 11.16), agent('isolated', 0)]);
+
+      const response = await handleGetTaskStats({ taskId: TASK.id }, context);
+
+      expect(response.message).toMatch(/Cost: \$11\.1600$/m);
+    });
+
+    it('prints the plain Cost when the report cannot be read', async () => {
+      const { context } = contextWithAgents(new Error('database is closed'));
+
+      const response = await handleGetTaskStats({ taskId: TASK.id }, context);
+
+      expect(response.success).toBe(true);
+      expect(response.message).toMatch(/Cost: \$11\.1600$/m);
+    });
+
+    it('formats the split from the agents alone', () => {
+      expect(formatCostSplit([agent('main', 2), agent('design', null)])).toBeNull();
+      expect(formatCostSplit([agent('main', 2), agent('design', 0.5)])).toBe('Main $2.0000, Design $0.5000');
     });
   });
 

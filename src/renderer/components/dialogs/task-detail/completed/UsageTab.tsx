@@ -14,6 +14,7 @@ import { AUTOMATION_MANIFEST } from '../../../../../shared/automations/automatio
 import { DEFAULT_PERMISSIONS, getPermissionLabel } from '../../../../../shared/types';
 import { ColumnLabel, LinkButton, ReportCard, SessionPill, ToolCallsPill, ValuePill } from './report-parts';
 import { Tooltip } from '../../../Tooltip';
+import { AGENT_KIND_LABELS } from './agent-kind-labels';
 import { computeNextSorts, sortHint, SortIndicator, sortRows, sortStateOf, type SortableColumn, type SortLevel } from '../../../DataTable';
 import type {
   BackgroundCallJob,
@@ -22,9 +23,8 @@ import type {
   TaskReportBackgroundCall,
   TaskReportBackgroundCallsTotal,
   TaskReportCallOutcome,
-  TaskReportModelFallback,
-  TaskReportModelsTotal,
-  TaskReportModelUsage,
+  TaskReportAgentTokenSource,
+  TaskReportAgentUsage,
   TaskReportRun,
 } from '../../../../../shared/types';
 
@@ -141,7 +141,7 @@ export function UsageTab({ report }: { report: TaskReport }) {
       {report.totals.runs.runCount > 0
         ? <RunsCard report={report} />
         : <div className="py-8 text-center text-sm text-fg-disabled" data-testid="completed-no-runs"><Trans>No agent runs on record</Trans></div>}
-      <ModelsCard models={report.models} total={report.totals.models} fallback={report.modelFallback} />
+      <AgentsCard report={report} />
       {report.backgroundCalls.length > 0 && <BackgroundCallsCard calls={report.backgroundCalls} total={report.totals.backgroundCalls} />}
     </div>
   );
@@ -373,75 +373,79 @@ function Dash() {
   return <span className="text-fg-faint">-</span>;
 }
 
-/**
- * Turns and the four token kinds per model, from the turn ledger, the main
- * thread apart from each subagent type. When the ledger cannot be read
- * (indexing off, or the index restarting) or holds nothing for the task, each
- * model's input and output from the session totals stand in.
- */
-function ModelsCard({ models, total, fallback }: {
-  models: TaskReportModelUsage[] | null;
-  total: TaskReportModelsTotal | null;
-  fallback: TaskReportModelFallback[];
-}) {
-  if (models && models.length > 0 && total) return <LedgerModelsCard models={models} total={total} />;
-  if (fallback.length > 0) return <FallbackModelsCard fallback={fallback} />;
-  return null;
+type AgentsSortKey = 'agent' | 'model' | 'effort' | 'input' | 'output' | 'cacheRead' | 'toolCalls' | 'cost';
+
+/** The Input header says which input it counts: the ledger's, apart from cache reads, or the session rows', with them. */
+function agentsColumns(tokenSource: TaskReportAgentTokenSource): Array<SortColumn<TaskReportAgentUsage, AgentsSortKey>> {
+  return [
+    // The card's own order (Main, Isolated, Design) is the order the label sorts back to.
+    { key: 'agent', label: msg({ message: 'Agent', context: 'column header' }), align: 'left', sortValue: (row) => translateText(AGENT_KIND_LABELS[row.kind]) },
+    { key: 'model', label: msg({ message: 'Model', context: 'column header' }), align: 'left', sortValue: (row) => row.model },
+    { key: 'effort', label: msg({ message: 'Effort', context: 'column header' }), align: 'left', sortValue: (row) => row.effort },
+    {
+      key: 'input',
+      label: tokenSource === 'ledger' ? msg({ message: 'Input', context: 'column header' }) : msg({ message: 'Input with cache', context: 'column header' }),
+      align: 'right',
+      sortValue: (row) => row.inputTokens,
+    },
+    { key: 'output', label: msg({ message: 'Output', context: 'column header' }), align: 'right', sortValue: (row) => row.outputTokens },
+    { key: 'cacheRead', label: msg({ message: 'Cache read', context: 'column header' }), align: 'right', sortValue: (row) => row.cacheReadTokens },
+    { key: 'toolCalls', label: msg({ message: 'Tool calls', context: 'column header' }), align: 'right', sortValue: (row) => row.toolCallCount },
+    { key: 'cost', label: msg({ message: 'Cost', context: 'column header' }), align: 'right', sortValue: (row) => row.costUsd },
+  ];
 }
 
-type ModelsSortKey = 'model' | 'turns' | 'freshInput' | 'cacheWrite' | 'cacheRead' | 'output';
-
-const MODELS_COLUMNS: Array<SortColumn<TaskReportModelUsage, ModelsSortKey>> = [
-  // The model alone: the sort is stable, so a model's main thread and subagent
-  // rows keep the ledger's own order. A combined string would not, since
-  // `localeCompare` ignores a NUL separator and runs the two names together.
-  { key: 'model', label: msg({ message: 'Model', context: 'column header' }), align: 'left', sortValue: (row) => row.model },
-  { key: 'turns', label: msg({ message: 'Turns', context: 'column header' }), align: 'right', sortValue: (row) => row.turns },
-  { key: 'freshInput', label: msg({ message: 'Fresh input', context: 'column header' }), align: 'right', sortValue: (row) => row.freshInputTokens },
-  { key: 'cacheWrite', label: msg({ message: 'Cache write', context: 'column header' }), align: 'right', sortValue: (row) => row.cacheWriteTokens },
-  { key: 'cacheRead', label: msg({ message: 'Cache read', context: 'column header' }), align: 'right', sortValue: (row) => row.cacheReadTokens },
-  { key: 'output', label: msg({ message: 'Output', context: 'column header' }), align: 'right', sortValue: (row) => row.outputTokens },
-];
-
-function LedgerModelsCard({ models, total }: { models: TaskReportModelUsage[]; total: TaskReportModelsTotal }) {
+/**
+ * What each agent spent on the task: the main conversation, the isolated
+ * columns' own conversations, and the Design agent (#1453), with a Total.
+ * The costs add up to the header strip's Cost. Tokens come from the turn
+ * ledger, subagents included, or from the session totals when the ledger
+ * cannot be read. The Design agent's turns are not the task's, so its tokens
+ * are a dash.
+ */
+function AgentsCard({ report }: { report: TaskReport }) {
   const { t } = useLingui();
-  const { sorts, sortedRows, sortBy } = useSortedRows(models, MODELS_COLUMNS);
+  const columns = useMemo(() => agentsColumns(report.agentTokenSource), [report.agentTokenSource]);
+  const { sorts, sortedRows, sortBy } = useSortedRows(report.agents, columns);
+  if (report.agents.length === 0) return null;
+  const total = report.totals.agents;
   return (
-    <ReportCard title={t`Models and tokens`} testId="completed-models">
+    <ReportCard
+      title={t({ message: 'Agents', context: 'completed task card' })}
+      aside={report.agentTokenSource === 'sessions' ? t`From session totals` : undefined}
+      testId="completed-agents"
+    >
       <div className={AUTO_TABLE_WRAPPER}>
         <table className="w-full border-collapse text-[13px] tabular-nums">
-          <ColumnGrid labelColumns={1} dataColumns={5} />
+          <ColumnGrid labelColumns={1} dataColumns={7} />
           <thead>
             <tr>
-              {MODELS_COLUMNS.map((column, index) => (
-                <SortHeader key={column.key} column={column} sorts={sorts} onSort={sortBy} first={index === 0} testIdPrefix="completed-models" />
+              {columns.map((column, index) => (
+                <SortHeader key={column.key} column={column} sorts={sorts} onSort={sortBy} first={index === 0} testIdPrefix="completed-agents" />
               ))}
             </tr>
           </thead>
           <tbody>
             {sortedRows.map((row) => (
-              <tr key={`${row.model}\u0000${row.subagent ?? ''}`} data-testid="completed-model-row">
-                <td className={cellClass('body', 'left', true)}>
-                  <span className="inline-flex items-center gap-2.5">
-                    <span className="font-medium text-fg">{row.model}</span>
-                    {row.subagent !== null && <ValuePill>{t`${{ subagentName: row.subagent }} subagent`}</ValuePill>}
-                  </span>
-                </td>
-                <td className={cellClass('body', 'right')}>{row.turns.toLocaleString()}</td>
-                <TokenCell value={row.freshInputTokens} kind="body" />
-                <TokenCell value={row.cacheWriteTokens} kind="body" />
-                <TokenCell value={row.cacheReadTokens} kind="body" />
+              <tr key={row.kind} data-testid="completed-agent-row" data-agent-kind={row.kind}>
+                <td className={`${cellClass('body', 'left', true)} font-medium text-fg`}>{translateText(AGENT_KIND_LABELS[row.kind])}</td>
+                <td className={cellClass('body', 'left')}>{row.model ? <ValuePill>{row.model}</ValuePill> : <Dash />}</td>
+                <td className={cellClass('body', 'left')}>{row.effort ? <ValuePill>{row.effort}</ValuePill> : <Dash />}</td>
+                <TokenCell value={row.inputTokens} kind="body" />
                 <TokenCell value={row.outputTokens} kind="body" />
+                <TokenCell value={row.cacheReadTokens} kind="body" />
+                <td className={cellClass('body', 'right')}>{row.toolCallCount.toLocaleString()}</td>
+                <td className={cellClass('body', 'right')} data-testid="completed-agent-cost">{row.costUsd === null ? <Dash /> : formatCost(row.costUsd)}</td>
               </tr>
             ))}
-            {models.length >= 2 && (
-              <tr data-testid="completed-models-total">
-                <td className={cellClass('total', 'left', true)}>{t({ message: 'Total', context: 'table total row' })}</td>
-                <td className={cellClass('total', 'right')}>{total.turns.toLocaleString()}</td>
-                <TokenCell value={total.freshInputTokens} kind="total" />
-                <TokenCell value={total.cacheWriteTokens} kind="total" />
-                <TokenCell value={total.cacheReadTokens} kind="total" />
+            {report.agents.length >= 2 && (
+              <tr data-testid="completed-agents-total">
+                <td colSpan={3} className={cellClass('total', 'left', true)}>{t({ message: 'Total', context: 'table total row' })}</td>
+                <TokenCell value={total.inputTokens} kind="total" />
                 <TokenCell value={total.outputTokens} kind="total" />
+                <TokenCell value={total.cacheReadTokens} kind="total" />
+                <td className={cellClass('total', 'right')}>{total.toolCallCount.toLocaleString()}</td>
+                <td className={cellClass('total', 'right')}>{total.costUsd === null ? <Dash /> : formatCost(total.costUsd)}</td>
               </tr>
             )}
           </tbody>
@@ -451,50 +455,15 @@ function LedgerModelsCard({ models, total }: { models: TaskReportModelUsage[]; t
   );
 }
 
-type FallbackSortKey = 'model' | 'inputWithCache' | 'output';
-
-const FALLBACK_COLUMNS: Array<SortColumn<TaskReportModelFallback, FallbackSortKey>> = [
-  { key: 'model', label: msg({ message: 'Model', context: 'column header' }), align: 'left', sortValue: (row) => row.model },
-  { key: 'inputWithCache', label: msg({ message: 'Input with cache', context: 'column header' }), align: 'right', sortValue: (row) => row.inputWithCacheTokens },
-  { key: 'output', label: msg({ message: 'Output', context: 'column header' }), align: 'right', sortValue: (row) => row.outputTokens },
-];
-
-function FallbackModelsCard({ fallback }: { fallback: TaskReportModelFallback[] }) {
-  const { t } = useLingui();
-  const { sorts, sortedRows, sortBy } = useSortedRows(fallback, FALLBACK_COLUMNS);
-  return (
-    <ReportCard title={t`Models and tokens`} aside={t`From session totals`} testId="completed-models-fallback">
-      <div className={AUTO_TABLE_WRAPPER}>
-        <table className="w-full border-collapse text-[13px] tabular-nums">
-          <ColumnGrid labelColumns={1} dataColumns={2} />
-          <thead>
-            <tr>
-              {FALLBACK_COLUMNS.map((column, index) => (
-                <SortHeader key={column.key} column={column} sorts={sorts} onSort={sortBy} first={index === 0} testIdPrefix="completed-models-fallback" />
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {sortedRows.map((row) => (
-              <tr key={row.model} data-testid="completed-model-row">
-                <td className={`${cellClass('body', 'left', true)} font-medium text-fg`}>{row.model}</td>
-                <TokenCell value={row.inputWithCacheTokens} kind="body" />
-                <TokenCell value={row.outputTokens} kind="body" />
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </ReportCard>
-  );
-}
-
-function TokenCell({ value, kind }: { value: number; kind: CellKind }) {
+/** A token count, or a dash when none was read. */
+function TokenCell({ value, kind }: { value: number | null; kind: CellKind }) {
   return (
     <td className={cellClass(kind, 'right')}>
-      <Tooltip label={value.toLocaleString()}>
-        <span>{formatTokenCount(value)}</span>
-      </Tooltip>
+      {value === null ? <Dash /> : (
+        <Tooltip label={value.toLocaleString()}>
+          <span>{formatTokenCount(value)}</span>
+        </Tooltip>
+      )}
     </td>
   );
 }

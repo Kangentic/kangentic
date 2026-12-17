@@ -24,6 +24,8 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import Database from 'better-sqlite3';
 import { runProjectMigrations } from '../../src/main/db/migrations/project-schema';
 import { SessionRepository } from '../../src/main/db/repositories/session-repository';
+import { DesignAgentUsageRepository } from '../../src/main/db/repositories/design-agent-usage-repository';
+import { assembleTaskReport } from '../../src/main/ipc/helpers/task-report-assemble';
 
 interface SessionFixture {
   id: string;
@@ -348,5 +350,98 @@ describe('SessionRepository.listAllSummaries (real DB)', () => {
     });
 
     expect(repository.listAllSummaries()).toEqual({});
+  });
+
+  describe('Design agent spend (#1453)', () => {
+    function insertDesignReading(sessionId: string, taskId: string, conversationId: string | null, costUsd: number, startedAt: string): void {
+      db.prepare(`
+        INSERT INTO design_agent_usage (
+          session_id, task_id, conversation_id, agent, model_id, model_display_name, effort,
+          session_started_at, recorded_at, cumulative_cost_usd, cumulative_duration_ms,
+          context_input_tokens, context_output_tokens, tool_call_count, compaction_count
+        ) VALUES (?, ?, ?, 'claude', 'claude-opus-5-5', 'Opus 5.5', 'high', ?, ?, ?, 1000, 10, 5, 3, 0)
+      `).run(sessionId, taskId, conversationId, startedAt, startedAt, costUsd);
+    }
+
+    it('adds each Design conversation\'s highest reading to the task cost, and nothing else', () => {
+      insertTask('task-design', '2026-01-06T08:00:00.000Z');
+      insertSession({ id: 'record-main', taskId: 'task-design', agentSessionId: 'main', startedAt: '2026-01-06T09:00:00.000Z', totalCostUsd: 1.02, toolCallCount: 7, totalInputTokens: 100, totalOutputTokens: 20 });
+      // One Design conversation resumed across two PTY sessions, and a second one.
+      insertDesignReading('pty-1', 'task-design', 'design-a', 6, '2026-01-06T08:30:00.000Z');
+      insertDesignReading('pty-2', 'task-design', 'design-a', 10, '2026-01-06T08:40:00.000Z');
+      insertDesignReading('pty-3', 'task-design', null, 0.04, '2026-01-06T08:50:00.000Z');
+
+      const summary = repository.getSummaryForTask('task-design');
+      expect(summary?.designAgentCostUsd).toBeCloseTo(10.04, 6);
+      expect(summary?.totalCostUsd).toBeCloseTo(11.06, 6);
+      // Tokens and tool calls stay the task agent's own.
+      expect(summary?.toolCallCount).toBe(7);
+      expect(summary?.totalInputTokens).toBe(100);
+      expect(repository.listAllSummaries()['task-design']).toEqual(summary);
+    });
+
+    it('gives a task whose only spend is its Design agent a summary', () => {
+      insertTask('task-design-only', '2026-01-07T08:00:00.000Z');
+      insertDesignReading('pty-only', 'task-design-only', 'design-b', 2.5, '2026-01-07T09:00:00.000Z');
+
+      const summary = repository.getSummaryForTask('task-design-only');
+      expect(summary).toMatchObject({
+        totalCostUsd: 2.5,
+        designAgentCostUsd: 2.5,
+        toolCallCount: 0,
+        totalInputTokens: 0,
+        startedAt: '2026-01-07T09:00:00.000Z',
+        exitedAt: null,
+        sessionId: 'pty-only',
+      });
+      expect(repository.listAllSummaries()['task-design-only']).toEqual(summary);
+    });
+
+    it('splits by agent into costs that add up to the summary: resumed main, isolated and resumed Design', () => {
+      insertTask('task-split', '2026-01-08T08:00:00.000Z');
+      // Main resumed across two records, each a cumulative reading of one conversation.
+      insertSession({ id: 'main-1', taskId: 'task-split', agentSessionId: 'main', startedAt: '2026-01-08T09:00:00.000Z', suspendedAt: '2026-01-08T09:30:00.000Z', totalCostUsd: 0.4, totalDurationMs: 60_000, toolCallCount: 3 });
+      insertSession({ id: 'main-2', taskId: 'task-split', agentSessionId: 'main', startedAt: '2026-01-08T10:00:00.000Z', exitedAt: '2026-01-08T10:30:00.000Z', totalCostUsd: 1.02, totalDurationMs: 120_000, toolCallCount: 4 });
+      insertSession({ id: 'review-1', taskId: 'task-split', agentSessionId: 'review', startedAt: '2026-01-08T09:40:00.000Z', suspendedAt: '2026-01-08T09:50:00.000Z', totalCostUsd: 0.08, totalDurationMs: 30_000, toolCallCount: 2 });
+      const reviewLane = (db.prepare('SELECT id FROM swimlanes LIMIT 1').get() as { id: string }).id;
+      db.prepare('UPDATE sessions SET isolated_swimlane_id = ? WHERE id = ?').run(reviewLane, 'review-1');
+      insertDesignReading('pty-a', 'task-split', 'design-a', 4, '2026-01-08T08:30:00.000Z');
+      insertDesignReading('pty-b', 'task-split', 'design-a', 10.04, '2026-01-08T08:40:00.000Z');
+
+      const summary = repository.getSummaryForTask('task-split');
+      const report = assembleTaskReport({
+        sessions: repository.listTaskReportRecords('task-split'),
+        swimlanes: [],
+        moves: [],
+        summary,
+        automationRuns: [],
+        conditionsByAutomationId: new Map(),
+        backgroundCalls: [],
+        ledger: null,
+        designAgentUsage: new DesignAgentUsageRepository(db).listForTask('task-split'),
+        knowledge: null,
+        summaryState: { kind: 'pending' },
+        nowMs: Date.parse('2026-01-09T00:00:00.000Z'),
+      });
+
+      expect(report.agents.map((agent) => [agent.kind, agent.costUsd])).toEqual([
+        ['main', expect.closeTo(1.02, 6)],
+        ['isolated', expect.closeTo(0.08, 6)],
+        ['design', expect.closeTo(10.04, 6)],
+      ]);
+      const agentsSum = report.agents.reduce((sum, agent) => sum + (agent.costUsd ?? 0), 0);
+      expect(agentsSum).toBeCloseTo(summary?.totalCostUsd ?? 0, 6);
+      expect(report.totals.agents.costUsd).toBeCloseTo(summary?.totalCostUsd ?? 0, 6);
+      expect(report.agents.find((agent) => agent.kind === 'design')?.costUsd).toBeCloseTo(summary?.designAgentCostUsd ?? 0, 6);
+    });
+
+    it('reads no Design cost from a database without the ledger table', () => {
+      seedFixture();
+      const before = repository.listAllSummaries();
+      db.exec('DROP TABLE design_agent_usage');
+      const after = repository.listAllSummaries();
+      expect(after).toEqual(before);
+      for (const summary of Object.values(after)) expect(summary.designAgentCostUsd).toBe(0);
+    });
   });
 });

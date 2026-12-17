@@ -22,6 +22,7 @@ import { computePeriodCutoff } from '../../src/main/usage-stats/period-cutoff';
 // so its `instanceof` check sees the error the fake reader throws.
 import { RetrievalUnavailableError } from '../../src/main/retrieval/retrieval-client';
 import type {
+  DesignAgentGroupRow,
   UsageCostGroupRow,
   UsageRollupRow,
   UsageWindowTotals,
@@ -282,6 +283,8 @@ interface FakeProject {
   earliestTurnMs?: number | null;
   /** Background call groups this project's ledger returns, whatever the window. */
   backgroundGroups?: BackgroundCallGroupRow[];
+  /** Design agent groups this project's ledger returns, whatever the window. */
+  designAgentGroups?: DesignAgentGroupRow[];
   throws?: boolean;
   /** One read that throws, the way the worker-backed reader fails: on a call,
    *  never in `openReader`. It throws on EVERY call of that method unless `when`
@@ -307,7 +310,8 @@ interface ReaderCall {
     | 'getActivityTotals'
     | 'getEarliestTurnMs'
     | 'listSubagentTotals'
-    | 'listBackgroundCallGroups';
+    | 'listBackgroundCallGroups'
+    | 'listDesignAgentGroups';
   sinceIso?: string | null;
   untilIso?: string | null;
   sinceMs?: number | null;
@@ -397,6 +401,10 @@ function makeService(projects: FakeProject[], nowMs = Date.now()) {
       listBackgroundCallGroups: (sinceIso, untilIso, groupMs) => {
         readerCalls.push({ projectId, method: 'listBackgroundCallGroups', sinceIso, untilIso, groupMs });
         return project.backgroundGroups ?? [];
+      },
+      listDesignAgentGroups: (sinceIso, untilIso, sinceMs, untilMs) => {
+        readerCalls.push({ projectId, method: 'listDesignAgentGroups', sinceIso, untilIso, sinceMs, untilMs });
+        return project.designAgentGroups ?? [];
       },
     };
     const readError = project.readError;
@@ -526,6 +534,48 @@ describe('usage-stats service: background calls', () => {
     expect(stats.background?.totals).toMatchObject({ calls: 0, costUsd: null });
     expect(stats.background?.byJob).toHaveLength(6);
     expect(stats.background?.byDay).toEqual([]);
+  });
+});
+
+const designAgentGroup = (overrides: Partial<DesignAgentGroupRow> = {}): DesignAgentGroupRow => ({
+  agent: 'claude',
+  modelId: 'claude-opus-5-5',
+  modelDisplayName: 'Opus 5.5',
+  effort: 'high',
+  inputTokens: 40_000,
+  outputTokens: 1_200,
+  costUsd: 6,
+  toolCallCount: 30,
+  sessionCount: 1,
+  ...overrides,
+});
+
+describe('usage-stats service: Design agents', () => {
+  it('folds every project\'s Design agent sessions by base model and effort, read on the session window', async () => {
+    const { service, readerCalls } = makeService([
+      { id: 'p1', name: 'One', designAgentGroups: [designAgentGroup(), designAgentGroup({ effort: 'medium', costUsd: 1.5, toolCallCount: 4 })] },
+      // The same model with its context-window suffix is the same model.
+      { id: 'p2', name: 'Two', designAgentGroups: [designAgentGroup({ modelId: 'claude-opus-5-5[1m]', costUsd: 4.04, toolCallCount: 11 })] },
+    ]);
+
+    const stats = await service.getDashboardStats({ kind: 'all' }, 'today');
+
+    expect(stats.designAgents?.totals).toMatchObject({ toolCallCount: 45, sessionCount: 3 });
+    expect(stats.designAgents?.totals.costUsd).toBeCloseTo(11.54, 6);
+    expect(stats.designAgents?.byModelEffort.map((entry) => [entry.modelId, entry.effort, entry.toolCallCount])).toEqual([
+      ['claude-opus-5-5', 'high', 41],
+      ['claude-opus-5-5', 'medium', 4],
+    ]);
+    const call = readerCalls.find((readerCall) => readerCall.method === 'listDesignAgentGroups');
+    expect(call?.sinceIso).toBe(computePeriodCutoff('today'));
+  });
+
+  it('reports an empty Design agents block when none ran', async () => {
+    const { service } = makeService([{ id: 'p1', name: 'One' }]);
+
+    const stats = await service.getDashboardStats({ kind: 'project', projectId: 'p1' }, 'today');
+
+    expect(stats.designAgents).toEqual({ totals: { costUsd: 0, toolCallCount: 0, inputTokens: 0, outputTokens: 0, sessionCount: 0 }, byModelEffort: [] });
   });
 });
 

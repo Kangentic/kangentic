@@ -74,6 +74,11 @@ msgstr "{0} nem létezik itt: {1}."
 msgid "{activeText} working, out of {runningText} with an agent running"
 msgstr "{activeText} aktív munka, a(z) {runningText} ügynökfutási időből"
 
+#: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
+msgctxt "completed task cost by agent"
+msgid "{agentName} {agentCost}"
+msgstr ""
+
 #: src/renderer/components/dialogs/task-detail/QueuedPlaceholder.tsx
 #, fuzzy
 msgid "{ahead, plural, one {# task ahead} other {# tasks ahead}}"
@@ -402,11 +407,6 @@ msgstr "{changedCount, plural, one {# fájlból {stagedCount} előkészítve} ot
 msgid "{statusLabel}: {filePath}"
 msgstr "{statusLabel}: {filePath}"
 
-#: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
-#, fuzzy
-msgid "{subagentName} subagent"
-msgstr "{subagentName} alügynök"
-
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
 #, fuzzy
 msgid "{targetCount, plural, one {Stage # file} other {Stage # files}}"
@@ -638,6 +638,11 @@ msgctxt "board overview group"
 msgid "Agent"
 msgstr "Ágens"
 
+#: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
+msgctxt "column header"
+msgid "Agent"
+msgstr ""
+
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
 #, fuzzy
 msgctxt "condition group"
@@ -671,6 +676,11 @@ msgstr "Ügynök futásideje"
 #, fuzzy
 msgid "Agent: {agentOverrideLabel}"
 msgstr "Ágens: {agentOverrideLabel}"
+
+#: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
+msgctxt "completed task card"
+msgid "Agents"
+msgstr ""
 
 #: src/renderer/components/dialogs/board-manager/ColumnRail.tsx
 #, fuzzy
@@ -907,12 +917,6 @@ msgstr "Beépített"
 msgctxt "column header"
 msgid "Cache read"
 msgstr "Gyorsítótár-olvasás"
-
-#: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
-#, fuzzy
-msgctxt "column header"
-msgid "Cache write"
-msgstr "Gyorsítótár-írás"
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 #, fuzzy
@@ -1647,6 +1651,11 @@ msgstr "Leírás"
 msgid "Deselect commit"
 msgstr "Commit kijelölésének megszüntetése"
 
+#: src/renderer/components/dialogs/task-detail/completed/agent-kind-labels.ts
+msgctxt "agent kind"
+msgid "Design"
+msgstr ""
+
 #: src/renderer/components/dialogs/task-detail/changes/ImageDiffView.tsx
 #, fuzzy
 msgctxt "image compare mode"
@@ -1963,12 +1972,6 @@ msgstr "Lapos lista"
 msgid "Frequency"
 msgstr "Gyakoriság"
 
-#: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
-#, fuzzy
-msgctxt "column header"
-msgid "Fresh input"
-msgstr "Új bemenet"
-
 #: src/renderer/components/dialogs/git/useGitActions.tsx
 #, fuzzy
 msgid "From {pushRepository}, {pushBranch}"
@@ -2155,10 +2158,20 @@ msgid "Inline when narrow"
 msgstr "Keskeny nézetben egyesített"
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
+msgctxt "column header"
+msgid "Input"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 #, fuzzy
 msgctxt "column header"
 msgid "Input with cache"
 msgstr "Bemenet gyorsítótárral"
+
+#: src/renderer/components/dialogs/task-detail/completed/agent-kind-labels.ts
+msgctxt "agent kind"
+msgid "Isolated"
+msgstr ""
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -2248,6 +2261,11 @@ msgstr "helyi"
 msgid "Locate Folder..."
 msgstr "Mappa megkeresése..."
 
+#: src/renderer/components/dialogs/task-detail/completed/agent-kind-labels.ts
+msgctxt "agent kind"
+msgid "Main"
+msgstr ""
+
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
 msgctxt "session target"
@@ -2323,11 +2341,6 @@ msgstr "Modell"
 msgctxt "column header"
 msgid "Model"
 msgstr "Modell"
-
-#: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
-#, fuzzy
-msgid "Models and tokens"
-msgstr "Modellek és tokenek"
 
 #: src/renderer/components/dialogs/task-detail/changes/file-status.ts
 #, fuzzy
@@ -4171,12 +4184,6 @@ msgstr "Csak a kör végén"
 #, fuzzy
 msgid "Turn on \"Start an agent here\" in the Agent section to enable {label}."
 msgstr "A(z) {label} engedélyezéséhez kapcsolja be az „Ügynök indítása itt” beállítást az Ügynök szakaszban."
-
-#: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
-#, fuzzy
-msgctxt "column header"
-msgid "Turns"
-msgstr "Körök"
 
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
 #, fuzzy

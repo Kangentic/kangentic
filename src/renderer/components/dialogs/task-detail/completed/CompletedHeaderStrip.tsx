@@ -11,6 +11,8 @@ import { useLinkOpener } from '../../../../hooks/useLinkOpener';
 import { ArtifactsChip, taskArtifactCount } from '../../../artifacts/ArtifactsChip';
 import { IssueChip } from '../../../issue-links/IssueChip';
 import { elapsedMsOf } from './report-parts';
+import { AGENT_KIND_LABELS } from './agent-kind-labels';
+import { translateText } from '../../../../i18n/translate';
 import type { Task, TaskReport } from '../../../../../shared/types';
 
 /**
@@ -174,7 +176,22 @@ export function CompletedHeaderStrip({ task, report, gitTotals }: {
       linkMetric: true,
     });
   }
-  if (summary && summary.totalCostUsd > 0) metrics.push({ key: 'cost', label: t({ message: 'Cost', context: 'completed task metric' }), value: formatCost(summary.totalCostUsd) });
+  if (summary && summary.totalCostUsd > 0) {
+    // The split by agent (#1453), one line each, once two or more of them spent.
+    const costLines = report.agents
+      .filter((agent) => agent.costUsd !== null && agent.costUsd > 0)
+      .map((agent) => {
+        const agentName = translateText(AGENT_KIND_LABELS[agent.kind]);
+        const agentCost = formatCost(agent.costUsd ?? 0);
+        return t({ message: `${agentName} ${agentCost}`, context: 'completed task cost by agent' });
+      });
+    metrics.push({
+      key: 'cost',
+      label: t({ message: 'Cost', context: 'completed task metric' }),
+      value: formatCost(summary.totalCostUsd),
+      tip: costLines.length >= 2 ? costLines.join('\n') : undefined,
+    });
+  }
 
   return (
     <div className="@container flex-shrink-0 border-b border-edge" data-testid="completed-header-strip">

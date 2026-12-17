@@ -109,12 +109,12 @@ function report() {
     endedAt: '2026-10-13T05:03:00.000Z',
     route: [],
     conversations: [],
-    models: [],
-    modelFallback: [],
+    agents: [],
+    agentTokenSource: 'ledger',
     backgroundCalls: [],
     totals: {
       runs: { runCount: 0, runtimeMs: null, costUsd: null, toolCallCount: 0, compactionCount: 0 },
-      models: { turns: 0, freshInputTokens: 0, cacheWriteTokens: 0, cacheReadTokens: 0, outputTokens: 0 },
+      agents: { inputTokens: null, outputTokens: null, cacheReadTokens: null, toolCallCount: 0, costUsd: null },
       backgroundCalls: { durationMs: null, costUsd: null, tokens: null },
     },
     knowledge: {

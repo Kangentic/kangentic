@@ -11,8 +11,8 @@
  * drops it on any of them indexes the wrong file or none. The existing indexer
  * tests give their adapters no use for the argument, so a dropped one goes unnoticed.
  *
- * A workflow's own agent has no session row, so `recordWorkflowAgentTurns` takes
- * the path from its `owner`, and the worker method `index.workflowAgentTurns`
+ * A workflow's own agent has no session row, so `recordOffTaskAgentTurns` takes
+ * the path from its `owner`, and the worker method `index.offTaskAgentTurns`
  * has to forward the `transcriptPath` main sends it.
  *
  * Real migrated better-sqlite3 and the real indexer. The adapters are recording
@@ -212,14 +212,14 @@ describe('ConversationIndexer.indexSubagentUsage hands the reported path to the 
   });
 });
 
-describe('ConversationIndexer.recordWorkflowAgentTurns hands the owner\'s reported path to the walk', () => {
+describe('ConversationIndexer.recordOffTaskAgentTurns hands the owner\'s reported path to the walk', () => {
   const OWNER = { sessionId: 'pty-workflow-agent-1', agentSessionId: AGENT_SESSION_ID, sessionType: 'claude_agent', cwd: '/work' };
 
   it('passes owner.transcriptPath to every window of the walk', async () => {
     const { adapter, calls } = recordingAdapter({ windowed: true });
     const { indexer } = harness(adapter);
 
-    expect(await indexer.recordWorkflowAgentTurns('project-1', { ...OWNER, transcriptPath: REPORTED_PATH })).toBe('indexed');
+    expect(await indexer.recordOffTaskAgentTurns('project-1', { ...OWNER, transcriptPath: REPORTED_PATH })).toBe('indexed');
 
     expect(distinctAt(calls.window, REPORTED_PATH_INDEX.window)).toEqual([REPORTED_PATH]);
   });
@@ -228,7 +228,7 @@ describe('ConversationIndexer.recordWorkflowAgentTurns hands the owner\'s report
     const { adapter, calls } = recordingAdapter({ wholeFile: true });
     const { indexer } = harness(adapter);
 
-    expect(await indexer.recordWorkflowAgentTurns('project-1', { ...OWNER, transcriptPath: REPORTED_PATH })).toBe('indexed');
+    expect(await indexer.recordOffTaskAgentTurns('project-1', { ...OWNER, transcriptPath: REPORTED_PATH })).toBe('indexed');
 
     expect(distinctAt(calls.wholeFile, REPORTED_PATH_INDEX.wholeFile)).toEqual([REPORTED_PATH]);
   });
@@ -237,15 +237,15 @@ describe('ConversationIndexer.recordWorkflowAgentTurns hands the owner\'s report
     const { adapter, calls } = recordingAdapter({ windowed: true });
     const { indexer } = harness(adapter);
 
-    await indexer.recordWorkflowAgentTurns('project-1', OWNER);
-    await indexer.recordWorkflowAgentTurns('project-1', { ...OWNER, transcriptPath: null });
+    await indexer.recordOffTaskAgentTurns('project-1', OWNER);
+    await indexer.recordOffTaskAgentTurns('project-1', { ...OWNER, transcriptPath: null });
 
     expect(calls.window).toHaveLength(2);
     expect(distinctAt(calls.window, REPORTED_PATH_INDEX.window)).toEqual([null]);
   });
 });
 
-describe("worker method 'index.workflowAgentTurns' forwards the transcript path main sends", () => {
+describe("worker method 'index.offTaskAgentTurns' forwards the transcript path main sends", () => {
   function workerContext(database: DatabaseType.Database): WorkerContext {
     return { getDb: () => database, closeDb: () => undefined, vecLoadError: () => null, emit: () => undefined };
   }
@@ -264,7 +264,7 @@ describe("worker method 'index.workflowAgentTurns' forwards the transcript path 
     const { database } = harness(adapter);
     vi.mocked(agentRegistry.getBySessionType).mockReturnValue(adapter as unknown as AgentAdapter);
 
-    const result = await indexHandlers['index.workflowAgentTurns']({ ...PARAMS, transcriptPath: REPORTED_PATH }, workerContext(database));
+    const result = await indexHandlers['index.offTaskAgentTurns']({ ...PARAMS, transcriptPath: REPORTED_PATH }, workerContext(database));
 
     expect(result).toEqual({ outcome: 'indexed' });
     expect(distinctAt(calls.window, REPORTED_PATH_INDEX.window)).toEqual([REPORTED_PATH]);
@@ -275,7 +275,7 @@ describe("worker method 'index.workflowAgentTurns' forwards the transcript path 
     const { database } = harness(adapter);
     vi.mocked(agentRegistry.getBySessionType).mockReturnValue(adapter as unknown as AgentAdapter);
 
-    const result = await indexHandlers['index.workflowAgentTurns'](PARAMS, workerContext(database));
+    const result = await indexHandlers['index.offTaskAgentTurns'](PARAMS, workerContext(database));
 
     expect(result).toEqual({ outcome: 'indexed' });
     expect(distinctAt(calls.window, REPORTED_PATH_INDEX.window)).toEqual([null]);

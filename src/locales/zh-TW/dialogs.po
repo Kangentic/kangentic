@@ -64,6 +64,11 @@ msgstr "{1} 上不存在 {0}。"
 msgid "{activeText} working, out of {runningText} with an agent running"
 msgstr "{activeText} 處理中，共 {runningText} 有代理在執行"
 
+#: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
+msgctxt "completed task cost by agent"
+msgid "{agentName} {agentCost}"
+msgstr ""
+
 #: src/renderer/components/dialogs/task-detail/QueuedPlaceholder.tsx
 #, fuzzy
 msgid "{ahead, plural, one {# task ahead} other {# tasks ahead}}"
@@ -352,10 +357,6 @@ msgstr "{changedCount, plural, other {已暫存 {stagedCount}/# 個檔案}}"
 msgid "{statusLabel}: {filePath}"
 msgstr "{statusLabel}：{filePath}"
 
-#: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
-msgid "{subagentName} subagent"
-msgstr "{subagentName} 子代理"
-
 #: src/renderer/components/dialogs/task-detail/changes/FileTreePanel.tsx
 #, fuzzy
 msgid "{targetCount, plural, one {Stage # file} other {Stage # files}}"
@@ -559,6 +560,11 @@ msgctxt "board overview group"
 msgid "Agent"
 msgstr "代理"
 
+#: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
+msgctxt "column header"
+msgid "Agent"
+msgstr ""
+
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
 msgctxt "condition group"
 msgid "Agent"
@@ -586,6 +592,11 @@ msgstr "代理執行時間"
 #: src/renderer/components/dialogs/board-manager/ColumnRail.tsx
 msgid "Agent: {agentOverrideLabel}"
 msgstr "代理：{agentOverrideLabel}"
+
+#: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
+msgctxt "completed task card"
+msgid "Agents"
+msgstr ""
 
 #: src/renderer/components/dialogs/board-manager/ColumnRail.tsx
 msgid "All columns"
@@ -781,11 +792,6 @@ msgstr "內建"
 msgctxt "column header"
 msgid "Cache read"
 msgstr "快取讀取"
-
-#: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
-msgctxt "column header"
-msgid "Cache write"
-msgstr "快取寫入"
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 msgctxt "column header"
@@ -1408,6 +1414,11 @@ msgstr "描述"
 msgid "Deselect commit"
 msgstr "取消選取提交"
 
+#: src/renderer/components/dialogs/task-detail/completed/agent-kind-labels.ts
+msgctxt "agent kind"
+msgid "Design"
+msgstr ""
+
 #: src/renderer/components/dialogs/task-detail/changes/ImageDiffView.tsx
 msgctxt "image compare mode"
 msgid "Diff"
@@ -1674,11 +1685,6 @@ msgstr "平面清單"
 msgid "Frequency"
 msgstr "頻率"
 
-#: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
-msgctxt "column header"
-msgid "Fresh input"
-msgstr "新輸入"
-
 #: src/renderer/components/dialogs/git/useGitActions.tsx
 #, fuzzy
 msgid "From {pushRepository}, {pushBranch}"
@@ -1833,8 +1839,18 @@ msgstr "窄版時內嵌顯示"
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 msgctxt "column header"
+msgid "Input"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
+msgctxt "column header"
 msgid "Input with cache"
 msgstr "含快取的輸入"
+
+#: src/renderer/components/dialogs/task-detail/completed/agent-kind-labels.ts
+msgctxt "agent kind"
+msgid "Isolated"
+msgstr ""
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 msgctxt "session target"
@@ -1909,6 +1925,11 @@ msgstr "本機"
 msgid "Locate Folder..."
 msgstr "尋找資料夾..."
 
+#: src/renderer/components/dialogs/task-detail/completed/agent-kind-labels.ts
+msgctxt "agent kind"
+msgid "Main"
+msgstr ""
+
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 msgctxt "session target"
 msgid "Main"
@@ -1974,10 +1995,6 @@ msgstr "模型"
 msgctxt "column header"
 msgid "Model"
 msgstr "模型"
-
-#: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
-msgid "Models and tokens"
-msgstr "模型與 token"
 
 #: src/renderer/components/dialogs/task-detail/changes/file-status.ts
 msgctxt "file status"
@@ -3521,11 +3538,6 @@ msgstr "僅輪次結束"
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 msgid "Turn on \"Start an agent here\" in the Agent section to enable {label}."
 msgstr "在代理區段中開啟「在此啟動代理」以啟用 {label}。"
-
-#: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
-msgctxt "column header"
-msgid "Turns"
-msgstr "輪次"
 
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
 msgid "Type"

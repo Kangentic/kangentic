@@ -530,7 +530,7 @@ function recordTurnTokens(context: IpcContext, session: Session): void {
     const agentName = context.sessionManager.getSessionAgentName(session.id);
     const sessionType = agentName ? agentRegistry.get(agentName)?.sessionType : undefined;
     if (!sessionType || !session.agentSessionId || !session.cwd) return;
-    retrievalClient.call('index.workflowAgentTurns', {
+    retrievalClient.call('index.offTaskAgentTurns', {
       projectId: session.projectId,
       sessionId: session.id,
       agentSessionId: session.agentSessionId,

@@ -153,5 +153,16 @@ export const handleGetTaskReport: CommandHandler = async (
   // The agent time split rides beside the wire, not in it: `TaskReportWire`
   // is the published protocol, and `parseTaskReportWire` ignores a field it
   // does not know, so the phone reads the report as before.
-  return { success: true, data: { ...wire, activity: activityWire(report.activity) } };
+  // The cost split by agent (#1453) rides beside it the same way. Tokens are
+  // the session rows' (`agentTokenSource`), since the ledger is not read here.
+  return {
+    success: true,
+    data: {
+      ...wire,
+      activity: activityWire(report.activity),
+      agents: report.agents,
+      agentsTotal: report.totals.agents,
+      agentTokenSource: report.agentTokenSource,
+    },
+  };
 };

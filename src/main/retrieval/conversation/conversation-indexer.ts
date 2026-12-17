@@ -616,15 +616,16 @@ export class ConversationIndexer {
   }
 
   /**
-   * A workflow's own agent: its turns into the token ledger, and nothing into
-   * the search index. It has no session record (it is a transient session
-   * carrying the workflow's id), so the caller names its conversation; and its
-   * planning conversation is not task work, so it never becomes a Knowledge
-   * Graph document. The ledger upserts by turn uuid, so a walk of a resumed
+   * An agent with no session record, a workflow's own agent or a task's Design
+   * agent (each a transient session): its turns into the token ledger, and
+   * nothing into the search index. The caller names its conversation. Neither
+   * conversation is the task's own work, so it never becomes a Knowledge Graph
+   * document, and its turns carry no task id, so a task's ledger stays its own
+   * agent's. The ledger upserts by turn uuid, so a walk of a resumed
    * conversation records each turn once, owned by the latest session.
    * Never throws.
    */
-  async recordWorkflowAgentTurns(
+  async recordOffTaskAgentTurns(
     projectId: string,
     owner: {
       sessionId: string;
@@ -656,7 +657,7 @@ export class ConversationIndexer {
       );
       return 'indexed';
     } catch (error) {
-      console.warn(`[retrieval] workflow agent turn usage failed for session ${owner.sessionId}:`, error);
+      console.warn(`[retrieval] off-task agent turn usage failed for session ${owner.sessionId}:`, error);
       return 'error';
     }
   }

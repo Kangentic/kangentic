@@ -6,7 +6,7 @@
  * project database, the repositories, the retrieval client, the remote target
  * collector and the agent registry. The assembler (`assembleTaskReport`) is the
  * REAL one, so a section the read gives up on shows as the report's own null
- * (`models`, `knowledge`) and the summary state reads off the report.
+ * (the Agents card's token source, `knowledge`) and the summary state reads off the report.
  *
  * Red-green (the source was toggled and restored for these, then read back):
  *   - a third `{ timeoutMs }` argument on an index read: the no-options test fails;
@@ -20,7 +20,8 @@ import type { AppConfig, TaskReport } from '../../src/shared/types';
 import type { LatestAgentSessionRecord, TaskReportSessionRecord } from '../../src/main/db/repositories/session-repository';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
 import type { TaskKnowledge } from '../../src/main/retrieval/task-knowledge';
-import type { TaskModelUsageRow } from '../../src/main/retrieval/conversation/conversation-usage-store';
+import type { TaskConversationUsageRow } from '../../src/main/retrieval/conversation/conversation-usage-store';
+import type { DesignAgentUsageRow } from '../../src/main/db/repositories/design-agent-usage-repository';
 
 const hoisted = vi.hoisted(() => ({
   retrievalCall: vi.fn<(method: string, params: unknown, options?: unknown) => Promise<unknown>>(),
@@ -32,6 +33,7 @@ const hoisted = vi.hoisted(() => ({
   collectRemoteTargets: vi.fn<() => unknown>(),
   loadConfig: vi.fn<() => unknown>(),
   getIntervalsForTask: vi.fn<(taskId: string) => unknown[]>(() => []),
+  listDesignAgentUsage: vi.fn<(taskId: string) => unknown[]>(() => []),
 }));
 
 vi.mock('../../src/main/retrieval/retrieval-client', () => ({
@@ -53,6 +55,11 @@ vi.mock('../../src/main/activity-engine/activity-interval-store', () => ({
     getForTask = hoisted.getIntervalsForTask;
   },
 }));
+vi.mock('../../src/main/db/repositories/design-agent-usage-repository', () => ({
+  DesignAgentUsageRepository: class {
+    listForTask = hoisted.listDesignAgentUsage;
+  },
+}));
 vi.mock('../../src/main/retrieval/remote-targets', () => ({ collectRemoteTargets: hoisted.collectRemoteTargets }));
 vi.mock('../../src/main/agent/agent-registry', () => ({ agentRegistry: {} }));
 
@@ -65,10 +72,9 @@ const TASK_ID = 'task-1';
 const REMOTE_TARGETS_SENTINEL = [{ adapter: 'mock-adapter', targets: ['mock-target'] }];
 const WRITTEN_SUMMARY = 'Moved the toolbar into the header.';
 
-const LEDGER_ROWS: TaskModelUsageRow[] = [
+const LEDGER_ROWS: TaskConversationUsageRow[] = [
   {
-    modelId: 'claude-opus-5-5',
-    subagentType: null,
+    agentSessionId: 'conversation-a',
     turns: 4,
     freshInputTokens: 100,
     cacheWriteTokens: 200,
@@ -104,7 +110,7 @@ function answerIndexCalls(overrides: Partial<Record<string, () => Promise<unknow
   hoisted.retrievalCall.mockImplementation((method: string) => {
     const override = overrides[method];
     if (override) return override();
-    if (method === 'usage.taskModels') return Promise.resolve(LEDGER_ROWS);
+    if (method === 'usage.taskConversations') return Promise.resolve(LEDGER_ROWS);
     if (method === 'task.knowledge') return Promise.resolve(new Map([[TASK_ID, KNOWLEDGE]]));
     if (method === 'summary.forTask') return Promise.resolve(null);
     return Promise.reject(new Error(`unexpected retrieval method ${method}`));
@@ -157,6 +163,7 @@ beforeEach(() => {
     backgroundCalls: { listForTask: () => [] },
   });
   hoisted.listTaskReportRecords.mockReturnValue([]);
+  hoisted.listDesignAgentUsage.mockReturnValue([]);
   hoisted.getIntervalsForTask.mockReturnValue([]);
   hoisted.getLatestAgentSessionForTask.mockReturnValue(undefined);
   hoisted.getSummaryForTask.mockReturnValue(null);
@@ -198,7 +205,7 @@ describe('readTaskReport summary state', () => {
     const report = await readTaskReport(fakeContext(), PROJECT_ID, TASK_ID);
     expect(report.summaryState).toEqual({ kind: 'indexing-off' });
     expect(hoisted.retrievalCall).not.toHaveBeenCalled();
-    expect(report.models).toBeNull();
+    expect(report.agentTokenSource).toBe('sessions');
     expect(report.knowledge).toBeNull();
   });
 
@@ -233,8 +240,8 @@ describe('readTaskReport summary state', () => {
     const report = await readTaskReport(fakeContext(), PROJECT_ID, TASK_ID);
     expect(report.summaryState).toEqual({ kind: 'off' });
     // Indexing reading as on is what makes the three index reads happen.
-    expect(methodsCalled().sort()).toEqual(['summary.forTask', 'task.knowledge', 'usage.taskModels']);
-    expect(report.models).toEqual([expect.objectContaining({ turns: 4 })]);
+    expect(methodsCalled().sort()).toEqual(['summary.forTask', 'task.knowledge', 'usage.taskConversations']);
+    expect(report.agents).toEqual([expect.objectContaining({ kind: 'main', inputTokens: 300 })]);
   });
 });
 
@@ -281,6 +288,23 @@ describe('readTaskReport session records', () => {
   });
 });
 
+describe('readTaskReport Design agent spend (#1453)', () => {
+  it('reads the task\'s Design agent sessions into its Design row, with indexing off too', async () => {
+    useKnowledgeGraph({ indexingEnabled: false, enabled: true });
+    const reading: DesignAgentUsageRow = {
+      sessionId: 'pty-1', taskId: TASK_ID, conversationId: 'design-a', agent: 'claude', modelId: 'claude-opus-5-5', modelDisplayName: 'Opus 5.5',
+      effort: 'high', sessionStartedAt: '2026-10-13T02:00:00.000Z', recordedAt: '2026-10-13T02:10:00.000Z', cumulativeCostUsd: 10.04,
+      cumulativeDurationMs: null, contextInputTokens: 0, contextOutputTokens: 0, toolCallCount: 6, compactionCount: 0,
+    };
+    hoisted.listDesignAgentUsage.mockReturnValue([reading]);
+
+    const report = await readTaskReport(fakeContext(), PROJECT_ID, TASK_ID);
+
+    expect(hoisted.listDesignAgentUsage).toHaveBeenCalledWith(TASK_ID);
+    expect(report.agents).toEqual([expect.objectContaining({ kind: 'design', costUsd: 10.04, toolCallCount: 6, effort: 'high' })]);
+  });
+});
+
 describe('readTaskReport index reads', () => {
   it('asks task.knowledge for this task with twenty commits and every changed file', async () => {
     await readTaskReport(fakeContext(), PROJECT_ID, TASK_ID);
@@ -303,19 +327,26 @@ describe('readTaskReport index reads', () => {
   it('skips the turn ledger when the caller leaves it out, and reads the other two', async () => {
     const report = await readTaskReport(fakeContext(), PROJECT_ID, TASK_ID, { includeLedger: false });
     expect(methodsCalled().sort()).toEqual(['summary.forTask', 'task.knowledge']);
-    expect(report.models).toBeNull();
+    expect(report.agentTokenSource).toBe('sessions');
     expect(report.knowledge).not.toBeNull();
+  });
+
+  it('reads nothing from the index when the caller leaves it out, so the read never waits on the worker', async () => {
+    const report = await readTaskReport(fakeContext(), PROJECT_ID, TASK_ID, { includeLedger: false, includeIndex: false });
+    expect(hoisted.retrievalCall).not.toHaveBeenCalled();
+    expect(report.agentTokenSource).toBe('sessions');
+    expect(report.knowledge).toBeNull();
   });
 
   it('asks the other two reads about this project and task', async () => {
     await readTaskReport(fakeContext(), PROJECT_ID, TASK_ID);
-    expect(hoisted.retrievalCall).toHaveBeenCalledWith('usage.taskModels', { projectId: PROJECT_ID, taskId: TASK_ID });
+    expect(hoisted.retrievalCall).toHaveBeenCalledWith('usage.taskConversations', { projectId: PROJECT_ID, taskId: TASK_ID });
     expect(hoisted.retrievalCall).toHaveBeenCalledWith('summary.forTask', { projectId: PROJECT_ID, taskId: TASK_ID });
   });
 
   it('passes no options argument on any of the three reads, so each keeps the client interactive budget', async () => {
     await readTaskReport(fakeContext(), PROJECT_ID, TASK_ID);
-    expect(methodsCalled().sort()).toEqual(['summary.forTask', 'task.knowledge', 'usage.taskModels']);
+    expect(methodsCalled().sort()).toEqual(['summary.forTask', 'task.knowledge', 'usage.taskConversations']);
     for (const call of hoisted.retrievalCall.mock.calls) {
       expect(call).toHaveLength(2);
     }
@@ -323,7 +354,9 @@ describe('readTaskReport index reads', () => {
 
   it('puts a healthy index into the report', async () => {
     const report = await readTaskReport(fakeContext(), PROJECT_ID, TASK_ID);
-    expect(report.models).toEqual([expect.objectContaining({ turns: 4, outputTokens: 50 })]);
+    // Input is fresh input and cache writes; Cache read sits apart.
+    expect(report.agents).toEqual([expect.objectContaining({ kind: 'main', inputTokens: 300, cacheReadTokens: 300, outputTokens: 50 })]);
+    expect(report.agentTokenSource).toBe('ledger');
     expect(report.knowledge).toEqual({
       commits: KNOWLEDGE.commits,
       commitCount: 1,
@@ -334,10 +367,10 @@ describe('readTaskReport index reads', () => {
 });
 
 describe('readTaskReport when an index read rejects', () => {
-  it('costs only the models section when usage.taskModels rejects', async () => {
-    answerIndexCalls({ 'usage.taskModels': rejects('worker restarting') });
+  it('costs only the ledger tokens when usage.taskConversations rejects', async () => {
+    answerIndexCalls({ 'usage.taskConversations': rejects('worker restarting') });
     const report = await readTaskReport(fakeContext(), PROJECT_ID, TASK_ID);
-    expect(report.models).toBeNull();
+    expect(report.agentTokenSource).toBe('sessions');
     expect(report.knowledge).not.toBeNull();
     expect(report.summaryState).toEqual({ kind: 'pending' });
   });
@@ -346,7 +379,7 @@ describe('readTaskReport when an index read rejects', () => {
     answerIndexCalls({ 'task.knowledge': rejects('worker restarting') });
     const report = await readTaskReport(fakeContext(), PROJECT_ID, TASK_ID);
     expect(report.knowledge).toBeNull();
-    expect(report.models).not.toBeNull();
+    expect(report.agentTokenSource).toBe('ledger');
     expect(report.summaryState).toEqual({ kind: 'pending' });
   });
 
@@ -356,18 +389,18 @@ describe('readTaskReport when an index read rejects', () => {
     expect(report.summaryState).not.toMatchObject({ kind: 'written' });
     // Switches on and nothing written reads as pending, never as an error.
     expect(report.summaryState).toEqual({ kind: 'pending' });
-    expect(report.models).not.toBeNull();
+    expect(report.agentTokenSource).toBe('ledger');
     expect(report.knowledge).not.toBeNull();
   });
 
   it('still resolves when all three reads reject', async () => {
     answerIndexCalls({
-      'usage.taskModels': rejects('down'),
+      'usage.taskConversations': rejects('down'),
       'task.knowledge': rejects('down'),
       'summary.forTask': rejects('down'),
     });
     const report = await readTaskReport(fakeContext(), PROJECT_ID, TASK_ID);
-    expect(report.models).toBeNull();
+    expect(report.agentTokenSource).toBe('sessions');
     expect(report.knowledge).toBeNull();
     expect(report.summaryState).toEqual({ kind: 'pending' });
   });
@@ -376,9 +409,9 @@ describe('readTaskReport when an index read rejects', () => {
 describe('readTaskReport when an index read never settles', () => {
   const sections: Array<{ method: string; check: (report: TaskReport) => void }> = [
     {
-      method: 'usage.taskModels',
+      method: 'usage.taskConversations',
       check: (report) => {
-        expect(report.models).toBeNull();
+        expect(report.agentTokenSource).toBe('sessions');
         expect(report.knowledge).not.toBeNull();
       },
     },
@@ -386,14 +419,14 @@ describe('readTaskReport when an index read never settles', () => {
       method: 'task.knowledge',
       check: (report) => {
         expect(report.knowledge).toBeNull();
-        expect(report.models).not.toBeNull();
+        expect(report.agentTokenSource).toBe('ledger');
       },
     },
     {
       method: 'summary.forTask',
       check: (report) => {
         expect(report.summaryState).toEqual({ kind: 'pending' });
-        expect(report.models).not.toBeNull();
+        expect(report.agentTokenSource).toBe('ledger');
       },
     },
   ];
