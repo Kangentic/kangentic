@@ -349,6 +349,7 @@ Operates on a per-project DB. The log of every message sent to a task's agent, a
 | `markClearedForTask(taskId)` | Mark every row still `held` for the task `cleared` |
 | `listForSession(sessionId)` | Every send attempt against a session, oldest first |
 | `listForTask(taskId)` | Every send attempt across all of a task's sessions, held rows included |
+| `newestLandedAt(target, callerSessionId)` | Epoch ms of the newest `delivered` or `queued` row to a task agent's session or a task's Design agent, from that caller when one is named, else from any. Null when there is none. `kangentic_wait_for_turn` reads it for its default `since` |
 
 ## SessionTypedMessageRepository
 

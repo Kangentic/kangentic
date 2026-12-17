@@ -297,7 +297,7 @@ that only waited counts. They travel together because this ledger covers FEWER s
 `usage_history` does - per-interval recording shipped later - so the average is over the sessions
 with coverage, never over the Sessions count.
 
-The completed task view reads the same ledger for one task (`getForTask`, from `readTaskReport`).
+The completed task view reads the same ledger for one task (`getForTask`, from `readTaskReport`), its own agent's rows only.
 `assembleTaskReport` clips the closed intervals to the task's span and cuts them at each move, so
 every band names the column it ran in. Active is an `'active'` interval and waiting an `'idle'` one.
 An approval is an idle interval whose `state` is `permission`. Because a `permission` to `idle`
