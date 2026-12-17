@@ -43,6 +43,7 @@ import { DEMO_COMPLETED_TASK_REPORT, DEMO_COMPLETED_TASK_SUMMARY } from '../capt
 import { readAppVersion } from '../captures/helpers/demo-scrollback';
 import { DEMO_BROWSER_ANNOTATION_ELEMENTS } from '../captures/helpers/demo-browser-annotations';
 import { formatCost, formatSpan } from '../../src/renderer/utils/format-session';
+import { cropOnPage } from '../../src/main/artifacts/local/picture-size';
 
 const DIST_DIR = path.resolve(__dirname, '..', '..', 'dist', 'demo');
 
@@ -3270,10 +3271,13 @@ const TABLE_BOARD_FRAME = 'iframe[title="A. Table"]';
 /** The width the subscriptions boards lay out at, in their own pixels (canvas.json). */
 const SUBSCRIPTIONS_BOARD_WIDTH = 1280;
 
+/** One note of a Send, as the mock keeps it. */
+type SentNote = { selector?: string; elementText?: string; text: string };
+
 /** What the mock kept of each Send a frame that plays nothing made (mock-electron-api.js). */
-async function sentNotes(page: Page): Promise<Array<{ selector?: string; elementText?: string; text: string }>> {
+async function sentNotes(page: Page): Promise<SentNote[]> {
   return page.evaluate(() => {
-    const sends = (window as unknown as { __mockArtifactSends?: Array<{ input: { notes: Array<{ selector?: string; elementText?: string; text: string }> } }> }).__mockArtifactSends ?? [];
+    const sends = (window as unknown as { __mockArtifactSends?: Array<{ input: { notes: SentNote[] } }> }).__mockArtifactSends ?? [];
     return sends.flatMap((send) => send.input.notes);
   });
 }
@@ -3381,6 +3385,74 @@ test('view=artifacts-canvas: Copy puts main\'s recorded picture of the board on 
   } finally {
     await context.close();
   }
+});
+
+test('view=artifacts-canvas: Copy image on a mark puts main\'s picture cut to the mark\'s box on the clipboard', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 1600, height: 1000 }, permissions: ['clipboard-read', 'clipboard-write'] });
+  try {
+    const page = await context.newPage();
+    const getUnexpectedErrors = collectUnexpectedErrors(page);
+    await gotoScene(page, { view: 'artifacts-canvas', embed: '1' });
+    const viewer = page.frameLocator(ARTIFACT_VIEWER_FRAME);
+    // The scene's note is a mark on the search field and the status chips: one outline each, lifted
+    // 3px off the element, in the board's own pixels (the viewer's renderBoardMarks).
+    const outlines = viewer.locator('.mark-outline');
+    await expect(outlines.first()).toBeAttached();
+    const rects = await outlines.evaluateAll((elements) => elements.map((element) => {
+      const style = (element as HTMLElement).style;
+      return { x: parseFloat(style.left) + 3, y: parseFloat(style.top) + 3, width: parseFloat(style.width) - 6, height: parseFloat(style.height) - 6 };
+    }));
+    expect(rects.length).toBeGreaterThan(0);
+    const left = Math.min(...rects.map((rect) => rect.x));
+    const top = Math.min(...rects.map((rect) => rect.y));
+    const markBoxOnBoard = {
+      x: left,
+      y: top,
+      width: Math.max(...rects.map((rect) => rect.x + rect.width)) - left,
+      height: Math.max(...rects.map((rect) => rect.y + rect.height)) - top,
+    };
+    // Right-click the mark: the viewer asks the view for its menu, whose one row is Copy image.
+    const outlineBox = await outlines.first().boundingBox();
+    expect(outlineBox, 'the mark is on screen').not.toBeNull();
+    if (!outlineBox) return;
+    await page.mouse.click(outlineBox.x + outlineBox.width / 2, outlineBox.y + outlineBox.height / 2, { button: 'right' });
+    await page.getByTestId('artifact-picture-menu-copy').click();
+    await expect(page.getByTestId('toast-title')).toHaveText('Image copied');
+    const copied = await page.evaluate(async () => {
+      const [item] = await navigator.clipboard.read();
+      const bitmap = await createImageBitmap(await item.getType('image/png'));
+      return { width: bitmap.width, height: bitmap.height };
+    });
+    // The recorded picture is the whole board at its own width (the Copy test above).
+    const expected = cropOnPage(markBoxOnBoard, { width: SUBSCRIPTIONS_BOARD_WIDTH, height: 824 });
+    expect(expected, 'the mark is on the board').not.toBeNull();
+    if (!expected) return;
+    expect(copied.width).toBeLessThan(SUBSCRIPTIONS_BOARD_WIDTH);
+    expect(copied.height).toBeLessThan(824);
+    // A pixel or two of slack for the fractions the viewer's layout leaves on the outline's style.
+    expect(Math.abs(copied.width - expected.width)).toBeLessThanOrEqual(2);
+    expect(Math.abs(copied.height - expected.height)).toBeLessThanOrEqual(2);
+    expect(getUnexpectedErrors()).toEqual([]);
+  } finally {
+    await context.close();
+  }
+});
+
+test('view=artifacts-canvas: Copy image says so when the capture recorded no picture of the board', async ({ page }) => {
+  const getUnexpectedErrors = collectUnexpectedErrors(page);
+  await gotoScene(page, { view: 'artifacts-canvas', embed: '1', still: '1' });
+  // The refusal lives in the demo's wrapper of the bridge (demo/artifacts-entry.ts), so ask it directly.
+  const refusals = await page.evaluate(async () => {
+    const [artifact] = await window.electronAPI.localArtifacts.list('task-cw-subscriptions-layout', 'proj-contoso-web');
+    const refusalOf = (version: number | 'original', board: number) => window.electronAPI.localArtifacts
+      .copyPicture('task-cw-subscriptions-layout', artifact.id, 'proj-contoso-web', version, board)
+      .then(() => null, (error: unknown) => (error instanceof Error ? error.message : String(error)));
+    return { unrecordedBoard: await refusalOf(1, 99), original: await refusalOf('original', 0) };
+  });
+  const NO_PICTURE = /Copy image is not available in the demo for this board\./;
+  expect(refusals.unrecordedBoard).toMatch(NO_PICTURE);
+  expect(refusals.original).toMatch(NO_PICTURE);
+  expect(getUnexpectedErrors()).toEqual([]);
 });
 
 type HostScrollProof = 'a scroll in the frame' | 'the canvas focused';

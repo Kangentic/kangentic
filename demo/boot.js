@@ -515,9 +515,9 @@
 
   // ---------------------------------------------------------------- a recorded Send's rest frame
   // A session the matrix also recorded receiving a note from the Browser pane, or notes from the
-  // Artifacts view's Send, rests, when the scene
-  // shows it finished, on the frame just before that note went in (demo-dataset.ts, sendRests). Only
-  // such a frame needs it, so it ships as its own script, written here for the reason a row's is.
+  // Artifacts view's Send, rests on the frame just before that note went in when the scene shows
+  // it finished (demo-dataset.ts, sendRests). Only such a frame needs it, so it ships as its own
+  // script, written here for the reason a row's is.
   var sendFrameSessions = [];
   if (errors.length === 0) {
     var sendFrameScripts = window.__demoSendFrameScripts || {};

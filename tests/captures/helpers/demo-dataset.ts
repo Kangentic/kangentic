@@ -4806,8 +4806,8 @@ export function buildDemoPreConfig(options: {
       // was recorded with: the visitor's notes put through main's own checks and formatter must
       // come out as the note block the recording pasted (demo/artifact-send.ts). Any other notes
       // are refused with the reason, since no agent here could answer them, and the view keeps
-      // them; so is every Send on a task with no recorded one, where the mock would answer that a
-      // next agent holds it. A frame that plays nothing (a still, the capture rig) goes to the
+      // them. A Send on a task with no recorded one is refused the same way, where the mock would
+      // answer that a next agent holds it. A frame that plays nothing (a still, the capture rig) goes to the
       // mock, which keeps what was sent for the rig to read.
       var NO_AGENT_FOR_NOTE = 'The demo has no agent to answer this note.';
       function artifactSendRestOf(taskId) {

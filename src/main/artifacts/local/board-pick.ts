@@ -8,7 +8,7 @@
 import { webContents, type WebContents, type WebFrameMain } from 'electron';
 import { RefusalError } from '../../../shared/error-reporting/refusal';
 import type { ArtifactPickedElement } from '../../../shared/artifacts/artifact-viewer-protocol';
-import { isPicked, pickScript } from './board-pick-script';
+import { checkedPickRequest, isPicked, pickScript } from './board-pick-script';
 
 /** The board frame whose address is `frameUrl`, never the viewer page itself. */
 function boardFrame(root: WebFrameMain, frameUrl: string): WebFrameMain | null {
@@ -30,20 +30,15 @@ export async function pickBoardElement(
   width?: unknown,
   height?: unknown,
 ): Promise<ArtifactPickedElement | null> {
-  if (typeof webContentsId !== 'number' || !Number.isInteger(webContentsId)) throw new RefusalError('That is not a page.');
-  if (typeof frameUrl !== 'string' || typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x) || !Number.isFinite(y)) {
-    throw new RefusalError('That is not a point on a board.');
-  }
-  const sized = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value > 0;
-  const absent = (value: unknown) => value === undefined || value === null;
-  if (!(absent(width) && absent(height)) && !(sized(width) && sized(height))) throw new RefusalError('That is not a box on a board.');
-  const box = sized(width) && sized(height) ? { width, height } : null;
-  const guest = webContents.fromId(webContentsId);
+  const checked = checkedPickRequest(webContentsId, frameUrl, x, y, width, height);
+  if ('refused' in checked) throw new RefusalError(checked.refused);
+  const { request } = checked;
+  const guest = webContents.fromId(request.webContentsId);
   if (!guest || guest.isDestroyed() || guest.getType() !== 'webview' || guest.hostWebContents !== sender) {
     throw new RefusalError('That page is not in this window.');
   }
-  const frame = boardFrame(guest.mainFrame, frameUrl);
+  const frame = boardFrame(guest.mainFrame, request.frameUrl);
   if (!frame) return null;
-  const picked: unknown = await frame.executeJavaScript(pickScript(x, y, box));
+  const picked: unknown = await frame.executeJavaScript(pickScript(request.x, request.y, request.box));
   return isPicked(picked) ? picked : null;
 }

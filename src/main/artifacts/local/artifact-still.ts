@@ -10,8 +10,6 @@ import { latestVersion, shownPdf, versionRevision } from '../../../shared/artifa
 import type { LocalArtifact } from '../../../shared/types';
 import { END_ENTRANCES_SCRIPT, frameAt, within } from './board-frames';
 import { PAGE_HEIGHT, PAGE_WIDTH, cropOnPage, pictureSize, type PictureCrop, type StillPurpose } from './picture-size';
-
-export { cropOnPage, type PictureCrop };
 import { reportPictureNotDrawn, type PictureFailureReason, type PictureFor, type PictureOutcome } from './artifact-picture-report';
 
 /** How long the page may take to lay out again at its board's height. */
