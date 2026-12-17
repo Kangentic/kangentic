@@ -595,7 +595,7 @@ async function launchDesignAgent(
       // Names its session, which the MCP server answers as the task it designs for.
       mcpServerUrl: appendCallerSession(context.mcpServerHandle.urlForProject(projectId), sessionId),
       mcpServerToken: context.mcpServerHandle.token,
-      // Unset, the adapter's own picks for drawing (Claude: Opus at medium), else the CLI's defaults.
+      // Unset, the adapter's own picks for drawing (`designModel`, `designEffort`), else the CLI's defaults.
       model: choice.model ?? adapter.designModel ?? undefined,
       effort: startedEffort ?? undefined,
       ...(adapter.takesSystemPrompt ? { systemPrompt: DESIGN_AGENT_PROMPT } : {}),
