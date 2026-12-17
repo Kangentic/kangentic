@@ -785,6 +785,7 @@ describe('captureScreenshotWithBudget - a page still at the zoom before the last
   beforeEach(() => {
     page = STALE_PAGE;
     requests = [];
+    readsAtFirstCapture = -1;
     vi.mocked(mockGetDeviceMetrics).mockReturnValue(OVERRIDE);
     vi.mocked(mockRuntimeEvaluate).mockImplementation(async () => ({ value: page, error: null }) as never);
     vi.mocked(mockGetLayoutMetrics).mockImplementation(async () => ({
@@ -839,6 +840,18 @@ describe('captureScreenshotWithBudget - a page still at the zoom before the last
     await captureScreenshotWithBudget(undrawnGuest, { ...PANE });
 
     expect(readsAtFirstCapture).toBe(1);
+  });
+
+  it('reads a guest page that already has the zoom once, and draws nothing before the capture', async () => {
+    page = SETTLED_PAGE;
+    const onDraw = vi.fn();
+    const guest = coveredGuest(1.5, onDraw);
+
+    await captureScreenshotWithBudget(guest, { ...PANE });
+
+    expect(readsAtFirstCapture).toBe(1);
+    // `captureScreenshot` is mocked, so any draw here is the wait's own hold.
+    expect(onDraw).not.toHaveBeenCalled();
   });
 
   it('reads a surface that is not a guest once and draws nothing, whatever its ratio says', async () => {
@@ -932,6 +945,21 @@ describe('captureScreenshotWithBudget - a page still at the zoom before the last
       name: 'CaptureExceedsSurface', target: 'viewport', clipped: true, emulation: 'on', overshoot: '1.6-3', replan: 'same',
     });
     expect(requests).toHaveLength(2);
+  });
+
+  it('says the plan stayed the same when only the scroll moved between the two readings', async () => {
+    vi.mocked(mockCaptureScreenshot).mockImplementation(async (_guest, options) => {
+      record(options);
+      page = { ...STALE_PAGE, scrollY: 300, contentHeight: 1719 };
+      return base64OfSize(100);
+    });
+
+    await expect(captureScreenshotWithBudget(undrawnGuest, { ...PANE })).rejects.toMatchObject({
+      name: 'CaptureExceedsSurface', replan: 'same',
+    });
+    expect(requests).toHaveLength(2);
+    // The second clip really did move, or this proves nothing about scroll.
+    expect(requests[1].clip).not.toEqual(requests[0].clip);
   });
 
   it('says the plan changed when the second one differed, and sizes the overshoot from the second image', async () => {
