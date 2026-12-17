@@ -36,6 +36,8 @@ sources:
   - resource: src/main/browser/drive-telemetry.ts
   - resource: src/main/browser/viewport-override-store.ts
   - resource: src/main/browser/viewport-override.ts
+  - resource: src/main/browser/throttle-store.ts
+  - resource: src/main/browser/throttle.ts
   - resource: src/main/browser/browser-lane-manager.ts
   - resource: src/main/browser/passkey-guard.ts
   - resource: src/preload/guest-preload.ts
@@ -395,6 +397,8 @@ src/main/
                                             whose agent ended while it was still opening
   browser/viewport-override.ts              the three viewport mechanisms + measure-and-report (decision 38)
   browser/viewport-override-store.ts        which surface is under which override (importable anywhere)
+  browser/throttle.ts                       network, CPU and request-hold throttles (browser-panes.md)
+  browser/throttle-store.ts                 which session set each throttle, so its end lifts it
   browser/browser-pane-detach.ts            pop the caller's pane into its own window, and dock it back
   browser/drive-telemetry.ts                per-drive record: caller, pane, queue wait, outcome
   browser/dev-server-error.ts               reads a Vite error overlay as a real dev-server-error

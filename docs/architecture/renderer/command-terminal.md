@@ -1086,7 +1086,7 @@ the main window leaves that project's panes to it.
 
 **It ends with the terminal, and its layout survives a restart.** Main's
 `ipc/helpers/command-terminal-browser.ts` listens on `session-removed` and, for a Command Terminal,
-closes the pane, its Browser pop-out and any offscreen lane, resets viewport overrides, and clears
+closes the pane, its Browser pop-out and any offscreen lane, resets viewport overrides and throttles, and clears
 the saved URL and layout. The task path does this off a `sessions` row a terminal does not have. A
 branch switch and a resume in place kill with `{ respawn: true }`, which keeps all of it while the
 slot's next start runs. A respawn whose start fails leaves the slot empty, and a check
