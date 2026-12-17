@@ -56,6 +56,7 @@ import {
   CaptureExceedsSurface,
   configureScreenshotProjectRoot,
   DEFAULT_INLINE_BYTE_CEILING,
+  describeViewportCapture,
   readPageCaptureState,
 } from '../../src/main/browser/cdp/screenshot';
 import {
@@ -796,10 +797,116 @@ describe('captureScreenshotWithBudget - a page still at the zoom before the last
     vi.mocked(mockDecodeImageDimensions).mockImplementation(imageOfLastRequest);
     // The capture draws the page, which is when it takes the new zoom.
     vi.mocked(mockCaptureScreenshot).mockImplementation(async (_guest, options) => {
-      requests.push(options as (typeof requests)[number]);
+      record(options);
       page = SETTLED_PAGE;
       return base64OfSize(100);
     });
+  });
+
+  /** Counts the page reads made before the first capture went out, so a wait shows as polls. */
+  let readsAtFirstCapture = -1;
+  function record(options: unknown): void {
+    requests.push(options as (typeof requests)[number]);
+    if (requests.length === 1) readsAtFirstCapture = vi.mocked(mockRuntimeEvaluate).mock.calls.length;
+  }
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('stops waiting for a page that never takes the zoom, takes the capture, and ends after two', async () => {
+    vi.useFakeTimers();
+    vi.mocked(mockCaptureScreenshot).mockImplementation(async (_guest, options) => {
+      record(options);
+      return base64OfSize(100);
+    });
+    const guest = coveredGuest(1.5, () => undefined);
+
+    const capture = captureScreenshotWithBudget(guest, { ...PANE });
+    const outcome = capture.then(() => null, (error: unknown) => error);
+    // Each of the two readings waits out its own 800 ms.
+    await vi.advanceTimersByTimeAsync(2000);
+
+    // Two captures in 2 s of fake time: each wait ended at its deadline.
+    expect(requests).toHaveLength(2);
+    expect(await outcome).toBeInstanceOf(CaptureExceedsSurface);
+    // Polled every 16 ms for 800 ms, not once and not without end.
+    expect(readsAtFirstCapture).toBeGreaterThan(10);
+    expect(readsAtFirstCapture).toBeLessThan(60);
+  });
+
+  it('reads a page once when the hold cannot arm, since nothing will draw it', async () => {
+    await captureScreenshotWithBudget(undrawnGuest, { ...PANE });
+
+    expect(readsAtFirstCapture).toBe(1);
+  });
+
+  it('reads a surface that is not a guest once and draws nothing, whatever its ratio says', async () => {
+    const onDraw = vi.fn();
+    const guest = coveredGuest(1.5, onDraw);
+
+    await captureScreenshotWithBudget(guest, { ...NOT_A_GUEST });
+
+    expect(readsAtFirstCapture).toBe(1);
+    expect(onDraw).not.toHaveBeenCalled();
+  });
+
+  it('keeps waiting through a reading that fails, and plans from the settled page', async () => {
+    let reads = 0;
+    vi.mocked(mockRuntimeEvaluate).mockImplementation(async () => {
+      reads += 1;
+      if (reads === 1) return { value: STALE_PAGE, error: null } as never;
+      if (reads === 2) return { value: null, error: 'renderer blocked' } as never;
+      return { value: SETTLED_PAGE, error: null } as never;
+    });
+    const guest = coveredGuest(1.5, () => { page = SETTLED_PAGE; });
+
+    const result = await captureScreenshotWithBudget(guest, { ...PANE });
+
+    expect(requests).toHaveLength(1);
+    expect(requests[0].clip).toBeDefined();
+    expect(result).toMatchObject({ width: 740, height: 518, viewportWidth: 1000 });
+  });
+
+  it('refuses on the first image when the second capture returns no image', async () => {
+    vi.mocked(mockCaptureScreenshot).mockImplementation(async (_guest, options) => {
+      record(options);
+      if (requests.length > 1) return null;
+      page = SETTLED_PAGE;
+      return base64OfSize(100);
+    });
+
+    await expect(captureScreenshotWithBudget(undrawnGuest, { ...PANE })).rejects.toMatchObject({
+      name: 'CaptureExceedsSurface', overshoot: '1.6-3', replan: 'none',
+    });
+    expect(requests).toHaveLength(2);
+  });
+
+  it('reports the second plan, and plans no third, when a byte-budget retry comes back past the pane', async () => {
+    vi.mocked(mockCaptureScreenshot).mockImplementation(async (_guest, options) => {
+      record(options);
+      page = SETTLED_PAGE;
+      return base64OfSize(requests.length < 3 ? 500_000 : 100);
+    });
+    vi.mocked(mockDecodeImageDimensions).mockImplementation(() =>
+      requests.length === 3 ? { width: 1600, height: 1000 } : imageOfLastRequest());
+
+    await expect(captureScreenshotWithBudget(undrawnGuest, { ...PANE, maxBytes: 200_000 })).rejects.toMatchObject({
+      name: 'CaptureExceedsSurface', replan: 'changed',
+    });
+    expect(requests).toHaveLength(3);
+    expect(requests[2]).toMatchObject({ format: 'jpeg' });
+    // One read for the first plan and one for the second. A third plan would read again.
+    expect(vi.mocked(mockGetLayoutMetrics)).toHaveBeenCalledTimes(2);
+  });
+
+  it('describes the settled page when it is asked to read one itself', async () => {
+    const guest = coveredGuest(1.5, () => { page = SETTLED_PAGE; });
+
+    const description = await describeViewportCapture(guest, PANE.surface);
+
+    expect(description!.image).toEqual({ width: 740, height: 518 });
+    expect(description!.pixelsPerCssPixel).toBeCloseTo(SETTLED_DENSITY, 6);
   });
 
   it("plans again from a second reading and returns that image, with that plan's density", async () => {
@@ -927,6 +1034,23 @@ describe('captureScreenshotWithBudget - a page still at the zoom before the last
 
     expect(requests).toHaveLength(1);
     expect(result).toMatchObject({ elementClip: { box: { x: 50, y: 20, width: 200, height: 100 } } });
+  });
+});
+
+describe('CaptureExceedsSurface - overshoot buckets', () => {
+  const diagnostics = { target: 'viewport', clipped: true, emulation: 'on', widgetSource: 'reported', replan: 'none' } as const;
+  const BOUND = { width: 1000, height: 1000 };
+
+  it.each([
+    [{ width: 1099, height: 1000 }, '<1.1'],
+    [{ width: 1100, height: 1000 }, '1.1-1.6'],
+    [{ width: 1600, height: 1000 }, '1.6-3'],
+    [{ width: 3000, height: 1000 }, '1.6-3'],
+    [{ width: 3001, height: 1000 }, '>3'],
+    // The worse axis decides, here the height.
+    [{ width: 1200, height: 3500 }, '>3'],
+  ])('puts %j in %s', (image, bucket) => {
+    expect(new CaptureExceedsSurface(image, BOUND, diagnostics).overshoot).toBe(bucket);
   });
 });
 

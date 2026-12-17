@@ -645,6 +645,13 @@ describe('pageHasZoom', () => {
     expect(pageHasZoom(stateAt(1.5, 2, 2027), { width: 1500, deviceScaleFactor: 2 / 1.5 }, 1)).toBe(false);
   });
 
+  it('reads a page that took an override with its own scale factor as having the zoom', () => {
+    // Ratio 2 = (2 / 1.5) x 1.5, and 1000 wide at zoom 1.5 is the 1500 asked for.
+    expect(pageHasZoom(stateAt(1.5, 2, 1000), { width: 1500, deviceScaleFactor: 2 / 1.5 }, 1)).toBe(true);
+    // The same ratio, 1002 x 1.5 = 1503 is past the zoom + 1 tolerance of 2.5.
+    expect(pageHasZoom(stateAt(1.5, 2, 1002), { width: 1500, deviceScaleFactor: 2 / 1.5 }, 1)).toBe(false);
+  });
+
   it('compares the ratio alone with no override', () => {
     expect(pageHasZoom(stateAt(1, 1.25, 740), null, 1.25)).toBe(true);
     expect(pageHasZoom(stateAt(1, 0.25, 2960), null, 1)).toBe(false);

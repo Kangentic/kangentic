@@ -14,7 +14,7 @@ import {
   type GuestCaptureSurface,
   type ViewportCaptureDescription,
 } from './cdp/screenshot';
-import { BELOW_ONE_TO_ONE, currentPaneDip } from './cdp/capture-bounds';
+import { BELOW_ONE_TO_ONE, currentPaneDip, type PageCaptureState } from './cdp/capture-bounds';
 import { holdGuestRendering } from './cdp/guest-capture-hold';
 import {
   DEFAULT_LANE_HEIGHT,
@@ -1218,7 +1218,8 @@ export async function clearViewport(
   const existing = getViewportOverride(webContents.id);
   const mechanism = resolveMechanism(entry);
   let measured: ViewportSize | null = null;
-  let settledState: Awaited<ReturnType<typeof readSettledPageState>> = null;
+  /** Set on a docked pane only. The other two mechanisms read the page below. */
+  let settledState: PageCaptureState | null = null;
   let note: string | null = null;
 
   if (mechanism === 'lane-resize') {
