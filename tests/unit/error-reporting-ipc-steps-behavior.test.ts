@@ -476,6 +476,9 @@ describe('the completed task view\'s index reads', () => {
           getSummaryForTask() { return null; }
         },
       }),
+      '../../src/main/db/repositories/design-agent-usage-repository': () => ({
+        DesignAgentUsageRepository: class { listForTask() { return []; } },
+      }),
       '../../src/main/retrieval/retrieval-client': () => ({ retrievalClient: { call: retrievalCall } }),
       '../../src/main/retrieval/remote-targets': () => ({ collectRemoteTargets: () => [] }),
       '../../src/main/agent/agent-registry': () => ({ agentRegistry: {} }),
