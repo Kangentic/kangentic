@@ -1,5 +1,5 @@
 /**
- * The Browser pane's engine, as a browser tool reports it (kangentic.com #192).
+ * The Browser pane's engine, as a browser tool reports it.
  *
  * The pane is a `<webview>` in Kangentic's own Electron, and Electron's Chromium
  * trails Chrome stable: Electron 45 shipped Chromium 156 while visitors ran

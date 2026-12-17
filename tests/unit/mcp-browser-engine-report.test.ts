@@ -1,9 +1,9 @@
 /**
  * `kangentic_browser_open_pane` and `kangentic_browser_list_panes` name the
- * pane's engine (kangentic.com #192). The pane's Chromium trailed Chrome
- * stable, so an agent saw a sandboxed frame focus in the pane while it failed
- * for every visitor on current Chrome. Without the engine in the result the
- * agent cannot know its check may not hold, short of running eval.
+ * pane's engine. The pane's Chromium trailed Chrome stable, so an agent saw a
+ * sandboxed frame focus in the pane while it failed for every visitor on
+ * current Chrome. Without the engine in the result the agent cannot know its
+ * check may not hold, short of running eval.
  *
  * Runs a real MCP client against the real server over an in-memory transport,
  * so it pins the text the agent receives. The opener is stubbed to succeed.
