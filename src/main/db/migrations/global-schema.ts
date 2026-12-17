@@ -212,6 +212,15 @@ export function runGlobalMigrations(db: Database.Database): void {
     db.exec('ALTER TABLE agent_accounts ADD COLUMN hidden_at TEXT DEFAULT NULL');
   }
 
+  // Migration: where the account's stored readings came from (task #1494, Sentry DESKTOP-4E).
+  // `idle` once an idle usage read stored one, which proves the agent kept a usage cache in the home;
+  // `live` when the first reading came from a running session's report and no idle read stored one
+  // since. Never moves from `idle` back to `live`. Null on a row with no reading, and on every row
+  // that held one before this column: that history is not known, so there is no backfill.
+  if (!accountColumns.some((column) => column.name === 'usage_source')) {
+    db.exec('ALTER TABLE agent_accounts ADD COLUMN usage_source TEXT DEFAULT NULL');
+  }
+
   // Migration: the name of each account removed from Settings > Accounts (task #1248). A task's
   // artifact links record the account id they were published from, and that id keeps naming the
   // login that can open them after the account's row is gone. Local only, like the accounts.

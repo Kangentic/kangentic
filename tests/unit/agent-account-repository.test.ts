@@ -51,6 +51,55 @@ describe('AgentAccountRepository', () => {
     expect(repository.getById(account.id)?.absentWindowIds).toEqual([]);
   });
 
+  // Sentry DESKTOP-4E on 0.73.1: a lost-cache report could not say whether the home ever had a
+  // cache, since a live report stamps a reading as an idle read does.
+  describe('usage_source', () => {
+    const weekly = { id: 'seven-day', label: '7d weekly', iconKind: 'period' as const, usedPercentage: 12, resetsAt: 1_800_000_000, windowDurationSeconds: 604_800 };
+
+    it('is live from a first live reading, idle once an idle read stores one, and never back to live', () => {
+      const account = repository.insert({ agent: 'claude', kind: 'default' });
+      expect(repository.usageSourceOf(account.id)).toBeNull();
+      repository.updateUsage(account.id, [weekly], undefined, 'live');
+      expect(repository.usageSourceOf(account.id)).toBe('live');
+      repository.updateUsage(account.id, [weekly], ['five-hour'], 'idle');
+      expect(repository.usageSourceOf(account.id)).toBe('idle');
+      repository.updateUsage(account.id, [{ ...weekly, usedPercentage: 13 }], undefined, 'live');
+      expect(repository.usageSourceOf(account.id)).toBe('idle');
+    });
+
+    it('stays unknown when a live report lands on a reading stored with no source', () => {
+      const account = repository.insert({ agent: 'claude', kind: 'default' });
+      repository.updateUsage(account.id, [weekly]);
+      repository.updateUsage(account.id, [{ ...weekly, usedPercentage: 13 }], undefined, 'live');
+      expect(repository.usageSourceOf(account.id)).toBeNull();
+    });
+
+    it('is forgotten with the usage, so the next login starts again', () => {
+      const account = repository.insert({ agent: 'claude', kind: 'default' });
+      repository.updateUsage(account.id, [weekly], undefined, 'idle');
+      repository.clearUsage(account.id);
+      expect(repository.usageSourceOf(account.id)).toBeNull();
+      repository.updateUsage(account.id, [weekly], undefined, 'live');
+      expect(repository.usageSourceOf(account.id)).toBe('live');
+    });
+
+    it('reads a value it did not write as unknown', () => {
+      const account = repository.insert({ agent: 'claude', kind: 'default' });
+      database.prepare("UPDATE agent_accounts SET usage_source = 'cache' WHERE id = ?").run(account.id);
+      expect(repository.usageSourceOf(account.id)).toBeNull();
+    });
+
+    it('is added to a table created without it as null, and a second run is harmless', () => {
+      database.exec('ALTER TABLE agent_accounts DROP COLUMN usage_source');
+      database.prepare(
+        "INSERT INTO agent_accounts (id, agent, kind, position, last_usage_json, last_usage_at, created_at) VALUES ('legacy', 'claude', 'default', 1, '[]', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')",
+      ).run();
+      runGlobalMigrations(database);
+      expect(repository.usageSourceOf('legacy')).toBeNull();
+      expect(() => runGlobalMigrations(database)).not.toThrow();
+    });
+  });
+
   describe('absent_windows_json', () => {
     function columnNames(): string[] {
       return (database.pragma('table_info(agent_accounts)') as Array<{ name: string }>).map((column) => column.name);

@@ -715,7 +715,17 @@ still mark the reading fresh. The local log says it again only when the reason c
 `no-cache` is also how a home looks before the CLI's first usage fetch there, as with an API-key
 login or a Claude that has not shown its usage yet. So an account that never stored a reading
 logs it and sends nothing. Once an account has had a reading, losing the cache is reported (Sentry
-DESKTOP-4E: one install sent the earlier word `cache-missing`, now `no-cache`, on every launch). An account whose sign-in read says
+DESKTOP-4E: one install sent the earlier word `cache-missing`, now `no-cache`, on every launch).
+A running session's report stores a reading too, so a stored reading does not prove the home ever
+kept a cache. The row records where its readings came from (`usage_source`), and the report carries
+it as `reading_source` with `agent_cli_version`. `idle` means an idle read once found a cache in the
+home, so the cache went. `live` means every reading came from sessions' reports, and no idle read had
+found one yet. `unknown` means the readings predate the column. DESKTOP-4E's 0.73.1 event was a
+`no-cache` report that could say none of this. A `live` home is still reported. Measured on Claude
+Code 2.1.352 in a Linux container (task #1494), a subscription home signed in fresh had no cache,
+and held one after the first `claude -p /usage --no-session-persistence --safe-mode` run. The idle
+read is itself the first usage fetch on a subscription login, so a run that exited 0 and left no
+cache is a fault whatever the home's readings were. Not measured on Windows or macOS. An account whose sign-in read says
 it has no subscription (`no-subscription`) is not read for idle usage at all, because such a login
 has no plan windows. A Claude cache whose
 windows are all null is `no-windows`. A cache with some null windows is a reading, and names the

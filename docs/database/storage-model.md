@@ -284,6 +284,7 @@ path of the user's key file and the variable names in it, never a key. See
 | refused_text | TEXT | | NULL |
 | picked_at | TEXT | | NULL |
 | hidden_at | TEXT | | NULL |
+| usage_source | TEXT | | NULL |
 
 Index: `idx_agent_accounts_agent` on `(agent, position)`. `org_id` is the organization the CLI
 reports for the login, null until a sign-in read fills it. With `email` it names one login. `status`
@@ -307,6 +308,11 @@ history. `last_usage_json` holds the account's last usage windows, read when no 
 `absent_windows_json` holds the ids of the agent's declared usage windows the account's plan does not
 have (a Claude plan with no 5h limit), as a JSON array. Only an idle usage read writes it, a live
 report of one of those windows takes it off, and `clearUsage` clears it with the usage.
+`usage_source` says what stored the account's readings (task #1494): `idle` once an idle usage read
+stored one, `live` when the first reading came from a running session's report and no idle read
+stored one since. It never moves from `idle` back to `live`, `clearUsage` clears it, and a row that
+held a reading before the column stays null. It is not a field of `AgentAccount`: only the
+`no-cache` usage report reads it (`usageSourceOf`).
 Each project database's `sessions.account_id` names the row of the home a session was spawned in,
 written at insert. A live session whose home changes login follows the new login in memory only, so
 the column keeps the spawn-time row.

@@ -457,7 +457,7 @@ does not fail soft: a failed read or write throws to its caller, the account ser
 | `insert(input)` | Add an account at the bottom of its agent's list, `status` `ok` unless given, and return it |
 | `updateIdentity(id, identity)` | Write the `email`, `org_id`, `plan` and `status` the CLI reported |
 | `setFolderPath(id, folderPath)` | Point a folder account at another folder, one that now holds its login |
-| `clearUsage(id)` | Clear `last_usage_json`, `last_usage_at` and `absent_windows_json`, read for a login the row no longer names |
+| `clearUsage(id)` | Clear `last_usage_json`, `last_usage_at`, `absent_windows_json` and `usage_source`, read for a login the row no longer names |
 | `updateStatus(id, status)` | Write `status` alone |
 | `setRefusal(id, refusedAt, text)` | Mark the account refused for its plan (`refused_at`, `refused_text`). The first refusal's time stays; words replace the stored ones, and a mark with none keeps them |
 | `clearRefusal(id)` | Clear `refused_at` and `refused_text`: the provider answered a turn on the account again, or its home took another login |
@@ -469,6 +469,7 @@ does not fail soft: a failed read or write throws to its caller, the account ser
 | `hide(id)` | Remove the agent's own login (`default` rows only) from the list: set `hidden_at`, drop its pick and keep its name in `removed_agent_accounts`, in one transaction. A row already hidden is left as it is |
 | `reveal(id)` | List a hidden own login again: clear `hidden_at` and forget the name `hide` kept. A listed row is left as it is |
 | `removedNames()` | The name each removed account had, by its id, from `removed_agent_accounts` |
-| `updateUsage(id, windows, absentWindowIds?)` | Write the account's last usage windows (`last_usage_json`) and stamp `last_usage_at`. `absentWindowIds`, from an idle read or a live report that brings a window back, replaces `absent_windows_json`; left out, the column keeps its value |
+| `updateUsage(id, windows, absentWindowIds?, source?)` | Write the account's last usage windows (`last_usage_json`) and stamp `last_usage_at`. `absentWindowIds`, from an idle read or a live report that brings a window back, replaces `absent_windows_json`; left out, the column keeps its value. `source` `idle` sets `usage_source` to `idle`; `live` sets `live` only on a row with no reading and no source; left out, the column keeps its value |
+| `usageSourceOf(id)` | What stored the account's readings (`usage_source`): `idle`, `live`, or null when unknown |
 | `reorder(agent, orderedIds)` | Rewrite one agent's positions to the given order, 1-based, in one transaction. Ids not listed keep their order after the listed ones |
 | `delete(id)` | Delete the row and close the gap in its agent's positions. The account's folder and login stay on disk |

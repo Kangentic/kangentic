@@ -1784,6 +1784,14 @@ in one Sentry org, one triage surface.
     `failed`, `pending`, `skipped_recent`, `skipped_marked`). On 0.72.0 DESKTOP-4E's stale reports
     could not say whether their check had just found the plan ran out. A streak whose check marked
     the account refused is now counted once (`reason: cache_stale_plan_refused`) and never reported.
+    A `no-cache` read, sent only for an account that had a reading, carries `agent_cli_version` and
+    `reading_source`: `idle` when an idle read once found a cache in the home, `live` when every
+    stored reading came from a running session's report (which proves no cache), `unknown` for
+    readings from before the account's `usage_source` column. DESKTOP-4E's 0.73.1 event was a
+    `no-cache` report with no tags, which could not tell a lost cache from a home where no idle read
+    had found one. Both stay reported: on Claude Code 2.1.352 the first `claude -p /usage` run in a
+    freshly signed-in subscription home wrote the cache, so a run that worked and left none is a
+    fault either way.
     A `no-windows` read carries `agent_cli_version` too. DESKTOP-4E's 0.61.0 event was one with
     no version, and a plan whose windows are all null looked the same as a Claude Code release
     that renamed them. The renamed case now has its own problem: a Claude cache whose
