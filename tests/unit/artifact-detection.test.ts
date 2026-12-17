@@ -93,6 +93,8 @@ describe('unrecognisedArtifactDomain', () => {
     'https://docs.getoutline.com/s/guide',
     // Sentry DESKTOP-7R: an agent added a link into a Sentry organization.
     'https://acme.sentry.io/issues/7899985131/',
+    // Sentry DESKTOP-81: an agent added a Granola meeting notes link.
+    'https://notes.granola.ai/d/f3e45e0f-24cc-480b-9a6c-8b1f5e3d7a2c',
   ])('is null for the recognised link %s', (link) => {
     expect(unrecognisedArtifactDomain(link)).toBeNull();
   });

@@ -160,6 +160,7 @@ Two agents have no transcript reader. For those, `registerArtifactDetection` sca
 | YouTube | description | `youtube.com/watch` and `/playlist`, `/shorts/`, `/live/` and `/embed/<id>`, the same on `m.youtube.com`, `youtu.be/<id>` |
 | Coda | description | `coda.io/d/`, `docs.superhuman.com/d/` |
 | Obsidian | description | `publish.obsidian.md/<site>/` |
+| Granola | description | `notes.granola.ai/d/<id>` |
 | Substack | description | `<publication>.substack.com/p/<slug>`, `open.substack.com/pub/<publication>/p/<slug>` |
 | GitHub | manual | `github.com/<owner>/<repo>/` then `issues/<n>`, `pull/<n>`, `discussions/<n>`, `blob/`, `tree/`, `wiki`, `releases/tag/<tag>` or `releases/latest`; `github.com/(orgs or users)/<name>/projects/<n>`, `gist.github.com/<user>/<id>`, `*.github.io`. A bare repository root is left out |
 | Azure DevOps | manual | `dev.azure.com/.../_workitems/`, `/_boards/`, `/_wiki/` |
@@ -182,7 +183,7 @@ where a tool's logo and name would be.
 `src/renderer/components/artifact-platform-marks.ts` holds one mark per platform, drawn by
 `ArtifactPlatformLogo` (`VendorMark.tsx`) in `currentColor`. 38 platforms have one, from Simple
 Icons and lobehub/lobe-icons. Zeplin, Canva, UXPin, Axure, ProtoPie, Balsamiq, Uizard, Stitch,
-Bolt, Whimsical, zeroheight and Azure DevOps have none in either set and draw the link icon.
+Bolt, Whimsical, zeroheight, Granola and Azure DevOps have none in either set and draw the link icon.
 
 ### Adding a platform
 

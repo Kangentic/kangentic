@@ -9,7 +9,7 @@
  *
  * A platform with no entry draws the plain link icon: a mark is the vendor's own or it is not
  * drawn. Adobe XD and Microsoft 365 use their maker's mark, since neither set has the product's.
- * Not drawn yet, for want of a one-colour mark from either set: Zeplin, Canva, UXPin, Axure, ProtoPie, Balsamiq, Uizard, Stitch, Bolt, Whimsical, zeroheight, Azure DevOps.
+ * Not drawn yet, for want of a one-colour mark from either set: Zeplin, Canva, UXPin, Axure, ProtoPie, Balsamiq, Uizard, Stitch, Bolt, Whimsical, zeroheight, Granola, Azure DevOps.
  * Do not hand-edit a path: copy it from the set it came from.
  */
 import type { VendorMark } from './agent-marks';
