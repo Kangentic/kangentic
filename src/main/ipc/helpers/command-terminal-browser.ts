@@ -29,6 +29,7 @@ import { browserUrlStore } from '../../browser/browser-url-store';
 import { discardAnnotationDraft } from '../../browser/annotation-drafts';
 import { commandTerminalBrowserStore } from '../../browser/command-terminal-browser-store';
 import { releaseViewportOverridesForSession } from '../../browser/viewport-override';
+import { releaseThrottlesForSession } from '../../browser/throttle';
 import { popOutWindowManager } from '../../pop-out/pop-out-window-manager';
 import { broadcast } from '../../pop-out/window-broadcast';
 import { isShuttingDown } from '../../shutdown-state';
@@ -191,10 +192,13 @@ function endCommandTerminalBrowser(context: IpcContext, projectId: string, slot:
   }
   destroyLanesForTask(ownerKey);
   clearBrowserPaneReason(ownerKey);
-  void releaseViewportOverridesForSession(sessionId).catch((error: unknown) => {
-    // report-ok: releaseViewportOverride catches its own failure for each guest and forgets
-    // the override either way, and this terminal's pane is closing.
-    console.warn(`[browser-viewport] Could not reset viewports for session ${sessionId.slice(0, 8)}:`, error);
+  void Promise.all([
+    releaseViewportOverridesForSession(sessionId),
+    releaseThrottlesForSession(sessionId),
+  ]).catch((error: unknown) => {
+    // report-ok: releaseViewportOverride and the throttle setters catch their own failure for
+    // each guest and forget the record either way, and this terminal's pane is closing.
+    console.warn(`[browser-viewport] Could not reset viewports or throttles for session ${sessionId.slice(0, 8)}:`, error);
   });
 
   // The next terminal in this slot starts on no page, with its pane closed and

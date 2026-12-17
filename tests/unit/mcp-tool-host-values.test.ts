@@ -107,7 +107,7 @@ const NO_PATH: Record<string, readonly string[]> = {
     'kangentic_browser_close_pane', 'kangentic_browser_click', 'kangentic_browser_type', 'kangentic_browser_keypress', 'kangentic_browser_hover',
     'kangentic_browser_scroll', 'kangentic_browser_drag', 'kangentic_browser_select_option', 'kangentic_browser_wait', 'kangentic_browser_query_all',
     'kangentic_browser_bounding_box', 'kangentic_browser_console', 'kangentic_browser_handle_dialog', 'kangentic_browser_set_viewport',
-    'kangentic_browser_dock', 'kangentic_browser_pop_out',
+    'kangentic_browser_dock', 'kangentic_browser_pop_out', 'kangentic_browser_throttle',
   ],
 };
 

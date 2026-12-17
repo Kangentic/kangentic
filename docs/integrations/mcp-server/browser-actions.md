@@ -347,7 +347,7 @@ List the requests the page has made. Capability tier: `observe`.
 | `urlContains` | string | No | Only requests whose URL contains this substring, e.g. `/api/`. |
 | `failedOnly` | boolean | No | Only requests that failed or returned status >= 400. |
 
-Returns `{ requests, returned, total }`. Each request carries `method`, `url`, `resourceType`, `status`, `errorText` and `durationMs`.
+Returns `{ requests, returned, total }`. Each request carries `method`, `url`, `resourceType`, `status`, `errorText` and `durationMs`. While [`kangentic_browser_throttle`](browser-panes.md#kangentic_browser_throttle) has anything in force, the response also carries `throttle` (`{ network, cpuSlowdown, delays }`), so a slow `durationMs` is never read without its cause.
 
 The console only shows what the page chose to log, so "did that POST fire, and what did it return" was previously unanswerable. A request still IN FLIGHT is listed with a null status rather than hidden: a dev server that accepted the connection and went quiet is usually the answer you are looking for, and omitting it would make the list say the page finished loading when it did not. The ring holds the last 300 settled requests per CDP session.
 

@@ -175,6 +175,7 @@ export const MCP_TOOL_MANIFEST: McpToolManifestEntry[] = [
   { name: 'kangentic_browser_network', label: 'Network Requests', blurb: 'list the requests the page made, with status and timing', category: 'browser' },
   { name: 'kangentic_browser_handle_dialog', label: 'Handle Dialog', blurb: 'decide how alert / confirm / prompt are answered', category: 'browser' },
   { name: 'kangentic_browser_set_viewport', label: 'Set Viewport', blurb: 'render the pane at a chosen width and height', category: 'browser' },
+  { name: 'kangentic_browser_throttle', label: 'Throttle', blurb: 'slow the network or CPU, or hold chosen requests', category: 'browser' },
   { name: 'kangentic_browser_pop_out', label: 'Pop Out Browser', blurb: 'detach the Browser pane into its own window', category: 'browser' },
   { name: 'kangentic_browser_dock', label: 'Dock Browser', blurb: 'put a detached Browser window back in the task', category: 'browser' },
   { name: 'kangentic_browser_eval', label: 'Eval', blurb: 'evaluate JavaScript in the page (off by default)', category: 'browser' },

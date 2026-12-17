@@ -87,7 +87,10 @@ interface AttachedState {
    * fall back to Chromium's own UI, which is where they were before.
    */
   interceptionReady: Promise<void>;
-  messageListener: (event: Electron.Event, method: string, params: unknown) => void;
+  /** Electron passes the CDP session an event came from as `sessionId`: empty
+   *  for this page's own session, and a child's id for a frame the throttle
+   *  attached to. Only the network ring and the throttle branches read it. */
+  messageListener: (event: Electron.Event, method: string, params: unknown, sessionId?: string) => void;
   detachListener: (event: Electron.Event, reason: string) => void;
   /** `Emulation.setFocusEmulationEnabled` has been sent for THIS CDP session.
    *  Lives on the attached state, not in a module Set, so it resets with the
@@ -109,6 +112,72 @@ interface AttachedState {
   /** True once `virtualAuthenticator` has settled as installed, so a release
    *  can disable in the same tick as the person's press. */
   virtualAuthenticatorReady: boolean;
+  /** The network throttle applied to THIS CDP session, or null. Chromium
+   *  drops the emulation when the session ends, and so does this entry, so
+   *  the two never disagree. See `setNetworkConditions`. */
+  networkConditions: NetworkConditions | null;
+  /** The CPU slowdown applied to this session, 1 when none. */
+  cpuThrottlingRate: number;
+  /** Which requests are held, and for how long. Empty when none. */
+  requestHoldRules: RequestHoldRule[];
+  /** Requests paused right now, keyed by the session they were paused on and
+   *  their CDP requestId, with the timer that sends each on. Every entry is
+   *  continued: by its timer, by a lift, or by its session ending. See
+   *  `Fetch.requestPaused` in the listener. */
+  pendingHolds: Map<string, PendingHold>;
+  /** Requests held since the current rules were first set. */
+  heldTotal: number;
+  /**
+   * The child CDP sessions of this page's frames, attached while a throttle
+   * is in force. A cross-site iframe runs in its own renderer and is its own
+   * CDP target, so a throttle sent to the page alone never reaches it: the web
+   * demo kangentic.com embeds from another origin was exactly that case
+   * (#192). While anything is throttled, `Target.setAutoAttach` attaches every
+   * frame, each one gets the same throttles, and the set is detached once
+   * nothing is in force. See `syncFrameSessions`.
+   *
+   * Keyed by the frame's session, valued by the session it attached through:
+   * empty for the page, or the parent frame's for a frame inside a frame.
+   * Chromium sends no detach of its own for a frame whose parent went away,
+   * so a detach drops the frame and everything that attached through it.
+   * Measured on the #192 page: without that, the count grew by 4 a reload.
+   */
+  frameSessions: Map<string, string>;
+  /** `Target.setAutoAttach` is on for this page. */
+  frameAutoAttach: boolean;
+}
+
+interface PendingHold {
+  timer: ReturnType<typeof setTimeout>;
+  /** The session the request was paused on, empty for the page's own. */
+  sessionId: string;
+  requestId: string;
+}
+
+/**
+ * A network profile, in the units CDP takes. A throughput of -1 is no limit.
+ */
+export interface NetworkConditions {
+  offline: boolean;
+  latencyMs: number;
+  downloadBytesPerSecond: number;
+  uploadBytesPerSecond: number;
+}
+
+/** Hold each request whose URL contains `urlContains` for `delayMs`. */
+export interface RequestHoldRule {
+  urlContains: string;
+  delayMs: number;
+}
+
+export interface ThrottleState {
+  network: NetworkConditions | null;
+  cpuThrottlingRate: number;
+  requestHoldRules: RequestHoldRule[];
+  heldNow: number;
+  heldTotal: number;
+  /** How many of the page's frames the throttle reaches as child sessions. */
+  frameCount: number;
 }
 
 export interface DeviceMetrics {
@@ -182,6 +251,13 @@ export function attachDebugger(webContents: WebContents): boolean {
     deviceMetrics: null,
     virtualAuthenticator: null,
     virtualAuthenticatorReady: false,
+    networkConditions: null,
+    cpuThrottlingRate: 1,
+    requestHoldRules: [],
+    pendingHolds: new Map(),
+    heldTotal: 0,
+    frameSessions: new Map(),
+    frameAutoAttach: false,
     consoleRing: [],
     dialogRing: [],
     dialogResponse: { ...DEFAULT_DIALOG_RESPONSE },
@@ -190,7 +266,7 @@ export function attachDebugger(webContents: WebContents): boolean {
     // Replaced below with the real `Page.enable` promise. Seeded resolved so
     // the field is never undefined for a reader that races construction.
     interceptionReady: Promise.resolve(),
-    messageListener: (_event, method, params) => {
+    messageListener: (_event, method, params, sessionId) => {
       if (method === 'Console.messageAdded') {
         const message = (params as { message: ConsoleMessage }).message;
         state.consoleRing.push({
@@ -296,6 +372,58 @@ export function attachDebugger(webContents: WebContents): boolean {
         }
         state.networkRing.push(entry);
         while (state.networkRing.length > NETWORK_RING_SIZE) state.networkRing.shift();
+        return;
+      }
+      // CONTINUE EVERY PAUSED REQUEST. With `Fetch` enabled, Chromium holds each
+      // matching request until we answer it, so one we never answer hangs the
+      // page's load with nothing on screen to explain it. A request no current
+      // rule matches (the rules changed while it was in flight) goes on at once,
+      // and a held one goes on when its timer fires, a lift flushes it, or the
+      // session ends. See `setRequestHolds`. A frame's request is paused on
+      // the frame's own session and must be continued on that session.
+      if (method === 'Fetch.requestPaused') {
+        const paused = params as { requestId?: string; request?: { url?: string } };
+        if (!paused.requestId) return;
+        const requestId = paused.requestId;
+        const pausedOn = sessionId ?? '';
+        const url = paused.request?.url ?? '';
+        const rule = state.requestHoldRules.find((candidate) => url.includes(candidate.urlContains));
+        if (!rule) {
+          void continuePausedRequest(webContents, pausedOn, requestId);
+          return;
+        }
+        state.heldTotal += 1;
+        const key = pendingHoldKey(pausedOn, requestId);
+        const timer = setTimeout(() => {
+          state.pendingHolds.delete(key);
+          void continuePausedRequest(webContents, pausedOn, requestId);
+        }, rule.delayMs);
+        state.pendingHolds.set(key, { timer, sessionId: pausedOn, requestId });
+        return;
+      }
+      // A frame attached while a throttle is in force. It waits for us before
+      // it runs a line, so it is ALWAYS resumed, whatever the setup does.
+      //
+      // Its setup runs one task later, never inside this callback. Measured on
+      // the #192 page (Electron 45): with every command, the resume included,
+      // sent to a frame's session from inside the event that announces it,
+      // the frames stayed paused, nothing was held, and the page's load timed
+      // out at 20 s on 3 reloads of 3. Sent a task later, every reload loaded
+      // and held. The page's own session is not affected: the dialog handler
+      // answers from inside its event and is measured working.
+      if (method === 'Target.attachedToTarget') {
+        const attachedTarget = params as { sessionId?: string };
+        if (!attachedTarget.sessionId) return;
+        const frameSessionId = attachedTarget.sessionId;
+        state.frameSessions.set(frameSessionId, sessionId ?? '');
+        setTimeout(() => void configureFrameSession(webContents, state, frameSessionId), 0);
+        return;
+      }
+      // A frame went away, and Chromium sent its paused requests on itself.
+      if (method === 'Target.detachedFromTarget') {
+        const detachedTarget = params as { sessionId?: string };
+        if (!detachedTarget.sessionId) return;
+        forgetFrameSession(state, detachedTarget.sessionId);
       }
     },
     detachListener: (_event, _reason) => {
@@ -308,6 +436,12 @@ export function attachDebugger(webContents: WebContents): boolean {
       // explicitly via attachDebugger() when appropriate. We deliberately
       // do NOT auto-reattach: the typical cause is the user opening
       // DevTools, and stealing it back would be hostile.
+      //
+      // A detach also ends the request interception, and Chromium sends every
+      // paused request on itself, so the hold timers have nothing left to do.
+      // The frames' child sessions go with the page's.
+      clearPendingHoldTimers(state);
+      state.frameSessions.clear();
       attached.delete(state.webContents);
     },
   };
@@ -365,6 +499,7 @@ export function detachDebugger(webContents: WebContents): void {
   if (webContents.isDestroyed()) return;
   const state = attached.get(webContents);
   if (!state) return;
+  clearPendingHoldTimers(state);
   try {
     webContents.debugger.removeListener('message', state.messageListener);
     webContents.debugger.removeListener('detach', state.detachListener);
@@ -605,6 +740,341 @@ export async function clearDeviceMetrics(webContents: WebContents): Promise<bool
   }
   state.deviceMetrics = null;
   return true;
+}
+
+// ---------------------------------------------------------------------------
+// Throttling: network, CPU and held requests
+// ---------------------------------------------------------------------------
+//
+// All three are CDP-session scoped, like the device-metrics override above: they
+// survive a navigation and end with the session. Each setter REPORTS failure,
+// because an agent that believes a page is on Slow 4G when it is not will read
+// every timing it measures wrong.
+//
+// Each reaches the page's frames too. A cross-site iframe is its own CDP target
+// in its own renderer, so the page's session alone never slows it. While any
+// throttle is in force the page auto-attaches its frames (`syncFrameSessions`),
+// and every setter sends the same command to each frame session after the
+// page's. Only the page's answer decides success: a frame can go away between
+// the two sends, and a frame that missed one change gets the whole state again
+// when it next attaches.
+
+const NO_NETWORK_THROTTLE = {
+  offline: false,
+  latency: 0,
+  downloadThroughput: -1,
+  uploadThroughput: -1,
+} as const;
+
+function networkConditionsPayload(conditions: NetworkConditions | null): Record<string, unknown> {
+  return conditions
+    ? {
+        offline: conditions.offline,
+        latency: conditions.latencyMs,
+        downloadThroughput: conditions.downloadBytesPerSecond,
+        uploadThroughput: conditions.uploadBytesPerSecond,
+      }
+    : { ...NO_NETWORK_THROTTLE };
+}
+
+function fetchEnablePayload(rules: RequestHoldRule[]): Record<string, unknown> {
+  return {
+    patterns: rules.map((rule) => ({
+      urlPattern: fetchPatternForSubstring(rule.urlContains),
+      requestStage: 'Request',
+    })),
+  };
+}
+
+/** Send one command to the page's session (empty id) or a frame's. */
+function sendToSession(
+  webContents: WebContents,
+  sessionId: string,
+  method: string,
+  params?: Record<string, unknown>,
+): Promise<unknown> {
+  return sessionId
+    ? webContents.debugger.sendCommand(method, params ?? {}, sessionId)
+    : webContents.debugger.sendCommand(method, params);
+}
+
+/** Send one command to every frame session. Never throws. */
+async function sendToFrames(
+  webContents: WebContents,
+  state: AttachedState,
+  method: string,
+  params?: Record<string, unknown>,
+): Promise<void> {
+  await Promise.all(
+    [...state.frameSessions.keys()].map(async (sessionId) => {
+      try {
+        await sendToSession(webContents, sessionId, method, params);
+      } catch {
+        // report-ok: the frame detached between the page's send and this one, and a frame that attaches later gets the whole state in configureFrameSession
+      }
+    }),
+  );
+}
+
+function throttleInForce(state: AttachedState): boolean {
+  return state.networkConditions !== null || state.cpuThrottlingRate !== 1 || state.requestHoldRules.length > 0;
+}
+
+/** Only iframes: a worker is not a page the user sees, and holding its
+ *  requests was never asked for. */
+const FRAME_AUTO_ATTACH = {
+  autoAttach: true,
+  waitForDebuggerOnStart: true,
+  flatten: true,
+  filter: [{ type: 'iframe', exclude: false }],
+} as const;
+
+/**
+ * Attach the page's frames while anything is throttled, and let them go once
+ * nothing is. Attaching existing frames and new ones alike is Chromium's: each
+ * arrives as `Target.attachedToTarget`, and the listener configures it.
+ * Returns false when the page refused, so the caller reports it.
+ */
+async function syncFrameSessions(webContents: WebContents, state: AttachedState): Promise<boolean> {
+  const wanted = throttleInForce(state);
+  if (wanted === state.frameAutoAttach) return true;
+  if (wanted) {
+    try {
+      await webContents.debugger.sendCommand('Target.setAutoAttach', { ...FRAME_AUTO_ATTACH });
+    } catch {
+      // report-ok: returned false, and the throttle tool turns that into an error the agent sees
+      return false;
+    }
+    state.frameAutoAttach = true;
+    return true;
+  }
+  state.frameAutoAttach = false;
+  try {
+    await webContents.debugger.sendCommand('Target.setAutoAttach', {
+      autoAttach: false,
+      waitForDebuggerOnStart: false,
+      flatten: true,
+    });
+  } catch {
+    // report-ok: the frames are detached below either way, and a page that refused this has no throttle left for a new frame to need
+  }
+  // Only the page's own frames are detached here: a frame inside a frame
+  // belongs to its parent's session and goes when its parent does.
+  const pageFrames = [...state.frameSessions].filter(([, parentSessionId]) => parentSessionId === '').map(([sessionId]) => sessionId);
+  state.frameSessions.clear();
+  await Promise.all(
+    pageFrames.map(async (sessionId) => {
+      try {
+        await webContents.debugger.sendCommand('Target.detachFromTarget', { sessionId });
+      } catch {
+        // report-ok: the frame already went away, which detached it
+      }
+    }),
+  );
+  return true;
+}
+
+/**
+ * Give a frame that just attached every throttle in force, attach its own
+ * frames, then let it run. Chromium holds a frame attached with
+ * `waitForDebuggerOnStart` until we answer, so one never resumed hangs with
+ * nothing on screen, and the page's own load waits on it: the same failure as
+ * an unanswered paused request.
+ *
+ * So every command, the resume included, is SENT in one synchronous pass and
+ * only then awaited. CDP runs one session's commands in the order they arrive,
+ * so the throttles are in place before the frame runs a line, and no setting
+ * that is slow to answer, or never answers, can hold the resume back. Awaiting
+ * each setting before sending the next was the first shape, and it made every
+ * frame's start depend on every answer.
+ */
+async function configureFrameSession(webContents: WebContents, state: AttachedState, sessionId: string): Promise<void> {
+  if (webContents.isDestroyed()) return;
+  const commands: [string, Record<string, unknown>?][] = [
+    // `Network` and `Console` put the frame's own requests and messages in
+    // the page's rings, so an agent can see a held request arrive late and
+    // what the frame logged because of it (#192's failure is a frame's
+    // console.error).
+    ['Network.enable'],
+    ['Console.enable'],
+  ];
+  if (state.networkConditions) {
+    commands.push(['Network.emulateNetworkConditions', networkConditionsPayload(state.networkConditions)]);
+  }
+  if (state.cpuThrottlingRate !== 1) {
+    commands.push(['Emulation.setCPUThrottlingRate', { rate: state.cpuThrottlingRate }]);
+  }
+  if (state.requestHoldRules.length > 0) {
+    commands.push(['Fetch.enable', fetchEnablePayload(state.requestHoldRules)]);
+  }
+  commands.push(['Target.setAutoAttach', { ...FRAME_AUTO_ATTACH }]);
+  commands.push(['Runtime.runIfWaitingForDebugger']);
+  const sent = commands.map(([method, params]) => {
+    try {
+      return sendToSession(webContents, sessionId, method, params).catch(() => {
+        // report-ok: one setting a frame refused leaves that frame unthrottled on that axis only, and the resume was already sent
+      });
+    } catch {
+      // report-ok: a send that throws before it goes out means the guest or the frame's session is gone, which ended the wait on its own
+      return Promise.resolve();
+    }
+  });
+  await Promise.all(sent);
+}
+
+/**
+ * Throttle this session's network, or lift the throttle with null.
+ *
+ * `Network.emulateNetworkConditions` is the call DevTools' own throttling menu
+ * made for years. `Network` is already enabled in `attachDebugger`, which this
+ * command needs. A lift with nothing in force sends nothing.
+ */
+export async function setNetworkConditions(
+  webContents: WebContents,
+  conditions: NetworkConditions | null,
+): Promise<boolean> {
+  const state = attached.get(webContents);
+  if (!state) return false;
+  if (!conditions && !state.networkConditions) return true;
+  const payload = networkConditionsPayload(conditions);
+  try {
+    await webContents.debugger.sendCommand('Network.emulateNetworkConditions', payload);
+  } catch {
+    // report-ok: returned false, and the throttle tool turns that into an error the agent sees
+    return false;
+  }
+  state.networkConditions = conditions ? { ...conditions } : null;
+  await sendToFrames(webContents, state, 'Network.emulateNetworkConditions', payload);
+  return syncFrameSessions(webContents, state);
+}
+
+/**
+ * Slow this session's renderer by `rate` (2 is twice as slow), or lift it
+ * with 1. A lift with nothing in force sends nothing.
+ */
+export async function setCpuThrottlingRate(webContents: WebContents, rate: number): Promise<boolean> {
+  const state = attached.get(webContents);
+  if (!state) return false;
+  if (rate === state.cpuThrottlingRate) return true;
+  try {
+    await webContents.debugger.sendCommand('Emulation.setCPUThrottlingRate', { rate });
+  } catch {
+    // report-ok: returned false, and the throttle tool turns that into an error the agent sees
+    return false;
+  }
+  state.cpuThrottlingRate = rate;
+  await sendToFrames(webContents, state, 'Emulation.setCPUThrottlingRate', { rate });
+  return syncFrameSessions(webContents, state);
+}
+
+/**
+ * A `Fetch` URL pattern matching any URL that contains `text`. Fetch patterns
+ * take `*` and `?` as wildcards and a backslash as the escape, so all three are
+ * escaped to keep the text literal.
+ */
+export function fetchPatternForSubstring(text: string): string {
+  return `*${text.replace(/[\\*?]/g, (character) => `\\${character}`)}*`;
+}
+
+/**
+ * Hold every request whose URL contains a rule's text for that rule's delay,
+ * before it is sent. An empty list lifts the holds: every request held right
+ * now goes on at once, then `Fetch` is disabled.
+ *
+ * Held at the Request stage rather than the Response stage: to the page the
+ * two read the same (the response arrives `delayMs` later), and a request held
+ * before it is sent needs no response body kept in the browser.
+ *
+ * The rules are recorded BEFORE `Fetch.enable` is sent, so a request paused the
+ * moment interception starts already finds its rule. On a refusal the previous
+ * rules are put back.
+ */
+export async function setRequestHolds(webContents: WebContents, rules: RequestHoldRule[]): Promise<boolean> {
+  const state = attached.get(webContents);
+  if (!state) return false;
+  const previousRules = state.requestHoldRules;
+  if (rules.length === 0) {
+    if (previousRules.length === 0) return true;
+    state.requestHoldRules = [];
+    releasePendingHolds(webContents, state);
+    try {
+      await webContents.debugger.sendCommand('Fetch.disable');
+    } catch {
+      // report-ok: returned false, and the throttle tool turns that into an error the agent sees
+      state.requestHoldRules = previousRules;
+      return false;
+    }
+    await sendToFrames(webContents, state, 'Fetch.disable');
+    return syncFrameSessions(webContents, state);
+  }
+  state.requestHoldRules = rules.map((rule) => ({ ...rule }));
+  if (previousRules.length === 0) state.heldTotal = 0;
+  const payload = fetchEnablePayload(rules);
+  try {
+    await webContents.debugger.sendCommand('Fetch.enable', payload);
+  } catch {
+    // report-ok: returned false, and the throttle tool turns that into an error the agent sees
+    state.requestHoldRules = previousRules;
+    return false;
+  }
+  await sendToFrames(webContents, state, 'Fetch.enable', payload);
+  return syncFrameSessions(webContents, state);
+}
+
+/** What this session is throttled by, or null when CDP is not attached. */
+export function getThrottleState(webContents: WebContents): ThrottleState | null {
+  const state = attached.get(webContents);
+  if (!state) return null;
+  return {
+    network: state.networkConditions ? { ...state.networkConditions } : null,
+    cpuThrottlingRate: state.cpuThrottlingRate,
+    requestHoldRules: state.requestHoldRules.map((rule) => ({ ...rule })),
+    heldNow: state.pendingHolds.size,
+    heldTotal: state.heldTotal,
+    frameCount: state.frameSessions.size,
+  };
+}
+
+function pendingHoldKey(sessionId: string, requestId: string): string {
+  return `${sessionId}|${requestId}`;
+}
+
+/** Send one paused request on, on the session it was paused on. Never throws. */
+async function continuePausedRequest(webContents: WebContents, sessionId: string, requestId: string): Promise<void> {
+  try {
+    if (webContents.isDestroyed()) return;
+    await sendToSession(webContents, sessionId, 'Fetch.continueRequest', { requestId });
+  } catch {
+    // report-ok: the guest was destroyed or the session detached, and either one already ended the interception and sent the request on
+  }
+}
+
+/** Send every held request on now, ahead of its timer. */
+function releasePendingHolds(webContents: WebContents, state: AttachedState): void {
+  for (const hold of state.pendingHolds.values()) {
+    clearTimeout(hold.timer);
+    void continuePausedRequest(webContents, hold.sessionId, hold.requestId);
+  }
+  state.pendingHolds.clear();
+}
+
+/** Forget a frame that went away, every frame that attached through it, and
+ *  their hold timers: Chromium sent their paused requests on itself. */
+function forgetFrameSession(state: AttachedState, sessionId: string): void {
+  if (!state.frameSessions.delete(sessionId)) return;
+  clearPendingHoldTimers(state, sessionId);
+  for (const [childSessionId, parentSessionId] of [...state.frameSessions]) {
+    if (parentSessionId === sessionId) forgetFrameSession(state, childSessionId);
+  }
+}
+
+/** Drop the timers of every hold, or only those paused on one session. */
+function clearPendingHoldTimers(state: AttachedState, sessionId?: string): void {
+  for (const [key, hold] of state.pendingHolds) {
+    if (sessionId !== undefined && hold.sessionId !== sessionId) continue;
+    clearTimeout(hold.timer);
+    state.pendingHolds.delete(key);
+  }
 }
 
 interface ConsoleMessage {
