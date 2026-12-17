@@ -6,6 +6,41 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 <!-- releases -->
 
+## [v0.73.1] - 2026-12-17
+
+### Features
+- Let agents rename a workflow in any state over MCP (7338443f)
+- Show the Design agent's cost in the task summary and Usage statistics (25333b34)
+- Add the artifacts-timeline scene over recorded v2 and v3 saves (70e24423)
+- Draw as many design options as a decision has (b6d5298b)
+
+### Fixes
+- Ignore answers from a viewer page that has loaded again (e2712363)
+- Keep session tokens on an empty ledger and coalesce Design agent turn writes (cee6e238)
+- Cut the glyph the first artifact send recording draws (401c8238)
+- Harden the artifact-send rig and pin its recordings (7856e9f1)
+- End an artifact build whose end beats the send's reply (8d6e9405)
+- End a build at the turn that read the notes, and keep the mark field's keyboard (4260630b)
+- End a kept place under Fit view and pin the place-keeping (7333a7ba)
+- Keep the canvas where the user left it across every show (8156390b)
+
+### Other
+- Pin the rename registry entry and a finished namesake (4031e274)
+- Count the rename tool among the workflow tools (b6a06075)
+- Share the workflow title match and pin rename edges (1774a7e0)
+- Name designAgents in the usage dashboard payload (1285d882)
+- Fake the Design agent usage read in the task report spec (9ea4d011)
+- Pin the Design agent fold's order, window bounds and display name (8d319294)
+- Say a Design agent's usage_history row is keyed on its PTY session (d2a4638d)
+- Print the get_task_stats Cost split as the tool does (520fe41b)
+- Wait for the newer show before releasing the held one (85f173b0)
+- Check each Timeline card draws its own version's still (31bd1814)
+- End builds with main's push, and cover the tracker's registration (93814bd8)
+- Name the Artifacts view as a reader of pasteQueuesMidTurn (ec80cc55)
+- Say when a build ends without a session and a send answers no session (08c8f635)
+- Pin that a fit or a reset during a send's picture is not undone (f9720ae9)
+- Fold in what the v0.73.0 run showed (a707c3a3)
+
 ## [v0.73.0] - 2026-12-16
 
 ### Features

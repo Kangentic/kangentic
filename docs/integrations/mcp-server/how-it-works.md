@@ -69,6 +69,7 @@ A Kangentic-spawned agent calls an MCP tool (e.g. kangentic_create_task)
 | Spawn Override Validation | `src/main/agent/mcp-http/spawn-override-validation.ts` | `validateSpawnOverrides`: checks a task's agent, model and effort pins at call time against `agentRegistry` and the discovered `AgentCapabilities`, so a typo is refused when the agent makes it instead of hours later at spawn. An agent that lists no values accepts any. See [Task tools](task-tools.md). |
 | Profile Tools | `src/main/agent/mcp-http/profile-tools.ts` | Board Profile read + authoring (`kangentic_list_board_profiles`, `kangentic_create_board_profile`, `kangentic_update_board_profile`, `kangentic_delete_board_profile`). Entries are keyed by column NAME so a profile can be copied between projects; see [Board Profiles](profile-tools.md#board-profiles). |
 | Automation Tools | `src/main/agent/mcp-http/automation-tools.ts` | Column automation read, write, run log, and re-run (`kangentic_list_automations`, `kangentic_set_automations`, `kangentic_get_automation_runs`, `kangentic_run_automation`). See [Column automations](automation-tools.md#column-automations). |
+| Artifact Tools | `src/main/agent/mcp-http/artifact-tools.ts` | Registers the eight `kangentic_artifact_*` tools and their input schemas over the handlers in the next row. See [Artifact tools](artifact-tools.md). |
 | Artifact Commands | `src/main/agent/commands/artifact-commands.ts` | The handlers behind the `kangentic_artifact_*` tools: save, original, list, read, picture, rename, delete and open. See [Artifact tools](artifact-tools.md). |
 | Prompt Tools | `src/main/agent/mcp-http/prompt-tools.ts` | Saved prompt read and authoring (`kangentic_list_prompts`, `kangentic_create_prompt`, `kangentic_update_prompt`, `kangentic_delete_prompt`). See [Prompt tools](prompt-tools.md). |
 | Workflow Tools | `src/main/agent/mcp-http/workflow-tools.ts` | Plan, start and change a workflow of linked tasks (`kangentic_list_workflows`, `kangentic_get_workflow`, `kangentic_save_workflow`, `kangentic_start_workflow`, `kangentic_pause_workflow`, `kangentic_resume_workflow`, `kangentic_rename_workflow`, `kangentic_add_workflow_task`, `kangentic_link_workflow_tasks`, `kangentic_unlink_workflow_tasks`, `kangentic_set_task_route`, `kangentic_remove_from_workflow`, `kangentic_send_workflow_task_to_todo`, `kangentic_request_project_access`, `kangentic_delete_workflow`). See [Workflows](workflow-tools.md#workflows). |
@@ -177,7 +178,7 @@ the page itself.
 ### What the tool list costs an agent
 
 Measured on 2026-12-04 for #1069, against a packaged build. The full list was 94 tools and about
-211 KB of names, descriptions and input schemas. It is 101 tools in 0.72.0, which the figures below
+211 KB of names, descriptions and input schemas. It is 110 tools in 0.73.1, which the figures below
 predate. A dev build (`npm start`) also registers the
 `kangentic_devtools_*` tools, so it costs more. What an agent pays depends on whether its CLI
 defers MCP schemas:
