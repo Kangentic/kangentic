@@ -45,6 +45,8 @@ sources:
   - resource: src/shared/artifacts/artifact-viewer-protocol.ts
   - resource: src/shared/artifacts/artifact-marks.ts
   - resource: src/main/artifacts/local/board-pick.ts
+  - resource: src/main/artifacts/local/board-pick-script.ts
+  - resource: src/main/artifacts/local/artifact-note-input.ts
   - resource: src/main/artifacts/local/artifact-actions.ts
   - resource: src/main/artifacts/local/artifact-still.ts
   - resource: src/main/artifacts/local/picture-size.ts
