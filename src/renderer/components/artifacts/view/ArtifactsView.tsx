@@ -288,8 +288,6 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
     storeArtifactTool(next);
   }, []);
   const latest = latestVersion(artifact);
-  // The view's first place, read once per artifact: later saves of the place must not re-show it.
-  const [firstView] = useState(initialView);
   // Until the canvas says where it opened, no number shows and neither fit is lit.
   const [zoom, setZoom] = useState<number | null>(initialView?.zoom ?? null);
   const [fit, setFit] = useState<ViewerFit | null>(initialView?.fit ?? null);
@@ -320,8 +318,8 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
     return () => observer.disconnect();
   }, []);
 
-  // A new save moves the view to it: an agent answering notes shows its answer. It waits at the
-  // end of an open Timeline instead, which says where the view is.
+  // A new save is the version shown, so an agent answering notes shows its answer, and the canvas
+  // keeps its place. It waits at the end of an open Timeline instead, which says where the view is.
   const lastLatestRef = useRef(latest);
   const timelineOpen = timeline.open;
   useEffect(() => {
@@ -784,7 +782,9 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
           themeName={themeName}
           besideOriginal={besideOriginal}
           insets={insets}
-          initialView={firstView}
+          // The place the canvas last came to rest at. The frame reads it once, as it mounts, so a
+          // window shown again opens where the user left it and a later save of the place re-shows nothing.
+          initialView={initialView}
           onView={(next) => {
             setZoom(next.zoom);
             setFit(next.fit ?? null);

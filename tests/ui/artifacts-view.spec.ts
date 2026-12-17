@@ -128,7 +128,7 @@ async function openTaskWindow(withArtifacts: boolean | Record<string, unknown>, 
   return page;
 }
 
-interface ViewerStub { setLiveCalls: number; shows: number; resets: number; widthFits: number; fits: number; focuses: number; glides: string[]; tools: string[]; marks: { number: number; pending?: boolean; rects?: unknown[] }[] }
+interface ViewerStub { setLiveCalls: number; shows: number; shown: string; picture: string[]; resets: number; widthFits: number; fits: number; focuses: number; glides: string[]; tools: string[]; marks: { number: number; pending?: boolean; rects?: unknown[] }[] }
 type ViewerStubWindow = Window & { __viewerStub: ViewerStub; __pushViewerEvent: (event: unknown) => void; __mockArtifactPick: unknown };
 
 /** The mock has no viewer page: stand in for its commands, its event queue, and where its marks are. */
@@ -136,7 +136,7 @@ async function stubViewer(page: Page): Promise<void> {
   await page.getByTestId('artifact-viewer-webview').waitFor({ state: 'attached' });
   await page.evaluate(() => {
     const element = document.querySelector('[data-testid="artifact-viewer-webview"]') as HTMLElement & { executeJavaScript: (code: string) => Promise<unknown>; getWebContentsId: () => number };
-    const state = { queued: [] as unknown[], waiter: null as ((events: unknown[]) => void) | null, setLiveCalls: 0, shows: 0, shown: '', resets: 0, widthFits: 0, fits: 0, focuses: 0, glides: [] as string[], tools: [] as string[], marks: [] as { number: number; pending?: boolean }[] };
+    const state = { queued: [] as unknown[], waiter: null as ((events: unknown[]) => void) | null, setLiveCalls: 0, shows: 0, shown: '', resets: 0, widthFits: 0, fits: 0, focuses: 0, glides: [] as string[], tools: [] as string[], picture: [] as string[], marks: [] as { number: number; pending?: boolean }[] };
     const host = window as unknown as { __viewerStub: typeof state; __pushViewerEvent: (event: unknown) => void };
     host.__viewerStub = state;
     host.__pushViewerEvent = (event) => {
@@ -168,6 +168,15 @@ async function stubViewer(page: Page): Promise<void> {
         return Promise.resolve({ x: 0, y: 0, zoom: 0.9, fit: 'width' });
       }
       if (code.includes('.glideTo(')) state.glides.push(code);
+      // The view moves for a send's picture, and goes back once it is taken.
+      if (code.includes('.showMarks()')) {
+        state.picture.push('showMarks');
+        return Promise.resolve(true);
+      }
+      if (code.includes('.returnFromMarks()')) {
+        state.picture.push('returnFromMarks');
+        return Promise.resolve(null);
+      }
       const tool = /\.setTool\("(\w+)"\)$/.exec(code);
       if (tool) state.tools.push(tool[1]);
       const marks = /\.setMarks\((.*)\)$/s.exec(code);
@@ -1456,6 +1465,8 @@ test.describe('Artifacts view', () => {
         [1, 'Drop the fifth plan'],
         [2, 'Say the total on the button'],
       ]);
+      // The canvas moved so the picture holds every mark, and went back to where the user left it.
+      await expect.poll(() => page.evaluate(() => (window as unknown as ViewerStubWindow).__viewerStub.picture)).toEqual(['showMarks', 'returnFromMarks']);
     });
 
     const sendCount = () => page.evaluate(() => ((window as unknown as { __mockArtifactSends?: unknown[] }).__mockArtifactSends ?? []).length);
@@ -1944,6 +1955,29 @@ test.describe('Artifacts view', () => {
         return { settingsOpen, lastSettingsTab };
       })).toEqual({ settingsOpen: true, lastSettingsTab: 'artifacts' });
     });
+  });
+
+  test('a window kept out of sight and shown again opens its canvas at the last place, not where the artifact was opened', async () => {
+    const page = await openTaskWindow(true);
+    await page.getByTestId('artifacts-view-toggle').click();
+    await page.getByTestId('artifacts-view-card').first().click();
+    await stubViewer(page);
+    // Where the canvas came to rest after the artifact was opened.
+    await page.evaluate(() => (window as unknown as ViewerStubWindow).__pushViewerEvent({ type: 'view', x: 12, y: -340, zoom: 0.7 }));
+    await expect.poll(() => page.evaluate(() => {
+      const stores = (window as unknown as { __zustandStores: { session: { getState: () => { artifactsPlace: Record<string, { zoom: number }> } } } }).__zustandStores;
+      return stores.session.getState().artifactsPlace['task-art']?.zoom ?? null;
+    })).toBe(0.7);
+    /** Retained the way a project switch keeps a window whose Browser pane is open: mounted, hidden, and its canvas taken down. */
+    const retain = (anchors: string[]) => page.evaluate(([projectId, taskIds]) => {
+      const stores = (window as unknown as { __zustandStores: { window: { getState: () => { retainWindows: (project: string, anchors: readonly string[]) => void } } } }).__zustandStores;
+      stores.window.getState().retainWindows(projectId, taskIds);
+    }, [PROJECT_ID, anchors] as const);
+    await retain(['task-art']);
+    await expect(page.getByTestId('artifact-viewer-webview')).toHaveCount(0);
+    await retain([]);
+    await stubViewer(page);
+    await expect.poll(() => page.evaluate(() => (window as unknown as ViewerStubWindow).__viewerStub.shown)).toContain('"view":{"x":12,"y":-340,"zoom":0.7}');
   });
 
   test('Open in new window takes the whole task, on the artifact, version and place on screen, and closing it reads the view back', async () => {

@@ -259,6 +259,12 @@ export interface ViewerCommands {
    * has painted, true when it moved.
    */
   showMarks(): Promise<boolean>;
+  /**
+   * Put the view back where it was before `showMarks` moved it, fit included, once the picture is
+   * taken. Answers with that view, or null when nothing is to go back: the marks were already on
+   * screen, or the user moved the view or another version showed in between.
+   */
+  returnFromMarks(): ViewerViewState | null;
 }
 
 /** What main found under a click on a board (`ARTIFACTS_PICK_ELEMENT`). */

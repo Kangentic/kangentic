@@ -177,7 +177,8 @@ the first drawing, with `{{design_guide}}` in the column's message.
 ## Versions
 
 Each turn of the agent makes one version. Its first save in a turn makes v3, and its later saves that
-turn replace v3. A new save moves the view to it.
+turn replace v3. A new save shows in place of the one before, and the canvas stays where you left it:
+only you move it. With Fit width or Fit view on, the new version is fitted again from the same spot.
 
 Click the version beside the name to pick another one, or to delete one. **Delete previous versions**
 removes every version older than the one showing. A share icon marks the version that is on the web.

@@ -190,8 +190,10 @@ export function ArtifactViewerFrame({
 }: ArtifactViewerFrameProps) {
   const { t } = useLingui();
   const webviewRef = useRef<WebviewElement | null>(null);
-  // The saved place applies to the first show only; a later version opens where
-  // the canvas already is, since the page keeps its view across shows of one artifact.
+  // The saved place goes with the first show and with a show after a reload of the page. Every other
+  // show (a new version, a revision, the end of a build) sends none: the page keeps the place the
+  // canvas is at, which only the user moves. The place sent here is the last one the canvas came to
+  // rest at, so sending it then would put back a pan still in motion.
   const pendingViewRef = useRef<ViewerViewState | null>(initialView ?? null);
   // The newest handlers, read when the viewer's events arrive: the poll outlives a render.
   const handlers = {
@@ -202,8 +204,6 @@ export function ArtifactViewerFrame({
   useEffect(() => { handlersRef.current = handlers; });
   // The newest place the canvas came to rest at, so a reload of the page restores it.
   const lastViewRef = useRef<ViewerViewState | null>(initialView ?? null);
-  // What the page last showed: a new revision of it keeps the place the canvas is at.
-  const shownKeyRef = useRef<string | null>(null);
   const [viewerUrl, setViewerUrl] = useState<string | null>(null);
   const [failure, setFailure] = useState<{ reason: string; detail: string | null } | null>(null);
   // Bumped on every dom-ready, so a reload of the viewer shows the version again
@@ -256,8 +256,9 @@ export function ArtifactViewerFrame({
       const webview = webviewRef.current;
       if (!webview) return null;
       // Every mark on screen first, so the picture holds all of each, a line past a board's edge included.
+      let moved = false;
       try {
-        await webview.executeJavaScript(`window.${VIEWER_GLOBAL}.showMarks()`);
+        moved = await webview.executeJavaScript<boolean>(`window.${VIEWER_GLOBAL}.showMarks()`) === true;
       } catch {
         // report-ok: the viewer reloaded or detached; the picture is taken as the canvas shows it
       }
@@ -268,9 +269,18 @@ export function ArtifactViewerFrame({
         // The notes still go without the picture; the agent reads the marks from the text.
         reportRendererFailure('artifacts', 'capture', error);
         return null;
+      } finally {
+        // The picture is taken: the canvas goes back to where the user left it.
+        if (moved) {
+          webview.executeJavaScript<ViewerViewState | null>(`window.${VIEWER_GLOBAL}.returnFromMarks()`).then((view) => {
+            if (view) keepView(view);
+          }).catch(() => {
+            // report-ok: the viewer reloaded or detached; a new page opens at the place last kept
+          });
+        }
       }
     },
-  }), [command]);
+  }), [command, keepView]);
   // The copy of the Original the canvas draws. A new copy that lands while a
   // board is live waits for the person to leave: drawing it remounts the boards,
   // which would end the live board they just opened. Adjusted while rendering.
@@ -345,24 +355,14 @@ export function ArtifactViewerFrame({
     });
   }, [insets]);
 
-  // Before the show below, so a version the Timeline picks keeps the place it is looked at from.
-  const viewOnlyRef = useRef(viewOnly);
-  const shownViewOnlyRef = useRef(false);
-  useEffect(() => { viewOnlyRef.current = viewOnly; }, [viewOnly]);
-
   // Show the version, each time it changes and after each load of the page.
   useEffect(() => {
     const webview = webviewRef.current;
     if (!webview || readyGeneration === 0) return;
     let cancelled = false;
     const pageLoad = pageLoadsRef.current;
-    const shownKey = `${version}:${besideOriginal ? 'beside' : ''}`;
-    // The version the Timeline goes back to as it closes keeps the place too.
-    const holdsView = shownKeyRef.current === shownKey || viewOnlyRef.current || shownViewOnlyRef.current;
-    const view = pendingViewRef.current ?? (holdsView ? lastViewRef.current : null);
-    shownViewOnlyRef.current = viewOnlyRef.current;
+    const view = pendingViewRef.current;
     pendingViewRef.current = null;
-    shownKeyRef.current = shownKey;
     const request: ViewerShowRequest = {
       version,
       ...(revision ? { revision } : {}),
