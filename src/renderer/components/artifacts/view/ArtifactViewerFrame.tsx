@@ -275,7 +275,7 @@ export function ArtifactViewerFrame({
           webview.executeJavaScript<ViewerViewState | null>(`window.${VIEWER_GLOBAL}.returnFromMarks()`).then((view) => {
             if (view) keepView(view);
           }).catch(() => {
-            // report-ok: the viewer reloaded or detached; a new page opens at the place last kept
+            // report-ok: the viewer reloaded or detached, and the put-back went with the page; a new page opens at the last place the renderer kept
           });
         }
       }

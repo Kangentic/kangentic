@@ -274,20 +274,35 @@ interface BoardAnchor {
 /**
  * The board a place kept across a show holds on, by its file: where its top was and the y the view
  * had then. The boards above it can be added, removed or resized in the next version, so the view
- * follows that board, and keeps its x and y when the board is gone. Ends with `restoreTarget`.
+ * follows that board, and keeps its x and y when the board is gone. Cleared whenever
+ * `restoreTarget` is (`endRestore`).
  */
 let restoreAnchor: BoardAnchor | null = null;
+
+/** Where the canvas was before `showMarks` moved it: a kept place, plus what a put-back restores with it. */
+interface PlaceBeforeMarks extends KeptPlace {
+  opens: boolean;
+  restoreTarget: ViewState | null;
+}
 
 /**
  * Where the canvas was before `showMarks` moved it for a picture, until `returnFromMarks` puts it
  * back. A move of the user's own or another show drops it, so a put-back never undoes the user.
  */
-let beforeMarks: (KeptPlace & { opens: boolean; restoreTarget: ViewState | null }) | null = null;
+let beforeMarks: PlaceBeforeMarks | null = null;
 
 /** Nothing is kept for the boards to grow into any more. */
 function endRestore(): void {
   restoreTarget = null;
   restoreAnchor = null;
+}
+
+/** The view is going somewhere new on purpose: no fit, nothing kept to grow into, no put-back. */
+function leaveKeptPlace(): void {
+  opens = false;
+  fit = null;
+  beforeMarks = null;
+  endRestore();
 }
 
 /** The board at the top of the view and where it is, to hold the place on it across a show. */
@@ -299,7 +314,10 @@ function anchorAt(place: ViewState): BoardAnchor | null {
   return entry ? { file: entry.board.file, top: tops[index], y: place.y } : null;
 }
 
-/** `target` with its y moved so the anchored board stays where it was on screen. As it is while the version before still shows, or once that board is gone. */
+/**
+ * `target` with its y moved so the anchored board stays where it was on screen. It comes back
+ * unchanged while the version before still shows, and when the anchored board is gone.
+ */
 function anchoredTarget(target: ViewState): ViewState {
   if (!restoreAnchor || leaving.length > 0) return target;
   const { file, top, y } = restoreAnchor;
@@ -430,6 +448,9 @@ function keepPlace(kept: KeptPlace): void {
   if (!kept.fit || stillMode || pageShowing()) return;
   fit = kept.fit;
   refit();
+  // Fit view shows every board wherever the place was: nothing is left for them to grow into, and
+  // a Fit width chosen later starts from what is on screen.
+  if (fit === 'view') endRestore();
   emitView();
 }
 
@@ -453,7 +474,9 @@ function glideToFit(mode: ViewerFit): ViewState {
   beforeMarks = null;
   // A place still waiting for the boards to grow is taken at the fit's zoom, so a later refit, which
   // holds the top of it, lands where this glide does and not where the place was at the zoom before.
-  if (restoreTarget && mode === 'width' && restoreTarget.zoom !== target.zoom) {
+  // Fit view never reads the place, so it ends it, and a Fit width after it starts from the screen.
+  if (mode === 'view') endRestore();
+  else if (restoreTarget && restoreTarget.zoom !== target.zoom) {
     restoreTarget = zoomAt(restoreTarget, target.zoom, canvas.clientWidth / 2, canvas.clientHeight / 2, leastZoom());
     restoreAnchor = null;
   }
@@ -466,11 +489,8 @@ function glideToFit(mode: ViewerFit): ViewState {
 /** Glide back to 100%, at the top. The view it ends at. */
 function resetView(): ViewState {
   if (stillMode || pageShowing()) return shownView();
-  opens = false;
   centered = false;
-  fit = null;
-  beforeMarks = null;
-  endRestore();
+  leaveKeptPlace();
   const target = heldView(homeView());
   glideView(target);
   return target;
@@ -494,6 +514,7 @@ function restoreView(value: unknown): boolean {
   if (keptFit) {
     fit = keptFit;
     refit();
+    if (fit === 'view') endRestore();
     emitView();
   }
   return true;
@@ -1474,7 +1495,7 @@ async function showMarks(): Promise<boolean> {
   const box = marksBox();
   const target = box ? viewShowing(view, box, canvas.clientWidth, canvas.clientHeight, insets) : null;
   if (!target) return false;
-  const saved = { view: { ...view }, fit, centered, anchor: restoreAnchor, opens, restoreTarget };
+  const saved: PlaceBeforeMarks = { view: { ...view }, fit, centered, anchor: restoreAnchor, opens, restoreTarget };
   opens = false;
   fit = null;
   endRestore();
@@ -1509,12 +1530,7 @@ function glideTo(number: unknown): boolean {
   if (!Number.isFinite(centerX) || !Number.isFinite(centerY)) return false;
   const target = heldView(viewCenteredOn(view, { x: centerX, y: centerY }, canvas.clientWidth, canvas.clientHeight));
   // One that moves nothing leaves a fit on.
-  if (!sameView(target, view)) {
-    opens = false;
-    fit = null;
-    beforeMarks = null;
-    endRestore();
-  }
+  if (!sameView(target, view)) leaveKeptPlace();
   glideView(target, () => popBadge(badge));
   return true;
 }
@@ -1613,7 +1629,8 @@ async function show(request: unknown): Promise<ViewerShowResult> {
   if (marked) opens = marked.opens;
   const from = marked ?? { view, fit, centered, anchor: restoreAnchor, restoreTarget };
   const keptView = from.restoreTarget ?? from.view;
-  const anchor = from.restoreTarget || leaving.length > 0 ? from.anchor : anchorAt(keptView);
+  const anchorAlreadyKept = from.restoreTarget !== null || leaving.length > 0;
+  const anchor = anchorAlreadyKept ? from.anchor : anchorAt(keptView);
   const kept: KeptPlace = { view: { x: keptView.x, y: keptView.y, zoom: keptView.zoom }, fit: from.fit, centered: from.centered, anchor };
   keepShownBoards();
   clearArtifact();
