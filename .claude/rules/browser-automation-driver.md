@@ -160,9 +160,9 @@ the two surfaces forking the CDP driver (so click/type/screenshot semantics drif
      macOS is unmeasured.
   2. `captureScreenshot` races the command against `SCREENSHOT_TIMEOUT_MS` (`cdp/cdp.ts`). This is
      the backstop for whatever the hold does not reach. Do not remove it on the strength of the hold.
-     A timeout on a visible host while the OS holds the CPU below half speed tells the agent so, and
-     `withGuest` counts it (`browser_capture_unavailable`) instead of reporting it. Efficiency mode
-     on Kangentic's own processes did not reproduce it on NVIDIA and AMD graphics (every capture
+     A timeout on a visible host or a lane while the OS holds the CPU below half speed tells the
+     agent so, and `withGuest` counts it (`browser_capture_unavailable`) instead of reporting it.
+     Efficiency mode on Kangentic's own processes did not reproduce it on NVIDIA and AMD graphics (every capture
      under 120 ms), and Chromium lifts the guest out of efficiency mode itself once the hold shows
      it. The Intel graphics every event ran on is untested (decision 44). Any armed capture, or
      any lane capture, that times out in a background app whose main holds its App Nap activity
@@ -372,10 +372,10 @@ the two surfaces forking the CDP driver (so click/type/screenshot semantics drif
   returned (`host_hold`, `guest_hold`), the time since the last wake, the display server
   (`display_server`, from `--ozone-platform`, never an env value), and the latest CPU speed limit
   (`cpu_speed_limit`, bucketed, `unknown` with none recorded), and whether a document committed
-  while it waited (`document_commits`). It also pins that a visible host
+  while it waited (`document_commits`). It also pins that a visible host or a lane
   under a limit below half is counted once per surface per run and not reported, and that a
-  minimized host under the same limit still reports, that an armed timeout in a background app
-  with App Nap activity held counts as `not_scheduled` whichever hold sides settled while the same
+  minimized host and one whose window cannot be read still report under the same limit, that an
+  armed timeout in a background app with App Nap activity held counts as `not_scheduled` whichever hold sides settled while the same
   timeout in a focused app reports, that a lane timeout there counts the same way and reports in
   a focused app or with no activity held, and that a host hidden outright in the background counts
   when a pty host gap line lands after the timeout and reports with `host_gap` when none does.

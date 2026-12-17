@@ -612,6 +612,52 @@ describe('withGuest reports a driver failure', () => {
         expect(result.ok ? '' : result.error.detail).toContain('not being composited');
       });
 
+      // DESKTOP-46 on 0.65.0 and 0.72.0: a lane under a limit below half. A lane has no host, so
+      // its host state reads `none` and a check on a visible host alone reported both.
+      it('counts a lane under a limit below half once per run, sends nothing, and tells the agent why', async () => {
+        noteCpuSpeedLimit(30);
+
+        const result = await timeOutLaneCapture();
+        await timeOutLaneCapture();
+
+        expect(reportHandledError).not.toHaveBeenCalled();
+        expect(unavailableCaptureEvents()).toEqual([{ shape: 'cpu_limited', surface: 'lane' }]);
+        expect(result.ok ? '' : result.error.detail).toContain('limiting the processor to under half its speed');
+      });
+
+      it('still reports a lane at full speed with the app in front', async () => {
+        noteCpuSpeedLimit(100);
+        setRunStateSource({ mainWindow: () => null, appFocused: () => true });
+        try {
+          const result = await timeOutLaneCapture();
+
+          expect(unavailableCaptureEvents()).toEqual([]);
+          expect(reportHandledError).toHaveBeenCalledTimes(1);
+          expect(reportedTags()).toMatchObject({
+            error_name: 'ScreenshotNotComposited', surface: 'lane', hold: 'no_host', cpu_speed_limit: '100',
+          });
+          expect(result.ok ? '' : result.error.detail).not.toContain('processor');
+        } finally {
+          setRunStateSource(null);
+        }
+      });
+
+      // `host_window: none` is not only a lane: a host whose window cannot be read says it too.
+      it('still reports a host whose window cannot be read under the same limit, since it is no lane', async () => {
+        noteCpuSpeedLimit(30);
+        vi.mocked(webContents.fromId).mockReturnValue(uncompositedGuest(true) as never);
+        vi.mocked(BrowserWindow.fromWebContents).mockReturnValue(null);
+
+        const result = await captureUntilTimeout();
+
+        expect(unavailableCaptureEvents()).toEqual([]);
+        expect(reportHandledError).toHaveBeenCalledTimes(1);
+        expect(reportedTags()).toMatchObject({
+          error_name: 'ScreenshotNotComposited', hold: 'skipped_hidden', host_window: 'none', cpu_speed_limit: '<50',
+        });
+        expect(result.ok ? '' : result.error.detail).not.toContain('processor');
+      });
+
       it('tags a throttled CPU with the bucket of its latest limit', async () => {
         noteCpuSpeedLimit(40);
         noteCpuSpeedLimit(62);
@@ -868,6 +914,15 @@ describe('withGuest reports a driver failure', () => {
 
         expect(reportHandledError).not.toHaveBeenCalled();
         expect(unavailableCaptureEvents()).toEqual([{ shape: 'cpu_limited', surface: 'parked' }]);
+      });
+
+      it('counts a lane as cpu_limited, not not_scheduled, under a limit below half', async () => {
+        noteCpuSpeedLimit(30);
+
+        await timeOutLaneCapture();
+
+        expect(reportHandledError).not.toHaveBeenCalled();
+        expect(unavailableCaptureEvents()).toEqual([{ shape: 'cpu_limited', surface: 'lane' }]);
       });
 
       it.each(SIDE_SHAPES)('still reports with the app in front when $label', async ({ sides, hostHold, guestHold }) => {

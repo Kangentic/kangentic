@@ -782,16 +782,24 @@ export interface CaptureHoldDiagnostics {
 const NON_PIXEL_TOOLS = 'Tools that do not need pixels, such as query_dom, query_all and click, still work, so verify through them instead.';
 
 /**
- * A visible host whose OS holds the CPU under half speed. Seven DESKTOP-46 events
- * on three installs timed out this way on 0.63.0 to 0.67.0, with the host's hold
- * answered and the guest's mostly not. Efficiency mode on Kangentic's own
- * processes did not reproduce it on NVIDIA and AMD graphics: a showing, a covered
- * and a parked pane all captured under 120 ms, and Chromium itself lifted the
- * guest out of efficiency mode once the hold showed it (decision 44). Every event
- * ran on Intel integrated graphics, which is untested. The limit is machine-wide.
+ * A visible host, or a lane, whose OS holds the CPU under half speed. Seven
+ * DESKTOP-46 events on three installs timed out this way on 0.63.0 to 0.67.0, with
+ * the host's hold answered and the guest's mostly not. Efficiency mode on
+ * Kangentic's own processes did not reproduce it on NVIDIA and AMD graphics: a
+ * showing, a covered and a parked pane all captured under 120 ms, and Chromium
+ * itself lifted the guest out of efficiency mode once the hold showed it (decision
+ * 44). Every one of the seven ran on Intel integrated graphics, which is untested.
+ *
+ * A lane has no host, so it is told by `hold: no_host` (one event on 0.65.0, one
+ * on 0.72.0 at 2026-12-16 14:55Z). The limit is machine-wide, so having no window
+ * changes nothing. `hostState: none`
+ * alone is not a lane: a host whose window cannot be read says it too, with
+ * `hold: skipped_hidden`. That one and a minimized host are not this shape.
  */
-export function isCpuLimitedTimeout(hostState: CaptureHostState, cpuSpeedLimit: CpuSpeedLimitBucket): boolean {
-  return hostState === 'visible' && cpuSpeedLimit === '<50';
+export function isCpuLimitedTimeout(
+  { hold, hostState, cpuSpeedLimit }: Pick<CaptureHoldDiagnostics, 'hold' | 'hostState' | 'cpuSpeedLimit'>,
+): boolean {
+  return cpuSpeedLimit === '<50' && (hostState === 'visible' || hold === 'no_host');
 }
 
 export class ScreenshotNotComposited extends Error {
@@ -817,9 +825,9 @@ export class ScreenshotNotComposited extends Error {
     // capture saw, whatever the window or the CPU were doing.
     if (diagnostics.documentCommits !== 'none') {
       message = `The page kept loading new documents while the screenshot waited, and no frame came within ${seconds}s. Retry once the page has finished navigating. ${NON_PIXEL_TOOLS}`;
-    } else if (isCpuLimitedTimeout(diagnostics.hostState, diagnostics.cpuSpeedLimit)) {
-      // Checked before the plain visible branch, since a CPU-limited timeout is
-      // also on a visible host.
+    } else if (isCpuLimitedTimeout(diagnostics)) {
+      // Checked before the plain branch below, since a CPU-limited timeout is
+      // also on a visible host or a lane.
       message = `The Browser pane drew no frame within ${seconds}s while the computer was limiting the processor to under half its speed. ${NON_PIXEL_TOOLS}`;
     } else if (diagnostics.hostState === 'visible' || diagnostics.hostState === 'none') {
       // These make no claim about the window. Every Windows event of DESKTOP-46
