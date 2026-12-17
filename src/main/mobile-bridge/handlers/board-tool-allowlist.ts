@@ -132,7 +132,10 @@ export const MOBILE_EXCLUDED_BOARD_TOOLS: ReadonlySet<string> = new Set([
   // send-back tool stays off too. Start is the
   // plan's approval, made where the plan is on screen, and delete cannot be
   // undone: both stay with the desktop's Workflows view and its confirms.
+  // Rename is an agent's fix to its own workflow's name; a phone has no rename
+  // control, and classifying it would put a new name in the protocol tuples.
   'save_workflow',
+  'rename_workflow',
   'start_workflow',
   'add_workflow_task',
   'link_workflow_tasks',

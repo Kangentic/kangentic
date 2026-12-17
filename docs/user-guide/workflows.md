@@ -48,7 +48,8 @@ came from once you step off the workflow. In a Workflows window of its own there
 crumb. Workflows goes to the list, and so does Escape. A single tap of the mouse back button goes
 back to where you came from, or to the list when the page was opened from there. When the header runs
 short of room, the project's word goes first and then the Workflows word, and each crumb keeps its
-icon with its name in a tip. The name's chevron menu holds Rename and Delete workflow. Then come
+icon with its name in a tip. The name's chevron menu holds Rename and Delete workflow. Rename works in any
+state, started or finished, and an agent renames one with `kangentic_rename_workflow`. Then come
 the lifecycle button (Start, Running, which pauses it, or Resume), the progress, Find a task, which
 narrows the canvas to the tasks whose title or number matches, and Open in new window. The canvas
 in the middle draws each task as its card with the links between them, and the inspector on the

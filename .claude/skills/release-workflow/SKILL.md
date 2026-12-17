@@ -77,7 +77,7 @@ Then settle it:
 
 - **The owner named a bump:** it wins. A version `X.Y.Z` must be exactly one step from `vP` (its next patch, minor or major). Map it to that keyword. Anything else stops with `X.Y.Z is not one step from vP.`
 - **The owner named nothing and the subjects say major:** stop and name the commits. `/release` stops there too. The owner runs this again with `major` or a smaller bump.
-- **Otherwise** the derived bump stands, and the release task runs bare `/release`, so its Step 0 derives the bump again from what actually landed. The title is a prediction, and the release brief renames the cards if it was wrong.
+- **Otherwise** the derived bump stands, and the release task runs bare `/release`, so its Step 0 derives the bump again from what actually landed. The title is a prediction, and the release brief renames the cards and the workflow if it was wrong.
 
 `X.Y.Z` below is `vP` with that bump applied. The release command is `/release <keyword>` when the owner named a bump, and `/release` when not.
 
@@ -145,7 +145,7 @@ The release task's description, filled in:
 >
 > Wherever /release says to stop, to report and stop, or to go on only on the owner's word, end the turn with a last line that starts "Needs owner:" and says what you need. Kangentic sends the owner a notice with it.
 >
-> Once Step 2 has read the new version back, if it is not X.Y.Z, rename this card to "Release <version>". Then find this workflow's kangentic.com task with kangentic_get_workflow (workflow "Release X.Y.Z"), and with kangentic_update_task (project "kangentic.com") rename it the same way and change `/sync-release X.Y.Z` in its description to the new version with descriptionEdits. That card starts the moment this one reaches Done, so do this before the end. The workflow keeps its name.
+> Once Step 2 has read the new version back, if it is not X.Y.Z, rename all three to "Release <version>", in this order. First call kangentic_get_workflow (workflow "Release X.Y.Z") once, and note the workflow's id and its kangentic.com task. If it finds nothing, the workflow was already renamed, so look it up as "Release <version>". Rename this card. Rename that task with kangentic_update_task (project "kangentic.com"), and with descriptionEdits change every X.Y.Z in its description to the new version: `vX.Y.Z`, the workflow's name and `/sync-release X.Y.Z`. Last, rename the workflow with kangentic_rename_workflow, passing the id you noted. That kangentic.com card starts the moment this one reaches Done, so do this before the end.
 >
 > Fix what the run turns up in this card, as /code-review does. Never file a board task for it, and never delete or move a task already filed.
 >
@@ -177,3 +177,4 @@ The site task's description, filled in:
 - **Fixes ship in the release card.** As in `/code-review`, a finding ships in the card that found it. v0.65.0's card filed task 1232 with four one-line doc fixes the release commit could have carried, and a filed task waits until someone picks it up. Doc fixes ride the release commit. A fix to the release process itself (a wrong line in `/release` or this brief, a release script) waits until after Step 8, so the release commit stays the release, and then lands through `/merge-back`. The owner accepts those unreviewed. That way each release leaves the next one a process that matches what actually happened. A product or test fix needs a PR, so the card reports it.
 - **An agent may run it.** The skill first shipped as one only the owner could type. On 2026-11-30 the owner asked an agent to run it once two cards landed. The cards landed overnight, the agent could not start it, and the release waited until morning for the owner to type the line. Named cards already make the workflow do the waiting, so the agent runs it at once on the owner's request.
 - **`Release X.Y.Z` on both boards.** The site card's title matches the earlier kangentic.com release cards, and its brief stays the one line `/sync-release` was written to take.
+- **A wrong prediction renames the workflow too, last and by id.** On 2026-12-17 "Release 0.74.0" was settled as a patch, 0.73.1. The agent renamed both cards, but no tool could rename a started workflow, so it kept the old name. `kangentic_rename_workflow` renames one in any state. The brief looks the workflow up by its old name first, since that lookup is how it finds the kangentic.com task, and renames it by the id it noted. A step run again after the rename finds the workflow under its new name.

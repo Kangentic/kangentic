@@ -106,6 +106,7 @@ export const MCP_TOOL_MANIFEST: McpToolManifestEntry[] = [
   { name: 'kangentic_start_workflow', label: 'Start Workflow', blurb: 'create its tasks and let them start as their blockers finish', category: 'workflows' },
   { name: 'kangentic_pause_workflow', label: 'Pause Workflow', blurb: 'pause every agent in a running workflow at once', category: 'workflows' },
   { name: 'kangentic_resume_workflow', label: 'Resume Workflow', blurb: 'resume a paused workflow where each task left off', category: 'workflows' },
+  { name: 'kangentic_rename_workflow', label: 'Rename Workflow', blurb: 'rename a workflow, started or not', category: 'workflows' },
   { name: 'kangentic_add_workflow_task', label: 'Add Workflow Task', blurb: 'add a task to a started workflow', category: 'workflows' },
   { name: 'kangentic_link_workflow_tasks', label: 'Link Workflow Tasks', blurb: 'make a waiting task wait for another to reach Done', category: 'workflows' },
   { name: 'kangentic_unlink_workflow_tasks', label: 'Unlink Workflow Tasks', blurb: 'remove a link between two workflow tasks', category: 'workflows' },

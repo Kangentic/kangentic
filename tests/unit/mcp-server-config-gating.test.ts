@@ -311,7 +311,7 @@ describe('buildWorkflowAgentMcpServer - a workflow agent reads, and plans only i
     for (const kept of ['kangentic_list_tasks', 'kangentic_find_task', 'kangentic_list_columns', 'kangentic_get_workflow', 'kangentic_save_workflow', 'kangentic_link_workflow_tasks', 'kangentic_set_task_route']) {
       expect(names).toContain(kept);
     }
-    for (const dropped of ['kangentic_create_task', 'kangentic_move_task', 'kangentic_delete_task', 'kangentic_update_column', 'kangentic_start_workflow', 'kangentic_delete_workflow', 'kangentic_pause_workflow']) {
+    for (const dropped of ['kangentic_create_task', 'kangentic_move_task', 'kangentic_delete_task', 'kangentic_update_column', 'kangentic_start_workflow', 'kangentic_delete_workflow', 'kangentic_pause_workflow', 'kangentic_rename_workflow']) {
       expect(names).not.toContain(dropped);
     }
     expect(names.some((name) => name.startsWith('kangentic_browser_'))).toBe(false);

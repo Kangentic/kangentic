@@ -200,6 +200,20 @@ export function registerWorkflowTools(
   );
 
   server.registerTool(
+    'kangentic_rename_workflow',
+    {
+      description: 'Rename a workflow in any state: not started, running, paused or finished. The board and the Workflows view show the new name at once. Afterwards, name it by its new title or its id in other workflow tools. A name another workflow here has is refused.',
+      inputSchema: z.object({
+        workflow: z.string().describe(WORKFLOW_DESCRIPTION),
+        title: z.string().max(200).describe('The workflow\'s new name.'),
+        project: z.string().optional().describe(PROJECT_SELECTOR_DESCRIPTION),
+      }),
+      annotations: MUTATING_ANNOTATIONS,
+    },
+    async ({ workflow, title, project }) => withProject(resolver, project, (ctx) => callHandler('rename_workflow', { workflow, title }, ctx, 'Failed to rename the workflow')),
+  );
+
+  server.registerTool(
     'kangentic_add_workflow_task',
     {
       description: 'Add a task to a started workflow. It lands in To Do and starts once nothing it waits for is left and an agent slot is free. It can carry the settings kangentic_save_workflow\'s tasks take, checked the same way: baseBranch, useWorktree, and Column Settings (optionally a profile on its board) or an agent override; left out, it runs on Column Settings from its board\'s base branch.',

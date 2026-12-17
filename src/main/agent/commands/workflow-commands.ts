@@ -32,6 +32,7 @@ import {
   pauseWorkflow,
   readWorkflow,
   removeFromWorkflow,
+  renameWorkflow,
   planStart,
   resolveProjectId,
   resolveSendBack,
@@ -520,6 +521,38 @@ export const handleResumeWorkflow: CommandHandler = async (params, context) => {
     };
   } catch (error) {
     return reportWorkflowCommandFailure('resume_workflow', error);
+  }
+};
+
+/**
+ * Rename a workflow in any state, as the Workflows view's Rename does:
+ * `renameWorkflow` tells the view and every board holding its tasks. A name
+ * another workflow here has is refused, since a title selector would then
+ * match both and every workflow tool would refuse it.
+ */
+export const handleRenameWorkflow: CommandHandler = async (params, context) => {
+  try {
+    const workflow = workflowParam(params, context);
+    const title = stringParam(params, 'title', true).trim();
+    if (!title) throw new WorkflowRequestError('A workflow needs a name.');
+    const wanted = title.toLowerCase();
+    const namesake = new WorkflowRepository(context.getProjectDb()).listAll()
+      .find((other) => other.id !== workflow.id && other.title.trim().toLowerCase() === wanted);
+    if (namesake) {
+      throw new WorkflowRequestError(`Another workflow here is already named "${namesake.title}". Pick another name, or rename that one first.`);
+    }
+    const renamed = renameWorkflow(requireWorkflowRuntimeContext(), context.projectId, workflow.id, title);
+    // A rename bumps the revision, and a plan save checks it.
+    const revision = renamed.state === 'draft'
+      ? ` Its revision is now ${renamed.revision}; pass that to kangentic_save_workflow.`
+      : '';
+    return {
+      success: true,
+      message: `Renamed "${workflow.title}" to "${renamed.title}".${revision}`,
+      data: { id: renamed.id, title: renamed.title, previousTitle: workflow.title },
+    };
+  } catch (error) {
+    return reportWorkflowCommandFailure('rename_workflow', error);
   }
 };
 
