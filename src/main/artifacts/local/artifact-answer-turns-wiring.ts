@@ -2,11 +2,12 @@
  * Connects `artifact-answer-turns.ts` to the app: the agent's own hook events, the engine's
  * turn ends, the held-message hand-over's paste, the session's end, and the push that tells every
  * window a send's turn ended.
- * Registered once per run, with the publisher (`artifact-detection.ts`).
+ * Registered once per run, with the publisher (`artifact-detection.ts`). Its listeners are never
+ * removed, so a second registration would read every hook event twice and end a build a turn early.
  */
 
 import { IPC } from '../../../shared/ipc-channels';
-import type { ArtifactBuildEndedEvent, SessionEvent } from '../../../shared/types';
+import type { SessionEvent } from '../../../shared/types';
 import type { IpcContext } from '../../ipc/ipc-context';
 import { broadcast } from '../../pop-out/window-broadcast';
 import { onHeldPasteEntered } from '../../held-messages/held-messages';
@@ -16,7 +17,7 @@ import { agentTurnEventOf, createArtifactAnswerTurns, setActiveArtifactAnswerTur
 export function registerArtifactAnswerTurns(context: IpcContext): void {
   const answerTurns = createArtifactAnswerTurns({
     takesPasteAtToolResult: (sessionId) => context.sessionManager.pasteQueuesMidTurn(sessionId),
-    ended: (event: ArtifactBuildEndedEvent) => broadcast(context.mainWindow, IPC.ARTIFACTS_BUILD_ENDED, event),
+    ended: (event) => broadcast(context.mainWindow, IPC.ARTIFACTS_BUILD_ENDED, event),
   });
   setActiveArtifactAnswerTurns(answerTurns);
 

@@ -557,6 +557,24 @@ describe('monitorSurface bootstrap: local artifacts wiring', () => {
     expect(unsubscribe).toHaveBeenCalledTimes(1);
   });
 
+  it('ends a build in this window\'s store on the push, and unsubscribes on abort', () => {
+    expect(POP_OUT_SURFACES.monitor.channels).toContain(IPC.ARTIFACTS_BUILD_ENDED);
+    useLocalArtifactsStore.setState({ building: { 'project-a:task-a': { sessionId: 'session-a', artifactId: 'art-1', latestAtSend: 2, startedAt: 0 } } });
+    let pushedCallback: ((ended: { projectId: string; taskId: string; artifactId: string; sessionId: string }) => void) | undefined;
+    const unsubscribe = vi.fn();
+    localArtifactsOnBuildEndedMock.mockImplementation((callback: typeof pushedCallback) => {
+      pushedCallback = callback;
+      return unsubscribe;
+    });
+
+    monitorSurface.bootstrap({}, { signal: controller.signal });
+    pushedCallback?.({ projectId: 'project-a', taskId: 'task-a', artifactId: 'art-1', sessionId: 'session-a' });
+    expect(useLocalArtifactsStore.getState().building).toEqual({});
+
+    controller.abort();
+    expect(unsubscribe).toHaveBeenCalledTimes(1);
+  });
+
   it('hmrResync lists every task the store holds again', async () => {
     await useLocalArtifactsStore.getState().fetchTask('project-a', 'task-a');
     await useLocalArtifactsStore.getState().fetchTask('project-a', 'task-b');
