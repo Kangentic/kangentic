@@ -3,8 +3,9 @@
  * wired to the one write path. A user loses: an agent's publish that never
  * reaches the task, a message link added as the agent's own instead of
  * detected, the terminal scan running for an agent whose messages already cover
- * it (or in a Command Terminal), or one throwing listener taking down the
- * session manager's emit.
+ * it (or in a Command Terminal), one throwing listener taking down the
+ * session manager's emit, or an Artifacts view send that nothing ever ends
+ * (#1482), since the answer tracker registers here and nowhere else.
  *
  * `linkArtifacts` and the agent registry are mocked, so this file is about the
  * wiring: event names, the source each one writes under, and the gates.
@@ -19,10 +20,15 @@ import { EventEmitter } from 'node:events';
 const mocks = vi.hoisted(() => ({
   linkArtifacts: vi.fn(),
   getAdapter: vi.fn(),
+  broadcast: vi.fn(),
 }));
 
 vi.mock('../../src/main/artifacts/artifact-linking', () => ({
   linkArtifacts: mocks.linkArtifacts,
+}));
+
+vi.mock('../../src/main/pop-out/window-broadcast', () => ({
+  broadcast: mocks.broadcast,
 }));
 
 vi.mock('../../src/main/agent/agent-registry', () => ({
@@ -30,6 +36,8 @@ vi.mock('../../src/main/agent/agent-registry', () => ({
 }));
 
 import { registerArtifactDetection } from '../../src/main/artifacts/artifact-detection';
+import { noteArtifactSent } from '../../src/main/artifacts/local/artifact-answer-turns';
+import { IPC } from '../../src/shared/ipc-channels';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
 import type { MessageTrailTracker } from '../../src/main/agent/message-trail-tracker';
 
@@ -43,6 +51,7 @@ class FakeSessionManager extends EventEmitter {
   scrollbackOptions: Array<{ tailChars?: number } | undefined> = [];
   getSession(sessionId: string) { return this.sessions.get(sessionId); }
   getSessionAgentName(sessionId: string) { return this.agentNames.get(sessionId); }
+  pasteQueuesMidTurn(_sessionId: string) { return false; }
   getRawScrollback(sessionId: string, options?: { tailChars?: number }) {
     this.scrollbackOptions.push(options);
     return this.scrollback(sessionId);
@@ -57,6 +66,7 @@ describe('registerArtifactDetection', () => {
   beforeEach(() => {
     mocks.linkArtifacts.mockReset();
     mocks.getAdapter.mockReset();
+    mocks.broadcast.mockReset();
     consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
     sessionManager = new FakeSessionManager();
     tracker = new EventEmitter();
@@ -76,6 +86,15 @@ describe('registerArtifactDetection', () => {
     // The scan reads the scrollback first: let that promise and its callback settle.
     await new Promise((resolve) => setImmediate(resolve));
   }
+
+  describe('the answer tracker', () => {
+    it('is registered, so a send whose session is removed is told to the windows', () => {
+      const send = { projectId: 'project-1', taskId: 'task-1', artifactId: 'artifact-1', sessionId: 'session-1' };
+      noteArtifactSent(send);
+      sessionManager.emit('session-removed', 'session-1');
+      expect(mocks.broadcast).toHaveBeenCalledExactlyOnceWith(undefined, IPC.ARTIFACTS_BUILD_ENDED, send);
+    });
+  });
 
   describe('a publish', () => {
     it('writes the recognised links of an artifact-links event as the agent\'s, titled when there is one', () => {
