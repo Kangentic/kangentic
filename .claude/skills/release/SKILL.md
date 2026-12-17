@@ -286,8 +286,8 @@ v0.41.0 run surfaced a real latent flake here that all 11 green UI shards had ne
 Run these checks sequentially.
 
 1. Run `npm run typecheck`. If it fails, report type errors and stop.
-2. Run `npx playwright test --project=ui`. It takes about thirty minutes (v0.64.0: 3,548 tests in
-   31 minutes; v0.72.0: 3,753 in 33), past the 10-minute cap on one tool call, so start it in the background with its
+2. Run `npx playwright test --project=ui`. It takes about forty minutes (v0.72.0: 3,753 tests
+   in 33 minutes; v0.73.0: 3,901 in 38), past the 10-minute cap on one tool call, so start it in the background with its
    output written to a file. A pipe into another stage, such as `Select-Object -Last 40`, keeps
    that file empty until the run ends.
 
@@ -335,7 +335,7 @@ examples, not the rule:
   reload or re-optimization shows there.
 
 Re-running the full suite a third time to chase a clean local exit is not diligence. It is a
-thirty-minute coin flip that cannot tell you anything the four checks above have not already answered.
+forty-minute coin flip that cannot tell you anything the four checks above have not already answered.
 
 ## Step 1.5 -- Documentation Audit
 
@@ -344,7 +344,7 @@ what it finds. There is no skip and no confirmation prompt here.
 
 Spawn the six agents when Step 1 STARTS, not when it finishes. The audit reads source and docs, so it
 does not depend on the test results. Waiting for Step 1 first puts the whole audit behind a UI suite
-of about thirty minutes, on every release, for nothing.
+of about forty minutes, on every release, for nothing.
 
 Spawn early, apply late. Hold the findings until Step 1 has PASSED, then work through the numbered
 steps below. Applying them while Step 1 is still running means a Step 1 failure stops the release
@@ -415,9 +415,14 @@ unapplied.
    (the types slice compared two groups), and dropping the unchanged sources first left six
    follow-ups of at most four sources, all of which finished. v0.71.0 took eight follow-ups after
    its six slices, so plan on them rather than treating one as a surprise. v0.72.0 needed as many. What
-   let its follow-ups finish was the range's diff: the auditor has no Bash to read one, so write each
-   follow-up's with `git -C <main> diff --output=<scratchpad file> <previousTag>..HEAD -- <sources>`
-   and give it the path.
+   let its follow-ups finish was the range's diff: the auditor has no Bash to read one, so write one
+   with `git -C <main> diff --output=<scratchpad file> <previousTag>..HEAD -- <sources>` and give it
+   the path. Do that for the six slices too, before spawning them: v0.73.0 did, and needed six
+   follow-ups.
+
+   Keep one list of the anchors still unchecked after the follow-ups, and empty it before Step 4:
+   check each by hand or name it in the Step 7 report as not checked. v0.73.0 reached its commit with
+   six left on that list, and one was a real gap (`ssh-remote.md` on how a host file is read).
 2. **Apply every gap the reports and your own check name - unconditionally.** For each gap:
    add missing items, remove extras, fix stale references. Do not ask the user; do not offer a skip.
 
@@ -625,7 +630,10 @@ Generate a concise, user-friendly summary for the GitHub Release draft body. Thi
 - Error reports from the updater say which install step failed. ([#130](https://github.com/Kangentic/kangentic/pull/130))
 ```
 
-5. This file is committed in Step 4 and used by CI to populate the draft GitHub Release body automatically.
+5. **Check the file against the notes before Step 4.** Run point 1's `Release-Note:` log again and find
+   each note's meaning in the file, one by one. A commit can carry a note for a second change, and
+   the tag freezes the file. v0.73.0's first draft had dropped one whole note and half of another.
+6. This file is committed in Step 4 and used by CI to populate the draft GitHub Release body automatically.
 
 ## Step 4 -- Commit
 
@@ -678,13 +686,16 @@ release until `deploy-demo` finishes. A red `poster-gate` with everything else g
 release and its zip shipped and a live frame no longer matches its poster on some OS: read which
 scene, scale and OS its log names, and the frames it uploaded, before the next release. While other
 jobs of the run still go, `gh run view --log-failed` refuses with "logs will be available when it
-is complete". A finished job's log is there already: write `gh api
+is complete". A finished job's log is there already: write `gh api --allow-escape-sequences
 repos/Kangentic/kangentic/actions/jobs/<jobId>/logs` to a file in PowerShell and search it for
-`differs from its poster`. A scene that fails only at 1.25x and 1.5x, on its retry too, with a
-different wrap and nothing else, is a `fractional-wraps` known difference: name it in
-`GATE_KNOWN_DIFFERENCES` (`tests/captures/helpers/poster-gate.ts`) and the list in
-`demo/README.md`, "The poster gate", in this card. `settings-workflows` failed that way on v0.70.0
-on every OS, and on Linux again on v0.71.0, before it was named.
+`differs from its poster`. Without that flag `gh` refuses a log with color codes in it and the file
+is empty. A scene that fails only at 1.25x and 1.5x, on its retry too, with a
+different wrap and nothing else, is a `fractional-wraps` known difference. Its fix is an entry in
+`GATE_KNOWN_DIFFERENCES` (`tests/captures/helpers/poster-gate.ts`) and in the list in
+`demo/README.md`, "The poster gate". That is test code, so it lands through its own PR: put the
+scene, the scales, the OS and the run in the report. `settings-workflows` failed that way on v0.70.0
+on every OS, and on Linux again on v0.71.0, before it was named. `settings-artifacts` did on
+v0.73.0, on Linux.
 
 **Then** verify the end state rather than trusting the exit code, and only after that open the
 releases page in the user's browser with `start
@@ -728,6 +739,13 @@ stays an unpublished draft holding the other legs' assets. `gh run rerun <runId>
 Kangentic/kangentic --failed` builds that leg into the same draft and runs the skipped jobs after
 it. Wait on the same run id again. v0.68.0's `macos-latest` leg was cancelled this way with 16
 assets in the draft, and its rerun published all 21.
+
+A leg that failed because a service outside the repo dropped the connection takes the same
+`--failed`. Read the leg's log first: the error must name the service, and the steps before it must
+have passed. On v0.73.0 `macos-26-intel` failed in "Build and publish" with `Failed to notarize via
+notarytool` and `HTTPClientError.connectTimeout`, Apple's upload bucket not answering, while
+`macos-latest` got no runner. One rerun passed both. GitHub reruns nothing until the whole run has
+ended, so wait for the other legs first.
 
 ## Step 8 -- Mark the Sentry issues this release fixes
 
