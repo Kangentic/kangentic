@@ -1233,6 +1233,18 @@ export interface ArtifactPublishEndedEvent {
   failure?: ArtifactPublishFailure;
 }
 
+/**
+ * The turn that read a send's notes ended (`artifact-answer-turns.ts`), so the Artifacts view stops
+ * showing the version being built. Pushed to every window.
+ */
+export interface ArtifactBuildEndedEvent {
+  projectId: string;
+  taskId: string;
+  artifactId: string;
+  /** The session the send went to, so a later send's build is never ended by this one. */
+  sessionId: string;
+}
+
 /** One artifact to add: its link, and optionally a name. */
 export interface TaskArtifactInput {
   url: string;
@@ -9010,8 +9022,10 @@ export interface AdapterRuntimeStrategy {
   readonly idlePromptEndsOpenTurn?: boolean;
 
   /**
-   * A message pasted while a turn runs is queued by the CLI and taken in that
-   * turn, not dropped or mixed into its output. Set, a column's `immediate`
+   * A message pasted while a turn runs is queued by the CLI and taken at that
+   * turn's next tool result, or as the next turn when none follows, never
+   * dropped or mixed into its output. The Artifacts view's build reads that rule
+   * to tell which turn end answers a send (`artifact-answer-turns.ts`). Set, a column's `immediate`
    * multi-line message on a live session is pasted as soon as nothing else is
    * typing for the task, instead of after the turn ends
    * (`pasteAgentMessageInBackground`). Set it only for an agent whose queued
@@ -11169,6 +11183,8 @@ export interface ElectronAPI {
     showPublishButtons: (keys: string[]) => Promise<void>;
     /** A Publish ended, published or failed. */
     onPublishEnded: (callback: (event: ArtifactPublishEndedEvent) => void) => () => void;
+    /** The turn that read a send's notes ended: the version being built is settled, saved or not. */
+    onBuildEnded: (callback: (event: ArtifactBuildEndedEvent) => void) => () => void;
     /** A dropped image, PDF or HTML page becomes a new artifact's Original. */
     importFile: (taskId: string, input: ArtifactImportFileInput, projectId: string) => Promise<LocalArtifact>;
     /** Stop a dropped file's copy; its `importFile` rejects and nothing is kept. */

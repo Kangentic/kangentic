@@ -29,6 +29,7 @@ import type { TurnEndedPayload } from '../pty/session-manager';
 import { linkArtifacts } from './artifact-linking';
 import { createChokepointReporter } from '../analytics/handled-report';
 import { registerArtifactPublishing } from './local/artifact-publish-wiring';
+import { registerArtifactAnswerTurns } from './local/artifact-answer-turns-wiring';
 
 /** An artifact detection pass that threw: links stop being found with nothing said. */
 const artifactDetectionReporter = createChokepointReporter('artifact_detection');
@@ -60,6 +61,7 @@ export function publishedArtifacts(published: Pick<PublishedArtifactLinks, 'urls
 export function registerArtifactDetection(context: IpcContext, messageTrailTracker: MessageTrailTracker): void {
   // First, so a Publish's link is its artifact's before the writer below sees it (`isArtifactPublishLink`).
   registerArtifactPublishing(context);
+  registerArtifactAnswerTurns(context);
 
   const guarded = (label: string, run: () => void): void => {
     try {

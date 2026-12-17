@@ -1398,6 +1398,42 @@ test.describe('Artifacts view', () => {
       })).toEqual({ resets: 2, widthFits: 1, fits: 2 });
     });
 
+    await test.step('a stroke takes the keyboard, and a save landing while the person types moves no key (#1482)', async () => {
+      // A save reloads the page, which clears its marks until the view sends them again: a place
+      // read in between finds no mark, as the real viewer's did in /preview.
+      const saveLands = async () => {
+        await page.evaluate(() => {
+          (window as unknown as ViewerStubWindow).__viewerStub.marks = [];
+          (window as unknown as ViewerStubWindow).__pushViewerEvent({ type: 'view', x: 0, y: 0, zoom: 1 });
+        });
+        await expect.poll(() => page.evaluate(() => (window as unknown as ViewerStubWindow).__viewerStub.marks.length)).toBe(0);
+        await push({ type: 'loaded', version: 3, kind: 'canvas', boards: 1 });
+        await expect.poll(() => page.evaluate(() => (window as unknown as ViewerStubWindow).__viewerStub.marks.some((mark) => mark.pending))).toBe(true);
+      };
+      await push({ type: 'stroke', board: 0, boardTitle: 'Pricing', points: [{ x: 10, y: 300 }, { x: 110, y: 340 }], boardWidth: 1280, boardHeight: 800 });
+      await expect(markField).toBeFocused();
+      await page.keyboard.type('Wider');
+      await markField.evaluate((element) => { element.dataset.probe = 'kept'; });
+      await saveLands();
+      await page.keyboard.type(' gap');
+      await expect(markField).toHaveValue('Wider gap');
+      await expect(markField).toBeFocused();
+      await expect(markField).toHaveAttribute('data-probe', 'kept');
+
+      // The message box keeps the keyboard too: the mark's field coming back takes nothing.
+      await field.click();
+      await page.keyboard.type('Overall');
+      await saveLands();
+      await page.keyboard.type(' too');
+      await expect(field).toHaveValue('Overall too');
+      await expect(field).toBeFocused();
+      await expect(markField).toHaveValue('Wider gap');
+      await field.fill('');
+      await markField.press('Escape');
+      await expect(markField).toHaveCount(0);
+      await expect(notes).toHaveCount(1);
+    });
+
     await test.step('the draft is still there after the overview and back', async () => {
       await page.getByTestId('artifacts-view-back').click();
       await expect(page.getByTestId('artifacts-view-overview')).toBeVisible();
@@ -2537,8 +2573,24 @@ test.describe('Artifacts view', () => {
     await expect(chip).toContainText('v4');
     await expect(line).toHaveCount(0);
 
-    await setActivity('idle');
-    await expect(line).toBeVisible();
+    await test.step('the end of the turn that was running when the notes arrived says nothing', async () => {
+      // kangentic.com #188, 04:45: the notes landed as the turn wrote its last text, it stopped,
+      // and Claude ran them as the next turn. Main sends no build end for that Stop.
+      await setActivity('idle');
+      await setActivity('thinking');
+      await expect(line).toHaveCount(0);
+      await expect(chip).toContainText('v4');
+    });
+
+    await test.step('the end of the turn that read them, with no save, says so', async () => {
+      await setActivity('idle');
+      await page.evaluate(() => {
+        (window as unknown as { __mockEndArtifactBuild: (event: object) => void }).__mockEndArtifactBuild({
+          projectId: 'proj-artifacts-view', taskId: 'task-art', artifactId: 'art-pricing', sessionId: 'sess-art',
+        });
+      });
+      await expect(line).toBeVisible();
+    });
 
     // An agent's save, played as the push test above plays it.
     await page.evaluate(() => {

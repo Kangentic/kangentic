@@ -68,11 +68,12 @@ const localArtifactsOnChangedMock = vi.fn();
 const localArtifactsListMock = vi.fn();
 // A Publish's end reaches this window's store the same way (#1370).
 const localArtifactsOnPublishEndedMock = vi.fn();
+const localArtifactsOnBuildEndedMock = vi.fn(() => () => {});
 const localArtifactsPublishingMock = vi.fn();
 
 (globalThis as Record<string, unknown>).window = {
   electronAPI: {
-    localArtifacts: { onChanged: localArtifactsOnChangedMock, list: localArtifactsListMock, onPublishEnded: localArtifactsOnPublishEndedMock, publishing: localArtifactsPublishingMock },
+    localArtifacts: { onChanged: localArtifactsOnChangedMock, list: localArtifactsListMock, onPublishEnded: localArtifactsOnPublishEndedMock, onBuildEnded: localArtifactsOnBuildEndedMock, publishing: localArtifactsPublishingMock },
     agents: { list: agentsListMock, onListChanged: agentsOnListChangedMock },
     config: { get: configGetMock, getGlobal: configGetGlobalMock, set: configSetMock },
     monitor: {

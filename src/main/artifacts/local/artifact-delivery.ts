@@ -30,6 +30,7 @@ import { agentPathsForProjectPath } from '../../remote/host-paths';
 import { agentRegistry } from '../../agent/agent-registry';
 import { buildEditMessage, buildNotesMessage, type ArtifactMessageBrief, type ArtifactMessageFiles, type ArtifactMessageImage } from './artifact-messages';
 import { closeArtifactBuild } from './artifact-builds';
+import { forgetArtifactSend, noteArtifactLanded, noteArtifactSent } from './artifact-answer-turns';
 import { listedBoards } from './canvas-manifest-file';
 import { designAgentBrief, forgetBriefing } from '../design-agent-prompt';
 import { guideDelivery, type GuideConversation } from '../design-guide-delivery';
@@ -326,7 +327,7 @@ async function deliverArtifactMessage(context: IpcContext, scope: ArtifactDelive
     // again. The next agent gets one copy, not two.
     const alreadyHeld = new SentSessionMessageRepository(getProjectDb(scope.projectId))
       .listHeldForTask(scope.taskId)
-      .some((held) => held.message === message);
+      .find((held) => held.message === message);
     const held: ArtifactSendResult = {
       outcome: target.outcome,
       sessionId: target.outcome === 'sent' ? target.sessionId ?? null : null,
@@ -336,13 +337,21 @@ async function deliverArtifactMessage(context: IpcContext, scope: ArtifactDelive
     // Notes sent to an agent that is still starting ask for a new version as a pasted note does, so
     // a save before they are delivered must not replace the version they were written on.
     if (target.outcome === 'sent') closeArtifactBuild(scope.projectId, scope.taskId, input.artifactId);
+    // It lands with the held-message paste that carries its row, once the agent is idle, never in
+    // its opening turn. Noted before that paste can enter: the paste waits for the agent.
+    const noteHeldSend = (heldRowId: string): void => {
+      if (target.outcome !== 'sent' || !target.sessionId) return;
+      noteArtifactSent({ projectId: scope.projectId, taskId: scope.taskId, artifactId: input.artifactId, sessionId: target.sessionId, heldRowId });
+    };
     if (alreadyHeld) {
+      noteHeldSend(alreadyHeld.id);
       handOverHeldMessages(context, hold);
       return held;
     }
     await keepingPrompt(scope, input, async () => {
       const outcome = holdTaskMessage(context, { ...hold, message });
       if (outcome.status === 'refused') throw new RefusalError(outcome.error);
+      noteHeldSend(outcome.rowId);
     });
     return held;
   }
@@ -368,6 +377,9 @@ async function deliverArtifactMessage(context: IpcContext, scope: ArtifactDelive
   // The notes ask for a new version, even when the agent takes them inside the turn it is in.
   // Before the paste, whose confirmation can come after the agent's answering save.
   closeArtifactBuild(scope.projectId, scope.taskId, input.artifactId);
+  // Which turn end answers this send (`artifact-answer-turns.ts`): it lands at the Enter.
+  const answerSend = { projectId: scope.projectId, taskId: scope.taskId, artifactId: input.artifactId, sessionId };
+  noteArtifactSent(answerSend);
   try {
     await keepingPrompt(scope, input, () => context.terminalSubmit.submitContent(sessionId, payload, {
       bracketed: true,
@@ -375,8 +387,11 @@ async function deliverArtifactMessage(context: IpcContext, scope: ArtifactDelive
       // A person's own notes on an artifact they are looking at. An Edit with none is Kangentic's text.
       ...(input.notes.length > 0 || files.images.length > 0 ? { origin: 'person' as const } : {}),
       verifier,
+      // At the Enter, not the resolve: the proof it submitted can come after the tool result that took it.
+      onEntered: () => noteArtifactLanded(answerSend),
     }));
   } catch (caught) {
+    forgetArtifactSend(answerSend);
     // An Edit with no notes is Kangentic's text, recorded with its guide before the paste. The
     // paste's own failure takes that record back (`TerminalSubmit`, `recordKangenticTypedFailed`).
     await removeMessageFiles(files);

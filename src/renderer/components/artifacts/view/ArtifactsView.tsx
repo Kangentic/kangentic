@@ -13,7 +13,6 @@ import { useToastStore } from '../../../stores/toast-store';
 import { ipcFailureToastFields } from '../../../lib/ipc-error';
 import { formatBytes } from '../../../lib/format-bytes';
 import { ConfirmDialog } from '../../dialogs/ConfirmDialog';
-import { isActive, requiresUserInteraction } from '../../../../shared/activity-engine/activity-state';
 import { THEME_BASES, type ArtifactBoardSize, type ArtifactSendInput, type ArtifactSendResult, type LocalArtifact, type Task } from '../../../../shared/types';
 import { MOUSE_BACK_BUTTON, MOUSE_FORWARD_BUTTON, type ArtifactPickedElement, type ViewerFit, type ViewerInsets, type ViewerMark, type ViewerMarkPlaces, type ViewerPoint, type ViewerPressedTool, type ViewerRect, type ViewerTool, type ViewerToolKeys, type ViewerVersionRef, type ViewerViewState } from '../../../../shared/artifacts/artifact-viewer-protocol';
 import { ArtifactViewerFrame, type ArtifactViewerHandle } from './ArtifactViewerFrame';
@@ -74,30 +73,23 @@ const NOTE_FIELD_CLEAR = { top: 56, bottom: 72 };
 const HEADER_BUTTON_CLASS = 'flex flex-shrink-0 items-center gap-1.5 whitespace-nowrap rounded px-2 py-1 text-xs text-fg-tertiary transition-colors hover:bg-surface-hover hover:text-fg';
 
 /**
- * Ends the view's building state at the turn end of the session that took the
- * send: once it has worked and then waits for the person, or once it is gone.
+ * The view's building state. Main ends it when the turn that read the send ends
+ * (`applyBuildEnded`, `artifact-answer-turns.ts`); the view's own activity cannot
+ * tell that turn from one that was running when the send arrived and never read
+ * it (kangentic.com #188). The view ends it itself only once the session is gone.
  */
 function useBuildingEnd(projectId: string, taskId: string) {
   const key = localArtifactsKey(projectId, taskId);
   const building = useLocalArtifactsStore((state) => state.building[key] ?? null);
   const sessionId = building?.sessionId ?? null;
-  const activity = useSessionStore((state) => (sessionId ? state.sessionActivity[sessionId] : undefined));
   const sessionGone = useSessionStore((state) => {
     if (!sessionId) return false;
     const session = state.sessions.find((entry) => entry.id === sessionId);
     return !session || session.status === 'exited' || session.status === 'suspended';
   });
-  const workedRef = useRef(false);
   useEffect(() => {
-    workedRef.current = false;
-  }, [sessionId]);
-  useEffect(() => {
-    if (!building) return;
-    if (isActive(activity)) workedRef.current = true;
-    if (sessionGone || (workedRef.current && requiresUserInteraction(activity))) {
-      useLocalArtifactsStore.getState().endBuilding(projectId, taskId);
-    }
-  }, [activity, building, projectId, sessionGone, taskId]);
+    if (building && sessionGone) useLocalArtifactsStore.getState().endBuilding(projectId, taskId);
+  }, [building, projectId, sessionGone, taskId]);
   return building;
 }
 

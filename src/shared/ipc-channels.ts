@@ -75,6 +75,7 @@ export const IPC = {
   ARTIFACTS_PUBLISHING: 'artifacts:publishing',
   ARTIFACTS_SHOW_PUBLISH_BUTTONS: 'artifacts:showPublishButtons',
   ARTIFACTS_PUBLISH_ENDED: 'artifacts:publishEnded',
+  ARTIFACTS_BUILD_ENDED: 'artifacts:buildEnded',
   ARTIFACTS_NEW_CANVAS: 'artifacts:newCanvas',
   ARTIFACTS_STILL: 'artifacts:still',
   ARTIFACTS_COPY_PICTURE: 'artifacts:copy-picture',

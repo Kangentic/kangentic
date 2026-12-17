@@ -4,7 +4,7 @@ import { reportRendererFailure } from '../utils/renderer-failure';
 import { latestVersion, linkKey } from '../../shared/artifacts/local-artifacts';
 import type { ViewerVersionRef } from '../../shared/artifacts/artifact-viewer-protocol';
 import type { ArtifactNotesDraft } from '../components/artifacts/view/artifact-notes-model';
-import type { ArtifactImportFileInput, ArtifactPublishEndedEvent, ArtifactSendInput, ArtifactSendResult, LocalArtifact, LocalArtifactsChangedEvent } from '../../shared/types';
+import type { ArtifactBuildEndedEvent, ArtifactImportFileInput, ArtifactPublishEndedEvent, ArtifactSendInput, ArtifactSendResult, LocalArtifact, LocalArtifactsChangedEvent } from '../../shared/types';
 
 /**
  * One task's local artifacts (#1370), as main last listed them. Keyed by
@@ -45,7 +45,8 @@ interface LocalArtifactsStore {
   /**
    * An agent working on what the view sent, per task: the session that took
    * it and the artifact it is about. Set when a send reaches a running agent,
-   * ended at that session's turn end (`endBuilding`).
+   * ended when main says the turn that read it ended (`applyBuildEnded`), or
+   * when its session is gone (`endBuilding`).
    */
   building: Record<string, ArtifactBuilding>;
   /**
@@ -67,6 +68,8 @@ interface LocalArtifactsStore {
   /** Send notes or an Edit. Rejects to its caller, which shows why. */
   send: (projectId: string, taskId: string, input: ArtifactSendInput) => Promise<ArtifactSendResult>;
   endBuilding: (projectId: string, taskId: string) => void;
+  /** The turn that read a send ended. Ends the build only if it is still that send's. */
+  applyBuildEnded: (event: ArtifactBuildEndedEvent) => void;
   /**
    * Bring a dropped file in. A file on disk gets an import id, so a copy to a
    * remote project's host reports its progress in `imports` and can be canceled.
@@ -358,6 +361,18 @@ const localArtifactsStoreInitializer: StateCreator<LocalArtifactsStore> = (set, 
     const key = localArtifactsKey(projectId, taskId);
     set((state) => {
       if (!state.building[key]) return state;
+      const building = { ...state.building };
+      delete building[key];
+      return { building };
+    });
+  },
+
+  applyBuildEnded: (event) => {
+    const key = localArtifactsKey(event.projectId, event.taskId);
+    set((state) => {
+      const current = state.building[key];
+      // A later send to another artifact or agent is building now, and this end is not its.
+      if (!current || current.sessionId !== event.sessionId || current.artifactId !== event.artifactId) return state;
       const building = { ...state.building };
       delete building[key];
       return { building };

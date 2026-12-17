@@ -470,7 +470,7 @@ export const POP_OUT_SURFACES: Readonly<Record<PopOutKind, PopOutSurfaceMeta>> =
       IPC.SESSION_QUEUE_CHANGED,
       IPC.CONFIG_CHANGED,
       // A hosted task detail's Artifacts view moves to each new save (#1370).
-      IPC.ARTIFACTS_CHANGED, IPC.ARTIFACTS_PUBLISH_ENDED,
+      IPC.ARTIFACTS_CHANGED, IPC.ARTIFACTS_PUBLISH_ENDED, IPC.ARTIFACTS_BUILD_ENDED,
       ...DICTATION_CHANNELS,
       // This window can host a task detail (and therefore a live terminal) for a
       // project the board is not on, so it needs the per-session pushes a terminal
@@ -588,6 +588,8 @@ export const POP_OUT_SURFACES: Readonly<Record<PopOutKind, PopOutSurfaceMeta>> =
       // The Artifacts view follows each save, and an agent's `kangentic_artifact_open`.
       IPC.ARTIFACTS_CHANGED,
       IPC.ARTIFACTS_PUBLISH_ENDED,
+      // The view stops showing a version being built once the turn that read the notes ends.
+      IPC.ARTIFACTS_BUILD_ENDED,
       // The task row itself: its title, column, PR and session.
       IPC.MONITOR_CHANGED,
       // A task detail's terminals, for the reasons the 'monitor' window gives.

@@ -161,6 +161,21 @@ describe('local artifacts store bookkeeping', () => {
       expect(useLocalArtifactsStore.getState().building[key]).toBeUndefined();
     });
 
+    it('ends a build only on main\'s end for its own session and artifact', async () => {
+      stubApi({ send: vi.fn(async () => ({ outcome: 'sent', sessionId: 's1' })) });
+      await useLocalArtifactsStore.getState().send('p1', 't1', input);
+      const key = localArtifactsKey('p1', 't1');
+      const store = useLocalArtifactsStore.getState();
+
+      // An end for another agent's turn, or another artifact's send, is not this build's.
+      store.applyBuildEnded({ projectId: 'p1', taskId: 't1', artifactId: 'a1', sessionId: 's2' });
+      store.applyBuildEnded({ projectId: 'p1', taskId: 't1', artifactId: 'a2', sessionId: 's1' });
+      expect(useLocalArtifactsStore.getState().building[key]).toMatchObject({ sessionId: 's1', artifactId: 'a1' });
+
+      store.applyBuildEnded({ projectId: 'p1', taskId: 't1', artifactId: 'a1', sessionId: 's1' });
+      expect(useLocalArtifactsStore.getState().building[key]).toBeUndefined();
+    });
+
     it('takes a null newest version for an artifact the store does not hold', async () => {
       stubApi({ send: vi.fn(async () => ({ outcome: 'sent', sessionId: 's2' })) });
       await useLocalArtifactsStore.getState().send('p1', 't1', input);

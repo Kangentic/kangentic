@@ -45,6 +45,7 @@ export const taskDetailSurface: SurfaceDescriptor<'task-detail'> = {
         if (changed.taskId === taskId) handleArtifactsChanged(changed);
       }),
       localArtifacts.onPublishEnded((ended) => useLocalArtifactsStore.getState().applyPublishEnded(ended)),
+      localArtifacts.onBuildEnded((ended) => useLocalArtifactsStore.getState().applyBuildEnded(ended)),
       sessions.onStatus((_sessionId, session) => {
         enqueueSessionUpdate(() => useSessionStore.getState().upsertSession(session));
       }),
