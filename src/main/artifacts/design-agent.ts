@@ -195,6 +195,16 @@ export function designAgentIsUp(context: IpcContext, taskId: string): boolean {
   return !starting.has(taskId) && liveDesignAgentOf(context, taskId) !== undefined;
 }
 
+/** The task's running Design agent's session id, or null when none runs (#1497). */
+export function liveDesignAgentSessionId(context: IpcContext, taskId: string): string | null {
+  return liveDesignAgentOf(context, taskId)?.id ?? null;
+}
+
+/** Whether a start of the task's Design agent is on its way. */
+export function designAgentStarting(taskId: string): boolean {
+  return starting.has(taskId);
+}
+
 /** What asked for a Design agent's start: a message from the task's agent, or the Artifacts view. */
 export type DesignAgentStarter = 'send' | 'view';
 

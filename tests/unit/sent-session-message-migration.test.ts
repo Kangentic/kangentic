@@ -156,6 +156,25 @@ describe('session_messages_sent migration + repository round-trip', () => {
     expect(repository.listHeldForTask('task-designed').map((row) => row.message)).toEqual(['held before']);
   });
 
+  // #1497: kangentic_wait_for_turn counts only a turn after the caller's newest message landed.
+  it('newestLandedAt reads the caller\'s newest landed message to a Design agent, skipping other callers and messages that did not land', () => {
+    seedTask('task-drawn');
+    const insert = database.prepare(
+      "INSERT INTO session_messages_sent (id, task_id, caller_session_id, message, status, created_at, agent) VALUES (?, 'task-drawn', ?, 'draw', ?, ?, ?)",
+    );
+    insert.run('first', 'watcher', 'delivered', '2026-12-17T10:00:00.000Z', 'design');
+    insert.run('newest', 'watcher', 'queued', '2026-12-17T11:00:00.000Z', 'design');
+    insert.run('refused', 'watcher', 'refused', '2026-12-17T12:00:00.000Z', 'design');
+    insert.run('someone-else', 'other-caller', 'delivered', '2026-12-17T13:00:00.000Z', 'design');
+    insert.run('held-for-task', 'watcher', 'held', '2026-12-17T14:00:00.000Z', 'task');
+
+    const repository = new SentSessionMessageRepository(database);
+    const target = { agent: 'design' as const, taskId: 'task-drawn' };
+    expect(repository.newestLandedAt(target, 'watcher')).toBe(Date.parse('2026-12-17T11:00:00.000Z'));
+    expect(repository.newestLandedAt(target, null)).toBe(Date.parse('2026-12-17T13:00:00.000Z'));
+    expect(repository.newestLandedAt(target, 'nobody')).toBeNull();
+  });
+
   it('indexes session_id and (task_id, status), the columns the reads filter on', () => {
     const indexes = database.pragma('index_list(session_messages_sent)') as Array<{ name: string }>;
     expect(indexes.some((index) => index.name === 'idx_session_messages_sent_session_id')).toBe(true);

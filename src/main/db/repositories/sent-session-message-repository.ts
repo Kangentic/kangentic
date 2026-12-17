@@ -193,6 +193,34 @@ export class SentSessionMessageRepository {
     ).all(taskId) as SentSessionMessage[];
   }
 
+  /**
+   * When the newest message that reached one of a task's agents landed, as epoch
+   * ms, or null when none did: a `delivered` or `queued` row (a queued row is
+   * written when its held text lands). `kangentic_wait_for_turn` (#1497) waits for
+   * the turn after it. A task's own agent's rows are keyed by its session, and its
+   * Design agent's by the task with `agent = 'design'`. With `callerSessionId`,
+   * only that caller's sends count.
+   */
+  newestLandedAt(
+    target: { agent: 'task'; sessionId: string } | { agent: 'design'; taskId: string },
+    callerSessionId: string | null,
+  ): number | null {
+    const where = target.agent === 'task'
+      ? 'session_id = ?'
+      : "task_id = ? AND agent = 'design'";
+    const key = target.agent === 'task' ? target.sessionId : target.taskId;
+    const callerClause = callerSessionId ? ' AND caller_session_id = ?' : '';
+    const parameters = callerSessionId ? [key, callerSessionId] : [key];
+    const row = this.db.prepare(
+      `SELECT created_at FROM session_messages_sent
+        WHERE ${where} AND status IN ('delivered', 'queued')${callerClause}
+        ORDER BY created_at DESC, rowid DESC LIMIT 1`,
+    ).get(...parameters) as { created_at: string } | undefined;
+    if (!row) return null;
+    const landedAt = Date.parse(row.created_at);
+    return Number.isFinite(landedAt) ? landedAt : null;
+  }
+
   private updateHeld(ids: readonly string[], assignments: string, values: unknown[]): number {
     if (ids.length === 0) return 0;
     const placeholders = ids.map(() => '?').join(', ');

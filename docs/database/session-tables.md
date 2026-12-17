@@ -427,6 +427,9 @@ Durable activity-disposition ledger. One row per continuous span a session spent
 | exit_trigger | TEXT | | NULL |
 | recorded_at | TEXT | NOT NULL | |
 | reason_kind | TEXT | | NULL |
+| agent | TEXT | NOT NULL | `'task'` |
+
+`agent` is which of the task's agents the row is: `task` for its own agent, `design` for its Design agent (#1497). A Design agent runs as a transient session under a made-up task id and has no `sessions` row, so its rows carry the real task's id in `task_id` and `agent` tells them apart. `getForTask` reads one agent at a time, the task's own by default, and `getActivityTotals` reads only `task` rows, so a Design agent's time stays out of the Usage page and the task report. A Command Terminal and a workflow's own agent write no rows. Rows from before the column read as `task`.
 
 `reason_kind` is what kept the session in the state: the activity reason's kind when the interval opened (`tool`, `subagent`, `background-shell`, `turn-active`, `idle`, `permission`), NULL on rows written before the column. A thinking span is also split where its reason crosses into or out of `background-shell` (`exit_trigger` / `enter_trigger` `reason:background-shell` and `reason:turn-work`), so the time an ended turn's hung command held a session is a row of its own. Splitting on every kind change would write a row per tool call. A session seeded `thinking` at its spawn (its prompt rode the command line) opens an `active` interval with `enter_trigger` `seed`, once, even when the seed is emitted again; before, that whole first turn went unrecorded (one run's review sessions recorded 38 of 709 minutes).
 

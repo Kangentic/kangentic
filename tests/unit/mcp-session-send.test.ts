@@ -73,6 +73,50 @@ describe('session-send coordinator', () => {
     coordinator.dispose();
   });
 
+  // #1497: kangentic_wait_for_turn reads these, so a pasted message's own turn is the one it waits for.
+  it('counts a held message as pending until its paste finishes, and stamps when its Enter went in', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.parse('2026-12-17T12:00:00.000Z'));
+    try {
+      const sessionManager = createFakeSessionManager({ writable: ['target'], activity: { target: 'thinking' } });
+      let pressEnter: () => void = () => {};
+      let finishPaste: () => void = () => {};
+      const submitContent = vi.fn((_sessionId: string, _text: string, opts?: { onEntered?: () => void }) =>
+        new Promise<void>((resolve) => {
+          pressEnter = () => opts?.onEntered?.();
+          finishPaste = resolve;
+        }));
+      const coordinator = createSessionSendCoordinator({ sessionManager, terminalSubmit: { submitContent } });
+
+      await coordinator.send({ targetSessionId: 'target', message: 'next', callerSessionId: 'caller', deliverWhen: 'idle' });
+      expect(coordinator.pendingFor('target')).toBe(1);
+      expect(coordinator.lastEnteredAt('target')).toBeNull();
+
+      // The idle flushes it into the paste, which is still pending until it finishes.
+      sessionManager.activity.target = 'idle';
+      sessionManager.emit('activity', 'target', 'idle');
+      await flushMicrotasks();
+      expect(coordinator.pendingFor('target')).toBe(1);
+      expect(coordinator.lastEnteredAt('target')).toBeNull();
+
+      // The stamp is the Enter, not the resolve: the resolve waits for proof the
+      // agent submitted, and a short turn can end before it.
+      vi.setSystemTime(Date.parse('2026-12-17T12:00:01.000Z'));
+      pressEnter();
+      vi.setSystemTime(Date.parse('2026-12-17T12:00:02.000Z'));
+      finishPaste();
+      await flushMicrotasks();
+      expect(coordinator.pendingFor('target')).toBe(0);
+      expect(coordinator.lastEnteredAt('target')).toBe(Date.parse('2026-12-17T12:00:01.000Z'));
+
+      sessionManager.emit('exit', 'target');
+      expect(coordinator.lastEnteredAt('target')).toBeNull();
+      coordinator.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('delivers the message VERBATIM through the bracketed-paste submit path', async () => {
     const sessionManager = createFakeSessionManager({ writable: ['target'], activity: { target: 'idle' } });
     const submitContent = vi.fn(() => Promise.resolve());
@@ -89,7 +133,7 @@ describe('session-send coordinator', () => {
     expect(submitContent).toHaveBeenCalledTimes(1);
     const [sessionId, text, options] = submitContent.mock.calls[0];
     expect(sessionId).toBe('target');
-    expect(options).toEqual({ source: 'mcp', automated: true, clearanceTimeoutMs: NOW_SEND_CLEARANCE_MS });
+    expect(options).toEqual({ source: 'mcp', automated: true, clearanceTimeoutMs: NOW_SEND_CLEARANCE_MS, onEntered: expect.any(Function) });
     // No in-band attribution. A prefix costs tokens on every send and reads to
     // the receiving agent as injected content asserting its own authority,
     // which made it refuse messages sent this way (verified live 2026-07-25).

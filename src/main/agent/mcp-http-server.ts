@@ -72,6 +72,8 @@ import {
   type SteeringToolDependencies,
   type SteeringSessionLookup,
 } from './mcp-http/steering-tools';
+import { registerTurnWaitTools } from './mcp-http/turn-wait-tools';
+import type { TurnWaitEngine } from './mcp-http/turn-wait';
 import {
   registerBackgroundShellTools,
   type BackgroundShellServiceMarker,
@@ -151,7 +153,7 @@ interface BrowserCaptureSessionLookup {
  * context does not exist yet at `startMcpHttpServer` time.
  */
 export interface McpSteeringContext {
-  sessionManager: SessionSendSessionManager & SteeringSessionLookup & BackgroundShellServiceMarker & BrowserCaptureSessionLookup & ShellPaneOutputReader;
+  sessionManager: SessionSendSessionManager & SteeringSessionLookup & BackgroundShellServiceMarker & BrowserCaptureSessionLookup & ShellPaneOutputReader & TurnWaitEngine;
   terminalSubmit: SessionSendTerminalSubmit;
   /** Hold a message for a task with no running agent (src/main/held-messages). */
   holdTaskMessage: HeldMessageHolder;
@@ -202,6 +204,7 @@ export async function startMcpHttpServer(
       designAgent: steeringContext.designAgent,
       designRole,
       callerSessionId,
+      engine: steeringContext.sessionManager,
     };
   };
 
@@ -493,6 +496,7 @@ export function buildConfiguredMcpServer(
   // strictly before any agent can be running to be steered.
   if (steering) {
     registerSteeringTools(mcpServer, resolver, steering);
+    if (steering.engine) registerTurnWaitTools(mcpServer, resolver, { ...steering, engine: steering.engine });
   }
   if (backgroundShells) {
     registerBackgroundShellTools(mcpServer, backgroundShells);

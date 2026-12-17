@@ -2244,6 +2244,14 @@ export function runProjectMigrations(db: Database.Database): void {
   if (!intervalColumnNames.has('reason_kind')) {
     db.exec('ALTER TABLE session_activity_intervals ADD COLUMN reason_kind TEXT DEFAULT NULL');
   }
+  // Migration: which of a task's agents an interval is (#1497). A Design agent
+  // runs transient and was never recorded; its rows now carry its real task id
+  // and 'design', so the task report and the Usage page's Avg Active read
+  // 'task' rows only, as design_agent_usage keeps its tokens off the task.
+  // Every existing row is a task agent's.
+  if (!intervalColumnNames.has('agent')) {
+    db.exec("ALTER TABLE session_activity_intervals ADD COLUMN agent TEXT NOT NULL DEFAULT 'task'");
+  }
 
   // Migration: an agent's move made in a turn the owner started (#1100). The
   // owner typed into the session and the agent moved the task, so the move

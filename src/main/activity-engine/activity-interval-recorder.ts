@@ -21,6 +21,17 @@ export interface ActivityIntervalRecorderOptions {
 /** The enter trigger of an interval a seeded `thinking` start opened. */
 export const SEED_TRIGGER = 'seed';
 
+/**
+ * Whether a session's spans are recorded: every task agent, and a task's Design
+ * agent (#1497). A Design agent runs transient under a made-up task id, so it is
+ * let through by `designAgentFor` and recorded under its real task. Every other
+ * transient session (a Command Terminal, a workflow's own agent) carries a
+ * synthetic task id that names no task row, and stays out.
+ */
+function recordsSession(session: Session): boolean {
+  return !session.transient || Boolean(session.designAgentFor);
+}
+
 /** Is this reason kind background work the agent left, rather than its turn's own? */
 function isBackgroundReason(reasonKind: string | null): boolean {
   return reasonKind === 'background-shell';
@@ -102,7 +113,7 @@ export class ActivityIntervalRecorder {
     const session = this.options.sessionManager.getSession(sessionId);
     // Command Terminal sessions carry a synthetic taskId that is not a real
     // task row - skip them, matching the guard in handlers/sessions.ts.
-    if (!session || session.transient) return;
+    if (!session || !recordsSession(session)) return;
     const projectId = this.options.sessionManager.getSessionProjectId(sessionId);
     if (!projectId) return;
 
@@ -114,7 +125,7 @@ export class ActivityIntervalRecorder {
     // therefore means this emission is a seed (a spawn, a resume, a Command
     // Terminal, orphan recovery), not a real transition.
     if (!lastTransition || lastTransition.to !== activity) {
-      this.recordSeed(sessionId, projectId, activity);
+      this.recordSeed(sessionId, session, projectId, activity);
       return;
     }
 
@@ -133,7 +144,7 @@ export class ActivityIntervalRecorder {
     // the session's first real transition - nothing was open yet) and opens
     // the next, so the table never has gaps once the first flip lands.
     store.closeOpenInterval(sessionId, lastTransition.ts, lastTransition.trigger);
-    this.openRow(store, sessionId, {
+    this.openRow(store, sessionId, session, {
       disposition: newDisposition,
       state: activity,
       previousState,
@@ -147,10 +158,13 @@ export class ActivityIntervalRecorder {
   private openRow(
     store: ActivityIntervalStore,
     sessionId: string,
-    fields: Omit<OpenIntervalInput, 'sessionId' | 'taskId'>,
+    session: Pick<Session, 'designAgentFor'>,
+    fields: Omit<OpenIntervalInput, 'sessionId' | 'taskId' | 'agent'>,
   ): void {
+    // A Design agent's registry task id is made up; its row is filed under the task it draws for.
+    const taskId = session.designAgentFor ?? this.options.sessionManager.getSessionTaskId(sessionId) ?? null;
     store.openInterval(
-      { sessionId, taskId: this.options.sessionManager.getSessionTaskId(sessionId) ?? null, ...fields },
+      { sessionId, taskId, agent: session.designAgentFor ? 'design' : 'task', ...fields },
       this.now(),
     );
     this.noteOpenReason(sessionId, fields.state, fields.reasonKind);
@@ -167,11 +181,11 @@ export class ActivityIntervalRecorder {
    * session waits on the user from its first moment, and its first prompt
    * is the first transition.
    */
-  private recordSeed(sessionId: string, projectId: string, activity: ActivityState): void {
+  private recordSeed(sessionId: string, session: Session, projectId: string, activity: ActivityState): void {
     if (dispositionOf(activity) !== 'active') return;
     const store = this.options.getStore(projectId);
     if (store.hasOpenInterval(sessionId)) return;
-    this.openRow(store, sessionId, {
+    this.openRow(store, sessionId, session, {
       disposition: 'active',
       state: activity,
       previousState: 'idle',
@@ -214,14 +228,14 @@ export class ActivityIntervalRecorder {
     const side = isBackgroundReason(reason.kind);
     if (openSide === undefined || openSide === side) return;
     const session = this.options.sessionManager.getSession(sessionId);
-    if (!session || session.transient) return;
+    if (!session || !recordsSession(session)) return;
     const projectId = this.options.sessionManager.getSessionProjectId(sessionId);
     if (!projectId) return;
     const store = this.options.getStore(projectId);
     const splitAtMs = this.nowMs();
     const trigger = side ? 'reason:background-shell' : 'reason:turn-work';
     store.closeOpenInterval(sessionId, splitAtMs, trigger);
-    this.openRow(store, sessionId, {
+    this.openRow(store, sessionId, session, {
       disposition: 'active',
       state: activity,
       previousState: activity,
@@ -252,7 +266,7 @@ export class ActivityIntervalRecorder {
     // finds no session here; that case is closed by handleRemoved below, which
     // resolves the project from the removal payload instead of the registry.
     const session = this.options.sessionManager.getSession(sessionId);
-    if (!session || session.transient) return;
+    if (!session || !recordsSession(session)) return;
     const projectId = this.options.sessionManager.getSessionProjectId(sessionId);
     if (!projectId) return;
     // Unconditional and safe even when no interval is open: closeOpenInterval
@@ -273,7 +287,7 @@ export class ActivityIntervalRecorder {
   private handleRemoved(sessionId: string, session: Session): void {
     if (this.disposed) return;
     this.openThinkingSide.delete(sessionId);
-    if (session.transient || !session.projectId) return;
+    if (!recordsSession(session) || !session.projectId) return;
     // The removal is the last edge a torn-down session has, and it carries
     // the row's last snapshot, so this closes the interval that used to stay
     // open forever after a To Do reset, a task delete, or a session reset

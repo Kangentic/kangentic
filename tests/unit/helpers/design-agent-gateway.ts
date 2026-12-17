@@ -6,6 +6,8 @@ export const noDesignAgent: DesignAgentGateway = {
   refusal: () => 'No Design agent is set.',
   isUp: () => false,
   deliver: () => Promise.reject(new Error('This test set no Design agent.')),
+  liveSession: () => null,
+  arriving: () => false,
 };
 
 /** What a fake gateway was asked, and the switches a test turns. */
@@ -46,6 +48,8 @@ export function fakeDesignAgent(options: {
         };
         return paste(delivery);
       },
+      liveSession: () => (options.up ? options.sessionId ?? 'design-session' : null),
+      arriving: () => false,
     },
   };
   return fake;

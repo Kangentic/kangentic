@@ -1,5 +1,5 @@
 import { TaskRepository } from '../../db/repositories/task-repository';
-import { ActivityIntervalStore, type SessionActivityInterval } from '../../activity-engine/activity-interval-store';
+import { ActivityIntervalStore, type IntervalAgent, type SessionActivityInterval } from '../../activity-engine/activity-interval-store';
 import { resolveTask } from './task-resolver';
 import type { CommandContext, CommandHandler, CommandResponse } from './types';
 
@@ -33,7 +33,10 @@ export const handleGetActivityIntervals: CommandHandler = (
 ): CommandResponse => {
   const database = context.getProjectDb();
   const sessionId = params.sessionId as string | undefined;
-  const taskId = params.taskId as string | undefined;
+  const agent: IntervalAgent = params.agent === 'design' ? 'design' : 'task';
+  // A task's own agent asking for the Design agent means its own task's, as the other design-aware reads do.
+  const taskId = (params.taskId as string | undefined)
+    ?? (agent === 'design' && !sessionId ? context.callerTaskId ?? undefined : undefined);
 
   if (!sessionId && !taskId) {
     return { success: false, error: 'Provide either taskId or sessionId' };
@@ -42,6 +45,7 @@ export const handleGetActivityIntervals: CommandHandler = (
   const store = new ActivityIntervalStore(database);
   let intervals: SessionActivityInterval[];
   let resolvedTaskId: string | null = null;
+  let hint = '';
 
   if (sessionId) {
     intervals = store.getForSession(sessionId);
@@ -50,7 +54,10 @@ export const handleGetActivityIntervals: CommandHandler = (
     const task = resolveTask(taskRepository, taskId as string);
     if (!task) return { success: false, error: `Task "${taskId}" not found` };
     resolvedTaskId = task.id;
-    intervals = store.getForTask(task.id);
+    intervals = store.getForTask(task.id, agent);
+    if (intervals.length === 0 && agent === 'task' && store.getForTask(task.id, 'design').length > 0) {
+      hint = '. Its Design agent has intervals: pass agent "design"';
+    }
   }
 
   const now = Date.now();
@@ -72,10 +79,18 @@ export const handleGetActivityIntervals: CommandHandler = (
     }
   }
 
-  const scopeLabel = resolvedTaskId ? `task ${resolvedTaskId}` : `session ${sessionId}`;
+  const scopeLabel = resolvedTaskId
+    ? `${agent === 'design' ? 'the Design agent of ' : ''}task ${resolvedTaskId}`
+    : `session ${sessionId}`;
   return {
     success: true,
-    message: `${intervals.length} interval(s) for ${scopeLabel} (${totals.activeMs}ms active, ${totals.idleMs}ms idle, ${openIntervals.length} open)`,
-    data: { intervals, totals, openIntervals },
+    message: `${intervals.length} interval(s) for ${scopeLabel} (${totals.activeMs}ms active, ${totals.idleMs}ms idle, ${openIntervals.length} open)${hint}`,
+    data: {
+      ...(resolvedTaskId ? { agent } : {}),
+      intervals,
+      totals,
+      openIntervals,
+      ...(hint ? { note: 'No intervals for the task\'s own agent. Its Design agent has some: pass agent "design".' } : {}),
+    },
   };
 };

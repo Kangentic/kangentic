@@ -1,7 +1,7 @@
 ---
 type: Reference
 title: Session tools
-description: "MCP tools for inspecting and steering agent sessions: list_sessions, get_transcript formats and views, session files, events and activity intervals, send_session_message delivery modes, held messages and loop guards, mark_background_service, get_shell_output, switch_account, and reserve_dev_ports and check_dev_ports."
+description: "MCP tools for inspecting and steering agent sessions: list_sessions, get_transcript formats and views, session files, events and activity intervals, send_session_message delivery modes, wait_for_turn, held messages and loop guards, mark_background_service, get_shell_output, switch_account, and reserve_dev_ports and check_dev_ports."
 tags: [mcp, sessions, transcript, steering]
 sources:
   - resource: src/main/agent/mcp-http/session-tools.ts
@@ -10,6 +10,8 @@ sources:
   - resource: src/main/agent/mcp-http/background-shell-tools.ts
   - resource: src/main/agent/mcp-http/shell-pane-tools.ts
   - resource: src/main/agent/mcp-http/session-send.ts
+  - resource: src/main/agent/mcp-http/turn-wait-tools.ts
+  - resource: src/main/agent/mcp-http/turn-wait.ts
   - resource: src/main/agent/commands/analytics-commands.ts
   - resource: src/main/agent/commands/inspect-commands.ts
   - resource: src/main/agent/commands/handoff-commands.ts
@@ -257,11 +259,14 @@ On a remote project this file is built on this computer from what the host relay
 
 ## kangentic_get_activity_intervals
 
-Read the durable activity-disposition history for a task or session: every span the agent spent `'active'` (working on its own) or `'idle'` (needing the user - covering both the `idle` and `permission` engine states) since Kangentic started tracking it. This SURVIVES app restarts and session end - it is written the moment the activity engine commits a transition, independent of the in-memory engine state and of `events.jsonl` (which records raw hook events, not committed transitions, and is not reliably retained). Use it to answer "how long has this task been waiting on me" or "how much of this session was the agent actually working vs blocked on approval/input". Provide either `taskId` (every session the task has ever accumulated - a resume creates a new session row) or `sessionId` (one session only).
+Read the durable activity-disposition history for a task, its Design agent, or a session: every span the agent spent `'active'` (working on its own) or `'idle'` (needing the user - covering both the `idle` and `permission` engine states) since Kangentic started tracking it. This SURVIVES app restarts and session end - it is written the moment the activity engine commits a transition, independent of the in-memory engine state and of `events.jsonl` (which records raw hook events, not committed transitions, and is not reliably retained). Use it to answer "how long has this task been waiting on me" or "how much of this session was the agent actually working vs blocked on approval/input". Provide either `taskId` (every session the task has ever accumulated - a resume creates a new session row) or `sessionId` (one session only).
+
+A task's Design agent is recorded too, under the task's own id with `agent: "design"`, and `taskId` returns only one of the two agents: its own by default, its Design agent with `agent: "design"`. When the task's own agent has no rows and its Design agent does, the answer says to pass `agent: "design"`. A Design agent's time stays out of the Usage page's Avg Active tile and out of the task report. A `sessionId` reads that session's rows whichever agent it is. A Command Terminal and a workflow's own agent are not recorded.
 
 Response shape:
 
-- `intervals` - raw rows (`id`, `sessionId`, `taskId`, `disposition`, `state`, `previousState`, `enterTrigger`, `exitTrigger`, `startedMs`, `startedAt`, `endedMs`, `endedAt`, `durationMs`, `recordedAt`, `reasonKind`), oldest first. `startedAt`/`endedAt` are UTC ISO 8601 mirrors of `startedMs`/`endedMs` (stored, not computed on read) - `endedAt` is `null` exactly when `endedMs` is. `reasonKind` says what kept the session in that state: an `active` row with `background-shell` is time the agent's turn was over and only a command it left running held the session; `null` on rows from before the field.
+- `agent` - which of the task's agents the rows are, when the call named a task.
+- `intervals` - raw rows (`id`, `sessionId`, `taskId`, `agent`, `disposition`, `state`, `previousState`, `enterTrigger`, `exitTrigger`, `startedMs`, `startedAt`, `endedMs`, `endedAt`, `durationMs`, `recordedAt`, `reasonKind`), oldest first. `startedAt`/`endedAt` are UTC ISO 8601 mirrors of `startedMs`/`endedMs` (stored, not computed on read) - `endedAt` is `null` exactly when `endedMs` is. `reasonKind` says what kept the session in that state: an `active` row with `background-shell` is time the agent's turn was over and only a command it left running held the session; `null` on rows from before the field.
 - `totals` - `{ activeMs, idleMs }`, summing `durationMs` across CLOSED intervals only.
 - `openIntervals` - intervals still in progress (`durationMs` is `null` until closed), each with its `reasonKind`, `startedAt` and a `liveElapsedMs` computed at read time so a still-parked task is not silently excluded from an elapsed-time answer.
 
@@ -269,7 +274,36 @@ Response shape:
 |-----------|------|----------|-------------|
 | `taskId` | string | No | Task ID. Returns intervals across every session the task has ever had. |
 | `sessionId` | string | No | Kangentic session UUID (the `sessions.id` column). Returns intervals for that session only. |
+| `agent` | string | No | Which of the task's agents to read. `"task"` (default) is its own agent. `"design"` is its Design agent, and `taskId` may then be left out to mean the caller's own task. |
 | `project` | string | No | Project selector (name or UUID). Defaults to the URL-path project. |
+
+## kangentic_wait_for_turn
+
+Wait until a task's agent, or its Design agent, finishes its turn, and say how it ended. An agent that sent work to another one with `kangentic_send_session_message` calls this instead of polling saves, transcripts or `kangentic_list_sessions`, none of which say whether the agent is still working. A Command Terminal that judged a Design agent's progress by its saves reported it "still mid-pass" when the saves had nothing to say about its turn, which is why the tool exists (#1497).
+
+It reads main's activity engine and changes nothing. The engine runs on the hook records a remote host relays, so the tool works on an SSH project as on a local one. While an SSH link is down the engine holds the last state, so the wait times out instead of reading the drop as the end of a turn.
+
+The answer is about a turn, not a state. An agent that is idle may not have started on the message just sent: a send to a Design agent that is not up returns at once while the agent starts, and a `deliverWhen: "idle"` send is held for the next idle. So the wait answers `idle` only when a turn ended at or after `since`, and after the Enter of the last message pasted into the agent, and no message is still on its way to it: a start in progress, a send held for idle, or a paste still queued. The Enter check covers the moment between a paste and the agent showing as working, when it still reads idle with nothing pending and its previous turn's end would otherwise pass. It times from the Enter, not from the paste's proof of submission, which can come after a short turn has already ended. With `since` left out, it is when the caller's newest message to that agent went in: its Enter while the agent still runs, the `session_messages_sent` row after a restart, or else the call's own start. The row is written once the paste proved it submitted, which comes after the turn it started began, and after a short turn ended. So "send, then wait" catches a turn that ended before the wait began, and an agent that never started a turn keeps the wait going.
+
+| `outcome` | Meaning |
+|-----------|---------|
+| `idle` | A turn ended at or after `since`, and nothing is on its way to the agent. |
+| `permission` | The agent waits on a question or an approval from the owner. Returned whenever it began, since waiting longer cannot change it. |
+| `exited` | The session the wait saw exited or was removed. |
+| `not_running` | No session runs and none is starting. |
+| `timeout` | None of the above within `timeoutMs`. Call again to keep waiting. |
+
+One call waits at most 45 s, the ceiling `kangentic_browser_wait` measured against Claude Code's MCP client (a 60 s call came back as the client's own timeout). A caller cannot wait on its own session, whose turn cannot end while it sits in the call. The wait also ends when the client cancels the request.
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `taskId` | string | No | Task ID (numeric display ID or full UUID). Required for the task's own agent. With `agent: "design"` it may be left out to mean the caller's own task. |
+| `agent` | string | No | `"task"` (default) is the task's own agent. `"design"` is its Design agent. |
+| `since` | number | No | Epoch milliseconds. Only a turn that ends at or after it counts. |
+| `timeoutMs` | number | No | Longest wait in milliseconds. Default 30000, at most 45000. |
+| `project` | string | No | Project selector (name or UUID). Defaults to the URL-path project. |
+
+Returns one sentence, then a JSON block: `outcome`, `state` (the engine state at the answer, or `null` with no session), `sessionId`, `turnEndedAt` (UTC ISO 8601, or `null`), `turnStarted` (whether a turn began at or after `since`), `pendingSends` and `waitedMs`.
 
 ## kangentic_reserve_dev_ports
 
