@@ -164,15 +164,35 @@ describe('artifact answer turns', () => {
     expect(ended).toHaveBeenCalledExactlyOnceWith(ENDED);
   });
 
-  it('forgets a send whose paste failed and the sends of a session that ended', () => {
+  it('forgets a send whose paste failed', () => {
     const { answerTurns, ended } = tracker();
     answerTurns.noteSent(SEND);
     answerTurns.noteLanded(SEND);
     answerTurns.forgetSend(SEND);
     answerTurns.onAgentEvent(SEND.sessionId, 'stop');
+    expect(ended).not.toHaveBeenCalled();
+  });
+
+  it('ends the sends of a session that ended, once, landed or not', () => {
+    const { answerTurns, ended } = tracker();
     answerTurns.noteSent(SEND);
+    answerTurns.noteSent({ ...SEND, artifactId: 'artifact-2', heldRowId: 'row-notes' });
     answerTurns.noteLanded(SEND);
     answerTurns.onSessionGone(SEND.sessionId);
+    expect(ended).toHaveBeenCalledTimes(2);
+    expect(ended).toHaveBeenCalledWith(ENDED);
+    expect(ended).toHaveBeenCalledWith({ ...ENDED, artifactId: 'artifact-2' });
+    answerTurns.onAgentEvent(SEND.sessionId, 'stop');
+    answerTurns.onSessionGone(SEND.sessionId);
+    expect(ended).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps reading turns for a session while no send waits', () => {
+    const { answerTurns, ended } = tracker();
+    // The turn starts with nothing waiting; a send that lands during it must still see it running.
+    answerTurns.onAgentEvent(SEND.sessionId, 'prompt');
+    answerTurns.noteSent(SEND);
+    answerTurns.noteLanded(SEND);
     answerTurns.onAgentEvent(SEND.sessionId, 'stop');
     expect(ended).not.toHaveBeenCalled();
   });

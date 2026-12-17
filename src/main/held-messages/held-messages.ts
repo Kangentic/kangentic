@@ -270,6 +270,14 @@ export function hasHeldDeliveryPending(sessionId: string, taskId: string | null)
   return taskId !== null && (claimedRowIds.get(taskId)?.size ?? 0) > 0;
 }
 
+/**
+ * Whether a delivery already took this held row and has not settled it: an opening message or a
+ * paste is carrying it. The row still reads `held` until then.
+ */
+export function isHeldRowClaimed(taskId: string, rowId: string): boolean {
+  return claimedRowIds.get(taskId)?.has(rowId) ?? false;
+}
+
 /** How long the flush waits after a session first runs, for a recap mark to land. */
 const HELD_FLUSH_SETTLE_MS = 1_000;
 

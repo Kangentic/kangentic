@@ -33,7 +33,8 @@
  *   its own.
  *
  * Known imprecision: a tool that ended just before the Enter whose hook arrives after
- * it counts as one after landing, and ends the build at that turn's Stop.
+ * it counts as one after landing, and ends the build at that turn's Stop. On an SSH
+ * host the hooks cross the link, so that window is as wide as the link's delay.
  *
  * A held send (an agent still starting) lands when the held-message paste that carries
  * its row enters (`onHeldPasteEntered`), never at the send: the agent's opening turn,
@@ -106,7 +107,7 @@ export interface ArtifactAnswerTurns {
   onAgentEvent(sessionId: string, event: AgentTurnEvent): void;
   /** The engine's turn end, which answers only for an agent that does not take a paste mid-turn. */
   onTurnEnded(sessionId: string): void;
-  /** The session ended: what it was sent will never be answered by it. */
+  /** The session ended: what it was sent will never be answered by it, so each of its sends ends now. */
   onSessionGone(sessionId: string): void;
 }
 
@@ -114,8 +115,11 @@ interface WaitingSend extends SendIdentity {
   /** Lands with the held-message paste that carries this row, never with `noteLanded`. */
   heldRowId: string | null;
   landed: boolean;
-  /** A turn of the agent's own was running when the paste landed. */
-  runningAtLanding: boolean;
+  /**
+   * A turn of the agent's own that was running when the paste landed has not ended yet, so its
+   * Stop may come before the paste is read. Cleared at that Stop.
+   */
+  unreadTurnRunning: boolean;
   /** Since landing: a tool of the agent's own ended, or a prompt began a turn. */
   workAfterLanding: boolean;
 }
@@ -137,7 +141,7 @@ export function createArtifactAnswerTurns(deps: ArtifactAnswerTurnsDeps): Artifa
   const land = (send: WaitingSend): void => {
     if (send.landed) return;
     send.landed = true;
-    send.runningAtLanding = turnRunning.has(send.sessionId);
+    send.unreadTurnRunning = turnRunning.has(send.sessionId);
   };
   const end = (send: WaitingSend): void => {
     waiting.delete(sendKey(send));
@@ -152,7 +156,7 @@ export function createArtifactAnswerTurns(deps: ArtifactAnswerTurnsDeps): Artifa
         projectId: send.projectId, taskId: send.taskId, artifactId: send.artifactId, sessionId: send.sessionId,
         heldRowId: send.heldRowId ?? null,
         landed: false,
-        runningAtLanding: false,
+        unreadTurnRunning: false,
         workAfterLanding: false,
       });
     },
@@ -173,17 +177,21 @@ export function createArtifactAnswerTurns(deps: ArtifactAnswerTurnsDeps): Artifa
     },
 
     onAgentEvent(sessionId, event) {
-      const queuesPaste = deps.takesPasteAtToolResult(sessionId);
-      for (const send of sendsOf(sessionId)) {
-        if (!queuesPaste || !send.landed) continue;
-        if (event === 'prompt' || event === 'tool-end') {
-          send.workAfterLanding = true;
-        } else if (event === 'stop') {
-          if (!send.runningAtLanding || send.workAfterLanding) {
-            end(send);
-          } else {
-            // That turn ended without reading the paste, and Claude runs it as the next one.
-            send.runningAtLanding = false;
+      // Every hook event of every session comes here: the sends are read only when one waits, but
+      // `turnRunning` is kept for every session, since a send that lands later reads it.
+      const sends = waiting.size > 0 ? sendsOf(sessionId) : [];
+      if (sends.length > 0 && deps.takesPasteAtToolResult(sessionId)) {
+        for (const send of sends) {
+          if (!send.landed) continue;
+          if (event === 'prompt' || event === 'tool-end') {
+            send.workAfterLanding = true;
+          } else if (event === 'stop') {
+            if (!send.unreadTurnRunning || send.workAfterLanding) {
+              end(send);
+            } else {
+              // That turn ended without reading the paste, and Claude runs it as the next one.
+              send.unreadTurnRunning = false;
+            }
           }
         }
       }
@@ -200,7 +208,8 @@ export function createArtifactAnswerTurns(deps: ArtifactAnswerTurnsDeps): Artifa
     },
 
     onSessionGone(sessionId) {
-      for (const send of sendsOf(sessionId)) waiting.delete(sendKey(send));
+      // Told to every window, so none waits on its own copy of the session row to end the build.
+      for (const send of sendsOf(sessionId)) end(send);
       turnRunning.delete(sessionId);
     },
   };

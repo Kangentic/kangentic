@@ -13,25 +13,36 @@ const held = vi.hoisted(() => ({
   handedOver: [] as HandOverCall[],
   /** The messages the task already holds, as the log lists them. */
   alreadyHeld: [] as string[],
+  /** The held rows a delivery under way has claimed, by id. */
+  claimedRowIds: new Set<string>(),
 }));
+/** The id the log gives the row a hold writes, and the id of an already held message at an index. */
+const FRESH_HELD_ROW_ID = 'fresh-held-row';
+const alreadyHeldRowId = (index: number): string => `already-held-row-${index}`;
 // No project database is open, so a guide's delivery is kept in memory only.
 vi.mock('../../src/main/db/database', () => ({ getProjectDb: () => ({}), getExistingProjectDb: () => null }));
 vi.mock('../../src/main/db/repositories/sent-session-message-repository', () => ({
-  SentSessionMessageRepository: class { listHeldForTask(): Array<{ message: string }> { return held.alreadyHeld.map((message) => ({ message })); } },
+  SentSessionMessageRepository: class {
+    listHeldForTask(): Array<{ id: string; message: string }> {
+      return held.alreadyHeld.map((message, index) => ({ id: `already-held-row-${index}`, message }));
+    }
+  },
 }));
 vi.mock('../../src/main/held-messages/held-messages', () => ({
   holdTaskMessage: (_context: unknown, input: HoldCall) => {
     held.messages.push(input.message);
     held.inputs.push(input);
-    return { status: 'held' };
+    return { status: 'held', rowId: 'fresh-held-row' };
   },
   handOverHeldMessages: (_context: unknown, input: HandOverCall) => { held.handedOver.push(input); },
+  isHeldRowClaimed: (_taskId: string, rowId: string) => held.claimedRowIds.has(rowId),
 }));
 beforeEach(() => {
   held.messages.length = 0;
   held.inputs.length = 0;
   held.handedOver.length = 0;
   held.alreadyHeld.length = 0;
+  held.claimedRowIds.clear();
 });
 // Only a project the test marks as remote is on a host; every other path keeps the real answer.
 const remote = vi.hoisted(() => ({ isRemote: false, copied: [] as string[], failure: null as string | null }));
@@ -95,6 +106,7 @@ import { briefInFirstMessage, DESIGN_AGENT_REMINDER } from '../../src/main/artif
 import { designAgentGateway } from '../../src/main/artifacts/design-agent-send';
 import { DESIGN_SEND_REFUSALS } from '../../src/main/artifacts/design-roles';
 import { DEFAULT_DESIGN_GUIDE } from '../../src/shared/artifacts/design-guide';
+import { setActiveArtifactAnswerTurns, type ArtifactAnswerTurns } from '../../src/main/artifacts/local/artifact-answer-turns';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
 import type { LocalArtifact } from '../../src/shared/types';
 
@@ -689,5 +701,118 @@ describe('a brief from the task\'s own agent', () => {
     designAgent.laneRole = state.laneRole;
     const { context } = rig(() => Promise.resolve());
     expect(designAgentGateway(context).refusal('project-1', 'task-asked')).toBe(sentence);
+  });
+});
+
+/**
+ * What the Artifacts view waits on after a send (#1482): the answer tracker is told of each send, when its
+ * paste entered, and when it never went in. What an owner loses if these go: a "building" state that never
+ * ends, ends at the wrong turn, or waits on a send that never reached the agent.
+ */
+describe('what a send tells the answer tracker', () => {
+  const identity = (taskId: string, sessionId: string) => ({ projectId: 'project-1', taskId, artifactId: 'artifact-1', sessionId });
+  let trackerCalls: string[];
+  let tracker: ArtifactAnswerTurns;
+
+  beforeEach(() => {
+    trackerCalls = [];
+    tracker = {
+      noteSent: vi.fn(() => { trackerCalls.push('sent'); }),
+      noteLanded: vi.fn(() => { trackerCalls.push('landed'); }),
+      noteHeldLanded: vi.fn(),
+      forgetSend: vi.fn(() => { trackerCalls.push('forgot'); }),
+      onAgentEvent: vi.fn(),
+      onTurnEnded: vi.fn(),
+      onSessionGone: vi.fn(),
+    };
+    setActiveArtifactAnswerTurns(tracker);
+  });
+  afterEach(() => { setActiveArtifactAnswerTurns(null); });
+
+  /** A paste target whose submit records its options, and rejects when asked. */
+  function pasteRig(failure: Error | null) {
+    const { context } = rig(() => Promise.resolve());
+    const submitted: Array<{ order: string[]; onEntered?: () => void }> = [];
+    context.terminalSubmit.submitContent = vi.fn(async (_sessionId: string, _payload: string, options: { onEntered?: () => void }) => {
+      submitted.push({ order: [...trackerCalls], onEntered: options.onEntered });
+      if (failure) throw failure;
+    }) as never;
+    return { context, submitted };
+  }
+
+  it('notes a paste before it is submitted, and says it landed when the Enter went in, not when it resolved', async () => {
+    const { context, submitted } = pasteRig(null);
+    await sendArtifactMessage(context, scopeFor('task-answer', () => Promise.resolve('session-answer')), notes('bluer'));
+
+    expect(tracker.noteSent).toHaveBeenCalledTimes(1);
+    expect(tracker.noteSent).toHaveBeenCalledWith(identity('task-answer', 'session-answer'));
+    // Noted ahead of the submit, which the answer can come back inside of.
+    expect(submitted[0].order).toEqual(['sent']);
+    // The send resolved, yet nothing landed: only the paste's own Enter says so.
+    expect(tracker.noteLanded).not.toHaveBeenCalled();
+    expect(tracker.forgetSend).not.toHaveBeenCalled();
+
+    submitted[0].onEntered?.();
+    expect(tracker.noteLanded).toHaveBeenCalledTimes(1);
+    expect(tracker.noteLanded).toHaveBeenCalledWith(identity('task-answer', 'session-answer'));
+  });
+
+  it('forgets a send whose paste was refused, so nothing waits on it', async () => {
+    const { context } = pasteRig(new Error('the terminal closed'));
+    await expect(sendArtifactMessage(context, scopeFor('task-answer-lost', () => Promise.resolve('session-lost')), notes('lost'))).rejects.toThrow('the terminal closed');
+
+    expect(trackerCalls).toEqual(['sent', 'forgot']);
+    expect(tracker.forgetSend).toHaveBeenCalledWith(identity('task-answer-lost', 'session-lost'));
+    expect(tracker.noteLanded).not.toHaveBeenCalled();
+  });
+
+  describe('for an agent that is still starting', () => {
+    const own = () => scopeFor('task-answer-starting', () => Promise.resolve(null));
+
+    it('notes the fresh hold\'s row, which lands with the held-message paste that carries it', async () => {
+      const { context } = taskAgentRig(false, { starting: true });
+      await sendArtifactMessage(context, own(), notes('bluer'));
+
+      expect(tracker.noteSent).toHaveBeenCalledTimes(1);
+      expect(tracker.noteSent).toHaveBeenCalledWith({ ...identity('task-answer-starting', 'session-1'), heldRowId: FRESH_HELD_ROW_ID });
+      expect(tracker.noteLanded).not.toHaveBeenCalled();
+    });
+
+    it('notes the row already held for the same message, not a fresh one', async () => {
+      const { context } = taskAgentRig(false, { starting: true });
+      await sendArtifactMessage(context, own(), notes('bluer'));
+      held.alreadyHeld.push(held.messages[0]);
+      vi.mocked(tracker.noteSent).mockClear();
+
+      const result = await sendArtifactMessage(context, own(), notes('bluer'));
+
+      expect(result).toEqual({ outcome: 'sent', sessionId: 'session-1' });
+      expect(tracker.noteSent).toHaveBeenCalledTimes(1);
+      expect(tracker.noteSent).toHaveBeenCalledWith({ ...identity('task-answer-starting', 'session-1'), heldRowId: alreadyHeldRowId(0) });
+      expect(held.handedOver).toHaveLength(1);
+    });
+
+    it('notes nothing and answers with no session when a delivery under way already carries the held row', async () => {
+      const { context } = taskAgentRig(false, { starting: true });
+      await sendArtifactMessage(context, own(), notes('bluer'));
+      held.alreadyHeld.push(held.messages[0]);
+      held.claimedRowIds.add(alreadyHeldRowId(0));
+      vi.mocked(tracker.noteSent).mockClear();
+
+      const result = await sendArtifactMessage(context, own(), notes('bluer'));
+
+      expect(result).toEqual({ outcome: 'sent', sessionId: null });
+      expect(tracker.noteSent).not.toHaveBeenCalled();
+      expect(held.handedOver).toEqual([]);
+    });
+  });
+
+  it('notes nothing for a message held for the next agent, which no session will answer', async () => {
+    const { context } = taskAgentRig(false, { writable: false });
+    const result = await sendArtifactMessage(context, scopeFor('task-answer-next', () => Promise.resolve(null)), notes('bluer'));
+
+    expect(result).toEqual({ outcome: 'held', sessionId: null });
+    expect(held.inputs).toHaveLength(1);
+    expect(tracker.noteSent).not.toHaveBeenCalled();
   });
 });

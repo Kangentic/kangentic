@@ -716,6 +716,81 @@ describe('PasteEngine.pasteAndSubmit', () => {
     await expect(promise).resolves.toBeUndefined();
   });
 
+  describe('onEntered', () => {
+    it('fires once, after the first Enter is written and drained and before the proof wait ends', async () => {
+      const onEntered = vi.fn();
+      let settled = false;
+      const promise = engine.pasteAndSubmit('s1', 'hello', { timeoutMs: 30000, onEntered });
+      promise.then(() => { settled = true; }, () => { settled = true; });
+
+      await tick();
+      mockSessionManager.flushDrain();
+      await tick();
+      vi.advanceTimersByTime(1100);
+      await tick();
+
+      // The Enter is written but its drain has not finished: not entered yet.
+      expect(mockSessionManager.writeCalls).toHaveLength(1);
+      expect(onEntered).not.toHaveBeenCalled();
+
+      mockSessionManager.flushDrain();
+      await tick();
+
+      // Drained: entered, while the wait for proof of a submit is still open.
+      expect(onEntered).toHaveBeenCalledTimes(1);
+      expect(settled).toBe(false);
+
+      mockSessionManager.emitActivity('s1', 'thinking');
+      await tick();
+      await expect(promise).resolves.toBeUndefined();
+      expect(onEntered).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not fire a second time when the Enter is retried', async () => {
+      const onEntered = vi.fn();
+      const promise = engine.pasteAndSubmit('s1', 'hello', { timeoutMs: 30000, onEntered });
+
+      await tick();
+      mockSessionManager.flushDrain();
+      await tick();
+      vi.advanceTimersByTime(1100);
+      await tick();
+      mockSessionManager.flushDrain();
+      await tick();
+      expect(onEntered).toHaveBeenCalledTimes(1);
+
+      // The first proof window times out and the Enter is pressed again.
+      vi.advanceTimersByTime(3001);
+      await tick();
+      expect(mockSessionManager.writeCalls).toHaveLength(2);
+      mockSessionManager.flushDrain();
+      await tick();
+      expect(onEntered).toHaveBeenCalledTimes(1);
+
+      mockSessionManager.emitActivity('s1', 'thinking');
+      await tick();
+      await expect(promise).resolves.toBeUndefined();
+      expect(onEntered).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not fire when the paste is aborted before the Enter', async () => {
+      const onEntered = vi.fn();
+      const controller = new AbortController();
+      const promise = engine.pasteAndSubmit('s1', 'payload', { signal: controller.signal, onEntered });
+      promise.catch(() => undefined);
+
+      await tick();
+      mockSessionManager.flushDrain();
+      await tick();
+      controller.abort();
+      await tick();
+
+      await expect(promise).rejects.toMatchObject({ code: 'aborted' });
+      expect(mockSessionManager.writeCalls).toHaveLength(0);
+      expect(onEntered).not.toHaveBeenCalled();
+    });
+  });
+
   it('rejects with no-submission-evidence when both evidence windows time out', async () => {
     const promise = engine.pasteAndSubmit('s1', 'hello', { timeoutMs: 30000 });
     promise.catch(() => undefined);

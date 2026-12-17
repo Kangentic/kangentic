@@ -292,7 +292,7 @@ interface BackgroundPasteInput {
    */
   source?: 'automation' | 'held-message';
   /** The paste's Enter went in (`PasteOptions.onEntered`). */
-  onEntered?: (at: number) => void;
+  onEntered?: () => void;
 }
 
 async function runBackgroundPaste(

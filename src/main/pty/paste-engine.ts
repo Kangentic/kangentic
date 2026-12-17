@@ -103,7 +103,7 @@ export interface PasteOptions {
    * submitted, which can run for seconds. A caller that times the agent's work against
    * the paste (`artifact-answer-turns.ts`) needs this moment, not the resolve.
    */
-  onEntered?: (at: number) => void;
+  onEntered?: () => void;
 }
 
 /** What `paste` takes: the options that apply to a paste with no Enter. */
@@ -646,7 +646,7 @@ export function createPasteEngine(sessionManager: SessionManager): PasteEngine {
         const tWriteEnter = Date.now();
         sessionManager.write(sessionId, '\r');
         await sessionManager.drain(sessionId);
-        options.onEntered?.(Date.now());
+        options.onEntered?.();
 
         // Wait for proof the agent moved. If the first \r got swallowed
         // (TUI in a transition state, autocomplete, etc.), retry once -

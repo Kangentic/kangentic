@@ -18,7 +18,7 @@ import { CANVAS_MANIFEST_FILE } from '../../../shared/artifacts/canvas-manifest'
 import { VIEWER_MAX_STROKES } from '../../../shared/artifacts/artifact-viewer-protocol';
 import { MAX_MESSAGE_IMAGES, latestVersion } from '../../../shared/artifacts/local-artifacts';
 import { RefusalError } from '../../../shared/error-reporting/refusal';
-import { handOverHeldMessages, holdTaskMessage } from '../../held-messages/held-messages';
+import { handOverHeldMessages, holdTaskMessage, isHeldRowClaimed } from '../../held-messages/held-messages';
 import { AGENT_STARTING_REFUSAL, taskSendTarget, type TaskSendTarget } from '../../held-messages/send-target';
 import { getProjectDb } from '../../db/database';
 import { SentSessionMessageRepository } from '../../db/repositories/sent-session-message-repository';
@@ -344,6 +344,10 @@ async function deliverArtifactMessage(context: IpcContext, scope: ArtifactDelive
       noteArtifactSent({ projectId: scope.projectId, taskId: scope.taskId, artifactId: input.artifactId, sessionId: target.sessionId, heldRowId });
     };
     if (alreadyHeld) {
+      // A row a delivery already carries (the agent's opening message, or a paste under way) lands
+      // with no paste this send could see. An earlier send of it keeps its own wait, and this one
+      // starts no build of its own.
+      if (isHeldRowClaimed(scope.taskId, alreadyHeld.id)) return { ...held, sessionId: null };
       noteHeldSend(alreadyHeld.id);
       handOverHeldMessages(context, hold);
       return held;

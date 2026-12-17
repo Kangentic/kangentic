@@ -45,6 +45,9 @@ const {
   handOverHeldMessages,
   hasHeldDeliveryPending,
   holdTaskMessage,
+  isHeldRowClaimed,
+  onHeldPasteEntered,
+  pasteHeldAfterTurn,
   registerHeldMessageFlush,
   resetHeldMessagesForTests,
   rideHeldCarriedByReplay,
@@ -1338,5 +1341,132 @@ describe('hasHeldDeliveryPending (what the host program update waits on)', () =>
 
     resetHeldMessagesForTests();
     expect(hasHeldDeliveryPending('session-next', null)).toBe(false);
+  });
+});
+
+describe('isHeldRowClaimed', () => {
+  beforeEach(() => {
+    seedTask();
+    seedSession('session-next');
+  });
+
+  function heldRowId(): string {
+    return new SentSessionMessageRepository(database).listHeldForTask(TASK_ID)[0].id;
+  }
+
+  it('is true while a claim holds the row, and false once it commits', () => {
+    holdTaskMessage(makeContext().context, { projectId: PROJECT_ID, taskId: TASK_ID, message: 'first' });
+    const rowId = heldRowId();
+    expect(isHeldRowClaimed(TASK_ID, rowId)).toBe(false);
+
+    const claim = claimHeldMessages(makeContext().context, PROJECT_ID, TASK_ID);
+    if (!claim) throw new Error('nothing claimed');
+    expect(isHeldRowClaimed(TASK_ID, rowId)).toBe(true);
+    expect(isHeldRowClaimed('another-task', rowId)).toBe(false);
+
+    claim.commit('session-next');
+    expect(isHeldRowClaimed(TASK_ID, rowId)).toBe(false);
+  });
+
+  it('is false again once the claim is released', () => {
+    holdTaskMessage(makeContext().context, { projectId: PROJECT_ID, taskId: TASK_ID, message: 'first' });
+    const rowId = heldRowId();
+    const claim = claimHeldMessages(makeContext().context, PROJECT_ID, TASK_ID);
+    if (!claim) throw new Error('nothing claimed');
+    expect(isHeldRowClaimed(TASK_ID, rowId)).toBe(true);
+
+    claim.release();
+    expect(isHeldRowClaimed(TASK_ID, rowId)).toBe(false);
+  });
+});
+
+describe('onHeldPasteEntered', () => {
+  beforeEach(() => {
+    seedTask();
+    seedSession('session-next');
+    holdTaskMessage(makeContext().context, { projectId: PROJECT_ID, taskId: TASK_ID, message: 'first' });
+  });
+
+  /** The `onEntered` the paste site handed to the delivery. */
+  function capturedOnEntered(): () => void {
+    const options = mockPaste.mock.calls[0][1] as { onEntered?: () => void };
+    if (!options.onEntered) throw new Error('the paste site passed no onEntered');
+    return options.onEntered;
+  }
+
+  it('tells a listener the session and the claimed row ids when pasteHeldAfterTurn\'s Enter went in', () => {
+    const { context } = makeContext({ id: 'session-next', status: 'running', writable: true });
+    const claim = claimHeldMessages(context, PROJECT_ID, TASK_ID);
+    if (!claim) throw new Error('nothing claimed');
+    const listener = vi.fn();
+    const unsubscribe = onHeldPasteEntered(listener);
+    try {
+      pasteHeldAfterTurn(context, claim, 'session-next');
+      expect(listener).not.toHaveBeenCalled();
+
+      capturedOnEntered()();
+
+      expect(listener).toHaveBeenCalledTimes(1);
+      expect(listener).toHaveBeenCalledWith('session-next', claim.ids);
+      expect(claim.ids).toHaveLength(1);
+    } finally {
+      unsubscribe();
+    }
+  });
+
+  it('tells a listener the live session and the claimed row ids when flushHeldIfLive pastes', () => {
+    const { context } = makeContext({ id: 'session-live', status: 'running', writable: true });
+    const listener = vi.fn();
+    const unsubscribe = onHeldPasteEntered(listener);
+    try {
+      flushHeldIfLive(context, PROJECT_ID, TASK_ID);
+      const rowId = new SentSessionMessageRepository(database).listHeldForTask(TASK_ID)[0].id;
+      expect(listener).not.toHaveBeenCalled();
+
+      capturedOnEntered()();
+
+      expect(listener).toHaveBeenCalledTimes(1);
+      expect(listener).toHaveBeenCalledWith('session-live', [rowId]);
+    } finally {
+      unsubscribe();
+    }
+  });
+
+  it('keeps calling the later listeners when one throws, and reports the throw', () => {
+    const { context } = makeContext({ id: 'session-live', status: 'running', writable: true });
+    const throwing = vi.fn(() => { throw new Error('listener failed'); });
+    const later = vi.fn();
+    const unsubscribeThrowing = onHeldPasteEntered(throwing);
+    const unsubscribeLater = onHeldPasteEntered(later);
+    try {
+      flushHeldIfLive(context, PROJECT_ID, TASK_ID);
+      expect(() => capturedOnEntered()()).not.toThrow();
+
+      expect(throwing).toHaveBeenCalledTimes(1);
+      expect(later).toHaveBeenCalledTimes(1);
+    } finally {
+      unsubscribeThrowing();
+      unsubscribeLater();
+    }
+  });
+
+  it('stops delivering to a listener once it unsubscribes', () => {
+    const { context } = makeContext({ id: 'session-live', status: 'running', writable: true });
+    const stays = vi.fn();
+    const leaves = vi.fn();
+    const unsubscribeStays = onHeldPasteEntered(stays);
+    const unsubscribeLeaves = onHeldPasteEntered(leaves);
+    try {
+      flushHeldIfLive(context, PROJECT_ID, TASK_ID);
+      unsubscribeLeaves();
+
+      capturedOnEntered()();
+
+      expect(leaves).not.toHaveBeenCalled();
+      expect(stays).toHaveBeenCalledTimes(1);
+    } finally {
+      unsubscribeStays();
+      unsubscribeLeaves();
+    }
   });
 });

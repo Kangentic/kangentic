@@ -152,6 +152,41 @@ describe('acceptHeld on the paste path', () => {
     expect(submitContent).toHaveBeenCalledWith(SESSION_ID, MULTI_LINE, expect.objectContaining({ source: expected }));
   });
 
+  // The Artifacts view's answer tracker learns the Enter went in through this callback.
+  it.each([
+    ['forwards onEntered, the same function, to the paste options', true],
+    ['leaves the onEntered key out of the paste options when unset', false],
+  ])('pasteAgentMessageInBackground %s', async (_label, passesOnEntered) => {
+    const submitContent = vi.fn(async () => undefined);
+    const context = {
+      sessionManager: {
+        getSession: vi.fn((id: string) => ({ id, status: 'running' })),
+        awaitInputReady: vi.fn(async () => true),
+        awaitAgentLaunched: vi.fn(async () => true),
+      },
+      terminalSubmit: { submitContent },
+      terminalSubmitScheduler: { hasPending: vi.fn(() => false) },
+    } as unknown as IpcContext;
+    const onEntered = vi.fn();
+    await new Promise<InjectionReport>((resolve) => {
+      pasteAgentMessageInBackground(context, {
+        taskId: TASK_ID,
+        sessionId: SESSION_ID,
+        message: MULTI_LINE,
+        onOutcome: resolve,
+        ...(passesOnEntered ? { onEntered } : {}),
+      });
+    });
+
+    expect(submitContent).toHaveBeenCalledTimes(1);
+    const pasteOptions = (submitContent.mock.calls[0] as unknown as [string, string, Record<string, unknown>])[2];
+    if (passesOnEntered) {
+      expect(pasteOptions.onEntered).toBe(onEntered);
+    } else {
+      expect('onEntered' in pasteOptions).toBe(false);
+    }
+  });
+
   it('deliverMessageToSession leaves acceptHeld unset when not given', async () => {
     await deliverMessageToSession(makeContext(), {
       taskId: TASK_ID,

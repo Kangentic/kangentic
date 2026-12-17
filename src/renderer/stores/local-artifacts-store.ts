@@ -50,6 +50,12 @@ interface LocalArtifactsStore {
    */
   building: Record<string, ArtifactBuilding>;
   /**
+   * The last end per task that matched no build, kept for a send still waiting on its reply. The
+   * reply comes after the paste's proof it submitted, and a short turn can end before that, so its
+   * end can arrive first (`send`).
+   */
+  buildEndsAhead: Record<string, ArtifactBuildEndedEvent>;
+  /**
    * The sends on their way per artifact, by `artifactSendKey`. Kept here, so
    * they outlive the view: a send can wait on an agent that is still starting,
    * and the view never waits on it.
@@ -188,6 +194,14 @@ function shownSave(artifact: LocalArtifact, asked?: ViewerVersionRef): string {
     ? artifact.original?.savedAt
     : artifact.versions.find((version) => version.number === shown)?.savedAt;
   return `${shown}:${savedAt ?? ''}`;
+}
+
+/** A record without one key, or the same record when it has none. */
+function withoutKey<Value>(record: Record<string, Value>, key: string): Record<string, Value> {
+  if (!(key in record)) return record;
+  const left = { ...record };
+  delete left[key];
+  return left;
 }
 
 /** The store without one Publish, unless a later one of that artifact replaced it. */
@@ -329,6 +343,8 @@ const localArtifactsStoreInitializer: StateCreator<LocalArtifactsStore> = (set, 
 
   building: {},
 
+  buildEndsAhead: {},
+
   sends: {},
 
   beginSend: (key, send) => set((state) => ({ sends: { ...state.sends, [key]: [...(state.sends[key] ?? []), send] } })),
@@ -349,10 +365,18 @@ const localArtifactsStoreInitializer: StateCreator<LocalArtifactsStore> = (set, 
     const key = localArtifactsKey(projectId, taskId);
     const artifact = get().byKey[key]?.artifacts?.find((entry) => entry.id === input.artifactId) ?? null;
     const latestAtSend = artifact ? latestVersion(artifact) : null;
+    set((state) => ({ buildEndsAhead: withoutKey(state.buildEndsAhead, key) }));
     const result = await window.electronAPI.localArtifacts.send(taskId, input, projectId);
     if (result.outcome === 'sent' && result.sessionId) {
       const sessionId = result.sessionId;
       set((state) => ({ building: { ...state.building, [key]: { sessionId, artifactId: input.artifactId, latestAtSend, startedAt: Date.now() } } }));
+      const endAhead = get().buildEndsAhead[key];
+      if (endAhead && endAhead.sessionId === sessionId && endAhead.artifactId === input.artifactId) {
+        set((state) => ({ buildEndsAhead: withoutKey(state.buildEndsAhead, key) }));
+        // The turn that read it already ended. The build still shows for a render first: the view
+        // says "ended without saving a version" only when a build it drew goes away.
+        setTimeout(() => get().applyBuildEnded(endAhead), 0);
+      }
     }
     return result;
   },
@@ -371,8 +395,10 @@ const localArtifactsStoreInitializer: StateCreator<LocalArtifactsStore> = (set, 
     const key = localArtifactsKey(event.projectId, event.taskId);
     set((state) => {
       const current = state.building[key];
+      // No build yet: the send's reply may still be on its way, so its end waits for it.
+      if (!current) return { buildEndsAhead: { ...state.buildEndsAhead, [key]: event } };
       // A later send to another artifact or agent is building now, and this end is not its.
-      if (!current || current.sessionId !== event.sessionId || current.artifactId !== event.artifactId) return state;
+      if (current.sessionId !== event.sessionId || current.artifactId !== event.artifactId) return state;
       const building = { ...state.building };
       delete building[key];
       return { building };
