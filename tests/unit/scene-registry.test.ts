@@ -14,7 +14,7 @@ import path from 'node:path';
 import * as ts from 'typescript';
 import { SEND_TURN_TIMEOUT_MS } from '../../demo/send-turn';
 import { ADD_NOTE_FIELD } from '../../demo/add-note';
-import { CHOREOGRAPHY_KEYS, DEMO_FRAME_CLOCK_MS, SCENES, WORKFLOW_AGENT_TERMINAL, WORKFLOW_DARK_MODE, WORKFLOW_INVOICE_PDF, draftOfRecordedPlan, hasPose, newWorkflowIdOf, playsCycle, type ChoreographyStep, type ChoreographyTarget, type DemoBootStep, type SceneDefinition } from '../../tests/captures/scenes';
+import { ARTIFACT_VIEWER_FRAME, ARTIFACT_VIEWER_LAID_OUT, CHOREOGRAPHY_KEYS, DEMO_FRAME_CLOCK_MS, SCENES, WORKFLOW_AGENT_TERMINAL, WORKFLOW_DARK_MODE, WORKFLOW_INVOICE_PDF, draftOfRecordedPlan, hasPose, newWorkflowIdOf, playsCycle, type ChoreographyStep, type ChoreographyTarget, type DemoBootStep, type SceneDefinition } from '../../tests/captures/scenes';
 import {
   DEMO_AGENT_OVERRIDES, DEMO_ALL_SESSIONS, DEMO_LANES_BY_PROJECT, DEMO_PROJECTS, DEMO_SCENE_PROJECTS, DEMO_SCENE_SESSIONS, DEMO_SCENE_TASKS,
   DEMO_SESSIONS, DEMO_SSH_HOSTS, DEMO_TASKS, PROJECT_CONTOSO, demoLaneId, demoLaneIds,
@@ -189,6 +189,36 @@ function isTarget(target: ChoreographyTarget | undefined): boolean {
       && [target.x, target.y].every((value) => typeof value === 'number' && Number.isFinite(value) && value >= 0);
   }
   return [target.x, target.y].every((value) => typeof value === 'number' && value >= 0 && value <= 1);
+}
+
+/** The targets a step points the pointer at. */
+function targetsOf(step: ChoreographyStep): ChoreographyTarget[] {
+  if ('hover' in step) return [step.hover];
+  if ('click' in step) return [step.click];
+  if ('dblclick' in step) return [step.dblclick];
+  if ('contextmenu' in step) return [step.contextmenu];
+  if ('drag' in step) return 'to' in step.drag ? [step.drag.from, step.drag.to] : [step.drag.from];
+  return [];
+}
+
+/** A point on an element inside the Artifacts view's viewer page, whose boards take their heights at `laid-out`. */
+function pointsIntoViewer(target: ChoreographyTarget): boolean {
+  return typeof target === 'object' && 'on' in target && target.on[0] === ARTIFACT_VIEWER_FRAME;
+}
+
+/**
+ * The indexes of the steps that point into the viewer with no step before them waiting for its
+ * `laid-out`. A still plays to its pose before boot.js waits for the scene's `ready`, so a step's own
+ * `waitFor`, which is read after its gesture, is too late for that step.
+ */
+function viewerPointsBeforeLayout(choreography: ChoreographyStep[]): number[] {
+  let laidOut = false;
+  const early: number[] = [];
+  choreography.forEach((step, index) => {
+    if (!laidOut && targetsOf(step).some(pointsIntoViewer)) early.push(index);
+    if (step.waitFor === ARTIFACT_VIEWER_LAID_OUT) laidOut = true;
+  });
+  return early;
 }
 
 /** The tells the writing-style scan bans, plus the `--` separator it cannot tell from a CLI flag. */
@@ -382,6 +412,29 @@ describe('scene registry', () => {
       for (const [combo, net] of balance) expect(net, `${scene.name} presses ${combo} and lets it go a different number of times`).toBe(0);
     }
     expect(checked, 'no scene carries a choreography').toBeGreaterThan(0);
+  });
+
+  it('waits for the Artifacts viewer to lay out its boards before any step points at one', () => {
+    // The viewer makes each board's frame at a default size and sizes it to its height only at
+    // `laid-out`, so every board below the first moves then. On a busy page (kangentic.com boots
+    // about 30 frames) a drag made before the boards settled pressed on the empty canvas, and the
+    // frame posted kangentic-demo-error (kangentic.com #192).
+    const pointing = scenes.filter((scene) => (scene.choreography ?? []).some((step) => targetsOf(step).some(pointsIntoViewer)));
+    // Vacuity guard: a collector that stopped matching would pass every scene below.
+    expect(pointing.map((scene) => scene.name)).toContain('artifacts-canvas');
+    for (const scene of pointing) {
+      expect(viewerPointsBeforeLayout(scene.choreography ?? []), `${scene.name} points at a board before a step waits for ${ARTIFACT_VIEWER_LAID_OUT}`).toEqual([]);
+    }
+    // The same choreography without its wait is caught, at the first step that points at a board.
+    const unwaited = (SCENES['artifacts-canvas'].choreography ?? []).map((step) => {
+      if (step.waitFor !== ARTIFACT_VIEWER_LAID_OUT) return step;
+      const withoutWait: ChoreographyStep = { ...step };
+      delete withoutWait.waitFor;
+      return withoutWait;
+    });
+    const firstPoint = unwaited.findIndex((step) => targetsOf(step).some(pointsIntoViewer));
+    expect(firstPoint).toBeGreaterThanOrEqual(0);
+    expect(viewerPointsBeforeLayout(unwaited)).toEqual([firstPoint]);
   });
 
   it('times each timeline event on a working session the scene holds, moving a card it holds', () => {

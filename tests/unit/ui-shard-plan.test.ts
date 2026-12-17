@@ -205,9 +205,13 @@ describe('ci.yml weights the web demo shards', () => {
     // (createTestGroups, parallelWithHooks), so with one at the top of this file the two shards
     // took 156 tests each whatever the weights said: 410 test-seconds against 812. The spec cannot
     // be imported here, since importing it declares its tests, so this reads its text.
-    const demoSpec = fs.readFileSync(path.join(REPO_ROOT, 'tests', 'demo', 'static-demo.spec.ts'), 'utf8');
-    expect(demoSpec).not.toMatch(/^test\.(beforeAll|afterAll)\(/m);
-    expect(demoSpec, 'The demo spec no longer starts its server from a worker fixture.').toMatch(/scope: 'worker', auto: true/);
+    // site-embed.spec.ts sits before it in the list with 160 quick tests, so a hook there would move
+    // the cut as far.
+    for (const specName of ['static-demo.spec.ts', 'site-embed.spec.ts']) {
+      const demoSpec = fs.readFileSync(path.join(REPO_ROOT, 'tests', 'demo', specName), 'utf8');
+      expect(demoSpec, `${specName} has a file-level hook`).not.toMatch(/^test\.(beforeAll|afterAll)\(/m);
+      expect(demoSpec, `${specName} no longer starts its server from a worker fixture.`).toMatch(/scope: 'worker', auto: true/);
+    }
   });
 
   it('runs on a Playwright that still reads the weights', () => {
