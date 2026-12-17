@@ -15,6 +15,10 @@
  *   own name starts with two dots included, and refuses one outside it: a sibling, the parent, or
  *   (on Windows) another drive, where path.relative answers with an absolute path.
  * - parseArgs resolves --mcp-config, --settings and --scratch-root to absolute paths.
+ * - Each --add-dir is kept, resolved, and passed to claude as its own pair after the MCP config and
+ *   before the prompt's end-of-options marker, or before --resume, as the desktop orders it. Any
+ *   other agent and a WSL launch refuse it: an artifact recording without the folder stops on a
+ *   read prompt the desktop never shows.
  * - The read-only launch a workflow's own agent gets carries the desktop's flags, with the tool
  *   list the desktop's read-only launch names, and the default permission mode passes no flag.
  *
@@ -35,6 +39,7 @@ import {
 interface McpLaunchOptions {
   mcpConfig: string | null;
   settings: string | null;
+  readableDirectories?: string[];
   readOnly?: boolean;
 }
 
@@ -54,6 +59,7 @@ interface ParsedCaptureOptions {
   resume: string | null;
   mcpConfig: string | null;
   settings: string | null;
+  readableDirectories: string[];
   scratchRoot: string | null;
 }
 
@@ -135,6 +141,7 @@ describe('a capture in a WSL distro', () => {
     expect(() => parseArgs([...inDistro, '--follow-up', 'more'])).toThrow(/plain launch/);
     expect(() => parseArgs([...inDistro, '--read-only'])).toThrow(/plain launch/);
     expect(() => parseArgs([...inDistro, '--mcp-config', MCP_CONFIG])).toThrow(/plain launch/);
+    expect(() => parseArgs([...inDistro, '--add-dir', SANDBOX])).toThrow(/plain launch/);
   });
 
   it('refuses a prompt that wsl.exe would parse again on its way in', () => {
@@ -291,6 +298,32 @@ describe('buildCommand: Kangentic MCP server on a claude launch', () => {
     const command = buildCommand('claude', SCRATCH_ROOT, '', null, null, null, NO_MCP);
 
     expect(command.args).toEqual(['--permission-mode', 'acceptEdits']);
+  });
+});
+
+describe('buildCommand: the folders an agent may read without asking', () => {
+  // A folder with a space, built as strings only: buildCommand touches no disk.
+  const captures = path.join(SANDBOX, 'shared captures');
+  const sibling = path.join(SANDBOX, 'sibling');
+  const readable: McpLaunchOptions = { mcpConfig: MCP_CONFIG, settings: SETTINGS, readableDirectories: [captures, sibling] };
+  const flags = ['--settings', SETTINGS, '--mcp-config', MCP_CONFIG, '--add-dir', captures, '--add-dir', sibling];
+
+  it('gives each one its own --add-dir after the MCP config and before the prompt\'s end-of-options marker', () => {
+    const command = buildCommand('claude', SCRATCH_ROOT, PROMPT, 'acceptEdits', null, null, readable);
+
+    // --add-dir takes a list, so only the marker keeps the prompt from being read as a folder.
+    expect(command.args).toEqual(['--permission-mode', 'acceptEdits', ...flags, '--', PROMPT]);
+  });
+
+  it('keeps them on a resume, before --resume', () => {
+    const command = buildCommand('claude', SCRATCH_ROOT, '', 'acceptEdits', null, 'session-1234', readable);
+
+    expect(command.args).toEqual(['--permission-mode', 'acceptEdits', ...flags, '--resume', 'session-1234']);
+  });
+
+  it('refuses them for an agent with no shape for one, rather than dropping them', () => {
+    expect(() => buildCommand('codex', SCRATCH_ROOT, PROMPT, null, null, null, { mcpConfig: null, settings: null, readableDirectories: [captures] }))
+      .toThrow('No --add-dir launch shape for agent "codex"');
   });
 });
 
@@ -487,12 +520,22 @@ describe('parseArgs: path options resolve to absolute paths', () => {
     expect(options.settings).toBe(SETTINGS);
   });
 
-  it('leaves mcpConfig, settings and scratchRoot null when the flags are absent', () => {
+  it('keeps every --add-dir in order, resolved to an absolute path', () => {
+    const options = parseArgs(argvFor(SCRATCH_ROOT, [
+      '--add-dir', path.join('relative-dir', 'captures'),
+      '--add-dir', 'relative-sibling',
+    ]));
+
+    expect(options.readableDirectories).toEqual([path.resolve('relative-dir', 'captures'), path.resolve('relative-sibling')]);
+  });
+
+  it('leaves mcpConfig, settings and scratchRoot null, and no readable folder, when the flags are absent', () => {
     const options = parseArgs(argvFor(SCRATCH_ROOT));
 
     expect(options.mcpConfig).toBeNull();
     expect(options.settings).toBeNull();
     expect(options.scratchRoot).toBeNull();
+    expect(options.readableDirectories).toEqual([]);
   });
 });
 

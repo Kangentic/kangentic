@@ -169,7 +169,7 @@ function refuseUnmeasuredWslLaunch(options) {
   if (!options.demoPath.startsWith('/')) throw new Error('--demo-path is an absolute folder on the host, such as /home/dev/redis');
   if (options.agent !== 'claude') throw new Error(`--wsl records Claude Code only; no ${options.agent} launch through a distro has been measured`);
   if (options.resume || options.pasteFile || options.followUp || options.mcpConfig || options.settings || options.readOnly || options.readableDirectories.length > 0) {
-    throw new Error('--wsl records a plain launch: a resume, a paste, a follow-up, the MCP server and the read-only launch are not measured through a distro');
+    throw new Error('--wsl records a plain launch: a resume, a paste, a follow-up, the MCP server, an added folder and the read-only launch are not measured through a distro');
   }
   if (/["\\]/.test(options.prompt)) {
     throw new Error('--wsl refuses a prompt with a double quote or a backslash: wsl.exe parses its command line again, and either would reach Claude changed');
