@@ -374,8 +374,10 @@ export function ArtifactViewerFrame({
       ...(pdf ? { pdf } : {}),
     };
     webview.executeJavaScript<ViewerShowResult>(`window.${VIEWER_GLOBAL}.show(${JSON.stringify(request)})`).then((result) => {
-      // Overtaken by a newer show, or closed: whatever it found is not what the view shows.
-      if (cancelled) return;
+      // Overtaken by a newer show or a newer load of the page, or closed: whatever it found is not
+      // what the view shows. A new load cancels this show only once React renders it, so an answer
+      // can land first.
+      if (cancelled || pageLoadsRef.current !== pageLoad) return;
       setFailure(result.ok ? null : { reason: failureText(result.reason), detail: result.detail });
       if (!result.ok) reportViewerFailure(result.reason);
     }).catch(async (error: unknown) => {
@@ -557,7 +559,9 @@ export function ArtifactViewerFrame({
           reportRendererFailure('artifacts', 'viewer_events_lost', error);
           return;
         }
-        if (stopped) return;
+        // Events from a page that has loaded again since are not this canvas's. The loop stops only
+        // once React renders the new load, so they can arrive first.
+        if (stopped || pageLoadsRef.current !== pageLoad) return;
         failedPolls = 0;
         for (const event of events) {
           try {

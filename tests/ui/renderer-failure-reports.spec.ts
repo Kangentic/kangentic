@@ -871,7 +871,7 @@ test.describe('failure reports from the renderer, on a running task', () => {
     await webview.waitFor({ state: 'attached' });
     const failure = page.getByTestId('artifact-viewer-failure');
 
-    /** What the page in the webview answers. A string that starts with "throw" rejects. */
+    /** What the page in the webview answers. A string that starts with "throw" rejects, and "held" waits for the test. */
     interface PageAnswers { show: unknown; presence: string; polls: unknown[] }
     interface ViewerHost {
       __viewerPage: PageAnswers & {
@@ -879,13 +879,14 @@ test.describe('failure reports from the renderer, on a running task', () => {
         showAsks: number;
         heldShows: Array<(result: unknown) => void>;
         heldPresences: Array<(presence: string) => void>;
+        heldPolls: Array<(events: unknown[]) => void>;
       };
     }
     await page.evaluate(() => {
       const element = document.querySelector('[data-testid="artifact-viewer-webview"]');
       if (!element) throw new Error('no viewer webview');
       const host = window as unknown as ViewerHost;
-      host.__viewerPage = { show: { ok: true }, presence: 'present', polls: [], presenceAsks: 0, showAsks: 0, heldShows: [], heldPresences: [] };
+      host.__viewerPage = { show: { ok: true }, presence: 'present', polls: [], presenceAsks: 0, showAsks: 0, heldShows: [], heldPresences: [], heldPolls: [] };
       Object.assign(element, {
         getWebContentsId: () => 31,
         executeJavaScript: async (code: string) => {
@@ -905,6 +906,7 @@ test.describe('failure reports from the renderer, on a running task', () => {
           if (code.includes('.next()')) {
             if (answers.polls.length === 0) return new Promise(() => undefined);
             const poll = answers.polls.shift();
+            if (poll === 'held') return new Promise((resolve) => { answers.heldPolls.push(resolve); });
             if (typeof poll === 'string') throw new Error(poll);
             return poll;
           }
@@ -918,7 +920,7 @@ test.describe('failure reports from the renderer, on a running task', () => {
       await clearReports(page);
       await page.evaluate((next) => {
         const host = window as unknown as ViewerHost;
-        Object.assign(host.__viewerPage, { show: { ok: true }, presence: 'present', polls: [], presenceAsks: 0, showAsks: 0, heldPresences: [] }, next);
+        Object.assign(host.__viewerPage, { show: { ok: true }, presence: 'present', polls: [], presenceAsks: 0, showAsks: 0, heldPresences: [], heldPolls: [] }, next);
         document.querySelector('[data-testid="artifact-viewer-webview"]')?.dispatchEvent(new Event('dom-ready'));
       }, answers);
     }
@@ -957,16 +959,35 @@ test.describe('failure reports from the renderer, on a running task', () => {
       });
     }
 
+    const showAsks = () => page.evaluate(() => (window as unknown as ViewerHost).__viewerPage.showAsks);
+
     await test.step('a show overtaken by a newer load reports nothing', async () => {
       await loadViewer({ show: 'held' });
       await expect.poll(() => page.evaluate(() => (window as unknown as ViewerHost).__viewerPage.heldShows.length)).toBe(1);
       await loadViewer({ show: { ok: true } });
-      // The newer load asked for its own show, so React has cancelled the held one. The page load
-      // event alone does not: an answer that lands before the next render is still heard.
-      await expect.poll(() => page.evaluate(() => (window as unknown as ViewerHost).__viewerPage.showAsks)).toBe(1);
+      // The newer load asked for its own show, so React has cancelled the held one. The next step
+      // covers an answer that lands before that.
+      await expect.poll(showAsks).toBe(1);
       await page.evaluate((result) => {
         for (const resolve of (window as unknown as ViewerHost).__viewerPage.heldShows.splice(0)) resolve(result);
       }, failed('load_failed'));
+      await expect(failure).toHaveCount(0);
+      expect(await readReports(page)).toEqual([]);
+    });
+
+    await test.step('a show answered before the newer load is rendered reports nothing', async () => {
+      await loadViewer({ show: 'held' });
+      await expect.poll(() => page.evaluate(() => (window as unknown as ViewerHost).__viewerPage.heldShows.length)).toBe(1);
+      // One synchronous step: the page loads again and the held answer arrives, so the old show's
+      // continuation runs in a microtask, before React commits the new load and cancels that show.
+      await page.evaluate((result) => {
+        const host = window as unknown as ViewerHost;
+        host.__viewerPage.show = { ok: true };
+        document.querySelector('[data-testid="artifact-viewer-webview"]')?.dispatchEvent(new Event('dom-ready'));
+        for (const resolve of host.__viewerPage.heldShows.splice(0)) resolve(result);
+      }, failed('load_failed'));
+      // The new load asked for its own show (the first load asked once), which succeeded.
+      await expect.poll(showAsks).toBe(2);
       await expect(failure).toHaveCount(0);
       expect(await readReports(page)).toEqual([]);
     });
@@ -985,7 +1006,21 @@ test.describe('failure reports from the renderer, on a running task', () => {
         for (const resolve of host.__viewerPage.heldPresences.splice(0)) resolve('present');
       });
       // The new load asked for its own show (the first load asked once), which succeeded.
-      await expect.poll(() => page.evaluate(() => (window as unknown as ViewerHost).__viewerPage.showAsks)).toBe(2);
+      await expect.poll(showAsks).toBe(2);
+      await expect(failure).toHaveCount(0);
+      expect(await readReports(page)).toEqual([]);
+    });
+
+    await test.step('a poll answered after the page loaded again reports nothing', async () => {
+      await loadViewer({ polls: ['held'] });
+      await expect.poll(() => page.evaluate(() => (window as unknown as ViewerHost).__viewerPage.heldPolls.length)).toBe(1);
+      // One synchronous step, as above: the old page's events arrive before React stops its loop.
+      await page.evaluate((event) => {
+        const host = window as unknown as ViewerHost;
+        document.querySelector('[data-testid="artifact-viewer-webview"]')?.dispatchEvent(new Event('dom-ready'));
+        for (const resolve of host.__viewerPage.heldPolls.splice(0)) resolve([event]);
+      }, failedEvent('load_failed'));
+      await expect.poll(showAsks).toBe(2);
       await expect(failure).toHaveCount(0);
       expect(await readReports(page)).toEqual([]);
     });
