@@ -83,6 +83,33 @@ export interface ArtifactMessageBrief {
   drawingFolder?: string | null;
   /** The agent runs one response's calls in order (`AgentAdapter.runsCallsInOrder`). */
   callsRunInOrder?: boolean;
+  /** The noted version's boards drawn as wireframes (#1488), by their place on the canvas. */
+  wireframeBoards?: readonly WireframeBoard[];
+  /** The line naming the project's design kit (`design-kit.ts`), when it has one. */
+  designKit?: string | null;
+}
+
+/** A board of the noted version drawn as a wireframe. */
+export interface WireframeBoard {
+  index: number;
+  title: string;
+}
+
+/**
+ * Carrying a pick forward in code (#1488): a pick on a wireframe board is drawn real next,
+ * whether or not the agent remembers the guide's line about it.
+ */
+export function wireframeLine(boards: readonly WireframeBoard[]): string | null {
+  if (boards.length === 0) return null;
+  const named = boards.map((board) => `${boardLetter(board.index)} "${board.title}"`);
+  const list = named.length === 1 ? named[0] : `${named.slice(0, -1).join(', ')} and ${named[named.length - 1]}`;
+  const subject = boards.length === 1 ? `Board ${list} is a wireframe` : `Boards ${list} are wireframes`;
+  return `${subject}. Where a note picks an option on one, draw the pick real in this version, and every board that follows from it, without being asked. Draw a board real by capturing the real screen, never from source code.`;
+}
+
+function aboutLines({ wireframeBoards, designKit }: ArtifactMessageBrief): string[] {
+  const wireframes = wireframeLine(wireframeBoards ?? []);
+  return [...(wireframes ? [wireframes] : []), ...(designKit ? [designKit] : [])];
 }
 
 /** A version's folder where the agent works, and each board's file in it, in order. */
@@ -103,7 +130,7 @@ function briefLines({ brief, guide }: ArtifactMessageBrief): string[] {
  * about its job, the design guide when its conversation lacks it, then the message as written.
  */
 export function buildBriefMessage(message: string, about: ArtifactMessageBrief = {}): string {
-  const lead = briefLines(about);
+  const lead = [...briefLines(about), ...(about.designKit ? [about.designKit] : [])];
   return lead.length === 0 ? message : `${lead.join('\n')}\n\n${message}`;
 }
 
@@ -180,6 +207,7 @@ export function buildNotesMessage(artifact: LocalArtifact, version: number | 'or
       : `The owner left ${marked.length === 1 ? 'a note' : `${marked.length} notes`} on ${where}${unmarked.length > 0 ? `, and wrote the text ${place}` : ''}.`,
     changeLine(artifact, marked.length > 0, saves, about),
     ...(about.callsRunInOrder ? [IN_ONE_RESPONSE] : []),
+    ...aboutLines(about),
   ];
   const newest = latestVersion(artifact);
   if (version !== null && newest !== null && version !== newest) {
@@ -252,6 +280,7 @@ export function buildEditMessage(artifact: LocalArtifact, notes: readonly Artifa
       ? []
       : ['Keep every picture in it as the picture it is: copy its file or its data: address into v1. Redraw one as HTML only when a note asks for a change to what it shows.']),
     `A page is one index.html. Several screens are a canvas: canvas.json plus one HTML file per board. Save it with ${SAVE_TOOL}, taskId "${artifact.taskId}" and artifactId "${artifact.id}", which makes it v1. Save as you go: the owner watches each save arrive, and every save this turn replaces v1, so the build stays one version. ${STAYS_LOCAL}`,
+    ...aboutLines(about),
   ];
   if (notes.length > 0) {
     lines.push(marked.length === 0

@@ -21,6 +21,7 @@ import { DESIGN_SEND_REFUSALS } from './design-roles';
 import { closeTaskBuilds } from './local/artifact-builds';
 import { guideConversationOf, inDeliveryOrder } from './local/artifact-delivery';
 import { buildBriefMessage } from './local/artifact-messages';
+import { designKitLineFor } from './local/design-kit';
 
 /** One message, ready to paste into a Design agent's session. */
 export interface DesignAgentDelivery {
@@ -69,7 +70,8 @@ export function designAgentGateway(context: IpcContext): DesignAgentGateway {
       if (!sessionId) throw new RefusalError(DESIGN_SEND_REFUSALS.noneSet);
       const guide = designGuideText(context.configManager.load().artifacts?.designGuide);
       const guideNow = guideDelivery(target.projectId, sessionId, guide, guideConversationOf(context, sessionId));
-      const text = buildBriefMessage(target.message, { brief: designAgentBrief(sessionId), guide: guideNow.guide });
+      const designKit = await designKitLineFor(context.projectRepo.getById(target.projectId)?.path);
+      const text = buildBriefMessage(target.message, { brief: designAgentBrief(sessionId), guide: guideNow.guide, designKit });
       // Before the paste, whose confirmation can come after the agent's answering save.
       closeTaskBuilds(target.projectId, target.taskId);
       return paste({

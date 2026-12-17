@@ -82,6 +82,7 @@ export const MCP_TOOL_MANIFEST: McpToolManifestEntry[] = [
   // ── Artifacts (artifact-tools.ts) - a task's local pages and canvases ──
   { name: 'kangentic_artifact_save', label: 'Save Artifact', blurb: 'save an HTML page or a design canvas to the task as a new version, kept in the project and off the web', category: 'artifacts' },
   { name: 'kangentic_artifact_original', label: 'Save Original', blurb: 'save the page in the agent\'s Browser pane, or a screenshot, as the Original a design starts from', category: 'artifacts' },
+  { name: 'kangentic_artifact_kit', label: 'Capture Design Kit', blurb: 'keep the app\'s stylesheet and markup from the Browser pane as files a real drawing is built from', category: 'artifacts' },
   { name: 'kangentic_artifact_list', label: 'List Artifacts', blurb: 'a task\'s local artifacts with their versions and sizes', category: 'artifacts' },
   { name: 'kangentic_artifact_read', label: 'Read Artifact', blurb: 'where one version\'s files are, and the boards a canvas lists', category: 'artifacts' },
   { name: 'kangentic_artifact_picture', label: 'Artifact Picture', blurb: 'save a PNG of a board, saved or not yet, or one part of it, as Copy image grabs one', category: 'artifacts' },

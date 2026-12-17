@@ -33,7 +33,15 @@ export interface CanvasBoard {
   width: number;
   /** Labeled choices drawn on the board, at most one recommended. */
   options?: CanvasBoardOption[];
+  /**
+   * How the board is drawn (#1488): a wireframe for a decision about shape, which a pick
+   * redraws real in the next version. Absent is real, so "real" is never kept.
+   */
+  fidelity?: 'wireframe';
 }
+
+/** The fidelities a board may name in canvas.json. */
+export const BOARD_FIDELITIES = ['wireframe', 'real'] as const;
 
 export interface CanvasManifest {
   boards: CanvasBoard[];
@@ -101,7 +109,7 @@ export function validateCanvasManifest(value: unknown): CanvasManifestResult {
   for (const [index, candidate] of value.boards.entries()) {
     const where = `boards[${index}]`;
     if (!isRecord(candidate)) return { error: `${where} must be an object with "file", "title" and "width".` };
-    const { file, title, width, options } = candidate;
+    const { file, title, width, options, fidelity } = candidate;
     if (typeof file !== 'string' || !isSafeRelativeFile(file) || !/\.html?$/i.test(file)) {
       return { error: `${where}.file must be a relative path to an .html file inside the canvas folder.` };
     }
@@ -134,6 +142,12 @@ export function validateCanvasManifest(value: unknown): CanvasManifestResult {
         return { error: `${where}.options marks more than one option recommended. Mark one.` };
       }
       board.options = parsed;
+    }
+    if (fidelity !== undefined) {
+      if (typeof fidelity !== 'string' || !(BOARD_FIDELITIES as readonly string[]).includes(fidelity)) {
+        return { error: `${where}.fidelity must be "wireframe" or "real".` };
+      }
+      if (fidelity === 'wireframe') board.fidelity = 'wireframe';
     }
     boards.push(board);
   }

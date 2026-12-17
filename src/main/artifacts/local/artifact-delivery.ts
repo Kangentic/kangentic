@@ -14,7 +14,7 @@
 
 import type { IpcContext } from '../../ipc/ipc-context';
 import type { ArtifactImageInput, ArtifactSendInput, ArtifactSendResult, LocalArtifact } from '../../../shared/types';
-import { CANVAS_MANIFEST_FILE } from '../../../shared/artifacts/canvas-manifest';
+import { CANVAS_MANIFEST_FILE, type CanvasBoard } from '../../../shared/artifacts/canvas-manifest';
 import { MAX_MESSAGE_IMAGES, latestVersion } from '../../../shared/artifacts/local-artifacts';
 import { RefusalError } from '../../../shared/error-reporting/refusal';
 import { handOverHeldMessages, holdTaskMessage, isHeldRowClaimed } from '../../held-messages/held-messages';
@@ -27,7 +27,8 @@ import { translatePasteSubmitError } from '../../ipc/helpers/paste-error-message
 import { PasteSubmitError } from '../../pty/terminal-submit';
 import { agentPathsForProjectPath } from '../../remote/host-paths';
 import { agentRegistry } from '../../agent/agent-registry';
-import { buildEditMessage, buildNotesMessage, type ArtifactMessageBrief, type ArtifactMessageFiles, type ArtifactMessageImage } from './artifact-messages';
+import { buildEditMessage, buildNotesMessage, type ArtifactMessageBrief, type ArtifactMessageFiles, type ArtifactMessageImage, type WireframeBoard } from './artifact-messages';
+import { designKitLineFor } from './design-kit';
 import { closeArtifactBuild } from './artifact-builds';
 import { forgetArtifactSend, noteArtifactLanded, noteArtifactSent } from './artifact-answer-turns';
 import { listedBoards } from './canvas-manifest-file';
@@ -149,20 +150,23 @@ async function originalBoardCount(scope: ArtifactDeliveryScope, artifact: LocalA
  * Where the agent finds the files of the version the notes are on, and each board's file. Null for
  * an Original, whose readable copy only kangentic_artifact_read explains, and when nothing is saved.
  */
-async function notedFiles(scope: ArtifactDeliveryScope, artifact: LocalArtifact, input: ArtifactSendInput): Promise<ArtifactMessageFiles | null> {
+async function notedVersion(scope: ArtifactDeliveryScope, artifact: LocalArtifact, input: ArtifactSendInput): Promise<{ files: ArtifactMessageFiles | null; wireframeBoards: WireframeBoard[] }> {
   const version = input.version ?? latestVersion(artifact);
-  if (input.kind !== 'notes' || typeof version !== 'number' || !artifact.versions.some((entry) => entry.number === version)) return null;
+  if (input.kind !== 'notes' || typeof version !== 'number' || !artifact.versions.some((entry) => entry.number === version)) return { files: null, wireframeBoards: [] };
   const { store } = scope;
   const folder = store.contentFolder(scope.taskId, artifact.id, version);
   // A host store already holds host paths; a local one is this computer's, the agent's own.
   const agentFolder = store.location === 'host' ? folder : agentPathsForProjectPath(scope.projectPath).toAgent(folder);
-  let boardFiles: string[] = [];
+  let boards: CanvasBoard[] = [];
   try {
-    boardFiles = listedBoards(await store.readFile(scope.taskId, artifact.id, version, CANVAS_MANIFEST_FILE)).map((board) => board.file);
+    boards = listedBoards(await store.readFile(scope.taskId, artifact.id, version, CANVAS_MANIFEST_FILE));
   } catch {
     // report-ok: the board files only save the agent a look. Without them it finds each board in the folder named above
   }
-  return { folder: agentFolder, boardFiles };
+  return {
+    files: { folder: agentFolder, boardFiles: boards.map((board) => board.file) },
+    wireframeBoards: boards.flatMap((board, index) => board.fidelity === 'wireframe' ? [{ index, title: board.title }] : []),
+  };
 }
 
 /** The Design agent's drawing folder as it reads it: the host's for a project on one. Edits anywhere else are refused. */
@@ -319,11 +323,14 @@ async function deliverArtifactMessage(context: IpcContext, scope: ArtifactDelive
   const agentName = context.sessionManager.getSessionAgentName(sessionId);
   const adapter = agentName ? agentRegistry.get(agentName) : undefined;
   const guideNow = guideDelivery(scope.projectId, sessionId, guide, guideConversationOf(context, sessionId));
+  const noted = await notedVersion(scope, artifact, input);
   const payload = messageFor(input, artifact, files.capture?.agentPath ?? null, {
     brief: designSessionId ? designAgentBrief(designSessionId) : null,
     guide: guideNow.guide,
     originalBoards,
-    files: await notedFiles(scope, artifact, input),
+    files: noted.files,
+    wireframeBoards: noted.wireframeBoards,
+    designKit: await designKitLineFor(scope.projectPath),
     drawingFolder: designSessionId ? agentDrawingFolder(scope) : null,
     callsRunInOrder: adapter?.runsCallsInOrder === true,
   }, files.images.map((image) => ({ number: image.number, path: image.file.agentPath })));

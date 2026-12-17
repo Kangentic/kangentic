@@ -100,7 +100,7 @@ describe('the tools a Design agent has from the start', () => {
   const loadedFor = (role?: DesignRole) => [...registeredFor(role)].filter(([, tool]) => tool._meta?.['anthropic/alwaysLoad'] === true).map(([name]) => name);
 
   it('are the ones it draws with, and no other agent pays their context', () => {
-    expect(loadedFor('drawer')).toEqual(['kangentic_artifact_save', 'kangentic_artifact_read', 'kangentic_artifact_picture']);
+    expect(loadedFor('drawer')).toEqual(['kangentic_artifact_save', 'kangentic_artifact_kit', 'kangentic_artifact_read', 'kangentic_artifact_picture']);
     expect(loadedFor('orchestrator')).toEqual([]);
     expect(loadedFor()).toEqual([]);
   });

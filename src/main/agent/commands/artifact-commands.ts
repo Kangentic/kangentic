@@ -30,12 +30,14 @@ import { readHostSource, readLocalSource } from '../../artifacts/local/artifact-
 import { listedBoards } from '../../artifacts/local/canvas-manifest-file';
 import { READABLE_COPY_FILE } from '../../artifacts/local/file-originals';
 import { LocalArtifactRefusal, checkVersionFiles, type ArtifactFileInput, type LocalArtifactStore } from '../../artifacts/local/local-artifact-store';
-import { artifactStoreFor, drawingsFsFor, hostUnavailableRefusal, localArtifactEvents, refreshLocalArtifactIndex, type ArtifactPlace } from '../../artifacts/local/local-artifact-service';
+import { copyKitInto, kitAnswer, readKitRecord, withoutUnusedKit, writeDesignKit, type KitPick } from '../../artifacts/local/design-kit';
+import { artifactStoreFor, designKitFsFor, drawingsFsFor, hostUnavailableRefusal, localArtifactEvents, refreshLocalArtifactIndex, type ArtifactPlace } from '../../artifacts/local/local-artifact-service';
 import { buildTurnOf, buildVersionFor, noteBuildSave } from '../../artifacts/local/artifact-builds';
 import { artifactServerKey, runningArtifactServer } from '../../artifacts/local/artifact-server';
 import { removeArtifactParts, servedViewerUrl, withOneOffViewerUrl, type ArtifactRemoval } from '../../artifacts/local/artifact-actions';
 import { artifactPicture, draftPicture, type DrawnPicture, PictureCaptureFailed, PictureSelectorMiss, type PictureTarget } from '../../artifacts/local/artifact-still';
 import { shownPicture } from '../../artifacts/local/shown-picture';
+import { withCanvasSheet, writeTaskCanvasSheet } from '../../artifacts/local/canvas-sheet';
 import { READ_ROUTING_LINE, artifactRoutingLine } from '../../artifacts/design-roles';
 import { createChokepointReporter } from '../../analytics/handled-report';
 import { resolveTask } from './task-resolver';
@@ -88,6 +90,20 @@ function placeOf(context: CommandContext): ArtifactPlace {
 
 function storeOf(context: CommandContext): LocalArtifactStore {
   return artifactStoreFor(placeOf(context));
+}
+
+/**
+ * The canvas sheet in the task's drawing folder (#1488), so any agent that draws, with a Design
+ * agent or not, finds the framing the guide names. A failure costs the agent its framing, not its
+ * call: a save or a picture adds the sheet to the files it reads anyway (`withCanvasSheet`).
+ */
+async function placeCanvasSheet(context: CommandContext, task: Task): Promise<void> {
+  try {
+    await writeTaskCanvasSheet(placeOf(context), task);
+  } catch (error) {
+    // report-warning: the save, Original or kit the call is for still goes ahead, and nothing shows the owner a failure
+    artifactToolsReporter.report(error, { tags: { stage: 'canvas_sheet' }, level: 'warning' });
+  }
 }
 
 /**
@@ -212,7 +228,8 @@ export async function handleArtifactSave(params: Record<string, unknown>, contex
   return answering(context, async () => {
     const store = storeOf(context);
     const paths = agentPathsOf(context);
-    const files = await filesAtAgentPath(context, sourcePath);
+    // A board that links the canvas sheet keeps it, from whatever folder it is saved (#1488).
+    const files = withoutUnusedKit(withCanvasSheet(await filesAtAgentPath(context, sourcePath)));
     // One build is one version (#1370 [47]): a save in the turn that already saved
     // this artifact replaces that turn's version.
     const turn = buildTurnOf(context.callerSessionId, (sessionId) => context.getSessionTurnStartedAt?.(sessionId) ?? null);
@@ -335,7 +352,12 @@ export async function handleArtifactOriginal(params: Record<string, unknown>, co
   const { task, tasks } = resolved;
 
   return answering(context, async () => {
-    if (intoArtifact) return captureBoardInto(params, context, task, captured!);
+    if (intoArtifact) {
+      const answer = await captureBoardInto(params, context, task, captured!);
+      // Only beside a capture that landed: a refused one writes nothing in the drawing folder.
+      if (answer.success) await placeCanvasSheet(context, task);
+      return answer;
+    }
     const store = storeOf(context);
     const paths = agentPathsOf(context);
     const source: OriginalInput = sourcePath !== ''
@@ -348,6 +370,7 @@ export async function handleArtifactOriginal(params: Record<string, unknown>, co
     if (tooLong) return { success: false, error: given ? tooLong : `${tooLong} Pass name.` };
     const artifact = await store.saveOriginal({ ...source, taskId: task.id, name });
     await announceSave(store, context, tasks, task.id, { artifactId: artifact.id, version: null, created: true });
+    await placeCanvasSheet(context, task);
     const folder = folderForAgent(store, context, task.id, artifact.id, 'original');
     const drawingFolder = paths.toAgent(drawingFolderFor(task, context.getProjectPath()));
     return {
@@ -358,6 +381,41 @@ export async function handleArtifactOriginal(params: Record<string, unknown>, co
       ].join('\n'),
       data: { artifactId: artifact.id, folder, drawingFolder, location: paths.location },
       routing: 'savedDesign',
+    };
+  });
+}
+
+/**
+ * The page in the agent's Browser pane, captured into the project's design kit and copied into the
+ * task's drawing folder (#1488). The answer is an index of the files, never their contents.
+ */
+export async function handleArtifactKit(params: Record<string, unknown>, context: CommandContext): Promise<CommandResponse> {
+  const captured = context.capturedKit;
+  const resolved = taskOf(params, context);
+  if ('success' in resolved) return resolved;
+  const { task } = resolved;
+  const picks = Array.isArray(params.picks) ? params.picks.filter((pick): pick is KitPick => (
+    typeof pick === 'object' && pick !== null && typeof (pick as KitPick).name === 'string' && typeof (pick as KitPick).selector === 'string'
+  )) : [];
+
+  return answering(context, async () => {
+    const place = placeOf(context);
+    const kitFs = designKitFsFor(place);
+    if (!captured || !captured.ok) {
+      const last = await readKitRecord(kitFs);
+      const where = last ? ` The project's kit was last captured from ${last.url}.` : '';
+      return { success: false, error: `${captured?.detail ?? 'Open the app\'s page in your Browser pane first.'}${where}` };
+    }
+    const result = await writeDesignKit(kitFs, { url: captured.url, kit: captured.kit, picks });
+    const { drawings, folder } = await writeTaskCanvasSheet(place, task);
+    await copyKitInto(kitFs, drawings, folder);
+    const paths = agentPathsOf(context);
+    // A host fs already names host paths; a local one is this computer's, the agent's own.
+    const drawingFolder = drawings.location === 'host' ? folder : paths.toAgent(folder);
+    return {
+      success: true,
+      message: kitAnswer(result, drawingFolder),
+      data: { drawingFolder, url: captured.url, stylesChanged: result.stylesChanged, location: paths.location },
     };
   });
 }
@@ -657,7 +715,8 @@ async function draftPictureOf(
   target: PictureTarget | undefined,
   savePicture: NonNullable<CommandContext['savePicture']>,
 ): Promise<CommandResponse> {
-  const files = await filesAtAgentPath(context, sourcePath);
+  // Pictured as a save would keep it, the canvas sheet included where a board links it.
+  const files = withoutUnusedKit(withCanvasSheet(await filesAtAgentPath(context, sourcePath)));
   const byPath = new Map(files.map((file) => [file.path, file]));
   const manifestFile = byPath.get(CANVAS_MANIFEST_FILE);
   const listed = listedBoards(manifestFile && 'bytes' in manifestFile ? manifestFile.bytes : null);

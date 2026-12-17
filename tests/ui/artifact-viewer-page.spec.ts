@@ -194,6 +194,23 @@ test.describe('Canvas viewer page', () => {
     await expect(state).toHaveAttribute('data-viewer-state', 'laid-out');
   });
 
+  test('a wireframe board is marked in the view\'s own header, in the language the renderer sends, and a real board is not (#1488)', async ({ page }) => {
+    test.setTimeout(30_000);
+    const manifest = JSON.stringify({
+      boards: [
+        { file: 'board-one.html', title: 'Board one', width: BOARD_WIDTH },
+        { file: 'board-two.html', title: 'Board two', width: BOARD_WIDTH, fidelity: 'wireframe' },
+      ],
+    });
+    await serveViewer(page, (_version, route) => route.fulfill({ status: 200, contentType: 'application/json', body: manifest }));
+    await gotoViewer(page, `?a=${TOKEN}`);
+    expect((await showVersion(page, { version: 1, kind: 'canvas', labels: { wireframe: 'Drahtmodell' } })).ok).toBe(true);
+    const boxes = page.locator('section.board');
+    await expect(boxes).toHaveCount(2);
+    await expect(boxes.nth(0).locator('.board-fidelity')).toHaveCount(0);
+    await expect(boxes.nth(1).locator('.board-header .board-fidelity')).toHaveText('Drahtmodell');
+  });
+
   test('a PDF fills the room the floating controls leave, so they never cover its toolbar', async ({ page }) => {
     test.setTimeout(30_000);
     await serveViewer(page);

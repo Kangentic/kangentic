@@ -142,7 +142,7 @@ const token = initialQuery.get('a');
 // side, and the web demo serves both under its own base path.
 const baseUrl = token && /^[a-f0-9]{48}$/.test(token) ? new URL(`../a/${token}/`, location.href).href : null;
 
-let labels: ViewerLabels = { play: 'Play', live: 'Live', original: 'Original', copy: 'Copy' };
+let labels: ViewerLabels = { play: 'Play', live: 'Live', original: 'Original', copy: 'Copy', wireframe: 'Wireframe' };
 /** Room the Artifacts view's floating controls take. None in the default browser. */
 let insets: ViewerInsets = NO_INSETS;
 /** A card's picture: one board alone, filling the page, with no view of its own. */
@@ -761,6 +761,14 @@ function mountBoard(board: CanvasBoard, index: number, folderUrl: string, onCanv
     title.className = 'board-title';
     title.textContent = board.title;
     header.append(title);
+    // A wireframe board says so in the view's own chrome, never in the drawing (#1488), so
+    // the owner reads its gray boxes as a shape decision and not as the app.
+    if (board.fidelity === 'wireframe') {
+      const fidelity = document.createElement('span');
+      fidelity.className = 'board-fidelity';
+      fidelity.textContent = labels.wireframe;
+      header.append(fidelity);
+    }
   }
   // The options are not repeated here: the board heads each column with its code
   // (A1, A2) and badge, and chips beside Play read as buttons.
@@ -1546,7 +1554,7 @@ function isVersionRef(value: unknown): value is ViewerVersionRef {
 function takeLabels(value: unknown): void {
   if (!isRecord(value)) return;
   const nextLabels = { ...labels };
-  for (const key of ['play', 'live', 'original', 'copy'] as const) {
+  for (const key of ['play', 'live', 'original', 'copy', 'wireframe'] as const) {
     const label = value[key];
     if (typeof label === 'string' && label.trim() !== '' && label.length <= 60) nextLabels[key] = label;
   }

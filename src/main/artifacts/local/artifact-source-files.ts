@@ -15,11 +15,15 @@ import { convertFileAtReporting } from './convert-file-reporting';
 import { MAX_ARTIFACT_FILES, MAX_ARTIFACT_FILE_BYTES, MAX_ARTIFACT_VERSION_BYTES } from '../../../shared/artifacts/local-artifacts';
 import { HostTransferError, readHostBytes, readHostRange, type HostCommandAccess } from '../../remote/host-transfer';
 import { mapInBatches } from './artifact-fs';
+import { KIT_MARKUP_FOLDER } from './kit-folders';
 import { runHostScript } from './host-artifact-fs';
 import { LocalArtifactRefusal, type ArtifactCopySource, type ArtifactFileInput } from './local-artifact-store';
 
-/** Folders a save never takes in: version control and dependency trees an agent may leave beside its files. */
-const SKIPPED_FOLDERS = new Set(['.git', 'node_modules', '.kangentic']);
+/**
+ * Folders a save never takes in: version control and dependency trees an agent may leave beside
+ * its files, and the design kit's markup, which a drawing is built from and never links (#1488).
+ */
+const SKIPPED_FOLDERS = new Set(['.git', 'node_modules', '.kangentic', KIT_MARKUP_FOLDER]);
 /** Host reads in flight at once: each is a round trip, and 400 at once would crowd the link. */
 const HOST_READ_CONCURRENCY = 6;
 
@@ -115,7 +119,7 @@ real=$(cd "$src/" 2>/dev/null && pwd -P) || { echo KG:error:cd; exit 3; }
 case "$real/" in "$home"/*) ;; *) echo KG:refused; exit 0 ;; esac
 cd "$real" 2>/dev/null || { echo KG:error:cd; exit 3; }
 count=0
-{ find . \\( -name .git -o -name node_modules -o -name .kangentic \\) -prune -o -type f -print || echo KG:error:find; } | while IFS= read -r file; do
+{ find . \\( -name .git -o -name node_modules -o -name .kangentic -o -name ${KIT_MARKUP_FOLDER} \\) -prune -o -type f -print || echo KG:error:find; } | while IFS= read -r file; do
   case "$file" in KG:error:*) echo "$file"; continue ;; esac
   count=$((count + 1))
   if [ "$count" -gt "$max" ]; then echo KG:toomany; break; fi

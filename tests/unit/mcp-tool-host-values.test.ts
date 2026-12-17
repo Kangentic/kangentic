@@ -55,6 +55,7 @@ const TOOLS: Record<string, ToolClass> = {
   // Local artifacts (#1370): an input path and the folders a version is in, read and named on the host.
   kangentic_artifact_save: 'host-value',
   kangentic_artifact_original: 'host-value',
+  kangentic_artifact_kit: 'host-value',
   kangentic_artifact_list: 'host-value',
   kangentic_artifact_read: 'host-value',
   // A picture is written here and copied to the host, and the path it names is where the agent opens it.

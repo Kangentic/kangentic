@@ -26,6 +26,10 @@ sources:
   - resource: src/main/artifacts/local/claude-canvas-original.ts
   - resource: src/main/artifacts/local/page-serializer.ts
   - resource: src/main/artifacts/local/canvas-manifest-file.ts
+  - resource: src/main/artifacts/local/canvas-sheet.ts
+  - resource: src/main/artifacts/local/design-kit.ts
+  - resource: src/main/artifacts/local/kit-folders.ts
+  - resource: src/main/artifacts/local/markup-lines.ts
   - resource: src/main/artifacts/design-roles.ts
   - resource: src/main/artifacts/drawing-folder.ts
   - resource: src/shared/artifacts/design-guide.ts
@@ -137,16 +141,34 @@ replaced. A larger picture is scaled down for the PNG, and the Original keeps ev
 it cannot read shows as its card, and so does every TIFF, since Kangentic ships no TIFF decoder.
 
 A folder is copied whole, skipping
-links and any `.git`, `node_modules` or `.kangentic` folder in it. A folder with a `canvas.json`
+links and any `.git`, `node_modules`, `.kangentic` or `kit-markup` folder in it (the last is the
+design kit's markup, which a drawing is built from and never links). A folder with a `canvas.json`
 is a canvas:
 
 ```json
-{ "boards": [{ "file": "boards/pricing.html", "title": "Pricing", "width": 1280,
-  "options": [{ "label": "A1" }, { "label": "A2", "recommended": true }] }] }
+{ "boards": [{ "file": "pricing.html", "title": "Pricing", "width": 1280,
+  "options": [{ "label": "A1" }, { "label": "A2", "recommended": true }] },
+  { "file": "layout.html", "title": "One board or several", "width": 1280,
+  "fidelity": "wireframe" }] }
 ```
 
 Each board is its own HTML file drawn at `width` pixels (240 to 3840). The view stacks them top to
-bottom and measures their heights. At most one option per board is recommended. A board's
+bottom and measures their heights. A board's `fidelity` is `"wireframe"` or `"real"` (#1488). Real is
+the default and is not written back, so a manifest has one spelling; any other value is refused with
+a sentence naming the board. The view draws a small dashed Wireframe chip after a wireframe board's
+title, never inside the drawing. When the owner sends notes on a version with wireframe boards, the
+message names them by letter and title and asks that a pick on one be drawn real in the next version,
+with every board that follows from it (`wireframeLine` in `artifact-messages.ts`), so carrying the
+pick forward does not rest on the agent remembering the guide.
+
+A board can link `kangentic-canvas.css`, the canvas framing Kangentic keeps in the drawing folder
+(`src/main/artifacts/local/canvas-sheet.ts`): the row of Current and its options, headings, wells that
+share one height, the Recommended badge, and the wireframe look (`kng-wf-*`). Its first comment names
+every class. `kangentic_artifact_original`, `kangentic_artifact_kit` and a Design agent's start write
+it into the drawing folder, rewriting it only when the copy there differs. A save or a picture adds it
+wherever a board links it and the folder holds none (`withCanvasSheet`), so an agent that links it
+without capturing anything still gets it, and a save that files a report leaves no stray sheet. A
+saved version keeps the copy it was saved with, so a later change to the sheet restyles no old version. At most one option per board is recommended. A board's
 letter is its place in `boards` (A, B ... Z, AA), and an option's code is that letter and its
 place (A1, A2), so every choice on a canvas has a code of its own (`boardLetter` and `optionCode`
 in `src/shared/artifacts/canvas-manifest.ts`). The design guide has the agent head each column
@@ -317,6 +339,52 @@ reads it is refused and asks for another `name`, so a screen the agent already c
 overwritten. The check and the write are two steps, so two calls with one title at the same moment
 can still both write. A `path` is refused: a screenshot is a file the agent can copy itself.
 
+## kangentic_artifact_kit
+
+Capture the page in the caller's Browser pane into the project's design kit (#1488): the app's own
+stylesheet and markup, as files an agent searches, so a real drawing is built from the app's styles
+and never from styles typed by hand. A task's own agent, where the task has a Design agent, reads a
+lead that sends the drawing to it instead (`ORCHESTRATOR_KIT_LEAD`). A Design agent has the tool
+loaded from the start.
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `fragments` | object | No | Parts of the page to keep as files, by name to CSS selector (`{"task-card": "[data-testid=task-card]"}`). Each takes the first element its selector matches. Names are lowercase letters, digits and dashes. At most 20 |
+| `taskId` | string | No | Task id or `#number`. Defaults to the caller's own task |
+
+It reads the pane the way `kangentic_artifact_original` does, at the observe tier
+(`kitFromPane`, `src/main/artifacts/local/pane-original.ts`), and runs the same page script with a
+kit's additions (`serializeKitScript`): each selector is matched in the copy before anything is
+taken out of it, and a `data-*` or `aria-*` attribute that no readable stylesheet names is dropped,
+while one a sheet names stays (Tailwind and Radix style on `data-state` and `aria-selected`). Main
+fetches the same sheets, fonts and pictures an Original fetches, and writes them as files instead of
+inlining them (`kitFromPage`, `src/main/artifacts/local/page-serializer.ts`): the page's own sheets
+as one stylesheet, one rule per line, and each fetched file by the hash of its bytes. The markup gets
+a line break inside each tag, before its `>` (`markup-lines.ts`), where HTML reads whitespace as
+nothing, so a search returns a tag and never the whole page, and the markup draws exactly as it did.
+
+The kit is one per project, in `.kangentic/design-kit/` (`src/main/artifacts/local/design-kit.ts`):
+`styles.css`, `assets/`, `pages/<path>.html`, `fragments/<name>.html` and `kit.json`, which records
+the page's address, when it was captured, the stylesheet's sha256 and each page and fragment. Each
+capture hashes the stylesheet again. The same hash keeps every page and fragment taken before and
+adds the new ones. A different hash means the app's styles moved on, so the earlier pages, fragments
+and files are cleared, and the answer names the fragments to take again. For an SSH project the kit
+is on the host, and the host script accepts `.kangentic/design-kit` as a root.
+
+The agent runs in its worktree and cannot read the project folder without asking, so each capture
+copies the kit into the task's drawing folder in two parts: `kit/` holds `styles.css` and `assets/`,
+which a board links and a saved version keeps, and `kit-markup/` holds the pages and fragments,
+which a save leaves out. `kit/assets/` holds every file the captured pages loaded, a person's picture
+among them, and a publish to a page uploads every file of a version. So a save and a picture keep
+`kit/` only when a board links its stylesheet, and each of its files only when a board or that
+stylesheet names it (`withoutUnusedKit`). Boards sit at the top of the drawing folder, where
+`kit/styles.css` and the markup's `kit/assets/` paths resolve. The answer is an index: each file written and its size, the count of
+fonts and pictures, what earlier captures kept, the selectors that matched nothing, and a line that
+the markup holds the page's real data, so a drawing uses sample text. With no web page in the pane,
+the refusal names the address the kit was last captured from. Once a project has a kit, the Design
+agent's brief and every notes message carry one line naming where and when it was captured
+(`designKitLineFor`).
+
 ## kangentic_artifact_list
 
 List a task's local artifacts: each one's id, name, kind (`page` or `canvas`), its versions with
@@ -484,7 +552,19 @@ or an Edit whose paste failed. The next note then carries the guide again.
 The built-in guide names the tools by their real names, and
 `tests/unit/agent-text-tool-names.test.ts` fails on a `kangentic_*` name in the guide, the Design
 agent's prompt, the server instructions or a `kangentic.json` message that no tool is registered
-under. It asks for a canvas built in passes. The first save is a sketch made after one look at the
+under.
+
+It draws every board at one of two fidelities (#1488). A board whose options all sit on the same
+screen with the same parts is about how the screen looks and works, and is drawn real: captured
+with `kangentic_artifact_kit`, built from the kit's markup, with no style typed by hand. A board
+whose options differ in which screens, boards, steps or places exist is about shape, and is drawn as
+a wireframe and marked `"fidelity": "wireframe"`. When unsure, the board is drawn real. A screen that
+cannot be captured is a wireframe, and an app with no web page is captured as a screenshot. The
+framing comes from `kangentic-canvas.css`. Text in a drawing is sample text, never data read off a
+captured page. The design canvas on #1307 measured why: a medium-fidelity canvas with typed colors
+and stand-in icons cost about what a real one did and was worth less.
+
+It asks for a canvas built in passes. The first save is a sketch made after one look at the
 screen: every board's headings, wells and options as plain boxes. The long reading comes after it,
 then a save after each pass that changes what the owner sees. Each pass builds on the files the last one saved. Saves in one turn replace that turn's
 version, so the owner watches one version improve. It asks for one check of the render with
