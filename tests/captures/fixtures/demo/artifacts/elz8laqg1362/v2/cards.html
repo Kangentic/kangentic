@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=1280">
+<title>B. Cards</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; width: 1280px; min-height: 860px; background: #f3f5f7; color: #17212b; font: 15px/1.45 "Segoe UI", system-ui, sans-serif; }
+  main { padding: 40px 64px 48px; }
+  .brand { margin: 0 0 20px; font-weight: 600; color: #0b5c6b; }
+  h1 { margin: 0; font-size: 30px; line-height: 1.2; font-weight: 600; }
+  .count { margin: 6px 0 24px; color: #54616e; }
+  .tools { display: flex; align-items: center; gap: 24px; margin-bottom: 24px; }
+  input { width: 320px; height: 40px; padding: 0 12px; border: 1px solid #83909c; border-radius: 6px; background: #fff; color: inherit; font: inherit; }
+  input::placeholder { color: #5d6975; opacity: 1; }
+  .chips { display: flex; gap: 8px; }
+  .chips button { height: 36px; padding: 0 14px; border: 1px solid #c3cbd3; border-radius: 18px; background: #fff; color: #33404c; font: inherit; font-size: 14px; white-space: nowrap; cursor: pointer; }
+  .chips button[aria-pressed="true"] { background: #0b5c6b; border-color: #0b5c6b; color: #fff; }
+  input:focus-visible, button:focus-visible { outline: 3px solid #69b5c4; outline-offset: 2px; }
+  ul { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin: 0; padding: 0; list-style: none; }
+  li { display: flex; flex-direction: column; min-height: 172px; padding: 20px; border: 1px solid #d5dce2; border-radius: 8px; background: #fff; }
+  .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+  h2 { margin: 0; font-size: 18px; line-height: 1.3; font-weight: 600; }
+  .id { margin: 4px 0 0; font-size: 14px; color: #54616e; }
+  .renews { margin: auto 0 0; color: #54616e; font-size: 14px; }
+  .renews strong { display: block; color: #17212b; font-size: 17px; font-weight: 600; }
+  .id, .renews { font-variant-numeric: tabular-nums; }
+  .status { flex: none; padding: 3px 10px; border-radius: 4px; font-size: 13px; font-weight: 600; }
+  .active { background: #e0f2e8; color: #17593a; }
+  .trial { background: #e2edfb; color: #1f4e8c; }
+  .due { background: #fde7e2; color: #96291a; }
+  .canceled { background: #e9edf0; color: #4b5763; }
+</style>
+</head>
+<body>
+<main>
+  <p class="brand">Contoso</p>
+  <h1>Subscriptions</h1>
+  <p class="count">9 subscriptions</p>
+  <div class="tools">
+    <input type="search" aria-label="Search subscriptions" placeholder="Search by plan or ID">
+    <div class="chips" role="group" aria-label="Filter by status">
+      <button type="button" aria-pressed="true">All 9</button>
+      <button type="button" aria-pressed="false">Active 5</button>
+      <button type="button" aria-pressed="false">Trial 1</button>
+      <button type="button" aria-pressed="false">Past due 2</button>
+      <button type="button" aria-pressed="false">Canceled 1</button>
+    </div>
+  </div>
+  <ul>
+    <li><div class="top"><h2>Analytics Pro</h2><span class="status due">Past due</span></div><p class="id">sub_1038</p><p class="renews">Renewal was due<strong>Dec 9, 2026</strong>8 days ago</p></li>
+    <li><div class="top"><h2>Storage 2 TB</h2><span class="status due">Past due</span></div><p class="id">sub_1044</p><p class="renews">Renewal was due<strong>Dec 14, 2026</strong>3 days ago</p></li>
+    <li><div class="top"><h2>Automation Starter</h2><span class="status trial">Trial</span></div><p class="id">sub_1102</p><p class="renews">Renews<strong>Dec 21, 2026</strong>in 4 days</p></li>
+    <li><div class="top"><h2>Team Workspace</h2><span class="status active">Active</span></div><p class="id">sub_1001</p><p class="renews">Renews<strong>Jan 2, 2027</strong>in 16 days</p></li>
+    <li><div class="top"><h2>Priority Support</h2><span class="status active">Active</span></div><p class="id">sub_1017</p><p class="renews">Renews<strong>Jan 8, 2027</strong>in 22 days</p></li>
+    <li><div class="top"><h2>API Access, Standard</h2><span class="status active">Active</span></div><p class="id">sub_1026</p><p class="renews">Renews<strong>Jan 15, 2027</strong>in 29 days</p></li>
+    <li><div class="top"><h2>Security and Audit Logs</h2><span class="status active">Active</span></div><p class="id">sub_1059</p><p class="renews">Renews<strong>Feb 1, 2027</strong>in 46 days</p></li>
+    <li><div class="top"><h2>Business Suite, Annual</h2><span class="status active">Active</span></div><p class="id">sub_1063</p><p class="renews">Renews<strong>Mar 12, 2027</strong>in 85 days</p></li>
+    <li><div class="top"><h2>Email Campaigns Basic</h2><span class="status canceled">Canceled</span></div><p class="id">sub_1009</p><p class="renews">Does not renew</p></li>
+  </ul>
+</main>
+</body>
+</html>

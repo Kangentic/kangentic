@@ -1,0 +1,7 @@
+{
+  "title": "Subscriptions layout",
+  "boards": [
+    { "id": "table", "title": "A. Table", "file": "table.html", "width": 1280, "height": 860 },
+    { "id": "cards", "title": "B. Cards", "file": "cards.html", "width": 1280, "height": 860 }
+  ]
+}

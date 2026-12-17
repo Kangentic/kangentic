@@ -86,7 +86,7 @@ const { buildSanitizer, forwardSlash, sanitizeDeep } = require('./lib/demo-sanit
 const { toSpawnable, childAgentEnv } = require('./lib/spawnable');
 
 function parseArgs(argv) {
-  const options = { cols: 120, rows: 40, timeout: 240, idle: 25, min: 40, mode: null, model: null, trust: true, stopAfter: null, stopWhen: null, answerYes: false, liveTail: 0, prompt: '', followUp: null, pasteFile: null, messageTrail: true, transcriptOut: null, resume: null, mcpConfig: null, settings: null, readOnly: false, scratchRoot: null, wsl: null, demoPath: null };
+  const options = { cols: 120, rows: 40, timeout: 240, idle: 25, min: 40, mode: null, model: null, trust: true, stopAfter: null, stopWhen: null, answerYes: false, liveTail: 0, prompt: '', followUp: null, pasteFile: null, messageTrail: true, transcriptOut: null, resume: null, mcpConfig: null, settings: null, readableDirectories: [], readOnly: false, scratchRoot: null, wsl: null, demoPath: null };
   for (let index = 0; index < argv.length; index++) {
     const argument = argv[index];
     const next = () => argv[++index];
@@ -117,6 +117,8 @@ function parseArgs(argv) {
       case '--resume': options.resume = next(); break;
       case '--mcp-config': options.mcpConfig = path.resolve(next()); break;
       case '--settings': options.settings = path.resolve(next()); break;
+      // A folder Claude may read without asking, as the desktop's --add-dir (claude/command-builder.ts).
+      case '--add-dir': options.readableDirectories.push(path.resolve(next())); break;
       case '--read-only': options.readOnly = true; break;
       case '--scratch-root': options.scratchRoot = path.resolve(next()); break;
       case '--wsl': options.wsl = next(); break;
@@ -164,7 +166,7 @@ function refuseUnmeasuredWslLaunch(options) {
   }
   if (!options.demoPath.startsWith('/')) throw new Error('--demo-path is an absolute folder on the host, such as /home/dev/redis');
   if (options.agent !== 'claude') throw new Error(`--wsl records Claude Code only; no ${options.agent} launch through a distro has been measured`);
-  if (options.resume || options.pasteFile || options.followUp || options.mcpConfig || options.settings || options.readOnly) {
+  if (options.resume || options.pasteFile || options.followUp || options.mcpConfig || options.settings || options.readOnly || options.readableDirectories.length > 0) {
     throw new Error('--wsl records a plain launch: a resume, a paste, a follow-up, the MCP server and the read-only launch are not measured through a distro');
   }
   if (/["\\]/.test(options.prompt)) {
@@ -312,7 +314,13 @@ function buildCommand(agent, cwd, prompt, mode, model, resume, mcp) {
   // The desktop's order (claude/command-builder.ts): the permission mode, which the default mode
   // passes no flag for, the merged settings, the MCP config, then the read-only launch's tools.
   const modeArgs = mode === 'default' ? [] : ['--permission-mode', mode || 'acceptEdits'];
-  const mcpArgs = [...(mcp.settings ? ['--settings', mcp.settings] : []), ...(mcp.mcpConfig ? ['--mcp-config', mcp.mcpConfig] : [])];
+  const readableDirectories = mcp.readableDirectories ?? [];
+  if (readableDirectories.length > 0 && agent !== 'claude') throw new Error(`No --add-dir launch shape for agent "${agent}"`);
+  const mcpArgs = [
+    ...(mcp.settings ? ['--settings', mcp.settings] : []),
+    ...(mcp.mcpConfig ? ['--mcp-config', mcp.mcpConfig] : []),
+    ...readableDirectories.flatMap((directory) => ['--add-dir', directory]),
+  ];
   const readOnlyArgs = mcp.readOnly ? ['--tools', CLAUDE_READ_ONLY_TOOLS, '--strict-mcp-config', '--no-chrome'] : [];
   // Claude's adapter sequence (claude-adapter.ts getExitSequence): Esc first, so a capture stopped
   // mid-turn or at a permission prompt never sends `/exit` as a turn or answers the prompt. The
@@ -699,7 +707,7 @@ async function main() {
     console.error('Failed to load node-pty. Try: npm rebuild node-pty');
     throw error;
   }
-  const command = buildCommand(options.agent, options.cwd, options.prompt, options.mode, options.model, options.resume, { mcpConfig: options.mcpConfig, settings: options.settings, readOnly: options.readOnly });
+  const command = buildCommand(options.agent, options.cwd, options.prompt, options.mode, options.model, options.resume, { mcpConfig: options.mcpConfig, settings: options.settings, readableDirectories: options.readableDirectories, readOnly: options.readOnly });
   if (options.agent === 'kimi') refuseArchivedKimi();
   const wsl = options.wsl ? await resolveWslLaunch(options) : null;
   if (options.trust) await seedTrust(options.agent, options.cwd, wsl ? wsl.place : null);

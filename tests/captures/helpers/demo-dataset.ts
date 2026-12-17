@@ -33,7 +33,7 @@ import archivedRunsFixture from '../fixtures/demo/archived/runs.json';
 import historyFixture from '../fixtures/demo/archived/history.json';
 import knowledgeGraphFixture from '../fixtures/demo/graph/knowledge-graph.json';
 import dictationRecordingFixture from '../fixtures/demo/dictation/settings-search.json';
-import subscriptionsLayoutArtifactFixture from '../fixtures/demo/artifacts/xkm7atxbccy4/artifact.json';
+import subscriptionsLayoutArtifactFixture from '../fixtures/demo/artifacts/elz8laqg1362/artifact.json';
 import { summarizeLocalArtifact } from '../../../src/shared/artifacts/local-artifacts';
 
 export interface DemoScrollbackMap {
@@ -753,9 +753,12 @@ export const DEMO_SCENE_SESSIONS: DemoSession[] = [
   { id: SESSION_REDIS_EXPIRE, taskId: TASK_REDIS_EXPIRE, projectId: PROJECT_REDIS, agent: 'claude', status: 'running', activity: 'thinking', liveTailMs: 10000, startedMinutesAgo: 1, model: DEMO_HOST_AGENT_MODELS.claude.model, effort: 'medium', permissionMode: 'acceptEdits', contextPercent: 8, contextWindowSize: DEMO_HOST_AGENT_MODELS.claude.contextWindowSize, costUsd: 0.18, durationMinutes: 1, peek: ['Bash git log --oneline -15 -- src/expire.c', 'Read src/expire.c'], events: [{ minutesAgo: 0.2, tool: 'Bash', detail: 'git log --oneline -15 -- src/expire.c' }, { minutesAgo: 0.1, tool: 'Read', detail: 'src/expire.c' }] },
   { id: SESSION_VALIDATE, taskId: TASK_VALIDATE, projectId: PROJECT_CONTOSO, agent: 'claude', status: 'running', activity: 'thinking', liveTailMs: 11438, startedMinutesAgo: 3, model: { id: 'claude-opus-5-5', displayName: 'Opus 5.5 (1M)' }, effort: 'high', permissionMode: 'acceptEdits', contextPercent: 7, contextWindowSize: 1000000, costUsd: 0.64, durationMinutes: 3, peek: ['Merge: no automations.'], events: [{ minutesAgo: 1.4, tool: 'Bash', detail: 'npm test' }, { minutesAgo: 0.1, tool: 'kangentic_get_current_task', detail: '#68' }, { minutesAgo: 0.1, tool: 'kangentic_list_columns', detail: 'contoso-web' }], rateLimits: true },
   // The recording stops on the save's result (the manifest's stopWhen) with the turn still going, as
-  // Validate's stops on its move, so the session is working; its numbers are the recording's last
-  // status line (89,558 tokens of context, a minute and a half in).
-  { id: SESSION_SUBSCRIPTIONS_LAYOUT, taskId: TASK_SUBSCRIPTIONS_LAYOUT, projectId: PROJECT_CONTOSO, agent: 'claude', status: 'running', activity: 'thinking', startedMinutesAgo: 2, model: { id: 'claude-opus-5-5', displayName: 'Opus 5.5 (1M)' }, effort: 'high', permissionMode: 'acceptEdits', contextPercent: 9, contextWindowSize: 1000000, costUsd: 0.58, durationMinutes: 2, peek: ['anywhere. Pass artifactId xkm7atxbccy4 to save the next version.', '✽ Transmuting… (1m 29s · ↓ 11.2k tokens · thinking with high effort)'], events: [{ minutesAgo: 1.6, tool: 'kangentic_get_current_task', detail: '#69' }, { minutesAgo: 0.6, tool: 'Write', detail: 'subscriptions-layout/boards/table.html' }, { minutesAgo: 0.2, tool: 'Write', detail: 'subscriptions-layout/boards/cards.html' }, { minutesAgo: 0.05, tool: 'kangentic_artifact_save', detail: 'Subscriptions layout' }] },
+  // Validate's stops on its move, so the session is working. It ran on Fable 5.2 at medium effort,
+  // as the CLI's banner reads and the transcript names claude-fable-5-2, with its 1M window. Its
+  // context is the recording's last status line (69,132 tokens, a minute in), its cost the
+  // transcript's usage up to the save at Fable 5.2's published prices, and its events the
+  // recording's own calls, timed back from where it was cut.
+  { id: SESSION_SUBSCRIPTIONS_LAYOUT, taskId: TASK_SUBSCRIPTIONS_LAYOUT, projectId: PROJECT_CONTOSO, agent: 'claude', status: 'running', activity: 'thinking', startedMinutesAgo: 2, model: { id: 'claude-fable-5-2', displayName: 'Fable 5.2 (1M)' }, effort: 'medium', permissionMode: 'acceptEdits', contextPercent: 7, contextWindowSize: 1000000, costUsd: 1.05, durationMinutes: 1, peek: ['You saved a design yourself. From here, send every change to it to the task\'s Design agent: k...', '✻ Meandering… (1m 6s · ↓ 8.1k tokens)'], events: [{ minutesAgo: 1.0, tool: 'kangentic_get_current_task', detail: '#69' }, { minutesAgo: 0.4, tool: 'Write', detail: 'design/subscriptions-layout/table.html' }, { minutesAgo: 0.1, tool: 'Write', detail: 'design/subscriptions-layout/cards.html' }, { minutesAgo: 0.02, tool: 'kangentic_artifact_save', detail: 'Subscriptions layout' }] },
 ];
 
 /** Every task the build carries: the sample install's, then the scene-only rows. */

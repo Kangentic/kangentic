@@ -14,7 +14,9 @@
  * The agent is launched the way Kangentic launches it with the server attached
  * (src/main/agent/adapters/claude/command-builder.ts): an `--mcp-config` naming the project's URL
  * with the per-launch token, and a `--settings` file whose only rule allows `mcp__kangentic`, the
- * rule the desktop adds so its own tools never prompt. Nothing else is pre-allowed.
+ * rule the desktop adds so its own tools never prompt. Nothing else is pre-allowed. An artifact
+ * entry also gets `--add-dir` on the project's shared captures folder, where the server puts a
+ * picture for a caller it cannot tie to a session; on the desktop that picture is in the worktree.
  *
  * It runs in the task's own worktree, as Kangentic runs a task, with `node_modules` linked to the
  * main checkout's the way Kangentic links it (src/main/git/node-modules-link.ts), so
@@ -410,9 +412,18 @@ export async function prepareMcpCapture({ repoRoot, dataset, entry, root }) {
   const writeArtifact = entry.artifact
     ? (outDir, frameClockMs, rebase = rebaseArtifactTimes) => writeSavedArtifact({ port, root, entry, projectId, previewTaskId, datasetTaskId: recordedTask.id, outDir, frameClockMs, rebase })
     : undefined;
+  // A picture an artifact tool takes lands in the caller's own folder: on the desktop the task
+  // session's MCP URL names its session, so the server writes inside the worktree, where Claude reads
+  // it without asking. This launch names no session (no Kangentic session runs it), so the server
+  // falls back to the project's shared captures folder, outside the worktree, and the agent's read
+  // of its own picture stops on a prompt the desktop never shows. Claude's own --add-dir makes that
+  // one folder readable, which puts the read back where the desktop has it.
+  const sharedCaptures = path.join(root, '.kangentic', 'captures', 'shared');
+  if (entry.artifact) fs.mkdirSync(sharedCaptures, { recursive: true });
+  const readableArgs = entry.artifact ? ['--add-dir', sharedCaptures] : [];
   return {
     cwd: worktree,
-    args: ['--mcp-config', launch.mcpConfigPath, '--settings', launch.settingsPath, '--scratch-root', root],
+    args: ['--mcp-config', launch.mcpConfigPath, '--settings', launch.settingsPath, ...readableArgs, '--scratch-root', root],
     writeArtifact,
     // Where an artifact send places the recording so far (scripts/lib/demo-artifact-send.mjs).
     port,

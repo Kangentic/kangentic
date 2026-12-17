@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=1280">
+<title>A. Table</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; width: 1280px; min-height: 860px; background: #fff; color: #17212b; font: 15px/1.45 "Segoe UI", system-ui, sans-serif; }
+  main { padding: 40px 64px 48px; }
+  .brand { margin: 0 0 20px; font-weight: 600; color: #0b5c6b; }
+  h1 { margin: 0; font-size: 30px; line-height: 1.2; font-weight: 600; }
+  .count { margin: 6px 0 24px; color: #54616e; }
+  .tools { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin-bottom: 20px; }
+  input { width: 320px; height: 40px; padding: 0 12px; border: 1px solid #83909c; border-radius: 6px; background: #fff; color: inherit; font: inherit; }
+  input::placeholder { color: #5d6975; opacity: 1; }
+  .chips { display: flex; gap: 8px; }
+  .chips button { height: 36px; padding: 0 14px; border: 1px solid #c3cbd3; border-radius: 18px; background: #fff; color: #33404c; font: inherit; font-size: 14px; white-space: nowrap; cursor: pointer; }
+  .chips button[aria-pressed="true"] { background: #0b5c6b; border-color: #0b5c6b; color: #fff; }
+  input:focus-visible, button:focus-visible { outline: 3px solid #69b5c4; outline-offset: 2px; }
+  table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  th { height: 42px; padding: 0 16px; border-bottom: 1px solid #83909c; text-align: left; font-size: 14px; font-weight: 600; color: #54616e; }
+  td { height: 56px; padding: 0 16px; border-bottom: 1px solid #e1e6ea; }
+  .plan { font-weight: 600; }
+  .id, .when { color: #54616e; }
+  .id, .date, .when { font-variant-numeric: tabular-nums; }
+  .status { display: inline-block; padding: 3px 10px; border-radius: 4px; font-size: 13px; font-weight: 600; }
+  .active { background: #e0f2e8; color: #17593a; }
+  .trial { background: #e2edfb; color: #1f4e8c; }
+  .due { background: #fde7e2; color: #96291a; }
+  .canceled { background: #e9edf0; color: #4b5763; }
+</style>
+</head>
+<body>
+<main>
+  <p class="brand">Contoso</p>
+  <h1>Subscriptions</h1>
+  <p class="count">9 subscriptions</p>
+  <div class="tools">
+    <div class="chips" role="group" aria-label="Filter by status">
+      <button type="button" aria-pressed="true">All 9</button>
+      <button type="button" aria-pressed="false">Active 5</button>
+      <button type="button" aria-pressed="false">Trial 1</button>
+      <button type="button" aria-pressed="false">Past due 2</button>
+      <button type="button" aria-pressed="false">Canceled 1</button>
+    </div>
+    <input type="search" aria-label="Search subscriptions" placeholder="Search by plan or ID">
+  </div>
+  <table>
+    <colgroup><col style="width:36%"><col style="width:18%"><col style="width:18%"><col style="width:28%"></colgroup>
+    <thead><tr><th scope="col">Plan</th><th scope="col">ID</th><th scope="col">Status</th><th scope="col" aria-sort="ascending">Renews</th></tr></thead>
+    <tbody>
+      <tr><td class="plan">Analytics Pro</td><td class="id">sub_1038</td><td><span class="status due">Past due</span></td><td><span class="date">Dec 9, 2026</span> <span class="when">(8 days ago)</span></td></tr>
+      <tr><td class="plan">Storage 2 TB</td><td class="id">sub_1044</td><td><span class="status due">Past due</span></td><td><span class="date">Dec 14, 2026</span> <span class="when">(3 days ago)</span></td></tr>
+      <tr><td class="plan">Automation Starter</td><td class="id">sub_1102</td><td><span class="status trial">Trial</span></td><td><span class="date">Dec 21, 2026</span> <span class="when">(in 4 days)</span></td></tr>
+      <tr><td class="plan">Team Workspace</td><td class="id">sub_1001</td><td><span class="status active">Active</span></td><td><span class="date">Jan 2, 2027</span> <span class="when">(in 16 days)</span></td></tr>
+      <tr><td class="plan">Priority Support</td><td class="id">sub_1017</td><td><span class="status active">Active</span></td><td><span class="date">Jan 8, 2027</span> <span class="when">(in 22 days)</span></td></tr>
+      <tr><td class="plan">API Access, Standard</td><td class="id">sub_1026</td><td><span class="status active">Active</span></td><td><span class="date">Jan 15, 2027</span> <span class="when">(in 29 days)</span></td></tr>
+      <tr><td class="plan">Security and Audit Logs</td><td class="id">sub_1059</td><td><span class="status active">Active</span></td><td><span class="date">Feb 1, 2027</span> <span class="when">(in 46 days)</span></td></tr>
+      <tr><td class="plan">Business Suite, Annual</td><td class="id">sub_1063</td><td><span class="status active">Active</span></td><td><span class="date">Mar 12, 2027</span> <span class="when">(in 85 days)</span></td></tr>
+      <tr><td class="plan">Email Campaigns Basic</td><td class="id">sub_1009</td><td><span class="status canceled">Canceled</span></td><td class="when">Does not renew</td></tr>
+    </tbody>
+  </table>
+</main>
+</body>
+</html>

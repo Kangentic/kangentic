@@ -3266,7 +3266,7 @@ test('view=artifacts-timeline draws each version\'s own still on its Timeline ca
 
 /** The Artifacts view's canvas page, the webview stand-in's iframe, and the table board inside it. */
 const ARTIFACT_VIEWER_FRAME = '[data-testid="artifact-viewer-webview"] iframe';
-const TABLE_BOARD_FRAME = 'iframe[title="Option A: Table"]';
+const TABLE_BOARD_FRAME = 'iframe[title="A. Table"]';
 /** The width the subscriptions boards lay out at, in their own pixels (canvas.json). */
 const SUBSCRIPTIONS_BOARD_WIDTH = 1280;
 
@@ -3293,8 +3293,9 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 1600, height: 100
       await page.getByTestId('artifact-notes-send').click();
       await expect.poll(() => sentNotes(page)).toHaveLength(1);
       const [note] = await sentNotes(page);
-      expect(note.selector).toBe('main > div.toolbar > div.search, main > div.toolbar > div.chips');
-      expect(note.elementText).toMatch(/^Search by plan or ID; All 128 Active 97/);
+      // The search field and the chips group, named by their own labels (fixtures/demo/artifacts).
+      expect(note.selector).toBe('main > div.tools > input, main > div.tools > div.chips');
+      expect(note.elementText).toBe('Search subscriptions; Filter by status');
       expect(getUnexpectedErrors()).toEqual([]);
     } finally {
       await context.close();
@@ -3309,9 +3310,10 @@ test('view=artifacts-canvas: a Select click marks the element under the pointer'
   const box = await board.boundingBox();
   expect(box, 'the table board is on screen').not.toBeNull();
   if (!box) return;
-  // Export CSV, at (1041, 129) on the board's own page (fixtures/demo/artifact-pictures).
+  // The page's heading, at (120, 100) on the board's own page (fixtures/demo/artifact-pictures),
+  // outside the scene's box, whose mark a click inside would land on instead.
   const zoom = box.width / SUBSCRIPTIONS_BOARD_WIDTH;
-  await page.mouse.click(box.x + 1041 * zoom, box.y + 129 * zoom);
+  await page.mouse.click(box.x + 120 * zoom, box.y + 100 * zoom);
   const field = page.getByTestId('artifact-mark-note-input');
   await expect(field).toBeFocused();
   await field.fill('Make this a link');
@@ -3319,9 +3321,8 @@ test('view=artifacts-canvas: a Select click marks the element under the pointer'
   await page.getByTestId('artifact-notes-send').click();
   await expect.poll(() => sentNotes(page)).toHaveLength(2);
   const picked = (await sentNotes(page)).find((note) => note.text === 'Make this a link');
-  // The board draws its buttons as spans (fixtures/demo/artifacts/.../boards/table.html).
-  expect(picked?.elementText).toBe('Export CSV');
-  expect(picked?.selector).toBe('main > div.title-row > div > span.btn:nth-of-type(1)');
+  expect(picked?.elementText).toBe('Subscriptions');
+  expect(picked?.selector).toBe('main > h1');
   expect(getUnexpectedErrors()).toEqual([]);
 });
 
@@ -3375,7 +3376,7 @@ test('view=artifacts-canvas: Copy puts main\'s recorded picture of the board on 
       return { width: bitmap.width, height: bitmap.height };
     });
     // The board at its own width, as main draws a copy (artifact-pictures/<id>/v1-0.png).
-    expect(copied).toEqual({ width: SUBSCRIPTIONS_BOARD_WIDTH, height: 1118 });
+    expect(copied).toEqual({ width: SUBSCRIPTIONS_BOARD_WIDTH, height: 824 });
     expect(getUnexpectedErrors()).toEqual([]);
   } finally {
     await context.close();

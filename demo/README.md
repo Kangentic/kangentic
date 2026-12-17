@@ -2032,6 +2032,17 @@ too, by `scripts/capture-demo-sessions.mjs` from the dataset rather than from a 
   Select click or box makes is main's own script too (`pickScript` and `isPicked` from
   `src/main/artifacts/local/board-pick-script.ts`), run by `demo/board-pick.ts` over a hidden,
   same-origin copy of the board laid out at the board's width.
+  A send resumes the first turn's conversation, which only the Claude account that recorded it
+  can open, so a new account records the first turn again. That makes a new artifact and a new
+  conversation, in this order: record `contoso-web-claude-subscriptions-layout-mcp`, then set both
+  sends' `artifactId` and `captureSessionId` (the newest conversation in Claude's history for the
+  task's worktree), point `demo-dataset.ts`'s import and the session row at the new recording, and
+  remove the old artifact's folders. Then measure the table board's search field and chips again for
+  `SUBSCRIPTIONS_BOX`, run `npm run build:demo` (the build says it leaves out a send whose version
+  is not recorded yet), and run `--only artifact-send` once: each send resumes the one before it,
+  and the conversation is put back when the run exits. The first turn's launch adds `--add-dir` on
+  the project's shared captures folder: the rig's agent is in no Kangentic session, so the server
+  saves its pictures there rather than in the worktree, and reading one would stop on a prompt.
 - A workflow's own agent, which the Workflows page's agent pane opens, shows the recording of that
   workflow's agent planning it (`workflow-<workflowId>.json`, the manifest's `workflowAgents`),
   at its end: the agent saved its plan and ended its turn, so the pane opens idle on its final

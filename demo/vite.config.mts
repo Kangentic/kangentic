@@ -240,9 +240,18 @@ function planDemoAssets(version: string, base: string): { scripts: string[]; fil
   // and the record on each side of its save: `rests` as the scene opens (the version the notes
   // were on), and `lands`, the version its reply saved, which the seed adds where the recording
   // was cut on that save (demo-dataset.ts, scheduleSendClock).
+  // A record that ends at the send's own version is a re-record in progress: the first turn was
+  // recorded again and the sends come next, and their capture reads its Send input from this build
+  // (scripts/lib/demo-artifact-send.mjs, sceneSendInput). The send is then left out, and said so.
+  // demo-artifact-send-seeded.test.ts fails a committed send whose version is missing.
   const emitArtifactSend = (entry: DemoArtifactSendEntry) => {
     const recorded = recordedArtifacts[entry.artifactId];
     if (!recorded) throw new Error(`[demo] ${entry.file} sends notes on artifact ${entry.artifactId}, which nothing recorded.`);
+    const newest = Math.max(...recorded.artifact.versions.map((version) => version.number));
+    if (newest === entry.version) {
+      console.warn(`[demo] ${entry.file} left out: ${entry.artifactId} ends at v${entry.version}, so its send is being recorded again and Send plays nothing`);
+      return null;
+    }
     if (!recorded.artifact.versions.some((version) => version.number === entry.version + 1)) {
       throw new Error(`[demo] ${entry.file}'s reply saved no v${entry.version + 1} in the recorded artifact ${entry.artifactId}.`);
     }
@@ -287,7 +296,10 @@ function planDemoAssets(version: string, base: string): { scripts: string[]; fil
       return [id, { ...indexed, followUp: { atMs, enterAtMs, keyMs, text } }];
     })),
     sends: Object.fromEntries(Object.entries(recordings.sends).map(([id, entry]) => [id, emitSend(entry)])),
-    artifactSends: Object.fromEntries(Object.entries(recordings.artifactSends).map(([id, entry]) => [id, emitArtifactSend(entry)])),
+    artifactSends: Object.fromEntries(Object.entries(recordings.artifactSends).flatMap(([id, entry]) => {
+      const emitted = emitArtifactSend(entry);
+      return emitted ? [[id, emitted]] : [];
+    })),
     geometry: recordings.geometry,
     transcriptsBase: `${base}transcripts/`,
     transcripts,
