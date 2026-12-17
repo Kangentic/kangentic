@@ -528,11 +528,14 @@ Runs vary a lot: the three finished canvases at medium took 115, 120 and 210 s. 
 changes together. The artifact tools are loaded from the start (`anthropic/alwaysLoad`), a message
 names the drawing folder and the board files and asks for the copy, the edits and the save in one
 response (`AgentAdapter.runsCallsInOrder`), and the guide asks for the sketch first. The finished
-canvases at the three levels were not visibly different, so medium is the default
-(`AgentAdapter.designEffort` on the Claude adapter): it sketches as soon as high, finishes sooner
-and answers a note in about half the time. A four-board brief at medium was sketched in 32 s and
-finished in 3 min 44 s, each screen at full width. `artifacts.designAgent.effort` still sets any
-other level.
+canvases at the three levels were not visibly different, and medium sketches as soon as high,
+finishes sooner and answers a note in about half the time. A four-board brief at medium was
+sketched in 32 s and finished in 3 min 44 s, each screen at full width.
+
+Medium became the default on these numbers. After using it, the owner judged that Opus at high
+is the better Design agent and worth the wait, so high is the default again
+(`AgentAdapter.designEffort` on the Claude adapter). `artifacts.designAgent.effort` still sets
+any other level, and a user who set one keeps it.
 
 Each Design agent session's cost is now kept in the
 [`design_agent_usage` table](../../database/session-tables.md#design_agent_usage-table) and in
