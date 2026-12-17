@@ -26,6 +26,10 @@
  *      handlers default to "your own task" from `callerTaskId` alone, so a
  *      request that arrives without it makes every call without a `taskId`
  *      refuse as coming from no task.
+ *   4. It does the same for the four session read tools that take
+ *      `agent: "design"` with `taskId` left out. A registration that passes its
+ *      bare context makes each of them refuse the call its own parameter text
+ *      offers.
  */
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
@@ -36,11 +40,24 @@ vi.mock('electron', () => ({
 }));
 // The command handlers are the spies; `withProject` and `callHandler` between
 // the tool and the handler are the real ones.
-const { moveTaskHandler, pauseWorkflowHandler, reserveDevPortsHandler, checkDevPortsHandler } = vi.hoisted(() => ({
+const {
+  moveTaskHandler,
+  pauseWorkflowHandler,
+  reserveDevPortsHandler,
+  checkDevPortsHandler,
+  getTranscriptHandler,
+  getSessionFilesHandler,
+  getSessionEventsHandler,
+  getActivityIntervalsHandler,
+} = vi.hoisted(() => ({
   moveTaskHandler: vi.fn(),
   pauseWorkflowHandler: vi.fn(),
   reserveDevPortsHandler: vi.fn(),
   checkDevPortsHandler: vi.fn(),
+  getTranscriptHandler: vi.fn(),
+  getSessionFilesHandler: vi.fn(),
+  getSessionEventsHandler: vi.fn(),
+  getActivityIntervalsHandler: vi.fn(),
 }));
 vi.mock('../../src/main/agent/commands', () => ({
   commandHandlers: {
@@ -48,6 +65,10 @@ vi.mock('../../src/main/agent/commands', () => ({
     pause_workflow: pauseWorkflowHandler,
     reserve_dev_ports: reserveDevPortsHandler,
     check_dev_ports: checkDevPortsHandler,
+    get_transcript: getTranscriptHandler,
+    get_session_files: getSessionFilesHandler,
+    get_session_events: getSessionEventsHandler,
+    get_activity_intervals: getActivityIntervalsHandler,
   },
 }));
 vi.mock('../../src/main/agent/mcp-project-context', () => ({
@@ -124,6 +145,10 @@ describe('buildConfiguredMcpServer carries the request\'s caller session to the 
     pauseWorkflowHandler.mockReset();
     reserveDevPortsHandler.mockReset();
     checkDevPortsHandler.mockReset();
+    getTranscriptHandler.mockReset();
+    getSessionFilesHandler.mockReset();
+    getSessionEventsHandler.mockReset();
+    getActivityIntervalsHandler.mockReset();
   });
 
   function lastCall(handler: typeof moveTaskHandler): { params: Record<string, unknown>; context: Record<string, unknown> } {
@@ -213,5 +238,25 @@ describe('buildConfiguredMcpServer carries the request\'s caller session to the 
       expect(handler).toHaveBeenCalledTimes(1);
       expect(lastCall(handler).context.callerTaskId ?? null).toBeNull();
     });
+  });
+
+  // Red-green: hand any one of these tools its bare context in session-tools.ts
+  // and its case fails.
+  it.each([
+    { tool: 'kangentic_get_transcript', handler: getTranscriptHandler },
+    { tool: 'kangentic_get_session_files', handler: getSessionFilesHandler },
+    { tool: 'kangentic_get_session_events', handler: getSessionEventsHandler },
+    { tool: 'kangentic_get_activity_intervals', handler: getActivityIntervalsHandler },
+  ])('$tool puts the caller\'s task on the context for its own Design agent', async ({ tool, handler }) => {
+    handler.mockReturnValue({ success: true, message: 'ok', data: {} });
+    const client = await connect(browserFor(CALLER_SESSION_ID));
+
+    await client.callTool({ name: tool, arguments: { agent: 'design' } });
+
+    expect(handler).toHaveBeenCalledTimes(1);
+    const { params, context } = lastCall(handler);
+    expect(context).toMatchObject({ callerTaskId: CALLER_TASK_ID });
+    expect(params.agent).toBe('design');
+    expect(params.taskId ?? null).toBeNull();
   });
 });

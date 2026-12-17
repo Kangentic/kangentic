@@ -196,7 +196,7 @@ export function registerSessionTools(
       aroundUuid: aroundUuid ?? null,
       context: context ?? null,
       maxChars: maxChars ?? null,
-    }, ctx, 'Failed to get transcript')),
+    }, { ...ctx, callerTaskId }, 'Failed to get transcript')),
   );
 
   // --- kangentic_get_session_files ---
@@ -214,7 +214,7 @@ export function registerSessionTools(
       annotations: READ_ONLY_ANNOTATIONS,
     },
     async ({ taskId, sessionId, agent, sessionIndex, project }) => withProject(resolver, project, async (ctx) => {
-      const result = await runHandler('get_session_files', { taskId, sessionId, agent, sessionIndex }, ctx);
+      const result = await runHandler('get_session_files', { taskId, sessionId, agent, sessionIndex }, { ...ctx, callerTaskId });
       if (!result.success) {
         return { content: [{ type: 'text' as const, text: `Failed to get session files: ${result.error}` }], isError: true };
       }
@@ -240,7 +240,7 @@ export function registerSessionTools(
       annotations: READ_ONLY_ANNOTATIONS,
     },
     async ({ taskId, sessionId, agent, sessionIndex, tail, since, eventTypes, project }) => withProject(resolver, project, async (ctx) => {
-      const result = await runHandler('get_session_events', { taskId, sessionId, agent, sessionIndex, tail, since, eventTypes }, ctx);
+      const result = await runHandler('get_session_events', { taskId, sessionId, agent, sessionIndex, tail, since, eventTypes }, { ...ctx, callerTaskId });
       if (!result.success) {
         return { content: [{ type: 'text' as const, text: `Failed to get session events: ${result.error}` }], isError: true };
       }
@@ -262,7 +262,7 @@ export function registerSessionTools(
       annotations: READ_ONLY_ANNOTATIONS,
     },
     async ({ taskId, sessionId, agent, project }) => withProject(resolver, project, async (ctx) => {
-      const result = await runHandler('get_activity_intervals', { taskId, sessionId, agent }, ctx);
+      const result = await runHandler('get_activity_intervals', { taskId, sessionId, agent }, { ...ctx, callerTaskId });
       if (!result.success) {
         return { content: [{ type: 'text' as const, text: `Failed to get activity intervals: ${result.error}` }], isError: true };
       }
