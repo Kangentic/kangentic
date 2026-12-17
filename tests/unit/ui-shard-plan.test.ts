@@ -205,8 +205,8 @@ describe('ci.yml weights the web demo shards', () => {
     // (createTestGroups, parallelWithHooks), so with one at the top of this file the two shards
     // took 156 tests each whatever the weights said: 410 test-seconds against 812. The spec cannot
     // be imported here, since importing it declares its tests, so this reads its text.
-    // site-embed.spec.ts sits before it in the list with 160 quick tests, so a hook there would move
-    // the cut as far.
+    // site-embed.spec.ts sits before it in the list with many quick tests, so a hook there would
+    // move the cut as far.
     for (const specName of ['static-demo.spec.ts', 'site-embed.spec.ts']) {
       const demoSpec = fs.readFileSync(path.join(REPO_ROOT, 'tests', 'demo', specName), 'utf8');
       expect(demoSpec, `${specName} has a file-level hook`).not.toMatch(/^test\.(beforeAll|afterAll)\(/m);
