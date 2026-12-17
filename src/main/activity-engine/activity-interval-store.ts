@@ -2,6 +2,9 @@ import type Database from 'better-sqlite3';
 import type { ActivityReason, ActivityState } from '../../shared/types';
 import type { ActivityDisposition } from '../../shared/activity-engine/activity-state';
 
+/** Which of a task's agents an interval belongs to: its own agent, or its Design agent (#1497). */
+export type IntervalAgent = 'task' | 'design';
+
 /** A new activity-disposition interval to open. */
 export interface OpenIntervalInput {
   sessionId: string;
@@ -17,6 +20,8 @@ export interface OpenIntervalInput {
   startedMs: number;
   /** The activity reason's kind when the interval opened (`ActivityReason['kind']`), or null when not known. */
   reasonKind: ActivityReason['kind'] | null;
+  /** Which of the task's agents the session is, the task's own when absent. A Design agent's rows carry its real task id. */
+  agent?: IntervalAgent;
 }
 
 export interface SessionActivityInterval {
@@ -49,6 +54,8 @@ export interface SessionActivityInterval {
    * written before the column existed.
    */
   reasonKind: string | null;
+  /** Which of the task's agents the session is: 'task' on every row written before Design agents were recorded. */
+  agent: IntervalAgent;
 }
 
 interface ActivityIntervalRow {
@@ -67,6 +74,7 @@ interface ActivityIntervalRow {
   exit_trigger: string | null;
   recorded_at: string;
   reason_kind: string | null;
+  agent: string | null;
 }
 
 function toInterval(row: ActivityIntervalRow): SessionActivityInterval {
@@ -86,6 +94,7 @@ function toInterval(row: ActivityIntervalRow): SessionActivityInterval {
     exitTrigger: row.exit_trigger,
     recordedAt: row.recorded_at,
     reasonKind: row.reason_kind ?? null,
+    agent: row.agent === 'design' ? 'design' : 'task',
   };
 }
 
@@ -117,8 +126,8 @@ export class ActivityIntervalStore {
     this.db
       .prepare(
         `INSERT INTO session_activity_intervals
-           (session_id, task_id, disposition, state, previous_state, enter_trigger, started_ms, started_at, recorded_at, reason_kind)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           (session_id, task_id, disposition, state, previous_state, enter_trigger, started_ms, started_at, recorded_at, reason_kind, agent)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         input.sessionId,
@@ -131,6 +140,7 @@ export class ActivityIntervalStore {
         new Date(input.startedMs).toISOString(),
         recordedAt,
         input.reasonKind ?? null,
+        input.agent ?? 'task',
       );
   }
 
@@ -197,11 +207,11 @@ export class ActivityIntervalStore {
     return closed;
   }
 
-  /** A task's activity intervals (both dispositions), oldest first. */
-  getForTask(taskId: string): SessionActivityInterval[] {
+  /** One of a task's agents' activity intervals (both dispositions), oldest first: its own agent's unless told otherwise. */
+  getForTask(taskId: string, agent: IntervalAgent = 'task'): SessionActivityInterval[] {
     const rows = this.db
-      .prepare('SELECT * FROM session_activity_intervals WHERE task_id = ? ORDER BY started_ms ASC')
-      .all(taskId) as ActivityIntervalRow[];
+      .prepare('SELECT * FROM session_activity_intervals WHERE task_id = ? AND agent = ? ORDER BY started_ms ASC')
+      .all(taskId, agent) as ActivityIntervalRow[];
     return rows.map(toInterval);
   }
 
@@ -248,7 +258,8 @@ export class ActivityIntervalStore {
     waitingMs: number;
     sessionsCovered: number;
   } {
-    const clauses = ['duration_ms IS NOT NULL'];
+    // Task agents only: a Design agent's drawing turns stay off the tile, as its tokens stay off the task.
+    const clauses = ['duration_ms IS NOT NULL', "agent = 'task'"];
     const params: number[] = [];
     if (sinceMs !== null) {
       clauses.push('started_ms >= ?');

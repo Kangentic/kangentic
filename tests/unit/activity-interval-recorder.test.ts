@@ -24,7 +24,7 @@ interface FakeTransitionRecord {
 }
 
 class FakeSessionManager extends EventEmitter {
-  session: { transient?: boolean } | undefined = { transient: false };
+  session: { transient?: boolean; designAgentFor?: string | null } | undefined = { transient: false };
   projectId: string | undefined = 'project-1';
   taskId: string | undefined = 'task-1';
   recentTransitions: FakeTransitionRecord[] = [];
@@ -120,6 +120,14 @@ describe('ActivityIntervalRecorder', () => {
       expect(storeHandle.closeOpenInterval).toHaveBeenCalledWith('sess-1', expect.any(Number), 'session-removed');
     });
 
+    it('closes a Design agent\'s interval on its removal, which lands before its exit (#1497)', () => {
+      buildRecorder();
+
+      sessionManager.emit('session-removed', 'sess-design', { ...removedRow, id: 'sess-design', transient: true, designAgentFor: 'task-1' });
+
+      expect(storeHandle.closeOpenInterval).toHaveBeenCalledWith('sess-design', expect.any(Number), 'session-removed');
+    });
+
     it('skips a transient (Command Terminal) session removal', () => {
       buildRecorder();
 
@@ -196,6 +204,7 @@ describe('ActivityIntervalRecorder', () => {
     expect(storeHandle.openInterval).toHaveBeenCalledWith(
       {
         sessionId: 'sess-1',
+        agent: 'task',
         taskId: 'task-1',
         disposition: 'idle',
         state: 'idle',
@@ -206,6 +215,38 @@ describe('ActivityIntervalRecorder', () => {
       },
       '2026-07-22T00:00:00.000Z',
     );
+  });
+
+  describe('a task\'s Design agent (#1497)', () => {
+    it('records its turns under the real task id, as agent "design", not the made-up id it runs under', () => {
+      buildRecorder();
+      sessionManager.session = { transient: true, designAgentFor: 'task-real' } as FakeSessionManager['session'];
+      sessionManager.taskId = 'design-made-up-id';
+      sessionManager.recentTransitions = [
+        { ts: 5000, from: 'idle', to: 'thinking', reasonKind: 'turn-active', trigger: 'event:prompt' },
+      ];
+
+      sessionManager.emit('activity', 'sess-design', 'thinking', { kind: 'turn-active' } satisfies ActivityReason);
+
+      expect(storeHandle.openInterval).toHaveBeenCalledTimes(1);
+      expect(storeHandle.openInterval).toHaveBeenCalledWith(
+        expect.objectContaining({ sessionId: 'sess-design', taskId: 'task-real', agent: 'design', disposition: 'active' }),
+        expect.any(String),
+      );
+    });
+
+    it('still records nothing for a Command Terminal, the other transient session', () => {
+      buildRecorder();
+      sessionManager.session = { transient: true };
+      sessionManager.recentTransitions = [
+        { ts: 5000, from: 'idle', to: 'thinking', reasonKind: 'turn-active', trigger: 'event:prompt' },
+      ];
+
+      sessionManager.emit('activity', 'sess-cmd', 'thinking', { kind: 'turn-active' } satisfies ActivityReason);
+
+      expect(storeHandle.openInterval).not.toHaveBeenCalled();
+      expect(storeHandle.closeOpenInterval).not.toHaveBeenCalled();
+    });
   });
 
   it('leaving a park (idle -> thinking) closes the "idle" interval and opens an "active" one', () => {
@@ -220,6 +261,7 @@ describe('ActivityIntervalRecorder', () => {
     expect(storeHandle.openInterval).toHaveBeenCalledWith(
       {
         sessionId: 'sess-1',
+        agent: 'task',
         taskId: 'task-1',
         disposition: 'active',
         state: 'thinking',
@@ -247,6 +289,7 @@ describe('ActivityIntervalRecorder', () => {
       expect(storeHandle.openInterval).toHaveBeenCalledWith(
         {
           sessionId: 'sess-1',
+          agent: 'task',
           taskId: 'task-1',
           disposition: 'active',
           state: 'thinking',

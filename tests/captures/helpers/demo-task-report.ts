@@ -254,7 +254,7 @@ function activityIntervals(): SessionActivityInterval[] {
   return PHASES.flatMap((phase, phaseIndex) => ACTIVITY_BY_PHASE[phaseIndex].map(([kind, startMs, endMs]): SessionActivityInterval => {
     const state: ActivityState = kind === 'active' ? 'thinking' : kind === 'approval' ? 'permission' : 'idle';
     return {
-      id: nextId++, sessionId: phase.recordId, taskId: DEMO_COMPLETED_TASK_ID,
+      id: nextId++, sessionId: phase.recordId, taskId: DEMO_COMPLETED_TASK_ID, agent: 'task',
       disposition: kind === 'active' ? 'active' : 'idle', state, previousState: kind === 'active' ? 'idle' : 'thinking',
       enterTrigger: kind === 'active' ? 'event:prompt' : 'event:idle',
       startedMs: ANCHOR_MS + startMs, startedAt: timestampAt(startMs),

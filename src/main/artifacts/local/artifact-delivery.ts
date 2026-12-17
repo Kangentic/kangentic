@@ -229,6 +229,11 @@ export function sendArtifactMessage(context: IpcContext, scope: ArtifactDelivery
   return inDeliveryOrder(scope.projectId, scope.taskId, () => deliverArtifactMessage(context, scope, rawInput));
 }
 
+/** Whether a delivery to the task's agent is still on its way: waiting its turn, starting the agent, or pasting. */
+export function deliveryInFlight(projectId: string, taskId: string): boolean {
+  return lastDelivery.has(`${projectId}:${taskId}`);
+}
+
 /** Run `deliver` after every delivery asked for before it on the task, a Publish's paste included. */
 export function inDeliveryOrder<T>(projectId: string, taskId: string, deliver: () => Promise<T>): Promise<T> {
   const key = `${projectId}:${taskId}`;

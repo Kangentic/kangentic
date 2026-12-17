@@ -14,12 +14,12 @@ import type { IpcContext } from '../ipc/ipc-context';
 import { RefusalError } from '../../shared/error-reporting/refusal';
 import { designGuideText } from '../../shared/artifacts/design-guide';
 import { getProjectRepos } from '../ipc/helpers/project-repos';
-import { designAgentIsSet, designAgentIsUp, designAgentSessionFor } from './design-agent';
+import { designAgentIsSet, designAgentIsUp, designAgentSessionFor, designAgentStarting, liveDesignAgentSessionId } from './design-agent';
 import { designAgentBrief, forgetBriefing } from './design-agent-prompt';
 import { guideDelivery } from './design-guide-delivery';
 import { DESIGN_SEND_REFUSALS } from './design-roles';
 import { closeTaskBuilds } from './local/artifact-builds';
-import { guideConversationOf, inDeliveryOrder } from './local/artifact-delivery';
+import { deliveryInFlight, guideConversationOf, inDeliveryOrder } from './local/artifact-delivery';
 import { buildBriefMessage } from './local/artifact-messages';
 import { designKitLineFor } from './local/design-kit';
 
@@ -40,6 +40,14 @@ export interface DesignAgentGateway {
   refusal(projectId: string, taskId: string): string | null;
   /** Whether it is running and past its start, so a message goes in now. */
   isUp(taskId: string): boolean;
+  /** Its running session's id, or null when none runs (#1497). */
+  liveSession(taskId: string): string | null;
+  /**
+   * Whether a start or a message is on its way to it: a start in progress, or a
+   * delivery the Artifacts view or a send asked for that has not been pasted.
+   * A wait for its turn keeps waiting while this holds.
+   */
+  arriving(projectId: string, taskId: string): boolean;
   /**
    * Paste one message into the task's Design agent, after every delivery asked for before it on
    * the task. The agent is started when none runs, and `paste` runs once it is at its input box.
@@ -65,6 +73,8 @@ export function designAgentGateway(context: IpcContext): DesignAgentGateway {
     isSet: (projectId) => designAgentIsSet(context, projectId),
     refusal: (projectId, taskId) => sendRefusal(context, projectId, taskId),
     isUp: (taskId) => designAgentIsUp(context, taskId),
+    liveSession: (taskId) => liveDesignAgentSessionId(context, taskId),
+    arriving: (projectId, taskId) => designAgentStarting(taskId) || deliveryInFlight(projectId, taskId),
     deliver: (target, paste) => inDeliveryOrder(target.projectId, target.taskId, async () => {
       const sessionId = await designAgentSessionFor(context, target.projectId, target.taskId, 'send');
       if (!sessionId) throw new RefusalError(DESIGN_SEND_REFUSALS.noneSet);

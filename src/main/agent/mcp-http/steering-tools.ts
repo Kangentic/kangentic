@@ -18,6 +18,7 @@ import {
 } from '../../artifacts/design-roles';
 import { resolveCallerTaskId } from './caller-task';
 import { mcpToolReporter } from './tool-reporting';
+import type { TurnWaitEngine } from './turn-wait';
 
 /**
  * Steering tools: the write side of the session surface.
@@ -65,6 +66,8 @@ export interface SteeringToolDependencies {
    * any consumer of the legacy two-segment URL. Never required.
    */
   callerSessionId?: string;
+  /** The activity engine's reads, for `kangentic_wait_for_turn` (#1497). Absent only in tests. */
+  engine?: TurnWaitEngine;
 }
 
 function errorResult(text: string): McpToolResult {

@@ -117,7 +117,7 @@ export interface SessionSendSessionManager {
 
 /** The slice of `TerminalSubmit` this module needs. */
 export interface SessionSendTerminalSubmit {
-  submitContent(sessionId: string, text: string, opts?: { source?: string; automated?: boolean; clearanceTimeoutMs?: number }): Promise<void>;
+  submitContent(sessionId: string, text: string, opts?: { source?: string; automated?: boolean; clearanceTimeoutMs?: number; onEntered?: () => void }): Promise<void>;
 }
 
 export interface SessionSendDependencies {
@@ -134,6 +134,22 @@ export interface SessionSendCoordinator {
    * the database with held rows instead of a PTY with turns.
    */
   reserveHoldSlot(taskId: string): boolean;
+  /**
+   * How many messages for a session have not landed yet: held for its next idle
+   * (`deliverWhen: 'idle'`), or waiting for or inside their paste. An idle turn
+   * end with one of these is followed by the next turn, so `kangentic_wait_for_turn`
+   * keeps waiting (#1497).
+   */
+  pendingFor(sessionId: string): number;
+  /**
+   * Epoch ms the Enter of the last message pasted into a session went in
+   * (`PasteOptions.onEntered`), or null. Its turn starts after it, so a turn
+   * that ended before it is an older turn: in the gap between the paste and the
+   * agent showing as working, the agent still reads idle with nothing pending.
+   * The Enter, not the paste's resolve: the resolve waits for proof the agent
+   * submitted, and a short turn can end before it (#1497).
+   */
+  lastEnteredAt(sessionId: string): number | null;
   /** Detach the SessionManager listeners. Called on server shutdown. */
   dispose(): void;
   /** @internal Test-only view of the tracked-map sizes, to assert they drain. */
@@ -218,6 +234,8 @@ export function createSessionSendCoordinator(
   >();
   /** Last time a refusal row was written per `${sessionId}:${reason}`, for dedupe. */
   const refusalNotices = new Map<string, number>();
+  /** When the Enter of the last paste into each session went in, for `lastEnteredAt`. */
+  const enteredAt = new Map<string, number>();
 
   function runSerialized(sessionId: string, task: () => Promise<void>): Promise<void> {
     let queue = deliveryQueues.get(sessionId);
@@ -249,7 +267,14 @@ export function createSessionSendCoordinator(
    * caller waiting and holds for as long as the target needs.
    */
   function deliver(sessionId: string, text: string, clearanceTimeoutMs?: number): Promise<void> {
-    return runSerialized(sessionId, () => terminalSubmit.submitContent(sessionId, text, { source: 'mcp', automated: true, clearanceTimeoutMs }));
+    return runSerialized(sessionId, async () => {
+      await terminalSubmit.submitContent(sessionId, text, {
+        source: 'mcp',
+        automated: true,
+        clearanceTimeoutMs,
+        onEntered: () => enteredAt.set(sessionId, Date.now()),
+      });
+    });
   }
 
   /**
@@ -313,6 +338,7 @@ export function createSessionSendCoordinator(
     }
     hopDepths.delete(sessionId);
     sendWindows.delete(sessionId);
+    enteredAt.delete(sessionId);
     for (const key of [...refusalNotices.keys()]) {
       if (key.startsWith(`${sessionId}:`)) refusalNotices.delete(key);
     }
@@ -519,6 +545,16 @@ export function createSessionSendCoordinator(
       return reserveSendSlot(`task:${taskId}`);
     },
 
+    pendingFor(sessionId: string): number {
+      const held = pendingDeliveries.get(sessionId)?.length ?? 0;
+      const queue = deliveryQueues.get(sessionId);
+      return held + (queue ? queue.size + queue.pending : 0);
+    },
+
+    lastEnteredAt(sessionId: string): number | null {
+      return enteredAt.get(sessionId) ?? null;
+    },
+
     dispose(): void {
       sessionManager.off('activity', onActivity);
       sessionManager.off('exit', onExit);
@@ -527,6 +563,7 @@ export function createSessionSendCoordinator(
       sendWindows.clear();
       deliveryQueues.clear();
       refusalNotices.clear();
+      enteredAt.clear();
     },
 
     _stateSizesForTesting() {

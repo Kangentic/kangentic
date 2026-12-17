@@ -308,6 +308,21 @@ counts once and the Route legend adds up to the lane drawn above it. A run's own
 session's full time. A task with no closed interval (one from before
 2026-07-23) reports `activity: null`, and the view falls back to Agent runtime.
 
+The recorder skips transient sessions (a Command Terminal, a workflow's own agent) with one
+exception: a task's Design agent (#1497). It runs transient under a made-up task id, so its rows
+are written under the real task's id (`session.designAgentFor`) with `agent = 'design'`, and every
+other row carries `agent = 'task'`. `getForTask` reads one agent at a time and `getActivityTotals`
+reads only `'task'` rows, so a Design agent's time reaches neither the Usage page nor the task
+report; `kangentic_get_activity_intervals` reads it with `agent: "design"`. A Design agent's end
+removes its registry row before its exit lands, so the `session-removed` edge is what closes its
+open interval.
+
+`kangentic_wait_for_turn` (`src/main/agent/mcp-http/turn-wait.ts`) reads the live engine rather
+than this ledger: the activity cache for the state, and the transition ring in
+`getActivityStatsSnapshot` for when the last turn ended, so an agent idle since before the caller's
+message does not read as finished. See
+[Session tools](../../integrations/mcp-server/session-tools.md#kangentic_wait_for_turn).
+
 A quit or a crash leaves the interval it was in open (`ended_ms IS NULL`). Overnight, such rows
 read as agents still waiting hours after their sessions had ended. So the first open of a project
 in a launch closes them (`ActivityIntervalStore.closeIntervalsLeftOpen`, called from

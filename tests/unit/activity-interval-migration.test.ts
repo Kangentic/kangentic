@@ -48,6 +48,7 @@ const EXPECTED_COLUMNS: Array<{ name: string; notnull: number }> = [
   { name: 'exit_trigger', notnull: 0 },
   { name: 'recorded_at', notnull: 1 },
   { name: 'reason_kind', notnull: 0 },
+  { name: 'agent', notnull: 1 },
 ];
 
 const EXPECTED_INDEXES = [
@@ -215,5 +216,42 @@ describe('runProjectMigrations - session_activity_intervals', () => {
 
     const sessionOneIntervals = store.getForSession('session-1');
     expect(sessionOneIntervals.map((interval) => interval.startedMs)).toEqual([3_000, 5_000]);
+  });
+
+  // #1497: a Design agent's rows sit under the real task id, told apart by `agent`.
+  it('keeps a task\'s Design agent rows apart: getForTask reads one agent, and the Usage totals read only the task\'s own', () => {
+    const store = new ActivityIntervalStore(db);
+    store.openInterval(idleInput({ sessionId: 'task-session', disposition: 'active', state: 'thinking', startedMs: 1_000 }), '2026-12-17T00:00:00.000Z');
+    store.closeOpenInterval('task-session', 4_000, 'event:idle');
+    store.openInterval(idleInput({ sessionId: 'design-session', agent: 'design', disposition: 'active', state: 'thinking', startedMs: 2_000 }), '2026-12-17T00:00:00.000Z');
+    store.closeOpenInterval('design-session', 12_000, 'event:idle');
+
+    expect(store.getForTask('task-1').map((interval) => interval.sessionId)).toEqual(['task-session']);
+    expect(store.getForTask('task-1', 'design').map((interval) => [interval.sessionId, interval.agent])).toEqual([['design-session', 'design']]);
+    expect(store.getForSession('design-session')[0].agent).toBe('design');
+
+    const totals = store.getActivityTotals(0, 100_000);
+    expect(totals.activeMs).toBe(3_000);
+    expect(totals.sessionsCovered).toBe(1);
+  });
+
+  it('adds agent to a table created before it, reading old rows as the task\'s own agent', () => {
+    const legacy = new Database(':memory:');
+    try {
+      runProjectMigrations(legacy);
+      legacy.exec('ALTER TABLE session_activity_intervals DROP COLUMN agent');
+      legacy.prepare(
+        `INSERT INTO session_activity_intervals (session_id, task_id, disposition, state, previous_state, enter_trigger, started_ms, started_at, recorded_at)
+         VALUES ('old', 'task-1', 'active', 'thinking', 'idle', 'event:prompt', 1, '1970-01-01T00:00:00.001Z', '2026-11-01T00:00:00.000Z')`,
+      ).run();
+
+      runProjectMigrations(legacy);
+
+      const store = new ActivityIntervalStore(legacy);
+      expect(store.getForSession('old')[0].agent).toBe('task');
+      expect(store.getForTask('task-1')).toHaveLength(1);
+    } finally {
+      legacy.close();
+    }
   });
 });

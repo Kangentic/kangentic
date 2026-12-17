@@ -42,16 +42,21 @@ function row(overrides: Partial<FakeIntervalRow> = {}): FakeIntervalRow {
 function createDb(options: {
   intervalsByTask?: Record<string, FakeIntervalRow[]>;
   intervalsBySession?: Record<string, FakeIntervalRow[]>;
+  /** A task's Design agent rows, which the store reads with `agent = 'design'` (#1497). */
+  designIntervalsByTask?: Record<string, FakeIntervalRow[]>;
   tasks?: Array<{ id: string; display_id: number; title: string }>;
 }) {
   const intervalsByTask = options.intervalsByTask ?? {};
+  const designIntervalsByTask = options.designIntervalsByTask ?? {};
   const intervalsBySession = options.intervalsBySession ?? {};
   const tasks = options.tasks ?? [];
 
   return {
     prepare: vi.fn((sql: string) => {
       if (sql.includes('FROM session_activity_intervals') && sql.includes('WHERE task_id = ?')) {
-        return { all: vi.fn((taskId: string) => intervalsByTask[taskId] ?? []) };
+        return {
+          all: vi.fn((taskId: string, agent?: string) => (agent === 'design' ? designIntervalsByTask : intervalsByTask)[taskId] ?? []),
+        };
       }
       if (sql.includes('FROM session_activity_intervals') && sql.includes('WHERE session_id = ?')) {
         return { all: vi.fn((sessionId: string) => intervalsBySession[sessionId] ?? []) };
@@ -90,6 +95,43 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+});
+
+describe('handleGetActivityIntervals: a task\'s Design agent (#1497)', () => {
+  const tasks = [{ id: 'task-uuid-1', display_id: 42, title: 'Draw the board' }];
+  const designRows = [
+    row({ id: 7, session_id: 'sess-design', disposition: 'active', state: 'thinking', duration_ms: 9000 }),
+    row({ id: 8, session_id: 'sess-design', disposition: 'idle', state: 'idle', ended_ms: null, ended_at: null, duration_ms: null, started_ms: 50_000 }),
+  ];
+
+  it('reads the Design agent\'s rows with agent "design", open interval included', () => {
+    const db = createDb({ tasks, designIntervalsByTask: { 'task-uuid-1': designRows } });
+    const result = handleGetActivityIntervals({ taskId: '42', agent: 'design' }, createContext(db)) as { success: boolean; message: string; data: Record<string, unknown> };
+
+    expect(result.success).toBe(true);
+    expect(result.message).toContain('the Design agent of task task-uuid-1');
+    expect(result.data.agent).toBe('design');
+    expect(result.data.totals).toEqual({ activeMs: 9000, idleMs: 0 });
+    expect(result.data.openIntervals).toEqual([expect.objectContaining({ sessionId: 'sess-design', disposition: 'idle' })]);
+  });
+
+  it('with agent "design" and no taskId, reads the caller\'s own task', () => {
+    const db = createDb({ tasks, designIntervalsByTask: { 'task-uuid-1': designRows } });
+    const context = { ...createContext(db), callerTaskId: 'task-uuid-1' };
+    const result = handleGetActivityIntervals({ agent: 'design' }, context) as { success: boolean; data: { intervals: unknown[] } };
+
+    expect(result.success).toBe(true);
+    expect(result.data.intervals).toHaveLength(2);
+  });
+
+  it('the task\'s own read leaves Design rows out, and says to pass agent "design" when only they exist', () => {
+    const db = createDb({ tasks, designIntervalsByTask: { 'task-uuid-1': designRows } });
+    const result = handleGetActivityIntervals({ taskId: '42' }, createContext(db)) as { success: boolean; message: string; data: Record<string, unknown> };
+
+    expect(result.data.intervals).toEqual([]);
+    expect(result.message).toContain('pass agent "design"');
+    expect(result.data.note).toContain('agent "design"');
+  });
 });
 
 describe('handleGetActivityIntervals', () => {
