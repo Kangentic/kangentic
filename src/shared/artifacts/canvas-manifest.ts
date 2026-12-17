@@ -40,8 +40,8 @@ export interface CanvasBoard {
   fidelity?: 'wireframe';
 }
 
-/** The fidelities a board may name in canvas.json. */
-export const BOARD_FIDELITIES = ['wireframe', 'real'] as const;
+/** The fidelities a board may name in canvas.json. Only `wireframe` is kept on `CanvasBoard`. */
+const BOARD_FIDELITIES = ['wireframe', 'real'] as const;
 
 export interface CanvasManifest {
   boards: CanvasBoard[];

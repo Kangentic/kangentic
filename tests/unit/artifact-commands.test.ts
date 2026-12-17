@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { runProjectMigrations } from '../../src/main/db/migrations/project-schema';
 import { SwimlaneRepository } from '../../src/main/db/repositories/swimlane-repository';
 import { TaskRepository } from '../../src/main/db/repositories/task-repository';
-import { handleArtifactDelete, handleArtifactList, handleArtifactOpen, handleArtifactOriginal, handleArtifactPicture, handleArtifactRead, handleArtifactRename, handleArtifactSave, localArtifactsMoveRefusal, MAX_CARD_NAME_LENGTH } from '../../src/main/agent/commands/artifact-commands';
+import { handleArtifactDelete, handleArtifactKit, handleArtifactList, handleArtifactOpen, handleArtifactOriginal, handleArtifactPicture, handleArtifactRead, handleArtifactRename, handleArtifactSave, localArtifactsMoveRefusal, MAX_CARD_NAME_LENGTH } from '../../src/main/agent/commands/artifact-commands';
 import { closeArtifactsView } from '../../src/main/artifacts/artifacts-view-state';
 import { artifactPicture, draftPicture, PictureCaptureFailed, PictureSelectorMiss } from '../../src/main/artifacts/local/artifact-still';
 import { closeArtifactServer } from '../../src/main/artifacts/local/artifact-server';
@@ -24,6 +24,7 @@ import { linkBoardManifest } from '../../src/main/artifacts/local/artifact-origi
 import { MAX_ARTIFACT_FILE_BYTES, MAX_ARTIFACT_VERSION_BYTES } from '../../src/shared/artifacts/local-artifacts';
 import { MAX_BOARD_TITLE_LENGTH } from '../../src/shared/artifacts/canvas-manifest';
 import { agentPathsForProject } from '../../src/main/remote/host-paths';
+import { MAX_KIT_FRAGMENTS, type PageKit } from '../../src/main/artifacts/local/page-serializer';
 import type { CommandContext } from '../../src/main/agent/commands/types';
 import type { LocalArtifactsChangedEvent, Task } from '../../src/shared/types';
 
@@ -436,6 +437,29 @@ describe('local artifact MCP handlers', () => {
       expect((await handleArtifactSave({ path: writeCanvas('short', 'Pricing'), name: 'Card links review' }, context)).success).toBe(true);
     });
 
+    it('puts the canvas sheet in the drawing folder beside a screenshot Original, which is no board', async () => {
+      const picture = path.join(root, 'home-screen.png');
+      fs.writeFileSync(picture, Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+      const answer = await handleArtifactOriginal({ path: picture }, makeContext(db, projectPath, task.id));
+      expect(answer.success).toBe(true);
+      const { drawingFolder } = answer.data as { drawingFolder: string };
+      expect(fs.readdirSync(drawingFolder)).toEqual(['kangentic-canvas.css']);
+    });
+
+    it('still saves the Original when the canvas sheet cannot be written, and says nothing of it', async () => {
+      // A file where the drawings folder belongs, so nothing can be written under it.
+      fs.mkdirSync(path.join(projectPath, '.kangentic'), { recursive: true });
+      fs.writeFileSync(path.join(projectPath, '.kangentic', 'drawings'), 'not a folder');
+      const picture = path.join(root, 'home-screen.png');
+      fs.writeFileSync(picture, Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+      const answer = await handleArtifactOriginal({ path: picture }, makeContext(db, projectPath, task.id));
+      expect(answer.success).toBe(true);
+      expect(answer.error).toBeUndefined();
+      const { folder } = answer.data as { folder: string };
+      expect(fs.existsSync(path.join(folder, 'home-screen.png'))).toBe(true);
+      expect(new TaskRepository(db).getById(task.id)?.local_artifacts).toHaveLength(1);
+    });
+
     describe('with artifactId: another screen of a canvas the agent already has (#1448)', () => {
       // The manifest is the pane capture's own producer's (pane-original.ts), so a drift in its shape fails here.
       const CAPTURED_SCREEN = {
@@ -506,6 +530,23 @@ describe('local artifact MCP handlers', () => {
         expect((await handleArtifactOriginal({ artifactId }, makeContext(db, projectPath, task.id))).error).toContain('Browser pane');
         expect(fs.readdirSync(drawingFolder)).toEqual(['Checkout.html']);
         expect(new TaskRepository(db).getById(task.id)?.local_artifacts).toHaveLength(1);
+      });
+
+      it('writes no canvas sheet when the capture is refused for a file name the drawing already has', async () => {
+        const context: CommandContext = { ...makeContext(db, projectPath, task.id), capturedOriginal: CAPTURED_SCREEN };
+        const artifactId = await savedCanvas(context);
+        const drawingFolder = path.join(projectPath, '.kangentic', 'drawings', task.id);
+        fs.mkdirSync(drawingFolder, { recursive: true });
+        fs.writeFileSync(path.join(drawingFolder, 'checkout.html'), '<h1>Drawn already</h1>');
+
+        const refused = await handleArtifactOriginal({ artifactId }, context);
+        expect(refused.success).toBe(false);
+        expect(fs.existsSync(path.join(drawingFolder, 'kangentic-canvas.css'))).toBe(false);
+
+        // Control: a capture that lands puts the sheet beside its board.
+        const landed = await handleArtifactOriginal({ artifactId, name: 'Checkout again' }, context);
+        expect(landed.success).toBe(true);
+        expect(fs.existsSync(path.join(drawingFolder, 'kangentic-canvas.css'))).toBe(true);
       });
 
       it('names the file from the title: screen for a title with no Latin letter, and a stem of 60 characters with no trailing dash', async () => {
@@ -624,6 +665,121 @@ describe('local artifact MCP handlers', () => {
       } finally {
         saveOriginal.mockRestore();
       }
+    });
+  });
+
+  describe('handleArtifactKit (#1488)', () => {
+    const KIT_URL = 'http://localhost:3000/settings';
+    const STYLES = '/* KIT-STYLES-MARKER */\nbody { color: red; }\n';
+    const kitOf = (overrides: Partial<PageKit> = {}): PageKit => ({
+      styles: STYLES,
+      page: '<html><body>THE-PAGE</body></html>',
+      fragments: [],
+      assets: new Map<string, Buffer>(),
+      ...overrides,
+    });
+    const designKitFolder = (): string => path.join(projectPath, '.kangentic', 'design-kit');
+    const drawingFolderOf = (): string => path.join(projectPath, '.kangentic', 'drawings', task.id);
+    const kitContext = (capturedKit: CommandContext['capturedKit']): CommandContext => ({ ...makeContext(db, projectPath, task.id), capturedKit });
+
+    it('asks for the page in the Browser pane when nothing was captured, and writes nothing', async () => {
+      const answer = await handleArtifactKit({ picks: [] }, kitContext(undefined));
+      expect(answer.success).toBe(false);
+      expect(answer.error).toContain('Browser pane');
+      expect(answer.error).not.toContain('last captured');
+      expect(fs.existsSync(designKitFolder())).toBe(false);
+      expect(fs.existsSync(drawingFolderOf())).toBe(false);
+    });
+
+    it('answers a capture that failed with the reason and where the kit was last captured, leaving the kit as it was', async () => {
+      const first = await handleArtifactKit({ picks: [] }, kitContext({ ok: true, url: KIT_URL, kit: kitOf() }));
+      expect(first.success).toBe(true);
+      const record = fs.readFileSync(path.join(designKitFolder(), 'kit.json'), 'utf8');
+      const styles = fs.readFileSync(path.join(designKitFolder(), 'styles.css'), 'utf8');
+
+      const failed = await handleArtifactKit({ picks: [] }, kitContext({ ok: false, detail: 'The page in the Browser pane could not be read.' }));
+
+      expect(failed.success).toBe(false);
+      expect(failed.error).toBe(`The page in the Browser pane could not be read. The project's kit was last captured from ${KIT_URL}.`);
+      expect(fs.readFileSync(path.join(designKitFolder(), 'kit.json'), 'utf8')).toBe(record);
+      expect(fs.readFileSync(path.join(designKitFolder(), 'styles.css'), 'utf8')).toBe(styles);
+    });
+
+    it('copies the kit into the drawing folder and answers with an index of paths and sizes, never the stylesheet', async () => {
+      const fontBytes = Buffer.from([1, 2, 3, 4]);
+      const kit = kitOf({ fragments: ['<div class="card">CARD-MARKUP</div>'], assets: new Map([['font.woff2', fontBytes]]) });
+      const answer = await handleArtifactKit({ picks: [{ name: 'task-card', selector: '.card' }] }, kitContext({ ok: true, url: KIT_URL, kit }));
+
+      expect(answer.success).toBe(true);
+      const drawingFolder = drawingFolderOf();
+      expect(fs.readFileSync(path.join(drawingFolder, 'kit', 'styles.css'), 'utf8')).toBe(STYLES);
+      expect(fs.readFileSync(path.join(drawingFolder, 'kit', 'assets', 'font.woff2'))).toEqual(fontBytes);
+      expect(fs.readFileSync(path.join(drawingFolder, 'kit-markup', 'pages', 'settings.html'), 'utf8')).toBe(kit.page);
+      expect(fs.readFileSync(path.join(drawingFolder, 'kit-markup', 'fragments', 'task-card.html'), 'utf8')).toContain('CARD-MARKUP');
+      expect(fs.existsSync(path.join(drawingFolder, 'kangentic-canvas.css'))).toBe(true);
+
+      expect(answer.message).toContain(`kit/styles.css (${Buffer.byteLength(STYLES)} B)`);
+      expect(answer.message).toContain('kit-markup/pages/settings.html (');
+      expect(answer.message).toContain('kit-markup/fragments/task-card.html (');
+      expect(answer.message).toContain(drawingFolder);
+      expect(answer.message).not.toContain('KIT-STYLES-MARKER');
+      expect(answer.message).not.toContain('THE-PAGE');
+      expect(answer.message).not.toContain('CARD-MARKUP');
+      expect(answer.data).toMatchObject({ drawingFolder, url: KIT_URL, location: 'local' });
+    });
+
+    it('drops a pick that is not an object with a name and a selector, and takes the rest', async () => {
+      const kit = kitOf({ fragments: ['<div>ONLY-ONE</div>'] });
+      const picks = ['task-card', null, { name: 'no-selector' }, { selector: '.no-name' }, { name: 'task-card', selector: '.card' }];
+
+      const answer = await handleArtifactKit({ picks }, kitContext({ ok: true, url: KIT_URL, kit }));
+
+      expect(answer.success, answer.error).toBe(true);
+      expect(fs.readdirSync(path.join(drawingFolderOf(), 'kit-markup', 'fragments'))).toEqual(['task-card.html']);
+    });
+
+    it.each(['../x', 'con', 'Card', 'a b', ''])('refuses a fragment named %j, writing nothing', async (name) => {
+      const answer = await handleArtifactKit({ picks: [{ name, selector: '.card' }] }, kitContext({ ok: true, url: KIT_URL, kit: kitOf({ fragments: ['<div></div>'] }) }));
+
+      expect(answer.success).toBe(false);
+      expect(answer.error).toContain('is not a fragment name');
+      expect(fs.existsSync(designKitFolder())).toBe(false);
+      expect(fs.existsSync(drawingFolderOf())).toBe(false);
+    });
+
+    it('refuses more fragments than one capture may take, writing nothing', async () => {
+      const picks = Array.from({ length: MAX_KIT_FRAGMENTS + 1 }, (_unused, index) => ({ name: `part-${index}`, selector: '.x' }));
+      const answer = await handleArtifactKit({ picks }, kitContext({ ok: true, url: KIT_URL, kit: kitOf() }));
+
+      expect(answer.success).toBe(false);
+      expect(answer.error).toContain(`at most ${MAX_KIT_FRAGMENTS}`);
+      expect(fs.existsSync(designKitFolder())).toBe(false);
+
+      // Control: the limit itself is taken.
+      const atLimit = await handleArtifactKit({ picks: picks.slice(0, MAX_KIT_FRAGMENTS) }, kitContext({ ok: true, url: KIT_URL, kit: kitOf() }));
+      expect(atLimit.success, atLimit.error).toBe(true);
+    });
+  });
+
+  describe('saving a drawing folder that holds the design kit (#1488)', () => {
+    it('saves the kit files a board names, copied by path with their bytes intact, and leaves out the ones none does', async () => {
+      const folder = path.join(root, 'kit-drawing');
+      fs.mkdirSync(path.join(folder, 'kit', 'assets'), { recursive: true });
+      fs.writeFileSync(path.join(folder, 'canvas.json'), JSON.stringify({ boards: [{ file: 'board.html', title: 'Settings', width: 1280 }] }));
+      fs.writeFileSync(path.join(folder, 'board.html'), '<link rel="stylesheet" href="kit/styles.css"><img src="kit/assets/used.png">');
+      fs.writeFileSync(path.join(folder, 'kit', 'styles.css'), 'body { margin: 0; }');
+      const usedBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0xff, 0x10]);
+      fs.writeFileSync(path.join(folder, 'kit', 'assets', 'used.png'), usedBytes);
+      fs.writeFileSync(path.join(folder, 'kit', 'assets', 'unused.png'), Buffer.from([1, 2, 3]));
+
+      const answer = await handleArtifactSave({ path: folder, name: 'Settings page' }, makeContext(db, projectPath, task.id));
+
+      expect(answer.success, answer.error).toBe(true);
+      const { artifactId } = answer.data as { artifactId: string };
+      const saved = path.join(projectPath, '.kangentic', 'artifacts', task.id, artifactId, 'v1', 'kit');
+      expect(fs.readFileSync(path.join(saved, 'assets', 'used.png'))).toEqual(usedBytes);
+      expect(fs.existsSync(path.join(saved, 'assets', 'unused.png'))).toBe(false);
+      expect(fs.readFileSync(path.join(saved, 'styles.css'), 'utf8')).toBe('body { margin: 0; }');
     });
   });
 

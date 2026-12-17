@@ -5,11 +5,10 @@
  * every wireframe looked different from project to project.
  *
  * `kangentic_artifact_original`, `kangentic_artifact_kit` and a Design agent's start write it into
- * the drawing folder. A save and a picture add it wherever a board links it (`withCanvasSheet`), so
- * an agent with no Design agent that links it without capturing still gets it, and a save that
- * files a report leaves no stray sheet behind. A board links it as a sibling file: the artifact server serves it, and a publish
- * to claude.ai flattens linked sheets (`flat-board.ts`). A saved version keeps the copy it was
- * saved with, so a later change here never restyles an old version.
+ * the drawing folder. A save and a picture add it wherever a board links it (`withCanvasSheet`).
+ * A board links it as a sibling file: the artifact server serves it, and a publish to claude.ai
+ * flattens linked sheets (`flat-board.ts`). The rest of the design is in
+ * `docs/integrations/mcp-server/artifact-tools.md`.
  *
  * The first comment is the agent's reference, so it names every class and the shape a board
  * takes. English, since an agent reads it (`i18n.md`).
@@ -18,10 +17,9 @@
 import path from 'node:path';
 import { isSafeRelativeFile } from '../../../shared/artifacts/canvas-manifest';
 import type { Task } from '../../../shared/types';
-import { agentRunFolderFor } from '../drawing-folder';
 import type { ArtifactFs } from './artifact-fs';
 import type { ArtifactFileInput } from './local-artifact-store';
-import { drawingsFsFor, type ArtifactPlace } from './local-artifact-service';
+import { taskDrawingsFor, type ArtifactPlace } from './local-artifact-service';
 
 /** The sheet's file name in the drawing folder, and the name a board links it by. */
 export const CANVAS_SHEET_FILE = 'kangentic-canvas.css';
@@ -262,10 +260,9 @@ export async function writeCanvasSheet(drawings: ArtifactFs, folder: string): Pr
 
 /** The sheet in a task's drawing folder, on the machine the folder is on. Returns the folder. */
 export async function writeTaskCanvasSheet(place: ArtifactPlace, task: Task): Promise<{ drawings: ArtifactFs; folder: string }> {
-  const drawings = drawingsFsFor(place, agentRunFolderFor(task, place.projectPath));
-  const folder = drawings.join(drawings.root, task.id);
-  await writeCanvasSheet(drawings, folder);
-  return { drawings, folder };
+  const taskDrawings = taskDrawingsFor(place, task);
+  await writeCanvasSheet(taskDrawings.drawings, taskDrawings.folder);
+  return taskDrawings;
 }
 
 /** A board's link to the sheet: the address before any query or fragment. */

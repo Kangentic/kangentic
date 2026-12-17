@@ -130,7 +130,7 @@ function briefLines({ brief, guide }: ArtifactMessageBrief): string[] {
  * about its job, the design guide when its conversation lacks it, then the message as written.
  */
 export function buildBriefMessage(message: string, about: ArtifactMessageBrief = {}): string {
-  const lead = [...briefLines(about), ...(about.designKit ? [about.designKit] : [])];
+  const lead = [...briefLines(about), ...aboutLines(about)];
   return lead.length === 0 ? message : `${lead.join('\n')}\n\n${message}`;
 }
 

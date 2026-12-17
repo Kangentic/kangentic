@@ -273,6 +273,20 @@ describe('where the noted files are', () => {
     expect(toTask.pasted[0]).toContain('Copy them, make the changes in the copy');
   });
 
+  it('names the wireframe board by its place on the canvas when a real board comes first', async () => {
+    const mixed = canvasManifestFile({
+      boards: [
+        { file: 'cart.html', title: 'Cart', width: 1280 },
+        { file: 'payment.html', title: 'Payment', width: 1280, fidelity: 'wireframe' },
+      ],
+    }).bytes;
+    const { pasted, context } = taskAgentRig(false);
+    await sendArtifactMessage(context, scopeWith('task-wireframe', { readFile: async () => mixed }), noteOnPayment);
+    expect(pasted[0]).toContain('Board B "Payment" is a wireframe');
+    expect(pasted[0]).not.toContain('Board A');
+    expect(pasted[0]).not.toContain('"Cart" is a wireframe');
+  });
+
   it('never stops a note when the version cannot be read', async () => {
     const { pasted, context } = taskAgentRig(false);
     await sendArtifactMessage(context, scopeWith('task-files-unread', { readFile: async () => { throw new Error('the host is gone'); } }), noteOnPayment);

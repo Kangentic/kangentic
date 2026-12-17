@@ -153,9 +153,9 @@ is a canvas:
 ```
 
 Each board is its own HTML file drawn at `width` pixels (240 to 3840). The view stacks them top to
-bottom and measures their heights. A board's `fidelity` is `"wireframe"` or `"real"` (#1488). Real is
-the default and is not written back, so a manifest has one spelling; any other value is refused with
-a sentence naming the board. The view draws a small dashed Wireframe chip after a wireframe board's
+bottom and measures their heights. At most one option per board is recommended. A board's `fidelity`
+is `"wireframe"` or `"real"` (#1488). Real is the default and is not written back, so a manifest has
+one spelling; any other value is refused with a sentence naming the board's place in `boards`. The view draws a small dashed Wireframe chip after a wireframe board's
 title, never inside the drawing. When the owner sends notes on a version with wireframe boards, the
 message names them by letter and title and asks that a pick on one be drawn real in the next version,
 with every board that follows from it (`wireframeLine` in `artifact-messages.ts`), so carrying the
@@ -168,8 +168,9 @@ every class. `kangentic_artifact_original`, `kangentic_artifact_kit` and a Desig
 it into the drawing folder, rewriting it only when the copy there differs. A save or a picture adds it
 wherever a board links it and the folder holds none (`withCanvasSheet`), so an agent that links it
 without capturing anything still gets it, and a save that files a report leaves no stray sheet. A
-saved version keeps the copy it was saved with, so a later change to the sheet restyles no old version. At most one option per board is recommended. A board's
-letter is its place in `boards` (A, B ... Z, AA), and an option's code is that letter and its
+saved version keeps the copy it was saved with, so a later change to the sheet restyles no old version.
+
+A board's letter is its place in `boards` (A, B ... Z, AA), and an option's code is that letter and its
 place (A1, A2), so every choice on a canvas has a code of its own (`boardLetter` and `optionCode`
 in `src/shared/artifacts/canvas-manifest.ts`). The design guide has the agent head each column
 with its code and label the option with it. The view draws only the board's `title` over it, on
@@ -355,8 +356,10 @@ loaded from the start.
 It reads the pane the way `kangentic_artifact_original` does, at the observe tier
 (`kitFromPane`, `src/main/artifacts/local/pane-original.ts`), and runs the same page script with a
 kit's additions (`serializeKitScript`): each selector is matched in the copy before anything is
-taken out of it, and a `data-*` or `aria-*` attribute that no readable stylesheet names is dropped,
-while one a sheet names stays (Tailwind and Radix style on `data-state` and `aria-selected`). Main
+taken out of it, two picks of one element each get it, and a `data-*` or `aria-*` attribute that no
+stylesheet names is dropped, while one a sheet names stays (Tailwind and Radix style on `data-state`
+and `aria-selected`). While the page has a sheet of another site, which the script cannot read, every
+attribute stays. Main
 fetches the same sheets, fonts and pictures an Original fetches, and writes them as files instead of
 inlining them (`kitFromPage`, `src/main/artifacts/local/page-serializer.ts`): the page's own sheets
 as one stylesheet, one rule per line, and each fetched file by the hash of its bytes. The markup gets
@@ -368,16 +371,24 @@ The kit is one per project, in `.kangentic/design-kit/` (`src/main/artifacts/loc
 the page's address, when it was captured, the stylesheet's sha256 and each page and fragment. Each
 capture hashes the stylesheet again. The same hash keeps every page and fragment taken before and
 adds the new ones. A different hash means the app's styles moved on, so the earlier pages, fragments
-and files are cleared, and the answer names the fragments to take again. For an SSH project the kit
-is on the host, and the host script accepts `.kangentic/design-kit` as a root.
+and files are cleared, and the answer names the fragments to take again. A record that is missing or
+does not parse clears them too, since nothing says what they match, and a capture that clears empties
+the record first. A file past an artifact's 25 MB limit refuses the capture before anything is
+written. Captures of one kit run one at a time (`withKitLock`), so two tasks capturing at once never
+copy half of the other's. A page slug or fragment name that is a Windows device name (`con`, `nul`) is
+refused as a fragment name and gets `-page` after it as a page slug. For an SSH project the kit is on
+the host, and the host script accepts `.kangentic/design-kit` as a root.
 
 The agent runs in its worktree and cannot read the project folder without asking, so each capture
 copies the kit into the task's drawing folder in two parts: `kit/` holds `styles.css` and `assets/`,
 which a board links and a saved version keeps, and `kit-markup/` holds the pages and fragments,
-which a save leaves out. `kit/assets/` holds every file the captured pages loaded, a person's picture
-among them, and a publish to a page uploads every file of a version. So a save and a picture keep
-`kit/` only when a board links its stylesheet, and each of its files only when a board or that
-stylesheet names it (`withoutUnusedKit`). Boards sit at the top of the drawing folder, where
+which a save leaves out. The copy takes only the pages and fragments `kit.json` names, and replaces
+`kit-markup/` whole. An asset is named by its bytes, so one already in `kit/assets/` is not copied
+again. `kit/assets/` holds every file the captured pages loaded, a person's picture among them, and a
+publish to a page uploads every file of a version. So a save and a picture keep `kit/` only when a
+board links its stylesheet, and each of its files only when a board or that stylesheet names it
+(`withoutUnusedKit`). A save lists `kit/assets/` and copies the files it keeps from where they are,
+never reading them first. Boards sit at the top of the drawing folder, where
 `kit/styles.css` and the markup's `kit/assets/` paths resolve. The answer is an index: each file written and its size, the count of
 fonts and pictures, what earlier captures kept, the selectors that matched nothing, and a line that
 the markup holds the page's real data, so a drawing uses sample text. With no web page in the pane,

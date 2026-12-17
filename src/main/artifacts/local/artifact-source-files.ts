@@ -15,7 +15,7 @@ import { convertFileAtReporting } from './convert-file-reporting';
 import { MAX_ARTIFACT_FILES, MAX_ARTIFACT_FILE_BYTES, MAX_ARTIFACT_VERSION_BYTES } from '../../../shared/artifacts/local-artifacts';
 import { HostTransferError, readHostBytes, readHostRange, type HostCommandAccess } from '../../remote/host-transfer';
 import { mapInBatches } from './artifact-fs';
-import { KIT_MARKUP_FOLDER } from './kit-folders';
+import { KIT_ASSETS_FOLDER, KIT_FOLDER_FROM_BOARD, KIT_MARKUP_FOLDER } from './kit-folders';
 import { runHostScript } from './host-artifact-fs';
 import { LocalArtifactRefusal, type ArtifactCopySource, type ArtifactFileInput } from './local-artifact-store';
 
@@ -24,6 +24,13 @@ import { LocalArtifactRefusal, type ArtifactCopySource, type ArtifactFileInput }
  * its files, and the design kit's markup, which a drawing is built from and never links (#1488).
  */
 const SKIPPED_FOLDERS = new Set(['.git', 'node_modules', '.kangentic', KIT_MARKUP_FOLDER]);
+/**
+ * The design kit's fonts and pictures in a drawing folder: listed and copied from where they are,
+ * never read, since a save leaves out the ones no board names (`withoutUnusedKit`) and a capture
+ * may have copied 30 MB of them.
+ */
+const KIT_ASSETS_PREFIX = `${KIT_FOLDER_FROM_BOARD}/${KIT_ASSETS_FOLDER}/`;
+const isKitAsset = (relative: string): boolean => relative.toLowerCase().startsWith(KIT_ASSETS_PREFIX);
 /** Host reads in flight at once: each is a round trip, and 400 at once would crowd the link. */
 const HOST_READ_CONCURRENCY = 6;
 
@@ -79,7 +86,7 @@ export async function readLocalSource(sourcePath: string): Promise<ArtifactFileI
       if (files.length >= MAX_ARTIFACT_FILES) throw tooMany();
       // Sized before it is read: a large file (a video beside the page) is copied, never loaded.
       const size = (await fs.lstat(entryPath)).size;
-      if (size > MAX_ARTIFACT_FILE_BYTES) {
+      if (size > MAX_ARTIFACT_FILE_BYTES || isKitAsset(relative)) {
         files.push({ path: relative, copyFrom: { place: 'local', path: entryPath, size } });
         continue;
       }
@@ -172,6 +179,11 @@ export async function readHostSource(access: HostCommandAccess, sourcePath: stri
   let total = 0;
   return mapInBatches(relatives, HOST_READ_CONCURRENCY, async (relative): Promise<ArtifactFileInput> => {
     const hostPath = path.posix.join(sourcePath, relative);
+    if (isKitAsset(relative)) {
+      const probe = await readHostRange(access, hostPath, 0, 0);
+      if (probe.kind === 'missing') throw gone(hostPath);
+      return { path: relative, copyFrom: { place: 'host', path: hostPath, size: probe.size } };
+    }
     const read = await readOne(hostPath);
     // A large file is copied from where it is on the host, never sent here.
     if (!('bytes' in read)) return { path: relative, copyFrom: { place: 'host', path: hostPath, size: read.size } };

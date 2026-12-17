@@ -133,7 +133,7 @@ export function registerArtifactTools(
       }
       const badName = picks.find((pick) => !FRAGMENT_NAME.test(pick.name));
       if (badName) {
-        return { content: [{ type: 'text' as const, text: `"${badName.name}" is not a fragment name. Use lowercase letters, digits and dashes, like "task-card".` }], isError: true };
+        return { content: [{ type: 'text' as const, text: `"${badName.name}" is not a fragment name. Use lowercase letters, digits and dashes, like "task-card", and not a Windows device name such as "con" or "nul".` }], isError: true };
       }
       const read = await kitFromPane({
         projectId: pane.projectId,

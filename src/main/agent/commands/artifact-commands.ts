@@ -23,15 +23,16 @@ import { TaskRepository } from '../../db/repositories/task-repository';
 import { SwimlaneRepository } from '../../db/repositories/swimlane-repository';
 import { HostTransferError, readHostBytes } from '../../remote/host-transfer';
 import { agentPathsOf } from '../../remote/host-paths';
-import { agentRunFolderFor, drawingFolderFor } from '../../artifacts/drawing-folder';
+import { drawingFolderFor } from '../../artifacts/drawing-folder';
 import { saveArtifactsOpen } from '../../artifacts/artifacts-view-state';
 import type { OriginalInput } from '../../artifacts/local/artifact-originals';
 import { readHostSource, readLocalSource } from '../../artifacts/local/artifact-source-files';
 import { listedBoards } from '../../artifacts/local/canvas-manifest-file';
 import { READABLE_COPY_FILE } from '../../artifacts/local/file-originals';
 import { LocalArtifactRefusal, checkVersionFiles, type ArtifactFileInput, type LocalArtifactStore } from '../../artifacts/local/local-artifact-store';
-import { copyKitInto, kitAnswer, readKitRecord, withoutUnusedKit, writeDesignKit, type KitPick } from '../../artifacts/local/design-kit';
-import { artifactStoreFor, designKitFsFor, drawingsFsFor, hostUnavailableRefusal, localArtifactEvents, refreshLocalArtifactIndex, type ArtifactPlace } from '../../artifacts/local/local-artifact-service';
+import { FRAGMENT_NAME, copyKitInto, kitAnswer, readKitRecord, withKitLock, withoutUnusedKit, writeDesignKit, type KitPick } from '../../artifacts/local/design-kit';
+import { MAX_KIT_FRAGMENTS } from '../../artifacts/local/page-serializer';
+import { artifactStoreFor, designKitFsFor, hostUnavailableRefusal, localArtifactEvents, refreshLocalArtifactIndex, taskDrawingsFor, type ArtifactPlace } from '../../artifacts/local/local-artifact-service';
 import { buildTurnOf, buildVersionFor, noteBuildSave } from '../../artifacts/local/artifact-builds';
 import { artifactServerKey, runningArtifactServer } from '../../artifacts/local/artifact-server';
 import { removeArtifactParts, servedViewerUrl, withOneOffViewerUrl, type ArtifactRemoval } from '../../artifacts/local/artifact-actions';
@@ -306,9 +307,8 @@ async function captureBoardInto(
   const title = (given ?? captured.name).slice(0, MAX_BOARD_TITLE_LENGTH);
   const fileName = boardFileName(title);
   const page = capturedPageOf(captured);
-  // host-value-ok: drawingsFsFor maps the folder to the host's through agentPaths.
-  const drawings = drawingsFsFor(placeOf(context), agentRunFolderFor(task, context.getProjectPath()));
-  const folder = drawings.join(drawings.root, task.id);
+  // taskDrawingsFor maps the folder to the host's through agentPaths.
+  const { drawings, folder } = taskDrawingsFor(placeOf(context), task);
   const taken = (await drawings.listDir(folder))?.some((entry) => entry.name.toLowerCase() === fileName) ?? false;
   if (taken) {
     return { success: false, error: `The drawing folder already has ${fileName}. Pass name: a different short title for this screen.` };
@@ -397,6 +397,10 @@ export async function handleArtifactKit(params: Record<string, unknown>, context
   const picks = Array.isArray(params.picks) ? params.picks.filter((pick): pick is KitPick => (
     typeof pick === 'object' && pick !== null && typeof (pick as KitPick).name === 'string' && typeof (pick as KitPick).selector === 'string'
   )) : [];
+  // The registration checks these too, with the agent's own words; a name here becomes a file name.
+  if (picks.length > MAX_KIT_FRAGMENTS) return { success: false, error: `Name at most ${MAX_KIT_FRAGMENTS} fragments in one capture.` };
+  const badName = picks.find((pick) => !FRAGMENT_NAME.test(pick.name));
+  if (badName) return { success: false, error: `"${badName.name}" is not a fragment name. Use lowercase letters, digits and dashes, like "task-card".` };
 
   return answering(context, async () => {
     const place = placeOf(context);
@@ -406,9 +410,15 @@ export async function handleArtifactKit(params: Record<string, unknown>, context
       const where = last ? ` The project's kit was last captured from ${last.url}.` : '';
       return { success: false, error: `${captured?.detail ?? 'Open the app\'s page in your Browser pane first.'}${where}` };
     }
-    const result = await writeDesignKit(kitFs, { url: captured.url, kit: captured.kit, picks });
-    const { drawings, folder } = await writeTaskCanvasSheet(place, task);
-    await copyKitInto(kitFs, drawings, folder);
+    const [{ result, drawings, folder }] = await Promise.all([
+      withKitLock(kitFs, async () => {
+        const written = await writeDesignKit(kitFs, { url: captured.url, kit: captured.kit, picks });
+        const taskDrawings = taskDrawingsFor(place, task);
+        await copyKitInto(kitFs, taskDrawings.drawings, taskDrawings.folder);
+        return { result: written, ...taskDrawings };
+      }),
+      writeTaskCanvasSheet(place, task),
+    ]);
     const paths = agentPathsOf(context);
     // A host fs already names host paths; a local one is this computer's, the agent's own.
     const drawingFolder = drawings.location === 'host' ? folder : paths.toAgent(folder);

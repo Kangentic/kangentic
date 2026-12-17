@@ -376,6 +376,67 @@ test('a design kit keeps the picked parts, only the attributes a sheet names, an
   await expect(page.locator('.logo')).toHaveJSProperty('naturalWidth', 8);
 });
 
+/** Serves `files`, loads the first address and returns the kit read from it, the way main reads a page it picks from. */
+async function kitOfServedPage(
+  page: Page,
+  files: Record<string, { type: string; body: string }>,
+  entry: string,
+  selectors: readonly string[],
+): Promise<Awaited<ReturnType<typeof kitFromPage>>> {
+  await page.route('**/*', (route) => {
+    const file = files[route.request().url()];
+    return file ? route.fulfill({ contentType: file.type, body: file.body }) : route.fulfill({ status: 404, body: '' });
+  });
+  await page.goto(entry);
+  const read: unknown = await page.evaluate(serializeKitScript(selectors));
+  if (!isSerializedPage(read)) throw new Error('The kit script returned no page');
+  const jar = {
+    fetch: async (address: string) => {
+      const file = files[address];
+      return file ? new Response(file.body, { headers: { 'content-type': file.type } }) : new Response('', { status: 404 });
+    },
+  } as unknown as Session;
+  return kitFromPage(jar, read);
+}
+
+const PICKED_PAGE = (head: string): string => `<!doctype html>${head}<ul><li class="card" data-state="open" aria-selected="true">Fix login</li></ul>`;
+
+test('a design kit asks for at most 20 picked parts, and a selector that is not valid or matches twice does not break the rest (#1488)', async ({ page }) => {
+  const kit = await kitOfServedPage(page, { [SITE]: { type: 'text/html', body: PICKED_PAGE('') } }, SITE, [
+    ...Array.from({ length: 25 }, () => '.card'),
+  ]);
+  expect(kit.fragments).toHaveLength(20);
+
+  await page.unroute('**/*');
+  const mixed = await kitOfServedPage(page, { [SITE]: { type: 'text/html', body: PICKED_PAGE('') } }, SITE, ['[', '.card', 'li[data-state]']);
+  // The invalid selector is only its own pick's null, and the capture still returned the page.
+  expect(mixed.fragments[0]).toBeNull();
+  expect(mixed.page).toContain('Fix login');
+  // Two picks of one element both get its markup.
+  expect(mixed.fragments[1]).toContain('Fix login');
+  expect(mixed.fragments[2]).toContain('Fix login');
+});
+
+test('a design kit keeps every data and aria attribute while a sheet of another site cannot be read, and drops the ones no readable sheet names (#1488)', async ({ page }) => {
+  const OTHER = 'https://cdn.test/';
+  const sheet = { type: 'text/css', body: '.card{height:30px}' };
+  // The other origin sends no CORS header, so the page cannot read its rules.
+  const crossOrigin = await kitOfServedPage(page, {
+    [SITE]: { type: 'text/html', body: PICKED_PAGE(`<link rel="stylesheet" href="${OTHER}site.css">`) },
+    [`${OTHER}site.css`]: sheet,
+  }, SITE, ['.card']);
+  expect(crossOrigin.fragments[0]).toContain('data-state="open"');
+  expect(crossOrigin.fragments[0]).toContain('aria-selected="true"');
+
+  await page.unroute('**/*');
+  const sameOrigin = await kitOfServedPage(page, {
+    [SITE]: { type: 'text/html', body: PICKED_PAGE('<link rel="stylesheet" href="/site.css">') },
+    [`${SITE}site.css`]: sheet,
+  }, SITE, ['.card']);
+  expect(sameOrigin.fragments[0]).not.toContain('data-state');
+  expect(sameOrigin.fragments[0]).not.toContain('aria-selected');
+});
+
 test('the page script lists the files the page loaded, and answers null once the browser\'s own list cannot be trusted', async ({ page }) => {
   const picture = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="rgb(2,0,0)"/></svg>');
   const files: Record<string, { type: string; body: string | Buffer }> = {
