@@ -320,8 +320,9 @@ examples, not the rule:
 
 - `worker process exited unexpectedly (code=3221226505)`, which is `0xC0000409`. Chromium died of
   resource exhaustion (v0.32.1), and again on one test each in v0.70.0, v0.71.0
-  (`edit-automation-condition-list.spec.ts`) and v0.72.0 (`label-input.spec.ts`). The last two wrote
-  no `error-context.md`, and each of the three passed when its file ran alone.
+  (`edit-automation-condition-list.spec.ts`), v0.72.0 (`label-input.spec.ts`) and v0.73.1
+  (`display-language.spec.ts`). The last three wrote no `error-context.md`, and each of the four
+  passed when its file ran alone.
 - A run whose log holds only the two `npm notice` lines and then `exit -1073740791`, the same
   `0xC0000409` before any test started (v0.70.0). It ran nothing, so it is not a result: start the
   same background command again, unchanged.
@@ -398,7 +399,9 @@ unapplied.
    `aider-adapter.ts` pushes on a resume, and Aider and Goose in `handoff.md`'s TUI list, which both
    ship a `transcript-cleanup.ts`. On v0.69.0 two were: the five `remote*` rows "extra" in
    `optional-properties.md`, whose opening paragraph already says `AgentParser` declares them, and
-   the `probeAuth` row "duplicate", which already points to the methods table. Say which in the
+   the `probeAuth` row "duplicate", which already points to the methods table. On v0.73.1 the
+   integrations slice named 19 `commands/` files "missing" from `how-it-works.md`'s components
+   table, whose Command Handlers row already names each handler by its domain. Say which in the
    Step 7 report.
 
    A report that names anchors it did not check is not a pass, whether it ran out, skipped them, or
@@ -675,8 +678,8 @@ Summarize the release:
 
 **Watch the run before opening anything.** Get the run id with `gh run list --repo
 Kangentic/kangentic --workflow=release.yml --limit 1 --json databaseId,headBranch`, and check that
-`headBranch` is the new tag: right after the push the newest run listed can still be the last
-release's (v0.72.0), so ask again until it is not. Then wait on it with `gh run watch <runId>
+`headBranch` is the new tag: right after the push the newest run listed can still be the previous
+release's, so ask again until it is not. Then wait on it with `gh run watch <runId>
 --repo Kangentic/kangentic --exit-status` (run it in the background; it takes 30 to 45 minutes,
 the last part the `demo-posters` job shooting the docs poster set after the release is already
 published, then the `poster-gate` job comparing every poster to its live frame on Windows, macOS
@@ -695,11 +698,12 @@ different wrap and nothing else, is a `fractional-wraps` known difference. Its f
 `demo/README.md`, "The poster gate". That is test code, so it lands through its own PR: put the
 scene, the scales, the OS and the run in the report. `settings-workflows` failed that way on v0.70.0
 on every OS, and on Linux again on v0.71.0, before it was named. `settings-artifacts` did on
-v0.73.0, on Linux.
+v0.73.0 and again on v0.73.1, on Linux, at both scales.
 
-**Then** verify the end state rather than trusting the exit code, and only after that open the
-releases page in the user's browser with `start
-https://github.com/Kangentic/kangentic/releases`:
+**Then** verify the end state rather than trusting the exit code, and only after that give the
+user the link `https://github.com/Kangentic/kangentic/releases`. Never open it with `start`: a
+release card runs while the owner works, and a browser window taking the foreground interrupts
+them.
 
 - `gh api repos/Kangentic/kangentic/releases/tags/vX.Y.Z --jq '{draft, asset_count: (.assets | length)}'` must report `draft: false` and 21 assets: the 20 build assets `scripts/release-assets.js` lists (18 from the desktop builds, 2 host program archives from `build-host`), plus `demo-posters-X.Y.Z.zip` from the `demo-posters` job, which runs after the release is published. 20 after a green `gh run watch` means that job did not attach the poster set; read its log.
 - `npm view kangentic version` must report the new version.
