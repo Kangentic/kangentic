@@ -216,11 +216,12 @@ board without the window the caption describes). The boot has 20 seconds to get 
 shows the error card, because a Changes scene on a slow machine can need more than 10 seconds.
 A page must not hide the frame with `opacity: 0` while it waits, and should hide it under a cover
 instead. An Artifacts scene is ready once the viewer page has heard every board report its height
-(`laid-out`, `src/artifact-viewer/viewer.ts`). Each board is a sandboxed frame, so a cross-origin
-one. Measured in the full Chromium build on 2026-12-17, with a host on another site: under an
-`opacity: 0` ancestor Chromium does not render those boards, their height reporters never fire,
-and `artifacts-canvas` and `artifacts-timeline` never report ready. The same host at opacity 1
+(`laid-out`, `src/artifact-viewer/viewer.ts`). Each board is a sandboxed frame with an opaque
+origin, and Chromium does not render such a frame under an `opacity: 0` ancestor. Its height
+reporter never fires, so `artifacts-canvas` and `artifacts-timeline` never report ready. Measured
+in the full Chromium build on 2026-12-17, with a host on another site: the same host at opacity 1
 readies both, and `task` readies at opacity 0 in 8 seconds.
+
 `focus` is the rect around the scene's `focus`
 elements as fractions of the frame (`{ x, y, w, h }`), or null when the scene names none: a dialog
 scene is small inside a 1600 by 1000 frame scaled into a docs column, and the rect is what lets the

@@ -168,17 +168,22 @@ function planArtifactStills(base: string, files: PlannedAsset[], artifacts: Reco
 /**
  * Each board's Copy image picture (loadDemoArtifactPictures), emitted as a file of its own under a
  * hashed name, and the URL by `id:version:board` the web demo's Copy fetches (demo/artifact-copy.ts).
- * Nothing fetches one until a visitor copies, so no frame pays for them.
+ * Nothing fetches one until a visitor copies, so no frame pays for them. The name leaves out the
+ * version, so a board no version changed is one file every version's key points at.
  */
 function planArtifactPictures(base: string, files: PlannedAsset[], artifacts: Record<string, DemoArtifact>): Record<string, string> {
   const pictures: Record<string, string> = {};
+  const emitted = new Set<string>();
   for (const [key, bytes] of Object.entries(loadDemoArtifactPictures(artifacts))) {
-    const [artifactId, version, board] = key.split(':');
-    const fileName = hashedName(`artifact-pictures/${artifactId}-v${version}-${board}.png`, bytes);
-    files.push({ fileName, source: bytes });
+    const [artifactId, , board] = key.split(':');
+    const fileName = hashedName(`artifact-pictures/${artifactId}-${board}.png`, bytes);
+    if (!emitted.has(fileName)) {
+      emitted.add(fileName);
+      files.push({ fileName, source: bytes });
+    }
     pictures[key] = `${base}${fileName}`;
   }
-  console.log(`[demo] artifact board pictures emitted: ${Object.keys(pictures).length}`);
+  console.log(`[demo] artifact board pictures: ${Object.keys(pictures).length} keys in ${emitted.size} files`);
   return pictures;
 }
 

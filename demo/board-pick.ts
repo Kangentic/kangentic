@@ -10,7 +10,7 @@
  * The copy carries the board's height reporter, which posts to its parent, this page. boot.js hears
  * only its own parent, so the report goes nowhere.
  */
-import { isPicked, pickScript } from '../src/main/artifacts/local/board-pick-script';
+import { checkedPickRequest, isPicked, pickScript } from '../src/main/artifacts/local/board-pick-script';
 import type { ArtifactPickedElement } from '../src/shared/artifacts/artifact-viewer-protocol';
 
 /** The <webview> stand-in demo/webview-shim.js decorates, with the one method this reads. */
@@ -18,7 +18,7 @@ interface DemoWebview extends HTMLElement {
   getWebContentsId(): number;
 }
 
-/** One readable copy of a board's page, per address, and the size it was laid out at. */
+/** One readable copy of a board's page, per address, and when it has loaded. */
 interface BoardCopy {
   frame: HTMLIFrameElement;
   ready: Promise<void>;
@@ -62,12 +62,12 @@ function copyOf(frameUrl: string, size: { width: number; height: number }): Boar
     frame.setAttribute('data-demo-board-copy', '');
     frame.setAttribute('scrolling', 'no');
     frame.style.cssText = 'position:fixed;left:-100000px;top:0;border:0;opacity:0;pointer-events:none';
-    const ready = new Promise<void>((resolve, reject) => {
+    // An iframe fires load for a failed page too, and never fires error, so load is the one wait.
+    const ready = new Promise<void>((resolve) => {
       frame.addEventListener('load', () => {
         const fonts = frame.contentDocument?.fonts;
         (fonts ? fonts.ready.then(() => undefined) : Promise.resolve()).then(resolve, resolve);
       }, { once: true });
-      frame.addEventListener('error', () => reject(new Error('the board did not load')), { once: true });
     });
     frame.src = frameUrl;
     document.body.appendChild(frame);
@@ -80,10 +80,6 @@ function copyOf(frameUrl: string, size: { width: number; height: number }): Boar
   return copy;
 }
 
-function isFiniteNumber(value: unknown): value is number {
-  return typeof value === 'number' && Number.isFinite(value);
-}
-
 /** `localArtifacts.pickElement`, with main's argument checks and its answer. */
 export async function pickBoardElement(
   webContentsId: number,
@@ -93,20 +89,17 @@ export async function pickBoardElement(
   width?: number,
   height?: number,
 ): Promise<ArtifactPickedElement | null> {
-  if (!Number.isInteger(webContentsId)) throw new Error('That is not a page.');
-  if (typeof frameUrl !== 'string' || !isFiniteNumber(x) || !isFiniteNumber(y)) throw new Error('That is not a point on a board.');
-  const sized = (value: unknown): value is number => isFiniteNumber(value) && value > 0;
-  const absent = (value: unknown) => value === undefined || value === null;
-  if (!(absent(width) && absent(height)) && !(sized(width) && sized(height))) throw new Error('That is not a box on a board.');
-  const box = sized(width) && sized(height) ? { width, height } : null;
-  const guest = viewerDocument(webContentsId);
+  const checked = checkedPickRequest(webContentsId, frameUrl, x, y, width, height);
+  if ('refused' in checked) throw new Error(checked.refused);
+  const { request } = checked;
+  const guest = viewerDocument(request.webContentsId);
   if (!guest) throw new Error('That page is not in this window.');
-  const frame = boardFrame(guest, frameUrl);
+  const frame = boardFrame(guest, request.frameUrl);
   if (!frame) return null;
-  const copy = copyOf(frameUrl, boardSize(frame));
+  const copy = copyOf(request.frameUrl, boardSize(frame));
   await copy.ready;
   const copyWindow = copy.frame.contentWindow as (Window & { eval(code: string): unknown }) | null;
   if (!copyWindow) return null;
-  const picked: unknown = copyWindow.eval(pickScript(x, y, box));
+  const picked: unknown = copyWindow.eval(pickScript(request.x, request.y, request.box));
   return isPicked(picked) ? picked : null;
 }

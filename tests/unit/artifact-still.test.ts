@@ -5,6 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LocalArtifact } from '../../src/shared/types';
 import { END_ENTRANCES_SCRIPT } from '../../src/main/artifacts/local/board-frames';
+import { cropOnPage } from '../../src/main/artifacts/local/picture-size';
 
 const reports = vi.hoisted(() => ({ reportHandledError: vi.fn((..._args: unknown[]) => true) }));
 vi.mock('../../src/main/analytics/error-reporting', () => ({ reportHandledError: reports.reportHandledError }));
@@ -130,7 +131,7 @@ const drawOn = vi.hoisted(() => async (
     }, () => page.failedFrames);
   });
 
-const { artifactPicture, artifactStill, CAPTURE_QUEUE_RELEASE_MS, cropOnPage, draftPicture, keptStillCache, PictureCaptureFailed, PictureSelectorMiss } = await import('../../src/main/artifacts/local/artifact-still');
+const { artifactPicture, artifactStill, CAPTURE_QUEUE_RELEASE_MS, draftPicture, keptStillCache, PictureCaptureFailed, PictureSelectorMiss } = await import('../../src/main/artifacts/local/artifact-still');
 
 const { resetPictureReports } = await import('../../src/main/artifacts/local/artifact-picture-report');
 

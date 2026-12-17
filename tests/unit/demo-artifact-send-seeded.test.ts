@@ -182,3 +182,39 @@ describe('recorded artifact sends', () => {
     }
   });
 });
+
+// Each refusal of sendsRecordedNotes, from the real recorded Send with one thing changed. A guard
+// that stopped refusing would play the recorded reply for a Send the agent never answered.
+describe('sendsRecordedNotes refusals', () => {
+  const played = sends.find((send) => send.scene);
+  const recordedInput = played ? readSend(played).sendInput : undefined;
+  const entry = played ? Object.values(loadDemoRecordings().artifactSends).find((candidate) => candidate.file === played.file) : undefined;
+
+  it('accepts the unchanged recorded Send (vacuity guard for the cases below)', () => {
+    expect(recordedInput).toBeDefined();
+    expect(entry).toBeDefined();
+    if (!recordedInput || !entry) return;
+    expect(sendsRecordedNotes(recordedInput, entry)).toBe(true);
+  });
+
+  it('refuses each Send that differs from the recorded one in a single field', () => {
+    if (!recordedInput || !entry) throw new Error('the recorded Send or its index entry is missing');
+    const refused: Record<string, unknown> = {
+      'null input': null,
+      'a string': 'notes',
+      'another kind': { ...recordedInput, kind: 'comment' },
+      'another artifact': { ...recordedInput, artifactId: 'zzzzzzzzzzzz' },
+      'another version': { ...recordedInput, version: entry.version + 1 },
+      'an image from the message box': { ...recordedInput, images: [{ name: 'a.png', dataUrl: 'data:image/png;base64,AAAA' }] },
+      'no notes': { ...recordedInput, notes: [] },
+    };
+    for (const [label, input] of Object.entries(refused)) {
+      expect(sendsRecordedNotes(input, entry), `${label} was accepted`).toBe(false);
+    }
+  });
+
+  it('still accepts an empty images array', () => {
+    if (!recordedInput || !entry) throw new Error('the recorded Send or its index entry is missing');
+    expect(sendsRecordedNotes({ ...recordedInput, images: [] }, entry)).toBe(true);
+  });
+});

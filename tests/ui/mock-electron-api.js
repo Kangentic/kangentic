@@ -1449,12 +1449,17 @@
     // (artifact-commands.ts announceSave): `artifact` is the whole record after the save, which
     // replaces the one held, and the change names the version saved. The web demo's seed calls it
     // where a recorded Send's reply saved.
-    window.__mockAgentSavesVersion = function (projectId, artifact) {
+    // A copy of `artifact` held in place of the task's record with its id, or added beside the rest.
+    var holdArtifactRecord = function (artifact) {
       var held = localArtifactsOf(artifact.taskId);
       var index = held.findIndex(function (entry) { return entry.id === artifact.id; });
       var copy = JSON.parse(JSON.stringify(artifact));
       if (index < 0) held.push(copy);
       else held[index] = copy;
+      return copy;
+    };
+    window.__mockAgentSavesVersion = function (projectId, artifact) {
+      var copy = holdArtifactRecord(artifact);
       var saved = copy.versions.length ? copy.versions[copy.versions.length - 1].number : null;
       var changed = { projectId: projectId, taskId: artifact.taskId, artifactId: artifact.id, version: saved };
       localArtifactListeners.slice().forEach(function (listener) { listener(changed); });
@@ -1462,11 +1467,7 @@
     // A record put back as it was, announced as main announces a removal (version null). The web
     // demo's seed calls it as a choreography's cut takes a Send's version back.
     window.__mockRestoreArtifact = function (projectId, artifact) {
-      var held = localArtifactsOf(artifact.taskId);
-      var index = held.findIndex(function (entry) { return entry.id === artifact.id; });
-      var copy = JSON.parse(JSON.stringify(artifact));
-      if (index < 0) held.push(copy);
-      else held[index] = copy;
+      holdArtifactRecord(artifact);
       announceLocalArtifactChange(projectId, artifact.taskId, artifact.id);
     };
     // An agent's kangentic_artifact_open, as main announces it. A test calls it.
