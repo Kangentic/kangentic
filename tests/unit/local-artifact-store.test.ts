@@ -695,6 +695,38 @@ describe.runIf(hasPosixShell)('LocalArtifactStore on a host, through the real sc
     await expect(readHostSource(host, crowded)).rejects.toThrow(/more than/);
   });
 
+  it('holds the folder script to its three roots: the design kit is allowed, a name that only starts like it and a worktrees folder are refused (#1488)', async () => {
+    const kitFs = hostArtifactFs(host, hostProject, DESIGN_KIT_FOLDER);
+    await kitFs.writeFile(kitFs.join(kitFs.root, 'styles.css'), Buffer.from('.a{}'));
+    expect((await kitFs.listDir(kitFs.root))?.map((entry) => entry.name)).toEqual(['styles.css']);
+
+    // Each folder exists, so the script's root check (and no missing-folder shortcut) is what answers.
+    for (const folder of [`${DESIGN_KIT_FOLDER}x`, 'worktrees']) {
+      const lookalike = path.join(hostProject, '.kangentic', folder);
+      fs.mkdirSync(path.join(lookalike, 'task'), { recursive: true });
+      const files = hostArtifactFs(host, hostProject, folder);
+      await expect(files.listDir(files.root)).rejects.toThrow(/refused/);
+      await expect(files.removeTree(files.join(files.root, 'task'))).rejects.toThrow(/refused/);
+      expect(fs.existsSync(path.join(lookalike, 'task'))).toBe(true);
+    }
+  });
+
+  it('reads a drawing folder from the host with the kit markup left out and the kit assets copied from where they are (#1488)', async () => {
+    const source = path.join(home, 'drawing');
+    fs.mkdirSync(path.join(source, 'kit-markup', 'pages'), { recursive: true });
+    fs.mkdirSync(path.join(source, 'kit', 'assets'), { recursive: true });
+    fs.writeFileSync(path.join(source, 'board.html'), '<p>board</p>');
+    fs.writeFileSync(path.join(source, 'kit-markup', 'pages', 'x.html'), '<p>markup</p>');
+    fs.writeFileSync(path.join(source, 'kit', 'assets', 'a.png'), Buffer.from('12345'));
+    const files = await readHostSource(host, source);
+    expect(files.map((file) => file.path).sort()).toEqual(['board.html', 'kit/assets/a.png']);
+    expect(files.find((file) => file.path === 'board.html')).toEqual({ path: 'board.html', bytes: Buffer.from('<p>board</p>') });
+    expect(files.find((file) => file.path === 'kit/assets/a.png')).toEqual({
+      path: 'kit/assets/a.png',
+      copyFrom: { place: 'host', path: path.join(source, 'kit', 'assets', 'a.png'), size: 5 },
+    });
+  });
+
   it('fails loudly on a folder it cannot enter, never answering with an empty list', async () => {
     if (process.getuid?.() === 0) return; // root enters any folder
     const locked = path.join(home, 'locked');

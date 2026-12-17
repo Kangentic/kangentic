@@ -7,7 +7,8 @@
  * earlier one made. Each capture checks the stylesheet's hash. The same hash keeps every page and
  * fragment already taken and adds the new ones. A changed hash means the app's styles moved on, so
  * the old pages and fragments are cleared: no drawing is built from markup older than its
- * stylesheet.
+ * stylesheet. `kit.json` is the list of what the kit holds, and a copy takes only what it names, so
+ * a capture that stopped part way never hands an agent markup the record does not vouch for.
  *
  * The agent reads the copy in its drawing folder (`kit-folders.ts`), which sits inside the folder
  * it runs in, so a search needs no permission another folder would.
@@ -20,11 +21,17 @@ import {
   KIT_ASSETS_FOLDER, KIT_FOLDER_FROM_BOARD, KIT_FRAGMENTS_FOLDER, KIT_MARKUP_FOLDER, KIT_PAGES_FOLDER, KIT_RECORD_FILE, KIT_STYLES_FILE,
 } from './kit-folders';
 import { artifactPlaceFor, designKitFsFor } from './local-artifact-service';
-import type { ArtifactFileInput } from './local-artifact-store';
+import { LocalArtifactRefusal, type ArtifactFileInput } from './local-artifact-store';
 import type { PageKit } from './page-serializer';
 
-/** A fragment's name: what its file is called. */
-export const FRAGMENT_NAME = /^[a-z0-9][a-z0-9-]{0,47}$/;
+/** A name Windows gives a device, so `con.html` is no file there whatever its extension. */
+const WINDOWS_DEVICE_NAME = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/;
+
+/** A fragment's name: what its file is called. Never a Windows device name. */
+export const FRAGMENT_NAME = /^(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$)[a-z0-9][a-z0-9-]{0,47}$/;
+
+/** A page slug or fragment name as `kit.json` may hold it: a file name in the kit and nothing more. */
+const KIT_FILE_STEM = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
 /** The longest page slug, before `.html`. */
 const MAX_PAGE_SLUG = 60;
@@ -33,7 +40,7 @@ const MAX_RECORD_BYTES = 1024 * 1024;
 /** Files copied at once: each is a round trip on a host. */
 const COPY_CONCURRENCY = 6;
 
-export interface KitFragmentRecord {
+interface KitFragmentRecord {
   selector: string;
   /** The page slug it was taken from. */
   page: string;
@@ -51,25 +58,27 @@ export interface KitRecord {
   fragments: Record<string, KitFragmentRecord>;
 }
 
+const hasStemKeys = (value: object): boolean => Object.keys(value).every((key) => KIT_FILE_STEM.test(key));
+
 function isStringRecord(value: unknown): value is Record<string, string> {
-  return typeof value === 'object' && value !== null && Object.values(value).every((entry) => typeof entry === 'string');
+  return typeof value === 'object' && value !== null && hasStemKeys(value) && Object.values(value).every((entry) => typeof entry === 'string');
 }
 
 function isFragmentRecords(value: unknown): value is Record<string, KitFragmentRecord> {
-  return typeof value === 'object' && value !== null && Object.values(value).every((entry) => (
+  return typeof value === 'object' && value !== null && hasStemKeys(value) && Object.values(value).every((entry) => (
     typeof entry === 'object' && entry !== null
     && typeof (entry as Record<string, unknown>).selector === 'string' && typeof (entry as Record<string, unknown>).page === 'string'
   ));
 }
 
-/** The record in `bytes`, or null for none or one that is not a kit's. */
+/** The record in `bytes`, or null for none or one that is not a kit's, a key that is no file name in the kit included. */
 export function parseKitRecord(bytes: Buffer | null): KitRecord | null {
   if (bytes === null) return null;
   let parsed: unknown;
   try {
     parsed = JSON.parse(bytes.toString('utf8'));
   } catch {
-    // report-ok: a record that does not parse is no kit, and the next capture writes a whole one
+    // report-ok: a record that does not parse is no kit, and the next capture clears the folders and writes a whole one
     return null;
   }
   if (typeof parsed !== 'object' || parsed === null) return null;
@@ -84,14 +93,15 @@ export async function readKitRecord(kitFs: ArtifactFs): Promise<KitRecord | null
   try {
     return parseKitRecord(await kitFs.readFile(kitFs.join(kitFs.root, KIT_RECORD_FILE), MAX_RECORD_BYTES));
   } catch {
-    // report-ok: a record that cannot be read (too large to be Kangentic's) is treated as none; a capture then clears nothing and writes a whole one, and a host that is gone fails the writes after it
+    // report-ok: a record that cannot be read (too large to be Kangentic's) is treated as none; a capture then clears the folders and writes a whole one, and a host that is gone fails the writes after it
     return null;
   }
 }
 
 /**
  * A page's file name from its address: its path, and a hash route an app draws its screens by
- * (`#/settings`), as lowercase words joined by dashes. The root is `index`.
+ * (`#/settings`), as lowercase words joined by dashes. The root is `index`, and a Windows device
+ * name gets `-page` after it.
  */
 export function pageSlug(url: string): string {
   if (!URL.canParse(url)) return 'index';
@@ -99,7 +109,29 @@ export function pageSlug(url: string): string {
   const route = parsed.hash.startsWith('#/') ? parsed.hash.slice(1) : '';
   const stem = `${parsed.pathname}${route}`.toLowerCase().replace(/\.html?$/, '').replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '').slice(0, MAX_PAGE_SLUG).replace(/-+$/, '');
-  return stem === '' ? 'index' : stem;
+  if (stem === '') return 'index';
+  return WINDOWS_DEVICE_NAME.test(stem) ? `${stem}-page` : stem;
+}
+
+/**
+ * Captures of one project's kit, one at a time: a capture clears and rewrites the folders a copy
+ * reads, so two tasks capturing at once would each see half of the other's. Keyed by the kit's
+ * folder, which names the project on the machine its files live on.
+ */
+const kitQueues = new Map<string, Promise<void>>();
+
+/** Run `work` once every earlier capture of the same kit has finished. */
+export async function withKitLock<Result>(kitFs: ArtifactFs, work: () => Promise<Result>): Promise<Result> {
+  const key = kitFs.root;
+  const running = (kitQueues.get(key) ?? Promise.resolve()).then(work);
+  // The caller awaits `running` below and gets its failure; the queue only waits for it to end.
+  const settled = running.then(() => undefined, () => undefined); // report-ok: the caller awaits `running` and gets its failure
+  kitQueues.set(key, settled);
+  try {
+    return await running;
+  } finally {
+    if (kitQueues.get(key) === settled) kitQueues.delete(key);
+  }
 }
 
 export interface KitPick {
@@ -115,7 +147,7 @@ export interface KitCapture {
 }
 
 /** A file of the kit as the answer lists it: its path in the drawing folder and its size. */
-export interface KitFileLine {
+interface KitFileLine {
   path: string;
   bytes: number;
 }
@@ -132,38 +164,27 @@ export interface KitWriteResult {
   dropped: string[];
   /** What this capture wrote, as the drawing folder names it. */
   written: KitFileLine[];
+  /** Page slugs and fragment names an earlier capture with the same styles took, and this one did not. */
+  keptPages: string[];
+  keptFragments: string[];
   assetCount: number;
 }
 
 const kitFile = (kitFs: ArtifactFs, ...parts: string[]): string => kitFs.join(kitFs.root, ...parts);
 
-/** Write a capture into the project's kit. */
+const writeRecord = (kitFs: ArtifactFs, record: KitRecord): Promise<void> => (
+  kitFs.writeFile(kitFile(kitFs, KIT_RECORD_FILE), Buffer.from(`${JSON.stringify(record, null, 2)}\n`, 'utf8'))
+);
+
+/** Write a capture into the project's kit. A file past an artifact's limit refuses the capture before anything is written. */
 export async function writeDesignKit(kitFs: ArtifactFs, capture: KitCapture, now: Date = new Date()): Promise<KitWriteResult> {
   const previous = await readKitRecord(kitFs);
   const styles = Buffer.from(capture.kit.styles, 'utf8');
   const stylesHash = createHash('sha256').update(styles).digest('hex');
-  const stylesChanged = previous !== null && previous.stylesHash !== stylesHash;
-  if (stylesChanged) {
-    for (const folder of [KIT_PAGES_FOLDER, KIT_FRAGMENTS_FOLDER, KIT_ASSETS_FOLDER]) await kitFs.removeTree(kitFile(kitFs, folder));
-  }
-  const kept = previous === null || stylesChanged ? { pages: {}, fragments: {} } : { pages: previous.pages, fragments: previous.fragments };
   const slug = pageSlug(capture.url);
-  const written: KitFileLine[] = [];
-  const write = async (parts: string[], shownAs: string, bytes: Buffer): Promise<void> => {
-    if (bytes.length > MAX_ARTIFACT_FILE_BYTES) return;
-    await kitFs.writeFile(kitFile(kitFs, ...parts), bytes);
-    written.push({ path: shownAs, bytes: bytes.length });
-  };
-
-  await write([KIT_STYLES_FILE], `${KIT_FOLDER_FROM_BOARD}/${KIT_STYLES_FILE}`, styles);
-  const present = new Set((await kitFs.listDir(kitFile(kitFs, KIT_ASSETS_FOLDER)))?.map((entry) => entry.name) ?? []);
-  // Named by their bytes, so one already in the kit is the same file.
-  const assets = [...capture.kit.assets].filter(([name]) => !present.has(name));
-  await mapInBatches(assets, COPY_CONCURRENCY, ([name, bytes]) => kitFs.writeFile(kitFile(kitFs, KIT_ASSETS_FOLDER, name), bytes));
-  await write([KIT_PAGES_FOLDER, `${slug}.html`], `${KIT_MARKUP_FOLDER}/${KIT_PAGES_FOLDER}/${slug}.html`, Buffer.from(capture.kit.page, 'utf8'));
-
-  const fragments: Record<string, KitFragmentRecord> = { ...kept.fragments };
+  const page = Buffer.from(capture.kit.page, 'utf8');
   const missed: KitPick[] = [];
+  const taken: { pick: KitPick; bytes: Buffer }[] = [];
   for (const [index, pick] of capture.picks.entries()) {
     const markup = capture.kit.fragments[index] ?? null;
     if (markup === null) {
@@ -171,10 +192,45 @@ export async function writeDesignKit(kitFs: ArtifactFs, capture: KitCapture, now
       continue;
     }
     const header = `<!-- ${pick.name}: ${pick.selector.replace(/--/g, '- -')} on ${capture.url.replace(/--/g, '- -')} -->\n`;
-    await write([KIT_FRAGMENTS_FOLDER, `${pick.name}.html`], `${KIT_MARKUP_FOLDER}/${KIT_FRAGMENTS_FOLDER}/${pick.name}.html`, Buffer.from(`${header}${markup}\n`, 'utf8'));
+    taken.push({ pick, bytes: Buffer.from(`${header}${markup}\n`, 'utf8') });
+  }
+  const oversized = [
+    { what: 'stylesheet', bytes: styles },
+    { what: 'page', bytes: page },
+    ...taken.map(({ pick, bytes }) => ({ what: `fragment "${pick.name}"`, bytes })),
+  ].find(({ bytes }) => bytes.length > MAX_ARTIFACT_FILE_BYTES);
+  if (oversized) {
+    throw new LocalArtifactRefusal(`The captured ${oversized.what} is larger than ${Math.round(MAX_ARTIFACT_FILE_BYTES / (1024 * 1024))} MB, so the design kit was not changed. Name a smaller part of the page.`);
+  }
+
+  const stylesChanged = previous !== null && previous.stylesHash !== stylesHash;
+  // With no record (the first capture, or one that does not parse) nothing says what the folders
+  // match, so they are cleared as for a styles change.
+  if (previous === null || stylesChanged) {
+    // The record is emptied first, so a capture that stops part way leaves none naming a cleared file.
+    if (previous !== null) await writeRecord(kitFs, { ...previous, pages: {}, fragments: {} });
+    await Promise.all([KIT_PAGES_FOLDER, KIT_FRAGMENTS_FOLDER, KIT_ASSETS_FOLDER].map((folder) => kitFs.removeTree(kitFile(kitFs, folder))));
+  }
+  const kept = previous === null || stylesChanged ? { pages: {}, fragments: {} } : { pages: previous.pages, fragments: previous.fragments };
+  const written: KitFileLine[] = [];
+
+  await kitFs.writeFile(kitFile(kitFs, KIT_STYLES_FILE), styles);
+  written.push({ path: `${KIT_FOLDER_FROM_BOARD}/${KIT_STYLES_FILE}`, bytes: styles.length });
+  const present = new Set((await kitFs.listDir(kitFile(kitFs, KIT_ASSETS_FOLDER)))?.map((entry) => entry.name) ?? []);
+  // Named by their bytes, so one already in the kit is the same file.
+  const assets = [...capture.kit.assets].filter(([name]) => !present.has(name));
+  await mapInBatches(assets, COPY_CONCURRENCY, ([name, bytes]) => kitFs.writeFile(kitFile(kitFs, KIT_ASSETS_FOLDER, name), bytes));
+  await kitFs.writeFile(kitFile(kitFs, KIT_PAGES_FOLDER, `${slug}.html`), page);
+  written.push({ path: `${KIT_MARKUP_FOLDER}/${KIT_PAGES_FOLDER}/${slug}.html`, bytes: page.length });
+  await mapInBatches(taken, COPY_CONCURRENCY, ({ pick, bytes }) => kitFs.writeFile(kitFile(kitFs, KIT_FRAGMENTS_FOLDER, `${pick.name}.html`), bytes));
+
+  const fragments: Record<string, KitFragmentRecord> = { ...kept.fragments };
+  for (const { pick, bytes } of taken) {
+    written.push({ path: `${KIT_MARKUP_FOLDER}/${KIT_FRAGMENTS_FOLDER}/${pick.name}.html`, bytes: bytes.length });
     fragments[pick.name] = { selector: pick.selector, page: slug };
   }
-  const dropped = stylesChanged && previous ? Object.keys(previous.fragments).filter((name) => !(name in fragments)) : [];
+  const takenNames = new Set(taken.map(({ pick }) => pick.name));
+  const dropped = stylesChanged && previous ? Object.keys(previous.fragments).filter((name) => !takenNames.has(name)) : [];
   const record: KitRecord = {
     url: capture.url,
     capturedAt: now.toISOString(),
@@ -182,32 +238,47 @@ export async function writeDesignKit(kitFs: ArtifactFs, capture: KitCapture, now
     pages: { ...kept.pages, [slug]: capture.url },
     fragments,
   };
-  await kitFs.writeFile(kitFile(kitFs, KIT_RECORD_FILE), Buffer.from(`${JSON.stringify(record, null, 2)}\n`, 'utf8'));
-  const assetCount = (await kitFs.listDir(kitFile(kitFs, KIT_ASSETS_FOLDER)))?.length ?? 0;
-  return { record, previous, stylesChanged, missed, dropped, written, assetCount };
+  await writeRecord(kitFs, record);
+  return {
+    record,
+    previous,
+    stylesChanged,
+    missed,
+    dropped,
+    written,
+    keptPages: Object.keys(kept.pages).filter((keptSlug) => keptSlug !== slug),
+    keptFragments: Object.keys(kept.fragments).filter((name) => !takenNames.has(name)),
+    assetCount: present.size + assets.length,
+  };
 }
-
-/** Each folder of the kit that is copied, and the drawing folder's part it goes in. The kit writes no deeper folders. */
-const COPIED_FOLDERS: readonly (readonly [string, string])[] = [
-  [KIT_ASSETS_FOLDER, KIT_FOLDER_FROM_BOARD],
-  [KIT_PAGES_FOLDER, KIT_MARKUP_FOLDER],
-  [KIT_FRAGMENTS_FOLDER, KIT_MARKUP_FOLDER],
-];
 
 /**
  * Copy the project's kit into a task's drawing folder: what a board links into `kit/`, the markup
- * into `kit-markup/`. The two folders are replaced whole, so the copy never keeps a page the kit
- * dropped. `kit.json` stays in the kit.
+ * into `kit-markup/`. Only the pages and fragments `kit.json` names are copied, and `kit-markup/`
+ * is replaced whole, so the copy never keeps a page the kit dropped. An asset is named by its
+ * bytes, so one already in the drawing folder is not copied again; a folder holding one the kit no
+ * longer has is copied again whole. `kit.json` stays in the kit.
  */
 export async function copyKitInto(kitFs: ArtifactFs, drawings: ArtifactFs, taskFolder: string): Promise<void> {
+  const record = await readKitRecord(kitFs);
   const files: { parts: string[]; target: string[] }[] = [{ parts: [KIT_STYLES_FILE], target: [KIT_FOLDER_FROM_BOARD, KIT_STYLES_FILE] }];
-  for (const [folder, part] of COPIED_FOLDERS) {
-    const entries = await kitFs.listDir(kitFile(kitFs, folder)) ?? [];
-    for (const entry of entries) {
-      if (!entry.isDirectory) files.push({ parts: [folder, entry.name], target: [part, folder, entry.name] });
-    }
+  for (const slug of Object.keys(record?.pages ?? {})) {
+    files.push({ parts: [KIT_PAGES_FOLDER, `${slug}.html`], target: [KIT_MARKUP_FOLDER, KIT_PAGES_FOLDER, `${slug}.html`] });
   }
-  await drawings.removeTree(drawings.join(taskFolder, KIT_FOLDER_FROM_BOARD));
+  for (const name of Object.keys(record?.fragments ?? {})) {
+    files.push({ parts: [KIT_FRAGMENTS_FOLDER, `${name}.html`], target: [KIT_MARKUP_FOLDER, KIT_FRAGMENTS_FOLDER, `${name}.html`] });
+  }
+  const fileNames = (entries: Awaited<ReturnType<ArtifactFs['listDir']>>): string[] => (entries ?? []).filter((entry) => !entry.isDirectory).map((entry) => entry.name);
+  const kitAssets = fileNames(await kitFs.listDir(kitFile(kitFs, KIT_ASSETS_FOLDER)));
+  const assetsCopy = drawings.join(taskFolder, KIT_FOLDER_FROM_BOARD, KIT_ASSETS_FOLDER);
+  const copied = fileNames(await drawings.listDir(assetsCopy));
+  const inKit = new Set(kitAssets);
+  const stale = copied.some((name) => !inKit.has(name));
+  if (stale) await drawings.removeTree(assetsCopy);
+  const alreadyCopied = new Set(stale ? [] : copied);
+  for (const name of kitAssets) {
+    if (!alreadyCopied.has(name)) files.push({ parts: [KIT_ASSETS_FOLDER, name], target: [KIT_FOLDER_FROM_BOARD, KIT_ASSETS_FOLDER, name] });
+  }
   await drawings.removeTree(drawings.join(taskFolder, KIT_MARKUP_FOLDER));
   await mapInBatches(files, COPY_CONCURRENCY, async ({ parts, target }) => {
     const bytes = await kitFs.readFile(kitFs.join(kitFs.root, ...parts), MAX_ARTIFACT_FILE_BYTES);
@@ -215,27 +286,37 @@ export async function copyKitInto(kitFs: ArtifactFs, drawings: ArtifactFs, taskF
   });
 }
 
+const escapedForPattern = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 /**
  * The files a save or a picture reads, with the kit's parts no board uses left out. `kit/` holds
  * every file the captured pages loaded, a person's picture among them, and a publish to a page
  * uploads every file of a version. So `kit/` is kept only when a board links its stylesheet, and
- * each of its files only when a board or that stylesheet names it.
+ * each of its files only when a board or that stylesheet names it. The texts are read once, for
+ * every kit file's name at the same time.
  */
 export function withoutUnusedKit(files: readonly ArtifactFileInput[]): ArtifactFileInput[] {
   const kitPrefix = `${KIT_FOLDER_FROM_BOARD}/`;
   const inKit = (file: ArtifactFileInput): boolean => file.path.toLowerCase().startsWith(kitPrefix);
   if (!files.some(inKit)) return [...files];
   const textOf = (file: ArtifactFileInput): string => ('bytes' in file ? file.bytes.toString('utf8') : '');
+  const nameOf = (file: ArtifactFileInput): string => file.path.slice(file.path.lastIndexOf('/') + 1);
   const boards = files.filter((file) => !inKit(file) && /\.(html?|css)$/i.test(file.path)).map(textOf);
   const stylesPath = `${kitPrefix}${KIT_STYLES_FILE}`;
   const styles = files.find((file) => file.path.toLowerCase() === stylesPath);
   const linked = styles !== undefined && boards.some((text) => text.includes(stylesPath));
   const naming = linked ? [...boards, textOf(styles)] : boards;
+  // Longest first, so a name inside a longer one is not taken for it.
+  const names = [...new Set(files.filter((file) => inKit(file) && file !== styles).map(nameOf))].sort((first, second) => second.length - first.length);
+  const named = new Set<string>();
+  if (names.length > 0) {
+    const anyName = new RegExp(names.map(escapedForPattern).join('|'), 'g');
+    for (const text of naming) for (const match of text.matchAll(anyName)) named.add(match[0]);
+  }
   return files.filter((file) => {
     if (!inKit(file)) return true;
     if (file === styles) return linked;
-    const name = file.path.slice(file.path.lastIndexOf('/') + 1);
-    return naming.some((text) => text.includes(name));
+    return named.has(nameOf(file));
   });
 }
 
@@ -244,7 +325,7 @@ function sizeText(bytes: number): string {
 }
 
 /** The one line the brief and the notes carry once a project has a kit. */
-export function kitLine(record: KitRecord): string {
+function kitLine(record: KitRecord): string {
   return `This project has a design kit, captured from ${record.url} on ${record.capturedAt.slice(0, 10)}. kangentic_artifact_kit copies it into your drawing folder, and takes it again when the app's styles changed.`;
 }
 
@@ -268,12 +349,10 @@ export async function designKitLineFor(projectPath: string | null | undefined): 
  * `drawingFolder` is the folder as the agent names it.
  */
 export function kitAnswer(result: KitWriteResult, drawingFolder: string): string {
-  const { record, previous, stylesChanged, missed, dropped, written, assetCount } = result;
+  const { record, previous, stylesChanged, missed, dropped, written, keptPages, keptFragments, assetCount } = result;
   const lines = [`Captured ${record.url} into the project's design kit and copied it into ${drawingFolder}. Read these by search, never whole:`];
   for (const file of written) lines.push(`  ${file.path} (${sizeText(file.bytes)})`);
   lines.push(`  ${KIT_FOLDER_FROM_BOARD}/${KIT_ASSETS_FOLDER}/ (${assetCount} fonts and pictures the stylesheet loads)`);
-  const keptPages = Object.keys(record.pages).filter((slug) => !written.some((file) => file.path.endsWith(`/${KIT_PAGES_FOLDER}/${slug}.html`)));
-  const keptFragments = Object.keys(record.fragments).filter((name) => !written.some((file) => file.path.endsWith(`/${KIT_FRAGMENTS_FOLDER}/${name}.html`)));
   if (keptPages.length > 0 || keptFragments.length > 0) {
     lines.push(`Kept from earlier captures with the same styles: ${[...keptPages.map((slug) => `${KIT_PAGES_FOLDER}/${slug}`), ...keptFragments.map((name) => `${KIT_FRAGMENTS_FOLDER}/${name}`)].join(', ')}.`);
   }

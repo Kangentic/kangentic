@@ -323,14 +323,15 @@ async function deliverArtifactMessage(context: IpcContext, scope: ArtifactDelive
   const agentName = context.sessionManager.getSessionAgentName(sessionId);
   const adapter = agentName ? agentRegistry.get(agentName) : undefined;
   const guideNow = guideDelivery(scope.projectId, sessionId, guide, guideConversationOf(context, sessionId));
-  const noted = await notedVersion(scope, artifact, input);
+  // Both read the project's files, on its host for a remote one, so they go together.
+  const [noted, designKit] = await Promise.all([notedVersion(scope, artifact, input), designKitLineFor(scope.projectPath)]);
   const payload = messageFor(input, artifact, files.capture?.agentPath ?? null, {
     brief: designSessionId ? designAgentBrief(designSessionId) : null,
     guide: guideNow.guide,
     originalBoards,
     files: noted.files,
     wireframeBoards: noted.wireframeBoards,
-    designKit: await designKitLineFor(scope.projectPath),
+    designKit,
     drawingFolder: designSessionId ? agentDrawingFolder(scope) : null,
     callsRunInOrder: adapter?.runsCallsInOrder === true,
   }, files.images.map((image) => ({ number: image.number, path: image.file.agentPath })));

@@ -6,12 +6,12 @@
 
 import { EventEmitter } from 'node:events';
 import { summarizeLocalArtifact } from '../../../shared/artifacts/local-artifacts';
-import type { LocalArtifact, LocalArtifactsChangedEvent } from '../../../shared/types';
+import type { LocalArtifact, LocalArtifactsChangedEvent, Task } from '../../../shared/types';
 import { createChokepointReporter } from '../../analytics/handled-report';
 import type { TaskRepository } from '../../db/repositories/task-repository';
 import { agentPathsForProjectPath, type AgentPaths } from '../../remote/host-paths';
 import { hostAccessFor, type HostAccess } from '../../remote/host-transfer';
-import { DRAWINGS_FOLDER, PUBLISH_FOLDER_SUFFIX } from '../drawing-folder';
+import { DRAWINGS_FOLDER, PUBLISH_FOLDER_SUFFIX, agentRunFolderFor } from '../drawing-folder';
 import { localArtifactFs, type ArtifactFs } from './artifact-fs';
 import { hostArtifactFs } from './host-artifact-fs';
 import { DESIGN_KIT_FOLDER } from './kit-folders';
@@ -62,6 +62,12 @@ export function drawingsFsFor(place: ArtifactPlace, agentRunFolder: string): Art
     return hostArtifactFs(access, place.agentPaths.toAgent(agentRunFolder), DRAWINGS_FOLDER);
   }
   return localArtifactFs(agentRunFolder, DRAWINGS_FOLDER);
+}
+
+/** A task's own drawing folder and the fs it is on, in the folder its agent runs in. A remote project whose host is not reachable is refused. */
+export function taskDrawingsFor(place: ArtifactPlace, task: Task): { drawings: ArtifactFs; folder: string } {
+  const drawings = drawingsFsFor(place, agentRunFolderFor(task, place.projectPath));
+  return { drawings, folder: drawings.join(drawings.root, task.id) };
 }
 
 /** The project's design kit (#1488), on the machine the project's files live on. A remote project whose host is not reachable is refused. */

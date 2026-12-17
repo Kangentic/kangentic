@@ -9,6 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ABANDONED_STAGING_MS, isInsideRoot, localArtifactFs, mapInBatches, stagingName } from '../../src/main/artifacts/local/artifact-fs';
+import { listedBoards } from '../../src/main/artifacts/local/canvas-manifest-file';
 import { LocalArtifactRefusal, LocalArtifactStore, checkVersionFiles } from '../../src/main/artifacts/local/local-artifact-store';
 import { isSafeRelativeFile, parseCanvasManifest } from '../../src/shared/artifacts/canvas-manifest';
 import {
@@ -538,6 +539,20 @@ describe('parseCanvasManifest', () => {
     expect('manifest' in real && real.manifest.boards[0]).toEqual({ file: 'a.html', title: 'A', width: 800 });
     expect(parseCanvasManifest(text([{ ...board, fidelity: 'medium' }]))).toMatchObject({ error: 'boards[0].fidelity must be "wireframe" or "real".' });
     expect(parseCanvasManifest(text([{ ...board, fidelity: true }]))).toMatchObject({ error: expect.stringContaining('fidelity') });
+  });
+});
+
+describe('listedBoards fidelity', () => {
+  it('keeps "wireframe" on a board it lists and leaves it off a "real" one', () => {
+    const manifest = {
+      boards: [
+        { file: 'a.html', title: 'A', width: 800, fidelity: 'wireframe' },
+        { file: 'b.html', title: 'B', width: 800, fidelity: 'real' },
+      ],
+    };
+    const boards = listedBoards(Buffer.from(JSON.stringify(manifest)));
+    expect(boards.map((listed) => listed.fidelity)).toEqual(['wireframe', undefined]);
+    expect('fidelity' in boards[1]).toBe(false);
   });
 });
 

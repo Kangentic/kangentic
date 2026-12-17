@@ -209,7 +209,11 @@ const serializePageScript = (cleanCopy: string, kit: KitScriptParts = NO_KIT): s
   return { html: '<!doctype html>\\n' + clone.outerHTML, images, styles, attributeStyles, base: document.baseURI, loaded, fontRanges, title: document.title || '', width: window.innerWidth${kit.result} };
 })()`;
 
-/** What a kit capture adds to the script: nothing, for an Original. */
+/**
+ * What a kit capture adds to the script: nothing, for an Original. The parts run in the order
+ * below and share their local names: `mark` defines `kitPicks`, which `collect` reads, and
+ * `collect` defines `fragments`, which `result` returns.
+ */
 interface KitScriptParts {
   /** Marks each picked element in the copy, before anything is taken out of it. */
   mark: string;
@@ -229,19 +233,23 @@ export const MAX_KIT_FRAGMENTS = 20;
 /**
  * The script for a design kit (#1488): the page as an Original reads it, and the markup of each
  * picked element. Selectors are matched in the copy before its attributes are thinned, so a
- * `[data-testid]` selector still finds its element. A data or aria attribute that no readable
- * stylesheet names is taken out: it styles nothing and only costs the agent tokens. One a sheet
- * names stays, since Tailwind and Radix style on `data-state` and `aria-selected`.
+ * `[data-testid]` selector still finds its element, and two picks of one element each get it. A
+ * data or aria attribute that no stylesheet names is taken out: it styles nothing and only costs
+ * the agent tokens. One a sheet names stays, since Tailwind and Radix style on `data-state` and
+ * `aria-selected`. A sheet of another site is read by main later, so while the page has one, no
+ * attribute is taken out: the script cannot see what that sheet names.
  */
 export function serializeKitScript(picks: readonly string[]): string {
   const selectors = JSON.stringify(picks.slice(0, MAX_KIT_FRAGMENTS));
   return serializePageScript('', {
     mark: `const kitPicks = ${selectors};
-  kitPicks.forEach((selector, index) => { let node = null; try { node = inCopy(selector)[0] || null; } catch {} if (node) node.setAttribute('data-kng-fragment', String(index)); });`,
-    strip: `const namedAttributes = new Set();
-  for (const sheet of styles) for (const match of (sheet.css || '').matchAll(/\\[\\s*((?:data|aria)-[\\w-]+)/gi)) namedAttributes.add(match[1].toLowerCase());
-  inCopy('*').forEach((node) => { for (const attribute of Array.from(node.attributes)) { const name = attribute.name.toLowerCase(); if (/^(data|aria)-/.test(name) && !name.startsWith('data-kng') && name !== 'data-kangentic-left-out' && !namedAttributes.has(name)) node.removeAttribute(attribute.name); } });`,
-    collect: `const pickedNodes = kitPicks.map((selector, index) => inCopy('[data-kng-fragment="' + index + '"]')[0] || null);
+  kitPicks.forEach((selector, index) => { let node = null; try { node = inCopy(selector)[0] || null; } catch {} if (node) { const marks = node.getAttribute('data-kng-fragment'); node.setAttribute('data-kng-fragment', marks ? marks + ' ' + index : String(index)); } });`,
+    strip: `if (styles.every((sheet) => sheet.css !== null)) {
+    const namedAttributes = new Set();
+    for (const sheet of styles) for (const match of sheet.css.matchAll(/\\[\\s*((?:data|aria)-[\\w-]+)/gi)) namedAttributes.add(match[1].toLowerCase());
+    inCopy('*').forEach((node) => { for (const attribute of Array.from(node.attributes)) { const name = attribute.name.toLowerCase(); if (/^(data|aria)-/.test(name) && !name.startsWith('data-kng') && name !== 'data-kangentic-left-out' && !namedAttributes.has(name)) node.removeAttribute(attribute.name); } });
+  }`,
+    collect: `const pickedNodes = kitPicks.map((selector, index) => inCopy('[data-kng-fragment~="' + index + '"]')[0] || null);
   pickedNodes.forEach((node) => { if (node) node.removeAttribute('data-kng-fragment'); });
   const fragments = pickedNodes.map((node) => (node ? node.outerHTML : null));`,
     result: ', fragments',
@@ -373,7 +381,7 @@ function leftOutText(host: string): string {
 }
 
 /** A file the page or its styles loaded, as fetched. */
-export interface PageFile {
+interface PageFile {
   bytes: Buffer;
   /** Its media type, plain enough to write into a quoted attribute. */
   type: string;
@@ -513,13 +521,21 @@ function writtenStyles(fetched: FetchedPage, addressOf: (address: string, styleI
   });
 }
 
+/** Fills the serializer's tokens in markup, and the sheets it fills them with. */
+interface TokenFiller {
+  /** Each sheet and `style` attribute as written, in `FetchedPage.styles` order. */
+  written: string[];
+  /** `html`, the page or one element of it, with its tokens filled. */
+  fill: (html: string) => string;
+}
+
 /**
- * Fill the serializer's tokens in `html`, the page or one element of it: each image, each `style`
- * attribute that loads a file, each shadow root's styles, and the box for a frame left out. A token
- * past the image cap, or one whose image did not come back, is left blank. `rootStyles` writes the
- * page's own sheets into its head.
+ * Fill the serializer's tokens: each image, each `style` attribute that loads a file, each shadow
+ * root's styles, and the box for a frame left out. A token past the image cap, or one whose image
+ * did not come back, is left blank. `rootStyles` writes the page's own sheets into its head. The
+ * sheets are written once, however many pieces of markup are filled.
  */
-function filledTokens(html: string, page: SerializedPage, fetched: FetchedPage, addressOf: FileAddress, rootStyles: (text: string) => string): string {
+function tokenFiller(page: SerializedPage, fetched: FetchedPage, addressOf: FileAddress, rootStyles: (text: string) => string): TokenFiller {
   const written = writtenStyles(fetched, (address, styleIndex) => addressOf(address, styleIndex < fetched.sheetCount && fetched.styles[styleIndex].root === 0));
   // A `</style` in a string would end the element; CSS reads the escaped slash as a slash.
   const sheetTexts = new Map<number, string>();
@@ -530,7 +546,7 @@ function filledTokens(html: string, page: SerializedPage, fetched: FetchedPage, 
 
   // One pass over the markup.
   const places = /"kng-(image|style)-(\d+)"|<style data-kng="(\d+)"><\/style>|(<div data-kangentic-left-out="([^"]*)"[^>]*>)<\/div>/g;
-  return html.replace(places, (token, kind: string | undefined, number: string, root: string, box: string | undefined, host: string) => {
+  const fill = (html: string): string => html.replace(places, (token, kind: string | undefined, number: string, root: string, box: string | undefined, host: string) => {
     if (box !== undefined) return `${box}${escapeHtml(leftOutText(host))}</div>`;
     if (kind === undefined) {
       const text = sheetTexts.get(Number(root)) ?? '';
@@ -541,6 +557,7 @@ function filledTokens(html: string, page: SerializedPage, fetched: FetchedPage, 
     if (index >= page.images.length) return token;
     return `"${(index < MAX_SNAPSHOT_IMAGES && addressOf(page.images[index], false)) || ''}"`;
   });
+  return { written, fill };
 }
 
 /**
@@ -550,7 +567,7 @@ function filledTokens(html: string, page: SerializedPage, fetched: FetchedPage, 
 export async function inlineFiles(session: Session, page: SerializedPage): Promise<string> {
   const fetched = await fetchPageFiles(session, page);
   const dataUrls = new Map([...fetched.files].map(([address, file]) => [address, `data:${file.type};base64,${file.bytes.toString('base64')}`]));
-  return filledTokens(page.html, page, fetched, (address) => dataUrls.get(address) ?? null, (text) => `<style>${text}</style>`);
+  return tokenFiller(page, fetched, (address) => dataUrls.get(address) ?? null, (text) => `<style>${text}</style>`).fill(page.html);
 }
 
 /** The file extension a kit gives a fetched file, by its media type, then by its address. */
@@ -590,21 +607,23 @@ export interface PageKit {
 /** The page in the form an agent builds a real drawing from: files it can search, never one long line. */
 export async function kitFromPage(session: Session, page: SerializedPage): Promise<PageKit> {
   const fetched = await fetchPageFiles(session, page);
-  const names = new Map([...fetched.files].map(([address, file]) => [address, assetName(address, file)]));
+  const named = [...fetched.files].map(([address, file]) => ({ address, name: assetName(address, file), bytes: file.bytes }));
+  const names = new Map(named.map(({ address, name }) => [address, name]));
   const addressOf: FileAddress = (address, inSheetFile) => {
     const name = names.get(address);
     if (!name) return null;
     return inSheetFile ? `${KIT_ASSETS_FOLDER}/${name}` : `${KIT_FOLDER_FROM_BOARD}/${KIT_ASSETS_FOLDER}/${name}`;
   };
-  // The page's own sheets only: a shadow root's styles stay in its markup, where they apply.
-  const written = writtenStyles(fetched, (address) => addressOf(address, true));
-  const styles = oneRulePerLine(fetched.styles.slice(0, fetched.sheetCount).flatMap((style, index) => (style.root === 0 ? [written[index]] : [])).join('\n'));
-  const markup = (html: string): string => markupLines(filledTokens(html, page, fetched, addressOf, () => `<link rel="stylesheet" href="${KIT_FOLDER_FROM_BOARD}/${KIT_STYLES_FILE}">`));
+  const filler = tokenFiller(page, fetched, addressOf, () => `<link rel="stylesheet" href="${KIT_FOLDER_FROM_BOARD}/${KIT_STYLES_FILE}">`);
+  // The page's own sheets only: a shadow root's styles stay in its markup, where they apply. A
+  // page sheet's files are written as the sheet file names them (`addressOf`'s `inSheetFile`).
+  const styles = oneRulePerLine(fetched.styles.slice(0, fetched.sheetCount).flatMap((style, index) => (style.root === 0 ? [filler.written[index]] : [])).join('\n'));
+  const markup = (html: string): string => markupLines(filler.fill(html));
   return {
     styles,
     page: markup(page.html),
     fragments: (page.fragments ?? []).map((fragment) => (fragment === null ? null : markup(fragment))),
-    assets: new Map([...fetched.files].map(([address, file]) => [names.get(address) ?? assetName(address, file), file.bytes])),
+    assets: new Map(named.map(({ name, bytes }) => [name, bytes])),
   };
 }
 

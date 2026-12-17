@@ -211,6 +211,15 @@ test.describe('Canvas viewer page', () => {
     await expect(boxes.nth(1).locator('.board-header .board-fidelity')).toHaveText('Drahtmodell');
   });
 
+  test('a wireframe board reads "Wireframe" when the renderer sends no label for it (#1488)', async ({ page }) => {
+    test.setTimeout(30_000);
+    const manifest = JSON.stringify({ boards: [{ file: 'board-one.html', title: 'Board one', width: BOARD_WIDTH, fidelity: 'wireframe' }] });
+    await serveViewer(page, (_version, route) => route.fulfill({ status: 200, contentType: 'application/json', body: manifest }));
+    await gotoViewer(page, `?a=${TOKEN}`);
+    expect((await showVersion(page, { version: 1, kind: 'canvas' })).ok).toBe(true);
+    await expect(page.locator('section.board .board-header .board-fidelity')).toHaveText('Wireframe');
+  });
+
   test('a PDF fills the room the floating controls leave, so they never cover its toolbar', async ({ page }) => {
     test.setTimeout(30_000);
     await serveViewer(page);

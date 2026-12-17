@@ -18,12 +18,17 @@ const captured = vi.hoisted(() => ({ name: 'Checkout', files: [] }));
 const artifactPicture = vi.hoisted(() => vi.fn(async (_params: unknown, _context: unknown): Promise<{ success: boolean; message: string; picture?: { base64: string; mimeType: string } }> => (
   { success: true, message: 'Saved the picture.' }
 )));
-vi.mock('../../src/main/agent/commands', () => ({ commandHandlers: { artifact_original: artifactOriginal, artifact_save: artifactSave, artifact_picture: artifactPicture } }));
-vi.mock('../../src/main/artifacts/local/pane-original', () => ({ originalFromPane: vi.fn(async () => ({ ok: true, data: captured })) }));
+const artifactKit = vi.hoisted(() => vi.fn(async (_params: unknown, _context: unknown) => ({ success: true, message: 'captured' })));
+const kitFromPane = vi.hoisted(() => vi.fn(async (_request: unknown, _selectors: readonly string[]) => (
+  { ok: true, data: { url: 'http://localhost:3000/', kit: { styles: '', page: '', fragments: [], assets: new Map() } } }
+)));
+vi.mock('../../src/main/agent/commands', () => ({ commandHandlers: { artifact_original: artifactOriginal, artifact_save: artifactSave, artifact_picture: artifactPicture, artifact_kit: artifactKit } }));
+vi.mock('../../src/main/artifacts/local/pane-original', () => ({ originalFromPane: vi.fn(async () => ({ ok: true, data: captured })), kitFromPane }));
 
 import { registerArtifactTools } from '../../src/main/agent/mcp-http/artifact-tools';
 import type { RequestResolver } from '../../src/main/agent/mcp-http/project-resolver';
 import { DESIGN_SEND, type DesignRole } from '../../src/main/artifacts/design-roles';
+import { MAX_KIT_FRAGMENTS } from '../../src/main/artifacts/local/page-serializer';
 
 interface RegisteredTool {
   description: string;
@@ -59,6 +64,53 @@ function toolOf(tools: Map<string, RegisteredTool>, name: string): RegisteredToo
 beforeEach(() => {
   artifactOriginal.mockClear();
   artifactSave.mockClear();
+  artifactKit.mockClear();
+  kitFromPane.mockClear();
+});
+
+describe('the kangentic_artifact_kit tool', () => {
+  const callWith = async (fragments: Record<string, string>) => {
+    const tool = toolOf(registeredFor('drawer'), 'kangentic_artifact_kit');
+    return tool.callback(tool.inputSchema.parse({ fragments }));
+  };
+
+  it('reads the pane with the picks in order and hands the capture to the command', async () => {
+    await callWith({ 'task-card': '.card', 'column-header': '.column header' });
+
+    expect(kitFromPane).toHaveBeenCalledTimes(1);
+    expect(kitFromPane.mock.calls[0][1]).toEqual(['.card', '.column header']);
+    const [params, context] = artifactKit.mock.calls[0];
+    expect(params).toMatchObject({ picks: [{ name: 'task-card', selector: '.card' }, { name: 'column-header', selector: '.column header' }] });
+    expect(context).toMatchObject({ callerTaskId: 'task-1', capturedKit: { ok: true, url: 'http://localhost:3000/' } });
+  });
+
+  it.each([
+    ['a path', { '../x': 'a' }],
+    ['a space and a capital', { 'A b': 'a' }],
+    ['a Windows device name', { con: 'a' }],
+  ])('refuses a fragment named with %s before it reads the pane', async (_label, fragments) => {
+    const answer = await callWith(fragments) as { isError?: boolean; content: Array<{ text: string }> };
+
+    expect(answer.isError).toBe(true);
+    expect(answer.content[0].text).toContain('is not a fragment name');
+    expect(kitFromPane).not.toHaveBeenCalled();
+    expect(artifactKit).not.toHaveBeenCalled();
+  });
+
+  it('refuses more fragments than a capture may take, before it reads the pane', async () => {
+    const answer = await callWith(Object.fromEntries(Array.from({ length: MAX_KIT_FRAGMENTS + 1 }, (_unused, index) => [`part-${index}`, '.x']))) as { isError?: boolean; content: Array<{ text: string }> };
+
+    expect(answer.isError).toBe(true);
+    expect(answer.content[0].text).toContain(`Name at most ${MAX_KIT_FRAGMENTS} fragments`);
+    expect(kitFromPane).not.toHaveBeenCalled();
+    expect(artifactKit).not.toHaveBeenCalled();
+  });
+
+  it('hands the command the pane\'s own refusal when the page cannot be read', async () => {
+    kitFromPane.mockResolvedValueOnce({ ok: false, error: { detail: 'The Browser pane shows no web page.' } } as never);
+    await callWith({});
+    expect(artifactKit.mock.calls[0][1]).toMatchObject({ capturedKit: { ok: false, detail: 'The Browser pane shows no web page.' } });
+  });
 });
 
 describe('the kangentic_artifact_original tool', () => {

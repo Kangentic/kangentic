@@ -16,6 +16,9 @@ const RAW_TEXT_ELEMENTS = new Set(['script', 'style', 'textarea', 'title', 'xmp'
 
 const TAG_NAME = /^<\/?([a-zA-Z][a-zA-Z0-9:-]*)/;
 
+/** The end tag of each raw-text element, made once: a page of web components has hundreds of style blocks. */
+const CLOSING_TAGS = new Map([...RAW_TEXT_ELEMENTS].map((name) => [name, new RegExp(`</${name}[\\s/>]`, 'ig')]));
+
 export function markupLines(html: string): string {
   const parts: string[] = [];
   let index = 0;
@@ -58,8 +61,8 @@ export function markupLines(html: string): string {
     }
     parts.push(tag.endsWith('/') ? `${tag.slice(0, -1)}\n/>` : `${tag}\n>`);
     const name = TAG_NAME.exec(tag)?.[1]?.toLowerCase();
-    if (next === '/' || name === undefined || !RAW_TEXT_ELEMENTS.has(name) || tag.endsWith('/')) continue;
-    const closing = new RegExp(`</${name}[\\s/>]`, 'ig');
+    const closing = name === undefined ? undefined : CLOSING_TAGS.get(name);
+    if (next === '/' || closing === undefined || tag.endsWith('/')) continue;
     closing.lastIndex = index;
     const found = closing.exec(html);
     const stop = found ? found.index : html.length;
