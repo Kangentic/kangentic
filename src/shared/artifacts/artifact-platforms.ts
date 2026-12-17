@@ -257,6 +257,12 @@ export const ARTIFACT_PLATFORMS: readonly ArtifactPlatform[] = [
   { id: 'coda', name: 'Coda', kind: 'document', detection: 'description', patterns: [{ host: 'coda.io', path: /^\/d\// }, { host: 'docs.superhuman.com', path: /^\/d\// }] },
   { id: 'obsidian', name: 'Obsidian', kind: 'document', detection: 'description', patterns: [{ host: 'publish.obsidian.md', path: /^\/[^/]+/ }] },
   {
+    id: 'granola', name: 'Granola', kind: 'document', detection: 'description',
+    // A note is `notes.granola.ai/d/<id>` (Granola's API `web_url`, and the host its help pages
+    // name for shared notes). No source shows a shared folder's link, so it is left out.
+    patterns: [{ host: 'notes.granola.ai', path: /^\/d\/[\w-]+/ }],
+  },
+  {
     id: 'substack', name: 'Substack', kind: 'document', detection: 'description', nameFromUrl: substackName,
     // A post on its publication's subdomain, and the app's share link, which
     // redirects there. A publication on its own domain cannot be told apart by
