@@ -58,7 +58,7 @@ All of the text lives in `design-roles.ts`, and the three places read it from th
   a design or a mockup, only draw."
 - **Artifact tool descriptions.** An orchestrator's `kangentic_artifact_save` opens with what it is
   for in its hands ("Save your own work as one of the task's artifacts") and then says what it is
-  not for. `kangentic_artifact_original`, `kangentic_artifact_read` and `kangentic_artifact_list`
+  not for. `kangentic_artifact_original`, `kangentic_artifact_kit`, `kangentic_artifact_read` and `kangentic_artifact_list`
   each name the send. A drawer and an unset caller get the descriptions unchanged.
 - **Tool answers.** Every artifact tool's answer to an orchestrator ends on one line that names the
   send. After it saved a canvas or took an Original, the line says so and sends the next change to

@@ -348,7 +348,9 @@ describe('designAgentSessionFor', () => {
   });
 
   it('starts a transient session in the task worktree under a made-up task id', async () => {
-    addTask('task-wt', '/work/trees/task-wt');
+    // Under the temp root: the start writes the canvas sheet into this worktree's drawing folder.
+    const worktree = path.join(projectRoot, 'trees', 'task-wt');
+    addTask('task-wt', worktree);
     designAgentConfig = { agent: 'claude', permissionMode: 'acceptEdits' };
     const { designAgentSessionFor } = await freshModule();
 
@@ -363,7 +365,7 @@ describe('designAgentSessionFor', () => {
     expect(input.taskId).not.toBe('task-wt');
     expect(input.taskId).toBeTruthy();
     expect(input.permissionMode).toBe('acceptEdits');
-    expect(input.cwd).toBe('/work/trees/task-wt');
+    expect(input.cwd).toBe(worktree);
     expect(input.openingPrompt).toBe('none');
 
     expect(buildCommand).toHaveBeenCalledTimes(1);
@@ -372,12 +374,16 @@ describe('designAgentSessionFor', () => {
     expect(options.ptySessionId).toBe(input.id);
     expect(options.mcpServerEnabled).toBe(true);
     expect(options.taskId).toBe(input.taskId);
-    expect(options.cwd).toBe('/work/trees/task-wt');
-    expect(options.editFolders).toEqual([path.join('/work/trees/task-wt', '.kangentic', 'drawings', 'task-wt')]);
+    expect(options.cwd).toBe(worktree);
+    const drawingFolder = path.join(worktree, '.kangentic', 'drawings', 'task-wt');
+    expect(options.editFolders).toEqual([drawingFolder]);
     // The session tools read a session's files by these names, so its agent writes them.
     const outputPaths = sessionOutputPaths(path.join(projectRoot, '.kangentic', 'sessions', input.id ?? ''));
     expect(input).toMatchObject(outputPaths);
     expect(options).toMatchObject(outputPaths);
+    // The canvas framing is there before the first board, though nothing was saved or captured (#1488).
+    // The start does not wait for the write, so this does.
+    await vi.waitFor(() => expect(fs.readFileSync(path.join(drawingFolder, 'kangentic-canvas.css'), 'utf8')).toContain('.kng-board'));
   });
 
   it('tells an agent that takes system prompt text its job at the start, so a message only reminds it', async () => {
@@ -607,8 +613,9 @@ describe('designAgentSessionFor', () => {
   });
 
   it('never pastes into the shell an agent left as it started, and resumes fresh after a refused resume', async () => {
-    addTask('task-left', '/work/trees/task-left');
-    keepConversation('task-left', { cwd: '/work/trees/task-left' });
+    const worktree = path.join(projectRoot, 'trees', 'task-left');
+    addTask('task-left', worktree);
+    keepConversation('task-left', { cwd: worktree });
     // No adapter word for a missing conversation: the CLI just exits and its shell stays.
     mocks.agentGet.mockReturnValue({ ...mocks.agentGet(), namesMissingConversation: undefined });
     hasAgentLeft.mockImplementation(async (sessionId: string) => sessionId === spawnInputs[0]?.id);

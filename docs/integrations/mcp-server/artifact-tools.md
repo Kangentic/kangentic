@@ -28,6 +28,7 @@ sources:
   - resource: src/main/artifacts/local/canvas-manifest-file.ts
   - resource: src/main/artifacts/local/canvas-sheet.ts
   - resource: src/main/artifacts/local/design-kit.ts
+  - resource: src/main/artifacts/local/host-artifact-fs.ts
   - resource: src/main/artifacts/local/kit-folders.ts
   - resource: src/main/artifacts/local/markup-lines.ts
   - resource: src/main/artifacts/design-roles.ts
@@ -59,7 +60,7 @@ sources:
 ---
 # Artifact tools
 
-Every agent gets these eight tools, so a page or a design canvas any of them draws lands in the
+Every agent gets these nine tools, so a page or a design canvas any of them draws lands in the
 task's Artifacts view without a publish. They write to the project and put nothing on the web. A
 claude.ai artifact publish counts toward an account's daily cap of 200, and a design canvas
 republishes every round, which is why the Design column saves here instead.
@@ -86,8 +87,8 @@ runs before the save takes its turn, so the task's other saves never wait for it
 Where Settings > Artifacts names a Design agent, the tools read differently to a task's own agent
 than to its Design agent: `kangentic_artifact_save`, `kangentic_artifact_original`,
 `kangentic_artifact_list` and `kangentic_artifact_read` are described as tools for filing its own
-work, and every answer ends on the line that sends a design to the Design agent. No tool is refused
-to either. [Design routing](design-routing.md) has the rule, the text and how it was measured.
+work, `kangentic_artifact_kit` opens with a line sending the drawing to the Design agent, and every
+answer ends on the line that sends a design there. No tool is refused to either. [Design routing](design-routing.md) has the rule, the text and how it was measured.
 
 ## kangentic_artifact_save
 
@@ -367,7 +368,7 @@ a line break inside each tag, before its `>` (`markup-lines.ts`), where HTML rea
 nothing, so a search returns a tag and never the whole page, and the markup draws exactly as it did.
 
 The kit is one per project, in `.kangentic/design-kit/` (`src/main/artifacts/local/design-kit.ts`):
-`styles.css`, `assets/`, `pages/<path>.html`, `fragments/<name>.html` and `kit.json`, which records
+`styles.css`, `assets/`, `pages/<slug>.html`, `fragments/<name>.html` and `kit.json`, which records
 the page's address, when it was captured, the stylesheet's sha256 and each page and fragment. Each
 capture hashes the stylesheet again. The same hash keeps every page and fragment taken before and
 adds the new ones. A different hash means the app's styles moved on, so the earlier pages, fragments
@@ -618,7 +619,8 @@ option to a board. Times are the means of three runs, from the send to the end o
 | Second option | 30.5 s | 25.0 s | 27.6 s | 32.0 s |
 
 Runs vary a lot: the three finished canvases at medium took 115, 120 and 210 s. "Now" is three
-changes together. The artifact tools are loaded from the start (`anthropic/alwaysLoad`), a message
+changes together. The tools a Design agent draws with were loaded from the start (`anthropic/alwaysLoad`,
+today save, kit, read and picture), a message
 names the drawing folder and the board files and asks for the copy, the edits and the save in one
 response (`AgentAdapter.runsCallsInOrder`), and the guide asks for the sketch first. The finished
 canvases at the three levels were not visibly different, and medium sketches as soon as high,

@@ -20,7 +20,7 @@ import { markupLines } from '../../src/main/artifacts/local/markup-lines';
 import { isSerializedPage, kitFromPage, oneRulePerLine, type PageKit, type SerializedPage } from '../../src/main/artifacts/local/page-serializer';
 import { CANVAS_SHEET_FILE, withCanvasSheet, writeCanvasSheet } from '../../src/main/artifacts/local/canvas-sheet';
 import { readLocalSource } from '../../src/main/artifacts/local/artifact-source-files';
-import { buildBriefMessage, buildNotesMessage, wireframeLine } from '../../src/main/artifacts/local/artifact-messages';
+import { buildBriefMessage, buildEditMessage, buildNotesMessage, wireframeLine } from '../../src/main/artifacts/local/artifact-messages';
 import { LocalArtifactRefusal, type ArtifactFileInput } from '../../src/main/artifacts/local/local-artifact-store';
 import { MAX_ARTIFACT_FILE_BYTES } from '../../src/shared/artifacts/local-artifacts';
 import type { LocalArtifact } from '../../src/shared/types';
@@ -92,6 +92,8 @@ describe('writeDesignKit', () => {
     expect(fs.existsSync(path.join(kitFolder(), 'fragments', 'missing.html'))).toBe(false);
     expect(fs.readdirSync(path.join(kitFolder(), 'assets'))).toEqual(['0123456789abcdef.woff2']);
     expect(result.missed).toEqual([{ name: 'missing', selector: '.nothing' }]);
+    // The agent is told, or it looks for a file that was never written.
+    expect(kitAnswer(result, '/work/drawings/task')).toContain('Matched nothing on this page: missing (.nothing).');
     const record = parseKitRecord(fs.readFileSync(path.join(kitFolder(), 'kit.json')));
     expect(record).toMatchObject({ url: 'http://localhost:5173/board', capturedAt: '2026-12-17T10:00:00.000Z', pages: { board: 'http://localhost:5173/board' }, fragments: { card: { selector: '.card', page: 'board' } } });
   });
@@ -468,6 +470,10 @@ describe('the messages that carry the kit and the wireframes', () => {
     });
     expect(message).toContain('Board B "Layout" is a wireframe.');
     expect(message).toContain('KIT LINE FOR THE PROJECT');
+  });
+
+  it('names the kit in the message that asks for a first version from an Original', () => {
+    expect(buildEditMessage(artifact, [], null, { designKit: 'KIT LINE FOR THE PROJECT' })).toContain('KIT LINE FOR THE PROJECT');
   });
 
   it('leads a brief message with the kit line', () => {

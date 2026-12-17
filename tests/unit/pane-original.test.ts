@@ -12,7 +12,7 @@ vi.mock('../../src/main/browser/browser-lane-manager', () => ({ DEFAULT_LANE_WID
 vi.mock('../../src/main/browser/browser-pane-driver', () => ({ withGuest: hoisted.withGuest }));
 vi.mock('../../src/main/browser/cdp/bounded-evaluate', () => ({ boundedEvaluate: hoisted.boundedEvaluate }));
 
-const { originalFromPane } = await import('../../src/main/artifacts/local/pane-original');
+const { originalFromPane, kitFromPane } = await import('../../src/main/artifacts/local/pane-original');
 
 const REQUEST = { projectId: 'p1', callerSessionId: 's1', browserOwner: 't1', config: {} as never };
 
@@ -75,5 +75,34 @@ describe('originalFromPane', () => {
 
     pane({ page: pageOf('x'.repeat(26 * 1024 * 1024)) });
     expect(await originalFromPane(REQUEST)).toMatchObject({ ok: false, error: { detail: expect.stringContaining('25 MB') } });
+  });
+});
+
+describe('kitFromPane', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('reads the caller\'s own page into a kit under its address', async () => {
+    pane({ page: { ...pageOf('<main>Plans</main>'), fragments: [null] } });
+    const result = await kitFromPane(REQUEST, ['.card']);
+    if (!result.ok) throw new Error(result.error.detail);
+    expect(result.data.url).toBe('http://localhost:3000/pricing');
+    expect(result.data.kit.page).toContain('Plans');
+    expect(result.data.kit.fragments).toEqual([null]);
+    expect(hoisted.withGuest.mock.calls[0][0]).toMatchObject({ selector: { projectId: 'p1', callerSessionId: 's1', callerTaskId: 't1' }, capability: 'observe' });
+  });
+
+  it('hands the agent the driver\'s own refusal, and says what to do about a pane it cannot capture', async () => {
+    hoisted.withGuest.mockResolvedValue({ ok: false, error: { kind: 'automation-disabled', detail: 'Browser automation is turned off.' } });
+    expect(await kitFromPane(REQUEST, [])).toEqual({ ok: false, error: { kind: 'automation-disabled', detail: 'Browser automation is turned off.' } });
+
+    // A kit under a `file:` or `about:` address would be named to every later agent as the app.
+    pane({ url: 'about:blank', page: pageOf('') });
+    expect(await kitFromPane(REQUEST, [])).toMatchObject({ ok: false, error: { detail: expect.stringContaining('kangentic_browser_open_pane') } });
+
+    pane({ error: 'did not settle' });
+    expect(await kitFromPane(REQUEST, [])).toMatchObject({ ok: false, error: { detail: expect.stringContaining('did not settle') } });
+
+    pane({ page: { html: 'not the serializer\'s shape' } });
+    expect(await kitFromPane(REQUEST, [])).toMatchObject({ ok: false, error: { detail: 'The page in the Browser pane could not be read.' } });
   });
 });
