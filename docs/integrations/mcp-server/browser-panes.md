@@ -267,9 +267,9 @@ Returns `{ automationEnabled, projectId, panes, otherProjectPaneCount, unknownPr
 ### The pane's engine
 
 The pane is a `<webview>` in Kangentic's own Electron, and Electron's Chromium trails Chrome
-stable. Electron 45 ships Chromium 156 while Chrome stable was 159, and Chrome 158 started blocking
-script `focus()` in a sandboxed frame. A page checked in the pane passed where it failed for every
-visitor on current Chrome (kangentic.com #192).
+stable. When kangentic.com #192 was found, Electron 45 was on Chromium 156 while Chrome stable had
+reached 159, and Chrome 158 had started blocking script `focus()` in a sandboxed frame. A page
+checked in the pane passed where it failed for every visitor on current Chrome.
 
 So `open_pane` and `list_panes` both return `engine`
 (`src/main/browser/browser-engine.ts`): `chromium` (the full version), `chromiumMajor`, `electron`,

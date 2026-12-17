@@ -30,51 +30,11 @@ vi.mock('../../src/main/browser/browser-pane-opener', () => ({
   closePanes: vi.fn(),
 }));
 
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { buildConfiguredMcpServer } from '../../src/main/agent/mcp-http-server';
 import { openPaneForCallerTask } from '../../src/main/browser/browser-pane-opener';
-import type { TaskCounter } from '../../src/main/agent/mcp-http/handler-helpers';
-import type { RequestResolver } from '../../src/main/agent/mcp-http/project-resolver';
-import type { ResolvedBrowserAutomationConfig } from '../../src/main/browser/browser-automation-config';
+import { callBrowserTool } from './helpers/mcp-browser-tool-client';
 
-const PROJECT = 'p1';
-
-function makeResolver(): RequestResolver {
-  return {
-    listProjects: () => [
-      { id: PROJECT, name: 'Alpha', path: '/p1', lastOpened: '2026-01-01T00:00:00.000Z', isActive: true },
-    ],
-    resolveProject: () => ({ error: 'unused in this test' }),
-  } as unknown as RequestResolver;
-}
-
-const taskCounter: TaskCounter = { tryReserve: () => true, limit: () => 100 };
-
-function automationConfig(): ResolvedBrowserAutomationConfig {
-  return {
-    enabled: true,
-    allowInteraction: true,
-    allowNavigation: true,
-    allowEval: false,
-    restrictNavigationToLocalhost: false,
-  };
-}
-
-async function callOpenPane(args: Record<string, unknown>): Promise<{ isError: boolean; text: string }> {
-  const server = buildConfiguredMcpServer(makeResolver(), taskCounter, automationConfig, null, { projectId: PROJECT });
-  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-  const client = new Client({ name: 'open-pane-purpose', version: '1.0.0' });
-  await server.connect(serverTransport);
-  await client.connect(clientTransport);
-  try {
-    const result = await client.callTool({ name: 'kangentic_browser_open_pane', arguments: args });
-    const content = result.content as { type: string; text?: string }[];
-    return { isError: result.isError === true, text: content.map((part) => part.text ?? '').join('\n') };
-  } finally {
-    await client.close();
-    await server.close();
-  }
+function callOpenPane(args: Record<string, unknown>): Promise<{ isError: boolean; text: string }> {
+  return callBrowserTool('kangentic_browser_open_pane', args);
 }
 
 describe('kangentic_browser_open_pane says why or opens nothing', () => {

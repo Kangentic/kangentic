@@ -30,51 +30,9 @@ vi.mock('../../src/main/browser/browser-pane-opener', () => ({
   closePanes: vi.fn(),
 }));
 
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { buildConfiguredMcpServer } from '../../src/main/agent/mcp-http-server';
-import type { TaskCounter } from '../../src/main/agent/mcp-http/handler-helpers';
-import type { RequestResolver } from '../../src/main/agent/mcp-http/project-resolver';
-import type { ResolvedBrowserAutomationConfig } from '../../src/main/browser/browser-automation-config';
-
-const PROJECT = 'p1';
-
-function makeResolver(): RequestResolver {
-  return {
-    listProjects: () => [
-      { id: PROJECT, name: 'Alpha', path: '/p1', lastOpened: '2026-01-01T00:00:00.000Z', isActive: true },
-    ],
-    resolveProject: () => ({ error: 'unused in this test' }),
-  } as unknown as RequestResolver;
-}
-
-const taskCounter: TaskCounter = { tryReserve: () => true, limit: () => 100 };
-
-function automationConfig(): ResolvedBrowserAutomationConfig {
-  return {
-    enabled: true,
-    allowInteraction: true,
-    allowNavigation: true,
-    allowEval: false,
-    restrictNavigationToLocalhost: false,
-  };
-}
-
-async function callTool(name: string, args: Record<string, unknown>): Promise<{ isError: boolean; text: string }> {
-  const server = buildConfiguredMcpServer(makeResolver(), taskCounter, automationConfig, null, { projectId: PROJECT });
-  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-  const client = new Client({ name: 'browser-engine-report', version: '1.0.0' });
-  await server.connect(serverTransport);
-  await client.connect(clientTransport);
-  try {
-    const result = await client.callTool({ name, arguments: args });
-    const content = result.content as { type: string; text?: string }[];
-    return { isError: result.isError === true, text: content.map((part) => part.text ?? '').join('\n') };
-  } finally {
-    await client.close();
-    await server.close();
-  }
-}
+import { callBrowserTool as callTool } from './helpers/mcp-browser-tool-client';
+import { openPaneForCallerTask } from '../../src/main/browser/browser-pane-opener';
+import { browserEngine } from '../../src/main/browser/browser-engine';
 
 /** Vitest runs under Node, which has no `process.versions.chrome`, so the test names one. */
 const STAND_IN_CHROMIUM = '156.0.8078.129';
@@ -112,5 +70,76 @@ describe('browser tools name the pane engine', () => {
     const payload = JSON.parse(result.text) as { pane: { sessionId: string }; engine: Record<string, unknown> };
     expect(payload.pane.sessionId).toBe('pane_00000000');
     expectEngine(payload.engine);
+  });
+
+  it('kangentic_browser_open_pane reports a refusal as it came, with no engine', async () => {
+    vi.mocked(openPaneForCallerTask).mockResolvedValueOnce({
+      ok: false,
+      error: { kind: 'browser-pane-disabled', detail: 'Browser automation is turned off in Settings.' },
+    });
+    const result = await callTool('kangentic_browser_open_pane', {
+      url: 'http://localhost:5173',
+      purpose: 'own-work',
+      reason: 'checking the refusal path',
+    });
+    expect(result.isError).toBe(true);
+    expect(result.text).toContain('browser-pane-disabled');
+    expect(result.text).not.toContain('engine');
+    expect(result.text).not.toContain('chromium');
+  });
+});
+
+type VersionKey = 'chrome' | 'electron';
+
+/** Runs `body` with one `process.versions` entry set (or absent for `undefined`), then restores it exactly. */
+function withProcessVersion(key: VersionKey, value: string | undefined, body: () => void): void {
+  const originalDescriptor = Object.getOwnPropertyDescriptor(process.versions, key);
+  try {
+    if (value === undefined) {
+      Reflect.deleteProperty(process.versions, key);
+    } else {
+      Object.defineProperty(process.versions, key, { value, configurable: true, enumerable: true });
+    }
+    body();
+  } finally {
+    if (originalDescriptor) {
+      Object.defineProperty(process.versions, key, originalDescriptor);
+    } else {
+      Reflect.deleteProperty(process.versions, key);
+    }
+  }
+}
+
+describe('browserEngine() when the versions are missing or odd', () => {
+  it('names an unknown Chromium when process.versions.chrome is absent', () => {
+    withProcessVersion('chrome', undefined, () => {
+      const engine = browserEngine();
+      expect(engine.chromium).toBe('unknown');
+      expect(engine.chromiumMajor).toBeNull();
+      expect(engine.note).toContain('an unknown Chromium');
+      expect(engine.note).not.toContain('NaN');
+    });
+  });
+
+  it('has no major for a non-numeric Chromium version, and keeps the raw string', () => {
+    withProcessVersion('chrome', 'dev-build', () => {
+      const engine = browserEngine();
+      expect(engine.chromium).toBe('dev-build');
+      expect(engine.chromiumMajor).toBeNull();
+      expect(engine.note).toContain('an unknown Chromium');
+      expect(engine.note).not.toContain('NaN');
+    });
+  });
+
+  it('passes process.versions.electron through', () => {
+    withProcessVersion('electron', '45.6.1', () => {
+      expect(browserEngine().electron).toBe('45.6.1');
+    });
+  });
+
+  it('reports electron as unknown when it is absent', () => {
+    withProcessVersion('electron', undefined, () => {
+      expect(browserEngine().electron).toBe('unknown');
+    });
   });
 });
