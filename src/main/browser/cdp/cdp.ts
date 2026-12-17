@@ -790,11 +790,16 @@ const NON_PIXEL_TOOLS = 'Tools that do not need pixels, such as query_dom, query
  * itself lifted the guest out of efficiency mode once the hold showed it (decision
  * 44). Every one of the seven ran on Intel integrated graphics, which is untested.
  *
- * A lane has no host, so it is told by `hold: no_host` (one event on 0.65.0, one
- * on 0.72.0 at 2026-12-16 14:55Z). The limit is machine-wide, so having no window
- * changes nothing. `hostState: none`
- * alone is not a lane: a host whose window cannot be read says it too, with
- * `hold: skipped_hidden`. That one and a minimized host are not this shape.
+ * A lane has no host, so it is told by `hold: no_host` (decision 44). The limit is
+ * machine-wide, so having no window changes nothing. `hostState: none` alone is not
+ * a lane: a host whose window cannot be read says it too, with `hold: skipped_hidden`.
+ * That one and a minimized host are not this shape.
+ *
+ * The driver's `neededFrameWhileMacOsTreatedAppAsBackground` tells a lane by its
+ * `surface` tag. The error's message is built here, where no surface is known, so
+ * this reads the hold. The two agree on every surface `withGuest` drives, since a
+ * pane's guest always has a host. Only the dev bridge, capturing Kangentic's own
+ * window, reads `no_host` without a lane, and the driver never sees that one.
  */
 export function isCpuLimitedTimeout(
   { hold, hostState, cpuSpeedLimit }: Pick<CaptureHoldDiagnostics, 'hold' | 'hostState' | 'cpuSpeedLimit'>,
