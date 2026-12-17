@@ -781,6 +781,19 @@ describe('local artifact MCP handlers', () => {
       expect(fs.existsSync(path.join(saved, 'assets', 'unused.png'))).toBe(false);
       expect(fs.readFileSync(path.join(saved, 'styles.css'), 'utf8')).toBe('body { margin: 0; }');
     });
+
+    // The framing is in the task's drawing folder, so a canvas saved from anywhere else would lose it.
+    it('adds the canvas sheet to a version whose board links it, from a folder that holds none', async () => {
+      const folder = writeCanvas('framed', 'Pricing');
+      fs.writeFileSync(path.join(folder, 'boards', 'pricing.html'), '<link rel="stylesheet" href="kangentic-canvas.css"><h1>Pricing</h1>');
+
+      const answer = await handleArtifactSave({ path: folder, name: 'Framed' }, makeContext(db, projectPath, task.id));
+
+      expect(answer.success, answer.error).toBe(true);
+      const { artifactId } = answer.data as { artifactId: string };
+      const sheet = path.join(projectPath, '.kangentic', 'artifacts', task.id, artifactId, 'v1', 'boards', 'kangentic-canvas.css');
+      expect(fs.readFileSync(sheet, 'utf8')).toContain('.kng-board');
+    });
   });
 
   /**
@@ -1157,6 +1170,18 @@ describe('local artifact MCP handlers', () => {
         drawFrom([]);
         await handleArtifactPicture({ path: folder, file: 'boards/pricing.html' }, context);
         expect(served?.manifest).toEqual({ boards: [{ file: 'boards/pricing.html', title: 'Pricing', width: 1280 }] });
+      });
+
+      // A picture that loads no sheet shows the board unframed, which is not what a save keeps (#1488).
+      it('serves the canvas sheet to a board that links it, from a folder that holds none', async () => {
+        const context: CommandContext = { ...makeContext(db, projectPath, task.id), savePicture: vi.fn(delivered) };
+        const folder = writeCanvas('framed', 'Pricing');
+        fs.writeFileSync(path.join(folder, 'boards', 'pricing.html'), '<link rel="stylesheet" href="kangentic-canvas.css"><h1>Pricing</h1>');
+        drawFrom(['boards/kangentic-canvas.css']);
+
+        expect((await handleArtifactPicture({ path: folder }, context)).success).toBe(true);
+
+        expect(served?.files['boards/kangentic-canvas.css']).toContain('.kng-board');
       });
 
       it('pictures a folder of loose HTML files only by file, and names them when none is picked', async () => {

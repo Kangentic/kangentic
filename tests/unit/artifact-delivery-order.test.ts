@@ -101,6 +101,9 @@ import { PasteSubmitError } from '../../src/main/pty/terminal-submit';
 import { pastedImageTempDir } from '../../src/main/ipc/helpers/clipboard-image';
 import { buildVersionFor, noteBuildSave } from '../../src/main/artifacts/local/artifact-builds';
 import { canvasManifestFile } from '../../src/main/artifacts/local/canvas-manifest-file';
+import { localArtifactFs } from '../../src/main/artifacts/local/artifact-fs';
+import { writeDesignKit } from '../../src/main/artifacts/local/design-kit';
+import { DESIGN_KIT_FOLDER } from '../../src/main/artifacts/local/kit-folders';
 import { sendArtifactMessage, type ArtifactDeliveryScope } from '../../src/main/artifacts/local/artifact-delivery';
 import { briefInFirstMessage, DESIGN_AGENT_REMINDER } from '../../src/main/artifacts/design-agent-prompt';
 import { designAgentGateway } from '../../src/main/artifacts/design-agent-send';
@@ -528,8 +531,8 @@ describe('artifact delivery order', () => {
     expect(pasted).toHaveLength(0);
 
     started.resolve('session-1');
-    await settle();
-    expect(pasted).toHaveLength(1);
+    // Waited for, not one tick: the send reads the project's files before it pastes.
+    await vi.waitFor(() => expect(pasted).toHaveLength(1));
     expect(pasted[0]).toContain('first');
 
     firstPaste.resolve();
@@ -631,8 +634,7 @@ describe('a brief from the task\'s own agent', () => {
 
     const note = sendArtifactMessage(context, scopeFor('task-mixed', () => Promise.resolve('design-session')), notes('from the view'));
     const brief = gateway.deliver({ projectId: 'project-1', taskId: 'task-mixed', message: 'Draw the settings page.' }, pasteInto(briefs));
-    await settle();
-    expect(pasted).toHaveLength(1);
+    await vi.waitFor(() => expect(pasted).toHaveLength(1));
     expect(briefs).toEqual([]);
 
     notePaste.resolve();
@@ -717,6 +719,46 @@ describe('a brief from the task\'s own agent', () => {
     designAgent.laneRole = state.laneRole;
     const { context } = rig(() => Promise.resolve());
     expect(designAgentGateway(context).refusal('project-1', 'task-asked')).toBe(sentence);
+  });
+});
+
+/**
+ * A project with a design kit is named in what reaches a drawing agent (#1488). Without the line the
+ * agent captures the app again, or types its styles by hand.
+ */
+describe('a project with a design kit', () => {
+  let projectRoot: string;
+
+  beforeEach(async () => {
+    projectRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'artifact-delivery-kit-'));
+    await writeDesignKit(localArtifactFs(projectRoot, DESIGN_KIT_FOLDER), {
+      url: 'http://localhost:5173/board', kit: { styles: '.a{}', page: '<main></main>', fragments: [], assets: new Map() }, picks: [],
+    });
+  });
+
+  afterEach(() => { fs.rmSync(projectRoot, { recursive: true, force: true }); });
+
+  const KIT_LINE = 'This project has a design kit, captured from http://localhost:5173/board';
+
+  it('is named in the notes pasted for an agent', async () => {
+    const { pasted, context } = taskAgentRig(false);
+    await sendArtifactMessage(context, { ...scopeFor('task-kit-notes', () => Promise.resolve(null)), projectPath: projectRoot }, notes('bluer'));
+    expect(pasted[0]).toContain(KIT_LINE);
+  });
+
+  it('is named in the brief a Design agent is sent, ahead of the sender\'s words', async () => {
+    const { context } = rig(() => Promise.resolve());
+    Object.assign(context.projectRepo, { getById: () => ({ id: 'project-1', path: projectRoot }) });
+    const briefs: string[] = [];
+
+    await designAgentGateway(context).deliver({ projectId: 'project-1', taskId: 'task-kit-brief', message: 'Draw the settings page.' }, async (delivery) => {
+      briefs.push(delivery.text);
+      delivery.landed();
+      return delivery.sessionId;
+    });
+
+    expect(briefs[0]).toContain(KIT_LINE);
+    expect(briefs[0].endsWith('\n\nDraw the settings page.')).toBe(true);
   });
 });
 
