@@ -332,9 +332,13 @@ test.describe('Canvas viewer page', () => {
       document.body.replaceChildren(frame);
     }, `<!doctype html><body style="margin:0">${body}${boardHeightReporter('*')}</body>`);
     const heights = () => page.evaluate(() => (window as unknown as { heights: number[] }).heights);
-    // True once the board's own load listeners have run (the timeout runs after them), so the reporter is
-    // waiting on every animation the page started. Registered before the reporter's script.
-    const markLoaded = `<script>addEventListener('load', () => setTimeout(() => { window.loaded = true; }))</script>`;
+    // True once the board's load listeners have run, so the reporter is waiting on every animation the page
+    // started, and once the board has drawn a frame. The reporter also measures when fonts are ready and at
+    // its observer's first delivery, and both can come well after the load. One that came after the test
+    // ended an animation would read where it ended. That delivery comes after a frame's requestAnimationFrame
+    // callbacks, and a timeout queued from one runs after it. Registered before the reporter's script.
+    const markLoaded = `<script>addEventListener('load', () => document.fonts.ready.then(
+      () => requestAnimationFrame(() => setTimeout(() => { window.loaded = true; }))))</script>`;
     const loaded = () => expect.poll(() => page.evaluate(
       () => (document.querySelector('iframe')?.contentWindow as { loaded?: boolean } | null | undefined)?.loaded === true,
     )).toBe(true);
