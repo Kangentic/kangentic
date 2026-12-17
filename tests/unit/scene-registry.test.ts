@@ -175,10 +175,19 @@ function gestureOf(step: ChoreographyStep): string | null {
   return gestures.length === 1 ? gestures[0] : null;
 }
 
-/** A target is a selector, or a point inside the frame as fractions of it. */
+/**
+ * A target is a selector, a point inside the frame as fractions of it, or a point on an element of
+ * a same-origin frame's page: a selector path of at least a frame and an element, and a point in
+ * the element's own pixels.
+ */
 function isTarget(target: ChoreographyTarget | undefined): boolean {
   if (typeof target === 'string') return target.trim() !== '';
   if (!target || typeof target !== 'object') return false;
+  if ('on' in target) {
+    return Array.isArray(target.on) && target.on.length >= 2
+      && target.on.every((selector) => typeof selector === 'string' && selector.trim() !== '')
+      && [target.x, target.y].every((value) => typeof value === 'number' && Number.isFinite(value) && value >= 0);
+  }
   return [target.x, target.y].every((value) => typeof value === 'number' && value >= 0 && value <= 1);
 }
 

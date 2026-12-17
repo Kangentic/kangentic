@@ -30,7 +30,7 @@
  * completed-task report reaches main's assembler, whose import chain is Node-safe and side-effect
  * free. tests/unit/scene-registry.test.ts pins the shape.
  */
-import { DEMO_AGENT_OVERRIDES, DEMO_COLUMN_MODELS, DEMO_COMMAND_TERMINAL_EARLIER, DEMO_KNOWLEDGE_GRAPH, DEMO_LANES_BY_PROJECT, DEMO_KNOWLEDGE_GRAPH_NODE_TOTAL, DEMO_KNOWLEDGE_GRAPH_STATUS, DEMO_PROJECTS, DEMO_REDIS_ROWS, PROJECT_BOUTIQUE, PROJECT_CONTOSO, PROJECT_PETCLINIC, PROJECT_REDIS, SESSION_REDIS_EXPIRE, TASK_REDIS_EXPIRE, TASK_REDIS_SLOWLOG, SAMPLE_INSTALL_RAIL_WIDTH_PX, SESSION_API_CLIENT, SESSION_CONTOSO_TERMINAL, SESSION_EMPTY_STATES, SESSION_INTEGRATION, SESSION_MIDDLEWARE, SESSION_RATE_LIMIT, SESSION_VALIDATE, SESSION_WEBSOCKET, DEMO_SUBSCRIPTIONS_ARTIFACT, artifactAsOfVersion, TASK_SUBSCRIPTIONS_LAYOUT, TASK_API_CLIENT, TASK_API_ERRORS, TASK_AUTH, TASK_INTEGRATION, TASK_LOGGING, TASK_MIDDLEWARE, TASK_RATE_LIMIT, TASK_SCHEMA, TASK_VALIDATE, TASK_WEBSOCKET, demoLaneId } from './helpers/demo-dataset';
+import { DEMO_AGENT_OVERRIDES, DEMO_COLUMN_MODELS, DEMO_COMMAND_TERMINAL_EARLIER, DEMO_KNOWLEDGE_GRAPH, DEMO_LANES_BY_PROJECT, DEMO_KNOWLEDGE_GRAPH_NODE_TOTAL, DEMO_KNOWLEDGE_GRAPH_STATUS, DEMO_PROJECTS, DEMO_REDIS_ROWS, PROJECT_BOUTIQUE, PROJECT_CONTOSO, PROJECT_PETCLINIC, PROJECT_REDIS, SESSION_REDIS_EXPIRE, TASK_REDIS_EXPIRE, TASK_REDIS_SLOWLOG, SAMPLE_INSTALL_RAIL_WIDTH_PX, SESSION_API_CLIENT, SESSION_CONTOSO_TERMINAL, SESSION_EMPTY_STATES, SESSION_INTEGRATION, SESSION_MIDDLEWARE, SESSION_RATE_LIMIT, SESSION_VALIDATE, SESSION_WEBSOCKET, DEMO_SUBSCRIPTIONS_ARTIFACT, artifactAsOfVersion, SESSION_SUBSCRIPTIONS_LAYOUT, TASK_SUBSCRIPTIONS_LAYOUT, TASK_API_CLIENT, TASK_API_ERRORS, TASK_AUTH, TASK_INTEGRATION, TASK_LOGGING, TASK_MIDDLEWARE, TASK_RATE_LIMIT, TASK_SCHEMA, TASK_VALIDATE, TASK_WEBSOCKET, demoLaneId } from './helpers/demo-dataset';
 import { DEMO_COMPLETED_TASK_CHANGES, DEMO_COMPLETED_TASK_ID, DEMO_COMPLETED_TASK_REPORT } from './helpers/demo-task-report';
 import { DEMO_BROWSER_ANNOTATION_DRAFT } from './helpers/demo-browser-annotations';
 import { ADD_NOTE_FIELD } from '../../demo/add-note';
@@ -70,10 +70,25 @@ export type DemoBootStep =
     };
 
 /**
- * Where a choreography step points: the centre of the first element a selector matches, or a point
- * as fractions of the frame (a screen edge has no element).
+ * Where a choreography step points: the centre of the first element a selector matches, a point
+ * as fractions of the frame (a screen edge has no element), or a point on an element of a
+ * same-origin frame's page (`ChoreographyElementPoint`).
  */
-export type ChoreographyTarget = string | { x: number; y: number };
+export type ChoreographyTarget = string | { x: number; y: number } | ChoreographyElementPoint;
+
+/**
+ * A point on an element, in that element's own CSS pixels from its top left corner, so it lands on
+ * the same content at every frame size and zoom. `on` is a selector path: each selector but the
+ * last names a same-origin iframe in the page before it, and the last names the element in the
+ * innermost page. The Artifacts view's canvas zooms a board to fit the frame, so a point on a board
+ * is a point on the same part of it however big the frame is. A sandboxed board itself is never
+ * reached: the path ends at its frame in the viewer page.
+ */
+export interface ChoreographyElementPoint {
+  on: string[];
+  x: number;
+  y: number;
+}
 
 /**
  * The keys a choreography may press: moving a selection. Never Escape, which a host reads as
@@ -382,6 +397,19 @@ function subscriptionsWindowWorkspace() {
 
 /** The note the artifacts-canvas scene types on its box, the scene's own words. */
 const SUBSCRIPTIONS_NOTE = 'Keep the status chips but move the search to the right';
+
+/**
+ * The box the artifacts-canvas scene drags on the table board, in the board's own pixels: around
+ * its search field and status chips, which a Select box picks as the two elements it holds whole.
+ * In board pixels rather than fractions of the frame, because the canvas opens at 100 percent or
+ * zoomed to fit, centred, so a fraction of the frame lands on other content at every other size.
+ */
+const SUBSCRIPTIONS_BOX = { left: 31, top: 146, right: 847, bottom: 226 };
+
+/** A point on the subscriptions canvas's table board, through the viewer page to the board's frame. */
+function subscriptionsTableAt(x: number, y: number): ChoreographyElementPoint {
+  return { on: ['[data-testid="artifact-viewer-webview"] iframe', 'iframe[title="Option A: Table"]'], x, y };
+}
 
 /**
  * The redis task window's rect in the SSH project scene. The window is fitted to its session's
@@ -2007,6 +2035,9 @@ export const SCENES: Record<string, SceneDefinition> = {
     alt: 'A task window open on its Artifacts view: a table layout for a subscriptions page, its search field and status chips boxed as mark 1, and the note for that mark in the bar at the foot of the canvas.',
     rows: [TASK_SUBSCRIPTIONS_LAYOUT],
     tasks: SUBSCRIPTIONS_ARTIFACTS_OPEN_TASKS_V1,
+    // Finished, so the session rests on the frame its recorded Send starts from (demo-dataset.ts,
+    // sendRests), and a visitor's Send with the scene's note plays that recording on to v2.
+    sessions: { [SESSION_SUBSCRIPTIONS_LAYOUT]: { activity: 'idle' } },
     config: { workspaceByProject: { [PROJECT_CONTOSO]: subscriptionsWindowWorkspace() } },
     // The record as of v1, so the view opens on the canvas the first turn saved.
     seeds: { __mockLocalArtifacts: { [TASK_SUBSCRIPTIONS_LAYOUT]: [SUBSCRIPTIONS_ARTIFACT_V1] } },
@@ -2015,7 +2046,7 @@ export const SCENES: Record<string, SceneDefinition> = {
     choreography: [
       { hover: '[data-testid="artifact-tool-select"]', ms: 700 },
       { click: '[data-testid="artifact-tool-select"]', waitFor: '[data-testid="artifact-tool-select"][aria-pressed="true"]', ms: 700 },
-      { drag: { from: { x: 0.14, y: 0.355 }, to: { x: 0.65, y: 0.435 } }, waitFor: ADD_NOTE_FIELD, ms: 600 },
+      { drag: { from: subscriptionsTableAt(SUBSCRIPTIONS_BOX.left, SUBSCRIPTIONS_BOX.top), to: subscriptionsTableAt(SUBSCRIPTIONS_BOX.right, SUBSCRIPTIONS_BOX.bottom) }, waitFor: ADD_NOTE_FIELD, ms: 600 },
       { type: { into: ADD_NOTE_FIELD, text: SUBSCRIPTIONS_NOTE }, ms: 500 },
       { addNote: true, waitFor: '[data-testid="artifact-note"]', ms: 1400 },
       { pose: true },

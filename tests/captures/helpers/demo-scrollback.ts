@@ -99,6 +99,12 @@ interface DemoManifest {
    * screenshots it at and the demo tier measures.
    */
   browserSends?: Array<{ file: string; sessionId: string; recording: string; note: string; guestSize?: { width: number; height: number } }>;
+  /**
+   * A session's conversation resumed and sent notes from the Artifacts view (capture-demo-sessions.mjs,
+   * artifactSends). The one that names a `scene` is the Send a visitor of that scene plays; the
+   * others record a later version the Timeline shows.
+   */
+  artifactSends?: Array<{ file: string; sessionId: string; artifactId: string; version: number; scene?: string; note?: string }>;
 }
 
 /** One recording as the web build indexes it: which file, and what it stands in for. */
@@ -138,6 +144,18 @@ export interface DemoSendEntry extends DemoRecordingEntry {
   messageTrail: DemoMessageTrailEntry[];
 }
 
+/**
+ * A session's finished conversation sent notes from the Artifacts view, the Send a visitor of the
+ * manifest entry's `scene` plays. `note` is the note block main pasted (formatNote's lines, from
+ * the first note to the last), which the visitor's notes must format to word for word
+ * (demo/artifact-send.ts), and `boardFiles` are the version's boards as main names them in a note.
+ */
+export interface DemoArtifactSendEntry extends DemoSendEntry {
+  artifactId: string;
+  version: number;
+  boardFiles: string[];
+}
+
 /** A session's tiled recording as the seed paints it without a fetch: its final frame, and the opening frame of a working session. */
 export interface DemoTiledFrames {
   serialized: string;
@@ -163,6 +181,8 @@ export interface DemoRecordingsIndex {
   workflowAgents: Record<string, DemoRecordingEntry>;
   /** A note sent from the Browser pane into a finished conversation, keyed by the dataset session (send-<sessionId>.json). */
   sends: Record<string, DemoSendEntry>;
+  /** Notes sent from the Artifacts view into a finished conversation, keyed by the dataset session: only the Send a scene plays. */
+  artifactSends: Record<string, DemoArtifactSendEntry>;
   /** The surface sizes the recordings were made at, so the frame can tell which boot fits a window. */
   geometry: Record<string, { cols: number; rows: number }>;
 }
@@ -199,7 +219,7 @@ export function buildCellWidthTable(): DemoCellWidthTable {
 
 export function loadDemoRecordings(fixturesDir: string = DEMO_FIXTURES_DIR): DemoRecordingsIndex {
   const manifest = JSON.parse(fs.readFileSync(path.join(fixturesDir, 'manifest.json'), 'utf-8')) as DemoManifest;
-  const index: DemoRecordingsIndex = { sessions: {}, spawns: {}, terminals: {}, resumes: {}, workflowAgents: {}, sends: {}, geometry: manifest.geometry ?? {} };
+  const index: DemoRecordingsIndex = { sessions: {}, spawns: {}, terminals: {}, resumes: {}, workflowAgents: {}, sends: {}, artifactSends: {}, geometry: manifest.geometry ?? {} };
   // Built in one place so a new DemoRecordingEntry field cannot reach the spawn and terminal
   // entries below while the session entries keep the old shape. The sessions loop takes the
   // record loadRecordings already parsed; only spawns and terminals, which the manifest does not
@@ -244,6 +264,9 @@ export function loadDemoRecordings(fixturesDir: string = DEMO_FIXTURES_DIR): Dem
       if (entry && record.followUp) entry.followUp = validatedFollowUp(file, record);
       if (entry) index.workflowAgents[workflowAgent[1]] = entry;
     }
+  }
+  for (const listed of playedArtifactSends(manifest)) {
+    index.artifactSends[listed.sessionId] = artifactSendEntryOf(listed, fixturesDir);
   }
   return index;
 }
@@ -318,6 +341,76 @@ function sendEntryOf(manifest: DemoManifest, fixturesDir: string, file: string):
   };
 }
 
+type DemoArtifactSendListing = NonNullable<DemoManifest['artifactSends']>[number];
+
+/** The artifact sends a scene plays: a visitor's Send there plays the recording. */
+function playedArtifactSends(manifest: DemoManifest): DemoArtifactSendListing[] {
+  return (manifest.artifactSends ?? []).filter((listed) => typeof listed.scene === 'string');
+}
+
+/** Where main's note block opens in an artifact send's paste, and where the message closes after it. */
+const NOTE_BLOCK_OPENS = '\n\n1. ';
+const ARTIFACT_MESSAGE_CLOSES = '\n</artifact>';
+
+/**
+ * An artifact send's paste, refused rather than skipped when it cannot be played honestly: no
+ * frame before it or no Enter after it, or a paste with no note block main writes, which leaves
+ * nothing to hold a visitor's notes to.
+ */
+function validatedArtifactPaste(record: DemoCaptureRecord, listed: DemoArtifactSendListing): { paste: DemoSendPaste; note: string } {
+  const paste = record.paste;
+  if (!paste || typeof paste.frame !== 'string' || paste.frame.length === 0 || !(paste.enterAtMs > paste.atMs) || typeof paste.text !== 'string') {
+    throw new Error(`${listed.file} carries no paste with the frame before it; ${rerecordHint(listed.file)}`);
+  }
+  const opens = paste.text.indexOf(NOTE_BLOCK_OPENS);
+  const closes = paste.text.lastIndexOf(ARTIFACT_MESSAGE_CLOSES);
+  if (opens < 0 || closes <= opens) {
+    throw new Error(`${listed.file} pasted no note block main writes; ${rerecordHint(listed.file)}`);
+  }
+  return { paste, note: paste.text.slice(opens + 2, closes) };
+}
+
+/** The boards of a recorded version, in canvas.json's order, as main names them in a note. */
+function boardFilesOf(fixturesDir: string, artifactId: string, version: number): string[] {
+  const manifestPath = path.join(fixturesDir, 'artifacts', artifactId, `v${version}`, 'canvas.json');
+  const parsed = JSON.parse(fs.readFileSync(manifestPath, 'utf-8')) as { boards?: Array<{ file?: unknown }> };
+  const files = (parsed.boards ?? []).map((board) => board.file);
+  if (files.length === 0 || !files.every((file): file is string => typeof file === 'string')) {
+    throw new Error(`${manifestPath} lists no boards by file`);
+  }
+  return files;
+}
+
+/** One artifact send a scene plays, as the web build indexes it. */
+function artifactSendEntryOf(listed: DemoArtifactSendListing, fixturesDir: string): DemoArtifactSendEntry {
+  if (!fs.existsSync(path.join(fixturesDir, listed.file))) {
+    throw new Error(`${listed.sessionId}: the manifest names an artifact send ${listed.file} that is not on disk; ${rerecordHint(listed.file)}`);
+  }
+  const record = JSON.parse(fs.readFileSync(path.join(fixturesDir, listed.file), 'utf-8')) as DemoCaptureRecord;
+  if (typeof record.serialized !== 'string' || record.serialized.length === 0) {
+    throw new Error(`${listed.file} carries no final frame, so its Send would have nothing to play; ${rerecordHint(listed.file)}`);
+  }
+  const { paste, note } = validatedArtifactPaste(record, listed);
+  return {
+    file: listed.file,
+    serialized: record.serialized,
+    stream: Array.isArray(record.stream) ? record.stream : [],
+    peek: Array.isArray(record.peek) ? record.peek : [],
+    cols: record.cols ?? 0,
+    rows: record.rows ?? 0,
+    stopReason: record.stopReason ?? '',
+    frameTimeline: Array.isArray(record.frameTimeline) ? record.frameTimeline : [],
+    note,
+    atMs: paste.atMs,
+    enterAtMs: paste.enterAtMs,
+    peekTimeline: Array.isArray(record.peekTimeline) ? record.peekTimeline : [],
+    messageTrail: Array.isArray(record.messageTrail) ? record.messageTrail : [],
+    artifactId: listed.artifactId,
+    version: listed.version,
+    boardFiles: boardFilesOf(fixturesDir, listed.artifactId, listed.version),
+  };
+}
+
 /**
  * The screen just before each browser send's note went in, keyed by the dataset session: the
  * conversation finished and waiting, which the session rests on until Send and the cut rewinds it
@@ -333,6 +426,15 @@ export function loadDemoSendFrames(fixturesDir: string = DEMO_FIXTURES_DIR): Rec
     }
     const record = JSON.parse(fs.readFileSync(path.join(fixturesDir, listed.file), 'utf-8')) as DemoCaptureRecord;
     frames[listed.sessionId] = validatedSendPaste(record, listed).frame;
+  }
+  // An artifact send a scene plays rests its session the same way, on the frame before its paste.
+  for (const listed of playedArtifactSends(manifest)) {
+    if (frames[listed.sessionId]) throw new Error(`${listed.sessionId} has a browser send and an artifact send a scene plays; one session rests on one frame`);
+    if (!fs.existsSync(path.join(fixturesDir, listed.file))) {
+      throw new Error(`${listed.sessionId}: the manifest names an artifact send ${listed.file} that is not on disk; ${rerecordHint(listed.file)}`);
+    }
+    const record = JSON.parse(fs.readFileSync(path.join(fixturesDir, listed.file), 'utf-8')) as DemoCaptureRecord;
+    frames[listed.sessionId] = validatedArtifactPaste(record, listed).paste.frame;
   }
   return frames;
 }

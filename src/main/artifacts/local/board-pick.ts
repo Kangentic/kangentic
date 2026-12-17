@@ -8,22 +8,7 @@
 import { webContents, type WebContents, type WebFrameMain } from 'electron';
 import { RefusalError } from '../../../shared/error-reporting/refusal';
 import type { ArtifactPickedElement } from '../../../shared/artifacts/artifact-viewer-protocol';
-import { MAX_BOX_ELEMENTS, pickScript } from './board-pick-script';
-
-/** The longest selector one element may come back with. A box names up to `MAX_BOX_ELEMENTS` of them in one. */
-const MAX_SELECTOR_CHARACTERS = 500;
-
-function isPicked(value: unknown): value is ArtifactPickedElement {
-  if (typeof value !== 'object' || value === null) return false;
-  const picked = value as Record<string, unknown>;
-  const rect = picked.rect as Record<string, unknown> | undefined;
-  return typeof picked.selector === 'string'
-    && picked.selector.length > 0
-    && picked.selector.length <= MAX_SELECTOR_CHARACTERS * MAX_BOX_ELEMENTS
-    && typeof picked.text === 'string'
-    && typeof rect === 'object' && rect !== null
-    && [rect.x, rect.y, rect.width, rect.height].every((part) => typeof part === 'number' && Number.isFinite(part));
-}
+import { isPicked, pickScript } from './board-pick-script';
 
 /** The board frame whose address is `frameUrl`, never the viewer page itself. */
 function boardFrame(root: WebFrameMain, frameUrl: string): WebFrameMain | null {

@@ -10,11 +10,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { DEMO_SUBSCRIPTIONS_ARTIFACT } from '../captures/helpers/demo-dataset';
-import { DEMO_FIXTURES_DIR } from '../captures/helpers/demo-scrollback';
-import { loadDemoArtifacts, loadDemoArtifactStills } from '../captures/helpers/demo-artifacts';
+import { DEMO_FIXTURES_DIR, loadDemoRecordings, loadDemoSendFrames } from '../captures/helpers/demo-scrollback';
+import { loadDemoArtifactPictures, loadDemoArtifacts, loadDemoArtifactStills } from '../captures/helpers/demo-artifacts';
 import { SCENES } from '../captures/scenes';
 import { sendTurnMs } from '../../scripts/lib/demo-artifact-send.mjs';
-import type { LocalArtifact } from '../../src/shared/types';
+import { sendsRecordedNotes } from '../../demo/artifact-send';
+import type { ArtifactSendInput, LocalArtifact } from '../../src/shared/types';
 
 // The capture's own --stop-when reading, so the check below runs the rig's code over the recording.
 const { stopWhenTail } = require('../../scripts/capture-agent-scrollback.js') as { stopWhenTail: (raw: string, fromIndex?: number | null) => string };
@@ -35,6 +36,8 @@ interface SendRecording {
   answers?: Array<{ atMs: number }>;
   messageTrail?: unknown[];
   stream: Array<{ t: number; data: string }>;
+  /** The Send the view made, which the capture pasted (scripts/capture-demo-sessions.mjs). */
+  sendInput?: ArtifactSendInput;
 }
 
 /** The reply's output as --stop-when read it at the cut: the stream after the paste's Enter. */
@@ -137,5 +140,45 @@ describe('recorded artifact sends', () => {
     }
     const seeded = (SCENES['artifacts-timeline']?.seeds?.__mockLocalArtifacts as Record<string, LocalArtifact[]> | undefined) ?? {};
     expect(Object.values(seeded).flat(), 'artifacts-timeline seeds another record than the whole recording').toEqual([DEMO_SUBSCRIPTIONS_ARTIFACT]);
+  });
+
+  it('has main\'s picture of every board of every version, which Copy image puts on the clipboard', () => {
+    // The loader refuses a missing or extra picture itself; this holds it to the recording's count.
+    const pictures = loadDemoArtifactPictures(recorded);
+    const artifact = recorded[DEMO_SUBSCRIPTIONS_ARTIFACT.id];
+    expect(artifact, `no recording of ${DEMO_SUBSCRIPTIONS_ARTIFACT.id}; ${rerecord}`).toBeDefined();
+    for (const version of DEMO_SUBSCRIPTIONS_ARTIFACT.versions) {
+      const canvas = JSON.parse(fs.readFileSync(path.join(DEMO_FIXTURES_DIR, 'artifacts', DEMO_SUBSCRIPTIONS_ARTIFACT.id, `v${version.number}`, 'canvas.json'), 'utf-8')) as { boards: unknown[] };
+      canvas.boards.forEach((_board, board) => {
+        const picture = pictures[`${DEMO_SUBSCRIPTIONS_ARTIFACT.id}:${version.number}:${board}`];
+        expect(picture, `no picture of board ${board} in v${version.number}; ${redrawStills}`).toBeDefined();
+        // A PNG, as main's ARTIFACTS_COPY_PICTURE writes to the clipboard.
+        expect(picture?.subarray(1, 4).toString('latin1')).toBe('PNG');
+      });
+    }
+  });
+
+  it('plays the scene\'s Send only for the notes the view sent when it was recorded', () => {
+    const played = sends.filter((send) => send.scene);
+    // Vacuity guard: artifacts-canvas plays send 1.
+    expect(played.map((send) => send.scene)).toEqual(['artifacts-canvas']);
+    const index = loadDemoRecordings();
+    const frames = loadDemoSendFrames();
+    for (const send of played) {
+      const recording = readSend(send);
+      const entry = Object.values(index.artifactSends).find((candidate) => candidate.file === send.file);
+      expect(entry, `the web build does not index ${send.file}, so its Send would play nothing`).toBeDefined();
+      if (!entry) continue;
+      // The session rests on the frame before the paste, as a browser send's does.
+      expect(frames[Object.keys(index.artifactSends).find((sessionId) => index.artifactSends[sessionId] === entry) ?? '']).toBe((recording as { paste?: { frame?: string } }).paste?.frame);
+      // The real match, over the Send the view made: a pick, a box or a paste the view can no longer
+      // make would leave every visitor's Send refused while each check above stayed green.
+      expect(recording.sendInput, `${send.file} keeps no Send input beside its paste; ${rerecord}`).toBeDefined();
+      if (!recording.sendInput) continue;
+      expect(sendsRecordedNotes(recording.sendInput, entry), `the Send ${send.file} recorded does not format to the note block it pasted`).toBe(true);
+      // And not for another note: the scene's text changed by one word is refused.
+      const otherNote = { ...recording.sendInput, notes: recording.sendInput.notes.map((note) => ({ ...note, text: `${note.text} now` })) };
+      expect(sendsRecordedNotes(otherNote, entry)).toBe(false);
+    }
   });
 });

@@ -38,3 +38,27 @@ export function pictureSize(purpose: StillPurpose, drawnHeight: number | null, b
   const width = boardWidth === null ? PAGE_WIDTH : Math.min(MAX_COPY_WIDTH, Math.round(boardWidth));
   return { width, height: Math.min(MAX_COPY_HEIGHT, Math.max(1, wholeRows(height * width / PAGE_WIDTH))) };
 }
+
+/**
+ * A part of a board, in its own pixels: the selection a copy is cut to. Kept here, with no
+ * Electron import, so the web demo cuts its recorded board pictures the same way
+ * (demo/artifact-copy.ts).
+ */
+export interface PictureCrop {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** Room left around a copied selection, so its edges are not cut flush. */
+const CROP_MARGIN = 16;
+
+/** The crop, widened by the margin and held inside the page. Null when nothing of it is on the page. */
+export function cropOnPage(crop: PictureCrop, page: { width: number; height: number }): PictureCrop | null {
+  const left = Math.max(0, Math.floor(crop.x - CROP_MARGIN));
+  const top = Math.max(0, Math.floor(crop.y - CROP_MARGIN));
+  const right = Math.min(page.width, Math.ceil(crop.x + crop.width + CROP_MARGIN));
+  const bottom = Math.min(page.height, Math.ceil(crop.y + crop.height + CROP_MARGIN));
+  return right > left && bottom > top ? { x: left, y: top, width: right - left, height: bottom - top } : null;
+}

@@ -1,12 +1,29 @@
 /**
- * The script a board pick runs in a board's frame (#1370 [17], [79]). Kept apart from the IPC
- * side, with no Electron import, so a browser test can run it against real layout.
+ * The script a board pick runs in a board's frame (#1370 [17], [79]), and the check its answer
+ * passes. Kept apart from the IPC side, with no Electron import, so a browser test can run it
+ * against real layout and the web demo picks with it too (demo/board-pick.ts).
  */
+import type { ArtifactPickedElement } from '../../../shared/artifacts/artifact-viewer-protocol';
 
 /** How much of an element a box must hold for Box to pick it: all of it, give or take an edge. */
 export const BOX_HOLDS_SHARE = 0.9;
 /** The most elements one box names. */
 export const MAX_BOX_ELEMENTS = 12;
+/** The longest selector one element may come back with. A box names up to `MAX_BOX_ELEMENTS` of them in one. */
+const MAX_SELECTOR_CHARACTERS = 500;
+
+/** What the board's frame answered, when it is an element the pick can mark. */
+export function isPicked(value: unknown): value is ArtifactPickedElement {
+  if (typeof value !== 'object' || value === null) return false;
+  const picked = value as Record<string, unknown>;
+  const rect = picked.rect as Record<string, unknown> | undefined;
+  return typeof picked.selector === 'string'
+    && picked.selector.length > 0
+    && picked.selector.length <= MAX_SELECTOR_CHARACTERS * MAX_BOX_ELEMENTS
+    && typeof picked.text === 'string'
+    && typeof rect === 'object' && rect !== null
+    && [rect.x, rect.y, rect.width, rect.height].every((part) => typeof part === 'number' && Number.isFinite(part));
+}
 
 /**
  * Runs in the board frame. A point names the element at it. A box names the outermost elements

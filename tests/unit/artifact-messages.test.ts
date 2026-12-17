@@ -17,7 +17,7 @@ const { boardLetter, optionCode, parseCanvasManifest } = await import('../../src
 
 const { buildEditMessage, buildNotesMessage, buildPublishMessage, formatNote } = await import('../../src/main/artifacts/local/artifact-messages');
 const { GUIDE_REPLACES, designGuideBlock, guideInText } = await import('../../src/main/artifacts/design-guide-block');
-const { checkedNotes } = await import('../../src/main/artifacts/local/artifact-delivery');
+const { checkedNotes } = await import('../../src/main/artifacts/local/artifact-note-input');
 const { FIGMA_PICTURE_FILE, figmaOriginal, findClaudeContentFrame, isClaudeContentHost, linkKind, originalFromFile } = await import('../../src/main/artifacts/local/artifact-originals');
 
 function artifact(overrides: Partial<LocalArtifact> = {}): LocalArtifact {

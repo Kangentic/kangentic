@@ -104,6 +104,57 @@ export function loadDemoArtifactStills(artifacts: Record<string, DemoArtifact>, 
   return stills;
 }
 
+/**
+ * Each board of each version as main's Copy image drew it in the capture's preview
+ * (scripts/capture-demo-sessions.mjs, writeArtifactStills), keyed `id:version:board`. The web
+ * demo's Copy puts that PNG on a visitor's clipboard, since a browser cannot draw a sandboxed
+ * board. An artifact with pictures has one for every board of every version and none besides, so
+ * Copy never hands over another save's board.
+ */
+export const DEMO_ARTIFACT_PICTURES_DIR = path.join(DEMO_FIXTURES_DIR, 'artifact-pictures');
+
+/** The boards a recorded version's `canvas.json` lists. */
+function boardCountOf(recorded: DemoArtifact, version: number): number {
+  const manifest = recorded.folders[`v${version}`]?.find((file) => file.relativePath === 'canvas.json');
+  if (!manifest) throw new Error(`${recorded.artifact.id} v${version} has no canvas.json`);
+  const parsed: unknown = JSON.parse(manifest.bytes.toString('utf8'));
+  const boards = typeof parsed === 'object' && parsed !== null ? (parsed as { boards?: unknown }).boards : undefined;
+  if (!Array.isArray(boards) || boards.length === 0) throw new Error(`${recorded.artifact.id} v${version}'s canvas.json lists no boards`);
+  return boards.length;
+}
+
+export function loadDemoArtifactPictures(artifacts: Record<string, DemoArtifact>, picturesDir: string = DEMO_ARTIFACT_PICTURES_DIR, stillsDir: string = DEMO_ARTIFACT_STILLS_DIR): Record<string, Buffer> {
+  const pictures: Record<string, Buffer> = {};
+  // The stills pass draws both, so an artifact with stills and no pictures is a capture from before
+  // Copy had pictures, whose Copy would have nothing to put on the clipboard.
+  for (const artifactId of Object.keys(artifacts)) {
+    if (fs.existsSync(path.join(stillsDir, artifactId)) && !fs.existsSync(path.join(picturesDir, artifactId))) {
+      throw new Error(`${artifactId} has stills but no board pictures for Copy image; run "node scripts/capture-demo-sessions.mjs --only artifact-send --artifact-stills"`);
+    }
+  }
+  if (!fs.existsSync(picturesDir)) return pictures;
+  for (const entry of fs.readdirSync(picturesDir, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const recorded = artifacts[entry.name];
+    if (!recorded) throw new Error(`${path.join(picturesDir, entry.name)} holds pictures for an artifact nothing recorded`);
+    // A PNG, as main hands Copy image the clipboard (src/main/artifacts/local/artifact-still.ts).
+    const listed = new Set<string>();
+    for (const version of recorded.artifact.versions) {
+      for (let board = 0; board < boardCountOf(recorded, version.number); board += 1) listed.add(`v${version.number}-${board}.png`);
+    }
+    const found = fs.readdirSync(path.join(picturesDir, entry.name)).filter((name) => !isFolderMetadata(name)).sort();
+    for (const name of found) {
+      const match = /^v(\d+)-(\d+)\.png$/.exec(name);
+      if (!match || !listed.has(name)) throw new Error(`${path.join(picturesDir, entry.name, name)} is a picture of a board ${entry.name} does not list`);
+      pictures[`${entry.name}:${match[1]}:${match[2]}`] = fs.readFileSync(path.join(picturesDir, entry.name, name));
+    }
+    for (const name of listed) {
+      if (!found.includes(name)) throw new Error(`${entry.name} has board pictures but none for ${name.slice(0, -'.png'.length)}; run "node scripts/capture-demo-sessions.mjs --only artifact-send --artifact-stills"`);
+    }
+  }
+  return pictures;
+}
+
 /** The folder each on-disk folder is served under: the segment the Artifacts view builds for it. */
 export function servedSegments(artifact: LocalArtifact): Record<string, string> {
   const segments: Record<string, string> = {};
