@@ -1153,6 +1153,16 @@ test.describe('Canvas viewer page', () => {
       const moved = await currentView(page);
       expect(await callViewer(page, 'returnFromMarks')).toBeNull();
       expect(await currentView(page)).toEqual(moved);
+
+      // A button glides the view on a path of its own, not the one a zoom or a pan takes.
+      for (const command of ['fitWidth', 'reset']) {
+        await callViewer(page, 'setView', [{ x: 0, y: -260, zoom: 1 }]);
+        expect(await callViewer(page, 'showMarks'), command).toBe(true);
+        await callViewer(page, command, [true]);
+        const chosen = await currentView(page);
+        expect(await callViewer(page, 'returnFromMarks'), command).toBeNull();
+        expect(await currentView(page), command).toEqual(chosen);
+      }
     });
 
     await test.step('a save that lands while the picture is taken keeps the place from before the marks moved it', async () => {
